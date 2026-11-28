@@ -245,6 +245,23 @@ def finish_macos(vcpkg_installed):
         edit(file, new_rpaths=list(dict.fromkeys(loader_relative(file, folder) for folder in folders)))
 
 
+def drop_gpl_only_qt():
+    """Deletes the libraries of Qt modules that are GPL-3.0 only (tools/deploy.py's
+    GPL_ONLY_QT_MODULES) from the install. On Windows pyside-setup's packaging copies every
+    Qt DLL it finds in vcpkg's Qt, not only the bound modules': 6.11.1's first asset had
+    Qt6HttpServer.dll, from when vcpkg built Qt HTTP Server for usdcc_peers, and the
+    standard release's deploy refuses it (docs/RELEASE.md section 6). PySide6 binds none
+    of them (--module-subset), so nothing loads them."""
+    from deploy import gpl_only_qt_libraries
+    for name in gpl_only_qt_libraries(PYSIDE_INSTALL_DIR):
+        path = PYSIDE_INSTALL_DIR / name
+        print(f"  dropping {name}: GPL-3.0 only", flush=True)
+        if path.is_dir():
+            remove_tree(path)
+        else:
+            path.unlink()
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--python", help="the Python to build for (default: OpenUSD's, as found by usdcc's build)")
@@ -364,6 +381,7 @@ def main(argv=None):
         finish_macos(vcpkg_installed)
     else:
         finish_linux(vcpkg_installed)
+    drop_gpl_only_qt()
 
     # The licences PySide6 and shiboken6 are under (LGPL v3, among others), which
     # tools/deploy.py ships in the deploy's licenses folder (docs/RELEASE.md section 6).

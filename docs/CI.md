@@ -266,7 +266,7 @@ published like OpenUSD.
   header with); check the zip from another folder with vcpkg's Qt deleted (PySide6
   imports, `shiboken6 --version` runs); publish as a prerelease.
 - **Contents.** `pyside-install/` holds PySide6 (Core, Gui and Widgets, with the Qt DLLs
-  it was built with), shiboken6 and the shiboken6 generator with its `libclang.dll`. On
+  it was built with, except those of Qt modules that are GPL-3.0 only, which `build_pyside.py` deletes: `pyside-6.11.1-qt6.11.1-ccb6b551` had `Qt6HttpServer.dll`, which the release's deploy refuses), shiboken6 and the shiboken6 generator with its `libclang.dll`. On
   Linux it has no Qt: the RUNPATHs lead to the one in `build/vcpkg_installed`, beside the
   `external` it's unzipped into, so the process can't have two. The
   generator's CMake files name the build machine's libclang and Qt folders, but only as
