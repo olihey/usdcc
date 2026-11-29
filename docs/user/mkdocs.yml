@@ -13,6 +13,10 @@ nav:
   - Getting started: getting-started.md
   - The interface: interface.md
   - Moving around the viewport: viewport-navigation.md
+  - Rendering on other machines:
+      - "Render nodes: usdcc_node": render-nodes.md
+      - The relay: relay.md
+      - How to: render-network-howto.md
 
 theme:
   name: material
