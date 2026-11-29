@@ -327,21 +327,26 @@ private:
     }
 
     void add(const QString& path, QIcon::State state) {
-        m_icon.addPixmap(pixmap(path, state), QIcon::Normal, state);
-        const QString at2 = doubleSize(path);
-        if (!QFile::exists(at2)) return;
-        QPixmap large = pixmap(at2, state);
-        large.setDevicePixelRatio(2.0);
-        m_icon.addPixmap(large, QIcon::Normal, state);
+        for (QIcon::Mode mode : {QIcon::Normal, QIcon::Disabled}) {
+            m_icon.addPixmap(pixmap(path, mode, state), mode, state);
+            const QString at2 = doubleSize(path);
+            if (!QFile::exists(at2)) continue;
+            QPixmap large = pixmap(at2, mode, state);
+            large.setDevicePixelRatio(2.0);
+            m_icon.addPixmap(large, mode, state);
+        }
     }
 
-    // A checked button is filled with the accent.
-    static QPixmap pixmap(const QString& path, QIcon::State state) {
+    // A checked button is filled with the accent. A disabled one, checked or not, is drawn
+    // in icon-disabled, as the stylesheet's -disabled images are: Qt's own greying leaves
+    // an icon that is grey already looking much the same.
+    static QPixmap pixmap(const QString& path, QIcon::Mode mode, QIcon::State state) {
         QPixmap result = QPixmap::fromImage(tintedImage(path));
-        if (state == QIcon::On) {
+        const bool disabled = mode == QIcon::Disabled;
+        if (disabled || state == QIcon::On) {
             QPainter painter(&result);
             painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
-            painter.fillRect(result.rect(), color(Token::OnAccent));
+            painter.fillRect(result.rect(), color(disabled ? Token::IconDisabled : Token::OnAccent));
         }
         return result;
     }

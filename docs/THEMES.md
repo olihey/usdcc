@@ -17,7 +17,8 @@ at once. The choices:
   `rgba(@ink-rgb, 50%)` the same at an opacity.
 - C++ painting calls `theme::color(Token::SurfacePanel)` when it draws. What has to keep a color
   (a tree item's, a text format's) sets it again in `theme::onChanged()`.
-- `theme::icon(":/usdcc/theme/x.png")` draws the line icons in the theme's colors. The images the
+- `theme::icon(":/usdcc/theme/x.png")` draws the line icons in the theme's colors, and in
+  `icon-disabled` on a disabled button (checked or not), as the stylesheets' `-disabled` images are. The images the
   stylesheets name are recolored into a temporary folder, reached as `usdcc-tinted:`.
 - **The accent** (`Appearance/accentColor`) defaults to the theme's. One chosen in Settings stays
   with every theme, and the text on it is dark when it is bright.

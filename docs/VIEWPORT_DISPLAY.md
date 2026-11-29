@@ -141,7 +141,7 @@ blank `UsdImagingGLRenderParams`, and Fit to View's bounds hard-coded default + 
 - **`ViewportDisplayOverrides`** has an optional for each. Settings > Viewport has defaults for
   complexity, the purposes, culling and the lights (groups Display and Lights); shading, scene
   materials and dome textures have none, so without an override a viewport shows the built-in
-  value, and the dialog's Default button says "Use the built-in value" for them.
+  value, and the dialog's Reset button says "Reset to the built-in value" for them.
 - **Sessions** save them under the viewport's `"display"` key, only what's set:
 
   ```json
@@ -231,7 +231,7 @@ Display options' model: app-wide defaults with a viewport's own overrides.
   differ from the delegate's, and again whenever the engine gets a new delegate (a new stage, a switch
   of renderer), which starts from its defaults. A value it doesn't override follows its setting.
 - **Renderer > Renderer Settings...** (the options menu and the HUD's Renderer label): a row per setting
-  of the current renderer, with a Default button while it's overridden; rebuilt for another renderer.
+  of the current renderer, with a Reset button, enabled while it's overridden; rebuilt for another renderer.
 - **Commands** (`GetRendererCommandDescriptors()`): listed under it in the Renderer menu, run with their
   arguments' defaults. Here only Gatling has one: Print Licenses.
 - **Sessions** keep the overrides as `"rendererSettings": {"HdEmbreeRendererPlugin": {"ty:maxBounces": 8}}`;

@@ -48,6 +48,8 @@
         <file alias="python-file@2x.png">theme/python-file@2x.png</file>
         <file alias="reload.png">theme/reload.png</file>
         <file alias="reload@2x.png">theme/reload@2x.png</file>
+        <file alias="reset.png">theme/reset.png</file>
+        <file alias="reset@2x.png">theme/reset@2x.png</file>
         <file alias="pause.png">theme/pause.png</file>
         <file alias="pause@2x.png">theme/pause@2x.png</file>
         <file alias="play.png">theme/play.png</file>
