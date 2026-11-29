@@ -82,6 +82,10 @@ struct USDCC_PEERS_API HostOptions {
     bool askBeforeLinkJoin = false;           // Ask even when someone has the secret
     QStringList trustedFingerprints;          // "Always allow": never asked about
     bool guests = false;                      // Whether web pages may join (PEERS.md §6.1)
+    // The invitations in link() and guestLink(); empty: random ones. A host that starts
+    // again with the same ones (and key and port) keeps its links working.
+    QString secret;
+    QString guestSecret;
     QByteArray page;                          // The guests' page at `/`; empty: a plain one built in
     QString pageDirectory;                    // Or a folder: `/` is its index.html, `/<file>` its files
     QStringList allowedOrigins;               // Pages besides the room's own that may connect (a tunnel's)

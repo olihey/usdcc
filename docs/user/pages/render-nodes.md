@@ -283,7 +283,7 @@ usdcc_node queue --host-room "Studio queue" --name "Studio queue" --port 47900 \
 | Option | Does |
 |---|---|
 | `--host-room <name>` | Hosts a render room of this name. Its invite link is printed |
-| `--port <port>` | The hosted room's port. The default is any free one |
+| `--port <port>` | The hosted room's port. The default is the port of last time, or any free one the first time |
 | `--local` | Hosts on this machine only (127.0.0.1), for trying it out |
 | `--public` | Lets anyone on this network who finds the room in, without the link |
 | `--join <link>` | Joins a room someone else hosts instead, such as one through a relay. Repeatable |
@@ -295,7 +295,7 @@ usdcc_node queue --host-room "Studio queue" --name "Studio queue" --port 47900 \
 | `--state <folder>` | Where jobs, scenes and finished tiles are kept, to go on after a restart |
 | `--output-root <folder>` | Where the frames are written, usually a shared folder |
 | `--render` | Renders on this machine too, as well as on the nodes |
-| `--web <port>` | Serves the queue's web page on this port |
+| `--web <port>` | Serves the queue's web page on this port; `0`: the port of last time, or any free one |
 | `--web-token-file <file>` | The token for Cancel, Retry and Remove on the web page, made there if it doesn't exist |
 
 Give `--host-room` or `--join`, one of them. When it runs, it prints:
@@ -316,8 +316,11 @@ table · default done: 1 file(s)
   frames stay in `--state` until the artist's usdcc is next in the room; it then fetches them
   into the folder the job named.
 - **Restarts:** with the same `--state`, jobs carry on where they were. Running frames start
-  again; finished frames stay finished. With the same `--key-file` the fingerprint stays too,
-  but the `link` and `web` address are new each time: nodes and artists need the new link.
+  again; finished frames stay finished. The `link` and `web` address stay the same too, as
+  long as the queue keeps its `--key-file` and `--state`: nodes and artists get back in by
+  themselves. The secrets in the links are kept in `links.json` in `--state`, readable only
+  by the queue's user. Should the port be taken by something else meanwhile, the queue takes
+  another one, and only the port in its link changes.
 - **The web page** is at the `web` link, for anyone with the link, nothing installed. It
   shows the jobs, their frames and the nodes, live. Cancel, Retry and Remove need the token
   from `--web-token-file`, typed into the page once. The page uses plain `http://`: put an

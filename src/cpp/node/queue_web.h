@@ -39,6 +39,7 @@ struct QueueWebOptions {
     QHostAddress address = QHostAddress(QHostAddress::Any);
     QString pageDirectory;  // index.html, usdcc.css
     QString token;          // empty: the page can't act
+    QString secret;         // the guests' link's; empty: a random one
     QString accent = QStringLiteral("#3d8bfd");
     int previewIntervalMs = 1000;
     int previewMaxSide = 960;
@@ -56,6 +57,9 @@ public:
     bool start(QString* error);
     // http://<address>:<port>/#s=<guests' secret>
     QUrl link(const QString& address = {}) const;
+    // The link's secret and port, to start with the same link next time.
+    QString secret() const;
+    quint16 port() const;
     usdcc::peers::Room* room() const;
 
     // What the page gets: the queue, its jobs with their tasks, the nodes.

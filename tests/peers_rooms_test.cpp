@@ -166,10 +166,15 @@ USDCC_TEST(peers_away_too_long_leaves) {
     auto host = hostRoom(options);
     Proxy proxy(host->port());
     auto anna = joinThrough(proxy.address(), "Anna", host->secret());
+    const QJsonValue annaSays = QJsonObject{{"busy", false}};
+    anna->peerState("org.example.node")->set(annaSays);
+    const PeerId annaId = anna->me().id;
+    CHECK(waitUntil([&] { return host->peerState("org.example.node")->value(annaId) == annaSays; }), "the host has her state");
     QString left;
     QObject::connect(host.get(), &Room::peerLeft, host.get(), [&](const Peer&, const QString& reason) { left = reason; });
     proxy.cut();
     CHECK(waitUntil([&] { return !left.isEmpty(); }, 3000), "a member away too long stays");
+    CHECK(host->peerState("org.example.node")->value(annaId).isUndefined(), "her state went with her");
     // Back later, it joins again: afresh.
     bool resumed = false;
     bool caughtUp = true;
@@ -179,6 +184,39 @@ USDCC_TEST(peers_away_too_long_leaves) {
     });
     proxy.resume();
     CHECK(waitUntil([&] { return resumed; }, 10000) && !caughtUp, "Anna didn't join again afresh");
+    // The host forgot her: she says her per-peer state again (a render node's "I render").
+    CHECK(waitUntil([&] { return host->peerState("org.example.node")->value(annaId) == annaSays; }),
+          "Anna's state didn't come back to the host");
+}
+
+// A host started again with the same key, secrets and port, as usdcc_node queue does from its
+// links.json (docs/RENDER_NODE.md §4.4): the same links, and the old one still lets people in.
+USDCC_TEST(peers_host_keeps_its_links) {
+    HostOptions options;
+    options.profile.name = "Queue";
+    options.profile.identity = Identity::generate();
+    options.secret = "kept-secret-123";
+    options.guests = true;
+    options.guestSecret = "kept-guests-456";
+    auto host = hostRoom(options);
+    CHECK(host->secret() == options.secret && host->guestSecret() == options.guestSecret, "the given secrets are the room's");
+    const QString link = host->link();
+    const QUrl guestLink = host->guestLink();
+    options.port = host->port();
+    host.reset();
+
+    host = hostRoom(options);
+    CHECK(host->link() == link && host->guestLink() == guestLink, "another link: %s, was %s", qPrintable(host->link()),
+          qPrintable(link));
+    const std::optional<JoinLink> parsed = parseJoinLink(link);
+    auto anna = joinRoom(*host, "Anna", parsed ? parsed->secret : QString());
+    CHECK(anna->state() == Room::State::Open, "the old link doesn't let Anna in");
+
+    // Without them, a room makes its own, a new one each time.
+    HostOptions fresh;
+    auto one = hostRoom(fresh);
+    auto two = hostRoom(fresh);
+    CHECK(!one->secret().isEmpty() && one->secret() != two->secret(), "rooms share a made secret");
 }
 
 USDCC_TEST(peers_shared_state) {

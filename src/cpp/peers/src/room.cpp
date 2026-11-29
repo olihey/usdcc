@@ -274,8 +274,8 @@ Room* Room::host(const HostOptions& options, QObject* parent, QString* error) {
     d.name = options.name;
     d.type = options.type;
     d.profile = completed(options.profile, QStringLiteral("Host"));
-    d.secret = randomSecret();
-    d.guestSecret = options.guests ? randomSecret() : QString();
+    d.secret = options.secret.isEmpty() ? randomSecret() : options.secret;
+    d.guestSecret = !options.guests ? QString() : options.guestSecret.isEmpty() ? randomSecret() : options.guestSecret;
     d.me = peerOf(d.profile, Peer::Kind::Host);
     d.host = d.me;
     d.roomEpoch = 1;
@@ -1641,7 +1641,16 @@ void Room::Impl::onWelcome(const QJsonObject& body) {
             Q_EMIT q->peerJoined(peer);
         }
     }
-    Q_UNUSED(resumed);
+    // A host that didn't know this member (one started again with the same link, or one
+    // that gave up on it after the grace) has none of its per-peer state: say it again.
+    if (!resumed) {
+        for (PeerState* peerState : std::as_const(peerStates)) {
+            const QJsonValue mine = peerState->value(me.id);
+            if (!mine.isUndefined()) {
+                sendPeerState(peerState, mine);
+            }
+        }
+    }
     Q_EMIT q->resumed(caughtUp);
 }
 

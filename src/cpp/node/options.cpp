@@ -70,7 +70,8 @@ void Options::add(QCommandLineParser& parser) {
                       QStringLiteral("file")});
     parser.addOption({QStringLiteral("key-file"), QStringLiteral("serve: the node's key pair, made there if it isn't."),
                       QStringLiteral("file")});
-    parser.addOption({QStringLiteral("name"), QStringLiteral("serve: the name peers see (default: this machine's)."),
+    parser.addOption({QStringLiteral("name"), QStringLiteral("serve: the name peers see (default: this machine's). queue: the queue's, which "
+                                                             "artists pick in Render on (default: Render queue)."),
                       QStringLiteral("name")});
     parser.addOption({QStringLiteral("renderers"), QStringLiteral("serve: only these renderers, by id, comma separated."),
                       QStringLiteral("ids")});
@@ -79,7 +80,7 @@ void Options::add(QCommandLineParser& parser) {
     // queue.
     parser.addOption({QStringLiteral("host-room"), QStringLiteral("queue: host a render queue room of this name."),
                       QStringLiteral("name")});
-    parser.addOption({QStringLiteral("port"), QStringLiteral("queue: the hosted room's port (default: any free one)."),
+    parser.addOption({QStringLiteral("port"), QStringLiteral("queue: the hosted room's port (default: the one of last time, kept in --state, or any free one)."),
                       QStringLiteral("port")});
     parser.addOption({QStringLiteral("local"), QStringLiteral("queue: the hosted room on this machine only (127.0.0.1).")});
     parser.addOption({QStringLiteral("accept"), QStringLiteral("queue: an artist's fingerprint (or abcd-efgh) to take jobs from. "
@@ -97,7 +98,7 @@ void Options::add(QCommandLineParser& parser) {
                                                                     "without it the artists fetch them."),
                       QStringLiteral("folder")});
     parser.addOption({QStringLiteral("render"), QStringLiteral("queue: render on this machine too.")});
-    parser.addOption({QStringLiteral("web"), QStringLiteral("queue: serve the queue's web page on this port."),
+    parser.addOption({QStringLiteral("web"), QStringLiteral("queue: serve the queue's web page on this port; 0: the one of last time, or any free one."),
                       QStringLiteral("port")});
     parser.addOption({QStringLiteral("web-token-file"), QStringLiteral("queue: the web page's token for Cancel, Retry and "
                                                                        "Remove, made there if it isn't."),

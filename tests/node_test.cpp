@@ -705,7 +705,8 @@ USDCC_TEST(node_process_queue) {
 }
 
 // Phase 7: the queue is killed mid-job and started again from its --state: the job finishes,
-// and the frames done before aren't rendered again.
+// and the frames done before aren't rendered again. It comes back with the same link and web
+// address (links.json), so the node that kept running gets back in by itself.
 USDCC_TEST(node_process_queue_restart) {
     registerHydraFinalRenderers();
     if (!FinalRenderers::instance().find("HdEmbreeRendererPlugin") || !usdcc::usd::linearExrAvailable()) return;
@@ -717,10 +718,17 @@ USDCC_TEST(node_process_queue_restart) {
     const usdcc::peers::Identity anna = usdcc::peers::Identity::generate();
     const QString trusted = usdcc::peers::shortFingerprint(queueKey.fingerprint());
 
-    auto queue = std::make_unique<NodeProcess>(queueArguments(dir, anna.fingerprint()), false);
-    CHECK(waitFor([&] { return !printed(*queue, QStringLiteral("link ")).isEmpty(); }, 90000), "the queue's link");
-    QString link = printed(*queue, QStringLiteral("link "));
+    const QStringList arguments = queueArguments(dir, anna.fingerprint()) + QStringList{QStringLiteral("--web"), QStringLiteral("0")};
+    auto queue = std::make_unique<NodeProcess>(arguments, false);
+    CHECK(waitFor([&] { return !printed(*queue, QStringLiteral("web ")).isEmpty(); }, 90000), "the queue's link");
+    const QString link = printed(*queue, QStringLiteral("link "));
+    const QString web = printed(*queue, QStringLiteral("web "));
     if (link.isEmpty()) return;
+    const QString linksFile = dir.filePath(QStringLiteral("state/links.json"));
+    waitFor([&] { return QFileInfo::exists(linksFile); }, 5000);
+    const QFile::Permissions kept = QFileInfo(linksFile).permissions();
+    CHECK(kept.testFlag(QFileDevice::ReadOwner) && !kept.testFlag(QFileDevice::ReadGroup) && !kept.testFlag(QFileDevice::ReadOther),
+          "its links are kept, readable by its owner only");
     auto node = serveQueue(dir, link, trusted, 1);
     const std::optional<usdcc::peers::JoinLink> parsed = usdcc::peers::parseJoinLink(link);
     usdcc::peers::JoinOptions options;
@@ -752,16 +760,16 @@ USDCC_TEST(node_process_queue_restart) {
     waitFor([] { return false; }, 700);  // its state saved
     const QDateTime written = QFileInfo(frame1).lastModified();
     CHECK(!QFileInfo::exists(dir.filePath(jobRoot + QStringLiteral("shot.0003.exr"))), "frame 3 not yet");
-    // Killed, as a crash or a power cut would.
+    // Killed, as a crash or a power cut would. The node keeps running.
     queue->process.kill();
     queue->process.waitForFinished(10000);
-    node.reset();
 
-    queue = std::make_unique<NodeProcess>(queueArguments(dir, anna.fingerprint()), false);
-    CHECK(waitFor([&] { return !printed(*queue, QStringLiteral("link ")).isEmpty(); }, 90000), "the queue starts again");
+    queue = std::make_unique<NodeProcess>(arguments, false);
+    CHECK(waitFor([&] { return !printed(*queue, QStringLiteral("web ")).isEmpty(); }, 90000), "the queue starts again");
     CHECK(queue->output.contains(QStringLiteral("restored 1 job(s)")), "with the job: %s", qPrintable(queue->output.left(400)));
-    link = printed(*queue, QStringLiteral("link "));
-    node = serveQueue(dir, link, trusted, 1);
+    CHECK(printed(*queue, QStringLiteral("link ")) == link, "with the same link: %s, was %s",
+          qPrintable(printed(*queue, QStringLiteral("link "))), qPrintable(link));
+    CHECK(printed(*queue, QStringLiteral("web ")) == web, "and the same web address");
     CHECK(waitFor([&] { return queue->output.contains(QStringLiteral(" done: 3 file(s)")); }, 120000), "the job finishes: %s",
           qPrintable(queue->output.right(400)));
     CHECK(QFileInfo(frame1).lastModified() == written, "frame 1 wasn't rendered again");

@@ -153,7 +153,8 @@ m2xp-9k4r   # Ben
 usdcc_node queue --host-room "Studio queue" --name "Studio queue" --port 47900 --accept-file artists.txt --key-file queue.key --state /srv/usdcc-queue --output-root /mnt/renders --web 8080 --web-token-file web.token
 ```
 
-It prints its fingerprint, its `link` and its `web` address. Keep all three.
+It prints its fingerprint, its `link` and its `web` address. Keep all three: they stay the
+same each time the queue starts.
 
 **3. Start a node on each render machine**, trusting the queue only:
 
@@ -185,9 +186,9 @@ page, type the contents of `web.token` into **Token** at its top right.
 **Good to know:**
 
 - Restart the queue with the same `--state` and `--key-file`, and it carries on with its
-  jobs, with the same fingerprint. **Its link and web address change**, though: give the
-  new link to the nodes (restart them with it) and the artists, and the new web address to
-  whoever watches.
+  jobs, with the same link and web address. The nodes and the artists' usdcc get back in by
+  themselves; nobody needs a new link. Keep `queue.key` and the `--state` folder private:
+  between them they hold the queue's key and its links' secrets.
 - Without `--output-root`, the queue keeps the frames, and each artist's usdcc fetches its
   own the next time it is in the room.
 - Artists can cancel, retry and remove their own jobs from the Render Queue panel. Give a

@@ -149,6 +149,10 @@ int runQueue(const QCommandLineParser& parser) {
                                                           outputRoot.isEmpty() ? QStringLiteral("kept for the artists to fetch")
                                                                                : QStringLiteral("to ") + QDir::toNativeSeparators(outputRoot)));
 
+    // The links of last time (links.json), so the nodes' and artists' links still work.
+    const QString linksFile = QDir(stateFolder).filePath(QStringLiteral("links.json"));
+    QueueLinks kept = readQueueLinks(linksFile);
+
     // The room: hosted, or joined (again after a lost connection).
     bool stopping = false;
     QHash<Room*, QString> linkOf;
@@ -160,13 +164,19 @@ int runQueue(const QCommandLineParser& parser) {
         host.profile.identity = identity;
         const bool local = parser.isSet(QStringLiteral("local"));
         host.address = local ? QHostAddress(QHostAddress::LocalHost) : QHostAddress(QHostAddress::Any);
-        host.port = static_cast<quint16>(parser.value(QStringLiteral("port")).toUInt());
+        // The link of last time: its secret, and its port unless --port names one. A port
+        // that's taken now gives way to a free one (logged), and only the link's port changes.
+        host.secret = kept.secret;
+        host.port = parser.isSet(QStringLiteral("port")) ? static_cast<quint16>(parser.value(QStringLiteral("port")).toUInt())
+                                                         : kept.port;
         if (parser.isSet(QStringLiteral("public"))) host.admission = usdcc::peers::Admission::Open;
         Room* room = peers.host(host, &error);
         if (!room) {
             printError(QStringLiteral("queue: couldn't host the room: %1.").arg(error));
             return kExitFailed;
         }
+        kept.secret = room->secret();
+        kept.port = room->port();
         // For the nodes and artists: their --join, and Peers > Join.
         printLine(QStringLiteral("link %1").arg(room->link(local ? QStringLiteral("127.0.0.1") : QString())));
     } else {
@@ -225,13 +235,22 @@ int runQueue(const QCommandLineParser& parser) {
                 return kExitUsage;
             }
         }
+        // The address of last time: its secret, and its port when --web is 0.
+        webOptions.secret = kept.webSecret;
+        if (webOptions.port == 0) webOptions.port = kept.webPort;
         web = std::make_unique<QueueWeb>(&server, &scheduler, &network, std::move(webOptions));
         if (!web->start(&error)) {
             printError(QStringLiteral("queue: couldn't serve the web page: %1.").arg(error));
             return kExitFailed;
         }
+        kept.webSecret = web->secret();
+        kept.webPort = web->port();
         printLine(QStringLiteral("web %1").arg(web->link(parser.isSet(QStringLiteral("local")) ? QStringLiteral("127.0.0.1") : QString())
                                                     .toString()));
+    }
+
+    if (!writeQueueLinks(linksFile, kept, &error)) {
+        USDCC_LOG_WARNING("usdcc.queue", "{}: the links change at the next start", error.toStdString());
     }
 
     // Ctrl+C: its state is saved as it goes; the rooms close, which tells the nodes and artists.

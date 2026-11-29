@@ -315,6 +315,16 @@ finished.
   the web page has them. A job's end is a toast in the artist's instance.
 - **`--host-room <name>`** hosts on every address (`--local`: 127.0.0.1 only; `--public`: open
   to anyone on this network, announced), on `--port` or any free one, and prints its link.
+- **The same links after a restart** (2026-11-29): the room's secret and port and the web
+  page's are kept in `--state` as `links.json` (readable by its owner only), and given back
+  to the rooms at the next start (`HostOptions::secret`, `guestSecret`), without `--port` or
+  with `--web 0`. With the same `--key-file`, the link is the same, so the nodes' `--join`
+  and the artists' rooms joined at start keep working. A port taken meanwhile gives way to a
+  free one (`Room` logs it), and only the link's port changes. A node that was in the room
+  reconnects by itself; the new host didn't know it, so it says its `org.usdcc.render/node`
+  state again (PEERS.md §14.2). Tested in `node_process_queue_restart`: the queue is killed
+  mid-job, the node keeps running, and the queue comes back with the same link and web
+  address and finishes the job on it.
   `--join` puts it in another room, joined again when lost. `--render` adds this machine as a
   worker. The queue prints its fingerprint, for the nodes' `--trust`.
 
@@ -521,7 +531,8 @@ Phase 2 is useful on its own: with it, any farm manager renders usdcc's stages. 
     the job. Tested in `render_queue_fetch` and `render_queue_submit`.
   - Fetched frames go to the user's Pictures folder even under `USDCC_TEST_PROFILE`.
   - `usdcc_node queue` has no `--name`: every queue is "Render queue", which is also what an
-    artist's Render on names it by. §4.4's synopsis shows a `--name`.
+    artist's Render on names it by. §4.4's synopsis shows a `--name`. *Since:* it takes
+    `--name`, and `--help` says so (2026-11-29).
   - Every `usdcc_node` start logs an error from Mesh Tools ("the app has no main window here").
   - The queue's web page took 5 s to answer its first request from WSL.
   Still not tried: a second physical machine, the service (phase 5).

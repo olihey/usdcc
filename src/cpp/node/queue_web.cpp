@@ -63,6 +63,7 @@ bool QueueWeb::start(QString* error) {
     host.address = m_options.address;
     host.port = m_options.port;
     host.guests = true;
+    host.guestSecret = m_options.secret;
     host.pageDirectory = m_options.pageDirectory;
     host.profile.name = m_options.name;
     host.profile.identity = usdcc::peers::Identity::generate();
@@ -102,6 +103,10 @@ bool QueueWeb::start(QString* error) {
 QUrl QueueWeb::link(const QString& address) const { return m_room ? m_room->guestLink(address) : QUrl(); }
 
 Room* QueueWeb::room() const { return m_room.get(); }
+
+QString QueueWeb::secret() const { return m_room ? m_room->guestSecret() : QString(); }
+
+quint16 QueueWeb::port() const { return m_room ? m_room->port() : 0; }
 
 int QueueWeb::guests() const {
     if (!m_room) return 0;

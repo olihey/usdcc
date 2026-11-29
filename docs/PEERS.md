@@ -837,7 +837,10 @@ the room key changing, and every kind of admission.
 - **Reconnecting** (§7.4): the host keeps a peer whose connection broke for 30 s without telling
   the others, and the last 2,000 ordered messages (or 8 MB). Back in time, the peer gets what it
   missed; later, everything afresh. A member that was dropped as too slow rejoins the same way,
-  as §7.4 says. One told it was removed doesn't.
+  as §7.4 says. One told it was removed doesn't. *Since 2026-11-29:* a member let in afresh (the
+  host forgot it, or is a new host started with the same link, `HostOptions::secret`) says its
+  own per-peer state again, which that host never had: a render node's `org.usdcc.render/node`
+  among them (`peers_away_too_long_leaves`, `peers_host_keeps_its_links`).
 - **Shared state** (§7.2): `Room::state()` gives a `StateMap`, `Room::peerState()` a `PeerState`,
   and `Channel::setSnapshotProvider()` is the snapshot "when a map isn't enough". Added: the host
   may say who writes a map (`setSenders`), as for channels. Guests don't see maps; a per-peer map
