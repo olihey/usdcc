@@ -139,6 +139,10 @@ public:
     PXR_NS::TfToken currentRendererPlugin() const;
     // Before the first frame, the renderer it starts with.
     void setRendererPlugin(const PXR_NS::TfToken& pluginId);
+    // The renderer it starts with when setRendererPlugin() named none: Storm unless set.
+    // Unlike setRendererPlugin(), currentRendererPlugin() doesn't say it before the first
+    // frame. One that can't run gives Storm.
+    void setDefaultRendererPlugin(const PXR_NS::TfToken& pluginId);
 
     // The render delegate's own settings (renderer_settings.h), for `pluginId`'s
     // delegate: handed to the engine while it's that renderer, and again whenever it
@@ -598,6 +602,7 @@ private:
     std::optional<usdcc::usd::share::PeerView> m_followed;
     void followPeer();
     PXR_NS::TfToken m_rendererPluginId;  // kept across releaseEngine()
+    PXR_NS::TfToken m_defaultRendererPluginId;  // setDefaultRendererPlugin()'s
     PXR_NS::TfToken m_rendererSettingsPlugin;  // whose m_rendererSettings are
     RendererSettingValues m_rendererSettings;
     // What Storm and the gizmo draw into; copied to the window each frame.

@@ -363,11 +363,14 @@ void HydraViewportWindow::ensureEngine() {
         {
             const PrimvarColorClaim claim(&m_colorBy->filter);  // Color By's filter, in its render index
             // The one asked for (setRendererPlugin() before the first frame, or the one in use
-            // before releaseEngine()), else Storm: not Hydra's default, as delegates of the
-            // same priority go by type name and a pack's (HdCyclesRendererPlugin) would come
-            // first. Made with it, so Hydra's default isn't started only to be replaced.
+            // before releaseEngine()), else the default one, else Storm: not Hydra's default,
+            // as delegates of the same priority go by type name and a pack's
+            // (HdCyclesRendererPlugin) would come first. Made with it, so Hydra's default
+            // isn't started only to be replaced.
             const PXR_NS::TfToken storm("HdStormRendererPlugin");
-            const PXR_NS::TfToken wanted = m_rendererPluginId.IsEmpty() ? storm : m_rendererPluginId;
+            const PXR_NS::TfToken wanted = !m_rendererPluginId.IsEmpty()        ? m_rendererPluginId
+                                           : !m_defaultRendererPluginId.IsEmpty() ? m_defaultRendererPluginId
+                                                                                  : storm;
             PXR_NS::UsdImagingGLEngine::Parameters parameters;
             parameters.rendererPluginId = wanted;
             m_engine = std::make_unique<PXR_NS::UsdImagingGLEngine>(parameters);
@@ -856,6 +859,10 @@ QString HydraViewportWindow::rendererDisplayName(const PXR_NS::TfToken& pluginId
 
 PXR_NS::TfToken HydraViewportWindow::currentRendererPlugin() const {
     return m_engine ? m_engine->GetCurrentRendererId() : m_rendererPluginId;
+}
+
+void HydraViewportWindow::setDefaultRendererPlugin(const PXR_NS::TfToken& pluginId) {
+    m_defaultRendererPluginId = pluginId;
 }
 
 void HydraViewportWindow::setRendererPlugin(const PXR_NS::TfToken& pluginId) {
