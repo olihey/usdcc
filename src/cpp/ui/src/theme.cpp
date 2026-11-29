@@ -2,6 +2,7 @@
 
 #include "usdcc/ui/app_settings.h"
 #include "usdcc/ui/scale_controller.h"
+#include "usdcc/ui/toolbar_height.h"
 #include "usdcc/ui/settings.h"
 
 #include <DockManager.h>
@@ -673,6 +674,8 @@ void apply(QApplication& app) {
     // Icon= and the installed hicolor icons. Harmless elsewhere.
     QGuiApplication::setDesktopFileName(QStringLiteral("usdcc"));
     app.setStyle(new Style);
+    // Every control in a panel toolbar one height, so a row lines up.
+    toolbar::installHeightRule(app);
     auto& scale = UiScaleController::instance();
     const auto refresh = [&app]() {
         app.setPalette(themePalette());

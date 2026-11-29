@@ -169,6 +169,8 @@ add_executable(usdcc_ui_tests
     side_panel_test.cpp
     timeline_test.cpp
     toast_test.cpp
+    toolbar_height_test.cpp
+    usda_completion_test.cpp
     usda_view_test.cpp
     variant_editor_test.cpp
     view_panel_layout_test.cpp

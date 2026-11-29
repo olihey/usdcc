@@ -51,6 +51,11 @@ UsdaViewPanel::UsdaViewPanel(StageManager* stageManager, StageRefPtr stage, cons
     };
     m_view = new UsdaView(std::move(host), this);
     setContentWidget(m_view);
+    // Closing asks first when there are edits not saved; allowed, it closes as ADS would.
+    setFeature(ads::CDockWidget::CustomCloseHandling, true);
+    connect(this, &ads::CDockWidget::closeRequested, this, [this]() {
+        if (canClose()) closeDockWidget();
+    });
 
     m_followSelection = new QAction(tr("Follow Selection"), this);
     m_followSelection->setToolTip(tr("Scroll to the selected prim's definition when the selection changes"));
@@ -88,6 +93,8 @@ void UsdaViewPanel::populateOptionsMenu(QMenu* menu) {
     menu->setToolTipsVisible(true);
     menu->addAction(m_followSelection);
 }
+
+bool UsdaViewPanel::canClose() { return m_view->confirmDiscardEdits(); }
 
 void UsdaViewPanel::onStageChanged(const StageRefPtr& stage) { m_view->setStage(stage); }
 

@@ -12,13 +12,16 @@
 
 #include "usdcc/ui/find_line_edit.h"
 #include "usdcc/ui/line_view.h"
+#include "usdcc/ui/text_completer.h"
 #include "usdcc/ui/text_view.h"
+#include "usdcc/ui/toolbar_height.h"
 #include "usdcc/ui/panel_icon_button.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/usd/layer_stack.h"
 #include "usdcc/usd/prim_context_menu.h"
 #include "usdcc/usd/prim_tree_dialog.h"
 #include "usdcc/usd/properties/property_row.h"
+#include "usdcc/usd/usda_completion.h"
 #include "usdcc/usd/usda_preview_dialog.h"
 #include "usdcc/usd/usda_syntax.h"
 
@@ -28,17 +31,20 @@
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/layerUtils.h>
 #include <pxr/usd/usd/prim.h>
+#include <pxr/usd/usd/primRange.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdUtils/flattenLayerStack.h>
 
 #include <QApplication>
 #include <QClipboard>
 #include <QComboBox>
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QKeyEvent>
@@ -50,6 +56,7 @@
 #include <QPointer>
 #include <QThreadPool>
 #include <QPushButton>
+#include <QSaveFile>
 #include <QTextDocument>
 #include <QTextCursor>
 #include <QTextBlock>
@@ -59,6 +66,7 @@
 #include <QMessageBox>
 #include <QScrollBar>
 #include <QShortcut>
+#include <QStyle>
 #include <QStandardItemModel>
 #include <QTemporaryFile>
 #include <QTextCharFormat>
@@ -216,7 +224,16 @@ QPushButton* barButton(const QString& text, QWidget* parent) {
 }
 }  // namespace
 
+namespace {
+// The views alive, for releaseFiles().
+std::vector<UsdaView*>& liveViews() {
+    static std::vector<UsdaView*> views;
+    return views;
+}
+}  // namespace
+
 UsdaView::UsdaView(Host host, QWidget* parent) : QWidget(parent), m_host(std::move(host)) {
+    liveViews().push_back(this);
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
@@ -241,32 +258,16 @@ UsdaView::UsdaView(Host host, QWidget* parent) : QWidget(parent), m_host(std::mo
     toolbarLayout->addWidget(m_forwardButton);
     toolbarLayout->addStretch(1);
     // Editing (§7): offered by the panel, not the Show USDA dialog.
-    m_editButton = new usdcc::ui::PanelIconButton(QString(), tr("Edit this layer as text"), toolbar);
+    // Edit Text, while read-only; gone while editing, when the bar under the editor has Save
+    // (or Apply), Revert and Cancel (§11.7).
+    m_editButton = new QToolButton(toolbar);
     m_editButton->setObjectName(QStringLiteral("usdaEditButton"));
-    m_editButton->setText(tr("Edit"));
-    m_editButton->setCheckable(true);
+    m_editButton->setText(tr("Edit Text"));
+    m_editButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
     m_editButton->setVisible(m_host.editable);
-    connect(m_editButton, &QToolButton::toggled, this, [this](bool on) {
-        if (on == m_editing) return;
-        if (on) {
-            if (!startEditing()) {
-                QSignalBlocker block(m_editButton);
-                m_editButton->setChecked(false);
-            }
-            return;
-        }
-        if (hasUnappliedEdits() &&
-            QMessageBox::question(this, tr("Stop Editing"), tr("Drop the edits that weren't applied?"),
-                                  QMessageBox::Discard | QMessageBox::Cancel) != QMessageBox::Discard) {
-            QSignalBlocker block(m_editButton);
-            m_editButton->setChecked(true);
-            return;
-        }
-        stopEditing();
-    });
+    connect(m_editButton, &QToolButton::clicked, this, [this]() { startEditing(); });
     toolbarLayout->addWidget(m_editButton);
-    auto* refreshButton = new usdcc::ui::PanelIconButton(QString(), tr("Refresh (F5)"), toolbar);
-    refreshButton->setText(QString::fromUtf8("\xE2\x9F\xB3"));  // ⟳
+    auto* refreshButton = new usdcc::ui::PanelIconButton(QStringLiteral(":/usdcc/theme/reload.png"), tr("Refresh (F5)"), toolbar);
     connect(refreshButton, &QToolButton::clicked, this, &UsdaView::refresh);
     toolbarLayout->addWidget(refreshButton);
 
@@ -375,23 +376,30 @@ UsdaView::UsdaView(Host host, QWidget* parent) : QWidget(parent), m_host(std::mo
     m_editor = new usdcc::ui::TextView(this);
     m_editor->setObjectName(QStringLiteral("usdaEditor"));
     m_editor->setVisible(false);
+    m_editor->setAutoIndent(true);
     new UsdaHighlighter(m_editor->document());
+    // Completion as you type, and on Ctrl+Space (§11.4).
+    m_completer = new usdcc::ui::TextCompleter(m_editor, [this](QPlainTextEdit*, int position, bool explicitly) {
+        return completionsAt(position, explicitly);
+    });
     m_editBar = makeBar(this, &m_editLabel, QStringLiteral("usdaEditBar"));
     m_editLabel->setWordWrap(true);
     auto* applyButton = barButton(tr("Apply"), m_editBar);
+    m_applyButton = applyButton;
     applyButton->setObjectName(QStringLiteral("usdaApplyButton"));
     applyButton->setToolTip(tr("Write the text to the layer (Ctrl+Return): one undo step"));
     auto* revertButton = barButton(tr("Revert"), m_editBar);
     revertButton->setToolTip(tr("The layer's text again, dropping the edits"));
-    auto* doneButton = barButton(tr("Done"), m_editBar);
-    doneButton->setToolTip(tr("Back to the read-only view"));
+    auto* doneButton = barButton(tr("Cancel"), m_editBar);
+    m_cancelButton = doneButton;
+    doneButton->setObjectName(QStringLiteral("usdaCancelEditButton"));
     m_editBar->layout()->addWidget(applyButton);
     m_editBar->layout()->addWidget(revertButton);
     m_editBar->layout()->addWidget(doneButton);
     m_editBar->setVisible(false);
     connect(applyButton, &QPushButton::clicked, this, [this]() { apply(); });
     connect(revertButton, &QPushButton::clicked, this, [this]() { revert(); });
-    connect(doneButton, &QPushButton::clicked, this, [this]() { m_editButton->setChecked(false); });
+    connect(doneButton, &QPushButton::clicked, this, [this]() { cancelEditing(); });
     connect(m_editor->document(), &QTextDocument::modificationChanged, this, [this]() { updateEditUi(); });
 
     layout->addWidget(toolbar);
@@ -414,6 +422,12 @@ UsdaView::UsdaView(Host host, QWidget* parent) : QWidget(parent), m_host(std::mo
     shortcut(QKeySequence::FindNext, [this]() { findNext(false); });
     shortcut(QKeySequence::FindPrevious, [this]() { findNext(true); });
     shortcut(QKeySequence(Qt::CTRL | Qt::Key_Return), [this]() {
+        if (m_editing) apply();
+    });
+    // Save, in the editor only: elsewhere Ctrl+S is the app's Save Stage, which steps aside
+    // for a shortcut of a panel's own (docs/LAYER_EDITOR.md §5).
+    auto* save = new QShortcut(QKeySequence::Save, m_editor, nullptr, nullptr, Qt::WidgetShortcut);
+    connect(save, &QShortcut::activated, this, [this]() {
         if (m_editing) apply();
     });
     shortcut(QKeySequence::Back, [this]() { back(); });
@@ -454,13 +468,21 @@ void UsdaView::watchStage() {
 }
 
 void UsdaView::setStage(const StageRefPtr& stage) {
-    stopEditing();  // another stage: its edits went with the old one
+    // A file being edited isn't the stage's: it stays, with its edits (§11.2).
+    const bool keepFile = m_editing && m_editingFile;
+    if (!keepFile) stopEditing();  // another stage: its edits went with the old one
     m_stage = stage;
     watchStage();
-    m_source = Source();  // the new stage's root layer
-    m_showAll = false;
     m_back.clear();  // another stage's places
     m_forward.clear();
+    if (keepFile) {
+        updateHistoryButtons();
+        refreshShowMenu();
+        updateEditUi();
+        return;
+    }
+    m_source = Source();  // the new stage's root layer
+    m_showAll = false;
     m_convertApproved = false;
     updateHistoryButtons();
     refreshShowMenu();
@@ -502,6 +524,7 @@ void UsdaView::setSource(const Source& source) {
 }
 
 void UsdaView::requestRefresh() {
+    watchFile();
     if (isVisible()) {
         refresh();
         return;
@@ -613,7 +636,48 @@ void UsdaView::removeLeftoverConversions() {
     }
 }
 
-UsdaView::~UsdaView() { dropConversion(); }
+UsdaView::~UsdaView() {
+    std::erase(liveViews(), this);
+    dropConversion();
+}
+
+void UsdaView::releaseFiles(const QStringList& paths) {
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)  // case-insensitive file systems, by default
+    constexpr Qt::CaseSensitivity kCase = Qt::CaseInsensitive;
+#else
+    constexpr Qt::CaseSensitivity kCase = Qt::CaseSensitive;
+#endif
+    QStringList gone;
+    for (const QString& path : paths) {
+        const QString canonical = QFileInfo(path).canonicalFilePath();
+        if (!canonical.isEmpty()) gone << canonical;
+    }
+    const auto inside = [&gone](const QString& file) {
+        const QString canonical = QFileInfo(file).canonicalFilePath();
+        if (canonical.isEmpty()) return false;
+        for (const QString& path : gone) {
+            if (canonical.compare(path, kCase) == 0 || canonical.startsWith(path + u'/', kCase)) return true;
+        }
+        return false;
+    };
+    // A copy: a view's changes mustn't disturb the walk.
+    const std::vector<UsdaView*> views = liveViews();
+    for (UsdaView* view : views) {
+        if (view->m_source.kind != Source::Kind::File || !inside(qs(view->m_source.identifier))) continue;
+        view->m_completer->hide();
+        view->m_editing = false;  // the edits go with the file: nothing to ask, nothing to refresh
+        view->m_editingFile = false;
+        view->m_editError.clear();
+        view->m_editor->setVisible(false);
+        view->m_editBar->setVisible(false);
+        view->m_text->setVisible(true);
+        view->m_fileLayer.Reset();
+        view->setSource(Source());  // the stage's root layer, or nothing without a stage
+        view->m_fileLayer.Reset();
+    }
+}
+
+QStringList UsdaView::watchedFiles() const { return m_fileWatcher ? m_fileWatcher->files() : QStringList(); }
 
 void UsdaView::dropConversion() {
     if (!m_conversion) return;
@@ -905,6 +969,7 @@ void UsdaView::refreshShowMenu() {
 }
 
 void UsdaView::refresh() {
+    watchFile();
     m_autoRefresh->stop();
     m_refreshPending = false;
     m_awaitingConvert = false;
@@ -1124,7 +1189,8 @@ void UsdaView::onStageObjectsChanged() {
     QTimer::singleShot(0, this, [this]() { refreshShowMenu(); });
     // While editing, the text in the editor stays; a change from elsewhere is said (§7).
     if (m_editing) {
-        if (!m_applying) {
+        // A file's changes come from its watcher; the stage's aren't the file's.
+        if (!m_applying && !m_editingFile) {
             m_layerChangedWhileEditing = true;
             updateEditUi();
         }
@@ -1432,9 +1498,14 @@ bool UsdaView::canEdit(QString* why) const {
         return false;
     };
     if (!m_host.editable) return refuse(tr("This view is read-only"));
-    const PXR_NS::SdfLayerHandle layer = shownLayer();
-    if (!layer) return refuse(tr("A flattened view has no layer to write to: show one of the stage's layers"));
-    if (!layer->PermissionToEdit()) return refuse(tr("%1 can't be edited").arg(qs(layer->GetDisplayName())));
+    if (savesToFile()) {
+        const QFileInfo info(qs(m_source.identifier));
+        if (!info.isWritable()) return refuse(tr("%1 is read-only on disk").arg(info.fileName()));
+    } else {
+        const PXR_NS::SdfLayerHandle layer = shownLayer();
+        if (!layer) return refuse(tr("A flattened view has no layer to write to: show one of the stage's layers"));
+        if (!layer->PermissionToEdit()) return refuse(tr("%1 can't be edited").arg(qs(layer->GetDisplayName())));
+    }
     if (m_awaitingConvert || m_conversion) return refuse(tr("Wait for the text first"));
     if (m_truncated || m_textBytes > kEditLimitBytes) {
         return refuse(tr("Too big to edit here (more than %1)").arg(QLocale().formattedDataSize(qint64(kEditLimitBytes))));
@@ -1448,14 +1519,142 @@ std::string UsdaView::layerText(const PXR_NS::SdfLayerHandle& layer) const {
     return text;
 }
 
+bool UsdaView::savesToFile() const {
+    if (m_source.kind != Source::Kind::File) return false;
+    const QString path = qs(m_source.identifier);
+    if (!QFileInfo(path).isFile() || !isTextFile(path)) return false;
+    const PXR_NS::SdfLayerHandle open = PXR_NS::SdfLayer::Find(m_source.identifier);
+    if (!open) return true;
+    // Held by this view alone (a link it followed), with nothing unsaved: no stage has it.
+    return m_fileLayer && open == PXR_NS::SdfLayerHandle(m_fileLayer) && m_fileLayer->GetCurrentCount() == 1 &&
+           !m_fileLayer->IsDirty();
+}
+
+QString UsdaView::editSourceText() const {
+    if (!m_editingFile) return QString::fromStdString(layerText(shownLayer()));
+    // The file as it is on disk, comments and layout included (§11.2).
+    QFile file(qs(m_source.identifier));
+    if (!file.open(QIODevice::ReadOnly)) return QString();
+    return QString::fromUtf8(file.readAll());
+}
+
+QString UsdaView::fileStamp() const {
+    const QFileInfo info(qs(m_source.identifier));
+    if (!info.exists()) return QString();
+    return QString::number(info.lastModified().toMSecsSinceEpoch()) + u':' + QString::number(info.size());
+}
+
+usdcc::ui::Completions UsdaView::completionsAt(int position, bool explicitly) {
+    usdcc::ui::Completions offered;
+    QTextDocument* document = m_editor->document();
+    const QTextBlock block = document->findBlock(position);
+    if (!block.isValid()) return offered;
+    usda::CompletionSource source;
+    source.lineCount = document->blockCount();
+    source.line = [document](int line) { return document->findBlockByNumber(line).text(); };
+    // As the highlighter left each block: the state the next one starts in.
+    source.lineState = [document](int line) {
+        const QTextBlock previous = document->findBlockByNumber(line - 1);
+        return previous.isValid() && previous.userState() > 0 ? usda::State(previous.userState()) : usda::Outside;
+    };
+    // The stage's prims for a layer of it; for a file, the ones its text defines.
+    const bool stageLayer = m_stage && m_source.kind == Source::Kind::Layer;
+    source.primPaths = [this, stageLayer, document]() {
+        std::vector<std::string> paths;
+        constexpr std::size_t kMaxPaths = 20000;
+        if (stageLayer) {
+            for (const PXR_NS::UsdPrim& prim : m_stage->usdStage()->TraverseAll()) {
+                paths.push_back(prim.GetPath().GetString());
+                if (paths.size() >= kMaxPaths) break;
+            }
+        } else {
+            for (const auto& [path, line] : usda::primLines(document->toPlainText().toStdString())) {
+                paths.push_back(path);
+                if (paths.size() >= kMaxPaths) break;
+            }
+            std::sort(paths.begin(), paths.end());
+        }
+        return paths;
+    };
+    QString file;
+    if (m_source.kind == Source::Kind::File) {
+        file = qs(m_source.identifier);
+    } else if (const PXR_NS::SdfLayerHandle layer = shownLayer()) {
+        file = qs(layer->GetRealPath());
+    }
+    if (!file.isEmpty() && QFileInfo(file).isFile()) source.assetDirectory = QFileInfo(file).absolutePath();
+    source.schemaFile = QFileInfo(file).fileName() == QLatin1String("schema.usda");
+    const usda::CompletionResult result =
+        usda::completions(source, block.blockNumber(), position - block.position(), explicitly);
+    if (result.start < 0) return offered;
+    offered.start = block.position() + result.start;
+    for (const usda::CompletionItem& item : result.items) offered.items.append({item.text, item.kind, item.detail});
+    return offered;
+}
+
+void UsdaView::watchFile() {
+    QString path;
+    if (m_source.kind == Source::Kind::File && QFileInfo(qs(m_source.identifier)).isFile()) path = qs(m_source.identifier);
+    if (!m_fileWatcher) {
+        if (path.isEmpty()) return;
+        m_fileWatcher = new QFileSystemWatcher(this);
+        connect(m_fileWatcher, &QFileSystemWatcher::fileChanged, this, &UsdaView::onFileChanged);
+        m_fileChangeTimer = new QTimer(this);
+        m_fileChangeTimer->setSingleShot(true);
+        m_fileChangeTimer->setInterval(100);
+        connect(m_fileChangeTimer, &QTimer::timeout, this, [this]() {
+            if (m_source.kind != Source::Kind::File) return;
+            const QString stamp = fileStamp();
+            if (stamp.isEmpty()) return;  // gone, or not back yet
+            if (!m_savedStamp.isEmpty() && stamp == m_savedStamp) return;  // the view's own Save
+            m_savedStamp.clear();
+            // A layer only this view holds follows the file; one a stage has is the stage's.
+            if (m_fileLayer && m_fileLayer->GetCurrentCount() == 1 && !m_fileLayer->IsDirty()) m_fileLayer->Reload();
+            if (m_editing) {
+                if (!m_editingFile) return;
+                if (!hasUnappliedEdits()) {
+                    revert();  // nothing of the editor's own: it takes the new text
+                    return;
+                }
+                m_layerChangedWhileEditing = true;
+                updateEditUi();
+                return;
+            }
+            if (m_conversion) return;
+            m_outOfDate = true;
+            if (autoRefreshes()) {
+                if (isVisible()) {
+                    m_autoRefresh->start();
+                }
+            } else {
+                m_staleBar->setVisible(true);
+            }
+        });
+    }
+    const QStringList watched = m_fileWatcher->files();
+    if (!path.isEmpty() && watched == QStringList{path}) return;
+    if (!watched.isEmpty()) m_fileWatcher->removePaths(watched);
+    if (!path.isEmpty()) m_fileWatcher->addPath(path);
+}
+
+void UsdaView::onFileChanged(const QString& path) {
+    // A file replaced rather than written (a save through a temporary file) is watched again.
+    if (!m_fileWatcher->files().contains(path) && QFileInfo::exists(path)) m_fileWatcher->addPath(path);
+    if (m_source.kind != Source::Kind::File || qs(m_source.identifier) != path) return;
+    m_fileChangeTimer->start();
+}
+
 bool UsdaView::startEditing() {
     QString why;
     if (!canEdit(&why)) {
         if (!why.isEmpty()) setStatusNote(why);
         return false;
     }
-    // What the layer says now, as USD writes it: Apply reads it back the same way.
-    m_editBase = QString::fromStdString(layerText(shownLayer()));
+    // What the layer says now, as USD writes it: Apply reads it back the same way. A file
+    // (savesToFile()) as it is on disk.
+    m_editingFile = savesToFile();
+    m_editBase = editSourceText();
+    m_savedStamp = m_editingFile ? fileStamp() : QString();
     m_editor->setPlainText(m_editBase);
     m_editor->document()->setModified(false);
     const int line = m_text->cursorPosition().line;
@@ -1469,20 +1668,65 @@ bool UsdaView::startEditing() {
     const QTextBlock block = m_editor->document()->findBlockByNumber(std::max(0, line));
     if (block.isValid()) m_editor->setTextCursor(QTextCursor(block));
     m_editor->setFocus();
-    {
-        QSignalBlocker block(m_editButton);
-        m_editButton->setChecked(true);
-    }
     updateEditUi();
+    return true;
+}
+
+bool UsdaView::startEditingAt(const PXR_NS::SdfPath& path) {
+    if (!m_editing && !startEditing()) return false;
+    const std::string text = m_editor->toPlainText().toStdString();
+    const std::unordered_map<std::string, int> lines = usda::primLines(text);
+    const auto found = lines.find(path.GetString());
+    const QTextBlock block = m_editor->document()->findBlockByNumber(found == lines.end() ? 0 : found->second);
+    if (block.isValid()) {
+        m_editor->setTextCursor(QTextCursor(block));
+        m_editor->centerCursor();
+    }
+    m_editor->setFocus();
     return true;
 }
 
 bool UsdaView::hasUnappliedEdits() const { return m_editing && m_editor->toPlainText() != m_editBase; }
 
+bool UsdaView::finishEditing() {
+    if (!m_editing) return true;
+    if (hasUnappliedEdits() && !apply()) return false;  // a parse error: stays, at its line
+    stopEditing();
+    return true;
+}
+
+bool UsdaView::cancelEditing() {
+    if (!m_editing) return true;
+    if (hasUnappliedEdits()) {
+        const QString name = m_editingFile ? QFileInfo(qs(m_source.identifier)).fileName()
+                                           : qs(shownLayer() ? shownLayer()->GetDisplayName() : std::string());
+        if (QMessageBox::question(this, tr("Cancel Editing"), tr("Drop the changes to %1?").arg(name),
+                                  QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Discard) {
+            return false;
+        }
+    }
+    stopEditing();
+    return true;
+}
+
+bool UsdaView::confirmDiscardEdits() {
+    if (!hasUnappliedEdits()) return true;
+    const QString name = m_editingFile ? QFileInfo(qs(m_source.identifier)).fileName()
+                                       : qs(shownLayer() ? shownLayer()->GetDisplayName() : std::string());
+    const QMessageBox::StandardButton keep = m_editingFile ? QMessageBox::Save : QMessageBox::Apply;
+    const QMessageBox::StandardButton answer = QMessageBox::question(
+        this, tr("Unsaved Edits"),
+        m_editingFile ? tr("Save the edits to %1?").arg(name) : tr("Apply the edits to %1?").arg(name),
+        keep | QMessageBox::Discard | QMessageBox::Cancel, keep);
+    if (answer == QMessageBox::Cancel) return false;
+    if (answer == keep) return apply();
+    return true;
+}
+
 bool UsdaView::apply() {
     if (!m_editing) return false;
     const PXR_NS::SdfLayerHandle layer = shownLayer();
-    if (!layer) return false;
+    if (!layer && !m_editingFile) return false;
     const std::string text = m_editor->toPlainText().toStdString();
     // Parsed into a layer of its own first: an error leaves the real one untouched.
     {
@@ -1504,6 +1748,27 @@ bool UsdaView::apply() {
             updateEditUi();
             return false;
         }
+    }
+    if (m_editingFile) {
+        // As typed, so the file keeps its comments and layout; through a temporary file, so a
+        // failure leaves it as it was (§11.2).
+        const QString path = qs(m_source.identifier);
+        QSaveFile file(path);
+        const QByteArray bytes = m_editor->toPlainText().toUtf8();
+        if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
+            m_editError = tr("It couldn't be saved: %1").arg(file.errorString());
+            updateEditUi();
+            return false;
+        }
+        m_savedStamp = fileStamp();
+        if (m_fileLayer) m_fileLayer->Reload(/*force=*/true);
+        m_editBase = m_editor->toPlainText();
+        m_editor->document()->setModified(false);
+        m_editError.clear();
+        m_layerChangedWhileEditing = false;
+        m_outOfDate = true;
+        updateEditUi();
+        return true;
     }
     const QString description = tr("Edit %1 as Text").arg(qs(layer->GetDisplayName()));
     const std::function<bool()> write = [&layer, &text]() { return layer->ImportFromString(text); };
@@ -1535,7 +1800,7 @@ void UsdaView::revert() {
     if (!m_editing) return;
     const QTextCursor cursor = m_editor->textCursor();
     const int line = cursor.blockNumber();
-    m_editBase = QString::fromStdString(layerText(shownLayer()));
+    m_editBase = editSourceText();
     m_editor->setPlainText(m_editBase);
     m_editor->document()->setModified(false);
     const QTextBlock block = m_editor->document()->findBlockByNumber(line);
@@ -1547,33 +1812,61 @@ void UsdaView::revert() {
 
 void UsdaView::stopEditing() {
     if (!m_editing) return;
+    m_completer->hide();
     const int line = m_editor->textCursor().blockNumber();
     m_editing = false;
+    m_editingFile = false;
     m_editError.clear();
     m_editor->setVisible(false);
     m_editBar->setVisible(false);
     m_text->setVisible(true);
-    {
-        QSignalBlocker block(m_editButton);
-        m_editButton->setChecked(false);
-    }
     m_pendingScrollLine = line;
     refresh();
     updateEditUi();
 }
 
 void UsdaView::updateEditUi() {
-    // While editing, nothing else may be shown: Show and the history wait until Done.
+    // While editing, nothing else may be shown: Show and the history wait until editing ends.
     m_show->setEnabled(!m_editing);
     m_backButton->setEnabled(!m_editing && canGoBack());
     m_forwardButton->setEnabled(!m_editing && canGoForward());
     if (m_editButton) {
+        // Edit Text only while read-only: while editing the bar has the buttons.
         QString why;
-        const bool can = m_editing || canEdit(&why);
+        const bool can = canEdit(&why);
+        m_editButton->setVisible(m_host.editable && !m_editing);
         m_editButton->setEnabled(can);
-        m_editButton->setToolTip(can ? tr("Edit this layer as text") : why);
+        const QString what = savesToFile() ? tr("this file") : tr("this layer");
+        m_editButton->setToolTip(can ? tr("Edit %1 as text").arg(what) : why);
     }
     if (!m_editing) return;
+    // Cancel drops edits not written; with none, it's just the way back. By the document's
+    // modified flag, which says when it changes, not by comparing the whole text each time.
+    const bool unsaved = m_editor->document()->isModified();
+    m_cancelButton->setText(unsaved ? tr("Cancel") : tr("Done"));
+    m_cancelButton->setToolTip(unsaved ? tr("Back to the read-only view, without the changes not written")
+                                       : tr("Back to the read-only view"));
+    if (m_editingFile) {
+        // A file: Save writes it (§11.2).
+        const QString name = QFileInfo(qs(m_source.identifier)).fileName();
+        m_applyButton->setText(tr("Save"));
+        m_applyButton->setToolTip(tr("Write the text to %1 as it is (Ctrl+S)").arg(name));
+        QString text;
+        if (!m_editError.isEmpty()) {
+            text = QString::fromUtf8("\xE2\x9A\xA0  ") + tr("Not saved: %1").arg(m_editError);  // ⚠
+        } else if (m_layerChangedWhileEditing) {
+            text = QString::fromUtf8("\xE2\x9A\xA0  ") +
+                   tr("%1 changed on disk since editing began: Save replaces that change, Revert shows it").arg(name);
+        } else if (hasUnappliedEdits()) {
+            text = tr("Editing %1: Save (Ctrl+S) writes it to the file").arg(name);
+        } else {
+            text = tr("Editing %1").arg(name);
+        }
+        m_editLabel->setText(text);
+        return;
+    }
+    m_applyButton->setText(tr("Apply"));
+    m_applyButton->setToolTip(tr("Write the text to the layer (Ctrl+Return): one undo step"));
     const QString name = qs(shownLayer() ? shownLayer()->GetDisplayName() : std::string());
     QString text;
     if (!m_editError.isEmpty()) {

@@ -24,7 +24,9 @@ add_library(usdcc_ui SHARED
     include/usdcc/ui/settings.h
     include/usdcc/ui/settings_dialog.h
     include/usdcc/ui/side_panel.h
+    include/usdcc/ui/text_completer.h
     include/usdcc/ui/text_view.h
+    include/usdcc/ui/toolbar_height.h
     include/usdcc/ui/theme.h
     include/usdcc/ui/title_bar.h
     include/usdcc/ui/toast.h
@@ -62,7 +64,9 @@ add_library(usdcc_ui SHARED
     src/settings_dialog.cpp
     src/side_panel.cpp
     src/dock_panel.cpp
+    src/text_completer.cpp
     src/text_view.cpp
+    src/toolbar_height.cpp
     src/theme.cpp
     src/title_bar.cpp
     src/toast.cpp
