@@ -45,8 +45,8 @@ QColor over(const QColor& top, const QColor& bottom) {
 }
 
 // The one colour of a line icon.
-QColor iconColor(const QIcon& icon) {
-    const QImage image = icon.pixmap(QSize(16, 16), 1.0).toImage().convertToFormat(QImage::Format_ARGB32);
+QColor iconColor(const QIcon& icon, QIcon::Mode mode = QIcon::Normal, QIcon::State state = QIcon::Off) {
+    const QImage image = icon.pixmap(QSize(16, 16), 1.0, mode, state).toImage().convertToFormat(QImage::Format_ARGB32);
     for (int y = 0; y < image.height(); ++y) {
         for (int x = 0; x < image.width(); ++x) {
             if (image.pixelColor(x, y).alpha() == 255) return image.pixelColor(x, y);
@@ -75,6 +75,11 @@ USDCC_TEST(themes_switch) {
     CHECK(theme::color(Token::Ink, 102) == QColor(255, 255, 255, 102), "and its text's");
     const QIcon trash = theme::icon(QStringLiteral(":/usdcc/theme/trash.png"));
     CHECK(iconColor(trash) == QColor(0xa0, 0xa0, 0xa4), "its icons' is %s", qPrintable(iconColor(trash).name()));
+    CHECK(iconColor(trash, QIcon::Disabled) == QColor(0x4a, 0x4a, 0x4e), "a disabled one's is icon-disabled: %s",
+          qPrintable(iconColor(trash, QIcon::Disabled).name()));
+    const QIcon checkable = theme::icon(QStringLiteral(":/usdcc/theme/trash.png"), QStringLiteral(":/usdcc/theme/trash.png"));
+    CHECK(iconColor(checkable, QIcon::Disabled, QIcon::On) == QColor(0x4a, 0x4a, 0x4e),
+          "so is a disabled checked one's, not the accent's");
     const QString darkSheet = themedApplication().styleSheet();
     CHECK(!darkSheet.contains(QStringLiteral("usdcc-tinted:")), "which the stylesheet's images have already");
 
@@ -86,6 +91,8 @@ USDCC_TEST(themes_switch) {
     CHECK(!theme::isDark() && themedApplication().palette().color(QPalette::Window) == QColor(0xf3, 0xf3, 0xf5), "the palette is light");
     CHECK(themedApplication().styleSheet().contains(QStringLiteral("#f3f3f5")), "so is the stylesheet");
     CHECK(iconColor(trash) == theme::color(Token::Icon), "an icon made before draws itself anew: %s", qPrintable(iconColor(trash).name()));
+    CHECK(iconColor(trash, QIcon::Disabled) == theme::color(Token::IconDisabled), "disabled too: %s",
+          qPrintable(iconColor(trash, QIcon::Disabled).name()));
     CHECK(themedApplication().styleSheet().contains(QStringLiteral("usdcc-tinted:")), "the stylesheet's images are recoloured");
     const QRegularExpression urls(QStringLiteral("url\\((usdcc-tinted:[^)]+)\\)"));
     const QString lightSheet = themedApplication().styleSheet();

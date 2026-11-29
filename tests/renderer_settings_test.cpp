@@ -149,12 +149,12 @@ USDCC_TEST(renderer_settings_overrides) {
     auto* reset = dialog->findChild<QToolButton*>(QStringLiteral("rendererSetting_ty:maxBounces_default"));
     CHECK(spin && reset, "a row for Max Bounces");
     if (!spin || !reset) return;
-    CHECK(spin->value() == 32 && !reset->isHidden(), "shows the override, with its Default button");
+    CHECK(spin->value() == 32 && reset->isEnabled(), "shows the override, with its Reset button enabled");
     reset->click();
-    CHECK(!overridden(*panel, kEmbree, kBounces) && spin->value() == 4 && reset->isHidden(),
+    CHECK(!overridden(*panel, kEmbree, kBounces) && spin->value() == 4 && !reset->isEnabled(),
           "Default drops it and shows the setting's 4 (%d)", spin->value());
     spin->setValue(16);
-    CHECK(panel->rendererSettingValues(kEmbree).at(kBounces) == VtValue(16) && !reset->isHidden(), "an edit overrides it");
+    CHECK(panel->rendererSettingValues(kEmbree).at(kBounces) == VtValue(16) && reset->isEnabled(), "an edit overrides it");
     CHECK(panel->showRendererSettingsDialog() == dialog, "one dialog at a time");
     dialog->close();
     settings.reset(kBouncesKey);

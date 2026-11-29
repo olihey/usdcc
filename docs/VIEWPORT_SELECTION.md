@@ -182,7 +182,7 @@ renderNow()
   radio entries. Choosing one overrides the style for that viewport. Color and width are in
   the dialog only. Use Settings Defaults drops these overrides too.
 - **The dialog**, **Display...** ("Viewport Display - <panel>", formerly Grid &
-  Background...), has three rows for the selection, each with its own Default button:
+  Background...), has three rows for the selection, each with its own Reset button:
   - Selection: a combo box.
   - Selection color: a swatch that opens the color picker. The viewport follows the picker
     live, and Cancel puts the color back, as the Background row does.
@@ -241,7 +241,7 @@ and whether Wireframe's lines flicker while orbiting.
 
 | Suite | File | Covers |
 |---|---|---|
-| `usdcc_ui_tests` | `viewport_display_test.cpp` | the three settings and their defaults, style names, the overrides' JSON (and what's ignored), the Selection submenu, the dialog's rows and Default buttons, the Display rename |
+| `usdcc_ui_tests` | `viewport_display_test.cpp` | the three settings and their defaults, style names, the overrides' JSON (and what's ignored), the Selection submenu, the dialog's rows and Reset buttons, the Display rename |
 
 The drawing itself needs a GL context, which the test platform (offscreen) doesn't have; it
 was checked in the app (§5).
