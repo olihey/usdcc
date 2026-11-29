@@ -239,11 +239,13 @@ USDCC_TEST(studio_config_order_and_includes) {
 
 USDCC_TEST(studio_config_merge) {
     Scratch scratch;
+    // Absolute on every platform: "/abs" has no drive on Windows, and would be relative there.
+    const std::string absolute = toUtf8(scratch.root / "elsewhere" / "plugins");
     scratch.write("facility.json", R"({
         "name": "facility", "label": "Facility",
         "settings": { "Color/config": "facility.ocio", "Python/offline": true },
         "defaults": { "Appearance/uiScale": 110, "Appearance/theme": "Facility Dark" },
-        "plugins": { "folders": ["plugins", "/abs/plugins"], "required": ["com.facility.pipeline"] },
+        "plugins": { "folders": ["plugins", ")" + absolute + R"("], "required": ["com.facility.pipeline"] },
         "scripts": { "startup": ["startup"] },
         "workspaces": { "folders": ["workspaces"], "default": "facility.layout" },
         "validation": { "folders": ["rules"] }, "themes": { "folders": ["themes"] },
@@ -279,8 +281,7 @@ USDCC_TEST(studio_config_merge) {
           "a default is the last config's");
 
     CHECK(folders(studio.pluginFolders, scratch.root) ==
-              std::vector<std::string>({"plugins@Facility", toUtf8(fs::path("/abs/plugins").lexically_relative(scratch.root)) + "@Facility",
-                                        "show/plugins@show"}),
+              std::vector<std::string>({"plugins@Facility", "elsewhere/plugins@Facility", "show/plugins@show"}),
           "folders are relative to their config, joined in order, each once");
     CHECK(folders(studio.startupScriptFolders, scratch.root) == std::vector<std::string>({"startup@Facility"}) &&
               studio.workspaceFolders.size() == 1 && studio.validationFolders.size() == 1 && studio.themeFolders.size() == 1,
@@ -327,8 +328,9 @@ USDCC_TEST(studio_config_variables) {
 USDCC_TEST(studio_config_from_a_url) {
     Scratch scratch;
     ConfigServer server;
+    const std::string absolute = toUtf8(scratch.root / "nas" / "plugins");
     server.serve("/usdcc/studio.json", R"({ "name": "studio-a", "settings": { "Python/offline": true },
-        "plugins": { "folders": ["plugins", "/nas/plugins"] }, "assets": { "config": "assets.json" },
+        "plugins": { "folders": ["plugins", ")" + absolute + R"("] }, "assets": { "config": "assets.json" },
         "include": ["dept/lighting.json"] })");
     server.serve("/usdcc/dept/lighting.json", R"({ "name": "lighting" })");
     StudioOptions options = scratch.options();
@@ -342,7 +344,7 @@ USDCC_TEST(studio_config_from_a_url) {
           "a relative include is a URL beside it");
     CHECK(filesIn(options.copiesFolder) == 0, "and nothing of it is written to disk");
     Studio studio = Studio::merge(loaded);
-    CHECK(studio.pluginFolders.size() == 1 && toUtf8(studio.pluginFolders[0].folder) == "/nas/plugins" && studio.warnings.size() == 1,
+    CHECK(studio.pluginFolders.size() == 1 && toUtf8(studio.pluginFolders[0].folder) == absolute && studio.warnings.size() == 1,
           "a folder beside a URL can't be: it is left out, and said");
     CHECK(studio.assetSources.size() == 1 && studio.assetSources[0].url == server.url("/usdcc/assets.json") &&
               !studio.assetSources[0].keepCopy,
