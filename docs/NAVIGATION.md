@@ -60,7 +60,7 @@ once for 2D editors.
 | `Navigation/zoomSpeed` | Float 0.1–5 | 1 | How many steps a wheel notch is; a zoom drag too |
 | `Navigation/invertZoom` | Bool | off | The wheel and a zoom drag go the other way |
 | `Navigation/zoomToCursor` | Bool | off | 3D views: the wheel moves the camera towards what the cursor is on |
-| `Navigation/trackpadScroll` | Choice: Zoom, Pan and orbit | Zoom | §4 |
+| `Navigation/trackpadScroll` | Choice: Zoom, Pan and orbit | Zoom; Pan and orbit on macOS | §4 |
 
 - **The five bindings are always the ones in use.** Changing one names the scheme after the
   preset the five now are, or Custom. So a custom scheme starts from a preset: choose it, then
@@ -79,7 +79,8 @@ once for 2D editors.
   does, still zooms.
 - **A pinch** zooms about the cursor, by as much as the fingers moved apart
   (`Qt::ZoomNativeGesture`).
-- **A two-finger scroll** zooms as a wheel does, or with **Two-finger scroll: Pan and orbit**:
+- **A two-finger scroll** zooms as a wheel does, or with **Two-finger scroll: Pan and orbit**,
+  which is the default on macOS:
 
   | | 3D view | 2D editor |
   |---|---|---|
@@ -155,7 +156,12 @@ Before this, each view read the mouse itself:
 
 ## 7. Not done
 
-- **A trackpad's scroll and pinch** are tested with made-up events only, not on a trackpad.
+- **A trackpad's scroll and pinch** are tested with made-up events, and tried by hand on a
+  MacBook's trackpad only.
+- **A trackpad on Windows** is still to try. It is a wheel there (§4), so its two-finger
+  scroll zooms whatever the setting says, and Pan and orbit is the default on macOS only.
+  Open: what a precision touchpad's scroll and pinch do in the views, and whether its
+  events can be told from a wheel's after all.
 - **Driving a stage camera** ([VIEWPORT_CAMERA.md](VIEWPORT_CAMERA.md) §2.2) with a trackpad's
   scroll is an undo step an event, as the wheel's notches are.
 - **Schemes as files**, to share them, as themes are. The five bindings are settings, so

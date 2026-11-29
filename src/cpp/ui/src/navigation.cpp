@@ -241,7 +241,12 @@ void defineNavigationSettings(Settings& settings) {
                                     "A pinch always zooms. Windows doesn't tell a trackpad from a wheel, so there it "
                                     "always zooms.",
                      .type = SettingType::Choice,
+                     // A Mac's trackpad is how its views are moved: nobody looks for a setting first.
+#ifdef Q_OS_MACOS
+                     .defaultValue = std::string(kTrackpadNavigates),
+#else
                      .defaultValue = std::string(kTrackpadZooms),
+#endif
                      .choices = {kTrackpadZooms, kTrackpadNavigates}});
 
     SchemeSync& sync = schemeSyncs()[&settings];
