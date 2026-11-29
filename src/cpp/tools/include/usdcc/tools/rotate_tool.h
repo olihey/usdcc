@@ -45,7 +45,7 @@ private:
     static PXR_NS::GfVec3d axisForHandle(Handle handle, const GizmoFrame& frame);
 
     // Set while dragging a targeted op (Auto mode leaves it invalid).
-    PXR_NS::UsdGeomXformOp m_targetOp;
+    PXR_NS::UsdGeomXformOp m_targetOp = emptyXformOp();
     double m_startAngle = 0.0;  // a single-axis op's value at press
     PXR_NS::GfVec4d m_lastQuat{1.0, 0.0, 0.0, 0.0};  // an orient op's last value (real, i, j, k)
 

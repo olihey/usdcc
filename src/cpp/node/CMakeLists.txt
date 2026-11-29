@@ -16,6 +16,7 @@ endif()
 
 add_executable(usdcc_node main.cpp node.h render_command.cpp serve_command.cpp queue_command.cpp validate_command.cpp)
 target_link_libraries(usdcc_node PRIVATE usdcc_node_core usdcc_app_core usdcc_scripting usdcc_scripting_app Qt6::Gui)
+usdcc_sanitizer_options(usdcc_node)
 # Beside usdcc.exe, so it finds the same DLLs, Qt plugins, OpenUSD plugins and Python.
 set_target_properties(usdcc_node PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:usdcc>")
 add_dependencies(usdcc_node usdcc)

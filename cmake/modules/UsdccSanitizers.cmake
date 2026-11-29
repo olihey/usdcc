@@ -45,7 +45,16 @@ if(USDCC_SANITIZE)
     endif()
     add_compile_options(${_usdcc_sanitize_compile})
     add_link_options(${_usdcc_sanitize_link})
-    # For code that has to know (tests/test_harness.cpp sets the sanitizers' options).
+    # For code that has to know (src/cpp/app/sanitizer_options.cpp sets the sanitizers' options).
     add_compile_definitions(USDCC_SANITIZE=1)
     message(STATUS "usdcc: building with sanitizers: ${_usdcc_sanitize_list}")
 endif()
+
+# The sanitizers' options (src/cpp/app/sanitizer_options.cpp), built into a program the tests
+# run: every test program, usdcc and usdcc_node. Nothing in a build without sanitizers.
+set(_usdcc_sanitizer_options_source "${CMAKE_CURRENT_LIST_DIR}/../../src/cpp/app/sanitizer_options.cpp")
+function(usdcc_sanitizer_options target)
+    if(USDCC_SANITIZE)
+        target_sources(${target} PRIVATE "${_usdcc_sanitizer_options_source}")
+    endif()
+endfunction()

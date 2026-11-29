@@ -245,7 +245,7 @@ ToolResult MoveTool::beginGizmoDrag(const ToolContext& ctx, const PXR_NS::GfVec2
     }
     m_dragAnchor = *anchor;
     setMoveReadout(PXR_NS::GfVec3d(0.0));
-    m_targetOp = target.targeted ? target.op : PXR_NS::UsdGeomXformOp();
+    m_targetOp = target.targeted ? target.op : emptyXformOp();
     if (isMatrixOp(m_targetOp)) {
         // A matrix op: Move edits its translation row.
         m_dragStartMatrix = readOpMatrix(m_targetOp, ctx.time);
@@ -373,7 +373,7 @@ void MoveTool::setMoveReadout(const PXR_NS::GfVec3d& delta) {
 void MoveTool::mouseRelease() {
     m_activeHandle = Handle::None;
     m_readout.clear();
-    m_targetOp = PXR_NS::UsdGeomXformOp();
+    m_targetOp = emptyXformOp();
 }
 
 }  // namespace usdcc::tools

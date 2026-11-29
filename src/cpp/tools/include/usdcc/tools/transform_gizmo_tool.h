@@ -7,6 +7,13 @@
 
 namespace usdcc::tools {
 
+// No op: an invalid one that is safe to copy. OpenUSD's UsdGeomXformOp() leaves its op type
+// and inverse flag unset, so copying one reads them (a UBSan finding); made from an invalid
+// attribute, they are TypeInvalid and false.
+inline PXR_NS::UsdGeomXformOp emptyXformOp() {
+    return PXR_NS::UsdGeomXformOp(PXR_NS::UsdAttribute());
+}
+
 // Shared machinery for the three gizmo-manipulation tools (MoveTool,
 // RotateTool, ScaleTool): resolving the single selected, transformable prim
 // a gizmo acts on, computing a screen-constant gizmo scale, projecting world
@@ -98,7 +105,7 @@ protected:
     // isn't in the stack — a tool runs in Auto mode, exactly as before: the
     // first op of its type, the prim's own frame.
     struct Target {
-        PXR_NS::UsdGeomXformOp op;  // the targeted op (valid only when `targeted`)
+        PXR_NS::UsdGeomXformOp op = emptyXformOp();  // the targeted op (valid only when `targeted`)
         int index = -1;             // its position in xformOpOrder
         bool targeted = false;      // a target this tool can drive
         bool mismatch = false;      // a target this tool can't drive: dim the gizmo, edit nothing

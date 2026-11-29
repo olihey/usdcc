@@ -66,8 +66,9 @@ ctest --test-dir out/sanitize --output-on-failure
   reports objects that are what they say they are (`usdcc_core` hides its symbols, and
   OpenUSD's and Qt's classes aren't instrumented). A finding ends the program
   (`-fno-sanitize-recover`), so a test can't print one and pass.
-- The test programs set the sanitizers' options themselves (`tests/test_harness.cpp`),
-  so running one by hand is the same as under CTest:
+- Every program the tests run (the test programs, `usdcc` and `usdcc_node`) sets the
+  sanitizers' options itself (`src/cpp/app/sanitizer_options.cpp`), so running one by
+  hand is the same as under CTest:
   `detect_container_overflow=0` (a `std::vector` that OpenUSD or Qt filled has none of
   the marks instrumented code expects), `new_delete_type_mismatch=0` (it fires inside
   OpenImageIO whenever hdEmbree's render delegate is destroyed), `detect_leaks=0` (a
@@ -78,7 +79,12 @@ ctest --test-dir out/sanitize --output-on-failure
   master, by hand, and for a pull request that changes the sanitizer setup. Not a
   required check until it has stayed green for a while. Its first run built and ran
   the tests, and stopped at the OpenImageIO report above and at the harness's own crash
-  check, which UBSan reported before the harness could; both are dealt with.
+  check, which UBSan reported before the harness could; both are dealt with. Its second
+  stopped at two more: `usdcc_node`, which the tests start, didn't have the options
+  (they were in the test harness only), and UBSan's check of enum values on copying a
+  `UsdGeomXformOp` made with OpenUSD's default constructor, which leaves its op type
+  unset. The tools and `stage_camera.cpp` make their empty ops from an invalid
+  attribute instead (`emptyXformOp()`).
 
 *As found on macOS (Apple Silicon, AppleClang), the first time:* the whole build took
 about 4.5 minutes with 6 jobs, and the test programs ran from as fast as usual to a
