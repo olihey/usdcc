@@ -57,7 +57,6 @@ constexpr Switch kSwitches[] = {
     {"hudToolReadout", &Overrides::hudToolReadout, &Options::hudToolReadout, kViewportHudToolReadoutKey},
     {"hudRollover", &Overrides::hudRollover, &Options::hudRollover, kViewportHudRolloverKey},
     {"showColliders", &Overrides::showColliders, &Options::showColliders, kViewportShowCollidersKey},
-    {"showLights", &Overrides::showLights, &Options::showLights, kViewportShowLightsKey},
     {"safeAction", &Overrides::safeAction, &Options::safeAction, kViewportSafeActionKey},
     {"safeTitle", &Overrides::safeTitle, &Options::safeTitle, kViewportSafeTitleKey},
     {"safeCenter", &Overrides::safeCenter, &Options::safeCenter, kViewportSafeCenterKey},
@@ -118,7 +117,7 @@ bool isViewportDisplayKey(const std::string& key) {
     for (const char* known : {kViewportShowGridKey, kViewportGridSizeKey, kViewportGridStepKey, kViewportBackgroundKey,
                               kViewportSelectionStyleKey, kViewportSelectionColorKey, kViewportSelectionWidthKey,
                               kViewportComplexityKey, kViewportResolutionKey, kViewportRenderScaleKey,
-                              kViewportCameraNavigationKey}) {
+                              kViewportCameraNavigationKey, kViewportLightGizmosKey, kViewportCameraGizmosKey}) {
         if (key == known) return true;
     }
     for (const Number& number : kNumbers) {
@@ -178,6 +177,28 @@ QString complexityLabel(Complexity complexity) {
 
 std::optional<Complexity> complexityFromName(const QString& name) {
     return fromName(name, kComplexities, &complexityName, &complexityLabel);
+}
+
+const char* gizmoDisplayName(GizmoDisplay display) {
+    switch (display) {
+        case GizmoDisplay::Off: return "off";
+        case GizmoDisplay::Selected: return "selected";
+        case GizmoDisplay::On: break;
+    }
+    return "on";
+}
+
+QString gizmoDisplayLabel(GizmoDisplay display) {
+    switch (display) {
+        case GizmoDisplay::Off: return QStringLiteral("Off");
+        case GizmoDisplay::Selected: return QStringLiteral("Selected Only");
+        case GizmoDisplay::On: break;
+    }
+    return QStringLiteral("On");
+}
+
+std::optional<GizmoDisplay> gizmoDisplayFromName(const QString& name) {
+    return fromName(name, kGizmoDisplays, &gizmoDisplayName, &gizmoDisplayLabel);
 }
 
 const char* selectionStyleName(SelectionStyle style) {
@@ -406,6 +427,20 @@ void defineViewportDisplaySettings() {
         .type = SettingType::Bool,
         .defaultValue = builtIn.showColliders,
     });
+    std::vector<std::string> gizmoDisplays;
+    for (GizmoDisplay display : kGizmoDisplays) gizmoDisplays.push_back(gizmoDisplayLabel(display).toStdString());
+    settings.define({
+        .key = kViewportCameraGizmosKey,
+        .category = "Viewport",
+        .group = "Display",
+        .label = "Camera gizmos",
+        .description = "Draw the stage's cameras as wireframes: a body and the frustum each sees through, from its focal "
+                       "length and apertures. Click one to select it. Not the camera a viewport looks through. Selected "
+                       "Only draws a camera only while it's selected.",
+        .type = SettingType::Choice,
+        .defaultValue = gizmoDisplayLabel(builtIn.cameraGizmos).toStdString(),
+        .choices = gizmoDisplays,
+    });
     settings.define({
         .key = kViewportSceneLightsKey,
         .category = "Viewport",
@@ -434,14 +469,26 @@ void defineViewportDisplaySettings() {
         .defaultValue = builtIn.domeLight,
     });
     settings.define({
-        .key = kViewportShowLightsKey,
+        .key = kShowAllGizmosShortcutKey,
+        .category = "Shortcuts",
+        .group = "Viewport",
+        .label = "Show all gizmos (hold)",
+        .description = "While held down in a viewport, show every light and camera gizmo, also those that Light and "
+                       "Camera Gizmos leave out.",
+        .type = SettingType::Shortcut,
+        .defaultValue = std::string("G"),
+    });
+    settings.define({
+        .key = kViewportLightGizmosKey,
         .category = "Viewport",
         .group = "Lights",
-        .label = "Show light gizmos",
+        .label = "Light gizmos",
         .description = "Draw the stage's lights as wireframes built from their attributes: a rect light's width and "
-                       "height, a spot's cone, a symbol for a distant or dome light. Click one to select it.",
-        .type = SettingType::Bool,
-        .defaultValue = builtIn.showLights,
+                       "height, a spot's cone, a symbol for a distant or dome light. Click one to select it. Selected "
+                       "Only draws a light only while it's selected.",
+        .type = SettingType::Choice,
+        .defaultValue = gizmoDisplayLabel(builtIn.lightGizmos).toStdString(),
+        .choices = gizmoDisplays,
     });
 
     // The heads-up display (docs/VIEWPORT_HUD.md).
@@ -613,6 +660,12 @@ HydraViewportWindow::DisplayOptions defaultViewportDisplay() {
     if (const auto complexity = complexityFromName(QString::fromStdString(settings.get<std::string>(kViewportComplexityKey)))) {
         options.complexity = *complexity;
     }
+    if (const auto lights = gizmoDisplayFromName(QString::fromStdString(settings.get<std::string>(kViewportLightGizmosKey)))) {
+        options.lightGizmos = *lights;
+    }
+    if (const auto cameras = gizmoDisplayFromName(QString::fromStdString(settings.get<std::string>(kViewportCameraGizmosKey)))) {
+        options.cameraGizmos = *cameras;
+    }
     for (const Switch& toggle : kSwitches) {
         if (toggle.key) options.*toggle.option = settings.get<bool>(toggle.key);
     }
@@ -642,6 +695,8 @@ HydraViewportWindow::DisplayOptions ViewportDisplayOverrides::applyTo(HydraViewp
     if (selectionWidth) defaults.selectionWidth = *selectionWidth;
     if (shading) defaults.shading = *shading;
     if (complexity) defaults.complexity = *complexity;
+    if (lightGizmos) defaults.lightGizmos = *lightGizmos;
+    if (cameraGizmos) defaults.cameraGizmos = *cameraGizmos;
     if (colorView) defaults.colorView = *colorView;
     if (resolution) defaults.resolution = *resolution;
     if (renderScale) defaults.renderScale = *renderScale;
@@ -666,6 +721,8 @@ QJsonObject ViewportDisplayOverrides::toJson() const {
     if (selectionWidth) json.insert(QStringLiteral("selectionWidth"), *selectionWidth);
     if (shading) json.insert(QStringLiteral("shading"), QLatin1String(shadingModeName(*shading)));
     if (complexity) json.insert(QStringLiteral("complexity"), QLatin1String(complexityName(*complexity)));
+    if (lightGizmos) json.insert(QStringLiteral("lightGizmos"), QLatin1String(gizmoDisplayName(*lightGizmos)));
+    if (cameraGizmos) json.insert(QStringLiteral("cameraGizmos"), QLatin1String(gizmoDisplayName(*cameraGizmos)));
     if (colorView) json.insert(QStringLiteral("colorView"), QString::fromStdString(*colorView));
     if (resolution) json.insert(QStringLiteral("resolution"), QString::fromStdString(*resolution));
     if (renderScale) json.insert(QStringLiteral("renderScale"), *renderScale);
@@ -710,6 +767,12 @@ ViewportDisplayOverrides ViewportDisplayOverrides::fromJson(const QJsonObject& j
     }
     if (const QJsonValue v = json.value(QStringLiteral("complexity")); v.isString()) {
         overrides.complexity = complexityFromName(v.toString());
+    }
+    if (const QJsonValue v = json.value(QStringLiteral("lightGizmos")); v.isString()) {
+        overrides.lightGizmos = gizmoDisplayFromName(v.toString());
+    }
+    if (const QJsonValue v = json.value(QStringLiteral("cameraGizmos")); v.isString()) {
+        overrides.cameraGizmos = gizmoDisplayFromName(v.toString());
     }
     if (const QJsonValue v = json.value(QStringLiteral("colorView")); v.isString() && !v.toString().isEmpty()) {
         overrides.colorView = v.toString().toStdString();

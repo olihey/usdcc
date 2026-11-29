@@ -104,6 +104,7 @@ take them for a `bool`.
 | `Shortcuts/file.openStage`, `file.openStageWithOptions` | Shortcut | `Ctrl+O`, `Ctrl+Shift+O` | `main.cpp`: File > Open Stage... and Open Stage with Options... ([WORKSPACES.md](WORKSPACES.md) §8) |
 | `Shortcuts/file.saveStage` | Shortcut | `Ctrl+S` | `bindSaveStageShortcut()` (`main.cpp`): the only open stage saved, else a question which one; the Layers panel and Script Editor keep their own while focused ([LAYER_EDITOR.md](LAYER_EDITOR.md) §5) |
 | `Shortcuts/workspace.<id>` | Shortcut | none | `WorkspaceController`: switch to that workspace, one per workspace found ([WORKSPACES.md](WORKSPACES.md) §6) |
+| `Shortcuts/viewport.showAllGizmos` | Shortcut | `G` | `HydraViewportWindow`: held down in a viewport, every light and camera gizmo shows ([VIEWPORT_LIGHTS.md](VIEWPORT_LIGHTS.md) §5) |
 | `Shortcuts/viewport.toggleHud` | Shortcut | none | `ViewportViewPanel::addToggleHudAction()`: the active viewport's HUD on or off |
 | `Navigation/scheme` | Choice: usdcc, Maya, Blender, 3ds Max, Custom | usdcc | `navigation.cpp`: which mouse drags orbit, pan and zoom in every view ([NAVIGATION.md](NAVIGATION.md) §3). A preset writes the five bindings below; changing one makes it Custom |
 | `Navigation/view3d.orbit`, `view3d.pan`, `view3d.zoom`, `editor2d.pan`, `editor2d.zoom` | MouseBinding | Alt+Left, Middle, Alt+Right, Middle, Alt+Right | `navigation.cpp`: the bindings in use, for 3D views and for 2D editors. The left button needs Alt, the right one a key |
@@ -120,7 +121,7 @@ take them for a `bool`.
 | `Viewport/showGuides`, `showProxy`, `showRender` | Bool | off, on, off | `ViewportViewPanel`: which purposes the viewport draws, picks and frames |
 | `Viewport/cullBackfaces` | Bool | off | `ViewportViewPanel`: leave out the back of faces, except double-sided ones |
 | `Viewport/sceneLights`, `cameraLight`, `domeLight` | Bool | on, on, off | `ViewportViewPanel`: the stage's own lights, a light at the camera, Hydra's default dome light |
-| `Viewport/showLights` | Bool | on | `ViewportViewPanel`: the stage's lights drawn as wireframes a click can select ([VIEWPORT_LIGHTS.md](VIEWPORT_LIGHTS.md)) |
+| `Viewport/lightGizmos`, `cameraGizmos` | Choice: Off, Selected Only, On | On, On | `ViewportViewPanel`: the stage's lights and cameras drawn as wireframes a click can select: none, only while selected, or all ([VIEWPORT_LIGHTS.md](VIEWPORT_LIGHTS.md) §5, [VIEWPORT_CAMERA.md](VIEWPORT_CAMERA.md) §11) |
 | `Viewport/hud` | Bool | on | `ViewportViewPanel`: the heads-up display over the viewport ([VIEWPORT_HUD.md](VIEWPORT_HUD.md)); a viewport can override it, and each part below |
 | `Viewport/hudCamera`, `hudAxes`, `hudStats`, `hudPerformance`, `hudToolReadout`, `hudRollover` | Bool | on, on, off, off, on, off | `ViewportViewPanel`: the HUD's labels, axis triad, scene counts, frame time, drag readout and prim under the cursor |
 | `Color/config` | String, next start | `ocio://default` | `color_management.cpp`: the OCIO config, a file or a built-in URI; the `OCIO` environment variable wins. Its description says what's in use and the working space ([COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md) §3.2) |

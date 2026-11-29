@@ -328,3 +328,67 @@ view through it, and undone; an animated camera refused, detached with the reaso
 Where it differs from the plan: **Drive on an animated camera** is still refused (§8 question 5),
 though keyframing now exists (ANIMATION.md phase 2): keying a camera's ops as it's driven is a
 follow-up. Not checked in the app by hand: a mouse drag in Drive.
+
+## 11. Cameras in the viewport
+
+Hydra draws nothing for a camera, so a camera couldn't be seen in the viewport or clicked,
+and Fit to View said it "has no bounds". Now each `UsdGeomCamera` of the stage is drawn as a
+wireframe built from its own attributes, the way the lights are
+([VIEWPORT_LIGHTS.md](VIEWPORT_LIGHTS.md)), in a light blue.
+
+**What is drawn.** A camera looks down its own -Z, its Y up. Its scale is left out, as it
+is from what the camera sees.
+
+- **A body**: a small box behind the point it sees from, the same size on the screen
+  wherever the camera is.
+- **A short frustum** of the camera's own shape, also of one size on the screen: four edges
+  from the point it sees from out to a rectangle. The shape is `GfCamera`'s frustum, so it
+  follows `focalLength`, `horizontalAperture`, `verticalAperture` and the aperture offsets: a
+  long lens is narrow and long, a wide one short and broad. An orthographic camera
+  (`projection`) is a box.
+- **A triangle** over the rectangle's top edge: which way is up.
+- **Selected** (it, or a prim above it), in the selection's color, the frustum is the real
+  one instead: a rectangle at the near clipping plane, and the frustum out to
+  `focusDistance` with a cross in the middle of that plane. Without a focus distance it goes
+  three short lengths out. Never to the far clipping plane, which is usually far beyond the
+  scene. An orthographic camera's box is then its real size.
+
+**Not drawn**: the camera the viewport looks through (its frustum would be the view's own
+edges), invisible and inactive cameras, cameras whose purpose the viewport doesn't show, and
+any in the Material Editor's preview. Cameras inside instances are drawn.
+
+**Behind geometry, clicking, Fit to View**: as the lights
+([VIEWPORT_LIGHTS.md](VIEWPORT_LIGHTS.md) §2–4). Hidden behind geometry with a faint copy
+through it, selected on top. A click on a camera's lines selects it, unless geometry is in
+front. Fit to View frames a selected camera by half a metre each way round it
+(`cameraBounds()`).
+
+**The option**: **Camera Gizmos** in a viewport's options menu and its Display... dialog
+(Camera gizmos): Off, Selected Only (a camera only while it, or a prim above it, is
+selected) or On, the default. As the lights' ([VIEWPORT_LIGHTS.md](VIEWPORT_LIGHTS.md) §5):
+`DisplayOptions::cameraGizmos`, a per-viewport override saved in sessions as
+`"cameraGizmos"`, and Settings > Viewport > Display (`Viewport/cameraGizmos`). Holding G
+in a viewport shows them all, the lights too, until it's let go
+([VIEWPORT_LIGHTS.md](VIEWPORT_LIGHTS.md) §5).
+
+**How it's built**: `camera_gizmos.h` (`usdcc_usd_ui`, no Qt, no GL) has `describeCamera()` /
+`collectCameras()` (a `CameraDesc`: the frame, the frustum's window, the clipping range, the
+focus distance), `buildCameraGizmos()`, `cameraBounds()` and the `CameraGizmos` cache. The
+view, the picking and the cache are `viewport_gizmos.h`'s, shared with the lights;
+`HydraViewportWindow::primGizmos()` builds both kinds and `drawPrimGizmos()` draws them.
+
+**Left out**: the depth of field (`fStop`), the full frustum to the far clipping plane, a
+camera's name beside it, and handles to drag the focus distance or the focal length.
+
+**Tests**: `tests/viewport_cameras_test.cpp` (usdcc_tests): a perspective, an orthographic, a
+scaled and a shifted camera described, and those left out; the short frustum's lines and
+size from two distances, the box, the selected one's near plane, focus and cross, the camera
+looked through left out; a click, the bounds, the cache. `viewport_display_test.cpp` has the
+option.
+
+**Checked in the app** (macOS, Storm, from the viewport's own pictures): three cameras
+through the orbit camera, a perspective one selected with a focus distance and an
+orthographic one selected; a click on a camera's lines selects it; through a stage camera,
+that camera isn't drawn; Fit to View frames a selected camera; Camera gizmos Off
+draws none. Not looked at in the app: another renderer, a camera behind geometry, cameras
+inside instances.
