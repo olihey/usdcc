@@ -212,7 +212,14 @@ USDCC_TEST(navigation_settings_follow_the_scheme) {
           "Reset Page is usdcc's again");
 
     const NavigationOptions options = navigationOptions(settings);
-    CHECK(options.zoomSpeed == 1.0 && !options.invertZoom && !options.zoomToCursor && !options.trackpadNavigates,
+    // A two-finger scroll pans and orbits on a Mac, where a trackpad is how views are moved.
+#ifdef Q_OS_MACOS
+    const bool trackpadNavigates = true;
+#else
+    const bool trackpadNavigates = false;
+#endif
+    CHECK(options.zoomSpeed == 1.0 && !options.invertZoom && !options.zoomToCursor &&
+              options.trackpadNavigates == trackpadNavigates,
           "the options' defaults");
 
     // A preset saved by name, with bindings saved from another release: the preset's.
@@ -275,7 +282,8 @@ USDCC_TEST(navigation_input_steps) {
               !view.wheel(QPoint(), QPoint(), Qt::NoScrollPhase, Qt::NoModifier, QPointF()),
           "a sideways wheel and an event that says nothing don't");
 
-    // A trackpad: a wheel unless Settings > Navigation > Trackpad says otherwise.
+    // A trackpad: a wheel with Settings > Navigation > Trackpad on Zoom, the default but on a Mac.
+    settings.setValue("Navigation/trackpadScroll", std::string("Zoom"));
     step = view.wheel(QPoint(0, 60), QPoint(0, 20), Qt::ScrollUpdate, Qt::NoModifier, QPointF());
     CHECK(step.action == NavigationAction::Zoom && isNear(step.zoom, 0.5), "a trackpad's scroll zooms as a wheel");
     settings.setValue("Navigation/trackpadScroll", std::string("Pan and orbit"));
