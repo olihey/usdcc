@@ -3,6 +3,7 @@
 // plugin told from one with a library.
 #include "test_harness.h"
 
+#include "usdcc/usd/schema_doc.h"
 #include "usdcc/usd/schema_info.h"
 
 #include <pxr/base/tf/stringUtils.h>
@@ -223,4 +224,87 @@ USDCC_TEST(schema_info_stage_use) {
     const usdcc::usd::StageSchemaUse fallbackUse = usdcc::usd::stageSchemaUse(fallback);
     CHECK(fallbackUse.composesAs.count("StudioAsset") && fallbackUse.composesAs.at("StudioAsset") == "Xform",
           "an unknown type with a fallback composes as it");
+}
+
+// The full documentation, from schema.usda: generatedSchema.usda has only each
+// doc's first sentence.
+USDCC_TEST(schema_info_full_docs) {
+    const SchemaInfo nodeGraph = usdcc::usd::schemaInfo("NodeGraph");
+    CHECK(nodeGraph.fullDocumentation.find("Node Graph Interfaces") != std::string::npos &&
+              nodeGraph.documentation.find("Node Graph Interfaces") == std::string::npos,
+          "a class's: more than USD's brief: [%s]", nodeGraph.fullDocumentation.substr(0, 80).c_str());
+
+    const SchemaInfo mesh = usdcc::usd::schemaInfo("Mesh");
+    const SchemaProperty* scheme = findProperty(mesh, "subdivisionScheme");
+    CHECK(scheme && scheme->fullDocumentation.find("__loop__") != std::string::npos &&
+              scheme->documentation.find("__loop__") == std::string::npos,
+          "a property's own");
+    const SchemaProperty* points = findProperty(mesh, "points");
+    CHECK(points && !points->fullDocumentation.empty(), "an inherited one's, from the schema declaring it");
+
+    const SchemaInfo collection = usdcc::usd::schemaInfo("CollectionAPI");
+    const SchemaProperty* includes = findProperty(collection, "collection:__INSTANCE_NAME__:includes");
+    const SchemaProperty* self = findProperty(collection, "collection:__INSTANCE_NAME__");
+    CHECK(includes && !includes->fullDocumentation.empty() && self && !self->fullDocumentation.empty(),
+          "a multiple-apply API's, named without its prefix in schema.usda");
+
+    // A codeless library's: the test plugin's schema.usda.
+    const SchemaInfo asset = usdcc::usd::schemaInfo("UsdccTestAsset");
+    if (asset.name.empty()) {
+        std::printf("  skipped the library's: the usdccTestSchemas plugin isn't registered (run the usdcc_schema_info test)\n");
+        return;
+    }
+    CHECK(asset.fullDocumentation == "A test asset, with a shot built in.", "a library's class: [%s]",
+          asset.fullDocumentation.c_str());
+    const SchemaProperty* assetId = findProperty(asset, "usdccTest:assetId");
+    const SchemaProperty* camera = findProperty(asset, "usdccTest:shot:camera");
+    const SchemaProperty* frameStart = findProperty(asset, "usdccTest:shot:frameStart");
+    CHECK(assetId && assetId->fullDocumentation == "Where the asset is tracked." && camera &&
+              camera->fullDocumentation == "The shot's camera.",
+          "inherited, and from a built-in API");
+    CHECK(frameStart && frameStart->fullDocumentation.empty(), "none where schema.usda has none");
+    const SchemaProperty* visibility = findProperty(asset, "visibility");
+    CHECK(visibility && !visibility->fullDocumentation.empty(), "and USD's, through the classes it inherits");
+}
+
+USDCC_TEST(schema_info_doc_html) {
+    using usdcc::usd::schemaDocHtml;
+    CHECK(schemaDocHtml("One line\n    and the next.\n\n    A second.") == "<p>One line and the next.</p><p>A second.</p>",
+          "paragraphs");
+    CHECK(schemaDocHtml("Valid values are:\n\n- __catmullClark__: The default\n  and smooth\n- __none__: No subdivision") ==
+              "<p>Valid values are:</p><ul><li><b>catmullClark</b>: The default and smooth</li><li><b>none</b>: No "
+              "subdivision</li></ul>",
+          "a Markdown list, items over several lines: [%s]",
+          schemaDocHtml("- __catmullClark__: The default\n  and smooth\n- __none__: No subdivision").c_str());
+    CHECK(schemaDocHtml("\\li first\n\\li second") == "<ul><li>first</li><li>second</li></ul>", "a \\li list");
+    CHECK(schemaDocHtml("1. one\n2. two") == "<ol><li>one</li><li>two</li></ol>", "a numbered one");
+    CHECK(schemaDocHtml("\\section usd_id Collection API Properties") == "<h4>Collection API Properties</h4>",
+          "a section's title, not its id");
+    CHECK(schemaDocHtml("Use \\em this, \\c UsdGeomMesh.points and \\b that.") ==
+              "<p>Use <i>this</i>, <code>UsdGeomMesh.points</code> and <b>that</b>.</p>",
+          "\\em, \\c, \\b: [%s]", schemaDocHtml("Use \\em this, \\c UsdGeomMesh.points and \\b that.").c_str());
+    CHECK(schemaDocHtml("See \\ref UsdShadeNodeGraph_Interfaces \"Interface Inputs\" and \\ref UsdGeomMesh.") ==
+              "<p>See Interface Inputs and UsdGeomMesh.</p>",
+          "\\ref: its text, else its target");
+    CHECK(schemaDocHtml("\\note Careful.\n\n\\sa UsdPrim") == "<p><b>Note:</b> Careful.</p><p><b>See also:</b> UsdPrim</p>",
+          "\\note and \\sa");
+    CHECK(schemaDocHtml("Code:\n\\code\n    if (a < b)\n        go();\n\\endcode\nAfter.") ==
+              "<p>Code:</p><pre>if (a &lt; b)\n    go();</pre><p>After.</p>",
+          "a \\code block, as it is: [%s]", schemaDocHtml("Code:\n\\code\n    if (a < b)\n        go();\n\\endcode\nAfter.").c_str());
+    CHECK(schemaDocHtml("in *relationship-mode*, a*b*c") == "<p>in <i>relationship-mode</i>, a*b*c</p>", "*italic*");
+    CHECK(schemaDocHtml("the Mesh's _points_ array, a_b_c") == "<p>the Mesh's <i>points</i> array, a_b_c</p>", "_italic_");
+    CHECK(schemaDocHtml("Its properties:\n<ul>\n<li>one\n\n<li>two</li>\n</ul>") ==
+              "<p>Its properties:</p><ul> <li>one<li>two</li> </ul>",
+          "the docs' own list tags across paragraphs: [%s]",
+          schemaDocHtml("Its properties:\n<ul>\n<li>one\n\n<li>two</li>\n</ul>").c_str());
+    CHECK(schemaDocHtml("A `colorSpace` attribute") == "<p>A <code>colorSpace</code> attribute</p>", "`code`");
+    CHECK(schemaDocHtml("<b>Bold</b> <center>x</center> <script>y</script> a < b") ==
+              "<p><b>Bold</b> x &lt;script&gt;y&lt;/script&gt; a &lt; b</p>",
+          "its own HTML kept, any other escaped");
+    CHECK(schemaDocHtml("\\anchor here\n\\image html pic.png\nText.\n\n\\todo later\nmore\n\nEnd.") ==
+              "<p>Text.</p><p>End.</p>",
+          "what can't be shown is left out");
+    CHECK(schemaDocHtml("The collection:__INSTANCE_NAME__ and __INSTANCE_NAME__ names") ==
+              "<p>The collection:__INSTANCE_NAME__ and __INSTANCE_NAME__ names</p>",
+          "__INSTANCE_NAME__ isn't bold");
 }

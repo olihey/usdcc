@@ -148,6 +148,7 @@
 #include "usdcc/usd/stage_names.h"
 #include "usdcc/usd/stage_opener.h"
 #include "usdcc/usd/stages_menu.h"
+#include "usdcc/usd/view_panels_menu.h"
 #include "usdcc/usd/playback_controller.h"
 #include "usdcc/usd/tf_diagnostic_bridge.h"
 #include "usdcc/usd/timeline_bar.h"
@@ -247,7 +248,7 @@ int main(int argc, char** argv) {
     const QCommandLineOption installPacksOption(
         QStringLiteral("install-packs"),
         QObject::tr("Install optional packs for this version of usdcc, and exit: their names, separated by commas, or "
-                    "\"chosen\" for those chosen in View > Plugins. Exit code: 0 done, 2 some aren't offered, 1 failed."),
+                    "\"chosen\" for those chosen in View > Side Panels > Plugins. Exit code: 0 done, 2 some aren't offered, 1 failed."),
         QObject::tr("names"));
     const QCommandLineOption removePacksOption(
         QStringLiteral("remove-packs"),
@@ -303,6 +304,8 @@ int main(int argc, char** argv) {
     plugins.scan();
     // The schema libraries in the plugins' USD folders, and Settings > Assets.
     usdcc::app::configurePluginUsd(plugins);
+    // Settings > Viewport > Renderer: its choices are the render delegates, the packs' too.
+    usdcc::usd::defineViewportRendererSetting();
     // Settings > Renderers: each render delegate's own settings, all of them listed only
     // when the dialog opens, as some take a while (a viewport defines its renderer's itself).
     // Final renders (docs/FINAL_RENDER.md): Settings > Final Render, and every Hydra render
@@ -1173,6 +1176,9 @@ int main(int argc, char** argv) {
         viewMenu->insertMenu(first, workspaceMenu);
         viewMenu->insertSeparator(first);
     }
+    // View > View Panels, under Side Panels: as Stages > a stage > Views, for the current stage.
+    window.insertViewMenuEntry(
+        new usdcc::usd::ViewPanelsMenu(&stageManager, &panelTypes, window.dockManager(), &window, window.viewMenu()));
     // And in a panel tab's menu, under Close.
     usdcc::ui::ViewPanel::setTabWorkspaceMenu(
         [&workspaces](QWidget* parent) { return workspaces.createMenu(QObject::tr("&Workspace"), parent); });
@@ -1737,7 +1743,7 @@ int main(int argc, char** argv) {
     }
     if (const auto* crashed = plugins.find(plugins.crashedLastStart())) {
         window.statusBar()->showMessage(
-            QObject::tr("The plugin %1 crashed the last start, so it's turned off. See View > Plugins.")
+            QObject::tr("The plugin %1 crashed the last start, so it's turned off. See View > Side Panels > Plugins.")
                 .arg(QString::fromStdString(crashed->manifest.name)));
     }
     // Waits for the window to be visible. Nothing is installed without being asked.

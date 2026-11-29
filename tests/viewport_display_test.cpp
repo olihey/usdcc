@@ -4,6 +4,7 @@
 // and the Display dialog, and the overrides
 // carried by a duplicate and a session. The viewports are never shown, so nothing here
 // needs a GL context. Runs in usdcc_ui_tests (offscreen).
+#include <pxr/base/tf/setenv.h>
 #include "test_harness.h"
 #include "test_settings.h"
 
@@ -51,6 +52,36 @@ QAction* menuAction(QMenu& menu, const QString& name) {
     return nullptr;
 }
 }  // namespace
+
+USDCC_TEST(viewport_renderer_setting) {
+    TestSettings testSettings;
+    Settings& settings = Settings::instance();
+    const PXR_NS::TfToken storm("HdStormRendererPlugin");
+    CHECK(usdcc::usd::defaultViewportRenderer() == storm, "Storm before the setting is defined");
+    usdcc::usd::defineViewportRendererSetting();
+    const usdcc::core::SettingDefinition* definition = settings.definition(usdcc::usd::kViewportRendererKey);
+    CHECK(definition && definition->category == "Viewport", "defined on the Viewport page");
+    if (!definition) return;
+    CHECK(usdcc::usd::defaultViewportRenderer() == storm, "Storm by default");
+    CHECK(!settings.setValue(usdcc::usd::kViewportRendererKey, std::string("No Such Renderer")),
+          "a renderer OpenUSD doesn't know isn't a choice");
+    // Another delegate, where the tests have one (Embree, a pack's).
+    for (const std::string& name : definition->choices) {
+        if (name == std::get<std::string>(definition->defaultValue)) continue;
+        CHECK(settings.setValue(usdcc::usd::kViewportRendererKey, name), "another delegate");
+        CHECK(usdcc::usd::defaultViewportRenderer() != storm, "new viewports start with it");
+        // HD_DEFAULT_RENDERER comes before the setting, by id or by display name.
+        const std::string stormName = std::get<std::string>(definition->defaultValue);
+        PXR_NS::TfSetenv("HD_DEFAULT_RENDERER", "HdStormRendererPlugin");
+        CHECK(usdcc::usd::defaultViewportRenderer() == storm, "HD_DEFAULT_RENDERER's id over the setting");
+        PXR_NS::TfSetenv("HD_DEFAULT_RENDERER", stormName);
+        CHECK(usdcc::usd::defaultViewportRenderer() == storm, "HD_DEFAULT_RENDERER's display name over the setting");
+        PXR_NS::TfSetenv("HD_DEFAULT_RENDERER", "No Such Renderer");
+        CHECK(usdcc::usd::defaultViewportRenderer() != storm, "one it doesn't know leaves the setting");
+        PXR_NS::TfUnsetenv("HD_DEFAULT_RENDERER");
+        break;
+    }
+}
 
 USDCC_TEST(viewport_display_settings) {
     TestSettings testSettings;
@@ -240,11 +271,11 @@ USDCC_TEST(viewport_display_panel) {
         }
     }
     if (step && resetStep && resetSize && showGrid) {
-        CHECK(step->value() == 2.0 && resetStep->isHidden() && !resetSize->isHidden() && !showGrid->isChecked(),
+        CHECK(step->value() == 2.0 && !resetStep->isEnabled() && resetSize->isEnabled() && !showGrid->isChecked(),
               "it shows the viewport's values, Default where overridden");
         step->setValue(0.25);
         CHECK(panel->displayOverrides().gridStep == 0.25 && window->displayOptions().gridStep == 0.25, "an edit overrides");
-        CHECK(!resetStep->isHidden(), "Default shows");
+        CHECK(resetStep->isEnabled(), "Reset enables");
         resetSize->click();
         CHECK(!panel->displayOverrides().gridSize && window->displayOptions().gridSize == 70.0,
               "Default drops the override: the setting's 70 again");
@@ -258,14 +289,14 @@ USDCC_TEST(viewport_display_panel) {
     CHECK(style && width && resetStyle && resetWidth && dialog->findChild<QPushButton*>("displaySelectionColor"),
           "the selection rows");
     if (style && width && resetStyle && resetWidth) {
-        CHECK(style->currentText() == "Wireframe" && resetStyle->isHidden() && width->isEnabled(),
+        CHECK(style->currentText() == "Wireframe" && !resetStyle->isEnabled() && width->isEnabled(),
               "the setting's style, not overridden; the width is used");
         style->setCurrentIndex(style->findText("Solid"));
-        CHECK(panel->displayOverrides().selectionStyle == SelectionStyle::Solid && !resetStyle->isHidden(), "a style overrides");
+        CHECK(panel->displayOverrides().selectionStyle == SelectionStyle::Solid && resetStyle->isEnabled(), "a style overrides");
         CHECK(!width->isEnabled(), "Solid has no lines: no width");
         style->setCurrentIndex(style->findText("Outline"));
         width->setValue(6);
-        CHECK(panel->displayOverrides().selectionWidth == 6 && window->displayOptions().selectionWidth == 6 && !resetWidth->isHidden(),
+        CHECK(panel->displayOverrides().selectionWidth == 6 && window->displayOptions().selectionWidth == 6 && resetWidth->isEnabled(),
               "a width overrides");
         resetWidth->click();
         CHECK(!panel->displayOverrides().selectionWidth && width->value() == 2, "Default: the setting's width again");
@@ -483,11 +514,11 @@ USDCC_TEST(viewport_draw_panel) {
               dialog->findChild<QCheckBox*>("displayCullBackfaces") && dialog->findChild<QCheckBox*>("displayCameraLight"),
           "the dialog's draw rows");
     if (shading && resetShading && render && resetRender && domeLight && resetDome) {
-        CHECK(shading->currentText() == "Hidden Line" && !resetShading->isHidden(), "the viewport's shading, overridden");
-        CHECK(resetShading->toolTip() == "Use the built-in value", "shading has no Settings default");
-        CHECK(domeLight->isChecked() && !resetDome->isHidden() && resetRender->isHidden(), "the dome light, overridden");
+        CHECK(shading->currentText() == "Hidden Line" && resetShading->isEnabled(), "the viewport's shading, overridden");
+        CHECK(resetShading->toolTip() == "Reset to the built-in value", "shading has no Settings default");
+        CHECK(domeLight->isChecked() && resetDome->isEnabled() && !resetRender->isEnabled(), "the dome light, overridden");
         render->setChecked(true);
-        CHECK(panel->displayOverrides().showRender == true && window->displayOptions().showRender && !resetRender->isHidden(),
+        CHECK(panel->displayOverrides().showRender == true && window->displayOptions().showRender && resetRender->isEnabled(),
               "a switch overrides");
         shading->setCurrentIndex(shading->findText("Wireframe"));
         CHECK(window->displayOptions().shading == usdcc::usd::ShadingMode::Wireframe, "a choice overrides");
@@ -496,7 +527,7 @@ USDCC_TEST(viewport_draw_panel) {
         resetDome->click();
         CHECK(!domeLight->isChecked(), "Default: the setting's off");
         panel->setDisplayOverrides({});
-        CHECK(!render->isChecked() && resetRender->isHidden(), "the dialog follows a change made elsewhere");
+        CHECK(!render->isChecked() && !resetRender->isEnabled(), "the dialog follows a change made elsewhere");
     }
 
     // The view transform row (docs/COLOR_MANAGEMENT.md §3.3).
@@ -507,10 +538,10 @@ USDCC_TEST(viewport_draw_panel) {
         usdcc::usd::ColorManagement& color = usdcc::usd::ColorManagement::instance();
         color.unload();
         panel->setDisplayOverrides({});
-        CHECK(views->count() == 2 && views->currentText() == "sRGB" && resetView->isHidden(),
+        CHECK(views->count() == 2 && views->currentText() == "sRGB" && !resetView->isEnabled(),
               "no config: sRGB, the default, or Raw: %d %s", views->count(), qPrintable(views->currentText()));
         views->setCurrentIndex(views->findText("Raw"));
-        CHECK(panel->displayOverrides().colorView == std::string("Raw") && !resetView->isHidden(), "picking Raw overrides");
+        CHECK(panel->displayOverrides().colorView == std::string("Raw") && resetView->isEnabled(), "picking Raw overrides");
         resetView->click();
         CHECK(!panel->displayOverrides().colorView && views->currentText() == "sRGB", "Default drops it");
         if (color.load(usdcc::usd::kDefaultColorConfig)) {
@@ -519,10 +550,10 @@ USDCC_TEST(viewport_draw_panel) {
             panel->setDisplayOverrides(aces);
             CHECK(views->findText("Un-tone-mapped") >= 0 && views->findText("Raw") >= 0,
                   "with a config: the display's views");
-            CHECK(views->currentText() == "ACES 1.0 - SDR Video" && !resetView->isHidden(),
+            CHECK(views->currentText() == "ACES 1.0 - SDR Video" && resetView->isEnabled(),
                   "the viewport's own, overridden: %s", qPrintable(views->currentText()));
             resetView->click();
-            CHECK(views->currentText() == "Un-tone-mapped" && resetView->isHidden(), "Default: the settings' view: %s",
+            CHECK(views->currentText() == "Un-tone-mapped" && !resetView->isEnabled(), "Default: the settings' view: %s",
                   qPrintable(views->currentText()));
             color.unload();
         } else {

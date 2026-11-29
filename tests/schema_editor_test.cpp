@@ -299,6 +299,16 @@ USDCC_TEST(schema_editor) {
           "a library's details list its schemas");
     CHECK(panel.removedSchemas().empty(), "nothing of it is loaded, so nothing is removed");
 
+    // The way back, in plain sight: the Close button, and choosing a schema in the tree.
+    CHECK(panel.editLibrary(QStringLiteral("studioTest")) && !editor->closeButton()->isHidden(), "Close is a button");
+    editor->closeButton()->click();
+    CHECK(!panel.isEditing(), "which goes back to the details");
+    CHECK(panel.editLibrary(QStringLiteral("studioTest")) && panel.selectLibrary(QStringLiteral("studioTest")) && panel.isEditing(),
+          "choosing the library's own row keeps the editor");
+    CHECK(panel.selectSchema(QStringLiteral("Mesh")) && !panel.isEditing() && panel.currentSchema() &&
+              panel.currentSchema()->name == "Mesh" && panel.details()->toPlainText().contains("Mesh"),
+          "choosing a schema leaves it for that schema's details");
+
     // Its last schema removed, it still generates: the plugin stays, with no types.
     CHECK(panel.editLibrary(QStringLiteral("studioTest")), "open again");
     while (editor->classList()->count() > 0) editor->removeCurrentClass();

@@ -291,6 +291,14 @@ ICONS["save-all"] = (
     ],
 )
 
+# Reset to the default (the viewport's Renderer Settings and Display rows): an arrow
+# turning back, counter-clockwise, as undo draws it.
+_RESET_ARC = _arc(8, 8.8, 4.8, 200, -88)
+# A filled head at the arc's end, pointing left into the gap: outlines one inside the
+# other, close enough for the stroke to fill it.
+_RESET_HEAD = [[(9.4, 4.0 - h), (9.4 - 1.25 * h, 4.0), (9.4, 4.0 + h)] for h in (2.2, 1.5, 0.8)]
+ICONS["reset"] = (1.3, LIGHT, [_RESET_ARC] + _RESET_HEAD)
+
 for _name, (_width, _lines) in TOOL_GLYPHS.items():
     ICONS[_name] = (_width, LIGHT, _lines)
     ICONS[_name + "-active"] = (_width, WHITE, _lines)

@@ -163,15 +163,19 @@ SchemaLibraryEditor::SchemaLibraryEditor(QWidget* parent) : QWidget(parent) {
         QString error;
         if (!reload(&error)) QMessageBox::warning(this, tr("Reload"), error);
     });
-    moreMenu->addSeparator();
-    moreMenu->addAction(tr("Close"), this, [this]() {
-        if (maybeSave()) Q_EMIT closeRequested();
-    });
     more->setMenu(moreMenu);
     top->addWidget(more);
+    // Back to the schema's details: in plain sight, as the editor covers them.
+    m_close = new QPushButton(tr("Close"), this);
+    m_close->setToolTip(tr("Back to the schema details; asks about edits not saved"));
+    connect(m_close, &QPushButton::clicked, this, [this]() {
+        if (maybeSave()) Q_EMIT closeRequested();
+    });
+    top->addWidget(m_close);
     // A toolbar's height, as the Schemas panel's toolbar above has.
     for (QWidget* control : {static_cast<QWidget*>(m_save), static_cast<QWidget*>(m_generate),
-                             static_cast<QWidget*>(m_restart), static_cast<QWidget*>(more)}) {
+                             static_cast<QWidget*>(m_restart), static_cast<QWidget*>(more),
+                             static_cast<QWidget*>(m_close)}) {
         usdcc::ui::toolbar::fit(control);
     }
     layout->addLayout(top);

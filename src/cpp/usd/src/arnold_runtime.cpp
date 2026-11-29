@@ -94,7 +94,7 @@ ArnoldStatus enableArnold(const std::string& arnoldFolder, const std::string& us
         status.noPlugins = true;
         status.message = "Settings > Renderers names an Arnold folder, but this usdcc has no Arnold plugins (no " +
                          utf8(plugins / "plugInfo.json") +
-                         "). Install the Arnold pack in View > Plugins > Packs, or build them with "
+                         "). Install the Arnold pack in View > Side Panels > Plugins > Packs, or build them with "
                          "tools/build_usd_plugin.py arnold (docs/USD_PLUGINS.md)";
         return status;
     }

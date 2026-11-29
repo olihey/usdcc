@@ -3,6 +3,7 @@
 
 #include "usdcc/core/log.h"
 #include "usdcc/core/toast.h"
+#include "usdcc/ui/panel_icon_button.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
 #include "usdcc/usd/playblast.h"
@@ -101,8 +102,17 @@ QIcon colorSwatch(const QColor& color) {
     return QIcon(pixmap);
 }
 
+// A row's Reset button: always there, so a row keeps its width as values change, and
+// enabled only while there is an override to drop. A square, as the panels' icon buttons are.
+QToolButton* makeResetButton(QWidget* parent, const QString& name, const QString& toolTip) {
+    auto* reset = new usdcc::ui::PanelIconButton(QStringLiteral(":/usdcc/theme/reset.png"), toolTip, parent);
+    reset->setObjectName(name);
+    reset->setEnabled(false);
+    return reset;
+}
+
 // The Display dialog (grid, background, selection, and how Hydra draws): this viewport's values, each with a
-// Default button that shows while the viewport overrides it and drops the override. Edits
+// Reset button, enabled while the viewport overrides it, that drops the override. Edits
 // apply at once.
 QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
     auto* dialog = new QDialog(panel);
@@ -149,10 +159,8 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
     auto addRow = [dialog, grid](int row, const QString& label, QWidget* editor, const char* name) {
         if (!label.isEmpty()) grid->addWidget(new QLabel(label, dialog), row, 0);
         grid->addWidget(editor, row, 1);
-        auto* reset = new QToolButton(dialog);
-        reset->setObjectName(QString::fromLatin1(name));
-        reset->setText(QObject::tr("Default"));
-        reset->setToolTip(QObject::tr("Use the Settings > Viewport value"));
+        QToolButton* reset =
+            makeResetButton(dialog, QString::fromLatin1(name), QObject::tr("Reset to the Settings > Viewport value"));
         grid->addWidget(reset, row, 2);
         return reset;
     };
@@ -185,13 +193,13 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
         selectionColor->setText(shown.selectionColor.name());
         selectionWidth->setValue(shown.selectionWidth);
         selectionWidth->setEnabled(shown.selectionStyle != SelectionStyle::Solid);  // Solid draws no lines
-        resetShow->setVisible(overrides.showGrid.has_value());
-        resetSize->setVisible(overrides.gridSize.has_value());
-        resetStep->setVisible(overrides.gridStep.has_value());
-        resetBackground->setVisible(overrides.background.has_value());
-        resetSelectionStyle->setVisible(overrides.selectionStyle.has_value());
-        resetSelectionColor->setVisible(overrides.selectionColor.has_value());
-        resetSelectionWidth->setVisible(overrides.selectionWidth.has_value());
+        resetShow->setEnabled(overrides.showGrid.has_value());
+        resetSize->setEnabled(overrides.gridSize.has_value());
+        resetStep->setEnabled(overrides.gridStep.has_value());
+        resetBackground->setEnabled(overrides.background.has_value());
+        resetSelectionStyle->setEnabled(overrides.selectionStyle.has_value());
+        resetSelectionColor->setEnabled(overrides.selectionColor.has_value());
+        resetSelectionWidth->setEnabled(overrides.selectionWidth.has_value());
     };
     refresh();
     QObject::connect(panel, &ViewportViewPanel::displayChanged, dialog, refresh);
@@ -258,7 +266,7 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
     // Each keeps itself up to date as refresh() does for the rows above.
     auto updates = std::make_shared<std::vector<std::function<void()>>>();
     int row = 7;
-    const QString builtInTip = QObject::tr("Use the built-in value");
+    const QString builtInTip = QObject::tr("Reset to the built-in value");
     // A choice: a combo of `values`, labelled by `labelOf`.
     auto addChoice = [&](const QString& label, const char* editorName, const char* resetName, const auto& values, auto labelOf,
                          auto option, auto override, bool hasSetting) {
@@ -270,7 +278,7 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
         updates->push_back([panel, combo, reset, option, override]() {
             const QSignalBlocker block(combo);
             combo->setCurrentIndex(combo->findData(static_cast<int>(panel->displayOptions().*option)));
-            reset->setVisible((panel->displayOverrides().*override).has_value());
+            reset->setEnabled((panel->displayOverrides().*override).has_value());
         });
         QObject::connect(combo, &QComboBox::currentIndexChanged, dialog, [edit, combo, override](int) {
             using Value = typename std::remove_reference_t<decltype(std::declval<ViewportDisplayOverrides>().*override)>::value_type;
@@ -291,7 +299,7 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
         auto* views = new QComboBox(dialog);
         views->setObjectName(QStringLiteral("displayColorView"));
         QToolButton* reset = addRow(row++, QObject::tr("View transform"), views, "resetColorView");
-        reset->setToolTip(QObject::tr("Use the Settings > Color Management view"));
+        reset->setToolTip(QObject::tr("Reset to the Settings > Color Management view"));
         auto update = [panel, views, reset]() {
             const ColorManagement& color = ColorManagement::instance();
             const std::string overridden = panel->displayOverrides().colorView.value_or(std::string());
@@ -312,7 +320,7 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
                 shown = overridden == kRawView ? kRawView : std::string();
             }
             views->setCurrentIndex(std::max(0, views->findData(QString::fromStdString(shown))));
-            reset->setVisible(!overridden.empty());
+            reset->setEnabled(!overridden.empty());
         };
         updates->push_back(update);
         // Settings > Color Management: another display lists other views, or the Default changed.
@@ -341,7 +349,7 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
         updates->push_back([panel, box, reset, option, override]() {
             const QSignalBlocker block(box);
             box->setChecked(panel->displayOptions().*option);
-            reset->setVisible((panel->displayOverrides().*override).has_value());
+            reset->setEnabled((panel->displayOverrides().*override).has_value());
         });
         QObject::connect(box, &QCheckBox::toggled, dialog,
                          [edit, override](bool on) { edit([on, override](ViewportDisplayOverrides& o) { o.*override = on; }); });
@@ -425,8 +433,8 @@ std::optional<PXR_NS::VtValue> rendererValueFromJson(const PXR_NS::TfToken& plug
     return std::visit([](const auto& v) { return PXR_NS::VtValue(v); }, value);
 }
 
-// The Renderer Settings dialog: the current renderer's settings, each with a Default button
-// that shows while this viewport overrides it and drops the override. Edits apply at once.
+// The Renderer Settings dialog: the current renderer's settings, each with a Reset button,
+// enabled while this viewport overrides it, that drops the override. Edits apply at once.
 // Built again when the viewport switches renderer.
 QDialog* makeRendererSettingsDialog(ViewportViewPanel* panel) {
     auto* dialog = new QDialog(panel);
@@ -444,7 +452,7 @@ QDialog* makeRendererSettingsDialog(ViewportViewPanel* panel) {
 
     struct State {
         PXR_NS::TfToken pluginId;
-        std::vector<std::function<void()>> updates;  // a row each: shows the value, and its Default button
+        std::vector<std::function<void()>> updates;  // a row each: shows the value, and enables its Reset button
     };
     auto state = std::make_shared<State>();
     auto build = [panel, dialog, scroll, state]() {
@@ -531,10 +539,8 @@ QDialog* makeRendererSettingsDialog(ViewportViewPanel* panel) {
             }
             grid->addWidget(editor, row, setting.type == usdcc::core::SettingType::Bool ? 0 : 1, 1,
                             setting.type == usdcc::core::SettingType::Bool ? 2 : 1);
-            auto* reset = new QToolButton(content);
-            reset->setObjectName(objectName + QStringLiteral("_default"));
-            reset->setText(QObject::tr("Default"));
-            reset->setToolTip(QObject::tr("Use the Settings > Renderers value"));
+            QToolButton* reset = makeResetButton(content, objectName + QStringLiteral("_default"),
+                                                 QObject::tr("Reset to the Settings > Renderers value"));
             QObject::connect(reset, &QToolButton::clicked, reset,
                              [panel, pluginId, key]() { panel->setRendererOverride(pluginId, key, std::nullopt); });
             grid->addWidget(reset, row++, 2);
@@ -544,7 +550,7 @@ QDialog* makeRendererSettingsDialog(ViewportViewPanel* panel) {
                     if (const std::optional<usdcc::core::SettingValue> value = toSettingValue(found->second)) show(*value);
                 }
                 const auto overrides = panel->rendererOverrides().find(pluginId);
-                reset->setVisible(overrides != panel->rendererOverrides().end() && overrides->second.contains(key));
+                reset->setEnabled(overrides != panel->rendererOverrides().end() && overrides->second.contains(key));
             });
         }
         grid->setRowStretch(row, 1);
@@ -757,6 +763,7 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
     // Embedded via createWindowContainer() (QWindow, not QOpenGLWidget) —
     // see hydra_viewport_window.h for why.
     m_viewport = new HydraViewportWindow();
+    m_viewport->setDefaultRendererPlugin(defaultViewportRenderer());  // Settings > Viewport > Renderer
     m_viewport->setToolSet(m_toolSet);
     m_viewport->setDisplayOptions(displayOptions());
     // What isn't overridden follows Settings > Viewport as it changes.

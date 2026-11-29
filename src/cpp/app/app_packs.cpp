@@ -66,7 +66,7 @@ void AppPacks::defineSettings() {
          .category = "Updates",
          .group = "Packs",
          .label = "Keep installed packs up to date",
-         .description = "A pack (View > Plugins > Packs) is made for one version of usdcc. With this on, usdcc "
+         .description = "A pack (View > Side Panels > Plugins > Packs) is made for one version of usdcc. With this on, usdcc "
                         "fetches the packs you installed again for a new version: before it restarts to update "
                         "itself, or a few seconds after the start of a copy you unpacked yourself.",
          .type = core::SettingType::Bool,

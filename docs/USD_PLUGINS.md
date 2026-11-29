@@ -984,7 +984,7 @@ yet, MATERIAL_EDITOR.md §3.4), volumes, Linux and macOS in the app (their packs
 ## 10. Optional packs in the app
 
 An optional pack stays a separate download (§5), but usdcc fetches the one for its own version
-itself, in **View > Plugins > Packs**, in place of an archive the user unpacked over it, and of
+itself, in **View > Side Panels > Plugins > Packs**, in place of an archive the user unpacked over it, and of
 the second disk image on macOS (both gone since 2026-11-28, §5). Not through a plugin registry:
 [PLUGIN_REGISTRY.md](PLUGIN_REGISTRY.md) is parked.
 
@@ -1016,7 +1016,7 @@ release can't load, as it has no Arnold.
   the new version before the restart (§10.5).
 - **A chosen pack the new version doesn't have is asked about** before the update, with Update
   Anyway and Later. usdcc doesn't hold an update back for a pack, nor go ahead without saying.
-- **In View > Plugins,** where an installed pack's plugins show anyway, not in a dialog of its own.
+- **In View > Side Panels > Plugins,** where an installed pack's plugins show anyway, not in a dialog of its own.
 - **Not an update channel per set of packs** (usdcc with the pack, as the second disk image was):
   with several packs it is a channel per combination, or one that gives everyone everything.
 
@@ -1044,7 +1044,7 @@ packs/
 
 - **Found as a plugin.** This version's folder is one of the plugin manager's, after the user's
   own and the added folders and before the shipped one, so a pack's USD folder is registered
-  before the first stage, in usdcc and in usdcc_node, with no loader of its own. View > Plugins
+  before the first stage, in usdcc and in usdcc_node, with no loader of its own. View > Side Panels > Plugins
   lists it among the plugins, with what it added. A development build uses the folder of the
   release it follows (`26.11.10` for `26.11.10+8.75b11df`).
 - **Made loadable at the start,** before the plugins are scanned (`PackStore::prepare()`).
@@ -1117,7 +1117,7 @@ How they are made:
 ([BUILD_OPTIONS.md](BUILD_OPTIONS.md)). Off, usdcc downloads nothing and has no Packs section;
 a pack that is in the store all the same is still loaded.
 
-- **View > Plugins > Packs** lists what this version's release offers and what is installed:
+- **View > Side Panels > Plugins > Packs** lists what this version's release offers and what is installed:
   title, size and state, and under each its description, renderers, version, licence, and why
   an install failed or a pack isn't loaded. For the pack selected:
 
@@ -1144,7 +1144,7 @@ a pack that is in the store all the same is still loaded.
   again takes it out. One this usdcc hasn't loaded is deleted at
   once; a loaded one is marked, goes at the next start, and **Keep** takes that back.
 - **Nowhere else.** The viewport's Renderer menu has no entry for packs: a pack is plugins of any
-  kind, and View > Plugins is where they are managed.
+  kind, and View > Side Panels > Plugins is where they are managed.
 - **Trust** is that of the app's own updates: HTTPS and GitHub ([UPDATES.md](UPDATES.md) §2).
   The index decides what is downloaded; its hash protects the archive, not the index.
 - **A development build, or a test profile,** asks no release. `USDCC_PACKS_URL` names a folder,

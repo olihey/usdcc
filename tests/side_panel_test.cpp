@@ -39,7 +39,7 @@ void settle(MainWindow& window) {
 }
 
 bool inViewMenu(MainWindow& window, const SidePanel* panel) {
-    return window.viewMenu()->actions().contains(panel->toggleViewAction());
+    return window.sidePanelsMenu()->actions().contains(panel->toggleViewAction());
 }
 
 // Two view panels' worth of layout, side by side, and panels added like the app's.
@@ -157,7 +157,7 @@ USDCC_TEST(side_panel_added_later_and_removed) {
         QPointer<SidePanel> gone(late);
         QPointer<QAction> action(late->toggleViewAction());
         window.removeSidePanel(late);
-        CHECK(!window.sidePanels().contains(late) && !window.viewMenu()->actions().contains(action.data()),
+        CHECK(!window.sidePanels().contains(late) && !window.sidePanelsMenu()->actions().contains(action.data()),
               "removed, it's off the View menu");
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         settle(window);

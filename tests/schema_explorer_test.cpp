@@ -38,6 +38,7 @@
 #include <optional>
 #include <QElapsedTimer>
 #include <QJsonObject>
+#include <QMenu>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTextBrowser>
@@ -173,6 +174,23 @@ USDCC_TEST(schema_explorer_panel) {
     QTreeWidgetItem* purpose = property(panel.propertyTree(), "purpose");
     CHECK(purpose && purpose->text(1) == "uniform token" && purpose->toolTip(0).contains("Allowed: default, render, proxy, guide"),
           "uniform and allowed tokens");
+
+    // All the documentation, from schema.usda: the details, and the chosen property's below its table.
+    CHECK(panel.propertyDocumentation()->toPlainText().contains("Choose a property"), "no property chosen yet");
+    panel.propertyTree()->setCurrentItem(purpose);
+    const QString purposeDoc = panel.propertyDocumentation()->toPlainText();
+    CHECK(purposeDoc.contains("purpose") && purposeDoc.contains("declared by Imageable") && purposeDoc.contains("guide") &&
+              purposeDoc.size() > purpose->toolTip(0).size(),
+          "a property's, more than its tooltip's brief: [%s]", qPrintable(purposeDoc.left(300)));
+    panel.selectSchema(QStringLiteral("NodeGraph"));
+    CHECK(panel.details()->toPlainText().contains("Node Graph Interfaces"), "a class's, which USD's brief leaves out");
+    CHECK(panel.propertyDocumentation()->toPlainText().isEmpty(), "no properties, nothing to choose");
+    panel.selectSchema(QStringLiteral("Mesh"));
+    panel.propertyTree()->setCurrentItem(property(panel.propertyTree(), "subdivisionScheme"));
+    const QString schemeDoc = panel.propertyDocumentation()->toPlainText();
+    CHECK(schemeDoc.contains("Catmull-Clark subdivision") && !schemeDoc.contains("__"), "its list, formatted: [%s]",
+          qPrintable(schemeDoc.left(300)));
+    panel.selectSchema(QStringLiteral("RectLight"));
 
     // Links: in the details, and a property's declaring schema.
     panel.openLink(QUrl(QStringLiteral("schema:LightAPI")));
@@ -476,9 +494,30 @@ USDCC_TEST(schema_explorer_removed) {
           "nothing is removed: [%s]", qPrintable(kindOf(QStringLiteral("UsdccTestShotAPI"))));
     CHECK(libraryState() == "loaded", "its library is loaded: [%s]", qPrintable(libraryState()));
 
+    // A library's schema has Edit in Schema Editor in its menu, which opens the editor at it.
+    usdcc::usd::SchemaLibraryEditor* editor = panel.editor();
+    CHECK(panel.selectSchema(QStringLiteral("UsdccTestAsset")), "a schema of the library");
+    QTreeWidgetItem* assetRow = panel.tree()->currentItem();
+    panel.tree()->scrollToItem(assetRow);
+    bool editEnabled = false;
+    QTimer::singleShot(0, [&editEnabled]() {
+        auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+        QAction* edit = nullptr;
+        for (QAction* action : menu ? menu->actions() : QList<QAction*>()) {
+            if (action->text() == QLatin1String("Edit in Schema Editor")) edit = action;
+        }
+        editEnabled = edit && edit->isEnabled();
+        if (edit) edit->trigger();
+        if (menu) menu->close();
+    });
+    Q_EMIT panel.tree()->customContextMenuRequested(panel.tree()->visualItemRect(assetRow).center());
+    settleUntil([&]() { return panel.isEditing(); });
+    CHECK(editEnabled && panel.isEditing() && editor->library() == "usdccTestSchemas" && editor->currentClass() == "UsdccTestAsset",
+          "Edit in Schema Editor, at the schema: [%s]", qPrintable(editor->currentClass()));
+    CHECK(panel.closeEditor(), "and Close");
+
     // Removed in the editor and saved: USD has it, and so do the generated files.
     QString error;
-    usdcc::usd::SchemaLibraryEditor* editor = panel.editor();
     CHECK(panel.editLibrary(QStringLiteral("usdccTestSchemas"), QStringLiteral("UsdccTestShotAPI")) &&
               editor->currentClass() == "UsdccTestShotAPI",
           "the editor, at the schema");

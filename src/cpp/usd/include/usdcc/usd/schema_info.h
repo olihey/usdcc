@@ -23,7 +23,8 @@ struct SchemaProperty {
     bool hasFallback = false;
     std::string fallback;  // as USDA writes it: 1001, "wip", (0, 0, 0)
     std::vector<std::string> allowedTokens;
-    std::string documentation;
+    std::string documentation;      // USD's: often only the first sentence (userDocBrief)
+    std::string fullDocumentation;  // its schema.usda's, all of it; empty if that has none
     std::string displayName;
     std::string displayGroup;
     // The schema that declares it: the most basic typed schema that has it, or
@@ -49,7 +50,10 @@ struct SchemaInfo {
     std::string category;  // the plugin's friendly name: "Geometry"; "Core" for the usd plugin's
     bool codeless = false;  // its plugin has no library: generatedSchema.usda only
     std::string base;       // the schema it inherits; empty for a root
+    // USD's documentation, from generatedSchema.usda: often only the first
+    // sentence (userDocBrief). The full text is in schema.usda.
     std::string documentation;
+    std::string fullDocumentation;  // its schema.usda's doc, all of it; empty if that has none
     std::vector<std::string> builtInAPIs;     // applied with it, always, as its schema.usda says
     std::vector<std::string> autoAppliedAPIs;  // a type: the APIs that apply themselves to it
     std::vector<std::string> autoApplyTo;     // an API: the types it applies itself to

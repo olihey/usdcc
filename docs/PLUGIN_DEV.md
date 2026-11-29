@@ -20,9 +20,9 @@ Write a Python plugin without leaving the app, and see a change in one click rat
 
 ## 1. Using it
 
-**To start a plugin:** **New Plugin...** in View > Plugins asks for a name and what to start with (a menu action, a panel, a tool, ...), writes a folder in the user's plugins folder with a manifest and an `__init__.py` to start from, runs it with no restart, and opens it in the Script Editor.
+**To start a plugin:** **New Plugin...** in View > Side Panels > Plugins asks for a name and what to start with (a menu action, a panel, a tool, ...), writes a folder in the user's plugins folder with a manifest and an `__init__.py` to start from, runs it with no restart, and opens it in the Script Editor.
 
-**To work on one:** right-click it in View > Plugins:
+**To work on one:** right-click it in View > Side Panels > Plugins:
 
 | Menu entry | What it does |
 |---|---|
@@ -30,7 +30,7 @@ Write a Python plugin without leaving the app, and see a change in one click rat
 | **Reload** | Saves its open files, and puts the changes into effect. Greyed out, saying why, for a plugin with a C++ part, with no Python, or turned off |
 | **Open Folder** | The plugin's folder in Explorer |
 
-**The tabs tell you what you're in:** a plugin's has the same `Py` chip as View > Plugins, and a Python file or untitled script has a page icon.
+**The tabs tell you what you're in:** a plugin's has the same `Py` chip as View > Side Panels > Plugins, and a Python file or untitled script has a page icon.
 
 **In the plugin's tab:**
 

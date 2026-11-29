@@ -41,7 +41,7 @@ without an allow-list entry other than the refusal.
 ```
 
 Another plugin may already claim these schemes. OpenUSD uses one resolver per scheme and warns
-about the other, so this plugin is turned off in View > Plugins when a studio's own should win.
+about the other, so this plugin is turned off in View > Side Panels > Plugins when a studio's own should win.
 
 ## 2. Asset paths
 

@@ -6,13 +6,16 @@
 
 #include <pxr/base/plug/plugin.h>
 #include <pxr/base/plug/registry.h>
+#include <pxr/base/tf/errorMark.h>
 #include <pxr/base/tf/stringUtils.h>
 #include <pxr/base/tf/type.h>
 #include <pxr/base/vt/array.h>
+#include <pxr/base/vt/dictionary.h>
 #include <pxr/base/vt/value.h>
 #include <pxr/usd/sdf/assetPath.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/primSpec.h>
+#include <pxr/usd/sdf/propertySpec.h>
 #include <pxr/usd/sdf/schema.h>
 #include <pxr/usd/usd/primDefinition.h>
 #include <pxr/usd/usd/primRange.h>
@@ -23,7 +26,9 @@
 #include <algorithm>
 #include <filesystem>
 #include <map>
+#include <mutex>
 #include <set>
+#include <utility>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -113,6 +118,113 @@ std::map<TfToken, std::string> declaringSchemas(const TfToken& self, SchemaInfo:
     return owners;
 }
 
+// A plugin's schema.usda, <resources>/<plugin>/schema.usda, or empty if it
+// ships none.
+std::string sourcePathOf(const PlugPluginPtr& plugin) {
+    if (!plugin) return {};
+    const std::filesystem::path source =
+        usdcc::assets::fromUtf8(plugin->GetResourcePath()) / usdcc::assets::fromUtf8(plugin->GetName()) / "schema.usda";
+    std::error_code error;
+    return std::filesystem::is_regular_file(source, error) ? usdcc::assets::toUtf8(source.lexically_normal()) : std::string();
+}
+
+std::string textOf(const VtValue& value) {
+    if (value.IsHolding<std::string>()) return value.UncheckedGet<std::string>();
+    if (value.IsHolding<TfToken>()) return value.UncheckedGet<TfToken>().GetString();
+    return {};
+}
+
+// The schema.usda files' documentation (docs/SCHEMAS.md §4): usdGenSchema keeps
+// only each doc's first sentence in generatedSchema.usda, as userDocBrief.
+// Each file is read once and again only when it changes: a private copy, never
+// a layer a stage or the Schema Editor has open. One of these looks at each
+// file's time once, for allSchemas() or one schemaInfo().
+class SourceDocs {
+public:
+    // A class's doc: "Mesh", or "CollectionAPI:ferns" for CollectionAPI's.
+    std::string classDoc(const std::string& schema) {
+        const SdfPrimSpecHandle prim = primOf(schema);
+        return prim ? prim->GetDocumentation() : std::string();
+    }
+
+    // A property's doc in `schema`'s class, by the name USD gives it: a
+    // multiple-apply API's "collection:__INSTANCE_NAME__:includes" (or an
+    // instance's "collection:ferns:includes") is "includes" there, and
+    // "collection:__INSTANCE_NAME__" itself "__INSTANCE_NAME__".
+    std::string propertyDoc(const std::string& schema, const std::string& property) {
+        const SdfPrimSpecHandle prim = primOf(schema);
+        if (!prim) return {};
+        std::string name = property;
+        const VtDictionary customData = prim->GetCustomData();
+        const auto apiType = customData.find("apiSchemaType");
+        const auto prefix = customData.find("propertyNamespacePrefix");
+        if (apiType != customData.end() && textOf(apiType->second) == "multipleApply" && prefix != customData.end()) {
+            const std::string namespacePrefix = textOf(prefix->second) + ":";
+            if (!TfStringStartsWith(name, namespacePrefix)) return {};
+            const std::string rest = name.substr(namespacePrefix.size());
+            const std::size_t at = rest.find(':');
+            name = at == std::string::npos ? std::string("__INSTANCE_NAME__") : rest.substr(at + 1);
+        }
+        if (!SdfPath::IsValidNamespacedIdentifier(name)) return {};
+        const SdfPropertySpecHandle spec = prim->GetLayer()->GetPropertyAtPath(prim->GetPath().AppendProperty(TfToken(name)));
+        return spec ? spec->GetDocumentation() : std::string();
+    }
+
+private:
+    SdfPrimSpecHandle primOf(const std::string& schema) {
+        const TfToken name = UsdSchemaRegistry::GetTypeNameAndInstance(TfToken(schema)).first;
+        const TfType type = UsdSchemaRegistry::GetTypeFromSchemaTypeName(name);
+        if (!type || !SdfPath::IsValidIdentifier(name)) return {};
+        const SdfLayerRefPtr layer = layerOf(sourcePathOf(PlugRegistry::GetInstance().GetPluginForType(type)));
+        return layer ? layer->GetPrimAtPath(SdfPath::AbsoluteRootPath().AppendChild(name)) : SdfPrimSpecHandle();
+    }
+
+    SdfLayerRefPtr layerOf(const std::string& path) {
+        if (path.empty()) return {};
+        if (const auto seen = m_layers.find(path); seen != m_layers.end()) return seen->second;
+        std::error_code error;
+        const auto time = std::filesystem::last_write_time(usdcc::assets::fromUtf8(path), error);
+        SdfLayerRefPtr layer;
+        if (!error) {
+            static std::mutex mutex;
+            static std::map<std::string, std::pair<std::filesystem::file_time_type, SdfLayerRefPtr>> cache;
+            const std::lock_guard<std::mutex> lock(mutex);
+            auto& cached = cache[path];
+            if (!cached.second || cached.first != time) {
+                TfErrorMark mark;
+                cached = {time, SdfLayer::OpenAsAnonymous(path)};
+                mark.Clear();  // a file that doesn't read has no docs to give, not an error
+            }
+            layer = cached.second;
+        }
+        m_layers.emplace(path, layer);
+        return layer;
+    }
+
+    std::map<std::string, SdfLayerRefPtr> m_layers;
+};
+
+// A property's full doc: from the first of the schema itself, the typed
+// schemas it inherits (most derived first, as one may say more about what it
+// inherits), and the schema that declares it.
+std::string fullPropertyDoc(SourceDocs& docs, const TfToken& self, SchemaInfo::Kind kind, const SchemaProperty& property) {
+    std::vector<std::string> schemas{self.GetString()};
+    if (kind == SchemaInfo::Kind::ConcreteTyped || kind == SchemaInfo::Kind::AbstractTyped) {
+        TfType type = UsdSchemaRegistry::GetTypeFromSchemaTypeName(self);
+        while (type && type != TfType::Find<UsdTyped>()) {
+            const std::vector<TfType> bases = type.GetBaseTypes();
+            type = bases.empty() ? TfType() : bases.front();
+            const TfToken name = type ? UsdSchemaRegistry::GetSchemaTypeName(type) : TfToken();
+            if (!name.IsEmpty()) schemas.push_back(name.GetString());
+        }
+    }
+    if (std::find(schemas.begin(), schemas.end(), property.declaredBy) == schemas.end()) schemas.push_back(property.declaredBy);
+    for (const std::string& schema : schemas) {
+        if (std::string doc = docs.propertyDoc(schema, property.name); !doc.empty()) return doc;
+    }
+    return {};
+}
+
 std::vector<SchemaProperty> propertiesOf(const TfToken& self, SchemaInfo::Kind kind, const UsdPrimDefinition& definition) {
     const std::map<TfToken, std::string> owners = declaringSchemas(self, kind, definition);
     std::vector<SchemaProperty> properties;
@@ -163,7 +275,7 @@ std::string documentationFromFile(const std::string& generatedPath, const TfToke
                                                                                 : std::string();
 }
 
-SchemaInfo infoFor(const TfType& type) {
+SchemaInfo infoFor(const TfType& type, SourceDocs& docs) {
     SchemaInfo info;
     const UsdSchemaRegistry::SchemaInfo* registered = UsdSchemaRegistry::FindSchemaInfo(type);
     if (!registered || registered->identifier.IsEmpty()) return info;
@@ -177,10 +289,9 @@ SchemaInfo infoFor(const TfType& type) {
     if (const PlugPluginPtr plugin = PlugRegistry::GetInstance().GetPluginForType(type)) {
         info.plugin = plugin->GetName();
         info.codeless = plugin->IsResource();
+        info.sourcePath = sourcePathOf(plugin);
         const std::filesystem::path resources = usdcc::assets::fromUtf8(plugin->GetResourcePath());
         std::error_code error;
-        const std::filesystem::path source = resources / usdcc::assets::fromUtf8(info.plugin) / "schema.usda";
-        if (std::filesystem::is_regular_file(source, error)) info.sourcePath = usdcc::assets::toUtf8(source.lexically_normal());
         const std::filesystem::path generated = resources / "generatedSchema.usda";
         if (std::filesystem::is_regular_file(generated, error)) info.generatedPath = usdcc::assets::toUtf8(generated.lexically_normal());
     }
@@ -197,6 +308,7 @@ SchemaInfo infoFor(const TfType& type) {
     if (const UsdPrimDefinition* definition = definitionOf(name, info.kind)) {
         info.documentation = definition->GetDocumentation();
         info.properties = propertiesOf(name, info.kind, *definition);
+        for (SchemaProperty& property : info.properties) property.fullDocumentation = fullPropertyDoc(docs, name, info.kind, property);
         if (isTyped(info.kind)) {
             // What applies itself to this type is listed apart.
             for (const std::string& api : strings(definition->GetAppliedAPISchemas())) {
@@ -219,6 +331,7 @@ SchemaInfo infoFor(const TfType& type) {
     } else {
         info.documentation = documentationFromFile(info.generatedPath, name);
     }
+    info.fullDocumentation = docs.classDoc(info.name);
 
     if (isAPI(info.kind)) {
         const auto& autoApply = UsdSchemaRegistry::GetAutoApplyAPISchemas();
@@ -249,8 +362,9 @@ std::vector<SchemaInfo> allSchemas() {
     PlugRegistry::GetAllDerivedTypes(TfType::Find<UsdSchemaBase>(), &types);
     std::vector<SchemaInfo> schemas;
     schemas.reserve(types.size());
+    SourceDocs docs;
     for (const TfType& type : types) {
-        SchemaInfo info = infoFor(type);
+        SchemaInfo info = infoFor(type, docs);
         if (!info.name.empty()) schemas.push_back(std::move(info));
     }
     std::sort(schemas.begin(), schemas.end(), [](const SchemaInfo& a, const SchemaInfo& b) { return a.name < b.name; });
@@ -260,7 +374,8 @@ std::vector<SchemaInfo> allSchemas() {
 SchemaInfo schemaInfo(const std::string& name) {
     const TfToken schema = UsdSchemaRegistry::GetTypeNameAndInstance(TfToken(name)).first;
     const UsdSchemaRegistry::SchemaInfo* registered = UsdSchemaRegistry::FindSchemaInfo(schema);
-    return registered ? infoFor(registered->type) : SchemaInfo();
+    SourceDocs docs;
+    return registered ? infoFor(registered->type, docs) : SchemaInfo();
 }
 
 std::size_t StageSchemaUse::count(const std::string& schema) const {
