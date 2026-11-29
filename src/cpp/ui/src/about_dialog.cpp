@@ -1,17 +1,20 @@
 #include "usdcc/ui/about_dialog.h"
 
+#include "usdcc/assets/studio_config.h"
 #include "usdcc/core/build_features.h"
 #include "usdcc/core/version.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/theme.h"
 
 #include <QClipboard>
+#include <QDateTime>
 #include <QDialogButtonBox>
 #include <QFontInfo>
 #include <QFormLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLocale>
 #include <QPushButton>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -50,7 +53,35 @@ AboutDialog::Info AboutDialog::currentBuild() {
     for (const core::BuildFeature& feature : core::buildFeatures()) {
         info.features.append({QString::fromStdString(feature.label), feature.included});
     }
+    info.studioConfigs = currentStudioConfigs();
     return info;
+}
+
+QList<AboutDialog::StudioConfig> AboutDialog::currentStudioConfigs() {
+    QList<StudioConfig> configs;
+    for (const assets::StudioInfo& config : assets::studio().configs) {
+        StudioConfig shown;
+        shown.name = QString::fromStdString(config.shownName());
+        shown.location = QString::fromStdString(config.location);
+        const QString origin = QString::fromStdString(config.origin);
+        const QString when = config.checked > 0
+                                 ? QLocale().toString(QDateTime::fromSecsSinceEpoch(qint64(config.checked)), QLocale::ShortFormat)
+                                 : QString();
+        if (!config.used()) {
+            const QString problem = QString::fromStdString(config.problem).section(QLatin1Char('\n'), 0, 0);
+            shown.state = tr("Not used: %1 (%2)").arg(problem, origin);
+        } else if (config.fromCopy) {
+            shown.state = tr("In use, from its copy of %1, as it can't be reached (%2)").arg(when, origin);
+        } else if (!when.isEmpty()) {
+            shown.state = tr("In use, fetched %1 (%2)").arg(when, origin);
+        } else {
+            shown.state = tr("In use (%1)").arg(origin);
+        }
+        shown.message = QString::fromStdString(config.message);
+        shown.support = QString::fromStdString(config.support);
+        configs.append(shown);
+    }
+    return configs;
 }
 
 QString AboutDialog::featureState(bool included) {
@@ -99,6 +130,23 @@ AboutDialog::AboutDialog(const Info& info, QWidget* parent) : QDialog(parent), m
             details->addRow(feature.label, state);
         }
     }
+    if (!info.studioConfigs.isEmpty()) {
+        auto* heading = new QLabel(tr("Studio configs"), this);
+        heading->setObjectName(QStringLiteral("aboutStudioHeading"));
+        heading->setStyleSheet(QStringLiteral("font-weight: 600;"));
+        details->addRow(heading);
+        for (const StudioConfig& config : info.studioConfigs) {
+            // The config's own text is plain text; only its support link is a link, opened on a click.
+            QStringList lines{config.location.toHtmlEscaped(), config.state.toHtmlEscaped()};
+            if (!config.message.isEmpty()) lines << config.message.toHtmlEscaped();
+            if (!config.support.isEmpty()) lines << link(config.support.toHtmlEscaped(), config.support);
+            auto* value = selectable(lines.join(QStringLiteral("<br>")), this);
+            value->setObjectName(QStringLiteral("aboutStudioConfig"));
+            value->setTextFormat(Qt::RichText);
+            value->setWordWrap(true);
+            details->addRow(config.name, value);
+        }
+    }
     details->addRow(selectable(link(repository, tr("Repository")) + QStringLiteral(" &middot; ") +
                                    link(repository + QStringLiteral("/releases"), tr("Releases")),
                                this));
@@ -142,6 +190,12 @@ QString AboutDialog::text() const {
         lines << QStringLiteral("Features:");
         for (const Feature& feature : m_info.features) {
             lines << QStringLiteral("  %1: %2").arg(feature.label, featureState(feature.included));
+        }
+    }
+    if (!m_info.studioConfigs.isEmpty()) {
+        lines << QStringLiteral("Studio configs:");
+        for (const StudioConfig& config : m_info.studioConfigs) {
+            lines << QStringLiteral("  %1: %2, %3").arg(config.name, config.location, config.state);
         }
     }
     return lines.join(QLatin1Char('\n'));

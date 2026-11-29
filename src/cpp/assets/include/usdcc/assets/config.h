@@ -38,6 +38,12 @@ struct SourceEntry {
     std::string alias;  // a name (isValidName())
     std::string path;   // its file; relative to the file that lists it
     std::string url;    // or where it's served, https:// (docs/ASSET_SOURCES.md §7)
+    // A studio config's (docs/STUDIO_CONFIG.md §7): not in the personal file, so not removed
+    // or saved there.
+    bool studio = false;
+    // Whether what a URL serves is kept in a file. A studio config's that doesn't say
+    // "keepCopy" is held in memory only, for as long as the program runs.
+    bool keepCopy = true;
 };
 
 struct Config {

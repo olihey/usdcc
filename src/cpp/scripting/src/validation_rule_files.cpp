@@ -1,5 +1,7 @@
 #include "usdcc/scripting/validation_rule_files.h"
 
+#include "usdcc/assets/studio_config.h"
+
 #include "usdcc/core/log.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/scripting/python_runtime.h"
@@ -15,6 +17,7 @@
 #include <QObject>
 #include <QRegularExpression>
 
+#include <algorithm>
 #include <utility>
 
 namespace usdcc::scripting {
@@ -33,6 +36,16 @@ def %3(prim, report, max_length=32):
     if len(prim.GetName()) > max_length:
         report.warn(prim, "The name is longer than %d characters" % max_length)
 )";
+
+// The folders always looked in, as the setting lists them: the user's, then the studio configs'.
+std::vector<usdcc::core::SettingDefinition::FixedFolder> validationFixedFolders() {
+    std::vector<usdcc::core::SettingDefinition::FixedFolder> folders{
+        {.label = "Your rules", .folder = toQString(ValidationRuleFiles::userFolder()).toStdString()}};
+    for (const usdcc::assets::StudioFolder& folder : usdcc::assets::studio().validationFolders) {
+        folders.push_back({.label = folder.config + "'s rules", .folder = toQString(folder.folder).toStdString(), .after = true});
+    }
+    return folders;
+}
 }  // namespace
 
 void defineValidationSettings() {
@@ -60,7 +73,7 @@ void defineValidationSettings() {
          .description = "Folders of validation rules in Python files. Your rules folder is always looked in.",
          .type = usdcc::core::SettingType::FolderList,
          .defaultValue = std::string(),
-         .fixedFolders = {{.label = "Your rules", .folder = toQString(ValidationRuleFiles::userFolder()).toStdString()}},
+         .fixedFolders = validationFixedFolders(),
          .appliesAtNextStart = true});
 }
 
@@ -76,6 +89,10 @@ std::vector<std::filesystem::path> ValidationRuleFiles::defaultFolders() {
     more += qEnvironmentVariable("USDCC_VALIDATION_PATH").split(QDir::listSeparator(), Qt::SkipEmptyParts);
     for (const QString& folder : more) {
         if (!folder.trimmed().isEmpty()) folders.push_back(toPath(folder.trimmed()));
+    }
+    // The studio configs' (docs/STUDIO_CONFIG.md §7).
+    for (const usdcc::assets::StudioFolder& folder : usdcc::assets::studio().validationFolders) {
+        if (std::find(folders.begin(), folders.end(), folder.folder) == folders.end()) folders.push_back(folder.folder);
     }
     return folders;
 }

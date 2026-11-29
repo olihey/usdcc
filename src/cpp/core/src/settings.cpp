@@ -194,11 +194,110 @@ SettingValue Settings::load(const SettingDefinition& definition) {
     return definition.defaultValue;
 }
 
+namespace {
+
+// A managed value as its setting stores it, or nothing when the setting doesn't take it.
+std::optional<SettingValue> managedValue(const SettingDefinition& definition, const SettingValue& value) {
+    if (definition.type == SettingType::Action) return std::nullopt;
+    auto fitted = Settings::normalized(definition, value);
+    if (fitted && definition.refuses && !definition.refuses(*fitted).empty()) fitted.reset();
+    return fitted;
+}
+
+std::string valueText(const SettingValue& value) {
+    if (const bool* b = std::get_if<bool>(&value)) return *b ? "true" : "false";
+    if (const int* i = std::get_if<int>(&value)) return std::to_string(*i);
+    if (const double* d = std::get_if<double>(&value)) return std::to_string(*d);
+    return "\"" + std::get<std::string>(value) + "\"";
+}
+
+}  // namespace
+
+void Settings::applyManaged(Entry& entry) const {
+    entry.definition.defaultValue = entry.codeDefault;
+    entry.defaultBy.clear();
+    entry.locked = false;
+    entry.lockedBy.clear();
+    if (const auto given = m_defaults.find(entry.definition.key); given != m_defaults.end()) {
+        if (auto value = managedValue(entry.definition, given->second.value)) {
+            entry.definition.defaultValue = std::move(*value);
+            entry.defaultBy = given->second.source;
+        }
+    }
+    if (const auto given = m_locked.find(entry.definition.key); given != m_locked.end()) {
+        if (auto value = managedValue(entry.definition, given->second.value)) {
+            entry.locked = true;
+            entry.lockedValue = std::move(*value);
+            entry.lockedBy = given->second.source;
+        }
+    }
+}
+
+void Settings::setManaged(std::map<std::string, ManagedSetting> locked, std::map<std::string, ManagedSetting> defaults) {
+    m_locked = std::move(locked);
+    m_defaults = std::move(defaults);
+    std::vector<std::string> changedKeys;
+    std::vector<std::string> definedKeys;
+    for (auto& entry : m_entries) {
+        const bool wasLocked = entry->locked;
+        const std::string wasLockedBy = entry->lockedBy;
+        const SettingValue wasDefault = entry->definition.defaultValue;
+        applyManaged(*entry);
+        if (wasLocked != entry->locked || wasLockedBy != entry->lockedBy || wasDefault != entry->definition.defaultValue) {
+            definedKeys.push_back(entry->definition.key);
+        }
+        SettingValue value = entry->locked ? entry->lockedValue : load(entry->definition);
+        // Not the user's change: nothing of it waits for the next start.
+        entry->sessionValue = value;
+        if (value != entry->value) {
+            entry->value = std::move(value);
+            changedKeys.push_back(entry->definition.key);
+        }
+    }
+    for (const auto& key : changedKeys) changed(key);
+    for (const auto& key : definedKeys) defined(key);
+}
+
+bool Settings::isLocked(std::string_view key) const {
+    const Entry* entry = find(key);
+    return entry && entry->locked;
+}
+
+std::string Settings::lockedBy(std::string_view key) const {
+    const Entry* entry = find(key);
+    return entry && entry->locked ? entry->lockedBy : std::string();
+}
+
+std::string Settings::defaultBy(std::string_view key) const {
+    const Entry* entry = find(key);
+    return entry ? entry->defaultBy : std::string();
+}
+
+std::vector<std::string> Settings::managedProblems(bool unknownKeys) const {
+    std::vector<std::string> problems;
+    const auto check = [this, &problems, unknownKeys](const std::map<std::string, ManagedSetting>& given, const char* what) {
+        for (const auto& [key, managed] : given) {
+            const Entry* entry = find(key);
+            if (!entry) {
+                if (!unknownKeys) continue;
+                problems.push_back(managed.source + ": there is no setting " + key + " for the " + what + " it gives");
+            } else if (!managedValue(entry->definition, managed.value)) {
+                problems.push_back(managed.source + ": " + key + " (type " +
+                                   std::string(settingTypeName(entry->definition.type)) + ") doesn't take the " + what + " " +
+                                   valueText(managed.value));
+            }
+        }
+    };
+    check(m_locked, "locked value");
+    check(m_defaults, "default");
+    return problems;
+}
+
 void Settings::setBackend(std::unique_ptr<SettingsBackend> backend) {
     m_backend = backend ? std::move(backend) : std::make_unique<MemorySettingsBackend>();
     std::vector<std::string> changedKeys;
     for (auto& entry : m_entries) {
-        SettingValue value = load(entry->definition);
+        SettingValue value = entry->locked ? entry->lockedValue : load(entry->definition);
         entry->sessionValue = value;
         if (value != entry->value) {
             entry->value = std::move(value);
@@ -226,8 +325,14 @@ bool Settings::define(SettingDefinition definition) {
         if (kept && definition.refuses && *kept != definition.defaultValue && !definition.refuses(*kept).empty()) {
             kept.reset();
         }
+        entry->codeDefault = definition.defaultValue;
         entry->definition = std::move(definition);
-        if (kept) {
+        applyManaged(*entry);
+        if (entry->locked) {
+            const bool differs = entry->value != entry->lockedValue;
+            entry->value = entry->lockedValue;
+            if (differs) changed(key);
+        } else if (kept) {
             entry->value = std::move(*kept);
         } else {
             entry->value = load(entry->definition);
@@ -235,9 +340,11 @@ bool Settings::define(SettingDefinition definition) {
         }
     } else {
         auto added = std::make_unique<Entry>();
-        added->value = load(definition);
-        added->sessionValue = added->value;
+        added->codeDefault = definition.defaultValue;
         added->definition = std::move(definition);
+        applyManaged(*added);
+        added->value = added->locked ? added->lockedValue : load(added->definition);
+        added->sessionValue = added->value;
         m_entries.push_back(std::move(added));
     }
     defined(key);
@@ -301,6 +408,10 @@ bool Settings::setValue(std::string_view key, const SettingValue& value) {
     if (*checked == entry->value) {
         return true;
     }
+    // A studio config's value (setManaged()) isn't the user's to change.
+    if (entry->locked) {
+        return false;
+    }
     // The default is always allowed: reset() restores it without asking.
     if (entry->definition.refuses && *checked != entry->definition.defaultValue &&
         !entry->definition.refuses(*checked).empty()) {
@@ -315,7 +426,7 @@ bool Settings::setValue(std::string_view key, const SettingValue& value) {
 
 void Settings::reset(std::string_view key) {
     Entry* entry = find(key);
-    if (!entry) {
+    if (!entry || entry->locked) {
         return;
     }
     m_backend->remove(entry->definition.key);

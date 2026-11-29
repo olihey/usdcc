@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <vector>
 
 namespace usdcc::scripting {
 
@@ -24,5 +25,12 @@ struct StartupScriptsResult {
 // the user finds where scripts go. Main thread only.
 StartupScriptsResult runStartupScripts(PythonRuntime& runtime, const std::filesystem::path& scriptsFolder,
                                        bool runStartup = true);
+
+// A studio config's startup scripts (docs/STUDIO_CONFIG.md §7): every *.py directly in each
+// of `folders`, in name order, the folders in the order given; before the user's. Each
+// folder goes on sys.path, for modules its scripts share. A folder that isn't there (a share
+// that's offline) is logged and skipped. Nothing is created. Main thread only.
+StartupScriptsResult runStudioStartupScripts(PythonRuntime& runtime, const std::vector<std::filesystem::path>& folders,
+                                             bool runStartup = true);
 
 }  // namespace usdcc::scripting

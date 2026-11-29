@@ -30,6 +30,14 @@ public:
         QString label;
         bool included = true;
     };
+    // A studio config (docs/STUDIO_CONFIG.md §10): where it comes from and whether it's in use.
+    struct StudioConfig {
+        QString name;      // as shown: its label, or its name
+        QString location;  // its file or URL
+        QString state;     // "In use", "In use, from its copy of ...", "Not used: ..."
+        QString message;   // its own line, as plain text
+        QString support;   // its support link
+    };
     struct Info {
         QString version;     // usdcc::core::version()
         bool release = false;
@@ -37,7 +45,11 @@ public:
         QString buildDate;
         QList<Component> components;
         QList<Feature> features;  // "Included" or "Left out of this build", under the components
+        QList<StudioConfig> studioConfigs;  // in the order they apply; none: nothing is shown
     };
+
+    // The studio configs found at the start (usdcc::assets::studio()).
+    static QList<StudioConfig> currentStudioConfigs();
 
     // usdcc's version, commit and build date, the Qt actually loaded, and the
     // features it was built with (usdcc::core::buildFeatures()).

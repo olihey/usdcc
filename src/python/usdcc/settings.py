@@ -52,13 +52,14 @@ def set(key: str, value: Any) -> None:  # noqa: A001 - the module's verb, as in 
     """Changes setting `key`; applies and saves at once.
 
     ValueError if `value` doesn't fit the setting (its type, range or choices),
-    KeyError for an unknown key.
+    KeyError for an unknown key, PermissionError for a setting a studio config
+    locks (see info()'s "locked").
     """
     _app().settings_set(key, value)
 
 
 def reset(key: str) -> None:
-    """Puts setting `key` back to its default."""
+    """Puts setting `key` back to its default. Does nothing for a locked setting."""
     _app().settings_reset(key)
 
 
@@ -86,7 +87,9 @@ def show(category: str = "") -> None:
 def info(key: str) -> dict[str, Any]:
     """A dict describing setting `key`: key, type, category, group, label,
     description, default, value and applies_at_next_start, plus minimum/maximum
-    and choices where the setting has them."""
+    and choices where the setting has them. `locked` says whether a studio
+    config sets it (docs/STUDIO_CONFIG.md), `locked_by` which one, and
+    `default_by` whose default it has ("" for usdcc's own)."""
     return _app().settings_info(key)
 
 

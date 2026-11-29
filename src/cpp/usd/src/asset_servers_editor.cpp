@@ -1545,7 +1545,9 @@ void AssetServersDialog::refreshSources() {
         item->setData(Qt::UserRole, alias);
         const QString where = source.entry.url.empty() ? QDir::toNativeSeparators(qs(assets::toUtf8(source.file)))
                                                        : qs(source.entry.url);
-        item->setToolTip(source.problem.empty() ? tr("%1, read-only").arg(where)
+        item->setData(Qt::UserRole + 1, source.entry.studio);
+        item->setToolTip(source.problem.empty() ? (source.entry.studio ? tr("%1, read-only, from a studio config").arg(where)
+                                                                       : tr("%1, read-only").arg(where))
                                                 : tr("%1 isn't used: %2").arg(where, qs(source.problem)));
         if (source.problem.empty() && !source.fetchProblem.empty()) {
             item->setToolTip(tr("%1, read-only. The last check failed, so its copy from %2 is used: %3")
@@ -1556,7 +1558,10 @@ void AssetServersDialog::refreshSources() {
     for (int row = 0; row < m_sources->count(); ++row) {
         if (m_sources->item(row)->data(Qt::UserRole).toString() == m_viewedAlias) m_sources->setCurrentRow(row);
     }
-    m_removeSource->setEnabled(!m_viewedAlias.isEmpty() && m_personal->writable());
+    // A studio config's source isn't the user's to remove (docs/STUDIO_CONFIG.md §7).
+    const QListWidgetItem* viewed = m_sources->currentItem();
+    const bool fromStudioConfig = viewed && viewed->data(Qt::UserRole + 1).toBool();
+    m_removeSource->setEnabled(!m_viewedAlias.isEmpty() && m_personal->writable() && !fromStudioConfig);
     m_addSource->setEnabled(m_personal->writable() && m_personal->loadProblem().empty());
 }
 

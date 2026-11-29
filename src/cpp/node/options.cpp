@@ -24,6 +24,9 @@ void Options::add(QCommandLineParser& parser) {
     parser.addOption({QStringLiteral("no-plugins"), QStringLiteral("Don't load any plugins.")});
     parser.addOption({QStringLiteral("plugin-path"), QStringLiteral("Also look for plugins in the folders inside <folder>. Repeatable."),
                       QStringLiteral("folder")});
+    parser.addOption({QStringLiteral("studio-config"),
+                      QStringLiteral("Also use the studio config at <file>, a path or an https:// URL. Repeatable."),
+                      QStringLiteral("file")});
     parser.addOption({QStringLiteral("no-gpu"),
                       QStringLiteral("No OpenGL: a QCoreApplication, and Storm isn't offered.")});
     parser.addOption({QStringLiteral("json"), QStringLiteral("render, renderers, validate: JSON lines on stdout.")});

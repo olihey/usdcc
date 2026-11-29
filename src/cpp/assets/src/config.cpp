@@ -2,6 +2,7 @@
 
 #include "usdcc/assets/paths.h"
 #include "usdcc/assets/sources.h"
+#include "usdcc/assets/studio_config.h"
 #include "usdcc/assets/uri.h"
 
 #include <pxr/base/js/json.h>
@@ -413,19 +414,30 @@ std::filesystem::path Config::defaultPath() {
 
 Config Config::loadDefault() {
     const std::filesystem::path file = defaultPath();
+    const Studio& studios = studio();
     std::error_code error;
-    if (!std::filesystem::exists(file, error)) return Config();
-    Result<Config> loaded = load(file);
-    if (!loaded.ok()) {
-        TF_WARN("The asset servers in %s are ignored:\n%s", toUtf8(file).c_str(), loaded.message.c_str());
+    Config personal;
+    if (std::filesystem::exists(file, error)) {
+        Result<Config> loaded = load(file);
+        if (loaded.ok()) {
+            personal = std::move(loaded.value);
+        } else {
+            TF_WARN("The asset servers in %s are ignored:\n%s", toUtf8(file).c_str(), loaded.message.c_str());
+            if (studios.assetSources.empty()) return Config();
+        }
+    } else if (studios.assetSources.empty()) {
         return Config();
     }
-    // With its sources (docs/ASSET_SOURCES.md §3): one configuration, what they define named
-    // with their aliases.
-    const std::vector<LoadedSource> sources = loadSources(loaded.value, file);
+    // With its sources (docs/ASSET_SOURCES.md §3) and the studio configs' (docs/STUDIO_CONFIG.md
+    // §7): one configuration, what they define named with their aliases.
+    const std::vector<LoadedSource> sources = loadSources(personal, file);
     MergeProblems problems;
-    Config merged = mergeSources(loaded.value, sources, &problems);
+    Config merged = mergeSources(personal, sources, &problems);
     for (const std::string& problem : problems.all()) TF_WARN("Asset servers: %s", problem.c_str());
+    // The studio's environment, where the personal file names none.
+    if (merged.environment.empty() && merged.environments.count(studios.assetsEnvironment)) {
+        merged.environment = studios.assetsEnvironment;
+    }
     return merged;
 }
 
