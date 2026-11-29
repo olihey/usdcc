@@ -26,6 +26,8 @@ or a proposal.
 *Checked:*
 
 - **One file:** `USDCC_ASSETS_CONFIG`, or else the user's `assets.json` (`Config::defaultPath()`).
+  Since then: a studio config's `assets.config` is a source too, read-only and not in the personal
+  file, with a copy kept only when that config says so ([STUDIO_CONFIG.md](STUDIO_CONFIG.md) §7).
 - **The environment** of a new stage is Open Stage with Options' choice, else Settings > Assets >
   Environment, else `USDCC_ASSET_ENV`, else the file's. Sessions save each stage's.
 - **A login is found by its credential id alone,** whichever server names it (`credentialFor()`).

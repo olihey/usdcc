@@ -84,6 +84,11 @@ std::string ConfigEditor::addSource(const SourceEntry& entry) {
     for (const SourceEntry& other : m_config.sources) {
         if (other.alias == entry.alias) return "There is a source " + quoted(entry.alias) + " already.";
     }
+    for (const LoadedSource& other : m_sources) {
+        if (other.entry.studio && other.entry.alias == entry.alias) {
+            return "A studio config's servers are named " + quoted(entry.alias) + " already.";
+        }
+    }
     m_config.sources.push_back(entry);
     m_sources.push_back(loadSource(entry, m_file));
     return std::string();
@@ -92,7 +97,14 @@ std::string ConfigEditor::addSource(const SourceEntry& entry) {
 std::string ConfigEditor::removeSource(const std::string& alias) {
     const auto found = std::find_if(m_config.sources.begin(), m_config.sources.end(),
                                     [&](const SourceEntry& entry) { return entry.alias == alias; });
-    if (found == m_config.sources.end()) return "There is no source " + quoted(alias) + ".";
+    if (found == m_config.sources.end()) {
+        for (const LoadedSource& source : m_sources) {
+            if (source.entry.studio && source.entry.alias == alias) {
+                return "The source " + quoted(alias) + " comes from a studio config, and can't be removed here.";
+            }
+        }
+        return "There is no source " + quoted(alias) + ".";
+    }
     m_config.sources.erase(found);
     m_sources.erase(std::remove_if(m_sources.begin(), m_sources.end(),
                                    [&](const LoadedSource& source) { return source.entry.alias == alias; }),

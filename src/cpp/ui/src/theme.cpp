@@ -1,5 +1,7 @@
 #include "usdcc/ui/theme.h"
 
+#include "usdcc/assets/studio_config.h"
+
 #include "usdcc/ui/app_settings.h"
 #include "usdcc/ui/scale_controller.h"
 #include "usdcc/ui/toolbar_height.h"
@@ -195,12 +197,19 @@ bool readTheme(const QString& path, Theme* theme, QString* error) {
     return true;
 }
 
-// The built-in themes that are files, then the user's.
+// The built-in themes that are files, then the studio configs' (docs/STUDIO_CONFIG.md §7),
+// then the user's: of two with one name the first is used, so a setting a studio locks to
+// one of its themes means that theme.
 std::vector<Theme> fileThemes() {
     initThemeResources();
     std::vector<Theme> themes;
     QSet<QString> names{QString::fromLatin1(systemThemeName), QString::fromLatin1(defaultThemeName), QString::fromLatin1(lightThemeName)};
-    for (const QString& folder : {QStringLiteral(":/usdcc/themes"), userThemesFolder()}) {
+    QStringList folders{QStringLiteral(":/usdcc/themes")};
+    for (const assets::StudioFolder& folder : assets::studio().themeFolders) {
+        folders << QString::fromStdU16String(folder.folder.u16string());
+    }
+    folders << userThemesFolder();
+    for (const QString& folder : std::as_const(folders)) {
         for (const QFileInfo& file : QDir(folder).entryInfoList({QStringLiteral("*.json")}, QDir::Files, QDir::Name)) {
             Theme theme;
             QString error;

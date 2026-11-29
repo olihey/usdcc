@@ -639,6 +639,7 @@ sent, but a viewport's can't be set yet).
 Editing one stage together, each seeing the others' edits, selections and cameras. The largest use,
 with a page of its own: [SHARED_STAGE.md](SHARED_STAGE.md). It takes an ordered channel with its
 own snapshot for the edits, per-peer state for presence, and a transfer when a peer lacks the files.
+Watching one in a browser is planned in [STAGE_WEB_VIEWER.md](STAGE_WEB_VIEWER.md).
 
 ### 10.4a Remote support
 

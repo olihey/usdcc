@@ -7,6 +7,8 @@
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
 
+#include "usdcc/assets/studio_config.h"
+
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
@@ -98,6 +100,19 @@ QString valueText(const core::SettingValue& value) {
     if (const double* d = std::get_if<double>(&value)) return QString::number(*d);
     const QString text = qs(std::get<std::string>(value));
     return text.isEmpty() ? QObject::tr("none") : text;
+}
+
+// What a locked setting's row says (docs/STUDIO_CONFIG.md §5): whose it is, and that config's
+// own line and support link, if it has them. The config's text is shown as plain text.
+QString lockedText(const QString& source) {
+    QString text = QObject::tr("Set by %1, and can't be changed here.").arg(source.toHtmlEscaped());
+    if (const assets::StudioInfo* config = assets::studio().find(source.toStdString())) {
+        if (!config->message.empty()) text += QLatin1Char(' ') + qs(config->message).toHtmlEscaped();
+        if (!config->support.empty()) {
+            text += QStringLiteral(" <a href=\"%1\">%2</a>").arg(qs(config->support).toHtmlEscaped(), QObject::tr("Help"));
+        }
+    }
+    return text;
 }
 
 // The other Shortcut settings that use `key`'s sequence.
@@ -1037,7 +1052,11 @@ QWidget* SettingsDialog::buildPage(const std::string& category, QStringList& gro
             reset->setObjectName(QStringLiteral("settingReset"));
             reset->setText(tr("Reset"));
             reset->setProperty("settingKey", qs(key));
-            reset->setToolTip(tr("Back to the default: %1").arg(valueText(definition->defaultValue)));
+            // A studio config's default says whose it is (docs/STUDIO_CONFIG.md §5).
+            const QString defaultBy = qs(m_settings.defaultBy(key));
+            reset->setToolTip(defaultBy.isEmpty()
+                                  ? tr("Back to the default: %1").arg(valueText(definition->defaultValue))
+                                  : tr("Back to %1's default: %2").arg(defaultBy, valueText(definition->defaultValue)));
             QSizePolicy keepSpace = reset->sizePolicy();
             keepSpace.setRetainSizeWhenHidden(true);
             reset->setSizePolicy(keepSpace);
@@ -1048,6 +1067,18 @@ QWidget* SettingsDialog::buildPage(const std::string& category, QStringList& gro
             grid->addWidget(reset, row, 2);
             ++row;
 
+            // A setting a studio config locks: its editor is off, and the row says whose it is.
+            QLabel* locked = nullptr;
+            if (m_settings.isLocked(key)) {
+                locked = new QLabel(lockedText(qs(m_settings.lockedBy(key))), content);
+                locked->setObjectName(QStringLiteral("settingLocked"));
+                locked->setProperty("settingKey", qs(key));
+                locked->setWordWrap(true);
+                locked->setTextFormat(Qt::RichText);
+                // A support link opens in the browser, on a click only.
+                locked->setOpenExternalLinks(true);
+                grid->addWidget(locked, row++, 1, 1, 2);
+            }
             QLabel* conflict = nullptr;
             if (definition->type == SettingType::Shortcut || definition->type == SettingType::MouseBinding) {
                 conflict = new QLabel(content);
@@ -1073,13 +1104,17 @@ QWidget* SettingsDialog::buildPage(const std::string& category, QStringList& gro
             // Whether the search shows the row: the widgets below come and go with the
             // value too, and are only shown while both say so.
             auto shown = std::make_shared<bool>(true);
-            const auto refresh = [this, key, show = editor.refresh, reset, conflict, nextStart, shown]() {
+            const auto refresh = [this, key, show = editor.refresh, widget = editor.widget, reset, conflict, nextStart, locked,
+                                  shown]() {
                 show();
+                const bool isLocked = m_settings.isLocked(key);
+                widget->setEnabled(!isLocked);
+                if (locked) locked->setVisible(*shown && isLocked);
                 // A row the search hides keeps no room for its Reset button.
                 QSizePolicy policy = reset->sizePolicy();
                 policy.setRetainSizeWhenHidden(*shown);
                 reset->setSizePolicy(policy);
-                reset->setVisible(*shown && !m_settings.isDefault(key));
+                reset->setVisible(*shown && !isLocked && !m_settings.isDefault(key));
                 if (nextStart) nextStart->setVisible(*shown && m_settings.isPendingNextStart(key));
                 if (conflict) {
                     const SettingDefinition* current = m_settings.definition(key);

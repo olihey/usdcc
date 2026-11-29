@@ -89,9 +89,10 @@ doesn't count the symbols: a dome light at the origin shouldn't pull the frame.
 Only what is drawn can be clicked, and Fit to View frames a selected light in Selected Only
 and On. Cameras have the same three ([VIEWPORT_CAMERA.md](VIEWPORT_CAMERA.md) §11).
 
-**Holding G** in a viewport shows every light and camera gizmo, whatever the two options say,
-until it's let go: to find one that is Off or Selected Only, and click it. The viewport needs
-the keyboard (click into it first), and losing it ends the hold. The key is
+**Holding G** in a viewport shows every light and camera gizmo in every viewport, whatever
+each one's two options say, until it's let go: to find one that is Off or Selected Only, and
+click it. The viewport it's pressed in needs the keyboard (click into it first), and that
+viewport losing the keyboard or closing ends the hold everywhere. The key is
 Settings > Shortcuts > Viewport > Show all gizmos (hold) (`Shortcuts/viewport.showAllGizmos`):
 one key and its modifiers; its release alone ends it; set to nothing, no key does it.
 

@@ -35,7 +35,9 @@ at once. The choices:
 ## 2. Your own theme
 
 A JSON file in the `themes` folder of usdcc's data folder (Windows:
-`%LOCALAPPDATA%\usdcc_config\themes`), read when usdcc starts:
+`%LOCALAPPDATA%\usdcc_config\themes`), read when usdcc starts. A studio config's `themes.folders`
+([STUDIO_CONFIG.md](STUDIO_CONFIG.md) §7) are read the same way, before yours: of two themes with
+one name, the studio's is used.
 
 ```json
 {

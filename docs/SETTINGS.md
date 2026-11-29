@@ -52,6 +52,11 @@ and lives in its shared library, so the exe and the Python modules see one insta
 - Defining a key again replaces its description and keeps its value.
 - `defined(key)` fires for every definition, which is how the dialog picks up a plugin's
   settings while it is open.
+- **A studio config's values** ([STUDIO_CONFIG.md](STUDIO_CONFIG.md) §5) come in through
+  `setManaged(locked, defaults)`. A locked setting has that value: `setValue()` and `reset()`
+  change nothing, it isn't written to the backend, and its row in the dialog is off and says
+  whose it is. A default replaces the definition's own. `isLocked()`, `lockedBy()` and
+  `defaultBy()` say which; `managedProblems()` lists the values no setting takes.
 
 **Storage.**
 - Where values are stored is a `SettingsBackend`.
@@ -104,7 +109,7 @@ take them for a `bool`.
 | `Shortcuts/file.openStage`, `file.openStageWithOptions` | Shortcut | `Ctrl+O`, `Ctrl+Shift+O` | `main.cpp`: File > Open Stage... and Open Stage with Options... ([WORKSPACES.md](WORKSPACES.md) §8) |
 | `Shortcuts/file.saveStage` | Shortcut | `Ctrl+S` | `bindSaveStageShortcut()` (`main.cpp`): the only open stage saved, else a question which one; the Layers panel and Script Editor keep their own while focused ([LAYER_EDITOR.md](LAYER_EDITOR.md) §5) |
 | `Shortcuts/workspace.<id>` | Shortcut | none | `WorkspaceController`: switch to that workspace, one per workspace found ([WORKSPACES.md](WORKSPACES.md) §6) |
-| `Shortcuts/viewport.showAllGizmos` | Shortcut | `G` | `HydraViewportWindow`: held down in a viewport, every light and camera gizmo shows ([VIEWPORT_LIGHTS.md](VIEWPORT_LIGHTS.md) §5) |
+| `Shortcuts/viewport.showAllGizmos` | Shortcut | `G` | `HydraViewportWindow`: held down in a viewport, every light and camera gizmo shows in every viewport ([VIEWPORT_LIGHTS.md](VIEWPORT_LIGHTS.md) §5) |
 | `Shortcuts/viewport.toggleHud` | Shortcut | none | `ViewportViewPanel::addToggleHudAction()`: the active viewport's HUD on or off |
 | `Navigation/scheme` | Choice: usdcc, Maya, Blender, 3ds Max, Custom | usdcc | `navigation.cpp`: which mouse drags orbit, pan and zoom in every view ([NAVIGATION.md](NAVIGATION.md) §3). A preset writes the five bindings below; changing one makes it Custom |
 | `Navigation/view3d.orbit`, `view3d.pan`, `view3d.zoom`, `editor2d.pan`, `editor2d.zoom` | MouseBinding | Alt+Left, Middle, Alt+Right, Middle, Alt+Right | `navigation.cpp`: the bindings in use, for 3D views and for 2D editors. The left button needs Alt, the right one a key |
@@ -259,8 +264,9 @@ settings.define("MyPlugin/autoSave", "bool", True, label="Save automatically",
                 category="My Plugin", description="Save after every edit.")
 ```
 
-- `set()` raises `ValueError` for a value that doesn't fit, and `KeyError` for an unknown
-  key.
+- `set()` raises `ValueError` for a value that doesn't fit, `KeyError` for an unknown
+  key, and `PermissionError` for a setting a studio config locks
+  ([STUDIO_CONFIG.md](STUDIO_CONFIG.md) §5). `info()` has `locked`, `locked_by` and `default_by`.
 - `define()` takes the type as a string: `bool`, `int`, `float`, `string`, `choice`,
   `color`, `shortcut`, `folder` or `folders` (not `action`, which only C++ defines). It also takes `minimum`/`maximum` (give both), `choices`
   and `applies_at_next_start`.

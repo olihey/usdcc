@@ -16,7 +16,8 @@ extensions have file formats, the render delegates are listed, the sample files 
 pack of the standard set, which a release has to have.
 
 The deploy's render node, usdcc_node, has to start too, say the same version, and list
-Embree among its renderers with the plugins loaded, and end without a crash.
+Embree among its renderers with the plugins loaded, and end without a crash. On Linux
+also as on a server: with no display, no platform named for Qt and no --no-gpu.
 
 On Windows the deploy only has Qt's windows platform plugin; the offscreen one
 comes from --platform-plugins (vcpkg's Qt6\\plugins\\platforms). A Linux or macOS
@@ -252,6 +253,21 @@ def main(argv=None):
                 problems.append(f"usdcc_node renderers exited with {found.returncode}: {output.strip()[-500:]}")
             else:
                 print("  usdcc_node renderers: Embree among them")
+            # As on a server: no display, no platform named for Qt and no --no-gpu. Qt's own
+            # choice, xcb, aborts there; the node takes the offscreen platform itself, and
+            # --help needs no window system at all (docs/RENDER_NODE.md section 5).
+            if sys.platform == "linux":
+                bare = {name: value for name, value in environment.items()
+                        if name not in ("QT_QPA_PLATFORM", "DISPLAY", "WAYLAND_DISPLAY")}
+                for arguments, expected in ((["--help"], "renderers"), (["renderers"], "HdEmbreeRendererPlugin")):
+                    found = subprocess.run([node] + arguments, env=bare, timeout=args.timeout_seconds,
+                                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                    output = found.stdout.decode("utf-8", "replace")
+                    if found.returncode != 0 or expected not in output:
+                        problems.append(f"usdcc_node {' '.join(arguments)} with no display exited with "
+                                        f"{found.returncode}: {output.strip()[-500:]}")
+                    else:
+                        print(f"  usdcc_node {' '.join(arguments)}: starts with no display")
         except subprocess.TimeoutExpired:
             problems.append(f"usdcc_node didn't finish within {args.timeout_seconds} s")
 

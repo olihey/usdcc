@@ -97,6 +97,7 @@
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/asset_source_refresh.h"
 #include "usdcc/assets/sources.h"
+#include "usdcc/assets/studio_config.h"
 #include "usdcc/assets/activity.h"
 #include "usdcc/usd/close_stage_dialog.h"
 #include "usdcc/usd/create_menu.h"
@@ -229,7 +230,7 @@ int main(int argc, char** argv) {
     auto* fileOpenEvents = new usdcc::app::FileOpenEvents(&app);
 
     // Integration tests need isolation before settings, plugins, Python and layouts load.
-    usdcc::app::applyTestProfile(app, QStringLiteral("usdcc"));
+    const bool testProfile = usdcc::app::applyTestProfile(app, QStringLiteral("usdcc"));
 
     // usdcc [--script file.py]... [--no-startup-scripts] [--no-plugins] [--open-session name]
     // [--plugin-path folder]... [stage] (docs/SCRIPTING.md §6, docs/PLUGINS.md §2). Qt's own options (-platform, ...) are already
@@ -251,6 +252,11 @@ int main(int argc, char** argv) {
     commandLine.addOption(noStartupScriptsOption);
     commandLine.addOption(noPluginsOption);
     commandLine.addOption(pluginPathOption);
+    const QCommandLineOption studioConfigOption(
+        QStringLiteral("studio-config"),
+        QObject::tr("Also use the studio config at <file>, a path or an https:// URL (docs/STUDIO_CONFIG.md). Repeatable."),
+        QObject::tr("file"));
+    commandLine.addOption(studioConfigOption);
     const QCommandLineOption sessionOption(
         QStringLiteral("open-session"),
         QObject::tr("Start with a session: its name, or a session file's path (docs/SESSIONS.md)."),
@@ -285,6 +291,15 @@ int main(int argc, char** argv) {
 
     QString logFilePath;
     const auto fileLog = usdcc::app::openLogFile("usdcc.app", "usdcc", &logFilePath);
+
+    // The studio's configs (docs/STUDIO_CONFIG.md), before the settings and everything else
+    // they have a say in. One that is required and can't be read keeps usdcc from starting.
+    if (QString problem; !usdcc::app::loadStudio("usdcc.app", commandLine.values(studioConfigOption), testProfile, &problem)) {
+        USDCC_LOG_ERROR("usdcc.app", "{}", problem.toStdString());
+        usdcc::core::writeToOriginalStderr(problem.toStdString() + "\n");
+        QMessageBox::critical(nullptr, QStringLiteral("usdcc"), problem);
+        return 1;
+    }
 
     // Preferences (docs/SETTINGS.md) from usdcc.ini, USD's environment, the OCIO config, and
     // the Python and plugins settings (shared with usdcc_node, startup.h).
@@ -1747,6 +1762,10 @@ int main(int argc, char** argv) {
     plugins.setPeers(peersController);
     plugins.activate(python);
     pluginPanel->refresh();
+    // What a studio config requires and isn't running (docs/STUDIO_CONFIG.md §7): said until dismissed.
+    for (const std::string& problem : plugins.requiredProblems()) {
+        USDCC_LOG_TOAST_STICKY(usdcc::core::LogLevel::Error, "usdcc.plugins", "{}", problem);
+    }
     // A plugin's workspaces/ folder, looked in after the settings' (docs/WORKSPACES.md §5).
     {
         QList<usdcc::ui::WorkspaceLibrary::Folder> folders;
@@ -1943,7 +1962,15 @@ int main(int argc, char** argv) {
 #endif
     QObject::connect(&window, &usdcc::ui::MainWindow::layoutSettled, &window, [&python, &scriptRunner, &ruleFiles, loadRules, scripts, runStartup]() {
         if (loadRules) ruleFiles.sync();
+        // The studio's first (docs/STUDIO_CONFIG.md §7), then the user's own.
+        std::vector<std::filesystem::path> studioScripts;
+        for (const usdcc::assets::StudioFolder& folder : usdcc::assets::studio().startupScriptFolders) {
+            studioScripts.push_back(folder.folder);
+        }
+        usdcc::scripting::runStudioStartupScripts(python, studioScripts, runStartup);
         usdcc::scripting::runStartupScripts(python, usdcc::scripting::userScriptsFolder(), runStartup);
+        // Every setting is defined by now, the plugins' and the startup scripts' too.
+        usdcc::app::logStudioSettingProblems("usdcc.app");
         for (const QString& script : scripts) {
             if (!python.isAvailable()) {
                 USDCC_LOG_ERROR("usdcc.python", "Can't run {}: {}", script.toStdString(), python.unavailableReason());

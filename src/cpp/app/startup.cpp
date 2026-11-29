@@ -1,5 +1,6 @@
 #include "startup.h"
 
+#include "usdcc/assets/studio_config.h"
 #include "usdcc/core/file_log_sink.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/core/version.h"
@@ -18,6 +19,8 @@
 #include "usdcc/usd/usd_environment.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
+#include <QDir>
 #include <QFileInfo>
 #include <QStandardPaths>
 #include <QSurfaceFormat>
@@ -101,6 +104,62 @@ std::unique_ptr<ScopedLogSink> openLogFile(const char* source, const char* progr
         USDCC_LOG_WARNING(source, "Could not create a log file in {}", logDir.toStdString());
     }
     return fileLog;
+}
+
+bool loadStudio(const char* source, const QStringList& commandLine, bool testProfile, QString* problem) {
+    namespace assets = usdcc::assets;
+    assets::StudioOptions options = assets::StudioOptions::fromEnvironment();
+    if (testProfile) options.machineFolders.clear();
+    for (const QString& value : commandLine) options.commandLine.push_back(value.toStdString());
+    options.workingFolder = std::filesystem::path(QDir::currentPath().toStdU16String());
+    // Only a config that says "keepCopy" is ever written there (§6).
+    options.copiesFolder = std::filesystem::path((usdcc::ui::userDataFolder() + "/studio-configs").toStdU16String());
+    assets::Studio studio = assets::Studio::merge(assets::loadStudioConfigs(options));
+
+    for (const assets::StudioInfo& config : studio.configs) {
+        if (!config.used()) {
+            USDCC_LOG_WARNING(source, "Studio config {} ({}) isn't used: {}", config.location, config.origin, config.problem);
+        } else if (config.fromCopy) {
+            const QString when = QDateTime::fromSecsSinceEpoch(qint64(config.checked)).toString(Qt::ISODate);
+            USDCC_LOG_WARNING(source, "Studio config {} from {} ({}) can't be reached: its copy of {} is used",
+                              config.shownName(), config.location, config.origin, when.toStdString());
+        } else {
+            USDCC_LOG_INFO(source, "Studio config {} from {} ({})", config.shownName(), config.location, config.origin);
+        }
+    }
+    for (const std::string& warning : studio.warnings) USDCC_LOG_WARNING(source, "Studio configs: {}", warning);
+
+    // Their variables first of all (§8): before the settings, USD's plugins, the renderers and
+    // Python read theirs.
+    const auto variables = assets::studioEnvironment(
+        studio, [](const std::string& name) { return qEnvironmentVariable(name.c_str()).toStdString(); });
+    for (const auto& [name, value] : variables) {
+        qputenv(name.c_str(), QString::fromStdString(value).toLocal8Bit());
+        USDCC_LOG_DEBUG(source, "Studio configs set {}={}", name, value);
+    }
+
+    std::map<std::string, usdcc::core::ManagedSetting> locked;
+    std::map<std::string, usdcc::core::ManagedSetting> defaults;
+    for (const auto& [key, setting] : studio.locked) locked[key] = {setting.value, setting.config};
+    for (const auto& [key, setting] : studio.defaults) defaults[key] = {setting.value, setting.config};
+    usdcc::core::Settings::instance().setManaged(std::move(locked), std::move(defaults));
+
+    QStringList missing;
+    for (const std::string& line : studio.missingRequired()) missing << QString::fromStdString(line);
+    assets::setStudio(std::move(studio));
+    if (missing.isEmpty()) return true;
+    if (problem) {
+        *problem = QCoreApplication::translate("usdcc::app", "A studio config that is required can't be used, so usdcc "
+                                                              "doesn't start:\n\n%1")
+                       .arg(missing.join(QLatin1Char('\n')));
+    }
+    return false;
+}
+
+void logStudioSettingProblems(const char* source, bool unknownKeys) {
+    for (const std::string& line : usdcc::core::Settings::instance().managedProblems(unknownKeys)) {
+        USDCC_LOG_WARNING(source, "Studio configs: {}", line);
+    }
 }
 
 void installSettings() {

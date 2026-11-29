@@ -100,3 +100,34 @@ USDCC_TEST(startup_scripts_skipped) {
     CHECK(runStartupScripts(python(), empty.path).ran == 0 && std::filesystem::is_directory(empty.path / "startup"),
           "a missing startup folder is created, and nothing runs");
 }
+
+// A studio config's startup scripts (docs/STUDIO_CONFIG.md §7): each folder's *.py, the
+// folders in order, with each folder on sys.path.
+USDCC_TEST(startup_scripts_of_a_studio) {
+    ScratchFolder facility("studio_scripts_facility");
+    ScratchFolder show("studio_scripts_show");
+    facility.write("usdcc_test_studio_shared.py", "ran = []\n");
+    facility.write("b.py", "import usdcc_test_studio_shared\nusdcc_test_studio_shared.ran.append('facility b')\n");
+    facility.write("a.py", "import usdcc_test_studio_shared\nusdcc_test_studio_shared.ran.append('facility a')\n");
+    facility.write("startup/nested.py", "raise RuntimeError('only the folder itself is run')\n");
+    show.write("z.py", "import usdcc_test_studio_shared\nusdcc_test_studio_shared.ran.append('show z')\n"
+                       "raise RuntimeError('studio script failed')\n");
+
+    auto sink = std::make_shared<Collect>();
+    LogHub::instance().addSink(sink, false);
+    const std::filesystem::path offline = facility.path / "not-there";
+    const auto result = usdcc::scripting::runStudioStartupScripts(python(), {facility.path, offline, show.path});
+    LogHub::instance().removeSink(sink.get());
+
+    // The shared module is a *.py in the folder too: it runs as a script, and is imported.
+    CHECK(result.ran == 4 && result.failed == 1, "every script of every folder ran, one failed: %d, %d", result.ran, result.failed);
+    const auto order = python().evaluate("__import__('usdcc_test_studio_shared').ran");
+    CHECK(order && *order == "['facility a', 'facility b', 'show z']", "the folders in order, each in name order: %s",
+          order ? order->c_str() : "?");
+    CHECK(sink->count("usdcc.python", "not-there isn't there") == 1, "a folder that's missing is said and skipped");
+    CHECK(!std::filesystem::exists(offline), "and not created");
+    CHECK(sink->count("python.exception", "studio script failed") == 1, "a failure is logged");
+
+    const auto skipped = usdcc::scripting::runStudioStartupScripts(python(), {show.path}, false);
+    CHECK(skipped.ran == 0, "--no-startup-scripts skips the studio's too");
+}

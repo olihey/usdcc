@@ -7,7 +7,8 @@
 //   usdcc_node serve --join <link> [--trust abcd-efgh] ...             a node for peers' rooms
 //
 // It starts as usdcc does (startup.h), in a profile of its own (usdcc-node), with a
-// QGuiApplication for Storm's OpenGL, or a QCoreApplication with --no-gpu.
+// QGuiApplication for Storm's OpenGL when a command renders, or a QCoreApplication with
+// --no-gpu and for everything else (startsWithGui()).
 
 #include "node.h"
 #include "startup.h"
@@ -33,7 +34,6 @@
 
 #include <atomic>
 #include <cstdio>
-#include <cstring>
 #include <memory>
 
 #ifdef _WIN32
@@ -66,12 +66,6 @@ BOOL WINAPI onConsoleEvent(DWORD event) {
 void onSignal(int) { g_stopRequested = true; }
 #endif
 
-bool hasArgument(int argc, char** argv, const char* name) {
-    for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], name) == 0) return true;
-    }
-    return false;
-}
 }  // namespace
 
 void printLine(const QString& line) {
@@ -119,17 +113,31 @@ int main(int argc, char** argv) {
     // The arguments as given. On X11 systems QGuiApplication takes -name, -title, -display and
     // the like (also as --name) out of argv, and so out of QCoreApplication::arguments(); serve's
     // --name would be lost. Windows keeps them, and gives the arguments in UTF-16 there.
+    QStringList rawArguments;
+    for (int i = 0; i < argc; ++i) rawArguments.append(QString::fromLocal8Bit(argv[i]));
 #ifndef _WIN32
-    QStringList givenArguments;
-    for (int i = 0; i < argc; ++i) givenArguments.append(QString::fromLocal8Bit(argv[i]));
+    const QStringList givenArguments = rawArguments;
 #endif
 
-    // Storm's OpenGL, unless there's to be none.
-    const bool noGpu = hasArgument(argc, argv, "--no-gpu") || (argc > 1 && std::strcmp(argv[1], "validate") == 0);
+    // Storm's OpenGL, for a command that renders and unless there's to be none. Everything
+    // else, --help and --version too, starts without a window system.
+    const bool noGpu = !startsWithGui(rawArguments);
+    bool noDisplay = false;
     std::unique_ptr<QCoreApplication> app;
     if (noGpu) {
         app = std::make_unique<QCoreApplication>(argc, argv);
     } else {
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+        // A machine with no display, as a server is: Qt's xcb would abort there. Its offscreen
+        // platform starts, without OpenGL, so Storm says below that it can't render.
+        const QByteArray platform =
+            platformWithoutDisplay(qgetenv("QT_QPA_PLATFORM"), qgetenv("DISPLAY"), qgetenv("WAYLAND_DISPLAY"));
+        if (!platform.isEmpty()) {
+            qputenv("QT_QPA_PLATFORM", platform);
+            noDisplay = true;
+            USDCC_LOG_INFO("usdcc.node", "No display (DISPLAY and WAYLAND_DISPLAY aren't set): Qt's {} platform", platform.constData());
+        }
+#endif
         usdcc::app::setDefaultSurfaceFormat();
         app = std::make_unique<QGuiApplication>(argc, argv);
     }
@@ -167,9 +175,16 @@ int main(int argc, char** argv) {
     const QString profile = parser.value(QStringLiteral("profile")).isEmpty() ? QStringLiteral("usdcc-node")
                                                                              : parser.value(QStringLiteral("profile"));
     app->setApplicationName(profile);
-    usdcc::app::applyTestProfile(*app, profile);
+    const bool testProfile = usdcc::app::applyTestProfile(*app, profile);
     QString logFilePath;
     const auto fileLog = usdcc::app::openLogFile("usdcc.node", "usdcc_node", &logFilePath);
+    // The studio's configs, as the app reads them (docs/STUDIO_CONFIG.md §9): a node renders
+    // with the same settings, plugins and asset servers.
+    if (QString problem; !usdcc::app::loadStudio("usdcc.node", parser.values(QStringLiteral("studio-config")), testProfile, &problem)) {
+        USDCC_LOG_ERROR("usdcc.node", "{}", problem.toStdString());
+        printError(problem);
+        return kExitFailed;
+    }
     usdcc::app::installSettings();
 
     // The plugins' manifests and USD files before any stage, then the renderers.
@@ -185,7 +200,8 @@ int main(int argc, char** argv) {
     if (noGpu) {
         usdcc::render::setStormProblem("started with --no-gpu");
     } else {
-        const usdcc::render::OpenGlInfo gl = usdcc::render::probeOpenGl();
+        usdcc::render::OpenGlInfo gl = usdcc::render::probeOpenGl();
+        if (!gl.context && noDisplay) gl.why += "; this machine has no display";
         if (gl.context) {
             USDCC_LOG_INFO("usdcc.node", "OpenGL {}.{}: {} ({})", gl.major, gl.minor, gl.renderer, gl.vendor);
         } else {
@@ -208,6 +224,12 @@ int main(int argc, char** argv) {
         context.plugins = &plugins;
         const usdcc::scripting::AppContextScope scriptingContext(context);
         plugins.activate(python);
+        // What the studio configs ask for and didn't get (docs/STUDIO_CONFIG.md §9): a required
+        // plugin that isn't running, which here may only be one that needs a window, and a
+        // value a setting doesn't take. A key no setting has is nothing to say here: a node
+        // defines none of the app's own settings, which a studio locks all the same.
+        for (const std::string& problem : plugins.requiredProblems()) USDCC_LOG_WARNING("usdcc.node", "{}", problem);
+        usdcc::app::logStudioSettingProblems("usdcc.node", false);
 
         if (command == u"render") {
             result = runRender(parser);

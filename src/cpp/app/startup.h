@@ -57,6 +57,19 @@ private:
 // the program and build that write it. `path`: the file, empty when it couldn't be made.
 std::unique_ptr<ScopedLogSink> openLogFile(const char* source, const char* program, QString* path);
 
+// The studio configs (docs/STUDIO_CONFIG.md): found, read and merged; their environment
+// variables set; their locked settings and defaults given to the registry. Before
+// installSettings(), so every setting starts with them, and before anything reads the folders
+// they add. `commandLine` are --studio-config's values. `testProfile`: the machine's folder
+// isn't read, so a test is the same on every machine. False when a config named as required
+// can't be used: `problem` then says which, and the program shouldn't start.
+bool loadStudio(const char* source, const QStringList& commandLine, bool testProfile, QString* problem);
+
+// Once every setting is defined (the plugins', too): a warning for each studio value no
+// setting takes, as a mistyped key would otherwise do nothing, silently. Not `unknownKeys`
+// in the render node, which defines none of the UI's settings: only the values that don't fit.
+void logStudioSettingProblems(const char* source, bool unknownKeys = true);
+
 // usdcc.ini (docs/SETTINGS.md), then what must be set before anything uses USD's plugin
 // registry, resolvers or Hydra: Settings > USD's environment, the OCIO config. Then the
 // Python and plugins settings the plugin manager reads.

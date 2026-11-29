@@ -600,3 +600,57 @@ USDCC_TEST(plugin_enabling_and_crash_marker) {
     reenabled.scan();
     CHECK(stateOf(reenabled, "en.one") == PluginState::Ready && reasonOf(reenabled, "en.one").empty(), "until it's turned on again");
 }
+
+// What a studio config requires (docs/STUDIO_CONFIG.md §7): it can't be turned off, a
+// crash still turns it off, and what isn't running is said.
+USDCC_TEST(plugin_required_by_a_studio_config) {
+    Plugins plugins("required");
+    plugins.plugin("req.one", "usdcc_test_req_one", "def activate(plugin):\n    pass\n");
+    plugins.plugin("req.fails", "usdcc_test_req_fails", "raise RuntimeError('required plugin failed')\n");
+    plugins.plugin("req.free", "usdcc_test_req_free", "def activate(plugin):\n    pass\n");
+
+    PluginManager::Options options = plugins.options();
+    options.required = {{"req.one", "Studio A"}, {"req.fails", "Studio A"}, {"req.missing", "Show"}};
+    {
+        // Turned off before the studio required it: that no longer counts.
+        PluginManager before(plugins.options());
+        before.setEnabled("req.one", false);
+        before.setEnabled("req.free", false);
+    }
+    PluginManager manager(options);
+    manager.scan();
+    manager.activate(python());
+    CHECK(stateOf(manager, "req.one") == PluginState::Active, "a required plugin runs though it was turned off");
+    CHECK(stateOf(manager, "req.free") == PluginState::Disabled, "one that isn't required stays off");
+    CHECK(manager.isEnabled("req.one") && manager.requiredBy("req.one") == "Studio A" && manager.requiredBy("req.free").empty(),
+          "it counts as on, and says who requires it");
+    manager.setEnabled("req.one", false);
+    CHECK(manager.isEnabled("req.one") && !manager.hasPendingChanges(), "turning it off does nothing");
+
+    const std::vector<std::string> problems = manager.requiredProblems();
+    CHECK(problems.size() == 2, "the two that aren't running are said: %d", int(problems.size()));
+    bool failed = false;
+    bool missing = false;
+    for (const std::string& line : problems) {
+        failed = failed || (contains(line, "req.fails") && contains(line, "Studio A"));
+        missing = missing || (contains(line, "req.missing") && contains(line, "Show") && contains(line, "isn't in any plugin folder"));
+    }
+    CHECK(failed && missing, "one that failed and one that isn't there, each with its config");
+
+    // A crash while activating still turns a required plugin off, and it can be turned back on.
+    plugins.write("marker.txt", "req.one");
+    PluginManager afterCrash(options);
+    afterCrash.scan();
+    CHECK(stateOf(afterCrash, "req.one") == PluginState::Disabled && !afterCrash.isEnabled("req.one"), "a crash turns it off all the same");
+    afterCrash.setEnabled("req.one", true);
+    PluginManager again(options);
+    again.scan();
+    CHECK(stateOf(again, "req.one") == PluginState::Ready && again.isEnabled("req.one"), "until it's turned on again");
+
+    PluginManager::Options none = options;
+    none.enabled = false;
+    PluginManager noPlugins(none);
+    noPlugins.scan();
+    CHECK(noPlugins.requiredProblems().empty(), "--no-plugins asks for none, so none is missed");
+    PluginManager(plugins.options()).setEnabled("req.free", true);
+}

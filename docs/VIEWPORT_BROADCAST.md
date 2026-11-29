@@ -644,7 +644,8 @@ bandwidth matters.
 
 - **Sending the stage to the browser** (USD in WebAssembly, three.js). The watcher could look
   around freely, but it wouldn't be the host's viewport or renderer, a large stage wouldn't load,
-  and the assets would leave the machine.
+  and the assets would leave the machine. Planned as a feature of its own, where those are the
+  point: [STAGE_WEB_VIEWER.md](STAGE_WEB_VIEWER.md).
 - **WebRTC,** for now (§4.3).
 - **A watcher editing.** That is what a shared stage between peers is for
   ([SHARED_STAGE.md](SHARED_STAGE.md)).

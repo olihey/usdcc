@@ -281,3 +281,4 @@ two test profiles on one machine, then two machines.
 | 2 | Locks ("Anna is editing this prim")? | Not in the first version. Presence shows it; a soft warning before a hard lock |
 | 3 | May a member edit a layer other than the live layer? | No, in the first version. It is what keeps files safe and the sync small |
 | 4 | Can a hub ([PEERS.md](PEERS.md) §9) host a shared stage, so it outlives any one artist? | Later. It would need the Python package to hold a live layer, which means OpenUSD on the hub |
+| 5 | Can someone without usdcc watch a shared stage? | Planned: Share Web View, a page a `usdcc_node` hosts, sent there by an instance that has the stage open ([STAGE_WEB_VIEWER.md](STAGE_WEB_VIEWER.md)) |

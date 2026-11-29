@@ -4,6 +4,23 @@
 
 namespace usdcc::node {
 
+bool startsWithGui(const QStringList& arguments) {
+    QCommandLineParser parser;
+    Options::add(parser);
+    // Wrong arguments are reported by main(), which needs no window for it.
+    if (!parser.parse(arguments)) return false;
+    if (parser.isSet(QStringLiteral("help")) || parser.isSet(QStringLiteral("version")) || parser.isSet(QStringLiteral("no-gpu"))) {
+        return false;
+    }
+    const QString command = parser.positionalArguments().value(0);
+    return command == u"render" || command == u"renderers" || command == u"serve" || command == u"queue";
+}
+
+QByteArray platformWithoutDisplay(const QByteArray& qtQpaPlatform, const QByteArray& display, const QByteArray& waylandDisplay) {
+    if (!qtQpaPlatform.isEmpty() || !display.isEmpty() || !waylandDisplay.isEmpty()) return {};
+    return QByteArrayLiteral("offscreen");
+}
+
 void Options::add(QCommandLineParser& parser) {
     parser.setApplicationDescription(QStringLiteral(
         "usdcc_node renders usdcc's stages on a machine with nobody at it (docs/RENDER_NODE.md).\n\n"
@@ -24,8 +41,11 @@ void Options::add(QCommandLineParser& parser) {
     parser.addOption({QStringLiteral("no-plugins"), QStringLiteral("Don't load any plugins.")});
     parser.addOption({QStringLiteral("plugin-path"), QStringLiteral("Also look for plugins in the folders inside <folder>. Repeatable."),
                       QStringLiteral("folder")});
+    parser.addOption({QStringLiteral("studio-config"),
+                      QStringLiteral("Also use the studio config at <file>, a path or an https:// URL. Repeatable."),
+                      QStringLiteral("file")});
     parser.addOption({QStringLiteral("no-gpu"),
-                      QStringLiteral("No OpenGL: a QCoreApplication, and Storm isn't offered.")});
+                      QStringLiteral("No OpenGL and no window system, and Storm isn't offered. For a machine with no GPU.")});
     parser.addOption({QStringLiteral("json"), QStringLiteral("render, renderers, validate: JSON lines on stdout.")});
     parser.addOption({QStringLiteral("asset-env"),
                       QStringLiteral("render, validate: the asset environment (default: USDCC_ASSET_ENV, or the configuration's)."),
