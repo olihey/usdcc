@@ -303,6 +303,6 @@ by hand.
 
 - **Plugin registries** in a config: the studio's registries, `only` and `install`
   ([PLUGIN_REGISTRY.md](PLUGIN_REGISTRY.md) §5.3), once that phase is built.
-- **A login for a config's URL.**
+- **A login for a config's URL:** planned in [ACCOUNTS.md](ACCOUNTS.md) §7, for an `include`.
 - **A signature** on a config, with the key pinned on the machine.
 - **Changes without a restart.**
