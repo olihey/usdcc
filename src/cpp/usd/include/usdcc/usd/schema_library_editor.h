@@ -105,6 +105,7 @@ public:
     QListWidget* issueList() const { return m_issues; }
     QLabel* statusLabel() const { return m_status; }
     QPushButton* restartButton() const { return m_restart; }
+    QPushButton* closeButton() const { return m_close; }
 
 Q_SIGNALS:
     void closeRequested();
@@ -141,6 +142,7 @@ private:
     QPushButton* m_save;
     QPushButton* m_generate;
     QPushButton* m_restart;
+    QPushButton* m_close;
     QListWidget* m_classes;
     QToolButton* m_addClass;
     QToolButton* m_removeClass;

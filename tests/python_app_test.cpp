@@ -300,6 +300,9 @@ USDCC_TEST(python_app_api) {
                    "if p['name'] in ('visibility', 'inputs:intensity', 'inputs:width')]") ==
               "['LightAPI', 'RectLight', 'Imageable']",
           "each property says which schema declares it");
+    CHECK(evaluate("(lambda s: 'Node Graph Interfaces' in s['full_documentation'] and 'Node Graph Interfaces' not in "
+                   "s['documentation'])(__import__('usdcc.usd').usd.schema('NodeGraph'))") == "True",
+          "the full documentation, from schema.usda, as well as USD's brief");
     CHECK(evaluate("__import__('usdcc.usd').usd.schema('NotASchema') is None") == "True", "None for an unknown one");
     CHECK(evaluate("any(s['name'] == 'CollectionAPI' and s['kind'] == 'Multiple-apply API' "
                    "for s in __import__('usdcc.usd').usd.schemas())") == "True",

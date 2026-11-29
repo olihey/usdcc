@@ -142,12 +142,24 @@ A view panel, **Schemas**, like Dependencies or the Layer Editor.
 
 **The details,** for the chosen schema:
 
-- Its kind, plugin, version and documentation.
+- Its kind, plugin, version and documentation: all of it, from the plugin's `schema.usda`.
+  `usdGenSchema` keeps only each doc's first sentence in `generatedSchema.usda`, as
+  `customData.userDocBrief`, and that is what USD's prim definitions give (*checked*, OpenUSD 26.08:
+  no `doc` left in usdGeom's, usdShade's or usdLux's). Where `schema.usda` has none, USD's brief.
 - **Inherits:** the chain to `Typed`, each a link.
 - **Comes with:** its built-in API schemas. **Auto-applies to** and **Can apply to:** the type lists.
 - **Properties:** name, type, fallback, `uniform`, allowed tokens, documentation, and the schema that
   declares each, so an inherited one reads "from Imageable". The Attribute Editor works that out
-  already ([ATTRIBUTE_EDITOR.md](ATTRIBUTE_EDITOR.md) §5, rule 4).
+  already ([ATTRIBUTE_EDITOR.md](ATTRIBUTE_EDITOR.md) §5, rule 4). A row's tooltip has the brief;
+  the pane below the table has the chosen property's whole doc. That is the first `schema.usda`
+  class to document it: the schema itself, the typed schemas it inherits (most derived first), then
+  the schema that declares it. A multiple-apply API's `collection:__INSTANCE_NAME__:includes` is
+  `includes` there, and `collection:__INSTANCE_NAME__` is `__INSTANCE_NAME__`.
+- **The docs' markup** (`schema_doc.h`): USD writes Doxygen and Markdown in them. Paragraphs,
+  `\section` titles, `- ` and `\li` lists, `\code` blocks, `\em` `\c` `\b` `\ref` `\note` `\sa`,
+  `__bold__`, `*italic*`, `_italic_`, `` `code` `` and the docs' own `<b>`, `<ul>`, `<li>` and `<sub>` are shown
+  as such. What can't be shown here (`\image`, `\snippet`, `\anchor`, `\todo`) is left out, any
+  other HTML escaped.
 - **On this stage:** how many prims have the type or the API, with **Select**.
 
 **The actions:**
@@ -159,7 +171,8 @@ A view panel, **Schemas**, like Dependencies or the Layer Editor.
   `<resource path>/<plugin name>/schema.usda` for OpenUSD's own plugins. Where a plugin ships none,
   `generatedSchema.usda` instead. **Show Generated Schema** opens `generatedSchema.usda`, what USD
   reads, with every inherited property written out.
-- **Edit**, for an editable one: §5.
+- **Edit**, for an editable one: §5. A schema of an editable library has **Edit in Schema Editor** in its
+  menu, which opens its library in the editor at that schema.
 
 **This stage,** at the bottom of the tree, is what the open file uses:
 
@@ -172,10 +185,11 @@ A view panel, **Schemas**, like Dependencies or the Layer Editor.
 **Where the data comes from:** `schema_info.h` in `usdcc_usd`, Qt-free, as `applied_schemas.h` is.
 `UsdSchemaRegistry` for kind, family, version, definitions and the type lists, `TfType` for
 inheritance, `PlugRegistry` for the list of schemas, the plugin and its paths. It loads no library: all of it is plugin
-metadata and `generatedSchema.usda`.
+metadata, `generatedSchema.usda`, and the full docs from `schema.usda`, read with Sdf as a private
+copy once per change of the file.
 
 **Python:** `usdcc.usd.schemas()` and `usdcc.usd.schema(name)`, returning the same data as
-dictionaries, so the MCP server ([MCP.md](MCP.md)) can answer "what does this schema define".
+dictionaries (`documentation` USD's brief, `full_documentation` the `schema.usda` doc), so the MCP server ([MCP.md](MCP.md)) can answer "what does this schema define".
 
 ## 5. The Schema Editor
 
@@ -620,6 +634,10 @@ No UI yet: the Schema Editor (phase 5) is what will call it.
   own, with the library's base folders. Its error and `usdGenSchema`'s output go in the issues list.
 - **Restart** (decision 6), shown once a Generate waits for a start: closes the app, asking what
   closing asks, and starts it with `--open-session "Last session"`, which closing just saved.
+- **Close**, beside Generate, goes back to the schema details, asking about edits not saved. So does
+  choosing any row of the tree but the library's own; kept, the choice goes back to where it was.
+  *Found while testing:* Close was in the More menu only, and choosing a schema changed nothing you
+  could see, so the editor looked like it couldn't be left.
 - **Edit as Text** saves, then opens `schema.usda` in the Script Editor. **Reload** reads it again.
   The form follows the file when it changes on disk and has no edits of its own; with edits, it says
   so. *Found while testing:* Save checked nothing, so a Generate after Promote had written the file

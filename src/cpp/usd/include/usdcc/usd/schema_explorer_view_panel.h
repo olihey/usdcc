@@ -129,6 +129,8 @@ public:
     QTreeWidget* tree() const { return m_tree; }
     QTreeWidget* propertyTree() const { return m_properties; }
     QTextBrowser* details() const { return m_details; }
+    // The chosen property's documentation, all of it.
+    QTextBrowser* propertyDocumentation() const { return m_propertyDoc; }
 
     // Opens the schema's schema.usda (else its generatedSchema.usda) in the
     // Show USDA dialog, at its class; `generated`: its generatedSchema.usda,
@@ -171,6 +173,7 @@ private:
     void applyFilter();
     void showDetails();
     void updateDetailsText();
+    void showProperty();
     void showMenu(const QPoint& pos);
     std::vector<PXR_NS::SdfPath> selection() const;
     QString detailsHtml(const SchemaInfo& info) const;
@@ -186,6 +189,7 @@ private:
     QTreeWidget* m_tree;
     QTextBrowser* m_details;
     QTreeWidget* m_properties;
+    QTextBrowser* m_propertyDoc;
     QTimer* m_stageTimer;
     std::shared_ptr<UndoManager> m_undoManager;
     bool m_stageUseStale = false;  // edited while hidden: counted when shown
