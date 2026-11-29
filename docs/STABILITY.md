@@ -84,7 +84,9 @@ ctest --test-dir out/sanitize --output-on-failure
   (they were in the test harness only), and UBSan's check of enum values on copying a
   `UsdGeomXformOp` made with OpenUSD's default constructor, which leaves its op type
   unset. The tools and `stage_camera.cpp` make their empty ops from an invalid
-  attribute instead (`emptyXformOp()`).
+  attribute instead (`emptyXformOp()`). Its third stopped at one: `UsdPhysicsCollisionGroupDesc`
+  has a flag OpenUSD leaves unset, which usdcc gave its value only after copying the
+  whole description. `physics_desc.cpp` now copies those member by member.
 
 *As found on macOS (Apple Silicon, AppleClang), the first time:* the whole build took
 about 4.5 minutes with 6 jobs, and the test programs ran from as fast as usual to a
@@ -156,8 +158,8 @@ the app on it: the viewport has to draw, its picture (`Viewport.grab()`) has to 
 than a handful of colours, and then it lives through an edit, an undo and its stage
 closing. The linux job of `build.yml` sets it to `xcb`, under Xvfb with llvmpipe.
 
-**Not run yet anywhere**: it can't run offscreen, which is how the tests run on macOS, and
-there is no Linux machine here. The pull request's own linux check is its first run.
+It can't run offscreen, which is how the tests run on macOS, so the pull request's linux
+check was its first run: the viewport drew, and the test passed.
 
 ### 4.3 Damaged files
 
@@ -218,8 +220,6 @@ not planned here.
 
 ## 7. Not known yet
 
-- Whether the Linux sanitizer run is clean past the two things its first run stopped at
-  (§2.1): each test program ended at its first report, so there may be more behind them.
+- Whether the Linux sanitizer run is clean past what its first three runs stopped at
+  (§2.1): a test program ends at its first report, so there may be more behind each.
   The job takes about 35 minutes, as long as the linux job.
-- Whether the viewport draws under Xvfb with llvmpipe (§4.2).
-- `usdcc_app_smoke` on Windows and Linux: written on macOS.
