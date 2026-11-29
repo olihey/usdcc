@@ -254,10 +254,10 @@ USDCC_TEST(viewport_lights_gizmos) {
 
     // Symbols: the same size on the screen from anywhere.
     const LightGizmo* sun = find(gizmos, "/Sun");
-    const double near = sun ? reach(*sun, GfVec3d(0)) : 0.0;
+    const double close = sun ? reach(*sun, GfVec3d(0)) : 0.0;
     const std::vector<LightGizmo> farGizmos = buildLightGizmos(lights, viewFrom(40));
     const LightGizmo* farSun = find(farGizmos, "/Sun");
-    CHECK(sun && farSun && near > 0.0 && GfIsClose(reach(*farSun, GfVec3d(0)), near * 2.0, near * 1e-6),
+    CHECK(sun && farSun && close > 0.0 && GfIsClose(reach(*farSun, GfVec3d(0)), close * 2.0, close * 1e-6),
           "a symbol is twice as large in the world from twice as far");
     CHECK(GfIsClose(view.worldPerPixel(GfVec3d(0)), 2.0 * 20.0 * std::tan(22.5 * M_PI / 180.0) / 800.0, 1e-9),
           "a pixel's size in the world, 20 away");
@@ -351,10 +351,11 @@ def RectLight "Near" {
         const std::vector<LightGizmo> gizmos = buildLightGizmos(collectLights(stage, UsdTimeCode::Default()), view);
         const char* kind = orthographic ? "orthographic" : "perspective";
 
-        const std::optional<LightHit> far = pickLight(gizmos, view, ndcOf(view, GfVec3d(2, 1, 0)), 5.0);
-        CHECK(far && far->path == SdfPath("/Far") && GfIsClose(far->depth, 20.0, 1e-6), "%s: on the far light's edge, 20 away", kind);
-        const std::optional<LightHit> near = pickLight(gizmos, view, ndcOf(view, GfVec3d(1, 0.5, 5)), 5.0);
-        CHECK(near && near->path == SdfPath("/Near") && GfIsClose(near->depth, 15.0, 1e-6), "%s: on the near light's edge, 15 away", kind);
+        // Not `near` and `far`: Windows' headers define both as macros.
+        const std::optional<LightHit> back = pickLight(gizmos, view, ndcOf(view, GfVec3d(2, 1, 0)), 5.0);
+        CHECK(back && back->path == SdfPath("/Far") && GfIsClose(back->depth, 20.0, 1e-6), "%s: on the far light's edge, 20 away", kind);
+        const std::optional<LightHit> front = pickLight(gizmos, view, ndcOf(view, GfVec3d(1, 0.5, 5)), 5.0);
+        CHECK(front && front->path == SdfPath("/Near") && GfIsClose(front->depth, 15.0, 1e-6), "%s: on the near light's edge, 15 away", kind);
         // Their diagonals cross in the middle of the view: the nearer one is hit.
         const std::optional<LightHit> both = pickLight(gizmos, view, ndcOf(view, GfVec3d(0.5, 0.5, 0)), 5.0);
         CHECK(both && both->path == SdfPath("/Near"), "%s: of two under the cursor, the nearer", kind);
