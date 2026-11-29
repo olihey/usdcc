@@ -362,9 +362,20 @@ void HydraViewportWindow::ensureEngine() {
         m_colorBy->filter.Reset();
         {
             const PrimvarColorClaim claim(&m_colorBy->filter);  // Color By's filter, in its render index
-            m_engine = std::make_unique<PXR_NS::UsdImagingGLEngine>();
-            if (!m_rendererPluginId.IsEmpty()) {
-                m_engine->SetRendererPlugin(m_rendererPluginId);  // the one in use before releaseEngine()
+            // The one asked for (setRendererPlugin() before the first frame, or the one in use
+            // before releaseEngine()), else Storm: not Hydra's default, as delegates of the
+            // same priority go by type name and a pack's (HdCyclesRendererPlugin) would come
+            // first. Made with it, so Hydra's default isn't started only to be replaced.
+            const PXR_NS::TfToken storm("HdStormRendererPlugin");
+            const PXR_NS::TfToken wanted = m_rendererPluginId.IsEmpty() ? storm : m_rendererPluginId;
+            PXR_NS::UsdImagingGLEngine::Parameters parameters;
+            parameters.rendererPluginId = wanted;
+            m_engine = std::make_unique<PXR_NS::UsdImagingGLEngine>(parameters);
+            if (m_engine->GetCurrentRendererId() != wanted) {
+                USDCC_LOG_WARNING("usdcc.viewport", "Renderer {} isn't available: the viewport uses Storm",
+                               wanted.GetString());
+                // Hydra's default stays if Storm can't run here either.
+                if (wanted != storm) m_engine->SetRendererPlugin(storm);
             }
         }
         applyPrimvarColoring();

@@ -303,6 +303,8 @@ int main(int argc, char** argv) {
     plugins.scan();
     // The schema libraries in the plugins' USD folders, and Settings > Assets.
     usdcc::app::configurePluginUsd(plugins);
+    // Settings > Viewport > Renderer: its choices are the render delegates, the packs' too.
+    usdcc::usd::defineViewportRendererSetting();
     // Settings > Renderers: each render delegate's own settings, all of them listed only
     // when the dialog opens, as some take a while (a viewport defines its renderer's itself).
     // Final renders (docs/FINAL_RENDER.md): Settings > Final Render, and every Hydra render

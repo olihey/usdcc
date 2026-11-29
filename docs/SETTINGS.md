@@ -109,6 +109,7 @@ take them for a `bool`.
 | `Navigation/view3d.orbit`, `view3d.pan`, `view3d.zoom`, `editor2d.pan`, `editor2d.zoom` | MouseBinding | Alt+Left, Middle, Alt+Right, Middle, Alt+Right | `navigation.cpp`: the bindings in use, for 3D views and for 2D editors. The left button needs Alt, the right one a key |
 | `Navigation/zoomSpeed`, `invertZoom`, `zoomToCursor` | Float 0.1–5, Bool, Bool | 1, off, off | `navigation.cpp`: the wheel's and a zoom drag's step and direction; the wheel towards the cursor in 3D views |
 | `Navigation/trackpadScroll` | Choice: Zoom, Pan and orbit | Zoom | `navigation.cpp`: what a two-finger scroll does ([NAVIGATION.md](NAVIGATION.md) §4) |
+| `Viewport/renderer` | Choice: the Hydra render delegates' display names | Storm's (GL) | `ViewportViewPanel`: the renderer a new viewport starts with; Storm when the one named can't run or its pack has gone. Defined once the plugins are registered, so a pack's delegates are choices |
 | `Viewport/showGrid` | Bool | on | `ViewportViewPanel`: the ground grid ([VIEWPORT_GRID.md](VIEWPORT_GRID.md)); a viewport can override it, and the next three |
 | `Viewport/gridSize`, `gridStep` | Float | 20, 1 | `ViewportViewPanel`: the grid's width and line spacing |
 | `Viewport/backgroundColor` | Color | `#1c1c1e` | `ViewportViewPanel`: the Hydra viewport's background |

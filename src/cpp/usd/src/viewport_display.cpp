@@ -4,6 +4,8 @@
 #include "usdcc/usd/camera_framing.h"
 #include "usdcc/ui/app_settings.h"
 
+#include <pxr/imaging/hd/rendererPluginRegistry.h>
+
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -197,6 +199,52 @@ QString selectionStyleLabel(SelectionStyle style) {
         case SelectionStyle::Solid: break;
     }
     return QStringLiteral("Solid");
+}
+
+namespace {
+
+const PXR_NS::TfToken kStormRenderer("HdStormRendererPlugin");
+
+PXR_NS::HfPluginDescVector renderDelegates() {
+    PXR_NS::HfPluginDescVector delegates;
+    PXR_NS::HdRendererPluginRegistry::GetInstance().GetPluginDescs(&delegates);
+    return delegates;
+}
+
+}  // namespace
+
+void defineViewportRendererSetting() {
+    std::vector<std::string> names;
+    std::string storm;
+    for (const PXR_NS::HfPluginDesc& delegate : renderDelegates()) {
+        if (std::find(names.begin(), names.end(), delegate.displayName) == names.end()) {
+            names.push_back(delegate.displayName);
+        }
+        if (delegate.id == kStormRenderer) storm = delegate.displayName;
+    }
+    if (names.empty()) return;  // no Hydra render delegates at all: nothing to choose
+    usdcc::core::Settings::instance().define({
+        .key = kViewportRendererKey,
+        .category = "Viewport",
+        .group = "Renderer",
+        .label = "Default renderer",
+        .description = "The renderer new viewports start with. A viewport can switch to another (its Renderer "
+                       "menu), and a saved layout's viewports keep theirs. If this one can't run, or its pack "
+                       "is removed, viewports start with Storm.",
+        .type = usdcc::core::SettingType::Choice,
+        .defaultValue = storm.empty() ? names.front() : storm,
+        .choices = names,
+    });
+}
+
+PXR_NS::TfToken defaultViewportRenderer() {
+    const std::string name = usdcc::core::Settings::instance().get<std::string>(kViewportRendererKey);
+    if (!name.empty()) {
+        for (const PXR_NS::HfPluginDesc& delegate : renderDelegates()) {
+            if (delegate.displayName == name) return delegate.id;
+        }
+    }
+    return kStormRenderer;
 }
 
 void defineViewportDisplaySettings() {

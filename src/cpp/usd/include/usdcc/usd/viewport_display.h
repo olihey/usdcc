@@ -16,6 +16,7 @@
 namespace usdcc::usd {
 
 // The defaults' Settings keys (docs/SETTINGS.md §4).
+inline constexpr const char* kViewportRendererKey = "Viewport/renderer";
 inline constexpr const char* kViewportShowGridKey = "Viewport/showGrid";
 inline constexpr const char* kViewportGridSizeKey = "Viewport/gridSize";
 inline constexpr const char* kViewportGridStepKey = "Viewport/gridStep";
@@ -92,6 +93,14 @@ QString complexityLabel(Complexity complexity);
 // Defines the settings; safe to call again (a definition again keeps the value).
 // main.cpp calls it at start so the Settings dialog has them before a viewport opens.
 void defineViewportDisplaySettings();
+
+// Settings > Viewport > Renderer: which render delegate new viewports start with, by its
+// display name, Storm's by default. Its choices are the delegates OpenUSD knows, so
+// main.cpp defines it once the plugins (the packs' renderers among them) are registered.
+void defineViewportRendererSetting();
+// The delegate that setting names, or Storm if there is none by that name (a pack that
+// has gone, or the setting not defined yet).
+PXR_NS::TfToken defaultViewportRenderer();
 
 // What a viewport without overrides shows: the settings' values.
 HydraViewportWindow::DisplayOptions defaultViewportDisplay();
