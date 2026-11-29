@@ -69,14 +69,16 @@ ctest --test-dir out/sanitize --output-on-failure
 - The test programs set the sanitizers' options themselves (`tests/test_harness.cpp`),
   so running one by hand is the same as under CTest:
   `detect_container_overflow=0` (a `std::vector` that OpenUSD or Qt filled has none of
-  the marks instrumented code expects), `detect_leaks=0` (a later step) and
-  `abort_on_error=1`. `ASAN_OPTIONS` and `UBSAN_OPTIONS` add to them.
+  the marks instrumented code expects), `new_delete_type_mismatch=0` (it fires inside
+  OpenImageIO whenever hdEmbree's render delegate is destroyed), `detect_leaks=0` (a
+  later step) and `abort_on_error=1`. `ASAN_OPTIONS` and `UBSAN_OPTIONS` add to them.
 - One test is skipped in such a build, and says so: `python_standalone_module` loads
   usdcc's module into a plain python, which has no sanitizer runtime.
 - CI: the workflow `sanitize.yml`, on `ubuntu-24.04` x64 with GCC: for each push to
   master, by hand, and for a pull request that changes the sanitizer setup. Not a
-  required check until it has stayed green for a while. **It hasn't run yet**: on Linux
-  this is untried.
+  required check until it has stayed green for a while. Its first run built and ran
+  the tests, and stopped at the OpenImageIO report above and at the harness's own crash
+  check, which UBSan reported before the harness could; both are dealt with.
 
 *As found on macOS (Apple Silicon, AppleClang), the first time:* the whole build took
 about 4.5 minutes with 6 jobs, and the test programs ran from as fast as usual to a
@@ -210,7 +212,8 @@ not planned here.
 
 ## 7. Not known yet
 
-- Whether the sanitizer build works on Linux with GCC as it does on macOS, and how long
-  its job takes on CI: `sanitize.yml` hasn't run.
+- Whether the Linux sanitizer run is clean past the two things its first run stopped at
+  (§2.1): each test program ended at its first report, so there may be more behind them.
+  The job takes about 35 minutes, as long as the linux job.
 - Whether the viewport draws under Xvfb with llvmpipe (§4.2).
 - `usdcc_app_smoke` on Windows and Linux: written on macOS.

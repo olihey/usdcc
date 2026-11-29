@@ -486,7 +486,7 @@ if(USDCC_PYTHON_EXECUTABLE AND TARGET usdcc_ui_python)
         # The app has no harness to set the sanitizers' options (tests/test_harness.cpp does
         # for the test programs): the same ones, for the same reasons.
         set_tests_properties(usdcc_app_smoke PROPERTIES
-            ENVIRONMENT "ASAN_OPTIONS=detect_container_overflow=0:detect_leaks=0:abort_on_error=1;UBSAN_OPTIONS=print_stacktrace=1")
+            ENVIRONMENT "ASAN_OPTIONS=detect_container_overflow=0:new_delete_type_mismatch=0:detect_leaks=0:abort_on_error=1;UBSAN_OPTIONS=print_stacktrace=1")
     endif()
 endif()
 
