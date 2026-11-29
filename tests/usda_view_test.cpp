@@ -1120,3 +1120,51 @@ USDCC_TEST(usda_view_editor_font) {
     }
     app.setStyleSheet(before);
 }
+
+// Before a folder is deleted (Delete Library), views on files in it let go: editing stops, the
+// edits dropped, another source shown, nothing watched. A view on another file stays.
+USDCC_TEST(usda_view_releases_files) {
+    QStandardPaths::setTestModeEnabled(true);
+    QTemporaryDir settings;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       settings.filePath(QStringLiteral("ui.ini")));
+    QTemporaryDir doomed;
+    QTemporaryDir kept;
+    const auto write = [](const QString& path) {
+        QFile file(path);
+        return file.open(QIODevice::WriteOnly) && file.write("#usda 1.0\nclass \"A\"\n{\n}\n") > 0;
+    };
+    QDir(doomed.path()).mkdir(QStringLiteral("lib"));
+    const QString inside = doomed.filePath(QStringLiteral("lib/schema.usda"));
+    const QString other = kept.filePath(QStringLiteral("schema.usda"));
+    CHECK(write(inside) && write(other), "two files");
+
+    StageManager stages;
+    const StageRefPtr stage = stages.createStage();
+    UsdaViewPanel first(&stages, stage);
+    UsdaViewPanel second(&stages, stage);
+    for (UsdaViewPanel* panel : {&first, &second}) {
+        panel->resize(600, 400);
+        panel->show();
+    }
+    wait(50);
+    UsdaViewPanel::Source source;
+    source.kind = UsdaViewPanel::Source::Kind::File;
+    source.identifier = inside.toStdString();
+    first.setSource(source);
+    source.identifier = other.toStdString();
+    second.setSource(source);
+    CHECK(first.view()->startEditing(), "editing the file in the folder");
+    QTextCursor end(first.view()->editor()->document());
+    end.movePosition(QTextCursor::End);
+    end.insertText(QStringLiteral("# not saved\n"));
+    CHECK(!first.view()->watchedFiles().isEmpty() && !second.view()->watchedFiles().isEmpty(), "both watched");
+
+    UsdaView::releaseFiles({doomed.filePath(QStringLiteral("lib"))});
+    CHECK(!first.view()->isEditing() && first.view()->source().kind == UsdaViewPanel::Source::Kind::Layer &&
+              first.view()->watchedFiles().isEmpty(),
+          "the view in the folder let go, without asking");
+    CHECK(second.view()->source().kind == UsdaViewPanel::Source::Kind::File && !second.view()->watchedFiles().isEmpty(),
+          "the other one is as it was");
+    CHECK(QDir(doomed.filePath(QStringLiteral("lib"))).removeRecursively(), "the folder can go");
+}

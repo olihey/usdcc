@@ -39,6 +39,7 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTextBlock>
+#include <QTextCursor>
 #include <QTextBrowser>
 #include <QTreeWidget>
 
@@ -243,9 +244,13 @@ USDCC_TEST(schema_editor) {
               "the panel's editor follows the form's Save");
         view->stopEditing();
     }
-    // Closed, as when done with it: the panel watches schema.usda, and on Windows a watched
-    // file's folder can't be removed, which Delete Library below does.
-    usdaPanel.reset();
+    // Left open on schema.usda, editing with a change not saved: Delete Library below has it let
+    // go first (on Windows a watched file's folder can't be removed).
+    if (usdaPanel && usdaPanel->view()->startEditing()) {
+        QTextCursor end(usdaPanel->view()->editor()->document());
+        end.movePosition(QTextCursor::End);
+        end.insertText(QStringLiteral("\n# not saved\n"));
+    }
 
     // Generate: off the UI thread, then the library waits for a restart.
     generatedOk = false;
@@ -326,6 +331,10 @@ USDCC_TEST(schema_editor) {
     editor->addClass(SchemaInfo::Kind::SingleApplyAPI);
     CHECK(editor->isModified(), "with an edit not saved");
     CHECK(panel.deleteLibrary(QStringLiteral("studioTest"), &error), "Delete Library: %s", qPrintable(error));
+    CHECK(usdaPanel && !usdaPanel->view()->isEditing() &&
+              usdaPanel->view()->source().kind != usdcc::usd::UsdaViewPanel::Source::Kind::File &&
+              usdaPanel->view()->watchedFiles().isEmpty(),
+          "the USDA panel on its schema.usda let go: not editing, another source, nothing watched");
     CHECK(!panel.isEditing() && editor->library().isEmpty() && !editor->isModified(), "the editor is closed, its edit dropped");
     CHECK(!QFile::exists(userPlugins.filePath(QStringLiteral("studioTest"))), "the plugin's folder is gone");
     CHECK(libraryState(panel.tree(), "studioTest").isEmpty() && !usdcc::usd::SchemaLibraries::instance().find("studioTest"),

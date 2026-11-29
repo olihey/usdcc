@@ -11,6 +11,7 @@
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/path.h>
 
+#include <QStringList>
 #include <QWidget>
 
 #include <cstddef>
@@ -128,6 +129,12 @@ public:
     static bool waitForConversions(int ms);
     // Removes the temporary files a crashed instance left behind; not another instance's.
     static void removeLeftoverConversions();
+    // Every view showing a file at or under one of `paths` lets go of it before it's deleted:
+    // its edits dropped, the stage's root layer (or nothing) shown instead, the file no longer
+    // watched or held. On Windows a watched file's folder can't be removed (Delete Library).
+    static void releaseFiles(const QStringList& paths);
+    // The files the view watches now, for tests.
+    QStringList watchedFiles() const;
 
     // Shows `stage`'s root layer, starting a new history.
     void setStage(const StageRefPtr& stage);

@@ -224,7 +224,16 @@ QPushButton* barButton(const QString& text, QWidget* parent) {
 }
 }  // namespace
 
+namespace {
+// The views alive, for releaseFiles().
+std::vector<UsdaView*>& liveViews() {
+    static std::vector<UsdaView*> views;
+    return views;
+}
+}  // namespace
+
 UsdaView::UsdaView(Host host, QWidget* parent) : QWidget(parent), m_host(std::move(host)) {
+    liveViews().push_back(this);
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
@@ -627,7 +636,48 @@ void UsdaView::removeLeftoverConversions() {
     }
 }
 
-UsdaView::~UsdaView() { dropConversion(); }
+UsdaView::~UsdaView() {
+    std::erase(liveViews(), this);
+    dropConversion();
+}
+
+void UsdaView::releaseFiles(const QStringList& paths) {
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)  // case-insensitive file systems, by default
+    constexpr Qt::CaseSensitivity kCase = Qt::CaseInsensitive;
+#else
+    constexpr Qt::CaseSensitivity kCase = Qt::CaseSensitive;
+#endif
+    QStringList gone;
+    for (const QString& path : paths) {
+        const QString canonical = QFileInfo(path).canonicalFilePath();
+        if (!canonical.isEmpty()) gone << canonical;
+    }
+    const auto inside = [&gone](const QString& file) {
+        const QString canonical = QFileInfo(file).canonicalFilePath();
+        if (canonical.isEmpty()) return false;
+        for (const QString& path : gone) {
+            if (canonical.compare(path, kCase) == 0 || canonical.startsWith(path + u'/', kCase)) return true;
+        }
+        return false;
+    };
+    // A copy: a view's changes mustn't disturb the walk.
+    const std::vector<UsdaView*> views = liveViews();
+    for (UsdaView* view : views) {
+        if (view->m_source.kind != Source::Kind::File || !inside(qs(view->m_source.identifier))) continue;
+        view->m_completer->hide();
+        view->m_editing = false;  // the edits go with the file: nothing to ask, nothing to refresh
+        view->m_editingFile = false;
+        view->m_editError.clear();
+        view->m_editor->setVisible(false);
+        view->m_editBar->setVisible(false);
+        view->m_text->setVisible(true);
+        view->m_fileLayer.Reset();
+        view->setSource(Source());  // the stage's root layer, or nothing without a stage
+        view->m_fileLayer.Reset();
+    }
+}
+
+QStringList UsdaView::watchedFiles() const { return m_fileWatcher ? m_fileWatcher->files() : QStringList(); }
 
 void UsdaView::dropConversion() {
     if (!m_conversion) return;

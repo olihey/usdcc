@@ -664,6 +664,10 @@ Phases 1 and 3 are independent; 2 needs 1.
 - **Asking first:** Cancel, and closing the panel (`UsdaViewPanel::canClose()`, with ADS's custom close
   handling, as the viewport has), ask Save (or Apply) / Discard / Cancel. A stage switch while a file
   is being edited keeps the file and the edits: the file isn't the stage's.
+- **Deleting a file's folder:** `UsdaView::releaseFiles()` makes every view on a file at or under the
+  given paths let go before they're deleted: edits dropped, the stage's root layer shown instead,
+  nothing watched or held. Delete Library calls it with what `deletionOf()` removes, since on
+  Windows a watched file's folder can't be removed (found by windows-arm64 CI).
 - **Edit as Text:** `SchemaEditorHooks::editText` now gets the chosen class too. main.cpp raises a
   USDA panel already on the file, or makes one as a tab of the Schemas panel's area, and calls
   `UsdaView::startEditingAt(/<Class>)`. Without a USDA panel type it falls back to the Script Editor.
