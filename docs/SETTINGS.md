@@ -52,6 +52,11 @@ and lives in its shared library, so the exe and the Python modules see one insta
 - Defining a key again replaces its description and keeps its value.
 - `defined(key)` fires for every definition, which is how the dialog picks up a plugin's
   settings while it is open.
+- **A studio config's values** ([STUDIO_CONFIG.md](STUDIO_CONFIG.md) §5) come in through
+  `setManaged(locked, defaults)`. A locked setting has that value: `setValue()` and `reset()`
+  change nothing, it isn't written to the backend, and its row in the dialog is off and says
+  whose it is. A default replaces the definition's own. `isLocked()`, `lockedBy()` and
+  `defaultBy()` say which; `managedProblems()` lists the values no setting takes.
 
 **Storage.**
 - Where values are stored is a `SettingsBackend`.
@@ -259,8 +264,9 @@ settings.define("MyPlugin/autoSave", "bool", True, label="Save automatically",
                 category="My Plugin", description="Save after every edit.")
 ```
 
-- `set()` raises `ValueError` for a value that doesn't fit, and `KeyError` for an unknown
-  key.
+- `set()` raises `ValueError` for a value that doesn't fit, `KeyError` for an unknown
+  key, and `PermissionError` for a setting a studio config locks
+  ([STUDIO_CONFIG.md](STUDIO_CONFIG.md) §5). `info()` has `locked`, `locked_by` and `default_by`.
 - `define()` takes the type as a string: `bool`, `int`, `float`, `string`, `choice`,
   `color`, `shortcut`, `folder` or `folders` (not `action`, which only C++ defines). It also takes `minimum`/`maximum` (give both), `choices`
   and `applies_at_next_start`.

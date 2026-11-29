@@ -91,7 +91,8 @@ before it makes the window:
 Each step is a function. `main.cpp` calls them, then builds the window as it does now.
 
 *As built:* `configureLogLevels()`, `setDefaultSurfaceFormat()`, `applyTestProfile()`,
-`openLogFile()`, `installSettings()` (usdcc.ini, Settings > USD's environment, the OCIO config,
+`openLogFile()`, `loadStudio()` (the studio configs, with `--studio-config`:
+[STUDIO_CONFIG.md](STUDIO_CONFIG.md) §9), `installSettings()` (usdcc.ini, Settings > USD's environment, the OCIO config,
 the Python and plugins settings), `pluginFolders()`, `configurePluginUsd()` (the schema
 libraries, Settings > Assets), `registerRenderers()` and `peersOptions()`. The theme, sessions,
 updates and the viewports' settings stay in `main.cpp`: the node has none of them.

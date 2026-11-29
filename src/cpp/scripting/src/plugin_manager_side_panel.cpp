@@ -484,8 +484,15 @@ void PluginManagerSidePanel::refresh() {
         const QString id = qs(plugin.manifest.id);
         item->setData(0, Qt::UserRole, id);
         item->setData(0, kExpandKeyRole, id);
-        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-        item->setCheckState(0, m_plugins.isEnabled(plugin.manifest.id) ? Qt::Checked : Qt::Unchecked);
+        // One a studio config requires can't be turned off, only back on after a crash.
+        const QString requiredBy = qs(m_plugins.requiredBy(plugin.manifest.id));
+        const bool enabled = m_plugins.isEnabled(plugin.manifest.id);
+        if (requiredBy.isEmpty() || !enabled) {
+            item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+        } else {
+            item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
+        }
+        item->setCheckState(0, enabled ? Qt::Checked : Qt::Unchecked);
         const std::vector<std::string> types = pluginTypes(plugin.manifest);
         if (iconWidth > 0) item->setIcon(0, pluginTypesIcon(types, iconWidth, m_tree->font()));
         // What the info under the list used to say, besides what the rows show.
@@ -493,6 +500,7 @@ void PluginManagerSidePanel::refresh() {
         if (!plugin.manifest.description.empty()) tip << qs(plugin.manifest.description);
         if (!types.empty()) tip << tr("Type: %1").arg(typesText(types));
         tip << id << QDir::toNativeSeparators(QString::fromStdU16String(plugin.manifest.folder.u16string()));
+        if (!requiredBy.isEmpty()) tip << tr("Required by %1: it can't be turned off.").arg(requiredBy);
         item->setToolTip(0, tip.join(QLatin1Char('\n')));
         if (!plugin.reason.empty()) item->setToolTip(2, qs(plugin.reason));
         addPluginChildren(item, plugin, m_tree);

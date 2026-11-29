@@ -7,6 +7,7 @@
 #include "test_harness.h"
 #include "test_settings.h"
 
+#include "usdcc/assets/studio_config.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/tools/select_tool.h"
 #include "usdcc/tools/tool_set.h"
@@ -545,4 +546,73 @@ USDCC_TEST(settings_tool_shortcuts) {
     CHECK(toolSet->activeId() == "measure", "M picks the plugin's tool");
     type(&window, Qt::Key_T);
     CHECK(toolSet->activeId() == "move", "and T still picks Move after the rail was rebuilt");
+}
+
+// A setting a studio config locks (docs/STUDIO_CONFIG.md §5): its row is off, says whose it
+// is with that config's own line and link, and Reset leaves it alone.
+USDCC_TEST(settings_dialog_locked_rows) {
+    TestSettings testSettings;
+    QTemporaryDir temp;
+    usdcc::ui::UiScaleController scale(application(), temp.filePath(QStringLiteral("ui.ini")));
+    usdcc::assets::Studio studio;
+    usdcc::assets::StudioInfo config;
+    config.name = "studio-a";
+    config.label = "Studio A";
+    config.message = "Ask <pipeline> about it.";
+    config.support = "https://wiki.studio-a.example/usdcc";
+    studio.configs.push_back(config);
+    usdcc::assets::setStudio(studio);
+
+    Settings settings;
+    settings.define({.key = "Plugin/level", .category = "My Plugin", .label = "Level", .type = SettingType::Int,
+                     .defaultValue = 3, .minimum = 1, .maximum = 10});
+    settings.define({.key = "Plugin/free", .category = "My Plugin", .label = "Free", .type = SettingType::Int,
+                     .defaultValue = 3, .minimum = 1, .maximum = 10});
+    settings.setValue("Plugin/level", 5);
+    using usdcc::core::SettingValue;
+    settings.setManaged({{"Plugin/level", {SettingValue(8), "Studio A"}}}, {{"Plugin/free", {SettingValue(6), "Studio A"}}});
+    {
+        usdcc::ui::SettingsDialog dialog(nullptr, settings);
+        dialog.show();
+        dialog.showCategory(QStringLiteral("My Plugin"));
+        auto* level = withKey<QSpinBox>(&dialog, QStringLiteral("Plugin/level"));
+        auto* levelReset = withKey<QToolButton>(&dialog, QStringLiteral("Plugin/level"), QStringLiteral("settingReset"));
+        auto* note = withKey<QLabel>(&dialog, QStringLiteral("Plugin/level"), QStringLiteral("settingLocked"));
+        CHECK(level && levelReset && note, "a locked setting has its row and a note");
+        if (!level || !levelReset || !note) return;
+        CHECK(level->value() == 8 && !level->isEnabled(), "its editor shows the studio's value and is off");
+        CHECK(levelReset->isHidden(), "there is nothing to reset");
+        CHECK(note->isVisible() && note->text().contains(QStringLiteral("Set by Studio A")), "the note says whose it is: %s",
+              qPrintable(note->text()));
+        CHECK(note->text().contains(QStringLiteral("Ask &lt;pipeline&gt; about it.")) &&
+                  note->text().contains(QStringLiteral("href=\"https://wiki.studio-a.example/usdcc\"")),
+              "with the config's own line as plain text, and its support link");
+
+        auto* free = withKey<QSpinBox>(&dialog, QStringLiteral("Plugin/free"));
+        auto* freeReset = withKey<QToolButton>(&dialog, QStringLiteral("Plugin/free"), QStringLiteral("settingReset"));
+        CHECK(free && free->isEnabled() && free->value() == 6 && freeReset && freeReset->isHidden(),
+              "a studio's default is only where the setting starts");
+        CHECK(!withKey<QLabel>(&dialog, QStringLiteral("Plugin/free"), QStringLiteral("settingLocked")), "and has no note");
+        if (!free || !freeReset) return;
+        free->setValue(2);
+        CHECK(settings.get<int>("Plugin/free") == 2 && !freeReset->isHidden() &&
+                  freeReset->toolTip().contains(QStringLiteral("Studio A's default: 6")),
+              "changed, Reset goes back to the studio's default and says so: %s", qPrintable(freeReset->toolTip()));
+
+        // What Reset Page to Defaults does.
+        settings.resetCategory("My Plugin");
+        CHECK(settings.get<int>("Plugin/level") == 8 && settings.get<int>("Plugin/free") == 6,
+              "Reset Page leaves the lock and restores the studio's default");
+    }
+    // Without the lock, the dialog's row is the user's again.
+    settings.setManaged({}, {});
+    {
+        usdcc::ui::SettingsDialog dialog(nullptr, settings);
+        dialog.show();
+        dialog.showCategory(QStringLiteral("My Plugin"));
+        auto* level = withKey<QSpinBox>(&dialog, QStringLiteral("Plugin/level"));
+        CHECK(level && level->isEnabled() && level->value() == 5, "unlocked, the user's own value is back and editable");
+        CHECK(!withKey<QLabel>(&dialog, QStringLiteral("Plugin/level"), QStringLiteral("settingLocked")), "with no note");
+    }
+    usdcc::assets::setStudio({});
 }

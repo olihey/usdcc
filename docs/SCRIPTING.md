@@ -229,6 +229,9 @@ Lands with the runtime, since every later step needs it to see what went wrong:
   the startup scripts, in order, as one undo step like Debug > Run Python File. Its output is
   in the log, not in the panel. `--no-startup-scripts` skips the startup folder (it's still
   on `sys.path`). `--help` lists the options.
+- **A studio's startup scripts** run before the user's: every `*.py` directly in each folder a
+  studio config names under `scripts.startup`, in name order, the folder on `sys.path`
+  ([STUDIO_CONFIG.md](STUDIO_CONFIG.md) §7). `--no-startup-scripts` skips them too.
 - **Plugins** (docs/PLUGINS.md) are the step up from this: a package with a manifest, loaded
   before the layout is restored.
 

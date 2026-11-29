@@ -62,6 +62,25 @@ USDCC_TEST(about_dialog) {
         CHECK(copy, "and says so");
     }
 
+    // The studio configs (docs/STUDIO_CONFIG.md §10): each with where it's from and its state.
+    {
+        AboutDialog::Info withStudio = info;
+        withStudio.studioConfigs = {
+            {QStringLiteral("Studio A"), QStringLiteral("//nas/usdcc/studio.json"), QStringLiteral("In use (USDCC_STUDIO_CONFIG)"),
+             QStringLiteral("Ask <pipeline>."), QStringLiteral("https://wiki.studio-a.example/usdcc")},
+            {QStringLiteral("show"), QStringLiteral("https://studio-a.example/show.json"),
+             QStringLiteral("Not used: it can't be reached (included by Studio A)"), QString(), QString()}};
+        AboutDialog dialog(withStudio);
+        const QStringList shown = labels(dialog);
+        CHECK(shown.contains("Studio configs") && shown.contains("Studio A") && shown.contains("show"), "the studio configs are listed");
+        CHECK(shown.filter("Ask &lt;pipeline&gt;.").size() == 1 && shown.filter("href=\"https://wiki.studio-a.example/usdcc\"").size() == 1,
+              "a config's own line as plain text, and its link: %s", qPrintable(shown.join(" | ")));
+        CHECK(dialog.text().endsWith("Studio configs:\n  Studio A: //nas/usdcc/studio.json, In use (USDCC_STUDIO_CONFIG)\n"
+                                     "  show: https://studio-a.example/show.json, Not used: it can't be reached (included by Studio A)"),
+              "and in the text: %s", qPrintable(dialog.text()));
+        CHECK(!labels(AboutDialog(info)).contains("Studio configs"), "with none, nothing is said of them");
+    }
+
     info.version = QStringLiteral("0.2.0");
     info.release = true;
     info.commit.clear();

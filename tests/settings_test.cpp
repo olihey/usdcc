@@ -246,3 +246,84 @@ USDCC_TEST(settings_backend) {
     CHECK(settings.get<int>("Appearance/scale") == 100, "a new (empty) backend reloads every setting");
     CHECK(changes == std::vector<std::string>({"Appearance/scale"}), "announcing only those that changed");
 }
+
+// A studio config's values (docs/STUDIO_CONFIG.md §5): locks the user can't change, and
+// defaults in place of the code's.
+USDCC_TEST(settings_managed_lock) {
+    Settings settings;
+    auto backend = std::make_unique<MemorySettingsBackend>();
+    backend->write(color("Appearance/accent"), SettingValue(std::string("#111111")));
+    MemorySettingsBackend* stored = backend.get();
+    settings.setBackend(std::move(backend));
+    settings.define(color("Appearance/accent"));
+    CHECK(settings.get<std::string>("Appearance/accent") == "#111111", "the user's own value to begin with");
+
+    std::vector<std::string> changes;
+    auto connection = settings.changed.connect([&changes](const std::string& key) { changes.push_back(key); });
+    settings.setManaged({{"Appearance/accent", {SettingValue(std::string("#E5484D")), "Studio A"}},
+                         {"Appearance/scale", {SettingValue(150), "Studio A"}}},
+                        {});
+    CHECK(settings.get<std::string>("Appearance/accent") == "#e5484d", "the lock's value, as the setting stores it");
+    CHECK(changes == std::vector<std::string>({"Appearance/accent"}), "announced once");
+    CHECK(settings.isLocked("Appearance/accent") && settings.lockedBy("Appearance/accent") == "Studio A", "and whose it is");
+    CHECK(!settings.setValue("Appearance/accent", std::string("#222222")), "a change is refused");
+    CHECK(settings.setValue("Appearance/accent", std::string("#e5484d")), "but not setting what it is already");
+    settings.reset("Appearance/accent");
+    settings.resetCategory("Appearance");
+    CHECK(settings.get<std::string>("Appearance/accent") == "#e5484d", "reset leaves it");
+    const auto kept = stored->read(color("Appearance/accent"));
+    CHECK(kept && std::get<std::string>(*kept) == "#111111", "the user's value stays stored, untouched");
+
+    // A setting defined after the lock was given starts locked.
+    settings.define(percent("Appearance/scale"));
+    CHECK(settings.get<int>("Appearance/scale") == 150 && settings.isLocked("Appearance/scale"), "one defined later too");
+    CHECK(!settings.isPendingNextStart("Appearance/scale"), "nothing of it waits for a next start");
+
+    settings.setManaged({}, {});
+    CHECK(settings.get<std::string>("Appearance/accent") == "#111111" && !settings.isLocked("Appearance/accent"),
+          "without the lock the user's value is back");
+    CHECK(settings.get<int>("Appearance/scale") == 100, "or the default");
+    CHECK(settings.setValue("Appearance/accent", std::string("#222222")), "and it can be changed again");
+}
+
+USDCC_TEST(settings_managed_default) {
+    Settings settings;
+    settings.setManaged({}, {{"Appearance/scale", {SettingValue(125), "Studio A"}}});
+    settings.define(percent("Appearance/scale"));
+    CHECK(settings.get<int>("Appearance/scale") == 125 && settings.isDefault("Appearance/scale"), "it starts at the studio's default");
+    CHECK(settings.defaultBy("Appearance/scale") == "Studio A" && !settings.isLocked("Appearance/scale"), "which isn't a lock");
+    CHECK(settings.setValue("Appearance/scale", 90) && !settings.isDefault("Appearance/scale"), "the user changes it");
+    settings.reset("Appearance/scale");
+    CHECK(settings.get<int>("Appearance/scale") == 125, "and reset goes back to the studio's");
+
+    // Defined again (a plugin reloading): still the studio's default.
+    settings.define(percent("Appearance/scale"));
+    CHECK(std::get<int>(settings.definition("Appearance/scale")->defaultValue) == 125, "a definition given again keeps it");
+
+    // A lock beats a default.
+    settings.setManaged({{"Appearance/scale", {SettingValue(180), "Facility"}}},
+                        {{"Appearance/scale", {SettingValue(125), "Studio A"}}});
+    CHECK(settings.get<int>("Appearance/scale") == 180 && settings.lockedBy("Appearance/scale") == "Facility", "a lock wins");
+
+    settings.setManaged({}, {});
+    CHECK(std::get<int>(settings.definition("Appearance/scale")->defaultValue) == 100 && settings.defaultBy("Appearance/scale").empty(),
+          "and the code's default is back without them");
+}
+
+USDCC_TEST(settings_managed_values_that_dont_fit) {
+    Settings settings;
+    settings.define(percent("Appearance/scale"));
+    settings.define(color("Appearance/accent"));
+    settings.setManaged({{"Appearance/scale", {SettingValue(500), "Studio A"}},      // out of range
+                         {"Appearance/accent", {SettingValue(true), "Studio A"}},    // the wrong type
+                         {"Appearance/missing", {SettingValue(1), "Studio A"}}},     // no such setting
+                        {{"Appearance/scale", {SettingValue(std::string("big")), "Studio B"}}});
+    CHECK(!settings.isLocked("Appearance/scale") && settings.get<int>("Appearance/scale") == 100, "out of range: not locked");
+    CHECK(!settings.isLocked("Appearance/accent"), "the wrong type neither");
+    CHECK(settings.setValue("Appearance/scale", 120), "and the user keeps the setting");
+    const std::vector<std::string> problems = settings.managedProblems();
+    CHECK(problems.size() == 4, "each is said: %d", int(problems.size()));
+    bool missing = false;
+    for (const std::string& line : problems) missing = missing || line.find("no setting Appearance/missing") != std::string::npos;
+    CHECK(missing, "a key no setting has, too");
+}

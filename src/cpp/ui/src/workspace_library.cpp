@@ -1,5 +1,7 @@
 #include "usdcc/ui/workspace_library.h"
 
+#include "usdcc/assets/studio_config.h"
+
 #include "usdcc/core/log.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/ui/app_settings.h"
@@ -91,6 +93,11 @@ QList<WorkspaceLibrary::Folder> WorkspaceLibrary::folders() const {
     list.append({m_options.userFolder, kUserLabel});
     if (m_options.settingAndEnvironment) {
         for (const QString& folder : settingFolders()) list.append({folder, QDir::toNativeSeparators(folder)});
+        // The studio configs' (docs/STUDIO_CONFIG.md §7), after the user's own and before the
+        // variable's and the shipped ones: a studio's replaces a shipped one, a user's copy its.
+        for (const assets::StudioFolder& folder : assets::studio().workspaceFolders) {
+            list.append({QString::fromStdU16String(folder.folder.u16string()), QString::fromStdString(folder.config)});
+        }
         const QString environment = qEnvironmentVariable("USDCC_WORKSPACE_PATH");
         for (const QString& folder : environment.split(QDir::listSeparator(), Qt::SkipEmptyParts)) {
             list.append({folder, QStringLiteral("USDCC_WORKSPACE_PATH")});

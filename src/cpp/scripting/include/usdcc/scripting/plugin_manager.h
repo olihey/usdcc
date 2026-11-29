@@ -118,9 +118,13 @@ public:
         // found: refused with a reason, or marked for removal and not listed at all.
         std::map<std::string, std::string> packsRefused;
         std::set<std::string> packsRemoved;
+        // The plugins a studio config requires (docs/STUDIO_CONFIG.md §7), by id, with the
+        // config that says so: they can't be turned off, and requiredProblems() says which
+        // of them aren't running.
+        std::map<std::string, std::string> required;
     };
 
-    // `extraFolders` (--plugin-path), USDCC_PLUGIN_PATH, the user's folder, the
+    // `extraFolders` (--plugin-path), USDCC_PLUGIN_PATH, the studio configs' folders, the user's folder, the
     // folders added in Settings > Plugins (kPluginFoldersKey, defined by
     // definePluginSettings() by then, or none), the downloaded packs of this version
     // (pack_store.h), then the one shipped with the app. Python packages from USDCC_PYTHON_PATH
@@ -148,9 +152,15 @@ public:
     // Set when scan() found that a plugin crashed the last start; else empty.
     const std::string& crashedLastStart() const { return m_crashedLastStart; }
 
-    // Whether it should load at the next start (kept in usdcc.ini).
+    // Whether it should load at the next start (kept in usdcc.ini). A required plugin always
+    // should, unless it crashed the last start: turning it off does nothing.
     bool isEnabled(const std::string& id) const;
     void setEnabled(const std::string& id, bool enabled);
+    // The studio config that requires it; empty when none does.
+    std::string requiredBy(const std::string& id) const;
+    // After activate(): a line for each required plugin that isn't running, with why.
+    // None for --no-plugins, which asks for exactly that.
+    std::vector<std::string> requiredProblems() const;
     // Whether anything differs from what this session is running.
     bool hasPendingChanges() const;
 

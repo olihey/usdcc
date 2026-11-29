@@ -526,7 +526,8 @@ target_compile_definitions(usdcc_python_tests PRIVATE USDCC_ASSETS_FAKE_PROTOCOL
 add_dependencies(usdcc_python_tests usdccFakeProtocol)
 
 add_executable(usdcc_assets_tests test_harness.h test_harness.cpp assets_test_main.cpp assets_test.cpp
-                                  assets_net_test.cpp assets_test_server.h assets_test_server.cpp)
+                                  assets_net_test.cpp assets_test_server.h assets_test_server.cpp
+                                  studio_config_test.cpp)
 target_link_libraries(usdcc_assets_tests PRIVATE usdcc_assets usd sdf)
 if(WIN32)
     # The test server's sockets.

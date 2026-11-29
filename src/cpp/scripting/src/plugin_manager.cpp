@@ -7,6 +7,8 @@
 
 #include "usdcc/scripting/plugin_manager.h"
 
+#include "usdcc/assets/studio_config.h"
+
 #include "usdcc/core/build_features.h"
 #include "usdcc/core/log.h"
 #include "usdcc/plugin/plugin.h"
@@ -384,6 +386,20 @@ std::vector<std::filesystem::path> PluginManager::addedFolders() {
     return folders;
 }
 
+namespace {
+// The folders always looked in, as the setting lists them: the studio configs' (looked in
+// before the user's, docs/STUDIO_CONFIG.md §7), the user's, and after the added ones the shipped.
+std::vector<usdcc::core::SettingDefinition::FixedFolder> pluginFixedFolders() {
+    std::vector<usdcc::core::SettingDefinition::FixedFolder> folders;
+    for (const usdcc::assets::StudioFolder& folder : usdcc::assets::studio().pluginFolders) {
+        folders.push_back({.label = folder.config + "'s plugins", .folder = toUtf8(folder.folder)});
+    }
+    folders.push_back({.label = "Your plugins", .folder = toUtf8(PluginManager::userFolder())});
+    folders.push_back({.label = "Shipped with usdcc", .folder = toUtf8(PluginManager::shippedFolder()), .after = true});
+    return folders;
+}
+}  // namespace
+
 void definePluginSettings() {
     usdcc::core::Settings::instance().define(
         {.key = kPluginFoldersKey,
@@ -394,8 +410,7 @@ void definePluginSettings() {
                         "Your plugins and the ones shipped with usdcc are always looked in.",
          .type = usdcc::core::SettingType::FolderList,
          .defaultValue = std::string(),
-         .fixedFolders = {{.label = "Your plugins", .folder = toUtf8(PluginManager::userFolder())},
-                          {.label = "Shipped with usdcc", .folder = toUtf8(PluginManager::shippedFolder()), .after = true}},
+         .fixedFolders = pluginFixedFolders(),
          .appliesAtNextStart = true});
 }
 
@@ -405,6 +420,11 @@ PluginManager::Options PluginManager::defaultOptions(const std::vector<std::file
     options.enabled = enabled;
     options.folders = extraFolders;
     for (const auto& folder : environmentFolders("USDCC_PLUGIN_PATH")) options.folders.push_back(folder);
+    // The studio configs' (docs/STUDIO_CONFIG.md §7), and the plugins they require.
+    for (const usdcc::assets::StudioFolder& folder : usdcc::assets::studio().pluginFolders) options.folders.push_back(folder.folder);
+    for (const usdcc::assets::StudioPlugin& plugin : usdcc::assets::studio().requiredPlugins) {
+        options.required[plugin.id] = plugin.config;
+    }
     options.folders.push_back(userFolder());
     for (const auto& folder : addedFolders()) options.folders.push_back(folder);
     // After what the user put somewhere, before what usdcc ships.
@@ -561,7 +581,9 @@ void PluginManager::applySettings() {
     const QStringList crashed = settingList(kCrashedKey);
     for (PluginInfo& plugin : m_plugins) {
         const QString id = QString::fromStdString(plugin.manifest.id);
-        if (plugin.state == PluginState::Ready && disabled.contains(id)) {
+        // A required plugin is only off after it crashed a start, never because it was turned off.
+        const bool required = m_options.required.count(plugin.manifest.id) != 0;
+        if (plugin.state == PluginState::Ready && disabled.contains(id) && (!required || crashed.contains(id))) {
             plugin.state = PluginState::Disabled;
             plugin.reason = crashed.contains(id) ? "It crashed the app while starting, so it was turned off." : "";
         }
@@ -1131,10 +1153,34 @@ void PluginManager::deactivate(PythonRuntime& python) {
 }
 
 bool PluginManager::isEnabled(const std::string& id) const {
-    return !settingList(kDisabledKey).contains(QString::fromStdString(id));
+    const QString qid = QString::fromStdString(id);
+    if (m_options.required.count(id)) return !settingList(kCrashedKey).contains(qid);
+    return !settingList(kDisabledKey).contains(qid);
+}
+
+std::string PluginManager::requiredBy(const std::string& id) const {
+    const auto found = m_options.required.find(id);
+    return found != m_options.required.end() ? found->second : std::string();
+}
+
+std::vector<std::string> PluginManager::requiredProblems() const {
+    std::vector<std::string> problems;
+    if (!m_options.enabled) return problems;
+    for (const auto& [id, config] : m_options.required) {
+        const PluginInfo* plugin = find(id);
+        if (!plugin) {
+            problems.push_back(config + " requires the plugin " + id + ", which isn't in any plugin folder.");
+        } else if (plugin->state != PluginState::Active) {
+            const std::string why = plugin->reason.empty() ? std::string("It isn't running.") : plugin->reason;
+            problems.push_back(config + " requires the plugin " + plugin->manifest.name + " (" + id + "): " + why);
+        }
+    }
+    return problems;
 }
 
 void PluginManager::setEnabled(const std::string& id, bool enabled) {
+    // What a studio config requires stays on (docs/STUDIO_CONFIG.md §7).
+    if (!enabled && m_options.required.count(id)) return;
     const QString qid = QString::fromStdString(id);
     QStringList disabled = settingList(kDisabledKey);
     disabled.removeAll(qid);

@@ -17,9 +17,10 @@ namespace usdcc::ui {
 //
 //   1. your workspaces (<AppLocalData>/workspaces), where saving writes;
 //   2. Settings > Files > Workspaces > Workspace folders, in order;
-//   3. USDCC_WORKSPACE_PATH;
-//   4. plugins' workspaces/ folders (setPluginFolders());
-//   5. the ones shipped with usdcc.
+//   3. the studio configs' folders (docs/STUDIO_CONFIG.md §7);
+//   4. USDCC_WORKSPACE_PATH;
+//   5. plugins' workspaces/ folders (setPluginFolders());
+//   6. the ones shipped with usdcc.
 //
 // The folders are read at construction, when the setting changes, after a save
 // and on reload(); not on every look, as a share that's offline would hang.
@@ -37,7 +38,7 @@ public:
     struct Options {
         QString userFolder;     // empty: <AppLocalData>/workspaces
         QString shippedFolder;  // empty: shippedFolder()
-        // Read the setting and USDCC_WORKSPACE_PATH; off in tests.
+        // Read the setting, the studio configs and USDCC_WORKSPACE_PATH; off in tests.
         bool settingAndEnvironment = true;
     };
 

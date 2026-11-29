@@ -441,11 +441,13 @@ Looked in from the top; **the first file holding an id wins**, as with plugins
    Workspace...* writes here.
 2. **Settings > Files > Workspaces > Workspace folders**, in their order: a studio's shared folder, a
    project's.
-3. **`USDCC_WORKSPACE_PATH`**: folders separated as `PATH` is, for pipelines that set up the app from a
+3. **The studio configs' `workspaces.folders`** ([STUDIO_CONFIG.md](STUDIO_CONFIG.md) §7). A config can
+   also name the workspace a seat starts in, until the user picks one.
+4. **`USDCC_WORKSPACE_PATH`**: folders separated as `PATH` is, for pipelines that set up the app from a
    wrapper.
-4. **Plugins' `workspaces/` folders**, in plugin order. Just a folder of that name in the plugin; nothing
+5. **Plugins' `workspaces/` folders**, in plugin order. Just a folder of that name in the plugin; nothing
    in the manifest.
-5. **Shipped with usdcc**: `<install>/resources/workspaces/`.
+6. **Shipped with usdcc**: `<install>/resources/workspaces/`.
 
 So a user can change a shipped workspace by saving one with its id, and a studio can replace Default for
 everyone. The menu then offers *Reset to "<source>"* on a workspace that shadows another (§6.2).

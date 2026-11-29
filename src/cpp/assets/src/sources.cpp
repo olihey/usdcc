@@ -4,6 +4,7 @@
 #include "usdcc/assets/credentials.h"
 #include "usdcc/assets/http_client.h"
 #include "usdcc/assets/paths.h"
+#include "usdcc/assets/studio_config.h"
 #include "usdcc/assets/uri.h"
 
 #include <pxr/base/js/json.h>
@@ -101,7 +102,24 @@ double numberAt(const JsObject& object, const char* key) {
     return found->second.IsReal() || found->second.IsInt() ? found->second.GetReal() : 0;
 }
 
+// The copies that aren't kept in a file (SourceEntry::keepCopy), by the file they'd have.
+struct MemoryCopies {
+    std::mutex mutex;
+    std::map<std::string, Copy> held;
+};
+
+MemoryCopies& memoryCopies() {
+    static MemoryCopies instance;
+    return instance;
+}
+
 std::optional<Copy> readCopy(const SourceEntry& entry) {
+    if (!entry.keepCopy) {
+        MemoryCopies& copies = memoryCopies();
+        std::lock_guard<std::mutex> lock(copies.mutex);
+        const auto found = copies.held.find(toUtf8(copyFile(entry)));
+        return found != copies.held.end() ? std::optional<Copy>(found->second) : std::nullopt;
+    }
     std::ifstream input(copyFile(entry), std::ios::binary);
     if (!input) return std::nullopt;
     std::ostringstream text;
@@ -117,6 +135,14 @@ std::optional<Copy> readCopy(const SourceEntry& entry) {
 bool writeCopy(const SourceEntry& entry, const Copy& copy) {
     const std::filesystem::path file = copyFile(entry);
     std::error_code error;
+    if (!entry.keepCopy) {
+        // And none left from when it was kept.
+        std::filesystem::remove(file, error);
+        MemoryCopies& copies = memoryCopies();
+        std::lock_guard<std::mutex> lock(copies.mutex);
+        copies.held[toUtf8(file)] = copy;
+        return true;
+    }
     std::filesystem::create_directories(file.parent_path(), error);
     // A name of its own: usdcc and a tool may both be refreshing.
     std::filesystem::path temporary = file;
@@ -297,6 +323,11 @@ void forgetSourceCopy(const SourceEntry& entry) {
     const std::filesystem::path file = copyFile(entry);
     std::error_code error;
     std::filesystem::remove(file, error);
+    {
+        MemoryCopies& copies = memoryCopies();
+        std::lock_guard<std::mutex> lock(copies.mutex);
+        copies.held.erase(toUtf8(file));
+    }
     Tries& all = tries();
     std::lock_guard<std::mutex> lock(all.mutex);
     all.last.erase(toUtf8(file));
@@ -327,7 +358,25 @@ LoadedSource loadSource(const SourceEntry& entry, const std::filesystem::path& p
 
 std::vector<LoadedSource> loadSources(const Config& personal, const std::filesystem::path& personalFile) {
     std::vector<LoadedSource> sources;
-    for (const SourceEntry& entry : personal.sources) sources.push_back(loadSource(entry, personalFile));
+    std::set<std::string> studios;
+    // The studio configs' first (docs/STUDIO_CONFIG.md §7), for the personal file only: a
+    // source's own file has none. Their names are theirs, and the first to have a web host wins.
+    if (!personalFile.empty()) {
+        for (const SourceEntry& entry : studio().assetSources) {
+            sources.push_back(loadSource(entry, {}));
+            studios.insert(entry.alias);
+        }
+    }
+    for (const SourceEntry& entry : personal.sources) {
+        if (studios.count(entry.alias)) {
+            LoadedSource taken;
+            taken.entry = entry;
+            taken.problem = "a studio config's servers are named '" + entry.alias + "' already";
+            sources.push_back(std::move(taken));
+            continue;
+        }
+        sources.push_back(loadSource(entry, personalFile));
+    }
     return sources;
 }
 

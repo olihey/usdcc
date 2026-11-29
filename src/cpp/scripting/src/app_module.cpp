@@ -646,6 +646,14 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
         [definitionOf](const std::string& key, const SettingValue& value) {
             const SettingDefinition& definition = definitionOf(key);
             if (!Settings::instance().setValue(key, value)) {
+                // A studio config's value (docs/STUDIO_CONFIG.md §5): not a wrong value, a refused change.
+                if (Settings::instance().isLocked(key)) {
+                    PyErr_SetString(PyExc_PermissionError,
+                                    ("setting '" + key + "' is set by " + Settings::instance().lockedBy(key) +
+                                     ", and can't be changed")
+                                        .c_str());
+                    throw py::error_already_set();
+                }
                 throw py::value_error("not a valid value for setting '" + key + "' (a " +
                                       std::string(usdcc::core::settingTypeName(definition.type)) + ")");
             }
@@ -695,6 +703,10 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             }
             if (!definition.choices.empty()) info["choices"] = definition.choices;
             info["applies_at_next_start"] = definition.appliesAtNextStart;
+            // Whose lock and whose default, for a studio config's (docs/STUDIO_CONFIG.md §5).
+            info["locked"] = Settings::instance().isLocked(key);
+            info["locked_by"] = Settings::instance().lockedBy(key);
+            info["default_by"] = Settings::instance().defaultBy(key);
             return info;
         },
         py::arg("key"));

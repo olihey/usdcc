@@ -175,9 +175,16 @@ int main(int argc, char** argv) {
     const QString profile = parser.value(QStringLiteral("profile")).isEmpty() ? QStringLiteral("usdcc-node")
                                                                              : parser.value(QStringLiteral("profile"));
     app->setApplicationName(profile);
-    usdcc::app::applyTestProfile(*app, profile);
+    const bool testProfile = usdcc::app::applyTestProfile(*app, profile);
     QString logFilePath;
     const auto fileLog = usdcc::app::openLogFile("usdcc.node", "usdcc_node", &logFilePath);
+    // The studio's configs, as the app reads them (docs/STUDIO_CONFIG.md §9): a node renders
+    // with the same settings, plugins and asset servers.
+    if (QString problem; !usdcc::app::loadStudio("usdcc.node", parser.values(QStringLiteral("studio-config")), testProfile, &problem)) {
+        USDCC_LOG_ERROR("usdcc.node", "{}", problem.toStdString());
+        printError(problem);
+        return kExitFailed;
+    }
     usdcc::app::installSettings();
 
     // The plugins' manifests and USD files before any stage, then the renderers.
@@ -217,6 +224,12 @@ int main(int argc, char** argv) {
         context.plugins = &plugins;
         const usdcc::scripting::AppContextScope scriptingContext(context);
         plugins.activate(python);
+        // What the studio configs ask for and didn't get (docs/STUDIO_CONFIG.md §9): a required
+        // plugin that isn't running, which here may only be one that needs a window, and a
+        // value a setting doesn't take. A key no setting has is nothing to say here: a node
+        // defines none of the app's own settings, which a studio locks all the same.
+        for (const std::string& problem : plugins.requiredProblems()) USDCC_LOG_WARNING("usdcc.node", "{}", problem);
+        usdcc::app::logStudioSettingProblems("usdcc.node", false);
 
         if (command == u"render") {
             result = runRender(parser);

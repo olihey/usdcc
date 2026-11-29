@@ -116,6 +116,12 @@ private:
     std::map<std::string, SettingValue> m_values;
 };
 
+// A value that isn't the user's or the code's: a studio config's (docs/STUDIO_CONFIG.md §5).
+struct ManagedSetting {
+    SettingValue value;
+    std::string source;  // whose it is, as the dialog says it ("Studio A")
+};
+
 class Settings {
 public:
     // The process-wide registry every consumer uses.
@@ -178,6 +184,24 @@ public:
     USDCC_CORE_API void reset(std::string_view key);
     USDCC_CORE_API void resetCategory(std::string_view category);
 
+    // Values from outside (docs/STUDIO_CONFIG.md §5), by key, for the settings defined now
+    // and later. A `locked` one is the setting's value: setValue() and reset() change
+    // nothing, and it is never written to the backend, so the user's own value is back
+    // once the lock is gone. A `defaults` one replaces the definition's default, which
+    // reset() and isDefault() go by. One that doesn't fit its setting is left out
+    // (managedProblems()). Replaces what was given before; fires changed() for each
+    // setting whose value differs, and defined() for each whose lock or default does.
+    USDCC_CORE_API void setManaged(std::map<std::string, ManagedSetting> locked,
+                                   std::map<std::string, ManagedSetting> defaults);
+    USDCC_CORE_API bool isLocked(std::string_view key) const;
+    // Whose lock it is, or whose default; empty for none.
+    USDCC_CORE_API std::string lockedBy(std::string_view key) const;
+    USDCC_CORE_API std::string defaultBy(std::string_view key) const;
+    // A line for each managed value that isn't in use: no setting has its key (yet), or
+    // the setting doesn't take the value. Not `unknownKeys`: only the second kind, for a
+    // program that defines a part of the settings (the render node has none of the UI's).
+    USDCC_CORE_API std::vector<std::string> managedProblems(bool unknownKeys = true) const;
+
     // Converts `value` to what a setting of `definition` stores, or nothing if
     // it doesn't fit (the checks setValue() makes).
     USDCC_CORE_API static std::optional<SettingValue> normalized(const SettingDefinition& definition,
@@ -193,13 +217,22 @@ private:
         SettingDefinition definition;
         SettingValue value;
         SettingValue sessionValue;  // as it was when loaded
+        SettingValue codeDefault;   // the definition's own default, under a managed one
+        bool locked = false;
+        SettingValue lockedValue;
+        std::string lockedBy;
+        std::string defaultBy;
     };
+    // Puts the managed default and lock of `entry`'s key into it, or takes them out.
+    void applyManaged(Entry& entry) const;
     Entry* find(std::string_view key);
     const Entry* find(std::string_view key) const;
     SettingValue load(const SettingDefinition& definition);
 
     std::unique_ptr<SettingsBackend> m_backend;
     std::vector<std::unique_ptr<Entry>> m_entries;  // definition order
+    std::map<std::string, ManagedSetting> m_locked;
+    std::map<std::string, ManagedSetting> m_defaults;
 };
 
 }  // namespace usdcc::core
