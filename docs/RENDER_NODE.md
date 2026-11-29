@@ -12,6 +12,9 @@ It renders final frames ([FINAL_RENDER.md](FINAL_RENDER.md)) in one of two ways:
 - **A queue server:** it takes jobs from artists, keeps them when the artist's instance closes,
   hands their tasks to nodes and writes the frames (§4.4).
 
+Planned, and nothing to do with rendering: `usdcc_node view`, a web page that shows a stage in 3D
+and follows a shared stage's edits ([STAGE_WEB_VIEWER.md](STAGE_WEB_VIEWER.md)).
+
 **Status:** planned 2026-11-21; the queue server added the same day. Phases 1 to 4 built 2026-11-21
 (§7): the shared startup, `usdcc_render`, `usdcc_node render`, `renderers` and `serve`, and the
 OpenGL check for Storm. Phases 6 to 9 built 2026-11-22: the queue server, its state, the app's
