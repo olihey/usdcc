@@ -11,6 +11,7 @@
 #include "usdcc/usd/share/live_layers.h"
 #include "usdcc/usd/share/presence.h"
 #include "usdcc/usd/orbit_camera.h"
+#include "usdcc/usd/camera_gizmos.h"
 #include "usdcc/usd/light_gizmos.h"
 #include "usdcc/usd/physics_overlay.h"
 #include "usdcc/usd/scene_bounds.h"
@@ -80,12 +81,13 @@ constexpr double kMinDistance = 0.01;
 constexpr double kHiddenLineDepthBias = 0.0005;
 // The gizmos' lines, in device pixels.
 constexpr float kGizmoLineWidth = 2.5f;
-// The lights (docs/VIEWPORT_LIGHTS.md), in UI pixels: their lines, half a symbol, and how
-// near a line a click still hits it. And how much of a light shows through what hides it.
-constexpr double kLightLineWidth = 1.5;
-constexpr double kLightSymbolSize = 28.0;
-constexpr double kLightPickTolerance = 5.0;
-constexpr float kLightGhostAlpha = 0.2f;
+// The lights and cameras (docs/VIEWPORT_LIGHTS.md), in UI pixels: their lines, half a
+// symbol, and how near a line a click still hits it. And how much of one shows through
+// what hides it.
+constexpr double kPrimGizmoLineWidth = 1.5;
+constexpr double kPrimGizmoSymbolSize = 28.0;
+constexpr double kPrimGizmoPickTolerance = 5.0;
+constexpr float kPrimGizmoGhostAlpha = 0.2f;
 
 // The grid's colours: light lines on a dark background, dark ones on a light one, so the
 // grid shows whatever the background color is. The axes take the gizmo's axis colours.
@@ -1378,16 +1380,16 @@ PXR_NS::SdfPath HydraViewportWindow::pickPrim(const PXR_NS::GfVec2d& ndcPos) {
     QOpenGLFramebufferObject::bindDefault();
     const bool hitGeometry = hit && !results.empty();
 
-    // A light has no geometry for Hydra to hit: its lines are what a click is on
-    // (docs/VIEWPORT_LIGHTS.md). Geometry in front of them wins, as it hides them.
+    // A light or a camera has no geometry for Hydra to hit: its lines are what a click is
+    // on (docs/VIEWPORT_LIGHTS.md). Geometry in front of them wins, as it hides them.
     const PXR_NS::GfFrustum frustum = currentFrustum();
     const PXR_NS::GfMatrix4d viewMatrix = frustum.ComputeViewMatrix();
-    LightView view;
-    const std::vector<LightGizmo> gizmos = lightGizmos(viewMatrix, frustum.ComputeProjectionMatrix(), view);
+    GizmoView view;
+    const std::vector<PrimGizmo> gizmos = primGizmos(viewMatrix, frustum.ComputeProjectionMatrix(), view);
     if (!gizmos.empty()) {
-        const double tolerance = kLightPickTolerance * uiScale() * pixelRatio;
-        if (const std::optional<LightHit> light = pickLight(gizmos, view, ndcPos, tolerance)) {
-            if (!hitGeometry || light->depth <= -viewMatrix.Transform(results.front().hitPoint)[2]) return light->path;
+        const double tolerance = kPrimGizmoPickTolerance * uiScale() * pixelRatio;
+        if (const std::optional<GizmoHit> gizmo = pickGizmo(gizmos, view, ndcPos, tolerance)) {
+            if (!hitGeometry || gizmo->depth <= -viewMatrix.Transform(results.front().hitPoint)[2]) return gizmo->path;
         }
     }
     if (!hitGeometry) {
@@ -1502,39 +1504,59 @@ void HydraViewportWindow::endOverlayBatch(const PXR_NS::GfMatrix4d& projMatrix, 
     }
 }
 
-std::vector<LightGizmo> HydraViewportWindow::lightGizmos(const PXR_NS::GfMatrix4d& viewMatrix,
-                                                         const PXR_NS::GfMatrix4d& projMatrix, LightView& view) {
-    if (m_previewMode || !m_display.showLights || !m_stage) {
-        m_lightGizmos.reset();  // it watches the stage: not kept while nothing is drawn
-        return {};
-    }
-    if (!m_lightGizmos) m_lightGizmos = std::make_unique<LightGizmos>();
-    const std::vector<LightDesc>& lights = m_lightGizmos->lights(m_stage, m_time, viewportPurposes(m_display));
-    if (lights.empty()) return {};
+std::vector<PrimGizmo> HydraViewportWindow::primGizmos(const PXR_NS::GfMatrix4d& viewMatrix,
+                                                       const PXR_NS::GfMatrix4d& projMatrix, GizmoView& view) {
+    // The key held down shows them all, whatever the options say.
+    const GizmoDisplay lightGizmos = m_showAllGizmos ? GizmoDisplay::On : m_display.lightGizmos;
+    const GizmoDisplay cameraGizmos = m_showAllGizmos ? GizmoDisplay::On : m_display.cameraGizmos;
+    // Each cache watches the stage: not kept while its kind isn't drawn.
+    const bool lightsOn = !m_previewMode && m_stage && lightGizmos != GizmoDisplay::Off;
+    const bool camerasOn = !m_previewMode && m_stage && cameraGizmos != GizmoDisplay::Off;
+    if (!lightsOn) m_lightGizmos.reset();
+    if (!camerasOn) m_cameraGizmos.reset();
+    if (!lightsOn && !camerasOn) return {};
 
     const double pixels = uiScale() * devicePixelRatio();  // a UI pixel in the framebuffer's
     view.viewMatrix = viewMatrix;
     view.projMatrix = projMatrix;
     view.viewport = PXR_NS::GfVec2d(std::max(1.0, width() * devicePixelRatio()), std::max(1.0, height() * devicePixelRatio()));
-    view.symbolPixels = kLightSymbolSize * pixels;
+    view.symbolPixels = kPrimGizmoSymbolSize * pixels;
     view.selectionColor = PXR_NS::GfVec4f(m_display.selectionColor.redF(), m_display.selectionColor.greenF(),
                                           m_display.selectionColor.blueF(), 1.0f);
     view.background = PXR_NS::GfVec3f(m_display.background.redF(), m_display.background.greenF(), m_display.background.blueF());
     view.selection = m_selectedPaths;
-    return buildLightGizmos(lights, view);
+
+    const PXR_NS::TfTokenVector purposes = viewportPurposes(m_display);
+    std::vector<PrimGizmo> gizmos;
+    // A kind's gizmos, all of them or, Selected Only, the selected ones: only what's drawn
+    // is picked.
+    const auto keep = [&gizmos](std::vector<PrimGizmo> built, GizmoDisplay display) {
+        if (display == GizmoDisplay::Selected) std::erase_if(built, [](const PrimGizmo& gizmo) { return !gizmo.selected; });
+        gizmos.insert(gizmos.end(), std::make_move_iterator(built.begin()), std::make_move_iterator(built.end()));
+    };
+    if (lightsOn) {
+        if (!m_lightGizmos) m_lightGizmos = std::make_unique<LightGizmos>();
+        keep(buildLightGizmos(m_lightGizmos->lights(m_stage, m_time, purposes), view), lightGizmos);
+    }
+    if (camerasOn) {
+        if (!m_cameraGizmos) m_cameraGizmos = std::make_unique<CameraGizmos>();
+        // Not the one looked through: its frustum is the view's own edges.
+        keep(buildCameraGizmos(m_cameraGizmos->cameras(m_stage, m_time, purposes), view, m_stageCamera), cameraGizmos);
+    }
+    return gizmos;
 }
 
-void HydraViewportWindow::drawLights(const PXR_NS::GfMatrix4d& viewMatrix, const PXR_NS::GfMatrix4d& projMatrix) {
+void HydraViewportWindow::drawPrimGizmos(const PXR_NS::GfMatrix4d& viewMatrix, const PXR_NS::GfMatrix4d& projMatrix) {
     if (!m_overlayRenderer || !m_framebuffer) return;
-    LightView view;
-    const std::vector<LightGizmo> gizmos = lightGizmos(viewMatrix, projMatrix, view);
+    GizmoView view;
+    const std::vector<PrimGizmo> gizmos = primGizmos(viewMatrix, projMatrix, view);
     if (gizmos.empty()) return;
-    const float lineWidth = static_cast<float>(kLightLineWidth * uiScale() * devicePixelRatio());
+    const float lineWidth = static_cast<float>(kPrimGizmoLineWidth * uiScale() * devicePixelRatio());
 
-    // Each pass: the lights that are selected, or those that aren't, their alpha times `alpha`.
+    // Each pass: those that are selected, or those that aren't, their alpha times `alpha`.
     const auto batch = [&](bool selected, float alpha) {
         m_overlayRenderer->begin(viewMatrix);
-        for (const LightGizmo& gizmo : gizmos) {
+        for (const PrimGizmo& gizmo : gizmos) {
             if (gizmo.selected != selected) continue;
             for (const auto& line : gizmo.geometry.lines) {
                 const PXR_NS::GfVec4f color(line.color[0], line.color[1], line.color[2], line.color[3] * alpha);
@@ -1545,7 +1567,7 @@ void HydraViewportWindow::drawLights(const PXR_NS::GfMatrix4d& viewMatrix, const
     batch(false, 1.0f);
     endOverlayBatch(projMatrix, lineWidth, true);
     // Faintly through whatever hides them: a light inside a lamp or behind a wall is still found.
-    batch(false, kLightGhostAlpha);
+    batch(false, kPrimGizmoGhostAlpha);
     endOverlayBatch(projMatrix, lineWidth, false);
     batch(true, 1.0f);
     endOverlayBatch(projMatrix, lineWidth * 1.5f, false);
@@ -1886,7 +1908,7 @@ void HydraViewportWindow::renderNow() {
 
     if (!m_previewMode) {
         drawGrid(toolCtx.viewMatrix, toolCtx.projMatrix);
-        drawLights(toolCtx.viewMatrix, toolCtx.projMatrix);
+        drawPrimGizmos(toolCtx.viewMatrix, toolCtx.projMatrix);
         drawSelectionOverlay(toolCtx, w, h);
         if (m_display.showColliders) {
             if (!m_physicsOverlay) m_physicsOverlay = std::make_unique<PhysicsOverlay>();
@@ -1951,6 +1973,15 @@ void HydraViewportWindow::renderNow() {
     }
 }
 
+namespace {
+// The key that shows every gizmo while it's held (kShowAllGizmosShortcutKey): its first key
+// only, a single key and its modifiers. None when it's unset.
+QKeyCombination showAllGizmosKey() {
+    const QKeySequence key = usdcc::ui::settingShortcut(kShowAllGizmosShortcutKey);
+    return key.isEmpty() ? QKeyCombination() : key[0];
+}
+}  // namespace
+
 void HydraViewportWindow::keyPressEvent(QKeyEvent* event) {
     // Not mid-drag: the drag's edit session is still open.
     if (event->matches(QKeySequence::Delete) && !m_dragging) {
@@ -1958,7 +1989,37 @@ void HydraViewportWindow::keyPressEvent(QKeyEvent* event) {
         event->accept();
         return;
     }
+    const QKeyCombination hold = showAllGizmosKey();
+    const Qt::KeyboardModifiers modifiers =
+        event->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier | Qt::MetaModifier);
+    if (hold.key() != Qt::Key_unknown && event->key() == hold.key() && modifiers == hold.keyboardModifiers()) {
+        if (!event->isAutoRepeat()) setShowAllGizmos(true);
+        event->accept();
+        return;
+    }
     QWindow::keyPressEvent(event);
+}
+
+void HydraViewportWindow::keyReleaseEvent(QKeyEvent* event) {
+    // The key alone: a modifier let go of first still ends it when the key comes up.
+    if (m_showAllGizmos && !event->isAutoRepeat() && event->key() == showAllGizmosKey().key()) {
+        setShowAllGizmos(false);
+        event->accept();
+        return;
+    }
+    QWindow::keyReleaseEvent(event);
+}
+
+void HydraViewportWindow::focusOutEvent(QFocusEvent* event) {
+    // The release goes elsewhere once the viewport has lost the keyboard.
+    setShowAllGizmos(false);
+    QWindow::focusOutEvent(event);
+}
+
+void HydraViewportWindow::setShowAllGizmos(bool on) {
+    if (on == m_showAllGizmos) return;
+    m_showAllGizmos = on;
+    requestUpdate();
 }
 
 void HydraViewportWindow::mousePressEvent(QMouseEvent* event) {

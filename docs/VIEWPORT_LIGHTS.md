@@ -79,10 +79,26 @@ doesn't count the symbols: a dome light at the origin shouldn't pull the frame.
 ## 5. The option
 
 **Light Gizmos**, in a viewport's options menu under Lights and in its Display... dialog
-(Show light gizmos); on by default. Like the other display options
-([VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §4): `DisplayOptions::showLights`, a
-per-viewport override saved in sessions as `"showLights"` and copied by Duplicate, and a
-default in Settings > Viewport > Lights (`Viewport/showLights`).
+(Light gizmos), has three states:
+
+- **Off**: no light is drawn.
+- **Selected Only**: a light is drawn only while it, or a prim above it, is selected; then
+  in the selection's color, as any selected light. Pick it in the Outliner to see it.
+- **On** (the default): every light.
+
+Only what is drawn can be clicked, and Fit to View frames a selected light in Selected Only
+and On. Cameras have the same three ([VIEWPORT_CAMERA.md](VIEWPORT_CAMERA.md) §11).
+
+**Holding G** in a viewport shows every light and camera gizmo, whatever the two options say,
+until it's let go: to find one that is Off or Selected Only, and click it. The viewport needs
+the keyboard (click into it first), and losing it ends the hold. The key is
+Settings > Shortcuts > Viewport > Show all gizmos (hold) (`Shortcuts/viewport.showAllGizmos`):
+one key and its modifiers; its release alone ends it; set to nothing, no key does it.
+
+Like the other display options ([VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §4):
+`DisplayOptions::lightGizmos` (`GizmoDisplay`), a per-viewport override saved in sessions as
+`"lightGizmos"` (`"off"`, `"selected"` or `"on"`) and copied by Duplicate, and a default in
+Settings > Viewport > Lights (`Viewport/lightGizmos`: Off, Selected Only, On).
 
 It is separate from Scene Lights, which is whether the stage's lights light the frame: the
 gizmos are drawn either way, and with any renderer.
@@ -92,20 +108,24 @@ gizmos are drawn either way, and with any renderer.
 - **`light_gizmos.h`** (`usdcc_usd_ui`, no Qt, no GL):
   - `describeLight()` / `collectLights()` read a light into a `LightDesc`: its shape, sizes,
     color, cone and transform at a time. No camera in it.
-  - `buildLightGizmos()` turns the descriptions into world-space lines (`LightGizmo`, the
-    tools' `GizmoGeometry`) for a `LightView`: the view and projection, the viewport's size
-    in pixels, the symbol size, the selection and its color, the background.
-    `LightView::worldPerPixel()` sizes the symbols, in a perspective and an orthographic view.
-  - `pickLight()` projects those lines and finds the one under the cursor.
+  - `buildLightGizmos()` turns the descriptions into world-space lines (`PrimGizmo`, the
+    tools' `GizmoGeometry`) for a `GizmoView`.
   - `lightBounds()` is Fit to View's box.
-  - `LightGizmos` keeps a stage's descriptions between frames. Which prims are lights is
-    found again (a traversal of the stage) only when `UsdNotice::ObjectsChanged` has
-    resynced paths; what the lights say is read again after any change and at another time.
-    The lines are built every frame: they are few, and the symbols depend on the camera.
+  - `LightGizmos` keeps a stage's descriptions between frames.
+- **`viewport_gizmos.h`**: what the lights share with the cameras
+  ([VIEWPORT_CAMERA.md](VIEWPORT_CAMERA.md) §11).
+  - `GizmoView`: the view and projection, the viewport's size in pixels, the symbol size,
+    the selection and its color, the background. `worldPerPixel()` sizes the symbols, in a
+    perspective and an orthographic view.
+  - `pickGizmo()` projects the lines and finds the one under the cursor.
+  - `PrimDescCache`: which prims count is found again (a traversal of the stage) only when
+    `UsdNotice::ObjectsChanged` has resynced paths; what they say is read again after any
+    change and at another time. The lines are built every frame: they are few, and the
+    symbols depend on the camera.
 - **`wire_shapes.h`**: the line, arc and circle helper, shared with the collider overlay.
-- **`HydraViewportWindow`**: `lightGizmos()` builds them for a view, `drawLights()` draws the
-  three passes through `ViewportOverlayRenderer`, `pickPrim()` picks. `endOverlayBatch()` is
-  the GL state the grid, the lights and the gizmos share.
+- **`HydraViewportWindow`**: `primGizmos()` builds the lights' and the cameras' for a view,
+  `drawPrimGizmos()` draws the three passes through `ViewportOverlayRenderer`, `pickPrim()`
+  picks. `endOverlayBatch()` is the GL state the grid, these and the tools' gizmos share.
 - **`ViewportViewPanel::fitNow()`** unions `lightBounds()` into the selection's bounds.
 
 ## 7. Left out
@@ -140,7 +160,7 @@ light, a ground and a wall:
 - A click on the spot's cone selects the spot, on the dome's symbol the dome, on empty space
   nothing, and where the hidden light is behind the wall, the wall.
 - Fit to View on the selected distant light frames it.
-- `Viewport/showLights` off: none drawn.
+- Light gizmos Off: none drawn.
 - Embree: the same gizmos, hidden and faint behind the wall as with Storm.
 
 Not looked at in the app: the Material Editor's preview (no gizmos by the code), a light

@@ -84,7 +84,7 @@ blank `UsdImagingGLRenderParams`, and Fit to View's bounds hard-coded default + 
    - The 0.15 ambient stays.
    - **Light Gizmos** is not a light of the frame: it draws the stage's lights as wireframes
      built from their attributes, which a click can select ([VIEWPORT_LIGHTS.md](VIEWPORT_LIGHTS.md)).
-     On by default, whatever Scene Lights is.
+     Off, Selected Only or On, the default, whatever Scene Lights is.
 3. **Shading**, a curated list rather than usdview's nine:
 
    | usdcc | `drawMode` | Notes |
@@ -117,6 +117,8 @@ blank `UsdImagingGLRenderParams`, and Fit to View's bounds hard-coded default + 
    such as Primvar Elements, on or off for the viewport.
    **Show Colliders** (added with [PHYSICS.md](PHYSICS.md) phase 4) draws the stage's physics
    colliders and joint frames as wireframes over the render, where the simulation has them.
+   **Camera Gizmos** draws the stage's cameras as wireframes, which a click can select
+   ([VIEWPORT_CAMERA.md](VIEWPORT_CAMERA.md) §11). Off, Selected Only or On, the default.
 7. **Dome Light Textures.** The display options' `domeLightTextures`;
    `setDomeLightVisible()` sets it, for the Material Editor's preview.
 
@@ -137,7 +139,8 @@ blank `UsdImagingGLRenderParams`, and Fit to View's bounds hard-coded default + 
 
 - **`HydraViewportWindow::DisplayOptions`** has `shading` (`ShadingMode`), `complexity`
   (`Complexity`), `showGuides` / `showProxy` / `showRender`, `sceneMaterials`,
-  `cullBackfaces`, `domeLightTextures`, `sceneLights`, `cameraLight`, `domeLight`, `showLights`.
+  `cullBackfaces`, `domeLightTextures`, `sceneLights`, `cameraLight`, `domeLight`, and
+  `lightGizmos` and `cameraGizmos` (`GizmoDisplay`: Off, Selected Only, On).
 - **`viewport_render_params.h`**: `viewportRenderParams()` builds the
   `UsdImagingGLRenderParams` for the frame, picking and the overlay; `effectiveShading()`,
   `drawModeFor()`, `complexityValue()` and `viewportPurposes()` go with it.
@@ -164,10 +167,11 @@ blank `UsdImagingGLRenderParams`, and Fit to View's bounds hard-coded default + 
   Complexity            ▸  Low / Medium / High / Very High
   View Transform        ▸  Default (Un-tone-mapped) / Raw / ACES 1.0 - SDR Video / Un-tone-mapped
   Purposes              ▸  ☐ Guide  ☑ Proxy  ☐ Render
-  Lights                ▸  ☑ Scene Lights  ☑ Camera Light  ☐ Dome Light  ─  ☑ Light Gizmos
+  Lights                ▸  ☑ Scene Lights  ☑ Camera Light  ☐ Dome Light  ─  Light Gizmos ▸ Off / Selected Only / On
   ☑ Scene Materials
   ☐ Cull Backfaces
   ☐ Show Colliders
+  Camera Gizmos         ▸  Off / Selected Only / On
   ☑ Dome Light Textures
   ─────────────────────────
   ☑ Show Grid

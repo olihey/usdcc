@@ -12,6 +12,7 @@
 #include "usdcc/usd/color_management.h"
 #include "usdcc/usd/hydra_viewport_window.h"
 #include "usdcc/usd/camera_framing.h"
+#include "usdcc/usd/camera_gizmos.h"
 #include "usdcc/usd/layer_stack.h"
 #include "usdcc/usd/light_gizmos.h"
 #include "usdcc/usd/prim_actions.h"
@@ -379,8 +380,11 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
               &Overrides::cameraLight, true);
     addSwitch(QObject::tr("Dome light"), "displayDomeLight", "resetDomeLight", &Options::domeLight, &Overrides::domeLight,
               true);
-    addSwitch(QObject::tr("Show light gizmos"), "displayShowLights", "resetShowLights", &Options::showLights,
-              &Overrides::showLights, true);
+    // The stage's lights and cameras drawn as wireframes: Off, Selected Only or On.
+    addChoice(QObject::tr("Light gizmos"), "displayLightGizmos", "resetLightGizmos", kGizmoDisplays, &gizmoDisplayLabel,
+              &Options::lightGizmos, &Overrides::lightGizmos, true);
+    addChoice(QObject::tr("Camera gizmos"), "displayCameraGizmos", "resetCameraGizmos", kGizmoDisplays, &gizmoDisplayLabel,
+              &Options::cameraGizmos, &Overrides::cameraGizmos, true);
     // The HUD (docs/VIEWPORT_HUD.md).
     addSwitch(QObject::tr("Show HUD"), "displayHud", "resetHud", &Options::hud, &Overrides::hud, true);
     addSwitch(QObject::tr("HUD: camera and renderer"), "displayHudCamera", "resetHudCamera", &Options::hudCamera,
@@ -1171,12 +1175,15 @@ bool ViewportViewPanel::fitNow(const QString& what, bool quiet) {
         what == QLatin1String("stage") ? std::vector<PXR_NS::SdfPath>() : stageManager()->selectedPaths(stage);
     const PXR_NS::TfTokenVector purposes = viewportPurposes(displayOptions());
     std::optional<PXR_NS::GfRange3d> bounds = sceneBounds(stage->usdStage(), selection, stage->timeCode(), purposes);
-    // A selected light where the lights are drawn: its shape, or round its symbol, which
-    // sceneBounds() has nothing for (a distant or dome light has no extent).
-    if (!selection.empty() && displayOptions().showLights) {
-        if (const std::optional<PXR_NS::GfRange3d> lights = lightBounds(stage->usdStage(), selection, stage->timeCode(), purposes)) {
-            bounds = bounds ? PXR_NS::GfRange3d::GetUnion(*bounds, *lights) : *lights;
-        }
+    // A selected light or camera where they are drawn: its shape, or round its symbol, which
+    // sceneBounds() has nothing for (a distant or dome light, or a camera, has no extent).
+    if (!selection.empty()) {
+        const auto add = [&bounds](const std::optional<PXR_NS::GfRange3d>& more) {
+            if (more) bounds = bounds ? PXR_NS::GfRange3d::GetUnion(*bounds, *more) : *more;
+        };
+        // Selected Only draws what's selected, so it frames it too.
+        if (displayOptions().lightGizmos != GizmoDisplay::Off) add(lightBounds(stage->usdStage(), selection, stage->timeCode(), purposes));
+        if (displayOptions().cameraGizmos != GizmoDisplay::Off) add(cameraBounds(stage->usdStage(), selection, stage->timeCode(), purposes));
     }
     // Quietly, a selection with no bounds fits the stage instead.
     if (!bounds && quiet && !selection.empty()) bounds = sceneBounds(stage->usdStage(), {}, stage->timeCode(), purposes);
@@ -2156,12 +2163,32 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
         addSwitch(lights, tr("Camera Light"), "cameraLightAction", &Options::cameraLight, &Overrides::cameraLight);
     cameraLight->setToolTip(tr("Storm only"));
     addSwitch(lights, tr("Dome Light"), "domeLightAction", &Options::domeLight, &Overrides::domeLight);
+    // Which of the stage's lights or cameras are drawn as wireframes: Off, Selected Only, On.
+    auto addGizmoMenu = [this, edit, &shown](QMenu* to, const QString& text, const QString& name,
+                                             GizmoDisplay HydraViewportWindow::DisplayOptions::*option,
+                                             std::optional<GizmoDisplay> ViewportDisplayOverrides::*override) {
+        QMenu* submenu = to->addMenu(text);
+        submenu->setObjectName(name + QStringLiteral("Menu"));
+        auto* group = new QActionGroup(submenu);
+        for (GizmoDisplay display : kGizmoDisplays) {
+            QAction* action = submenu->addAction(tr(qPrintable(gizmoDisplayLabel(display))));
+            action->setObjectName(QStringLiteral("%1_%2").arg(name, QLatin1String(gizmoDisplayName(display))));
+            action->setCheckable(true);
+            action->setChecked(shown.*option == display);
+            group->addAction(action);
+            connect(action, &QAction::triggered, this,
+                    [edit, override, display]() { edit([override, display](ViewportDisplayOverrides& o) { o.*override = display; }); });
+        }
+        return submenu;
+    };
     // Not a light of the frame: the stage's lights drawn as wireframes (docs/VIEWPORT_LIGHTS.md).
     lights->addSeparator();
-    addSwitch(lights, tr("Light Gizmos"), "showLightsAction", &Options::showLights, &Overrides::showLights);
+    addGizmoMenu(lights, tr("Light Gizmos"), QStringLiteral("lightGizmos"), &Options::lightGizmos, &Overrides::lightGizmos);
     addSwitch(menu, tr("Scene Materials"), "sceneMaterialsAction", &Options::sceneMaterials, &Overrides::sceneMaterials);
     addSwitch(menu, tr("Cull Backfaces"), "cullBackfacesAction", &Options::cullBackfaces, &Overrides::cullBackfaces);
     addSwitch(menu, tr("Show Colliders"), "showCollidersAction", &Options::showColliders, &Overrides::showColliders);
+    // The stage's cameras drawn as wireframes (docs/VIEWPORT_CAMERA.md §11), as Lights > Light Gizmos is.
+    addGizmoMenu(menu, tr("Camera Gizmos"), QStringLiteral("cameraGizmos"), &Options::cameraGizmos, &Overrides::cameraGizmos);
     // What's drawn over the render (viewport_overlays.h): each on unless switched off here.
     // Color By (docs/PRIMVAR_VIEWER.md §17): the geometry coloured by a primvar.
     populateColorByMenu(menu->addMenu(tr("Color By")));

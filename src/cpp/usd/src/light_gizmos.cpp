@@ -37,7 +37,6 @@ using wire::Lines;
 namespace {
 
 constexpr float kOffAlpha = 0.35f;
-constexpr double kSymbolMetres = 0.5;  // lightBounds(): each way round a symbol
 
 const GfVec3d kX(1, 0, 0), kY(0, 1, 0), kZ(0, 0, 1);
 
@@ -56,14 +55,7 @@ T valueOf(const UsdAttribute& attribute, UsdTimeCode time, T fallback) {
 std::optional<LightDesc> describe(const UsdPrim& prim, UsdTimeCode time, const TfTokenVector& purposes,
                                   UsdGeomXformCache& xforms) {
     if (!prim || !prim.IsActive() || !isLight(prim)) return std::nullopt;
-    if (const UsdGeomImageable imageable{prim}) {
-        if (imageable.ComputeVisibility(time) == UsdGeomTokens->invisible) return std::nullopt;
-        const TfToken purpose = imageable.ComputePurpose();
-        const bool shown = purpose == UsdGeomTokens->default_ ||
-                           (purposes.empty() ? purpose == UsdGeomTokens->proxy
-                                             : std::find(purposes.begin(), purposes.end(), purpose) != purposes.end());
-        if (!shown) return std::nullopt;
-    }
+    if (!gizmos::isShown(prim, time, purposes)) return std::nullopt;
 
     LightDesc desc;
     desc.path = prim.GetPath();
@@ -330,20 +322,6 @@ void coneLines(Lines& lines, const LightCone& cone, const Frame& frame, double s
     }
 }
 
-float luminance(const GfVec3f& color) { return 0.2126f * color[0] + 0.7152f * color[1] + 0.0722f * color[2]; }
-
-// `color`, or nearer to white or black when it wouldn't show on `background`.
-GfVec3f readable(const GfVec3f& color, const GfVec3f& background) {
-    const float behind = luminance(background);
-    if (std::abs(luminance(color) - behind) >= 0.08f) return color;
-    const GfVec3f ink(behind < 0.5f ? 1.0f : 0.0f);
-    return color * 0.4f + ink * 0.6f;
-}
-
-bool isSelected(const SdfPath& path, const std::vector<SdfPath>& selection) {
-    return std::any_of(selection.begin(), selection.end(), [&path](const SdfPath& selected) { return path.HasPrefix(selected); });
-}
-
 }  // namespace
 
 std::optional<LightDesc> describeLight(const UsdPrim& prim, UsdTimeCode time, const TfTokenVector& purposes) {
@@ -363,14 +341,6 @@ std::vector<LightDesc> collectLights(const UsdStageRefPtr& stage, UsdTimeCode ti
     return lights;
 }
 
-double LightView::worldPerPixel(const GfVec3d& point) const {
-    const GfVec3d eye = viewMatrix.Transform(point);
-    // The clip-space w: how far in front of the eye in a perspective, 1 in an orthographic.
-    const double w = eye[0] * projMatrix[0][3] + eye[1] * projMatrix[1][3] + eye[2] * projMatrix[2][3] + projMatrix[3][3];
-    const double zoom = std::abs(projMatrix[1][1]) * std::max(viewport[1], 1.0);
-    return zoom > 0.0 ? 2.0 * std::max(std::abs(w), 1e-9) / zoom : 0.0;
-}
-
 std::vector<LightGizmo> buildLightGizmos(const std::vector<LightDesc>& lights, const LightView& view) {
     std::vector<LightGizmo> gizmos;
     gizmos.reserve(lights.size());
@@ -382,8 +352,8 @@ std::vector<LightGizmo> buildLightGizmos(const std::vector<LightDesc>& lights, c
     for (const LightDesc& light : lights) {
         LightGizmo gizmo;
         gizmo.path = light.path;
-        gizmo.selected = isSelected(light.path, view.selection);
-        const GfVec3f shown = readable(light.color, view.background);
+        gizmo.selected = gizmos::isSelected(light.path, view.selection);
+        const GfVec3f shown = gizmos::readableColor(light.color, view.background);
         const GfVec4f color =
             gizmo.selected ? view.selectionColor : GfVec4f(shown[0], shown[1], shown[2], light.off ? kOffAlpha : 1.0f);
         const auto add = [&gizmo, &color](const GfVec3d& a, const GfVec3d& b) { gizmo.geometry.lines.push_back({a, b, color}); };
@@ -417,51 +387,10 @@ std::vector<LightGizmo> buildLightGizmos(const std::vector<LightDesc>& lights, c
     return gizmos;
 }
 
-std::optional<LightHit> pickLight(const std::vector<LightGizmo>& gizmos, const LightView& view, const GfVec2d& ndc,
-                                  double tolerancePixels) {
-    const GfMatrix4d toClip = view.viewMatrix * view.projMatrix;
-    const bool perspective = view.projMatrix[2][3] != 0.0;
-    const GfVec2d half(view.viewport[0] / 2.0, view.viewport[1] / 2.0);
-    const GfVec2d cursor((ndc[0] + 1.0) * half[0], (ndc[1] + 1.0) * half[1]);
-    constexpr double kInFront = 1e-5;  // as the overlay's shader cuts a line off before the eye
-
-    std::optional<LightHit> best;
-    for (const LightGizmo& gizmo : gizmos) {
-        for (const GizmoGeometry::Line& line : gizmo.geometry.lines) {
-            GfVec4d a = GfVec4d(line.a[0], line.a[1], line.a[2], 1.0) * toClip;
-            GfVec4d b = GfVec4d(line.b[0], line.b[1], line.b[2], 1.0) * toClip;
-            if (a[3] < kInFront && b[3] < kInFront) continue;  // behind the eye
-            if (a[3] < kInFront) a += (b - a) * ((kInFront - a[3]) / (b[3] - a[3]));
-            if (b[3] < kInFront) b += (a - b) * ((kInFront - b[3]) / (a[3] - b[3]));
-            // Farther or nearer than the view reaches: the middle of the line decides.
-            const double middle = (a[2] / a[3] + b[2] / b[3]) / 2.0;
-            if (middle < -1.0 || middle > 1.0) continue;
-            const GfVec2d pa((a[0] / a[3] + 1.0) * half[0], (a[1] / a[3] + 1.0) * half[1]);
-            const GfVec2d pb((b[0] / b[3] + 1.0) * half[0], (b[1] / b[3] + 1.0) * half[1]);
-            const GfVec2d along = pb - pa;
-            const double lengthSquared = along.GetLengthSq();
-            const double t = lengthSquared > 1e-12 ? std::clamp(GfDot(cursor - pa, along) / lengthSquared, 0.0, 1.0) : 0.0;
-            if ((pa + along * t - cursor).GetLength() > tolerancePixels) continue;
-            // In a perspective w is the depth, and it's 1/w that runs evenly along the
-            // line on the screen. Orthographic, the depth itself does.
-            double depth = 0.0;
-            if (perspective) {
-                depth = 1.0 / ((1.0 - t) / a[3] + t / b[3]);
-            } else {
-                const double za = -view.viewMatrix.Transform(line.a)[2], zb = -view.viewMatrix.Transform(line.b)[2];
-                depth = za + (zb - za) * t;
-            }
-            if (!best || depth < best->depth) best = LightHit{gizmo.path, depth};
-        }
-    }
-    return best;
-}
-
 std::optional<GfRange3d> lightBounds(const UsdStageRefPtr& stage, const std::vector<SdfPath>& paths, UsdTimeCode time,
                                      const TfTokenVector& purposes) {
     if (!stage) return std::nullopt;
-    const double metresPerUnit = UsdGeomGetStageMetersPerUnit(stage);
-    const double symbol = kSymbolMetres / (metresPerUnit > 0.0 ? metresPerUnit : 1.0);
+    const double symbol = gizmos::symbolExtent(stage);
     UsdGeomXformCache xforms(time);
     GfRange3d bounds;
     for (const SdfPath& path : paths) {
@@ -495,43 +424,12 @@ std::optional<GfRange3d> lightBounds(const UsdStageRefPtr& stage, const std::vec
     return bounds;
 }
 
-LightGizmos::LightGizmos() = default;
+LightGizmos::LightGizmos() : m_cache(&findLights, &describe) {}
 
-LightGizmos::~LightGizmos() { TfNotice::Revoke(m_key); }
+LightGizmos::~LightGizmos() = default;
 
 const std::vector<LightDesc>& LightGizmos::lights(const UsdStageRefPtr& stage, UsdTimeCode time, const TfTokenVector& purposes) {
-    if (UsdStageWeakPtr(stage) != m_stage) {
-        TfNotice::Revoke(m_key);
-        m_stage = stage;
-        m_pathsDirty = true;
-        if (stage) m_key = TfNotice::Register(TfCreateWeakPtr(this), &LightGizmos::onChanged, UsdStageWeakPtr(stage));
-    }
-    if (m_pathsDirty) {
-        m_paths = stage ? findLights(stage) : std::vector<SdfPath>();
-        m_pathsDirty = false;
-        m_dirty = true;
-    }
-    if (m_dirty || time != m_time || purposes != m_purposes) {
-        m_lights.clear();
-        if (stage) {
-            UsdGeomXformCache xforms(time);
-            for (const SdfPath& path : m_paths) {
-                if (std::optional<LightDesc> desc = describe(stage->GetPrimAtPath(path), time, purposes, xforms)) {
-                    m_lights.push_back(std::move(*desc));
-                }
-            }
-        }
-        m_time = time;
-        m_purposes = purposes;
-        m_dirty = false;
-    }
-    return m_lights;
-}
-
-void LightGizmos::onChanged(const UsdNotice::ObjectsChanged& notice, const UsdStageWeakPtr&) {
-    // Prims came, went or changed what they are: which of them are lights is to find again.
-    if (!notice.GetResyncedPaths().empty()) m_pathsDirty = true;
-    m_dirty = true;
+    return m_cache.get(stage, time, purposes);
 }
 
 }  // namespace usdcc::usd

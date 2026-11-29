@@ -58,8 +58,9 @@ class SelectionOverlay;
 class ViewportOverlayRenderer;
 class PhysicsOverlay;
 class LightGizmos;
-struct LightGizmo;
-struct LightView;
+class CameraGizmos;
+struct PrimGizmo;
+struct GizmoView;
 
 // How the viewport draws what's selected (docs/VIEWPORT_SELECTION.md).
 enum class SelectionStyle {
@@ -80,6 +81,10 @@ enum class ShadingMode {
 
 // How finely subdivision surfaces are refined (params.complexity 1.0-1.3).
 enum class Complexity { Low, Medium, High, VeryHigh };
+
+// Which of the stage's lights or cameras are drawn as gizmos (docs/VIEWPORT_LIGHTS.md §5):
+// none, only those that are selected (or under a selected prim), or all of them.
+enum class GizmoDisplay { Off, Selected, On };
 
 // Renders a USD stage via Hydra directly into a native QWindow surface, with
 // its own QOpenGLContext calling swapBuffers() itself — rather than
@@ -292,8 +297,10 @@ public:
         // Wireframes of the stage's physics colliders and joint frames (docs/PHYSICS.md §5.1).
         bool showColliders = false;
         // The stage's lights as wireframes built from their attributes, which a click can
-        // hit (docs/VIEWPORT_LIGHTS.md).
-        bool showLights = true;
+        // hit (docs/VIEWPORT_LIGHTS.md), and its cameras the same way: a body and the
+        // frustum each sees through (docs/VIEWPORT_CAMERA.md §11). All, the selected ones, or none.
+        GizmoDisplay lightGizmos = GizmoDisplay::On;
+        GizmoDisplay cameraGizmos = GizmoDisplay::On;
         // The resolution gate (docs/VIEWPORT_CAMERA.md §4): "fill", "renderSettings" or
         // "<width>x<height>"; and how dark the mask outside it is (0-1).
         std::string resolution = "fill";
@@ -317,6 +324,9 @@ public:
     // What a renderer that isn't Storm can draw of `shading`: Smooth Shaded only.
     static bool rendererDrawsShadingModes(const PXR_NS::TfToken& pluginId);
     DisplayOptions displayOptions() const { return m_display; }
+    // Whether kShowAllGizmosShortcutKey's key is held down in this viewport now: every light
+    // and camera gizmo shows, whatever displayOptions() says (docs/VIEWPORT_LIGHTS.md §5).
+    bool showsAllGizmos() const { return m_showAllGizmos; }
     // Redraws when anything changed.
     void setDisplayOptions(const DisplayOptions& options);
 
@@ -468,6 +478,8 @@ protected:
     void mouseReleaseEvent(QMouseEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
+    void keyReleaseEvent(QKeyEvent* event) override;
+    void focusOutEvent(QFocusEvent* event) override;
 
 private:
     void ensureEngine();
@@ -571,13 +583,15 @@ private:
     // Draws the overlay renderer's batch, blended: behind the stage's geometry when
     // `depthTested`, over everything otherwise. `lineWidth` in device pixels.
     void endOverlayBatch(const PXR_NS::GfMatrix4d& projMatrix, float lineWidth, bool depthTested);
-    // The stage's lights (docs/VIEWPORT_LIGHTS.md) as they'd be drawn through `viewMatrix`
-    // and `projMatrix` now, and what they're seen with in `view`. None while they're off.
-    std::vector<LightGizmo> lightGizmos(const PXR_NS::GfMatrix4d& viewMatrix, const PXR_NS::GfMatrix4d& projMatrix,
-                                        LightView& view);
+    // The stage's lights (docs/VIEWPORT_LIGHTS.md) and cameras (docs/VIEWPORT_CAMERA.md §11)
+    // as they'd be drawn through `viewMatrix` and `projMatrix` now, and what they're seen
+    // with in `view`. Each kind only while it's on, and only the selected ones of a kind
+    // set to Selected Only; not the camera looked through.
+    std::vector<PrimGizmo> primGizmos(const PXR_NS::GfMatrix4d& viewMatrix, const PXR_NS::GfMatrix4d& projMatrix,
+                                      GizmoView& view);
     // Hidden where the stage's geometry is in front, with a faint copy that shows through
     // it; the selected ones over everything, in the selection's color.
-    void drawLights(const PXR_NS::GfMatrix4d& viewMatrix, const PXR_NS::GfMatrix4d& projMatrix);
+    void drawPrimGizmos(const PXR_NS::GfMatrix4d& viewMatrix, const PXR_NS::GfMatrix4d& projMatrix);
     usdcc::tools::Tool* activeToolInstance() const;
 
     // The HUD (docs/VIEWPORT_HUD.md §4): laid out, painted into m_hudImage when the layout
@@ -608,6 +622,10 @@ private:
     std::unique_ptr<SelectionOverlay> m_selectionOverlay;
     std::unique_ptr<PhysicsOverlay> m_physicsOverlay;  // made when Show Colliders is first on
     std::unique_ptr<LightGizmos> m_lightGizmos;  // made when the lights are first drawn
+    std::unique_ptr<CameraGizmos> m_cameraGizmos;  // and when the cameras are
+    // kShowAllGizmosShortcutKey's key is held down: every light and camera gizmo shows.
+    bool m_showAllGizmos = false;
+    void setShowAllGizmos(bool on);
     std::weak_ptr<const Stage> m_overlayStage;
     struct ColorBy;
     std::unique_ptr<ColorBy> m_colorBy;

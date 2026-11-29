@@ -43,6 +43,7 @@ add_executable(usdcc_tests
     viewport_grid_test.cpp
     viewport_overlays_test.cpp
     viewport_lights_test.cpp
+    viewport_cameras_test.cpp
     prim_move_test.cpp
     prim_delete_test.cpp
     prim_text_test.cpp

@@ -277,6 +277,8 @@ add_library(usdcc_usd_ui SHARED
     include/usdcc/usd/physics_menu.h
     include/usdcc/usd/physics_overlay.h
     include/usdcc/usd/light_gizmos.h
+    include/usdcc/usd/camera_gizmos.h
+    include/usdcc/usd/viewport_gizmos.h
     include/usdcc/usd/select_by_name_dialog.h
     include/usdcc/usd/selection_menu.h
     include/usdcc/usd/current_stage_ui.h
@@ -382,6 +384,8 @@ add_library(usdcc_usd_ui SHARED
     src/physics_menu.cpp
     src/physics_overlay.cpp
     src/light_gizmos.cpp
+    src/camera_gizmos.cpp
+    src/viewport_gizmos.cpp
     src/wire_shapes.h
     src/select_by_name_dialog.cpp
     src/selection_menu.cpp

@@ -30,7 +30,10 @@ inline constexpr const char* kViewportShowProxyKey = "Viewport/showProxy";
 inline constexpr const char* kViewportShowRenderKey = "Viewport/showRender";
 inline constexpr const char* kViewportCullBackfacesKey = "Viewport/cullBackfaces";
 inline constexpr const char* kViewportShowCollidersKey = "Viewport/showColliders";
-inline constexpr const char* kViewportShowLightsKey = "Viewport/showLights";
+inline constexpr const char* kViewportLightGizmosKey = "Viewport/lightGizmos";
+inline constexpr const char* kViewportCameraGizmosKey = "Viewport/cameraGizmos";
+// Held down in a viewport, every light and camera gizmo shows, whatever the two above say.
+inline constexpr const char* kShowAllGizmosShortcutKey = "Shortcuts/viewport.showAllGizmos";
 inline constexpr const char* kViewportSceneLightsKey = "Viewport/sceneLights";
 inline constexpr const char* kViewportCameraLightKey = "Viewport/cameraLight";
 inline constexpr const char* kViewportDomeLightKey = "Viewport/domeLight";
@@ -91,6 +94,13 @@ const char* complexityName(Complexity complexity);
 std::optional<Complexity> complexityFromName(const QString& name);
 QString complexityLabel(Complexity complexity);
 
+// And which gizmos are drawn: "off", "selected", "on"; "Off", "Selected Only", "On" (also the
+// Settings choice's values).
+inline constexpr GizmoDisplay kGizmoDisplays[] = {GizmoDisplay::Off, GizmoDisplay::Selected, GizmoDisplay::On};
+const char* gizmoDisplayName(GizmoDisplay display);
+std::optional<GizmoDisplay> gizmoDisplayFromName(const QString& name);
+QString gizmoDisplayLabel(GizmoDisplay display);
+
 // Defines the settings; safe to call again (a definition again keeps the value).
 // main.cpp calls it at start so the Settings dialog has them before a viewport opens.
 void defineViewportDisplaySettings();
@@ -139,7 +149,8 @@ struct ViewportDisplayOverrides {
     std::optional<bool> hudToolReadout;
     std::optional<bool> hudRollover;
     std::optional<bool> showColliders;
-    std::optional<bool> showLights;
+    std::optional<GizmoDisplay> lightGizmos;
+    std::optional<GizmoDisplay> cameraGizmos;
     std::optional<std::string> resolution;  // "fill", "renderSettings" or "WxH"
     std::optional<double> gateMaskOpacity;
     std::optional<bool> safeAction;
@@ -164,7 +175,7 @@ struct ViewportDisplayOverrides {
     //  "showGuides", "showProxy", "showRender", "sceneMaterials", "cullBackfaces",
     //  "domeLightTextures", "sceneLights", "cameraLight", "domeLight", "hud", "hudCamera",
     //  "hudAxes", "hudStats", "hudPerformance", "hudToolReadout", "hudRollover", "showColliders",
-    //  "showLights",
+    //  "lightGizmos", "cameraGizmos": "off", "selected" or "on",
     //  "colorView": the OCIO view's name, "resolution": "fill"/"renderSettings"/"WxH",
     //  "gateMaskOpacity": 0-1, "safeAction", "safeTitle", "safeCenter": bools,
     //  "safeActionPercent", "safeTitlePercent": 1-100, "safeAspect": 0 or more,

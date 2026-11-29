@@ -317,7 +317,7 @@ USDCC_TEST(viewport_draw_settings) {
                             usdcc::usd::kViewportShowProxyKey, usdcc::usd::kViewportShowRenderKey,
                             usdcc::usd::kViewportCullBackfacesKey, usdcc::usd::kViewportSceneLightsKey,
                             usdcc::usd::kViewportCameraLightKey, usdcc::usd::kViewportDomeLightKey,
-                            usdcc::usd::kViewportShowLightsKey}) {
+                            usdcc::usd::kViewportLightGizmosKey, usdcc::usd::kViewportCameraGizmosKey}) {
         CHECK(settings.contains(key) && usdcc::usd::isViewportDisplayKey(key), "%s is a viewport setting", key);
     }
     CHECK(!settings.contains("Viewport/shading") && !settings.contains("Viewport/sceneMaterials") &&
@@ -334,7 +334,11 @@ USDCC_TEST(viewport_draw_settings) {
               !builtIn.cullBackfaces && builtIn.domeLightTextures && builtIn.sceneLights && builtIn.cameraLight &&
               !builtIn.domeLight,
           "usdview's defaults: smooth, low, proxy only, materials, scene and camera lights");
-    CHECK(builtIn.showLights, "the lights' gizmos are drawn unless switched off");
+    CHECK(builtIn.lightGizmos == usdcc::usd::GizmoDisplay::On && builtIn.cameraGizmos == usdcc::usd::GizmoDisplay::On,
+          "the lights' and cameras' gizmos are all drawn unless set otherwise");
+    CHECK(settings.definition(usdcc::usd::kViewportLightGizmosKey)->choices ==
+              std::vector<std::string>({"Off", "Selected Only", "On"}),
+          "the gizmos' choices");
 
     settings.setValue(usdcc::usd::kViewportComplexityKey, std::string("Very High"));
     settings.setValue(usdcc::usd::kViewportShowRenderKey, true);
@@ -342,10 +346,12 @@ USDCC_TEST(viewport_draw_settings) {
     settings.setValue(usdcc::usd::kViewportCullBackfacesKey, true);
     settings.setValue(usdcc::usd::kViewportCameraLightKey, false);
     settings.setValue(usdcc::usd::kViewportDomeLightKey, true);
-    settings.setValue(usdcc::usd::kViewportShowLightsKey, false);
+    settings.setValue(usdcc::usd::kViewportLightGizmosKey, std::string("Off"));
+    settings.setValue(usdcc::usd::kViewportCameraGizmosKey, std::string("Selected Only"));
     const auto set = usdcc::usd::defaultViewportDisplay();
     CHECK(set.complexity == usdcc::usd::Complexity::VeryHigh && set.showRender && !set.showProxy && set.cullBackfaces &&
-              !set.cameraLight && set.domeLight && !set.showLights,
+              !set.cameraLight && set.domeLight && set.lightGizmos == usdcc::usd::GizmoDisplay::Off &&
+              set.cameraGizmos == usdcc::usd::GizmoDisplay::Selected,
           "the defaults follow their settings");
 }
 
@@ -360,7 +366,14 @@ USDCC_TEST(viewport_shading_and_complexity_names) {
               "%s round trips", usdcc::usd::complexityName(complexity));
         CHECK(usdcc::usd::complexityFromName(usdcc::usd::complexityLabel(complexity)) == complexity, "and its label");
     }
-    CHECK(!usdcc::usd::shadingModeFromName("points") && !usdcc::usd::complexityFromName("extreme"), "not one");
+    for (usdcc::usd::GizmoDisplay display : usdcc::usd::kGizmoDisplays) {
+        CHECK(usdcc::usd::gizmoDisplayFromName(QString::fromLatin1(usdcc::usd::gizmoDisplayName(display))) == display,
+              "%s round trips", usdcc::usd::gizmoDisplayName(display));
+        CHECK(usdcc::usd::gizmoDisplayFromName(usdcc::usd::gizmoDisplayLabel(display)) == display, "and its label");
+    }
+    CHECK(!usdcc::usd::shadingModeFromName("points") && !usdcc::usd::complexityFromName("extreme") &&
+              !usdcc::usd::gizmoDisplayFromName("sometimes"),
+          "not one");
 }
 
 USDCC_TEST(viewport_draw_overrides_json) {
@@ -370,21 +383,22 @@ USDCC_TEST(viewport_draw_overrides_json) {
     overrides.showGuides = true;
     overrides.sceneMaterials = false;
     overrides.domeLight = true;
-    overrides.showLights = false;
+    overrides.lightGizmos = usdcc::usd::GizmoDisplay::Selected;
+    overrides.cameraGizmos = usdcc::usd::GizmoDisplay::Off;
     const QJsonObject json = overrides.toJson();
-    CHECK(json.size() == 6 && json.value("shading").toString() == "hiddenLine" &&
+    CHECK(json.size() == 7 && json.value("shading").toString() == "hiddenLine" &&
               json.value("complexity").toString() == "high" && json.value("showGuides").toBool() &&
               !json.value("sceneMaterials").toBool(true) && json.value("domeLight").toBool() &&
-              !json.value("showLights").toBool(true),
+              json.value("lightGizmos").toString() == "selected" && json.value("cameraGizmos").toString() == "off",
           "saved as named");
     CHECK(ViewportDisplayOverrides::fromJson(json) == overrides, "round trip");
     const ViewportDisplayOverrides bad = ViewportDisplayOverrides::fromJson(
-        QJsonObject{{"shading", "points"}, {"complexity", 3}, {"showGuides", "yes"}, {"cameraLight", 1}});
+        QJsonObject{{"shading", "points"}, {"complexity", 3}, {"showGuides", "yes"}, {"cameraLight", 1}, {"lightGizmos", true}, {"cameraGizmos", "sometimes"}});
     CHECK(bad.isEmpty(), "what doesn't fit is ignored");
     const auto applied = overrides.applyTo({});
     CHECK(applied.shading == usdcc::usd::ShadingMode::HiddenLine && applied.complexity == usdcc::usd::Complexity::High &&
               applied.showGuides && !applied.sceneMaterials && applied.domeLight && applied.showProxy && applied.cameraLight &&
-              !applied.showLights,
+              applied.lightGizmos == usdcc::usd::GizmoDisplay::Selected && applied.cameraGizmos == usdcc::usd::GizmoDisplay::Off,
           "applied over the defaults, the rest kept");
 }
 
@@ -473,15 +487,30 @@ USDCC_TEST(viewport_draw_panel) {
         QAction* dome = lights ? menuAction(*lights, "domeLightAction") : nullptr;
         QAction* scene = lights ? menuAction(*lights, "sceneLightsAction") : nullptr;
         QAction* camera = lights ? menuAction(*lights, "cameraLightAction") : nullptr;
-        // The three lights of the frame, a separator, and the stage's lights drawn as gizmos.
-        QAction* gizmos = lights ? menuAction(*lights, "showLightsAction") : nullptr;
+        // The three lights of the frame, a separator, and the stage's lights drawn as gizmos:
+        // Off, Selected Only, On.
+        QMenu* lightGizmos = lights ? lights->findChild<QMenu*>("lightGizmosMenu") : nullptr;
+        QAction* lightsOn = lightGizmos ? menuAction(*lightGizmos, "lightGizmos_on") : nullptr;
+        QAction* lightsSelected = lightGizmos ? menuAction(*lightGizmos, "lightGizmos_selected") : nullptr;
         CHECK(lights && lights->actions().size() == 5 && dome && !dome->isChecked() && scene && scene->isChecked() &&
-                  camera && camera->isChecked() && gizmos && gizmos->isChecked(),
-              "Lights: scene and camera on, dome off, the gizmos on");
+                  camera && camera->isChecked() && lightGizmos && lightGizmos->actions().size() == 3 && lightsOn &&
+                  lightsOn->isChecked() && menuAction(*lightGizmos, "lightGizmos_off"),
+              "Lights: scene and camera on, dome off, the gizmos On");
         if (dome) dome->trigger();
         CHECK(window->displayOptions().domeLight, "the dome light on here");
-        if (gizmos) gizmos->trigger();
-        CHECK(panel->displayOverrides().showLights == false && !window->displayOptions().showLights, "the gizmos off here");
+        if (lightsSelected) lightsSelected->trigger();
+        CHECK(panel->displayOverrides().lightGizmos == usdcc::usd::GizmoDisplay::Selected &&
+                  window->displayOptions().lightGizmos == usdcc::usd::GizmoDisplay::Selected,
+              "the lights' gizmos only when selected here");
+
+        QMenu* cameraGizmos = menu.findChild<QMenu*>("cameraGizmosMenu");
+        QAction* camerasOn = cameraGizmos ? menuAction(*cameraGizmos, "cameraGizmos_on") : nullptr;
+        QAction* camerasOff = cameraGizmos ? menuAction(*cameraGizmos, "cameraGizmos_off") : nullptr;
+        CHECK(camerasOn && camerasOn->isChecked() && camerasOff && !camerasOff->isChecked(), "Camera Gizmos: On");
+        if (camerasOff) camerasOff->trigger();
+        CHECK(panel->displayOverrides().cameraGizmos == usdcc::usd::GizmoDisplay::Off &&
+                  window->displayOptions().cameraGizmos == usdcc::usd::GizmoDisplay::Off,
+              "the cameras' gizmos off here");
 
         QAction* materials = menuAction(menu, "sceneMaterialsAction");
         QAction* cull = menuAction(menu, "cullBackfacesAction");
@@ -522,7 +551,8 @@ USDCC_TEST(viewport_draw_panel) {
     CHECK(shading && resetShading && render && resetRender && domeLight && resetDome &&
               dialog->findChild<QComboBox*>("displayComplexity") && dialog->findChild<QCheckBox*>("displaySceneMaterials") &&
               dialog->findChild<QCheckBox*>("displayCullBackfaces") && dialog->findChild<QCheckBox*>("displayCameraLight") &&
-              dialog->findChild<QCheckBox*>("displayShowLights") && dialog->findChild<QToolButton*>("resetShowLights"),
+              dialog->findChild<QComboBox*>("displayLightGizmos") && dialog->findChild<QToolButton*>("resetLightGizmos") &&
+              dialog->findChild<QComboBox*>("displayCameraGizmos") && dialog->findChild<QToolButton*>("resetCameraGizmos"),
           "the dialog's draw rows");
     if (shading && resetShading && render && resetRender && domeLight && resetDome) {
         CHECK(shading->currentText() == "Hidden Line" && resetShading->isEnabled(), "the viewport's shading, overridden");
@@ -604,4 +634,48 @@ USDCC_TEST(viewport_gate_overrides) {
     CHECK(applied.resolution == "1920x1080" && applied.gateMaskOpacity == 0.4 && applied.safeAction &&
               applied.safeTitlePercent == 80.0 && !applied.safeTitle,
           "applied over the defaults");
+}
+
+// Held down in a viewport, Shortcuts/viewport.showAllGizmos shows every light and camera gizmo
+// (docs/VIEWPORT_LIGHTS.md §5): from its press to its release, not its repeats, and not past
+// the viewport losing the keyboard.
+USDCC_TEST(viewport_show_all_gizmos_key) {
+    TestSettings testSettings;
+    usdcc::usd::defineViewportDisplaySettings();
+    Settings& settings = Settings::instance();
+    CHECK(settings.contains(usdcc::usd::kShowAllGizmosShortcutKey) &&
+              settings.get<std::string>(usdcc::usd::kShowAllGizmosShortcutKey) == "G",
+          "G by default");
+    usdcc::usd::StageManager stages;
+    auto panel = std::make_unique<ViewportViewPanel>(&stages, nullptr, std::make_shared<usdcc::tools::ToolSet>(), nullptr);
+    auto* window = panel->hydraWindow();
+    const auto send = [window](QEvent::Type type, int key, Qt::KeyboardModifiers modifiers = Qt::NoModifier, bool repeat = false) {
+        QKeyEvent event(type, key, modifiers, QString(), repeat);
+        QCoreApplication::sendEvent(window, &event);
+        return event.isAccepted();
+    };
+    CHECK(!window->showsAllGizmos(), "not until it's held");
+    CHECK(send(QEvent::KeyPress, Qt::Key_G) && window->showsAllGizmos(), "pressed: all of them");
+    send(QEvent::KeyRelease, Qt::Key_G, Qt::NoModifier, true);
+    send(QEvent::KeyPress, Qt::Key_G, Qt::NoModifier, true);
+    CHECK(window->showsAllGizmos(), "still, through the key's repeats");
+    send(QEvent::KeyRelease, Qt::Key_G);
+    CHECK(!window->showsAllGizmos(), "released: as the options say again");
+    send(QEvent::KeyPress, Qt::Key_H);
+    send(QEvent::KeyPress, Qt::Key_G, Qt::ShiftModifier);
+    CHECK(!window->showsAllGizmos(), "not another key, nor the key with a modifier it hasn't");
+    send(QEvent::KeyPress, Qt::Key_G);
+    QFocusEvent lost(QEvent::FocusOut);
+    QCoreApplication::sendEvent(window, &lost);
+    CHECK(!window->showsAllGizmos(), "the viewport losing the keyboard ends it");
+
+    settings.setValue(usdcc::usd::kShowAllGizmosShortcutKey, std::string("Alt+K"));
+    send(QEvent::KeyPress, Qt::Key_G);
+    CHECK(!window->showsAllGizmos(), "another key set: not G");
+    send(QEvent::KeyPress, Qt::Key_K, Qt::AltModifier);
+    CHECK(window->showsAllGizmos(), "the key it's set to");
+    send(QEvent::KeyRelease, Qt::Key_K);
+    CHECK(!window->showsAllGizmos(), "its release ends it, the modifier let go of first or not");
+    settings.setValue(usdcc::usd::kShowAllGizmosShortcutKey, std::string());
+    CHECK(!send(QEvent::KeyPress, Qt::Key_G) && !window->showsAllGizmos(), "unset: no key does it");
 }
