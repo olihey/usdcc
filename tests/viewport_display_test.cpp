@@ -637,8 +637,8 @@ USDCC_TEST(viewport_gate_overrides) {
 }
 
 // Held down in a viewport, Shortcuts/viewport.showAllGizmos shows every light and camera gizmo
-// (docs/VIEWPORT_LIGHTS.md §5): from its press to its release, not its repeats, and not past
-// the viewport losing the keyboard.
+// in every viewport (docs/VIEWPORT_LIGHTS.md §5): from its press to its release, not its
+// repeats, and not past the viewport holding it losing the keyboard or closing.
 USDCC_TEST(viewport_show_all_gizmos_key) {
     TestSettings testSettings;
     usdcc::usd::defineViewportDisplaySettings();
@@ -668,6 +668,25 @@ USDCC_TEST(viewport_show_all_gizmos_key) {
     QFocusEvent lost(QEvent::FocusOut);
     QCoreApplication::sendEvent(window, &lost);
     CHECK(!window->showsAllGizmos(), "the viewport losing the keyboard ends it");
+
+    // One hold for every viewport: held in one, they all show every gizmo.
+    {
+        auto other = std::make_unique<ViewportViewPanel>(&stages, nullptr, std::make_shared<usdcc::tools::ToolSet>(), nullptr);
+        auto* otherWindow = other->hydraWindow();
+        send(QEvent::KeyPress, Qt::Key_G);
+        CHECK(window->showsAllGizmos() && otherWindow->showsAllGizmos(), "held in one: every viewport");
+        QKeyEvent otherRelease(QEvent::KeyRelease, Qt::Key_G, Qt::NoModifier);
+        QCoreApplication::sendEvent(otherWindow, &otherRelease);
+        QFocusEvent otherLost(QEvent::FocusOut);
+        QCoreApplication::sendEvent(otherWindow, &otherLost);
+        CHECK(otherWindow->showsAllGizmos(), "a viewport not holding it doesn't end it");
+        send(QEvent::KeyRelease, Qt::Key_G);
+        CHECK(!window->showsAllGizmos() && !otherWindow->showsAllGizmos(), "released: in every viewport");
+        QKeyEvent otherPress(QEvent::KeyPress, Qt::Key_G, Qt::NoModifier);
+        QCoreApplication::sendEvent(otherWindow, &otherPress);
+        CHECK(window->showsAllGizmos(), "held in the other: this one too");
+    }
+    CHECK(!window->showsAllGizmos(), "the viewport holding it closed: ends it");
 
     settings.setValue(usdcc::usd::kShowAllGizmosShortcutKey, std::string("Alt+K"));
     send(QEvent::KeyPress, Qt::Key_G);

@@ -132,6 +132,16 @@ double uiScale() {
     const usdcc::ui::UiScaleController* controller = uiScaleController();
     return controller ? controller->percent() / 100.0 : 1.0;
 }
+
+// Every viewport window, to redraw them all when the show-all-gizmos hold starts or ends.
+// GUI thread only.
+std::vector<HydraViewportWindow*>& viewportWindows() {
+    static std::vector<HydraViewportWindow*> windows;
+    return windows;
+}
+// The viewport kShowAllGizmosShortcutKey's key is held down in, if any: one hold shows every
+// gizmo in every viewport (docs/VIEWPORT_LIGHTS.md §5).
+const HydraViewportWindow* g_showAllGizmosHolder = nullptr;
 }  // namespace
 
 // Color By's state (docs/PRIMVAR_VIEWER.md §17).
@@ -143,6 +153,7 @@ struct HydraViewportWindow::ColorBy {
 
 HydraViewportWindow::HydraViewportWindow(QWindow* parent) : QWindow(parent), m_colorBy(std::make_unique<ColorBy>()) {
     setSurfaceType(QWindow::OpenGLSurface);
+    viewportWindows().push_back(this);
     // Until a shared set is installed (see setToolSet()), use a private one so
     // the viewport always has working tools.
     setToolSet(std::make_shared<usdcc::tools::ToolSet>());
@@ -192,6 +203,10 @@ HydraViewportWindow::HydraViewportWindow(QWindow* parent) : QWindow(parent), m_c
 }
 
 HydraViewportWindow::~HydraViewportWindow() {
+    // A hold doesn't outlive the viewport it's held in.
+    auto& windows = viewportWindows();
+    windows.erase(std::remove(windows.begin(), windows.end(), this), windows.end());
+    setShowAllGizmos(false);
     // Normally already done when the surface went (see event()); this covers
     // a window whose surface outlives it.
     releaseEngine();
@@ -1507,8 +1522,9 @@ void HydraViewportWindow::endOverlayBatch(const PXR_NS::GfMatrix4d& projMatrix, 
 std::vector<PrimGizmo> HydraViewportWindow::primGizmos(const PXR_NS::GfMatrix4d& viewMatrix,
                                                        const PXR_NS::GfMatrix4d& projMatrix, GizmoView& view) {
     // The key held down shows them all, whatever the options say.
-    const GizmoDisplay lightGizmos = m_showAllGizmos ? GizmoDisplay::On : m_display.lightGizmos;
-    const GizmoDisplay cameraGizmos = m_showAllGizmos ? GizmoDisplay::On : m_display.cameraGizmos;
+    const bool all = showsAllGizmos();
+    const GizmoDisplay lightGizmos = all ? GizmoDisplay::On : m_display.lightGizmos;
+    const GizmoDisplay cameraGizmos = all ? GizmoDisplay::On : m_display.cameraGizmos;
     // Each cache watches the stage: not kept while its kind isn't drawn.
     const bool lightsOn = !m_previewMode && m_stage && lightGizmos != GizmoDisplay::Off;
     const bool camerasOn = !m_previewMode && m_stage && cameraGizmos != GizmoDisplay::Off;
@@ -1982,6 +1998,8 @@ QKeyCombination showAllGizmosKey() {
 }
 }  // namespace
 
+bool HydraViewportWindow::showsAllGizmos() const { return g_showAllGizmosHolder != nullptr; }
+
 void HydraViewportWindow::keyPressEvent(QKeyEvent* event) {
     // Not mid-drag: the drag's edit session is still open.
     if (event->matches(QKeySequence::Delete) && !m_dragging) {
@@ -2002,7 +2020,7 @@ void HydraViewportWindow::keyPressEvent(QKeyEvent* event) {
 
 void HydraViewportWindow::keyReleaseEvent(QKeyEvent* event) {
     // The key alone: a modifier let go of first still ends it when the key comes up.
-    if (m_showAllGizmos && !event->isAutoRepeat() && event->key() == showAllGizmosKey().key()) {
+    if (g_showAllGizmosHolder == this && !event->isAutoRepeat() && event->key() == showAllGizmosKey().key()) {
         setShowAllGizmos(false);
         event->accept();
         return;
@@ -2017,9 +2035,12 @@ void HydraViewportWindow::focusOutEvent(QFocusEvent* event) {
 }
 
 void HydraViewportWindow::setShowAllGizmos(bool on) {
-    if (on == m_showAllGizmos) return;
-    m_showAllGizmos = on;
-    requestUpdate();
+    // Let go of only by the viewport holding it, not one that never had the key.
+    const HydraViewportWindow* holder = on ? this : nullptr;
+    if (holder == g_showAllGizmosHolder || (!on && g_showAllGizmosHolder != this)) return;
+    g_showAllGizmosHolder = holder;
+    // A viewport not on screen just picks it up when it next draws.
+    for (HydraViewportWindow* window : viewportWindows()) window->requestUpdate();
 }
 
 void HydraViewportWindow::mousePressEvent(QMouseEvent* event) {
