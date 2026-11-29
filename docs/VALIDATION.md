@@ -205,7 +205,7 @@ Both kinds then run the same way:
 
 ## 8. The panel
 
-**View > Validation,** a view panel following its stage.
+**View > View Panels > Validation,** a view panel following its stage.
 
 ```text
 ┌ Validation ────────────────────────────────────────────────────┐

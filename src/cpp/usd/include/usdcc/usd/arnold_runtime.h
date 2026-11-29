@@ -4,7 +4,7 @@
 // Arnold names an Arnold folder. The Arnold pack is in plugin/arnold, beside OpenUSD's
 // plugin/usd but not on its plugin path, as its shader registry plugin starts
 // the Arnold core when OpenUSD's shader registry is first used. A pack usdcc
-// downloaded (View > Plugins > Packs, §10) has the same plugin/arnold in its own
+// downloaded (View > Side Panels > Plugins > Packs, §10) has the same plugin/arnold in its own
 // folder, and is used when there is none beside OpenUSD's.
 //
 // With a folder set, enableArnold() checks that its Arnold core is one the pack

@@ -57,7 +57,7 @@ void definePythonSettings() {
                      .group = "Packages",
                      .label = "My packages",
                      .description = "Packages for your own scripts, separated by spaces: numpy>=2 pyyaml. Install them from "
-                                    "View > Plugins.",
+                                    "View > Side Panels > Plugins.",
                      .type = SettingType::String,
                      .defaultValue = std::string()});
     settings.define({.key = kPackageIndexKey,

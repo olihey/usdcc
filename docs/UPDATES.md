@@ -118,7 +118,7 @@ no settings.
 |---|---|---|
 | Check for updates when usdcc starts | on | |
 | Include prereleases | off | Also offer betas (`26.12.1-beta.1`) |
-| Keep installed packs up to date | on | The optional packs chosen in View > Plugins > Packs are fetched again for a new version ([USD_PLUGINS.md](USD_PLUGINS.md) §10.5) |
+| Keep installed packs up to date | on | The optional packs chosen in View > Side Panels > Plugins > Packs are fetched again for a new version ([USD_PLUGINS.md](USD_PLUGINS.md) §10.5) |
 
 usdcc logs each step under `usdcc.updates`, and what Velopack's library reports in the app
 goes there too. Velopack's updater (`Update.exe`, which also rebuilds the full package

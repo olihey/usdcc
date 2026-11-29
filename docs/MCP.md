@@ -213,7 +213,7 @@ can hold text written to steer it. Nothing in the app can rule that out, so:
 |---|---|---|
 | **1. Server, reading** | `usdcc_mcp`, both eras, token and `Origin`, the queue, settings and `--mcp`, `usdcc.mcp`, the bindings of §4 item 4, the phase 1 tools | Claude Code describes an open stage and shows its viewport, with the screen locked |
 | **2. Editing** | `ScriptRunner` results, `run_python`, undo and redo, access levels, the dialog rule, timeout, the interrupt, the status-bar mark | §1's exit criterion |
-| **3. Menu and plugins** | `list_actions`, `invoke_action`; tools from plugins, shown in View > Plugins | A plugin's tool is called; Mesh > Triangulate runs from a client |
+| **3. Menu and plugins** | `list_actions`, `invoke_action`; tools from plugins, shown in View > Side Panels > Plugins | A plugin's tool is called; Mesh > Triangulate runs from a client |
 | **4. stdio bridge** | `usdcc-mcp.exe`, the instance files, starting the app, the deploy | Claude Desktop drives a deployed usdcc |
 
 1 → 2 in order; 3 and 4 need only 1.

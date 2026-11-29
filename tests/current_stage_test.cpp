@@ -12,6 +12,7 @@
 #include "usdcc/ui/current_stage_tracker.h"
 #include "usdcc/ui/main_window.h"
 #include "usdcc/ui/scale_controller.h"
+#include "usdcc/ui/side_panel.h"
 #include "usdcc/ui/view_panel_registry.h"
 #include "usdcc/usd/current_stage_ui.h"
 #include "usdcc/usd/outliner_view_panel.h"
@@ -20,6 +21,7 @@
 #include "usdcc/usd/stage_names.h"
 #include "usdcc/usd/stages_menu.h"
 #include "usdcc/usd/undo_manager.h"
+#include "usdcc/usd/view_panels_menu.h"
 
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/prim.h>
@@ -286,6 +288,97 @@ USDCC_TEST(stages_menu_views_open_panels) {
     createNew->trigger();
     QApplication::processEvents();
     CHECK(int(docks->dockWidgetsMap().size()) == before + 1, "Create New opens another panel");
+}
+
+// View > View Panels: as Stages > a stage > Views, without a stage. Picking a panel brings
+// it to the front as it is; Create New opens one showing the current stage.
+USDCC_TEST(view_panels_menu) {
+    TestMode testMode;
+    QTemporaryDir settings;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       settings.filePath(QStringLiteral("ui.ini")));
+    StageManager stages;
+    auto undo = std::make_shared<UndoManager>();
+    const StageRefPtr one = stages.createStage();
+    const StageRefPtr two = stages.createStage();
+
+    MainWindow window;
+    ads::CDockManager* docks = window.dockManager();
+    auto* front = new OutlinerViewPanel(&stages, one, undo, QStringLiteral("Outliner"), &window);
+    auto* behind = new OutlinerViewPanel(&stages, two, undo, QStringLiteral("Outliner"), &window);
+    for (usdcc::ui::ViewPanel* panel : {static_cast<usdcc::ui::ViewPanel*>(front), static_cast<usdcc::ui::ViewPanel*>(behind)}) {
+        panel->setProperty(usdcc::ui::ViewPanelRegistry::kTypeProperty, QStringLiteral("outliner"));
+    }
+    front->setObjectName(QStringLiteral("a"));
+    behind->setObjectName(QStringLiteral("b"));
+    ads::CDockAreaWidget* area = docks->addDockWidget(ads::CenterDockWidgetArea, behind);
+    docks->addDockWidgetTabToArea(front, area);
+    window.resize(900, 500);
+    window.show();
+    front->setAsCurrentTab();
+    QApplication::processEvents();
+
+    usdcc::ui::ViewPanelRegistry types;
+    types.add(QStringLiteral("outliner"), QStringLiteral("Outliner"),
+              [&stages, undo](const StageRefPtr& stage, const QString& title, QWidget* parent) -> usdcc::ui::ViewPanel* {
+                  return new OutlinerViewPanel(&stages, stage, undo, title, parent);
+              });
+    // Registered after Outliner, listed before it.
+    types.add(QStringLiteral("attributes"), QStringLiteral("Attributes"),
+              [&stages, undo](const StageRefPtr& stage, const QString& title, QWidget* parent) -> usdcc::ui::ViewPanel* {
+                  return new OutlinerViewPanel(&stages, stage, undo, title, parent);
+              });
+    for (const char* title : {"Zeta", "alpha", "Beta"}) window.addSidePanel(new usdcc::ui::SidePanel(QString::fromLatin1(title)), Qt::RightDockWidgetArea);
+    window.buildViewMenu();
+    Q_EMIT window.sidePanelsMenu()->aboutToShow();
+    QStringList sidePanelTitles;
+    for (const QAction* action : window.sidePanelsMenu()->actions()) {
+        if (action->text() == QLatin1String("Zeta") || action->text() == QLatin1String("alpha") || action->text() == QLatin1String("Beta"))
+            sidePanelTitles << action->text();
+    }
+    CHECK(sidePanelTitles == QStringList({"alpha", "Beta", "Zeta"}), "Side Panels, alphabetical: %s",
+          qPrintable(sidePanelTitles.join(QLatin1Char(','))));
+    auto* menu = new usdcc::usd::ViewPanelsMenu(&stages, &types, docks, &window, window.viewMenu());
+    window.insertViewMenuEntry(menu);
+    const QList<QAction*> top = window.viewMenu()->actions();
+    const qsizetype sidePanelsAt = top.indexOf(window.sidePanelsMenu()->menuAction());
+    CHECK(sidePanelsAt >= 0 && top.value(sidePanelsAt + 1) == menu->menuAction(), "View > View Panels, under Side Panels");
+
+    Q_EMIT menu->aboutToShow();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);  // the constructor's submenus
+    QMenu* outliners = menu->findChild<QMenu*>(QStringLiteral("views.outliner"));
+    CHECK(outliners != nullptr, "a submenu per type");
+    CHECK(menu->actions().size() == 2 && menu->actions()[0]->text() == QStringLiteral("Attributes"),
+          "the types alphabetical");
+    if (!outliners) return;
+    const QList<QAction*> entries = outliners->actions();
+    CHECK(entries.size() == 4 && entries[0]->objectName() == QStringLiteral("openPanel") &&
+              entries[1]->objectName() == QStringLiteral("openPanel") && entries[2]->isSeparator() &&
+              entries[3]->objectName() == QStringLiteral("createNew"),
+          "the open panels of the type, then Create New");
+    if (entries.size() != 4) return;
+    const std::vector<std::string> names = usdcc::usd::shortStageNames(stages.stages());
+    CHECK(entries[1]->text() == QStringLiteral("Outliner (%1)").arg(QString::fromStdString(names[1])),
+          "each named with the stage it shows");
+
+    stages.setCurrentStage(one);
+    behind->setFollowsCurrentStage(false);
+    entries[1]->trigger();
+    QApplication::processEvents();
+    CHECK(behind->currentStage() == two, "picked: it keeps its stage");
+    CHECK(behind->dockAreaWidget() && behind->dockAreaWidget()->currentDockWidget() == behind, "and is in front");
+
+    stages.setCurrentStage(two);
+    const int before = int(docks->dockWidgetsMap().size());
+    entries[3]->trigger();
+    QApplication::processEvents();
+    CHECK(int(docks->dockWidgetsMap().size()) == before + 1, "Create New opens another panel");
+    usdcc::ui::ViewPanel* opened = nullptr;
+    for (ads::CDockWidget* dockWidget : docks->dockWidgetsMap()) {
+        auto* panel = qobject_cast<usdcc::ui::ViewPanel*>(dockWidget);
+        if (panel && panel != front && panel != behind) opened = panel;
+    }
+    CHECK(opened && opened->currentStage() == two, "showing the current stage");
 }
 
 // Stages > a stage > Save Stage saves that stage's edited file layers, whichever stage is

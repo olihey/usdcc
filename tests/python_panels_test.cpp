@@ -52,7 +52,7 @@ QMenu* viewMenu(MainWindow& window) {
 }
 
 bool inViewMenu(MainWindow& window, const QString& text) {
-    QMenu* menu = viewMenu(window);
+    QMenu* menu = viewMenu(window) ? window.sidePanelsMenu() : nullptr;
     if (!menu) return false;
     for (const QAction* action : menu->actions()) {
         if (action->text() == text) return true;
@@ -108,7 +108,7 @@ USDCC_TEST(python_side_panel) {
         QCoreApplication::processEvents();
         CHECK(notes->area() == Qt::LeftDockWidgetArea && notes->isVisible(),
               "docked on the left and shown, also once the window has handled its events");
-        CHECK(inViewMenu(window, QStringLiteral("Notes")), "listed in the View menu");
+        CHECK(inViewMenu(window, QStringLiteral("Notes")), "listed in View > Side Panels");
 
         CHECK(!app.python.runString("import usdcc.app\nfrom PySide6 import QtWidgets\n"
                                     "usdcc.app.add_side_panel(QtWidgets.QDockWidget('Plain'))\n"),

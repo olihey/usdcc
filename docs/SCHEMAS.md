@@ -103,7 +103,7 @@ neither typed nor an API, and any USDA syntax error, with file, line and column.
   registry ([ATTRIBUTE_EDITOR.md](ATTRIBUTE_EDITOR.md) §5). A plugin's schema appears in all three with
   no code.
 - **A plugin can bring one:** the folders in its manifest's `"usd"` are registered at the top of
-  `main()`, before any stage ([PLUGINS.md](PLUGINS.md) §3.1). View > Plugins lists the prim types and
+  `main()`, before any stage ([PLUGINS.md](PLUGINS.md) §3.1). View > Side Panels > Plugins lists the prim types and
   API schemas each brought.
 - **Missing:** a place to look at a schema, and anything that writes one. Today that is a text
   editor, OpenUSD's documentation and a command line.
@@ -197,7 +197,7 @@ studio/
 - ***Checked:*** that layout registers, and another library's `@studio/schema.usda@` finds the
   source through it, as it finds OpenUSD's own.
 - **One library per `usd` folder.** A plugin with two lists two folders.
-- **New Schema Library...** in View > Plugins, next to **New Plugin...**, asks for a name and a prefix
+- **New Schema Library...** in View > Side Panels > Plugins, next to **New Plugin...**, asks for a name and a prefix
   and writes the folder in the user's plugins folder. A library in a studio's folder
   (`USDCC_PLUGIN_PATH`) is editable when the folder is writable.
 - **Distribution is the plugin folder.** Copied to a studio's plugin path it is in every usdcc.
@@ -604,7 +604,7 @@ No UI yet: the Schema Editor (phase 5) is what will call it.
   state ("not generated", "changed", "restart to load", "loaded", "read-only"); a library's details
   give its source, plugin and schemas, and Edit. A codeless schema's details have Library · Edit too.
   Double-click, Edit or the right-click menu open the editor in place of the details.
-- **New Schema Library...** is in the panel's options menu, not View > Plugins as §5.1 had it: the
+- **New Schema Library...** is in the panel's options menu, not View > Side Panels > Plugins as §5.1 had it: the
   panel is where the library is then edited.
 - **The form:** classes on the left (+ Schema: Prim Type, Abstract Type, API, Multiple-apply API;
   Remove); for the chosen one its name, kind, base (an editable list of USD's prim types and the
@@ -713,7 +713,7 @@ were missing.
   - `schema_editor` (`usdcc_python_tests`): the same through the editor, then Delete Library to the
     trash with the editor open and an edit unsaved, and the name made anew.
 - **Not done:** Delete Library is one way: there is no undo but the trash. Another Schemas panel
-  open at the same time marks its rows at its next Refresh. A plugin switched off in View > Plugins
+  open at the same time marks its rows at its next Refresh. A plugin switched off in View > Side Panels > Plugins
   also takes its schemas away at the next start, and isn't marked. **Not checked:** deleting for
   good where there is no trash (the second question), and the whole of it in the app itself: the
   tests drive the panel's widgets and answer its question.

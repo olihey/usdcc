@@ -282,6 +282,7 @@ add_library(usdcc_usd_ui SHARED
     include/usdcc/usd/stage_opener.h
     include/usdcc/usd/window_preview.h
     include/usdcc/usd/stages_menu.h
+    include/usdcc/usd/view_panels_menu.h
     include/usdcc/usd/render_view_panel.h
     include/usdcc/usd/tool_options_bar.h
     include/usdcc/usd/tool_rail.h
@@ -385,6 +386,7 @@ add_library(usdcc_usd_ui SHARED
     src/stage_opener.cpp
     src/window_preview.cpp
     src/stages_menu.cpp
+    src/view_panels_menu.cpp
     src/tool_options_bar.cpp
     src/tool_rail.cpp
     src/usd_prim_tree_model.cpp

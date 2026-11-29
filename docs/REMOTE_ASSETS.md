@@ -670,8 +670,8 @@ webdav/
 - **The library must match the app's OpenUSD exactly,** as any C++ plugin must. The `built_for`
   check only covers a plugin's native library today. A manifest gains an optional `usd_built_for`
   (platform, compiler, OpenUSD version), and `scan()` doesn't register a `usd/` folder that was
-  built for another, saying why in View > Plugins.
-- **Turning it off** in View > Plugins works like any plugin: at the next start, its folder isn't
+  built for another, saying why in View > Side Panels > Plugins.
+- **Turning it off** in View > Side Panels > Plugins works like any plugin: at the next start, its folder isn't
   registered and `webdav://` paths don't resolve.
 - **Outside usdcc:** `PXR_PLUGINPATH_NAME=<plugin>/usd`, with usdcc's `bin/` on the library path.
 - **Not covered:** the crash marker only protects `activate()`. A resolver library that crashes

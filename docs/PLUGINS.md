@@ -45,7 +45,7 @@ def deactivate(plugin):  # optional: at quit and before a reload, to stop what y
     pass
 ```
 
-**To write one inside the app,** see [PLUGIN_DEV.md](PLUGIN_DEV.md): **New Plugin...** in View > Plugins, a plugin's tab in the Script Editor, and one-click Reload.
+**To write one inside the app,** see [PLUGIN_DEV.md](PLUGIN_DEV.md): **New Plugin...** in View > Side Panels > Plugins, a plugin's tab in the Script Editor, and one-click Reload.
 
 [src/plugins/measure_example](../src/plugins/measure_example) is a working example of all of it. Try it with `usdcc --plugin-path src/plugins`. The C++ example builds to
 `build/plugins`, so `usdcc --plugin-path build/plugins` loads that. [src/plugins/vray_render](../src/plugins/vray_render) is a bigger one: a view panel that renders
@@ -57,10 +57,10 @@ with V-Ray in a helper process, following the viewport camera and edits ([VRAY_R
 3. `%LOCALAPPDATA%/usdcc_config/plugins` (the user's);
 4. the folders added in **Edit > Settings > Plugins > Plugin folders**, in their order;
 5. `%LOCALAPPDATA%/usdcc_config/packs/<version>-<platform>`, the optional packs usdcc downloaded for this
-   version in View > Plugins > Packs ([USD_PLUGINS.md](USD_PLUGINS.md) §10): each is a plugin folder;
+   version in View > Side Panels > Plugins > Packs ([USD_PLUGINS.md](USD_PLUGINS.md) §10): each is a plugin folder;
 6. `plugins/` next to `bin/`, the plugins shipped with usdcc: V-Ray Render and RTX Render.
 
-The setting lists the user's folder and the shipped one as fixed rows, greyed, around the ones you add, remove and reorder. It takes effect at the next start, as plugins are found before the window opens. The cog button in View > Plugins opens it.
+The setting lists the user's folder and the shipped one as fixed rows, greyed, around the ones you add, remove and reorder. It takes effect at the next start, as plugins are found before the window opens. The cog button in View > Side Panels > Plugins opens it.
 
 A plugin in your own folder wins over a shipped one with the same id; the other is ignored, and the log says so. `--no-plugins` starts clean when one breaks the app. A deploy puts the examples in `examples/plugins`, where they don't load unless asked for (`--plugin-path`, or added in the setting), and the SDK for C++ plugins in `sdk`.
 
@@ -86,7 +86,7 @@ A plugin in your own folder wins over a shipped one with the same id; the other 
 | Settings | `plugin.settings.value(key, default)`, `set_value(key, value)`, JSON values, one group per plugin in `usdcc.ini` |
 | Logging | `plugin.log`, a logger with the source `plugin:<id>` in the Log panel |
 
-Attribute editors can't be added yet (§4, Later). **View > Plugins** lists the plugins, a chip for each of their parts (`C++`, `Py`, `USD`), what each added, and why any isn't running, and turns them on or
+Attribute editors can't be added yet (§4, Later). **View > Side Panels > Plugins** lists the plugins, a chip for each of their parts (`C++`, `Py`, `USD`), what each added, and why any isn't running, and turns them on or
 off for the next start.
 
 Startup scripts are unchanged. A plugin differs in having an identity, a manifest readable without running it, and files other than Python.
@@ -283,7 +283,7 @@ author, and no helper is planned.
 | **1. Python plugins** | `PluginManager`, manifests, order, USD folders, new startup order, `savePanels()` keeping unknown types, `--no-plugins`, `--plugin-path`, log source, third-party modules, example plugin | **Done** |
 | **2. Extension points** | `add_menu_action()` with undo, prim menu entries, `plugin.settings`, events, side panel ids | **Done** |
 | **3. Tools** | Tool ids and list, a rail built from it, Python `Tool`, example tool | **Done** |
-| **4. Plugin Manager** | View > Plugins, enable and disable, Open Plugins Folder, crash marker; each running plugin expands, with its groups open, to what it added by kind (Menu actions, Tools, ...), its USD folders included as USD's `PlugRegistry` read their plugInfo.json (asset resolvers with their URI schemes, file formats with their extensions, prim types, API schemas, render delegates, metadata fields, ...); one that isn't running to why; one that's off not at all | **Done** |
+| **4. Plugin Manager** | View > Side Panels > Plugins, enable and disable, Open Plugins Folder, crash marker; each running plugin expands, with its groups open, to what it added by kind (Menu actions, Tools, ...), its USD folders included as USD's `PlugRegistry` read their plugInfo.json (asset resolvers with their URI schemes, file formats with their extensions, prim types, API schemas, render delegates, metadata fields, ...); one that isn't running to why; one that's off not at all | **Done** |
 | **5. Libraries become DLLs** | `usdcc_usd`, `usdcc_tools`, `usdcc_ui`, `usdcc_usd_ui` shared, exported as in §3.2; `_ui.pyd`, `_usd.pyd`, tests and deploy updated | **Done** |
 | **6. C++ plugins** | Loading, the `built_for` check, `usdcc::plugin::Host`, `usdcc_add_plugin()`, SDK in the deploy, example with a panel and tool, [PLUGIN_SDK.md](PLUGIN_SDK.md) | **Done** |
 

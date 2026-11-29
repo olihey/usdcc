@@ -8,6 +8,7 @@
 #include <QAbstractButton>
 #include <QChildEvent>
 #include <QCloseEvent>
+#include <QCollator>
 #include <QDir>
 #include <QMenu>
 #include <QMenuBar>
@@ -68,6 +69,25 @@ constexpr auto kBottomBarKey = "MainWindow/bottomBarVisible";
 
 // See appSettings() for why this is a plain INI file.
 QSettings layoutSettings() { return appSettings(); }
+
+// Alphabetical by their text without the '&' mnemonics, case-insensitive, "Viewport 2"
+// before "Viewport 10".
+QList<QAction*> sortedByText(QList<QAction*> actions) {
+    QCollator collator;
+    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    collator.setNumericMode(true);
+    const auto shown = [](const QAction* action) {
+        QString text = action->text();
+        // "&&" is a literal '&'.
+        return text.replace(QStringLiteral("&&"), QString(QChar(1)))
+            .remove(QLatin1Char('&'))
+            .replace(QChar(1), QLatin1Char('&'));
+    };
+    std::stable_sort(actions.begin(), actions.end(), [&collator, &shown](const QAction* a, const QAction* b) {
+        return collator.compare(shown(a), shown(b)) < 0;
+    });
+    return actions;
+}
 }  // namespace
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
@@ -198,7 +218,7 @@ void MainWindow::addSidePanel(SidePanel* panel, Qt::DockWidgetArea area) {
     } else if (isVisible()) {
         panel->dockAt(area);
     }
-    if (m_viewMenu) m_viewMenu->insertAction(m_viewMenuPanelsEnd, panel->toggleViewAction());
+    if (m_sidePanelsMenu) m_sidePanelsMenu->addAction(panel->toggleViewAction());
 }
 
 void MainWindow::removeSidePanel(SidePanel* panel) {
@@ -212,7 +232,7 @@ void MainWindow::forgetSidePanel(SidePanel* panel) {
     panel->m_window = nullptr;
     m_panelMaximizer->restore();
     m_places.insert(panel->objectName(), panel->place());
-    if (m_viewMenu) m_viewMenu->removeAction(panel->toggleViewAction());
+    if (m_sidePanelsMenu) m_sidePanelsMenu->removeAction(panel->toggleViewAction());
     panel->leavingTabBar();
     m_dockManager->removeDockWidget(panel);
     panel->leavingTabBar(true);
@@ -239,20 +259,17 @@ void MainWindow::setBottomBar(QWidget* bar, const QString& name) {
 
 QMenu* MainWindow::createPopupMenu() {
     if (!m_viewMenu) return QMainWindow::createPopupMenu();
-    // The View menu's panel section (side panels and the bottom bar, above
-    // m_viewMenuPanelsEnd), then its toolbar entries right below it.
+    // The View menu's side panels (its Side Panels submenu, here not in one) and
+    // bottom bar, then its toolbar entries.
     QList<QAction*> toolBarActions;
     for (QToolBar* toolBar : findChildren<QToolBar*>(QString(), Qt::FindDirectChildrenOnly))
         toolBarActions.append(toolBar->toggleViewAction());
     auto* menu = new QMenu(this);
-    bool panels = true;
+    if (m_sidePanelsMenu) menu->addActions(sortedByText(m_sidePanelsMenu->actions()));
+    if (m_bottomBarAction) menu->addAction(m_bottomBarAction);
+    menu->addSeparator();
     for (QAction* action : m_viewMenu->actions()) {
-        if (action == m_viewMenuPanelsEnd) {
-            panels = false;
-            menu->addSeparator();
-        } else if (panels || toolBarActions.contains(action)) {
-            menu->addAction(action);
-        }
+        if (toolBarActions.contains(action)) menu->addAction(action);
     }
     return menu;
 }
@@ -524,19 +541,35 @@ void MainWindow::saveLayout() const {
                     panels.join(QStringLiteral(", ")).toStdString());
 }
 
+void MainWindow::insertViewMenuEntry(QMenu* menu) {
+    if (m_viewMenu && menu) m_viewMenu->insertMenu(m_viewMenuPanelsEnd, menu);
+}
+
 void MainWindow::buildViewMenu() {
     QMenu* viewMenu = mainMenuBar()->addMenu(tr("&View"));
     m_viewMenu = viewMenu;
-    // ADS already provides a checkable show/hide QAction, kept in
-    // sync with the dock widget's actual visibility — no custom toggle slot
-    // needed.
+    // View > Side Panels. ADS already provides a checkable show/hide QAction,
+    // kept in sync with the dock widget's actual visibility — no custom toggle
+    // slot needed. Side panels added later (addSidePanel()) go in at its end.
+    m_sidePanelsMenu = viewMenu->addMenu(tr("&Side Panels"));
+    m_sidePanelsMenu->setObjectName(QStringLiteral("sidePanelsMenu"));
+    // Sorted as it opens: a panel's title can change after it's listed (the Log's
+    // "Log — 3 new errors").
+    connect(m_sidePanelsMenu, &QMenu::aboutToShow, this, [this]() {
+        const QList<QAction*> sorted = sortedByText(m_sidePanelsMenu->actions());
+        if (sorted == m_sidePanelsMenu->actions()) return;
+        for (QAction* action : sorted) m_sidePanelsMenu->removeAction(action);
+        m_sidePanelsMenu->addActions(sorted);
+    });
     for (SidePanel* panel : m_sidePanels) {
-        viewMenu->addAction(panel->toggleViewAction());
+        m_sidePanelsMenu->addAction(panel->toggleViewAction());
     }
-    if (m_bottomBarAction) viewMenu->addAction(m_bottomBarAction);
-    // Side panels added later (addSidePanel()) go in above this; QMenu hides
-    // it if nothing follows.
-    m_viewMenuPanelsEnd = viewMenu->addSeparator();
+    // insertViewMenuEntry() puts View > View Panels in above this.
+    m_viewMenuPanelsEnd = m_bottomBarAction ? m_bottomBarAction : viewMenu->addSeparator();
+    if (m_bottomBarAction) {
+        viewMenu->addAction(m_bottomBarAction);
+        viewMenu->addSeparator();
+    }
 
     // Toolbars can be hidden (and dragged anywhere), so list them too: this is
     // the way back to one that was hidden. Whoever added them (main.cpp) must
