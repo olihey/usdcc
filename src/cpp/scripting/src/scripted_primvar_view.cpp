@@ -59,7 +59,7 @@ ScriptedPrimvarView::ScriptedPrimvarView(std::shared_ptr<PythonObject> pythonCla
         try {
             m_instance = std::make_shared<PythonObject>(
                 uiBridge("_create_primvar_view")(m_class->object, reinterpret_cast<std::uintptr_t>(m_host)));
-        } catch (py::error_already_set& error) {
+        } catch (std::exception& error) {
             logPythonError(error);
         }
     }
@@ -78,7 +78,7 @@ void ScriptedPrimvarView::setContext(const PrimvarViewContext& context, bool foc
     py::gil_scoped_acquire gil;
     try {
         primvarsBridge("_view_context_changed")(m_instance->object, contextArgs(context), focusOnly);
-    } catch (py::error_already_set& error) {
+    } catch (std::exception& error) {
         logPythonError(error);
     }
 }
@@ -90,7 +90,7 @@ QJsonObject ScriptedPrimvarView::saveState() const {
         py::gil_scoped_acquire gil;
         try {
             text = uiBridge("_view_panel_save_state")(m_instance->object).cast<std::string>();
-        } catch (py::error_already_set& error) {
+        } catch (std::exception& error) {
             logPythonError(error);
         }
     }
@@ -106,7 +106,7 @@ void ScriptedPrimvarView::restoreState(const QJsonObject& state) {
     py::gil_scoped_acquire gil;
     try {
         uiBridge("_view_panel_restore_state")(m_instance->object, array.mid(1, array.size() - 2).toStdString());
-    } catch (py::error_already_set& error) {
+    } catch (std::exception& error) {
         logPythonError(error);
     }
 }
@@ -130,7 +130,7 @@ void bindPrimvarViews(py::module_& m) {
                     py::gil_scoped_acquire gil;
                     try {
                         return primvarsBridge("_view_applies")(pythonApplies->object, contextArgs(context)).cast<bool>();
-                    } catch (py::error_already_set& error) {
+                    } catch (std::exception& error) {
                         logPythonError(error);
                         return false;
                     }

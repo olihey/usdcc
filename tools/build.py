@@ -71,6 +71,10 @@ def parser(description=None):
     result.add_argument("--without-tests", action="store_true",
                         help="skip the usdcc_tests executable and CTest registration; the next build "
                              "without this option builds them again")
+    result.add_argument("--sanitize", nargs="?", const="address,undefined", default="", metavar="LIST",
+                        help="build with sanitizers, for running the tests: address,undefined unless a list "
+                             "is given (docs/STABILITY.md). GCC or Clang only. The next build without this "
+                             "option is a normal one again; both rebuild everything")
     result.add_argument("--clean", action="store_true", help="remove the build directory before configuring")
     result.add_argument("--run", action="store_true", help="launch usdcc after a successful build")
     # Visual Studio compiles each project's files in parallel by itself, so few projects at
@@ -203,6 +207,8 @@ def main(argv=None, description=None):
     # Every time, not only when skipping them: the CMake cache keeps the value,
     # and a build without --without-tests should have its tests again.
     configure.append(f"-DUSDCC_BUILD_TESTS={'OFF' if args.without_tests else 'ON'}")
+    # Every time too: a build without --sanitize is a normal one again.
+    configure.append(f"-DUSDCC_SANITIZE={args.sanitize.replace(',', ';')}")
     if rtx_options:
         configure.append("-DUSDCC_BUILD_RTX_RENDER=ON")
     if args.without_rtx:

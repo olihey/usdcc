@@ -102,6 +102,9 @@ endif()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake/modules")
 
+# Sanitizers, when asked for (USDCC_SANITIZE, docs/STABILITY.md): before any target.
+include(UsdccSanitizers)
+
 # The Qt found below has cmake/ports-macos' patches, or the configure stops here: a build
 # that shares another checkout's vcpkg_installed doesn't build it (docs/MACOS.md §2).
 if(CMAKE_HOST_APPLE)

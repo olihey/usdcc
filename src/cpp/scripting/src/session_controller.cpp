@@ -463,13 +463,27 @@ SessionController::LoadResult SessionController::load(QJsonObject session, const
         }
         PXR_NS::UsdStageRefPtr usdStage;
         std::vector<std::string> errors;
-        if (showProgress) {
-            runOffThread([&usdStage, &errors, state]() {
-                usdcc::core::setThreadName("session-loader");
+        // What opening throws (a file format's or a resolver's code) is a stage that couldn't
+        // be opened, as in StageOpener: thrown out of the loader's thread, it would end the app.
+        const auto open = [&usdStage, &errors, &state, &file]() {
+            try {
                 usdStage = usdcc::usd::session_stages::open(state, &errors);
+            } catch (const std::exception& e) {
+                USDCC_LOG_ERROR("usdcc.session", "Opening {} threw an exception: {}", file.toStdString(), e.what());
+                errors.push_back(e.what());
+                usdStage.Reset();
+            } catch (...) {
+                USDCC_LOG_ERROR("usdcc.session", "Opening {} threw an exception", file.toStdString());
+                usdStage.Reset();
+            }
+        };
+        if (showProgress) {
+            runOffThread([&open]() {
+                usdcc::core::setThreadName("session-loader");
+                open();
             });
         } else {
-            usdStage = usdcc::usd::session_stages::open(state, &errors);
+            open();
         }
         if (!usdStage) {
             m_warnings << tr("Couldn't open %1%2").arg(QDir::toNativeSeparators(file),

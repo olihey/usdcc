@@ -199,3 +199,25 @@ int runTests(int argc, char** argv) {
 }
 
 }  // namespace usdcc::test
+
+#if defined(USDCC_SANITIZE)
+// The sanitizers' options for every test program, in a sanitizer build (USDCC_SANITIZE,
+// docs/STABILITY.md §2.1). They are the defaults: ASAN_OPTIONS and UBSAN_OPTIONS in the
+// environment add to them or change them.
+//
+// - detect_container_overflow=0: OpenUSD and Qt aren't instrumented. A std::vector one of them
+//   filled doesn't have the marks the instrumented code expects, and reading it is reported as
+//   an overflow that isn't one.
+// - detect_leaks=0: what the libraries allocate once and never free would be most of the
+//   report. Leaks are a later step.
+// - abort_on_error=1: a finding ends the test program as a crash does, on every platform, so
+//   CTest fails it.
+extern "C" {
+__attribute__((visibility("default"), used, no_sanitize("address"))) const char* __asan_default_options() {
+    return "detect_container_overflow=0:detect_leaks=0:abort_on_error=1";
+}
+__attribute__((visibility("default"), used, no_sanitize("undefined"))) const char* __ubsan_default_options() {
+    return "print_stacktrace=1";
+}
+}
+#endif

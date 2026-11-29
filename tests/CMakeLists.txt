@@ -35,6 +35,8 @@ add_executable(usdcc_tests
     log_bridges_test.cpp
     log_capture_test.cpp
     log_test.cpp
+    signal_test.cpp
+    exception_nets_test.cpp
     move_tool_test.cpp
     orbit_camera_test.cpp
     stage_camera_test.cpp

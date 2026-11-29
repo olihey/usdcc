@@ -1,0 +1,128 @@
+# Builds usdcc with AddressSanitizer and UndefinedBehaviorSanitizer and runs the tests under
+# them (docs/STABILITY.md §2.1): a read of freed memory or a signed overflow that the tests
+# reach fails here, where the Build workflow's tests only fail on a wrong value or a crash.
+#
+# Linux x64 with GCC only, as the linux job of build.yml, whose steps these are. For each
+# push to master, by hand, and for a pull request that changes the sanitizer setup itself.
+# Not one of master's required checks: it has to stay green for a while first.
+name: Sanitize
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    paths:
+      - .github/workflows/sanitize.yml
+      - cmake/modules/UsdccSanitizers.cmake
+      - tests/test_harness.cpp
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sanitize-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sanitize:
+    name: sanitize
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    defaults:
+      run:
+        shell: bash
+    env:
+      VCPKG_DISABLE_METRICS: 1
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      # See build.yml's Windows job: vcpkg's overrides need its full history.
+      - name: Fetch vcpkg's full history
+        run: git -C external/vcpkg fetch --unshallow --no-tags origin
+
+      # Qt's sources and build in vcpkg's buildtrees need the room.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Install the build's packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ninja-build pkg-config autoconf autoconf-archive automake libltdl-dev \
+            libtool bison flex gperf nasm zip unzip xvfb mesa-utils \
+            libgl-dev libegl-dev libegl1-mesa-dev libglu1-mesa-dev libx11-dev libx11-xcb-dev libxext-dev libxrender-dev \
+            libxi-dev libxt-dev libxtst-dev libxrandr-dev libxcursor-dev libxinerama-dev libsm-dev libice-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev '^libxcb.*-dev' libfontconfig1-dev libfreetype-dev libdbus-1-dev \
+            libwayland-dev wayland-protocols libwayland-bin
+
+      - name: Name the OpenUSD asset
+        id: asset
+        run: python3 tools/ci/usd_asset.py --github-output
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ steps.asset.outputs.python }}
+
+      - name: Download OpenUSD
+        run: |
+          if ! gh release download '${{ steps.asset.outputs.tag }}' --pattern '${{ steps.asset.outputs.zip }}' --dir "$RUNNER_TEMP"; then
+            echo "::error::No ${{ steps.asset.outputs.zip }} in release ${{ steps.asset.outputs.tag }}. Run the OpenUSD workflow (deps-usd.yml) for the current deps/usd.json first."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/deps"  # unzip makes only the last folder
+          unzip -q "$RUNNER_TEMP/${{ steps.asset.outputs.zip }}" -d "$RUNNER_TEMP/deps/usd"
+          rm "$RUNNER_TEMP/${{ steps.asset.outputs.zip }}"
+          echo "USD_INSTALL=$RUNNER_TEMP/deps/usd" >> "$GITHUB_ENV"
+
+      - name: Download the USD plugin packs
+        run: python tools/fetch_usd.py "$RUNNER_TEMP/deps/usd" --packs-only
+
+      - name: Download PySide6
+        run: |
+          python tools/ci/pyside_asset.py > "$RUNNER_TEMP/pyside.json"
+          tag=$(jq -r .tag "$RUNNER_TEMP/pyside.json"); zip=$(jq -r .zip "$RUNNER_TEMP/pyside.json")
+          if gh release download "$tag" --pattern "$zip" --dir "$RUNNER_TEMP"; then
+            unzip -q "$RUNNER_TEMP/$zip" -d external
+            rm "$RUNNER_TEMP/$zip"
+          else
+            echo "::warning::No $zip in release $tag, so usdcc.ui and the Python panel tests aren't built. Run the PySide6 workflow (deps-pyside.yml)."
+          fi
+
+      # The linux job's cache, read only: the packages are the same, and that job saves them.
+      - name: Name the vcpkg cache
+        id: vcpkg
+        run: python tools/ci/vcpkg_cache.py
+
+      - name: Restore the vcpkg cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ steps.vcpkg.outputs.dir }}
+          key: ${{ steps.vcpkg.outputs.key }}
+          restore-keys: |
+            ${{ steps.vcpkg.outputs.deps }}
+            ${{ steps.vcpkg.outputs.any }}
+
+      - name: Build with the sanitizers
+        run: python tools/build.py --usd-install "$USD_INSTALL" --without-rtx --sanitize
+
+      # Instrumented code is about twice as slow: three times the usual limit for one program.
+      - name: Test
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' ctest --test-dir build --verbose --timeout 2700
+
+      - name: Upload vcpkg's logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vcpkg-logs-sanitize
+          path: |
+            external/vcpkg/buildtrees/**/*.log
+            build/vcpkg-manifest-install.log
+          if-no-files-found: ignore

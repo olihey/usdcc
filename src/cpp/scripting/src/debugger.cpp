@@ -59,6 +59,9 @@ int listen(PythonRuntime& python, std::string* error) {
         }
         USDCC_LOG_WARNING("usdcc.debug", "A debugger can't attach: {}", why);
         if (error) *error = why;
+    } catch (std::exception& other) {  // listen() returned something that isn't a port
+        USDCC_LOG_WARNING("usdcc.debug", "A debugger can't attach: {}", other.what());
+        if (error) *error = other.what();
     }
 #endif
     return 0;

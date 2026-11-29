@@ -140,7 +140,7 @@ public:
         py::gil_scoped_acquire gil;
         try {
             m_renderer->object.attr("cancel")(m_task->object);
-        } catch (py::error_already_set& error) {
+        } catch (std::exception& error) {
             logPythonError(error);
         }
     }
@@ -173,7 +173,7 @@ public:
         try {
             const py::object problem = m_instance->object.attr("setup_problem")();
             return problem.is_none() ? std::string() : std::string(py::str(problem));
-        } catch (py::error_already_set& error) {
+        } catch (std::exception& error) {
             logPythonError(error);
             return "Its setup_problem() raised";
         }
@@ -224,7 +224,7 @@ public:
         try {
             taskObject = std::make_shared<PythonObject>(py::cast(PythonTask(state)));
             m_instance->object.attr("start")(taskObject->object);
-        } catch (py::error_already_set& error) {
+        } catch (std::exception& error) {
             logPythonError(error);
             if (!state->ended) {
                 state->ended = true;

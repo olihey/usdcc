@@ -272,6 +272,14 @@ published like OpenUSD.
   generator's CMake files name the build machine's libclang and Qt folders, but only as
   information; it runs from its own folder.
 
+### 4.2 Workflow `sanitize.yml`
+
+The linux job's steps on `ubuntu-24.04` x64, with `tools/build.py --sanitize` and the tests
+under AddressSanitizer and UndefinedBehaviorSanitizer ([STABILITY.md](STABILITY.md) §2.1).
+For each push to `master`, by hand, and for a pull request that changes the sanitizer setup
+(the workflow, `UsdccSanitizers.cmake`, `tests/test_harness.cpp`). It reads the linux job's
+vcpkg cache and saves none. Not one of `master`'s required checks.
+
 ## 5. Phases
 
 1. **OpenUSD asset.** `deps/usd.json`, the patch, `tools/ci/usd_asset.py`,

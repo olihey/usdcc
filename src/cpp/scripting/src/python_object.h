@@ -30,12 +30,27 @@ struct PythonObject {
     PythonObject& operator=(const PythonObject&) = delete;
 };
 
-// Logs it like any uncaught Python exception (usdcc.log's excepthook:
-// python.exception, with the traceback). Needs the GIL.
-inline void logPythonError(pybind11::error_already_set& error) {
+// What a call into Python threw, logged: for `catch (std::exception& error)` around one. Needs
+// the GIL.
+//
+// A Python exception (py::error_already_set) is logged like any uncaught one (usdcc.log's
+// excepthook: python.exception, with the traceback). Anything else is pybind11's own, most
+// often py::cast_error: the Python code returned without raising, but not what C++ asked for
+// (an `applies` callback that returns a str where a bool is needed). That one is not an
+// error_already_set, so a handler that only catches error_already_set lets it through, into
+// Qt's event loop, which ends the app. Catch std::exception.
+inline void logPythonError(std::exception& error) {
+    auto* raised = dynamic_cast<pybind11::error_already_set*>(&error);
+    if (!raised) {
+        USDCC_LOG_ERROR("python.exception", "Python code returned something unusable: {}", error.what());
+        return;
+    }
     try {
-        pybind11::module_::import("sys").attr("excepthook")(error.type(), error.value(), error.trace());
-    } catch (pybind11::error_already_set& hookError) {
+        // An exception raised before any code ran (a SyntaxError) has no traceback, and
+        // pybind11 refuses to pass a null handle.
+        const auto orNone = [](const pybind11::object& object) -> pybind11::object { return object ? object : pybind11::none(); };
+        pybind11::module_::import("sys").attr("excepthook")(orNone(raised->type()), orNone(raised->value()), orNone(raised->trace()));
+    } catch (std::exception& hookError) {
         USDCC_LOG_ERROR("python.exception", "{} (and the excepthook failed: {})", error.what(), hookError.what());
     }
 }

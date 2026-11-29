@@ -995,7 +995,12 @@ void RenderSettingsViewPanel::buildRendererForm() {
         case Type::Bool: {
             auto* box = new QCheckBox(row);
             connect(box, &QCheckBox::toggled, this, [setValue](bool on) { setValue(VtValue(on)); });
-            show = [box](const VtValue& v) { box->setChecked(VtValue::Cast<bool>(v).IsHolding<bool>() && VtValue::Cast<bool>(v).UncheckedGet<bool>()); };
+            // Named, not read from the temporary: UncheckedGet() on a temporary VtValue moves
+            // the value out by swapping it with a bool it never set (found by UBSan).
+            show = [box](const VtValue& v) {
+                const VtValue cast = VtValue::Cast<bool>(v);
+                box->setChecked(cast.IsHolding<bool>() && cast.UncheckedGet<bool>());
+            };
             rowLayout->addWidget(box);
             break;
         }

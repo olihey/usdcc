@@ -1,8 +1,8 @@
 # Stability
 
 A plan for making usdcc more stable, from a survey of the tests, the CI and the crash
-history (November 2026). **Nothing here is built yet.** Each phase is its own PR; §2 is
-the first.
+history (November 2026). Each phase is its own PR. **Phase 1 (§2) is built**; the rest is
+a plan.
 
 ## 1. Where things stand
 
@@ -23,65 +23,89 @@ headers are included by a test. What is missing is everything around the tests.
   - the real app's startup and shutdown: `src/cpp/app/main.cpp` (1,986 lines) has no
     tests, and `tools/ci/smoke_test.py` runs only in `release.yml`;
   - malformed input files.
-- **Four suspected bugs**, found by reading the code and not yet reproduced:
-  1. `core::Signal::operator()` copies the callback list and calls every entry, so a
-     listener an earlier callback destroyed is still called
-     (`src/cpp/core/include/usdcc/core/signal.h`). 178 uses, no test of its own.
-  2. Python callbacks call `.cast<bool>()` inside a `try` that catches only
-     `py::error_already_set` (`src/cpp/scripting/src/app_module.cpp`,
-     `scripted_view_panel.cpp`, `scripted_primvar_view.cpp`). A plugin whose `applies=`
-     returns a str throws `py::cast_error` through Qt's event loop, which ends the app.
-     `scripted_tool.cpp` already catches it.
-  3. The app does not drop queued Python calls before Python ends. `usdcc_node` does
-     (`removePostedEvents` in `src/cpp/node/main.cpp`); `src/cpp/app/main.cpp` does not.
-  4. A worker lambda in `src/cpp/scripting/src/session_controller.cpp` (`runOffThread`)
-     has no try/catch, and an exception leaving a `QThread` is `std::terminate`.
+- **Four bugs**, found by reading the code. Phase 1 fixed them (§2.2); three were
+  reproduced first, and are as real as they looked:
+  1. `core::Signal::operator()` copied the callback list and called every entry, so a
+     listener that an earlier callback destroyed was still called. 178 uses, no test of
+     its own. *Reproduced: a segfault.*
+  2. Callbacks into Python caught only `py::error_already_set`. A callback that returns
+     without raising, but not what C++ asked for, fails in pybind11's conversion with
+     `py::cast_error`, which is not one, and went on into Qt's event loop, ending the
+     app. *Reproduced, with a correction:* `usdcc.app`'s own wrappers make a plugin's
+     answer a `bool` before C++ sees it, so a plugin using the public API couldn't cause
+     it. Code that reaches the native module directly could.
+  3. The app didn't drop queued Python calls before Python ended, as `usdcc_node` does.
+     *Reproduced: a script that leaves a `QTimer.singleShot(0, ...)` behind when it quits
+     the app crashed it at exit, three times out of three.*
+  4. The session loader's thread had no try/catch, and an exception leaving a `QThread`
+     is `std::terminate`. *Not reproduced:* nothing in the tests makes opening a stage
+     throw.
 
 Where crashes have come from so far, by commit history: the Hydra/GL viewport (5), the
 Python boundary (4), Peers lifetimes (4, all in tests), Qt and the platform (3), then
 the USDA panel, undo, remote assets and native plugins (2 each).
 
-## 2. Phase 1: sanitizers, and the four bugs
+## 2. Phase 1: sanitizers, and the four bugs (built)
 
 ### 2.1 A sanitizer build
 
-- `cmake/modules/UsdccSanitizers.cmake`: a cache option `USDCC_SANITIZE` (empty, or
-  `address;undefined`) for usdcc's targets and tests. OpenUSD and Qt stay as built.
-  GCC and Clang first; MSVC's `/fsanitize=address` later.
-- `tools/build.py --sanitize` passes it on.
-- The tests' environment (`tests/CMakeLists.txt`, where `QT_QPA_PLATFORM=offscreen` is
-  set): `ASAN_OPTIONS=detect_leaks=0:detect_container_overflow=0`, as OpenUSD passes
-  `std::vector` across the boundary uninstrumented and leaks are a later step, and
-  `UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1`.
-- CI: a `sanitize` job in `build.yml`, `ubuntu-24.04` x64 only, on pushes to master and
-  on dispatch. Not a required check until it has stayed green for a while.
-- What it finds in usdcc's code is fixed if small, and otherwise listed in
-  `tests/sanitizer_suppressions.txt` with a reason, so the job starts green.
+`-DUSDCC_SANITIZE=address;undefined` (`cmake/modules/UsdccSanitizers.cmake`), or
+`python tools/build.py --sanitize`, builds everything this tree compiles with
+AddressSanitizer and UndefinedBehaviorSanitizer: the libraries, the app, the plugins and
+the tests. OpenUSD, Qt, Python and vcpkg's packages stay as they were built, so a bug
+inside them shows only where usdcc's code touches the memory. GCC and Clang; MSVC's
+`/fsanitize=address` is for later.
 
-### 2.2 The four bugs, each with a test
+```
+cmake -S . -B out/sanitize ... "-DUSDCC_SANITIZE=address;undefined"   # a folder of its own
+cmake --build out/sanitize --parallel
+ctest --test-dir out/sanitize --output-on-failure
+```
+
+- UBSan without its `vptr` check, which compares type information across libraries and
+  reports objects that are what they say they are (`usdcc_core` hides its symbols, and
+  OpenUSD's and Qt's classes aren't instrumented). A finding ends the program
+  (`-fno-sanitize-recover`), so a test can't print one and pass.
+- The test programs set the sanitizers' options themselves (`tests/test_harness.cpp`),
+  so running one by hand is the same as under CTest:
+  `detect_container_overflow=0` (a `std::vector` that OpenUSD or Qt filled has none of
+  the marks instrumented code expects), `detect_leaks=0` (a later step) and
+  `abort_on_error=1`. `ASAN_OPTIONS` and `UBSAN_OPTIONS` add to them.
+- One test is skipped in such a build, and says so: `python_standalone_module` loads
+  usdcc's module into a plain python, which has no sanitizer runtime.
+- CI: the workflow `sanitize.yml`, on `ubuntu-24.04` x64 with GCC: for each push to
+  master, by hand, and for a pull request that changes the sanitizer setup. Not a
+  required check until it has stayed green for a while. **It hasn't run yet**: on Linux
+  this is untried.
+
+*As found on macOS (Apple Silicon, AppleClang), the first time:* the whole build took
+about 4.5 minutes with 6 jobs, and the test programs ran from as fast as usual to a
+quarter slower (the libraries doing most of the work aren't instrumented). ASan had no
+finding in the 16 test programs. UBSan had
+one: the Render Settings panel read a `bool` out of a temporary `VtValue`, which OpenUSD
+does by swapping it with a `bool` it never set. Fixed in the panel.
+
+### 2.2 The four bugs
 
 | Bug | Fix | Test |
 |---|---|---|
-| Signal | Keep the list alive while firing; skip an entry that was disconnected | `tests/signal_test.cpp`: a callback destroys another listener, destroys the signal, connects during a fire |
-| Python boundary | One helper that takes the GIL and catches `error_already_set`, `cast_error` and `std::exception`, used at every callback site | `usdcc_python_tests`: `applies` returns a str, returns a list, raises |
-| Queued Python calls | `removePostedEvents(nullptr, QEvent::MetaCall)` after `plugins.deactivate()` in the app | Covered by the smoke test of §4 |
-| Worker thread | Catch in the lambda and carry the error back, as `stage_opener.cpp` does | With the session tests |
+| Signal | The list is kept alive while firing, and an entry disconnected during the firing is skipped | `tests/signal_test.cpp`: a callback destroys another listener, destroys the signal, disconnects itself, connects another. The first crashes without the fix |
+| Python boundary | `logPythonError()` (`scripting/src/python_object.h`) takes any `std::exception`, and the handlers around calls into Python catch that. Plugin reload's last step is guarded too: thrown out of, it left reloading switched off | `plugin_callback_returning_the_wrong_type_is_logged`: aborts without the fix |
+| Queued Python calls | `removePostedEvents(nullptr, QEvent::MetaCall)` after `plugins.deactivate()` in the app | None yet: checked by hand, with a script. The smoke test of §4 is where it belongs |
+| Session loader | Opening catches on either thread, as `stage_opener.cpp` does | None |
 
 ### 2.3 A last net
 
-- `QApplication::notify` overridden in the app: an exception leaving a slot is logged
-  and shown as a toast, and the app keeps running.
-- `std::set_terminate`: log, and flush the log's sinks, as `tf_diagnostic_bridge.cpp`
-  does for a `TF_FATAL_ERROR` ([LOGGING.md](LOGGING.md)).
-
-### 2.4 Checking it
-
-- The normal build and the whole suite stay green.
-- A second build folder with `-DUSDCC_SANITIZE=address;undefined` runs the whole suite;
-  every report is fixed or suppressed with a reason.
-- Each new test fails without its fix.
-- By hand: a prim menu action whose `applies` returns `"yes"`, then a right-click on a
-  prim. The app logs an error and stays up.
+- `usdcc::ui::deliverGuarded()` (`ui/event_guard.h`), around `QApplication::notify` in
+  the app: an exception leaving an event handler or a slot is logged with the event's
+  type and shown as a toast (one every 10 s at most), and the app keeps running. What
+  the handler was doing stays half done; the toast says so. The test programs use a
+  plain `QApplication`, so an exception in a test still fails it.
+- `usdcc::core::installTerminateLog()` (`core/terminate_log.h`): `std::terminate` writes
+  a Fatal record naming the exception, which flushes the log's sinks
+  ([LOGGING.md](LOGGING.md)), then goes on to abort.
+- Tests: `tests/exception_nets_test.cpp`. The terminate handler itself isn't run by a
+  test, only what it logs.
 
 ## 3. Phase 2: crash reports from the field
 
@@ -139,8 +163,5 @@ the USDA panel, undo, remote assets and native plugins (2 each).
 
 ## 7. Not known yet
 
-- The four bugs of §1 come from reading the code. Their tests are what will confirm
-  them.
-- Whether ASan runs cleanly against the prebuilt OpenUSD, TBB and the embedded Python.
-  Linux with GCC is the likeliest to work, so it goes first.
-- How long the sanitizer job takes on CI.
+- Whether the sanitizer build works on Linux with GCC as it does on macOS, and how long
+  its job takes on CI: `sanitize.yml` hasn't run.

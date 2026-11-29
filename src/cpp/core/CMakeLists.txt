@@ -16,6 +16,7 @@ add_library(usdcc_core SHARED
     include/usdcc/core/native_stream_capture.h
     include/usdcc/core/settings.h
     include/usdcc/core/signal.h
+    include/usdcc/core/terminate_log.h
     include/usdcc/core/toast.h
     include/usdcc/core/version.h
     src/build_features.cpp
@@ -26,6 +27,7 @@ add_library(usdcc_core SHARED
     src/mouse_binding.cpp
     src/native_stream_capture.cpp
     src/settings.cpp
+    src/terminate_log.cpp
 )
 # version.cpp, generated at build time (cmake/modules/UsdccVersion.cmake).
 usdcc_add_version_source(usdcc_core)
