@@ -104,7 +104,7 @@ take them for a `bool`.
 | `Shortcuts/file.openStage`, `file.openStageWithOptions` | Shortcut | `Ctrl+O`, `Ctrl+Shift+O` | `main.cpp`: File > Open Stage... and Open Stage with Options... ([WORKSPACES.md](WORKSPACES.md) §8) |
 | `Shortcuts/file.saveStage` | Shortcut | `Ctrl+S` | `bindSaveStageShortcut()` (`main.cpp`): the only open stage saved, else a question which one; the Layers panel and Script Editor keep their own while focused ([LAYER_EDITOR.md](LAYER_EDITOR.md) §5) |
 | `Shortcuts/workspace.<id>` | Shortcut | none | `WorkspaceController`: switch to that workspace, one per workspace found ([WORKSPACES.md](WORKSPACES.md) §6) |
-| `Shortcuts/viewport.showAllGizmos` | Shortcut | `G` | `HydraViewportWindow`: held down in a viewport, every light and camera gizmo shows ([VIEWPORT_LIGHTS.md](VIEWPORT_LIGHTS.md) §5) |
+| `Shortcuts/viewport.showAllGizmos` | Shortcut | `G` | `HydraViewportWindow`: held down in a viewport, every light and camera gizmo shows in every viewport ([VIEWPORT_LIGHTS.md](VIEWPORT_LIGHTS.md) §5) |
 | `Shortcuts/viewport.toggleHud` | Shortcut | none | `ViewportViewPanel::addToggleHudAction()`: the active viewport's HUD on or off |
 | `Navigation/scheme` | Choice: usdcc, Maya, Blender, 3ds Max, Custom | usdcc | `navigation.cpp`: which mouse drags orbit, pan and zoom in every view ([NAVIGATION.md](NAVIGATION.md) §3). A preset writes the five bindings below; changing one makes it Custom |
 | `Navigation/view3d.orbit`, `view3d.pan`, `view3d.zoom`, `editor2d.pan`, `editor2d.zoom` | MouseBinding | Alt+Left, Middle, Alt+Right, Middle, Alt+Right | `navigation.cpp`: the bindings in use, for 3D views and for 2D editors. The left button needs Alt, the right one a key |

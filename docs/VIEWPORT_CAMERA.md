@@ -368,7 +368,7 @@ front. Fit to View frames a selected camera by half a metre each way round it
 selected) or On, the default. As the lights' ([VIEWPORT_LIGHTS.md](VIEWPORT_LIGHTS.md) §5):
 `DisplayOptions::cameraGizmos`, a per-viewport override saved in sessions as
 `"cameraGizmos"`, and Settings > Viewport > Display (`Viewport/cameraGizmos`). Holding G
-in a viewport shows them all, the lights too, until it's let go
+in a viewport shows them all in every viewport, the lights too, until it's let go
 ([VIEWPORT_LIGHTS.md](VIEWPORT_LIGHTS.md) §5).
 
 **How it's built**: `camera_gizmos.h` (`usdcc_usd_ui`, no Qt, no GL) has `describeCamera()` /

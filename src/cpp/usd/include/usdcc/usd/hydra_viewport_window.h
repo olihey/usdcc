@@ -324,9 +324,10 @@ public:
     // What a renderer that isn't Storm can draw of `shading`: Smooth Shaded only.
     static bool rendererDrawsShadingModes(const PXR_NS::TfToken& pluginId);
     DisplayOptions displayOptions() const { return m_display; }
-    // Whether kShowAllGizmosShortcutKey's key is held down in this viewport now: every light
-    // and camera gizmo shows, whatever displayOptions() says (docs/VIEWPORT_LIGHTS.md §5).
-    bool showsAllGizmos() const { return m_showAllGizmos; }
+    // Whether kShowAllGizmosShortcutKey's key is held down in a viewport now, this one or
+    // another: every light and camera gizmo shows in every viewport, whatever
+    // displayOptions() says (docs/VIEWPORT_LIGHTS.md §5).
+    bool showsAllGizmos() const;
     // Redraws when anything changed.
     void setDisplayOptions(const DisplayOptions& options);
 
@@ -623,8 +624,8 @@ private:
     std::unique_ptr<PhysicsOverlay> m_physicsOverlay;  // made when Show Colliders is first on
     std::unique_ptr<LightGizmos> m_lightGizmos;  // made when the lights are first drawn
     std::unique_ptr<CameraGizmos> m_cameraGizmos;  // and when the cameras are
-    // kShowAllGizmosShortcutKey's key is held down: every light and camera gizmo shows.
-    bool m_showAllGizmos = false;
+    // kShowAllGizmosShortcutKey's key held down in this viewport (on) or let go of (off): one
+    // hold for every viewport, redrawn; off does nothing unless this viewport holds it.
     void setShowAllGizmos(bool on);
     std::weak_ptr<const Stage> m_overlayStage;
     struct ColorBy;
