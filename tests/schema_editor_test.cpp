@@ -243,6 +243,9 @@ USDCC_TEST(schema_editor) {
               "the panel's editor follows the form's Save");
         view->stopEditing();
     }
+    // Closed, as when done with it: the panel watches schema.usda, and on Windows a watched
+    // file's folder can't be removed, which Delete Library below does.
+    usdaPanel.reset();
 
     // Generate: off the UI thread, then the library waits for a restart.
     generatedOk = false;
