@@ -318,8 +318,10 @@ USDCC_TEST(viewport_lights_gizmos) {
     CHECK(find(selected, "/Bulb") && !find(selected, "/Bulb")->selected, "not the others");
     const LightGizmo* selectedDome = find(selected, "/Dome");
     CHECK(dome && selectedDome && selectedDome->geometry.lines.size() > dome->geometry.lines.size() &&
-              GfIsClose(reach(*selectedDome, GfVec3d(0)), 50.0, 1e-9),
-          "a selected dome shows its guide radius");
+              GfIsClose(reach(*selectedDome, GfVec3d(0)), 50.0, 1e-9) &&
+              std::all_of(selectedDome->geometry.lines.begin(), selectedDome->geometry.lines.end(),
+                          [](const auto& l) { return l.a[1] > -1e-9 && l.b[1] > -1e-9; }),
+          "a selected dome shows its guide radius, as half a dome too");
 
     // On a light background the lines are dark.
     view.selection.clear();

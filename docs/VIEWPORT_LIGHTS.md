@@ -22,7 +22,7 @@ is and however far, turned as the light is turned.
 | `DiskLight` | A circle in XY, a cross through its middle, an arrow along -Z | `inputs:radius` |
 | `RectLight` | A rectangle in XY with its diagonals, an arrow along -Z, and a tick on its +Y edge: the top of its texture | `inputs:width`, `inputs:height` |
 | `CylinderLight` | Along X: a circle at each end and four lines between them. With `treatAsLine`, or no radius: one line | `inputs:length`, `inputs:radius`, `treatAsLine` |
-| `DomeLight`, `DomeLight_1` | Symbol at its origin: half a dome (its rim and two arcs over the top) with a tick out along its pole, so turning the dome shows. The pole is the light's Y; `DomeLight_1`'s `poleAxis` makes it the stage's up axis (`scene`), Y or Z. Selected, it also shows the sphere of its `guideRadius` | `guideRadius`, `poleAxis` |
+| `DomeLight`, `DomeLight_1` | Symbol at its origin: half a dome (its rim and two arcs over the top) with a tick out along its pole, so turning the dome shows. The pole is the light's Y; `DomeLight_1`'s `poleAxis` makes it the stage's up axis (`scene`), Y or Z. Selected, it also shows a half dome of its `guideRadius` | `guideRadius`, `poleAxis` |
 | `PortalLight` | A rectangle within a rectangle, an arrow along -Z | `inputs:width`, `inputs:height` |
 | `GeometryLight`, `PluginLight`, any other prim with `UsdLuxLightAPI` that isn't geometry | The point symbol | |
 | A mesh or volume with `MeshLightAPI` / `VolumeLightAPI` | Nothing: Hydra draws the mesh or volume itself | |

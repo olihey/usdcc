@@ -69,7 +69,7 @@ struct LightDesc {
     double angle = 0.0;   // Distant: the angle it's seen under, in degrees
     std::optional<LightCone> cone;  // narrower than 90 degrees
     PXR_NS::GfVec3d pole{0.0, 1.0, 0.0};  // Dome: its pole, in the light's own frame
-    double guideRadius = 0.0;             // Dome
+    double guideRadius = 0.0;             // Dome: drawn while it's selected
     bool operator==(const LightDesc&) const = default;
 };
 

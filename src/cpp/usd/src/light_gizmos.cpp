@@ -392,12 +392,14 @@ std::vector<LightGizmo> buildLightGizmos(const std::vector<LightDesc>& lights, c
         const double symbol = view.symbolPixels * view.worldPerPixel(frame.origin);
         if (isSymbol(light.shape)) {
             for (const auto& [a, b] : symbolLines(light, frame, symbol, right, up).segments) add(a, b);
-            // A selected dome also shows the sphere its guide radius asks for.
+            // A selected dome also shows its guide radius, as the symbol is: half a dome,
+            // its rim and two arcs over its pole, in the light's own frame.
             if (light.shape == LightShape::Dome && gizmo.selected && light.guideRadius > 0.0) {
                 Lines guide;
-                guide.circle(GfVec3d(0.0), kX, kY, light.guideRadius, 64);
-                guide.circle(GfVec3d(0.0), kY, kZ, light.guideRadius, 64);
-                guide.circle(GfVec3d(0.0), kZ, kX, light.guideRadius, 64);
+                const GfVec3d across = GfCross(light.pole, kX);
+                guide.circle(GfVec3d(0.0), kX, across, light.guideRadius, 64);
+                guide.arc(GfVec3d(0.0), kX, light.pole, light.guideRadius, 0.0, kPi, 32);
+                guide.arc(GfVec3d(0.0), across, light.pole, light.guideRadius, 0.0, kPi, 32);
                 for (const auto& [a, b] : guide.segments) add(light.toWorld.Transform(a), light.toWorld.Transform(b));
             }
         } else {
