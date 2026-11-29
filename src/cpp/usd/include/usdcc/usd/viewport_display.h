@@ -30,6 +30,7 @@ inline constexpr const char* kViewportShowProxyKey = "Viewport/showProxy";
 inline constexpr const char* kViewportShowRenderKey = "Viewport/showRender";
 inline constexpr const char* kViewportCullBackfacesKey = "Viewport/cullBackfaces";
 inline constexpr const char* kViewportShowCollidersKey = "Viewport/showColliders";
+inline constexpr const char* kViewportShowLightsKey = "Viewport/showLights";
 inline constexpr const char* kViewportSceneLightsKey = "Viewport/sceneLights";
 inline constexpr const char* kViewportCameraLightKey = "Viewport/cameraLight";
 inline constexpr const char* kViewportDomeLightKey = "Viewport/domeLight";
@@ -138,6 +139,7 @@ struct ViewportDisplayOverrides {
     std::optional<bool> hudToolReadout;
     std::optional<bool> hudRollover;
     std::optional<bool> showColliders;
+    std::optional<bool> showLights;
     std::optional<std::string> resolution;  // "fill", "renderSettings" or "WxH"
     std::optional<double> gateMaskOpacity;
     std::optional<bool> safeAction;
@@ -162,6 +164,7 @@ struct ViewportDisplayOverrides {
     //  "showGuides", "showProxy", "showRender", "sceneMaterials", "cullBackfaces",
     //  "domeLightTextures", "sceneLights", "cameraLight", "domeLight", "hud", "hudCamera",
     //  "hudAxes", "hudStats", "hudPerformance", "hudToolReadout", "hudRollover", "showColliders",
+    //  "showLights",
     //  "colorView": the OCIO view's name, "resolution": "fill"/"renderSettings"/"WxH",
     //  "gateMaskOpacity": 0-1, "safeAction", "safeTitle", "safeCenter": bools,
     //  "safeActionPercent", "safeTitlePercent": 1-100, "safeAspect": 0 or more,

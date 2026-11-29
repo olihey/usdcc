@@ -316,7 +316,8 @@ USDCC_TEST(viewport_draw_settings) {
     for (const char* key : {usdcc::usd::kViewportComplexityKey, usdcc::usd::kViewportShowGuidesKey,
                             usdcc::usd::kViewportShowProxyKey, usdcc::usd::kViewportShowRenderKey,
                             usdcc::usd::kViewportCullBackfacesKey, usdcc::usd::kViewportSceneLightsKey,
-                            usdcc::usd::kViewportCameraLightKey, usdcc::usd::kViewportDomeLightKey}) {
+                            usdcc::usd::kViewportCameraLightKey, usdcc::usd::kViewportDomeLightKey,
+                            usdcc::usd::kViewportShowLightsKey}) {
         CHECK(settings.contains(key) && usdcc::usd::isViewportDisplayKey(key), "%s is a viewport setting", key);
     }
     CHECK(!settings.contains("Viewport/shading") && !settings.contains("Viewport/sceneMaterials") &&
@@ -333,6 +334,7 @@ USDCC_TEST(viewport_draw_settings) {
               !builtIn.cullBackfaces && builtIn.domeLightTextures && builtIn.sceneLights && builtIn.cameraLight &&
               !builtIn.domeLight,
           "usdview's defaults: smooth, low, proxy only, materials, scene and camera lights");
+    CHECK(builtIn.showLights, "the lights' gizmos are drawn unless switched off");
 
     settings.setValue(usdcc::usd::kViewportComplexityKey, std::string("Very High"));
     settings.setValue(usdcc::usd::kViewportShowRenderKey, true);
@@ -340,9 +342,10 @@ USDCC_TEST(viewport_draw_settings) {
     settings.setValue(usdcc::usd::kViewportCullBackfacesKey, true);
     settings.setValue(usdcc::usd::kViewportCameraLightKey, false);
     settings.setValue(usdcc::usd::kViewportDomeLightKey, true);
+    settings.setValue(usdcc::usd::kViewportShowLightsKey, false);
     const auto set = usdcc::usd::defaultViewportDisplay();
     CHECK(set.complexity == usdcc::usd::Complexity::VeryHigh && set.showRender && !set.showProxy && set.cullBackfaces &&
-              !set.cameraLight && set.domeLight,
+              !set.cameraLight && set.domeLight && !set.showLights,
           "the defaults follow their settings");
 }
 
@@ -367,10 +370,12 @@ USDCC_TEST(viewport_draw_overrides_json) {
     overrides.showGuides = true;
     overrides.sceneMaterials = false;
     overrides.domeLight = true;
+    overrides.showLights = false;
     const QJsonObject json = overrides.toJson();
-    CHECK(json.size() == 5 && json.value("shading").toString() == "hiddenLine" &&
+    CHECK(json.size() == 6 && json.value("shading").toString() == "hiddenLine" &&
               json.value("complexity").toString() == "high" && json.value("showGuides").toBool() &&
-              !json.value("sceneMaterials").toBool(true) && json.value("domeLight").toBool(),
+              !json.value("sceneMaterials").toBool(true) && json.value("domeLight").toBool() &&
+              !json.value("showLights").toBool(true),
           "saved as named");
     CHECK(ViewportDisplayOverrides::fromJson(json) == overrides, "round trip");
     const ViewportDisplayOverrides bad = ViewportDisplayOverrides::fromJson(
@@ -378,7 +383,8 @@ USDCC_TEST(viewport_draw_overrides_json) {
     CHECK(bad.isEmpty(), "what doesn't fit is ignored");
     const auto applied = overrides.applyTo({});
     CHECK(applied.shading == usdcc::usd::ShadingMode::HiddenLine && applied.complexity == usdcc::usd::Complexity::High &&
-              applied.showGuides && !applied.sceneMaterials && applied.domeLight && applied.showProxy && applied.cameraLight,
+              applied.showGuides && !applied.sceneMaterials && applied.domeLight && applied.showProxy && applied.cameraLight &&
+              !applied.showLights,
           "applied over the defaults, the rest kept");
 }
 
@@ -467,11 +473,15 @@ USDCC_TEST(viewport_draw_panel) {
         QAction* dome = lights ? menuAction(*lights, "domeLightAction") : nullptr;
         QAction* scene = lights ? menuAction(*lights, "sceneLightsAction") : nullptr;
         QAction* camera = lights ? menuAction(*lights, "cameraLightAction") : nullptr;
-        CHECK(lights && lights->actions().size() == 3 && dome && !dome->isChecked() && scene && scene->isChecked() &&
-                  camera && camera->isChecked(),
-              "Lights: scene and camera on, dome off");
+        // The three lights of the frame, a separator, and the stage's lights drawn as gizmos.
+        QAction* gizmos = lights ? menuAction(*lights, "showLightsAction") : nullptr;
+        CHECK(lights && lights->actions().size() == 5 && dome && !dome->isChecked() && scene && scene->isChecked() &&
+                  camera && camera->isChecked() && gizmos && gizmos->isChecked(),
+              "Lights: scene and camera on, dome off, the gizmos on");
         if (dome) dome->trigger();
         CHECK(window->displayOptions().domeLight, "the dome light on here");
+        if (gizmos) gizmos->trigger();
+        CHECK(panel->displayOverrides().showLights == false && !window->displayOptions().showLights, "the gizmos off here");
 
         QAction* materials = menuAction(menu, "sceneMaterialsAction");
         QAction* cull = menuAction(menu, "cullBackfacesAction");
@@ -511,7 +521,8 @@ USDCC_TEST(viewport_draw_panel) {
     auto* resetDome = dialog->findChild<QToolButton*>("resetDomeLight");
     CHECK(shading && resetShading && render && resetRender && domeLight && resetDome &&
               dialog->findChild<QComboBox*>("displayComplexity") && dialog->findChild<QCheckBox*>("displaySceneMaterials") &&
-              dialog->findChild<QCheckBox*>("displayCullBackfaces") && dialog->findChild<QCheckBox*>("displayCameraLight"),
+              dialog->findChild<QCheckBox*>("displayCullBackfaces") && dialog->findChild<QCheckBox*>("displayCameraLight") &&
+              dialog->findChild<QCheckBox*>("displayShowLights") && dialog->findChild<QToolButton*>("resetShowLights"),
           "the dialog's draw rows");
     if (shading && resetShading && render && resetRender && domeLight && resetDome) {
         CHECK(shading->currentText() == "Hidden Line" && resetShading->isEnabled(), "the viewport's shading, overridden");

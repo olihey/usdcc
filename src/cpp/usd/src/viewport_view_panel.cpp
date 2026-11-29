@@ -13,6 +13,7 @@
 #include "usdcc/usd/hydra_viewport_window.h"
 #include "usdcc/usd/camera_framing.h"
 #include "usdcc/usd/layer_stack.h"
+#include "usdcc/usd/light_gizmos.h"
 #include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/prim_context_menu.h"
 #include "usdcc/usd/renderer_settings.h"
@@ -378,6 +379,8 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
               &Overrides::cameraLight, true);
     addSwitch(QObject::tr("Dome light"), "displayDomeLight", "resetDomeLight", &Options::domeLight, &Overrides::domeLight,
               true);
+    addSwitch(QObject::tr("Show light gizmos"), "displayShowLights", "resetShowLights", &Options::showLights,
+              &Overrides::showLights, true);
     // The HUD (docs/VIEWPORT_HUD.md).
     addSwitch(QObject::tr("Show HUD"), "displayHud", "resetHud", &Options::hud, &Overrides::hud, true);
     addSwitch(QObject::tr("HUD: camera and renderer"), "displayHudCamera", "resetHudCamera", &Options::hudCamera,
@@ -1168,6 +1171,13 @@ bool ViewportViewPanel::fitNow(const QString& what, bool quiet) {
         what == QLatin1String("stage") ? std::vector<PXR_NS::SdfPath>() : stageManager()->selectedPaths(stage);
     const PXR_NS::TfTokenVector purposes = viewportPurposes(displayOptions());
     std::optional<PXR_NS::GfRange3d> bounds = sceneBounds(stage->usdStage(), selection, stage->timeCode(), purposes);
+    // A selected light where the lights are drawn: its shape, or round its symbol, which
+    // sceneBounds() has nothing for (a distant or dome light has no extent).
+    if (!selection.empty() && displayOptions().showLights) {
+        if (const std::optional<PXR_NS::GfRange3d> lights = lightBounds(stage->usdStage(), selection, stage->timeCode(), purposes)) {
+            bounds = bounds ? PXR_NS::GfRange3d::GetUnion(*bounds, *lights) : *lights;
+        }
+    }
     // Quietly, a selection with no bounds fits the stage instead.
     if (!bounds && quiet && !selection.empty()) bounds = sceneBounds(stage->usdStage(), {}, stage->timeCode(), purposes);
     if (!bounds) {
@@ -2146,6 +2156,9 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
         addSwitch(lights, tr("Camera Light"), "cameraLightAction", &Options::cameraLight, &Overrides::cameraLight);
     cameraLight->setToolTip(tr("Storm only"));
     addSwitch(lights, tr("Dome Light"), "domeLightAction", &Options::domeLight, &Overrides::domeLight);
+    // Not a light of the frame: the stage's lights drawn as wireframes (docs/VIEWPORT_LIGHTS.md).
+    lights->addSeparator();
+    addSwitch(lights, tr("Light Gizmos"), "showLightsAction", &Options::showLights, &Overrides::showLights);
     addSwitch(menu, tr("Scene Materials"), "sceneMaterialsAction", &Options::sceneMaterials, &Overrides::sceneMaterials);
     addSwitch(menu, tr("Cull Backfaces"), "cullBackfacesAction", &Options::cullBackfaces, &Overrides::cullBackfaces);
     addSwitch(menu, tr("Show Colliders"), "showCollidersAction", &Options::showColliders, &Overrides::showColliders);

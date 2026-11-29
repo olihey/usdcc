@@ -82,6 +82,9 @@ blank `UsdImagingGLRenderParams`, and Fit to View's bounds hard-coded default + 
    - The **Material Editor's preview** keeps its own lighting (no default lights, its HDRIs,
      its stage's lights).
    - The 0.15 ambient stays.
+   - **Light Gizmos** is not a light of the frame: it draws the stage's lights as wireframes
+     built from their attributes, which a click can select ([VIEWPORT_LIGHTS.md](VIEWPORT_LIGHTS.md)).
+     On by default, whatever Scene Lights is.
 3. **Shading**, a curated list rather than usdview's nine:
 
    | usdcc | `drawMode` | Notes |
@@ -134,7 +137,7 @@ blank `UsdImagingGLRenderParams`, and Fit to View's bounds hard-coded default + 
 
 - **`HydraViewportWindow::DisplayOptions`** has `shading` (`ShadingMode`), `complexity`
   (`Complexity`), `showGuides` / `showProxy` / `showRender`, `sceneMaterials`,
-  `cullBackfaces`, `domeLightTextures`, `sceneLights`, `cameraLight`, `domeLight`.
+  `cullBackfaces`, `domeLightTextures`, `sceneLights`, `cameraLight`, `domeLight`, `showLights`.
 - **`viewport_render_params.h`**: `viewportRenderParams()` builds the
   `UsdImagingGLRenderParams` for the frame, picking and the overlay; `effectiveShading()`,
   `drawModeFor()`, `complexityValue()` and `viewportPurposes()` go with it.
@@ -161,7 +164,7 @@ blank `UsdImagingGLRenderParams`, and Fit to View's bounds hard-coded default + 
   Complexity            ▸  Low / Medium / High / Very High
   View Transform        ▸  Default (Un-tone-mapped) / Raw / ACES 1.0 - SDR Video / Un-tone-mapped
   Purposes              ▸  ☐ Guide  ☑ Proxy  ☐ Render
-  Lights                ▸  ☑ Scene Lights  ☑ Camera Light  ☐ Dome Light
+  Lights                ▸  ☑ Scene Lights  ☑ Camera Light  ☐ Dome Light  ─  ☑ Light Gizmos
   ☑ Scene Materials
   ☐ Cull Backfaces
   ☐ Show Colliders

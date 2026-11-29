@@ -11,6 +11,7 @@
 #include "usdcc/usd/share/live_layers.h"
 #include "usdcc/usd/share/presence.h"
 #include "usdcc/usd/orbit_camera.h"
+#include "usdcc/usd/light_gizmos.h"
 #include "usdcc/usd/physics_overlay.h"
 #include "usdcc/usd/scene_bounds.h"
 #include "usdcc/usd/stage_camera.h"
@@ -79,6 +80,12 @@ constexpr double kMinDistance = 0.01;
 constexpr double kHiddenLineDepthBias = 0.0005;
 // The gizmos' lines, in device pixels.
 constexpr float kGizmoLineWidth = 2.5f;
+// The lights (docs/VIEWPORT_LIGHTS.md), in UI pixels: their lines, half a symbol, and how
+// near a line a click still hits it. And how much of a light shows through what hides it.
+constexpr double kLightLineWidth = 1.5;
+constexpr double kLightSymbolSize = 28.0;
+constexpr double kLightPickTolerance = 5.0;
+constexpr float kLightGhostAlpha = 0.2f;
 
 // The grid's colours: light lines on a dark background, dark ones on a light one, so the
 // grid shows whatever the background color is. The axes take the gizmo's axis colours.
@@ -1369,7 +1376,21 @@ PXR_NS::SdfPath HydraViewportWindow::pickPrim(const PXR_NS::GfVec2d& ndcPos) {
         return {};
     }
     QOpenGLFramebufferObject::bindDefault();
-    if (!hit || results.empty()) {
+    const bool hitGeometry = hit && !results.empty();
+
+    // A light has no geometry for Hydra to hit: its lines are what a click is on
+    // (docs/VIEWPORT_LIGHTS.md). Geometry in front of them wins, as it hides them.
+    const PXR_NS::GfFrustum frustum = currentFrustum();
+    const PXR_NS::GfMatrix4d viewMatrix = frustum.ComputeViewMatrix();
+    LightView view;
+    const std::vector<LightGizmo> gizmos = lightGizmos(viewMatrix, frustum.ComputeProjectionMatrix(), view);
+    if (!gizmos.empty()) {
+        const double tolerance = kLightPickTolerance * uiScale() * pixelRatio;
+        if (const std::optional<LightHit> light = pickLight(gizmos, view, ndcPos, tolerance)) {
+            if (!hitGeometry || light->depth <= -viewMatrix.Transform(results.front().hitPoint)[2]) return light->path;
+        }
+    }
+    if (!hitGeometry) {
         return {};
     }
     return results.front().hitPrimPath;
@@ -1452,21 +1473,82 @@ void HydraViewportWindow::drawGrid(const PXR_NS::GfMatrix4d& viewMatrix, const P
         m_overlayRenderer->line(line.a, line.b, c);
     }
 
-    // Behind the stage's geometry: Hydra's composite left its depth in our framebuffer
-    // (HgiInterop writes it), so a depth test hides the grid where something is in
-    // front of it. The grid itself writes no depth, so its lines don't fight.
+    endOverlayBatch(projMatrix, 1.0f, true);
+}
+
+void HydraViewportWindow::endOverlayBatch(const PXR_NS::GfMatrix4d& projMatrix, float lineWidth, bool depthTested) {
     auto* gl = m_context->extraFunctions();
-    gl->glEnable(GL_DEPTH_TEST);
-    gl->glDepthFunc(GL_LEQUAL);
-    gl->glDepthMask(GL_FALSE);
+    if (depthTested) {
+        // Behind the stage's geometry: Hydra's composite left its depth in our framebuffer
+        // (HgiInterop writes it), so a depth test hides the lines where something is in
+        // front of them. They write no depth themselves, so they don't fight each other.
+        gl->glEnable(GL_DEPTH_TEST);
+        gl->glDepthFunc(GL_LEQUAL);
+        gl->glDepthMask(GL_FALSE);
+    } else {
+        gl->glDisable(GL_DEPTH_TEST);
+    }
     gl->glEnable(GL_BLEND);
     // The colors only: the frame stays opaque. With the lines' alpha in it, grabFrame()'s
     // image (premultiplied) came out with wrong colors where a line crosses something bright.
     gl->glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    m_overlayRenderer->end(projMatrix, m_framebuffer->size(), 1.0f);
+    m_overlayRenderer->end(projMatrix, m_framebuffer->size(), lineWidth);
     gl->glDisable(GL_BLEND);
-    gl->glDepthMask(GL_TRUE);
-    gl->glDepthFunc(GL_LESS);
+    if (depthTested) {
+        gl->glDepthMask(GL_TRUE);
+        gl->glDepthFunc(GL_LESS);
+    } else {
+        gl->glEnable(GL_DEPTH_TEST);
+    }
+}
+
+std::vector<LightGizmo> HydraViewportWindow::lightGizmos(const PXR_NS::GfMatrix4d& viewMatrix,
+                                                         const PXR_NS::GfMatrix4d& projMatrix, LightView& view) {
+    if (m_previewMode || !m_display.showLights || !m_stage) {
+        m_lightGizmos.reset();  // it watches the stage: not kept while nothing is drawn
+        return {};
+    }
+    if (!m_lightGizmos) m_lightGizmos = std::make_unique<LightGizmos>();
+    const std::vector<LightDesc>& lights = m_lightGizmos->lights(m_stage, m_time, viewportPurposes(m_display));
+    if (lights.empty()) return {};
+
+    const double pixels = uiScale() * devicePixelRatio();  // a UI pixel in the framebuffer's
+    view.viewMatrix = viewMatrix;
+    view.projMatrix = projMatrix;
+    view.viewport = PXR_NS::GfVec2d(std::max(1.0, width() * devicePixelRatio()), std::max(1.0, height() * devicePixelRatio()));
+    view.symbolPixels = kLightSymbolSize * pixels;
+    view.selectionColor = PXR_NS::GfVec4f(m_display.selectionColor.redF(), m_display.selectionColor.greenF(),
+                                          m_display.selectionColor.blueF(), 1.0f);
+    view.background = PXR_NS::GfVec3f(m_display.background.redF(), m_display.background.greenF(), m_display.background.blueF());
+    view.selection = m_selectedPaths;
+    return buildLightGizmos(lights, view);
+}
+
+void HydraViewportWindow::drawLights(const PXR_NS::GfMatrix4d& viewMatrix, const PXR_NS::GfMatrix4d& projMatrix) {
+    if (!m_overlayRenderer || !m_framebuffer) return;
+    LightView view;
+    const std::vector<LightGizmo> gizmos = lightGizmos(viewMatrix, projMatrix, view);
+    if (gizmos.empty()) return;
+    const float lineWidth = static_cast<float>(kLightLineWidth * uiScale() * devicePixelRatio());
+
+    // Each pass: the lights that are selected, or those that aren't, their alpha times `alpha`.
+    const auto batch = [&](bool selected, float alpha) {
+        m_overlayRenderer->begin(viewMatrix);
+        for (const LightGizmo& gizmo : gizmos) {
+            if (gizmo.selected != selected) continue;
+            for (const auto& line : gizmo.geometry.lines) {
+                const PXR_NS::GfVec4f color(line.color[0], line.color[1], line.color[2], line.color[3] * alpha);
+                m_overlayRenderer->line(line.a, line.b, color);
+            }
+        }
+    };
+    batch(false, 1.0f);
+    endOverlayBatch(projMatrix, lineWidth, true);
+    // Faintly through whatever hides them: a light inside a lamp or behind a wall is still found.
+    batch(false, kLightGhostAlpha);
+    endOverlayBatch(projMatrix, lineWidth, false);
+    batch(true, 1.0f);
+    endOverlayBatch(projMatrix, lineWidth * 1.5f, false);
 }
 
 void HydraViewportWindow::drawGizmo(const usdcc::tools::GizmoGeometry& geo, const PXR_NS::GfMatrix4d& viewMatrix,
@@ -1481,13 +1563,7 @@ void HydraViewportWindow::drawGizmo(const usdcc::tools::GizmoGeometry& geo, cons
 
     // Over everything, the scene's geometry included: the lines first, then the triangles.
     // Blended as the grid is, for an overlay's see-through fills; the tools' colours are opaque.
-    auto* gl = m_context->extraFunctions();
-    gl->glDisable(GL_DEPTH_TEST);
-    gl->glEnable(GL_BLEND);
-    gl->glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    m_overlayRenderer->end(projMatrix, m_framebuffer->size(), kGizmoLineWidth);
-    gl->glDisable(GL_BLEND);
-    gl->glEnable(GL_DEPTH_TEST);
+    endOverlayBatch(projMatrix, kGizmoLineWidth, false);
 }
 
 void HydraViewportWindow::setOverlayStage(const std::shared_ptr<const Stage>& stage) {
@@ -1810,6 +1886,7 @@ void HydraViewportWindow::renderNow() {
 
     if (!m_previewMode) {
         drawGrid(toolCtx.viewMatrix, toolCtx.projMatrix);
+        drawLights(toolCtx.viewMatrix, toolCtx.projMatrix);
         drawSelectionOverlay(toolCtx, w, h);
         if (m_display.showColliders) {
             if (!m_physicsOverlay) m_physicsOverlay = std::make_unique<PhysicsOverlay>();
