@@ -120,6 +120,7 @@ take them for a `bool`.
 | `Viewport/showGuides`, `showProxy`, `showRender` | Bool | off, on, off | `ViewportViewPanel`: which purposes the viewport draws, picks and frames |
 | `Viewport/cullBackfaces` | Bool | off | `ViewportViewPanel`: leave out the back of faces, except double-sided ones |
 | `Viewport/sceneLights`, `cameraLight`, `domeLight` | Bool | on, on, off | `ViewportViewPanel`: the stage's own lights, a light at the camera, Hydra's default dome light |
+| `Viewport/showLights` | Bool | on | `ViewportViewPanel`: the stage's lights drawn as wireframes a click can select ([VIEWPORT_LIGHTS.md](VIEWPORT_LIGHTS.md)) |
 | `Viewport/hud` | Bool | on | `ViewportViewPanel`: the heads-up display over the viewport ([VIEWPORT_HUD.md](VIEWPORT_HUD.md)); a viewport can override it, and each part below |
 | `Viewport/hudCamera`, `hudAxes`, `hudStats`, `hudPerformance`, `hudToolReadout`, `hudRollover` | Bool | on, on, off, off, on, off | `ViewportViewPanel`: the HUD's labels, axis triad, scene counts, frame time, drag readout and prim under the cursor |
 | `Color/config` | String, next start | `ocio://default` | `color_management.cpp`: the OCIO config, a file or a built-in URI; the `OCIO` environment variable wins. Its description says what's in use and the working space ([COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md) §3.2) |

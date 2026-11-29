@@ -57,6 +57,9 @@ namespace usdcc::usd {
 class SelectionOverlay;
 class ViewportOverlayRenderer;
 class PhysicsOverlay;
+class LightGizmos;
+struct LightGizmo;
+struct LightView;
 
 // How the viewport draws what's selected (docs/VIEWPORT_SELECTION.md).
 enum class SelectionStyle {
@@ -288,6 +291,9 @@ public:
         bool hudRollover = false;    // the prim under the cursor
         // Wireframes of the stage's physics colliders and joint frames (docs/PHYSICS.md §5.1).
         bool showColliders = false;
+        // The stage's lights as wireframes built from their attributes, which a click can
+        // hit (docs/VIEWPORT_LIGHTS.md).
+        bool showLights = true;
         // The resolution gate (docs/VIEWPORT_CAMERA.md §4): "fill", "renderSettings" or
         // "<width>x<height>"; and how dark the mask outside it is (0-1).
         std::string resolution = "fill";
@@ -562,6 +568,16 @@ private:
     void drawGrid(const PXR_NS::GfMatrix4d& viewMatrix, const PXR_NS::GfMatrix4d& projMatrix);
     void drawGizmo(const usdcc::tools::GizmoGeometry& geo, const PXR_NS::GfMatrix4d& viewMatrix,
                    const PXR_NS::GfMatrix4d& projMatrix);
+    // Draws the overlay renderer's batch, blended: behind the stage's geometry when
+    // `depthTested`, over everything otherwise. `lineWidth` in device pixels.
+    void endOverlayBatch(const PXR_NS::GfMatrix4d& projMatrix, float lineWidth, bool depthTested);
+    // The stage's lights (docs/VIEWPORT_LIGHTS.md) as they'd be drawn through `viewMatrix`
+    // and `projMatrix` now, and what they're seen with in `view`. None while they're off.
+    std::vector<LightGizmo> lightGizmos(const PXR_NS::GfMatrix4d& viewMatrix, const PXR_NS::GfMatrix4d& projMatrix,
+                                        LightView& view);
+    // Hidden where the stage's geometry is in front, with a faint copy that shows through
+    // it; the selected ones over everything, in the selection's color.
+    void drawLights(const PXR_NS::GfMatrix4d& viewMatrix, const PXR_NS::GfMatrix4d& projMatrix);
     usdcc::tools::Tool* activeToolInstance() const;
 
     // The HUD (docs/VIEWPORT_HUD.md §4): laid out, painted into m_hudImage when the layout
@@ -591,6 +607,7 @@ private:
     // While a line style is in use (drawSelectionOverlay()); freed with the engine.
     std::unique_ptr<SelectionOverlay> m_selectionOverlay;
     std::unique_ptr<PhysicsOverlay> m_physicsOverlay;  // made when Show Colliders is first on
+    std::unique_ptr<LightGizmos> m_lightGizmos;  // made when the lights are first drawn
     std::weak_ptr<const Stage> m_overlayStage;
     struct ColorBy;
     std::unique_ptr<ColorBy> m_colorBy;

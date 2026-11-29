@@ -57,6 +57,7 @@ constexpr Switch kSwitches[] = {
     {"hudToolReadout", &Overrides::hudToolReadout, &Options::hudToolReadout, kViewportHudToolReadoutKey},
     {"hudRollover", &Overrides::hudRollover, &Options::hudRollover, kViewportHudRolloverKey},
     {"showColliders", &Overrides::showColliders, &Options::showColliders, kViewportShowCollidersKey},
+    {"showLights", &Overrides::showLights, &Options::showLights, kViewportShowLightsKey},
     {"safeAction", &Overrides::safeAction, &Options::safeAction, kViewportSafeActionKey},
     {"safeTitle", &Overrides::safeTitle, &Options::safeTitle, kViewportSafeTitleKey},
     {"safeCenter", &Overrides::safeCenter, &Options::safeCenter, kViewportSafeCenterKey},
@@ -431,6 +432,16 @@ void defineViewportDisplaySettings() {
         .description = "Hydra's default dome light, besides the stage's own lights.",
         .type = SettingType::Bool,
         .defaultValue = builtIn.domeLight,
+    });
+    settings.define({
+        .key = kViewportShowLightsKey,
+        .category = "Viewport",
+        .group = "Lights",
+        .label = "Show light gizmos",
+        .description = "Draw the stage's lights as wireframes built from their attributes: a rect light's width and "
+                       "height, a spot's cone, a symbol for a distant or dome light. Click one to select it.",
+        .type = SettingType::Bool,
+        .defaultValue = builtIn.showLights,
     });
 
     // The heads-up display (docs/VIEWPORT_HUD.md).

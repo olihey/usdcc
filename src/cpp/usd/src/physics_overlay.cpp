@@ -2,6 +2,7 @@
 
 #include "usdcc/usd/physics_desc.h"
 #include "usdcc/usd/physics_mass.h"
+#include "wire_shapes.h"
 
 #include <pxr/base/gf/rotation.h>
 #include <pxr/usd/usd/stage.h>
@@ -25,7 +26,7 @@ using usdcc::tools::GizmoGeometry;
 
 namespace {
 
-constexpr double kPi = 3.14159265358979323846;
+using wire::kPi;
 constexpr size_t kMaxMeshLines = 20000;  // a triangle mesh's edges, at most
 const GfVec4f kDynamic(0.35f, 0.9f, 0.45f, 1.0f);
 const GfVec4f kKinematic(0.35f, 0.6f, 1.0f, 1.0f);
@@ -41,24 +42,7 @@ GfVec3d unit(Axis axis) {
 }
 
 // Lines in a shape's own frame, in metres, then placed in the stage's world.
-struct Lines {
-    std::vector<std::pair<GfVec3d, GfVec3d>> segments;
-
-    void add(const GfVec3d& a, const GfVec3d& b) { segments.emplace_back(a, b); }
-    // An arc round `centre` in the plane of `u` and `v`, from angle `from` to `to`.
-    void arc(const GfVec3d& centre, const GfVec3d& u, const GfVec3d& v, double radius, double from, double to, int steps) {
-        GfVec3d previous = centre + radius * (std::cos(from) * u + std::sin(from) * v);
-        for (int i = 1; i <= steps; ++i) {
-            const double angle = from + (to - from) * i / steps;
-            const GfVec3d point = centre + radius * (std::cos(angle) * u + std::sin(angle) * v);
-            add(previous, point);
-            previous = point;
-        }
-    }
-    void circle(const GfVec3d& centre, const GfVec3d& u, const GfVec3d& v, double radius) {
-        arc(centre, u, v, radius, 0.0, 2.0 * kPi, 24);
-    }
-};
+using wire::Lines;
 
 Lines shapeLines(const ShapeDesc& shape) {
     Lines lines;
