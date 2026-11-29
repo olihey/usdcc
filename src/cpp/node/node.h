@@ -3,8 +3,10 @@
 // usdcc_node (docs/RENDER_NODE.md): usdcc on a machine with nobody at it. The commands, each
 // run once main() has done what usdcc does to start (startup.h).
 
+#include <QByteArray>
 #include <QCommandLineParser>
 #include <QString>
+#include <QStringList>
 
 #include <functional>
 #include <string>
@@ -47,5 +49,16 @@ int runValidate(const QCommandLineParser& parser, const usdcc::scripting::Plugin
 struct Options {
     static void add(QCommandLineParser& parser);
 };
+
+// Whether these arguments (the program's name first) want a QGuiApplication, for Storm's
+// OpenGL: a command that renders (render, renderers, serve, queue) without --no-gpu. --help,
+// --version, validate and arguments that are wrong need no window system, so they answer on
+// a machine where none can start. Read before there's any QCoreApplication.
+bool startsWithGui(const QStringList& arguments);
+
+// Qt's platform for a QGuiApplication on Linux, from QT_QPA_PLATFORM, DISPLAY and
+// WAYLAND_DISPLAY: "offscreen" when none is named and there's no display, where Qt's own
+// choice (xcb) would abort the program; empty to leave the choice to Qt.
+QByteArray platformWithoutDisplay(const QByteArray& qtQpaPlatform, const QByteArray& display, const QByteArray& waylandDisplay);
 
 }  // namespace usdcc::node
