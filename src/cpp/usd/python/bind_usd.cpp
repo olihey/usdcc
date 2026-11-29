@@ -514,6 +514,7 @@ void bindStageManager(py::module_& m) {
         d["codeless"] = info.codeless;
         d["base"] = info.base;
         d["documentation"] = info.documentation;
+        d["full_documentation"] = info.fullDocumentation;
         d["built_in_apis"] = info.builtInAPIs;
         d["auto_applied_apis"] = info.autoAppliedAPIs;
         d["auto_apply_to"] = info.autoApplyTo;
@@ -531,6 +532,7 @@ void bindStageManager(py::module_& m) {
             p["fallback"] = property.hasFallback ? py::object(py::str(property.fallback)) : py::object(py::none());
             p["allowed_tokens"] = property.allowedTokens;
             p["documentation"] = property.documentation;
+            p["full_documentation"] = property.fullDocumentation;
             p["display_name"] = property.displayName;
             p["display_group"] = property.displayGroup;
             p["declared_by"] = property.declaredBy;

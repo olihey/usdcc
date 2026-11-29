@@ -11,6 +11,8 @@ add_library(usdcc_usd SHARED
     include/usdcc/usd/applied_schemas.h
     include/usdcc/usd/schema_info.h
     src/schema_info.cpp
+    include/usdcc/usd/schema_doc.h
+    src/schema_doc.cpp
     include/usdcc/usd/schema_library.h
     src/schema_library.cpp
     include/usdcc/usd/schema_libraries.h

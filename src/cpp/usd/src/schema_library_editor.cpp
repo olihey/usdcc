@@ -162,12 +162,15 @@ SchemaLibraryEditor::SchemaLibraryEditor(QWidget* parent) : QWidget(parent) {
         QString error;
         if (!reload(&error)) QMessageBox::warning(this, tr("Reload"), error);
     });
-    moreMenu->addSeparator();
-    moreMenu->addAction(tr("Close"), this, [this]() {
-        if (maybeSave()) Q_EMIT closeRequested();
-    });
     more->setMenu(moreMenu);
     top->addWidget(more);
+    // Back to the schema's details: in plain sight, as the editor covers them.
+    m_close = new QPushButton(tr("Close"), this);
+    m_close->setToolTip(tr("Back to the schema details; asks about edits not saved"));
+    connect(m_close, &QPushButton::clicked, this, [this]() {
+        if (maybeSave()) Q_EMIT closeRequested();
+    });
+    top->addWidget(m_close);
     layout->addLayout(top);
 
     // Classes | the chosen one.

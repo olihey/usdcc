@@ -4,6 +4,7 @@
 #include "usdcc/usd/apply_schema_ui.h"
 #include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/prim_icons.h"
+#include "usdcc/usd/schema_doc.h"
 #include "usdcc/usd/schema_libraries.h"
 #include "usdcc/usd/schema_library_editor.h"
 #include "usdcc/usd/stage_manager.h"
@@ -98,16 +99,14 @@ QString removalText(SchemaRemoval removal) {
     return {};
 }
 
-// Schema documentation is plain text with Doxygen markup in it here and there;
-// paragraphs are separated by blank lines.
+// Schema documentation is plain text with Doxygen markup in it.
 QString documentationHtml(const std::string& text) {
-    QString html;
-    const QStringList paragraphs = qs(text).split(QStringLiteral("\n\n"), Qt::SkipEmptyParts);
-    for (const QString& paragraph : paragraphs) {
-        const QString simplified = paragraph.simplified();
-        if (!simplified.isEmpty()) html += QStringLiteral("<p>%1</p>").arg(simplified.toHtmlEscaped());
-    }
-    return html;
+    return qs(usdcc::usd::schemaDocHtml(text));
+}
+
+// All of a schema's or property's documentation: its schema.usda's, else USD's brief.
+const std::string& fullest(const std::string& full, const std::string& brief) {
+    return full.empty() ? brief : full;
 }
 
 bool matchesShow(const SchemaInfo& info, SchemaExplorerViewPanel::Show show) {
@@ -143,6 +142,25 @@ QString propertyToolTip(const SchemaProperty& property) {
     if (!property.documentation.empty()) html += documentationHtml(property.documentation);
     return html;
 }
+// The property pane: the chosen property's name, what it is, and all its documentation.
+QString propertyHtml(const SchemaProperty& property) {
+    QString html = QStringLiteral("<h4>%1</h4>").arg(escaped(property.name));
+    QStringList facts;
+    facts << (property.relationship ? QObject::tr("Relationship")
+                                    : (property.uniform ? QObject::tr("Uniform %1") : QStringLiteral("%1")).arg(escaped(property.typeName)));
+    if (property.hasFallback) facts << QObject::tr("fallback <code>%1</code>").arg(escaped(property.fallback));
+    facts << QObject::tr("declared by %1").arg(escaped(property.declaredBy));
+    html += QStringLiteral("<p>%1</p>").arg(facts.join(QStringLiteral(" · ")));
+    if (!property.allowedTokens.empty()) {
+        QStringList tokens;
+        for (const std::string& token : property.allowedTokens) tokens << QStringLiteral("<code>%1</code>").arg(escaped(token));
+        html += QStringLiteral("<p>%1</p>").arg(QObject::tr("Allowed: %1").arg(tokens.join(QStringLiteral(", "))));
+    }
+    const std::string& doc = fullest(property.fullDocumentation, property.documentation);
+    html += doc.empty() ? QStringLiteral("<p><i>%1</i></p>").arg(QObject::tr("No documentation.")) : documentationHtml(doc);
+    return html;
+}
+
 }  // namespace
 
 SchemaExplorerViewPanel::SchemaExplorerViewPanel(StageManager* stageManager, StageRefPtr stage,
@@ -189,7 +207,18 @@ SchemaExplorerViewPanel::SchemaExplorerViewPanel(StageManager* stageManager, Sta
     m_tree->header()->setSectionResizeMode(Kind, QHeaderView::ResizeToContents);
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_tree, &QTreeWidget::customContextMenuRequested, this, &SchemaExplorerViewPanel::showMenu);
-    connect(m_tree, &QTreeWidget::currentItemChanged, this, [this]() { showDetails(); });
+    connect(m_tree, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* current, QTreeWidgetItem* previous) {
+        // Choosing anything but the edited library's own row leaves the editor for the
+        // details, asking about edits not saved; kept, the choice goes back.
+        const bool library = current && !m_editor->library().isEmpty() &&
+                             current->data(Name, kLibraryRole).toString() == m_editor->library();
+        if (isEditing() && current && !library && !closeEditor()) {
+            const QSignalBlocker blocker(m_tree);
+            m_tree->setCurrentItem(previous);
+            return;
+        }
+        showDetails();
+    });
     // A library opens in the editor.
     connect(m_tree, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* item) {
         if (const QString library = item ? item->data(Name, kLibraryRole).toString() : QString(); !library.isEmpty()) {
@@ -219,11 +248,20 @@ SchemaExplorerViewPanel::SchemaExplorerViewPanel(StageManager* stageManager, Sta
         if (item) selectSchema(item->text(DeclaredBy));
     });
 
+    // The chosen property's documentation, all of it: a tooltip has only its first sentence.
+    m_propertyDoc = new QTextBrowser(container);
+    m_propertyDoc->setObjectName(QStringLiteral("schemaPropertyDoc"));
+    m_propertyDoc->setOpenLinks(false);
+    m_propertyDoc->setFrameShape(QFrame::NoFrame);
+    connect(m_properties, &QTreeWidget::currentItemChanged, this, [this]() { showProperty(); });
+
     auto* right = new QSplitter(Qt::Vertical, container);
     right->addWidget(m_details);
     right->addWidget(m_properties);
+    right->addWidget(m_propertyDoc);
     right->setStretchFactor(0, 2);
     right->setStretchFactor(1, 3);
+    right->setStretchFactor(2, 2);
     // The details, or the Schema Editor in their place.
     m_stack = new QStackedWidget(container);
     m_stack->addWidget(right);
@@ -1014,8 +1052,9 @@ QString SchemaExplorerViewPanel::detailsHtml(const SchemaInfo& info) const {
     }
     row(tr("Files"), files.join(QStringLiteral(", ")));
     if (!rows.isEmpty()) html += QStringLiteral("<table cellspacing=\"0\" cellpadding=\"1\">%1</table>").arg(rows);
-    html += info.documentation.empty() ? QStringLiteral("<p><i>%1</i></p>").arg(tr("No documentation."))
-                                       : documentationHtml(info.documentation);
+    const std::string& documentation = fullest(info.fullDocumentation, info.documentation);
+    html += documentation.empty() ? QStringLiteral("<p><i>%1</i></p>").arg(tr("No documentation."))
+                                  : documentationHtml(documentation);
     return html;
 }
 
@@ -1107,7 +1146,10 @@ void SchemaExplorerViewPanel::showDetails() {
     updateDetailsText();
     m_details->verticalScrollBar()->setValue(0);
     const SchemaInfo* info = currentSchema();
-    if (!info) return;
+    if (!info) {
+        showProperty();
+        return;
+    }
     for (const SchemaProperty& property : info->properties) {
         auto* item = new QTreeWidgetItem(m_properties);
         item->setText(PropertyName, qs(property.name));
@@ -1126,6 +1168,20 @@ void SchemaExplorerViewPanel::showDetails() {
     for (int column = 0; column < DeclaredBy; ++column) m_properties->resizeColumnToContents(column);
     m_properties->setHeaderLabels(
         {tr("Property (%1)").arg(info->properties.size()), tr("Type"), tr("Fallback"), tr("Declared by")});
+    showProperty();
+}
+
+void SchemaExplorerViewPanel::showProperty() {
+    const SchemaInfo* info = currentSchema();
+    const QTreeWidgetItem* item = m_properties->currentItem();
+    const int row = item ? m_properties->indexOfTopLevelItem(const_cast<QTreeWidgetItem*>(item)) : -1;
+    if (!info || row < 0 || row >= int(info->properties.size())) {
+        m_propertyDoc->setHtml(info && !info->properties.empty()
+                                   ? QStringLiteral("<p><i>%1</i></p>").arg(tr("Choose a property to see its documentation."))
+                                   : QString());
+        return;
+    }
+    m_propertyDoc->setHtml(propertyHtml(info->properties[std::size_t(row)]));
 }
 
 void SchemaExplorerViewPanel::openLink(const QUrl& url) {
@@ -1229,6 +1285,18 @@ void SchemaExplorerViewPanel::showMenu(const QPoint& pos) {
             apply->setEnabled(selected > 0);
             apply->setToolTip(selected ? primCount(selected) : tr("Select prims to apply it to"));
         }
+        menu.addSeparator();
+    }
+    // A schema of a library: the Schema Editor, at it.
+    if (const std::optional<SchemaLibraryLocation> library = SchemaLibraries::instance().find(info->plugin)) {
+        const QString libraryName = qs(info->plugin);
+        QAction* edit = menu.addAction(tr("Edit in Schema Editor"), this, [this, libraryName, name]() {
+            // Queued: the editor may ask about another library's edits, and the menu should be gone first.
+            QMetaObject::invokeMethod(this, [this, libraryName, name]() { editLibrary(libraryName, name); }, Qt::QueuedConnection);
+        });
+        edit->setEnabled(library->writable);
+        edit->setToolTip(library->writable ? tr("Opens %1 in the Schema Editor, at %2").arg(libraryName, name)
+                                           : tr("Read-only: its folder can't be written"));
         menu.addSeparator();
     }
     QAction* source = menu.addAction(tr("Show Source"), this, [this, name]() { showSource(name); });
