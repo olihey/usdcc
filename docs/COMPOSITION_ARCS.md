@@ -1,6 +1,7 @@
 # Composition Arcs — Plan
 
-Status: **all three phases done** (§8), with the recommended choices in §6.
+Status: **phases 1–3 done** (§8), with the recommended choices in §6. Phase 4, switching an
+arc between reference and payload (§9), planned 2026-11-29.
 
 See and edit a prim's composition arcs (references, payloads, inherits, specializes, variant
 sets): read-only in the Outliner's context menu, editable in a new Attribute Editor section,
@@ -194,3 +195,44 @@ As built (`dependencies.h` in usdcc_usd, `DependenciesViewPanel` in usdcc_usd_ui
 | **1. See them** *(done)* | `compositionArcs()` (`composition_arcs.h`, usdcc_usd: from the prim stack's list ops, so unloaded payloads and missing files are there; a layer that's open already, such as an anonymous one, counts as found); the Composition submenu (`prim_context_menu.cpp`); Open as Stage through `setOpenStageHandler()`, which `main.cpp` sets (`StageOpener`, or the open stage's viewport brought forward); Copy Asset Path | `compositionArcs()` on a stage with each arc type, nested references, an unloaded payload, a missing file; the submenu's entries |
 | **2. Edit them** *(done)* | `AttributesViewPanel::buildCompositionSection()`, with `prim_actions::addArc()`/`changeArc()`/`removeArc()` (the entry found in the edit target's list op, replaced in place so it keeps its position and custom data). Each reference or payload is a file row (asset field anchored to the edit target, open ↗ and remove ×), then Prim, Time Offset and Time Scale rows, and Loaded for a payload; inherits and specializes are a path row; variants a picker. Read-only arcs (other layers, nested) come after "From other layers". The section's + adds a reference or payload (file dialog, relative path) or an inherit or specialize (path dialog). The arcs are part of the panel's layout signature, so any arc change rebuilds the section | Each edit and its undo; relative paths; an arc from a sublayer read-only |
 | **3. Dependencies panel** *(done)* | §7: `stageDependencies()` and `DependenciesViewPanel` | Grouping, prims per file, missing and unloaded files, the actions |
+| **4. Reference ⇄ payload** | §9: `prim_actions::convertArc()`; Change to Payload / Change to Reference in an arc's ⋮ menu; the Outliner's and the Dependencies panel's actions for many prims | A reference becomes a payload and back, keeping file, prim, offset, scale and position; custom data refused or warned; loaded state kept; an arc from another layer disabled; many prims as one undo step |
+
+## 9. Switching between reference and payload (planned)
+
+A file brought in as a reference often turns out to be heavy, and one brought in as a payload
+sometimes needs to be loaded everywhere. Today that means removing the arc and adding the other
+kind by hand, retyping the file, prim and offset. Dropping a file ([FILE_DROP.md](FILE_DROP.md)
+§4) makes this common: a plain drop references, Shift payloads, and the user may change their
+mind later.
+
+**In the Attribute Editor.** An editable reference's ⋮ menu gets **Change to Payload**, and a
+payload's gets **Change to Reference**. It's in the ⋮ menu rather than on the row's type label,
+so the row stays as it is and the action sits next to Remove.
+
+**What it does:** `prim_actions::convertArc(undo, prim, arc, toType)`, one undo step in the edit
+target:
+- It removes the item from one list op and adds the other kind **at the same position** in the
+  same list (prepended, appended or explicit). So the arc's strength among the prim's arcs doesn't
+  change.
+- **Kept:** the asset path, the prim path (empty stays empty: the default prim), and the layer
+  offset and scale.
+- **`customData`:** `SdfReference` has it, `SdfPayload` doesn't. A reference with custom data
+  gets a confirmation that names the keys it would lose. Payload to reference loses nothing.
+- **Loaded state:** a new payload is loaded or not by the stage's load rules. `convertArc()`
+  makes sure it's **loaded** afterwards (`prim_actions::load()`), so the viewport doesn't empty
+  in the middle of an edit. Unloading is then the Loaded checkbox, one click.
+- **Not offered for** arcs from other layers or nested arcs, which are read-only here (§4). The
+  entry is disabled, with that reason as its tooltip. An internal reference ("this file") becomes
+  an internal payload, which USD allows.
+
+**For many prims.** A set full of heavy props:
+- **The Outliner's Composition submenu** (§3) gets **Convert References to Payloads** and
+  **Convert Payloads to References**, for the selected prims. Each prim's editable arcs of that
+  kind are converted, all as one undo step. Prims with none are skipped, and the notification
+  counts what was converted and what was skipped (custom data, other layers).
+- **The Dependencies panel** (§7) gets the same pair on a file's row: every editable arc to that
+  file, across the stage, as one undo step.
+
+**Later:** Convert to Payload could unload the new payloads right away when the setting asks
+for it ("unload converted payloads"). It isn't the default, because an edit that makes things
+disappear is a surprise.
