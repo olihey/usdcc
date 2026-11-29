@@ -1,0 +1,5 @@
+# What builds the user guide's site (docs/USER_GUIDE.md §4). Pinned, so the site looks the
+# same wherever it's built.
+mkdocs==1.6.1
+mkdocs-material==9.8.2
+pymdown-extensions==13.1.2

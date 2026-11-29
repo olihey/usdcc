@@ -48,6 +48,7 @@
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
 #include "usdcc/usd/viewport_view_panel.h"
+#include "usdcc/usd/window_preview.h"
 
 #include <pxr/base/gf/frustum.h>
 #include <pxr/base/gf/matrix4d.h>
@@ -55,6 +56,7 @@
 
 #include <QFileInfo>
 #include <QCoreApplication>
+#include <QRectF>
 #include <QSettings>
 #include <QTimer>
 #include <QUndoStack>
@@ -955,6 +957,25 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             return image.save(QString::fromStdString(path));
         },
         py::arg("id"), py::arg("path"));
+    // The main window as it looks, viewports included, into a file: a screenshot for the
+    // user guide (docs/USER_GUIDE.md), or what a check in the app looks at. It needs no
+    // screen (docs/SESSIONS.md §6.2). A width of 0 is the whole window; else the part
+    // at x, y in the window's own coordinates.
+    m.def(
+        "grab_window",
+        [](const std::string& path, int x, int y, int width, int height) {
+            QImage image = usdcc::usd::captureWindowPreview(&mainWindow());
+            if (image.isNull()) return false;
+            if (width > 0 && height > 0) {
+                const qreal ratio = image.devicePixelRatio();
+                const QRect part = QRectF(x * ratio, y * ratio, width * ratio, height * ratio).toRect() & image.rect();
+                if (part.isEmpty()) return false;
+                image = image.copy(part);
+                image.setDevicePixelRatio(ratio);
+            }
+            return image.save(QString::fromStdString(path));
+        },
+        py::arg("path"), py::arg("x") = 0, py::arg("y") = 0, py::arg("width") = 0, py::arg("height") = 0);
     m.def(
         "viewport_converged",
         [](int id) {

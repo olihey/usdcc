@@ -26,12 +26,14 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QImage>
 #include <QJsonObject>
 #include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
 #include <QPushButton>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QToolButton>
 
 #include <filesystem>
@@ -155,6 +157,59 @@ std::vector<ScriptedViewPanel*> scriptedPanels(MainWindow& window) {
     return panels;
 }
 }  // namespace
+
+// usdcc.app.grab_window(): the window, a widget's part of it, and a rectangle of it, as
+// files (docs/USER_GUIDE.md §3).
+USDCC_TEST(python_grab_window) {
+    TestSettings settings;
+    auto& app = pythonTestApp();
+    MainWindow window;
+    const AppContextScope scope({&app.stages, &app.undo, &app.tools, &window});
+    window.buildViewMenu();
+    window.restoreLayout();
+    window.show();
+    CHECK(waitUntilSettled(window), "the shown window's layout settles");
+    CHECK(addNotesPanel("left"), "a Python panel is added");
+    QCoreApplication::processEvents();
+
+    QTemporaryDir folder;
+    const std::string dir = folder.path().toStdString();
+    CHECK(app.python.runString("import usdcc.app\n"
+                               "from PySide6 import QtWidgets\n"
+                               "folder = r'" + dir + "'\n"
+                               "window = usdcc.app.main_window()\n"
+                               "label = next(l for l in window.findChildren(QtWidgets.QLabel) if l.text() == 'Notes from Python')\n"
+                               "assert usdcc.app.grab_window(folder + '/window.png')\n"
+                               "assert usdcc.app.grab_window(folder + '/label.png', widget=label)\n"
+                               "assert usdcc.app.grab_window(folder + '/part.png', rect=(10, 20, 30, 40))\n"
+                               "assert not usdcc.app.grab_window(folder + '/outside.png', rect=(100000, 0, 10, 10))\n"
+                               "assert not usdcc.app.grab_window(folder + '/empty.png', rect=(0, 0, 0, 10))\n"
+                               "assert not usdcc.app.grab_window(folder + '/no/such/folder.png')\n",
+                               "grab_window.py"),
+          "grab_window() writes the window, a widget's part and a rectangle, and says when it can't");
+
+    const qreal ratio = window.devicePixelRatioF();
+    const auto pixels = [ratio](const QSize& size) { return QSize(qRound(size.width() * ratio), qRound(size.height() * ratio)); };
+    const QImage whole(folder.filePath("window.png"));
+    CHECK(whole.size() == pixels(window.size()), "the whole window, at the screen's pixel density: %dx%d", whole.width(),
+          whole.height());
+    QLabel* label = nullptr;
+    for (QLabel* candidate : window.findChildren<QLabel*>()) {
+        if (candidate->text() == "Notes from Python") label = candidate;
+    }
+    CHECK(label, "the panel's label is in the window");
+    if (!label) return;
+    const QImage labelImage(folder.filePath("label.png"));
+    CHECK(labelImage.size() == pixels(label->size()), "a widget's part is as big as the widget: %dx%d",
+          labelImage.width(), labelImage.height());
+    const QPoint corner = label->mapTo(&window, QPoint(0, 0));
+    CHECK(!labelImage.isNull() && labelImage.pixel(0, 0) == whole.pixel(qRound(corner.x() * ratio), qRound(corner.y() * ratio)),
+          "and is the window's picture at the widget's place");
+    CHECK(QImage(folder.filePath("part.png")).size() == pixels(QSize(30, 40)), "a rectangle's part is as big as asked");
+    CHECK(!QFile::exists(folder.filePath("outside.png")) && !QFile::exists(folder.filePath("empty.png")),
+          "nothing is written for a part that isn't in the window");
+    window.close();
+}
 
 USDCC_TEST(python_view_panel) {
     TestSettings settings;

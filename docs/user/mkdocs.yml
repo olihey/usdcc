@@ -1,0 +1,51 @@
+# The user guide's site (docs/USER_GUIDE.md): `python tools/user_guide.py build`.
+site_name: usdcc User Guide
+site_description: How to use usdcc, a USD editor.
+repo_url: https://github.com/olihey/usdcc
+repo_name: olihey/usdcc
+edit_uri: edit/master/docs/user/pages/
+docs_dir: pages
+site_dir: site
+strict: true
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - The interface: interface.md
+  - Moving around the viewport: viewport-navigation.md
+
+theme:
+  name: material
+  logo: images/logo.svg
+  favicon: images/logo.svg
+  font: false  # the system's fonts: nothing is fetched from Google
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: blue grey
+      toggle:
+        icon: material/weather-night
+        name: Dark
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: blue grey
+      toggle:
+        icon: material/weather-sunny
+        name: Light
+  features:
+    - navigation.footer
+    - navigation.top
+    - toc.follow
+    - content.action.edit
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  # ++alt+left-button++ draws keys.
+  - pymdownx.keys
+  - pymdownx.details
+  - pymdownx.superfences

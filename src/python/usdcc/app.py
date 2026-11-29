@@ -9,7 +9,8 @@ in Python, and ``register_view_panel()`` adds a view panel type
 and ``connect()`` are how plugins add to the app (docs/PLUGINS.md).
 ``active_viewport_camera()`` is what the viewport looks through;
 ``viewports()`` and ``active_viewport()`` give ``Viewport``s, whose renderer and
-renderer settings a script can read and change. ``version()`` is usdcc's version.
+renderer settings a script can read and change. ``grab_window()`` writes a picture
+of the window, or of one panel, to a file. ``version()`` is usdcc's version.
 """
 
 from __future__ import annotations
@@ -90,6 +91,27 @@ def main_window() -> QtWidgets.QMainWindow:
     from PySide6 import QtWidgets
 
     return shiboken6.wrapInstance(_app().main_window_address(), QtWidgets.QMainWindow)
+
+
+def grab_window(path: str | os.PathLike[str], widget: QtWidgets.QWidget | None = None, rect: tuple[int, int, int, int] | None = None) -> bool:
+    """Writes a picture of the main window as it looks, viewports included, to `path`: PNG,
+    JPEG or TIFF by the extension. With `widget` (a PySide6 widget inside the window, a
+    panel say), only its part of the window; with `rect`, the part at (x, y, width,
+    height) in the window's own coordinates. The window's own picture, whatever covers it
+    on the screen, at the screen's pixel density; a menu or dialog that is open isn't in
+    it, being a window of its own. False when the file can't be written, or the part
+    asked for isn't in the window. Needs PySide6 only with `widget`."""
+    if widget is not None:
+        from PySide6 import QtCore
+
+        corner = widget.mapTo(main_window(), QtCore.QPoint(0, 0))
+        rect = (corner.x(), corner.y(), widget.width(), widget.height())
+    if rect is None:
+        return _app().grab_window(str(path))
+    x, y, width, height = (int(value) for value in rect)
+    if width <= 0 or height <= 0:
+        return False
+    return _app().grab_window(str(path), x, y, width, height)
 
 
 def add_side_panel(panel: SidePanel, area: str = "right", id: str | None = None) -> None:

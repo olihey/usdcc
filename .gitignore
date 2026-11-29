@@ -30,3 +30,6 @@ __pycache__/
 
 # macOS Finder's.
 .DS_Store
+
+# The user guide's site, built by tools/user_guide.py (docs/USER_GUIDE.md).
+docs/user/site/

@@ -1,0 +1,134 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    doc = "The scene the usdcc user guide works with: a table with a few things on it."
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def Xform "World"
+{
+    def Mesh "Floor"
+    {
+        float3[] extent = [(-3, 0, -3), (3, 0, 3)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-3, 0, 3), (3, 0, 3), (3, 0, -3), (-3, 0, -3)]
+        color3f[] primvars:displayColor = [(0.55, 0.55, 0.53)]
+        uniform token subdivisionScheme = "none"
+    }
+
+    def Xform "Table"
+    {
+        def Cube "Top"
+        {
+            double size = 1
+            color3f[] primvars:displayColor = [(0.52, 0.36, 0.22)]
+            double3 xformOp:translate = (0, 0.75, 0)
+            float3 xformOp:scale = (1.6, 0.06, 0.9)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "LegFrontLeft"
+        {
+            double size = 1
+            color3f[] primvars:displayColor = [(0.42, 0.28, 0.17)]
+            double3 xformOp:translate = (-0.72, 0.36, 0.37)
+            float3 xformOp:scale = (0.06, 0.72, 0.06)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "LegFrontRight"
+        {
+            double size = 1
+            color3f[] primvars:displayColor = [(0.42, 0.28, 0.17)]
+            double3 xformOp:translate = (0.72, 0.36, 0.37)
+            float3 xformOp:scale = (0.06, 0.72, 0.06)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "LegBackLeft"
+        {
+            double size = 1
+            color3f[] primvars:displayColor = [(0.42, 0.28, 0.17)]
+            double3 xformOp:translate = (-0.72, 0.36, -0.37)
+            float3 xformOp:scale = (0.06, 0.72, 0.06)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "LegBackRight"
+        {
+            double size = 1
+            color3f[] primvars:displayColor = [(0.42, 0.28, 0.17)]
+            double3 xformOp:translate = (0.72, 0.36, -0.37)
+            float3 xformOp:scale = (0.06, 0.72, 0.06)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+    }
+
+    def Xform "Props"
+    {
+        def Sphere "Ball"
+        {
+            double radius = 0.12
+            color3f[] primvars:displayColor = [(0.85, 0.22, 0.18)]
+            double3 xformOp:translate = (-0.45, 0.9, 0.05)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Cone "Cone"
+        {
+            uniform token axis = "Y"
+            double height = 0.3
+            double radius = 0.1
+            color3f[] primvars:displayColor = [(0.15, 0.6, 0.55)]
+            double3 xformOp:translate = (0.1, 0.93, -0.15)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Cylinder "Can"
+        {
+            uniform token axis = "Y"
+            double height = 0.2
+            double radius = 0.06
+            color3f[] primvars:displayColor = [(0.92, 0.75, 0.2)]
+            double3 xformOp:translate = (0.5, 0.88, 0.15)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Cube "Book"
+        {
+            double size = 1
+            color3f[] primvars:displayColor = [(0.2, 0.35, 0.75)]
+            double3 xformOp:translate = (-0.05, 0.8, 0.25)
+            float xformOp:rotateY = 20
+            float3 xformOp:scale = (0.3, 0.04, 0.2)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY", "xformOp:scale"]
+        }
+    }
+
+    def Xform "Lights"
+    {
+        def DistantLight "Sun"
+        {
+            float inputs:angle = 1
+            float inputs:intensity = 3
+            float3 xformOp:rotateXYZ = (-50, 30, 0)
+            uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+        }
+
+        def DomeLight "Sky"
+        {
+            float inputs:intensity = 0.4
+        }
+    }
+
+    def Camera "ShotCamera"
+    {
+        float focalLength = 35
+        double3 xformOp:translate = (2.2, 1.6, 2.6)
+        float xformOp:rotateY = 40.2
+        float xformOp:rotateX = -13.2
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY", "xformOp:rotateX"]
+    }
+}
