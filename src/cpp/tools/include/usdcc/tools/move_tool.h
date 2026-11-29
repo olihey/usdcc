@@ -40,7 +40,7 @@ private:
     PXR_NS::GfVec3d m_dragStartLocal{0.0};  // the translate op's value when the drag started
     GizmoFrame m_dragFrame;                 // gizmo origin/axes at drag start
     // Set while dragging a targeted op: that op, and world -> its value space.
-    PXR_NS::UsdGeomXformOp m_targetOp;
+    PXR_NS::UsdGeomXformOp m_targetOp = emptyXformOp();
     PXR_NS::GfMatrix4d m_worldToValue{1.0};
 };
 

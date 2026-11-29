@@ -152,7 +152,7 @@ ToolResult ScaleTool::beginGizmoDrag(const ToolContext& ctx, const PXR_NS::GfVec
         return result;
     }
     m_dragFrame = frame;
-    m_targetOp = target.targeted ? target.op : PXR_NS::UsdGeomXformOp();
+    m_targetOp = target.targeted ? target.op : emptyXformOp();
     m_dragStartScale = readScale(findScaleOp(xformable), ctx.time);
     if (isMatrixOp(m_targetOp)) {
         m_dragStartMatrix = readOpMatrix(m_targetOp, ctx.time);
@@ -296,7 +296,7 @@ void ScaleTool::setScaleReadout(double ratio) {
 void ScaleTool::mouseRelease() {
     m_activeHandle = Handle::None;
     m_readout.clear();
-    m_targetOp = PXR_NS::UsdGeomXformOp();
+    m_targetOp = emptyXformOp();
 }
 
 }  // namespace usdcc::tools

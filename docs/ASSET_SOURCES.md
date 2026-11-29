@@ -176,6 +176,9 @@ person, and would be read by every tool. Instead:
    `Credential::expires` is there already.
 3. **Later still, single sign-on** through the browser (OIDC).
 
+*Planned 2026-11-29* in [ACCOUNTS.md](ACCOUNTS.md): the description as here, and single sign-on as
+an account that credentials are derived from, which takes the token service's place.
+
 ## 7. A configuration from a web service
 
 A URL in `sources`. A static file on a web server is enough; nothing usdcc-specific runs there.
@@ -470,7 +473,7 @@ Security.framework.
 | 3 | (built) Sources from local files: aliases, read-only, `extends`, logins per source, the offer for an unknown name | 1 |
 | 4 | (built) Sources from a URL | 3 |
 | 5 | (built) Credential stores on Linux and macOS | 1 |
-| 6 | Credential descriptions, then the token service, then single sign-on | 3 |
+| 6 | Credential descriptions, then the token service, then single sign-on: planned in [ACCOUNTS.md](ACCOUNTS.md) | 3 |
 
 Phase 3 doesn't ship without logins per source: sources without them are the leak of §5.
 

@@ -180,7 +180,7 @@ ToolResult RotateTool::beginGizmoDrag(const ToolContext& ctx, const PXR_NS::GfVe
     m_dragTotalDegrees = 0.0;
     m_readout = std::string("Rotate ") + axisLetter(m_activeHandle) + "  0\xC2\xB0";
 
-    m_targetOp = target.targeted ? target.op : PXR_NS::UsdGeomXformOp();
+    m_targetOp = target.targeted ? target.op : emptyXformOp();
     if (m_targetOp) {
         // Whatever kind of rotation it is, its matrix is the starting point.
         m_dragStartRotation =
@@ -328,7 +328,7 @@ ToolResult RotateTool::mouseMove(const ToolContext& ctx, const PXR_NS::GfVec2d&,
 void RotateTool::mouseRelease() {
     m_activeHandle = Handle::None;
     m_readout.clear();
-    m_targetOp = PXR_NS::UsdGeomXformOp();
+    m_targetOp = emptyXformOp();
 }
 
 }  // namespace usdcc::tools

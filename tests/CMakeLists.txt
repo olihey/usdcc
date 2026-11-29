@@ -482,12 +482,6 @@ if(USDCC_PYTHON_EXECUTABLE AND TARGET usdcc_ui_python)
     if(_usdcc_app_smoke_environment)
         set_tests_properties(usdcc_app_smoke PROPERTIES ENVIRONMENT_MODIFICATION "${_usdcc_app_smoke_environment}")
     endif()
-    if(USDCC_SANITIZE)
-        # The app has no harness to set the sanitizers' options (tests/test_harness.cpp does
-        # for the test programs): the same ones, for the same reasons.
-        set_tests_properties(usdcc_app_smoke PROPERTIES
-            ENVIRONMENT "ASAN_OPTIONS=detect_container_overflow=0:new_delete_type_mismatch=0:detect_leaks=0:abort_on_error=1;UBSAN_OPTIONS=print_stacktrace=1")
-    endif()
 endif()
 
 # A debugger attached to the app (editor_debug_test.cpp): its own run, as debugpy stays
@@ -687,3 +681,11 @@ endif()
 add_test(NAME usdcc_harness_crash_check
          COMMAND "${CMAKE_COMMAND}" "-DPROGRAM=$<TARGET_FILE:usdcc_harness_crash_check>"
                  -P "${CMAKE_CURRENT_SOURCE_DIR}/harness_crash_check.cmake")
+
+# The sanitizers' options, in every program here that uses the harness (a sanitizer build only).
+foreach(_usdcc_test_program usdcc_tests usdcc_ui_tests usdcc_python_tests usdcc_assets_tests usdcc_peers_tests
+                            usdcc_harness_crash_check)
+    if(TARGET ${_usdcc_test_program})
+        usdcc_sanitizer_options(${_usdcc_test_program})
+    endif()
+endforeach()
