@@ -98,8 +98,9 @@ void defineViewportDisplaySettings();
 // display name, Storm's by default. Its choices are the delegates OpenUSD knows, so
 // main.cpp defines it once the plugins (the packs' renderers among them) are registered.
 void defineViewportRendererSetting();
-// The delegate that setting names, or Storm if there is none by that name (a pack that
-// has gone, or the setting not defined yet).
+// The delegate HD_DEFAULT_RENDERER names (a display name or an id, as OpenUSD reads it),
+// else the one that setting names, else Storm (a pack that has gone, or the setting not
+// defined yet).
 PXR_NS::TfToken defaultViewportRenderer();
 
 // What a viewport without overrides shows: the settings' values.

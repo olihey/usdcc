@@ -4,6 +4,9 @@
 #include "usdcc/usd/camera_framing.h"
 #include "usdcc/ui/app_settings.h"
 
+#include "usdcc/core/log.h"
+
+#include <pxr/base/tf/getenv.h>
 #include <pxr/imaging/hd/rendererPluginRegistry.h>
 
 #include <algorithm>
@@ -230,7 +233,8 @@ void defineViewportRendererSetting() {
         .label = "Default renderer",
         .description = "The renderer new viewports start with. A viewport can switch to another (its Renderer "
                        "menu), and a saved layout's viewports keep theirs. If this one can't run, or its pack "
-                       "is removed, viewports start with Storm.",
+                       "is removed, viewports start with Storm. The HD_DEFAULT_RENDERER environment variable, "
+                       "when set, comes before this.",
         .type = usdcc::core::SettingType::Choice,
         .defaultValue = storm.empty() ? names.front() : storm,
         .choices = names,
@@ -238,9 +242,21 @@ void defineViewportRendererSetting() {
 }
 
 PXR_NS::TfToken defaultViewportRenderer() {
+    const PXR_NS::HfPluginDescVector delegates = renderDelegates();
+    // HD_DEFAULT_RENDERER first, as OpenUSD reads it: a display name or an id. One it
+    // doesn't know leaves the setting to decide.
+    const std::string environment = PXR_NS::TfGetenv("HD_DEFAULT_RENDERER", "");
+    if (!environment.empty()) {
+        for (const PXR_NS::HfPluginDesc& delegate : delegates) {
+            if (delegate.displayName == environment || delegate.id == environment) return delegate.id;
+        }
+        USDCC_LOG_WARNING("usdcc.viewport", "HD_DEFAULT_RENDERER names no renderer OpenUSD knows ({}): "
+                                            "Settings > Viewport's is used",
+                          environment);
+    }
     const std::string name = usdcc::core::Settings::instance().get<std::string>(kViewportRendererKey);
     if (!name.empty()) {
-        for (const PXR_NS::HfPluginDesc& delegate : renderDelegates()) {
+        for (const PXR_NS::HfPluginDesc& delegate : delegates) {
             if (delegate.displayName == name) return delegate.id;
         }
     }
