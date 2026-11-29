@@ -244,6 +244,33 @@ USDCC_TEST(node_trust_and_keys) {
     CHECK(!isPublicRenderRoom(room), "nor a chat room");
 }
 
+// A window system only when a command may render with Storm, and on a Linux machine with no
+// display Qt's offscreen platform rather than xcb, which aborts there (docs/RENDER_NODE.md §5).
+USDCC_TEST(node_starts_without_a_display) {
+    const auto gui = [](const QStringList& arguments) { return startsWithGui(QStringList{QStringLiteral("usdcc_node")} + arguments); };
+    CHECK(gui({QStringLiteral("render"), QStringLiteral("shot.usda")}) && gui({QStringLiteral("renderers")}) &&
+              gui({QStringLiteral("serve"), QStringLiteral("--public")}) && gui({QStringLiteral("queue")}),
+          "the commands that render want OpenGL");
+    CHECK(gui({QStringLiteral("--json"), QStringLiteral("renderers")}), "wherever the command stands");
+    CHECK(!gui({QStringLiteral("renderers"), QStringLiteral("--no-gpu")}) && !gui({QStringLiteral("--no-gpu"), QStringLiteral("render"), QStringLiteral("shot.usda")}),
+          "--no-gpu: none");
+    CHECK(!gui({QStringLiteral("validate"), QStringLiteral("shot.usda")}) && !gui({QStringLiteral("--json"), QStringLiteral("validate"), QStringLiteral("shot.usda")}),
+          "validate renders nothing");
+    CHECK(!gui({QStringLiteral("--help")}) && !gui({QStringLiteral("-h")}) && !gui({QStringLiteral("--version")}) &&
+              !gui({QStringLiteral("render"), QStringLiteral("--help")}),
+          "--help and --version answer without a window system");
+    CHECK(!gui({}) && !gui({QStringLiteral("frobnicate")}) && !gui({QStringLiteral("render"), QStringLiteral("--no-such-option")}),
+          "nor do no command, an unknown one and a wrong option need one to be reported");
+    // serve's --name is an option of Qt's on X11 too; it's the node's here.
+    CHECK(gui({QStringLiteral("serve"), QStringLiteral("--name"), QStringLiteral("Farm 07")}), "serve --name is the node's own");
+
+    CHECK(platformWithoutDisplay({}, {}, {}) == "offscreen", "no display and no platform named: offscreen");
+    CHECK(platformWithoutDisplay({}, ":0", {}).isEmpty() && platformWithoutDisplay({}, {}, "wayland-0").isEmpty(),
+          "a display: Qt chooses");
+    CHECK(platformWithoutDisplay("eglfs", {}, {}).isEmpty() && platformWithoutDisplay("xcb", ":0", {}).isEmpty(),
+          "a platform that's named stays");
+}
+
 // Storm only where it can render (docs/RENDER_NODE.md §5).
 USDCC_TEST(node_storm_opengl_check) {
     OpenGlInfo none;
@@ -290,10 +317,12 @@ struct NodeProcess {
     QProcess process;
     QString output;
 
-    explicit NodeProcess(const QStringList& arguments, bool wait = true) {
+    // `platform`: QT_QPA_PLATFORM for it, when given.
+    explicit NodeProcess(const QStringList& arguments, bool wait = true, const QString& platform = {}) {
         QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
         environment.insert(QStringLiteral("USDCC_TEST_PROFILE"), QStringLiteral("nodetest"));
         environment.insert(QStringLiteral("USDCC_LOG"), QStringLiteral("warning"));
+        if (!platform.isEmpty()) environment.insert(QStringLiteral("QT_QPA_PLATFORM"), platform);
         process.setProcessEnvironment(environment);
         process.setProcessChannelMode(QProcess::SeparateChannels);
         QObject::connect(&process, &QProcess::readyReadStandardOutput, &process,
@@ -433,6 +462,21 @@ USDCC_TEST(node_process_render) {
         if (line.contains(QStringLiteral("HdStormRendererPlugin"))) stormRefused = line.contains(QStringLiteral("\"ready\":false"));
     }
     CHECK(noGpu.exitCode() == 0 && stormRefused, "with --no-gpu, Storm says it can't: %s", qPrintable(noGpu.output.left(600)));
+
+    // Where no window system can start (a platform Qt doesn't have stands for a server without
+    // a display), what needs none still answers; a QGuiApplication would abort.
+    const QString noPlatform = QStringLiteral("usdcc-none");
+    NodeProcess help({QStringLiteral("--help")}, true, noPlatform);
+    CHECK(help.exitCode() == 0 && help.output.contains(QStringLiteral("renderers")), "--help without a window system: %d %s",
+          help.exitCode(), qPrintable(help.errors()));
+    NodeProcess version({QStringLiteral("--version")}, true, noPlatform);
+    CHECK(version.exitCode() == 0 && version.output.startsWith(QStringLiteral("usdcc_node ")), "--version without one: %d %s",
+          version.exitCode(), qPrintable(version.errors()));
+    NodeProcess bare({}, true, noPlatform);
+    CHECK(bare.exitCode() == 2, "no command without one: 2, not %d", bare.exitCode());
+    NodeProcess headless({QStringLiteral("renderers"), QStringLiteral("--no-plugins"), QStringLiteral("--no-gpu")}, true, noPlatform);
+    CHECK(headless.exitCode() == 0 && headless.output.contains(QStringLiteral("HdEmbreeRendererPlugin")),
+          "renderers --no-gpu without one: %d %s", headless.exitCode(), qPrintable(headless.errors()));
 }
 
 // Phase 3: a node as a process, serving a room an instance in this test hosts: untrusted, it

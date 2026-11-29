@@ -120,8 +120,10 @@ updates and the viewports' settings stay in `main.cpp`: the node has none of the
 `src/cpp/node/`, `usdcc_node.exe`:
 
 - **A console program** (no `WIN32` subsystem), so its log reaches whoever started it.
-- **`QGuiApplication`,** for Storm's OpenGL. With `--no-gpu`, `QCoreApplication`, and Storm
-  isn't offered (§5).
+- **`QGuiApplication`,** for Storm's OpenGL, when a command renders (`render`, `renderers`,
+  `serve`, `queue`). With `--no-gpu`, `QCoreApplication`, and Storm isn't offered (§5).
+  `--help`, `--version`, `validate` and wrong arguments get a `QCoreApplication` too
+  (`startsWithGui()`), so they answer where no window system can start.
 - **Its own `Host`** for plugins: no main window, no view panels, no tool set, no undo. A plugin
   that adds only a renderer works; one that adds a panel throws, which the plugin manager logs.
   The plugin's renderer is all the node wants from it.
@@ -428,8 +430,18 @@ pages (`HostOptions::pageDirectory`, [PEERS.md](PEERS.md) §6.1).
   `stormOpenGlProblem()` and `setStormProblem()` in `hydra_final_renderer.h`; only the node sets
   the problem, so the app offers Storm as before. With `--no-gpu` there's no context at all.
 - **Qt's `offscreen` platform plugin has no OpenGL on Windows.** The node uses `windows`, which
-  needs no monitor, only a desktop. On Linux, `offscreen` or `eglfs` with EGL; to be chosen when
-  Linux is tried.
+  needs no monitor, only a desktop. On Linux, `offscreen` or `eglfs` with EGL for Storm; to be
+  chosen when Storm is tried there.
+- **Linux with no display** (2026-11-29, found on an Ubuntu arm64 server): Qt's own choice,
+  `xcb`, aborts the program when there's no X server, which `usdcc_node --help` did too. The
+  node now sets `QT_QPA_PLATFORM=offscreen` itself when that isn't set and neither `DISPLAY`
+  nor `WAYLAND_DISPLAY` is (`platformWithoutDisplay()`). `offscreen` has no OpenGL without an X
+  server, so Storm says it can't render and the other renderers work, as with `--no-gpu`. A
+  platform that's named stays. *Tested:* the decisions and, with a platform Qt doesn't have
+  standing for the server, `--help`, `--version` and `renderers --no-gpu`
+  (`node_starts_without_a_display`, `node_process_render`); the release's smoke test starts
+  `usdcc_node --help` and `renderers` on Linux with no display and no platform named. *Not
+  tried* on such a server since the change.
 - **For Storm on Windows:** a user that logs on by itself (auto-logon) and starts `usdcc_node`
   from a scheduled task "at log on". A service is for the other renderers.
 - **NVIDIA cards in TCC mode** have no graphics API at all: CUDA only.
@@ -450,8 +462,11 @@ pages (`HostOptions::pageDirectory`, [PEERS.md](PEERS.md) §6.1).
   version together, and nothing updates during a job. The AppImage without FUSE needs
   `--appimage-extract-and-run`, which unpacks all of usdcc at each start. On macOS a downloaded
   usdcc is opened once first, so that macOS lets it run.
-- **No display on Linux:** `--no-gpu` starts without a window system, for renderers that need
-  no OpenGL. Storm there is for later (§7).
+- **No display on Linux:** the node starts there as it is (§5); `--no-gpu` says so outright and
+  starts without a window system, for renderers that need no OpenGL. Storm there is for later
+  (§7). Qt Gui is still loaded, and it needs `libEGL.so.1` from the system, which a minimal
+  Ubuntu server doesn't have: `apt install libegl1`. `ldd bin/usdcc_node | grep "not found"`
+  lists what else a machine lacks.
 - **Windows service:** `usdcc_node service install --config node.json` registers it (as Local
   Service, or an account given); `service remove`. The service is `usdcc_node serve` with the
   config. Its log goes to the profile's log folder and the Event Log for start, stop and errors.
