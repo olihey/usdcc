@@ -1,6 +1,6 @@
 # USDA View — Plan
 
-Status: **phases 1, 2 and 3 done** (§9; editing since 2026-11-23, §9.4), with the recommended choices in §8, except the big-file limit (§9.2). A saved 82 MB layer shows in about 0.1 s (§9.2); one that must be exported takes as long as USD's export. Since 2026-11-22 a big one, after Convert, exports in the background while the panel shows it's busy, and the app stays usable ([PANEL_BUSY.md](PANEL_BUSY.md) §5, §9).
+Status: **phases 1, 2 and 3 done** (§9; editing since 2026-11-23, §9.4), with the recommended choices in §8, except the big-file limit (§9.2). Since 2026-11-29 it edits files too, Edit as Text for schemas opens there, and it completes as you type (§11, phases 1 to 3). A saved 82 MB layer shows in about 0.1 s (§9.2); one that must be exported takes as long as USD's export. Since 2026-11-22 a big one, after Convert, exports in the background while the panel shows it's busy, and the app stays usable ([PANEL_BUSY.md](PANEL_BUSY.md) §5, §9).
 
 A view panel that shows a stage as USDA text: any layer of it as authored, or the stage
 flattened. It has syntax highlighting, and asset paths work as links that open the file in this
@@ -315,7 +315,7 @@ offscreen, a generated layer of meshes with arrays and references:
 
 ### 9.4 Phase 3 as built
 
-- **Edit** (a checkable toolbar button, in the USDA panel only; the Show USDA dialog stays
+- **Edit** (a checkable toolbar button, since §11.7 **Edit Text** / **Apply**, in the USDA panel only; the Show USDA dialog stays
   read-only) swaps the read-only `LineView` for a `usdcc::ui::TextView` (`QPlainTextEdit`) with
   the same USDA colours (`UsdaHighlighter`, a `QSyntaxHighlighter` over `usda::tokenize()`
   that carries `"""` strings from block to block). The text is the layer as USD writes it
@@ -506,3 +506,182 @@ Disabled where Open as Stage is for a missing file, and for files USD has no for
     has today, more reachable here since the dialog isn't modal and the app stays usable.
   - Missing references in a previewed file send USD's warnings to the Log panel, as opening
     it would.
+
+## 11. Editing files and schemas, and completion
+
+Status: **phases 1 to 3 done** (2026-11-29, §11.7), with the recommended choices in §11.5. Phase 4 is still to do.
+
+Editing in the USDA panel exists (§9.4), but only for a layer a stage uses: Apply writes the
+layer in memory, and nothing saves it. The Schema Editor's **Edit as Text** still opens
+`schema.usda` in the Script Editor, a Python editor with no USDA colours, no parse check and no
+idea what a prim type is. This section makes the USDA panel an editor for files too, sends Edit
+as Text there, and adds completion while editing.
+
+### 11.1 What's missing today
+
+- **A file isn't saved.** A File source's layer comes from `SdfLayer::FindOrOpen()`; Apply's
+  `ImportFromString()` changes it in memory only. For a file no stage uses (a schema library's
+  `schema.usda`), nothing ever writes it, and nothing shows it's unsaved.
+- **The file can change under it.** The Schema Editor writes `schema.usda` with
+  `SdfLayer::Export()` from a layer of its own (`OpenAsAnonymous()`), so the panel's held layer
+  goes stale and the panel doesn't know.
+- **Edit starts from an export.** `startEditing()` puts in `ExportToString()`, so a file's own
+  comments and layout go on Apply.
+- **Closing the panel drops unapplied edits** without asking (Done asks; the panel's close
+  doesn't).
+- **No completion anywhere in the app's editors**: the Script Editor leaves it to VS Code
+  (EDITORS.md); `QCompleter` is used only on line edits.
+
+### 11.2 Editing a file
+
+What changes for a **File source that no stage of the app uses** (a stage's layer, and a linked
+file a stage uses, stay as in §9.4):
+
+- **The text is the file**, as it is on disk, comments and layout included, when it's a text file
+  with no unsaved changes in USD. A usdc file still edits as its export.
+- **Apply saves.** The edit bar says **Save** (Ctrl+S, and Ctrl+Return as before):
+  1. Parse into an anonymous layer, as Apply does now; an error stops it at its line.
+  2. Write the text to the file as typed, atomically (`QSaveFile`), so the file is what was
+     edited and a crash can't leave half of it.
+  3. If USD has the layer open (the panel's held one, or anyone's), `Reload()` it, so it agrees.
+- **Undo** is the editor's own (Ctrl+Z in the text). No stage's undo stack has it, as with the
+  Schema Editor's form (SCHEMAS.md §5.2).
+- **Changes on disk** are watched (`QFileSystemWatcher`) while a File source is shown:
+  - Read-only: the text refreshes, keeping the position, as auto-refresh does.
+  - Editing, with no edits yet: the editor takes the new text.
+  - Editing, with edits: the bar warns, as for a layer changed elsewhere: "schema.usda changed on
+    disk: Save replaces that change, Revert shows it". The panel's own Save is known by the file's
+    time and size, as the Schema Editor knows its own.
+- **Closing** a panel (or a dialog) with unsaved edits asks Save / Discard / Cancel. Switching
+  stage or Show already asks.
+
+### 11.3 Edit as Text from the Schema Editor
+
+- `SchemaEditorHooks::editText` (main.cpp) opens a **USDA panel** instead of the Script Editor:
+  - one that already shows that file, raised; else a new one from the panel registry, docked as
+    a tab next to the Schemas panel;
+  - with the file as its Show source, **in Edit at once**, the cursor on the class chosen in the
+    form (`scrollToPrim(/<ClassName>)`).
+- The panel is on the current stage, as any USDA panel. The file isn't part of it, so Show lists it
+  as "schema.usda (linked)" and prim-path clicks stay in the file (§9.3).
+- **The round trip** needs nothing new in the Schema Editor: its watcher already reloads the form
+  when the file changes and the form has no edits (SCHEMAS.md §5.2), and says so when it has.
+  Edit as Text already saves the form first.
+- **Schema checks while typing (later, §11.6 phase 4):** a host hook,
+  `Host::checkText(text) -> [{line, message, severity}]`, that the Schema Editor fills with its
+  §5.4 checks, shown in the edit bar and as marks in the gutter, so an error shows before Save.
+- The **Script Editor** keeps the other `editText`-style hooks (validation rules are Python).
+
+### 11.4 Completion
+
+A popup under the cursor while editing, in the USDA editor only for now, built so the Script
+Editor could use it later.
+
+**The widget** (usdcc_ui, generic):
+
+- `usdcc::ui::TextCompleter`, attached to a `TextView`: a popup list (a `QListView` on a small
+  model, not `QCompleter`, which wants one word list) with each item's text, kind (an icon or a
+  short tag: type, prim type, API, property, metadata, token, path, file) and a detail on the right
+  (an attribute's type, "from UsdGeomMesh").
+- It asks a **provider**, `std::function<Completions(const TextView&, QTextCursor)>`, which returns
+  the items and the range of text they replace.
+- **When it opens:** after typing two identifier characters, or one of `"` `<` `@` `:` where
+  the provider says it means something; and on Ctrl+Space. It filters as you type (prefix first,
+  then contains, case-insensitive), and closes on Esc, on moving away, or when nothing matches.
+- **Accepting:** Tab or Enter; Enter with the popup closed is a new line as before.
+
+**The USDA provider** (usdcc_usd, `usda::completions()`), tested apart from the widget:
+
+- **Context** from the cursor's line, tokenized with `usda::tokenize()` from its block state
+  (inside a `"""` string: nothing), plus a backward scan over the document for the enclosing
+  `def`/`over`/`class` and whether the cursor is in a prim's body, in a metadata `( ... )`, or in a
+  property's. Bounded (a few thousand lines), so it stays instant; edits are 32 MB at most anyway.
+- **Data** from USD's registries at the time, so plugins and generated schema libraries count:
+  `UsdSchemaRegistry`, `UsdPrimDefinition`, `SdfSchema` (metadata fields), `SdfValueTypeNames`,
+  `KindRegistry`.
+
+| Where the cursor is | Offered |
+|---|---|
+| Start of a line in the layer or a prim body | `def`, `over`, `class`, `variantSet`, `uniform`, `custom`, `rel`, value types |
+| After `def ` / `class ` | concrete prim types (`Xform`, `Mesh`, …) |
+| After a value type in a prim body | the enclosing prim type's and its applied APIs' property names of that type, with their documentation as the detail (`token visibility`, `point3f[] points`) |
+| In a metadata `( ... )` | the metadata keys for that spot (layer, prim or property): `kind`, `apiSchemas`, `references`, `instanceable`, `doc`, `customData`, …, and `prepend`/`append`/`delete` before a list op |
+| In `apiSchemas = ["…` | API schema names; a multiple-apply one with `:` for its instance name |
+| A `token` value with `allowedTokens` | those tokens (`purpose = "…` gives `default`, `render`, `proxy`, `guide`) |
+| `kind = "…` | the kinds in `KindRegistry` |
+| In `</…>` | prim paths: the panel's stage's, else the ones defined in the text |
+| In `@…@` | files and folders next to the layer, as the asset picker lists them |
+| A schema library's `schema.usda` | also `customData` keys usdGenSchema reads (`className`, `apiSchemaType`, `apiSchemaCanOnlyApplyTo`, `propertyNamespacePrefix`, …) and the classes defined in the file for `inherits = </…>` |
+
+**Small help while typing** (same phase, each one line of the editor's key handling): a new line
+keeps the indentation and indents after `{`, `(` or `[`; typing `}` outdents.
+
+### 11.5 Decisions to make
+
+1. **Where Edit as Text opens?** Recommended: **a USDA panel** (§11.3), the editor the app has
+   for USDA, with Find, links and the history. The alternative, a Form / Text switch inside the
+   Schema Editor (a `UsdaView` in it, as the Show USDA dialog has), keeps everything in one place
+   but makes a second editor host to keep in step with the panel.
+2. **What Save writes for a file?** Recommended: **the text as typed**, after the parse check, so
+   comments and layout stay. The alternative, `ImportFromString()` then `SdfLayer::Save()`,
+   rewrites the file as USD formats it, which the Schema Editor's own Save does anyway.
+3. **Which files save directly?** Recommended: **only a File source no stage uses.** A stage's
+   layer keeps Apply-to-layer with undo, saved with the stage as now. The alternative, saving
+   every File source, would write files a stage has unsaved changes in.
+4. **When completion opens?** Recommended: **as you type**, after two characters or a trigger
+   character, plus Ctrl+Space. The alternative, Ctrl+Space only, never gets in the way but few
+   find it.
+5. **Completion in the Script Editor too?** Recommended: **not now**; the widget allows it, but
+   Python completion needs Jedi or a language server, which VS Code already brings (EDITORS.md).
+
+### 11.6 Phases
+
+| Phase | Work | Tests |
+|---|---|---|
+| **1. Editing a file** *(done)* | §11.2: the file's own text, Save as typed with the parse check and `Reload()`, the watcher, asking on close | Save writes the text as typed; a parse error leaves the file as it was; a change on disk refreshes the view, and warns while edited; close with unsaved edits asks; a stage's layer still applies as one undo step |
+| **2. Edit as Text** *(done)* | §11.3: `editText` opens or raises a USDA panel on the file, in Edit, at the chosen class | Edit as Text opens the panel editing `schema.usda` at the class; Save there reloads the form; the form's Save while the panel is open shows in the panel |
+| **3. Completion** *(done)* | `TextCompleter` in usdcc_ui; `usda::completions()` with the table of §11.4; auto-indent | The provider for each row of the table, on text alone (no widget); the popup's opening, filtering and accepting; a property name from an applied API; a generated schema's types offered |
+| **4. Checks while typing** | `Host::checkText`, the Schema Editor's §5.4 checks in the edit bar and gutter | A `schema.usda` error shows at its line before Save |
+
+Phases 1 and 3 are independent; 2 needs 1.
+
+### 11.7 As built
+
+- **Editing a file** (`UsdaView::savesToFile()`): a File source that's a local text file with no
+  layer open in USD, or one only the view holds with nothing unsaved. Edit starts from the file as
+  it is; the bar's button says **Save** (Ctrl+S in the editor, and Ctrl+Return); Save checks the
+  parse, writes through `QSaveFile` and `Reload()`s a layer the view holds. Any other source applies
+  to its layer as before.
+- **The watcher** (`QFileSystemWatcher`, debounced 100 ms, watched again after a save that replaces
+  the file) follows the file whenever a File source is shown. The view's own Save is told apart by
+  the file's time and size.
+- **The buttons** (since 2026-11-29, replacing the checkable Edit of §9.4): the toolbar has
+  **Edit Text** while read-only, and drops it while editing. The bar under the editor then has
+  **Save** for a file or **Apply** for a layer, in the accent; it writes and stays in the editor.
+  Next to it are **Revert** and **Cancel**, which goes back without the changes and asks first
+  (`cancelEditing()`). Cancel reads **Done** when nothing is unsaved, going by the document's
+  modified flag. `finishEditing()` writes and goes back in one step.
+- **Asking first:** Cancel, and closing the panel (`UsdaViewPanel::canClose()`, with ADS's custom close
+  handling, as the viewport has), ask Save (or Apply) / Discard / Cancel. A stage switch while a file
+  is being edited keeps the file and the edits: the file isn't the stage's.
+- **Edit as Text:** `SchemaEditorHooks::editText` now gets the chosen class too. main.cpp raises a
+  USDA panel already on the file, or makes one as a tab of the Schemas panel's area, and calls
+  `UsdaView::startEditingAt(/<Class>)`. Without a USDA panel type it falls back to the Script Editor.
+- **Completion:** `usdcc::ui::TextCompleter` (usdcc_ui) is the popup: a frameless window that never
+  takes the focus, so the editor keeps the keyboard. `usda::completions()` (usdcc_usd_ui) is the
+  provider. It scans from the nearest root prim (a `def`/`over`/`class` at column 0, at most 20,000
+  lines back) to the cursor, tracking the prim, metadata, dictionary and list it's in and the prim's
+  `apiSchemas`. What USD knows is read once (prim types, APIs, value types, metadata keys, kinds), and
+  each prim definition's properties once per type and API list. Every row of the §11.4 table is
+  covered.
+- **Indenting:** `TextView::setAutoIndent()`, on in the USDA editor.
+- **Differences from the plan:**
+  - The popup stays open while what's typed matches. It closes when the cursor leaves the name, or
+    when typing goes under two characters, unless it was opened with Ctrl+Space.
+  - Prim paths in a stage's layer come from the stage (the first 20,000). In a file they come from
+    the text (`usda::primLines()`), so `inherits = </` in `schema.usda` offers its classes.
+  - `MaterialBindingAPI` declares no properties in its schema, so `material:binding` isn't offered;
+    what a prim definition lists is.
+- **Tests:** `usda_view_edits_files`, `usda_completion` (the provider, on text),
+  `usda_completion_in_the_editor` (typing, Tab, Enter, Esc, Ctrl+Space and indenting, then Apply),
+  and the round trip in `schema_editor` (Edit as Text, Save in the panel, the form follows, and back).

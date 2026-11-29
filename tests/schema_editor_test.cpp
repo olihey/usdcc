@@ -15,6 +15,9 @@
 #include "usdcc/usd/schema_library_editor.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
+#include "usdcc/usd/usda_view_panel.h"
+#include "usdcc/ui/text_view.h"
+#include "usdcc/ui/toolbar_height.h"
 
 #include <pxr/usd/sdf/types.h>
 #include <pxr/usd/usd/attribute.h>
@@ -22,6 +25,7 @@
 #include <pxr/usd/usd/relationship.h>
 #include <pxr/usd/usd/stage.h>
 
+#include <QAction>
 #include <QApplication>
 #include <QComboBox>
 #include <QElapsedTimer>
@@ -34,11 +38,13 @@
 #include <QStandardPaths>
 #include <QTableWidget>
 #include <QTemporaryDir>
+#include <QTextBlock>
 #include <QTextBrowser>
 #include <QTreeWidget>
 
 #include <algorithm>
 #include <fstream>
+#include <memory>
 #include <sstream>
 
 using usdcc::usd::SchemaExplorerViewPanel;
@@ -84,18 +90,34 @@ USDCC_TEST(schema_editor) {
     usdcc::scripting::PythonRuntime& runtime = usdcc::test::pythonTestApp().python;
     int restarts = 0;
     QString editedText;
+    QString editedClass;
     SchemaExplorerViewPanel* shown = nullptr;
+    // Edit as Text as the app does it (main.cpp): a USDA panel on the file, editing at the class.
+    std::unique_ptr<usdcc::usd::UsdaViewPanel> usdaPanel;
+    usdcc::usd::StageManager* usdaStages = nullptr;
     usdcc::usd::SchemaEditorHooks hooks;
     hooks.python = {runtime.executable(), runtime.settings().paths, {}};
     hooks.restart = [&restarts]() {
         ++restarts;
         return true;
     };
-    hooks.editText = [&editedText](const QString& path) { editedText = path; };
+    hooks.editText = [&](const QString& path, const QString& className) {
+        editedText = path;
+        editedClass = className;
+        if (!usdaPanel) usdaPanel = std::make_unique<usdcc::usd::UsdaViewPanel>(usdaStages, usdaStages->currentStage());
+        usdcc::usd::UsdaViewPanel::Source source;
+        source.kind = usdcc::usd::UsdaViewPanel::Source::Kind::File;
+        source.identifier = path.toStdString();
+        usdaPanel->setSource(source);
+        usdaPanel->resize(700, 500);
+        usdaPanel->show();
+        usdaPanel->view()->startEditingAt(SdfPath::AbsoluteRootPath().AppendChild(TfToken(className.toStdString())));
+    };
     hooks.showSchemasPanel = [&shown]() { return shown; };
     usdcc::usd::setSchemaEditorHooks(hooks);
 
     usdcc::usd::StageManager stages;
+    usdaStages = &stages;
     auto undo = std::make_shared<usdcc::usd::UndoManager>();
     const usdcc::usd::StageRefPtr stage = stages.createStage();
     const UsdPrim thing = stage->usdStage()->DefinePrim(SdfPath("/Thing"), TfToken("Xform"));
@@ -103,6 +125,8 @@ USDCC_TEST(schema_editor) {
     thing.CreateAttribute(TfToken("grading:grade"), SdfValueTypeNames->Token, /*custom=*/true).Set(TfToken("a"));
     thing.CreateRelationship(TfToken("buddy"), /*custom=*/true);
 
+    // The app's rule for toolbar heights (theme::apply() installs it).
+    usdcc::ui::toolbar::installHeightRule(*static_cast<QApplication*>(QCoreApplication::instance()));
     SchemaExplorerViewPanel panel(&stages, stage, undo);
     shown = &panel;
     panel.resize(1100, 800);
@@ -115,6 +139,22 @@ USDCC_TEST(schema_editor) {
           qPrintable(error));
     CHECK(panel.newLibrary(QStringLiteral("studioTest"), &error), "New Schema Library: %s", qPrintable(error));
     CHECK(panel.isEditing() && editor->library() == "studioTest" && editor->classList()->count() == 0, "it opens, empty");
+    // Its Save, Generate and More as tall as the panel's toolbar controls.
+    QApplication::processEvents();
+    {
+        const int height = usdcc::ui::UiScaleController::instance().pixels(usdcc::ui::toolbar::kControlHeight);
+        QStringList wrong;
+        for (QWidget* control : editor->findChildren<QWidget*>()) {
+            if (!control->isVisible() || !usdcc::ui::toolbar::isToolbarControl(control)) continue;
+            if (control->height() != height) wrong << control->metaObject()->className() + QStringLiteral(" ") + QString::number(control->height());
+        }
+        for (QWidget* control : panel.findChildren<QWidget*>()) {
+            if (control->isVisible() && usdcc::ui::toolbar::isToolbarControl(control) && control->height() != height) {
+                wrong << control->metaObject()->className() + QStringLiteral(" ") + QString::number(control->height());
+            }
+        }
+        CHECK(wrong.isEmpty(), "the editor's buttons and the toolbar line up at %d: %s", height, qPrintable(wrong.join(", ")));
+    }
     CHECK(QFile::exists(userPlugins.filePath(QStringLiteral("studioTest/usdcc-plugin.json"))) &&
               readText(userPlugins.filePath(QStringLiteral("studioTest/usdcc-plugin.json")).toStdString()).find("\"usd\": [\"usd\"]") != std::string::npos,
           "as a plugin with a usd folder");
@@ -172,6 +212,37 @@ USDCC_TEST(schema_editor) {
     editor->save(&error);
     CHECK(!editor->isModified() && readText(file.fileName().toStdString()).find("StudioTestThingAPI") != std::string::npos,
           "Save writes schema.usda");
+
+    // Edit as Text (docs/USDA_VIEW.md §11.3): a USDA panel editing schema.usda at the class.
+    QAction* editAsText = nullptr;
+    for (QAction* action : editor->findChildren<QAction*>()) {
+        if (action->text() == "Edit as Text") editAsText = action;
+    }
+    CHECK(editAsText != nullptr, "More > Edit as Text");
+    if (editAsText) editAsText->trigger();
+    CHECK(usdaPanel && usdaPanel->view()->isEditing() && usdaPanel->view()->savesToFile() &&
+              editedText == file.fileName() && editedClass == "StudioTestThingAPI",
+          "opens the file in a USDA panel, editing, at the class [%s]", qPrintable(editedClass));
+    if (usdaPanel && usdaPanel->view()->isEditing()) {
+        usdcc::usd::UsdaView* view = usdaPanel->view();
+        const QTextBlock block = view->editor()->textCursor().block();
+        CHECK(block.text().contains("StudioTestThingAPI"), "the cursor on its class: [%s]", qPrintable(block.text()));
+        // Saved there: the form follows.
+        QString text = view->editor()->toPlainText();
+        CHECK(text.contains("A test asset."), "the class's documentation in the text");
+        text.replace(QStringLiteral("A test asset."), QStringLiteral("Edited as text."));
+        view->editor()->setPlainText(text);
+        CHECK(view->apply(), "Save in the panel: %s", qPrintable(view->editError()));
+        CHECK(waitFor([&]() { return editor->definition().classes.front().documentation == "Edited as text."; }, 3000),
+              "the form reads it again");
+        // Saved in the form: the panel, with no edits of its own, follows.
+        editor->selectClass(QStringLiteral("StudioTestAsset"));
+        editor->documentationEdit()->setPlainText(QStringLiteral("Edited in the form."));
+        CHECK(editor->save(&error), "the form's Save: %s", qPrintable(error));
+        CHECK(waitFor([&]() { return view->editor()->toPlainText().contains("Edited in the form."); }, 3000),
+              "the panel's editor follows the form's Save");
+        view->stopEditing();
+    }
 
     // Generate: off the UI thread, then the library waits for a restart.
     generatedOk = false;

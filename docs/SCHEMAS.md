@@ -231,8 +231,9 @@ studio/
     token with allowed tokens a combo.
 - **It edits the layer through Sdf,** so whatever it doesn't show survives: comments are lost on
   save, as with any USDA file USD writes, but unknown metadata and `customData` are kept.
-- **Edit as Text** opens `schema.usda` in the Script Editor. The form reads it again on save, and a
-  syntax error shows at its line.
+- **Edit as Text** opens `schema.usda` in a USDA panel, editing, at the chosen class
+  ([USDA_VIEW.md](USDA_VIEW.md) §11.3). The form reads it again on save, and a syntax error shows
+  at its line.
 - **Undo** is the form's own, as it has no stage.
 
 ### 5.3 Generate
@@ -620,7 +621,8 @@ No UI yet: the Schema Editor (phase 5) is what will call it.
   own, with the library's base folders. Its error and `usdGenSchema`'s output go in the issues list.
 - **Restart** (decision 6), shown once a Generate waits for a start: closes the app, asking what
   closing asks, and starts it with `--open-session "Last session"`, which closing just saved.
-- **Edit as Text** saves, then opens `schema.usda` in the Script Editor. **Reload** reads it again.
+- **Edit as Text** saves, then opens `schema.usda` in the Script Editor (since 2026-11-29 a USDA
+  panel, [USDA_VIEW.md](USDA_VIEW.md) §11.3). **Reload** reads it again.
   The form follows the file when it changes on disk and has no edits of its own; with edits, it says
   so. *Found while testing:* Save checked nothing, so a Generate after Promote had written the file
   saved the form's older copy over it. Now Save reloads first when the file changed and the form has

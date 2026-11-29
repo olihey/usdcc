@@ -5,6 +5,7 @@
 #include "usdcc/core/signal.h"
 #include "usdcc/ui/busy.h"
 #include "usdcc/ui/line_view.h"
+#include "usdcc/ui/text_completer.h"
 #include "usdcc/usd/stage.h"
 
 #include <pxr/usd/sdf/layer.h>
@@ -22,6 +23,8 @@
 
 class QBoxLayout;
 class QComboBox;
+class QFileSystemWatcher;
+class QPushButton;
 class QLabel;
 class QLineEdit;
 class QMenu;
@@ -29,6 +32,7 @@ class QTimer;
 class QToolButton;
 
 namespace usdcc::ui {
+class TextCompleter;
 class TextView;
 }
 
@@ -66,6 +70,13 @@ namespace usdcc::usd {
 // has to be converted from a big binary file (kAskBeforeExportBytes on disk or
 // more), or a flattened view of layers that big, waits for Convert in a bar,
 // with the text empty: converting a 2 GB usdc takes over a minute.
+//
+// Editing (§9.4, §11): a layer's text is applied to the layer, one undo step. A
+// text file no stage has open (savesToFile(), a schema library's schema.usda) is
+// edited as it is on disk and Save writes it, as typed, after a parse check. The
+// file is watched while shown: a change on disk refreshes the text, or is said
+// while it's being edited. While editing, completion offers what fits where the
+// cursor is (usda::completions(), docs/USDA_VIEW.md §11.4).
 class USDCC_USD_UI_API UsdaView : public QWidget {
     Q_OBJECT
 
@@ -179,21 +190,40 @@ public:
     // Whether Edit is offered now, and if not, why.
     bool canEdit(QString* why = nullptr) const;
     bool isEditing() const { return m_editing; }
+    // A File source that's a local text file no layer of USD has open but the view's own:
+    // edits go to the file (Save), not to a layer, and no undo stack has them (§11.2).
+    bool savesToFile() const;
     // The text into an editor, highlighted as here. Show and Back/Forward wait until Done.
     bool startEditing();
+    // Starts editing at `path`'s def, over or class, as Edit as Text from the Schema Editor
+    // does (§11.3); at the top if the text doesn't define it.
+    bool startEditingAt(const PXR_NS::SdfPath& path);
     // Parses the text, and when it parses writes it to the layer: one undo step. A parse error
-    // is shown at its line, the layer untouched. False then.
+    // is shown at its line, the layer untouched. False then. For a file (savesToFile()) it
+    // writes the text to the file as typed, and reloads a layer USD has of it.
     bool apply();
+    // Writes the edits, then the read-only view. False, still editing, when the text doesn't
+    // parse.
+    bool finishEditing();
+    // The bar's Cancel (Done with no edits): the read-only view without the edits, asking first
+    // if there are any.
+    // False if the user kept them.
+    bool cancelEditing();
+    // Asks Save / Discard / Cancel when there are edits not applied, for closing; true
+    // when it may go ahead (nothing to ask, saved, or discarded).
+    bool confirmDiscardEdits();
     // The layer's text in the editor again, the edits dropped.
     void revert();
     // Back to the read-only view; unapplied edits are dropped.
     void stopEditing();
     usdcc::ui::TextView* editor() const { return m_editor; }
+    // The editor's completion popup (§11.4).
+    usdcc::ui::TextCompleter* completer() const { return m_completer; }
     // The last Apply's parse error, with its line ("line 12: ..."); empty after one that worked.
     QString editError() const { return m_editError; }
     // The editor's text differs from what the layer had when it was put there.
     bool hasUnappliedEdits() const;
-    // The layer changed elsewhere since the text was put in the editor.
+    // The layer changed elsewhere since the text was put in the editor (for a file: on disk).
     bool layerChangedWhileEditing() const { return m_layerChangedWhileEditing; }
     // Closes the Find bar if it's open; false if it wasn't.
     bool closeFind();
@@ -264,6 +294,15 @@ private:
     Source m_pendingLinkSource;
     void updateEditUi();
     std::string layerText(const PXR_NS::SdfLayerHandle& layer) const;
+    // The text Edit starts from and Revert goes back to: the file's for savesToFile().
+    QString editSourceText() const;
+    // Watches a File source's file while it's shown (§11.2).
+    void watchFile();
+    void onFileChanged(const QString& path);
+    // The file's time and size, to know the view's own Save from another's write.
+    QString fileStamp() const;
+    // What the completion popup offers at `position` of the editor (§11.4).
+    usdcc::ui::Completions completionsAt(int position, bool explicitly);
     const std::unordered_map<std::string, int>& primLines();
 
     Host m_host;
@@ -327,10 +366,18 @@ private:
     QWidget* m_editBar = nullptr;
     QLabel* m_editLabel = nullptr;
     bool m_editing = false;
+    bool m_editingFile = false;  // savesToFile() when editing began: Save writes the file
     bool m_applying = false;  // the layer's change notices are our own Apply's
     bool m_layerChangedWhileEditing = false;
     QString m_editError;
     QString m_editBase;  // the text put in the editor, to tell edits from it
+    QPushButton* m_applyButton = nullptr;   // Save or Apply, in the accent (theme/app.qss)
+    QPushButton* m_cancelButton = nullptr;  // Cancel, or Done with nothing to drop
+    usdcc::ui::TextCompleter* m_completer = nullptr;
+    // A File source's file, watched while shown, and its stamp after the view's own Save.
+    QFileSystemWatcher* m_fileWatcher = nullptr;
+    QTimer* m_fileChangeTimer = nullptr;  // a write can come as several notices: once they stop
+    QString m_savedStamp;
 };
 
 }  // namespace usdcc::usd

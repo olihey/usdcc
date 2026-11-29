@@ -6,6 +6,7 @@
 #include "test_harness.h"
 
 #include "usdcc/ui/scale_controller.h"
+#include "usdcc/ui/theme.h"
 #include "usdcc/ui/line_view.h"
 #include "usdcc/usd/prim_tree_dialog.h"
 #include "usdcc/usd/stage_manager.h"
@@ -37,6 +38,7 @@
 #include <QScrollBar>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTextCursor>
 #include <QToolButton>
 #include <QUndoStack>
 
@@ -909,16 +911,28 @@ USDCC_TEST(usda_view_editing) {
     panel.show();
     wait(50);
     UsdaView* view = panel.view();
+    auto* editButton = panel.findChild<QToolButton*>(QStringLiteral("usdaEditButton"));
+    CHECK(editButton && editButton->text() == "Edit Text", "the toolbar says Edit Text");
     CHECK(view->canEdit() && !view->isEditing(), "the root layer can be edited");
     CHECK(view->startEditing() && view->isEditing() && view->editor()->isVisible() && !panel.lineView()->isVisible(),
           "Edit: the text in an editor");
     CHECK(view->editor()->toPlainText().contains("def Xform \"World\""), "the layer's text");
+    auto* applyButton = panel.findChild<QPushButton*>(QStringLiteral("usdaApplyButton"));
+    auto* cancelButton = panel.findChild<QPushButton*>(QStringLiteral("usdaCancelEditButton"));
+    CHECK(editButton && !editButton->isVisible() && applyButton && applyButton->isVisible() &&
+              applyButton->text() == "Apply" && cancelButton && cancelButton->text() == "Done",
+          "editing: Edit Text gone, the bar's Apply, and Done with nothing changed");
 
     // A prim added in the text, applied: in the stage, as one undo step.
     QString text = view->editor()->toPlainText();
     text.replace(QStringLiteral("def Xform \"World\""), QStringLiteral("def Xform \"World\"\n{\n}\n\ndef Cube \"Box\""));
-    view->editor()->setPlainText(text);
-    CHECK(view->hasUnappliedEdits(), "edited, not applied yet");
+    {
+        // As typing does, so the document knows it's modified (setPlainText() would clear that).
+        QTextCursor all(view->editor()->document());
+        all.select(QTextCursor::Document);
+        all.insertText(text);
+    }
+    CHECK(view->hasUnappliedEdits() && cancelButton && cancelButton->text() == "Cancel", "edited, not applied yet: Cancel");
     QUndoStack* stack = undo->stack(stage);
     const int index = stack->index();
     CHECK(view->apply() && s->GetPrimAtPath(SdfPath("/Box")) && stack->index() == index + 1 && !view->hasUnappliedEdits(),
@@ -950,9 +964,15 @@ USDCC_TEST(usda_view_editing) {
     view->revert();
     CHECK(!view->layerChangedWhileEditing() && view->editor()->toPlainText().contains("Elsewhere"), "Revert shows it");
 
-    // Done: the read-only view, as the layer is now.
-    view->stopEditing();
-    CHECK(!view->isEditing() && panel.lineView()->isVisible() && shown(panel).contains("Elsewhere"), "Done");
+    // The toolbar's Apply: a parse error keeps the editor; then it writes and goes back.
+    view->editor()->setPlainText(view->editor()->toPlainText() + QStringLiteral("\ndef Xform \"Bad\" {\n"));
+    CHECK(!view->finishEditing() && view->isEditing(), "a parse error: still editing");
+    view->revert();
+    view->editor()->setPlainText(view->editor()->toPlainText() + QStringLiteral("\ndef Xform \"Late\"\n{\n}\n"));
+    CHECK(view->finishEditing() && !view->isEditing() && s->GetPrimAtPath(SdfPath("/Late")), "Apply writes and ends editing");
+    CHECK(editButton && editButton->isVisible() && editButton->text() == "Edit Text", "Edit Text again");
+    CHECK(panel.lineView()->isVisible() && shown(panel).contains("Elsewhere") && shown(panel).contains("Late"),
+          "the read-only view, as the layer is now");
 
     // A flattened view isn't a layer.
     UsdaViewPanel::Source flat;
@@ -961,4 +981,142 @@ USDCC_TEST(usda_view_editing) {
     QString why;
     CHECK(!view->canEdit(&why) && !why.isEmpty() && !view->startEditing(), "a flattened view can't be edited: %s",
           qPrintable(why));
+}
+
+// Editing a file no stage has open (docs/USDA_VIEW.md §11.2): its own text, Save as typed
+// after a parse check, no undo step, and the file watched while it's shown.
+USDCC_TEST(usda_view_edits_files) {
+    QStandardPaths::setTestModeEnabled(true);
+    QTemporaryDir settings;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       settings.filePath(QStringLiteral("ui.ini")));
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("schema.usda"));
+    const auto writeFile = [&path](const QByteArray& bytes) {
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+        return file.write(bytes) == bytes.size();
+    };
+    const auto readFile = [&path]() {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+    };
+    CHECK(writeFile("#usda 1.0\n# a comment\n\nclass \"First\"\n{\n}\n\nclass \"Second\"\n{\n}\n"), "the file");
+
+    StageManager stages;
+    auto undo = std::make_shared<UndoManager>();
+    const StageRefPtr stage = stages.createStage();
+    UsdaViewPanel panel(&stages, stage);
+    panel.setUndoManager(undo);
+    panel.resize(700, 500);
+    panel.show();
+    wait(50);
+    UsdaView* view = panel.view();
+    UsdaViewPanel::Source file;
+    file.kind = UsdaViewPanel::Source::Kind::File;
+    file.identifier = path.toStdString();
+    panel.setSource(file);
+    QString why;
+    CHECK(view->savesToFile() && view->canEdit(&why), "a file no stage has: saved, and editable: %s", qPrintable(why));
+    CHECK(view->startEditingAt(SdfPath("/Second")) && view->editor()->textCursor().blockNumber() == 7,
+          "Edit at a class: line %d", view->editor()->textCursor().blockNumber());
+    auto* saveButton = panel.findChild<QPushButton*>(QStringLiteral("usdaApplyButton"));
+    CHECK(saveButton && saveButton->text() == "Save", "a file: the bar says Save");
+    CHECK(view->editor()->toPlainText() == readFile(), "the file's text as it is, comment included");
+
+    // Save: the text as typed, no undo step.
+    QUndoStack* stack = undo->stack(stage);
+    const int index = stack->index();
+    QString text = view->editor()->toPlainText();
+    text += QStringLiteral("\n# added by hand\nclass \"Third\"\n{\n}\n");
+    view->editor()->setPlainText(text);
+    CHECK(view->hasUnappliedEdits(), "edited");
+    CHECK(view->apply() && readFile() == text && !view->hasUnappliedEdits(), "Save writes it as typed: %s",
+          qPrintable(view->editError()));
+    CHECK(stack->index() == index, "and makes no undo step on the stage");
+
+    // A parse error: not saved, the file as it was.
+    QString broken = text + QStringLiteral("\nclass \"Bad\" {\n");
+    view->editor()->setPlainText(broken);
+    CHECK(!view->apply() && view->editError().startsWith(QStringLiteral("line ")) && readFile() == text,
+          "a parse error leaves the file: %s", qPrintable(view->editError()));
+    view->revert();
+    CHECK(view->editor()->toPlainText() == text, "Revert: the file's text");
+
+    // Written elsewhere: with no edits the editor takes it; with edits it says so.
+    wait(20);  // a later time on disk
+    const QByteArray other = "#usda 1.0\nclass \"Elsewhere\"\n{\n}\n";
+    CHECK(writeFile(other), "written elsewhere");
+    CHECK(waitFor([&] { return view->editor()->toPlainText() == QString::fromUtf8(other); }),
+          "no edits: the editor follows the file");
+    view->editor()->setPlainText(view->editor()->toPlainText() + QStringLiteral("\n# mine\n"));
+    wait(20);
+    CHECK(writeFile(other + "class \"Again\"\n{\n}\n"), "written again");
+    CHECK(waitFor([&] { return view->layerChangedWhileEditing(); }), "with edits: said, not taken");
+    CHECK(view->editor()->toPlainText().contains("# mine"), "the edits kept");
+
+    // Another stage: the file isn't its, so the editing goes on.
+    const StageRefPtr other2 = stages.createStage();
+    view->setStage(other2);
+    CHECK(view->isEditing() && view->source().kind == UsdaViewPanel::Source::Kind::File &&
+              view->editor()->toPlainText().contains("# mine"),
+          "a stage switch keeps a file being edited");
+
+    // Done, then written elsewhere: the read-only text follows.
+    view->revert();
+    view->stopEditing();
+    CHECK(panel.canClose(), "nothing to ask about");
+    wait(20);
+    CHECK(writeFile("#usda 1.0\nclass \"Latest\"\n{\n}\n"), "written once more");
+    CHECK(waitFor([&] { return shown(panel).contains("Latest"); }), "the read-only view follows the file");
+
+    // A file a stage has open is a layer: Apply, as before.
+    const StageRefPtr opened = stages.openStage(path.toStdString());
+    CHECK(opened != nullptr, "opened as a stage");
+    CHECK(!view->savesToFile(), "a file a stage has is a layer, not saved directly");
+}
+
+// The editor looks like the read-only view: the same font, from the theme (#codeView rules).
+USDCC_TEST(usda_view_editor_font) {
+    QStandardPaths::setTestModeEnabled(true);
+    QTemporaryDir settings;
+    auto& app = *static_cast<QApplication*>(QCoreApplication::instance());
+    std::unique_ptr<usdcc::ui::UiScaleController> own;
+    if (!app.findChild<usdcc::ui::UiScaleController*>(QString(), Qt::FindDirectChildrenOnly)) {
+        own = std::make_unique<usdcc::ui::UiScaleController>(app, settings.filePath(QStringLiteral("ui.ini")));
+    }
+    const QString before = app.styleSheet();
+    usdcc::ui::theme::apply(app);
+    {
+        StageManager stages;
+        const StageRefPtr stage = stages.createStage();
+        UsdaViewPanel panel(&stages, stage);
+        panel.resize(700, 500);
+        panel.show();
+        wait(50);
+        UsdaView* view = panel.view();
+        const QFont shown = panel.lineView()->font();
+        // Where column 0 of line 1 is, read-only: kTextMargin (6) right of the gutter, at the top.
+        usdcc::ui::LineView* lines = panel.lineView();
+        const QFontMetrics metrics(lines->font());
+        const int digits = std::max(3, int(QString::number(std::max(1, lines->lineCount())).size()));
+        const int gutter = metrics.horizontalAdvance(u'9') * digits + metrics.horizontalAdvance(u' ') * 2;
+        const QPoint readOnly = lines->viewport()->mapTo(&panel, QPoint(gutter + 6, 0));
+        CHECK(view->startEditing(), "editing");
+        wait(20);
+        view->editor()->moveCursor(QTextCursor::Start);
+        const QPoint editing =
+            view->editor()->viewport()->mapTo(&panel, view->editor()->cursorRect().topLeft());
+        CHECK(std::abs(editing.x() - readOnly.x()) <= 1 && std::abs(editing.y() - readOnly.y()) <= 1,
+              "the text starts in the same place: read-only (%d, %d), editing (%d, %d)", readOnly.x(), readOnly.y(),
+              editing.x(), editing.y());
+        wait(20);
+        const QFont edited = view->editor()->font();
+        CHECK(edited.family() == shown.family() && edited.pointSizeF() == shown.pointSizeF() &&
+                  edited.pixelSize() == shown.pixelSize(),
+              "the same font: [%s %g] and [%s %g]", qPrintable(shown.family()), shown.pointSizeF(),
+              qPrintable(edited.family()), edited.pointSizeF());
+        view->stopEditing();
+    }
+    app.setStyleSheet(before);
 }

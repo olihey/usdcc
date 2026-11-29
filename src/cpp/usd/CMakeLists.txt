@@ -289,6 +289,7 @@ add_library(usdcc_usd_ui SHARED
     include/usdcc/usd/variant_actions.h
     include/usdcc/usd/variant_editor_dialog.h
     include/usdcc/usd/usda_preview_dialog.h
+    include/usdcc/usd/usda_completion.h
     include/usdcc/usd/usda_syntax.h
     include/usdcc/usd/usda_view.h
     include/usdcc/usd/usda_view_panel.h
@@ -391,6 +392,7 @@ add_library(usdcc_usd_ui SHARED
     src/variant_actions.cpp
     src/variant_editor_dialog.cpp
     src/usda_preview_dialog.cpp
+    src/usda_completion.cpp
     src/usda_syntax.cpp
     src/usda_view.cpp
     src/usda_view_panel.cpp

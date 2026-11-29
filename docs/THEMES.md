@@ -22,6 +22,11 @@ at once. The choices:
 - **The accent** (`Appearance/accentColor`) defaults to the theme's. One chosen in Settings stays
   with every theme, and the text on it is dark when it is bright.
 - **Ink** (text at an opacity) is made stronger in light themes, where the same opacity reads weaker.
+- **One height in panel toolbars** (`usdcc/ui/toolbar_height.h`): every button, dropdown, text
+  field and spin box in a `#panelToolbar` is `toolbar::kControlHeight` (24 px, scaled with the UI
+  scale) tall, whatever its style would make it, so a row lines up. `theme::apply()` installs the
+  rule app-wide; a row of buttons that isn't a `#panelToolbar` (the Schema Editor's) calls
+  `toolbar::fit()`. `toolbar_controls_share_one_height` checks it across panels, at 100% and 150%.
 - **Fixed in every theme**: the axes' colors, a shader node's header and ports, the render view's
   background, the HUD's plates. The viewport's background is its own setting
   (`Viewport/backgroundColor`) and doesn't follow the theme. The web pages (`usdcc.css`) stay dark.

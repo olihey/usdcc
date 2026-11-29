@@ -1635,8 +1635,8 @@ int main(int argc, char** argv) {
                          scriptEditor->openPlugin(id, name, folder, mainFile);
                      });
     // The Schema Editor (docs/SCHEMAS.md §5): usdGenSchema with the app's own Python;
-    // Restart as Restart and Load does, back to the Last session; Edit as Text in the
-    // Script Editor; and the Schemas panel for Promote to Schema.
+    // Restart as Restart and Load does, back to the Last session; Edit as Text in a
+    // USDA panel; and the Schemas panel for Promote to Schema.
     {
         usdcc::usd::SchemaEditorHooks schemaHooks;
         if (python.isAvailable()) {
@@ -1652,9 +1652,51 @@ int main(int argc, char** argv) {
             if (window.isVisible()) restartRequested = false;
             return restartRequested;
         };
-        schemaHooks.editText = [scriptEditor](const QString& path) {
-            scriptEditor->reveal();
-            scriptEditor->openFile(path);
+        // Edit as Text in a USDA panel (docs/USDA_VIEW.md §11.3): one already on the file,
+        // raised, else a new one as a tab next to the Schemas panel; editing, at the class.
+        schemaHooks.editText = [&window, &panelTypes, &stageManager, scriptEditor](const QString& path,
+                                                                                   const QString& className) {
+            const QString wanted = QFileInfo(path).canonicalFilePath();
+            usdcc::usd::UsdaViewPanel* panel = nullptr;
+            for (usdcc::usd::UsdaViewPanel* open : window.findChildren<usdcc::usd::UsdaViewPanel*>()) {
+                if (open->source().kind != usdcc::usd::UsdaViewPanel::Source::Kind::File) continue;
+                if (QFileInfo(QString::fromStdString(open->source().identifier)).canonicalFilePath() != wanted) continue;
+                panel = open;
+                if (!open->isClosed()) break;  // one on screen first
+            }
+            if (!panel) {
+                ads::CDockManager* docks = window.dockManager();
+                const QList<usdcc::usd::SchemaExplorerViewPanel*> schemas =
+                    window.findChildren<usdcc::usd::SchemaExplorerViewPanel*>();
+                ads::CDockAreaWidget* area = nullptr;
+                for (usdcc::usd::SchemaExplorerViewPanel* schema : schemas) {
+                    if (!schema->isClosed() && schema->dockAreaWidget()) area = schema->dockAreaWidget();
+                }
+                usdcc::ui::ViewPanel* made = nullptr;
+                if (area) {
+                    made = panelTypes.create(QStringLiteral("usda"), stageManager.currentStage(), docks, &window);
+                    if (made) docks->addDockWidgetTabToArea(made, area);
+                } else {
+                    made = panelTypes.open(QStringLiteral("usda"), stageManager.currentStage(), docks, &window);
+                }
+                panel = qobject_cast<usdcc::usd::UsdaViewPanel*>(made);
+                if (!panel) {  // no USDA panel type: the Script Editor, as before
+                    scriptEditor->reveal();
+                    scriptEditor->openFile(path);
+                    return;
+                }
+                usdcc::usd::UsdaViewPanel::Source source;
+                source.kind = usdcc::usd::UsdaViewPanel::Source::Kind::File;
+                source.identifier = path.toStdString();
+                panel->setSource(source);
+            }
+            if (panel->isClosed()) panel->toggleView(true);
+            panel->setAsCurrentTab();
+            panel->raise();
+            const PXR_NS::SdfPath at = className.isEmpty() || !PXR_NS::SdfPath::IsValidIdentifier(className.toStdString())
+                                           ? PXR_NS::SdfPath()
+                                           : PXR_NS::SdfPath::AbsoluteRootPath().AppendChild(PXR_NS::TfToken(className.toStdString()));
+            panel->view()->startEditingAt(at);
         };
         schemaHooks.showSchemasPanel = [&window, &panelTypes, &stageManager]() -> usdcc::usd::SchemaExplorerViewPanel* {
             const QList<usdcc::usd::SchemaExplorerViewPanel*> open = window.findChildren<usdcc::usd::SchemaExplorerViewPanel*>();

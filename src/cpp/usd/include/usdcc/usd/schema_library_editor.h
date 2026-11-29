@@ -28,14 +28,15 @@ class SchemaExplorerViewPanel;
 
 // What the app gives the Schema Editor (docs/SCHEMAS.md §5): its Python, to run
 // usdGenSchema with; a restart, as new schemas load only at a start; a text
-// editor for Edit as Text; and the Schemas panel, for Promote to Schema.
+// editor for Edit as Text (a USDA panel); and the Schemas panel, for Promote to Schema.
 struct SchemaEditorHooks {
     SchemaPython python;
     // Closes the app, asking what closing asks, and starts it again with the
     // same session. False if it didn't (the user cancelled).
     std::function<bool()> restart;
-    // Opens a file to edit as text; the form reads it again when it changes.
-    std::function<void(const QString& path)> editText;
+    // Opens a file to edit as text, at the class chosen in the form (empty: none); the form
+    // reads it again when it changes. The app's opens a USDA panel (docs/USDA_VIEW.md §11.3).
+    std::function<void(const QString& path, const QString& className)> editText;
     // A Schemas panel, raised, opening one if there's none.
     std::function<SchemaExplorerViewPanel*()> showSchemasPanel;
 };

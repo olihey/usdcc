@@ -1,5 +1,6 @@
 #include "usdcc/usd/schema_library_editor.h"
 #include "usdcc/ui/theme.h"
+#include "usdcc/ui/toolbar_height.h"
 
 #include "usdcc/usd/schema_info.h"
 
@@ -152,7 +153,7 @@ SchemaLibraryEditor::SchemaLibraryEditor(QWidget* parent) : QWidget(parent) {
         if (!location) return;
         const QString path = qs(location->source());
         if (hooks().editText) {
-            hooks().editText(path);
+            hooks().editText(path, currentClass());
         } else {
             QDesktopServices::openUrl(QUrl::fromLocalFile(path));
         }
@@ -168,6 +169,11 @@ SchemaLibraryEditor::SchemaLibraryEditor(QWidget* parent) : QWidget(parent) {
     });
     more->setMenu(moreMenu);
     top->addWidget(more);
+    // A toolbar's height, as the Schemas panel's toolbar above has.
+    for (QWidget* control : {static_cast<QWidget*>(m_save), static_cast<QWidget*>(m_generate),
+                             static_cast<QWidget*>(m_restart), static_cast<QWidget*>(more)}) {
+        usdcc::ui::toolbar::fit(control);
+    }
     layout->addLayout(top);
 
     // Classes | the chosen one.
