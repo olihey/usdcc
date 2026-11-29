@@ -538,6 +538,16 @@ bool SchemaExplorerViewPanel::deleteLibrary(const QString& name, QString* error,
     // always go. Its edits go with the library, and stay if the library does.
     const bool editing = m_editor->library() == name;
     if (editing) m_editor->setWatching(false);
+    // So do USDA panels on its files (Edit as Text): they show something else, their edits
+    // going with the library.
+    {
+        std::string ignored;
+        if (const std::optional<SchemaLibraryDeletion> deletion = SchemaLibraries::instance().deletionOf(name.toStdString(), &ignored)) {
+            QStringList paths;
+            for (const std::string& path : deletion->paths) paths << qs(path);
+            UsdaView::releaseFiles(paths);
+        }
+    }
     std::function<bool(const std::string&)> toTrash;
     if (!permanently) toTrash = [](const std::string& path) { return QFile::moveToTrash(qs(path)); };
     std::string why;

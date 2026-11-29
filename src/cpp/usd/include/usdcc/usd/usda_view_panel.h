@@ -42,6 +42,9 @@ public:
     // What it shows (which layer, flattened or a file) and where it's scrolled (docs/SESSIONS.md §2.4).
     QJsonObject saveSessionState() const override;
     void restoreSessionState(const QJsonObject& state) override;
+    // Edits not applied or saved: asks Save (or Apply) / Discard / Cancel first. Closing the
+    // panel's tab asks too (docs/USDA_VIEW.md §11.2).
+    bool canClose() override;
 
     // How Open in New Panel makes the panel (main.cpp sets it: the panel
     // registry, docked next to this one). Without one, links open here.

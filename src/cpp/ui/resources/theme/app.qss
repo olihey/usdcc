@@ -390,11 +390,13 @@ QPlainTextEdit {
    app's (scaled) font size. */
 QPlainTextEdit#scriptEditor,
 QPlainTextEdit#scriptOutput,
-QAbstractScrollArea#codeView {
+QAbstractScrollArea#codeView,
+QPlainTextEdit#usdaEditor {
     font-family: "Cascadia Mono", "Consolas", "DejaVu Sans Mono", monospace;
 }
 
 QAbstractScrollArea#codeView,
+QPlainTextEdit#usdaEditor,
 QGraphicsView {
     border: 1px solid rgba(@overlay-rgb, 6%);
 }
@@ -405,7 +407,8 @@ QAbstractScrollArea::corner {
 }
 
 QPlainTextEdit#scriptEditor,
-QPlainTextEdit#codeView {
+QPlainTextEdit#codeView,
+QPlainTextEdit#usdaEditor {
     background: @surface-panel;
 }
 
@@ -1185,6 +1188,19 @@ QWidget#usdaStaleBar {
 QWidget#usdaStaleBar QLabel {
     color: @warning;
     font-weight: 600;
+}
+
+/* The USDA panel's Save / Apply under the editor (docs/USDA_VIEW.md §11.7): the accent, as
+   the main thing to do there; Revert and Cancel stay plain. */
+QPushButton#usdaApplyButton {
+    background: @accent;
+    border-color: @accent;
+    color: @on-accent;
+}
+
+QPushButton#usdaApplyButton:hover {
+    background: @accent-hover;
+    border-color: @accent-hover;
 }
 
 /* Its Refresh: the accent, as a dialog's main button (QPushButton:default), without
