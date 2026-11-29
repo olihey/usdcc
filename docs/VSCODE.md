@@ -203,7 +203,7 @@ are still to be seen in VS Code (§9).
   Code reads is the copy above. Nothing is downloaded.
 
 **Without the extension:** **Set Up VS Code…** in the Script Editor's ☰ menu, and on a plugin's
-right-click menu in View > Plugins, writes the same settings and a debugger configuration (§5) into
+right-click menu in View > Side Panels > Plugins, writes the same settings and a debugger configuration (§5) into
 a folder's `.vscode/`, and **Open in VS Code** runs `code <folder>` (greyed out, saying why, when
 `code` isn't on `PATH`). That alone gives completion and breakpoints, with Run still pressed in
 the app.
@@ -519,7 +519,7 @@ Python one; an update with the debugger attached (§9 #8).
   are missing; `types-usd` alone lacks 2066. Names it doesn't know are `Any`.
 - **The deploy** has them in `python\stubs`; not with Blender mesh tools, as `debugpy`.
 - **`setUpTypes`** in the protocol brings the type folder up to date and says where to look. `hello` lists it too.
-- **Set Up VS Code…** and **Open in VS Code** in the Script Editor's ☰ menu and on a plugin in View > Plugins. A
+- **Set Up VS Code…** and **Open in VS Code** in the Script Editor's ☰ menu and on a plugin in View > Side Panels > Plugins. A
   `.vscode` file with comments isn't rewritten, as they'd be lost: the app says so. The extension's **usdcc: Set Up
   Workspace** goes through VS Code, which keeps them.
 - **An installed usdcc names no interpreter,** so a workspace keeps the user's own. A build names OpenUSD's Python, unless

@@ -270,7 +270,7 @@ USDCC_TEST(arnold_runtime) {
 #endif
     CHECK(!noPack.enabled && noPack.noPlugins && noPack.message.find("no Arnold plugins") != std::string::npos,
           "no pack: %s", noPack.message.c_str());
-    CHECK(noPack.message.find("View > Plugins > Packs") != std::string::npos, "and where to get one: %s", noPack.message.c_str());
+    CHECK(noPack.message.find("View > Side Panels > Plugins > Packs") != std::string::npos, "and where to get one: %s", noPack.message.c_str());
     std::filesystem::create_directories(fake / "usd" / "plugin" / "arnold");
     std::filesystem::create_directories(fake / "usd" / "usd-plugins");
     std::ofstream(fake / "usd" / "plugin" / "arnold" / "plugInfo.json") << R"({"Includes": ["*/resources/"]})";

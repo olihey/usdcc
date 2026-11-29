@@ -1,6 +1,6 @@
 #pragma once
 
-// The optional packs in the app (docs/USD_PLUGINS.md §10): View > Plugins > Packs lists
+// The optional packs in the app (docs/USD_PLUGINS.md §10): View > Side Panels > Plugins > Packs lists
 // what this version's release offers and what is installed, installs and removes them,
 // and keeps the chosen ones over updates. A pack is fetched for exactly one usdcc
 // version: at a start that lacks one the user chose (a new 7z, or an update that went

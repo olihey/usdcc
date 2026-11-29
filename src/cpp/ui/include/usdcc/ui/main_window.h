@@ -75,7 +75,7 @@ public:
     ToastManager* toasts() const;
 
     // Adds a side panel from outside usdcc_ui (the Script Editor panel, panels made in
-    // Python), lists it in the View menu, and takes ownership of it. `area` is the window
+    // Python), lists it in View > Side Panels, and takes ownership of it. `area` is the window
     // edge it's at until moved: collapsed there when the window isn't up yet, docked along
     // it otherwise. A saved layout places it by its objectName, like the built-in ones:
     // either through restoreLayout(), for a panel added before it, or, for one added later
@@ -144,9 +144,9 @@ public:
     // onto the nearest one, shrinking it to fit. Done after every restore.
     void keepFloatingPanelsOnScreen();
 
-    // Builds the "View" menu from m_sidePanels, one entry per instance —
-    // a future LogPanel/ScriptEditorSidePanel/USDASidePanel just needs to
-    // be appended to m_sidePanels before this runs. Public (rather than
+    // Builds the "View" menu: a "Side Panels" submenu with an entry per side
+    // panel (sidePanelsMenu()), the bottom bar's entry, the toolbars, UI Scale
+    // and Full Screen. Public (rather than
     // called from the constructor) so the composition root (main.cpp)
     // controls menu-bar ordering — it calls this after adding its own
     // "File" menu, so "File" stays first.
@@ -158,8 +158,13 @@ public:
     QAction* fullScreenAction() const { return m_fullScreenAction; }
     // The View menu, once buildViewMenu() has made it.
     QMenu* viewMenu() const { return m_viewMenu; }
+    // View > Side Panels: a checkable entry per side panel, sorted by title as it opens.
+    QMenu* sidePanelsMenu() const { return m_sidePanelsMenu; }
+    // Puts `menu` in the View menu right under Side Panels (above the bottom bar's
+    // entry): View > View Panels. After buildViewMenu().
+    void insertViewMenuEntry(QMenu* menu);
     // The menu a right-click on a side panel's title bar or a toolbar shows:
-    // the View menu's side panels, bottom bar and toolbars, in its order, so
+    // the View menu's side panels (sorted, not in a submenu), bottom bar and toolbars, so
     // the two list the same things. Qt's own lists dock widgets and toolbars
     // only, without the bottom bar (the timeline). The caller owns it.
     QMenu* createPopupMenu() override;
@@ -219,9 +224,11 @@ private:
     QTimer m_settleTimer;
     // While eventFilter() sends a resize handle its mouse event again, with the position put right.
     bool m_resendingMouse = false;
-    // Set by buildViewMenu(); panels added later go in before
-    // m_viewMenuPanelsEnd (the separator above the toolbars, if any).
+    // Set by buildViewMenu(); side panels added later go in m_sidePanelsMenu, and
+    // insertViewMenuEntry() and a bottom bar set later before m_viewMenuPanelsEnd
+    // (the bottom bar's entry, else the separator above the toolbars).
     QMenu* m_viewMenu = nullptr;
+    QMenu* m_sidePanelsMenu = nullptr;
     QAction* m_viewMenuPanelsEnd = nullptr;
     QAction* m_fullScreenAction = nullptr;
     bool m_maximizedBeforeFullScreen = false;

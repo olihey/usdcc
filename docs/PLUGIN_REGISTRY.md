@@ -1,6 +1,6 @@
 # Plugin Registry (plan, parked)
 
-Plugins that don't ship with usdcc: a *registry* lists them, and View > Plugins installs and
+Plugins that don't ship with usdcc: a *registry* lists them, and View > Side Panels > Plugins installs and
 updates them from it. usdcc has one of its own, and a studio can host another. Builds on
 [PLUGINS.md](PLUGINS.md) (the plugin folder and its manifest), [USD_PLUGINS.md](USD_PLUGINS.md)
 (the packs CI builds) and [UPDATES.md](UPDATES.md) (how the app itself updates). It replaces
@@ -340,7 +340,7 @@ A registry has one of two levels, chosen when it is added and changed in Setting
 there from the start and can be turned off. Beside it: **Check for plugin updates when usdcc
 starts** (on).
 
-**View > Plugins** gets two lists:
+**View > Side Panels > Plugins** gets two lists:
 
 - **Installed,** as today, with each plugin's registry and, when there is one, **Update to
   1.3.0**, its changes on a click. A plugin from a registry has **Uninstall**.
@@ -476,7 +476,7 @@ this plan.
 
 | Phase | Builds | Done when |
 |---|---|---|
-| **1. Archives** | The new manifest fields, in the reader, the Plugins panel and the VS Code schema; `--plugin-registry pack`; the store; **Install from File...** in View > Plugins | A packed Python plugin installs from a zip, runs, updates from a second zip at the next start, and uninstalls |
+| **1. Archives** | The new manifest fields, in the reader, the Plugins panel and the VS Code schema; `--plugin-registry pack`; the store; **Install from File...** in View > Side Panels > Plugins | A packed Python plugin installs from a zip, runs, updates from a second zip at the next start, and uninstalls |
 | **2. Registries** | `index`, reading and caching an index, Settings > Plugins > Registries, Browse, install, update and uninstall of portable plugins, the hash, the trust dialog and the two levels, the startup check and its toast | V-Ray Render installs from a registry on a share and from one on a web server. It stays in the deploy until the official registry has a home (§11 item 1) |
 | **3. Signing and studios** | `keygen`, `--sign`, the pinned key, `generated`, `blocked`; `USDCC_PLUGIN_REGISTRIES` with `only` and `install`; `--install-plugins`, `--update-plugins` | A changed index and a changed archive are each refused, saying which; a seat with `only` shows the studio's registry alone |
 | **4. C++ plugins** | Builds per `built_for`, several builds in the store, **Needs update**, the download before an app update; `release.yml` packing, merging, signing and publishing | An install updated from one release to the next starts with its registry C++ plugin running |

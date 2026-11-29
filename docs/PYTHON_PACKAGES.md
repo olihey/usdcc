@@ -11,7 +11,7 @@ A plugin says what it needs in `python.requires`, and the app installs that into
 
 What you see:
 
-1. A plugin needs something that isn't there. It shows **Needs packages** in View > Plugins, with none of its code run, and a toast offers **Install**.
+1. A plugin needs something that isn't there. It shows **Needs packages** in View > Side Panels > Plugins, with none of its code run, and a toast offers **Install**.
 2. You get a list of what would change: packages to install, update and remove, at which versions, and for which plugins. You confirm. If nothing would change, it says everything is up to date.
 3. It downloads in the background. You can close the window, and a toast says when it's done.
 4. It takes effect at the next start, as turning a plugin on or off does.
@@ -39,7 +39,7 @@ The first three take effect at the next start, and the dialog says so while one 
 - **User site on:** Python puts that folder ahead of the shared one, so a package there beats the installed copy. uv doesn't look there, so it still installs what plugins ask for.
 - **Moving the shared folder:** nothing is moved or deleted. The new one starts empty, plugins show **Needs packages** at the next start, and the old folder stays until you delete it. uv's cache
   lives in the folder, so the new one downloads everything again.
-- **`USDCC_PYTHON_PATH`** still works, ahead of Additional package folders. It's for launch scripts and has no row, so View > Plugins lists the folders in use.
+- **`USDCC_PYTHON_PATH`** still works, ahead of Additional package folders. It's for launch scripts and has no row, so View > Side Panels > Plugins lists the folders in use.
 - **My packages** is one line, so markers such as `; sys_platform == "win32"` aren't available there. Plugins keep the full syntax.
 
 **Deliberately not settings:**

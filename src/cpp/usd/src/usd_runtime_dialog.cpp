@@ -135,7 +135,7 @@ UsdRuntimeDialog::UsdRuntimeDialog(QWidget* parent) : QDialog(parent) {
         setDebugFlag(item->text(0), item->checkState(0) == Qt::Checked);
     });
     m_tabs->addTab(makePage(flags, tr("Filter flags"),
-                            makeNote(tr("Extra output from parts of OpenUSD, in the log (View > Log). A flag stays on "
+                            makeNote(tr("Extra output from parts of OpenUSD, in the log (View > Side Panels > Log). A flag stays on "
                                         "until you turn it off or quit; TF_DEBUG sets them at start-up."),
                                      this),
                             m_tabs),
