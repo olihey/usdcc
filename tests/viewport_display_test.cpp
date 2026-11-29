@@ -4,6 +4,7 @@
 // and the Display dialog, and the overrides
 // carried by a duplicate and a session. The viewports are never shown, so nothing here
 // needs a GL context. Runs in usdcc_ui_tests (offscreen).
+#include <pxr/base/tf/setenv.h>
 #include "test_harness.h"
 #include "test_settings.h"
 
@@ -51,6 +52,36 @@ QAction* menuAction(QMenu& menu, const QString& name) {
     return nullptr;
 }
 }  // namespace
+
+USDCC_TEST(viewport_renderer_setting) {
+    TestSettings testSettings;
+    Settings& settings = Settings::instance();
+    const PXR_NS::TfToken storm("HdStormRendererPlugin");
+    CHECK(usdcc::usd::defaultViewportRenderer() == storm, "Storm before the setting is defined");
+    usdcc::usd::defineViewportRendererSetting();
+    const usdcc::core::SettingDefinition* definition = settings.definition(usdcc::usd::kViewportRendererKey);
+    CHECK(definition && definition->category == "Viewport", "defined on the Viewport page");
+    if (!definition) return;
+    CHECK(usdcc::usd::defaultViewportRenderer() == storm, "Storm by default");
+    CHECK(!settings.setValue(usdcc::usd::kViewportRendererKey, std::string("No Such Renderer")),
+          "a renderer OpenUSD doesn't know isn't a choice");
+    // Another delegate, where the tests have one (Embree, a pack's).
+    for (const std::string& name : definition->choices) {
+        if (name == std::get<std::string>(definition->defaultValue)) continue;
+        CHECK(settings.setValue(usdcc::usd::kViewportRendererKey, name), "another delegate");
+        CHECK(usdcc::usd::defaultViewportRenderer() != storm, "new viewports start with it");
+        // HD_DEFAULT_RENDERER comes before the setting, by id or by display name.
+        const std::string stormName = std::get<std::string>(definition->defaultValue);
+        PXR_NS::TfSetenv("HD_DEFAULT_RENDERER", "HdStormRendererPlugin");
+        CHECK(usdcc::usd::defaultViewportRenderer() == storm, "HD_DEFAULT_RENDERER's id over the setting");
+        PXR_NS::TfSetenv("HD_DEFAULT_RENDERER", stormName);
+        CHECK(usdcc::usd::defaultViewportRenderer() == storm, "HD_DEFAULT_RENDERER's display name over the setting");
+        PXR_NS::TfSetenv("HD_DEFAULT_RENDERER", "No Such Renderer");
+        CHECK(usdcc::usd::defaultViewportRenderer() != storm, "one it doesn't know leaves the setting");
+        PXR_NS::TfUnsetenv("HD_DEFAULT_RENDERER");
+        break;
+    }
+}
 
 USDCC_TEST(viewport_display_settings) {
     TestSettings testSettings;

@@ -757,6 +757,7 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
     // Embedded via createWindowContainer() (QWindow, not QOpenGLWidget) —
     // see hydra_viewport_window.h for why.
     m_viewport = new HydraViewportWindow();
+    m_viewport->setDefaultRendererPlugin(defaultViewportRenderer());  // Settings > Viewport > Renderer
     m_viewport->setToolSet(m_toolSet);
     m_viewport->setDisplayOptions(displayOptions());
     // What isn't overridden follows Settings > Viewport as it changes.
