@@ -386,9 +386,13 @@ jobs:
         id: build
         run: python tools/build.py --usd-install "$USD_INSTALL" --without-rtx
 
+      # USDCC_SMOKE_RENDER: usdcc_app_smoke also starts the app on xcb, where Xvfb and llvmpipe
+      # give the viewport an OpenGL context, and wants a picture from it (docs/STABILITY.md §4.2).
+      # The other tests are offscreen, where a viewport draws nothing. x64 only, for now.
       - name: Test
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
+          USDCC_SMOKE_RENDER: ${{ matrix.name == 'linux' && 'xcb' || '' }}
         run: xvfb-run -a -s '-screen 0 1920x1080x24' ctest --test-dir build --verbose --timeout 900
 
       # x64 only: deps/blender-linux-distribution.json locks a linux-x86_64 package.
