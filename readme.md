@@ -175,6 +175,15 @@ Under WSLg, OpenGL needs `GALLIUM_DRIVER=d3d12` and `MESA_D3D12_DEFAULT_ADAPTER_
 to use the GPU (`tools/wsl.py` sets both); without them Mesa renders in software. PySide6
 isn't built for Linux yet, so `usdcc.ui` and Python-made panels are off there.
 
+### Sanitizers
+
+`python tools/build.py --sanitize` (or `-DUSDCC_SANITIZE=address;undefined` for a build
+folder of its own) builds usdcc and its tests with AddressSanitizer and
+UndefinedBehaviorSanitizer, on Linux and macOS. The tests then fail on a read of freed
+memory or on undefined behaviour, not only on a wrong value
+([docs/STABILITY.md](docs/STABILITY.md) §2.1). The next build without the option is a
+normal one again; both rebuild everything.
+
 ### When usdcc crashes
 
 Windows saves a dump of every crash in `%LOCALAPPDATA%\CrashDumps`.

@@ -241,6 +241,40 @@ usdcc.app.add_prim_menu_action("Never", mark, applies=broken_applies)
     CHECK(usdcc::usd::PrimMenuEntries::instance().entries().empty(), "entries end with the app context, while Python is there");
 }
 
+// usdcc.app's wrappers make what a plugin's callback returns a bool before C++ sees it. A callback
+// that reaches C++ another way (the native module, used directly) and returns something else
+// doesn't raise: pybind11's conversion fails, with py::cast_error, which is not a Python
+// exception. It's logged and the entry left out, rather than thrown into Qt's event loop.
+USDCC_TEST(plugin_callback_returning_the_wrong_type_is_logged) {
+    auto& app = pythonTestApp();
+    OpenStage open("wrong_type");
+    auto sink = std::make_shared<Collect>();
+    usdcc::core::LogHub::instance().addSink(sink, false);
+    {
+        const AppContextScope scope({&app.stages, &app.undo, &app.tools});
+        CHECK(run(R"(
+import _usdcc_app
+_usdcc_app.add_prim_menu_action("wrong.str", "Wrong Str", print, lambda *plain: "yes")
+_usdcc_app.add_prim_menu_action("wrong.list", "Wrong List", print, lambda *plain: [1])
+_usdcc_app.add_prim_menu_action("right", "Right", print, lambda *plain: True)
+)"), "entries are added");
+
+        usdcc::usd::PrimMenuContext context;
+        context.undo = &app.undo;
+        context.stage = open.stage;
+        context.paths = {PXR_NS::SdfPath("/A")};
+        context.clicked = PXR_NS::SdfPath("/A");
+
+        QMenu menu;
+        usdcc::usd::populatePrimMenu(&menu, context);
+        CHECK(!findAction(menu.actions(), "Wrong Str"), "a str where a bool is needed leaves the entry out");
+        CHECK(!findAction(menu.actions(), "Wrong List"), "and so does a list");
+        CHECK(findAction(menu.actions(), "Right"), "the one after them is still asked");
+    }
+    usdcc::core::LogHub::instance().removeSink(sink.get());
+    CHECK(sink->count("returned something unusable") == 2, "each is logged (%d)", sink->count("returned something unusable"));
+}
+
 USDCC_TEST(plugin_viewport_menu_entries) {
     auto& app = pythonTestApp();
     OpenStage open("viewport_menu");

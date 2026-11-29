@@ -805,7 +805,7 @@ void PluginManager::checkPythonModules(const std::vector<PluginInfo*>& plugins, 
             }
             USDCC_LOG_WARNING("usdcc.plugins", "{}: {}", plugin->manifest.name, plugin->reason);
         }
-    } catch (py::error_already_set& failure) {
+    } catch (std::exception& failure) {
         // The app's own Python is at fault, not any one plugin's.
         USDCC_LOG_ERROR("usdcc.plugins", "Checking the plugins' Python modules failed: {}", failure.what());
         for (PluginInfo* plugin : plugins) {
@@ -839,7 +839,7 @@ void PluginManager::activateOne(PluginInfo& plugin) {
                           .attr("activate")(plugin.manifest.id, plugin.manifest.name, plugin.manifest.version,
                                             plugin.manifest.pythonModule, toUtf8(plugin.manifest.folder))
                           .cast<std::string>();
-        } catch (py::error_already_set& error) {
+        } catch (std::exception& error) {
             failure = error.what();
         }
     }
@@ -854,7 +854,7 @@ void PluginManager::activateOne(PluginInfo& plugin) {
         try {
             std::tie(plugin.failureFile, plugin.failureLine) =
                 py::module_::import("usdcc._plugins").attr("failure_place")(plugin.manifest.id).cast<std::pair<std::string, int>>();
-        } catch (py::error_already_set&) {
+        } catch (std::exception&) {
             // Only where it failed isn't known.
         }
     }
@@ -979,16 +979,21 @@ PluginManager::ReloadResult PluginManager::reload(const std::string& id, PythonR
 
     {
         py::gil_scoped_acquire gil;
-        py::module_ module = py::module_::import("usdcc._plugins");
-        for (PluginInfo* plugin : chain) {
-            for (const std::string& type : module.attr("panel_types")(plugin->manifest.id).cast<std::vector<std::string>>()) {
-                panelTypes.push_back(type);
+        // Guarded: thrown out of here, m_reloading would stay set, and no reload would run again.
+        try {
+            py::module_ module = py::module_::import("usdcc._plugins");
+            for (PluginInfo* plugin : chain) {
+                for (const std::string& type : module.attr("panel_types")(plugin->manifest.id).cast<std::vector<std::string>>()) {
+                    panelTypes.push_back(type);
+                }
+                if (plugin->state == PluginState::Active && !plugin->manifest.pythonModule.empty() &&
+                    !module.attr("has_deactivate")(plugin->manifest.id).cast<bool>()) {
+                    result.notes.push_back(plugin->manifest.name +
+                                           " has no deactivate(): anything it set up directly, such as a QTimer, is still running the old code.");
+                }
             }
-            if (plugin->state == PluginState::Active && !plugin->manifest.pythonModule.empty() &&
-                !module.attr("has_deactivate")(plugin->manifest.id).cast<bool>()) {
-                result.notes.push_back(plugin->manifest.name +
-                                       " has no deactivate(): anything it set up directly, such as a QTimer, is still running the old code.");
-            }
+        } catch (std::exception& error) {
+            USDCC_LOG_ERROR("usdcc.plugins", "Finding the reloaded plugins' panels failed: {}", error.what());
         }
     }
     rebuildScriptedPanels(panelTypes);
@@ -1240,7 +1245,7 @@ std::vector<PackageRequest> PluginManager::packageRequests(PythonRuntime& python
             requests.push_back(std::move(request));
         }
         if (blocked) *blocked = result[1].cast<std::vector<std::string>>();
-    } catch (py::error_already_set& failure) {
+    } catch (std::exception& failure) {
         USDCC_LOG_ERROR("usdcc.plugins", "Working out which Python packages are needed failed: {}", failure.what());
     }
 #else

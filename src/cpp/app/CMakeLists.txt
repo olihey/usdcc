@@ -17,6 +17,7 @@ target_link_libraries(usdcc_send_to PUBLIC usdcc_ui usdcc_usd_ui usdcc_render us
 
 # usdcc — the application executable.
 add_executable(usdcc main.cpp file_open_events.h)
+usdcc_sanitizer_options(usdcc)
 # Updates (docs/UPDATES.md): GitHub's releases with Qt Network (its DLL and TLS plugin are
 # deployed below), and for an installed usdcc Velopack: on Windows its DLL, beside the exe. A build
 # without the Updates feature (docs/BUILD_OPTIONS.md) has none of it.

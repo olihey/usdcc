@@ -69,7 +69,7 @@ void ScriptedViewPanel::createContent() {
         try {
             m_instance = std::make_shared<PythonObject>(
                 bridge("_create_view_panel")(m_class->object, reinterpret_cast<std::uintptr_t>(m_host)));
-        } catch (py::error_already_set& error) {
+        } catch (std::exception& error) {
             logPythonError(error);
         }
     }
@@ -103,7 +103,7 @@ void ScriptedViewPanel::populateOptionsMenu(QMenu* menu) {
     py::gil_scoped_acquire gil;
     try {
         bridge("_view_panel_options")(m_instance->object, reinterpret_cast<std::uintptr_t>(menu));
-    } catch (py::error_already_set& error) {
+    } catch (std::exception& error) {
         logPythonError(error);
     }
 }
@@ -118,7 +118,7 @@ QWidget* ScriptedViewPanel::createOptionsPanel() {
     py::gil_scoped_acquire gil;
     try {
         if (bridge("_view_panel_options_panel")(m_instance->object, reinterpret_cast<std::uintptr_t>(host)).cast<bool>()) return host;
-    } catch (py::error_already_set& error) {
+    } catch (std::exception& error) {
         logPythonError(error);
     }
     delete host;
@@ -130,7 +130,7 @@ void ScriptedViewPanel::onStageChanged(const StageRefPtr& stage) {
     py::gil_scoped_acquire gil;
     try {
         bridge("_view_panel_stage_changed")(m_instance->object, cacheIdOf(stage));
-    } catch (py::error_already_set& error) {
+    } catch (std::exception& error) {
         logPythonError(error);
     }
 }
@@ -142,7 +142,7 @@ QJsonObject ScriptedViewPanel::saveSessionState() const {
         py::gil_scoped_acquire gil;
         try {
             text = bridge("_view_panel_save_state")(m_instance->object).cast<std::string>();
-        } catch (py::error_already_set& error) {
+        } catch (std::exception& error) {
             logPythonError(error);
         }
     }
@@ -160,7 +160,7 @@ void ScriptedViewPanel::restoreSessionState(const QJsonObject& state) {
     py::gil_scoped_acquire gil;
     try {
         bridge("_view_panel_restore_state")(m_instance->object, text);
-    } catch (py::error_already_set& error) {
+    } catch (std::exception& error) {
         logPythonError(error);
     }
 }

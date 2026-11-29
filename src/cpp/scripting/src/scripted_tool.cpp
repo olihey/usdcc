@@ -108,7 +108,7 @@ void ScriptedTool::setOption(const std::string& id, const OptionValue& value) {
     try {
         py::object pythonValue = std::visit([](const auto& held) -> py::object { return py::cast(held); }, value);
         m_instance->object.attr("set_option")(id, pythonValue);
-    } catch (py::error_already_set& error) {
+    } catch (std::exception& error) {
         logPythonError(error);
         m_broken = true;
     }
@@ -176,7 +176,7 @@ void ScriptedTool::mouseRelease() {
     py::gil_scoped_acquire gil;
     try {
         m_instance->object.attr("mouse_release")();
-    } catch (py::error_already_set& error) {
+    } catch (std::exception& error) {
         logPythonError(error);
         m_broken = true;
     }

@@ -27,6 +27,7 @@
 #include "usdcc/ui/peer_rooms_debug_dialog.h"
 #include "usdcc/ui/peers_controller.h"
 #include "usdcc/ui/peers_side_panel.h"
+#include "usdcc/ui/event_guard.h"
 #include "usdcc/ui/qt_message_bridge.h"
 #include "usdcc/ui/settings.h"
 #include "usdcc/ui/settings_dialog.h"
@@ -68,6 +69,7 @@
 #include "usdcc/core/file_log_sink.h"
 #include "usdcc/core/log.h"
 #include "usdcc/core/native_stream_capture.h"
+#include "usdcc/core/terminate_log.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/core/version.h"
 #include "usdcc/scripting/app_module.h"
@@ -170,6 +172,19 @@
 
 using usdcc::app::ScopedLogSink;
 
+namespace {
+// QApplication with a net under every event it delivers (docs/STABILITY.md §2.3): an
+// exception that an event handler or a slot lets out is logged and shown as a toast, and the
+// app goes on. Without it, Qt has no way to carry the exception, and the app ends.
+class Application : public QApplication {
+public:
+    using QApplication::QApplication;
+    bool notify(QObject* receiver, QEvent* event) override {
+        return usdcc::ui::deliverGuarded(event, [&]() { return QApplication::notify(receiver, event); });
+    }
+};
+}  // namespace
+
 int main(int argc, char** argv) {
 #if USDCC_FEATURE_UPDATES
     // Before anything else, as Velopack asks: it may install a downloaded update and start
@@ -188,6 +203,8 @@ int main(int argc, char** argv) {
     usdcc::core::NativeStreamCapture nativeStreams;
     usdcc::usd::TfDiagnosticBridge usdDiagnostics;
     usdcc::ui::QtMessageBridge qtMessages;
+    // And an exception nobody caught names itself in the log before the process ends.
+    usdcc::core::installTerminateLog();
     // With the bridges in, neither OpenUSD nor Qt prints anything itself any
     // more, and stdout/stderr lead into the log; this keeps it all visible in
     // a terminal and the debugger (through the original stderr).
@@ -208,7 +225,7 @@ int main(int argc, char** argv) {
     // QWindowKit requires this attribute, set before QApplication exists.
     QCoreApplication::setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
 
-    QApplication app(argc, argv);
+    Application app(argc, argv);
     // At once, so that none is missed; opened once the app runs (below).
     auto* fileOpenEvents = new usdcc::app::FileOpenEvents(&app);
 
@@ -1987,6 +2004,11 @@ int main(int argc, char** argv) {
     // The window is closed (and its layout saved) but its panels still exist.
     panelTypes.savePanels(window.dockManager());
     plugins.deactivate(python);
+    // A call that was queued (a plugin's QTimer.singleShot(0, ...), a queued signal) and that
+    // no event loop will get to now holds a Python callable, which PySide lets go of through
+    // Python. Left queued, ~QApplication would do that after Python has ended, and crash: what
+    // usdcc_node had (src/cpp/node/main.cpp).
+    QCoreApplication::removePostedEvents(nullptr, QEvent::MetaCall);
     if (restartRequested) {
         // The same app, with what it was started with that still applies.
         QStringList arguments = restartArguments;

@@ -153,7 +153,7 @@ void ScriptedRenderViewPanel::createInstance() {
         setRendererName(name.is_none() ? QString() : QString::fromStdString(py::str(name)));
         const py::object category = instance.attr("settings_category");
         setSettingsCategory(category.is_none() ? QString() : QString::fromStdString(py::str(category)));
-    } catch (py::error_already_set& error) {
+    } catch (std::exception& error) {
         logPythonError(error);
     }
 }
@@ -163,7 +163,7 @@ void ScriptedRenderViewPanel::tellStage(const StageRefPtr& stage) {
     py::gil_scoped_acquire gil;
     try {
         bridge("_view_panel_stage_changed")(m_instance->object, cacheIdOf(stage));
-    } catch (py::error_already_set& error) {
+    } catch (std::exception& error) {
         logPythonError(error);
     }
 }
@@ -174,7 +174,7 @@ void ScriptedRenderViewPanel::closeInstance() {
     try {
         // close(), then Python's wrappers of this panel's widgets are invalidated.
         bridge("_close_render_view_panel")(m_instance->object);
-    } catch (py::error_already_set& error) {
+    } catch (std::exception& error) {
         logPythonError(error);
     }
 }
@@ -211,7 +211,7 @@ void ScriptedRenderViewPanel::populateRendererOptions(QMenu* menu) {
     py::gil_scoped_acquire gil;
     try {
         bridge("_view_panel_options")(m_instance->object, reinterpret_cast<std::uintptr_t>(menu));
-    } catch (py::error_already_set& error) {
+    } catch (std::exception& error) {
         logPythonError(error);
     }
 }
@@ -225,7 +225,7 @@ std::optional<QString> ScriptedRenderViewPanel::setupProblem() {
     try {
         const py::object problem = m_instance->object.attr("setup_problem")();
         if (!problem.is_none()) return QString::fromStdString(py::str(problem));
-    } catch (py::error_already_set& error) {
+    } catch (std::exception& error) {
         logPythonError(error);
         return tr("This panel's Python code failed; the Log panel has the details.");
     }
@@ -239,7 +239,7 @@ void callHook(const std::shared_ptr<PythonObject>& instance, const char* name, A
     py::gil_scoped_acquire gil;
     try {
         instance->object.attr(name)(std::forward<Args>(args)...);
-    } catch (py::error_already_set& error) {
+    } catch (std::exception& error) {
         logPythonError(error);
     }
 }
@@ -256,7 +256,7 @@ void ScriptedRenderViewPanel::cameraChanged(const RenderCamera& camera) {
     py::gil_scoped_acquire gil;
     try {
         m_instance->object.attr("camera_changed")(bridge("_render_camera")(cameraValues(camera)));
-    } catch (py::error_already_set& error) {
+    } catch (std::exception& error) {
         logPythonError(error);
     }
 }
@@ -273,7 +273,7 @@ void ScriptedRenderViewPanel::stageEdited(const usdcc::usd::StageChanges& change
     try {
         bridge("_render_stage_edited")(m_instance->object, pathStrings(changes.resyncedPaths),
                                        pathStrings(changes.changedInfoOnlyPaths));
-    } catch (py::error_already_set& error) {
+    } catch (std::exception& error) {
         logPythonError(error);
     }
 }
@@ -293,7 +293,7 @@ QJsonObject ScriptedRenderViewPanel::saveSessionState() const {
         py::gil_scoped_acquire gil;
         try {
             text = bridge("_view_panel_save_state")(m_instance->object).cast<std::string>();
-        } catch (py::error_already_set& error) {
+        } catch (std::exception& error) {
             logPythonError(error);
         }
     }
@@ -311,7 +311,7 @@ void ScriptedRenderViewPanel::restoreSessionState(const QJsonObject& state) {
     py::gil_scoped_acquire gil;
     try {
         bridge("_view_panel_restore_state")(m_instance->object, text);
-    } catch (py::error_already_set& error) {
+    } catch (std::exception& error) {
         logPythonError(error);
     }
 }

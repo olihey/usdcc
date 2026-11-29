@@ -179,7 +179,7 @@ void runAsOneStep(const std::string& label, const std::function<void()>& callbac
                                      try {
                                          callback();
                                          return true;
-                                     } catch (py::error_already_set& error) {
+                                     } catch (std::exception& error) {
                                          logPythonError(error);
                                          return false;
                                      }
@@ -351,7 +351,7 @@ void callLogged(const std::shared_ptr<PythonObject>& callback, Args&&... args) {
     py::gil_scoped_acquire gil;
     try {
         callback->object(std::forward<Args>(args)...);
-    } catch (py::error_already_set& error) {
+    } catch (std::exception& error) {
         logPythonError(error);
     }
 }
@@ -803,7 +803,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
                     try {
                         return heldApplies->object(cacheIdOf(menu.stage), pathStrings(menu.paths), menu.clicked.GetString())
                             .cast<bool>();
-                    } catch (py::error_already_set& error) {
+                    } catch (std::exception& error) {
                         logPythonError(error);
                         return false;
                     }
@@ -832,7 +832,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
                     try {
                         held->object(cacheIdOf(context.stage), pathStrings(context.prims), context.primvar);
                         return true;
-                    } catch (py::error_already_set& error) {
+                    } catch (std::exception& error) {
                         logPythonError(error);
                         return false;
                     }
@@ -850,7 +850,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
                     py::gil_scoped_acquire gil;
                     try {
                         return heldApplies->object(cacheIdOf(context.stage), pathStrings(context.prims), context.primvar).cast<bool>();
-                    } catch (py::error_already_set& error) {
+                    } catch (std::exception& error) {
                         logPythonError(error);
                         return false;
                     }
@@ -890,7 +890,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
                     py::gil_scoped_acquire gil;
                     try {
                         return heldFunction->object(viewport->id()).cast<bool>();
-                    } catch (py::error_already_set& error) {
+                    } catch (std::exception& error) {
                         logPythonError(error);
                         return false;
                     }
@@ -1401,7 +1401,7 @@ void rebuildScriptedPanels(const std::vector<std::string>& types) {
             try {
                 py::object found = py::module_::import("usdcc._plugins").attr("panel_class")(type);
                 if (!found.is_none()) cls = std::make_shared<PythonObject>(std::move(found));
-            } catch (py::error_already_set& error) {
+            } catch (std::exception& error) {
                 logPythonError(error);
             }
         }

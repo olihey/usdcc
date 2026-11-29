@@ -364,6 +364,12 @@ USDCC_TEST(python_app_api) {
 // usdcc.usd outside the app: a plain python of the same version, with
 // usdcc/_usd.pyd and its own StageManager.
 USDCC_TEST(python_standalone_module) {
+#if defined(USDCC_SANITIZE)
+    // A plain python isn't built with the sanitizers, and their runtime can't be loaded into a
+    // program that started without it: the import of the instrumented module ends it.
+    std::printf("  skipped: a sanitizer build's modules don't load into a plain python\n");
+    return;
+#endif
     auto& app = pythonTestApp();
     const auto& settings = app.python.settings();
     if (settings.paths.size() < 2) return;

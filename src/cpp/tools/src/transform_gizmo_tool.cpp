@@ -259,7 +259,7 @@ PXR_NS::UsdGeomXformOp TransformGizmoTool::getOrCreateOp(const PXR_NS::UsdGeomXf
         }
     }
 
-    PXR_NS::UsdGeomXformOp newOp;
+    PXR_NS::UsdGeomXformOp newOp = emptyXformOp();
     switch (opType) {
         case PXR_NS::UsdGeomXformOp::TypeTranslate:
             newOp = xformable.AddTranslateOp();

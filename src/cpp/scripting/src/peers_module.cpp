@@ -154,7 +154,7 @@ void call(const std::shared_ptr<PythonObject>& callback, const std::function<py:
     py::gil_scoped_acquire gil;
     try {
         callback->object(*arguments());
-    } catch (py::error_already_set& error) {
+    } catch (std::exception& error) {
         logPythonError(error);
     }
 }

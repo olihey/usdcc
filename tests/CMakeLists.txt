@@ -35,6 +35,8 @@ add_executable(usdcc_tests
     log_bridges_test.cpp
     log_capture_test.cpp
     log_test.cpp
+    signal_test.cpp
+    exception_nets_test.cpp
     move_tool_test.cpp
     orbit_camera_test.cpp
     stage_camera_test.cpp
@@ -663,3 +665,11 @@ endif()
 add_test(NAME usdcc_harness_crash_check
          COMMAND "${CMAKE_COMMAND}" "-DPROGRAM=$<TARGET_FILE:usdcc_harness_crash_check>"
                  -P "${CMAKE_CURRENT_SOURCE_DIR}/harness_crash_check.cmake")
+
+# The sanitizers' options, in every program here that uses the harness (a sanitizer build only).
+foreach(_usdcc_test_program usdcc_tests usdcc_ui_tests usdcc_python_tests usdcc_assets_tests usdcc_peers_tests
+                            usdcc_harness_crash_check)
+    if(TARGET ${_usdcc_test_program})
+        usdcc_sanitizer_options(${_usdcc_test_program})
+    endif()
+endforeach()

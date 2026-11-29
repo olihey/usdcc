@@ -32,10 +32,12 @@ using PXR_NS::UsdTimeCode;
 namespace {
 
 // The ops as translate, an Euler rotate and scale, each optional, in that order.
+// Empty ones made from an invalid attribute: OpenUSD's UsdGeomXformOp() leaves its op type unset,
+// and copying the struct would read it (a UBSan finding).
 struct TrsOps {
-    UsdGeomXformOp translate;
-    UsdGeomXformOp rotate;
-    UsdGeomXformOp scale;
+    UsdGeomXformOp translate{UsdAttribute()};
+    UsdGeomXformOp rotate{UsdAttribute()};
+    UsdGeomXformOp scale{UsdAttribute()};
 };
 std::optional<TrsOps> trsOps(const std::vector<UsdGeomXformOp>& ops) {
     TrsOps trs;
