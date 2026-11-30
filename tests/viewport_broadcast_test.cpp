@@ -748,39 +748,43 @@ USDCC_TEST(broadcast_video_encoder) {
         std::printf("    no H.264 encoder on this platform: nothing to test\n");
         return;
     }
-    QString why;
-    std::unique_ptr<VideoEncoder> encoder = VideoEncoder::create({}, &why);
-    CHECK(encoder, "the encoder didn't start: %s", qPrintable(why));
-    if (!encoder) return;
-    FakeSource source;
-    const auto picture = [&](int i, QSize size = {640, 360}) {
-        source.image = QImage(size, QImage::Format_ARGB32);
-        source.draw(QColor::fromHsv((i * 37) % 360, 200, 200));
-        return VideoEncoder::fit(source.image, 1920, false);
-    };
-    QList<VideoEncoder::Frame> frames;
-    for (int i = 0; i < 12; ++i) {
-        // The software encoders may hold a frame or two back: those come out with later ones.
-        std::optional<VideoEncoder::Frame> frame = encoder->encode(picture(i), i * 33'333, i == 8);
-        CHECK(frame.has_value(), "frame %d didn't encode", i);
-        if (frame && !frame->annexB.isEmpty()) frames.append(*frame);
+    // The GPU's where there is one (else the processor's), then the processor's alone.
+    for (const bool hardware : {true, false}) {
+        QString why;
+        std::unique_ptr<VideoEncoder> encoder = VideoEncoder::create({.hardware = hardware}, &why);
+        CHECK(encoder, "the encoder (hardware %d) didn't start: %s", int(hardware), qPrintable(why));
+        if (!encoder) continue;
+        std::printf("    %s\n", qPrintable(encoder->name()));
+        FakeSource source;
+        const auto picture = [&](int i, QSize size = {640, 360}) {
+            source.image = QImage(size, QImage::Format_ARGB32);
+            source.draw(QColor::fromHsv((i * 37) % 360, 200, 200));
+            return VideoEncoder::fit(source.image, 1920, false);
+        };
+        QList<VideoEncoder::Frame> frames;
+        for (int i = 0; i < 12; ++i) {
+            // The software encoders may hold a frame or two back: those come out with later ones.
+            std::optional<VideoEncoder::Frame> frame = encoder->encode(picture(i), i * 33'333, i == 8);
+            CHECK(frame.has_value(), "frame %d didn't encode", i);
+            if (frame && !frame->annexB.isEmpty()) frames.append(*frame);
+        }
+        CHECK(frames.size() >= 8, "only %lld frames came out", qlonglong(frames.size()));
+        if (frames.isEmpty()) continue;
+        const VideoEncoder::Frame& first = frames.first();
+        CHECK(first.key && first.annexB.startsWith(QByteArray("\x00\x00\x00\x01", 4)) &&
+                  first.codec.startsWith("avc1.") && first.codec.size() == 11 && first.size == QSize(640, 360),
+              "the first frame: key %d, codec %s, %lld bytes", int(first.key), qPrintable(first.codec),
+              qlonglong(first.annexB.size()));
+        int keys = 0;
+        for (const VideoEncoder::Frame& frame : frames) keys += frame.key ? 1 : 0;
+        CHECK(keys >= 2 && keys < frames.size(), "%d key frames of %lld: differences and the asked-for key frame expected",
+              keys, qlonglong(frames.size()));
+        std::optional<VideoEncoder::Frame> bigger = encoder->encode(picture(20, QSize(800, 450)), 20 * 33'333, false);
+        for (int i = 21; bigger && bigger->annexB.isEmpty() && i < 25; ++i) {
+            bigger = encoder->encode(picture(i, QSize(800, 450)), i * 33'333, false);
+        }
+        CHECK(bigger && bigger->key && bigger->size == QSize(800, 450), "a new size didn't start with a key frame");
     }
-    CHECK(frames.size() >= 8, "only %lld frames came out", qlonglong(frames.size()));
-    if (frames.isEmpty()) return;
-    const VideoEncoder::Frame& first = frames.first();
-    CHECK(first.key && first.annexB.startsWith(QByteArray("\x00\x00\x00\x01", 4)) &&
-              first.codec.startsWith("avc1.") && first.codec.size() == 11 && first.size == QSize(640, 360),
-          "the first frame: key %d, codec %s, %lld bytes", int(first.key), qPrintable(first.codec),
-          qlonglong(first.annexB.size()));
-    int keys = 0;
-    for (const VideoEncoder::Frame& frame : frames) keys += frame.key ? 1 : 0;
-    CHECK(keys >= 2 && keys < frames.size(), "%d key frames of %lld: differences and the asked-for key frame expected",
-          keys, qlonglong(frames.size()));
-    std::optional<VideoEncoder::Frame> bigger = encoder->encode(picture(20, QSize(800, 450)), 20 * 33'333, false);
-    for (int i = 21; bigger && bigger->annexB.isEmpty() && i < 25; ++i) {
-        bigger = encoder->encode(picture(i, QSize(800, 450)), i * 33'333, false);
-    }
-    CHECK(bigger && bigger->key && bigger->size == QSize(800, 450), "a new size didn't start with a key frame");
     CHECK(VideoEncoder::fit(QImage(641, 361, QImage::Format_RGB32), 1920, false).size() == QSize(640, 360),
           "odd sizes aren't made even");
     CHECK(VideoEncoder::codecOf(QByteArray("\x00\x00\x00\x01\x67\x42\xe0\x1f", 8)) == "avc1.42E01F",

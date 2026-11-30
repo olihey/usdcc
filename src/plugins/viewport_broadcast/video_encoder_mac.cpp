@@ -23,12 +23,14 @@ public:
     explicit VideoToolboxEncoder(const Options& options) : m_options(options) {}
     ~VideoToolboxEncoder() override { stop(); }
 
-    QString name() const override { return QStringLiteral("VideoToolbox"); }
+    QString name() const override {
+        return m_hardware ? QStringLiteral("VideoToolbox (GPU)") : QStringLiteral("VideoToolbox (software)");
+    }
 
     bool start(QSize size, QString* why) {
         stop();
         const void* keys[] = {kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder};
-        const void* values[] = {kCFBooleanTrue};
+        const void* values[] = {m_options.hardware ? kCFBooleanTrue : kCFBooleanFalse};
         CFDictionaryRef specification = CFDictionaryCreate(kCFAllocatorDefault, keys, values, 1,
                                                            &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
         CFNumberRef format = number(kCVPixelFormatType_32BGRA);
@@ -65,6 +67,12 @@ public:
         VTSessionSetProperty(m_session, kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, keyInterval);
         CFRelease(keyInterval);
         VTCompressionSessionPrepareToEncodeFrames(m_session);
+        // Whether it got the hardware encoder, asked for or not.
+        CFBooleanRef hardware = nullptr;
+        m_hardware = VTSessionCopyProperty(m_session, kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder,
+                                           kCFAllocatorDefault, &hardware) == noErr &&
+                     hardware && CFBooleanGetValue(hardware);
+        if (hardware) CFRelease(hardware);
         m_size = size;
         return true;
     }
@@ -170,6 +178,7 @@ private:
 
     Options m_options;
     VTCompressionSessionRef m_session = nullptr;
+    bool m_hardware = false;
     QSize m_size;
     std::optional<Frame> m_frame;
     bool m_failed = false;

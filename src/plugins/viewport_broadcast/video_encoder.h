@@ -24,6 +24,9 @@ public:
         int bitsPerSecond = 4'000'000;  // At 1920 wide; scaled with the area for other sizes
         int framesPerSecond = 30;       // What the rate control expects; frames come when the picture changes
         int keyEverySeconds = 10;       // A key frame at least this often, for a watcher that lost one
+        // The GPU's encoder where there is one (VideoToolbox's hardware, NVENC, AMF, Quick
+        // Sync), else the processor's. False: the processor's only (for the tests).
+        bool hardware = true;
     };
 
     struct Frame {
@@ -39,7 +42,8 @@ public:
     static std::unique_ptr<VideoEncoder> create(const Options& options, QString* why = nullptr);
     // Whether this platform has one at all, without starting it.
     static bool isAvailable();
-    // The name the log and the panel give it: "VideoToolbox", "Media Foundation".
+    // The name the log and the stats give it: "VideoToolbox", "Media Foundation: NVIDIA
+    // H.264 Encoder MFT".
     virtual QString name() const = 0;
 
     // Encodes `image` (any format; its size even in both directions) shown at `timestampUs`.
