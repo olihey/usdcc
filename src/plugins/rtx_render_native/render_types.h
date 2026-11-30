@@ -50,6 +50,9 @@ struct Snapshot {
     std::set<QString> geometry;
     // With light matching, docs/RTX_LIGHT_INTENSITY.md §2.6.
     EmissionScaling emission;
+    // MDL modules named by a bare path that usdcc's search folders don't have: ovrtx finds
+    // them only in its own library (docs/MATERIAL_EDITOR.md §3.5, milestone B).
+    std::vector<std::string> missingMdl;
 };
 struct Request {
     uint64_t generation = 0;

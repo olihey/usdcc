@@ -4,6 +4,7 @@
 
 #include <pxr/pxr.h>
 #include <pxr/base/vt/value.h>
+#include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdr/declare.h>
 
 #include <map>
@@ -44,6 +45,9 @@ public:
     std::map<std::string, std::string> modules() const;
     // A module's file, or "" where no search folder has it.
     std::string findModule(const std::string& qualifiedName) const;
+    // A bare asset path as a shader names a module, "OmniPBR.mdl" or "a/b.mdl": its file in
+    // the first search folder that has it, or "". "" for "./x.mdl" or an absolute path too.
+    std::string findInSearchPaths(const std::string& asset) const;
     // A module, parsed the first time it's asked for, and again when its file changed.
     // Null where it can't be found.
     std::shared_ptr<const MdlModule> module(const std::string& qualifiedName);
@@ -111,6 +115,20 @@ private:
 
 // The Sdr identifier of a module's definition: "mdl:OmniSurface::OmniImage::foo".
 std::string mdlIdentifier(const std::string& qualifiedName, const std::string& subIdentifier);
+
+// What anchorMdlModules() did to a layer.
+struct MdlAnchoring {
+    int anchored = 0;                  // module paths made absolute
+    std::vector<std::string> missing;  // bare module paths no search folder has, once each
+};
+
+// For a renderer that doesn't know usdcc's MDL search folders, as ovrtx doesn't (it has no
+// setting for them; docs/MATERIAL_EDITOR.md §3.5, milestone B): each MDL shader's bare module
+// path ("OmniPBR.mdl", "a/b.mdl") in `layer` that a search folder has, made that file's
+// absolute path, in place. Sdf-level, as a flattened snapshot is one layer. Others are left:
+// "./x.mdl" and absolute ones were anchored by flattening, and a missing one may still be in
+// the renderer's own library.
+MdlAnchoring anchorMdlModules(const PXR_NS::SdfLayerHandle& layer);
 
 // A definition's default, or another value, as an MDL input of `definition` is authored: a
 // texture beside its module ("./grid.png") made relative to the layer in `layerFolder`, or

@@ -45,4 +45,8 @@ struct RuntimeRoots {
 RuntimeRoots runtimeRoots(const std::filesystem::path& pluginFolder);
 // Why RTX can't load from `roots`, or nothing.
 std::optional<QString> runtimeProblem(const RuntimeRoots& roots);
+// The MDL library folders of an ovrtx package that exist (bin/library/mdl, as the ovrtx wheel
+// has it, or library/mdl): what the Material Editor searches besides its own folders
+// (docs/MATERIAL_EDITOR.md §3.5, milestone B). Read from the user's install, not shipped.
+QStringList runtimeMdlFolders(const RuntimeRoots& roots);
 }

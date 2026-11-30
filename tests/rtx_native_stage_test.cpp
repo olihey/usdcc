@@ -1,14 +1,20 @@
 #include <algorithm>
 #include <cmath>
+#include <pxr/base/tf/stringUtils.h>
+#include <pxr/usd/sdf/assetPath.h>
 #include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usdShade/material.h>
+#include <pxr/usd/usdShade/shader.h>
 #include <pxr/usd/usdGeom/camera.h>
 #include <pxr/usd/usdGeom/cube.h>
 #include <pxr/usd/usdGeom/sphere.h>
 
+#include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
 
 #include "stage_bridge.h"
+#include "usdcc/usd/mdl_catalog.h"
 #include "usdcc/usd/undo_manager.h"
 #include <QUndoStack>
 #include "test_harness.h"
@@ -230,4 +236,59 @@ def Material "E" {
     CHECK(close(read(source, "/A/Surface.inputs:emissiveColor").Get<GfVec3f>()[0], 0.2) &&
               !authored(source, "/B/Glow.inputs:scale"),
           "the app's stage is untouched");
+}
+
+// ovrtx has no setting for MDL search folders, so a snapshot names by file the modules usdcc's
+// search folders have, and says which it named by a bare path none has
+// (docs/MATERIAL_EDITOR.md §3.5, milestone B).
+USDCC_TEST(rtx_native_snapshot_names_mdl_modules_by_file) {
+    using namespace PXR_NS;
+    using namespace usdcc::rtx;
+    usdcc::usd::MdlCatalog& catalog = usdcc::usd::MdlCatalog::instance();
+    const std::vector<std::string> before = catalog.searchPaths();
+    const std::string library = std::string(USDCC_TEST_DATA_DIR) + "/mdl";
+    catalog.setSearchPaths({library});
+    QTemporaryDir folder;
+    QFile beside(folder.filePath("beside.mdl"));
+    CHECK(beside.open(QIODevice::WriteOnly), "a module beside the stage is written");
+    beside.write("mdl 1.6;\nexport material beside() = material();\n");
+    beside.close();
+    auto source = UsdStage::CreateNew(folder.filePath("source.usda").toStdString());
+    const auto mdlShader = [&source](const char* path, const char* asset, const char* sub) {
+        UsdShadeShader shader = UsdShadeShader::Define(source, SdfPath(path));
+        shader.SetSourceAsset(SdfAssetPath(asset), TfToken("mdl"));
+        shader.SetSourceAssetSubIdentifier(TfToken(sub), TfToken("mdl"));
+    };
+    UsdShadeMaterial::Define(source, SdfPath("/M"));
+    mdlShader("/M/Library", "usdcc_test_base.mdl", "usdcc_surface");
+    mdlShader("/M/Package", "library/usdcc_test_shared.mdl", "usdcc_shared_material");
+    mdlShader("/M/Beside", "./beside.mdl", "beside");
+    mdlShader("/M/Missing", "OmniNotHere.mdl", "OmniNotHere");
+    mdlShader("/M/MissingAgain", "OmniNotHere.mdl", "OmniNotHere");
+    auto snapshot = makeSnapshot(std::make_shared<usdcc::usd::Stage>(source), usdcc::usd::RenderCamera(), QSize(64, 64),
+                                 Mode::RealTime);
+    auto exported = UsdStage::Open(snapshot->file.toStdString());
+    const auto assetOf = [&exported](const char* path) {
+        SdfAssetPath asset;
+        UsdShadeShader(exported->GetPrimAtPath(SdfPath(path))).GetSourceAsset(&asset, TfToken("mdl"));
+        return asset.GetAssetPath();
+    };
+    CHECK(assetOf("/M/Library") == library + "/usdcc_test_base.mdl", "a search folder's module by its file: %s",
+          assetOf("/M/Library").c_str());
+    CHECK(assetOf("/M/Package") == library + "/library/usdcc_test_shared.mdl", "in a package too: %s", assetOf("/M/Package").c_str());
+    CHECK(TfStringEndsWith(assetOf("/M/Beside"), "/beside.mdl") && !TfStringStartsWith(assetOf("/M/Beside"), "./"),
+          "one beside the stage as flattening anchored it: %s", assetOf("/M/Beside").c_str());
+    CHECK(assetOf("/M/Missing") == "OmniNotHere.mdl", "a missing one is left to ovrtx's own library");
+    CHECK(snapshot->missingMdl == std::vector<std::string>{"OmniNotHere.mdl"}, "and said once: %d",
+          int(snapshot->missingMdl.size()));
+    catalog.setSearchPaths(before);
+}
+
+USDCC_TEST(rtx_native_mdl_user_path) {
+    using usdcc::rtx::mdlUserPathFor;
+    const QString separator(QDir::listSeparator());
+    const QString path = mdlUserPathFor({"/a/mdl", "/b/mdl"}, "/c/mdl" + separator + "/a/mdl");
+    CHECK(path == QDir::toNativeSeparators("/a/mdl") + separator + QDir::toNativeSeparators("/b/mdl") + separator + "/c/mdl",
+          "usdcc's folders, then the variable's, each once: %s", qPrintable(path));
+    CHECK(mdlUserPathFor({}, QString()).isEmpty(), "nothing for nothing");
 }

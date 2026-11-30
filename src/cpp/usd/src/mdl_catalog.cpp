@@ -374,20 +374,26 @@ MdlCatalog::Located MdlCatalog::locate(const UsdShadeShader& shader) const {
     return located;
 }
 
+std::string MdlCatalog::findInSearchPaths(const std::string& asset) const {
+    if (asset.empty() || isRelativeToLayer(asset) || utf8Path(asset).is_absolute()) return std::string();
+    for (const std::string& root : searchPaths()) {
+        const std::string file = normalized(pathText(utf8Path(root) / utf8Path(asset)));
+        if (isFile(file)) return file;
+    }
+    return std::string();
+}
+
 void MdlCatalog::findFile(Located& located) const {
     // "./x.mdl" and "../x.mdl" are the layer's, as USD resolves them; a bare "x.mdl" or
     // "a/b.mdl" a search folder's first, as a renderer looks, and only then beside the layer.
-    const bool relative = isRelativeToLayer(located.asset);
     const bool absolute = utf8Path(located.asset).is_absolute();
-    if (!relative && !absolute && !located.asset.empty()) {
+    if (const std::string file = findInSearchPaths(located.asset); !file.empty()) {
+        located.file = file;
         for (const std::string& root : searchPaths()) {
-            const std::string file = normalized(pathText(utf8Path(root) / utf8Path(located.asset)));
-            if (isFile(file)) {
-                located.file = file;
-                located.qualifiedName = mdlModuleNameFor(file, root);
-                return;
-            }
+            located.qualifiedName = mdlModuleNameFor(file, root);
+            if (!located.qualifiedName.empty()) return;
         }
+        return;
     }
     const std::string file = !located.resolved.empty() ? located.resolved : absolute ? located.asset : std::string();
     if (!isFile(file)) return;
@@ -445,6 +451,31 @@ std::string MdlCatalog::assetPathFor(const std::string& qualifiedName, const std
     const std::string found = findModule(qualifiedName);
     if (found.empty() || found != normalized(file)) return std::string();
     return TfStringReplace(withoutLeadingColons(qualifiedName), "::", "/") + ".mdl";
+}
+
+MdlAnchoring anchorMdlModules(const SdfLayerHandle& layer) {
+    MdlAnchoring result;
+    if (!layer) return result;
+    static const TfToken sourceAsset("info:mdl:sourceAsset");
+    std::vector<SdfPath> attributes;
+    layer->Traverse(SdfPath::AbsoluteRootPath(), [&attributes](const SdfPath& path) {
+        if (path.IsPropertyPath() && path.GetNameToken() == sourceAsset) attributes.push_back(path);
+    });
+    std::set<std::string> missing;
+    for (const SdfPath& path : attributes) {
+        const SdfAttributeSpecHandle attribute = layer->GetAttributeAtPath(path);
+        if (!attribute || !attribute->HasDefaultValue() || !attribute->GetDefaultValue().IsHolding<SdfAssetPath>()) continue;
+        const std::string asset = attribute->GetDefaultValue().UncheckedGet<SdfAssetPath>().GetAssetPath();
+        if (asset.empty() || isRelativeToLayer(asset) || utf8Path(asset).is_absolute()) continue;
+        const std::string file = MdlCatalog::instance().findInSearchPaths(asset);
+        if (file.empty()) {
+            if (missing.insert(asset).second) result.missing.push_back(asset);
+            continue;
+        }
+        attribute->SetDefaultValue(VtValue(SdfAssetPath(file)));
+        ++result.anchored;
+    }
+    return result;
 }
 
 VtValue mdlAuthoredValue(const SdrShaderNode& definition, const VtValue& value, const std::string& layerFolder) {

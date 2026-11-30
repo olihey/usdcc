@@ -11,6 +11,7 @@
 #include <pxr/base/gf/vec2f.h>
 #include <pxr/base/gf/vec3f.h>
 #include <pxr/usd/sdf/assetPath.h>
+#include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/types.h>
 #include <pxr/usd/sdr/registry.h>
 #include <pxr/usd/sdr/shaderNode.h>
@@ -334,4 +335,27 @@ USDCC_TEST(mdl_enum_inputs_have_named_values) {
     CHECK(blend != inputs.end() && blend->intOptions.size() == 3, "blend's three values");
     CHECK(blend != inputs.end() && blend->intOptions.size() == 3 && blend->intOptions[2] == std::make_pair(std::string("blend_screen"), 5),
           "by name and number");
+}
+
+// What a snapshot for a renderer that doesn't know the search folders gets: bare module paths
+// a search folder has, by file; others left, the missing ones said once.
+USDCC_TEST(mdl_anchor_modules_in_a_layer) {
+    testCatalog();
+    SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
+    UsdStageRefPtr stage = UsdStage::Open(layer);
+    const auto mdlShader = [&stage](const char* path, const char* asset) {
+        UsdShadeShader::Define(stage, SdfPath(path)).SetSourceAsset(SdfAssetPath(asset), TfToken("mdl"));
+    };
+    mdlShader("/A", "usdcc_test_base.mdl");
+    mdlShader("/B", "./usdcc_test_base.mdl");
+    mdlShader("/C", "missing.mdl");
+    mdlShader("/D", "missing.mdl");
+    const usdcc::usd::MdlAnchoring result = usdcc::usd::anchorMdlModules(layer);
+    CHECK(result.anchored == 1 && result.missing == std::vector<std::string>{"missing.mdl"}, "one anchored, one missing: %d, %d",
+          result.anchored, int(result.missing.size()));
+    SdfAssetPath a, b;
+    UsdShadeShader(stage->GetPrimAtPath(SdfPath("/A"))).GetSourceAsset(&a, TfToken("mdl"));
+    UsdShadeShader(stage->GetPrimAtPath(SdfPath("/B"))).GetSourceAsset(&b, TfToken("mdl"));
+    CHECK(a.GetAssetPath() == mdlFolder() + "/usdcc_test_base.mdl", "by its file: %s", a.GetAssetPath().c_str());
+    CHECK(b.GetAssetPath() == "./usdcc_test_base.mdl", "the layer's own left alone");
 }

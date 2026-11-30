@@ -5,7 +5,9 @@
 #include <QCoreApplication>
 #include <QCloseEvent>
 #include <QElapsedTimer>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHideEvent>
 #include <QJsonDocument>
@@ -214,6 +216,13 @@ protected:
                                           "something else too or come from a node it doesn't know, e.g. %2")
                                .arg(scene->emission.skipped.size())
                                .arg(QString::fromStdString(scene->emission.skipped.front().GetString()))
+                               .toStdString());
+            if (!scene->missingMdl.empty())
+                m_host.log(usdcc::core::LogLevel::Warning,
+                           QStringLiteral("MDL: %1 module(s) aren't in usdcc's MDL search folders (Settings > Materials > MDL), "
+                                          "so RTX finds them only in its own library, e.g. %2")
+                               .arg(scene->missingMdl.size())
+                               .arg(QString::fromStdString(scene->missingMdl.front()))
                                .toStdString());
             m_orthographic = camera.orthographic;
             m_engine->replace(std::move(scene), budget());
@@ -495,6 +504,15 @@ void quiesceRtxPanels() { for (auto& panel : panels) if (panel) panel->quiesce()
 RuntimeRoots runtimeRoots(const std::filesystem::path& pluginFolder) {
     const Roots found = roots(pluginFolder);
     return {found.rtx, found.stage};
+}
+QStringList runtimeMdlFolders(const RuntimeRoots& runtime) {
+    QStringList folders;
+    if (runtime.rtx.isEmpty()) return folders;
+    for (const char* relative : {"bin/library/mdl", "library/mdl"}) {
+        const QString folder = QDir(runtime.rtx).filePath(QString::fromLatin1(relative));
+        if (QFileInfo(folder).isDir()) folders << QDir::cleanPath(folder);
+    }
+    return folders;
 }
 std::optional<QString> runtimeProblem(const RuntimeRoots& runtime) {
     for (auto& [name, root] : {std::pair{QString("ovrtx"), runtime.rtx}, std::pair{QString("ovstage"), runtime.stage}})

@@ -433,8 +433,33 @@ tested that USD would call it for an asset. `definitionOf()` doesn't stop that b
 - **Python**: `usdcc.shading.mdl_search_paths()` and `set_mdl_search_paths()`.
 
 Not done yet: presets listed under their base material in the palette (they're their own leaves), OmniSurface's
-pages starting closed, `anno::enable_if`, the parse of the 89 Omniverse files (the local check of phase 5), and
-everything RTX (milestone B: passing the search folders to ovrtx, §6 question 6, and an RTX profile).
+pages starting closed, `anno::enable_if`, and the parse of the 89 Omniverse files (the local check of phase 5).
+
+#### Rendering it in RTX (phase 5, milestone B)
+
+ovrtx 0.6 has **no setting for MDL search folders**: its `ovrtx_config.h` has keys for the package root, caches and
+logging, and for MDL only `OVRTX_CONFIG_ENABLE_MDL_DISPLACEMENT`; none passes arbitrary settings such as Kit's
+`/app/mdl/additionalUserPaths`. *Checked* on 2026-11-30 against the public header on GitHub's `main`, which is
+newer than 0.6. So usdcc's folders reach it three ways, built and *tested* on macOS against fakes, **not yet
+on Windows with ovrtx**:
+
+- **Modules by file.** `anchorMdlModules()` (`mdl_catalog.h`) rewrites each bare `info:mdl:sourceAsset` in the RTX
+  snapshot, and in a final render's scene, that a search folder has (`OmniPBR.mdl`, `a/b.mdl`) to that file's
+  absolute path. `./` and `../` paths were anchored by flattening already. The stage itself isn't changed.
+- **Imports.** Before `ovrtx_initialize()`, `MDL_USER_PATH` is set to usdcc's search folders followed by what it
+  had (`mdlUserPathFor()`), as it's MDL's own variable. *Not known* whether ovrtx reads it; if it doesn't, a
+  module from a search folder that imports another from one may fail in RTX while drawing in the editor.
+- **The runtime's own library.** The RTX plugin adds its ovrtx package's `bin/library/mdl` (or `library/mdl`)
+  to the Material Editor's search folders (`addMdlSearchFolders()`), so OmniPBR and the other Omni modules are in
+  the palette and "Add Surface" offers OmniPBR wherever RTX is set up. They're read from the user's install, not
+  shipped (§6, question 7; [RTX_RENDER.md](RTX_RENDER.md#licensing-ship-the-plugin-not-the-runtime)).
+- **A module nothing has** is left as authored, for ovrtx's own library, and the RTX panel's Log says which.
+
+The palette needs no RTX profile: it lists every shading system already, and MDL's profile has the terminals.
+
+Still to check on Windows with an RTX GPU: **an OmniPBR material built in the editor renders in the RTX panel**
+(phase 5's exit criterion), a module from a user search folder renders, and whether `MDL_USER_PATH` reaches
+ovrtx's imports. And `omniverse_preview.usda` (§6, question 4).
 
 #### In the editor
 
@@ -602,7 +627,7 @@ Find... in the ... menu or a right-click on empty space, shows a bar under the t
 | **2. Read-only graph** | `MaterialEditorViewPanel`, `UsdShadeGraphModel`, node painter, Sdr ports and pages, selection sync, NodeGraph enter/exit, breadcrumb | Shows the test_data materials, MaterialX and preview, matching `usdcat`; follows selection both ways |
 | **3. Editing** | Create (palette and tab search), connect, disconnect, delete, rename, duplicate, copy/paste, Material terminals, live refresh; the Attribute Editor listing a definition's unauthored inputs | Every edit is one undo step; a Python edit shows at once; Storm renders a network built only in the editor |
 | **4. Organisation** | Group into a NodeGraph and promote its interface, ungroup, backdrops, our layered auto-layout, shake to disconnect | Group/ungroup round-trips without changing the render; layout saved and reloaded |
-| **5. MDL** (A done: the editor, §3.5; B: RTX) | The parser, including `(*)` presets and enums across modules; generated definitions and their cache; `Materials/mdlSearchPaths`; MDL in `definitionOf()`, palette and "New Material"; MDL's own connection types | Parses all 89 files in the ovrtx wheel with nothing missed (a local check, as they aren't ours to commit; tests use small `.mdl` files written for them). BuiltInMaterials.usda and `omniverse_preview.usda` draw with their real labels and pages. **An OmniPBR material built in the editor renders in the RTX panel**, and a missing module draws with a warning |
+| **5. MDL** (A done: the editor; B built, RTX check on Windows pending; §3.5) | The parser, including `(*)` presets and enums across modules; generated definitions and their cache; `Materials/mdlSearchPaths`; MDL in `definitionOf()`, palette and "New Material"; MDL's own connection types | Parses all 89 files in the ovrtx wheel with nothing missed (a local check, as they aren't ours to commit; tests use small `.mdl` files written for them). BuiltInMaterials.usda and `omniverse_preview.usda` draw with their real labels and pages. **An OmniPBR material built in the editor renders in the RTX panel**, and a missing module draws with a warning |
 | **6. Other renderers** | Arnold plugin build; Cycles definition generator (done, [CYCLES_NODES.md](CYCLES_NODES.md)); V-Ray definition export in the helper; per-renderer "New Material" | Palettes for all six systems; an Arnold and a V-Ray material built in the editor render in their panels |
 
 Phases 1 and 0 can run in parallel. Phases 5 and 6 only depend on phase 1 for their definitions, and on phase 3 to author anything, and either can go first.
@@ -661,7 +686,9 @@ dragging from the palette (not run), a real person's hand on any of it.
 5. **Unauthored defaults:** a port shows the Sdr default. Should "Reset" remove the authored value
    (the current Attribute Editor behaviour), or author the Sdr default explicitly for renderers that
    don't read Sdr?
-6. **ovrtx and our search paths:** the planned `Materials/mdlSearchPaths` must reach the native renderer. Propagation is not implemented or validated; there is no Python RTX helper.
+6. **ovrtx and our search paths:** ovrtx 0.6 has no setting for them. Snapshots name the modules our folders have by
+   file, and `MDL_USER_PATH` is set before ovrtx starts for their imports (§3.5, milestone B). Whether ovrtx reads
+   the variable is not validated, nor is any of it on Windows yet.
 7. **The Omniverse MDL files' licence:** the native runtime includes NVIDIA's SDK terms; redistribution review remains separate from bundling support. Catalog discovery should read configured runtime/search roots. Without those files, there's no `OmniPBR` to offer, so "New Material" for MDL needs a module from a search path or says why it can't.
 8. **Positions in other DCCs' files:** USD's docs say a node is about 1.0×1.0, and we store pixels / 200. Files
    that store pixels anyway would open with their nodes spread 200 times too far. Check a real export, and

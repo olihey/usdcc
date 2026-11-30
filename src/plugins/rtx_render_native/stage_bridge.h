@@ -30,6 +30,11 @@ QStringList selectionGeometry(const usdcc::usd::StageRefPtr& source,
 std::shared_ptr<Snapshot> makeSnapshot(const usdcc::usd::StageRefPtr& source, const usdcc::usd::RenderCamera& camera,
                                        QSize size, Mode mode, LightMatch light = {}, bool rtxTonemap = false,
                                        double time = 0.0);
+// MDL_USER_PATH for ovrtx, set before it starts: usdcc's MDL search folders, then what the
+// variable had, each once, split as PATH is. ovrtx has no setting of its own for them, and
+// whether it reads the variable isn't known (§6, question 6); modules are named by file in
+// snapshots anyway (anchorMdlModules()), and this is for their imports.
+QString mdlUserPathFor(const std::vector<std::string>& folders, const QString& current);
 std::optional<std::map<QString, std::array<double, 16>>> transformEdits(const usdcc::usd::StageRefPtr& source,
                                                                         const usdcc::usd::StageChanges& changes,
                                                                         double time = 0.0);

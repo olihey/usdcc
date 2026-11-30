@@ -7,11 +7,14 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFileInfo>
 #include <QPointer>
 #include <QStandardPaths>
 #include <QString>
 #include <QThreadPool>
 
+#include <algorithm>
+#include <map>
 #include <memory>
 
 namespace usdcc::usd {
@@ -19,6 +22,12 @@ namespace usdcc::usd {
 namespace {
 // Each change's parse is numbered, so only the newest one's result is registered.
 int g_generation = 0;
+bool g_defined = false;
+// What plugins added, by source.
+std::map<std::string, std::vector<std::string>>& pluginFolders() {
+    static std::map<std::string, std::vector<std::string>> folders;
+    return folders;
+}
 
 void applyMdlSettings() {
     MdlCatalog& catalog = MdlCatalog::instance();
@@ -53,7 +62,29 @@ std::vector<std::string> mdlSearchFolders() {
         }
     }
     for (std::string& folder : mdlEnvironmentSearchPaths()) folders.push_back(std::move(folder));
+    for (const auto& [source, added] : pluginFolders()) {
+        for (const std::string& folder : added) {
+            if (std::find(folders.begin(), folders.end(), folder) == folders.end()) folders.push_back(folder);
+        }
+    }
     return folders;
+}
+
+void addMdlSearchFolders(const std::string& source, const std::vector<std::string>& folders) {
+    std::vector<std::string> existing;
+    for (const std::string& folder : folders) {
+        if (QFileInfo(QString::fromStdString(folder)).isDir()) existing.push_back(QDir::cleanPath(QString::fromStdString(folder)).toStdString());
+    }
+    auto& all = pluginFolders();
+    const auto found = all.find(source);
+    if (found != all.end() && found->second == existing) return;
+    if (existing.empty()) {
+        if (found == all.end()) return;
+        all.erase(found);
+    } else {
+        all[source] = std::move(existing);
+    }
+    if (g_defined) applyMdlSettings();
 }
 
 void defineMdlSettings() {
@@ -77,6 +108,7 @@ void defineMdlSettings() {
     static core::Signal<const std::string&>::Connection connection = settings.changed.connect([](const std::string& key) {
         if (key == kMdlSearchPathsKey) applyMdlSettings();
     });
+    g_defined = true;
     applyMdlSettings();
 }
 

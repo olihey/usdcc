@@ -1,5 +1,7 @@
 #include "stage_bridge.h"
 
+#include "usdcc/usd/mdl_catalog.h"
+
 #include <pxr/usd/ar/resolverContextBinder.h>
 #include <pxr/usd/sdf/attributeSpec.h>
 #include <pxr/usd/sdf/primSpec.h>
@@ -206,6 +208,8 @@ std::shared_ptr<Snapshot> makeSnapshot(const usdcc::usd::StageRefPtr& source, co
     layer->SetEndTimeCode(time);
     // Light matching lifts everything by 1/k, and ovrtx's emission has that already.
     if (light.on) result->emission = scaleEmission(layer, kRtxDefaultExposure);
+    // ovrtx has no setting for MDL search folders: the modules usdcc's have are named by file.
+    result->missingMdl = usdcc::usd::anchorMdlModules(layer).missing;
     auto stage = UsdStage::Open(layer);
     if (!stage) throw std::runtime_error("Could not flatten stage for RTX");
     SdfPath root("/__usdccRtxNative");
@@ -241,6 +245,13 @@ std::shared_ptr<Snapshot> makeSnapshot(const usdcc::usd::StageRefPtr& source, co
     result->geometryKnown = true;
     if (!layer->Export(result->file.toStdString())) throw std::runtime_error("Could not export RTX snapshot");
     return result;
+}
+QString mdlUserPathFor(const std::vector<std::string>& folders, const QString& current) {
+    QStringList paths;
+    for (const std::string& folder : folders) paths << QDir::toNativeSeparators(QString::fromStdString(folder));
+    for (const QString& folder : current.split(QDir::listSeparator(), Qt::SkipEmptyParts)) paths << folder;
+    paths.removeDuplicates();
+    return paths.join(QDir::listSeparator());
 }
 std::optional<std::map<QString, std::array<double, 16>>> transformEdits(const usdcc::usd::StageRefPtr& source,
                                                                         const usdcc::usd::StageChanges& changes,
