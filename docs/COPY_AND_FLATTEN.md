@@ -1,0 +1,206 @@
+# Copying Prims and Flattening Stages (plan)
+
+Tools that move USD content from where it is to somewhere else: copy and paste prims within a
+stage or between stages (and between usdcc windows), Duplicate, Make Local, Extract to File, and
+four ways of making a stage self-contained, one of which keeps variant sets switchable. They
+share a few building blocks (§3), so they're planned together.
+
+**Status:** planned 2026-11-30. Nothing is built. "Checked" below means read in this repository or
+in OpenUSD 26.08's headers; everything else is an assumption until it's tried.
+
+## 1. Decisions
+
+- **One copy operation for everything that copies prims:** `copyPrims()` (§3.2). Paste, Duplicate,
+  drag between Outliners, Make Local and import's "Copy into stage" ([MESH_IMPORT.md](MESH_IMPORT.md))
+  all call it, with a different source.
+- **Copy takes a snapshot at once** (§3.1): the prims go into an anonymous clipboard layer, their
+  asset paths made absolute. A paste after the source stage has changed or closed still pastes
+  what was copied.
+- **Two kinds of copy:** *as composed* (the prim as shown, flattened; the default between
+  stages) and *as authored* (the stage's own layers merged, references to other files kept).
+- **Only the target changes,** as one undo step in its edit target. A source is never edited,
+  except by Extract to File and Make Local, whose source is the target.
+- **What OpenUSD has is used as it is:** `UsdUtilsFlattenLayerStack`, `UsdUtilsLocalizeAsset`,
+  `UsdUtilsCreateNewUsdzPackage`, `UsdStage::Flatten`. usdcc writes only what they don't do:
+  the fix-ups of §3.3 and flattening that keeps variants (§6).
+- **The existing peers code is the starting point**, not a second copy of it: `share::primsAsUsda()`
+  and `share::pasteUsda()` (§2) become the snapshot and the paste, generalised.
+
+## 2. What there is
+
+*Checked:*
+
+- **Send To > Selected Prims** (docs/PEERS.md §10.3): `share::primsAsUsda()` (`share/prim_text.h`)
+  flattens the *whole* stage (`UsdStage::Flatten(false)`), then `SdfCopySpec`s the selected prims
+  into a USDA layer, each at its own path under `over`s for its parents. `share::pasteUsda()`
+  copies such text into a stage's edit target at the same paths, the next free name on a clash
+  ("Hero_1"), as one undo step.
+- **Send To > Stage with Everything It Uses** and render jobs (docs/FINAL_RENDER.md §7.3):
+  `render::writeSceneBundle()` writes a flattened snapshot as `scene.usdc` and gathers every
+  file it uses beside it with `UsdUtilsLocalizeAsset`, the paths made relative.
+- **Import** ([MESH_IMPORT.md](MESH_IMPORT.md) §4): `mesh_import::convert()` writes a plugin's layer
+  out with its textures and asset paths rewritten; `assetPathFor()` makes a path relative to a
+  layer where it can.
+- **OpenUSD 26.08** has `UsdUtilsFlattenLayerStack()` (with a callback for asset paths,
+  `UsdUtilsFlattenLayerStackResolveAssetPath`), `UsdUtilsLocalizeAsset()`,
+  `UsdUtilsComputeAllDependencies()` and `UsdUtilsCreateNewUsdzPackage()`.
+- **Not there:** prim Duplicate, Copy and Paste in the Outliner, Make Local, Extract to File,
+  Flatten Layer Stack and Collect Files as commands.
+
+*Not checked yet:* whether `UsdStage::Flatten()` anchors relative asset paths (the snapshot must
+have them absolute, §3.1); how `primsAsUsda()` handles a prim inside an instance, and a binding
+to a material outside the copied prims.
+
+## 3. The building blocks
+
+### 3.1 The snapshot: `copySnapshot(stage, paths, mode)`
+
+Writes the prims at `paths` into a new anonymous layer, each under its own name at the root
+(`/Hero`, `/Chair`), the source's metadata kept beside them: `upAxis`, `metersPerUnit`, the
+source's identifier, and the paths they had.
+
+- **As composed:** from the stage's flattened prims, as `primsAsUsda()` does now, but flattening
+  only those prims' subtrees on a population-masked stage, not the whole stage, so copying one
+  prop out of a big set stays quick.
+- **As authored:** from the root layer stack merged for those paths (`UsdUtilsFlattenLayerStack`
+  on a masked stage), so references and payloads to other files stay arcs and variant sets stay
+  switchable.
+- **Asset paths** are made absolute (§3.3), so the snapshot means the same thing wherever it's
+  pasted.
+- **Outside references** (§3.3) are recorded in the snapshot's metadata, for the paste to offer.
+- **On the system clipboard** as USDA text too, under its own MIME type
+  (`application/x-usdcc-usda`) and as plain text. Another usdcc window pastes it; a text editor
+  shows it.
+
+### 3.2 The copy: `copyPrims(source, sourcePaths, stage, parent, options)`
+
+Copies prims from any layer (a snapshot, a plugin's layer, a file) under `parent` in `stage`'s
+edit target, as one undo step, and returns the new paths. `pasteUsda()` becomes a call to it.
+
+- **Names** unique under `parent`, as Create and import make them.
+- **Paths inside the copy** are remapped: a relationship target, a connection, a material binding
+  or an internal arc pointing at a copied prim points at its copy.
+- **Units and axis:** when the source's and the stage's differ, the same correction op as import
+  (`xformOp:transform:importCorrection`, [MESH_IMPORT.md](MESH_IMPORT.md) §5) goes on each copied
+  root. An option, on by default.
+- **Instances** stay instances: a copied `instanceable` prim keeps its arcs; as composed, its
+  prototype comes along once.
+- **Where it can't go:** the same checks as Create and Move (`whyNotCreateUnder()`).
+
+### 3.3 The fix-ups
+
+Shared by the snapshot, the copy, import and the flatten tools, in one place (`asset_paths.h`
+or beside `mesh_import`'s), each tested on its own:
+
+| Fix-up | What | Why |
+|---|---|---|
+| **Asset paths** | Every `SdfAssetPath` value (defaults, time samples, arrays) and arc asset path, anchored to the layer it was written in, then written for the target: relative to it where both are local files, else absolute | `SdfCopySpec` copies `./textures/base.png` as it is, which then means a file beside the *target* |
+| **Internal paths** | `SdfCopySpec`'s path remapping, extended to `SdfPathListOp`s of relationships and connections and to internal references, inherits and specializes | A binding to `/Looks/Red` must follow `/Looks/Red` when both are copied |
+| **Outside references** | Paths into prims not copied: listed, and per paste either also copied ("also copy 2 materials it uses"), left pointing at the target's prim of the same path, or cleared | A copied prop bound to `/Looks/Wood`, pasted into a stage that has no `/Looks/Wood` |
+| **Time offsets** | A reference's or sublayer's offset and scale applied to time samples when they're baked | Flattening an arc with an offset must keep the animation where it was |
+| **Units and axis** | §3.2 | A Y-up metre asset into a Z-up centimetre shot |
+
+## 4. The tools
+
+| Tool | Where | Source → target | Built on |
+|---|---|---|---|
+| **Copy, Cut, Paste** | Edit menu and the Outliner's menu, Ctrl/Cmd+C/X/V; Paste under the one selected prim, else the default prim | selection → snapshot → `copyPrims` | §3.1, §3.2 |
+| **Paste as Authored** | Edit > Paste Special | the snapshot's "as authored" form | §3.1 |
+| **Duplicate** | Outliner, Ctrl/Cmd+D | the prims → their parent, renamed | `copyPrims` from the edit target, or as composed when they're from elsewhere |
+| **Drag prims between Outliners** | Two stages' Outliners ([FILE_DROP.md](FILE_DROP.md) §9 #3) | as Paste | §3.1, §3.2 |
+| **Copy into stage** | File > Import's third mode ([MESH_IMPORT.md](MESH_IMPORT.md)) | a plugin's layer → the edit target; textures still written out, as only a `.usdz` holds images | §3.2, §3.3 |
+| **Make Local** | A reference's or payload's ⋮ menu, the Outliner (§5.1) | the arc's contents → the prim, the arc removed | §3.2, §6 for variants |
+| **Extract to File** | Outliner (§5.2) | prims → a new layer, referenced back | §3.1 in reverse |
+| **Flatten Layer Stack** | Layers panel | the root layer stack → one layer, arcs and variants kept | `UsdUtilsFlattenLayerStack` |
+| **Flatten Variant Set** | Variant editor, prim menu | one set baked at its selection, the others kept | §6, one set |
+| **Flatten Keeping Variants** | File > Export As (§6) | the stage → one self-contained layer, variant sets switchable | §6 |
+| **Collect Files / Package** | File > Collect Files..., File > Export as USDZ... | the stage and every file it uses → a folder, or a `.usdz` | `writeSceneBundle()`, `UsdUtilsLocalizeAsset`, `UsdUtilsCreateNewUsdzPackage` |
+
+## 5. Make Local and Extract to File
+
+### 5.1 Make Local
+
+Replaces a reference or payload with what it brings in, so the prim no longer needs the file:
+
+- **As composed** (default): the arc's contribution flattened into the prim, at reference strength
+  (§6.2's internal reference) so the prim's own overrides still win.
+- **Keeping variants:** variant sets that come from the file stay switchable (§6).
+- **What it can't keep:** a payload's loadability, unless it's made an internal payload (§6.2).
+  A re-import link ([MESH_IMPORT.md](MESH_IMPORT.md) §7) is gone.
+- **Size:** the dialog says how big the copy will be first; above a limit (a setting, 20 MB) it
+  suggests a `.usdc` edit target.
+
+### 5.2 Extract to File
+
+The reverse: the selected prims are written to a new file (a `.usdc` or `.usda`, through the
+asset picker's save mode), removed from the edit target, and referenced back at the same paths, as
+one undo step. What points into them from the rest of the stage keeps working, as the paths don't
+change. Turns a prop made in a shot into an asset.
+
+## 6. Flattening that keeps variants
+
+`UsdStage::Flatten()` bakes every variant set at its current selection; the other variants are
+gone. `UsdUtilsFlattenLayerStack()` keeps variants, but keeps references and payloads too. A
+**self-contained** layer whose variant sets still switch needs this:
+
+### 6.1 Each variant on its own
+
+USD composes only the selected variant: the others aren't in the prim index. So for each prim
+with variant sets, and each variant of each set, a temporary session layer selects that variant,
+the prim is composed, and what that variant contributes (its node's subtree in the prim index) is
+written into `prim{set=variant}` in the output. Sets nested inside a variant, and sets that come
+from a referenced file, are handled by recursing into each variant.
+
+### 6.2 Strength order
+
+USD's order is Local, Inherits, **V**ariants, References, Payloads, Specializes. Baking a
+reference's opinions into the prim makes them *local*, stronger than the variants, and a variant
+that changes a colour the reference also sets would stop working. So:
+
+- **Local and inherited opinions** (stronger than variants) go into the prim itself.
+- **References' and specializes' opinions** (weaker) go into a prim of their own in the same layer,
+  `/__Flattened/<path>`, which the prim **references internally**. An internal reference has
+  reference strength, so the variants still win over it, and the layer needs no other file.
+- **Payloads** become internal payloads the same way, so loading and unloading still work.
+- The prims under `/__Flattened` are **`class`** prims: an internal reference may target a class,
+  and a class is never traversed or rendered. A `def` there would also be drawn at its own path.
+
+### 6.3 What it costs
+
+- **Size:** each variant holds what it changes. A prop with five colours holds five colours; a
+  model with 3 LODs × 4 looks where each LOD is its own file holds all 3 geometries once each,
+  and nested sets multiply. The tool says the size before it writes.
+- **Time:** one composition per variant. A stage with thousands of variant prims takes a while,
+  off the UI thread with progress.
+- **Not kept:** value clips are baked; relocates are applied; a variant selection authored in the
+  stage stays as the selection.
+
+### 6.4 One set only
+
+**Flatten Variant Set** bakes one set at its current selection, e.g. `lod = high`, and leaves
+the rest: the set's chosen variant goes into the prim (at variant strength, §6.2), the set's
+other variants and its `variantSet` entry go. A step towards §6.1 and useful alone, as the smallest
+way to drop LODs or looks a delivery doesn't need.
+
+## 7. Phases
+
+| Phase | Work | Tests |
+|---|---|---|
+| **1. The fix-ups** | §3.3: asset paths, internal paths, outside references, time offsets, in one module | Each on a small layer: a relative texture into another folder, a binding inside and outside the copy, an offset reference baked |
+| **2. Copy and paste** | §3.1 and §3.2; `primsAsUsda()`/`pasteUsda()` on top of them; Edit > Copy, Cut, Paste, Paste as Authored, the system clipboard; Duplicate | Within a stage, between stages, after the source closed, between two clipboards' worth of text; names; units; undo |
+| **3. Import's Copy into stage, drag between Outliners** | [MESH_IMPORT.md](MESH_IMPORT.md) and [FILE_DROP.md](FILE_DROP.md) calling §3.2 | An import with no `.usdc`; a drag from one Outliner to another |
+| **4. Flatten Layer Stack, Collect Files, USDZ** | The OpenUSD functions with §3.3, as commands | A stage with three sublayers into one; a folder that opens on another machine; a `.usdz` that opens in usdview |
+| **5. Make Local, Extract to File** | §5 | A reference made local keeps the prim's overrides; extracted prims come back at the same paths |
+| **6. Flatten Variant Set** | §6.4 | One set baked, the others still switch |
+| **7. Flatten Keeping Variants** | §6.1–6.3 | Every variant of a prop with two sets and a nested one shows the same as before flattening; a variant overriding a referenced value still wins |
+
+## 8. Open questions
+
+1. **Cut across stages:** a Cut in one stage and a Paste in another is a move between files. Allowed,
+   as two undo steps (one per stage)? Recommended: **yes**, and say so in the notification.
+2. **Paste as composed or as authored by default?** Recommended: **as composed** between stages,
+   **as authored** within one stage (where the arcs still resolve).
+3. **Where `/__Flattened` lives** (§6.2): a hidden root scope, or under each prim? Recommended: one
+   root scope, as prototypes are kept.
+4. **Peers:** Send To > Selected Prims and a shared stage's paste ([SHARED_STAGE.md](SHARED_STAGE.md))
+   move to the snapshot format. Recommended: **yes**, in phase 2, with the old text still read.
