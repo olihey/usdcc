@@ -302,7 +302,13 @@ RenderJobPtr makeRenderJob(const JobRequest& request, std::string* error) {
         camera = addCamera(snapshot, *request.viewportCamera, aspect);
     }
     spec.camera = camera;
-    spec.display = spec.displayOverrides.applyTo(request.display.value_or(RenderDisplay{}));
+    // Purposes are the prim's includedPurposes, else UsdRender's default (default and render),
+    // whatever the viewport shows.
+    RenderDisplay base = request.display.value_or(RenderDisplay{});
+    base.showGuides = false;
+    base.showProxy = false;
+    base.showRender = true;
+    spec.display = spec.displayOverrides.applyTo(base);
     spec.includedPurposes = displayPurposes(spec.display);
 
     job->title = job->stageName + " · " + job->settingsName;

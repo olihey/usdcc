@@ -84,13 +84,14 @@ bottom of the Render Settings panel (§5.1, §7). Stages that still have the old
 A frame is drawn as the viewport draws the stage ([VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md)):
 the active viewport's display options when it shows the stage, else Settings > Viewport's.
 A RenderSettings prim can set any of them for itself; what it doesn't set follows the viewport
-as it changes. The Render Settings panel's **Display** tab shows both (§5.1).
+as it changes. **Purposes are the exception:** they're the prim's `includedPurposes`, else
+UsdRender's default, `default` and `render`, whatever the viewport shows. The Render Settings panel's **Display** tab shows both (§5.1).
 
 | Option | On the prim | What a final frame does with it |
 |---|---|---|
 | Shading | `usdcc:render:display:shading`, token | Storm only, as in a viewport. Hidden Line draws its wires alone |
 | Complexity | `usdcc:render:display:complexity`, token | the refinement level |
-| Purposes | UsdRender's `includedPurposes` | guide, proxy and render; `default` always |
+| Purposes | UsdRender's `includedPurposes` | guide, proxy and render; `default` always. Not the viewport's: unauthored, the render purpose |
 | Scene materials | `usdcc:render:display:sceneMaterials`, bool | the stage's materials, or Hydra's fallback |
 | Cull backfaces | `usdcc:render:display:cullBackfaces`, bool | leaves out back faces of gprims that aren't `doubleSided`; in delegates that take Hydra's cull style (Storm; not Embree, as in its viewport) |
 | Scene lights | `usdcc:render:display:sceneLights`, bool | the stage's lights |
@@ -105,7 +106,7 @@ as it changes. The Render Settings panel's **Display** tab shows both (§5.1).
   resolution gate) aren't part of a frame.
 - **Without a viewport or Settings** (`usdcc_node`'s `render`, a job made in Python with
   `makeRenderJob()` and no display): `RenderDisplay`'s own defaults, a final render's look until
-  now: the render purpose, materials and scene lights, no camera light, culling nothing.
+  now: materials and scene lights, no camera light, culling nothing.
 - **Renderers that read a USD file** (§3.2) get the purposes; the rest is Hydra's.
 
 ## 3. Renderers
@@ -264,7 +265,8 @@ is a view panel, opened from the Render or Stages menu.
     example name, the format, the tiles, and the time limit.
   - **Display:** how Hydra draws (§2.4). Each option shows the active viewport's value until
     it's changed here, which keeps it in the prim; ↺ follows the viewport again, and **Follow
-    Viewport for All** clears them all. It follows the active viewport as it changes.
+    Viewport for All** clears them all. It follows the active viewport as it changes. Purposes
+    show the render purpose until set, and their ↺ goes back to it.
   - **Renderer:** the renderer's settings, made from its list. Authored values are bold, and ↺
     clears one back to its default.
   - **AOVs:** the products' RenderVars. **Add** makes one under the first product from a
@@ -523,7 +525,7 @@ panel.
 | `final_render_output_names` | Patterns, tokens, frame numbers, PNG AOV names, `productName` |
 | `final_render_scheduler_tiles` | 3 frames × 6 tiles with a gradient renderer, stitched exactly; the snapshot isolated from later edits; the renderer's settings; the EXR files |
 | `final_render_scheduler_retry_and_fail` | Two failures, then success; failing after three tries; Retry; Cancel; Clear Ended |
-| `final_render_job_errors` | An unknown renderer; no camera; the viewport's camera added to the snapshot only; the viewport's display in every task, the prim's display options and `includedPurposes` over it; a renderer without tiles |
+| `final_render_job_errors` | An unknown renderer; no camera; the viewport's camera added to the snapshot only; the viewport's display in every task, but the render purpose, not its purposes; the prim's display options and `includedPurposes` over it; a renderer without tiles |
 | `final_render_embree` | Embree renders a frame (with a depth AOV) without a GPU, the right way up; the same frame in 2 × 2 tiles matches it |
 | `final_render_scene_export` | The stage's RenderSettings kept and named; its renderer settings; the product's size, camera and tile as `dataWindowNDC`; the frame as the time range; the renderer's touches; the snapshot left alone; settings, product and var made when there are none |
 | `final_render_scene_file_renderer` | A renderer that renders whole frames from the file, in 2 × 2 tiles: cut, stitched exactly, at the frame's time; the files removed with their tasks |
@@ -533,8 +535,8 @@ Also:
   New as one undo step; the width written; Embree's settings tab written and reset; undo;
   the Render Queue listing a job and its cancelling.
 - **`render_settings_panel_display`** (usdcc_ui_tests): the Display tab shows Settings >
-  Viewport's values without a viewport; a change is written to the prim, purposes as
-  `includedPurposes`; ↺ and Follow Viewport for All clear them.
+  Viewport's values without a viewport, and the render purpose; a change is written to the
+  prim, purposes as `includedPurposes`; ↺ and Follow Viewport for All clear them.
 - **`render_settings_cull_backfaces_storm`** (usdcc_ui_tests): Storm renders a single-sided quad
   seen from behind, gone with Cull Backfaces, back when `doubleSided`, and kept when it faces the
   camera; the dome's map hidden, so what nothing covers is transparent. Skipped without OpenGL

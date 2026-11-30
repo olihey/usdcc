@@ -423,9 +423,12 @@ USDCC_TEST(final_render_job_errors) {
     viewport.showRender = false;
     request.display = viewport;
     job = makeRenderJob(request, &error);
-    CHECK(job && job->spec.display == viewport && job->tasks.front().task.display == viewport, "the viewport's display in every task");
-    CHECK(job && job->tasks.front().task.includedPurposes == (std::vector<TfToken>{TfToken("default"), TfToken("proxy")}),
-          "and its purposes");
+    RenderDisplay rendered = viewport;  // but not the viewport's purposes: the render purpose
+    rendered.showProxy = false;
+    rendered.showRender = true;
+    CHECK(job && job->spec.display == rendered && job->tasks.front().task.display == rendered, "the viewport's display in every task");
+    CHECK(job && job->tasks.front().task.includedPurposes == (std::vector<TfToken>{TfToken("default"), TfToken("render")}),
+          "with the render purpose, not the viewport's proxy");
     request.display.reset();
     registered.renderer->tiles = false;
     const SdfPath path = createRenderSettings(stage);
@@ -441,10 +444,13 @@ USDCC_TEST(final_render_job_errors) {
         const RenderDisplay& d = overridden ? overridden->spec.display : RenderDisplay{};
         CHECK(overridden && !d.cullBackfaces && d.complexity == "high" && d.colorView == "Raw", "the prim's options win");
         CHECK(d.shading == "flat" && d.cameraLight, "the rest is the viewport's");
-        CHECK(d.showProxy && !d.showRender, "without includedPurposes, the viewport's purposes");
-        UsdRenderSettings(prim).CreateIncludedPurposesAttr().Set(VtArray<TfToken>{TfToken("default"), TfToken("render")});
+        CHECK(!d.showProxy && d.showRender, "without includedPurposes, the render purpose");
+        UsdRenderSettings(prim).CreateIncludedPurposesAttr().Set(VtArray<TfToken>{TfToken("default"), TfToken("proxy")});
         overridden = makeRenderJob(request, &error);
-        CHECK(overridden && !overridden->spec.display.showProxy && overridden->spec.display.showRender, "with it, the prim's");
+        CHECK(overridden && overridden->spec.display.showProxy && !overridden->spec.display.showRender &&
+                  overridden->tasks.front().task.includedPurposes == (std::vector<TfToken>{TfToken("default"), TfToken("proxy")}),
+              "with it, the prim's");
+        UsdRenderSettings(prim).GetIncludedPurposesAttr().Clear();
         for (const char* a : {displayattr::cullBackfaces, displayattr::complexity, displayattr::colorView}) setJobOption(prim, a, VtValue());
         CHECK(readDisplayOverrides(prim).cullBackfaces == std::nullopt, "cleared");
         request.display.reset();

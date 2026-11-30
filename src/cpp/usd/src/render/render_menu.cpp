@@ -38,9 +38,7 @@ RenderDisplay viewportRenderDisplay(const usdcc::usd::StageRefPtr& stage) {
     RenderDisplay display;
     display.shading = usdcc::usd::shadingModeName(options.shading);
     display.complexity = usdcc::usd::complexityName(options.complexity);
-    display.showGuides = options.showGuides;
-    display.showProxy = options.showProxy;
-    display.showRender = options.showRender;
+    // Not its purposes: a job renders the render purpose unless its prim says otherwise.
     display.sceneMaterials = options.sceneMaterials;
     display.cullBackfaces = options.cullBackfaces;
     display.sceneLights = options.sceneLights;

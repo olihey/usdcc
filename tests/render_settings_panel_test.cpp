@@ -165,11 +165,12 @@ USDCC_TEST(render_settings_panel_display) {
     auto* cull = panel->findChild<QCheckBox*>(QStringLiteral("renderDisplay_cullBackfaces"));
     auto* reset = panel->findChild<QToolButton*>(QStringLiteral("renderDisplayReset_cullBackfaces"));
     auto* proxy = panel->findChild<QCheckBox*>(QStringLiteral("renderDisplay_proxy"));
+    auto* render = panel->findChild<QCheckBox*>(QStringLiteral("renderDisplay_render"));
     auto* shading = panel->findChild<QComboBox*>(QStringLiteral("renderDisplay_shading"));
     CHECK(cull && reset && proxy && shading, "the Display tab's controls");
-    if (!cull || !reset || !proxy || !shading) return;
+    if (!cull || !reset || !proxy || !render || !shading) return;
     CHECK(cull->isChecked() && !reset->isEnabled(), "Cull backfaces as the viewport has it, not set here");
-    CHECK(proxy->isChecked(), "and the viewport's purposes");
+    CHECK(!proxy->isChecked() && render->isChecked(), "purposes: the render one, not the viewport's proxy");
     CHECK(!prim.GetAttribute(TfToken(displayattr::cullBackfaces)), "nothing written to show it");
 
     cull->setChecked(false);
@@ -180,11 +181,12 @@ USDCC_TEST(render_settings_panel_display) {
     CHECK(reset->isEnabled() && !cull->isChecked(), "set here: ↺ is on");
 
     shading->setCurrentIndex(shading->findData(QStringLiteral("wireframe")));
-    proxy->setChecked(false);
+    proxy->setChecked(true);
     QApplication::processEvents();
     VtArray<TfToken> purposes;
     UsdRenderSettings(prim).GetIncludedPurposesAttr().Get(&purposes);
-    CHECK(purposes == (VtArray<TfToken>{TfToken("default")}), "purposes as includedPurposes: %zu", purposes.size());
+    CHECK(purposes == (VtArray<TfToken>{TfToken("default"), TfToken("proxy"), TfToken("render")}),
+          "purposes as includedPurposes: %zu", purposes.size());
     const RenderDisplayOverrides overrides = readDisplayOverrides(prim);
     CHECK(overrides.shading == std::string("wireframe") && overrides.purposes, "shading and purposes set here");
 

@@ -86,8 +86,8 @@ struct USDCC_RENDER_API RenderDisplay {
     // delegates shade as they do.
     std::string shading = "smooth";
     std::string complexity = "low";  // "low", "medium", "high", "veryHigh"
-    // Which purposes the viewport shows. The job's includedPurposes when the RenderSettings
-    // prim authors none.
+    // Which purposes it draws. Not the viewport's: the RenderSettings prim's includedPurposes,
+    // else UsdRender's default, the render purpose (makeRenderJob() sees to it).
     bool showGuides = false;
     bool showProxy = false;
     bool showRender = true;

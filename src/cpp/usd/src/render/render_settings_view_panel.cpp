@@ -546,7 +546,7 @@ void RenderSettingsViewPanel::buildDisplayTab() {
     auto* form = new QFormLayout(page);
     auto* note = new QLabel(tr("How Hydra draws the frames. An option not set here is the active viewport's (Settings > "
                                "Viewport's without one); changing it keeps it in the RenderSettings prim. ↺ follows the "
-                               "viewport again."),
+                               "viewport again. Purposes are the exception: unset, the render purpose."),
                             page);
     note->setWordWrap(true);
     form->addRow(note);
@@ -637,7 +637,8 @@ void RenderSettingsViewPanel::buildDisplayTab() {
     addChoice(tr("Complexity"), QStringLiteral("complexity"), displayattr::complexity, complexities, &RenderDisplay::complexity,
               &RenderDisplayOverrides::complexity);
 
-    // Purposes: UsdRender's includedPurposes, default always among them.
+    // Purposes: UsdRender's includedPurposes, default always among them. Unset, UsdRender's
+    // default: the render purpose, not the viewport's.
     {
         auto* boxes = new QWidget(page);
         auto* row = new QHBoxLayout(boxes);
@@ -662,6 +663,7 @@ void RenderSettingsViewPanel::buildDisplayTab() {
             UsdRenderSettings settings(prim);
             return settings && settings.GetIncludedPurposesAttr().Clear();
         });
+        reset->setToolTip(tr("Back to UsdRender's default: the render purpose"));
         for (const auto& [box, field] : checks) {
             connect(box, &QCheckBox::toggled, this, [this, checks]() {
                 if (m_refreshing) return;
@@ -675,11 +677,11 @@ void RenderSettingsViewPanel::buildDisplayTab() {
             });
         }
         addRow(tr("Purposes"), boxes, reset);
-        m_displayRefreshers.push_back([checks, reset, source](const RenderDisplay& viewport, const RenderDisplayOverrides& o) {
-            const RenderDisplay shown = o.applyTo(viewport);
+        m_displayRefreshers.push_back([checks, reset](const RenderDisplay&, const RenderDisplayOverrides& o) {
+            const RenderDisplay shown = o.applyTo(RenderDisplay{});  // its purposes: the render purpose
             for (const auto& [box, field] : checks) {
                 box->setChecked(shown.*field);
-                box->setToolTip(source(o.purposes.has_value()));
+                box->setToolTip(o.purposes ? tr("Set in these render settings") : tr("UsdRender's default: the render purpose"));
             }
             reset->setEnabled(o.purposes.has_value());
         });
