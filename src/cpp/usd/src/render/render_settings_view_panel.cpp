@@ -8,8 +8,11 @@
 #include "usdcc/usd/render/render_spec.h"
 #include "usdcc/usd/render_view_panel.h"
 #include "usdcc/usd/stage_manager.h"
+#include "usdcc/usd/color_management.h"
 #include "usdcc/usd/time_range.h"
 #include "usdcc/usd/undo_manager.h"
+#include "usdcc/usd/viewport_display.h"
+#include "usdcc/usd/viewport_view_panel.h"
 
 #include <pxr/base/gf/vec3f.h>
 #include <pxr/base/tf/stringUtils.h>
@@ -248,6 +251,7 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
         form->addRow(tr("Time limit"), m_timeLimit);
         m_tabs->addTab(page, tr("Output"));
     }
+    buildDisplayTab();
     // Renderer.
     {
         auto* scroll = new QScrollArea(m_tabs);
@@ -526,11 +530,226 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
 
     m_settingsPath = currentStage() ? defaultRenderSettings(currentStage()->usdStage()) : SdfPath();
     connectStage();
+    m_activeViewportConnection = usdcc::usd::ViewportViewPanel::activeViewportChanged().connect([this]() { watchActiveViewport(); });
+    watchActiveViewport();
     refresh();
     refreshStageCombo();
 }
 
 RenderSettingsViewPanel::~RenderSettingsViewPanel() = default;
+
+void RenderSettingsViewPanel::buildDisplayTab() {
+    auto* scroll = new QScrollArea(m_tabs);
+    scroll->setWidgetResizable(true);
+    auto* page = new QWidget(scroll);
+    page->setObjectName(QStringLiteral("renderSettingsDisplayPage"));
+    auto* form = new QFormLayout(page);
+    auto* note = new QLabel(tr("How Hydra draws the frames. An option not set here is the active viewport's (Settings > "
+                               "Viewport's without one); changing it keeps it in the RenderSettings prim. ↺ follows the "
+                               "viewport again. Purposes are the exception: unset, the render purpose."),
+                            page);
+    note->setWordWrap(true);
+    form->addRow(note);
+
+    // The reset button beside a control: enabled when the prim sets the option.
+    const auto resetButton = [this, page](const QString& name, const QString& label, const std::function<bool(const UsdPrim&)>& clear) {
+        auto* reset = new QToolButton(page);
+        reset->setObjectName(QStringLiteral("renderDisplayReset_") + name);
+        reset->setText(QStringLiteral("↺"));
+        reset->setAutoRaise(true);
+        reset->setToolTip(tr("Follow the viewport"));
+        connect(reset, &QToolButton::clicked, this, [this, label, clear]() {
+            edit(tr("Follow Viewport %1").arg(label), [this, clear]() { return clear(settingsPrim()); });
+        });
+        return reset;
+    };
+    const auto addRow = [form](const QString& label, QWidget* control, QToolButton* reset) {
+        auto* row = new QHBoxLayout();
+        row->addWidget(control, 1);
+        row->addWidget(reset);
+        form->addRow(label, row);
+    };
+    // A tooltip saying where the value comes from.
+    const auto source = [](bool set) {
+        return set ? tr("Set in these render settings") : tr("The viewport's");
+    };
+
+    // A choice: its values by the names the viewport's sessions use, and their labels.
+    const auto addChoice = [this, page, resetButton, addRow, source](
+                               const QString& label, const QString& name, const char* attribute,
+                               const std::vector<std::pair<std::string, QString>>& choices,
+                               std::string RenderDisplay::*field, std::optional<std::string> RenderDisplayOverrides::*override) {
+        auto* combo = new QComboBox(page);
+        combo->setObjectName(QStringLiteral("renderDisplay_") + name);
+        for (const auto& [value, text] : choices) combo->addItem(text, QString::fromStdString(value));
+        QToolButton* reset = resetButton(name, label, [attribute](const UsdPrim& prim) { return setJobOption(prim, attribute, VtValue()); });
+        connect(combo, &QComboBox::currentIndexChanged, this, [this, combo, attribute, label](int) {
+            if (m_refreshing) return;
+            const std::string value = combo->currentData().toString().toStdString();
+            const bool token = std::string(attribute) != displayattr::colorView;
+            edit(tr("Set %1").arg(label), [this, attribute, value, token]() {
+                return setJobOption(settingsPrim(), attribute, token ? VtValue(TfToken(value)) : VtValue(value));
+            });
+        });
+        addRow(label, combo, reset);
+        m_displayRefreshers.push_back([combo, reset, field, override, source](const RenderDisplay& viewport, const RenderDisplayOverrides& o) {
+            const std::string shown = o.applyTo(viewport).*field;
+            int index = combo->findData(QString::fromStdString(shown));
+            if (index < 0) {
+                combo->addItem(QString::fromStdString(shown), QString::fromStdString(shown));
+                index = combo->count() - 1;
+            }
+            combo->setCurrentIndex(index);
+            const bool set = (o.*override).has_value();
+            reset->setEnabled(set);
+            combo->setToolTip(source(set));
+        });
+    };
+    const auto addSwitch = [this, page, resetButton, addRow, source](const QString& label, const QString& name, const char* attribute,
+                                                                     bool RenderDisplay::*field,
+                                                                     std::optional<bool> RenderDisplayOverrides::*override) {
+        auto* box = new QCheckBox(page);
+        box->setObjectName(QStringLiteral("renderDisplay_") + name);
+        QToolButton* reset = resetButton(name, label, [attribute](const UsdPrim& prim) { return setJobOption(prim, attribute, VtValue()); });
+        connect(box, &QCheckBox::toggled, this, [this, attribute, label](bool on) {
+            if (m_refreshing) return;
+            edit(tr("Set %1").arg(label), [this, attribute, on]() { return setJobOption(settingsPrim(), attribute, VtValue(on)); });
+        });
+        addRow(label, box, reset);
+        m_displayRefreshers.push_back([box, reset, field, override, source](const RenderDisplay& viewport, const RenderDisplayOverrides& o) {
+            box->setChecked(o.applyTo(viewport).*field);
+            const bool set = (o.*override).has_value();
+            reset->setEnabled(set);
+            box->setToolTip(source(set));
+        });
+    };
+
+    std::vector<std::pair<std::string, QString>> shadings;
+    for (usdcc::usd::ShadingMode mode : usdcc::usd::kShadingModes) {
+        shadings.emplace_back(usdcc::usd::shadingModeName(mode), usdcc::usd::shadingModeLabel(mode));
+    }
+    addChoice(tr("Shading"), QStringLiteral("shading"), displayattr::shading, shadings, &RenderDisplay::shading,
+              &RenderDisplayOverrides::shading);
+    std::vector<std::pair<std::string, QString>> complexities;
+    for (usdcc::usd::Complexity complexity : usdcc::usd::kComplexities) {
+        complexities.emplace_back(usdcc::usd::complexityName(complexity), usdcc::usd::complexityLabel(complexity));
+    }
+    addChoice(tr("Complexity"), QStringLiteral("complexity"), displayattr::complexity, complexities, &RenderDisplay::complexity,
+              &RenderDisplayOverrides::complexity);
+
+    // Purposes: UsdRender's includedPurposes, default always among them. Unset, UsdRender's
+    // default: the render purpose, not the viewport's.
+    {
+        auto* boxes = new QWidget(page);
+        auto* row = new QHBoxLayout(boxes);
+        row->setContentsMargins(0, 0, 0, 0);
+        struct Purpose {
+            QString label;
+            const char* name;
+            bool RenderDisplay::*field;
+        };
+        const Purpose purposes[] = {{tr("Guide"), "guide", &RenderDisplay::showGuides},
+                                    {tr("Proxy"), "proxy", &RenderDisplay::showProxy},
+                                    {tr("Render"), "render", &RenderDisplay::showRender}};
+        std::vector<std::pair<QCheckBox*, bool RenderDisplay::*>> checks;
+        for (const Purpose& purpose : purposes) {
+            auto* box = new QCheckBox(purpose.label, boxes);
+            box->setObjectName(QStringLiteral("renderDisplay_%1").arg(QLatin1String(purpose.name)));
+            row->addWidget(box);
+            checks.emplace_back(box, purpose.field);
+        }
+        row->addStretch(1);
+        QToolButton* reset = resetButton(QStringLiteral("purposes"), tr("Purposes"), [](const UsdPrim& prim) {
+            UsdRenderSettings settings(prim);
+            return settings && settings.GetIncludedPurposesAttr().Clear();
+        });
+        reset->setToolTip(tr("Back to UsdRender's default: the render purpose"));
+        for (const auto& [box, field] : checks) {
+            connect(box, &QCheckBox::toggled, this, [this, checks]() {
+                if (m_refreshing) return;
+                RenderDisplay shown;
+                for (const auto& [b, f] : checks) shown.*f = b->isChecked();
+                const std::vector<TfToken> list = displayPurposes(shown);
+                edit(tr("Set Purposes"), [this, list]() {
+                    UsdRenderSettings settings(settingsPrim());
+                    return settings && settings.CreateIncludedPurposesAttr().Set(VtArray<TfToken>(list.begin(), list.end()));
+                });
+            });
+        }
+        addRow(tr("Purposes"), boxes, reset);
+        m_displayRefreshers.push_back([checks, reset](const RenderDisplay&, const RenderDisplayOverrides& o) {
+            const RenderDisplay shown = o.applyTo(RenderDisplay{});  // its purposes: the render purpose
+            for (const auto& [box, field] : checks) {
+                box->setChecked(shown.*field);
+                box->setToolTip(o.purposes ? tr("Set in these render settings") : tr("UsdRender's default: the render purpose"));
+            }
+            reset->setEnabled(o.purposes.has_value());
+        });
+    }
+
+    addSwitch(tr("Scene materials"), QStringLiteral("sceneMaterials"), displayattr::sceneMaterials, &RenderDisplay::sceneMaterials,
+              &RenderDisplayOverrides::sceneMaterials);
+    addSwitch(tr("Cull backfaces"), QStringLiteral("cullBackfaces"), displayattr::cullBackfaces, &RenderDisplay::cullBackfaces,
+              &RenderDisplayOverrides::cullBackfaces);
+    addSwitch(tr("Scene lights"), QStringLiteral("sceneLights"), displayattr::sceneLights, &RenderDisplay::sceneLights,
+              &RenderDisplayOverrides::sceneLights);
+    addSwitch(tr("Camera light"), QStringLiteral("cameraLight"), displayattr::cameraLight, &RenderDisplay::cameraLight,
+              &RenderDisplayOverrides::cameraLight);
+    addSwitch(tr("Dome light"), QStringLiteral("domeLight"), displayattr::domeLight, &RenderDisplay::domeLight,
+              &RenderDisplayOverrides::domeLight);
+    addSwitch(tr("Dome light map"), QStringLiteral("domeLightTextures"), displayattr::domeLightTextures,
+              &RenderDisplay::domeLightTextures, &RenderDisplayOverrides::domeLightTextures);
+
+    {
+        const usdcc::usd::ColorManagement& color = usdcc::usd::ColorManagement::instance();
+        const usdcc::usd::DisplayView target = color.displayView();
+        std::vector<std::pair<std::string, QString>> views{
+            {std::string(), tr("Default (%1)").arg(color.available() ? QString::fromStdString(target.view) : tr("sRGB"))}};
+        const std::vector<std::string> names =
+            color.available() ? color.views(target.display) : std::vector<std::string>{usdcc::usd::kRawView};
+        for (const std::string& view : names) views.emplace_back(view, QString::fromStdString(view));
+        addChoice(tr("View transform"), QStringLiteral("colorView"), displayattr::colorView, views, &RenderDisplay::colorView,
+                  &RenderDisplayOverrides::colorView);
+    }
+
+    auto* followAll = new QPushButton(tr("Follow Viewport for All"), page);
+    followAll->setObjectName(QStringLiteral("renderDisplayFollowAll"));
+    followAll->setToolTip(tr("Clear every option set here: the render draws as the viewport does"));
+    connect(followAll, &QPushButton::clicked, this, [this]() {
+        edit(tr("Follow Viewport"), [this]() {
+            const UsdPrim prim = settingsPrim();
+            if (!prim) return false;
+            for (const char* attribute : {displayattr::shading, displayattr::complexity, displayattr::sceneMaterials,
+                                          displayattr::cullBackfaces, displayattr::sceneLights, displayattr::cameraLight,
+                                          displayattr::domeLight, displayattr::domeLightTextures, displayattr::colorView}) {
+                setJobOption(prim, attribute, VtValue());
+            }
+            UsdRenderSettings(prim).GetIncludedPurposesAttr().Clear();
+            return true;
+        });
+    });
+    form->addRow(QString(), followAll);
+    scroll->setWidget(page);
+    m_tabs->addTab(scroll, tr("Display"));
+}
+
+void RenderSettingsViewPanel::refreshDisplay() {
+    const RenderDisplay viewport = viewportRenderDisplay(currentStage());
+    const RenderDisplayOverrides overrides = readDisplayOverrides(settingsPrim());
+    const bool wasRefreshing = m_refreshing;
+    m_refreshing = true;
+    for (const auto& refresh : m_displayRefreshers) refresh(viewport, overrides);
+    m_refreshing = wasRefreshing;
+}
+
+void RenderSettingsViewPanel::watchActiveViewport() {
+    disconnect(m_viewportDisplayConnection);
+    if (usdcc::usd::ViewportViewPanel* viewport = usdcc::usd::ViewportViewPanel::activeViewport()) {
+        m_viewportDisplayConnection =
+            connect(viewport, &usdcc::usd::ViewportViewPanel::displayChanged, this, [this]() { refreshDisplay(); });
+    }
+    refreshDisplay();
+}
 
 usdcc::ui::ViewPanel* RenderSettingsViewPanel::duplicate(QWidget* parent) const {
     auto* copy = new RenderSettingsViewPanel(stageManager(), currentStage(), m_undo, windowTitle(), parent);
@@ -645,6 +864,7 @@ void RenderSettingsViewPanel::refresh() {
     m_createButton->setEnabled(currentStage() != nullptr);
     m_refreshing = false;
     refreshValues();
+    refreshDisplay();
     refreshRendererForm();
 }
 

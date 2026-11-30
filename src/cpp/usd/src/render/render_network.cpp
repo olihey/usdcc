@@ -126,6 +126,7 @@ QJsonObject taskToJson(const RenderTask& task) {
     for (const TfToken& p : task.includedPurposes) purposes.append(q(p.GetString()));
     json["purposes"] = purposes;
     json["timeLimit"] = task.timeLimit;
+    if (const QJsonObject display = displayToJson(task.display); !display.isEmpty()) json["display"] = display;
     return json;
 }
 
@@ -155,6 +156,7 @@ RenderTask taskFromJson(const QJsonObject& json, const UsdStageRefPtr& stage) {
     }
     for (const QJsonValue& p : json["purposes"].toArray()) task.includedPurposes.emplace_back(s(p.toString()));
     task.timeLimit = json["timeLimit"].toDouble();
+    task.display = displayFromJson(json["display"].toObject());
     return task;
 }
 
