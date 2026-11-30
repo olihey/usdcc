@@ -103,9 +103,15 @@ USDCC_TEST(busy_panel_overlay) {
     QList<bool> changes;
     QObject::connect(&panel, &ViewPanel::busyChanged, &panel, [&changes](bool busy) { changes.append(busy); });
 
-    // Quick work never shows.
+    // The first paint outside the timed part: under a sanitizer it alone outlasts the delay.
+    settle(50);
+
+    // Quick work never shows. A long delay, so a slow machine (the sanitizer job takes about
+    // a second over the settle below) can't make quick work look slow.
     {
-        auto busy = panel.beginBusy(QStringLiteral("Quick"));
+        BusyOptions quick;
+        quick.showAfterMs = 60000;
+        auto busy = panel.beginBusy(QStringLiteral("Quick"), quick);
         CHECK(panel.isBusy() && !overlayUp(panel), "busy at once, the overlay not yet");
         settle(100);
         CHECK(!overlayUp(panel), "not before the delay");
