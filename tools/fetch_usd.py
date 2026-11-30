@@ -34,6 +34,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -90,25 +91,35 @@ def obtain(zip_name, tag, repository, zips, work):
     url = f"https://github.com/{repository}/releases/download/{tag}/{zip_name}"
     target = work / zip_name
     print(f"  {zip_name}: downloading {url}", flush=True)
-    try:
-        with urllib.request.urlopen(url, timeout=120) as response, target.open("wb") as output:
-            total = int(response.headers.get("Content-Length") or 0)
-            done = shown = 0
-            while chunk := response.read(1024 * 1024):
-                output.write(chunk)
-                done += len(chunk)
-                if done - shown >= 50 * 1024 * 1024:
-                    shown = done
-                    print(f"    {done // 2**20} of {total // 2**20} MB", flush=True)
-    except urllib.error.HTTPError as error:
-        target.unlink(missing_ok=True)
-        if error.code == 404:
-            return None
-        fail(f"Downloading {url} failed: {error}")
-    except OSError as error:
-        target.unlink(missing_ok=True)
-        fail(f"Downloading {url} failed: {error}")
-    return target
+    # GitHub's release downloads fail now and then for a moment (a 5xx, or "618
+    # jwt:expired" from the storage they redirect to): tried again, with a pause, before
+    # giving up. A 404 is an answer: not published.
+    pauses = [5, 15, 30]
+    while True:
+        try:
+            with urllib.request.urlopen(url, timeout=120) as response, target.open("wb") as output:
+                total = int(response.headers.get("Content-Length") or 0)
+                done = shown = 0
+                while chunk := response.read(1024 * 1024):
+                    output.write(chunk)
+                    done += len(chunk)
+                    if done - shown >= 50 * 1024 * 1024:
+                        shown = done
+                        print(f"    {done // 2**20} of {total // 2**20} MB", flush=True)
+            return target
+        except urllib.error.HTTPError as error:
+            target.unlink(missing_ok=True)
+            if error.code == 404:
+                return None
+            failure = error
+        except OSError as error:
+            target.unlink(missing_ok=True)
+            failure = error
+        if not pauses:
+            fail(f"Downloading {url} failed: {failure}")
+        pause = pauses.pop(0)
+        print(f"    failed ({failure}); trying again in {pause} s", flush=True)
+        time.sleep(pause)
 
 
 def unzip(zip_file, folder):
