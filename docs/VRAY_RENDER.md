@@ -93,6 +93,29 @@ Python*.
 - A crash in V-Ray would take the app with it.
 - `usdcc.exe` can't be the helper either: it loads usdcc's OpenUSD.
 
+**V-Ray's USD reader is Hydra, closed to us.** `load` already runs Chaos's Hydra delegate
+for Solaris; nothing outside V-Ray can drive it, so there is no Hydra backend to add to the
+helper (as Arnold's is in usdcc). Read from V-Ray App SDK 7.40.01's `bin\vray_usd`:
+- It holds three OpenUSD builds, `0.23.11`, `0.24.08` and `0.25.05`, each with a
+  `vray_usd_provider_<version>.dll` and Hydra's imaging libraries (`usd_hd`, `usd_hdx`,
+  `usd_usdImaging`, ...).
+- The provider has `HdVRayRenderDelegate` in it, with its meshes, curves, lights, materials,
+  cameras, instancers and volumes. To load a file it makes its own `UsdImagingDelegate` and
+  render index with that delegate, syncs them once and turns the result into V-Ray plugins.
+  The App SDK calls this read-only USD support through the `VRayScene` plugin
+  (API_CHANGELOG, 6.20.05), and the DLL says "VRayScene plugin interactive update is not
+  supported".
+- No `plugInfo.json` declares a V-Ray `HdRendererPlugin`: Storm is the only one. The DLL has
+  no renderer plugin class to declare, as the delegate is made directly.
+- The DLL exports 4 functions, `vrayInitUSDProvider` and three for V-Ray's own geometry
+  plugins, not the delegate. It links `vray.dll`, which starts it. There are no headers and
+  no `pxr` Python bindings, only `vray.pyd`.
+- Not looked into: the DLL reads `VRAY_USD_HYDRA_TRANSLATOR`, which isn't documented.
+
+So faster edits come from updating V-Ray's plugins in place (§9). A delegate usdcc could run
+would have to come from Chaos: `hdVRay` as a registered `HdRendererPlugin` for a stock
+OpenUSD, as V-Ray for Houdini ships it for Houdini's.
+
 **Its environment** ([client.py](../src/plugins/vray_render/python/usdcc_vray_render/client.py)):
 - `PYTHONHOME`, `PYTHONPATH`, `PXR_PLUGINPATH_NAME`, `VRAY_PATH` and the like are removed.
 - `PATH` is the App SDK's `bin`, the Python DLL's folder (in a deploy that is `bin`, next to
@@ -194,7 +217,7 @@ makes and registers them; [node_loader.py](../src/plugins/vray_render/python/usd
 does so when the plugin starts.
 
 **How V-Ray reads them.** V-Ray's USD reader (Chaos's Hydra delegate for Solaris, inside
-the App SDK) takes a shader whose `info:id` is `vray:` and a plugin class, on the Material's
+the App SDK, §4) takes a shader whose `info:id` is `vray:` and a plugin class, on the Material's
 `outputs:vray:surface`:
 
 ```usda
@@ -299,7 +322,8 @@ V-Ray made of the files was read from its scene dumps.
 
 - **Every edit reloads the whole stage.** V-Ray makes real plugins from the file (`Node`,
   `GeomStaticMesh`, lights), so an edited transform could update its `Node` in place
-  instead.
+  instead. V-Ray's Hydra delegate, which would sync only what changed, can't be driven from
+  outside V-Ray (§4).
 - **Time:** the stage is rendered at frame 0 (V-Ray's `Using frame: 0`), not at the time the
   timeline shows ([ANIMATION.md](ANIMATION.md) phase 5).
 - **Dome lights** are invisible to the camera in V-Ray's import, where `vray.exe` shows
