@@ -198,7 +198,7 @@ below).
 | MaterialX | usdMtlx (built in, `--materialx`) | `mtlx` | `ND_standard_surface_surfaceshader` | `nodegroup` → role; context from the output type | yes |
 | Arnold | arnold-usd `nodeRegistryArnold` | `arnold` | `arnold:standard_surface` | `category` (Shading, Math, Utility, Texture, ...), through its profile; `ui.groups` → pages | once Settings names an Arnold folder ([USD_PLUGINS.md](USD_PLUGINS.md) §3): its discovery calls `AiBegin` |
 | MoonRay | `moonrayShaderDiscovery` and `moonrayShaderParser`, ported | `moonrayClass` | `DwaBaseMaterial` | its profile's table | with the moonray pack ([MOONRAY.md](MOONRAY.md) §7.7): Linux x64 and macOS |
-| Cycles | **none** (Blender's Hydra delegate ships no Sdr plugin) | ours: `cycles` | `cycles:principled_bsdf` (the delegate also accepts `cycles_*`) | ours, from `ccl::NodeType` | needs generated definitions (§3.4) |
+| Cycles | **none** (Blender's Hydra delegate ships no Sdr plugin) | ours: `cycles` | `cycles:principled_bsdf` (the delegate also accepts `cycles_*`) | ours, from `ccl::NodeType` | needs generated definitions (§3.4), planned in [CYCLES_NODES.md](CYCLES_NODES.md) |
 | V-Ray | **none** in the App SDK's USD bundle | ours: `vray` | `vray:BRDFVRayMtl`, checked against what V-Ray's reader makes of it ([VRAY_RENDER.md](VRAY_RENDER.md) §8) | `role`: plugininfo's folder or texture category (BRDF, Material, UVW, Texture, Float Texture, ...) | generated definitions, registered by the V-Ray plugin (§3.4) |
 | MDL | **none** that USD can use (§3.5) | ours: `mdl` | `mdl:<module>::<name>`, for the catalog only. Prims use `.mdl` asset + subIdentifier | the module's folder; `anno::in_group` → pages | needs our parser and generated definitions (§3.5) |
 
@@ -253,7 +253,7 @@ Where each generated file comes from:
 
 - **Cycles:** `ccl::NodeType::types()` gives every node's sockets, with `ui_name`, type,
   `default_value`, `enum_values` and the `LINKABLE` flag. A small build-time tool that links Cycles
-  writes `cycles_shaders.usda`, and the file ships with the build.
+  writes `cycles_shaders.usda`, and the file ships with the build. Planned in [CYCLES_NODES.md](CYCLES_NODES.md).
 - **V-Ray** (done, [VRAY_RENDER.md](VRAY_RENDER.md) §8):
   - The App SDK's `plugininfo.exe` writes each plugin's parameters as JSON: type, default,
     description and UI guides (display name, enum items, rollout, min/max). It needs no
