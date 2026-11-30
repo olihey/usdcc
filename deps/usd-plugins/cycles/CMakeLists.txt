@@ -34,3 +34,9 @@ if(APPLE)
   # The Metal device's code links against these frameworks, as Cycles' own programs do.
   target_link_libraries(usdcc_cycles_nodes PRIVATE "-framework Foundation" "-framework Metal" "-framework IOKit")
 endif()
+if(MSVC)
+  # oneTBB's headers ask the linker for tbb12.lib by name (#pragma comment(lib)), which it
+  # finds only on the link line. Cycles' FindUSDPixar links OpenUSD's tbb.lib instead;
+  # OpenUSD's TBB::tbb is tbb12.lib, and it reaches hdCycles through OpenUSD's targets.
+  target_link_libraries(usdcc_cycles_nodes PRIVATE TBB::tbb)
+endif()
