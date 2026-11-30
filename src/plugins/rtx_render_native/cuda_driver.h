@@ -33,6 +33,8 @@ struct Cuda {
     USDCC_CUDA_FN(cuMemFree, "cuMemFree_v2")
     USDCC_CUDA_FN(cuMemAlloc, "cuMemAlloc_v2")
     USDCC_CUDA_FN(cuMemcpyHtoD, "cuMemcpyHtoD_v2")
+    USDCC_CUDA_FN(cuMemAllocHost, "cuMemAllocHost_v2")
+    USDCC_CUDA_FN(cuMemFreeHost, "cuMemFreeHost")
 #undef USDCC_CUDA_FN
     Cuda() {
         static auto module = LoadLibraryExW(L"nvcuda.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -66,6 +68,8 @@ struct Cuda {
         USDCC_CUDA_FN(cuMemFree, "cuMemFree_v2")
         USDCC_CUDA_FN(cuMemAlloc, "cuMemAlloc_v2")
         USDCC_CUDA_FN(cuMemcpyHtoD, "cuMemcpyHtoD_v2")
+        USDCC_CUDA_FN(cuMemAllocHost, "cuMemAllocHost_v2")
+        USDCC_CUDA_FN(cuMemFreeHost, "cuMemFreeHost")
 #undef USDCC_CUDA_FN
     }
 };

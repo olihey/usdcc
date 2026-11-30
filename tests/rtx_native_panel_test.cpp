@@ -194,3 +194,99 @@ USDCC_TEST(rtx_native_panel_controller_without_sdk) {
     panel.reset();
     CHECK(second->schedule.closed && surface->closed, "deletion closes the client and detaches presentation callbacks");
 }
+
+namespace {
+// A frame that can be read back (VIEWPORT_BROADCAST.md §11.10): a plain colour, counted.
+struct ReadFrame : Frame {
+    ReadFrame(QColor value, std::shared_ptr<std::atomic<int>> counter, bool failing = false)
+        : color(value), reads(std::move(counter)), fails(failing) {}
+    QImage readDisplay(const std::shared_ptr<const usdcc::usd::ImageTransform>&) const override {
+        ++*reads;
+        if (fails) throw std::runtime_error("the GPU went away");
+        QImage image(64, 36, QImage::Format_RGBA8888);
+        image.fill(color);
+        return image;
+    }
+    QColor color;
+    std::shared_ptr<std::atomic<int>> reads;
+    bool fails;
+};
+}
+
+// RTX presents on its own; a broadcast of its view reads its frames back (§11.10): only while
+// someone reads, the frame shown when the reader comes, then the newest, paced; a failing
+// read is survived, and nothing is read once the reader has gone.
+USDCC_TEST(rtx_native_panel_read_back) {
+    const auto oldRtx = qgetenv("USDCC_RTX_OVRTX_ROOT"), oldStage = qgetenv("USDCC_RTX_OVSTAGE_ROOT");
+    qunsetenv("USDCC_RTX_OVRTX_ROOT"); qunsetenv("USDCC_RTX_OVSTAGE_ROOT");
+    const auto restore = qScopeGuard([&] {
+        if (oldRtx.isNull()) qunsetenv("USDCC_RTX_OVRTX_ROOT"); else qputenv("USDCC_RTX_OVRTX_ROOT", oldRtx);
+        if (oldStage.isNull()) qunsetenv("USDCC_RTX_OVSTAGE_ROOT"); else qputenv("USDCC_RTX_OVSTAGE_ROOT", oldStage);
+    });
+    TestSettings settings;
+    usdcc::rtx::defineRtxSettings();
+    QTemporaryDir folder;
+    QDir().mkpath(folder.path()+"/runtime/ovrtx/bin");
+    QDir().mkpath(folder.path()+"/runtime/ovstage/bin");
+    file(folder.path()+"/runtime/ovrtx/bin/ovrtx-dynamic.dll");
+    file(folder.path()+"/runtime/ovstage/bin/ovstage-dynamic.dll");
+    usdcc::usd::StageManager stages;
+    auto stage = stages.createStage();
+    PXR_NS::UsdGeomCube::Define(stage->usdStage(), PXR_NS::SdfPath("/Cube"));
+    usdcc::plugin::Host host;
+    host.folder = std::filesystem::path(folder.path().toStdWString()); host.stageManager = &stages;
+    std::vector<std::shared_ptr<EngineState>> engines;
+    auto surface = std::make_shared<SurfaceState>();
+    EngineFactory factory = [&](QString, QString, std::shared_ptr<GpuBridge>) {
+        auto state = std::make_shared<EngineState>(); engines.push_back(state); return std::make_unique<FakeEngine>(state);
+    };
+    std::unique_ptr<usdcc::usd::RenderViewPanel> panel(createRtxPanel(host, stage, "RTX read-back", nullptr,
+        factory, [surface] { return std::make_unique<FakePresentation>(surface); }));
+    panel->resize(600, 400); panel->show();
+    int shown = 0;
+    QObject::connect(panel.get(), &usdcc::usd::RenderViewPanel::imageShown, panel.get(), [&shown] { ++shown; });
+    panel->findChild<QToolButton*>("renderButton")->click();
+    waitFor([&] { return engines.size() == 1 && engines.back()->schedule.active; });
+    if (engines.empty()) return;
+    auto engine = engines.back();
+    auto reads = std::make_shared<std::atomic<int>>(0);
+    const auto present = [&](QColor color, bool failing = false) {
+        const int before = surface->frames;
+        engine->output.frame = std::make_shared<ReadFrame>(color, reads, failing);
+        waitFor([&] { return surface->frames > before; });
+    };
+
+    present(Qt::red);
+    QTest::qWait(100);
+    CHECK(*reads == 0 && shown == 0 && panel->currentImage().isNull(), "read back with nobody reading (%d reads)",
+          int(*reads));
+
+    panel->addImageReader();
+    waitFor([&] { return shown == 1; });
+    CHECK(*reads == 1 && shown == 1 && panel->currentImage().pixelColor(1, 1) == QColor(Qt::red),
+          "a reader doesn't get the frame shown now (%d reads, %d shown)", int(*reads), shown);
+
+    // Frames faster than the pace: not each one, but the newest last.
+    for (const QColor color : {QColor(Qt::green), QColor(Qt::blue), QColor(Qt::yellow), QColor(Qt::cyan)}) present(color);
+    waitFor([&] { return panel->currentImage().pixelColor(1, 1) == QColor(Qt::cyan); });
+    CHECK(panel->currentImage().pixelColor(1, 1) == QColor(Qt::cyan), "the newest frame isn't read back last");
+    CHECK(*reads <= 5, "every frame read back, beyond the pace (%d)", int(*reads));
+
+    // A read that fails: logged, nothing shown, the next one fine.
+    const int beforeFailing = shown;
+    present(Qt::black, true);
+    QTest::qWait(150);
+    CHECK(shown == beforeFailing && panel->currentImage().pixelColor(1, 1) == QColor(Qt::cyan),
+          "a failed read changed the picture");
+    present(Qt::magenta);
+    waitFor([&] { return panel->currentImage().pixelColor(1, 1) == QColor(Qt::magenta); });
+    CHECK(panel->currentImage().pixelColor(1, 1) == QColor(Qt::magenta), "no read back after a failed one");
+
+    panel->removeImageReader();
+    QTest::qWait(100);
+    const int readsAfter = *reads;
+    present(Qt::white);
+    QTest::qWait(150);
+    CHECK(*reads == readsAfter, "read back after the reader left");
+    panel.reset();
+}

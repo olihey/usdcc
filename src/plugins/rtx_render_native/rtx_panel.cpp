@@ -14,6 +14,7 @@
 #include <QPointer>
 #include <QProgressDialog>
 #include <QShowEvent>
+#include <QThreadPool>
 #include <QTimer>
 #include <algorithm>
 #include <limits>
@@ -99,7 +100,13 @@ public:
             showPresentedFrame(size);
             m_lastFrame = m_window->currentFrame();
             setProperty("nativeRtxImageSize", size);
+            readBack();
         };
+        // A broadcast of this view (docs/VIEWPORT_BROADCAST.md §11.10): the frame shown now
+        // at once, then each one presented, while it watches.
+        connect(this, &RenderViewPanel::imageReadersChanged, this, [this] { readBack(); });
+        m_readBackPace.setSingleShot(true);
+        connect(&m_readBackPace, &QTimer::timeout, this, [this] { readBack(); });
         // The view transform for HdrColor: the panel's view or Settings', as a LUT.
         connect(this, &RenderViewPanel::colorTransformChanged, this, [this] { sendLut(); });
         sendLut();
@@ -279,6 +286,52 @@ protected:
         m_window->close();
         m_settings = {};
     }
+    // The frame presented last, read back for the view's image readers: copied from the GPU
+    // and made display colors on a worker thread, never the UI's; one at a time, the newest
+    // frame next, at most kReadBackFps a second; only while someone reads.
+    void readBack() {
+        if (imageReaders() == 0 || !m_lastFrame) return;
+        if (m_reading) {
+            m_readAgain = true;
+            return;
+        }
+        const qint64 wait = m_readBackClock.isValid() ? 1000 / kReadBackFps - m_readBackClock.elapsed() : 0;
+        if (wait > 0) {
+            if (!m_readBackPace.isActive()) m_readBackPace.start(int(wait));
+            return;
+        }
+        m_reading = true;
+        m_readBackClock.restart();
+        // Holding the frame keeps the bridge from writing the next one into it meanwhile.
+        const std::shared_ptr<GpuFrame> frame = m_lastFrame;
+        const std::shared_ptr<const usdcc::usd::ImageTransform> transform =
+            usdcc::usd::ColorManagement::instance().imageTransform(colorView());
+        QPointer<RtxRenderPanel> self(this);
+        QThreadPool::globalInstance()->start([self, frame, transform] {
+            QImage image;
+            QString error;
+            try {
+                image = frame->readDisplay(transform);
+            } catch (const std::exception& e) {
+                error = QString::fromUtf8(e.what());
+            }
+            QMetaObject::invokeMethod(
+                qApp, [self, image, error] {
+                    if (self) self->readBackDone(image, error);
+                },
+                Qt::QueuedConnection);
+        });
+    }
+    void readBackDone(const QImage& image, const QString& error) {
+        m_reading = false;
+        if (!error.isEmpty()) {
+            if (!m_readBackWarned) m_host.log(usdcc::core::LogLevel::Warning, "RTX read-back for a broadcast failed: " + error.toStdString());
+            m_readBackWarned = true;
+        } else if (!image.isNull() && imageReaders() > 0 && m_lastFrame) {
+            showReadBackImage(image);
+        }
+        if (std::exchange(m_readAgain, false)) readBack();
+    }
     void saveRenderedImage(const QString& path) override {
         if (m_engine && m_lastFrame) {
             m_lastFrame->saveTransform = usdcc::usd::ColorManagement::instance().imageTransform(colorView());
@@ -418,6 +471,11 @@ private:
     usdcc::core::Signal<const usdcc::usd::StageChanges&>::Connection m_selectionStageConnection;
     std::shared_ptr<GpuFrame> m_lastFrame;
     usdcc::core::Signal<const std::string&>::Connection m_settings;
+    // Read-back for a broadcast (readBack()).
+    static constexpr int kReadBackFps = 30;
+    bool m_reading = false, m_readAgain = false, m_readBackWarned = false;
+    QElapsedTimer m_readBackClock;
+    QTimer m_readBackPace;
 };
 } // namespace
 void defineRtxSettings() {

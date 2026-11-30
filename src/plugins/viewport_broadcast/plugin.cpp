@@ -96,10 +96,13 @@ private:
 };
 
 // A Render View's picture (phase 5): what the renderer showed last, in display colors.
-// Watchers can't navigate it: it follows a viewport's camera or one of the stage's.
+// Watchers can't navigate it: it follows a viewport's camera or one of the stage's. It
+// reads the view's pictures while it lives, so one that presents on its own (RTX) reads its
+// frames back for it (§11.10), and stops when the broadcast ends.
 class RenderViewSource : public usdcc::broadcast::FrameSource {
 public:
     explicit RenderViewSource(usdcc::usd::RenderViewPanel* panel) : m_panel(panel) {
+        panel->addImageReader();
         connect(panel, &usdcc::usd::RenderViewPanel::imageShown, this, &FrameSource::frameChanged);
         connect(panel, &usdcc::ui::ViewPanel::stageChanged, this, [this](const usdcc::usd::StageRefPtr& stage) {
             if (!stage) {
@@ -110,6 +113,10 @@ public:
         });
         connect(panel, &QObject::destroyed, this, [this] { Q_EMIT gone(tr("The Render View closed")); });
         connect(panel, &ads::CDockWidget::closed, this, [this] { Q_EMIT gone(tr("The Render View closed")); });
+    }
+
+    ~RenderViewSource() override {
+        if (m_panel) m_panel->removeImageReader();
     }
 
     QImage grab() override { return m_panel ? m_panel->currentImage() : QImage(); }

@@ -15,7 +15,7 @@ Stop, and the room's chat. Checked on this machine; a browser on a second machin
 §11.4): a watcher navigates once the host allows it. **Phase 4a is built** (2026-11-23, §11.5): the
 Public address for a tunnel. **Phase 4b is built** (2026-11-30, §11.8): Through the relay, which
 serves the page, with the page encrypting. **Phase 5 is built** (Render Views 2026-11-23, §11.6;
-H.264 2026-11-30, §11.9), except an RTX Render View, which has no picture to read.
+H.264 2026-11-30, §11.9; an RTX Render View 2026-11-30, §11.10, written but not yet run on an RTX machine).
 [REMOTE_SUPPORT.md](REMOTE_SUPPORT.md) plans the same for all of usdcc's windows, with control.
 
 ## 1. Decisions
@@ -334,7 +334,7 @@ shows `QImage`s and follows the viewport's camera, so it is a natural second (ph
 | **2. Chat** | Names, the chat on both sides, the side panel, toasts | A watcher and the host chat. **Built** (§11.3) |
 | **3. Navigate** | §8 item 2; ask, allow, deny, take back; the moves | A watcher orbits the host's viewport; the host takes it back with a click. **Built** (§11.4); not yet tried from a browser |
 | **4. Beyond the LAN** | a: the **Public address** setting. b: the relay and encryption, with [PEERS.md](PEERS.md) phase 4 | a: a watcher on a phone network watches through a tunnel. b: the relay's log shows sizes only. **4a built** (§11.5), not yet tried through a real tunnel; **4b built** (§11.8), tried on this machine through a relay on the loopback |
-| **5. Sharper and wider** | H.264 where the page allows it; Render View panels as sources | A 1080p orbit over the internet stays under 5 Mbit/s; an RTX render is broadcast. **Render Views built** (§11.6), except RTX, which has no picture to read; **H.264 built** (§11.9): VideoToolbox on macOS, Media Foundation on Windows (the GPU's encoder, else the processor's), JPEG on Linux; 1280×720 at 30 frames a second measured at 1.8 Mbit/s on this Mac |
+| **5. Sharper and wider** | H.264 where the page allows it; Render View panels as sources | A 1080p orbit over the internet stays under 5 Mbit/s; an RTX render is broadcast. **Render Views built** (§11.6), RTX's by reading its frames back (§11.10, not yet run on an RTX machine); **H.264 built** (§11.9): VideoToolbox on macOS, Media Foundation on Windows (the GPU's encoder, else the processor's), JPEG on Linux; 1280×720 at 30 frames a second measured at 1.8 Mbit/s on this Mac |
 | **Later** | A watcher's pointer shown to all; drawing on the picture; several broadcasts at once | |
 
 Phases 0 to 3 need no server and no new codec.
@@ -591,7 +591,7 @@ connects and one from another origin doesn't, and without the setting the link i
 - **RTX Render presents on its own** (a native window, `showPresentedFrame()`): it has no
   `QImage`, `currentImage()` is null, and nothing is sent. It needs a read-back of its frame
   (an override of `currentImage()`), which is RTX's to add. So "an RTX render is broadcast"
-  isn't done.
+  isn't done. *Since:* §11.10.
 - **Starting one:** the Broadcast panel has a source list and **Start**: every open viewport and
   Render View, read when the list opens. The viewport menus' Broadcast is as before. Render
   Views have no menu entry of their own: a plugin can't add to their menus yet.
@@ -651,6 +651,43 @@ refused.
 browser: the picture, a changing picture, chat both ways, no console errors, the relay's log
 with connections only; a link with another `k` refused. The plain LAN page tried again. **Not
 tried:** two machines, a phone, `wss://` behind a real proxy.
+
+### 11.10 An RTX Render View, read back
+
+Built 2026-11-30. RTX presents its frames itself (a Vulkan window fed from CUDA), so the panel
+has no `QImage` to give; reading each frame back from the GPU costs, so it happens only while a
+broadcast watches that view.
+
+- **Who reads:** `RenderViewPanel::addImageReader()` and `removeImageReader()`, counted, with
+  `imageReadersChanged()`. A broadcast's Render View source is a reader while it lives. A
+  renderer that presents on its own hands over what it read back with `showReadBackImage()`,
+  which is `currentImage()` from then on and emits `imageShown()`; `showPresentedFrame()` no
+  longer emits `imageShown()` (it had no picture behind it). The last reader gone, the picture
+  read back is dropped.
+- **RTX** (`rtx_panel.cpp`): on each presented frame, and when a reader comes (so a still
+  render is sent at once), it reads the frame back **on a worker thread**, never the UI's;
+  one at a time, the newest frame next, at most 30 a second. The frame is held while it's read,
+  so the bridge doesn't write the next render into it. A failed read is logged once and the
+  last picture stays.
+- **The copy** (`GpuFrame::readDisplay()`, `vulkan_window.cpp`): `cuMemcpy2DAsync` on a CUDA
+  stream of its own (not behind RTX's copies) into page-locked memory, made once and kept on
+  the device; the frame's lock is held for the copy alone, as Save Image holds it, so the
+  window's presentation, which only tries the lock, waits those few milliseconds at most. The
+  conversion to display colours is after, unlocked: RTX Tonemap's RGBA8 as it is, a linear
+  frame through the panel's view transform (the one Save Image uses; the window applies it as a
+  LUT on the GPU, so the two can differ by the LUT's interpolation). Save Image shares that
+  conversion now.
+- **Not built:** encoding straight from the CUDA buffer with NVENC, which would skip the round
+  trip to the processor and back (§11.9's encoder takes a `QImage`).
+
+**Tests:** `rtx_native_panel_read_back` (`usdcc_python_tests`, every platform, with fake GPU
+frames): nothing read without a reader; the frame shown read when one comes; frames faster
+than the pace read no more than it allows, the newest last; a failed read changes nothing and
+the next one works; nothing read after the reader left. `render_view_panel_image_shown`: a
+presented frame isn't a picture; one read back is, while someone reads. **The CUDA copy isn't
+run anywhere yet:** RTX builds only on Windows with its SDK, which CI's builds leave out
+(`--without-rtx`); the manual RTX GPU workflow builds it, and a broadcast of an RTX view on an
+RTX machine is what tries it.
 
 ### 11.7 H.264: what it needed (written before it was built)
 
