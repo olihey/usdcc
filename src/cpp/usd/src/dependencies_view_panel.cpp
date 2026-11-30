@@ -1,4 +1,7 @@
 #include "usdcc/usd/dependencies_view_panel.h"
+
+#include "usdcc/usd/mesh_import.h"
+#include "usdcc/usd/mesh_import_actions.h"
 #include "usdcc/ui/theme.h"
 #include "usdcc/assets/no_wait.h"
 #include "usdcc/usd/asset_answers.h"
@@ -169,6 +172,13 @@ void DependenciesViewPanel::refresh() {
         // With an overlay, which server's file it is (docs/REMOTE_ASSETS.md §5).
         if (!file.origin.empty()) state << tr("from %1").arg(qs(file.origin));
         if (!file.unloaded.empty()) state << tr("%1 unloaded").arg(file.unloaded.size());
+        // A conversion whose source has changed since (docs/MESH_IMPORT.md §7).
+        if (!file.missing && !file.resolving && (file.kinds & (Dependency::Reference | Dependency::Payload))) {
+            const mesh_import::Provenance from = mesh_import::provenanceOf(file.resolvedPath);
+            if (from.imported && mesh_import::sourceState(from) == mesh_import::SourceState::Changed) {
+                state << tr("source changed");
+            }
+        }
         item->setText(State, state.join(QStringLiteral(", ")));
         item->setText(Path, path);
 
@@ -259,6 +269,19 @@ void DependenciesViewPanel::populateFileMenu(QMenu* menu, int index) {
                     [path]() { QApplication::clipboard()->setText(usdcc::usd::displayPath(path)); });
     const QString assetPath = qs(file.assetPath);
     menu->addAction(tr("Copy Asset Path"), this, [assetPath]() { QApplication::clipboard()->setText(assetPath); });
+
+    if (!file.missing && !file.resolving) {
+        const mesh_import::Provenance from = mesh_import::provenanceOf(file.resolvedPath);
+        if (from.imported) {
+            menu->addSeparator();
+            const std::string layerPath = file.resolvedPath;
+            QAction* again = menu->addAction(tr("Re-import"), this,
+                                             [this, layerPath]() { mesh_import::reimportInteractively(layerPath, this); });
+            again->setToolTip(mesh_import::reimportTip(from));
+            again->setEnabled(mesh_import::sourceState(from) != mesh_import::SourceState::Missing);
+            menu->setToolTipsVisible(true);
+        }
+    }
 
     if (!(file.kinds & Dependency::Payload) || !stage) return;
     std::vector<PXR_NS::SdfPath> loaded;

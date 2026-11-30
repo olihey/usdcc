@@ -150,6 +150,52 @@ def select(items: Iterable[Usd.Prim | Sdf.Path | str], stage: Usd.Stage | None =
     stage_manager().set_selected_paths(stage_id(stage), [_path_string(item) for item in items])
 
 
+def import_asset(
+    path: str | os.PathLike[str],
+    parent: Usd.Prim | Sdf.Path | str | None = None,
+    stage: Usd.Stage | None = None,
+    *,
+    mode: str | None = None,
+    materials: str | None = None,
+    emission: str | None = None,
+    fix_units: bool = True,
+    payload: bool = False,
+    folder: str | os.PathLike[str] | None = None,
+    existing: str = "keep_both",
+) -> dict[str, Any]:
+    """Brings a glTF, OBJ, PLY, STL or USD file into `stage` (default: the current
+    stage), like File > Import... (docs/MESH_IMPORT.md section 10), as one undo step.
+
+    `parent` is where the new prim goes; by default the one selected prim, else the
+    stage's default prim, else the root. `mode` is "convert" (write .usdc and its
+    textures beside the stage, and reference that) or "reference" (the file itself);
+    `materials` is "both", "preview" or "materialx"; `emission`, for glTF and OBJ, is
+    "file" (Adobe's 1000 nits divided back to 1, as the file shows it) or "physical";
+    all three default to Settings > Import. `folder` is where a conversion goes (default: imported/<name>/ beside the
+    layer being edited); `existing` says what to do when it's there already:
+    "keep_both", "replace" or "fail". A USD file is always just referenced.
+
+    Returns {"prim", "asset_path", "layer", "textures", "correction", "emission_scaled",
+    "warnings"};
+    raises ValueError with the reason when it can't."""
+    stage = _resolve(stage)
+    cache_id = stage_id(stage)
+    selection = [] if parent is not None else [str(p) for p in stage_manager().selected_paths(cache_id)]
+    return undo_manager().import_asset(
+        cache_id,
+        str(path),
+        _path_string(parent) if parent is not None else "",
+        selection,
+        mode or "",
+        materials or "",
+        emission or "",
+        fix_units,
+        payload,
+        str(folder) if folder is not None else "",
+        existing,
+    )
+
+
 def current_time(stage: Usd.Stage | None = None) -> float:
     """The time code `stage` (default: the current stage) is shown at: where the
     timeline's playhead is, and what the viewport and the panels read values at.

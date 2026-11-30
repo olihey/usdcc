@@ -297,6 +297,23 @@ QString pickAsset(QWidget* parent, const AssetPickerOptions& options) {
     return dialog.result();
 }
 
+QStringList pickAssets(QWidget* parent, AssetPickerOptions options) {
+    options.multiple = true;
+    options.save = false;
+    if (!assetPickerAvailable()) {
+        const QString start = isRemote(options.start) ? QString() : options.start;
+        QStringList written;
+        for (const QString& file : QFileDialog::getOpenFileNames(parent, options.title, start,
+                                                                 withAllFiles(options.filters).join(QStringLiteral(";;")))) {
+            written << assetPathForChoice(QDir::cleanPath(file), options.anchorLayer, true);
+        }
+        return written;
+    }
+    AssetPickerDialog dialog(options, parent);
+    if (dialog.exec() != QDialog::Accepted) return {};
+    return dialog.results();
+}
+
 namespace {
 
 // The extension of a filter's first pattern ("USD Layers (*.usda *.usd)" -> "usda"); empty for "*".
@@ -423,6 +440,7 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
     m_entries->setHeaderLabels({tr("Name"), tr("Size"), tr("Modified"), tr("From")});
     m_entries->setRootIsDecorated(false);
     m_entries->setContextMenuPolicy(Qt::CustomContextMenu);
+    if (m_options.multiple && !m_options.save) m_entries->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_entries->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     m_entries->header()->setStretchLastSection(false);
     splitter->setStretchFactor(1, 1);
@@ -534,6 +552,15 @@ AssetPickerDialog::~AssetPickerDialog() {
 
 QString AssetPickerDialog::result() const {
     return assetPathForChoice(m_chosen, m_options.anchorLayer, m_relative && m_relative->isChecked());
+}
+
+QStringList AssetPickerDialog::results() const {
+    if (m_chosenMany.isEmpty()) return m_chosen.isEmpty() ? QStringList() : QStringList{result()};
+    QStringList written;
+    for (const QString& chosen : m_chosenMany) {
+        written << assetPathForChoice(chosen, m_options.anchorLayer, m_relative && m_relative->isChecked());
+    }
+    return written;
 }
 
 QStringList AssetPickerDialog::patterns() const {
@@ -1018,6 +1045,39 @@ void AssetPickerDialog::accept() {
     if (m_path->hasFocus()) {
         pathEntered();
         return;
+    }
+    // Several listed files chosen at once (AssetPickerOptions::multiple), in the list's order.
+    if (m_options.multiple && !m_options.save) {
+        QStringList files;
+        for (int i = 0; i < m_entries->topLevelItemCount(); ++i) {
+            QTreeWidgetItem* item = m_entries->topLevelItem(i);
+            if (item->isSelected() && item->data(0, kKindRole).toString() == kFile) {
+                files << item->data(0, kPathRole).toString();
+            }
+        }
+        if (files.size() > 1) {
+            m_chosenMany.clear();
+            QString folder;
+            for (const QString& file : files) {
+                if (isRemote(file)) {
+                    const std::string uri = file.toStdString();
+                    const std::vector<std::string> registered = registeredUriSchemes();
+                    const bool resolvable = std::find(registered.begin(), registered.end(),
+                                                      schemeOf(file).toStdString()) != registered.end();
+                    m_chosenMany << QString::fromStdString(
+                        displayAssetPath(resolvable ? PXR_NS::ArGetResolver().CreateIdentifier(uri) : uri));
+                    folder = m_chosenMany.back().left(m_chosenMany.back().lastIndexOf(QLatin1Char('/')) + 1);
+                } else {
+                    const QFileInfo info(file);
+                    m_chosenMany << QDir::cleanPath(info.absoluteFilePath());
+                    folder = QDir::cleanPath(info.absolutePath());
+                }
+            }
+            m_chosen = m_chosenMany.front();
+            addRecentFolder(folder);
+            QDialog::accept();
+            return;
+        }
     }
     const QString text = m_fileName->text().trimmed();
     QTreeWidgetItem* current = m_entries->currentItem();

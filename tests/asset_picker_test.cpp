@@ -359,3 +359,40 @@ USDCC_TEST(asset_settings_allowed_buckets) {
     settings.setValue(usdcc::usd::kAssetS3BucketsKey, std::string());
     CHECK(!usdcc::assets::bucketAllowed("studio-assets"), "and emptied, none are");
 }
+
+// Several files at once (AssetPickerOptions::multiple), for File > Import (docs/MESH_IMPORT.md §9).
+USDCC_TEST(asset_picker_several_files) {
+    TestSettings settings;
+    ScopedScale scale;
+    QTemporaryDir dir;
+    touch(dir.filePath("assets/a.usda"));
+    touch(dir.filePath("assets/b.usda"));
+    touch(dir.filePath("assets/c.usda"));
+    AssetPickerOptions options;
+    options.filters = {"USD Files (*.usd *.usda *.usdc *.usdz)"};
+    options.start = dir.filePath("assets");
+    options.multiple = true;
+    AssetPickerDialog dialog(options);
+    waitForListing(dialog);
+    CHECK(dialog.entriesView()->selectionMode() == QAbstractItemView::ExtendedSelection, "the list takes several");
+    findTop(dialog.entriesView(), "c.usda")->setSelected(true);
+    findTop(dialog.entriesView(), "a.usda")->setSelected(true);
+    dialog.fileNameEdit()->clear();
+    dialog.accept();
+    CHECK(dialog.results() == QStringList({QDir::cleanPath(dir.filePath("assets/a.usda")),
+                                           QDir::cleanPath(dir.filePath("assets/c.usda"))}),
+          "both, in the list's order: %s", dialog.results().join(", ").toStdString().c_str());
+
+    // One selected is the usual single choice.
+    AssetPickerDialog one(options);
+    waitForListing(one);
+    one.entriesView()->setCurrentItem(findTop(one.entriesView(), "b.usda"));
+    one.accept();
+    CHECK(one.results() == QStringList({QDir::cleanPath(dir.filePath("assets/b.usda"))}), "one: %s",
+          one.results().join(", ").toStdString().c_str());
+
+    options.multiple = false;
+    AssetPickerDialog single(options);
+    waitForListing(single);
+    CHECK(single.entriesView()->selectionMode() != QAbstractItemView::ExtendedSelection, "and not without the option");
+}

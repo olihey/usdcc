@@ -12,6 +12,7 @@
 #include "usdcc/ui/peers_controller.h"
 #include "usdcc/ui/settings.h"
 #include "usdcc/usd/asset_settings.h"
+#include "usdcc/usd/mesh_import_actions.h"
 #include "usdcc/usd/color_management.h"
 #include "usdcc/usd/render/hydra_final_renderer.h"
 #include "usdcc/usd/render/render_spec.h"
@@ -236,6 +237,8 @@ void configurePluginUsd(const usdcc::scripting::PluginManager& plugins) {
     // Settings > Assets (docs/REMOTE_ASSETS.md §10): which servers a webdav:// path means,
     // before a stage can open one. After the scan, which registers the protocols.
     usdcc::usd::defineAssetSettings();
+    // Settings > Import (docs/MESH_IMPORT.md §9).
+    usdcc::usd::mesh_import::defineImportSettings();
 }
 
 void registerRenderers() {

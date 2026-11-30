@@ -1,0 +1,7 @@
+# The material textured_triangle.obj uses, with checker.png as its colour.
+newmtl Checker
+Kd 0.8 0.1 0.1
+Ks 0.2 0.2 0.2
+Ns 50
+d 1
+map_Kd checker.png

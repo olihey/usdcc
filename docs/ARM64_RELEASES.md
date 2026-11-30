@@ -145,7 +145,7 @@ who has the SDK.
 | Arnold | **Local only** | Windows x64, macOS arm64, Linux x64 (built in a private repository's CI, [ARNOLD_CI.md](ARNOLD_CI.md)) | The SDK is behind an Autodesk login. Its EULA allows embedding only under terms our BSD licence doesn't give, so shipping needs terms of its own. Autodesk names x86-64 for Linux, and no arm64 outside macOS |
 | `usdfbx` (Adobe) | **Local only** | x64 | Links Autodesk's FBX SDK statically, so a binary would redistribute it; its licence is unread |
 | `usdsbsar` (Adobe) | **Local only** | x64 | Needs Adobe's Substance SDK, which can't be republished |
-| Draco | **Can ship** | All four | Apache-2.0. `--draco` in the OpenUSD build, then Draco glTF in Adobe's pack. Costs one OpenUSD rebuild |
+| Draco | **Ships once CI rebuilds the pack** | All four | Apache-2.0. OpenUSD has `--draco`; Adobe's pin turns Draco on with a patch since 2026-11-30 ([MESH_IMPORT.md](MESH_IMPORT.md) §8.2). Measured on macOS arm64 only |
 | Alembic | **Can ship** | All four | BSD-3-Clause. `--alembic` without HDF5. Same rebuild |
 | OpenVDB | **Can ship, with Cycles** | All four | MPL-2.0 up to version 11, Apache-2.0 from 12; either is fine as a separate library, with sources named for the first. `--openvdb`, and volumes in Storm |
 | hdPrman | **Don't ship** | None | Needs RenderMan, commercial |

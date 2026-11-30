@@ -159,6 +159,7 @@ Few on purpose: every tool's description is sent to the model with every convers
 | `validate_stage` | `usdcc.validation.run()` ([VALIDATION.md](VALIDATION.md) §9): the findings by severity and rule, in pages | 2 |
 | `undo`, `redo` | The current stage's stack | 2 |
 | `list_actions`, `invoke_action` | The main menu's entries by path, with enabled and checked; triggers one. Reaches what has no Python API, such as the Mesh menu | 3 |
+| `import_asset` | File > Import... for a path: `usdcc.usd.import_asset()` ([MESH_IMPORT.md](MESH_IMPORT.md) §10), returning the new prim, the files written and the warnings. Added 2026-11-30, as importing is a dialog and a worker thread that `run_python` can call but a model rarely gets right | 2 |
 
 **No `set_attribute`, `create_prim`, `select`, `open_stage` tools at first.** Each is one line in
 `run_python`. They come later if transcripts show the model getting them wrong (§11 #7).

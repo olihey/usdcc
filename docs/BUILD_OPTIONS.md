@@ -95,6 +95,7 @@ was built with.
 | Viewport Broadcast | `USDCC_BUILD_VIEWPORT_BROADCAST` | Plugin | On | Opens a port and serves a page | Small |
 | UV View | `USDCC_BUILD_UV_VIEW` | Plugin | On | Hardly; the Primvars panel's UV tab ([PRIMVAR_VIEWER.md](PRIMVAR_VIEWER.md) §18) | Small: new, built for it |
 | Remote asset protocols | `USDCC_BUILD_HTTP`, `_WEBDAV`, `_S3` | USD plugins | On | Assets only from the studio's storage | Small |
+| FBX files | `USDCC_BUILD_FBX` | USD plugin | On | Hardly; only FBX through Autodesk's own `usdfbx` ([MESH_IMPORT.md](MESH_IMPORT.md) §8.1) | Small: new, built for it |
 | Jolt Physics | `USDCC_BUILD_PHYSICS_JOLT` | Plugin | On | Hardly; for completeness | Small |
 | V-Ray Render | `USDCC_BUILD_VRAY_RENDER` | Python plugin, deploy only | On | Not licensed | Small: deploy and the id |
 | RTX Render | `USDCC_BUILD_RTX_RENDER` | Plugin | Off (as today) | | Rename with an alias |

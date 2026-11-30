@@ -92,6 +92,7 @@
 #include "usdcc/usd/open_stage_options_dialog.h"
 #include "usdcc/usd/asset_servers_editor.h"
 #include "usdcc/usd/asset_settings.h"
+#include "usdcc/usd/mesh_import_actions.h"
 #include "usdcc/usd/asset_picker.h"
 #include "usdcc/usd/asset_environment.h"
 #include "usdcc/usd/asset_servers.h"
@@ -808,7 +809,8 @@ int main(int argc, char** argv) {
     const auto pickStage = [&window](const QString& title) {
         usdcc::usd::AssetPickerOptions options;
         options.title = title;
-        options.filters = {QObject::tr("USD Files (*.usd *.usda *.usdc *.usdz)")};
+        // Every format a plugin reads (docs/MESH_IMPORT.md §9): a .glb opens as a stage too.
+        options.filters = usdcc::usd::mesh_import::fileFilters();
         options.context = usdcc::usd::stageResolverContext(std::string());
         return usdcc::usd::pickAsset(&window, options);
     };
@@ -1159,6 +1161,16 @@ int main(int argc, char** argv) {
                 Qt::QueuedConnection);
         });
     });
+    // File > Import... (docs/MESH_IMPORT.md §9): glTF, OBJ and the rest, into the current stage.
+    fileMenu->addSeparator();
+    QAction* importAction = fileMenu->addAction(QObject::tr("&Import..."));
+    importAction->setObjectName(QStringLiteral("fileImport"));
+    importAction->setStatusTip(QObject::tr("Bring a glTF, OBJ, PLY, STL or USD file into the current stage"));
+    QObject::connect(importAction, &QAction::triggered, &window, [&stageManager, undoManager, &window]() {
+        usdcc::usd::mesh_import::importInteractively(stageManager, *undoManager, &window);
+    });
+    QObject::connect(fileMenu, &QMenu::aboutToShow, &window,
+                     [&stageManager, importAction]() { importAction->setEnabled(stageManager.currentStage() != nullptr); });
     // File > Exit, last: closing the window, which asks about unsaved layers.
     fileMenu->addSeparator();
     // Send to… (docs/PEERS.md §10.3), filled once the Peers controller is there.

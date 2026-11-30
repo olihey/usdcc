@@ -34,6 +34,7 @@
 #include "usdcc/ui/workspace_library.h"
 #include "usdcc/usd/hydra_viewport_window.h"
 #include "usdcc/usd/main_menu_actions.h"
+#include "usdcc/usd/mesh_import_actions.h"
 #include "usdcc/usd/physics_session.h"
 #include "usdcc/usd/playback_controller.h"
 #include "usdcc/usd/prim_context_menu.h"
@@ -409,7 +410,68 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             py::arg("cache_id"))
         .def(
             "count", [](UndoManager& self, long cacheId) { return self.stack(stageFor(cacheId))->count(); },
-            py::arg("cache_id"), "How many steps the stage's history holds.");
+            py::arg("cache_id"), "How many steps the stage's history holds.")
+        // usdcc.usd.import_asset() (docs/MESH_IMPORT.md §10): one undo step.
+        .def(
+            "import_asset",
+            [](UndoManager& self, long cacheId, const std::string& source, const std::string& parent,
+               const std::vector<std::string>& selection, const std::string& mode, const std::string& materials,
+               const std::string& emission, bool fixUnits, bool payload, const std::string& folder, const std::string& existing) {
+                namespace mi = usdcc::usd::mesh_import;
+                const usdcc::usd::StageRefPtr stage = stageFor(cacheId);
+                mi::Options options = mi::optionsFromSettings();
+                if (mode.empty()) {
+                    options.mode = mi::suggestedMode(source, options.mode);
+                } else if (!mi::parseMode(mode, &options.mode)) {
+                    throw py::value_error("mode is 'convert' or 'reference', not '" + mode + "'");
+                }
+                if (!materials.empty() && !mi::parseMaterials(materials, &options.materials)) {
+                    throw py::value_error("materials is 'both', 'preview' or 'materialx', not '" + materials + "'");
+                }
+                if (!emission.empty() && !mi::parseEmission(emission, &options.emission)) {
+                    throw py::value_error("emission is 'file' or 'physical', not '" + emission + "'");
+                }
+                if (existing == "replace") options.existing = mi::Existing::Replace;
+                else if (existing == "fail") options.existing = mi::Existing::Fail;
+                else if (existing != "keep_both") {
+                    throw py::value_error("existing is 'keep_both', 'replace' or 'fail', not '" + existing + "'");
+                }
+                options.fixUnits = fixUnits;
+                options.payload = payload;
+                options.folder = folder;
+                PXR_NS::SdfPath into = parent.empty() ? PXR_NS::SdfPath() : PXR_NS::SdfPath(parent);
+                if (parent.empty()) {
+                    std::vector<PXR_NS::SdfPath> selected;
+                    for (const std::string& path : selection) selected.emplace_back(path);
+                    const mi::Target target = mi::importTarget(stage, selected);
+                    if (!target.problem.isEmpty()) throw py::value_error(target.problem.toStdString());
+                    into = target.parent;
+                } else if (!into.IsAbsolutePath() || !into.IsAbsoluteRootOrPrimPath()) {
+                    throw py::value_error("not an absolute prim path: '" + parent + "'");
+                }
+                mi::Imported imported;
+                {
+                    py::gil_scoped_release release;  // the plugin reads on OpenUSD's threads
+                    imported = mi::importAsset(self, stage, source, into, options);
+                }
+                if (!imported.ok()) throw py::value_error(imported.error.toStdString());
+                py::dict result;
+                result["prim"] = imported.prim.GetString();
+                result["asset_path"] = imported.assetPath;
+                result["layer"] = imported.conversion.layerPath;
+                result["textures"] = imported.conversion.textures;
+                result["correction"] = imported.correction.toStdString();
+                result["emission_scaled"] = imported.conversion.emissionScaled;
+                std::vector<std::string> warnings;
+                for (const QString& warning : imported.conversion.warnings) warnings.push_back(warning.toStdString());
+                result["warnings"] = warnings;
+                return result;
+            },
+            py::arg("cache_id"), py::arg("source"), py::arg("parent") = std::string(),
+            py::arg("selection") = std::vector<std::string>(), py::arg("mode") = std::string(),
+            py::arg("materials") = std::string(), py::arg("emission") = std::string(), py::arg("fix_units") = true,
+            py::arg("payload") = false,
+            py::arg("folder") = std::string(), py::arg("existing") = std::string("keep_both"));
 
     m.def("is_available", []() { return s_context != nullptr; });
     m.def("version", []() { return std::string(usdcc::core::version()); }, "usdcc's version (docs/RELEASE.md).");

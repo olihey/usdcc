@@ -1,0 +1,10 @@
+# A triangle with a material from textured_triangle.mtl, for the import tests (docs/MESH_IMPORT.md).
+mtllib textured_triangle.mtl
+v 0 0 0
+v 1 0 0
+v 0 1 0
+vt 0 0
+vt 1 0
+vt 0 1
+usemtl Checker
+f 1/1 2/2 3/3

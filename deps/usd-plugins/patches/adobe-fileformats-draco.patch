@@ -1,0 +1,24 @@
+diff --git a/gltf/src/CMakeLists.txt b/gltf/src/CMakeLists.txt
+index 7650870..13da8d7 100644
+--- a/gltf/src/CMakeLists.txt
++++ b/gltf/src/CMakeLists.txt
+@@ -68,6 +68,19 @@ PRIVATE
+ if(USD_FILEFORMATS_ENABLE_DRACO)
+     target_compile_definitions(usdGltf PRIVATE TINYGLTF_ENABLE_DRACO)
+     target_link_libraries(usdGltf PRIVATE draco::draco)
++    # A fetched tinygltf is a static library with the implementation in it, so usdGltf's
++    # tinygltf.cpp isn't compiled (above) and the define must reach that library, or
++    # KHR_draco_mesh_compression is never decoded.
++    get_target_property(_tinygltf_aliased tinygltf::tinygltf ALIASED_TARGET)
++    if(_tinygltf_aliased)
++        get_target_property(_tinygltf_type ${_tinygltf_aliased} TYPE)
++        if(NOT _tinygltf_type STREQUAL "INTERFACE_LIBRARY")
++            target_compile_definitions(${_tinygltf_aliased} PRIVATE TINYGLTF_ENABLE_DRACO)
++            target_link_libraries(${_tinygltf_aliased} PRIVATE draco::draco)
++        endif()
++    endif()
++    unset(_tinygltf_aliased)
++    unset(_tinygltf_type)
+     message(STATUS "DRACO INCLUDE ${CMAKE_BINARY_DIR}")
+     target_include_directories(usdGltf PRIVATE
+         ${draco_SOURCE_DIR}/src

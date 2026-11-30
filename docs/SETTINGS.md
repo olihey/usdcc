@@ -150,6 +150,11 @@ take them for a `bool`.
 | `Python/packageIndex` | String | none (PyPI) | `PluginManager` |
 | `Python/wheelsFolder` | Folder | none | `PluginManager` |
 | `Python/offline` | Bool | off | `PluginManager` |
+| `Import/mode` | Choice: Import (convert), Reference the file | Import (convert) | `mesh_import_actions.cpp`: what File > Import... does with a glTF, OBJ, PLY or STL file: write it as .usdc with its textures and reference that, or reference the file itself ([MESH_IMPORT.md](MESH_IMPORT.md) §3) |
+| `Import/folderName` | String | `imported` | `mesh_import_actions.cpp`: the folder a conversion goes into, beside the layer being edited, as `<folder>/<file's name>/` |
+| `Import/materials` | Choice: Both, Preview surface, MaterialX | Both | `mesh_import_actions.cpp`: which of the plugins' two material networks a conversion keeps ([MESH_IMPORT.md](MESH_IMPORT.md) §6) |
+| `Import/emission` | Choice: As the file shows it, Physical (1000 nits) | As the file shows it | `mesh_import_actions.cpp`: for glTF and OBJ, whether a conversion divides the reader's fixed 1000-nit `emission_luminance` back to 1, so Storm shows an emissive texture as the file does ([MESH_IMPORT.md](MESH_IMPORT.md) §6) |
+| `Import/fixUnits` | Bool | on | `mesh_import_actions.cpp`: `xformOp:transform:importCorrection` on the new prim when the file's up axis or units differ from the stage's ([MESH_IMPORT.md](MESH_IMPORT.md) §5) |
 
 File > Open Recent builds its list from saved paths without checking whether files
 are currently available, so disconnected shares, mapped drives, and network mounts

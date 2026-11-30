@@ -108,6 +108,77 @@ function(usdcc_add_asset_protocol target)
     endif()
 endfunction()
 
+# A usdcc plugin with only a usd/ part holding an OpenUSD file format (docs/MESH_IMPORT.md
+# §8.1): FORMAT_TYPE is the SdfFileFormat subclass, read-only, for EXTENSIONS. With
+# PACKAGE_RESOLVER, an ArPackageResolver of that name for the same extensions, so a
+# file's embedded images can be named as <file>[<image>].
+#
+#   usdcc_add_file_format(usdccFbx ID org.usdcc.fbx NAME "FBX" VERSION 1.0.0
+#       FORMAT_TYPE UsdccFbxFileFormat FORMAT_ID fbx EXTENSIONS fbx
+#       PACKAGE_RESOLVER UsdccFbxPackageResolver SOURCES ...)
+function(usdcc_add_file_format target)
+    cmake_parse_arguments(PARSE_ARGV 1 ARG "" "ID;NAME;VERSION;DESCRIPTION;FORMAT_TYPE;FORMAT_ID;PACKAGE_RESOLVER;OUTPUT_DIR"
+                          "SOURCES;EXTENSIONS")
+    foreach(_required ID NAME VERSION FORMAT_TYPE FORMAT_ID EXTENSIONS SOURCES)
+        if(NOT ARG_${_required})
+            message(FATAL_ERROR "usdcc_add_file_format(${target}) needs ${_required}")
+        endif()
+    endforeach()
+    if(NOT ARG_OUTPUT_DIR)
+        set(ARG_OUTPUT_DIR "${CMAKE_BINARY_DIR}/plugins/${target}")
+    endif()
+
+    add_library(${target} SHARED ${ARG_SOURCES})
+    target_link_libraries(${target} PRIVATE ${PXR_LIBRARIES})
+    target_compile_definitions(${target} PRIVATE MFB_PACKAGE_NAME=${target} MFB_ALT_PACKAGE_NAME=${target})
+    if(Python3_LIBRARY AND EXISTS "${Python3_LIBRARY}")
+        target_link_libraries(${target} PRIVATE "${Python3_LIBRARY}")
+    endif()
+    set_target_properties(
+        ${target}
+        PROPERTIES PREFIX ""
+                   RUNTIME_OUTPUT_DIRECTORY "$<1:${ARG_OUTPUT_DIR}/usd>"
+                   LIBRARY_OUTPUT_DIRECTORY "$<1:${ARG_OUTPUT_DIR}/usd>")
+
+    list(JOIN ARG_EXTENSIONS "\", \"" _extensions)
+    set(_types "\"${ARG_FORMAT_TYPE}\": {
+            \"bases\": [\"SdfFileFormat\"], \"displayName\": \"${ARG_NAME}\", \"extensions\": [\"${_extensions}\"],
+            \"formatId\": \"${ARG_FORMAT_ID}\", \"primary\": true, \"target\": \"usd\"
+        }")
+    if(ARG_PACKAGE_RESOLVER)
+        string(APPEND _types ",
+        \"${ARG_PACKAGE_RESOLVER}\": { \"bases\": [\"ArPackageResolver\"], \"extensions\": [\"${_extensions}\"] }")
+    endif()
+    file(GENERATE OUTPUT "${ARG_OUTPUT_DIR}/usd/plugInfo.json" CONTENT
+"{
+    \"Plugins\": [{
+        \"Type\": \"library\",
+        \"Name\": \"${target}\",
+        \"Root\": \".\",
+        \"LibraryPath\": \"$<TARGET_FILE_NAME:${target}>\",
+        \"ResourcePath\": \".\",
+        \"Info\": { \"Types\": {
+        ${_types}
+        } }
+    }]
+}
+")
+    set(_json "{\n  \"id\": \"${ARG_ID}\",\n  \"name\": \"${ARG_NAME}\",\n  \"version\": \"${ARG_VERSION}\",\n")
+    if(ARG_DESCRIPTION)
+        string(APPEND _json "  \"description\": \"${ARG_DESCRIPTION}\",\n")
+    endif()
+    string(APPEND _json "  \"api\": 1,\n  \"usd\": [\"usd\"]\n}\n")
+    file(WRITE "${ARG_OUTPUT_DIR}/usdcc-plugin.json" "${_json}")
+
+    if(TARGET usdcc)
+        get_filename_component(_name "${ARG_OUTPUT_DIR}" NAME)
+        add_custom_target(${target}_app_plugin
+            COMMAND ${CMAKE_COMMAND} -E copy_directory "${ARG_OUTPUT_DIR}" "${USDCC_APP_INSTALL_ROOT}/plugins/${_name}"
+            DEPENDS ${target} VERBATIM)
+        add_dependencies(usdcc ${target}_app_plugin)
+    endif()
+endfunction()
+
 function(usdcc_add_plugin target)
     cmake_parse_arguments(PARSE_ARGV 1 ARG "" "ID;NAME;VERSION;DESCRIPTION;OUTPUT_DIR;PYTHON_MODULE"
                           "SOURCES;USD_FOLDERS;REQUIRES")

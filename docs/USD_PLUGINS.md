@@ -75,6 +75,10 @@ there; no pin yet (§7 phase 6). Optional packs are installed in the app, and up
 Notes:
 
 - **Adobe.** `usdgltf`, `usdobj`, `usdply`, `usdstl` and `usdspz` need nothing proprietary.
+  Since 2026-11-30 the pin builds with Draco (`-DUSD_FILEFORMATS_ENABLE_DRACO=ON
+  -Ddraco_ROOT={usd}`, OpenUSD's own `libdraco`) and `adobe-fileformats-draco.patch`, without
+  which `ENABLE_DRACO` decodes nothing: the define never reaches the fetched tinygltf's static
+  library ([MESH_IMPORT.md](MESH_IMPORT.md) §8.2). The pack's check opens a Draco cube.
   OpenUSD's own `usdObj` example would clash with `usdobj`; `--no-examples` is already in
   `deps/usd.json`. `usdfbx` links the FBX SDK statically, so Autodesk's code ends up in the DLL.
   The plugins' names in OpenUSD are `usdGltf_plugin`, `usdObj_plugin` and so on, and they

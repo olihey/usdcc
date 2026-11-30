@@ -62,6 +62,7 @@ add_executable(usdcc_tests
     settings_test.cpp
     usd_runtime_info_test.cpp
     usd_file_formats_test.cpp
+    mesh_import_test.cpp
     color_management_test.cpp
     shade_connections_test.cpp
     stage_changes_test.cpp
@@ -107,6 +108,12 @@ if(USDCC_BUILD_PHYSICS_JOLT)
     target_link_libraries(usdcc_tests PRIVATE Jolt::Jolt usdcc_physics_jolt_backend)
 endif()
 target_compile_definitions(usdcc_tests PRIVATE USDCC_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/test_data")
+# The FBX file format (docs/MESH_IMPORT.md §8.1), registered by test_main.cpp as the app's
+# plugin manager registers it.
+if(USDCC_BUILD_FBX)
+    target_compile_definitions(usdcc_tests PRIVATE USDCC_TESTS_FBX_DIR="${CMAKE_BINARY_DIR}/plugins/fbx/usd")
+    add_dependencies(usdcc_tests usdccFbx)
+endif()
 usdcc_precompile_headers(usdcc_tests ui_pch.h)
 
 add_executable(usdcc_ui_tests
@@ -236,6 +243,7 @@ add_executable(usdcc_python_tests
     plugin_native_test.cpp
     plugin_tab_test.cpp
     python_app_test.cpp
+    mesh_import_python_test.cpp
     python_peers_test.cpp
     schema_generator_test.cpp
     schema_editor_test.cpp

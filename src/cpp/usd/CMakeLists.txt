@@ -246,6 +246,8 @@ add_library(usdcc_usd_ui SHARED
     include/usdcc/usd/outliner_item_delegate.h
     include/usdcc/usd/outliner_view_panel.h
     include/usdcc/usd/prim_actions.h
+    include/usdcc/usd/mesh_import.h
+    include/usdcc/usd/mesh_import_actions.h
     include/usdcc/usd/prim_context_menu.h
     include/usdcc/usd/prim_icons.h
     include/usdcc/usd/preview_stage.h
@@ -357,6 +359,8 @@ add_library(usdcc_usd_ui SHARED
     src/outliner_item_delegate.cpp
     src/outliner_view_panel.cpp
     src/prim_actions.cpp
+    src/mesh_import.cpp
+    src/mesh_import_actions.cpp
     src/prim_context_menu.cpp
     src/prim_icons.cpp
     src/preview_stage.cpp

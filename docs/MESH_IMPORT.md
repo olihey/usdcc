@@ -1,17 +1,23 @@
-# Importing Meshes from Other Formats (plan)
+# Importing Meshes from Other Formats
 
-Bring a glTF, GLB, OBJ, PLY or STL file into a stage, with its materials and textures. usdcc
-already ships the readers. This plan covers what an import makes, where it puts the files, and
+Bring a glTF, GLB, OBJ, PLY, STL, FBX or Alembic file into a stage, with its materials and
+textures. OpenUSD file format plugins read them: Adobe's pack and OpenUSD's own, and usdcc's
+FBX plugin. This plan covers what an import makes, where it puts the files, and
 how it is asked for. Dropping a file from Finder or Explorer, for any file type including USD, is
 planned separately in [FILE_DROP.md](FILE_DROP.md), which calls the import described here.
 
-**Status:** planned 2026-11-29. Nothing is built. "Checked" below means read in this repository;
-everything else is an assumption until it's tried.
+**Status:** phases 0–5 built, 2026-11-29 and -30 (§11): File > Import... converts or references
+one file or several, with their textures, the units/axis correction and Settings > Import;
+`usdcc.usd.import_asset()` does the same from Python; re-import; Draco-compressed glTF and
+Alembic; FBX through usdcc's own plugin with ufbx. Not built: the MCP tool (there's no MCP server
+yet). "Checked" below means read in this repository or a dependency's source, "measured" means
+tried on macOS arm64 with OpenUSD 26.08 and Adobe's 2026.07 pack.
 
 ## 1. Decisions
 
-- **The readers are OpenUSD file format plugins, not usdcc's own.** Adobe's pack reads the
-  formats (§2). usdcc adds no parser for any format the pack covers.
+- **The readers are OpenUSD file format plugins.** Adobe's pack reads glTF, OBJ, PLY and STL,
+  OpenUSD's `usdAbc` reads Alembic (§2). usdcc adds no parser for a format they cover; FBX is
+  the one it adds (§8.1).
 - **Two modes, Import (convert) by default:**
   - **Import:** the file is converted to `.usdc` in the project, its textures are written out as
     files, and the stage references the converted file.
@@ -22,8 +28,8 @@ everything else is an assumption until it's tried.
 - **File filters come from the registry.** Every file dialog that takes a stage or a reference
   lists what `SdfFileFormat::FindAllFileFormatExtensions()` returns. A new format plugin shows up
   with no change to usdcc.
-- **FBX through ufbx** (MIT) in a plugin of usdcc's own, later (§8). `usdfbx` stays local-only,
-  as [USD_PLUGINS.md](USD_PLUGINS.md) §5 decided.
+- **FBX through ufbx** (MIT or public domain) in a plugin of usdcc's own (§8.1). `usdfbx` stays
+  local-only, as [USD_PLUGINS.md](USD_PLUGINS.md) §5 decided.
 - **PLAN.md's question 9** (non-USD formats, "out of scope until explicitly requested") is
   answered by this plan.
 
@@ -44,15 +50,25 @@ everything else is an assumption until it's tried.
 - **Arcs.** `prim_actions::addArc()` adds a reference or payload as one undo step
   ([COMPOSITION_ARCS.md](COMPOSITION_ARCS.md) §4), and `createPrim()` makes the prim that holds
   it ([CREATE_MENU.md](CREATE_MENU.md) §3).
-- **The gaps:**
-  - Every file dialog hard-codes `*.usd *.usda *.usdc *.usdz`: File > Open Stage
-    (`main.cpp:794` and `:1448`), the asset field (`property_sheet.cpp:1344`) and the asset
-    picker's filters (`asset_picker.h:40`).
-  - Nothing converts, extracts textures, or adjusts units.
+- **The gaps, before phase 1:** every file dialog hard-coded `*.usd *.usda *.usdc *.usdz`, and
+  nothing converted, wrote textures out, or adjusted units.
 
-*Not checked yet:* what the plugins write for `upAxis`, `metersPerUnit` and `defaultPrim`; how
-complete OBJ's `.mtl` materials are; how `.glb` textures' asset paths are spelled. §11 phase 0
-checks all three.
+*Measured* (phase 0), with `test_data/formats/`:
+
+| File | `defaultPrim` | `upAxis` | `metersPerUnit` | Materials |
+|---|---|---|---|---|
+| `.glb`, `.gltf` | the file's stem | `Y` | 1 | Both networks, interface inputs on the Material, colour spaces set (`sRGB` / `raw` on each `UsdUVTexture`, `colorSpace` on the asset inputs) |
+| `.obj` with `.mtl` | the stem | none | none | Both networks; `Kd`'s texture comes through |
+| `.ply` | the stem | `Y` | 1 | None |
+| `.stl` | the stem | `Z` | none | None |
+
+- **Every texture is a package path,** even one beside an `.obj` or a `.gltf`:
+  `/abs/textured_cube.glb[base.png]`, `/abs/tri.obj[direct-checker.png]`. So one way of writing
+  them out (`ArResolver::OpenAsset()`) covers every format.
+- **`SdfLayer::OpenAsAnonymous()` doesn't work for these.** The plugins then name the default
+  prim `_` and write the textures' paths without the package. `convert()` reads with
+  `FindOrOpen()` and a format argument of its own, which the plugins ignore, so a file read
+  before is read again.
 
 ## 3. The two modes
 
@@ -73,38 +89,45 @@ the same thing.
 
 ## 4. Converting
 
-1. **Open the source** with `SdfLayer::FindOrOpen()`. The plugin reads it into one layer.
+1. **Open the source** with `SdfLayer::FindOrOpen()`, with a format argument that makes it a
+   fresh read (§2). The plugin reads it into one layer, which is copied into an anonymous
+   `.usdc` layer.
 2. **Choose the output folder** (§5) and check it's free. If `Helmet.usdc` is already there,
    ask: **Replace**, **Keep Both** (`Helmet1`), or **Cancel**.
 3. **Write out the textures.** Every `SdfAssetPath` value that resolves into the source (a
    package path such as `Helmet.glb[texture_0.png]`, or a path relative to an `.obj`) is opened
-   with `ArGetResolver().OpenAsset()` and written to `textures/<name>`. A file's own name is
-   kept when it has one; otherwise it's `<material>_<input>.<ext>`.
+   with `ArGetResolver().OpenAsset()` and written to `textures/<name>`. The name is the package's
+   inner file name (`base.png`), without Adobe's `direct-` prefix; two different textures of one
+   name become `base.png` and `base_1.png`. A UDIM set (`<UDIM>`) is left where it is, with a
+   warning. With no textures, there's no `textures/` folder.
 4. **Rewrite the asset paths** to `./textures/<name>`, relative to the new layer.
 5. **Set the layer's metadata:**
    - `defaultPrim`, if the plugin left it empty (the first root prim)
    - `upAxis` and `metersPerUnit`, from the source format's convention when the plugin left them
      out (glTF: Y-up, metres)
-   - `customLayerData["usdcc:import"]`: the source's path, its size and modification time, its
-     SHA-256, the mode, and the options used (§7)
+   - `customLayerData["usdcc:import"]`: `source` (absolute), `size`, `modified`, `sha256`,
+     `materials` and `imported` (when), for re-import (§7)
 6. **Materials:** keep the networks the import options name (§6), and delete the others.
 7. **Save** with `SdfLayer::Export()` to `<stem>.usdc`.
 8. **Make the prim and add the reference** on the stage (§5), as one undo step.
 
-All of it runs off the UI thread with progress, as `StageOpener` does. A failure leaves nothing
-behind: files are written to a temporary folder and moved into place at the end, and only then
-is the stage edited.
+File > Import... runs steps 1–7 (`mesh_import::convert()`) on a thread of its own, with a busy
+dialog that shows only if it takes a while, and step 8 (`mesh_import::place()`) back on the UI
+thread. A failure leaves nothing behind: files are written to a temporary folder beside the
+target (`.Helmet.importing-<id>`) and moved into place at the end, and only then is the stage
+edited. Undo takes the prim away but leaves the files, as there's no telling whether something
+else uses them by then.
 
 ## 5. Where things go
 
 **The files.** Next to the edit target's layer: `<layer folder>/imported/<stem>/`, holding
 `<stem>.usdc` and `textures/`.
 - The folder name is a setting. A studio config can lock it ([STUDIO_CONFIG.md](STUDIO_CONFIG.md) §5).
-- An anonymous, never-saved layer has no folder. In that case, ask where to save, with the
-  source's folder as the default.
+- An anonymous, never-saved layer has no folder. The dialog's Save to is then empty and Import
+  is disabled until one is chosen; `import_asset()` raises unless it's given `folder`.
 
-**The prim.** Called by the file's stem, made valid (`TfMakeValidIdentifier`) and unique among its
-siblings (`Helmet`, `Helmet1`).
+**The prim.** Called by the file's stem, made valid (`TfMakeValidIdentifier`, keeping a leading
+digit: `2 chairs` is `_2_chairs`) and unique among its siblings (`Helmet`, `Helmet1`).
 - An Xform with `kind = component`, holding the reference.
 - Where it goes depends on how the import was asked for:
   - **File > Import…:** under the selected prim, or at the stage's default prim when nothing or
@@ -119,8 +142,14 @@ the new prim as one `xformOp:transform:importCorrection`:
 - metres into centimetres: ×100
 
 It's an op of its own, so the user's own translate, rotate and scale stay clean, and the
-Attribute Editor shows the correction under a name that says what it is. The import dialog can
-turn it off.
+Attribute Editor shows the correction under a name that says what it is. It's first in
+`xformOpOrder`, the outermost, applied to the file's whole contents. The import dialog can turn it
+off.
+
+The units a file has when it doesn't say: glTF, OBJ and PLY are Y-up in metres, STL is Z-up in
+millimetres (as CAD and 3D printing write it), and a USD file has USD's own fallbacks (Y-up,
+centimetres). A stage that doesn't say is Y-up in centimetres too, as USD has it, so a glTF into a
+fresh stage is scaled ×100.
 
 ## 6. Materials and textures
 
@@ -133,13 +162,45 @@ turn it off.
   | MaterialX | OpenPBR | Renderers with MaterialX: Arnold, Cycles, RTX |
 
 - **Colour spaces.** Base colour and emissive textures are sRGB. Normal, roughness, metallic,
-  occlusion and opacity are raw. The import sets `inputs:sourceColorSpace` on each
-  `UsdUVTexture` where the plugin didn't, and checks the same for MaterialX `colorspace`.
+  occlusion and opacity are raw. *Measured:* the glTF plugin already sets both
+  `inputs:sourceColorSpace` and `colorSpace`, so the import leaves them as they are.
 - **glTF's packed textures** (metallic in B, roughness in G of one image) stay one file, read by
   two channels. That's how both networks already wire them.
 - **OBJ:** `.mtl` maps to a preview surface as far as its few parameters go (`Kd`, `Ks`, `Ns`,
   `d`, `map_Kd`, `map_Bump`). A material the plugin can't map gets a grey preview surface, and
   the import reports it rather than failing.
+- **Emission.** *Checked* in Adobe's source: the glTF and OBJ readers (`gltfImport.cpp`,
+  `objImport.cpp`) put the file's emissive colour, strength included, into OpenPBR's
+  `emission_color`, and set `emission_luminance` to a fixed 1000 nits, for a physical camera.
+  glTF and OBJ have no physical unit for emission, so the 1000 is the reader's, not the file's.
+  OpenPBR's graph multiplies the two. Storm asks for a material's `glslfx` network, then its
+  `mtlx` one, and uses the universal `outputs:surface` only when neither is there, so it draws the
+  OpenPBR network: an emissive glTF (many Sketchfab models are black with an emissive texture)
+  came out bright white. *Measured* on 2026-11-29 with a 25 MB Sketchfab `.glb`.
+
+  The **Emission** option (`Options::emission`, the `Import/emission` setting):
+
+  | Choice | Does | For |
+  |---|---|---|
+  | **As the file shows it**, the default | Every luminance of exactly 1000 becomes 1, so OpenPBR shows what the preview surface network and glTF viewers show | Storm, the web viewer, renderers without a camera exposure |
+  | Physical (1000 nits) | Leaves the reader's 1000 | Physically lit scenes: a 100,000-lux sun and an exposure, where 1 nit is invisible |
+
+  It applies to glTF, GLB and OBJ only (`hasAdobeEmission()`), and only to values of exactly
+  1000. FBX's reader can carry a file's own `emission_luminance` (from an OpenPBR material in
+  Maya), so an FBX's values always stay. The choice is recorded in the provenance (`emission:
+  "file"` or `"physical"`), and the notification says how many were changed. Reference mode
+  can't change the plugin's values, so a referenced emissive glTF is still white in Storm.
+- **Toon outlines.** Many toon models (Sketchfab, VRoid) draw their outlines as an "inverted
+  hull": a slightly bigger copy of each mesh, single-sided (`doubleSided = 0`) and facing inward,
+  which only shows as a rim when back faces are culled. usdcc's viewport draws back faces unless
+  **Cull Backfaces** is on (`Viewport/cullBackfaces`), so the hull covers the model in the outline
+  colour. *Measured* on 2026-11-29 with the same Sketchfab `.glb`. The import is right; turn on
+  Cull Backfaces to see it. Decided 2026-11-30: the viewport's default stays off, so flipped
+  normals stay visible ([VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md)). Path tracers that render
+  single-sided meshes from both sides show the hull in a final render too.
+- **Dropping a network** removes the Material's outputs for it (`outputs:surface` and
+  `outputs:displacement` for the preview surface, `outputs:mtlx:*` for MaterialX) and the
+  Material's children only those outputs lead into. The Material's own inputs stay.
 - **PLY and STL** have no materials. Vertex colours come in as `displayColor`, and the
   import binds no material.
 - **Material names:** `/Helmet/Looks/<name>`, the plugin's own scope if it makes one. They stay
@@ -147,95 +208,153 @@ turn it off.
 
 ## 7. Re-import
 
-The converted layer records where it came from (§4 step 5), so:
+The converted layer records where it came from (§4 step 5): `mesh_import::provenance()` reads it,
+`sourceState()` compares the source's size and modification time (Unchanged, Changed, Missing).
 
-- **Re-import** in the prim's Composition menu and in the Dependencies panel
-  ([COMPOSITION_ARCS.md](COMPOSITION_ARCS.md) §7) converts the source again with the same options,
-  over the same files. The stage's own edits (`over`s on the referenced prims, material
-  bindings, the correction op) stay, because they're in the stage, not in the converted file.
-- **The Dependencies panel** shows an imported file's source in a column of its own, and marks
-  it **changed** when the source's size or modification time differs. It checks the hash only
-  when those two match but the user asks for a re-import anyway.
-- A source that has moved or is missing leaves Re-import disabled, with the path it looked for.
+- **Re-import** is in a reference's or payload's ⋮ menu in the Attribute Editor's Composition
+  section and in the Dependencies panel's menu ([COMPOSITION_ARCS.md](COMPOSITION_ARCS.md) §4,
+  §7), for a file that is a conversion. `mesh_import::reimport()` converts the source again with
+  the materials and emission it was converted with, over the same folder (Replace), off the UI
+  thread; then the layer is reloaded (`reloadConverted()`) and a notification says what came in.
+  The stage's own edits (`over`s on the referenced prims, material bindings, the correction op)
+  stay, because they're in the stage, not in the converted file. It isn't an undo step: it
+  changes files, not the stage.
+- **The Dependencies panel's State** says **source changed** when the source's size or
+  modification time differs. The SHA-256 is recorded, not compared yet.
+- A source that has moved or is missing leaves Re-import disabled, its tooltip saying where it
+  was looked for.
+- *Not checked:* on Windows, replacing a `.usdc` a stage has open may fail, as the file can be
+  in use; the notification then says so. A renamed source writes a file of another name, which
+  the reference doesn't name; the notification warns.
 
 ## 8. Formats
 
 | Format | Reader | State | What's missing |
 |---|---|---|---|
-| glTF, GLB | `usdGltf` (Adobe) | Ships | Draco-compressed meshes: `--draco` in the OpenUSD build, then Draco in Adobe's pack ([ARM64_RELEASES.md](ARM64_RELEASES.md): "Can ship", one OpenUSD rebuild). Many `.glb` files on the web use it, so this comes early (§11 phase 4) |
-| OBJ | `usdObj` (Adobe) | Ships | Check `.mtl` (§6) |
+| glTF, GLB | `usdGltf` (Adobe) | Ships, Draco-compressed meshes included (§8.2) | |
+| OBJ | `usdObj` (Adobe) | Ships | `.mtl` works (§2) |
 | PLY, STL | `usdPly`, `usdStl` (Adobe) | Ship | Nothing: geometry and vertex colours only |
 | SPZ (Gaussian splats) | `usdSpz` (Adobe) | Ships | Out of scope here. It isn't a mesh, but the registry-driven filters list it anyway |
-| Alembic | OpenUSD's `usdAbc` | Can ship: `--alembic` without HDF5, BSD, the same rebuild as Draco | Alembic is usually referenced live, not converted: it's often big and animated. Its default mode is **Reference**. Converting stays possible |
-| FBX | **ufbx** (MIT, one C file) behind `usdcc_fbx`, a file format plugin of usdcc's own | Later (§11 phase 5) | All of it. §8.1 |
+| Alembic | OpenUSD's `usdAbc` | Ships: OpenUSD has been built with `--alembic` (Ogawa only) since PR #65 | Alembic is usually referenced live, not converted: it's often big and animated. Its default mode is **Reference** (`suggestedMode()`), whatever Settings > Import says. Converting stays possible, animation included |
+| FBX | **ufbx** v0.23.1 in `usdccFbx`, a file format plugin of usdcc's own (§8.1) | Ships | Skinning, blend shapes, animation, cameras and lights |
 | Others (DAE, 3DS, …) | — | Not planned | Assimp could read them, but it would be a second, weaker reader for glTF and OBJ too. Only worth it if someone asks for one of them |
 
 ### 8.1 FBX through ufbx
 
 FBX is the format most often asked for, and `usdfbx` can't ship because it links Autodesk's SDK
-statically. ufbx reads FBX itself, with no SDK, including materials, embedded textures, skinning,
-blend shapes and animation. A plugin of usdcc's own:
+statically. ufbx reads FBX itself, with no SDK. `src/plugins/fbx/` is a usdcc plugin with only a
+`usd/` part, as the remote asset protocols are (`usdcc_add_file_format()` in
+`cmake/modules/UsdccPlugin.cmake`; the `FBX` build feature, `USDCC_BUILD_FBX`, on by default):
 
-- registers `fbx` as an `SdfFileFormat`, read-only, like Adobe's plugins
-- writes meshes (with normals, UVs, vertex colours and subsets), the transform hierarchy, and
-  materials as `UsdPreviewSurface`, following FBX's Phong/Lambert/PBR properties as Blender's
-  importer does
-- adds skinning and animation later, as `UsdSkel`. They're the hard part, and static meshes
-  cover most uses
-- builds on all four platforms, MIT, and ships in the standard package
+- **`UsdccFbxFileFormat`** registers `fbx` as an `SdfFileFormat`, read-only; written out, a layer
+  prints as `.usda`. ufbx (`external/ufbx`, v0.23.1, commit `26a482a`, MIT or public domain, its
+  licence in the plugin's `licenses/ufbx/`) is compiled into it, as C++.
+- **What it writes** (`fbx_reader.cpp`): a root Xform named after the file (the default prim,
+  `kind = component`), the node hierarchy as Xforms with `xformOp:transform`, each mesh with its
+  face-varying normals, UV sets (`st`, `st1`, ...) and vertex colours (`displayColor`), and a
+  GeomSubset per material. Materials are `UsdPreviewSurface` from ufbx's PBR view of FBX's
+  Phong, Lambert and PBR properties: base colour, metallic, roughness, emission, opacity and
+  the normal map, each a value or a `UsdUVTexture`.
+- **Axes and units:** ufbx turns the file into Y-up, right-handed, in the geometry and
+  transforms (`UFBX_SPACE_CONVERSION_MODIFY_GEOMETRY`), and the file's units are
+  `metersPerUnit`. The import's correction (§5) then only has to turn Y-up into the stage's.
+- **Textures:** a file beside the FBX or where it says, by absolute path; an embedded one as
+  `<file>.fbx[<name>]`, which **`UsdccFbxPackageResolver`**, an `ArPackageResolver` in the same
+  plugin, serves from the FBX (read once per file and kept while it's unchanged). A conversion
+  writes both out (§4).
+- **Not yet:** skinning and blend shapes (`UsdSkel`), animation, cameras and lights. Static
+  meshes cover most uses.
+- **Measured** on `test_data/formats/two_materials.fbx`, an ASCII FBX that `make_fbx_cube.py`
+  writes: Z-up in centimetres, a node moved 50 cm up, two Phong materials on three faces each,
+  one texture beside the file and one embedded. It reads as Y-up, `metersPerUnit = 0.01`, the
+  move along +Y, two subsets, and both textures resolve. *Not tried:* a binary FBX from Maya,
+  3ds Max or Blender.
 
-It's a plugin, so referencing an `.fbx` live works as it does for glTF, and the converter in §4
-needs no change.
+### 8.2 Draco
+
+*Checked* in Adobe's source: `USD_FILEFORMATS_ENABLE_DRACO=ON` didn't decode anything. A fetched
+tinygltf is a static library with the implementation in it, so the plugin's own `tinygltf.cpp`
+isn't compiled, and `TINYGLTF_ENABLE_DRACO`, set only on `usdGltf`, never reaches the code that
+parses: `KHR_draco_mesh_compression` was silently ignored and the mesh's points read as zeros.
+`deps/usd-plugins/patches/adobe-fileformats-draco.patch` gives the tinygltf target the define and
+Draco. With it the pack is built with `-DUSD_FILEFORMATS_ENABLE_DRACO=ON -Ddraco_ROOT={usd}`, on
+OpenUSD's own `libdraco` (not a copy: [USD_PLUGINS.md](USD_PLUGINS.md) §2), and
+`test_data/formats/draco_cube.glb`, which `make_draco_cube.py` writes with OpenUSD's
+`draco_encoder`, is in the pack's check. *Measured* on macOS arm64; CI builds the pack again
+for every platform, as the pin changed.
 
 ## 9. Asking for it
 
-- **File > Import…** opens a file dialog filtered by the registry (§1), then the options dialog:
+- **File > Import…** (`mesh_import::importInteractively()`), enabled when a stage is current,
+  opens the asset picker filtered by the registry (§1), then the options dialog:
 
   ```
-  Import "Helmet.glb"
-    Into        /World                          (the parent, §5)
-    Mode        (•) Import (convert)  ( ) Reference
-    Save to     ./imported/Helmet/              [📂]
+  Import Helmet.glb into /World
+    Mode        (•) Import (convert)  ( ) Reference the file
+    Save to     [/show/shot/imported/Helmet          ][…]
     Materials   [Both ▾]
-    Fix units and axis  [☑]   (Y-up, 1 m → Z-up, 1 cm)
-                                  [Import]  [Cancel]
+    Emission    (•) As the file shows it  ( ) Physical (1000 nits)
+                [☑] Fix units and axis, to the stage's Z-up, 1 cm
+                [ ] As a payload, which can be unloaded
+                                  [Cancel]  [Import]
   ```
 
-  Several files at once share one dialog, with one "Save to" folder per file.
-- **Settings > Import:** the default mode, the folder name, the materials option, and the
-  units/axis fix. A studio config can set and lock each one.
+  Emission shows for glTF, GLB and OBJ only (§6). A USD file has only Reference, and an Alembic
+  file starts on it. When Save to holds files already, it asks **Keep Both**, **Replace** or
+  **Cancel**.
+- **Several files at once:** the picker takes several (`pickAssets()`, Shift and Ctrl/Cmd in its
+  list). One dialog for all of them ("Import 3 files into /World"), its Save each in naming the
+  folder each gets a folder of its own in; USD files among them are referenced. They're
+  converted one after another on one worker thread, then placed as one undo step ("Import 3
+  Files", `placeAll()`), selected, with one notification; a file that fails is listed in it,
+  and the others still go in.
+- **Settings > Import:** `Import/mode`, `Import/folderName`, `Import/materials`,
+  `Import/emission` and `Import/fixUnits` ([SETTINGS.md](SETTINGS.md) §4). A studio config can set and lock each one.
 - **Drops** use the settings' defaults without a dialog ([FILE_DROP.md](FILE_DROP.md)).
 - **File > Open Stage** lists the formats too. It opens a `.glb` as a stage through the plugin,
   read-only in effect: saving would need writing glTF, which is the export's job, not this one's.
-- **A notification** after each import says what came in (meshes, materials, textures, the
-  correction it applied) and any warnings, through [NOTIFICATIONS.md](NOTIFICATIONS.md).
+- **The Composition section's +** (Add Reference, Add Payload) lists the formats too, and adds
+  the file through its plugin, as Reference mode does.
+- **A notification** after each import says what came in ("textured_cube.glb →
+  /World/textured_cube: 3 textures, Y-up, 1 m → Z-up, 1 cm") and any warnings, and the new prim
+  is selected.
 
 ## 10. Scripting and MCP
 
 ```python
-import usdcc
-prim = usdcc.import_asset("Helmet.glb", parent="/World", mode="convert",
-                          materials="both", fix_units=True, folder=None)
+import usdcc.usd
+result = usdcc.usd.import_asset("Helmet.glb", "/World", mode="convert", materials="both",
+                                emission="file", fix_units=True, payload=False, folder=None, existing="keep_both")
+result["prim"]        # "/World/Helmet"; also asset_path, layer, textures, correction,
+                      # emission_scaled, warnings
 ```
 
-`usdcc.import_asset()` returns the new prim's path, raises on failure with the reason, and is
-one undo step, the same code path as the dialog. The MCP server ([MCP.md](MCP.md)) exposes it as
-`import_asset`, so an agent can bring in a file and then check what came in.
+`usdcc.usd.import_asset()` raises `ValueError` with the reason when it can't, and is one undo
+step, the same code path as the dialog (`UndoManager.import_asset` in the app module). Without
+`parent` it goes where File > Import... would; the options left out come from Settings > Import.
+It converts on the calling thread. An Alembic file is referenced unless `mode` says otherwise.
+*Not built:* the MCP tool `import_asset`, which waits for the MCP server ([MCP.md](MCP.md) §5.4);
+it will call this.
 
 ## 11. Phases
 
 | Phase | Work | Tests |
 |---|---|---|
-| **0. Spike** | Import `test_data/formats/*` and a textured, PBR `.glb` by hand. Record what the plugins write for `upAxis`, `metersPerUnit` and `defaultPrim`, how `.glb` textures' asset paths look, and what OBJ's `.mtl` gives. Update §2 and §6 with the answers | None: a note in this file |
-| **1. The registry's formats everywhere** | `usdcc::usd::fileFormatFilters()` from `SdfFileFormat::FindAllFileFormatExtensions()`, used by Open Stage, the asset field and the asset picker. Reference (live) mode through the Composition section's + | The filters list the pack's extensions; a `.glb` opens as a stage and as a reference |
-| **2. Import (convert)** | §4 and §5: `usdcc::usd::importAsset()` in `usdcc_usd`, off the UI thread; File > Import… with the options dialog; Settings > Import; the notification; `usdcc.import_asset()` | Each test file converts; textures are files with relative paths; the correction op for Y-up into Z-up and for metres into centimetres; Replace / Keep Both; a failure leaves no files and no edit; undo and redo |
-| **3. Re-import** | §7: the provenance in `customLayerData`, Re-import in the Composition menu and the Dependencies panel, the "changed" state | The stage's overs survive a re-import; a changed source shows; a missing one disables it |
-| **4. Draco and Alembic** | `--draco --alembic` in `deps/usd.json`, the pack rebuilt with Draco | A Draco `.glb` imports; an `.abc` references live |
-| **5. FBX** | §8.1: `usdcc_fbx` with ufbx, static meshes and materials first | An FBX with two materials and an embedded texture converts like a `.glb` |
+| **0. Spike** *(done)* | Import `test_data/formats/*` and a textured, PBR `.glb` by hand. Record what the plugins write for `upAxis`, `metersPerUnit` and `defaultPrim`, how `.glb` textures' asset paths look, and what OBJ's `.mtl` gives. Update §2 and §6 with the answers | None: §2's table |
+| **1. The registry's formats everywhere** *(done)* | `mesh_import::fileFilters()` from `SdfFileFormat::FindAllFileFormatExtensions()` (`mesh_import.h`), used by Open Stage and the Composition section's + (Reference mode) | `mesh_import_filters_come_from_the_registry` |
+| **2. Import (convert)** *(done, but MCP)* | §4 and §5: `mesh_import::convert()` (`mesh_import.h`) and `importAsset()`/`place()` (`mesh_import_actions.h`), both in `usdcc_usd_ui`; File > Import… with the options dialog; Settings > Import; the notification; `usdcc.usd.import_asset()` | `mesh_import_test.cpp` (usdcc_tests): the `.glb` and the `.obj` convert with their textures, relative paths that resolve, the material options, Keep Both / Replace / Fail, nothing left after a failure, the correction, the prim, one undo step and redo. `mesh_import_python_test.cpp` (usdcc_python_tests): `import_asset()` into a Z-up centimetre stage, Reference mode, the errors |
+| **2b. Several files** *(done)* | §9: `pickAssets()` and `AssetPickerOptions::multiple`, the dialog for several, `placeAll()` | `mesh_import_several_files` (one undo step, a failure among them); `asset_picker_several_files` (usdcc_ui_tests) |
+| **3. Re-import** *(done)* | §7: `provenance()`, `sourceState()`, `reimport()`, `reloadConverted()`; Re-import in the arc's ⋮ menu and the Dependencies panel; "source changed" | `mesh_import_reimport`: a changed source seen, converted again over the same file, the stage shows it, its own edit stays, a missing source refused |
+| **4. Draco and Alembic** *(done)* | §8.2: Draco on in Adobe's pin with the patch; OpenUSD already had `--draco --alembic`. Alembic referenced by default (`suggestedMode()`) | `mesh_import_draco_and_alembic`: the Draco cube decodes (skipped with a line where the plugin can't); an animated `.abc` converts with its animation |
+| **5. FBX** *(done, static meshes)* | §8.1: `usdccFbx` with ufbx | `mesh_import_fbx`: axes, units, the node's move, UVs and normals, a subset per material, both textures written out |
 
-The test files: what's in `test_data/formats/`, plus a small textured PBR `.glb` made for these
-tests (a cube with base colour, normal and metallic-roughness maps), so no sample asset's licence
-needs reading.
+The test files, all made for these tests, so no sample asset's licence needs reading:
+`textured_cube.glb` and `checker.png` (`make_textured_cube.py`), `textured_triangle.obj` with its
+`.mtl`, `draco_cube.glb` (`make_draco_cube.py`), `animated_cube.abc` (`make_animated_cube.py`) and
+`two_materials.fbx` (`make_fbx_cube.py`), beside the pack check's triangles.
+
+Asset fields (a texture's file, say) list every file already, so they needed nothing. Not built:
+the MCP tool (§10).
 
 ## 12. Open questions
 
@@ -247,5 +366,8 @@ needs reading.
    only when asked), and leave `instanceable` to the user.
 3. **Texture formats:** keep the source's (PNG, JPEG, KTX2), or convert KTX2, which Storm can't
    read? Recommended: **keep them**, and warn about KTX2 until Storm reads it.
-4. **Exporting** to glTF is the other direction. [STAGE_WEB_VIEWER.md](STAGE_WEB_VIEWER.md)
+4. **Copy into stage,** a third mode with no `.usdc`: the meshes and materials copied into the
+   edit target, the textures still written out. Planned with the other copy tools in
+   [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) (phase 3).
+5. **Exporting** to glTF is the other direction. [STAGE_WEB_VIEWER.md](STAGE_WEB_VIEWER.md)
    already exports through the same plugin. A File > Export… for one prim is a plan of its own.

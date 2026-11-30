@@ -50,6 +50,8 @@ struct AssetPickerOptions {
     // server the file goes to the first server of the stack that isn't read-only, which the
     // dialog names. A name without an extension gets the filter's first.
     bool save = false;
+    // Several files may be chosen at once (pickAssets()): Shift and Ctrl/Cmd in the list.
+    bool multiple = false;
 };
 
 // ---- Favourites (§3.1): folders, the user's own, in usdcc.ini ------------------------------
@@ -85,6 +87,9 @@ USDCC_USD_UI_API bool assetPickerAvailable();
 // the user asked for that and it's possible; else a file's absolute path or a server's
 // logical path. Empty when cancelled.
 USDCC_USD_UI_API QString pickAsset(QWidget* parent, const AssetPickerOptions& options);
+// pickAsset() with AssetPickerOptions::multiple: every file chosen, in the list's order, each
+// as it should be written. Empty when cancelled.
+USDCC_USD_UI_API QStringList pickAssets(QWidget* parent, AssetPickerOptions options);
 // pickAsset() for a file to save to (AssetPickerOptions::save): a path on disk or a server's
 // logical path, asked about first when it exists. The system's save dialog when nothing can
 // be browsed. Empty when cancelled.
@@ -104,6 +109,9 @@ public:
     QString chosenFile() const { return m_chosen; }
     // As it should be written (see pickAsset()).
     QString result() const;
+    // With AssetPickerOptions::multiple, each file chosen as it should be written; else
+    // result() alone. Empty until accepted.
+    QStringList results() const;
 
     // The folder shown: a path on disk, "" for this PC's drives, a server's folder
     // ("webdav://studio/chars/"), or a scheme's roots ("webdav://").
@@ -161,6 +169,7 @@ private:
     AssetPickerOptions m_options;
     QString m_location;
     QString m_chosen;
+    QStringList m_chosenMany;  // AssetPickerOptions::multiple, when more than one was chosen
     bool m_listing = false;
     int m_generation = 0;
     std::shared_ptr<usdcc::assets::Cancel> m_cancel;

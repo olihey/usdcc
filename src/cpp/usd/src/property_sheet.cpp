@@ -11,6 +11,8 @@
 #include "usdcc/usd/composition_arcs.h"
 #include "usdcc/usd/applied_schemas.h"
 #include "usdcc/usd/apply_schema_ui.h"
+#include "usdcc/usd/mesh_import.h"
+#include "usdcc/usd/mesh_import_actions.h"
 #include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/properties/connected_inputs_editor.h"
 #include "usdcc/usd/properties/relationship_targets_editor.h"
@@ -1100,6 +1102,19 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
             prims->setEnabled(!arc.missing && !arc.resolving);
             QAction* reveal = menu->addAction(tr("Reveal in Explorer"), this, [resolved]() { revealFile(resolved); });
             reveal->setEnabled(!arc.missing && !arc.resolving && QFileInfo::exists(resolved));
+            // A file File > Import converted (docs/MESH_IMPORT.md §7).
+            if (!arc.missing && !arc.resolving) {
+                const mesh_import::Provenance from = mesh_import::provenanceOf(arc.resolvedPath);
+                if (from.imported) {
+                    menu->addSeparator();
+                    const std::string layerPath = arc.resolvedPath;
+                    QAction* again = menu->addAction(tr("Re-import"), this, [this, layerPath]() {
+                        mesh_import::reimportInteractively(layerPath, this);
+                    });
+                    again->setToolTip(mesh_import::reimportTip(from));
+                    again->setEnabled(mesh_import::sourceState(from) != mesh_import::SourceState::Missing);
+                }
+            }
             if (arc.missing) {
                 open->setToolTip(tr("The file can't be found"));
                 show->setToolTip(tr("The file can't be found"));
@@ -1341,7 +1356,8 @@ void PropertySheet::addArcInteractively(int typeValue) {
         // anchored inside it).
         AssetPickerOptions options;
         options.title = tr("Add %1").arg(typeName);
-        options.filters = {tr("USD Files (*.usd *.usda *.usdc *.usdz)")};
+        // A .glb or .obj too, referenced through its plugin (docs/MESH_IMPORT.md §3).
+        options.filters = mesh_import::fileFilters();
         const std::string identifier = layer && !layer->IsAnonymous() ? layer->GetIdentifier() : std::string();
         options.start = isLocalAssetPath(identifier) ? properties::layerFileFolder(layer)
                                                      : QString::fromStdString(identifier);

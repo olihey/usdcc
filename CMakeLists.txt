@@ -317,6 +317,9 @@ usdcc_feature(WEBDAV LABEL "WebDAV assets" DEFAULT ON
 usdcc_feature(S3 LABEL "S3 assets" DEFAULT ON
     DOC "Stages and assets from S3 buckets (docs/S3_RESOLVER.md)"
     PLUGINS org.usdcc.s3-assets FOLDERS s3)
+usdcc_feature(FBX LABEL "FBX files" DEFAULT ON
+    DOC "Reading .fbx files with ufbx, for File > Import (docs/MESH_IMPORT.md)"
+    PLUGINS org.usdcc.fbx FOLDERS fbx)
 usdcc_feature(PHYSICS_JOLT LABEL "Jolt Physics" DEFAULT ON
     DOC "Rigid body simulation with Jolt (docs/PHYSICS.md)"
     PLUGINS org.usdcc.physics-jolt FOLDERS physics_jolt)
@@ -383,6 +386,11 @@ if(USDCC_BUILD_WEBDAV)
 endif()
 if(USDCC_BUILD_S3)
     add_subdirectory(src/plugins/s3)
+endif()
+# FBX files (docs/MESH_IMPORT.md §8.1): a usdcc plugin with only a usd/ part, a file format
+# with ufbx compiled in.
+if(USDCC_BUILD_FBX)
+    add_subdirectory(src/plugins/fbx)
 endif()
 # Viewport Broadcast: a viewport on a web page, through a room of usdcc_peers
 # (docs/VIEWPORT_BROADCAST.md). Bundled and enabled, like Jolt Physics.
