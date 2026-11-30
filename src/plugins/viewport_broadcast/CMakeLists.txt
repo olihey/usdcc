@@ -30,6 +30,12 @@ add_custom_command(TARGET viewport_broadcast POST_BUILD
     # The app's theme as CSS, which every page usdcc serves shares (docs/RENDER_NODE.md §4.5).
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/src/cpp/ui/resources/theme/usdcc.css"
             "${_folder}/web/usdcc.css"
+    # libsodium.js, for the page's encryption through a relay (VIEWPORT_BROADCAST.md §11.8),
+    # and its licence in the plugin's folder, as Jolt's is in physics_jolt's.
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libsodium.js/sodium.js"
+            "${_folder}/web/sodium.js"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libsodium.js/LICENSE"
+            "${_folder}/licenses/libsodium.js/LICENSE"
     VERBATIM)
 if(TARGET usdcc)
     # Where PluginManager::shippedFolder() looks, so a build loads it as a deployed app does.

@@ -132,6 +132,7 @@ void BroadcastPanel::setBroadcast(Broadcast* broadcast) {
     if (broadcast) {
         m_connections.append(connect(broadcast, &Broadcast::watchersChanged, this, &BroadcastPanel::updateWatchers));
         m_connections.append(connect(broadcast, &Broadcast::navigatorChanged, this, &BroadcastPanel::updateWatchers));
+        m_connections.append(connect(broadcast, &Broadcast::linkChanged, this, &BroadcastPanel::updateState));
         m_connections.append(connect(broadcast, &Broadcast::stopped, this, [this](const QString& reason) {
             setBroadcast(nullptr);
             m_status->setText(reason.isEmpty() ? tr("The broadcast ended.") : tr("The broadcast ended: %1").arg(reason));
@@ -218,7 +219,10 @@ void BroadcastPanel::updateState() {
         const int watchers = m_watchers->count();
         m_status->setText(watchers == 0 ? tr("Broadcasting %1. Nobody is watching yet.").arg(title)
                                         : tr("Broadcasting %1 to %n watcher(s).", nullptr, watchers).arg(title));
-        m_link->setText(m_broadcast->link().toString());
+        const QUrl link = m_broadcast->link();
+        m_link->setText(link.toString());
+        // Through a relay, the link comes once the relay has the room.
+        m_link->setPlaceholderText(link.isEmpty() ? tr("Waiting for the relay…") : QString());
     } else {
         if (!m_broadcast && m_status->text().isEmpty()) {
             m_status->setText(tr("Not broadcasting. Choose a viewport or a Render View and Start, or use Broadcast "
@@ -228,7 +232,7 @@ void BroadcastPanel::updateState() {
     }
     m_source->setEnabled(!live);
     m_start->setEnabled(!live && m_source->count() > 0);
-    m_copy->setEnabled(live);
+    m_copy->setEnabled(live && !m_broadcast->link().isEmpty());
     m_stop->setEnabled(live);
     m_remove->setEnabled(live && m_watchers->currentItem());
     m_allow->setEnabled(live && m_watchers->currentItem() &&

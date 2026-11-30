@@ -73,6 +73,11 @@ Broadcast* Broadcast::start(usdcc::peers::Peers* peers, FrameSource* source, con
         if (!host.allowedOrigins.contains(origin)) host.allowedOrigins.append(origin);
     }
     host.limits.maxGuests = options.maxGuests;
+    if (options.relay.isValid()) {
+        // Phase 4b: watchers anywhere, through the relay, which serves the page.
+        host.relay = options.relay;
+        host.relayToken = options.relayToken;
+    }
     Room* room = peers->host(host, error);
     if (!room) return nullptr;
 
@@ -103,6 +108,8 @@ Broadcast* Broadcast::start(usdcc::peers::Peers* peers, FrameSource* source, con
         connect(nav, &Channel::received, broadcast, &Broadcast::onNav);
     }
 
+    connect(room, &Room::relayReady, broadcast, &Broadcast::linkChanged);
+    connect(room, &Room::relayFailed, broadcast, &Broadcast::relayFailed);
     connect(room, &Room::peerJoined, broadcast, [broadcast](const Peer& peer) {
         if (!isWatcher(peer)) return;
         qCInfo(lcBroadcast).noquote() << peer.name << "is watching";
@@ -147,9 +154,12 @@ Broadcast::~Broadcast() {
 
 usdcc::peers::Room* Broadcast::room() const { return m_room; }
 
-QUrl Broadcast::localLink() const { return m_room ? m_room->guestLink() : QUrl(); }
+QUrl Broadcast::localLink() const { return m_room && !m_room->isRelayed() ? m_room->guestLink() : QUrl(); }
+
+bool Broadcast::isRelayed() const { return m_room && m_room->isRelayed(); }
 
 QUrl Broadcast::link() const {
+    if (isRelayed()) return m_room->guestLink();  // The relay's page, once it has the room
     const QUrl local = localLink();
     const QUrl& address = m_options.publicAddress;
     if (local.isEmpty() || !address.isValid() || address.host().isEmpty()) return local;

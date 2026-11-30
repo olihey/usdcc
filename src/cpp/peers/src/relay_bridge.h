@@ -12,6 +12,11 @@
 // a home connection doesn't upload it once per member. A member's own messages keep their
 // order: what waits to go as one copy is sent before anything else for that member.
 //
+// A room that takes guests gives the bridge its page (setPageFiles()): the bridge sends
+// the files to the relay each time it has the room, and the relay serves them at
+// <relay>/r/<id>/. A page's WebSocket comes with its origin, which the bridge's loopback
+// connection carries on, so the room knows it for a page (PEERS_PROTOCOL.md §11).
+//
 // If the connection to the relay is lost, the members' loopback connections end (they
 // reconnect through the relay and catch up, PEERS_PROTOCOL.md §6), and the bridge connects
 // again, asking for the same room id.
@@ -22,6 +27,8 @@
 #include <QObject>
 #include <QString>
 #include <QUrl>
+
+#include <functional>
 
 class QTimer;
 class QWebSocket;
@@ -42,6 +49,14 @@ public:
     QString roomId() const { return m_roomId; }
     // <relay>/r/<room id>: where members connect.
     QString roomUrl() const;
+    // http(s)://<relay>/r/<room id>/: where the relay serves the guests' page.
+    QUrl pageUrl() const;
+    // The relay's origin as a page served by it has it: "https://relay.example".
+    static QString originOf(const QUrl& relay);
+    // The guests' page, as (plain file name, bytes), "index.html" among them; read each
+    // time the relay has the room. Unset: the relay serves no page.
+    using PageFiles = QList<QPair<QString, QByteArray>>;
+    void setPageFiles(std::function<PageFiles()> files) { m_pageFiles = std::move(files); }
     // The relay has the room now: given an id, and not lost since.
     bool isReady() const { return m_onRelay && !m_roomId.isEmpty(); }
 
@@ -70,7 +85,8 @@ private:
     void onRelayData(const QByteArray& data);
     void onRelayText(const QString& text);
     void onRelayLost();
-    void openMember(quint32 id);
+    void openMember(quint32 id, const QString& origin);
+    void sendPage();
     void closeMember(quint32 id, int code, const QString& reason);
     void fromRoom(quint32 id, const QByteArray& data);
     void flush();
@@ -91,6 +107,7 @@ private:
     int m_retries = 0;
     bool m_stopped = false;
     QTimer* m_retry = nullptr;
+    std::function<PageFiles()> m_pageFiles;
     qint64 m_bytesSent = 0;
     qint64 m_copiesSaved = 0;
 };

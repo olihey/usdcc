@@ -82,6 +82,11 @@ public:
         // reverse proxy pointed at the port ("https://watch.example.com/", a path allowed).
         // The link uses it, and its origin may connect. Empty: the link is this machine's.
         QUrl publicAddress;
+        // Through the Peers relay (phase 4b): its base URL (wss://relay.example) and token. The
+        // relay serves the page, and the page encrypts, so the relay sees sizes only. Wins over
+        // publicAddress; the link waits for the relay (linkChanged()).
+        QUrl relay;
+        QString relayToken;
         int maxGuests = 8;
         int maxWidth = 1920;  // Wider pictures are scaled down
         int movingQuality = 60;
@@ -97,10 +102,13 @@ public:
 
     usdcc::peers::Room* room() const;
     FrameSource* source() const { return m_source; }
-    // The web link for watchers: the public address when there is one, else
-    // http://<address>:<port>/; and #s=<guests' secret>.
+    // The web link for watchers: the relay's page when through one (empty until the relay
+    // has the room), else the public address when there is one, else
+    // http://<address>:<port>/; and #s=<guests' secret> (and &k=<host's fingerprint> on a relay).
     QUrl link() const;
-    // The link on this machine's own address, whether or not there is a public one.
+    bool isRelayed() const;
+    // The link on this machine's own address, whether or not there is a public one. Empty
+    // through a relay: there the page has to come from the relay, to encrypt.
     QUrl localLink() const;
     QList<usdcc::peers::Peer> watchers() const;
     bool isLive() const;
@@ -130,6 +138,10 @@ public:
 
 Q_SIGNALS:
     void watchersChanged();
+    // link() changed: the relay has the room, or has it again.
+    void linkChanged();
+    // The relay can't be reached or turned the host down; the room keeps trying.
+    void relayFailed(const QString& reason);
     void watcherJoined(const usdcc::peers::Peer& watcher);
     // A watcher asks to navigate; the host answers with allowNavigating() or denyNavigating().
     void navigateAsked(const usdcc::peers::Peer& watcher);

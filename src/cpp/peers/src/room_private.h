@@ -38,6 +38,7 @@ struct Member {
     bool browser = false;    // Came with an Origin: a page, so at most a guest
     bool encrypted = false;  // Did the handshake: everything after it is sealed
     bool roomKey = false;    // Has the room key: messages to everyone come under it
+    bool guestKey = false;   // An encrypted guest: messages to every guest come under the guests' key
     Sealer tx;
     Sealer rx;
     QByteArray memberEph;
@@ -84,6 +85,10 @@ struct Room::Impl {
     bool closing = false;
     quint32 roomEpoch = 0;
     QByteArray roomKey;
+    // The guests' own room key (PEERS_PROTOCOL.md §3): for encrypted guests, who mustn't
+    // open what the room key seals for peers only.
+    quint32 guestEpoch = 0;
+    QByteArray guestKey;
     struct HistoryEntry {
         qint64 seq;
         QByteArray frame;
@@ -115,6 +120,7 @@ struct Room::Impl {
     void goAway(Member* member);
     void leave(Member* member, const QString& reason);
     void rotateRoomKey();
+    void rotateGuestKey();
     void setState(StateMap* map, const QString& key, const QJsonValue& value, const Peer& by, Member* sender);
     void setPeerState(PeerState* state, const Peer& peer, const QJsonValue& value, const Member* sender);
     void forgetPeerState(const PeerId& id);
