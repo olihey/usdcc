@@ -157,6 +157,7 @@ QJsonObject specToJson(const ResolvedSpec& spec) {
                        {"pixelAspect", double(spec.pixelAspect)},
                        {"products", products},
                        {"purposes", purposes},
+                       {"display", displayToJson(spec.display)},
                        {"options", options}};
 }
 
@@ -184,6 +185,7 @@ ResolvedSpec specFromJson(const QJsonObject& json) {
         spec.products.push_back(std::move(product));
     }
     for (const QJsonValue& purpose : json["purposes"].toArray()) spec.includedPurposes.emplace_back(s(purpose.toString()));
+    spec.display = displayFromJson(json["display"].toObject());
     const QJsonObject o = json["options"].toObject();
     JobOptions& options = spec.options;
     options.renderer = s(o["renderer"].toString());

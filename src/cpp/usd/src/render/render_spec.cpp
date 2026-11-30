@@ -8,6 +8,7 @@
 #include <pxr/usd/usd/primRange.h>
 #include <pxr/usd/usdGeom/camera.h>
 #include <pxr/usd/usdGeom/scope.h>
+#include <pxr/usd/usdGeom/tokens.h>
 #include <pxr/usd/usdRender/product.h>
 #include <pxr/usd/usdRender/settings.h>
 #include <pxr/usd/usdRender/spec.h>
@@ -248,6 +249,7 @@ ResolvedSpec resolveRenderSpec(const UsdStagePtr& stage, const SdfPath& settings
 
     for (const auto& [key, value] : computed.namespacedSettings) spec.namespaced[key] = value;
     for (const TfToken& purpose : computed.includedPurposes) spec.includedPurposes.push_back(purpose);
+    spec.displayOverrides = readDisplayOverrides(settings.GetPrim());
 
     const bool settingsResolution = settings.GetResolutionAttr().HasAuthoredValue();
     GfVec2i settingsRes(0);
@@ -380,8 +382,12 @@ bool setJobOption(const UsdPrim& settings, const char* attribute, const VtValue&
     const std::string key(attribute);
     if (key == jobattr::renderer || key == jobattr::output) {
         type = SdfValueTypeNames->String;
-    } else if (key == jobattr::format) {
+    } else if (key == jobattr::format || key == displayattr::shading || key == displayattr::complexity) {
         type = SdfValueTypeNames->Token;
+    } else if (key == displayattr::colorView) {
+        type = SdfValueTypeNames->String;
+    } else if (key.rfind("usdcc:render:display:", 0) == 0) {
+        type = SdfValueTypeNames->Bool;
     } else if (key == jobattr::tiles) {
         type = SdfValueTypeNames->Int2;
     } else {
@@ -393,6 +399,102 @@ bool setJobOption(const UsdPrim& settings, const char* attribute, const VtValue&
     if (converted.IsEmpty()) return false;
     if (!attr) attr = settings.CreateAttribute(name, type, /*custom=*/true);
     return attr && attr.Set(converted);
+}
+
+namespace {
+
+// RenderDisplay's on/off options: its JSON name, the field, the override, the attribute.
+struct DisplaySwitch {
+    const char* name;
+    bool RenderDisplay::*field;
+    std::optional<bool> RenderDisplayOverrides::*override;
+    const char* attribute;
+};
+constexpr DisplaySwitch kDisplaySwitches[] = {
+    {"sceneMaterials", &RenderDisplay::sceneMaterials, &RenderDisplayOverrides::sceneMaterials, displayattr::sceneMaterials},
+    {"cullBackfaces", &RenderDisplay::cullBackfaces, &RenderDisplayOverrides::cullBackfaces, displayattr::cullBackfaces},
+    {"sceneLights", &RenderDisplay::sceneLights, &RenderDisplayOverrides::sceneLights, displayattr::sceneLights},
+    {"cameraLight", &RenderDisplay::cameraLight, &RenderDisplayOverrides::cameraLight, displayattr::cameraLight},
+    {"domeLight", &RenderDisplay::domeLight, &RenderDisplayOverrides::domeLight, displayattr::domeLight},
+    {"domeLightTextures", &RenderDisplay::domeLightTextures, &RenderDisplayOverrides::domeLightTextures,
+     displayattr::domeLightTextures},
+};
+
+bool knownShading(const std::string& s) {
+    return s == "smooth" || s == "flat" || s == "wireframeOnShaded" || s == "wireframe" || s == "hiddenLine";
+}
+bool knownComplexity(const std::string& s) { return s == "low" || s == "medium" || s == "high" || s == "veryHigh"; }
+
+}  // namespace
+
+RenderDisplay RenderDisplayOverrides::applyTo(RenderDisplay base) const {
+    if (shading) base.shading = *shading;
+    if (complexity) base.complexity = *complexity;
+    for (const DisplaySwitch& s : kDisplaySwitches) {
+        if (this->*s.override) base.*s.field = *(this->*s.override);
+    }
+    if (colorView) base.colorView = *colorView;
+    if (purposes) {
+        const auto has = [this](const TfToken& p) { return std::find(purposes->begin(), purposes->end(), p) != purposes->end(); };
+        base.showGuides = has(UsdGeomTokens->guide);
+        base.showProxy = has(UsdGeomTokens->proxy);
+        base.showRender = has(UsdGeomTokens->render);
+    }
+    return base;
+}
+
+RenderDisplayOverrides readDisplayOverrides(const UsdPrim& settings) {
+    RenderDisplayOverrides o;
+    if (!settings) return o;
+    if (auto v = authored<TfToken>(settings, displayattr::shading); v && knownShading(v->GetString())) o.shading = v->GetString();
+    if (auto v = authored<TfToken>(settings, displayattr::complexity); v && knownComplexity(v->GetString())) {
+        o.complexity = v->GetString();
+    }
+    for (const DisplaySwitch& s : kDisplaySwitches) o.*s.override = authored<bool>(settings, s.attribute);
+    o.colorView = authored<std::string>(settings, displayattr::colorView);
+    const UsdRenderSettings prim(settings);
+    VtArray<TfToken> purposes;
+    if (prim && prim.GetIncludedPurposesAttr().HasAuthoredValue() && prim.GetIncludedPurposesAttr().Get(&purposes)) {
+        o.purposes = std::vector<TfToken>(purposes.begin(), purposes.end());
+    }
+    return o;
+}
+
+std::vector<TfToken> displayPurposes(const RenderDisplay& display) {
+    std::vector<TfToken> purposes{UsdGeomTokens->default_};
+    if (display.showGuides) purposes.push_back(UsdGeomTokens->guide);
+    if (display.showProxy) purposes.push_back(UsdGeomTokens->proxy);
+    if (display.showRender) purposes.push_back(UsdGeomTokens->render);
+    return purposes;
+}
+
+QJsonObject displayToJson(const RenderDisplay& display) {
+    const RenderDisplay defaults;
+    QJsonObject json;
+    if (display.shading != defaults.shading) json["shading"] = QString::fromStdString(display.shading);
+    if (display.complexity != defaults.complexity) json["complexity"] = QString::fromStdString(display.complexity);
+    for (const DisplaySwitch& s : kDisplaySwitches) {
+        if (display.*s.field != defaults.*s.field) json[QLatin1String(s.name)] = display.*s.field;
+    }
+    if (display.showGuides != defaults.showGuides) json["showGuides"] = display.showGuides;
+    if (display.showProxy != defaults.showProxy) json["showProxy"] = display.showProxy;
+    if (display.showRender != defaults.showRender) json["showRender"] = display.showRender;
+    if (!display.colorView.empty()) json["colorView"] = QString::fromStdString(display.colorView);
+    return json;
+}
+
+RenderDisplay displayFromJson(const QJsonObject& json) {
+    RenderDisplay display;
+    const std::string shading = json["shading"].toString().toStdString();
+    if (knownShading(shading)) display.shading = shading;
+    const std::string complexity = json["complexity"].toString().toStdString();
+    if (knownComplexity(complexity)) display.complexity = complexity;
+    for (const DisplaySwitch& s : kDisplaySwitches) display.*s.field = json[QLatin1String(s.name)].toBool(display.*s.field);
+    display.showGuides = json["showGuides"].toBool(display.showGuides);
+    display.showProxy = json["showProxy"].toBool(display.showProxy);
+    display.showRender = json["showRender"].toBool(display.showRender);
+    display.colorView = json["colorView"].toString().toStdString();
+    return display;
 }
 
 SdfPath createRenderSettings(const UsdStagePtr& stage) {

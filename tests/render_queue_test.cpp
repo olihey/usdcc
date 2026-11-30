@@ -249,6 +249,9 @@ USDCC_TEST(render_queue_wire_formats) {
     job->tasks[1].status = JobTask::Status::Done;
     job->tasks[1].attempts = 2;
     job->files = {"a.exr"};
+    job->spec.display.cullBackfaces = true;
+    job->spec.display.cameraLight = true;
+    for (JobTask& t : job->tasks) t.task.display = job->spec.display;
     const RenderJobPtr back = jobFromJson(jobToJson(*job, true), job->tasks.front().task.stage);
     CHECK(back && back->tasks.size() == 8 && back->frames == job->frames, "8 tasks of 2 frames back");
     if (!back) return;
@@ -260,6 +263,7 @@ USDCC_TEST(render_queue_wire_formats) {
     CHECK(back->spec.resolution == GfVec2i(32, 16) && back->spec.options.tilesX == 2 && back->spec.camera == job->spec.camera &&
               back->spec.products.size() == 1 && back->spec.products.front().aovs.size() == job->spec.products.front().aovs.size(),
           "the spec");
+    CHECK(back->spec.display == job->spec.display && back->tasks[3].task.display == job->spec.display, "the display, the spec's and its tasks'");
 
     std::string error;
     // Absolute on every platform (C:/ isn't on Linux).
