@@ -237,6 +237,7 @@ The converted layer records where it came from (§4 step 5): `mesh_import::prove
 | SPZ (Gaussian splats) | `usdSpz` (Adobe) | Ships | Out of scope here. It isn't a mesh, but the registry-driven filters list it anyway |
 | Alembic | OpenUSD's `usdAbc` | Ships: OpenUSD has been built with `--alembic` (Ogawa only) since PR #65 | Alembic is usually referenced live, not converted: it's often big and animated. Its default mode is **Reference** (`suggestedMode()`), whatever Settings > Import says. Converting stays possible, animation included |
 | FBX | **ufbx** v0.23.1 in `usdccFbx`, a file format plugin of usdcc's own (§8.1) | Ships | Skinning, blend shapes, animation, cameras and lights |
+| Blender (`.blend`) | `bpy` from PyPI in a worker process, through an import converter | Planned in [BLENDER_IMPORT.md](BLENDER_IMPORT.md) | Everything: Import mode only, with Cycles node networks when the Cycles pack is installed |
 | Others (DAE, 3DS, …) | — | Not planned | Assimp could read them, but it would be a second, weaker reader for glTF and OBJ too. Only worth it if someone asks for one of them |
 
 ### 8.1 FBX through ufbx

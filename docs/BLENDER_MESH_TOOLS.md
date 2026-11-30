@@ -32,7 +32,8 @@ follow the GPL compliance policy in section 9.
 
 The native backend uses BMesh construction and algorithm APIs directly. Python,
 `bpy`, `.blend` files, Blender UI, and Blender USD import/export are outside this
-integration. The app's Python and OpenUSD builds remain its existing dependencies.
+integration. Importing `.blend` files is planned separately, with `bpy` in a worker process
+([BLENDER_IMPORT.md](BLENDER_IMPORT.md)). The app's Python and OpenUSD builds remain its existing dependencies.
 The backend must not introduce a second OpenUSD or Python runtime into the process.
 
 ## 2. First release
