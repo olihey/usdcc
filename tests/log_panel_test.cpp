@@ -20,6 +20,7 @@
 #include <QPushButton>
 #include <QScrollBar>
 #include <QTableView>
+#include <QTest>
 #include <QTreeWidget>
 #include <QThread>
 #include <QTimer>
@@ -398,6 +399,76 @@ USDCC_TEST(log_side_panel) {
     CHECK(reopened.filterModel()->isLevelShown(LogLevel::Debug), "filters persist");
     CHECK(reopened.model()->rowCount() == static_cast<int>(hub.snapshot().size()),
           "a new panel starts with the hub's backlog: %d", reopened.model()->rowCount());
+}
+
+USDCC_TEST(log_filter_menu_stays_open_and_shows_only) {
+    ScratchSettings settings;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()), settings.path);
+    LogHub hub;
+    auto settle = [] { for (int i = 0; i < 5; ++i) QApplication::processEvents(); };
+    post(hub, LogLevel::Error, "usd", "TF_DIAGNOSTIC_RUNTIME_ERROR_TYPE", "an error");
+    post(hub, LogLevel::Warning, "qt", "qt.qpa.window", "a warning");
+    post(hub, LogLevel::Info, "usdcc", "usdcc.viewport", "a");
+    post(hub, LogLevel::Info, "usdcc", "usdcc.viewport.picking", "b");
+    post(hub, LogLevel::Info, "usdcc", "usdcc.stage", "c");
+    LogPanel panel(nullptr, hub, settings.path);
+    panel.model()->drainNow();
+    LogFilterModel* filter = panel.filterModel();
+
+    QMenu menu;
+    panel.populateFilterMenu(&menu);
+    menu.popup(QPoint(100, 100));
+    settle();
+    CHECK(menu.isVisible(), "the menu is open");
+    auto click = [&](const QString& name, Qt::KeyboardModifiers modifiers = {}) {
+        QAction* action = findAction(menu, name);
+        CHECK(action != nullptr, "entry %s", qPrintable(name));
+        if (!action) return;
+        QTest::mouseClick(&menu, Qt::LeftButton, modifiers, menu.actionGeometry(action).center());
+        settle();
+    };
+
+    click("usd");
+    CHECK(filter->isSourceHidden("usd"), "a click unchecks the source");
+    CHECK(menu.isVisible(), "and leaves the menu open");
+    click("usd");
+    CHECK(!filter->isSourceHidden("usd") && menu.isVisible(), "a second click shows it again, still open");
+
+    click("Warnings", Qt::ControlModifier);
+    CHECK(filter->isLevelShown(LogLevel::Warning) && !filter->isLevelShown(LogLevel::Error) &&
+              !filter->isLevelShown(LogLevel::Info),
+          "Ctrl+click shows only that level");
+    CHECK(findAction(menu, "Warnings")->isChecked() && !findAction(menu, "Errors")->isChecked() &&
+              !findAction(menu, "Info")->isChecked(),
+          "and the open menu says so");
+    CHECK(menu.isVisible(), "still open");
+
+    click("usdcc", Qt::ControlModifier);
+    CHECK(!filter->isSourceHidden("usdcc") && filter->isSourceHidden("usd") && filter->isSourceHidden("qt"),
+          "Ctrl+click shows only that source");
+    CHECK(findAction(menu, "usdcc")->isChecked() && !findAction(menu, "usd")->isChecked(), "checked in the menu");
+
+    // In the category tree: the node and what lies under it, nothing else.
+    QTreeWidget* tree = menu.findChild<QTreeWidget*>();
+    CHECK(tree != nullptr, "a tree in the menu");
+    if (tree) {
+        QTreeWidgetItem* viewport = nullptr;
+        for (QTreeWidgetItem* item : tree->findItems("viewport", Qt::MatchExactly | Qt::MatchRecursive)) viewport = item;
+        CHECK(viewport != nullptr, "the viewport node");
+        if (viewport) {
+            QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::ControlModifier,
+                              tree->visualItemRect(viewport).center());
+            settle();
+            CHECK(!filter->isCategoryHidden("usdcc.viewport") && !filter->isCategoryHidden("usdcc.viewport.picking"),
+                  "Ctrl+click on a category shows it and what lies under it");
+            CHECK(filter->isCategoryHidden("usdcc.stage") && filter->isCategoryHidden("qt.qpa.window"),
+                  "and hides the rest: %s", qPrintable(QStringList(filter->hiddenCategories().values()).join(',')));
+            CHECK(menu.isVisible(), "the menu is still open");
+        }
+    }
+    // QTest's Ctrl stays the app's modifier state until another synthesized event; later tests click plainly.
+    QTest::keyRelease(&menu, Qt::Key_Control);
+    menu.close();
 }
 
 USDCC_TEST(log_side_panel_pinned_filters) {
