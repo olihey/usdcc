@@ -113,7 +113,10 @@ ArnoldStatus enableArnold(const std::string& arnoldFolder, const std::string& us
 #else
     const char* const coreName = "bin/libai.so";
 #endif
-    const std::filesystem::path core = std::filesystem::u8path(arnoldFolder) / std::filesystem::u8path(coreName);
+    std::filesystem::path core = std::filesystem::u8path(arnoldFolder) / std::filesystem::u8path(coreName);
+    // Backslashes on Windows: with a forward slash in the path, LoadLibraryExW
+    // doesn't look beside the core for the DLLs it needs, and fails with error 126.
+    core.make_preferred();
     if (!std::filesystem::is_regular_file(core)) {
         status.message = "The Arnold folder in Settings > Renderers, " + arnoldFolder + ", has no " + coreName +
                          ": name an Arnold SDK or install. Arnold stays off";
