@@ -7,6 +7,7 @@
 #include "usdcc/usd/render_view_panel.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/validation_fix.h"
+#include "usdcc/usd/viewport_display.h"
 #include "usdcc/usd/viewport_view_panel.h"
 
 #include <QAction>
@@ -27,6 +28,28 @@ std::function<void()>& showSwarm() {
 
 void setShowRenderQueue(std::function<void()> show) { showQueue() = std::move(show); }
 void setShowSwarm(std::function<void()> show) { showSwarm() = std::move(show); }
+
+RenderDisplay viewportRenderDisplay(const usdcc::usd::StageRefPtr& stage) {
+    usdcc::usd::HydraViewportWindow::DisplayOptions options = usdcc::usd::defaultViewportDisplay();
+    if (usdcc::usd::ViewportViewPanel* viewport = usdcc::usd::ViewportViewPanel::activeViewport();
+        viewport && stage && viewport->currentStage() == stage) {
+        options = viewport->displayOptions();
+    }
+    RenderDisplay display;
+    display.shading = usdcc::usd::shadingModeName(options.shading);
+    display.complexity = usdcc::usd::complexityName(options.complexity);
+    display.showGuides = options.showGuides;
+    display.showProxy = options.showProxy;
+    display.showRender = options.showRender;
+    display.sceneMaterials = options.sceneMaterials;
+    display.cullBackfaces = options.cullBackfaces;
+    display.sceneLights = options.sceneLights;
+    display.cameraLight = options.cameraLight;
+    display.domeLight = options.domeLight;
+    display.domeLightTextures = options.domeLightTextures;
+    display.colorView = options.colorView;
+    return display;
+}
 
 RenderJobPtr submitRender(const usdcc::usd::StageRefPtr& stage, const PXR_NS::SdfPath& settings, bool animation,
                           QWidget* parent, std::string* error, const std::string& rendererOverride) {
@@ -50,6 +73,7 @@ RenderJobPtr submitRender(const usdcc::usd::StageRefPtr& stage, const PXR_NS::Sd
             viewport && viewport->currentStage() == stage) {
             request.viewportCamera = usdcc::usd::viewportRenderCamera(*viewport);
         }
+        request.display = viewportRenderDisplay(stage);
         job = makeRenderJob(request, &why);
     }
     if (!job) {

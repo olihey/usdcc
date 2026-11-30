@@ -79,6 +79,35 @@ Where a job goes (this instance, peers, which rooms) isn't the stage's: it is ch
 bottom of the Render Settings panel (§5.1, §7). Stages that still have the older
 `usdcc:render:distribute` and `usdcc:render:delivery` attributes keep them, unread.
 
+### 2.4 How Hydra draws: the viewport's display
+
+A frame is drawn as the viewport draws the stage ([VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md)):
+the active viewport's display options when it shows the stage, else Settings > Viewport's.
+A RenderSettings prim can set any of them for itself; what it doesn't set follows the viewport
+as it changes. The Render Settings panel's **Display** tab shows both (§5.1).
+
+| Option | On the prim | What a final frame does with it |
+|---|---|---|
+| Shading | `usdcc:render:display:shading`, token | Storm only, as in a viewport. Hidden Line draws its wires alone |
+| Complexity | `usdcc:render:display:complexity`, token | the refinement level |
+| Purposes | UsdRender's `includedPurposes` | guide, proxy and render; `default` always |
+| Scene materials | `usdcc:render:display:sceneMaterials`, bool | the stage's materials, or Hydra's fallback |
+| Cull backfaces | `usdcc:render:display:cullBackfaces`, bool | leaves out back faces of gprims that aren't `doubleSided`; in delegates that take Hydra's cull style (Storm; not Embree, as in its viewport) |
+| Scene lights | `usdcc:render:display:sceneLights`, bool | the stage's lights |
+| Camera light | `usdcc:render:display:cameraLight`, bool | a light at the render camera |
+| Dome light | `usdcc:render:display:domeLight`, bool | Hydra's default dome |
+| Dome light map | `usdcc:render:display:domeLightTextures`, bool | a dome's map seen behind the stage (`domeLightCameraVisibility`), under what the prim's renderer settings say |
+| View transform | `usdcc:render:display:colorView`, string | the view PNGs go through; EXRs stay linear |
+
+- **A frame nothing would light** (no camera light, no dome, and no scene lights shown or none in
+  the stage) gets Hydra's dome, as final renders always had.
+- **The viewport's only things** (the HUD, grid, gizmos, selection, colliders, background, the
+  resolution gate) aren't part of a frame.
+- **Without a viewport or Settings** (`usdcc_node`'s `render`, a job made in Python with
+  `makeRenderJob()` and no display): `RenderDisplay`'s own defaults, a final render's look until
+  now: the render purpose, materials and scene lights, no camera light, culling nothing.
+- **Renderers that read a USD file** (§3.2) get the purposes; the rest is Hydra's.
+
 ## 3. Renderers
 
 [final_renderer.h](../src/cpp/usd/include/usdcc/usd/render/final_renderer.h):
@@ -113,11 +142,14 @@ A plugin adds one with `Host::addFinalRenderer()` and removes it when it's turne
   - AOVs: `SetRendererAovs`, with color first; an AOV the delegate doesn't have is left out,
     with a warning;
   - color correction is off, so the images are linear;
+  - the task's display (§2.4): draw mode (Storm), complexity, purposes, materials, scene lights,
+    cull style (`CULL_STYLE_BACK_UNLESS_DOUBLE_SIDED` when it culls), and the camera light and
+    dome;
   - delegates other than Storm get `SetActiveRenderSettingsPrimPath`, for those that read the
     prim themselves.
 - **Tiles:** every delegate but MoonRay's, which renders the whole view at a tile's size; its jobs
   render whole frames ([MOONRAY.md](MOONRAY.md) §7.8).
-- **A stage without lights** gets Hydra's dome, as a viewport does.
+- **A frame nothing would light** gets Hydra's dome (§2.4).
 - **Read back:** each AOV's render buffer is mapped and turned into float RGBA. Hydra's rows run
   bottom to top. One-channel AOVs (depth) have the value in R, G and B.
 
@@ -166,6 +198,8 @@ Plugins don't share code with each other, so what RTX and V-Ray both need is her
 - **Edits after that** don't reach the job.
 - **No camera named:** the active viewport's is added to the copy, at the image's aspect, as
   `/__usdccRender/Camera`. The stage itself gets nothing.
+- **The display** (§2.4) is the viewport's at that moment, with the prim's own options over it.
+  It and the purposes it gives travel with the job's spec and tasks to queues and peers.
 
 ### 4.2 Tasks and tiles
 
@@ -228,6 +262,9 @@ is a view panel, opened from the Render or Stages menu.
     own, else to the settings.
   - **Output:** the frame range (the stage's, or its own) and step, the output pattern with an
     example name, the format, the tiles, and the time limit.
+  - **Display:** how Hydra draws (§2.4). Each option shows the active viewport's value until
+    it's changed here, which keeps it in the prim; ↺ follows the viewport again, and **Follow
+    Viewport for All** clears them all. It follows the active viewport as it changes.
   - **Renderer:** the renderer's settings, made from its list. Authored values are bold, and ↺
     clears one back to its default.
   - **AOVs:** the products' RenderVars. **Add** makes one under the first product from a
@@ -400,7 +437,7 @@ transfers ([PEERS_PROTOCOL.md](PEERS_PROTOCOL.md) §9) on `org.usdcc.render/file
 |---|---|
 | `offer {job, renderer, title, scene, frames, shared?}`: before a job's first task | `accept {job, delivery, problems?}` or `decline {job, reason}` |
 | `bundle {job, hash}`, then the bundle's transfer (packaged) | `progress {job, index, fraction, state}`, at most 4 a second |
-| `task {job, index, frame, resolution, region, camera, settings, aovs, values, purposes, timeLimit}` | `result {job, index, hash}`, then the images' transfer |
+| `task {job, index, frame, resolution, region, camera, settings, aovs, values, purposes, timeLimit, display}` | `result {job, index, hash}`, then the images' transfer |
 | `cancel {job, index?}`, `end {job}` | `failed {job, index, error}` |
 
 - **Trust:** a node takes an offer without asking when it takes jobs in that room and the
@@ -486,7 +523,7 @@ panel.
 | `final_render_output_names` | Patterns, tokens, frame numbers, PNG AOV names, `productName` |
 | `final_render_scheduler_tiles` | 3 frames × 6 tiles with a gradient renderer, stitched exactly; the snapshot isolated from later edits; the renderer's settings; the EXR files |
 | `final_render_scheduler_retry_and_fail` | Two failures, then success; failing after three tries; Retry; Cancel; Clear Ended |
-| `final_render_job_errors` | An unknown renderer; no camera; the viewport's camera added to the snapshot only; a renderer without tiles |
+| `final_render_job_errors` | An unknown renderer; no camera; the viewport's camera added to the snapshot only; the viewport's display in every task, the prim's display options and `includedPurposes` over it; a renderer without tiles |
 | `final_render_embree` | Embree renders a frame (with a depth AOV) without a GPU, the right way up; the same frame in 2 × 2 tiles matches it |
 | `final_render_scene_export` | The stage's RenderSettings kept and named; its renderer settings; the product's size, camera and tile as `dataWindowNDC`; the frame as the time range; the renderer's touches; the snapshot left alone; settings, product and var made when there are none |
 | `final_render_scene_file_renderer` | A renderer that renders whole frames from the file, in 2 × 2 tiles: cut, stitched exactly, at the frame's time; the files removed with their tasks |
@@ -495,6 +532,13 @@ Also:
 - **`render_settings_panel`** (usdcc_ui_tests, [render_settings_panel_test.cpp](../tests/render_settings_panel_test.cpp)):
   New as one undo step; the width written; Embree's settings tab written and reset; undo;
   the Render Queue listing a job and its cancelling.
+- **`render_settings_panel_display`** (usdcc_ui_tests): the Display tab shows Settings >
+  Viewport's values without a viewport; a change is written to the prim, purposes as
+  `includedPurposes`; ↺ and Follow Viewport for All clear them.
+- **`render_settings_cull_backfaces_storm`** (usdcc_ui_tests): Storm renders a single-sided quad
+  seen from behind, gone with Cull Backfaces, back when `doubleSided`, and kept when it faces the
+  camera; the dome's map hidden, so what nothing covers is transparent. Skipped without OpenGL
+  (as offscreen).
 - **`python_render_api`** (usdcc_python_tests): `renderers()`; the errors; a job queued from
   settings made by script, and cancelled.
 - **`rtx_native_final`, `rtx_native_final_scene`** (usdcc_python_tests,

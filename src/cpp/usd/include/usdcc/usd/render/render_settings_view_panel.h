@@ -3,13 +3,15 @@
 // The Render Settings view panel (docs/FINAL_RENDER.md §5.1): a stage's RenderSettings prim,
 // edited through a form, with undo. The Image and Output tabs are UsdRender's and usdcc's
 // own; the Renderer tab is built from the chosen renderer's settings, and AOVs lists the
-// first product's RenderVars. At the bottom, where the job goes (this instance, peers, which
+// first product's RenderVars. Display has how Hydra draws: the active viewport's, until the
+// prim sets one for itself (§2.4). At the bottom, where the job goes (this instance, peers, which
 // render queue rooms: app state, not the stage's) and the Render buttons.
 
 #include "usdcc/core/export.h"
 #include "usdcc/core/signal.h"
 #include "usdcc/ui/view_panel.h"
 #include "usdcc/usd/render/final_renderer.h"
+#include "usdcc/usd/render/render_spec.h"
 #include "usdcc/usd/stage.h"
 
 #include <pxr/usd/sdf/path.h>
@@ -73,6 +75,11 @@ private:
     void buildRendererForm();
     void refreshRendererForm();
     void fillAovs();
+    // The Display tab: the viewport's values, with the prim's over them.
+    void buildDisplayTab();
+    void refreshDisplay();
+    // Follows the active viewport's display, to show what an unset option takes from it.
+    void watchActiveViewport();
     void refreshNodes();
     void refreshDispatch();
     void fillRoomsMenu();
@@ -123,6 +130,11 @@ private:
     QWidget* m_rendererPage = nullptr;
     QFormLayout* m_rendererForm = nullptr;
     std::vector<std::function<void()>> m_fieldRefreshers;
+
+    // Each Display row's: shows `overrides` over `viewport`.
+    std::vector<std::function<void(const RenderDisplay& viewport, const RenderDisplayOverrides& overrides)>> m_displayRefreshers;
+    QMetaObject::Connection m_viewportDisplayConnection;
+    usdcc::core::Signal<>::Connection m_activeViewportConnection;
 
     QListWidget* m_aovList = nullptr;
     QComboBox* m_aovName = nullptr;

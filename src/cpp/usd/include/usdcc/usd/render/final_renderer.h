@@ -78,6 +78,32 @@ struct USDCC_RENDER_API RenderAov {
     PXR_NS::TfToken dataType;  // a USD type name: color3f, float, ...
 };
 
+// How Hydra draws a job's frames (docs/FINAL_RENDER.md §2.4): the viewport display options a
+// final frame has, by the names the viewport's sessions use (viewport_display.h). The defaults
+// are a final render's own, for a job no viewport sent: no camera light, culling nothing.
+struct USDCC_RENDER_API RenderDisplay {
+    // "smooth", "flat", "wireframeOnShaded", "wireframe", "hiddenLine". Storm's only: other
+    // delegates shade as they do.
+    std::string shading = "smooth";
+    std::string complexity = "low";  // "low", "medium", "high", "veryHigh"
+    // Which purposes the viewport shows. The job's includedPurposes when the RenderSettings
+    // prim authors none.
+    bool showGuides = false;
+    bool showProxy = false;
+    bool showRender = true;
+    bool sceneMaterials = true;
+    // Leave out the back faces of gprims that aren't doubleSided.
+    bool cullBackfaces = false;
+    bool sceneLights = true;
+    bool cameraLight = false;  // a light at the camera
+    bool domeLight = false;    // Hydra's default dome
+    bool domeLightTextures = true;  // a dome light's map seen behind the stage
+    // The OCIO view PNGs go through: "" for Settings > Color Management's, else a view or "Raw".
+    std::string colorView;
+
+    bool operator==(const RenderDisplay&) const = default;
+};
+
 // One piece of work: a frame of a job, all of it or one tile.
 struct USDCC_RENDER_API RenderTask {
     std::string jobId;
@@ -94,6 +120,8 @@ struct USDCC_RENDER_API RenderTask {
     // The renderer's settings: by RenderSettingField::rendererKey, in the renderer's types.
     std::map<PXR_NS::TfToken, PXR_NS::VtValue> settings;
     std::vector<PXR_NS::TfToken> includedPurposes;
+    // How Hydra draws it: the submitting viewport's display, with the prim's overrides.
+    RenderDisplay display;
     // What to render, in pixels of the whole image. The whole image when the job isn't
     // tiled; for a tile, the tile and its overlap.
     PixelRect region;

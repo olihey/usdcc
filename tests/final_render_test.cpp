@@ -413,8 +413,43 @@ USDCC_TEST(final_render_job_errors) {
     RenderJobPtr job = makeRenderJob(request, &error);
     CHECK(job && UsdGeomCamera(job->tasks.front().task.stage->GetPrimAtPath(job->spec.camera)), "the viewport's, as a camera in the snapshot");
     CHECK(!stage->GetPrimAtPath(SdfPath("/__usdccRender")), "not in the stage itself");
+    CHECK(job && !job->spec.display.cullBackfaces && !job->tasks.front().task.display.cullBackfaces, "no culling unless the viewport culls");
+    // The viewport's display, in every task; the prim's own options over it.
+    RenderDisplay viewport;
+    viewport.cullBackfaces = true;
+    viewport.shading = "flat";
+    viewport.cameraLight = true;
+    viewport.showProxy = true;
+    viewport.showRender = false;
+    request.display = viewport;
+    job = makeRenderJob(request, &error);
+    CHECK(job && job->spec.display == viewport && job->tasks.front().task.display == viewport, "the viewport's display in every task");
+    CHECK(job && job->tasks.front().task.includedPurposes == (std::vector<TfToken>{TfToken("default"), TfToken("proxy")}),
+          "and its purposes");
+    request.display.reset();
     registered.renderer->tiles = false;
     const SdfPath path = createRenderSettings(stage);
+    {
+        const UsdPrim prim = stage->GetPrimAtPath(path);
+        CHECK(setJobOption(prim, displayattr::cullBackfaces, VtValue(false)) &&
+                  setJobOption(prim, displayattr::complexity, VtValue(TfToken("high"))) &&
+                  setJobOption(prim, displayattr::colorView, VtValue(std::string("Raw"))),
+              "display options authored");
+        request.settings = path;
+        request.display = viewport;
+        RenderJobPtr overridden = makeRenderJob(request, &error);
+        const RenderDisplay& d = overridden ? overridden->spec.display : RenderDisplay{};
+        CHECK(overridden && !d.cullBackfaces && d.complexity == "high" && d.colorView == "Raw", "the prim's options win");
+        CHECK(d.shading == "flat" && d.cameraLight, "the rest is the viewport's");
+        CHECK(d.showProxy && !d.showRender, "without includedPurposes, the viewport's purposes");
+        UsdRenderSettings(prim).CreateIncludedPurposesAttr().Set(VtArray<TfToken>{TfToken("default"), TfToken("render")});
+        overridden = makeRenderJob(request, &error);
+        CHECK(overridden && !overridden->spec.display.showProxy && overridden->spec.display.showRender, "with it, the prim's");
+        for (const char* a : {displayattr::cullBackfaces, displayattr::complexity, displayattr::colorView}) setJobOption(prim, a, VtValue());
+        CHECK(readDisplayOverrides(prim).cullBackfaces == std::nullopt, "cleared");
+        request.display.reset();
+        request.settings = SdfPath();
+    }
     setJobOption(stage->GetPrimAtPath(path), jobattr::tiles, VtValue(GfVec2i(4, 4)));
     request.settings = path;
     job = makeRenderJob(request, &error);

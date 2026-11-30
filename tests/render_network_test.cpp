@@ -239,6 +239,10 @@ USDCC_TEST(render_network_wire_formats) {
     task.settings[TfToken("f")] = VtValue(std::string("text"));
     task.includedPurposes = {TfToken("default"), TfToken("render")};
     task.timeLimit = 9;
+    task.display.cullBackfaces = true;
+    task.display.shading = "wireframe";
+    task.display.colorView = "Raw";
+    task.display.showRender = false;
     const RenderTask back = taskFromJson(taskToJson(task), nullptr);
     CHECK(back.jobId == "job-7" && back.index == 3 && back.frame == 12.5 && back.resolution == GfVec2i(640, 360) &&
               back.pixelAspect == 1.5f,
@@ -247,6 +251,8 @@ USDCC_TEST(render_network_wire_formats) {
     CHECK(back.aovs.size() == 2 && back.aovs[1].name == "depth" && back.aovs[1].dataType == TfToken("float"), "the AOVs");
     CHECK(back.settings == task.settings, "every setting, in its type");
     CHECK(back.includedPurposes == task.includedPurposes && back.timeLimit == 9, "purposes and time limit");
+    CHECK(back.display == task.display, "the display");
+    CHECK(taskFromJson(taskToJson(RenderTask{}), nullptr).display == RenderDisplay{}, "and the defaults, by default");
 
     FloatImage image(3, 2);
     for (size_t i = 0; i < image.rgba.size(); ++i) image.rgba[i] = float(i) * 0.5f;

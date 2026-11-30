@@ -17,6 +17,8 @@
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/stage.h>
 
+#include <QJsonObject>
+
 #include <algorithm>
 #include <map>
 #include <optional>
@@ -82,6 +84,46 @@ inline constexpr const char* tiles = "usdcc:render:tiles";
 inline constexpr const char* timeLimit = "usdcc:render:timeLimit";
 }  // namespace jobattr
 
+// The viewport display options a RenderSettings prim sets for itself (docs/FINAL_RENDER.md §2.4).
+// Purposes aren't here: they're UsdRender's includedPurposes.
+namespace displayattr {
+inline constexpr const char* shading = "usdcc:render:display:shading";        // token
+inline constexpr const char* complexity = "usdcc:render:display:complexity";  // token
+inline constexpr const char* sceneMaterials = "usdcc:render:display:sceneMaterials";
+inline constexpr const char* cullBackfaces = "usdcc:render:display:cullBackfaces";
+inline constexpr const char* sceneLights = "usdcc:render:display:sceneLights";
+inline constexpr const char* cameraLight = "usdcc:render:display:cameraLight";
+inline constexpr const char* domeLight = "usdcc:render:display:domeLight";
+inline constexpr const char* domeLightTextures = "usdcc:render:display:domeLightTextures";
+inline constexpr const char* colorView = "usdcc:render:display:colorView";  // string
+}  // namespace displayattr
+
+// What a prim sets of RenderDisplay; the rest follows the viewport.
+struct USDCC_RENDER_API RenderDisplayOverrides {
+    std::optional<std::string> shading;
+    std::optional<std::string> complexity;
+    std::optional<bool> sceneMaterials;
+    std::optional<bool> cullBackfaces;
+    std::optional<bool> sceneLights;
+    std::optional<bool> cameraLight;
+    std::optional<bool> domeLight;
+    std::optional<bool> domeLightTextures;
+    std::optional<std::string> colorView;
+    // includedPurposes, when the prim authors it: guide, proxy and render from it.
+    std::optional<std::vector<PXR_NS::TfToken>> purposes;
+
+    // `base` with these in place of its values.
+    RenderDisplay applyTo(RenderDisplay base) const;
+    bool operator==(const RenderDisplayOverrides&) const = default;
+};
+
+USDCC_RENDER_API RenderDisplayOverrides readDisplayOverrides(const PXR_NS::UsdPrim& settings);
+// The purposes `display` shows, default first, as includedPurposes has them.
+USDCC_RENDER_API std::vector<PXR_NS::TfToken> displayPurposes(const RenderDisplay& display);
+// Its wire format (render_network.h, render_queue.h): only what differs from RenderDisplay{}.
+USDCC_RENDER_API QJsonObject displayToJson(const RenderDisplay& display);
+USDCC_RENDER_API RenderDisplay displayFromJson(const QJsonObject& json);
+
 struct USDCC_RENDER_API ProductSpec {
     PXR_NS::SdfPath path;  // empty for the default product of settings without one
     std::string name;      // the prim's name
@@ -97,6 +139,11 @@ struct USDCC_RENDER_API ResolvedSpec {
     float pixelAspect = 1.0f;
     std::vector<ProductSpec> products;  // at least one, with at least a color AOV
     std::vector<PXR_NS::TfToken> includedPurposes;
+    // What the prim sets of how Hydra draws (its includedPurposes among them, if authored).
+    RenderDisplayOverrides displayOverrides;
+    // How the job draws: makeRenderJob() lays the overrides over the viewport's, and sets
+    // includedPurposes from it.
+    RenderDisplay display;
     // The renderer's namespaced attributes that are authored, by attribute name.
     std::map<std::string, PXR_NS::VtValue> namespaced;
     JobOptions options;
@@ -132,7 +179,7 @@ USDCC_RENDER_API bool setFieldValue(const PXR_NS::UsdPrim& settings, const Rende
 // The authored value of `field`, or empty.
 USDCC_RENDER_API PXR_NS::VtValue fieldValue(const PXR_NS::UsdPrim& settings, const RenderSettingField& field);
 
-// Authors one usdcc:render: option; an empty value clears it.
+// Authors one usdcc:render: option (displayattr's too); an empty value clears it.
 USDCC_RENDER_API bool setJobOption(const PXR_NS::UsdPrim& settings, const char* attribute, const PXR_NS::VtValue& value);
 
 // Defines RenderSettings at /Render/Settings (or a free name beside it) with a product,
