@@ -1,4 +1,5 @@
 #include "usdcc/usd/shade_graph.h"
+#include "usdcc/usd/mdl_catalog.h"
 
 #include "usdcc/usd/property_categorizer.h"
 #include "usdcc/usd/shade_connections.h"
@@ -162,6 +163,7 @@ Draft readShader(const UsdPrim& prim) {
                 port.typeName = type.GetAsToken().GetString();
                 port.type = portType(type, true);
             }
+            port.nativeType = nativeTypeOf(*property);
             node.out.push_back(std::move(port));
         }
         for (const TfToken& name : definition->GetShaderInputNames()) {
@@ -181,6 +183,7 @@ Draft readShader(const UsdPrim& prim) {
                 port.type = portType(type, false);
             }
             port.page = property->GetPage().GetString();
+            port.nativeType = nativeTypeOf(*property);
             bool optional = !inputIsOffered(*definition, *property, prim);
             if (attribute && UsdShadeInput(attribute).GetConnectability() == UsdShadeTokens->interfaceOnly) optional = true;
             addInput(draft, attribute, std::move(port), optional);
@@ -188,9 +191,12 @@ Draft readShader(const UsdPrim& prim) {
     } else {
         TfToken id;
         shader.GetShaderId(&id);
-        node.subtitle = id.IsEmpty() ? std::string("No definition") : id.GetString();
-        node.warning = id.IsEmpty() ? std::string("This shader says nothing about what it is.")
-                                    : "Nothing here defines " + id.GetString() + ", so only what's authored is shown.";
+        // An MDL shader names a module instead (docs/MATERIAL_EDITOR.md §3.5).
+        const std::string mdl = id.IsEmpty() ? MdlCatalog::instance().whyNoDefinition(shader) : std::string();
+        node.subtitle = !id.IsEmpty() ? id.GetString() : !mdl.empty() ? std::string("MDL") : std::string("No definition");
+        node.warning = !mdl.empty()  ? mdl + ", so only what's authored is shown."
+                       : id.IsEmpty() ? std::string("This shader says nothing about what it is.")
+                                      : "Nothing here defines " + id.GetString() + ", so only what's authored is shown.";
     }
     // And what's authored that the definition doesn't know about.
     for (const UsdShadeOutput& output : connectable.GetOutputs()) {
@@ -683,6 +689,16 @@ std::vector<ShaderInputInfo> shaderInputs(const UsdPrim& prim) {
             if (!info.type.IsArray() && (scalar == SdfValueTypeNames->Token || scalar == SdfValueTypeNames->String)) {
                 for (const auto& [option, value] : property->GetOptions()) {
                     if (!option.IsEmpty()) info.options.push_back(option);
+                }
+            } else if (!info.type.IsArray() && scalar == SdfValueTypeNames->Int) {
+                // Named numbers, "name:value", as an MDL enum's (docs/MATERIAL_EDITOR.md §3.5).
+                for (const auto& [option, value] : property->GetOptions()) {
+                    try {
+                        std::size_t used = 0;
+                        const int number = std::stoi(value.GetString(), &used);
+                        if (!option.IsEmpty() && used == value.GetString().size()) info.intOptions.emplace_back(option.GetString(), number);
+                    } catch (...) {
+                    }
                 }
             }
             info.softRange = metadataRange(*property, {"softmin", "uisoftmin", "softMin"}, {"softmax", "uisoftmax", "softMax"});

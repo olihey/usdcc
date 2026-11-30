@@ -1,5 +1,7 @@
 #include "usdcc/usd/shader_node_catalog.h"
 
+#include "usdcc/usd/mdl_catalog.h"
+
 #include <pxr/base/gf/vec2f.h>
 #include <pxr/base/gf/vec3f.h>
 #include <pxr/base/plug/plugin.h>
@@ -372,6 +374,24 @@ int registerShaderDefinitions(const std::string& file, const std::string& shadin
     return static_cast<int>(added.size());
 }
 
+std::string defaultSurfaceIdentifier(const RendererProfile& profile) {
+    SdrRegistry& registry = SdrRegistry::GetInstance();
+    if (!profile.defaultSurfaceNode.empty() && registry.GetShaderNodeByIdentifier(TfToken(profile.defaultSurfaceNode))) {
+        return profile.defaultSurfaceNode;
+    }
+    if (profile.shadingSystem != "mdl") return std::string();
+    // MDL's default names a module, ::OmniPBR's OmniPBR, which needn't be on this machine
+    // (docs/MATERIAL_EDITOR.md §6, question 7).
+    if (!profile.defaultSurfaceNode.empty()) {
+        const std::string identifier = MdlCatalog::instance().identifierOf("::" + profile.defaultSurfaceNode, profile.defaultSurfaceNode);
+        if (!identifier.empty()) return identifier;
+    }
+    for (const ShaderNodeInfo& node : ShaderNodeCatalog::instance().nodes()) {
+        if (node.shadingSystem == "mdl" && node.context == "surface") return node.identifier;
+    }
+    return std::string();
+}
+
 RendererProfile cyclesRendererProfile() {
     RendererProfile profile;
     profile.shadingSystem = "cycles";
@@ -424,6 +444,21 @@ bool shaderTypesConnect(const SdfValueTypeName& receiver, const SdfValueTypeName
     if (shadingSystem.empty()) return false;
     const RendererProfile* profile = ShaderNodeCatalog::instance().profile(shadingSystem);
     return profile && profile->convertsTypes && convertibleType(receiver) && convertibleType(source);
+}
+
+std::string nativeTypeOf(const SdrShaderProperty& property) {
+    const SdrTokenMap& metadata = property.GetMetadata();
+    const auto found = metadata.find(TfToken("mdlType"));
+    return found == metadata.end() ? std::string() : found->second;
+}
+
+bool nativeTypesConnect(const std::string& receiver, const std::string& source) {
+    if (receiver.empty() || source.empty()) return true;
+    const auto bare = [](const std::string& type) {
+        const std::size_t colon = type.rfind("::");
+        return colon == std::string::npos ? type : type.substr(colon + 2);
+    };
+    return bare(receiver) == bare(source);
 }
 
 // Nodes defined in .usda, such as USD's preview ones, say "usda" for their context,
@@ -646,7 +681,13 @@ SdrShaderNodeConstPtr ShaderNodeCatalog::definitionOf(const UsdShadeShader& shad
     if (shader.GetShaderId(&id) && !id.IsEmpty()) {
         return SdrRegistry::GetInstance().GetShaderNodeByIdentifier(id);
     }
-    for (const std::string& system : shader.GetSourceTypes()) {
+    // MDL by its module and subIdentifier, through our own parser (§3.5), before any MDL
+    // parser plugin (Gatling's) below, so its labels and pages are the same either way.
+    const std::vector<std::string> sourceTypes = shader.GetSourceTypes();
+    if (std::find(sourceTypes.begin(), sourceTypes.end(), "mdl") != sourceTypes.end()) {
+        if (SdrShaderNodeConstPtr node = MdlCatalog::instance().definitionFor(shader)) return node;
+    }
+    for (const std::string& system : sourceTypes) {
         if (SdrShaderNodeConstPtr node = shader.GetShaderNodeForSourceType(TfToken(system))) return node;
     }
     return nullptr;

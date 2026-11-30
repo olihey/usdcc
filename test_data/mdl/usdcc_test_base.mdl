@@ -1,0 +1,73 @@
+// A module written for usdcc's tests (docs/MATERIAL_EDITOR.md §3.5): signatures,
+// annotations, an enum from another module, a struct, overloads and "(*)" presets.
+mdl 1.6;
+
+import ::anno::*;
+import ::df::*;
+import ::tex::*;
+import ::state::*;
+import .::library::usdcc_test_shared::*;
+
+export struct pattern_return [[ anno::description("A colour and a mask") ]] {
+    color tint = color(1.0);
+    float mask = 0.0;
+};
+
+/* The surface everything below builds on. */
+export material usdcc_surface(
+    color base_color = color(0.8, 0.5, 0.25)
+    [[
+        anno::display_name("Base Color"),
+        anno::in_group("Albedo"),
+        anno::description("The colour of the surface")
+    ]],
+    float roughness = 0.5f [[
+        anno::display_name("Roughness"),
+        anno::in_group("Reflection", "Specular"),
+        anno::hard_range(0.0, 1.0),
+        anno::soft_range(0.0, 0.8),
+        anno::ui_order(0)
+    ]],
+    uniform bool thin_walled = false,
+    uniform texture_2d albedo_texture = texture_2d() [[ anno::display_name("Albedo Map") ]],
+    uniform texture_2d normal_texture = texture_2d("./normal.png", ::tex::gamma_linear),
+    uniform blend_mode blend = blend_multiply [[ anno::display_name("Blend Mode") ]],
+    uniform tex::wrap_mode wrap = tex::wrap_repeat,
+    float3 offset = float3(0.0, 1.0, -2.5),
+    float2 tiling = float2(1.0),
+    float noise = 0.5 * 2.0 [[ anno::display_name("Computed") ]],
+    string label = "hello",
+    int samples = 4 [[ anno::hidden() ]],
+    pattern_return pattern = pattern_return()
+)
+[[
+    anno::display_name("usdcc Surface"),
+    anno::description("A surface for tests")
+]]
+= let {
+    bsdf diffuse = df::diffuse_reflection_bsdf(tint: base_color);
+} in material(
+    thin_walled: thin_walled,
+    surface: material_surface(scattering: diffuse)
+);
+
+export material usdcc_red(*) [[ anno::display_name("Red") ]]
+= usdcc_surface(base_color: color(1.0, 0.0, 0.0), roughness: 0.25, blend: blend_add);
+
+export material usdcc_red_rough(*) = usdcc_red(roughness: 0.9);
+
+export material usdcc_shared_preset(*) = usdcc_test_shared::usdcc_shared_material(amount: 3.0);
+
+export pattern_return make_pattern(color tint = color(0.5), float mask = 1.0) {
+    pattern_return result;
+    result.tint = tint;
+    result.mask = mask;
+    return result;
+}
+
+export float3 scale(float3 v, float s = 2.0) { return v * s; }
+export float3 scale(float3 v, float3 s) { return v * s; }
+
+export color hidden_helper() [[ anno::hidden() ]] { return color(0.0); }
+
+float private_helper(float x) { return x * 2.0; }

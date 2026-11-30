@@ -30,6 +30,8 @@
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/imageable.h>
 #include <pxr/usd/usdGeom/subset.h>
+#include <pxr/usd/sdr/registry.h>
+#include <pxr/usd/sdr/shaderNode.h>
 #include <pxr/usd/usdShade/material.h>
 #include <pxr/usd/usdShade/nodeGraph.h>
 #include <pxr/usd/usdShade/shader.h>
@@ -798,6 +800,17 @@ SdfPath MaterialEditorViewPanel::addNode(const QString& identifier, QPointF scen
 
 SdfPath MaterialEditorViewPanel::addNodeAtMouse(const QString& identifier) { return addNode(identifier, mouseScenePosition()); }
 
+SdfPath MaterialEditorViewPanel::addSurface(const std::string& shadingSystem, QPointF scenePosition) {
+    if (!currentStage() || m_level.IsEmpty()) return SdfPath();
+    const RendererProfile* profile = ShaderNodeCatalog::instance().profile(shadingSystem);
+    if (!profile) return SdfPath();
+    const UndoManager::SelectionScope selection(*m_undo, currentStage());
+    const SdfPath path = shade_actions::addSurface(*m_undo, currentStage(), m_level, *profile, defaultSurfaceIdentifier(*profile),
+                                                   stored(scenePosition));
+    if (!path.IsEmpty()) selectAfterEdit({path});
+    return path;
+}
+
 bool MaterialEditorViewPanel::deleteSelected() {
     if (!m_scene || !m_model) return false;
     // Selected lines, when there's no node going with them.
@@ -1013,6 +1026,26 @@ void MaterialEditorViewPanel::populateGraphMenu(QMenu* menu, QPointF scenePositi
     if (!node) {
         menu->addAction(tr("Add Node..."), this, [this]() { showNodeSearch(); })->setEnabled(editable);
         menu->addAction(tr("Add Backdrop"), this, [this, scenePosition]() { addBackdrop(scenePosition); })->setEnabled(editable);
+        // A Material's surface, connected to its terminals, per shading system with one to offer.
+        if (const UsdPrim level = currentStage()->usdStage()->GetPrimAtPath(m_level); level && level.IsA<UsdShadeMaterial>()) {
+            QMenu* surfaces = menu->addMenu(tr("Add Surface"));
+            surfaces->setEnabled(editable);
+            for (const RendererProfile& profile : ShaderNodeCatalog::instance().profiles()) {
+                if (profile.terminals.empty()) continue;
+                const std::string identifier = defaultSurfaceIdentifier(profile);
+                if (identifier.empty()) {
+                    if (profile.shadingSystem == "mdl") {
+                        surfaces->addAction(tr("MDL: no module found (Settings > Materials > MDL)"))->setEnabled(false);
+                    }
+                    continue;
+                }
+                const SdrShaderNodeConstPtr node = SdrRegistry::GetInstance().GetShaderNodeByIdentifier(TfToken(identifier));
+                const QString label = node && !node->GetLabel().IsEmpty() ? QString::fromStdString(node->GetLabel().GetString())
+                                                                          : QString::fromStdString(identifier);
+                surfaces->addAction(QStringLiteral("%1: %2").arg(QString::fromStdString(profile.displayName), label), this,
+                                    [this, system = profile.shadingSystem, scenePosition]() { addSurface(system, scenePosition); });
+            }
+        }
         QAction* pasteAction = menu->addAction(tr("Paste"), this, [this]() { paste(); });
         const QMimeData* data = QApplication::clipboard()->mimeData();
         pasteAction->setEnabled(editable && data && data->hasFormat(QString::fromLatin1(kClipboardMime)));

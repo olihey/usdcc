@@ -1,0 +1,12 @@
+// The other module usdcc_test_base imports: an enum and a material to make a preset of.
+mdl 1.6;
+
+import ::anno::*;
+
+export enum blend_mode [[ anno::description("How layers mix") ]] {
+    blend_multiply = 0 [[ anno::display_name("Multiply") ]],
+    blend_add,
+    blend_screen = 5
+};
+
+export material usdcc_shared_material(float amount = 1.0 [[ anno::display_name("Amount") ]]) = material();

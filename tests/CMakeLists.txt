@@ -28,6 +28,7 @@ add_executable(usdcc_tests
     theme_css_test.cpp
     layer_stack_test.cpp
     shader_node_catalog_test.cpp
+    mdl_module_test.cpp
     shade_graph_test.cpp
     layered_layout_test.cpp
     shade_actions_test.cpp
@@ -255,6 +256,7 @@ add_executable(usdcc_python_tests
     validation_python_test.cpp
     viewport_camera_test.cpp
     viewport_renderer_python_test.cpp
+    mdl_python_test.cpp
     python_test_app.h
 )
 target_link_libraries(usdcc_python_tests PRIVATE usdcc_scripting usdcc_scripting_app usdcc_scripting_ui usdcc_send_to)

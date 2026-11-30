@@ -32,6 +32,10 @@ add_library(usdcc_usd SHARED
     include/usdcc/usd/scene_counts.h
     include/usdcc/usd/shader_node_catalog.h
     src/shader_node_catalog.cpp
+    include/usdcc/usd/mdl_module.h
+    src/mdl_module.cpp
+    include/usdcc/usd/mdl_catalog.h
+    src/mdl_catalog.cpp
     include/usdcc/usd/renderer_settings.h
     src/renderer_settings.cpp
     include/usdcc/usd/layered_layout.h
@@ -212,6 +216,8 @@ add_library(usdcc_usd_ui SHARED
     src/property_sheet.cpp
     include/usdcc/usd/shading_preview_widget.h
     src/shading_preview_widget.cpp
+    include/usdcc/usd/mdl_settings.h
+    src/mdl_settings.cpp
     include/usdcc/usd/main_menu_actions.h
     src/main_menu_actions.cpp
     include/usdcc/usd/usd_shade_graph_model.h

@@ -7,7 +7,8 @@ keep working without changes.
 
 Status: **phases 0 to 4 done** (§5.1): the panel draws a material's network, follows the selection and edits
 it. The parameters pane and the material preview beside the graph are done too (§7, results in §7.8). MDL
-(phase 5) and the other renderers (phase 6) are still a plan, apart from Cycles' nodes ([CYCLES_NODES.md](CYCLES_NODES.md)). §2 and §3 were researched in November 2026 against the
+in the editor (phase 5, milestone A) is done, results in §3.5; rendering it in the RTX panel (milestone B) isn't yet.
+The other renderers (phase 6) are still a plan, apart from Cycles' nodes ([CYCLES_NODES.md](CYCLES_NODES.md)). §2 and §3 were researched in November 2026 against the
 local USD build (`USD_INSTALL`, `pxr.h` 0.26.8) and the upstream repos named in each section. §3.5 was
 tested on 2026-11-06 against that build, and against the files in the ovrtx 0.6 wheel and the MDL SDK
 2026.0.2 package.
@@ -396,6 +397,45 @@ Enums and structs can be declared in another module (`::OmniSurface::OmniImage::
 A parser plugin (`SdrParserPlugin` for discovery type `mdl`) would make `GetShaderNodeForSourceType()` work for all USD code, Python included. It's cleaner, but needs a DLL with a `plugInfo.json` and I haven't
 tested that USD would call it for an asset. `definitionOf()` doesn't stop that being added later.
 
+#### What's built (phase 5, milestone A)
+
+*Tested* in `tests/mdl_module_test.cpp`, `shade_actions_test.cpp`, `shade_connections_test.cpp` and
+`mdl_python_test.cpp`, against the modules in `test_data/mdl`, written for them:
+
+- **The parser** (`mdl_module.{h,cpp}`, Qt-free): signatures through `let { } in` bodies, the annotations of the
+  table above, literal defaults (an expression has none), `uniform`, enums of this module, of an imported one
+  (`import .::library::x::*`) and of the standard library's `tex::wrap_mode` and a few others, structs, overloads
+  (whose subIdentifier is their signature, `scale(float3,float)`), hidden definitions, and `(*)` presets of a
+  preset and of another module's material.
+- **The catalog** (`mdl_catalog.{h,cpp}`): modules from the search folders, generated definitions written to the
+  cache folder (`<cache>/mdl/<module>-<hash of path, time and generator version>.usda`) with the parameters in
+  MDL's order (`propertyOrder`) and a relative texture default made absolute from the module's folder, then
+  registered as §3.4. `definitionOf()` asks it before any MDL parser plugin, so Gatling's doesn't change labels.
+  A bare `@OmniPBR.mdl@`, an `a/b.mdl` and an absolute path are all found.
+- **Startup**: `Materials/mdlSearchPaths` (Settings > Materials > MDL), with `MDL_USER_PATH` and
+  `MDL_SYSTEM_PATH` listed after it. Modules are parsed and written on a worker thread after the plugin scan,
+  and given to Sdr on the main thread; the palette fills in when that's done. A change to the setting does it again.
+- **Creating**: as below; `outputs:out` with the definition's type, which is a token only for a material or struct.
+- **Add Surface** in the graph's menu on a Material: per shading system, its default surface, connected to all
+  its terminals in one undo step (`shade_actions::addSurface()`). For MDL, `OmniPBR` where a search folder has
+  it, else the first MDL material; with no module at all the entry says so.
+- **Connecting**: the `mdlType` metadata on each port; two MDL ports of different struct types don't connect.
+- **A missing module** draws its authored ports, with a warning naming the module and the setting. What isn't
+  found isn't looked for again until the search folders change.
+- **Which module**: `./x.mdl` and `../x.mdl` are the layer's, as USD resolves them; a bare `x.mdl` a search
+  folder's first. A module outside the search folders has identifiers of its own (`mdl:x@<hash of its path>::…`),
+  and a node made from it names its file relative to the layer.
+- **An edited module** is read again the next time it's asked for. Sdr can't replace a definition, so the new
+  ones have identifiers of their own (`mdl:x~2::…`) and the old ones are hidden through MDL's profile.
+- **Enums** list their values by name in the parameters pane (an int with `options`), and write the number.
+- **A texture default** stays as the module writes it (`./grid.png`, from the module's folder); authoring it
+  writes a path from the layer to that file.
+- **Python**: `usdcc.shading.mdl_search_paths()` and `set_mdl_search_paths()`.
+
+Not done yet: presets listed under their base material in the palette (they're their own leaves), OmniSurface's
+pages starting closed, `anno::enable_if`, the parse of the 89 Omniverse files (the local check of phase 5), and
+everything RTX (milestone B: passing the search folders to ovrtx, §6 question 6, and an RTX profile).
+
 #### In the editor
 
 - **Palette:** shading system MDL → context (Materials, Functions) → the module's folder. Presets are listed under their base material. `anno::hidden` definitions are left out.
@@ -562,7 +602,7 @@ Find... in the ... menu or a right-click on empty space, shows a bar under the t
 | **2. Read-only graph** | `MaterialEditorViewPanel`, `UsdShadeGraphModel`, node painter, Sdr ports and pages, selection sync, NodeGraph enter/exit, breadcrumb | Shows the test_data materials, MaterialX and preview, matching `usdcat`; follows selection both ways |
 | **3. Editing** | Create (palette and tab search), connect, disconnect, delete, rename, duplicate, copy/paste, Material terminals, live refresh; the Attribute Editor listing a definition's unauthored inputs | Every edit is one undo step; a Python edit shows at once; Storm renders a network built only in the editor |
 | **4. Organisation** | Group into a NodeGraph and promote its interface, ungroup, backdrops, our layered auto-layout, shake to disconnect | Group/ungroup round-trips without changing the render; layout saved and reloaded |
-| **5. MDL** | The parser, including `(*)` presets and enums across modules; generated definitions and their cache; `Materials/mdlSearchPaths`; MDL in `definitionOf()`, palette and "New Material"; MDL's own connection types | Parses all 89 files in the ovrtx wheel with nothing missed (a local check, as they aren't ours to commit; tests use small `.mdl` files written for them). BuiltInMaterials.usda and `omniverse_preview.usda` draw with their real labels and pages. **An OmniPBR material built in the editor renders in the RTX panel**, and a missing module draws with a warning |
+| **5. MDL** (A done: the editor, §3.5; B: RTX) | The parser, including `(*)` presets and enums across modules; generated definitions and their cache; `Materials/mdlSearchPaths`; MDL in `definitionOf()`, palette and "New Material"; MDL's own connection types | Parses all 89 files in the ovrtx wheel with nothing missed (a local check, as they aren't ours to commit; tests use small `.mdl` files written for them). BuiltInMaterials.usda and `omniverse_preview.usda` draw with their real labels and pages. **An OmniPBR material built in the editor renders in the RTX panel**, and a missing module draws with a warning |
 | **6. Other renderers** | Arnold plugin build; Cycles definition generator (done, [CYCLES_NODES.md](CYCLES_NODES.md)); V-Ray definition export in the helper; per-renderer "New Material" | Palettes for all six systems; an Arnold and a V-Ray material built in the editor render in their panels |
 
 Phases 1 and 0 can run in parallel. Phases 5 and 6 only depend on phase 1 for their definitions, and on phase 3 to author anything, and either can go first.

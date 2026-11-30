@@ -92,6 +92,7 @@
 #include "usdcc/usd/open_stage_options_dialog.h"
 #include "usdcc/usd/asset_servers_editor.h"
 #include "usdcc/usd/asset_settings.h"
+#include "usdcc/usd/mdl_settings.h"
 #include "usdcc/usd/mesh_import_actions.h"
 #include "usdcc/usd/asset_picker.h"
 #include "usdcc/usd/asset_environment.h"
@@ -337,6 +338,9 @@ int main(int argc, char** argv) {
     plugins.scan();
     // The schema libraries in the plugins' USD folders, and Settings > Assets.
     usdcc::app::configurePluginUsd(plugins);
+    // Settings > Materials > MDL, and the MDL modules in its folders for the Material Editor
+    // (docs/MATERIAL_EDITOR.md §3.5). After the scan, as Sdr is created by the first use.
+    usdcc::usd::defineMdlSettings();
     // Settings > Viewport > Renderer: its choices are the render delegates, the packs' too.
     usdcc::usd::defineViewportRendererSetting();
     // Settings > Renderers: each render delegate's own settings, all of them listed only

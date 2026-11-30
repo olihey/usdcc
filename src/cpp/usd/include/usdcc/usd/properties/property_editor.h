@@ -24,6 +24,9 @@ namespace usdcc::usd::properties {
 // type (docs/ATTRIBUTE_EDITOR.md §4).
 struct EditorHints {
     std::vector<PXR_NS::TfToken> allowedTokens;  // token -> combo box
+    // An int's named values, as an MDL enum's (docs/MATERIAL_EDITOR.md §3.5): a combo box of
+    // the names that writes the numbers.
+    std::vector<std::pair<std::string, int>> intOptions;
     // Ranges for numeric scalars: a soft range turns a number into a slider,
     // a hard range clamps. From UsdAttribute::GetSoftLimits()/GetHardLimits().
     std::optional<std::pair<double, double>> softRange;

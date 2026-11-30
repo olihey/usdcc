@@ -437,6 +437,7 @@ bool UsdShadeGraphModel::connectionPossible(ConnectionId id) const {
     // Between two nodes of one shading system, what its renderer converts connects too (Cycles').
     const std::string system = to->node.shadingSystem == from->node.shadingSystem ? to->node.shadingSystem : std::string();
     if (!toType || !fromType || !shaderTypesConnect(toType, fromType, system)) return false;
+    if (!nativeTypesConnect(to->node.in[id.inPortIndex].nativeType, from->node.out[id.outPortIndex].nativeType)) return false;
     return !wouldLoop(id.outNodeId, id.inNodeId);
 }
 

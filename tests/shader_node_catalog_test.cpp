@@ -2,7 +2,11 @@
 // for a palette, against the real preview and MaterialX nodes of the USD build.
 #include "test_harness.h"
 
+#include "usdcc/usd/mdl_catalog.h"
 #include "usdcc/usd/shader_node_catalog.h"
+
+#include <pxr/base/plug/plugin.h>
+#include <pxr/base/plug/registry.h>
 
 #include <pxr/usd/sdf/assetPath.h>
 #include <pxr/usd/sdr/registry.h>
@@ -374,21 +378,24 @@ USDCC_TEST(shader_catalog_definition_of_a_prim) {
     CHECK(!ShaderNodeCatalog::definitionOf(UsdShadeShader::Define(stage, SdfPath("/Empty"))), "nor has a shader with no id");
     CHECK(!ShaderNodeCatalog::definitionOf(UsdShadeShader()), "nor an invalid one");
 
-    // MDL by its asset: known only where a plugin parses MDL, as Gatling's does (it registers an
-    // MDL discovery and parser plugin, and ships OmniPBR.mdl); else there's no definition, and
-    // asking doesn't fail (docs/MATERIAL_EDITOR.md §3.5).
+    // MDL by its asset, with no search folders: known only where a plugin parses MDL, as
+    // Gatling's does (it registers an MDL parser plugin, and ships OmniPBR.mdl); else there's
+    // no definition, and asking doesn't fail (docs/MATERIAL_EDITOR.md §3.5). Whether Sdr lists
+    // "mdl" as a source type doesn't say, as MdlCatalog's own nodes are MDL too.
+    const std::vector<std::string> searchPaths = usdcc::usd::MdlCatalog::instance().searchPaths();
+    usdcc::usd::MdlCatalog::instance().setSearchPaths({});
     UsdShadeShader mdl = UsdShadeShader::Define(stage, SdfPath("/Mdl"));
     mdl.SetSourceAsset(SdfAssetPath("OmniPBR.mdl"), TfToken("mdl"));
     mdl.SetSourceAssetSubIdentifier(TfToken("OmniPBR"), TfToken("mdl"));
-    const SdrTokenVec sourceTypes = SdrRegistry::GetInstance().GetAllShaderNodeSourceTypes();
-    const bool mdlParsed = std::find(sourceTypes.begin(), sourceTypes.end(), TfToken("mdl")) != sourceTypes.end();
+    const bool mdlParsed = static_cast<bool>(PlugRegistry::GetInstance().GetPluginWithName("hdGatling"));
     node = ShaderNodeCatalog::definitionOf(mdl);
     if (mdlParsed) {
-        CHECK(node && node->GetSourceType() == "mdl", "with an MDL parser, OmniPBR's definition: %s",
+        CHECK(node && node->GetSourceType() == "mdl", "with Gatling's MDL parser, OmniPBR's definition: %s",
               node ? node->GetIdentifier().GetText() : "none");
     } else {
-        CHECK(!node, "without an MDL parser, none, and asking doesn't fail");
+        CHECK(!node, "without an MDL parser or search folder, none, and asking doesn't fail");
     }
+    usdcc::usd::MdlCatalog::instance().setSearchPaths(searchPaths);
 }
 
 USDCC_TEST(shader_catalog_render_delegate) {

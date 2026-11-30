@@ -4,12 +4,14 @@
 // with undo. Runs in usdcc_tests.
 #include "test_harness.h"
 
+#include "usdcc/usd/mdl_catalog.h"
 #include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/shade_connections.h"
 #include "usdcc/usd/shader_node_catalog.h"
 #include "usdcc/usd/stage.h"
 #include "usdcc/usd/undo_manager.h"
 
+#include <pxr/usd/sdf/assetPath.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/editTarget.h>
 #include <pxr/usd/usd/stage.h>
@@ -198,4 +200,28 @@ USDCC_TEST(shade_connections_connect_and_disconnect) {
     CHECK(connectedSource(s.attr("/Mat/Surface.inputs:roughness")).IsEmpty(), "and it ends up unconnected");
     stack->undo();
     CHECK(!connectedSource(s.attr("/Mat/Surface.inputs:roughness")).IsEmpty(), "undo gives the weaker layer's back");
+}
+
+// MDL's structs are all token in USD, so MDL's own types decide between two MDL nodes
+// (docs/MATERIAL_EDITOR.md §3.5).
+USDCC_TEST(shade_connections_mdl_types) {
+    MdlCatalog& mdl = MdlCatalog::instance();
+    mdl.setSearchPaths({std::string(USDCC_TEST_DATA_DIR) + "/mdl"});
+    UsdStageRefPtr stage = UsdStage::CreateInMemory();
+    UsdShadeMaterial::Define(stage, SdfPath("/M"));
+    const auto mdlShader = [&stage](const char* path, const char* sub) {
+        UsdShadeShader shader = UsdShadeShader::Define(stage, SdfPath(path));
+        shader.SetSourceAsset(SdfAssetPath("usdcc_test_base.mdl"), TfToken("mdl"));
+        shader.SetSourceAssetSubIdentifier(TfToken(sub), TfToken("mdl"));
+        return shader;
+    };
+    UsdShadeShader surface = mdlShader("/M/Surface", "usdcc_surface");
+    UsdShadeShader pattern = mdlShader("/M/Pattern", "make_pattern");
+    UsdShadeShader other = mdlShader("/M/Other", "usdcc_red");
+    const UsdAttribute patternOut = pattern.CreateOutput(TfToken("out"), SdfValueTypeNames->Token).GetAttr();
+    const UsdAttribute otherOut = other.CreateOutput(TfToken("out"), SdfValueTypeNames->Token).GetAttr();
+    const ConnectionEnd receiver(surface.GetPrim(), TfToken("inputs:pattern"), SdfValueTypeNames->Token);
+    CHECK(!whyNotSource(receiver, patternOut), "a pattern_return into a pattern_return");
+    const std::optional<std::string> why = whyNotSource(receiver, otherOut);
+    CHECK(why && why->find("material") != std::string::npos, "but not a material, though both are tokens: %s", why ? why->c_str() : "");
 }

@@ -788,6 +788,7 @@ PropertySheet::Row PropertySheet::buildShaderInputRow(const UsdPrim& prim, const
         hints.resolverContext = m_stage->usdStage()->GetPathResolverContext();
     }
     if (!input.options.empty() && hints.allowedTokens.empty()) hints.allowedTokens = input.options;
+    if (hints.intOptions.empty()) hints.intOptions = input.intOptions;
     if (!hints.softRange) hints.softRange = input.softRange;
     if (!hints.hardRange) hints.hardRange = input.hardRange;
     const SdfValueTypeName type = input.type ? input.type : SdfValueTypeNames->Token;
