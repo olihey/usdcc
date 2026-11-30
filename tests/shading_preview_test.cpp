@@ -1,6 +1,7 @@
 // The Material Editor's preview stage (docs/MATERIAL_EDITOR.md §7.2–§7.6).
 #include "test_harness.h"
 
+#include "usdcc/usd/shader_node_catalog.h"
 #include "usdcc/usd/shading_preview.h"
 
 #include <pxr/base/gf/math.h>
@@ -469,6 +470,45 @@ USDCC_TEST(shading_preview_shows_one_output) {
     std::string session;
     source->GetSessionLayer()->ExportToString(&session);
     CHECK(session.find("__usdcc") == std::string::npos, "and so is its session layer");
+}
+
+// Cycles' nodes (docs/CYCLES_NODES.md §4.4): a closure straight to outputs:cycles:surface,
+// anything else as the colour of an emission.
+USDCC_TEST(shading_preview_shows_a_cycles_output) {
+    usdcc::usd::enableCyclesNodes(std::string(USDCC_TEST_DATA_DIR) + "/cycles/cycles_shaders.usda");
+    UsdStageRefPtr source = UsdStage::Open(std::string(USDCC_TEST_DATA_DIR) + "/cycles/nodes.usda");
+    CHECK(source, "test_data/cycles/nodes.usda opens");
+    if (!source) return;
+    const SdfPath material("/World/Looks/Nodes");
+    ShadingPreviewStage preview(source);
+    preview.setMaterial(material);
+    std::string why;
+    const UsdShadeMaterial shown(preview.stage()->GetPrimAtPath(material));
+    const UsdShadeOutput terminal = shown.GetSurfaceOutput(TfToken("cycles"));
+    UsdShadeConnectableAPI from;
+    TfToken fromName;
+    UsdShadeAttributeType fromType;
+
+    CHECK(preview.setPreviewedOutput(material.AppendPath(SdfPath("Noise.outputs:fac")), &why), "a float output: %s", why.c_str());
+    CHECK(terminal.GetConnectedSource(&from, &fromName, &fromType) && from.GetPath() == material.AppendChild(TfToken("__usdccPreviewNode")) &&
+              fromName == "Emission",
+          "outputs:cycles:surface shows the preview's node, by its Emission output: %s.%s", from.GetPath().GetText(), fromName.GetText());
+    const UsdShadeShader emission(preview.stage()->GetPrimAtPath(material.AppendChild(TfToken("__usdccPreviewNode"))));
+    TfToken id;
+    CHECK(emission && emission.GetShaderId(&id) && id == "cycles:emission", "which is a Cycles emission: %s", id.GetText());
+    UsdShadeConnectableAPI colourFrom;
+    CHECK(emission.GetInput(TfToken("color")).GetConnectedSource(&colourFrom, &fromName, &fromType) &&
+              colourFrom.GetPath() == material.AppendChild(TfToken("Noise")) && fromName == "fac",
+          "its colour from the float, which Cycles converts");
+
+    CHECK(preview.setPreviewedOutput(material.AppendPath(SdfPath("Surface.outputs:BSDF")), &why), "a closure: %s", why.c_str());
+    CHECK(terminal.GetConnectedSource(&from, &fromName, &fromType) && from.GetPath() == material.AppendChild(TfToken("Surface")) &&
+              fromName == "BSDF",
+          "goes straight to the terminal");
+
+    CHECK(preview.setPreviewedOutput(SdfPath()), "back to the material");
+    CHECK(terminal.GetConnectedSource(&from, &fromName, &fromType) && from.GetPath() == material.AppendChild(TfToken("Mix")),
+          "whose own mix shows again");
 }
 
 namespace {

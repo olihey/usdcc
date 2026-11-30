@@ -41,7 +41,8 @@ def catalog() -> list[dict[str, Any]]:
 
 def register_renderer_profile(shading_system: str, display_name: str, terminal_prefix: str = "", default_surface_node: str = "",
                               terminals: Iterable[str] = ("surface",), hidden_contexts: Iterable[str] = (), icon: str = "", group_metadata: str = "",
-                              hidden_groups: Iterable[str] = (), hidden_nodes: Iterable[str] = (), node_groups: dict[str, str] | None = None) -> None:
+                              hidden_groups: Iterable[str] = (), hidden_nodes: Iterable[str] = (), node_groups: dict[str, str] | None = None,
+                              converts_types: bool = False) -> None:
     """Says how the editor treats a shading system: its name in the palette, its Material
     terminals (``outputs:<prefix>:surface``), what "New Material" creates and connects,
     and any contexts to leave out. Registering one again replaces it. A plugin's goes
@@ -51,10 +52,14 @@ def register_renderer_profile(shading_system: str, display_name: str, terminal_p
     it elsewhere, ``group_metadata`` names where (Arnold's is ``"category"``), and
     ``node_groups`` maps the identifiers of nodes that say nothing to a group.
     ``hidden_groups`` leaves whole groups out, and ``hidden_nodes`` identifiers, or
-    with a ``*`` at the end, all that start so (``"arnold:imager_*"``)."""
+    with a ``*`` at the end, all that start so (``"arnold:imager_*"``).
+
+    ``converts_types`` says the renderer converts between value types itself, as Cycles
+    does: the editor then connects a float to a colour, or a colour to a vector, between
+    this system's nodes, where it otherwise wants the same type at both ends."""
     _app().set_renderer_profile(shading_system, display_name, str(icon), terminal_prefix, default_surface_node,
                                 list(terminals), list(hidden_contexts), group_metadata, list(hidden_groups),
-                                list(hidden_nodes), dict(node_groups or {}))
+                                list(hidden_nodes), dict(node_groups or {}), bool(converts_types))
     _plugins.note("Renderer profile", display_name)
     _plugins.track(lambda: remove_renderer_profile(shading_system))
 

@@ -17,7 +17,11 @@ Cycles checkout is at the pinned commit with patches/cycles-usdcc.patch applied.
    which the pack has in hdCycles/resources/source, where Cycles looks (path_get("source")
    from the plugin's resources). usdcc picks the device with CYCLES_DEVICE (Settings >
    Renderers > Cycles).
-3. Into the pack: plugin/usd/hdCycles.<dll|so|dylib> and its resources, and Open
+3. usdcc's program that writes Cycles' shader node types as JSON (deps/usd-plugins/cycles/),
+   added to that build as src/usdcc_nodes and run; tools/cycles_shaders.py turns its JSON into
+   cycles_shaders.usda, the Material Editor's Cycles nodes (docs/CYCLES_NODES.md). Only the
+   .usda reaches the pack.
+4. Into the pack: plugin/usd/hdCycles.<dll|so|dylib> and its resources, and Open
    Image Denoise's base library, core and CPU device (bin/ on Windows,
    plugin/usd/hdCycles/lib elsewhere: an installed pack's lib is a link to usdcc's
    own libraries, so nothing of its own can be there, docs/USD_PLUGINS.md section
@@ -46,7 +50,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from _common import ASSET_PLATFORM, LINUX, MACOS, VS_ARCH, VS_GENERATOR, WINDOWS, copy_file, fail, remove_tree
+from _common import ASSET_PLATFORM, LINUX, MACOS, REPO, VS_ARCH, VS_GENERATOR, WINDOWS, copy_file, fail, remove_tree
 
 # The folder of Blender's precompiled libraries for each platform.
 LIB_PLATFORM = {"win64": "windows_x64", "win-arm64": "windows_arm64", "linux-x64": "linux_x64",
@@ -201,12 +205,60 @@ def _python(work, python_root):
             f"-DPYTHON_LIBRARY={library.as_posix()}", f"-DPYTHON_LIBPATH={library.parent.as_posix()}"]
 
 
+def _add_node_writer(source):
+    """Adds usdcc's node writer (deps/usd-plugins/cycles/) to Cycles' build as
+    src/usdcc_nodes, after src/hydra. The checkout is put back as its commit has it before
+    every build (tools/build_usd_plugin.py), so this happens each time."""
+    folder = source / "src" / "usdcc_nodes"
+    if folder.exists():
+        remove_tree(folder)
+    shutil.copytree(REPO / "deps" / "usd-plugins" / "cycles", folder)
+    lists = source / "src" / "CMakeLists.txt"
+    text = lists.read_text(encoding="utf-8")
+    if "add_subdirectory(usdcc_nodes)" not in text:
+        lists.write_text(text + "\n# usdcc: writes the shader node types (deps/usd-plugins/cycles.py)\n"
+                                "add_subdirectory(usdcc_nodes)\n", encoding="utf-8", newline="\n")
+
+
+def _node_definitions(source, build_dir, usd, libraries, work, resources, env):
+    """Runs the node writer and writes cycles_shaders.usda into `resources`."""
+    import cycles_shaders
+    name = "usdcc_cycles_nodes" + (".exe" if WINDOWS else "")
+    # Cycles puts its programs in bin/ (bin/Release with Visual Studio).
+    program = next((file for folder in ("bin", "src/usdcc_nodes") for file in sorted((build_dir / folder).rglob(name))
+                    if file.is_file()), None) or fail(f"The Cycles build has no {name}")
+    # What it loads: OpenUSD's libraries (OpenImageIO, TBB, ...) and Open Image Denoise.
+    folders = [str(usd / "lib"), str(usd / "bin"), str(libraries / "openimagedenoise" / ("bin" if WINDOWS else "lib"))]
+    run_env = dict(env)
+    variable = "PATH" if WINDOWS else "DYLD_FALLBACK_LIBRARY_PATH" if MACOS else "LD_LIBRARY_PATH"
+    run_env[variable] = os.pathsep.join(folders + ([run_env[variable]] if run_env.get(variable) else []))
+    nodes = work / "cycles_nodes.json"
+    print(f"Writing Cycles' shader node types: {program}", flush=True)
+    if subprocess.run([str(program), str(nodes)], env=run_env, check=False).returncode != 0:
+        fail(f"{program} failed")
+    commit = subprocess.run(["git", "rev-parse", "--short=7", "HEAD"], cwd=source,
+                            capture_output=True, text=True, check=False).stdout.strip()
+    try:
+        identifiers, report = cycles_shaders.write(nodes, resources / cycles_shaders.FILE_NAME, commit)
+    except ValueError as error:
+        fail(str(error))
+    if len(identifiers) < 80 or "cycles:principled_bsdf" not in identifiers:
+        fail(f"Only {len(identifiers)} Cycles shader nodes in {nodes}")
+    print(f"{len(identifiers)} Cycles shader nodes in {resources / cycles_shaders.FILE_NAME}", flush=True)
+    if report["ungrouped"]:
+        print("Cycles nodes in no group (Other; add them to tools/cycles_shaders.py): " + ", ".join(report["ungrouped"]),
+              flush=True)
+    if report["skipped"]:
+        print("Cycles sockets left out: " + "; ".join(cycles_shaders.summary(report["skipped"])), flush=True)
+
+
 def build(ctx):
     run, work, usd, source, prefix = ctx.run, ctx.work, ctx.usd, ctx.source, ctx.prefix
     libraries = _libraries(source, work)
     licences = _licences(work)
     # GPL-2.0-or-later, and not used once the patch is in (the docstring says why).
     remove_tree(source / "third_party" / "atomic")
+    _add_node_writer(source)
 
     embree = next((file for pattern in ("embree4.lib", "libembree4.so", "libembree4.dylib")
                    for file in (usd / "lib").glob(pattern)), None) or fail(f"No Embree 4 in {usd / 'lib'}")
@@ -278,6 +330,7 @@ def build(ctx):
     info_file.write_text(json.dumps(info, indent=4) + "\n", encoding="utf-8", newline="\n")
     if MACOS:
         shutil.copytree(kernels, plugins / "hdCycles" / "resources" / "source")
+    _node_definitions(source, build_dir, usd, libraries, work, plugins / "hdCycles" / "resources", env)
 
     # Open Image Denoise: on Windows in bin/, beside the DLLs it's found with; elsewhere in
     # a folder of the delegate's, as MoonRay keeps its libraries under plugin/usd/moonray.

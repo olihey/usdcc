@@ -13,7 +13,8 @@
     "renderers": ["HdCyclesPlugin"],
     "libraries": ["OpenImageDenoise", "OpenImageDenoise_core", "OpenImageDenoise_device_cpu"],
     "render": [
-      {"file": "test_data/cycles/check.usda", "renderer": "HdCyclesPlugin", "min_mean": 0.05}
+      {"file": "test_data/cycles/check.usda", "renderer": "HdCyclesPlugin", "min_mean": 0.05},
+      {"file": "test_data/cycles/nodes.usda", "renderer": "HdCyclesPlugin", "min_mean": 0.05, "min_red_over_green": 2.0}
     ]
   }
 }

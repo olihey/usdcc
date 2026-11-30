@@ -2,6 +2,7 @@
 
 #include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/shade_connections.h"
+#include "usdcc/usd/shader_node_catalog.h"
 #include "usdcc/usd/shader_node_graphics.h"
 #include "usdcc/usd/undo_manager.h"
 
@@ -433,7 +434,9 @@ bool UsdShadeGraphModel::connectionPossible(ConnectionId id) const {
     const SdfSchemaBase& schema = SdfSchema::GetInstance();
     const SdfValueTypeName toType = schema.FindType(to->node.in[id.inPortIndex].typeName);
     const SdfValueTypeName fromType = schema.FindType(from->node.out[id.outPortIndex].typeName);
-    if (!toType || !fromType || !typesMatch(toType, fromType)) return false;
+    // Between two nodes of one shading system, what its renderer converts connects too (Cycles').
+    const std::string system = to->node.shadingSystem == from->node.shadingSystem ? to->node.shadingSystem : std::string();
+    if (!toType || !fromType || !shaderTypesConnect(toType, fromType, system)) return false;
     return !wouldLoop(id.outNodeId, id.inNodeId);
 }
 

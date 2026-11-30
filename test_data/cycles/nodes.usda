@@ -1,0 +1,102 @@
+#usda 1.0
+(
+    doc = """A material of Cycles' own nodes, named as tools/cycles_shaders.py names them
+(docs/CYCLES_NODES.md): a noise scaled by a math node mixes a red emission with a red
+Principled BSDF on a checker. The cycles pack's check renders it and wants it red: if
+hdCycles couldn't read the network, it would draw its default, an off-white Principled
+BSDF. usdcc's tests build on it too."""
+    defaultPrim = "World"
+    upAxis = "Y"
+)
+
+def Xform "World"
+{
+    def Camera "camera"
+    {
+        float focalLength = 35
+        float horizontalAperture = 36
+        float verticalAperture = 24
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 0, 3.2)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def DomeLight "dome"
+    {
+        float inputs:intensity = 0.3
+    }
+
+    def DistantLight "sun"
+    {
+        float inputs:intensity = 2
+        float3 xformOp:rotateXYZ = (-30, 30, 0)
+        uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+    }
+
+    def Sphere "ball" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </World/Looks/Nodes>
+        double radius = 1
+    }
+
+    def Scope "Looks"
+    {
+        def Material "Nodes"
+        {
+            token outputs:cycles:surface.connect = </World/Looks/Nodes/Mix.outputs:Closure>
+
+            def Shader "Checker"
+            {
+                uniform token info:id = "cycles:checker_texture"
+                color3f inputs:color1 = (1, 0.05, 0.05)
+                color3f inputs:color2 = (0.5, 0.02, 0.02)
+                float inputs:scale = 4
+                color3f outputs:color
+            }
+
+            def Shader "Noise"
+            {
+                uniform token info:id = "cycles:noise_texture"
+                float inputs:scale = 3
+                float outputs:fac
+            }
+
+            def Shader "Scale"
+            {
+                uniform token info:id = "cycles:math"
+                uniform token inputs:math_type = "multiply"
+                uniform bool inputs:use_clamp = true
+                float inputs:value1.connect = </World/Looks/Nodes/Noise.outputs:fac>
+                float inputs:value2 = 1.5
+                float outputs:value
+            }
+
+            def Shader "Glow"
+            {
+                uniform token info:id = "cycles:emission"
+                color3f inputs:color = (1, 0.1, 0.05)
+                float inputs:strength = 1.5
+                token outputs:Emission
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "cycles:principled_bsdf"
+                color3f inputs:base_color.connect = </World/Looks/Nodes/Checker.outputs:color>
+                float inputs:roughness = 0.4
+                token outputs:BSDF
+            }
+
+            def Shader "Mix"
+            {
+                uniform token info:id = "cycles:mix_closure"
+                float inputs:fac.connect = </World/Looks/Nodes/Scale.outputs:value>
+                token inputs:closure1.connect = </World/Looks/Nodes/Surface.outputs:BSDF>
+                token inputs:closure2.connect = </World/Looks/Nodes/Glow.outputs:Emission>
+                token outputs:Closure
+            }
+        }
+    }
+}

@@ -6,7 +6,9 @@
 
 #include <pxr/usd/sdf/assetPath.h>
 #include <pxr/usd/sdr/registry.h>
+#include <pxr/usd/sdf/types.h>
 #include <pxr/usd/sdr/shaderNode.h>
+#include <pxr/usd/sdr/shaderProperty.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdShade/shader.h>
 
@@ -406,4 +408,54 @@ USDCC_TEST(shader_catalog_render_delegate) {
     ShaderNodeCatalog catalog;
     const std::vector<ShaderNodeGroup> tree = catalog.tree(storm.shadingSystems);
     CHECK(childNamed(tree, "MaterialX") && childNamed(tree, "USD Preview"), "the tree can be filtered by it");
+}
+
+// Cycles' generated definitions (docs/CYCLES_NODES.md §4): test_data's are what
+// tools/cycles_shaders.py writes for a few of Cycles' nodes (tests/cycles_shaders_test.py
+// checks that), so this reads what the cycles pack has.
+USDCC_TEST(shader_catalog_cycles_nodes) {
+    const std::string file = std::string(USDCC_TEST_DATA_DIR) + "/cycles/cycles_shaders.usda";
+    const int added = usdcc::usd::enableCyclesNodes(file);
+    // Sdr can't forget a node: another test in this process may have added them first.
+    CHECK(added == 11 || added == 0, "the file's nodes are registered: %d", added);
+    CHECK(usdcc::usd::enableCyclesNodes(file) == 0, "and not twice");
+    CHECK(usdcc::usd::registerShaderDefinitions(std::string(USDCC_TEST_DATA_DIR) + "/cycles/no_such_file.usda", "cycles") == 0,
+          "a file that isn't there adds nothing");
+
+    const SdrShaderNodeConstPtr principled = SdrRegistry::GetInstance().GetShaderNodeByIdentifier(TfToken("cycles:principled_bsdf"));
+    CHECK(principled && principled->IsValid(), "Sdr has a valid cycles:principled_bsdf");
+    if (!principled) return;
+    CHECK(principled->GetShadingSystem() == "cycles", "of the shading system cycles: %s", principled->GetShadingSystem().GetText());
+    const SdrShaderPropertyConstPtr base = principled->GetShaderInput(TfToken("base_color"));
+    CHECK(base && base->GetTypeAsSdfType().GetSdfType() == SdfValueTypeNames->Color3f, "base_color is a color3f");
+    CHECK(principled->GetShaderOutput(TfToken("BSDF")), "its output is BSDF, the name a terminal finds");
+    const SdrShaderNodeConstPtr math = SdrRegistry::GetInstance().GetShaderNodeByIdentifier(TfToken("cycles:math"));
+    const SdrShaderPropertyConstPtr type = math ? math->GetShaderInput(TfToken("math_type")) : nullptr;
+    CHECK(type && !type->IsConnectable() && type->GetOptions().size() > 30, "math_type is a choice, not a port");
+
+    const ShaderNodeCatalog& catalog = ShaderNodeCatalog::instance();
+    const RendererProfile* cycles = catalog.profile("cycles");
+    CHECK(cycles && cycles->displayName == "Cycles" && cycles->terminalPrefix == "cycles" && cycles->convertsTypes,
+          "Cycles' profile is set, converting types");
+    const std::vector<ShaderNodeInfo> all = catalog.allNodes();
+    const ShaderNodeInfo* surface = nodeNamed(all, "cycles:principled_bsdf");
+    CHECK(surface && surface->label == "Principled BSDF" && surface->group == "Shader" && surface->context == "surface",
+          "the principled BSDF reads as Blender's, a shader in the surface context: %s, %s, %s", surface ? surface->label.c_str() : "",
+          surface ? surface->group.c_str() : "", surface ? surface->context.c_str() : "");
+    const ShaderNodeInfo* noise = nodeNamed(all, "cycles:noise_texture");
+    CHECK(noise && noise->group == "Texture" && noise->context == "pattern", "a texture is a pattern");
+    const ShaderNodeInfo* displacement = nodeNamed(all, "cycles:displacement");
+    CHECK(displacement && displacement->context == "displacement", "the displacement node a displacement");
+    const ShaderNodeInfo* world = nodeNamed(all, "cycles:background_shader");
+    const ShaderNodeInfo* legacy = nodeNamed(all, "cycles:mix");
+    CHECK(world && world->hidden && legacy && legacy->hidden, "the world's shader and the old MixRGB are hidden");
+    CHECK(!nodeNamed(all, "cycles:output") && !nodeNamed(all, "cycles:convert_float_to_color"), "a graph's own nodes aren't there at all");
+
+    const std::vector<ShaderNodeGroup> tree = catalog.tree({"cycles"});
+    const ShaderNodeGroup* root = childNamed(tree, "Cycles");
+    CHECK(root && nodeUnder(*root, "cycles:mix_closure") && !nodeUnder(*root, "cycles:background_shader"),
+          "the palette has a Cycles root with its shaders, without the hidden ones");
+    std::vector<std::string> twins;
+    if (root) collectTwins(*root, "Cycles", twins);
+    CHECK(twins.empty(), "no two of Cycles' read the same: %s", twins.empty() ? "" : twins.front().c_str());
 }

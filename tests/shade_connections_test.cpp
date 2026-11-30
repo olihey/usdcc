@@ -6,6 +6,7 @@
 
 #include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/shade_connections.h"
+#include "usdcc/usd/shader_node_catalog.h"
 #include "usdcc/usd/stage.h"
 #include "usdcc/usd/undo_manager.h"
 
@@ -112,6 +113,38 @@ USDCC_TEST(shade_connections_sources) {
     CHECK(s.ok("/Mat.outputs:surface", "/Mat/Surface.outputs:surface"), "a material's output <- a shader inside it");
     CHECK(!s.ok("/Mat.outputs:surface", "/Group/Loose.inputs:in"), "but not anything else");
     CHECK(s.ok("/Mat/Nodes.outputs:out", "/Mat/Nodes/Inner.outputs:result"), "a node graph's output <- a node inside it");
+}
+
+// Cycles converts between value types itself, so its nodes connect a float to a colour
+// (docs/CYCLES_NODES.md §4.3); other systems' don't.
+USDCC_TEST(shade_connections_cycles_converts) {
+    using usdcc::usd::shaderTypesConnect;
+    CHECK(usdcc::usd::enableCyclesNodes(std::string(USDCC_TEST_DATA_DIR) + "/cycles/cycles_shaders.usda") >= 0, "Cycles' nodes");
+    CHECK(shaderTypesConnect(SdfValueTypeNames->Color3f, SdfValueTypeNames->Float, "cycles"), "a float into a colour in Cycles");
+    CHECK(shaderTypesConnect(SdfValueTypeNames->Float, SdfValueTypeNames->Vector3f, "cycles"), "a vector into a float");
+    CHECK(shaderTypesConnect(SdfValueTypeNames->Int, SdfValueTypeNames->Bool, "cycles"), "a bool into an int");
+    CHECK(!shaderTypesConnect(SdfValueTypeNames->Token, SdfValueTypeNames->Float, "cycles"), "but nothing into a closure");
+    CHECK(!shaderTypesConnect(SdfValueTypeNames->Color3f, SdfValueTypeNames->Token, "cycles"), "nor a closure into a colour");
+    CHECK(!shaderTypesConnect(SdfValueTypeNames->Float, SdfValueTypeNames->FloatArray, "cycles"), "nor an array");
+    CHECK(!shaderTypesConnect(SdfValueTypeNames->Color3f, SdfValueTypeNames->Float, "mtlx"), "MaterialX wants the same type");
+    CHECK(!shaderTypesConnect(SdfValueTypeNames->Color3f, SdfValueTypeNames->Float, ""), "and so does an unknown system");
+
+    // Through whyNotSource(), which finds the system from both ends' definitions.
+    UsdStageRefPtr usd = UsdStage::CreateInMemory();
+    UsdShadeMaterial::Define(usd, SdfPath("/Mat"));
+    const auto define = [&usd](const char* path, const char* id) {
+        UsdShadeShader shader = UsdShadeShader::Define(usd, SdfPath(path));
+        shader.CreateIdAttr().Set(TfToken(id));
+        return shader;
+    };
+    UsdShadeShader noise = define("/Mat/Noise", "cycles:noise_texture");
+    UsdShadeShader surface = define("/Mat/Surface", "cycles:principled_bsdf");
+    UsdShadeShader preview = define("/Mat/Preview", "UsdPreviewSurface");
+    const UsdAttribute fac = noise.CreateOutput(TfToken("fac"), SdfValueTypeNames->Float).GetAttr();
+    const UsdAttribute color = surface.CreateInput(TfToken("base_color"), SdfValueTypeNames->Color3f).GetAttr();
+    const UsdAttribute diffuse = preview.CreateInput(TfToken("diffuseColor"), SdfValueTypeNames->Color3f).GetAttr();
+    CHECK(!whyNotSource(color, fac), "a noise's fac drives a principled BSDF's colour");
+    CHECK(whyNotSource(diffuse, fac).has_value(), "but not a UsdPreviewSurface's");
 }
 
 USDCC_TEST(shade_connections_scope_and_labels) {

@@ -132,9 +132,11 @@ Notes:
     CUDA Toolkit and OptiX headers, which build on a runner without a GPU, though
     compiling kernels for many GPU generations is slow against the 6-hour job limit, so
     the pin names a few; HIP and oneAPI last.
-  - **Material Editor nodes.** Cycles has no Sdr plugin; the Material Editor's Cycles
-    nodes need the generator in MATERIAL_EDITOR.md §3.4. That is MATERIAL_EDITOR's phase 6,
-    not the pack's: the pack has none yet.
+  - **Material Editor nodes.** Cycles has no Sdr plugin, so the pack carries
+    `hdCycles/resources/cycles_shaders.usda`: the hook builds a small program of usdcc's into
+    Cycles' build, which writes Cycles' shader nodes as JSON, and `tools/cycles_shaders.py`
+    turns that into the file ([CYCLES_NODES.md](CYCLES_NODES.md)). usdcc registers it when it
+    finds hdCycles. An older pack without it renders as before, with no Cycles nodes.
 - **Aurora.** hdAurora's DirectX backend builds against a stock OpenUSD, not only
   Autodesk's fork, with a small patch (§7 phase 6, §8). Whether this pack exists now depends
   on whether its renderer starts in usdcc, which it doesn't yet.
@@ -953,8 +955,8 @@ What the patch changes in Cycles:
   checks `RTC_VERSION`), so one `embree4.dll` serves both. CMake searches Cycles' own library folders
   before that hint, so the build names `EMBREE_INCLUDE_DIR` and `EMBREE_EMBREE4_LIBRARY` too.
 
-**Not checked:** textures other than a PNG, MaterialX, Cycles' own nodes (the Material Editor has none
-yet, MATERIAL_EDITOR.md §3.4), volumes, Linux and macOS in the app (their packs pass their checks, §7 phase 5), the GPU.
+**Not checked:** textures other than a PNG, MaterialX, Cycles' own nodes in the viewport (they render
+through hdCycles on macOS, [CYCLES_NODES.md](CYCLES_NODES.md) §8), volumes, Linux and macOS in the app (their packs pass their checks, §7 phase 5), the GPU.
 
 ## 8. Open questions
 
