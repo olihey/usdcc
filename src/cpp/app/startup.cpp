@@ -17,6 +17,7 @@
 #include "usdcc/usd/render/hydra_final_renderer.h"
 #include "usdcc/usd/render/render_spec.h"
 #include "usdcc/usd/schema_libraries.h"
+#include "usdcc/usd/shader_node_catalog.h"
 #include "usdcc/usd/usd_environment.h"
 
 #include <QCoreApplication>
@@ -239,6 +240,9 @@ void configurePluginUsd(const usdcc::scripting::PluginManager& plugins) {
     usdcc::usd::defineAssetSettings();
     // Settings > Import (docs/MESH_IMPORT.md §9).
     usdcc::usd::mesh_import::defineImportSettings();
+    // The Material Editor's Cycles nodes, which the cycles pack carries beside its delegate
+    // (docs/CYCLES_NODES.md §4.1). After the scan, which registers a downloaded pack's plugins.
+    usdcc::usd::enableCycles();
 }
 
 void registerRenderers() {

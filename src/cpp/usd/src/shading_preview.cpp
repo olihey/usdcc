@@ -877,6 +877,23 @@ bool ShadingPreviewStage::setPreviewedOutput(const SdfPath& output, std::string*
             unlit.CreateInput(TfToken("emission_color"), SdfValueTypeNames->Color3f).ConnectToSource(source);
             source = unlit.CreateOutput(TfToken("out"), SdfValueTypeNames->Token);
         }
+    } else if (system == "cycles") {
+        // Cycles' own nodes (docs/CYCLES_NODES.md §4.4): a closure straight to the terminal;
+        // anything else as the colour of an emission, which Cycles converts a float or a
+        // vector to by itself.
+        terminalContext = TfToken("cycles");
+        if (scalar == SdfValueTypeNames->Token) {
+            // A shader already.
+        } else if (scalar == SdfValueTypeNames->Color3f || scalar == SdfValueTypeNames->Float3 || scalar == SdfValueTypeNames->Float ||
+                   scalar == SdfValueTypeNames->Float2 || scalar == SdfValueTypeNames->Int || scalar == SdfValueTypeNames->Bool) {
+            UsdShadeShader emission = node(kVizShader.GetString(), "cycles:emission");
+            emission.CreateInput(TfToken("strength"), SdfValueTypeNames->Float).Set(1.0f);
+            emission.CreateInput(TfToken("color"), SdfValueTypeNames->Color3f).ConnectToSource(source);
+            // Its UI name: a terminal finds the output by that (tools/cycles_shaders.py).
+            source = emission.CreateOutput(TfToken("Emission"), SdfValueTypeNames->Token);
+        } else {
+            return fail("A " + type.GetAsToken().GetString() + " output of a Cycles node can't be shown as a colour.");
+        }
     } else {
         // Storm's preview shaders: no conversions to reach for, so a colour or a vector only.
         terminalContext = TfToken();

@@ -1,12 +1,16 @@
 #include "usdcc/usd/shade_connections.h"
 
+#include "usdcc/usd/shader_node_catalog.h"
+
 #include <pxr/base/tf/stringUtils.h>
+#include <pxr/usd/sdr/shaderNode.h>
 #include <pxr/usd/usd/primRange.h>
 #include <pxr/usd/usdShade/connectableAPI.h>
 #include <pxr/usd/usdShade/input.h>
 #include <pxr/usd/usdShade/material.h>
 #include <pxr/usd/usdShade/nodeGraph.h>
 #include <pxr/usd/usdShade/output.h>
+#include <pxr/usd/usdShade/shader.h>
 #include <pxr/usd/usdShade/tokens.h>
 
 #include <algorithm>
@@ -19,6 +23,8 @@ using PXR_NS::UsdPrim;
 using PXR_NS::UsdShadeConnectableAPI;
 using PXR_NS::UsdShadeInput;
 using PXR_NS::UsdShadeOutput;
+using PXR_NS::UsdShadeShader;
+using PXR_NS::SdrShaderNodeConstPtr;
 
 namespace {
 bool isConnectablePrim(const UsdPrim& prim) { return prim && static_cast<bool>(UsdShadeConnectableAPI(prim)); }
@@ -90,9 +96,20 @@ SdfPath ConnectionEnd::path() const { return prim ? prim.GetPath().AppendPropert
 
 UsdAttribute ConnectionEnd::attribute() const { return prim ? prim.GetAttribute(name) : UsdAttribute(); }
 
+namespace {
+// The shading system of two shaders, when it's the same one with a definition; else "".
+std::string sharedShadingSystem(const UsdPrim& a, const UsdPrim& b) {
+    if (!a || !b || !a.IsA<UsdShadeShader>() || !b.IsA<UsdShadeShader>()) return {};
+    const SdrShaderNodeConstPtr first = ShaderNodeCatalog::definitionOf(UsdShadeShader(a));
+    const SdrShaderNodeConstPtr second = ShaderNodeCatalog::definitionOf(UsdShadeShader(b));
+    if (!first || !second || first->GetShadingSystem() != second->GetShadingSystem()) return {};
+    return first->GetShadingSystem().GetString();
+}
+}  // namespace
+
 std::optional<std::string> whyNotSource(const ConnectionEnd& receiver, const UsdAttribute& source) {
     if (std::optional<std::string> why = whyNotPossibleSource(receiver, source)) return why;
-    if (!typesMatch(receiver.type, source.GetTypeName())) {
+    if (!shaderTypesConnect(receiver.type, source.GetTypeName(), sharedShadingSystem(receiver.prim, source.GetPrim()))) {
         return "Its type, " + source.GetTypeName().GetAsToken().GetString() + ", doesn't match " +
                receiver.type.GetAsToken().GetString() + ".";
     }

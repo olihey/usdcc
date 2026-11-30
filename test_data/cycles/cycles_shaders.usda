@@ -1,0 +1,658 @@
+#usda 1.0
+(
+    doc = """Cycles shader nodes for usdcc, from Cycles 3eb35f8's ccl::NodeType (tools/cycles_shaders.py)."""
+)
+
+def Shader "background_shader" (
+    sdrMetadata = {
+        string context = "surface"
+        string label = "Background"
+        string role = "Shader"
+    }
+)
+{
+    uniform token info:id = "cycles:background_shader"
+    uniform token info:implementationSource = "sourceAsset"
+    uniform asset info:cycles:sourceAsset = @./cycles_shaders.usda@
+    color3f inputs:color = (0.8, 0.8, 0.8) (
+        sdrMetadata = {
+            string label = "Color"
+        }
+    )
+    float inputs:strength = 1 (
+        sdrMetadata = {
+            string label = "Strength"
+        }
+    )
+    token outputs:Background
+}
+
+def Shader "checker_texture" (
+    sdrMetadata = {
+        string context = "pattern"
+        string label = "Checker Texture"
+        string role = "Texture"
+    }
+)
+{
+    uniform token info:id = "cycles:checker_texture"
+    uniform token info:implementationSource = "sourceAsset"
+    uniform asset info:cycles:sourceAsset = @./cycles_shaders.usda@
+    point3f inputs:vector = (0, 0, 0) (
+        sdrMetadata = {
+            string help = "Unconnected: generated texture coordinates."
+            string label = "Vector"
+        }
+    )
+    color3f inputs:color1 = (0, 0, 0) (
+        sdrMetadata = {
+            string label = "Color1"
+        }
+    )
+    color3f inputs:color2 = (0, 0, 0) (
+        sdrMetadata = {
+            string label = "Color2"
+        }
+    )
+    float inputs:scale = 1 (
+        sdrMetadata = {
+            string label = "Scale"
+        }
+    )
+    color3f outputs:color
+    float outputs:fac
+}
+
+def Shader "displacement" (
+    sdrMetadata = {
+        string context = "displacement"
+        string label = "Displacement"
+        string role = "Vector"
+    }
+)
+{
+    uniform token info:id = "cycles:displacement"
+    uniform token info:implementationSource = "sourceAsset"
+    uniform asset info:cycles:sourceAsset = @./cycles_shaders.usda@
+    uniform token inputs:space = "object" (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Space"
+            string options = "object|world"
+        }
+    )
+    float inputs:height = 0 (
+        sdrMetadata = {
+            string label = "Height"
+        }
+    )
+    float inputs:midlevel = 0.5 (
+        sdrMetadata = {
+            string label = "Midlevel"
+        }
+    )
+    float inputs:scale = 1 (
+        sdrMetadata = {
+            string label = "Scale"
+        }
+    )
+    normal3f inputs:normal = (0, 0, 0) (
+        sdrMetadata = {
+            string help = "Unconnected: the shading normal."
+            string label = "Normal"
+        }
+    )
+    vector3f outputs:displacement
+}
+
+def Shader "emission" (
+    sdrMetadata = {
+        string context = "surface"
+        string label = "Emission"
+        string role = "Shader"
+    }
+)
+{
+    uniform token info:id = "cycles:emission"
+    uniform token info:implementationSource = "sourceAsset"
+    uniform asset info:cycles:sourceAsset = @./cycles_shaders.usda@
+    color3f inputs:color = (0.8, 0.8, 0.8) (
+        sdrMetadata = {
+            string label = "Color"
+        }
+    )
+    float inputs:strength = 10 (
+        sdrMetadata = {
+            string label = "Strength"
+        }
+    )
+    token outputs:Emission
+}
+
+def Shader "image_texture" (
+    sdrMetadata = {
+        string context = "pattern"
+        string label = "Image Texture"
+        string role = "Texture"
+    }
+)
+{
+    uniform token info:id = "cycles:image_texture"
+    uniform token info:implementationSource = "sourceAsset"
+    uniform asset info:cycles:sourceAsset = @./cycles_shaders.usda@
+    uniform asset inputs:filename (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Filename"
+        }
+    )
+    uniform string inputs:colorspace = "" (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Colorspace"
+        }
+    )
+    uniform token inputs:alpha_type = "auto" (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Alpha Type"
+            string options = "unassociated|associated|channel_packed|ignore|auto"
+        }
+    )
+    uniform token inputs:interpolation = "linear" (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Interpolation"
+            string options = "linear|closest|cubic|smart"
+        }
+    )
+    uniform token inputs:extension = "periodic" (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Extension"
+            string options = "periodic|clamp|black|mirror"
+        }
+    )
+    uniform token inputs:projection = "flat" (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Projection"
+            string options = "flat|box|sphere|tube"
+        }
+    )
+    uniform float inputs:projection_blend = 0 (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Projection Blend"
+        }
+    )
+    uniform int[] inputs:tiles (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Tiles"
+        }
+    )
+    uniform bool inputs:animated = false (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Animated"
+        }
+    )
+    point3f inputs:vector = (0, 0, 0) (
+        sdrMetadata = {
+            string help = "Unconnected: the UV map."
+            string label = "Vector"
+        }
+    )
+    color3f inputs:missing = (1, 0, 1) (
+        sdrMetadata = {
+            string label = "Missing"
+        }
+    )
+    float inputs:missing_alpha = 1 (
+        sdrMetadata = {
+            string label = "Missing Alpha"
+        }
+    )
+    color3f outputs:color
+    float outputs:alpha
+}
+
+def Shader "math" (
+    sdrMetadata = {
+        string context = "pattern"
+        string label = "Math"
+        string role = "Converter"
+    }
+)
+{
+    uniform token info:id = "cycles:math"
+    uniform token info:implementationSource = "sourceAsset"
+    uniform asset info:cycles:sourceAsset = @./cycles_shaders.usda@
+    uniform token inputs:math_type = "add" (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Type"
+            string options = "add|subtract|multiply|divide|sine|cosine|tangent|arcsine|arccosine|arctangent|power|logarithm|minimum|maximum|round|less_than|greater_than|modulo|absolute|arctan2|floor|ceil|fraction|sqrt|inversesqrt|sign|exponent|radians|degrees|sinh|cosh|tanh|trunc|snap|wrap|compare|multiply_add|pingpong|smoothmin|smoothmax|floored_modulo"
+        }
+    )
+    uniform bool inputs:use_clamp = false (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Use Clamp"
+        }
+    )
+    float inputs:value1 = 0.5 (
+        sdrMetadata = {
+            string label = "Value1"
+        }
+    )
+    float inputs:value2 = 0.5 (
+        sdrMetadata = {
+            string label = "Value2"
+        }
+    )
+    float inputs:value3 = 0 (
+        sdrMetadata = {
+            string label = "Value3"
+        }
+    )
+    float outputs:value
+}
+
+def Shader "mix" (
+    sdrMetadata = {
+        string context = "pattern"
+        string label = "Mix (Legacy)"
+        string role = "Color"
+    }
+)
+{
+    uniform token info:id = "cycles:mix"
+    uniform token info:implementationSource = "sourceAsset"
+    uniform asset info:cycles:sourceAsset = @./cycles_shaders.usda@
+    uniform token inputs:mix_type = "mix" (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Type"
+            string options = "mix|add|multiply|subtract|screen|divide|difference|darken|lighten|overlay|dodge|burn|hue|saturation|value|color|soft_light|linear_light|exclusion"
+        }
+    )
+    uniform bool inputs:use_clamp = false (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Use Clamp"
+        }
+    )
+    float inputs:fac = 0.5 (
+        sdrMetadata = {
+            string label = "Fac"
+        }
+    )
+    color3f inputs:color1 = (0, 0, 0) (
+        sdrMetadata = {
+            string label = "Color1"
+        }
+    )
+    color3f inputs:color2 = (0, 0, 0) (
+        sdrMetadata = {
+            string label = "Color2"
+        }
+    )
+    color3f outputs:color
+}
+
+def Shader "mix_closure" (
+    sdrMetadata = {
+        string context = "surface"
+        string label = "Mix Shader"
+        string role = "Shader"
+    }
+)
+{
+    uniform token info:id = "cycles:mix_closure"
+    uniform token info:implementationSource = "sourceAsset"
+    uniform asset info:cycles:sourceAsset = @./cycles_shaders.usda@
+    float inputs:fac = 0.5 (
+        sdrMetadata = {
+            string label = "Fac"
+        }
+    )
+    token inputs:closure1 (
+        sdrMetadata = {
+            string label = "Closure1"
+        }
+    )
+    token inputs:closure2 (
+        sdrMetadata = {
+            string label = "Closure2"
+        }
+    )
+    token outputs:Closure
+}
+
+def Shader "mix_color" (
+    sdrMetadata = {
+        string context = "pattern"
+        string label = "Mix Color"
+        string role = "Color"
+    }
+)
+{
+    uniform token info:id = "cycles:mix_color"
+    uniform token info:implementationSource = "sourceAsset"
+    uniform asset info:cycles:sourceAsset = @./cycles_shaders.usda@
+    uniform token inputs:blend_type = "mix" (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Type"
+            string options = "mix|add|multiply|subtract|screen|divide|difference|darken|lighten|overlay|dodge|burn|hue|saturation|value|color|soft_light|linear_light|exclusion"
+        }
+    )
+    float inputs:fac = 0.5 (
+        sdrMetadata = {
+            string label = "Factor"
+        }
+    )
+    color3f inputs:a = (0, 0, 0) (
+        sdrMetadata = {
+            string label = "A"
+        }
+    )
+    color3f inputs:b = (0, 0, 0) (
+        sdrMetadata = {
+            string label = "B"
+        }
+    )
+    uniform bool inputs:use_clamp_result = false (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Use Clamp Result"
+        }
+    )
+    uniform bool inputs:use_clamp = true (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Use Clamp"
+        }
+    )
+    color3f outputs:result
+}
+
+def Shader "noise_texture" (
+    sdrMetadata = {
+        string context = "pattern"
+        string label = "Noise Texture"
+        string role = "Texture"
+    }
+)
+{
+    uniform token info:id = "cycles:noise_texture"
+    uniform token info:implementationSource = "sourceAsset"
+    uniform asset info:cycles:sourceAsset = @./cycles_shaders.usda@
+    uniform token inputs:dimensions = "3D" (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Dimensions"
+            string options = "1D|2D|3D|4D"
+        }
+    )
+    uniform token inputs:type = "fBM" (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Type"
+            string options = "multifractal|fBM|hybrid_multifractal|ridged_multifractal|hetero_terrain"
+        }
+    )
+    uniform bool inputs:use_normalize = true (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Normalize"
+        }
+    )
+    point3f inputs:vector = (0, 0, 0) (
+        sdrMetadata = {
+            string help = "Unconnected: generated texture coordinates."
+            string label = "Vector"
+        }
+    )
+    float inputs:w = 0 (
+        sdrMetadata = {
+            string label = "W"
+        }
+    )
+    float inputs:scale = 1 (
+        sdrMetadata = {
+            string label = "Scale"
+        }
+    )
+    float inputs:detail = 2 (
+        sdrMetadata = {
+            string label = "Detail"
+        }
+    )
+    float inputs:roughness = 0.5 (
+        sdrMetadata = {
+            string label = "Roughness"
+        }
+    )
+    float inputs:lacunarity = 2 (
+        sdrMetadata = {
+            string label = "Lacunarity"
+        }
+    )
+    float inputs:offset = 0 (
+        sdrMetadata = {
+            string label = "Offset"
+        }
+    )
+    float inputs:gain = 1 (
+        sdrMetadata = {
+            string label = "Gain"
+        }
+    )
+    float inputs:distortion = 0 (
+        sdrMetadata = {
+            string label = "Distortion"
+        }
+    )
+    float outputs:fac
+    color3f outputs:color
+}
+
+def Shader "principled_bsdf" (
+    sdrMetadata = {
+        string context = "surface"
+        string label = "Principled BSDF"
+        string role = "Shader"
+    }
+)
+{
+    uniform token info:id = "cycles:principled_bsdf"
+    uniform token info:implementationSource = "sourceAsset"
+    uniform asset info:cycles:sourceAsset = @./cycles_shaders.usda@
+    uniform token inputs:distribution = "multi_ggx" (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Distribution"
+            string options = "ggx|multi_ggx"
+        }
+    )
+    uniform token inputs:subsurface_method = "random_walk" (
+        connectability = "interfaceOnly"
+        sdrMetadata = {
+            string label = "Subsurface Method"
+            string options = "burley|random_walk|random_walk_legacy|random_walk_skin"
+        }
+    )
+    color3f inputs:base_color = (0.8, 0.8, 0.8) (
+        sdrMetadata = {
+            string label = "Base Color"
+        }
+    )
+    float inputs:metallic = 0 (
+        sdrMetadata = {
+            string label = "Metallic"
+        }
+    )
+    float inputs:roughness = 0.5 (
+        sdrMetadata = {
+            string label = "Roughness"
+        }
+    )
+    float inputs:ior = 1.5 (
+        sdrMetadata = {
+            string label = "IOR"
+        }
+    )
+    float inputs:alpha = 1 (
+        sdrMetadata = {
+            string label = "Alpha"
+        }
+    )
+    int inputs:thin_wall = 0 (
+        sdrMetadata = {
+            string label = "Thin Wall"
+        }
+    )
+    normal3f inputs:normal = (0, 0, 0) (
+        sdrMetadata = {
+            string help = "Unconnected: the shading normal."
+            string label = "Normal"
+        }
+    )
+    float inputs:diffuse_roughness = 0 (
+        sdrMetadata = {
+            string label = "Diffuse Roughness"
+        }
+    )
+    float inputs:subsurface_weight = 0 (
+        sdrMetadata = {
+            string label = "Subsurface Weight"
+        }
+    )
+    float inputs:subsurface_scale = 0.005 (
+        sdrMetadata = {
+            string label = "Subsurface Scale"
+        }
+    )
+    vector3f inputs:subsurface_radius = (1, 0.2, 0.1) (
+        sdrMetadata = {
+            string label = "Subsurface Radius"
+        }
+    )
+    float inputs:subsurface_ior = 1.4 (
+        sdrMetadata = {
+            string label = "Subsurface IOR"
+        }
+    )
+    float inputs:subsurface_anisotropy = 0 (
+        sdrMetadata = {
+            string label = "Subsurface Anisotropy"
+        }
+    )
+    float inputs:specular_ior_level = 0.5 (
+        sdrMetadata = {
+            string label = "Specular IOR Level"
+        }
+    )
+    color3f inputs:specular_tint = (1, 1, 1) (
+        sdrMetadata = {
+            string label = "Specular Tint"
+        }
+    )
+    float inputs:anisotropic = 0 (
+        sdrMetadata = {
+            string label = "Anisotropic"
+        }
+    )
+    float inputs:anisotropic_rotation = 0 (
+        sdrMetadata = {
+            string label = "Anisotropic Rotation"
+        }
+    )
+    normal3f inputs:tangent = (0, 0, 0) (
+        sdrMetadata = {
+            string help = "Unconnected: the tangent."
+            string label = "Tangent"
+        }
+    )
+    float inputs:transmission_weight = 0 (
+        sdrMetadata = {
+            string label = "Transmission Weight"
+        }
+    )
+    float inputs:transmission_dispersion_scale = 0 (
+        sdrMetadata = {
+            string label = "Transmission Dispersion Scale"
+        }
+    )
+    float inputs:transmission_dispersion_abbe_number = 20 (
+        sdrMetadata = {
+            string label = "Transmission Dispersion Abbe Number"
+        }
+    )
+    float inputs:sheen_weight = 0 (
+        sdrMetadata = {
+            string label = "Sheen Weight"
+        }
+    )
+    float inputs:sheen_roughness = 0.5 (
+        sdrMetadata = {
+            string label = "Sheen Roughness"
+        }
+    )
+    color3f inputs:sheen_tint = (1, 1, 1) (
+        sdrMetadata = {
+            string label = "Sheen Tint"
+        }
+    )
+    float inputs:coat_weight = 0 (
+        sdrMetadata = {
+            string label = "Coat Weight"
+        }
+    )
+    float inputs:coat_roughness = 0.03 (
+        sdrMetadata = {
+            string label = "Coat Roughness"
+        }
+    )
+    float inputs:coat_ior = 1.5 (
+        sdrMetadata = {
+            string label = "Coat IOR"
+        }
+    )
+    color3f inputs:coat_tint = (1, 1, 1) (
+        sdrMetadata = {
+            string label = "Coat Tint"
+        }
+    )
+    normal3f inputs:coat_normal = (0, 0, 0) (
+        sdrMetadata = {
+            string help = "Unconnected: the shading normal."
+            string label = "Coat Normal"
+        }
+    )
+    color3f inputs:emission_color = (1, 1, 1) (
+        sdrMetadata = {
+            string label = "Emission Color"
+        }
+    )
+    float inputs:emission_strength = 0 (
+        sdrMetadata = {
+            string label = "Emission Strength"
+        }
+    )
+    float inputs:thin_film_thickness = 0 (
+        sdrMetadata = {
+            string label = "Thin Film Thickness"
+        }
+    )
+    float inputs:thin_film_ior = 1.33 (
+        sdrMetadata = {
+            string label = "Thin Film IOR"
+        }
+    )
+    token outputs:BSDF
+}
+

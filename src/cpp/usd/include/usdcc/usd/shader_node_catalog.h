@@ -1,6 +1,7 @@
 #pragma once
 
 #include <pxr/pxr.h>
+#include <pxr/usd/sdf/valueTypeName.h>
 #include <pxr/usd/sdr/declare.h>
 
 #include <functional>
@@ -42,6 +43,11 @@ struct RendererProfile {
     std::vector<std::string> hiddenGroups;    // groups of what aren't shaders: Arnold's "Light Filter"
     std::vector<std::string> hiddenNodes;     // identifiers, or with a "*" at the end, what they start with
     std::map<std::string, std::string> nodeGroups;  // identifier → group, for nodes that say none
+    // Whether the renderer converts between value types where a connection needs it, as
+    // Cycles does (a float into a colour): the editor then connects bool, int, float,
+    // float2 and the three-float types to each other between this system's nodes
+    // (shaderTypesConnect(), docs/CYCLES_NODES.md §4.3).
+    bool convertsTypes = false;
 };
 
 // A level of the palette, from shading system down to a node's typed versions.
@@ -106,7 +112,8 @@ private:
     int m_nextListener = 1;
 };
 
-// A node's context, "surface", "pattern" and so on, never Sdr's "usda" (§3.2).
+// A node's context, "surface", "pattern" and so on, never Sdr's "usda" (§3.2). A node
+// defined in .usda may say it in its sdrMetadata, as Cycles' do.
 std::string shaderContextOf(const PXR_NS::SdrShaderNode& node);
 
 // Whether it's an old version of a node that Sdr doesn't know to be one, such as
@@ -129,6 +136,34 @@ RendererProfile moonrayRendererProfile();
 
 // Adds it if OpenUSD found the plugin that gives Sdr MoonRay's nodes. False without.
 bool enableMoonray();
+
+// Gives Sdr the shader nodes of a definitions file written as usdShaders' shaderDefs.usda
+// is, one Shader prim each, whose info:id has a "<system>:" prefix, as V-Ray's and
+// Cycles' generated ones (docs/MATERIAL_EDITOR.md §3.4): the prim name is the
+// subIdentifier, the file the URI. Parses them all, dropping the warning each would give
+// the first time (USD's parser first tries the identifier as a prim name). Returns how
+// many it added: none if the file can't be read, or they were there already. Doesn't
+// notify the catalog.
+int registerShaderDefinitions(const std::string& file, const std::string& shadingSystem);
+
+// Cycles' profile (docs/CYCLES_NODES.md §4.2): its nodes group by the role the
+// generator wrote, and it converts between value types.
+RendererProfile cyclesRendererProfile();
+
+// Cycles' nodes from a definitions file (tools/cycles_shaders.py writes it), with
+// Cycles' profile; the catalog is told. How many nodes it added.
+int enableCyclesNodes(const std::string& file);
+
+// Where the cycles pack has them: cycles_shaders.usda in the hdCycles plugin's resources.
+// False if OpenUSD has no hdCycles, or that has no such file (an older pack).
+bool enableCycles();
+
+// Whether a connection from `source` to `receiver` can be made between nodes of
+// `shadingSystem` (empty: not known): the same value type, or for a system whose profile
+// converts types, two of bool, int, float, float2 and the three-float types. A token
+// (a closure, a surface) only ever connects to a token.
+bool shaderTypesConnect(const PXR_NS::SdfValueTypeName& receiver, const PXR_NS::SdfValueTypeName& source,
+                        const std::string& shadingSystem);
 
 // Asks a render delegate plugin ("HdStormRendererPlugin"). Empty if it can't be
 // created. V-Ray and RTX don't run as delegates in this process, so their plugins

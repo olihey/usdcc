@@ -1,14 +1,15 @@
-# Cycles Nodes in the Material Editor (plan)
+# Cycles Nodes in the Material Editor
 
 Cycles' own shader nodes (`principled_bsdf`, `image_texture`, `math`, `mix_closure`, ...) in the
 Material Editor's palette, with their inputs in the parameters and their connections in the graph,
 so that a material built there renders with Cycles. This is the Cycles part of
 [MATERIAL_EDITOR.md](MATERIAL_EDITOR.md) phase 6. The Cycles pack is in [USD_PLUGINS.md](USD_PLUGINS.md) §3.
 
-**Status:** planned 2026-11-30. Nothing is built. Cycles' source was read at the pack's pin,
-`blender/cycles` `3eb35f8` (`src/hydra/material.cpp`, `src/hydra/node_util.cpp`,
-`src/graph/node_type.*`, `src/scene/shader_nodes.cpp`, `src/scene/shader_graph.cpp`). usdcc's
-code was read on master at `b41f4da`. "Checked" means read in one of those. Nothing has been run.
+**Status (2026-11-30): all four phases built, checked on macOS arm64 only (§8).** Planned the
+same day. Cycles' source was read at the pack's pin, `blender/cycles` `3eb35f8`
+(`src/hydra/material.cpp`, `src/hydra/node_util.cpp`, `src/graph/node_type.*`,
+`src/scene/shader_nodes.cpp`, `src/scene/shader_graph.cpp`), and usdcc's on master at `b41f4da`.
+"Checked" means read in one of those. Windows and Linux packs, and CI, haven't built it yet.
 
 **Not in scope:** standalone Cycles and its XML scenes, OSL nodes (the pack is built without OSL),
 world and light shaders, and a ramp or curve widget.
@@ -17,12 +18,12 @@ world and light shaders, and a ramp or curve widget.
 
 | Question | Decision |
 |---|---|
-| Where do the definitions come from? | A small C++ generator, built and run with the Cycles pack, reads `ccl::NodeType` and writes `cycles_shaders.usda` into the pack (§3). The definitions then always match the hdCycles they ship with |
+| Where do the definitions come from? | A small C++ program, built and run with the Cycles pack, writes `ccl::NodeType`'s shader nodes as JSON; `tools/cycles_shaders.py` turns that into `cycles_shaders.usda` in the pack (§3). The definitions then always match the hdCycles they ship with, and the part with the decisions is testable without Cycles |
 | Who registers them? | usdcc, in C++: `enableCycles()` beside `enableMoonray()`, when it finds the hdCycles plugin and the file (§4.1) |
 | Identifier | `cycles:<node type>`, e.g. `cycles:principled_bsdf`. hdCycles takes `cycles:` and `cycles_` (checked) |
 | Material terminals | `outputs:cycles:surface`, `:displacement`, `:volume` (checked: hdCycles prefers the `cycles` network and falls back to the universal one) |
 | Property names | Inputs and plain outputs by the socket's `name`; closure outputs by its UI name (§2) |
-| Groups and labels | Written into the file by the generator, from a table that follows Blender's Add menu, so the profile needs no group table (§3.3) |
+| Groups, labels, contexts | Written into the file by the generator: groups and labels from a table that follows Blender's Add menu, so the profile needs no group table; each node's context as `sdrMetadata`, which `shaderContextOf()` reads (§3.3) |
 | Cycles' implicit conversions | A profile flag lets the editor connect a float to a colour, as Cycles does (§4.3) |
 | Texture-mapping sockets (`tex_mapping.*`) | Left out: their names aren't USD names. Use a Mapping node (§3.2) |
 
@@ -60,18 +61,25 @@ world and light shaders, and a ramp or curve widget.
 
 ### 3.1 Where it builds and runs
 
-- **Source** in this repository, `deps/usd-plugins/cycles/cycles_sdr_defs.cpp`, about 300
-  lines. The pack hook (`deps/usd-plugins/cycles.py`) adds it to Cycles' CMake build as an
-  executable, through `cycles-usdcc.patch` or a `CMAKE_PROJECT_INCLUDE`, whichever is smaller.
-  It links what hdCycles links (`cycles_scene`, `cycles_graph`, `cycles_util`, ...).
+- **Two parts.** `deps/usd-plugins/cycles/cycles_nodes_json.cpp` (with its `CMakeLists.txt`)
+  writes every node type of kind `SHADER` as JSON: each socket's name, UI name, type, flags,
+  default and enum values, nothing decided. `tools/cycles_shaders.py` makes the decisions
+  (§3.2, §3.3) and writes the `.usda`; `tests/cycles_shaders_test.py` tests it on
+  `test_data/cycles/cycles_nodes.json`, a few of the real nodes' JSON.
+- **In Cycles' build:** the pack hook (`deps/usd-plugins/cycles.py`) copies the folder to
+  `src/usdcc_nodes` in the checkout and adds it to `src/CMakeLists.txt`, after the checkout is
+  reset and patched, so the patch doesn't change. The program, `usdcc_cycles_nodes`, links
+  what Cycles' standalone program links (`cycles_device`, `cycles_kernel`, `cycles_scene`, ...),
+  and lands in the build's `bin/`.
 - **Static registration:** each node type is registered by a static bool from `NODE_DEFINE`
   (`NodeType::register_on_init`). A static library's object file that nothing references is
   dropped, and its types with it, so the tool references a symbol from `shader_nodes.cpp`, such as
   `PrincipledBsdfNode::get_node_type()`. It then checks the count (§5).
-- **Run** by the hook after the install step. It writes
-  `<install>/hdCycles/resources/cycles_shaders.usda`, next to the kernel sources the Metal build
-  already ships there. It's a native build on each of the pack's three platforms, so no
-  cross-compiling. The file should be identical on all three, and the check compares it.
+- **Run** by the hook after the install step, with OpenUSD's and Open Image Denoise's libraries
+  on the library path. The `.usda` goes to `plugin/usd/hdCycles/resources/cycles_shaders.usda`
+  in the pack, next to the kernel sources the Metal build ships there. The hook fails with fewer
+  than 80 nodes or no `principled_bsdf`, and prints the nodes in no group and a summary of the
+  sockets left out. It's a native build on each platform, so no cross-compiling.
 - **Not shipped:** the executable itself. Only the `.usda` goes in the pack.
 
 ### 3.2 What it writes
@@ -97,7 +105,8 @@ def Shader "principled_bsdf" (
 ```
 
 - **Which nodes:** `NodeType::type_names()` with `type == NodeType::SHADER`, minus `output`,
-  `convert_*` and `mix_closure_weight`, which a graph makes for itself. About 95 nodes at the pin.
+  `convert_*` and `mix_closure_weight`, which a graph makes for itself. 98 nodes at the pin
+  (164 types of kind `SHADER`, most of them `convert_*`).
 - **Types:**
 
   | Cycles socket | USD |
@@ -130,9 +139,14 @@ def Shader "principled_bsdf" (
 The generator holds a table taken from Blender's Add menu. The pack's licence is Apache-2.0 and
 the table holds only names, written for us.
 
-- **`role`:** Shader, Input, Texture, Color, Vector, Converter, Volume, Displacement. A node
-  missing from the table goes to "Other", and the check lists it, so a Cycles update shows what's
-  new.
+- **`role`:** Shader, Volume, Input, Texture, Color, Vector, Converter, Output, as Blender's menu
+  has them (the displacement nodes are in Vector there). A node missing from the table goes to
+  "Other", and the hook lists it, so a Cycles update shows what's new. At the pin, none is.
+- **`context`:** `surface` for a node with a closure output, `volume` for one of those in the
+  Volume group, `displacement` for `displacement` and `vector_displacement`, else `pattern`.
+  The palette sorts by context first, as it does MaterialX's, and colours nodes by it. Sdr's
+  parser gives every `.usda` node the context `usda`, so it goes in `sdrMetadata`, which
+  `shaderContextOf()` now reads.
 - **`label`:** Blender's name, where `shaderDisplayName()` wouldn't produce it: `mix_closure`
   is "Mix Shader", `add_closure` "Add Shader", `rgb_ramp` "Color Ramp", `hsv`
   "Hue/Saturation/Value", `rgb_to_bw` "RGB to BW", `color` "RGB", `uvmap` "UV Map".
@@ -154,12 +168,13 @@ the table holds only names, written for us.
   It's the C++ form of V-Ray's `shaders.register()`. If V-Ray later wants it, it can become a shared
   `registerGeneratedDefinitions(file, system)`. Without the pack or the file, nothing happens apart
   from one info line in the log.
-- **Which renderer reads them:** `renderDelegateShading()` asks the delegate.
-  hdCycles doesn't override `GetShaderSourceTypes()`, so it lists no shading systems. Its
-  `GetMaterialRenderContexts()` lists only `cycles`, although it reads the universal network too
-  (checked). Phase 2 has to check what the palette does with that when Cycles is the
-  viewport's renderer. If it hides the Cycles nodes, the profile names its render delegate
-  (`HdCyclesPlugin`).
+- **When:** `configurePluginUsd()` calls `enableCycles()` after the plugin scan, which registers
+  a downloaded pack's plugins.
+- **Which renderer reads them:** hdCycles lists no shading systems (it doesn't override
+  `GetShaderSourceTypes()`), and only `cycles` as a material context. Neither matters: the
+  palette and the Shader Nodes dialog call `tree()` without a filter, so every system's nodes
+  show whatever the renderer, and the preview's "can't draw this material" check goes by the
+  context, which `cycles` is. Nothing needed changing.
 
 ### 4.2 The profile
 
@@ -195,22 +210,23 @@ are no converter nodes, unlike MaterialX.
 
 ## 5. Tests and checks
 
-- **The pack's check** (`deps/usd-plugins/cycles.json`):
-  - The file exists and holds at least 90 nodes, among them `principled_bsdf` (with
-    `base_color` as `color3f`, default 0.8), `math` (`math_type`, a token whose options include
-    `add`) and `image_texture` (`filename` as `asset`). The generator prints nodes it couldn't
-    group and sockets it left out, and the build log keeps that list.
-  - A second render, `test_data/cycles/nodes.usda`: a sphere whose material is all `cycles:`
-    nodes (checker texture → mix shader of a red emission and a Principled BSDF → terminal).
-    Mean brightness can't tell this apart from the off-white fallback (§2), so the check needs
-    a colour test: a `min_ratio` of red to green (or something like it) in
-    `tools/ci/check_usd_plugin.py`.
-  - A test that every `inputs:`/`outputs:` in `nodes.usda` exists in the generated file, so the
-    scene and the generator can't drift apart.
-- **usdcc's tests** (no pack needed): a small hand-written `test_data/cycles/cycles_shaders.usda`
-  in the generator's format. `enableCycles()` from a given path registers its nodes. The
-  catalog groups them by `role` and hides the profile's nodes. `convertsTypes` lets float→color
-  through for Cycles and nothing else. The node preview builds the emission wrapper.
+- **The pack's build** (the hook) fails with fewer than 80 nodes or without `principled_bsdf`, or
+  where a closure output's name and UI name differ by more than case (§2).
+- **The pack's check** (`deps/usd-plugins/cycles.json`) renders `test_data/cycles/nodes.usda` as well
+  as `check.usda`: a sphere whose material is all `cycles:` nodes (a noise scaled by a math node
+  mixes a red emission with a Principled BSDF on a red checker). Mean brightness can't tell this
+  from the off-white fallback (§2), so `tools/ci/check_usd_plugin.py` has a colour test,
+  `"min_red_over_green"`: 2.0 here.
+- **`tests/cycles_shaders_test.py`** (ctest `usdcc_cycles_shaders`): the generator on
+  `test_data/cycles/cycles_nodes.json`, eleven of the real nodes' JSON (names, closure outputs,
+  enums, assets, default links, contexts, labels, values, a closure that would break). Two drift
+  checks: `test_data/cycles/cycles_shaders.usda` is exactly what the tool writes for that JSON, and
+  every input and output `nodes.usda` sets is in it, with its type.
+- **`usdcc_tests`** on that `.usda` (no pack needed): `shader_catalog_cycles_nodes` (registration,
+  twice, a missing file, the profile, groups, contexts, hidden nodes, no two names alike),
+  `shade_connections_cycles_converts` (the type rule, and through `whyNotSource()`), and
+  `shading_preview_shows_a_cycles_output` (a float through an emission, a closure straight on, and
+  back).
 - **In the app**, with the pack installed (macOS first, Metal or CPU): build the `nodes.usda`
   material in the editor from scratch, set the viewport to Cycles, compare with the check's render.
 
@@ -218,13 +234,14 @@ are no converter nodes, unlike MaterialX.
 
 | Phase | Work | Done when |
 |---|---|---|
-| **1. Generator** | `cycles_sdr_defs.cpp`, the hook and patch changes, the file in the pack, `nodes.usda` and the colour check | CI builds the pack on Windows x64, Linux x64 and macOS arm64, each with the same `cycles_shaders.usda`, and both renders pass |
+| **1. Generator** | `cycles_nodes_json.cpp` and `tools/cycles_shaders.py`, the hook and patch changes, the file in the pack, `nodes.usda` and the colour check | CI builds the pack on Windows x64, Linux x64 and macOS arm64, each with the same `cycles_shaders.usda`, and both renders pass |
 | **2. Registration and profile** | `enableCycles()`, `cyclesRendererProfile()`, the palette's delegate filter for Cycles, unit tests with the fixture | With the pack, the palette shows Cycles' groups while Cycles is the viewport's renderer. A material built in the editor renders like `nodes.usda` |
 | **3. Editor** | `convertsTypes` in the profile, the connection rule, Python's argument; the node preview's Cycles branch | A noise's `fac` connects to a colour input; selecting a texture node previews it in Cycles |
 | **4. Docs and release** | MATERIAL_EDITOR.md §3.3/§3.4/§5, USD_PLUGINS.md's Cycles notes, CHANGELOG; a new pack version published | A release finds the new pack and shows the nodes; an older pack without the file gives no nodes and no errors |
 
-Phase 1 is the only one that needs the pack build. Phases 2 and 3 can start on the hand-written
-fixture in parallel with it.
+Phase 1 is the only one that needs the pack build. Phases 2 and 3 can start on the test
+fixture in parallel with it. All four were done together (§8); CHANGELOG.md is written when a
+release is made, so phase 4 left it alone.
 
 ## 7. Open questions
 
@@ -242,3 +259,33 @@ fixture in parallel with it.
 6. **Later:** an Sdr discovery and parser plugin patched into hdCycles itself would give every
    USD application Cycles' nodes, with no file. That's more patch to maintain, and Sdr would load
    hdCycles at discovery. Worth it only if the generated file falls short.
+
+## 8. Results (2026-11-30, macOS arm64)
+
+- **The pack builds with it.** `python tools/build_usd_plugin.py cycles` against the local OpenUSD
+  (`~/deps/usd-onetbb`, 26.08), about 10 minutes from scratch: `usdcc_cycles_nodes` finds 164
+  shader node types, and 98 go into `cycles_shaders.usda`. None is ungrouped. Left out: the
+  eleven `tex_mapping.*` sockets on each of the 12 texture nodes that have them, nothing else.
+  The pack has 302 files, one more than before.
+- **Sdr reads all 98** (registered as `enableCycles()` does, through Python's `pxr.Sdr`): none
+  invalid, no warning left once the "Invalid prim name" ones are dropped.
+- **Renders.** `test_data/cycles/nodes.usda` renders red with hdCycles from the new pack: red is
+  2.76 times green, mean 0.345. With its terminal pointed at an output that isn't there, hdCycles
+  says "Could not get a material network" and draws its default, at 1.00 times green. The check
+  wants 2.0. `check.usda` still renders (mean 0.519).
+- **The pack's check script itself didn't run its renders here.** A local OpenUSD build has its
+  install folder compiled in, so a copy of it finds its plugins in the original folder, which has
+  no Cycles: "OpenUSD finds the plugin hdCycles" fails before any render. The renders above were
+  made with the same calls (`UsdAppUtils.FrameRecorder`, 320 wide) on the copy, with
+  `PXR_PLUGINPATH_NAME` set to its plugin folder. CI checks against the relocatable published
+  asset, where this doesn't happen.
+- **In the app**, started with the pack's plugin folder on `PXR_PLUGINPATH_NAME` and a test
+  profile: `usdcc.shading.catalog()` has 94 Cycles nodes (98 less the 4 the profile hides): Surface
+  > Shader 18, Volume > Volume 4, Displacement > Vector 2, and under Pattern: Input 21, Converter 20,
+  Texture 12, Vector 9, Color 7, Volume 1 (Volume Info). Building a material by hand in the editor
+  and rendering it in the viewport wasn't done.
+- **Tests:** `tests/cycles_shaders_test.py` (15), and in `usdcc_tests`
+  `shader_catalog_cycles_nodes`, `shade_connections_cycles_converts` and
+  `shading_preview_shows_a_cycles_output`.
+- **Not done:** Windows and Linux packs, CI, and publishing a new pack version, which is what
+  gets the nodes to users (phase 4's last step).

@@ -23,7 +23,8 @@ this machine's environment, does what the pin's "check" asks:
   - "nodes": Sdr has each of these, by shading system;
   - "open": each file opens as a stage with that many prims of each type;
   - "render": each file renders with that delegate, through UsdImaging without a
-    GPU, into a picture whose mean (0 to 1) is at least "min_mean". For a CPU
+    GPU, into a picture whose mean (0 to 1) is at least "min_mean", and whose red is
+    at least "min_red_over_green" times its green, if that's given. For a CPU
     renderer, which a hosted runner can run.
 
 A pack that is off unless the user turns it on (Arnold's, in plugin/arnold)
@@ -155,6 +156,12 @@ for entry in spec.get("render", []):
         total = sum(line[i] for line in rows for i in range(stride) if i % channels < colour_channels)
         mean = total / (width * height * colour_channels * 255.0)
         check(mean >= entry.get("min_mean", 0.0), f"{name} renders ({width}x{height}, mean {mean:.3f}, {seconds:.1f} s)")
+        if "min_red_over_green" in entry:
+            # A colour a renderer's fallback material wouldn't have: its own network was read.
+            red = sum(line[i] for line in rows for i in range(0, stride, channels))
+            green = sum(line[i] for line in rows for i in range(1, stride, channels)) if channels >= 3 else red
+            ratio = red / max(green, 1)
+            check(ratio >= entry["min_red_over_green"], f"{name} is as red as its material (red {ratio:.2f} times green)")
     except Exception as error:
         check(False, f"{name} renders ({error})")
 sys.exit(1 if failed else 0)

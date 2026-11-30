@@ -469,6 +469,8 @@ endif()
 # its archive and the index, in Python as the tools are.
 if(USDCC_PYTHON_EXECUTABLE)
     add_test(NAME usdcc_pack_tools COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/pack_tools_test.py")
+    # Cycles' shader nodes as USD definitions (docs/CYCLES_NODES.md §3), as the cycles pack writes them.
+    add_test(NAME usdcc_cycles_shaders COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/cycles_shaders_test.py")
 endif()
 
 # No Qt module that is GPL-3.0 only in the standard release (docs/RELEASE.md §6): the

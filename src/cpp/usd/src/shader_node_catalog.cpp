@@ -1,15 +1,28 @@
 #include "usdcc/usd/shader_node_catalog.h"
 
+#include <pxr/base/gf/vec2f.h>
+#include <pxr/base/gf/vec3f.h>
+#include <pxr/base/plug/plugin.h>
 #include <pxr/base/plug/registry.h>
+#include <pxr/base/tf/diagnosticTrap.h>
+#include <pxr/base/tf/fileUtils.h>
+#include <pxr/base/tf/pathUtils.h>
+#include <pxr/base/tf/stringUtils.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/imaging/hd/renderDelegate.h>
 #include <pxr/imaging/hd/rendererPlugin.h>
 #include <pxr/imaging/hd/rendererPluginHandle.h>
 #include <pxr/imaging/hd/rendererPluginRegistry.h>
+#include <pxr/usd/sdf/attributeSpec.h>
+#include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/primSpec.h>
 #include <pxr/usd/sdr/registry.h>
 #include <pxr/usd/sdr/shaderNode.h>
 #include <pxr/usd/sdr/shaderProperty.h>
 #include <pxr/usd/usdShade/shader.h>
+#include <pxr/usd/usdShade/tokens.h>
+
+#include "usdcc/core/log.h"
 
 #include <algorithm>
 #include <array>
@@ -329,11 +342,96 @@ bool enableMoonray() {
     return true;
 }
 
+int registerShaderDefinitions(const std::string& file, const std::string& shadingSystem) {
+    const SdfLayerRefPtr layer = SdfLayer::FindOrOpen(file);
+    if (!layer) return 0;
+    const std::string uri = layer->GetRealPath().empty() ? file : layer->GetRealPath();
+    SdrRegistry& registry = SdrRegistry::GetInstance();
+    const SdrIdentifierVec known = registry.GetShaderNodeIdentifiers();
+    const std::set<TfToken> had(known.begin(), known.end());
+    const std::string prefix = shadingSystem + ":";
+    std::vector<TfToken> added;
+    for (const SdfPrimSpecHandle& prim : layer->GetRootPrims()) {
+        if (prim->GetTypeName() != TfToken("Shader")) continue;
+        const SdfAttributeSpecHandle id = layer->GetAttributeAtPath(prim->GetPath().AppendProperty(UsdShadeTokens->infoId));
+        if (!id || !id->GetDefaultValue().IsHolding<TfToken>()) continue;
+        const TfToken identifier = id->GetDefaultValue().UncheckedGet<TfToken>();
+        if (!TfStringStartsWith(identifier.GetString(), prefix) || had.count(identifier)) continue;
+        // The prim name as the subIdentifier: without it USD's parser looks for a prim named
+        // after the identifier, which "cycles:..." can't be, and the node is invalid.
+        registry.AddDiscoveryResult(SdrShaderNodeDiscoveryResult(identifier, SdrVersion().GetAsDefault(), prim->GetName(), TfToken(),
+                                                                 TfToken("usda"), TfToken(shadingSystem), uri, uri, std::string(),
+                                                                 SdrTokenMap(), std::string(), TfToken(prim->GetName())));
+        added.push_back(identifier);
+    }
+    // Parsed now, where the warning each gives the first time is dropped; Sdr keeps them.
+    TfDiagnosticTrap trap;
+    for (const TfToken& identifier : added) registry.GetShaderNodeByIdentifier(identifier);
+    const std::string invalid = "Invalid prim name '" + prefix;
+    trap.EraseMatching([&invalid](const TfDiagnosticBase& diagnostic) { return TfStringStartsWith(diagnostic.GetCommentary(), invalid); });
+    return static_cast<int>(added.size());
+}
+
+RendererProfile cyclesRendererProfile() {
+    RendererProfile profile;
+    profile.shadingSystem = "cycles";
+    profile.displayName = "Cycles";
+    profile.terminalPrefix = "cycles";
+    profile.defaultSurfaceNode = "cycles:principled_bsdf";
+    profile.terminals = {"surface", "displacement", "volume"};
+    // The world's and lights' shaders, which a material on a prim can't use; and the old
+    // MixRGB, which mix_color, mix_float and mix_vector replace, as in Blender.
+    profile.hiddenNodes = {"cycles:background_shader", "cycles:ies_light", "cycles:aov_output", "cycles:mix"};
+    profile.convertsTypes = true;
+    return profile;
+}
+
+int enableCyclesNodes(const std::string& file) {
+    const int added = registerShaderDefinitions(file, "cycles");
+    // Its profile even when the nodes were registered before (a second call): it may have
+    // been removed since. Setting it tells the palettes.
+    ShaderNodeCatalog::instance().setProfile(cyclesRendererProfile());
+    return added;
+}
+
+bool enableCycles() {
+    const PlugPluginPtr plugin = PlugRegistry::GetInstance().GetPluginWithName("hdCycles");
+    if (!plugin) return false;
+    const std::string file = TfStringCatPaths(plugin->GetResourcePath(), "cycles_shaders.usda");
+    if (!TfIsFile(file)) {
+        USDCC_LOG_INFO("usdcc.usd", "Cycles renders, but its pack has no shader nodes for the Material Editor ({} is missing): "
+                       "an older pack", file);
+        return false;
+    }
+    const int added = enableCyclesNodes(file);
+    USDCC_LOG_INFO("usdcc.usd", "{} Cycles shader nodes for the Material Editor from {}", added, file);
+    return true;
+}
+
+namespace {
+// What Cycles converts between (docs/CYCLES_NODES.md §4.3).
+bool convertibleType(const SdfValueTypeName& type) {
+    if (!type || type.IsArray()) return false;
+    const TfType value = type.GetType();
+    return value == TfType::Find<bool>() || value == TfType::Find<int>() || value == TfType::Find<float>() ||
+           value == TfType::Find<GfVec2f>() || value == TfType::Find<GfVec3f>();
+}
+}  // namespace
+
+bool shaderTypesConnect(const SdfValueTypeName& receiver, const SdfValueTypeName& source, const std::string& shadingSystem) {
+    if (!receiver || !source) return false;
+    if (receiver.GetType() == source.GetType()) return true;
+    if (shadingSystem.empty()) return false;
+    const RendererProfile* profile = ShaderNodeCatalog::instance().profile(shadingSystem);
+    return profile && profile->convertsTypes && convertibleType(receiver) && convertibleType(source);
+}
+
 // Nodes defined in .usda, such as USD's preview ones, say "usda" for their context,
 // in their metadata too. Their outputs say what they are.
 std::string shaderContextOf(const SdrShaderNode& node) {
     const std::string context = node.GetContext().GetString();
     if (context != "usda" && !context.empty()) return context;
+    if (std::string said = metadataValue(node, "context"); !said.empty()) return said;
     // In this order: UsdPreviewSurface has a displacement output too.
     const SdrTokenVec& outputs = node.GetShaderOutputNames();
     for (const char* kind : {"surface", "displacement", "volume"}) {
