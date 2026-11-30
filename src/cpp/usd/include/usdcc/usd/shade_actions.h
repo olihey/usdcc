@@ -1,6 +1,7 @@
 #pragma once
 
 #include "usdcc/core/export.h"
+#include "usdcc/usd/shader_node_catalog.h"
 #include "usdcc/usd/stage.h"
 
 #include <pxr/base/gf/vec2f.h>
@@ -21,9 +22,19 @@ class UndoManager;
 // stage's edit target. Positions are as ui:nodegraph:node:pos stores them, in node sizes.
 namespace shade_actions {
 
-// A Shader with this info:id, and its position, and nothing else. Empty if refused.
+// A Shader with this info:id, and its position, and nothing else; an MDL definition's names
+// its module and subIdentifier instead, with its outputs:out (docs/MATERIAL_EDITOR.md §3.5).
+// Empty if refused.
 USDCC_USD_UI_API PXR_NS::SdfPath createShader(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& parent, const std::string& identifier,
                                               const PXR_NS::GfVec2f& position);
+
+// A Material's surface for a shading system, in one undo step: `identifier` (as
+// defaultSurfaceIdentifier() picks it) beside the Material's terminals, connected to each of
+// the profile's: an MDL material's outputs:out to outputs:mdl:surface, displacement and
+// volume, as Omniverse does (docs/MATERIAL_EDITOR.md §3.5). Empty if refused.
+USDCC_USD_UI_API PXR_NS::SdfPath addSurface(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& material,
+                                            const RendererProfile& profile, const std::string& identifier,
+                                            const PXR_NS::GfVec2f& position);
 
 // One end of a connection. The attribute needn't exist yet: a definition's input, or a
 // Material's terminal, is created with `typeName` when it's first connected.

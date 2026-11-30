@@ -31,6 +31,9 @@ struct ShadeGraphPort {
     std::string typeName;
     ShadePortType type = ShadePortType::Other;
     std::string page;
+    // The shading system's own type where its definition says, as MDL's do ("mdlType"):
+    // several MDL structs are all token in USD (docs/MATERIAL_EDITOR.md §3.5).
+    std::string nativeType;
     bool authored = false;
     bool connected = false;
     // Connected to something this level can't draw a line to: outside it, or missing.
@@ -123,6 +126,7 @@ struct ShaderInputInfo {
     PXR_NS::SdfValueTypeName type;
     PXR_NS::VtValue defaultValue;   // the definition's; empty if it has none
     std::vector<PXR_NS::TfToken> options;  // the allowed values of a token or string input
+    std::vector<std::pair<std::string, int>> intOptions;  // an int's named values: an MDL enum's
     std::optional<std::pair<double, double>> softRange;
     std::optional<std::pair<double, double>> hardRange;
     bool fromDefinition = false;

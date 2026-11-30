@@ -73,6 +73,9 @@ public:
     // The edits, on what's selected, as the keys and menus do them.
     PXR_NS::SdfPath addNode(const QString& identifier, QPointF scenePosition);
     PXR_NS::SdfPath addNodeAtMouse(const QString& identifier);
+    // The shown Material's surface for a shading system, connected to its terminals
+    // (shade_actions::addSurface()): Add Surface in the graph's menu. Empty if there's none.
+    PXR_NS::SdfPath addSurface(const std::string& shadingSystem, QPointF scenePosition);
     bool deleteSelected();
     void duplicateSelected();
     void copySelected();

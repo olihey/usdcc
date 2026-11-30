@@ -69,6 +69,18 @@ def remove_renderer_profile(shading_system: str) -> bool:
     return _app().remove_renderer_profile(shading_system)
 
 
+def mdl_search_paths() -> list[str]:
+    """The folders MDL modules are found in: Settings > Materials > MDL search folders,
+    then ``MDL_USER_PATH`` and ``MDL_SYSTEM_PATH`` (docs/MATERIAL_EDITOR.md §3.5)."""
+    return list(_app().mdl_search_paths())
+
+
+def set_mdl_search_paths(folders: Iterable[str]) -> int:
+    """Searches these folders for MDL modules instead, until the setting changes, and
+    gives the catalog their materials and functions now. How many nodes were added."""
+    return _app().set_mdl_search_paths([str(folder) for folder in folders])
+
+
 def nodes_changed() -> None:
     """Tells the palettes to read the catalog again. Call it after registering
     definitions with ``pxr.Sdr``, which can't say so itself; profiles say so

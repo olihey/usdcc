@@ -93,8 +93,8 @@ public:
     std::vector<ShaderNodeGroup> tree(const std::vector<std::string>& systems = {}) const;
 
     // The one way to ask what defines a shader prim: by its info:id, or by its
-    // source asset or code. Null if nothing does. MDL's come in a later phase
-    // (docs/MATERIAL_EDITOR.md §3.5), and are null for now.
+    // source asset or code. An MDL shader's comes from MdlCatalog, which parses its
+    // module the first time (docs/MATERIAL_EDITOR.md §3.5). Null if nothing does.
     static PXR_NS::SdrShaderNodeConstPtr definitionOf(const PXR_NS::UsdShadeShader& shader);
 
     // What shows the catalog, such as a palette, hears through these that it
@@ -125,6 +125,11 @@ bool isSupersededShaderNode(const PXR_NS::SdrShaderNode& node);
 // "open_pbr_surface" is "Open PBR Surface", "heighttonormal" "Height to Normal",
 // "procedural2d" "Procedural 2D". USD's own names (UsdPreviewSurface) stay.
 std::string shaderDisplayName(const std::string& name);
+
+// What "a new surface" of a system creates (shade_actions::addSurface()): its profile's
+// defaultSurfaceNode where Sdr has it; for MDL, OmniPBR where a search folder has it, else
+// the first MDL material there is. Empty if there's none: no MDL module was found.
+std::string defaultSurfaceIdentifier(const RendererProfile& profile);
 
 // Arnold's profile, which enableArnold() adds (arnold_runtime.h): arnold-usd gives
 // its nodes one context and no role, so they group by their "category".
@@ -164,6 +169,16 @@ bool enableCycles();
 // (a closure, a surface) only ever connects to a token.
 bool shaderTypesConnect(const PXR_NS::SdfValueTypeName& receiver, const PXR_NS::SdfValueTypeName& source,
                         const std::string& shadingSystem);
+
+// A definition's port's type in its shading system's own terms, where it says: MDL's
+// "mdlType" metadata ("::base::texture_return"). Empty where it doesn't.
+std::string nativeTypeOf(const PXR_NS::SdrShaderProperty& property);
+
+// Whether two ports of those native types connect: yes when either isn't known, else when
+// they name the same type, however qualified ("base::texture_return" is
+// "::base::texture_return"). MDL's structs are all token in USD, so USD's types can't tell
+// them apart (docs/MATERIAL_EDITOR.md §3.5).
+bool nativeTypesConnect(const std::string& receiver, const std::string& source);
 
 // Asks a render delegate plugin ("HdStormRendererPlugin"). Empty if it can't be
 // created. V-Ray and RTX don't run as delegates in this process, so their plugins

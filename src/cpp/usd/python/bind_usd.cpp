@@ -1,3 +1,4 @@
+#include "usdcc/usd/mdl_catalog.h"
 #include "usdcc/usd/python/bind_usd.h"
 
 #include <pybind11/stl.h>
@@ -480,6 +481,15 @@ void bindStageManager(py::module_& m) {
         "remove_renderer_profile",
         [](const std::string& system) { return usdcc::usd::ShaderNodeCatalog::instance().removeProfile(system); }, py::arg("shading_system"));
     m.def("shader_nodes_changed", []() { usdcc::usd::ShaderNodeCatalog::instance().notifyChanged(); });
+    // MDL's modules (docs/MATERIAL_EDITOR.md §3.5).
+    m.def("mdl_search_paths", []() { return usdcc::usd::MdlCatalog::instance().searchPaths(); });
+    m.def(
+        "set_mdl_search_paths",
+        [](const std::vector<std::string>& folders) {
+            usdcc::usd::MdlCatalog::instance().setSearchPaths(folders);
+            return usdcc::usd::MdlCatalog::instance().registerAll();
+        },
+        py::arg("folders"));
     m.def("hide_create_entry", [](const std::string& type) { PrimCreationCatalog::instance().hide(type); }, py::arg("type"));
     m.def(
         "remove_create_entry", [](const std::string& type) { return PrimCreationCatalog::instance().remove(type); },

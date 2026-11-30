@@ -2,13 +2,17 @@
 // renderer reads comes out the same after a group and an ungroup.
 #include "test_harness.h"
 
+#include "usdcc/usd/mdl_catalog.h"
 #include "usdcc/usd/shade_actions.h"
 #include "usdcc/usd/shade_graph.h"
 #include "usdcc/usd/shader_node_catalog.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
 
+#include <pxr/usd/sdf/assetPath.h>
 #include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdr/registry.h>
+#include <pxr/usd/sdr/shaderNode.h>
 #include <pxr/usd/usd/attribute.h>
 #include <pxr/usd/usd/primRange.h>
 #include <pxr/usd/usd/stage.h>
@@ -155,6 +159,129 @@ USDCC_TEST(shade_actions_create_authors_only_its_id_and_position) {
     f.history->undo();
     f.history->undo();
     CHECK(!f.usd()->GetPrimAtPath(path), "undo takes it away");
+}
+
+// An MDL node names its module and definition, and has no info:id (docs/MATERIAL_EDITOR.md §3.5).
+USDCC_TEST(shade_actions_create_mdl_authors_its_source_asset) {
+    MdlCatalog& mdl = MdlCatalog::instance();
+    mdl.setSearchPaths({std::string(USDCC_TEST_DATA_DIR) + "/mdl"});
+    mdl.registerAll();
+    Fixture f;
+    const SdfPath path = actions::createShader(f.undo, f.stage, SdfPath("/M"), "mdl:library::usdcc_test_shared::usdcc_shared_material",
+                                               GfVec2f(0, 0));
+    CHECK(f.oneMoreStep(), "one undo step");
+    const UsdShadeShader shader(f.usd()->GetPrimAtPath(path));
+    CHECK(shader && path.GetName() == "usdcc_shared_material", "a Shader named after the definition: %s", path.GetText());
+    TfToken id;
+    CHECK(!shader.GetShaderId(&id) || id.IsEmpty(), "with no info:id");
+    SdfAssetPath asset;
+    CHECK(shader.GetSourceAsset(&asset, TfToken("mdl")) && asset.GetAssetPath() == "library/usdcc_test_shared.mdl",
+          "its module as a search path finds it: %s", asset.GetAssetPath().c_str());
+    TfToken sub;
+    CHECK(shader.GetSourceAssetSubIdentifier(&sub, TfToken("mdl")) && sub == "usdcc_shared_material", "and its definition");
+    const UsdShadeOutput out = shader.GetOutput(TfToken("out"));
+    CHECK(out && out.GetTypeName() == SdfValueTypeNames->Token, "and its token outputs:out");
+    const SdrShaderNodeConstPtr definition = ShaderNodeCatalog::definitionOf(shader);
+    CHECK(definition && definition->GetIdentifier() == "mdl:library::usdcc_test_shared::usdcc_shared_material", "which finds it again");
+
+    const SdfPath overload = actions::createShader(f.undo, f.stage, SdfPath("/M"), "mdl:usdcc_test_base::scale(float3,float)", GfVec2f(1, 0));
+    CHECK(overload.GetName() == "scale", "an overload's name is its function's: %s", overload.GetText());
+    TfToken overloadSub;
+    UsdShadeShader(f.usd()->GetPrimAtPath(overload)).GetSourceAssetSubIdentifier(&overloadSub, TfToken("mdl"));
+    CHECK(overloadSub == "scale(float3,float)", "and its subIdentifier its signature");
+    const UsdShadeOutput float3Out = UsdShadeShader(f.usd()->GetPrimAtPath(overload)).GetOutput(TfToken("out"));
+    CHECK(float3Out && float3Out.GetTypeName() == SdfValueTypeNames->Float3, "a function's output has its type");
+    f.history->undo();
+    f.history->undo();
+    CHECK(!f.usd()->GetPrimAtPath(path), "undo takes it away");
+}
+
+// "Add Surface" for MDL: a material whose outputs:out feeds all three of the Material's
+// mdl terminals, in one undo step, as Omniverse's files are (docs/MATERIAL_EDITOR.md §3.5).
+USDCC_TEST(shade_actions_add_mdl_surface) {
+    MdlCatalog& mdl = MdlCatalog::instance();
+    mdl.setSearchPaths({std::string(USDCC_TEST_DATA_DIR) + "/mdl"});
+    mdl.registerAll();
+    const RendererProfile* profile = ShaderNodeCatalog::instance().profile("mdl");
+    CHECK(profile, "MDL has a profile");
+    if (!profile) return;
+    // No OmniPBR among the test modules: the first MDL material there is.
+    const std::string identifier = defaultSurfaceIdentifier(*profile);
+    const SdrShaderNodeConstPtr node = SdrRegistry::GetInstance().GetShaderNodeByIdentifier(TfToken(identifier));
+    CHECK(node && node->GetSourceType() == "mdl" && shaderContextOf(*node) == "surface", "an MDL material: %s", identifier.c_str());
+
+    Fixture f;
+    UsdShadeMaterial::Define(f.usd(), SdfPath("/Mat"));
+    f.steps = f.history->index();
+    const SdfPath path = actions::addSurface(f.undo, f.stage, SdfPath("/Mat"), *profile, identifier, GfVec2f(-2, 0));
+    CHECK(!path.IsEmpty() && f.oneMoreStep(), "one undo step");
+    const UsdShadeMaterial material(f.usd()->GetPrimAtPath(SdfPath("/Mat")));
+    for (const char* terminal : {"mdl:surface", "mdl:displacement", "mdl:volume"}) {
+        const UsdShadeOutput output = material.GetOutput(TfToken(terminal));
+        SdfPathVector sources;
+        if (output) output.GetAttr().GetConnections(&sources);
+        CHECK(sources.size() == 1 && sources[0] == path.AppendProperty(TfToken("outputs:out")), "%s from its outputs:out", terminal);
+    }
+    CHECK(material.GetSurfaceOutput(TfToken("mdl")), "which UsdShade finds as MDL's surface");
+    f.history->undo();
+    CHECK(!f.usd()->GetPrimAtPath(path) && !material.GetOutput(TfToken("mdl:surface")), "undo takes all of it away");
+}
+
+// Any other renderer's surface has one output too, but it's only a surface: Cycles'
+// principled_bsdf feeds outputs:cycles:surface, not displacement or volume.
+USDCC_TEST(shade_actions_add_cycles_surface_only_to_surface) {
+    registerShaderDefinitions(std::string(USDCC_TEST_DATA_DIR) + "/cycles/cycles_shaders.usda", "cycles");
+    const RendererProfile profile = cyclesRendererProfile();
+    Fixture f;
+    UsdShadeMaterial::Define(f.usd(), SdfPath("/Mat"));
+    const SdfPath path = actions::addSurface(f.undo, f.stage, SdfPath("/Mat"), profile, defaultSurfaceIdentifier(profile), GfVec2f(0, 0));
+    CHECK(!path.IsEmpty(), "a principled_bsdf: %s", defaultSurfaceIdentifier(profile).c_str());
+    const UsdShadeMaterial material(f.usd()->GetPrimAtPath(SdfPath("/Mat")));
+    const UsdShadeOutput surface = material.GetOutput(TfToken("cycles:surface"));
+    CHECK(surface && surface.HasConnectedSource(), "connected to the surface");
+    CHECK(!material.GetOutput(TfToken("cycles:displacement")) && !material.GetOutput(TfToken("cycles:volume")),
+          "and not to displacement or volume");
+}
+
+// "./x.mdl" is the layer's, even where a search folder has an x.mdl; and a module outside
+// the search folders keeps its own identifiers, and a new node names its file, not the
+// search folder's module of the same name (docs/MATERIAL_EDITOR.md §3.5).
+USDCC_TEST(shade_actions_mdl_beside_the_layer) {
+    MdlCatalog& mdl = MdlCatalog::instance();
+    mdl.setSearchPaths({std::string(USDCC_TEST_DATA_DIR) + "/mdl"});
+    Fixture f;  // net.usda in a folder of its own
+    {
+        QFile out(f.temp.filePath(QStringLiteral("usdcc_test_base.mdl")));
+        CHECK(out.open(QIODevice::WriteOnly), "the module beside the layer is written");
+        out.write("mdl 1.6;\nexport material local_only(float x = 1.0) = material();\n");
+    }
+    const auto mdlShader = [&f](const char* path, const char* asset, const char* sub) {
+        UsdShadeShader shader = UsdShadeShader::Define(f.usd(), SdfPath(path));
+        shader.SetSourceAsset(SdfAssetPath(asset), TfToken("mdl"));
+        shader.SetSourceAssetSubIdentifier(TfToken(sub), TfToken("mdl"));
+        return shader;
+    };
+    const SdrShaderNodeConstPtr local = ShaderNodeCatalog::definitionOf(mdlShader("/Local", "./usdcc_test_base.mdl", "local_only"));
+    CHECK(local && TfStringStartsWith(local->GetIdentifier().GetString(), "mdl:usdcc_test_base@"),
+          "./ is the layer's module, with an identifier of its own: %s", local ? local->GetIdentifier().GetText() : "none");
+    CHECK(!ShaderNodeCatalog::definitionOf(mdlShader("/LocalSurface", "./usdcc_test_base.mdl", "usdcc_surface")),
+          "which hasn't the search folder's definitions");
+    const SdrShaderNodeConstPtr library = ShaderNodeCatalog::definitionOf(mdlShader("/Library", "usdcc_test_base.mdl", "usdcc_surface"));
+    CHECK(library && library->GetIdentifier() == "mdl:usdcc_test_base::usdcc_surface", "a bare name is the search folder's");
+    if (!local) return;
+
+    const SdfPath created = actions::createShader(f.undo, f.stage, SdfPath("/M"), local->GetIdentifier().GetString(), GfVec2f(0, 0));
+    SdfAssetPath asset;
+    UsdShadeShader(f.usd()->GetPrimAtPath(created)).GetSourceAsset(&asset, TfToken("mdl"));
+    CHECK(asset.GetAssetPath() == "./usdcc_test_base.mdl", "a new node names its file beside the layer: %s", asset.GetAssetPath().c_str());
+
+    // And a texture default it authors is found from the layer.
+    const SdfPath surface = actions::createShader(f.undo, f.stage, SdfPath("/M"), "mdl:usdcc_test_base::usdcc_surface", GfVec2f(1, 0));
+    CHECK(actions::authorInput(f.undo, f.stage, surface, TfToken("inputs:normal_texture")), "a texture input is authored");
+    SdfAssetPath texture;
+    f.usd()->GetPrimAtPath(surface).GetAttribute(TfToken("inputs:normal_texture")).Get(&texture);
+    CHECK(TfStringEndsWith(texture.GetAssetPath(), "/mdl/normal.png") && texture.GetAssetPath() != "./normal.png",
+          "as a path from this layer to the module's folder: %s", texture.GetAssetPath().c_str());
 }
 
 USDCC_TEST(shade_actions_connect_creates_what_it_needs) {

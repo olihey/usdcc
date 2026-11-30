@@ -4,6 +4,7 @@
 
 #include <pxr/base/tf/stringUtils.h>
 #include <pxr/usd/sdr/shaderNode.h>
+#include <pxr/usd/sdr/shaderProperty.h>
 #include <pxr/usd/usd/primRange.h>
 #include <pxr/usd/usdShade/connectableAPI.h>
 #include <pxr/usd/usdShade/input.h>
@@ -105,6 +106,23 @@ std::string sharedShadingSystem(const UsdPrim& a, const UsdPrim& b) {
     if (!first || !second || first->GetShadingSystem() != second->GetShadingSystem()) return {};
     return first->GetShadingSystem().GetString();
 }
+
+// An attribute's type as its shader's definition says in the system's own terms ("mdlType").
+std::string portNativeType(const UsdPrim& prim, const PXR_NS::TfToken& attribute) {
+    if (!prim || !prim.IsA<UsdShadeShader>()) return {};
+    const SdrShaderNodeConstPtr definition = ShaderNodeCatalog::definitionOf(UsdShadeShader(prim));
+    if (!definition) return {};
+    const std::string& name = attribute.GetString();
+    const std::string inputs = PXR_NS::UsdShadeTokens->inputs.GetString();
+    const std::string outputs = PXR_NS::UsdShadeTokens->outputs.GetString();
+    PXR_NS::SdrShaderPropertyConstPtr property;
+    if (PXR_NS::TfStringStartsWith(name, inputs)) {
+        property = definition->GetShaderInput(PXR_NS::TfToken(name.substr(inputs.size())));
+    } else if (PXR_NS::TfStringStartsWith(name, outputs)) {
+        property = definition->GetShaderOutput(PXR_NS::TfToken(name.substr(outputs.size())));
+    }
+    return property ? nativeTypeOf(*property) : std::string();
+}
 }  // namespace
 
 std::optional<std::string> whyNotSource(const ConnectionEnd& receiver, const UsdAttribute& source) {
@@ -113,6 +131,9 @@ std::optional<std::string> whyNotSource(const ConnectionEnd& receiver, const Usd
         return "Its type, " + source.GetTypeName().GetAsToken().GetString() + ", doesn't match " +
                receiver.type.GetAsToken().GetString() + ".";
     }
+    const std::string receiverType = portNativeType(receiver.prim, receiver.name);
+    const std::string sourceType = portNativeType(source.GetPrim(), source.GetName());
+    if (!nativeTypesConnect(receiverType, sourceType)) return "Its type, " + sourceType + ", doesn't match " + receiverType + ".";
     return std::nullopt;
 }
 

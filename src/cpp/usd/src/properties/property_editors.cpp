@@ -502,6 +502,45 @@ private:
     QComboBox* m_combo;
 };
 
+// An int with named values, an MDL enum's: the names, writing their numbers.
+class IntEnumEditor : public PropertyEditor {
+public:
+    IntEnumEditor(const ValueTypeInfo& info, const std::vector<std::pair<std::string, int>>& options, QWidget* parent)
+        : PropertyEditor(info, parent) {
+        auto* layout = rowLayout(this);
+        m_combo = new QComboBox(this);
+        layout->addWidget(m_combo, 1);
+        for (const auto& [name, number] : options) m_combo->addItem(QString::fromStdString(name), number);
+        connect(m_combo, &QComboBox::activated, this, [this](int index) {
+            if (index >= 0) emitSingleEdit(VtValue(m_combo->itemData(index).toInt()));
+        });
+    }
+    void setValue(const VtValue& value) override {
+        if (!value.IsHolding<int>()) {
+            m_combo->setCurrentIndex(-1);
+            return;
+        }
+        const int number = value.UncheckedGet<int>();
+        int index = m_combo->findData(number);
+        if (index < 0) {
+            // A number none of the names has is still shown, not silently replaced.
+            m_combo->addItem(QString::number(number), number);
+            index = m_combo->count() - 1;
+        }
+        m_combo->setCurrentIndex(index);
+    }
+    VtValue value() const override {
+        return m_combo->currentIndex() < 0 ? VtValue() : VtValue(m_combo->currentData().toInt());
+    }
+    void setReadOnly(bool readOnly) override {
+        PropertyEditor::setReadOnly(readOnly);
+        m_combo->setEnabled(!readOnly);
+    }
+
+private:
+    QComboBox* m_combo;
+};
+
 // ---- Asset paths -----------------------------------------------------------------
 
 class AssetEditor : public PropertyEditor {
@@ -795,6 +834,8 @@ PropertyEditor* createPropertyEditor(const SdfValueTypeName& typeName, const Edi
         editor = info.scalarKind == ScalarKind::Unknown || info.scalarKind == ScalarKind::Opaque
                      ? static_cast<PropertyEditor*>(new ReadOnlyTextEditor(info, true, parent))
                      : new ArrayEditor(info, hints, parent);
+    } else if (info.scalarKind == ScalarKind::Int && info.shape == ValueShape::Scalar && !hints.intOptions.empty()) {
+        editor = new IntEnumEditor(info, hints.intOptions, parent);
     } else if (info.shape == ValueShape::Matrix) {
         editor = new MatrixEditor(info, parent);
     } else if (info.isNumeric()) {

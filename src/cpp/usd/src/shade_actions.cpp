@@ -1,4 +1,5 @@
 #include "usdcc/usd/shade_actions.h"
+#include "usdcc/usd/mdl_catalog.h"
 
 #include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/shade_graph.h"
@@ -6,6 +7,7 @@
 #include "usdcc/usd/undo_manager.h"
 
 #include <pxr/base/tf/stringUtils.h>
+#include <pxr/usd/sdf/assetPath.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/listOp.h>
 #include <pxr/usd/sdf/schema.h>
@@ -19,6 +21,7 @@
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usd/tokens.h>
 #include <pxr/usd/usdShade/connectableAPI.h>
+#include <pxr/usd/usdShade/material.h>
 #include <pxr/usd/usdShade/nodeGraph.h>
 #include <pxr/usd/usdShade/shader.h>
 #include <pxr/usd/usdShade/tokens.h>
@@ -29,6 +32,7 @@
 #include <QCoreApplication>
 
 #include <algorithm>
+#include <filesystem>
 #include <functional>
 #include <optional>
 #include <map>
@@ -165,25 +169,139 @@ void visitConnections(const UsdPrim& root, const std::function<void(UsdAttribute
 SdfPath parentOf(const std::vector<SdfPath>& paths) { return paths.empty() ? SdfPath() : paths.front().GetParentPath(); }
 }  // namespace
 
+namespace {
+// A UTF-8 path, without std::filesystem::u8path, which C++20 deprecates.
+std::filesystem::path utf8Path(const std::string& text) { return std::filesystem::path(std::u8string(text.begin(), text.end())); }
+std::string pathText(const std::filesystem::path& path) {
+    const std::u8string text = path.generic_u8string();
+    return std::string(text.begin(), text.end());
+}
+
+struct MdlSource {
+    std::string asset;
+    std::string subIdentifier;
+};
+
+// What a new MDL shader names (docs/MATERIAL_EDITOR.md §3.5): its module as a renderer finds
+// it in its search paths ("OmniSurface/OmniImage.mdl") where one of ours has it, else the
+// file relative to the layer it's authored in. None for a node that isn't from MdlCatalog.
+std::optional<MdlSource> mdlSourceOf(const SdrShaderNode& definition, const UsdStageRefPtr& usd) {
+    if (definition.GetSourceType() != TfToken("mdl")) return std::nullopt;
+    const SdrTokenMap& metadata = definition.GetMetadata();
+    const auto value = [&metadata](const char* key) {
+        const auto found = metadata.find(TfToken(key));
+        return found == metadata.end() ? std::string() : found->second;
+    };
+    MdlSource source;
+    source.subIdentifier = value("mdlSubIdentifier");
+    const std::string module = value("mdlModule");
+    const std::string file = value("mdlFile");
+    if (source.subIdentifier.empty() || (module.empty() && file.empty())) return std::nullopt;
+    source.asset = MdlCatalog::instance().assetPathFor(module, file);
+    if (source.asset.empty()) {
+        source.asset = file;
+        const SdfLayerHandle layer = usd->GetEditTarget().GetLayer();
+        const std::string real = layer ? layer->GetRealPath() : std::string();
+        if (!real.empty()) {
+            const std::filesystem::path relative =
+                utf8Path(file).lexically_relative(utf8Path(real).parent_path());
+            if (!relative.empty()) {
+                const std::u8string text = relative.generic_u8string();
+                source.asset = std::string(text.begin(), text.end());
+                if (!TfStringStartsWith(source.asset, "..")) source.asset = "./" + source.asset;
+            }
+        }
+    }
+    return source;
+}
+}  // namespace
+
+namespace {
+// What createShader() and addSurface() make: its name, and how to author it.
+struct ShaderPlan {
+    SdfPath path;
+    std::string identifier;
+    SdrShaderNodeConstPtr definition;
+    std::optional<MdlSource> mdl;
+};
+
+ShaderPlan planShader(const UsdStageRefPtr& usd, const SdfPath& parent, const std::string& identifier) {
+    ShaderPlan plan;
+    plan.identifier = identifier;
+    plan.definition = SdrRegistry::GetInstance().GetShaderNodeByIdentifier(TfToken(identifier));
+    std::string name = identifier;
+    if (plan.definition) {
+        name = plan.definition->GetFunction().GetString();
+        if (name.empty()) name = plan.definition->GetName();
+    }
+    // An MDL node names its module and definition, and has no info:id, which is what a
+    // renderer would read instead (docs/MATERIAL_EDITOR.md §3.5).
+    plan.mdl = plan.definition ? mdlSourceOf(*plan.definition, usd) : std::nullopt;
+    if (plan.mdl) name = TfMakeValidIdentifier(plan.mdl->subIdentifier.substr(0, plan.mdl->subIdentifier.find('(')));
+    plan.path = parent.AppendChild(TfToken(uniqueChildName(usd, parent, name)));
+    return plan;
+}
+
+// Inside an undo step.
+UsdShadeShader defineShader(const UsdStageRefPtr& usd, const ShaderPlan& plan, const GfVec2f& position) {
+    UsdShadeShader shader = UsdShadeShader::Define(usd, plan.path);
+    if (!shader) return shader;
+    if (plan.mdl) {
+        shader.SetSourceAsset(SdfAssetPath(plan.mdl->asset), TfToken("mdl"));
+        shader.SetSourceAssetSubIdentifier(TfToken(plan.mdl->subIdentifier), TfToken("mdl"));
+        for (const TfToken& output : plan.definition->GetShaderOutputNames()) {
+            if (SdrShaderPropertyConstPtr property = plan.definition->GetShaderOutput(output)) {
+                shader.CreateOutput(output, property->GetTypeAsSdfType().GetSdfType());
+            }
+        }
+    } else {
+        shader.CreateIdAttr(VtValue(TfToken(plan.identifier)));
+    }
+    UsdUINodeGraphNodeAPI::Apply(shader.GetPrim()).CreatePosAttr().Set(position);
+    return shader;
+}
+}  // namespace
+
 SdfPath createShader(UndoManager& undo, const StageRefPtr& stage, const SdfPath& parent, const std::string& identifier, const GfVec2f& position) {
     const UsdStageRefPtr usd = stage->usdStage();
     const UsdPrim parentPrim = usd->GetPrimAtPath(parent);
     if (!parentPrim || !prim_actions::isEditable(parentPrim)) return SdfPath();
-    SdrShaderNodeConstPtr definition = SdrRegistry::GetInstance().GetShaderNodeByIdentifier(TfToken(identifier));
-    std::string name = identifier;
-    if (definition) {
-        name = definition->GetFunction().GetString();
-        if (name.empty()) name = definition->GetName();
-    }
-    const SdfPath path = parent.AppendChild(TfToken(uniqueChildName(usd, parent, name)));
-    const bool done = undo.apply(stage, tr("Create Node"), [&]() {
-        UsdShadeShader shader = UsdShadeShader::Define(usd, path);
+    const ShaderPlan plan = planShader(usd, parent, identifier);
+    const bool done = undo.apply(stage, tr("Create Node"), [&]() { return static_cast<bool>(defineShader(usd, plan, position)); });
+    return done ? plan.path : SdfPath();
+}
+
+SdfPath addSurface(UndoManager& undo, const StageRefPtr& stage, const SdfPath& material, const RendererProfile& profile,
+                   const std::string& identifier, const GfVec2f& position) {
+    const UsdStageRefPtr usd = stage->usdStage();
+    const UsdPrim prim = usd->GetPrimAtPath(material);
+    if (!prim || !prim.IsA<UsdShadeMaterial>() || !prim_actions::isEditable(prim) || identifier.empty()) return SdfPath();
+    const ShaderPlan plan = planShader(usd, material, identifier);
+    if (!plan.definition) return SdfPath();
+    const bool done = undo.apply(stage, tr("Add %1 Surface").arg(QString::fromStdString(profile.displayName)), [&]() {
+        UsdShadeShader shader = defineShader(usd, plan, position);
         if (!shader) return false;
-        shader.CreateIdAttr(VtValue(TfToken(identifier)));
-        UsdUINodeGraphNodeAPI::Apply(shader.GetPrim()).CreatePosAttr().Set(position);
+        const SdrTokenVec& outputs = plan.definition->GetShaderOutputNames();
+        for (const std::string& terminal : profile.terminals) {
+            // The output named for the terminal (UsdPreviewSurface's surface, displacement). Else
+            // its one output: an MDL material's is one for all three terminals; any other
+            // renderer's (Cycles' BSDF, Arnold's out) is a surface, and only for "surface".
+            TfToken output;
+            if (std::find(outputs.begin(), outputs.end(), TfToken(terminal)) != outputs.end()) output = TfToken(terminal);
+            else if (outputs.size() == 1 && (profile.shadingSystem == "mdl" || terminal == "surface")) output = outputs.front();
+            else continue;
+            const SdrShaderPropertyConstPtr property = plan.definition->GetShaderOutput(output);
+            const SdfValueTypeName type = property ? property->GetTypeAsSdfType().GetSdfType() : SdfValueTypeNames->Token;
+            UsdShadeOutput source = shader.GetOutput(output);
+            if (!source) source = shader.CreateOutput(output, type);
+            const std::string name = profile.terminalPrefix.empty() ? terminal : profile.terminalPrefix + ":" + terminal;
+            UsdShadeOutput receiver = UsdShadeMaterial(prim).GetOutput(TfToken(name));
+            if (!receiver) receiver = UsdShadeMaterial(prim).CreateOutput(TfToken(name), SdfValueTypeNames->Token);
+            receiver.ConnectToSource(source);
+        }
         return true;
     });
-    return done ? path : SdfPath();
+    return done ? plan.path : SdfPath();
 }
 
 bool connect(UndoManager& undo, const StageRefPtr& stage, const PortRef& receiver, const PortRef& source) {
@@ -215,7 +333,11 @@ bool authorInput(UndoManager& undo, const StageRefPtr& stage, const SdfPath& pri
     if (!property) return false;
     return undo.apply(stage, tr("Add %1").arg(QString::fromStdString(attribute.GetString())), [&]() {
         UsdAttribute attr = shader.CreateAttribute(attribute, property->GetTypeAsSdfType().GetSdfType());
-        const VtValue value = property->GetDefaultValueAsSdfType();
+        // An MDL texture's default is beside its module: made a path this layer finds.
+        const SdfLayerHandle layer = stage->usdStage()->GetEditTarget().GetLayer();
+        const std::string real = layer ? layer->GetRealPath() : std::string();
+        const std::string folder = real.empty() ? std::string() : pathText(utf8Path(real).parent_path());
+        const VtValue value = mdlAuthoredValue(*definition, property->GetDefaultValueAsSdfType(), folder);
         if (!value.IsEmpty()) attr.Set(value);
         return true;
     });
