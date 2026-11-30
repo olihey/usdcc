@@ -6,9 +6,18 @@
 #   usdcc_viewport_broadcast_ui    the Broadcast side panel (usdcc_ui), the same
 #   viewport_broadcast             the plugin: the Broadcast entry, the viewport as its
 #                                  picture, toasts; and the page, in web/
-add_library(usdcc_viewport_broadcast_core STATIC broadcast.cpp broadcast.h)
+add_library(usdcc_viewport_broadcast_core STATIC broadcast.cpp broadcast.h video_encoder.cpp video_encoder.h)
 target_include_directories(usdcc_viewport_broadcast_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(usdcc_viewport_broadcast_core PUBLIC usdcc_peers Qt6::Gui)
+# H.264 (VIEWPORT_BROADCAST.md §11.9): the system's own encoder, nothing to ship.
+if(APPLE)
+    target_sources(usdcc_viewport_broadcast_core PRIVATE video_encoder_mac.cpp)
+    target_link_libraries(usdcc_viewport_broadcast_core PUBLIC "-framework VideoToolbox" "-framework CoreMedia"
+                                                               "-framework CoreVideo" "-framework CoreFoundation")
+elseif(WIN32)
+    target_sources(usdcc_viewport_broadcast_core PRIVATE video_encoder_win.cpp)
+    target_link_libraries(usdcc_viewport_broadcast_core PUBLIC mfplat mfuuid ole32 oleaut32)
+endif()
 set_target_properties(usdcc_viewport_broadcast_core PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)
 
 add_library(usdcc_viewport_broadcast_ui STATIC broadcast_panel.cpp broadcast_panel.h)

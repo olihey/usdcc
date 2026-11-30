@@ -31,6 +31,11 @@ void Channel::send(const QString& type, const QJsonObject& body, const QByteArra
     m_room->d->send(this, type, body, bytes, to);
 }
 
+void Channel::sendToMany(const QString& type, const QJsonObject& body, const QByteArray& bytes,
+                         const QList<PeerId>& to) {
+    m_room->d->sendToMany(this, type, body, bytes, to);
+}
+
 bool Channel::sendPrivate(const QString& type, const QJsonObject& body, const PeerId& to) {
     return m_room->d->sendPrivate(this, type, body, to);
 }

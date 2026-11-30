@@ -401,6 +401,10 @@ each thing costs the host:
 
 ### 8.1 C++
 
+*As built*, beside what follows: `Channel::sendToMany()`, the host's message to some members
+only, sealed once for all of them (a viewport broadcast's video,
+[VIEWPORT_BROADCAST.md](VIEWPORT_BROADCAST.md) §11.9).
+
 ```cpp
 namespace usdcc::peers {
 

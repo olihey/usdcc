@@ -14,8 +14,9 @@ Stop, and the room's chat. Checked on this machine; a browser on a second machin
 **Phase 2 is built** (2026-11-23, §11.3): the Broadcast side panel. **Phase 3 is built** (2026-11-23,
 §11.4): a watcher navigates once the host allows it. **Phase 4a is built** (2026-11-23, §11.5): the
 Public address for a tunnel. **Phase 4b is built** (2026-11-30, §11.8): Through the relay, which
-serves the page, with the page encrypting. **Phase 5 is half built** (2026-11-23,
-§11.6): Render Views as sources; H.264 is not built, and §11.6 says what it needs first.
+serves the page, with the page encrypting. **Phase 5 is built** (Render Views 2026-11-23, §11.6;
+H.264 2026-11-30, §11.9), except an RTX Render View, which has no picture to read, and the GPUs'
+encoders on Windows.
 [REMOTE_SUPPORT.md](REMOTE_SUPPORT.md) plans the same for all of usdcc's windows, with control.
 
 ## 1. Decisions
@@ -334,7 +335,7 @@ shows `QImage`s and follows the viewport's camera, so it is a natural second (ph
 | **2. Chat** | Names, the chat on both sides, the side panel, toasts | A watcher and the host chat. **Built** (§11.3) |
 | **3. Navigate** | §8 item 2; ask, allow, deny, take back; the moves | A watcher orbits the host's viewport; the host takes it back with a click. **Built** (§11.4); not yet tried from a browser |
 | **4. Beyond the LAN** | a: the **Public address** setting. b: the relay and encryption, with [PEERS.md](PEERS.md) phase 4 | a: a watcher on a phone network watches through a tunnel. b: the relay's log shows sizes only. **4a built** (§11.5), not yet tried through a real tunnel; **4b built** (§11.8), tried on this machine through a relay on the loopback |
-| **5. Sharper and wider** | H.264 where the page allows it; Render View panels as sources | A 1080p orbit over the internet stays under 5 Mbit/s; an RTX render is broadcast. **Render Views built** (§11.6), except RTX, which has no picture to read; **H.264 not built** (§11.6) |
+| **5. Sharper and wider** | H.264 where the page allows it; Render View panels as sources | A 1080p orbit over the internet stays under 5 Mbit/s; an RTX render is broadcast. **Render Views built** (§11.6), except RTX, which has no picture to read; **H.264 built** (§11.9): VideoToolbox on macOS, Media Foundation's software encoder on Windows, JPEG on Linux; 1280×720 at 30 frames a second measured at 1.8 Mbit/s on this Mac |
 | **Later** | A watcher's pointer shown to all; drawing on the picture; several broadcasts at once | |
 
 Phases 0 to 3 need no server and no new codec.
@@ -652,7 +653,7 @@ browser: the picture, a changing picture, chat both ways, no console errors, the
 with connections only; a link with another `k` refused. The plain LAN page tried again. **Not
 tried:** two machines, a phone, `wss://` behind a real proxy.
 
-### 11.7 H.264: not built, and why
+### 11.7 H.264: what it needed (written before it was built)
 
 The plan (§4.2) assumed the room's latest-only delivery carries video as it carries JPEG. It
 doesn't: a JPEG stands alone, but most H.264 frames are differences from the frame before. Latest
@@ -672,7 +673,56 @@ key frame. So H.264 needs, before an encoder:
    `VideoDecoder`, negotiated as §4.2 says.
 
 This is its own piece of work, best planned with PEERS.md's relay (4b), which is where the
-bandwidth matters.
+bandwidth matters. §11.9 says how each point was met.
+
+### 11.9 Phase 5 as built: H.264
+
+Built 2026-11-30, after 4b (§11.8). §11.7's four points, as met:
+
+1. **Per-watcher delivery that never drops a difference,** without a new kind of channel: the
+   video goes on a direct channel, `org.usdcc.viewport-broadcast/video`, whose messages
+   `usdcc_peers` never drops. Before each frame the broadcast looks at what waits for each video
+   watcher (`Room::queuedBytes()`): over `videoBudgetBytes` (1 MB), the watcher misses this frame
+   and every difference after it, and gets the next key frame. A new call,
+   `Channel::sendToMany()`, sends a frame to the watchers that take it, sealed once for all of
+   them, so through a relay it is still one copy.
+2. **Key frames on demand, one encoder for everyone** (§11.7's "to decide"): a key frame whenever
+   a watcher needs one (new, behind, or its decoder failed and it sent `key`), for all, and at
+   least every 10 seconds. One encoder costs the GPU once; the fast watchers pay for the others'
+   key frames in bandwidth. A watcher waiting for a key frame of a still picture gets one at
+   once (and again after 200 ms if it had no room).
+3. **Two streams:** a page asks for video (`want`) when WebCodecs is there and can decode H.264
+   Main (`VideoDecoder.isConfigSupported()`); the others, and pages on a plain `http://` LAN
+   link, which have no WebCodecs, stay on JPEG. From a watcher's first key frame it gets no more
+   JPEG (`Channel::sendToMany()` on the view channel too); `stop` (its browser can't decode what
+   came) puts it back, with the last JPEG at once. A JPEG is made only while someone is on JPEG.
+4. **The encoders** (`video_encoder.h`): one interface, Annex B out, no B-frames, the codec
+   string (`avc1.4D001F`) from the key frame's SPS for the page's decoder.
+   - **macOS: VideoToolbox** (`video_encoder_mac.cpp`), hardware asked for, Main profile, real
+     time, the rate by area (4 Mbit/s at 1920×1080). System frameworks: nothing to ship.
+   - **Windows: Media Foundation** (`video_encoder_win.cpp`): the synchronous H.264 transforms
+     only, which is Microsoft's software encoder; RGB to NV12 (BT.709) here. **Not tried on
+     Windows** from this Mac: it builds there in CI, and `broadcast_video_encoder` runs it. The
+     GPUs' encoders (NVENC, AMF, Quick Sync) are asynchronous transforms, with an event loop of
+     their own: not built, and so on Windows the processor encodes for now.
+   - **Linux:** none; the video channel isn't offered and everyone gets JPEG. FFmpeg (§4.2) when
+     Linux needs it.
+   - **The page** (`index.html`): `VideoDecoder`, made again when a key frame's codec or size
+     changes, Annex B (no description), drawn to the same canvas; a frame that doesn't decode
+     asks for a key frame, a codec this browser can't decode goes back to JPEG. The header says
+     "H.264" or "JPEG".
+
+**Measured** on this Mac (a 1280×720 test picture that changes every frame, 30 a second, the
+page in the app's browser): about 31 frames a second at 1.8 Mbit/s, on the loopback and through
+the relay, encrypted; one JPEG of the same picture was 81 KB, about 19 Mbit/s at that rate. A
+1080p orbit, a second machine and the internet are **not tried**.
+
+**Tests:** `broadcast_video_encoder` (`usdcc_ui_tests`): Annex B, a key frame first with its
+codec string, differences, a key frame when asked and at a new size, even sizes.
+`broadcast_video`: the channel is offered, `want` brings a key frame and then differences, the
+video watcher gets no more JPEG while the other one does, `key` brings a key frame of a still
+picture, `stop` brings JPEG back. `peers_send_to_many` (`usdcc_peers_tests`): only the chosen
+get it, a guest among them. Both broadcast tests do nothing where there is no encoder (Linux).
 
 ## 12. Open questions
 

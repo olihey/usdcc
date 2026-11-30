@@ -450,3 +450,38 @@ USDCC_TEST(peers_private_messages) {
     CHECK(!benChat->sendPrivate("say", {{"text", "?"}}, "nobody"), "sent privately to nobody");
     CHECK(!benChat->sendPrivate("say", {{"text", "?"}}, ben->me().id), "sent privately to itself");
 }
+
+// Channel::sendToMany(): the host's message to some members only, as one to everyone goes
+// (sealed once for the room), and not to the others; guests only on a channel open to them.
+USDCC_TEST(peers_send_to_many) {
+    HostOptions options;
+    options.guests = true;
+    auto host = hostRoom(options);
+    if (!host) return;
+    Channel* stream = host->channel("stream", Delivery::Direct);
+    stream->setOpenToGuests(true);
+    auto anna = joinRoom(*host, "Anna");
+    auto ben = joinRoom(*host, "Ben");
+    auto cara = joinRoom(*host, "Cara");
+    CHECK(anna && ben && cara && anna->state() == Room::State::Open && ben->state() == Room::State::Open &&
+              cara->state() == Room::State::Open,
+          "the members didn't join");
+    if (!anna || !ben || !cara) return;
+    RawMember guest;
+    CHECK(guest.hello(*host, host->guestSecret(), "Gus") && guest.find("room", "welcome"), "the guest isn't let in");
+    Inbox annaIn, benIn, caraIn;
+    annaIn.listen(anna->channel("stream", Delivery::Direct));
+    benIn.listen(ben->channel("stream", Delivery::Direct));
+    caraIn.listen(cara->channel("stream", Delivery::Direct));
+    const QString guestId = guest.find("room", "welcome")->body.value("id").toString();
+    stream->sendToMany("frame", {{"n", 1}}, QByteArray("bytes"), {anna->me().id, cara->me().id, guestId, "nobody-here"});
+    CHECK(waitUntil([&] {
+              return annaIn.messages.size() == 1 && caraIn.messages.size() == 1 &&
+                     std::any_of(guest.frames.begin(), guest.frames.end(), [](const Message& m) { return m.channel == u"stream"; });
+          }),
+          "the chosen didn't get it");
+    QTest::qWait(200);
+    CHECK(benIn.messages.isEmpty(), "Ben got what wasn't for him");
+    CHECK(annaIn.messages.value(0).bytes == "bytes" && annaIn.messages.value(0).from == host->me().id,
+          "it changed on the way");
+}
