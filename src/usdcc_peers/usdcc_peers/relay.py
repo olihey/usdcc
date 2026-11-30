@@ -21,12 +21,16 @@ and --keyfile for TLS of its own. Only `websockets` is needed, not PyNaCl.
   |---|---|---|
   | 1, data | u32 member, then the bytes | Both: from a member, or to one |
   | 2, data to several | u16 count, count × u32 member, then the bytes | Host → relay: the same bytes to each |
-  | 3, opened | u32 member | Relay → host: a member connected |
+  | 3, opened | u32 member, then the page's origin in UTF-8 if it came from one | Relay → host: a member connected |
   | 4, closed | u32 member, u16 close code, the reason in UTF-8 | Both: a member's connection ended, or the host ends it |
+  | 5, page file | u16 name length, the name in UTF-8, then the file's bytes | Host → relay: a file of the guests' page |
 
   Integers are big-endian. The bytes are a member's WebSocket binary message, as it was.
 - **A member** opens `GET /r/<id>` (WebSocket): what it sends goes to the host, and what the
   host sends for it comes back, binary for binary, text for text.
+- **The guests' page** (PEERS.md §6.1), for a room whose host sent one: `GET /r/<id>/` is its
+  index.html and `GET /r/<id>/<file>` the files beside it; the page's WebSocket is
+  `/r/<id>/ws`. A WebSocket that carries `Origin` is taken only from the relay's own pages.
 - When the host's connection ends, its members' do too (1001), and the room is gone.
 """
 
@@ -36,6 +40,7 @@ import argparse
 import asyncio
 import json
 import logging
+import re
 import secrets
 import signal
 import ssl
@@ -46,11 +51,19 @@ from dataclasses import dataclass, field
 
 import websockets
 from websockets.asyncio.server import serve
+from websockets.datastructures import Headers
+from websockets.http11 import Response
 
 log = logging.getLogger("usdcc_peers.relay")
 
-DATA, DATA_MANY, OPENED, CLOSED = 1, 2, 3, 4
+DATA, DATA_MANY, OPENED, CLOSED, PAGE_FILE = 1, 2, 3, 4, 5
 _ROOM_ID = "abcdefghijkmnpqrstuvwxyz23456789"
+_PLAIN_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+_TYPES = {"html": "text/html; charset=utf-8", "htm": "text/html; charset=utf-8",
+          "js": "text/javascript; charset=utf-8", "mjs": "text/javascript; charset=utf-8",
+          "css": "text/css; charset=utf-8", "json": "application/json", "svg": "image/svg+xml",
+          "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "ico": "image/x-icon",
+          "wasm": "application/wasm"}
 
 
 @dataclass
@@ -59,6 +72,7 @@ class RelayLimits:
     frame_bytes: int = 8 * 1024 * 1024  # One message, either way
     bytes_per_second: int = 32 * 1024 * 1024  # From one room's host and members together, averaged over a second
     rooms: int = 10000
+    page_bytes: int = 16 * 1024 * 1024  # A room's guests' page, all its files together
 
 
 @dataclass
@@ -66,6 +80,7 @@ class _Room:
     id: str
     host: object
     members: dict[int, object] = field(default_factory=dict)
+    page: dict[str, bytes] = field(default_factory=dict)  # The guests' page, by file name
     next_member: int = 1
     bytes_in: int = 0
     bytes_out: int = 0
@@ -98,6 +113,9 @@ class Relay:
 
     def _check(self, connection, request):
         path = request.path.split("?", 1)[0]
+        upgrade = "websocket" in request.headers.get("Upgrade", "").lower()
+        if path.startswith("/r/") and not upgrade:
+            return self._page(connection, request, path)
         if path == "/host":
             given = request.headers.get("Authorization", "")
             if self.token and not (given.startswith("Bearer ") and secrets.compare_digest(given[7:].strip(),
@@ -107,9 +125,16 @@ class Relay:
                 return connection.respond(503, "The relay has as many rooms as it takes\n")
             return None
         if path.startswith("/r/"):
-            room = self.rooms.get(path[3:].strip("/"))
+            room_id, page = _member_path(path)
+            room = self.rooms.get(room_id)
             if room is None:
                 return connection.respond(404, "No such room on this relay\n")
+            origin = request.headers.get("Origin", "")
+            if origin and not _same_origin(origin, request.headers.get("Host", "")):
+                log.warning("Refused a page from another site for room %s", room_id)
+                return connection.respond(403, "Forbidden\n")
+            if page and not room.page:
+                return connection.respond(404, "This room has no page\n")
             if len(room.members) >= self.limits.members:
                 return connection.respond(503, "The room is full\n")
             return None
@@ -117,12 +142,28 @@ class Relay:
             return connection.respond(200, "ok\n")
         return connection.respond(404, "Not found\n")
 
+    def _page(self, connection, request, path: str):
+        """The guests' page of a room, from what its host sent (PEERS.md §6.1)."""
+        parts = path[3:].split("/")
+        room = self.rooms.get(parts[0])
+        if room is None or not room.page:
+            return connection.respond(404, "Not found\n")
+        if request.headers.get("Upgrade") is None and len(parts) == 1:
+            # /r/<id>: the page's own files resolve under /r/<id>/.
+            return _response(301, "Moved Permanently", b"", "text/plain; charset=utf-8",
+                             {"Location": parts[0] + "/"})
+        name = "/".join(parts[1:]) or "index.html"
+        data = room.page.get(name) if _PLAIN_NAME.match(name) else None
+        if data is None:
+            return connection.respond(404, "Not found\n")
+        return _response(200, "OK", data, _TYPES.get(name.rsplit(".", 1)[-1].lower(), "application/octet-stream"))
+
     async def _connection(self, websocket) -> None:
         path, _, query = websocket.request.path.partition("?")
         if path == "/host":
             await self._host(websocket, dict(part.split("=", 1) for part in query.split("&") if "=" in part))
         else:
-            await self._member(websocket, path[3:].strip("/"))
+            await self._member(websocket, _member_path(path)[0], websocket.request.headers.get("Origin", ""))
 
     async def _host(self, websocket, query: dict) -> None:
         wanted = query.get("room", "")
@@ -172,13 +213,22 @@ class Relay:
                 if member is not None:
                     room.bytes_out += len(payload)
                     await _send(member, payload)
+        elif kind == PAGE_FILE and len(data) >= 3:
+            length = struct.unpack(">H", data[1:3])[0]
+            name = data[3:3 + length].decode("utf-8", "replace")
+            content = bytes(data[3 + length:])
+            others = sum(len(v) for k, v in room.page.items() if k != name)
+            if not _PLAIN_NAME.match(name) or others + len(content) > self.limits.page_bytes:
+                log.warning("Room %s: a page file over the limit or with a name that isn't plain", room.id)
+                return
+            room.page[name] = content
         elif kind == CLOSED and len(data) >= 7:
             member = room.members.get(struct.unpack(">I", data[1:5])[0])
             if member is not None:
                 code = struct.unpack(">H", data[5:7])[0]
                 await member.close(code if 1000 <= code < 5000 else 1000, data[7:].decode("utf-8", "replace")[:120])
 
-    async def _member(self, websocket, room_id: str) -> None:
+    async def _member(self, websocket, room_id: str, origin: str = "") -> None:
         room = self.rooms.get(room_id)
         if room is None:
             await websocket.close(1008, "No such room on this relay")
@@ -189,7 +239,8 @@ class Relay:
         log.info("A member at %s joined room %s (%d in it)", _remote(websocket), room_id, len(room.members))
         prefix = bytes([DATA]) + struct.pack(">I", member_id)
         try:
-            await room.host.send(bytes([OPENED]) + struct.pack(">I", member_id))
+            # A page's origin goes to the host, for it to take the member as a page.
+            await room.host.send(bytes([OPENED]) + struct.pack(">I", member_id) + origin.encode("utf-8")[:512])
             async for data in websocket:
                 raw = data.encode("utf-8") if isinstance(data, str) else data
                 if not self._allowed(room, len(raw)):
@@ -220,6 +271,36 @@ class Relay:
         return room.window_bytes <= self.limits.bytes_per_second
 
 
+def _member_path(path: str) -> tuple[str, bool]:
+    """/r/<id> for a program, /r/<id>/ws for a page: the room's id, and whether it's a page's."""
+    rest = path[3:].strip("/")
+    if rest.endswith("/ws"):
+        return rest[:-3], True
+    return rest, False
+
+
+def _same_origin(origin: str, host: str) -> bool:
+    """Whether a page's origin is the relay's own: its host and port, by either scheme (TLS may
+    end at a proxy in front of the relay)."""
+    origin = origin.lower()
+    host = host.lower()
+    return bool(host) and origin in (f"http://{host}", f"https://{host}")
+
+
+def _response(status: int, reason: str, body: bytes, content_type: str, extra: dict | None = None) -> Response:
+    headers = Headers()
+    headers["Content-Type"] = content_type
+    headers["Content-Length"] = str(len(body))
+    # As the room's own page server (page_server.cpp): not kept, framed or sniffed.
+    headers["Cache-Control"] = "no-store"
+    headers["X-Content-Type-Options"] = "nosniff"
+    headers["X-Frame-Options"] = "DENY"
+    headers["Referrer-Policy"] = "no-referrer"
+    for name, value in (extra or {}).items():
+        headers[name] = value
+    return Response(status, reason, headers, body)
+
+
 async def _send(websocket, data: bytes) -> None:
     try:
         await websocket.send(data)
@@ -242,6 +323,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-members", type=int, default=50, help="members per room (default: 50)")
     parser.add_argument("--max-rooms", type=int, default=10000)
     parser.add_argument("--max-frame-mb", type=float, default=8, help="one message, in MB (default: 8)")
+    parser.add_argument("--max-page-mb", type=float, default=16, help="a room's guests' page, in MB (default: 16)")
     parser.add_argument("--max-mb-per-second", type=float, default=32, help="per room, in MB (default: 32)")
     parser.add_argument("--print-port", action="store_true", help="print the port as JSON on standard output")
     parser.add_argument("--stop-on-eof", action="store_true", help="stop when standard input closes")
@@ -259,7 +341,8 @@ def main(argv: list[str] | None = None) -> int:
         context.load_cert_chain(arguments.certfile, arguments.keyfile)
     limits = RelayLimits(members=arguments.max_members, rooms=arguments.max_rooms,
                          frame_bytes=int(arguments.max_frame_mb * 1024 * 1024),
-                         bytes_per_second=int(arguments.max_mb_per_second * 1024 * 1024))
+                         bytes_per_second=int(arguments.max_mb_per_second * 1024 * 1024),
+                         page_bytes=int(arguments.max_page_mb * 1024 * 1024))
 
     async def run() -> None:
         relay = Relay(token, limits)

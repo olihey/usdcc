@@ -174,6 +174,16 @@ void defineSettings() {
                                     "the pictures. Empty: the link is this machine's.",
                      .type = usdcc::core::SettingType::String,
                      .defaultValue = std::string()});
+    settings.define({.key = setting(QStringLiteral("throughRelay")).toStdString(),
+                     .category = "Peers",
+                     .group = "Viewport Broadcast",
+                     .label = "Through the relay",
+                     .description = "For watchers anywhere: the broadcast goes through the relay in Settings > Peers > "
+                                    "Relay, which serves the page. The pictures and the chat are encrypted between "
+                                    "this app and each page, so the relay sees only their sizes. Wins over the public "
+                                    "address.",
+                     .type = usdcc::core::SettingType::Bool,
+                     .defaultValue = false});
 }
 
 void toast(const QString& title, const QString& body, const QList<usdcc::ui::ToastAction>& actions = {},
@@ -251,6 +261,20 @@ void startBroadcast(usdcc::broadcast::FrameSource* source, ViewportViewPanel* pa
         (publicAddress.scheme() == QLatin1String("https") || publicAddress.scheme() == QLatin1String("http"))) {
         options.publicAddress = publicAddress;
     }
+    // Through the Peers relay (phase 4b).
+    if (settings.value(setting(QStringLiteral("throughRelay")), false).toBool()) {
+        const QUrl relay(usdcc::ui::PeersController::relayUrl());
+        if (!relay.isValid() || (relay.scheme() != QLatin1String("wss") && relay.scheme() != QLatin1String("ws"))) {
+            delete source;
+            toast(QObject::tr("Can't broadcast"),
+                  QObject::tr("Through the relay is on, and Settings > Peers > Relay isn't a ws:// or wss:// URL."), {},
+                  usdcc::core::ToastKind::Error);
+            return;
+        }
+        options.relay = relay;
+        options.relayToken = QString::fromStdString(
+            usdcc::core::Settings::instance().get<std::string>(usdcc::ui::PeersController::relayTokenKey));
+    }
 
     options.name = QObject::tr("Broadcast: %1").arg(source->title());
     QString error;
@@ -301,14 +325,33 @@ void startBroadcast(usdcc::broadcast::FrameSource* source, ViewportViewPanel* pa
     });
 
     if (g_state->panel) g_state->panel->setBroadcast(broadcast);
-    copyLink();
-    QList<usdcc::ui::ToastAction> actions{{QObject::tr("Copy Link"), [] { copyLink(); }},
-                                          {QObject::tr("Watchers"), [] { showPanel(); }},
-                                          {QObject::tr("Stop"), [] { stopBroadcast(); }}};
-    toast(QObject::tr("Broadcasting %1").arg(source->title()),
-          QObject::tr("The link is copied: whoever opens it in a browser watches this viewport.\n%1")
-              .arg(broadcast->link().toString(QUrl::RemoveFragment)),
-          actions);
+    // The link is copied and shown once there is one: at once, or through a relay when the
+    // relay has the room (and not again when it has it again).
+    const auto announce = [broadcast] {
+        if (!g_state || g_state->broadcast != broadcast || broadcast->link().isEmpty()) return;
+        copyLink();
+        QList<usdcc::ui::ToastAction> actions{{QObject::tr("Copy Link"), [] { copyLink(); }},
+                                              {QObject::tr("Watchers"), [] { showPanel(); }},
+                                              {QObject::tr("Stop"), [] { stopBroadcast(); }}};
+        toast(QObject::tr("Broadcasting %1").arg(broadcast->source() ? broadcast->source()->title() : QString()),
+              QObject::tr("The link is copied: whoever opens it in a browser watches this viewport.\n%1")
+                  .arg(broadcast->link().toString(QUrl::RemoveFragment)),
+              actions);
+    };
+    if (broadcast->isRelayed()) {
+        auto* once = new QObject(broadcast);
+        QObject::connect(broadcast, &Broadcast::linkChanged, once, [announce, once] {
+            announce();
+            once->deleteLater();
+        });
+        QObject::connect(broadcast, &Broadcast::relayFailed, broadcast, [](const QString& reason) {
+            toast(QObject::tr("The broadcast's relay"), reason, {}, usdcc::core::ToastKind::Warning);
+        });
+        toast(QObject::tr("Broadcasting %1").arg(source->title()),
+              QObject::tr("Through the relay: the link follows once the relay has the broadcast."));
+    } else {
+        announce();
+    }
 }
 
 }  // namespace

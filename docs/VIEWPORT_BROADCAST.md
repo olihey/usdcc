@@ -13,7 +13,8 @@ else is an assumption. The room it builds on, [PEERS.md](PEERS.md) phase 1a, is 
 Stop, and the room's chat. Checked on this machine; a browser on a second machine isn't tried yet.
 **Phase 2 is built** (2026-11-23, §11.3): the Broadcast side panel. **Phase 3 is built** (2026-11-23,
 §11.4): a watcher navigates once the host allows it. **Phase 4a is built** (2026-11-23, §11.5): the
-Public address for a tunnel; 4b waits for the Peers relay. **Phase 5 is half built** (2026-11-23,
+Public address for a tunnel. **Phase 4b is built** (2026-11-30, §11.8): Through the relay, which
+serves the page, with the page encrypting. **Phase 5 is half built** (2026-11-23,
 §11.6): Render Views as sources; H.264 is not built, and §11.6 says what it needs first.
 [REMOTE_SUPPORT.md](REMOTE_SUPPORT.md) plans the same for all of usdcc's windows, with control.
 
@@ -332,7 +333,7 @@ shows `QImage`s and follows the viewport's camera, so it is a natural second (ph
 | **1. Watch** | The room and channels in `usdcc_peers` (§7); §8 items 1, 3, 5 and 6; the plugin with Broadcast, the link, the page, the watcher list, Stop | A browser on a second machine follows an orbit and an edit, a still viewport sends nothing, and Stop closes the port. **Built** (§11.2); all of it checked on this machine, not yet from a second one |
 | **2. Chat** | Names, the chat on both sides, the side panel, toasts | A watcher and the host chat. **Built** (§11.3) |
 | **3. Navigate** | §8 item 2; ask, allow, deny, take back; the moves | A watcher orbits the host's viewport; the host takes it back with a click. **Built** (§11.4); not yet tried from a browser |
-| **4. Beyond the LAN** | a: the **Public address** setting. b: the relay and encryption, with [PEERS.md](PEERS.md) phase 4 | a: a watcher on a phone network watches through a tunnel. b: the relay's log shows sizes only. **4a built** (§11.5), not yet tried through a real tunnel; **4b waits** for the relay, which `usdcc_peers` doesn't have yet |
+| **4. Beyond the LAN** | a: the **Public address** setting. b: the relay and encryption, with [PEERS.md](PEERS.md) phase 4 | a: a watcher on a phone network watches through a tunnel. b: the relay's log shows sizes only. **4a built** (§11.5), not yet tried through a real tunnel; **4b built** (§11.8), tried on this machine through a relay on the loopback |
 | **5. Sharper and wider** | H.264 where the page allows it; Render View panels as sources | A 1080p orbit over the internet stays under 5 Mbit/s; an RTX render is broadcast. **Render Views built** (§11.6), except RTX, which has no picture to read; **H.264 not built** (§11.6) |
 | **Later** | A watcher's pointer shown to all; drawing on the picture; several broadcasts at once | |
 
@@ -604,6 +605,52 @@ connects and one from another origin doesn't, and without the setting the link i
 nav channel and nobody can be allowed; the panel lists the sources it's given and Start asks
 for the one chosen; the list is off while live. `render_view_panel_image_shown`: a picture shown
 says so and is `currentImage()`. **Not tried in the app** with a real renderer.
+
+### 11.8 Phase 4b as built: through the relay
+
+Built 2026-11-30, on the Peers relay of [PEERS.md](PEERS.md) §14.6.
+
+- **Settings > Peers > Viewport Broadcast > Through the relay** (`throughRelay`, off by default):
+  the broadcast is hosted through the relay in Settings > Peers > Relay, with its token. It wins
+  over the Public address. Without a `ws://` or `wss://` relay, Start says so and doesn't start.
+- **The link** is the relay's page, `https://<relay>/r/<id>/#s=<guests' secret>&k=<host's
+  fingerprint>` (`http` for a `ws://` relay), and only once the relay has the room: the
+  Broadcast panel shows "Waiting for the relay…" and Copy is off until then; then the link is
+  copied and the toast shows it, once. `linkChanged()` and `relayFailed()` tell the panel and the
+  toasts. `localLink()` is empty: a relayed room listens on the loopback, and takes no plain page.
+- **The relay serves the page** (PEERS_PROTOCOL.md §11): the room sends it the files of its
+  `pageDirectory` (index.html, usdcc.css, sodium.js) each time the relay has the room, and the
+  relay serves them at `/r/<id>/`. The page's WebSocket is `/r/<id>/ws`; the relay takes it only
+  from its own pages and passes the origin on, so the room knows it for a page.
+- **The page encrypts** when its link has `k`: libsodium.js 0.7.15 (`sodium.js`, ISC, vendored in
+  `src/plugins/viewport_broadcast/third_party/libsodium.js` with its hash; the licence goes in the
+  plugin's `licenses/`), the same library as the host. It does the handshake of
+  PEERS_PROTOCOL.md §3 with no key of its own, checks the host's key against `k` ("This isn't the
+  host the link is for"), seals what it sends for the connection, and opens what comes under the
+  guests' key after checking the host's signature. The relay sees sizes only. On a plain LAN link
+  (no `k`) the page is as before.
+- **One copy for every watcher:** a picture goes to the relay once, sealed under the guests' key,
+  with the list of watchers, and the relay copies it. A watcher who leaves takes the guests' key
+  with it: the others get a new one.
+- **What the relay's operator can still do:** serve another page. The page is the host's, but the
+  relay serves it, so a page that reports the secret or the pictures elsewhere is the operator's
+  choice; as PEERS.md §6.1 says, it holds while the relay serves the real page.
+
+**Tests:** `peers_relay_guest_pages` (`usdcc_peers_tests`, with the Python relay): the guests' link
+names the relay and the fingerprint; the relay serves the page and its files; a plain page
+through the relay is refused; two encrypted pages (libsodium in the test, apart from the room's
+code) get in, get the same sealed copy of a picture, and chat to the host; a page with the
+peers' secret and no key is turned away; a guest leaving brings a new guests' key; the relay's
+log has none of it. `RelayPageTests` (`tests/peers_python`): the relay keeps and serves page
+files, redirects `/r/<id>`, passes a page's origin on, refuses another site's page, and keeps no
+page over its limit. `broadcast_through_relay` (`usdcc_ui_tests`): the link waits for the relay
+and then names it with `k`, the page goes to the relay, and a plain page on the loopback is
+refused.
+
+**By hand:** the relay on this machine's loopback, a broadcast through it, and its link in a
+browser: the picture, a changing picture, chat both ways, no console errors, the relay's log
+with connections only; a link with another `k` refused. The plain LAN page tried again. **Not
+tried:** two machines, a phone, `wss://` behind a real proxy.
 
 ### 11.7 H.264: not built, and why
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import struct
 import sys
 import tempfile
 import unittest
@@ -231,6 +232,86 @@ class HubTests(unittest.IsolatedAsyncioTestCase):
                          [entry["link"].split("#")[1] for entry in after])
         with open(os.path.join(self.folder.name, "links.json"), encoding="utf-8") as file:
             self.assertEqual(json.load(file), after)
+
+
+class RelayPageTests(unittest.IsolatedAsyncioTestCase):
+    """The guests' page on a relay (PEERS_PROTOCOL.md §11): the host sends it, the relay serves
+    it, and a page's WebSocket reaches the host with its origin."""
+
+    async def asyncSetUp(self):
+        import websockets
+        self.relay = Relay()
+        await self.relay.start("127.0.0.1", 0)
+        self.base = f"127.0.0.1:{self.relay.port}"
+        self.host = await websockets.connect(f"ws://{self.base}/host")
+        self.room_id = json.loads(await self.host.recv())["room"]
+
+    async def asyncTearDown(self):
+        await self.host.close()
+        await self.relay.close()
+
+    async def send_file(self, name: str, data: bytes) -> None:
+        encoded = name.encode()
+        await self.host.send(bytes([5]) + struct.pack(">H", len(encoded)) + encoded + data)
+
+    async def get(self, path: str):
+        import urllib.error
+        import urllib.request
+
+        def fetch():
+            try:
+                with urllib.request.urlopen(f"http://{self.base}{path}", timeout=5) as response:
+                    return response.status, response.headers.get("Content-Type"), response.read()
+            except urllib.error.HTTPError as error:
+                return error.code, None, b""
+        return await asyncio.to_thread(fetch)
+
+    async def test_the_page_served_and_a_page_connecting(self):
+        import websockets
+        # No page yet: nothing to serve, and no page may connect.
+        self.assertEqual((await self.get(f"/r/{self.room_id}/"))[0], 404)
+        await self.send_file("index.html", b"<!doctype html>hello")
+        await self.send_file("sodium.js", b"// js")
+        await self.send_file("../secret", b"no")
+        self.assertTrue(await until(lambda: len(self.relay.rooms[self.room_id].page) == 2))
+        status, kind, body = await self.get(f"/r/{self.room_id}/")
+        self.assertEqual((status, body), (200, b"<!doctype html>hello"))
+        self.assertTrue(kind.startswith("text/html"), kind)
+        # Without the slash: redirected, so the page's files resolve under it.
+        self.assertEqual((await self.get(f"/r/{self.room_id}"))[2], b"<!doctype html>hello")
+        status, kind, body = await self.get(f"/r/{self.room_id}/sodium.js")
+        self.assertEqual((status, body), (200, b"// js"))
+        self.assertTrue(kind.startswith("text/javascript"), kind)
+        self.assertEqual((await self.get(f"/r/{self.room_id}/nothing.js"))[0], 404)
+        self.assertEqual((await self.get("/r/nosuchroom/"))[0], 404)
+
+        # A page of the relay's own: the host hears its origin with the member's number.
+        page = await websockets.connect(f"ws://{self.base}/r/{self.room_id}/ws", origin=f"http://{self.base}")
+        opened = await asyncio.wait_for(self.host.recv(), 5)
+        self.assertEqual(opened[0], 3)
+        self.assertEqual(opened[5:].decode(), f"http://{self.base}")
+        await page.send(b"\x00hello")
+        data = await asyncio.wait_for(self.host.recv(), 5)
+        self.assertEqual((data[0], data[5:]), (1, b"\x00hello"))
+        await page.close()
+        # A program, without an origin: nothing follows its number.
+        program = await websockets.connect(f"ws://{self.base}/r/{self.room_id}")
+        while (opened := await asyncio.wait_for(self.host.recv(), 5))[0] != 3:
+            pass
+        self.assertEqual(len(opened), 5)
+        await program.close()
+        # Another site's page is refused.
+        with self.assertRaises(websockets.exceptions.InvalidStatus) as refused:
+            await websockets.connect(f"ws://{self.base}/r/{self.room_id}/ws", origin="https://evil.example")
+        self.assertEqual(refused.exception.response.status_code, 403)
+
+    async def test_a_page_over_the_limit_is_not_kept(self):
+        self.relay.limits.page_bytes = 100
+        await self.send_file("index.html", b"x" * 60)
+        await self.send_file("big.js", b"y" * 60)
+        self.assertTrue(await until(lambda: "index.html" in self.relay.rooms[self.room_id].page))
+        await asyncio.sleep(0.2)
+        self.assertNotIn("big.js", self.relay.rooms[self.room_id].page)
 
 
 class RelayTests(unittest.IsolatedAsyncioTestCase):

@@ -35,6 +35,10 @@
 #include <QPainter>
 #include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QUrlQuery>
+#include <QWebSocket>
+#include <QWebSocketServer>
+#include <QtEndian>
 
 #include <memory>
 
@@ -632,6 +636,68 @@ USDCC_TEST(broadcast_public_address) {
     if (plain.broadcast) {
         CHECK(plain.broadcast->link() == plain.broadcast->localLink(), "without a public address the link changed");
     }
+}
+
+// Phase 4b (VIEWPORT_BROADCAST.md §11.8): through the relay, the link is the relay's page
+// once the relay has the room, with the host's fingerprint for the page to check; the page
+// goes to the relay; and nobody watches on this machine's own port in plain.
+USDCC_TEST(broadcast_through_relay) {
+    QTemporaryDir page;
+    QFile index(page.filePath(QStringLiteral("index.html")));
+    CHECK(index.open(QIODevice::WriteOnly), "can't write the test page");
+    index.write("<!doctype html><title>broadcast test page</title>");
+    index.close();
+    // The relay's host side (PEERS_PROTOCOL.md §11), enough for this: a room id, and the
+    // page files the host sends.
+    QWebSocketServer relay(QStringLiteral("relay"), QWebSocketServer::NonSecureMode);
+    CHECK(relay.listen(QHostAddress::LocalHost, 0), "the fake relay can't listen");
+    QStringList files;
+    QPointer<QWebSocket> hostSocket;
+    QObject::connect(&relay, &QWebSocketServer::newConnection, &relay, [&] {
+        hostSocket = relay.nextPendingConnection();
+        QObject::connect(hostSocket, &QWebSocket::binaryMessageReceived, hostSocket, [&](const QByteArray& data) {
+            if (data.size() > 3 && data[0] == 5) {
+                const int length = qFromBigEndian<quint16>(data.constData() + 1);
+                files.append(QString::fromUtf8(data.mid(3, length)));
+            }
+        });
+        hostSocket->sendTextMessage(QStringLiteral(R"({"room": "abcdef2345"})"));
+    });
+
+    Peers peers{Peers::Options{}};
+    FakeSource source;
+    source.draw(Qt::darkCyan);
+    Broadcast::Options options;
+    options.name = QStringLiteral("Broadcast: relay");
+    options.address = QHostAddress(QHostAddress::LocalHost);
+    options.port = 0;
+    options.pageDirectory = page.path();
+    options.publicAddress = QUrl(QStringLiteral("https://watch.example.com/"));  // The relay wins
+    options.relay = QUrl(QStringLiteral("ws://127.0.0.1:%1").arg(relay.serverPort()));
+    QString error;
+    std::unique_ptr<Broadcast> broadcast(Broadcast::start(&peers, &source, options, &error));
+    CHECK(broadcast, "the broadcast didn't start: %s", qPrintable(error));
+    if (!broadcast) return;
+    int linkChanges = 0;
+    QObject::connect(broadcast.get(), &Broadcast::linkChanged, broadcast.get(), [&] { ++linkChanges; });
+    CHECK(broadcast->isRelayed() && broadcast->localLink().isEmpty(), "a relayed broadcast has a local link");
+    CHECK(waitUntil([&] { return linkChanges > 0; }, 10000), "no link once the relay had the room");
+    const QUrl link = broadcast->link();
+    const QUrlQuery fragment(link.fragment());
+    CHECK(link.adjusted(QUrl::RemoveFragment).toString() ==
+                  QStringLiteral("http://127.0.0.1:%1/r/abcdef2345/").arg(relay.serverPort()) &&
+              fragment.queryItemValue(QStringLiteral("s")) == broadcast->room()->guestSecret() &&
+              fragment.queryItemValue(QStringLiteral("k")) == broadcast->room()->me().fingerprint,
+          "the link through the relay is %s", qPrintable(link.toString()));
+    CHECK(waitUntil([&] { return files.contains(QStringLiteral("index.html")); }), "the relay didn't get the page: %s",
+          qPrintable(files.join(", ")));
+
+    // A plain page on the room's own port (the loopback) isn't let in.
+    RawMember local(QStringLiteral("http://127.0.0.1:%1").arg(relay.serverPort()));
+    local.hello(*broadcast->room(), broadcast->room()->guestSecret(), QStringLiteral("Local"));
+    const Message* denied = local.find("room", "denied");
+    CHECK(denied && denied->body.value("reason").toString().contains("encrypt") && !local.find("room", "welcome"),
+          "a plain page joined a relayed broadcast");
 }
 
 // Phase 5 (VIEWPORT_BROADCAST.md §8): a source that can't be navigated (a Render View) gets

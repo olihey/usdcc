@@ -8,6 +8,9 @@
 #include "relay_bridge.h"
 #include "room_private.h"
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkInterface>
@@ -280,6 +283,8 @@ Room* Room::host(const HostOptions& options, QObject* parent, QString* error) {
     d.host = d.me;
     d.roomEpoch = 1;
     d.roomKey = randomBytes(32);
+    d.guestEpoch = 1;
+    d.guestKey = randomBytes(32);
     for (const QString& fingerprint : options.trustedFingerprints) {
         d.admitted.insert(fingerprint);
     }
@@ -293,6 +298,23 @@ Room* Room::host(const HostOptions& options, QObject* parent, QString* error) {
     }
     if (options.relay.isValid()) {
         d.relay = new RelayBridge(options.relay, options.relayToken, d.tcp->serverPort(), room);
+        if (options.guests && !options.pageDirectory.isEmpty()) {
+            // The relay serves the guests' page (PEERS.md §6.1). Only a feature's own page:
+            // through a relay a page has to encrypt, and the built-in one doesn't.
+            const QString folder = options.pageDirectory;
+            d.relay->setPageFiles([folder] {
+                RelayBridge::PageFiles files;
+                static const QRegularExpression plainName(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9._-]*$"));
+                const QFileInfoList entries = QDir(folder).entryInfoList(QDir::Files | QDir::Readable, QDir::Name);
+                for (const QFileInfo& entry : entries) {
+                    QFile file(entry.filePath());
+                    if (plainName.match(entry.fileName()).hasMatch() && file.open(QIODevice::ReadOnly)) {
+                        files.append({entry.fileName(), file.readAll()});
+                    }
+                }
+                return files;
+            });
+        }
         QObject::connect(d.relay, &RelayBridge::ready, room, [room] { Q_EMIT room->relayReady(); });
         QObject::connect(d.relay, &RelayBridge::failed, room,
                          [room](const QString& reason, bool) { Q_EMIT room->relayFailed(reason); });
@@ -579,6 +601,16 @@ QUrl Room::guestLink(const QString& address) const {
     if (!d->isHost || d->guestSecret.isEmpty()) {
         return {};
     }
+    if (d->relay) {
+        // The relay's page, once it has the room; `k` makes the page check that it reached
+        // this host, and encrypt (PEERS.md §6.1).
+        if (!d->relay->isReady() || d->options.pageDirectory.isEmpty()) {
+            return {};
+        }
+        QUrl url = d->relay->pageUrl();
+        url.setFragment(QStringLiteral("s=") + d->guestSecret + QStringLiteral("&k=") + d->me.fingerprint);
+        return url;
+    }
     QUrl url;
     url.setScheme(QStringLiteral("http"));
     url.setHost(linkHost(d->options.address, address));
@@ -634,6 +666,13 @@ bool Room::Impl::listen(QString* error) {
     http->page = options.page;
     http->pageDirectory = options.pageDirectory;
     http->allowedOrigins = options.allowedOrigins;
+    if (options.relay.isValid() && options.guests) {
+        // Pages the relay serves come through the bridge with the relay's origin.
+        const QString origin = RelayBridge::originOf(options.relay);
+        if (!http->allowedOrigins.contains(origin, Qt::CaseInsensitive)) {
+            http->allowedOrigins.append(origin);
+        }
+    }
     http->onWebSocket = [this](QWebSocket* socket) { accept(socket); };
     http->bind(tcp);
     return true;
@@ -789,7 +828,12 @@ void Room::Impl::onHello(Member* member, const Message& message) {
     }
     const QByteArray eph = unb64(message.body.value(QLatin1String("eph")));
     if (eph.isEmpty()) {
-        // A page on a plain link (PEERS.md §6.1): unencrypted, and only ever a guest.
+        // A page on a plain link (PEERS.md §6.1): unencrypted, and only ever a guest. Not
+        // through a relay, which mustn't read what it forwards: there a page encrypts.
+        if (relay) {
+            deny(member, QStringLiteral("Through a relay, a page has to encrypt"));
+            return;
+        }
         if (!options.guests || !sameSecret(message.body.value(QLatin1String("secret")).toString(), guestSecret)) {
             deny(member, QStringLiteral("Wrong secret: the link isn't this room's"));
             return;
@@ -823,6 +867,17 @@ void Room::Impl::onAuth(Member* member, const Message& message) {
     const QJsonObject& body = message.body;
     const QByteArray key = unb64(body.value(QLatin1String("key")));
     const QByteArray signature = unb64(body.value(QLatin1String("sig")));
+    if (key.isEmpty() && signature.isEmpty()) {
+        // An encrypted guest (PEERS_PROTOCOL.md §3): a page that checked the host's key, with
+        // no key of its own. Only the guests' secret lets it in.
+        if (!options.guests || !sameSecret(body.value(QLatin1String("secret")).toString(), guestSecret)) {
+            deny(member, QStringLiteral("Wrong secret: the link isn't this room's"));
+            return;
+        }
+        member->auth = body;
+        admit(member, Peer::Kind::Guest);
+        return;
+    }
     if (!Identity::verify(key, kPeerProof + member->memberEph + member->hostEph, signature)) {
         deny(member, QStringLiteral("The member's key didn't sign the handshake"));
         return;
@@ -952,6 +1007,7 @@ void Room::Impl::admit(Member* member, Peer::Kind kind) {
         // A guest is known only while it is connected (PEERS.md §6.1).
         const QString given = member->auth.value(QLatin1String("name")).toString();
         member->peer = Peer{guestId(), cleanName(given, QStringLiteral("Guest")), Peer::Kind::Guest};
+        member->guestKey = member->encrypted;
     } else {
         admitted.insert(member->peer.fingerprint);
         member->roomKey = member->encrypted;
@@ -997,6 +1053,10 @@ void Room::Impl::welcome(Member* member, bool resumed, qint64 lastSeq) {
     if (member->roomKey) {
         body.insert(QStringLiteral("roomKey"),
                     QJsonObject{{QStringLiteral("epoch"), qint64(roomEpoch)}, {QStringLiteral("key"), b64(roomKey)}});
+    } else if (member->guestKey) {
+        // To the guest it is the room key: what comes to every guest is sealed under it.
+        body.insert(QStringLiteral("roomKey"),
+                    QJsonObject{{QStringLiteral("epoch"), qint64(guestEpoch)}, {QStringLiteral("key"), b64(guestKey)}});
     }
     sendTo(member, control(QStringLiteral("welcome"), body));
     if (caughtUp) {
@@ -1255,7 +1315,8 @@ void Room::Impl::broadcast(Message message, bool ordered, const QString& latestK
             history.pop_front();
         }
     }
-    QByteArray envelope;  // Under the room key, once for everyone who has it
+    QByteArray envelope;       // Under the room key, once for everyone who has it
+    QByteArray guestEnvelope;  // Under the guests' key, once for every encrypted guest
     for (Member* member : welcomedMembers()) {
         if (member == except || (reaches && !reaches(member))) {
             continue;
@@ -1265,6 +1326,11 @@ void Room::Impl::broadcast(Message message, bool ordered, const QString& latestK
                 envelope = sealForRoom(roomKey, roomEpoch, plain, profile.identity);
             }
             enqueue(member, envelope, latestKey, false);
+        } else if (member->guestKey) {
+            if (guestEnvelope.isEmpty()) {
+                guestEnvelope = sealForRoom(guestKey, guestEpoch, plain, profile.identity);
+            }
+            enqueue(member, guestEnvelope, latestKey, false);
         } else {
             enqueue(member, plain, latestKey, member->encrypted);
         }
@@ -1378,6 +1444,7 @@ void Room::Impl::leave(Member* member, const QString& reason) {
     }
     member->gone = true;
     const bool hadKey = member->roomKey && !member->away;
+    const bool hadGuestKey = member->guestKey;
     const Peer peer = member->peer;
     const auto found = std::find_if(members.begin(), members.end(), [member](const auto& m) { return m.get() == member; });
     if (found != members.end()) {
@@ -1390,6 +1457,9 @@ void Room::Impl::leave(Member* member, const QString& reason) {
     }
     if (hadKey) {
         rotateRoomKey();
+    }
+    if (hadGuestKey) {
+        rotateGuestKey();
     }
     broadcast(control(QStringLiteral("left"), {{QStringLiteral("id"), peer.id}, {QStringLiteral("reason"), reason}}),
               true, {}, nullptr, {});
@@ -1409,6 +1479,22 @@ void Room::Impl::rotateRoomKey() {
                                                             {QStringLiteral("key"), b64(roomKey)}});
     for (Member* member : welcomedMembers()) {
         if (member->roomKey) {
+            sendTo(member, message);
+        }
+    }
+}
+
+// The same for the guests' key, when an encrypted guest left.
+void Room::Impl::rotateGuestKey() {
+    if (closing) {
+        return;
+    }
+    ++guestEpoch;
+    guestKey = randomBytes(32);
+    const Message message = control(QStringLiteral("key"), {{QStringLiteral("epoch"), qint64(guestEpoch)},
+                                                            {QStringLiteral("key"), b64(guestKey)}});
+    for (Member* member : welcomedMembers()) {
+        if (member->guestKey) {
             sendTo(member, message);
         }
     }

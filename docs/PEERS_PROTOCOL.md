@@ -80,7 +80,15 @@ has none, nor does a peer whose host is older.
 
 **Guests on a plain link.** `hello` `{protocol, secret, name}` with no `eph`, sent plain or as
 text. With the guests' secret it gets a plain `welcome` and plain frames from then on; anything
-else is refused. A guest's id is `guest-<random>`.
+else is refused. A guest's id is `guest-<random>`. A room hosted through a relay refuses this:
+there a page has to encrypt.
+
+**Encrypted guests.** A page that knows the host's fingerprint (the link's `k`) does steps 1 to 3
+as a peer, then sends `auth` `{secret, name}` with no `key` and no `sig`. Only the guests' secret
+lets it in, as a guest. Its `welcome` has `roomKey` `{epoch, key}`, but that is the **guests'
+key**, not the peers': what goes to every guest is sealed for the room (`2`) under it, signed
+by the host as usual, and `key` messages renew it when an encrypted guest leaves. A guest never
+gets the key of what is meant for peers only.
 
 **Refused:** `denied` `{reason, protocol}`, then the connection closes (1008). Also before the
 challenge, for a wrong protocol version: the reason names both versions.
@@ -301,16 +309,24 @@ there everything is as above.
   |---|---|---|
   | 1, data | u32 member, the bytes | Relay → host: from a member. Host → relay: to one member |
   | 2, to several | u16 count, count × u32 member, the bytes | Host → relay: the same bytes to each |
-  | 3, opened | u32 member | Relay → host: a member connected |
+  | 3, opened | u32 member, then the page's `Origin` (UTF-8) if it came from a page | Relay → host: a member connected |
   | 4, closed | u32 member, u16 close code, the reason (UTF-8) | Relay → host: a member's connection ended. Host → relay: end it |
+  | 5, page file | u16 name length, the name (UTF-8, a plain file name), the file's bytes | Host → relay: a file of the guests' page |
 
   A member's number is the relay's, for that connection only. The host takes each one as a
   connection of its own: a new `hello`, its own keys. A host sends a room envelope (`2`, §2) that
   goes to several members once, as data to several.
+- **The guests' page.** A host that takes guests sends its page's files (5) once it has the
+  room, and again each time. The relay serves them, as the room's own port does (§1):
+  `GET /r/<id>/` is index.html, `GET /r/<id>/<file>` a file beside it, and `GET /r/<id>`
+  redirects to `/r/<id>/`. 404 while there is no page. A page connects at `/r/<id>/ws`. A
+  WebSocket with an `Origin` is refused (403) unless the origin is the relay's own (its `Host`,
+  by `http` or `https`); the origin goes to the host with the member's number, and the host's
+  bridge opens its loopback connection with it, so the room takes it for a page.
 - **When the host's connection ends**, the relay closes its members' (1001) and forgets the
   room. A member that reconnects meanwhile gets 404, and tries again as §6 says.
 - **Limits** (the relay's options): members per room (50), one message (8 MB), a room's bytes a
   second, its host and members together (32 MB); over that the connection that sent it is closed
-  (1008).
+  (1008). A room's page, all its files together (16 MB): a file over it isn't kept.
 - It logs connections and byte counts, never what it forwards.
 
