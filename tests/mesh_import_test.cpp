@@ -84,7 +84,8 @@ bool hasPropertyNamed(const SdfLayerHandle& layer, const std::string& name) {
     return found;
 }
 
-bool near(const GfVec3d& a, const GfVec3d& b) { return (a - b).GetLength() < 1e-9; }
+// Not "near": the Windows headers define that as an empty macro.
+bool closeTo(const GfVec3d& a, const GfVec3d& b) { return (a - b).GetLength() < 1e-9; }
 }  // namespace
 
 USDCC_TEST(mesh_import_filters_come_from_the_registry) {
@@ -117,12 +118,12 @@ USDCC_TEST(mesh_import_correction) {
 
     // glTF (Y-up, metres) into a Z-up, centimetre stage: up stays up, a metre is 100 units.
     const GfMatrix4d m = mesh_import::correction(y, 1.0, z, 0.01);
-    CHECK(near(m.Transform(GfVec3d(0, 1, 0)), GfVec3d(0, 0, 100)), "Y-up becomes Z-up, scaled: %s",
+    CHECK(closeTo(m.Transform(GfVec3d(0, 1, 0)), GfVec3d(0, 0, 100)), "Y-up becomes Z-up, scaled: %s",
           TfStringify(m.Transform(GfVec3d(0, 1, 0))).c_str());
-    CHECK(near(m.Transform(GfVec3d(1, 0, 0)), GfVec3d(100, 0, 0)), "X stays X");
-    CHECK(near(m.Transform(GfVec3d(0, 0, 1)), GfVec3d(0, -100, 0)), "the front (+Z) faces -Y, as a Z-up stage's front");
+    CHECK(closeTo(m.Transform(GfVec3d(1, 0, 0)), GfVec3d(100, 0, 0)), "X stays X");
+    CHECK(closeTo(m.Transform(GfVec3d(0, 0, 1)), GfVec3d(0, -100, 0)), "the front (+Z) faces -Y, as a Z-up stage's front");
     const GfMatrix4d back = mesh_import::correction(z, 0.01, y, 1.0);
-    CHECK(near(back.Transform(GfVec3d(0, 0, 100)), GfVec3d(0, 1, 0)), "and back again");
+    CHECK(closeTo(back.Transform(GfVec3d(0, 0, 100)), GfVec3d(0, 1, 0)), "and back again");
     CHECK(mesh_import::correctionText(y, 1.0, z, 0.01) == QStringLiteral("Y-up, 1 m → Z-up, 1 cm"), "%s",
           qPrintable(mesh_import::correctionText(y, 1.0, z, 0.01)));
     CHECK(mesh_import::correctionText(z, 0.001, z, 0.01) == QStringLiteral("Z-up, 1 mm → Z-up, 1 cm"), "STL's mm");
@@ -346,7 +347,10 @@ USDCC_TEST(mesh_import_places_it_on_a_stage) {
     CHECK(mesh_import::assetPathFor(root, temp.filePath("imported/cube/cube.usdc").toStdString()) ==
               "./imported/cube/cube.usdc",
           "relative to the layer: %s", mesh_import::assetPathFor(root, temp.filePath("imported/cube/cube.usdc").toStdString()).c_str());
-    CHECK(mesh_import::assetPathFor(SdfLayer::CreateAnonymous(), "/a/b/c.usdc") == "/a/b/c.usdc", "absolute for anonymous");
+    // On Windows a path with no drive gets the current one (C:/a/b/c.usdc).
+    const std::string absolute = fs::absolute("/a/b/c.usdc").generic_string();
+    CHECK(mesh_import::assetPathFor(SdfLayer::CreateAnonymous(), "/a/b/c.usdc") == absolute, "absolute for anonymous: %s",
+          mesh_import::assetPathFor(SdfLayer::CreateAnonymous(), "/a/b/c.usdc").c_str());
     CHECK(mesh_import::defaultFolder(root, "/x/My Helmet.glb") == temp.filePath("imported/My_Helmet").toStdString(),
           "the default folder: %s", mesh_import::defaultFolder(root, "/x/My Helmet.glb").c_str());
     CHECK(mesh_import::defaultFolder(SdfLayer::CreateAnonymous(), "/x/a.glb").empty(), "none beside an anonymous layer");
@@ -448,7 +452,7 @@ USDCC_TEST(mesh_import_fbx) {
     CHECK(points.size() == 8, "its 8 points: %zu", points.size());
     // The file is Z-up and moves the cube 50 cm up: up is now +Y.
     const GfVec3d moved = UsdGeomXformable(mesh).ComputeLocalToWorldTransform(UsdTimeCode::Default()).ExtractTranslation();
-    CHECK(near(moved, GfVec3d(0, 50, 0)) || (std::abs(moved[1] - 50) < 1e-6 && std::abs(moved[2]) < 1e-6),
+    CHECK(closeTo(moved, GfVec3d(0, 50, 0)) || (std::abs(moved[1] - 50) < 1e-6 && std::abs(moved[2]) < 1e-6),
           "the node's move is up, along Y: %s", TfStringify(moved).c_str());
     CHECK(UsdGeomPrimvarsAPI(mesh).GetPrimvar(TfToken("st")).IsDefined() &&
               UsdGeomPrimvarsAPI(mesh).GetPrimvar(TfToken("normals")).IsDefined(),
