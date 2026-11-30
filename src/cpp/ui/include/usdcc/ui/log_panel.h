@@ -38,6 +38,8 @@ class PanelMenuButton;
 //   details. The filters can be pinned in a column on the table's left, as a
 //   ViewPanel's options can (the menu's Pin to Side; the button, or the
 //   column's Unpin, puts them back), and stay pinned across a restart.
+//   Toggling a level or source leaves the menu open; Ctrl+click on a level,
+//   source or category shows only it (a category with what lies under it).
 // - The table follows new messages while scrolled to the bottom and stays
 //   put once the user scrolls up.
 // - An Error the user can't see (panel hidden or collapsed, or scrolled away

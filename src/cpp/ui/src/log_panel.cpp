@@ -17,9 +17,11 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QHeaderView>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPixmap>
 #include <QScrollBar>
@@ -77,6 +79,40 @@ QStringList toStringList(const QSet<QString>& set) {
     list.sort();
     return list;
 }
+
+// The filter menu's entries: which level group or source each one is.
+constexpr auto kLevelGroupProperty = "usdccLogLevelGroup";
+constexpr auto kSourceProperty = "usdccLogSource";
+
+// Ctrl+click on a filter entry shows only it (and, in the category tree, what lies under it).
+bool onlyThisClick() { return QGuiApplication::keyboardModifiers().testFlag(Qt::ControlModifier); }
+
+// Toggling a checkable entry leaves the menu open, so several can be changed in one go.
+class KeepMenuOpenOnToggle : public QObject {
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        auto* menu = qobject_cast<QMenu*>(watched);
+        if (!menu) return false;
+        QAction* action = nullptr;
+        if (event->type() == QEvent::MouseButtonRelease) {
+            auto* mouse = static_cast<QMouseEvent*>(event);
+            if (mouse->button() != Qt::LeftButton) return false;
+            action = menu->actionAt(mouse->position().toPoint());
+        } else if (event->type() == QEvent::KeyPress) {
+            const int key = static_cast<QKeyEvent*>(event)->key();
+            if (key != Qt::Key_Space && key != Qt::Key_Return && key != Qt::Key_Enter) return false;
+            action = menu->activeAction();
+        } else {
+            return false;
+        }
+        if (!action || !action->isCheckable() || !action->isEnabled() || action->menu()) return false;
+        action->trigger();
+        return true;
+    }
+};
 }  // namespace
 
 LogPanel::LogPanel(QWidget* parent, usdcc::core::LogHub& hub, const QString& settingsFile)
@@ -376,18 +412,44 @@ void LogPanel::populateFilterMenu(QMenu* menu) { fillFilterMenu(menu, false); }
 
 void LogPanel::fillFilterMenu(QMenu* menu, bool pinned) {
     menu->setToolTipsVisible(true);
+    // A click on a level or source leaves the menu open; the pinned column's menu is never shown.
+    if (!pinned) menu->installEventFilter(new KeepMenuOpenOnToggle(menu));
     auto heading = [menu](const QString& text) { OptionsMenuView::addHeading(menu, text); };
+    // After a Ctrl+click changed the others too, the open menu's entries say what is shown.
+    const auto syncEntries = [this, menu]() {
+        for (QAction* action : menu->actions()) {
+            const QSignalBlocker blocker(action);
+            const QVariant group = action->property(kLevelGroupProperty);
+            const QVariant source = action->property(kSourceProperty);
+            if (group.isValid()) {
+                action->setChecked(m_filter->isLevelShown(levelGroups()[size_t(group.toInt())].levels.front()));
+            } else if (source.isValid()) {
+                action->setChecked(!m_filter->isSourceHidden(source.toString()));
+            }
+        }
+    };
+
     heading(tr("Levels"));
-    for (const LevelGroup& group : levelGroups()) {
+    for (size_t i = 0; i < levelGroups().size(); ++i) {
+        const LevelGroup& group = levelGroups()[i];
         int count = 0;
         for (LogLevel level : group.levels) count += m_model->count(level);
         QAction* action = menu->addAction(QStringLiteral("%1 (%2)").arg(tr(group.name)).arg(count));
         action->setCheckable(true);
         action->setChecked(m_filter->isLevelShown(group.levels.front()));
-        if (group.toolTip) action->setToolTip(tr(group.toolTip));
+        action->setProperty(kLevelGroupProperty, int(i));
+        const QString onlyHint = tr("Ctrl+click to show only %1").arg(tr(group.name));
+        action->setToolTip(group.toolTip ? tr(group.toolTip) + u'\n' + onlyHint : onlyHint);
         connect(action, &QAction::toggled, this, [this, &group](bool shown) {
             setLevelGroupShown(group, shown);
             saveFilters();
+        });
+        // A click has toggled it (above); Ctrl+click then shows this group alone.
+        connect(action, &QAction::triggered, this, [this, &group, syncEntries]() {
+            if (!onlyThisClick()) return;
+            for (const LevelGroup& other : levelGroups()) setLevelGroupShown(other, &other == &group);
+            saveFilters();
+            syncEntries();
         });
     }
 
@@ -404,9 +466,17 @@ void LogPanel::fillFilterMenu(QMenu* menu, bool pinned) {
         QAction* action = menu->addAction(source);
         action->setCheckable(true);
         action->setChecked(!m_filter->isSourceHidden(source));
+        action->setProperty(kSourceProperty, source);
+        action->setToolTip(tr("Ctrl+click to show only %1").arg(source));
         connect(action, &QAction::toggled, this, [this, source](bool shown) {
             m_filter->setSourceHidden(source, !shown);
             saveFilters();
+        });
+        connect(action, &QAction::triggered, this, [this, source, sources, syncEntries]() {
+            if (!onlyThisClick()) return;
+            for (const QString& other : sources) m_filter->setSourceHidden(other, other != source);
+            saveFilters();
+            syncEntries();
         });
     }
 
@@ -490,7 +560,7 @@ QTreeWidget* LogPanel::createCategoryTree(QWidget* parent, bool pinned) {
                     item = parentItem ? new QTreeWidgetItem(parentItem) : new QTreeWidgetItem(tree);
                     item->setText(0, part);
                     item->setData(0, Qt::UserRole, path);
-                    item->setToolTip(0, path);
+                    item->setToolTip(0, tr("%1\nCtrl+click to show only this and what lies under it").arg(path));
                     // A parent shows checked, unchecked or partly checked from
                     // its children, and checking it checks them all.
                     item->setFlags(item->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsAutoTristate);
@@ -522,6 +592,14 @@ QTreeWidget* LogPanel::createCategoryTree(QWidget* parent, bool pinned) {
     apply->setSingleShot(true);
     apply->setInterval(0);
     connect(tree, &QTreeWidget::itemChanged, apply, qOverload<>(&QTimer::start));
+    // Ctrl+click: this node and everything under it, nothing else. The tree says so by its
+    // checks, which the apply below turns into the hidden nodes.
+    connect(tree, &QTreeWidget::itemClicked, this, [this, tree](QTreeWidgetItem* item) {
+        if (!onlyThisClick()) return;
+        m_filter->setOnlyCategory({});  // a table's Show Only would otherwise still narrow it
+        for (int i = 0; i < tree->topLevelItemCount(); ++i) tree->topLevelItem(i)->setCheckState(0, Qt::Unchecked);
+        item->setCheckState(0, Qt::Checked);
+    });
     connect(apply, &QTimer::timeout, this, [this, tree, pinned]() {
         // The fewest nodes that hide exactly what is unchecked: an unchecked
         // node hides itself and everything under it, so nothing below it is
