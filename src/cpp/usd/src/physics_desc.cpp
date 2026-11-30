@@ -68,6 +68,24 @@ void append(std::vector<T>& out, TfSpan<const UsdPhysicsObjectDesc> descs) {
     out.insert(out.end(), first, first + descs.size());
 }
 
+// Collision groups member by member, and not invertFilteredGroups: OpenUSD leaves it unset
+// (parse() below gives it its value), and copying a bool that holds neither 0 nor 1 is
+// undefined behaviour, which UBSan reports (docs/STABILITY.md §2.1).
+void appendCollisionGroups(std::vector<UsdPhysicsCollisionGroupDesc>& out, TfSpan<const UsdPhysicsObjectDesc> descs) {
+    const auto* first = static_cast<const UsdPhysicsCollisionGroupDesc*>(descs.data());
+    out.reserve(out.size() + descs.size());
+    for (std::size_t i = 0; i < descs.size(); ++i) {
+        const UsdPhysicsCollisionGroupDesc& from = first[i];
+        UsdPhysicsCollisionGroupDesc& to = out.emplace_back();
+        to.invertFilteredGroups = false;
+        to.primPath = from.primPath;
+        to.isValid = from.isValid;
+        to.filteredGroups = from.filteredGroups;
+        to.mergeGroupName = from.mergeGroupName;
+        to.mergedGroups = from.mergedGroups;
+    }
+}
+
 Parsed parse(const UsdStageRefPtr& stage) {
     Parsed parsed;
     UsdPhysicsLoadStageFromPrimRange(
@@ -100,7 +118,7 @@ Parsed parse(const UsdStageRefPtr& stage) {
                 case UsdPhysicsObjectType::CustomJoint:
                     parsed.customJoints.insert(parsed.customJoints.end(), paths.begin(), paths.end());
                     break;
-                case UsdPhysicsObjectType::CollisionGroup: append(parsed.collisionGroups, descs); break;
+                case UsdPhysicsObjectType::CollisionGroup: appendCollisionGroups(parsed.collisionGroups, descs); break;
                 case UsdPhysicsObjectType::Articulation:
                     parsed.articulations.insert(parsed.articulations.end(), paths.begin(), paths.end());
                     break;

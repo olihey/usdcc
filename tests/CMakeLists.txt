@@ -19,6 +19,7 @@ add_executable(usdcc_tests
     composition_arcs_test.cpp
     create_prim_test.cpp
     create_stage_test.cpp
+    damaged_files_test.cpp
     dependencies_test.cpp
     dependency_files.h
     final_render_test.cpp
@@ -466,6 +467,21 @@ endif()
 # check tools/deploy.py runs on each deploy.
 if(USDCC_PYTHON_EXECUTABLE)
     add_test(NAME usdcc_deploy_gpl_qt COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/deploy_gpl_qt_test.py")
+endif()
+
+# The app itself, started and told to quit (docs/STABILITY.md §4): what no test program
+# runs is main(), with its start-up, the session it restores and its teardown. Each start is
+# offscreen and in a test profile of its own. Needs PySide6, through which a script quits the
+# app, and the environment the UI tests have (OpenUSD's libraries and plugins).
+if(USDCC_PYTHON_EXECUTABLE AND TARGET usdcc_ui_python)
+    add_test(NAME usdcc_app_smoke
+        COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/app_smoke_test.py"
+                --app "$<TARGET_FILE:usdcc>" --data "${CMAKE_SOURCE_DIR}/test_data")
+    get_test_property(usdcc_ui_tests ENVIRONMENT_MODIFICATION _usdcc_app_smoke_environment)
+    set_tests_properties(usdcc_app_smoke PROPERTIES TIMEOUT 900)
+    if(_usdcc_app_smoke_environment)
+        set_tests_properties(usdcc_app_smoke PROPERTIES ENVIRONMENT_MODIFICATION "${_usdcc_app_smoke_environment}")
+    endif()
 endif()
 
 # A debugger attached to the app (editor_debug_test.cpp): its own run, as debugpy stays

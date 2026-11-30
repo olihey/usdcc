@@ -272,6 +272,11 @@ published like OpenUSD.
   generator's CMake files name the build machine's libclang and Qt folders, but only as
   information; it runs from its own folder.
 
+The tests include `usdcc_app_smoke`, which starts the built app itself
+([STABILITY.md](STABILITY.md) §4.1). On the linux x64 job `USDCC_SMOKE_RENDER=xcb` has it
+start the app once more on xcb, where Xvfb and llvmpipe give the viewport an OpenGL context,
+and check the picture it draws (§4.2 there).
+
 ### 4.2 Workflow `sanitize.yml`
 
 The linux job's steps on `ubuntu-24.04` x64, with `tools/build.py --sanitize` and the tests

@@ -1,8 +1,8 @@
 # Stability
 
 A plan for making usdcc more stable, from a survey of the tests, the CI and the crash
-history (November 2026). Each phase is its own PR. **Phase 1 (§2) is built**; the rest is
-a plan.
+history (November 2026). Each phase is its own PR. **Phases 1 (§2) and 3 (§4) are
+built**; the rest is a plan.
 
 ## 1. Where things stand
 
@@ -84,7 +84,9 @@ ctest --test-dir out/sanitize --output-on-failure
   (they were in the test harness only), and UBSan's check of enum values on copying a
   `UsdGeomXformOp` made with OpenUSD's default constructor, which leaves its op type
   unset. The tools and `stage_camera.cpp` make their empty ops from an invalid
-  attribute instead (`emptyXformOp()`).
+  attribute instead (`emptyXformOp()`). Its third stopped at one: `UsdPhysicsCollisionGroupDesc`
+  has a flag OpenUSD leaves unset, which usdcc gave its value only after copying the
+  whole description. `physics_desc.cpp` now copies those member by member.
 
 *As found on macOS (Apple Silicon, AppleClang), the first time:* the whole build took
 about 4.5 minutes with 6 jobs, and the test programs ran from as fast as usual to a
@@ -99,7 +101,7 @@ does by swapping it with a `bool` it never set. Fixed in the panel.
 |---|---|---|
 | Signal | The list is kept alive while firing, and an entry disconnected during the firing is skipped | `tests/signal_test.cpp`: a callback destroys another listener, destroys the signal, disconnects itself, connects another. The first crashes without the fix |
 | Python boundary | `logPythonError()` (`scripting/src/python_object.h`) takes any `std::exception`, and the handlers around calls into Python catch that. Plugin reload's last step is guarded too: thrown out of, it left reloading switched off | `plugin_callback_returning_the_wrong_type_is_logged`: aborts without the fix |
-| Queued Python calls | `removePostedEvents(nullptr, QEvent::MetaCall)` after `plugins.deactivate()` in the app | None yet: checked by hand, with a script. The smoke test of §4 is where it belongs |
+| Queued Python calls | `removePostedEvents(nullptr, QEvent::MetaCall)` after `plugins.deactivate()` in the app | `usdcc_app_smoke` (§4.1): the app exits with a segfault without the fix |
 | Session loader | Opening catches on either thread, as `stage_opener.cpp` does | None |
 
 ### 2.3 A last net
@@ -127,18 +129,65 @@ does by swapping it with a `bool` it never set. Fixed in the panel.
   crash marker (`plugin_manager.cpp`): a session that crashed while being restored is
   skipped once.
 
-## 4. Phase 3: running what the tests don't reach
+## 4. Phase 3: running what the tests don't reach (built)
 
-- **The smoke test on PRs.** `tools/ci/smoke_test.py` against the build on the Linux
-  x64 job, with a clean exit required. Its `os._exit(0)` shortcut goes, so that
-  shutdown is tested.
-- **Rendering.** A small `usdcc_render_tests` under xvfb with the `xcb` platform and
-  llvmpipe, which is how Linux CI already runs: show the viewport, open
-  `test_data/cube_and_sphere`, render, check the frame isn't blank, switch stage, undo,
-  close.
-- **Malformed input.** Cut-off and corrupted copies of the `test_data` files (`.usda`,
-  `.usdc`, `.usdz`) opened through `StageManager` and the USDA panel: an error, no
-  crash. Under §2.1's job this is a cheap fuzzer too.
+### 4.1 The app, started for real
+
+`usdcc_app_smoke` (`tests/app_smoke_test.py`) is a CTest test like the others, so it runs
+for every pull request on every platform that has PySide6. It starts the build's own usdcc,
+offscreen and in a test profile of its own (`USDCC_TEST_PROFILE`), with a script that says
+what it saw and quits, and wants an exit code of 0. About 30 seconds for nine starts:
+
+- a stage named on the command line opens; an edit, its undo, and an edit left in: quitting
+  asks about the unsaved layer, Discard leaves the file as it was;
+- quitting with a Python call still queued (§2.2);
+- a file that can't be opened, on the command line and through `usdcc.usd.open_stage()`:
+  the app starts with no stage, and the call raises;
+- "On start: Last session" brings the stage back at the next start;
+- a Last session that is cut off, isn't JSON, names a stage that is gone, or has the wrong
+  kinds of value: the app still starts.
+
+This is not `tools/ci/smoke_test.py`, as first planned: that one checks a deploy, and what
+it checks (nothing loaded from outside the deploy) has no meaning for a build folder.
+
+### 4.2 Rendering
+
+Offscreen, a viewport has no OpenGL and draws nothing, so no test saw Hydra draw. With
+`USDCC_SMOKE_RENDER` naming a Qt platform that has OpenGL, `usdcc_app_smoke` also starts
+the app on it: the viewport has to draw, its picture (`Viewport.grab()`) has to have more
+than a handful of colours, and then it lives through an edit, an undo and its stage
+closing. The linux job of `build.yml` sets it to `xcb`, under Xvfb with llvmpipe.
+
+It can't run offscreen, which is how the tests run on macOS, so the pull request's linux
+check was its first run: the viewport drew, and the test passed.
+
+### 4.3 Damaged files
+
+`tests/damaged_files_test.cpp`, in `usdcc_tests`: test_data's stages as `.usda`, `.usdc`
+and `.usdz`, damaged the same way every run, then opened as the app opens a file, read as
+the panels read one, and closed. 123 files, and 12 stages whose sublayer, reference and
+payload are damaged. Each either opens or is refused with an error. The plugin packs'
+formats too: `.gltf`, `.obj`, `.stl`.
+
+Binary files are only cut off, and `.ply` is left out, because of what the first runs found.
+Neither is usdcc's code, and both end the app for a user who opens such a file:
+
+- **OpenUSD 26.8 fills memory on a `.usdz` with a few changed bytes.** `materials.usda` as
+  a `.usdz` with about one byte in 200 flipped (the test's second and third sets of
+  flips, before they were taken out). In the test program the system ended the process
+  (exit 137). Opened alone with `Usd.Stage.Open()` in a process with a limit, each passed
+  2 GB within half a second and was stopped there. One of them logs where it goes wrong:
+  the crate reader wants to read 89,657,442,496 bytes from a 2,534-byte file. The 24
+  `.usdc` files flipped the same way were refused or opened without this; why the
+  package's path differs wasn't looked into.
+- **The PLY reader crashes and hangs on a cut-off file.** `triangle.ply` cut at a quarter
+  of its length: a segfault in `adobe::usd::importPly`. Cut at nine tenths: it never
+  returns (stopped after 60 s).
+
+Both want reporting upstream, and the PLY reader a patch in the pack
+([USD_PLUGINS.md](USD_PLUGINS.md)). What usdcc could do itself, for any file format, is to
+open a file it hasn't seen in a process of its own first. That is a design of its own, and
+not planned here.
 
 ## 5. Phase 4: measure, then fill the gaps
 
@@ -171,6 +220,6 @@ does by swapping it with a `bool` it never set. Fixed in the panel.
 
 ## 7. Not known yet
 
-- Whether the Linux sanitizer run is clean past the two things its first run stopped at
-  (§2.1): each test program ended at its first report, so there may be more behind them.
+- Whether the Linux sanitizer run is clean past what its first three runs stopped at
+  (§2.1): a test program ends at its first report, so there may be more behind each.
   The job takes about 35 minutes, as long as the linux job.
