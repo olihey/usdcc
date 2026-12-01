@@ -247,10 +247,19 @@ std::shared_ptr<Snapshot> makeSnapshot(const usdcc::usd::StageRefPtr& source, co
     return result;
 }
 QString mdlUserPathFor(const std::vector<std::string>& folders, const QString& current) {
+    // One folder written two ways (/a/mdl and \a\mdl; on Windows "C:" and "c:") is listed once.
+#ifdef Q_OS_WIN
+    constexpr Qt::CaseSensitivity sensitivity = Qt::CaseInsensitive;
+#else
+    constexpr Qt::CaseSensitivity sensitivity = Qt::CaseSensitive;
+#endif
     QStringList paths;
-    for (const std::string& folder : folders) paths << QDir::toNativeSeparators(QString::fromStdString(folder));
-    for (const QString& folder : current.split(QDir::listSeparator(), Qt::SkipEmptyParts)) paths << folder;
-    paths.removeDuplicates();
+    const auto add = [&paths, sensitivity](const QString& folder) {
+        const QString path = QDir::toNativeSeparators(folder);
+        if (!paths.contains(path, sensitivity)) paths << path;
+    };
+    for (const std::string& folder : folders) add(QString::fromStdString(folder));
+    for (const QString& folder : current.split(QDir::listSeparator(), Qt::SkipEmptyParts)) add(folder);
     return paths.join(QDir::listSeparator());
 }
 std::optional<std::map<QString, std::array<double, 16>>> transformEdits(const usdcc::usd::StageRefPtr& source,

@@ -288,7 +288,11 @@ USDCC_TEST(rtx_native_mdl_user_path) {
     using usdcc::rtx::mdlUserPathFor;
     const QString separator(QDir::listSeparator());
     const QString path = mdlUserPathFor({"/a/mdl", "/b/mdl"}, "/c/mdl" + separator + "/a/mdl");
-    CHECK(path == QDir::toNativeSeparators("/a/mdl") + separator + QDir::toNativeSeparators("/b/mdl") + separator + "/c/mdl",
+    CHECK(path == QDir::toNativeSeparators("/a/mdl") + separator + QDir::toNativeSeparators("/b/mdl") + separator +
+                          QDir::toNativeSeparators("/c/mdl"),
           "usdcc's folders, then the variable's, each once: %s", qPrintable(path));
+    const QString native = mdlUserPathFor({"/a/mdl"}, QDir::toNativeSeparators("/a/mdl"));
+    CHECK(native == QDir::toNativeSeparators("/a/mdl"), "one folder however its separators are written: %s",
+          qPrintable(native));
     CHECK(mdlUserPathFor({}, QString()).isEmpty(), "nothing for nothing");
 }
