@@ -1,6 +1,8 @@
 #include "usdcc/usd/share/shared_stages.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/settings.h"
+#include "usdcc/core/toast.h"
 #include "usdcc/peers/channel.h"
 #include "usdcc/peers/peers.h"
 #include "usdcc/peers/room.h"
@@ -32,6 +34,7 @@
 #include <pxr/usd/usdUtils/dependencies.h>
 #include <pxr/usd/usdUtils/stitch.h>
 
+#include <QApplication>
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
@@ -41,6 +44,7 @@
 #include <QStandardPaths>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QMessageBox>
 #include <QSet>
 #include <QThreadPool>
 #include <QTimer>
@@ -278,7 +282,7 @@ SharedStages::SharedStages(usdcc::ui::PeersController* peers, StageManager& stag
     // What an earlier run left: packs are made anew for each share, and a copy nobody
     // opened for a month goes (§13.5).
     QDir(QDir(folder()).filePath(QStringLiteral("packed"))).removeRecursively();
-    trimCopies(folder(), 30);
+    trimCopies(folder(), usdcc::core::Settings::instance().get<int>(kKeepCopiesKey, 30));
     if (peers) {
         for (Room* room : peers->peers()->rooms(RoomType::Chat)) addRoom(room);
         connect(peers->peers(), &usdcc::peers::Peers::roomAdded, this, [this](Room* room) {
@@ -318,6 +322,84 @@ SharedStages::~SharedStages() {
 }
 
 SharedStages* SharedStages::instance() { return s_instance; }
+
+namespace {
+
+// Settings > Peers > Clear Copies: asks with what they take, then clears them away from the UI.
+void clearCopiesAsked() {
+    SharedStages* shared = SharedStages::instance();
+    if (!shared) return;
+    QWidget* parent = QApplication::activeWindow();
+    const QString folder = shared->folder();
+    const CopiesSize size = sizeOfCopies(folder);
+    if (size.copies == 0) {
+        QMessageBox::information(parent, SharedStages::tr("Clear Copies"),
+                                 SharedStages::tr("You keep no copies of others' shared stages."));
+        return;
+    }
+    const QString question =
+        SharedStages::tr("Remove the copies of %n stage(s) others shared with you, from %2? It frees %1.\n\n"
+                         "A copy a stage is open from stays. The next time such a stage is shared, all of its "
+                         "files are sent again.",
+                         nullptr, size.copies)
+            .arg(bytesText(size.bytes), QDir::toNativeSeparators(QDir(folder).filePath(QStringLiteral("from"))));
+    if (QMessageBox::question(parent, SharedStages::tr("Clear Copies"), question, QMessageBox::Yes | QMessageBox::Cancel,
+                              QMessageBox::Cancel) != QMessageBox::Yes) {
+        return;
+    }
+    const QStringList inUse = shared->copiesInUse();
+    QThreadPool::globalInstance()->start([folder, inUse]() {
+        const ClearedCopies cleared = clearCopies(folder, inUse);
+        QMetaObject::invokeMethod(
+            qApp,
+            [cleared]() {
+                const usdcc::core::ToastRequest toast{.kind = usdcc::core::ToastKind::Success, .title = "Copies cleared"};
+                QString message = SharedStages::tr("Removed %n copy(ies) (%1).", nullptr, cleared.copies).arg(bytesText(cleared.bytes));
+                if (cleared.kept) {
+                    message += QLatin1Char(' ') + SharedStages::tr("%n in use stay(s).", nullptr, cleared.kept);
+                }
+                USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Info, kLog, toast, "{}", message.toStdString());
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+}  // namespace
+
+void SharedStages::defineSettings() {
+    auto& settings = usdcc::core::Settings::instance();
+    using usdcc::core::SettingType;
+    settings.define({.key = kKeepCopiesKey,
+                     .category = "Peers",
+                     .group = "Shared stages",
+                     .label = "Keep unused copies for (days)",
+                     .description = "When you take the files of a stage someone shares, they are kept, so that the "
+                                    "next time it is shared only what changed is sent. A copy not opened for this "
+                                    "long is removed when usdcc starts.",
+                     .type = SettingType::Int,
+                     .defaultValue = 30,
+                     .minimum = 1,
+                     .maximum = 3650});
+    settings.define({.key = kClearCopiesKey,
+                     .category = "Peers",
+                     .group = "Shared stages",
+                     .label = "Copies of others' stages",
+                     .description = "Removes them all, but none a stage is open from. Asks first, and says how much "
+                                    "they take.",
+                     .type = SettingType::Action,
+                     .defaultValue = std::string("Clear Copies…"),
+                     .action = clearCopiesAsked});
+}
+
+QStringList SharedStages::copiesInUse() const {
+    QStringList inUse;
+    for (const auto& s : m_sessions) {
+        if (!s->copyFolder.isEmpty()) inUse << s->copyFolder;
+    }
+    for (const auto& [stage, pack] : m_openedPacks) inUse << pack;  // under its copy's incoming/
+    for (const auto& o : m_openings) inUse << o->copyFolder;
+    return inUse;
+}
 void SharedStages::setInstance(SharedStages* sharedStages) { s_instance = sharedStages; }
 
 void SharedStages::addRoom(Room* room) {

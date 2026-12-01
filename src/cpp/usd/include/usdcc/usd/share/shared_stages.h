@@ -115,6 +115,17 @@ public:
     // The app's; null without one.
     static SharedStages* instance();
     static void setInstance(SharedStages* sharedStages);
+    // Settings > Peers > Shared stages (docs/SHARED_STAGE.md §13.5): how long a copy of
+    // another's stage is kept unused, and Clear Copies, which acts on instance().
+    static void defineSettings();
+    static constexpr const char* kKeepCopiesKey = "Peers/sharedStageCopiesDays";
+    static constexpr const char* kClearCopiesKey = "Peers/clearSharedStageCopies";
+
+    // Where the copies of others' stages are (`from/` below it), and the packs of this
+    // instance's shares.
+    QString folder() const;
+    // The copies a stage is open from, or on its way here from: Clear Copies keeps them.
+    QStringList copiesInUse() const;
 
     usdcc::ui::PeersController* peers() const { return m_peers; }
     StageManager& stageManager() const { return m_stages; }
@@ -199,7 +210,6 @@ private:
     // Presence (§8): this instance's, sent when it changed; the others', to the hub.
     void publishPresence(Session* s);
     void updatePresence(Session* s);
-    QString folder() const;
     QString copyFolderFor(usdcc::peers::Room* room, const SharedStageInfo& info) const;
     // Runs `work` on a worker thread and `done` with its result on this one, if this
     // object is still there.

@@ -392,7 +392,7 @@ the share.
 - **A URL isn't sent.** The member resolves it itself, as the check made sure it can.
 - **A file that changed on the host** after it was hashed fails its check on the member
   ([PEERS.md](PEERS.md) §7.3). The host hashes it again, updates the list and sends it once more.
-- **Copies not used for 30 days** go at start. Settings > Peers shows their size, with Clear.
+- **Copies not used for 30 days** go at start. Settings > Peers says how long, and clears them (§13.13).
 
 ### 13.6 When that can't be done
 
@@ -569,10 +569,20 @@ machine, which is also how the tests reach the copy in one process.
     member asks for `files` as before, and a newer host answers with the pack, after its yes
     (*Checked* in the code, not run against an older build).
 
+**Settings > Peers > Shared stages** (built 2026-12-02), for the copies of §13.5:
+
+- **Keep unused copies for (days),** 30 by default: a copy not opened that long goes when usdcc
+  starts (`Peers/sharedStageCopiesDays`).
+- **Clear Copies…** asks first, saying how many there are, what removing them frees and where
+  they are, then removes them on a worker and says what it removed in a toast. A copy a stage
+  is open from, or on its way here into, stays (`SharedStages::copiesInUse()`).
+- **What is freed** is what is counted: a file of the copy that is a hard link to one of the
+  member's own (§13.5) frees nothing, and isn't counted (`sizeOfCopies()`).
+- The size isn't on the page itself, as the Assets page's cache size isn't: it is measured when
+  the button is pressed.
+
 **Not built:**
 
-- Settings > Peers doesn't show the copies' size or clear them (§13.5). They go after 30 days
-  unused, at start.
 - A stage only in memory still can't send the files it references (§13.1 #10).
 - A UDIM set or a clip template brought in while sharing stays as it was written: only a path
   that resolves to one file is looked at.
@@ -590,7 +600,9 @@ machine, which is also how the tests reach the copy in one process.
 | Shared again after one file changed: only what changed is sent | the same |
 | The host declines: the member is told and gets nothing | the same |
 | A layer names a file by its full path: the stage comes packed, a missing texture doesn't stop it, and both packs go when they should | `shared_stage_packed` |
-| What of a list is on a disk (missing, another size, a layer of the same size and other content), what the copy takes from there, and what it needs after a file changed | `shared_stage_files_check_and_copy` |
+| What of a list is on a disk (missing, another size, a layer of the same size and other content), what the copy takes from there, and what it needs after a file changed; a copy of hard links frees only its index | `shared_stage_files_check_and_copy` |
+| Clear Copies keeps the copy a stage is open from and frees what the other took | `shared_stage_two_instances` |
+| The two settings are on the Peers page | `shared_stage_copies_settings` |
 
 *Not tested:* the question a member is asked and its Locate… and Open Anyway; merging into a
 layer in another folder than the root's (§13.7 #4, which rewrites the paths); two files of one

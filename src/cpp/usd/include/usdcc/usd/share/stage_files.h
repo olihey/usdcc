@@ -140,6 +140,22 @@ USDCC_USD_UI_API void recordInCopy(const QString& copyFolder, const QList<std::p
 // Removes the copies under `folder` that weren't used for `days`.
 USDCC_USD_UI_API void trimCopies(const QString& folder, int days);
 
+// The copies under `folder` (<folder>/from/<key>), Settings > Peers' view of them.
+struct USDCC_USD_UI_API CopiesSize {
+    int copies = 0;
+    qint64 bytes = 0;
+};
+// How many there are, and what removing them frees: a stage's files and the packs that
+// came, but not a hard link to a file of the member's own, which stays where it was.
+USDCC_USD_UI_API CopiesSize sizeOfCopies(const QString& folder);
+struct USDCC_USD_UI_API ClearedCopies {
+    int copies = 0;
+    qint64 bytes = 0;  // freed, as sizeOfCopies() counts it
+    int kept = 0;  // in use: a stage is open from it, or on its way here
+};
+// Removes the copies under `folder`, but not one that holds any of `inUse`.
+USDCC_USD_UI_API ClearedCopies clearCopies(const QString& folder, const QStringList& inUse);
+
 // The stage at `rootIdentifier` packed into `folder` (UsdUtilsLocalizeAsset), under
 // `context`, leaving out what doesn't resolve. Slow: for a worker.
 USDCC_USD_UI_API bool packStage(const std::string& rootIdentifier, const QString& folder,

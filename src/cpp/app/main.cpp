@@ -1507,6 +1507,7 @@ int main(int argc, char** argv) {
     auto* sharedStages =
         new usdcc::usd::share::SharedStages(peersController, stageManager, *undoManager, std::move(shareHooks), &window);
     usdcc::usd::share::SharedStages::setInstance(sharedStages);
+    usdcc::usd::share::SharedStages::defineSettings();
     // Reopening a shared stage would end the share.
     usdcc::usd::setReopenGuard([](const usdcc::usd::StageRefPtr& stage) {
         const auto* shared = usdcc::usd::share::SharedStages::instance();

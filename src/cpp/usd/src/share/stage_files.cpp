@@ -16,6 +16,7 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -536,6 +537,59 @@ void trimCopies(const QString& folder, int days) {
         const QDateTime used = index.exists() ? index.lastModified() : copy.lastModified();
         if (used < limit) QDir(copy.absoluteFilePath()).removeRecursively();
     }
+}
+
+namespace {
+
+// What removing a copy frees: its files, but not one that is a hard link to a file of the
+// member's own (prepareCopy()), which stays where it was.
+qint64 sizeOfFolder(const QString& folder) {
+    qint64 bytes = 0;
+    QDirIterator it(folder, QDir::Files | QDir::Hidden | QDir::NoSymLinks, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        it.next();
+        const QFileInfo info = it.fileInfo();
+        std::error_code failed;
+        const auto links = std::filesystem::hard_link_count(std::filesystem::path(info.absoluteFilePath().toStdU16String()), failed);
+        if (failed || links <= 1) bytes += info.size();
+    }
+    return bytes;
+}
+
+QFileInfoList copiesIn(const QString& folder) {
+    return QDir(QDir(folder).filePath(QStringLiteral("from"))).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
+}
+
+}  // namespace
+
+CopiesSize sizeOfCopies(const QString& folder) {
+    CopiesSize size;
+    for (const QFileInfo& copy : copiesIn(folder)) {
+        ++size.copies;
+        size.bytes += sizeOfFolder(copy.absoluteFilePath());
+    }
+    return size;
+}
+
+ClearedCopies clearCopies(const QString& folder, const QStringList& inUse) {
+    ClearedCopies cleared;
+    for (const QFileInfo& copy : copiesIn(folder)) {
+        const QString path = QDir::cleanPath(copy.absoluteFilePath());
+        const bool used = std::any_of(inUse.begin(), inUse.end(), [&path](const QString& use) {
+            const QString clean = QDir::cleanPath(use);
+            return clean == path || clean.startsWith(path + QLatin1Char('/'));
+        });
+        if (used) {
+            ++cleared.kept;
+            continue;
+        }
+        const qint64 bytes = sizeOfFolder(path);
+        if (QDir(path).removeRecursively()) {
+            ++cleared.copies;
+            cleared.bytes += bytes;
+        }
+    }
+    return cleared;
 }
 
 bool packStage(const std::string& rootIdentifier, const QString& folder, const ArResolverContext& context, QString* error) {

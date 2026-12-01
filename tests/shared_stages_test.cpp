@@ -7,6 +7,8 @@
 #include "test_harness.h"
 #include "test_settings.h"
 
+#include "usdcc/core/settings.h"
+
 #include "usdcc/peers/channel.h"
 #include "usdcc/peers/peers.h"
 #include "usdcc/peers/room.h"
@@ -378,6 +380,23 @@ USDCC_TEST(shared_stage_two_instances) {
     CHECK(QFileInfo(resolved(carl.shared->stageOf(carlRoom, second), "/World/Tex", "inputs:file")).size() == 4500,
           "Carl's texture isn't the new one");
 
+    // Settings > Peers > Clear Copies: the copy Carl's stage is open from stays; one that
+    // isn't in use goes, and what it took is what is freed.
+    {
+        using namespace usdcc::usd::share;
+        const QStringList inUse = carl.shared->copiesInUse();
+        CHECK(inUse.size() == 1 && carlRoot.startsWith(inUse.first() + QStringLiteral("/files/")),
+              "Carl's copies in use are %s", qPrintable(inUse.join(QStringLiteral(", "))));
+        const QString stale = carl.shared->folder() + QStringLiteral("/from/0123456789abcdef");
+        CHECK(write(stale + QStringLiteral("/files/old.usda"), QByteArray(5000, 'o')), "can't write a stale copy");
+        const CopiesSize before = sizeOfCopies(carl.shared->folder());
+        CHECK(before.copies == 2 && before.bytes >= 5000, "%d copies, %lld bytes", before.copies, (long long)before.bytes);
+        const ClearedCopies cleared = clearCopies(carl.shared->folder(), inUse);
+        CHECK(cleared.copies == 1 && cleared.kept == 1 && cleared.bytes == 5000 && !QFileInfo::exists(stale) &&
+                  QFileInfo::exists(carlRoot),
+              "cleared %d copies (%lld bytes), kept %d", cleared.copies, (long long)cleared.bytes, cleared.kept);
+    }
+
     // §13.8: Anna declines, and Dora is told; nothing is sent.
     {
         Instance dora(QStringLiteral("Dora"), folder.path());
@@ -458,6 +477,20 @@ USDCC_TEST(shared_stage_packed) {
     annaRoom->close();
 }
 
+// Settings > Peers > Shared stages: the two settings, on the Peers page.
+USDCC_TEST(shared_stage_copies_settings) {
+    TestSettings settings;
+    SharedStages::defineSettings();
+    auto& all = usdcc::core::Settings::instance();
+    const usdcc::core::SettingDefinition* keep = all.definition(SharedStages::kKeepCopiesKey);
+    const usdcc::core::SettingDefinition* clear = all.definition(SharedStages::kClearCopiesKey);
+    CHECK(keep && keep->category == "Peers" && keep->group == "Shared stages" && all.get<int>(SharedStages::kKeepCopiesKey) == 30,
+          "the days to keep a copy aren't on the Peers page");
+    CHECK(clear && clear->type == usdcc::core::SettingType::Action && clear->action, "Clear Copies isn't a button");
+    // Without an instance there is nothing to clear, and the button does nothing.
+    if (clear && clear->action) clear->action();
+}
+
 // §13.4, §13.5 without a room: what of a list is on a machine, and what its copy takes from
 // there and from the host.
 USDCC_TEST(shared_stage_files_check_and_copy) {
@@ -508,6 +541,18 @@ USDCC_TEST(shared_stage_files_check_and_copy) {
           "the copy needs %s", qPrintable(need.join(' ')));
     CHECK(QFileInfo(copy + QStringLiteral("/files/c.png")).size() == 300 && QFileInfo::exists(copy + QStringLiteral("/files/shots/shot.usda")),
           "what was here isn't in the copy");
+    {
+        // Linked from this machine's own files, the copy frees only its index when it goes:
+        // on a volume that has hard links, which a temporary folder's has.
+        const QDir root(files.path());
+        QDir().mkpath(root.filePath(QStringLiteral("from")));
+        CHECK(QDir().rename(copy, root.filePath(QStringLiteral("from/linked"))), "can't move the copy");
+        const CopiesSize linked = sizeOfCopies(root.path());
+        const qint64 index = QFileInfo(root.filePath(QStringLiteral("from/linked/index.json"))).size();
+        CHECK(linked.copies == 1 && index > 0 && linked.bytes == index, "a copy of links frees %lld bytes, its index %lld",
+              (long long)linked.bytes, (long long)index);
+        CHECK(QDir().rename(root.filePath(QStringLiteral("from/linked")), copy), "can't move the copy back");
+    }
     // What came from the host is placed and recorded; then nothing is needed, until a file changes.
     QList<std::pair<QString, QString>> placed;
     for (const QString& rel : need) {
