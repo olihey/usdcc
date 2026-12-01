@@ -1,4 +1,5 @@
 #include "rtx_final.h"
+#include "usdcc/usd/mdl_catalog.h"
 
 #include "rtx_panel.h"
 #include "stage_bridge.h"
@@ -212,6 +213,8 @@ protected:
         const LightMatch light = taskLight(task);
         // Light matching lifts everything by 1/k, and ovrtx's emission has that already.
         if (light.on) scaleEmission(stage->GetRootLayer(), kRtxDefaultExposure);
+        // ovrtx has no setting for MDL search folders: the modules usdcc's have are named by file.
+        usdcc::usd::anchorMdlModules(stage->GetRootLayer());
         SdfPath root("/__usdccRtxFinal");
         for (int i = 1; stage->GetPrimAtPath(root); ++i) root = SdfPath("/__usdccRtxFinal_" + std::to_string(i));
         UsdGeomScope::Define(stage, root);

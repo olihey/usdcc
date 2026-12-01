@@ -100,6 +100,17 @@ USDCC_TEST(rtx_native_runtime_identity) {
     CHECK(usdcc::rtx::runtimeProblem(dir.path(), pin).contains("does not match"), "a mismatched loader is refused before vendor code runs");
 }
 
+// The runtime's own MDL library, which the Material Editor searches too
+// (docs/MATERIAL_EDITOR.md §3.5, milestone B): only the folders that are there.
+USDCC_TEST(rtx_native_runtime_mdl_folders) {
+    QTemporaryDir dir;
+    CHECK(usdcc::rtx::runtimeMdlFolders({dir.path(), QString()}).isEmpty(), "none in a package without them");
+    CHECK(usdcc::rtx::runtimeMdlFolders({QString(), QString()}).isEmpty(), "nor without a package");
+    QDir().mkpath(dir.path() + "/bin/library/mdl");
+    const QStringList folders = usdcc::rtx::runtimeMdlFolders({dir.path(), QString()});
+    CHECK(folders == QStringList{QDir::cleanPath(dir.path() + "/bin/library/mdl")}, "bin/library/mdl: %s", qPrintable(folders.join(", ")));
+}
+
 USDCC_TEST(rtx_native_panel_controller_without_sdk) {
     const auto oldRtx = qgetenv("USDCC_RTX_OVRTX_ROOT"), oldStage = qgetenv("USDCC_RTX_OVSTAGE_ROOT");
     qunsetenv("USDCC_RTX_OVRTX_ROOT"); qunsetenv("USDCC_RTX_OVSTAGE_ROOT");

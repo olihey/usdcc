@@ -14,6 +14,7 @@
 #include "vulkan_window.h"
 
 #include "rtx_panel.h"
+#include "usdcc/usd/mdl_settings.h"
 namespace usdcc::rtx {
 namespace {
 // Intercept Close before the host's unsaved-layer questions. Polling a pending
@@ -82,6 +83,16 @@ private:
 }  // namespace usdcc::rtx
 USDCC_PLUGIN_EXPORT void usdcc_plugin_activate(usdcc::plugin::Host& host) {
     usdcc::rtx::defineRtxSettings();
+    // The runtime's own MDL library, for the Material Editor's MDL nodes (OmniPBR and the
+    // others it has; docs/MATERIAL_EDITOR.md §3.5, milestone B). Read where the user installed
+    // it, never shipped (docs/RTX_RENDER.md, Licensing).
+    {
+        std::vector<std::string> folders;
+        for (const QString& folder : usdcc::rtx::runtimeMdlFolders(usdcc::rtx::runtimeRoots(host.folder))) {
+            folders.push_back(folder.toStdString());
+        }
+        usdcc::usd::addMdlSearchFolders("RTX runtime", folders);
+    }
     if (host.mainWindow) new usdcc::rtx::ShutdownGate(host.mainWindow);
     host.addViewPanel("org.usdcc.rtx-render.view", "RTX Render",
                       [&host](const auto& stage, const auto& title, auto* parent) -> usdcc::ui::ViewPanel* {
@@ -101,6 +112,7 @@ USDCC_PLUGIN_EXPORT void usdcc_plugin_activate(usdcc::plugin::Host& host) {
         [folder]() { return usdcc::rtx::runtimeProblem(usdcc::rtx::runtimeRoots(folder)); }));
 }
 USDCC_PLUGIN_EXPORT void usdcc_plugin_deactivate(usdcc::plugin::Host&) {
+    usdcc::usd::addMdlSearchFolders("RTX runtime", {});
     usdcc::render::FinalRenderers::instance().remove(usdcc::rtx::kRtxFinalRendererId);
     usdcc::rtx::RtxEngine::shutdown();
 }

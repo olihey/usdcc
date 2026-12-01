@@ -130,6 +130,14 @@ Its namespace is `omni`: `UsdRenderComputeSpec` matches a namespace by its first
   (`rtx_native_final`). The headless bridge and a real final render need the GPU validation
   above.
 
+## MDL materials
+
+ovrtx 0.6 has no setting for MDL search folders, so usdcc's (Settings > Materials > MDL) reach it this way
+([MATERIAL_EDITOR.md](MATERIAL_EDITOR.md) §3.5, milestone B): the snapshot names each module they have by its
+file, and `MDL_USER_PATH` is set to them before ovrtx starts, for their imports. The plugin also adds the runtime's
+own `bin/library/mdl` to the Material Editor's folders, so its OmniPBR is offered. A module neither has is left to
+ovrtx's own library, and Log says which. Not yet validated on Windows.
+
 ## Architecture and limits
 
 [rtx_render_native](../src/plugins/rtx_render_native) derives from the shared

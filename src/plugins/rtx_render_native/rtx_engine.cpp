@@ -1,6 +1,8 @@
 #include "rtx_engine.h"
 #include "gpu_bridge.h"
 #include "runtime_pins.h"
+#include "stage_bridge.h"
+#include "usdcc/usd/mdl_catalog.h"
 
 // delayimp.h requires the Win32 declarations; preserve this include order.
 // clang-format off
@@ -52,6 +54,7 @@ struct RtxEngine::State {
     std::mutex mutex;
     Schedule schedule;
     QString rtxRoot, stageRoot, saveFile;
+    std::vector<std::string> mdlFolders;  // usdcc's MDL search folders when it was made
     std::shared_ptr<GpuFrame> saveFrame;
     std::shared_ptr<GpuBridge> bridge;
     EngineUpdate output;
@@ -151,6 +154,10 @@ struct Runtime {
         uint32_t major = 0, minor = 0, patch = 0;
         ovrtx_get_version(&major, &minor, &patch);
         if (major != 0 || minor != 6 || patch != 0) throw std::runtime_error("Native RTX requires ovrtx 0.6.0");
+        // ovrtx has no setting for MDL search folders: usdcc's, for the imports of the modules
+        // snapshots name by file (docs/MATERIAL_EDITOR.md §3.5, milestone B). Unverified that
+        // ovrtx 0.6 reads it; it's read, if at all, when it starts.
+        qputenv("MDL_USER_PATH", mdlUserPathFor(state.mdlFolders, qEnvironmentVariable("MDL_USER_PATH")).toLocal8Bit());
         auto gpu = QByteArray::number(state.bridge->deviceId());
         const ovrtx_config_entry_t entries[] = {
             ovrtx_config_entry_active_cuda_gpus(string(gpu)),
@@ -640,6 +647,7 @@ RtxEngine::RtxEngine(QString rtxRoot, QString stageRoot, std::shared_ptr<GpuBrid
     : m(std::make_shared<State>()) {
     m->rtxRoot = std::move(rtxRoot);
     m->stageRoot = std::move(stageRoot);
+    m->mdlFolders = usdcc::usd::MdlCatalog::instance().searchPaths();
     m->bridge = std::move(bridge);
     m->output.status = "Waiting for native RTX worker";
     Service::instance().add(m);
