@@ -70,6 +70,38 @@ constexpr auto kBottomBarKey = "MainWindow/bottomBarVisible";
 // See appSettings() for why this is a plain INI file.
 QSettings layoutSettings() { return appSettings(); }
 
+// QWidget::saveGeometry()'s data: a magic number, its version, the frame and normal
+// rects and the screen, then a byte each for maximized and full screen.
+constexpr quint32 kGeometryMagic = 0x1D9D0CB;
+constexpr qsizetype kGeometryMaximizedAt = 4 + 2 + 2 + 16 + 16 + 4;
+constexpr qsizetype kGeometryFullScreenAt = kGeometryMaximizedAt + 1;
+
+bool isSavedGeometry(const QByteArray& geometry) {
+    if (geometry.size() <= kGeometryFullScreenAt) return false;
+    const auto* bytes = reinterpret_cast<const uchar*>(geometry.constData());
+    return ((quint32(bytes[0]) << 24) | (quint32(bytes[1]) << 16) | (quint32(bytes[2]) << 8) | bytes[3]) ==
+           kGeometryMagic;
+}
+
+// `geometry`, saying the window isn't full screen.
+QByteArray withoutFullScreen(QByteArray geometry) {
+    if (isSavedGeometry(geometry)) geometry[kGeometryFullScreenAt] = 0;
+    return geometry;
+}
+
+// Saved geometry that says both maximized and full screen was a window maximized on a
+// screen without a taskbar (MainWindow::isFullScreenNow()), saved before that was known:
+// restored, it would be made full screen, where its title bar can't drag. Qt's own full
+// screen isn't maximized as well.
+QByteArray restorableGeometry(QByteArray geometry) {
+#ifdef Q_OS_WIN
+    if (isSavedGeometry(geometry) && geometry[kGeometryMaximizedAt] != 0 && geometry[kGeometryFullScreenAt] != 0) {
+        return withoutFullScreen(std::move(geometry));
+    }
+#endif
+    return geometry;
+}
+
 // Alphabetical by their text without the '&' mnemonics, case-insensitive, "Viewport 2"
 // before "Viewport 10".
 QList<QAction*> sortedByText(QList<QAction*> actions) {
@@ -374,7 +406,7 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
 void MainWindow::restoreLayout() {
     QSettings settings = layoutSettings();
     if (settings.contains(kGeometryKey)) {
-        restoreGeometry(settings.value(kGeometryKey).toByteArray());
+        restoreGeometry(restorableGeometry(settings.value(kGeometryKey).toByteArray()));
     }
     applyLayout(settings.value(kWindowStateKey).toByteArray(), settings.value(kSidePanelPlacesKey).toMap(),
                 settings.value(kDockLayoutKey).toByteArray());
@@ -406,7 +438,7 @@ void MainWindow::applyLayout(const QByteArray& windowState, const QVariantMap& p
 
 QJsonObject MainWindow::layoutState() const {
     QJsonObject state;
-    state.insert(QStringLiteral("geometry"), QString::fromLatin1(saveGeometry().toBase64()));
+    state.insert(QStringLiteral("geometry"), QString::fromLatin1(savedGeometry().toBase64()));
     state.insert(QStringLiteral("maximized"), isMaximized());
     state.insert(QStringLiteral("windowState"), QString::fromLatin1(saveState(kWindowStateVersion).toBase64()));
     state.insert(QStringLiteral("sidePanelPlaces"), QJsonObject::fromVariantMap(sidePanelPlaces()));
@@ -420,7 +452,8 @@ QJsonObject MainWindow::layoutState() const {
 void MainWindow::restoreLayoutState(const QJsonObject& state, bool withGeometry) {
     m_panelMaximizer->restore();
     if (withGeometry) {
-        restoreGeometry(QByteArray::fromBase64(state.value(QStringLiteral("geometry")).toString().toLatin1()));
+        restoreGeometry(restorableGeometry(
+            QByteArray::fromBase64(state.value(QStringLiteral("geometry")).toString().toLatin1())));
     } else if (state.value(QStringLiteral("maximized")).toBool() && !isMaximized() && isVisible()) {
         showMaximized();
     }
@@ -530,7 +563,7 @@ void MainWindow::showPanelsMissingFrom(const QByteArray& dockLayout, const QSet<
 
 void MainWindow::saveLayout() const {
     QSettings settings = layoutSettings();
-    settings.setValue(kGeometryKey, saveGeometry());
+    settings.setValue(kGeometryKey, savedGeometry());
     settings.setValue(kWindowStateKey, saveState(kWindowStateVersion));
     settings.setValue(kDockLayoutKey, m_dockManager->saveState());
     QStringList panels;
@@ -600,8 +633,25 @@ bool MainWindow::isFullScreenNow() const {
     // The native window's state. From maximized, Windows reports the window
     // restored on the way to full screen, and the widget's state can stay
     // there (isFullScreen() false) while the window is full screen.
-    if (const QWindow* window = windowHandle()) return window->windowStates().testFlag(Qt::WindowFullScreen);
-    return isFullScreen();
+    const QWindow* window = windowHandle();
+    if (!window) return isFullScreen();
+    if (!window->windowStates().testFlag(Qt::WindowFullScreen)) return false;
+#ifdef Q_OS_WIN
+    // Qt also calls a maximized window full screen when its client area covers the
+    // whole screen: with QWindowKit's frame, maximized on a screen without a taskbar.
+    // Qt's real full screen takes the resizable frame away.
+    if (window->handle()) {
+        const auto style = GetWindowLongPtrW(reinterpret_cast<HWND>(window->winId()), GWL_STYLE);
+        if (style & WS_THICKFRAME) return false;
+    }
+#endif
+    return true;
+}
+
+QByteArray MainWindow::savedGeometry() const {
+    // Not full screen when Qt only calls it that (isFullScreenNow()): restored, the
+    // window would be made full screen.
+    return isFullScreenNow() ? saveGeometry() : withoutFullScreen(saveGeometry());
 }
 
 void MainWindow::syncFullScreenAction() {
@@ -656,6 +706,9 @@ void MainWindow::setFullScreen(bool fullScreen) {
                                           maximized.bottom - dy};
             SetWindowPlacement(hwnd, &placement);
         }
+        // Maximized where Qt calls it full screen already (isFullScreenNow()), Qt would
+        // only take the maximize away: out of that first, to the maximized rect above.
+        if (windowHandle() && windowHandle()->windowStates().testFlag(Qt::WindowFullScreen)) showNormal();
 #endif
         showFullScreen();
     } else if (m_maximizedBeforeFullScreen) {

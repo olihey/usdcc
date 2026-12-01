@@ -185,6 +185,8 @@ protected:
 
 private:
     void saveLayout() const;
+    // saveGeometry(), full screen only if isFullScreenNow().
+    QByteArray savedGeometry() const;
     // Ticks View > Full Screen as the window is.
     void syncFullScreenAction();
     // After restoring `dockLayout`: opens the panels it doesn't name, which
