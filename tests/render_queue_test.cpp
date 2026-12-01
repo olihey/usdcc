@@ -25,9 +25,12 @@
 #include <pxr/usd/usdGeom/camera.h>
 #include <pxr/usd/usdGeom/sphere.h>
 #include <pxr/usd/usdGeom/xformCommonAPI.h>
+#include <pxr/usd/usdRender/product.h>
 #include <pxr/usd/usdRender/settings.h>
+#include <pxr/usd/usdRender/var.h>
 
 #include <QApplication>
+#include <QComboBox>
 #include <QDateTime>
 #include <QHostAddress>
 #include <QJsonArray>
@@ -762,4 +765,107 @@ USDCC_TEST(render_queue_panel_frames) {
     CHECK(viewerCommand(QStringLiteral("mrv"), "a/b.exr", "a/b.exr") == QStringList({"mrv", QDir::toNativeSeparators("a/b.exr")}),
           "the file last without a placeholder");
     CHECK(viewerCommand(QStringLiteral("  "), "a/b.exr", "a/b.exr").isEmpty(), "none set: nothing");
+}
+
+// The preview's AOVs (docs/FINAL_RENDER.md §5.2): a job with color and depth lists both; depth
+// is read from its EXR layer and shown as data; the choice stays for a frame picked by hand.
+USDCC_TEST(render_queue_panel_aovs) {
+    // Where each AOV is: a PNG of its own, or a layer of the product's EXR.
+    RenderJob paths;
+    paths.frames = {1.0};
+    paths.stageName = "s";
+    paths.settingsName = "t";
+    paths.spec.options.output = "/out/<product>_<aov>.exr";
+    paths.spec.products = {{SdfPath(), "A", {}, {{"color", "color", {}}, {"depth", "depth", {}}}},
+                           {SdfPath(), "B", {}, {{"color", "color", {}}}}};
+    AovSource exrDepth = aovSource(paths, 0, 0, 1);
+    AovSource exrB = aovSource(paths, 0, 1, 0);
+    CHECK(exrDepth.file.contains(QStringLiteral("A_")) && exrDepth.layer == QStringLiteral("depth"), "EXR: depth is A's layer: %s %s",
+          qPrintable(exrDepth.file), qPrintable(exrDepth.layer));
+    CHECK(exrB.file.contains(QStringLiteral("B_")) && exrB.layer.isEmpty(), "B's color: its file's plain channels");
+    paths.spec.options.format = "png";
+    paths.spec.options.output = "/out/<product>_<aov>.png";
+    const AovSource pngDepth = aovSource(paths, 0, 0, 1);
+    CHECK(pngDepth.file.endsWith(QStringLiteral("A_depth.png")) && pngDepth.layer.isEmpty(), "PNG: a file of its own: %s",
+          qPrintable(pngDepth.file));
+    CHECK(aovSource(paths, 0, 1, 0).file.endsWith(QStringLiteral("B_color.png")), "B's after A's two");
+    CHECK(aovSource(paths, 0, 1, 1).file.isEmpty() && aovSource(paths, 0, 2, 0).file.isEmpty(), "none past the end");
+
+    // Data spread over black to white.
+    LoadedFrame data{QImage(2, 1, QImage::Format_RGBA32FPx4), true, {}};
+    reinterpret_cast<float*>(data.image.scanLine(0))[0] = 2.0f;
+    reinterpret_cast<float*>(data.image.scanLine(0))[4] = 12.0f;
+    for (int c : {1, 2}) {
+        reinterpret_cast<float*>(data.image.scanLine(0))[c] = 2.0f;
+        reinterpret_cast<float*>(data.image.scanLine(0))[4 + c] = 12.0f;
+    }
+    const QImage spread = dataDisplayImage(data);
+    CHECK(qRed(spread.pixel(0, 0)) == 0 && qRed(spread.pixel(1, 0)) == 255 && qAlpha(spread.pixel(0, 0)) == 255,
+          "2 to 12 as black to white: %d %d", qRed(spread.pixel(0, 0)), qRed(spread.pixel(1, 0)));
+
+    if (!usdcc::usd::linearExrAvailable()) return;
+    TestSettings settings;
+    defineFinalRenderSettings();
+    QTemporaryDir out;
+    usdcc::core::Settings::instance().setValue("FinalRender/outputFolder", out.path().toStdString());
+    Registered registered;
+
+    UsdStageRefPtr stage = UsdStage::CreateInMemory("aov_shot.usda");
+    UsdGeomCamera camera = UsdGeomCamera::Define(stage, SdfPath("/World/Cam"));
+    UsdGeomXformCommonAPI(camera).SetTranslate(GfVec3d(0, 0, 10));
+    const SdfPath settingsPath = createRenderSettings(stage);
+    const UsdPrim prim = stage->GetPrimAtPath(settingsPath);
+    UsdRenderSettings(prim).GetResolutionAttr().Set(GfVec2i(32, 16));
+    setJobOption(prim, jobattr::renderer, VtValue(std::string("test.queue")));
+    SdfPathVector products;
+    UsdRenderSettings(prim).GetProductsRel().GetTargets(&products);
+    CHECK(!products.empty(), "a product");
+    if (products.empty()) return;
+    UsdRenderVar depth = UsdRenderVar::Define(stage, products.front().AppendChild(TfToken("depth")));
+    depth.CreateSourceNameAttr().Set(std::string("depth"));
+    depth.CreateDataTypeAttr().Set(SdfValueTypeNames->Float.GetAsToken());
+    UsdRenderProduct(stage->GetPrimAtPath(products.front())).GetOrderedVarsRel().AddTarget(depth.GetPath());
+
+    JobRequest request;
+    request.stage = stage;
+    request.settings = settingsPath;
+    request.dispatch = PeerDispatch{};
+    std::string error;
+    RenderJobPtr job = makeRenderJob(request, &error);
+    CHECK(job != nullptr, "a job: %s", error.c_str());
+    if (!job) return;
+    RenderScheduler scheduler;
+    scheduler.addWorker(std::make_shared<LocalWorker>());
+    RenderQueueSidePanel panel(&scheduler);
+    scheduler.submit(job);
+    CHECK(waitUntil([&] { return ended(job); }, 20000) && job->status == RenderJob::Status::Done, "rendered: %s", job->error.c_str());
+    QApplication::processEvents();
+
+    QComboBox* aov = panel.previewAov();
+    CHECK(aov && aov->count() == 2 && aov->itemText(0) == QStringLiteral("color") && aov->itemText(1) == QStringLiteral("depth"),
+          "the preview lists color and depth: %d", aov ? aov->count() : -1);
+    CHECK(aov && !aov->isHidden(), "and shows the list");
+    if (!aov || aov->count() != 2) return;
+    // The color: R, G and B differ at the bottom right (x, y, the frame).
+    const QImage color = panel.preview()->image();
+    CHECK(!color.isNull(), "the color shows");
+
+    QString shownError = QStringLiteral("none yet");
+    QObject::connect(&panel, &RenderQueueSidePanel::frameFileShown, &panel,
+                     [&](const QString&, int, const QString& why) { shownError = why; });
+    aov->setCurrentIndex(1);
+    CHECK(waitUntil([&] { return shownError != QStringLiteral("none yet"); }, 10000) && shownError.isEmpty(),
+          "depth read from its layer: %s", qPrintable(shownError));
+    const QImage shown = panel.preview()->image();
+    const QRgb right = shown.isNull() ? 0 : shown.pixel(shown.width() - 1, shown.height() - 1);
+    CHECK(!shown.isNull() && qRed(right) == qGreen(right) && qGreen(right) == qBlue(right) && qRed(right) > 200,
+          "depth as gray, the gradient's R: %d %d %d", qRed(right), qGreen(right), qBlue(right));
+    CHECK(panel.followsNewest(), "picking an AOV keeps following");
+
+    // A frame picked by hand: the same AOV.
+    shownError = QStringLiteral("none yet");
+    panel.showFrameFile(QString::fromStdString(job->id), 0);
+    CHECK(waitUntil([&] { return shownError != QStringLiteral("none yet"); }, 10000) && shownError.isEmpty() &&
+              aov->currentText() == QStringLiteral("depth"),
+          "double-clicked: still depth (%s)", qPrintable(shownError));
 }

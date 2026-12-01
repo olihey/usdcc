@@ -36,8 +36,9 @@ bool writeLinearExrLayers(const std::string& path, const std::vector<LinearExrLa
 
 // An EXR's plain R, G, B and A channels (a missing one: 0, A: 1) as float RGBA, top row
 // first, into `rgba` (width x height x 4 floats). A file without plain channels gives its
-// first layer's. False, with `error` saying why, when it can't be read.
+// first layer's. `layer`, when given, reads that layer's ("<layer>.R"..., or "<layer>.Y" into R, G
+// and B) instead, failing when the file has none. False, with `error` saying why, when it can't be read.
 bool readLinearExr(const std::string& path, std::vector<float>& rgba, int& width, int& height,
-                   std::string* error = nullptr);
+                   std::string* error = nullptr, const std::string& layer = std::string());
 
 }  // namespace usdcc::usd
