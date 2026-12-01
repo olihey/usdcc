@@ -309,6 +309,9 @@ protected:
             if (!m_readBackPace.isActive()) m_readBackPace.start(int(wait));
             return;
         }
+        // A pace timer still pending (this read came from a frame presented once the wait
+        // was over, before the timer fired) would read the same frame a second time.
+        m_readBackPace.stop();
         m_reading = true;
         m_readBackClock.restart();
         // Holding the frame keeps the bridge from writing the next one into it meanwhile.
