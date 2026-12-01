@@ -216,8 +216,8 @@ private:
     void decideOpening(Opening* o);
     void getFiles(Opening* o);
     void onOpeningFiles(Opening* o, usdcc::peers::Transfer* transfer);
-    void finishOpening(Opening* o, const QString& rootPath, const FilesHere& here, const QString& copyFolder,
-                       const QString& packFolder);
+    // By value: the opening they may come from ends before the stage's session has them.
+    void finishOpening(Opening* o, QString rootPath, FilesHere here, QString copyFolder, QString packFolder);
     void cancelOpening(Opening* o);
     void failOpening(Opening* o, const QString& why);
 

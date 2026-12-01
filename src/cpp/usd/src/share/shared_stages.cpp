@@ -812,8 +812,15 @@ void SharedStages::decideOpening(Opening* o) {
         choices << OpenAnyway << Cancel;
         buttons << tr("Open Anyway") << tr("Cancel");
     }
+    // The question and the file dialog run an event loop of their own, in which the share
+    // can end and this opening with it: it is looked up again after each.
+    const QPointer<Room> room = o->room;
+    const QString id = o->info.id;
+    const QString hostRoot = o->info.root;
+    const auto still = [this, room, id, o] { return room && opening(room, id) == o; };
     // Asked about with nobody to ask: the files where they are missing, as it is otherwise.
     const int answer = m_hooks.ask ? m_hooks.ask(tr("Open Shared Stage"), text, buttons) : 0;
+    if (!still()) return;
     switch (answer >= 0 && answer < choices.size() ? choices[answer] : Cancel) {
     case Get: getFiles(o); break;
     case OpenAnyway:
@@ -821,10 +828,11 @@ void SharedStages::decideOpening(Opening* o) {
         break;
     case Locate: {
         const QString path =
-            m_hooks.locate ? m_hooks.locate(tr("Locate %1").arg(QFileInfo(o->info.root).fileName()), o->info.root) : QString();
+            m_hooks.locate ? m_hooks.locate(tr("Locate %1").arg(QFileInfo(hostRoot).fileName()), hostRoot) : QString();
+        if (!still()) return;
         if (path.isEmpty()) return cancelOpening(o);
         if (!SdfLayer::FindOrOpen(path.toStdString())) return failOpening(o, tr("Couldn't open %1").arg(path));
-        o->here = FilesHere::fromRoot(list, path);
+        o->here = FilesHere::fromRoot(*o->list, path);
         checkOpening(o);
         break;
     }
@@ -902,8 +910,8 @@ void SharedStages::onOpeningFiles(Opening* o, Transfer* transfer) {
     finishOpening(o, rootPath, copy, o->copyFolder, {});
 }
 
-void SharedStages::finishOpening(Opening* o, const QString& rootPath, const FilesHere& here, const QString& copyFolder,
-                                 const QString& packFolder) {
+void SharedStages::finishOpening(Opening* o, QString rootPath, FilesHere here, QString copyFolder, QString packFolder) {
+    // Everything of the opening that is needed below is a copy by now: start() ends it.
     Room* room = o->room;
     const SharedStageInfo info = o->info;
     const StageFileList list = *o->list;
