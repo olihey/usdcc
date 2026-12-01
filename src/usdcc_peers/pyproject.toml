@@ -1,15 +1,20 @@
 [build-system]
-requires = ["setuptools>=68"]
+# 77: the licence as an SPDX expression.
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "usdcc_peers"
-version = "1.0.0"
+# usdcc_peers.__version__: a release's wheel has the release's (tools/ci/peers_wheel.py).
+dynamic = ["version"]
 description = "The Peers protocol of usdcc, for programs that aren't usdcc: join and host rooms, send notifications, share state, and run a studio's hub"
 readme = "README.md"
 license = "BSD-3-Clause"
 requires-python = ">=3.10"
 dependencies = ["websockets>=14", "PyNaCl>=1.5"]
+
+[project.urls]
+Homepage = "https://github.com/olihey/usdcc"
 
 [project.scripts]
 usdcc-hub = "usdcc_peers.hub:main"
@@ -17,3 +22,6 @@ usdcc-relay = "usdcc_peers.relay:main"
 
 [tool.setuptools]
 packages = ["usdcc_peers"]
+
+[tool.setuptools.dynamic]
+version = {attr = "usdcc_peers.__version__"}

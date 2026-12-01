@@ -74,7 +74,7 @@ rows.
 |---|---|---|
 | `usdcc_peers` (DLL; Qt Core, Network, WebSockets; no USD, no widgets) | `src/cpp/peers/` | Identity, discovery, hosting and joining, the handshake, messages, shared state, transfers, the page for guests |
 | `usdcc.peers` (pybind11, like `usdcc.usd`) | Inside the app | The same for scripts and plugins (§8.2) |
-| `usdcc_peers` (pure Python: `websockets`, `PyNaCl`) | `src/python/usdcc_peers/`, installable with pip | The protocol for other programs, the hub (§9) and the relay (§5.4) |
+| `usdcc_peers` (pure Python: `websockets`, `PyNaCl`) | `src/usdcc_peers/`, installable with pip, from a release's wheel too (§14.6) | The protocol for other programs, the hub (§9) and the relay (§5.4) |
 | UI | `usdcc_ui` | The Peers side panel (rooms, people, chat, notifications), toasts, Settings > Peers |
 | Stage sharing | `usdcc_usd_ui` | [SHARED_STAGE.md](SHARED_STAGE.md) |
 
@@ -166,6 +166,8 @@ gives it as the command `usdcc-relay`, and a Dockerfile comes with it.
   holds its URL.
 
 *As built* (§14.6): `usdcc_peers.relay` (`usdcc-relay`), with the Dockerfile beside the package.
+Each release has the package as a wheel, which pip installs from the release's URL
+([RELEASE.md](RELEASE.md) §4).
 Its side of the protocol is [PEERS_PROTOCOL.md](PEERS_PROTOCOL.md) §11. A host on it is a room in
 usdcc whose port is on the loopback only, with a bridge (`relay_bridge.cpp`, and
 `usdcc_peers.relay_bridge` for a Python host or the hub's `--relay`) that gives each member coming
@@ -1050,6 +1052,10 @@ Built 2026-11-26.
   certificate only against what the server sends and its own store, so a relay that sends its
   certificate alone isn't trusted there. Otherwise it sits behind an HTTPS proxy for `wss://`.
 - **The Dockerfile** (`src/usdcc_peers/Dockerfile`) runs the relay by default, or the hub.
+- **The wheel** (2026-12-01): a release attaches `usdcc_peers-<version>-py3-none-any.whl`, at the
+  release's version, so a server gets the relay or the hub with
+  `pip install https://github.com/olihey/usdcc/releases/download/<tag>/usdcc_peers-<version>-py3-none-any.whl`
+  and no checkout ([RELEASE.md](RELEASE.md) §4, `tools/ci/peers_wheel.py`).
 - **Links:** `usdcc://join?relay=<room's URL on the relay>#k=…&s=…`, made and read by
   `makeJoinLink()` and `parseJoinLink()` (and `usdcc_peers.make_link()`), whose `JoinLink` has a
   `relay` beside `address`. `Room::join()` takes a `ws://` or `wss://` URL as well as an address.

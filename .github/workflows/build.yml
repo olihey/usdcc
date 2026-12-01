@@ -395,6 +395,12 @@ jobs:
           USDCC_SMOKE_RENDER: ${{ matrix.name == 'linux' && 'xcb' || '' }}
         run: xvfb-run -a -s '-screen 0 1920x1080x24' ctest --test-dir build --verbose --timeout 900
 
+      # As release.yml's peers-wheel job, so a release isn't the first to find it broken:
+      # the wheel of usdcc_peers, built and installed into a new environment.
+      - name: Build and check the usdcc_peers wheel
+        if: matrix.name == 'linux'
+        run: python tools/ci/peers_wheel.py --version 0.0.0 --out "$RUNNER_TEMP/peers-wheel"
+
       # x64 only: deps/blender-linux-distribution.json locks a linux-x86_64 package.
       - name: Blender distribution candidate checks
         if: matrix.name == 'linux' && github.event_name == 'workflow_dispatch' && inputs.mesh_distribution_checks
