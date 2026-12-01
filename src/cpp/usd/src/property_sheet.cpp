@@ -2,6 +2,7 @@
 #include "usdcc/ui/theme.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/ui/file_manager.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
 #include "usdcc/assets/no_wait.h"
@@ -1075,7 +1076,7 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
         return row;
     };
     // One button at the row's right edge, its menu the arc's actions: Remove
-    // (an arc authored here), Open as Stage and Reveal in Explorer (a file).
+    // (an arc authored here), Open as Stage and Show in Explorer (a file).
     auto actionsButton = [this, path](const ArcInfo& arc, PropertyRow* row, bool removable) {
         const bool file = !arc.assetPath.empty() &&
                           (arc.type == ArcInfo::Type::Reference || arc.type == ArcInfo::Type::Payload);
@@ -1101,7 +1102,7 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
             show->setEnabled(!arc.missing && !arc.resolving);
             QAction* prims = menu->addAction(tr("Show Prims"), this, [this, resolved]() { showPrimTree(resolved, this); });
             prims->setEnabled(!arc.missing && !arc.resolving);
-            QAction* reveal = menu->addAction(tr("Reveal in Explorer"), this, [resolved]() { revealFile(resolved); });
+            QAction* reveal = menu->addAction(usdcc::ui::showInFileManagerText(), this, [resolved]() { usdcc::ui::showInFileManager(resolved); });
             reveal->setEnabled(!arc.missing && !arc.resolving && QFileInfo::exists(resolved));
             // A file File > Import converted (docs/MESH_IMPORT.md §7).
             if (!arc.missing && !arc.resolving) {

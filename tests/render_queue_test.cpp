@@ -11,6 +11,7 @@
 
 #include "usdcc/core/settings.h"
 #include "usdcc/peers/room.h"
+#include "usdcc/ui/file_manager.h"
 #include "usdcc/usd/linear_exr.h"
 #include "usdcc/usd/render/render_job.h"
 #include "usdcc/usd/render/render_network.h"
@@ -737,17 +738,22 @@ USDCC_TEST(render_queue_panel_frames) {
     QMenu jobMenu;
     panel.fillMenu(&jobMenu, jobItem);
     const QStringList jobTexts = texts(&jobMenu);
-    for (const char* entry : {"Show Newest Frame", "Open in Explorer", "Copy Folder Path", "Remove", "Remove and Delete Files…"}) {
+    for (const char* entry : {"Show Newest Frame", "Copy Folder Path", "Remove", "Remove and Delete Files…"}) {
         CHECK(jobTexts.contains(QString::fromUtf8(entry)), "the job's menu has %s: %s", entry, qPrintable(jobTexts.join(" | ")));
     }
+    // The file manager by its name here (Explorer, Finder).
+    CHECK(jobTexts.contains(QStringLiteral("Open in %1").arg(usdcc::ui::fileManagerName())), "the job's menu opens its folder: %s",
+          qPrintable(jobTexts.join(" | ")));
     QMenu frameMenu;
     panel.fillMenu(&frameMenu, jobItem->child(0));
     const QStringList frameTexts = texts(&frameMenu);
-    for (const char* entry : {"Show in Preview", "Open in Explorer", "Open in Default App", "Open in Viewer", "Copy Path",
-                              "Copy Image", "Share", "> Join a chat room in the Peers panel to share"}) {
+    for (const char* entry : {"Show in Preview", "Open in Default App", "Open in Viewer", "Copy Path", "Copy Image", "Share",
+                              "> Join a chat room in the Peers panel to share"}) {
         CHECK(frameTexts.contains(QString::fromUtf8(entry)), "the frame's menu has %s: %s", entry,
               qPrintable(frameTexts.join(" | ")));
     }
+    CHECK(frameTexts.contains(usdcc::ui::showInFileManagerText()), "the frame's menu shows its file: %s",
+          qPrintable(frameTexts.join(" | ")));
 
     // Open in Viewer's command line.
     CHECK(viewerCommand(QStringLiteral("\"C:/Program Files/DJV/djv.exe\" --seq {sequence}"), "a/b.0001.exr", "a/b.####.exr") ==

@@ -67,8 +67,6 @@ void populateEmptySpaceMenu(QMenu* menu, StageManager* stageManager, const Stage
 void setOpenStageHandler(std::function<void(const QString& path)> handler);
 // Opens `path` through that handler; false (and nothing done) without one.
 bool openStageFile(const QString& path);
-// Shows `path` selected in Explorer (elsewhere, its folder in the file browser).
-void revealFile(const QString& path);
 
 // Fills the menu: the prim's name and type, Create (a prim of any type under the clicked
 // prim, whatever else is selected; docs/CREATE_MENU.md), Active, Visibility, Load/Unload

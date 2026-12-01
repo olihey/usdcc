@@ -3,6 +3,7 @@
 #include "usdcc/usd/asset_settings.h"
 
 #include "usdcc/ui/app_settings.h"
+#include "usdcc/ui/file_manager.h"
 #include "usdcc/ui/panel_icon_button.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
@@ -595,7 +596,7 @@ void LayerEditorViewPanel::populateLayerMenu(QMenu* menu, const std::string& ide
     QAction* copy = menu->addAction(tr("Copy Path"), this,
                                     [path]() { QApplication::clipboard()->setText(usdcc::usd::displayPath(path)); });
     copy->setEnabled(!path.isEmpty());
-    QAction* reveal = menu->addAction(tr("Reveal in Explorer"), this, [path]() { revealFile(path); });
+    QAction* reveal = menu->addAction(usdcc::ui::showInFileManagerText(), this, [path]() { usdcc::ui::showInFileManager(path); });
     reveal->setEnabled(!path.isEmpty() && QFileInfo::exists(path));
     QAction* open = menu->addAction(tr("Open as Stage"), this, [path]() { openStageFile(path); });
     open->setEnabled(!path.isEmpty() && !entry->root);

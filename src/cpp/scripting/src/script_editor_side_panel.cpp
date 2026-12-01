@@ -10,6 +10,7 @@
 #include "usdcc/scripting/run_capture.h"
 #include "usdcc/scripting/script_runner.h"
 #include "usdcc/scripting/startup_scripts.h"
+#include "usdcc/ui/file_manager.h"
 #include "usdcc/ui/panel_icon_button.h"
 #include "usdcc/ui/panel_menu_button.h"
 #include "usdcc/ui/scale_controller.h"
@@ -1796,7 +1797,7 @@ void ScriptEditorSidePanel::showTreeMenu(Project* plugin, const QPoint& position
         });
     }
     menu.addSeparator();
-    menu.addAction(tr("Show in Explorer"), this, [folder]() { QDesktopServices::openUrl(QUrl::fromLocalFile(folder)); });
+    menu.addAction(usdcc::ui::showInFileManagerText(), this, [path]() { usdcc::ui::showInFileManager(path); });
     menu.exec(plugin->tree->viewport()->mapToGlobal(position));
 }
 

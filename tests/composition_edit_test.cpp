@@ -6,6 +6,7 @@
 // dialog. Runs in usdcc_ui_tests (Qt's offscreen platform).
 #include "test_harness.h"
 
+#include "usdcc/ui/file_manager.h"
 #include "usdcc/ui/scale_controller.h"
 #include "usdcc/usd/attributes_view_panel.h"
 #include "usdcc/usd/composition_arcs.h"
@@ -177,7 +178,8 @@ USDCC_TEST(composition_section_in_attribute_editor) {
     if (actions && actions->menu()) {
         for (QAction* action : actions->menu()->actions()) entries << action->text();
     }
-    CHECK(entries == QStringList({"Remove", "Open as Stage", "Show USDA", "Show Prims", "Reveal in Explorer"}), "the arc's actions: [%s]",
+    CHECK(entries == QStringList({"Remove", "Open as Stage", "Show USDA", "Show Prims", usdcc::ui::showInFileManagerText()}),
+          "the arc's actions: [%s]",
           qPrintable(entries.join(", ")));
 
     // The Prim field: "defaultPrim" while empty, and its own actions.

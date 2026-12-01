@@ -2,6 +2,7 @@
 #include "usdcc/ui/theme.h"
 
 #include "usdcc/peers/room.h"
+#include "usdcc/ui/file_manager.h"
 #include "usdcc/ui/log_model.h"
 #include "usdcc/ui/main_window.h"
 #include "usdcc/ui/scaled_metrics.h"
@@ -75,17 +76,6 @@ QString sizeText(qint64 bytes) {
     return QObject::tr("%1 KB").arg(std::max<qint64>(1, bytes / 1024));
 }
 
-// Explorer (Finder, the file manager) with the file picked, where it can.
-void revealInFolder(const QString& path) {
-#ifdef _WIN32
-    QProcess::startDetached(QStringLiteral("explorer.exe"), {QStringLiteral("/select,") + QDir::toNativeSeparators(path)});
-#elif defined(__APPLE__)
-    QProcess::startDetached(QStringLiteral("open"), {QStringLiteral("-R"), path});
-#else
-    QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(path).absolutePath()));
-#endif
-}
-
 // A shared image under its chat line: the preview, and the original with what can be done
 // with it. Every link names a bundle hash; nothing a member sent goes in unescaped.
 QString imageHtml(const PeersController* controller, const PeersController::ChatImage& image, bool mine) {
@@ -148,7 +138,7 @@ QString imageHtml(const PeersController* controller, const PeersController::Chat
         switch (original.state) {
         case State::Done:
             html += QStringLiteral("%1 · <a href=\"open:%2\">%3</a> · <a href=\"reveal:%2\">%4</a>")
-                        .arg(name, image.original, QObject::tr("Open"), QObject::tr("Show in Folder"));
+                        .arg(name, image.original, QObject::tr("Open"), showInFileManagerText());
             break;
         case State::Fetching:
             html += QObject::tr("%1 · %2% of %3")
@@ -517,7 +507,7 @@ PeersSidePanel::PeersSidePanel(PeersController* controller, QWidget* parent)
             }
         } else if (url.scheme() == u"reveal") {
             if (here) {
-                revealInFolder(file.path);
+                showInFileManager(file.path);
             }
         } else if (url.scheme() == u"fetch") {
             m_controller->fetchImage(m_room, hash);
@@ -532,7 +522,7 @@ PeersSidePanel::PeersSidePanel(PeersController* controller, QWidget* parent)
             for (const PeersController::ChatLine& line : m_controller->chat(m_room, m_with)) {
                 if (line.image && line.image->preview == hash) {
                     if (QFileInfo::exists(line.image->sharedPath)) {
-                        revealInFolder(line.image->sharedPath);
+                        showInFileManager(line.image->sharedPath);
                     } else {
                         QMessageBox::information(this, tr("Shared Image"),
                                                  tr("%1 isn't reachable from here.")

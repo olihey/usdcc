@@ -391,16 +391,6 @@ bool openStageFile(const QString& path) {
     return true;
 }
 
-void revealFile(const QString& path) {
-#ifdef _WIN32
-    QProcess::startDetached(QStringLiteral("explorer.exe"), {QStringLiteral("/select,") + QDir::toNativeSeparators(path)});
-#elif defined(__APPLE__)
-    QProcess::startDetached(QStringLiteral("open"), {QStringLiteral("-R"), path});
-#else
-    QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(path).absolutePath()));
-#endif
-}
-
 QString deleteQuestion(const prim_actions::DeletePlan& plan, const std::string& editTargetName) {
     std::vector<const prim_actions::DeletePlan::Prim*> asking;
     for (const prim_actions::DeletePlan::Prim& prim : plan.prims) {

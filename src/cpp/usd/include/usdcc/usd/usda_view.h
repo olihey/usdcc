@@ -59,7 +59,7 @@ namespace usdcc::usd {
 // the same place), or elsewhere with Ctrl+click or a middle-click (the Host's
 // openInNew); a file that isn't a layer opens in the system's app. A prim path
 // goes to the Host's selectPrim, or without one to its definition in the text.
-// Right-clicking a link has the rest (Open as Stage, Show USDA, Reveal in
+// Right-clicking a link has the rest (Open as Stage, Show USDA, Show in
 // Explorer, Copy).
 //
 // A file can show with no stage (setSource() with a File source): a text file

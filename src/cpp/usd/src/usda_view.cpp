@@ -10,6 +10,7 @@
 
 #include <pxr/usd/ar/resolverContextBinder.h>
 
+#include "usdcc/ui/file_manager.h"
 #include "usdcc/ui/find_line_edit.h"
 #include "usdcc/ui/line_view.h"
 #include "usdcc/ui/text_completer.h"
@@ -1469,7 +1470,7 @@ void UsdaView::populateLinkMenu(QMenu* menu, const usdcc::ui::LineView::Link& li
     menu->addAction(tr("Open as Stage"), this, [resolved]() { openStageFile(resolved); })->setEnabled(layer);
     menu->addAction(tr("Show USDA"), this, [this, resolved]() { showUsdaPreview(resolved, this); })->setEnabled(layer);
     menu->addAction(tr("Show Prims"), this, [this, resolved]() { showPrimTree(resolved, this); })->setEnabled(layer);
-    menu->addAction(tr("Reveal in Explorer"), this, [resolved]() { revealFile(resolved); })
+    menu->addAction(usdcc::ui::showInFileManagerText(), this, [resolved]() { usdcc::ui::showInFileManager(resolved); })
         ->setEnabled(found && QFileInfo::exists(resolved));
     menu->addSeparator();
     menu->addAction(tr("Copy Path"), this, [target]() { QApplication::clipboard()->setText(target); });
