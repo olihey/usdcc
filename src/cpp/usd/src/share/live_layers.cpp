@@ -5,7 +5,9 @@
 
 #include <QCoreApplication>
 
+#include <algorithm>
 #include <map>
+#include <vector>
 
 using namespace PXR_NS;
 
@@ -18,12 +20,27 @@ std::map<const UsdStage*, SdfLayerHandle>& registry() {
     return layers;
 }
 
+std::vector<SdfLayerHandle>& sharedEdits() {
+    static std::vector<SdfLayerHandle> layers;
+    return layers;
+}
+
 QString tr(const char* text) { return QCoreApplication::translate("usdcc::usd::share", text); }
 
 }  // namespace
 
 void registerLiveLayer(const UsdStageRefPtr& stage, const SdfLayerHandle& live) {
     if (stage) registry()[get_pointer(stage)] = live;
+    // It stays one after the share, for as long as anything holds it (a member's kept copy).
+    std::vector<SdfLayerHandle>& all = sharedEdits();
+    all.erase(std::remove_if(all.begin(), all.end(), [](const SdfLayerHandle& l) { return !l; }), all.end());
+    if (live && std::find(all.begin(), all.end(), live) == all.end()) all.push_back(live);
+}
+
+bool isSharedEditsLayer(const SdfLayerHandle& layer) {
+    if (!layer) return false;
+    const std::vector<SdfLayerHandle>& all = sharedEdits();
+    return std::find(all.begin(), all.end(), layer) != all.end();
 }
 
 void unregisterLiveLayer(const UsdStageRefPtr& stage) {

@@ -1489,9 +1489,25 @@ int main(int argc, char** argv) {
         for (const auto& [label, run] : actions) toastActions.append({label, run});
         if (window.toasts()) window.toasts()->show(request, toastActions);
     };
+    // Who gets a shared stage's files without the host being asked (docs/SHARED_STAGE.md §13.8):
+    // the peers trusted to send render jobs (Settings > Final Render), one list for both.
+    const auto trustedPeers = []() {
+        const QString text = QString::fromStdString(usdcc::core::Settings::instance().get<std::string>("FinalRender/trusted"));
+        return text.split(QRegularExpression(QStringLiteral("[\\s,;]+")), Qt::SkipEmptyParts);
+    };
+    shareHooks.trusted = [trustedPeers](const usdcc::peers::Peer& peer) {
+        return !peer.fingerprint.isEmpty() && trustedPeers().contains(peer.fingerprint, Qt::CaseInsensitive);
+    };
+    shareHooks.trust = [trustedPeers](const usdcc::peers::Peer& peer) {
+        QStringList trusted = trustedPeers();
+        if (peer.fingerprint.isEmpty() || trusted.contains(peer.fingerprint, Qt::CaseInsensitive)) return;
+        trusted.append(peer.fingerprint);
+        usdcc::core::Settings::instance().setValue("FinalRender/trusted", trusted.join(QLatin1Char(' ')).toStdString());
+    };
     auto* sharedStages =
         new usdcc::usd::share::SharedStages(peersController, stageManager, *undoManager, std::move(shareHooks), &window);
     usdcc::usd::share::SharedStages::setInstance(sharedStages);
+    usdcc::usd::share::SharedStages::defineSettings();
     // Reopening a shared stage would end the share.
     usdcc::usd::setReopenGuard([](const usdcc::usd::StageRefPtr& stage) {
         const auto* shared = usdcc::usd::share::SharedStages::instance();

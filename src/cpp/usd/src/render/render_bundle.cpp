@@ -2,10 +2,13 @@
 
 #include "usdcc/usd/asset_servers.h"
 
+#include <pxr/usd/ar/packageUtils.h>
 #include <pxr/usd/ar/resolver.h>
 #include <pxr/usd/ar/resolverContextBinder.h>
 #include <pxr/usd/sdf/assetPath.h>
+#include <pxr/usd/sdf/fileFormat.h>
 #include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/layerUtils.h>
 #include <pxr/usd/usdUtils/dependencies.h>
 #include <pxr/usd/usdUtils/localizeAsset.h>
 
@@ -35,6 +38,24 @@ std::string schemeOf(const std::string& path) {
 
 }  // namespace
 
+UsdUtilsDependencyInfo keepWhatResolves(const SdfLayerHandle& layer, const UsdUtilsDependencyInfo& info) {
+    if (!layer || info.GetAssetPath().empty()) return info;
+    // A package is taken whole, and what is in it may not be changed.
+    if (layer->GetFileFormat()->IsPackage() || ArIsPackageRelativePath(layer->GetIdentifier())) return info;
+    const auto resolves = [&layer](const std::string& path) {
+        const std::string file = SdfLayer::SplitIdentifier(SdfComputeAssetPathRelativeToLayer(layer, path)).first;
+        return !ArGetResolver().Resolve(file).empty();
+    };
+    const std::vector<std::string>& all = info.GetDependencies();
+    if (all.empty()) return resolves(info.GetAssetPath()) ? info : UsdUtilsDependencyInfo();
+    std::vector<std::string> there;
+    for (const std::string& path : all) {
+        if (resolves(path)) there.push_back(path);
+    }
+    if (there.empty()) return UsdUtilsDependencyInfo();
+    return there.size() == all.size() ? info : UsdUtilsDependencyInfo(info.GetAssetPath(), there);
+}
+
 bool writeSceneBundle(const UsdStageRefPtr& snapshot, const QString& directory, QString* error) {
     const auto fail = [error](const QString& why) {
         if (error) *error = why;
@@ -49,7 +70,7 @@ bool writeSceneBundle(const UsdStageRefPtr& snapshot, const QString& directory, 
     const std::string source = staging.filePath(QString::fromLatin1(kBundleScene)).toStdString();
     ArResolverContextBinder binder(snapshot->GetPathResolverContext());
     if (!snapshot->GetRootLayer()->Export(source)) return fail(QStringLiteral("couldn't write the scene"));
-    if (!UsdUtilsLocalizeAsset(SdfAssetPath(source), directory.toStdString())) {
+    if (!UsdUtilsLocalizeAsset(SdfAssetPath(source), directory.toStdString(), false, keepWhatResolves)) {
         return fail(QStringLiteral("couldn't gather the scene's assets"));
     }
     if (!QFileInfo::exists(QDir(directory).filePath(QString::fromLatin1(kBundleScene)))) {

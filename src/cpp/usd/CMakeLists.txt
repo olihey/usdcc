@@ -426,6 +426,8 @@ add_library(usdcc_usd_ui SHARED
     src/share/stage_sync.cpp
     include/usdcc/usd/share/live_layers.h
     src/share/live_layers.cpp
+    include/usdcc/usd/share/stage_files.h
+    src/share/stage_files.cpp
     include/usdcc/usd/share/shared_stages.h
     src/share/shared_stages.cpp
     include/usdcc/usd/share/shared_stages_section.h

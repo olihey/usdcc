@@ -23,6 +23,7 @@ namespace usdcc::usd::share {
 
 namespace {
 constexpr int IdRole = Qt::UserRole + 1;
+constexpr int TextRole = Qt::UserRole + 2;  // the row's text without what an opening is doing
 }
 
 SharedStagesSection::SharedStagesSection(SharedStages* sharedStages, QWidget* parent)
@@ -83,10 +84,8 @@ SharedStagesSection::SharedStagesSection(SharedStages* sharedStages, QWidget* pa
                 for (int i = 0; i < m_list->count(); ++i) {
                     QListWidgetItem* item = m_list->item(i);
                     if (item->data(IdRole).toString() != id) continue;
-                    QString text = item->text();
-                    text = text.left(text.indexOf(tr(" · getting"))) +
-                           tr(" · getting its files… %1%").arg(total > 0 ? int(done * 100 / total) : 0);
-                    item->setText(text);
+                    item->setText(item->data(TextRole).toString() +
+                                  tr(" · getting its files… %1%").arg(total > 0 ? int(done * 100 / total) : 0));
                 }
             });
     m_currentStage = m_shared->stageManager().currentStageChanged.connect([this](const StageRefPtr&) { updateButtons(); });
@@ -113,10 +112,12 @@ void SharedStagesSection::rebuild() {
             QString text = info.host == m_room->me().id ? tr("%1 — you share it").arg(info.name)
                                                         : tr("%1 — shared by %2").arg(info.name, info.hostName);
             if (info.host != m_room->me().id && m_shared->isOpen(m_room, info.id)) text += tr(" · open here");
-            if (m_shared->isFetching(m_room, info.id)) text += tr(" · getting its files…");
             if (info.watchers.contains(m_room->me().id)) text += tr(" · you may watch");
-            auto* item = new QListWidgetItem(text, m_list);
+            // What opening it is at (§13.4): asking the host, checking the files here, getting them.
+            const QString status = m_shared->status(m_room, info.id);
+            auto* item = new QListWidgetItem(status.isEmpty() ? text : text + QStringLiteral(" · ") + status, m_list);
             item->setData(IdRole, info.id);
+            item->setData(TextRole, text);
             item->setToolTip(info.inMemory ? tr("A stage that isn't saved to a file") : info.root);
             if (info.id == selected) m_list->setCurrentItem(item);
         }
@@ -141,8 +142,9 @@ void SharedStagesSection::updateButtons() {
     m_share->setEnabled(open && current && !m_shared->isShared(current));
     m_open->setVisible(info && !mine);
     m_open->setEnabled(open && info && !m_shared->isOpen(m_room, id) && !m_shared->isFetching(m_room, id));
-    m_end->setVisible(info && (mine || m_shared->isOpen(m_room, id)));
-    m_end->setText(mine ? tr("Stop Sharing…") : tr("Leave…"));
+    const bool opening = info && m_shared->isFetching(m_room, id);
+    m_end->setVisible(info && (mine || opening || m_shared->isOpen(m_room, id)));
+    m_end->setText(mine ? tr("Stop Sharing…") : (opening ? tr("Cancel") : tr("Leave…")));
     m_editors->setVisible(mine);
     m_follow->setVisible(info && m_shared->stageOf(m_room, id) != nullptr);
 }
@@ -194,6 +196,10 @@ void SharedStagesSection::leaveOrStopSelected() {
     const QString id = selectedId();
     const std::optional<SharedStageInfo> info = m_room ? m_shared->info(m_room, id) : std::nullopt;
     if (!info) return;
+    if (m_shared->isFetching(m_room, id)) {
+        m_shared->cancelOpening(m_room, id);  // on its way here: nothing to leave yet
+        return;
+    }
     if (info->host != m_room->me().id) {
         QMessageBox box(QMessageBox::Question, tr("Leave Shared Stage"),
                         tr("Stop taking part in %1? Your copy of the shared edits can stay in the stage's session "

@@ -10,6 +10,7 @@
 #include "usdcc/core/export.h"
 
 #include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usdUtils/userProcessingFunc.h>
 
 #include <QJsonObject>
 #include <QString>
@@ -26,6 +27,12 @@ namespace usdcc::render {
 // with why in `error`, when it can't.
 USDCC_RENDER_API bool writeSceneBundle(const PXR_NS::UsdStageRefPtr& snapshot, const QString& directory, QString* error);
 inline constexpr const char* kBundleScene = "scene.usdc";
+
+// For UsdUtilsLocalizeAsset: leaves out a dependency that doesn't resolve, so that a texture
+// missing here costs that texture and not the whole bundle (OpenUSD fails the bundle when one
+// asset can't be copied). A UDIM set or a clip template keeps the files that are there.
+USDCC_RENDER_API PXR_NS::UsdUtilsDependencyInfo keepWhatResolves(const PXR_NS::SdfLayerHandle& layer,
+                                                               const PXR_NS::UsdUtilsDependencyInfo& info);
 
 // The stage as a peer opens it in shared delivery.
 struct USDCC_RENDER_API SharedScene {

@@ -1,6 +1,8 @@
 #include "usdcc/usd/share/shared_stages.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/settings.h"
+#include "usdcc/core/toast.h"
 #include "usdcc/peers/channel.h"
 #include "usdcc/peers/peers.h"
 #include "usdcc/peers/room.h"
@@ -8,29 +10,48 @@
 #include "usdcc/peers/transfer.h"
 #include "usdcc/ui/peers_controller.h"
 #include "usdcc/usd/asset_servers.h"
+#include "usdcc/usd/properties/property_editor.h"
 #include "usdcc/usd/share/live_layers.h"
 #include "usdcc/usd/share/presence.h"
 #include "usdcc/usd/share/stage_sync.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
 
+#include <pxr/base/vt/dictionary.h>
+#include <pxr/usd/ar/notice.h>
+#include <pxr/usd/ar/packageUtils.h>
+#include <pxr/usd/ar/resolver.h>
 #include <pxr/usd/ar/resolverContextBinder.h>
+#include <pxr/usd/sdf/assetPath.h>
+#include <pxr/usd/sdf/fileFormat.h>
 #include <pxr/usd/sdf/layerUtils.h>
+#include <pxr/usd/sdf/listOp.h>
+#include <pxr/usd/sdf/payload.h>
+#include <pxr/usd/sdf/reference.h>
+#include <pxr/usd/sdf/schema.h>
+#include <pxr/usd/sdf/types.h>
 #include <pxr/usd/usd/stage.h>
-#include <pxr/usd/usdUtils/localizeAsset.h>
+#include <pxr/usd/usdUtils/dependencies.h>
 #include <pxr/usd/usdUtils/stitch.h>
 
+#include <QApplication>
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QStandardPaths>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QMessageBox>
+#include <QSet>
+#include <QThreadPool>
 #include <QTimer>
 #include <QUuid>
 
 #include <algorithm>
+#include <set>
 
 using namespace PXR_NS;
 using usdcc::peers::Channel;
@@ -50,6 +71,7 @@ namespace usdcc::usd::share {
 namespace {
 
 constexpr auto kLog = "usdcc.share";
+constexpr int kListAnswerMs = 15000;  // a host answers `list` at once, if only to say it is hashing
 SharedStages* s_instance = nullptr;
 
 QString qs(const std::string& s) { return QString::fromStdString(s); }
@@ -58,19 +80,52 @@ QString channelName(const QString& id, const char* suffix = "") {
     return QStringLiteral("stage/") + id + QLatin1String(suffix);
 }
 
-// The layers a joiner needs, below the live layer: the root first, then the rest of
-// what the stage uses that is a file.
-QList<SharedStageInfo::Layer> stageLayers(const UsdStageRefPtr& stage, const SdfLayerHandle& live) {
-    QList<SharedStageInfo::Layer> layers;
-    const SdfLayerHandle root = stage->GetRootLayer();
-    if (!root->IsAnonymous()) layers.append({qs(root->GetIdentifier()), layerFileDigest(root)});
-    for (const SdfLayerHandle& layer : stage->GetUsedLayers(false)) {
-        if (!layer || layer == root || layer == live || layer->IsAnonymous() || layer == stage->GetSessionLayer()) {
-            continue;
+QString bytesText(qint64 bytes) {
+    const double mb = double(bytes) / (1024.0 * 1024.0);
+    if (mb >= 1024) return QStringLiteral("%1 GB").arg(mb / 1024.0, 0, 'f', 1);
+    if (mb >= 1) return QStringLiteral("%1 MB").arg(mb, 0, 'f', mb < 10 ? 1 : 0);
+    return QStringLiteral("%1 KB").arg(std::max<qint64>(1, bytes / 1024));
+}
+
+// The first `limit` of `lines`, one a line.
+QString firstFew(const QStringList& lines, int limit) {
+    QStringList shown = lines.mid(0, limit);
+    if (lines.size() > limit) shown << QStringLiteral("…");
+    return shown.join(QLatin1Char('\n'));
+}
+
+// `path` below `folder`, with `/`; empty when it isn't.
+QString below(const QString& folder, const QString& path) {
+    if (folder.isEmpty() || !path.startsWith(folder + QLatin1Char('/'))) return {};
+    return path.mid(folder.size() + 1);
+}
+
+// Every asset path a value holds: an asset or an array of them, a list of references
+// or payloads, a sublayer list, and what a dictionary or a set of time samples holds.
+void collectAssetPaths(const VtValue& value, const TfToken& field, std::set<std::string>& paths) {
+    if (value.IsHolding<SdfAssetPath>()) {
+        paths.insert(value.UncheckedGet<SdfAssetPath>().GetAssetPath());
+    } else if (value.IsHolding<VtArray<SdfAssetPath>>()) {
+        for (const SdfAssetPath& path : value.UncheckedGet<VtArray<SdfAssetPath>>()) paths.insert(path.GetAssetPath());
+    } else if (value.IsHolding<SdfReferenceListOp>()) {
+        const SdfReferenceListOp& op = value.UncheckedGet<SdfReferenceListOp>();
+        for (const auto* items : {&op.GetExplicitItems(), &op.GetAddedItems(), &op.GetPrependedItems(),
+                                  &op.GetAppendedItems(), &op.GetDeletedItems(), &op.GetOrderedItems()}) {
+            for (const SdfReference& reference : *items) paths.insert(reference.GetAssetPath());
         }
-        layers.append({qs(layer->GetIdentifier()), layerFileDigest(layer)});
+    } else if (value.IsHolding<SdfPayloadListOp>()) {
+        const SdfPayloadListOp& op = value.UncheckedGet<SdfPayloadListOp>();
+        for (const auto* items : {&op.GetExplicitItems(), &op.GetAddedItems(), &op.GetPrependedItems(),
+                                  &op.GetAppendedItems(), &op.GetDeletedItems(), &op.GetOrderedItems()}) {
+            for (const SdfPayload& payload : *items) paths.insert(payload.GetAssetPath());
+        }
+    } else if (value.IsHolding<std::vector<std::string>>() && field == SdfFieldKeys->SubLayers) {
+        for (const std::string& path : value.UncheckedGet<std::vector<std::string>>()) paths.insert(path);
+    } else if (value.IsHolding<VtDictionary>()) {
+        for (const auto& [key, held] : value.UncheckedGet<VtDictionary>()) collectAssetPaths(held, field, paths);
+    } else if (value.IsHolding<SdfTimeSampleMap>()) {
+        for (const auto& [time, held] : value.UncheckedGet<SdfTimeSampleMap>()) collectAssetPaths(held, field, paths);
     }
-    return layers;
 }
 
 // The host's asset environment, when it's known here; empty (the default) otherwise
@@ -105,15 +160,10 @@ int subLayerIndex(const SdfLayerHandle& parent, const SdfLayerHandle& layer) {
 // SharedStageInfo
 
 QJsonObject SharedStageInfo::toJson() const {
-    QJsonArray layerArray;
-    for (const Layer& layer : layers) {
-        layerArray.append(QJsonObject{{QStringLiteral("id"), layer.identifier}, {QStringLiteral("digest"), layer.digest}});
-    }
     QJsonObject json{{QStringLiteral("name"), name},
                      {QStringLiteral("root"), root},
                      {QStringLiteral("host"), host},
                      {QStringLiteral("hostName"), hostName},
-                     {QStringLiteral("layers"), layerArray},
                      {QStringLiteral("watchers"), QJsonArray::fromStringList(watchers)}};
     if (!assetEnvironment.isEmpty()) json.insert(QStringLiteral("assetEnvironment"), assetEnvironment);
     if (inMemory) {
@@ -133,26 +183,8 @@ SharedStageInfo SharedStageInfo::fromJson(const QString& id, const QJsonObject& 
     info.assetEnvironment = json.value(QLatin1String("assetEnvironment")).toString();
     info.inMemory = json.value(QLatin1String("inMemory")).toBool();
     info.rootText = json.value(QLatin1String("rootText")).toString();
-    for (const QJsonValue& value : json.value(QLatin1String("layers")).toArray()) {
-        const QJsonObject layer = value.toObject();
-        info.layers.append({layer.value(QLatin1String("id")).toString(), layer.value(QLatin1String("digest")).toString()});
-    }
     for (const QJsonValue& value : json.value(QLatin1String("watchers")).toArray()) info.watchers << value.toString();
     return info;
-}
-
-QString layerFileDigest(const SdfLayerHandle& layer) {
-    QCryptographicHash hash(QCryptographicHash::Sha256);
-    const std::string realPath = layer->GetRealPath();
-    QFile file(qs(realPath));
-    if (!realPath.empty() && file.open(QIODevice::ReadOnly)) {
-        hash.addData(&file);
-    } else {
-        std::string text;
-        layer->ExportToString(&text);
-        hash.addData(QByteArray::fromStdString(text));
-    }
-    return QString::fromLatin1(hash.result().toHex());
 }
 
 // ---------------------------------------------------------------------------------
@@ -176,14 +208,66 @@ struct SharedStages::Session {
     std::vector<QMetaObject::Connection> connections;
     usdcc::core::Signal<>::Connection editTarget;
     bool fixingTarget = false;
+
+    // The stage's files (§13).
+    StageFileList files;             // what the stage needs: the host's list
+    FilesHere here;                  // where the list's files are on this machine; invalid for a pack
+    QString rootFolder;              // the root layer's folder here; empty when it isn't a file on disk
+    QString copyFolder;              // a member's: its copy, when the stage is open from it
+    // The host's.
+    bool filesReady = false;         // the list has its hashes
+    QList<PeerId> listAskers;        // waiting for that
+    QSet<PeerId> allowed;            // who may have the files
+    QHash<PeerId, FilesRequest> requests;  // waiting for the user's answer
+    QString packFolder;              // the stage, packed, once someone needed that
+    std::optional<TransferManifest> pack;
+    bool packing = false;
+    QList<PeerId> packAskers;
+    // Files referenced while sharing (§13.7).
+    bool fixingPaths = false;
+    QHash<QString, QString> brought;  // a file from elsewhere -> its copy in the share's folder
+    QSet<QString> announced;          // files this peer added to the list, or sent to the host
+    QStringList addedHere;            // the host's: what came into the share's folder in this share
+    bool shareFolderWasThere = false;
+    QSet<QString> asked;              // a member's: files asked of the host, not here yet
 };
 
-struct SharedStages::Fetch {
+struct SharedStages::FilesRequest {
+    QStringList need;  // `rel`s
+    bool all = false;  // every file of the list
+    bool pack = false; // the stage, packed
+};
+
+struct SharedStages::Opening {
     QPointer<Room> room;
     SharedStageInfo info;
     std::unique_ptr<TransferInbox> inbox;
     std::vector<QMetaObject::Connection> connections;
+    QString status;
+    bool takeFiles = false;          // requestFiles(): the host's files, whatever is here
+    bool answered = false;           // the host said something about its list
+    std::vector<QByteArray> listParts;
+    std::optional<StageFileList> list;
+    FilesHere here;                  // where the stage is on this machine, once known
+    bool checked = false;
+    StageFileCheck check;
+    QString copyFolder;
+    bool waitingForPack = false;
 };
+
+template <typename Work, typename Done>
+void SharedStages::inBackground(Work work, Done done) {
+    QPointer<SharedStages> self = this;
+    QThreadPool::globalInstance()->start([self, work = std::move(work), done = std::move(done)]() mutable {
+        auto result = std::make_shared<decltype(work())>(work());
+        QMetaObject::invokeMethod(
+            qApp,
+            [self, done, result]() mutable {
+                if (self) done(std::move(*result));
+            },
+            Qt::QueuedConnection);
+    });
+}
 
 struct SharedStages::RoomLink {
     QPointer<Room> room;
@@ -194,6 +278,11 @@ struct SharedStages::RoomLink {
 SharedStages::SharedStages(usdcc::ui::PeersController* peers, StageManager& stages, UndoManager& undo, Hooks hooks,
                            QObject* parent)
     : QObject(parent), m_peers(peers), m_stages(stages), m_undo(undo), m_hooks(std::move(hooks)) {
+    m_hashes = std::make_shared<FileHashes>(QDir(folder()).filePath(QStringLiteral("hashes.json")));
+    // What an earlier run left: packs are made anew for each share, and a copy nobody
+    // opened for a month goes (§13.5).
+    QDir(QDir(folder()).filePath(QStringLiteral("packed"))).removeRecursively();
+    trimCopies(folder(), usdcc::core::Settings::instance().get<int>(kKeepCopiesKey, 30));
     if (peers) {
         for (Room* room : peers->peers()->rooms(RoomType::Chat)) addRoom(room);
         connect(peers->peers(), &usdcc::peers::Peers::roomAdded, this, [this](Room* room) {
@@ -218,6 +307,13 @@ SharedStages::SharedStages(usdcc::ui::PeersController* peers, StageManager& stag
             end(s, false);
         }
     });
+    // A pack is only good while the stage opened from it is open.
+    m_stagePackClosed = m_stages.stageClosed.connect([this](const StageRefPtr& stage) {
+        const auto pack = m_openedPacks.find(stage.get());
+        if (pack == m_openedPacks.end()) return;
+        QDir(pack->second).removeRecursively();
+        m_openedPacks.erase(pack);
+    });
 }
 
 SharedStages::~SharedStages() {
@@ -226,6 +322,84 @@ SharedStages::~SharedStages() {
 }
 
 SharedStages* SharedStages::instance() { return s_instance; }
+
+namespace {
+
+// Settings > Peers > Clear Copies: asks with what they take, then clears them away from the UI.
+void clearCopiesAsked() {
+    SharedStages* shared = SharedStages::instance();
+    if (!shared) return;
+    QWidget* parent = QApplication::activeWindow();
+    const QString folder = shared->folder();
+    const CopiesSize size = sizeOfCopies(folder);
+    if (size.copies == 0) {
+        QMessageBox::information(parent, SharedStages::tr("Clear Copies"),
+                                 SharedStages::tr("You keep no copies of others' shared stages."));
+        return;
+    }
+    const QString question =
+        SharedStages::tr("Remove the copies of %n stage(s) others shared with you, from %2? It frees %1.\n\n"
+                         "A copy a stage is open from stays. The next time such a stage is shared, all of its "
+                         "files are sent again.",
+                         nullptr, size.copies)
+            .arg(bytesText(size.bytes), QDir::toNativeSeparators(QDir(folder).filePath(QStringLiteral("from"))));
+    if (QMessageBox::question(parent, SharedStages::tr("Clear Copies"), question, QMessageBox::Yes | QMessageBox::Cancel,
+                              QMessageBox::Cancel) != QMessageBox::Yes) {
+        return;
+    }
+    const QStringList inUse = shared->copiesInUse();
+    QThreadPool::globalInstance()->start([folder, inUse]() {
+        const ClearedCopies cleared = clearCopies(folder, inUse);
+        QMetaObject::invokeMethod(
+            qApp,
+            [cleared]() {
+                const usdcc::core::ToastRequest toast{.kind = usdcc::core::ToastKind::Success, .title = "Copies cleared"};
+                QString message = SharedStages::tr("Removed %n copy(ies) (%1).", nullptr, cleared.copies).arg(bytesText(cleared.bytes));
+                if (cleared.kept) {
+                    message += QLatin1Char(' ') + SharedStages::tr("%n in use stay(s).", nullptr, cleared.kept);
+                }
+                USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Info, kLog, toast, "{}", message.toStdString());
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+}  // namespace
+
+void SharedStages::defineSettings() {
+    auto& settings = usdcc::core::Settings::instance();
+    using usdcc::core::SettingType;
+    settings.define({.key = kKeepCopiesKey,
+                     .category = "Peers",
+                     .group = "Shared stages",
+                     .label = "Keep unused copies for (days)",
+                     .description = "When you take the files of a stage someone shares, they are kept, so that the "
+                                    "next time it is shared only what changed is sent. A copy not opened for this "
+                                    "long is removed when usdcc starts.",
+                     .type = SettingType::Int,
+                     .defaultValue = 30,
+                     .minimum = 1,
+                     .maximum = 3650});
+    settings.define({.key = kClearCopiesKey,
+                     .category = "Peers",
+                     .group = "Shared stages",
+                     .label = "Copies of others' stages",
+                     .description = "Removes them all, but none a stage is open from. Asks first, and says how much "
+                                    "they take.",
+                     .type = SettingType::Action,
+                     .defaultValue = std::string("Clear Copies…"),
+                     .action = clearCopiesAsked});
+}
+
+QStringList SharedStages::copiesInUse() const {
+    QStringList inUse;
+    for (const auto& s : m_sessions) {
+        if (!s->copyFolder.isEmpty()) inUse << s->copyFolder;
+    }
+    for (const auto& [stage, pack] : m_openedPacks) inUse << pack;  // under its copy's incoming/
+    for (const auto& o : m_openings) inUse << o->copyFolder;
+    return inUse;
+}
 void SharedStages::setInstance(SharedStages* sharedStages) { s_instance = sharedStages; }
 
 void SharedStages::addRoom(Room* room) {
@@ -253,6 +427,12 @@ void SharedStages::addRoom(Room* room) {
                            tr("%1 left the room. Your copy of the shared edits stays in the stage's session layer.")
                                .arg(peer.name));
         }
+        // And a stage on its way here has nobody to come from.
+        std::vector<Opening*> waiting;
+        for (const auto& o : m_openings) {
+            if (o->room == room && o->info.host == peer.id) waiting.push_back(o.get());
+        }
+        for (Opening* o : waiting) failOpening(o, tr("%1 left the room").arg(peer.name));
     }));
     link->connections.push_back(connect(room, &Room::peerJoined, this, [this, room](const Peer&) {
         for (const auto& s : m_sessions) {
@@ -271,12 +451,12 @@ void SharedStages::removeRoom(Room* room) {
     const auto it = m_rooms.find(room);
     if (it == m_rooms.end()) return;
     endSessionsOf(room, tr("The room closed"));
-    for (auto f = m_fetches.begin(); f != m_fetches.end();) {
-        if ((*f)->room == room || !(*f)->room) {
-            for (const QMetaObject::Connection& c : (*f)->connections) disconnect(c);
-            f = m_fetches.erase(f);
+    for (auto o = m_openings.begin(); o != m_openings.end();) {
+        if ((*o)->room == room || !(*o)->room) {
+            for (const QMetaObject::Connection& c : (*o)->connections) disconnect(c);
+            o = m_openings.erase(o);
         } else {
-            ++f;
+            ++o;
         }
     }
     for (const QMetaObject::Connection& c : it->second->connections) disconnect(c);
@@ -410,10 +590,26 @@ bool SharedStages::share(Room* room, const StageRefPtr& stage, QString* error) {
         info.rootText = qs(text);
         info.name = tr("Untitled stage");
     }
-    info.layers = stageLayers(usdStage, {});
     if (QJsonDocument(info.toJson()).toJson(QJsonDocument::Compact).size() > StateMap::kMaxValueBytes) {
-        return fail(info.inMemory ? tr("The stage is too large to share from memory: save it to a file first")
-                                  : tr("The stage uses too many layers to share"));
+        return fail(tr("The stage is too large to share from memory: save it to a file first"));
+    }
+    // What it needs (§13.3), and with that what sharing it lets the others have (§13.8).
+    StageFileList files;
+    if (!info.inMemory) {
+        files = listStageFiles(usdStage);
+        const QStringList outside = files.outsideRootFolder();
+        const QStringList missing = files.missing();
+        USDCC_LOG_INFO(kLog, "{} uses {} files ({}){}", info.name.toStdString(), files.fileCount(),
+                       bytesText(files.fileBytes()).toStdString(),
+                       files.whyPacked.isEmpty() ? std::string() : ", sent packed: " + files.whyPacked.toStdString());
+        if ((!outside.isEmpty() || !missing.isEmpty()) && m_hooks.ask) {
+            QString text = tr("%1 uses %n file(s) (%2). Someone in the room who lacks them can ask you for them.", nullptr,
+                              files.fileCount())
+                               .arg(info.name, bytesText(files.fileBytes()));
+            if (!outside.isEmpty()) text += tr("\n\nOutside its folder:\n%1").arg(firstFew(outside, 8));
+            if (!missing.isEmpty()) text += tr("\n\nNot found here, and left out:\n%1").arg(firstFew(missing, 8));
+            if (m_hooks.ask(tr("Share Stage"), text, {tr("Share"), tr("Cancel")}) != 0) return fail({});
+        }
     }
 
     // Edits kept from an earlier share of this stage (§9).
@@ -430,115 +626,82 @@ bool SharedStages::share(Room* room, const StageRefPtr& stage, QString* error) {
         }
     }
 
-    if (!start(room, info, stage, true, kept)) return fail(tr("Couldn't make the stage's live layer"));
+    Session* s = start(room, info, stage, true, kept);
+    if (!s) return fail(tr("Couldn't make the stage's live layer"));
+    s->files = files;
+    s->here.base = files.base;
+    s->shareFolderWasThere = !files.root.isEmpty() && QFileInfo::exists(pathOf(s, files.shareFolder()));
+    if (files.fileCount() > 0) {
+        hashFiles(s);
+    } else {
+        s->filesReady = true;
+    }
     m_rooms[room]->stages->set(info.id, info.toJson());
     USDCC_LOG_INFO(kLog, "Sharing {} in {}", info.name.toStdString(), room->name().toStdString());
     Q_EMIT changed(room);
     return true;
 }
 
-StageRefPtr SharedStages::findOrOpenStage(const SharedStageInfo& info, QString* error, bool* fetch) {
-    // The layers are looked up in it too.
+QString SharedStages::folder() const {
+    return m_hooks.folder.isEmpty()
+               ? QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath(QStringLiteral("shared"))
+               : m_hooks.folder;
+}
+
+QString SharedStages::copyFolderFor(Room* room, const SharedStageInfo& info) const {
+    // By what outlasts the room and the share: who the host is, and where its stage is.
+    const Peer host = room ? room->peer(info.host) : Peer();
+    const QString who = host.fingerprint.isEmpty() ? info.host : host.fingerprint;
+    const QByteArray key =
+        QCryptographicHash::hash((who + QLatin1Char('\n') + info.root).toUtf8(), QCryptographicHash::Sha256).toHex().left(16);
+    return QDir(folder()).filePath(QStringLiteral("from/") + QString::fromLatin1(key));
+}
+
+SharedStages::Opening* SharedStages::opening(Room* room, const QString& id) const {
+    for (const auto& o : m_openings) {
+        if (o->room == room && o->info.id == id) return o.get();
+    }
+    return nullptr;
+}
+
+bool SharedStages::isFetching(Room* room, const QString& id) const { return opening(room, id) != nullptr; }
+
+QString SharedStages::status(Room* room, const QString& id) const {
+    const Opening* o = opening(room, id);
+    return o ? o->status : QString();
+}
+
+std::optional<StageFileList> SharedStages::files(Room* room, const QString& id) const {
+    const Session* s = session(room, id);
+    if (!s || (s->host && !s->filesReady)) return std::nullopt;
+    return s->files;
+}
+
+void SharedStages::setStatus(Opening* o, const QString& status) {
+    o->status = status;
+    if (o->room) Q_EMIT changed(o->room);
+}
+
+StageRefPtr SharedStages::openInMemory(const SharedStageInfo& info, QString* error) {
     const std::string environment = environmentFor(info);
-    const ArResolverContextBinder binder(stageResolverContext(info.root.toStdString(), environment));
-    if (info.inMemory) {
-        StageRefPtr stage = m_stages.adoptStage(
-            UsdStage::CreateInMemory("tmp.usda", stageResolverContext(std::string(), environment)));
-        if (stage && !stage->usdStage()->GetRootLayer()->ImportFromString(info.rootText.toStdString())) {
-            m_stages.closeStage(stage);
-            if (error) *error = tr("Couldn't read the shared stage's root layer");
-            return {};
-        }
-        return stage;
-    }
-    const std::string rootId = info.root.toStdString();
-    // Already open here.
-    for (const StageRefPtr& stage : m_stages.stages()) {
-        if (stage->usdStage()->GetRootLayer()->GetIdentifier() == rootId) return stage;
-    }
-
-    QString rootPath = info.root;
-    SdfLayerRefPtr root = SdfLayer::FindOrOpen(rootId);
-    if (!root) {
-        // Not at the host's path: the user says where it is here (§3).
-        const QString hostFile = QFileInfo(info.root).fileName();
-        const int answer =
-            m_hooks.ask ? m_hooks.ask(tr("Open Shared Stage"),
-                                      tr("%1 shares %2, which is at\n%3\non the host's machine but not here.\n\n"
-                                         "%1 can send you its files, or you can locate them on this machine.")
-                                          .arg(info.hostName, info.name, info.root),
-                                      {tr("Ask %1 for the Files").arg(info.hostName), tr("Locate…"), tr("Cancel")})
-                        : -1;
-        if (answer == 0 && fetch) {
-            *fetch = true;
-            if (error) error->clear();
-            return {};
-        }
-        if (answer != 1 || !m_hooks.locate) {
-            if (error) error->clear();
-            return {};
-        }
-        rootPath = m_hooks.locate(tr("Locate %1").arg(hostFile), info.root);
-        if (rootPath.isEmpty()) {
-            if (error) error->clear();
-            return {};
-        }
-        root = SdfLayer::FindOrOpen(rootPath.toStdString());
-        if (!root) {
-            if (error) *error = tr("Couldn't open %1").arg(rootPath);
-            return {};
-        }
-    }
-
-    // Are the files the host's? The root by its digest; the others by their path, or
-    // their path relative to the root's folder when the root was elsewhere.
-    QStringList differences;
-    const QDir hostRootDir = QFileInfo(info.root).dir();
-    const QDir rootDir = QFileInfo(qs(root->GetRealPath())).dir();
-    for (int i = 0; i < info.layers.size(); ++i) {
-        const SharedStageInfo::Layer& layer = info.layers[i];
-        SdfLayerRefPtr here;
-        if (i == 0) {
-            here = root;
-        } else {
-            here = SdfLayer::FindOrOpen(layer.identifier.toStdString());
-            if (!here && rootPath != info.root) {
-                const QString relative = hostRootDir.relativeFilePath(layer.identifier);
-                here = SdfLayer::FindOrOpen(rootDir.filePath(relative).toStdString());
-            }
-        }
-        const QString name = QFileInfo(layer.identifier).fileName();
-        if (!here) {
-            differences << tr("%1 isn't here").arg(name);
-        } else if (layerFileDigest(here) != layer.digest) {
-            differences << tr("%1 is different").arg(name);
-        }
-        if (differences.size() > 12) {
-            differences << tr("…");
-            break;
-        }
-    }
-    if (!differences.isEmpty()) {
-        const int answer =
-            m_hooks.ask ? m_hooks.ask(tr("Open Shared Stage"),
-                                      tr("Your files of %1 aren't all the host's:\n\n%2\n\nWhat you see may differ from "
-                                         "what the others see, though the shared edits stay the same.")
-                                          .arg(info.name, differences.join(QLatin1Char('\n'))),
-                                      {tr("Open Anyway"), tr("Cancel")})
-                        : 0;
-        if (answer != 0) {
-            if (error) error->clear();
-            return {};
-        }
-    }
     StageRefPtr stage =
-        m_stages.adoptStage(StageManager::loadUsdStage(rootPath.toStdString(), nullptr, UsdStage::LoadAll, environment));
-    if (!stage && error) *error = tr("Couldn't open %1").arg(rootPath);
+        m_stages.adoptStage(UsdStage::CreateInMemory("tmp.usda", stageResolverContext(std::string(), environment)));
+    if (stage && !stage->usdStage()->GetRootLayer()->ImportFromString(info.rootText.toStdString())) {
+        m_stages.closeStage(stage);
+        if (error) *error = tr("Couldn't read the shared stage's root layer");
+        return {};
+    }
     return stage;
 }
 
-bool SharedStages::open(Room* room, const QString& id, QString* error) {
-    if (session(room, id)) return true;
+bool SharedStages::open(Room* room, const QString& id, QString* error) { return beginOpening(room, id, false, error); }
+
+bool SharedStages::requestFiles(Room* room, const QString& id, QString* error) {
+    return beginOpening(room, id, true, error);
+}
+
+bool SharedStages::beginOpening(Room* room, const QString& id, bool takeFiles, QString* error) {
+    if (session(room, id) || opening(room, id)) return true;
     const std::optional<SharedStageInfo> found = info(room, id);
     if (!found) {
         if (error) *error = tr("That stage is no longer shared");
@@ -548,22 +711,318 @@ bool SharedStages::open(Room* room, const QString& id, QString* error) {
         if (error) *error = tr("You share it");
         return false;
     }
-    bool fetch = false;
-    StageRefPtr stage = findOrOpenStage(*found, error, &fetch);
-    if (fetch) return requestFiles(room, id, error);
-    if (!stage) return false;
-    if (isShared(stage)) {
-        if (error) *error = tr("That stage takes part in another share already");
-        return false;
+    if (found->inMemory) {
+        // No files: the root layer's text is all there is of it (§3).
+        StageRefPtr stage = openInMemory(*found, error);
+        if (!stage) return false;
+        if (!start(room, *found, stage, false)) {
+            if (error) *error = tr("Couldn't make the stage's live layer");
+            return false;
+        }
+        m_stages.setCurrentStage(stage);
+        Q_EMIT changed(room);
+        return true;
     }
-    if (!start(room, *found, stage, false)) {
-        if (error) *error = tr("Couldn't make the stage's live layer");
-        return false;
-    }
-    m_stages.setCurrentStage(stage);
-    warnOtherEnvironment(*found, stage);
-    Q_EMIT changed(room);
+
+    // What the stage needs is the host's to say (§13.3); the rest follows its answer.
+    auto o = std::make_unique<Opening>();
+    o->room = room;
+    o->info = *found;
+    o->takeFiles = takeFiles;
+    o->copyFolder = copyFolderFor(room, *found);
+    usdcc::peers::TransferInboxOptions options;
+    options.directory = QDir(o->copyFolder).filePath(QStringLiteral("incoming"));
+    const PeerId hostId = found->host;
+    options.accept = [hostId](const Peer& from, const TransferManifest&) { return from.id == hostId; };
+    o->inbox = std::make_unique<TransferInbox>(room, channelName(id, "/files"), options);
+    Opening* raw = o.get();
+    o->connections.push_back(connect(o->inbox.get(), &TransferInbox::started, this, [this, raw](Transfer* t) {
+        setStatus(raw, tr("getting its files…"));
+        connect(t, &Transfer::progress, this, [this, raw](qint64 done, qint64 total) {
+            if (raw->room) Q_EMIT filesProgress(raw->room, raw->info.id, done, total);
+        });
+    }));
+    o->connections.push_back(connect(o->inbox.get(), &TransferInbox::received, this,
+                                     [this, raw](Transfer* t) { onOpeningFiles(raw, t); }));
+    Channel* channel = room->channel(channelName(id), Delivery::Ordered);
+    o->connections.push_back(
+        connect(channel, &Channel::received, this, [this, raw](const Message& m) { onOpeningMessage(raw, m); }));
+    m_openings.push_back(std::move(o));
+    setStatus(raw, tr("asking %1 what it needs…").arg(found->hostName));
+    room->channel(channelName(id, "/ask"), Delivery::Direct)->send(QStringLiteral("list"));
+    // A host that says nothing at all doesn't know the question: a usdcc from before §13.
+    const QPointer<Room> asked = room;
+    QTimer::singleShot(kListAnswerMs, this, [this, asked, id] {
+        Opening* o = opening(asked, id);
+        if (o && !o->answered) {
+            failOpening(o, tr("%1 didn't say what the stage needs. Its usdcc may be older than this one.").arg(o->info.hostName));
+        }
+    });
     return true;
+}
+
+void SharedStages::cancelOpening(Room* room, const QString& id) {
+    if (Opening* o = opening(room, id)) cancelOpening(o);
+}
+
+void SharedStages::cancelOpening(Opening* o) {
+    const auto it = std::find_if(m_openings.begin(), m_openings.end(), [o](const auto& p) { return p.get() == o; });
+    if (it == m_openings.end()) return;
+    Room* room = o->room;
+    for (const QMetaObject::Connection& c : o->connections) disconnect(c);
+    m_openings.erase(it);
+    if (room) Q_EMIT changed(room);
+}
+
+void SharedStages::failOpening(Opening* o, const QString& why) {
+    const QString name = o->info.name;
+    USDCC_LOG_WARNING(kLog, "Couldn't open {}: {}", name.toStdString(), why.toStdString());
+    cancelOpening(o);
+    if (m_hooks.notify) m_hooks.notify(tr("Couldn't open %1").arg(name), why, {});
+}
+
+void SharedStages::onOpeningMessage(Opening* o, const Message& m) {
+    if (m.from != o->info.host || m.to.isEmpty()) return;  // the host's answers to this member
+    if (m.type == QLatin1String("files-failed")) {
+        failOpening(o, m.body.value(QLatin1String("error")).toString());
+        return;
+    }
+    if (m.type == QLatin1String("files-preparing")) {
+        o->answered = true;
+        setStatus(o, tr("%1 is preparing its files…").arg(o->info.hostName));
+        return;
+    }
+    if (m.type != QLatin1String("files-list") || o->list) return;
+    o->answered = true;
+    const int part = m.body.value(QLatin1String("part")).toInt();
+    const int parts = m.body.value(QLatin1String("parts")).toInt(1);
+    if (part != int(o->listParts.size())) {
+        failOpening(o, tr("The list of its files arrived out of order"));
+        return;
+    }
+    o->listParts.push_back(m.bytes);
+    if (part + 1 < parts) return;
+    QByteArray bytes;
+    for (const QByteArray& chunk : o->listParts) bytes += chunk;
+    o->listParts.clear();
+    QString error;
+    o->list = StageFileList::fromBytes(bytes, &error);
+    if (!o->list) {
+        failOpening(o, error);
+        return;
+    }
+    // requestFiles(): the host's files, whatever is on this machine.
+    if (o->takeFiles && !o->list->root.isEmpty()) return getFiles(o);
+    // Is the stage on this machine, where the host has it?
+    SdfLayerRefPtr root;
+    {
+        const ArResolverContextBinder binder(stageResolverContext(o->info.root.toStdString(), environmentFor(o->info)));
+        root = SdfLayer::FindOrOpen(o->info.root.toStdString());
+    }
+    if (o->list->root.isEmpty()) {
+        // On a server: there is nothing to send, only to resolve.
+        if (!root) {
+            failOpening(o, tr("%1 doesn't open on this machine").arg(o->info.root));
+            return;
+        }
+        checkOpening(o);
+    } else if (root && !root->GetRealPath().empty()) {
+        o->here = FilesHere::fromRoot(*o->list, qs(root->GetRealPath()));
+        checkOpening(o);
+    } else {
+        decideOpening(o);
+    }
+}
+
+void SharedStages::checkOpening(Opening* o) {
+    setStatus(o, tr("checking your files…"));
+    const QPointer<Room> room = o->room;
+    const QString id = o->info.id;
+    const StageFileList list = *o->list;
+    const FilesHere here = o->here;
+    const std::shared_ptr<FileHashes> hashes = m_hashes;
+    const std::string environment = environmentFor(o->info);
+    const std::string rootIdentifier =
+        (list.root.isEmpty() ? o->info.root : here.path(list, list.root)).toStdString();
+    inBackground([list, here, hashes, rootIdentifier,
+                  environment] { return checkStageFiles(list, here, *hashes, rootIdentifier, environment); },
+                 [this, room, id](StageFileCheck check) {
+                     Opening* o = opening(room, id);
+                     if (!o || !o->list) return;
+                     o->check = std::move(check);
+                     o->checked = true;
+                     if (!o->check.ok()) return decideOpening(o);
+                     const StageFileList& list = *o->list;
+                     finishOpening(o, list.root.isEmpty() ? o->info.root : o->here.path(list, list.root), o->here, {}, {});
+                 });
+}
+
+void SharedStages::decideOpening(Opening* o) {
+    const StageFileList& list = *o->list;
+    const bool rootHere = list.root.isEmpty() || o->here.isValid();
+    const bool lacksFiles = !rootHere || !o->check.missing.isEmpty() || !o->check.different.isEmpty();
+
+    enum Choice { Get, OpenAnyway, Locate, Cancel };
+    QList<Choice> choices;
+    QStringList buttons;
+    QString text;
+    const QString host = o->info.hostName;
+    if (!rootHere) {
+        text = tr("%1 shares %2, which is at\n%3\non the host's machine but not here.\n\n"
+                  "It uses %n file(s) (%4). %1 can send them, or you can locate the stage on this machine.", nullptr,
+                  list.fileCount())
+                   .arg(host, o->info.name, o->info.root, bytesText(list.fileBytes()));
+        choices = {Get, Locate, Cancel};
+        buttons = {tr("Get Them from %1").arg(host), tr("Locate…"), tr("Cancel")};
+    } else {
+        QStringList what;
+        if (!o->check.missing.isEmpty()) what << tr("%n file(s) aren't here", nullptr, int(o->check.missing.size()));
+        if (!o->check.different.isEmpty()) what << tr("%n are different", nullptr, int(o->check.different.size()));
+        if (!o->check.problems.isEmpty()) what << tr("%n on a server can't be reached", nullptr, int(o->check.problems.size()));
+        QStringList lines;
+        for (const QString& rel : o->check.missing) lines << tr("%1 isn't here").arg(rel);
+        for (const QString& rel : o->check.different) lines << tr("%1 is different").arg(rel);
+        lines << o->check.problems;
+        text = tr("Your files of %1 aren't all the host's: %2%3.\n\n%4\n\nWithout them, what you see may differ from "
+                  "what the others see, though the shared edits stay the same.")
+                   .arg(o->info.name, what.join(tr(", ")),
+                        lacksFiles ? tr(" (%1)").arg(bytesText(o->check.bytes)) : QString(), firstFew(lines, 12));
+        if (lacksFiles) {
+            choices << Get;
+            buttons << tr("Get Them from %1").arg(host);
+        }
+        choices << OpenAnyway << Cancel;
+        buttons << tr("Open Anyway") << tr("Cancel");
+    }
+    // The question and the file dialog run an event loop of their own, in which the share
+    // can end and this opening with it: it is looked up again after each.
+    const QPointer<Room> room = o->room;
+    const QString id = o->info.id;
+    const QString hostRoot = o->info.root;
+    const auto still = [this, room, id, o] { return room && opening(room, id) == o; };
+    // Asked about with nobody to ask: the files where they are missing, as it is otherwise.
+    const int answer = m_hooks.ask ? m_hooks.ask(tr("Open Shared Stage"), text, buttons) : 0;
+    if (!still()) return;
+    switch (answer >= 0 && answer < choices.size() ? choices[answer] : Cancel) {
+    case Get: getFiles(o); break;
+    case OpenAnyway:
+        finishOpening(o, list.root.isEmpty() ? o->info.root : o->here.path(list, list.root), o->here, {}, {});
+        break;
+    case Locate: {
+        const QString path =
+            m_hooks.locate ? m_hooks.locate(tr("Locate %1").arg(QFileInfo(hostRoot).fileName()), hostRoot) : QString();
+        if (!still()) return;
+        if (path.isEmpty()) return cancelOpening(o);
+        if (!SdfLayer::FindOrOpen(path.toStdString())) return failOpening(o, tr("Couldn't open %1").arg(path));
+        o->here = FilesHere::fromRoot(*o->list, path);
+        checkOpening(o);
+        break;
+    }
+    case Cancel: cancelOpening(o); break;
+    }
+}
+
+void SharedStages::getFiles(Opening* o) {
+    const StageFileList& list = *o->list;
+    Channel* ask = o->room ? o->room->channel(channelName(o->info.id, "/ask"), Delivery::Direct) : nullptr;
+    if (!ask) return cancelOpening(o);
+    if (!list.whyPacked.isEmpty()) {
+        // They can't be laid out here as the host has them (§13.6): the stage, packed.
+        USDCC_LOG_INFO(kLog, "{} comes packed: {}", o->info.name.toStdString(), list.whyPacked.toStdString());
+        o->waitingForPack = true;
+        setStatus(o, tr("waiting for %1…").arg(o->info.hostName));
+        ask->send(QStringLiteral("files"));
+        return;
+    }
+    // What the copy has already, and what is on this machine as the host has it, isn't sent.
+    setStatus(o, tr("looking at what is here…"));
+    const QPointer<Room> room = o->room;
+    const QString id = o->info.id;
+    const QString copyFolder = o->copyFolder;
+    const FilesHere here = o->here;
+    const StageFileCheck check = o->check;
+    const bool checked = o->checked;
+    inBackground(
+        [list, copyFolder, here, check, checked] {
+            // Unchecked files here aren't known to be the host's.
+            return prepareCopy(list, copyFolder, checked ? here : FilesHere(), check);
+        },
+        [this, room, id](QStringList need) {
+            Opening* o = opening(room, id);
+            if (!o || !o->room) return;
+            if (need.isEmpty()) {
+                FilesHere copy;
+                copy.base = QDir(o->copyFolder).filePath(QStringLiteral("files"));
+                return finishOpening(o, copy.path(*o->list, o->list->root), copy, o->copyFolder, {});
+            }
+            QJsonObject body;
+            if (need.size() == o->list->fileCount()) {
+                body.insert(QStringLiteral("all"), true);
+            } else {
+                body.insert(QStringLiteral("paths"), QJsonArray::fromStringList(need));
+            }
+            setStatus(o, tr("waiting for %1…").arg(o->info.hostName));
+            o->room->channel(channelName(id, "/ask"), Delivery::Direct)->send(QStringLiteral("need"), body);
+        });
+}
+
+void SharedStages::onOpeningFiles(Opening* o, Transfer* transfer) {
+    if (!o->list) return;
+    const QString bundle = transfer->directory();
+    if (o->waitingForPack) {
+        // The root, under its own name; a snapshot's bundle is no stage.
+        const QString rootPath = QDir(bundle).filePath(QFileInfo(o->info.root).fileName());
+        if (!QFileInfo::exists(rootPath)) return;
+        finishOpening(o, rootPath, {}, {}, bundle);
+        return;
+    }
+    QList<std::pair<QString, QString>> placed;
+    const QDir files(QDir(o->copyFolder).filePath(QStringLiteral("files")));
+    for (const usdcc::peers::TransferFile& file : transfer->manifest().files) {
+        if (!o->list->find(file.path)) continue;
+        if (placeFile(QDir(bundle).filePath(file.path), files.filePath(file.path))) placed.append({file.path, file.sha256});
+    }
+    if (placed.isEmpty()) return;
+    recordInCopy(o->copyFolder, placed);
+    QDir(bundle).removeRecursively();
+    FilesHere copy;
+    copy.base = files.absolutePath();
+    const QString rootPath = copy.path(*o->list, o->list->root);
+    if (!QFileInfo::exists(rootPath)) return failOpening(o, tr("Its root layer didn't arrive"));
+    finishOpening(o, rootPath, copy, o->copyFolder, {});
+}
+
+void SharedStages::finishOpening(Opening* o, QString rootPath, FilesHere here, QString copyFolder, QString packFolder) {
+    // Everything of the opening that is needed below is a copy by now: start() ends it.
+    Room* room = o->room;
+    const SharedStageInfo info = o->info;
+    const StageFileList list = *o->list;
+    if (!room) return cancelOpening(o);
+    // The one that is open here already, or a new one.
+    StageRefPtr stage;
+    const QString clean = QDir::cleanPath(rootPath);
+    for (const StageRefPtr& open : m_stages.stages()) {
+        const SdfLayerHandle root = open->usdStage()->GetRootLayer();
+        if (root->GetIdentifier() == rootPath.toStdString() || QDir::cleanPath(qs(root->GetRealPath())) == clean) stage = open;
+    }
+    if (!stage) {
+        stage = m_stages.adoptStage(
+            StageManager::loadUsdStage(rootPath.toStdString(), nullptr, UsdStage::LoadAll, environmentFor(info)));
+    }
+    if (!stage) return failOpening(o, tr("Couldn't open %1").arg(rootPath));
+    if (isShared(stage)) return failOpening(o, tr("That stage takes part in another share already"));
+    Session* s = start(room, info, stage, false);  // takes the opening's inbox, and ends it
+    if (!s) {
+        if (Opening* still = opening(room, info.id)) failOpening(still, tr("Couldn't make the stage's live layer"));
+        return;
+    }
+    s->files = list;
+    s->here = here;
+    s->copyFolder = copyFolder;
+    if (!packFolder.isEmpty()) m_openedPacks[stage.get()] = packFolder;
+    m_stages.setCurrentStage(stage);
+    warnOtherEnvironment(info, stage);
+    Q_EMIT changed(room);
 }
 
 SharedStages::Session* SharedStages::start(Room* room, const SharedStageInfo& info, const StageRefPtr& stage, bool host,
@@ -574,7 +1033,21 @@ SharedStages::Session* SharedStages::start(Room* room, const SharedStageInfo& in
     s->info = info;
     s->stage = stage;
     s->host = host;
-    s->live = SdfLayer::CreateAnonymous("shared_" + info.id.toStdString() + ".usda");
+    // The live layer has a name in the root layer's folder (§13.7), so that a relative path
+    // in it finds the same file on every machine. It is never written: Save passes it by
+    // (isSharedEditsLayer()). Each peer's has its own name: only its content is shared.
+    const SdfLayerHandle rootLayer = usdStage->GetRootLayer();
+    const QFileInfo rootFile(qs(rootLayer->GetRealPath()));
+    if (!rootLayer->IsAnonymous() && isLocalAssetPath(rootLayer->GetIdentifier()) && rootFile.isFile() &&
+        !rootLayer->GetFileFormat()->IsPackage() && !ArIsPackageRelativePath(rootLayer->GetIdentifier())) {
+        s->rootFolder = rootFile.absolutePath();
+        const QByteArray me = QCryptographicHash::hash(room->me().id.toUtf8(), QCryptographicHash::Sha1).toHex().left(6);
+        const std::string name = QStringLiteral("%1/%2.shared-%3-%4.usda")
+                                     .arg(s->rootFolder, QFileInfo(info.root).completeBaseName(), info.id, QString::fromLatin1(me))
+                                     .toStdString();
+        if (!SdfLayer::Find(name)) s->live = SdfLayer::New(SdfFileFormat::FindByExtension("usda"), name);
+    }
+    if (!s->live) s->live = SdfLayer::CreateAnonymous("shared_" + info.id.toStdString() + ".usda");
     if (keptContent) s->live->TransferContent(keptContent);
     s->targetBefore = stage->editTargetLayer();
 
@@ -639,6 +1112,7 @@ SharedStages::Session* SharedStages::start(Room* room, const SharedStageInfo& in
         if (!error.isEmpty()) USDCC_LOG_WARNING(kLog, "Couldn't send the snapshot: {}", error.toStdString());
     };
     options.editing = [this, stage] { return m_undo.isEditing(stage); };
+    options.aboutToSend = [this, raw](const LayerOps& ops) { fixAssetPaths(raw, ops); };
     s->sync = std::make_unique<StageSync>(options);
     StageSync* sync = s->sync.get();
 
@@ -646,11 +1120,20 @@ SharedStages::Session* SharedStages::start(Room* room, const SharedStageInfo& in
     s->connections.push_back(connect(s->drag, &Channel::received, sync, &StageSync::receive));
     s->connections.push_back(connect(s->ask, &Channel::received, sync, [this, raw, sync, host](const Message& m) {
         if (!host) return;
-        if (m.type == QLatin1String("files")) {
-            sendFiles(raw, m.from);
+        if (m.type == QLatin1String("list")) {
+            sendList(raw, m.from);
+        } else if (m.type == QLatin1String("need") || m.type == QLatin1String("files")) {
+            FilesRequest request;
+            request.pack = m.type == QLatin1String("files");
+            request.all = m.body.value(QLatin1String("all")).toBool();
+            for (const QJsonValue& path : m.body.value(QLatin1String("paths")).toArray()) request.need << path.toString();
+            onFilesAsked(raw, m.from, request);
         } else {
             sync->receive(m);
         }
+    }));
+    s->connections.push_back(connect(s->channel, &Channel::received, this, [this, raw](const Message& m) {
+        if (m.type == QLatin1String("files-added")) onFilesAdded(raw, m);
     }));
     s->connections.push_back(connect(s->channel, &Channel::refused, sync, &StageSync::refused));
     s->connections.push_back(connect(s->drag, &Channel::refused, sync, &StageSync::refused));
@@ -668,29 +1151,45 @@ SharedStages::Session* SharedStages::start(Room* room, const SharedStageInfo& in
             return snapshot;
         });
         updateSenders(raw);
+        // What a member brings while sharing (§13.7): from those who may edit, and only
+        // into the share's folder.
+        usdcc::peers::TransferInboxOptions inboxOptions;
+        inboxOptions.directory = QDir(folder()).filePath(QStringLiteral("incoming/") + info.id);
+        inboxOptions.accept = [raw](const Peer& from, const TransferManifest& manifest) {
+            const QString share = raw->files.shareFolder();
+            if (share.isEmpty() || raw->info.watchers.contains(from.id)) return false;
+            return std::all_of(manifest.files.begin(), manifest.files.end(), [&share](const usdcc::peers::TransferFile& f) {
+                return f.path.startsWith(share + QLatin1Char('/'));
+            });
+        };
+        s->inbox = std::make_unique<TransferInbox>(room, filesChannel, inboxOptions);
     } else {
         // The inbox the stage's files came through, if they did: one per channel.
-        const auto fetch = std::find_if(m_fetches.begin(), m_fetches.end(), [&](const auto& f) {
-            return f->room == room && f->info.id == info.id;
+        const auto opening = std::find_if(m_openings.begin(), m_openings.end(), [&](const auto& o) {
+            return o->room == room && o->info.id == info.id;
         });
-        if (fetch != m_fetches.end()) {
-            for (const QMetaObject::Connection& c : (*fetch)->connections) disconnect(c);
-            s->inbox = std::move((*fetch)->inbox);
-            m_fetches.erase(fetch);
+        if (opening != m_openings.end()) {
+            for (const QMetaObject::Connection& c : (*opening)->connections) disconnect(c);
+            s->inbox = std::move((*opening)->inbox);
+            m_openings.erase(opening);
         } else {
             usdcc::peers::TransferInboxOptions inboxOptions;
+            inboxOptions.directory = QDir(copyFolderFor(room, info)).filePath(QStringLiteral("incoming"));
             const PeerId hostId = info.host;
             inboxOptions.accept = [hostId](const Peer& from, const TransferManifest&) { return from.id == hostId; };
             s->inbox = std::make_unique<TransferInbox>(room, filesChannel, inboxOptions);
         }
-        s->connections.push_back(connect(s->inbox.get(), &TransferInbox::received, sync, [sync](Transfer* transfer) {
-            for (const usdcc::peers::TransferFile& file : transfer->manifest().files) {
-                if (file.path.endsWith(QLatin1String(".usdc")) && file.path.startsWith(QLatin1String("snapshot-"))) {
-                    sync->fileArrived(file.path.chopped(5), QDir(transfer->directory()).filePath(file.path));
-                }
-            }
-        }));
     }
+    s->connections.push_back(connect(s->inbox.get(), &TransferInbox::received, this, [this, raw, sync](Transfer* transfer) {
+        bool snapshot = false;
+        for (const usdcc::peers::TransferFile& file : transfer->manifest().files) {
+            if (file.path.endsWith(QLatin1String(".usdc")) && file.path.startsWith(QLatin1String("snapshot-"))) {
+                sync->fileArrived(file.path.chopped(5), QDir(transfer->directory()).filePath(file.path));
+                snapshot = true;
+            }
+        }
+        if (!snapshot) onSessionFiles(raw, transfer);
+    }));
     // Presence: a few times a second at most, and only what changed.
     s->presence = room->peerState(channelName(info.id, "/presence"));
     if (s->presence) {
@@ -736,6 +1235,11 @@ void SharedStages::end(Session* s, bool keepLiveLayer) {
     PresenceHub::instance().clear(get_pointer(owned->stage->usdStage()));
     owned->inbox.reset();
     owned->sync.reset();
+    if (owned->host) {
+        // The pack and what members sent are this share's only, however it ends (§13.6).
+        if (!owned->packFolder.isEmpty()) QDir(owned->packFolder).removeRecursively();
+        QDir(QDir(folder()).filePath(QStringLiteral("incoming/") + owned->info.id)).removeRecursively();
+    }
     const UsdStageRefPtr& usdStage = owned->stage->usdStage();
     unregisterLiveLayer(usdStage);
     if (!keepLiveLayer) {
@@ -770,6 +1274,9 @@ void SharedStages::endKeepingCopy(Session* s, const QString& title, const QStrin
 }
 
 void SharedStages::onStagesChanged(Room* room, const QString& id, const QJsonValue& value) {
+    if (!value.isObject()) {
+        if (Opening* o = opening(room, id)) failOpening(o, tr("It is no longer shared"));
+    }
     Session* s = session(room, id);
     if (s && !s->host) {
         if (value.isUndefined()) {
@@ -796,6 +1303,20 @@ bool SharedStages::merge(Session* s, const SdfLayerHandle& into, QString* error)
         // The live layer's opinions win over the target's own, as they did on the stage.
         SdfLayerRefPtr merged = SdfLayer::CreateAnonymous("merged.usda");
         merged->TransferContent(live);
+        // The live layer's relative paths are from the root layer's folder (§13.7): in a
+        // layer of another folder they are written from that one.
+        const QString from = s->rootFolder;
+        const QString to = properties::layerFolder(into);
+        if (!live->IsAnonymous() && !from.isEmpty() && !to.isEmpty() && QDir(from) != QDir(to)) {
+            UsdUtilsModifyAssetPaths(merged, [&from, &to](const std::string& path) {
+                if (path.empty() || path[0] != '.' || !isLocalAssetPath(path)) return path;
+                std::string file;
+                SdfLayer::FileFormatArguments arguments;
+                if (!SdfLayer::SplitIdentifier(path, &file, &arguments)) return path;
+                const QString moved = properties::assetPathForFile(QDir(from).filePath(qs(file)), to);
+                return arguments.empty() ? moved.toStdString() : SdfLayer::CreateIdentifier(moved.toStdString(), arguments);
+            });
+        }
         UsdUtilsStitchLayers(merged, into);
         into->TransferContent(merged);
         return true;
@@ -835,12 +1356,14 @@ bool SharedStages::stop(Room* room, const QString& id, Ending ending, QString* e
     }
     case Ending::Discard: break;
     }
+    if (ending == Ending::Discard) {
+        // With the edits go the files they brought into the share's folder (§13.7).
+        for (const QString& path : std::as_const(s->addedHere)) QFile::remove(path);
+        const QString share = pathOf(s, s->files.shareFolder());
+        if (!share.isEmpty() && !s->shareFolderWasThere && !s->addedHere.isEmpty()) QDir(share).removeRecursively();
+    }
     if (m_rooms.count(room) && m_rooms[room]->stages) m_rooms[room]->stages->remove(id);
     end(s, false);
-    if (const auto packed = m_packed.find(id); packed != m_packed.end()) {
-        QDir(packed->second).removeRecursively();
-        m_packed.erase(packed);
-    }
     return true;
 }
 
@@ -905,104 +1428,532 @@ void SharedStages::updatePresence(Session* s) {
     if (s->room) Q_EMIT presenceChanged(s->room);
 }
 
-bool SharedStages::isFetching(Room* room, const QString& id) const {
-    return std::any_of(m_fetches.begin(), m_fetches.end(),
-                       [&](const auto& f) { return f->room == room && f->info.id == id; });
-}
+// ---------------------------------------------------------------------------------
+// The stage's files: the host's side (§13.3, §13.5, §13.6, §13.8)
 
-bool SharedStages::requestFiles(Room* room, const QString& id, QString* error) {
-    const std::optional<SharedStageInfo> found = info(room, id);
-    if (!found || found->inMemory) {
-        if (error) *error = tr("That stage is no longer shared");
-        return false;
-    }
-    if (isFetching(room, id)) return true;
-    auto fetch = std::make_unique<Fetch>();
-    fetch->room = room;
-    fetch->info = *found;
-    usdcc::peers::TransferInboxOptions options;
-    const PeerId hostId = found->host;
-    options.accept = [hostId](const Peer& from, const TransferManifest&) { return from.id == hostId; };
-    fetch->inbox = std::make_unique<TransferInbox>(room, channelName(id, "/files"), options);
-    Fetch* raw = fetch.get();
-    fetch->connections.push_back(connect(fetch->inbox.get(), &TransferInbox::started, this, [this, raw](Transfer* t) {
-        connect(t, &Transfer::progress, this, [this, raw](qint64 done, qint64 total) {
-            if (raw->room) Q_EMIT filesProgress(raw->room, raw->info.id, done, total);
+void SharedStages::hashFiles(Session* s) {
+    const QPointer<Room> room = s->room;
+    const QString id = s->info.id;
+    StageFileList list = s->files;
+    const std::shared_ptr<FileHashes> hashes = m_hashes;
+    inBackground(
+        [list, hashes]() mutable {
+            hashStageFiles(list, *hashes);
+            return list;
+        },
+        [this, room, id](StageFileList list) {
+            Session* s = session(room, id);
+            if (!s) return;
+            // What was added to the list meanwhile stays in it.
+            for (const StageFile& file : s->files.files) {
+                if (file.isFile() && !list.find(file.rel)) list.files.append(file);
+            }
+            s->files = std::move(list);
+            s->filesReady = true;
+            const QList<PeerId> askers = std::move(s->listAskers);
+            s->listAskers.clear();
+            for (const PeerId& to : askers) sendList(s, to);
         });
-    }));
-    fetch->connections.push_back(connect(fetch->inbox.get(), &TransferInbox::received, this, [this, raw](Transfer* t) {
-        onFilesArrived(raw, t->directory());
-    }));
-    // The host says so if it couldn't pack them.
-    Channel* channel = room->channel(channelName(id), Delivery::Ordered);
-    fetch->connections.push_back(connect(channel, &Channel::received, this, [this, raw](const Message& m) {
-        if (m.type != QLatin1String("files-failed")) return;
-        const QString why = m.body.value(QLatin1String("error")).toString();
-        const QString name = raw->info.name;
-        const auto it = std::find_if(m_fetches.begin(), m_fetches.end(), [raw](const auto& f) { return f.get() == raw; });
-        if (it != m_fetches.end()) {
-            for (const QMetaObject::Connection& c : raw->connections) disconnect(c);
-            m_fetches.erase(it);
-        }
-        if (m_hooks.notify) m_hooks.notify(tr("Couldn't get %1").arg(name), why, {});
-    }));
-    m_fetches.push_back(std::move(fetch));
-    room->channel(channelName(id, "/ask"), Delivery::Direct)->send(QStringLiteral("files"));
-    Q_EMIT changed(room);
-    return true;
 }
 
-void SharedStages::sendFiles(Session* s, const PeerId& to) {
-    const auto fail = [s, to](const QString& why) {
-        USDCC_LOG_WARNING(kLog, "Couldn't send {}'s files: {}", s->info.name.toStdString(), why.toStdString());
-        if (s->channel) s->channel->send(QStringLiteral("files-failed"), {{QStringLiteral("error"), why}}, {}, to);
+void SharedStages::refuseFiles(Session* s, const PeerId& to, const QString& why) {
+    USDCC_LOG_WARNING(kLog, "Couldn't send {}'s files: {}", s->info.name.toStdString(), why.toStdString());
+    if (s->channel) s->channel->send(QStringLiteral("files-failed"), {{QStringLiteral("error"), why}}, {}, to);
+}
+
+void SharedStages::sendList(Session* s, const PeerId& to) {
+    if (!s->channel) return;
+    if (!s->filesReady) {
+        // Still being hashed: the member hears that, and waits.
+        if (!s->listAskers.contains(to)) s->listAskers << to;
+        s->channel->send(QStringLiteral("files-preparing"), {}, {}, to);
+        return;
+    }
+    // In parts: a large stage's list is more than a message holds.
+    constexpr qsizetype kPart = 512 * 1024;
+    const QByteArray bytes = s->files.toBytes();
+    const int parts = std::max(1, int((bytes.size() + kPart - 1) / kPart));
+    for (int part = 0; part < parts; ++part) {
+        s->channel->send(QStringLiteral("files-list"), {{QStringLiteral("part"), part}, {QStringLiteral("parts"), parts}},
+                         bytes.mid(part * kPart, kPart), to);
+    }
+}
+
+void SharedStages::onFilesAsked(Session* s, const PeerId& from, const FilesRequest& request) {
+    if (!s->room) return;
+    if (s->info.inMemory || s->files.root.isEmpty()) return refuseFiles(s, from, tr("The stage isn't saved to a file"));
+    const Peer peer = s->room->peer(from);
+    // Someone who had files of this share before, someone trusted, or nobody to ask (§13.8).
+    if (s->allowed.contains(from) || (m_hooks.trusted && m_hooks.trusted(peer)) || !m_hooks.notify) {
+        s->allowed.insert(from);
+        return sendFiles(s, from, request);
+    }
+    const bool asking = s->requests.contains(from);
+    s->requests[from] = request;
+    if (asking) return;  // the question is on screen already
+    qint64 bytes = 0;
+    int count = 0;
+    for (const StageFile& file : s->files.files) {
+        if (!file.isFile() || (!request.all && !request.pack && !request.need.contains(file.rel))) continue;
+        bytes += std::max<qint64>(file.size, 0);
+        ++count;
+    }
+    const QPointer<SharedStages> self = this;
+    const QPointer<Room> room = s->room;
+    const QString id = s->info.id;
+    const auto answer = [self, room, id, from](int which) {
+        return [self, room, id, from, which] {
+            if (self) self->answerFilesAsked(room, id, from, which);
+        };
     };
-    if (s->info.inMemory) return fail(tr("The stage isn't saved to a file"));
-    QString& folder = m_packed[s->info.id];
-    if (folder.isEmpty() || !QDir(folder).exists()) {
-        // Packed once per share: every layer and asset the root needs, with paths
-        // relative to it (UsdUtilsLocalizeAsset), as the root's own name in the folder.
-        folder = QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
-                     .filePath(QStringLiteral("shared/") + s->info.id);
-        QDir(folder).removeRecursively();
-        QDir().mkpath(folder);
-        if (!UsdUtilsLocalizeAsset(SdfAssetPath(s->info.root.toStdString()), QDir::toNativeSeparators(folder).toStdString())) {
-            QDir(folder).removeRecursively();
-            m_packed.erase(s->info.id);
-            return fail(tr("USD couldn't gather the stage's files"));
-        }
-    }
-    QString error;
-    std::optional<TransferManifest> manifest = TransferManifest::fromDirectory(folder, &error);
-    if (!manifest) return fail(error);
-    if (!Transfer::send(s->room, channelName(s->info.id, "/files"), to, *manifest, {}, s->sync.get(), &error)) {
-        return fail(error);
-    }
-    USDCC_LOG_INFO(kLog, "Sending {}'s files ({} MB) to {}", s->info.name.toStdString(),
-                   double(manifest->totalBytes()) / (1024.0 * 1024.0), s->room->peer(to).name.toStdString());
+    m_hooks.notify(tr("%1 asks for the files of %2").arg(peer.name, s->info.name),
+                   tr("%n file(s), %1, from your disk. They stay on %2's machine afterwards.", nullptr, count)
+                       .arg(bytesText(bytes), peer.name),
+                   {{tr("Send"), answer(0)}, {tr("Always for %1").arg(peer.name), answer(1)}, {tr("Decline"), answer(2)}});
 }
 
-void SharedStages::onFilesArrived(Fetch* fetch, const QString& directory) {
-    // The root, under its own name; a snapshot's bundle is no stage.
-    const QString rootName = QFileInfo(fetch->info.root).fileName();
-    QString rootPath = QDir(directory).filePath(rootName);
-    if (!QFileInfo::exists(rootPath)) return;
-    Room* room = fetch->room;
-    const SharedStageInfo info = fetch->info;
-    if (!room) return;
-    StageRefPtr stage = m_stages.adoptStage(
-        StageManager::loadUsdStage(rootPath.toStdString(), nullptr, UsdStage::LoadAll, environmentFor(info)));
-    if (!stage) {
-        if (m_hooks.notify) m_hooks.notify(tr("Couldn't open %1").arg(info.name), rootPath, {});
-        return;
+void SharedStages::answerFilesAsked(Room* room, const QString& id, const PeerId& from, int answer) {
+    Session* s = session(room, id);
+    if (!s || !s->host || !s->requests.contains(from)) return;
+    const FilesRequest request = s->requests.take(from);
+    if (answer == 2) {
+        return refuseFiles(s, from, tr("%1 declined to send the files").arg(room->me().name));
     }
-    if (!start(room, info, stage, false)) {
-        if (m_hooks.notify) m_hooks.notify(tr("Couldn't open %1").arg(info.name), tr("Couldn't make its live layer"), {});
-        return;
+    if (answer == 1 && m_hooks.trust) m_hooks.trust(room->peer(from));
+    s->allowed.insert(from);
+    sendFiles(s, from, request);
+}
+
+void SharedStages::sendFiles(Session* s, const PeerId& to, const FilesRequest& request) {
+    if (request.pack) return sendPack(s, to);
+    if (!s->filesReady) return refuseFiles(s, to, tr("The list of the stage's files isn't ready"));
+    // The files as they are, from where they are (§13.5). Only what the list names.
+    QList<StageFile> wanted;
+    if (request.all) {
+        for (const StageFile& file : s->files.files) {
+            if (file.isFile()) wanted.append(file);
+        }
+    } else {
+        for (const QString& rel : request.need) {
+            const StageFile* file = s->files.find(rel);
+            if (!file) return refuseFiles(s, to, tr("%1 isn't one of the stage's files").arg(rel));
+            wanted.append(*file);
+        }
     }
-    m_stages.setCurrentStage(stage);
-    warnOtherEnvironment(info, stage);
-    Q_EMIT changed(room);
+    if (wanted.isEmpty()) return;
+    const QPointer<Room> room = s->room;
+    const QString id = s->info.id;
+    const std::shared_ptr<FileHashes> hashes = m_hashes;
+    inBackground(
+        [wanted, hashes]() mutable {
+            // As they are now: one that changed since it was listed is hashed again.
+            for (StageFile& file : wanted) {
+                const QFileInfo info(file.path);
+                file.size = info.isFile() ? info.size() : -1;
+                file.sha256 = file.size < 0 ? QString() : hashes->sha256(file.path);
+            }
+            hashes->save();
+            return wanted;
+        },
+        [this, room, id, to](QList<StageFile> wanted) {
+            Session* s = session(room, id);
+            if (!s || !s->room) return;
+            TransferManifest manifest;
+            for (const StageFile& file : wanted) {
+                if (file.sha256.isEmpty()) {
+                    USDCC_LOG_WARNING(kLog, "{} is gone, and isn't sent", file.path.toStdString());
+                    continue;
+                }
+                s->files.add(file);
+                usdcc::peers::TransferFile sent;
+                sent.path = file.rel;
+                sent.size = file.size;
+                sent.sha256 = file.sha256;
+                sent.source = file.path;
+                manifest.files.append(sent);
+            }
+            if (manifest.files.isEmpty()) return refuseFiles(s, to, tr("The files aren't there any more"));
+            QString error;
+            if (!Transfer::send(s->room, channelName(id, "/files"), to, manifest, {}, s->sync.get(), &error)) {
+                return refuseFiles(s, to, error);
+            }
+            USDCC_LOG_INFO(kLog, "Sending {} of {}'s files ({}) to {}", manifest.files.size(), s->info.name.toStdString(),
+                           bytesText(manifest.totalBytes()).toStdString(), s->room->peer(to).name.toStdString());
+        });
+}
+
+void SharedStages::sendPack(Session* s, const PeerId& to) {
+    const auto send = [this](Session* s, const PeerId& to) {
+        QString error;
+        if (!Transfer::send(s->room, channelName(s->info.id, "/files"), to, *s->pack, {}, s->sync.get(), &error)) {
+            return refuseFiles(s, to, error);
+        }
+        USDCC_LOG_INFO(kLog, "Sending {}, packed ({}), to {}", s->info.name.toStdString(),
+                       bytesText(s->pack->totalBytes()).toStdString(), s->room->peer(to).name.toStdString());
+    };
+    if (s->pack && QDir(s->packFolder).exists()) return send(s, to);
+    if (!s->packAskers.contains(to)) s->packAskers << to;
+    if (s->packing) return;
+    // Packed once per share (§13.6): every layer and asset the root needs, with paths
+    // relative to it, under the stage's own resolver context, and not on this thread.
+    s->packing = true;
+    struct Packed {
+        std::optional<TransferManifest> manifest;
+        QString error;
+    };
+    const QPointer<Room> room = s->room;
+    const QString id = s->info.id;
+    const QString folder = QDir(this->folder()).filePath(QStringLiteral("packed/") + id);
+    const std::string root = s->info.root.toStdString();
+    const ArResolverContext context = s->stage->usdStage()->GetPathResolverContext();
+    s->packFolder = folder;
+    inBackground(
+        [folder, root, context] {
+            Packed packed;
+            if (packStage(root, folder, context, &packed.error)) {
+                packed.manifest = TransferManifest::fromDirectory(folder, &packed.error);
+            }
+            return packed;
+        },
+        [this, room, id, folder, send](Packed packed) {
+            Session* s = session(room, id);
+            if (!s) {
+                QDir(folder).removeRecursively();  // the share ended meanwhile
+                return;
+            }
+            s->packing = false;
+            s->pack = std::move(packed.manifest);
+            const QList<PeerId> askers = std::move(s->packAskers);
+            s->packAskers.clear();
+            for (const PeerId& to : askers) {
+                if (s->pack) {
+                    send(s, to);
+                } else {
+                    refuseFiles(s, to, packed.error);
+                }
+            }
+        });
+}
+
+// ---------------------------------------------------------------------------------
+// Files referenced while sharing (§13.7)
+
+QString SharedStages::pathOf(const Session* s, const QString& rel) const {
+    if (rel.isEmpty() || s->files.root.isEmpty()) return {};
+    // The share's folder is beside the root layer wherever that is: in a pack too.
+    const QString share = s->files.shareFolder();
+    if (!s->rootFolder.isEmpty() && (rel == share || rel.startsWith(share + QLatin1Char('/')))) {
+        return s->rootFolder + QLatin1Char('/') + QFileInfo(share).fileName() + rel.mid(share.size());
+    }
+    return s->here.isValid() ? s->here.path(s->files, rel) : QString();
+}
+
+QString SharedStages::relOf(const Session* s, const QString& path) const {
+    if (s->files.root.isEmpty()) return {};
+    const QString share = s->files.shareFolder();
+    if (!s->rootFolder.isEmpty()) {
+        const QString inShare = below(s->rootFolder + QLatin1Char('/') + QFileInfo(share).fileName(), path);
+        if (!inShare.isEmpty()) return share + QLatin1Char('/') + inShare;
+    }
+    if (!s->here.isValid()) return {};
+    return s->here.base == QLatin1String("/") ? path.mid(1) : below(s->here.base, path);
+}
+
+void SharedStages::fixAssetPaths(Session* s, const LayerOps& ops) {
+    const SdfLayerHandle live = s->live;
+    if (s->fixingPaths || !live || live->IsAnonymous() || s->rootFolder.isEmpty() || s->files.root.isEmpty()) return;
+    std::set<std::string> authored;
+    for (const LayerOp& op : ops) {
+        if (op.hasValue()) collectAssetPaths(op.value, op.field, authored);
+    }
+    if (authored.empty()) return;
+
+    const UsdStageRefPtr& usdStage = s->stage->usdStage();
+    const ArResolverContextBinder binder(usdStage->GetPathResolverContext());
+    const QString share = s->files.shareFolder();
+    std::map<std::string, std::string> changes;
+    QStringList added;  // files the others don't know of yet
+    for (const std::string& path : authored) {
+        if (path.empty() || !isLocalAssetPath(path) || ArIsPackageRelativePath(path)) continue;
+        std::string filePart;
+        SdfLayer::FileFormatArguments arguments;
+        if (!SdfLayer::SplitIdentifier(path, &filePart, &arguments) || filePart.empty()) continue;
+        const std::string resolved = ArGetResolver().Resolve(SdfComputeAssetPathRelativeToLayer(live, filePart));
+        if (resolved.empty() || !isLocalAssetPath(resolved)) continue;
+        const QString file = QDir::cleanPath(qs(resolved));
+        if (!QFileInfo(file).isFile()) continue;
+
+        QString target = file;
+        const QString rel = relOf(s, file);
+        if (!s->files.find(rel)) {
+            // The host's own files it adds to the list where they are; anything else, and
+            // whatever a member brings, goes through the share's folder.
+            const bool inShare = !rel.isEmpty() && rel.startsWith(share + QLatin1Char('/'));
+            if (s->host ? rel.isEmpty() : !inShare) {
+                target = bringIn(s, file, &added);
+                if (target.isEmpty()) continue;
+            } else if (!s->announced.contains(file)) {
+                added << file;
+            }
+        }
+        // As every machine reads it: relative to the root layer's folder, where the live layer is.
+        const QString relative = properties::assetPathForFile(target, s->rootFolder);
+        if (QDir::isAbsolutePath(relative)) continue;  // on another drive: it stays as it is
+        const std::string fixed =
+            arguments.empty() ? relative.toStdString() : SdfLayer::CreateIdentifier(relative.toStdString(), arguments);
+        if (fixed != path) changes[path] = fixed;
+    }
+    if (!changes.empty()) {
+        // An edit like any other: it is recorded, and goes out in the batch being sent.
+        s->fixingPaths = true;
+        UsdUtilsModifyAssetPaths(live, [&changes](const std::string& path) {
+            const auto it = changes.find(path);
+            return it == changes.end() ? path : it->second;
+        });
+        s->fixingPaths = false;
+    }
+    if (added.isEmpty()) return;
+    for (const QString& path : added) s->announced.insert(path);
+    if (s->host) {
+        addFiles(s, added);
+    } else {
+        sendToHost(s, added);
+    }
+}
+
+QString SharedStages::bringIn(Session* s, const QString& file, QStringList* added) {
+    const auto before = s->brought.constFind(file);
+    if (before != s->brought.constEnd() && QFileInfo::exists(*before)) return *before;
+    const QDir share(pathOf(s, s->files.shareFolder()));
+    const QFileInfo source(file);
+    // A layer comes with what it uses, in a folder of its own.
+    bool withDependencies = false;
+    if (UsdStage::IsSupportedFile(file.toStdString()) && source.suffix().compare(QLatin1String("usdz"), Qt::CaseInsensitive) != 0) {
+        std::vector<SdfLayerRefPtr> layers;
+        std::vector<std::string> assets, unresolved;
+        UsdUtilsComputeAllDependencies(SdfAssetPath(file.toStdString()), &layers, &assets, &unresolved);
+        withDependencies = layers.size() > 1 || !assets.empty();
+    }
+    QString target;
+    if (withDependencies) {
+        QString folder = share.filePath(source.completeBaseName());
+        for (int n = 2; QFileInfo::exists(folder); ++n) {
+            folder = share.filePath(QStringLiteral("%1-%2").arg(source.completeBaseName()).arg(n));
+        }
+        QString error;
+        if (!packStage(file.toStdString(), folder, s->stage->usdStage()->GetPathResolverContext(), &error)) {
+            USDCC_LOG_TOAST(usdcc::core::LogLevel::Warning, kLog, "Couldn't bring {} into the shared stage: {}",
+                            source.fileName().toStdString(), error.toStdString());
+            return {};
+        }
+        target = QDir(folder).filePath(source.fileName());
+        QDirIterator it(folder, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) *added << QDir::cleanPath(it.next());
+    } else {
+        // The same file there already is used again; another of its name gets a new one.
+        target = share.filePath(source.fileName());
+        const auto same = [this, &file, &source](const QString& other) {
+            return QFileInfo(other).size() == source.size() && m_hashes->sha256(other) == m_hashes->sha256(file);
+        };
+        for (int n = 2; QFileInfo::exists(target) && !same(target); ++n) {
+            target = share.filePath(QStringLiteral("%1-%2.%3").arg(source.completeBaseName()).arg(n).arg(source.suffix()));
+        }
+        if (!QFileInfo::exists(target)) {
+            QDir().mkpath(share.absolutePath());
+            if (!QFile::copy(file, target)) {
+                USDCC_LOG_TOAST(usdcc::core::LogLevel::Warning, kLog, "Couldn't copy {} into the shared stage's folder",
+                                source.fileName().toStdString());
+                return {};
+            }
+        }
+        *added << QDir::cleanPath(target);
+    }
+    target = QDir::cleanPath(target);
+    s->brought.insert(file, target);
+    if (s->host) s->addedHere << *added;
+    USDCC_LOG_INFO(kLog, "{} is in the shared stage's folder now, as {}", file.toStdString(), target.toStdString());
+    return target;
+}
+
+void SharedStages::addFiles(Session* s, const QStringList& paths) {
+    // The host's: into the list, with their hashes, and everyone is told.
+    QList<StageFile> files;
+    for (const QString& path : paths) {
+        StageFile file;
+        file.kind = UsdStage::IsSupportedFile(path.toStdString()) ? StageFile::Kind::Layer : StageFile::Kind::Asset;
+        file.path = path;
+        file.rel = relOf(s, path);
+        if (file.rel.isEmpty() || !usdcc::peers::isSafeTransferPath(file.rel)) {
+            USDCC_LOG_WARNING(kLog, "{} can't be sent to the others as it is named", path.toStdString());
+            continue;
+        }
+        files.append(file);
+    }
+    if (files.isEmpty()) return;
+    const QPointer<Room> room = s->room;
+    const QString id = s->info.id;
+    const std::shared_ptr<FileHashes> hashes = m_hashes;
+    inBackground(
+        [files, hashes]() mutable {
+            for (StageFile& file : files) {
+                file.size = QFileInfo(file.path).size();
+                file.sha256 = hashes->sha256(file.path);
+            }
+            hashes->save();
+            return files;
+        },
+        [this, room, id](QList<StageFile> files) {
+            Session* s = session(room, id);
+            if (!s || !s->channel) return;
+            QJsonArray array;
+            for (const StageFile& file : files) {
+                if (file.sha256.isEmpty()) continue;
+                s->files.add(file);
+                array.append(file.toJson());
+                if (array.size() == 200) {
+                    s->channel->send(QStringLiteral("files-added"), {{QStringLiteral("files"), array}});
+                    array = QJsonArray();
+                }
+            }
+            if (!array.isEmpty()) s->channel->send(QStringLiteral("files-added"), {{QStringLiteral("files"), array}});
+            lookAgain(s);
+        });
+}
+
+void SharedStages::sendToHost(Session* s, const QStringList& paths) {
+    // A member's: the host keeps the files, and tells the others (§13.7).
+    QList<usdcc::peers::TransferFile> files;
+    for (const QString& path : paths) {
+        usdcc::peers::TransferFile file;
+        file.path = relOf(s, path);
+        file.source = path;
+        if (!file.path.isEmpty()) files.append(file);
+    }
+    if (files.isEmpty()) return;
+    const QPointer<Room> room = s->room;
+    const QString id = s->info.id;
+    const std::shared_ptr<FileHashes> hashes = m_hashes;
+    inBackground(
+        [files, hashes]() mutable {
+            for (usdcc::peers::TransferFile& file : files) {
+                file.size = QFileInfo(file.source).size();
+                file.sha256 = hashes->sha256(file.source);
+            }
+            return files;
+        },
+        [this, room, id](QList<usdcc::peers::TransferFile> files) {
+            Session* s = session(room, id);
+            if (!s || !s->room) return;
+            TransferManifest manifest;
+            manifest.files = files;
+            QString error;
+            if (!Transfer::send(s->room, channelName(id, "/files"), s->info.host, manifest, {}, s->sync.get(), &error)) {
+                USDCC_LOG_TOAST(usdcc::core::LogLevel::Warning, kLog, "Couldn't send {} to {}: {}",
+                                QFileInfo(files.first().source).fileName().toStdString(), s->info.hostName.toStdString(),
+                                error.toStdString());
+            }
+        });
+}
+
+void SharedStages::onFilesAdded(Session* s, const Message& message) {
+    // Only the host's word changes the list.
+    if (s->host || message.from != s->info.host) return;
+    QStringList need;
+    QStringList nowhere;
+    bool found = false;
+    for (const QJsonValue& value : message.body.value(QLatin1String("files")).toArray()) {
+        const StageFile file = StageFile::fromJson(value.toObject());
+        if (!file.isFile() || !usdcc::peers::isSafeTransferPath(file.rel)) continue;
+        s->files.add(file);
+        const QString here = pathOf(s, file.rel);
+        const QFileInfo info(here);
+        if (!here.isEmpty() && info.isFile() && info.size() == file.size) {
+            // This member's own, or one it has (on a drive it shares with the host): a
+            // reference to it may have looked before the file was there.
+            if (!s->announced.contains(here)) found = true;
+            continue;
+        }
+        // Into this member's copy, or the share's folder; never among its own files.
+        const bool inShare = file.rel.startsWith(s->files.shareFolder() + QLatin1Char('/'));
+        if (here.isEmpty() || (s->copyFolder.isEmpty() && !inShare)) {
+            nowhere << file.path;
+        } else if (!s->asked.contains(file.rel)) {
+            s->asked.insert(file.rel);
+            need << file.rel;
+        }
+    }
+    if (!nowhere.isEmpty()) {
+        USDCC_LOG_TOAST(usdcc::core::LogLevel::Warning, kLog, "{} now uses files that aren't on this machine: {}",
+                        s->info.name.toStdString(), firstFew(nowhere, 3).replace(QLatin1Char('\n'), QLatin1String(", ")).toStdString());
+    }
+    if (!need.isEmpty() && s->ask) {
+        s->ask->send(QStringLiteral("need"), {{QStringLiteral("paths"), QJsonArray::fromStringList(need)}});
+    }
+    if (found) lookAgain(s);
+}
+
+void SharedStages::onSessionFiles(Session* s, Transfer* transfer) {
+    const QString bundle = transfer->directory();
+    const QString share = s->files.shareFolder();
+    QList<std::pair<QString, QString>> intoCopy;
+    QStringList arrived;
+    for (const usdcc::peers::TransferFile& file : transfer->manifest().files) {
+        if (file.path.startsWith(QLatin1String("snapshot-"))) return;  // the sync's own
+        const QString from = QDir(bundle).filePath(file.path);
+        const QString to = pathOf(s, file.path);
+        if (to.isEmpty()) continue;
+        if (s->host) {
+            // A member's file: only into the share's folder, and never over another file.
+            if (share.isEmpty() || !file.path.startsWith(share + QLatin1Char('/'))) continue;
+            if (QFileInfo::exists(to)) {
+                if (m_hashes->sha256(to) != file.sha256) {
+                    USDCC_LOG_WARNING(kLog, "{} sent {}, but another file of that name is here", s->room->peer(transfer->peer()).name.toStdString(), file.path.toStdString());
+                    continue;
+                }
+            } else if (!placeFile(from, to)) {
+                continue;
+            }
+            s->addedHere << to;
+            arrived << to;
+        } else {
+            // Only what this member asked the host for: nothing else is written here.
+            if (!s->asked.contains(file.path) || !s->files.find(file.path) || !placeFile(from, to)) continue;
+            if (!s->copyFolder.isEmpty() && below(QDir(s->copyFolder).filePath(QStringLiteral("files")), to) == file.path) {
+                intoCopy.append({file.path, file.sha256});
+            }
+            s->asked.remove(file.path);
+            arrived << to;
+        }
+    }
+    QDir(bundle).removeRecursively();
+    if (!intoCopy.isEmpty()) recordInCopy(s->copyFolder, intoCopy);
+    if (arrived.isEmpty()) return;
+    if (s->host) {
+        for (const QString& path : arrived) s->announced.insert(path);
+        addFiles(s, arrived);  // which looks again
+    } else {
+        lookAgain(s);
+    }
+}
+
+void SharedStages::lookAgain(Session* s) {
+    // A reference that found nothing a moment ago may find its file now. OpenUSD tries a
+    // missing layer again only when the stage is reloaded, which also rereads a file that
+    // changed on disk and takes an unsaved layer back to its file: so not with one of those.
+    const UsdStageRefPtr& usdStage = s->stage->usdStage();
+    bool unsaved = false;
+    for (const SdfLayerHandle& layer : usdStage->GetUsedLayers()) {
+        if (layer && !layer->IsAnonymous() && layer->IsDirty() && !isSharedEditsLayer(layer)) unsaved = true;
+    }
+    if (unsaved) {
+        USDCC_LOG_INFO(kLog, "{} has unsaved layers: files that arrived show once it is reopened",
+                       s->info.name.toStdString());
+    } else {
+        usdStage->Reload();
+    }
+    // And an asset path's value (a texture) is resolved anew by whoever draws it.
+    const ArResolverContext context = usdStage->GetPathResolverContext();
+    ArNotice::ResolverChanged([context](const ArResolverContext& other) { return other == context; }).Send();
 }
 
 bool SharedStages::mayEdit(Room* room, const QString& id, const PeerId& peer) const {

@@ -19,6 +19,11 @@ USDCC_USD_UI_API void unregisterLiveLayer(const PXR_NS::UsdStageRefPtr& stage);
 // The stage's live layer while it is shared; null otherwise.
 USDCC_USD_UI_API PXR_NS::SdfLayerHandle liveLayerOf(const PXR_NS::UsdStageRefPtr& stage);
 
+// Whether `layer` holds shared edits: a stage's live layer, or the copy a member kept of
+// one. Since §13.7 it has a name in the root layer's folder, but it is never a file:
+// Save and the unsaved-changes questions pass it by.
+USDCC_USD_UI_API bool isSharedEditsLayer(const PXR_NS::SdfLayerHandle& layer);
+
 // Whether `moves` may be made on `stage`: on a shared stage only prims made in its
 // live layer move, since moving one from a layer below would rewrite that layer.
 // False with why in `why`.
