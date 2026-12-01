@@ -9,6 +9,11 @@
 #include "usdcc/scripting/python_highlighter.h"
 #include "usdcc/scripting/python_runtime.h"
 #include "usdcc/scripting/script_editor_side_panel.h"
+#include "usdcc/ui/theme.h"
+#include "usdcc/ui/toolbar_height.h"
+#include "usdcc/usd/outliner_view_panel.h"
+#include "usdcc/usd/stage_manager.h"
+#include "usdcc/usd/undo_manager.h"
 
 #include <QApplication>
 #include <QDir>
@@ -19,6 +24,7 @@
 #include <QMenu>
 #include <QSettings>
 #include <QTabBar>
+#include <QToolButton>
 #include <QTextBlock>
 #include <QTextDocument>
 #include <QTextLayout>
@@ -351,4 +357,46 @@ USDCC_TEST(scripting_panel_unavailable) {
     CHECK(!panel.editor() && reason && reason->text().contains("unavailable"), "says why instead of an editor: %s",
           reason ? qPrintable(reason->text()) : "?");
     CHECK(!panel.run(), "and runs nothing");
+}
+
+// Its top bar is the one every panel has (toolbar_height_test.cpp): as tall as the
+// Outliner's, with the menu button where the Outliner's options button is.
+USDCC_TEST(scripting_panel_top_bar_matches_other_panels) {
+    ScratchFiles files;
+    auto& app = pythonTestApp();
+    auto& qtApp = *static_cast<QApplication*>(QCoreApplication::instance());
+    const QString before = qtApp.styleSheet();
+    usdcc::ui::theme::apply(qtApp);
+
+    usdcc::usd::StageManager stages;
+    usdcc::usd::OutlinerViewPanel outliner(&stages, stages.createStage(), std::make_shared<usdcc::usd::UndoManager>());
+    ScriptEditorSidePanel panel(app.python, app.runner, nullptr, files.path("settings.ini"));
+    outliner.resize(600, 400);
+    panel.resize(600, 400);
+    outliner.show();
+    panel.show();
+    for (int i = 0; i < 5; ++i) QApplication::processEvents();
+
+    const auto menuButton = [](QWidget* in) {
+        auto* button = in->findChild<QToolButton*>(QStringLiteral("panelMenuButton"));
+        return button && button->isVisible() ? button : nullptr;
+    };
+    QToolButton* want = menuButton(&outliner);
+    QToolButton* got = menuButton(&panel);
+    CHECK(want && got, "both have the menu button");
+    if (want && got) {
+        QWidget* wantBar = want->parentWidget();
+        QWidget* gotBar = got->parentWidget();
+        while (gotBar && gotBar->objectName() != QLatin1String("panelToolbar")) gotBar = gotBar->parentWidget();
+        CHECK(gotBar != nullptr, "in a #panelToolbar");
+        if (gotBar) {
+            const QPoint wantAt = want->mapTo(wantBar, QPoint(0, 0));
+            const QPoint at = got->mapTo(gotBar, QPoint(0, 0));
+            CHECK(at == wantAt, "the menu button at %d,%d in the bar, not %d,%d", at.x(), at.y(), wantAt.x(), wantAt.y());
+            CHECK(got->size() == want->size(), "the menu button %dx%d, not %dx%d", got->width(), got->height(),
+                  want->width(), want->height());
+            CHECK(gotBar->height() == wantBar->height(), "the bar %d px tall, not %d", gotBar->height(), wantBar->height());
+        }
+    }
+    qtApp.setStyleSheet(before);
 }
