@@ -16,7 +16,13 @@ to hundreds of megabytes, so performance shapes the design (§5).
 - **The Layers panel** (docs/LAYER_EDITOR.md) lists the layer stack; `layerTree()` gives its
   layers.
 - **Opening files:** `StageOpener` opens a stage off the UI thread behind a progress dialog.
-  `openStageFile()` and `revealFile()` are shared helpers.
+  `openStageFile()` is a shared helper.
+- **Show in Explorer:** `usdcc::ui::showInFileManager()` (`usdcc/ui/file_manager.h`) opens the
+  file manager with a file picked, and `showInFileManagerText()` is the entry's text: Show in
+  Explorer on Windows, Show in Finder on macOS, Show in File Manager elsewhere (where the
+  folder just opens). Every such entry in the app uses the two, and the docs call it by its
+  Windows name. On Windows it asks the shell (`SHOpenFolderAndSelectItems`), not
+  `explorer.exe /select,`, which opens Documents for a path with a space in it.
 
 ## 2. The panel
 
@@ -153,7 +159,7 @@ holds for text-sized layers, not for big binary ones.
   - **Click:** opens the file in this panel, and Back returns to where you were (and to that
     scroll position).
   - **Ctrl+click or middle-click:** opens it in a new USDA panel next to this one.
-  - **Right-click on a link:** Open Here, Open in New Panel, Open as Stage, Reveal in
+  - **Right-click on a link:** Open Here, Open in New Panel, Open as Stage, Show in
     Explorer, Copy Path, Copy Resolved Path.
   - **A file that isn't a layer** (a texture, ...): click opens it with the system's app
     (`QDesktopServices`).
@@ -304,7 +310,7 @@ offscreen, a generated layer of meshes with arrays and references:
     property in the path is dropped first.
   - Not in a linked file, whose paths aren't the stage's.
 - **The link menu:**
-  - Asset paths: Open Here, Open in New Panel, Open as Stage, Reveal in Explorer, Copy Path,
+  - Asset paths: Open Here, Open in New Panel, Open as Stage, Show in Explorer, Copy Path,
     Copy Resolved Path.
   - Prim paths: Select Prim and Copy Path.
 - **Follow Selection** (options menu, off by default, saved):
@@ -457,7 +463,7 @@ One helper next to `openStageFile()`, `showUsdaPreview(path, parent)`, below eac
 | Where | Today | Notes |
 |---|---|---|
 | Outliner > Composition > an arc | Open as Stage, Copy Asset Path | |
-| Attribute Editor > an arc's ⋮ menu | Remove, Open as Stage, Reveal in Explorer | |
+| Attribute Editor > an arc's ⋮ menu | Remove, Open as Stage, Show in Explorer | |
 | Dependencies panel, right-click | Select Prims Using It, Open as Stage, Reveal, Copy | Not for an asset attribute's file, such as a texture |
 | Layers panel, right-click | Set as Edit Target, ..., Open as Stage | Also for in-memory layers, which Open as Stage can't open |
 | USDA view, an asset link's menu | Open Here, Open in New Panel, Open as Stage | Both hosts; the dialog leaves out Open in New Panel, since its Show USDA is that |

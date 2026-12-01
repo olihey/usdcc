@@ -5,6 +5,7 @@ add_library(usdcc_ui SHARED
     include/usdcc/ui/category_section.h
     include/usdcc/ui/current_stage_tracker.h
     include/usdcc/ui/event_guard.h
+    include/usdcc/ui/file_manager.h
     include/usdcc/ui/find_line_edit.h
     include/usdcc/ui/flow_layout.h
     include/usdcc/ui/line_view.h
@@ -47,6 +48,7 @@ add_library(usdcc_ui SHARED
     src/category_section.cpp
     src/current_stage_tracker.cpp
     src/event_guard.cpp
+    src/file_manager.cpp
     src/flow_layout.cpp
     src/line_view.cpp
     src/log_model.cpp
@@ -95,6 +97,10 @@ target_include_directories(usdcc_ui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
 # usdcc_peers: the Peers panel and its rooms (docs/PEERS.md §10.1).
 target_link_libraries(usdcc_ui PUBLIC usdcc_core usdcc_usd usdcc_peers Qt6::Widgets ads::qtadvanceddocking-qt6
                                PRIVATE QWindowKit::Widgets usdcc_ui_resources)
+if(WIN32)
+    # file_manager.cpp: the shell shows a file in Explorer.
+    target_link_libraries(usdcc_ui PRIVATE shell32 ole32)
+endif()
 target_compile_definitions(usdcc_ui PRIVATE USDCC_UI_BUILD
     # The shipped workspaces, for a build that isn't deployed (deployed, they're in
     # resources/workspaces next to bin/; tools/deploy.py). docs/WORKSPACES.md §5.

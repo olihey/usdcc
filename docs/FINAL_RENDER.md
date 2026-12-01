@@ -296,7 +296,7 @@ panel. It opens when a render is queued.
   Retry, Remove, Remove and Delete Files… (asks, then moves its files to the recycle bin and
   removes its folder once empty), Clear Ended. A queue's job: Open Output Folder (when this
   machine reaches it), Copy Output Path, Cancel, Retry, Remove.
-- **A frame's menu:** Show in Preview, Open in Explorer (the file picked), Open in Default App,
+- **A frame's menu:** Show in Preview, Show in Explorer (the file picked), Open in Default App,
   Open in Viewer (`FinalRender/imageViewer`), Copy Path, Copy Image (through the view
   transform), and **Share** (§5.5). With several files (products, PNG AOVs) the Open and Copy
   Path entries list each.

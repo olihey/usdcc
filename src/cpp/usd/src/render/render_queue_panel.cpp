@@ -2,6 +2,7 @@
 
 #include "usdcc/core/settings.h"
 #include "usdcc/peers/room.h"
+#include "usdcc/ui/file_manager.h"
 #include "usdcc/ui/peers_controller.h"
 #include "usdcc/usd/color_management.h"
 #include "usdcc/usd/linear_exr.h"
@@ -620,7 +621,7 @@ void RenderQueueSidePanel::fillJobMenu(QMenu* menu, const QString& jobId) {
     QAction* show = menu->addAction(tr("Show Newest Frame"), this, [this, jobId, newest]() { showFrameFile(jobId, newest); });
     show->setEnabled(newest >= 0);
     menu->addSeparator();
-    QAction* open = menu->addAction(tr("Open in Explorer"), this,
+    QAction* open = menu->addAction(tr("Open in %1").arg(usdcc::ui::fileManagerName()), this,
                                     [folder]() { QDesktopServices::openUrl(QUrl::fromLocalFile(folder)); });
     open->setEnabled(!folder.isEmpty() && QFileInfo(folder).isDir());
     open->setToolTip(QDir::toNativeSeparators(folder));
@@ -667,7 +668,7 @@ void RenderQueueSidePanel::fillFrameMenu(QMenu* menu, const QString& jobId, int 
     menu->addAction(tr("Show in Preview"), this, [this, jobId, frameIndex]() { showFrameFile(jobId, frameIndex); })
         ->setEnabled(written);
     menu->addSeparator();
-    menu->addAction(tr("Open in Explorer"), this, [main]() { usdcc::usd::revealFile(main); })->setEnabled(written);
+    menu->addAction(usdcc::ui::showInFileManagerText(), this, [main]() { usdcc::ui::showInFileManager(main); })->setEnabled(written);
 
     // With several files (products, PNG AOVs), each by its name.
     const auto perFile = [this, menu, &files, written](const QString& title, const std::function<void(const QString&)>& run) {

@@ -5,6 +5,7 @@
 // Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
 
+#include "usdcc/ui/file_manager.h"
 #include "usdcc/ui/scale_controller.h"
 #include "usdcc/ui/theme.h"
 #include "usdcc/ui/line_view.h"
@@ -448,7 +449,7 @@ USDCC_TEST(usda_view_links) {
         if (!action->isSeparator()) entries << action->text();
     }
     CHECK(entries == QStringList({"Open Here", "Open in New Panel", "Open as Stage", "Show USDA", "Show Prims",
-                                  "Reveal in Explorer", "Copy Path", "Copy Resolved Path"}),
+                                  usdcc::ui::showInFileManagerText(), "Copy Path", "Copy Resolved Path"}),
           "the link menu: [%s]", qPrintable(entries.join(", ")));
 
     // Follow Selection: to the selected prim's def.
