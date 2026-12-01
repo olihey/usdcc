@@ -62,6 +62,9 @@ struct USDCC_USD_UI_API StageSyncOptions {
     std::function<void(const usdcc::peers::PeerId& to, const QString& path, const QString& id)> sendFile;
     // Whether a local edit session is open: its batch waits until it ends.
     std::function<bool()> editing;
+    // This peer's changes, just before they are sent as a batch. It may change the live
+    // layer; what it changes goes in the same batch.
+    std::function<void(const LayerOps& ops)> aboutToSend;
 
     qint64 partBytes = 1024 * 1024;            // A batch's bytes per message
     qint64 maxBatchBytes = 12 * 1024 * 1024;   // Larger can't be sent; the change is taken back

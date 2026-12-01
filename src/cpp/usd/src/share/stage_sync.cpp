@@ -111,6 +111,11 @@ void StageSync::flush() {
         return;
     }
     if (!m_synced) return;  // sent once the snapshot is in, on top of it
+    if (m_options.aboutToSend) {
+        // A copy: what it changes is appended to m_unsent while it looks.
+        const LayerOps soFar = m_unsent;
+        m_options.aboutToSend(soFar);
+    }
     LayerOps ops = std::move(m_unsent);
     m_unsent.clear();
     const qint64 n = ++m_nextN;

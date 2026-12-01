@@ -483,7 +483,9 @@ transfers ([PEERS_PROTOCOL.md](PEERS_PROTOCOL.md) §9) on `org.usdcc.render/file
 - **Packaged** (the default):
   - **Making it:** `writeSceneBundle()` writes the job's snapshot as `scene.usdc`, and
     `UsdUtilsLocalizeAsset` gathers every layer and asset it uses beside it, with relative
-    paths. That's done once a job.
+    paths. That's done once a job. An asset that doesn't resolve is left out
+    (`keepWhatResolves()`, since 2026-12-01): OpenUSD fails the whole bundle when one file
+    can't be copied.
   - **Sending it:** a transfer. The node's inbox keeps it by its hash, so a bundle it has already
     isn't sent again.
 - **Shared:** `captureSharedScene()`, at submit, records the root layer's path, the session layer

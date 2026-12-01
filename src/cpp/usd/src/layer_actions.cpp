@@ -4,6 +4,7 @@
 #include <pxr/base/tf/errorMark.h>
 #include <pxr/usd/ar/resolverContextBinder.h>
 
+#include "usdcc/usd/share/live_layers.h"
 #include "usdcc/usd/undo_manager.h"
 
 #include <pxr/usd/sdf/fileFormat.h>
@@ -518,7 +519,11 @@ std::vector<PXR_NS::SdfLayerHandle> unsavedLayers(const StageRefPtr& stage) {
     std::vector<PXR_NS::SdfLayerHandle> layers;
     if (!stage) return layers;
     for (const PXR_NS::SdfLayerHandle& layer : stage->usdStage()->GetUsedLayers()) {
-        if (layer && layer->IsDirty() && !layer->IsAnonymous() && !layer->GetRealPath().empty()) layers.push_back(layer);
+        // A shared stage's live layer has a file's name, and is never a file.
+        if (layer && layer->IsDirty() && !layer->IsAnonymous() && !layer->GetRealPath().empty() &&
+            !share::isSharedEditsLayer(layer)) {
+            layers.push_back(layer);
+        }
     }
     std::sort(layers.begin(), layers.end(), [](const PXR_NS::SdfLayerHandle& a, const PXR_NS::SdfLayerHandle& b) {
         return a->GetDisplayName() < b->GetDisplayName();
@@ -529,6 +534,10 @@ std::vector<PXR_NS::SdfLayerHandle> unsavedLayers(const StageRefPtr& stage) {
 bool saveLayer(const StageRefPtr& stage, const PXR_NS::SdfLayerHandle& layer, QString* error) {
     if (!layer || layer->IsAnonymous()) {
         if (error) *error = tr("An in-memory layer has no file to save to; use Save As.");
+        return false;
+    }
+    if (share::isSharedEditsLayer(layer)) {
+        if (error) *error = tr("A shared stage's edits aren't saved as a file: the host merges or keeps them when sharing ends.");
         return false;
     }
     const bool ok = layer->Save();

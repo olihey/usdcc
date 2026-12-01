@@ -8,12 +8,19 @@
 //   it equal on everyone's stage over the room's channels:
 //     stage/<id>        ordered: the batches, the check, snapshots for joiners
 //     stage/<id>/drag   latest only: a drag's values while it moves
-//     stage/<id>/files  transfers: a large snapshot; the stage's files (phase C)
-// - The room's map `stages` says what is shared: a SharedStageInfo per id, with the
-//   layers below the live layer and their digests, so a joiner can tell whether its
-//   files are the host's (§3).
-// - A member opens a shared stage from that: the same file, a file it locates, or the
-//   root layer's text for a stage that is only in memory. It gets its own live layer.
+//     stage/<id>/ask    direct: a member's requests to the host
+//     stage/<id>/files  transfers: a large snapshot; the stage's files (§13)
+// - The room's map `stages` says what is shared: a SharedStageInfo per id.
+// - The stage's files (§13, stage_files.h): the host lists every layer and asset once. A
+//   member asks for the list (`list` on stage/<id>/ask), checks it against its own disk,
+//   and opens the stage where it has it, or takes what it lacks from the host (`need`)
+//   into a copy it keeps, or a packed stage (`files`) where the files can't be sent as
+//   they are. The host is asked before files go to a member it hasn't sent any yet.
+// - A file referenced while sharing (§13.7): the live layer has a name in the root's
+//   folder, so paths in it are relative on every machine. A file from elsewhere is
+//   copied into the share's folder, <stage>.shared beside the root, and sent on.
+// - A member opens a shared stage from that: the same file, a file it locates, its copy,
+//   or the root layer's text for a stage that is only in memory. It gets its own live layer.
 // - Ending (§9): the host merges the live layer into a layer of the stage, keeps it
 //   beside the stage as <name>.live.usda, or discards it. A member who leaves, or whose
 //   host stopped, keeps its copy as an ordinary session sublayer, or discards it.
@@ -23,6 +30,8 @@
 #include "usdcc/core/export.h"
 #include "usdcc/core/signal.h"
 #include "usdcc/peers/types.h"
+#include "usdcc/usd/share/layer_ops.h"
+#include "usdcc/usd/share/stage_files.h"
 #include "usdcc/usd/stage.h"
 
 #include <pxr/usd/sdf/layer.h>
@@ -42,6 +51,8 @@
 
 namespace usdcc::peers {
 class Room;
+class Transfer;
+struct Message;
 }
 namespace usdcc::ui {
 class PeersController;
@@ -60,10 +71,6 @@ inline constexpr char kStagesMap[] = "stages";
 
 // What the room's `stages` map says about one shared stage.
 struct USDCC_USD_UI_API SharedStageInfo {
-    struct Layer {
-        QString identifier;
-        QString digest;  // sha256 of the file, or of the layer's text when it isn't one
-    };
     QString id;
     QString name;              // the root layer's display name
     QString root;              // the root layer's identifier on the host
@@ -72,15 +79,11 @@ struct USDCC_USD_UI_API SharedStageInfo {
     QString assetEnvironment;  // the host's (docs/ASSET_SOURCES.md §8); empty for none
     bool inMemory = false;     // no file: `rootText` is the root layer
     QString rootText;
-    QList<Layer> layers;       // below the live layer, the root first
     QStringList watchers;      // members who may only watch
 
     QJsonObject toJson() const;
     static SharedStageInfo fromJson(const QString& id, const QJsonObject& json);
 };
-
-// The digest SharedStageInfo keeps for a layer.
-USDCC_USD_UI_API QString layerFileDigest(const PXR_NS::SdfLayerHandle& layer);
 
 class USDCC_USD_UI_API SharedStages : public QObject {
     Q_OBJECT
@@ -96,6 +99,13 @@ public:
         std::function<void(const QString& title, const QString& text,
                            const QList<std::pair<QString, std::function<void()>>>& actions)>
             notify;
+        // Where the copies of others' stages and this instance's packs are kept; empty:
+        // <AppLocalData>/shared.
+        QString folder;
+        // Whether `peer` gets a stage's files without the host being asked, and making it so
+        // (the toast's Always). Without them, everyone is asked about.
+        std::function<bool(const usdcc::peers::Peer& peer)> trusted;
+        std::function<void(const usdcc::peers::Peer& peer)> trust;
     };
 
     SharedStages(usdcc::ui::PeersController* peers, StageManager& stages, UndoManager& undo, Hooks hooks,
@@ -124,14 +134,22 @@ public:
     // The room's host shares `stage`. False, with why in `error`, when it can't or the
     // user cancelled (error empty then).
     bool share(usdcc::peers::Room* room, const StageRefPtr& stage, QString* error = nullptr);
-    // A member opens a shared stage.
+    // A member opens a shared stage (§13.4). It asks the host what the stage needs and
+    // checks that against this machine, so the stage opens later: isOpen() and changed()
+    // say when. The user is asked when files are missing or different. False, with why,
+    // when it can't even start.
     bool open(usdcc::peers::Room* room, const QString& id, QString* error = nullptr);
-
-    // Phase C (§3): a member without the stage's files asks the host for them. They come
-    // as a transfer (a stage's layers and assets, with paths relative to its root), and
-    // the stage opens from them. filesProgress() says how far; changed() when it opened.
+    // The same, without looking for the stage on this machine or asking the user: the host's
+    // files, into this instance's copy (what the copy has already isn't sent again).
     bool requestFiles(usdcc::peers::Room* room, const QString& id, QString* error = nullptr);
+    // Whether a stage is on its way to being open here, and what is happening ("checking
+    // your files"); filesProgress() says how far a transfer is.
     bool isFetching(usdcc::peers::Room* room, const QString& id) const;
+    QString status(usdcc::peers::Room* room, const QString& id) const;
+    // Gives up on a stage that is on its way. What arrived of its files stays in the copy.
+    void cancelOpening(usdcc::peers::Room* room, const QString& id);
+    // What a stage this instance shares or has open needs: the host's list.
+    std::optional<StageFileList> files(usdcc::peers::Room* room, const QString& id) const;
 
     enum class Ending {
         MergeIntoRoot,    // into the root layer
@@ -161,7 +179,8 @@ Q_SIGNALS:
 private:
     struct Session;
     struct RoomLink;
-    struct Fetch;
+    struct Opening;
+    struct FilesRequest;
 
     void addRoom(usdcc::peers::Room* room);
     void removeRoom(usdcc::peers::Room* room);
@@ -180,12 +199,47 @@ private:
     // Presence (§8): this instance's, sent when it changed; the others', to the hub.
     void publishPresence(Session* s);
     void updatePresence(Session* s);
-    // The stage to open for `info`, after checking its files are the host's (§3).
-    // `fetch` says the user would rather have the host send the files.
-    StageRefPtr findOrOpenStage(const SharedStageInfo& info, QString* error, bool* fetch = nullptr);
-    // The host's: packs the stage's files once, and sends them to `to`.
-    void sendFiles(Session* s, const usdcc::peers::PeerId& to);
-    void onFilesArrived(Fetch* fetch, const QString& directory);
+    QString folder() const;
+    QString copyFolderFor(usdcc::peers::Room* room, const SharedStageInfo& info) const;
+    // Runs `work` on a worker thread and `done` with its result on this one, if this
+    // object is still there.
+    template <typename Work, typename Done>
+    void inBackground(Work work, Done done);
+
+    // A member opening a stage (§13.4, §13.5).
+    bool beginOpening(usdcc::peers::Room* room, const QString& id, bool takeFiles, QString* error);
+    StageRefPtr openInMemory(const SharedStageInfo& info, QString* error);
+    Opening* opening(usdcc::peers::Room* room, const QString& id) const;
+    void setStatus(Opening* o, const QString& status);
+    void onOpeningMessage(Opening* o, const usdcc::peers::Message& message);
+    void checkOpening(Opening* o);
+    void decideOpening(Opening* o);
+    void getFiles(Opening* o);
+    void onOpeningFiles(Opening* o, usdcc::peers::Transfer* transfer);
+    void finishOpening(Opening* o, const QString& rootPath, const FilesHere& here, const QString& copyFolder,
+                       const QString& packFolder);
+    void cancelOpening(Opening* o);
+    void failOpening(Opening* o, const QString& why);
+
+    // The host's side of it.
+    void hashFiles(Session* s);
+    void sendList(Session* s, const usdcc::peers::PeerId& to);
+    void onFilesAsked(Session* s, const usdcc::peers::PeerId& from, const FilesRequest& request);
+    void answerFilesAsked(usdcc::peers::Room* room, const QString& id, const usdcc::peers::PeerId& from, int answer);
+    void sendFiles(Session* s, const usdcc::peers::PeerId& to, const FilesRequest& request);
+    void sendPack(Session* s, const usdcc::peers::PeerId& to);
+    void refuseFiles(Session* s, const usdcc::peers::PeerId& to, const QString& why);
+
+    // Files referenced while sharing (§13.7).
+    void fixAssetPaths(Session* s, const LayerOps& ops);
+    QString bringIn(Session* s, const QString& file, QStringList* added);
+    void addFiles(Session* s, const QStringList& paths);
+    void sendToHost(Session* s, const QStringList& paths);
+    void onFilesAdded(Session* s, const usdcc::peers::Message& message);
+    void onSessionFiles(Session* s, usdcc::peers::Transfer* transfer);
+    void lookAgain(Session* s);
+    QString relOf(const Session* s, const QString& path) const;
+    QString pathOf(const Session* s, const QString& rel) const;
     bool saveFirst(const StageRefPtr& stage);
     bool merge(Session* s, const PXR_NS::SdfLayerHandle& into, QString* error);
 
@@ -196,9 +250,11 @@ private:
     std::map<usdcc::peers::Room*, std::unique_ptr<RoomLink>> m_rooms;
     std::vector<std::unique_ptr<Session>> m_sessions;
     std::vector<PXR_NS::SdfLayerRefPtr> m_keptLayers;  // copies left in session layers
-    std::vector<std::unique_ptr<Fetch>> m_fetches;
-    std::map<QString, QString> m_packed;  // the host's: share id -> its files, packed
+    std::vector<std::unique_ptr<Opening>> m_openings;
+    std::shared_ptr<FileHashes> m_hashes;
+    std::map<const Stage*, QString> m_openedPacks;  // a member's: the pack a stage was opened from
     usdcc::core::Signal<StageRefPtr>::Connection m_stageClosed;
+    usdcc::core::Signal<StageRefPtr>::Connection m_stagePackClosed;
 };
 
 }  // namespace usdcc::usd::share
