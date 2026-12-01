@@ -302,6 +302,14 @@ RenderJobPtr makeRenderJob(const JobRequest& request, std::string* error) {
         camera = addCamera(snapshot, *request.viewportCamera, aspect);
     }
     spec.camera = camera;
+    // Purposes are the prim's includedPurposes, else UsdRender's default (default and render),
+    // whatever the viewport shows.
+    RenderDisplay base = request.display.value_or(RenderDisplay{});
+    base.showGuides = false;
+    base.showProxy = false;
+    base.showRender = true;
+    spec.display = spec.displayOverrides.applyTo(base);
+    spec.includedPurposes = displayPurposes(spec.display);
 
     job->title = job->stageName + " · " + job->settingsName;
     if (request.dispatch) {
@@ -342,6 +350,7 @@ RenderJobPtr makeRenderJob(const JobRequest& request, std::string* error) {
             r.aovs = aovs;
             r.settings = settings;
             r.includedPurposes = spec.includedPurposes;
+            r.display = spec.display;
             r.region = regions[t];
             r.timeLimit = spec.options.timeLimit;
             job->tasks.push_back(std::move(task));

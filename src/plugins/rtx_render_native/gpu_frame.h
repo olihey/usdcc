@@ -1,4 +1,5 @@
 #pragma once
+#include <QImage>
 #include <QSize>
 #include <QString>
 #include <memory>
@@ -23,6 +24,13 @@ public:
     virtual bool readLinear(std::vector<float>& rgba) const {
         (void)rgba;
         return false;
+    }
+    // The frame in display colors, as the window shows it (a linear frame through
+    // `transform`), for a viewport broadcast (docs/VIEWPORT_BROADCAST.md §11.10). Copied from
+    // the GPU on the calling thread, a worker's: never the UI's. Null where it can't be read.
+    virtual QImage readDisplay(const std::shared_ptr<const usdcc::usd::ImageTransform>& transform) const {
+        (void)transform;
+        return {};
     }
 };
 }

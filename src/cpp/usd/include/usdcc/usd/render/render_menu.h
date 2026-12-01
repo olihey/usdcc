@@ -34,6 +34,10 @@ USDCC_USD_UI_API RenderJobPtr submitRender(const usdcc::usd::StageRefPtr& stage,
                                            bool animation, QWidget* parent, std::string* error = nullptr,
                                            const std::string& rendererOverride = {});
 
+// How the viewport draws `stage`, as a job's display (docs/FINAL_RENDER.md §2.4): the active
+// viewport's, when it shows the stage, else Settings > Viewport's defaults.
+USDCC_USD_UI_API RenderDisplay viewportRenderDisplay(const usdcc::usd::StageRefPtr& stage);
+
 // What submitRender() calls once a job is queued: shows the Render Queue (main.cpp's).
 USDCC_USD_UI_API void setShowRenderQueue(std::function<void()> show);
 // What Render > Swarm calls: shows the Swarm panel (main.cpp's).

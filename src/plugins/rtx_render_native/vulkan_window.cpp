@@ -116,6 +116,25 @@ struct Device {
     CUdevice cudaDevice = -1;
     CUcontext context{};
     std::mutex queueMutex;
+    // Read-back for a broadcast (docs/VIEWPORT_BROADCAST.md §11.10): a stream of its own, so
+    // it doesn't wait behind RTX's copies, and page-locked host memory, which the GPU copies
+    // into directly (and faster). Made on first use, kept, one read at a time.
+    std::mutex readBackMutex;
+    CUstream readStream{};
+    void* pinned = nullptr;
+    size_t pinnedBytes = 0;
+    // Room for `bytes`, in the CUDA context (current on the calling thread).
+    void* readBackBuffer(size_t bytes) {
+        if (!readStream) cudaCheck(cuda.cuStreamCreate(&readStream, CU_STREAM_NON_BLOCKING), "create read-back stream");
+        if (pinnedBytes < bytes) {
+            if (pinned) cuda.cuMemFreeHost(pinned);
+            pinned = nullptr;
+            pinnedBytes = 0;
+            cudaCheck(cuda.cuMemAllocHost(&pinned, bytes), "allocate read-back memory");
+            pinnedBytes = bytes;
+        }
+        return pinned;
+    }
     uint32_t memoryType(uint32_t bits, VkMemoryPropertyFlags wanted = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) const {
         VkPhysicalDeviceMemoryProperties props{};
         vkGetPhysicalDeviceMemoryProperties(physical, &props);
@@ -124,6 +143,15 @@ struct Device {
         throw std::runtime_error("Vulkan has no suitable memory type");
     }
     ~Device() {
+        if (context && (readStream || pinned) && cuda.cuCtxPushCurrent(context) == CUDA_SUCCESS) {
+            if (readStream) {
+                cuda.cuStreamSynchronize(readStream);
+                cuda.cuStreamDestroy(readStream);
+            }
+            if (pinned) cuda.cuMemFreeHost(pinned);
+            CUcontext old{};
+            cuda.cuCtxPopCurrent(&old);
+        }
         if (device) {
             std::lock_guard lock(queueMutex);
             vkDeviceWaitIdle(device);
@@ -166,6 +194,74 @@ struct Frame final : GpuFrame {
         cudaCheck(status, "CUDA copy completion");
         return true;
     }
+    // `pixels` as linear float RGBA (half or float as ovrtx gave them).
+    QImage linearImage(const unsigned char* pixels) const {
+        const size_t rowBytes = size_t(dimensions.width()) * pixelBytes();
+        QImage image(dimensions, QImage::Format_RGBA32FPx4);
+        if (image.isNull()) throw std::runtime_error("Could not allocate an image for the frame");
+        for (int y = 0; y < dimensions.height(); ++y) {
+            auto* out = reinterpret_cast<float*>(image.scanLine(y));
+            const unsigned char* row = pixels + rowBytes * size_t(y);
+            for (int x = 0; x < dimensions.width(); ++x) {
+                for (int c = 0; c < 4; ++c) {
+                    float value = 1.0f;
+                    if (c < channels) {
+                        const unsigned char* at = row + (size_t(x) * channels + c) * componentBytes;
+                        if (componentBytes == 2) {
+                            uint16_t half;
+                            std::memcpy(&half, at, 2);
+                            value = fromHalf(half);
+                        } else {
+                            std::memcpy(&value, at, 4);
+                        }
+                    }
+                    out[x * 4 + c] = value;
+                }
+            }
+        }
+        return image;
+    }
+    // `pixels` in display colors, RGBA8: as they are (RTX's tonemap), or linear through `transform`.
+    QImage displayImage(const unsigned char* pixels, const std::shared_ptr<const usdcc::usd::ImageTransform>& transform) const {
+        const size_t rowBytes = size_t(dimensions.width()) * pixelBytes();
+        if (componentBytes == 1) {
+            return QImage(pixels, dimensions.width(), dimensions.height(), qsizetype(rowBytes),
+                          channels == 4 ? QImage::Format_RGBA8888 : QImage::Format_RGB888)
+                .copy();
+        }
+        QImage image = linearImage(pixels);
+        for (int y = 0; y < dimensions.height(); ++y) {
+            if (transform) transform->apply(reinterpret_cast<float*>(image.scanLine(y)), size_t(dimensions.width()));
+        }
+        return image.convertToFormat(QImage::Format_RGBA8888);
+    }
+    QImage readDisplay(const std::shared_ptr<const usdcc::usd::ImageTransform>& transform) const override {
+        const size_t rowBytes = size_t(dimensions.width()) * pixelBytes();
+        const size_t bytes = rowBytes * size_t(dimensions.height());
+        std::vector<unsigned char> pixels(bytes);
+        {
+            // As save(): Vulkan doesn't take this buffer while it's read (presentation only tries
+            // the lock, and comes back), and what it's reading finishes first. Held for the copy
+            // alone, into page-locked memory on its own stream.
+            std::lock_guard lock(access);
+            while (readers.load(std::memory_order_acquire)) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            CudaContext current(owner->cuda, owner->context);
+            std::lock_guard readBack(owner->readBackMutex);
+            void* host = owner->readBackBuffer(bytes);
+            CUDA_MEMCPY2D copy{};
+            copy.srcMemoryType = CU_MEMORYTYPE_DEVICE;
+            copy.srcDevice = pointer;
+            copy.srcPitch = copy.WidthInBytes = copy.dstPitch = rowBytes;
+            copy.dstMemoryType = CU_MEMORYTYPE_HOST;
+            copy.dstHost = host;
+            copy.Height = dimensions.height();
+            cudaCheck(owner->cuda.cuMemcpy2DAsync(&copy, owner->readStream), "read frame back for a broadcast");
+            cudaCheck(owner->cuda.cuStreamSynchronize(owner->readStream), "wait for the read-back");
+            std::memcpy(pixels.data(), host, bytes);
+        }
+        // The conversion (and a linear frame's view transform) without holding anything.
+        return displayImage(pixels.data(), transform);
+    }
     void save(const QString& file) const override {
         std::lock_guard lock(access);
         // Keep Vulkan from acquiring this buffer while the explicit readback
@@ -185,51 +281,19 @@ struct Frame final : GpuFrame {
         const bool exr = file.endsWith(QStringLiteral(".exr"), Qt::CaseInsensitive);
         if (exr && componentBytes == 1)
             throw std::runtime_error("No linear image to save as EXR: turn RTX Tonemap off");
-        QImage image;
-        if (componentBytes == 1) {
-            // Display colors already (RTX's tonemap): as they are.
-            image = QImage(pixels.data(), dimensions.width(), dimensions.height(), qsizetype(rowBytes),
-                           channels == 4 ? QImage::Format_RGBA8888 : QImage::Format_RGB888)
-                        .copy();
-        } else {
-            // Linear: through the panel's view transform, as the window shows it.
-            image = QImage(dimensions, QImage::Format_RGBA32FPx4);
-            if (image.isNull()) throw std::runtime_error("Could not allocate image for saving");
-            for (int y = 0; y < dimensions.height(); ++y) {
-                auto* out = reinterpret_cast<float*>(image.scanLine(y));
-                const unsigned char* row = pixels.data() + rowBytes * size_t(y);
-                for (int x = 0; x < dimensions.width(); ++x) {
-                    for (int c = 0; c < 4; ++c) {
-                        float value = 1.0f;
-                        if (c < channels) {
-                            const unsigned char* at = row + (size_t(x) * channels + c) * componentBytes;
-                            if (componentBytes == 2) {
-                                uint16_t half;
-                                std::memcpy(&half, at, 2);
-                                value = fromHalf(half);
-                            } else {
-                                std::memcpy(&value, at, 4);
-                            }
-                        }
-                        out[x * 4 + c] = value;
-                    }
-                }
-            }
-            if (exr) {
-                // The linear values themselves, no view transform (docs/COLOR_MANAGEMENT.md §5).
-                std::string error;
-                if (!usdcc::usd::writeLinearExr(file.toStdString(), reinterpret_cast<const float*>(image.constBits()),
-                                                image.width(), image.height(), &error,
-                                                size_t(image.bytesPerLine()) / sizeof(float)))
-                    throw std::runtime_error("Could not save " + file.toStdString() + ": " + error);
-                return;
-            }
-            for (int y = 0; y < dimensions.height(); ++y) {
-                if (saveTransform)
-                    saveTransform->apply(reinterpret_cast<float*>(image.scanLine(y)), size_t(dimensions.width()));
-            }
-            image = image.convertToFormat(QImage::Format_RGBA8888);
+        if (exr) {
+            // The linear values themselves, no view transform (docs/COLOR_MANAGEMENT.md §5).
+            const QImage image = linearImage(pixels.data());
+            std::string error;
+            if (!usdcc::usd::writeLinearExr(file.toStdString(), reinterpret_cast<const float*>(image.constBits()),
+                                            image.width(), image.height(), &error,
+                                            size_t(image.bytesPerLine()) / sizeof(float)))
+                throw std::runtime_error("Could not save " + file.toStdString() + ": " + error);
+            return;
         }
+        // Display colors: as they are (RTX's tonemap), or through the panel's view transform,
+        // as the window shows them.
+        const QImage image = displayImage(pixels.data(), saveTransform);
         if (image.isNull() || !image.save(file)) throw std::runtime_error("Could not save " + file.toStdString());
     }
     ~Frame() {

@@ -6,9 +6,18 @@
 #   usdcc_viewport_broadcast_ui    the Broadcast side panel (usdcc_ui), the same
 #   viewport_broadcast             the plugin: the Broadcast entry, the viewport as its
 #                                  picture, toasts; and the page, in web/
-add_library(usdcc_viewport_broadcast_core STATIC broadcast.cpp broadcast.h)
+add_library(usdcc_viewport_broadcast_core STATIC broadcast.cpp broadcast.h video_encoder.cpp video_encoder.h)
 target_include_directories(usdcc_viewport_broadcast_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(usdcc_viewport_broadcast_core PUBLIC usdcc_peers Qt6::Gui)
+# H.264 (VIEWPORT_BROADCAST.md §11.9): the system's own encoder, nothing to ship.
+if(APPLE)
+    target_sources(usdcc_viewport_broadcast_core PRIVATE video_encoder_mac.cpp)
+    target_link_libraries(usdcc_viewport_broadcast_core PUBLIC "-framework VideoToolbox" "-framework CoreMedia"
+                                                               "-framework CoreVideo" "-framework CoreFoundation")
+elseif(WIN32)
+    target_sources(usdcc_viewport_broadcast_core PRIVATE video_encoder_win.cpp)
+    target_link_libraries(usdcc_viewport_broadcast_core PUBLIC mfplat mfuuid ole32 oleaut32)
+endif()
 set_target_properties(usdcc_viewport_broadcast_core PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)
 
 add_library(usdcc_viewport_broadcast_ui STATIC broadcast_panel.cpp broadcast_panel.h)
@@ -30,6 +39,12 @@ add_custom_command(TARGET viewport_broadcast POST_BUILD
     # The app's theme as CSS, which every page usdcc serves shares (docs/RENDER_NODE.md §4.5).
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/src/cpp/ui/resources/theme/usdcc.css"
             "${_folder}/web/usdcc.css"
+    # libsodium.js, for the page's encryption through a relay (VIEWPORT_BROADCAST.md §11.8),
+    # and its licence in the plugin's folder, as Jolt's is in physics_jolt's.
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libsodium.js/sodium.js"
+            "${_folder}/web/sodium.js"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libsodium.js/LICENSE"
+            "${_folder}/licenses/libsodium.js/LICENSE"
     VERBATIM)
 if(TARGET usdcc)
     # Where PluginManager::shippedFolder() looks, so a build loads it as a deployed app does.

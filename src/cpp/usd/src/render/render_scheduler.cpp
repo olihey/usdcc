@@ -25,10 +25,11 @@ bool scalarType(const PXR_NS::TfToken& dataType) {
     return std::find(scalars.begin(), scalars.end(), dataType.GetString()) != scalars.end();
 }
 
-bool writePng(const std::string& path, const FloatImage& image, bool displayColors, std::string* error) {
+bool writePng(const std::string& path, const FloatImage& image, bool displayColors, const std::string& view,
+              std::string* error) {
     QImage linear = toQImage(image);
     if (displayColors) {
-        const auto transform = usdcc::usd::ColorManagement::instance().imageTransform();
+        const auto transform = usdcc::usd::ColorManagement::instance().imageTransform(view);
         if (transform) {
             for (int y = 0; y < linear.height(); ++y) {
                 transform->apply(reinterpret_cast<float*>(linear.scanLine(y)), static_cast<size_t>(linear.width()));
@@ -70,7 +71,9 @@ std::vector<std::string> writeFrameFiles(const RenderJob& job, int frameIndex, c
                 const std::string path = outputPath(job, product, aov.name, frame);
                 QDir().mkpath(QFileInfo(QString::fromStdString(path)).absolutePath());
                 // The color through the view transform; data AOVs as they are.
-                if (!writePng(path, image->second, i == 0 && !scalarType(aov.dataType), error)) return {};
+                if (!writePng(path, image->second, i == 0 && !scalarType(aov.dataType), job.spec.display.colorView, error)) {
+                    return {};
+                }
                 files.push_back(path);
             }
             continue;

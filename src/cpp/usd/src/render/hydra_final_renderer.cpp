@@ -13,6 +13,8 @@
 #include <pxr/imaging/hd/renderBuffer.h>
 #include <pxr/imaging/hd/types.h>
 #include <pxr/imaging/hdx/tokens.h>
+#include <pxr/imaging/hd/renderDelegate.h>
+#include <pxr/usd/usdGeom/camera.h>
 #include <pxr/usd/usdGeom/metrics.h>
 #include <pxr/usd/usdGeom/tokens.h>
 #include <pxr/usd/usdLux/boundableLightBase.h>
@@ -76,6 +78,22 @@ private:
     QOffscreenSurface* m_surface = nullptr;
     QOpenGLContext* m_context = nullptr;
 };
+
+// RenderDisplay's shading and complexity as the viewport has them (viewport_render_params.cpp).
+// Hidden Line is the viewport's two passes: a final frame draws its wires alone.
+UsdImagingGLDrawMode drawModeFor(const std::string& shading) {
+    if (shading == "flat") return UsdImagingGLDrawMode::DRAW_SHADED_FLAT;
+    if (shading == "wireframeOnShaded") return UsdImagingGLDrawMode::DRAW_WIREFRAME_ON_SURFACE;
+    if (shading == "wireframe" || shading == "hiddenLine") return UsdImagingGLDrawMode::DRAW_WIREFRAME;
+    return UsdImagingGLDrawMode::DRAW_SHADED_SMOOTH;
+}
+
+float complexityFor(const std::string& complexity) {
+    if (complexity == "medium") return 1.1f;
+    if (complexity == "high") return 1.2f;
+    if (complexity == "veryHigh") return 1.3f;
+    return 1.0f;
+}
 
 bool stageHasLights(const UsdStageRefPtr& stage) {
     for (const UsdPrim& prim : stage->Traverse()) {
@@ -148,6 +166,8 @@ private:
         for (const auto& [key, value] : usdcc::usd::rendererSettingDefaults(m_pluginId)) {
             m_engine->SetRendererSetting(key, value);
         }
+        // The viewport's dome light map setting, under what the prim says.
+        m_engine->SetRendererSetting(HdRenderSettingsTokens->domeLightCameraVisibility, VtValue(m_task.display.domeLightTextures));
         for (const auto& [key, value] : m_task.settings) m_engine->SetRendererSetting(key, value);
         if (!storm() && !m_task.renderSettings.IsEmpty()) {
             m_engine->SetActiveRenderSettingsPrimPath(m_task.renderSettings);
@@ -179,9 +199,19 @@ private:
                                                GfRect2i(GfVec2i(r.x, r.y), r.width, r.height), m_task.pixelAspect));
         m_engine->SetCameraPath(m_task.camera);
 
-        // A stage without lights gets Hydra's dome, as a viewport has it.
+        // The viewport's lights: one at the camera, Hydra's dome. A frame nothing would light
+        // (no scene lights shown or none in the stage, and neither of those) gets the dome.
+        const RenderDisplay& display = m_task.display;
         GlfSimpleLightVector lights;
-        if (!stageHasLights(m_task.stage)) {
+        if (display.cameraLight) {
+            const UsdGeomCamera camera(m_task.stage->GetPrimAtPath(m_task.camera));
+            const GfVec3d at = camera ? camera.ComputeLocalToWorldTransform(UsdTimeCode(m_task.frame)).ExtractTranslation() : GfVec3d(0.0);
+            GlfSimpleLight light;
+            light.SetPosition(GfVec4f(float(at[0]), float(at[1]), float(at[2]), 1.0f));
+            lights.push_back(light);
+        }
+        const bool unlit = !display.cameraLight && !display.domeLight && (!display.sceneLights || !stageHasLights(m_task.stage));
+        if (display.domeLight || unlit) {
             GlfSimpleLight dome;
             dome.SetIsDomeLight(true);
             if (UsdGeomGetStageUpAxis(m_task.stage) == UsdGeomTokens->z) {
@@ -193,14 +223,20 @@ private:
 
         m_params.frame = UsdTimeCode(m_task.frame);
         m_params.enableLighting = true;
-        m_params.enableSceneLights = true;
-        m_params.enableSceneMaterials = true;
+        m_params.enableSceneLights = display.sceneLights;
+        m_params.enableSceneMaterials = display.sceneMaterials;
+        // Only Storm draws the shading modes, as in a viewport.
+        m_params.drawMode = storm() ? drawModeFor(display.shading) : UsdImagingGLDrawMode::DRAW_SHADED_SMOOTH;
+        m_params.complexity = complexityFor(display.complexity);
         m_params.colorCorrectionMode = HdxColorCorrectionTokens->disabled;  // linear: the outputs are
         m_params.clearColor = GfVec4f(0.0f, 0.0f, 0.0f, 0.0f);
         m_params.highlight = false;
-        m_params.showGuides = false;
-        m_params.showProxy = false;
-        m_params.showRender = true;
+        m_params.showGuides = display.showGuides;
+        m_params.showProxy = display.showProxy;
+        m_params.showRender = display.showRender;
+        // As the viewport culls (viewport_render_params.cpp): doubleSided gprims keep both sides.
+        m_params.cullStyle = display.cullBackfaces ? UsdImagingGLCullStyle::CULL_STYLE_BACK_UNLESS_DOUBLE_SIDED
+                                                   : UsdImagingGLCullStyle::CULL_STYLE_NOTHING;
         if (!m_task.includedPurposes.empty()) {
             const auto has = [this](const TfToken& purpose) {
                 return std::find(m_task.includedPurposes.begin(), m_task.includedPurposes.end(), purpose) !=

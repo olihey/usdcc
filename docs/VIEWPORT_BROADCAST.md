@@ -13,8 +13,9 @@ else is an assumption. The room it builds on, [PEERS.md](PEERS.md) phase 1a, is 
 Stop, and the room's chat. Checked on this machine; a browser on a second machine isn't tried yet.
 **Phase 2 is built** (2026-11-23, §11.3): the Broadcast side panel. **Phase 3 is built** (2026-11-23,
 §11.4): a watcher navigates once the host allows it. **Phase 4a is built** (2026-11-23, §11.5): the
-Public address for a tunnel; 4b waits for the Peers relay. **Phase 5 is half built** (2026-11-23,
-§11.6): Render Views as sources; H.264 is not built, and §11.6 says what it needs first.
+Public address for a tunnel. **Phase 4b is built** (2026-11-30, §11.8): Through the relay, which
+serves the page, with the page encrypting. **Phase 5 is built** (Render Views 2026-11-23, §11.6;
+H.264 2026-11-30, §11.9; an RTX Render View 2026-11-30, §11.10, written but not yet run on an RTX machine).
 [REMOTE_SUPPORT.md](REMOTE_SUPPORT.md) plans the same for all of usdcc's windows, with control.
 
 ## 1. Decisions
@@ -332,8 +333,8 @@ shows `QImage`s and follows the viewport's camera, so it is a natural second (ph
 | **1. Watch** | The room and channels in `usdcc_peers` (§7); §8 items 1, 3, 5 and 6; the plugin with Broadcast, the link, the page, the watcher list, Stop | A browser on a second machine follows an orbit and an edit, a still viewport sends nothing, and Stop closes the port. **Built** (§11.2); all of it checked on this machine, not yet from a second one |
 | **2. Chat** | Names, the chat on both sides, the side panel, toasts | A watcher and the host chat. **Built** (§11.3) |
 | **3. Navigate** | §8 item 2; ask, allow, deny, take back; the moves | A watcher orbits the host's viewport; the host takes it back with a click. **Built** (§11.4); not yet tried from a browser |
-| **4. Beyond the LAN** | a: the **Public address** setting. b: the relay and encryption, with [PEERS.md](PEERS.md) phase 4 | a: a watcher on a phone network watches through a tunnel. b: the relay's log shows sizes only. **4a built** (§11.5), not yet tried through a real tunnel; **4b waits** for the relay, which `usdcc_peers` doesn't have yet |
-| **5. Sharper and wider** | H.264 where the page allows it; Render View panels as sources | A 1080p orbit over the internet stays under 5 Mbit/s; an RTX render is broadcast. **Render Views built** (§11.6), except RTX, which has no picture to read; **H.264 not built** (§11.6) |
+| **4. Beyond the LAN** | a: the **Public address** setting. b: the relay and encryption, with [PEERS.md](PEERS.md) phase 4 | a: a watcher on a phone network watches through a tunnel. b: the relay's log shows sizes only. **4a built** (§11.5), not yet tried through a real tunnel; **4b built** (§11.8), tried on this machine through a relay on the loopback |
+| **5. Sharper and wider** | H.264 where the page allows it; Render View panels as sources | A 1080p orbit over the internet stays under 5 Mbit/s; an RTX render is broadcast. **Render Views built** (§11.6), RTX's by reading its frames back (§11.10, not yet run on an RTX machine); **H.264 built** (§11.9): VideoToolbox on macOS, Media Foundation on Windows (the GPU's encoder, else the processor's), JPEG on Linux; 1280×720 at 30 frames a second measured at 1.8 Mbit/s on this Mac |
 | **Later** | A watcher's pointer shown to all; drawing on the picture; several broadcasts at once | |
 
 Phases 0 to 3 need no server and no new codec.
@@ -590,7 +591,7 @@ connects and one from another origin doesn't, and without the setting the link i
 - **RTX Render presents on its own** (a native window, `showPresentedFrame()`): it has no
   `QImage`, `currentImage()` is null, and nothing is sent. It needs a read-back of its frame
   (an override of `currentImage()`), which is RTX's to add. So "an RTX render is broadcast"
-  isn't done.
+  isn't done. *Since:* §11.10.
 - **Starting one:** the Broadcast panel has a source list and **Start**: every open viewport and
   Render View, read when the list opens. The viewport menus' Broadcast is as before. Render
   Views have no menu entry of their own: a plugin can't add to their menus yet.
@@ -605,7 +606,90 @@ nav channel and nobody can be allowed; the panel lists the sources it's given an
 for the one chosen; the list is off while live. `render_view_panel_image_shown`: a picture shown
 says so and is `currentImage()`. **Not tried in the app** with a real renderer.
 
-### 11.7 H.264: not built, and why
+### 11.8 Phase 4b as built: through the relay
+
+Built 2026-11-30, on the Peers relay of [PEERS.md](PEERS.md) §14.6.
+
+- **Settings > Peers > Viewport Broadcast > Through the relay** (`throughRelay`, off by default):
+  the broadcast is hosted through the relay in Settings > Peers > Relay, with its token. It wins
+  over the Public address. Without a `ws://` or `wss://` relay, Start says so and doesn't start.
+- **The link** is the relay's page, `https://<relay>/r/<id>/#s=<guests' secret>&k=<host's
+  fingerprint>` (`http` for a `ws://` relay), and only once the relay has the room: the
+  Broadcast panel shows "Waiting for the relay…" and Copy is off until then; then the link is
+  copied and the toast shows it, once. `linkChanged()` and `relayFailed()` tell the panel and the
+  toasts. `localLink()` is empty: a relayed room listens on the loopback, and takes no plain page.
+- **The relay serves the page** (PEERS_PROTOCOL.md §11): the room sends it the files of its
+  `pageDirectory` (index.html, usdcc.css, sodium.js) each time the relay has the room, and the
+  relay serves them at `/r/<id>/`. The page's WebSocket is `/r/<id>/ws`; the relay takes it only
+  from its own pages and passes the origin on, so the room knows it for a page.
+- **The page encrypts** when its link has `k`: libsodium.js 0.7.15 (`sodium.js`, ISC, vendored in
+  `src/plugins/viewport_broadcast/third_party/libsodium.js` with its hash; the licence goes in the
+  plugin's `licenses/`), the same library as the host. It does the handshake of
+  PEERS_PROTOCOL.md §3 with no key of its own, checks the host's key against `k` ("This isn't the
+  host the link is for"), seals what it sends for the connection, and opens what comes under the
+  guests' key after checking the host's signature. The relay sees sizes only. On a plain LAN link
+  (no `k`) the page is as before.
+- **One copy for every watcher:** a picture goes to the relay once, sealed under the guests' key,
+  with the list of watchers, and the relay copies it. A watcher who leaves takes the guests' key
+  with it: the others get a new one.
+- **What the relay's operator can still do:** serve another page. The page is the host's, but the
+  relay serves it, so a page that reports the secret or the pictures elsewhere is the operator's
+  choice; as PEERS.md §6.1 says, it holds while the relay serves the real page.
+
+**Tests:** `peers_relay_guest_pages` (`usdcc_peers_tests`, with the Python relay): the guests' link
+names the relay and the fingerprint; the relay serves the page and its files; a plain page
+through the relay is refused; two encrypted pages (libsodium in the test, apart from the room's
+code) get in, get the same sealed copy of a picture, and chat to the host; a page with the
+peers' secret and no key is turned away; a guest leaving brings a new guests' key; the relay's
+log has none of it. `RelayPageTests` (`tests/peers_python`): the relay keeps and serves page
+files, redirects `/r/<id>`, passes a page's origin on, refuses another site's page, and keeps no
+page over its limit. `broadcast_through_relay` (`usdcc_ui_tests`): the link waits for the relay
+and then names it with `k`, the page goes to the relay, and a plain page on the loopback is
+refused.
+
+**By hand:** the relay on this machine's loopback, a broadcast through it, and its link in a
+browser: the picture, a changing picture, chat both ways, no console errors, the relay's log
+with connections only; a link with another `k` refused. The plain LAN page tried again. **Not
+tried:** two machines, a phone, `wss://` behind a real proxy.
+
+### 11.10 An RTX Render View, read back
+
+Built 2026-11-30. RTX presents its frames itself (a Vulkan window fed from CUDA), so the panel
+has no `QImage` to give; reading each frame back from the GPU costs, so it happens only while a
+broadcast watches that view.
+
+- **Who reads:** `RenderViewPanel::addImageReader()` and `removeImageReader()`, counted, with
+  `imageReadersChanged()`. A broadcast's Render View source is a reader while it lives. A
+  renderer that presents on its own hands over what it read back with `showReadBackImage()`,
+  which is `currentImage()` from then on and emits `imageShown()`; `showPresentedFrame()` no
+  longer emits `imageShown()` (it had no picture behind it). The last reader gone, the picture
+  read back is dropped.
+- **RTX** (`rtx_panel.cpp`): on each presented frame, and when a reader comes (so a still
+  render is sent at once), it reads the frame back **on a worker thread**, never the UI's;
+  one at a time, the newest frame next, at most 30 a second. The frame is held while it's read,
+  so the bridge doesn't write the next render into it. A failed read is logged once and the
+  last picture stays.
+- **The copy** (`GpuFrame::readDisplay()`, `vulkan_window.cpp`): `cuMemcpy2DAsync` on a CUDA
+  stream of its own (not behind RTX's copies) into page-locked memory, made once and kept on
+  the device; the frame's lock is held for the copy alone, as Save Image holds it, so the
+  window's presentation, which only tries the lock, waits those few milliseconds at most. The
+  conversion to display colours is after, unlocked: RTX Tonemap's RGBA8 as it is, a linear
+  frame through the panel's view transform (the one Save Image uses; the window applies it as a
+  LUT on the GPU, so the two can differ by the LUT's interpolation). Save Image shares that
+  conversion now.
+- **Not built:** encoding straight from the CUDA buffer with NVENC, which would skip the round
+  trip to the processor and back (§11.9's encoder takes a `QImage`).
+
+**Tests:** `rtx_native_panel_read_back` (`usdcc_python_tests`, every platform, with fake GPU
+frames): nothing read without a reader; the frame shown read when one comes; frames faster
+than the pace read no more than it allows, the newest last; a failed read changes nothing and
+the next one works; nothing read after the reader left. `render_view_panel_image_shown`: a
+presented frame isn't a picture; one read back is, while someone reads. **The CUDA copy isn't
+run anywhere yet:** RTX builds only on Windows with its SDK, which CI's builds leave out
+(`--without-rtx`); the manual RTX GPU workflow builds it, and a broadcast of an RTX view on an
+RTX machine is what tries it.
+
+### 11.7 H.264: what it needed (written before it was built)
 
 The plan (§4.2) assumed the room's latest-only delivery carries video as it carries JPEG. It
 doesn't: a JPEG stands alone, but most H.264 frames are differences from the frame before. Latest
@@ -625,7 +709,66 @@ key frame. So H.264 needs, before an encoder:
    `VideoDecoder`, negotiated as §4.2 says.
 
 This is its own piece of work, best planned with PEERS.md's relay (4b), which is where the
-bandwidth matters.
+bandwidth matters. §11.9 says how each point was met.
+
+### 11.9 Phase 5 as built: H.264
+
+Built 2026-11-30, after 4b (§11.8). §11.7's four points, as met:
+
+1. **Per-watcher delivery that never drops a difference,** without a new kind of channel: the
+   video goes on a direct channel, `org.usdcc.viewport-broadcast/video`, whose messages
+   `usdcc_peers` never drops. Before each frame the broadcast looks at what waits for each video
+   watcher (`Room::queuedBytes()`): over `videoBudgetBytes` (1 MB), the watcher misses this frame
+   and every difference after it, and gets the next key frame. A new call,
+   `Channel::sendToMany()`, sends a frame to the watchers that take it, sealed once for all of
+   them, so through a relay it is still one copy.
+2. **Key frames on demand, one encoder for everyone** (§11.7's "to decide"): a key frame whenever
+   a watcher needs one (new, behind, or its decoder failed and it sent `key`), for all, and at
+   least every 10 seconds. One encoder costs the GPU once; the fast watchers pay for the others'
+   key frames in bandwidth. A watcher waiting for a key frame of a still picture gets one at
+   once (and again after 200 ms if it had no room).
+3. **Two streams:** a page asks for video (`want`) when WebCodecs is there and can decode H.264
+   Main (`VideoDecoder.isConfigSupported()`); the others, and pages on a plain `http://` LAN
+   link, which have no WebCodecs, stay on JPEG. From a watcher's first key frame it gets no more
+   JPEG (`Channel::sendToMany()` on the view channel too); `stop` (its browser can't decode what
+   came) puts it back, with the last JPEG at once. A JPEG is made only while someone is on JPEG.
+4. **The encoders** (`video_encoder.h`): one interface, Annex B out, no B-frames, the codec
+   string (`avc1.4D001F`) from the key frame's SPS for the page's decoder.
+   - **macOS: VideoToolbox** (`video_encoder_mac.cpp`), hardware asked for, Main profile, real
+     time, the rate by area (4 Mbit/s at 1920×1080). Its name says whether it got the hardware:
+     "VideoToolbox (GPU)". System frameworks: nothing to ship.
+   - **Windows: Media Foundation** (`video_encoder_win.cpp`). The GPU's encoder first: the
+     hardware H.264 transforms (NVENC, AMF, Quick Sync, whichever the drivers register, in
+     Windows' order), each tried until one takes the size. They are asynchronous: unlocked,
+     then driven by their events (`METransformNeedInput`, `METransformHaveOutput`), which
+     `encode()` waits for, up to a second for room and 100 ms for the frame (one held longer
+     comes with a later call). Then Microsoft's software encoder, synchronous. Both get NV12
+     in system memory, made here (BT.709), low latency, no B-frames, CBR at the rate by area.
+     Each access unit is its own frame, queued in order. The stats name the one in use
+     ("Media Foundation: NVIDIA H.264 Encoder MFT"). **Not tried on Windows** from this Mac:
+     it builds there in CI, and `broadcast_video_encoder` runs it, the software encoder only
+     on CI's machines, which have no GPU. A GPU's encoder is untried until a Windows machine
+     with one runs the test or a broadcast.
+   - **Linux:** none; the video channel isn't offered and everyone gets JPEG. FFmpeg (§4.2) when
+     Linux needs it.
+   - **The page** (`index.html`): `VideoDecoder`, made again when a key frame's codec or size
+     changes, Annex B (no description), drawn to the same canvas; a frame that doesn't decode
+     asks for a key frame, a codec this browser can't decode goes back to JPEG. The header says
+     "H.264" or "JPEG".
+
+**Measured** on this Mac (a 1280×720 test picture that changes every frame, 30 a second, the
+page in the app's browser): about 31 frames a second at 1.8 Mbit/s, on the loopback and through
+the relay, encrypted; one JPEG of the same picture was 81 KB, about 19 Mbit/s at that rate. A
+1080p orbit, a second machine and the internet are **not tried**.
+
+**Tests:** `broadcast_video_encoder` (`usdcc_ui_tests`): for the GPU's encoder (or the
+processor's where there is none) and the processor's alone (`Options::hardware`): Annex B, a key
+frame first with its codec string, differences, a key frame when asked and at a new size, even
+sizes.
+`broadcast_video`: the channel is offered, `want` brings a key frame and then differences, the
+video watcher gets no more JPEG while the other one does, `key` brings a key frame of a still
+picture, `stop` brings JPEG back. `peers_send_to_many` (`usdcc_peers_tests`): only the chosen
+get it, a guest among them. Both broadcast tests do nothing where there is no encoder (Linux).
 
 ## 12. Open questions
 

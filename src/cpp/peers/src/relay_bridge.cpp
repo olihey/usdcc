@@ -22,6 +22,8 @@ constexpr char kData = 1;
 constexpr char kDataMany = 2;
 constexpr char kOpened = 3;
 constexpr char kClosed = 4;
+constexpr char kPageFile = 5;
+constexpr qsizetype kMaxPageFrame = 8 * 1024 * 1024;  // The relay's limit for one message
 constexpr int kMaxCopies = 65535;  // Members in one data-to-several frame (a u16)
 
 QByteArray u32(quint32 value) {
@@ -74,6 +76,32 @@ QString RelayBridge::roomUrl() const {
     url.setPath(path + QStringLiteral("/r/") + m_roomId);
     url.setQuery(QString());
     return url.toString();
+}
+
+QUrl RelayBridge::pageUrl() const {
+    if (m_roomId.isEmpty()) {
+        return {};
+    }
+    QUrl url = m_relay;
+    url.setScheme(url.scheme() == u"wss" ? QStringLiteral("https") : QStringLiteral("http"));
+    QString path = url.path();
+    if (path.endsWith(u'/')) {
+        path.chop(1);
+    }
+    url.setPath(path + QStringLiteral("/r/") + m_roomId + u'/');
+    url.setQuery(QString());
+    url.setFragment(QString());
+    return url;
+}
+
+QString RelayBridge::originOf(const QUrl& relay) {
+    QUrl url = relay.adjusted(QUrl::RemovePath | QUrl::RemoveQuery | QUrl::RemoveFragment | QUrl::RemoveUserInfo);
+    const bool secure = url.scheme() == u"wss" || url.scheme() == u"https";
+    url.setScheme(secure ? QStringLiteral("https") : QStringLiteral("http"));
+    if (url.port() == (secure ? 443 : 80)) {
+        url.setPort(-1);
+    }
+    return url.toString().toLower();
 }
 
 void RelayBridge::connectToRelay() {
@@ -141,7 +169,23 @@ void RelayBridge::onRelayText(const QString& text) {
     m_onRelay = true;
     m_retries = 0;
     qCInfo(lcPeers).noquote() << "The relay has this room as" << room;
+    sendPage();
     Q_EMIT ready(room);
+}
+
+// [5][u16 name length][name][bytes] for each file (PEERS_PROTOCOL.md §11).
+void RelayBridge::sendPage() {
+    if (!m_pageFiles) {
+        return;
+    }
+    for (const auto& [name, bytes] : m_pageFiles()) {
+        const QByteArray encoded = name.toUtf8();
+        if (encoded.isEmpty() || encoded.size() > 255 || 3 + encoded.size() + bytes.size() > kMaxPageFrame) {
+            qCWarning(lcPeers).noquote() << "The page's file" << name << "is too big for the relay";
+            continue;
+        }
+        send(QByteArray(1, kPageFile) + u16(quint16(encoded.size())) + encoded + bytes);
+    }
 }
 
 void RelayBridge::onRelayLost() {
@@ -184,7 +228,8 @@ void RelayBridge::onRelayData(const QByteArray& data) {
     }
     const quint32 id = qFromBigEndian<quint32>(data.constData() + 1);
     if (kind == kOpened) {
-        openMember(id);
+        // A page's origin follows the member's number (PEERS_PROTOCOL.md §11).
+        openMember(id, QString::fromUtf8(data.mid(5)));
     } else if (kind == kData) {
         auto found = m_members.find(id);
         if (found == m_members.end()) {
@@ -212,8 +257,9 @@ void RelayBridge::onRelayData(const QByteArray& data) {
     }
 }
 
-void RelayBridge::openMember(quint32 id) {
-    auto* socket = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this);
+void RelayBridge::openMember(quint32 id, const QString& origin) {
+    // A page's origin goes on with it: the room takes it for a page, at most a guest.
+    auto* socket = new QWebSocket(origin, QWebSocketProtocol::VersionLatest, this);
     socket->setMaxAllowedIncomingMessageSize(64 * 1024 * 1024);
     m_members.insert(id, {socket, {}, false});
     connect(socket, &QWebSocket::connected, this, [this, id] {

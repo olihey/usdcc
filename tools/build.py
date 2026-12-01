@@ -26,6 +26,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -161,7 +162,17 @@ def main(argv=None, description=None):
         run(["git", "-C", REPO, "submodule", "update", "--init", "--recursive"])
     if not (VCPKG_DIR / VCPKG_EXE).is_file():
         print("Bootstrapping vcpkg...")
-        run(([] if WINDOWS else ["sh"]) + [bootstrap, "-disableMetrics"])
+        # The bootstrap downloads vcpkg from GitHub's releases, which fail now and then for
+        # a moment (a 5xx, or "618 jwt:expired"): tried again, with a pause, before giving up.
+        command = [str(part) for part in ([] if WINDOWS else ["sh"]) + [bootstrap, "-disableMetrics"]]
+        for pause in (5, 15, 30):
+            sys.stdout.flush()
+            if subprocess.run(command, check=False).returncode == 0 or (VCPKG_DIR / VCPKG_EXE).is_file():
+                break
+            print(f"Bootstrapping vcpkg failed; trying again in {pause} s", flush=True)
+            time.sleep(pause)
+        else:
+            run(command)
 
     # --- configure ------------------------------------------------------------
 

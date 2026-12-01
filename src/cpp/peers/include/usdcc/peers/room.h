@@ -87,7 +87,8 @@ struct USDCC_PEERS_API HostOptions {
     QStringList allowedOrigins;               // Pages besides the room's own that may connect (a tunnel's)
     // Through a relay (PEERS.md §5.4): its base URL (wss://relay.example), for members on
     // other networks. The room then listens on 127.0.0.1 only, and its link names the
-    // relay (link() is empty until the relay gave a room id: relayReady()).
+    // relay (link() is empty until the relay gave a room id: relayReady()). With guests and
+    // a pageDirectory, the relay serves the page too, and guests come encrypted (§6.1).
     QUrl relay;
     QString relayToken;                       // What the relay asks of a host, if anything
     Limits limits;
@@ -202,6 +203,8 @@ public:
     // Hosted through a relay (HostOptions::relay), and whether the relay has it now.
     bool isRelayed() const;
     bool isOnRelay() const;
+    // Through a relay: https://<relay>/r/<id>/#s=<guest secret>&k=<fingerprint>, empty until
+    // relayReady(), and without a pageDirectory (the built-in page can't encrypt).
     QUrl guestLink(const QString& address = {}) const;
     void remove(const PeerId& id, const QString& reason = {});
     // Gives the room another name, for everyone in it and where it is announced. False

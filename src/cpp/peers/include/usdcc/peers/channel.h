@@ -33,6 +33,12 @@ public:
     // host. Before the room is open, messages wait and go out once it is.
     void send(const QString& type, const QJsonObject& body = {}, const QByteArray& bytes = {},
               const PeerId& to = {});
+    // The host's: to these members only, as one message to everyone would go: sealed once
+    // for all of them (one copy through a relay), not numbered, latest only if the channel
+    // is. Those it doesn't reach (gone, a guest on a channel closed to guests) are skipped.
+    // For a stream that differs between members, such as a viewport broadcast's video and
+    // pictures (VIEWPORT_BROADCAST.md §11.9).
+    void sendToMany(const QString& type, const QJsonObject& body, const QByteArray& bytes, const QList<PeerId>& to);
 
     // The host's rules for this channel. On a member that only joined, they change
     // nothing: the host's own channel decides.

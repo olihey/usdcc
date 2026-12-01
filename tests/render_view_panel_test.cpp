@@ -362,6 +362,27 @@ USDCC_TEST(render_view_panel_image_shown) {
     CHECK(shown == 1, "showing a picture doesn't say so (%d)", shown);
     CHECK(panel.currentImage().size() == QSize(64, 32) && panel.currentImage().pixelColor(3, 3) == QColor(Qt::darkGreen),
           "currentImage() isn't the picture shown");
+
+    // A renderer that presents on its own (RTX, VIEWPORT_BROADCAST.md §11.10): a presented
+    // frame isn't a picture to give; one read back is, while someone reads.
+    int readerChanges = 0;
+    QObject::connect(&panel, &RenderViewPanel::imageReadersChanged, [&readerChanges] { ++readerChanges; });
+    panel.addImageReader();
+    CHECK(panel.imageReaders() == 1 && readerChanges == 1, "a reader isn't counted");
+    panel.showPresentedFrame(QSize(64, 32));
+    CHECK(shown == 1, "a presented frame says a picture is there to read");
+    QImage readBack(48, 24, QImage::Format_RGBA8888);
+    readBack.fill(Qt::darkMagenta);
+    panel.showReadBackImage(readBack);
+    CHECK(shown == 2 && panel.currentImage().size() == QSize(48, 24), "a read-back picture isn't currentImage()");
+    panel.showPresentedFrame({});
+    CHECK(panel.currentImage().size() == QSize(64, 32), "a cleared presentation keeps what it read back");
+    panel.showReadBackImage(readBack);
+    panel.removeImageReader();
+    panel.removeImageReader();  // One too many: nothing
+    CHECK(panel.imageReaders() == 0 && readerChanges == 2 && panel.currentImage().size() == QSize(64, 32),
+          "the last reader gone, the read-back picture still there (%d readers, %d changes)", panel.imageReaders(),
+          readerChanges);
 }
 
 // The stage's time (docs/ANIMATION.md phase 5): a camera prim read at it, and a new time

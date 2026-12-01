@@ -15,7 +15,7 @@
   #title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60vw; }
   #live { color: var(--bad); font-weight: 600; font-size: 11px; letter-spacing: .06em; }
   #live[hidden] { display: none; }
-  #status, #watchers, #navigator { color: var(--text-muted); }
+  #status, #watchers, #navigator, #codec { color: var(--text-muted); }
   #ask { margin-left: auto; }
   #ask[hidden] { display: none; }
   canvas.navigating { cursor: grab; outline: 2px solid var(--accent, #3d8bfd); outline-offset: -2px; }
@@ -37,6 +37,7 @@
   <span id="live" hidden>LIVE</span>
   <span id="title">usdcc broadcast</span>
   <span id="status">Connecting…</span>
+  <span id="codec" title="How the pictures come: H.264 video where this browser and the host can, else JPEG"></span>
   <span id="watchers"></span>
   <span id="navigator"></span>
   <button id="ask" hidden>Ask to navigate</button>
@@ -53,8 +54,12 @@
 "use strict";
 const VIEW = "org.usdcc.viewport-broadcast/view";
 const NAV = "org.usdcc.viewport-broadcast/nav";
+const VIDEO = "org.usdcc.viewport-broadcast/video";
 const params = new URLSearchParams(location.hash.slice(1));
 const secret = params.get("s") || "";
+// The host's fingerprint, in a link through a relay (docs/PEERS.md §6.1): the page checks
+// that it reached that host, and everything is encrypted, so the relay sees sizes only.
+const hostFingerprint = (params.get("k") || "").toLowerCase();
 let name = (params.get("n") || "").trim();
 if (!name) {
   try { name = localStorage.getItem("usdcc.room.name") || ""; } catch (e) {}
@@ -95,6 +100,7 @@ function chatLine(who, text) {
 }
 function end(reason) {
   ended = true;
+  resetDecoder();
   $("live").hidden = true;
   $("status").textContent = reason || "The broadcast ended";
   $("say").disabled = true;
@@ -104,7 +110,7 @@ function end(reason) {
 }
 
 function sendNav(type, body) {
-  if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ channel: NAV, type, body: body || {} }));
+  send({ channel: NAV, type, body: body || {} });
 }
 function setNavigating(state) {
   navState = state;
@@ -167,19 +173,201 @@ document.addEventListener("keydown", event => {
 
 // A frame (docs/PEERS_PROTOCOL.md §2): a big-endian u32 header length, the JSON header,
 // then the raw bytes. Text messages are a header alone.
-function decode(data) {
-  if (typeof data === "string") return JSON.parse(data);
-  const length = new DataView(data).getUint32(0);
-  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, length)));
-  header.bytes = new Uint8Array(data, 4 + length);
+function decode(bytes) {
+  const length = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
+  const header = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + length)));
+  header.bytes = bytes.subarray(4 + length);
   return header;
+}
+function encode(header) {
+  const json = new TextEncoder().encode(JSON.stringify(header));
+  const frame = new Uint8Array(4 + json.length);
+  new DataView(frame.buffer).setUint32(0, json.length);
+  frame.set(json, 4);
+  return frame;
+}
+
+// Encryption through a relay (docs/PEERS_PROTOCOL.md §2, §3), with libsodium.js, the
+// library the host uses: the handshake of crypto_kx, then XChaCha20-Poly1305 for this
+// connection each way, and messages to every guest under the guests' key, signed by the
+// host. null on a plain LAN link.
+let crypt = null;
+function loadSodium() {
+  return new Promise((resolve, reject) => {
+    window.sodium = { onload: resolve };
+    const script = document.createElement("script");
+    script.src = "sodium.js";
+    script.onerror = () => reject(new Error("sodium.js didn't load"));
+    document.head.appendChild(script);
+  });
+}
+const toB64 = bytes => crypt.sodium.to_base64(bytes, crypt.sodium.base64_variants.ORIGINAL);
+const fromB64 = text => crypt.sodium.from_base64(String(text || ""), crypt.sodium.base64_variants.ORIGINAL);
+function concat(...parts) {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const part of parts) { out.set(part, at); at += part.length; }
+  return out;
+}
+// The counter nonce of a connection's messages: 8 bytes little-endian, then zeros.
+function counterNonce(counter) {
+  const nonce = new Uint8Array(24);
+  for (let i = 0, c = counter; i < 8; i++, c = Math.floor(c / 256)) nonce[i] = c % 256;
+  return nonce;
+}
+// A peer's fingerprint: base32 (a to z, 2 to 7) of a 20-byte BLAKE2b of its key.
+function fingerprintOf(key) {
+  const hash = crypt.sodium.crypto_generichash(20, key, null);
+  const alphabet = "abcdefghijklmnopqrstuvwxyz234567";
+  let out = "", buffer = 0, bits = 0;
+  for (const byte of hash) {
+    buffer = (buffer << 8) | byte; bits += 8;
+    while (bits >= 5) { out += alphabet[(buffer >>> (bits - 5)) & 31]; bits -= 5; }
+    buffer &= (1 << bits) - 1;
+  }
+  if (bits > 0) out += alphabet[(buffer << (5 - bits)) & 31];
+  return out;
+}
+function seal(frame) {
+  const s = crypt.sodium;
+  const sealed = s.crypto_aead_xchacha20poly1305_ietf_encrypt(frame, null, null, counterNonce(crypt.txCount++), crypt.tx);
+  return concat(new Uint8Array([1]), sealed);
+}
+// A message from the host as a frame, or null for one to skip (sent under a key that is
+// still on its way); throws for one that doesn't open.
+function unseal(data) {
+  if (typeof data === "string") {
+    if (crypt) throw new Error("plain text on an encrypted connection");
+    return JSON.parse(data);
+  }
+  const bytes = new Uint8Array(data);
+  if (!crypt || (!crypt.rx && bytes[0] === 0)) return decode(bytes);
+  const s = crypt.sodium;
+  if (bytes[0] === 1 && crypt.rx) {
+    return decode(s.crypto_aead_xchacha20poly1305_ietf_decrypt(null, bytes.subarray(1), null,
+                                                              counterNonce(crypt.rxCount++), crypt.rx));
+  }
+  if (bytes[0] === 2 && crypt.rx && bytes.length > 93 + 16) {
+    const epoch = new DataView(bytes.buffer).getUint32(1);
+    const key = crypt.keys.get(epoch);
+    if (!key) return null;
+    const nonce = bytes.subarray(5, 29), signature = bytes.subarray(29, 93), cipher = bytes.subarray(93);
+    if (!s.crypto_sign_verify_detached(signature, concat(bytes.subarray(1, 29), cipher), crypt.hostKey)) {
+      throw new Error("a message the host didn't sign");
+    }
+    return decode(s.crypto_aead_xchacha20poly1305_ietf_decrypt(null, cipher, null, nonce, key));
+  }
+  throw new Error("a message that isn't sealed");
+}
+function addKey(body) {
+  const epoch = Number(body.epoch);
+  crypt.keys.set(epoch, fromB64(body.key));
+  for (const old of [...crypt.keys.keys()]) if (old + 1 < epoch) crypt.keys.delete(old);
+}
+// The host's answer to hello: check that it is the host in the link, then the keys.
+function onChallenge(body) {
+  const s = crypt.sodium;
+  const hostEph = fromB64(body.eph), hostKey = fromB64(body.key);
+  const proof = concat(new TextEncoder().encode("usdcc-peers-1 host"), hostEph, crypt.eph.publicKey);
+  if (fingerprintOf(hostKey) !== hostFingerprint || !s.crypto_sign_verify_detached(fromB64(body.sig), proof, hostKey)) {
+    end("This isn't the host the link is for");
+    socket.close();
+    return;
+  }
+  const keys = s.crypto_kx_client_session_keys(crypt.eph.publicKey, crypt.eph.privateKey, hostEph);
+  crypt.hostKey = hostKey;
+  crypt.tx = keys.sharedTx;
+  crypt.rx = keys.sharedRx;
+  send({ channel: "room", type: "auth", body: { secret, name } });
+}
+function send(header) {
+  if (!socket || socket.readyState !== WebSocket.OPEN) return;
+  if (crypt && crypt.tx) socket.send(seal(encode(header)));
+  else if (crypt) socket.send(encode(header));
+  else socket.send(JSON.stringify(header));
+}
+
+// H.264 (docs/VIEWPORT_BROADCAST.md §11.9), where the host offers it and this browser's
+// WebCodecs can decode it (https:// pages and localhost only). Each key frame says its
+// codec and size, and the decoder is made again when they change; a frame that doesn't
+// decode asks the host for a key frame, and one this browser can't decode at all goes back
+// to JPEG. Annex B, so no description: the parameter sets come in the key frames.
+const video = { on: false, decoder: null, codec: "", w: 0, h: 0, waitingKey: true, unsupported: false };
+function offerVideo(channels) {
+  if (!channels.some(c => c.name === VIDEO) || typeof VideoDecoder === "undefined") return;
+  VideoDecoder.isConfigSupported({ codec: "avc1.4D401F", optimizeForLatency: true }).then(probe => {
+    if (!probe.supported || ended) return;
+    send({ channel: VIDEO, type: "want", body: {} });
+    $("codec").textContent = "Starting H.264…";
+  }, () => {});
+}
+function resetDecoder() {
+  if (video.decoder && video.decoder.state !== "closed") video.decoder.close();
+  video.decoder = null;
+  video.waitingKey = true;
+}
+function videoFailed(error) {
+  console.warn("The video didn't decode", error);
+  resetDecoder();
+  if (error && error.name === "NotSupportedError") {
+    // What this host's encoder makes, this browser can't decode: JPEG it is.
+    video.unsupported = true;
+    video.on = false;
+    $("codec").textContent = "JPEG";
+    send({ channel: VIDEO, type: "stop", body: {} });
+  } else {
+    send({ channel: VIDEO, type: "key", body: {} });
+  }
+}
+function showVideo(frame) {
+  if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
+    canvas.width = frame.displayWidth;
+    canvas.height = frame.displayHeight;
+  }
+  context.drawImage(frame, 0, 0);
+  frame.close();
+  canvas.hidden = false;
+  setNote("");
+  if (!video.on) $("codec").textContent = "H.264";
+  video.on = true;
+}
+function onVideoFrame(message) {
+  const body = message.body || {};
+  if (video.unsupported || !message.bytes || !message.bytes.length) return;
+  if (body.key) {
+    if (!video.decoder || body.codec !== video.codec || body.w !== video.w || body.h !== video.h) {
+      resetDecoder();
+      video.decoder = new VideoDecoder({ output: showVideo, error: videoFailed });
+      try {
+        video.decoder.configure({ codec: String(body.codec || ""), codedWidth: body.w, codedHeight: body.h,
+                                  optimizeForLatency: true });
+      } catch (e) {
+        videoFailed(e);
+        return;
+      }
+      video.codec = body.codec; video.w = body.w; video.h = body.h;
+    }
+    video.waitingKey = false;
+  }
+  if (!video.decoder || video.waitingKey || video.decoder.state !== "configured") return;
+  try {
+    video.decoder.decode(new EncodedVideoChunk({ type: body.key ? "key" : "delta", timestamp: Number(body.ts) || 0,
+                                                 data: message.bytes }));
+  } catch (e) {
+    videoFailed(e);
+    return;
+  }
+  if (body.title && body.title !== $("title").textContent) {
+    $("title").textContent = body.title;
+    document.title = body.title + " · usdcc broadcast";
+  }
 }
 
 // Pictures are drawn one after another; one that arrives while another is decoding
 // waits for it, and only the newest waiting is drawn.
 let waiting = null;
 function showPicture(message) {
-  if (!message.bytes || !message.bytes.length) return;
+  if (!message.bytes || !message.bytes.length || video.on) return;  // On video, a JPEG still on its way is old
   const first = waiting === null;
   waiting = message;
   if (!first) return;
@@ -211,15 +399,46 @@ function showPicture(message) {
 const socketUrl = new URL("ws", location.href);
 socketUrl.protocol = location.protocol === "https:" ? "wss:" : "ws:";
 socketUrl.hash = "";
-const socket = new WebSocket(socketUrl.href);
-socket.binaryType = "arraybuffer";
-socket.onopen = () => socket.send(JSON.stringify({ channel: "room", type: "hello", body: { protocol: 1, secret, name } }));
-socket.onclose = () => { if (!ended) end("The connection was lost"); };
-socket.onmessage = event => {
-  const message = decode(event.data);
+let socket = null;
+function connect() {
+  socket = new WebSocket(socketUrl.href);
+  socket.binaryType = "arraybuffer";
+  socket.onopen = () => {
+    if (crypt) send({ channel: "room", type: "hello", body: { protocol: 1, eph: toB64(crypt.eph.publicKey) } });
+    else send({ channel: "room", type: "hello", body: { protocol: 1, secret, name } });
+  };
+  socket.onclose = () => { if (!ended) end("The connection was lost"); };
+  socket.onmessage = onMessage;
+}
+if (hostFingerprint) {
+  loadSodium().then(sodium => {
+    crypt = { sodium, eph: sodium.crypto_kx_keypair(), keys: new Map(), txCount: 0, rxCount: 0, tx: null, rx: null };
+    connect();
+  }, () => end("The page couldn't load its encryption (sodium.js)"));
+} else {
+  connect();
+}
+
+function onMessage(event) {
+  let message;
+  try {
+    message = unseal(event.data);
+  } catch (e) {
+    console.warn("A message didn't open", e);
+    end("The connection isn't safe: a message didn't open");
+    socket.close();
+    return;
+  }
+  if (!message) return;
   const body = message.body || {};
   if (message.channel === "room") {
-    if (message.type === "welcome") {
+    if (message.type === "challenge" && crypt && !crypt.rx) {
+      onChallenge(body);
+    } else if (message.type === "key" && crypt && crypt.rx) {
+      addKey(body);
+    } else if (message.type === "welcome") {
+      if (crypt && body.roomKey) addKey(body.roomKey);
+
       me = body.id || "";
       for (const peer of body.peers || []) people.set(peer.id, peer);
       showPeople();
@@ -228,6 +447,8 @@ socket.onmessage = event => {
       if (canvas.hidden) setNote("Waiting for the picture…");
       $("chat").hidden = !(body.channels || []).some(c => c.name === "chat");
       $("ask").hidden = !(body.channels || []).some(c => c.name === NAV);
+      $("codec").textContent = "JPEG";
+      offerVideo(body.channels || []);
     } else if (message.type === "joined") {
       people.set(body.id, body);
       showPeople();
@@ -247,6 +468,15 @@ socket.onmessage = event => {
       setNavigating("idle");
       $("navigator").textContent = "The host said no";
     }
+  } else if (message.channel === VIDEO) {
+    if (message.type === "frame") {
+      onVideoFrame(message);
+    } else if (message.type === "unavailable") {
+      resetDecoder();
+      video.on = false;
+      video.unsupported = true;
+      $("codec").textContent = "JPEG";
+    }
   } else if (message.channel === VIEW && (message.type === "frame" || message.type === "snapshot")) {
     showPicture(message);
   } else if (message.channel === "chat") {
@@ -260,12 +490,12 @@ socket.onmessage = event => {
       chatLine(peer ? peer.name : "Someone", String(body.text || ""));
     }
   }
-};
+}
 
 $("say").addEventListener("keydown", event => {
   const text = $("say").value.trim();
-  if (event.key !== "Enter" || !text || socket.readyState !== WebSocket.OPEN) return;
-  socket.send(JSON.stringify({ channel: "chat", type: "say", body: { text } }));
+  if (event.key !== "Enter" || !text || !socket || socket.readyState !== WebSocket.OPEN) return;
+  send({ channel: "chat", type: "say", body: { text } });
   $("say").value = "";
 });
 </script>

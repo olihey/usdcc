@@ -169,9 +169,10 @@ gives it as the command `usdcc-relay`, and a Dockerfile comes with it.
 Its side of the protocol is [PEERS_PROTOCOL.md](PEERS_PROTOCOL.md) §11. A host on it is a room in
 usdcc whose port is on the loopback only, with a bridge (`relay_bridge.cpp`, and
 `usdcc_peers.relay_bridge` for a Python host or the hub's `--relay`) that gives each member coming
-through the relay a connection of its own to that port. The relay doesn't serve the guests' page:
-a viewport broadcast still needs a reachable address. Settings > Peers holds the relay's URL and
-its token, and Host Room then offers **Through the relay**.
+through the relay a connection of its own to that port. Settings > Peers holds the relay's URL and
+its token, and Host Room then offers **Through the relay**. Since 2026-11-30 the relay serves the
+guests' page of a room that has one, and its guests come encrypted (§6.1;
+[VIEWPORT_BROADCAST.md](VIEWPORT_BROADCAST.md) §11.8).
 
 ### 5.5 Room types
 
@@ -254,6 +255,11 @@ viewport ([VIEWPORT_BROADCAST.md](VIEWPORT_BROADCAST.md)).
   On a plain `http://` link on a LAN a guest is **not** encrypted in the first version: the page
   itself arrives unprotected there, so encrypting after it would only stop someone listening,
   not someone interfering (§16 question 11).
+  *As built* (2026-11-30): a page whose link has `k` does the handshake with libsodium.js and no
+  key of its own (PEERS_PROTOCOL.md §3), and messages to every guest come under a guests' key
+  of their own, so a guest never holds the key of what is meant for peers only. Through a relay
+  the room takes no plain page. Only a feature's own page (`pageDirectory`) is sent to the
+  relay: the built-in page doesn't encrypt.
 
 ### 6.2 Private messages
 
@@ -394,6 +400,10 @@ each thing costs the host:
 ## 8. The API
 
 ### 8.1 C++
+
+*As built*, beside what follows: `Channel::sendToMany()`, the host's message to some members
+only, sealed once for all of them (a viewport broadcast's video,
+[VIEWPORT_BROADCAST.md](VIEWPORT_BROADCAST.md) §11.9).
 
 ```cpp
 namespace usdcc::peers {
@@ -1053,7 +1063,7 @@ Built 2026-11-26.
   which makes the room invited-only and copies its link once the relay has it.
 - **The hub** can be reached through a relay too: `--relay`, `--relay-token-file`; `links.json`
   then has each room's `relayLink`, and the hub asks for the same ids each time it starts.
-- **Not built:** guests through a relay (§6.1); one relay over several processes (§7.5): a studio
+- **Not built:** one relay over several processes (§7.5): a studio
   that outgrows one runs two, each with its own URL; registering `usdcc://` with the OS (later).
 
 **Its tests:**

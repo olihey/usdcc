@@ -116,7 +116,13 @@ public:
     QJsonObject saveSessionState() const override;
     void restoreSessionState(const QJsonObject& state) override;
     void setPresentationWidget(QWidget* widget);
+    // A frame the renderer presented on its own (RTX): the image area shows its window. No
+    // imageShown(): there is no picture here for currentImage() to give, unless the renderer
+    // reads it back (showReadBackImage()). An empty size clears what was read back.
     void showPresentedFrame(const QSize& size);
+    // A presented frame read back for the image's readers, in display colors: currentImage()
+    // gives it from now on, and imageShown() says so.
+    void showReadBackImage(const QImage& image);
     // What the renderer is doing, for the status line: "Rendering", "Done", ...
     void setState(const QString& state);
     // A message in the image area instead of the image; empty shows the image.
@@ -160,9 +166,16 @@ public:
     bool updatesOnEdits() const;
 
     // The picture shown now, in display colors, for those who send it elsewhere (a viewport
-    // broadcast, docs/VIEWPORT_BROADCAST.md phase 5). image() here; a renderer that presents
-    // on its own (RTX) has none unless it reads its frame back, and returns a null image.
-    virtual QImage currentImage() const { return image(); }
+    // broadcast, docs/VIEWPORT_BROADCAST.md phase 5). image(); for a renderer that presents
+    // on its own (RTX), what it read back last, or a null image.
+    virtual QImage currentImage() const { return m_readBack.isNull() ? image() : m_readBack; }
+
+    // Who wants currentImage() after each imageShown(), counted (a broadcast of this view).
+    // A renderer that presents on its own reads its frames back only while there is
+    // someone: the copy from the GPU costs, and nobody else needs it (§11.10).
+    void addImageReader();
+    void removeImageReader();
+    int imageReaders() const { return m_imageReaders; }
 
 Q_SIGNALS:
     // The view transform changed: the panel's view, or Settings > Color Management. A
@@ -170,6 +183,8 @@ Q_SIGNALS:
     void colorTransformChanged();
     // A new picture is shown: currentImage() has it.
     void imageShown();
+    // imageReaders() changed: a renderer that presents on its own starts or stops reading back.
+    void imageReadersChanged();
 
 protected:
     // --- Hooks, for the subclass; all do nothing here.
@@ -261,6 +276,8 @@ private:
     bool m_closed = false;
     bool m_setUp = false;
     QSize m_presentedSize;
+    QImage m_readBack;  // A presented frame read back (showReadBackImage())
+    int m_imageReaders = 0;
     std::string m_colorView;
     QImage m_linearImage;          // RGBA32FPx4
     bool m_transforming = false;   // a worker has the linear image

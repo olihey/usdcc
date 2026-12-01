@@ -627,7 +627,9 @@ endif()
 # it by vcpkg's step, as a dependency of usdcc_peers.dll.
 add_executable(usdcc_peers_tests test_harness.h test_harness.cpp test_main.cpp peers_test_support.h peers_test.cpp
                                  peers_rooms_test.cpp peers_discovery_test.cpp peers_transfer_test.cpp)
-target_link_libraries(usdcc_peers_tests PRIVATE usdcc_peers Qt6::Network Qt6::Test)
+# libsodium too: the relay test speaks a page's side of the guest handshake itself, as the
+# broadcast page does with libsodium.js (PEERS_PROTOCOL.md §3).
+target_link_libraries(usdcc_peers_tests PRIVATE usdcc_peers Qt6::Network Qt6::Test unofficial-sodium::sodium)
 
 # The Python package of PEERS.md §9 (src/usdcc_peers), tested against itself
 # (usdcc_peers_python_tests) and against the C++ library (peers_python_test.cpp, in

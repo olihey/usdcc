@@ -20,6 +20,11 @@
 #include <QSslConfiguration>
 #include <QSslSocket>
 #include <QTemporaryDir>
+#include <QUrlQuery>
+#include <QWebSocket>
+#include <QtEndian>
+
+#include <sodium.h>
 
 using namespace usdcc::peers;
 using namespace usdcc::peers::test;
@@ -466,4 +471,294 @@ USDCC_TEST(peers_relay_wss) {
     std::unique_ptr<Room> anna(Room::join(parsed->target(), options));
     CHECK(waitUntil([&] { return anna->state() == Room::State::Open; }, 10000) && anna->peers().size() == 2,
           "Anna didn't join through wss://");
+}
+
+namespace {
+
+// A web page's side of a room through a relay (PEERS.md §6.1, PEERS_PROTOCOL.md §3), as the
+// broadcast page does it with libsodium.js: written here with libsodium, apart from the
+// room's own code, so the two are checked against each other.
+struct EncryptedGuest {
+    QWebSocket socket;
+    QByteArray eph, ephSecret, tx, rx, hostKey;
+    quint64 txCount = 0, rxCount = 0;
+    QHash<quint32, QByteArray> keys;
+    QList<Message> messages;
+    QList<QByteArray> envelopes;  // The room envelopes as they came, for comparing copies
+    QString failure;
+    bool closed = false;
+
+    EncryptedGuest(const QString& origin) : socket(origin) {
+        ensure();
+        socket.setMaxAllowedIncomingMessageSize(64 * 1024 * 1024);
+        QObject::connect(&socket, &QWebSocket::binaryMessageReceived, &socket, [this](const QByteArray& d) { onData(d); });
+        QObject::connect(&socket, &QWebSocket::disconnected, &socket, [this] { closed = true; });
+    }
+    static void ensure() { CHECK(sodium_init() >= 0, "libsodium didn't start"); }
+    static const unsigned char* u(const QByteArray& b) { return reinterpret_cast<const unsigned char*>(b.constData()); }
+    static QByteArray nonce(quint64 counter) {
+        QByteArray n(crypto_aead_xchacha20poly1305_ietf_NPUBBYTES, '\0');
+        qToLittleEndian<quint64>(counter, n.data());
+        return n;
+    }
+    static QString fingerprint(const QByteArray& key) {
+        unsigned char hash[20];
+        crypto_generichash(hash, sizeof hash, u(key), quint64(key.size()), nullptr, 0);
+        static const char alphabet[] = "abcdefghijklmnopqrstuvwxyz234567";
+        QString out;
+        quint32 buffer = 0;
+        int bits = 0;
+        for (const unsigned char byte : hash) {
+            buffer = (buffer << 8) | byte;
+            bits += 8;
+            while (bits >= 5) {
+                out += QLatin1Char(alphabet[(buffer >> (bits - 5)) & 31]);
+                bits -= 5;
+            }
+        }
+        if (bits > 0) out += QLatin1Char(alphabet[(buffer << (5 - bits)) & 31]);
+        return out;
+    }
+    void sendPlain(const Message& message) { socket.sendBinaryMessage(encodeFrame(message)); }
+    void sendSealed(const Message& message) {
+        const QByteArray plain = encodeFrame(message);
+        QByteArray out(1 + plain.size() + crypto_aead_xchacha20poly1305_ietf_ABYTES, Qt::Uninitialized);
+        out[0] = 1;
+        unsigned long long length = 0;
+        crypto_aead_xchacha20poly1305_ietf_encrypt(reinterpret_cast<unsigned char*>(out.data()) + 1, &length, u(plain),
+                                                   quint64(plain.size()), nullptr, 0, nullptr, u(nonce(txCount++)), u(tx));
+        socket.sendBinaryMessage(out);
+    }
+    static Message control(const QString& type, const QJsonObject& body) {
+        Message message;
+        message.channel = QStringLiteral("room");
+        message.type = type;
+        message.body = body;
+        return message;
+    }
+    // hello with a key of this connection, then auth once the host proved itself.
+    void join(const QUrl& url, const QString& expectedFingerprint, const QString& secret, const QString& name) {
+        eph.resize(crypto_kx_PUBLICKEYBYTES);
+        ephSecret.resize(crypto_kx_SECRETKEYBYTES);
+        crypto_kx_keypair(reinterpret_cast<unsigned char*>(eph.data()), reinterpret_cast<unsigned char*>(ephSecret.data()));
+        m_expected = expectedFingerprint;
+        m_secret = secret;
+        m_name = name;
+        QObject::connect(&socket, &QWebSocket::connected, &socket, [this] {
+            sendPlain(control("hello", {{"protocol", 1}, {"eph", QString::fromLatin1(eph.toBase64())}}));
+        });
+        socket.open(url);
+    }
+    const Message* find(const QString& channel, const QString& type) const {
+        for (const Message& m : messages) {
+            if (m.channel == channel && m.type == type) return &m;
+        }
+        return nullptr;
+    }
+    void onData(const QByteArray& data) {
+        std::optional<QByteArray> plain;
+        if (rx.isEmpty() && !data.isEmpty() && data[0] == 0) {
+            plain = data;
+        } else if (!data.isEmpty() && data[0] == 1 && !rx.isEmpty()) {
+            QByteArray out(data.size() - 1 - crypto_aead_xchacha20poly1305_ietf_ABYTES, Qt::Uninitialized);
+            unsigned long long length = 0;
+            if (crypto_aead_xchacha20poly1305_ietf_decrypt(reinterpret_cast<unsigned char*>(out.data()), &length, nullptr,
+                                                           u(data) + 1, quint64(data.size() - 1), nullptr, 0,
+                                                           u(nonce(rxCount++)), u(rx)) == 0) {
+                plain = out;
+            }
+        } else if (!data.isEmpty() && data[0] == 2 && !rx.isEmpty()) {
+            envelopes.append(data);
+            const quint32 epoch = qFromBigEndian<quint32>(data.constData() + 1);
+            if (!keys.contains(epoch)) return;  // A key still on its way
+            const QByteArray cipher = data.mid(93);
+            const QByteArray signedPart = data.mid(1, 28) + cipher;
+            if (crypto_sign_verify_detached(u(data) + 29, u(signedPart), quint64(signedPart.size()), u(hostKey)) != 0) {
+                failure = QStringLiteral("a room message the host didn't sign");
+                return;
+            }
+            QByteArray out(cipher.size() - crypto_aead_xchacha20poly1305_ietf_ABYTES, Qt::Uninitialized);
+            unsigned long long length = 0;
+            if (crypto_aead_xchacha20poly1305_ietf_decrypt(reinterpret_cast<unsigned char*>(out.data()), &length, nullptr,
+                                                           u(cipher), quint64(cipher.size()), nullptr, 0, u(data) + 5,
+                                                           u(keys.value(epoch))) == 0) {
+                plain = out;
+            }
+        }
+        if (!plain) {
+            failure = QStringLiteral("a message that didn't open (%1 bytes, first %2)").arg(data.size()).arg(int(data[0]));
+            return;
+        }
+        const std::optional<Frame> frame = decodeFrame(*plain);
+        if (!frame) {
+            failure = QStringLiteral("not a frame");
+            return;
+        }
+        const Message& message = frame->message;
+        messages.append(message);
+        if (message.channel == u"room" && message.type == u"challenge") onChallenge(message.body);
+        if (message.channel == u"room" && (message.type == u"welcome" || message.type == u"key")) {
+            const QJsonObject key = message.type == u"key" ? message.body : message.body.value("roomKey").toObject();
+            if (!key.isEmpty()) {
+                keys.insert(quint32(key.value("epoch").toInteger()), QByteArray::fromBase64(key.value("key").toString().toLatin1()));
+            }
+        }
+    }
+    void onChallenge(const QJsonObject& body) {
+        const QByteArray hostEph = QByteArray::fromBase64(body.value("eph").toString().toLatin1());
+        hostKey = QByteArray::fromBase64(body.value("key").toString().toLatin1());
+        const QByteArray proof = QByteArray("usdcc-peers-1 host") + hostEph + eph;
+        const QByteArray sig = QByteArray::fromBase64(body.value("sig").toString().toLatin1());
+        if (fingerprint(hostKey) != m_expected || hostKey.size() != crypto_sign_PUBLICKEYBYTES ||
+            sig.size() != crypto_sign_BYTES ||
+            crypto_sign_verify_detached(u(sig), u(proof), quint64(proof.size()), u(hostKey)) != 0) {
+            failure = QStringLiteral("not the host of the link");
+            socket.close();
+            return;
+        }
+        rx.resize(crypto_kx_SESSIONKEYBYTES);
+        tx.resize(crypto_kx_SESSIONKEYBYTES);
+        if (crypto_kx_client_session_keys(reinterpret_cast<unsigned char*>(rx.data()), reinterpret_cast<unsigned char*>(tx.data()),
+                                          u(eph), u(ephSecret), u(hostEph)) != 0) {
+            failure = QStringLiteral("the host's key for this connection is no good");
+            return;
+        }
+        sendSealed(control("auth", {{"secret", m_secret}, {"name", m_name}}));
+    }
+
+private:
+    QString m_expected, m_secret, m_name;
+};
+
+}  // namespace
+
+// Phase 4b of VIEWPORT_BROADCAST.md: a room with guests through the relay. The relay serves
+// the page the host sent it, pages connect at its /r/<id>/ws, a plain page is refused, an
+// encrypted one is let in, and what goes to every guest reaches the relay once, sealed: the
+// relay's log never has it.
+USDCC_TEST(peers_relay_guest_pages) {
+    PythonRelay relay;
+    if (!relay.start()) {
+        CHECK(false, "the Python relay didn't start");
+        return;
+    }
+    QTemporaryDir pages;
+    {
+        QFile index(pages.filePath("index.html"));
+        CHECK(index.open(QIODevice::WriteOnly) && index.write("<!doctype html>the broadcast page") > 0, "no index.html");
+        QFile script(pages.filePath("app.js"));
+        CHECK(script.open(QIODevice::WriteOnly) && script.write("// the page's script") > 0, "no app.js");
+    }
+    const QString base = QStringLiteral("ws://127.0.0.1:%1").arg(relay.port);
+    const QString origin = QStringLiteral("http://127.0.0.1:%1").arg(relay.port);
+    HostOptions options;
+    options.name = QStringLiteral("On Air");
+    options.guests = true;
+    options.pageDirectory = pages.path();
+    options.relay = QUrl(base);
+    options.relayToken = relay.token;
+    auto host = hostRoom(options);
+    if (!host) return;
+    Channel* view = host->channel("view", Delivery::LatestOnly);
+    view->setSenders(Senders::Host);
+    view->setOpenToGuests(true);
+    CHECK(waitUntil([&] { return host->isOnRelay(); }, 15000), "the host didn't get a room on the relay: %s",
+          relay.log.constData());
+    const QUrl link = host->guestLink();
+    const QUrlQuery fragment(link.fragment());
+    CHECK(link.scheme() == "http" && link.port() == relay.port && link.path().startsWith("/r/") && link.path().endsWith('/') &&
+              fragment.queryItemValue("s") == host->guestSecret() && fragment.queryItemValue("k") == host->me().fingerprint,
+          "the guests' link through the relay is %s", qPrintable(link.toString()));
+
+    // The page, from the relay.
+    QNetworkAccessManager network;
+    const auto get = [&](const QUrl& url) {
+        QNetworkReply* reply = network.get(QNetworkRequest(url));
+        waitUntil([reply] { return reply->isFinished(); });
+        const QByteArray body = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200 ? reply->readAll() : QByteArray();
+        reply->deleteLater();
+        return body;
+    };
+    QByteArray page;
+    waitUntil([&] { return !(page = get(link.adjusted(QUrl::RemoveFragment))).isEmpty(); }, 5000);
+    CHECK(page == "<!doctype html>the broadcast page", "the relay served %s", page.constData());
+    CHECK(get(link.adjusted(QUrl::RemoveFragment).resolved(QUrl("app.js"))) == "// the page's script",
+          "the relay didn't serve the page's script");
+
+    QUrl socketUrl = link.adjusted(QUrl::RemoveFragment).resolved(QUrl("ws"));
+    socketUrl.setScheme("ws");
+
+    // A page on a plain link's terms: refused, the relay mustn't read it.
+    {
+        QWebSocket plain(origin);
+        QStringList said;
+        QObject::connect(&plain, &QWebSocket::binaryMessageReceived, &plain, [&](const QByteArray& data) {
+            if (auto frame = decodeFrame(data)) said.append(frame->message.body.value("reason").toString());
+        });
+        QObject::connect(&plain, &QWebSocket::connected, &plain, [&] {
+            plain.sendBinaryMessage(encodeFrame(EncryptedGuest::control(
+                "hello", {{"protocol", 1}, {"secret", host->guestSecret()}, {"name", "Plain"}})));
+        });
+        plain.open(socketUrl);
+        CHECK(waitUntil([&] { return !said.isEmpty(); }, 10000) && said.first().contains("encrypt"),
+              "a plain page through the relay: %s", qPrintable(said.join("; ")));
+    }
+
+    // Two encrypted pages.
+    EncryptedGuest anna(origin), ben(origin);
+    anna.join(socketUrl, host->me().fingerprint, host->guestSecret(), "Anna");
+    ben.join(socketUrl, host->me().fingerprint, host->guestSecret(), "Ben");
+    CHECK(waitUntil([&] { return anna.find("room", "welcome") && ben.find("room", "welcome"); }, 10000),
+          "the pages weren't let in: %s %s", qPrintable(anna.failure), qPrintable(ben.failure));
+    CHECK(anna.failure.isEmpty() && ben.failure.isEmpty() && !anna.keys.isEmpty(), "%s %s", qPrintable(anna.failure),
+          qPrintable(ben.failure));
+    const QList<Peer> peers = host->peers();
+    CHECK(std::count_if(peers.begin(), peers.end(), [](const Peer& p) { return p.kind == Peer::Kind::Guest; }) == 2,
+          "the host doesn't have two guests");
+
+    // A picture for everyone: sealed once under the guests' key, the same bytes to both.
+    view->send("frame", {{"w", 4}}, QByteArray("PICTURE-BYTES-0451"));
+    CHECK(waitUntil([&] { return anna.find("view", "frame") && ben.find("view", "frame"); }, 10000),
+          "the pages didn't get the picture: %s %s", qPrintable(anna.failure), qPrintable(ben.failure));
+    CHECK(anna.find("view", "frame")->bytes == "PICTURE-BYTES-0451", "the picture changed on the way");
+    CHECK(!anna.envelopes.isEmpty() && !ben.envelopes.isEmpty() && anna.envelopes.last() == ben.envelopes.last(),
+          "the guests didn't get the same sealed copy");
+    // And from a page to the host.
+    Inbox chat;
+    host->channel("chat")->setOpenToGuests(true);
+    chat.listen(host->channel("chat"));
+    anna.sendSealed([] {
+        Message m;
+        m.channel = "chat";
+        m.type = "say";
+        m.body = {{"text", "PAGE-SECRET-77"}};
+        return m;
+    }());
+    CHECK(waitUntil([&] { return !chat.messages.isEmpty(); }, 10000) &&
+              chat.messages.first().body.value("text").toString() == "PAGE-SECRET-77",
+          "the host didn't hear the page");
+
+    // A page with the peers' secret but no key is only ever turned away.
+    EncryptedGuest mallory(origin);
+    mallory.join(socketUrl, host->me().fingerprint, host->secret(), "Mallory");
+    CHECK(waitUntil([&] { return mallory.find("room", "denied") || mallory.closed; }, 10000) &&
+              !mallory.find("room", "welcome"),
+          "a page with the peers' secret got in");
+
+    // Ben leaves: Anna gets a new guests' key, which Ben never sees.
+    const int keysBefore = int(anna.keys.size());
+    ben.socket.close();
+    CHECK(waitUntil([&] { return anna.keys.size() > keysBefore; }, 10000), "no new guests' key after a guest left");
+    view->send("frame", {{"w", 4}}, QByteArray("PICTURE-BYTES-0452"));
+    CHECK(waitUntil([&] {
+              const Message* last = nullptr;
+              for (const Message& m : anna.messages) {
+                  if (m.channel == u"view") last = &m;
+              }
+              return last && last->bytes == "PICTURE-BYTES-0452";
+          }, 10000),
+          "Anna didn't get the picture under the new key: %s", qPrintable(anna.failure));
+
+    CHECK(!relay.log.contains("PICTURE-BYTES") && !relay.log.contains("PAGE-SECRET"), "the relay's log: %s",
+          relay.log.constData());
 }

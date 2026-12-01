@@ -5,6 +5,7 @@
 
 #include "broadcast.h"
 #include "broadcast_panel.h"
+#include "video_encoder.h"
 #include "test_settings.h"
 #include "peers_test_support.h"
 
@@ -35,6 +36,10 @@
 #include <QPainter>
 #include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QUrlQuery>
+#include <QWebSocket>
+#include <QWebSocketServer>
+#include <QtEndian>
 
 #include <memory>
 
@@ -634,6 +639,68 @@ USDCC_TEST(broadcast_public_address) {
     }
 }
 
+// Phase 4b (VIEWPORT_BROADCAST.md §11.8): through the relay, the link is the relay's page
+// once the relay has the room, with the host's fingerprint for the page to check; the page
+// goes to the relay; and nobody watches on this machine's own port in plain.
+USDCC_TEST(broadcast_through_relay) {
+    QTemporaryDir page;
+    QFile index(page.filePath(QStringLiteral("index.html")));
+    CHECK(index.open(QIODevice::WriteOnly), "can't write the test page");
+    index.write("<!doctype html><title>broadcast test page</title>");
+    index.close();
+    // The relay's host side (PEERS_PROTOCOL.md §11), enough for this: a room id, and the
+    // page files the host sends.
+    QWebSocketServer relay(QStringLiteral("relay"), QWebSocketServer::NonSecureMode);
+    CHECK(relay.listen(QHostAddress::LocalHost, 0), "the fake relay can't listen");
+    QStringList files;
+    QPointer<QWebSocket> hostSocket;
+    QObject::connect(&relay, &QWebSocketServer::newConnection, &relay, [&] {
+        hostSocket = relay.nextPendingConnection();
+        QObject::connect(hostSocket, &QWebSocket::binaryMessageReceived, hostSocket, [&](const QByteArray& data) {
+            if (data.size() > 3 && data[0] == 5) {
+                const int length = qFromBigEndian<quint16>(data.constData() + 1);
+                files.append(QString::fromUtf8(data.mid(3, length)));
+            }
+        });
+        hostSocket->sendTextMessage(QStringLiteral(R"({"room": "abcdef2345"})"));
+    });
+
+    Peers peers{Peers::Options{}};
+    FakeSource source;
+    source.draw(Qt::darkCyan);
+    Broadcast::Options options;
+    options.name = QStringLiteral("Broadcast: relay");
+    options.address = QHostAddress(QHostAddress::LocalHost);
+    options.port = 0;
+    options.pageDirectory = page.path();
+    options.publicAddress = QUrl(QStringLiteral("https://watch.example.com/"));  // The relay wins
+    options.relay = QUrl(QStringLiteral("ws://127.0.0.1:%1").arg(relay.serverPort()));
+    QString error;
+    std::unique_ptr<Broadcast> broadcast(Broadcast::start(&peers, &source, options, &error));
+    CHECK(broadcast, "the broadcast didn't start: %s", qPrintable(error));
+    if (!broadcast) return;
+    int linkChanges = 0;
+    QObject::connect(broadcast.get(), &Broadcast::linkChanged, broadcast.get(), [&] { ++linkChanges; });
+    CHECK(broadcast->isRelayed() && broadcast->localLink().isEmpty(), "a relayed broadcast has a local link");
+    CHECK(waitUntil([&] { return linkChanges > 0; }, 10000), "no link once the relay had the room");
+    const QUrl link = broadcast->link();
+    const QUrlQuery fragment(link.fragment());
+    CHECK(link.adjusted(QUrl::RemoveFragment).toString() ==
+                  QStringLiteral("http://127.0.0.1:%1/r/abcdef2345/").arg(relay.serverPort()) &&
+              fragment.queryItemValue(QStringLiteral("s")) == broadcast->room()->guestSecret() &&
+              fragment.queryItemValue(QStringLiteral("k")) == broadcast->room()->me().fingerprint,
+          "the link through the relay is %s", qPrintable(link.toString()));
+    CHECK(waitUntil([&] { return files.contains(QStringLiteral("index.html")); }), "the relay didn't get the page: %s",
+          qPrintable(files.join(", ")));
+
+    // A plain page on the room's own port (the loopback) isn't let in.
+    RawMember local(QStringLiteral("http://127.0.0.1:%1").arg(relay.serverPort()));
+    local.hello(*broadcast->room(), broadcast->room()->guestSecret(), QStringLiteral("Local"));
+    const Message* denied = local.find("room", "denied");
+    CHECK(denied && denied->body.value("reason").toString().contains("encrypt") && !local.find("room", "welcome"),
+          "a plain page joined a relayed broadcast");
+}
+
 // Phase 5 (VIEWPORT_BROADCAST.md §8): a source that can't be navigated (a Render View) gets
 // no nav channel, so the page offers nothing; and the panel starts a broadcast of any source.
 USDCC_TEST(broadcast_sources) {
@@ -670,4 +737,143 @@ USDCC_TEST(broadcast_sources) {
     CHECK(asked == &renderView, "Start doesn't ask for the source chosen");
     panel.setBroadcast(fixture.broadcast);
     CHECK(!sources->isEnabled() && !start->isEnabled(), "a source can be chosen while live");
+}
+
+// H.264 (VIEWPORT_BROADCAST.md §11.9): the system's encoder gives Annex B, a key frame first
+// with its parameter sets and the codec string the page configures its decoder with, then
+// differences; a key frame when asked, and when the size changes.
+USDCC_TEST(broadcast_video_encoder) {
+    using usdcc::broadcast::VideoEncoder;
+    if (!VideoEncoder::isAvailable()) {
+        std::printf("    no H.264 encoder on this platform: nothing to test\n");
+        return;
+    }
+    // The GPU's where there is one (else the processor's), then the processor's alone.
+    for (const bool hardware : {true, false}) {
+        QString why;
+        std::unique_ptr<VideoEncoder> encoder = VideoEncoder::create({.hardware = hardware}, &why);
+        CHECK(encoder, "the encoder (hardware %d) didn't start: %s", int(hardware), qPrintable(why));
+        if (!encoder) continue;
+        std::printf("    %s\n", qPrintable(encoder->name()));
+        FakeSource source;
+        const auto picture = [&](int i, QSize size = {640, 360}) {
+            source.image = QImage(size, QImage::Format_ARGB32);
+            source.draw(QColor::fromHsv((i * 37) % 360, 200, 200));
+            return VideoEncoder::fit(source.image, 1920, false);
+        };
+        QList<VideoEncoder::Frame> frames;
+        for (int i = 0; i < 12; ++i) {
+            // The software encoders may hold a frame or two back: those come out with later ones.
+            std::optional<VideoEncoder::Frame> frame = encoder->encode(picture(i), i * 33'333, i == 8);
+            CHECK(frame.has_value(), "frame %d didn't encode", i);
+            if (frame && !frame->annexB.isEmpty()) frames.append(*frame);
+        }
+        CHECK(frames.size() >= 8, "only %lld frames came out", qlonglong(frames.size()));
+        if (frames.isEmpty()) continue;
+        const VideoEncoder::Frame& first = frames.first();
+        CHECK(first.key && first.annexB.startsWith(QByteArray("\x00\x00\x00\x01", 4)) &&
+                  first.codec.startsWith("avc1.") && first.codec.size() == 11 && first.size == QSize(640, 360),
+              "the first frame: key %d, codec %s, %lld bytes", int(first.key), qPrintable(first.codec),
+              qlonglong(first.annexB.size()));
+        int keys = 0;
+        for (const VideoEncoder::Frame& frame : frames) keys += frame.key ? 1 : 0;
+        CHECK(keys >= 2 && keys < frames.size(), "%d key frames of %lld: differences and the asked-for key frame expected",
+              keys, qlonglong(frames.size()));
+        std::optional<VideoEncoder::Frame> bigger = encoder->encode(picture(20, QSize(800, 450)), 20 * 33'333, false);
+        for (int i = 21; bigger && bigger->annexB.isEmpty() && i < 25; ++i) {
+            bigger = encoder->encode(picture(i, QSize(800, 450)), i * 33'333, false);
+        }
+        CHECK(bigger && bigger->key && bigger->size == QSize(800, 450), "a new size didn't start with a key frame");
+    }
+    CHECK(VideoEncoder::fit(QImage(641, 361, QImage::Format_RGB32), 1920, false).size() == QSize(640, 360),
+          "odd sizes aren't made even");
+    CHECK(VideoEncoder::codecOf(QByteArray("\x00\x00\x00\x01\x67\x42\xe0\x1f", 8)) == "avc1.42E01F",
+          "the codec string of an SPS");
+}
+
+namespace {
+
+QList<Message> videoFrames(const RawMember& watcher) {
+    QList<Message> result;
+    for (const Message& message : watcher.frames) {
+        if (message.channel == QLatin1String(Broadcast::kVideoChannel) && message.type == QLatin1String("frame")) {
+            result.append(message);
+        }
+    }
+    return result;
+}
+
+}  // namespace
+
+// H.264 (VIEWPORT_BROADCAST.md §11.9): a page that asks gets a key frame first and then
+// differences, and no more JPEG; another page stays on JPEG; asking for a key frame gets
+// one; stop goes back to JPEG.
+USDCC_TEST(broadcast_video) {
+    using usdcc::broadcast::VideoEncoder;
+    if (!VideoEncoder::isAvailable()) {
+        std::printf("    no H.264 encoder on this platform: nothing to test\n");
+        return;
+    }
+    Fixture fixture(60);
+    if (!fixture.broadcast) return;
+    RawMember anna, ben;
+    CHECK(anna.hello(*fixture.broadcast->room(), fixture.secret(), QStringLiteral("Anna")) &&
+              ben.hello(*fixture.broadcast->room(), fixture.secret(), QStringLiteral("Ben")),
+          "the watchers aren't let in");
+    bool offered = false;
+    if (const Message* welcome = anna.find("room", "welcome")) {
+        for (const QJsonValue& value : welcome->body.value("channels").toArray()) {
+            offered = offered || value.toObject().value("name").toString() == QLatin1String(Broadcast::kVideoChannel);
+        }
+    }
+    CHECK(offered, "the video channel isn't offered where there is an encoder");
+    CHECK(waitUntil([&] { return !pictures(anna).isEmpty() && !pictures(ben).isEmpty(); }), "no first pictures");
+
+    anna.sendText(QString::fromLatin1(Broadcast::kVideoChannel), QStringLiteral("want"));
+    CHECK(waitUntil([&] { return !videoFrames(anna).isEmpty(); }, 10000), "no video after asking: %s",
+          qPrintable(fixture.broadcast->stats().videoEncoder));
+    const QList<Message> first = videoFrames(anna);
+    if (first.isEmpty()) return;
+    CHECK(first.front().body.value("key").toBool() && first.front().body.value("codec").toString().startsWith("avc1.") &&
+              first.front().body.value("w").toInt() == 640 && first.front().bytes.startsWith(QByteArray("\0\0\0\1", 4)),
+          "the first video frame isn't a key frame with its codec: %s",
+          qPrintable(QJsonDocument(first.front().body).toJson(QJsonDocument::Compact)));
+    CHECK(fixture.broadcast->videoWatchers() == QStringList{anna.find("room", "welcome")->body.value("id").toString()},
+          "Anna isn't on video");
+
+    // The picture changes: differences for Anna, JPEG for Ben only.
+    const qsizetype annaJpeg = pictures(anna).size(), benJpeg = pictures(ben).size();
+    for (int i = 0; i < 4; ++i) {
+        fixture.source.paint(QColor::fromHsv(i * 60, 200, 200));
+        QTest::qWait(40);
+    }
+    CHECK(waitUntil([&] { return videoFrames(anna).size() >= 3 && pictures(ben).size() > benJpeg; }, 10000),
+          "%lld video frames for Anna, %lld pictures for Ben", qlonglong(videoFrames(anna).size()),
+          qlonglong(pictures(ben).size()));
+    CHECK(pictures(anna).size() == annaJpeg, "Anna still gets JPEG on video");
+    CHECK(videoFrames(ben).isEmpty(), "Ben gets video he didn't ask for");
+    bool delta = false;
+    for (const Message& frame : videoFrames(anna)) delta = delta || !frame.body.value("key").toBool();
+    CHECK(delta, "only key frames: no differences");
+
+    // A decoder that failed asks again: a key frame comes, even of a still picture.
+    const qsizetype before = videoFrames(anna).size();
+    QTest::qWait(200);  // Still now
+    anna.sendText(QString::fromLatin1(Broadcast::kVideoChannel), QStringLiteral("key"));
+    CHECK(waitUntil([&] {
+              const QList<Message> frames = videoFrames(anna);
+              for (qsizetype i = before; i < frames.size(); ++i) {
+                  if (frames[i].body.value("key").toBool()) return true;
+              }
+              return false;
+          }, 5000),
+          "no key frame after asking for one");
+
+    // Back to JPEG.
+    anna.sendText(QString::fromLatin1(Broadcast::kVideoChannel), QStringLiteral("stop"));
+    CHECK(waitUntil([&] { return pictures(anna).size() > annaJpeg; }, 5000) && fixture.broadcast->videoWatchers().isEmpty(),
+          "no JPEG after stopping video");
+    const auto stats = fixture.broadcast->stats();
+    CHECK(stats.videoSent >= 3 && stats.keyFrames >= 2 && !stats.videoEncoder.isEmpty(), "stats: %d sent, %d key frames",
+          stats.videoSent, stats.keyFrames);
 }

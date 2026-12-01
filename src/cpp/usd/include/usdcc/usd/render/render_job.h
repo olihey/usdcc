@@ -78,6 +78,9 @@ struct USDCC_RENDER_API JobRequest {
     std::string rendererOverride;
     // The camera when the prim names none: the active viewport's.
     std::optional<usdcc::usd::RenderCamera> viewportCamera;
+    // How the viewport draws the stage (the active one's, else Settings > Viewport's), which the
+    // prim's own display options go over. Unset: RenderDisplay's defaults.
+    std::optional<RenderDisplay> display;
     // Where it goes; unset: the app's (RenderNetwork::instance()->dispatch()), else this instance.
     std::optional<PeerDispatch> dispatch;
 };
