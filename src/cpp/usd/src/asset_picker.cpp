@@ -29,7 +29,6 @@
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
-#include <QHoverEvent>
 #include <QInputDialog>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -636,10 +635,6 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
         if (item && item->data(0, kKindRole).toString() == kFile) m_fileName->setText(item->text(0));
     });
 
-    // The list's hover follows the pointer: Places can miss the pointer leaving it for the
-    // list beside it, which left a heading lit while the pointer was over the list.
-    m_entries->viewport()->installEventFilter(this);
-
     buildPlaces();
     resize(usdcc::ui::scaled::size(860, 520));
 
@@ -1084,16 +1079,6 @@ void AssetPickerDialog::addParentRow() {
     item->setData(0, kPathRole, parent);
     item->setData(0, kKindRole, kParent);
     item->setToolTip(0, parent.isEmpty() ? tr("The folder above: This PC") : tr("The folder above: %1").arg(displayPath(parent)));
-}
-
-bool AssetPickerDialog::eventFilter(QObject* watched, QEvent* event) {
-    if (watched == m_entries->viewport() && (event->type() == QEvent::Enter || event->type() == QEvent::HoverEnter)) {
-        // The pointer is over the list, so over nothing in Places.
-        QHoverEvent leave(QEvent::HoverLeave, QPointF(-1, -1), QPointF(-1, -1), QPointF(-1, -1));
-        QCoreApplication::sendEvent(m_places->viewport(), &leave);
-        m_places->viewport()->update();
-    }
-    return QDialog::eventFilter(watched, event);
 }
 
 void AssetPickerDialog::updateFavoriteButton() {

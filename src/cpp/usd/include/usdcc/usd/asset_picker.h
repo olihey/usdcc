@@ -145,9 +145,6 @@ public:
     // The folder above the one shown, which the list's ".." row goes to; null when there is none.
     QString parentLocation() const;
 
-protected:
-    bool eventFilter(QObject* watched, QEvent* event) override;
-
 private:
     struct Listed;
     void buildPlaces();
