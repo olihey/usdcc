@@ -139,6 +139,11 @@ public:
     bool newFolder(const QString& name);
     // Save mode: what asks before a file is replaced; a message box unless set (tests).
     void setReplaceQuestion(std::function<bool(const QString& file)> ask) { m_askReplace = std::move(ask); }
+    // What asks for a new favourite's name, offered `suggested`: the name, or a null string
+    // to add none. An input dialog unless set (tests).
+    void setFavoriteNameQuestion(std::function<QString(const QString& suggested)> ask) { m_askFavoriteName = std::move(ask); }
+    // The folder above the one shown, which the list's ".." row goes to; null when there is none.
+    QString parentLocation() const;
 
 private:
     struct Listed;
@@ -153,6 +158,9 @@ private:
     void pathEntered();
     void schemeChosen(int index);
     void goUp();
+    void addParentRow();
+    // Asks for a name, then makes `folder` a favourite under it.
+    bool addFavoriteNamed(const QString& folder);
     void toggleFavorite();
     void updateFavoriteButton();
     void placesMenu(const QPoint& at);
@@ -180,7 +188,6 @@ private:
     QComboBox* m_scheme = nullptr;
     QLineEdit* m_path = nullptr;
     QToolButton* m_favorite = nullptr;
-    QToolButton* m_up = nullptr;
     QTreeWidget* m_places = nullptr;
     QTreeWidget* m_entries = nullptr;
     QLineEdit* m_fileName = nullptr;
@@ -192,6 +199,7 @@ private:
     QToolButton* m_newFolder = nullptr;
     QStringList m_newFolders;  // on a server, made when something is saved in them
     std::function<bool(const QString&)> m_askReplace;
+    std::function<QString(const QString&)> m_askFavoriteName;
 };
 
 }  // namespace usdcc::usd

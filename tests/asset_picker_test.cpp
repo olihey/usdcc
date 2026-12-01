@@ -21,6 +21,7 @@
 #include <QElapsedTimer>
 #include <QEvent>
 #include <QFile>
+#include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -114,9 +115,12 @@ bool waitForListing(const AssetPickerDialog& dialog) {
     return !dialog.listing();
 }
 
+// The entries listed, without the ".." row above them.
 QStringList names(const QTreeWidget* view) {
     QStringList out;
-    for (int i = 0; i < view->topLevelItemCount(); ++i) out << view->topLevelItem(i)->text(0);
+    for (int i = 0; i < view->topLevelItemCount(); ++i) {
+        if (view->topLevelItem(i)->text(0) != "..") out << view->topLevelItem(i)->text(0);
+    }
     return out;
 }
 
@@ -224,9 +228,26 @@ USDCC_TEST(asset_picker_browses_a_source) {
 
     dialog.navigate("pickertest://alpha/chars/");
     waitForListing(dialog);
+    QString offered;
+    dialog.setFavoriteNameQuestion([&offered](const QString& suggested) {
+        offered = suggested;
+        return QStringLiteral("Characters");
+    });
     dialog.favoriteButton()->click();
+    CHECK(offered == "chars", "the star asks for a name, offering the folder's: %s", offered.toStdString().c_str());
     CHECK(isAssetFavorite("pickertest://alpha/chars/"), "the star makes the folder shown a favourite");
-    CHECK(findPlace(dialog.placesView(), "Favourites", "chars"), "listed in Places");
+    CHECK(findPlace(dialog.placesView(), "Favourites", "Characters"), "listed in Places by the name given");
+    dialog.favoriteButton()->click();
+    CHECK(!isAssetFavorite("pickertest://alpha/chars/"), "a second click removes it, without asking");
+    dialog.setFavoriteNameQuestion([](const QString&) { return QString(); });
+    dialog.favoriteButton()->click();
+    CHECK(!isAssetFavorite("pickertest://alpha/chars/"), "cancelling the name adds none");
+    dialog.setFavoriteNameQuestion([](const QString& suggested) { return suggested; });
+    dialog.favoriteButton()->click();
+    CHECK(findPlace(dialog.placesView(), "Favourites", "chars"), "the name offered, kept");
+    CHECK(dialog.favoriteButton()->width() == dialog.favoriteButton()->height() ||
+              dialog.favoriteButton()->sizeHint().width() == dialog.favoriteButton()->sizeHint().height(),
+          "the star is square");
 
     dialog.entriesView()->setCurrentItem(findTop(dialog.entriesView(), "hero.usd"));
     dialog.accept();
@@ -395,4 +416,53 @@ USDCC_TEST(asset_picker_several_files) {
     AssetPickerDialog single(options);
     waitForListing(single);
     CHECK(single.entriesView()->selectionMode() != QAbstractItemView::ExtendedSelection, "and not without the option");
+}
+
+// The list's ".." row goes to the folder above; the columns sort, with ".." and folders on top.
+USDCC_TEST(asset_picker_parent_row_and_sorting) {
+    TestSettings settings;
+    ScopedScale scale;
+    QTemporaryDir dir;
+    touch(dir.filePath("assets/b.usda"));
+    touch(dir.filePath("assets/a.usda"));
+    QDir().mkpath(dir.filePath("assets/zeta"));
+    {
+        QFile big(dir.filePath("assets/c.usda"));
+        CHECK(big.open(QIODevice::WriteOnly), "a bigger file");
+        big.write(QByteArray(4096, 'x'));
+    }
+    AssetPickerOptions options;
+    options.filters = {"USD Files (*.usd *.usda *.usdc *.usdz)"};
+    options.start = dir.filePath("assets");
+    AssetPickerDialog dialog(options);
+    waitForListing(dialog);
+    QTreeWidget* list = dialog.entriesView();
+    CHECK(list->topLevelItemCount() > 0 && list->topLevelItem(0)->text(0) == "..", "a folder's list starts with ..");
+    const QStringList all = [list]() {
+        QStringList out;
+        for (int i = 0; i < list->topLevelItemCount(); ++i) out << list->topLevelItem(i)->text(0);
+        return out;
+    }();
+    CHECK(all == QStringList({"..", "zeta", "a.usda", "b.usda", "c.usda"}), "by name: .., folders, files: %s",
+          all.join(", ").toStdString().c_str());
+    CHECK(dialog.parentLocation() == QDir::cleanPath(dir.path()), "its folder above: %s",
+          dialog.parentLocation().toStdString().c_str());
+
+    list->sortByColumn(0, Qt::DescendingOrder);
+    CHECK(names(list) == QStringList({"zeta", "c.usda", "b.usda", "a.usda"}) && list->topLevelItem(0)->text(0) == "..",
+          "by name, descending: .. and folders still on top: %s", names(list).join(", ").toStdString().c_str());
+    list->sortByColumn(1, Qt::DescendingOrder);
+    CHECK(names(list).value(1) == "c.usda", "by size, biggest first: %s", names(list).join(", ").toStdString().c_str());
+
+    Q_EMIT list->itemDoubleClicked(list->topLevelItem(0), 0);
+    waitForListing(dialog);
+    CHECK(dialog.location() == QDir::cleanPath(dir.path()), "double-clicking .. goes up: %s", dialog.location().toStdString().c_str());
+    CHECK(names(list).contains("assets"), "and lists it");
+
+    dialog.navigate(QString());
+    CHECK(list->topLevelItemCount() > 0 && list->topLevelItem(0)->text(0) != "..", "This PC has no ..");
+    AssetPickerDialog again(options);
+    waitForListing(again);
+    CHECK(again.entriesView()->sortColumn() == 1 && again.entriesView()->header()->sortIndicatorOrder() == Qt::DescendingOrder,
+          "the next picker sorts as this one did");
 }

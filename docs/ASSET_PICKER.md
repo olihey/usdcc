@@ -62,12 +62,13 @@ Who registers one:
 ```
 +--------------------------------------------------------------------+
 | Choose Asset                                                       |
-| [webdav:// v][ studio/chars/hero/                       ] [*] [Up]  |
+| [webdav:// v][ studio/chars/hero/                           ] [*]  |
 +----------------+---------------------------------------------------+
-| Favourites     | Name            Size      Modified          From  |
-|   Library      | tex/                                              |
-|   Hero         | hero.usd        12 KB     2026-11-12 09:14  prod  |
-|   Textures     | hero_geo.usdc   48 MB     2026-11-15 17:02  test  |
+| Favourites     | Name ^          Size      Modified          From  |
+|   Library      | ..                                                |
+|   Hero         | tex/                                              |
+|   Textures     | hero.usd        12 KB     2026-11-12 09:14  prod  |
+|                | hero_geo.usdc   48 MB     2026-11-15 17:02  test  |
 | This PC        |                                                   |
 | Recent         |                                                   |
 | WebDAV         |                                                   |
@@ -86,6 +87,11 @@ Who registers one:
   with an environment or without ([REMOTE_ASSETS.md](REMOTE_ASSETS.md) §4.1). **Edit Servers...** in their
   context menu opens the Asset Servers editor, where they're made
   ([REMOTE_ASSETS.md](REMOTE_ASSETS.md) §10.1).
+- **..** heads the list of every folder but This PC and a scheme's roots, and goes to the folder
+  above (as does Alt+Up); the top folder of a server goes to its scheme's roots, a drive to This
+  PC. There is no Up button.
+- **Sorting:** clicking Name, Size, Modified or From sorts by it, again for descending. `..` stays
+  on top and folders above files either way. The column and order are kept for the next picker.
 - **The list** loads a folder when it's opened, on a worker thread, with a busy row meanwhile and
   the error in its place when it fails. Leaving a folder cancels its listing. Listings share the
   resolver's cache, so a folder a stage just composed from appears at once.
@@ -122,13 +128,13 @@ was used last; favourites are what the user chose to keep, in the order they cho
 
 **Adding:**
 
-- **[\*]** in the path bar, for the folder shown.
-- **Add to Favourites** in a folder's context menu in the list. A file's menu has no such entry.
+- **[\*]** in the path bar, for the folder shown. A square button.
+- **Add to Favourites...** in a folder's context menu in the list. A file's menu has no such entry.
 - **Dragging** a folder from the list, or a folder's path from outside the app, onto Favourites. A
   file dropped there is refused.
 
-A new favourite's label is the folder's name; a second one of the same name gets its parent's too
-(`Hero (chars)`). Adding a folder that is a favourite already selects the one there.
+Either asks for the new favourite's name, offering the folder's; a second one of the same name is
+offered its parent's too (`Hero (chars)`). An emptied name is the one offered; Cancel adds none. Adding a folder that is a favourite already selects the one there.
 
 **Managing,** in a favourite's context menu: **Rename**, **Move Up** and **Move Down** (and
 dragging), **Remove**, and **Copy Path**. There is no separate dialog: the
