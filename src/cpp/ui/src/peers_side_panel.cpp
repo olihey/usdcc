@@ -366,7 +366,7 @@ PeersSidePanel::PeersSidePanel(PeersController* controller, QWidget* parent)
     toolbar->setObjectName(QStringLiteral("panelToolbar"));
     toolbar->setAttribute(Qt::WA_StyledBackground);
     auto* toolbarLayout = new QHBoxLayout(toolbar);
-    scaled::margins(toolbarLayout, 6, 4, 4, 4);
+    scaled::margins(toolbarLayout, 4, 4, 4, 4);  // as every panel's top bar
     scaled::spacing(toolbarLayout, 4);
     // You, and whether you are around: Do not disturb is chosen here, Away comes by itself.
     m_you = new QToolButton(toolbar);

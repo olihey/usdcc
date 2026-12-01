@@ -96,18 +96,23 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(4);
 
-    auto* toolbar = new QHBoxLayout();
+    // The same top bar as every other panel: a #panelToolbar (theme/app.qss), whose
+    // controls get the toolbar height (usdcc/ui/toolbar_height.h).
+    auto* toolbarBar = new QWidget(content);
+    toolbarBar->setObjectName(QStringLiteral("panelToolbar"));
+    toolbarBar->setAttribute(Qt::WA_StyledBackground);
+    auto* toolbar = new QHBoxLayout(toolbarBar);
     addPanelControls(toolbar);
-    m_settingsCombo = new QComboBox(content);
+    m_settingsCombo = new QComboBox(toolbarBar);
     m_settingsCombo->setObjectName(QStringLiteral("renderSettingsPrim"));
     m_settingsCombo->setToolTip(tr("The stage's RenderSettings prim these settings are in"));
     m_settingsCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     toolbar->addWidget(m_settingsCombo, 1);
-    m_createButton = new QPushButton(tr("New"), content);
+    m_createButton = new QPushButton(tr("New"), toolbarBar);
     m_createButton->setObjectName(QStringLiteral("renderSettingsCreate"));
     m_createButton->setToolTip(tr("Make a RenderSettings prim, with a product and its color AOV, under /Render"));
     toolbar->addWidget(m_createButton);
-    layout->addLayout(toolbar);
+    layout->addWidget(toolbarBar);
 
     auto* rendererRow = new QHBoxLayout();
     rendererRow->setContentsMargins(6, 0, 6, 0);

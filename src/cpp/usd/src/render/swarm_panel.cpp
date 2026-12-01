@@ -6,6 +6,7 @@
 #include "usdcc/ui/peers_side_panel.h"
 #include "usdcc/usd/render/render_job.h"
 #include "usdcc/usd/render/render_network.h"
+#include "usdcc/ui/scaled_metrics.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -93,23 +94,33 @@ SwarmSidePanel::SwarmSidePanel(RenderNetwork* network, usdcc::ui::PeersControlle
     setObjectName(QStringLiteral("Swarm"));
     auto* content = new QWidget(this);
     auto* layout = new QVBoxLayout(content);
-    layout->setContentsMargins(4, 4, 4, 4);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
 
-    auto* buttons = new QHBoxLayout();
-    m_host = new QPushButton(tr("Host…"), content);
+    // The same top bar as every other panel (theme/app.qss, usdcc/ui/toolbar_height.h).
+    auto* toolbar = new QWidget(content);
+    toolbar->setObjectName(QStringLiteral("panelToolbar"));
+    toolbar->setAttribute(Qt::WA_StyledBackground);
+    auto* buttons = new QHBoxLayout(toolbar);
+    usdcc::ui::scaled::margins(buttons, 4, 4, 4, 4);
+    m_host = new QPushButton(tr("Host…"), toolbar);
     m_host->setObjectName(QStringLiteral("swarmHost"));
     m_host->setToolTip(tr("Host a render queue room: instances in it can send each other render jobs"));
-    m_join = new QPushButton(tr("Join…"), content);
+    m_join = new QPushButton(tr("Join…"), toolbar);
     m_join->setObjectName(QStringLiteral("swarmJoin"));
     m_join->setToolTip(tr("Join a render queue by its invite link or address"));
-    m_leave = new QPushButton(tr("Leave"), content);
+    m_leave = new QPushButton(tr("Leave"), toolbar);
     m_leave->setObjectName(QStringLiteral("swarmLeave"));
-    m_copyLink = new QPushButton(tr("Copy Link"), content);
+    m_copyLink = new QPushButton(tr("Copy Link"), toolbar);
     m_copyLink->setObjectName(QStringLiteral("swarmCopyLink"));
     m_copyLink->setToolTip(tr("Copy the invite link of the room this instance hosts"));
     for (QPushButton* button : {m_host, m_join, m_leave, m_copyLink}) buttons->addWidget(button);
     buttons->addStretch(1);
-    layout->addLayout(buttons);
+    layout->addWidget(toolbar);
+
+    auto* body = new QVBoxLayout();
+    body->setContentsMargins(4, 4, 4, 4);
+    layout->addLayout(body, 1);
 
     m_tree = new QTreeWidget(content);
     m_tree->setObjectName(QStringLiteral("swarmTree"));
@@ -119,7 +130,7 @@ SwarmSidePanel::SwarmSidePanel(RenderNetwork* network, usdcc::ui::PeersControlle
     m_tree->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_tree->header()->setSectionResizeMode(StatusColumn, QHeaderView::Stretch);
     m_tree->setItemDelegateForColumn(ProgressColumn, new ProgressDelegate(m_tree));
-    layout->addWidget(m_tree, 1);
+    body->addWidget(m_tree, 1);
     setWidget(content);
 
     m_clock = new QTimer(this);
