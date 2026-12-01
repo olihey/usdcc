@@ -303,6 +303,13 @@ panel. It opens when a render is queued.
   Double-clicking a frame (or a tile of it) reads it from its file into the preview and turns
   Follow newest off; double-clicking a job shows its newest written frame. EXRs are read on
   another thread (`readLinearExr()`) and go through the view transform; PNGs show as they are.
+- **The preview's AOV:** with more than one AOV, a list beside the frame's name picks which
+  shows (by product too, when there are several). The first is what the render hands over; any
+  other is read from its file: a PNG of its own, or the EXR's layer of that name (`aovSource()`).
+  A product's first AOV goes through the view transform; the others are data and show without
+  it, their values spread from lowest to highest over black to white when they leave 0 to 1
+  (`dataDisplayImage()`). The pick stays for the frames that follow, double-clicked ones too,
+  and for the next job with an AOV of that name.
 - **A job's menu:** Show Newest Frame, Open in Explorer (its folder), Copy Folder Path, Cancel,
   Retry, Remove, Remove and Delete Files… (asks, then moves its files to the recycle bin and
   removes its folder once empty), Clear Ended. A queue's job: Open Output Folder (when this

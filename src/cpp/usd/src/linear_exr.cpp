@@ -102,7 +102,8 @@ bool writeLinearExrLayers(const std::string& path, const std::vector<LinearExrLa
 #endif
 }
 
-bool readLinearExr(const std::string& path, std::vector<float>& rgba, int& width, int& height, std::string* error) {
+bool readLinearExr(const std::string& path, std::vector<float>& rgba, int& width, int& height, std::string* error,
+                   const std::string& layer) {
     const auto fail = [error](std::string why) {
         if (error) *error = std::move(why);
         return false;
@@ -114,10 +115,15 @@ bool readLinearExr(const std::string& path, std::vector<float>& rgba, int& width
         width = window.max.x - window.min.x + 1;
         height = window.max.y - window.min.y + 1;
         if (width < 1 || height < 1) return fail("the image is empty");
-        // The plain channels, else the first layer's ("diffuse.R"...).
+        // The layer asked for; else the plain channels, else the first layer's ("diffuse.R"...).
         const Imf::ChannelList& channels = file.header().channels();
         std::string prefix;
-        if (!channels.findChannel("R") && !channels.findChannel("Y")) {
+        if (!layer.empty()) {
+            prefix = layer + ".";
+            if (!channels.findChannel((prefix + "R").c_str()) && !channels.findChannel((prefix + "Y").c_str())) {
+                return fail("no layer '" + layer + "'");
+            }
+        } else if (!channels.findChannel("R") && !channels.findChannel("Y")) {
             std::set<std::string> layers;
             channels.layers(layers);
             if (!layers.empty()) prefix = *layers.begin() + ".";
@@ -133,18 +139,24 @@ bool readLinearExr(const std::string& path, std::vector<float>& rgba, int& width
         std::vector<std::string> names;
         names.reserve(4);
         for (int c = 0; c < 4; ++c) {
-            names.push_back(prefix + (gray && c < 3 ? std::string("Y") : std::string(rgbaNames[c])));
+            // Gray: Y into R only (a frame buffer keeps one slice a channel), copied to G and B below.
+            if (gray && (c == 1 || c == 2)) continue;
+            names.push_back(prefix + (gray && c == 0 ? std::string("Y") : std::string(rgbaNames[c])));
             frame.insert(names.back().c_str(), Imf::Slice(Imf::FLOAT, base + sizeof(float) * c, sizeof(float) * 4,
                                                           sizeof(float) * 4 * size_t(width), 1, 1, c == 3 ? 1.0 : 0.0));
         }
         file.setFrameBuffer(frame);
         file.readPixels(window.min.y, window.max.y);
+        if (gray) {
+            for (size_t i = 0; i < rgba.size(); i += 4) rgba[i + 1] = rgba[i + 2] = rgba[i];
+        }
         return true;
     } catch (const std::exception& exception) {
         return fail(exception.what());
     }
 #else
     (void)path;
+    (void)layer;
     rgba.clear();
     width = height = 0;
     return fail("usdcc was built without OpenEXR");

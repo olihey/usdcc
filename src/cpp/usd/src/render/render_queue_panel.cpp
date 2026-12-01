@@ -14,6 +14,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
+#include <QComboBox>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDialog>
@@ -31,7 +32,9 @@
 #include <QMessageBox>
 #include <QProcess>
 #include <QPushButton>
+#include <QPoint>
 #include <QSet>
+#include <QSignalBlocker>
 #include <QSplitter>
 #include <QStorageInfo>
 #include <QThreadPool>
@@ -40,8 +43,11 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstring>
+#include <limits>
 #include <vector>
 
 #ifdef _WIN32
@@ -145,14 +151,15 @@ void copyText(const QString& text) {
 
 // --- Frames from their files
 
-LoadedFrame loadFrameFile(const QString& path, int maxSide) {
+LoadedFrame loadFrameFile(const QString& path, int maxSide, const QString& layer) {
     LoadedFrame result;
     if (QFileInfo(path).suffix().compare(QStringLiteral("exr"), Qt::CaseInsensitive) == 0) {
         std::vector<float> rgba;
         int width = 0;
         int height = 0;
         std::string error;
-        if (!usdcc::usd::readLinearExr(QFileInfo(path).absoluteFilePath().toStdString(), rgba, width, height, &error)) {
+        if (!usdcc::usd::readLinearExr(QFileInfo(path).absoluteFilePath().toStdString(), rgba, width, height, &error,
+                                       layer.toStdString())) {
             result.error = QString::fromStdString(error);
             return result;
         }
@@ -189,6 +196,57 @@ QImage displayImage(const LoadedFrame& frame) {
         for (int y = 0; y < image.height(); ++y) transform->apply(reinterpret_cast<float*>(image.scanLine(y)), static_cast<size_t>(image.width()));
     }
     return image.convertToFormat(QImage::Format_RGBA8888);
+}
+
+QImage dataDisplayImage(const LoadedFrame& frame) {
+    if (frame.image.isNull() || !frame.linear) return displayImage(frame);
+    QImage image = frame.image.convertToFormat(QImage::Format_RGBA32FPx4);
+    // The range of R, G and B (depth's far plane, ids: anything).
+    float low = std::numeric_limits<float>::max();
+    float high = std::numeric_limits<float>::lowest();
+    for (int y = 0; y < image.height(); ++y) {
+        const float* row = reinterpret_cast<const float*>(image.constScanLine(y));
+        for (int x = 0; x < image.width(); ++x) {
+            for (int c = 0; c < 3; ++c) {
+                const float v = row[x * 4 + c];
+                if (!std::isfinite(v) || std::abs(v) >= 1e9f) continue;  // a background at "infinity"
+                low = std::min(low, v);
+                high = std::max(high, v);
+            }
+        }
+    }
+    const bool spread = low <= high && (low < 0.0f || high > 1.0f);
+    const float scale = spread && high > low ? 1.0f / (high - low) : 1.0f;
+    const float offset = spread ? low : 0.0f;
+    for (int y = 0; y < image.height(); ++y) {
+        float* row = reinterpret_cast<float*>(image.scanLine(y));
+        for (int x = 0; x < image.width(); ++x) {
+            for (int c = 0; c < 3; ++c) {
+                float& v = row[x * 4 + c];
+                v = std::isfinite(v) ? std::clamp((v - offset) * scale, 0.0f, 1.0f) : 1.0f;
+            }
+            row[x * 4 + 3] = 1.0f;  // opaque: a data AOV's alpha says nothing
+        }
+    }
+    return image.convertToFormat(QImage::Format_RGBA8888);
+}
+
+AovSource aovSource(const RenderJob& job, int frameIndex, int product, int aov) {
+    const std::vector<std::string> files = frameFiles(job, frameIndex);
+    if (product < 0 || product >= static_cast<int>(job.spec.products.size())) return {};
+    const std::vector<RenderAov>& aovs = job.spec.products[static_cast<size_t>(product)].aovs;
+    if (aov < 0 || aov >= static_cast<int>(aovs.size())) return {};
+    size_t index = static_cast<size_t>(product);
+    if (job.spec.options.format == "png") {
+        // A file per AOV, product after product.
+        index = 0;
+        for (int p = 0; p < product; ++p) index += job.spec.products[static_cast<size_t>(p)].aovs.size();
+        index += static_cast<size_t>(aov);
+        return index < files.size() ? AovSource{QString::fromStdString(files[index]), QString()} : AovSource{};
+    }
+    // A file per product; its first AOV has the plain channels, the others a layer each.
+    if (index >= files.size()) return {};
+    return {QString::fromStdString(files[index]), aov == 0 ? QString() : QString::fromStdString(aovs[static_cast<size_t>(aov)].name)};
 }
 
 bool isOnSharedDrive(const QString& path) {
@@ -254,7 +312,13 @@ RenderQueueSidePanel::RenderQueueSidePanel(RenderScheduler* scheduler, QWidget* 
     m_follow->setObjectName(QStringLiteral("renderQueueFollow"));
     m_follow->setToolTip(tr("Show each frame as it's written. A double-clicked frame stops it."));
     m_follow->setChecked(true);
+    m_aov = new QComboBox(previewBox);
+    m_aov->setObjectName(QStringLiteral("renderQueuePreviewAov"));
+    m_aov->setToolTip(tr("The AOV shown. Data AOVs (depth, normals, ids) spread over black to white."));
+    m_aov->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    m_aov->hide();
     previewHeader->addWidget(m_previewLabel, 1);
+    previewHeader->addWidget(m_aov);
     previewHeader->addWidget(m_follow);
     previewLayout->addLayout(previewHeader);
     m_preview = new usdcc::usd::RenderImageView(previewBox);
@@ -305,6 +369,10 @@ RenderQueueSidePanel::RenderQueueSidePanel(RenderScheduler* scheduler, QWidget* 
         updateButtons();
     });
     connect(m_scheduler, &RenderScheduler::frameRendered, this, &RenderQueueSidePanel::showFrame);
+    connect(m_aov, &QComboBox::currentIndexChanged, this, [this](int) {
+        m_aovChoice = m_aov->currentText();
+        if (!m_shownJob.isEmpty()) loadPreview(m_shownJob, m_shownFrame);
+    });
     connect(m_tree, &QTreeWidget::itemSelectionChanged, this, [this]() { updateButtons(); });
     connect(m_tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item, int) { onDoubleClicked(item); });
     connect(m_tree, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint& position) {
@@ -509,14 +577,38 @@ void RenderQueueSidePanel::showImage(const QImage& display) {
     m_preview->setImage(display);
 }
 
+void RenderQueueSidePanel::fillAovCombo(const RenderJob& job) {
+    const QSignalBlocker block(m_aov);
+    m_aov->clear();
+    const bool products = job.spec.products.size() > 1;
+    for (size_t p = 0; p < job.spec.products.size(); ++p) {
+        const ProductSpec& product = job.spec.products[p];
+        for (size_t a = 0; a < product.aovs.size(); ++a) {
+            const QString aov = QString::fromStdString(product.aovs[a].name);
+            m_aov->addItem(products ? tr("%1 · %2").arg(QString::fromStdString(product.name), aov) : aov,
+                           QPoint(static_cast<int>(p), static_cast<int>(a)));
+        }
+    }
+    m_aov->setCurrentIndex(std::max(0, m_aov->findText(m_aovChoice)));
+    m_aov->setVisible(m_aov->count() > 1);
+}
+
 void RenderQueueSidePanel::showFrame(const QString& jobId, int frameIndex, const QImage& linear) {
     m_open->setEnabled(true);
     // A frame picked by hand stays until Follow newest is on again.
     if (!m_follow->isChecked()) return;
     const RenderJobPtr job = m_scheduler->job(jobId.toStdString());
-    if (job && frameIndex >= 0 && frameIndex < static_cast<int>(job->frames.size())) {
-        m_previewLabel->setText(frameLabel(*job, frameIndex));
+    if (!job || frameIndex < 0 || frameIndex >= static_cast<int>(job->frames.size())) return;
+    m_shownJob = jobId;
+    m_shownFrame = frameIndex;
+    fillAovCombo(*job);
+    // `linear` is the first AOV; another is read from the file just written.
+    if (m_aov->currentIndex() > 0) {
+        loadPreview(jobId, frameIndex);
+        return;
     }
+    ++m_loadSerial;  // a read still under way is of an older frame
+    m_previewLabel->setText(frameLabel(*job, frameIndex));
     // Small enough to go through the view transform here, at once.
     LoadedFrame frame{linear, true, {}};
     if (frame.image.width() > kPreviewMaxSide || frame.image.height() > kPreviewMaxSide) {
@@ -556,10 +648,22 @@ void RenderQueueSidePanel::showFrameFile(const QString& jobId, int frameIndex) {
     const RenderJobPtr job = m_scheduler->job(jobId.toStdString());
     if (!job || frameIndex < 0 || frameIndex >= static_cast<int>(job->frames.size())) return;
     setFollowNewest(false);
+    m_shownJob = jobId;
+    m_shownFrame = frameIndex;
+    fillAovCombo(*job);
+    loadPreview(jobId, frameIndex);
+}
+
+void RenderQueueSidePanel::loadPreview(const QString& jobId, int frameIndex) {
+    const RenderJobPtr job = m_scheduler->job(jobId.toStdString());
+    if (!job || frameIndex < 0 || frameIndex >= static_cast<int>(job->frames.size())) return;
     const QString label = frameLabel(*job, frameIndex);
-    const QStringList files = existingFrameFiles(*job, frameIndex);
+    const QPoint which = m_aov->currentData().toPoint();  // (product, AOV); none: the first
+    const AovSource source = aovSource(*job, frameIndex, which.x(), which.y());
+    // A product's first AOV is its color; the others are data.
+    const bool data = which.y() > 0;
     const int serial = ++m_loadSerial;
-    if (files.isEmpty()) {
+    if (source.file.isEmpty() || !QFileInfo::exists(source.file)) {
         const QString error = tr("Frame %1 isn't written yet").arg(QString::fromStdString(frameText(job->frames[static_cast<size_t>(frameIndex)])));
         m_previewLabel->setText(label);
         m_preview->setImage(QImage());
@@ -568,14 +672,15 @@ void RenderQueueSidePanel::showFrameFile(const QString& jobId, int frameIndex) {
         return;
     }
     m_previewLabel->setText(tr("%1 · reading…").arg(label));
-    const QString path = files.front();
+    const QString path = source.file;
+    const QString layer = source.layer;
     // Read on another thread (a large EXR takes a while); only the newest read is shown.
     QPointer<RenderQueueSidePanel> guard(this);
-    QThreadPool::globalInstance()->start([guard, serial, path, jobId, frameIndex, label]() {
-        LoadedFrame frame = loadFrameFile(path, kPreviewMaxSide);
+    QThreadPool::globalInstance()->start([guard, serial, path, layer, data, jobId, frameIndex, label]() {
+        LoadedFrame frame = loadFrameFile(path, kPreviewMaxSide, layer);
         QMetaObject::invokeMethod(
             qApp,
-            [guard, serial, frame = std::move(frame), path, jobId, frameIndex, label]() {
+            [guard, serial, frame = std::move(frame), path, data, jobId, frameIndex, label]() {
                 if (!guard || serial != guard->m_loadSerial) return;
                 guard->m_previewLabel->setText(label);
                 guard->m_previewLabel->setToolTip(QDir::toNativeSeparators(path));
@@ -586,7 +691,7 @@ void RenderQueueSidePanel::showFrameFile(const QString& jobId, int frameIndex) {
                     Q_EMIT guard->frameFileShown(jobId, frameIndex, error);
                     return;
                 }
-                guard->showImage(displayImage(frame));
+                guard->showImage(data ? dataDisplayImage(frame) : displayImage(frame));
                 Q_EMIT guard->frameFileShown(jobId, frameIndex, QString());
             },
             Qt::QueuedConnection);
