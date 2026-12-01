@@ -118,6 +118,13 @@ A renderer has:
 - an `id()`, a `name()`, and `setupProblem()`: why it can't render here, or nothing;
 - capabilities: `tiles` (it renders a region on its own);
 - its namespaces and `settingsSchema()`;
+- `aovNames()`: the AOVs it renders, by RenderVar source name, which the Render Settings panel
+  offers (§5.1). Empty means it doesn't say, and any name may be asked for. By default it's
+  `color` alone for a renderer without the `aovs` capability. A Hydra delegate's are what
+  `UsdImagingGLEngine::GetRendererAovs()` would list, read from a delegate made for the purpose
+  with its settings (`rendererAovs()`, [renderer_settings.h](../src/cpp/usd/include/usdcc/usd/renderer_settings.h)):
+  `color`, then `primId`, `depth`, `normal`, `Neye` and `primvars:st` where the delegate has a
+  format for them. Storm has `color`, `primId`, `depth` and `Neye`, not `normal`;
 - `start(task, callbacks)`, which reports progress, then images for each AOV the size of the
   task's region, or a failure.
 
@@ -269,9 +276,13 @@ is a view panel, opened from the Render or Stages menu.
     show the render purpose until set, and their ↺ goes back to it.
   - **Renderer:** the renderer's settings, made from its list. Authored values are bold, and ↺
     clears one back to its default.
-  - **AOVs:** the products' RenderVars. **Add** makes one under the first product from a
-    renderer AOV name (color, depth, normal, primId, `primvars:st`, ...), and **Remove** takes
-    one away.
+  - **AOVs:** the products' RenderVars. **Add** makes one under the first product from an AOV
+    the renderer has (`aovNames()`, §3); for a renderer that doesn't say, it offers Hydra's
+    common ones and takes any name. **Remove** (or Delete in the list) takes the selected ones
+    away, as one undo step; it's off while none is selected. Right-click: **Add AOV** with the
+    renderer's AOVs, and **Remove**; a right-click on an AOV that isn't selected selects it
+    alone. Selecting a row does nothing else. A RenderVar the renderer can't render is shown in the warning color, as its
+    renders leave it out. The AOVs are the final render's only: the viewport always shows color.
 - **Edits:** each one is an undo step on the stage's edit target.
 - **Render** box, at the bottom: where jobs go, for every stage. It is app state
   (`RenderNetwork::dispatch()`, kept in usdcc.ini as `FinalRender/distribute`, `delivery` and
@@ -297,9 +308,9 @@ panel. It opens when a render is queued.
   removes its folder once empty), Clear Ended. A queue's job: Open Output Folder (when this
   machine reaches it), Copy Output Path, Cancel, Retry, Remove.
 - **A frame's menu:** Show in Preview, Show in Explorer (the file picked), Open in Default App,
-  Open in Viewer (`FinalRender/imageViewer`), Copy Path, Copy Image (through the view
-  transform), and **Share** (§5.5). With several files (products, PNG AOVs) the Open and Copy
-  Path entries list each.
+  Open in Viewer (`FinalRender/imageViewer`), Copy Path, Copy Image (an EXR through the view
+  transform, a PNG as it is), and **Share** (§5.5). With several files (products, PNG AOVs)
+  the Open, Copy Path and Copy Image entries list each.
 - **Buttons:** Cancel, Retry, Remove, Clear Ended, and Open Folder.
 
 ### 5.5 Share
@@ -364,6 +375,7 @@ class MyRenderer(render.FinalRenderer):
     name = "My Renderer"
     namespaces = ("my",)
     tiles = False
+    aov_names = ("color", "depth")            # what the panel offers; () for any name
 
     def settings_schema(self):
         return [render.setting("my:samples", "Samples", "int", 64, minimum=1, maximum=4096)]

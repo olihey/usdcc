@@ -35,6 +35,11 @@ using RendererSettingValues = std::map<PXR_NS::TfToken, PXR_NS::VtValue>;
 // whose delegate can't be made.
 const std::vector<RendererSettingInfo>& rendererSettings(const PXR_NS::TfToken& pluginId);
 
+// The AOVs `pluginId` renders, from the same delegate: as UsdImagingGLEngine::GetRendererAovs()
+// lists them (color, then primId, depth, normal, Neye and primvars:st where the delegate has a
+// format for them). Storm: color, primId, depth, Neye. Empty for a delegate without render buffers.
+const std::vector<PXR_NS::TfToken>& rendererAovs(const PXR_NS::TfToken& pluginId);
+
 // Settings the viewport sets from its own options, never shown as the delegate's:
 // domeLightCameraVisibility (the Display options' dome light textures).
 bool isAppOwnedRendererSetting(const PXR_NS::TfToken& key);

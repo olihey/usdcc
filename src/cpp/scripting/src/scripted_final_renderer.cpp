@@ -159,6 +159,9 @@ public:
         m_name = py::str(o.attr("name"));
         for (const py::handle ns : o.attr("namespaces")) m_namespaces.push_back(py::str(ns));
         m_tiles = o.attr("tiles").cast<bool>();
+        if (py::hasattr(o, "aov_names")) {
+            for (const py::handle aov : o.attr("aov_names")) m_aovNames.push_back(py::str(aov));
+        }
         if (m_id.empty()) throw py::value_error("a final renderer needs an id");
     }
 
@@ -166,6 +169,7 @@ public:
     std::string name() const override { return m_name; }
     Capabilities capabilities() const override { return {m_tiles, true}; }
     std::vector<std::string> namespaces() const override { return m_namespaces; }
+    std::vector<std::string> aovNames() const override { return m_aovNames; }
 
     std::string setupProblem() const override {
         if (!Py_IsInitialized()) return "Python has stopped";
@@ -240,6 +244,7 @@ private:
     std::string m_id;
     std::string m_name;
     std::vector<std::string> m_namespaces;
+    std::vector<std::string> m_aovNames;
     bool m_tiles = false;
 };
 

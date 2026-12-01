@@ -29,6 +29,7 @@ class VRayFinalRenderer(render.FinalRenderer):
     name = "V-Ray"
     namespaces = ("vray",)
     tiles = True  # a render region
+    aov_names = ("color",)  # the beauty only, so far
 
     def __init__(self):
         self._client = None

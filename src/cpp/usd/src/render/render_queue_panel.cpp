@@ -695,10 +695,11 @@ void RenderQueueSidePanel::fillFrameMenu(QMenu* menu, const QString& jobId, int 
         none->setToolTip(tr("Set Settings > Final Render > Image viewer first"));
     }
     perFile(tr("Copy Path"), [](const QString& file) { copyText(QDir::toNativeSeparators(file)); });
-    menu->addAction(tr("Copy Image"), this, [main]() {
-          const QImage image = displayImage(loadFrameFile(main, 0));
-          if (!image.isNull()) QApplication::clipboard()->setImage(image);
-      })->setEnabled(written);
+    // As it looks: an EXR through the view transform, a PNG (the color's already is) as it is.
+    perFile(tr("Copy Image"), [](const QString& file) {
+        const QImage image = displayImage(loadFrameFile(file, 0));
+        if (!image.isNull()) QApplication::clipboard()->setImage(image);
+    });
     menu->addSeparator();
     QMenu* share = menu->addMenu(tr("Share"));
     share->setObjectName(QStringLiteral("renderQueueShareMenu"));

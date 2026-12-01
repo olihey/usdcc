@@ -169,6 +169,11 @@ public:
     virtual std::vector<std::string> namespaces() const = 0;
     // Its settings, for the Render Settings panel. May take a while the first time.
     virtual std::vector<RenderSettingField> settingsSchema() const = 0;
+    // The AOVs it renders, by RenderVar sourceName ("color", "depth"), for the Render Settings
+    // panel to offer; a RenderVar of another is left out of its renders. Empty: it doesn't say,
+    // and any name may be asked for. By default "color" alone without capabilities().aovs, else
+    // empty. May take a while the first time.
+    virtual std::vector<std::string> aovNames() const;
     // Starts a task; null with `callbacks.failed` called when it can't. Called on the UI
     // thread, one task at a time per renderer.
     virtual std::unique_ptr<RenderTaskHandle> start(const RenderTask& task, TaskCallbacks callbacks) = 0;

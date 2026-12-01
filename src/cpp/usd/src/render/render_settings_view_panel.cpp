@@ -21,6 +21,7 @@
 #include <pxr/usd/usdRender/settings.h>
 #include <pxr/usd/usdRender/var.h>
 
+#include <QAction>
 #include <QApplication>
 #include <QCheckBox>
 #include <QColorDialog>
@@ -38,6 +39,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStandardItemModel>
@@ -46,6 +48,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -268,65 +271,36 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
         auto* box = new QVBoxLayout(page);
         m_aovList = new QListWidget(page);
         m_aovList->setObjectName(QStringLiteral("renderSettingsAovs"));
+        m_aovList->setSelectionMode(QAbstractItemView::ExtendedSelection);
+        m_aovList->setContextMenuPolicy(Qt::CustomContextMenu);
         box->addWidget(m_aovList, 1);
         auto* row = new QHBoxLayout();
+        // Filled with the renderer's AOVs by fillAovs().
         m_aovName = new QComboBox(page);
-        m_aovName->setEditable(true);
-        m_aovName->addItems({QStringLiteral("color"), QStringLiteral("depth"), QStringLiteral("normal"), QStringLiteral("Neye"),
-                             QStringLiteral("primId"), QStringLiteral("instanceId"), QStringLiteral("elementId"),
-                             QStringLiteral("primvars:st")});
-        m_aovName->setToolTip(tr("The renderer's name for the AOV (the RenderVar's sourceName)"));
+        m_aovName->setObjectName(QStringLiteral("renderSettingsAovName"));
         row->addWidget(m_aovName, 1);
         auto* add = new QPushButton(tr("Add"), page);
-        auto* remove = new QPushButton(tr("Remove"), page);
+        m_aovRemove = new QPushButton(tr("Remove"), page);
+        m_aovRemove->setObjectName(QStringLiteral("renderSettingsAovRemove"));
+        m_aovRemove->setToolTip(tr("Remove the selected AOVs (Delete)"));
+        m_aovRemove->setEnabled(false);
         row->addWidget(add);
-        row->addWidget(remove);
+        row->addWidget(m_aovRemove);
         box->addLayout(row);
-        connect(add, &QPushButton::clicked, this, [this]() {
-            const std::string source = m_aovName->currentText().trimmed().toStdString();
-            if (source.empty()) return;
-            edit(tr("Add AOV"), [this, source]() {
-                UsdRenderSettings settings(settingsPrim());
-                if (!settings) return false;
-                const UsdStagePtr stage = settings.GetPrim().GetStage();
-                SdfPathVector products;
-                settings.GetProductsRel().GetForwardedTargets(&products);
-                UsdRenderProduct product(products.empty() ? UsdPrim() : stage->GetPrimAtPath(products.front()));
-                if (!product) {
-                    product = UsdRenderProduct::Define(stage, m_settingsPath.AppendChild(TfToken("Product")));
-                    settings.CreateProductsRel().SetTargets({product.GetPath()});
-                }
-                std::string name = TfMakeValidIdentifier(source);
-                SdfPath path = product.GetPath().AppendChild(TfToken(name));
-                for (int i = 2; stage->GetPrimAtPath(path); ++i) path = product.GetPath().AppendChild(TfToken(name + std::to_string(i)));
-                UsdRenderVar var = UsdRenderVar::Define(stage, path);
-                var.CreateSourceNameAttr().Set(source);
-                var.CreateDataTypeAttr().Set(aovDataType(source));
-                return product.CreateOrderedVarsRel().AddTarget(path);
-            });
-        });
-        connect(remove, &QPushButton::clicked, this, [this]() {
-            QListWidgetItem* item = m_aovList->currentItem();
-            if (!item) return;
-            const SdfPath var(item->data(Qt::UserRole).toString().toStdString());
-            edit(tr("Remove AOV"), [this, var]() {
-                UsdRenderSettings settings(settingsPrim());
-                if (!settings) return false;
-                const UsdStagePtr stage = settings.GetPrim().GetStage();
-                SdfPathVector products;
-                settings.GetProductsRel().GetForwardedTargets(&products);
-                bool changed = false;
-                for (const SdfPath& p : products) {
-                    UsdRenderProduct product(stage->GetPrimAtPath(p));
-                    if (product && product.GetOrderedVarsRel().RemoveTarget(var)) changed = true;
-                }
-                // The var itself, when it's the product's own.
-                if (var.GetParentPath() != SdfPath() && stage->GetPrimAtPath(var) &&
-                    std::find(products.begin(), products.end(), var.GetParentPath()) != products.end()) {
-                    stage->RemovePrim(var);
-                }
-                return changed;
-            });
+        connect(add, &QPushButton::clicked, this, [this]() { addAov(m_aovName->currentText().trimmed().toStdString()); });
+        connect(m_aovRemove, &QPushButton::clicked, this, &RenderSettingsViewPanel::removeSelectedAovs);
+        connect(m_aovList, &QListWidget::itemSelectionChanged, this,
+                [this]() { m_aovRemove->setEnabled(!selectedAovs().empty()); });
+        // Delete, while the list has the focus.
+        auto* del = new QAction(tr("Remove"), m_aovList);
+        del->setShortcut(QKeySequence::Delete);
+        del->setShortcutContext(Qt::WidgetShortcut);
+        connect(del, &QAction::triggered, this, &RenderSettingsViewPanel::removeSelectedAovs);
+        m_aovList->addAction(del);
+        connect(m_aovList, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+            QMenu menu(m_aovList);
+            fillAovMenu(&menu, m_aovList->itemAt(pos));
+            menu.exec(m_aovList->viewport()->mapToGlobal(pos));
         });
         m_tabs->addTab(page, tr("AOVs"));
     }
@@ -1129,8 +1103,116 @@ void RenderSettingsViewPanel::fillRoomsMenu() {
     }
 }
 
+void RenderSettingsViewPanel::addAov(const std::string& source) {
+    if (source.empty()) return;
+    edit(tr("Add AOV"), [this, source]() {
+        UsdRenderSettings settings(settingsPrim());
+        if (!settings) return false;
+        const UsdStagePtr stage = settings.GetPrim().GetStage();
+        SdfPathVector products;
+        settings.GetProductsRel().GetForwardedTargets(&products);
+        UsdRenderProduct product(products.empty() ? UsdPrim() : stage->GetPrimAtPath(products.front()));
+        if (!product) {
+            product = UsdRenderProduct::Define(stage, m_settingsPath.AppendChild(TfToken("Product")));
+            settings.CreateProductsRel().SetTargets({product.GetPath()});
+        }
+        std::string name = TfMakeValidIdentifier(source);
+        SdfPath path = product.GetPath().AppendChild(TfToken(name));
+        for (int i = 2; stage->GetPrimAtPath(path); ++i) path = product.GetPath().AppendChild(TfToken(name + std::to_string(i)));
+        UsdRenderVar var = UsdRenderVar::Define(stage, path);
+        var.CreateSourceNameAttr().Set(source);
+        var.CreateDataTypeAttr().Set(aovDataType(source));
+        return product.CreateOrderedVarsRel().AddTarget(path);
+    });
+}
+
+SdfPathVector RenderSettingsViewPanel::selectedAovs() const {
+    SdfPathVector vars;
+    for (const QListWidgetItem* item : m_aovList->selectedItems()) {
+        const QString path = item->data(Qt::UserRole).toString();
+        if (!path.isEmpty()) vars.emplace_back(path.toStdString());  // not the "(none)" line
+    }
+    return vars;
+}
+
+void RenderSettingsViewPanel::removeSelectedAovs() {
+    const SdfPathVector vars = selectedAovs();
+    if (vars.empty()) return;
+    edit(vars.size() == 1 ? tr("Remove AOV") : tr("Remove %1 AOVs").arg(vars.size()), [this, vars]() {
+        UsdRenderSettings settings(settingsPrim());
+        if (!settings) return false;
+        const UsdStagePtr stage = settings.GetPrim().GetStage();
+        SdfPathVector products;
+        settings.GetProductsRel().GetForwardedTargets(&products);
+        bool changed = false;
+        for (const SdfPath& var : vars) {
+            for (const SdfPath& p : products) {
+                UsdRenderProduct product(stage->GetPrimAtPath(p));
+                if (product && product.GetOrderedVarsRel().RemoveTarget(var)) changed = true;
+            }
+            // The var itself, when it's the product's own.
+            if (var.GetParentPath() != SdfPath() && stage->GetPrimAtPath(var) &&
+                std::find(products.begin(), products.end(), var.GetParentPath()) != products.end()) {
+                stage->RemovePrim(var);
+            }
+        }
+        return changed;
+    });
+}
+
+void RenderSettingsViewPanel::fillAovMenu(QMenu* menu, QListWidgetItem* clicked) {
+    // A right-click on an AOV that isn't selected picks it alone, as a file list does.
+    if (clicked && !clicked->isSelected()) {
+        m_aovList->clearSelection();
+        clicked->setSelected(true);
+    }
+    QMenu* add = menu->addMenu(tr("Add AOV"));
+    add->setObjectName(QStringLiteral("renderSettingsAovAddMenu"));
+    for (int i = 0; i < m_aovName->count(); ++i) {
+        const std::string source = m_aovName->itemText(i).toStdString();
+        add->addAction(m_aovName->itemText(i), this, [this, source]() { addAov(source); });
+    }
+    add->setEnabled(settingsPrim().IsValid() && m_aovName->count() > 0);
+    const size_t selected = selectedAovs().size();
+    QAction* remove = menu->addAction(selected > 1 ? tr("Remove %1 AOVs").arg(selected) : tr("Remove"), this,
+                                      &RenderSettingsViewPanel::removeSelectedAovs);
+    remove->setShortcut(QKeySequence::Delete);
+    remove->setEnabled(selected > 0);
+}
+
 void RenderSettingsViewPanel::fillAovs() {
+    // What Add offers: the renderer's AOVs, else (it doesn't say) Hydra's common ones and any name.
+    const std::shared_ptr<FinalRenderer> renderer = FinalRenderers::instance().find(rendererId());
+    const std::vector<std::string> available = renderer ? renderer->aovNames() : std::vector<std::string>();
+    const QString rendererName = renderer ? text(renderer->name()) : tr("This renderer");
+    QStringList offered;
+    for (const std::string& aov : available) offered << text(aov);
+    const bool anyName = offered.isEmpty();
+    if (anyName) {
+        offered = {QStringLiteral("color"), QStringLiteral("depth"), QStringLiteral("normal"), QStringLiteral("Neye"),
+                   QStringLiteral("primId"), QStringLiteral("primvars:st")};
+    }
+    const QString chosen = m_aovName->currentText();
+    {
+        const QSignalBlocker block(m_aovName);
+        m_aovName->clear();
+        m_aovName->setEditable(anyName);
+        m_aovName->addItems(offered);
+        const int index = m_aovName->findText(chosen);
+        if (index >= 0) {
+            m_aovName->setCurrentIndex(index);
+        } else if (anyName && !chosen.isEmpty()) {
+            m_aovName->setEditText(chosen);
+        }
+    }
+    m_aovName->setToolTip(anyName ? tr("The renderer's name for the AOV (the RenderVar's sourceName)")
+                                  : tr("The AOVs %1 renders (the RenderVar's sourceName)").arg(rendererName));
+
+    // The list is made again on each refresh: what was selected stays so.
+    const SdfPathVector wasSelected = selectedAovs();
+    const QSignalBlocker blockList(m_aovList);
     m_aovList->clear();
+    m_aovRemove->setEnabled(false);
     const UsdRenderSettings settings(settingsPrim());
     if (!settings) return;
     const UsdStagePtr stage = settings.GetPrim().GetStage();
@@ -1154,9 +1236,22 @@ void RenderSettingsViewPanel::fillAovs() {
                                                       text(type.GetString()), text(p.GetName())),
                                              m_aovList);
             item->setData(Qt::UserRole, text(v.GetString()));
+            if (std::find(wasSelected.begin(), wasSelected.end(), v) != wasSelected.end()) item->setSelected(true);
+            const std::string& renders = source.empty() ? v.GetName() : source;
+            if (!anyName && std::find(available.begin(), available.end(), renders) == available.end()) {
+                item->setText(tr("%1  — %2 can't render it").arg(item->text(), rendererName));
+                item->setToolTip(tr("%1 has no '%2' AOV: its renders leave it out. It renders %3.")
+                                     .arg(rendererName, text(renders), offered.join(QStringLiteral(", "))));
+                item->setForeground(usdcc::ui::theme::color(usdcc::ui::theme::Token::Warning));
+            }
         }
     }
-    if (m_aovList->count() == 0) new QListWidgetItem(tr("(none: the color AOV)"), m_aovList);
+    if (m_aovList->count() == 0) {
+        // Not an AOV: nothing to select or remove.
+        auto* none = new QListWidgetItem(tr("(none: the color AOV)"), m_aovList);
+        none->setFlags(Qt::ItemIsEnabled);
+    }
+    m_aovRemove->setEnabled(!selectedAovs().empty());
 }
 
 void RenderSettingsViewPanel::refreshRendererForm() {
