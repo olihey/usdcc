@@ -19,7 +19,9 @@
 #include <pxr/usd/usdGeom/camera.h>
 #include <pxr/usd/usdGeom/mesh.h>
 #include <pxr/usd/usdGeom/xformCommonAPI.h>
+#include <pxr/usd/usdRender/product.h>
 #include <pxr/usd/usdRender/settings.h>
+#include <pxr/usd/usdRender/var.h>
 
 #include <QApplication>
 #include <QImage>
@@ -27,6 +29,8 @@
 #include <QComboBox>
 #include <QFormLayout>
 #include <QLabel>
+#include <QListWidget>
+#include <QMenu>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QStackedWidget>
@@ -117,6 +121,92 @@ USDCC_TEST(render_settings_panel) {
     reset->click();
     CHECK(!stage->usdStage()->GetPrimAtPath(panel->settingsPath()).GetAttribute(TfToken("embree:ty:maxBounces")),
           "reset clears it");
+
+    // AOVs: Add offers Storm's, and a RenderVar it can't render is flagged.
+    auto* aovName = panel->findChild<QComboBox*>(QStringLiteral("renderSettingsAovName"));
+    auto* aovList = panel->findChild<QListWidget*>(QStringLiteral("renderSettingsAovs"));
+    const int storm = renderer->findData(QStringLiteral("HdStormRendererPlugin"));
+    CHECK(aovName && aovList && storm >= 0, "the AOVs tab, and Storm");
+    if (aovName && aovList && storm >= 0) {
+        CHECK(aovName->findText(QStringLiteral("depth")) >= 0 && !aovName->isEditable(), "Embree's AOVs, no free names");
+        renderer->setCurrentIndex(storm);
+        // Embree's list has normal too: wait for Storm's.
+        QTest::qWaitFor([aovName]() { return aovName->findText(QStringLiteral("normal")) < 0; }, 3000);
+        QStringList offered;
+        for (int i = 0; i < aovName->count(); ++i) offered << aovName->itemText(i);
+        CHECK(offered.contains(QStringLiteral("color")) && offered.contains(QStringLiteral("Neye")) &&
+                  !offered.contains(QStringLiteral("normal")),
+              "Storm offers Neye, not normal: %s", qPrintable(offered.join(QStringLiteral(", "))));
+        UsdRenderSettings settings(stage->usdStage()->GetPrimAtPath(panel->settingsPath()));
+        SdfPathVector products;
+        settings.GetProductsRel().GetTargets(&products);
+        if (!products.empty()) {
+            UsdRenderVar normal = UsdRenderVar::Define(stage->usdStage(), products.front().AppendChild(TfToken("normal")));
+            normal.CreateSourceNameAttr().Set(std::string("normal"));
+            UsdRenderProduct(stage->usdStage()->GetPrimAtPath(products.front())).GetOrderedVarsRel().AddTarget(normal.GetPath());
+        }
+        const auto flagged = [aovList]() {
+            for (int i = 0; i < aovList->count(); ++i) {
+                if (aovList->item(i)->text().contains(QStringLiteral("can't render"))) return aovList->item(i)->text();
+            }
+            return QString();
+        };
+        QTest::qWaitFor([&flagged]() { return !flagged().isEmpty(); }, 2000);
+        CHECK(flagged().startsWith(QStringLiteral("normal")), "the normal RenderVar flagged: %s", qPrintable(flagged()));
+
+        // Remove is off with nothing selected; the menu on empty space adds.
+        auto* removeButton = panel->findChild<QPushButton*>(QStringLiteral("renderSettingsAovRemove"));
+        const auto rows = [aovList]() {
+            QStringList names;
+            for (int i = 0; i < aovList->count(); ++i) names << aovList->item(i)->text().section(QStringLiteral(" "), 0, 0);
+            return names;
+        };
+        aovList->clearSelection();
+        CHECK(removeButton && !removeButton->isEnabled(), "nothing selected: Remove is off");
+        {
+            QMenu menu;
+            panel->fillAovMenu(&menu, nullptr);
+            auto* addMenu = menu.findChild<QMenu*>(QStringLiteral("renderSettingsAovAddMenu"));
+            QAction* depth = nullptr;
+            for (QAction* a : addMenu ? addMenu->actions() : QList<QAction*>()) {
+                if (a->text() == QStringLiteral("depth")) depth = a;
+            }
+            QAction* removeAction = menu.actions().value(1);
+            CHECK(depth && removeAction && !removeAction->isEnabled(), "the menu: Add AOV > depth, and Remove off");
+            if (depth) depth->trigger();
+        }
+        QTest::qWaitFor([&rows]() { return rows().contains(QStringLiteral("depth")); }, 2000);
+        CHECK(rows() == QStringList({"color", "normal", "depth"}), "depth added: %s", qPrintable(rows().join(", ")));
+
+        // Delete takes the selected ones, all of them, as one undo step.
+        const int before = history->count();
+        aovList->item(0)->setSelected(true);
+        aovList->item(1)->setSelected(true);
+        CHECK(removeButton && removeButton->isEnabled(), "selected: Remove is on");
+        QAction* del = nullptr;
+        for (QAction* a : aovList->actions()) {
+            if (a->shortcut() == QKeySequence(QKeySequence::Delete)) del = a;
+        }
+        CHECK(del != nullptr, "Delete on the list");
+        if (del) del->trigger();
+        QTest::qWaitFor([&rows]() { return rows().size() == 1; }, 2000);
+        CHECK(rows() == QStringList({"depth"}) && history->count() == before + 1, "color and normal removed in one step: %s",
+              qPrintable(rows().join(", ")));
+        CHECK(!removeButton->isEnabled(), "and the selection with them");
+
+        // A right-click on an AOV selects it, and Remove takes it.
+        {
+            QMenu menu;
+            panel->fillAovMenu(&menu, aovList->item(0));
+            QAction* removeAction = menu.actions().value(1);
+            CHECK(aovList->item(0)->isSelected() && removeAction && removeAction->isEnabled(), "right-clicked: selected, Remove on");
+            if (removeAction) removeAction->trigger();
+        }
+        QTest::qWaitFor([aovList]() { return aovList->count() == 1 && aovList->item(0)->data(Qt::UserRole).toString().isEmpty(); }, 2000);
+        CHECK(aovList->count() == 1 && aovList->item(0)->text().startsWith(QStringLiteral("(none")), "the list is empty");
+        aovList->selectAll();
+        CHECK(!removeButton->isEnabled(), "empty: Remove stays off");
+    }
 
     // Undo takes the whole lot back.
     while (history->canUndo()) history->undo();

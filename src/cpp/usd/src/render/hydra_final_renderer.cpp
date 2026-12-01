@@ -375,6 +375,12 @@ std::vector<RenderSettingField> HydraFinalRenderer::settingsSchema() const {
     return fields;
 }
 
+std::vector<std::string> HydraFinalRenderer::aovNames() const {
+    std::vector<std::string> names;
+    for (const TfToken& aov : usdcc::usd::rendererAovs(m_pluginId)) names.push_back(aov.GetString());
+    return names;
+}
+
 std::unique_ptr<RenderTaskHandle> HydraFinalRenderer::start(const RenderTask& task, TaskCallbacks callbacks) {
     if (!task.stage) {
         if (callbacks.failed) callbacks.failed("No stage to render");

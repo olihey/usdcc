@@ -27,6 +27,8 @@ class QFormLayout;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QListWidgetItem;
+class QMenu;
 class QPushButton;
 class QSpinBox;
 class QStackedWidget;
@@ -58,6 +60,10 @@ public:
     // The renderer whose settings the Renderer tab shows.
     std::string rendererId() const;
 
+    // The AOV list's context menu, for `clicked` (null: the empty space): Add AOV with the
+    // renderer's AOVs, and Remove the selected ones. A click on an unselected AOV selects it alone.
+    void fillAovMenu(QMenu* menu, QListWidgetItem* clicked);
+
     QJsonObject saveSessionState() const override;
     void restoreSessionState(const QJsonObject& state) override;
 
@@ -75,6 +81,11 @@ private:
     void buildRendererForm();
     void refreshRendererForm();
     void fillAovs();
+    // A RenderVar of the renderer's AOV `source` under the first product, as one undo step.
+    void addAov(const std::string& source);
+    // The RenderVars selected in the AOV list, and taking them out of the products, as one step.
+    PXR_NS::SdfPathVector selectedAovs() const;
+    void removeSelectedAovs();
     // The Display tab: the viewport's values, with the prim's over them.
     void buildDisplayTab();
     void refreshDisplay();
@@ -138,6 +149,7 @@ private:
 
     QListWidget* m_aovList = nullptr;
     QComboBox* m_aovName = nullptr;
+    QPushButton* m_aovRemove = nullptr;  // on while AOVs are selected
 
     QTimer* m_refreshTimer = nullptr;
     usdcc::core::Signal<const usdcc::usd::StageChanges&>::Connection m_stageConnection;

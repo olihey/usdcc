@@ -7,8 +7,10 @@
 #include <pxr/imaging/hd/rendererPluginHandle.h>
 #include <pxr/imaging/hd/rendererPluginRegistry.h>
 #include <pxr/imaging/hd/tokens.h>
+#include <pxr/imaging/hd/types.h>
 #include <pxr/usd/sdf/assetPath.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -33,16 +35,34 @@ std::optional<core::SettingType> settingType(const VtValue& value) {
     return std::nullopt;
 }
 
-std::vector<RendererSettingInfo> readSettings(const TfToken& pluginId) {
+// What a delegate made for the purpose says about itself: its settings and its AOVs.
+struct DelegateInfo {
     std::vector<RendererSettingInfo> settings;
+    std::vector<TfToken> aovs;
+};
+
+DelegateInfo readDelegate(const TfToken& pluginId) {
+    DelegateInfo info;
+    std::vector<RendererSettingInfo>& settings = info.settings;
     // From the plugin itself, as renderDelegateShading() does: the registry's own
     // CreateRenderDelegate() first asks whether the plugin can render here, which takes
     // a GPU, and a list doesn't.
     HdRendererPluginHandle plugin = HdRendererPluginRegistry::GetInstance().GetOrCreateRendererPlugin(pluginId);
-    if (!plugin) return settings;
+    if (!plugin) return info;
     const auto started = std::chrono::steady_clock::now();
     HdRenderDelegate* delegate = plugin->CreateRenderDelegate();
-    if (!delegate) return settings;
+    if (!delegate) return info;
+    // The AOVs as UsdImagingGLEngine::GetRendererAovs() has them, which is what a final
+    // render keeps: color, and those of its candidates the delegate has a format for.
+    // Only a delegate with render buffers has any.
+    const TfTokenVector bprims = delegate->GetSupportedBprimTypes();
+    if (std::find(bprims.begin(), bprims.end(), HdPrimTypeTokens->renderBuffer) != bprims.end()) {
+        info.aovs.push_back(HdAovTokens->color);
+        for (const TfToken& aov : {HdAovTokens->primId, HdAovTokens->depth, HdAovTokens->normal, HdAovTokens->Neye,
+                                   HdAovTokensMakePrimvar(TfToken("st"))}) {
+            if (delegate->GetDefaultAovDescriptor(aov).format != HdFormatInvalid) info.aovs.push_back(aov);
+        }
+    }
     for (const HdRenderSettingDescriptor& descriptor : delegate->GetRenderSettingDescriptors()) {
         if (isAppOwnedRendererSetting(descriptor.key) || isUnusedRendererSetting(pluginId, descriptor.key)) continue;
         const std::optional<core::SettingType> type = settingType(descriptor.defaultValue);
@@ -56,8 +76,16 @@ std::vector<RendererSettingInfo> readSettings(const TfToken& pluginId) {
     }
     plugin->DeleteRenderDelegate(delegate);
     const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started);
-    USDCC_LOG_DEBUG("usdcc.viewport", "Read {} settings of {} in {} ms", settings.size(), pluginId.GetString(), took.count());
-    return settings;
+    USDCC_LOG_DEBUG("usdcc.viewport", "Read {} settings and {} AOVs of {} in {} ms", settings.size(), info.aovs.size(),
+                    pluginId.GetString(), took.count());
+    return info;
+}
+
+const DelegateInfo& delegateInfo(const TfToken& pluginId) {
+    static std::map<TfToken, DelegateInfo> cache;
+    auto found = cache.find(pluginId);
+    if (found == cache.end()) found = cache.emplace(pluginId, readDelegate(pluginId)).first;
+    return found->second;
 }
 }  // namespace
 
@@ -73,12 +101,9 @@ bool isUnusedRendererSetting(const TfToken& pluginId, const TfToken& key) {
     return unused.count({pluginId.GetString(), key.GetString()}) > 0;
 }
 
-const std::vector<RendererSettingInfo>& rendererSettings(const TfToken& pluginId) {
-    static std::map<TfToken, std::vector<RendererSettingInfo>> cache;
-    auto found = cache.find(pluginId);
-    if (found == cache.end()) found = cache.emplace(pluginId, readSettings(pluginId)).first;
-    return found->second;
-}
+const std::vector<RendererSettingInfo>& rendererSettings(const TfToken& pluginId) { return delegateInfo(pluginId).settings; }
+
+const std::vector<TfToken>& rendererAovs(const TfToken& pluginId) { return delegateInfo(pluginId).aovs; }
 
 std::string rendererSettingKey(const TfToken& pluginId, const TfToken& key) {
     return kKeyPrefix + pluginId.GetString() + "/" + key.GetString();

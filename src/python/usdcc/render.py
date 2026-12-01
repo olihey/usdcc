@@ -232,12 +232,14 @@ class Task:
 class FinalRenderer:
     """A renderer for final renders. Subclass it, set ``id``, ``name`` and ``namespaces`` (where
     its settings are on a RenderSettings prim), and ``tiles`` if it can render a region, and
-    implement ``start()``."""
+    implement ``start()``. ``aov_names`` are the AOVs it renders, by RenderVar source name
+    ("color", "depth"), which the Render Settings panel offers; empty lets any name be asked for."""
 
     id = ""
     name = ""
     namespaces: tuple[str, ...] = ()
     tiles = False
+    aov_names: tuple[str, ...] = ()
 
     def setup_problem(self) -> str | None:
         """Why it can't render here, or None."""

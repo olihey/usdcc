@@ -4,6 +4,11 @@
 
 namespace usdcc::render {
 
+std::vector<std::string> FinalRenderer::aovNames() const {
+    if (capabilities().aovs) return {};
+    return {"color"};
+}
+
 FinalRenderers& FinalRenderers::instance() {
     static FinalRenderers renderers;
     return renderers;

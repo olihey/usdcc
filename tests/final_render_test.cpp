@@ -475,6 +475,17 @@ USDCC_TEST(final_render_embree) {
     const std::vector<RenderSettingField> schema = renderer->settingsSchema();
     const auto bounces = std::find_if(schema.begin(), schema.end(), [](const RenderSettingField& f) { return f.rendererKey == TfToken("ty:maxBounces"); });
     CHECK(bounces != schema.end() && bounces->attribute == "embree:ty:maxBounces", "Max Bounces as embree:ty:maxBounces");
+    // The AOVs the panel offers: what the engine would keep, color first.
+    const std::vector<std::string> aovs = renderer->aovNames();
+    const auto has = [](const std::vector<std::string>& list, const char* name) {
+        return std::find(list.begin(), list.end(), name) != list.end();
+    };
+    CHECK(!aovs.empty() && aovs.front() == "color" && has(aovs, "depth"), "Embree's AOVs start with color and have depth");
+    if (const std::shared_ptr<FinalRenderer> storm = FinalRenderers::instance().find("HdStormRendererPlugin")) {
+        const std::vector<std::string> stormAovs = storm->aovNames();
+        CHECK(has(stormAovs, "color") && has(stormAovs, "depth") && has(stormAovs, "Neye") && !has(stormAovs, "normal"),
+              "Storm has Neye, not normal");
+    }
 
     QTemporaryDir dir;
     UsdStageRefPtr stage = testStage();
