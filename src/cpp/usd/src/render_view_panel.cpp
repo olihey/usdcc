@@ -375,9 +375,25 @@ void RenderViewPanel::setPresentationWidget(QWidget* widget) { m_view->setPresen
 
 void RenderViewPanel::showPresentedFrame(const QSize& size) {
     m_presentedSize = size;
+    if (size.isEmpty()) m_readBack = QImage();
     m_view->setMessage({});
     showProgress();
+}
+
+void RenderViewPanel::showReadBackImage(const QImage& image) {
+    m_readBack = image;
     Q_EMIT imageShown();
+}
+
+void RenderViewPanel::addImageReader() {
+    ++m_imageReaders;
+    Q_EMIT imageReadersChanged();
+}
+
+void RenderViewPanel::removeImageReader() {
+    if (m_imageReaders == 0) return;
+    if (--m_imageReaders == 0) m_readBack = QImage();
+    Q_EMIT imageReadersChanged();
 }
 
 void RenderViewPanel::setState(const QString& state) {

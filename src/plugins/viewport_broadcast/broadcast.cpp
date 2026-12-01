@@ -1,4 +1,5 @@
 #include "broadcast.h"
+#include "video_encoder.h"
 
 #include "usdcc/peers/channel.h"
 #include "usdcc/peers/peers.h"
@@ -14,6 +15,7 @@
 #include <QThreadPool>
 
 #include <cmath>
+#include <optional>
 
 namespace usdcc::broadcast {
 
@@ -42,7 +44,23 @@ QByteArray toJpeg(const QImage& image, int quality) {
 
 }  // namespace
 
+// What the worker made of one picture: a JPEG, an H.264 frame, or both.
+struct Broadcast::Encoded {
+    bool jpegDone = false;
+    QByteArray jpeg;
+    QSize size;
+    size_t hash = 0;
+    int quality = 0;
+    bool unchanged = false;
+    double ms = 0.0;
+    bool videoDone = false;
+    std::optional<VideoEncoder::Frame> frame;  // nullopt: the encoder failed
+    qint64 timestampUs = 0;
+};
+
 Broadcast::Broadcast(QObject* parent) : QObject(parent) {
+    m_keyRetry.setSingleShot(true);
+    connect(&m_keyRetry, &QTimer::timeout, this, [this] { sendNext(); });
     m_still.setSingleShot(true);
     connect(&m_still, &QTimer::timeout, this, [this] {
         // The picture stopped changing: the same one again, sharper (§3).
@@ -107,6 +125,14 @@ Broadcast* Broadcast::start(usdcc::peers::Peers* peers, FrameSource* source, con
         broadcast->m_nav = nav;
         connect(nav, &Channel::received, broadcast, &Broadcast::onNav);
     }
+    // H.264 (§11.9), only where this machine has an encoder: a page that can decode it asks.
+    if (options.video && VideoEncoder::isAvailable()) {
+        Channel* video = room->channel(QString::fromLatin1(kVideoChannel), Delivery::Direct);
+        video->setOpenToGuests(true);
+        broadcast->m_video = video;
+        connect(video, &Channel::received, broadcast, &Broadcast::onVideo);
+    }
+    broadcast->m_clock.start();
 
     connect(room, &Room::relayReady, broadcast, &Broadcast::linkChanged);
     connect(room, &Room::relayFailed, broadcast, &Broadcast::relayFailed);
@@ -116,8 +142,10 @@ Broadcast* Broadcast::start(usdcc::peers::Peers* peers, FrameSource* source, con
         Q_EMIT broadcast->watcherJoined(peer);
         Q_EMIT broadcast->watchersChanged();
         broadcast->tellNavigator(peer.id);
-        // Nothing is grabbed while nobody watches: the newcomer's snapshot may be old,
-        // and a change since then is sent now.
+        // Nothing is grabbed while nobody watches: the newcomer's snapshot may be old, and a
+        // change since then is sent now. No JPEG is made while everyone is on video, so then
+        // the snapshot may be old too: a fresh picture follows.
+        if (!broadcast->m_videoWatchers.isEmpty()) broadcast->m_dirty = true;
         broadcast->sendNext();
     });
     connect(room, &Room::peerLeft, broadcast, [broadcast](const Peer& peer, const QString&) {
@@ -126,12 +154,14 @@ Broadcast* Broadcast::start(usdcc::peers::Peers* peers, FrameSource* source, con
             Q_EMIT broadcast->navigatorChanged();
         }
         if (peer.id == broadcast->m_navigator) broadcast->setNavigator({});
+        broadcast->m_videoWatchers.remove(peer.id);
         Q_EMIT broadcast->watchersChanged();
     });
     connect(room, &Room::closed, broadcast, [broadcast](const QString& reason) {
         if (broadcast->m_stopped) return;
         broadcast->m_stopped = true;
         broadcast->m_still.stop();
+        broadcast->m_keyRetry.stop();
         qCInfo(lcBroadcast).noquote() << "Broadcast ended:" << reason;
         Q_EMIT broadcast->stopped(reason);
     });
@@ -146,6 +176,7 @@ Broadcast* Broadcast::start(usdcc::peers::Peers* peers, FrameSource* source, con
 
 Broadcast::~Broadcast() {
     m_still.stop();
+    m_keyRetry.stop();
     if (!m_room) return;
     // Not told of its own closing: nothing of this is left to tell.
     disconnect(m_room, nullptr, this, nullptr);
@@ -177,6 +208,30 @@ QList<Peer> Broadcast::watchers() const {
         if (isWatcher(peer)) result.append(peer);
     }
     return result;
+}
+
+QStringList Broadcast::videoWatchers() const {
+    QStringList result;
+    for (auto it = m_videoWatchers.cbegin(); it != m_videoWatchers.cend(); ++it) {
+        if (it->started) result.append(it.key());
+    }
+    return result;
+}
+
+// Who gets JPEG: everyone not on video yet.
+QStringList Broadcast::jpegWatchers() const {
+    QStringList result;
+    for (const Peer& watcher : watchers()) {
+        if (!m_videoWatchers.value(watcher.id).started) result.append(watcher.id);
+    }
+    return result;
+}
+
+bool Broadcast::videoKeyWanted() const {
+    for (const VideoWatcher& watcher : m_videoWatchers) {
+        if (watcher.needsKey) return true;
+    }
+    return false;
 }
 
 bool Broadcast::isLive() const { return !m_stopped && m_room && m_room->state() != Room::State::Closed; }
@@ -272,11 +327,14 @@ void Broadcast::frameChanged() {
 }
 
 // Grabs and compresses the newest picture when the last one is done: at the encoder's
-// pace, not the viewport's, and never two at once. Sending is latest only, so a slow
-// watcher gets fewer pictures, never older ones.
+// pace, not the viewport's, and never two at once. JPEG goes latest only, so a slow watcher
+// gets fewer pictures, never older ones; H.264 goes to each video watcher that keeps up
+// (sendVideo()).
 void Broadcast::sendNext() {
     if (!isLive() || m_encoding || !m_source) return;
     if (watchers().isEmpty()) return;  // Grabbing costs the UI thread: only for someone
+    const bool jpeg = !jpegWatchers().isEmpty();
+    const bool video = m_encoder && !m_videoWatchers.isEmpty();
     if (m_dirty) {
         m_dirty = false;
         // Once the picture has been still for a while (the timer ran out before anyone
@@ -285,64 +343,196 @@ void Broadcast::sendNext() {
         const QImage image = m_source->grab();
         if (image.isNull()) return;
         m_lastImage = image;
-        encode(image, m_options.movingQuality);
+        encode(image, m_options.movingQuality, jpeg, video);
     } else if (m_sharpPending) {
         m_sharpPending = false;
-        if (!m_lastImage.isNull() && m_lastQuality < m_options.stillQuality) encode(m_lastImage, m_options.stillQuality);
+        // JPEG once more, sharper; H.264 once more, which refines the still picture.
+        const bool sharper = jpeg && m_lastQuality < m_options.stillQuality;
+        if (!m_lastImage.isNull() && (sharper || video)) encode(m_lastImage, m_options.stillQuality, sharper, video);
+    } else if (video && videoKeyWanted() && !m_lastImage.isNull()) {
+        // A watcher waits for a key frame and the picture is still: one of the same picture.
+        encode(m_lastImage, m_options.stillQuality, false, true);
     }
 }
 
-void Broadcast::encode(const QImage& image, int quality) {
+void Broadcast::encode(const QImage& image, int quality, bool jpeg, bool video) {
     m_encoding = true;
     const size_t lastHash = m_lastHash;
     const int lastQuality = m_lastQuality;
     const int maxWidth = m_options.maxWidth;
     const bool sharp = quality >= m_options.stillQuality;
+    const std::shared_ptr<VideoEncoder> encoder = video ? m_encoder : nullptr;
+    const bool key = video && videoKeyWanted();
+    const qint64 timestampUs = m_clock.nsecsElapsed() / 1000;
     QPointer<Broadcast> self(this);
-    QThreadPool::globalInstance()->start([self, image, quality, lastHash, lastQuality, maxWidth, sharp] {
-        QElapsedTimer timer;
-        timer.start();
-        const size_t hash = qHashBits(image.constBits(), static_cast<size_t>(image.sizeInBytes()));
-        // The same picture again, no sharper than it went: nothing to send.
-        const bool unchanged = hash == lastHash && quality <= lastQuality;
-        QByteArray jpeg;
-        QSize size = image.size();
-        if (!unchanged) {
-            const QImage scaled = image.width() > maxWidth
-                                      ? image.scaledToWidth(maxWidth, sharp ? Qt::SmoothTransformation : Qt::FastTransformation)
-                                      : image;
-            jpeg = toJpeg(scaled, quality);
-            size = scaled.size();
+    QThreadPool::globalInstance()->start([self, image, quality, lastHash, lastQuality, maxWidth, sharp, jpeg, encoder,
+                                          key, timestampUs] {
+        Encoded result;
+        if (jpeg) {
+            QElapsedTimer timer;
+            timer.start();
+            result.jpegDone = true;
+            result.quality = quality;
+            result.hash = qHashBits(image.constBits(), static_cast<size_t>(image.sizeInBytes()));
+            // The same picture again, no sharper than it went: nothing to send.
+            result.unchanged = result.hash == lastHash && quality <= lastQuality;
+            result.size = image.size();
+            if (!result.unchanged) {
+                const QImage scaled =
+                    image.width() > maxWidth
+                        ? image.scaledToWidth(maxWidth, sharp ? Qt::SmoothTransformation : Qt::FastTransformation)
+                        : image;
+                result.jpeg = toJpeg(scaled, quality);
+                result.size = scaled.size();
+            }
+            result.ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
         }
-        const double ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
+        if (encoder) {
+            result.videoDone = true;
+            result.timestampUs = timestampUs;
+            result.frame = encoder->encode(VideoEncoder::fit(image, maxWidth, sharp), timestampUs, key);
+        }
         QMetaObject::invokeMethod(
-            qApp,
-            [self, jpeg, size, hash, quality, unchanged, ms] {
-                if (self) self->encoded(jpeg, size, hash, quality, unchanged, ms);
+            qApp, [self, result] {
+                if (self) self->encoded(result);
             },
             Qt::QueuedConnection);
     });
 }
 
-void Broadcast::encoded(const QByteArray& jpeg, QSize size, size_t hash, int quality, bool unchanged, double ms) {
+void Broadcast::encoded(const Encoded& result) {
     m_encoding = false;
-    if (unchanged) {
-        ++m_stats.unchanged;
-    } else if (jpeg.isEmpty()) {
-        if (!m_warnedEncoder) qCWarning(lcBroadcast) << "No JPEG: is imageformats/qjpeg.dll beside the app?";
-        m_warnedEncoder = true;
-    } else if (isLive() && m_view) {
-        m_lastHash = hash;
-        m_lastQuality = quality;
-        m_latest = jpeg;
-        m_latestSize = size;
-        m_view->send(QStringLiteral("frame"), frameBody(), jpeg);
-        ++m_stats.sent;
-        m_stats.bytes += jpeg.size();
-        m_stats.encodeMs = ms;
-        m_stats.size = size;
+    if (result.jpegDone) {
+        if (result.unchanged) {
+            ++m_stats.unchanged;
+        } else if (result.jpeg.isEmpty()) {
+            if (!m_warnedEncoder) qCWarning(lcBroadcast) << "No JPEG: is imageformats/qjpeg.dll beside the app?";
+            m_warnedEncoder = true;
+        } else if (isLive() && m_view) {
+            m_lastHash = result.hash;
+            m_lastQuality = result.quality;
+            m_latest = result.jpeg;
+            m_latestSize = result.size;
+            // Not to those on video: they'd decode both.
+            const QStringList to = jpegWatchers();
+            if (!to.isEmpty()) m_view->sendToMany(QStringLiteral("frame"), frameBody(), result.jpeg, to);
+            ++m_stats.sent;
+            m_stats.bytes += result.jpeg.size();
+            m_stats.encodeMs = result.ms;
+            m_stats.size = result.size;
+        }
+    }
+    if (result.videoDone && isLive()) {
+        if (!result.frame) {
+            stopVideo(tr("The H.264 encoder failed"));
+        } else if (!result.frame->annexB.isEmpty()) {
+            sendVideo(result);
+        }
     }
     sendNext();
+}
+
+// An H.264 frame to the video watchers that can take it: a key frame to each one with room
+// in its queue, a difference to each that has decoded everything before it and has room. A
+// watcher without room misses this one, and so every difference until a key frame: it
+// never decodes one without the frame before (§11.7). sendNext() then makes a key frame.
+void Broadcast::sendVideo(const Encoded& result) {
+    const VideoEncoder::Frame& frame = *result.frame;
+    QStringList to;
+    for (auto it = m_videoWatchers.begin(); it != m_videoWatchers.end(); ++it) {
+        VideoWatcher& watcher = it.value();
+        const bool room = m_room->queuedBytes(it.key()) < m_options.videoBudgetBytes;
+        if (room && (frame.key || (watcher.started && !watcher.needsKey))) {
+            to.append(it.key());
+            if (frame.key) {
+                watcher.needsKey = false;
+                watcher.started = true;
+            }
+        } else {
+            if (!room) watcher.needsKey = true;
+            ++m_stats.videoSkipped;
+        }
+    }
+    if (!to.isEmpty() && m_video) {
+        QJsonObject body{{QStringLiteral("w"), frame.size.width()},
+                         {QStringLiteral("h"), frame.size.height()},
+                         {QStringLiteral("key"), frame.key},
+                         {QStringLiteral("ts"), result.timestampUs},
+                         {QStringLiteral("title"), m_source ? m_source->title() : QString()}};
+        if (frame.key) body.insert(QStringLiteral("codec"), frame.codec);
+        m_video->sendToMany(QStringLiteral("frame"), body, frame.annexB, to);
+        ++m_stats.videoSent;
+        m_stats.videoBytes += frame.annexB.size();
+        if (frame.key) {
+            ++m_stats.keyFrames;
+            m_stats.videoCodec = frame.codec;
+        }
+    }
+    // One still waiting (no room yet): try again soon, even if the picture doesn't change.
+    if (videoKeyWanted()) m_keyRetry.start(200);
+}
+
+// What a watcher says on the video channel (§11.9): a closed list.
+void Broadcast::onVideo(const usdcc::peers::Message& message) {
+    if (!isLive() || !m_room || !m_video) return;
+    const Peer from = m_room->peer(message.from);
+    if (!isWatcher(from)) return;
+    const QString& type = message.type;
+    if (type == QLatin1String("want")) {
+        if (!m_encoder && !m_videoFailed) {
+            QString why;
+            std::unique_ptr<VideoEncoder> encoder = VideoEncoder::create({.bitsPerSecond = m_options.videoBitsPerSecond}, &why);
+            if (encoder) {
+                m_stats.videoEncoder = encoder->name();
+                qCInfo(lcBroadcast).noquote() << "H.264 with" << encoder->name();
+                m_encoder = std::move(encoder);
+            } else {
+                qCWarning(lcBroadcast).noquote() << "No H.264:" << why;
+                m_videoFailed = true;
+                m_videoFailure = why;
+            }
+        }
+        if (!m_encoder) {
+            m_video->send(QStringLiteral("unavailable"), {{QStringLiteral("reason"), m_videoFailure}}, {}, from.id);
+            return;
+        }
+        m_videoWatchers.insert(from.id, VideoWatcher{});
+        sendNext();
+        return;
+    }
+    if (type == QLatin1String("key")) {
+        // Its decoder failed: it waits for a key frame and skips what comes before.
+        auto found = m_videoWatchers.find(from.id);
+        if (found != m_videoWatchers.end()) {
+            found->needsKey = true;
+            sendNext();
+        }
+        return;
+    }
+    if (type == QLatin1String("stop")) {
+        // Back to JPEG (its browser can't decode what this encoder makes).
+        if (m_videoWatchers.remove(from.id) > 0) {
+            // The last JPEG at once (the others had it), and a fresh one if it's old.
+            if (!m_latest.isEmpty()) m_view->send(QStringLiteral("frame"), frameBody(), m_latest, from.id);
+            m_dirty = true;
+            sendNext();
+        }
+        return;
+    }
+    m_room->remove(from.id, QStringLiteral("The page sent something a watcher can't"));
+}
+
+void Broadcast::stopVideo(const QString& reason) {
+    qCWarning(lcBroadcast).noquote() << "H.264 stopped:" << reason;
+    for (auto it = m_videoWatchers.cbegin(); it != m_videoWatchers.cend(); ++it) {
+        if (m_video) m_video->send(QStringLiteral("unavailable"), {{QStringLiteral("reason"), reason}}, {}, it.key());
+        if (m_view && !m_latest.isEmpty()) m_view->send(QStringLiteral("frame"), frameBody(), m_latest, it.key());
+    }
+    m_videoWatchers.clear();
+    m_encoder.reset();
+    m_videoFailed = true;
+    m_videoFailure = reason;
+    m_dirty = true;  // They are on JPEG again: a picture for them
 }
 
 }  // namespace usdcc::broadcast

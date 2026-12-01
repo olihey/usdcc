@@ -1975,6 +1975,25 @@ void Room::Impl::send(Channel* channel, const QString& type, const QJsonObject& 
     queue->push(encodeFrame(message, latest), latest ? latestKey(message) : QString(), true);
 }
 
+void Room::Impl::sendToMany(Channel* channel, const QString& type, const QJsonObject& body, const QByteArray& bytes,
+                            const QList<PeerId>& to) {
+    if (!isHost || state == State::Closed || to.isEmpty()) {
+        return;
+    }
+    Message message;
+    message.channel = channel->name();
+    message.type = type;
+    message.body = body;
+    message.bytes = bytes;
+    message.from = me.id;
+    const bool latest = channel->delivery() == Delivery::LatestOnly;
+    const QSet<PeerId> chosen(to.begin(), to.end());
+    broadcast(message, false, latest ? latestKey(message) : QString(), nullptr, [channel, &chosen](const Member* member) {
+        return chosen.contains(member->peer.id) &&
+               (member->peer.kind != Peer::Kind::Guest || channel->isOpenToGuests());
+    });
+}
+
 void Room::Impl::sendState(StateMap* map, const QString& key, const QJsonValue& value) {
     if (state == State::Closed) {
         return;
