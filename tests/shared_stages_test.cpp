@@ -92,11 +92,14 @@ bool write(const QString& path, const QByteArray& content) {
     return file.open(QIODevice::WriteOnly) && file.write(content) == content.size();
 }
 
+// A path as OpenUSD gives it, with `/` as the paths here have: on Windows it comes with `\`.
+QString usdPath(const std::string& path) { return QDir::fromNativeSeparators(QString::fromStdString(path)); }
+
 // What an asset-valued attribute resolves to; empty when it finds no file.
 QString resolved(const StageRefPtr& stage, const char* prim, const char* attribute) {
     SdfAssetPath value;
     stage->usdStage()->GetPrimAtPath(SdfPath(prim)).GetAttribute(TfToken(attribute)).Get(&value);
-    return QString::fromStdString(value.GetResolvedPath());
+    return usdPath(value.GetResolvedPath());
 }
 
 }  // namespace
@@ -172,7 +175,7 @@ USDCC_TEST(shared_stage_two_instances) {
           qPrintable(ben.shared->status(benRoom, info.id)));
     const StageRefPtr benStage = ben.shared->stageOf(benRoom, info.id);
     if (!benStage) return;
-    CHECK(QString::fromStdString(benStage->usdStage()->GetRootLayer()->GetRealPath()) == path && ben.transfers.isEmpty() &&
+    CHECK(usdPath(benStage->usdStage()->GetRootLayer()->GetRealPath()) == path && ben.transfers.isEmpty() &&
               anna.notices.isEmpty(),
           "Ben didn't open his own file");
     CHECK(QTest::qWaitFor([&] { return bool(benStage->usdStage()->GetPrimAtPath(SdfPath("/World/Early"))); }),
@@ -233,7 +236,7 @@ USDCC_TEST(shared_stage_two_instances) {
           "Carl's stage didn't open from the files (%s)", qPrintable(carl.shared->status(carlRoom, info.id)));
     const StageRefPtr carlStage = carl.shared->stageOf(carlRoom, info.id);
     if (!carlStage) return;
-    const QString carlRoot = QString::fromStdString(carlStage->usdStage()->GetRootLayer()->GetRealPath());
+    const QString carlRoot = usdPath(carlStage->usdStage()->GetRootLayer()->GetRealPath());
     const QString carlFolder = QDir(folder.path()).filePath(QStringLiteral("shared-Carl"));
     CHECK(carlRoot != path && carlRoot.startsWith(carlFolder) && carlRoot.endsWith(QStringLiteral("/files/shots/shot.usda")),
           "Carl's root is %s", qPrintable(carlRoot));
@@ -440,7 +443,7 @@ USDCC_TEST(shared_stage_packed) {
           qPrintable(carl.shared->status(carlRoom, id)));
     const StageRefPtr carlStage = carl.shared->stageOf(carlRoom, id);
     if (!carlStage) return;
-    const QString carlRoot = QString::fromStdString(carlStage->usdStage()->GetRootLayer()->GetRealPath());
+    const QString carlRoot = usdPath(carlStage->usdStage()->GetRootLayer()->GetRealPath());
     CHECK(carlRoot.startsWith(QDir(folder.path()).filePath(QStringLiteral("shared-Carl"))), "Carl's root is %s", qPrintable(carlRoot));
     CHECK(carlStage->usdStage()->GetPrimAtPath(SdfPath("/World/Lamp/Bulb")), "the layer named by its full path didn't come");
     // The pack is Anna's for this share only, and Carl's while his stage is open.
