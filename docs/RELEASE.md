@@ -137,6 +137,25 @@ pack, is gone since 2026-11-28 (§5 there). It has not run yet (2026-11-23).
 `tools/deploy.py` makes the bundle and checks it, `tools/ci/split_dsym.py` takes the symbols
 out, and the smoke test runs a copy from the disk image.
 
+The `peers-wheel` job attaches `usdcc_peers-<version>-py3-none-any.whl`: the Peers package for
+other programs, with the hub and the relay ([PEERS.md](PEERS.md) §9, §5.4). Pure Python, so one
+wheel for every platform, and a job of its own on `ubuntu-24.04` that takes a minute and
+doesn't wait for the app's builds. A relay's or a farm's machine installs it from the release's
+URL:
+
+```
+pip install https://github.com/olihey/usdcc/releases/download/26.12.1/usdcc_peers-26.12.1-py3-none-any.whl
+```
+
+`tools/ci/peers_wheel.py --version <version> --out <folder>` builds it, from a copy of
+`src/usdcc_peers` with `usdcc_peers.__version__` set to the release's and the repo's `LICENSE`
+beside it, then installs it into a new environment with its dependencies from PyPI, imports it
+from there and starts `usdcc-relay` and `usdcc-hub` for their help. The wheel's version is the
+release's as pip writes it (`26.12.1-beta.1` is `26.12.1b1`), so a prerelease's suffix has to
+be one pip reads (`-alpha.N`, `-beta.N`, `-rc.N`), or this job fails and the others go on.
+`build.yml`'s `linux` job runs the same script on every build. It hasn't run in a release yet
+(2026-12-01).
+
 **The app is signed ad hoc, not by a Developer ID**, so macOS refuses a downloaded one at
 first. Say so in the release's section of the changelog: open it once, then System Settings >
 Privacy & Security > Open Anyway. With a Developer ID the secret `MACOS_SIGN_IDENTITY` names

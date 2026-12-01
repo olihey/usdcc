@@ -9,9 +9,18 @@ It needs Python 3.10 or later, `websockets` and `PyNaCl`, and neither usdcc nor 
 protocol is [docs/PEERS_PROTOCOL.md](../../docs/PEERS_PROTOCOL.md); the app's C++ library and
 this package are tested against each other.
 
+Every [release of usdcc](https://github.com/olihey/usdcc/releases) from 26.12.1 on has it as a
+wheel, the same one for every platform, which pip installs from the release's URL, with the
+release's tag and version in it:
+
 ```
-pip install ./src/usdcc_peers
+pip install https://github.com/olihey/usdcc/releases/download/26.12.1/usdcc_peers-26.12.1-py3-none-any.whl
 ```
+
+A prerelease's version is written as pip does in the file's name: the tag `26.12.1-beta.1` has
+`usdcc_peers-26.12.1b1-py3-none-any.whl`. From a checkout, or from `tools/usdcc_peers` of an
+installed usdcc, it is `pip install ./src/usdcc_peers`, whose version is the checkout's
+(`1.0.0`), below every release's.
 
 ## From a script
 

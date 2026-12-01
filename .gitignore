@@ -27,6 +27,8 @@ external/blender-work/
 external/blender-mesh-install/
 __pycache__/
 *.pyc
+# What `pip install ./src/usdcc_peers` leaves beside the package.
+*.egg-info/
 
 # macOS Finder's.
 .DS_Store
