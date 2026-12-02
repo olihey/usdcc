@@ -842,17 +842,22 @@ void UsdaView::startConversion(std::size_t sourceBytes) {
         ++g_running;
     }
     std::thread([conversion, path, context, copy, view = QPointer<UsdaView>(this)]() mutable {
-        PXR_NS::SdfLayerRefPtr layer = copy;
-        if (!layer) {
-            const PXR_NS::ArResolverContextBinder binder(context);
-            layer = PXR_NS::SdfLayer::OpenAsAnonymous(path);
+        // Out of this thread an exception would end the app, and leave g_running counted.
+        try {
+            PXR_NS::SdfLayerRefPtr layer = copy;
+            if (!layer) {
+                const PXR_NS::ArResolverContextBinder binder(context);
+                layer = PXR_NS::SdfLayer::OpenAsAnonymous(path);
+            }
+            if (!layer) {
+                conversion->error = "can't open " + path;
+            } else if (!layer->Export(conversion->file.toStdString())) {
+                conversion->error = "the export failed";
+            }
+        } catch (const std::exception& error) {
+            conversion->error = std::string("the export failed: ") + error.what();
         }
-        if (!layer) {
-            conversion->error = "can't open " + path;
-        } else if (!layer->Export(conversion->file.toStdString())) {
-            conversion->error = "the export failed";
-        }
-        layer.Reset();
+        copy.Reset();
         conversion->done = true;
         // Back on the UI thread: shown, unless it was dropped meanwhile.
         QMetaObject::invokeMethod(qApp, [conversion, view]() {
@@ -1308,9 +1313,13 @@ bool UsdaView::openLink(const QString& assetPath, bool newPanel) {
                 m_stage && m_stage->usdStage() ? m_stage->usdStage()->GetPathResolverContext() : PXR_NS::ArResolverContext();
             m_status->setText(tr("Downloading %1...").arg(resolved));
             QThreadPool::globalInstance()->start([context, resolved, view = QPointer<UsdaView>(this)]() {
-                const PXR_NS::ArResolverContextBinder binder(context);
-                const std::optional<std::filesystem::path> file =
-                    usdcc::assets::localFile(PXR_NS::ArGetResolver().Resolve(resolved.toStdString()).GetPathString());
+                std::optional<std::filesystem::path> file;
+                try {  // a pool thread: an exception would end the app
+                    const PXR_NS::ArResolverContextBinder binder(context);
+                    file = usdcc::assets::localFile(PXR_NS::ArGetResolver().Resolve(resolved.toStdString()).GetPathString());
+                } catch (const std::exception&) {
+                    file.reset();  // said as "Can't download" below
+                }
                 QMetaObject::invokeMethod(qApp, [file, resolved, view]() {
                     if (!view) return;
                     if (file) QDesktopServices::openUrl(QUrl::fromLocalFile(QString::fromStdU16String(file->u16string())));

@@ -121,9 +121,11 @@ picker went to a bucket of that name on AWS.
 - **The whole server:** the path's first part is the bucket. `s3://nas1:9000/` lists the server's
   buckets (`ListBuckets`), so the picker can start there. A configured endpoint whose URL is a
   server without a bucket (`"url": "http://nas1:9000"`) works the same way.
-- **https:// first.** A server that connects but never completes TLS (most NAS S3 servers have
-  none) is asked over `http://` from then on, with a warning in the Log once. A server whose TLS
-  fails for another reason, such as a certificate Windows doesn't trust, isn't.
+- **https:// only.** A server that connects but never completes TLS (most NAS S3 servers have
+  none) is refused, saying so; it is never asked over `http://` instead. Anyone between usdcc
+  and the server could make the TLS handshake fail to get that, and then read and change the
+  assets, and read a session token. To use such a server over plain `http://` anyway, name it
+  in the asset configuration with an `http://` URL (`"url": "http://nas1:9000"`, below).
 - **Its login** is saved under the address, as WebDAV's: `nas1:9000` when one is saved for that
   port, else `nas1` (Edit > Asset Servers > Logins, or `USDCC_ASSETS_NAS1_USER` and `_PASSWORD`): the
   access key ID and the secret. A `"hosts"` entry in the configuration's `"http"` section can name
@@ -368,9 +370,8 @@ itself only when it's allowed.
   its reference, listing for the picker; a configured name never taken for a bucket;
   `USDCC_S3_ALLOW` patterns; the setting reaching the library, and the refusal being told.
 
-- a server by its address (§3.3): refused without a login, naming the credential to save it
-  under; its buckets listed at its root; a stage opened from it, with a relative reference and a
-  texture with a space; https:// tried first and http:// taken when it had no TLS.
+- a server by its address (§3.3): one without TLS refused, saying so, and not asked over http:// instead; the same server
+  configured with an http:// URL: its buckets listed at its root, a bucket's folder, a file.
 
 **Not tested:** AWS itself (§8.1's list), EC2's role, renewal before expiry, a dotted bucket's
 path style, `bucketInHost`, and a real NAS.

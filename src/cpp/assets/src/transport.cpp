@@ -8,6 +8,7 @@
 #include <pxr/base/tf/type.h>
 #include <pxr/usd/ar/resolver.h>
 
+#include <charconv>
 #include <map>
 #include <mutex>
 #include <set>
@@ -46,6 +47,14 @@ const char* statusName(Status status) {
 }
 
 std::string Endpoint::cacheId() const { return stableHash(scheme + "|" + url + "|" + credential, 12); }
+
+std::optional<uint64_t> parseByteCount(std::string_view text) {
+    uint64_t value = 0;
+    const char* end = text.data() + text.size();
+    const auto [stopped, error] = std::from_chars(text.data(), end, value);
+    if (text.empty() || error != std::errc() || stopped != end) return std::nullopt;
+    return value;
+}
 
 std::string Entry::versionKey() const {
     if (!etag.empty()) return stableHash("etag|" + etag, 8);

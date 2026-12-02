@@ -209,6 +209,14 @@ void StageSync::onBatchPart(const Message& message) {
         askForSnapshot();
         return;
     }
+    // No more than a sender may send (sendBatch()), however many parts it says are coming:
+    // the parts are kept until the last, from another instance.
+    incoming.bytes += message.bytes.size();
+    if (parts < 1 || incoming.bytes > m_options.maxBatchBytes) {
+        USDCC_LOG_WARNING(kLog, "A batch from {} is larger than a batch may be: dropped", message.from.toStdString());
+        m_incoming.remove(message.from);
+        return;
+    }
     incoming.chunks.push_back(message.bytes);
     if (int(incoming.chunks.size()) < parts) return;
     QByteArray payload;

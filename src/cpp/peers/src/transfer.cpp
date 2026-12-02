@@ -207,6 +207,7 @@ std::optional<TransferManifest> TransferManifest::fromJson(const QJsonArray& fil
     TransferManifest manifest;
     QSet<QString> paths;    // Lower case: Windows wouldn't tell them apart
     QSet<QString> folders;
+    qint64 total = 0;
     for (const QJsonValue& value : files) {
         const QJsonObject object = value.toObject();
         TransferFile file;
@@ -219,6 +220,12 @@ std::optional<TransferManifest> TransferManifest::fromJson(const QJsonArray& fil
         file.size = size.isDouble() ? size.toInteger(-1) : -1;
         if (file.size < 0 || file.size > kMaxJsonInteger) {
             return fail(QStringLiteral("\"%1\": not a size").arg(file.path));
+        }
+        // The sizes together too: totalBytes() and the inbox's limit and disk-space checks
+        // add them up, and many large ones would wrap past qint64 and pass both.
+        total += file.size;
+        if (total > kMaxJsonInteger) {
+            return fail(QStringLiteral("The files' sizes add up to more than a bundle may hold"));
         }
         file.sha256 = object.value(QLatin1String("sha256")).toString();
         if (!isSha256(file.sha256)) {

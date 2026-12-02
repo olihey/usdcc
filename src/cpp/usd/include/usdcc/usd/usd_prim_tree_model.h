@@ -13,6 +13,8 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace usdcc::usd {
@@ -35,13 +37,13 @@ namespace usdcc::usd {
 // stage would otherwise build the prototype's whole subtree under every
 // instance; fetchPath() loads them down to a given path.
 //
-// Structural edits (rename/reorder) call refresh(), which rebuilds the
-// whole tree via beginResetModel()/endResetModel() rather than incremental
-// inserts/removes/moves: simpler and safer than tracking exact index shifts
-// through USD's own composition/namespace-edit machinery. A reset drops the
-// view's QModelIndex-based state (expansion, selection); OutlinerViewPanel
-// saves it by prim path around every reset and restores it, and only
-// refreshes when the hierarchy actually changed.
+// Stage edits reach it through resync(): only the subtrees under the
+// resynced paths are read again, with row inserts, removes and moves, so the
+// view keeps its expansion and selection everywhere else. refresh() still
+// rebuilds the whole tree (beginResetModel()/endResetModel()), for a new
+// stage. Every loaded prim is in a path-to-node hash and each node knows its
+// row, so indexForPath(), fetchPath() and parent() don't search: an
+// Outliner on a stage of 100k+ prims stays fast.
 class USDCC_USD_UI_API UsdPrimTreeModel : public QAbstractItemModel {
     Q_OBJECT
 
@@ -62,16 +64,21 @@ public:
     };
     using RowStatusFunction = std::function<RowStatus(const PXR_NS::UsdPrim&)>;
     void setRowStatus(RowStatusFunction status) { m_rowStatus = std::move(status); }
-    // Rebuilds the tree from the stage's current state. Call after any
-    // structural edit (rename, reorder, add/remove prim) made outside this
-    // model's own setData() (which already refreshes after renaming).
+    // Rebuilds the tree from the stage's current state, as a model reset.
     void refresh();
+    // Reads the stage again at and below these paths (a change notice's
+    // resynced paths; property paths are skipped, the root path reads
+    // everything): rows come and go, move, and update in place, rather than
+    // the whole model resetting. Prims that kept their path keep their rows.
+    void resync(const std::vector<PXR_NS::SdfPath>& paths);
 
     // Tints the ancestors of these (selected) prims, so a selection deep in a
     // collapsed or long tree can be traced from the top. Kept by path, so it
     // survives refresh().
     void setSelectedPaths(const std::vector<PXR_NS::SdfPath>& paths);
     bool isSelectionAncestor(const PXR_NS::SdfPath& path) const { return m_selectionAncestors.count(path) > 0; }
+    // How many prims the tree has loaded.
+    size_t loadedCount() const { return m_nodes.size(); }
 
     PXR_NS::SdfPath pathForIndex(const QModelIndex& index) const;
     // Only finds rows already loaded; fetchPath() loads instance proxies
@@ -112,22 +119,36 @@ Q_SIGNALS:
 private:
     // Pipelines' icons changing (prim_icons::setTypeIcon()) redraws them.
     usdcc::core::Signal<>::Connection m_iconsConnection;
+    using PathSet = std::unordered_set<PXR_NS::SdfPath, PXR_NS::SdfPath::Hash>;
     struct Node {
         PXR_NS::SdfPath path;
         Node* parent = nullptr;
         std::vector<std::unique_ptr<Node>> children;
+        int row = 0;  // among parent->children
+        // An instance: its children are instance proxies.
+        bool instance = false;
         // An instance whose instance proxies aren't loaded yet.
         bool unfetched = false;
     };
 
+    std::unique_ptr<Node> makeNode(const PXR_NS::UsdPrim& prim, Node* parent);
     void buildChildren(Node* node);
     Node* nodeForIndex(const QModelIndex& index) const;
+    Node* nodeForPath(const PXR_NS::SdfPath& path) const;
     QModelIndex indexForNode(Node* node) const;
-    Node* findNode(Node* node, const PXR_NS::SdfPath& path) const;
+    // Drops the node and everything below it from m_nodes.
+    void forget(Node* node);
+    static void renumber(Node* node, size_t from = 0);
+    // Matches the node's children to the stage's; `deep` are the kept
+    // children read again all the way down (every one, when `all`).
+    void syncChildren(Node* node, const PathSet& deep, bool all);
+    // Puts persistent indexes right after rows moved.
+    void fixPersistentRows();
 
     PXR_NS::UsdStageRefPtr m_stage;
     std::unique_ptr<Node> m_root;
-    std::set<PXR_NS::SdfPath> m_selectionAncestors;
+    std::unordered_map<PXR_NS::SdfPath, Node*, PXR_NS::SdfPath::Hash> m_nodes;  // every loaded prim
+    PathSet m_selectionAncestors;
     bool m_readOnly = false;
     RowStatusFunction m_rowStatus;
 };

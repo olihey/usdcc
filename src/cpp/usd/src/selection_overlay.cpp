@@ -433,7 +433,25 @@ void SelectionOverlay::draw(const Frame& frame) {
     ensureTargets(frame.size);  // new ones forget the mask: nothing is drawn in them yet
     MaskKey key = maskKey(frame);
     if (!m_maskKey || *m_maskKey != key) {
-        renderMask(frame);
+        // Hydra throws as the viewport's own engine does (on a stale material cache, say), and
+        // this runs outside the try around that one's Render(): caught here, the outline is
+        // left out of this frame and the engine made afresh for the next, which draws the
+        // mask again.
+        try {
+            renderMask(frame);
+            m_failures = 0;
+        } catch (const std::exception& error) {
+            if (++m_failures == 1) {
+                USDCC_LOG_WARNING("usdcc.viewport", "Hydra failed while drawing the selection outline: {}. Starting it afresh.",
+                                  error.what());
+            }
+            m_engine.reset();
+            m_stage.Reset();
+            m_maskKey.reset();
+            m_rootsFor.reset();
+            gl()->glBindFramebuffer(GL_FRAMEBUFFER, frame.targetFramebuffer);
+            return;
+        }
         m_maskKey = std::move(key);
     }
     composite(frame);

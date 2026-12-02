@@ -131,7 +131,7 @@ Rename uses it, which also fixed its selection after undo.
   reports success, so each prim gets its own editor, and a failure rolls back the whole step.
 - **Refused drops** show during the hover: the view refuses, and a line at the bottom of the panel says why. The hover uses the quick
   checks, with USD's own on the drop. *The hover's speed on a big stage hasn't been measured.*
-- **The tree rebuilds** after each edit, so the drop doesn't touch the model itself: it requests the edit, as rename does.
+- **The tree updates** from each edit's change notice (the moved prims' old and new paths), so the drop doesn't touch the model itself: it requests the edit, as rename does.
 - **A name in use under the new parent** refuses, rather than renaming as Create does.
 
 ### 3.10 Where a move isn't allowed

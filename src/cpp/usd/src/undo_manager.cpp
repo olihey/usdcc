@@ -601,7 +601,16 @@ UndoManager::SelectionPause::~SelectionPause() { --s_selectionPaused; }
 bool UndoManager::apply(const StageRefPtr& stage, const QString& description, const std::function<bool()>& edit) {
     if (!stage || !edit) return false;
     beginEdit(stage, description);
-    if (!edit()) {
+    bool ok = false;
+    try {
+        ok = edit();
+    } catch (...) {
+        // Undone and closed, as for a false, and the caller hears of it. Left open, every
+        // later edit on the stage would nest in this session, and none be recorded again.
+        cancelEdit(stage);
+        throw;
+    }
+    if (!ok) {
         cancelEdit(stage);
         return false;
     }
@@ -633,7 +642,15 @@ bool UndoManager::apply(const StageRefPtr& stage, const PXR_NS::SdfLayerHandle& 
     }
     InverseEdits edits;
     recorder->setRecording(&edits);
-    const bool ok = edit();
+    bool ok = false;
+    try {
+        ok = edit();
+    } catch (...) {
+        // The recorder mustn't keep pointing at `edits`, which goes with this frame.
+        recorder->setRecording(nullptr);
+        recorder->play(edits);
+        throw;
+    }
     recorder->setRecording(nullptr);
     if (!ok) {
         recorder->play(edits);  // back to how it was
@@ -659,7 +676,16 @@ bool UndoManager::applyAcrossLayers(const StageRefPtr& stage, const std::vector<
         recordings.push_back({PXR_NS::SdfLayerRefPtr(layer), std::move(recorder), {}});
         recordings.back().recorder->setRecording(&recordings.back().edits);
     }
-    const bool ok = edit();
+    bool ok = false;
+    try {
+        ok = edit();
+    } catch (...) {
+        // The recorders mustn't keep pointing into `recordings`, which goes with this frame.
+        for (MultiLayerEditCommand::Recording& recording : recordings) recording.recorder->setRecording(nullptr);
+        PXR_NS::SdfChangeBlock block;
+        for (MultiLayerEditCommand::Recording& recording : recordings) recording.recorder->play(recording.edits);
+        throw;
+    }
     for (MultiLayerEditCommand::Recording& recording : recordings) recording.recorder->setRecording(nullptr);
     if (!ok) {
         PXR_NS::SdfChangeBlock block;

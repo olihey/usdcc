@@ -69,9 +69,13 @@ struct UvLayout {
     // Where a face's corners are, for drawing it.
     PXR_NS::GfVec2f corner(std::size_t face, int i) const { return corners[faceStarts[face] + std::size_t(i)]; }
 
-    // A grid over the bounds, each cell listing the faces whose bounds touch it.
+    // A grid over the bounds, each cell listing the faces whose bounds touch it; a face
+    // over more than a few cells is in `wide` instead, looked at for every cell. Listed in
+    // every cell, faces that all span the whole layout (stacked UVs) took faces x cells
+    // entries: gigabytes for a mesh of 40,000.
     int gridSize = 0;
     std::vector<std::vector<std::uint32_t>> grid;
+    std::vector<std::uint32_t> wide;
 };
 
 UvLayout computeUvLayout(const UvSource& source);

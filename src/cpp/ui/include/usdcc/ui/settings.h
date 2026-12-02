@@ -21,6 +21,9 @@ QSettings appSettings();
 // On Linux: ~/.config/usdcc and ~/.local/share/usdcc.
 QString userConfigFolder();
 QString userDataFolder();
+// Where usdcc keeps what it can make again (the MDL cache): Qt's CacheLocation, except on
+// Windows, where that is inside the app's own folder too: <userDataFolder()>/cache there.
+QString userCacheFolder();
 
 // Where this usdcc's own parts are (usdcc/core/install_paths.h), from the running
 // program's folder: installFolder() holds plugins/, resources/ and tools/, and

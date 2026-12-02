@@ -31,6 +31,14 @@ QString userConfigFolder() { return userFolder(QStandardPaths::AppConfigLocation
 
 QString userDataFolder() { return userFolder(QStandardPaths::AppLocalDataLocation); }
 
+QString userCacheFolder() {
+#ifdef _WIN32
+    return userDataFolder() + QStringLiteral("/cache");
+#else
+    return QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+#endif
+}
+
 namespace {
 
 std::filesystem::path programFolder() {

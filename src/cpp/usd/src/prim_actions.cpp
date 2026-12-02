@@ -384,11 +384,17 @@ bool setActive(UndoManager& undo, const StageRefPtr& stage, const std::vector<PX
     if (prims.empty()) return false;
     std::vector<PXR_NS::SdfPath> changed;
     for (const PXR_NS::UsdPrim& prim : prims) changed.push_back(prim.GetPath());
+    // A prim and one under it, as a selection can hold: deactivated deepest first, as a
+    // prim under one just deactivated is no longer on the stage (and activated the other way).
+    std::vector<PXR_NS::SdfPath> order = changed;
+    std::sort(order.begin(), order.end());
+    if (!active) std::reverse(order.begin(), order.end());
     return undo.apply(stage, describe(active ? tr("Activate") : tr("Deactivate"), changed), [&]() {
         bool ok = true;
         // By path: activating or deactivating one prim can recompose another.
-        for (const PXR_NS::SdfPath& path : changed) {
-            ok = stage->usdStage()->GetPrimAtPath(path).SetActive(active) && ok;
+        for (const PXR_NS::SdfPath& path : order) {
+            const PXR_NS::UsdPrim prim = stage->usdStage()->GetPrimAtPath(path);
+            ok = prim && prim.SetActive(active) && ok;
         }
         return ok;
     });

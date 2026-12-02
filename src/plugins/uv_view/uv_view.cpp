@@ -536,7 +536,14 @@ void UvView::compute(const PrimvarViewContext& context) {
     QPointer<UvView> self(this);
     std::shared_ptr<int> generations = m_generation;
     QThreadPool::globalInstance()->start([source, self, generations, generation]() {
-        auto layout = std::make_shared<UvLayout>(computeUvLayout(source));
+        // Out of a pool thread an exception ends the app: a mesh too large to lay out says so.
+        std::shared_ptr<UvLayout> layout;
+        try {
+            layout = std::make_shared<UvLayout>(computeUvLayout(source));
+        } catch (const std::exception& error) {
+            layout = std::make_shared<UvLayout>();
+            layout->error = std::string("The UVs couldn't be laid out: ") + error.what();
+        }
         QMetaObject::invokeMethod(
             qApp,
             [self, generations, generation, layout]() {
