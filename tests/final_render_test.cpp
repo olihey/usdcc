@@ -279,8 +279,8 @@ USDCC_TEST(final_render_output_names) {
         second = newJobFolderName(stem, "Settings");
     }
     CHECK(numbered(), "a second job in the same second gets -2: %s, %s", first.c_str(), second.c_str());
-    const std::string free = newJobFolderName("other", "Settings", [](const std::string& name) {
-        return name.find('-', name.size() - 3) == std::string::npos;  // only the plain name is taken
+    const std::string free = newJobFolderName("other", "Settings", [](const std::string& candidate) {
+        return candidate.find('-', candidate.size() - 3) == std::string::npos;  // only the plain name is taken
     });
     CHECK(free.size() > 2 && free.substr(free.size() - 2) == "-2", "a name that's taken: %s", free.c_str());
 }

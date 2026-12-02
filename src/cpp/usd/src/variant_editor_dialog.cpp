@@ -481,9 +481,9 @@ void VariantEditorDialog::updateButtons() {
 }
 
 void VariantEditorDialog::onOpinionClicked(QTreeWidgetItem* item, int column) {
-    const QVariant data = item->data(Name, Qt::UserRole);
-    if (!data.isValid() || data.toInt() >= int(m_rows.size())) return;
-    const Row row = m_rows[std::size_t(data.toInt())];
+    const QVariant itemData = item->data(Name, Qt::UserRole);
+    if (!itemData.isValid() || itemData.toInt() >= int(m_rows.size())) return;
+    const Row row = m_rows[std::size_t(itemData.toInt())];
     if (column == Remove && row.removable) {
         // Queued: removing rebuilds this tree, the clicked item included.
         QMetaObject::invokeMethod(

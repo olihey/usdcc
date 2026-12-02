@@ -188,7 +188,7 @@ void PhysicsMenu::rebuild() {
 
     // Makes a prim and selects it, as one undo step.
     auto select = [this, stage](const std::function<SdfPath()>& make) {
-        const UndoManager::SelectionScope selection(*m_undo, stage);
+        const UndoManager::SelectionScope keepSelection(*m_undo, stage);
         const SdfPath path = make();
         if (!path.IsEmpty()) m_stageManager->setSelectedPaths(stage, {path});
     };

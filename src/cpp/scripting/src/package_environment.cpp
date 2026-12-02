@@ -433,12 +433,12 @@ void PackageInstaller::findClash(int request, int acceptedIndex) {
     }
     const int other = m_accepted[acceptedIndex];
     compile({other, request}, toQString(m_work / "probe.lock"), [this, request, acceptedIndex, other](int code, const QString& pair) {
-        const PackageRequest& entry = m_requests[request];
+        const PackageRequest& requested = m_requests[request];
         if (code == 0) {
             findClash(request, acceptedIndex + 1);
         } else if (code == kUnsatisfiable) {
             const QString why = tr("It can't share packages with %1: %2").arg(qs(m_requests[other].name), describeFailure(pair));
-            m_plan.leftOut.push_back({entry.id, entry.name, entry.declared, why.toStdString()});
+            m_plan.leftOut.push_back({requested.id, requested.name, requested.declared, why.toStdString()});
             resolveNext();
         } else {
             fail(pair.trimmed());

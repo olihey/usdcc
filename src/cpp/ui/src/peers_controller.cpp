@@ -1043,26 +1043,26 @@ void PeersController::watchTransfer(Transfer* transfer, const QString& hash) {
     file.total = transfer->bytesTotal();
     Q_EMIT imageChanged(hash);
     connect(transfer, &Transfer::progress, this, [this, hash](qint64 done, qint64 total) {
-        ImageFile& file = m_images[hash];
-        if (file.state != ImageFile::State::Fetching) {
+        ImageFile& knownImage = m_images[hash];
+        if (knownImage.state != ImageFile::State::Fetching) {
             return;
         }
         // A step of 1% or more, so a large file doesn't redraw the chat for every piece.
         const qint64 step = std::max<qint64>(1, total / 100);
-        if (done / step == file.done / step && done != total) {
+        if (done / step == knownImage.done / step && done != total) {
             return;
         }
-        file.done = done;
-        file.total = total;
+        knownImage.done = done;
+        knownImage.total = total;
         Q_EMIT imageChanged(hash);
     });
     connect(transfer, &Transfer::failed, this, [this, hash](const QString& reason) {
-        ImageFile& file = m_images[hash];
-        if (file.state == ImageFile::State::Done) {
+        ImageFile& knownImage = m_images[hash];
+        if (knownImage.state == ImageFile::State::Done) {
             return;
         }
-        file.state = ImageFile::State::Failed;
-        file.error = reason;
+        knownImage.state = ImageFile::State::Failed;
+        knownImage.error = reason;
         Q_EMIT imageChanged(hash);
     });
 }

@@ -297,9 +297,9 @@ std::shared_ptr<const Check> Check::make(const CheckSettings& settings, std::str
     } else if (id == "kind_hierarchy") {
         check->m_check = [kinds = list(values, "kinds"), under = list(values, "under")](const UsdPrim& prim,
                                                                                        const Report& report) {
-            TfToken kind;
-            if (!UsdModelAPI(prim).GetKind(&kind) ||
-                std::find(kinds.begin(), kinds.end(), kind.GetString()) == kinds.end()) {
+            TfToken siteKind;
+            if (!UsdModelAPI(prim).GetKind(&siteKind) ||
+                std::find(kinds.begin(), kinds.end(), siteKind.GetString()) == kinds.end()) {
                 return;
             }
             const UsdPrim parent = prim.GetParent();
@@ -307,7 +307,7 @@ std::shared_ptr<const Check> Check::make(const CheckSettings& settings, std::str
             if (parent && !parent.IsPseudoRoot()) UsdModelAPI(parent).GetKind(&parentKind);
             const std::string found = !parent || parent.IsPseudoRoot() ? "/" : parentKind.GetString();
             if (std::find(under.begin(), under.end(), found) == under.end()) {
-                report(prim.GetPath(), "A " + kind.GetString() + " is under " +
+                report(prim.GetPath(), "A " + siteKind.GetString() + " is under " +
                                            (found == "/" ? "the root" : found.empty() ? "a prim of no kind" : "a " + found));
             }
         };

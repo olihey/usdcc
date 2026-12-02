@@ -378,7 +378,8 @@ const char* typeGroupLabel(TypeGroup group) {
 std::vector<SdfValueTypeName> canonicalValueTypes(bool includeArrays) {
     std::vector<SdfValueTypeName> types;
     for (const SdfValueTypeName& type : SdfSchema::GetInstance().GetAllTypes()) {
-        const std::string& name = type.GetAsToken().GetString();
+        // A copy: GetAsToken() returns a temporary.
+        const std::string name = type.GetAsToken().GetString();
         if (name.empty() || !std::islower(static_cast<unsigned char>(name[0]))) {
             continue;  // legacy alias such as "Vec3f" or "PointFloat"
         }

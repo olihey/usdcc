@@ -881,10 +881,10 @@ int main(int argc, char** argv) {
                          if (options.makeCurrent == usdcc::usd::StageOpener::Options::MakeCurrent::Everywhere) {
                              usdcc::usd::makeCurrentEverywhere(&stageManager, window.dockManager(), stage);
                              for (ads::CDockWidget* dock : window.dockManager()->dockWidgetsMap()) {
-                                 auto* viewport = qobject_cast<usdcc::usd::ViewportViewPanel*>(dock);
-                                 if (viewport && viewport->currentStage() == stage && !viewport->isClosed()) {
-                                     viewport->setAsCurrentTab();
-                                     window.dockManager()->setDockWidgetFocused(viewport);
+                                 auto* viewportPanel = qobject_cast<usdcc::usd::ViewportViewPanel*>(dock);
+                                 if (viewportPanel && viewportPanel->currentStage() == stage && !viewportPanel->isClosed()) {
+                                     viewportPanel->setAsCurrentTab();
+                                     window.dockManager()->setDockWidgetFocused(viewportPanel);
                                      break;
                                  }
                              }
@@ -1022,10 +1022,10 @@ int main(int argc, char** argv) {
             if (open.isEmpty() || open.compare(wanted, kPathCase) != 0) continue;
             usdcc::ui::ViewPanel* shown = nullptr;
             for (ads::CDockWidget* dockWidget : window.dockManager()->dockWidgetsMap()) {
-                auto* viewport = qobject_cast<usdcc::usd::ViewportViewPanel*>(dockWidget);
-                if (!viewport || viewport->currentStage() != stage) continue;
-                shown = viewport;
-                if (!viewport->isClosed()) break;  // one on screen first
+                auto* viewportPanel = qobject_cast<usdcc::usd::ViewportViewPanel*>(dockWidget);
+                if (!viewportPanel || viewportPanel->currentStage() != stage) continue;
+                shown = viewportPanel;
+                if (!viewportPanel->isClosed()) break;  // one on screen first
             }
             if (shown) {
                 if (shown->isClosed()) shown->toggleView(true);

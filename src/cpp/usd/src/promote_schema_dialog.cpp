@@ -91,8 +91,8 @@ std::vector<SchemaPropertyDef> PromoteSchemaDialog::chosen() const {
 }
 
 QString PromoteSchemaDialog::library() const {
-    const QString data = m_library->currentData().toString();
-    return data == QLatin1String(kNewLibrary) ? QString() : data;
+    const QString libraryPath = m_library->currentData().toString();
+    return libraryPath == QLatin1String(kNewLibrary) ? QString() : libraryPath;
 }
 
 QString PromoteSchemaDialog::apiName() const { return m_name->text().trimmed(); }

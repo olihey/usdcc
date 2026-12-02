@@ -80,16 +80,16 @@ OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr sta
     m_treeView->setItemDelegate(delegate);
     // Who else has a prim selected, on a shared stage (docs/SHARED_STAGE.md §8).
     delegate->setPeerMarks([this](const QModelIndex& index) {
-        const StageRefPtr& stage = currentStage();
-        if (!stage) return std::vector<QColor>();
-        const PXR_NS::UsdStage* usdStage = get_pointer(stage->usdStage());
+        const StageRefPtr& current = currentStage();
+        if (!current) return std::vector<QColor>();
+        const PXR_NS::UsdStage* usdStage = get_pointer(current->usdStage());
         auto& presence = usdcc::usd::share::PresenceHub::instance();
         if (presence.peers(usdStage).empty()) return std::vector<QColor>();
         return presence.colorsSelecting(usdStage, m_model->pathForIndex(m_proxy->mapToSource(index)));
     });
     connect(&usdcc::usd::share::PresenceHub::instance(), &usdcc::usd::share::PresenceHub::peersChanged, this,
-            [this](const PXR_NS::UsdStage* stage) {
-                if (currentStage() && get_pointer(currentStage()->usdStage()) == stage) m_treeView->viewport()->update();
+            [this](const PXR_NS::UsdStage* presenceStage) {
+                if (currentStage() && get_pointer(currentStage()->usdStage()) == presenceStage) m_treeView->viewport()->update();
             });
     usdcc::ui::scaled::iconSize(m_treeView, 16, 16);
     m_treeView->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -147,11 +147,11 @@ OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr sta
         m_dropNote->setVisible(!why.isEmpty());
     });
     connect(m_model, &UsdPrimTreeModel::dropRequested, this,
-            [this](const std::vector<PXR_NS::SdfPath>& paths, const PXR_NS::SdfPath& parent, int row) {
+            [this](const std::vector<PXR_NS::SdfPath>& paths, const PXR_NS::SdfPath& newParent, int row) {
                 const bool keepWorld = !(QApplication::keyboardModifiers() & Qt::AltModifier);
                 // Queued: it may ask a question, and it rebuilds the tree, from inside the view's drop.
                 QMetaObject::invokeMethod(
-                    this, [this, paths, parent, row, keepWorld]() { performDrop(paths, parent, row, keepWorld); }, Qt::QueuedConnection);
+                    this, [this, paths, newParent, row, keepWorld]() { performDrop(paths, newParent, row, keepWorld); }, Qt::QueuedConnection);
             });
     m_treeView->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_treeView, &QTreeView::customContextMenuRequested, this, &OutlinerViewPanel::showPrimMenu);

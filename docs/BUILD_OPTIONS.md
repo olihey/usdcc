@@ -275,7 +275,7 @@ target there has them without asking. Not given them:
 | Compiler | Flags |
 |---|---|
 | GCC, Clang | `-Wall -Wextra -Wshadow -Wnon-virtual-dtor -Woverloaded-virtual -Wimplicit-fallthrough -Wold-style-cast -Wformat=2 -Wno-missing-field-initializers` |
-| MSVC | `/W4 /w14265 /w14263 /w15038 /wd4244 /wd4267 /external:anglebrackets /external:W0` |
+| MSVC | `/W4 /w14265 /w14263 /w15038 /wd4244 /wd4267 /external:anglebrackets /external:W0`, and `_CRT_SECURE_NO_WARNINGS`: usdcc calls `getenv()`, `fopen()` and `sscanf()` as every platform has them, not MSVC's `_s` versions |
 
 - **Other people's headers don't report.** OpenUSD's, Python's, OpenColorIO's, OpenEXR's,
   mdns', ufbx's and Shiboken's include folders are `SYSTEM`; an imported target's (Qt, ADS,
@@ -288,19 +288,31 @@ target there has them without asking. Not given them:
   `size_t` give thousands), and their MSVC counterparts C4244 and C4267. Those are the next step,
   module by module.
 
-What the warnings found when they were turned on (macOS, Apple Clang), and how each kind was fixed:
+What the warnings found when they were turned on (Apple Clang first, then GCC 13 and MSVC in CI), and how each kind was fixed:
 
 | Kind | Found | Fix |
 |---|---|---|
 | A variable read uninitialized (`-Wsometimes-uninitialized`) | 1 | `portNativeType()` in `shade_connections.cpp` returned `nativeTypeOf(*property)` with `property` unset when the attribute was neither an input nor an output: now `nullptr`, so it returns an empty string |
 | `printf` formats with a literal `%` (`-Wformat=2`) | 8, in tests | `CHECK` messages such as `"90% safe"`, which printed garbage when they failed: `%%` |
-| `-Wshadow` | 45 | Renamed the inner name, within its scope only; no behaviour changes. The most were in `peers/room.cpp`, where a member's socket and a peer state map had the same names as the room's own |
+| `-Wshadow` | 45 (Clang), 72 more (GCC), 11 (MSVC's C4458, all also GCC's) | Renamed the inner name, within its scope only; no behaviour changes. The most were in `peers/room.cpp`, where a member's socket and a peer state map had the same names as the room's own. GCC also counts a lambda's parameter named as a local outside it (`stage` in `[this](StageRefPtr stage)`), and a local `data` in a `QWidget` subclass, which has a `data` member |
 | A hidden virtual (`-Woverloaded-virtual`) | 1 | The Script Editor's `restoreSessionState(state, warnings)` hid `DockPanel`'s virtual one; nothing called it through the base class. Now `restoreSessionTabs()`, with `sessionTabs()` |
 | Deprecated calls | 21 | `std::filesystem::u8path` (C++20) is `usdcc::core::utf8Path()` ([utf8_path.h](../src/cpp/core/include/usdcc/core/utf8_path.h)), which also replaces three private copies; Qt's `invalidateRowsFilter()` is `beginFilterChange()`/`endFilterChange()`; ADS's `CDockWidget(title)` in tests takes its manager |
 | Ignored `[[nodiscard]]` results | 23, in tests | `QFile::open()` in a test is now a `CHECK`; `QTest::qWaitFor()` that only waits is cast to `void` |
 | Unused variables, parameters, functions and lambda captures | 10 | Removed, or the parameter's name commented out |
 | Old-style casts, sign compares | 10 | `static_cast`; a `size_t` loop index |
+| GCC's `-Wattributes`, `-Wdangling-reference` | 3 | Two structs holding pybind11 objects are hidden, as pybind11's types are; a `const std::string&` to a temporary token's text is a copy |
+| MSVC only | 7 | A Latin-1 `§` in a UTF-8 header (C4828), a `bool` compared with `> 0` (C4804), `char(0xFF)` (C4310), `NOMINMAX` defined twice (C4005), `if constexpr` for a template's constant (C4127), and `/W0` instead of `/w` for ufbx (D9025) |
 
-Not fixed here: Apple's linker notes duplicate static libraries on some test programs' link lines
-and Velopack's prebuilt objects being built for a newer macOS. Neither is a compiler warning in
-usdcc's code.
+Not fixed here:
+
+- **C4297 in `usdcc_test_plugin` on Windows:** `usdcc_plugin_activate()` throws, and MSVC says
+  `/EHc` is on, though the top-level `CMakeLists.txt` swaps `/EHsc` for `/EHs` so that an
+  `extern "C"` function may throw. So the swap doesn't reach (at least) that target in the Visual
+  Studio build, and `usdcc_add_plugin()` only adds `/EHc-` when `CMAKE_CXX_FLAGS` still has `/EHsc`.
+  Needs a look on Windows.
+- Other people's code, seen through usdcc's: C4717 in OpenUSD's `weakPtrFacade.h`; GCC's
+  `#warning` about `<ext/hash_set>`, which OpenUSD's `tf/hashset.h` includes; GCC's
+  `-Warray-bounds` and `-Wmaybe-uninitialized` inside libstdc++'s `std::string` at `-O2`, which
+  are known false positives of GCC 12 and 13.
+- Apple's linker notes duplicate static libraries on some test programs' link lines, and
+  Velopack's prebuilt objects being built for a newer macOS.

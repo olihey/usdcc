@@ -545,22 +545,22 @@ bool showAssetLoginDialog(QWidget* parent, const QString& credential, const QStr
             return refuse(QObject::tr("The ids aws and aws:<profile> come from AWS's own files."));
         }
         const std::optional<usdcc::assets::Credential> stored = usdcc::assets::storedCredential(credentialId);
-        usdcc::assets::Credential credential;
+        usdcc::assets::Credential loginCredential;
         if (tokenMode->isChecked()) {
-            credential.token = secret->text().toStdString();
+            loginCredential.token = secret->text().toStdString();
             // The field starts empty: left so, what is saved stays.
-            if (credential.token.empty() && stored) credential.token = stored->token;
-            if (credential.token.empty()) return refuse(QObject::tr("The token is missing."));
+            if (loginCredential.token.empty() && stored) loginCredential.token = stored->token;
+            if (loginCredential.token.empty()) return refuse(QObject::tr("The token is missing."));
         } else {
-            credential.user = user->text().trimmed().toStdString();
-            credential.password = secret->text().toStdString();
-            if (credential.password.empty() && stored) credential.password = stored->password;
+            loginCredential.user = user->text().trimmed().toStdString();
+            loginCredential.password = secret->text().toStdString();
+            if (loginCredential.password.empty() && stored) loginCredential.password = stored->password;
             // Without a user it would be read back as a token.
-            if (credential.user.empty()) return refuse(QObject::tr("The user is missing."));
-            if (credential.password.empty()) return refuse(QObject::tr("The password is missing."));
+            if (loginCredential.user.empty()) return refuse(QObject::tr("The user is missing."));
+            if (loginCredential.password.empty()) return refuse(QObject::tr("The password is missing."));
         }
         std::string error;
-        if (!usdcc::assets::storeCredential(credentialId, credential, &error)) {
+        if (!usdcc::assets::storeCredential(credentialId, loginCredential, &error)) {
             return refuse(QObject::tr("It couldn't be saved: %1").arg(QString::fromStdString(error)));
         }
         // What servers answered without it is forgotten, so the next resolve asks again.

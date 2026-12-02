@@ -192,10 +192,10 @@ struct Simulation {
         // at Default().
         UsdGeomXformCache xforms(UsdTimeCode(0.0));
         auto worldPose = [&](const SdfPath& path) {
-            const GfTransform world(xforms.GetLocalToWorldTransform(stage->GetPrimAtPath(path)));
-            const GfVec3d p = world.GetTranslation() * m - origin;
+            const GfTransform worldTransform(xforms.GetLocalToWorldTransform(stage->GetPrimAtPath(path)));
+            const GfVec3d p = worldTransform.GetTranslation() * m - origin;
             return std::make_pair(JPH::RVec3(JPH::Real(p[0]), JPH::Real(p[1]), JPH::Real(p[2])),
-                                  toJolt(GfQuatf(world.GetRotation().GetQuat())));
+                                  toJolt(GfQuatf(worldTransform.GetRotation().GetQuat())));
         };
         if (!parsed.scenes.empty()) {
             const UsdPhysicsSceneDesc& scene = parsed.scenes.front();

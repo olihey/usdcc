@@ -661,7 +661,7 @@ void RenderQueueSidePanel::loadPreview(const QString& jobId, int frameIndex) {
     const QPoint which = m_aov->currentData().toPoint();  // (product, AOV); none: the first
     const AovSource source = aovSource(*job, frameIndex, which.x(), which.y());
     // A product's first AOV is its color; the others are data.
-    const bool data = which.y() > 0;
+    const bool dataRow = which.y() > 0;
     const int serial = ++m_loadSerial;
     if (source.file.isEmpty() || !QFileInfo::exists(source.file)) {
         const QString error = tr("Frame %1 isn't written yet").arg(QString::fromStdString(frameText(job->frames[static_cast<size_t>(frameIndex)])));
@@ -676,11 +676,11 @@ void RenderQueueSidePanel::loadPreview(const QString& jobId, int frameIndex) {
     const QString layer = source.layer;
     // Read on another thread (a large EXR takes a while); only the newest read is shown.
     QPointer<RenderQueueSidePanel> guard(this);
-    QThreadPool::globalInstance()->start([guard, serial, path, layer, data, jobId, frameIndex, label]() {
+    QThreadPool::globalInstance()->start([guard, serial, path, layer, dataRow, jobId, frameIndex, label]() {
         LoadedFrame frame = loadFrameFile(path, kPreviewMaxSide, layer);
         QMetaObject::invokeMethod(
             qApp,
-            [guard, serial, frame = std::move(frame), path, data, jobId, frameIndex, label]() {
+            [guard, serial, frame = std::move(frame), path, dataRow, jobId, frameIndex, label]() {
                 if (!guard || serial != guard->m_loadSerial) return;
                 guard->m_previewLabel->setText(label);
                 guard->m_previewLabel->setToolTip(QDir::toNativeSeparators(path));
@@ -691,7 +691,7 @@ void RenderQueueSidePanel::loadPreview(const QString& jobId, int frameIndex) {
                     Q_EMIT guard->frameFileShown(jobId, frameIndex, error);
                     return;
                 }
-                guard->showImage(data ? dataDisplayImage(frame) : displayImage(frame));
+                guard->showImage(dataRow ? dataDisplayImage(frame) : displayImage(frame));
                 Q_EMIT guard->frameFileShown(jobId, frameIndex, QString());
             },
             Qt::QueuedConnection);

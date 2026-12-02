@@ -30,7 +30,7 @@ struct LinearExrLayer {
 };
 
 // Several layers of one image size in one file (final renders' AOVs, docs/FINAL_RENDER.md
-// ง4.3). False, with `error` saying why, when it can't.
+// ยง4.3). False, with `error` saying why, when it can't.
 bool writeLinearExrLayers(const std::string& path, const std::vector<LinearExrLayer>& layers, int width, int height,
                           std::string* error = nullptr);
 
