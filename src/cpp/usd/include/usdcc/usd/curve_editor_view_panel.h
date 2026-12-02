@@ -121,6 +121,11 @@ public:
         std::vector<double> keys;
         QColor color;
         QTreeWidgetItem* item = nullptr;
+        // Read with `keys` (refresh(), refreshKeys()), so painting asks USD nothing: the
+        // attribute's path, its spline when one drives it, and its value at each key.
+        std::string path;
+        PXR_NS::TsSpline curve;
+        std::vector<double> values;
     };
     const std::vector<Curve>& curves() const { return m_curves; }
     int curveOf(const std::string& attributePath) const;
@@ -128,6 +133,8 @@ public:
     const std::vector<PXR_NS::UsdAttribute>& otherAttributes() const { return m_others; }
     // The value of a curve at `time`, as the stage reads it.
     double valueOf(int curve, double time) const;
+    // The same at one of its keys, as read with them.
+    double keyValue(int curve, double key) const;
 
     const std::set<std::pair<std::string, double>>& pickedKeys() const { return m_picked; }
     bool isPicked(int curve, double time) const;
@@ -176,16 +183,30 @@ private:
     void syncRuler();
     std::vector<PXR_NS::SdfPath> shownPrims() const;
     void showTreeMenu(const QPoint& position);
+    // A curve's keys, spline and values, from the stage.
+    void readKeys(Curve& curve) const;
+    // What a change means for the curves: nothing (it's outside them), their keys, or curves anew.
+    enum class Update { None, Keys, Curves };
+    Update updateFor(const StageChanges& changes) const;
 
     std::shared_ptr<UndoManager> m_undoManager;
     QTreeWidget* m_tree = nullptr;
     TimeRuler* m_ruler = nullptr;
     CurveView* m_view = nullptr;
     QLabel* m_summary = nullptr;
-    void refreshContent() override { refresh(); }
+    // What the shared debounce runs: the curves anew, or only the keys read again.
+    void refreshContent() override {
+        if (m_curvesPending) {
+            refresh();
+        } else {
+            refreshKeys();
+        }
+    }
+    bool m_curvesPending = false;  // the refresh makes the curves anew, not only reads the keys
     bool m_framed = false;
     std::vector<Curve> m_curves;
     std::vector<PXR_NS::UsdAttribute> m_others;
+    std::set<PXR_NS::SdfPath> m_shownAttributes;  // the tree's, curves and others
     std::set<std::pair<std::string, double>> m_picked;
     usdcc::core::Signal<StageRefPtr, std::vector<PXR_NS::SdfPath>>::Connection m_selectionConnection;
     usdcc::core::Signal<const StageChanges&>::Connection m_changedConnection;
