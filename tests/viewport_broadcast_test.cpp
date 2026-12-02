@@ -9,6 +9,7 @@
 #include "test_settings.h"
 #include "peers_test_support.h"
 
+#include "usdcc/core/log.h"
 #include "usdcc/peers/peers.h"
 #include "usdcc/tools/tool_set.h"
 #include "usdcc/ui/peers_controller.h"
@@ -41,7 +42,13 @@
 #include <QWebSocketServer>
 #include <QtEndian>
 
+#include <atomic>
+#include <functional>
 #include <memory>
+#include <mutex>
+#include <stdexcept>
+#include <string>
+#include <vector>
 
 using usdcc::broadcast::Broadcast;
 using usdcc::broadcast::BroadcastPanel;
@@ -90,7 +97,7 @@ struct Fixture {
     bool stopped = false;
     QString stoppedReason;
 
-    explicit Fixture(int stillAfterMs = 100) {
+    explicit Fixture(int stillAfterMs = 100, const std::function<void(Broadcast::Options&)>& adjust = {}) {
         QFile index(page.filePath(QStringLiteral("index.html")));
         CHECK(index.open(QIODevice::WriteOnly), "can't write the test page");
         index.write("<!doctype html><title>broadcast test page</title>");
@@ -103,6 +110,7 @@ struct Fixture {
         options.port = 0;
         options.pageDirectory = page.path();
         options.stillAfterMs = stillAfterMs;
+        if (adjust) adjust(options);
         broadcast = Broadcast::start(&peers, &source, options, &error);
         CHECK(broadcast, "the broadcast didn't start: %s", qPrintable(error));
         if (broadcast) {
@@ -876,4 +884,79 @@ USDCC_TEST(broadcast_video) {
     const auto stats = fixture.broadcast->stats();
     CHECK(stats.videoSent >= 3 && stats.keyFrames >= 2 && !stats.videoEncoder.isEmpty(), "stats: %d sent, %d key frames",
           stats.videoSent, stats.keyFrames);
+}
+
+namespace {
+
+// An encoder that throws, as a system encoder's wrapper might on a driver fault.
+class ThrowingEncoder : public usdcc::broadcast::VideoEncoder {
+public:
+    explicit ThrowingEncoder(std::atomic<int>* calls) : m_calls(calls) {}
+    QString name() const override { return QStringLiteral("Throwing"); }
+    std::optional<Frame> encode(const QImage&, qint64, bool) override {
+        ++*m_calls;
+        throw std::runtime_error("the encoder fell over");
+    }
+
+private:
+    std::atomic<int>* m_calls;
+};
+
+// What reaches the log while it is alive.
+struct LogCapture : usdcc::core::LogSink {
+    std::mutex mutex;
+    std::vector<usdcc::core::LogRecord> records;
+    void onRecord(const usdcc::core::LogRecord& record) override {
+        const std::lock_guard lock(mutex);
+        records.push_back(record);
+    }
+    bool has(const std::string& text) {
+        const std::lock_guard lock(mutex);
+        for (const auto& record : records) {
+            if (record.level == usdcc::core::LogLevel::Error && record.message.find(text) != std::string::npos) return true;
+        }
+        return false;
+    }
+};
+
+}  // namespace
+
+// An exception while encoding (core::runOnWorker): logged, not the end of the app; video
+// stops, back to JPEG, and the next picture still goes to everyone. On every platform: the
+// encoder is the test's own.
+USDCC_TEST(broadcast_encoder_that_throws) {
+    auto log = std::make_shared<LogCapture>();
+    usdcc::core::LogHub::instance().addSink(log, false);
+    std::atomic<int> calls = 0;
+    {
+        Fixture fixture(60, [&calls](Broadcast::Options& options) {
+            options.videoEncoder = [&calls](QString*) { return std::make_unique<ThrowingEncoder>(&calls); };
+        });
+        if (fixture.broadcast) {
+            RawMember anna, ben;
+            CHECK(anna.hello(*fixture.broadcast->room(), fixture.secret(), QStringLiteral("Anna")) &&
+                      ben.hello(*fixture.broadcast->room(), fixture.secret(), QStringLiteral("Ben")),
+                  "the watchers aren't let in");
+            CHECK(waitUntil([&] { return !pictures(anna).isEmpty() && !pictures(ben).isEmpty(); }), "no first pictures");
+
+            anna.sendText(QString::fromLatin1(Broadcast::kVideoChannel), QStringLiteral("want"));
+            CHECK(waitUntil([&] { return anna.find(QString::fromLatin1(Broadcast::kVideoChannel), "unavailable"); }, 5000),
+                  "Anna isn't told video stopped (the encoder ran %d times)", calls.load());
+            CHECK(calls >= 1, "the encoder never ran");
+            CHECK(log->has("Encoding a picture failed: the encoder fell over"), "the exception isn't logged");
+            CHECK(fixture.broadcast->videoWatchers().isEmpty(), "Anna is still on video");
+
+            // The next picture: JPEG for both, so encoding goes on after the exception.
+            const qsizetype annaBefore = pictures(anna).size(), benBefore = pictures(ben).size();
+            const int sentBefore = fixture.broadcast->stats().sent;
+            const int callsAtStop = calls;
+            fixture.source.paint(Qt::darkMagenta);
+            CHECK(waitUntil([&] { return pictures(anna).size() > annaBefore && pictures(ben).size() > benBefore; }, 5000),
+                  "no picture after the exception (Anna %lld, Ben %lld)", qlonglong(pictures(anna).size()),
+                  qlonglong(pictures(ben).size()));
+            CHECK(fixture.broadcast->stats().sent > sentBefore, "nothing encoded after the exception");
+            CHECK(calls == callsAtStop, "the failed encoder is used again (%d calls, then %d)", callsAtStop, calls.load());
+        }
+    }
+    usdcc::core::LogHub::instance().removeSink(log.get());
 }
