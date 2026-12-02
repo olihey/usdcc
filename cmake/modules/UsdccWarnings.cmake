@@ -37,12 +37,13 @@ else()
         # members that have a default on purpose (Finding{..., message} without its fixes).
         -Wno-missing-field-initializers)
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-        # GCC 12 and 13 report out-of-bounds copies and uninitialized reads inside libstdc++'s
-        # std::string and std::swap once they are inlined into usdcc's code, at -O2, where there
-        # are none: `std::string(dir) + "/name.usda"` is enough (GCC bugs 105329, 105651). Clang's
-        # -Wuninitialized and -Wsometimes-uninitialized, which have found real ones, stay on, and
-        # the Sanitize workflow's AddressSanitizer catches a read out of bounds.
-        list(APPEND USDCC_WARNING_FLAGS -Wno-array-bounds -Wno-maybe-uninitialized)
+        # GCC 12 and 13 report out-of-bounds copies, overflowing and overlapping writes and
+        # uninitialized reads inside libstdc++'s std::string and std::swap once they are inlined
+        # into usdcc's code, at -O2, where there are none: `std::string(dir) + "/name.usda"` is
+        # enough (GCC bugs 105329, 105651). Which of them fires differs between x64 and ARM64.
+        # Clang's -Wuninitialized and -Wsometimes-uninitialized, which have found real ones, stay
+        # on, and the Sanitize workflow's AddressSanitizer catches a read or write out of bounds.
+        list(APPEND USDCC_WARNING_FLAGS -Wno-array-bounds -Wno-stringop-overflow -Wno-restrict -Wno-maybe-uninitialized)
     endif()
     set(_usdcc_warnings_as_errors -Werror)
 endif()
