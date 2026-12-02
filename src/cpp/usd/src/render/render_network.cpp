@@ -1107,7 +1107,7 @@ void RenderNetwork::finishNodeTask(const std::map<std::string, FloatImage>& imag
             QString listError;
             const std::optional<TransferManifest> manifest = why.isEmpty() ? TransferManifest::fromDirectory(folder, &listError) : std::nullopt;
             Transfer* transfer = manifest ? Transfer::send(l->room, QString::fromLatin1(kFilesChannel), to, *manifest, {}, this, &listError) : nullptr;
-            if (transfer) {
+            if (manifest && transfer) {
                 l->jobs->send(QStringLiteral("result"), QJsonObject{{"job", job}, {"index", index}, {"hash", manifest->hash()}}, {}, to);
                 const auto removeFolder = [folder]() { QDir(folder).removeRecursively(); };
                 connect(transfer, &Transfer::finished, this, removeFolder);

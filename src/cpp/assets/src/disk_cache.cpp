@@ -209,7 +209,7 @@ void DiskCache::setSharedRoot(const fs::path& root) {
         configLimit = sharedCache()->m_configLimit;
     }
     // Leaked on purpose when replaced: a thread may be in the old one's ensure().
-    sharedCache().release();
+    sharedCache().release();  // NOLINT(bugprone-unused-return-value): leaked on purpose, as above
     sharedCache() = std::make_unique<DiskCache>(root);
     sharedCache()->m_limit = limit;
     sharedCache()->m_configLimit = configLimit;

@@ -23,6 +23,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cmath>
 
 namespace usdcc::render {
 
@@ -74,7 +75,7 @@ public:
         bar.progress = fraction < 0 ? 0 : int(fraction * 1000.0);
         if (fraction < 0) bar.maximum = 0;  // busy, how far not known
         bar.textVisible = fraction >= 0;
-        bar.text = fraction >= 0 ? QStringLiteral("%1%").arg(int(fraction * 100.0 + 0.5)) : QString();
+        bar.text = fraction >= 0 ? QStringLiteral("%1%").arg(std::lround(fraction * 100.0)) : QString();
         bar.state = option.state | QStyle::State_Horizontal;
         bar.palette = option.palette;
         QApplication::style()->drawControl(QStyle::CE_ProgressBar, &bar, painter, item.widget);

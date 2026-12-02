@@ -143,7 +143,7 @@ void CodeEditor::keyPressEvent(QKeyEvent* event) {
         toggleComment();
         return;
     }
-    QPlainTextEdit::keyPressEvent(event);
+    usdcc::ui::TextView::keyPressEvent(event);
 }
 
 }  // namespace usdcc::scripting

@@ -356,8 +356,9 @@ void VariantEditorDialog::refresh() {
     }
     m_entries = variant_actions::variantsOf(m_stage, prim, m_set);
     // The variant being edited went away (an undo).
-    if (m_stage->isEditingVariantSet(m_prim, m_set)) {
-        const std::string edited = m_stage->variantEdit()->variant;
+    const std::optional<VariantEdit>& edit = m_stage->variantEdit();
+    if (edit && m_stage->isEditingVariantSet(m_prim, m_set)) {
+        const std::string edited = edit->variant;
         const bool exists = std::any_of(m_entries.begin(), m_entries.end(),
                                         [&](const variant_actions::VariantEntry& e) { return e.name == edited; });
         if (!exists) {
@@ -373,7 +374,7 @@ void VariantEditorDialog::refresh() {
     const bool editingHere = m_stage->isEditingVariantSet(m_prim, m_set);
     for (const variant_actions::VariantEntry& entry : m_entries) {
         QString text = qs(entry.name);
-        if (editingHere && m_stage->variantEdit()->variant == entry.name) {
+        if (editingHere && edit && edit->variant == entry.name) {
             text += tr("  (editing)");
         } else if (entry.name == selection) {
             text += tr("  (selected)");
@@ -468,7 +469,7 @@ void VariantEditorDialog::updateButtons() {
 
     const std::optional<VariantEdit>& edit = m_stage->variantEdit();
     const bool mine = m_stage->isEditingVariantSet(m_prim, m_set);
-    const bool exits = mine && entry && edit->variant == entry->name;
+    const bool exits = mine && entry && edit && edit->variant == entry->name;
     m_edit->setText(exits ? tr("Exit Variant") : tr("Edit Variant"));
     m_edit->setEnabled(entry && (mine || !edit) && (mine || editable));
     if (edit && !mine) {
@@ -497,7 +498,7 @@ void VariantEditorDialog::toggleEdit() {
     const variant_actions::VariantEntry* entry = currentEntry();
     if (!entry) return;
     const std::optional<VariantEdit>& edit = m_stage->variantEdit();
-    if (m_stage->isEditingVariantSet(m_prim, m_set) && edit->variant == entry->name) {
+    if (m_stage->isEditingVariantSet(m_prim, m_set) && edit && edit->variant == entry->name) {
         m_stage->exitVariantEdit();
     } else {
         m_stage->enterVariantEdit(m_prim, m_set, entry->name);

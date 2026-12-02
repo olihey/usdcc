@@ -189,9 +189,10 @@ RuleSettings Profile::combine(const Rule& rule, bool own) const {
     for (const std::string& keyword : rule.keywords) {
         const auto it = rules.find("keyword:" + keyword);
         if (it == rules.end()) continue;
-        if (it->second.enabled) keywords.enabled = keywords.enabled.value_or(true) && *it->second.enabled;
-        if (it->second.severity) keywords.severity = std::min(keywords.severity.value_or(Severity::Info), *it->second.severity);
-        keywords.parameters.insert(it->second.parameters.begin(), it->second.parameters.end());
+        const RuleSettings& settings = it->second;
+        if (settings.enabled) keywords.enabled = keywords.enabled.value_or(true) && *settings.enabled;
+        if (settings.severity) keywords.severity = std::min(keywords.severity.value_or(Severity::Info), *settings.severity);
+        keywords.parameters.insert(settings.parameters.begin(), settings.parameters.end());
     }
     fill(result, keywords);
     use("*");

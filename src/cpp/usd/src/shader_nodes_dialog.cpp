@@ -130,7 +130,7 @@ void ShaderNodesDialog::applySearch(const QString& text) {
 void ShaderNodesDialog::showDetails() {
     const QTreeWidgetItem* item = m_tree->currentItem();
     const QString identifier = item ? item->data(0, kIdentifierRole).toString() : QString();
-    if (identifier.isEmpty()) {
+    if (!item || identifier.isEmpty()) {
         m_details->clear();
         return;
     }

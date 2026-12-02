@@ -49,7 +49,7 @@ void ToastLogSink::onRecord(const core::LogRecord& record) {
     const std::optional<core::ToastRequest> request = requestFor(record);
     if (!request || !m_toasts) return;
     QList<ToastAction> actions;
-    if (m_showLog && (*request->kind == ToastKind::Warning || *request->kind == ToastKind::Error)) {
+    if (m_showLog && (request->kind == ToastKind::Warning || request->kind == ToastKind::Error)) {
         actions.append({QCoreApplication::translate("usdcc::ui::ToastLogSink", "Show Log"), m_showLog});
     }
     // Any thread, hub lock held: post() only queues it for the UI thread.

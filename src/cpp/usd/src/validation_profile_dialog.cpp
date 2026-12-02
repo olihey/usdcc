@@ -395,8 +395,8 @@ void ValidationProfileDialog::showRule(const Rule& rule) {
     const RuleSettings inherited = m_profile.inheritedBy(rule);
     severity->addItem(inherited.severity ? tr("Default (%1)").arg(severityLabel(*inherited.severity)) : tr("The rule's own"));
     for (const Severity each : {Severity::Error, Severity::Warning, Severity::Info}) severity->addItem(severityLabel(each));
-    if (const auto own = m_profile.rules.find(name); own != m_profile.rules.end() && own->second.severity) {
-        severity->setCurrentIndex(int(*own->second.severity) + 1);
+    if (const auto own = m_profile.rules.find(name); own != m_profile.rules.end()) {
+        if (const auto& chosen = own->second.severity) severity->setCurrentIndex(int(*chosen) + 1);
     }
     connect(severity, &QComboBox::activated, this, [this, name, settle](int index) {
         if (index == 0) {

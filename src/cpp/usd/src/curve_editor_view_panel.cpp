@@ -1020,7 +1020,8 @@ bool CurveEditorViewPanel::convertToCurve(const std::string& attribute) {
     if (!attribute.empty()) {
         attributes.push_back(stage->usdStage()->GetAttributeAtPath(SdfPath(attribute)));
     } else {
-        for (const auto& [path, time] : m_picked) {
+        for (const auto& picked : m_picked) {
+            const std::string& path = picked.first;
             const int curve = curveOf(path);
             if (curve >= 0 && !m_curves[curve].spline &&
                 std::none_of(attributes.begin(), attributes.end(),

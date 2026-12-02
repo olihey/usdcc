@@ -1902,7 +1902,8 @@ std::vector<QWidget*> PropertySheet::tabStops(QWidget* including) const {
     };
     std::vector<Stop> stops;
     for (QWidget* widget : m_content->findChildren<QWidget*>()) {
-        if (widget != including && !isTabStop(widget)) continue;
+        const bool included = including && widget == including;
+        if (!included && !isTabStop(widget)) continue;
         // Not in a collapsed section, a closed matrix grid or a row a search hides.
         if (!widget->isVisibleTo(m_content)) continue;
         const QPoint topLeft = widget->mapTo(m_content, QPoint(0, 0));

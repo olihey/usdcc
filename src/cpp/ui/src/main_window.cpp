@@ -510,6 +510,7 @@ QRect fitOnScreens(const QRect& rect, const QList<QRect>& screens) {
             }
         }
     }
+    // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): screens isn't empty, so one of the loops set best.
     QRect fitted(rect.topLeft(), rect.size().boundedTo(best->size()));
     fitted.moveLeft(std::clamp(fitted.left(), best->left(), best->right() - fitted.width() + 1));
     fitted.moveTop(std::clamp(fitted.top(), best->top(), best->bottom() - fitted.height() + 1));

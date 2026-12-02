@@ -1,7 +1,7 @@
 # clang-tidy
 
-*Status: step 1 built (the config and `tools/tidy.py`, §2). Steps 2 and 3 are a plan
-(§4). Part of [STABILITY.md](STABILITY.md) §5. Last updated: 2026-12-02.*
+*Status: steps 1 and 2 built (the config, `tools/tidy.py` and ten checks, §2 and §4).
+Step 3, CI, is a plan. Part of [STABILITY.md](STABILITY.md) §5. Last updated: 2026-12-02.*
 
 ## 1. The idea
 
@@ -69,20 +69,30 @@ sharedCache().release();  // NOLINT(bugprone-unused-return-value): leaked on pur
 
 1. **The config and the runner** (built). `bugprone-use-after-move` and
    `bugprone-dangling-handle`, the two [STABILITY.md](STABILITY.md) §5 names: no
-   findings in `src/` or `tests/`.
-2. **Bug checks with few findings**, one or two pull requests: fix the bugs, keep the
-   rest with a `NOLINT` and a reason, then add each check. From the survey of `src/`:
+   findings in `src/` or `tests/`. `--all` takes 2½ minutes on 18 cores with these two;
+   about 6 with step 2's checks, the analyzer's most of the difference.
+2. **Bug checks with few findings** (built). Their findings in `src/` and `tests/`, and
+   what became of them:
 
-   | Check | Findings |
-   |---|---|
-   | `bugprone-unchecked-optional-access` | 43 (7 in `app_updates.cpp`) |
-   | `bugprone-empty-catch` | 7 |
-   | `clang-analyzer-core.CallAndMessage` (null object, uninitialized argument) | 7 |
-   | `bugprone-integer-division` | 6 |
-   | `bugprone-incorrect-roundings` | 6 |
-   | `bugprone-misplaced-widening-cast` | 2 |
-   | `bugprone-parent-virtual-call` | 1 (`code_editor.cpp` skips `TextView::keyPressEvent`) |
-   | `bugprone-signed-char-misuse`, `bugprone-unused-return-value` | 1 each |
+   | Check | Findings | |
+   |---|---|---|
+   | `bugprone-unchecked-optional-access` | 51 in `src/` | none could be empty: most were one `optional` read twice (through `->`, or a second call) and now bind it once; 13 `NOLINT`s where another function guarantees it |
+   | `clang-analyzer-core.CallAndMessage` | 7 | the analyzer not knowing `QString()` is empty or a list isn't; rewritten, 2 `NOLINT`s |
+   | `bugprone-integer-division` | 10 | all meant: half a screen (now `/ 2.0`) and rows of a grid (now an `int` of their own) |
+   | `bugprone-incorrect-roundings` | 6 | `x + 0.5` on values never negative; now `std::lround` |
+   | `bugprone-misplaced-widening-cast` | 2 | widened before multiplying |
+   | `bugprone-unused-return-value` | 2 | the test server didn't check `bind()`, and fails loudly now; 1 `NOLINT` (a leak on purpose) |
+   | `bugprone-parent-virtual-call` | 1 | `CodeEditor` skipped `TextView::keyPressEvent`; harmless while its auto-indent is off, fixed |
+   | `bugprone-signed-char-misuse` | 1 | ASCII quotes, 1 `NOLINT` |
+
+   In `tests/`, `bugprone-unchecked-optional-access` had 97 more and is off there
+   (`tests/.clang-tidy`): a test `CHECK`s an optional and then uses it, and `CHECK`
+   carries on after a failure, so an empty one crashes the test, which the harness
+   reports as that test's failure.
+
+   Left out: `bugprone-empty-catch`. Its 7 findings swallow errors on purpose (an update
+   check that mustn't stop the app starting, logging inside `std::terminate`), most
+   with a comment saying so, and it would only ask for a `NOLINT` beside each.
 
 3. **CI**: a step in build.yml's linux job, `tools/tidy.py` on the pull request's
    files, not a required check at first (as the Sanitize workflow started).

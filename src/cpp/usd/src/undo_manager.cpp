@@ -417,7 +417,7 @@ public:
     }
 
     bool fold() const { return m_fold; }
-    const SelectionChange& change() const { return *m_selection; }
+    const SelectionChange& change() const { return *m_selection; }  // NOLINT(bugprone-unchecked-optional-access): the constructor sets it
 
     // The changes of one gesture are one step: a drag over rows, a held arrow key.
     bool mergeWith(const QUndoCommand* other) override {
@@ -427,11 +427,12 @@ public:
         const bool soon =
             next->m_mergeInterval > 0 && next->m_time - m_time <= std::chrono::milliseconds(next->m_mergeInterval);
         if (!next->m_fold && !soon) return false;
-        m_selection->after = next->m_selection->after;
+        SelectionChange& mine = *m_selection;  // NOLINT(bugprone-unchecked-optional-access): the constructor sets it
+        mine.after = next->change().after;
         m_time = next->m_time;
         setText(next->text());
         // Back where it began: QUndoStack drops the step.
-        if (m_selection->before == m_selection->after) setObsolete(true);
+        if (mine.before == mine.after) setObsolete(true);
         return true;
     }
 

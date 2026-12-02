@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <fstream>
 #include <sstream>
 #include <system_error>
@@ -385,7 +386,7 @@ EndpointTest testEndpoint(const Endpoint& endpoint, Cancel& cancel) {
     switch (test.status) {
     case Status::Ok:
     case Status::NotModified:
-        test.summary = id + ": answered in " + std::to_string(static_cast<long long>(test.milliseconds + 0.5)) +
+        test.summary = id + ": answered in " + std::to_string(std::llround(test.milliseconds)) +
                        " ms" +
                        (transport->canList() ? ", " + std::to_string(test.entries) +
                                                    (test.entries == 1 ? " entry" : " entries")

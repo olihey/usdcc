@@ -244,7 +244,7 @@ void Stage::exitVariantEdit() {
 }
 
 void Stage::leaveVariantEdit(bool resetTarget) {
-    const VariantEdit edit = *m_variantEdit;
+    const VariantEdit edit = *m_variantEdit;  // NOLINT(bugprone-unchecked-optional-access): both callers check m_variantEdit
     const PXR_NS::SdfLayerHandle layer = m_variantEditLayer;
     m_variantEdit.reset();
     m_variantEditLayer = {};

@@ -14,6 +14,7 @@
 #include <QPainterPath>
 
 #include <algorithm>
+#include <cmath>
 
 using QtNodes::NodeId;
 using QtNodes::PortIndex;
@@ -120,7 +121,7 @@ int ShaderNodeGeometry::widthFor(const ShadeGraphNode& node) {
     for (const ShadeGraphRow& row : node.rows) {
         width = std::max(width, text.horizontalAdvance(rowText(node, row)) + 2.0 * kTextInset + (row.kind == ShadeGraphRow::Kind::Page ? 14.0 : 0.0));
     }
-    return static_cast<int>(width + 0.5);
+    return static_cast<int>(std::lround(width));
 }
 
 ShadeNodeBox ShaderNodeGeometry::boxFor(const ShadeGraphNode& node, int width) {

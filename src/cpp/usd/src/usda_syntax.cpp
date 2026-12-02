@@ -63,6 +63,7 @@ template <typename C, typename SpanFn>
 void scan(const Line<C>& line, State* state, bool withSpans, SpanFn span) {
     int i = 0;
     if (*state != Outside) {
+        // NOLINTNEXTLINE(bugprone-signed-char-misuse): two ASCII characters, never negative.
         const int quote = *state == InTripleDouble ? '"' : '\'';
         const int end = stringEnd(line, 0, quote, true);
         span(0, end < 0 ? line.size : end, Token::String);

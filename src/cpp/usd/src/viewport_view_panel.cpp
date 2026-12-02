@@ -826,6 +826,7 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
     });
     connect(m_viewport, &HydraViewportWindow::cameraChanged, this, [this]() {
         if (activeViewport() == this) activeViewportChanged()();
+        // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): `this` is never null; the analyzer misreads `activeViewport() == this`.
         runPendingFit();  // a resize: it may have a size now
     });
     connect(m_viewport, &HydraViewportWindow::firstFrameRendered, this, [this]() { runPendingFit(); });
@@ -1035,7 +1036,7 @@ bool ViewportViewPanel::copyViewToCamera() {
     const PXR_NS::UsdTimeCode time = stage->timeCode();
     const std::optional<PXR_NS::GfCamera> camera = stageCameraAt(prim, time);
     std::string problem = camera ? whyNotSetCamera(prim) : std::string("It's no longer on the stage.");
-    if (problem.empty()) {
+    if (camera && problem.empty()) {
         const PXR_NS::GfCamera wanted = viewAsCamera(*camera);
         const auto edit = [&]() {
             problem = setCameraFromView(prim, wanted, time);
@@ -2008,11 +2009,11 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
                                std::pair{1080, 1080}}) {
         addResolution(QStringLiteral("%1 %2 %3").arg(w).arg(QChar(0x00D7)).arg(h), resolutionName({w, h}));
     }
-    if (const StageRefPtr stage = currentStage();
-        stage && renderSettingsResolution(PXR_NS::UsdStagePtr(stage->usdStage()))) {
-        const Resolution fromSettings = *renderSettingsResolution(PXR_NS::UsdStagePtr(stage->usdStage()));
-        addResolution(tr("Render Settings (%1 %2 %3)").arg(fromSettings.width).arg(QChar(0x00D7)).arg(fromSettings.height),
-                      kRenderSettingsResolution);
+    if (const StageRefPtr stage = currentStage()) {
+        if (const auto fromSettings = renderSettingsResolution(PXR_NS::UsdStagePtr(stage->usdStage()))) {
+            addResolution(tr("Render Settings (%1 %2 %3)").arg(fromSettings->width).arg(QChar(0x00D7)).arg(fromSettings->height),
+                          kRenderSettingsResolution);
+        }
     }
     {
         const std::optional<Resolution> custom = parseResolution(shown.resolution);

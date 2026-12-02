@@ -431,7 +431,7 @@ RenderDisplay RenderDisplayOverrides::applyTo(RenderDisplay base) const {
     if (shading) base.shading = *shading;
     if (complexity) base.complexity = *complexity;
     for (const DisplaySwitch& s : kDisplaySwitches) {
-        if (this->*s.override) base.*s.field = *(this->*s.override);
+        if (const auto& value = this->*s.override) base.*s.field = *value;
     }
     if (colorView) base.colorView = *colorView;
     if (purposes) {

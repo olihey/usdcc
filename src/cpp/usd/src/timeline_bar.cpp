@@ -383,14 +383,14 @@ void TimelineBar::addActions(QWidget* window) {
 
 void TimelineBar::refreshSimulation() {
     physics::PhysicsSession* session = m_stage ? m_stage->physicsIfStarted() : nullptr;
-    m_ruler->setCachedRange(session ? session->cachedRange() : std::nullopt, session && session->isStale());
+    const std::optional<TimeRange> cached = session ? session->cachedRange() : std::nullopt;
+    m_ruler->setCachedRange(cached, session && session->isStale());
     QString tip = tr("Simulate: playing solves the stage's physics, frame by frame");
-    if (session && session->cachedRange()) {
-        const TimeRange cached = *session->cachedRange();
+    if (session && cached) {
         const QString cachedText = session->isStale()
                                        ? tr("Frames %1 to %2 cached; the stage has changed since: Play solves anew")
                                        : tr("Frames %1 to %2 cached");
-        tip += QStringLiteral("\n") + cachedText.arg(formatFrame(cached.start), formatFrame(cached.end));
+        tip += QStringLiteral("\n") + cachedText.arg(formatFrame(cached->start), formatFrame(cached->end));
     }
     m_simulate->setToolTip(tip);
 }

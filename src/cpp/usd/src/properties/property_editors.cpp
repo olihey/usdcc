@@ -332,7 +332,7 @@ public:
                 auto* field = new NumberField(m_grid);
                 configureNumber(field, info, 3);
                 grid->addWidget(field, r, c);
-                const size_t index = static_cast<size_t>(r * n + c);
+                const size_t index = static_cast<size_t>(r) * n + c;
                 m_fields.push_back(field);
                 connect(field, &NumberField::editStarted, this, &PropertyEditor::editStarted);
                 connect(field, &NumberField::editFinished, this, &PropertyEditor::editFinished);
@@ -370,7 +370,7 @@ private:
         bool identity = true;
         for (int r = 0; r < n; ++r)
             for (int c = 0; c < n; ++c)
-                identity = identity && m_numbers[static_cast<size_t>(r * n + c)] == (r == c ? 1.0 : 0.0);
+                identity = identity && m_numbers[static_cast<size_t>(r) * n + c] == (r == c ? 1.0 : 0.0);
         QString text;
         if (identity) {
             text = tr("Identity");
