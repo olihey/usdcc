@@ -23,7 +23,7 @@
 
 #include <QApplication>
 #include <QDir>
-#include <QEventLoop>
+#include <QEvent>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -32,7 +32,6 @@
 #include <QProgressDialog>
 #include <QPushButton>
 #include <QSet>
-#include <QThread>
 
 #include <memory>
 
@@ -49,17 +48,30 @@ QString listed(const QStringList& items) {
     return QObject::tr("%1 and %2").arg(items.mid(0, items.size() - 1).join(QStringLiteral(", ")), items.last());
 }
 
-// Runs `work` on a thread of its own while the event loop goes on, so the window
-// keeps drawing (behind a modal progress dialog that takes the input).
-template <typename Work>
-void runOffThread(Work work) {
-    QEventLoop loop;
-    QThread* thread = QThread::create(std::move(work));
-    QObject::connect(thread, &QThread::finished, &loop, &QEventLoop::quit);
-    thread->start();
-    loop.exec(QEventLoop::ExcludeUserInputEvents);
-    thread->wait();
-    delete thread;
+// A stage of the session, opened on the worker.
+struct Opened {
+    PXR_NS::UsdStageRefPtr stage;
+    std::vector<std::string> errors;
+};
+
+Opened openStage(const QJsonObject& state) {
+    Opened opened;
+    // What opening throws (a file format's or a resolver's code) is a stage that couldn't
+    // be opened, as in StageOpener.
+    try {
+        opened.stage = usdcc::usd::session_stages::open(state, &opened.errors);
+    } catch (const std::exception& e) {
+        USDCC_LOG_ERROR("usdcc.session", "Opening {} threw an exception: {}",
+                        state.value(QStringLiteral("file")).toString().toStdString(), e.what());
+        opened.errors.push_back(e.what());
+        opened.stage.Reset();
+    }
+    return opened;
+}
+
+QString stageLabel(const QJsonObject& state) {
+    const QString file = state.value(QStringLiteral("file")).toString();
+    return file.isEmpty() ? QObject::tr("a stage in memory") : fileName(file);
 }
 }  // namespace
 
@@ -83,6 +95,7 @@ bool SessionController::loadsLastSessionAtStart() {
 SessionController::SessionController(const Context& context, const QString& folder, QObject* parent)
     : QObject(parent), m_context(context), m_store(folder) {
     QWidget* window = m_context.window;
+    if (window) window->installEventFilter(this);
     m_prompts.saveDespite = [window](const QString& message) {
         QMessageBox box(QMessageBox::Warning, tr("Save Session"), message, QMessageBox::Cancel, window);
         QPushButton* save = box.addButton(tr("Save Session Anyway"), QMessageBox::AcceptRole);
@@ -220,6 +233,11 @@ QString SessionController::saveWarning() const {
 }
 
 bool SessionController::save(const QString& name, const QImage& preview, bool ask, QString* error) {
+    if (m_loading) {
+        // What the app has is about to be replaced.
+        if (error) *error = tr("A session is loading.");
+        return false;
+    }
     m_warnings.clear();
     if (name.trimmed().isEmpty()) {
         if (error) *error = tr("A session needs a name.");
@@ -358,6 +376,43 @@ void SessionController::applyPluginData(const QJsonObject& data) {
                                "')");
 }
 
+// A load from its first question to its end. In the background, the stages open on a
+// worker while the window takes no input; nothing in the app changes until they're all
+// open, so that Cancel leaves it as it was.
+struct SessionController::Loading {
+    QJsonObject session;
+    LoadOptions options;
+    LoadDone done;
+    bool background = false;
+    QJsonArray stageStates;
+    std::vector<PXR_NS::UsdStageRefPtr> opened;  // by the session's order; null: couldn't be opened
+    qsizetype next = 0;                          // the stage opening, or to open next
+    bool cancelled = false;
+    bool closeWindow = false;  // closed meanwhile: closed again once the load has stopped
+    usdcc::core::Latest::Ticket ticket;
+    QPointer<QWidget> blocked;  // the window, off meanwhile
+    QPointer<QProgressDialog> progress;
+
+    ~Loading() {
+        if (progress) progress->deleteLater();
+        if (blocked) blocked->setEnabled(true);
+    }
+};
+
+SessionController::~SessionController() = default;
+
+bool SessionController::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() == QEvent::Close && watched == m_context.window && m_loading && m_loading->background) {
+        // Quitting waits for the stage being opened; the window closes once the load has
+        // stopped, asking then what closing asks.
+        event->ignore();
+        m_loading->closeWindow = true;
+        cancelLoad();
+        return true;
+    }
+    return QObject::eventFilter(watched, event);
+}
+
 SessionController::LoadResult SessionController::load(const QString& nameOrPath, const LoadOptions& options,
                                                       QString* error) {
     std::optional<QJsonObject> session = m_store.read(nameOrPath, error);
@@ -368,13 +423,52 @@ SessionController::LoadResult SessionController::load(const QString& nameOrPath,
 }
 
 SessionController::LoadResult SessionController::load(QJsonObject session, const LoadOptions& options, QString* error) {
-    m_warnings.clear();
-    if (const QString why = usdcc::ui::session::problem(session); !why.isEmpty()) {
+    LoadResult result = LoadResult::Failed;
+    run(std::move(session), options, false, [&result, error](LoadResult ended, const QString& why) {
+        result = ended;
         if (error) *error = why;
-        return LoadResult::Failed;
+    });
+    return result;
+}
+
+void SessionController::startLoad(const QString& nameOrPath, const LoadOptions& options, LoadDone done) {
+    QString error;
+    std::optional<QJsonObject> session = m_store.read(nameOrPath, &error);
+    if (!session) {
+        if (done) done(LoadResult::Failed, error);
+        return;
     }
+    LoadOptions withSource = options;
+    if (withSource.source.isEmpty()) withSource.source = nameOrPath;
+    startLoad(*session, withSource, std::move(done));
+}
+
+void SessionController::startLoad(QJsonObject session, const LoadOptions& options, LoadDone done) {
+    run(std::move(session), options, true, std::move(done));
+}
+
+void SessionController::cancelLoad() {
+    if (!m_loading || m_loading->cancelled) return;
+    m_loading->cancelled = true;
+    USDCC_LOG_INFO("usdcc.session", "Cancelling the load of the session \"{}\"",
+                   usdcc::ui::session::name(m_loading->session).toStdString());
+    if (QProgressDialog* progress = m_loading->progress) {
+        const qsizetype i = m_loading->next;
+        if (i < m_loading->stageStates.size()) {
+            progress->setLabelText(tr("Cancelling, once %1 is open...").arg(stageLabel(m_loading->stageStates.at(i).toObject())));
+        }
+        if (auto* button = progress->findChild<QPushButton*>()) button->setEnabled(false);
+    }
+}
+
+void SessionController::run(QJsonObject session, const LoadOptions& options, bool background, LoadDone done) {
+    if (!done) done = [](LoadResult, const QString&) {};
+    const auto fail = [&done](const QString& why) { done(LoadResult::Failed, why); };
+    if (m_loading) return fail(tr("A session is loading already."));
+    m_warnings.clear();
+    if (const QString why = usdcc::ui::session::problem(session); !why.isEmpty()) return fail(why);
     const QString name = usdcc::ui::session::name(session);
-    usdcc::usd::StageManager& stageManager = *m_context.stageManager;
+    QString error;
 
     // 1. Plugins (§4.3).
     const PluginDifference plugins = pluginDifference(session);
@@ -385,29 +479,23 @@ SessionController::LoadResult SessionController::load(QJsonObject session, const
         for (const QString& missing : plugins.missing) lines << tr("%1 isn't installed here.").arg(missing);
         const QString message = tr("\"%1\" was saved with other plugins, which takes a restart:\n\n%2")
                                     .arg(name, lines.join(QLatin1Char('\n')));
-        if (!options.interactive) {
-            if (error) *error = message;
-            return LoadResult::Failed;
-        }
+        if (!options.interactive) return fail(message);
         const auto answer = m_prompts.plugins ? m_prompts.plugins(message) : Prompts::PluginAnswer::Cancel;
-        if (answer == Prompts::PluginAnswer::Cancel) return LoadResult::Cancelled;
+        if (answer == Prompts::PluginAnswer::Cancel) return done(LoadResult::Cancelled, {});
         if (answer == Prompts::PluginAnswer::RestartAndLoad) {
-            if (!m_context.restart || !m_context.plugins) {
-                if (error) *error = tr("The app can't restart itself here.");
-                return LoadResult::Failed;
-            }
+            if (!m_context.restart || !m_context.plugins) return fail(tr("The app can't restart itself here."));
             QString source = options.source;
             if (source.isEmpty()) {
-                if (!m_store.write(session, error)) return LoadResult::Failed;
+                if (!m_store.write(session, &error)) return fail(error);
                 source = name;
             }
             for (const QString& id : plugins.enable) m_context.plugins->setEnabled(id.toStdString(), true);
             for (const QString& id : plugins.disable) m_context.plugins->setEnabled(id.toStdString(), false);
-            if (m_context.restart({QStringLiteral("--open-session"), source})) return LoadResult::Restarting;
+            if (m_context.restart({QStringLiteral("--open-session"), source})) return done(LoadResult::Restarting, {});
             // The window stayed: the user cancelled a question. Nothing changes.
             for (const QString& id : plugins.enable) m_context.plugins->setEnabled(id.toStdString(), false);
             for (const QString& id : plugins.disable) m_context.plugins->setEnabled(id.toStdString(), true);
-            return LoadResult::Cancelled;
+            return done(LoadResult::Cancelled, {});
         }
     }
     for (const QString& missing : plugins.missing) {
@@ -416,15 +504,97 @@ SessionController::LoadResult SessionController::load(QJsonObject session, const
 
     // 2. Files that aren't where they were (§5.1), and what's unsaved now.
     locateMissing(session, options);
-    if (!options.atStart && !askAboutUnsaved(options, error)) {
-        return error && !error->isEmpty() ? LoadResult::Failed : LoadResult::Cancelled;
+    if (!options.atStart && !askAboutUnsaved(options, &error)) {
+        return done(error.isEmpty() ? LoadResult::Cancelled : LoadResult::Failed, error);
     }
+    // A question's own event loop may have let another load start meanwhile.
+    if (m_loading) return fail(tr("A session is loading already."));
+
+    m_loading = std::make_unique<Loading>();
+    Loading& loading = *m_loading;
+    loading.stageStates = session.value(QStringLiteral("stages")).toArray();
+    loading.session = std::move(session);
+    loading.options = options;
+    loading.done = std::move(done);
+    loading.background = background;
+    loading.opened.resize(std::size_t(loading.stageStates.size()));
+    loading.ticket = m_loads.next();
+    if (background && m_context.window && !loading.stageStates.isEmpty()) {
+        // Off while the stages open: nearly every input acts on a stage or a panel, which
+        // the load is about to replace, and an edit to a layer a stage being opened shares
+        // would race with it. The window still draws; the progress window, made after,
+        // isn't off with it.
+        if (m_context.window->isEnabled()) {
+            loading.blocked = m_context.window;
+            m_context.window->setEnabled(false);
+        }
+        if (m_context.window->isVisible()) {
+            auto* progress = new QProgressDialog(QString(), tr("Cancel"), 0, int(loading.stageStates.size()), m_context.window);
+            progress->setObjectName(QStringLiteral("sessionLoadProgress"));
+            progress->setWindowTitle(tr("Load Session"));
+            progress->setWindowModality(Qt::NonModal);
+            progress->setAutoClose(false);
+            progress->setAutoReset(false);
+            progress->setMinimumDuration(300);
+            connect(progress, &QProgressDialog::canceled, this, &SessionController::cancelLoad);
+            loading.progress = progress;
+        }
+    }
+    openNext();
+}
+
+// 3. The stages, one after another: on a worker in the background, here otherwise.
+void SessionController::openNext() {
+    while (true) {
+        Loading& loading = *m_loading;
+        if (loading.cancelled) return endLoad(LoadResult::Cancelled, {});
+        if (loading.next >= loading.stageStates.size()) return finishLoad();
+        const qsizetype i = loading.next;
+        const QJsonObject state = loading.stageStates.at(i).toObject();
+        const auto opened = [this, i, state](std::optional<Opened> result) {
+            Loading& loading = *m_loading;
+            if (result && result->stage) {
+                loading.opened[std::size_t(i)] = result->stage;
+            } else {
+                const std::vector<std::string> none;
+                const std::vector<std::string>& errors = result ? result->errors : none;
+                m_warnings << tr("Couldn't open %1%2")
+                                  .arg(QDir::toNativeSeparators(state.value(QStringLiteral("file")).toString()),
+                                       errors.empty() ? QStringLiteral(".") : QStringLiteral(": ") + QString::fromStdString(errors.front()));
+            }
+            ++loading.next;
+        };
+        if (!loading.background) {
+            opened(openStage(state));
+            continue;
+        }
+        if (loading.progress) {
+            loading.progress->setLabelText(
+                tr("Opening %1 of %2: %3").arg(i + 1).arg(loading.stageStates.size()).arg(stageLabel(state)));
+            loading.progress->setValue(int(i));
+        }
+        usdcc::core::runOnWorker(this, {.category = "usdcc.session", .what = "Opening a session's stage", .ticket = loading.ticket},
+                                 [state]() { return openStage(state); },
+                                 [this, opened](std::optional<Opened> result) {
+                                     opened(std::move(result));
+                                     openNext();
+                                 });
+        return;
+    }
+}
+
+// 4. to 10.: everything is open, so the app changes to the session's.
+void SessionController::finishLoad() {
+    Loading& loading = *m_loading;
+    const QJsonObject& session = loading.session;
+    const LoadOptions& options = loading.options;
+    usdcc::usd::StageManager& stageManager = *m_context.stageManager;
 
     if (m_context.setLoading) m_context.setLoading(true);
     ads::CDockManager* docks = m_context.window ? m_context.window->dockManager() : nullptr;
     const QJsonArray panels = session.value(QStringLiteral("panels")).toArray();
 
-    // 3. Close everything: the panels the session doesn't have, then every stage.
+    // 4. Close everything: the panels the session doesn't have, then every stage.
     if (docks) {
         QSet<QString> keep(m_context.fixedPanels.begin(), m_context.fixedPanels.end());
         for (const QJsonValue& value : panels) keep.insert(value.toObject().value(QStringLiteral("name")).toString());
@@ -442,61 +612,17 @@ SessionController::LoadResult SessionController::load(QJsonObject session, const
     const std::vector<usdcc::usd::StageRefPtr> open = stageManager.stages();
     for (const usdcc::usd::StageRefPtr& stage : open) stageManager.closeStage(stage);
 
-    // 4. and 5. The stages, then what each had.
-    const QJsonArray stageStates = session.value(QStringLiteral("stages")).toArray();
-    std::vector<usdcc::usd::StageRefPtr> stages(stageStates.size());
+    // 4. and 5. The stages opened join the app, with what each had.
+    std::vector<usdcc::usd::StageRefPtr> stages(loading.opened.size());
     usdcc::usd::StageRefPtr current;
-    QPointer<QProgressDialog> progress;
-    const bool showProgress = m_context.window && m_context.window->isVisible() && !options.atStart;
-    if (showProgress && !stageStates.isEmpty()) {
-        progress = new QProgressDialog(QString(), QString(), 0, int(stageStates.size()), m_context.window);
-        progress->setWindowTitle(tr("Load Session"));
-        progress->setWindowModality(Qt::WindowModal);
-        progress->setCancelButton(nullptr);
-        progress->setMinimumDuration(300);
-    }
-    for (qsizetype i = 0; i < stageStates.size(); ++i) {
-        const QJsonObject state = stageStates.at(i).toObject();
-        const QString file = state.value(QStringLiteral("file")).toString();
-        if (progress) {
-            progress->setLabelText(tr("Opening %1 of %2: %3").arg(i + 1).arg(stageStates.size()).arg(fileName(file)));
-            progress->setValue(int(i));
-        }
-        PXR_NS::UsdStageRefPtr usdStage;
-        std::vector<std::string> errors;
-        // What opening throws (a file format's or a resolver's code) is a stage that couldn't
-        // be opened, as in StageOpener: thrown out of the loader's thread, it would end the app.
-        const auto openStage = [&usdStage, &errors, &state, &file]() {
-            try {
-                usdStage = usdcc::usd::session_stages::open(state, &errors);
-            } catch (const std::exception& e) {
-                USDCC_LOG_ERROR("usdcc.session", "Opening {} threw an exception: {}", file.toStdString(), e.what());
-                errors.push_back(e.what());
-                usdStage.Reset();
-            } catch (...) {
-                USDCC_LOG_ERROR("usdcc.session", "Opening {} threw an exception", file.toStdString());
-                usdStage.Reset();
-            }
-        };
-        if (showProgress) {
-            runOffThread([&openStage]() {
-                usdcc::core::setThreadName("session-loader");
-                openStage();
-            });
-        } else {
-            openStage();
-        }
-        if (!usdStage) {
-            m_warnings << tr("Couldn't open %1%2").arg(QDir::toNativeSeparators(file),
-                                                        errors.empty() ? QStringLiteral(".")
-                                                                       : QStringLiteral(": ") + QString::fromStdString(errors.front()));
-            continue;
-        }
-        stages[i] = stageManager.adoptStage(usdStage);
+    for (std::size_t i = 0; i < loading.opened.size(); ++i) {
+        if (!loading.opened[i]) continue;
+        const QJsonObject state = loading.stageStates.at(qsizetype(i)).toObject();
+        stages[i] = stageManager.adoptStage(loading.opened[i]);
         usdcc::usd::session_stages::apply(stageManager, stages[i], state, &m_warnings);
         if (state.value(QStringLiteral("current")).toBool()) current = stages[i];
     }
-    delete progress.data();
+    loading.opened.clear();
 
     // 6. The panels: those kept get their stage, the others are made.
     std::vector<std::pair<usdcc::ui::ViewPanel*, QJsonObject>> made;
@@ -575,13 +701,30 @@ SessionController::LoadResult SessionController::load(QJsonObject session, const
     applyPluginData(session.value(QStringLiteral("pluginData")).toObject());
 
     if (m_context.setLoading) m_context.setLoading(false);
+    const QString name = usdcc::ui::session::name(session);
     m_current = name;
     for (const QString& warning : std::as_const(m_warnings)) {
         USDCC_LOG_WARNING("usdcc.session", "{}", warning.toStdString());
     }
     USDCC_LOG_INFO("usdcc.session", "Loaded the session \"{}\"", name.toStdString());
     Q_EMIT sessionsChanged();
-    return LoadResult::Loaded;
+    endLoad(LoadResult::Loaded, {});
+}
+
+void SessionController::endLoad(LoadResult result, const QString& error) {
+    // Gone before `done`, which may start another load or close the window: the window
+    // takes input again, the progress window goes, and stages opened for nothing close.
+    std::unique_ptr<Loading> loading = std::move(m_loading);
+    m_loads.drop();
+    const bool closeWindow = loading->closeWindow;
+    const LoadDone done = std::move(loading->done);
+    if (result == LoadResult::Cancelled) {
+        USDCC_LOG_INFO("usdcc.session", "Cancelled loading the session \"{}\"",
+                       usdcc::ui::session::name(loading->session).toStdString());
+    }
+    loading.reset();
+    done(result, error);
+    if (closeWindow && m_context.window) m_context.window->close();
 }
 
 // --- SessionHost -------------------------------------------------------------------
