@@ -13,6 +13,9 @@
 #include <QString>
 #include <QWidget>
 
+#include <cstddef>
+#include <functional>
+
 #include <optional>
 #include <pxr/usd/ar/resolverContext.h>
 #include <utility>
@@ -65,6 +68,17 @@ public:
 
     virtual void setValue(const PXR_NS::VtValue& value) = 0;
     virtual PXR_NS::VtValue value() const = 0;
+
+    // An array's editor that shows only its size and first elements (formatValue()'s
+    // summary) can take just those: `head`, the first of `size` elements, with `full` to
+    // read the whole array when something needs it (the editor's dialog, a copy). The
+    // others are given the whole array.
+    virtual bool showsArraySummary() const { return false; }
+    virtual void setArraySummary(std::size_t size, const PXR_NS::VtValue& head, const std::function<PXR_NS::VtValue()>& full) {
+        (void)size;
+        (void)head;
+        setValue(full());
+    }
 
     virtual void setReadOnly(bool readOnly);
     bool isReadOnly() const { return m_readOnly; }
