@@ -207,7 +207,9 @@ things that will bite later if not addressed early:
     call the model's full `beginResetModel()/endResetModel()` rather than incremental
     updates (simpler given USD's own composition machinery does the real work) — the
     trade-off is that this invalidates every previously-held `QModelIndex`, which must be
-    re-fetched afterward. `AttributesViewPanel` dispatches attribute get/set by the
+    re-fetched afterward. (Since replaced: change notices now update only the resynced
+    subtrees, `UsdPrimTreeModel::resync()`, so the Outliner keeps its rows, expansion and
+    selection elsewhere and scales to 100k+ prims.) `AttributesViewPanel` dispatches attribute get/set by the
     attribute's underlying C++ type via `pxr::TfType::Find<T>()` compared against
     `attr.GetTypeName().GetType()` (so role variants like `Color3f`/`Vector3f`/`Point3f`,
     which all share the `GfVec3f` C++ representation, are handled uniformly); `Gf` vector

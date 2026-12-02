@@ -13,6 +13,7 @@
 #include <vector>
 
 class QAction;
+class QItemSelection;
 class QLabel;
 class QModelIndex;
 class QMouseEvent;
@@ -81,13 +82,21 @@ private:
     void showPrimMenu(const QPoint& pos);
     // After Unload: drops selected prims that are gone with it.
     void dropMissingSelection();
-    // Rebuilds the tree when the stage's prim hierarchy may have changed (a
+    // Updates the tree where the stage's prim hierarchy may have changed (a
     // prim path resynced: added, removed, renamed, reordered, (de)activated,
     // or one of those undone). Value-only edits — attribute changes, gizmo
-    // drags — leave the tree alone. Coalesced into one rebuild per event loop
+    // drags — leave the tree alone. Coalesced into one update per event loop
     // turn, since a single edit can send several notices.
     void onStageObjectsChanged(const StageChanges& changes);
-    // Around every model reset: remember which prims are expanded (and the
+    // The queued resyncs: the model reads those subtrees again
+    // (UsdPrimTreeModel::resync()). What was open there opens again, following
+    // moved prims, and the selected prims there are selected again.
+    void applyResyncs();
+    // The tree's selection of these prims: a range per run of neighbouring rows.
+    QItemSelection selectionFor(const std::vector<PXR_NS::SdfPath>& paths);
+    // Expands every ancestor of the prims; the first prim's row.
+    QModelIndex expandAncestors(const std::vector<PXR_NS::SdfPath>& paths);
+    // Around a model reset (a new stage): remember which prims are expanded (and the
     // scroll position), then expand them again and reselect, so a rebuild
     // doesn't collapse the tree. A stage with a single root prim shows it
     // expanded: on a new stage, and after a rebuild that leaves a lone root
@@ -112,6 +121,9 @@ private:
     bool m_filterChanging = false;  // the filter hides rows: the stage's selection stays
     std::shared_ptr<UndoManager> m_undoManager;
     bool m_refreshQueued = false;
+    std::vector<PXR_NS::SdfPath> m_pendingResyncs;
+    // While the tree's own selection goes to the stage, which sends it back.
+    const std::vector<PXR_NS::SdfPath>* m_selectionFromTree = nullptr;
     PXR_NS::SdfPath m_revealAfterRefresh;  // a prim just created or moved
     PrimMoves m_movesToRestore;            // for the expanded rows saved by their old paths
     // View state carried across a model reset; not across a stage switch,

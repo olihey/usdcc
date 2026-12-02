@@ -31,6 +31,7 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QScrollBar>
+#include <QSet>
 #include <QSettings>
 #include <QShortcut>
 #include <QTimer>
@@ -78,6 +79,9 @@ OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr sta
     // Prim icons, and the active checkbox at the row's right edge.
     auto* delegate = new OutlinerItemDelegate(m_treeView);
     m_treeView->setItemDelegate(delegate);
+    // Every row is one line with a 16 px icon (the delegate doesn't size rows), so the
+    // view needn't ask each of 100k+ rows for its height.
+    m_treeView->setUniformRowHeights(true);
     // Who else has a prim selected, on a shared stage (docs/SHARED_STAGE.md §8).
     delegate->setPeerMarks([this](const QModelIndex& index) {
         const StageRefPtr& stage = currentStage();
@@ -362,22 +366,117 @@ void OutlinerViewPanel::onStageChanged(const StageRefPtr& stage) {
 }
 
 void OutlinerViewPanel::onStageObjectsChanged(const StageChanges& changes) {
-    const bool hierarchyChanged =
-        std::any_of(changes.resyncedPaths.begin(), changes.resyncedPaths.end(), [](const PXR_NS::SdfPath& path) {
-            return path.IsPrimPath() || path.IsAbsoluteRootPath();  // not a property's resync
-        });
-    if (!hierarchyChanged || m_refreshQueued) {
+    for (const PXR_NS::SdfPath& path : changes.resyncedPaths) {
+        if (path.IsPrimPath() || path.IsAbsoluteRootPath()) m_pendingResyncs.push_back(path);  // not a property's resync
+    }
+    if (m_pendingResyncs.empty() || m_refreshQueued) {
         return;
     }
     m_refreshQueued = true;
     QTimer::singleShot(0, this, [this]() {
         m_refreshQueued = false;
-        m_model->refresh();
+        applyResyncs();
         if (m_revealAfterRefresh.IsEmpty()) return;
         // After the scroll position the refresh restores, also on the next pass.
         QTimer::singleShot(0, this, [this, path = m_revealAfterRefresh]() { expandToSelection({path}); });
         m_revealAfterRefresh = PXR_NS::SdfPath();
     });
+}
+
+void OutlinerViewPanel::applyResyncs() {
+    const std::vector<PXR_NS::SdfPath> paths = std::exchange(m_pendingResyncs, {});
+    if (!currentStage()) return;
+    const std::set<PXR_NS::SdfPath> resynced(paths.begin(), paths.end());
+    const bool everything = resynced.count(PXR_NS::SdfPath::AbsoluteRootPath()) > 0;
+    const auto underResync = [&](const PXR_NS::SdfPath& path) {
+        if (everything) return true;
+        for (PXR_NS::SdfPath up = path; !up.IsEmpty(); up = up.GetParentPath()) {
+            if (resynced.count(up)) return true;
+        }
+        return false;
+    };
+    // Rows elsewhere keep their state. Those at and below the resynced prims may be
+    // made again (a moved prim's old path is one of them): what's open there, by path.
+    const PXR_NS::SdfPath singleRootBefore = singleRootPath();
+    std::set<PXR_NS::SdfPath> expanded;
+    std::vector<QModelIndex> pending;
+    if (everything) {
+        pending.push_back(QModelIndex());
+    } else {
+        for (const PXR_NS::SdfPath& path : resynced) {
+            const QModelIndex index = m_proxy->mapFromSource(m_model->indexForPath(path));
+            if (!index.isValid() || !m_treeView->isExpanded(index)) continue;
+            expanded.insert(path);
+            pending.push_back(index);
+        }
+    }
+    while (!pending.empty()) {
+        const QModelIndex parent = pending.back();
+        pending.pop_back();
+        for (int row = 0; row < m_proxy->rowCount(parent); ++row) {
+            const QModelIndex index = m_proxy->index(row, 0, parent);
+            if (!m_treeView->isExpanded(index)) continue;  // what's under it is hidden anyway
+            expanded.insert(m_model->pathForIndex(m_proxy->mapToSource(index)));
+            pending.push_back(index);
+        }
+    }
+
+    // Rows going away drop out of the tree's selection: that isn't someone deselecting them.
+    {
+        const bool updating = std::exchange(m_updatingSelection, true);
+        m_model->resync(paths);
+        m_updatingSelection = updating;
+    }
+
+    // A lone root prim opens when an edit leaves one (see restoreViewState()).
+    const PXR_NS::SdfPath singleRoot = singleRootPath();
+    if (!singleRoot.IsEmpty() && pathAfterMoves(singleRootBefore, m_movesToRestore) != singleRoot) {
+        const QModelIndex index = m_proxy->mapFromSource(m_model->fetchPath(singleRoot));
+        if (index.isValid()) m_treeView->setExpanded(index, true);
+    }
+    for (const PXR_NS::SdfPath& saved : expanded) {
+        const QModelIndex index = m_proxy->mapFromSource(m_model->fetchPath(pathAfterMoves(saved, m_movesToRestore)));
+        if (index.isValid() && !m_treeView->isExpanded(index)) m_treeView->setExpanded(index, true);
+    }
+    m_movesToRestore.clear();
+    m_filterBar->reapply();  // while filtering, everything that shows is open
+    // The selected prims whose rows may be new: selected in the tree again.
+    std::vector<PXR_NS::SdfPath> reselect;
+    for (const PXR_NS::SdfPath& path : stageManager()->selectedPaths(currentStage())) {
+        if (underResync(path)) reselect.push_back(path);
+    }
+    if (reselect.empty()) return;
+    {
+        const bool updating = std::exchange(m_updatingSelection, true);
+        m_treeView->selectionModel()->select(selectionFor(reselect), QItemSelectionModel::Select);
+        m_updatingSelection = updating;
+    }
+    if (m_expandToSelection->isChecked()) expandAncestors(reselect);
+}
+
+QItemSelection OutlinerViewPanel::selectionFor(const std::vector<PXR_NS::SdfPath>& paths) {
+    // Rows by parent, in order, so that neighbours make one range: selecting 100k
+    // prims is then a range per parent, not 100k of them, which the selection model
+    // compares pairwise.
+    std::vector<std::pair<QModelIndex, int>> rows;
+    rows.reserve(paths.size());
+    for (const PXR_NS::SdfPath& path : paths) {
+        // A prim inside an instance (picked in a viewport) is an instance
+        // proxy, which the tree loads on demand.
+        const QModelIndex index = m_proxy->mapFromSource(m_model->fetchPath(path));  // invalid when filtered out
+        if (index.isValid()) rows.emplace_back(index.parent(), index.row());
+    }
+    std::sort(rows.begin(), rows.end());
+    rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
+    QItemSelection selection;
+    for (size_t first = 0; first < rows.size();) {
+        size_t last = first;
+        while (last + 1 < rows.size() && rows[last + 1].first == rows[first].first && rows[last + 1].second == rows[last].second + 1) ++last;
+        const QModelIndex& parent = rows[first].first;
+        selection.append(QItemSelectionRange(m_proxy->index(rows[first].second, 0, parent), m_proxy->index(rows[last].second, 0, parent)));
+        first = last + 1;
+    }
+    return selection;
 }
 
 PXR_NS::SdfPath OutlinerViewPanel::singleRootPath() const {
@@ -488,28 +587,26 @@ void OutlinerViewPanel::onTreeSelectionChanged() {
         return;
     }
     std::vector<PXR_NS::SdfPath> paths;
-    for (const QModelIndex& index : m_treeView->selectionModel()->selectedIndexes()) {
+    const QModelIndexList selected = m_treeView->selectionModel()->selectedIndexes();
+    paths.reserve(selected.size());
+    for (const QModelIndex& index : selected) {
         paths.push_back(m_model->pathForIndex(m_proxy->mapToSource(index)));
     }
+    // The stage tells every panel, this one too: the tree has that selection already.
+    m_selectionFromTree = &paths;
     stageManager()->setSelectedPaths(currentStage(), paths);
+    m_selectionFromTree = nullptr;
 }
 
 void OutlinerViewPanel::onStageSelectionChanged(StageRefPtr stage, std::vector<PXR_NS::SdfPath> paths) {
     if (stage != currentStage()) {
         return;
     }
-    m_updatingSelection = true;
-    QItemSelection selection;
-    for (const auto& path : paths) {
-        // A prim inside an instance (picked in a viewport) is an instance
-        // proxy, which the tree loads on demand.
-        const QModelIndex index = m_proxy->mapFromSource(m_model->fetchPath(path));  // invalid when filtered out
-        if (index.isValid()) {
-            selection.select(index, index);
-        }
+    if (!m_selectionFromTree || *m_selectionFromTree != paths) {
+        m_updatingSelection = true;
+        m_treeView->selectionModel()->select(selectionFor(paths), QItemSelectionModel::ClearAndSelect);
+        m_updatingSelection = false;
     }
-    m_treeView->selectionModel()->select(selection, QItemSelectionModel::ClearAndSelect);
-    m_updatingSelection = false;
     m_model->setSelectedPaths(paths);
     if (m_expandToSelection->isChecked()) {
         expandToSelection(paths);
@@ -517,22 +614,29 @@ void OutlinerViewPanel::onStageSelectionChanged(StageRefPtr stage, std::vector<P
 }
 
 void OutlinerViewPanel::expandToSelection(const std::vector<PXR_NS::SdfPath>& paths) {
+    const QModelIndex first = expandAncestors(paths);
+    if (first.isValid()) {
+        m_treeView->scrollTo(first);  // EnsureVisible: no jump if it already shows
+    }
+}
+
+QModelIndex OutlinerViewPanel::expandAncestors(const std::vector<PXR_NS::SdfPath>& paths) {
     QModelIndex first;
+    QSet<QModelIndex> done;  // many prims share a parent
     for (const PXR_NS::SdfPath& path : paths) {
         const QModelIndex index = m_proxy->mapFromSource(m_model->fetchPath(path));
         if (!index.isValid()) {
             continue;
         }
-        for (QModelIndex parent = index.parent(); parent.isValid(); parent = parent.parent()) {
+        for (QModelIndex parent = index.parent(); parent.isValid() && !done.contains(parent); parent = parent.parent()) {
+            done.insert(parent);
             m_treeView->expand(parent);
         }
         if (!first.isValid()) {
             first = index;
         }
     }
-    if (first.isValid()) {
-        m_treeView->scrollTo(first);  // EnsureVisible: no jump if it already shows
-    }
+    return first;
 }
 
 void OutlinerViewPanel::moveSelectedPrim(int direction) {
