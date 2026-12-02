@@ -110,6 +110,10 @@ public:
         bool isPrim = true;
         std::vector<double> keys;
         QTreeWidgetItem* item = nullptr;
+        // Each attribute's path and keys (sorted), read with `keys`: painting and picking
+        // ask USD nothing.
+        std::vector<std::string> attributePaths;
+        std::vector<std::vector<double>> attributeKeys;
     };
     const std::vector<Row>& rows() const { return m_rows; }
     // The rows shown, top to bottom: those not under a collapsed prim.
@@ -163,6 +167,11 @@ private:
     void syncRuler();
     std::vector<PXR_NS::SdfPath> shownPrims() const;
     void showMenu(const QPoint& position);
+    // A row's keys at `time`, from what was read: (attribute path, key time) pairs.
+    std::vector<std::pair<std::string, double>> keysAt(const Row& row, double time) const;
+    // What a change means for the rows: nothing (it's outside them), their keys, or rows anew.
+    enum class Update { None, Keys, Rows };
+    Update updateFor(const StageChanges& changes) const;
 
     std::shared_ptr<UndoManager> m_undoManager;
     QTreeWidget* m_tree = nullptr;
@@ -171,9 +180,11 @@ private:
     QLabel* m_summary = nullptr;
     QAction* m_showAllAction = nullptr;
     QTimer* m_refreshTimer = nullptr;
+    bool m_rowsPending = false;  // the timer makes the rows anew, not only reads the keys
     bool m_showAll = false;
     bool m_framed = false;  // the axis was fitted to the keys once for this stage
     std::vector<Row> m_rows;
+    std::set<PXR_NS::SdfPath> m_shownAttributes;  // the attribute rows'
     std::set<std::pair<std::string, double>> m_picked;
     std::set<std::string> m_collapsed;  // prims whose attribute rows are hidden
     usdcc::core::Signal<StageRefPtr, std::vector<PXR_NS::SdfPath>>::Connection m_selectionConnection;
