@@ -1,4 +1,5 @@
 #include "usdcc/usd/usda_view.h"
+#include "usdcc/ui/deferred_refresh.h"
 #include "usdcc/ui/theme.h"
 #include "usdcc/usd/asset_settings.h"
 
@@ -442,13 +443,13 @@ UsdaView::UsdaView(Host host, QWidget* parent) : QWidget(parent), m_host(std::mo
         setSource(source);
     });
 
-    // Debounced: a drag sends many notices.
-    m_autoRefresh = new QTimer(this);
-    m_autoRefresh->setSingleShot(true);
-    m_autoRefresh->setInterval(500);
-    connect(m_autoRefresh, &QTimer::timeout, this, [this]() {
-        if (autoRefreshes() && isVisible()) refresh();
-    });
+    // Once a drag's notices pause, and not while hidden: when it's shown (§5.1).
+    m_autoRefresh = new usdcc::ui::DeferredRefresh(
+        this,
+        [this]() {
+            if (autoRefreshes()) refresh();
+        },
+        this);
 }
 
 void UsdaView::populateOptionsMenu(QMenu* menu) {
@@ -531,7 +532,7 @@ void UsdaView::requestRefresh() {
     }
     // Hidden (§5.1): nothing is made until it's shown, and what was there is another
     // source's, so it goes.
-    m_autoRefresh->stop();
+    m_autoRefresh->cancel();
     m_refreshPending = true;
     m_text->setText(std::string());
     m_lineStates.clear();
@@ -985,7 +986,7 @@ void UsdaView::refreshShowMenu() {
 
 void UsdaView::refresh() {
     watchFile();
-    m_autoRefresh->stop();
+    m_autoRefresh->cancel();
     m_refreshPending = false;
     m_awaitingConvert = false;
     m_askBar->setVisible(false);
@@ -1218,7 +1219,7 @@ void UsdaView::onStageObjectsChanged() {
     }
     m_outOfDate = true;
     if (autoRefreshes()) {
-        m_autoRefresh->start();
+        m_autoRefresh->schedule();
     } else {
         m_staleBar->setVisible(true);
     }
@@ -1236,7 +1237,7 @@ void UsdaView::showEvent(QShowEvent* event) {
         return;
     }
     // Changed while hidden: catch up now.
-    if (m_outOfDate && autoRefreshes()) m_autoRefresh->start();
+    if (m_outOfDate && autoRefreshes()) m_autoRefresh->schedule();
 }
 
 void UsdaView::showFind() {
@@ -1640,9 +1641,7 @@ void UsdaView::watchFile() {
             if (m_conversion) return;
             m_outOfDate = true;
             if (autoRefreshes()) {
-                if (isVisible()) {
-                    m_autoRefresh->start();
-                }
+                m_autoRefresh->schedule();
             } else {
                 m_staleBar->setVisible(true);
             }

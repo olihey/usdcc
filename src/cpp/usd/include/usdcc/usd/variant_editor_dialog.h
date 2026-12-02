@@ -18,9 +18,12 @@
 class QLabel;
 class QListWidget;
 class QPushButton;
-class QTimer;
 class QTreeWidget;
 class QTreeWidgetItem;
+
+namespace usdcc::ui {
+class DeferredRefresh;
+}
 
 namespace usdcc::usd {
 
@@ -120,7 +123,7 @@ private:
     QPushButton* m_remove;
     QPushButton* m_edit;
     VariantEditBanner* m_banner;
-    QTimer* m_refreshTimer;
+    usdcc::ui::DeferredRefresh* m_refreshTimer;
     usdcc::core::Signal<const StageChanges&>::Connection m_stageChanged;
     usdcc::core::Signal<>::Connection m_variantEditChanged;
     usdcc::core::Signal<>::Connection m_editTargetChanged;

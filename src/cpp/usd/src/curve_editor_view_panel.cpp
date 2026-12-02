@@ -28,7 +28,6 @@
 #include <QPainterPath>
 #include <QScrollBar>
 #include <QSplitter>
-#include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 #include <QWheelEvent>
@@ -579,20 +578,10 @@ CurveEditorViewPanel::CurveEditorViewPanel(StageManager* stageManager, StageRefP
         m_view->update();
     });
 
-    m_refreshTimer = new QTimer(this);
-    m_refreshTimer->setSingleShot(true);
-    m_refreshTimer->setInterval(100);
-    connect(m_refreshTimer, &QTimer::timeout, this, [this]() {
-        if (m_curvesPending) {
-            refresh();
-        } else {
-            refreshKeys();
-        }
-    });
     m_selectionConnection = stageManager->selectionChanged.connect([this](StageRefPtr changed, std::vector<SdfPath>) {
         if (changed != currentStage()) return;
         m_curvesPending = true;
-        m_refreshTimer->start();
+        scheduleRefresh();
     });
     refreshStageCombo();
     onStageChanged(currentStage());
@@ -679,7 +668,7 @@ void CurveEditorViewPanel::onStageChanged(const StageRefPtr& stage) {
             const Update update = updateFor(changes);
             if (update == Update::None) return;
             m_curvesPending = m_curvesPending || update == Update::Curves;
-            m_refreshTimer->start();
+            scheduleRefresh();
         });
         m_timeConnection = stage->timeChanged.connect([this](double) { syncRuler(); });
     }
@@ -757,7 +746,7 @@ void CurveEditorViewPanel::readKeys(Curve& curve) const {
 }
 
 void CurveEditorViewPanel::refresh() {
-    m_refreshTimer->stop();
+    cancelScheduledRefresh();
     m_curvesPending = false;
     m_tree->clear();
     m_curves.clear();
@@ -812,7 +801,7 @@ void CurveEditorViewPanel::refresh() {
 }
 
 void CurveEditorViewPanel::refreshKeys() {
-    if (!m_curvesPending) m_refreshTimer->stop();  // curves anew still to come, else this was it
+    if (!m_curvesPending) cancelScheduledRefresh();  // curves anew still to come, else this was it
     for (Curve& curve : m_curves) readKeys(curve);
     // Picked keys that aren't keys any more are forgotten, as by refresh().
     for (auto it = m_picked.begin(); it != m_picked.end();) {

@@ -33,7 +33,6 @@
 
 class QAction;
 class QLabel;
-class QTimer;
 class QTreeWidget;
 class QTreeWidgetItem;
 
@@ -179,8 +178,15 @@ private:
     DopeSheetView* m_view = nullptr;
     QLabel* m_summary = nullptr;
     QAction* m_showAllAction = nullptr;
-    QTimer* m_refreshTimer = nullptr;
-    bool m_rowsPending = false;  // the timer makes the rows anew, not only reads the keys
+    // What the shared debounce runs: the rows anew, or only the keys read again.
+    void refreshContent() override {
+        if (m_rowsPending) {
+            refresh();
+        } else {
+            refreshKeys();
+        }
+    }
+    bool m_rowsPending = false;  // the refresh makes the rows anew, not only reads the keys
     bool m_showAll = false;
     bool m_framed = false;  // the axis was fitted to the keys once for this stage
     std::vector<Row> m_rows;
