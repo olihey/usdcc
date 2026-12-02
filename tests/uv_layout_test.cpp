@@ -235,3 +235,28 @@ def Material "Mat"
     CHECK(texturesReading(ball, "other").empty() && texturesReading(stage->GetPrimAtPath(SdfPath("/Mat")), "st").empty(),
           "nothing reads others, and nothing's bound to the material");
 }
+
+// Stacked UVs: every face over the whole 0-1 square, as a mesh with one shared mapping has.
+// Each face was listed in every cell of the pick grid, faces x cells entries: 40,000 faces
+// asked for 400 million (1.6 GB), a million for 65 billion. Now such faces are kept once.
+USDCC_TEST(uv_layout_stacked_faces_are_listed_once) {
+    constexpr int faces = 40000;
+    UvSource source;
+    source.interpolation = TfToken("faceVarying");
+    source.faceVertexCounts.assign(faces, 4);
+    source.faceVertexIndices.resize(faces * 4);
+    source.values.resize(faces * 4);
+    const GfVec2f square[4] = {GfVec2f(0, 0), GfVec2f(1, 0), GfVec2f(1, 1), GfVec2f(0, 1)};
+    for (int f = 0; f < faces; ++f) {
+        for (int i = 0; i < 4; ++i) {
+            source.faceVertexIndices[f * 4 + i] = f * 4 + i;
+            source.values[f * 4 + i] = square[i];
+        }
+    }
+    const UvLayout layout = computeUvLayout(source);
+    CHECK(layout.error.empty() && layout.faces() == std::size_t(faces), "laid out: %s", layout.error.c_str());
+    std::size_t listed = layout.wide.size();
+    for (const auto& cell : layout.grid) listed += cell.size();
+    CHECK(listed <= std::size_t(faces) * 64, "the grid lists %zu entries for %d faces", listed, faces);
+    CHECK(layout.faceAt(GfVec2f(0.5f, 0.5f)) == std::optional<std::size_t>(faces - 1), "the last face drawn is the one found");
+}

@@ -11,6 +11,7 @@
 #include <pxr/usd/usd/prim.h>
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 
 namespace usdcc::usd {
@@ -45,6 +46,9 @@ public:
     AttributeBinding(const PXR_NS::UsdPrim& prim, const PXR_NS::TfToken& name, const PXR_NS::SdfValueTypeName& type,
                      PXR_NS::VtValue fallback, PropertyEditor* editor, StageRefPtr stage, UndoManager* undoManager,
                      QObject* parent = nullptr);
+    // Destroyed mid-gesture (the sheet rebuilt under a drag, for a script's or a peer's
+    // edit): the gesture ends as if released, so its undo session doesn't stay open.
+    ~AttributeBinding() override;
 
     const PXR_NS::UsdAttribute& attribute() const { return m_attribute; }
     // Whether the attribute exists: always, unless made with a fallback.
@@ -80,7 +84,7 @@ private:
     PXR_NS::UsdAttribute m_attribute;
     PropertyEditor* m_editor;
     StageRefPtr m_stage;
-    UndoManager* m_undoManager;
+    QPointer<UndoManager> m_undoManager;  // a panel's, which may go first
     bool m_editing = false;
     PXR_NS::VtValue m_startValue;
     bool m_startAuthored = false;

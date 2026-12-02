@@ -484,7 +484,21 @@ std::optional<LayerOps> decodeOps(const EncodedOps& encoded, QString* error) {
         op.field = TfToken(entry[3].toString().toStdString());
         op.token = TfToken(entry[4].toString().toStdString());
         op.time = entry[5].toString().toDouble();
-        op.specType = SdfSpecType(entry[6].toInt());
+        // From another instance, so checked before Sdf sees it: a spec type out of range
+        // indexes Sdf's schema tables, and a path that didn't parse is an empty one.
+        const int specType = entry[6].toInt(-1);
+        if (specType < 0 || specType >= int(SdfNumSpecTypes) ||
+            (op.kind == LayerOp::Kind::CreateSpec && specType == int(SdfSpecTypeUnknown))) {
+            if (error) *error = QStringLiteral("An op with an unknown spec type");
+            return std::nullopt;
+        }
+        op.specType = SdfSpecType(specType);
+        const bool needsOtherPath = op.kind == LayerOp::Kind::MoveSpec || op.kind == LayerOp::Kind::PushPath ||
+                                    op.kind == LayerOp::Kind::PopPath;
+        if (!op.path.IsAbsolutePath() || (needsOtherPath && !op.otherPath.IsAbsolutePath())) {
+            if (error) *error = QStringLiteral("An op with a path that isn't one");
+            return std::nullopt;
+        }
         op.inert = entry[7].toBool();
         const QString ref = entry[8].toString();
         const QString rest = ref.mid(1);

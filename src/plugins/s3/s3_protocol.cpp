@@ -29,7 +29,6 @@
 #include <map>
 #include <memory>
 #include <mutex>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -77,30 +76,6 @@ bool isBucketName(const std::string& name) {
         if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-')) return false;
     }
     return std::isalnum(static_cast<unsigned char>(name.front())) && std::isalnum(static_cast<unsigned char>(name.back()));
-}
-
-// Servers named by their address that turned out to have no TLS: by origin
-// ("https://nas1:9000"), asked over http:// from then on (§3.3).
-struct PlainServers {
-    std::mutex mutex;
-    std::set<std::string> origins;
-};
-
-PlainServers& plainServers() {
-    static PlainServers instance;
-    return instance;
-}
-
-bool isPlain(const std::string& origin) {
-    PlainServers& all = plainServers();
-    std::lock_guard<std::mutex> lock(all.mutex);
-    return all.origins.count(origin) > 0;
-}
-
-void rememberPlain(const std::string& origin) {
-    PlainServers& all = plainServers();
-    std::lock_guard<std::mutex> lock(all.mutex);
-    all.origins.insert(origin);
 }
 
 // Where one path's requests go (§3.1): the bucket, its base URL and the key.
@@ -178,9 +153,7 @@ bool targetOf(const Endpoint& endpoint, const std::string& path, Target* target,
             return false;
         }
         const size_t pathStart = std::min(url.find('/', scheme + 3), url.size());
-        std::string origin = url.substr(0, pathStart);
-        // A server by its address that has no TLS: as http://, as it answered before.
-        if (made.address && isPlain(origin)) origin = "http://" + origin.substr(scheme + 3);
+        const std::string origin = url.substr(0, pathStart);
         const std::string urlPath = trimSlashes(url.substr(pathStart));
         if (option("bucketInHost") == "true") {
             const std::string host = url.substr(scheme + 3, pathStart - scheme - 3);
@@ -391,7 +364,7 @@ private:
         entry.etag = response.header("etag");
         entry.modified = parseHttpDate(response.header("last-modified"));
         const std::string length = response.header("content-length");
-        if (!length.empty() && std::isdigit(static_cast<unsigned char>(length[0]))) entry.size = std::stoull(length);
+        if (const std::optional<uint64_t> bytes = parseByteCount(length)) entry.size = *bytes;
         return entry;
     }
 
@@ -421,15 +394,14 @@ private:
             }
             Progress none;
             response = httpRequest(request, progress ? *progress : none, cancel);
-            // A server by its address that has no TLS (a NAS on the network, say) is asked
-            // over http:// instead, from now on: only when https:// got no TLS at all.
-            if (response.tlsFailed && target.address && attempt == 0 && target.base.rfind("https://", 0) == 0) {
-                const std::string origin = endpoint.url.substr(0, std::min(endpoint.url.find('/', 8), endpoint.url.size()));
-                rememberPlain(origin);
-                TF_WARN("%s has no TLS: asked over plain http:// from now on", origin.substr(8).c_str());
-                std::string why;
-                targetOf(endpoint, target.path, &target, &why);
-                continue;
+            // A server by its address that has no TLS (a NAS on the network, say) is not
+            // asked over http:// instead: anyone between could make https:// fail to get that,
+            // and read and change what goes over it (§3.3). Plain http only as configured.
+            if (response.tlsFailed && target.address && target.base.rfind("https://", 0) == 0) {
+                response.message = "the server has no TLS, and isn't asked over plain http:// instead; to do that, "
+                                   "name it in the asset configuration with an http:// URL (" +
+                                   response.message + ")";
+                break;
             }
             if (response.status != Status::Ok || target.regionGiven || attempt > 1) break;
             if (response.code != 301 && response.code != 307 && response.code != 400) break;
@@ -519,7 +491,7 @@ private:
                 entry.etag = xml::textOf(node, "ETag");
                 entry.modified = parseIsoDate(xml::textOf(node, "LastModified"));
                 const std::string size = xml::textOf(node, "Size");
-                if (!size.empty() && std::isdigit(static_cast<unsigned char>(size[0]))) entry.size = std::stoull(size);
+                if (const std::optional<uint64_t> bytes = parseByteCount(size)) entry.size = *bytes;
                 entries->push_back(std::move(entry));
             } else if (std::strcmp(name, "CommonPrefixes") == 0) {
                 std::string own = xml::textOf(node, "Prefix");
@@ -598,7 +570,7 @@ bool addressEndpoint(const std::string& uri, Endpoint* endpoint, std::string* pa
     Endpoint made;
     made.id = url.authority();
     made.scheme = "s3";
-    // https:// first; a server without TLS is asked over http:// once it showed it has none.
+    // https:// only: one without TLS is named in the configuration with an http:// URL.
     made.url = "https://" + url.authority();
     made.options["address"] = "true";
     made.readOnly = true;

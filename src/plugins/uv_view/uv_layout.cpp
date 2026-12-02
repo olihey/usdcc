@@ -31,6 +31,10 @@ PXR_NAMESPACE_USING_DIRECTIVE
 namespace usdcc::uv {
 
 namespace {
+
+// A face over more cells than this is looked at for every cell (UvLayout::wide).
+constexpr std::int64_t kMostCellsAFace = 64;
+
 template <typename Vec>
 bool convert(const VtValue& value, VtVec2fArray& out) {
     if (!value.IsHolding<VtArray<Vec>>()) return false;
@@ -276,8 +280,14 @@ UvLayout computeUvLayout(const UvSource& source) {
             GfRange2f faceBounds;
             for (int i = 0; i < layout.faceCounts[f]; ++i) faceBounds.UnionWith(layout.corner(f, i));
             if (faceBounds.IsEmpty()) continue;
-            for (int y = cell(faceBounds.GetMin()[1], 1); y <= cell(faceBounds.GetMax()[1], 1); ++y) {
-                for (int x = cell(faceBounds.GetMin()[0], 0); x <= cell(faceBounds.GetMax()[0], 0); ++x) {
+            const int x0 = cell(faceBounds.GetMin()[0], 0), x1 = cell(faceBounds.GetMax()[0], 0);
+            const int y0 = cell(faceBounds.GetMin()[1], 1), y1 = cell(faceBounds.GetMax()[1], 1);
+            if (std::int64_t(x1 - x0 + 1) * std::int64_t(y1 - y0 + 1) > kMostCellsAFace) {
+                layout.wide.push_back(std::uint32_t(f));
+                continue;
+            }
+            for (int y = y0; y <= y1; ++y) {
+                for (int x = x0; x <= x1; ++x) {
                     layout.grid[std::size_t(y) * std::size_t(layout.gridSize) + std::size_t(x)].push_back(std::uint32_t(f));
                 }
             }
@@ -293,10 +303,15 @@ std::optional<std::size_t> UvLayout::faceAt(const GfVec2f& uv) const {
         const float extent = size[axis] > 0 ? size[axis] : 1.0f;
         return std::clamp(int((v - low[axis]) / extent * float(gridSize)), 0, gridSize - 1);
     };
+    // The last one drawn is the highest index, in the cell's list or the wide ones.
     std::optional<std::size_t> found;
-    for (const std::uint32_t f : grid[std::size_t(cell(uv[1], 1)) * std::size_t(gridSize) + std::size_t(cell(uv[0], 0))]) {
-        if (faceCounts[f] >= 3 && inside(uv, corners, faceStarts[f], faceCounts[f])) found = f;
-    }
+    const auto look = [&](const std::vector<std::uint32_t>& faces) {
+        for (const std::uint32_t f : faces) {
+            if ((!found || f > *found) && faceCounts[f] >= 3 && inside(uv, corners, faceStarts[f], faceCounts[f])) found = f;
+        }
+    };
+    look(grid[std::size_t(cell(uv[1], 1)) * std::size_t(gridSize) + std::size_t(cell(uv[0], 0))]);
+    look(wide);
     return found;
 }
 

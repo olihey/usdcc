@@ -21,6 +21,8 @@
 #include <QTemporaryDir>
 #include <QUndoStack>
 
+#include <stdexcept>
+
 using namespace PXR_NS;
 using usdcc::usd::StageManager;
 using usdcc::usd::StageRefPtr;
@@ -125,6 +127,53 @@ USDCC_TEST(undo_apply_and_sessions) {
         CHECK(undo.stack(a) != undo.stack(b), "separate stacks");
         CHECK(undo.stack(b)->count() == 0, "edit on A not in B's stack");
     }
+}
+
+// An edit that throws (the app's event guard catches it and goes on): what it did is
+// undone, the exception still reaches the caller, and the next edit is recorded as usual.
+// Before, the session stayed open and nothing on that stage was recorded again.
+USDCC_TEST(undo_edit_that_throws) {
+    StageManager manager;
+    UndoManager undo;
+    StageRefPtr stage = newStage(manager);
+    QUndoStack* stack = undo.stack(stage);
+    const SdfLayerHandle root = stage->usdStage()->GetRootLayer();
+    const auto throwing = [&]() -> bool {
+        setSize(stage, 7.0);
+        throw std::runtime_error("an edit that fails halfway");
+    };
+    const auto threw = [](const auto& call) {
+        try {
+            call();
+        } catch (const std::runtime_error&) {
+            return true;
+        }
+        return false;
+    };
+
+    CHECK(threw([&] { undo.apply(stage, "Throws", throwing); }), "apply() lets the exception through");
+    CHECK(sizeOf(stage) == 1.0 && !undo.isEditing(stage) && stack->count() == 0,
+          "undone and closed (size=%g, editing=%d, steps=%d)", sizeOf(stage), int(undo.isEditing(stage)), stack->count());
+
+    CHECK(threw([&] { undo.apply(stage, root, "Throws", throwing); }), "apply(layer) lets the exception through");
+    CHECK(sizeOf(stage) == 1.0 && stack->count() == 0, "apply(layer) undone (size=%g)", sizeOf(stage));
+
+    CHECK(threw([&] { undo.applyAcrossLayers(stage, {root}, "Throws", throwing); }),
+          "applyAcrossLayers() lets the exception through");
+    CHECK(sizeOf(stage) == 1.0 && stack->count() == 0, "applyAcrossLayers() undone (size=%g)", sizeOf(stage));
+
+    // Each form records as usual afterwards: the recorder doesn't point at a dead list.
+    CHECK(undo.apply(stage, "Set size", [&]() { setSize(stage, 2.0); return true; }) && stack->count() == 1,
+          "apply() records after a throw (steps=%d)", stack->count());
+    CHECK(undo.apply(stage, root, "Set size", [&]() { setSize(stage, 3.0); return true; }) && stack->count() == 2,
+          "apply(layer) records after a throw (steps=%d)", stack->count());
+    CHECK(undo.applyAcrossLayers(stage, {root}, "Set size", [&]() { setSize(stage, 4.0); return true; }) &&
+              stack->count() == 3,
+          "applyAcrossLayers() records after a throw (steps=%d)", stack->count());
+    stack->undo();
+    stack->undo();
+    stack->undo();
+    CHECK(sizeOf(stage) == 1.0, "and undoes (size=%g)", sizeOf(stage));
 }
 
 USDCC_TEST(undo_gizmo_drag) {

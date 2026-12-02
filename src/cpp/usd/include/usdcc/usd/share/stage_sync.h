@@ -134,6 +134,7 @@ private:
     struct Incoming {
         qint64 n = 0;
         int parts = 0;
+        qint64 bytes = 0;
         std::vector<QByteArray> chunks;
     };
 

@@ -131,18 +131,29 @@ public:
     explicit DownloadLock(const fs::path& file) : m_lock(file) { m_lock += ".lock"; }
     ~DownloadLock() { release(); }
 
-    // False when the file appeared while waiting: someone else downloaded it.
-    bool acquire(const fs::path& file) {
+    enum class Outcome {
+        Held,
+        FileThere,  // it appeared while waiting: someone else downloaded it
+        Failed,     // the lock can't be made at all: `why` says why
+    };
+
+    Outcome acquire(const fs::path& file, std::error_code* why) {
         std::error_code error;
         for (;;) {
             if (fs::create_directory(m_lock, error)) break;
-            if (fs::is_regular_file(file, error)) return false;
+            // A lock that is there already is no error; anything else (a folder that can't
+            // be written, a full disk, no folder at all) won't go away by trying again.
+            if (error) {
+                if (why) *why = error;
+                return Outcome::Failed;
+            }
+            if (fs::is_regular_file(file, error)) return Outcome::FileThere;
             const fs::file_time_type touched = fs::last_write_time(m_lock, error);
-            if (error) continue;  // gone meanwhile: try for it
-            if (fs::file_time_type::clock::now() - touched > kStaleLock) {
+            if (!error && fs::file_time_type::clock::now() - touched > kStaleLock) {
                 fs::remove(m_lock, error);
                 continue;
             }
+            // Held by someone else, or gone meanwhile: try again in a moment.
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
         m_held = true;
@@ -150,7 +161,7 @@ public:
             std::unique_lock<std::mutex> lock(m_mutex);
             while (!m_condition.wait_for(lock, kLockHeartbeat, [this]() { return !m_held; })) touch(m_lock);
         });
-        return true;
+        return Outcome::Held;
     }
 
     void release() {
@@ -248,7 +259,12 @@ std::optional<std::pair<fs::path, Entry>> DiskCache::findAny(const Endpoint& end
     std::optional<std::pair<fs::path, Entry>> newest;
     fs::file_time_type newestUse{};
     std::error_code error;
-    for (const fs::directory_entry& each : fs::directory_iterator(pattern.parent_path(), error)) {
+    // Stepped with increment(error): a range-for's ++ throws, as when another process
+    // removes a file meanwhile.
+    std::error_code walking;
+    for (auto it = fs::directory_iterator(pattern.parent_path(), walking); !walking && it != fs::directory_iterator();
+         it.increment(walking)) {
+        const fs::directory_entry& each = *it;
         const std::string other = toUtf8(each.path().filename());
         if (other.rfind(prefix, 0) != 0 || !isVersionFile(each.path())) continue;
         if (other.size() != prefix.size() + 8 + extension.size()) continue;
@@ -298,9 +314,13 @@ Result<fs::path> DiskCache::ensure(const Endpoint& endpoint, const std::string& 
         std::error_code error;
         fs::create_directories(file.parent_path(), error);
         DownloadLock lock(file);
-        // Not acquired means the file is there: another process, or another thread
-        // between find() and taking the slot, finished it.
-        if (!lock.acquire(file) || fs::is_regular_file(file, error)) {
+        std::error_code lockError;
+        const DownloadLock::Outcome taken = lock.acquire(file, &lockError);
+        if (taken == DownloadLock::Outcome::Failed) {
+            result = FileResult::failure(Status::Error,
+                                         "can't write in " + toUtf8(file.parent_path()) + ": " + lockError.message());
+        } else if (taken == DownloadLock::Outcome::FileThere || fs::is_regular_file(file, error)) {
+            // Another process, or another thread between find() and taking the slot, finished it.
             result = FileResult::success(file);
         } else {
             static std::atomic<uint64_t> counter{0};
@@ -378,8 +398,10 @@ uint64_t DiskCache::limit() const {
 uint64_t DiskCache::size() const {
     uint64_t total = 0;
     std::error_code error;
-    for (const fs::directory_entry& each : fs::recursive_directory_iterator(m_root, error)) {
-        if (each.is_regular_file(error) && isVersionFile(each.path())) total += each.file_size(error);
+    std::error_code walking;  // see findAny()
+    for (auto it = fs::recursive_directory_iterator(m_root, walking); !walking && it != fs::recursive_directory_iterator();
+         it.increment(walking)) {
+        if (it->is_regular_file(error) && isVersionFile(it->path())) total += it->file_size(error);
     }
     return total;
 }
@@ -455,7 +477,11 @@ void DiskCache::trim(std::chrono::seconds grace) {
     uint64_t total = 0;
     std::error_code error;
     const fs::path current = m_root / kLayout;
-    for (const fs::directory_entry& each : fs::recursive_directory_iterator(m_root, error)) {
+    // See findAny(). This runs on a downloading thread, inside the resolver.
+    std::error_code walking;
+    for (auto it = fs::recursive_directory_iterator(m_root, walking); !walking && it != fs::recursive_directory_iterator();
+         it.increment(walking)) {
+        const fs::directory_entry& each = *it;
         if (!each.is_regular_file(error) || !isVersionFile(each.path())) continue;
         const uint64_t size = each.file_size(error);
         // An earlier layout's copy, which nothing finds any more. Only with its record:

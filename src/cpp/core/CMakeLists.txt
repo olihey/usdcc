@@ -10,6 +10,7 @@ add_library(usdcc_core SHARED
     include/usdcc/core/core.h
     include/usdcc/core/export.h
     include/usdcc/core/file_log_sink.h
+    include/usdcc/core/guarded.h
     include/usdcc/core/install_paths.h
     include/usdcc/core/log.h
     include/usdcc/core/mouse_binding.h

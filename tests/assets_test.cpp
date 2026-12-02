@@ -897,6 +897,31 @@ USDCC_TEST(assets_cache_downloads_once_for_many_threads) {
     CHECK(succeeded == 8, "and all eight get the file: %d", succeeded.load());
 }
 
+// A cache folder that can't be written (here: a file where the folder should be, as an
+// unwritable or full disk would): the download fails with a reason, at once. It used to
+// try for the download's lock in a loop with no pause and no end.
+USDCC_TEST(assets_cache_that_cannot_be_written_fails) {
+    Fixture fixture;
+    const fs::path notAFolder = fixture.root / "not-a-folder";
+    writeFile(notAFolder, "a file");
+    DiskCache cache(notAFolder);
+    const Endpoint& prod = fixture.config.endpoints.at("prod");
+    Entry version;
+    version.etag = "one";
+    bool downloaded = false;
+    const auto started = std::chrono::steady_clock::now();
+    const Result<fs::path> file = cache.ensure(prod, "/hero.usda", version, [&downloaded, &version](const fs::path& into) {
+        downloaded = true;
+        writeFile(into, "bytes");
+        return Result<Entry>::success(version);
+    });
+    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started);
+    CHECK(file.status == Status::Error && !file.message.empty(), "it fails with a reason: status %d, \"%s\"",
+          int(file.status), file.message.c_str());
+    CHECK(!downloaded, "nothing is downloaded");
+    CHECK(took.count() < 2000, "at once: %lld ms", static_cast<long long>(took.count()));
+}
+
 // Servers on Linux tell Hero.usd from hero.usd, and Apache's and nginx's ETags come
 // from the size and the time, which two copies of one file share. Windows and macOS
 // don't tell the names apart, and Windows drops a trailing dot and refuses device names.

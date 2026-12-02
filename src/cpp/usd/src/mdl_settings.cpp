@@ -1,7 +1,9 @@
 #include "usdcc/usd/mdl_settings.h"
 
+#include "usdcc/core/guarded.h"
 #include "usdcc/core/log.h"
 #include "usdcc/core/settings.h"
+#include "usdcc/ui/settings.h"
 #include "usdcc/usd/mdl_catalog.h"
 #include "usdcc/usd/shader_node_catalog.h"
 
@@ -32,7 +34,7 @@ std::map<std::string, std::vector<std::string>>& pluginFolders() {
 void applyMdlSettings() {
     MdlCatalog& catalog = MdlCatalog::instance();
     catalog.setSearchPaths(mdlSearchFolders());
-    const QString cache = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+    const QString cache = usdcc::ui::userCacheFolder();
     if (!cache.isEmpty()) catalog.setCacheFolder(QDir(cache).absoluteFilePath(QStringLiteral("mdl")).toStdString());
     if (catalog.searchPaths().empty()) return;
     const int generation = ++g_generation;
@@ -42,7 +44,9 @@ void applyMdlSettings() {
         return;
     }
     QThreadPool::globalInstance()->start([app, generation]() {
-        auto files = std::make_shared<std::vector<std::string>>(MdlCatalog::instance().prepare());
+        // It reads every module in the search paths, any of which may be anything.
+        auto files = std::make_shared<std::vector<std::string>>();
+        core::guarded("usdcc.usd", "Reading the MDL modules", [&] { *files = MdlCatalog::instance().prepare(); });
         QMetaObject::invokeMethod(app, [files, generation]() {
             if (generation != g_generation) return;
             const int added = MdlCatalog::instance().registerPrepared(*files);

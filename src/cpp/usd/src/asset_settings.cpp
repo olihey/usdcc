@@ -1,5 +1,6 @@
 #include "usdcc/usd/asset_settings.h"
 
+#include "usdcc/core/guarded.h"
 #include "usdcc/ui/theme.h"
 
 #include "usdcc/assets/activity.h"
@@ -85,8 +86,10 @@ void trimCacheSoon() {
         QObject::connect(timer, &QTimer::timeout, app, []() {
             QThreadPool::globalInstance()->start([]() {
                 // The configuration's limit with it, when the app sets none.
-                usdcc::assets::defaultContext();
-                usdcc::assets::DiskCache::shared().trim();
+                usdcc::core::guarded("usdcc.assets", "Trimming the asset cache", [] {
+                    usdcc::assets::defaultContext();
+                    usdcc::assets::DiskCache::shared().trim();
+                });
             });
         });
     }
@@ -107,7 +110,9 @@ void clearCache() {
         return;
     }
     QThreadPool::globalInstance()->start([]() {
-        const usdcc::assets::DiskCache::Cleared cleared = usdcc::assets::DiskCache::shared().clear();
+        usdcc::assets::DiskCache::Cleared cleared;
+        usdcc::core::guarded("usdcc.assets", "Clearing the asset cache",
+                             [&] { cleared = usdcc::assets::DiskCache::shared().clear(); });
         QMetaObject::invokeMethod(
             qApp,
             [cleared]() {

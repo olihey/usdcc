@@ -884,6 +884,31 @@ USDCC_TEST(peers_rooms_joined_at_start) {
     CHECK(ben->chatRooms().isEmpty(), "Ben joined again after leaving");
 }
 
+// A controller destroyed while it has rooms open (as at quit): its Peers closes them, and
+// what the rooms say as they close must not reach the controller, whose members are gone by
+// then. A room joined at start wrote into the destroyed list of them (a use-after-free that
+// only Guard Malloc or ASan shows on macOS).
+USDCC_TEST(peers_controller_destroyed_with_rooms_open) {
+    TestSettings settings;
+    PeersController::defineSettings();
+    QTemporaryDir folder;
+    auto anna = makeController("Anna", folder.path());
+    auto ben = makeController("Ben", folder.path());
+    QString error;
+    Room* room = anna->host({"Studio", Admission::Invited, {}, false}, &error);
+    CHECK(room, "couldn't host: %s", qPrintable(error));
+    if (!room) return;
+    usdcc::core::Settings::instance().setValue(PeersController::startRoomsKey, room->link().toStdString());
+    ben->joinStartRooms();
+    CHECK(QTest::qWaitFor([&] { return room->peers().size() == 2; }, 5000), "Ben didn't join at start");
+    QPointer<Room> benRoom = ben->chatRooms().isEmpty() ? nullptr : ben->chatRooms().first();
+    CHECK(benRoom, "Ben has no room");
+    ben.reset();
+    CHECK(!benRoom, "Ben's room outlived his controller");
+    // The host's controller goes the same way, with its own room open.
+    anna.reset();
+}
+
 // Send to… (docs/PEERS.md §10.3): the receiver is offered an item, and nothing comes before its
 // yes; files nobody announced are turned down; to everyone, each gets their own.
 USDCC_TEST(peers_send_to) {

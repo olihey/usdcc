@@ -71,6 +71,7 @@ private:
     std::unique_ptr<PXR_NS::UsdImagingGLEngine> m_engine;
     PXR_NS::UsdStageRefPtr m_stage;  // the one m_engine populated from
     std::vector<PXR_NS::SdfPath> m_selection;  // the one m_engine has
+    int m_failures = 0;  // draws in a row in which Hydra threw
 
     // The mask: the overlay engine's color (selected white, the rest black) and depth.
     unsigned int m_maskFbo = 0, m_maskColor = 0, m_maskDepth = 0;

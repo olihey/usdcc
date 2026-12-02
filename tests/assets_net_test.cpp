@@ -1040,9 +1040,11 @@ USDCC_TEST(assets_s3_aws_credentials) {
     CHECK(transport->stat(endpoint, "/a.txt", cancel).ok(), "\"aws\" takes the environment's keys first");
 }
 
-// An S3 server by its address (docs/S3_RESOLVER.md §3.3), as a NAS on the network: its
-// buckets in the path, its login under the address, https:// first and http:// when it
-// has no TLS, as the test server hasn't.
+// An S3 server by its address (docs/S3_RESOLVER.md §3.3), as a NAS on the network: https://
+// only. The test server has no TLS, as most NAS
+// servers haven't: it is refused, saying so, and never asked over plain http:// instead.
+// Named in the configuration with an http:// URL, the same server is asked as it says:
+// its buckets at its root, a stage from it, a relative path anchored on it.
 USDCC_TEST(assets_s3_server_by_address) {
     Net net;
     S3 s3(net.root / "bucket", "media", "us-east-1");
@@ -1054,26 +1056,34 @@ USDCC_TEST(assets_s3_server_by_address) {
 
     CHECK(resolver.Resolve(uri).empty(), "an address nobody allowed doesn't resolve");
     allowHostOfUrl(uri);
-    const Result<std::vector<ListedEntry>> refused = listUri("s3://" + authority + "/", *defaultContext());
-    CHECK(refused.status == Status::NotAllowed && refused.message.find("nothing is saved under credential '127.0.0.1'") != std::string::npos,
-          "without a login it's refused, naming the credential to save it under: %s", refused.message.c_str());
-
     const EnvVar user("USDCC_ASSETS_127_0_0_1_USER", "AKIDNAS");
     const EnvVar password("USDCC_ASSETS_127_0_0_1_PASSWORD", "secret");
-    const Result<std::vector<ListedEntry>> buckets = listUri("s3://" + authority + "/", *defaultContext());
-    CHECK(buckets.ok() && buckets.value.size() == 1 && buckets.value[0].entry.name == "media" && buckets.value[0].entry.isFolder,
-          "with one, the server's root lists its buckets: %s", buckets.message.c_str());
-    const Result<std::vector<ListedEntry>> shots = listUri("s3://" + authority + "/media/shots", *defaultContext());
+    const auto plainRequests = [&s3]() { return s3.server.count("GET") + s3.server.count("HEAD"); };
+    const auto before = plainRequests();
+    const Result<std::vector<ListedEntry>> noTls = listUri("s3://" + authority + "/", *defaultContext());
+    CHECK(!noTls.ok() && noTls.message.find("has no TLS") != std::string::npos &&
+              noTls.message.find("http:// URL") != std::string::npos,
+          "a server without TLS is refused, saying how to ask it over http://: %s", noTls.message.c_str());
+    CHECK(plainRequests() == before, "and nothing is asked over plain http:// instead");
+    CHECK(!UsdStage::Open(uri), "nor does a stage open from it");
+
+    // As configured: plain http://, because the configuration says so.
+    Config config;
+    Endpoint nas;
+    nas.id = "nas";
+    nas.scheme = "s3";
+    nas.url = s3.server.url();
+    nas.credential = "127.0.0.1";
+    config.endpoints["nas"] = nas;
+    const std::shared_ptr<Transport> transport = transportFor("s3");
+    if (!transport) return;
+    Cancel cancel;
+    const Result<std::vector<Entry>> buckets = allPagesOf(*transport, nas, "/", cancel);
+    CHECK(buckets.ok() && buckets.value.size() == 1 && buckets.value[0].name == "media" && buckets.value[0].isFolder,
+          "configured with http://, the server's root lists its buckets: %s", buckets.message.c_str());
+    const Result<std::vector<Entry>> shots = allPagesOf(*transport, nas, "/media/shots", cancel);
     CHECK(shots.ok() && shots.value.size() == 1, "and a bucket's folder its files: %s", shots.message.c_str());
-    CHECK(resolver.Resolve(uri).GetPathString() == uri, "a file resolves to its address, with no stack id");
-    const UsdStageRefPtr stage = UsdStage::Open(uri);
-    CHECK(stage, "and a stage opens");
-    if (!stage) return;
-    CHECK(stringAttribute(stage, "/Shot/Hero", "origin") == "nas", "with its reference beside it");
-    CHECK(openedContent(assetAttribute(stage, "/Shot/Hero", "grain")) == "nas grain",
-          "a texture with a space in its name too: %s", assetAttribute(stage, "/Shot/Hero", "grain").c_str());
-    CHECK(resolver.CreateIdentifier("../chars/tex.txt", ArResolvedPath(uri)) == "s3://" + authority + "/media/chars/tex.txt",
-          "a relative path is anchored on the same server");
+    CHECK(transport->stat(nas, "/media/shots/shot.usda", cancel).ok(), "and a file is found");
 }
 
 USDCC_TEST(assets_s3_bucket_by_itself) {

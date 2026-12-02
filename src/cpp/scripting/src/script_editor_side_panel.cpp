@@ -17,6 +17,7 @@
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
 
+#include <QScopeGuard>
 #include <QAction>
 #include <QApplication>
 #include <QBoxLayout>
@@ -1140,8 +1141,8 @@ void ScriptEditorSidePanel::capturing(const std::function<void()>& work) {
     {
         const RunCapture capture([&records](const LogRecord& record) { records.push_back(record); });
         QApplication::setOverrideCursor(Qt::WaitCursor);
+        const auto restore = qScopeGuard([] { QApplication::restoreOverrideCursor(); });
         work();
-        QApplication::restoreOverrideCursor();
     }
 
     for (const LogRecord& record : records) {

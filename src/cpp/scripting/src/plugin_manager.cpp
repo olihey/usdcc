@@ -923,15 +923,20 @@ PluginManager::ReloadResult PluginManager::reload(const std::string& id, PythonR
     std::vector<std::string> panelTypes;
     {
         py::gil_scoped_acquire gil;
-        py::module_ module = py::module_::import("usdcc._plugins");
-        for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
-            PluginInfo& plugin = **it;
-            if (plugin.manifest.pythonModule.empty()) continue;
-            try {
-                module.attr("unload")(plugin.manifest.id, plugin.manifest.pythonModule, toUtf8(plugin.manifest.folder));
-            } catch (py::error_already_set& error) {
-                USDCC_LOG_ERROR("usdcc.plugins", "Unloading {} failed: {}", plugin.manifest.name, error.what());
+        // Guarded, as the end is: thrown out of here, m_reloading would stay set.
+        try {
+            py::module_ module = py::module_::import("usdcc._plugins");
+            for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+                PluginInfo& plugin = **it;
+                if (plugin.manifest.pythonModule.empty()) continue;
+                try {
+                    module.attr("unload")(plugin.manifest.id, plugin.manifest.pythonModule, toUtf8(plugin.manifest.folder));
+                } catch (const std::exception& error) {
+                    USDCC_LOG_ERROR("usdcc.plugins", "Unloading {} failed: {}", plugin.manifest.name, error.what());
+                }
             }
+        } catch (const std::exception& error) {
+            USDCC_LOG_ERROR("usdcc.plugins", "Unloading the plugins to reload failed: {}", error.what());
         }
     }
 
@@ -1137,7 +1142,7 @@ void PluginManager::deactivate(PythonRuntime& python) {
             py::gil_scoped_acquire gil;
             try {
                 py::module_::import("usdcc._plugins").attr("deactivate")(it->manifest.id);
-            } catch (py::error_already_set& error) {
+            } catch (const std::exception& error) {
                 USDCC_LOG_ERROR("usdcc.plugins", "{} failed to deactivate: {}", it->manifest.name, error.what());
             }
         }

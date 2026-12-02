@@ -79,7 +79,7 @@ bool parseMultistatus(const std::string& xml, std::vector<Response>* responses) 
             response.entry.etag = childNamed(prop, "getetag").text().get();
             response.entry.modified = parseHttpDate(childNamed(prop, "getlastmodified").text().get());
             const std::string length = childNamed(prop, "getcontentlength").text().get();
-            if (!length.empty() && std::isdigit(static_cast<unsigned char>(length[0]))) response.entry.size = std::stoull(length);
+            if (const std::optional<uint64_t> bytes = parseByteCount(length)) response.entry.size = *bytes;
         }
         responses->push_back(std::move(response));
     }
@@ -133,7 +133,7 @@ public:
         entry.etag = response.header("etag");
         entry.modified = parseHttpDate(response.header("last-modified"));
         const std::string length = response.header("content-length");
-        if (!length.empty() && std::isdigit(static_cast<unsigned char>(length[0]))) entry.size = std::stoull(length);
+        if (const std::optional<uint64_t> bytes = parseByteCount(length)) entry.size = *bytes;
         return Result<Entry>::success(std::move(entry));
     }
 
