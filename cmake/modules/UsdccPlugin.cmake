@@ -195,15 +195,16 @@ function(usdcc_add_plugin target)
     set(VCPKG_APPLOCAL_DEPS OFF)
     add_library(${target} MODULE ${ARG_SOURCES})
     target_link_libraries(${target} PRIVATE usdcc::plugin_sdk)
-    if(MSVC AND CMAKE_CXX_FLAGS MATCHES "/EHsc")
+    if(MSVC)
         # The entry points are extern "C", and may throw: the app catches what
         # usdcc_plugin_activate() throws and fails the plugin with its message
-        # (docs/PLUGIN_SDK.md). MSVC's default /EHsc assumes an extern "C"
-        # function never throws (warning C4297 where one does, and undefined
-        # behaviour); /EHc- drops that assumption for the plugin's code. usdcc's
-        # own build uses /EHs throughout; a project of its own can do the same
-        # (replacing /EHsc in CMAKE_CXX_FLAGS) to avoid cl's D9025 note here.
-        target_compile_options(${target} PRIVATE /EHc-)
+        # (docs/PLUGIN_SDK.md). MSVC's /EHsc, which CMake and Visual Studio give
+        # by default, assumes an extern "C" function never throws (warning C4297
+        # where one does, and undefined behaviour). /EHs sets Visual Studio's
+        # "Enable C++ Exceptions" to "Yes with Extern C functions" for the plugin
+        # whatever the project's own flags are, and /EHc- is the same for a
+        # Ninja build.
+        target_compile_options(${target} PRIVATE /EHs /EHc-)
     endif()
     # USD's headers ask for the release Python import library in every
     # configuration, as for the app (src/cpp/app/CMakeLists.txt).

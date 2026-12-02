@@ -36,6 +36,14 @@ else()
         # -Wextra's, for an aggregate initialized without its last members: usdcc leaves out
         # members that have a default on purpose (Finding{..., message} without its fixes).
         -Wno-missing-field-initializers)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        # GCC 12 and 13 report out-of-bounds copies and uninitialized reads inside libstdc++'s
+        # std::string and std::swap once they are inlined into usdcc's code, at -O2, where there
+        # are none: `std::string(dir) + "/name.usda"` is enough (GCC bugs 105329, 105651). Clang's
+        # -Wuninitialized and -Wsometimes-uninitialized, which have found real ones, stay on, and
+        # the Sanitize workflow's AddressSanitizer catches a read out of bounds.
+        list(APPEND USDCC_WARNING_FLAGS -Wno-array-bounds -Wno-maybe-uninitialized)
+    endif()
     set(_usdcc_warnings_as_errors -Werror)
 endif()
 if(USDCC_WARNINGS_AS_ERRORS)
@@ -72,6 +80,11 @@ function(usdcc_apply_warnings)
             # Not C4996 for the C library's getenv(), fopen() and sscanf(): usdcc uses them as
             # every platform has them, not MSVC's own _s versions.
             target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
+        else()
+            # OpenUSD's tf/hashset.h and tf/hashmap.h include libstdc++'s <ext/hash_set> and
+            # <ext/hash_map>, whose #warning about deprecated headers would otherwise be
+            # reported in nearly every file. libc++ doesn't read it.
+            target_compile_definitions(${target} PRIVATE _GLIBCXX_PERMIT_BACKWARD_HASH)
         endif()
     endforeach()
 endfunction()

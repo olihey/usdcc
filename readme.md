@@ -190,8 +190,9 @@ normal one again; both rebuild everything.
 ### Compiler warnings
 
 usdcc's own code builds with `-Wall -Wextra -Wshadow` and a few more (`/W4` on MSVC), and
-without warnings. `-DUSDCC_WARNINGS_AS_ERRORS=ON` makes a warning fail the build
-([docs/BUILD_OPTIONS.md](docs/BUILD_OPTIONS.md) §13).
+without warnings. `python tools/build.py --warnings-as-errors` (or
+`-DUSDCC_WARNINGS_AS_ERRORS=ON`) makes a warning fail the build, as it does in CI on every
+platform ([docs/BUILD_OPTIONS.md](docs/BUILD_OPTIONS.md) §13).
 
 ### When usdcc crashes
 

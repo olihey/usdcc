@@ -1063,7 +1063,9 @@ SharedStages::Session* SharedStages::start(Room* room, const SharedStageInfo& in
     Session* raw = s.get();
     s->editTarget = stage->editTargetChanged.connect([raw] {
         if (raw->fixingTarget) return;
-        if (raw->stage->editTargetLayer() == raw->live) return;
+        // A handle with a handle: OpenUSD's SdfLayerHandle == SdfLayerRefPtr calls itself under
+        // C++20's reversed operators, until the stack overflows (MSVC's C4717).
+        if (raw->stage->editTargetLayer() == SdfLayerHandle(raw->live)) return;
         raw->fixingTarget = true;
         raw->stage->setEditTargetLayer(raw->live);
         raw->fixingTarget = false;

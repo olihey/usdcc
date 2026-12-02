@@ -18,7 +18,7 @@ else is an assumption until it's tried.
 | `USDCC_BUILD_RTX_PLUGIN` | `option()` | Off | Adds `src/plugins/rtx_render_native`. `deploy.py --omit-rtx` leaves it out of a deploy |
 | `USDCC_BUILD_TESTS` | `option()` | On | Tests, not a feature |
 | `USDCC_USE_PCH` | `option()` | On | Build speed, not a feature |
-| `USDCC_WARNINGS_AS_ERRORS` | `option()` | Off | Compiler warnings as errors, not a feature (§13, added later) |
+| `USDCC_WARNINGS_AS_ERRORS` | `option()` | Off | Compiler warnings as errors, not a feature; on in CI (§13, added later) |
 | `USDCC_RTX_GPU_TESTS` | `option()` | Off | Needs `USDCC_BUILD_RTX_PLUGIN`, checked with a `FATAL_ERROR` |
 | `USDCC_BUILD_BLENDER_MESH_TOOLS` | Cache variable, **forced on** | On | Always built. `deploy.py --with-blender-mesh-tools` makes the GPL artifact ([BLENDER_MESH_TOOLS.md](BLENDER_MESH_TOOLS.md)) |
 | `USDCC_VELOPACK_FOUND`, `USDCC_PYTHON_FOUND` | Found, not chosen | | Updates and Python follow what is installed |
@@ -261,7 +261,14 @@ warning flags at all.
 
 | Option | Default | What it does |
 |---|---|---|
-| `USDCC_WARNINGS_AS_ERRORS` | Off | A warning in usdcc's own code fails the build (`-Werror`, `/WX`). For CI, once each platform's build is clean |
+| `USDCC_WARNINGS_AS_ERRORS` | Off | A warning in usdcc's own code fails the build (`-Werror`, `/WX`). `tools/build.py --warnings-as-errors` turns it on, and the next build without that option turns it off |
+
+**CI fails on a warning.** Every job of the Build workflow (Windows x64 and ARM64, Linux x64 and
+ARM64, macOS) builds with `--warnings-as-errors`, the build with every optional feature left out
+too, so a pull request that adds a warning on any platform doesn't pass. A local build keeps the
+default, off: a newer compiler than CI's may warn about something new, and that shouldn't stop
+anyone building. Before pushing, `tools/build.py --warnings-as-errors` (or
+`-DUSDCC_WARNINGS_AS_ERRORS=ON`) shows what CI will see on this platform.
 
 [cmake/modules/UsdccWarnings.cmake](../cmake/modules/UsdccWarnings.cmake) has the flags, and
 `usdcc_apply_warnings()`, last in the top-level `CMakeLists.txt`, gives them to every target in
@@ -303,16 +310,16 @@ What the warnings found when they were turned on (Apple Clang first, then GCC 13
 | GCC's `-Wattributes`, `-Wdangling-reference` | 3 | Two structs holding pybind11 objects are hidden, as pybind11's types are; a `const std::string&` to a temporary token's text is a copy |
 | MSVC only | 7 | A Latin-1 `§` in a UTF-8 header (C4828), a `bool` compared with `> 0` (C4804), `char(0xFF)` (C4310), `NOMINMAX` defined twice (C4005), `if constexpr` for a template's constant (C4127), and `/W0` instead of `/w` for ufbx (D9025) |
 
-Not fixed here:
+What was left after that, in master's CI logs, and what became of it when CI turned warnings into
+errors:
 
-- **C4297 in `usdcc_test_plugin` on Windows:** `usdcc_plugin_activate()` throws, and MSVC says
-  `/EHc` is on, though the top-level `CMakeLists.txt` swaps `/EHsc` for `/EHs` so that an
-  `extern "C"` function may throw. So the swap doesn't reach (at least) that target in the Visual
-  Studio build, and `usdcc_add_plugin()` only adds `/EHc-` when `CMAKE_CXX_FLAGS` still has `/EHsc`.
-  Needs a look on Windows.
-- Other people's code, seen through usdcc's: C4717 in OpenUSD's `weakPtrFacade.h`; GCC's
-  `#warning` about `<ext/hash_set>`, which OpenUSD's `tf/hashset.h` includes; GCC's
-  `-Warray-bounds` and `-Wmaybe-uninitialized` inside libstdc++'s `std::string` at `-O2`, which
-  are known false positives of GCC 12 and 13.
-- Apple's linker notes duplicate static libraries on some test programs' link lines, and
-  Velopack's prebuilt objects being built for a newer macOS.
+| Warning | Where | What became of it |
+|---|---|---|
+| MSVC's C4717 "recursive on all control paths" in OpenUSD's `weakPtrFacade.h` | Windows ARM64, `usdcc_usd_ui` | **A real crash.** Under C++20, `TfRefPtr<T> == TfWeakPtr<T>` picks OpenUSD's own `operator==` with its arguments reversed, which calls itself until the stack overflows. Shared stages compared the stage's edit target (a handle) with the live layer (a `TfRefPtr`) whenever the edit target changed, so changing it on a shared stage crashed the app. Now both are handles; `shared_stage_two_instances` changes the edit target. MSVC x64 and Clang compile the same recursion without a word |
+| MSVC's C4297 in `usdcc_test_plugin` | Windows | `usdcc_add_plugin()` added `/EHc-` only when `CMAKE_CXX_FLAGS` still had `/EHsc`, which the top-level swap to `/EHs` had removed, yet the Visual Studio build still compiled the plugin with `/EHc`. It now gives every plugin `/EHs /EHc-` on MSVC, whatever the flags around it |
+| GCC's `#warning` about deprecated headers (`-Wcpp`), 89 | Linux | OpenUSD's `tf/hashset.h` includes libstdc++'s `<ext/hash_set>`. `_GLIBCXX_PERMIT_BACKWARD_HASH` for usdcc's targets, which only silences that `#warning` |
+| GCC's `-Warray-bounds` (6) and `-Wmaybe-uninitialized` (2) | Linux, inside libstdc++'s `std::string` and `std::swap` | False positives of GCC 12 and 13 at `-O2` (GCC bugs 105329, 105651): `std::string(dir) + "/name.usda"` is enough. Both are off for GCC; Clang's `-Wuninitialized` and `-Wsometimes-uninitialized` stay on, and the Sanitize workflow's AddressSanitizer catches a read out of bounds |
+
+Not usdcc's own code, so not under `USDCC_WARNINGS_AS_ERRORS`, and still in the logs: the Blender
+mesh subset's build (MSVC's C4244, GCC's `-Wodr`), and Apple's linker on duplicate static libraries
+and on Velopack's prebuilt objects being built for a newer macOS.

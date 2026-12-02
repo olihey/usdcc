@@ -151,6 +151,11 @@ USDCC_TEST(shared_stage_two_instances) {
     CHECK(anna.shared->share(annaRoom, annaStage, &error), "couldn't share: %s", qPrintable(error));
     CHECK(annaStage->editTargetLayer() == usdcc::usd::share::liveLayerOf(annaStage->usdStage()),
           "the live layer is Anna's edit target");
+    // And stays it: another edit target is put back. Comparing the two once recursed until
+    // the stack overflowed (OpenUSD's TfRefPtr == TfWeakPtr under C++20).
+    annaStage->setEditTargetLayer(annaStage->usdStage()->GetRootLayer());
+    CHECK(annaStage->editTargetLayer() == usdcc::usd::share::liveLayerOf(annaStage->usdStage()),
+          "the live layer isn't Anna's edit target again");
     CHECK(QTest::qWaitFor([&] { return ben.shared->shared(benRoom).size() == 1; }), "Ben doesn't see the share");
     if (ben.shared->shared(benRoom).isEmpty()) return;
     const SharedStageInfo info = ben.shared->shared(benRoom).first();
