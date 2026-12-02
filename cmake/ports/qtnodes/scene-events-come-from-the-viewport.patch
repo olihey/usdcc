@@ -1,0 +1,46 @@
+diff --git a/src/ConnectionGraphicsObject.cpp b/src/ConnectionGraphicsObject.cpp
+index 05ae46b..3022a51 100644
+--- a/src/ConnectionGraphicsObject.cpp
++++ b/src/ConnectionGraphicsObject.cpp
+@@ -24,6 +24,18 @@
+ 
+ namespace QtNodes {
+ 
++namespace {
++
++// A scene event's widget is the view's viewport, not the view: the view is its parent.
++QTransform viewTransform(QGraphicsSceneMouseEvent const *event)
++{
++    QWidget *viewport = event->widget();
++    auto view = viewport ? qobject_cast<QGraphicsView *>(viewport->parentWidget()) : nullptr;
++    return view ? view->transform() : QTransform();
++}
++
++} // namespace
++
+ ConnectionGraphicsObject::ConnectionGraphicsObject(BasicGraphicsScene &scene,
+                                                    ConnectionId const connectionId)
+     : _connectionId(connectionId)
+@@ -210,8 +222,7 @@ void ConnectionGraphicsObject::mouseMoveEvent(QGraphicsSceneMouseEvent *event)
+ {
+     prepareGeometryChange();
+ 
+-    auto view = static_cast<QGraphicsView *>(event->widget());
+-    auto ngo = locateNodeAt(event->scenePos(), *nodeScene(), view->transform());
++    auto ngo = locateNodeAt(event->scenePos(), *nodeScene(), viewTransform(event));
+     if (ngo) {
+         ngo->reactToConnection(this);
+ 
+@@ -242,11 +253,7 @@ void ConnectionGraphicsObject::mouseReleaseEvent(QGraphicsSceneMouseEvent *event
+     ungrabMouse();
+     event->accept();
+ 
+-    auto view = static_cast<QGraphicsView *>(event->widget());
+-
+-    Q_ASSERT(view);
+-
+-    auto ngo = locateNodeAt(event->scenePos(), *nodeScene(), view->transform());
++    auto ngo = locateNodeAt(event->scenePos(), *nodeScene(), viewTransform(event));
+ 
+     bool wasConnected = false;
+ 
