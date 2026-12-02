@@ -89,6 +89,9 @@ QtNodes doesn't provide is written here.
     viewport, a plain `QWidget`.
   - Node moves no longer reach the model (#525/#526). Fix PR #533 is still open, so the port pins
     master at `7bbcd3e` and applies the PR's source change as a patch. Drop the patch when it merges.
+  - Dragging a connection reads the view's transform from a scene event's widget, which is the view's
+    viewport, not the view: a read past the end of a `QWidget` that now and then crashed (usdcc #178).
+    A second patch takes the view from the viewport's parent; upstream still has it.
 - **What a graph model has to do, or nodes come out wrong** (none of it reports an error):
   - Store `NodeRole::Size` from `setNodeData`, or nodes collapse to 39×39.
   - Return `NodeRole::Style`, or nodes are invisible and can't be clicked.

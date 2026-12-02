@@ -11,6 +11,9 @@ vcpkg_from_github(
         # Upstream pull request #533, still open: moving a node never reaches the
         # model without it (issues #525 and #526).
         node-moves-reach-the-model.patch
+        # A draft connection took a scene event's widget for the view; it is the view's
+        # viewport, so the view's transform was read past the end of a QWidget (#178).
+        scene-events-come-from-the-viewport.patch
 )
 
 vcpkg_cmake_configure(

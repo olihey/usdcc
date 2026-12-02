@@ -188,6 +188,34 @@ std::string hostOf(const std::string& url) {
     return url.substr(start + 3, end == std::string::npos ? std::string::npos : end - start - 3);
 }
 
+// "127.0.0.1:8080" for a URL on an IPv4 loopback address, with its port, else empty.
+// libcurl on Apple hands even an address to the system resolver (for NAT64), which has
+// taken over 30 seconds on a busy machine; a loopback address never needs it.
+std::string loopbackHostPort(const std::string& url) {
+    std::string host = hostOf(url);
+    const size_t at = host.rfind('@');
+    if (at != std::string::npos) host.erase(0, at + 1);
+    std::string port = url.rfind("https:", 0) == 0 ? "443" : "80";
+    const size_t colon = host.find(':');
+    if (colon != std::string::npos) {
+        port = host.substr(colon + 1);
+        host.erase(colon);
+    }
+    if (host.rfind("127.", 0) != 0 || port.empty()) return {};
+    int parts = 1;
+    for (const char c : host) {
+        if (c == '.') {
+            ++parts;
+        } else if (!std::isdigit(static_cast<unsigned char>(c))) {
+            return {};
+        }
+    }
+    for (const char c : port) {
+        if (!std::isdigit(static_cast<unsigned char>(c))) return {};
+    }
+    return parts == 4 ? host + ":" + port : std::string();
+}
+
 void warnOncePerHost(const std::string& host, const char* what) {
     static std::mutex mutex;
     static std::set<std::string> warned;
@@ -372,6 +400,13 @@ HttpResponse httpRequest(const HttpRequest& request, Progress& progress, Cancel&
         }
     }
     if (headers) curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    // A loopback address is its own answer, not a question for the system resolver.
+    curl_slist* resolve = nullptr;
+    const std::string loopback = loopbackHostPort(request.url);
+    if (!loopback.empty()) {
+        resolve = curl_slist_append(nullptr, (loopback + ":" + loopback.substr(0, loopback.find(':'))).c_str());
+        curl_easy_setopt(curl, CURLOPT_RESOLVE, resolve);
+    }
 
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, onBody);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &transfer);
@@ -386,6 +421,7 @@ HttpResponse httpRequest(const HttpRequest& request, Progress& progress, Cancel&
     const CURLcode code = curl_easy_perform(curl);
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &response.code);
     if (headers) curl_slist_free_all(headers);
+    if (resolve) curl_slist_free_all(resolve);
     if (transfer.file) std::fclose(transfer.file);
     if (transfer.upload) std::fclose(transfer.upload);
 

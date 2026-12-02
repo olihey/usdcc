@@ -1,6 +1,7 @@
 {
   "name": "qtnodes",
   "version-date": "2026-07-31",
+  "port-version": 1,
   "description": "QtNodes (paceholder/nodeeditor), a node graph for Qt widgets, for the Material Editor (docs/MATERIAL_EDITOR.md)",
   "homepage": "https://github.com/paceholder/nodeeditor",
   "license": "BSD-3-Clause",
