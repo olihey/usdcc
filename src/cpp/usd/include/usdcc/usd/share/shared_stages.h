@@ -211,11 +211,6 @@ private:
     void publishPresence(Session* s);
     void updatePresence(Session* s);
     QString copyFolderFor(usdcc::peers::Room* room, const SharedStageInfo& info) const;
-    // Runs `work` on a worker thread and `done` with its result on this one, if this
-    // object is still there.
-    template <typename Work, typename Done>
-    void inBackground(Work work, Done done);
-
     // A member opening a stage (§13.4, §13.5).
     bool beginOpening(usdcc::peers::Room* room, const QString& id, bool takeFiles, QString* error);
     StageRefPtr openInMemory(const SharedStageInfo& info, QString* error);

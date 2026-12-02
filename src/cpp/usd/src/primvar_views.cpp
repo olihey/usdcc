@@ -13,9 +13,7 @@
 #include <QLocale>
 #include <QPainter>
 #include <QPixmap>
-#include <QPointer>
 #include <QTextBrowser>
-#include <QThreadPool>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -201,7 +199,7 @@ public:
 };
 
 PrimvarInfoView::PrimvarInfoView(QWidget* parent)
-    : PrimvarView(parent), m_browser(new Browser(this)), m_generation(std::make_shared<int>(0)) {
+    : PrimvarView(parent), m_browser(new Browser(this)) {
     m_browser->setObjectName(QStringLiteral("primvarInfo"));
     m_browser->setOpenLinks(false);
     m_browser->setFrameShape(QFrame::NoFrame);
@@ -225,7 +223,7 @@ void PrimvarInfoView::setContext(const PrimvarViewContext& context, bool focusOn
 }
 
 void PrimvarInfoView::startStatistics() {
-    ++*m_generation;
+    m_statistics.drop();
     m_hasStats = false;
     m_computing = false;
     m_statsKey.clear();
@@ -241,27 +239,31 @@ void PrimvarInfoView::startStatistics() {
     VtIntArray indices;
     if (info->indexed) source.GetAttribute(TfToken("primvars:" + info->name + ":indices")).Get(&indices, m_context.time);
     m_computing = true;
-    const int generation = *m_generation;
-    const std::shared_ptr<int> current = m_generation;
-    const QPointer<PrimvarInfoView> self(this);
+    const usdcc::core::Latest::Ticket ticket = m_statistics.next();
     const int elementSize = info->elementSize;
-    QThreadPool::globalInstance()->start([self, current, generation, value, indices, elementSize]() mutable {
-        if (*current != generation) return;  // asked again meanwhile
-        const bool flattened = flattenPrimvar(value, indices, elementSize);
-        PrimvarStatistics stats = primvarStatistics(value);
-        QMetaObject::invokeMethod(
-            self.data(),
-            [self, current, generation, flattened, stats = std::move(stats)]() mutable {
-                if (!self || *current != generation) return;
-                self->m_stats = std::move(stats);
-                self->m_flattened = flattened;
-                self->m_hasStats = true;
-                self->m_computing = false;
-                self->render();
-                Q_EMIT self->statisticsReady();
-            },
-            Qt::QueuedConnection);
-    });
+    struct Computed {
+        bool flattened = false;
+        PrimvarStatistics stats;
+    };
+    usdcc::core::runOnWorker(
+        this, {.category = "usdcc.usd", .what = "Computing the primvar's statistics", .ticket = ticket},
+        [ticket, value, indices, elementSize]() mutable {
+            Computed computed;
+            if (!ticket.isCurrent()) return computed;  // asked again meanwhile: dropped anyway
+            computed.flattened = flattenPrimvar(value, indices, elementSize);
+            computed.stats = primvarStatistics(value);
+            return computed;
+        },
+        [this](std::optional<Computed> computed) {
+            m_computing = false;
+            if (computed) {
+                m_stats = std::move(computed->stats);
+                m_flattened = computed->flattened;
+                m_hasStats = true;
+            }
+            render();
+            Q_EMIT statisticsReady();
+        });
 }
 
 void PrimvarInfoView::render() {

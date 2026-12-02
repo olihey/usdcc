@@ -20,8 +20,6 @@
 #include <QLocale>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QPointer>
-#include <QThreadPool>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWheelEvent>
@@ -489,7 +487,6 @@ UvView::UvView(QWidget* parent) : PrimvarView(parent), m_checker(makeChecker()) 
 }
 
 UvView::~UvView() {
-    ++*m_generation;  // a layout still being worked out is dropped
     if (m_stage && m_layout && m_stage->primvarElementHover().prim == m_layout->prim) m_stage->setPrimvarElementHover({});
 }
 
@@ -512,7 +509,7 @@ void UvView::setContext(const PrimvarViewContext& context, bool focusOnly) {
 }
 
 void UvView::compute(const PrimvarViewContext& context) {
-    const int generation = ++*m_generation;
+    const usdcc::core::Latest::Ticket ticket = m_layouts.next();  // a layout still being worked out is dropped
     const std::optional<SdfPath> prim = uvPrim(context);
     if (!prim) {
         m_layout.reset();
@@ -533,25 +530,26 @@ void UvView::compute(const PrimvarViewContext& context) {
     const UvSource source = readUvSource(context.stage->usdStage()->GetPrimAtPath(*prim), context.primvar, context.time);
     m_computing = true;
     updateSummary();
-    QPointer<UvView> self(this);
-    std::shared_ptr<int> generations = m_generation;
-    QThreadPool::globalInstance()->start([source, self, generations, generation]() {
-        // Out of a pool thread an exception ends the app: a mesh too large to lay out says so.
-        std::shared_ptr<UvLayout> layout;
-        try {
-            layout = std::make_shared<UvLayout>(computeUvLayout(source));
-        } catch (const std::exception& error) {
-            layout = std::make_shared<UvLayout>();
-            layout->error = std::string("The UVs couldn't be laid out: ") + error.what();
-        }
-        QMetaObject::invokeMethod(
-            qApp,
-            [self, generations, generation, layout]() {
-                if (!self || *generations != generation) return;
-                self->layoutComputed(layout);
-            },
-            Qt::QueuedConnection);
-    });
+    usdcc::core::runOnWorker(
+        this, {.category = "usdcc.plugins", .what = "Laying out the UVs", .ticket = ticket},
+        [source]() {
+            // A mesh too large to lay out says so.
+            std::shared_ptr<UvLayout> layout;
+            try {
+                layout = std::make_shared<UvLayout>(computeUvLayout(source));
+            } catch (const std::exception& error) {
+                layout = std::make_shared<UvLayout>();
+                layout->error = std::string("The UVs couldn't be laid out: ") + error.what();
+            }
+            return layout;
+        },
+        [this](std::optional<std::shared_ptr<UvLayout>> layout) {
+            if (!layout) {
+                layout = std::make_shared<UvLayout>();
+                (*layout)->error = "The UVs couldn't be laid out (the log says why)";
+            }
+            layoutComputed(std::move(*layout));
+        });
 }
 
 void UvView::layoutComputed(std::shared_ptr<UvLayout> layout) {
@@ -637,26 +635,21 @@ void UvView::loadTexture() {
     const std::string file = m_textures[textureShown()].file;
     const bool udim = file.find("<UDIM>") != std::string::npos;
     std::vector<int> tiles = udim && m_layout && !m_layout->udimTiles.empty() ? m_layout->udimTiles : std::vector<int>{1001};
-    QPointer<UvView> self(this);
     for (const int tile : tiles) {
         const QString key = QString::fromStdString(file) + QLatin1Char('|') + QString::number(tile);
         if (m_images.contains(key)) continue;
         m_images.insert(key, QImage());  // being read: not read again
         ++m_loading;
         const std::string path = tilePath(file, tile);
-        QThreadPool::globalInstance()->start([self, key, path]() {
-            const QImage image = loadUvTexture(path);
-            QMetaObject::invokeMethod(
-                qApp,
-                [self, key, image]() {
-                    if (!self) return;
-                    self->m_images.insert(key, image);
-                    --self->m_loading;
-                    self->m_canvas->update();
-                    Q_EMIT self->textureLoaded();
-                },
-                Qt::QueuedConnection);
-        });
+        usdcc::core::runOnWorker(
+            this, {.category = "usdcc.plugins", .what = "Reading a texture for the UV view"},
+            [path]() { return loadUvTexture(path); },
+            [this, key](const std::optional<QImage>& image) {
+                m_images.insert(key, image.value_or(QImage()));
+                --m_loading;
+                m_canvas->update();
+                Q_EMIT textureLoaded();
+            });
     }
 }
 

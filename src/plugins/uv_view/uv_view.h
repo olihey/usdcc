@@ -9,6 +9,7 @@
 
 #include "uv_layout.h"
 
+#include "usdcc/core/worker.h"
 #include "usdcc/ui/navigation.h"
 #include "usdcc/usd/primvar_views.h"
 
@@ -161,7 +162,7 @@ private:
     usdcc::usd::StageRefPtr m_stage;
     usdcc::core::Signal<>::Connection m_elementsConnection;
     usdcc::core::Signal<>::Connection m_hoverConnection;
-    std::shared_ptr<int> m_generation = std::make_shared<int>(0);
+    usdcc::core::Latest m_layouts;  // only the newest layout asked for is shown
     std::string m_key;  // the prim, primvar and time of m_layout, to keep the view on them
     bool m_computing = false;
     std::shared_ptr<UvLayout> m_layout;
