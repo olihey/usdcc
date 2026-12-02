@@ -202,8 +202,11 @@ not planned here.
   - tests that skip themselves say so in a summary;
   - a nightly `ctest --repeat until-fail:5` to find flaky ones.
 - Warnings: `-Wall -Wextra` and `/W4` on usdcc's targets, cleaned module by module,
-  then as errors. A small clang-tidy set that doesn't fail the build
-  (`bugprone-use-after-move`, `bugprone-dangling-handle`).
+  then as errors.
+- clang-tidy, with only the bug checks the code has no findings of, each an error:
+  `bugprone-use-after-move` and `bugprone-dangling-handle` first. The config and
+  `tools/tidy.py` are built; the next checks and CI are planned in
+  [CLANG_TIDY.md](CLANG_TIDY.md).
 
 ## 6. Phase 5: structure
 

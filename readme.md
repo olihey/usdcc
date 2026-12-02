@@ -146,6 +146,9 @@ aren't tied to Windows. `build.py` and `run.py` pick Ninja and vcpkg's dynamic
 triplet on Linux and macOS ([docs/MACOS.md](docs/MACOS.md)); `deploy.py` and
 `build_pyside.py` know Windows, Linux and macOS.
 
+`python tools/tidy.py` runs clang-tidy's bug checks on the C++ files a branch changes
+([docs/CLANG_TIDY.md](docs/CLANG_TIDY.md)).
+
 ### Linux (and WSL 2)
 
 usdcc builds, runs and passes its tests on Ubuntu 24.04, so far in WSL 2 on Windows

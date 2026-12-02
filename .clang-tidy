@@ -1,0 +1,18 @@
+# clang-tidy's checks for usdcc's C++ (docs/CLANG_TIDY.md). tools/tidy.py runs them.
+#
+# Only checks that find bugs, and each one only once the code has none of its findings:
+# every check here is an error. A check is added in the pull request that clears its
+# findings. Style checks (modernize-*, readability-*, most of cppcoreguidelines-*) are
+# left out on purpose.
+#
+# A finding that isn't a bug is kept with a reason:
+#   // NOLINT(bugprone-use-after-move): <why>
+Checks: >
+  -*,
+  bugprone-dangling-handle,
+  bugprone-use-after-move
+WarningsAsErrors: '*'
+# Our own headers, not the generated ones (build/) or the vendored ones (external/).
+# tools/tidy.py gives a narrower one of its own.
+HeaderFilterRegex: '/(src|tests)/'
+ExcludeHeaderFilterRegex: '/(build|external)/'
