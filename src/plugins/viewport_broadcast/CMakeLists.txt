@@ -1,14 +1,17 @@
 # Viewport Broadcast (docs/VIEWPORT_BROADCAST.md): a bundled plugin, built and enabled in
 # every build, that streams a viewport to web pages through a room of usdcc_peers.
 #
-#   usdcc_viewport_broadcast_core  the broadcast (Qt and usdcc_peers only), a static
-#                                  library the plugin and the tests share
+#   usdcc_viewport_broadcast_core  the broadcast (Qt, usdcc_peers, and usdcc_core for its
+#                                  worker), a static library the plugin and the tests share
 #   usdcc_viewport_broadcast_ui    the Broadcast side panel (usdcc_ui), the same
 #   viewport_broadcast             the plugin: the Broadcast entry, the viewport as its
 #                                  picture, toasts; and the page, in web/
 add_library(usdcc_viewport_broadcast_core STATIC broadcast.cpp broadcast.h video_encoder.cpp video_encoder.h)
 target_include_directories(usdcc_viewport_broadcast_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(usdcc_viewport_broadcast_core PUBLIC usdcc_peers Qt6::Gui)
+# core::runOnWorker() for the encoding, and its log. Already there through usdcc_ui wherever
+# this is used (the panel, the plugin, usdcc_ui_tests); and SHARED, so still one LogHub.
+target_link_libraries(usdcc_viewport_broadcast_core PRIVATE usdcc_core)
 # H.264 (VIEWPORT_BROADCAST.md §11.9): the system's own encoder, nothing to ship.
 if(APPLE)
     target_sources(usdcc_viewport_broadcast_core PRIVATE video_encoder_mac.cpp)
