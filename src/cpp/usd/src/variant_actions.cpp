@@ -1,5 +1,6 @@
 #include "usdcc/usd/variant_actions.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/usd/undo_manager.h"
 
 #include <pxr/base/tf/stringUtils.h>
@@ -26,8 +27,8 @@ using namespace PXR_NS;
 
 namespace {
 
-QString tr(const char* text) { return QCoreApplication::translate("usdcc::usd::variant_actions", text); }
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+USDCC_DECLARE_TR_FUNCTION("usdcc::usd::variant_actions")
+using usdcc::core::qs;
 
 // Where managing `set` on the prim writes (see the header).
 UsdEditTarget targetFor(const StageRefPtr& stage, const SdfPath& path, const std::string& set) {

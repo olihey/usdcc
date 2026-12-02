@@ -1,6 +1,7 @@
 #include "usdcc/usd/mesh_import_actions.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/usd/asset_picker.h"
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/prim_actions.h"
@@ -41,8 +42,8 @@
 namespace usdcc::usd::mesh_import {
 
 namespace {
-QString tr(const char* text) { return QCoreApplication::translate("usdcc::usd::mesh_import", text); }
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+USDCC_DECLARE_TR_FUNCTION("usdcc::usd::mesh_import")
+using usdcc::core::qs;
 
 constexpr const char* kCategory = "Import";
 constexpr const char* kModeKey = "Import/mode";

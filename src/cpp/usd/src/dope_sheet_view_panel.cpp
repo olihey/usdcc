@@ -1,5 +1,6 @@
 #include "usdcc/usd/dope_sheet_view_panel.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/usd/properties/property_style.h"
 #include "usdcc/usd/stage_manager.h"
@@ -45,7 +46,7 @@ constexpr double kSameTime = 1e-6;
 
 bool sameTime(double a, double b) { return std::abs(a - b) < kSameTime; }
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 }  // namespace
 
 // ---- DopeSheetView --------------------------------------------------------------------------

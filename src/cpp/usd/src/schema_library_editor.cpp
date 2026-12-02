@@ -1,5 +1,6 @@
 #include "usdcc/usd/schema_library_editor.h"
 #include "usdcc/core/guarded.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/theme.h"
 #include "usdcc/ui/toolbar_height.h"
 
@@ -44,7 +45,7 @@ SchemaEditorHooks& hooks() {
     return instance;
 }
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 // A file as it is now: its time and size.
 QString stampOf(const QString& path) {

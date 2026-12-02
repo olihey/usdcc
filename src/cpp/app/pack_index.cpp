@@ -96,11 +96,4 @@ std::optional<std::vector<PackIndexEntry>> parsePackIndex(const QByteArray& json
     return packs;
 }
 
-QString packSizeText(qint64 bytes) {
-    const double megabytes = static_cast<double>(bytes) / (1024.0 * 1024.0);
-    if (megabytes >= 10.0) return QStringLiteral("%1 MB").arg(QString::number(megabytes, 'f', 0));
-    if (megabytes >= 1.0) return QStringLiteral("%1 MB").arg(QString::number(megabytes, 'f', 1));
-    return QStringLiteral("%1 KB").arg(QString::number(std::max<qint64>(1, bytes / 1024)));
-}
-
 }  // namespace usdcc::app

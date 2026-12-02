@@ -1,5 +1,6 @@
 #include "usdcc/usd/promote_schema_dialog.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/usd/schema_explorer_view_panel.h"
 #include "usdcc/usd/schema_libraries.h"
 #include "usdcc/usd/schema_library_editor.h"
@@ -19,7 +20,7 @@
 namespace usdcc::usd {
 
 namespace {
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 enum Column { Name, Type, Fallback, ColumnCount };
 constexpr auto kNewLibrary = "\n";  // the "New Library..." entry's data: no library is named so
 }  // namespace

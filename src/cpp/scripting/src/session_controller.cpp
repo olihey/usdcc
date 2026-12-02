@@ -2,6 +2,7 @@
 
 #include "usdcc/core/log.h"
 #include "usdcc/core/settings.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/version.h"
 #include "usdcc/scripting/plugin_manager.h"
 #include "usdcc/scripting/python_runtime.h"
@@ -152,7 +153,7 @@ QJsonObject SessionController::capture(const QString& name, const QImage& previe
             entry.insert(QStringLiteral("version"), QString::fromStdString(plugin.manifest.version));
             // A pack's plugin, by the pack's name (its folder's): one the user removes
             // is then left out of the session quietly.
-            if (plugin.pack) entry.insert(QStringLiteral("pack"), QString::fromStdString(plugin.manifest.folder.filename().string()));
+            if (plugin.pack) entry.insert(QStringLiteral("pack"), usdcc::core::toQString(plugin.manifest.folder.filename()));
             plugins << entry;
         }
         json.insert(QStringLiteral("plugins"), plugins);

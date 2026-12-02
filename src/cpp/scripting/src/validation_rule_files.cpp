@@ -3,6 +3,7 @@
 #include "usdcc/assets/studio_config.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/scripting/python_runtime.h"
 #include "usdcc/ui/settings.h"
@@ -23,8 +24,8 @@
 namespace usdcc::scripting {
 
 namespace {
-std::filesystem::path toPath(const QString& text) { return std::filesystem::path(text.toStdU16String()); }
-QString toQString(const std::filesystem::path& path) { return QString::fromStdU16String(path.generic_u16string()); }
+using usdcc::core::toPath;
+using usdcc::core::toQString;
 
 constexpr auto kTemplate = R"(import usdcc.validation as v
 

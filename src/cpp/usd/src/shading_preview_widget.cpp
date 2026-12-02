@@ -1,6 +1,7 @@
 #include "usdcc/usd/shading_preview_widget.h"
 #include "usdcc/ui/theme.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/ui/panel_icon_button.h"
 #include "usdcc/ui/panel_menu_button.h"
@@ -56,7 +57,7 @@ bool canRenderHere() {
     return can;
 }
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 QStringList foldersOf(const char* key, const QString& shipped) {
     QStringList folders;

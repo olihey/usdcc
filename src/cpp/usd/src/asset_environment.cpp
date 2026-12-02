@@ -1,6 +1,7 @@
 #include "usdcc/usd/asset_environment.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/ui/app_settings.h"
 #include "usdcc/usd/asset_servers.h"
@@ -47,7 +48,7 @@ std::function<QString(const StageRefPtr&)>& reopenGuard() {
 
 QString whyNotReopen(const StageRefPtr& stage) { return reopenGuard() ? reopenGuard()(stage) : QString(); }
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 QString nameOf(const StageRefPtr& stage) { return qs(stage->usdStage()->GetRootLayer()->GetDisplayName()); }
 

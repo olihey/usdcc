@@ -8,6 +8,7 @@
 #include "test_settings.h"
 
 #include "peers_send.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/peers/peers.h"
 #include "usdcc/peers/room.h"
 #include "usdcc/scripting/app_module.h"
@@ -344,7 +345,7 @@ USDCC_TEST(session_plugins_differ) {
         write(root + "/" + id + "/python/" + id + "_module/__init__.py", "");
     }
     usdcc::scripting::PluginManager::Options pluginOptions;
-    pluginOptions.folders = {root.toStdU16String()};
+    pluginOptions.folders = {usdcc::core::toPath(root)};
     usdcc::scripting::PluginManager plugins(pluginOptions);
     plugins.setEnabled("sess_off", false);
     plugins.scan();

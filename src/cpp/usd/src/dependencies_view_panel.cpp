@@ -1,5 +1,6 @@
 #include "usdcc/usd/dependencies_view_panel.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/usd/mesh_import.h"
 #include "usdcc/usd/mesh_import_actions.h"
 #include "usdcc/ui/theme.h"
@@ -48,7 +49,7 @@ constexpr int kPrimRole = Qt::UserRole + 1;
 
 enum Column { File, Type, UsedBy, State, Path, ColumnCount };
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 // "1 prim", "3 prims" (tr()'s %n plurals need a translation loaded).
 QString count(int n, const QString& one, const QString& many) { return (n == 1 ? one : many).arg(n); }

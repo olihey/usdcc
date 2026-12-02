@@ -1,6 +1,7 @@
 #include "usdcc/usd/share/stage_sync.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/usd/undo_manager.h"
 
 #include <pxr/usd/sdf/changeBlock.h>
@@ -130,7 +131,7 @@ void StageSync::sendBatch(qint64 n, const LayerOps& ops) {
     if (encoded) payload = packBatch(*encoded);
     if (!encoded || payload.size() > m_options.maxBatchBytes) {
         if (encoded) {
-            error = tr("The change is too large to share (%1 MB)").arg(double(payload.size()) / (1024.0 * 1024.0), 0, 'f', 1);
+            error = tr("The change is too large to share (%1)").arg(usdcc::core::byteSizeText(payload.size()));
         }
         m_pending.erase(std::remove_if(m_pending.begin(), m_pending.end(), [n](const Pending& p) { return p.n == n; }),
                         m_pending.end());

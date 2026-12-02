@@ -25,6 +25,7 @@
 #include "rtx_panel.h"
 #include "navigation.h"
 #include "stage_bridge.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/ui/settings.h"
 #include "usdcc/usd/scene_bounds.h"
@@ -39,14 +40,14 @@ struct Roots { QString rtx, stage; };
 class RtxRenderPanel;
 std::vector<QPointer<RtxRenderPanel>> panels;
 Roots roots(const std::filesystem::path& folder) {
-    QFile file(QString::fromStdU16String((folder / "runtime.json").u16string()));
+    QFile file(usdcc::core::toQString(folder / "runtime.json"));
     QJsonObject config;
     if (file.open(QIODevice::ReadOnly)) config = QJsonDocument::fromJson(file.readAll()).object();
     Roots result{qEnvironmentVariable("USDCC_RTX_OVRTX_ROOT"), qEnvironmentVariable("USDCC_RTX_OVSTAGE_ROOT")};
     if (result.rtx.isEmpty()) result.rtx = config.value("ovrtx").toString();
     if (result.stage.isEmpty()) result.stage = config.value("ovstage").toString();
-    if (result.rtx.isEmpty()) result.rtx = QString::fromStdU16String((folder / "runtime/ovrtx").u16string());
-    if (result.stage.isEmpty()) result.stage = QString::fromStdU16String((folder / "runtime/ovstage").u16string());
+    if (result.rtx.isEmpty()) result.rtx = QDir::toNativeSeparators(usdcc::core::toQString(folder / "runtime/ovrtx"));
+    if (result.stage.isEmpty()) result.stage = QDir::toNativeSeparators(usdcc::core::toQString(folder / "runtime/ovstage"));
     return result;
 }
 class RtxRenderPanel final : public usdcc::usd::RenderViewPanel {

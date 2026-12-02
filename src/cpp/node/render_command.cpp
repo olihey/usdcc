@@ -5,6 +5,7 @@
 #include "render_options.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/render/final_renderer.h"
 #include "usdcc/usd/render/hydra_final_renderer.h"
@@ -34,7 +35,7 @@ namespace usdcc::node {
 namespace {
 using namespace usdcc::render;
 
-QString q(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 QString json(const QJsonObject& object) { return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact)); }
 
@@ -80,7 +81,7 @@ int runRender(const QCommandLineParser& parser) {
     // The stage from its file, with its resolver context: what's on disk is what renders.
     const std::string assetEnvironment = parser.value(QStringLiteral("asset-env")).toStdString();
     if (parser.isSet(QStringLiteral("asset-env")) && !usdcc::usd::hasAssetEnvironment(assetEnvironment)) {
-        return usage(QStringLiteral("render: the configuration has no asset environment '%1'.").arg(q(assetEnvironment)));
+        return usage(QStringLiteral("render: the configuration has no asset environment '%1'.").arg(qs(assetEnvironment)));
     }
     const std::string identifier = QFileInfo(stagePath).exists() ? QFileInfo(stagePath).absoluteFilePath().toStdString()
                                                                   : stagePath.toStdString();
@@ -89,25 +90,25 @@ int runRender(const QCommandLineParser& parser) {
 
     std::string error;
     const std::optional<JobRequest> request = prepareRenderRequest(stage, arguments, &error);
-    if (!request) return usage(QStringLiteral("render: ") + q(error));
+    if (!request) return usage(QStringLiteral("render: ") + qs(error));
     const RenderJobPtr job = makeRenderJob(*request, &error);
-    if (!job) return usage(QStringLiteral("render: ") + q(error));
+    if (!job) return usage(QStringLiteral("render: ") + qs(error));
 
     const bool asJson = parser.isSet(QStringLiteral("json"));
     const int taskCount = static_cast<int>(job->tasks.size());
     if (asJson) {
         printLine(json({{"event", "job"},
-                        {"title", q(job->title)},
-                        {"renderer", q(job->rendererId)},
+                        {"title", qs(job->title)},
+                        {"renderer", qs(job->rendererId)},
                         {"frames", static_cast<int>(job->frames.size())},
                         {"tasks", taskCount},
-                        {"output", q(RenderScheduler::outputFolder(*job))}}));
+                        {"output", qs(RenderScheduler::outputFolder(*job))}}));
     } else {
         printLine(QStringLiteral("%1: %2 frame(s), %3 task(s) with %4, to %5")
-                      .arg(q(job->title))
+                      .arg(qs(job->title))
                       .arg(job->frames.size())
                       .arg(taskCount)
-                      .arg(q(job->rendererName), QDir::toNativeSeparators(q(RenderScheduler::outputFolder(*job)))));
+                      .arg(qs(job->rendererName), QDir::toNativeSeparators(qs(RenderScheduler::outputFolder(*job)))));
     }
 
     // The app's queue, with this machine as its only worker.
@@ -127,19 +128,19 @@ int runRender(const QCommandLineParser& parser) {
             if (asJson) {
                 QJsonObject line{{"event", "task"},  {"index", index},         {"frame", frame},
                                  {"status", statusName(task.status)}, {"attempts", task.attempts}};
-                if (!task.error.empty()) line["error"] = q(task.error);
+                if (!task.error.empty()) line["error"] = qs(task.error);
                 printLine(json(line));
             } else {
                 QString line = QStringLiteral("task %1/%2, frame %3: %4")
                                    .arg(index + 1)
                                    .arg(taskCount)
-                                   .arg(q(frameText(frame)), QLatin1String(statusName(task.status)));
-                if (!task.error.empty()) line += QStringLiteral(" (%1)").arg(q(task.error));
+                                   .arg(qs(frameText(frame)), QLatin1String(statusName(task.status)));
+                if (!task.error.empty()) line += QStringLiteral(" (%1)").arg(qs(task.error));
                 printLine(line);
             }
         }
         for (; filesPrinted < job->files.size(); ++filesPrinted) {
-            const QString file = QDir::toNativeSeparators(q(job->files[filesPrinted]));
+            const QString file = QDir::toNativeSeparators(qs(job->files[filesPrinted]));
             printLine(asJson ? json({{"event", "file"}, {"path", file}}) : QStringLiteral("wrote %1").arg(file));
         }
     };
@@ -164,14 +165,14 @@ int runRender(const QCommandLineParser& parser) {
 
     if (asJson) {
         QJsonArray files;
-        for (const std::string& file : job->files) files.append(QDir::toNativeSeparators(q(file)));
+        for (const std::string& file : job->files) files.append(QDir::toNativeSeparators(qs(file)));
         QJsonObject line{{"event", "end"}, {"status", statusName(job->status)}, {"files", files}};
-        if (!job->error.empty()) line["error"] = q(job->error);
+        if (!job->error.empty()) line["error"] = qs(job->error);
         printLine(json(line));
     }
     if (cancelled || job->status == RenderJob::Status::Cancelled) return kExitCancelled;
     if (job->status != RenderJob::Status::Done) {
-        printError(QStringLiteral("render: failed: %1").arg(job->error.empty() ? QStringLiteral("a task failed") : q(job->error)));
+        printError(QStringLiteral("render: failed: %1").arg(job->error.empty() ? QStringLiteral("a task failed") : qs(job->error)));
         return kExitFailed;
     }
     if (!asJson) printLine(QStringLiteral("done: %1 file(s)").arg(job->files.size()));
@@ -183,16 +184,16 @@ int runRenderers(const QCommandLineParser& parser) {
     for (const auto& renderer : FinalRenderers::instance().all()) {
         const std::string problem = renderer->setupProblem();
         if (asJson) {
-            QJsonObject line{{"id", q(renderer->id())},
-                             {"name", q(renderer->name())},
+            QJsonObject line{{"id", qs(renderer->id())},
+                             {"name", qs(renderer->name())},
                              {"tiles", renderer->capabilities().tiles},
                              {"ready", problem.empty()}};
-            if (!problem.empty()) line["problem"] = q(problem);
+            if (!problem.empty()) line["problem"] = qs(problem);
             printLine(json(line));
         } else {
             printLine(QStringLiteral("%1  %2%3")
-                          .arg(q(renderer->id()), q(renderer->name()),
-                               problem.empty() ? QString() : QStringLiteral("  (can't render here: %1)").arg(q(problem))));
+                          .arg(qs(renderer->id()), qs(renderer->name()),
+                               problem.empty() ? QString() : QStringLiteral("  (can't render here: %1)").arg(qs(problem))));
         }
     }
     return kExitDone;

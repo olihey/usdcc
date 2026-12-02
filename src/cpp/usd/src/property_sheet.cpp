@@ -2,6 +2,7 @@
 #include "usdcc/ui/theme.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/file_manager.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
@@ -152,7 +153,7 @@ GroupFrame addPrimvarFrame(properties::CategorySection* section, const std::stri
 constexpr auto kMaterialBindingApi = "MaterialBindingAPI";
 const TfToken kMaterialBinding("material:binding");
 
-QString qs(const std::string& s) { return QString::fromStdString(s); }
+using usdcc::core::qs;
 
 // The layers other than the edit target that hold an opinion for `attr`,
 // strongest first — what keeps an attribute alive that removing its op could

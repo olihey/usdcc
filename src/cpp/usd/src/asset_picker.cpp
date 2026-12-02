@@ -4,6 +4,7 @@
 #include "usdcc/assets/context.h"
 #include "usdcc/assets/transport.h"
 #include "usdcc/assets/uri.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
 #include "usdcc/ui/theme.h"
@@ -267,12 +268,6 @@ QStringList withAllFiles(QStringList filters) {
                                     [](const QString& filter) { return filter.contains(QStringLiteral("(*)")); });
     if (!hasAll) filters << QObject::tr("All Files (*)");
     return filters;
-}
-
-QString sizeText(quint64 bytes) {
-    if (bytes < 1024) return QObject::tr("%1 B").arg(bytes);
-    if (bytes < 1024 * 1024) return QObject::tr("%1 KB").arg((bytes + 512) / 1024);
-    return QObject::tr("%1 MB").arg(double(bytes) / (1024.0 * 1024.0), 0, 'f', 1);
 }
 
 usdcc::assets::Context assetsContext(const PXR_NS::ArResolverContext& context) {
@@ -933,7 +928,7 @@ void AssetPickerDialog::showEntries(const std::vector<Listed>& entries, const QS
         auto* item = new EntryItem(m_entries);
         item->setText(0, entry.name);
         item->setIcon(0, entry.folder ? folderIcon : fileIcon);
-        if (!entry.folder) item->setText(1, sizeText(entry.size));
+        if (!entry.folder) item->setText(1, usdcc::core::byteSizeText(qint64(entry.size)));
         if (entry.modified > 0) {
             item->setText(2, QDateTime::fromSecsSinceEpoch(qint64(entry.modified)).toString(QStringLiteral("yyyy-MM-dd hh:mm")));
         }

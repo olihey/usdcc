@@ -1,4 +1,5 @@
 #include "usdcc/usd/usda_view.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/theme.h"
 #include "usdcc/usd/asset_settings.h"
 
@@ -113,7 +114,8 @@ PXR_NS::SdfPath primPathOf(const QString& text) {
     return path.IsAbsolutePath() ? path : PXR_NS::SdfPath();
 }
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
+using usdcc::core::toQString;
 
 // The editor's highlighting (§7): each block from the state the one before left, as
 // usda::tokenize() goes on from line to line.
@@ -825,8 +827,7 @@ void UsdaView::startConversion(std::size_t sourceBytes) {
             // How far: the text written so far against what's expected, held under the end
             // until it is the end (§5.2).
             const qint64 written = QFileInfo(m_conversion->file).size();
-            const QLocale locale;
-            const QString detail = tr("%1 of text").arg(locale.formattedDataSize(written));
+            const QString detail = tr("%1 of text").arg(usdcc::core::byteSizeText(written));
             if (m_conversion->busy) {
                 m_conversion->busy->setProgress(std::min(0.95, double(written) / double(m_conversion->estimate)));
                 m_conversion->busy->setDetail(detail);
@@ -999,8 +1000,7 @@ void UsdaView::refresh() {
             m_outOfDate = false;
             m_fromFile = false;
             m_payloadNote.clear();
-            const QLocale locale;
-            const QString size = locale.formattedDataSize(qint64(bytes));
+            const QString size = usdcc::core::byteSizeText(qint64(bytes));
             if (m_source.kind == Source::Kind::FlattenedLayerStack || m_source.kind == Source::Kind::FlattenedStage) {
                 m_name = m_source.kind == Source::Kind::FlattenedStage ? tr("Flattened Stage") : tr("Flattened Layer Stack");
                 m_askLabel->setText(tr("The stage's layers are %1 on disk. Flattening them to text can take minutes "
@@ -1136,9 +1136,8 @@ void UsdaView::showText(std::string text, qint64 exportMs, std::size_t wholeByte
 
     m_outOfDate = false;
     m_staleBar->setVisible(false);
-    const QLocale locale;
     m_limitLabel->setText(tr("Showing the first %1 of %2.")
-                              .arg(locale.formattedDataSize(qint64(shown)), locale.formattedDataSize(qint64(m_textBytes))));
+                              .arg(usdcc::core::byteSizeText(qint64(shown)), usdcc::core::byteSizeText(qint64(m_textBytes))));
     m_limitBar->setVisible(m_truncated);
     updateStatus();
     if (!m_findText->text().isEmpty() && m_findBar->isVisible()) startCounting();
@@ -1159,7 +1158,7 @@ void UsdaView::updateStatus() {
     }
     QString status = tr("%1%4%2 lines%4%3")
                          .arg(m_name, locale.toString(m_text->lineCount()),
-                              locale.formattedDataSize(qint64(m_textBytes)), dot);
+                              usdcc::core::byteSizeText(qint64(m_textBytes)), dot);
     if (m_fromFile) status += dot + tr("as saved");
     if (!m_payloadNote.isEmpty()) status += dot + m_payloadNote;
     if (!m_statusNote.isEmpty()) status += dot + m_statusNote;
@@ -1322,7 +1321,7 @@ bool UsdaView::openLink(const QString& assetPath, bool newPanel) {
                 }
                 QMetaObject::invokeMethod(qApp, [file, resolved, view]() {
                     if (!view) return;
-                    if (file) QDesktopServices::openUrl(QUrl::fromLocalFile(QString::fromStdU16String(file->u16string())));
+                    if (file) QDesktopServices::openUrl(QUrl::fromLocalFile(toQString(*file)));
                     view->m_status->setText(file ? QString() : tr("Can't download %1").arg(resolved));
                     if (file) view->updateStatus();
                 }, Qt::QueuedConnection);
@@ -1518,7 +1517,7 @@ bool UsdaView::canEdit(QString* why) const {
     }
     if (m_awaitingConvert || m_conversion) return refuse(tr("Wait for the text first"));
     if (m_truncated || m_textBytes > kEditLimitBytes) {
-        return refuse(tr("Too big to edit here (more than %1)").arg(QLocale().formattedDataSize(qint64(kEditLimitBytes))));
+        return refuse(tr("Too big to edit here (more than %1)").arg(usdcc::core::byteSizeText(qint64(kEditLimitBytes))));
     }
     return true;
 }

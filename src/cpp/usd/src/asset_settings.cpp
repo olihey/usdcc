@@ -12,6 +12,7 @@
 #include "usdcc/assets/lookup.h"
 #include "usdcc/assets/paths.h"
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/toast.h"
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/asset_servers_editor.h"
@@ -67,12 +68,6 @@ std::vector<std::string> splitHosts(const std::string& text) {
     return hosts;
 }
 
-std::string sizeText(uint64_t bytes) {
-    const double megabytes = double(bytes) / (1024.0 * 1024.0);
-    if (megabytes >= 1024.0) return QString::number(megabytes / 1024.0, 'f', 1).toStdString() + " GB";
-    return QString::number(megabytes, 'f', megabytes < 10.0 ? 1 : 0).toStdString() + " MB";
-}
-
 // Trims the cache to its limit soon, away from the UI: once at start, and after the
 // limit changes (not on every step of the spin box).
 void trimCacheSoon() {
@@ -103,7 +98,7 @@ void clearCache() {
     const QString question =
         QObject::tr("Remove every downloaded copy (%1) from %2?\n\nStages already open keep what they loaded; "
                     "files are downloaded again when they are next needed.")
-            .arg(QString::fromStdString(sizeText(cache.size())), QDir::toNativeSeparators(QString::fromStdString(
+            .arg(usdcc::core::byteSizeText(qint64(cache.size())), QDir::toNativeSeparators(QString::fromStdString(
                                                                       usdcc::assets::toUtf8(cache.root()))));
     if (QMessageBox::question(parent, QObject::tr("Clear Cache"), question, QMessageBox::Yes | QMessageBox::Cancel,
                               QMessageBox::Cancel) != QMessageBox::Yes) {
@@ -118,7 +113,7 @@ void clearCache() {
             [cleared]() {
                 const core::ToastRequest toast{.kind = core::ToastKind::Success, .title = "Cache cleared"};
                 std::string message = "Removed " + std::to_string(cleared.files) +
-                                      (cleared.files == 1 ? " file (" : " files (") + sizeText(cleared.bytes) + ").";
+                                      (cleared.files == 1 ? " file (" : " files (") + usdcc::core::byteSizeText(qint64(cleared.bytes)).toStdString() + ").";
                 if (cleared.kept) {
                     message += " " + std::to_string(cleared.kept) +
                                (cleared.kept == 1 ? " is in use and stays." : " are in use and stay.");

@@ -1,6 +1,7 @@
 #include "usdcc/scripting/editor_link.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/version.h"
 #include "usdcc/scripting/debugger.h"
 #include "usdcc/scripting/editor_setup.h"
@@ -59,8 +60,8 @@ constexpr qint64 kMaxRequestBytes = 16 * 1024 * 1024;
 constexpr qint64 kMaxOwedBytes = 16 * 1024 * 1024;
 constexpr int kMaxFirstLine = 1'000'000;
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
-QString qs(const std::filesystem::path& path) { return QString::fromStdU16String(path.generic_u16string()); }
+using usdcc::core::qs;
+using usdcc::core::toQString;
 
 QByteArray line(const QJsonObject& object) { return QJsonDocument(object).toJson(QJsonDocument::Compact) + '\n'; }
 
@@ -114,7 +115,7 @@ QString stateName(PluginState state) {
 QJsonObject describe(const PluginInfo& plugin, const PluginManager& plugins) {
     QJsonObject object{{"id", qs(plugin.manifest.id)},
                        {"name", qs(plugin.manifest.name)},
-                       {"folder", qs(plugin.manifest.folder)},
+                       {"folder", toQString(plugin.manifest.folder)},
                        {"state", stateName(plugin.state)},
                        {"reason", qs(plugin.reason)}};
     if (!plugin.failureFile.empty()) {
@@ -137,7 +138,7 @@ const PluginInfo* pluginHolding(const PluginManager& plugins, const QString& pat
     constexpr Qt::CaseSensitivity sensitivity = Qt::CaseSensitive;
 #endif
     for (const PluginInfo& plugin : plugins.plugins()) {
-        const QString folder = QFileInfo(qs(plugin.manifest.folder)).canonicalFilePath();
+        const QString folder = QFileInfo(toQString(plugin.manifest.folder)).canonicalFilePath();
         if (folder.isEmpty()) continue;
         if (canonical.compare(folder, sensitivity) == 0 || canonical.startsWith(folder + QLatin1Char('/'), sensitivity)) return &plugin;
     }
@@ -463,7 +464,7 @@ struct EditorLink::Impl {
             }
             queue(client, id, [this, client, id, name, parent, templateId]() {
                 add(client, id, [&](std::string* error) {
-                    return plugins.createPlugin(name.toStdString(), std::filesystem::path(parent.toStdU16String()), python, error, templateId);
+                    return plugins.createPlugin(name.toStdString(), usdcc::core::toPath(parent), python, error, templateId);
                 });
             });
         } else if (method == QLatin1String("addPlugin")) {
@@ -473,7 +474,7 @@ struct EditorLink::Impl {
                 return;
             }
             queue(client, id, [this, client, id, folder]() {
-                add(client, id, [&](std::string* error) { return plugins.addPlugin(std::filesystem::path(folder.toStdU16String()), python, error); });
+                add(client, id, [&](std::string* error) { return plugins.addPlugin(usdcc::core::toPath(folder), python, error); });
             });
         } else if (method == QLatin1String("resetSession")) {
             queue(client, id, [this, client, id]() {

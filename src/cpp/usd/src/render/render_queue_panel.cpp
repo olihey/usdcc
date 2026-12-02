@@ -1,5 +1,6 @@
 #include "usdcc/usd/render/render_queue_panel.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/peers/room.h"
 #include "usdcc/ui/file_manager.h"
@@ -120,12 +121,6 @@ QString taskName(const RenderJob& job, const JobTask& task) {
 
 bool active(const RenderJob& job) {
     return job.status == RenderJob::Status::Queued || job.status == RenderJob::Status::Running;
-}
-
-QString sizeText(qint64 bytes) {
-    if (bytes >= qint64(1024) * 1024 * 1024) return QObject::tr("%1 GB").arg(bytes / (1024.0 * 1024.0 * 1024.0), 0, 'f', 1);
-    if (bytes >= 1024 * 1024) return QObject::tr("%1 MB").arg(bytes / (1024.0 * 1024.0), 0, 'f', 1);
-    return QObject::tr("%1 KB").arg(std::max<qint64>(1, bytes / 1024));
 }
 
 QString frameLabel(const RenderJob& job, int frameIndex) {
@@ -928,7 +923,7 @@ void RenderQueueSidePanel::share(const QString& jobId, int frameIndex, usdcc::pe
     caption->setObjectName(QStringLiteral("shareCaption"));
     form->addRow(tr("Message:"), caption);
     form->addRow(QString(), new QLabel(tr("A preview goes with it (JPEG, at most %1 px).").arg(kSharePreviewMaxSide), &dialog));
-    auto* original = new QCheckBox(tr("Include the original file, %1 (%2)").arg(QFileInfo(file).fileName(), sizeText(bytes)), &dialog);
+    auto* original = new QCheckBox(tr("Include the original file, %1 (%2)").arg(QFileInfo(file).fileName(), usdcc::core::byteSizeText(bytes)), &dialog);
     original->setObjectName(QStringLiteral("shareOriginal"));
     form->addRow(QString(), original);
     auto* note = new QLabel(&dialog);
@@ -939,7 +934,7 @@ void RenderQueueSidePanel::share(const QString& jobId, int frameIndex, usdcc::pe
         if (original->isChecked()) {
             lines << (people > 1 ? tr("Each of the %1 people gets it from you when they ask: up to %2 in all.")
                                        .arg(people)
-                                       .arg(sizeText(bytes * people))
+                                       .arg(usdcc::core::byteSizeText(bytes * people))
                                  : tr("They get it from you when they ask for it; it stays offered while usdcc runs."));
         }
         if (shared) lines << tr("It's on a shared drive: its path goes with it, for whoever reaches that drive.");

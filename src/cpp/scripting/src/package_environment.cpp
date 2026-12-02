@@ -1,6 +1,7 @@
 #include "usdcc/scripting/package_environment.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/scripting/in_use_marker.h"
 #include "usdcc/ui/settings.h"
 
@@ -42,9 +43,9 @@ constexpr int kUnsatisfiable = 1;
 // Long enough for any download. A lock left by a crash is found by its dead process.
 constexpr int kStaleLockMs = 24 * 60 * 60 * 1000;
 
-QString toQString(const std::filesystem::path& path) { return QString::fromStdU16String(path.u16string()); }
-std::filesystem::path toPath(const QString& text) { return std::filesystem::path(text.toStdU16String()); }
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::toQString;
+using usdcc::core::toPath;
+using usdcc::core::qs;
 
 QString pointerFile(const std::string& tag) { return QStringLiteral("current-%1.txt").arg(qs(tag)); }
 
@@ -108,10 +109,10 @@ std::string PackageEnvironment::pythonTag(const std::string& pythonVersion) {
 }
 
 std::optional<std::filesystem::path> PackageEnvironment::activeFolder() const {
-    const QString name = readText(m_root / pointerFile(m_tag).toStdU16String()).trimmed();
+    const QString name = readText(m_root / toPath(pointerFile(m_tag))).trimmed();
     if (name.isEmpty()) return std::nullopt;
     std::error_code error;
-    const std::filesystem::path folder = m_root / name.toStdU16String();
+    const std::filesystem::path folder = m_root / toPath(name);
     // Written last of all, so a folder with one is complete.
     if (!std::filesystem::exists(folder / kRecordFile, error)) return std::nullopt;
     return folder;
@@ -549,7 +550,7 @@ void PackageInstaller::finishInstalling(const std::filesystem::path& partial, co
 }
 
 bool PackageInstaller::switchTo(const std::filesystem::path& folder, QString* error) {
-    if (writeText(m_options.root / pointerFile(m_options.pythonTag).toStdU16String(), toQString(folder.filename()) + QLatin1Char('\n'))) {
+    if (writeText(m_options.root / toPath(pointerFile(m_options.pythonTag)), toQString(folder.filename()) + QLatin1Char('\n'))) {
         return true;
     }
     *error = tr("Can't write in %1.").arg(toQString(m_options.root));

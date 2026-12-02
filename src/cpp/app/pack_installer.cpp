@@ -3,6 +3,7 @@
 #include "system_proxy.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/scripting/in_use_marker.h"
 
 #include <QCoreApplication>
@@ -59,7 +60,7 @@ except (tarfile.TarError, zipfile.BadZipFile, OSError) as error:
     sys.exit(str(error))
 )";
 
-QString toQString(const std::filesystem::path& path) { return QString::fromStdU16String(path.u16string()); }
+using usdcc::core::toQString;
 std::string toUtf8(const std::filesystem::path& path) { return toQString(path).toStdString(); }
 
 // What usdcc writes into an installed pack, which is no part of it.
@@ -148,7 +149,7 @@ void PackInstaller::start(Request request) {
     const QStorageInfo drive(toQString(root));
     if (drive.isValid() && drive.bytesAvailable() < needed) {
         fail(tr("Not enough room on %1: %2 are needed, %3 are free.")
-                 .arg(QDir::toNativeSeparators(drive.rootPath()), packSizeText(needed), packSizeText(drive.bytesAvailable())));
+                 .arg(QDir::toNativeSeparators(drive.rootPath()), usdcc::core::byteSizeText(needed), usdcc::core::byteSizeText(drive.bytesAvailable())));
         return;
     }
     static int counter = 0;
@@ -242,7 +243,7 @@ void PackInstaller::downloadFinished() {
     } else if (reply->error() != QNetworkReply::NoError) {
         fail(tr("%1 couldn't be downloaded: %2").arg(title, reply->errorString()));
     } else if (m_received != m_request.entry.size) {
-        fail(tr("The download of %1 ended early: %2 of %3.").arg(title, packSizeText(m_received), packSizeText(m_request.entry.size)));
+        fail(tr("The download of %1 ended early: %2 of %3.").arg(title, usdcc::core::byteSizeText(m_received), usdcc::core::byteSizeText(m_request.entry.size)));
     } else if (m_hash->result().toHex() != m_request.entry.sha256) {
         fail(tr("The download of %1 isn't the file the list of packs names: its SHA-256 differs.").arg(title));
     } else {

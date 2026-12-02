@@ -47,7 +47,4 @@ QUrl packsBaseUrl(const QString& version, const QString& repositoryUrl, const QS
 std::optional<std::vector<PackIndexEntry>> parsePackIndex(const QByteArray& json, const QString& version, const QString& platform,
                                                           QString* error);
 
-// "214 MB", "1.6 MB", "12 KB".
-QString packSizeText(qint64 bytes);
-
 }  // namespace usdcc::app

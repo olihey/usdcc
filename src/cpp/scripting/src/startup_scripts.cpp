@@ -1,6 +1,7 @@
 #include "usdcc/scripting/startup_scripts.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/scripting/python_runtime.h"
 #include "usdcc/ui/settings.h"
 
@@ -18,7 +19,7 @@ std::string toUtf8(const std::filesystem::path& path) {
 }
 
 QString fileName(const std::filesystem::path& path) {
-    return QString::fromStdU16String(path.filename().u16string());
+    return usdcc::core::toQString(path.filename());
 }
 
 // The *.py files directly in `folder`, in name order, ignoring case.
@@ -37,7 +38,7 @@ std::vector<std::filesystem::path> scriptsIn(const std::filesystem::path& folder
 
 std::filesystem::path userScriptsFolder() {
     const QString folder = usdcc::ui::userDataFolder() + "/scripts";
-    return std::filesystem::path(folder.toStdU16String());
+    return usdcc::core::toPath(folder);
 }
 
 StartupScriptsResult runStartupScripts(PythonRuntime& runtime, const std::filesystem::path& scriptsFolder,

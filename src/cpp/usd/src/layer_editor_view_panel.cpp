@@ -1,4 +1,5 @@
 #include "usdcc/usd/layer_editor_view_panel.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/usd/asset_answers.h"
 #include "usdcc/usd/asset_settings.h"
 
@@ -67,7 +68,7 @@ QColor mutedColor() { return usdcc::ui::theme::color(usdcc::ui::theme::Token::In
 constexpr int kIdentifierRole = Qt::UserRole;
 constexpr int kMutedRole = Qt::UserRole + 1;  // on the Mute column of a layer that can be muted
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 const LayerEntry* findEntry(const std::vector<LayerEntry>& entries, const std::string& identifier) {
     for (const LayerEntry& entry : entries) {

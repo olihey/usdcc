@@ -1,5 +1,6 @@
 #include "usdcc/usd/apply_schema_ui.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/usd/applied_schemas.h"
 #include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/relationship_target_dialog.h"
@@ -29,8 +30,8 @@ constexpr auto kMaterialBindingApi = "MaterialBindingAPI";
 const TfToken kMaterialBinding("material:binding");
 constexpr std::size_t kMaxListed = 12;
 
-QString tr(const char* text) { return QCoreApplication::translate("usdcc::usd::askAndApplySchema", text); }
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+USDCC_DECLARE_TR_FUNCTION("usdcc::usd::askAndApplySchema")
+using usdcc::core::qs;
 
 // "    /World/A: why", at most kMaxListed, then how many more.
 QString listed(const std::vector<std::pair<SdfPath, std::string>>& prims) {

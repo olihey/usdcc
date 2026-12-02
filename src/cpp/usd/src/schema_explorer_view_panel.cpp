@@ -1,4 +1,5 @@
 #include "usdcc/usd/schema_explorer_view_panel.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/theme.h"
 
 #include "usdcc/usd/apply_schema_ui.h"
@@ -66,7 +67,7 @@ constexpr std::size_t kMaxPrimsListed = 20;
 enum Column { Name, Kind, ColumnCount };
 enum PropertyColumn { PropertyName, PropertyType, Fallback, DeclaredBy, PropertyColumnCount };
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 // "1 prim", "3 prims".
 QString primCount(std::size_t n) {

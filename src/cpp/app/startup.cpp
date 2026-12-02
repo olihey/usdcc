@@ -2,6 +2,7 @@
 
 #include "usdcc/assets/studio_config.h"
 #include "usdcc/core/file_log_sink.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/core/utf8_path.h"
 #include "usdcc/core/version.h"
@@ -93,14 +94,14 @@ ScopedLogSink::~ScopedLogSink() {
 std::unique_ptr<ScopedLogSink> openLogFile(const char* source, const char* program, QString* path) {
     // Needs the application object for its folder (ui/settings.h).
     const QString logDir = usdcc::ui::userDataFolder() + "/logs";
-    auto fileLog = std::make_unique<ScopedLogSink>(usdcc::core::FileLogSink::openInDirectory(logDir.toStdU16String()));
+    auto fileLog = std::make_unique<ScopedLogSink>(usdcc::core::FileLogSink::openInDirectory(usdcc::core::toPath(logDir)));
     if (path) path->clear();
     if (*fileLog) {
         // First, so every log file says which build wrote it.
         USDCC_LOG_INFO(source, "{} {}{} starting", program,
                        usdcc::core::version(), usdcc::core::isReleaseBuild() ? "" : " (development build)");
         const auto& file = static_cast<usdcc::core::FileLogSink&>(*fileLog->get()).path();
-        const QString text = QString::fromStdU16String(file.generic_u16string());
+        const QString text = usdcc::core::toQString(file);
         if (path) *path = text;
         USDCC_LOG_INFO(source, "Logging to {}", text.toStdString());
     } else {
@@ -114,9 +115,9 @@ bool loadStudio(const char* source, const QStringList& commandLine, bool testPro
     assets::StudioOptions options = assets::StudioOptions::fromEnvironment();
     if (testProfile) options.machineFolders.clear();
     for (const QString& value : commandLine) options.commandLine.push_back(value.toStdString());
-    options.workingFolder = std::filesystem::path(QDir::currentPath().toStdU16String());
+    options.workingFolder = usdcc::core::toPath(QDir::currentPath());
     // Only a config that says "keepCopy" is ever written there (§6).
-    options.copiesFolder = std::filesystem::path((usdcc::ui::userDataFolder() + "/studio-configs").toStdU16String());
+    options.copiesFolder = usdcc::core::toPath(usdcc::ui::userDataFolder() + "/studio-configs");
     assets::Studio studio = assets::Studio::merge(assets::loadStudioConfigs(options));
 
     for (const assets::StudioInfo& config : studio.configs) {
@@ -188,7 +189,7 @@ std::vector<std::filesystem::path> pluginFolders(const QStringList& values) {
     for (const QString& folder : values) {
         // Absolute, so the plugins' paths (their libraries, USD folders, Python modules)
         // don't depend on the working directory later on.
-        folders.emplace_back(QFileInfo(folder).absoluteFilePath().toStdU16String());
+        folders.push_back(usdcc::core::toPath(QFileInfo(folder).absoluteFilePath()));
     }
     return folders;
 }

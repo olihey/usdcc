@@ -1,6 +1,7 @@
 #include "usdcc/usd/prim_actions.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/usd/applied_schemas.h"
 #include "usdcc/usd/share/live_layers.h"
 #include "usdcc/usd/undo_manager.h"
@@ -49,9 +50,9 @@
 namespace usdcc::usd::prim_actions {
 
 namespace {
-QString tr(const char* text) { return QCoreApplication::translate("usdcc::usd::prim_actions", text); }
+USDCC_DECLARE_TR_FUNCTION("usdcc::usd::prim_actions")
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 // "Deactivate Chair", or "Deactivate 3 Prims".
 QString describe(const QString& verb, const std::vector<PXR_NS::SdfPath>& paths) {

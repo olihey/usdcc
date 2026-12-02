@@ -1,5 +1,6 @@
 #include "usdcc/usd/validation_view_panel.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/busy.h"
 #include "usdcc/ui/settings.h"
 #include "usdcc/usd/stage_manager.h"
@@ -56,7 +57,7 @@ constexpr auto kProfileKey = "Validation/profile";
 // As the log's.
 const QColor kSeverityColors[] = {QColor(0xff, 0x5f, 0x56), QColor(0xff, 0xbd, 0x2e), QColor(0x6c, 0xb6, 0xff)};
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 QString count(qsizetype n, const QString& one, const QString& many) { return (n == 1 ? one : many).arg(QLocale().toString(n)); }
 

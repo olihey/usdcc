@@ -1,6 +1,7 @@
 #include "usdcc/scripting/plugin_manager_side_panel.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/scripting/editor_setup.h"
 #include "usdcc/scripting/pack_catalog.h"
 #include "usdcc/scripting/package_install_dialog.h"
@@ -55,7 +56,7 @@
 namespace usdcc::scripting {
 
 namespace {
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 QString stateText(const PluginInfo& plugin) {
     switch (plugin.state) {
@@ -128,14 +129,6 @@ std::pair<int, QString> kindGroup(const std::string& kind) {
 constexpr int kExpandKeyRole = Qt::UserRole + 1;
 // A pack row's PackListing::State.
 constexpr int kPackStateRole = Qt::UserRole + 2;
-
-// "214 MB", "1.6 MB", "12 KB".
-QString packSizeText(qint64 bytes) {
-    const double megabytes = static_cast<double>(bytes) / (1024.0 * 1024.0);
-    if (megabytes >= 10.0) return QStringLiteral("%1 MB").arg(QString::number(megabytes, 'f', 0));
-    if (megabytes >= 1.0) return QStringLiteral("%1 MB").arg(QString::number(megabytes, 'f', 1));
-    return QStringLiteral("%1 KB").arg(QString::number(std::max<qint64>(1, bytes / 1024)));
-}
 
 QString packStateText(const PackListing& pack) {
     switch (pack.state) {
@@ -429,7 +422,7 @@ PluginManagerSidePanel::PluginManagerSidePanel(PluginManager& plugins, QWidget* 
             return;
         }
         QString text = tr("Remove %1 from this computer?").arg(pack->title);
-        if (pack->installedSize > 0) text += QLatin1Char(' ') + tr("It frees %1.").arg(packSizeText(pack->installedSize));
+        if (pack->installedSize > 0) text += QLatin1Char(' ') + tr("It frees %1.").arg(usdcc::core::byteSizeText(pack->installedSize));
         text += QLatin1Char(' ') + (pack->state == PackListing::State::Installed
                                         ? tr("usdcc is using it, so it goes at the next start.")
                                         : tr("usdcc won't fetch it again when it updates."));
@@ -452,7 +445,7 @@ PluginManagerSidePanel::PluginManagerSidePanel(PluginManager& plugins, QWidget* 
         usdcc::ui::SettingsDialog::showDialog(window())->showCategory(QStringLiteral("Plugins"));
     });
     connect(openFolder, &QAbstractButton::clicked, this, []() {
-        const QString folder = QString::fromStdU16String(PluginManager::userFolder().u16string());
+        const QString folder = usdcc::core::toQString(PluginManager::userFolder());
         QDir().mkpath(folder);
         QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
     });
@@ -499,7 +492,7 @@ void PluginManagerSidePanel::refresh() {
         QStringList tip;
         if (!plugin.manifest.description.empty()) tip << qs(plugin.manifest.description);
         if (!types.empty()) tip << tr("Type: %1").arg(typesText(types));
-        tip << id << QDir::toNativeSeparators(QString::fromStdU16String(plugin.manifest.folder.u16string()));
+        tip << id << QDir::toNativeSeparators(usdcc::core::toQString(plugin.manifest.folder));
         if (!requiredBy.isEmpty()) tip << tr("Required by %1: it can't be turned off.").arg(requiredBy);
         item->setToolTip(0, tip.join(QLatin1Char('\n')));
         if (!plugin.reason.empty()) item->setToolTip(2, qs(plugin.reason));
@@ -523,7 +516,7 @@ void PluginManagerSidePanel::updatePackages() {
     m_update->setEnabled(PythonRuntime::instance() && PythonRuntime::instance()->isAvailable());
     QStringList folders;
     for (const auto& folder : m_plugins.packageFoldersInUse()) {
-        folders << QDir::toNativeSeparators(QString::fromStdU16String(folder.u16string()));
+        folders << QDir::toNativeSeparators(usdcc::core::toQString(folder));
     }
     m_packageFolders->setVisible(!folders.isEmpty());
     m_packageFolders->setText(tr("Python packages from: %1").arg(folders.join(QStringLiteral("; "))));
@@ -533,7 +526,7 @@ void PluginManagerSidePanel::populatePluginMenu(QMenu* menu, const QString& id) 
     const PluginInfo* plugin = m_plugins.find(id.toStdString());
     if (!plugin) return;
     const QString name = qs(plugin->manifest.name);
-    const QString folder = QString::fromStdU16String(plugin->manifest.folder.u16string());
+    const QString folder = usdcc::core::toQString(plugin->manifest.folder);
     // The file to start in: its package's __init__.py, or its module.
     QString mainFile;
     if (const QString module = qs(plugin->manifest.pythonModule); !module.isEmpty()) {
@@ -643,15 +636,15 @@ void PluginManagerSidePanel::refreshPacks() {
         const bool here = pack.state != PackListing::State::NotInstalled && pack.state != PackListing::State::Downloading &&
                           pack.state != PackListing::State::Installing && pack.state != PackListing::State::NotAvailable;
         const qint64 size = here && pack.installedSize > 0 ? pack.installedSize : pack.downloadSize;
-        auto* item = new QTreeWidgetItem(m_packTree, {pack.title, size > 0 ? packSizeText(size) : QString(), packStateText(pack)});
+        auto* item = new QTreeWidgetItem(m_packTree, {pack.title, size > 0 ? usdcc::core::byteSizeText(size) : QString(), packStateText(pack)});
         item->setData(0, Qt::UserRole, pack.name);
         item->setData(0, kExpandKeyRole, pack.name);
         item->setData(0, kPackStateRole, static_cast<int>(pack.state));
         item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
         QStringList tip;
         if (!pack.description.isEmpty()) tip << pack.description;
-        if (pack.downloadSize > 0) tip << tr("Download: %1").arg(packSizeText(pack.downloadSize));
-        if (pack.installedSize > 0) tip << tr("Installed: %1").arg(packSizeText(pack.installedSize));
+        if (pack.downloadSize > 0) tip << tr("Download: %1").arg(usdcc::core::byteSizeText(pack.downloadSize));
+        if (pack.installedSize > 0) tip << tr("Installed: %1").arg(usdcc::core::byteSizeText(pack.installedSize));
         item->setToolTip(0, tip.join(QLatin1Char('\n')));
         if (!pack.problem.isEmpty()) item->setToolTip(2, pack.problem);
 

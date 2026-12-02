@@ -1,4 +1,5 @@
 #include "usdcc/usd/layer_actions.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/usd/asset_servers.h"
 
 #include <pxr/base/tf/errorMark.h>
@@ -28,7 +29,7 @@ namespace usdcc::usd::layer_actions {
 
 namespace {
 
-QString tr(const char* text) { return QCoreApplication::translate("usdcc::usd::layer_actions", text); }
+USDCC_DECLARE_TR_FUNCTION("usdcc::usd::layer_actions")
 
 const LayerEntry* find(const std::vector<LayerEntry>& entries, const std::string& identifier) {
     for (const LayerEntry& entry : entries) {

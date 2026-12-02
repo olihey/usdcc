@@ -11,6 +11,7 @@
 #include "usdcc/usd/undo_manager.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/toast.h"
 
 #include <pxr/base/tf/errorMark.h>
@@ -47,7 +48,7 @@ std::optional<PXR_NS::UsdStageLoadRules::Rule> ruleFromName(const QString& name)
     return std::nullopt;
 }
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 // A layer by what finds it again: its file, or the path that names it. Not a server's resolved
 // path, which holds a stack id only this process and this environment know

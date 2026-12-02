@@ -1,4 +1,5 @@
 #include "usdcc/usd/variant_editor_dialog.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/theme.h"
 
 #include "usdcc/ui/scaled_metrics.h"
@@ -40,8 +41,8 @@ namespace {
 
 constexpr auto kSizeKey = "VariantEditorDialog/size";
 
-QString tr(const char* text) { return QCoreApplication::translate("usdcc::usd::VariantEditorDialog", text); }
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+USDCC_DECLARE_TR_FUNCTION("usdcc::usd::VariantEditorDialog")
+using usdcc::core::qs;
 
 // Asks for one or more names, with OK only while they're all usable, and saying why not.
 class NameDialog : public QDialog {
