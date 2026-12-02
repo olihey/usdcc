@@ -27,10 +27,10 @@ namespace {
 
 struct Cam {
     GfFrustum frustum;
-    GfMatrix4d view, proj;
-    GfVec3d pos;
+    GfMatrix4d view{}, proj{};
+    GfVec3d pos{};
     explicit Cam(GfVec3d eye, GfVec3d center = GfVec3d(0.0)) {
-        GfMatrix4d v;
+        GfMatrix4d v{};
         v.SetLookAt(eye, center, GfVec3d(0, 1, 0));
         frustum.SetPerspective(60.0, 1.0, 0.1, 1000.0);
         frustum.SetPositionAndRotationFromMatrix(v.GetInverse());
@@ -189,7 +189,7 @@ USDCC_TEST(xform_target) {
         CHECK(near3(f.ExtractTranslation(), GfVec3d(3, 0, 0)), "gizmo at the pivot %s", str(f.ExtractTranslation()).c_str());
         usdcc::tools::RotateTool tool;
         CHECK(dragRing(tool, ctxFor(s, "/X", cam, "xformOp:rotateXYZ"), cam, f, 1, 90.0), "ring grabbed");
-        GfMatrix4d local;
+        GfMatrix4d local{};
         bool resets = false;
         x.GetLocalTransformation(&local, &resets);
         CHECK(near3(local.Transform(GfVec3d(1, 0, 0)), GfVec3d(3, 0, 0)), "the pivot point stays put: %s",
@@ -222,7 +222,7 @@ USDCC_TEST(xform_target) {
               str(after.ExtractTranslation() - o).c_str());
         bool resets = false;
         const auto ops = x.GetOrderedXformOps(&resets);
-        GfVec3d t0;
+        GfVec3d t0{};
         ops[0].Get(&t0);
         CHECK(t0 == GfVec3d(1, 0, 0), "the other translate is untouched");
     }
@@ -365,7 +365,7 @@ USDCC_TEST(xform_target) {
         m0.SetTranslateOnly(GfVec3d(1, 0, 0));
         matrixOp.Set(m0);
         auto matrix = [&]() {
-            GfMatrix4d m;
+            GfMatrix4d m{};
             matrixOp.Get(&m);
             return m;
         };
@@ -423,7 +423,7 @@ USDCC_TEST(xform_target) {
         CHECK(near3(after.ExtractTranslation(), beforeScale.ExtractTranslation(), 1e-9), "scale: translation stays");
 
         // The translate op before it was never touched.
-        GfVec3d t;
+        GfVec3d t{};
         bool resets = false;
         x.GetOrderedXformOps(&resets)[0].Get(&t);
         CHECK(t == GfVec3d(0.5, 0, 0), "the other op is untouched");

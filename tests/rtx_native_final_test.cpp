@@ -204,7 +204,7 @@ USDCC_TEST(rtx_native_final_scene) {
             // The snapshot arrives in replace(): the file is still there then.
             struct Keeping final : Engine {
                 std::shared_ptr<Seen> m;
-                std::string* text;
+                std::string* text{};
                 uint64_t replace(std::shared_ptr<Snapshot> s, int budget) override {
                     auto layer = SdfLayer::FindOrOpen(s->file.toStdString());
                     if (layer) layer->ExportToString(text);

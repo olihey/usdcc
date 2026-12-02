@@ -113,8 +113,8 @@ QVariant LogModel::data(const QModelIndex& index, int role) const {
                     if (rec.repeatCount > 1) text += QStringLiteral("  ×%1").arg(rec.repeatCount);
                     return text;
                 }
+                default: return {};
             }
-            return {};
         case Qt::ForegroundRole:
             if (index.column() == LevelColumn || rec.level >= LogLevel::Error || rec.level <= LogLevel::Debug) {
                 return levelColor(rec.level);
@@ -125,8 +125,8 @@ QVariant LogModel::data(const QModelIndex& index, int role) const {
         case SourceRole: return qs(rec.source);
         case CategoryRole: return qs(rec.category);
         case SequenceRole: return static_cast<qulonglong>(rec.sequence);
+        default: return {};
     }
-    return {};
 }
 
 QVariant LogModel::headerData(int section, Qt::Orientation orientation, int role) const {
@@ -137,8 +137,8 @@ QVariant LogModel::headerData(int section, Qt::Orientation orientation, int role
         case SourceColumn: return tr("Source");
         case CategoryColumn: return tr("Category");
         case MessageColumn: return tr("Message");
+        default: return {};
     }
-    return {};
 }
 
 void LogModel::setCapacity(int capacity) {

@@ -75,6 +75,8 @@ void appendCollisionGroups(std::vector<UsdPhysicsCollisionGroupDesc>& out, TfSpa
     const auto* first = static_cast<const UsdPhysicsCollisionGroupDesc*>(descs.data());
     out.reserve(out.size() + descs.size());
     for (std::size_t i = 0; i < descs.size(); ++i) {
+        // UsdPhysics hands the descs of one type as an array of that type behind a base pointer.
+        // NOLINTNEXTLINE(bugprone-pointer-arithmetic-on-polymorphic-object): the array's own type, see above
         const UsdPhysicsCollisionGroupDesc& from = first[i];
         UsdPhysicsCollisionGroupDesc& to = out.emplace_back();
         to.invertFilteredGroups = false;

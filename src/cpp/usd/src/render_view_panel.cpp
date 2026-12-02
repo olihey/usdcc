@@ -48,8 +48,8 @@ namespace usdcc::usd {
 namespace {
 // The Resolution choices: a scale of the panel's size, or a fixed size.
 struct RenderResolution {
-    const char* label;
-    double scale;  // 0 for a fixed size
+    const char* label{};
+    double scale{};  // 0 for a fixed size
     QSize size;
 };
 const RenderResolution kResolutions[] = {

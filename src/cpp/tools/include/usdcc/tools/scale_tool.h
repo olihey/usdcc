@@ -31,7 +31,7 @@ private:
     // The readout for a drag that has scaled by `ratio`.
     void setScaleReadout(double ratio);
 
-    GizmoFrame m_dragFrame;          // gizmo origin/axes (the prim's object space) at drag start
+    GizmoFrame m_dragFrame{};        // gizmo origin/axes (the prim's object space) at drag start
     double m_dragStartParam = 1.0;  // signed distance along the axis, or from the origin (uniform), at drag start
     PXR_NS::GfVec3f m_dragStartScale{1.0f, 1.0f, 1.0f};
     PXR_NS::UsdGeomXformOp m_targetOp = emptyXformOp();  // set while dragging a targeted op

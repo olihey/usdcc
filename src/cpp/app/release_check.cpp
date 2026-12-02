@@ -50,7 +50,7 @@ int compareIdentifiers(const QString& a, const QString& b) {
 // asks about the volume's root: for the data volume, where /Applications is, that comes out
 // as "/", the system volume, which always is.
 bool onReadOnlyVolume(const QString& path) {
-    struct statfs volume;
+    struct statfs volume{};
     return statfs(path.toUtf8().constData(), &volume) == 0 && (volume.f_flags & MNT_RDONLY) != 0;
 }
 #endif

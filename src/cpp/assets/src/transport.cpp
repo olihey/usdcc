@@ -51,6 +51,7 @@ std::string Endpoint::cacheId() const { return stableHash(scheme + "|" + url + "
 std::optional<uint64_t> parseByteCount(std::string_view text) {
     uint64_t value = 0;
     const char* end = text.data() + text.size();
+    // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): from_chars stops at `end`, the view's own
     const auto [stopped, error] = std::from_chars(text.data(), end, value);
     if (text.empty() || error != std::errc() || stopped != end) return std::nullopt;
     return value;

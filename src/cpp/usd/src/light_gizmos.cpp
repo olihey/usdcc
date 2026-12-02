@@ -48,7 +48,7 @@ bool isLight(const UsdPrim& prim) { return prim.HasAPI<UsdLuxLightAPI>() && !pri
 
 template <typename T>
 T valueOf(const UsdAttribute& attribute, UsdTimeCode time, T fallback) {
-    T value;
+    T value{};
     return attribute && attribute.Get(&value, time) ? value : fallback;
 }
 
@@ -139,7 +139,7 @@ double ownSize(const LightDesc& light) {
 
 // A light's own axes in the world, without its scale: what a symbol is turned by.
 struct Frame {
-    GfVec3d origin, x, y, z;
+    GfVec3d origin{}, x{}, y{}, z{};
     double scale = 1.0;  // the longest of its axes
 };
 
@@ -182,8 +182,8 @@ void rectangle(Lines& lines, double halfWidth, double halfHeight) {
 
 // What the eye sees a light from: where it is, or for an orthographic view the way it looks.
 struct Eye {
-    GfVec3d position;
-    GfVec3d forward;
+    GfVec3d position{};
+    GfVec3d forward{};
     bool perspective = true;
 };
 
@@ -195,7 +195,7 @@ void outline(Lines& lines, double radius, const GfMatrix4d& toWorld, const Eye& 
     double determinant = 0.0;
     const GfMatrix4d toLocal = toWorld.GetInverse(&determinant);
     if (determinant == 0.0 || radius <= 0.0) return;
-    GfVec3d centre(0.0), axis;
+    GfVec3d centre(0.0), axis{};
     double ring = radius;
     if (eye.perspective) {
         // Seen from a point, the circle is a little nearer the eye than the middle, and smaller.

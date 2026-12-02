@@ -104,10 +104,10 @@ public:
     // shape has none.
     struct ShapeCamera {
         PXR_NS::SdfPath path;
-        PXR_NS::GfVec3d eye;
+        PXR_NS::GfVec3d eye{};
         // What the view turns about: the point on its line of sight nearest the middle of
         // what shows the material (collection:preview, else the whole shape).
-        PXR_NS::GfVec3d target;
+        PXR_NS::GfVec3d target{};
         double verticalFov = 0;  // degrees
     };
     std::optional<ShapeCamera> shapeCamera() const;

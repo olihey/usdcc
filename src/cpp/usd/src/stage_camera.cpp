@@ -84,7 +84,7 @@ GfVec3d currentVector(const UsdGeomXformOp& op, const GfVec3d& fallback) {
 
 // The lengths of a matrix's first three rows: its scale, for a matrix without shear.
 GfVec3d rowLengths(const GfMatrix4d& m) {
-    GfVec3d lengths;
+    GfVec3d lengths{};
     for (int r = 0; r < 3; ++r) lengths[r] = GfVec3d(m[r][0], m[r][1], m[r][2]).GetLength();
     return lengths;
 }

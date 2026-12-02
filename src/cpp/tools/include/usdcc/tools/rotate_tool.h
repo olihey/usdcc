@@ -49,7 +49,7 @@ private:
     double m_startAngle = 0.0;  // a single-axis op's value at press
     PXR_NS::GfVec4d m_lastQuat{1.0, 0.0, 0.0, 0.0};  // an orient op's last value (real, i, j, k)
 
-    GizmoFrame m_dragFrame;                        // gizmo origin/axes (the prim's object space) at drag start
+    GizmoFrame m_dragFrame{};                      // gizmo origin/axes (the prim's object space) at drag start
     PXR_NS::GfVec3d m_lastVector{1.0, 0.0, 0.0};  // last frame's origin-to-hit vector, projected onto the ring plane
 
     // The drag is measured from where it started rather than applied step by

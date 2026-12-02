@@ -200,7 +200,6 @@ USDCC_TEST(blender_mesh_operations_jobs_transactions) {
     app.stages.closeStage(stage);
     for (int scenario = 0; scenario < 5; ++scenario) {
         auto current = app.stages.adoptStage(UsdStage::CreateInMemory()); cube(current->usdStage());
-        const auto original = text(current->usdStage()->GetRootLayer());
         bm::Jobs worker(host);
         CHECK(worker.start(current, {path}, bm::defaultOptions(USDCC_MESH_TRIANGULATE)), "scenario %d starts", scenario);
         if (scenario == 0) worker.cancel();

@@ -23,10 +23,10 @@ namespace {
 
 struct Cam {
     GfFrustum frustum;
-    GfMatrix4d view, proj;
-    GfVec3d pos;
+    GfMatrix4d view{}, proj{};
+    GfVec3d pos{};
     explicit Cam(GfVec3d eye, GfVec3d center = GfVec3d(0.0)) {
-        GfMatrix4d v;
+        GfMatrix4d v{};
         v.SetLookAt(eye, center, GfVec3d(0, 1, 0));
         frustum.SetPerspective(60.0, 1.0, 0.1, 1000.0);
         frustum.SetPositionAndRotationFromMatrix(v.GetInverse());

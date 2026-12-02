@@ -22,7 +22,7 @@ OrbitCameraAxes orbitCameraAxes(const GfVec3d& target, double distance, double y
     const double pitch = PXR_NS::GfDegreesToRadians(pitchDegrees);
     const GfVec3d fromTarget =
         fromYUp(GfVec3d(std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw)), zUp);
-    OrbitCameraAxes axes;
+    OrbitCameraAxes axes{};
     axes.eye = target + fromTarget * distance;
     axes.forward = -fromTarget;
     // Depends on yaw alone, so it stays put going over a pole and up turns smoothly.

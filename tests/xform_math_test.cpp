@@ -113,7 +113,7 @@ USDCC_TEST(xform_math) {
     stack.AddTranslateOp(UsdGeomXformOp::PrecisionFloat, TfToken("pivot"), true);
     bool resets = false;
     const std::vector<UsdGeomXformOp> ops = stack.GetOrderedXformOps(&resets);
-    GfMatrix4d local;
+    GfMatrix4d local{};
     stack.GetLocalTransformation(&local, &resets);
     CHECK(maxDiff4(composeOps(ops, 0, ops.size()), local) < 1e-6, "composeOps matches GetLocalTransformation");
     // Split around op 2: inner · op · outer == local.

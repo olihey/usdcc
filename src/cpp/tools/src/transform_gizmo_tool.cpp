@@ -98,7 +98,7 @@ PXR_NS::UsdGeomXformable TransformGizmoTool::resolveXformable(const ToolContext&
 
 TransformGizmoTool::GizmoFrame TransformGizmoTool::gizmoFrame(const PXR_NS::UsdGeomXformable& xformable,
                                                                PXR_NS::UsdTimeCode time) const {
-    GizmoFrame frame;
+    GizmoFrame frame{};
     if (!xformable) {
         frame.origin = PXR_NS::GfVec3d(0.0);
         frame.axisX = PXR_NS::GfVec3d(1.0, 0.0, 0.0);
@@ -164,7 +164,7 @@ TransformGizmoTool::GizmoFrame TransformGizmoTool::opFrame(const PXR_NS::UsdGeom
     }
     const PXR_NS::GfMatrix4d m =
         ops[static_cast<size_t>(opIndex)].GetOpTransform(time) * opValueSpace(xformable, opIndex, time);
-    GizmoFrame frame;
+    GizmoFrame frame{};
     frame.origin = m.ExtractTranslation();
     frame.axisX = m.TransformDir(PXR_NS::GfVec3d(1.0, 0.0, 0.0)).GetNormalized();
     frame.axisY = m.TransformDir(PXR_NS::GfVec3d(0.0, 1.0, 0.0)).GetNormalized();

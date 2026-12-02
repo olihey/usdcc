@@ -28,7 +28,7 @@ constexpr double kDefaultOrbitPitch = 20.0;
 // field of view (`verticalFovDegrees`) and the horizontal one (from `aspect`, width over
 // height). A box of no size (a point) keeps `currentDistance`.
 struct OrbitFraming {
-    PXR_NS::GfVec3d target;
+    PXR_NS::GfVec3d target{};
     double distance = kDefaultOrbitDistance;
 };
 OrbitFraming frameOrbitCamera(const PXR_NS::GfRange3d& box, double verticalFovDegrees, double aspect,
@@ -97,7 +97,7 @@ bool cameraViewTumbles(CameraView view, bool orthographic);
 // the view, fits both ways with a little room (`aspect`: width over height). A box
 // of no size keeps `currentSize`.
 struct OrthographicFraming {
-    PXR_NS::GfVec3d target;
+    PXR_NS::GfVec3d target{};
     double size = kDefaultOrbitDistance;
 };
 OrthographicFraming frameOrthographic(const PXR_NS::GfRange3d& box, const OrbitCameraAxes& axes, double aspect,

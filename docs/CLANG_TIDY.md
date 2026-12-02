@@ -1,7 +1,7 @@
 # clang-tidy
 
-*Status: steps 1 to 3 built (the config, `tools/tidy.py`, ten checks and a CI step, §2
-and §4). Part of [STABILITY.md](STABILITY.md) §5. Last updated: 2026-12-02.*
+*Status: steps 1 to 4 built (the config, `tools/tidy.py`, every `bugprone-*` check but
+six and three more, and a CI step that fails the job, §2 and §4). Part of [STABILITY.md](STABILITY.md) §5. Last updated: 2026-12-02.*
 
 ## 1. The idea
 
@@ -90,9 +90,8 @@ sharedCache().release();  // NOLINT(bugprone-unused-return-value): leaked on pur
    carries on after a failure, so an empty one crashes the test, which the harness
    reports as that test's failure.
 
-   Left out: `bugprone-empty-catch`. Its 7 findings swallow errors on purpose (an update
-   check that mustn't stop the app starting, logging inside `std::terminate`), most
-   with a comment saying so, and it would only ask for a `NOLINT` beside each.
+   Left out at first: `bugprone-empty-catch`, whose 7 findings swallow errors on purpose.
+   Step 4 added it with a `NOLINT` beside each.
 
 3. **CI** (built): a `clang-tidy` step in build.yml's `linux` job, for a pull request,
    after the build. It runs `tools/tidy.py --base <the pull request's base> --github`:
@@ -101,19 +100,54 @@ sharedCache().release();  // NOLINT(bugprone-unused-return-value): leaked on pur
    - clang-tidy 19.1.0, as `external/libclang` has, is PyPI's `clang-tidy` wheel at a
      pinned SHA-256. The runner's own is 18, and `tools/tidy.py` refuses anything older
      than 19: `.clang-tidy`'s `ExcludeHeaderFilterRegex` is new in 19.
-   - `continue-on-error`: a finding marks the step failed, not the job, so it isn't yet
-     part of master's required `linux` check. Once it has stayed green for a while,
-     dropping that line makes it one.
+   - At first `continue-on-error`, so a finding marked the step failed, not the job. It
+     stayed green on the pull requests after it, and step 4 dropped that line: a finding
+     now fails the `linux` job, which master requires.
    - x64 only. A pull request's few files take a minute or two; one that changes a
      `.clang-tidy` checks all of them, about 20 minutes more on the runner's 4 cores.
    - Tried on its first two pull requests, #179 (4 files) and #180 (2 files): GCC's
      compile commands and its precompiled header parse without changes, and neither had
      a finding.
 
-Left out, too many findings to clear for what they find: `bugprone-exception-escape`
-(224), `bugprone-easily-swappable-parameters` (189), `bugprone-narrowing-conversions`
-(51), `clang-analyzer-cplusplus.NewDeleteLeaks` (22, probably Qt's parents owning
-widgets). If one of them is wanted, it can run on a branch's changed files only.
+4. **The rest of `bugprone-*`, and three more** (built). The checks
+   [CODE_ASSESSMENT.md](CODE_ASSESSMENT.md) §6 recommended next, surveyed with
+   `tools/tidy.py --all --checks=...` on macOS (2026-12-02, 564 files): 1,363 findings,
+   nearly all from five checks. `.clang-tidy` now has `bugprone-*` less the six below,
+   and `performance-for-range-copy` and `cppcoreguidelines-pro-type-member-init`:
+
+   | Check | Findings | |
+   |---|---|---|
+   | `cppcoreguidelines-pro-type-member-init` | 72 | `GfVec3d`, `GfMatrix4d` and pointers left uninitialized: members of tools, gizmos and dialogs, and locals assigned later. Each is now `{}` (clang-tidy's own fix); `AxisSpec`'s two `HudItem`s are `HudItem::None` |
+   | `bugprone-empty-catch` | 7 | left out in step 2; now in, so new code can't swallow an error without saying why. The 7 swallow on purpose (an update check that mustn't stop the app starting, logging inside `std::terminate`, a number that doesn't parse): 7 `NOLINT`s with their reasons |
+   | `bugprone-switch-missing-default-case` | 4 | switches on an `int` (a role, a column, a random number): a `default` each |
+   | `bugprone-unused-local-non-trivial-variable` | 2 | removed |
+   | `bugprone-unused-raii` | 1 | a test's `std::ofstream(path)` that makes an empty file: `.close()` says so |
+   | `bugprone-multi-level-implicit-pointer-conversion` | 1 | `&hardware` to `void*` for VideoToolbox: a `static_cast` |
+   | `bugprone-suspicious-stringview-data-usage` | 1 | `std::from_chars(text.data(), end)`, which has the end: 1 `NOLINT` |
+   | `bugprone-pointer-arithmetic-on-polymorphic-object` | 1 | UsdPhysics' array of collision group descs behind a base pointer, indexed as its own type: 1 `NOLINT` |
+   | `performance-for-range-copy` | 0 | |
+   | the other `bugprone-*` | 0 | |
+
+   Left out, with their counts in `src/` and `tests/`:
+
+   | Check | Findings | Why |
+   |---|---|---|
+   | `bugprone-easily-swappable-parameters` | 243 | Any two neighbouring parameters of one type (`int row, int column`). A rename or a type for each, not a bug fix |
+   | `bugprone-exception-escape` | 237 | 220 lambdas, mostly Qt slots, 12 destructors and 5 `main`s, which call code that may throw (`std::string`, Qt, OpenUSD). Whether it does in practice, clang-tidy can't tell, and a `try` in each wouldn't make them better |
+   | `bugprone-narrowing-conversions` | 85 | `int` and `qsizetype` against `size_t` and `double`, as `-Wconversion`, which is off for the same reason ([BUILD_OPTIONS.md](BUILD_OPTIONS.md) §13) |
+   | `bugprone-implicit-widening-of-multiplication-result` | 85 | Mostly sizes and times written as products of `int` literals (`8 * 1024 * 1024`, `24 * 60 * 60`) given to 64-bit constants, far from overflowing; a cast at each |
+   | `bugprone-reserved-identifier` | 25 | All are overrides whose names OpenUSD chose: `ArResolver`'s `_Resolve`, `_OpenAsset` and the rest, and `HdSceneIndexObserver`'s `_PrimsAdded` |
+   | `bugprone-branch-clone` | 9 | One was real, a `?:` with the same text both ways in `primvar_edit.cpp` (fixed). The 8 others are a branch per case on purpose, often with a comment each, which merged would read worse |
+   | `performance-unnecessary-value-param` | 135 | 64 in one test (`blender_mesh_conversion_test.cpp`), the rest a few in each of many files, mostly `std::function`s and containers taken by value. A copy, not a bug; its fix-its can make them `const&` in one pass when fewer pull requests are open on those files |
+   | `concurrency-mt-unsafe` | 20 | `getenv`, `setenv` and `unsetenv`, in tests (13) and at startup, before other threads; each would be a `NOLINT` |
+   | `cppcoreguidelines-special-member-functions` | 335 | A destructor without the copy and move members, nearly all in `QObject` subclasses, which can't be copied anyway |
+
+   Still left out from step 2: `clang-analyzer-cplusplus.NewDeleteLeaks` (22, probably
+   Qt's parents owning widgets). If one of these is wanted, it can run on a branch's
+   changed files only.
+
+   The survey is macOS's files: code only Linux or Windows compiles wasn't in it. This
+   pull request's CI ran every file on Linux, as a change to `.clang-tidy` does.
 
 Qt's own checks (clazy, in `external/libclang/bin`) found `range-loop-detach` 27 times
 and `non-pod-global-static` 11 times in two UI files. Not planned yet.

@@ -17,7 +17,7 @@ namespace usdcc::usd::physics {
 
 struct ShapeMass {
     double volume = 0.0;          // m³
-    PXR_NS::GfMatrix3d inertia;   // at unit density (kg/m³), about centerOfMass, in the shape's frame: m⁵
+    PXR_NS::GfMatrix3d inertia{};  // at unit density (kg/m³), about centerOfMass, in the shape's frame: m⁵
     PXR_NS::GfVec3d centerOfMass{0.0};  // m, in the shape's frame
 };
 

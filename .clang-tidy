@@ -2,23 +2,25 @@
 #
 # Only checks that find bugs, and each one only once the code has none of its findings:
 # every check here is an error. A check is added in the pull request that clears its
-# findings. Style checks (modernize-*, readability-*, most of cppcoreguidelines-*) are
-# left out on purpose.
+# findings. bugprone-* is every bugprone check clang-tidy 19 has, less the ones listed
+# with a - (docs/CLANG_TIDY.md §4 says why each is left out); CI's clang-tidy is pinned, so
+# a newer one's checks come only with the pull request that moves the pin. Style checks
+# (modernize-*, readability-*, most of cppcoreguidelines-*) are left out on purpose.
 #
 # A finding that isn't a bug is kept with a reason:
 #   // NOLINT(bugprone-use-after-move): <why>
 Checks: >
   -*,
-  bugprone-dangling-handle,
-  bugprone-incorrect-roundings,
-  bugprone-integer-division,
-  bugprone-misplaced-widening-cast,
-  bugprone-parent-virtual-call,
-  bugprone-signed-char-misuse,
-  bugprone-unchecked-optional-access,
-  bugprone-unused-return-value,
-  bugprone-use-after-move,
-  clang-analyzer-core.CallAndMessage
+  bugprone-*,
+  -bugprone-branch-clone,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-exception-escape,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-narrowing-conversions,
+  -bugprone-reserved-identifier,
+  clang-analyzer-core.CallAndMessage,
+  cppcoreguidelines-pro-type-member-init,
+  performance-for-range-copy
 WarningsAsErrors: '*'
 # Our own headers, not the generated ones (build/) or the vendored ones (external/).
 # tools/tidy.py gives a narrower one of its own.

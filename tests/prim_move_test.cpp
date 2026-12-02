@@ -350,7 +350,7 @@ USDCC_TEST(prim_move_keeps_the_world_position) {
     CHECK(GfIsClose(UsdGeomXformable(s.usd->GetPrimAtPath(SdfPath("/Pb/Ch"))).GetOrderedXformOps(&resets).front().GetOpType() == UsdGeomXformOp::TypeTranslate ? 1.0 : 0.0, 1.0, 1e-9), "as translate, rotate and scale");
     s.stack()->undo();
     CHECK(GfIsClose(world("/Pa/Ch"), GfVec3d(11, 0, 0), 1e-9) && s.has("/Pa/Ch"), "undo: both the move and the transform");
-    GfVec3d local;
+    GfVec3d local{};
     UsdGeomXformable(s.usd->GetPrimAtPath(SdfPath("/Pa/Ch"))).GetOrderedXformOps(&resets).front().Get(&local);
     CHECK(GfIsClose(local, GfVec3d(1, 0, 0), 1e-9), "and its own values");
 

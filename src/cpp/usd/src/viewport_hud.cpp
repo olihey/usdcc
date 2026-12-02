@@ -60,11 +60,11 @@ QString countsText(const SceneCounts& counts, bool withPrims) {
 }
 
 struct AxisSpec {
-    HudItem positive;
-    HudItem negative;
-    PXR_NS::GfVec3d direction;
+    HudItem positive = HudItem::None;
+    HudItem negative = HudItem::None;
+    PXR_NS::GfVec3d direction{};
     QColor color;
-    const char* letter;
+    const char* letter{};
 };
 const std::array<AxisSpec, 3>& axisSpecs() {
     // The gizmo's and the grid's axis colours.

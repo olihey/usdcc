@@ -978,7 +978,7 @@ double HydraViewportWindow::detachDistance(const PXR_NS::GfFrustum& frustum, con
         if (const std::optional<double> drawn = drawnDepthAt(QPointF(width() / 2.0, height() / 2.0))) return *drawn;
     }
     const PXR_NS::GfMatrix4d toWorld = frustum.ComputeViewInverse();
-    OrbitCameraAxes axes;
+    OrbitCameraAxes axes{};
     axes.eye = frustum.GetPosition();
     axes.right = PXR_NS::GfVec3d(toWorld[0][0], toWorld[0][1], toWorld[0][2]).GetNormalized();
     axes.up = PXR_NS::GfVec3d(toWorld[1][0], toWorld[1][1], toWorld[1][2]).GetNormalized();

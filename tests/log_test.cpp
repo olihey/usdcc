@@ -294,9 +294,9 @@ USDCC_TEST(log_file_rotation) {
     const ScratchDir scratch("rotation");
     const auto& dir = scratch.path;
     for (int i = 0; i < 12; ++i) {
-        std::ofstream(dir / ("usdcc-20200101-0000" + std::string(i < 10 ? "0" : "") + std::to_string(i) + "-1.log"));
+        std::ofstream(dir / ("usdcc-20200101-0000" + std::string(i < 10 ? "0" : "") + std::to_string(i) + "-1.log")).close();
     }
-    std::ofstream(dir / "unrelated.txt");
+    std::ofstream(dir / "unrelated.txt").close();
 
     auto sink = FileLogSink::openInDirectory(dir, 10);
     CHECK(sink != nullptr, "opened a new file");

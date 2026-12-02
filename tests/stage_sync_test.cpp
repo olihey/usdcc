@@ -260,6 +260,8 @@ void randomEdit(Pipe& pipe, Pipe::Node& n) {
             n.stage->DefinePrim(path.AppendChild(TfToken("Child")), TfToken("Scope"));
         }
         break;
+    default:
+        break;
     }
 }
 

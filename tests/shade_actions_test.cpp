@@ -151,7 +151,7 @@ USDCC_TEST(shade_actions_create_authors_only_its_id_and_position) {
     TfToken id;
     UsdShadeShader(prim).GetShaderId(&id);
     CHECK(id == "UsdUVTexture", "with its id");
-    GfVec2f pos;
+    GfVec2f pos{};
     CHECK(UsdUINodeGraphNodeAPI(prim).GetPosAttr().Get(&pos) && pos == GfVec2f(1, 2), "and where it goes");
     CHECK(UsdShadeConnectableAPI(prim).GetInputs().empty() && UsdShadeConnectableAPI(prim).GetOutputs().empty(), "and no inputs or outputs");
     const SdfPath second = actions::createShader(f.undo, f.stage, SdfPath("/M"), "UsdUVTexture", GfVec2f(1, 2));
@@ -352,7 +352,7 @@ USDCC_TEST(shade_actions_duplicate_keeps_connections_right) {
     TfToken id;
     UsdShadeShader(f.usd()->GetPrimAtPath(texture)).GetShaderId(&id);
     CHECK(id == "UsdUVTexture", "it's the same kind");
-    GfVec2f pos;
+    GfVec2f pos{};
     UsdUINodeGraphNodeAPI(f.usd()->GetPrimAtPath(texture)).GetPosAttr().Get(&pos);
     CHECK(pos == GfVec2f(1.5f, 1.5f), "moved beside it");
     CHECK(f.source("/M/T.inputs:st") == SdfPath("/M/R.outputs:result"), "and the original's as it was");
@@ -536,7 +536,7 @@ USDCC_TEST(shade_actions_promote) {
 USDCC_TEST(shade_actions_positions_and_backdrops) {
     Fixture f;
     CHECK(actions::setPositions(f.undo, f.stage, {{SdfPath("/M/S"), GfVec2f(1, 2)}, {SdfPath("/M/T"), GfVec2f(3, 4)}}) && f.oneMoreStep(), "all of them, one undo step");
-    GfVec2f pos;
+    GfVec2f pos{};
     CHECK(UsdUINodeGraphNodeAPI(f.prim("/M/T")).GetPosAttr().Get(&pos) && pos == GfVec2f(3, 4), "stored");
 
     const SdfPath backdrop = actions::createBackdrop(f.undo, f.stage, SdfPath("/M"), GfVec2f(1, 1), GfVec2f(2, 3));

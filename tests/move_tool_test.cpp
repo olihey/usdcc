@@ -28,10 +28,10 @@ static std::string str(const GfVec3d& v) { char b[96]; std::snprintf(b, sizeof b
 
 struct Cam {
     GfFrustum frustum;
-    GfMatrix4d view, proj;
-    GfVec3d pos;
+    GfMatrix4d view{}, proj{};
+    GfVec3d pos{};
     explicit Cam(GfVec3d eye, GfVec3d center = GfVec3d(0.0)) {
-        GfMatrix4d v;
+        GfMatrix4d v{};
         v.SetLookAt(eye, center, GfVec3d(0, 1, 0));
         frustum.SetPerspective(60.0, 1.0, 0.1, 1000.0);
         frustum.SetPositionAndRotationFromMatrix(v.GetInverse());
@@ -57,7 +57,7 @@ static GfVec3d worldPos(const UsdStageRefPtr& s, const char* path) {
     return UsdGeomXformable(s->GetPrimAtPath(SdfPath(path))).ComputeLocalToWorldTransform(UsdTimeCode::Default()).ExtractTranslation();
 }
 static GfVec3d localT(const UsdStageRefPtr& s, const char* path) {
-    GfVec3d t(0.0); GfVec3f r; GfVec3f sc; GfVec3f piv; UsdGeomXformCommonAPI::RotationOrder ro;
+    GfVec3d t(0.0); GfVec3f r{}; GfVec3f sc{}; GfVec3f piv{}; UsdGeomXformCommonAPI::RotationOrder ro;
     UsdGeomXformCommonAPI(s->GetPrimAtPath(SdfPath(path))).GetXformVectors(&t, &r, &sc, &piv, &ro, UsdTimeCode::Default());
     return t;
 }
@@ -376,7 +376,7 @@ USDCC_TEST(move_scale_select_tools) {
             const GfVec2d target = pressAt + GfVec2d(0.1, 0.1);
             t.mouseMove(ctx, target, cam.ray(target));
             t.mouseRelease();
-            GfVec3d tr(0.0); GfVec3f r, sc, piv; UsdGeomXformCommonAPI::RotationOrder ro;
+            GfVec3d tr(0.0); GfVec3f r{}, sc{}, piv{}; UsdGeomXformCommonAPI::RotationOrder ro;
             UsdGeomXformCommonAPI(s->GetPrimAtPath(SdfPath(P))).GetXformVectors(&tr, &r, &sc, &piv, &ro, UsdTimeCode::Default());
             const bool uniform = std::abs(sc[0] - sc[1]) < 1e-3 && std::abs(sc[1] - sc[2]) < 1e-3;
             CHECK(uniform && std::abs(sc[0] - 1.0f) > 1e-3, "off=(%.3f,%.3f): uniform scale expected, got (%.3f, %.3f, %.3f)", off[0], off[1], sc[0], sc[1], sc[2]);

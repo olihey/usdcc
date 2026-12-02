@@ -155,7 +155,7 @@ private:
     UsdPrim m_prim;
     UsdTimeCode m_time;
     GfVec4f m_color;
-    GfMatrix4d m_toWorld;
+    GfMatrix4d m_toWorld{};
     double m_mark = 0;
 };
 
