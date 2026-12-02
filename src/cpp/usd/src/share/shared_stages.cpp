@@ -3,6 +3,7 @@
 #include "usdcc/core/log.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/core/toast.h"
+#include "usdcc/core/worker.h"
 #include "usdcc/peers/channel.h"
 #include "usdcc/peers/peers.h"
 #include "usdcc/peers/room.h"
@@ -47,7 +48,6 @@
 #include <QJsonDocument>
 #include <QMessageBox>
 #include <QSet>
-#include <QThreadPool>
 #include <QTimer>
 #include <QUuid>
 
@@ -256,20 +256,6 @@ struct SharedStages::Opening {
     bool waitingForPack = false;
 };
 
-template <typename Work, typename Done>
-void SharedStages::inBackground(Work work, Done done) {
-    QPointer<SharedStages> self = this;
-    QThreadPool::globalInstance()->start([self, work = std::move(work), done = std::move(done)]() mutable {
-        auto result = std::make_shared<decltype(work())>(work());
-        QMetaObject::invokeMethod(
-            qApp,
-            [self, done, result]() mutable {
-                if (self) done(std::move(*result));
-            },
-            Qt::QueuedConnection);
-    });
-}
-
 struct SharedStages::RoomLink {
     QPointer<Room> room;
     QPointer<StateMap> stages;
@@ -349,20 +335,19 @@ void clearCopiesAsked() {
         return;
     }
     const QStringList inUse = shared->copiesInUse();
-    QThreadPool::globalInstance()->start([folder, inUse]() {
-        const ClearedCopies cleared = clearCopies(folder, inUse);
-        QMetaObject::invokeMethod(
-            qApp,
-            [cleared]() {
-                const usdcc::core::ToastRequest toast{.kind = usdcc::core::ToastKind::Success, .title = "Copies cleared"};
-                QString message = SharedStages::tr("Removed %n copy(ies) (%1).", nullptr, cleared.copies).arg(bytesText(cleared.bytes));
-                if (cleared.kept) {
-                    message += QLatin1Char(' ') + SharedStages::tr("%n in use stay(s).", nullptr, cleared.kept);
-                }
-                USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Info, kLog, toast, "{}", message.toStdString());
-            },
-            Qt::QueuedConnection);
-    });
+    usdcc::core::runOnWorker(
+        qApp, {.category = kLog, .what = "Clearing the copies of shared stages"},
+        [folder, inUse]() { return clearCopies(folder, inUse); },
+        [](const std::optional<ClearedCopies>& result) {
+            if (!result) return;  // the log says why
+            const ClearedCopies& cleared = *result;
+            const usdcc::core::ToastRequest toast{.kind = usdcc::core::ToastKind::Success, .title = "Copies cleared"};
+            QString message = SharedStages::tr("Removed %n copy(ies) (%1).", nullptr, cleared.copies).arg(bytesText(cleared.bytes));
+            if (cleared.kept) {
+                message += QLatin1Char(' ') + SharedStages::tr("%n in use stay(s).", nullptr, cleared.kept);
+            }
+            USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Info, kLog, toast, "{}", message.toStdString());
+        });
 }
 
 }  // namespace
@@ -845,17 +830,21 @@ void SharedStages::checkOpening(Opening* o) {
     const std::string environment = environmentFor(o->info);
     const std::string rootIdentifier =
         (list.root.isEmpty() ? o->info.root : here.path(list, list.root)).toStdString();
-    inBackground([list, here, hashes, rootIdentifier,
-                  environment] { return checkStageFiles(list, here, *hashes, rootIdentifier, environment); },
-                 [this, room, id](StageFileCheck check) {
-                     Opening* foundOpening = opening(room, id);
-                     if (!foundOpening || !foundOpening->list) return;
-                     foundOpening->check = std::move(check);
-                     foundOpening->checked = true;
-                     if (!foundOpening->check.ok()) return decideOpening(foundOpening);
-                     const StageFileList& fileList = *foundOpening->list;
-                     finishOpening(foundOpening, fileList.root.isEmpty() ? foundOpening->info.root : foundOpening->here.path(fileList, fileList.root), foundOpening->here, {}, {});
-                 });
+    usdcc::core::runOnWorker(
+        this, {.category = kLog, .what = "Checking a shared stage's files"},
+        [list, here, hashes, rootIdentifier, environment] {
+            return checkStageFiles(list, here, *hashes, rootIdentifier, environment);
+        },
+        [this, room, id](std::optional<StageFileCheck> check) {
+            Opening* foundOpening = opening(room, id);
+            if (!foundOpening || !foundOpening->list) return;
+            if (!check) return failOpening(foundOpening, tr("Its files couldn't be checked (the log says why)."));
+            foundOpening->check = std::move(*check);
+            foundOpening->checked = true;
+            if (!foundOpening->check.ok()) return decideOpening(foundOpening);
+            const StageFileList& fileList = *foundOpening->list;
+            finishOpening(foundOpening, fileList.root.isEmpty() ? foundOpening->info.root : foundOpening->here.path(fileList, fileList.root), foundOpening->here, {}, {});
+        });
 }
 
 void SharedStages::decideOpening(Opening* o) {
@@ -943,14 +932,17 @@ void SharedStages::getFiles(Opening* o) {
     const FilesHere here = o->here;
     const StageFileCheck check = o->check;
     const bool checked = o->checked;
-    inBackground(
+    usdcc::core::runOnWorker(
+        this, {.category = kLog, .what = "Preparing a shared stage's copy"},
         [list, copyFolder, here, check, checked] {
             // Unchecked files here aren't known to be the host's.
             return prepareCopy(list, copyFolder, checked ? here : FilesHere(), check);
         },
-        [this, room, id](QStringList need) {
+        [this, room, id](std::optional<QStringList> needed) {
             Opening* foundOpening = opening(room, id);
             if (!foundOpening || !foundOpening->room) return;
+            if (!needed) return failOpening(foundOpening, tr("Its copy couldn't be prepared (the log says why)."));
+            const QStringList need = std::move(*needed);
             if (need.isEmpty()) {
                 FilesHere copy;
                 copy.base = QDir(foundOpening->copyFolder).filePath(QStringLiteral("files"));
@@ -1439,14 +1431,22 @@ void SharedStages::hashFiles(Session* s) {
     const QString id = s->info.id;
     StageFileList list = s->files;
     const std::shared_ptr<FileHashes> hashes = m_hashes;
-    inBackground(
+    usdcc::core::runOnWorker(
+        this, {.category = kLog, .what = "Hashing a shared stage's files"},
         [list, hashes]() mutable {
             hashStageFiles(list, *hashes);
             return list;
         },
-        [this, room, id](StageFileList fileList) {
+        [this, room, id](std::optional<StageFileList> hashed) {
             Session* foundSession = session(room, id);
             if (!foundSession) return;
+            if (!hashed) {
+                const QList<PeerId> askers = std::move(foundSession->listAskers);
+                foundSession->listAskers.clear();
+                for (const PeerId& to : askers) refuseFiles(foundSession, to, tr("Its files couldn't be listed"));
+                return;
+            }
+            StageFileList fileList = std::move(*hashed);
             // What was added to the list meanwhile stays in it.
             for (const StageFile& file : foundSession->files.files) {
                 if (file.isFile() && !fileList.find(file.rel)) fileList.files.append(file);
@@ -1547,7 +1547,8 @@ void SharedStages::sendFiles(Session* s, const PeerId& to, const FilesRequest& r
     const QPointer<Room> room = s->room;
     const QString id = s->info.id;
     const std::shared_ptr<FileHashes> hashes = m_hashes;
-    inBackground(
+    usdcc::core::runOnWorker(
+        this, {.category = kLog, .what = "Hashing the files asked for"},
         [wanted, hashes]() mutable {
             // As they are now: one that changed since it was listed is hashed again.
             for (StageFile& file : wanted) {
@@ -1558,9 +1559,11 @@ void SharedStages::sendFiles(Session* s, const PeerId& to, const FilesRequest& r
             hashes->save();
             return wanted;
         },
-        [this, room, id, to](QList<StageFile> wantedFiles) {
+        [this, room, id, to](std::optional<QList<StageFile>> hashed) {
             Session* foundSession = session(room, id);
             if (!foundSession || !foundSession->room) return;
+            if (!hashed) return refuseFiles(foundSession, to, tr("The files couldn't be read"));
+            const QList<StageFile> wantedFiles = std::move(*hashed);
             TransferManifest manifest;
             for (const StageFile& file : wantedFiles) {
                 if (file.sha256.isEmpty()) {
@@ -1610,7 +1613,8 @@ void SharedStages::sendPack(Session* s, const PeerId& to) {
     const std::string root = s->info.root.toStdString();
     const ArResolverContext context = s->stage->usdStage()->GetPathResolverContext();
     s->packFolder = folder;
-    inBackground(
+    usdcc::core::runOnWorker(
+        this, {.category = kLog, .what = "Packing a shared stage"},
         [folder, root, context] {
             Packed packed;
             if (packStage(root, folder, context, &packed.error)) {
@@ -1618,7 +1622,8 @@ void SharedStages::sendPack(Session* s, const PeerId& to) {
             }
             return packed;
         },
-        [this, room, id, folder, send](Packed packed) {
+        [this, room, id, folder, send](std::optional<Packed> result) {
+            Packed packed = result ? std::move(*result) : Packed{{}, tr("Packing failed (the log says why)")};
             Session* foundSession = session(room, id);
             if (!foundSession) {
                 QDir(folder).removeRecursively();  // the share ended meanwhile
@@ -1796,7 +1801,8 @@ void SharedStages::addFiles(Session* s, const QStringList& paths) {
     const QPointer<Room> room = s->room;
     const QString id = s->info.id;
     const std::shared_ptr<FileHashes> hashes = m_hashes;
-    inBackground(
+    usdcc::core::runOnWorker(
+        this, {.category = kLog, .what = "Hashing the files added"},
         [files, hashes]() mutable {
             for (StageFile& file : files) {
                 file.size = QFileInfo(file.path).size();
@@ -1805,9 +1811,10 @@ void SharedStages::addFiles(Session* s, const QStringList& paths) {
             hashes->save();
             return files;
         },
-        [this, room, id](QList<StageFile> fileList) {
+        [this, room, id](std::optional<QList<StageFile>> hashed) {
             Session* foundSession = session(room, id);
-            if (!foundSession || !foundSession->channel) return;
+            if (!foundSession || !foundSession->channel || !hashed) return;
+            const QList<StageFile> fileList = std::move(*hashed);
             QJsonArray array;
             for (const StageFile& file : fileList) {
                 if (file.sha256.isEmpty()) continue;
@@ -1836,7 +1843,8 @@ void SharedStages::sendToHost(Session* s, const QStringList& paths) {
     const QPointer<Room> room = s->room;
     const QString id = s->info.id;
     const std::shared_ptr<FileHashes> hashes = m_hashes;
-    inBackground(
+    usdcc::core::runOnWorker(
+        this, {.category = kLog, .what = "Hashing the files to send"},
         [files, hashes]() mutable {
             for (usdcc::peers::TransferFile& file : files) {
                 file.size = QFileInfo(file.source).size();
@@ -1844,9 +1852,10 @@ void SharedStages::sendToHost(Session* s, const QStringList& paths) {
             }
             return files;
         },
-        [this, room, id](QList<usdcc::peers::TransferFile> transferFiles) {
+        [this, room, id](std::optional<QList<usdcc::peers::TransferFile>> hashed) {
             Session* foundSession = session(room, id);
-            if (!foundSession || !foundSession->room) return;
+            if (!foundSession || !foundSession->room || !hashed) return;
+            const QList<usdcc::peers::TransferFile> transferFiles = std::move(*hashed);
             TransferManifest manifest;
             manifest.files = transferFiles;
             QString error;
