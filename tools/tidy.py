@@ -2,6 +2,7 @@
 
 Without files, it checks those this branch changes against master: committed, staged,
 unstaged or new. Findings in a header are shown only when the branch changes that header.
+A branch that changes a .clang-tidy has every file checked.
 
     python tools/tidy.py                          # what this branch changes
     python tools/tidy.py src/cpp/usd/src/stage.cpp src/cpp/core/include/usdcc/core/signal.h
@@ -30,6 +31,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import MACOS, REPO, WINDOWS, cache_value, fail, warn  # noqa: E402
 
+# .clang-tidy's ExcludeHeaderFilterRegex is new in 19.
+MINIMUM_VERSION = 19
 SOURCE_SUFFIXES = (".cpp", ".cc", ".cxx", ".mm")
 HEADER_SUFFIXES = (".h", ".hpp", ".hxx", ".inl")
 # What tools/tidy.py checks: usdcc's own code. Not build/ (moc, uic, generated
@@ -52,6 +55,8 @@ def parse_args(argv):
     parser.add_argument("--clang-tidy", type=Path, help="the clang-tidy to run")
     parser.add_argument("--checks", help="clang-tidy's --checks, added to .clang-tidy's (e.g. '-*,bugprone-*')")
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 2, help="files checked at a time")
+    parser.add_argument("--github", action="store_true",
+                        help="also print each finding as a GitHub Actions annotation, shown beside the line")
     args = parser.parse_args(argv)
     if args.all and args.files:
         parser.error("--all checks every file; don't name any")
@@ -237,7 +242,14 @@ def select(args, database):
             fail(f"No such file: {', '.join(map(str, missing))}")
         report_headers = None
     else:
-        paths = [path for path in changed_files(args.base) if in_checked_dirs(path) and path.is_file()]
+        changed = changed_files(args.base)
+        configs = [path for path in changed if path.name == ".clang-tidy"]
+        if configs:
+            # A check added or changed applies to files the branch doesn't touch too.
+            names = ", ".join(str(path.relative_to(REPO)) for path in configs)
+            print(f"The branch changes {names}: every file is checked.")
+            return sorted(database), None
+        paths = [path for path in changed if in_checked_dirs(path) and path.is_file()]
         report_headers = [path for path in paths if path.suffix in HEADER_SUFFIXES]
     sources, headers = set(), []
     for path in paths:
@@ -275,6 +287,27 @@ def check(clang_tidy, database_dir, arguments, source):
     return source, result.returncode, result.stdout + result.stderr
 
 
+def annotation(first_line):
+    """A finding's first line as a GitHub Actions error annotation (workflow commands)."""
+    match = DIAGNOSTIC.match(first_line)
+    path = Path(match.group("path"))
+    if path.is_relative_to(REPO):
+        path = path.relative_to(REPO)
+    message = first_line[match.end():]
+    title = "clang-tidy"
+    checks = re.search(r" \[([^\]]+)\]$", message)
+    if checks:
+        message = message[:checks.start()]
+        title = checks.group(1).split(",")[0]
+
+    def escape(text, property_value=False):
+        text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        return text.replace(":", "%3A").replace(",", "%2C") if property_value else text
+
+    return (f"::error file={escape(path.as_posix(), True)},line={match.group('line')},"
+            f"col={match.group('column')},title={escape(title, True)}::{escape(message)}")
+
+
 def diagnostics(output):
     """clang-tidy's output as diagnostics: a warning or error with the lines and notes after it."""
     blocks, block = [], None
@@ -294,6 +327,10 @@ def main(argv=None):
     args = parse_args(sys.argv[1:] if argv is None else argv)
     args.build_dir = args.build_dir.resolve()
     clang_tidy = find_clang_tidy(args.clang_tidy)
+    major, minor = clang_tidy_version(clang_tidy)
+    if major < MINIMUM_VERSION:
+        fail(f"{clang_tidy} is clang-tidy {major}.{minor}; .clang-tidy needs {MINIMUM_VERSION} or later "
+             "(ExcludeHeaderFilterRegex). Pass --clang-tidy or set CLANG_TIDY.")
     database = compile_database(args.build_dir)
     if not database:
         fail(f"{args.build_dir}'s compile commands have no file of {' or '.join(CHECKED_DIRS)}/.")
@@ -310,9 +347,8 @@ def main(argv=None):
         # With the macOS 27 SDK, external/libclang's LLVM 19 gets no NAN or INFINITY from
         # math.h, which libc++'s <complex> uses. Defined here, math.h's own definitions
         # only redefine them, in a system header, where nothing is reported.
-        arguments +=['--extra-arg=-DNAN=__builtin_nanf("")', "--extra-arg=-DINFINITY=__builtin_inff()"]
+        arguments += ['--extra-arg=-DNAN=__builtin_nanf("")', "--extra-arg=-DINFINITY=__builtin_inff()"]
 
-    major, minor = clang_tidy_version(clang_tidy)
     print(f"clang-tidy {major}.{minor} ({clang_tidy}) on {len(sources)} file(s), {args.jobs} at a time", flush=True)
     interactive = sys.stdout.isatty()
     seen, findings, failed = set(), [], []
@@ -334,6 +370,9 @@ def main(argv=None):
     findings.sort(key=lambda block: block[0])
     for block in findings:
         print("\n".join(block))
+    if args.github:
+        for block in findings:
+            print(annotation(block[0]))
     errors = sum(1 for block in findings if DIAGNOSTIC.match(block[0]).group("kind") == "error")
     print(f"{len(findings)} finding(s), {errors} of them error(s), in {len(sources)} file(s) checked")
     if failed and not errors:
