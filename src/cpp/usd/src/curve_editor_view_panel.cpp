@@ -138,7 +138,7 @@ std::optional<std::pair<int, double>> CurveView::keyAt(const QPointF& position) 
     const std::vector<CurveEditorViewPanel::Curve>& curves = m_panel->curves();
     for (int i = 0; i < int(curves.size()); ++i) {
         for (const double key : curves[i].keys) {
-            const QPointF point = pointAt(key, m_panel->valueOf(i, key));
+            const QPointF point = pointAt(key, m_panel->keyValue(i, key));
             const double distance = std::hypot(point.x() - position.x(), point.y() - position.y());
             if (distance <= nearest) {
                 nearest = distance;
@@ -152,7 +152,7 @@ std::optional<std::pair<int, double>> CurveView::keyAt(const QPointF& position) 
 std::optional<QPointF> CurveView::handlePoint(int curve, double time, bool after) {
     const std::vector<CurveEditorViewPanel::Curve>& curves = m_panel->curves();
     if (curve < 0 || curve >= int(curves.size()) || !curves[curve].spline) return std::nullopt;
-    const TsSpline spline = curves[curve].attribute.GetSpline();
+    const TsSpline& spline = curves[curve].curve;
     TsKnot knot;
     if (!spline.GetKnot(time, &knot)) return std::nullopt;
     const TsKnotMap knots = spline.GetKnots();
@@ -199,11 +199,11 @@ std::optional<TsSpline> CurveView::previewSpline(int curve) const {
     if (curve < 0 || curve >= int(curves.size()) || !curves[curve].spline) return std::nullopt;
     if (m_drag == Drag::Move && (m_offset != 0.0 || m_delta != 0.0)) {
         for (const auto& [index, times] : m_panel->pickedKnots()) {
-            if (index == curve) return anim::movedKnots(curves[curve].attribute.GetSpline(), times, m_offset, m_delta);
+            if (index == curve) return anim::movedKnots(curves[curve].curve, times, m_offset, m_delta);
         }
     }
     if (m_drag == Drag::Tangent && m_handle.curve == curve) {
-        TsSpline spline = curves[curve].attribute.GetSpline();
+        TsSpline spline = curves[curve].curve;
         TsKnot knot;
         if (spline.GetKnot(m_handle.time, &knot)) {
             auto& self = const_cast<CurveView&>(*this);
@@ -278,7 +278,7 @@ void CurveView::paintEvent(QPaintEvent*) {
         p.setBrush(Qt::NoBrush);
         if (curve.spline) {
             const std::optional<TsSpline> preview = previewSpline(i);
-            const TsSpline spline = preview ? *preview : curve.attribute.GetSpline();
+            const TsSpline& spline = preview ? *preview : curve.curve;
             TsSplineSamples<GfVec2d> samples;
             if (spline.Sample(GfInterval(range.start, range.end), pxPerTime, pxPerValue, 0.5, &samples)) {
                 for (const auto& polyline : samples.polylines) {
@@ -294,10 +294,11 @@ void CurveView::paintEvent(QPaintEvent*) {
         } else if (!curve.keys.empty()) {
             // Samples, joined as the stage interpolates, and held past the ends.
             QPainterPath path;
-            path.moveTo(QPointF(0.0, pixelAtValue(m_panel->valueOf(i, curve.keys.front()))));
-            double previous = m_panel->valueOf(i, curve.keys.front());
-            for (const double key : curve.keys) {
-                const double value = m_panel->valueOf(i, key);
+            path.moveTo(QPointF(0.0, pixelAtValue(curve.values.front())));
+            double previous = curve.values.front();
+            for (std::size_t k = 0; k < curve.keys.size(); ++k) {
+                const double key = curve.keys[k];
+                const double value = curve.values[k];
                 if (held) path.lineTo(QPointF(shown.pixelAt(key), pixelAtValue(previous)));
                 path.lineTo(pointAt(key, value));
                 previous = value;
@@ -307,14 +308,17 @@ void CurveView::paintEvent(QPaintEvent*) {
         }
     }
 
-    // Knots and keys: squares; picked ones white, with their tangent handles.
+    // Knots and keys: squares; picked ones white, with their tangent handles. The theme's
+    // colours once, not per key: each look-up reads the settings.
     const double size = pixels(kKnotSize);
+    const QColor accent = style::accent(), inset = style::inset(), muted = style::textMuted();
     for (int i = 0; i < int(curves.size()); ++i) {
         const CurveEditorViewPanel::Curve& curve = curves[i];
-        for (const double key : curve.keys) {
+        for (std::size_t k = 0; k < curve.keys.size(); ++k) {
+            const double key = curve.keys[k];
             const bool picked = m_panel->isPicked(i, key);
             double time = key;
-            double value = m_panel->valueOf(i, key);
+            double value = curve.values[k];
             if (picked && m_drag == Drag::Move) {
                 time += m_offset;
                 value += m_delta;
@@ -328,13 +332,13 @@ void CurveView::paintEvent(QPaintEvent*) {
                         handle = m_currentPosition;
                     }
                     if (!handle) continue;
-                    p.setPen(QPen(style::textMuted(), 1.0));
+                    p.setPen(QPen(muted, 1.0));
                     p.drawLine(point, *handle);
-                    p.setBrush(style::textMuted());
+                    p.setBrush(muted);
                     p.drawEllipse(*handle, size - 1.0, size - 1.0);
                 }
             }
-            p.setPen(QPen(picked ? style::accent() : style::inset(), 1.0));
+            p.setPen(QPen(picked ? accent : inset, 1.0));
             p.setBrush(picked ? QColor(Qt::white) : curve.color);
             p.drawRect(QRectF(point.x() - size, point.y() - size, 2.0 * size, 2.0 * size));
         }
@@ -571,16 +575,24 @@ CurveEditorViewPanel::CurveEditorViewPanel(StageManager* stageManager, StageRefP
         if (curve < 0 || curve >= int(m_curves.size())) return;
         const bool add = QApplication::keyboardModifiers() & (Qt::ControlModifier | Qt::ShiftModifier);
         if (!add) m_picked.clear();
-        for (const double key : m_curves[curve].keys) m_picked.insert({m_curves[curve].attribute.GetPath().GetString(), key});
+        for (const double key : m_curves[curve].keys) m_picked.insert({m_curves[curve].path, key});
         m_view->update();
     });
 
     m_refreshTimer = new QTimer(this);
     m_refreshTimer->setSingleShot(true);
     m_refreshTimer->setInterval(100);
-    connect(m_refreshTimer, &QTimer::timeout, this, &CurveEditorViewPanel::refresh);
+    connect(m_refreshTimer, &QTimer::timeout, this, [this]() {
+        if (m_curvesPending) {
+            refresh();
+        } else {
+            refreshKeys();
+        }
+    });
     m_selectionConnection = stageManager->selectionChanged.connect([this](StageRefPtr changed, std::vector<SdfPath>) {
-        if (changed == currentStage()) m_refreshTimer->start();
+        if (changed != currentStage()) return;
+        m_curvesPending = true;
+        m_refreshTimer->start();
     });
     refreshStageCombo();
     onStageChanged(currentStage());
@@ -663,7 +675,12 @@ void CurveEditorViewPanel::onStageChanged(const StageRefPtr& stage) {
     m_picked.clear();
     m_framed = false;
     if (stage) {
-        m_changedConnection = stage->changed.connect([this](const StageChanges&) { m_refreshTimer->start(); });
+        m_changedConnection = stage->changed.connect([this](const StageChanges& changes) {
+            const Update update = updateFor(changes);
+            if (update == Update::None) return;
+            m_curvesPending = m_curvesPending || update == Update::Curves;
+            m_refreshTimer->start();
+        });
         m_timeConnection = stage->timeChanged.connect([this](double) { syncRuler(); });
     }
     refresh();
@@ -688,11 +705,64 @@ std::vector<SdfPath> CurveEditorViewPanel::shownPrims() const {
     return prims;
 }
 
+CurveEditorViewPanel::Update CurveEditorViewPanel::updateFor(const StageChanges& changes) const {
+    const StageRefPtr stage = currentStage();
+    if (!stage) return Update::None;
+    // What the curves come from: the selected prims' subtrees.
+    const std::vector<SdfPath> roots = stageManager()->selectedPaths(stage);
+    const auto inside = [&roots](const SdfPath& path) {
+        return std::any_of(roots.begin(), roots.end(), [&path](const SdfPath& root) { return path.HasPrefix(root); });
+    };
+    // A prim made, removed or recomposed there, or above a root. A property only if it's
+    // shown or animated: the first value set on an attribute makes its spec, a resync.
+    for (const SdfPath& path : changes.resyncedPaths) {
+        if (path.IsPropertyPath()) {
+            if (!inside(path)) continue;
+            const UsdAttribute attribute = stage->usdStage()->GetAttributeAtPath(path);
+            if (m_shownAttributes.count(path) || (attribute && anim::isAnimated(attribute))) return Update::Curves;
+            continue;
+        }
+        if (inside(path) || std::any_of(roots.begin(), roots.end(), [&path](const SdfPath& root) { return root.HasPrefix(path); })) {
+            return Update::Curves;
+        }
+    }
+    // A value: a curve's keys if it's one shown (none if it isn't animated any more), new
+    // curves if another is animated now; else nothing.
+    Update update = Update::None;
+    for (const SdfPath& path : changes.changedInfoOnlyPaths) {
+        if (!path.IsPropertyPath() || !inside(path)) continue;
+        const UsdAttribute attribute = stage->usdStage()->GetAttributeAtPath(path);
+        const bool animated = attribute && anim::isAnimated(attribute);
+        if (m_shownAttributes.count(path)) {
+            if (!animated) return Update::Curves;
+            update = Update::Keys;
+        } else if (animated) {
+            return Update::Curves;
+        }
+    }
+    return update;
+}
+
+void CurveEditorViewPanel::readKeys(Curve& curve) const {
+    curve.path = curve.attribute.GetPath().GetString();
+    curve.spline = anim::hasCurve(curve.attribute);
+    curve.keys = anim::keyTimes({curve.attribute});
+    curve.curve = curve.spline ? curve.attribute.GetSpline() : TsSpline();
+    curve.values.clear();
+    for (const double key : curve.keys) {
+        VtValue value;
+        curve.attribute.Get(&value, key);
+        curve.values.push_back(asDouble(value));
+    }
+}
+
 void CurveEditorViewPanel::refresh() {
     m_refreshTimer->stop();
+    m_curvesPending = false;
     m_tree->clear();
     m_curves.clear();
     m_others.clear();
+    m_shownAttributes.clear();
     const StageRefPtr stage = currentStage();
     if (stage) {
         const UsdStageRefPtr usd = stage->usdStage();
@@ -703,6 +773,7 @@ void CurveEditorViewPanel::refresh() {
             primItem->setToolTip(0, qs(path.GetString()));
             if (animated.empty()) primItem->setForeground(0, style::textMuted());
             for (const UsdAttribute& attribute : animated) {
+                m_shownAttributes.insert(attribute.GetPath());
                 auto* item = new QTreeWidgetItem(primItem, {qs(attribute.GetName().GetString())});
                 item->setData(0, kPathRole, qs(attribute.GetPath().GetString()));
                 if (!anim::canHaveCurve(attribute)) {
@@ -715,8 +786,7 @@ void CurveEditorViewPanel::refresh() {
                 }
                 Curve curve;
                 curve.attribute = attribute;
-                curve.spline = anim::hasCurve(attribute);
-                curve.keys = anim::keyTimes({attribute});
+                readKeys(curve);
                 curve.color = curveColor(int(m_curves.size()));
                 curve.item = item;
                 item->setForeground(0, curve.color);
@@ -742,18 +812,31 @@ void CurveEditorViewPanel::refresh() {
 }
 
 void CurveEditorViewPanel::refreshKeys() {
-    for (Curve& curve : m_curves) {
-        curve.spline = anim::hasCurve(curve.attribute);
-        curve.keys = anim::keyTimes({curve.attribute});
+    if (!m_curvesPending) m_refreshTimer->stop();  // curves anew still to come, else this was it
+    for (Curve& curve : m_curves) readKeys(curve);
+    // Picked keys that aren't keys any more are forgotten, as by refresh().
+    for (auto it = m_picked.begin(); it != m_picked.end();) {
+        const int curve = curveOf(it->first);
+        const bool still = curve >= 0 && std::any_of(m_curves[curve].keys.begin(), m_curves[curve].keys.end(),
+                                                     [&it](double key) { return sameTime(key, it->second); });
+        it = still ? std::next(it) : m_picked.erase(it);
     }
     m_view->update();
 }
 
 int CurveEditorViewPanel::curveOf(const std::string& attributePath) const {
     for (int i = 0; i < int(m_curves.size()); ++i) {
-        if (m_curves[i].attribute.GetPath().GetString() == attributePath) return i;
+        if (m_curves[i].path == attributePath) return i;
     }
     return -1;
+}
+
+double CurveEditorViewPanel::keyValue(int curve, double key) const {
+    if (curve < 0 || curve >= int(m_curves.size())) return 0.0;
+    const Curve& each = m_curves[curve];
+    const auto it = std::lower_bound(each.keys.begin(), each.keys.end(), key - kSameTime);
+    if (it != each.keys.end() && sameTime(*it, key)) return each.values[std::size_t(it - each.keys.begin())];
+    return valueOf(curve, key);  // not one of its keys
 }
 
 double CurveEditorViewPanel::valueOf(int curve, double time) const {
@@ -819,14 +902,18 @@ void CurveEditorViewPanel::frameAll() {
 
 bool CurveEditorViewPanel::isPicked(int curve, double time) const {
     if (curve < 0 || curve >= int(m_curves.size())) return false;
-    const std::string path = m_curves[curve].attribute.GetPath().GetString();
-    return std::any_of(m_picked.begin(), m_picked.end(),
-                       [&](const auto& key) { return key.first == path && sameTime(key.second, time); });
+    const std::string& path = m_curves[curve].path;
+    // Ordered by path, then time: only that path's near `time`.
+    for (auto it = m_picked.lower_bound({path, time - kSameTime}); it != m_picked.end() && it->first == path; ++it) {
+        if (sameTime(it->second, time)) return true;
+        if (it->second > time) break;
+    }
+    return false;
 }
 
 void CurveEditorViewPanel::pickKey(int curve, double time, bool add) {
     if (!add) m_picked.clear();
-    if (curve >= 0 && curve < int(m_curves.size())) m_picked.insert({m_curves[curve].attribute.GetPath().GetString(), time});
+    if (curve >= 0 && curve < int(m_curves.size())) m_picked.insert({m_curves[curve].path, time});
     m_view->update();
 }
 
@@ -835,11 +922,10 @@ void CurveEditorViewPanel::pickKeysIn(double fromTime, double toTime, double fro
     const TimeRange times = ordered({fromTime, toTime});
     const double low = std::min(fromValue, toValue), high = std::max(fromValue, toValue);
     for (int i = 0; i < int(m_curves.size()); ++i) {
-        for (const double key : m_curves[i].keys) {
-            const double value = valueOf(i, key);
-            if (times.contains(key) && value >= low && value <= high) {
-                m_picked.insert({m_curves[i].attribute.GetPath().GetString(), key});
-            }
+        for (std::size_t k = 0; k < m_curves[i].keys.size(); ++k) {
+            const double key = m_curves[i].keys[k];
+            const double value = m_curves[i].values[k];
+            if (times.contains(key) && value >= low && value <= high) m_picked.insert({m_curves[i].path, key});
         }
     }
     m_view->update();

@@ -196,6 +196,13 @@ for us. Callers wrap calls in the `UndoManager` sessions they already open.
 - The Attribute Editor refreshes only rows whose `ValueMightBeTimeVarying()`, and at most about
   ten times a second while playing.
 - The timeline's key marks are recomputed on selection or stage change, not per frame.
+- The Dope Sheet and the Curve Editor paint from what they read with the keys: each
+  attribute's key times and, in the Curve Editor, its spline and its value at each key.
+  A paint asks USD nothing, so moving the time (which repaints) costs no more on a big
+  rig. They read again only for a change that reaches what they show: a shown
+  attribute's keys are read again, a prim newly animated (or no longer) makes the rows
+  anew, and a value set elsewhere (a gizmo dragging a prim that isn't animated) reads
+  nothing.
 - A progressive renderer (Embree, a path tracer) restarts on every frame; that is expected.
 
 ### 5.5 Build or reuse the timeline widgets
