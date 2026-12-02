@@ -1,7 +1,7 @@
 # clang-tidy
 
-*Status: steps 1 and 2 built (the config, `tools/tidy.py` and ten checks, §2 and §4).
-Step 3, CI, is a plan. Part of [STABILITY.md](STABILITY.md) §5. Last updated: 2026-12-02.*
+*Status: steps 1 to 3 built (the config, `tools/tidy.py`, ten checks and a CI step, §2
+and §4). Part of [STABILITY.md](STABILITY.md) §5. Last updated: 2026-12-02.*
 
 ## 1. The idea
 
@@ -94,8 +94,18 @@ sharedCache().release();  // NOLINT(bugprone-unused-return-value): leaked on pur
    check that mustn't stop the app starting, logging inside `std::terminate`), most
    with a comment saying so, and it would only ask for a `NOLINT` beside each.
 
-3. **CI**: a step in build.yml's linux job, `tools/tidy.py` on the pull request's
-   files, not a required check at first (as the Sanitize workflow started).
+3. **CI** (built): a `clang-tidy` step in build.yml's `linux` job, for a pull request,
+   after the build. It runs `tools/tidy.py --base <the pull request's base> --github`:
+   the files the pull request changes, or every file when it changes a `.clang-tidy`,
+   with each finding as an annotation beside its line.
+   - clang-tidy 19.1.0, as `external/libclang` has, is PyPI's `clang-tidy` wheel at a
+     pinned SHA-256. The runner's own is 18, and `tools/tidy.py` refuses anything older
+     than 19: `.clang-tidy`'s `ExcludeHeaderFilterRegex` is new in 19.
+   - `continue-on-error`: a finding marks the step failed, not the job, so it isn't yet
+     part of master's required `linux` check. Once it has stayed green for a while,
+     dropping that line makes it one.
+   - x64 only. A pull request's few files take a minute or two; one that changes a
+     `.clang-tidy` checks all of them, about 20 minutes more on the runner's 4 cores.
 
 Left out, too many findings to clear for what they find: `bugprone-exception-escape`
 (224), `bugprone-easily-swappable-parameters` (189), `bugprone-narrowing-conversions`

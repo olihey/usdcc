@@ -205,8 +205,8 @@ not planned here.
   then as errors.
 - clang-tidy, with only the bug checks the code has no findings of, each an error:
   `bugprone-use-after-move` and `bugprone-dangling-handle` first. The config,
-  `tools/tidy.py` and ten checks are built; CI is planned in
-  [CLANG_TIDY.md](CLANG_TIDY.md).
+  `tools/tidy.py`, ten checks and a step in the linux job (not failing it yet) are
+  built ([CLANG_TIDY.md](CLANG_TIDY.md)).
 
 ## 6. Phase 5: structure
 

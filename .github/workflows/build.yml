@@ -386,6 +386,25 @@ jobs:
         id: build
         run: python tools/build.py --usd-install "$USD_INSTALL" --without-rtx
 
+      # clang-tidy on the files the pull request changes, all of them when it changes a
+      # .clang-tidy (docs/CLANG_TIDY.md). Findings show beside their lines in the pull
+      # request. Not a reason for the job to fail yet (continue-on-error), until it has
+      # stayed green for a while, as the Sanitize workflow started. x64 only.
+      # clang-tidy 19.1.0, as external/libclang has, from PyPI's wheel at its SHA-256: the
+      # runner's own clang-tidy is 18, older than .clang-tidy takes.
+      - name: clang-tidy
+        if: matrix.name == 'linux' && github.event_name == 'pull_request'
+        continue-on-error: true
+        run: |
+          echo 'clang-tidy==19.1.0 --hash=sha256:be843086d18f7c794fe43d9f3378c0c556fd09151a2375ed1943ff703c144970' \
+            > "$RUNNER_TEMP/clang-tidy.txt"
+          python -m pip install -q --only-binary=:all: --require-hashes -r "$RUNNER_TEMP/clang-tidy.txt"
+          export CLANG_TIDY="$(python -c "import sysconfig; print(sysconfig.get_path('scripts'))")/clang-tidy"
+          # The checkout has only the merge commit: the base, to compare with.
+          base='${{ github.event.pull_request.base.sha }}'
+          git fetch -q --no-tags --depth=1 origin "$base"
+          python tools/tidy.py --base "$base" --github
+
       # USDCC_SMOKE_RENDER: usdcc_app_smoke also starts the app on xcb, where Xvfb and llvmpipe
       # give the viewport an OpenGL context, and wants a picture from it (docs/STABILITY.md §4.2).
       # The other tests are offscreen, where a viewport draws nothing. x64 only, for now.
