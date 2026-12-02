@@ -725,12 +725,24 @@ public:
         m_value = emptyArray(info.typeName);
     }
     void setValue(const VtValue& value) override {
+        m_full = nullptr;
         m_value = value.IsEmpty() ? emptyArray(m_info.typeName) : value;
-        const QString text = QString::fromStdString(formatValue(m_value, 2));
-        m_summary->setText(text);
-        m_summary->setToolTip(text);
+        showSummary(QString::fromStdString(formatValue(m_value, 2)));
     }
-    VtValue value() const override { return m_value; }
+    VtValue value() const override {
+        if (m_full) {  // read now, once
+            const VtValue full = m_full();
+            m_full = nullptr;
+            m_value = full.IsEmpty() ? emptyArray(m_info.typeName) : full;
+        }
+        return m_value;
+    }
+    bool showsArraySummary() const override { return true; }
+    void setArraySummary(std::size_t size, const VtValue& head, const std::function<VtValue()>& full) override {
+        m_full = full;
+        m_value = VtValue();
+        showSummary(QString::fromStdString(formatArraySummary(size, head, 2)));
+    }
     void setReadOnly(bool readOnly) override {
         PropertyEditor::setReadOnly(readOnly);
         m_edit->setIcon(usdcc::ui::theme::icon(readOnly ? QStringLiteral(":/usdcc/theme/eye.png") : QStringLiteral(":/usdcc/theme/pencil.png")));
@@ -739,7 +751,12 @@ public:
     QWidget* rowButton() const override { return m_edit; }
 
 private:
+    void showSummary(const QString& text) {
+        m_summary->setText(text);
+        m_summary->setToolTip(text);
+    }
     void openDialog() {
+        value();  // the whole array, if only its summary was read
         ArrayEditorDialog dialog(m_value, m_info.typeName, m_hints,
                                  QString::fromStdString(m_info.typeName.GetAsToken().GetString()), window());
         if (m_readOnly) dialog.setEnabled(true);
@@ -753,7 +770,8 @@ private:
     }
 
     EditorHints m_hints;
-    VtValue m_value;
+    mutable VtValue m_value;
+    mutable std::function<VtValue()> m_full;  // reads the whole array, when only a summary was given
     QLabel* m_summary;
     QToolButton* m_edit;
 };

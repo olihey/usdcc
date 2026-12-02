@@ -342,11 +342,11 @@ void AppUpdates::check(bool interactive) {
         state->post([state, manager, interactive, update = std::move(update), error](AppUpdates& self) {
             state->busy = false;
             if (interactive) self.m_window->statusBar()->clearMessage();
-            ui::ToastManager* toasts = self.m_window->toasts();
+            ui::ToastManager* toastManager = self.m_window->toasts();
             if (!error.empty()) {
                 USDCC_LOG_WARNING(kCategory, "Couldn't check for updates: {}", error);
                 if (interactive) {
-                    toasts->show({.kind = ToastKind::Warning,
+                    toastManager->show({.kind = ToastKind::Warning,
                                   .title = tr("Couldn't check for updates").toStdString(),
                                   .body = error});
                 }
@@ -355,7 +355,7 @@ void AppUpdates::check(bool interactive) {
             if (!update) {
                 USDCC_LOG_INFO(kCategory, "usdcc {} is the latest version", core::version());
                 if (interactive) {
-                    toasts->show({.kind = ToastKind::Success,
+                    toastManager->show({.kind = ToastKind::Success,
                                   .title = tr("usdcc is up to date").toStdString(),
                                   .body = tr("%1 is the latest version.")
                                               .arg(QString::fromLatin1(core::version()))
@@ -607,10 +607,10 @@ void AppUpdates::downloadPackage() {
             manager->DownloadUpdates(
                 update,
                 [](void* data, size_t percent) {
-                    auto* state = static_cast<State*>(data);
-                    if (static_cast<int>(percent) == state->lastProgress) return;
-                    state->lastProgress = static_cast<int>(percent);
-                    state->post([percent](AppUpdates& self) {
+                    auto* progressState = static_cast<State*>(data);
+                    if (static_cast<int>(percent) == progressState->lastProgress) return;
+                    progressState->lastProgress = static_cast<int>(percent);
+                    progressState->post([percent](AppUpdates& self) {
                         if (!self.m_state->busy || !self.m_state->update) return;
                         self.m_window->statusBar()->showMessage(
                             tr("Downloading usdcc %1: %2%")

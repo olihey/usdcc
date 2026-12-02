@@ -534,7 +534,8 @@ PrimvarSet primvarInfo(const UsdPrim& prim, UsdTimeCode time, const PrimvarInfoO
     const PrimvarElementCounts counts = primvarElementCounts(prim, time);
     std::map<std::string, PrimvarInfo> found;
     for (const UsdGeomPrimvar& primvar : api.GetAuthoredPrimvars()) {
-        PrimvarInfo info = readPrimvar(primvar, time, &counts, options.scan);
+        const bool scan = options.scan && (!options.scanOnly || options.scanOnly->count(primvar.GetPrimvarName().GetString()));
+        PrimvarInfo info = readPrimvar(primvar, time, &counts, scan);
         found[info.name] = std::move(info);
     }
     for (const UsdProperty& property : prim.GetAuthoredPropertiesInNamespace("primvars")) {

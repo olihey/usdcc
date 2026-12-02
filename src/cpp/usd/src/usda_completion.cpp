@@ -604,8 +604,8 @@ CompletionResult completions(const CompletionSource& source, int line, int colum
     if (!explicitly && word.size() < 2) return result;
     result.start = wordStart;
     std::vector<CompletionItem>& items = result.items;
-    const auto firstIs = [&statement](const char* word) {
-        return !statement.empty() && statement.front().kind == Tok::Ident && statement.front().text == QLatin1String(word);
+    const auto firstIs = [&statement](const char* firstWord) {
+        return !statement.empty() && statement.front().kind == Tok::Ident && statement.front().text == QLatin1String(firstWord);
     };
 
     switch (top.kind) {

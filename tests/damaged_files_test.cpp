@@ -109,7 +109,7 @@ std::vector<std::pair<std::string, std::string>> damaged(const std::string& orig
     }
     for (std::uint32_t seed = 1; seed <= 3; ++seed) {
         // A stretch of it overwritten: zeros (a file never fully written), then 0xFF.
-        for (const char fill : {char(0), char(0xFF)}) {
+        for (const char fill : {'\0', '\xFF'}) {
             std::string bytes = original;
             Numbers numbers(seed * 40503u + (fill ? 7 : 0));
             const std::size_t length = size / 10 + 1;

@@ -293,7 +293,7 @@ void ShadingPreviewWidget::setStage(const StageRefPtr& stage) {
                 applyMaterial();
                 applySubject();
             }
-            m_viewport->requestUpdate();
+            m_viewport->scheduleFrame();
         });
         m_timeChanged = stage->timeChanged.connect([this](double) {
             if (showsScenePrim()) m_viewport->setTime(m_stage->timeCode());
@@ -344,7 +344,7 @@ void ShadingPreviewWidget::applyMaterial() {
     setProblem("material", qs(why));
     applyPrimvarProblem();
     checkRenderer();
-    m_viewport->requestUpdate();
+    m_viewport->scheduleFrame();
 }
 
 void ShadingPreviewWidget::setSelectedNode(const SdfPath& node) {
@@ -378,7 +378,7 @@ void ShadingPreviewWidget::applySubject() {
         if (!m_preview->setPreviewedOutput(output, &why)) problem = qs(why);
     }
     setProblem("node", problem);
-    m_viewport->requestUpdate();
+    m_viewport->scheduleFrame();
 }
 
 void ShadingPreviewWidget::setPaused(bool paused) { m_pause->setChecked(paused); }
@@ -458,7 +458,7 @@ void ShadingPreviewWidget::applyShape() {
     } else {
         setProblem("shape", qs(why));
     }
-    m_viewport->requestUpdate();
+    m_viewport->scheduleFrame();
 }
 
 void ShadingPreviewWidget::applyCamera() {
@@ -536,7 +536,7 @@ void ShadingPreviewWidget::applyEnvironment() {
         setProblem("hdri", QString());
     }
     m_preview->setEnvironment(environment);
-    m_viewport->requestUpdate();
+    m_viewport->scheduleFrame();
 }
 
 void ShadingPreviewWidget::populateOptionsMenu(QMenu* menu) {

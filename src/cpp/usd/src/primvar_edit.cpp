@@ -839,7 +839,7 @@ std::optional<std::string> changeRows(VtArray<T>& values, std::optional<VtIntArr
                    std::to_string(change.text.size()) + ".";
         }
     } else {
-        if (each == 0) return std::string("Its values aren't numbers: set them as text.");
+        if constexpr (each == 0) return std::string("Its values aren't numbers: set them as text.");
         if (const auto why = changeRefusal(change, per * std::size_t(each))) return why;
     }
     const std::size_t elements = values.size() / per;

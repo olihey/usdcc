@@ -17,6 +17,7 @@
 #include <QTimer>
 #include <QUrl>
 
+#include <functional>
 #include <memory>
 
 namespace usdcc::peers {
@@ -108,6 +109,9 @@ public:
         // H.264 (§11.9): offered to pages where this machine has an encoder.
         bool video = true;
         int videoBitsPerSecond = 4'000'000;  // At 1920×1080, by area for other sizes
+        // Makes the H.264 encoder, or nullptr with why. Empty: this machine's
+        // (VideoEncoder::create()). For the tests, which give one of their own.
+        std::function<std::unique_ptr<VideoEncoder>(QString* why)> videoEncoder;
         // Bytes waiting for a video watcher above which it skips frames until a key frame:
         // what keeps a slow watcher from falling behind, as latest-only does for JPEG.
         qint64 videoBudgetBytes = 1024 * 1024;

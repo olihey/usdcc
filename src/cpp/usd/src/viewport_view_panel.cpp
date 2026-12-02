@@ -818,11 +818,11 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
     });
     // Delete, on the stage's selection, as in the Outliner (docs/PRIM_DELETE.md).
     connect(m_viewport, &HydraViewportWindow::deleteRequested, this, [this]() {
-        const StageRefPtr stage = currentStage();
-        if (!m_undoManager || !stage) return;
+        const StageRefPtr currentStageNow = currentStage();
+        if (!m_undoManager || !currentStageNow) return;
         // this->: the constructor parameter `stageManager` shadows the accessor here.
         StageManager* stages = this->stageManager();
-        deletePrimsAsking(*m_undoManager, stages, stage, stages->selectedPaths(stage), this);
+        deletePrimsAsking(*m_undoManager, stages, currentStageNow, stages->selectedPaths(currentStageNow), this);
     });
     connect(m_viewport, &HydraViewportWindow::cameraChanged, this, [this]() {
         if (activeViewport() == this) activeViewportChanged()();
@@ -837,28 +837,28 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
     // Drive (docs/VIEWPORT_CAMERA.md §2.2): each drag one undo step at the edit target; the
     // camera set to the orbit camera as it moves; a stronger layer that hides it ends it.
     connect(m_viewport, &HydraViewportWindow::driveStarted, this, [this]() {
-        const StageRefPtr stage = currentStage();
-        if (stage && m_undoManager) {
-            m_undoManager->beginEdit(stage, tr("Move %1").arg(QString::fromStdString(m_viewport->stageCamera().GetName())));
+        const StageRefPtr currentStageNow = currentStage();
+        if (currentStageNow && m_undoManager) {
+            m_undoManager->beginEdit(currentStageNow, tr("Move %1").arg(QString::fromStdString(m_viewport->stageCamera().GetName())));
         }
         m_driveProblem.clear();
     });
     connect(m_viewport, &HydraViewportWindow::driveMoved, this, [this]() {
-        const StageRefPtr stage = currentStage();
-        if (!stage || !m_driveProblem.empty()) return;
-        const PXR_NS::UsdPrim prim = stage->usdStage()->GetPrimAtPath(m_viewport->stageCamera());
-        const PXR_NS::UsdTimeCode time = stage->timeCode();
+        const StageRefPtr currentStageNow = currentStage();
+        if (!currentStageNow || !m_driveProblem.empty()) return;
+        const PXR_NS::UsdPrim prim = currentStageNow->usdStage()->GetPrimAtPath(m_viewport->stageCamera());
+        const PXR_NS::UsdTimeCode time = currentStageNow->timeCode();
         const std::optional<PXR_NS::GfCamera> camera = stageCameraAt(prim, time);
         if (!camera) return;
         m_driveProblem = setCameraFromView(prim, m_viewport->orbitViewAsCamera(*camera), time);
     });
     connect(m_viewport, &HydraViewportWindow::driveFinished, this, [this]() {
-        const StageRefPtr stage = currentStage();
-        if (stage && m_undoManager && m_undoManager->isEditing(stage)) {
+        const StageRefPtr currentStageNow = currentStage();
+        if (currentStageNow && m_undoManager && m_undoManager->isEditing(currentStageNow)) {
             if (m_driveProblem.empty()) {
-                m_undoManager->endEdit(stage);
+                m_undoManager->endEdit(currentStageNow);
             } else {
-                m_undoManager->cancelEdit(stage);  // it wouldn't show: as it was
+                m_undoManager->cancelEdit(currentStageNow);  // it wouldn't show: as it was
             }
         }
         if (!m_driveProblem.empty()) {
@@ -917,8 +917,8 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
     // NB: uses the `stageManager` constructor parameter directly, not the
     // stageManager() accessor — the parameter shadows it in this scope.
     m_selectionChangedConnection = stageManager->selectionChanged.connect(
-        [this](StageRefPtr stage, std::vector<PXR_NS::SdfPath> paths) {
-            onStageSelectionChanged(stage, std::move(paths));
+        [this](StageRefPtr selectionStage, std::vector<PXR_NS::SdfPath> paths) {
+            onStageSelectionChanged(selectionStage, std::move(paths));
         });
 
     refreshStageCombo();
@@ -934,9 +934,9 @@ void ViewportViewPanel::onStageChanged(const StageRefPtr& stage) {
     m_timeConnection = {};
     // Overlays get the stage's own state: the primvar elements (docs/PRIMVAR_VIEWER.md §9.2).
     m_viewport->setOverlayStage(stage);
-    m_elementsConnection = stage ? stage->primvarElementsChanged.connect([this]() { m_viewport->requestUpdate(); })
+    m_elementsConnection = stage ? stage->primvarElementsChanged.connect([this]() { m_viewport->scheduleFrame(); })
                                  : usdcc::core::Signal<>::Connection();
-    m_elementHoverConnection = stage ? stage->primvarElementHoverChanged.connect([this]() { m_viewport->requestUpdate(); })
+    m_elementHoverConnection = stage ? stage->primvarElementHoverChanged.connect([this]() { m_viewport->scheduleFrame(); })
                                      : usdcc::core::Signal<>::Connection();
     m_viewport->setSelectedPaths(stageManager()->selectedPaths(stage));
     if (activeViewport() == this) activeViewportChanged()();  // the active camera's stage
@@ -949,15 +949,15 @@ void ViewportViewPanel::onStageChanged(const StageRefPtr& stage) {
         m_targetConnection = {};
         m_editTargetConnection = {};
         m_viewport->setTargetXformOp(PXR_NS::TfToken());
-        m_viewport->requestUpdate();
+        m_viewport->scheduleFrame();
         return;
     }
     // The viewport only draws when asked: redraw after every edit, wherever it
-    // came from (undo/redo, another panel, a script) — requestUpdate() folds a
+    // came from (undo/redo, another panel, a script) — scheduleFrame() folds a
     // burst of notices into one frame.
     m_stageChangedConnection = stage->changed.connect([this](const StageChanges& changes) {
         if (m_viewport->primvarColoring().active()) m_coloringTimer->start();
-        m_viewport->requestUpdate();
+        m_viewport->scheduleFrame();
         // The camera orbits about the stage's up axis, which Layer Properties can change.
         m_viewport->stageUpAxisMayHaveChanged();
         // The stage camera looked through, or one of its parents, moved, changed lens or went.

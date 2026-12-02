@@ -285,10 +285,10 @@ void PeerRoomsDebugDialog::showSelected() {
         const QString key = (*it)->data(0, kKeyRole).toString();
         if (key.contains(QLatin1String("|map|")) || key.contains(QLatin1String("|peerState|")) ||
             key.contains(QLatin1String("|channel|"))) {
-            const QJsonObject data = dataOf(key);
-            const QJsonValue shown = data.contains("items")    ? data.value("items")
-                                     : data.contains("values") ? data.value("values")
-                                                               : QJsonValue(qint64(data.value("messages").toArray().size()));
+            const QJsonObject keyData = dataOf(key);
+            const QJsonValue shown = keyData.contains("items")    ? keyData.value("items")
+                                     : keyData.contains("values") ? keyData.value("values")
+                                                               : QJsonValue(qint64(keyData.value("messages").toArray().size()));
             (*it)->setText(1, shortJson(shown));
         }
     }

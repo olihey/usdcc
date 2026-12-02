@@ -1059,13 +1059,13 @@ void RenderNetwork::pump() {
             self->advertiseSoon();
             if (running.lastProgress.elapsed() < kProgressIntervalMs) return;
             running.lastProgress.restart();
-            const auto incoming = self->m_incoming.find(running.incoming);
-            if (incoming == self->m_incoming.end()) return;
-            if (RoomLink* l = self->link(incoming->second->room)) {
+            const auto incomingIt = self->m_incoming.find(running.incoming);
+            if (incomingIt == self->m_incoming.end()) return;
+            if (RoomLink* l = self->link(incomingIt->second->room)) {
                 l->jobs->send(QStringLiteral("progress"),
                               QJsonObject{{"job", running.message["job"]}, {"index", running.message["index"]},
                                           {"fraction", fraction}, {"state", qs(state)}},
-                              {}, incoming->second->from.id);
+                              {}, incomingIt->second->from.id);
             }
         }, Qt::QueuedConnection);
     };

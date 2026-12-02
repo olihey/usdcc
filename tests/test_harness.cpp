@@ -4,8 +4,13 @@
 #include <cstring>
 
 #if defined(_WIN32)
+// The build defines both on Windows already (the top-level CMakeLists.txt).
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 // After windows.h, which it needs.
 #include <dbghelp.h>

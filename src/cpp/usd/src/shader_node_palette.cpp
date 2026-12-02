@@ -28,9 +28,9 @@ protected:
         if (items.isEmpty()) return nullptr;
         const QString identifier = items.front()->data(0, kIdentifierRole).toString();
         if (identifier.isEmpty()) return nullptr;
-        auto* data = new QMimeData;
-        data->setData(QString::fromLatin1(ShaderNodePalette::kMimeType), identifier.toUtf8());
-        return data;
+        auto* mime = new QMimeData;
+        mime->setData(QString::fromLatin1(ShaderNodePalette::kMimeType), identifier.toUtf8());
+        return mime;
     }
 };
 

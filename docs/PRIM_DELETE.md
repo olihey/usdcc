@@ -78,6 +78,17 @@ target's reach can't be changed. Those, and targets a stronger layer authors, ar
 
 **Not for deactivation:** the prim still exists, and activating it should bring its bindings back too.
 
+**Read first, then edited:** the whole stage is read for pointers at the deleted prims, then those found are edited inside one
+`SdfChangeBlock`, and what is left is read once it has closed. Editing as a `UsdPrimRange` walked the stage sent a change notice per
+edit, each answered by every panel in the middle of the walk.
+
+**One notice:** the removals, deactivations, child order and default prim are edited inside one `SdfChangeBlock`, so deleting 1,000
+prims recomposes the stage once and sends one notice, not 1,000. The checks that each prim is gone or inactive run after the block,
+on the recomposed stage. Activate and Deactivate, Show and Hide, Show Only, Reset Visibility and Apply Schema do the same. Two
+exceptions: Show (and Show Only's showing) of a prim under a hidden one, or under another being shown, goes one prim at a time, as
+`MakeVisible()` then reads the visibility it just wrote on an ancestor, which USD doesn't see inside a block for a prim only a
+reference brings; and Apply Schema is two blocks, the schemas, then their attributes once the prims have them.
+
 **Composition arcs aren't changed:** an internal reference, inherit or specialize pointing at the deleted prim is left as it is.
 Removing an arc changes the other prim's composition far more than a dangling target does. *Whether USD's composition warning about
 it reaches the Log panel hasn't been checked.*
@@ -155,6 +166,10 @@ apply:
 - Pointers (§3.3): a binding with only that target goes, another target stays, a connection goes, a weaker layer's target goes without
   touching that layer. Deactivating leaves a binding.
 - The default prim (§3.4) and child order (§3.5).
+
+`batch_edits_test.cpp` (usdcc_tests): deleting or deactivating 1,000 prims is one notice and one undo step, as is hiding and showing
+them and Show Only; undo is one notice too; pointers at deleted prims are dropped in the same step; showing two prims under a hidden
+group a reference brings shows both; the topmost of a selection in tree order; Apply Schema on 500 prims is two notices.
 
 `outliner_context_menu_test.cpp` (usdcc_ui_tests) checks the menu entry, the question's text, each of its three answers, the selection
 afterwards, and that the entry is disabled on an instance proxy. `viewport_delete_test.cpp` sends Delete to a viewport's window: the

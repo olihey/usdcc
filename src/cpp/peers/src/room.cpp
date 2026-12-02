@@ -713,13 +713,13 @@ void Room::Impl::accept(QWebSocket* memberSocket) {
     QObject::connect(memberSocket, &QWebSocket::textMessageReceived, q,
                      [this, memberSocket](const QString& text) { onMemberData(memberSocket, text.toUtf8(), true); });
     QObject::connect(memberSocket, &QWebSocket::bytesWritten, q, [this, memberSocket] {
-        if (Member* member = bySocket.value(memberSocket); member && member->queue) {
-            member->queue->pump();
+        if (Member* socketMember = bySocket.value(memberSocket); socketMember && socketMember->queue) {
+            socketMember->queue->pump();
         }
     });
     QObject::connect(memberSocket, &QWebSocket::pong, q, [this, memberSocket] {
-        if (Member* member = bySocket.value(memberSocket)) {
-            member->heard.restart();
+        if (Member* socketMember = bySocket.value(memberSocket)) {
+            socketMember->heard.restart();
         }
     });
     QObject::connect(memberSocket, &QWebSocket::disconnected, q, [this, memberSocket] { onMemberDisconnected(memberSocket); });

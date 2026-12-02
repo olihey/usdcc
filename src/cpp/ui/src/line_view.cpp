@@ -50,12 +50,12 @@ void LineView::setText(std::string utf8) {
     m_starts.reserve(m_text.size() / 40 + 1);
     m_starts.push_back(0);
     m_longestLine = 0;
-    const char* data = m_text.data();
+    const char* chars = m_text.data();
     const std::size_t size = m_text.size();
     std::size_t start = 0;
     // memchr is the fast part: a line index for 80 MB in tens of milliseconds.
-    while (const void* found = std::memchr(data + start, '\n', size - start)) {
-        const std::size_t end = static_cast<const char*>(found) - data;
+    while (const void* found = std::memchr(chars + start, '\n', size - start)) {
+        const std::size_t end = static_cast<const char*>(found) - chars;
         m_longestLine = std::max(m_longestLine, end - start);
         start = end + 1;
         m_starts.push_back(start);

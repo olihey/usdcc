@@ -378,7 +378,8 @@ const char* typeGroupLabel(TypeGroup group) {
 std::vector<SdfValueTypeName> canonicalValueTypes(bool includeArrays) {
     std::vector<SdfValueTypeName> types;
     for (const SdfValueTypeName& type : SdfSchema::GetInstance().GetAllTypes()) {
-        const std::string& name = type.GetAsToken().GetString();
+        // A copy: GetAsToken() returns a temporary.
+        const std::string name = type.GetAsToken().GetString();
         if (name.empty() || !std::islower(static_cast<unsigned char>(name[0]))) {
             continue;  // legacy alias such as "Vec3f" or "PointFloat"
         }
@@ -569,10 +570,14 @@ std::string formatValue(const VtValue& value, int decimals, std::size_t maxArray
     if (!value.IsArrayValued()) {
         return formatScalar(value, decimals);
     }
-    const std::size_t n = arraySize(value);
+    return formatArraySummary(arraySize(value), value, decimals, maxArrayElements);
+}
+
+std::string formatArraySummary(std::size_t size, const VtValue& head, int decimals, std::size_t maxArrayElements) {
+    const std::size_t n = size;
     std::string s = "[" + std::to_string(n) + "]";
-    for (std::size_t i = 0; i < n && i < maxArrayElements; ++i) {
-        s += (i ? ", " : " ") + formatScalar(arrayElement(value, i), decimals);
+    for (std::size_t i = 0; i < n && i < maxArrayElements && i < arraySize(head); ++i) {
+        s += (i ? ", " : " ") + formatScalar(arrayElement(head, i), decimals);
     }
     if (n > maxArrayElements) {
         s += ", \xE2\x80\xA6";  // UTF-8 ellipsis

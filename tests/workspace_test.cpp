@@ -216,9 +216,9 @@ USDCC_TEST(workspace_format_rules) {
     CHECK(again && again->toJson() == definition->toJson(), "written and read back the same");
 
     auto refused = [](const char* text, const char* why) {
-        QString error;
-        const bool read = workspace::fromJson(parse(text), QStringLiteral("x"), &error).has_value();
-        CHECK(!read && error.contains(QLatin1String(why)), "refused (%s): %s", why, qPrintable(error));
+        QString writeError;
+        const bool read = workspace::fromJson(parse(text), QStringLiteral("x"), &writeError).has_value();
+        CHECK(!read && writeError.contains(QLatin1String(why)), "refused (%s): %s", why, qPrintable(writeError));
     };
     refused(R"({"version": 1, "name": "A", "layout": {"tabs": [{"panel": "viewport"}]}})", "isn't a workspace");
     refused(R"({"format": "usdcc-workspace", "version": 2, "name": "A", "layout": {"tabs": [{"panel": "viewport"}]}})", "newer");
@@ -955,9 +955,9 @@ def Xform "World"
     QString failure;
     QTimer watcher;
     QObject::connect(&watcher, &QTimer::timeout, &app.window, [&failure]() {
-        if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
-            failure = box->text() + QLatin1Char(' ') + box->informativeText();
-            box->done(QMessageBox::Ok);
+        if (auto* messageBox = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+            failure = messageBox->text() + QLatin1Char(' ') + messageBox->informativeText();
+            messageBox->done(QMessageBox::Ok);
         }
     });
     watcher.start(50);
