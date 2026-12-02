@@ -157,6 +157,7 @@ add_executable(usdcc_ui_tests
     outliner_scale_test.cpp
     prim_tree_dialog_test.cpp
     property_row_test.cpp
+    property_sheet_refresh_test.cpp
     asset_path_test.cpp
     asset_picker_test.cpp
     assets_test_server.h

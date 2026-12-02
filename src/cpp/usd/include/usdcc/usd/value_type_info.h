@@ -106,5 +106,7 @@ PXR_NS::VtValue sampleValue(const PXR_NS::SdfValueTypeName& typeName);
 // Short human-readable text for a value: numbers trimmed to `decimals`,
 // arrays as "[N] a, b, c…" with at most `maxArrayElements` shown.
 std::string formatValue(const PXR_NS::VtValue& value, int decimals = 3, std::size_t maxArrayElements = 3);
+// The same for an array of `size` elements, given only its first ones (`head`, an array).
+std::string formatArraySummary(std::size_t size, const PXR_NS::VtValue& head, int decimals = 3, std::size_t maxArrayElements = 3);
 
 }  // namespace usdcc::usd

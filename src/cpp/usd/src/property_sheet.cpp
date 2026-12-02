@@ -212,7 +212,7 @@ PropertySheet::PropertySheet(StageManager* stageManager, std::shared_ptr<UndoMan
     // The Composition rows; the asset fields follow by themselves.
     connect(&AssetAnswers::instance(), &AssetAnswers::changed, this, [this]() {
         if (m_primPath.IsEmpty()) return;
-        m_refreshPending = true;
+        m_refreshPending = m_refreshAll = m_checkLayout = true;
         queueProcessPendingChanges();
     });
     rebuild();
@@ -420,6 +420,10 @@ void PropertySheet::rebuild() {
     m_connectionScope = SdfPath();  // set again by a shader output's row
     m_rebuildPending = false;
     m_refreshPending = false;
+    m_changedProperties.clear();
+    m_refreshAll = false;
+    m_checkLayout = false;
+    m_scanProblems.clear();
 
     m_content = new QWidget;
     m_content->setObjectName(QStringLiteral("attributeContent"));
@@ -429,6 +433,7 @@ void PropertySheet::rebuild() {
 
     const UsdPrim prim = currentPrim();
     m_signature = layoutSignature(prim);
+    m_layoutFollowsValues = prim && prim.IsA<UsdShadeShader>();
     if (!prim) {
         const QString select = m_emptyText.isEmpty() ? tr("Select a prim to see its attributes.") : m_emptyText;
         const QString note = !m_stage              ? tr("No stage open.")
@@ -644,7 +649,7 @@ void PropertySheet::rebuild() {
 
 void PropertySheet::setShowPrimvars(ShowPrimvars show) { showPrimvarsHook() = std::move(show); }
 
-void PropertySheet::updatePrimvarNotes() {
+void PropertySheet::updatePrimvarNotes(const std::set<std::string>* rescan) {
     const UsdPrim prim = currentPrim();
     const bool any = std::any_of(m_rows.begin(), m_rows.end(), [](const Row& row) {
         return row.row && UsdGeomPrimvar::IsPrimvar(row.property.As<UsdAttribute>());
@@ -654,7 +659,20 @@ void PropertySheet::updatePrimvarNotes() {
     PrimvarInfoOptions options;
     options.inherited = false;
     options.readers = false;
-    const PrimvarSet set = primvarInfo(prim, m_stage ? m_stage->timeCode() : UsdTimeCode::EarliestTime(), options);
+    options.scanOnly = rescan;
+    PrimvarSet set = primvarInfo(prim, m_stage ? m_stage->timeCode() : UsdTimeCode::EarliestTime(), options);
+    // What only a scan finds: kept from the last one for the primvars not scanned now.
+    const auto fromScan = [](const PrimvarProblem& problem) { return problem.code == "IndexRange" || problem.code == "NonFinite"; };
+    if (!rescan) m_scanProblems.clear();
+    for (PrimvarInfo& info : set.primvars) {
+        if (!rescan || rescan->count(info.name)) {
+            std::vector<PrimvarProblem>& kept = m_scanProblems[info.name];
+            kept.clear();
+            std::copy_if(info.problems.begin(), info.problems.end(), std::back_inserter(kept), fromScan);
+        } else if (const auto it = m_scanProblems.find(info.name); it != m_scanProblems.end()) {
+            info.problems.insert(info.problems.end(), it->second.begin(), it->second.end());
+        }
+    }
     for (Row& row : m_rows) {
         const UsdGeomPrimvar primvar(row.property.As<UsdAttribute>());
         if (!row.row || !primvar) continue;
@@ -1736,6 +1754,8 @@ void PropertySheet::addRelationshipTargetInteractively(const TfToken& name) {
 void PropertySheet::refreshValues() {
     const usdcc::assets::NoWait noWait;
     m_refreshPending = false;
+    m_refreshAll = false;
+    m_changedProperties.clear();
     const UsdPrim prim = currentPrim();
     if (!prim) {
         rebuild();
@@ -1748,6 +1768,64 @@ void PropertySheet::refreshValues() {
         updateRowState(row);
     }
     updatePrimvarNotes();
+    Q_EMIT valuesRefreshed(int(m_rows.size()));
+}
+
+namespace {
+// The path a row shows: its property's, or a relationship's that may not exist yet.
+SdfPath rowPath(const UsdProperty& property, const TfToken& relationship, const SdfPath& primPath) {
+    if (property) return property.GetPath();
+    return relationship.IsEmpty() ? SdfPath() : primPath.AppendProperty(relationship);
+}
+
+// Whether a change to the property `name` can change a primvar note: a primvar or its
+// indices, or what the counts it's checked against come from (primvar_info.h).
+bool touchesPrimvarNotes(const std::string& name) {
+    static const std::set<std::string> counts{"points",  "faceVertexCounts", "curveVertexCounts", "protoIndices",
+                                              "normals", "widths",           "type",              "basis",
+                                              "wrap",    "skel:joints"};
+    return TfStringStartsWith(name, "primvars:") || counts.count(name) > 0;
+}
+
+// The primvar `name` is part of: "st" for primvars:st and primvars:st:indices.
+std::string primvarOf(const std::string& name) {
+    static const std::string prefix = "primvars:", indices = ":indices";
+    if (!TfStringStartsWith(name, prefix)) return {};
+    std::string primvar = name.substr(prefix.size());
+    if (TfStringEndsWith(primvar, indices)) primvar.resize(primvar.size() - indices.size());
+    return primvar;
+}
+}  // namespace
+
+void PropertySheet::refreshChangedValues() {
+    const usdcc::assets::NoWait noWait;
+    m_refreshPending = false;
+    const std::set<SdfPath> changed = std::move(m_changedProperties);
+    m_changedProperties.clear();
+    if (!currentPrim()) {
+        rebuild();
+        return;
+    }
+    bool stack = false, notes = false;
+    std::set<std::string> rescan;
+    for (const SdfPath& path : changed) {
+        const std::string& name = path.GetName();
+        stack = stack || TfStringStartsWith(name, "xformOp");
+        if (touchesPrimvarNotes(name)) {
+            notes = true;
+            if (std::string primvar = primvarOf(name); !primvar.empty()) rescan.insert(std::move(primvar));
+        }
+    }
+    if (stack && m_xformEditor) m_xformEditor->refresh();
+    int refreshed = 0;
+    for (Row& row : m_rows) {
+        if (!changed.count(rowPath(row.property, row.relationship, m_primPath))) continue;
+        if (row.binding) row.binding->refresh();
+        updateRowState(row);
+        ++refreshed;
+    }
+    if (notes) updatePrimvarNotes(&rescan);
+    Q_EMIT valuesRefreshed(refreshed);
 }
 
 void PropertySheet::refreshTimeVaryingValues() {
@@ -1842,11 +1920,24 @@ void PropertySheet::onStageObjectsChanged(const StageChanges& changes) {
     };
     if (changes.resyncsPrim(m_primPath)) {
         m_rebuildPending = true;
+        m_refreshAll = true;
     } else if (changes.affectsPrim(m_primPath)) {
+        // Only values or metadata changed: those rows, unless it's more than values.
         m_refreshPending = true;
+        for (const SdfPath& path : changes.changedInfoOnlyPaths) {
+            if (path.GetPrimPath() != m_primPath) continue;
+            if (!path.IsPropertyPath()) {  // the prim's own metadata: the header, the arcs
+                m_refreshAll = m_checkLayout = true;
+                continue;
+            }
+            m_changedProperties.insert(path);
+            if (m_layoutFollowsValues || path.GetNameToken() == UsdGeomTokens->xformOpOrder || !changes.valueOnly(path)) {
+                m_checkLayout = true;
+            }
+        }
     } else if (!m_connectionScope.IsEmpty() &&
                (underScope(changes.changedInfoOnlyPaths) || underScope(changes.resyncedPaths))) {
-        m_refreshPending = true;
+        m_refreshPending = m_refreshAll = true;
     } else {
         return;
     }
@@ -1880,17 +1971,25 @@ void PropertySheet::processPendingChanges() {
     // Never rebuild under a gesture (it would delete the widget being dragged);
     // the gesture's end calls back here.
     if (anyEditing()) return;
-    m_rebuildPending = false;
-    // Rebuild only if what's shown changed — and check that for value changes
+    // Rebuild only if what's shown changed — and check that for some value changes
     // too: reordering transform ops only changes xformOpOrder's value, which
     // USD reports as a plain value change, not a resync. Conversely a resync
     // doesn't always change anything shown (e.g. the first edit of a schema
-    // attribute creates its spec): then just refresh the values.
-    if (layoutSignature(currentPrim()) != m_signature) {
+    // attribute creates its spec): then just refresh the values. A plain value
+    // change (each mouse move of a gizmo drag) skips the signature: composing it
+    // costs more than refreshing the row.
+    const bool checkLayout = m_rebuildPending || m_checkLayout;
+    m_rebuildPending = false;
+    m_checkLayout = false;
+    if (checkLayout && layoutSignature(currentPrim()) != m_signature) {
         rebuild();
         return;
     }
-    refreshValues();
+    if (m_refreshAll) {
+        refreshValues();
+    } else {
+        refreshChangedValues();
+    }
 }
 
 std::vector<QWidget*> PropertySheet::tabStops(QWidget* including) const {

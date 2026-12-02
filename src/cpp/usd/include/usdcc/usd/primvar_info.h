@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -115,6 +116,9 @@ struct PrimvarInfoOptions {
     bool inherited = true;  // inherited primvars, and the bound material's
     bool readers = true;    // readers and missing: walks the bound materials' networks
     bool scan = true;       // look at every index and value (their range, NaN and infinity)
+    // With scan: only the primvars named here (without "primvars:"), when set. A panel that
+    // already has the others' scan rescans only those that changed.
+    const std::set<std::string>* scanOnly = nullptr;
 };
 
 // Only primvars with an opinion: a schema's fallback (displayColor) isn't listed. Problems are

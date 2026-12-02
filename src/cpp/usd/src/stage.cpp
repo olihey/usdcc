@@ -6,6 +6,7 @@
 #include <pxr/base/tf/notice.h>
 #include <pxr/base/tf/weakBase.h>
 #include <pxr/usd/sdf/primSpec.h>
+#include <pxr/usd/sdf/schema.h>
 #include <pxr/usd/usd/editTarget.h>
 #include <pxr/usd/usd/notice.h>
 #include <pxr/usd/usd/stage.h>
@@ -40,6 +41,10 @@ bool StageChanges::resyncsPrim(const PXR_NS::SdfPath& primPath) const {
         }
     }
     return false;
+}
+
+bool StageChanges::valueOnly(const PXR_NS::SdfPath& path) const {
+    return std::find(changedValueOnlyPaths.begin(), changedValueOnlyPaths.end(), path) != changedValueOnlyPaths.end();
 }
 
 PXR_NS::SdfPath pathAfterMoves(const PXR_NS::SdfPath& path, const PrimMoves& moves) {
@@ -98,6 +103,13 @@ private:
         }
         for (const auto& path : notice.GetChangedInfoOnlyPaths()) {
             changes.changedInfoOnlyPaths.push_back(path);
+            const PXR_NS::TfTokenVector fields = notice.GetChangedFields(path);
+            if (!fields.empty() && std::all_of(fields.begin(), fields.end(), [](const PXR_NS::TfToken& field) {
+                    return field == PXR_NS::SdfFieldKeys->Default || field == PXR_NS::SdfFieldKeys->TimeSamples ||
+                           field == PXR_NS::SdfFieldKeys->Spline;
+                })) {
+                changes.changedValueOnlyPaths.push_back(path);
+            }
         }
         // Drop a tool target whose op is no longer in the stack, before
         // anyone reacts to the change.

@@ -747,6 +747,17 @@ All under `src/cpp/usd/{include/usdcc/usd,src}/properties/`, in `usdcc_usd_ui`.
 - **Fixed along the way:** reordering changes only `xformOpOrder`'s *value*, which USD
   reports as a value change, not a resync. So the panel now compares its layout signature
   (which includes the op order) on every update, not just on resyncs.
+- **Later, for large prims:** the signature (a composition query, the categories, the
+  schemas) is computed only when the rows may have changed: a resync, the prim's own
+  metadata, a property field other than its value (`StageChanges::changedValueOnlyPaths`),
+  `xformOpOrder`, or any value of a Shader (its pages' `shownIf`). A plain value change,
+  each mouse move of a gizmo drag, reads again only the rows of the properties that
+  changed, the transform stack if an op did, and the primvar notes if a primvar, or what
+  they're counted against, did. The notes scan values (NaN, indices in range) only of the
+  primvars that changed, and keep what the last scan found for the others. An array row
+  shows only its size and first elements: between two time samples it reads the two
+  samples and interpolates those elements as USD does, rather than having USD interpolate
+  the whole array, and reads the whole array only when its editor opens.
 
 ### Phase 5: per-op tool targeting
 
