@@ -16,6 +16,7 @@
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
 #include "usdcc/usd/usda_view_panel.h"
+#include "usdcc/usd/value_type_picker.h"
 #include "usdcc/ui/text_view.h"
 #include "usdcc/ui/toolbar_height.h"
 
@@ -27,6 +28,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QElapsedTimer>
 #include <QFile>
@@ -51,6 +53,7 @@
 using usdcc::usd::SchemaExplorerViewPanel;
 using usdcc::usd::SchemaInfo;
 using usdcc::usd::SchemaLibraryEditor;
+using usdcc::usd::ValueTypePicker;
 PXR_NAMESPACE_USING_DIRECTIVE
 
 namespace {
@@ -173,7 +176,36 @@ USDCC_TEST(schema_editor) {
     const int status = editor->addProperty(false);
     CHECK(status == 0 && editor->propertyTable()->item(0, 0)->text() == "studioTest:property", "a property in the library's namespace");
     setCell(editor->propertyTable(), 0, 0, QStringLiteral("studioTest:status"));
-    qobject_cast<QComboBox*>(editor->propertyTable()->cellWidget(0, 1))->setCurrentText(QStringLiteral("token"));
+    {
+        // The type as the Add Input dialog picks it: relationship, the common types, then a submenu per group.
+        auto* picker = qobject_cast<ValueTypePicker*>(editor->propertyTable()->cellWidget(0, 1));
+        CHECK(picker && picker->type() == "float" && picker->button()->text() == "float", "the type's picker, at float");
+        if (!picker) return;
+        QAction* relationship = nullptr;
+        QAction* token = nullptr;
+        QStringList groups;
+        for (QAction* action : picker->menu()->actions()) {
+            if (action->menu()) groups << action->text();
+            if (action->data().toString() == "relationship") relationship = action;
+            if (action->data().toString() == "token") token = action;
+        }
+        CHECK(relationship && picker->menu()->actions().front() == relationship, "relationship first");
+        CHECK(groups.contains("Colors") && groups.contains("Matrices"), "a submenu per group: %s", qPrintable(groups.join(",")));
+        picker->arrayCheck()->setChecked(true);
+        CHECK(editor->definition().classes.front().properties[0].typeName == "float[]", "Array makes it float[]");
+        if (relationship) relationship->trigger();
+        CHECK(editor->definition().classes.front().properties[0].relationship && !picker->arrayCheck()->isEnabled() &&
+                  !picker->arrayCheck()->isChecked(),
+              "a relationship has no Array");
+        if (token) token->trigger();
+        CHECK(picker->arrayCheck()->isEnabled() && !picker->arrayCheck()->isChecked(), "a value type has it again");
+        picker->setType(QStringLiteral("flaot[]"));
+        CHECK(picker->type() == "flaot[]" && picker->button()->text() == "flaot" && !picker->button()->toolTip().isEmpty(),
+              "a type USD doesn't know is kept as written, and says so");
+        picker->setType(QStringLiteral("Vec3f"));
+        CHECK(picker->type() == "float3", "a legacy alias is shown as USDA spells it: %s", qPrintable(picker->type()));
+        if (token) token->trigger();
+    }
     setCell(editor->propertyTable(), 0, 3, QStringLiteral("\"wip\""));
     setCell(editor->propertyTable(), 0, 4, QStringLiteral("wip, final"));
     const usdcc::usd::SchemaClassDef& asset = editor->definition().classes.front();

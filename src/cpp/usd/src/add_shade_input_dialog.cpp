@@ -3,6 +3,7 @@
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/usd/properties/property_editor.h"
 #include "usdcc/usd/value_type_info.h"
+#include "usdcc/usd/value_type_picker.h"
 
 #include <pxr/usd/sdf/schema.h>
 #include <pxr/usd/usd/stage.h>
@@ -25,7 +26,6 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
-#include <functional>
 
 namespace usdcc::usd {
 
@@ -33,58 +33,6 @@ using namespace PXR_NS;
 
 namespace {
 QString qs(const std::string& text) { return QString::fromStdString(text); }
-
-// What a type is, for its tooltip: the C++ type and the role, as the data-type gallery says it.
-QString describe(const ValueTypeInfo& info) {
-    QString text = qs(info.typeName.GetType().GetTypeName());
-    if (!info.role.IsEmpty()) text += QString::fromUtf8(" \xC2\xB7 ") + qs(info.role.GetString());
-    return text;
-}
-
-QAction* addType(QMenu* menu, const SdfValueTypeName& type) {
-    const QString token = qs(type.GetAsToken().GetString());
-    QAction* action = menu->addAction(token);
-    action->setData(token);
-    action->setCheckable(true);
-    action->setToolTip(describe(ValueTypeInfo::classify(type)));
-    return action;
-}
-
-// Like a context menu, not a long list: the types a shading network uses most, then a submenu
-// per group, in the order a shader's inputs need them.
-void populateTypes(QMenu* menu) {
-    menu->setToolTipsVisible(true);
-    const SdfSchemaBase& schema = SdfSchema::GetInstance();
-    for (const char* name : {"float", "color3f", "float2", "float3", "normal3f", "int", "bool", "string", "token", "asset"}) {
-        if (const SdfValueTypeName type = schema.FindType(name)) addType(menu, type);
-    }
-    menu->addSeparator();
-    const std::vector<SdfValueTypeName> types = canonicalValueTypes(false);
-    for (TypeGroup group : {TypeGroup::Scalars, TypeGroup::Colors, TypeGroup::Vectors, TypeGroup::PointsNormalsVectors,
-                            TypeGroup::TextureCoordinates, TypeGroup::StringsAndPaths, TypeGroup::Matrices,
-                            TypeGroup::Quaternions, TypeGroup::Other}) {
-        QMenu* submenu = nullptr;
-        for (const SdfValueTypeName& type : types) {
-            if (ValueTypeInfo::classify(type).group != group) continue;
-            if (!submenu) {
-                submenu = menu->addMenu(AddShadeInputDialog::tr(typeGroupLabel(group)));
-                submenu->setToolTipsVisible(true);
-            }
-            addType(submenu, type);
-        }
-    }
-}
-
-// Every type action of `menu` and its submenus.
-void forEachTypeAction(QMenu* menu, const std::function<void(QAction*)>& visit) {
-    for (QAction* action : menu->actions()) {
-        if (QMenu* submenu = action->menu()) {
-            forEachTypeAction(submenu, visit);
-        } else if (!action->isSeparator()) {
-            visit(action);
-        }
-    }
-}
 
 // "inputs:x" typed whole is taken as "x".
 std::string baseName(const QString& text) {
@@ -104,24 +52,11 @@ AddShadeInputDialog::AddShadeInputDialog(const UsdPrim& prim, QWidget* parent) :
     m_name->setPlaceholderText(tr("e.g. baseColor"));
 
     // The types as the Attribute Editor knows them, in a menu; arrays by the checkbox.
-    m_type = new QPushButton(this);
-    m_type->setObjectName(QStringLiteral("addInputType"));
-    m_type->setStyleSheet(QStringLiteral("text-align: left;"));
-    m_typeMenu = new QMenu(m_type);
-    m_typeMenu->setObjectName(QStringLiteral("addInputTypeMenu"));
-    populateTypes(m_typeMenu);
-    m_type->setMenu(m_typeMenu);
-    forEachTypeAction(m_typeMenu, [this](QAction* action) {
-        connect(action, &QAction::triggered, this, [this, action]() { setScalarType(action->data().toString()); });
-    });
-    m_scalarType = QStringLiteral("float");
-    m_type->setText(m_scalarType);
-    forEachTypeAction(m_typeMenu, [this](QAction* action) { action->setChecked(action->data().toString() == m_scalarType); });
-    m_array = new QCheckBox(tr("Array"), this);
-    m_array->setObjectName(QStringLiteral("addInputArray"));
-    auto* typeRow = new QHBoxLayout;
-    typeRow->addWidget(m_type, 1);
-    typeRow->addWidget(m_array);
+    m_type = new ValueTypePicker(false, this);
+    m_type->setObjectName(QStringLiteral("addInputTypePicker"));
+    m_type->button()->setObjectName(QStringLiteral("addInputType"));
+    m_type->menu()->setObjectName(QStringLiteral("addInputTypeMenu"));
+    m_type->arrayCheck()->setObjectName(QStringLiteral("addInputArray"));
 
     m_allowedTokens = new QLineEdit(this);
     m_allowedTokens->setObjectName(QStringLiteral("addInputAllowedTokens"));
@@ -173,7 +108,7 @@ AddShadeInputDialog::AddShadeInputDialog(const UsdPrim& prim, QWidget* parent) :
     m_form = new QFormLayout;
     m_form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     m_form->addRow(tr("Name"), m_name);
-    m_form->addRow(tr("Type"), typeRow);
+    m_form->addRow(tr("Type"), m_type);
     m_form->addRow(tr("Allowed tokens"), m_allowedTokens);
     m_form->addRow(tr("Default value"), m_valueHolder);
     m_form->addRow(tr("Connectability"), m_connectability);
@@ -199,7 +134,7 @@ AddShadeInputDialog::AddShadeInputDialog(const UsdPrim& prim, QWidget* parent) :
     usdcc::ui::scaled::minimumWidth(this, 460);
 
     connect(m_name, &QLineEdit::textChanged, this, [this]() { updateState(); });
-    connect(m_array, &QCheckBox::toggled, this, [this]() { rebuildValueEditor(); });
+    connect(m_type, &ValueTypePicker::typeChanged, this, [this]() { rebuildValueEditor(); });
     connect(m_allowedTokens, &QLineEdit::editingFinished, this, [this]() { rebuildValueEditor(); });
     connect(m_setDefault, &QCheckBox::toggled, this, [this]() { updateState(); });
 
@@ -207,23 +142,17 @@ AddShadeInputDialog::AddShadeInputDialog(const UsdPrim& prim, QWidget* parent) :
     m_name->setFocus();
 }
 
-bool AddShadeInputDialog::setScalarType(const QString& token) {
-    const SdfValueTypeName type = SdfSchema::GetInstance().FindType(token.toStdString());
-    if (!type || type.IsArray()) return false;
-    const QString name = qs(type.GetAsToken().GetString());
-    // A type in both the common ones and its group has two actions: both show it picked.
-    forEachTypeAction(m_typeMenu, [&name](QAction* action) { action->setChecked(action->data().toString() == name); });
-    if (name == m_scalarType) return true;
-    m_scalarType = name;
-    m_type->setText(name);
-    rebuildValueEditor();
-    return true;
-}
+bool AddShadeInputDialog::setScalarType(const QString& token) { return m_type->setScalarType(token); }
 
-SdfValueTypeName AddShadeInputDialog::typeName() const {
-    const SdfValueTypeName scalar = SdfSchema::GetInstance().FindType(m_scalarType.toStdString());
-    return m_array->isChecked() ? scalar.GetArrayType() : scalar;
-}
+QString AddShadeInputDialog::scalarType() const { return m_type->scalarType(); }
+
+SdfValueTypeName AddShadeInputDialog::typeName() const { return m_type->typeName(); }
+
+QPushButton* AddShadeInputDialog::typeButton() const { return m_type->button(); }
+
+QMenu* AddShadeInputDialog::typeMenu() const { return m_type->menu(); }
+
+QCheckBox* AddShadeInputDialog::arrayCheck() const { return m_type->arrayCheck(); }
 
 std::vector<TfToken> AddShadeInputDialog::allowedTokens() const {
     std::vector<TfToken> tokens;

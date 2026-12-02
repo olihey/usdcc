@@ -22,6 +22,7 @@ namespace usdcc::usd {
 namespace properties {
 class PropertyEditor;
 }
+class ValueTypePicker;
 
 // What a new input of a Material, NodeGraph or Shader is (docs/MATERIAL_EDITOR.md §4): its
 // name, type, default value (in the Attribute Editor's own editor for that type), allowed
@@ -41,13 +42,15 @@ public:
     // The type picked in the Type menu ("float", "color3f", ...), not an array. False for
     // what isn't one, which changes nothing.
     bool setScalarType(const QString& token);
-    QString scalarType() const { return m_scalarType; }
+    QString scalarType() const;
 
     QLineEdit* nameField() const { return m_name; }
-    // Shows the type; opens the menu of them: the common ones, then a submenu per group.
-    QPushButton* typeButton() const { return m_type; }
-    QMenu* typeMenu() const { return m_typeMenu; }
-    QCheckBox* arrayCheck() const { return m_array; }
+    // The shared ValueTypePicker: its button shows the type and opens the menu of them (the
+    // common ones, then a submenu per group); its checkbox makes it an array.
+    ValueTypePicker* typePicker() const { return m_type; }
+    QPushButton* typeButton() const;
+    QMenu* typeMenu() const;
+    QCheckBox* arrayCheck() const;
     QCheckBox* setDefaultCheck() const { return m_setDefault; }
     properties::PropertyEditor* valueEditor() const { return m_value; }
     QLineEdit* allowedTokensField() const { return m_allowedTokens; }
@@ -67,10 +70,7 @@ private:
     PXR_NS::UsdPrim m_prim;
     QFormLayout* m_form = nullptr;
     QLineEdit* m_name = nullptr;
-    QPushButton* m_type = nullptr;
-    QMenu* m_typeMenu = nullptr;
-    QString m_scalarType;
-    QCheckBox* m_array = nullptr;
+    ValueTypePicker* m_type = nullptr;
     QLineEdit* m_allowedTokens = nullptr;
     QCheckBox* m_setDefault = nullptr;
     QWidget* m_valueHolder = nullptr;
