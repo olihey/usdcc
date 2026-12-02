@@ -15,6 +15,8 @@
 #include <QStringList>
 
 #include <algorithm>
+#include <iterator>
+#include <map>
 
 namespace usdcc::usd {
 
@@ -108,19 +110,24 @@ void UsdPrimTreeModel::setStage(const PXR_NS::UsdStageRefPtr& stage) {
 }
 
 void UsdPrimTreeModel::setSelectedPaths(const std::vector<PXR_NS::SdfPath>& paths) {
-    std::set<PXR_NS::SdfPath> ancestors;
+    PathSet ancestors;
     for (const PXR_NS::SdfPath& path : paths) {
         for (PXR_NS::SdfPath parent = path.GetParentPath();
              !parent.IsEmpty() && parent != PXR_NS::SdfPath::AbsoluteRootPath(); parent = parent.GetParentPath()) {
-            ancestors.insert(parent);
+            if (!ancestors.insert(parent).second) break;  // its ancestors are in already
         }
     }
     if (ancestors == m_selectionAncestors) {
         return;
     }
     // Repaint the rows that gain or lose the tint.
-    std::set<PXR_NS::SdfPath> changed = ancestors;
-    changed.insert(m_selectionAncestors.begin(), m_selectionAncestors.end());
+    std::vector<PXR_NS::SdfPath> changed;
+    for (const PXR_NS::SdfPath& path : ancestors) {
+        if (!m_selectionAncestors.count(path)) changed.push_back(path);
+    }
+    for (const PXR_NS::SdfPath& path : m_selectionAncestors) {
+        if (!ancestors.count(path)) changed.push_back(path);
+    }
     m_selectionAncestors = std::move(ancestors);
     for (const PXR_NS::SdfPath& path : changed) {
         const QModelIndex index = indexForPath(path);
@@ -132,6 +139,7 @@ void UsdPrimTreeModel::setSelectedPaths(const std::vector<PXR_NS::SdfPath>& path
 
 void UsdPrimTreeModel::refresh() {
     beginResetModel();
+    m_nodes.clear();
     m_root = std::make_unique<Node>();
     m_root->path = PXR_NS::SdfPath::AbsoluteRootPath();
     if (m_stage) {
@@ -140,30 +148,184 @@ void UsdPrimTreeModel::refresh() {
     endResetModel();
 }
 
+std::unique_ptr<UsdPrimTreeModel::Node> UsdPrimTreeModel::makeNode(const PXR_NS::UsdPrim& prim, Node* parent) {
+    auto node = std::make_unique<Node>();
+    node->path = prim.GetPath();
+    node->parent = parent;
+    node->instance = prim.IsInstance();
+    m_nodes[node->path] = node.get();
+    if (node->instance) {
+        node->unfetched = true;  // its instance proxies come with fetchMore()
+    } else {
+        buildChildren(node.get());
+    }
+    return node;
+}
+
 void UsdPrimTreeModel::buildChildren(Node* node) {
     const PXR_NS::UsdPrim prim = m_stage->GetPrimAtPath(node->path);
     if (!prim) {
         return;
     }
-    for (const auto& child : prim.GetFilteredChildren(kChildren)) {
-        auto childNode = std::make_unique<Node>();
-        childNode->path = child.GetPath();
-        childNode->parent = node;
-        if (child.IsInstance()) {
-            childNode->unfetched = true;  // its instance proxies come with fetchMore()
-        } else {
-            buildChildren(childNode.get());
-        }
-        node->children.push_back(std::move(childNode));
+    for (const auto& child : prim.GetFilteredChildren(kChildren)) node->children.push_back(makeNode(child, node));
+    renumber(node);
+}
+
+void UsdPrimTreeModel::renumber(Node* node, size_t from) {
+    for (size_t row = from; row < node->children.size(); ++row) node->children[row]->row = static_cast<int>(row);
+}
+
+void UsdPrimTreeModel::forget(Node* node) {
+    const auto it = m_nodes.find(node->path);
+    if (it != m_nodes.end() && it->second == node) m_nodes.erase(it);
+    for (const auto& child : node->children) forget(child.get());
+}
+
+void UsdPrimTreeModel::resync(const std::vector<PXR_NS::SdfPath>& paths) {
+    if (!m_stage) return;
+    // The prim paths, none below another: those below are read again with it.
+    PathSet prims;
+    for (const PXR_NS::SdfPath& path : paths) {
+        if (path.IsAbsoluteRootPath() || path.IsPrimPath()) prims.insert(path);
     }
+    if (prims.empty()) return;
+    if (prims.count(PXR_NS::SdfPath::AbsoluteRootPath())) {
+        syncChildren(m_root.get(), {}, true);
+        return;
+    }
+    // Each grouped under the nearest ancestor the tree has: that one's children may
+    // have changed. With it, the child it's under (itself, or an ancestor not loaded).
+    std::map<PXR_NS::SdfPath, PathSet> groups;
+    for (const PXR_NS::SdfPath& path : prims) {
+        bool below = false;
+        for (PXR_NS::SdfPath up = path.GetParentPath(); !up.IsEmpty() && !below; up = up.GetParentPath()) below = prims.count(up) > 0;
+        if (below) continue;
+        PXR_NS::SdfPath child = path;
+        PXR_NS::SdfPath start = path.GetParentPath();
+        while (!nodeForPath(start)) {
+            child = start;
+            start = start.GetParentPath();
+        }
+        groups[start].insert(child);
+    }
+    for (const auto& [start, children] : groups) {
+        Node* node = nodeForPath(start);  // looked up again: an earlier group may have removed it
+        if (node && !node->unfetched) syncChildren(node, children, false);
+    }
+}
+
+void UsdPrimTreeModel::syncChildren(Node* node, const PathSet& deep, bool all) {
+    const PXR_NS::UsdPrim prim = m_stage->GetPrimAtPath(node->path);
+    std::vector<PXR_NS::UsdPrim> wanted;
+    if (prim) {
+        for (const auto& child : prim.GetFilteredChildren(kChildren)) wanted.push_back(child);
+    }
+    std::unordered_map<PXR_NS::SdfPath, size_t, PXR_NS::SdfPath::Hash> wantedAt;
+    wantedAt.reserve(wanted.size());
+    for (size_t i = 0; i < wanted.size(); ++i) wantedAt.emplace(wanted[i].GetPath(), i);
+    const QModelIndex parentIndex = indexForNode(node);
+    auto& children = node->children;
+
+    // 1. Rows the stage no longer has, and those that became or stopped being an
+    // instance (their children are something else now): removed, a run at a time
+    // from the end, so the rows before stay where they are.
+    std::vector<bool> gone(children.size());
+    for (size_t i = 0; i < children.size(); ++i) {
+        const auto it = wantedAt.find(children[i]->path);
+        gone[i] = it == wantedAt.end() || wanted[it->second].IsInstance() != children[i]->instance;
+    }
+    for (size_t end = children.size(); end > 0;) {
+        if (!gone[end - 1]) {
+            --end;
+            continue;
+        }
+        size_t first = end - 1;
+        while (first > 0 && gone[first - 1]) --first;
+        beginRemoveRows(parentIndex, static_cast<int>(first), static_cast<int>(end) - 1);
+        std::vector<std::unique_ptr<Node>> removed(std::make_move_iterator(children.begin() + first),
+                                                   std::make_move_iterator(children.begin() + end));
+        children.erase(children.begin() + first, children.begin() + end);
+        for (const auto& child : removed) forget(child.get());
+        renumber(node, first);
+        endRemoveRows();
+        end = first;  // `removed` is freed only now, after the views let go of the rows
+    }
+
+    // 2. Those left, in the stage's order (a reorder): moved, keeping their indexes.
+    const auto before = [&](const std::unique_ptr<Node>& a, const std::unique_ptr<Node>& b) {
+        return wantedAt.at(a->path) < wantedAt.at(b->path);
+    };
+    if (!std::is_sorted(children.begin(), children.end(), before)) {
+        QList<QPersistentModelIndex> parents;
+        if (parentIndex.isValid()) parents << QPersistentModelIndex(parentIndex);
+        Q_EMIT layoutAboutToBeChanged(parents, QAbstractItemModel::VerticalSortHint);
+        std::stable_sort(children.begin(), children.end(), before);
+        renumber(node);
+        fixPersistentRows();
+        Q_EMIT layoutChanged(parents, QAbstractItemModel::VerticalSortHint);
+    }
+
+    // 3. The new ones, a run at a time.
+    std::unordered_set<const Node*> added;
+    size_t pos = 0;
+    for (size_t j = 0; j < wanted.size();) {
+        if (pos < children.size() && children[pos]->path == wanted[j].GetPath()) {
+            ++pos;
+            ++j;
+            continue;
+        }
+        size_t k = j;
+        while (k < wanted.size() && !(pos < children.size() && children[pos]->path == wanted[k].GetPath())) ++k;
+        beginInsertRows(parentIndex, static_cast<int>(pos), static_cast<int>(pos + (k - j)) - 1);
+        std::vector<std::unique_ptr<Node>> fresh;
+        for (size_t m = j; m < k; ++m) {
+            fresh.push_back(makeNode(wanted[m], node));
+            added.insert(fresh.back().get());
+        }
+        children.insert(children.begin() + pos, std::make_move_iterator(fresh.begin()), std::make_move_iterator(fresh.end()));
+        renumber(node, pos);
+        endInsertRows();
+        pos += k - j;
+        j = k;
+    }
+
+    // 4. Those kept that were resynced: read again all the way down, and redrawn.
+    int first = -1;
+    int last = -1;
+    for (const auto& child : children) {
+        if (added.count(child.get()) || (!all && !deep.count(child->path))) continue;
+        if (!child->unfetched) syncChildren(child.get(), {}, true);
+        if (first < 0) first = child->row;
+        last = child->row;
+    }
+    if (first >= 0) Q_EMIT dataChanged(index(first, 0, parentIndex), index(last, 0, parentIndex));
+}
+
+void UsdPrimTreeModel::fixPersistentRows() {
+    QModelIndexList from;
+    QModelIndexList to;
+    for (const QModelIndex& index : persistentIndexList()) {
+        auto* node = static_cast<Node*>(index.internalPointer());
+        if (node && node->row != index.row()) {
+            from << index;
+            to << createIndex(node->row, index.column(), node);
+        }
+    }
+    changePersistentIndexList(from, to);
 }
 
 UsdPrimTreeModel::Node* UsdPrimTreeModel::nodeForIndex(const QModelIndex& index) const {
     return index.isValid() ? static_cast<Node*>(index.internalPointer()) : m_root.get();
 }
 
+UsdPrimTreeModel::Node* UsdPrimTreeModel::nodeForPath(const PXR_NS::SdfPath& path) const {
+    if (path == m_root->path) return m_root.get();
+    const auto it = m_nodes.find(path);
+    return it == m_nodes.end() ? nullptr : it->second;
+}
+
 QModelIndex UsdPrimTreeModel::indexForNode(Node* node) const {
-    return node == m_root.get() ? QModelIndex() : indexForPath(node->path);
+    return !node || node == m_root.get() ? QModelIndex() : createIndex(node->row, 0, node);
 }
 
 bool UsdPrimTreeModel::hasChildren(const QModelIndex& parent) const {
@@ -182,38 +344,32 @@ void UsdPrimTreeModel::fetchMore(const QModelIndex& parent) {
     Node* node = nodeForIndex(parent);
     if (!node->unfetched || !m_stage) return;
     node->unfetched = false;
-    Node loaded;
-    loaded.path = node->path;
-    buildChildren(&loaded);
-    if (loaded.children.empty()) return;
-    beginInsertRows(parent, 0, static_cast<int>(loaded.children.size()) - 1);
-    for (auto& child : loaded.children) child->parent = node;
-    node->children = std::move(loaded.children);
+    const PXR_NS::UsdPrim prim = m_stage->GetPrimAtPath(node->path);
+    if (!prim) return;
+    std::vector<PXR_NS::UsdPrim> children;
+    for (const auto& child : prim.GetFilteredChildren(kChildren)) children.push_back(child);
+    if (children.empty()) return;
+    beginInsertRows(parent, 0, static_cast<int>(children.size()) - 1);
+    for (const PXR_NS::UsdPrim& child : children) node->children.push_back(makeNode(child, node));
+    renumber(node);
     endInsertRows();
 }
 
 QModelIndex UsdPrimTreeModel::fetchPath(const PXR_NS::SdfPath& path) {
+    if (const auto it = m_nodes.find(path); it != m_nodes.end()) return indexForNode(it->second);
+    // Not loaded (yet): down from the root, loading instance proxies on the way.
     Node* node = m_root.get();
     for (const PXR_NS::SdfPath& prefix : path.GetPrefixes()) {
-        if (node->unfetched) fetchMore(indexForNode(node));
-        auto it = std::find_if(node->children.begin(), node->children.end(),
-                               [&](const std::unique_ptr<Node>& child) { return child->path == prefix; });
-        if (it == node->children.end()) return {};
-        node = it->get();
+        auto it = m_nodes.find(prefix);
+        if (it == m_nodes.end()) {
+            if (!node->unfetched) return {};
+            fetchMore(indexForNode(node));
+            it = m_nodes.find(prefix);
+            if (it == m_nodes.end()) return {};
+        }
+        node = it->second;
     }
     return indexForNode(node);
-}
-
-UsdPrimTreeModel::Node* UsdPrimTreeModel::findNode(Node* node, const PXR_NS::SdfPath& path) const {
-    if (node->path == path) {
-        return node;
-    }
-    for (auto& child : node->children) {
-        if (Node* found = findNode(child.get(), path)) {
-            return found;
-        }
-    }
-    return nullptr;
 }
 
 PXR_NS::SdfPath UsdPrimTreeModel::pathForIndex(const QModelIndex& index) const {
@@ -224,25 +380,15 @@ PXR_NS::SdfPath UsdPrimTreeModel::pathForIndex(const QModelIndex& index) const {
 }
 
 QModelIndex UsdPrimTreeModel::indexForPath(const PXR_NS::SdfPath& path) const {
-    Node* node = findNode(m_root.get(), path);
-    if (!node || node == m_root.get() || !node->parent) {
-        return QModelIndex();
-    }
-    Node* parentNode = node->parent;
-    auto it = std::find_if(parentNode->children.begin(), parentNode->children.end(),
-                            [node](const std::unique_ptr<Node>& n) { return n.get() == node; });
-    if (it == parentNode->children.end()) {
-        return QModelIndex();
-    }
-    const int row = static_cast<int>(std::distance(parentNode->children.begin(), it));
-    return createIndex(row, 0, node);
+    const auto it = m_nodes.find(path);
+    return it == m_nodes.end() ? QModelIndex() : createIndex(it->second->row, 0, it->second);
 }
 
 QModelIndex UsdPrimTreeModel::index(int row, int column, const QModelIndex& parent) const {
     if (!hasIndex(row, column, parent)) {
         return QModelIndex();
     }
-    Node* parentNode = parent.isValid() ? static_cast<Node*>(parent.internalPointer()) : m_root.get();
+    Node* parentNode = nodeForIndex(parent);
     if (!parentNode || row < 0 || static_cast<size_t>(row) >= parentNode->children.size()) {
         return QModelIndex();
     }
@@ -253,16 +399,11 @@ QModelIndex UsdPrimTreeModel::parent(const QModelIndex& child) const {
     if (!child.isValid()) {
         return QModelIndex();
     }
-    Node* node = static_cast<Node*>(child.internalPointer());
-    Node* parentNode = node->parent;
-    if (!parentNode || parentNode == m_root.get() || !parentNode->parent) {
+    Node* parentNode = static_cast<Node*>(child.internalPointer())->parent;
+    if (!parentNode || parentNode == m_root.get()) {
         return QModelIndex();
     }
-    Node* grandparent = parentNode->parent;
-    auto it = std::find_if(grandparent->children.begin(), grandparent->children.end(),
-                            [parentNode](const std::unique_ptr<Node>& n) { return n.get() == parentNode; });
-    const int row = static_cast<int>(std::distance(grandparent->children.begin(), it));
-    return createIndex(row, 0, parentNode);
+    return createIndex(parentNode->row, 0, parentNode);
 }
 
 int UsdPrimTreeModel::rowCount(const QModelIndex& parent) const {
