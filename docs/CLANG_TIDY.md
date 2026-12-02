@@ -106,6 +106,9 @@ sharedCache().release();  // NOLINT(bugprone-unused-return-value): leaked on pur
      dropping that line makes it one.
    - x64 only. A pull request's few files take a minute or two; one that changes a
      `.clang-tidy` checks all of them, about 20 minutes more on the runner's 4 cores.
+   - Tried on its first two pull requests, #179 (4 files) and #180 (2 files): GCC's
+     compile commands and its precompiled header parse without changes, and neither had
+     a finding.
 
 Left out, too many findings to clear for what they find: `bugprone-exception-escape`
 (224), `bugprone-easily-swappable-parameters` (189), `bugprone-narrowing-conversions`
@@ -117,9 +120,6 @@ and `non-pod-global-static` 11 times in two UI files. Not planned yet.
 
 ## 5. Not known yet
 
-- Linux: GCC's compile commands haven't been tried with clang-tidy (the GCC flags clang
-  doesn't know, and the `.gch` beside `cmake_pch.hxx`). It was built and tried on macOS
-  only.
 - Windows: a Ninja build folder with MSVC's compile commands, untried.
 - Editors: clangd reads `.clang-tidy`, but Xcode's clangd showed no clang-tidy
   findings when tried.
