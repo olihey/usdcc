@@ -1,6 +1,7 @@
 #include "usdcc/usd/mesh_import_actions.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/worker.h"
 #include "usdcc/usd/asset_picker.h"
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/prim_actions.h"
@@ -36,7 +37,6 @@
 #include <algorithm>
 #include <filesystem>
 #include <memory>
-#include <thread>
 
 namespace usdcc::usd::mesh_import {
 
@@ -558,32 +558,35 @@ void importInteractively(StageManager& stageManager, UndoManager& undo, QWidget*
     progress->setAttribute(Qt::WA_DeleteOnClose);
     QPointer<QProgressDialog> shown(progress);
     const PXR_NS::SdfPath into = target.parent;
-    std::thread([&stageManager, &undo, stage, sources, plan, into, options, shown]() {
-        auto conversions = std::make_shared<std::vector<std::shared_ptr<Conversion>>>();
-        for (const Planned& planned : plan) {
-            conversions->push_back(planned.folder.empty()
-                                       ? nullptr
-                                       : std::make_shared<Conversion>(caught([&] {
-                                             return convert(planned.source, planned.folder, options);
-                                         })));
-        }
-        QMetaObject::invokeMethod(
-            QCoreApplication::instance(),
-            [&stageManager, &undo, stage, sources, into, options, shown, conversions]() {
-                s_busy = false;
-                if (shown) shown->close();
-                if (!stillOpen(stageManager, stage)) {
-                    std::vector<Imported> closed(sources.size());
-                    for (Imported& each : closed) each.error = tr("The stage was closed while it converted");
-                    report(stageManager, stage, sources, closed);
-                    return;
+    using Conversions = std::vector<std::shared_ptr<Conversion>>;
+    core::runOnWorker(
+        QCoreApplication::instance(), {.category = "usdcc.import", .what = "Importing", .ownThread = true},
+        [plan, options]() {
+            Conversions conversions;
+            for (const Planned& planned : plan) {
+                conversions.push_back(planned.folder.empty()
+                                          ? nullptr
+                                          : std::make_shared<Conversion>(caught([&] {
+                                                return convert(planned.source, planned.folder, options);
+                                            })));
+            }
+            return conversions;
+        },
+        [&stageManager, &undo, stage, sources, into, options, shown](const std::optional<Conversions>& conversions) {
+            s_busy = false;
+            if (shown) shown->close();
+            if (!conversions || !stillOpen(stageManager, stage)) {
+                std::vector<Imported> failed(sources.size());
+                for (Imported& each : failed) {
+                    each.error = conversions ? tr("The stage was closed while it converted") : tr("The import failed (the log says why)");
                 }
-                std::vector<const Conversion*> raw;
-                for (const auto& conversion : *conversions) raw.push_back(conversion.get());
-                report(stageManager, stage, sources, placeAll(undo, stage, sources, into, options, raw));
-            },
-            Qt::QueuedConnection);
-    }).detach();
+                report(stageManager, stage, sources, failed);
+                return;
+            }
+            std::vector<const Conversion*> raw;
+            for (const auto& conversion : *conversions) raw.push_back(conversion.get());
+            report(stageManager, stage, sources, placeAll(undo, stage, sources, into, options, raw));
+        });
 }
 
 QString reimportTip(const Provenance& provenance) {
@@ -605,35 +608,37 @@ void reimportInteractively(const std::string& layerPath, QWidget* parent) {
     progress->setMinimumDuration(400);
     progress->setAttribute(Qt::WA_DeleteOnClose);
     QPointer<QProgressDialog> shown(progress);
-    std::thread([layerPath, shown]() {
-        auto conversion = std::make_shared<Conversion>(caught([&] { return reimport(layerPath); }));
-        QMetaObject::invokeMethod(
-            QCoreApplication::instance(),
-            [layerPath, shown, conversion]() {
-                s_busy = false;
-                if (shown) shown->close();
-                if (!conversion->ok()) {
-                    core::ToastRequest failed = core::ToastRequest::sticky();
-                    failed.kind = core::ToastKind::Error;
-                    failed.title = "Re-import failed";
-                    USDCC_LOG_TOAST_AS(core::LogLevel::Error, "usdcc.import", failed, "Couldn't import {} again: {}",
-                                       fileName(layerPath), conversion->error.toStdString());
-                    return;
-                }
-                reloadConverted(layerPath);
-                QString text = tr("%1: %2").arg(qs(fileName(layerPath)),
-                                                conversion->textures.size() == 1
-                                                    ? tr("1 texture")
-                                                    : tr("%1 textures").arg(conversion->textures.size()));
-                for (const QString& warning : conversion->warnings) text += QLatin1Char('\n') + warning;
-                const bool warned = !conversion->warnings.empty();
-                core::ToastRequest done{.kind = warned ? core::ToastKind::Warning : core::ToastKind::Success,
-                                        .title = "Imported again"};
-                USDCC_LOG_TOAST_AS(warned ? core::LogLevel::Warning : core::LogLevel::Info, "usdcc.import", done, "{}",
-                                   text.toStdString());
-            },
-            Qt::QueuedConnection);
-    }).detach();
+    core::runOnWorker(
+        QCoreApplication::instance(), {.category = "usdcc.import", .what = "Importing again", .ownThread = true},
+        [layerPath]() { return std::make_shared<Conversion>(caught([&] { return reimport(layerPath); })); },
+        [layerPath, shown](const std::optional<std::shared_ptr<Conversion>>& result) {
+            s_busy = false;
+            std::shared_ptr<Conversion> conversion = result ? *result : nullptr;
+            if (!conversion) {
+                conversion = std::make_shared<Conversion>();
+                conversion->error = tr("the import failed (the log says why)");
+            }
+            if (shown) shown->close();
+            if (!conversion->ok()) {
+                core::ToastRequest failed = core::ToastRequest::sticky();
+                failed.kind = core::ToastKind::Error;
+                failed.title = "Re-import failed";
+                USDCC_LOG_TOAST_AS(core::LogLevel::Error, "usdcc.import", failed, "Couldn't import {} again: {}",
+                                   fileName(layerPath), conversion->error.toStdString());
+                return;
+            }
+            reloadConverted(layerPath);
+            QString text = tr("%1: %2").arg(qs(fileName(layerPath)),
+                                            conversion->textures.size() == 1
+                                                ? tr("1 texture")
+                                                : tr("%1 textures").arg(conversion->textures.size()));
+            for (const QString& warning : conversion->warnings) text += QLatin1Char('\n') + warning;
+            const bool warned = !conversion->warnings.empty();
+            core::ToastRequest done{.kind = warned ? core::ToastKind::Warning : core::ToastKind::Success,
+                                    .title = "Imported again"};
+            USDCC_LOG_TOAST_AS(warned ? core::LogLevel::Warning : core::LogLevel::Info, "usdcc.import", done, "{}",
+                               text.toStdString());
+        });
 }
 
 }  // namespace usdcc::usd::mesh_import

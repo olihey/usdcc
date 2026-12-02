@@ -8,6 +8,7 @@
 // frames have a context menu: their folder and files, a viewer, and Share to a chat room.
 
 #include "usdcc/core/export.h"
+#include "usdcc/core/worker.h"
 #include "usdcc/ui/side_panel.h"
 
 #include <QImage>
@@ -149,7 +150,7 @@ private:
     QTimer* m_rebuildTimer;
     RenderQueueClient* m_queues = nullptr;
     QPointer<usdcc::ui::PeersController> m_peers;
-    int m_loadSerial = 0;  // the newest read asked for; older ones are dropped
+    usdcc::core::Latest m_loads;  // the newest read asked for; older ones are dropped
 };
 
 }  // namespace usdcc::render
