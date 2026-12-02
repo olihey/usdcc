@@ -13,6 +13,8 @@ vcpkg_from_github(
         node-moves-reach-the-model.patch
         # A draft connection took a scene event's widget for the view; it is the view's
         # viewport, so the view's transform was read past the end of a QWidget (#178).
+        # Upstream pull request #522, still open, fixes the same cast with the scene's
+        # first view; drop this patch once that or an equivalent fix is in.
         scene-events-come-from-the-viewport.patch
 )
 
