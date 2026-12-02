@@ -41,6 +41,8 @@
 #include <QJsonArray>
 #include <QListWidget>
 #include <QMenu>
+#include <QProgressDialog>
+#include <QPushButton>
 #include <QTest>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -523,7 +525,93 @@ USDCC_TEST(session_dialog) {
 
     dialog.select("Second");
     CHECK(dialog.loadSelected(), "loads");
-    CHECK(sessions.currentName() == "Second" && dialog.result() == QDialog::Accepted, "and closes");
+    CHECK(dialog.result() == QDialog::Accepted, "and closes while the stages open");
+    CHECK(QTest::qWaitFor([&] { return !sessions.isLoading(); }, 10000), "the load didn't end");
+    CHECK(sessions.currentName() == "Second", "it loaded: %s", qPrintable(sessions.currentName()));
+}
+
+// File > Sessions and the Sessions dialog load in the background (§4.2): the stages open on
+// a worker, and nothing in the app changes until they all are. Meanwhile the window takes
+// no input, another load and a save are refused, and Cancel or closing the window stops
+// the load with the app as it was.
+USDCC_TEST(session_load_in_background) {
+    TestSettings settings;
+    QTemporaryDir folder;
+    Scene scene;
+    App app;
+    SessionController sessions(app.context(), folder.filePath("sessions"));
+    app.stages.openStage(scene.root.toStdString());
+    app.stages.openStage(scene.other.toStdString());
+    QString error;
+    CHECK(sessions.save("Two", QImage(), false, &error), "saves: %s", qPrintable(error));
+    for (const StageRefPtr& stage : std::vector<StageRefPtr>(app.stages.stages())) app.stages.closeStage(stage);
+    const StageRefPtr before = app.stages.openStage(USDCC_TEST_DATA_DIR "/cube_and_sphere.usda");
+    CHECK(before, "a stage opens");
+    if (!before) return;
+    const auto unchanged = [&]() { return app.stages.stages() == std::vector<StageRefPtr>{before}; };
+    const auto progress = [&]() { return app.window->findChild<QProgressDialog*>("sessionLoadProgress"); };
+
+    struct Ended {
+        bool came = false;
+        SessionController::LoadResult result = SessionController::LoadResult::Failed;
+        QString error;
+    };
+    const auto start = [&](Ended& ended) {
+        sessions.startLoad("Two", quiet(), [&ended](SessionController::LoadResult result, const QString& why) {
+            ended = {true, result, why};
+        });
+    };
+
+    // While it runs.
+    Ended first;
+    app.stagesOpenedWhileNotLoading = 0;
+    start(first);
+    CHECK(!first.came && sessions.isLoading(), "it runs in the background");
+    CHECK(!app.window->isEnabled() && unchanged(), "the window takes no input, and nothing has changed yet");
+    CHECK(progress() && progress()->isEnabled(), "a progress window, which does take input");
+    Ended second;
+    start(second);
+    CHECK(second.came && second.result == SessionController::LoadResult::Failed && second.error.contains("loading"),
+          "another load is refused: %s", qPrintable(second.error));
+    CHECK(!sessions.save("Meanwhile", QImage(), false, &error) && error.contains("loading"), "so is a save: %s",
+          qPrintable(error));
+    CHECK(sessions.load("Two", quiet(), &error) == SessionController::LoadResult::Failed, "and a load that waits");
+    CHECK(QTest::qWaitFor([&] { return first.came; }, 10000), "the load didn't end");
+    CHECK(first.result == SessionController::LoadResult::Loaded, "loads: %s", qPrintable(first.error));
+    CHECK(stageFiles(app.stages) == QStringList({QFileInfo(scene.root).canonicalFilePath(), QFileInfo(scene.other).canonicalFilePath()}),
+          "the session's stages, and only those: %s", qPrintable(stageFiles(app.stages).join(", ")));
+    CHECK(app.stagesOpenedWhileNotLoading == 0, "adopted while the app knows a session is loading");
+    CHECK(app.window->isEnabled() && !sessions.isLoading() && sessions.currentName() == "Two", "and the window is back");
+    settle();
+    CHECK(!progress(), "the progress window is gone");
+
+    // Cancel: once the stage being opened is open, and nothing changes.
+    for (const StageRefPtr& stage : std::vector<StageRefPtr>(app.stages.stages())) app.stages.closeStage(stage);
+    app.stages.openStage(USDCC_TEST_DATA_DIR "/cube_and_sphere.usda");
+    const StageRefPtr kept = app.stages.stages().front();
+    const QString name = sessions.currentName();
+    Ended cancelled;
+    start(cancelled);
+    QPushButton* cancel = progress() ? progress()->findChild<QPushButton*>() : nullptr;
+    CHECK(cancel, "the progress window has a Cancel");
+    if (cancel) cancel->click();
+    CHECK(!cancelled.came && sessions.isLoading() && !app.window->isEnabled(), "it waits for the stage being opened");
+    CHECK(cancel && !cancel->isEnabled(), "and Cancel can't be pressed twice");
+    CHECK(QTest::qWaitFor([&] { return cancelled.came; }, 10000), "the cancelled load didn't end");
+    CHECK(cancelled.result == SessionController::LoadResult::Cancelled, "it ends cancelled");
+    CHECK(app.stages.stages() == std::vector<StageRefPtr>{kept} && sessions.currentName() == name,
+          "with the app as it was: %s", qPrintable(stageFiles(app.stages).join(", ")));
+    CHECK(app.window->isEnabled() && !sessions.isLoading(), "and the window takes input again");
+
+    // Closing the window: the load stops, then the window closes.
+    Ended closed;
+    start(closed);
+    CHECK(!app.window->close(), "the window doesn't close at once");
+    CHECK(app.window->isVisible() && sessions.isLoading(), "it waits for the load to stop");
+    CHECK(QTest::qWaitFor([&] { return closed.came; }, 10000), "the load didn't stop");
+    CHECK(closed.result == SessionController::LoadResult::Cancelled && app.stages.stages() == std::vector<StageRefPtr>{kept},
+          "it stopped, with the app as it was");
+    CHECK(!app.window->isVisible(), "then the window closed");
 }
 
 // Send to… > This Session (docs/PEERS.md §10.3, phase 5's "a session sent from one instance

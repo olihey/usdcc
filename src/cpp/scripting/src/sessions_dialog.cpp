@@ -20,11 +20,15 @@
 #include <QLocale>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPointer>
 #include <QPushButton>
 #include <QSettings>
 #include <QSplitter>
 #include <QTimer>
 #include <QUrl>
+
+#include <memory>
+#include <optional>
 
 namespace usdcc::scripting {
 
@@ -319,23 +323,30 @@ bool SessionsDialog::loadSelected() {
     if (name.isEmpty()) return false;
     SessionController::LoadOptions options;
     options.source = name;
-    QString error;
-    const SessionController::LoadResult result = m_sessions->load(name, options, &error);
-    if (result == SessionController::LoadResult::Failed) {
-        QMessageBox::warning(this, tr("Load Session"), error);
-        return false;
-    }
-    if (result == SessionController::LoadResult::Cancelled) return false;
-    accept();
-    if (result == SessionController::LoadResult::Loaded && !m_sessions->warnings().isEmpty()) {
-        if (auto* window = qobject_cast<usdcc::ui::MainWindow*>(parentWidget())) {
-            usdcc::core::ToastRequest toast;
-            toast.kind = usdcc::core::ToastKind::Warning;
-            toast.title = tr("Loaded \"%1\", not all of it").arg(name).toStdString();
-            toast.body = m_sessions->warnings().join(QLatin1Char('\n')).toStdString();
-            window->toasts()->show(toast);
+    // Its questions are asked with the dialog open; it closes once the stages are
+    // opening, and the window says how the load ended.
+    const QPointer<SessionsDialog> self(this);
+    const QPointer<QWidget> window(parentWidget());
+    auto ended = std::make_shared<std::optional<SessionController::LoadResult>>();
+    SessionController* sessions = m_sessions;
+    m_sessions->startLoad(name, options, [self, window, ended, sessions, name](SessionController::LoadResult result,
+                                                                              const QString& error) {
+        *ended = result;
+        if (result == SessionController::LoadResult::Failed) {
+            QWidget* parent = self && self->isVisible() ? static_cast<QWidget*>(self) : window.data();
+            QMessageBox::warning(parent, tr("Load Session"), error);
+        } else if (result == SessionController::LoadResult::Loaded && !sessions->warnings().isEmpty()) {
+            if (auto* main = qobject_cast<usdcc::ui::MainWindow*>(window.data())) {
+                usdcc::core::ToastRequest toast;
+                toast.kind = usdcc::core::ToastKind::Warning;
+                toast.title = tr("Loaded \"%1\", not all of it").arg(name).toStdString();
+                toast.body = sessions->warnings().join(QLatin1Char('\n')).toStdString();
+                main->toasts()->show(toast);
+            }
         }
-    }
+    });
+    if (*ended == SessionController::LoadResult::Failed || *ended == SessionController::LoadResult::Cancelled) return false;
+    if (self) accept();
     return true;
 }
 

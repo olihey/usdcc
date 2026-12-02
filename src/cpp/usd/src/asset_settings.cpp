@@ -1,6 +1,6 @@
 #include "usdcc/usd/asset_settings.h"
 
-#include "usdcc/core/guarded.h"
+#include "usdcc/core/worker.h"
 #include "usdcc/ui/theme.h"
 
 #include "usdcc/assets/activity.h"
@@ -34,7 +34,6 @@
 #include <QPushButton>
 #include <QRadioButton>
 #include <QStatusBar>
-#include <QThreadPool>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -78,14 +77,15 @@ void trimCacheSoon() {
         timer = new QTimer(app);
         timer->setSingleShot(true);
         timer->setInterval(1500);
-        QObject::connect(timer, &QTimer::timeout, app, []() {
-            QThreadPool::globalInstance()->start([]() {
-                // The configuration's limit with it, when the app sets none.
-                usdcc::core::guarded("usdcc.assets", "Trimming the asset cache", [] {
+        QObject::connect(timer, &QTimer::timeout, app, [app]() {
+            usdcc::core::runOnWorker(
+                app, {.category = "usdcc.assets", .what = "Trimming the asset cache"},
+                [] {
+                    // The configuration's limit with it, when the app sets none.
                     usdcc::assets::defaultContext();
                     usdcc::assets::DiskCache::shared().trim();
-                });
-            });
+                },
+                [](bool) {});
         });
     }
     timer->start();
@@ -104,24 +104,21 @@ void clearCache() {
                               QMessageBox::Cancel) != QMessageBox::Yes) {
         return;
     }
-    QThreadPool::globalInstance()->start([]() {
-        usdcc::assets::DiskCache::Cleared cleared;
-        usdcc::core::guarded("usdcc.assets", "Clearing the asset cache",
-                             [&] { cleared = usdcc::assets::DiskCache::shared().clear(); });
-        QMetaObject::invokeMethod(
-            qApp,
-            [cleared]() {
-                const core::ToastRequest toast{.kind = core::ToastKind::Success, .title = "Cache cleared"};
-                std::string message = "Removed " + std::to_string(cleared.files) +
-                                      (cleared.files == 1 ? " file (" : " files (") + usdcc::core::byteSizeText(qint64(cleared.bytes)).toStdString() + ").";
-                if (cleared.kept) {
-                    message += " " + std::to_string(cleared.kept) +
-                               (cleared.kept == 1 ? " is in use and stays." : " are in use and stay.");
-                }
-                USDCC_LOG_TOAST_AS(core::LogLevel::Info, "usdcc.assets", toast, "{}", message);
-            },
-            Qt::QueuedConnection);
-    });
+    usdcc::core::runOnWorker(
+        qApp, {.category = "usdcc.assets", .what = "Clearing the asset cache"},
+        [] { return usdcc::assets::DiskCache::shared().clear(); },
+        [](const std::optional<usdcc::assets::DiskCache::Cleared>& result) {
+            if (!result) return;  // the log says why
+            const usdcc::assets::DiskCache::Cleared& cleared = *result;
+            const core::ToastRequest toast{.kind = core::ToastKind::Success, .title = "Cache cleared"};
+            std::string message = "Removed " + std::to_string(cleared.files) +
+                                  (cleared.files == 1 ? " file (" : " files (") + usdcc::core::byteSizeText(qint64(cleared.bytes)).toStdString() + ").";
+            if (cleared.kept) {
+                message += " " + std::to_string(cleared.kept) +
+                           (cleared.kept == 1 ? " is in use and stays." : " are in use and stay.");
+            }
+            USDCC_LOG_TOAST_AS(core::LogLevel::Info, "usdcc.assets", toast, "{}", message);
+        });
 }
 
 void apply(core::Settings& settings, const std::string& key) {

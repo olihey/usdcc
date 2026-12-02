@@ -58,7 +58,6 @@
 
 #include <algorithm>
 #include <stdexcept>
-#include <thread>
 
 namespace usdcc::usd {
 
@@ -711,7 +710,7 @@ void AssetPickerDialog::navigate(const QString& target) {
 
     if (m_cancel) m_cancel->cancel();
     m_cancel.reset();
-    ++m_generation;
+    m_listingTicket = m_listings.next();
     m_listing = false;
     m_location = location;
 
@@ -766,7 +765,6 @@ void AssetPickerDialog::listOnWorker(const QString& location, const std::string&
     const std::shared_ptr<AssetSource> source =
         scheme == QStringLiteral("file") ? nullptr : AssetSourceRegistry::instance().forScheme(scheme.toStdString());
     m_cancel = std::make_shared<usdcc::assets::Cancel>();
-    const int generation = m_generation;
     m_listing = true;
     if (from.empty()) {
         m_entries->clear();
@@ -807,67 +805,75 @@ void AssetPickerDialog::listOnWorker(const QString& location, const std::string&
         timer->start(1000);
     }
 
-    QPointer<AssetPickerDialog> guard(this);
     const std::shared_ptr<usdcc::assets::Cancel> cancel = m_cancel;
     const PXR_NS::ArResolverContext context = m_options.context;
-    // Detached: an offline share or a slow server mustn't hold up the dialog, or its closing.
-    std::thread([guard, generation, location, source, cancel, context, from]() {
+    struct Page {
         std::vector<Listed> entries;
         std::string next;
         QString error;
         QString loginCredential;
         QString loginScheme;
-        try {
-            if (!source) {
-                const QDir folder(location);
-                if (!folder.exists()) {
-                    error = tr("This folder isn't there");
-                } else {
-                    for (const QFileInfo& info : folder.entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot)) {
-                        entries.push_back({info.fileName(), info.isDir(), quint64(info.size()),
-                                           double(info.lastModified().toSecsSinceEpoch()), {}, {}});
+    };
+    // A thread of its own: an offline share or a slow server mustn't hold up the dialog,
+    // its closing, or the app's.
+    usdcc::core::runOnWorker(
+        this, {.category = "usdcc.assets", .what = "Listing a folder", .ticket = m_listingTicket, .ownThread = true},
+        [location, source, cancel, context, from]() {
+            Page page;
+            std::vector<Listed>& entries = page.entries;
+            std::string& next = page.next;
+            QString& error = page.error;
+            QString& loginCredential = page.loginCredential;
+            QString& loginScheme = page.loginScheme;
+            try {
+                if (!source) {
+                    const QDir folder(location);
+                    if (!folder.exists()) {
+                        error = tr("This folder isn't there");
+                    } else {
+                        for (const QFileInfo& info : folder.entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot)) {
+                            entries.push_back({info.fileName(), info.isDir(), quint64(info.size()),
+                                               double(info.lastModified().toSecsSinceEpoch()), {}, {}});
+                        }
                     }
+                } else {
+                    const AssetListPage listed = source->listPage(location.toStdString(), context, *cancel, from);
+                    for (const AssetListEntry& each : listed.entries) {
+                        entries.push_back({QString::fromStdString(each.name), each.isFolder, each.size, each.modified,
+                                           QString::fromStdString(each.origin), {}});
+                    }
+                    next = listed.next;
                 }
-            } else {
-                const AssetListPage page = source->listPage(location.toStdString(), context, *cancel, from);
-                for (const AssetListEntry& each : page.entries) {
-                    entries.push_back({QString::fromStdString(each.name), each.isFolder, each.size, each.modified,
-                                       QString::fromStdString(each.origin), {}});
-                }
-                next = page.next;
+            } catch (const AssetLoginNeeded& refused) {
+                error = QString::fromStdString(refused.what());
+                loginCredential = QString::fromStdString(refused.credential());
+                loginScheme = QString::fromStdString(refused.scheme());
+            } catch (const std::exception& failure) {
+                error = QString::fromStdString(failure.what());
             }
-        } catch (const AssetLoginNeeded& refused) {
-            error = QString::fromStdString(refused.what());
-            loginCredential = QString::fromStdString(refused.credential());
-            loginScheme = QString::fromStdString(refused.scheme());
-        } catch (const std::exception& failure) {
-            error = QString::fromStdString(failure.what());
-        }
-        if (cancel->cancelled()) return;
-        QMetaObject::invokeMethod(
-            qApp,
-            [guard, generation, entries = std::move(entries), next, from, error, loginCredential, loginScheme]() {
-                if (!guard || guard->m_generation != generation) return;
-                guard->m_listing = false;
-                if (!error.isEmpty()) {
-                    guard->m_pages.clear();
-                    guard->m_next.clear();
-                    guard->showEntries({}, error, loginCredential, loginScheme);
-                    return;
-                }
-                // A later page adds what an earlier one didn't have.
-                QSet<QString> shown;
-                for (const Listed& each : guard->m_pages) shown.insert(each.name);
-                for (const Listed& each : entries) {
-                    if (!shown.contains(each.name)) guard->m_pages.push_back(each);
-                }
-                // A page with nothing new ends it: a server that doesn't move on.
-                guard->m_next = from.empty() || guard->m_pages.size() > size_t(shown.size()) ? next : std::string();
-                const std::vector<Listed> all = guard->m_pages;
-                guard->showEntries(all, {});
-            },
-            Qt::QueuedConnection);
-    }).detach();
+            return page;
+        },
+        [this, cancel, from](std::optional<Page> listed) {
+            if (cancel->cancelled()) return;
+            m_listing = false;
+            const Page page = listed ? std::move(*listed) : Page{{}, {}, tr("The listing failed (the log says why)"), {}, {}};
+            if (!page.error.isEmpty()) {
+                m_pages.clear();
+                m_next.clear();
+                showEntries({}, page.error, page.loginCredential, page.loginScheme);
+                return;
+            }
+            // A later page adds what an earlier one didn't have.
+            QSet<QString> shown;
+            for (const Listed& each : m_pages) shown.insert(each.name);
+            for (const Listed& each : page.entries) {
+                if (!shown.contains(each.name)) m_pages.push_back(each);
+            }
+            // A page with nothing new ends it: a server that doesn't move on.
+            m_next = from.empty() || m_pages.size() > size_t(shown.size()) ? page.next : std::string();
+            const std::vector<Listed> all = m_pages;
+            showEntries(all, {});
+        });
 }
 
 void AssetPickerDialog::showEntries(const std::vector<Listed>& entries, const QString& error, const QString& loginCredential,

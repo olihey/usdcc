@@ -3,6 +3,7 @@
 #include "usdcc/core/log.h"
 #include "usdcc/core/qt_text.h"
 #include "usdcc/core/settings.h"
+#include "usdcc/core/worker.h"
 #include "usdcc/ui/app_settings.h"
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/asset_servers_editor.h"
@@ -20,7 +21,6 @@
 #include <pxr/usd/sdf/layer.h>
 
 #include <QApplication>
-#include <QEventLoop>
 #include <QJsonObject>
 #include <QMenu>
 #include <QMessageBox>
@@ -28,7 +28,6 @@
 #include <QStyle>
 #include <QPointer>
 #include <QPushButton>
-#include <QThread>
 
 #include <algorithm>
 #include <mutex>
@@ -36,6 +35,8 @@
 #include <tuple>
 #include <exception>
 #include <memory>
+#include <optional>
+#include <utility>
 
 namespace usdcc::usd {
 
@@ -116,14 +117,17 @@ void installAssetEnvironmentOffer(usdcc::ui::MainWindow* window, StageManager* s
                     for (size_t i = 0; i < offered.size() && i < 3 && stage; ++i) {
                         const std::string chosen = offered[i];
                         actions.append({QObject::tr("Reopen in %1").arg(qs(chosen)), [target, stageManager, stage, chosen]() {
-                                            QString error;
-                                            if (reopenInEnvironment(*stageManager, stage, chosen, target, &error)) {
-                                                // One question per project (docs/ASSET_SOURCES.md §4).
-                                                rememberFolderEnvironment(folderOf(rootOf(stage)), chosen);
-                                                assetConfigChanged()();  // the status bar says so
-                                            } else if (!error.isEmpty()) {
-                                                QMessageBox::warning(target, QObject::tr("Asset Environment"), error);
-                                            }
+                                            reopenInEnvironment(
+                                                *stageManager, stage, chosen, target,
+                                                [target, stage, chosen](const StageRefPtr& reopened, const QString& error) {
+                                                    if (reopened) {
+                                                        // One question per project (docs/ASSET_SOURCES.md §4).
+                                                        rememberFolderEnvironment(folderOf(rootOf(stage)), chosen);
+                                                        assetConfigChanged()();  // the status bar says so
+                                                    } else if (!error.isEmpty()) {
+                                                        QMessageBox::warning(target, QObject::tr("Asset Environment"), error);
+                                                    }
+                                                });
                                         }});
                     }
                 }
@@ -138,12 +142,10 @@ std::string wantedEnvironment(const StageRefPtr& stage) {
                                                     : stage->pendingAssetEnvironment();
 }
 
-StageRefPtr reopenInEnvironment(StageManager& stageManager, const StageRefPtr& stage, const std::string& environment,
-                                QWidget* parent, QString* error) {
-    const auto fail = [error](const QString& why) -> StageRefPtr {
-        if (error) *error = why;
-        return {};
-    };
+void reopenInEnvironment(StageManager& stageManager, const StageRefPtr& stage, const std::string& environment,
+                         QWidget* parent, std::function<void(const StageRefPtr& reopened, const QString& error)> done) {
+    if (!done) done = [](const StageRefPtr&, const QString&) {};
+    const auto fail = [&done](const QString& why) { done({}, why); };
     if (!stage) return fail(QObject::tr("There is no stage."));
     if (!hasAssetEnvironment(environment)) {
         return fail(QObject::tr("The configuration has no environment '%1'.").arg(qs(environment)));
@@ -154,43 +156,58 @@ StageRefPtr reopenInEnvironment(StageManager& stageManager, const StageRefPtr& s
     state.insert(QStringLiteral("assetEnvironment"), qs(environment));
     state.remove(QStringLiteral("pendingAssetEnvironment"));
 
-    // On a worker, as servers may be slow; input waits behind the dialog meanwhile. `stage`
-    // stays until the new one is open, so layers both use keep their unsaved edits.
-    struct Result {
+    // On a worker, as servers may be slow, with a window that says so and can cancel; the
+    // app stays usable meanwhile. `stage` stays until the new one is open, so layers both
+    // use keep their unsaved edits.
+    struct Opened {
         PXR_NS::UsdStageRefPtr stage;
         std::vector<std::string> errors;
     };
-    const auto result = std::make_shared<Result>();
-    {
-        QProgressDialog progress(QObject::tr("Opening %1 in %2...").arg(nameOf(stage), qs(environment)), QString(), 0, 0,
-                                 parent);
-        progress.setWindowTitle(QObject::tr("Asset Environment"));
-        progress.setWindowModality(Qt::ApplicationModal);
-        progress.setCancelButton(nullptr);
-        progress.setWindowFlags(Qt::Dialog | Qt::CustomizeWindowHint | Qt::WindowTitleHint);
-        progress.show();
-        QEventLoop loop;
-        std::unique_ptr<QThread> thread(QThread::create([result, state]() {
+    auto* progress = new QProgressDialog(QObject::tr("Opening %1 in %2...").arg(nameOf(stage), qs(environment)),
+                                         QObject::tr("Cancel"), 0, 0, parent);
+    progress->setWindowTitle(QObject::tr("Asset Environment"));
+    progress->setWindowModality(Qt::NonModal);
+    progress->setAttribute(Qt::WA_DeleteOnClose);
+    progress->setAutoClose(false);
+    progress->setAutoReset(false);
+    progress->setMinimumDuration(0);
+    progress->show();
+    // Answered once: by Cancel, or by the open ending, whichever comes first.
+    const auto answered = std::make_shared<bool>(false);
+    const auto finish = std::make_shared<std::function<void(const StageRefPtr&, const QString&)>>(std::move(done));
+    QObject::connect(progress, &QProgressDialog::canceled, progress, [progress, answered, finish]() {
+        if (std::exchange(*answered, true)) return;
+        progress->close();
+        (*finish)({}, QString());
+    });
+    const QPointer<QProgressDialog> shown(progress);
+    QObject* context = parent ? static_cast<QObject*>(parent) : QCoreApplication::instance();
+    core::runOnWorker(
+        context, {.category = "usdcc.assets", .what = "Opening the stage in another environment"},
+        [state]() {
+            Opened opened;
             try {
-                result->stage = session_stages::open(state, &result->errors);
+                opened.stage = session_stages::open(state, &opened.errors);
             } catch (const std::exception& e) {
-                result->errors.push_back(e.what());
+                opened.errors.push_back(e.what());
             }
-        }));
-        QObject::connect(thread.get(), &QThread::finished, &loop, &QEventLoop::quit);
-        thread->start();
-        loop.exec();
-        thread->wait();
-    }
-    const auto& open = stageManager.stages();
-    if (std::find(open.begin(), open.end(), stage) == open.end()) return fail(QObject::tr("The stage was closed."));
-    if (!result->stage) {
-        return fail(result->errors.empty() ? QObject::tr("%1 couldn't be opened.").arg(nameOf(stage))
-                                           : qs(result->errors.front()));
-    }
-    // A server's layer is another layer in the other environment: its edits stay behind.
-    if (!confirmUnsavedLayers(&stageManager, {stage}, parent, result->stage)) return fail(QString());
-    return replaceStage(stageManager, stage, result->stage, state);
+            return opened;
+        },
+        [&stageManager, stage, state, parent, shown, answered, finish](std::optional<Opened> result) {
+            if (std::exchange(*answered, true)) return;  // cancelled: what it opened goes
+            if (shown) shown->close();
+            const auto failed = [&finish](const QString& why) { (*finish)({}, why); };
+            const auto& open = stageManager.stages();
+            if (std::find(open.begin(), open.end(), stage) == open.end()) return failed(QObject::tr("The stage was closed."));
+            if (!result || !result->stage) {
+                return failed(!result || result->errors.empty() ? QObject::tr("%1 couldn't be opened.").arg(nameOf(stage))
+                                                                : qs(result->errors.front()));
+            }
+            // A server's layer is another layer in the other environment: its edits stay behind.
+            if (!confirmUnsavedLayers(&stageManager, {stage}, parent, result->stage)) return failed(QString());
+            const StageRefPtr reopened = replaceStage(stageManager, stage, result->stage, state);
+            (*finish)(reopened, QString());
+        });
 }
 
 AssetEnvironmentButton::AssetEnvironmentButton(StageManager* stageManager, QWidget* parent)
@@ -358,18 +375,26 @@ void AssetEnvironmentButton::pick(const std::string& environment, const std::vec
     if (answer == Answer::Reload) reload(changing);
 }
 
-bool AssetEnvironmentButton::reload(const std::vector<StageRefPtr>& stages) {
-    for (const StageRefPtr& stage : stages) {
-        QString error;
-        if (reopenInEnvironment(*m_stageManager, stage, wantedEnvironment(stage), window(), &error)) continue;
-        if (!error.isEmpty()) {
-            QMessageBox::warning(window(), tr("Asset Environment"),
-                                 tr("%1 stays in the environment it is in.\n\n%2").arg(nameOf(stage), error));
-        }
-        // What's left stays pending.
-        return false;
+void AssetEnvironmentButton::reload(std::vector<StageRefPtr> stages, std::function<void(bool all)> finished) {
+    if (stages.empty()) {
+        if (finished) finished(true);
+        return;
     }
-    return true;
+    // One after another, each on a worker.
+    const StageRefPtr stage = stages.front();
+    stages.erase(stages.begin());
+    reopenInEnvironment(*m_stageManager, stage, wantedEnvironment(stage), window(),
+                        [this, guard = QPointer<AssetEnvironmentButton>(this), stage, rest = std::move(stages),
+                         finished = std::move(finished)](const StageRefPtr& reopened, const QString& error) mutable {
+                            if (!guard) return;
+                            if (reopened) return reload(std::move(rest), std::move(finished));
+                            if (!error.isEmpty()) {
+                                QMessageBox::warning(window(), tr("Asset Environment"),
+                                                     tr("%1 stays in the environment it is in.\n\n%2").arg(nameOf(stage), error));
+                            }
+                            // What's left stays pending.
+                            if (finished) finished(false);
+                        });
 }
 
 }  // namespace usdcc::usd

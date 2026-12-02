@@ -1,6 +1,7 @@
 #include "usdcc/usd/asset_servers_editor.h"
 #include "usdcc/core/guarded.h"
 #include "usdcc/core/qt_text.h"
+#include "usdcc/core/worker.h"
 #include "usdcc/ui/theme.h"
 
 #include "usdcc/assets/config_editor.h"
@@ -23,10 +24,8 @@
 #include <QComboBox>
 #include <QDateTime>
 #include <QDialogButtonBox>
-#include <QEventLoop>
 #include <QMenu>
-#include <QProgressDialog>
-#include <QThread>
+#include <QProgressBar>
 #include <QUrl>
 #include <QFileDialog>
 #include <QGridLayout>
@@ -39,14 +38,12 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
-#include <QPointer>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QRegularExpressionValidator>
 #include <QStyledItemDelegate>
 #include <QTabWidget>
 #include <QTableWidget>
-#include <QThreadPool>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -181,28 +178,6 @@ std::map<std::string, std::string> environmentFingerprints(const assets::Config&
 
 namespace {
 
-// Runs `work` on a worker, behind a modal progress dialog.
-template <class T>
-T runBehind(QWidget* parent, const QString& text, std::function<T()> work) {
-    QProgressDialog progress(text, QString(), 0, 0, parent);
-    progress.setWindowTitle(QObject::tr("Asset Servers"));
-    progress.setWindowModality(Qt::ApplicationModal);
-    progress.setCancelButton(nullptr);
-    progress.setWindowFlags(Qt::Dialog | Qt::CustomizeWindowHint | Qt::WindowTitleHint);
-    progress.show();
-    const auto result = std::make_shared<T>();
-    QEventLoop loop;
-    // Left as T() when `work` throws, which would end the app out of the thread.
-    std::unique_ptr<QThread> thread(QThread::create([result, work]() {
-        usdcc::core::guarded("usdcc.assets", "Asking the server", [&] { *result = work(); });
-    }));
-    QObject::connect(thread.get(), &QThread::finished, &loop, &QEventLoop::quit);
-    thread->start();
-    loop.exec();
-    thread->wait();
-    return *result;
-}
-
 constexpr std::chrono::milliseconds kRefreshTimeout{30000};
 
 // How long ago, in words.
@@ -248,10 +223,32 @@ void AssetServersDialog::build() {
     m_notice->setObjectName(QStringLiteral("assetServersNotice"));
     m_notice->setWordWrap(true);
     layout->addWidget(m_notice);
+    // A server being asked (adding or refreshing a source): said here, with a Cancel, while
+    // the rest of the dialog stays usable.
+    m_asking = new QWidget(this);
+    m_asking->setObjectName(QStringLiteral("assetServersAsking"));
+    auto* askingLayout = new QHBoxLayout(m_asking);
+    askingLayout->setContentsMargins(0, 0, 0, 0);
+    auto* askingBar = new QProgressBar(m_asking);
+    askingBar->setRange(0, 0);
+    askingBar->setTextVisible(false);
+    askingBar->setMaximumWidth(120);
+    m_askingText = new QLabel(m_asking);
+    auto* cancelAsking = new QPushButton(tr("Cancel"), m_asking);
+    cancelAsking->setObjectName(QStringLiteral("assetServersCancelAsking"));
+    askingLayout->addWidget(askingBar);
+    askingLayout->addWidget(m_askingText, 1);
+    askingLayout->addWidget(cancelAsking);
+    m_asking->setVisible(false);
+    layout->addWidget(m_asking);
+    connect(cancelAsking, &QPushButton::clicked, this, &AssetServersDialog::cancelAsking);
 
     // The configurations (docs/ASSET_SOURCES.md §10): the personal file, then its sources.
     auto* body = new QHBoxLayout();
-    auto* sourcesColumn = new QVBoxLayout();
+    // One widget, to be turned off while a server is asked about one of them.
+    m_sourcesPanel = new QWidget(this);
+    auto* sourcesColumn = new QVBoxLayout(m_sourcesPanel);
+    sourcesColumn->setContentsMargins(0, 0, 0, 0);
     sourcesColumn->addWidget(new QLabel(tr("Configurations:"), this));
     m_sources = new QListWidget(this);
     m_sources->setObjectName(QStringLiteral("assetServersSources"));
@@ -277,7 +274,7 @@ void AssetServersDialog::build() {
     sourceButtons->addWidget(m_copyToPersonal, 1, 1);
     sourceButtons->addWidget(m_sourceLogin, 2, 0, 1, 2);
     sourcesColumn->addLayout(sourceButtons);
-    body->addLayout(sourcesColumn);
+    body->addWidget(m_sourcesPanel);
     m_tabs = new QTabWidget(this);
     body->addWidget(m_tabs, 1);
     layout->addLayout(body, 1);
@@ -1422,30 +1419,23 @@ void AssetServersDialog::testServer(const QString& id) {
     // What the table says now, unsaved; a source's with its login's name in the store.
     assets::Endpoint endpoint = found->second;
     endpoint.credential = storedCredentialId(endpoint.credential);
-    const int generation = ++m_testGeneration;
     m_testResult->setText(tr("%1: asking %2...").arg(qs(endpoint.id), qs(endpoint.url)));
-    QPointer<AssetServersDialog> self(this);
-    QThreadPool::globalInstance()->start([self, endpoint, generation]() {
-        assets::Cancel cancel;
-        assets::EndpointTest test;
-        if (!usdcc::core::guarded("usdcc.assets", "Testing the server",
-                                  [&] { test = assets::testEndpoint(endpoint, cancel); })) {
-            test.summary = endpoint.id + ": the test failed (the log says why)";
-        }
-        const QString summary = qs(test.summary);
-        const bool refused = test.status == assets::Status::NotAllowed;
-        const bool answered = test.status == assets::Status::Ok || test.status == assets::Status::NotModified;
-        QMetaObject::invokeMethod(
-            qApp,
-            [self, summary, refused, answered, endpoint, generation]() {
-                if (!self || generation != self->m_testGeneration) return;
-                self->m_testResult->setText(summary);
-                if (refused) self->m_refused[endpoint.id] = endpoint.credential;
-                if (answered) self->m_refused.erase(endpoint.id);
-                self->refreshLogins();
-            },
-            Qt::QueuedConnection);
-    });
+    usdcc::core::runOnWorker(
+        this, {.category = "usdcc.assets", .what = "Testing the server", .ticket = m_tests.next()},
+        [endpoint]() {
+            assets::Cancel cancel;
+            return assets::testEndpoint(endpoint, cancel);
+        },
+        [this, endpoint](const std::optional<assets::EndpointTest>& test) {
+            if (!test) {
+                m_testResult->setText(qs(endpoint.id + ": the test failed (the log says why)"));
+                return;
+            }
+            m_testResult->setText(qs(test->summary));
+            if (test->status == assets::Status::NotAllowed) m_refused[endpoint.id] = endpoint.credential;
+            if (test->status == assets::Status::Ok || test->status == assets::Status::NotModified) m_refused.erase(endpoint.id);
+            refreshLogins();
+        });
 }
 
 bool AssetServersDialog::save(bool overwriteChanged) {
@@ -1647,92 +1637,157 @@ bool AssetServersDialog::confirmSource(const assets::Config& theirs, const QStri
     return confirm(said.join(QStringLiteral("\n\n")));
 }
 
-bool AssetServersDialog::addSourceUrl(const QString& text) {
-    assets::SourceEntry entry;
-    entry.url = text.trimmed().toStdString();
-    if (const std::string why = assets::badSourceUrl(entry.url); !why.empty()) {
+template <class T>
+void AssetServersDialog::askServer(const QString& text, std::function<T()> work,
+                                   std::function<void(std::optional<T> answer, bool cancelled)> done) {
+    const auto cancelled = std::make_shared<bool>(false);
+    m_askCancelled = cancelled;
+    m_askingText->setText(text);
+    m_asking->setVisible(true);
+    m_sourcesPanel->setEnabled(false);
+    usdcc::core::runOnWorker(this, {.category = "usdcc.assets", .what = "Asking the server"}, std::move(work),
+                             [this, cancelled, done = std::move(done)](std::optional<T> answer) {
+                                 if (!*cancelled) endAsking();
+                                 done(std::move(answer), *cancelled);
+                             });
+}
+
+void AssetServersDialog::endAsking() {
+    m_askCancelled.reset();
+    m_asking->setVisible(false);
+    m_sourcesPanel->setEnabled(true);
+}
+
+void AssetServersDialog::cancelAsking() {
+    if (m_askCancelled) *m_askCancelled = true;
+    endAsking();
+}
+
+// A source added from a URL, between its steps: each fetch is on a worker, and the dialog
+// is the user's meanwhile.
+struct AssetServersDialog::AddFromUrl {
+    assets::SourceEntry entry;    // as first fetched, under the provisional alias
+    assets::SourceEntry renamed;  // under the alias its file suggests, when that's another
+    QString host;
+    QString provisional;
+    QString loginId;
+    bool loggedIn = false;
+    bool hadLogin = false;
+    std::function<void(bool added)> finished;
+};
+
+void AssetServersDialog::addSourceUrl(const QString& text, std::function<void(bool added)> finished) {
+    auto add = std::make_shared<AddFromUrl>();
+    add->finished = finished ? std::move(finished) : [](bool) {};
+    add->entry.url = text.trimmed().toStdString();
+    if (const std::string why = assets::badSourceUrl(add->entry.url); !why.empty()) {
         report(tr("%1 can't be added: %2.").arg(text.trimmed(), qs(why)));
-        return false;
+        return add->finished(false);
     }
     // Until its file says what it suggests: made from the server's name.
-    const QString host = QUrl(text.trimmed()).host();
+    add->host = QUrl(text.trimmed()).host();
     assets::Config nameless;
-    const QString provisional = freeAlias(qs(assets::suggestedAlias(nameless, host.toStdString() + ".json")));
-    if (provisional.isEmpty()) return false;
-    entry.alias = provisional.toStdString();
-
-    const auto fetch = [this, &host](const assets::SourceEntry& from, bool anonymous) {
-        return runBehind<assets::SourceRefresh>(this, tr("Asking %1...").arg(host), [from, anonymous]() {
-            return assets::refreshSource(from, kRefreshTimeout, anonymous);
-        });
-    };
+    add->provisional = freeAlias(qs(assets::suggestedAlias(nameless, add->host.toStdString() + ".json")));
+    if (add->provisional.isEmpty()) return add->finished(false);
+    add->entry.alias = add->provisional.toStdString();
+    add->loginId = qs(assets::sourceCredentialId(add->entry.alias));
+    add->hadLogin = assets::storedCredential(add->loginId.toStdString()).has_value();
     // Without a login first: one saved under that alias may be another server's.
-    assets::SourceRefresh result = fetch(entry, true);
-    const QString loginId = qs(assets::sourceCredentialId(entry.alias));
-    bool loggedIn = false;
-    const bool hadLogin = assets::storedCredential(loginId.toStdString()).has_value();
-    while (result.what == assets::Refreshed::Failed && result.wantsLogin) {
-        if (!askLogin(loginId)) break;
-        loggedIn = true;
-        result = fetch(entry, false);
+    fetchForAdd(add, add->entry, true);
+}
+
+void AssetServersDialog::fetchForAdd(const std::shared_ptr<AddFromUrl>& add, const assets::SourceEntry& from, bool anonymous) {
+    const bool first = &from == &add->entry;
+    askServer<assets::SourceRefresh>(
+        tr("Asking %1...").arg(add->host),
+        [from, anonymous]() { return assets::refreshSource(from, kRefreshTimeout, anonymous); },
+        [this, add, first](std::optional<assets::SourceRefresh> answer, bool cancelled) {
+            if (cancelled) {
+                dropAdded(*add);  // what the fetch left
+                return add->finished(false);
+            }
+            assets::SourceRefresh result = answer.value_or(assets::SourceRefresh());
+            if (!answer) {
+                result.what = assets::Refreshed::Failed;
+                result.problem = "the request failed (the log says why)";
+            }
+            if (first) {
+                fetchedForAdd(add, std::move(result));
+            } else {
+                fetchedRenamed(add, std::move(result));
+            }
+        });
+}
+
+void AssetServersDialog::dropAdded(const AddFromUrl& add) {
+    assets::forgetSourceCopy(add.entry);
+    if (add.loggedIn && !add.hadLogin) assets::forgetStoredCredential(assets::sourceCredentialId(add.entry.alias));
+}
+
+void AssetServersDialog::fetchedForAdd(const std::shared_ptr<AddFromUrl>& add, assets::SourceRefresh result) {
+    if (result.what == assets::Refreshed::Failed && result.wantsLogin && askLogin(add->loginId)) {
+        add->loggedIn = true;
+        return fetchForAdd(add, add->entry, false);
     }
-    const auto drop = [&]() {
-        assets::forgetSourceCopy(entry);
-        if (loggedIn && !hadLogin) assets::forgetStoredCredential(assets::sourceCredentialId(entry.alias));
-        return false;
+    const auto fail = [add]() {
+        dropAdded(*add);
+        add->finished(false);
     };
     if (result.what == assets::Refreshed::Failed) {
-        drop();
-        report(tr("%1 can't be added: %2.").arg(qs(entry.url), qs(result.problem)));
-        return false;
+        report(tr("%1 can't be added: %2.").arg(qs(add->entry.url), qs(result.problem)));
+        return fail();
     }
-    assets::LoadedSource loaded = assets::loadSource(entry, m_personal->file());
+    assets::LoadedSource loaded = assets::loadSource(add->entry, m_personal->file());
     if (!loaded.problem.empty()) {
-        drop();
         report(qs(loaded.problem));
-        return false;
+        return fail();
     }
     // The alias it suggests, with the login and the copy.
-    if (!loaded.config.name.empty() && loaded.config.name != entry.alias) {
+    if (!loaded.config.name.empty() && loaded.config.name != add->entry.alias) {
         const QString alias = freeAlias(qs(loaded.config.name));
-        if (alias.isEmpty()) return drop();
-        assets::SourceEntry renamed = entry;
-        renamed.alias = alias.toStdString();
-        const std::string newId = assets::sourceCredentialId(renamed.alias);
-        if (loggedIn && assets::storedCredential(newId)) {
+        if (alias.isEmpty()) return fail();
+        add->renamed = add->entry;
+        add->renamed.alias = alias.toStdString();
+        const std::string newId = assets::sourceCredentialId(add->renamed.alias);
+        if (add->loggedIn && assets::storedCredential(newId)) {
             // Another configuration's, maybe: not replaced without a word.
             if (!confirm(tr("A login is saved as %1 already. Replace it with the one you entered?").arg(qs(newId)))) {
-                return drop();
+                return fail();
             }
         }
-        if (!confirmSource(loaded.config, alias, qs(entry.url))) return drop();
-        if (loggedIn) {
-            if (const auto login = assets::storedCredential(loginId.toStdString())) {
+        if (!confirmSource(loaded.config, alias, qs(add->entry.url))) return fail();
+        if (add->loggedIn) {
+            if (const auto login = assets::storedCredential(add->loginId.toStdString())) {
                 std::string error;
                 if (!assets::storeCredential(newId, *login, &error)) {
-                    drop();
                     report(tr("The login couldn't be saved: %1").arg(qs(error)));
-                    return false;
+                    return fail();
                 }
             }
         }
-        const assets::SourceRefresh again = fetch(renamed, !loggedIn);
-        drop();
-        if (again.what == assets::Refreshed::Failed) {
-            report(tr("%1 can't be added: %2.").arg(qs(entry.url), qs(again.problem)));
-            return false;
-        }
-        entry = renamed;
-    } else if (!confirmSource(loaded.config, provisional, qs(entry.url))) {
-        return drop();
+        return fetchForAdd(add, add->renamed, !add->loggedIn);
     }
+    if (!confirmSource(loaded.config, add->provisional, qs(add->entry.url))) return fail();
+    finishAdd(add, add->entry);
+}
+
+void AssetServersDialog::fetchedRenamed(const std::shared_ptr<AddFromUrl>& add, const assets::SourceRefresh& again) {
+    dropAdded(*add);  // the provisional alias's copy and login
+    if (again.what == assets::Refreshed::Failed) {
+        report(tr("%1 can't be added: %2.").arg(qs(add->entry.url), qs(again.problem)));
+        return add->finished(false);
+    }
+    finishAdd(add, add->renamed);
+}
+
+void AssetServersDialog::finishAdd(const std::shared_ptr<AddFromUrl>& add, const assets::SourceEntry& entry) {
     const std::string why = m_personal->addSource(entry);
     if (!why.empty()) {
         report(qs(why));
-        return false;
+        return add->finished(false);
     }
     viewSource(qs(entry.alias));
-    return true;
+    add->finished(true);
 }
 
 void AssetServersDialog::refreshFetched() {
@@ -1740,21 +1795,27 @@ void AssetServersDialog::refreshFetched() {
     for (const assets::SourceEntry& entry : m_personal->config().sources) {
         if (!entry.url.empty()) fetched.push_back(entry);
     }
-    if (!fetched.empty()) {
-        const bool changed = runBehind<bool>(this, tr("Asking the sources' servers..."), [fetched]() {
+    const auto show = [this](bool changed) {
+        if (changed) {
+            assets::reloadDefaultConfig();
+            assetConfigChanged()();
+        }
+        m_personal->reloadSources();
+        viewSource(m_viewedAlias);
+    };
+    if (fetched.empty()) return show(false);
+    // Cancel gives the dialog back; what the servers sent is still taken when it arrives,
+    // as their copies are on disk by then.
+    askServer<bool>(
+        tr("Asking the sources' servers..."),
+        [fetched]() {
             bool any = false;
             for (const assets::SourceEntry& entry : fetched) {
                 any = assets::refreshSource(entry, kRefreshTimeout).what == assets::Refreshed::Changed || any;
             }
             return any;
-        });
-        if (changed) {
-            assets::reloadDefaultConfig();
-            assetConfigChanged()();
-        }
-    }
-    m_personal->reloadSources();
-    viewSource(m_viewedAlias);
+        },
+        [show](std::optional<bool> changed, bool) { show(changed.value_or(false)); });
 }
 
 bool AssetServersDialog::addSource(const std::filesystem::path& file) {

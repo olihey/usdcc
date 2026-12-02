@@ -7,6 +7,7 @@
 
 #include "usdcc/assets/caching_resolver.h"
 #include "usdcc/assets/no_wait.h"
+#include "usdcc/core/worker.h"
 #include "usdcc/usd/asset_answers.h"
 
 #include <pxr/usd/ar/resolverContextBinder.h>
@@ -56,7 +57,6 @@
 #include <QLockFile>
 #include <QMenu>
 #include <QPointer>
-#include <QThreadPool>
 #include <QPushButton>
 #include <QSaveFile>
 #include <QTextDocument>
@@ -84,7 +84,6 @@
 #include <functional>
 #include <mutex>
 #include <string_view>
-#include <thread>
 #include <utility>
 
 namespace usdcc::usd {
@@ -842,34 +841,44 @@ void UsdaView::startConversion(std::size_t sourceBytes) {
         std::lock_guard lock(g_runningMutex);
         ++g_running;
     }
-    std::thread([conversion, path, context, copy, view = QPointer<UsdaView>(this)]() mutable {
-        // Out of this thread an exception would end the app, and leave g_running counted.
-        try {
-            PXR_NS::SdfLayerRefPtr layer = copy;
-            if (!layer) {
-                const PXR_NS::ArResolverContextBinder binder(context);
-                layer = PXR_NS::SdfLayer::OpenAsAnonymous(path);
+    // The worker keeps `conversion`, and with it the file it writes, until it's done.
+    usdcc::core::runOnWorker(
+        this, {.category = "usdcc.usd", .what = "Converting to text"},
+        [conversion, path, context, copy]() mutable {
+            // Counted until the export ends, however it ends.
+            struct Running {
+                Running() = default;
+                Running(const Running&) = delete;
+                Running& operator=(const Running&) = delete;
+                ~Running() {
+                    {
+                        std::lock_guard lock(g_runningMutex);
+                        --g_running;
+                    }
+                    g_runningChanged.notify_all();
+                }
+            } running;
+            try {
+                PXR_NS::SdfLayerRefPtr layer = copy;
+                if (!layer) {
+                    const PXR_NS::ArResolverContextBinder binder(context);
+                    layer = PXR_NS::SdfLayer::OpenAsAnonymous(path);
+                }
+                if (!layer) {
+                    conversion->error = "can't open " + path;
+                } else if (!layer->Export(conversion->file.toStdString())) {
+                    conversion->error = "the export failed";
+                }
+            } catch (const std::exception& error) {
+                conversion->error = std::string("the export failed: ") + error.what();
             }
-            if (!layer) {
-                conversion->error = "can't open " + path;
-            } else if (!layer->Export(conversion->file.toStdString())) {
-                conversion->error = "the export failed";
-            }
-        } catch (const std::exception& error) {
-            conversion->error = std::string("the export failed: ") + error.what();
-        }
-        copy.Reset();
-        conversion->done = true;
-        // Back on the UI thread: shown, unless it was dropped meanwhile.
-        QMetaObject::invokeMethod(qApp, [conversion, view]() {
-            if (view && view->m_conversion == conversion) view->finishConversion();
-        }, Qt::QueuedConnection);
-        {
-            std::lock_guard lock(g_runningMutex);
-            --g_running;
-        }
-        g_runningChanged.notify_all();
-    }).detach();
+            copy.Reset();
+            conversion->done = true;
+        },
+        // Shown, unless it was dropped meanwhile.
+        [this, conversion](bool) {
+            if (m_conversion == conversion) finishConversion();
+        });
 }
 
 void UsdaView::finishConversion() {
@@ -1311,21 +1320,19 @@ bool UsdaView::openLink(const QString& assetPath, bool newPanel) {
             const PXR_NS::ArResolverContext context =
                 m_stage && m_stage->usdStage() ? m_stage->usdStage()->GetPathResolverContext() : PXR_NS::ArResolverContext();
             m_status->setText(tr("Downloading %1...").arg(resolved));
-            QThreadPool::globalInstance()->start([context, resolved, view = QPointer<UsdaView>(this)]() {
-                std::optional<std::filesystem::path> file;
-                try {  // a pool thread: an exception would end the app
+            usdcc::core::runOnWorker(
+                this, {.category = "usdcc.usd", .what = "Downloading a linked file"},
+                [context, resolved]() {
                     const PXR_NS::ArResolverContextBinder binder(context);
-                    file = usdcc::assets::localFile(PXR_NS::ArGetResolver().Resolve(resolved.toStdString()).GetPathString());
-                } catch (const std::exception&) {
-                    file.reset();  // said as "Can't download" below
-                }
-                QMetaObject::invokeMethod(qApp, [file, resolved, view]() {
-                    if (!view) return;
+                    return usdcc::assets::localFile(PXR_NS::ArGetResolver().Resolve(resolved.toStdString()).GetPathString());
+                },
+                [this, resolved](const std::optional<std::optional<std::filesystem::path>>& downloaded) {
+                    // Failed or not found: "Can't download".
+                    const std::optional<std::filesystem::path> file = downloaded.value_or(std::nullopt);
                     if (file) QDesktopServices::openUrl(QUrl::fromLocalFile(toQString(*file)));
-                    view->m_status->setText(file ? QString() : tr("Can't download %1").arg(resolved));
-                    if (file) view->updateStatus();
-                }, Qt::QueuedConnection);
-            });
+                    m_status->setText(file ? QString() : tr("Can't download %1").arg(resolved));
+                    if (file) updateStatus();
+                });
             return true;
         }
         QDesktopServices::openUrl(QUrl::fromLocalFile(resolved));

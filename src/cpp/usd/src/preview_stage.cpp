@@ -1,6 +1,7 @@
 #include "usdcc/usd/preview_stage.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/worker.h"
 #include "usdcc/usd/stage_manager.h"
 
 #include <pxr/usd/sdf/fileFormat.h>
@@ -9,7 +10,6 @@
 
 #include <QCoreApplication>
 #include <QFileInfo>
-#include <QThread>
 
 #include <memory>
 #include <string>
@@ -28,27 +28,25 @@ bool canPreviewUsda(const QString& path) {
 }
 
 void loadPreviewStage(const QString& path, QObject* context, PreviewStageLoaded done) {
-    // As in StageOpener. The result is shared with the thread, which can
-    // outlive `context`, and then drops what it opened.
+    // As in StageOpener. Should `context` go first, what was opened is dropped.
     struct Result {
         PXR_NS::UsdStageRefPtr stage;
         std::vector<std::string> errors;
     };
-    auto result = std::make_shared<Result>();
     const std::string identifier = path.toStdString();
-    QThread* thread = QThread::create([result, identifier]() {
-        usdcc::core::setThreadName("preview-stage-loader");
-        result->stage = StageManager::loadUsdStage(identifier, &result->errors, PXR_NS::UsdStage::LoadNone);
-    });
-    QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
-    QObject::connect(thread, &QThread::finished, context, [result, done = std::move(done)]() {
-        // Not registered anywhere: it's its owner's alone.
-        done(result->stage ? std::make_shared<Stage>(result->stage) : nullptr,
-             result->errors.empty() ? QString() : QString::fromStdString(result->errors.front()));
-    });
-    // The app mustn't exit under a running thread.
-    QObject::connect(qApp, &QCoreApplication::aboutToQuit, thread, [thread]() { thread->wait(); });
-    thread->start();
+    usdcc::core::runOnWorker(
+        context, {.category = "usdcc.usd", .what = "Opening a stage to preview"},
+        [identifier]() {
+            Result result;
+            result.stage = StageManager::loadUsdStage(identifier, &result.errors, PXR_NS::UsdStage::LoadNone);
+            return result;
+        },
+        [done = std::move(done)](const std::optional<Result>& result) {
+            // Not registered anywhere: it's its owner's alone.
+            if (!result) return done(nullptr, QObject::tr("It couldn't be opened (the log says why)."));
+            done(result->stage ? std::make_shared<Stage>(result->stage) : nullptr,
+                 result->errors.empty() ? QString() : QString::fromStdString(result->errors.front()));
+        });
 }
 
 void setUpPreviewWindow(QDialog* dialog) {

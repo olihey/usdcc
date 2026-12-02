@@ -39,6 +39,7 @@ add_executable(usdcc_tests
     log_test.cpp
     signal_test.cpp
     qt_text_test.cpp
+    worker_test.cpp
     exception_nets_test.cpp
     move_tool_test.cpp
     orbit_camera_test.cpp
@@ -143,6 +144,7 @@ add_executable(usdcc_ui_tests
     dependencies_panel_test.cpp
     dope_sheet_test.cpp
     curve_editor_test.cpp
+    anim_panels_cache_test.cpp
     navigation_test.cpp
     playblast_test.cpp
     validation_panel_test.cpp

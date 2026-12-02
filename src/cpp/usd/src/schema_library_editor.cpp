@@ -1,6 +1,7 @@
 #include "usdcc/usd/schema_library_editor.h"
 #include "usdcc/core/guarded.h"
 #include "usdcc/core/qt_text.h"
+#include "usdcc/core/worker.h"
 #include "usdcc/ui/theme.h"
 #include "usdcc/ui/toolbar_height.h"
 
@@ -27,7 +28,6 @@
 #include <QPushButton>
 #include <QSplitter>
 #include <QTableWidget>
-#include <QThread>
 #include <QTimer>
 #include <QToolButton>
 #include <QUrl>
@@ -722,19 +722,17 @@ void SchemaLibraryEditor::generate(bool ask) {
     m_generate->setEnabled(false);
     m_save->setEnabled(false);
     refreshStatus();
-    auto result = std::make_shared<SchemaGenerateResult>();
-    QThread* thread = QThread::create([result, usdFolder, library, python, bases]() {
-        if (!usdcc::core::guarded("usdcc.usd", "Generating the schema library",
-                                  [&] { *result = generateSchemaLibrary(usdFolder, library, python, bases); })) {
-            result->ok = false;
-            result->error = "it failed: the log says why";
-        }
-    });
-    connect(thread, &QThread::finished, thread, &QObject::deleteLater);
-    connect(thread, &QThread::finished, this, [this, result]() { finishGenerate(*result); });
-    // The app mustn't exit under a running thread.
-    connect(qApp, &QCoreApplication::aboutToQuit, thread, [thread]() { thread->wait(); });
-    thread->start();
+    usdcc::core::runOnWorker(
+        this, {.category = "usdcc.usd", .what = "Generating the schema library"},
+        [usdFolder, library, python, bases]() { return generateSchemaLibrary(usdFolder, library, python, bases); },
+        [this](std::optional<SchemaGenerateResult> result) {
+            if (!result) {
+                result.emplace();
+                result->ok = false;
+                result->error = "it failed: the log says why";
+            }
+            finishGenerate(*result);
+        });
 }
 
 void SchemaLibraryEditor::finishGenerate(const SchemaGenerateResult& result) {

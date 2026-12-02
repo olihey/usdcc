@@ -6,6 +6,7 @@
 // itself is usdcc::assets::ConfigEditor; this is its face.
 
 #include "usdcc/core/export.h"
+#include "usdcc/core/worker.h"
 
 #include <QDialog>
 #include <QString>
@@ -14,6 +15,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -31,6 +33,7 @@ namespace usdcc::assets {
 class ConfigEditor;
 struct Config;
 struct SourceEntry;
+struct SourceRefresh;
 }
 
 namespace usdcc::usd {
@@ -69,9 +72,13 @@ public:
     // taken, and saying what it brings. False when cancelled or it can't be read.
     bool addSource(const std::filesystem::path& file);
     // The same for one at an https:// URL: fetched first, with a login when it wants one.
-    bool addSourceUrl(const QString& url);
-    // Asks the servers of the sources from a URL what they have now.
+    // The fetches are on a worker, the dialog usable meanwhile; `finished` says, once it's
+    // done, whether it was added.
+    void addSourceUrl(const QString& url, std::function<void(bool added)> finished = {});
+    // Asks the servers of the sources from a URL what they have now, on a worker.
     void refreshFetched();
+    // A server being asked: the row that says so is showing.
+    bool isAsking() const { return m_askCancelled != nullptr; }
     // Removes a source; offers to forget the logins saved for it.
     bool removeSource(const QString& alias);
     // Copies the selected server, or environment, of the viewed source into the personal file.
@@ -147,7 +154,23 @@ private:
     bool m_readOnly = false;
     bool m_refreshing = false;
     int m_keptStages = 0;
-    int m_testGeneration = 0;
+    usdcc::core::Latest m_tests;  // only the newest Test's answer is shown
+    // Asking a server, without a modal wait (docs/CODE_ASSESSMENT.md §2.2).
+    struct AddFromUrl;
+    template <class T>
+    void askServer(const QString& text, std::function<T()> work,
+                   std::function<void(std::optional<T> answer, bool cancelled)> done);
+    void endAsking();
+    void cancelAsking();
+    void fetchForAdd(const std::shared_ptr<AddFromUrl>& add, const usdcc::assets::SourceEntry& from, bool anonymous);
+    void fetchedForAdd(const std::shared_ptr<AddFromUrl>& add, usdcc::assets::SourceRefresh result);
+    void fetchedRenamed(const std::shared_ptr<AddFromUrl>& add, const usdcc::assets::SourceRefresh& again);
+    void finishAdd(const std::shared_ptr<AddFromUrl>& add, const usdcc::assets::SourceEntry& entry);
+    static void dropAdded(const AddFromUrl& add);
+    std::shared_ptr<bool> m_askCancelled;  // set while asking; true once cancelled
+    QWidget* m_asking = nullptr;
+    QLabel* m_askingText = nullptr;
+    QWidget* m_sourcesPanel = nullptr;
     // Servers whose last Test was refused, with the credential it was refused for.
     std::map<std::string, std::string> m_refused;
 

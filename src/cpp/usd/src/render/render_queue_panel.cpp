@@ -2,6 +2,7 @@
 
 #include "usdcc/core/qt_text.h"
 #include "usdcc/core/settings.h"
+#include "usdcc/core/worker.h"
 #include "usdcc/peers/room.h"
 #include "usdcc/ui/file_manager.h"
 #include "usdcc/ui/peers_controller.h"
@@ -38,7 +39,6 @@
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStorageInfo>
-#include <QThreadPool>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QUrl>
@@ -602,7 +602,7 @@ void RenderQueueSidePanel::showFrame(const QString& jobId, int frameIndex, const
         loadPreview(jobId, frameIndex);
         return;
     }
-    ++m_loadSerial;  // a read still under way is of an older frame
+    m_loads.drop();  // a read still under way is of an older frame
     m_previewLabel->setText(frameLabel(*job, frameIndex));
     // Small enough to go through the view transform here, at once.
     LoadedFrame frame{linear, true, {}};
@@ -657,7 +657,7 @@ void RenderQueueSidePanel::loadPreview(const QString& jobId, int frameIndex) {
     const AovSource source = aovSource(*job, frameIndex, which.x(), which.y());
     // A product's first AOV is its color; the others are data.
     const bool data = which.y() > 0;
-    const int serial = ++m_loadSerial;
+    const usdcc::core::Latest::Ticket ticket = m_loads.next();
     if (source.file.isEmpty() || !QFileInfo::exists(source.file)) {
         const QString error = tr("Frame %1 isn't written yet").arg(QString::fromStdString(frameText(job->frames[static_cast<size_t>(frameIndex)])));
         m_previewLabel->setText(label);
@@ -670,27 +670,24 @@ void RenderQueueSidePanel::loadPreview(const QString& jobId, int frameIndex) {
     const QString path = source.file;
     const QString layer = source.layer;
     // Read on another thread (a large EXR takes a while); only the newest read is shown.
-    QPointer<RenderQueueSidePanel> guard(this);
-    QThreadPool::globalInstance()->start([guard, serial, path, layer, data, jobId, frameIndex, label]() {
-        LoadedFrame frame = loadFrameFile(path, kPreviewMaxSide, layer);
-        QMetaObject::invokeMethod(
-            qApp,
-            [guard, serial, frame = std::move(frame), path, data, jobId, frameIndex, label]() {
-                if (!guard || serial != guard->m_loadSerial) return;
-                guard->m_previewLabel->setText(label);
-                guard->m_previewLabel->setToolTip(QDir::toNativeSeparators(path));
-                if (frame.image.isNull()) {
-                    const QString error = tr("Couldn't read %1: %2").arg(QFileInfo(path).fileName(), frame.error);
-                    guard->m_preview->setImage(QImage());
-                    guard->m_preview->setMessage(error);
-                    Q_EMIT guard->frameFileShown(jobId, frameIndex, error);
-                    return;
-                }
-                guard->showImage(data ? dataDisplayImage(frame) : displayImage(frame));
-                Q_EMIT guard->frameFileShown(jobId, frameIndex, QString());
-            },
-            Qt::QueuedConnection);
-    });
+    usdcc::core::runOnWorker(
+        this, {.category = "usdcc.render", .what = "Reading the frame's file", .ticket = ticket},
+        [path, layer]() { return loadFrameFile(path, kPreviewMaxSide, layer); },
+        [this, path, data, jobId, frameIndex, label](std::optional<LoadedFrame> loaded) {
+            LoadedFrame frame = loaded ? std::move(*loaded) : LoadedFrame();
+            if (!loaded) frame.error = tr("the read failed (the log says why)");
+            m_previewLabel->setText(label);
+            m_previewLabel->setToolTip(QDir::toNativeSeparators(path));
+            if (frame.image.isNull()) {
+                const QString error = tr("Couldn't read %1: %2").arg(QFileInfo(path).fileName(), frame.error);
+                m_preview->setImage(QImage());
+                m_preview->setMessage(error);
+                Q_EMIT frameFileShown(jobId, frameIndex, error);
+                return;
+            }
+            showImage(data ? dataDisplayImage(frame) : displayImage(frame));
+            Q_EMIT frameFileShown(jobId, frameIndex, QString());
+        });
 }
 
 // --- Context menus

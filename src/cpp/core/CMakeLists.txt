@@ -22,6 +22,7 @@ add_library(usdcc_core SHARED
     include/usdcc/core/toast.h
     include/usdcc/core/utf8_path.h
     include/usdcc/core/version.h
+    include/usdcc/core/worker.h
     src/build_features.cpp
     src/console_log_sink.cpp
     src/file_log_sink.cpp

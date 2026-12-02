@@ -7,6 +7,7 @@
 // thread.
 
 #include "usdcc/core/export.h"
+#include "usdcc/core/worker.h"
 
 #include <pxr/pxr.h>
 #include <pxr/usd/ar/resolverContext.h>
@@ -179,7 +180,9 @@ private:
     QString m_chosen;
     QStringList m_chosenMany;  // AssetPickerOptions::multiple, when more than one was chosen
     bool m_listing = false;
-    int m_generation = 0;
+    // A listing's answer counts while its folder is the one shown (its pages too).
+    usdcc::core::Latest m_listings;
+    usdcc::core::Latest::Ticket m_listingTicket;
     std::shared_ptr<usdcc::assets::Cancel> m_cancel;
     QStringList m_listedFiles;  // the files the shown listing has, by their full path
     std::vector<Listed> m_pages;  // the pages of the folder listed so far

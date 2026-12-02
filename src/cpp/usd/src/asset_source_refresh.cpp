@@ -4,13 +4,11 @@
 #include "usdcc/assets/config.h"
 #include "usdcc/assets/context.h"
 #include "usdcc/assets/sources.h"
-#include "usdcc/core/guarded.h"
+#include "usdcc/core/worker.h"
 #include "usdcc/core/log.h"
 #include "usdcc/usd/asset_servers.h"
 
 #include <QCoreApplication>
-#include <QPointer>
-#include <QThreadPool>
 
 #include <chrono>
 
@@ -29,11 +27,10 @@ void AssetSourceRefresher::start() {
 void AssetSourceRefresher::refresh() {
     if (m_busy || usdcc::assets::isOffline()) return;
     m_busy = true;
-    QPointer<AssetSourceRefresher> self(this);
-    QThreadPool::globalInstance()->start([self]() {
-        bool changed = false;
-        // m_busy is cleared below whatever happens, or no refresh would run again.
-        usdcc::core::guarded("usdcc.assets", "Refreshing the asset sources", [&] {
+    usdcc::core::runOnWorker(
+        this, {.category = "usdcc.assets", .what = "Refreshing the asset sources"},
+        []() {
+            bool changed = false;
             // As the file has them now: the merged configuration doesn't say.
             const usdcc::assets::Result<usdcc::assets::Config> personal =
                 usdcc::assets::Config::load(usdcc::assets::Config::defaultPath());
@@ -51,20 +48,18 @@ void AssetSourceRefresher::refresh() {
                     }
                 }
             }
+            return changed;
+        },
+        [this](std::optional<bool> result) {
+            // Whatever happened, or no refresh would run again.
+            m_busy = false;
+            const bool changed = result.value_or(false);
+            if (changed) {
+                usdcc::assets::reloadDefaultConfig();
+                assetConfigChanged()();
+            }
+            Q_EMIT finished(changed);
         });
-        QMetaObject::invokeMethod(
-            qApp,
-            [self, changed]() {
-                if (!self) return;
-                self->m_busy = false;
-                if (changed) {
-                    usdcc::assets::reloadDefaultConfig();
-                    assetConfigChanged()();
-                }
-                Q_EMIT self->finished(changed);
-            },
-            Qt::QueuedConnection);
-    });
 }
 
 }  // namespace usdcc::usd
