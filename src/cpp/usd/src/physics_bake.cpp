@@ -84,11 +84,13 @@ bool chosen(const SdfPath& body, const std::vector<SdfPath>& prims) {
 bool cacheRange(PhysicsSession& session, const TimeRange& range, const std::function<bool(int, int)>& progress) {
     const double first = std::round(range.start), last = std::round(range.end);
     const int total = std::max(0, int(last - first));
-    const std::optional<TimeRange> cached = session.cachedRange();
+    std::optional<TimeRange> cached = session.cachedRange();
     if (!session.hasWorld() || !cached || cached->start != first) {
         if (!session.start(first)) return false;
+        cached = session.cachedRange();
+        if (!cached) return false;  // a stage without a session layer: nothing to cache into
     }
-    for (double frame = session.cachedRange()->end + 1.0; frame <= last + 1e-9; frame += 1.0) {
+    for (double frame = cached->end + 1.0; frame <= last + 1e-9; frame += 1.0) {
         if (!session.stepTo(frame)) return false;
         if (progress && !progress(int(frame - first), total)) return false;
     }

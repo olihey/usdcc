@@ -438,7 +438,8 @@ USDCC_TEST(primvars_values_million_points) {
     VtVec3fArray points(side * side);
     VtFloatArray heat(side * side);
     for (int i = 0; i < side * side; ++i) {
-        points[i] = GfVec3f(float(i % side), float(i / side), 0);
+        const int row = i / side;
+        points[i] = GfVec3f(float(i % side), float(row), 0);
         heat[i] = float(i % 97);
     }
     VtIntArray counts((side - 1) * (side - 1), 4), indices;

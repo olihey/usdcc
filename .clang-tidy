@@ -10,7 +10,15 @@
 Checks: >
   -*,
   bugprone-dangling-handle,
-  bugprone-use-after-move
+  bugprone-incorrect-roundings,
+  bugprone-integer-division,
+  bugprone-misplaced-widening-cast,
+  bugprone-parent-virtual-call,
+  bugprone-signed-char-misuse,
+  bugprone-unchecked-optional-access,
+  bugprone-unused-return-value,
+  bugprone-use-after-move,
+  clang-analyzer-core.CallAndMessage
 WarningsAsErrors: '*'
 # Our own headers, not the generated ones (build/) or the vendored ones (external/).
 # tools/tidy.py gives a narrower one of its own.

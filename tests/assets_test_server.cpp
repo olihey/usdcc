@@ -9,6 +9,8 @@
 #include <ctime>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -58,7 +60,11 @@ SocketHandle listenOnFreePort(int* port) {
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     address.sin_port = 0;
-    bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof(address));
+    if (bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
+        // Every test using the server would fail later, on a port nothing listens on.
+        std::fprintf(stderr, "TestServer: no free port on 127.0.0.1\n");
+        std::abort();
+    }
     SocketLength length = sizeof(address);
     getsockname(listener, reinterpret_cast<sockaddr*>(&address), &length);
     *port = ntohs(address.sin_port);

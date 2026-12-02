@@ -129,8 +129,8 @@ bool NavigationInput::eventFilter(QObject*, QEvent* event) {
         auto* mouse = static_cast<QMouseEvent*>(event);
         const usdcc::ui::NavigationStep step = navigation.move(mouse);
         const auto screenSize = window->screen() ? window->screen()->geometry().size() : QSize();
-        const bool stale = screenSize.isValid() && (std::abs(step.delta.x()) > screenSize.width() / 2 ||
-                                                    std::abs(step.delta.y()) > screenSize.height() / 2);
+        const bool stale = screenSize.isValid() && (std::abs(step.delta.x()) > screenSize.width() / 2.0 ||
+                                                    std::abs(step.delta.y()) > screenSize.height() / 2.0);
         if (!stale) navigate(step);
         if (auto* screen = window->screen()) {
             auto rect = screen->geometry();

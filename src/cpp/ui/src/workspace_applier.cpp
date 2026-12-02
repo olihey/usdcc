@@ -19,6 +19,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <numeric>
 
@@ -209,7 +210,7 @@ void applySizes(const Node& node, QWidget* widget, bool limits, QList<QPointer<Q
             sizes << current[i];  // a side panel's, as it is
             splitter->setStretchFactor(i, 0);
         } else {
-            sizes << std::max(1, int(wanted[child] + 0.5));
+            sizes << std::max(1, int(std::lround(wanted[child])));
             splitter->setStretchFactor(i, stretch[child]);
             ++child;
         }

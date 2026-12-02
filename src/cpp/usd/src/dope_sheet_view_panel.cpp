@@ -251,6 +251,7 @@ void DopeSheetView::mousePressEvent(QMouseEvent* event) {
     for (const bool right : {false, true}) {
         const std::optional<QRectF> handle = scaleHandle(right);
         if (handle && handle->adjusted(-2, -2, 2, 2).contains(event->position())) {
+            // NOLINTNEXTLINE(bugprone-unchecked-optional-access): scaleHandle() has a handle only with a span.
             const std::pair<double, double> span = *m_panel->pickedSpan();
             m_drag = right ? Drag::ScaleRight : Drag::ScaleLeft;
             m_pivot = right ? span.first : span.second;

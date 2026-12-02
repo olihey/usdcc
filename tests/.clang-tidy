@@ -1,0 +1,8 @@
+# The root .clang-tidy, less what doesn't fit tests (docs/CLANG_TIDY.md §4).
+#
+# bugprone-unchecked-optional-access: a test CHECKs an optional, then uses it. CHECK
+# carries on after a failure, so an empty one ends the program instead, which the
+# harness reports as a crash of that test: a failure either way.
+InheritParentConfig: true
+Checks: >
+  -bugprone-unchecked-optional-access

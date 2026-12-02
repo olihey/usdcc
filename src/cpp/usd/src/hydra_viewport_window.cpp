@@ -2166,8 +2166,8 @@ void HydraViewportWindow::mouseMoveEvent(QMouseEvent* event) {
         // mouse moving half a screen.
         const QScreen* onScreen = screen();
         const QRect bounds = onScreen ? onScreen->geometry() : QRect();
-        const bool stale = onScreen && (std::abs(step.delta.x()) > bounds.width() / 2 ||
-                                        std::abs(step.delta.y()) > bounds.height() / 2);
+        const bool stale = onScreen && (std::abs(step.delta.x()) > bounds.width() / 2.0 ||
+                                        std::abs(step.delta.y()) > bounds.height() / 2.0);
         if (!stale) navigate(step);
         // At the screen's edge, on from the other side, so a drag never runs out. Not a
         // pan's: there the cursor stays on what it took hold of.

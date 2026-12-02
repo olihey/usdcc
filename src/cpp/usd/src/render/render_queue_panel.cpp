@@ -98,7 +98,7 @@ QString taskStatus(const JobTask& task) {
 
 QString percent(double fraction) {
     if (fraction < 0) return QStringLiteral("…");
-    return QStringLiteral("%1%").arg(static_cast<int>(fraction * 100.0 + 0.5));
+    return QStringLiteral("%1%").arg(std::lround(fraction * 100.0));
 }
 
 QString queueStatus(const QString& status) {

@@ -181,7 +181,7 @@ bool SchemaLibraries::create(const std::string& name, SchemaLibraryLocation* loc
         std::lock_guard<std::mutex> lock(m_mutex);
         m_usdFolders.push_back(usdFolder);
     }
-    if (location) *location = *find(name);
+    if (location) *location = locate(usdFolder, name);
     return true;
 }
 

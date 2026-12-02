@@ -210,7 +210,8 @@ void UvCanvas::drawBackground(QPainter& painter) {
     for (const int tile : tiles) {
         const QImage* image = m_view->tileImage(tile);
         if (!image || image->isNull()) continue;
-        const float u = float((tile - 1001) % 10), v = float((tile - 1001) / 10);
+        const int column = (tile - 1001) % 10, row = (tile - 1001) / 10;  // UDIM: ten tiles a row
+        const float u = float(column), v = float(row);
         const QRectF rect(toScreen(GfVec2f(u, v + 1)), toScreen(GfVec2f(u + 1, v)));
         painter.drawImage(rect, *image);
     }
@@ -250,7 +251,8 @@ void UvCanvas::drawGrid(QPainter& painter) {
     font.setPointSizeF(std::clamp(m_scale / 18.0, 6.0, 11.0));
     painter.setFont(font);
     for (const int tile : tiles) {
-        const float u = float((tile - 1001) % 10), v = float((tile - 1001) / 10);
+        const int column = (tile - 1001) % 10, row = (tile - 1001) / 10;
+        const float u = float(column), v = float(row);
         const QRectF rect(toScreen(GfVec2f(u, v + 1)), toScreen(GfVec2f(u + 1, v)));
         QColor border = tile == 1001 ? QColor(232, 180, 60) : text;
         border.setAlpha(tile == 1001 ? 200 : 120);

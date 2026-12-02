@@ -270,7 +270,8 @@ UsdStageRefPtr cubesOnPlane(int count, double metersPerUnit = 1.0, const GfVec3d
         const int column = i / 10, level = i % 10;
         UsdGeomCube cube = UsdGeomCube::Define(stage, SdfPath(TfStringPrintf("/Cube_%d", i)));
         cube.CreateSizeAttr().Set(1.0 * unit);
-        const GfVec3d at(2.0 * (column % side) + 0.05 * level, 5.0 + 1.5 * level, 2.0 * (column / side));
+        const int row = column / side;
+        const GfVec3d at(2.0 * (column % side) + 0.05 * level, 5.0 + 1.5 * level, 2.0 * row);
         cube.AddTranslateOp().Set((at + offsetMeters) * unit);
         cube.AddRotateYOp().Set(static_cast<float>(7 * level));
         UsdPhysicsRigidBodyAPI::Apply(cube.GetPrim());
@@ -647,7 +648,8 @@ UsdStageRefPtr meshBodies(int count) {
         mesh.CreatePointsAttr().Set(points);
         mesh.CreateFaceVertexCountsAttr().Set(counts);
         mesh.CreateFaceVertexIndicesAttr().Set(indices);
-        mesh.AddTranslateOp().Set(GfVec3d(i % 32, 0, i / 32));
+        const int row = i / 32;
+        mesh.AddTranslateOp().Set(GfVec3d(i % 32, 0, row));
         UsdPhysicsRigidBodyAPI::Apply(mesh.GetPrim());
     }
     return stage;
@@ -683,7 +685,10 @@ USDCC_TEST(physics_spike_hydra_notices) {
         }
         return sum;
     };
-    auto pose = [](int i, int frame) { return GfVec3d(i % 32, 5.0 - 0.1 * frame, i / 32); };
+    auto pose = [](int i, int frame) {
+        const int row = i / 32;
+        return GfVec3d(i % 32, 5.0 - 0.1 * frame, row);
+    };
     auto report = [&](const char* what, double writeMs, double syncMs) {
         std::printf("    [measure] %s: %zu added, %zu removed, %zu dirtied (%zu beyond the transform); "
                     "write %.2f ms, sync %.2f ms\n",

@@ -308,8 +308,8 @@ void PhysicsMenu::bakeInteractively() {
                                                     : tr("Nothing was baked.\n\n%1").arg(problems.join(QLatin1Char('\n'))));
         return;
     }
-    USDCC_LOG_INFO("usdcc.physics", "Baked {} bodies, frames {} to {}", result.baked.size(), result.frames->start,
-                   result.frames->end);
+    const TimeRange& solved = *result.frames;  // NOLINT(bugprone-unchecked-optional-access): set whenever a body was baked
+    USDCC_LOG_INFO("usdcc.physics", "Baked {} bodies, frames {} to {}", result.baked.size(), solved.start, solved.end);
     if (!problems.isEmpty()) {
         QMessageBox::warning(parentWidget(), tr("Bake Simulation"),
                              tr("Baked %n body(ies), but:\n\n%1", nullptr, int(result.baked.size())).arg(problems.join(QLatin1Char('\n'))));

@@ -187,6 +187,7 @@ USDCC_TEST(scripting_panel_files) {
         ScriptEditorSidePanel panel(app.python, app.runner, nullptr, settings);
         QTabBar* tabs = panel.tabBar();
         CHECK(tabs && tabs->count() == 1 && tabs->tabText(0) == "Untitled", "starts with one untitled tab");
+        if (!tabs) return;
         type(*panel.editor(), "x = 1\n");
         CHECK(panel.isModified() && tabs->tabText(0) == QString::fromUtf8("Untitled •"), "an unsaved new script: [%s]",
               qPrintable(tabs->tabText(0)));

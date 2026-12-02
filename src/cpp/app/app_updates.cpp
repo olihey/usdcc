@@ -244,8 +244,8 @@ void AppUpdates::updateMenuAction() {
     if (!m_menuAction) return;
     m_menuAction->setEnabled(!m_state->downloading);
 #ifdef USDCC_HAS_VELOPACK
-    if (m_state->update) {
-        const QString version = QString::fromStdString(m_state->update->TargetFullRelease.Version);
+    if (const auto& update = m_state->update) {
+        const QString version = QString::fromStdString(update->TargetFullRelease.Version);
         if (m_state->ready) {
             m_menuAction->setText(tr("Restart to &Update to %1").arg(version));
             m_menuAction->setStatusTip(tr("Close usdcc, install the downloaded update and start usdcc again"));
@@ -535,6 +535,7 @@ AppUpdates::PackChoice AppUpdates::askAboutPacks(const QString& text, bool retry
 
 void AppUpdates::fetchPacksThenDownload() {
 #if defined(USDCC_HAS_VELOPACK) && USDCC_FEATURE_PACKS
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): download(), its only caller, has checked m_state->update.
     const QString version = QString::fromStdString(m_state->update->TargetFullRelease.Version);
     m_window->statusBar()->showMessage(tr("Looking for the packs of usdcc %1...").arg(version));
     m_packs->checkFor(version, [this, version](const AppPacks::ForVersion& packs) {
@@ -594,15 +595,16 @@ void AppUpdates::fetchPacks(const QString& version) {
 // The app's own package, once what goes with it is there. download() has set the state.
 void AppUpdates::downloadPackage() {
 #ifdef USDCC_HAS_VELOPACK
-    if (m_state->ready || !m_state->manager || !m_state->update) {
+    const auto& pending = m_state->update;
+    if (m_state->ready || !m_state->manager || !pending) {
         stopDownloading();
         return;
     }
     m_state->lastProgress = -1;
-    const QString version = QString::fromStdString(m_state->update->TargetFullRelease.Version);
+    const QString version = QString::fromStdString(pending->TargetFullRelease.Version);
     m_window->statusBar()->showMessage(tr("Downloading usdcc %1...").arg(version));
     USDCC_LOG_INFO(kCategory, "Downloading usdcc {}", version.toStdString());
-    std::thread([state = m_state, manager = m_state->manager, update = *m_state->update, version]() {
+    std::thread([state = m_state, manager = m_state->manager, update = *pending, version]() {
         std::string error;
         try {
             manager->DownloadUpdates(
@@ -645,8 +647,9 @@ void AppUpdates::downloadPackage() {
 
 void AppUpdates::showReady() {
 #ifdef USDCC_HAS_VELOPACK
-    if (!m_state->update) return;
-    const QString version = QString::fromStdString(m_state->update->TargetFullRelease.Version);
+    const auto& update = m_state->update;
+    if (!update) return;
+    const QString version = QString::fromStdString(update->TargetFullRelease.Version);
     QString body = tr("Restart usdcc to finish updating. Otherwise it updates the next time usdcc starts.");
     if (!m_packsFetched.isEmpty()) body += QLatin1Char(' ') + tr("Your packs are there for it: %1.").arg(m_packsFetched);
     m_window->toasts()->show({.kind = ToastKind::Success,
@@ -685,14 +688,15 @@ void AppUpdates::restartNow() {
 
 void AppUpdates::applyIfRequested() {
 #ifdef USDCC_HAS_VELOPACK
-    if (!m_state->restartRequested || !m_state->ready || !m_state->manager || !m_state->update) return;
-    USDCC_LOG_INFO(kCategory, "Restarting to install usdcc {}", m_state->update->TargetFullRelease.Version);
+    const auto& update = m_state->update;
+    if (!m_state->restartRequested || !m_state->ready || !m_state->manager || !update) return;
+    USDCC_LOG_INFO(kCategory, "Restarting to install usdcc {}", update->TargetFullRelease.Version);
     try {
         // macOS: Velopack's updater doesn't stop them there.
         stopNodes(runningPrograms(ownFolder(), "usdcc_node"));
         // Velopack's updater waits for this process to end (up to a minute),
         // installs the update with a progress window, and starts usdcc again.
-        m_state->manager->WaitExitThenApplyUpdates(*m_state->update, false, true);
+        m_state->manager->WaitExitThenApplyUpdates(*update, false, true);
     } catch (const std::exception& error) {
         USDCC_LOG_ERROR(kCategory, "Couldn't start the updater: {}", error.what());
     }

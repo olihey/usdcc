@@ -211,8 +211,8 @@ std::string setCameraFromView(const UsdPrim& prim, const GfCamera& camera, UsdTi
         if (!XformStack(prim).setLocalTransform(local)) return "Its transform couldn't be set.";
     } else if (isOneMatrix(ops)) {
         if (!ops.front().Set(local)) return "Its transform couldn't be set.";
-    } else if (std::string problem = writeTrs(*trsOps(ops), local); !problem.empty()) {
-        return problem;
+    } else if (const auto trs = trsOps(ops)) {
+        if (std::string problem = writeTrs(*trs, local); !problem.empty()) return problem;
     }
     if (!writeLens(usdCamera, camera)) return "Its lens couldn't be set.";
 

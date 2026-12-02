@@ -437,7 +437,7 @@ void Broadcast::encoded(const Encoded& result) {
 // watcher without room misses this one, and so every difference until a key frame: it
 // never decodes one without the frame before (§11.7). sendNext() then makes a key frame.
 void Broadcast::sendVideo(const Encoded& result) {
-    const VideoEncoder::Frame& frame = *result.frame;
+    const VideoEncoder::Frame& frame = *result.frame;  // NOLINT(bugprone-unchecked-optional-access): its only caller checks result.frame
     QStringList to;
     for (auto it = m_videoWatchers.begin(); it != m_videoWatchers.end(); ++it) {
         VideoWatcher& watcher = it.value();

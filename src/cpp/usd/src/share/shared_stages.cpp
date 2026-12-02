@@ -838,7 +838,7 @@ void SharedStages::checkOpening(Opening* o) {
     setStatus(o, tr("checking your files…"));
     const QPointer<Room> room = o->room;
     const QString id = o->info.id;
-    const StageFileList list = *o->list;
+    const StageFileList list = *o->list;  // NOLINT(bugprone-unchecked-optional-access): an opening's steps come after its list
     const FilesHere here = o->here;
     const std::shared_ptr<FileHashes> hashes = m_hashes;
     const std::string environment = environmentFor(o->info);
@@ -858,7 +858,7 @@ void SharedStages::checkOpening(Opening* o) {
 }
 
 void SharedStages::decideOpening(Opening* o) {
-    const StageFileList& list = *o->list;
+    const StageFileList& list = *o->list;  // NOLINT(bugprone-unchecked-optional-access): an opening's steps come after its list
     const bool rootHere = list.root.isEmpty() || o->here.isValid();
     const bool lacksFiles = !rootHere || !o->check.missing.isEmpty() || !o->check.different.isEmpty();
 
@@ -914,7 +914,7 @@ void SharedStages::decideOpening(Opening* o) {
         if (!still()) return;
         if (path.isEmpty()) return cancelOpening(o);
         if (!SdfLayer::FindOrOpen(path.toStdString())) return failOpening(o, tr("Couldn't open %1").arg(path));
-        o->here = FilesHere::fromRoot(*o->list, path);
+        o->here = FilesHere::fromRoot(list, path);
         checkOpening(o);
         break;
     }
@@ -923,7 +923,7 @@ void SharedStages::decideOpening(Opening* o) {
 }
 
 void SharedStages::getFiles(Opening* o) {
-    const StageFileList& list = *o->list;
+    const StageFileList& list = *o->list;  // NOLINT(bugprone-unchecked-optional-access): an opening's steps come after its list
     Channel* ask = o->room ? o->room->channel(channelName(o->info.id, "/ask"), Delivery::Direct) : nullptr;
     if (!ask) return cancelOpening(o);
     if (!list.whyPacked.isEmpty()) {
@@ -996,7 +996,7 @@ void SharedStages::finishOpening(Opening* o, QString rootPath, FilesHere here, Q
     // Everything of the opening that is needed below is a copy by now: start() ends it.
     Room* room = o->room;
     const SharedStageInfo info = o->info;
-    const StageFileList list = *o->list;
+    const StageFileList list = *o->list;  // NOLINT(bugprone-unchecked-optional-access): an opening's steps come after its list
     if (!room) return cancelOpening(o);
     // The one that is open here already, or a new one.
     StageRefPtr stage;

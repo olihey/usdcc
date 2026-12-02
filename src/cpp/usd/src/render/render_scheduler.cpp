@@ -508,9 +508,10 @@ void RenderScheduler::endJob(const RenderJobPtr& job, RenderJob::Status status, 
     }
     job->status = status;
     job->error = error;
-    job->finished = std::chrono::steady_clock::now();
+    const auto finished = std::chrono::steady_clock::now();
+    job->finished = finished;
     m_frames.erase(job->id);
-    const double seconds = std::chrono::duration<double>(*job->finished - job->submitted).count();
+    const double seconds = std::chrono::duration<double>(finished - job->submitted).count();
     using usdcc::core::LogLevel;
     using usdcc::core::ToastKind;
     using usdcc::core::ToastRequest;

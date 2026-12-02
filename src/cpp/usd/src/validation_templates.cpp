@@ -248,6 +248,7 @@ std::shared_ptr<const Check> Check::make(const CheckSettings& settings, std::str
             if (!hasSchema(prim, type)) report(prim.GetPath(), "It has no " + name);
         };
     } else if (id == "face_count") {
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): a required Number field, checked against the template above.
         check->m_check = [maximum = *number(values, "maximum")](const UsdPrim& prim, const Report& report) {
             const UsdGeomMesh mesh(prim);
             if (!mesh) return;

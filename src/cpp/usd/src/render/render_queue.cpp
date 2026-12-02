@@ -837,7 +837,7 @@ void RenderQueueServer::deliverFrames(Entry& e) {
     const std::optional<TransferManifest> manifest = TransferManifest::fromDirectory(frames, &error);
     Transfer* transfer = manifest ? Transfer::send(room, QString::fromLatin1(kQueueFilesChannel), peer, *manifest, {}, this, &error)
                                   : nullptr;
-    if (!transfer) {
+    if (!manifest || !transfer) {
         USDCC_LOG_WARNING("usdcc.queue", "Couldn't send {}'s frames: {}", e.job->id, s(error));
         return;
     }
@@ -1062,7 +1062,7 @@ bool RenderQueueClient::submit(const RenderJobPtr& job, const QString& queueName
     if (!job || job->tasks.empty()) return fail(QStringLiteral("there's no job"));
     const std::optional<RenderQueueInfo> queue = this->queue(queueName);
     RoomLink* l = queue ? link(queue->room) : nullptr;
-    if (!l || !l->room) return fail(queueName.isEmpty() ? QStringLiteral("there's no render queue in your rooms")
+    if (!queue || !l || !l->room) return fail(queueName.isEmpty() ? QStringLiteral("there's no render queue in your rooms")
                                                         : QStringLiteral("the queue %1 isn't in your rooms").arg(queueName));
     // The scene: the job's snapshot, packaged.
     const QString bundle = QDir(m_options.folder).filePath(QStringLiteral("bundles/") + q(job->id) + QLatin1Char('-') +
@@ -1075,7 +1075,7 @@ bool RenderQueueClient::submit(const RenderJobPtr& job, const QString& queueName
     const std::optional<TransferManifest> manifest = TransferManifest::fromDirectory(bundle, &why);
     Transfer* transfer = manifest ? Transfer::send(l->room, QString::fromLatin1(kQueueFilesChannel), queue->peer.id, *manifest, {}, this, &why)
                                   : nullptr;
-    if (!transfer) {
+    if (!manifest || !transfer) {
         QDir(bundle).removeRecursively();
         return fail(QStringLiteral("couldn't send the scene: %1").arg(why));
     }
