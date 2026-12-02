@@ -14,15 +14,17 @@ namespace usdcc::scripting {
 // last reference. If Python is already finalized (the app's panel registry
 // outlives the interpreter), the reference is abandoned instead, since there
 // is nothing left to release it to.
-// pybind11's types are hidden (its namespace has visibility("hidden")), so a struct holding one
-// is too: GCC warns about one more visible than its field (-Wattributes).
-#if defined(__GNUC__)
-#define USDCC_PYBIND11_HOLDER __attribute__((visibility("hidden")))
-#else
-#define USDCC_PYBIND11_HOLDER
+//
+// pybind11's types are hidden (its namespace has visibility("hidden")), and GCC warns about a
+// struct more visible than its field (-Wattributes). PythonObject stays visible all the same:
+// the panel, tool and render panel classes usdcc_scripting_app exports hold one, and hiding it
+// moves the warning to each of them, Qt classes that mustn't be hidden. It never crosses into
+// another module's pybind11, so the warning is silenced here only.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wattributes"
 #endif
-
-struct USDCC_PYBIND11_HOLDER PythonObject {
+struct PythonObject {
     pybind11::object object;
 
     explicit PythonObject(pybind11::object o) : object(std::move(o)) {}
@@ -37,6 +39,9 @@ struct USDCC_PYBIND11_HOLDER PythonObject {
     PythonObject(const PythonObject&) = delete;
     PythonObject& operator=(const PythonObject&) = delete;
 };
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
 // What a call into Python threw, logged: for `catch (std::exception& error)` around one. Needs
 // the GIL.

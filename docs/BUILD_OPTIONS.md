@@ -307,7 +307,7 @@ What the warnings found when they were turned on (Apple Clang first, then GCC 13
 | Ignored `[[nodiscard]]` results | 23, in tests | `QFile::open()` in a test is now a `CHECK`; `QTest::qWaitFor()` that only waits is cast to `void` |
 | Unused variables, parameters, functions and lambda captures | 10 | Removed, or the parameter's name commented out |
 | Old-style casts, sign compares | 10 | `static_cast`; a `size_t` loop index |
-| GCC's `-Wattributes`, `-Wdangling-reference` | 3 | Two structs holding pybind11 objects are hidden, as pybind11's types are; a `const std::string&` to a temporary token's text is a copy |
+| GCC's `-Wattributes`, `-Wdangling-reference` | 3 | The scripting runtime's private `Impl`, which holds pybind11 objects, is hidden, as pybind11's types are. `PythonObject` stays visible with the warning silenced around it: hidden, it moved the warning to the exported Qt classes holding one (the scripted panels and tool), which CI found once warnings were errors; a `const std::string&` to a temporary token's text is a copy |
 | MSVC only | 7 | A Latin-1 `§` in a UTF-8 header (C4828), a `bool` compared with `> 0` (C4804), `char(0xFF)` (C4310), `NOMINMAX` defined twice (C4005), `if constexpr` for a template's constant (C4127), and `/W0` instead of `/w` for ufbx (D9025) |
 
 What was left after that, in master's CI logs, and what became of it when CI turned warnings into
