@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 namespace usdcc::usd {
 
@@ -44,6 +45,20 @@ constexpr int kRowRole = Qt::UserRole;
 constexpr double kSameTime = 1e-6;
 
 bool sameTime(double a, double b) { return std::abs(a - b) < kSameTime; }
+
+// A row's keys: its attributes', read once each, and all of them as anim::keyTimes() has them.
+void readKeys(DopeSheetViewPanel::Row& row) {
+    row.attributePaths.clear();
+    row.attributeKeys.clear();
+    row.keys.clear();
+    for (const PXR_NS::UsdAttribute& attribute : row.attributes) {
+        row.attributePaths.push_back(attribute.GetPath().GetString());
+        row.attributeKeys.push_back(anim::keyTimes({attribute}));
+        row.keys.insert(row.keys.end(), row.attributeKeys.back().begin(), row.attributeKeys.back().end());
+    }
+    std::sort(row.keys.begin(), row.keys.end());
+    row.keys.erase(std::unique(row.keys.begin(), row.keys.end(), sameTime), row.keys.end());
+}
 
 QString qs(const std::string& text) { return QString::fromStdString(text); }
 }  // namespace
@@ -171,7 +186,9 @@ void DopeSheetView::paintEvent(QPaintEvent*) {
     }
 
     // The keys: diamonds, a prim's grey and an attribute's in the accent; picked ones white.
+    // The theme's colours once, not per key: each look-up reads the settings.
     const double radius = pixels(kKeyRadius);
+    const QColor accent = style::accent(), inset = style::inset(), muted = style::textMuted();
     for (const int row : visible) {
         const std::optional<std::pair<int, int>> span = m_panel->rowSpan(row);
         if (!span) continue;
@@ -186,10 +203,10 @@ void DopeSheetView::paintEvent(QPaintEvent*) {
             const double x = std::round(shown.pixelAt(time)) + 0.5;
             const double r = radius;
             const QPointF diamond[] = {{x, centre - r}, {x + r, centre}, {x, centre + r}, {x - r, centre}};
-            QColor fill = data.isPrim ? style::textMuted() : style::accent();
+            QColor fill = data.isPrim ? muted : accent;
             if (picked) fill = QColor(Qt::white);
             p.setBrush(fill);
-            p.setPen(QPen(picked ? style::accent() : style::inset(), 1.0));
+            p.setPen(QPen(picked ? accent : inset, 1.0));
             p.drawPolygon(diamond, 4);
         }
     }
@@ -477,10 +494,18 @@ DopeSheetViewPanel::DopeSheetViewPanel(StageManager* stageManager, StageRefPtr s
     m_refreshTimer = new QTimer(this);
     m_refreshTimer->setSingleShot(true);
     m_refreshTimer->setInterval(100);
-    connect(m_refreshTimer, &QTimer::timeout, this, &DopeSheetViewPanel::refresh);
+    connect(m_refreshTimer, &QTimer::timeout, this, [this]() {
+        if (m_rowsPending) {
+            refresh();
+        } else {
+            refreshKeys();
+        }
+    });
 
     m_selectionConnection = stageManager->selectionChanged.connect([this](StageRefPtr changed, std::vector<PXR_NS::SdfPath>) {
-        if (changed == currentStage() && !m_showAll) m_refreshTimer->start();
+        if (changed != currentStage() || m_showAll) return;
+        m_rowsPending = true;
+        m_refreshTimer->start();
     });
 
     refreshStageCombo();
@@ -551,7 +576,12 @@ void DopeSheetViewPanel::onStageChanged(const StageRefPtr& stage) {
     m_picked.clear();
     m_framed = false;
     if (stage) {
-        m_changedConnection = stage->changed.connect([this](const StageChanges&) { m_refreshTimer->start(); });
+        m_changedConnection = stage->changed.connect([this](const StageChanges& changes) {
+            const Update update = updateFor(changes);
+            if (update == Update::None) return;
+            m_rowsPending = m_rowsPending || update == Update::Rows;
+            m_refreshTimer->start();
+        });
         m_timeConnection = stage->timeChanged.connect([this](double) { syncRuler(); });
         m_rangeConnection = stage->playbackRangeChanged.connect([this]() {
             syncRuler();
@@ -599,11 +629,53 @@ std::vector<PXR_NS::SdfPath> DopeSheetViewPanel::shownPrims() const {
     return prims;
 }
 
+DopeSheetViewPanel::Update DopeSheetViewPanel::updateFor(const StageChanges& changes) const {
+    const StageRefPtr stage = currentStage();
+    if (!stage) return Update::None;
+    // What the rows come from: the selected prims' subtrees, or the whole stage.
+    std::vector<PXR_NS::SdfPath> roots{PXR_NS::SdfPath::AbsoluteRootPath()};
+    if (!m_showAll) roots = stageManager()->selectedPaths(stage);
+    const auto inside = [&roots](const PXR_NS::SdfPath& path) {
+        return std::any_of(roots.begin(), roots.end(), [&path](const PXR_NS::SdfPath& root) { return path.HasPrefix(root); });
+    };
+    // A prim made, removed or recomposed there, or above a root. A property only if it's
+    // shown or animated: the first value set on an attribute makes its spec, a resync.
+    for (const PXR_NS::SdfPath& path : changes.resyncedPaths) {
+        if (path.IsPropertyPath()) {
+            if (!inside(path)) continue;
+            const PXR_NS::UsdAttribute attribute = stage->usdStage()->GetAttributeAtPath(path);
+            if (m_shownAttributes.count(path) || (attribute && anim::isAnimated(attribute))) return Update::Rows;
+            continue;
+        }
+        if (inside(path) || std::any_of(roots.begin(), roots.end(), [&path](const PXR_NS::SdfPath& root) { return root.HasPrefix(path); })) {
+            return Update::Rows;
+        }
+    }
+    // A value: a row's keys if it's a row's attribute (no row if it isn't animated any more),
+    // a new row if it's another's that is animated now; else (a gizmo moving something
+    // unanimated, say) nothing.
+    Update update = Update::None;
+    for (const PXR_NS::SdfPath& path : changes.changedInfoOnlyPaths) {
+        if (!path.IsPropertyPath() || !inside(path)) continue;
+        const PXR_NS::UsdAttribute attribute = stage->usdStage()->GetAttributeAtPath(path);
+        const bool animated = attribute && anim::isAnimated(attribute);
+        if (m_shownAttributes.count(path)) {
+            if (!animated) return Update::Rows;
+            update = Update::Keys;
+        } else if (animated) {
+            return Update::Rows;
+        }
+    }
+    return update;
+}
+
 void DopeSheetViewPanel::refresh() {
     m_refreshTimer->stop();
+    m_rowsPending = false;
     const StageRefPtr stage = currentStage();
     m_tree->clear();
     m_rows.clear();
+    m_shownAttributes.clear();
     if (stage) {
         const PXR_NS::UsdStageRefPtr usd = stage->usdStage();
         for (const PXR_NS::SdfPath& path : shownPrims()) {
@@ -613,7 +685,7 @@ void DopeSheetViewPanel::refresh() {
             primRow.prim = path;
             primRow.attributes = anim::animatedAttributes(prim);
             primRow.isPrim = true;
-            primRow.keys = anim::keyTimes(primRow.attributes);
+            readKeys(primRow);
             auto* primItem = new QTreeWidgetItem(m_tree, {qs(prim.GetName().GetString())});
             primItem->setToolTip(0, qs(path.GetString()));
             primItem->setData(0, kRowRole, int(m_rows.size()));
@@ -625,7 +697,8 @@ void DopeSheetViewPanel::refresh() {
                 attributeRow.prim = path;
                 attributeRow.attributes = {attribute};
                 attributeRow.isPrim = false;
-                attributeRow.keys = anim::keyTimes({attribute});
+                readKeys(attributeRow);
+                m_shownAttributes.insert(attribute.GetPath());
                 auto* item = new QTreeWidgetItem(primItem, {qs(attribute.GetName().GetString())});
                 item->setToolTip(0, qs(attribute.GetPath().GetString()));
                 item->setData(0, kRowRole, int(m_rows.size()));
@@ -658,8 +731,31 @@ void DopeSheetViewPanel::refresh() {
 }
 
 void DopeSheetViewPanel::refreshKeys() {
-    for (Row& row : m_rows) row.keys = anim::keyTimes(row.attributes);
+    if (!m_rowsPending) m_refreshTimer->stop();  // rows anew still to come, else this was it
+    for (Row& row : m_rows) readKeys(row);
+    // Picked keys that aren't keys any more are forgotten, as by refresh().
+    std::map<std::string, const std::vector<double>*> keysOf;
+    for (const Row& row : m_rows) {
+        if (!row.isPrim) keysOf[row.attributePaths.front()] = &row.attributeKeys.front();
+    }
+    for (auto it = m_picked.begin(); it != m_picked.end();) {
+        const auto found = keysOf.find(it->first);
+        const bool still = found != keysOf.end() && std::any_of(found->second->begin(), found->second->end(),
+                                                                [&it](double key) { return sameTime(key, it->second); });
+        it = still ? std::next(it) : m_picked.erase(it);
+    }
     m_view->update();
+}
+
+std::vector<std::pair<std::string, double>> DopeSheetViewPanel::keysAt(const Row& row, double time) const {
+    std::vector<std::pair<std::string, double>> keys;
+    for (std::size_t i = 0; i < row.attributeKeys.size(); ++i) {
+        const std::vector<double>& times = row.attributeKeys[i];
+        for (auto it = std::lower_bound(times.begin(), times.end(), time - kSameTime); it != times.end() && *it < time + kSameTime; ++it) {
+            if (sameTime(*it, time)) keys.emplace_back(row.attributePaths[i], *it);
+        }
+    }
+    return keys;
 }
 
 void DopeSheetViewPanel::syncRuler() {
@@ -724,19 +820,15 @@ std::vector<anim::KeyRef> DopeSheetViewPanel::pickedKeyRefs() const {
 
 bool DopeSheetViewPanel::isPicked(int row, double time) const {
     if (row < 0 || row >= int(m_rows.size())) return false;
-    const std::vector<anim::KeyRef> keys = anim::keysAt(m_rows[row].attributes, time);
+    const std::vector<std::pair<std::string, double>> keys = keysAt(m_rows[row], time);
     if (keys.empty()) return false;
-    return std::all_of(keys.begin(), keys.end(), [this](const anim::KeyRef& key) {
-        return m_picked.count({key.attribute.GetPath().GetString(), key.time}) > 0;
-    });
+    return std::all_of(keys.begin(), keys.end(), [this](const auto& key) { return m_picked.count(key) > 0; });
 }
 
 void DopeSheetViewPanel::pickKey(int row, double time, bool add) {
     if (!add) m_picked.clear();
     if (row >= 0 && row < int(m_rows.size())) {
-        for (const anim::KeyRef& key : anim::keysAt(m_rows[row].attributes, time)) {
-            m_picked.insert({key.attribute.GetPath().GetString(), key.time});
-        }
+        for (const auto& key : keysAt(m_rows[row], time)) m_picked.insert(key);
     }
     m_view->update();
 }
@@ -748,9 +840,7 @@ void DopeSheetViewPanel::pickKeysIn(const std::vector<int>& rows, double from, d
         if (row < 0 || row >= int(m_rows.size())) continue;
         for (const double key : m_rows[row].keys) {
             if (!span.contains(key)) continue;
-            for (const anim::KeyRef& ref : anim::keysAt(m_rows[row].attributes, key)) {
-                m_picked.insert({ref.attribute.GetPath().GetString(), ref.time});
-            }
+            for (const auto& ref : keysAt(m_rows[row], key)) m_picked.insert(ref);
         }
     }
     m_view->update();
@@ -760,7 +850,7 @@ void DopeSheetViewPanel::pickAll() {
     m_picked.clear();
     for (const Row& row : m_rows) {
         if (row.isPrim) continue;
-        for (const double key : row.keys) m_picked.insert({row.attributes.front().GetPath().GetString(), key});
+        for (const double key : row.keys) m_picked.insert({row.attributePaths.front(), key});
     }
     m_view->update();
 }
