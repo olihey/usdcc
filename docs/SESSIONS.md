@@ -228,7 +228,8 @@ sessions/
 - **`Session`**: a plain struct for §3.2, with `toJson()` and `fromJson()`.
 - **`SessionCapture`** (app layer, sees `StageManager`, `MainWindow`, `ViewPanelRegistry`,
   `PluginManager`): builds a `Session` from the running app.
-- **`SessionLoader`** (same layer): applies one, step by step (§4.2), with a progress dialog.
+- **`SessionLoader`** (same layer): applies one, step by step (§4.2), with a progress window and Cancel
+  (§4.2.1).
 - **`SessionsDialog`**: §6.
 
 `MainWindow::saveLayout()`/`restoreLayout()` are split so the layout can be written to or read from a
@@ -241,16 +242,16 @@ The order matters because each step needs the one before it:
 1. **Plugins differ?** Then §4.3, and stop here.
 2. **Unsaved edits?** Ask, as File > Close Stage does today (`confirmUnsavedLayers()`): Save, Discard,
    Cancel.
-3. **Close everything**: every stage, and every view panel the registry made. The fixed Viewport, Outliner
-   and Attributes stay, with no stage.
-4. **Open the stages** with `StageOpener`, off the UI thread, one after another: "Opening 2 of 3:
-   kitchen.usda". A file that's missing or fails to open is skipped and named in a warning at the end; its
-   panels come back without a stage.
-   - **Gotcha:** main.cpp gives every newly opened stage a viewport (`viewportOnStageOpened`). That must be
-     switched off while a session loads, or each stage gets an extra viewport.
+3. **Open the stages** with `session_stages::open()`, one after another: "Opening 2 of 3: kitchen.usda".
+   A file that's missing or fails to open is skipped and named in a warning at the end; its panels come
+   back without a stage. Nothing in the app has changed yet, so Cancel (§4.2.1) leaves it as it was.
    - A stage with load rules or muted layers opens with `UsdStage::LoadNone`, then gets its muted layers
      (`MuteAndUnmuteLayers()`) and its rules (`SetLoadRules()`). So an unloaded payload is never loaded,
      even briefly. This needs a `StageManager::openStage()` option for the initial load set.
+4. **Close everything**: every stage, and every view panel the registry made. The fixed Viewport, Outliner
+   and Attributes stay, with no stage. Then the stages opened in step 3 join the app (`adoptStage()`).
+   - **Gotcha:** main.cpp gives every newly opened stage a viewport (`viewportOnStageOpened`). That must be
+     switched off while a session loads, or each stage gets an extra viewport.
 5. **Per stage**: session layer content, edit target, variant edit, selection.
 6. **Make the panels** (`restorePanels()`, given the session's list instead of the ini's).
 7. **Restore the layout**: window state, dock layout, collapsed side panels. The window's size and
@@ -263,6 +264,30 @@ The order matters because each step needs the one before it:
 
 A step that fails logs a warning and the load goes on: a session with one missing file still brings back
 the rest.
+
+#### 4.2.1 While it loads
+
+File > Sessions and the Sessions dialog load in the background (`SessionController::startLoad()`): steps 1
+and 2 ask their questions, then step 3 opens each stage on a worker (`core::runOnWorker()`), and steps 4 to
+10 run once all are open. Meanwhile:
+
+- **The main window draws but takes no input**: it is disabled, with its panels, menus, toolbars, floating
+  panels and shortcuts. Nearly everything there acts on a stage or a panel the load is about to replace,
+  and an edit to a layer that a stage being opened shares would race with opening it. Windows that open
+  meanwhile (a toast, a message) aren't disabled with it.
+- **A progress window** says which stage is opening, with **Cancel**. Cancel stops the load once the stage
+  being opened is open (opening one can't be interrupted): what was opened is dropped, and the app is as it
+  was before the load, except for what the questions of steps 1 and 2 already did (unsaved edits the user
+  chose to discard are gone; paths found with Locate... stay in the stored session).
+- **Another load, and saving a session, are refused** ("A session is loading already."), whether from the
+  menu, a peer sending a session, or Python.
+- **Closing the window** (quitting) cancels the load and closes the window once it has stopped, asking then
+  what closing asks; the Last session is saved from the app as it was before the load.
+
+The session at start (`--open-session`, or the Last session, §4.5) and `usdcc.app.load_session()` load
+without a worker, and return once the session is loaded: at start the window isn't shown yet and what
+comes after (a stage on the command line, startup scripts) expects the session in place; a script expects
+the same when the call returns.
 
 ### 4.3 When the plugins differ
 

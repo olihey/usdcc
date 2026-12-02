@@ -843,7 +843,9 @@ void SharedStages::checkOpening(Opening* o) {
             foundOpening->checked = true;
             if (!foundOpening->check.ok()) return decideOpening(foundOpening);
             const StageFileList& fileList = *foundOpening->list;
-            finishOpening(foundOpening, fileList.root.isEmpty() ? foundOpening->info.root : foundOpening->here.path(fileList, fileList.root), foundOpening->here, {}, {});
+            finishOpening(foundOpening,
+                          fileList.root.isEmpty() ? foundOpening->info.root : foundOpening->here.path(fileList, fileList.root),
+                          foundOpening->here, {}, {});
         });
 }
 

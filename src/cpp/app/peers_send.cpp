@@ -28,6 +28,7 @@
 #include <QJsonDocument>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPointer>
 
 namespace usdcc::app {
 
@@ -119,11 +120,14 @@ void setUpSendTo(const SendToContext& c, QMenu* menu) {
                                 }
                                 usdcc::scripting::SessionController::LoadOptions options;
                                 options.source = QString::fromStdString(name);
-                                QString loadError;
-                                if (c.sessions->load(QString::fromStdString(name), options, &loadError) ==
-                                    usdcc::scripting::SessionController::LoadResult::Failed) {
-                                    toast(c.window, QObject::tr("Couldn't load %1").arg(item.title), loadError, true);
-                                }
+                                c.sessions->startLoad(
+                                    QString::fromStdString(name), options,
+                                    [window = QPointer<usdcc::ui::MainWindow>(c.window), title = item.title](
+                                        usdcc::scripting::SessionController::LoadResult result, const QString& error) {
+                                        if (result == usdcc::scripting::SessionController::LoadResult::Failed) {
+                                            toast(window.data(), QObject::tr("Couldn't load %1").arg(title), error, true);
+                                        }
+                                    });
                             });
     // A script is text in a tab: it is never run (PEERS.md §12).
     peers->registerReceiver(QStringLiteral("script"), QObject::tr("Open in Script Editor"),

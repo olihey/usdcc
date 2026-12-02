@@ -927,10 +927,12 @@ int main(int argc, char** argv) {
                     [name, &sessions, &window]() {
                         usdcc::scripting::SessionController::LoadOptions options;
                         options.source = name;
-                        QString error;
-                        if (sessions.load(name, options, &error) == usdcc::scripting::SessionController::LoadResult::Failed) {
-                            QMessageBox::warning(&window, QObject::tr("Load Session"), error);
-                        }
+                        sessions.startLoad(name, options,
+                                           [&window](usdcc::scripting::SessionController::LoadResult result, const QString& error) {
+                                               if (result == usdcc::scripting::SessionController::LoadResult::Failed) {
+                                                   QMessageBox::warning(&window, QObject::tr("Load Session"), error);
+                                               }
+                                           });
                     },
                     Qt::QueuedConnection);
             });

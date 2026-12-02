@@ -34,6 +34,11 @@ USDCC_USD_UI_API PXR_NS::UsdImagingGLDrawMode drawModeFor(ShadingMode shading);
 // frame time or the highlight, which the caller sets.
 USDCC_USD_UI_API PXR_NS::UsdImagingGLRenderParams viewportRenderParams(const HydraViewportWindow::DisplayOptions& display,
                                                                        ShadingMode shading);
+// The same without the view transform: the color correction left at the params' defaults,
+// for a caller that keeps applyColorView()'s answer between frames (the viewport does, until
+// a color management setting changes) or draws no colors (the selection overlay's mask).
+USDCC_USD_UI_API PXR_NS::UsdImagingGLRenderParams viewportGeometryParams(const HydraViewportWindow::DisplayOptions& display,
+                                                                         ShadingMode shading);
 
 // The color correction Hydra applies (docs/COLOR_MANAGEMENT.md §4): OCIO with Settings'
 // display and view (or `viewOverride`, a viewport's own) and the working space; Hydra's

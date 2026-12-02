@@ -3,6 +3,7 @@
 #include "usdcc/core/export.h"
 
 #include "usdcc/core/signal.h"
+#include "usdcc/usd/primvar_info.h"
 #include "usdcc/usd/stage.h"
 
 #include <pxr/usd/sdf/path.h>
@@ -17,6 +18,7 @@
 class QTimer;
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
@@ -110,6 +112,8 @@ public:
 Q_SIGNALS:
     // The rows were made again, for currentPrim().
     void rebuilt();
+    // The values of `rows` of them were read again after a change (not the time's).
+    void valuesRefreshed(int rows);
 
 protected:
     // Tab and Shift+Tab in the rows (docs/ATTRIBUTE_EDITOR.md §4.4): commit the field
@@ -167,9 +171,14 @@ private:
     // time to rest instead.
     void scheduleBoundsUpdate();
 
+    // Every row, the header, the transform stack and the primvar notes.
     void refreshValues();
+    // Only the rows of the properties in m_changedProperties, and what shows them.
+    void refreshChangedValues();
     // A primvar row's note: its interpolation, and what's wrong with it (primvar_info.h).
-    void updatePrimvarNotes();
+    // The values of every primvar are scanned (NaN, indices in range), or, given
+    // `rescan`, only those primvars' (by name), the others keeping what the last scan found.
+    void updatePrimvarNotes(const std::set<std::string>* rescan = nullptr);
     void refreshPrimHeader(const PXR_NS::UsdPrim& prim);
     // From the Name row: one undo step (prim_actions::rename()); the selection
     // follows the new path. A name that isn't valid or is taken is refused.
@@ -264,6 +273,17 @@ private:
 
     bool m_rebuildPending = false;
     bool m_refreshPending = false;
+    // What a pending refresh covers: the properties whose values changed, or all of it.
+    // And whether the rows may have to be made again: only a resync, the prim's own
+    // metadata, a property's other fields than its value, or the value of one the rows
+    // depend on (xformOpOrder; any input of a Shader, for its pages' shownIf).
+    std::set<PXR_NS::SdfPath> m_changedProperties;
+    bool m_refreshAll = false;
+    bool m_checkLayout = false;
+    bool m_layoutFollowsValues = false;  // a Shader's
+    // The primvar problems a scan of its values found (by primvar name), kept for the notes
+    // until that primvar changes.
+    std::map<std::string, std::vector<PrimvarProblem>> m_scanProblems;
     bool m_processQueued = false;
 
     // The shown stage's change notices (re-made whenever the stage changes).

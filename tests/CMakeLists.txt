@@ -51,6 +51,7 @@ add_executable(usdcc_tests
     viewport_cameras_test.cpp
     prim_move_test.cpp
     prim_delete_test.cpp
+    batch_edits_test.cpp
     prim_text_test.cpp
     primvar_colors_test.cpp
     primvar_edit_test.cpp
@@ -159,6 +160,7 @@ add_executable(usdcc_ui_tests
     outliner_scale_test.cpp
     prim_tree_dialog_test.cpp
     property_row_test.cpp
+    property_sheet_refresh_test.cpp
     asset_path_test.cpp
     asset_picker_test.cpp
     assets_test_server.h
@@ -193,6 +195,7 @@ add_executable(usdcc_ui_tests
     color_ui_test.cpp
     renderer_settings_test.cpp
     viewport_hud_test.cpp
+    viewport_frames_test.cpp
     viewport_delete_test.cpp
     panel_maximizer_test.cpp
     peers_panel_test.cpp

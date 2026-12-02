@@ -5,6 +5,8 @@
 #include "usdcc/peers/peers.h"
 #include "usdcc/peers/room.h"
 
+#include "usdcc/core/worker.h"
+
 #include <QBuffer>
 #include <QJsonArray>
 #include <QCoreApplication>
@@ -12,7 +14,6 @@
 #include <QHash>
 #include <QImageWriter>
 #include <QLoggingCategory>
-#include <QThreadPool>
 
 #include <cmath>
 #include <optional>
@@ -126,7 +127,7 @@ Broadcast* Broadcast::start(usdcc::peers::Peers* peers, FrameSource* source, con
         connect(nav, &Channel::received, broadcast, &Broadcast::onNav);
     }
     // H.264 (§11.9), only where this machine has an encoder: a page that can decode it asks.
-    if (options.video && VideoEncoder::isAvailable()) {
+    if (options.video && (options.videoEncoder || VideoEncoder::isAvailable())) {
         Channel* video = room->channel(QString::fromLatin1(kVideoChannel), Delivery::Direct);
         video->setOpenToGuests(true);
         broadcast->m_video = video;
@@ -364,40 +365,46 @@ void Broadcast::encode(const QImage& image, int quality, bool jpeg, bool video) 
     const std::shared_ptr<VideoEncoder> encoder = video ? m_encoder : nullptr;
     const bool key = video && videoKeyWanted();
     const qint64 timestampUs = m_clock.nsecsElapsed() / 1000;
-    QPointer<Broadcast> self(this);
-    QThreadPool::globalInstance()->start([self, image, quality, lastHash, lastQuality, maxWidth, sharp, jpeg, encoder,
-                                          key, timestampUs] {
-        Encoded result;
-        if (jpeg) {
-            QElapsedTimer timer;
-            timer.start();
-            result.jpegDone = true;
-            result.quality = quality;
-            result.hash = qHashBits(image.constBits(), static_cast<size_t>(image.sizeInBytes()));
-            // The same picture again, no sharper than it went: nothing to send.
-            result.unchanged = result.hash == lastHash && quality <= lastQuality;
-            result.size = image.size();
-            if (!result.unchanged) {
-                const QImage scaled =
-                    image.width() > maxWidth
-                        ? image.scaledToWidth(maxWidth, sharp ? Qt::SmoothTransformation : Qt::FastTransformation)
-                        : image;
-                result.jpeg = toJpeg(scaled, quality);
-                result.size = scaled.size();
+    // An exception from the JPEG writer or the system's encoder is logged, and encoded() still
+    // runs, so the next picture can try. The encoder may be left half-way through a frame:
+    // video stops (JPEG for everyone), as when it reports a failure.
+    usdcc::core::runOnWorker(
+        this, {.category = "usdcc.broadcast", .what = "Encoding a picture"},
+        [image, quality, lastHash, lastQuality, maxWidth, sharp, jpeg, encoder, key, timestampUs] {
+            Encoded result;
+            if (jpeg) {
+                QElapsedTimer timer;
+                timer.start();
+                result.jpegDone = true;
+                result.quality = quality;
+                result.hash = qHashBits(image.constBits(), static_cast<size_t>(image.sizeInBytes()));
+                // The same picture again, no sharper than it went: nothing to send.
+                result.unchanged = result.hash == lastHash && quality <= lastQuality;
+                result.size = image.size();
+                if (!result.unchanged) {
+                    const QImage scaled =
+                        image.width() > maxWidth
+                            ? image.scaledToWidth(maxWidth, sharp ? Qt::SmoothTransformation : Qt::FastTransformation)
+                            : image;
+                    result.jpeg = toJpeg(scaled, quality);
+                    result.size = scaled.size();
+                }
+                result.ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
             }
-            result.ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
-        }
-        if (encoder) {
-            result.videoDone = true;
-            result.timestampUs = timestampUs;
-            result.frame = encoder->encode(VideoEncoder::fit(image, maxWidth, sharp), timestampUs, key);
-        }
-        QMetaObject::invokeMethod(
-            qApp, [self, result] {
-                if (self) self->encoded(result);
-            },
-            Qt::QueuedConnection);
-    });
+            if (encoder) {
+                result.videoDone = true;
+                result.timestampUs = timestampUs;
+                result.frame = encoder->encode(VideoEncoder::fit(image, maxWidth, sharp), timestampUs, key);
+            }
+            return result;
+        },
+        [this, video = encoder != nullptr](std::optional<Encoded> result) {
+            if (!result) {
+                result.emplace();
+                result->videoDone = video;  // With no frame: the encoder failed
+            }
+            encoded(*result);
+        });
 }
 
 void Broadcast::encoded(const Encoded& result) {
@@ -481,7 +488,9 @@ void Broadcast::onVideo(const usdcc::peers::Message& message) {
     if (type == QLatin1String("want")) {
         if (!m_encoder && !m_videoFailed) {
             QString why;
-            std::unique_ptr<VideoEncoder> encoder = VideoEncoder::create({.bitsPerSecond = m_options.videoBitsPerSecond}, &why);
+            std::unique_ptr<VideoEncoder> encoder =
+                m_options.videoEncoder ? m_options.videoEncoder(&why)
+                                       : VideoEncoder::create({.bitsPerSecond = m_options.videoBitsPerSecond}, &why);
             if (encoder) {
                 m_stats.videoEncoder = encoder->name();
                 qCInfo(lcBroadcast).noquote() << "H.264 with" << encoder->name();

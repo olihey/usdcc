@@ -12,6 +12,9 @@
 
 #include <QObject>
 #include <QPointer>
+
+#include <cstddef>
+#include <optional>
 #include <QString>
 
 namespace usdcc::usd {
@@ -65,6 +68,16 @@ public:
     // samples shows its first.
     static PXR_NS::VtValue currentValue(const PXR_NS::UsdAttribute& attribute,
                                         PXR_NS::UsdTimeCode time = PXR_NS::UsdTimeCode::Default());
+    // What an array's summary shows at `time` (PropertyEditor::setArraySummary()), when
+    // that's cheaper than reading it: between two time samples, where USD would
+    // interpolate every element, the first `count` interpolated the same way, and the size.
+    // Empty when reading the whole array costs no more (a default, a time on a sample).
+    struct ArraySummary {
+        std::size_t size = 0;
+        PXR_NS::VtValue head;  // an array of the first elements; the whole one if it's held
+    };
+    static std::optional<ArraySummary> arraySummary(const PXR_NS::UsdAttribute& attribute, PXR_NS::UsdTimeCode time,
+                                                    std::size_t count);
     // The time values are read at: the stage's (Stage::timeCode()), the default without one.
     PXR_NS::UsdTimeCode time() const;
 

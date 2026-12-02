@@ -29,12 +29,17 @@ struct StageChanges {
     std::vector<PXR_NS::SdfPath> resyncedPaths;
     // Properties (or prims) where only a value or metadata changed.
     std::vector<PXR_NS::SdfPath> changedInfoOnlyPaths;
+    // Those of them where nothing but the value changed: its default, time samples or
+    // spline, no other field (connections, targets, metadata).
+    std::vector<PXR_NS::SdfPath> changedValueOnlyPaths;
 
     // True if the prim at `primPath`, or any of its properties, changed in any way.
     bool affectsPrim(const PXR_NS::SdfPath& primPath) const;
     // True if the prim itself, one of its ancestors, or one of its properties
     // was resynced — i.e. the set of properties to show may be different now.
     bool resyncsPrim(const PXR_NS::SdfPath& primPath) const;
+    // True if `path` is in changedValueOnlyPaths.
+    bool valueOnly(const PXR_NS::SdfPath& path) const;
 };
 
 // Prims that changed path, old then new (docs/OUTLINER_REPARENT.md §3.8).

@@ -661,7 +661,7 @@ void RenderQueueSidePanel::loadPreview(const QString& jobId, int frameIndex) {
     const QPoint which = m_aov->currentData().toPoint();  // (product, AOV); none: the first
     const AovSource source = aovSource(*job, frameIndex, which.x(), which.y());
     // A product's first AOV is its color; the others are data.
-    const bool dataRow = which.y() > 0;
+    const bool dataRow = which.y() > 0;  // not "data": QWidget::data
     const usdcc::core::Latest::Ticket ticket = m_loads.next();
     if (source.file.isEmpty() || !QFileInfo::exists(source.file)) {
         const QString error = tr("Frame %1 isn't written yet").arg(QString::fromStdString(frameText(job->frames[static_cast<size_t>(frameIndex)])));

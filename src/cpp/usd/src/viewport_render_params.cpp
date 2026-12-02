@@ -44,6 +44,13 @@ PXR_NS::UsdImagingGLDrawMode drawModeFor(ShadingMode shading) {
 
 PXR_NS::UsdImagingGLRenderParams viewportRenderParams(const HydraViewportWindow::DisplayOptions& display,
                                                       ShadingMode shading) {
+    PXR_NS::UsdImagingGLRenderParams params = viewportGeometryParams(display, shading);
+    applyColorView(params, display.colorView);
+    return params;
+}
+
+PXR_NS::UsdImagingGLRenderParams viewportGeometryParams(const HydraViewportWindow::DisplayOptions& display,
+                                                        ShadingMode shading) {
     PXR_NS::UsdImagingGLRenderParams params;
     params.frame = PXR_NS::UsdTimeCode::Default();
     params.drawMode = drawModeFor(shading);
@@ -59,7 +66,6 @@ PXR_NS::UsdImagingGLRenderParams viewportRenderParams(const HydraViewportWindow:
     // Clear to nothing: Hydra's composite lays the render over the viewport's own
     // background (its glClear), which is a display color and mustn't go through the view.
     params.clearColor = PXR_NS::GfVec4f(0.0f, 0.0f, 0.0f, 0.0f);
-    applyColorView(params, display.colorView);
     return params;
 }
 
