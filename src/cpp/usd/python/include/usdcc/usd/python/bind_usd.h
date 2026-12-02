@@ -9,13 +9,20 @@ namespace usdcc::usd::python {
 // usdcc.usd's API is the same in a plain python and inside the app
 // (docs/SCRIPTING.md §4.1).
 //
-// No UsdStageRefPtr ever crosses into Python here: doing so through a custom
-// type_caster reaching into pxr_boost::python was tried and confirmed to
-// corrupt unrelated boost::python state. Every stage StageManager opens is in
-// UsdUtilsStageCache::Get() instead, only its integer cache id crosses, and
-// Python gets the real stage through OpenUSD's own bindings:
+// StageManager's stages cross by id: every stage it opens is in
+// UsdUtilsStageCache::Get(), only its integer cache id crosses, and Python
+// gets the real stage through OpenUSD's own bindings:
 //   UsdUtils.StageCache.Get().Find(Usd.StageCache.Id.FromLongInt(id))
-// (usdcc/usd.py does that). Prim paths cross as strings.
+// (usdcc/usd.py does that). Prim paths cross as strings. There is no pybind11
+// type_caster for any pxr type: one for UsdStageRefPtr was tried in M2 and
+// pxr's own argument matching broke afterwards (docs/PLAN.md open question 11).
+//
+// Functions that take any Usd.Stage, not only an open one (validation_check,
+// the primvar_* ones), take a py::object and unwrap it with
+// pxr_boost::python::extract<UsdStagePtr>; bind_assets.cpp makes a
+// pxr_boost::python class of its own. Both are explicit calls into pxr's
+// bindings, not a caster, and tests/python_bindings_test.cpp checks pxr's
+// argument matching still works after them.
 void bindStageManager(pybind11::module_& m);
 // Part of it: usdcc.assets' (bind_assets.cpp).
 void bindAssets(pybind11::module_& m);

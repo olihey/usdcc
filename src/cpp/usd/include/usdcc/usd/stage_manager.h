@@ -87,16 +87,11 @@ public:
     // code (via a pybind11 binding of StageManager) a stable handle it can
     // independently retrieve a fully-functional pxr.Usd.Stage for with
     // UsdUtils.StageCache.Get().Find(Usd.StageCache.Id.FromLongInt(id)) —
-    // using USD's own, already-correct pxr_boost::python bindings for that
-    // lookup. This is deliberate: passing a UsdStageRefPtr/Usd.Stage
-    // directly across the pybind11<->pxr_boost::python boundary (e.g. via a
-    // custom pybind11 type_caster reaching into pxr_boost::python's
-    // extract<>/object()) was tried and confirmed to corrupt unrelated
-    // boost::python state elsewhere in the process (argument-matching for
-    // unrelated types started failing) — USD's boost::python fork lives
-    // under the namespace pxrInternal_v..._pxrReserved__::pxr_boost, i.e.
-    // it's explicitly internal/reserved and not designed for cross-DLL use
-    // by third-party extensions. See docs/PLAN.md open question 11.
+    // using USD's own pxr_boost::python bindings for that lookup. A pybind11
+    // type_caster for UsdStageRefPtr was tried instead in M2, and pxr's
+    // argument matching for unrelated types failed afterwards (docs/PLAN.md
+    // open question 11), so there is none. Python stages that aren't open
+    // here are unwrapped explicitly instead (src/cpp/usd/python/bind_usd.h).
     std::vector<long> stageCacheIds() const;
 
     // Reverse lookup for the above: given a cache Id (e.g. one a Python
