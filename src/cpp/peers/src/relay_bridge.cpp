@@ -273,9 +273,9 @@ void RelayBridge::openMember(quint32 id, const QString& origin) {
         }
         found->waiting.clear();
         if (found->ended) {
-            QWebSocket* socket = found->socket;
+            QWebSocket* endedSocket = found->socket;
             m_members.erase(found);
-            endMember(socket);
+            endMember(endedSocket);
         }
     });
     connect(socket, &QWebSocket::binaryMessageReceived, this, [this, id](const QByteArray& data) { fromRoom(id, data); });

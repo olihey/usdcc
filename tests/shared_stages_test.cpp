@@ -315,9 +315,9 @@ USDCC_TEST(shared_stage_two_instances) {
     CHECK(carl.undo.stack(carlStage)->count() <= 2, "bringing a file in left %d steps on Carl's undo stack",
           carl.undo.stack(carlStage)->count());
     CHECK(QTest::qWaitFor([&] {
-              const auto files = anna.shared->files(annaRoom, info.id);
-              return files && files->find(QStringLiteral("shots/shot.shared/table/table.usda")) &&
-                     files->find(QStringLiteral("shots/shot.shared/brick.png"));
+              const auto annaFiles = anna.shared->files(annaRoom, info.id);
+              return annaFiles && annaFiles->find(QStringLiteral("shots/shot.shared/table/table.usda")) &&
+                     annaFiles->find(QStringLiteral("shots/shot.shared/brick.png"));
           }),
           "the list doesn't have the files that were brought in");
 

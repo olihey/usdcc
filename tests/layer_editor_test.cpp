@@ -971,10 +971,10 @@ USDCC_TEST(layer_editor_properties_dialog) {
         auto pickPrim = [&](const SdfPath& path, bool accept) {
             QTimer::singleShot(0, [&, path, accept]() {
                 auto* picker = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-                auto* tree = picker ? picker->findChild<usdcc::usd::PrimTreeWidget*>() : nullptr;
-                CHECK(picker && picker->objectName() == "defaultPrimPicker" && tree, "the picker opens");
-                if (!picker || !tree) return;
-                tree->selectPath(path);
+                auto* pickerTree = picker ? picker->findChild<usdcc::usd::PrimTreeWidget*>() : nullptr;
+                CHECK(picker && picker->objectName() == "defaultPrimPicker" && pickerTree, "the picker opens");
+                if (!picker || !pickerTree) return;
+                pickerTree->selectPath(path);
                 accept ? picker->accept() : picker->reject();
             });
             if (pick) pick->click();

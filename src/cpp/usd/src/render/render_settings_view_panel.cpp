@@ -471,24 +471,24 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
     connect(m_distribute, &QComboBox::currentIndexChanged, this, [this](int) {
         RenderNetwork* network = RenderNetwork::instance();
         if (m_refreshing || !network) return;
-        PeerDispatch dispatch = network->dispatch();
+        PeerDispatch peerDispatch = network->dispatch();
         const QString choice = m_distribute->currentData().toString();
         // A queue: "queue:<its name>".
         if (choice.startsWith(QStringLiteral("queue:"))) {
-            dispatch.distribute = "queue";
-            dispatch.queue = choice.mid(6).toStdString();
+            peerDispatch.distribute = "queue";
+            peerDispatch.queue = choice.mid(6).toStdString();
         } else {
-            dispatch.distribute = choice.toStdString();
-            dispatch.queue.clear();
+            peerDispatch.distribute = choice.toStdString();
+            peerDispatch.queue.clear();
         }
-        network->setDispatch(dispatch);
+        network->setDispatch(peerDispatch);
     });
     connect(m_delivery, &QComboBox::currentIndexChanged, this, [this](int) {
         RenderNetwork* network = RenderNetwork::instance();
         if (m_refreshing || !network) return;
-        PeerDispatch dispatch = network->dispatch();
-        dispatch.delivery = m_delivery->currentData().toString().toStdString();
-        network->setDispatch(dispatch);
+        PeerDispatch peerDispatch = network->dispatch();
+        peerDispatch.delivery = m_delivery->currentData().toString().toStdString();
+        network->setDispatch(peerDispatch);
     });
     if (RenderNetwork* network = RenderNetwork::instance()) {
         connect(network, &RenderNetwork::nodesChanged, this, [this]() { refreshNodes(); });
@@ -1076,9 +1076,9 @@ void RenderSettingsViewPanel::fillRoomsMenu() {
     all->setChecked(std::all_of(keys.begin(), keys.end(), chosen));
     connect(all, &QAction::triggered, this, []() {
         if (RenderNetwork* n = RenderNetwork::instance()) {
-            PeerDispatch d = n->dispatch();
-            d.rooms.clear();
-            n->setDispatch(d);
+            PeerDispatch peerDispatch = n->dispatch();
+            peerDispatch.rooms.clear();
+            n->setDispatch(peerDispatch);
         }
     });
     menu->addSeparator();
@@ -1094,16 +1094,16 @@ void RenderSettingsViewPanel::fillRoomsMenu() {
         connect(action, &QAction::toggled, this, [key, keys](bool on) {
             RenderNetwork* n = RenderNetwork::instance();
             if (!n) return;
-            PeerDispatch d = n->dispatch();
-            std::vector<std::string> now = d.rooms.empty() ? keys : d.rooms;
+            PeerDispatch peerDispatch = n->dispatch();
+            std::vector<std::string> now = peerDispatch.rooms.empty() ? keys : peerDispatch.rooms;
             now.erase(std::remove(now.begin(), now.end(), key), now.end());
             if (on) now.push_back(key);
             if (now.empty()) return;  // at least one: none would be every room
             const bool every = std::all_of(keys.begin(), keys.end(), [&](const std::string& k) {
                 return std::find(now.begin(), now.end(), k) != now.end();
             });
-            d.rooms = every ? std::vector<std::string>() : now;
-            n->setDispatch(d);
+            peerDispatch.rooms = every ? std::vector<std::string>() : now;
+            n->setDispatch(peerDispatch);
         });
     }
 }

@@ -8,7 +8,7 @@ set(_ufbx "${PROJECT_SOURCE_DIR}/external/ufbx")
 # and none of its own either.
 add_library(usdcc_ufbx OBJECT "${_ufbx}/ufbx.c")
 set_source_files_properties("${_ufbx}/ufbx.c" PROPERTIES LANGUAGE CXX)
-target_compile_options(usdcc_ufbx PRIVATE "$<IF:$<CXX_COMPILER_ID:MSVC>,/w,-w>")
+target_compile_options(usdcc_ufbx PRIVATE "$<IF:$<CXX_COMPILER_ID:MSVC>,/W0,-w>")
 set_target_properties(usdcc_ufbx PROPERTIES POSITION_INDEPENDENT_CODE ON USDCC_NO_WARNINGS ON AUTOMOC OFF)
 usdcc_add_file_format(usdccFbx
     ID org.usdcc.fbx

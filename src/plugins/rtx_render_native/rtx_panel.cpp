@@ -85,7 +85,7 @@ public:
         m_selectionTimer.setInterval(kCameraIntervalMs);
         connect(&m_selectionTimer, &QTimer::timeout, this, [this] { refreshSelection(); });
         m_selectionConnection = m_host.stageManager->selectionChanged.connect(
-            [this](const auto& stage, const auto&) { if (stage == currentStage()) refreshSelection(); });
+            [this](const auto& changedStage, const auto&) { if (changedStage == currentStage()) refreshSelection(); });
         bindSelection();
         m_settings = settings.changed.connect([this](const std::string& key) {
             if (key == "RtxRender/editDelay")
