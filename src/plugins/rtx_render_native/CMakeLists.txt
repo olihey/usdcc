@@ -76,8 +76,9 @@ usdcc_add_plugin(rtx_render_native
         rtx_panel.cpp rtx_panel.h presentation.cpp runtime_identity.cpp runtime_identity.h
         rtx_final.cpp rtx_final.h headless_bridge.cpp headless_bridge.h
         shaders/present.comp shaders/present_comp_spv.h)
-target_include_directories(rtx_render_native PRIVATE
-    "${CMAKE_CURRENT_BINARY_DIR}" "${usdcc_vulkan_headers_SOURCE_DIR}/include" "${usdcc_volk_SOURCE_DIR}" "${CUDAToolkit_INCLUDE_DIRS}")
+target_include_directories(rtx_render_native PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+target_include_directories(rtx_render_native SYSTEM PRIVATE
+    "${usdcc_vulkan_headers_SOURCE_DIR}/include" "${usdcc_volk_SOURCE_DIR}" "${CUDAToolkit_INCLUDE_DIRS}")
 target_compile_definitions(rtx_render_native PRIVATE VK_USE_PLATFORM_WIN32_KHR NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(rtx_render_native PRIVATE ovrtx::ovrtx ovstage::ovstage delayimp)
 target_link_options(rtx_render_native PRIVATE /DELAYLOAD:ovrtx-dynamic.dll /DELAYLOAD:ovstage-dynamic.dll)
@@ -85,7 +86,8 @@ target_link_options(rtx_render_native PRIVATE /DELAYLOAD:ovrtx-dynamic.dll /DELA
 if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/../../../tests/rtx_native_sdk_probe.cpp")
     add_executable(rtx_native_sdk_probe EXCLUDE_FROM_ALL
         "${CMAKE_CURRENT_LIST_DIR}/../../../tests/rtx_native_sdk_probe.cpp" rtx_engine.cpp vulkan_window.cpp runtime_identity.cpp)
-    target_include_directories(rtx_native_sdk_probe PRIVATE "${CMAKE_CURRENT_LIST_DIR}" "${CMAKE_CURRENT_BINARY_DIR}"
+    target_include_directories(rtx_native_sdk_probe PRIVATE "${CMAKE_CURRENT_LIST_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
+    target_include_directories(rtx_native_sdk_probe SYSTEM PRIVATE
         "${usdcc_vulkan_headers_SOURCE_DIR}/include" "${usdcc_volk_SOURCE_DIR}" "${CUDAToolkit_INCLUDE_DIRS}")
     target_compile_definitions(rtx_native_sdk_probe PRIVATE VK_USE_PLATFORM_WIN32_KHR NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(rtx_native_sdk_probe PRIVATE usdcc_core Qt6::Gui ovrtx::ovrtx ovstage::ovstage delayimp)

@@ -37,10 +37,6 @@ const SchemaCatalogEntry* findEntry(const std::vector<SchemaCategory>& catalog, 
     }
     return nullptr;
 }
-
-bool has(const TfTokenVector& tokens, const char* name) {
-    return std::find(tokens.begin(), tokens.end(), TfToken(name)) != tokens.end();
-}
 }  // namespace
 
 USDCC_TEST(applied_schemas_states) {

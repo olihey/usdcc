@@ -636,7 +636,7 @@ USDCC_TEST(timeline_loops_in_a_shortened_range) {
         return wraps;
     };
     // Twice round, however few frames a second a slow machine shows.
-    const auto waitForWraps = [&] { QTest::qWaitFor([&] { return wrapsShown() >= 2; }, 20000); };
+    const auto waitForWraps = [&] { (void)QTest::qWaitFor([&] { return wrapsShown() >= 2; }, 20000); };
     // What was shown since `shown` was last cleared: all of it inside the range, and at
     // least once back at an earlier frame.
     const auto check = [&](const char* what) {

@@ -380,28 +380,28 @@ void PrimvarInfoView::render() {
         para(tr("Working them out..."));
     } else if (m_hasStats) {
         const PrimvarStatistics& stats = m_stats;
-        QString table = QStringLiteral("<table>");
-        table += row(m_flattened ? tr("Elements") : tr("Values"), number(stats.count));
-        if (!m_flattened) table += row(QString(), tr("Of the values, as some indices are outside them"));
+        QString statistics = QStringLiteral("<table>");
+        statistics += row(m_flattened ? tr("Elements") : tr("Values"), number(stats.count));
+        if (!m_flattened) statistics += row(QString(), tr("Of the values, as some indices are outside them"));
         if (!stats.min.empty()) {
             const auto list = [](const std::vector<double>& values) {
                 QStringList parts;
                 for (const double value : values) parts << number(value);
                 return parts.size() == 1 ? parts.front() : QStringLiteral("(%1)").arg(parts.join(QStringLiteral(", ")));
             };
-            table += row(tr("Min"), list(stats.min));
-            table += row(tr("Max"), list(stats.max));
-            table += row(tr("Mean"), list(stats.mean));
+            statistics += row(tr("Min"), list(stats.min));
+            statistics += row(tr("Max"), list(stats.max));
+            statistics += row(tr("Mean"), list(stats.mean));
         }
-        if (stats.nonFinite > 0) table += row(tr("Not finite"), number(stats.nonFinite));
+        if (stats.nonFinite > 0) statistics += row(tr("Not finite"), number(stats.nonFinite));
         if (stats.distinct) {
-            table += row(tr("Distinct"), number(*stats.distinct));
+            statistics += row(tr("Distinct"), number(*stats.distinct));
             QStringList commonest;
             for (const auto& [value, count] : stats.commonest) commonest << tr("%1 (%2)").arg(html(value), number(count));
-            if (!commonest.isEmpty()) table += row(tr("Commonest"), commonest.join(QStringLiteral(", ")));
+            if (!commonest.isEmpty()) statistics += row(tr("Commonest"), commonest.join(QStringLiteral(", ")));
         }
-        table += QStringLiteral("</table>");
-        out += table;
+        statistics += QStringLiteral("</table>");
+        out += statistics;
     }
     m_browser->setHtml(out);
 }

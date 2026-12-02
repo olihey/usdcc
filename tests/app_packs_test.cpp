@@ -76,7 +76,7 @@ struct Releases {
                                              "    z.writestr('" + name + "/usdcc-plugin.json', '{}')\n"
                                              "    z.writestr('" + name + "/data.txt', '" + content + "')\n");
             QFile packed(QString::fromStdU16String(file.u16string()));
-            packed.open(QIODevice::ReadOnly);
+            CHECK(packed.open(QIODevice::ReadOnly), "the test's file opens");
             const QByteArray bytes = packed.readAll();
             entries.append(QJsonObject{{"name", QString::fromStdString(name)},
                                        {"title", QString::fromStdString("The " + name)},
@@ -90,7 +90,7 @@ struct Releases {
         }
         const QJsonObject index{{"schema", 1}, {"usdcc", QString::fromStdString(version)}, {"platform", kPlatform}, {"packs", entries}};
         QFile file(QString::fromStdU16String((top / "feed" / ("usdcc-" + version + "-" + kPlatform + "-packs.json")).u16string()));
-        file.open(QIODevice::WriteOnly);
+        CHECK(file.open(QIODevice::WriteOnly), "the test's file opens");
         file.write(QJsonDocument(index).toJson());
     }
 };
@@ -190,7 +190,7 @@ USDCC_TEST(app_packs_say_why_an_install_failed) {
     // The archive changes after the index was read.
     {
         QFile file(QString::fromStdU16String(releases.archive("26.12.1", "alpha").u16string()));
-        file.open(QIODevice::Append);
+        CHECK(file.open(QIODevice::Append), "the test's file opens");
         file.write("x");
     }
     packs.install(QStringLiteral("alpha"));

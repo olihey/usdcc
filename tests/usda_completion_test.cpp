@@ -128,7 +128,7 @@ USDCC_TEST(usda_completion) {
     offered = offer(QStringLiteral("#usda 1.0\ndef Xform \"W\"\n{\n    rel r = </Wo"), true, &withPaths);
     CHECK(offered.has("/World/Chair") && offered.start == 13, "prim paths after <");
     QTemporaryDir folder;
-    QFile(folder.filePath(QStringLiteral("chair.usda"))).open(QIODevice::WriteOnly);
+    CHECK(QFile(folder.filePath(QStringLiteral("chair.usda"))).open(QIODevice::WriteOnly), "the test's file opens");
     QDir(folder.path()).mkdir(QStringLiteral("props"));
     usda::CompletionSource withFiles;
     withFiles.assetDirectory = folder.path();

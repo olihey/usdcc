@@ -69,7 +69,7 @@ enum LoginColumn { kLoginId, kLoginKind, kLoginUser, kLoginStatus, kLoginUses, k
 // Sets a flag for its scope and puts back what it was: a refresh inside a refresh (a
 // protocol box changing while its row is made) doesn't clear the outer one's.
 struct RefreshGuard {
-    explicit RefreshGuard(bool& flag) : flag(flag), was(flag) { flag = true; }
+    explicit RefreshGuard(bool& target) : flag(target), was(target) { flag = true; }
     ~RefreshGuard() { flag = was; }
     bool& flag;
     bool was;

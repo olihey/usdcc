@@ -1,4 +1,5 @@
 #include "usdcc/usd/mdl_catalog.h"
+#include "usdcc/core/utf8_path.h"
 #include "usdcc/usd/python/bind_usd.h"
 
 #include <pybind11/stl.h>
@@ -67,7 +68,7 @@ void bindStageManager(py::module_& m) {
             rule.mainThread = mainThread;
             const PXR_NS::JsValue json = PXR_NS::JsParseString(parameters);
             if (json.IsObject()) rule.parameters = json.GetJsObject();
-            for (const auto& [name, label] : fixes) rule.fixes.push_back({name, label});
+            for (const auto& [name, fixLabel] : fixes) rule.fixes.push_back({name, fixLabel});
             validation::UserRules::instance().set(std::move(rule));
         },
         py::arg("id"), py::arg("registered"), py::arg("label"), py::arg("doc"), py::arg("keywords"),
@@ -101,7 +102,7 @@ void bindStageManager(py::module_& m) {
             const validation::Profile* profile = wanted.empty() ? &library.current() : library.find(wanted);
             std::optional<validation::Profile> parsed;
             if (!profile) {
-                std::ifstream stream(std::filesystem::u8path(wanted), std::ios::binary);
+                std::ifstream stream(usdcc::core::utf8Path(wanted), std::ios::binary);
                 if (!stream) throw py::value_error("there's no profile " + wanted);
                 std::stringstream text;
                 text << stream.rdbuf();

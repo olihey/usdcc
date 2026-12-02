@@ -139,7 +139,7 @@ USDCC_TEST(create_menu_entries_and_icons) {
     // Opened twice: submenus don't pile up.
     menu.rebuild();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);  // no event loop runs them here
-    CHECK(menu.findChildren<QMenu*>(QString(), Qt::FindDirectChildrenOnly).size() ==
+    CHECK(size_t(menu.findChildren<QMenu*>(QString(), Qt::FindDirectChildrenOnly).size()) ==
               usdcc::usd::PrimCreationCatalog::instance().categories().size() - 1,
           "one set of submenus");
 }

@@ -1061,7 +1061,7 @@ SharedStages::Session* SharedStages::start(Room* room, const SharedStageInfo& in
     }
     registerLiveLayer(usdStage, s->live);
     Session* raw = s.get();
-    s->editTarget = stage->editTargetChanged.connect([this, raw] {
+    s->editTarget = stage->editTargetChanged.connect([raw] {
         if (raw->fixingTarget) return;
         if (raw->stage->editTargetLayer() == raw->live) return;
         raw->fixingTarget = true;

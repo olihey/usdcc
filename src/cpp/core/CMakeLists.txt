@@ -19,6 +19,7 @@ add_library(usdcc_core SHARED
     include/usdcc/core/signal.h
     include/usdcc/core/terminate_log.h
     include/usdcc/core/toast.h
+    include/usdcc/core/utf8_path.h
     include/usdcc/core/version.h
     src/build_features.cpp
     src/console_log_sink.cpp

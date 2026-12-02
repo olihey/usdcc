@@ -445,7 +445,7 @@ USDCC_TEST(material_editor_refreshes_live) {
 // Issue #529 of QtNodes: a view in a tab or a floating dock came back black.
 USDCC_TEST(material_editor_draws_after_tabbing_and_floating) {
     Fixture f;
-    auto* other = new ads::CDockWidget("Other");
+    auto* other = new ads::CDockWidget(f.docks, "Other");
     other->setObjectName("other");
     other->setWidget(new QWidget);
     f.docks->addDockWidgetTabToArea(other, f.area);

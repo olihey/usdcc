@@ -249,12 +249,12 @@ std::shared_ptr<Snapshot> makeSnapshot(const usdcc::usd::StageRefPtr& source, co
 QString mdlUserPathFor(const std::vector<std::string>& folders, const QString& current) {
     // One folder written two ways (/a/mdl and \a\mdl; on Windows "C:" and "c:") is listed once.
 #ifdef Q_OS_WIN
-    constexpr Qt::CaseSensitivity sensitivity = Qt::CaseInsensitive;
+    static constexpr Qt::CaseSensitivity sensitivity = Qt::CaseInsensitive;
 #else
-    constexpr Qt::CaseSensitivity sensitivity = Qt::CaseSensitive;
+    static constexpr Qt::CaseSensitivity sensitivity = Qt::CaseSensitive;
 #endif
     QStringList paths;
-    const auto add = [&paths, sensitivity](const QString& folder) {
+    const auto add = [&paths](const QString& folder) {
         const QString path = QDir::toNativeSeparators(folder);
         if (!paths.contains(path, sensitivity)) paths << path;
     };

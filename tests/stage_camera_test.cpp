@@ -378,7 +378,7 @@ USDCC_TEST(viewport_gate_math) {
     CHECK(same(tall.width, 400) && same(tall.height, 225) && same(tall.y, (900 - 225) / 2.0), "a tall one: as wide");
     CHECK((gateRect(640, 480, std::nullopt) == ViewRect{0, 0, 640, 480}), "Fill Viewport: the window");
     const ViewRect safe = safeRect(ViewRect{0, 0, 200, 100}, 90.0);
-    CHECK(same(safe.x, 10) && same(safe.y, 5) && same(safe.width, 180) && same(safe.height, 90), "90% safe");
+    CHECK(same(safe.x, 10) && same(safe.y, 5) && same(safe.width, 180) && same(safe.height, 90), "90%% safe");
     const ViewRect guide = aspectRect(ViewRect{0, 0, 1920, 1080}, 2.39);
     CHECK(same(guide.width, 1920) && same(guide.height, 1920 / 2.39) && same(guide.x, 0), "a 2.39 guide in 16:9");
 
@@ -399,8 +399,8 @@ USDCC_TEST(viewport_gate_math) {
 
 // Render scale (docs/VIEWPORT_CAMERA.md §5): the size Hydra renders at.
 USDCC_TEST(viewport_render_scale_size) {
-    CHECK(scaledBufferSize(1920, 1080, 100) == std::make_pair(1920, 1080), "100 %: as it is");
-    CHECK(scaledBufferSize(1920, 1080, 50) == std::make_pair(960, 540), "50 %: half each way");
-    CHECK(scaledBufferSize(1001, 333, 25) == std::make_pair(250, 83), "25 %, rounded");
+    CHECK(scaledBufferSize(1920, 1080, 100) == std::make_pair(1920, 1080), "100 %%: as it is");
+    CHECK(scaledBufferSize(1920, 1080, 50) == std::make_pair(960, 540), "50 %%: half each way");
+    CHECK(scaledBufferSize(1001, 333, 25) == std::make_pair(250, 83), "25 %%, rounded");
     CHECK(scaledBufferSize(2, 2, 25) == std::make_pair(1, 1), "never less than a pixel");
 }

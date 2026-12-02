@@ -116,7 +116,9 @@ add_library(usdcc_usd SHARED
     src/xform_math.cpp
     src/xform_stack.cpp
 )
-target_include_directories(usdcc_usd PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include" ${PXR_INCLUDE_DIRS})
+target_include_directories(usdcc_usd PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+# SYSTEM: OpenUSD's headers don't report usdcc's warnings (cmake/modules/UsdccWarnings.cmake).
+target_include_directories(usdcc_usd SYSTEM PUBLIC ${PXR_INCLUDE_DIRS})
 # Deliberately no Qt here: StageManager (this target's only class) is
 # non-UI logic and stays Qt-free — see docs/PLAN.md's "Qt only in UI
 # classes" rule and stage_manager.h's own comment. usdcc_usd_ui below is
@@ -135,7 +137,7 @@ find_path(USDCC_OCIO_INCLUDE_DIR OpenColorIO/OpenColorIO.h HINTS "${USD_INSTALL}
 if(USDCC_OCIO_LIBRARY AND USDCC_OCIO_INCLUDE_DIR)
     message(STATUS "OpenColorIO for color management: ${USDCC_OCIO_LIBRARY}")
     target_link_libraries(usdcc_usd PRIVATE "${USDCC_OCIO_LIBRARY}")
-    target_include_directories(usdcc_usd PRIVATE "${USDCC_OCIO_INCLUDE_DIR}")
+    target_include_directories(usdcc_usd SYSTEM PRIVATE "${USDCC_OCIO_INCLUDE_DIR}")
     target_compile_definitions(usdcc_usd PRIVATE USDCC_HAS_OCIO)
 else()
     message(STATUS "OpenColorIO for color management: none in the OpenUSD install; viewports show sRGB")
@@ -150,7 +152,7 @@ if(USDCC_OPENEXR_LIBRARY AND USDCC_IEX_LIBRARY AND USDCC_IMATH_LIBRARY AND USDCC
     message(STATUS "OpenEXR for linear EXR images: ${USDCC_OPENEXR_LIBRARY}")
     target_link_libraries(usdcc_usd PRIVATE "${USDCC_OPENEXR_LIBRARY}" "${USDCC_IEX_LIBRARY}" "${USDCC_IMATH_LIBRARY}")
     # Its headers include <ImathBox.h> and friends without the folder.
-    target_include_directories(usdcc_usd PRIVATE "${USDCC_OPENEXR_INCLUDE_DIR}" "${USDCC_OPENEXR_INCLUDE_DIR}/Imath"
+    target_include_directories(usdcc_usd SYSTEM PRIVATE "${USDCC_OPENEXR_INCLUDE_DIR}" "${USDCC_OPENEXR_INCLUDE_DIR}/Imath"
                                                  "${USDCC_OPENEXR_INCLUDE_DIR}/OpenEXR")
     # DLL builds, as OpenEXR's and Imath's own CMake targets say.
     target_compile_definitions(usdcc_usd PRIVATE USDCC_HAS_OPENEXR $<$<PLATFORM_ID:Windows>:OPENEXR_DLL> $<$<PLATFORM_ID:Windows>:IMATH_DLL>)

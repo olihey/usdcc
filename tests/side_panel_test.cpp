@@ -44,11 +44,13 @@ bool inViewMenu(MainWindow& window, const SidePanel* panel) {
 
 // Two view panels' worth of layout, side by side, and panels added like the app's.
 struct Panels {
-    ads::CDockWidget* left = new ads::CDockWidget(QStringLiteral("Left"));
-    ads::CDockWidget* right = new ads::CDockWidget(QStringLiteral("Right"));
+    ads::CDockWidget* left;
+    ads::CDockWidget* right;
     SidePanel* notes = new SidePanel(QStringLiteral("Notes"));
     SidePanel* scripts = new SidePanel(QStringLiteral("Scripts"));
-    explicit Panels(MainWindow& window) {
+    explicit Panels(MainWindow& window)
+        : left(new ads::CDockWidget(window.dockManager(), QStringLiteral("Left"))),
+          right(new ads::CDockWidget(window.dockManager(), QStringLiteral("Right"))) {
         left->setWidget(new QTextEdit);
         right->setWidget(new QTextEdit);
         auto* area = window.dockManager()->addDockWidget(ads::CenterDockWidgetArea, left);

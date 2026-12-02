@@ -753,7 +753,7 @@ void ValidationViewPanel::populateOptionsMenu(QMenu* menu) {
     const std::pair<GroupBy, QString> kinds[] = {
         {GroupBy::Rule, tr("Rule")}, {GroupBy::Prim, tr("Prim")}, {GroupBy::Severity, tr("Severity")}, {GroupBy::Layer, tr("Layer")}};
     for (const auto& [kind, name] : kinds) {
-        QAction* action = group->addAction(name, this, [this, kind = kind]() { setGroupBy(kind); });
+        QAction* action = group->addAction(name, this, [this, groupBy = kind]() { setGroupBy(groupBy); });
         action->setCheckable(true);
         action->setChecked(m_model->groupBy() == kind);
         groups->addAction(action);
@@ -1001,7 +1001,7 @@ void ValidationViewPanel::showMenu(const QPoint& pos) {
         if (!fixes.empty()) menu.addSeparator();
         for (const auto& [name, entry] : fixes) {
             const QString text = entry.second > 1 ? tr("Fix: %1 (%2)").arg(qs(entry.first)).arg(entry.second) : tr("Fix: %1").arg(qs(entry.first));
-            menu.addAction(text, this, [this, fixable, name = name]() { fix(fixable, name); });
+            menu.addAction(text, this, [this, fixable, fixName = name]() { fix(fixable, fixName); });
         }
     }
     const auto onPrim = [](const Finding& each) { return !each.prim().IsEmpty() && each.name != "RuleFailed"; };

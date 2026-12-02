@@ -221,7 +221,7 @@ std::vector<std::string> Profile::missing(const std::vector<Rule>& known) const 
     std::vector<std::string> result;
     for (const auto& [key, settings] : rules) {
         if (key == "*" || key.rfind("keyword:", 0) == 0 || key.rfind("group:", 0) == 0) continue;
-        if (std::none_of(known.begin(), known.end(), [&key = key](const Rule& rule) { return rule.name == key; })) {
+        if (std::none_of(known.begin(), known.end(), [&ruleName = key](const Rule& rule) { return rule.name == ruleName; })) {
             result.push_back(key);
         }
     }

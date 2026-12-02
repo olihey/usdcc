@@ -1082,7 +1082,6 @@ void PeersController::watchTransfer(Transfer* transfer, const QString& hash) {
 
 void PeersController::onImageLine(Room* room, const ChatLine& line) {
     const ChatImage& image = *line.image;  // NOLINT(bugprone-unchecked-optional-access): every caller passes an image line
-    const bool mine = line.from.id == room->me().id;
     TransferInbox* inbox = m_imageInboxes.value(room);
     const auto note = [&](const QString& hash, const QString& name, qint64 bytes) {
         if (hash.isEmpty() || m_images.value(hash).state == ImageFile::State::Done) {

@@ -517,11 +517,6 @@ std::vector<SchemaIssue> checkSchemaLibrary(const SchemaLibraryDef& library, con
         const UsdSchemaRegistry::SchemaInfo* info = UsdSchemaRegistry::FindSchemaInfo(TfToken(name));
         return name == "Typed" || (info && (info->kind == UsdSchemaKind::ConcreteTyped || info->kind == UsdSchemaKind::AbstractTyped));
     };
-    auto knownConcrete = [&](const std::string& name) {
-        if (const auto it = local.find(name); it != local.end()) return it->second->kind == SchemaInfo::Kind::ConcreteTyped;
-        const UsdSchemaRegistry::SchemaInfo* info = UsdSchemaRegistry::FindSchemaInfo(TfToken(name));
-        return info && info->kind == UsdSchemaKind::ConcreteTyped;
-    };
     auto knownAPI = [&](const std::string& name) {
         const std::string schema = name.substr(0, name.find(':'));
         if (const auto it = local.find(schema); it != local.end()) return isLibraryAPI(it->second->kind);

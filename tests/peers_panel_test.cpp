@@ -342,7 +342,7 @@ USDCC_TEST(peers_host_closing_its_room_has_no_toast) {
     // Ben's through a QPointer, which a plain pointer would read after it was freed.
     QPointer<Room> benRoom = joined;
     room->close(QStringLiteral("The broadcast ended"));
-    QTest::qWaitFor([&] { return !benRoom || benRoom->state() == Room::State::Closed; }, 5000);
+    (void)QTest::qWaitFor([&] { return !benRoom || benRoom->state() == Room::State::Closed; }, 5000);
     QTest::qWait(100);
     auto titles = [](usdcc::ui::MainWindow& window) {
         QStringList list;
@@ -667,7 +667,7 @@ USDCC_TEST(peers_shared_images_ask_first) {
         CHECK(anna->shareImage(request, &why), "Anna couldn't share: %s", qPrintable(why));
         // Ben's line for it, by its caption.
         QString preview;
-        QTest::qWaitFor([&] {
+        (void)QTest::qWaitFor([&] {
             for (const PeersController::ChatLine& line : ben->chat(benRoom)) {
                 if (line.image && line.text == caption) {
                     preview = line.image->preview;
@@ -719,7 +719,7 @@ USDCC_TEST(peers_shared_images_ask_first) {
     const QString fake = files.filePath("evil.0001.png");
     {
         QFile file(fake);
-        file.open(QIODevice::WriteOnly);
+        CHECK(file.open(QIODevice::WriteOnly), "the test's file opens");
         file.write("MZ this is not a picture");
     }
     const QString third = share("Totally a picture", fake);

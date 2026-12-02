@@ -412,12 +412,12 @@ void ValidationProfileDialog::showRule(const Rule& rule) {
     for (const auto& [key, fallback] : rule.parameters) {
         const auto given = settings.parameters.find(key);
         QWidget* field = editor(given == settings.parameters.end() ? fallback : given->second,
-                                [this, name, key = key, fallback = fallback, settle](JsValue value) {
+                                [this, name, parameter = key, byDefault = fallback, settle](JsValue value) {
                                     JsObject& own = m_profile.rules[name].parameters;
-                                    if (JsWriteToString(value) == JsWriteToString(fallback)) {
-                                        own.erase(key);
+                                    if (JsWriteToString(value) == JsWriteToString(byDefault)) {
+                                        own.erase(parameter);
                                     } else {
-                                        own[key] = std::move(value);
+                                        own[parameter] = std::move(value);
                                     }
                                     settle();
                                 });

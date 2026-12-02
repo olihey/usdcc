@@ -130,7 +130,7 @@ protected:
     // instead perform their initial setup directly from currentStage() at
     // the end of their own constructor (see e.g. ViewportViewPanel), then
     // rely on this override for every later change.
-    virtual void onStageChanged(const usdcc::usd::StageRefPtr& stage) {}
+    virtual void onStageChanged(const usdcc::usd::StageRefPtr& /*stage*/) {}
 
     // Whether this panel, while it has no stage, switches to the next stage
     // opened. True by default; a panel type whose owner picks which panel gets

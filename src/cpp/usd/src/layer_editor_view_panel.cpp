@@ -787,9 +787,9 @@ bool LayerEditorViewPanel::flattenToFile(const std::string& identifier, const QS
         AssetPickerOptions options;
         options.title = tr("Flatten %1 to File").arg(qs(entry->displayName));
         options.filters = {tr("USD Layers (*.usda *.usd *.usdc)")};
-        const std::string identifier = entry->layer ? entry->layer->GetIdentifier() : std::string();
-        options.start = !identifier.empty() && !isLocalAssetPath(identifier)
-                            ? QString::fromStdString(identifier).section(QLatin1Char('/'), 0, -2) + QLatin1Char('/') +
+        const std::string layerIdentifier = entry->layer ? entry->layer->GetIdentifier() : std::string();
+        options.start = !layerIdentifier.empty() && !isLocalAssetPath(layerIdentifier)
+                            ? QString::fromStdString(layerIdentifier).section(QLatin1Char('/'), 0, -2) + QLatin1Char('/') +
                                   name + QStringLiteral("_flat.usda")
                             : QDir(dir).filePath(name + QStringLiteral("_flat.usda"));
         options.context = currentStage()->usdStage()->GetPathResolverContext();

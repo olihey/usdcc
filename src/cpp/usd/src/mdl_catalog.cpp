@@ -1,5 +1,6 @@
 #include "usdcc/usd/mdl_catalog.h"
 
+#include "usdcc/core/utf8_path.h"
 #include "usdcc/usd/shader_node_catalog.h"
 
 #include <pxr/base/tf/getenv.h>
@@ -28,8 +29,6 @@ namespace usdcc::usd {
 namespace fs = std::filesystem;
 
 namespace {
-// A UTF-8 path, without std::filesystem::u8path, which C++20 deprecates.
-std::filesystem::path utf8Path(const std::string& text) { return std::filesystem::path(std::u8string(text.begin(), text.end())); }
 // Changes when what's generated does, so old caches are written again.
 constexpr int kGeneratorVersion = 3;
 
@@ -45,14 +44,14 @@ std::string pathText(const fs::path& path) {
 
 bool isFile(const std::string& path) {
     std::error_code error;
-    return !path.empty() && fs::is_regular_file(utf8Path(path), error);
+    return !path.empty() && fs::is_regular_file(core::utf8Path(path), error);
 }
 
-std::string normalized(const std::string& path) { return path.empty() ? path : pathText(utf8Path(path).lexically_normal()); }
+std::string normalized(const std::string& path) { return path.empty() ? path : pathText(core::utf8Path(path).lexically_normal()); }
 
 long long modifiedTime(const std::string& file) {
     std::error_code error;
-    return static_cast<long long>(fs::last_write_time(utf8Path(file), error).time_since_epoch().count());
+    return static_cast<long long>(fs::last_write_time(core::utf8Path(file), error).time_since_epoch().count());
 }
 
 bool isRelativeToLayer(const std::string& asset) { return TfStringStartsWith(asset, "./") || TfStringStartsWith(asset, "../"); }
@@ -142,7 +141,7 @@ std::map<std::string, std::string> MdlCatalog::modules() const {
     std::map<std::string, std::string> found;
     for (const std::string& root : searchPaths()) {
         std::error_code error;
-        const fs::path folder = utf8Path(root);
+        const fs::path folder = core::utf8Path(root);
         if (!fs::is_directory(folder, error)) continue;
         for (fs::recursive_directory_iterator it(folder, fs::directory_options::skip_permission_denied, error), end; it != end;
              it.increment(error)) {
@@ -159,7 +158,7 @@ std::map<std::string, std::string> MdlCatalog::modules() const {
 std::string MdlCatalog::findModuleIn(const std::string& qualifiedName, const std::vector<std::string>& roots) {
     const std::string relative = TfStringReplace(withoutLeadingColons(qualifiedName), "::", "/") + ".mdl";
     for (const std::string& root : roots) {
-        const std::string file = normalized(pathText(utf8Path(root) / utf8Path(relative)));
+        const std::string file = normalized(pathText(core::utf8Path(root) / core::utf8Path(relative)));
         if (isFile(file)) return file;
     }
     return std::string();
@@ -192,7 +191,7 @@ const MdlCatalog::Entry* MdlCatalog::entryLocked(const std::string& qualifiedNam
     // are looked for there too.
     const std::vector<std::string> roots = m_searchPaths;
     const bool inSearchPaths = findModuleIn(qualifiedName, roots) == file;
-    const std::string ownRoot = inSearchPaths ? std::string() : pathText(utf8Path(file).parent_path());
+    const std::string ownRoot = inSearchPaths ? std::string() : pathText(core::utf8Path(file).parent_path());
     const MdlModuleResolver resolve = [this, ownRoot](const std::string& other) -> const MdlModule* {
         std::string found = findModule(other);
         if (found.empty() && !ownRoot.empty()) found = findModuleIn(other, {ownRoot});
@@ -223,8 +222,8 @@ std::string MdlCatalog::cacheFileFor(const Entry& entry) const {
     const std::string& file = entry.module->file;
     const std::size_t key = std::hash<std::string>()(file + "|" + std::to_string(entry.time) + "|" + entry.identifierModule + "|" +
                                                      std::to_string(kGeneratorVersion));
-    const std::string stem = pathText(utf8Path(file).stem());
-    return pathText(utf8Path(cacheFolder()) / (stem + "-" + TfStringPrintf("%016zx", key) + ".usda"));
+    const std::string stem = pathText(core::utf8Path(file).stem());
+    return pathText(core::utf8Path(cacheFolder()) / (stem + "-" + TfStringPrintf("%016zx", key) + ".usda"));
 }
 
 std::string MdlCatalog::writeDefinitions(const Entry& entry) {
@@ -232,13 +231,13 @@ std::string MdlCatalog::writeDefinitions(const Entry& entry) {
     const std::string out = cacheFileFor(entry);
     if (isFile(out)) return out;
     std::error_code error;
-    fs::create_directories(utf8Path(out).parent_path(), error);
+    fs::create_directories(core::utf8Path(out).parent_path(), error);
 
     SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
     layer->SetDocumentation("MDL definitions of " + module.qualifiedName + " from " + module.file +
                             ", for the Material Editor (usdcc's MDL parser, docs/MATERIAL_EDITOR.md §3.5).");
     const TfToken sdrMetadata("sdrMetadata");
-    const std::string sourceAsset = "./" + pathText(utf8Path(out).filename());
+    const std::string sourceAsset = "./" + pathText(core::utf8Path(out).filename());
     const std::string role = withoutLeadingColons(module.qualifiedName);
     std::set<std::string> names;
     for (const MdlDefinition& definition : module.definitions) {
@@ -288,9 +287,9 @@ std::string MdlCatalog::writeDefinitions(const Entry& entry) {
     // Written beside, then moved, so a reader never sees half a file.
     const std::string partial = out + ".partial.usda";
     if (!layer->Export(partial)) return std::string();
-    fs::rename(utf8Path(partial), utf8Path(out), error);
+    fs::rename(core::utf8Path(partial), core::utf8Path(out), error);
     if (error) {
-        fs::remove(utf8Path(partial), error);
+        fs::remove(core::utf8Path(partial), error);
         return isFile(out) ? out : std::string();
     }
     return out;
@@ -370,14 +369,14 @@ MdlCatalog::Located MdlCatalog::locate(const UsdShadeShader& shader) const {
     TfToken subIdentifier;
     shader.GetSourceAssetSubIdentifier(&subIdentifier, mdlToken());
     located.subIdentifier = subIdentifier.GetString();
-    if (located.subIdentifier.empty() && !located.asset.empty()) located.subIdentifier = pathText(utf8Path(located.asset).stem());
+    if (located.subIdentifier.empty() && !located.asset.empty()) located.subIdentifier = pathText(core::utf8Path(located.asset).stem());
     return located;
 }
 
 std::string MdlCatalog::findInSearchPaths(const std::string& asset) const {
-    if (asset.empty() || isRelativeToLayer(asset) || utf8Path(asset).is_absolute()) return std::string();
+    if (asset.empty() || isRelativeToLayer(asset) || core::utf8Path(asset).is_absolute()) return std::string();
     for (const std::string& root : searchPaths()) {
-        const std::string file = normalized(pathText(utf8Path(root) / utf8Path(asset)));
+        const std::string file = normalized(pathText(core::utf8Path(root) / core::utf8Path(asset)));
         if (isFile(file)) return file;
     }
     return std::string();
@@ -386,7 +385,7 @@ std::string MdlCatalog::findInSearchPaths(const std::string& asset) const {
 void MdlCatalog::findFile(Located& located) const {
     // "./x.mdl" and "../x.mdl" are the layer's, as USD resolves them; a bare "x.mdl" or
     // "a/b.mdl" a search folder's first, as a renderer looks, and only then beside the layer.
-    const bool absolute = utf8Path(located.asset).is_absolute();
+    const bool absolute = core::utf8Path(located.asset).is_absolute();
     if (const std::string file = findInSearchPaths(located.asset); !file.empty()) {
         located.file = file;
         for (const std::string& root : searchPaths()) {
@@ -402,7 +401,7 @@ void MdlCatalog::findFile(Located& located) const {
         located.qualifiedName = mdlModuleNameFor(located.file, root);
         if (!located.qualifiedName.empty()) return;
     }
-    located.qualifiedName = "::" + pathText(utf8Path(file).stem());
+    located.qualifiedName = "::" + pathText(core::utf8Path(file).stem());
 }
 
 SdrShaderNodeConstPtr MdlCatalog::definitionFor(const UsdShadeShader& shader) {
@@ -466,7 +465,7 @@ MdlAnchoring anchorMdlModules(const SdfLayerHandle& layer) {
         const SdfAttributeSpecHandle attribute = layer->GetAttributeAtPath(path);
         if (!attribute || !attribute->HasDefaultValue() || !attribute->GetDefaultValue().IsHolding<SdfAssetPath>()) continue;
         const std::string asset = attribute->GetDefaultValue().UncheckedGet<SdfAssetPath>().GetAssetPath();
-        if (asset.empty() || isRelativeToLayer(asset) || utf8Path(asset).is_absolute()) continue;
+        if (asset.empty() || isRelativeToLayer(asset) || core::utf8Path(asset).is_absolute()) continue;
         const std::string file = MdlCatalog::instance().findInSearchPaths(asset);
         if (file.empty()) {
             if (missing.insert(asset).second) result.missing.push_back(asset);
@@ -484,9 +483,9 @@ VtValue mdlAuthoredValue(const SdrShaderNode& definition, const VtValue& value, 
     if (!isRelativeToLayer(path)) return value;
     const auto file = definition.GetMetadata().find(TfToken("mdlFile"));
     if (file == definition.GetMetadata().end()) return value;
-    const fs::path absolute = (utf8Path(file->second).parent_path() / utf8Path(path)).lexically_normal();
+    const fs::path absolute = (core::utf8Path(file->second).parent_path() / core::utf8Path(path)).lexically_normal();
     if (layerFolder.empty()) return VtValue(SdfAssetPath(pathText(absolute)));
-    const fs::path relative = absolute.lexically_relative(utf8Path(layerFolder));
+    const fs::path relative = absolute.lexically_relative(core::utf8Path(layerFolder));
     if (relative.empty()) return VtValue(SdfAssetPath(pathText(absolute)));
     const std::string text = pathText(relative);
     return VtValue(SdfAssetPath(TfStringStartsWith(text, "..") ? text : "./" + text));

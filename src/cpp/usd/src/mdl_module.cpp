@@ -1,5 +1,6 @@
 #include "usdcc/usd/mdl_module.h"
 
+#include "usdcc/core/utf8_path.h"
 #include <pxr/base/gf/matrix3d.h>
 #include <pxr/base/gf/matrix4d.h>
 #include <pxr/base/gf/vec2f.h>
@@ -25,8 +26,6 @@ PXR_NAMESPACE_USING_DIRECTIVE
 namespace usdcc::usd {
 
 namespace {
-// A UTF-8 path, without std::filesystem::u8path, which C++20 deprecates.
-std::filesystem::path utf8Path(const std::string& text) { return std::filesystem::path(std::u8string(text.begin(), text.end())); }
 
 // ---- Tokens -----------------------------------------------------------------------------
 
@@ -482,8 +481,8 @@ private:
                 } else {
                     // Another of its values: "b = a".
                     const std::string other = joined(m_t, part.first + 2, valueEnd);
-                    for (const auto& [known, number] : value.values) {
-                        if (known == other) next = number;
+                    for (const auto& [known, knownNumber] : value.values) {
+                        if (known == other) next = knownNumber;
                     }
                 }
             }
@@ -781,7 +780,7 @@ MdlModule parseMdlSource(const std::string& source, const std::string& qualified
 }
 
 MdlModule parseMdlModule(const std::string& file, const std::string& qualifiedName, const MdlModuleResolver& resolve) {
-    std::ifstream in(utf8Path(file), std::ios::binary);
+    std::ifstream in(core::utf8Path(file), std::ios::binary);
     if (!in) {
         MdlModule module;
         module.qualifiedName = qualifiedName;

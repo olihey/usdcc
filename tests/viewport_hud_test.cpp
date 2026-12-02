@@ -154,8 +154,8 @@ USDCC_TEST(viewport_hud_ui_scale) {
     const QFont bigFont = hudFont(font, 2.0);
     const HudLayout big = buildViewportHud(input, bigFont);
 
-    CHECK(hudFont(font, 1.0) == font, "100%: the font as it is");
-    CHECK(QFontMetricsF(bigFont).height() > 1.8 * QFontMetricsF(font).height(), "200%: a font twice as tall (%.1f, %.1f)",
+    CHECK(hudFont(font, 1.0) == font, "100%%: the font as it is");
+    CHECK(QFontMetricsF(bigFont).height() > 1.8 * QFontMetricsF(font).height(), "200%%: a font twice as tall (%.1f, %.1f)",
           QFontMetricsF(bigFont).height(), QFontMetricsF(font).height());
     QFont pixelFont = font;
     pixelFont.setPixelSize(11);
@@ -179,7 +179,7 @@ USDCC_TEST(viewport_hud_ui_scale) {
     const QPointF beside = end.end + QPointF(kHudAxisEndRadius + 6.0, 0.0);
     CHECK(hudItemAt(big, beside) == end.item, "an axis end's hit area, scaled");
     const HudAxisEnd& normalEnd = normal.axes.back();
-    CHECK(hudItemAt(normal, normalEnd.end + QPointF(kHudAxisEndRadius + 6.0, 0.0)) != normalEnd.item, "but not at 100%");
+    CHECK(hudItemAt(normal, normalEnd.end + QPointF(kHudAxisEndRadius + 6.0, 0.0)) != normalEnd.item, "but not at 100%%");
     snapshot(big, QStringLiteral("hud_200"));
 }
 

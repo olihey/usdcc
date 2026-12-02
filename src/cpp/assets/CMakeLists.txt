@@ -40,7 +40,9 @@ add_library(usdcc_assets SHARED
     src/transport.cpp
     src/uri.cpp
 )
-target_include_directories(usdcc_assets PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include" ${PXR_INCLUDE_DIRS})
+target_include_directories(usdcc_assets PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+# SYSTEM: OpenUSD's headers don't report usdcc's warnings (cmake/modules/UsdccWarnings.cmake).
+target_include_directories(usdcc_assets SYSTEM PUBLIC ${PXR_INCLUDE_DIRS})
 # Only the OpenUSD libraries it uses, not ${PXR_LIBRARIES}: a tool that loads a
 # protocol plugin shouldn't have Hydra pulled in with it.
 target_link_libraries(usdcc_assets PUBLIC ar plug js vt tf arch)

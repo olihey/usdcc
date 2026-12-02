@@ -5,6 +5,7 @@
 #include "test_harness.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/utf8_path.h"
 #include "usdcc/scripting/app_module.h"
 #include "usdcc/scripting/plugin_manager.h"
 #include "usdcc/scripting/plugin_manager_side_panel.h"
@@ -718,7 +719,7 @@ USDCC_TEST(plugin_example) {
     // The V-Ray plugin is among them: no plugininfo run for its shader nodes.
     run("import os\nos.environ['USDCC_VRAY_SHADER_NODES'] = '0'");
     PluginManager::Options options;
-    options.folders = {std::filesystem::u8path(USDCC_EXAMPLE_PLUGINS)};
+    options.folders = {usdcc::core::utf8Path(USDCC_EXAMPLE_PLUGINS)};
     PluginManager manager(options);
     manager.scan();
 

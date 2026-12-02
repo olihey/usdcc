@@ -5,6 +5,7 @@
 #include <pybind11/stl.h>
 #endif
 
+#include "usdcc/core/utf8_path.h"
 #include "usdcc/scripting/plugin_manager.h"
 
 #include "usdcc/assets/studio_config.h"
@@ -296,7 +297,7 @@ std::filesystem::path nativeLibraryPath(const PluginManifest& manifest) {
 #else
     const char* extension = ".so";
 #endif
-    return manifest.folder / "bin" / USDCC_BUILT_FOR_PLATFORM / std::filesystem::u8path(manifest.nativeLibrary + extension);
+    return manifest.folder / "bin" / USDCC_BUILT_FOR_PLATFORM / usdcc::core::utf8Path(manifest.nativeLibrary + extension);
 }
 
 // A library and what it exports. Its own DLLs are found next to it. Never unloaded.
@@ -656,7 +657,7 @@ void PluginManager::registerUsdFolders() {
     for (const PluginInfo& plugin : m_plugins) {
         if (plugin.state != PluginState::Ready) continue;
         for (const std::string& folder : plugin.manifest.usdFolders) {
-            const std::filesystem::path path = plugin.manifest.folder / std::filesystem::u8path(folder);
+            const std::filesystem::path path = plugin.manifest.folder / usdcc::core::utf8Path(folder);
             std::error_code error;
             if (std::filesystem::exists(path, error)) {
                 folders.push_back(toUtf8(path));
@@ -672,8 +673,8 @@ void PluginManager::registerUsdFolders() {
     // Each USD plugin to the plugin whose folder it's in, for the Plugins panel.
     for (const PXR_NS::PlugPluginPtr& plug : registered) {
         if (!plug) continue;
-        const std::string library = comparablePath(std::filesystem::u8path(plug->GetPath()));
-        const std::string resources = comparablePath(std::filesystem::u8path(plug->GetResourcePath()));
+        const std::string library = comparablePath(usdcc::core::utf8Path(plug->GetPath()));
+        const std::string resources = comparablePath(usdcc::core::utf8Path(plug->GetResourcePath()));
         for (PluginInfo& plugin : m_plugins) {
             if (plugin.state != PluginState::Ready || plugin.manifest.usdFolders.empty()) continue;
             const std::string folder = comparablePath(plugin.manifest.folder);
@@ -765,7 +766,8 @@ void PluginManager::activate(PythonRuntime& python) {
     }
 }
 
-void PluginManager::checkPythonModules(const std::vector<PluginInfo*>& plugins, PythonRuntime& python) {
+// `python` isn't used, but has to be running: the check imports usdcc._plugins.
+void PluginManager::checkPythonModules(const std::vector<PluginInfo*>& plugins, [[maybe_unused]] PythonRuntime& python) {
 #if USDCC_HAS_PYTHON
     namespace py = pybind11;
     const EnvironmentRecord record = m_environment ? m_environment->record() : EnvironmentRecord();
@@ -815,7 +817,6 @@ void PluginManager::checkPythonModules(const std::vector<PluginInfo*>& plugins, 
     }
 #else
     (void)plugins;
-    (void)python;
 #endif
 }
 

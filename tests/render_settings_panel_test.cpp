@@ -116,7 +116,7 @@ USDCC_TEST(render_settings_panel) {
     int value = 0;
     CHECK(attr && attr.Get(&value) && value == 3, "written as embree:ty:maxBounces");
     // The panel refreshes on a timer.
-    QTest::qWaitFor([reset]() { return reset->isEnabled(); }, 2000);
+    (void)QTest::qWaitFor([reset]() { return reset->isEnabled(); }, 2000);
     CHECK(reset->isEnabled(), "authored: reset is on");
     reset->click();
     CHECK(!stage->usdStage()->GetPrimAtPath(panel->settingsPath()).GetAttribute(TfToken("embree:ty:maxBounces")),
@@ -131,7 +131,7 @@ USDCC_TEST(render_settings_panel) {
         CHECK(aovName->findText(QStringLiteral("depth")) >= 0 && !aovName->isEditable(), "Embree's AOVs, no free names");
         renderer->setCurrentIndex(storm);
         // Embree's list has normal too: wait for Storm's.
-        QTest::qWaitFor([aovName]() { return aovName->findText(QStringLiteral("normal")) < 0; }, 3000);
+        (void)QTest::qWaitFor([aovName]() { return aovName->findText(QStringLiteral("normal")) < 0; }, 3000);
         QStringList offered;
         for (int i = 0; i < aovName->count(); ++i) offered << aovName->itemText(i);
         CHECK(offered.contains(QStringLiteral("color")) && offered.contains(QStringLiteral("Neye")) &&
@@ -151,7 +151,7 @@ USDCC_TEST(render_settings_panel) {
             }
             return QString();
         };
-        QTest::qWaitFor([&flagged]() { return !flagged().isEmpty(); }, 2000);
+        (void)QTest::qWaitFor([&flagged]() { return !flagged().isEmpty(); }, 2000);
         CHECK(flagged().startsWith(QStringLiteral("normal")), "the normal RenderVar flagged: %s", qPrintable(flagged()));
 
         // Remove is off with nothing selected; the menu on empty space adds.
@@ -175,7 +175,7 @@ USDCC_TEST(render_settings_panel) {
             CHECK(depth && removeAction && !removeAction->isEnabled(), "the menu: Add AOV > depth, and Remove off");
             if (depth) depth->trigger();
         }
-        QTest::qWaitFor([&rows]() { return rows().contains(QStringLiteral("depth")); }, 2000);
+        (void)QTest::qWaitFor([&rows]() { return rows().contains(QStringLiteral("depth")); }, 2000);
         CHECK(rows() == QStringList({"color", "normal", "depth"}), "depth added: %s", qPrintable(rows().join(", ")));
 
         // Delete takes the selected ones, all of them, as one undo step.
@@ -189,7 +189,7 @@ USDCC_TEST(render_settings_panel) {
         }
         CHECK(del != nullptr, "Delete on the list");
         if (del) del->trigger();
-        QTest::qWaitFor([&rows]() { return rows().size() == 1; }, 2000);
+        (void)QTest::qWaitFor([&rows]() { return rows().size() == 1; }, 2000);
         CHECK(rows() == QStringList({"depth"}) && history->count() == before + 1, "color and normal removed in one step: %s",
               qPrintable(rows().join(", ")));
         CHECK(!removeButton->isEnabled(), "and the selection with them");
@@ -202,7 +202,7 @@ USDCC_TEST(render_settings_panel) {
             CHECK(aovList->item(0)->isSelected() && removeAction && removeAction->isEnabled(), "right-clicked: selected, Remove on");
             if (removeAction) removeAction->trigger();
         }
-        QTest::qWaitFor([aovList]() { return aovList->count() == 1 && aovList->item(0)->data(Qt::UserRole).toString().isEmpty(); }, 2000);
+        (void)QTest::qWaitFor([aovList]() { return aovList->count() == 1 && aovList->item(0)->data(Qt::UserRole).toString().isEmpty(); }, 2000);
         CHECK(aovList->count() == 1 && aovList->item(0)->text().startsWith(QStringLiteral("(none")), "the list is empty");
         aovList->selectAll();
         CHECK(!removeButton->isEnabled(), "empty: Remove stays off");
@@ -211,7 +211,7 @@ USDCC_TEST(render_settings_panel) {
     // Undo takes the whole lot back.
     while (history->canUndo()) history->undo();
     CHECK(!stage->usdStage()->GetPrimAtPath(SdfPath("/Render/Settings")), "undone, the prim's gone");
-    QTest::qWaitFor([pages]() { return pages->currentIndex() == 0; }, 2000);
+    (void)QTest::qWaitFor([pages]() { return pages->currentIndex() == 0; }, 2000);
     CHECK(pages->currentIndex() == 0, "and the panel says there's none");
 
     // The queue lists a job.
@@ -267,7 +267,7 @@ USDCC_TEST(render_settings_panel_display) {
     bool value = true;
     const UsdAttribute attr = prim.GetAttribute(TfToken(displayattr::cullBackfaces));
     CHECK(attr && attr.Get(&value) && !value, "unchecked: written to the prim");
-    QTest::qWaitFor([reset]() { return reset->isEnabled(); }, 2000);
+    (void)QTest::qWaitFor([reset]() { return reset->isEnabled(); }, 2000);
     CHECK(reset->isEnabled() && !cull->isChecked(), "set here: ↺ is on");
 
     shading->setCurrentIndex(shading->findData(QStringLiteral("wireframe")));
@@ -281,7 +281,7 @@ USDCC_TEST(render_settings_panel_display) {
     CHECK(overrides.shading == std::string("wireframe") && overrides.purposes, "shading and purposes set here");
 
     reset->click();
-    QTest::qWaitFor([cull]() { return cull->isChecked(); }, 2000);
+    (void)QTest::qWaitFor([cull]() { return cull->isChecked(); }, 2000);
     CHECK(!prim.GetAttribute(TfToken(displayattr::cullBackfaces)) && cull->isChecked(), "↺: the viewport's again");
     auto* all = panel->findChild<QPushButton*>(QStringLiteral("renderDisplayFollowAll"));
     if (all) all->click();
@@ -337,7 +337,7 @@ USDCC_TEST(render_settings_cull_backfaces_storm) {
             return job->status == RenderJob::Status::Done || job->status == RenderJob::Status::Failed ||
                    job->status == RenderJob::Status::Cancelled;
         };
-        QTest::qWaitFor(ended, 60000);
+        (void)QTest::qWaitFor(ended, 60000);
         why = job->error;
         if (job->status != RenderJob::Status::Done || frame.size() != QSize(16, 12)) return -1.0f;
         return reinterpret_cast<const float*>(frame.constScanLine(6))[8 * 4 + 3];

@@ -18,6 +18,7 @@ else is an assumption until it's tried.
 | `USDCC_BUILD_RTX_PLUGIN` | `option()` | Off | Adds `src/plugins/rtx_render_native`. `deploy.py --omit-rtx` leaves it out of a deploy |
 | `USDCC_BUILD_TESTS` | `option()` | On | Tests, not a feature |
 | `USDCC_USE_PCH` | `option()` | On | Build speed, not a feature |
+| `USDCC_WARNINGS_AS_ERRORS` | `option()` | Off | Compiler warnings as errors, not a feature (§13, added later) |
 | `USDCC_RTX_GPU_TESTS` | `option()` | Off | Needs `USDCC_BUILD_RTX_PLUGIN`, checked with a `FATAL_ERROR` |
 | `USDCC_BUILD_BLENDER_MESH_TOOLS` | Cache variable, **forced on** | On | Always built. `deploy.py --with-blender-mesh-tools` makes the GPL artifact ([BLENDER_MESH_TOOLS.md](BLENDER_MESH_TOOLS.md)) |
 | `USDCC_VELOPACK_FOUND`, `USDCC_PYTHON_FOUND` | Found, not chosen | | Updates and Python follow what is installed |
@@ -252,3 +253,54 @@ Two ways were weighed:
 2. **mDNS alone.** A studio may want rooms by address but no multicast on its network: a
    separate `USDCC_BUILD_PEERS_DISCOVERY` resting on Peers. *Not now*; Settings > Peers' "Look for rooms
    on this network" already turns it off at run time.
+
+## 13. Compiler warnings
+
+*Built 2026-12-02.* Part of [STABILITY.md](STABILITY.md) §5. Before this, usdcc compiled with no
+warning flags at all.
+
+| Option | Default | What it does |
+|---|---|---|
+| `USDCC_WARNINGS_AS_ERRORS` | Off | A warning in usdcc's own code fails the build (`-Werror`, `/WX`). For CI, once each platform's build is clean |
+
+[cmake/modules/UsdccWarnings.cmake](../cmake/modules/UsdccWarnings.cmake) has the flags, and
+`usdcc_apply_warnings()`, last in the top-level `CMakeLists.txt`, gives them to every target in
+`src/` and `tests/`: the libraries, the app, `usdcc_node`, the plugins and the tests. A new
+target there has them without asking. Not given them:
+
+- `external/` (QWindowKit) and what FetchContent brings in (RTX's Vulkan headers);
+- a target with the `USDCC_NO_WARNINGS` property: Shiboken's generated wrappers
+  (`usdcc_ui_python`) and ufbx (`usdcc_ufbx`, an object library inside the FBX plugin).
+
+| Compiler | Flags |
+|---|---|
+| GCC, Clang | `-Wall -Wextra -Wshadow -Wnon-virtual-dtor -Woverloaded-virtual -Wimplicit-fallthrough -Wold-style-cast -Wformat=2 -Wno-missing-field-initializers` |
+| MSVC | `/W4 /w14265 /w14263 /w15038 /wd4244 /wd4267 /external:anglebrackets /external:W0` |
+
+- **Other people's headers don't report.** OpenUSD's, Python's, OpenColorIO's, OpenEXR's,
+  mdns', ufbx's and Shiboken's include folders are `SYSTEM`; an imported target's (Qt, ADS,
+  pybind11, the vcpkg packages) always are. MSVC treats every `<...>` include as external, which
+  works because usdcc includes its own headers with `"..."`.
+- **`-Wmissing-field-initializers` is off.** usdcc initializes aggregates without their last
+  members on purpose when those have defaults (`Finding{rule, name, severity, message}` without
+  `fixes`): 50 places, none of them a mistake.
+- **Not yet:** `-Wconversion` and `-Wsign-conversion` (Qt's `int` and `qsizetype` against
+  `size_t` give thousands), and their MSVC counterparts C4244 and C4267. Those are the next step,
+  module by module.
+
+What the warnings found when they were turned on (macOS, Apple Clang), and how each kind was fixed:
+
+| Kind | Found | Fix |
+|---|---|---|
+| A variable read uninitialized (`-Wsometimes-uninitialized`) | 1 | `portNativeType()` in `shade_connections.cpp` returned `nativeTypeOf(*property)` with `property` unset when the attribute was neither an input nor an output: now `nullptr`, so it returns an empty string |
+| `printf` formats with a literal `%` (`-Wformat=2`) | 8, in tests | `CHECK` messages such as `"90% safe"`, which printed garbage when they failed: `%%` |
+| `-Wshadow` | 45 | Renamed the inner name, within its scope only; no behaviour changes. The most were in `peers/room.cpp`, where a member's socket and a peer state map had the same names as the room's own |
+| A hidden virtual (`-Woverloaded-virtual`) | 1 | The Script Editor's `restoreSessionState(state, warnings)` hid `DockPanel`'s virtual one; nothing called it through the base class. Now `restoreSessionTabs()`, with `sessionTabs()` |
+| Deprecated calls | 21 | `std::filesystem::u8path` (C++20) is `usdcc::core::utf8Path()` ([utf8_path.h](../src/cpp/core/include/usdcc/core/utf8_path.h)), which also replaces three private copies; Qt's `invalidateRowsFilter()` is `beginFilterChange()`/`endFilterChange()`; ADS's `CDockWidget(title)` in tests takes its manager |
+| Ignored `[[nodiscard]]` results | 23, in tests | `QFile::open()` in a test is now a `CHECK`; `QTest::qWaitFor()` that only waits is cast to `void` |
+| Unused variables, parameters, functions and lambda captures | 10 | Removed, or the parameter's name commented out |
+| Old-style casts, sign compares | 10 | `static_cast`; a `size_t` loop index |
+
+Not fixed here: Apple's linker notes duplicate static libraries on some test programs' link lines
+and Velopack's prebuilt objects being built for a newer macOS. Neither is a compiler warning in
+usdcc's code.

@@ -134,7 +134,9 @@ add_library(usdcc_ui_python MODULE ${_generated_sources} ${_generated_stamp})
 # Nothing in the wrappers needs moc, and AUTOMOC would look at them before
 # the command above has made them (they are only its byproducts).
 set_target_properties(usdcc_ui_python PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
-target_include_directories(usdcc_ui_python PRIVATE ${_shiboken_include_dirs} "${_gen_dir}/usdcc/_ui")
+# Shiboken's code, not ours: without usdcc's warnings (cmake/modules/UsdccWarnings.cmake).
+set_target_properties(usdcc_ui_python PROPERTIES USDCC_NO_WARNINGS ON)
+target_include_directories(usdcc_ui_python SYSTEM PRIVATE ${_shiboken_include_dirs} "${_gen_dir}/usdcc/_ui")
 # Shiboken's generated wrappers use the standard "#define protected public"
 # trick to reach protected members of the wrapped classes. MSVC's STL treats
 # redefining access-specifier keywords as a hard error unless this is set.

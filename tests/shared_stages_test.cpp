@@ -244,8 +244,8 @@ USDCC_TEST(shared_stage_two_instances) {
           "Carl's root is %s", qPrintable(carlRoot));
     CHECK(anna.notices.size() == 1, "Anna was asked %d times about her files", int(anna.notices.size()));
     CHECK(carl.transfers.size() == 1 && carl.transfers.first() == listed.fileBytes(), "Carl got %d transfers, %lld bytes of %lld",
-          int(carl.transfers.size()), carl.transfers.isEmpty() ? 0LL : (long long)carl.transfers.first(),
-          (long long)listed.fileBytes());
+          int(carl.transfers.size()), carl.transfers.isEmpty() ? 0LL : static_cast<long long>(carl.transfers.first()),
+          static_cast<long long>(listed.fileBytes()));
     CHECK(carlStage->usdStage()->GetPrimAtPath(SdfPath("/Sub")), "the sublayer didn't come with it");
     CHECK(carlStage->usdStage()->GetPrimAtPath(SdfPath("/World/Chair/Seat")), "the layer reached by ../ didn't come with it");
     CHECK(resolved(carlStage, "/World/Tex", "inputs:file").startsWith(carlFolder), "Carl's texture is %s",
@@ -376,7 +376,7 @@ USDCC_TEST(shared_stage_two_instances) {
     // (And the root layer, which sharing again saved after the merge was undone.)
     CHECK(carl.transfers.size() == before + 1 && carl.transfers.last() == 4500 + QFileInfo(path).size(),
           "the second time %d transfers came, the last of %lld bytes", int(carl.transfers.size()) - before,
-          carl.transfers.isEmpty() ? 0LL : (long long)carl.transfers.last());
+          carl.transfers.isEmpty() ? 0LL : static_cast<long long>(carl.transfers.last()));
     CHECK(QFileInfo(resolved(carl.shared->stageOf(carlRoom, second), "/World/Tex", "inputs:file")).size() == 4500,
           "Carl's texture isn't the new one");
 
@@ -389,12 +389,12 @@ USDCC_TEST(shared_stage_two_instances) {
               "Carl's copies in use are %s", qPrintable(inUse.join(QStringLiteral(", "))));
         const QString stale = carl.shared->folder() + QStringLiteral("/from/0123456789abcdef");
         CHECK(write(stale + QStringLiteral("/files/old.usda"), QByteArray(5000, 'o')), "can't write a stale copy");
-        const CopiesSize before = sizeOfCopies(carl.shared->folder());
-        CHECK(before.copies == 2 && before.bytes >= 5000, "%d copies, %lld bytes", before.copies, (long long)before.bytes);
+        const CopiesSize copiesBefore = sizeOfCopies(carl.shared->folder());
+        CHECK(copiesBefore.copies == 2 && copiesBefore.bytes >= 5000, "%d copies, %lld bytes", copiesBefore.copies, static_cast<long long>(copiesBefore.bytes));
         const ClearedCopies cleared = clearCopies(carl.shared->folder(), inUse);
         CHECK(cleared.copies == 1 && cleared.kept == 1 && cleared.bytes == 5000 && !QFileInfo::exists(stale) &&
                   QFileInfo::exists(carlRoot),
-              "cleared %d copies (%lld bytes), kept %d", cleared.copies, (long long)cleared.bytes, cleared.kept);
+              "cleared %d copies (%lld bytes), kept %d", cleared.copies, static_cast<long long>(cleared.bytes), cleared.kept);
     }
 
     // §13.8: Anna declines, and Dora is told; nothing is sent.
@@ -531,7 +531,7 @@ USDCC_TEST(shared_stage_files_check_and_copy) {
               check.different.contains(QStringLiteral("shots/b.png")) && check.different.contains(QStringLiteral("shots/sub.usda")) &&
               check.bytes == 100 + 200 + list.find(QStringLiteral("shots/sub.usda"))->size,
           "missing %s, different %s, %lld bytes", qPrintable(check.missing.join(' ')), qPrintable(check.different.join(' ')),
-          (long long)check.bytes);
+          static_cast<long long>(check.bytes));
 
     // The copy takes what is here as the host has it, and names the rest.
     const QString copy = files.filePath(QStringLiteral("copy"));
@@ -550,7 +550,7 @@ USDCC_TEST(shared_stage_files_check_and_copy) {
         const CopiesSize linked = sizeOfCopies(root.path());
         const qint64 index = QFileInfo(root.filePath(QStringLiteral("from/linked/index.json"))).size();
         CHECK(linked.copies == 1 && index > 0 && linked.bytes == index, "a copy of links frees %lld bytes, its index %lld",
-              (long long)linked.bytes, (long long)index);
+              static_cast<long long>(linked.bytes), static_cast<long long>(index));
         CHECK(QDir().rename(root.filePath(QStringLiteral("from/linked")), copy), "can't move the copy back");
     }
     // What came from the host is placed and recorded; then nothing is needed, until a file changes.

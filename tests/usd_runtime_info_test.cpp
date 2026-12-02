@@ -5,6 +5,7 @@
 
 #include "usdcc/core/log.h"
 #include "usdcc/core/settings.h"
+#include "usdcc/core/utf8_path.h"
 #include "usdcc/usd/arnold_runtime.h"
 #include "usdcc/usd/usd_environment.h"
 #include "usdcc/usd/usd_runtime_info.h"
@@ -248,7 +249,7 @@ USDCC_TEST(arnold_runtime) {
     CHECK(!arnoldVersionFits("7.6.0.0", "7.5.4.0") && !arnoldVersionFits("8.0.0.0", "7.5.4.0"), "not another 7.x");
     CHECK(!arnoldVersionFits("", "7.5.4.0") && !arnoldVersionFits("7.5.4.0", ""), "not an unknown version");
 
-    const std::filesystem::path root = std::filesystem::u8path(usdRootFolder());
+    const std::filesystem::path root = usdcc::core::utf8Path(usdRootFolder());
     CHECK(std::filesystem::is_regular_file(root / "plugin" / "usd" / "plugInfo.json"),
           "OpenUSD's root, with its plugin/usd: %s", root.generic_string().c_str());
 

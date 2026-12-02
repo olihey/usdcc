@@ -1,6 +1,7 @@
 #include "usdcc/scripting/pack_store.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/utf8_path.h"
 #include "usdcc/core/version.h"
 #include "usdcc/scripting/in_use_marker.h"
 #include "usdcc/ui/settings.h"
@@ -202,7 +203,7 @@ PackStore::Options PackStore::defaultOptions() {
     options.platform = platformName();
     // lib/ of a deploy, or of the OpenUSD install a build runs against.
     const std::string usdRoot = usdcc::usd::usdRootFolder();
-    if (!usdRoot.empty()) options.libraries = std::filesystem::u8path(usdRoot) / "lib";
+    if (!usdRoot.empty()) options.libraries = usdcc::core::utf8Path(usdRoot) / "lib";
     return options;
 }
 
@@ -211,7 +212,7 @@ PackStore::PackStore(Options options) : m_options(std::move(options)) {}
 PackStore::~PackStore() = default;
 
 std::filesystem::path PackStore::folder(const std::string& version) const {
-    return m_options.root / std::filesystem::u8path(version + "-" + m_options.platform);
+    return m_options.root / usdcc::core::utf8Path(version + "-" + m_options.platform);
 }
 
 std::filesystem::path PackStore::downloadsFolder() const { return m_options.root / kDownloadsFolder; }
@@ -388,7 +389,7 @@ bool PackStore::isInUseHere(const std::string& name) const {
 
 bool PackStore::markRemoved(const std::string& name, bool removed) {
     if (!isPackName(name)) return false;
-    const std::filesystem::path pack = folder() / std::filesystem::u8path(name);
+    const std::filesystem::path pack = folder() / usdcc::core::utf8Path(name);
     std::error_code error;
     if (!std::filesystem::is_directory(pack, error)) return false;
     const std::filesystem::path marker = pack / kRemovedFile;
@@ -407,7 +408,7 @@ bool PackStore::removeNow(const std::string& name, std::string* error) {
     };
     if (!isPackName(name)) return fail("That isn't a pack's name.");
     if (isInUseHere(name)) return fail("This usdcc has loaded it.");
-    const std::filesystem::path pack = folder() / std::filesystem::u8path(name);
+    const std::filesystem::path pack = folder() / usdcc::core::utf8Path(name);
     std::error_code code;
     if (!std::filesystem::is_directory(pack, code)) return true;
     if (!releaseInUseMarker(pack)) return fail("Another usdcc uses it.");

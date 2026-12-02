@@ -16,6 +16,7 @@
 #include <mach-o/dyld.h>
 #endif
 
+#include "usdcc/core/utf8_path.h"
 #include "usdcc/scripting/python_runtime.h"
 
 #include "usdcc/core/install_paths.h"
@@ -66,11 +67,11 @@ std::optional<std::filesystem::path> environmentPath(const char* name) {
     std::string value(length, '\0');
     getenv_s(&length, value.data(), value.size(), name);
     value.resize(length - 1);
-    return std::filesystem::u8path(value);
+    return usdcc::core::utf8Path(value);
 #else
     const char* value = std::getenv(name);
     if (!value || !*value) return std::nullopt;
-    return std::filesystem::u8path(value);
+    return usdcc::core::utf8Path(value);
 #endif
 }
 
@@ -167,11 +168,11 @@ PythonSettings PythonSettings::defaults() {
         settings.bundled = true;
         settings.paths = {bundledSite};
     } else {
-        settings.home = std::filesystem::u8path(USDCC_PYTHON_HOME);
-        settings.paths = {std::filesystem::u8path(USDCC_PYTHON_PACKAGE_ROOT),
-                          std::filesystem::u8path(USDCC_USD_PYTHON_DIR)};
+        settings.home = usdcc::core::utf8Path(USDCC_PYTHON_HOME);
+        settings.paths = {usdcc::core::utf8Path(USDCC_PYTHON_PACKAGE_ROOT),
+                          usdcc::core::utf8Path(USDCC_USD_PYTHON_DIR)};
 #ifdef USDCC_PYSIDE_DIR
-        settings.paths.push_back(std::filesystem::u8path(USDCC_PYSIDE_DIR));  // PySide6, shiboken6
+        settings.paths.push_back(usdcc::core::utf8Path(USDCC_PYSIDE_DIR));  // PySide6, shiboken6
 #endif
     }
     if (auto home = environmentPath("USDCC_PYTHONHOME")) settings.home = *home;
