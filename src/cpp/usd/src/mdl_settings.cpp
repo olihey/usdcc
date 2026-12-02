@@ -1,6 +1,6 @@
 #include "usdcc/usd/mdl_settings.h"
 
-#include "usdcc/core/guarded.h"
+#include "usdcc/core/worker.h"
 #include "usdcc/core/log.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/ui/settings.h"
@@ -10,10 +10,8 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
-#include <QPointer>
 #include <QStandardPaths>
 #include <QString>
-#include <QThreadPool>
 
 #include <algorithm>
 #include <map>
@@ -22,8 +20,11 @@
 namespace usdcc::usd {
 
 namespace {
-// Each change's parse is numbered, so only the newest one's result is registered.
-int g_generation = 0;
+// Only the newest change's parse is registered.
+core::Latest& parses() {
+    static core::Latest latest;
+    return latest;
+}
 bool g_defined = false;
 // What plugins added, by source.
 std::map<std::string, std::vector<std::string>>& pluginFolders() {
@@ -37,23 +38,22 @@ void applyMdlSettings() {
     const QString cache = usdcc::ui::userCacheFolder();
     if (!cache.isEmpty()) catalog.setCacheFolder(QDir(cache).absoluteFilePath(QStringLiteral("mdl")).toStdString());
     if (catalog.searchPaths().empty()) return;
-    const int generation = ++g_generation;
+    const core::Latest::Ticket ticket = parses().next();
     QCoreApplication* app = QCoreApplication::instance();
     if (!app) {
         catalog.registerAll();
         return;
     }
-    QThreadPool::globalInstance()->start([app, generation]() {
-        // It reads every module in the search paths, any of which may be anything.
-        auto files = std::make_shared<std::vector<std::string>>();
-        core::guarded("usdcc.usd", "Reading the MDL modules", [&] { *files = MdlCatalog::instance().prepare(); });
-        QMetaObject::invokeMethod(app, [files, generation]() {
-            if (generation != g_generation) return;
-            const int added = MdlCatalog::instance().registerPrepared(*files);
-            USDCC_LOG_INFO("usdcc.usd", "{} MDL shader nodes for the Material Editor from {} modules", added, files->size());
+    // It reads every module in the search paths, any of which may be anything.
+    core::runOnWorker(
+        app, {.category = "usdcc.usd", .what = "Reading the MDL modules", .ticket = ticket},
+        [] { return MdlCatalog::instance().prepare(); },
+        [](std::optional<std::vector<std::string>> prepared) {
+            const std::vector<std::string> files = prepared.value_or(std::vector<std::string>());
+            const int added = MdlCatalog::instance().registerPrepared(files);
+            USDCC_LOG_INFO("usdcc.usd", "{} MDL shader nodes for the Material Editor from {} modules", added, files.size());
             if (added > 0) ShaderNodeCatalog::instance().notifyChanged();
-        }, Qt::QueuedConnection);
-    });
+        });
 }
 }  // namespace
 

@@ -6,6 +6,7 @@
 #include "usdcc/core/export.h"
 
 #include "usdcc/core/signal.h"
+#include "usdcc/core/worker.h"
 #include "usdcc/usd/primvar_info.h"
 #include "usdcc/usd/stage.h"
 
@@ -157,7 +158,7 @@ private:
     Browser* m_browser;
     PrimvarViewContext m_context;
     std::string m_statsKey;  // what m_stats are of
-    std::shared_ptr<int> m_generation;
+    usdcc::core::Latest m_statistics;  // only the newest computation's answer is shown
     bool m_computing = false;
     bool m_flattened = true;  // false: indices outside the values, so the stats are of the values
     PrimvarStatistics m_stats;

@@ -40,6 +40,7 @@
 #include <QStandardPaths>
 #include <QContextMenuEvent>
 #include <QTemporaryDir>
+#include <QTest>
 #include <QTimer>
 #include <QUndoStack>
 
@@ -593,6 +594,11 @@ USDCC_TEST(asset_environment_switches_by_reopening) {
     answer = AssetEnvironmentButton::Answer::Reload;
     button.pick("test", {stage, memory});
     CHECK(asked == 3, "asked once for both");
+    // Opened on a worker, one after the other, with a window that can cancel meanwhile.
+    const auto isOpen = [&stages](const StageRefPtr& which) {
+        return std::find(stages.stages().begin(), stages.stages().end(), which) != stages.stages().end();
+    };
+    CHECK(QTest::qWaitFor([&] { return !isOpen(stage) && !isOpen(memory); }, 20000), "both reopened");
     CHECK(stages.stages().size() == 2, "each in the old one's place");
     const StageRefPtr now = stages.currentStage();
     CHECK(now && now != stage && usdcc::usd::stageAssetEnvironment(now->usdStage()) == "test" &&
@@ -624,12 +630,17 @@ USDCC_TEST(asset_environment_switches_by_reopening) {
     item(QStringLiteral("Forget test for This Folder"))->trigger();
     CHECK(usdcc::usd::rememberedEnvironment(root).empty(), "which it is");
     usdcc::usd::setAssetFolderFile({});
-    CHECK(!usdcc::usd::reopenInEnvironment(stages, now, "nowhere", nullptr, &error) && !error.isEmpty() &&
-              stages.currentStage() == now,
-          "an unknown environment leaves it alone");
+    StageRefPtr reopened = now;
+    const auto answered = [&](const StageRefPtr& stage, const QString& why) {
+        reopened = stage;
+        error = why;
+    };
+    usdcc::usd::reopenInEnvironment(stages, now, "nowhere", nullptr, answered);
+    CHECK(!reopened && !error.isEmpty() && stages.currentStage() == now, "an unknown environment leaves it alone, said at once");
     usdcc::usd::setReopenGuard([](const StageRefPtr&) { return QStringLiteral("shared"); });
-    CHECK(!usdcc::usd::reopenInEnvironment(stages, now, "prod", nullptr, &error) && error == QStringLiteral("shared"),
-          "nor is one that's shared reopened");
+    reopened = now;
+    usdcc::usd::reopenInEnvironment(stages, now, "prod", nullptr, answered);
+    CHECK(!reopened && error == QStringLiteral("shared"), "nor is one that's shared reopened");
     CHECK(!item(QStringLiteral("prod"))->isEnabled() && item(QStringLiteral("shared")), "its menu says why, and switches nothing");
     const int before = asked;
     button.pick("prod", {now});
