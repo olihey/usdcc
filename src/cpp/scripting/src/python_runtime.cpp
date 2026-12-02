@@ -180,7 +180,12 @@ PythonSettings PythonSettings::defaults() {
     return settings;
 }
 
+// Hidden, as pybind11's types in it are: GCC warns about a struct more visible than its fields.
+#if defined(__GNUC__)
+struct __attribute__((visibility("hidden"))) PythonRuntime::Impl {
+#else
 struct PythonRuntime::Impl {
+#endif
     PythonSettings settings;
     bool available = false;
     bool pxr = false;

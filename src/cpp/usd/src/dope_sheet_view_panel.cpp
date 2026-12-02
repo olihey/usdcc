@@ -178,15 +178,15 @@ void DopeSheetView::paintEvent(QPaintEvent*) {
         const double top = rowTop(row);
         const double centre = top + (span->second - span->first) / 2.0;
         if (centre + radius < 0 || centre - radius > height()) continue;
-        const DopeSheetViewPanel::Row& data = m_panel->rows()[row];
-        for (const double key : data.keys) {
+        const DopeSheetViewPanel::Row& rowData = m_panel->rows()[row];
+        for (const double key : rowData.keys) {
             const bool picked = m_panel->isPicked(row, key);
             const double time = picked ? previewTime(key) : key;
             if (!ordered(range).contains(time)) continue;
             const double x = std::round(shown.pixelAt(time)) + 0.5;
             const double r = radius;
             const QPointF diamond[] = {{x, centre - r}, {x + r, centre}, {x, centre + r}, {x - r, centre}};
-            QColor fill = data.isPrim ? style::textMuted() : style::accent();
+            QColor fill = rowData.isPrim ? style::textMuted() : style::accent();
             if (picked) fill = QColor(Qt::white);
             p.setBrush(fill);
             p.setPen(QPen(picked ? style::accent() : style::inset(), 1.0));
@@ -470,7 +470,7 @@ DopeSheetViewPanel::DopeSheetViewPanel(StageManager* stageManager, StageRefPtr s
         m_view->update();
     });
     connect(m_ruler, &TimeRuler::timeScrubbed, this, [this](double time) {
-        if (const StageRefPtr stage = currentStage()) stage->setTime(time);
+        if (const StageRefPtr current = currentStage()) current->setTime(time);
     });
     connect(m_view, &QWidget::customContextMenuRequested, this, &DopeSheetViewPanel::showMenu);
 

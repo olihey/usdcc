@@ -45,8 +45,8 @@ UsdaViewPanel::UsdaViewPanel(StageManager* stageManager, StageRefPtr stage, cons
     // Editing a layer as text (docs/USDA_VIEW.md phase 3): one undo step an Apply.
     host.editable = true;
     host.applyEdit = [this](const PXR_NS::SdfLayerHandle& layer, const QString& description, const std::function<bool()>& edit) {
-        const StageRefPtr stage = currentStage();
-        if (stage && m_undoManager) return m_undoManager->apply(stage, layer, description, edit);
+        const StageRefPtr current = currentStage();
+        if (current && m_undoManager) return m_undoManager->apply(current, layer, description, edit);
         return edit();
     };
     m_view = new UsdaView(std::move(host), this);

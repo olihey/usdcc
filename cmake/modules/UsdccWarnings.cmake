@@ -68,5 +68,10 @@ function(usdcc_apply_warnings)
     _usdcc_warning_targets("${CMAKE_SOURCE_DIR}" targets)
     foreach(target IN LISTS targets)
         target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${USDCC_WARNING_FLAGS}>")
+        if(MSVC)
+            # Not C4996 for the C library's getenv(), fopen() and sscanf(): usdcc uses them as
+            # every platform has them, not MSVC's own _s versions.
+            target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
+        endif()
     endforeach()
 endfunction()
