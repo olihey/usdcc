@@ -1,0 +1,105 @@
+# clang-tidy
+
+*Status: step 1 built (the config and `tools/tidy.py`, §2). Steps 2 and 3 are a plan
+(§4). Part of [STABILITY.md](STABILITY.md) §5. Last updated: 2026-12-02.*
+
+## 1. The idea
+
+clang-tidy finds bugs the compiler doesn't: a variable used after it was moved, a
+`string_view` left pointing at a temporary, an `optional` read without a check. It also
+has thousands of style rules, which usdcc doesn't use.
+
+So `.clang-tidy` lists only checks that find bugs, and only ones the code has no
+findings of: **every check in it is an error**. A check goes in with the pull request
+that clears its findings. Nothing is refactored for clang-tidy's sake.
+
+A survey of `src/` with every check group on (2026-12-01, clang-tidy 19.1, 13 minutes
+on 14 cores) found 44,671 findings. About 43,000 were style
+(`modernize-use-trailing-return-type` alone 2,130), and are left out for good.
+
+## 2. Running it
+
+```
+python tools/tidy.py                     # the files this branch changes against master
+python tools/tidy.py src/cpp/usd/src/stage.cpp src/cpp/core/include/usdcc/core/signal.h
+python tools/tidy.py --all               # every file of src/ and tests/
+python tools/tidy.py --all --checks='-*,bugprone-unchecked-optional-access'
+```
+
+- **Without files**, it checks the files the branch changes (committed, staged,
+  unstaged or new), and shows findings in a header only when the branch changes that
+  header. A changed header is checked through one file that includes it.
+- **`--checks`** adds to `.clang-tidy`'s checks, for looking at one before it goes in.
+  Its findings are errors too (`WarningsAsErrors: '*'`).
+- It exits with 1 on any error, 0 otherwise.
+
+What it needs:
+
+- **A Ninja build folder**, built once (`build/` unless `--build-dir`): clang-tidy reads
+  the compile commands from `ninja -t compdb`, and moc's and uic's headers must exist.
+  `tools/build.py` uses Ninja on Linux and macOS. Visual Studio's build has no compile
+  database: on Windows, configure a second folder with `-G Ninja`.
+- **A clang-tidy**: `--clang-tidy`, `$CLANG_TIDY`, `external/libclang/bin` (the
+  libclang 19.1 that `tools/build_pyside.py` fetches, which has clang-tidy and clazy;
+  from a worktree, the main checkout's), or `clang-tidy` on `PATH`.
+
+What it changes in the compile commands (written to `build/tidy/compile_commands.json`):
+
+- The precompiled headers are the compiler's own format, which a clang-tidy of another
+  version can't read. The `.pch` is dropped and `cmake_pch.hxx` (which includes
+  `cmake/pch/*.h`) is read as text.
+- On macOS: the SDK (`-isysroot`), which Apple's compiler finds itself and LLVM's
+  doesn't, and `NAN` and `INFINITY`, which the macOS 27 SDK's `math.h` doesn't give
+  LLVM 19 and libc++'s `<complex>` needs.
+
+Cost: about 2 seconds a file, nearly all of it parsing. A branch's few files take
+seconds.
+
+## 3. When a finding isn't a bug
+
+Keep it, with the check's name and a reason:
+
+```cpp
+sharedCache().release();  // NOLINT(bugprone-unused-return-value): leaked on purpose, see above
+```
+
+`NOLINTNEXTLINE(check)` is for the line below. No bare `NOLINT`: it hides every check.
+
+## 4. Steps
+
+1. **The config and the runner** (built). `bugprone-use-after-move` and
+   `bugprone-dangling-handle`, the two [STABILITY.md](STABILITY.md) §5 names: no
+   findings in `src/` or `tests/`.
+2. **Bug checks with few findings**, one or two pull requests: fix the bugs, keep the
+   rest with a `NOLINT` and a reason, then add each check. From the survey of `src/`:
+
+   | Check | Findings |
+   |---|---|
+   | `bugprone-unchecked-optional-access` | 43 (7 in `app_updates.cpp`) |
+   | `bugprone-empty-catch` | 7 |
+   | `clang-analyzer-core.CallAndMessage` (null object, uninitialized argument) | 7 |
+   | `bugprone-integer-division` | 6 |
+   | `bugprone-incorrect-roundings` | 6 |
+   | `bugprone-misplaced-widening-cast` | 2 |
+   | `bugprone-parent-virtual-call` | 1 (`code_editor.cpp` skips `TextView::keyPressEvent`) |
+   | `bugprone-signed-char-misuse`, `bugprone-unused-return-value` | 1 each |
+
+3. **CI**: a step in build.yml's linux job, `tools/tidy.py` on the pull request's
+   files, not a required check at first (as the Sanitize workflow started).
+
+Left out, too many findings to clear for what they find: `bugprone-exception-escape`
+(224), `bugprone-easily-swappable-parameters` (189), `bugprone-narrowing-conversions`
+(51), `clang-analyzer-cplusplus.NewDeleteLeaks` (22, probably Qt's parents owning
+widgets). If one of them is wanted, it can run on a branch's changed files only.
+
+Qt's own checks (clazy, in `external/libclang/bin`) found `range-loop-detach` 27 times
+and `non-pod-global-static` 11 times in two UI files. Not planned yet.
+
+## 5. Not known yet
+
+- Linux: GCC's compile commands haven't been tried with clang-tidy (the GCC flags clang
+  doesn't know, and the `.gch` beside `cmake_pch.hxx`). It was built and tried on macOS
+  only.
+- Windows: a Ninja build folder with MSVC's compile commands, untried.
+- Editors: clangd reads `.clang-tidy`, but Xcode's clangd showed no clang-tidy
+  findings when tried.
