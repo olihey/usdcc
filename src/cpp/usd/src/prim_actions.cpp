@@ -374,16 +374,17 @@ bool anyNested(std::vector<PXR_NS::SdfPath> paths) {
            }) != paths.end();
 }
 
-// An SdfChangeBlock for MakeVisible() on each of `paths`, when that's safe: one notice
+// Whether MakeVisible() on each of `paths` can go inside one SdfChangeBlock: one notice
 // for them all. It isn't when one of them is under a hidden prim, or under another of
 // them. MakeVisible() then shows the hidden ancestors, reading their visibility, and
 // inside a block USD's value resolution misses an opinion in a spec the block just
 // created (the prim index learns it has specs when it recomposes): a prim only a
 // reference brings would still read as hidden, and its other children be hidden again.
 // Those go one prim at a time, as before.
-std::optional<PXR_NS::SdfChangeBlock> showBlock(const PXR_NS::UsdStageRefPtr& usdStage, const std::vector<PXR_NS::SdfPath>& paths) {
-    std::optional<PXR_NS::SdfChangeBlock> block;
-    if (anyNested(paths)) return block;
+// The block itself is made where it's used, never returned: SdfChangeBlock copies its
+// key, and a copy that isn't elided (MSVC's) closes the block as the temporary goes.
+bool canShowInOneBlock(const PXR_NS::UsdStageRefPtr& usdStage, const std::vector<PXR_NS::SdfPath>& paths) {
+    if (anyNested(paths)) return false;
     std::unordered_map<PXR_NS::SdfPath, bool, PXR_NS::SdfPath::Hash> hiddenParents;  // siblings share one
     for (const PXR_NS::SdfPath& path : paths) {
         const PXR_NS::SdfPath parent = path.GetParentPath();
@@ -392,10 +393,9 @@ std::optional<PXR_NS::SdfChangeBlock> showBlock(const PXR_NS::UsdStageRefPtr& us
             const PXR_NS::UsdGeomImageable imageable(usdStage->GetPrimAtPath(parent));
             it = hiddenParents.emplace(parent, imageable && imageable.ComputeVisibility() == PXR_NS::UsdGeomTokens->invisible).first;
         }
-        if (it->second) return block;
+        if (it->second) return false;
     }
-    block.emplace();
-    return block;
+    return true;
 }
 
 bool isAnimated(PXR_NS::UsdPrim prim) {
@@ -460,7 +460,8 @@ bool setVisible(UndoManager& undo, const StageRefPtr& stage, const std::vector<P
     if (imageable.empty()) return false;
     return undo.apply(stage, describe(visible ? tr("Show") : tr("Hide"), imageable), [&]() {
         // One notice for them all. MakeInvisible() reads and writes only the prim's own value.
-        const auto block = visible ? showBlock(stage->usdStage(), imageable) : std::optional<PXR_NS::SdfChangeBlock>(std::in_place);
+        std::optional<PXR_NS::SdfChangeBlock> block;
+        if (!visible || canShowInOneBlock(stage->usdStage(), imageable)) block.emplace();
         for (const PXR_NS::SdfPath& path : imageable) {
             const PXR_NS::UsdGeomImageable prim(stage->usdStage()->GetPrimAtPath(path));
             visible ? prim.MakeVisible() : prim.MakeInvisible();
@@ -482,7 +483,8 @@ bool showOnly(UndoManager& undo, const StageRefPtr& stage, const std::vector<PXR
     }
     return undo.apply(stage, describe(tr("Show Only"), shown), [&]() {
         const PXR_NS::UsdStageRefPtr& usdStage = stage->usdStage();
-        const auto block = showBlock(usdStage, shown);  // one notice for them all
+        std::optional<PXR_NS::SdfChangeBlock> block;  // one notice for them all
+        if (canShowInOneBlock(usdStage, shown)) block.emplace();
         for (const PXR_NS::SdfPath& path : shown) PXR_NS::UsdGeomImageable(usdStage->GetPrimAtPath(path)).MakeVisible();
         // Hiding reads and writes only each prim's own value: always one block.
         const PXR_NS::SdfChangeBlock hiding;
