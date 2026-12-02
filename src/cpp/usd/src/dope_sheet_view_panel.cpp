@@ -22,7 +22,6 @@
 #include <QPainter>
 #include <QScrollBar>
 #include <QSplitter>
-#include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 #include <QWheelEvent>
@@ -474,13 +473,8 @@ DopeSheetViewPanel::DopeSheetViewPanel(StageManager* stageManager, StageRefPtr s
     });
     connect(m_view, &QWidget::customContextMenuRequested, this, &DopeSheetViewPanel::showMenu);
 
-    m_refreshTimer = new QTimer(this);
-    m_refreshTimer->setSingleShot(true);
-    m_refreshTimer->setInterval(100);
-    connect(m_refreshTimer, &QTimer::timeout, this, &DopeSheetViewPanel::refresh);
-
     m_selectionConnection = stageManager->selectionChanged.connect([this](StageRefPtr changed, std::vector<PXR_NS::SdfPath>) {
-        if (changed == currentStage() && !m_showAll) m_refreshTimer->start();
+        if (changed == currentStage() && !m_showAll) scheduleRefresh();
     });
 
     refreshStageCombo();
@@ -551,7 +545,7 @@ void DopeSheetViewPanel::onStageChanged(const StageRefPtr& stage) {
     m_picked.clear();
     m_framed = false;
     if (stage) {
-        m_changedConnection = stage->changed.connect([this](const StageChanges&) { m_refreshTimer->start(); });
+        m_changedConnection = stage->changed.connect([this](const StageChanges&) { scheduleRefresh(); });
         m_timeConnection = stage->timeChanged.connect([this](double) { syncRuler(); });
         m_rangeConnection = stage->playbackRangeChanged.connect([this]() {
             syncRuler();
@@ -600,7 +594,7 @@ std::vector<PXR_NS::SdfPath> DopeSheetViewPanel::shownPrims() const {
 }
 
 void DopeSheetViewPanel::refresh() {
-    m_refreshTimer->stop();
+    cancelScheduledRefresh();
     const StageRefPtr stage = currentStage();
     m_tree->clear();
     m_rows.clear();

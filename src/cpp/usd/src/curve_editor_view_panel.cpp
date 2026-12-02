@@ -28,7 +28,6 @@
 #include <QPainterPath>
 #include <QScrollBar>
 #include <QSplitter>
-#include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 #include <QWheelEvent>
@@ -575,12 +574,8 @@ CurveEditorViewPanel::CurveEditorViewPanel(StageManager* stageManager, StageRefP
         m_view->update();
     });
 
-    m_refreshTimer = new QTimer(this);
-    m_refreshTimer->setSingleShot(true);
-    m_refreshTimer->setInterval(100);
-    connect(m_refreshTimer, &QTimer::timeout, this, &CurveEditorViewPanel::refresh);
     m_selectionConnection = stageManager->selectionChanged.connect([this](StageRefPtr changed, std::vector<SdfPath>) {
-        if (changed == currentStage()) m_refreshTimer->start();
+        if (changed == currentStage()) scheduleRefresh();
     });
     refreshStageCombo();
     onStageChanged(currentStage());
@@ -663,7 +658,7 @@ void CurveEditorViewPanel::onStageChanged(const StageRefPtr& stage) {
     m_picked.clear();
     m_framed = false;
     if (stage) {
-        m_changedConnection = stage->changed.connect([this](const StageChanges&) { m_refreshTimer->start(); });
+        m_changedConnection = stage->changed.connect([this](const StageChanges&) { scheduleRefresh(); });
         m_timeConnection = stage->timeChanged.connect([this](double) { syncRuler(); });
     }
     refresh();
@@ -689,7 +684,7 @@ std::vector<SdfPath> CurveEditorViewPanel::shownPrims() const {
 }
 
 void CurveEditorViewPanel::refresh() {
-    m_refreshTimer->stop();
+    cancelScheduledRefresh();
     m_tree->clear();
     m_curves.clear();
     m_others.clear();

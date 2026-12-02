@@ -33,7 +33,6 @@ class QPushButton;
 class QSpinBox;
 class QStackedWidget;
 class QTabWidget;
-class QTimer;
 class QToolButton;
 class QWidget;
 
@@ -151,7 +150,7 @@ private:
     QComboBox* m_aovName = nullptr;
     QPushButton* m_aovRemove = nullptr;  // on while AOVs are selected
 
-    QTimer* m_refreshTimer = nullptr;
+    void refreshContent() override { refresh(); }
     usdcc::core::Signal<const usdcc::usd::StageChanges&>::Connection m_stageConnection;
     usdcc::core::Signal<>::Connection m_renderersConnection;
 };

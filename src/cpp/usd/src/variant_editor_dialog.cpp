@@ -1,4 +1,5 @@
 #include "usdcc/usd/variant_editor_dialog.h"
+#include "usdcc/ui/deferred_refresh.h"
 #include "usdcc/ui/theme.h"
 
 #include "usdcc/ui/scaled_metrics.h"
@@ -281,13 +282,10 @@ VariantEditorDialog::VariantEditorDialog(StageManager* stageManager, StageRefPtr
     });
     connect(m_tree, &QTreeWidget::itemClicked, this, &VariantEditorDialog::onOpinionClicked);
 
-    // Stage changes come in bursts during a drag: read once they've settled a little.
-    m_refreshTimer = new QTimer(this);
-    m_refreshTimer->setSingleShot(true);
-    m_refreshTimer->setInterval(30);
-    connect(m_refreshTimer, &QTimer::timeout, this, &VariantEditorDialog::refresh);
-    m_stageChanged = m_stage->changed.connect([this](const StageChanges&) { m_refreshTimer->start(); });
-    m_editTargetChanged = m_stage->editTargetChanged.connect([this]() { m_refreshTimer->start(); });
+    // Stage changes come in bursts during a drag: read once they've settled, while open.
+    m_refreshTimer = new usdcc::ui::DeferredRefresh(this, [this]() { refresh(); }, this);
+    m_stageChanged = m_stage->changed.connect([this](const StageChanges&) { m_refreshTimer->schedule(); });
+    m_editTargetChanged = m_stage->editTargetChanged.connect([this]() { m_refreshTimer->schedule(); });
     m_variantEditChanged = m_stage->variantEditChanged.connect([this]() {
         // Follows the mode, wherever it was moved from (the Attribute Editor's combo).
         if (m_stage->isEditingVariantSet(m_prim, m_set)) {
@@ -297,7 +295,7 @@ VariantEditorDialog::VariantEditorDialog(StageManager* stageManager, StageRefPtr
                 selectVariant(variant);
             });
         } else {
-            m_refreshTimer->start();
+            m_refreshTimer->schedule();
         }
     });
     if (m_stageManager) {

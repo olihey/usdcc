@@ -49,7 +49,6 @@
 #include <QShortcut>
 #include <QSplitter>
 #include <QStyledItemDelegate>
-#include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QUndoStack>
@@ -301,15 +300,9 @@ LayerEditorViewPanel::LayerEditorViewPanel(StageManager* stageManager, StageRefP
     layout->addWidget(m_splitter, 1);
     setContentWidget(container);
 
-    // An edit can send several notices, a drag many.
-    m_refreshTimer = new QTimer(this);
-    m_refreshTimer->setSingleShot(true);
-    m_refreshTimer->setInterval(100);
-    connect(m_refreshTimer, &QTimer::timeout, this, &LayerEditorViewPanel::refresh);
-
     // The edit target's name is drawn in the accent colour.
-    usdcc::ui::theme::onChanged(this, [this]() { m_refreshTimer->start(); });
-    connect(&AssetAnswers::instance(), &AssetAnswers::changed, m_refreshTimer, qOverload<>(&QTimer::start));
+    usdcc::ui::theme::onChanged(this, [this]() { scheduleRefresh(); });
+    connect(&AssetAnswers::instance(), &AssetAnswers::changed, this, [this]() { scheduleRefresh(); });
 
     refreshStageCombo();
     // See ViewportViewPanel's constructor for why this is explicit.
@@ -368,9 +361,9 @@ void LayerEditorViewPanel::onStageChanged(const StageRefPtr& stage) {
     m_editTargetConnection = {};
     if (stage) {
         // Any edit can make a layer dirty; muting and sublayer changes resync.
-        m_stageChangedConnection = stage->changed.connect([this](const StageChanges&) { m_refreshTimer->start(); });
-        m_editTargetConnection = stage->editTargetChanged.connect([this]() { m_refreshTimer->start(); });
-        m_layersSavedConnection = stage->layersSaved.connect([this]() { m_refreshTimer->start(); });
+        m_stageChangedConnection = stage->changed.connect([this](const StageChanges&) { scheduleRefresh(); });
+        m_editTargetConnection = stage->editTargetChanged.connect([this]() { scheduleRefresh(); });
+        m_layersSavedConnection = stage->layersSaved.connect([this]() { scheduleRefresh(); });
     } else {
         m_layersSavedConnection = {};
     }
@@ -390,7 +383,7 @@ QTreeWidgetItem* LayerEditorViewPanel::itemFor(const std::string& identifier) co
 }
 
 void LayerEditorViewPanel::refresh() {
-    m_refreshTimer->stop();
+    cancelScheduledRefresh();
     // Keep what was collapsed and selected, by layer.
     QSet<QString> collapsed;
     QString selected;
@@ -1056,7 +1049,7 @@ bool LayerEditorViewPanel::editLayerProperties(const std::string& identifier) {
     LayerPropertiesDialog dialog(PXR_NS::SdfLayer::Find(identifier), current, sublayer, this);
     if (dialog.exec() != QDialog::Accepted) return false;
     const bool changed = layer_actions::setLayerProperties(*m_undoManager, currentStage(), identifier, dialog.values());
-    m_refreshTimer->start();  // a muted layer's edits send no change notice
+    scheduleRefresh();  // a muted layer's edits send no change notice
     return changed;
 }
 

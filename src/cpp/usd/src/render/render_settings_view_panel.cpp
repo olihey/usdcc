@@ -44,7 +44,6 @@
 #include <QStackedWidget>
 #include <QStandardItemModel>
 #include <QTabWidget>
-#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -58,7 +57,6 @@ namespace usdcc::render {
 
 namespace {
 
-constexpr int kRefreshDelayMs = 100;
 
 QString text(const std::string& s) { return QString::fromStdString(s); }
 
@@ -365,11 +363,6 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
     layout->addLayout(dispatchRow);
     setContentWidget(content);
 
-    m_refreshTimer = new QTimer(this);
-    m_refreshTimer->setSingleShot(true);
-    m_refreshTimer->setInterval(kRefreshDelayMs);
-    connect(m_refreshTimer, &QTimer::timeout, this, [this]() { refresh(); });
-
     // --- Edits.
     connect(m_settingsCombo, &QComboBox::currentIndexChanged, this, [this](int) {
         if (m_refreshing) return;
@@ -504,7 +497,7 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
 
     m_renderersConnection = FinalRenderers::instance().changed.connect([this]() {
         m_formRenderer.clear();
-        m_refreshTimer->start();
+        scheduleRefresh();
     });
 
     m_settingsPath = currentStage() ? defaultRenderSettings(currentStage()->usdStage()) : SdfPath();
@@ -771,7 +764,7 @@ void RenderSettingsViewPanel::onStageChanged(const usdcc::usd::StageRefPtr& stag
 void RenderSettingsViewPanel::connectStage() {
     m_stageConnection.disconnect();
     if (!currentStage()) return;
-    m_stageConnection = currentStage()->changed.connect([this](const usdcc::usd::StageChanges&) { m_refreshTimer->start(); });
+    m_stageConnection = currentStage()->changed.connect([this](const usdcc::usd::StageChanges&) { scheduleRefresh(); });
 }
 
 UsdPrim RenderSettingsViewPanel::settingsPrim() const {
@@ -811,7 +804,7 @@ void RenderSettingsViewPanel::edit(const QString& description, const std::functi
         editFunction();
     }
     m_editing = false;
-    m_refreshTimer->start();
+    scheduleRefresh();
 }
 
 void RenderSettingsViewPanel::createSettings() {

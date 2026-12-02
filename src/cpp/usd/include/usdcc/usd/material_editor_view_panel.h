@@ -25,13 +25,16 @@ class QLineEdit;
 class QMouseEvent;
 class QSplitter;
 class QStackedWidget;
-class QTimer;
 class QToolButton;
 
 namespace QtNodes {
 class BasicGraphicsScene;
 class GraphicsView;
 }  // namespace QtNodes
+
+namespace usdcc::ui {
+class DeferredRefresh;
+}
 
 namespace usdcc::usd {
 
@@ -173,7 +176,7 @@ private:
     QLineEdit* m_findEdit = nullptr;
     QComboBox* m_findField = nullptr;
     QLabel* m_findCount = nullptr;
-    QTimer* m_findRefresh = nullptr;
+    usdcc::ui::DeferredRefresh* m_findRefresh = nullptr;
     std::vector<ShadeFindMatch> m_findMatches;
     int m_findIndex = -1;
     PXR_NS::SdfPath m_findRoot;
