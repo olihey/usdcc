@@ -68,6 +68,19 @@ struct USDCC_PEERS_API Limits {
     qint64 historyBytes = 8 * 1024 * 1024;
     int maxPeerStateMembers = 50;             // Above this, per-peer state isn't passed on
     int joinRequestTimeoutMs = 120000;        // A question to the host nobody answers is a no
+    // What connections not yet in the room may hold (PEERS.md §7.4). Until it is welcomed,
+    // a connection's messages are at most 64 KB, also to Qt, which buffers a message whole.
+    int maxPendingMembers = 16;               // Not yet welcomed: one more drops the oldest still in its
+                                              // handshake, or is refused if all of them wait for an answer
+    int maxPendingRequests = 32;              // HTTP connections whose request hasn't come; one more drops the oldest
+    // What members may make the host hold in shared state (PEERS.md §7.2). Maps this side
+    // opens itself are never refused; a joiner keeps no more than the default maxStateMaps
+    // of the maps its host names.
+    int maxStateMaps = 256;                   // Maps and per-peer maps together; a member can't open more
+    int maxStateMapsPerMember = 32;           // Of those, opened by one member's messages (by its key)
+    qint64 maxStateBytes = 64 * 1024 * 1024;  // Every map's values together
+    qint64 maxPeerStateValueBytes = 256 * 1024;   // One peer's value in a per-peer map
+    qint64 maxPeerStateBytes = 1024 * 1024;   // One member's values in all per-peer maps together
 };
 
 struct USDCC_PEERS_API HostOptions {

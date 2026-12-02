@@ -145,14 +145,18 @@ key}`, `peer.set` `{map, value?}`.
 | `state` | `{map, items}` | To one member, after `welcome` |
 | `peers.state` | `{map, values}` | To one member, after `welcome` |
 | `key` | `{epoch, key}` | To each peer, sealed for its connection |
-| `refused` | `{channel, type, reason, map?, key?}` | To the sender |
+| `refused` | `{channel, type, reason, map?, key?, peerMap?}` (`peerMap`: a `peer.set` turned down) | To the sender |
 | `removed`, `closed` | `{reason}` | To one member, then the connection closes |
 
 **The room key** changes (`key`, epoch + 1) whenever a peer's connection ends, before anything
 else is sealed under the new one. A member keeps the newest two.
 
 **Shared state.** A `set` or `remove` is checked (who may write, a value up to 256 KB, a map up
-to 16 MB), applied by the host, and sent as `changed` in the host's order. For one key the last
+to 16 MB, all maps up to 64 MB, and for a map the host doesn't have yet, the limits on how many
+there are, §7), applied by the host, and sent as `changed` in the host's order. A `peer.set` is
+checked the same way, with a value up to 256 KB and 1 MB of one member's in all per-peer maps;
+one turned down comes back as `refused` with `peerMap`, and the member's own value stays as it set
+it. For one key the last
 `changed` wins. A member that wrote a value shows it at once, and gives way when the host's
 order says otherwise.
 
@@ -180,6 +184,13 @@ everything afresh. One that was told `denied`, `removed` or `closed` doesn't try
 | Finishing the handshake | 10 s |
 | Ping, silence | 10 s, 30 s |
 | Per-peer state passed on | Rooms of up to 50 members |
+| One message before the welcome | 64 KB, also the WebSocket's own limit (then 16 MB, or twice the frame limit) |
+| Connections not yet welcomed | 16: one more drops the oldest still in its handshake, or is refused if all wait for the host's answer |
+| Questions to the host from one key | One: a newer one replaces the older |
+| HTTP connections whose request hasn't come | 32: one more drops the oldest; a request head is at most 16 KB and 10 s |
+| Maps, per-peer ones included | 256 in the room; 32 opened by one member's messages (by key); a member keeps 256 of its host's |
+| Shared state's size | A value 256 KB, a map 16 MB, all maps 64 MB; a per-peer value 256 KB, 1 MB of one member's |
+| Transfer offers asked about | 8 from one peer (by key) at once; more are refused without asking |
 
 ## 8. Finding rooms
 
@@ -246,7 +257,11 @@ order: piece *i* is in the file whose first piece is the last one at or before *
    `<inbox>/<hash>/` and sends `done`.
 
 An `offer` again with the same `id` is answered with where it is: `accept` (not again within 2 s
-of the last one for the same piece), `done`, `refuse` or `cancel`.
+of the last one for the same piece), `done`, `refuse` or `cancel`. The receiver remembers how its
+last 1,024 transfers ended for this, not the transfers themselves.
+
+An inbox that asks its user takes at most 8 offers from one sender (by key) waiting for an answer
+at once; more get `refuse` without a question.
 
 **The sender** starts at `next` whenever an `accept` comes, also going back. It sends while what
 is sent and not acknowledged is under its window (4 MB), its own send queue under 2 MB, and its

@@ -11,8 +11,11 @@
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
+#include <QPointer>
 #include <QRandomGenerator>
 #include <QTemporaryDir>
+
+#include <memory>
 
 using namespace usdcc::peers;
 using namespace usdcc::peers::test;
@@ -85,16 +88,51 @@ struct Watch {
     bool ended() const { return finished || failed; }
 };
 
+// An inbox's transfer, also once the inbox deleted it for having ended: what it was then.
+class Seen {
+public:
+    explicit Seen(Transfer* transfer)
+        : m_transfer(transfer), m_peer(transfer->peer()), m_incoming(transfer->isIncoming()),
+          m_directory(transfer->directory()) {
+        remember();
+        QObject::connect(transfer, &Transfer::stateChanged, &m_context, [this] { remember(); });
+        QObject::connect(transfer, &QObject::destroyed, &m_context, [this] { m_deleted = true; });
+    }
+    Transfer* get() const { return m_transfer; }
+    bool deleted() const { return m_deleted; }
+    Transfer::State state() const { return m_transfer ? m_transfer->state() : m_state; }
+    qint64 bytesDone() const { return m_transfer ? m_transfer->bytesDone() : m_bytesDone; }
+    PeerId peer() const { return m_peer; }
+    bool isIncoming() const { return m_incoming; }
+    QString directory() const { return m_directory; }
+
+private:
+    void remember() {
+        m_state = m_transfer->state();
+        m_bytesDone = m_transfer->bytesDone();
+    }
+    QObject m_context;
+    QPointer<Transfer> m_transfer;
+    PeerId m_peer;
+    bool m_incoming = false;
+    QString m_directory;
+    Transfer::State m_state = Transfer::State::Offered;
+    qint64 m_bytesDone = 0;
+    bool m_deleted = false;
+};
+
 // The receiving side's signals.
 struct InboxWatch {
     QObject context;
-    QList<Transfer*> started;
-    QList<Transfer*> received;
+    QList<std::shared_ptr<Seen>> started;
+    QList<std::shared_ptr<Seen>> received;
     QStringList refused;
 
     explicit InboxWatch(TransferInbox* inbox) {
-        QObject::connect(inbox, &TransferInbox::started, &context, [this](Transfer* t) { started.append(t); });
-        QObject::connect(inbox, &TransferInbox::received, &context, [this](Transfer* t) { received.append(t); });
+        QObject::connect(inbox, &TransferInbox::started, &context,
+                         [this](Transfer* t) { started.append(std::make_shared<Seen>(t)); });
+        QObject::connect(inbox, &TransferInbox::received, &context,
+                         [this](Transfer* t) { received.append(std::make_shared<Seen>(t)); });
         QObject::connect(inbox, &TransferInbox::refused, &context,
                          [this](const Peer&, const QString&, const QString& reason) { refused.append(reason); });
     }
@@ -173,7 +211,7 @@ USDCC_TEST(peers_transfer_files) {
     CHECK(watch.lastDone == manifest.totalBytes() && watch.progressCount > 1, "progress ended at %lld",
           qlonglong(watch.lastDone));
 
-    Transfer* incoming = inboxWatch.received.first();
+    const std::shared_ptr<Seen> incoming = inboxWatch.received.first();
     CHECK(incoming->isIncoming() && incoming->peer() == sender->me().id && incoming->state() == Transfer::State::Done,
           "the inbox's transfer is wrong");
     const QString bundle = incoming->directory();
@@ -426,7 +464,7 @@ USDCC_TEST(peers_transfer_cancel) {
     Watch firstWatch(first);
     CHECK(waitUntil([&] { return !inboxWatch.started.isEmpty() && inboxWatch.started.first()->bytesDone() > 0; }),
           "nothing arrived");
-    Transfer* incoming = inboxWatch.started.first();
+    Transfer* incoming = inboxWatch.started.first()->get();
     Watch incomingWatch(incoming);
     incoming->cancel("Not now");
     CHECK(incoming->state() == Transfer::State::Cancelled && incomingWatch.failed, "the receiver didn't cancel");
@@ -441,7 +479,7 @@ USDCC_TEST(peers_transfer_cancel) {
     Transfer* second = Transfer::send(host.get(), "transfer", node->me().id, manifest, slow, host.get());
     Watch secondWatch(second);
     CHECK(waitUntil([&] { return inboxWatch.started.size() == 2; }), "the second offer wasn't accepted");
-    Watch receivingWatch(inboxWatch.started[1]);
+    Watch receivingWatch(inboxWatch.started[1]->get());
     second->cancel();
     CHECK(second->state() == Transfer::State::Cancelled, "the sender didn't cancel");
     CHECK(waitUntil([&] { return receivingWatch.ended(); }), "the receiver didn't hear of it");
@@ -498,4 +536,91 @@ USDCC_TEST(peers_transfer_asks_first) {
     CHECK(waitUntil([&] { return noWatch.failed; }) && noWatch.reason == "Declined", "a no ended it with \"%s\"",
           qPrintable(noWatch.reason));
     CHECK(inboxWatch.received.size() == 1, "a declined bundle arrived");
+}
+
+// Offers asked about are capped per peer (TransferInboxOptions::maxPendingOffersPerPeer):
+// more are refused without asking, others are still asked. A transfer that ended is
+// deleted, and an offer of it again is answered as before, without asking.
+USDCC_TEST(peers_transfer_offers_limited) {
+    QTemporaryDir dir;
+    auto host = hostRoom();
+    auto other = joinRoom(*host, "Other");
+    auto receiver = joinRoom(*host, "Receiver");
+    TransferInbox::Options options = inboxIn(dir);
+    options.maxPendingOffersPerPeer = 3;
+    QList<std::function<void(bool)>> questions;
+    options.ask = [&](const Peer&, const TransferManifest&, std::function<void(bool)> answer) {
+        questions.append(std::move(answer));
+    };
+    auto* inbox = new TransferInbox(receiver.get(), "transfer", options, receiver.get());
+    InboxWatch inboxWatch(inbox);
+
+    // The host speaks for a sender, by hand, and offers five bundles at once.
+    Channel* channel = host->channel("transfer", Delivery::Direct);
+    Inbox replies;
+    replies.listen(channel);
+    const PeerId to = receiver->me().id;
+    const auto count = [](const Inbox& from, const QString& id, const QString& type) {
+        int result = 0;
+        for (const Message& m : from.messages) {
+            result += m.type == type && m.body.value("id").toString() == id ? 1 : 0;
+        }
+        return result;
+    };
+    const auto reasonOf = [&](const QString& id) {
+        for (const Message& m : replies.messages) {
+            if (m.type == u"refuse" && m.body.value("id").toString() == id) {
+                return m.body.value("reason").toString();
+            }
+        }
+        return QString();
+    };
+    QList<QByteArray> bytes;
+    const auto files = [](const QByteArray& data) {
+        return QJsonArray{QJsonObject{{"path", "frame.exr"}, {"size", data.size()}, {"sha256", sha256(data)}}};
+    };
+    for (int i = 1; i <= 6; ++i) {
+        bytes.append(randomBytes(1000, 100 + i));
+    }
+    for (int i = 1; i <= 5; ++i) {
+        channel->send("offer", {{"id", QStringLiteral("flood-%1").arg(i)}, {"files", files(bytes[i - 1])}, {"chunk", 65536}},
+                      {}, to);
+    }
+    CHECK(waitUntil([&] { return count(replies, "flood-4", "refuse") && count(replies, "flood-5", "refuse"); }),
+          "offers past the limit weren't refused");
+    CHECK(questions.size() == 3, "%lld questions for five offers", qlonglong(questions.size()));
+    CHECK(reasonOf("flood-4").contains("wait for an answer"), "refused for: %s", qPrintable(reasonOf("flood-4")));
+    CHECK(count(replies, "flood-1", "wait") >= 1 && !count(replies, "flood-1", "refuse"), "an offer within the limit wasn't asked about");
+
+    // Another member is still asked.
+    Channel* otherChannel = other->channel("transfer", Delivery::Direct);
+    otherChannel->send("offer", {{"id", "other-1"}, {"files", files(randomBytes(500, 99))}, {"chunk", 65536}}, {}, to);
+    CHECK(waitUntil([&] { return questions.size() == 4; }), "another member's offer wasn't asked about");
+
+    // An answer makes room for the host's next one.
+    questions[1](false);
+    CHECK(waitUntil([&] { return count(replies, "flood-2", "refuse") == 1; }), "the no wasn't sent");
+    channel->send("offer", {{"id", "flood-6"}, {"files", files(bytes[5])}, {"chunk", 65536}}, {}, to);
+    CHECK(waitUntil([&] { return questions.size() == 5; }), "an offer after an answer wasn't asked about");
+
+    // A yes: the bundle comes, and the inbox deletes the transfer once it ended.
+    questions[0](true);
+    CHECK(waitUntil([&] { return count(replies, "flood-1", "accept") == 1; }), "the yes wasn't sent");
+    channel->send("chunk", {{"id", "flood-1"}, {"i", 0}, {"f", 0}, {"o", 0}}, bytes[0], to);
+    CHECK(waitUntil([&] { return count(replies, "flood-1", "done") == 1; }), "the bundle didn't arrive");
+    CHECK(waitUntil([&] { return inboxWatch.received.size() == 1 && inboxWatch.received.first()->deleted(); }),
+          "the ended transfer is kept");
+    CHECK(inbox->transfers().isEmpty(), "the inbox lists %lld transfers", qlonglong(inbox->transfers().size()));
+    CHECK(readFile(inboxWatch.received.first()->directory() + "/frame.exr") == bytes[0], "the file arrived different");
+
+    // Offered again (the sender didn't hear `done`): answered as before, without asking.
+    channel->send("offer", {{"id", "flood-1"}, {"files", files(bytes[0])}, {"chunk", 65536}}, {}, to);
+    CHECK(waitUntil([&] { return count(replies, "flood-1", "done") == 2; }), "an ended transfer offered again got no answer");
+    QTest::qWait(100);
+    CHECK(questions.size() == 5, "asked again about a transfer that ended");
+    // Its id from someone else is another transfer's.
+    Inbox otherReplies;
+    otherReplies.listen(otherChannel);
+    otherChannel->send("offer", {{"id", "flood-1"}, {"files", files(bytes[0])}, {"chunk", 65536}}, {}, to);
+    CHECK(waitUntil([&] { return count(otherReplies, "flood-1", "refuse") == 1; }), "an ended id was taken from someone else");
 }

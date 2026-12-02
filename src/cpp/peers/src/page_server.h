@@ -2,9 +2,11 @@
 
 #include <QByteArray>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 
+#include <deque>
 #include <functional>
 
 class QTcpServer;
@@ -33,6 +35,9 @@ public:
     QByteArray page;
     QString pageDirectory;
     QStringList allowedOrigins;
+    // Connections whose request head hasn't come yet (Limits::maxPendingRequests): for one
+    // more, the oldest is dropped.
+    int maxPendingRequests = 32;
     // Each WebSocket that finished its handshake; the callee owns it.
     std::function<void(QWebSocket*)> onWebSocket;
 
@@ -47,6 +52,9 @@ public:
 private:
     void onReadyRead(QTcpSocket* socket);
     void answerGet(QTcpSocket* socket, const QByteArray& method, const QString& path);
+    void decided(QTcpSocket* socket);
+
+    std::deque<QPointer<QTcpSocket>> m_waiting;  // Oldest first
 
     QWebSocketServer* m_webSockets = nullptr;
 };

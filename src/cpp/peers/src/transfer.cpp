@@ -1149,6 +1149,29 @@ void TransferInbox::onOffer(const Message& message) {
         }
         return;
     }
+    if (const auto ended = m_ended.constFind(id); ended != m_ended.cend()) {
+        // Ended and deleted: answered as the transfer would have been (onReoffer()).
+        if (ended->peer != from.id) {
+            refuse(from.id, id, QStringLiteral("Another transfer has this id"), from);
+        } else if (m_channel) {
+            const QString type = ended->state == Transfer::State::Done        ? QStringLiteral("done")
+                                 : ended->state == Transfer::State::Cancelled ? QStringLiteral("cancel")
+                                                                              : QStringLiteral("refuse");
+            QJsonObject body{{QStringLiteral("id"), id}};
+            if (ended->state != Transfer::State::Done) {
+                body.insert(QStringLiteral("reason"), ended->error);
+            }
+            m_channel->send(type, body, {}, from.id);
+        }
+        return;
+    }
+    // Each offer asked about is a question to the user: only so many from one peer at once.
+    if (m_options.ask && pendingFrom(from) >= std::max(1, m_options.maxPendingOffersPerPeer)) {
+        refuse(from.id, id,
+               QStringLiteral("%1 offers already wait for an answer").arg(std::max(1, m_options.maxPendingOffersPerPeer)),
+               from);
+        return;
+    }
     QString why;
     const QJsonArray files = message.body.value(QLatin1String("files")).toArray();
     if (files.size() > m_options.maxFiles) {
@@ -1198,6 +1221,45 @@ void TransferInbox::onOffer(const Message& message) {
     begin(from, id, *manifest, chunk);
 }
 
+int TransferInbox::pendingFrom(const Peer& from) {
+    // One whose question went unanswered too long is a no, and makes room.
+    QStringList expired;
+    for (auto it = m_pending.cbegin(); it != m_pending.cend(); ++it) {
+        if (it->since.elapsed() > m_options.giveUpMs) {
+            expired.append(it.key());
+        }
+    }
+    for (const QString& id : std::as_const(expired)) {
+        answer(id, false);
+    }
+    // By key, not id: one peer can join with many instances.
+    const auto who = [](const Peer& peer) { return peer.fingerprint.isEmpty() ? peer.id : peer.fingerprint; };
+    int count = 0;
+    for (const Pending& pending : std::as_const(m_pending)) {
+        count += who(pending.from) == who(from) ? 1 : 0;
+    }
+    return count;
+}
+
+void TransferInbox::onEnded(Transfer* transfer) {
+    // Kept as a few words, not a transfer with its manifest, for a sender that offers it
+    // again; the oldest are forgotten.
+    constexpr qsizetype kEndedKept = 1024;
+    const QString id = transfer->id();
+    if (m_transfers.value(id) != transfer) {
+        return;
+    }
+    m_transfers.remove(id);
+    if (!m_ended.contains(id)) {
+        m_endedOrder.append(id);
+    }
+    m_ended.insert(id, {transfer->peer(), transfer->state(), transfer->error()});
+    while (m_endedOrder.size() > kEndedKept) {
+        m_ended.remove(m_endedOrder.takeFirst());
+    }
+    transfer->deleteLater();
+}
+
 void TransferInbox::wait(const PeerId& to, const QString& id) {
     if (m_channel && m_room && m_room->state() == Room::State::Open) {
         m_channel->send(QStringLiteral("wait"), {{QStringLiteral("id"), id}}, {}, to);
@@ -1245,6 +1307,13 @@ void TransferInbox::begin(const Peer& from, const QString& id, const TransferMan
     d.partDir = d.finalDir + QStringLiteral(".part");
     d.verifiedPath = d.finalDir + QStringLiteral(".verified");
     m_transfers.insert(id, transfer);
+    // Once ended, it goes (after its signals): an inbox that lives as long as its room would
+    // otherwise keep every transfer it ever took.
+    connect(transfer, &Transfer::stateChanged, this, [this, transfer](Transfer::State state) {
+        if (state == Transfer::State::Done || state == Transfer::State::Failed || state == Transfer::State::Cancelled) {
+            onEnded(transfer);
+        }
+    });
 
     if (hasBundle(d.hash)) {
         // Already here: nothing to send.

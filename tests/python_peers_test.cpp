@@ -138,8 +138,8 @@ USDCC_TEST(python_peers_rooms_from_a_script) {
     TransferInbox::Options inboxOptions;
     inboxOptions.directory = files.filePath("ben-inbox");
     auto* benInbox = new TransferInbox(benRoom, "notes.files", inboxOptions, benRoom);
-    QList<Transfer*> benGot;
-    QObject::connect(benInbox, &TransferInbox::received, &context, [&](Transfer* t) { benGot.append(t); });
+    QStringList benGot;  // Where each bundle is: the inbox deletes a transfer once it ended
+    QObject::connect(benInbox, &TransferInbox::received, &context, [&](Transfer* t) { benGot.append(t->directory()); });
     CHECK(python("got_files = []\n"
                  "taking = room.on_file('notes.files', lambda folder, names, sender: got_files.append((names, sender.name,"
                  " open(folder + '/' + names[0]).read())), accept=lambda sender, names, size: size < 1000)\n"
@@ -148,7 +148,7 @@ USDCC_TEST(python_peers_rooms_from_a_script) {
           "the script couldn't send a file");
     CHECK(QTest::qWaitFor([&] { return benGot.size() == 1; }, 5000), "Ben didn't get the script's file");
     if (!benGot.isEmpty()) {
-        QFile in(QDir(benGot.first()->directory()).filePath("notes.json"));
+        QFile in(QDir(benGot.first()).filePath("notes.json"));
         CHECK(in.open(QIODevice::ReadOnly) && in.readAll() == "{\"n\": 1}", "the file isn't what was sent");
     }
     QString manifestError;

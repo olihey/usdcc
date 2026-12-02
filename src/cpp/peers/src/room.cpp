@@ -28,6 +28,7 @@ namespace usdcc::peers {
 namespace {
 
 constexpr qint64 kHandshakeFrameBytes = 64 * 1024;
+constexpr qint64 kSealedOverhead = 17;  // A sealed message is a frame and 17 bytes more
 constexpr int kNameLength = 64;
 constexpr int kCloseGraceMs = 2000;
 const QByteArray kHostProof = "usdcc-peers-1 host";
@@ -89,6 +90,14 @@ qint64 jsonSize(const QJsonValue& value) {
 
 qint64 qtLimit(const Limits& limits) {
     return std::max<qint64>(16 * 1024 * 1024, 2 * limits.maxFrameBytes);
+}
+
+// What Qt buffers of one incoming message. Once welcomed, Qt's limit only guards memory,
+// well above ours; the limits of PEERS.md §7.4 are checked on whole messages in
+// onMemberData(). When Qt's trips, it closes, and accept() cuts the connection then.
+void setSocketLimit(QWebSocket* socket, qint64 bytes) {
+    socket->setMaxAllowedIncomingFrameSize(quint64(bytes));
+    socket->setMaxAllowedIncomingMessageSize(quint64(bytes));
 }
 
 QString firstNetworkAddress() {
@@ -672,6 +681,7 @@ bool Room::Impl::listen(QString* error) {
     http->page = options.page;
     http->pageDirectory = options.pageDirectory;
     http->allowedOrigins = options.allowedOrigins;
+    http->maxPendingRequests = options.limits.maxPendingRequests;
     if (options.relay.isValid() && options.guests) {
         // Pages the relay serves come through the bridge with the relay's origin.
         const QString origin = RelayBridge::originOf(options.relay);
@@ -691,6 +701,34 @@ void Room::Impl::accept(QWebSocket* memberSocket) {
         memberSocket->deleteLater();
         return;
     }
+    // Connections not yet welcomed are capped (Limits::maxPendingMembers): for one more, the
+    // oldest still proving itself goes. If every one of them waits for the host's answer, the
+    // new one is turned away instead, so someone being asked about isn't dropped.
+    int pending = 0;
+    Member* oldest = nullptr;
+    for (const auto& existing : members) {
+        if (existing->gone || existing->phase == Member::Phase::Welcomed) {
+            continue;
+        }
+        ++pending;
+        if (!oldest && existing->phase != Member::Phase::Asking) {
+            oldest = existing.get();
+        }
+    }
+    if (pending >= std::max(1, options.limits.maxPendingMembers)) {
+        if (!pendingWarned.isValid() || pendingWarned.elapsed() > 5000) {
+            pendingWarned.start();
+            qCWarning(lcPeers).noquote() << "Room" << name << "has" << pending
+                                         << "connections still joining; turning one away";
+        }
+        if (oldest) {
+            dropMember(oldest, QStringLiteral("Too many connections still joining"), Drop::Abort, {});
+        } else {
+            memberSocket->abort();
+            memberSocket->deleteLater();
+            return;
+        }
+    }
     auto member = std::make_unique<Member>();
     Member* raw = member.get();
     member->socket = memberSocket;
@@ -700,11 +738,9 @@ void Room::Impl::accept(QWebSocket* memberSocket) {
     member->tokens = options.limits.messageBurst;
     member->refill.start();
     member->heard.start();
-    // Qt's own limit only guards memory, well above ours: when it trips, Qt reads what
-    // is left of the frame as more messages. The limits of PEERS.md §7.4 are checked
-    // on whole messages in onMemberData().
-    memberSocket->setMaxAllowedIncomingFrameSize(quint64(qtLimit(options.limits)));
-    memberSocket->setMaxAllowedIncomingMessageSize(quint64(qtLimit(options.limits)));
+    // Until it is welcomed, Qt takes no message larger than a handshake's, so a connection
+    // that hasn't proved anything can't make it buffer more (welcome() raises it).
+    setSocketLimit(memberSocket, kHandshakeFrameBytes + kSealedOverhead);
     bySocket.insert(memberSocket, raw);
     members.push_back(std::move(member));
 
@@ -723,6 +759,14 @@ void Room::Impl::accept(QWebSocket* memberSocket) {
         }
     });
     QObject::connect(memberSocket, &QWebSocket::disconnected, q, [this, memberSocket] { onMemberDisconnected(memberSocket); });
+    // Qt closing by itself (the member closed, or broke the protocol: a message over Qt's
+    // limit) cuts the connection at once. Qt would otherwise read the rest of an oversized
+    // frame as more frames, and close again for each with a timer of its own: a megabyte of
+    // them stalls the host. (Closes of the room's own come after dropMember() disconnected
+    // this.) The close frame is already sent when aboutToClose() comes. Once: abort() closes
+    // the TCP socket, whose own aboutToClose() the QWebSocket passes on.
+    QObject::connect(
+        memberSocket, &QWebSocket::aboutToClose, q, [memberSocket] { memberSocket->abort(); }, Qt::SingleShotConnection);
 }
 
 void Room::Impl::onMemberData(QWebSocket* memberSocket, const QByteArray& data, bool text) {
@@ -743,9 +787,8 @@ void Room::Impl::onMemberData(QWebSocket* memberSocket, const QByteArray& data, 
     }
     member->tokens -= 1;
 
-    // A sealed message is a frame and 17 bytes more.
     const qint64 limit = member->phase == Member::Phase::Welcomed ? options.limits.maxFrameBytes : kHandshakeFrameBytes;
-    if (data.size() > limit + 17) {
+    if (data.size() > limit + kSealedOverhead) {
         dropMember(member, QStringLiteral("Sent a message over the size limit"), Drop::Close, QStringLiteral("removed"));
         return;
     }
@@ -934,6 +977,19 @@ void Room::Impl::onAuth(Member* member, const Message& message) {
 
     // The host's user decides; unanswered, it's a no.
     const auto ask = [this, member] {
+        // One question at a time from one key: a newer one takes the place of the older (a
+        // connection that broke while waiting), so one key can't fill the places of those still
+        // joining (Limits::maxPendingMembers) with questions.
+        QList<Member*> earlier;
+        for (const auto& other : members) {
+            if (other.get() != member && !other->gone && other->phase == Member::Phase::Asking &&
+                other->peer.fingerprint == member->peer.fingerprint) {
+                earlier.append(other.get());
+            }
+        }
+        for (Member* other : std::as_const(earlier)) {
+            dropMember(other, QStringLiteral("Asked again on another connection"), Drop::Abort, {});
+        }
         member->phase = Member::Phase::Asking;
         auto* request = new JoinRequest(q, member->peer);
         member->request = request;
@@ -1029,6 +1085,9 @@ void Room::Impl::admit(Member* member, Peer::Kind kind) {
 
 void Room::Impl::welcome(Member* member, bool resumed, qint64 resumeSeq) {
     const bool guest = member->peer.kind == Peer::Kind::Guest;
+    if (member->socket) {
+        setSocketLimit(member->socket, qtLimit(options.limits));  // In the room: messages up to maxFrameBytes
+    }
     // A peer back in time gets what it missed; one back too late gets it all afresh.
     const bool caughtUp = resumed && resumeSeq >= 0 &&
                           (resumeSeq == seq || (!history.empty() && history.front().seq <= resumeSeq + 1));
@@ -1145,7 +1204,8 @@ void Room::Impl::onMemberControl(Member* member, const Message& message) {
     const QString mapName = body.value(QLatin1String("map")).toString();
     if (message.type == u"set" || message.type == u"remove") {
         const QString key = body.value(QLatin1String("key")).toString();
-        StateMap* map = isValidChannelName(mapName) ? q->state(mapName) : nullptr;
+        QString why;
+        StateMap* map = memberMap(member, mapName, &why);
         const auto refuse = [&](const QString& reason) {
             sendTo(member, control(QStringLiteral("refused"), {{QStringLiteral("channel"), QLatin1String(kRoomChannel)},
                                                                {QStringLiteral("type"), message.type},
@@ -1154,7 +1214,7 @@ void Room::Impl::onMemberControl(Member* member, const Message& message) {
                                                                {QStringLiteral("reason"), reason}}));
         };
         if (!map) {
-            refuse(QStringLiteral("Not a map's name"));
+            refuse(why);
             return;
         }
         if (!map->maySend(member->peer)) {
@@ -1177,16 +1237,88 @@ void Room::Impl::onMemberControl(Member* member, const Message& message) {
                 refuse(QStringLiteral("The map would be over 16 MB"));
                 return;
             }
+            qint64 all = 0;
+            for (const qint64 bytes : std::as_const(mapBytes)) {
+                all += bytes;
+            }
+            if (all - before + size + key.size() > options.limits.maxStateBytes) {
+                refuse(QStringLiteral("The room's maps would be over %1 KB").arg(options.limits.maxStateBytes / 1024));
+                return;
+            }
         }
         setState(map, key, value, member->peer, member);
         return;
     }
     if (message.type == u"peer.set") {
-        PeerState* peerState = isValidChannelName(mapName) ? q->peerState(mapName) : nullptr;
-        if (peerState) {
-            setPeerState(peerState, member->peer, body.value(QLatin1String("value")), member);
+        const auto refuse = [&](const QString& reason) {
+            qCInfo(lcPeers).noquote() << "Refused" << member->peer.name << "a per-peer value in" << mapName << ":"
+                                      << reason;
+            sendTo(member, control(QStringLiteral("refused"), {{QStringLiteral("channel"), QLatin1String(kRoomChannel)},
+                                                               {QStringLiteral("type"), message.type},
+                                                               {QStringLiteral("peerMap"), mapName},
+                                                               {QStringLiteral("reason"), reason}}));
+        };
+        QJsonValue value = body.value(QLatin1String("value"));
+        // A value (null or none: removed) of at most maxPeerStateValueBytes, and at most
+        // maxPeerStateBytes of this member's in every per-peer map together.
+        const qint64 size = value.isUndefined() || value.isNull() ? 0 : jsonSize(value);
+        if (size > options.limits.maxPeerStateValueBytes) {
+            refuse(QStringLiteral("The value is over %1 KB").arg(options.limits.maxPeerStateValueBytes / 1024));
+            return;
         }
+        QString why;
+        PeerState* peerState = memberPeerState(member, mapName, &why);
+        if (!peerState) {
+            refuse(why);
+            return;
+        }
+        const PeerId& id = member->peer.id;
+        const qint64 before = peerState->m_values.contains(id) ? jsonSize(peerState->m_values.value(id)) : 0;
+        const qint64 total = peerStateBytes.value(id) - before + size;
+        if (total > options.limits.maxPeerStateBytes) {
+            refuse(QStringLiteral("This member's per-peer values would be over %1 KB")
+                       .arg(options.limits.maxPeerStateBytes / 1024));
+            return;
+        }
+        peerStateBytes.insert(id, total);
+        setPeerState(peerState, member->peer, value, member);
     }
+}
+
+bool Room::Impl::mayOpenForMember(Member* member, const QString& mapName, QString* why) {
+    if (!isValidChannelName(mapName)) {
+        *why = QStringLiteral("Not a map's name");
+        return false;
+    }
+    // Members may open maps (a plugin on every peer opens its own), but only so many: each
+    // one is kept for the room's life, by the host and every member.
+    const Limits& limits = options.limits;
+    if (maps.size() + peerStates.size() >= limits.maxStateMaps) {
+        *why = QStringLiteral("The room has %1 maps, its limit").arg(limits.maxStateMaps);
+        return false;
+    }
+    const QString who = member->peer.fingerprint.isEmpty() ? member->peer.id : member->peer.fingerprint;
+    if (mapsOpenedBy.value(who) >= limits.maxStateMapsPerMember) {
+        *why = QStringLiteral("This member opened %1 maps, its limit").arg(limits.maxStateMapsPerMember);
+        return false;
+    }
+    mapsOpenedBy[who] += 1;
+    qCInfo(lcPeers).noquote() << member->peer.name << "opened map" << mapName << "in room" << this->name;
+    return true;
+}
+
+StateMap* Room::Impl::memberMap(Member* member, const QString& mapName, QString* why) {
+    if (StateMap* existing = maps.value(mapName)) {
+        return existing;
+    }
+    return mayOpenForMember(member, mapName, why) ? q->state(mapName) : nullptr;
+}
+
+PeerState* Room::Impl::memberPeerState(Member* member, const QString& mapName, QString* why) {
+    if (PeerState* existing = peerStates.value(mapName)) {
+        return existing;
+    }
+    return mayOpenForMember(member, mapName, why) ? q->peerState(mapName) : nullptr;
 }
 
 void Room::Impl::setState(StateMap* map, const QString& key, const QJsonValue& value, const Peer& by,
@@ -1223,6 +1355,7 @@ void Room::Impl::setPeerState(PeerState* peerState, const Peer& peer, const QJso
 }
 
 void Room::Impl::forgetPeerState(const PeerId& id) {
+    peerStateBytes.remove(id);
     for (PeerState* peerState : std::as_const(peerStates)) {
         if (peerState->m_values.contains(id)) {
             Peer peer = q->peer(id);
@@ -1675,6 +1808,30 @@ void Room::Impl::onChallenge(const Message& message) {
     socket->sendBinaryMessage(tx.seal(encodeFrame(control(QStringLiteral("auth"), auth))));
 }
 
+// A host names the maps it has; this side opens the ones it hasn't yet, so that one opened
+// here later has its values. Only so many: its host's messages are input too.
+StateMap* Room::Impl::hostMap(const QString& mapName) {
+    if (StateMap* existing = maps.value(mapName)) {
+        return existing;
+    }
+    if (maps.size() + peerStates.size() >= Limits().maxStateMaps) {
+        qCDebug(lcPeers).noquote() << "Not keeping map" << mapName << ": the room has" << Limits().maxStateMaps;
+        return nullptr;
+    }
+    return q->state(mapName);
+}
+
+PeerState* Room::Impl::hostPeerState(const QString& mapName) {
+    if (PeerState* existing = peerStates.value(mapName)) {
+        return existing;
+    }
+    if (maps.size() + peerStates.size() >= Limits().maxStateMaps) {
+        qCDebug(lcPeers).noquote() << "Not keeping per-peer map" << mapName << ": the room has" << Limits().maxStateMaps;
+        return nullptr;
+    }
+    return q->peerState(mapName);
+}
+
 void Room::Impl::onWelcome(const QJsonObject& body) {
     const QJsonValue typeValue = body.value(QLatin1String("type"));
     if (typeValue.isString() && roomTypeFromName(typeValue.toString()) != type) {
@@ -1801,11 +1958,11 @@ void Room::Impl::onHostFrame(const Message& message) {
                 it = it.key() + 1 < newest ? roomKeys.erase(it) : std::next(it);
             }
         } else if (messageType == u"state") {
-            if (StateMap* map = q->state(body.value(QLatin1String("map")).toString())) {
+            if (StateMap* map = hostMap(body.value(QLatin1String("map")).toString())) {
                 map->replace(body.value(QLatin1String("items")).toObject());
             }
         } else if (messageType == u"changed") {
-            if (StateMap* map = q->state(body.value(QLatin1String("map")).toString())) {
+            if (StateMap* map = hostMap(body.value(QLatin1String("map")).toString())) {
                 const PeerId by = body.value(QLatin1String("by")).toString();
                 Peer peer = q->peer(by);
                 if (!peer.isValid()) {
@@ -1815,7 +1972,7 @@ void Room::Impl::onHostFrame(const Message& message) {
                            by == me.id);
             }
         } else if (messageType == u"peers.state") {
-            if (PeerState* peerState = q->peerState(body.value(QLatin1String("map")).toString())) {
+            if (PeerState* peerState = hostPeerState(body.value(QLatin1String("map")).toString())) {
                 const QJsonObject values = body.value(QLatin1String("values")).toObject();
                 for (const PeerId& id : peerState->m_values.keys()) {
                     if (!values.contains(id) && id != me.id) {
@@ -1833,7 +1990,7 @@ void Room::Impl::onHostFrame(const Message& message) {
                 }
             }
         } else if (messageType == u"peer.changed") {
-            if (PeerState* peerState = q->peerState(body.value(QLatin1String("map")).toString())) {
+            if (PeerState* peerState = hostPeerState(body.value(QLatin1String("map")).toString())) {
                 const PeerId id = body.value(QLatin1String("peer")).toString();
                 Peer peer = q->peer(id);
                 peer.id = id;
