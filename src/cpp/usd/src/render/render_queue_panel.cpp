@@ -661,7 +661,7 @@ void RenderQueueSidePanel::loadPreview(const QString& jobId, int frameIndex) {
     const QPoint which = m_aov->currentData().toPoint();  // (product, AOV); none: the first
     const AovSource source = aovSource(*job, frameIndex, which.x(), which.y());
     // A product's first AOV is its color; the others are data.
-    const bool data = which.y() > 0;
+    const bool dataRow = which.y() > 0;  // not "data": QWidget::data
     const usdcc::core::Latest::Ticket ticket = m_loads.next();
     if (source.file.isEmpty() || !QFileInfo::exists(source.file)) {
         const QString error = tr("Frame %1 isn't written yet").arg(QString::fromStdString(frameText(job->frames[static_cast<size_t>(frameIndex)])));
@@ -678,7 +678,7 @@ void RenderQueueSidePanel::loadPreview(const QString& jobId, int frameIndex) {
     usdcc::core::runOnWorker(
         this, {.category = "usdcc.render", .what = "Reading the frame's file", .ticket = ticket},
         [path, layer]() { return loadFrameFile(path, kPreviewMaxSide, layer); },
-        [this, path, data, jobId, frameIndex, label](std::optional<LoadedFrame> loaded) {
+        [this, path, dataRow, jobId, frameIndex, label](std::optional<LoadedFrame> loaded) {
             LoadedFrame frame = loaded ? std::move(*loaded) : LoadedFrame();
             if (!loaded) frame.error = tr("the read failed (the log says why)");
             m_previewLabel->setText(label);
@@ -690,7 +690,7 @@ void RenderQueueSidePanel::loadPreview(const QString& jobId, int frameIndex) {
                 Q_EMIT frameFileShown(jobId, frameIndex, error);
                 return;
             }
-            showImage(data ? dataDisplayImage(frame) : displayImage(frame));
+            showImage(dataRow ? dataDisplayImage(frame) : displayImage(frame));
             Q_EMIT frameFileShown(jobId, frameIndex, QString());
         });
 }

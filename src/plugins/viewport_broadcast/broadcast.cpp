@@ -520,7 +520,7 @@ void Broadcast::onVideo(const usdcc::peers::Message& message) {
     }
     if (type == QLatin1String("stop")) {
         // Back to JPEG (its browser can't decode what this encoder makes).
-        if (m_videoWatchers.remove(from.id) > 0) {
+        if (m_videoWatchers.remove(from.id)) {
             // The last JPEG at once (the others had it), and a fresh one if it's old.
             if (!m_latest.isEmpty()) m_view->send(QStringLiteral("frame"), frameBody(), m_latest, from.id);
             m_dirty = true;

@@ -90,8 +90,8 @@ ConnectionEnd::ConnectionEnd(const UsdAttribute& attribute) {
     type = attribute.GetTypeName();
 }
 
-ConnectionEnd::ConnectionEnd(const UsdPrim& prim, const PXR_NS::TfToken& name, const PXR_NS::SdfValueTypeName& type)
-    : prim(prim), name(name), type(type) {}
+ConnectionEnd::ConnectionEnd(const UsdPrim& endPrim, const PXR_NS::TfToken& endName, const PXR_NS::SdfValueTypeName& endType)
+    : prim(endPrim), name(endName), type(endType) {}
 
 SdfPath ConnectionEnd::path() const { return prim ? prim.GetPath().AppendProperty(name) : SdfPath(); }
 

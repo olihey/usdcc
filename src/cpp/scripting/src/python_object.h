@@ -14,7 +14,15 @@ namespace usdcc::scripting {
 // last reference. If Python is already finalized (the app's panel registry
 // outlives the interpreter), the reference is abandoned instead, since there
 // is nothing left to release it to.
-struct PythonObject {
+// pybind11's types are hidden (its namespace has visibility("hidden")), so a struct holding one
+// is too: GCC warns about one more visible than its field (-Wattributes).
+#if defined(__GNUC__)
+#define USDCC_PYBIND11_HOLDER __attribute__((visibility("hidden")))
+#else
+#define USDCC_PYBIND11_HOLDER
+#endif
+
+struct USDCC_PYBIND11_HOLDER PythonObject {
     pybind11::object object;
 
     explicit PythonObject(pybind11::object o) : object(std::move(o)) {}

@@ -331,9 +331,9 @@ USDCC_TEST(settings_dialog) {
         auto* interface = section(QStringLiteral("Interface"));
         const auto bar = [](QWidget* found) { return found ? found->findChild<QWidget*>(QStringLiteral("sectionHeaderBar")) : nullptr; };
         const auto rows = [](usdcc::ui::CategorySection* found) -> QWidget* {
-            QWidget* bar = found ? found->findChild<QWidget*>(QStringLiteral("sectionHeaderBar")) : nullptr;
+            QWidget* headerBar = found ? found->findChild<QWidget*>(QStringLiteral("sectionHeaderBar")) : nullptr;
             for (QWidget* child : found ? found->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly) : QList<QWidget*>()) {
-                if (child != bar && child->objectName() != QStringLiteral("sectionSeparator")) return child;  // the body
+                if (child != headerBar && child->objectName() != QStringLiteral("sectionSeparator")) return child;  // the body
             }
             return nullptr;
         };

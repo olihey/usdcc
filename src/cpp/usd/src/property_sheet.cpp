@@ -1232,11 +1232,11 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
             connect(file, &PropertyEditor::valueEdited, this, [change, arc](const VtValue& v) {
                 if (!v.IsHolding<SdfAssetPath>()) return;
                 change(arc, [&](ArcInfo& a) {
-                    const std::string asset = v.UncheckedGet<SdfAssetPath>().GetAssetPath();
+                    const std::string assetText = v.UncheckedGet<SdfAssetPath>().GetAssetPath();
                     // A prim in the old file means nothing in the new one, so back to its
                     // defaultPrim. Not with no file: that refers to this stage and needs a prim.
-                    if (asset != a.assetPath && !asset.empty()) a.primPath = SdfPath();
-                    a.assetPath = asset;
+                    if (assetText != a.assetPath && !assetText.empty()) a.primPath = SdfPath();
+                    a.assetPath = assetText;
                 });
             });
             PropertyRow* fileRow = addRow(type, file);

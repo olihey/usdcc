@@ -739,9 +739,9 @@ bool SharedStages::beginOpening(Room* room, const QString& id, bool takeFiles, Q
     // A host that says nothing at all doesn't know the question: a usdcc from before §13.
     const QPointer<Room> asked = room;
     QTimer::singleShot(kListAnswerMs, this, [this, asked, id] {
-        Opening* o = opening(asked, id);
-        if (o && !o->answered) {
-            failOpening(o, tr("%1 didn't say what the stage needs. Its usdcc may be older than this one.").arg(o->info.hostName));
+        Opening* foundOpening = opening(asked, id);
+        if (foundOpening && !foundOpening->answered) {
+            failOpening(foundOpening, tr("%1 didn't say what the stage needs. Its usdcc may be older than this one.").arg(foundOpening->info.hostName));
         }
     });
     return true;
@@ -836,14 +836,16 @@ void SharedStages::checkOpening(Opening* o) {
             return checkStageFiles(list, here, *hashes, rootIdentifier, environment);
         },
         [this, room, id](std::optional<StageFileCheck> check) {
-            Opening* o = opening(room, id);
-            if (!o || !o->list) return;
-            if (!check) return failOpening(o, tr("Its files couldn't be checked (the log says why)."));
-            o->check = std::move(*check);
-            o->checked = true;
-            if (!o->check.ok()) return decideOpening(o);
-            const StageFileList& list = *o->list;
-            finishOpening(o, list.root.isEmpty() ? o->info.root : o->here.path(list, list.root), o->here, {}, {});
+            Opening* foundOpening = opening(room, id);
+            if (!foundOpening || !foundOpening->list) return;
+            if (!check) return failOpening(foundOpening, tr("Its files couldn't be checked (the log says why)."));
+            foundOpening->check = std::move(*check);
+            foundOpening->checked = true;
+            if (!foundOpening->check.ok()) return decideOpening(foundOpening);
+            const StageFileList& fileList = *foundOpening->list;
+            finishOpening(foundOpening,
+                          fileList.root.isEmpty() ? foundOpening->info.root : foundOpening->here.path(fileList, fileList.root),
+                          foundOpening->here, {}, {});
         });
 }
 
@@ -939,23 +941,23 @@ void SharedStages::getFiles(Opening* o) {
             return prepareCopy(list, copyFolder, checked ? here : FilesHere(), check);
         },
         [this, room, id](std::optional<QStringList> needed) {
-            Opening* o = opening(room, id);
-            if (!o || !o->room) return;
-            if (!needed) return failOpening(o, tr("Its copy couldn't be prepared (the log says why)."));
+            Opening* foundOpening = opening(room, id);
+            if (!foundOpening || !foundOpening->room) return;
+            if (!needed) return failOpening(foundOpening, tr("Its copy couldn't be prepared (the log says why)."));
             const QStringList need = std::move(*needed);
             if (need.isEmpty()) {
                 FilesHere copy;
-                copy.base = QDir(o->copyFolder).filePath(QStringLiteral("files"));
-                return finishOpening(o, copy.path(*o->list, o->list->root), copy, o->copyFolder, {});
+                copy.base = QDir(foundOpening->copyFolder).filePath(QStringLiteral("files"));
+                return finishOpening(foundOpening, copy.path(*foundOpening->list, foundOpening->list->root), copy, foundOpening->copyFolder, {});
             }
             QJsonObject body;
-            if (need.size() == o->list->fileCount()) {
+            if (need.size() == foundOpening->list->fileCount()) {
                 body.insert(QStringLiteral("all"), true);
             } else {
                 body.insert(QStringLiteral("paths"), QJsonArray::fromStringList(need));
             }
-            setStatus(o, tr("waiting for %1…").arg(o->info.hostName));
-            o->room->channel(channelName(id, "/ask"), Delivery::Direct)->send(QStringLiteral("need"), body);
+            setStatus(foundOpening, tr("waiting for %1…").arg(foundOpening->info.hostName));
+            foundOpening->room->channel(channelName(id, "/ask"), Delivery::Direct)->send(QStringLiteral("need"), body);
         });
 }
 
@@ -1436,24 +1438,24 @@ void SharedStages::hashFiles(Session* s) {
             return list;
         },
         [this, room, id](std::optional<StageFileList> hashed) {
-            Session* s = session(room, id);
-            if (!s) return;
+            Session* foundSession = session(room, id);
+            if (!foundSession) return;
             if (!hashed) {
-                const QList<PeerId> askers = std::move(s->listAskers);
-                s->listAskers.clear();
-                for (const PeerId& to : askers) refuseFiles(s, to, tr("Its files couldn't be listed"));
+                const QList<PeerId> askers = std::move(foundSession->listAskers);
+                foundSession->listAskers.clear();
+                for (const PeerId& to : askers) refuseFiles(foundSession, to, tr("Its files couldn't be listed"));
                 return;
             }
-            StageFileList list = std::move(*hashed);
+            StageFileList fileList = std::move(*hashed);
             // What was added to the list meanwhile stays in it.
-            for (const StageFile& file : s->files.files) {
-                if (file.isFile() && !list.find(file.rel)) list.files.append(file);
+            for (const StageFile& file : foundSession->files.files) {
+                if (file.isFile() && !fileList.find(file.rel)) fileList.files.append(file);
             }
-            s->files = std::move(list);
-            s->filesReady = true;
-            const QList<PeerId> askers = std::move(s->listAskers);
-            s->listAskers.clear();
-            for (const PeerId& to : askers) sendList(s, to);
+            foundSession->files = std::move(fileList);
+            foundSession->filesReady = true;
+            const QList<PeerId> askers = std::move(foundSession->listAskers);
+            foundSession->listAskers.clear();
+            for (const PeerId& to : askers) sendList(foundSession, to);
         });
 }
 
@@ -1558,17 +1560,17 @@ void SharedStages::sendFiles(Session* s, const PeerId& to, const FilesRequest& r
             return wanted;
         },
         [this, room, id, to](std::optional<QList<StageFile>> hashed) {
-            Session* s = session(room, id);
-            if (!s || !s->room) return;
-            if (!hashed) return refuseFiles(s, to, tr("The files couldn't be read"));
-            const QList<StageFile> wanted = std::move(*hashed);
+            Session* foundSession = session(room, id);
+            if (!foundSession || !foundSession->room) return;
+            if (!hashed) return refuseFiles(foundSession, to, tr("The files couldn't be read"));
+            const QList<StageFile> wantedFiles = std::move(*hashed);
             TransferManifest manifest;
-            for (const StageFile& file : wanted) {
+            for (const StageFile& file : wantedFiles) {
                 if (file.sha256.isEmpty()) {
                     USDCC_LOG_WARNING(kLog, "{} is gone, and isn't sent", file.path.toStdString());
                     continue;
                 }
-                s->files.add(file);
+                foundSession->files.add(file);
                 usdcc::peers::TransferFile sent;
                 sent.path = file.rel;
                 sent.size = file.size;
@@ -1576,24 +1578,24 @@ void SharedStages::sendFiles(Session* s, const PeerId& to, const FilesRequest& r
                 sent.source = file.path;
                 manifest.files.append(sent);
             }
-            if (manifest.files.isEmpty()) return refuseFiles(s, to, tr("The files aren't there any more"));
+            if (manifest.files.isEmpty()) return refuseFiles(foundSession, to, tr("The files aren't there any more"));
             QString error;
-            if (!Transfer::send(s->room, channelName(id, "/files"), to, manifest, {}, s->sync.get(), &error)) {
-                return refuseFiles(s, to, error);
+            if (!Transfer::send(foundSession->room, channelName(id, "/files"), to, manifest, {}, foundSession->sync.get(), &error)) {
+                return refuseFiles(foundSession, to, error);
             }
-            USDCC_LOG_INFO(kLog, "Sending {} of {}'s files ({}) to {}", manifest.files.size(), s->info.name.toStdString(),
-                           bytesText(manifest.totalBytes()).toStdString(), s->room->peer(to).name.toStdString());
+            USDCC_LOG_INFO(kLog, "Sending {} of {}'s files ({}) to {}", manifest.files.size(), foundSession->info.name.toStdString(),
+                           bytesText(manifest.totalBytes()).toStdString(), foundSession->room->peer(to).name.toStdString());
         });
 }
 
 void SharedStages::sendPack(Session* s, const PeerId& to) {
-    const auto send = [this](Session* s, const PeerId& to) {
+    const auto send = [this](Session* sendSession, const PeerId& recipient) {
         QString error;
-        if (!Transfer::send(s->room, channelName(s->info.id, "/files"), to, *s->pack, {}, s->sync.get(), &error)) {
-            return refuseFiles(s, to, error);
+        if (!Transfer::send(sendSession->room, channelName(sendSession->info.id, "/files"), recipient, *sendSession->pack, {}, sendSession->sync.get(), &error)) {
+            return refuseFiles(sendSession, recipient, error);
         }
-        USDCC_LOG_INFO(kLog, "Sending {}, packed ({}), to {}", s->info.name.toStdString(),
-                       bytesText(s->pack->totalBytes()).toStdString(), s->room->peer(to).name.toStdString());
+        USDCC_LOG_INFO(kLog, "Sending {}, packed ({}), to {}", sendSession->info.name.toStdString(),
+                       bytesText(sendSession->pack->totalBytes()).toStdString(), sendSession->room->peer(recipient).name.toStdString());
     };
     if (s->pack && QDir(s->packFolder).exists()) return send(s, to);
     if (!s->packAskers.contains(to)) s->packAskers << to;
@@ -1622,20 +1624,20 @@ void SharedStages::sendPack(Session* s, const PeerId& to) {
         },
         [this, room, id, folder, send](std::optional<Packed> result) {
             Packed packed = result ? std::move(*result) : Packed{{}, tr("Packing failed (the log says why)")};
-            Session* s = session(room, id);
-            if (!s) {
+            Session* foundSession = session(room, id);
+            if (!foundSession) {
                 QDir(folder).removeRecursively();  // the share ended meanwhile
                 return;
             }
-            s->packing = false;
-            s->pack = std::move(packed.manifest);
-            const QList<PeerId> askers = std::move(s->packAskers);
-            s->packAskers.clear();
-            for (const PeerId& to : askers) {
-                if (s->pack) {
-                    send(s, to);
+            foundSession->packing = false;
+            foundSession->pack = std::move(packed.manifest);
+            const QList<PeerId> askers = std::move(foundSession->packAskers);
+            foundSession->packAskers.clear();
+            for (const PeerId& asker : askers) {
+                if (foundSession->pack) {
+                    send(foundSession, asker);
                 } else {
-                    refuseFiles(s, to, packed.error);
+                    refuseFiles(foundSession, asker, packed.error);
                 }
             }
         });
@@ -1810,21 +1812,21 @@ void SharedStages::addFiles(Session* s, const QStringList& paths) {
             return files;
         },
         [this, room, id](std::optional<QList<StageFile>> hashed) {
-            Session* s = session(room, id);
-            if (!s || !s->channel || !hashed) return;
-            const QList<StageFile> files = std::move(*hashed);
+            Session* foundSession = session(room, id);
+            if (!foundSession || !foundSession->channel || !hashed) return;
+            const QList<StageFile> fileList = std::move(*hashed);
             QJsonArray array;
-            for (const StageFile& file : files) {
+            for (const StageFile& file : fileList) {
                 if (file.sha256.isEmpty()) continue;
-                s->files.add(file);
+                foundSession->files.add(file);
                 array.append(file.toJson());
                 if (array.size() == 200) {
-                    s->channel->send(QStringLiteral("files-added"), {{QStringLiteral("files"), array}});
+                    foundSession->channel->send(QStringLiteral("files-added"), {{QStringLiteral("files"), array}});
                     array = QJsonArray();
                 }
             }
-            if (!array.isEmpty()) s->channel->send(QStringLiteral("files-added"), {{QStringLiteral("files"), array}});
-            lookAgain(s);
+            if (!array.isEmpty()) foundSession->channel->send(QStringLiteral("files-added"), {{QStringLiteral("files"), array}});
+            lookAgain(foundSession);
         });
 }
 
@@ -1851,15 +1853,15 @@ void SharedStages::sendToHost(Session* s, const QStringList& paths) {
             return files;
         },
         [this, room, id](std::optional<QList<usdcc::peers::TransferFile>> hashed) {
-            Session* s = session(room, id);
-            if (!s || !s->room || !hashed) return;
-            const QList<usdcc::peers::TransferFile> files = std::move(*hashed);
+            Session* foundSession = session(room, id);
+            if (!foundSession || !foundSession->room || !hashed) return;
+            const QList<usdcc::peers::TransferFile> transferFiles = std::move(*hashed);
             TransferManifest manifest;
-            manifest.files = files;
+            manifest.files = transferFiles;
             QString error;
-            if (!Transfer::send(s->room, channelName(id, "/files"), s->info.host, manifest, {}, s->sync.get(), &error)) {
+            if (!Transfer::send(foundSession->room, channelName(id, "/files"), foundSession->info.host, manifest, {}, foundSession->sync.get(), &error)) {
                 USDCC_LOG_TOAST(usdcc::core::LogLevel::Warning, kLog, "Couldn't send {} to {}: {}",
-                                QFileInfo(files.first().source).fileName().toStdString(), s->info.hostName.toStdString(),
+                                QFileInfo(transferFiles.first().source).fileName().toStdString(), foundSession->info.hostName.toStdString(),
                                 error.toStdString());
             }
         });

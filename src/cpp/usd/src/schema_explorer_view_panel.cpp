@@ -308,8 +308,8 @@ SchemaExplorerViewPanel::SchemaExplorerViewPanel(StageManager* stageManager, Sta
     m_tree->installEventFilter(this);
     // Create and Apply to Selection say what they'd do with the selection.
     m_selectionConnection =
-        this->stageManager()->selectionChanged.connect([this](StageRefPtr stage, std::vector<PXR_NS::SdfPath>) {
-            if (stage == currentStage()) updateDetailsText();
+        this->stageManager()->selectionChanged.connect([this](StageRefPtr selectionStage, std::vector<PXR_NS::SdfPath>) {
+            if (selectionStage == currentStage()) updateDetailsText();
         });
 
     refreshStageCombo();

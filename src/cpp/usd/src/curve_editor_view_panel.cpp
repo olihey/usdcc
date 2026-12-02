@@ -558,7 +558,7 @@ CurveEditorViewPanel::CurveEditorViewPanel(StageManager* stageManager, StageRefP
     setContentWidget(container);
 
     connect(m_ruler, &TimeRuler::timeScrubbed, this, [this](double time) {
-        if (const StageRefPtr stage = currentStage()) stage->setTime(time);
+        if (const StageRefPtr current = currentStage()) current->setTime(time);
     });
     connect(m_view, &QWidget::customContextMenuRequested, this, [this](const QPoint& position) {
         if (const std::optional<std::pair<int, double>> key = m_view->keyAt(position)) {

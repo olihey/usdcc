@@ -99,17 +99,17 @@ bool Jobs::start(const usd::StageRefPtr& stage, const std::vector<PXR_NS::SdfPat
     for (const auto& input : m_inputs) meshes.push_back(input.mesh);
     m_thread = std::thread([this, meshes = std::move(meshes), options, cancel]() mutable {
         std::vector<Result> results;
-        std::string error;
+        std::string jobError;
         try {
             for (const auto& mesh : meshes) {
                 Result result;
-                if (!execute(mesh, options, result, error)) break;
+                if (!execute(mesh, options, result, jobError)) break;
                 results.push_back(std::move(result));
             }
-        } catch (const std::exception& e) { error = e.what(); }
-        catch (...) { error = "Unknown mesh worker failure"; }
-        QMetaObject::invokeMethod(this, [this, results = std::move(results), error = std::move(error), cancel]() mutable {
-            finish(std::move(results), std::move(error), cancel);
+        } catch (const std::exception& e) { jobError = e.what(); }
+        catch (...) { jobError = "Unknown mesh worker failure"; }
+        QMetaObject::invokeMethod(this, [this, results = std::move(results), jobError = std::move(jobError), cancel]() mutable {
+            finish(std::move(results), std::move(jobError), cancel);
         }, Qt::QueuedConnection);
     });
     return true;

@@ -844,10 +844,10 @@ void MaterialEditorViewPanel::copySelected() {
     const std::vector<SdfPath> paths = selectedPrims();
     if (paths.empty()) return;
     const std::string text = shade_actions::copyToText(currentStage(), paths);
-    auto* data = new QMimeData;
-    data->setData(QString::fromLatin1(kClipboardMime), QByteArray::fromStdString(text));
-    data->setText(QString::fromStdString(text));
-    QApplication::clipboard()->setMimeData(data);
+    auto* mime = new QMimeData;
+    mime->setData(QString::fromLatin1(kClipboardMime), QByteArray::fromStdString(text));
+    mime->setText(QString::fromStdString(text));
+    QApplication::clipboard()->setMimeData(mime);
 }
 
 void MaterialEditorViewPanel::cutSelected() {
@@ -856,10 +856,10 @@ void MaterialEditorViewPanel::cutSelected() {
 }
 
 void MaterialEditorViewPanel::paste() {
-    const QMimeData* data = QApplication::clipboard()->mimeData();
-    if (!data || !data->hasFormat(QString::fromLatin1(kClipboardMime)) || m_level.IsEmpty()) return;
+    const QMimeData* mime = QApplication::clipboard()->mimeData();
+    if (!mime || !mime->hasFormat(QString::fromLatin1(kClipboardMime)) || m_level.IsEmpty()) return;
     const UndoManager::SelectionScope selection(*m_undo, currentStage());  // the selection it makes is part of the step
-    selectAfterEdit(shade_actions::pasteFromText(*m_undo, currentStage(), m_level, data->data(QString::fromLatin1(kClipboardMime)).toStdString(),
+    selectAfterEdit(shade_actions::pasteFromText(*m_undo, currentStage(), m_level, mime->data(QString::fromLatin1(kClipboardMime)).toStdString(),
                                                  GfVec2f(kPasteOffset, kPasteOffset)));
 }
 
@@ -1047,8 +1047,8 @@ void MaterialEditorViewPanel::populateGraphMenu(QMenu* menu, QPointF scenePositi
             }
         }
         QAction* pasteAction = menu->addAction(tr("Paste"), this, [this]() { paste(); });
-        const QMimeData* data = QApplication::clipboard()->mimeData();
-        pasteAction->setEnabled(editable && data && data->hasFormat(QString::fromLatin1(kClipboardMime)));
+        const QMimeData* mime = QApplication::clipboard()->mimeData();
+        pasteAction->setEnabled(editable && mime && mime->hasFormat(QString::fromLatin1(kClipboardMime)));
         menu->addSeparator();
         menu->addAction(tr("Auto Layout"), this, [this]() { autoLayout(); })->setEnabled(editable);
         menu->addAction(tr("Layout Selected"), this, [this]() { layoutSelected(); })->setEnabled(editable && !m_scene->selectedNodes().empty());

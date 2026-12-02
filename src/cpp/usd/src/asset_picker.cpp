@@ -83,13 +83,13 @@ public:
     using QTreeWidgetItem::QTreeWidgetItem;
 
     bool operator<(const QTreeWidgetItem& other) const override {
-        const QTreeWidget* view = treeWidget();
-        const bool ascending = !view || view->header()->sortIndicatorOrder() == Qt::AscendingOrder;
+        const QTreeWidget* tree = treeWidget();
+        const bool ascending = !tree || tree->header()->sortIndicatorOrder() == Qt::AscendingOrder;
         const int a = rank(*this);
         const int b = rank(other);
         // Descending, Qt asks other < this: inverted here, the groups keep their order.
         if (a != b) return ascending ? a < b : a > b;
-        switch (view ? view->sortColumn() : 0) {
+        switch (tree ? tree->sortColumn() : 0) {
         case 1: {
             const quint64 mine = data(0, kSizeRole).toULongLong();
             const quint64 theirs = other.data(0, kSizeRole).toULongLong();
@@ -550,9 +550,9 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
         m_entries->header()->setSortIndicator(column, order);
         m_entries->setSortingEnabled(true);
         connect(m_entries->header(), &QHeaderView::sortIndicatorChanged, this, [](int section, Qt::SortOrder sortOrder) {
-            QSettings settings = usdcc::ui::appSettings();
-            settings.setValue(kSortColumnKey, section);
-            settings.setValue(kSortOrderKey, sortOrder == Qt::DescendingOrder ? 1 : 0);
+            QSettings stored = usdcc::ui::appSettings();
+            stored.setValue(kSortColumnKey, section);
+            stored.setValue(kSortOrderKey, sortOrder == Qt::DescendingOrder ? 1 : 0);
         });
     }
     splitter->setStretchFactor(1, 1);
