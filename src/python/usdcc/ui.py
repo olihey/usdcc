@@ -198,6 +198,9 @@ def _busy(widget, text, cancellable):
 
     if widget is None:
         raise RuntimeError("the panel has no widget yet")
+    # Once the panel rebuilt or closed, the widget is gone; getCppPointer() on it would crash.
+    if not _shiboken.isValid(widget):
+        raise RuntimeError("the panel's widget has been deleted (the panel was closed or rebuilt)")
     on_ui_thread = threading.current_thread() is threading.main_thread()
     native = _usdcc_app.begin_busy(_shiboken.getCppPointer(widget)[0], str(text), bool(cancellable), on_ui_thread)
     return Busy(native, text)

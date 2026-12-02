@@ -244,6 +244,7 @@ add_executable(usdcc_python_tests
     plugin_native_test.cpp
     plugin_tab_test.cpp
     python_app_test.cpp
+    python_bindings_test.cpp
     mesh_import_python_test.cpp
     python_peers_test.cpp
     schema_generator_test.cpp

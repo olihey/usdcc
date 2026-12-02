@@ -222,7 +222,12 @@ class Task:
         """Done: ``images`` maps each AOV's name to a float QImage (Format_RGBA32FPx4 or
         RGBA16FPx4, linear), of the region's size or of the whole image."""
         import shiboken6
+        from PySide6 import QtGui
 
+        # C++ reads each address as a QImage: anything else would be misread, not refused.
+        for name, image in images.items():
+            if not isinstance(image, QtGui.QImage):
+                raise TypeError("finished() needs a QImage for %r, not %s" % (name, type(image).__name__))
         self._native.finished({name: shiboken6.getCppPointer(image)[0] for name, image in images.items()})
 
     def failed(self, error: object) -> None:
