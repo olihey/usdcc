@@ -12,7 +12,6 @@
 
 class QAction;
 class QLabel;
-class QTimer;
 class QTreeWidget;
 class QTreeWidgetItem;
 
@@ -62,7 +61,7 @@ private:
     QTreeWidget* m_tree;
     QLabel* m_summary;
     QAction* m_showAssetAttributes;
-    QTimer* m_refreshTimer;
+    void refreshContent() override { refresh(); }
     std::shared_ptr<UndoManager> m_undoManager;
     std::vector<Dependency> m_dependencies;
     usdcc::core::Signal<const StageChanges&>::Connection m_stageChangedConnection;

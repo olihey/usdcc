@@ -18,7 +18,6 @@ class QLineEdit;
 class QSplitter;
 class QStackedWidget;
 class QTextBrowser;
-class QTimer;
 class QTreeWidget;
 class QTreeWidgetItem;
 class QUrl;
@@ -155,7 +154,8 @@ public Q_SLOTS:
 protected:
     void populateOptionsMenu(QMenu* menu) override;
     void onStageChanged(const StageRefPtr& stage) override;
-    bool eventFilter(QObject* watched, QEvent* event) override;
+    // An edit's resync, once edits pause and not while hidden: refreshStageUse().
+    void refreshContent() override { refreshStageUse(); }
     void resizeEvent(QResizeEvent* event) override;
 
 private:
@@ -190,10 +190,10 @@ private:
     QTextBrowser* m_details;
     QTreeWidget* m_properties;
     QTextBrowser* m_propertyDoc;
-    QTimer* m_stageTimer;
     std::shared_ptr<UndoManager> m_undoManager;
-    bool m_stageUseStale = false;  // edited while hidden: counted when shown
     StageSchemaUse m_use;
+    bool m_useCounted = false;         // m_use is the stage's, not empty for a hidden panel
+    bool m_stageGroupCounted = false;  // and was when This stage was last built
     QTreeWidgetItem* m_stageGroup = nullptr;
     QTreeWidgetItem* m_libraryGroup = nullptr;
     QStackedWidget* m_stack;

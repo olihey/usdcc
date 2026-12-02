@@ -1,6 +1,7 @@
 #include "usdcc/ui/view_panel.h"
 
 #include "usdcc/ui/app_settings.h"
+#include "usdcc/ui/deferred_refresh.h"
 #include "usdcc/ui/panel_menu_button.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
@@ -205,6 +206,19 @@ void ViewPanel::setTabMenuExtension(TabMenuExtension extension) { tabMenuExtensi
 
 void ViewPanel::extendTabMenu(QMenu* menu) {
     if (tabMenuExtension()) tabMenuExtension()(this, menu);
+}
+
+DeferredRefresh* ViewPanel::deferredRefresh() {
+    if (!m_deferredRefresh) m_deferredRefresh = new DeferredRefresh(this, [this]() { refreshContent(); }, this);
+    return m_deferredRefresh;
+}
+
+void ViewPanel::scheduleRefresh() { deferredRefresh()->schedule(); }
+
+void ViewPanel::refreshNowOrWhenShown() { deferredRefresh()->runNowOrWhenShown(); }
+
+void ViewPanel::cancelScheduledRefresh() {
+    if (m_deferredRefresh) m_deferredRefresh->cancel();
 }
 
 }  // namespace usdcc::ui

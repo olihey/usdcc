@@ -20,7 +20,6 @@ class QAction;
 class QLabel;
 class QScrollArea;
 class QSplitter;
-class QTimer;
 class QToolButton;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -161,7 +160,7 @@ private:
     std::string m_propertiesFor;
     std::vector<PropertyField> m_fields;
     std::string m_selectAfterRefresh;  // a layer just added or moved
-    QTimer* m_refreshTimer;
+    void refreshContent() override { refresh(); }
     std::shared_ptr<UndoManager> m_undoManager;
     std::vector<LayerEntry> m_layers;
     bool m_filling = false;  // refresh() filling the tree, not the user

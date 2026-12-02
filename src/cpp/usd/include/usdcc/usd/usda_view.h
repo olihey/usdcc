@@ -33,6 +33,7 @@ class QTimer;
 class QToolButton;
 
 namespace usdcc::ui {
+class DeferredRefresh;
 class TextCompleter;
 class TextView;
 }
@@ -326,7 +327,7 @@ private:
     QWidget* m_findBar;
     QLineEdit* m_findText;
     QLabel* m_findCount;
-    QTimer* m_autoRefresh;
+    usdcc::ui::DeferredRefresh* m_autoRefresh;
     QTimer* m_findTimer;
     QToolButton* m_backButton;
     QToolButton* m_forwardButton;

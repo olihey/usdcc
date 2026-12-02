@@ -42,7 +42,6 @@
 #include <QScrollBar>
 #include <QStackedWidget>
 #include <QTextBrowser>
-#include <QTimer>
 #include <QTreeWidget>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -299,14 +298,7 @@ SchemaExplorerViewPanel::SchemaExplorerViewPanel(StageManager* stageManager, Sta
     connect(m_filter, &QLineEdit::textChanged, this, [this]() { applyFilter(); });
     connect(m_show, &QComboBox::currentIndexChanged, this, [this]() { applyFilter(); });
 
-    // A single edit can send several notices, and a drag many.
-    m_stageTimer = new QTimer(this);
-    m_stageTimer->setSingleShot(true);
-    m_stageTimer->setInterval(150);
-    connect(m_stageTimer, &QTimer::timeout, this, &SchemaExplorerViewPanel::refreshStageUse);
     usdcc::ui::theme::onChanged(this, [this]() { refresh(); });
-    // Hidden behind another tab, edits are only noted, and counted when it shows.
-    m_tree->installEventFilter(this);
     // Create and Apply to Selection say what they'd do with the selection.
     m_selectionConnection =
         this->stageManager()->selectionChanged.connect([this](StageRefPtr selectionStage, std::vector<PXR_NS::SdfPath>) {
@@ -323,7 +315,7 @@ void SchemaExplorerViewPanel::onStageChanged(const StageRefPtr& stage) {
     if (stage) {
         // Types and applied schemas change by resync.
         m_stageChangedConnection = stage->changed.connect([this](const StageChanges& changes) {
-            if (!changes.resyncedPaths.empty()) m_stageTimer->start();
+            if (!changes.resyncedPaths.empty()) scheduleRefresh();
         });
     }
     refresh();
@@ -345,13 +337,6 @@ void SchemaExplorerViewPanel::updateOrientation() {
     m_split->setOrientation(orientation);
     const int total = narrow ? m_split->height() : m_split->width();
     if (total > 0) m_split->setSizes({total * 2 / 5, total - total * 2 / 5});
-}
-
-bool SchemaExplorerViewPanel::eventFilter(QObject* watched, QEvent* event) {
-    if (watched == m_tree && event->type() == QEvent::Show && m_stageUseStale) {
-        QMetaObject::invokeMethod(this, &SchemaExplorerViewPanel::refreshStageUse, Qt::QueuedConnection);
-    }
-    return usdcc::ui::ViewPanel::eventFilter(watched, event);
 }
 
 usdcc::ui::ViewPanel* SchemaExplorerViewPanel::duplicate(QWidget* parent) const {
@@ -778,9 +763,11 @@ void SchemaExplorerViewPanel::refresh() {
     m_schemas = allSchemas();
     m_index.clear();
     for (std::size_t i = 0; i < m_schemas.size(); ++i) m_index[m_schemas[i].name] = i;
-    m_stageTimer->stop();
-    m_stageUseStale = false;
-    m_use = currentStage() ? stageSchemaUse(currentStage()->usdStage()) : StageSchemaUse();
+    // The stage isn't walked while the panel is hidden behind another tab: when it's shown.
+    cancelScheduledRefresh();
+    const bool shown = isVisible();
+    m_use = shown && currentStage() ? stageSchemaUse(currentStage()->usdStage()) : StageSchemaUse();
+    m_useCounted = shown;
     {
         const QSignalBlocker blocker(m_tree);  // one showDetails() below, not one per step
         m_stageGroup = nullptr;                // rebuildTree() clears the tree, the group too
@@ -797,21 +784,22 @@ void SchemaExplorerViewPanel::refresh() {
         if (!found) m_tree->setCurrentItem(nullptr);
     }
     showDetails();
+    if (!shown) refreshNowOrWhenShown();
 }
 
 void SchemaExplorerViewPanel::refreshStageUse() {
-    m_stageTimer->stop();
-    if (!m_tree->isVisible()) {
-        m_stageUseStale = true;
+    cancelScheduledRefresh();
+    if (!isVisible()) {
+        refreshNowOrWhenShown();  // counted when it's shown
         return;
     }
-    m_stageUseStale = false;
     // What's chosen in This stage, to choose again in the new one.
     const QTreeWidgetItem* item = m_tree->currentItem();
     const QString unregistered = currentUnregistered();
     const QString stageRow =
         item && item->data(Name, kStageRowRole).toBool() ? item->data(Name, kNameRole).toString() : QString();
     m_use = currentStage() ? stageSchemaUse(currentStage()->usdStage()) : StageSchemaUse();
+    m_useCounted = true;
     {
         const QSignalBlocker blocker(m_tree);
         rebuildStageGroup();
@@ -872,8 +860,10 @@ void SchemaExplorerViewPanel::rebuildStageGroup() {
         }
         group->setExpanded(true);
     }
-    // Open at first when there's something wrong to see.
-    m_stageGroup->setExpanded(hadGroup ? wasExpanded : !m_use.unregistered.empty());
+    // Open at first when there's something wrong to see; a group from before the stage was
+    // counted (built while hidden) doesn't count as a first.
+    m_stageGroup->setExpanded(hadGroup && m_stageGroupCounted ? wasExpanded : !m_use.unregistered.empty());
+    m_stageGroupCounted = m_useCounted;
 }
 
 void SchemaExplorerViewPanel::rebuildTree() {

@@ -31,7 +31,6 @@
 #include <QMenu>
 #include <QSet>
 #include <QSettings>
-#include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -104,13 +103,8 @@ DependenciesViewPanel::DependenciesViewPanel(StageManager* stageManager, StageRe
     layout->addWidget(m_tree, 1);
     setContentWidget(container);
 
-    // A single edit can send several notices, and a drag many.
-    m_refreshTimer = new QTimer(this);
-    m_refreshTimer->setSingleShot(true);
-    m_refreshTimer->setInterval(100);
-    connect(m_refreshTimer, &QTimer::timeout, this, &DependenciesViewPanel::refresh);
-    usdcc::ui::theme::onChanged(this, [this]() { m_refreshTimer->start(); });
-    connect(&AssetAnswers::instance(), &AssetAnswers::changed, m_refreshTimer, qOverload<>(&QTimer::start));
+    usdcc::ui::theme::onChanged(this, [this]() { scheduleRefresh(); });
+    connect(&AssetAnswers::instance(), &AssetAnswers::changed, this, [this]() { scheduleRefresh(); });
 
     refreshStageCombo();
     // See ViewportViewPanel's constructor for why this is explicit.
@@ -135,18 +129,19 @@ void DependenciesViewPanel::onStageChanged(const StageRefPtr& stage) {
         m_stageChangedConnection =
             stage->changed.connect([this](const StageChanges& changes) { onStageObjectsChanged(changes); });
     }
-    refresh();
+    // Not walked while hidden behind another tab: when it's shown.
+    refreshNowOrWhenShown();
 }
 
 void DependenciesViewPanel::onStageObjectsChanged(const StageChanges& changes) {
     // Arcs and sublayers change by resync; an asset attribute's value doesn't.
     if (!changes.resyncedPaths.empty() || (m_showAssetAttributes->isChecked() && !changes.changedInfoOnlyPaths.empty())) {
-        m_refreshTimer->start();
+        scheduleRefresh();
     }
 }
 
 void DependenciesViewPanel::refresh() {
-    m_refreshTimer->stop();
+    cancelScheduledRefresh();
     // Keep which files were expanded, by where they are.
     QSet<QString> expanded;
     for (int row = 0; row < m_tree->topLevelItemCount(); ++row) {

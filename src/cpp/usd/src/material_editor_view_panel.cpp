@@ -1,5 +1,6 @@
 #include "usdcc/usd/material_editor_view_panel.h"
 
+#include "usdcc/ui/deferred_refresh.h"
 #include "usdcc/ui/find_line_edit.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
@@ -268,10 +269,7 @@ MaterialEditorViewPanel::MaterialEditorViewPanel(StageManager* stageManager, Sta
         connect(step, &QShortcut::activated, this, [this, isBackward = backward]() { findNext(isBackward); });
     }
     // An edit anywhere may change what's found: once it's settled, without moving the view.
-    m_findRefresh = new QTimer(this);
-    m_findRefresh->setSingleShot(true);
-    m_findRefresh->setInterval(50);
-    connect(m_findRefresh, &QTimer::timeout, this, [this]() { updateFind(false); });
+    m_findRefresh = new usdcc::ui::DeferredRefresh(m_findBar, [this]() { updateFind(false); }, this);
 
     layout->addWidget(toolbar);
     layout->addWidget(m_findBar);
@@ -417,7 +415,7 @@ void MaterialEditorViewPanel::attachStage() {
             if (moved != m_level) showLevel(moved);
         });
         m_findStageChanged = stage->changed.connect([this](const StageChanges&) {
-            if (isFindShown() && !m_findEdit->text().trimmed().isEmpty()) m_findRefresh->start();
+            if (isFindShown() && !m_findEdit->text().trimmed().isEmpty()) m_findRefresh->schedule();
         });
     }
     pickLevel();
@@ -479,7 +477,7 @@ void MaterialEditorViewPanel::showFind() {
 void MaterialEditorViewPanel::closeFind() {
     if (!isFindShown()) return;
     m_findBar->setVisible(false);
-    m_findRefresh->stop();
+    m_findRefresh->cancel();
     m_findMatches.clear();
     m_findIndex = -1;
     updateFindMarks();
