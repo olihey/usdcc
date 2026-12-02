@@ -15,7 +15,10 @@
 #include <QColor>
 #include <QSize>
 
+#include <cstdint>
 #include <memory>
+#include <optional>
+#include <utility>
 #include <vector>
 
 class QOpenGLShaderProgram;
@@ -49,10 +52,16 @@ public:
         // The viewport's params: the overlay draws the geometry they do (purposes,
         // complexity, culling), in its own draw mode and colors.
         PXR_NS::UsdImagingGLRenderParams params;
+        // Changes with every edit of `stage` (HydraViewportWindow::stageSerial()): the mask
+        // is drawn again when it does.
+        std::uint64_t stageSerial = 0;
     };
     // Draws the selection's lines onto `frame.targetFramebuffer`, which is bound again
     // afterwards. A stage other than the last one starts a new engine (Hydra populates
-    // from one stage only).
+    // from one stage only). The mask (a second Storm frame) is only drawn again when what
+    // it shows changed: the stage, its serial, the selection, the camera, the time, the
+    // size, the style or the params' geometry. Otherwise only the two shader passes run,
+    // against this frame's depth.
     void draw(const Frame& frame);
 
     // The collection the overlay engine renders for `selection`: the selected paths, and
@@ -67,6 +76,27 @@ private:
     bool ensurePrograms();
     void renderMask(const Frame& frame);
     void composite(const Frame& frame);
+    // What the mask was last drawn for: equal, it is still right.
+    struct MaskKey {
+        PXR_NS::UsdStagePtr stage;
+        std::uint64_t stageSerial = 0;
+        std::vector<PXR_NS::SdfPath> selection;
+        SelectionStyle style = SelectionStyle::Outline;
+        PXR_NS::GfMatrix4d viewMatrix, projMatrix;
+        QSize size;
+        double time = 0.0;
+        bool defaultTime = true;
+        float complexity = 1.0f;
+        bool showGuides = false, showProxy = false, showRender = false;
+        int cullStyle = 0;
+        bool operator==(const MaskKey&) const = default;
+    };
+    static MaskKey maskKey(const Frame& frame);
+    std::optional<MaskKey> m_maskKey;
+    // renderRoots() for the selection and stage serial it was worked out for: it walks every
+    // prototype's instances.
+    std::optional<std::pair<std::uint64_t, std::vector<PXR_NS::SdfPath>>> m_rootsFor;
+    std::vector<PXR_NS::SdfPath> m_roots;
 
     std::unique_ptr<PXR_NS::UsdImagingGLEngine> m_engine;
     PXR_NS::UsdStageRefPtr m_stage;  // the one m_engine populated from

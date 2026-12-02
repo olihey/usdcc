@@ -244,6 +244,7 @@ void SelectionOverlay::releaseTargets() {
         *texture = 0;
     }
     m_size = {};
+    m_maskKey.reset();
 }
 
 bool SelectionOverlay::ensurePrograms() {
@@ -284,6 +285,7 @@ void SelectionOverlay::renderMask(const Frame& frame) {
         m_engine->SetSelectionColor(PXR_NS::GfVec4f(1.0f, 1.0f, 1.0f, 1.0f));
         m_stage = frame.stage;
         m_selection.clear();
+        m_rootsFor.reset();
     }
 
     auto* f = gl();
@@ -318,7 +320,12 @@ void SelectionOverlay::renderMask(const Frame& frame) {
     params.overrideColor = PXR_NS::GfVec4f(0.0f, 0.0f, 0.0f, 1.0f);
     params.clearColor = PXR_NS::GfVec4f(0.0f, 0.0f, 0.0f, 0.0f);
 
-    const std::vector<PXR_NS::SdfPath> roots = renderRoots(frame.stage, frame.selection);
+    // Worked out again only when the selection or the stage changed.
+    if (!m_rootsFor || m_rootsFor->first != frame.stageSerial || m_rootsFor->second != frame.selection) {
+        m_roots = renderRoots(frame.stage, frame.selection);
+        m_rootsFor.emplace(frame.stageSerial, frame.selection);
+    }
+    const std::vector<PXR_NS::SdfPath>& roots = m_roots;
     m_engine->PrepareBatch(frame.stage->GetPseudoRoot(), params);
     // After PrepareBatch(): a selection set before the engine has populated from the stage
     // is lost, and the first frames would show none.
@@ -401,11 +408,34 @@ void SelectionOverlay::composite(const Frame& frame) {
     f->glEnable(GL_DEPTH_TEST);
 }
 
+SelectionOverlay::MaskKey SelectionOverlay::maskKey(const Frame& frame) {
+    MaskKey key;
+    key.stage = PXR_NS::UsdStagePtr(frame.stage);
+    key.stageSerial = frame.stageSerial;
+    key.selection = frame.selection;
+    key.style = frame.style;
+    key.viewMatrix = frame.viewMatrix;
+    key.projMatrix = frame.projMatrix;
+    key.size = frame.size;
+    key.defaultTime = frame.params.frame.IsDefault();
+    key.time = key.defaultTime ? 0.0 : frame.params.frame.GetValue();
+    key.complexity = frame.params.complexity;
+    key.showGuides = frame.params.showGuides;
+    key.showProxy = frame.params.showProxy;
+    key.showRender = frame.params.showRender;
+    key.cullStyle = static_cast<int>(frame.params.cullStyle);
+    return key;
+}
+
 void SelectionOverlay::draw(const Frame& frame) {
     if (!frame.stage || frame.selection.empty() || frame.size.isEmpty() || !QOpenGLContext::currentContext()) return;
     if (!ensurePrograms()) return;
-    ensureTargets(frame.size);
-    renderMask(frame);
+    ensureTargets(frame.size);  // new ones forget the mask: nothing is drawn in them yet
+    MaskKey key = maskKey(frame);
+    if (!m_maskKey || *m_maskKey != key) {
+        renderMask(frame);
+        m_maskKey = std::move(key);
+    }
     composite(frame);
     gl()->glBindFramebuffer(GL_FRAMEBUFFER, frame.targetFramebuffer);
 }

@@ -934,9 +934,9 @@ void ViewportViewPanel::onStageChanged(const StageRefPtr& stage) {
     m_timeConnection = {};
     // Overlays get the stage's own state: the primvar elements (docs/PRIMVAR_VIEWER.md §9.2).
     m_viewport->setOverlayStage(stage);
-    m_elementsConnection = stage ? stage->primvarElementsChanged.connect([this]() { m_viewport->requestUpdate(); })
+    m_elementsConnection = stage ? stage->primvarElementsChanged.connect([this]() { m_viewport->scheduleFrame(); })
                                  : usdcc::core::Signal<>::Connection();
-    m_elementHoverConnection = stage ? stage->primvarElementHoverChanged.connect([this]() { m_viewport->requestUpdate(); })
+    m_elementHoverConnection = stage ? stage->primvarElementHoverChanged.connect([this]() { m_viewport->scheduleFrame(); })
                                      : usdcc::core::Signal<>::Connection();
     m_viewport->setSelectedPaths(stageManager()->selectedPaths(stage));
     if (activeViewport() == this) activeViewportChanged()();  // the active camera's stage
@@ -949,15 +949,15 @@ void ViewportViewPanel::onStageChanged(const StageRefPtr& stage) {
         m_targetConnection = {};
         m_editTargetConnection = {};
         m_viewport->setTargetXformOp(PXR_NS::TfToken());
-        m_viewport->requestUpdate();
+        m_viewport->scheduleFrame();
         return;
     }
     // The viewport only draws when asked: redraw after every edit, wherever it
-    // came from (undo/redo, another panel, a script) — requestUpdate() folds a
+    // came from (undo/redo, another panel, a script) — scheduleFrame() folds a
     // burst of notices into one frame.
     m_stageChangedConnection = stage->changed.connect([this](const StageChanges& changes) {
         if (m_viewport->primvarColoring().active()) m_coloringTimer->start();
-        m_viewport->requestUpdate();
+        m_viewport->scheduleFrame();
         // The camera orbits about the stage's up axis, which Layer Properties can change.
         m_viewport->stageUpAxisMayHaveChanged();
         // The stage camera looked through, or one of its parents, moved, changed lens or went.

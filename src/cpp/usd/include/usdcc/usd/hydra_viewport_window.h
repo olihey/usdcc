@@ -30,6 +30,7 @@
 #include <QImage>
 #include <QWindow>
 
+#include <cstdint>
 #include <deque>
 #include <exception>
 #include <memory>
@@ -50,6 +51,7 @@ class QOpenGLFramebufferObject;
 // headers (e.g. usd/common.h) forward-declare classes.
 PXR_NAMESPACE_OPEN_SCOPE
 class UsdImagingGLEngine;
+class UsdImagingGLRenderParams;
 PXR_NAMESPACE_CLOSE_SCOPE
 
 namespace usdcc::usd {
@@ -120,8 +122,8 @@ public:
     // waits for it, docs/ANIMATION.md phase 5).
     PXR_NS::UsdTimeCode renderedTime() const { return m_renderedTime; }
     // Whether the last frame was the renderer's last word: a progressive one has more to do
-    // until it's converged.
-    bool isConverged() const { return !m_converging; }
+    // until it's converged. Not while a change waits for its frame.
+    bool isConverged() const { return !m_converging && !m_frameDue; }
     // The resolution gate (docs/VIEWPORT_CAMERA.md §4): the image's size, nothing for Fill
     // Viewport (or Render Settings on a stage without them); and where the gate is in the
     // window, in logical pixels: the whole window without a resolution.
@@ -133,12 +135,21 @@ public:
     bool isDriving() const { return m_driving; }
     ViewRect gate() const;
 
-    // Whether firstFrameRendered() has already fired for the current stage —
-    // a viewport that was already on screen draws it inside setStage().
+    // Whether firstFrameRendered() has already fired for the current stage.
     bool hasRenderedFirstFrame() const { return m_firstFrameRendered; }
     // The last frame drawn, at the window's size in pixels; null before the first. For a
-    // session's preview where the screen can't be captured (docs/SESSIONS.md §6.2).
+    // session's preview where the screen can't be captured (docs/SESSIONS.md §6.2). A
+    // change still waiting for its frame (setSelectedPaths(), setDisplayOptions(), a camera
+    // move) is drawn first, so the picture is the viewport's as it is now.
     QImage grabFrame();
+    // How many frames the window has set out to draw while on screen: each one presented,
+    // unless there's no GL (tests, offscreen) or the engine failed. A burst of changes before
+    // the next frame (requestUpdate()) is one. For tests that count redraws.
+    int framesStarted() const { return m_framesStarted; }
+    // Something drawn changed: a frame at the next update (requestUpdate()), one for a whole
+    // burst of changes. Until it's drawn, grabFrame() draws it first and isConverged() is
+    // false. What the viewport's own setters call; its panel calls it for the stage's edits.
+    void scheduleFrame();
 
     // Valid once the GL context has initialized; rendererPluginsChanged()
     // fires at that point.
@@ -509,7 +520,26 @@ private:
     void startGlDebugLog();
     // Binds m_framebuffer, (re)made at `width` x `height` device pixels.
     void bindFramebuffer(int width, int height);
+    // Draws a frame at once: only where one must exist before returning (grabFrame(), an
+    // expose). Everything else asks with scheduleFrame().
     void renderNow();
+    bool m_frameDue = false;     // scheduleFrame() asked, no frame drawn since
+    bool m_rendering = false;    // inside renderNow()
+    int m_framesStarted = 0;     // framesStarted()
+    // What a frame works out more than once, or every frame though it rarely changes: the
+    // gate, the frustum and the stage camera for one frame (FrameScope), the render
+    // settings' resolution until the stage changes, the color view's params until a color
+    // management setting does, the grid's lines. Defined in the .cpp.
+    struct Caches;
+    std::unique_ptr<Caches> m_caches;
+    // While one is alive, gate(), currentFrustum() and stageCameraNow() work theirs out once
+    // and keep it: for a frame, or a mouse event's tool context. Nothing they depend on may
+    // change while it is.
+    class FrameScope;
+    // viewportRenderParams() for this viewport, with the color view's part from the cache.
+    PXR_NS::UsdImagingGLRenderParams renderParams(ShadingMode shading) const;
+    // Bumped by every change to m_stage (UsdNotice::ObjectsChanged), and when it's replaced.
+    std::uint64_t stageSerial() const;
     // A progressive renderer (Embree, a path tracer) keeps refining on its own threads
     // between frames: paused or off screen, this pauses it (or stops it, for one that
     // can't pause), and resumes it otherwise. Storm has nothing to pause.
@@ -538,7 +568,9 @@ private:
     // The up axis the camera orbits about: the stage's. A preview's stays Y, as its
     // shapes are turned to (docs/MATERIAL_EDITOR.md §7.3), but on a prim of the scene.
     bool cameraZUp() const { return (!m_previewMode || m_previewUsesStageUpAxis) && stageIsZUp(); }
+    // The frustum drawn with, once per FrameScope (computeFrustum() works it out).
     PXR_NS::GfFrustum currentFrustum() const;
+    PXR_NS::GfFrustum computeFrustum() const;
     // Width over height of the window, in device pixels.
     double windowAspect() const;
     // Whether the camera looked through is orthographic: the stage camera's, or the
