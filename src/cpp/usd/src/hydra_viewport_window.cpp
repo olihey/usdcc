@@ -35,10 +35,13 @@
 #include <pxr/base/gf/matrix4d.h>
 #include <pxr/base/gf/rotation.h>
 #include <pxr/base/gf/vec2i.h>
+#include <pxr/base/tf/notice.h>
 #include <pxr/base/tf/stackTrace.h>
+#include <pxr/base/tf/weakBase.h>
 #include <pxr/base/vt/dictionary.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/editTarget.h>
+#include <pxr/usd/usd/notice.h>
 #include <pxr/imaging/glf/simpleLight.h>
 #include <pxr/imaging/glf/simpleMaterial.h>
 #include <pxr/imaging/hd/renderBuffer.h>
@@ -68,6 +71,7 @@
 #include <QWheelEvent>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <vector>
 
@@ -123,9 +127,11 @@ QOpenGLContext* viewportShareContext() {
 }
 // The app's UI scale, when it has one. Looked up rather than created
 // (UiScaleController::instance()), so a test without one gets 100% and leaves no
-// controller behind on the application.
+// controller behind on the application. Kept once found: a frame asks several times.
 usdcc::ui::UiScaleController* uiScaleController() {
-    return qApp ? qApp->findChild<usdcc::ui::UiScaleController*>(QString(), Qt::FindDirectChildrenOnly) : nullptr;
+    static QPointer<usdcc::ui::UiScaleController> found;
+    if (!found && qApp) found = qApp->findChild<usdcc::ui::UiScaleController*>(QString(), Qt::FindDirectChildrenOnly);
+    return found.data();
 }
 
 double uiScale() {
@@ -151,7 +157,75 @@ struct HydraViewportWindow::ColorBy {
     PrimvarColorStats stats;
 };
 
-HydraViewportWindow::HydraViewportWindow(QWindow* parent) : QWindow(parent), m_colorBy(std::make_unique<ColorBy>()) {
+// What a frame would otherwise work out several times, or every frame though it seldom
+// changes (see the header).
+struct HydraViewportWindow::Caches : public PXR_NS::TfWeakBase {
+    Caches() = default;
+    Caches(const Caches&) = delete;
+    Caches& operator=(const Caches&) = delete;
+    ~Caches() { PXR_NS::TfNotice::Revoke(stageKey); }
+
+    // Counts `stage`'s changes from now on (stageSerial()); a new stage is a change too.
+    void watch(const PXR_NS::UsdStageRefPtr& stage) {
+        PXR_NS::TfNotice::Revoke(stageKey);
+        ++stageSerial;
+        if (stage) {
+            stageKey = PXR_NS::TfNotice::Register(PXR_NS::TfCreateWeakPtr(this), &Caches::stageChanged,
+                                                  PXR_NS::UsdStageWeakPtr(stage));
+        }
+    }
+    // Any thread may edit the stage: only the count changes here.
+    void stageChanged(const PXR_NS::UsdNotice::ObjectsChanged&, const PXR_NS::UsdStageWeakPtr&) { ++stageSerial; }
+    PXR_NS::TfNotice::Key stageKey;
+    std::atomic<std::uint64_t> stageSerial{0};
+
+    // renderSettingsResolution(), which may walk the whole stage, as of a stage serial.
+    std::optional<std::uint64_t> renderSettingsSerial;
+    std::optional<Resolution> renderSettingsResolution;
+
+    // While a FrameScope is alive: stageCameraNow(), gate() and currentFrustum().
+    int frameScopes = 0;
+    std::optional<std::optional<PXR_NS::GfCamera>> stageCamera;
+    std::optional<ViewRect> gate;
+    std::optional<PXR_NS::GfFrustum> frustum;
+
+    // applyColorView()'s answer for a view override and a config; dropped when a color
+    // management setting changes.
+    struct ColorView {
+        std::string viewOverride;
+        std::string source;
+        PXR_NS::UsdImagingGLRenderParams params;
+    };
+    std::optional<ColorView> colorView;
+
+    // buildViewportGrid()'s lines for a size, a step and an up axis.
+    struct Grid {
+        double size = 0.0;
+        double step = 0.0;
+        bool zUp = false;
+        std::vector<GridLine> lines;
+    };
+    std::optional<Grid> grid;
+};
+
+class HydraViewportWindow::FrameScope {
+public:
+    explicit FrameScope(const HydraViewportWindow& window) : m_caches(*window.m_caches) { ++m_caches.frameScopes; }
+    ~FrameScope() {
+        if (--m_caches.frameScopes > 0) return;
+        m_caches.stageCamera.reset();
+        m_caches.gate.reset();
+        m_caches.frustum.reset();
+    }
+    FrameScope(const FrameScope&) = delete;
+    FrameScope& operator=(const FrameScope&) = delete;
+
+private:
+    Caches& m_caches;
+};
+
+HydraViewportWindow::HydraViewportWindow(QWindow* parent)
+    : QWindow(parent), m_caches(std::make_unique<Caches>()), m_colorBy(std::make_unique<ColorBy>()) {
     setSurfaceType(QWindow::OpenGLSurface);
     viewportWindows().push_back(this);
     // Until a shared set is installed (see setToolSet()), use a private one so
@@ -164,13 +238,13 @@ HydraViewportWindow::HydraViewportWindow(QWindow* parent) : QWindow(parent), m_c
     connect(&presence, &usdcc::usd::share::PresenceHub::peersChanged, this, [this](const PXR_NS::UsdStage* stage) {
         if (stage != get_pointer(m_stage)) return;
         followPeer();
-        requestUpdate();
+        scheduleFrame();
     });
     connect(&presence, &usdcc::usd::share::PresenceHub::followChanged, this, [this](const PXR_NS::UsdStage* stage) {
         if (stage != get_pointer(m_stage)) return;
         m_followed.reset();
         followPeer();
-        requestUpdate();
+        scheduleFrame();
     });
     // The HUD's prim under the cursor, once it has rested there (docs/VIEWPORT_HUD.md §2.5).
     m_rolloverTimer = new QTimer(this);
@@ -179,8 +253,8 @@ HydraViewportWindow::HydraViewportWindow(QWindow* parent) : QWindow(parent), m_c
     connect(m_rolloverTimer, &QTimer::timeout, this, &HydraViewportWindow::showRollover);
     // The frame time only means something while frames keep coming.
     // Overlays come and go, and say when what they draw changed.
-    connect(&ViewportOverlays::instance(), &ViewportOverlays::changed, this, &QWindow::requestUpdate);
-    connect(&ViewportOverlays::instance(), &ViewportOverlays::redrawRequested, this, &QWindow::requestUpdate);
+    connect(&ViewportOverlays::instance(), &ViewportOverlays::changed, this, &HydraViewportWindow::scheduleFrame);
+    connect(&ViewportOverlays::instance(), &ViewportOverlays::redrawRequested, this, &HydraViewportWindow::scheduleFrame);
     m_idleTimer = new QTimer(this);
     m_idleTimer->setSingleShot(true);
     m_idleTimer->setInterval(1500);
@@ -198,7 +272,9 @@ HydraViewportWindow::HydraViewportWindow(QWindow* parent) : QWindow(parent), m_c
     }
     // Settings > Color Management's display and view apply at once (docs/COLOR_MANAGEMENT.md).
     usdcc::ui::onSettingsChanged(this, [this](const std::string& key) {
-        if (isColorManagementKey(key)) requestUpdate();
+        if (!isColorManagementKey(key)) return;
+        m_caches->colorView.reset();
+        scheduleFrame();
     });
 }
 
@@ -243,6 +319,7 @@ void HydraViewportWindow::setStage(const PXR_NS::UsdStageRefPtr& stage) {
         return;
     }
     m_stage = stage;
+    m_caches->watch(stage);  // what's cached from the stage is the other one's
     // Its cameras were the other stage's.
     forgetStageCamera();
     // Color By keeps its primvar, with the new stage's range and categories.
@@ -266,7 +343,7 @@ void HydraViewportWindow::setStage(const PXR_NS::UsdStageRefPtr& stage) {
     // changes, preserving whichever renderer plugin was already selected.
     if (m_engine) rebuildEngine();
 
-    renderNow();
+    scheduleFrame();
     // A stage with the other up axis turns the camera: frustum() is another one.
     if (const bool zUp = cameraZUp(); zUp != m_cameraWasZUp) {
         m_cameraWasZUp = zUp;
@@ -278,7 +355,7 @@ void HydraViewportWindow::setTime(PXR_NS::UsdTimeCode time) {
     if (time == m_time) return;
     m_time = time;
     // Not renderNow(): scrubbing and playback send these faster than frames draw.
-    requestUpdate();
+    scheduleFrame();
     // A primvar with time samples has another range now.
     if (m_colorBy->coloring.active() && m_colorBy->stats.timeVarying) refreshPrimvarColoring();
     // A stage camera is where it is at that time: it may have moved.
@@ -420,6 +497,8 @@ void HydraViewportWindow::ensureEngine() {
 }
 
 QImage HydraViewportWindow::grabFrame() {
+    // What was changed since the last frame is in the picture.
+    if (m_frameDue && !m_rendering) renderNow();
     if (!m_context || !m_framebuffer || !m_firstFrameRendered || !m_context->makeCurrent(this)) return {};
     QImage image = m_framebuffer->toImage();
     m_context->doneCurrent();
@@ -518,7 +597,7 @@ bool HydraViewportWindow::runRendererCommand(const PXR_NS::TfToken& name) {
     } else {
         USDCC_LOG_WARNING("usdcc.viewport", "The viewport's renderer has no command {}", name.GetString());
     }
-    renderNow();
+    scheduleFrame();
     return ran;
 }
 
@@ -526,7 +605,7 @@ void HydraViewportWindow::setPreviewMode(bool preview) {
     if (preview == m_previewMode) return;
     m_previewMode = preview;
     m_dragging = false;
-    renderNow();
+    scheduleFrame();
 }
 
 void HydraViewportWindow::setPreviewUsesStageUpAxis(bool uses) {
@@ -543,7 +622,7 @@ void HydraViewportWindow::setDomeLightVisible(bool visible) {
 void HydraViewportWindow::setPaused(bool paused) {
     if (paused == m_paused) return;
     m_paused = paused;
-    renderNow();
+    scheduleFrame();
 }
 
 bool HydraViewportWindow::isOnScreen() const {
@@ -562,7 +641,7 @@ void HydraViewportWindow::watchTopLevel() {
     m_topLevelConnection = connect(top, &QWindow::windowStateChanged, this, [this](Qt::WindowState) {
         // Restored, the native child gets no expose event of its own to render on.
         if (isOnScreen()) {
-            requestUpdate();
+            scheduleFrame();
         } else {
             updateRendererActivity();
         }
@@ -783,7 +862,13 @@ void HydraViewportWindow::drawHud(int width, int height) {
 
 void HydraViewportWindow::refreshHud() {
     if (!isExposed() || !m_context || !m_framebuffer || m_previewMode) return;
+    // A frame is on its way, with the HUD as it is then: not the last one again before it.
+    if (m_frameDue) {
+        requestUpdate();
+        return;
+    }
     if (!m_context->makeCurrent(this)) return;
+    const FrameScope scope(*this);
     const qreal pixelRatio = devicePixelRatio();
     const int w = std::max(1, static_cast<int>(width() * pixelRatio));
     const int h = std::max(1, static_cast<int>(height() * pixelRatio));
@@ -870,7 +955,7 @@ void HydraViewportWindow::showRollover() {
     if (text == m_rollover) return;
     m_rollover = text;
     // A full frame: the pick drew with the frame's framebuffer bound.
-    requestUpdate();
+    scheduleFrame();
 }
 
 std::vector<PXR_NS::TfToken> HydraViewportWindow::rendererPlugins() const {
@@ -916,7 +1001,7 @@ void HydraViewportWindow::setRendererPlugin(const PXR_NS::TfToken& pluginId) {
     } else {
         USDCC_LOG_WARNING("usdcc.viewport", "Could not switch the viewport to renderer {}", pluginId.GetString());
     }
-    renderNow();
+    scheduleFrame();
 }
 
 HydraViewportWindow::CameraState HydraViewportWindow::cameraState() const {
@@ -961,10 +1046,16 @@ bool HydraViewportWindow::setStageCamera(const PXR_NS::SdfPath& path) {
 }
 
 std::optional<PXR_NS::GfCamera> HydraViewportWindow::stageCameraNow() const {
-    if (m_stageCamera.IsEmpty() || !m_stage) return std::nullopt;
-    const PXR_NS::UsdPrim prim = m_stage->GetPrimAtPath(m_stageCamera);
-    if (!prim || !prim.IsActive()) return std::nullopt;
-    return stageCameraAt(prim, m_time);
+    Caches& caches = *m_caches;
+    if (caches.frameScopes > 0 && caches.stageCamera) return *caches.stageCamera;
+    std::optional<PXR_NS::GfCamera> camera;
+    if (!m_stageCamera.IsEmpty() && m_stage) {
+        if (const PXR_NS::UsdPrim prim = m_stage->GetPrimAtPath(m_stageCamera); prim && prim.IsActive()) {
+            camera = stageCameraAt(prim, m_time);
+        }
+    }
+    if (caches.frameScopes > 0) caches.stageCamera = camera;
+    return camera;
 }
 
 double HydraViewportWindow::detachDistance(const PXR_NS::GfFrustum& frustum, const std::optional<PXR_NS::GfCamera>& camera,
@@ -1086,7 +1177,7 @@ void HydraViewportWindow::detachFromStageCamera() {
 void HydraViewportWindow::stageCameraEdited() {
     if (!isLookingThroughStageCamera()) return;
     if (stageCameraNow()) {
-        requestUpdate();
+        scheduleFrame();
         Q_EMIT cameraChanged();
         return;
     }
@@ -1179,7 +1270,7 @@ void HydraViewportWindow::setFieldOfView(double degrees) {
 void HydraViewportWindow::cameraMoved() {
     // Drive: the stage camera is set to the orbit camera before the frame is drawn through it.
     if (m_driving) Q_EMIT driveMoved();
-    renderNow();
+    scheduleFrame();
     Q_EMIT cameraChanged();
 }
 
@@ -1190,7 +1281,7 @@ void HydraViewportWindow::setDisplayOptions(const DisplayOptions& options) {
                              options.domeLightTextures != m_display.domeLightTextures;
     m_display = options;
     if (m_engine && reconfigure) configureEngine();
-    renderNow();
+    scheduleFrame();
 }
 
 void HydraViewportWindow::setToolSet(std::shared_ptr<usdcc::tools::ToolSet> toolSet) {
@@ -1202,16 +1293,16 @@ void HydraViewportWindow::setToolSet(std::shared_ptr<usdcc::tools::ToolSet> tool
     m_activeToolConnection = m_toolSet->activeToolChanged.connect([this]() {
         m_dragging = false;
         finishToolEdit();
-        renderNow();
+        scheduleFrame();
     });
-    m_optionsConnection = m_toolSet->optionsChanged.connect([this]() { renderNow(); });
-    renderNow();
+    m_optionsConnection = m_toolSet->optionsChanged.connect([this]() { scheduleFrame(); });
+    scheduleFrame();
 }
 
 void HydraViewportWindow::setSelectedPaths(std::vector<PXR_NS::SdfPath> paths) {
     m_selectedPaths = std::move(paths);
     updateEngineSelection();
-    renderNow();
+    scheduleFrame();
 }
 
 void HydraViewportWindow::setTargetXformOp(const PXR_NS::TfToken& opName) {
@@ -1219,7 +1310,7 @@ void HydraViewportWindow::setTargetXformOp(const PXR_NS::TfToken& opName) {
         return;
     }
     m_targetOp = opName;
-    renderNow();  // the gizmo moves to (or greys out for) the new target
+    scheduleFrame();  // the gizmo moves to (or greys out for) the new target
 }
 
 void HydraViewportWindow::updateEngineSelection() {
@@ -1280,12 +1371,28 @@ OrbitClipping HydraViewportWindow::clipping() const {
 
 std::optional<Resolution> HydraViewportWindow::gateResolution() const {
     if (m_display.resolution == kRenderSettingsResolution) {
-        return m_stage ? renderSettingsResolution(PXR_NS::UsdStagePtr(m_stage)) : std::nullopt;
+        if (!m_stage) return std::nullopt;
+        // Without stage-level render settings this walks the whole stage: once per edit.
+        Caches& caches = *m_caches;
+        const std::uint64_t serial = stageSerial();
+        if (caches.renderSettingsSerial != serial) {
+            caches.renderSettingsResolution = renderSettingsResolution(PXR_NS::UsdStagePtr(m_stage));
+            caches.renderSettingsSerial = serial;
+        }
+        return caches.renderSettingsResolution;
     }
     return parseResolution(m_display.resolution);
 }
 
-ViewRect HydraViewportWindow::gate() const { return gateRect(width(), height(), gateResolution()); }
+ViewRect HydraViewportWindow::gate() const {
+    Caches& caches = *m_caches;
+    if (caches.frameScopes > 0 && caches.gate) return *caches.gate;
+    const ViewRect rect = gateRect(width(), height(), gateResolution());
+    if (caches.frameScopes > 0) caches.gate = rect;
+    return rect;
+}
+
+std::uint64_t HydraViewportWindow::stageSerial() const { return m_caches->stageSerial.load(); }
 
 bool HydraViewportWindow::gateOverlaysActive() const {
     if (m_previewMode) return false;
@@ -1294,6 +1401,15 @@ bool HydraViewportWindow::gateOverlaysActive() const {
 }
 
 PXR_NS::GfFrustum HydraViewportWindow::currentFrustum() const {
+    Caches& caches = *m_caches;
+    if (caches.frameScopes > 0) {
+        if (!caches.frustum) caches.frustum = computeFrustum();
+        return *caches.frustum;
+    }
+    return computeFrustum();
+}
+
+PXR_NS::GfFrustum HydraViewportWindow::computeFrustum() const {
     // The camera sees the gate (docs/VIEWPORT_CAMERA.md §4), and the window around it more
     // (overscan). Everything that draws, picks or places goes by this, so it all agrees
     // with what Hydra draws.
@@ -1335,6 +1451,8 @@ double HydraViewportWindow::panDepthAt(const QPointF& position) {
 }
 
 std::optional<double> HydraViewportWindow::drawnDepthAt(const QPointF& position) {
+    // The frame on screen is to be the camera's as it is now: one still due is drawn first.
+    if (m_frameDue && !m_rendering) renderNow();
     if (orthographicNow() || m_paused || !m_stage || !m_context || !m_framebuffer || !m_firstFrameRendered) return std::nullopt;
     const qreal pixelRatio = devicePixelRatio();
     const int x = static_cast<int>(std::floor(position.x() * pixelRatio));
@@ -1374,7 +1492,7 @@ PXR_NS::SdfPath HydraViewportWindow::pickPrim(const PXR_NS::GfVec2d& ndcPos) {
     // What the frame draws, so what's picked is what's shown (purposes, culling,
     // refinement). Hidden Line picks its surfaces, which hide what's behind them.
     const ShadingMode shading = effectiveShading(m_display, currentRendererPlugin());
-    PXR_NS::UsdImagingGLRenderParams params = viewportRenderParams(m_display, shading);
+    PXR_NS::UsdImagingGLRenderParams params = renderParams(shading);
     params.frame = m_time;
     if (shading == ShadingMode::HiddenLine) params.drawMode = PXR_NS::UsdImagingGLDrawMode::DRAW_GEOM_ONLY;
 
@@ -1467,8 +1585,9 @@ void HydraViewportWindow::drawSelectionOverlay(const usdcc::tools::ToolContext& 
     frame.size = QSize(width, height);
     frame.targetFramebuffer = m_framebuffer->handle();
     // The same geometry as the frame: purposes, refinement, culling.
-    frame.params = viewportRenderParams(m_display, ShadingMode::SmoothShaded);
+    frame.params = viewportGeometryParams(m_display, ShadingMode::SmoothShaded);  // the mask has colors of its own
     frame.params.frame = m_time;
+    frame.stageSerial = stageSerial();
     m_selectionOverlay->draw(frame);
 }
 
@@ -1477,7 +1596,12 @@ void HydraViewportWindow::drawGrid(const PXR_NS::GfMatrix4d& viewMatrix, const P
     if (!m_overlayRenderer || !m_framebuffer || !m_display.showGrid || !m_stage) return;
     // On the stage's ground: XY for a Z-up stage, as the camera's orbit is about its up axis.
     const bool zUp = PXR_NS::UsdGeomGetStageUpAxis(m_stage) == PXR_NS::UsdGeomTokens->z;
-    const std::vector<GridLine> lines = buildViewportGrid(m_display.gridSize, m_display.gridStep, zUp);
+    std::optional<Caches::Grid>& grid = m_caches->grid;
+    if (!grid || grid->size != m_display.gridSize || grid->step != m_display.gridStep || grid->zUp != zUp) {
+        grid = Caches::Grid{m_display.gridSize, m_display.gridStep, zUp,
+                            buildViewportGrid(m_display.gridSize, m_display.gridStep, zUp)};
+    }
+    const std::vector<GridLine>& lines = grid->lines;
     if (lines.empty()) return;
     const GridColors colors = gridColors(m_display.background, zUp);
 
@@ -1606,13 +1730,13 @@ void HydraViewportWindow::drawGizmo(const usdcc::tools::GizmoGeometry& geo, cons
 
 void HydraViewportWindow::setOverlayStage(const std::shared_ptr<const Stage>& stage) {
     m_overlayStage = stage;
-    requestUpdate();
+    scheduleFrame();
 }
 
 void HydraViewportWindow::setHiddenOverlays(std::set<std::string> ids) {
     if (ids == m_hiddenOverlays) return;
     m_hiddenOverlays = std::move(ids);
-    requestUpdate();
+    scheduleFrame();
 }
 
 
@@ -1627,7 +1751,7 @@ void HydraViewportWindow::setPrimvarColoring(const PrimvarColoring& coloring) {
     }
     applyPrimvarColoring();
     m_hudTextureStale = true;
-    requestUpdate();
+    scheduleFrame();
 }
 
 const PrimvarColoring& HydraViewportWindow::primvarColoring() const { return m_colorBy->coloring; }
@@ -1649,7 +1773,7 @@ void HydraViewportWindow::refreshPrimvarColoring() {
     m_colorBy->stats = std::move(stats);
     applyPrimvarColoring();
     m_hudTextureStale = true;
-    requestUpdate();
+    scheduleFrame();
 }
 
 void HydraViewportWindow::applyPrimvarColoring() {
@@ -1756,11 +1880,43 @@ bool HydraViewportWindow::event(QEvent* ev) {
     return QWindow::event(ev);
 }
 
+void HydraViewportWindow::scheduleFrame() {
+    m_frameDue = true;
+    requestUpdate();
+}
+
+PXR_NS::UsdImagingGLRenderParams HydraViewportWindow::renderParams(ShadingMode shading) const {
+    PXR_NS::UsdImagingGLRenderParams params = viewportGeometryParams(m_display, shading);
+    // ColorManagement::displayView() reads the settings and looks through the config's
+    // views: done again only when they, the view override or the config changed.
+    std::optional<Caches::ColorView>& cached = m_caches->colorView;
+    const std::string& source = ColorManagement::instance().source();
+    if (!cached || cached->viewOverride != m_display.colorView || cached->source != source) {
+        Caches::ColorView view{m_display.colorView, source, {}};
+        applyColorView(view.params, m_display.colorView);
+        cached = std::move(view);
+    }
+    params.colorCorrectionMode = cached->params.colorCorrectionMode;
+    params.ocioDisplay = cached->params.ocioDisplay;
+    params.ocioView = cached->params.ocioView;
+    params.ocioColorSpace = cached->params.ocioColorSpace;
+    return params;
+}
+
 void HydraViewportWindow::renderNow() {
     if (!isOnScreen()) {
         updateRendererActivity();  // nobody would see what it renders
         return;
     }
+    if (m_rendering) return;  // a frame is being drawn: it is the one asked for
+    m_frameDue = false;
+    ++m_framesStarted;
+    struct Rendering {
+        bool& flag;
+        explicit Rendering(bool& f) : flag(f) { flag = true; }
+        ~Rendering() { flag = false; }
+    } rendering{m_rendering};
+    const FrameScope scope(*this);  // the gate, the frustum and the stage camera, once
 
     ensureEngine();
     if (!m_engine || !m_context->makeCurrent(this)) return;
@@ -1861,7 +2017,7 @@ void HydraViewportWindow::renderNow() {
                                                        : PXR_NS::GfVec4f(0.15f, 0.15f, 0.15f, 1.0f);
     m_engine->SetLightingState(lights, material, sceneAmbient);
 
-    PXR_NS::UsdImagingGLRenderParams params = viewportRenderParams(m_display, shading);
+    PXR_NS::UsdImagingGLRenderParams params = renderParams(shading);
     params.frame = m_time;
     if (m_previewMode) params.enableSceneLights = true;  // a preview's lights are its stage's
     // Color By's colours as they are, unless asked to be lit.
@@ -2040,7 +2196,7 @@ void HydraViewportWindow::setShowAllGizmos(bool on) {
     if (holder == g_showAllGizmosHolder || (!on && g_showAllGizmosHolder != this)) return;
     g_showAllGizmosHolder = holder;
     // A viewport not on screen just picks it up when it next draws.
-    for (HydraViewportWindow* window : viewportWindows()) window->requestUpdate();
+    for (HydraViewportWindow* window : viewportWindows()) window->scheduleFrame();
 }
 
 void HydraViewportWindow::mousePressEvent(QMouseEvent* event) {
@@ -2084,12 +2240,14 @@ void HydraViewportWindow::mousePressEvent(QMouseEvent* event) {
     if (action == NavigationAction::None && event->button() == Qt::LeftButton) {
         if (!m_previewMode) {
             if (usdcc::tools::Tool* tool = activeToolInstance()) {
+                std::optional<FrameScope> scope(std::in_place, *this);  // one frustum for the context and the ray
                 usdcc::tools::ToolContext ctx = buildToolContext();
                 ctx.shift = event->modifiers().testFlag(Qt::ShiftModifier);
                 ctx.control = event->modifiers().testFlag(Qt::ControlModifier);
                 const PXR_NS::GfVec2d ndc = ndcFromPixel(event->position());
                 const PXR_NS::GfRay ray = currentFrustum().ComputePickRay(ndc);
                 const usdcc::tools::ToolResult result = tool->mousePress(ctx, ndc, ray);
+                scope.reset();  // what follows may move the camera
                 applyToolResult(result);
                 if (result.startsEdit && !m_toolEditActive) {
                     m_toolEditActive = true;
@@ -2097,7 +2255,7 @@ void HydraViewportWindow::mousePressEvent(QMouseEvent* event) {
                 }
                 if (result.handled) {
                     m_dragging = true;
-                    renderNow();
+                    scheduleFrame();
                     return;
                 }
             }
@@ -2153,12 +2311,15 @@ void HydraViewportWindow::mouseMoveEvent(QMouseEvent* event) {
 
     if (m_dragging) {
         if (usdcc::tools::Tool* tool = activeToolInstance()) {
+            std::optional<FrameScope> scope(std::in_place, *this);  // one frustum for the context and the ray
             const usdcc::tools::ToolContext ctx = buildToolContext();
             const PXR_NS::GfVec2d ndc = ndcFromPixel(event->position());
             const PXR_NS::GfRay ray = currentFrustum().ComputePickRay(ndc);
+            scope.reset();  // the edit may move the stage camera looked through
             applyToolResult(tool->mouseMove(ctx, ndc, ray));
         }
-        renderNow();
+        // The edit asked for a frame too (Stage::changed): one for both.
+        scheduleFrame();
     } else if (m_navigation.dragging() != usdcc::ui::NavigationAction::None) {
         const usdcc::ui::NavigationStep step = m_navigation.move(event);
         if (m_navigationBlocked) return;
@@ -2190,7 +2351,7 @@ void HydraViewportWindow::mouseReleaseEvent(QMouseEvent* event) {
         }
         m_dragging = false;
         finishToolEdit();
-        renderNow();
+        scheduleFrame();
     }
     const bool navigated = m_navigation.release(event);
     if (navigated) {

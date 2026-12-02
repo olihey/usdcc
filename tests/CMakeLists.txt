@@ -193,6 +193,7 @@ add_executable(usdcc_ui_tests
     color_ui_test.cpp
     renderer_settings_test.cpp
     viewport_hud_test.cpp
+    viewport_frames_test.cpp
     viewport_delete_test.cpp
     panel_maximizer_test.cpp
     peers_panel_test.cpp

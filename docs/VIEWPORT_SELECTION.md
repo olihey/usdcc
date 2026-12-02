@@ -82,6 +82,8 @@ viewport's frame.
 ```
 renderNow()
   main engine:    Render(pseudo root)                -> viewport FBO (color + depth)
+                  (a selection change asks for a frame, scheduleFrame(): drawn at the next
+                  update, one for the whole change)
                   highlight off in Outline / Wireframe: no tint
   drawGrid()
   drawSelectionOverlay()
@@ -124,8 +126,13 @@ renderNow()
   - The overlay engine populates its own scene index and render index from the stage.
     The scene index reads the stage lazily, and Storm syncs, and builds GPU buffers for,
     only the prims in the collection.
-  - Each frame does one extra render, of the roots only, and two full-screen passes, each
-    reading 2 × (radius + 1) + 1 pixels per pixel.
+  - A frame does one extra render, of the roots only, when the mask has changed, and two
+    full-screen passes, each reading 2 × (radius + 1) + 1 pixels per pixel, every time. The
+    mask is kept until the stage (any edit, counted from `UsdNotice::ObjectsChanged`), the
+    selection, the camera, the time, the size, the style or the params' geometry (purposes,
+    complexity, culling) change: a frame drawn for something else (the HUD, a gizmo, the
+    grid) only runs the passes, against its own depth. The render roots are kept the same
+    way, as finding them walks every prototype's instances.
   - Measured in November 2026 on an RTX 4090 at 1343×650 with 900 spheres (8.3M quads),
     two selected, GPU-finished frame times: Solid 5.0–5.3 ms, Outline 5.4 ms, Wireframe
     5.5 ms. Switching to a line style drew its first frame in under 4 ms.
