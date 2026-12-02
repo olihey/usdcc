@@ -32,8 +32,8 @@ connections, a context object on almost every `connect`, `error_code` overloads 
 
 What is missing:
 
-- **Enforcement.** No compiler warnings, no clang-tidy, no clang-format (§6). Nothing
-  stops the patterns below from spreading.
+- **Enforcement.** No compiler warnings and no clang-format (§6). Nothing stops the
+  patterns below from spreading. (clang-tidy has since been added: see §6.)
 - **Shared helpers.** The same small helpers are written again file by file: `qs()`
   47 times, path conversion 20 times with three different behaviours (§2.3).
 - **A dozen real defects** (§3), among them a use-after-free at exit, undo that can stop
@@ -328,7 +328,8 @@ Also over 200 lines: `defineViewportDisplaySettings` (`viewport_display.cpp:288-
 
 ### Warnings and static analysis
 
-There are none, and the first step is a prerequisite: OpenUSD's include folder is added
+No compiler warnings are turned on (clang-tidy came after the review, below), and the
+first step is a prerequisite: OpenUSD's include folder is added
 as a plain include (`src/cpp/usd/CMakeLists.txt:118`), so any warning in its headers is
 reported in every usdcc file. Make it `SYSTEM` (MSVC: `/external:I` with
 `/external:W0`). Then, with the noise expected from greps:
@@ -339,12 +340,15 @@ reported in every usdcc file. Make it `SYSTEM` (MSVC: `/external:I` with
   moderate. Leave `-Wconversion` for later: Qt's `int`/`qsizetype` mixing gives
   thousands.
 - **MSVC:** `/W4 /w14265 /w14263 /w15038`, at first with `/wd4244 /wd4267`.
-- **clang-tidy:** `bugprone-*` (without `easily-swappable-parameters`,
-  `narrowing-conversions`, `exception-escape`), `performance-*`,
-  `concurrency-mt-unsafe`, `cppcoreguidelines-special-member-functions` (100+ to start),
+- **clang-tidy:** added on master after this review ([CLANG_TIDY.md](CLANG_TIDY.md)):
+  `.clang-tidy` with bug checks the code passes, as errors, `tools/tidy.py`, and a step in
+  the Linux CI job. Checks this review would add next, as their findings are cleared:
+  more of `bugprone-*`, `performance-*` (`for-range-copy` about 5 findings,
+  `unnecessary-value-param` about 52 candidates), `concurrency-mt-unsafe`,
+  `cppcoreguidelines-special-member-functions` (100+ to start),
   `cppcoreguidelines-pro-type-member-init`, `readability-function-size` at 200 lines.
   Not `cppcoreguidelines-owning-memory` (1,679 Qt-parented `new`) or
-  `readability-identifier-naming`. It needs `CMAKE_EXPORT_COMPILE_COMMANDS`, which is off.
+  `readability-identifier-naming`.
 - **clazy level 1:** would be quiet; worth having to keep it that way.
 - **clang-format:** with a config that matches the code as it is, so the first run is
   small; blender_mesh_tools is visibly formatted differently.
@@ -421,7 +425,7 @@ Each step is one or more PRs of its own.
    use-after-free under Guard Malloc or ASan, the undo guard with an edit that throws,
    the peer decoders with bad input, the lock with a read-only cache folder.
 2. **Warnings**: OpenUSD as `SYSTEM`, the GCC/Clang/MSVC sets above, fixing what they
-   find; then clang-tidy with the short list, and clang-format.
+   find; then more clang-tidy checks, and clang-format.
 3. **The shared pieces in §2.4**, deleting the copies as each lands, and the grep rules
    in CI.
 4. **Performance, in this order**: the Outliner model (§4 item 1), viewport frame
