@@ -50,6 +50,7 @@ add_executable(usdcc_tests
     viewport_cameras_test.cpp
     prim_move_test.cpp
     prim_delete_test.cpp
+    batch_edits_test.cpp
     prim_text_test.cpp
     primvar_colors_test.cpp
     primvar_edit_test.cpp

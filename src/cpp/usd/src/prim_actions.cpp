@@ -7,6 +7,7 @@
 #include "usdcc/usd/xform_stack.h"
 
 #include <pxr/base/tf/errorMark.h>
+#include <pxr/usd/sdf/changeBlock.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/variantSetSpec.h>
 #include <pxr/usd/sdf/variantSpec.h>
@@ -44,7 +45,10 @@
 #include <algorithm>
 #include <functional>
 #include <map>
+#include <optional>
 #include <set>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace usdcc::usd::prim_actions {
 
@@ -323,30 +327,75 @@ bool heldInVariant(const PXR_NS::SdfLayerHandle& layer, const PXR_NS::SdfPath& s
     return false;
 }
 
-// A prim's position in the tree, to sort by.
-std::vector<int> treePosition(const PXR_NS::UsdStageRefPtr& usdStage, const PXR_NS::SdfPath& path) {
-    std::vector<int> position;
-    for (const PXR_NS::SdfPath& prefix : path.GetPrefixes()) {
-        const std::vector<PXR_NS::TfToken> siblings = childNames(usdStage, prefix.GetParentPath());
-        const auto it = std::find(siblings.begin(), siblings.end(), prefix.GetNameToken());
-        position.push_back(int(it - siblings.begin()));
+// Those not under another of them, in tree order. Sorted by path first, a prim's
+// descendants follow it, so one pass keeps the top ones: n log n, not n² (a drag over
+// the Outliner asks this on every move). Each parent's children are listed once.
+std::vector<PXR_NS::SdfPath> topMost(const PXR_NS::UsdStageRefPtr& usdStage, const std::vector<PXR_NS::SdfPath>& paths) {
+    std::vector<PXR_NS::SdfPath> sorted = paths;
+    std::sort(sorted.begin(), sorted.end());
+    std::vector<PXR_NS::SdfPath> top;
+    for (const PXR_NS::SdfPath& path : sorted) {
+        if (!top.empty() && path.HasPrefix(top.back())) continue;  // itself again, or under it
+        top.push_back(path);
     }
-    return position;
+    // A prim's position in the tree: its index among its siblings, at each depth.
+    std::unordered_map<PXR_NS::SdfPath, std::unordered_map<PXR_NS::TfToken, int, PXR_NS::TfToken::HashFunctor>,
+                       PXR_NS::SdfPath::Hash>
+        rows;
+    const auto rowOf = [&](const PXR_NS::SdfPath& path) {
+        const PXR_NS::SdfPath parent = path.GetParentPath();
+        auto it = rows.find(parent);
+        if (it == rows.end()) {
+            it = rows.emplace(parent, std::unordered_map<PXR_NS::TfToken, int, PXR_NS::TfToken::HashFunctor>()).first;
+            int row = 0;
+            for (const PXR_NS::TfToken& name : childNames(usdStage, parent)) it->second.emplace(name, row++);
+        }
+        const auto found = it->second.find(path.GetNameToken());
+        return found == it->second.end() ? int(it->second.size()) : found->second;  // not there: after its siblings
+    };
+    std::vector<std::pair<std::vector<int>, PXR_NS::SdfPath>> positioned;
+    positioned.reserve(top.size());
+    for (const PXR_NS::SdfPath& path : top) {
+        std::vector<int> position;
+        for (const PXR_NS::SdfPath& prefix : path.GetPrefixes()) position.push_back(rowOf(prefix));
+        positioned.emplace_back(std::move(position), path);
+    }
+    std::stable_sort(positioned.begin(), positioned.end(),
+                     [](const auto& a, const auto& b) { return a.first < b.first; });
+    for (std::size_t i = 0; i < top.size(); ++i) top[i] = std::move(positioned[i].second);
+    return top;
 }
 
-// Those not under another of them, in tree order.
-std::vector<PXR_NS::SdfPath> topMost(const PXR_NS::UsdStageRefPtr& usdStage, const std::vector<PXR_NS::SdfPath>& paths) {
-    std::vector<PXR_NS::SdfPath> top;
+// Whether one of `paths` is under another.
+bool anyNested(std::vector<PXR_NS::SdfPath> paths) {
+    std::sort(paths.begin(), paths.end());  // a prim's descendants follow it
+    return std::adjacent_find(paths.begin(), paths.end(), [](const PXR_NS::SdfPath& a, const PXR_NS::SdfPath& b) {
+               return b.HasPrefix(a);
+           }) != paths.end();
+}
+
+// An SdfChangeBlock for MakeVisible() on each of `paths`, when that's safe: one notice
+// for them all. It isn't when one of them is under a hidden prim, or under another of
+// them. MakeVisible() then shows the hidden ancestors, reading their visibility, and
+// inside a block USD's value resolution misses an opinion in a spec the block just
+// created (the prim index learns it has specs when it recomposes): a prim only a
+// reference brings would still read as hidden, and its other children be hidden again.
+// Those go one prim at a time, as before.
+std::optional<PXR_NS::SdfChangeBlock> showBlock(const PXR_NS::UsdStageRefPtr& usdStage, const std::vector<PXR_NS::SdfPath>& paths) {
+    std::optional<PXR_NS::SdfChangeBlock> block;
+    if (anyNested(paths)) return block;
+    std::unordered_map<PXR_NS::SdfPath, bool, PXR_NS::SdfPath::Hash> hiddenParents;  // siblings share one
     for (const PXR_NS::SdfPath& path : paths) {
-        const bool under = std::any_of(paths.begin(), paths.end(), [&](const PXR_NS::SdfPath& other) {
-            return other != path && path.HasPrefix(other);
-        });
-        if (!under && std::find(top.begin(), top.end(), path) == top.end()) top.push_back(path);
+        const PXR_NS::SdfPath parent = path.GetParentPath();
+        auto it = hiddenParents.find(parent);
+        if (it == hiddenParents.end()) {
+            const PXR_NS::UsdGeomImageable imageable(usdStage->GetPrimAtPath(parent));
+            it = hiddenParents.emplace(parent, imageable && imageable.ComputeVisibility() == PXR_NS::UsdGeomTokens->invisible).first;
+        }
+        if (it->second) return block;
     }
-    std::map<PXR_NS::SdfPath, std::vector<int>> positions;
-    for (const PXR_NS::SdfPath& path : top) positions[path] = treePosition(usdStage, path);
-    std::sort(top.begin(), top.end(), [&](const PXR_NS::SdfPath& a, const PXR_NS::SdfPath& b) { return positions[a] < positions[b]; });
-    return top;
+    block.emplace();
+    return block;
 }
 
 bool isAnimated(PXR_NS::UsdPrim prim) {
@@ -391,7 +440,9 @@ bool setActive(UndoManager& undo, const StageRefPtr& stage, const std::vector<PX
     if (!active) std::reverse(order.begin(), order.end());
     return undo.apply(stage, describe(active ? tr("Activate") : tr("Deactivate"), changed), [&]() {
         bool ok = true;
-        // By path: activating or deactivating one prim can recompose another.
+        // One recomposition and one notice for them all, not one per prim. Inside the
+        // block the stage isn't recomposed yet, so every prim is still where it was.
+        const PXR_NS::SdfChangeBlock block;
         for (const PXR_NS::SdfPath& path : order) {
             const PXR_NS::UsdPrim prim = stage->usdStage()->GetPrimAtPath(path);
             ok = prim && prim.SetActive(active) && ok;
@@ -408,6 +459,8 @@ bool setVisible(UndoManager& undo, const StageRefPtr& stage, const std::vector<P
     }
     if (imageable.empty()) return false;
     return undo.apply(stage, describe(visible ? tr("Show") : tr("Hide"), imageable), [&]() {
+        // One notice for them all. MakeInvisible() reads and writes only the prim's own value.
+        const auto block = visible ? showBlock(stage->usdStage(), imageable) : std::optional<PXR_NS::SdfChangeBlock>(std::in_place);
         for (const PXR_NS::SdfPath& path : imageable) {
             const PXR_NS::UsdGeomImageable prim(stage->usdStage()->GetPrimAtPath(path));
             visible ? prim.MakeVisible() : prim.MakeInvisible();
@@ -429,7 +482,10 @@ bool showOnly(UndoManager& undo, const StageRefPtr& stage, const std::vector<PXR
     }
     return undo.apply(stage, describe(tr("Show Only"), shown), [&]() {
         const PXR_NS::UsdStageRefPtr& usdStage = stage->usdStage();
+        const auto block = showBlock(usdStage, shown);  // one notice for them all
         for (const PXR_NS::SdfPath& path : shown) PXR_NS::UsdGeomImageable(usdStage->GetPrimAtPath(path)).MakeVisible();
+        // Hiding reads and writes only each prim's own value: always one block.
+        const PXR_NS::SdfChangeBlock hiding;
         for (const PXR_NS::SdfPath& path : keep) {
             const PXR_NS::UsdPrim parent = usdStage->GetPrimAtPath(path.GetParentPath());
             if (!parent) continue;
@@ -450,6 +506,7 @@ bool resetVisibility(UndoManager& undo, const StageRefPtr& stage, const std::vec
     }
     if (authored.empty()) return false;
     return undo.apply(stage, describe(tr("Reset Visibility of"), authored), [&]() {
+        const PXR_NS::SdfChangeBlock block;  // one notice for them all
         bool changed = false;
         for (const PXR_NS::SdfPath& path : authored) {
             changed = PXR_NS::UsdGeomImageable(stage->usdStage()->GetPrimAtPath(path)).GetVisibilityAttr().Clear() ||
@@ -746,45 +803,77 @@ bool underAny(const PXR_NS::SdfPath& path, const std::vector<PXR_NS::SdfPath>& r
 }
 
 // Removes, in the edit target, relationship targets and connections pointing at or
-// under `gone`. Returns the properties that still do.
+// under `gone`. Returns the properties that still do. Reads the whole stage first, then
+// edits what it found in one change block: editing while a UsdPrimRange walks the
+// stage sent a notice per edit, each one answered by every panel mid-walk.
 std::vector<PXR_NS::SdfPath> dropPointers(const PXR_NS::UsdStageRefPtr& usdStage, const std::vector<PXR_NS::SdfPath>& gone) {
-    std::vector<PXR_NS::SdfPath> stuck;
-    const auto pointsAtGone = [&](const PXR_NS::SdfPathVector& paths) {
-        return std::any_of(paths.begin(), paths.end(), [&](const PXR_NS::SdfPath& path) { return underAny(path, gone); });
+    // Up a pointer's path, not across `gone`: it's checked for every pointer on the stage.
+    const std::unordered_set<PXR_NS::SdfPath, PXR_NS::SdfPath::Hash> goneSet(gone.begin(), gone.end());
+    const auto isGone = [&](const PXR_NS::SdfPath& path) {
+        for (PXR_NS::SdfPath p = path.GetPrimPath(); !p.IsEmpty() && !p.IsAbsoluteRootPath(); p = p.GetParentPath()) {
+            if (goneSet.count(p)) return true;
+        }
+        return false;
     };
-    const PXR_NS::UsdEditTarget target = usdStage->GetEditTarget();
+    const auto pointsAtGone = [&](const PXR_NS::SdfPathVector& paths) { return std::any_of(paths.begin(), paths.end(), isGone); };
+    struct Found {
+        PXR_NS::UsdProperty property;  // a relationship or an attribute
+        bool editable = false;
+    };
+    std::vector<Found> found;
     for (const PXR_NS::UsdPrim& prim : PXR_NS::UsdPrimRange::Stage(usdStage, PXR_NS::UsdPrimAllPrimsPredicate)) {
         const bool editable = isEditable(prim);
         for (const PXR_NS::UsdRelationship& rel : prim.GetAuthoredRelationships()) {
             PXR_NS::SdfPathVector targets;
             rel.GetTargets(&targets);
-            if (!pointsAtGone(targets)) continue;
-            if (editable) {
-                for (const PXR_NS::SdfPath& each : targets) {
-                    if (underAny(each, gone)) rel.RemoveTarget(each);
-                }
-            }
-            PXR_NS::SdfPathVector left;
-            rel.GetTargets(&left);
-            if (pointsAtGone(left)) {
-                stuck.push_back(rel.GetPath());
-            } else if (left.empty() && rel.GetPropertyStack().size() == 1 && target.GetPropertySpecForScenePath(rel.GetPath())) {
-                rel.ClearTargets(/*removeSpec=*/true);
-            }
+            if (pointsAtGone(targets)) found.push_back({rel, editable});
         }
         for (const PXR_NS::UsdAttribute& attr : prim.GetAuthoredAttributes()) {
             PXR_NS::SdfPathVector sources;
             attr.GetConnections(&sources);
-            if (!pointsAtGone(sources)) continue;
-            if (editable) {
-                for (const PXR_NS::SdfPath& each : sources) {
-                    if (underAny(each, gone)) attr.RemoveConnection(each);
+            if (pointsAtGone(sources)) found.push_back({attr, editable});
+        }
+    }
+    std::vector<PXR_NS::SdfPath> stuck;
+    if (found.empty()) return stuck;
+    {
+        const PXR_NS::SdfChangeBlock block;
+        for (const Found& each : found) {
+            if (!each.editable) continue;
+            if (const PXR_NS::UsdRelationship rel = each.property.As<PXR_NS::UsdRelationship>()) {
+                PXR_NS::SdfPathVector targets;
+                rel.GetTargets(&targets);
+                for (const PXR_NS::SdfPath& path : targets) {
+                    if (isGone(path)) rel.RemoveTarget(path);
+                }
+            } else if (const PXR_NS::UsdAttribute attr = each.property.As<PXR_NS::UsdAttribute>()) {
+                PXR_NS::SdfPathVector sources;
+                attr.GetConnections(&sources);
+                for (const PXR_NS::SdfPath& path : sources) {
+                    if (isGone(path)) attr.RemoveConnection(path);
                 }
             }
-            PXR_NS::SdfPathVector left;
-            attr.GetConnections(&left);
-            if (pointsAtGone(left)) stuck.push_back(attr.GetPath());
         }
+    }
+    // What's left, read once the block has ended and the edits are composed.
+    const PXR_NS::UsdEditTarget target = usdStage->GetEditTarget();
+    std::vector<PXR_NS::UsdRelationship> emptied;
+    for (const Found& each : found) {
+        PXR_NS::SdfPathVector left;
+        if (const PXR_NS::UsdRelationship rel = each.property.As<PXR_NS::UsdRelationship>()) {
+            rel.GetTargets(&left);
+            if (!pointsAtGone(left) && left.empty() && rel.GetPropertyStack().size() == 1 &&
+                target.GetPropertySpecForScenePath(rel.GetPath())) {
+                emptied.push_back(rel);
+            }
+        } else {
+            each.property.As<PXR_NS::UsdAttribute>().GetConnections(&left);
+        }
+        if (pointsAtGone(left)) stuck.push_back(each.property.GetPath());
+    }
+    if (!emptied.empty()) {
+        const PXR_NS::SdfChangeBlock block;
+        for (const PXR_NS::UsdRelationship& rel : emptied) rel.ClearTargets(/*removeSpec=*/true);
     }
     return stuck;
 }
@@ -884,18 +973,27 @@ QString deletePrims(UndoManager& undo, const StageRefPtr& stage, const std::vect
 
     QString why;
     const bool done = undo.applyAcrossLayers(stage, layers, describe(verb, all), [&]() {
-        for (const PXR_NS::SdfPath& path : deactivate) usdStage->GetPrimAtPath(path).SetActive(false);
-        for (const PXR_NS::SdfPath& path : removeHere) {
-            usdStage->RemovePrim(path);
-            dropFromChildOrder(target.GetLayer(), target.MapToSpecPath(path.GetParentPath()), path.GetNameToken());
-        }
-        for (const PXR_NS::SdfPath& path : removeEverywhere) {
-            for (const PXR_NS::SdfLayerHandle& layer : layers) {
-                const PXR_NS::SdfPrimSpecHandle spec = layer->GetPrimAtPath(path);
-                if (spec) spec->GetRealNameParent()->RemoveNameChild(spec);
-                dropFromChildOrder(layer, path.GetParentPath(), path.GetNameToken());
+        {
+            // One recomposition and one notice for them all, not one per prim. The prims
+            // are top-most, none under another, so each is still there to edit.
+            const PXR_NS::SdfChangeBlock block;
+            for (const PXR_NS::SdfPath& path : deactivate) usdStage->GetPrimAtPath(path).SetActive(false);
+            for (const PXR_NS::SdfPath& path : removeHere) {
+                usdStage->RemovePrim(path);
+                dropFromChildOrder(target.GetLayer(), target.MapToSpecPath(path.GetParentPath()), path.GetNameToken());
+            }
+            for (const PXR_NS::SdfPath& path : removeEverywhere) {
+                for (const PXR_NS::SdfLayerHandle& layer : layers) {
+                    const PXR_NS::SdfPrimSpecHandle spec = layer->GetPrimAtPath(path);
+                    if (spec) spec->GetRealNameParent()->RemoveNameChild(spec);
+                    dropFromChildOrder(layer, path.GetParentPath(), path.GetNameToken());
+                }
+            }
+            if (root->PermissionToEdit() && root->HasDefaultPrim() && underAny(root->GetDefaultPrimAsPath(), removed)) {
+                root->ClearDefaultPrim();
             }
         }
+        // Checked on the recomposed stage, once the block has ended.
         for (const PXR_NS::SdfPath& path : removed) {
             if (usdStage->GetPrimAtPath(path)) {
                 why = tr("Couldn't delete %1: something still defines it").arg(qs(path.GetString()));
@@ -907,9 +1005,6 @@ QString deletePrims(UndoManager& undo, const StageRefPtr& stage, const std::vect
                 why = tr("Couldn't deactivate %1: a stronger opinion keeps it active").arg(qs(path.GetString()));
                 return false;
             }
-        }
-        if (root->PermissionToEdit() && root->HasDefaultPrim() && underAny(root->GetDefaultPrimAsPath(), removed)) {
-            root->ClearDefaultPrim();
         }
         if (!removed.empty()) {
             for (const PXR_NS::SdfPath& property : dropPointers(usdStage, removed)) {
@@ -1021,10 +1116,9 @@ QString applyText(const std::string& schema, const std::vector<PXR_NS::SdfPath>&
                              : tr("Apply %1 to %2 prims").arg(qs(schema)).arg(paths.size());
 }
 
-// Inside an undo step.
-bool applyTo(const StageRefPtr& stage, const PXR_NS::SdfPath& path, const std::string& schema,
-             const std::vector<PXR_NS::TfToken>& attributes) {
-    if (!stage->usdStage()->GetPrimAtPath(path).AddAppliedSchema(PXR_NS::TfToken(schema))) return false;
+// Inside an undo step, once the schema is applied and the prim recomposed.
+bool addSchemaAttributes(const StageRefPtr& stage, const PXR_NS::SdfPath& path, const std::vector<PXR_NS::TfToken>& attributes) {
+    if (attributes.empty()) return true;
     // Looked up afresh: applying the schema recomposed the prim.
     const PXR_NS::UsdPrim applied = stage->usdStage()->GetPrimAtPath(path);
     const PXR_NS::UsdPrimDefinition& definition = applied.GetPrimDefinition();
@@ -1057,8 +1151,17 @@ bool applySchema(UndoManager& undo, const StageRefPtr& stage, const std::vector<
         attributes.push_back(addAttributes ? schemaAttributesToAdd(prim, schema) : std::vector<PXR_NS::TfToken>());
     }
     return undo.apply(stage, applyText(schema, paths), [&]() {
+        // Two notices for them all, not two per prim: the schemas, then (once the prims
+        // have recomposed with them) their attributes.
+        {
+            const PXR_NS::SdfChangeBlock block;
+            for (const PXR_NS::SdfPath& path : paths) {
+                if (!stage->usdStage()->GetPrimAtPath(path).AddAppliedSchema(PXR_NS::TfToken(schema))) return false;
+            }
+        }
+        const PXR_NS::SdfChangeBlock block;
         for (std::size_t i = 0; i < paths.size(); ++i) {
-            if (!applyTo(stage, paths[i], schema, attributes[i])) return false;
+            if (!addSchemaAttributes(stage, paths[i], attributes[i])) return false;
         }
         return true;
     });
@@ -1085,6 +1188,9 @@ bool applySchemaWithTarget(UndoManager& undo, const StageRefPtr& stage, const st
         if (!isEditable(stage->usdStage()->GetPrimAtPath(path))) return false;
     }
     return undo.apply(stage, applyText(schema, paths), [&]() {
+        // One notice for them all. setTarget() makes the relationship when the prim
+        // doesn't have it yet, as it won't until the block ends and the prim recomposes.
+        const PXR_NS::SdfChangeBlock block;
         for (const PXR_NS::SdfPath& path : paths) {
             if (!stage->usdStage()->GetPrimAtPath(path).AddAppliedSchema(PXR_NS::TfToken(schema))) return false;
             if (!setTarget(stage->usdStage()->GetPrimAtPath(path), relationship, target, /*replace=*/true)) return false;
