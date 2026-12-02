@@ -1,5 +1,6 @@
 #pragma once
 
+#include "usdcc/core/worker.h"
 #include "usdcc/scripting/app_module.h"
 #include "usdcc/ui/session_store.h"
 #include "usdcc/usd/stage.h"
@@ -11,6 +12,7 @@
 #include <QStringList>
 
 #include <functional>
+#include <memory>
 #include <vector>
 
 class QWidget;
@@ -82,6 +84,7 @@ public:
     static bool loadsLastSessionAtStart();
 
     SessionController(const Context& context, const QString& folder = {}, QObject* parent = nullptr);
+    ~SessionController() override;
 
     usdcc::ui::SessionStore& store() { return m_store; }
     // When the Script Editor is made after the controller (main.cpp).
@@ -111,9 +114,25 @@ public:
         // for saving a Locate... mapping back.
         QString source;
     };
+    // Loads `session` and returns once it's loaded: the stages open on this thread, and
+    // the window doesn't draw meanwhile. At start, and for Python.
     LoadResult load(QJsonObject session, const LoadOptions& options, QString* error = nullptr);
     // load() of a stored session or a file, by name or path.
     LoadResult load(const QString& nameOrPath, const LoadOptions& options, QString* error = nullptr);
+
+    // Loads in the background (§4.2): asks what it asks first, then opens the stages on a
+    // worker, one after another, with a progress window and its Cancel. Nothing changes
+    // until they're all open; the window draws but takes no input meanwhile. `done` gets
+    // how it ended: maybe before startLoad() returns (a question cancelled, or it failed
+    // before opening anything), otherwise later, on the UI thread.
+    using LoadDone = std::function<void(LoadResult result, const QString& error)>;
+    void startLoad(QJsonObject session, const LoadOptions& options, LoadDone done);
+    void startLoad(const QString& nameOrPath, const LoadOptions& options, LoadDone done);
+    // A load is opening its stages; another load or a save is refused meanwhile.
+    bool isLoading() const { return m_loading != nullptr; }
+    // Stops the load once the stage being opened is open (that can't be interrupted):
+    // the app stays as it was, and `done` gets Cancelled.
+    void cancelLoad();
 
     // How the session's plugins differ from those running now.
     struct PluginDifference {
@@ -137,7 +156,17 @@ Q_SIGNALS:
     // After a session was saved or loaded (the dialog's list, the window title).
     void sessionsChanged();
 
+protected:
+    // Closing the window while a load runs stops the load first (§4.2).
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 private:
+    struct Loading;  // a load while its stages open
+    void run(QJsonObject session, const LoadOptions& options, bool background, LoadDone done);
+    void openNext();
+    void finishLoad();
+    void endLoad(LoadResult result, const QString& error);
+
     QJsonArray captureStages(std::vector<usdcc::usd::StageRefPtr>* order) const;
     bool locateMissing(QJsonObject& session, const LoadOptions& options);
     bool askAboutUnsaved(const LoadOptions& options, QString* error);
@@ -149,6 +178,8 @@ private:
     Prompts m_prompts;
     QString m_current;
     QStringList m_warnings;
+    std::unique_ptr<Loading> m_loading;
+    usdcc::core::Latest m_loads;
 };
 
 }  // namespace usdcc::scripting
