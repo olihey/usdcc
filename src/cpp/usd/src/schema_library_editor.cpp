@@ -3,9 +3,7 @@
 #include "usdcc/ui/toolbar_height.h"
 
 #include "usdcc/usd/schema_info.h"
-
-#include <pxr/usd/sdf/schema.h>
-#include <pxr/usd/sdf/valueTypeName.h>
+#include "usdcc/usd/value_type_picker.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -35,7 +33,6 @@
 
 #include <algorithm>
 #include <memory>
-#include <set>
 
 namespace usdcc::usd {
 
@@ -72,21 +69,6 @@ std::vector<std::string> split(const QString& text) {
         if (const QString trimmed = item.trimmed(); !trimmed.isEmpty()) items.push_back(trimmed.toStdString());
     }
     return items;
-}
-
-// The value types a property can have, as USDA spells them (not the legacy aliases).
-QStringList valueTypes() {
-    static const QStringList types = []() {
-        std::set<std::string> names;
-        for (const PXR_NS::SdfValueTypeName& type : PXR_NS::SdfSchema::GetInstance().GetAllTypes()) {
-            const std::string name = type.GetAsToken().GetString();
-            if (!name.empty() && std::islower(static_cast<unsigned char>(name[0]))) names.insert(name);
-        }
-        QStringList list;
-        for (const std::string& name : names) list << qs(name);
-        return list;
-    }();
-    return types;
 }
 
 QString kindLabel(SchemaInfo::Kind kind) {
@@ -511,16 +493,14 @@ void SchemaLibraryEditor::showProperties() {
     m_updating = true;
     m_properties->setRowCount(0);
     if (const SchemaClassDef* c = current()) {
-        const QStringList types = valueTypes();
         for (const SchemaPropertyDef& p : c->properties) {
             const int row = m_properties->rowCount();
             m_properties->insertRow(row);
             m_properties->setItem(row, Name, new QTableWidgetItem(qs(p.name)));
-            auto* type = new QComboBox(m_properties);
-            type->addItem(QLatin1String(kRelationship));
-            type->addItems(types);
-            type->setCurrentText(p.relationship ? QLatin1String(kRelationship) : qs(p.typeName));
-            connect(type, &QComboBox::currentTextChanged, this, [this, type]() {
+            // Categorized as the Add Input dialog's, with "relationship" first.
+            auto* type = new ValueTypePicker(true, m_properties);
+            type->setType(p.relationship ? QLatin1String(kRelationship) : qs(p.typeName));
+            connect(type, &ValueTypePicker::typeChanged, this, [this, type]() {
                 // The row it's in now: rows move as others are removed.
                 for (int r = 0; r < m_properties->rowCount(); ++r) {
                     if (m_properties->cellWidget(r, Type) == type && !m_updating) propertyEdited(r);
@@ -575,9 +555,9 @@ void SchemaLibraryEditor::propertyEdited(int row) {
         return item ? item->text().trimmed() : QString();
     };
     p.name = text(Name).toStdString();
-    const auto* type = qobject_cast<QComboBox*>(m_properties->cellWidget(row, Type));
-    p.relationship = type && type->currentText() == QLatin1String(kRelationship);
-    p.typeName = p.relationship ? std::string() : (type ? type->currentText().toStdString() : p.typeName);
+    const auto* type = qobject_cast<ValueTypePicker*>(m_properties->cellWidget(row, Type));
+    p.relationship = type && type->isRelationship();
+    p.typeName = p.relationship ? std::string() : (type ? type->type().toStdString() : p.typeName);
     if (const QTableWidgetItem* uniform = m_properties->item(row, Uniform)) p.uniform = uniform->checkState() == Qt::Checked;
     p.fallback = p.relationship ? std::string() : text(Fallback).toStdString();
     p.allowedTokens = split(text(Tokens));

@@ -624,8 +624,9 @@ No UI yet: the Schema Editor (phase 5) is what will call it.
 - **The form:** classes on the left (+ Schema: Prim Type, Abstract Type, API, Multiple-apply API;
   Remove); for the chosen one its name, kind, base (an editable list of USD's prim types and the
   library's), documentation, built-in APIs (with completion), what an API applies itself to and can
-  only apply to, a multiple-apply API's prefix; its properties in a table: name, type (every USDA
-  value type, or relationship), uniform, fallback, allowed tokens, display name and group,
+  only apply to, a multiple-apply API's prefix; its properties in a table: name, type (relationship,
+  or a value type from the Add Input dialog's categorized menu with its Array box, the shared
+  `ValueTypePicker`; a type USD doesn't know is kept as written), uniform, fallback, allowed tokens, display name and group,
   documentation. A new class is named for the library (`StudioTestThing`), a new property in its
   namespace (`studioTest:property`).
 - **The checks run as you type**, a quarter second after: errors red, warnings amber; double-click

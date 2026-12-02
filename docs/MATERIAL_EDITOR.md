@@ -560,7 +560,8 @@ ovrtx's imports. And `omniverse_preview.usda` (§6, question 4).
   - Ungrouping sends an interface input's value to whatever read it, and follows connections through.
   - **Add Input...** (right-click the Material's node, the Inputs node or a NodeGraph, or the + on the
     Attribute Editor's Inputs header for a Material, NodeGraph or Shader) asks for a name, a type of
-    `canonicalValueTypes()` (Array for its array type), a default value in the Attribute Editor's own
+    `canonicalValueTypes()` (Array for its array type; the `ValueTypePicker` the Schema Editor's
+    property table uses too), a default value in the Attribute Editor's own
     editor for that type, allowed tokens (for a token), connectability, display name and group, and
     documentation (`AddShadeInputDialog`). It refuses a name that's taken, and on a Shader one its
     definition has. `shade_actions::addInput()` authors only what was given.

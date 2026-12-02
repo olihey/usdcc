@@ -265,6 +265,7 @@ add_library(usdcc_usd_ui SHARED
     include/usdcc/usd/relationship_target_dialog.h
     include/usdcc/usd/shader_connection_dialog.h
     include/usdcc/usd/add_shade_input_dialog.h
+    include/usdcc/usd/value_type_picker.h
     include/usdcc/usd/layer_properties_dialog.h
     include/usdcc/usd/properties/array_editor_dialog.h
     include/usdcc/usd/properties/attribute_binding.h
@@ -377,6 +378,7 @@ add_library(usdcc_usd_ui SHARED
     src/render_view_panel.cpp
     src/shader_connection_dialog.cpp
     src/add_shade_input_dialog.cpp
+    src/value_type_picker.cpp
     src/layer_properties_dialog.cpp
     src/properties/array_editor_dialog.cpp
     src/properties/attribute_binding.cpp
