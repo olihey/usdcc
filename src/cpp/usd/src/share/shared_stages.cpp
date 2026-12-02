@@ -9,6 +9,7 @@
 #include "usdcc/peers/state.h"
 #include "usdcc/peers/transfer.h"
 #include "usdcc/ui/peers_controller.h"
+#include "usdcc/ui/settings.h"
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/properties/property_editor.h"
 #include "usdcc/usd/share/live_layers.h"
@@ -644,7 +645,7 @@ bool SharedStages::share(Room* room, const StageRefPtr& stage, QString* error) {
 
 QString SharedStages::folder() const {
     return m_hooks.folder.isEmpty()
-               ? QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath(QStringLiteral("shared"))
+               ? QDir(usdcc::ui::userDataFolder()).filePath(QStringLiteral("shared"))  // not the install folder (Windows)
                : m_hooks.folder;
 }
 

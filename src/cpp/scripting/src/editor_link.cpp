@@ -28,6 +28,7 @@
 #include <QThread>
 #include <QWidget>
 
+#include <optional>
 #include <algorithm>
 #include <atomic>
 #include <filesystem>
@@ -218,6 +219,7 @@ struct EditorLink::Impl {
     // queued to the link's thread in order.
     void answerWith(const ClientRef& client, const QJsonValue& id, const std::function<QJsonObject()>& work) {
         QJsonObject result;
+        std::optional<QString> failure;
         int dropped = 0;  // under the log's lock, until the capture is gone
         {
             const RunCapture capture([&](const usdcc::core::LogRecord& record) {
@@ -234,7 +236,13 @@ struct EditorLink::Impl {
                               {"text", qs(record.details.empty() ? record.message : record.details)}});
             });
             QApplication::setOverrideCursor(Qt::WaitCursor);
-            result = work();
+            // Thrown out of here, the cursor would stay busy and every later request be
+            // refused as "busy": answered as a failure instead.
+            try {
+                result = work();
+            } catch (const std::exception& error) {
+                failure = QString::fromUtf8(error.what());
+            }
             QApplication::restoreOverrideCursor();
         }
         if (dropped > 0) {
@@ -247,7 +255,7 @@ struct EditorLink::Impl {
         }
         // Before the answer, so the client's next request isn't refused.
         working = false;
-        send(client, {{"id", id}, {"result", result}});
+        send(client, failure ? problem(id, "failed", *failure) : QJsonObject{{"id", id}, {"result", result}});
     }
 
     void run(const ClientRef& client, const QJsonValue& id, const std::string& code, const ScriptRunner::Options& options) {

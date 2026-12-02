@@ -64,6 +64,23 @@ std::string fileName(const std::string& path) { return std::filesystem::path(pat
 
 // One import at a time, as Open Stage does.
 bool s_busy = false;
+
+// A conversion on a worker thread, where an exception ends the app: one a file-format plugin
+// or a converter throws fails the import instead.
+template <typename Convert>
+Conversion caught(Convert&& run) {
+    try {
+        return run();
+    } catch (const std::exception& error) {
+        Conversion failed;
+        failed.error = tr("The conversion failed: %1").arg(QString::fromUtf8(error.what()));
+        return failed;
+    } catch (...) {
+        Conversion failed;
+        failed.error = tr("The conversion failed");
+        return failed;
+    }
+}
 }  // namespace
 
 void defineImportSettings(core::Settings& settings) {
@@ -544,9 +561,11 @@ void importInteractively(StageManager& stageManager, UndoManager& undo, QWidget*
     std::thread([&stageManager, &undo, stage, sources, plan, into, options, shown]() {
         auto conversions = std::make_shared<std::vector<std::shared_ptr<Conversion>>>();
         for (const Planned& planned : plan) {
-            conversions->push_back(planned.folder.empty() ? nullptr
-                                                          : std::make_shared<Conversion>(
-                                                                convert(planned.source, planned.folder, options)));
+            conversions->push_back(planned.folder.empty()
+                                       ? nullptr
+                                       : std::make_shared<Conversion>(caught([&] {
+                                             return convert(planned.source, planned.folder, options);
+                                         })));
         }
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
@@ -587,7 +606,7 @@ void reimportInteractively(const std::string& layerPath, QWidget* parent) {
     progress->setAttribute(Qt::WA_DeleteOnClose);
     QPointer<QProgressDialog> shown(progress);
     std::thread([layerPath, shown]() {
-        auto conversion = std::make_shared<Conversion>(reimport(layerPath));
+        auto conversion = std::make_shared<Conversion>(caught([&] { return reimport(layerPath); }));
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
             [layerPath, shown, conversion]() {

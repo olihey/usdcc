@@ -81,7 +81,7 @@ Entry entryOf(const HttpResponse& response, const std::string& path) {
     const std::string range = response.header("content-range");
     const size_t slash = range.rfind('/');
     const std::string length = slash != std::string::npos ? range.substr(slash + 1) : response.header("content-length");
-    if (!length.empty() && std::isdigit(static_cast<unsigned char>(length[0]))) entry.size = std::stoull(length);
+    if (const std::optional<uint64_t> size = parseByteCount(length)) entry.size = *size;
     return entry;
 }
 

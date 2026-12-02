@@ -130,6 +130,13 @@ USDCC_TEST(peers_transfer_paths) {
           "a bad sha256 is taken");
     CHECK(!TransferManifest::fromJson(QJsonArray{QJsonObject{{"path", "a"}, {"size", -1}, {"sha256", sha}}}),
           "a negative size is taken");
+    // Sizes that are each allowed, but together wrap past qint64: 2^53 each, 1,100 of them.
+    // Wrapped, the total passed the inbox's limit and its disk-space check.
+    QJsonArray huge;
+    for (int i = 0; i < 1100; ++i) {
+        huge.append(QJsonObject{{"path", QStringLiteral("f%1").arg(i)}, {"size", double(qint64(1) << 53)}, {"sha256", sha}});
+    }
+    CHECK(!TransferManifest::fromJson(huge), "sizes that add up past qint64 are taken");
     // The bundle's name is its manifest's hash, so the same files are the same bundle.
     TransferManifest one = *TransferManifest::fromJson(QJsonArray{entry("a"), entry("b")});
     TransferManifest two = *TransferManifest::fromJson(QJsonArray{entry("a"), entry("b")});

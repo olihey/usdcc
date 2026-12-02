@@ -43,6 +43,10 @@ AttributeBinding::AttributeBinding(const UsdPrim& prim, const TfToken& name, con
     refresh();
 }
 
+AttributeBinding::~AttributeBinding() {
+    if (m_editing && m_undoManager && m_stage) m_undoManager->endEdit(m_stage);
+}
+
 bool AttributeBinding::exists() const { return m_attribute.IsValid() && m_attribute.IsDefined(); }
 
 bool AttributeBinding::ensureAttribute() {

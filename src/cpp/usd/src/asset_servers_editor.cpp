@@ -1,4 +1,5 @@
 #include "usdcc/usd/asset_servers_editor.h"
+#include "usdcc/core/guarded.h"
 #include "usdcc/ui/theme.h"
 
 #include "usdcc/assets/config_editor.h"
@@ -190,7 +191,10 @@ T runBehind(QWidget* parent, const QString& text, std::function<T()> work) {
     progress.show();
     const auto result = std::make_shared<T>();
     QEventLoop loop;
-    std::unique_ptr<QThread> thread(QThread::create([result, work]() { *result = work(); }));
+    // Left as T() when `work` throws, which would end the app out of the thread.
+    std::unique_ptr<QThread> thread(QThread::create([result, work]() {
+        usdcc::core::guarded("usdcc.assets", "Asking the server", [&] { *result = work(); });
+    }));
     QObject::connect(thread.get(), &QThread::finished, &loop, &QEventLoop::quit);
     thread->start();
     loop.exec();
@@ -1422,7 +1426,11 @@ void AssetServersDialog::testServer(const QString& id) {
     QPointer<AssetServersDialog> self(this);
     QThreadPool::globalInstance()->start([self, endpoint, generation]() {
         assets::Cancel cancel;
-        const assets::EndpointTest test = assets::testEndpoint(endpoint, cancel);
+        assets::EndpointTest test;
+        if (!usdcc::core::guarded("usdcc.assets", "Testing the server",
+                                  [&] { test = assets::testEndpoint(endpoint, cancel); })) {
+            test.summary = endpoint.id + ": the test failed (the log says why)";
+        }
         const QString summary = qs(test.summary);
         const bool refused = test.status == assets::Status::NotAllowed;
         const bool answered = test.status == assets::Status::Ok || test.status == assets::Status::NotModified;

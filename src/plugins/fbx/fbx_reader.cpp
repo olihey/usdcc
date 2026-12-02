@@ -38,6 +38,9 @@ namespace usdcc::fbx {
 
 namespace {
 
+// How deep a file's node hierarchy may go (see load()).
+constexpr uint32_t kMostNodeLevels = 256;
+
 std::string str(const ufbx_string& s) { return std::string(s.data, s.length); }
 
 // A valid prim name, unique among `taken`.
@@ -108,6 +111,10 @@ bool load(const std::string& path, const ufbx_load_opts& options, Loaded* loaded
     ufbx_load_opts opts = options;
     // ufbx resolves a texture's relative path against the file's.
     opts.filename = {path.c_str(), path.size()};
+    // ufbx's default is no limit, and Writer::writeNode() recurses once a level: a small
+    // file nesting a few thousand nodes would overflow the stack (on a worker thread, a
+    // small one). Deeper than any real scene; such a file fails to load instead.
+    if (opts.node_depth_limit == 0) opts.node_depth_limit = kMostNodeLevels;
     ufbx_error ufbxError;
     loaded->scene = ufbx_load_memory(bytes.get(), asset->GetSize(), &opts, &ufbxError);
     if (!loaded->scene) {

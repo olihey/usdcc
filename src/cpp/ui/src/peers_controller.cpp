@@ -459,7 +459,20 @@ bool PeersController::eventFilter(QObject* watched, QEvent* event) {
     return QObject::eventFilter(watched, event);
 }
 
-PeersController::~PeersController() = default;
+PeersController::~PeersController() {
+    // Peers closes its rooms when it goes, and a room says so as it closes (stateChanged,
+    // closed, a join request cancelled). Those would reach lambdas here that use this
+    // object's members, which are destroyed by then: m_peers is the first member, so the
+    // last to go. So this hears nothing from them any more, and then they go, first.
+    if (!m_peers) return;
+    QObject::disconnect(m_peers.get(), nullptr, this, nullptr);
+    for (Room* room : m_peers->rooms()) {
+        QObject::disconnect(room, nullptr, this, nullptr);
+        // Its channels, inboxes, transfers and join requests.
+        for (QObject* child : room->findChildren<QObject*>()) QObject::disconnect(child, nullptr, this, nullptr);
+    }
+    m_peers.reset();
+}
 
 Room* PeersController::host(const HostRequest& request, QString* error) {
     HostOptions options;

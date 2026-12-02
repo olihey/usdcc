@@ -4,6 +4,7 @@
 #include "usdcc/assets/config.h"
 #include "usdcc/assets/context.h"
 #include "usdcc/assets/sources.h"
+#include "usdcc/core/guarded.h"
 #include "usdcc/core/log.h"
 #include "usdcc/usd/asset_servers.h"
 
@@ -31,23 +32,26 @@ void AssetSourceRefresher::refresh() {
     QPointer<AssetSourceRefresher> self(this);
     QThreadPool::globalInstance()->start([self]() {
         bool changed = false;
-        // As the file has them now: the merged configuration doesn't say.
-        const usdcc::assets::Result<usdcc::assets::Config> personal =
-            usdcc::assets::Config::load(usdcc::assets::Config::defaultPath());
-        if (personal.ok()) {
-            for (const usdcc::assets::SourceEntry& entry : personal.value.sources) {
-                if (entry.url.empty()) continue;
-                const usdcc::assets::SourceRefresh result =
-                    usdcc::assets::refreshSource(entry, std::chrono::milliseconds(30000));
-                if (result.what == usdcc::assets::Refreshed::Changed) {
-                    changed = true;
-                    USDCC_LOG_INFO("usdcc.assets", "The asset configuration {} changed on its server", entry.alias);
-                } else if (result.what == usdcc::assets::Refreshed::Failed) {
-                    USDCC_LOG_WARNING("usdcc.assets", "The asset configuration {} couldn't be refreshed: {}", entry.alias,
-                                      result.problem);
+        // m_busy is cleared below whatever happens, or no refresh would run again.
+        usdcc::core::guarded("usdcc.assets", "Refreshing the asset sources", [&] {
+            // As the file has them now: the merged configuration doesn't say.
+            const usdcc::assets::Result<usdcc::assets::Config> personal =
+                usdcc::assets::Config::load(usdcc::assets::Config::defaultPath());
+            if (personal.ok()) {
+                for (const usdcc::assets::SourceEntry& entry : personal.value.sources) {
+                    if (entry.url.empty()) continue;
+                    const usdcc::assets::SourceRefresh result =
+                        usdcc::assets::refreshSource(entry, std::chrono::milliseconds(30000));
+                    if (result.what == usdcc::assets::Refreshed::Changed) {
+                        changed = true;
+                        USDCC_LOG_INFO("usdcc.assets", "The asset configuration {} changed on its server", entry.alias);
+                    } else if (result.what == usdcc::assets::Refreshed::Failed) {
+                        USDCC_LOG_WARNING("usdcc.assets", "The asset configuration {} couldn't be refreshed: {}", entry.alias,
+                                          result.problem);
+                    }
                 }
             }
-        }
+        });
         QMetaObject::invokeMethod(
             qApp,
             [self, changed]() {

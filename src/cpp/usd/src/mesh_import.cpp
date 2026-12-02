@@ -550,11 +550,26 @@ Conversion convert(const std::string& source, const std::string& folder, const O
         return fail(tr("Couldn't write %1.usdc").arg(qs(stem)));
     }
 
-    // Into place: the old files go only once the new ones are written.
-    if (fs::exists(target, error)) fs::remove_all(target, error);
-    if (error) return fail(tr("Couldn't replace %1: %2").arg(qs(target.generic_string()), qs(error.message())));
+    // Into place: the old files go only once the new ones are in. Moved aside first, not
+    // removed: removing them and then failing to move the new ones in lost both, and a
+    // removal can stop halfway (a file open elsewhere, on Windows).
+    fs::path aside;
+    if (fs::exists(target, error)) {
+        aside = target.parent_path() / (temp.filename().string() + ".old");  // hidden, as temp is
+        fs::rename(target, aside, error);
+        if (error) return fail(tr("Couldn't replace %1: %2").arg(qs(target.generic_string()), qs(error.message())));
+    }
     fs::rename(temp, target, error);
-    if (error) return fail(tr("Couldn't move the files to %1: %2").arg(qs(target.generic_string()), qs(error.message())));
+    if (error) {
+        const QString why = tr("Couldn't move the files to %1: %2").arg(qs(target.generic_string()), qs(error.message()));
+        std::error_code ignored;
+        if (!aside.empty()) fs::rename(aside, target, ignored);  // the old ones back
+        return fail(why);
+    }
+    if (!aside.empty()) {
+        std::error_code ignored;
+        fs::remove_all(aside, ignored);
+    }
 
     result.folder = target.generic_string();
     result.layerPath = (target / (stem + ".usdc")).generic_string();

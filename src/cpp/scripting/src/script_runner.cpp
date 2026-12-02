@@ -17,7 +17,14 @@ template <typename Run>
 bool ScriptRunner::runAsOneStep(const std::string& name, Run&& run) {
     const QString description = QStringLiteral("Run %1").arg(QString::fromStdString(name));
     m_undo.beginGlobalEdit(m_stages, description);
-    const bool ok = run();
+    bool ok = false;
+    try {
+        ok = run();
+    } catch (...) {
+        // Ended, or every later edit on every stage would be part of this one.
+        m_lastUndoSteps = m_undo.endGlobalEdit(QStringLiteral("%1 (failed)").arg(description));
+        throw;
+    }
     m_lastUndoSteps = m_undo.endGlobalEdit(ok ? QString() : QStringLiteral("%1 (failed)").arg(description));
     return ok;
 }

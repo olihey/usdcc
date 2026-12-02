@@ -130,6 +130,12 @@ Peer peerFromJson(const QJsonObject& object) {
     const QString kind = object.value(QLatin1String("kind")).toString();
     peer.kind = kind == u"host" ? Peer::Kind::Host : kind == u"guest" ? Peer::Kind::Guest : Peer::Kind::Peer;
     peer.fingerprint = object.value(QLatin1String("fingerprint")).toString();
+    // One fingerprintOf() makes (lowercase base32), or none: it names folders.
+    if (!std::all_of(peer.fingerprint.cbegin(), peer.fingerprint.cend(), [](QChar c) {
+            return (c >= u'a' && c <= u'z') || (c >= u'2' && c <= u'7');
+        })) {
+        peer.fingerprint.clear();
+    }
     peer.instance = object.value(QLatin1String("instance")).toString();
     peer.color = object.value(QLatin1String("color")).toString();
     peer.app = object.value(QLatin1String("app")).toString();
@@ -1696,6 +1702,21 @@ void Room::Impl::onWelcome(const QJsonObject& body) {
         }
         if (peer.id == hostId) {
             host = peer;
+        }
+    }
+    // The host's fingerprint and key are the ones it proved in the handshake, not what its
+    // welcome claims: the host's fingerprint names this room's folders here.
+    if (!hostKey.isEmpty()) {
+        const QString proved = fingerprintOf(hostKey);
+        for (Peer& peer : peers) {
+            if (peer.id != hostId) continue;
+            if (peer.fingerprint != proved) {
+                qCWarning(lcPeers) << "The host's welcome names another fingerprint than its key's; its key's is used";
+            }
+            peer.fingerprint = proved;
+            peer.publicKey = hostKey;
+            host = peer;
+            if (me.id == peer.id) me = peer;
         }
     }
     const QList<Peer> before = joinedPeers;

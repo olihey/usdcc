@@ -77,7 +77,8 @@ private:
 // the layer's size (see docs/ATTRIBUTE_EDITOR.md §3.1).
 //
 // Two ways to record a step:
-//   - apply(): one discrete edit, done inside the callback.
+//   - apply(): one discrete edit, done inside the callback. A callback that returns
+//     false, or throws, has what it did undone; the exception goes on to the caller.
 //   - an edit session, for an edit that happens over many calls — a gizmo drag
 //     or a scrubbed value: beginEdit() on press, any number of live
 //     UsdAttribute::Set() calls, then endEdit() on release. The whole session

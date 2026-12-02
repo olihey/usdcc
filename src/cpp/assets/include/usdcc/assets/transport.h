@@ -12,7 +12,9 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace usdcc::assets {
@@ -63,6 +65,10 @@ public:
 };
 
 // A page of a folder's entries, and where the next one starts: empty when that was the last.
+// A byte count as a server writes it (Content-Length, a listing's size): digits only.
+// Nothing when it isn't one, or is too large for uint64_t; std::stoull would throw.
+std::optional<uint64_t> parseByteCount(std::string_view text);
+
 struct EntryPage {
     std::vector<Entry> entries;
     std::string next;

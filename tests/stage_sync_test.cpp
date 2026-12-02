@@ -464,3 +464,31 @@ USDCC_TEST(stage_sync_layer_ops_round_trip) {
     const std::string diff = firstDifference(layer, copy);
     CHECK(diff.empty(), "the copy is equal: %s", diff.c_str());
 }
+
+// Ops come from other instances: one with a spec type Sdf doesn't have, or a path that
+// isn't one, is refused before Sdf sees it.
+USDCC_TEST(stage_sync_layer_ops_refuse_what_is_not_an_op) {
+    SdfLayerRefPtr layer = SdfLayer::CreateAnonymous("a.usda");
+    LayerOps ops;
+    UndoManager::observeLayer(layer, [&](const LayerOp& op) { ops.push_back(op); });
+    UsdStageRefPtr stage = UsdStage::Open(layer);
+    stage->DefinePrim(SdfPath("/A"), TfToken("Xform"));
+    UndoManager::observeLayer(layer, {});
+    QString error;
+    const std::optional<EncodedOps> encoded = encodeOps(ops, &error);
+    CHECK(encoded.has_value() && !encoded->header.isEmpty(), "the ops encode: %s", error.toUtf8().constData());
+    if (!encoded || encoded->header.isEmpty()) return;
+    const auto changed = [&](int column, const QJsonValue& value) {
+        EncodedOps bad = *encoded;
+        QJsonArray first = bad.header.first().toArray();
+        first[column] = value;
+        bad.header[0] = first;
+        return bad;
+    };
+    error.clear();
+    CHECK(!decodeOps(changed(6, 9999), &error) && !error.isEmpty(), "a spec type out of range is refused");
+    CHECK(!decodeOps(changed(6, -1), &error), "a negative spec type is refused");
+    CHECK(!decodeOps(changed(1, QStringLiteral("not a path!")), &error), "a path that doesn't parse is refused");
+    CHECK(!decodeOps(changed(1, QStringLiteral("relative/path")), &error), "a relative path is refused");
+    CHECK(decodeOps(*encoded, &error).has_value(), "the ops as they were still decode: %s", error.toUtf8().constData());
+}

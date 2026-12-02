@@ -362,8 +362,10 @@ void PythonRuntime::Impl::describe(py::error_already_set& raised, ScriptError& e
             const py::object line = raised.value().attr("lineno");
             if (!file.is_none() && !line.is_none()) error.frames.push_back({py::str(file), line.cast<int>(), "<module>"});
         }
-    } catch (py::error_already_set&) {
-        // An exception whose own __str__ raises: what was read so far will do.
+    } catch (const std::exception&) {
+        // An exception whose own __str__ raises (error_already_set), or one whose line number
+        // isn't a number (cast_error: a script can raise SyntaxError with anything there):
+        // what was read so far will do.
     }
 }
 
@@ -413,6 +415,15 @@ bool PythonRuntime::Impl::run(const std::string& code, const std::string& fileNa
             logException(raised);
             ok = false;
         }
+    } catch (const std::exception& failed) {
+        // Not raised in Python, so not error_already_set: a value pybind11 couldn't convert.
+        // An error of the script's all the same, not one for the event loop.
+        if (error) {
+            error->type = "RuntimeError";
+            error->message = failed.what();
+        }
+        USDCC_LOG_ERROR("usdcc.python", "The script failed: {}", failed.what());
+        ok = false;
     }
     flushStreams();
     return ok;
@@ -578,6 +589,9 @@ std::optional<std::string> PythonRuntime::evaluate(const std::string& expression
         return std::string(py::str(py::eval(expression, globals)));
     } catch (py::error_already_set& error) {
         m_impl->logException(error);
+        return std::nullopt;
+    } catch (const std::exception& error) {
+        USDCC_LOG_ERROR("usdcc.python", "Evaluating {} failed: {}", expression, error.what());
         return std::nullopt;
     }
 #else

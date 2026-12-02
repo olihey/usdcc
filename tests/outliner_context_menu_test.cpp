@@ -104,6 +104,16 @@ USDCC_TEST(prim_actions_active_and_rename) {
     CHECK(test.prim("/World/A").IsActive() && test.prim("/World/B").IsActive(), "undo activates them again");
     CHECK(!prim_actions::setActive(test.undo, test.stage, ab, true), "nothing to do: no step");
 
+    // A prim and one under it, as a selection can hold: the one under it is not on the
+    // stage once its parent is inactive, so it is deactivated first.
+    const std::vector<SdfPath> nested{SdfPath("/World/Group"), SdfPath("/World/Group/C")};
+    const int steps = test.stack()->index();  // after the undo above, a new step replaces that one
+    CHECK(prim_actions::setActive(test.undo, test.stage, nested, false), "deactivate a prim and its child");
+    CHECK(!test.prim("/World/Group").IsActive() && test.stack()->index() == steps + 1 && !test.undo.isEditing(test.stage),
+          "the group inactive, one step, no edit left open");
+    test.stack()->undo();
+    CHECK(test.prim("/World/Group").IsActive() && test.prim("/World/Group/C").IsActive(), "undo activates both again");
+
     CHECK(prim_actions::rename(test.undo, test.stage, SdfPath("/World/A"), "Apple") && test.prim("/World/Apple") &&
               !test.prim("/World/A"),
           "rename");

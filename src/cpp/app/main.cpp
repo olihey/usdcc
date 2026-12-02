@@ -669,7 +669,7 @@ int main(int argc, char** argv) {
     // have, which another has, is offered (docs/ASSET_SOURCES.md §4), and the environment
     // remembered for its folder is used. Per folder in this profile's data.
     usdcc::usd::installAssetEnvironmentOffer(&window, &stageManager);
-    usdcc::usd::setAssetFolderFile(QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
+    usdcc::usd::setAssetFolderFile(QDir(usdcc::ui::userDataFolder())
                                        .filePath(QStringLiteral("asset-folders.json"))
                                        .toStdString());
     usdcc::usd::StageRefPtr initialStage;
@@ -1556,8 +1556,7 @@ int main(int argc, char** argv) {
         return text.split(QRegularExpression(QStringLiteral("[\\s,;]+")), Qt::SkipEmptyParts);
     };
     usdcc::render::RenderNetworkOptions renderNetworkOptions;
-    renderNetworkOptions.folder =
-        QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath(QStringLiteral("render-network"));
+    renderNetworkOptions.folder = QDir(usdcc::ui::userDataFolder()).filePath(QStringLiteral("render-network"));
     renderNetworkOptions.isNode = []() { return usdcc::core::Settings::instance().get<bool>("FinalRender/node"); };
     renderNetworkOptions.trusted = [trustedFingerprints](const usdcc::peers::Peer& peer) {
         return !peer.fingerprint.isEmpty() && trustedFingerprints().contains(peer.fingerprint, Qt::CaseInsensitive);
@@ -1593,8 +1592,7 @@ int main(int argc, char** argv) {
     // Render queue servers in those rooms (docs/RENDER_NODE.md §4.4): Render on > Queue sends
     // jobs to them, and the Render Queue panel lists theirs.
     usdcc::render::RenderQueueClient::Options renderQueueOptions;
-    renderQueueOptions.folder =
-        QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath(QStringLiteral("render-queue"));
+    renderQueueOptions.folder = QDir(usdcc::ui::userDataFolder()).filePath(QStringLiteral("render-queue"));
     auto* renderQueues = new usdcc::render::RenderQueueClient(std::move(renderQueueOptions), &window);
     usdcc::render::RenderQueueClient::setInstance(renderQueues);
     renderQueuePanel->setQueueClient(renderQueues);
@@ -2028,6 +2026,7 @@ int main(int argc, char** argv) {
         USDCC_LOG_INFO("usdcc.app", "Finishing a USDA conversion...");
         if (!usdcc::usd::UsdaView::waitForConversions(10000)) {
             USDCC_LOG_WARNING("usdcc.app", "A USDA conversion is still running: quitting without waiting for it");
+            usdcc::core::LogHub::instance().flush();  // quick_exit runs no destructor, the file sink's neither
             std::quick_exit(result);
         }
     }

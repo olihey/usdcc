@@ -1,4 +1,5 @@
 #include "usdcc/usd/schema_library_editor.h"
+#include "usdcc/core/guarded.h"
 #include "usdcc/ui/theme.h"
 #include "usdcc/ui/toolbar_height.h"
 
@@ -722,7 +723,11 @@ void SchemaLibraryEditor::generate(bool ask) {
     refreshStatus();
     auto result = std::make_shared<SchemaGenerateResult>();
     QThread* thread = QThread::create([result, usdFolder, library, python, bases]() {
-        *result = generateSchemaLibrary(usdFolder, library, python, bases);
+        if (!usdcc::core::guarded("usdcc.usd", "Generating the schema library",
+                                  [&] { *result = generateSchemaLibrary(usdFolder, library, python, bases); })) {
+            result->ok = false;
+            result->error = "it failed: the log says why";
+        }
     });
     connect(thread, &QThread::finished, thread, &QObject::deleteLater);
     connect(thread, &QThread::finished, this, [this, result]() { finishGenerate(*result); });

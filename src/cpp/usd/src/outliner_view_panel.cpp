@@ -653,7 +653,7 @@ void OutlinerViewPanel::moveSelectedPrim(int direction) {
     if (!prim || !parent) {
         return;
     }
-    const int row = selected.first().row();
+    const int row = source.row();  // the filter's row isn't the model's
     const int siblings = m_model->rowCount(source.parent());
     if ((direction < 0 && row == 0) || (direction > 0 && row + 1 >= siblings)) {
         return;  // already first/last

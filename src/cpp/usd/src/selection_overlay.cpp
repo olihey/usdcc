@@ -405,7 +405,22 @@ void SelectionOverlay::draw(const Frame& frame) {
     if (!frame.stage || frame.selection.empty() || frame.size.isEmpty() || !QOpenGLContext::currentContext()) return;
     if (!ensurePrograms()) return;
     ensureTargets(frame.size);
-    renderMask(frame);
+    // Hydra throws as the viewport's own engine does (on a stale material cache, say), and
+    // this runs outside the try around that one's Render(): caught here, the outline is
+    // left out of this frame and the engine made afresh for the next.
+    try {
+        renderMask(frame);
+        m_failures = 0;
+    } catch (const std::exception& error) {
+        if (++m_failures == 1) {
+            USDCC_LOG_WARNING("usdcc.viewport", "Hydra failed while drawing the selection outline: {}. Starting it afresh.",
+                              error.what());
+        }
+        m_engine.reset();
+        m_stage.Reset();
+        gl()->glBindFramebuffer(GL_FRAMEBUFFER, frame.targetFramebuffer);
+        return;
+    }
     composite(frame);
     gl()->glBindFramebuffer(GL_FRAMEBUFFER, frame.targetFramebuffer);
 }
