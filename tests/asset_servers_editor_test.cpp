@@ -40,11 +40,14 @@
 #include <QTemporaryDir>
 
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace usdcc::usd;
@@ -564,7 +567,10 @@ USDCC_TEST(asset_servers_editor_adds_a_source_from_a_url) {
             store->logins[credential.toStdString()] = {"ada", "pw"};
             return true;
         };
-        CHECK(dialog.addSourceUrl(QString::fromStdString(server.url()) + QStringLiteral("/assets.json")), "added");
+        std::optional<bool> added;
+        dialog.addSourceUrl(QString::fromStdString(server.url()) + QStringLiteral("/assets.json"), [&](bool ok) { added = ok; });
+        CHECK(dialog.isAsking(), "asked on a worker, the dialog usable meanwhile");
+        CHECK(waitFor([&] { return added.has_value(); }) && *added && !dialog.isAsking(), "added");
         CHECK(!server.requests().front().headers.count("authorization"), "asked without a login first");
         CHECK(asked == 1 && dialog.viewedSource() == QStringLiteral("studio-a"), "then with one, under the alias its file suggests");
         CHECK(store->logins.count("studio-a/@source") && store->logins["studio-a/@source"].user == "ada",
@@ -576,6 +582,25 @@ USDCC_TEST(asset_servers_editor_adds_a_source_from_a_url) {
               qPrintable(dialog.problems().join(QStringLiteral(" / "))), readFile(mine).c_str());
         wantsLogin = false;
         CHECK(dialog.removeSource(QStringLiteral("studio-a")) && dialog.save(), "removed");
+    }
+    {
+        // A slow server: Cancel gives the dialog back at once, and nothing is added.
+        usdcc::test::TestServer slow([](const usdcc::test::ServerRequest&) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            usdcc::test::ServerResponse response;
+            response.body = R"({ "name": "studio-b" })";
+            return response;
+        });
+        AssetServersDialog dialog(nullptr, mine);
+        dialog.confirm = [](const QString&) { return true; };
+        std::optional<bool> added;
+        dialog.addSourceUrl(QString::fromStdString(slow.url()) + QStringLiteral("/assets.json"), [&](bool ok) { added = ok; });
+        auto* cancel = dialog.findChild<QPushButton*>(QStringLiteral("assetServersCancelAsking"));
+        CHECK(cancel && dialog.isAsking(), "a Cancel while it asks");
+        if (cancel) cancel->click();
+        CHECK(!dialog.isAsking() && !added, "cancelled: the dialog back, the answer still to come");
+        CHECK(waitFor([&] { return added.has_value(); }) && !*added && dialog.viewedSource().isEmpty(),
+              "it came, and nothing was added");
     }
     CHECK(QDir(folder.filePath(QStringLiteral("copies"))).entryList(QDir::Files).isEmpty(), "with its copy, once that's saved");
     assets::allowLoopbackSources(false);

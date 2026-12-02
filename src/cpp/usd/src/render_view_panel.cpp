@@ -2,6 +2,7 @@
 #include "usdcc/ui/theme.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/worker.h"
 #include "usdcc/ui/app_settings.h"
 #include "usdcc/ui/panel_icon_button.h"
 #include "usdcc/ui/settings_dialog.h"
@@ -31,9 +32,7 @@
 #include <QLabel>
 #include <QMenu>
 #include <QPainter>
-#include <QPointer>
 #include <QSignalBlocker>
-#include <QThreadPool>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -338,35 +337,32 @@ void RenderViewPanel::transformLinearImage() {
     m_transforming = true;
     const QImage source = m_linearImage;  // shared, never written: the worker writes a copy
     std::shared_ptr<const ImageTransform> transform = ColorManagement::instance().imageTransform(m_colorView);
-    QPointer<RenderViewPanel> self(this);
-    QThreadPool::globalInstance()->start([self, source, transform]() {
-        QImage image = source.copy();
-        const int width = image.width();
-        // Rows in parallel: OCIO's CPU processor is thread-safe.
-        PXR_NS::WorkParallelForN(static_cast<size_t>(image.height()), [&](size_t begin, size_t end) {
-            for (size_t y = begin; y < end; ++y) {
-                transform->apply(reinterpret_cast<float*>(image.scanLine(static_cast<int>(y))), static_cast<size_t>(width));
+    usdcc::core::runOnWorker(
+        this, {.category = "usdcc.render", .what = "Applying the view transform"},
+        [source, transform]() {
+            QImage image = source.copy();
+            const int width = image.width();
+            // Rows in parallel: OCIO's CPU processor is thread-safe.
+            PXR_NS::WorkParallelForN(static_cast<size_t>(image.height()), [&](size_t begin, size_t end) {
+                for (size_t y = begin; y < end; ++y) {
+                    transform->apply(reinterpret_cast<float*>(image.scanLine(static_cast<int>(y))), static_cast<size_t>(width));
+                }
+            });
+            return image.convertToFormat(QImage::Format_RGBA8888);
+        },
+        [this](const std::optional<QImage>& shown) {
+            m_transforming = false;
+            if (shown && !m_linearImage.isNull()) {
+                m_view->setMessage(QString());
+                m_view->setImage(*shown);
+                showProgress();
+                Q_EMIT imageShown();
+            }
+            if (m_transformAgain) {
+                m_transformAgain = false;
+                transformLinearImage();
             }
         });
-        QImage shown = image.convertToFormat(QImage::Format_RGBA8888);
-        QMetaObject::invokeMethod(
-            QCoreApplication::instance(),
-            [self, shown]() {
-                if (!self) return;
-                self->m_transforming = false;
-                if (!self->m_linearImage.isNull()) {
-                    self->m_view->setMessage(QString());
-                    self->m_view->setImage(shown);
-                    self->showProgress();
-                    Q_EMIT self->imageShown();
-                }
-                if (self->m_transformAgain) {
-                    self->m_transformAgain = false;
-                    self->transformLinearImage();
-                }
-            },
-            Qt::QueuedConnection);
-    });
 }
 
 const QImage& RenderViewPanel::image() const { return m_view->image(); }
