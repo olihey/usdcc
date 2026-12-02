@@ -47,7 +47,7 @@ target_link_libraries(usdcc_peers PUBLIC Qt6::Core Qt6::Network Qt6::WebSockets
                                    PRIVATE unofficial-sodium::sodium)
 # mdns: one header (src/mdns_discovery.cpp).
 find_path(USDCC_MDNS_INCLUDE_DIR mdns.h REQUIRED)
-target_include_directories(usdcc_peers PRIVATE "${USDCC_MDNS_INCLUDE_DIR}")
+target_include_directories(usdcc_peers SYSTEM PRIVATE "${USDCC_MDNS_INCLUDE_DIR}")
 if(WIN32)
     # The profile's key in the Windows credential store (identity.cpp), and the
     # sockets mdns uses.

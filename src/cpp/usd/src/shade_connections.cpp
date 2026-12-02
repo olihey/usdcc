@@ -115,7 +115,7 @@ std::string portNativeType(const UsdPrim& prim, const PXR_NS::TfToken& attribute
     const std::string& name = attribute.GetString();
     const std::string inputs = PXR_NS::UsdShadeTokens->inputs.GetString();
     const std::string outputs = PXR_NS::UsdShadeTokens->outputs.GetString();
-    PXR_NS::SdrShaderPropertyConstPtr property;
+    PXR_NS::SdrShaderPropertyConstPtr property = nullptr;
     if (PXR_NS::TfStringStartsWith(name, inputs)) {
         property = definition->GetShaderInput(PXR_NS::TfToken(name.substr(inputs.size())));
     } else if (PXR_NS::TfStringStartsWith(name, outputs)) {

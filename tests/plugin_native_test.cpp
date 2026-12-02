@@ -4,6 +4,7 @@
 #include "test_harness.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/utf8_path.h"
 #include "usdcc/scripting/app_module.h"
 #include "usdcc/scripting/plugin_manager.h"
 #include "usdcc/scripting/python_runtime.h"
@@ -124,7 +125,7 @@ std::string libraryFile(const std::string& name) {
 #endif
 }
 
-const std::filesystem::path testPluginFolder() { return std::filesystem::u8path(USDCC_TEST_PLUGINS) / "test_native"; }
+const std::filesystem::path testPluginFolder() { return usdcc::core::utf8Path(USDCC_TEST_PLUGINS) / "test_native"; }
 
 QAction* findAction(const QList<QAction*>& actions, const QString& text) {
     for (QAction* action : actions) {

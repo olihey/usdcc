@@ -435,3 +435,6 @@ usdcc_archive_symbols()
 # And run AUTOMOC again when Python or an option changes which headers a target has.
 include(UsdccAutogenState)
 usdcc_autogen_state()
+# And the compiler warnings, for each target of usdcc's own (docs/BUILD_OPTIONS.md).
+include(UsdccWarnings)
+usdcc_apply_warnings()

@@ -424,7 +424,7 @@ struct Transfer::Impl {
 
     void attach();
     void post(const QString& type, QJsonObject body = {}, const QByteArray& bytes = {});
-    void setState(State next);
+    void setState(State nextState);
     void end(State how, const QString& reason);
     void fail(const QString& reason, const QString& tellType);
     void onRoomResumed();
@@ -487,12 +487,12 @@ void Transfer::Impl::post(const QString& type, QJsonObject body, const QByteArra
     channel->send(type, body, bytes, peer);
 }
 
-void Transfer::Impl::setState(State next) {
-    if (state == next) {
+void Transfer::Impl::setState(State nextState) {
+    if (state == nextState) {
         return;
     }
-    state = next;
-    Q_EMIT q->stateChanged(next);
+    state = nextState;
+    Q_EMIT q->stateChanged(nextState);
 }
 
 void Transfer::Impl::end(State how, const QString& reason) {

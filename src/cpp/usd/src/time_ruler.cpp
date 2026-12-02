@@ -182,15 +182,15 @@ void TimeRuler::paintEvent(QPaintEvent*) {
         key.setAlpha(230);
         p.setBrush(key);
         const auto picked = [this](double time) { return m_selectedKey && std::abs(time - *m_selectedKey) < 1e-6; };
-        for (const double key : m_keys) {
+        for (const double keyTime : m_keys) {
             // The one being dragged is drawn where it would go.
-            const double time = m_draggingKey && picked(key) ? m_dragTo : key;
+            const double time = m_draggingKey && picked(keyTime) ? m_dragTo : keyTime;
             if (!ordered(range).contains(time)) continue;
             const double x = std::round(shown.pixelAt(time)) + 0.5;
-            const double s = picked(key) ? size + 1.0 : size;
+            const double s = picked(keyTime) ? size + 1.0 : size;
             const double y = bottom - size - 1.0;
             const QPointF diamond[] = {{x, y - s}, {x + s, y}, {x, y + s}, {x - s, y}};
-            p.setPen(picked(key) ? QPen(Qt::white, 1.0) : Qt::NoPen);
+            p.setPen(picked(keyTime) ? QPen(Qt::white, 1.0) : Qt::NoPen);
             p.drawPolygon(diamond, 4);
         }
         p.setPen(Qt::NoPen);

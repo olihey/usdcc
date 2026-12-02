@@ -13,6 +13,7 @@
 #include "python_test_app.h"
 #include "test_harness.h"
 #include "test_settings.h"
+#include "usdcc/core/utf8_path.h"
 #include "usdcc/scripting/app_module.h"
 #include "usdcc/scripting/plugin_manager.h"
 #include "usdcc/scripting/python_runtime.h"
@@ -37,8 +38,8 @@ USDCC_TEST(rtx_native_plugin_deferred_initialization) {
     usdcc::core::Settings::instance().setBackend(std::make_unique<usdcc::ui::QSettingsBackend>(TestSettings::path()));
     auto& app = usdcc::test::pythonTestApp();
     QTemporaryDir folder;
-    const auto source = std::filesystem::u8path(USDCC_NATIVE_RTX_PLUGIN);
-    const auto copy = std::filesystem::u8path(folder.path().toStdString()) / "native_rtx";
+    const auto source = usdcc::core::utf8Path(USDCC_NATIVE_RTX_PLUGIN);
+    const auto copy = usdcc::core::utf8Path(folder.path().toStdString()) / "native_rtx";
     std::filesystem::create_directories(copy / "bin/windows-x64");
     std::filesystem::copy_file(source / "usdcc-plugin.json", copy / "usdcc-plugin.json");
     std::filesystem::copy_file(source / "bin/windows-x64/rtx_render_native.dll",
@@ -53,7 +54,7 @@ USDCC_TEST(rtx_native_plugin_deferred_initialization) {
     qunsetenv("USDCC_RTX_OVSTAGE_ROOT");
 
     usdcc::scripting::PluginManager::Options options;
-    const auto legacyRoot = std::filesystem::u8path(folder.path().toStdString()) / "old-user-copy";
+    const auto legacyRoot = usdcc::core::utf8Path(folder.path().toStdString()) / "old-user-copy";
     std::filesystem::create_directories(legacyRoot / "rtx");
     QFile legacy(QString::fromStdU16String((legacyRoot / "rtx/usdcc-plugin.json").u16string()));
     CHECK(legacy.open(QIODevice::WriteOnly), "legacy plugin manifest opens for writing");

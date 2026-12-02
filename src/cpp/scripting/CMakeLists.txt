@@ -102,7 +102,7 @@ endif()
 
 if(USDCC_PYTHON_FOUND)
     find_package(pybind11 REQUIRED)
-    target_include_directories(usdcc_scripting PRIVATE "${USDCC_PYTHON_INCLUDE_DIR}")
+    target_include_directories(usdcc_scripting SYSTEM PRIVATE "${USDCC_PYTHON_INCLUDE_DIR}")
     # pybind11::headers only, with OpenUSD's Python: pybind11 itself looks for
     # none (PYBIND11_NOPYTHON, the top-level CMakeLists.txt).
     target_link_libraries(usdcc_scripting PRIVATE pybind11::headers PUBLIC "${USDCC_PYTHON_LIBRARY}")

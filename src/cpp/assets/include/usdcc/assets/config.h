@@ -99,8 +99,8 @@ struct Config {
     // USDCC_ASSET_ENV, or else `environment`.
     std::string chosenEnvironment() const;
 
-    // Whether `environment` is written under "mixed".
-    bool isMixed(const std::string& environment) const;
+    // Whether `environmentName` is written under "mixed".
+    bool isMixed(const std::string& environmentName) const;
 };
 
 // %LOCALAPPDATA%/usdcc_config on Windows (as ui::userDataFolder()), ~/.local/share/usdcc (or XDG_DATA_HOME) on Linux,

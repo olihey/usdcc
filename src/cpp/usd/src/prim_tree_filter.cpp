@@ -85,14 +85,16 @@ void PrimTreeFilterProxy::setPrimModel(UsdPrimTreeModel* model) {
 
 void PrimTreeFilterProxy::setNameFilter(const QString& text) {
     if (text == m_name) return;
+    beginFilterChange();
     m_name = text;
-    invalidateRowsFilter();
+    endFilterChange(QSortFilterProxyModel::Direction::Rows);
 }
 
 void PrimTreeFilterProxy::setTypeFilter(std::optional<std::set<std::string>> types) {
     if (types == m_types) return;
+    beginFilterChange();
     m_types = std::move(types);
-    invalidateRowsFilter();
+    endFilterChange(QSortFilterProxyModel::Direction::Rows);
 }
 
 bool PrimTreeFilterProxy::matches(const QModelIndex& sourceIndex) const {

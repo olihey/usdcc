@@ -129,10 +129,6 @@ GfVec3d worldPosition(const UsdStageRefPtr& stage, const char* path, double time
     return UsdGeomXformCache(UsdTimeCode(time)).GetLocalToWorldTransform(stage->GetPrimAtPath(SdfPath(path))).ExtractTranslation();
 }
 
-bool reported(const std::vector<PhysicsReport>& reports, const std::string& part) {
-    return std::any_of(reports.begin(), reports.end(), [&part](const PhysicsReport& r) { return r.message.find(part) != std::string::npos; });
-}
-
 }  // namespace
 
 // §5.1: a cube over a plane, parsed: a body, a static plane, gravity, and poses in metres

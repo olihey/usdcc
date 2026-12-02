@@ -133,11 +133,12 @@ public:
     // Every tab, for a session (docs/SESSIONS.md §2.5): untitled scripts with their
     // text, files by path (with their text while it has unsaved changes), plugin tabs
     // with their files, and which tab is current.
-    QJsonObject sessionState() const;
+    // Not DockPanel's saveSessionState(): the session keeps these on their own.
+    QJsonObject sessionTabs() const;
     // Replaces every tab with `state`'s, without asking: ask canClose() first. A file
     // that isn't there comes back with its stored text if it has any, and is left
     // out (with a warning in `warnings`) if not; so is a plugin tab whose folder is gone.
-    void restoreSessionState(const QJsonObject& state, QStringList* warnings = nullptr);
+    void restoreSessionTabs(const QJsonObject& state, QStringList* warnings = nullptr);
     // The untitled tabs that have text, by name: what loading a session replaces.
     QStringList untitledWithText() const;
 

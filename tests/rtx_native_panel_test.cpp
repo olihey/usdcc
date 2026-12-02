@@ -78,7 +78,7 @@ private:
     std::shared_ptr<GpuFrame> frame;
 };
 // For what a timer of the panel does next: a slow machine's may be late, so not a fixed time.
-template <typename Done> void waitFor(Done done) { QTest::qWaitFor(done, 10000); }
+template <typename Done> void waitFor(Done done) { (void)QTest::qWaitFor(done, 10000); }
 void file(const QString& path) { QFile f(path); CHECK(f.open(QIODevice::WriteOnly), "fake runtime locator file"); }
 }
 

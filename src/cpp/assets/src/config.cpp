@@ -146,10 +146,10 @@ Result<Config> Config::parse(const std::string& json) {
             endpoint.credential = textOf(object, "credential");
             endpoint.readOnly = flagOf(object, "readOnly");
             endpoint.optional = flagOf(object, "optional");
-            for (const auto& [key, value] : object) {
+            for (const auto& [key, entry] : object) {
                 static const char* kKnown[] = {"scheme", "url", "credential", "readOnly", "optional", "mirrors"};
                 if (std::find(std::begin(kKnown), std::end(kKnown), key) != std::end(kKnown)) continue;
-                const std::string text = optionText(value);
+                const std::string text = optionText(entry);
                 if (!text.empty()) endpoint.options[key] = text;
             }
             const auto mirrors = object.find("mirrors");
@@ -355,18 +355,18 @@ std::string Config::toJson() const {
 
     JsObject environmentsObject;
     JsObject mixedObject;
-    for (const auto& [environment, schemes] : environments) {
+    for (const auto& [environmentName, schemes] : environments) {
         JsObject schemesObject;
-        const auto extended = extends.find(environment);
+        const auto extended = extends.find(environmentName);
         if (extended != extends.end() && !extended->second.empty()) {
             schemesObject["extends"] = JsValue(stringArray(extended->second));
         }
         for (const auto& [scheme, names] : schemes) {
             JsObject namesObject;
-            for (const auto& [name, ids] : names) namesObject[name] = JsValue(stringArray(ids));
+            for (const auto& [entryName, ids] : names) namesObject[entryName] = JsValue(stringArray(ids));
             schemesObject[scheme] = JsValue(namesObject);
         }
-        (isMixed(environment) ? mixedObject : environmentsObject)[environment] = JsValue(schemesObject);
+        (isMixed(environmentName) ? mixedObject : environmentsObject)[environmentName] = JsValue(schemesObject);
     }
     setOrErase(top, "environments", !environmentsObject.empty(), JsValue(environmentsObject));
     setOrErase(top, "mixed", !mixedObject.empty(), JsValue(mixedObject));
@@ -441,13 +441,13 @@ Config Config::loadDefault() {
     return merged;
 }
 
-bool Config::isMixed(const std::string& environment) const {
-    const auto extended = extends.find(environment);
+bool Config::isMixed(const std::string& environmentName) const {
+    const auto extended = extends.find(environmentName);
     if (extended != extends.end() && !extended->second.empty()) return true;
-    const auto found = environments.find(environment);
+    const auto found = environments.find(environmentName);
     if (found == environments.end()) return false;
     for (const auto& [scheme, names] : found->second) {
-        for (const auto& [name, ids] : names) {
+        for (const auto& [entryName, ids] : names) {
             for (const std::string& id : ids) {
                 if (isQualified(id)) return true;
             }

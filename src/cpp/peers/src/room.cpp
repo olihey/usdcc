@@ -673,54 +673,54 @@ bool Room::Impl::listen(QString* error) {
             http->allowedOrigins.append(origin);
         }
     }
-    http->onWebSocket = [this](QWebSocket* socket) { accept(socket); };
+    http->onWebSocket = [this](QWebSocket* memberSocket) { accept(memberSocket); };
     http->bind(tcp);
     return true;
 }
 
-void Room::Impl::accept(QWebSocket* socket) {
-    socket->setParent(q);
+void Room::Impl::accept(QWebSocket* memberSocket) {
+    memberSocket->setParent(q);
     if (state != State::Open) {
-        socket->abort();
-        socket->deleteLater();
+        memberSocket->abort();
+        memberSocket->deleteLater();
         return;
     }
     auto member = std::make_unique<Member>();
     Member* raw = member.get();
-    member->socket = socket;
-    member->queue = std::make_unique<SendQueue>(socket);
+    member->socket = memberSocket;
+    member->queue = std::make_unique<SendQueue>(memberSocket);
     member->queue->setSealer([raw](const QByteArray& plain) { return raw->tx.seal(plain); });
-    member->browser = !socket->origin().isEmpty();
+    member->browser = !memberSocket->origin().isEmpty();
     member->tokens = options.limits.messageBurst;
     member->refill.start();
     member->heard.start();
     // Qt's own limit only guards memory, well above ours: when it trips, Qt reads what
     // is left of the frame as more messages. The limits of PEERS.md §7.4 are checked
     // on whole messages in onMemberData().
-    socket->setMaxAllowedIncomingFrameSize(quint64(qtLimit(options.limits)));
-    socket->setMaxAllowedIncomingMessageSize(quint64(qtLimit(options.limits)));
-    bySocket.insert(socket, raw);
+    memberSocket->setMaxAllowedIncomingFrameSize(quint64(qtLimit(options.limits)));
+    memberSocket->setMaxAllowedIncomingMessageSize(quint64(qtLimit(options.limits)));
+    bySocket.insert(memberSocket, raw);
     members.push_back(std::move(member));
 
-    QObject::connect(socket, &QWebSocket::binaryMessageReceived, q,
-                     [this, socket](const QByteArray& data) { onMemberData(socket, data, false); });
-    QObject::connect(socket, &QWebSocket::textMessageReceived, q,
-                     [this, socket](const QString& text) { onMemberData(socket, text.toUtf8(), true); });
-    QObject::connect(socket, &QWebSocket::bytesWritten, q, [this, socket] {
-        if (Member* member = bySocket.value(socket); member && member->queue) {
+    QObject::connect(memberSocket, &QWebSocket::binaryMessageReceived, q,
+                     [this, memberSocket](const QByteArray& data) { onMemberData(memberSocket, data, false); });
+    QObject::connect(memberSocket, &QWebSocket::textMessageReceived, q,
+                     [this, memberSocket](const QString& text) { onMemberData(memberSocket, text.toUtf8(), true); });
+    QObject::connect(memberSocket, &QWebSocket::bytesWritten, q, [this, memberSocket] {
+        if (Member* member = bySocket.value(memberSocket); member && member->queue) {
             member->queue->pump();
         }
     });
-    QObject::connect(socket, &QWebSocket::pong, q, [this, socket] {
-        if (Member* member = bySocket.value(socket)) {
+    QObject::connect(memberSocket, &QWebSocket::pong, q, [this, memberSocket] {
+        if (Member* member = bySocket.value(memberSocket)) {
             member->heard.restart();
         }
     });
-    QObject::connect(socket, &QWebSocket::disconnected, q, [this, socket] { onMemberDisconnected(socket); });
+    QObject::connect(memberSocket, &QWebSocket::disconnected, q, [this, memberSocket] { onMemberDisconnected(memberSocket); });
 }
 
-void Room::Impl::onMemberData(QWebSocket* socket, const QByteArray& data, bool text) {
-    Member* member = bySocket.value(socket);
+void Room::Impl::onMemberData(QWebSocket* memberSocket, const QByteArray& data, bool text) {
+    Member* member = bySocket.value(memberSocket);
     if (!member || member->gone) {
         return;
     }
@@ -793,8 +793,8 @@ void Room::Impl::onMemberData(QWebSocket* socket, const QByteArray& data, bool t
     route(message, frame->latest, member);
 }
 
-void Room::Impl::onMemberDisconnected(QWebSocket* socket) {
-    Member* member = bySocket.value(socket);
+void Room::Impl::onMemberDisconnected(QWebSocket* memberSocket) {
+    Member* member = bySocket.value(memberSocket);
     if (!member || member->gone) {
         return;
     }
@@ -806,7 +806,7 @@ void Room::Impl::onMemberDisconnected(QWebSocket* socket) {
         dropMember(member, member->leaveReason, Drop::Abort, {});
         return;
     }
-    if (socket->closeCode() == QWebSocketProtocol::CloseCodeTooMuchData) {
+    if (memberSocket->closeCode() == QWebSocketProtocol::CloseCodeTooMuchData) {
         dropMember(member, QStringLiteral("Sent a message over the size limit"), Drop::Abort, {});
         return;
     }
@@ -900,7 +900,7 @@ void Room::Impl::onAuth(Member* member, const Message& message) {
     // The same peer back after a lost connection (PEERS.md §7.4): its key proves it.
     if (Member* previous = welcomedMember(member->peer.id); previous && previous != member &&
                                                             previous->peer.kind == Peer::Kind::Peer) {
-        const qint64 lastSeq = body.value(QLatin1String("resume")).toObject().value(QLatin1String("seq")).toInteger(-1);
+        const qint64 resumeSeq = body.value(QLatin1String("resume")).toObject().value(QLatin1String("seq")).toInteger(-1);
         member->peer = previous->peer;
         member->phase = Member::Phase::Welcomed;
         member->roomKey = true;
@@ -922,7 +922,7 @@ void Room::Impl::onAuth(Member* member, const Message& message) {
             QTimer::singleShot(0, q, [this] { dead.clear(); });
         }
         qCInfo(lcPeers).noquote() << member->peer.name << member->peer.id << "is back in room" << name;
-        welcome(member, true, lastSeq);
+        welcome(member, true, resumeSeq);
         return;
     }
 
@@ -1021,11 +1021,11 @@ void Room::Impl::admit(Member* member, Peer::Kind kind) {
     Q_EMIT q->peerJoined(peer);
 }
 
-void Room::Impl::welcome(Member* member, bool resumed, qint64 lastSeq) {
+void Room::Impl::welcome(Member* member, bool resumed, qint64 resumeSeq) {
     const bool guest = member->peer.kind == Peer::Kind::Guest;
     // A peer back in time gets what it missed; one back too late gets it all afresh.
-    const bool caughtUp = resumed && lastSeq >= 0 &&
-                          (lastSeq == seq || (!history.empty() && history.front().seq <= lastSeq + 1));
+    const bool caughtUp = resumed && resumeSeq >= 0 &&
+                          (resumeSeq == seq || (!history.empty() && history.front().seq <= resumeSeq + 1));
     QJsonArray peerList;
     for (const Peer& peer : q->peers()) {
         peerList.append(peerJson(peer));
@@ -1061,19 +1061,19 @@ void Room::Impl::welcome(Member* member, bool resumed, qint64 lastSeq) {
     sendTo(member, control(QStringLiteral("welcome"), body));
     if (caughtUp) {
         for (const HistoryEntry& entry : history) {
-            if (entry.seq > lastSeq) {
+            if (entry.seq > resumeSeq) {
                 enqueue(member, entry.frame, {}, member->encrypted);
             }
         }
         // Per-peer state isn't ordered, so it isn't in the history.
-        for (PeerState* state : std::as_const(peerStates)) {
-            if (!guest || state->isOpenToGuests()) {
+        for (PeerState* peerState : std::as_const(peerStates)) {
+            if (!guest || peerState->isOpenToGuests()) {
                 QJsonObject values;
-                for (auto it = state->m_values.cbegin(); it != state->m_values.cend(); ++it) {
+                for (auto it = peerState->m_values.cbegin(); it != peerState->m_values.cend(); ++it) {
                     values.insert(it.key(), it.value());
                 }
                 sendTo(member, control(QStringLiteral("peers.state"),
-                                       {{QStringLiteral("map"), state->name()}, {QStringLiteral("values"), values}}));
+                                       {{QStringLiteral("map"), peerState->name()}, {QStringLiteral("values"), values}}));
             }
         }
     } else {
@@ -1090,14 +1090,14 @@ void Room::Impl::sendSnapshots(Member* member) {
                                    {{QStringLiteral("map"), map->name()}, {QStringLiteral("items"), map->items()}}));
         }
     }
-    for (PeerState* state : std::as_const(peerStates)) {
-        if (!guest || state->isOpenToGuests()) {
+    for (PeerState* peerState : std::as_const(peerStates)) {
+        if (!guest || peerState->isOpenToGuests()) {
             QJsonObject values;
-            for (auto it = state->m_values.cbegin(); it != state->m_values.cend(); ++it) {
+            for (auto it = peerState->m_values.cbegin(); it != peerState->m_values.cend(); ++it) {
                 values.insert(it.key(), it.value());
             }
             sendTo(member, control(QStringLiteral("peers.state"),
-                                   {{QStringLiteral("map"), state->name()}, {QStringLiteral("values"), values}}));
+                                   {{QStringLiteral("map"), peerState->name()}, {QStringLiteral("values"), values}}));
         }
     }
     for (Channel* channel : std::as_const(channels)) {
@@ -1176,9 +1176,9 @@ void Room::Impl::onMemberControl(Member* member, const Message& message) {
         return;
     }
     if (message.type == u"peer.set") {
-        PeerState* state = isValidChannelName(mapName) ? q->peerState(mapName) : nullptr;
-        if (state) {
-            setPeerState(state, member->peer, body.value(QLatin1String("value")), member);
+        PeerState* peerState = isValidChannelName(mapName) ? q->peerState(mapName) : nullptr;
+        if (peerState) {
+            setPeerState(peerState, member->peer, body.value(QLatin1String("value")), member);
         }
     }
 }
@@ -1200,30 +1200,30 @@ void Room::Impl::setState(StateMap* map, const QString& key, const QJsonValue& v
     map->apply(key, value, by, false);
 }
 
-void Room::Impl::setPeerState(PeerState* state, const Peer& peer, const QJsonValue& value, const Member* sender) {
-    state->apply(peer, value);
+void Room::Impl::setPeerState(PeerState* peerState, const Peer& peer, const QJsonValue& value, const Member* sender) {
+    peerState->apply(peer, value);
     if (welcomedMembers().size() > options.limits.maxPeerStateMembers) {
         return;  // Members times members: too much for a large room (PEERS.md §7.5)
     }
-    QJsonObject body{{QStringLiteral("map"), state->name()}, {QStringLiteral("peer"), peer.id}};
+    QJsonObject body{{QStringLiteral("map"), peerState->name()}, {QStringLiteral("peer"), peer.id}};
     if (!value.isUndefined() && !value.isNull()) {
         body.insert(QStringLiteral("value"), value);
     }
     Message message = control(QStringLiteral("peer.changed"), body);
     message.from = me.id;
-    const bool open = state->isOpenToGuests();
-    broadcast(message, false, QStringLiteral("peer.changed\n") + state->name() + u'\n' + peer.id, sender,
+    const bool open = peerState->isOpenToGuests();
+    broadcast(message, false, QStringLiteral("peer.changed\n") + peerState->name() + u'\n' + peer.id, sender,
               [open](const Member* m) { return m->peer.kind != Peer::Kind::Guest || open; });
 }
 
 void Room::Impl::forgetPeerState(const PeerId& id) {
-    for (PeerState* state : std::as_const(peerStates)) {
-        if (state->m_values.contains(id)) {
+    for (PeerState* peerState : std::as_const(peerStates)) {
+        if (peerState->m_values.contains(id)) {
             Peer peer = q->peer(id);
             if (!peer.isValid()) {
                 peer.id = id;
             }
-            state->apply(peer, QJsonValue());
+            peerState->apply(peer, QJsonValue());
         }
     }
 }
@@ -1372,31 +1372,31 @@ void Room::Impl::dropMember(Member* member, const QString& reason, Drop how, con
     if (member->gone) {
         return;
     }
-    QWebSocket* socket = member->socket;
-    if (socket) {
-        QObject::disconnect(socket, nullptr, q, nullptr);
-        bySocket.remove(socket);
+    QWebSocket* memberSocket = member->socket;
+    if (memberSocket) {
+        QObject::disconnect(memberSocket, nullptr, q, nullptr);
+        bySocket.remove(memberSocket);
         if (member->queue) {
             member->queue->clear();
         }
-        if (!tellType.isEmpty() && socket->isValid()) {
+        if (!tellType.isEmpty() && memberSocket->isValid()) {
             Message tell = control(tellType, {{QStringLiteral("reason"), reason},
                                               {QStringLiteral("protocol"), kProtocolVersion}});
             const QByteArray plain = encodeFrame(tell);
-            socket->sendBinaryMessage(member->encrypted ? member->tx.seal(plain) : plain);
+            memberSocket->sendBinaryMessage(member->encrypted ? member->tx.seal(plain) : plain);
         }
-        if (how == Drop::Abort || !socket->isValid()) {
-            socket->abort();
-            socket->deleteLater();
+        if (how == Drop::Abort || !memberSocket->isValid()) {
+            memberSocket->abort();
+            memberSocket->deleteLater();
         } else {
-            QObject::connect(socket, &QWebSocket::disconnected, socket, &QObject::deleteLater);
+            QObject::connect(memberSocket, &QWebSocket::disconnected, memberSocket, &QObject::deleteLater);
             const bool turnedAway = tellType == u"denied" || tellType == u"removed";
-            socket->close(turnedAway ? QWebSocketProtocol::CloseCodePolicyViolated : QWebSocketProtocol::CloseCodeNormal,
+            memberSocket->close(turnedAway ? QWebSocketProtocol::CloseCodePolicyViolated : QWebSocketProtocol::CloseCodeNormal,
                           reason.left(120));
             // A member that doesn't answer the close is cut off.
-            QTimer::singleShot(kCloseGraceMs, socket, [socket] {
-                socket->abort();
-                socket->deleteLater();
+            QTimer::singleShot(kCloseGraceMs, memberSocket, [memberSocket] {
+                memberSocket->abort();
+                memberSocket->deleteLater();
             });
         }
         member->socket = nullptr;
@@ -1741,49 +1741,49 @@ void Room::Impl::onHostFrame(const Message& message) {
     if (message.channel == QLatin1String(kRoomChannel)) {
         const QJsonObject& body = message.body;
         const QString reason = body.value(QLatin1String("reason")).toString();
-        const QString type = message.type;
-        if (type == u"welcome") {
+        const QString messageType = message.type;
+        if (messageType == u"welcome") {
             onWelcome(body);
-        } else if (type == u"joined") {
+        } else if (messageType == u"joined") {
             const Peer peer = peerFromJson(body);
             if (peer.isValid() && peer.id != me.id &&
                 std::none_of(joinedPeers.begin(), joinedPeers.end(), [&](const Peer& p) { return p.id == peer.id; })) {
                 joinedPeers.append(peer);
                 Q_EMIT q->peerJoined(peer);
             }
-        } else if (type == u"renamed") {
+        } else if (messageType == u"renamed") {
             const QString renamedTo = body.value(QLatin1String("name")).toString().simplified().left(kNameLength);
             if (!renamedTo.isEmpty() && renamedTo != name) {
                 name = renamedTo;
                 Q_EMIT q->renamed(name);
             }
-        } else if (type == u"left") {
+        } else if (messageType == u"left") {
             removePeerLocally(body.value(QLatin1String("id")).toString(), reason);
-        } else if (type == u"denied" || type == u"removed" || type == u"closed") {
+        } else if (messageType == u"denied" || messageType == u"removed" || messageType == u"closed") {
             ended = true;
             endReason = reason.isEmpty() ? QStringLiteral("The host ended the connection") : reason;
             finish(endReason);
-        } else if (type == u"refused") {
+        } else if (messageType == u"refused") {
             const QString map = body.value(QLatin1String("map")).toString();
             if (!map.isEmpty()) {
-                if (StateMap* state = maps.value(map)) {
-                    state->refuse(body.value(QLatin1String("key")).toString(), reason);
+                if (StateMap* stateMap = maps.value(map)) {
+                    stateMap->refuse(body.value(QLatin1String("key")).toString(), reason);
                 }
             } else if (Channel* channel = channels.value(body.value(QLatin1String("channel")).toString())) {
                 Q_EMIT channel->refused(body.value(QLatin1String("type")).toString(), reason);
             }
-        } else if (type == u"key") {
+        } else if (messageType == u"key") {
             roomKeys.insert(quint32(body.value(QLatin1String("epoch")).toInteger()), unb64(body.value(QLatin1String("key"))));
             // The one before stays for what was sealed before the change; older ones go.
             const quint32 newest = quint32(body.value(QLatin1String("epoch")).toInteger());
             for (auto it = roomKeys.begin(); it != roomKeys.end();) {
                 it = it.key() + 1 < newest ? roomKeys.erase(it) : std::next(it);
             }
-        } else if (type == u"state") {
+        } else if (messageType == u"state") {
             if (StateMap* map = q->state(body.value(QLatin1String("map")).toString())) {
                 map->replace(body.value(QLatin1String("items")).toObject());
             }
-        } else if (type == u"changed") {
+        } else if (messageType == u"changed") {
             if (StateMap* map = q->state(body.value(QLatin1String("map")).toString())) {
                 const PeerId by = body.value(QLatin1String("by")).toString();
                 Peer peer = q->peer(by);
@@ -1793,30 +1793,30 @@ void Room::Impl::onHostFrame(const Message& message) {
                 map->apply(body.value(QLatin1String("key")).toString(), body.value(QLatin1String("value")), peer,
                            by == me.id);
             }
-        } else if (type == u"peers.state") {
-            if (PeerState* state = q->peerState(body.value(QLatin1String("map")).toString())) {
+        } else if (messageType == u"peers.state") {
+            if (PeerState* peerState = q->peerState(body.value(QLatin1String("map")).toString())) {
                 const QJsonObject values = body.value(QLatin1String("values")).toObject();
-                for (const PeerId& id : state->m_values.keys()) {
+                for (const PeerId& id : peerState->m_values.keys()) {
                     if (!values.contains(id) && id != me.id) {
                         Peer peer = q->peer(id);
                         peer.id = id;
-                        state->apply(peer, QJsonValue());
+                        peerState->apply(peer, QJsonValue());
                     }
                 }
                 for (auto it = values.begin(); it != values.end(); ++it) {
                     if (it.key() != me.id) {
                         Peer peer = q->peer(it.key());
                         peer.id = it.key();
-                        state->apply(peer, it.value());
+                        peerState->apply(peer, it.value());
                     }
                 }
             }
-        } else if (type == u"peer.changed") {
-            if (PeerState* state = q->peerState(body.value(QLatin1String("map")).toString())) {
+        } else if (messageType == u"peer.changed") {
+            if (PeerState* peerState = q->peerState(body.value(QLatin1String("map")).toString())) {
                 const PeerId id = body.value(QLatin1String("peer")).toString();
                 Peer peer = q->peer(id);
                 peer.id = id;
-                state->apply(peer, body.value(QLatin1String("value")));
+                peerState->apply(peer, body.value(QLatin1String("value")));
             }
         }
         return;
@@ -1871,7 +1871,7 @@ void Room::Impl::deliver(Channel* channel, Message message) {
     Q_EMIT channel->received(message);
 }
 
-bool Room::Impl::sendPrivate(Channel* channel, const QString& type, const QJsonObject& body, const PeerId& to) {
+bool Room::Impl::sendPrivate(Channel* channel, const QString& messageType, const QJsonObject& body, const PeerId& to) {
     const Peer target = q->peer(to);
     if (!target.isValid() || target.publicKey.isEmpty() || target.id == me.id) {
         return false;
@@ -1880,7 +1880,7 @@ bool Room::Impl::sendPrivate(Channel* channel, const QString& type, const QJsonO
     const QJsonObject inner{{QStringLiteral("id"), randomId(16)},
                             {QStringLiteral("channel"), channel->name()},
                             {QStringLiteral("to"), to},
-                            {QStringLiteral("type"), type},
+                            {QStringLiteral("type"), messageType},
                             {QStringLiteral("body"), body}};
     const QByteArray box =
         sealForPeer(profile.identity, target.publicKey, QJsonDocument(inner).toJson(QJsonDocument::Compact));
@@ -1895,9 +1895,9 @@ void Room::Impl::removePeerLocally(const PeerId& id, const QString& reason) {
     for (qsizetype i = 0; i < joinedPeers.size(); ++i) {
         if (joinedPeers[i].id == id) {
             const Peer peer = joinedPeers.takeAt(i);
-            for (PeerState* state : std::as_const(peerStates)) {
-                if (state->m_values.contains(id)) {
-                    state->apply(peer, QJsonValue());
+            for (PeerState* peerState : std::as_const(peerStates)) {
+                if (peerState->m_values.contains(id)) {
+                    peerState->apply(peer, QJsonValue());
                 }
             }
             Q_EMIT q->peerLeft(peer, reason);
@@ -1952,7 +1952,7 @@ void Room::Impl::joinerTick() {
 // ---------------------------------------------------------------------------------
 // Both
 
-void Room::Impl::send(Channel* channel, const QString& type, const QJsonObject& body, const QByteArray& bytes,
+void Room::Impl::send(Channel* channel, const QString& messageType, const QJsonObject& body, const QByteArray& bytes,
                       const PeerId& to) {
     if (state == State::Closed) {
         qCWarning(lcPeers).noquote() << "Sent on" << channel->name() << "after the room closed";
@@ -1960,7 +1960,7 @@ void Room::Impl::send(Channel* channel, const QString& type, const QJsonObject& 
     }
     Message message;
     message.channel = channel->name();
-    message.type = type;
+    message.type = messageType;
     message.body = body;
     message.bytes = bytes;
     message.to = to;
@@ -1975,14 +1975,14 @@ void Room::Impl::send(Channel* channel, const QString& type, const QJsonObject& 
     queue->push(encodeFrame(message, latest), latest ? latestKey(message) : QString(), true);
 }
 
-void Room::Impl::sendToMany(Channel* channel, const QString& type, const QJsonObject& body, const QByteArray& bytes,
+void Room::Impl::sendToMany(Channel* channel, const QString& messageType, const QJsonObject& body, const QByteArray& bytes,
                             const QList<PeerId>& to) {
     if (!isHost || state == State::Closed || to.isEmpty()) {
         return;
     }
     Message message;
     message.channel = channel->name();
-    message.type = type;
+    message.type = messageType;
     message.body = body;
     message.bytes = bytes;
     message.from = me.id;

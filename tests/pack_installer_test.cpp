@@ -207,7 +207,7 @@ USDCC_TEST(pack_install_refuses_a_bad_archive) {
         file << "this is no archive";
     }
     QFile written(QString::fromStdU16String((feed.top / "feed" / "garbage.zip").u16string()));
-    written.open(QIODevice::ReadOnly);
+    CHECK(written.open(QIODevice::ReadOnly), "the test's file opens");
     const QByteArray bytes = written.readAll();
     notAnArchive.size = bytes.size();
     notAnArchive.sha256 = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();

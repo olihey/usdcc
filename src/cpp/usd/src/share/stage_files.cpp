@@ -34,8 +34,6 @@ namespace usdcc::usd::share {
 
 namespace {
 
-constexpr auto kLog = "usdcc.share";
-
 QString qs(const std::string& s) { return QString::fromStdString(s); }
 
 QString kindName(StageFile::Kind kind) {

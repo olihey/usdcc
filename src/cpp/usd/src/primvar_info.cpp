@@ -120,7 +120,7 @@ bool finite(double value) { return std::isfinite(value); }
 bool finite(GfHalf value) { return value.isFinite(); }
 template <typename Vec>
 bool finite(const Vec& value) {
-    for (int i = 0; i < Vec::dimension; ++i) {
+    for (size_t i = 0; i < Vec::dimension; ++i) {
         if (!finite(value[i])) return false;
     }
     return true;
@@ -504,9 +504,9 @@ PrimvarElementCounts primvarElementCounts(const UsdPrim& prim, UsdTimeCode time)
             counts.varying = {curves.ComputeVaryingDataSize(time), "segment ends"};
             counts.faceVarying = counts.varying;
         }
-    } else if (const UsdGeomCurves curves{prim}) {
+    } else if (const UsdGeomCurves anyCurves{prim}) {
         // Varying isn't specified for these, but Hermite curves', which is per point.
-        if (const auto count = arraySize(curves.GetCurveVertexCountsAttr(), time)) counts.uniform = {count, "curves"};
+        if (const auto count = arraySize(anyCurves.GetCurveVertexCountsAttr(), time)) counts.uniform = {count, "curves"};
         if (prim.IsA<UsdGeomHermiteCurves>()) counts.varying = points;
     }
     return counts;

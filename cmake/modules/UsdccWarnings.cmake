@@ -1,0 +1,72 @@
+# Compiler warnings for usdcc's own code (docs/BUILD_OPTIONS.md, "Compiler warnings").
+#
+#   -DUSDCC_WARNINGS_AS_ERRORS=ON      a warning fails the build (-Werror, /WX)
+#
+# usdcc_apply_warnings() gives the warning flags to every target that compiles usdcc's own
+# code: the libraries, the app, usdcc_node, the plugins and the tests, in src/ and tests/.
+# Not to external/ (QWindowKit), not to what FetchContent brings in, and not to a target
+# with the USDCC_NO_WARNINGS property, for code that isn't ours (Shiboken's generated
+# wrappers, ufbx). Called last, once every target exists, so a new target has them
+# without asking.
+#
+# Other people's headers don't report: OpenUSD's, Python's and the other include folders
+# usdcc adds itself are SYSTEM, as an imported target's (Qt, pybind11, vcpkg's) always are.
+#
+# Not yet: -Wconversion and -Wsign-conversion (Qt's int and qsizetype against size_t give
+# thousands), and MSVC's C4244 and C4267, their counterparts there.
+
+option(USDCC_WARNINGS_AS_ERRORS "Fail the build on a compiler warning in usdcc's own code" OFF)
+
+if(MSVC)
+    set(USDCC_WARNING_FLAGS
+        /W4
+        # Off in /W4, so turned on at level 1: a class with virtual functions and a
+        # non-virtual destructor (4265), a member function that hides a base class's virtual
+        # one (4263), and members initialized out of their declared order (5038).
+        /w14265 /w14263 /w15038
+        # The narrowing conversions, as -Wconversion stays off for GCC and Clang.
+        /wd4244 /wd4267
+        # Headers included with <> are someone else's: usdcc's own are included with "".
+        /external:anglebrackets /external:W0)
+    set(_usdcc_warnings_as_errors /WX)
+else()
+    set(USDCC_WARNING_FLAGS
+        -Wall -Wextra -Wshadow -Wnon-virtual-dtor -Woverloaded-virtual -Wimplicit-fallthrough
+        -Wold-style-cast -Wformat=2
+        # -Wextra's, for an aggregate initialized without its last members: usdcc leaves out
+        # members that have a default on purpose (Finding{..., message} without its fixes).
+        -Wno-missing-field-initializers)
+    set(_usdcc_warnings_as_errors -Werror)
+endif()
+if(USDCC_WARNINGS_AS_ERRORS)
+    list(APPEND USDCC_WARNING_FLAGS ${_usdcc_warnings_as_errors})
+endif()
+
+function(_usdcc_warning_targets directory out)
+    set(found "")
+    get_property(targets DIRECTORY "${directory}" PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target IN LISTS targets)
+        get_target_property(type ${target} TYPE)
+        get_target_property(skip ${target} USDCC_NO_WARNINGS)
+        if(type MATCHES "^(STATIC_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY|OBJECT_LIBRARY|EXECUTABLE)$" AND NOT skip)
+            list(APPEND found ${target})
+        endif()
+    endforeach()
+    get_property(subdirectories DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)
+    foreach(subdirectory IN LISTS subdirectories)
+        # Only src/ and tests/: external/ is other people's, and FetchContent's folders are
+        # in the build tree.
+        if(subdirectory MATCHES "^${CMAKE_SOURCE_DIR}/(src|tests)(/|$)")
+            _usdcc_warning_targets("${subdirectory}" more)
+            list(APPEND found ${more})
+        endif()
+    endforeach()
+    set(${out} ${found} PARENT_SCOPE)
+endfunction()
+
+function(usdcc_apply_warnings)
+    _usdcc_warning_targets("${CMAKE_SOURCE_DIR}" targets)
+    foreach(target IN LISTS targets)
+        target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${USDCC_WARNING_FLAGS}>")
+    endforeach()
+endfunction()

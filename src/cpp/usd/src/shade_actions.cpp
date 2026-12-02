@@ -1,4 +1,5 @@
 #include "usdcc/usd/shade_actions.h"
+#include "usdcc/core/utf8_path.h"
 #include "usdcc/usd/mdl_catalog.h"
 
 #include "usdcc/usd/prim_actions.h"
@@ -170,8 +171,6 @@ SdfPath parentOf(const std::vector<SdfPath>& paths) { return paths.empty() ? Sdf
 }  // namespace
 
 namespace {
-// A UTF-8 path, without std::filesystem::u8path, which C++20 deprecates.
-std::filesystem::path utf8Path(const std::string& text) { return std::filesystem::path(std::u8string(text.begin(), text.end())); }
 std::string pathText(const std::filesystem::path& path) {
     const std::u8string text = path.generic_u8string();
     return std::string(text.begin(), text.end());
@@ -204,7 +203,7 @@ std::optional<MdlSource> mdlSourceOf(const SdrShaderNode& definition, const UsdS
         const std::string real = layer ? layer->GetRealPath() : std::string();
         if (!real.empty()) {
             const std::filesystem::path relative =
-                utf8Path(file).lexically_relative(utf8Path(real).parent_path());
+                core::utf8Path(file).lexically_relative(core::utf8Path(real).parent_path());
             if (!relative.empty()) {
                 const std::u8string text = relative.generic_u8string();
                 source.asset = std::string(text.begin(), text.end());
@@ -336,7 +335,7 @@ bool authorInput(UndoManager& undo, const StageRefPtr& stage, const SdfPath& pri
         // An MDL texture's default is beside its module: made a path this layer finds.
         const SdfLayerHandle layer = stage->usdStage()->GetEditTarget().GetLayer();
         const std::string real = layer ? layer->GetRealPath() : std::string();
-        const std::string folder = real.empty() ? std::string() : pathText(utf8Path(real).parent_path());
+        const std::string folder = real.empty() ? std::string() : pathText(core::utf8Path(real).parent_path());
         const VtValue value = mdlAuthoredValue(*definition, property->GetDefaultValueAsSdfType(), folder);
         if (!value.IsEmpty()) attr.Set(value);
         return true;

@@ -7,6 +7,7 @@
 #include "usdcc/core/build_features.h"
 #include "usdcc/core/log.h"
 #include "usdcc/core/settings.h"
+#include "usdcc/core/utf8_path.h"
 #include "usdcc/scripting/app_module.h"
 #include "usdcc/scripting/plugin_manager.h"
 #include "usdcc/scripting/python_runtime.h"
@@ -448,9 +449,9 @@ USDCC_TEST(plugin_folders_setting) {
           "a folder list, used from the next start");
     if (!definition) return;
     CHECK(definition->fixedFolders.size() == 2 &&
-              std::filesystem::path(std::filesystem::u8path(definition->fixedFolders[0].folder)) == PluginManager::userFolder() &&
+              std::filesystem::path(usdcc::core::utf8Path(definition->fixedFolders[0].folder)) == PluginManager::userFolder() &&
               !definition->fixedFolders[0].after &&
-              std::filesystem::path(std::filesystem::u8path(definition->fixedFolders[1].folder)) == PluginManager::shippedFolder() &&
+              std::filesystem::path(usdcc::core::utf8Path(definition->fixedFolders[1].folder)) == PluginManager::shippedFolder() &&
               definition->fixedFolders[1].after,
           "the user's folder before the added ones, the shipped one after, fixed");
 

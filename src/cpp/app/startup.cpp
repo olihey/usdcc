@@ -3,6 +3,7 @@
 #include "usdcc/assets/studio_config.h"
 #include "usdcc/core/file_log_sink.h"
 #include "usdcc/core/settings.h"
+#include "usdcc/core/utf8_path.h"
 #include "usdcc/core/version.h"
 #include "usdcc/scripting/pack_store.h"
 #include "usdcc/scripting/plugin_manager.h"
@@ -228,7 +229,7 @@ void configurePluginUsd(const usdcc::scripting::PluginManager& plugins) {
     std::vector<std::string> usdFolders;
     for (const usdcc::scripting::PluginInfo& plugin : plugins.plugins()) {
         for (const std::string& folder : plugin.manifest.usdFolders) {
-            const std::u8string text = (plugin.manifest.folder / std::filesystem::u8path(folder)).lexically_normal().u8string();
+            const std::u8string text = (plugin.manifest.folder / usdcc::core::utf8Path(folder)).lexically_normal().u8string();
             usdFolders.emplace_back(text.begin(), text.end());
         }
     }

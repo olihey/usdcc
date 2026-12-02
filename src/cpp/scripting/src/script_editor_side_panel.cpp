@@ -970,7 +970,7 @@ void ScriptEditorSidePanel::restoreSession() {
     updateRunButton();
 }
 
-QJsonObject ScriptEditorSidePanel::sessionState() const {
+QJsonObject ScriptEditorSidePanel::sessionTabs() const {
     QJsonObject state;
     if (!m_tabBar) return state;
     const auto fileState = [](const Script* each) {
@@ -1014,7 +1014,7 @@ QStringList ScriptEditorSidePanel::untitledWithText() const {
     return names;
 }
 
-void ScriptEditorSidePanel::restoreSessionState(const QJsonObject& state, QStringList* warnings) {
+void ScriptEditorSidePanel::restoreSessionTabs(const QJsonObject& state, QStringList* warnings) {
     if (!m_tabBar) return;
     const auto warn = [warnings](const QString& text) {
         USDCC_LOG_WARNING("usdcc.scripting", "{}", text.toStdString());

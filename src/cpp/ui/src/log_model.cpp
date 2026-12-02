@@ -313,38 +313,42 @@ LogFilterModel::LogFilterModel(QObject* parent) : QSortFilterProxyModel(parent),
 void LogFilterModel::setLevelShown(LogLevel level, bool shown) {
     const int mask = shown ? (m_levelMask | levelBit(level)) : (m_levelMask & ~levelBit(level));
     if (mask == m_levelMask) return;
+    beginFilterChange();
     m_levelMask = mask;
-    invalidateRowsFilter();
+    endFilterChange(QSortFilterProxyModel::Direction::Rows);
 }
 
 bool LogFilterModel::isLevelShown(LogLevel level) const { return (m_levelMask & levelBit(level)) != 0; }
 
 void LogFilterModel::setSourceHidden(const QString& source, bool hidden) {
     if (hidden == m_hiddenSources.contains(source)) return;
+    beginFilterChange();
     if (hidden) {
         m_hiddenSources.insert(source);
     } else {
         m_hiddenSources.remove(source);
     }
-    invalidateRowsFilter();
+    endFilterChange(QSortFilterProxyModel::Direction::Rows);
 }
 
 bool LogFilterModel::isSourceHidden(const QString& source) const { return m_hiddenSources.contains(source); }
 
 void LogFilterModel::setCategoryHidden(const QString& category, bool hidden) {
     if (hidden == m_hiddenCategories.contains(category)) return;
+    beginFilterChange();
     if (hidden) {
         m_hiddenCategories.insert(category);
     } else {
         m_hiddenCategories.remove(category);
     }
-    invalidateRowsFilter();
+    endFilterChange(QSortFilterProxyModel::Direction::Rows);
 }
 
 void LogFilterModel::setHiddenCategories(const QSet<QString>& categories) {
     if (categories == m_hiddenCategories) return;
+    beginFilterChange();
     m_hiddenCategories = categories;
-    invalidateRowsFilter();
+    endFilterChange(QSortFilterProxyModel::Direction::Rows);
 }
 
 bool LogFilterModel::coversCategory(const QString& node, const QString& category) {
@@ -360,18 +364,21 @@ bool LogFilterModel::isCategoryHidden(const QString& category) const {
 
 void LogFilterModel::showAllCategories() {
     if (m_hiddenCategories.isEmpty() && m_onlyCategory.isEmpty()) return;
+    beginFilterChange();
     m_hiddenCategories.clear();
     m_onlyCategory.clear();
-    invalidateRowsFilter();
+    endFilterChange(QSortFilterProxyModel::Direction::Rows);
 }
 
 void LogFilterModel::setOnlyCategory(const QString& category) {
     if (category == m_onlyCategory) return;
+    beginFilterChange();
     m_onlyCategory = category;
-    invalidateRowsFilter();
+    endFilterChange(QSortFilterProxyModel::Direction::Rows);
 }
 
 void LogFilterModel::setSearch(const QString& text, bool caseSensitive, bool regularExpression) {
+    beginFilterChange();
     m_searchText = text;
     m_caseSensitive = caseSensitive;
     m_regularExpression = regularExpression;
@@ -382,7 +389,7 @@ void LogFilterModel::setSearch(const QString& text, bool caseSensitive, bool reg
                                                            : QRegularExpression::CaseInsensitiveOption);
         m_searchValid = m_searchExpression.isValid();
     }
-    invalidateRowsFilter();
+    endFilterChange(QSortFilterProxyModel::Direction::Rows);
 }
 
 bool LogFilterModel::filterAcceptsRow(int sourceRow, const QModelIndex&) const {

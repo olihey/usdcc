@@ -99,13 +99,13 @@ struct Room::Impl {
     QHash<QString, qint64> mapBytes;
 
     bool listen(QString* error);
-    void accept(QWebSocket* socket);
-    void onMemberData(QWebSocket* socket, const QByteArray& data, bool text);
-    void onMemberDisconnected(QWebSocket* socket);
+    void accept(QWebSocket* memberSocket);
+    void onMemberData(QWebSocket* memberSocket, const QByteArray& data, bool text);
+    void onMemberDisconnected(QWebSocket* memberSocket);
     void onHello(Member* member, const Message& message);
     void onAuth(Member* member, const Message& message);
     void admit(Member* member, Peer::Kind kind);
-    void welcome(Member* member, bool resumed, qint64 lastSeq);
+    void welcome(Member* member, bool resumed, qint64 resumeSeq);
     void sendSnapshots(Member* member);
     void deny(Member* member, const QString& reason);
     void onMemberControl(Member* member, const Message& message);
@@ -122,7 +122,7 @@ struct Room::Impl {
     void rotateRoomKey();
     void rotateGuestKey();
     void setState(StateMap* map, const QString& key, const QJsonValue& value, const Peer& by, Member* sender);
-    void setPeerState(PeerState* state, const Peer& peer, const QJsonValue& value, const Member* sender);
+    void setPeerState(PeerState* peerState, const Peer& peer, const QJsonValue& value, const Member* sender);
     void forgetPeerState(const PeerId& id);
     Member* welcomedMember(const PeerId& id) const;
     QList<Member*> welcomedMembers(bool withAway = false) const;
@@ -157,8 +157,8 @@ struct Room::Impl {
     void onHostFrame(const Message& message);
     // Hands a message for this member to its channel; a sealed one opened first.
     void deliver(Channel* channel, Message message);
-    bool sendPrivate(Channel* channel, const QString& type, const QJsonObject& body, const PeerId& to);
-    void sendToMany(Channel* channel, const QString& type, const QJsonObject& body, const QByteArray& bytes,
+    bool sendPrivate(Channel* channel, const QString& messageType, const QJsonObject& body, const PeerId& to);
+    void sendToMany(Channel* channel, const QString& messageType, const QJsonObject& body, const QByteArray& bytes,
                     const QList<PeerId>& to);
     QSet<QString> openedIds;  // Sealed messages already opened: a host can't replay one
     std::deque<QString> openedOrder;
@@ -167,7 +167,7 @@ struct Room::Impl {
     void joinerTick();
 
     // --- Both ---
-    void send(Channel* channel, const QString& type, const QJsonObject& body, const QByteArray& bytes,
+    void send(Channel* channel, const QString& messageType, const QJsonObject& body, const QByteArray& bytes,
               const PeerId& to);
     void sendState(StateMap* map, const QString& key, const QJsonValue& value);
     void sendPeerState(PeerState* state, const QJsonValue& value);

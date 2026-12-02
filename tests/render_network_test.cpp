@@ -266,7 +266,7 @@ USDCC_TEST(render_network_bundle_and_shared) {
     // A texture beside the stage, used by a shader: the bundle carries it.
     QFile texture(dir.filePath("tex/wood.png"));
     QDir().mkpath(dir.filePath("tex"));
-    texture.open(QIODevice::WriteOnly);
+    CHECK(texture.open(QIODevice::WriteOnly), "the test's file opens");
     texture.write("not really a png");
     texture.close();
     const std::string file = dir.filePath("scene.usda").toStdString();

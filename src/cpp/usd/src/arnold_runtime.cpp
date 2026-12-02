@@ -1,5 +1,6 @@
 #include "usdcc/usd/arnold_runtime.h"
 
+#include "usdcc/core/utf8_path.h"
 #include "usdcc/usd/shader_node_catalog.h"
 
 #include <pxr/base/arch/defines.h>
@@ -82,13 +83,13 @@ std::string usdRootFolder() {
     // path: on Windows, asking for more looks for debug symbols, and fails without.
     void* address = reinterpret_cast<void*>(static_cast<std::string (*)(const std::string&)>(&PXR_NS::ArchGetEnv));
     if (!PXR_NS::ArchGetAddressInfo(address, &library, nullptr, nullptr, nullptr) || library.empty()) return {};
-    return utf8(std::filesystem::path(std::filesystem::u8path(library)).parent_path().parent_path());
+    return utf8(std::filesystem::path(usdcc::core::utf8Path(library)).parent_path().parent_path());
 }
 
 ArnoldStatus enableArnold(const std::string& arnoldFolder, const std::string& usdRoot) {
     ArnoldStatus status;
     if (arnoldFolder.empty()) return status;
-    const std::filesystem::path root = std::filesystem::u8path(usdRoot.empty() ? usdRootFolder() : usdRoot);
+    const std::filesystem::path root = usdcc::core::utf8Path(usdRoot.empty() ? usdRootFolder() : usdRoot);
     const std::filesystem::path plugins = root / "plugin" / "arnold";
     if (!std::filesystem::is_regular_file(plugins / "plugInfo.json")) {
         status.noPlugins = true;
@@ -113,7 +114,7 @@ ArnoldStatus enableArnold(const std::string& arnoldFolder, const std::string& us
 #else
     const char* const coreName = "bin/libai.so";
 #endif
-    std::filesystem::path core = std::filesystem::u8path(arnoldFolder) / std::filesystem::u8path(coreName);
+    std::filesystem::path core = usdcc::core::utf8Path(arnoldFolder) / usdcc::core::utf8Path(coreName);
     // Backslashes on Windows: with a forward slash in the path, LoadLibraryExW
     // doesn't look beside the core for the DLLs it needs, and fails with error 126.
     core.make_preferred();

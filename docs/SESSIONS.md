@@ -456,7 +456,7 @@ Phases 0 and 1 are useful alone. 2 and 3 are independent of each other; 4 and 5 
   - `usdcc_usd_ui`: `session_stages` (a stage's state, and reopening it without loading its payloads)
     and `captureWindowPreview()`.
   - `usdcc_scripting_ui`: `SessionController` (capture, save, load, plugins, Locate, Python's
-    `SessionHost`) and `SessionsDialog`. The Script Editor's `sessionState()`/`restoreSessionState()`.
+    `SessionHost`) and `SessionsDialog`. The Script Editor's `sessionTabs()`/`restoreSessionTabs()`.
   - `main.cpp`: File > Sessions > (its Manage..., Ctrl+Alt+S, opens the dialog), `--open-session`, the Last
     session on close, and the restart.
 - **Differs from the plan**:

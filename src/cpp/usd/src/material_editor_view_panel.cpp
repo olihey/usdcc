@@ -265,7 +265,7 @@ MaterialEditorViewPanel::MaterialEditorViewPanel(StageManager* stageManager, Sta
     connect(m_findField, &QComboBox::currentIndexChanged, this, [this]() { updateFind(true); });
     for (const auto& [keys, backward] : {std::pair{QKeySequence(QKeySequence::FindNext), false}, std::pair{QKeySequence(QKeySequence::FindPrevious), true}}) {
         auto* step = new QShortcut(keys, m_findBar, nullptr, nullptr, Qt::WidgetWithChildrenShortcut);
-        connect(step, &QShortcut::activated, this, [this, backward = backward]() { findNext(backward); });
+        connect(step, &QShortcut::activated, this, [this, isBackward = backward]() { findNext(isBackward); });
     }
     // An edit anywhere may change what's found: once it's settled, without moving the view.
     m_findRefresh = new QTimer(this);
@@ -1039,8 +1039,8 @@ void MaterialEditorViewPanel::populateGraphMenu(QMenu* menu, QPointF scenePositi
                     }
                     continue;
                 }
-                const SdrShaderNodeConstPtr node = SdrRegistry::GetInstance().GetShaderNodeByIdentifier(TfToken(identifier));
-                const QString label = node && !node->GetLabel().IsEmpty() ? QString::fromStdString(node->GetLabel().GetString())
+                const SdrShaderNodeConstPtr shaderNode = SdrRegistry::GetInstance().GetShaderNodeByIdentifier(TfToken(identifier));
+                const QString label = shaderNode && !shaderNode->GetLabel().IsEmpty() ? QString::fromStdString(shaderNode->GetLabel().GetString())
                                                                           : QString::fromStdString(identifier);
                 surfaces->addAction(QStringLiteral("%1: %2").arg(QString::fromStdString(profile.displayName), label), this,
                                     [this, system = profile.shadingSystem, scenePosition]() { addSurface(system, scenePosition); });

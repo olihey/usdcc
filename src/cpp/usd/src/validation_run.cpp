@@ -84,13 +84,13 @@ ValidationRun::ValidationRun(UsdStageRefPtr stage, RunSettings settings, std::ve
         if (rule.registered != rule.name) m_names[rule.registered] = rule.name;
         if (!rule.fixes.empty()) m_fixes[rule.name] = rule.fixes;
     }
-    for (const CheckSettings& settings : m_settings.checks) {
+    for (const CheckSettings& checkSettings : m_settings.checks) {
         std::string error;
-        if (auto check = Check::make(settings, &error)) {
+        if (auto check = Check::make(checkSettings, &error)) {
             m_checks.push_back(std::move(check));
         } else {
-            m_findings.push_back({settings.ruleName(), "RuleFailed", Severity::Error,
-                                  "The check \"" + settings.displayName() + "\" can't run: " + error, {}});
+            m_findings.push_back({checkSettings.ruleName(), "RuleFailed", Severity::Error,
+                                  "The check \"" + checkSettings.displayName() + "\" can't run: " + error, {}});
         }
     }
     if (validators.empty() && m_mainThread.empty() && m_checks.empty()) return;
@@ -162,15 +162,15 @@ void ValidationRun::validate(const Validate& run) {
         }
         finding.name = error.GetName().GetString();
         // usdcc.validation's rules say which fixes a finding has behind its name.
-        if (const size_t mark = finding.name.find('\x1f'); mark != std::string::npos) {
+        if (const size_t separator = finding.name.find('\x1f'); separator != std::string::npos) {
             const auto known = m_fixes.find(finding.rule);
-            for (const std::string& wanted : TfStringSplit(finding.name.substr(mark + 1), ",")) {
+            for (const std::string& wanted : TfStringSplit(finding.name.substr(separator + 1), ",")) {
                 if (known == m_fixes.end()) break;
                 for (const Fix& fix : known->second) {
                     if (fix.name == wanted) finding.fixes.push_back(fix);
                 }
             }
-            finding.name.resize(mark);
+            finding.name.resize(separator);
         }
         if (error.GetValidator()) {
             for (const UsdValidationFixer* fixer : error.GetFixers()) {

@@ -70,7 +70,7 @@ public:
     }
     ~TestRenderPanel() override { closePanel(); }
 
-    ViewPanel* duplicate(QWidget* parent = nullptr) const override {
+    ViewPanel* duplicate(QWidget* /*parent*/ = nullptr) const override {
         return new TestRenderPanel(stageManager(), currentStage(), m_closings);
     }
 
@@ -292,16 +292,16 @@ USDCC_TEST(render_view_panel) {
         CHECK(options, "the options can be pinned beside the panel");
         if (options) {
             QStringList titles, entries;
-            QComboBox* cameras = nullptr;
+            QComboBox* cameraChoice = nullptr;
             QComboBox* resolutions = nullptr;
             for (auto* combo : options->findChildren<QComboBox*>(QStringLiteral("optionsChoice"))) {
                 titles << combo->accessibleName();
-                if (combo->accessibleName() == "Camera") cameras = combo;
+                if (combo->accessibleName() == "Camera") cameraChoice = combo;
                 if (combo->accessibleName() == "Resolution") resolutions = combo;
             }
             for (auto* entry : options->findChildren<QAbstractButton*>(QStringLiteral("optionsEntry"))) entries << entry->text();
-            CHECK(cameras && resolutions, "with Camera and Resolution drop-downs: %s", qPrintable(titles.join(", ")));
-            CHECK(cameras && cameras->findText("Shot") >= 0 && resolutions && resolutions->findText(QString::fromUtf8("1920 × 1080")) >= 0,
+            CHECK(cameraChoice && resolutions, "with Camera and Resolution drop-downs: %s", qPrintable(titles.join(", ")));
+            CHECK(cameraChoice && cameraChoice->findText("Shot") >= 0 && resolutions && resolutions->findText(QString::fromUtf8("1920 × 1080")) >= 0,
                   "holding the choices");
             CHECK(entries.indexOf("Update on Edits") >= 0 && entries.indexOf("Update on Edits") < entries.indexOf("Test Option") &&
                       entries.indexOf("Test Option") < entries.indexOf(QString::fromUtf8("Test Settings…")),

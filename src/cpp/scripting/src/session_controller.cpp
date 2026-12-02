@@ -188,7 +188,7 @@ QJsonObject SessionController::capture(const QString& name, const QImage& previe
         json.insert(QStringLiteral("panels"), panels);
     }
 
-    if (m_context.scriptEditor) json.insert(QStringLiteral("scriptEditor"), m_context.scriptEditor->sessionState());
+    if (m_context.scriptEditor) json.insert(QStringLiteral("scriptEditor"), m_context.scriptEditor->sessionTabs());
 
     if (m_context.python && m_context.python->isAvailable()) {
         const auto data = m_context.python->evaluate("__import__('usdcc.app', fromlist=['app'])._session_save_data()");
@@ -466,7 +466,7 @@ SessionController::LoadResult SessionController::load(QJsonObject session, const
         std::vector<std::string> errors;
         // What opening throws (a file format's or a resolver's code) is a stage that couldn't
         // be opened, as in StageOpener: thrown out of the loader's thread, it would end the app.
-        const auto open = [&usdStage, &errors, &state, &file]() {
+        const auto openStage = [&usdStage, &errors, &state, &file]() {
             try {
                 usdStage = usdcc::usd::session_stages::open(state, &errors);
             } catch (const std::exception& e) {
@@ -479,12 +479,12 @@ SessionController::LoadResult SessionController::load(QJsonObject session, const
             }
         };
         if (showProgress) {
-            runOffThread([&open]() {
+            runOffThread([&openStage]() {
                 usdcc::core::setThreadName("session-loader");
-                open();
+                openStage();
             });
         } else {
-            open();
+            openStage();
         }
         if (!usdStage) {
             m_warnings << tr("Couldn't open %1%2").arg(QDir::toNativeSeparators(file),
@@ -545,7 +545,7 @@ SessionController::LoadResult SessionController::load(QJsonObject session, const
         if (entry.contains(QStringLiteral("state"))) panel->restoreSessionState(entry.value(QStringLiteral("state")).toObject());
     }
     if (m_context.scriptEditor && session.contains(QStringLiteral("scriptEditor"))) {
-        m_context.scriptEditor->restoreSessionState(session.value(QStringLiteral("scriptEditor")).toObject(), &m_warnings);
+        m_context.scriptEditor->restoreSessionTabs(session.value(QStringLiteral("scriptEditor")).toObject(), &m_warnings);
     }
 
     // 9. The current stage, with a panel showing it focused, so it stays current.

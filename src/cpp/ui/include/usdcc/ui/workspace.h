@@ -64,7 +64,7 @@ struct USDCC_UI_API Node {
     int maxWidth = 0;
     int maxHeight = 0;
     // The limit across a split of `orientation`.
-    int maxSize(Qt::Orientation orientation) const { return orientation == Qt::Horizontal ? maxWidth : maxHeight; }
+    int maxSize(Qt::Orientation axis) const { return axis == Qt::Horizontal ? maxWidth : maxHeight; }
     // Whether this node or one below it has a limit.
     bool hasMaxSize() const;
     // How many viewports sit side by side (Horizontal) or stacked (Vertical) in this node:
