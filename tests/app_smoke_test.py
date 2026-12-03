@@ -178,6 +178,30 @@ def check():
 when(stage_is_open, check)
 '''
 
+# The stage named on the command line, edited, closed without saving and opened again: the edit
+# went with it. No Python reference to the stage is kept across the close.
+REOPENED_CLEAN = r'''
+import gc
+
+def edit_and_close():
+    result["file"] = usdcc.usd.current_stage().GetRootLayer().realPath
+    with usdcc.usd.edit("Left Over"):
+        usdcc.usd.current_stage().DefinePrim("/LeftOver", "Cube")
+    usdcc.usd.close_stage(usdcc.usd.current_stage())
+    gc.collect()
+    QtCore.QTimer.singleShot(300, guarded(reopen))
+
+def reopen():
+    result["stages_closed"] = len(usdcc.usd.stages())
+    stage = usdcc.usd.open_stage(result["file"])
+    result["left_over"] = bool(stage.GetPrimAtPath("/LeftOver"))
+    result["dirty"] = stage.GetRootLayer().dirty
+    del stage
+    finish()
+
+when(stage_is_open, edit_and_close)
+'''
+
 # With nothing to restore the app has no stage: it only has to be up.
 STARTED = r'''
 def check():
@@ -314,6 +338,13 @@ class AppSmokeTest(unittest.TestCase):
         self.assertRan(code, said)
         self.assertEqual(said["on_start"], "Last session")
         self.assertEqual(Path(said["file"]).name, "scene.usda")
+
+    def test_the_stage_on_the_command_line_closes_for_good(self):
+        code, said = self.launch(REOPENED_CLEAN, [self.scene])
+        self.assertRan(code, said)
+        self.assertEqual(said["stages_closed"], 0)
+        self.assertFalse(said["left_over"], "opened again, it still has the edit made before it was closed")
+        self.assertFalse(said["dirty"])
 
     def test_a_damaged_last_session_does_not_stop_the_start(self):
         code, said = self.launch(SET_LAST_SESSION, [self.scene])

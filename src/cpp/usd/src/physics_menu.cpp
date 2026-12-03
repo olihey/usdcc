@@ -185,33 +185,43 @@ void PhysicsMenu::rebuild() {
     const StageRefPtr stage = m_stageManager->currentStage();
     const std::vector<SdfPath> selection = stage ? m_stageManager->selectedPaths(stage) : std::vector<SdfPath>{};
     const bool canEdit = stage && m_undo;
+    // The actions hold the stage weakly: the menu is built once before it is first shown, and
+    // a closed stage mustn't stay in memory (with its layers, and edits Close Stage discarded)
+    // until it is shown again. One that has gone since does nothing.
+    const std::weak_ptr<Stage> weakStage = stage;
 
     // Makes a prim and selects it, as one undo step.
-    auto select = [this, stage](const std::function<SdfPath()>& make) {
+    auto select = [this](const StageRefPtr& stage, const std::function<SdfPath()>& make) {
         const UndoManager::SelectionScope keepSelection(*m_undo, stage);
         const SdfPath path = make();
         if (!path.IsEmpty()) m_stageManager->setSelectedPaths(stage, {path});
     };
-    QAction* body = addAction(tr("Make Rigid Body"), this, [this, stage, selection]() {
-        physics_actions::makeRigidBody(*m_undo, stage, selection);
+    QAction* body = addAction(tr("Make Rigid Body"), this, [this, weakStage, selection]() {
+        if (const StageRefPtr stage = weakStage.lock()) physics_actions::makeRigidBody(*m_undo, stage, selection);
     });
     body->setObjectName(QStringLiteral("physicsMakeRigidBody"));
     body->setToolTip(tr("The selection moves under gravity and collides: RigidBodyAPI on it, CollisionAPI on its "
                         "geometry, and a convex hull for its meshes"));
     body->setEnabled(canEdit && !selection.empty());
-    QAction* collider = addAction(tr("Make Static Collider"), this, [this, stage, selection]() {
-        physics_actions::makeStaticCollider(*m_undo, stage, selection);
+    QAction* collider = addAction(tr("Make Static Collider"), this, [this, weakStage, selection]() {
+        if (const StageRefPtr stage = weakStage.lock()) physics_actions::makeStaticCollider(*m_undo, stage, selection);
     });
     collider->setObjectName(QStringLiteral("physicsMakeStaticCollider"));
     collider->setToolTip(tr("The selection stays where it is, and bodies land on it: CollisionAPI on its geometry"));
     collider->setEnabled(canEdit && !selection.empty());
-    QAction* ground = addAction(tr("Add Ground Plane"), this,
-                                [this, stage, select]() { select([&]() { return physics_actions::addGroundPlane(*m_undo, stage); }); });
+    QAction* ground = addAction(tr("Add Ground Plane"), this, [this, weakStage, select]() {
+        if (const StageRefPtr stage = weakStage.lock()) {
+            select(stage, [&]() { return physics_actions::addGroundPlane(*m_undo, stage); });
+        }
+    });
     ground->setObjectName(QStringLiteral("physicsAddGroundPlane"));
     ground->setToolTip(tr("A plane at the up axis' zero that bodies land on"));
     ground->setEnabled(canEdit);
-    QAction* scene = addAction(tr("Add Physics Scene"), this,
-                               [this, stage, select]() { select([&]() { return physics_actions::addPhysicsScene(*m_undo, stage); }); });
+    QAction* scene = addAction(tr("Add Physics Scene"), this, [this, weakStage, select]() {
+        if (const StageRefPtr stage = weakStage.lock()) {
+            select(stage, [&]() { return physics_actions::addPhysicsScene(*m_undo, stage); });
+        }
+    });
     scene->setObjectName(QStringLiteral("physicsAddScene"));
     scene->setToolTip(tr("Gravity for the stage's simulation; without one, it uses Earth's down the up axis"));
     scene->setEnabled(canEdit);

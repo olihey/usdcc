@@ -274,3 +274,22 @@ USDCC_TEST(physics_menu_actions) {
     CHECK(UsdPhysicsScene(usd->GetPrimAtPath(SdfPath("/PhysicsScene"))), "a physics scene");
     CHECK(physics_actions::addPhysicsScene(*undo, stage) == SdfPath("/PhysicsScene1"), "a second one gets a free name");
 }
+
+// The menu is built before it's first shown, with the stage current then. Closed, that stage
+// goes: the menu's actions don't keep it (and its layers) in memory until the menu is shown again.
+USDCC_TEST(physics_menu_lets_a_closed_stage_go) {
+    TestSettings settings;
+    StageManager stages;
+    StageRefPtr stage = stages.createStage();
+    stages.setCurrentStage(stage);
+    auto undo = std::make_shared<UndoManager>();
+    PhysicsMenu menu(&stages, undo, nullptr, nullptr);
+    CHECK(actionNamed(menu, "physicsAddGroundPlane") && actionNamed(menu, "physicsAddGroundPlane")->isEnabled(),
+          "built with the stage");
+    const std::weak_ptr<Stage> weak = stage;
+    stages.closeStage(stage);
+    stage.reset();
+    CHECK(weak.expired(), "closed, the stage is gone");
+    if (QAction* ground = actionNamed(menu, "physicsAddGroundPlane")) ground->trigger();  // does nothing
+    CHECK(stages.stages().empty(), "and the action left it closed");
+}
