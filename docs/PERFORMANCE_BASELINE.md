@@ -33,7 +33,8 @@ all, and one is far worse than §4 says:
 5. **Changing a large selection costs O(changed rows × shown rows) in the Outliner,**
    0.36–0.4 s to clear 100k selected prims.
 
-§5 ranks what to fix, with the file and line each profile points at.
+§5 ranks what to fix, with the file and line each profile points at. Each has an issue:
+#210 to #214 in the order above, and #215 for the smaller ones.
 
 ## 2. Machine, build and method
 
@@ -191,7 +192,7 @@ is in, and to the deepest usdcc frame on its stack. Lines are at commit `a6c768b
 
 Ranked by what a user waits for, times how likely they are to meet it.
 
-### 1. Undo recording of child lists is O(k·n²): new, not in §4
+### 1. Undo recording of child lists is O(k·n²): new, not in §4 (#210)
 
 `delete`, `undo` and `redo` on `instancing`: 34 s, 139 s and 138 s, nearly all of it inside
 the call. Profile: 98% of the delete is in usdcc's own code at `undo_manager.cpp:116`
@@ -213,7 +214,7 @@ the call. Profile: 98% of the delete is in usdcc's own code at `undo_manager.cpp
   sets in `childListInverse` and its lambda. Expected: from O(k·n²) to O(n), from minutes
   to milliseconds.
 
-### 2. Outliner: one removal per parent through `QSortFilterProxyModel`: §4 #1, a part #184 left
+### 2. Outliner: one removal per parent through `QSortFilterProxyModel`: §4 #1, a part #184 left (#211)
 
 `delete` and `redo` on `deep_100k`: 85 s and 54 s, after a call that returns in 0.4 s.
 Profile: 89% under `UsdPrimTreeModel::syncChildren` at `usd_prim_tree_model.cpp:244`
@@ -235,7 +236,7 @@ create_mapping_recursive` 19%, `rowsAboutToBeRemoved` 14%, `source_to_proxy` 13%
   of per-parent removals. Or let the proxy pass through unchanged while no filter is
   set, so it keeps no mapping of its own.
 
-### 3. The selection outline with instances, and its first build: §4 #3
+### 3. The selection outline with instances, and its first build: §4 #3 (#212)
 
 - **Select All on `instancing`, on screen: 970 s** (one run; the second was stopped after
   more than 13 minutes). Profile: 100% under `SelectionOverlay::renderMask`
@@ -262,7 +263,7 @@ create_mapping_recursive` 19%, `rowsAboutToBeRemoved` 14%, `source_to_proxy` 13%
   - Longer term, as §4 #3 says: take the outline from the main render's id buffer, so
     there is no second scene or second copy of the stage in memory.
 
-### 4. Select All reads every attribute for the timeline's keys: new, not in §4
+### 4. Select All reads every attribute for the timeline's keys: new, not in §4 (#213)
 
 Select All on `deep_100k`: 1.3 s offscreen. Profile: 76% under
 `anim::animatedAttributes` (`anim_edit.cpp:171–172`), called from
@@ -275,7 +276,7 @@ prims. On `instancing` it is 55% of the 1.1 s.
   them on a worker with `core::Latest`); and test `ValueMightBeTimeVarying()` or the
   authored-sample count before listing times.
 
-### 5. Outliner selection highlight: one `dataChanged` per ancestor: §4 #1, a remainder
+### 5. Outliner selection highlight: one `dataChanged` per ancestor: §4 #1, a remainder (#214)
 
 On `deep_100k`: "select none after all" 362 ms and "select one prim again" 393 ms,
 offscreen. Profile: 66–77% under `UsdPrimTreeModel::setSelectedPaths`
@@ -289,7 +290,7 @@ On screen, `OutlinerViewPanel::expandAncestors` (`outliner_view_panel.cpp:633`, 
   range, or one for the whole column. Skip `expandAncestors` for very large selections,
   or expand with a single `expandRecursively` on the common ancestors.
 
-### Smaller, already known, measured here
+### Smaller, already known, measured here (#215)
 
 | What | Measured | Profile | §4 |
 |---|---|---|---|
