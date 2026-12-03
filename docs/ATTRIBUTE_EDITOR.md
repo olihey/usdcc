@@ -131,7 +131,13 @@ SdfLayer routes every primitive change through it before applying it, and while 
 session is open it stores each change's inverse: the old field, dictionary-key or
 time-sample value; a delete for a created spec; a full copy of a deleted spec's subtree;
 the reverse move; the opposite child push or pop. Consecutive sets of one field keep only
-the first old value, so a drag stays one entry. Undo replays the inverses newest first
+the first old value, so a drag stays one entry. A run of sets of one child list (Sdf
+sets the parent's whole list once per prim a delete takes out) is one entry too, from the
+list before the first set to the list after the last, until a push or pop of that list, a
+spec created, deleted or moved at or above its parent, or a peer's edit ends the run; it is
+undone with hash sets, in time linear in the list. One entry per set, each comparing whole
+lists, made deleting 5,000 of 10,000 siblings take 35 s and its undo and redo over two
+minutes each (#210). Undo replays the inverses newest first
 in one `SdfChangeBlock`, and the recorder records *their* inverses as the redo list. It
 also takes over the dirty flag of the `SdfSimpleLayerStateDelegate` it replaces. Cost is
 proportional to the change: an edit, a 60-step drag, an undo or a redo on that scene now

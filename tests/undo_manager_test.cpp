@@ -5,22 +5,29 @@
 #include "test_harness.h"
 
 #include "usdcc/tools/scale_tool.h"
+#include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
 
 #include <pxr/base/gf/frustum.h>
+#include <pxr/usd/sdf/changeBlock.h>
 #include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/layerStateDelegate.h>
 #include <pxr/usd/sdf/namespaceEdit.h>
 #include <pxr/usd/sdf/primSpec.h>
+#include <pxr/usd/sdf/schema.h>
 #include <pxr/usd/usd/attribute.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/cube.h>
 #include <pxr/usd/usdGeom/xform.h>
 #include <pxr/usd/usdGeom/xformable.h>
 
+#include <QElapsedTimer>
 #include <QTemporaryDir>
 #include <QUndoStack>
 
+#include <cstdio>
+#include <functional>
 #include <stdexcept>
 
 using namespace PXR_NS;
@@ -317,4 +324,144 @@ USDCC_TEST(undo_keeps_dirty_state) {
         undo.apply(clean, "Set size", [&]() { setSize(clean, 3.0); return true; });
         CHECK(clean->usdStage()->GetRootLayer()->IsDirty(), "a recorded edit marks it dirty");
     }
+}
+
+USDCC_TEST(undo_child_list_runs) {
+    // A run of sets of one child list is recorded as one change (#210) until something
+    // else touches the list or its spec. Each step mixes those in; undo and redo must
+    // still give back the layer exactly.
+    StageManager manager;
+    UndoManager undo;
+    StageRefPtr stage = manager.createStage();
+    const UsdStageRefPtr usd = stage->usdStage();
+    QUndoStack* stack = undo.stack(stage);
+    for (const char* name : {"A", "B", "C", "D", "E", "F"}) {
+        UsdGeomXform::Define(usd, SdfPath("/G").AppendChild(TfToken(name)));
+    }
+    stack->clear();
+
+    auto roundTrip = [&](const char* name, const std::function<void()>& edit) {
+        const std::string before = layerText(stage);
+        CHECK(undo.apply(stage, name, [&]() { edit(); return true; }), "%s: applies", name);
+        const std::string after = layerText(stage);
+        CHECK(after != before, "%s: changed the layer", name);
+        for (int i = 0; i < 2; ++i) {
+            stack->undo();
+            CHECK(layerText(stage) == before, "%s: undo %d restores the layer exactly", name, i + 1);
+            stack->redo();
+            CHECK(layerText(stage) == after, "%s: redo %d reapplies exactly", name, i + 1);
+        }
+    };
+
+    roundTrip("Remove, add, remove", [&]() {
+        usd->RemovePrim(SdfPath("/G/B"));
+        usd->RemovePrim(SdfPath("/G/D"));
+        UsdGeomXform::Define(usd, SdfPath("/G/New"));  // a push: ends the run
+        usd->RemovePrim(SdfPath("/G/A"));
+        usd->RemovePrim(SdfPath("/G/F"));
+    });
+    roundTrip("Remove, then reorder", [&]() {
+        usd->RemovePrim(SdfPath("/G/C"));
+        usd->GetRootLayer()->GetPrimAtPath(SdfPath("/G"))->SetNameChildrenOrder({TfToken("New"), TfToken("E")});
+        usd->RemovePrim(SdfPath("/G/E"));
+    });
+    roundTrip("Remove, then delete and recreate the parent", [&]() {
+        UsdGeomXform::Define(usd, SdfPath("/G/X"));
+        UsdGeomXform::Define(usd, SdfPath("/G/Y"));
+        usd->RemovePrim(SdfPath("/G/X"));
+        usd->RemovePrim(SdfPath("/G"));  // takes the list with it: a later set is a new run
+        UsdGeomXform::Define(usd, SdfPath("/G/P"));
+        UsdGeomXform::Define(usd, SdfPath("/G/Q"));
+        usd->RemovePrim(SdfPath("/G/P"));
+    });
+    stack->setIndex(0);
+    CHECK(layerText(stage).find("\"New\"") == std::string::npos, "undo to the start takes out the added child");
+    CHECK(usd->GetPrimAtPath(SdfPath("/G/B")), "and brings back the removed ones");
+}
+
+USDCC_TEST(undo_child_list_run_ends_at_a_peers_edit) {
+    // A shared stage's peer adds a child in the middle of an edit session, between two
+    // of its sets of the same list. Undoing the session takes out only what it did: the
+    // peer's child stays. Recorded as one run across the peer's edit, the undo would see
+    // that child in the session's own result and take it out too.
+    StageManager manager;
+    UndoManager undo;
+    StageRefPtr stage = manager.createStage();
+    const UsdStageRefPtr usd = stage->usdStage();
+    const SdfLayerHandle layer = usd->GetRootLayer();
+    for (const char* name : {"A", "B", "C"}) UsdGeomXform::Define(usd, SdfPath("/G").AppendChild(TfToken(name)));
+    QUndoStack* stack = undo.stack(stage);
+    stack->clear();
+
+    undo.beginEdit(stage, "Delete");
+    usd->RemovePrim(SdfPath("/G/A"));
+    UndoManager::changeUnrecorded(layer, [&](SdfLayerStateDelegateBase& delegate) {
+        delegate.CreateSpec(SdfPath("/G/Peer"), SdfSpecTypePrim, false);
+        delegate.SetField(SdfPath("/G"), SdfChildrenKeys->PrimChildren,
+                          VtValue(TfTokenVector{TfToken("B"), TfToken("C"), TfToken("Peer")}));
+    });
+    usd->RemovePrim(SdfPath("/G/B"));
+    CHECK(undo.endEdit(stage), "the session changed the stage");
+
+    stack->undo();
+    const TfTokenVector expected{TfToken("A"), TfToken("B"), TfToken("C"), TfToken("Peer")};
+    CHECK(layer->GetFieldAs<TfTokenVector>(SdfPath("/G"), SdfChildrenKeys->PrimChildren) == expected,
+          "undo puts A and B back where they were and keeps the peer's child");
+    stack->redo();
+    const TfTokenVector left{TfToken("C"), TfToken("Peer")};
+    CHECK(layer->GetFieldAs<TfTokenVector>(SdfPath("/G"), SdfChildrenKeys->PrimChildren) == left,
+          "redo takes A and B out again, and only them");
+}
+
+USDCC_TEST(undo_large_delete_is_linear) {
+    // #210: one child list set per removed prim, each recorded and replayed in time
+    // that grew with the list's length. Deleting every other one of 10,000 siblings took
+    // about 35 s, its undo and redo over two minutes each. Each must now be exact and
+    // take seconds at most (milliseconds of usdcc's own; the rest is OpenUSD's).
+    StageManager manager;
+    UndoManager undo;
+    StageRefPtr stage = manager.createStage();
+    const UsdStageRefPtr usd = stage->usdStage();
+    const SdfLayerHandle layer = usd->GetRootLayer();
+    constexpr int kChildren = 10000;
+    std::vector<SdfPath> victims;
+    {
+        const SdfChangeBlock block;
+        const SdfPrimSpecHandle props = SdfCreatePrimInLayer(layer, SdfPath("/World/Props"));
+        for (int i = 0; i < kChildren; ++i) {
+            char name[16];
+            std::snprintf(name, sizeof(name), "prop%05d", i);
+            const SdfPrimSpecHandle prop = SdfPrimSpec::New(props, name, SdfSpecifierDef, "Xform");
+            if (i % 2 == 0) victims.push_back(prop->GetPath());  // from all over the list, not one end
+        }
+    }
+    const auto children = [&]() { return layer->GetPrimAtPath(SdfPath("/World/Props"))->GetNameChildren().size(); };
+    const std::string before = layerText(stage);
+    QUndoStack* stack = undo.stack(stage);
+
+    QElapsedTimer timer;
+    timer.start();
+    CHECK(usdcc::usd::prim_actions::deletePrims(undo, stage, victims).isEmpty(), "deletes");
+    const double deleted = double(timer.restart()) / 1000.0;
+    CHECK(children() == kChildren / 2, "half the children are left (%zu)", children());
+    const std::string after = layerText(stage);
+    CHECK(stack->count() == 1, "one undo step (count=%d)", stack->count());
+
+    timer.restart();
+    stack->undo();
+    const double undone = double(timer.restart()) / 1000.0;
+    CHECK(layerText(stage) == before, "undo restores the layer exactly, children in their order");
+
+    timer.restart();
+    stack->redo();
+    const double redone = double(timer.restart()) / 1000.0;
+    CHECK(layerText(stage) == after, "redo deletes them again exactly");
+
+    std::printf("  delete %.2f s, undo %.2f s, redo %.2f s\n", deleted, undone, redone);
+    // Generous for slow CI machines and sanitizer builds; the old recorder took longer
+    // than this for each of the three.
+    constexpr double kBound = 15.0;
+    CHECK(deleted < kBound, "the delete took %.1f s", deleted);
+    CHECK(undone < kBound, "the undo took %.1f s", undone);
+    CHECK(redone < kBound, "the redo took %.1f s", redone);
 }

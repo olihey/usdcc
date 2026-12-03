@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <map>
 
 using namespace PXR_NS;
@@ -80,10 +81,21 @@ SdfPath requiredParent(const SdfPath& path) {
     return {};
 }
 
+// The list `value` holds, without copying it (a VtValue shares it with the layer);
+// empty if it holds none.
+template <class T>
+const std::vector<T>& listIn(const VtValue& value) {
+    static const std::vector<T> none;
+    return value.IsHolding<std::vector<T>>() ? value.UncheckedGet<std::vector<T>>() : none;
+}
+
 template <class T>
 bool childListHas(const SdfLayerHandle& layer, const SdfPath& parent, const TfToken& field, const T& value) {
-    const std::vector<T> list = layer->GetFieldAs<std::vector<T>>(parent, field);
-    return std::find(list.begin(), list.end(), value) != list.end();
+    const VtValue box = layer->GetField(parent, field);
+    const std::vector<T>& list = listIn<T>(box);
+    // Most often the last: a pop undoing the latest push. Checked first, so that undoing
+    // a run of pushes isn't quadratic in the list's length (#210).
+    return !list.empty() && (list.back() == value || std::find(list.begin(), list.end(), value) != list.end());
 }
 
 // Sdf pops a child list's last entry. A peer may have pushed others after it since,
@@ -91,13 +103,19 @@ bool childListHas(const SdfLayerHandle& layer, const SdfPath& parent, const TfTo
 template <class T>
 void popChild(SdfLayerStateDelegateBase& d, const SdfLayerHandle& layer, const SdfPath& parent, const TfToken& field,
               const T& value) {
-    std::vector<T> list = layer->GetFieldAs<std::vector<T>>(parent, field);
-    if (!list.empty() && list.back() == value) {
-        d.PopChild(parent, field, value);
-        return;
+    {
+        // Let go of the list before popping: while it is shared, Sdf's pop copies it.
+        const VtValue box = layer->GetField(parent, field);
+        const std::vector<T>& list = listIn<T>(box);
+        if (list.empty() || list.back() != value) {
+            std::vector<T> rest;
+            rest.reserve(list.size());
+            std::copy_if(list.begin(), list.end(), std::back_inserter(rest), [&](const T& item) { return item != value; });
+            d.SetField(parent, field, rest.empty() ? VtValue() : VtValue::Take(rest));
+            return;
+        }
     }
-    list.erase(std::remove(list.begin(), list.end(), value), list.end());
-    d.SetField(parent, field, list.empty() ? VtValue() : VtValue(list));
+    d.PopChild(parent, field, value);
 }
 
 bool fits(const SdfLayerHandle& layer, const LayerOp& op) {
