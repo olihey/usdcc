@@ -648,6 +648,9 @@ private:
     struct Init {
         Init() { initJolt(); }
     } m_init;
+    // Here, in the padding after m_init: at the end it made the class larger than its aligned
+    // members allow for, and MSVC on ARM64 warns that it padded it (C4324).
+    JPH::EPhysicsUpdateError m_overflowed = JPH::EPhysicsUpdateError::None;  // reported already
     BroadPhaseLayers m_broadPhase;
     ObjectVsBroadPhase m_objectVsBroadPhase;
     ObjectPairs m_objectPairs;
@@ -660,7 +663,6 @@ private:
     JPH::Ref<OwnerFilter> m_filter;
     std::vector<Joint> m_joints;
     std::vector<PhysicsReport> m_events;
-    JPH::EPhysicsUpdateError m_overflowed = JPH::EPhysicsUpdateError::None;  // reported already
 };
 
 class JoltBackend final : public PhysicsBackend {
