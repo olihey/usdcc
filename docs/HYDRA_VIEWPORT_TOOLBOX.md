@@ -1,9 +1,9 @@
 # Hydra Viewport Toolbox
 
-Status: **research and a draft plan** (2026-12-02; more of HVT's sources read and an
-assessment added on 2026-12-03, §9). Nothing was built or run: every claim about HVT comes
-from its sources and docs, and every claim about fitting usdcc is unproven until phase 0
-(§6).
+Status: **decided on 2026-12-03: route B is the goal** (§9). **Phase 0 runs on macOS**
+(2026-12-03, §6 "Phase 0 results"); Windows and Linux are still to run. The rest is
+research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
+2026-12-03): where it isn't backed by the spike, a claim comes from HVT's sources and docs.
 
 Autodesk's [Hydra Viewport Toolbox](https://github.com/Autodesk/hydra-viewport-toolbox)
 (HVT) is a C++ library of Hydra tasks and viewport plumbing. It could give usdcc's viewport
@@ -166,7 +166,7 @@ with a Storm render index we own, and run an HVT `FramePass` on it.
 - **For other renderers:** the pass is Storm, so the outline still works over Cycles or
   Arnold. SSAO over a path tracer's image makes no sense and is switched off there.
 
-### Route B: HVT instead of the engine (later, only if A holds up)
+### Route B: HVT instead of the engine (decided, §9)
 
 `HydraViewportWindow` drives `hvt::ViewportEngine` and one or more frame passes directly.
 
@@ -214,13 +214,25 @@ Read from `hydra_viewport_window.cpp`, `viewport_overlay_renderer.h` and HVT's
 ### How it is built
 
 - **A git submodule at a pinned commit**, `external/hydra-viewport-toolbox`, as qwindowkit
-  and ufbx are. Its CMake detects when it isn't the top-level project, so
-  `add_subdirectory()` should work.
+  is. Added on 2026-12-03 at `87dde8a` (HVT's `main` of 2026-11-27). `add_subdirectory()`
+  works (the spike uses it), with the cache variables below set first.
 - **Options:** `ENABLE_TESTS=OFF`, `HVT_BUILD_TEST_FRAMEWORK=OFF`,
-  `ENABLE_WARNINGS_AS_ERRORS=OFF`, `HVT_ENABLE_VULKAN=OFF`, and `pxr` found from our
-  `USD_INSTALL`.
-- **Shared or static:** static would avoid one more library to deploy and sign. Whether
-  its shader resources, found beside the library, still load then is to check.
+  `ENABLE_WARNINGS_AS_ERRORS=OFF`, `HVT_ENABLE_VULKAN=OFF`, `OPENUSD_INSTALL_PATH` set to
+  our `USD_INSTALL`, and OpenUSD's install on `CMAKE_PREFIX_PATH` (its `pxrConfig.cmake`
+  looks for TBB there). Without `OPENUSD_INSTALL_PATH`, HVT takes OpenUSD from vcpkg's
+  folder, because our build uses vcpkg's toolchain.
+- **What it writes into our build:** HVT's top-level `CMakeLists.txt` sets
+  `CMAKE_RUNTIME_OUTPUT_DIRECTORY`, `CMAKE_LIBRARY_OUTPUT_DIRECTORY`,
+  `CMAKE_ARCHIVE_OUTPUT_DIRECTORY`, `CMAKE_INSTALL_PREFIX` and `CMAKE_CONFIGURATION_TYPES`
+  as cache variables when they aren't set. They then apply to the whole build: the spike's
+  program landed in HVT's `bin/`. usdcc has to set them before `add_subdirectory()`. It
+  also generates `include/hvt/namespace.h` into its own source folder (ignored by its git).
+- **Shaders:** HVT finds them in a resource folder, by default beside the running program.
+  The app ships a copy of `include/hvt/resources` and calls `hvt::SetResourceDirectory()`
+  before the first task is made: the tasks keep the paths they first get. Without it the
+  outline tasks fail with "Shader file not found".
+- **Shared or static:** static would avoid one more library to deploy and sign. The
+  resource folder is set by the app either way.
 - **Only in `usdcc_usd`'s UI part**, behind one class of ours, so a bump of HVT touches one
   file.
 
@@ -228,11 +240,57 @@ Read from `hydra_viewport_window.cpp`, `viewport_overlay_renderer.h` and HVT's
 
 | Phase | What | Done when |
 |---|---|---|
-| **0. Spike** | Build HVT against our OpenUSD asset on Windows, Linux and macOS, with its how-tos 05, 06 and 21. Then a frame pass in a test, fed a colour and depth texture from a `UsdImagingGLEngine` | The how-tos render on all three, and the test shows SSAO over the engine's image. This decides everything below |
+| **0. Spike** | Aimed at route B (2026-12-03): `tools/hvt_spike`, a program that draws a stage through HVT frame passes into a framebuffer made as the viewport's is, and checks colour, depth, picking, Embree with Storm layered over it, SSAO, FXAA and the outline | The spike passes on all three platforms. **macOS: passes** (below). Windows and Linux: to run |
 | **1. Outline** | `OutlineManager` in place of `SelectionOverlay`, behind a setting until it matches | [VIEWPORT_SELECTION.md](VIEWPORT_SELECTION.md) §8's tests pass with it; an instance's outline is whole |
 | **2. Ambient occlusion and FXAA** | Two display options, with defaults in Settings > Viewport, per-viewport overrides and session keys, as [VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §4 adds options | A frame with and without each, compared in a test |
 | **3. Lead and hover** | A lead colour for the last selected prim; hover reopens decision 6 of VIEWPORT_SELECTION.md | Decided first |
-| **4. Decide on route B** | With phases 1 to 3 in use for a while | A written decision |
+| **4. Decide on route B** | Decided on 2026-12-03: route B (§9). Phase 0 went straight to route B; route A isn't built | Done |
+
+### Phase 0 results (macOS)
+
+Run on 2026-12-03 on Apple silicon, macOS, OpenGL 4.1 Core through Qt, Storm on Metal,
+against our OpenUSD install (NVIDIA's fork at 26.08), with HVT at `87dde8a`. 30 checks, all
+pass; clean under Guard Malloc. How to build and run it is at the top of
+`tools/hvt_spike/CMakeLists.txt`.
+
+**The setup is the viewport's:** a `QOpenGLContext` with the app's format, an RGBA8
+`QOpenGLFramebufferObject` with depth and stencil, cleared before each frame as
+`HydraViewportWindow` clears its own, and the frame pass presenting into it
+(`RenderBufferManager::SetPresentationOutput(HgiTokens->OpenGL, <its GL name>)`). The stage
+is a cube and a sphere made in code.
+
+| What | Result |
+|---|---|
+| **Build** | HVT builds against our OpenUSD with no errors and no compiler warnings, standalone and through `add_subdirectory()` |
+| **Colour and depth into our framebuffer** | Both arrive, through the stock `HdxPresentTask` (Metal to OpenGL here). The depth on the cube's face is its distance to 3 decimals, the background is the far plane. HVT's code calls this path "unused and untested"; it works |
+| **Picking** (`FramePass::Pick()` with a frustum narrowed to one pixel) | The right prim, a hit point within 0.01, nothing on the background |
+| **Embree, presented the same way** | Colour and depth arrive; converges in about 0.7 s |
+| **Storm's wireframe over Embree** (`GetRenderBufferBindingsForNextPass()`) | Embree's image with Storm's lines over it, depth unchanged. The overlays over other renderers that route B is for |
+| **SSAO** | Contact shadows under the cube and the sphere; the background untouched. Its radius is in scene units by default |
+| **FXAA** | Works on Metal, although HVT skips its own FXAA how-to there |
+| **Outline** (`OutlineManager`, the cube selected) | Lines around the cube only. Only with the tasks placed before the present task (below) |
+| **Speed** | Storm's first image after 2 frames, about 80 ms with its start-up |
+
+Found on the way, each with a way around it:
+
+- **A Storm pass never reports itself converged.** `TaskManager::IsConverged()` also asks
+  disabled tasks, and a Storm pass's `colorizeSelectionTask` is never enabled (HVT colours
+  the selection that way for other renderers only), so it never runs and never says it's
+  done. The viewport would redraw forever. Our wrapper asks only the enabled tasks, as the
+  spike's `enabledTasksConverged()` does. The fix upstream is to skip disabled tasks.
+- **`OutlineManager::Install()` without a position appends its tasks after the present
+  task.** The outline is then drawn into a buffer that has already gone to our framebuffer,
+  and nothing shows. HVT's own tests read the buffer directly, so they don't see it. Give
+  `Install()` the present task and `insertBefore`.
+- **The cache variables and the resource folder** under "How it is built" above.
+
+Not covered yet:
+
+- **Windows and Linux**, where Storm is OpenGL in the app's own context (§8 item 4).
+- A `QWindow` on screen rather than a framebuffer alone; a large stage; Cycles, Arnold and
+  MoonRay (Embree stood in); renderer settings and commands; MSAA; shadows.
+- **Not a CI test:** the test platform has no OpenGL (`QT_QPA_PLATFORM=offscreen`), so it
+  runs as a program on a machine with a GPU.
 
 ## 7. What the app could offer
 
@@ -263,14 +321,15 @@ And without a menu entry: several viewports of one stage sharing one population.
 ## 8. Risks and open questions
 
 1. **Does it build against our OpenUSD?** Ours is NVIDIA's fork at 26.08
-   (`deps/usd.json`). HVT pins stock 26.8. Phase 0.
+   (`deps/usd.json`). HVT pins stock 26.8. **macOS: yes**, with no errors and no compiler
+   warnings (§6 "Phase 0 results"). Windows and Linux: to run.
 2. **Do an engine's textures work as a frame pass's inputs?** The binding takes a texture
    handle, a render buffer and a renderer name. Whether a handle alone is enough, and
    whether the engine's colour is before or after its colour correction, is to try.
    Ambient occlusion belongs before the view transform.
 3. **macOS.** Storm is Metal there and the viewport's framebuffer is OpenGL. HVT's present
-   task has to make the same composite the engine does. Narrowed on 2026-12-03: without
-   the fork it is the same task, `HdxPresentTask` (§2). Still to run.
+   task has to make the same composite the engine does. **Answered on 2026-12-03: it
+   does**, colour and depth (§6 "Phase 0 results").
 4. **Two Hgi users in one context group.** HgiGL's garbage lists are static and shared; the
    viewport already works around that for several engines (the comment at
    `hydra_viewport_window.cpp` line 104). A frame pass of ours joins that.
@@ -296,10 +355,31 @@ And without a menu entry: several viewports of one stage sharing one population.
     Choosing the compare function between layers needs the fork (§2).
 11. **No tag for our OpenUSD release** (§2): the pin is a commit on `main`, which follows
     OpenUSD's development branch.
+12. **HVT's defaults assume Autodesk's setup.** Phase 0 found two: a Storm pass that never
+    reports itself converged, and an outline installed after the present task (§6
+    "Phase 0 results"). Both have a way around them in our code. Expect more of the kind:
+    the paths we use are the ones Autodesk's tests use least.
+13. **HVT has a vcpkg submodule of its own** (`externals/vcpkg`). `tools/build.py` and every
+    CI checkout initialise submodules recursively, so with HVT as a submodule they also clone
+    a second vcpkg, which we don't use. To settle before a pull request: fetch HVT another
+    way, or initialise it on its own. Until then, initialise it alone:
+    `git submodule update --init external/hydra-viewport-toolbox`.
 
-## 9. Assessment
+## 9. Assessment and decision
 
-Written on 2026-12-03, from the above. A reading, not a decision.
+**Decision (2026-12-03): route B.** HVT is to drive the viewport in place of
+`UsdImagingGLEngine` (§6).
+
+- **Phase 4 is answered** before phases 1 to 3, not after them.
+- **HVT is taken on as a dependency**, if phase 0 shows it builds and runs against our
+  OpenUSD.
+- **"Without route B" below is not pursued.**
+- **Open: whether route A stays the first step.** §6 drafted it as one, to prove the
+  library before the engine is replaced. With route B decided, what only route A needs
+  (the engine's textures as a frame pass's inputs, §8 item 2) would be written to be
+  removed again.
+
+The assessment the decision was taken on, written on 2026-12-03 from the above:
 
 **HVT is worth its cost only if route B is a goal.**
 
