@@ -243,6 +243,8 @@ add_library(usdcc_usd_ui SHARED
     include/usdcc/usd/apply_schema_ui.h
     include/usdcc/usd/schema_generator.h
     include/usdcc/usd/hydra_viewport_window.h
+    include/usdcc/usd/hvt_resources.h
+    src/hvt_resources.cpp
     include/usdcc/usd/primvar_values_view.h
     include/usdcc/usd/primvar_commands.h
     include/usdcc/usd/primvar_views.h
@@ -455,9 +457,13 @@ usdcc_add_resources(usdcc_usd_ui_resources resources/prim_icons.qrc)
 target_link_libraries(usdcc_usd_ui PUBLIC usdcc_usd usdcc_render usdcc_ui usdcc_tools Qt6::Widgets Qt6::OpenGL PRIVATE Qt6::Svg usdcc_usd_ui_resources)
 # Only the Material Editor sees it, so plugins built against the SDK don't need it.
 target_link_libraries(usdcc_usd_ui PRIVATE QtNodes::QtNodes)
+# Autodesk's Hydra Viewport Toolbox, static and private: the viewport's alone (docs/HYDRA_VIEWPORT_TOOLBOX.md).
+target_link_libraries(usdcc_usd_ui PRIVATE hvt)
 target_compile_definitions(usdcc_usd_ui PRIVATE USDCC_USD_UI_BUILD
     # The Material Editor preview's shapes and HDRIs, for a build that isn't deployed
     # (deployed, they're in resources/preview next to bin/; tools/deploy.py).
-    USDCC_PREVIEW_ASSETS_DIR="${CMAKE_SOURCE_DIR}/resources/preview")
+    USDCC_PREVIEW_ASSETS_DIR="${CMAKE_SOURCE_DIR}/resources/preview"
+    # HVT's shaders, likewise (resources/hvt when deployed; hvt_resources.h).
+    USDCC_HVT_RESOURCES_DIR="${USDCC_HVT_RESOURCES_DIR}")
 usdcc_export_library(usdcc_usd_ui)
 usdcc_precompile_headers(usdcc_usd_ui ui_pch.h)

@@ -5,7 +5,9 @@ Windows and Linux** (2026-12-03, §6 "Phase 0 results"). Its two failures on Win
 Linux are a bug in OpenUSD's Embree, not HVT's, tracked apart in
 [#223](https://github.com/olihey/usdcc/issues/223) (§8 item 14). Extended the same day on
 Windows and Linux with windows on screen, several viewports and a large stage: all pass, and
-HVT keeps up with the engine (§6 "Phase 0, extended"). The rest is
+HVT keeps up with the engine (§6 "Phase 0, extended"). **Phase 1, the engine replaced, is
+mapped** call by call, with its order of work (§6 "Route B: the engine's calls in HVT");
+none of it is written yet. The rest is
 research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
 2026-12-03): where it isn't backed by the spike, a claim comes from HVT's sources and docs.
 
@@ -215,40 +217,136 @@ Read from `hydra_viewport_window.cpp`, `viewport_overlay_renderer.h` and HVT's
   MSAA, and cost a rewrite of working code, the faint pass through geometry and the
   constant pixel widths included.
 
+### Route B: the engine's calls in HVT
+
+Phase 1's map, made on 2026-12-03 from `hydra_viewport_window.cpp`, `selection_overlay.cpp`,
+`viewport_render_params.cpp`, OpenUSD 26.08's `usdImagingGL/engine.h` and HVT's
+`framePass.h`, `basicLayerParams.h`, `viewportEngine.h`, `renderIndexProxy.cpp` and
+`taskCreationHelpers.cpp`. Read, not built: each line is what to write, not what works.
+
+**Who owns what.** Per viewport: a `RenderIndexProxy` (render delegate and render index,
+made by `ViewportEngine::CreateRenderer()`), the scene index chain on it, and one
+`FramePass`. The stage's scene index is ours to make, so it is the natural place for our own
+filters. Anything HVT doesn't wrap goes straight to the render delegate,
+`GetRenderIndex()->GetRenderDelegate()`.
+
+| The viewport calls on the engine | With route B |
+|---|---|
+| `UsdImagingGLEngine(Parameters{rendererPluginId})`, `SetRendererPlugin`, `GetCurrentRendererId` | `CreateRenderer()` with the plugin's name; a switch makes the proxy, scene index and pass anew (the engine does the same inside). We keep the id |
+| `GetRendererPlugins`, `GetRendererDisplayName` | `HdRendererPluginRegistry` directly, as the engine does |
+| `Render(root, params)`, once a stage is populated | `UpdateUSDSceneIndex(stageSceneIndex, time)`, then `FramePass::Render()`. **The population bug goes** (the comment in `setStage()`): `UsdImagingStageSceneIndex::SetStage()` swaps the stage without making the engine anew |
+| `SetRenderBufferSize`, `SetRenderViewport` | `FramePassParams::renderBufferSize` and `viewInfo.framing`. Render scale stays ours |
+| `SetCameraState(view, projection)` | `viewInfo.viewMatrix`, `projectionMatrix`, `cameraPosition` |
+| `SetLightingState(lights, material, ambient)` | `viewInfo.lights`, `material`, `ambient`; HVT's `LightingManager` makes them Sprims as the engine does |
+| `params.drawMode` (the shading modes) | `FramePassParams::collection`'s repr (`refined`, `wire`, `wireOnSurf`, `points`, flat or smooth), as the engine maps them |
+| `params.complexity` | The refine level in a display style scene index of our chain: OpenUSD's `HdsiLegacyDisplayStyleOverrideSceneIndex` (the engine's) or HVT's `DisplayStyleOverrideSceneIndex` |
+| `params.showGuides`, `showProxy`, `showRender` (purposes) | `FramePassParams::renderTags` |
+| `params.cullStyle`, `enableLighting`, `enableSceneMaterials`, `wireframeColor`, `overrideColor` | `FramePassParams::renderParams`, an `HdxRenderTaskParams`: the same fields the engine fills |
+| `params.enableSceneLights` | A light pruning scene index in our chain, as the engine has (`HdsiPrimTypeAndPathPruningSceneIndex`) |
+| `params.clearColor` | `backgroundColor`, `clearBackgroundColor`, `clearBackgroundDepth` (Phase 0) |
+| `params.colorCorrectionMode`, `ocioDisplay`, `ocioView`, `ocioColorSpace` | `FramePassParams::colorspace` for the mode. **HVT leaves OCIO's display, view and colour space empty** and its commit function sets only the mode and the AOV, so we set them on the colour correction task through `TaskManager` and they stay. The present task's colour spaces follow the mode (`taskCreationHelpers.cpp`), which is where the brighter frame of §6 "Phase 0, extended" is to look for |
+| `params.highlight`, `SetSelectionColor`, `SetSelected` | `enableSelection`, `selectionColor`; the selection into the `UsdImagingSelectionSceneIndex` that `CreateUSDSceneIndex()` returns, as the engine does on scene indices |
+| `SetRendererAov(color)`, `GetAovRenderBuffer` | `visualizeAOV` / `renderOutputs`; `FramePass::GetRenderBuffer()` for `checkColorBuffer()` |
+| `TestIntersection(pickParams, …)` | `FramePass::Pick()` with `resolveNearestToCamera`. **Hits come back as render index paths:** we map them to USD paths and instances ourselves, from the hit prim's `HdPrimOriginSchema`, as the engine does inside. About 50 lines, and the one place a mistake picks the wrong prim |
+| `SetRendererSetting`, `GetRendererSetting`, `domeLightCameraVisibility` | The render delegate's `SetRenderSetting` / `GetRenderSetting` |
+| `GetRendererCommandDescriptors`, `InvokeRendererCommand` | The render delegate's `GetCommandDescriptors` / `InvokeCommand` |
+| `Pause`/`Resume`/`Stop`/`RestartRenderer`, `Is…Supported` | The render delegate's, by the same names |
+| `IsConverged` | Our `enabledTasksConverged()` (Phase 0: HVT's never says yes for Storm) |
+| `GetRenderStats` | The render delegate's `GetRenderStats()` |
+
+**What gets simpler.**
+
+- **Color By** (`primvar_color_filter.h`) now reaches the engine's render index through
+  `HdSceneIndexPluginRegistry`'s callback and a thread-local claim. With our own chain it is
+  appended where the chain is made, and the claim goes.
+- **A new stage** no longer makes the engine anew (above), and neither does the shader
+  cache workaround that follows it in the same file, if `SetStage()` empties that cache too
+  (to check).
+- **`SelectionOverlay`'s second engine** becomes a second `FramePass` on the same render
+  index, then `OutlineManager` (phase 3); no second population.
+
+**What stays an engine for now.** `HydraFinalRenderer` (render settings prim, several
+AOVs, framing, no window) works and needs none of route B's gains. It moves last, if at all.
+
+**Order of the work** (route B, phase 1):
+
+1. **HVT in usdcc's build** on all five CI platforms: the submodule question first (§8
+   item 13), the output directory variables, the shaders shipped beside the program, the
+   licence files. No code uses it yet.
+2. **A class of ours over HVT** (`ViewportHydra`, say) with the methods the window uses,
+   so `HydraViewportWindow` changes in one place. Behind an environment variable
+   (`USDCC_VIEWPORT_HVT=1`) while both paths exist.
+3. **Drawing:** stage, time, camera, lights, shading modes, purposes, complexity, culling,
+   background, render scale. Done when the window's image tests pass with it, and a frame of
+   each shading mode matches the engine's.
+4. **Colour:** sRGB and OCIO the same as the engine's; the display-referred check. Done
+   when engine and HVT frames compare within a pixel's rounding.
+5. **Selection and picking**, instances included: VIEWPORT_SELECTION.md's tests.
+6. **Renderers:** switching, settings, commands, pause and resume, stats, convergence; Color
+   By in the chain.
+7. **The engine goes from the viewport**, and the variable with it.
+
 ### How it is built
 
+In usdcc's build since 2026-12-03 (phase 1, step 1); nothing calls it yet but
+`useHvtResources()` and its test.
+
 - **A git submodule at a pinned commit**, `external/hydra-viewport-toolbox`, as qwindowkit
-  is. Added on 2026-12-03 at `87dde8a` (HVT's `main` of 2026-11-27). `add_subdirectory()`
-  works (the spike uses it), with the cache variables below set first.
-- **Options:** `ENABLE_TESTS=OFF`, `HVT_BUILD_TEST_FRAMEWORK=OFF`,
-  `ENABLE_WARNINGS_AS_ERRORS=OFF`, `HVT_ENABLE_VULKAN=OFF`, `OPENUSD_INSTALL_PATH` set to
-  our `USD_INSTALL`, and OpenUSD's install on `CMAKE_PREFIX_PATH` (its `pxrConfig.cmake`
-  looks for TBB there). Without `OPENUSD_INSTALL_PATH`, HVT takes OpenUSD from vcpkg's
-  folder, because our build uses vcpkg's toolchain.
-- **What it writes into our build:** HVT's top-level `CMakeLists.txt` sets
-  `CMAKE_RUNTIME_OUTPUT_DIRECTORY`, `CMAKE_LIBRARY_OUTPUT_DIRECTORY`,
-  `CMAKE_ARCHIVE_OUTPUT_DIRECTORY`, `CMAKE_INSTALL_PREFIX` and `CMAKE_CONFIGURATION_TYPES`
-  as cache variables when they aren't set. They then apply to the whole build: the spike's
-  program landed in HVT's `bin/`. usdcc has to set them before `add_subdirectory()`. It
-  also generates `include/hvt/namespace.h` into its own source folder (ignored by its git).
-- **Shaders:** HVT finds them in a resource folder, by default beside the running program.
-  The app ships a copy of `include/hvt/resources` and calls `hvt::SetResourceDirectory()`
-  before the first task is made: the tasks keep the paths they first get. Without it the
-  outline tasks fail with "Shader file not found".
-- **Shared or static:** static would avoid one more library to deploy and sign. The
-  resource folder is set by the app either way.
-- **Only in `usdcc_usd`'s UI part**, behind one class of ours, so a bump of HVT touches one
-  file.
+  is. Added on 2026-12-03 at `87dde8a` (HVT's `main` of 2026-11-27).
+- **Checked out without recursion** (§8 item 13): HVT's own submodule is a second vcpkg
+  (`externals/vcpkg`) that we don't use, and none of our submodules needs its own. CI's
+  checkouts say `submodules: true`, `tools/build.py` and `tools/wsl.py` run
+  `git submodule update --init`, and the readme and MACOS.md say the same.
+- **Through a directory of ours, `cmake/hvt`**, which `add_subdirectory()`s HVT after
+  OpenUSD is found. HVT's `CMakeLists.txt` is written to be the top-level project: what it
+  finds undefined it defines as a cache variable, which then applies to all of usdcc (the
+  output folders, so every program of ours would land in HVT's `bin/`; `BUILD_SHARED_LIBS`;
+  the build type; the install prefix, forced; and its options with generic names such as
+  `ENABLE_TESTS`). `cmake/hvt` sets them first as normal variables of its own directory,
+  which HVT's `set_if_not_defined()` and `option()` (policy CMP0077) leave alone, so they
+  stay there. Checked: usdcc's cache has none of them.
+- **Its options there:** static (`BUILD_SHARED_LIBS=OFF`: no library of its own to deploy
+  and sign), no tests, test framework, benchmarks, Vulkan or compiler cache of its own,
+  warnings not errors, no Autodesk OpenUSD fork, and `OPENUSD_INSTALL_PATH` at the OpenUSD
+  FindUSD found (without it HVT takes OpenUSD from vcpkg's folder, because our build uses
+  vcpkg's toolchain). It still generates `include/hvt/namespace.h` into its own source
+  folder, which its git ignores.
+- **No precompiled headers for HVT with MSVC.** Every usdcc library on Windows exports all
+  its symbols (`usdcc_export_library()`), and CMake's generated list always has an entry
+  `__`, its reading of the precompiled header's marker symbol (`__@@_PchSym_@00@…`). The
+  linker matches it to the one marker in the library; HVT's own precompiled header brought
+  a second, and `usdcc_usd_ui` failed to link (`LNK2001: unresolved external symbol __`).
+  Elsewhere they stay on. With GCC, HVT's files get `-Wno-deprecated`, for the one
+  OpenUSD header (`tf/hashset.h`) that includes libstdc++'s deprecated `<ext/hash_set>`.
+- **Linked privately into `usdcc_usd_ui`**, where the viewport is: plugins built against
+  the SDK see none of it.
+- **Shaders:** HVT reads them from a resource folder, by default beside the running
+  program, and its tasks keep the paths they first get. `hvtResourceFolder()`
+  (`hvt_resources.h`) finds `resources/hvt` beside `bin/` when deployed, else the
+  submodule's `include/hvt/resources`, as the Material Editor's preview finds its files;
+  `useHvtResources()` hands it to `hvt::SetResourceDirectory()`, before the first task is
+  made. `tools/deploy.py` copies the folder on all three platforms. Without it the outline
+  tasks fail with "Shader file not found".
+- **Licence:** `tools/deploy.py` puts HVT's `LICENSE` in `licenses/HydraViewportToolbox`;
+  `matcap.png`'s own notice goes with the shaders. **Still open:** the GPL configuration's
+  source package (`tools/blender_mesh_package.py`, `blender_linux_source_package.py`)
+  bundles our submodules by name, vcpkg and qwindowkit, and its reviewed baseline checks
+  exactly those two (`tools/blender_distribution.py`). Once HVT is in the build it belongs
+  in that package too, which changes the baseline and needs the renewed review of
+  [GPL_CONFIGURATION_RENEWAL.md](GPL_CONFIGURATION_RENEWAL.md). Not done here.
 
 ### Phases
 
 | Phase | What | Done when |
 |---|---|---|
 | **0. Spike** | Aimed at route B (2026-12-03): `tools/hvt_spike`, a program that draws a stage through HVT frame passes into a framebuffer made as the viewport's is, and checks colour, depth, picking, Embree with Storm layered over it, SSAO, FXAA and the outline | The spike passes on all three platforms. **Done (2026-12-03):** macOS 30 of 30, Windows and Linux 28 of 30, the two failures Embree's (#223) |
-| **1. Outline** | `OutlineManager` in place of `SelectionOverlay`, behind a setting until it matches | [VIEWPORT_SELECTION.md](VIEWPORT_SELECTION.md) §8's tests pass with it; an instance's outline is whole |
-| **2. Ambient occlusion and FXAA** | Two display options, with defaults in Settings > Viewport, per-viewport overrides and session keys, as [VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §4 adds options | A frame with and without each, compared in a test |
-| **3. Lead and hover** | A lead colour for the last selected prim; hover reopens decision 6 of VIEWPORT_SELECTION.md | Decided first |
-| **4. Decide on route B** | Decided on 2026-12-03: route B (§9). Phase 0 went straight to route B; route A isn't built | Done |
+| **1. The engine replaced** | Route B in the viewport: HVT in the build, a class of ours over it, then drawing, colour, picking and renderers, in the order of "Route B: the engine's calls in HVT" above | The viewport's tests pass with HVT and frames match the engine's; then the engine goes from the viewport |
+| **2. Ambient occlusion and FXAA** | Two display options, with defaults in Settings > Viewport, per-viewport overrides and session keys, as [VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §4 adds options. Before the outline: they add, where it replaces (§9) | A frame with and without each, compared in a test |
+| **3. Outline** | `OutlineManager` in place of `SelectionOverlay`, behind a setting until it matches | [VIEWPORT_SELECTION.md](VIEWPORT_SELECTION.md) §8's tests pass with it; an instance's outline is whole |
+| **4. Lead and hover** | A lead colour for the last selected prim; hover reopens decision 6 of VIEWPORT_SELECTION.md | Decided first |
+
+The phases were route A's until 2026-12-03 (outline first, the route decided last). With
+route B decided, the engine is replaced first and route A isn't built.
 
 ### Phase 0 results (macOS)
 
@@ -444,10 +542,10 @@ And without a menu entry: several viewports of one stage sharing one population.
     "Phase 0 results"). Both have a way around them in our code. Expect more of the kind:
     the paths we use are the ones Autodesk's tests use least.
 13. **HVT has a vcpkg submodule of its own** (`externals/vcpkg`). `tools/build.py` and every
-    CI checkout initialise submodules recursively, so with HVT as a submodule they also clone
-    a second vcpkg, which we don't use. To settle before a pull request: fetch HVT another
-    way, or initialise it on its own. Until then, initialise it alone:
-    `git submodule update --init external/hydra-viewport-toolbox`.
+    CI checkout initialised submodules recursively, so with HVT as a submodule they also
+    cloned a second vcpkg, which we don't use. **Settled on 2026-12-03:** no recursion
+    anywhere (§6 "How it is built"); none of our submodules needs its own. A clone made
+    with `--recursive` by habit still works; it only fetches the unused vcpkg too.
 14. **Embree's background depth is 0** in the OpenUSD fork we pin: it ignores the depth
     clear value, so the spike's two Embree checks fail on Windows and Linux (§6). Not HVT's,
     and not part of this work: today's viewport has the same bug (no grid with Embree), and

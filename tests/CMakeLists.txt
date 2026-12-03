@@ -34,6 +34,7 @@ add_executable(usdcc_tests
     shade_actions_test.cpp
     shade_imaging_test.cpp
     shading_preview_test.cpp
+    hvt_resources_test.cpp
     log_bridges_test.cpp
     log_capture_test.cpp
     log_test.cpp

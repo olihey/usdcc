@@ -204,6 +204,10 @@ if(USDCC_LINK_RELEASE_QT)
         endif()
     endforeach()
 endif()
+# Autodesk's Hydra Viewport Toolbox, against the OpenUSD just found: the `hvt` target
+# (docs/HYDRA_VIEWPORT_TOOLBOX.md). Through a directory of ours, which keeps its CMake
+# defaults from applying to usdcc (cmake/hvt/CMakeLists.txt).
+add_subdirectory(cmake/hvt)
 include(UsdccPython)
 if(APPLE AND USDCC_PYTHON_FOUND)
     # A prebuilt OpenUSD links @rpath/libpython (tools/ci/relocate_usd.py): found through

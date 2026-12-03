@@ -54,7 +54,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
+          submodules: true
 
       # See build.yml: an arm64 Python for the tools, which name the asset by it.
       - name: Set up Python for the tools
@@ -211,7 +211,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
+          submodules: true
 
       - name: Name the asset
         id: asset
@@ -336,7 +336,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
+          submodules: true
 
       - name: Name the asset
         id: asset

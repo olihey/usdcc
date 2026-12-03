@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
+          submodules: true
       - name: Build native RTX and tests
         run: |
           if (-not (Test-Path "$env:USDCC_PYSIDE_DIR/PySide6/__init__.py")) { throw 'Set USDCC_PYSIDE_DIR to matching PySide6/shiboken6 packages on the runner' }

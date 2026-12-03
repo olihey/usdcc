@@ -149,7 +149,7 @@ jobs:
         with:
           # A dry run builds the branch it was run on.
           ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', env.TAG) }}
-          submodules: recursive
+          submodules: true
 
       # As build.yml: the Blender mesh backend's eigen3 override makes vcpkg
       # read older port history than the depth-1 submodule clone has.
@@ -443,7 +443,7 @@ jobs:
         with:
           # A dry run builds the branch it was run on.
           ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', env.TAG) }}
-          submodules: recursive
+          submodules: true
 
       # As build.yml: the Blender mesh backend's eigen3 override makes vcpkg
       # read older port history than the depth-1 submodule clone has.
@@ -697,7 +697,7 @@ jobs:
         with:
           # A dry run builds the branch it was run on.
           ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', env.TAG) }}
-          submodules: recursive
+          submodules: true
 
       - name: Fetch vcpkg's full history
         run: git -C external/vcpkg fetch --unshallow --no-tags origin

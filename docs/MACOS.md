@@ -18,7 +18,7 @@ macOS job ([CI.md](CI.md) §9) builds and tests it. The release job hasn't run.
 ```bash
 brew install cmake ninja pkg-config autoconf autoconf-archive automake libtool uv
 uv python install 3.13.12
-git submodule update --init --recursive
+git submodule update --init
 ```
 
 - **Xcode itself**, not only the Command Line Tools. Where `xcode-select` names the latter,
