@@ -113,9 +113,15 @@ void restoreSession(AppContext& ctx) {
             USDCC_LOG_WARNING("usdcc.session", "Couldn't start with the session {}: {}", ctx.startSession.toStdString(),
                               error.toStdString());
         }
+        // The stage named too, after the session. One the session opened already isn't
+        // opened a second time: it's brought forward and made current, as Open as Stage does.
         if (!positional.isEmpty()) {
-            usdcc::assets::allowHostOfUrl(positional.front().toStdString());
-            stageManager.openStage(positional.front().toStdString());
+            if (const usdcc::usd::StageRefPtr open = openStageOfFile(stageManager, positional.front())) {
+                bringStageForward(ctx, open);
+            } else {
+                usdcc::assets::allowHostOfUrl(positional.front().toStdString());
+                stageManager.openStage(positional.front().toStdString());
+            }
         }
     }
     // The Last session, as the window closes and while it's still on screen (§4.5).

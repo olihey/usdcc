@@ -267,32 +267,9 @@ void buildFileMenu(AppContext& ctx) {
             panelTypes.open(QStringLiteral("usda"), stage, window.dockManager(), &window));
     });
 
-    ctx.hooks.install(&usdcc::usd::setOpenStageHandler, [&stageManager, &window, &panelTypes, stageOpener](const QString& path) {
-        const QString wanted = QFileInfo(path).canonicalFilePath();
-#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)  // case-insensitive file systems, by default
-        constexpr Qt::CaseSensitivity kPathCase = Qt::CaseInsensitive;
-#else
-        constexpr Qt::CaseSensitivity kPathCase = Qt::CaseSensitive;
-#endif
-        for (const usdcc::usd::StageRefPtr& stage : stageManager.stages()) {
-            const QString open =
-                QFileInfo(QString::fromStdString(stage->usdStage()->GetRootLayer()->GetRealPath())).canonicalFilePath();
-            if (open.isEmpty() || open.compare(wanted, kPathCase) != 0) continue;
-            usdcc::ui::ViewPanel* shown = nullptr;
-            for (ads::CDockWidget* dockWidget : window.dockManager()->dockWidgetsMap()) {
-                auto* viewportPanel = qobject_cast<usdcc::usd::ViewportViewPanel*>(dockWidget);
-                if (!viewportPanel || viewportPanel->currentStage() != stage) continue;
-                shown = viewportPanel;
-                if (!viewportPanel->isClosed()) break;  // one on screen first
-            }
-            if (shown) {
-                if (shown->isClosed()) shown->toggleView(true);
-                shown->setAsCurrentTab();
-            } else {
-                shown = panelTypes.open(QStringLiteral("viewport"), stage, window.dockManager(), &window);
-            }
-            if (shown) window.dockManager()->setDockWidgetFocused(shown);
-            stageManager.setCurrentStage(stage);
+    ctx.hooks.install(&usdcc::usd::setOpenStageHandler, [&ctx, stageOpener](const QString& path) {
+        if (const usdcc::usd::StageRefPtr open = openStageOfFile(*ctx.stageManager, path)) {
+            bringStageForward(ctx, open);
             return;
         }
         stageOpener->open(path);
