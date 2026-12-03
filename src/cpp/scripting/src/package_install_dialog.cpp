@@ -1,6 +1,7 @@
 #include "usdcc/scripting/package_install_dialog.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/toast.h"
 #include "usdcc/scripting/plugin_manager.h"
 #include "usdcc/scripting/python_runtime.h"
@@ -21,7 +22,7 @@
 namespace usdcc::scripting {
 
 namespace {
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 void toast(usdcc::core::LogLevel level, usdcc::core::ToastKind kind, const QString& title, const QString& message) {
     usdcc::core::LogRecord record;

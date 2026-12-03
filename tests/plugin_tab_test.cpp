@@ -5,6 +5,7 @@
 #include "trash_temp_dir.h"
 
 #include "usdcc/scripting/app_module.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/scripting/code_editor.h"
 #include "usdcc/scripting/plugin_manager.h"
 #include "usdcc/scripting/python_runtime.h"
@@ -34,7 +35,7 @@ using usdcc::test::pythonTestApp;
 
 namespace {
 void write(const QString& path, const QString& text) {
-    std::filesystem::path file(path.toStdU16String());
+    std::filesystem::path file = usdcc::core::toPath(path);
     std::filesystem::create_directories(file.parent_path());
     std::ofstream(file, std::ios::binary) << text.toStdString();
 }
@@ -77,7 +78,7 @@ struct Fixture {
         write(folder + "/python/usdcc_tab_plugin/__pycache__/x.cpython-312.pyc", "compiled");
         write(folder + "/python/usdcc_tab_plugin/stale.pyc", "compiled");
         write(folder + "/notes.txt", "some notes\n");
-        std::ofstream(std::filesystem::path(folder.toStdU16String()) / "blob.bin", std::ios::binary) << std::string("a\0b", 3);
+        std::ofstream(usdcc::core::toPath(folder) / "blob.bin", std::ios::binary) << std::string("a\0b", 3);
     }
     QString settings() const { return temp.filePath(QStringLiteral("settings.ini")); }
 };
@@ -173,8 +174,8 @@ USDCC_TEST(plugin_tab_reload_saves_first) {
     Fixture fixture;
     auto& app = pythonTestApp();
     PluginManager::Options options;
-    options.folders = {std::filesystem::path(fixture.temp.filePath("plugins").toStdU16String())};
-    options.crashMarker = std::filesystem::path(fixture.temp.filePath("marker.txt").toStdU16String());
+    options.folders = {usdcc::core::toPath(fixture.temp.filePath("plugins"))};
+    options.crashMarker = usdcc::core::toPath(fixture.temp.filePath("marker.txt"));
     PluginManager manager(options);
     manager.scan();
     manager.activate(app.python);
@@ -229,7 +230,7 @@ USDCC_TEST(plugin_tab_session) {
         panel.newScript();
         CHECK(panel.currentPluginId().isEmpty(), "other tabs carry on");
     }
-    std::filesystem::remove_all(std::filesystem::path(fixture.folder.toStdU16String()));
+    std::filesystem::remove_all(usdcc::core::toPath(fixture.folder));
     {
         ScriptEditorSidePanel panel(app.python, app.runner, nullptr, fixture.settings());
         bool any = false;
@@ -312,7 +313,7 @@ USDCC_TEST(plugin_tab_files_change_on_disk) {
 USDCC_TEST(plugin_new_from_template) {
     QTemporaryDir temp;
     auto& app = pythonTestApp();
-    const std::filesystem::path parent(temp.path().toStdU16String());
+    const std::filesystem::path parent = usdcc::core::toPath(temp.path());
     PluginManager::Options options;
     options.folders = {parent};
     options.crashMarker = parent / "marker.txt";

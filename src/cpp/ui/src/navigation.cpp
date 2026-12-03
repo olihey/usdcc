@@ -1,5 +1,6 @@
 #include "usdcc/ui/navigation.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/app_settings.h"
 
 #include <QContextMenuEvent>
@@ -144,7 +145,7 @@ std::string refusesBinding(const SettingValue& value) {
     return parsed ? navigationBindingProblem(*parsed) : std::string();
 }
 
-QString tr(const char* text) { return QCoreApplication::translate("usdcc::ui::Navigation", text); }
+USDCC_DECLARE_TR_FUNCTION("usdcc::ui::Navigation")
 
 }  // namespace
 

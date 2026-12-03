@@ -1,6 +1,7 @@
 #include "usdcc/ui/peers_controller.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/core/version.h"
 #include "usdcc/peers/channel.h"
@@ -1877,16 +1878,6 @@ void PeersController::setJoinsAtStart(Room* room, bool on) {
 
 namespace {
 
-QString sizeText(qint64 bytes) {
-    if (bytes < 1024 * 1024) {
-        return PeersController::tr("%1 KB").arg(std::max<qint64>(1, (bytes + 1023) / 1024));
-    }
-    if (bytes < qint64(1024) * 1024 * 1024) {
-        return PeersController::tr("%1 MB").arg(double(bytes) / (1024.0 * 1024.0), 0, 'f', 1);
-    }
-    return PeersController::tr("%1 GB").arg(double(bytes) / (1024.0 * 1024.0 * 1024.0), 0, 'f', 2);
-}
-
 QString outboxRoot() {
     return usdcc::ui::userDataFolder() + QStringLiteral("/peers/outbox");
 }
@@ -2057,7 +2048,7 @@ void PeersController::onItem(Room* room, const Message& message) {
     core::ToastRequest toast = core::ToastRequest::sticky();
     toast.title = tr("%1 sent you %2").arg(from.name, item.title).toStdString();
     toast.body = (item.bundleHash.isEmpty() ? room->name()
-                                            : tr("%1 · %2").arg(sizeText(item.bytes), room->name()))
+                                            : tr("%1 · %2").arg(usdcc::core::byteSizeText(item.bytes), room->name()))
                      .toStdString();
     const QString id = item.id;
     m_itemToasts.insert(id, m_window->toasts()->show(toast, {{receiver->action, [this, id] { acceptItem(id); }},

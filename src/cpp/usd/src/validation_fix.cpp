@@ -1,6 +1,7 @@
 #include "usdcc/usd/validation_fix.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/undo_manager.h"
@@ -31,8 +32,8 @@ PXR_NAMESPACE_USING_DIRECTIVE
 namespace usdcc::usd::validation {
 
 namespace {
-QString tr(const char* text) { return QCoreApplication::translate("usdcc::usd::validation", text); }
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+USDCC_DECLARE_TR_FUNCTION("usdcc::usd::validation")
+using usdcc::core::qs;
 
 // Keeps a layer from being saved while it lives.
 class NoSaving {

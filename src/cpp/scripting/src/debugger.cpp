@@ -6,6 +6,7 @@
 #include "usdcc/scripting/debugger.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/scripting/python_runtime.h"
 #include "usdcc/ui/settings.h"
 
@@ -28,7 +29,7 @@ std::filesystem::path folder() {
                                      QStringLiteral(USDCC_DEBUGPY_DIR)
 #endif
          }) {
-        if (QFileInfo::exists(candidate + QStringLiteral("/debugpy/__init__.py"))) return std::filesystem::path(candidate.toStdU16String());
+        if (QFileInfo::exists(candidate + QStringLiteral("/debugpy/__init__.py"))) return usdcc::core::toPath(candidate);
     }
     return {};
 }

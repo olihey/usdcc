@@ -1,5 +1,6 @@
 #include "usdcc/usd/add_shade_input_dialog.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/usd/properties/property_editor.h"
 #include "usdcc/usd/value_type_info.h"
@@ -32,7 +33,7 @@ namespace usdcc::usd {
 using namespace PXR_NS;
 
 namespace {
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 // "inputs:x" typed whole is taken as "x".
 std::string baseName(const QString& text) {

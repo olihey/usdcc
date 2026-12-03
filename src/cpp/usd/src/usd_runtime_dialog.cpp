@@ -1,6 +1,7 @@
 #include "usdcc/usd/usd_runtime_dialog.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings_dialog.h"
 
@@ -23,7 +24,7 @@ namespace usdcc::usd {
 
 namespace {
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 QString treeName(const QString& name) { return QStringLiteral("usdRuntime_") + name; }
 

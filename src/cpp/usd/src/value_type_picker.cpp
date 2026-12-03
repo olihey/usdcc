@@ -1,5 +1,6 @@
 #include "usdcc/usd/value_type_picker.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/usd/value_type_info.h"
 
 #include <pxr/usd/sdf/schema.h>
@@ -17,7 +18,7 @@ namespace usdcc::usd {
 using namespace PXR_NS;
 
 namespace {
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 constexpr auto kRelationship = "relationship";
 const QString kArraySuffix = QStringLiteral("[]");

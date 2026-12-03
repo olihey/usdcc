@@ -15,6 +15,7 @@
 
 #include "usdcc/scripting/app_module.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/core/build_features.h"
 #include "usdcc/core/version.h"
@@ -489,7 +490,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
     m.def("debug_info", []() {
         const PythonRuntime* python = PythonRuntime::instance();
         if (!python) throw std::runtime_error("Python isn't available");
-        const auto text = [](const std::filesystem::path& path) { return QString::fromStdU16String(path.generic_u16string()).toStdString(); };
+        const auto text = [](const std::filesystem::path& path) { return usdcc::core::toQString(path).toStdString(); };
         return std::make_tuple(text(debugger::folder()), text(python->executable()),
                                usdcc::core::Settings::instance().get<int>(kDebugPortKey, 5678));
     });

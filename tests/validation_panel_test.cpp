@@ -4,6 +4,7 @@
 #include "test_harness.h"
 
 #include "usdcc/ui/scale_controller.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
 #include "usdcc/usd/validation_profile_dialog.h"
@@ -92,7 +93,7 @@ USDCC_TEST(validation_panel) {
     if (!stage) return;
 
     auto& library = ProfileLibrary::instance();
-    const std::filesystem::path profiles(settings.filePath(QStringLiteral("profiles")).toStdU16String());
+    const std::filesystem::path profiles = usdcc::core::toPath(settings.filePath(QStringLiteral("profiles")));
     library.setFolders(profiles, {});
     auto undo = std::make_shared<usdcc::usd::UndoManager>();
     undo->stack(stage);
@@ -354,7 +355,7 @@ USDCC_TEST(validation_panel_ends_early) {
     CHECK(stage, "the stage opens");
     if (!stage) return;
     auto& library = ProfileLibrary::instance();
-    library.setFolders(std::filesystem::path(settings.filePath(QStringLiteral("profiles")).toStdU16String()), {});
+    library.setFolders(usdcc::core::toPath(settings.filePath(QStringLiteral("profiles"))), {});
     auto panel = std::make_unique<ValidationViewPanel>(&stages, stage);
     library.setCurrent("Everything");
     QApplication::processEvents();

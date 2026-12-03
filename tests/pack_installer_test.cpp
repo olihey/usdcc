@@ -7,6 +7,7 @@
 #include "pack_installer.h"
 
 #include "usdcc/scripting/pack_store.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/scripting/python_runtime.h"
 
 #include <QCoreApplication>
@@ -68,7 +69,7 @@ struct Feed {
         entry.version = QStringLiteral("1.0");
         entry.file = QString::fromStdString(pack + ".zip");
         entry.content = QStringLiteral("content-of-") + entry.name;
-        QFile packed(QString::fromStdU16String(file.u16string()));
+        QFile packed(usdcc::core::toQString(file));
         if (packed.open(QIODevice::ReadOnly)) {
             const QByteArray bytes = packed.readAll();
             entry.size = bytes.size();
@@ -82,7 +83,7 @@ struct Feed {
         return archive(pack, "{'" + pack + "/usdcc-plugin.json': '{}', '" + pack + "/plugin/usd/plugInfo.json': '{}', '" + pack +
                                  "/bin/data.txt': 'data'}");
     }
-    QUrl url() const { return QUrl::fromLocalFile(QString::fromStdU16String((top / "feed").u16string()) + QLatin1Char('/')); }
+    QUrl url() const { return QUrl::fromLocalFile(usdcc::core::toQString(top / "feed") + QLatin1Char('/')); }
     std::filesystem::path installed(const std::string& pack, const std::string& version = kVersion) const {
         return PackStore(store()).folder(version) / pack;
     }
@@ -206,7 +207,7 @@ USDCC_TEST(pack_install_refuses_a_bad_archive) {
         std::ofstream file(feed.top / "feed" / "garbage.zip", std::ios::binary | std::ios::trunc);
         file << "this is no archive";
     }
-    QFile written(QString::fromStdU16String((feed.top / "feed" / "garbage.zip").u16string()));
+    QFile written(usdcc::core::toQString(feed.top / "feed" / "garbage.zip"));
     CHECK(written.open(QIODevice::ReadOnly), "the test's file opens");
     const QByteArray bytes = written.readAll();
     notAnArchive.size = bytes.size();

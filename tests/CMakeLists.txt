@@ -38,6 +38,7 @@ add_executable(usdcc_tests
     log_capture_test.cpp
     log_test.cpp
     signal_test.cpp
+    qt_text_test.cpp
     worker_test.cpp
     exception_nets_test.cpp
     move_tool_test.cpp

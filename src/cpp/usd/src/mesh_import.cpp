@@ -1,5 +1,6 @@
 #include "usdcc/usd/mesh_import.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/settings.h"
 
 #include <pxr/base/gf/rotation.h>
@@ -49,8 +50,8 @@ using PXR_NS::TfStringStartsWith;
 using PXR_NS::TfStringToUpper;
 
 namespace {
-QString tr(const char* text) { return QCoreApplication::translate("usdcc::usd::mesh_import", text); }
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+USDCC_DECLARE_TR_FUNCTION("usdcc::usd::mesh_import")
+using usdcc::core::qs;
 
 std::string lower(std::string text) {
     std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return char(std::tolower(c)); });

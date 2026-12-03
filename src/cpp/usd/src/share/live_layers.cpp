@@ -1,4 +1,5 @@
 #include "usdcc/usd/share/live_layers.h"
+#include "usdcc/core/qt_text.h"
 
 #include <pxr/usd/sdf/primSpec.h>
 #include <pxr/usd/usd/prim.h>
@@ -25,7 +26,7 @@ std::vector<SdfLayerHandle>& sharedEdits() {
     return layers;
 }
 
-QString tr(const char* text) { return QCoreApplication::translate("usdcc::usd::share", text); }
+USDCC_DECLARE_TR_FUNCTION("usdcc::usd::share")
 
 }  // namespace
 

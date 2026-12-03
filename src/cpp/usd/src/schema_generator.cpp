@@ -1,6 +1,7 @@
 #include "usdcc/usd/schema_generator.h"
 
 #include "usdcc/assets/paths.h"
+#include "usdcc/core/qt_text.h"
 
 #include <QDir>
 #include <QFile>
@@ -19,8 +20,8 @@ namespace usdcc::usd {
 
 namespace {
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
-QString qs(const std::filesystem::path& path) { return qs(usdcc::assets::toUtf8(path)); }
+using usdcc::core::qs;
+using usdcc::core::toQString;
 
 struct ProcessResult {
     bool started = false;
@@ -35,18 +36,18 @@ QProcessEnvironment environmentFor(const SchemaPython& python, const std::vector
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     QStringList pythonPath;
     for (const std::filesystem::path& path : python.paths) {
-        pythonPath << QDir::toNativeSeparators(qs(path));
+        pythonPath << QDir::toNativeSeparators(toQString(path));
         // usdGenSchema imports jinja2 as a top-level package; usdcc ships it in _vendor.
         const std::filesystem::path vendor = path / "usdcc" / "_vendor";
         std::error_code error;
-        if (std::filesystem::is_directory(vendor / "jinja2", error)) pythonPath << QDir::toNativeSeparators(qs(vendor));
+        if (std::filesystem::is_directory(vendor / "jinja2", error)) pythonPath << QDir::toNativeSeparators(toQString(vendor));
     }
     environment.insert(QStringLiteral("PYTHONPATH"), pythonPath.join(QDir::listSeparator()));
     environment.insert(QStringLiteral("PYTHONNOUSERSITE"), QStringLiteral("1"));
     environment.insert(QStringLiteral("PYTHONIOENCODING"), QStringLiteral("utf-8"));
     environment.remove(QStringLiteral("PYTHONHOME"));
     QStringList path;
-    for (const std::filesystem::path& folder : python.dllFolders) path << QDir::toNativeSeparators(qs(folder));
+    for (const std::filesystem::path& folder : python.dllFolders) path << QDir::toNativeSeparators(toQString(folder));
     if (const QString existing = environment.value(QStringLiteral("PATH")); !existing.isEmpty()) path << existing;
     environment.insert(QStringLiteral("PATH"), path.join(QDir::listSeparator()));
     QStringList plugins;
@@ -66,7 +67,7 @@ ProcessResult run(const SchemaPython& python, const QStringList& arguments, cons
                   const QProcessEnvironment& environment, int timeoutMs) {
     ProcessResult result;
     QProcess process;
-    process.setProgram(qs(python.executable));
+    process.setProgram(toQString(python.executable));
     process.setArguments(arguments);
     process.setWorkingDirectory(workingDirectory);
     process.setProcessEnvironment(environment);

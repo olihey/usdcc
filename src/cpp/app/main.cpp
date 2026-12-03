@@ -69,6 +69,7 @@
 #include "usdcc/core/file_log_sink.h"
 #include "usdcc/core/log.h"
 #include "usdcc/core/native_stream_capture.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/terminate_log.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/core/version.h"
@@ -1316,7 +1317,7 @@ int main(int argc, char** argv) {
         const QString path = QFileDialog::getOpenFileName(&window, QObject::tr("Run Python File"), QString(),
                                                             QObject::tr("Python Files (*.py)"));
         if (!path.isEmpty()) {
-            scriptRunner.runFile(std::filesystem::path(path.toStdU16String()));
+            scriptRunner.runFile(usdcc::core::toPath(path));
         }
     });
 
@@ -1714,7 +1715,7 @@ int main(int argc, char** argv) {
             schemaHooks.python.paths = python.settings().paths;
         }
         // A deploy's OpenUSD libraries are beside the executable.
-        schemaHooks.python.dllFolders = {std::filesystem::path(QCoreApplication::applicationDirPath().toStdU16String())};
+        schemaHooks.python.dllFolders = {usdcc::core::toPath(QCoreApplication::applicationDirPath())};
         schemaHooks.restart = [&window, &restartRequested, &restartArguments]() {
             restartRequested = true;
             restartArguments = {QStringLiteral("--open-session"), QLatin1String(usdcc::ui::session::kLastSessionName)};
@@ -1803,7 +1804,7 @@ int main(int argc, char** argv) {
         QList<usdcc::ui::WorkspaceLibrary::Folder> folders;
         for (const usdcc::scripting::PluginInfo& plugin : plugins.plugins()) {
             if (plugin.state != usdcc::scripting::PluginState::Active) continue;
-            const QString folder = QDir(QString::fromStdU16String(plugin.manifest.folder.u16string()))
+            const QString folder = QDir(usdcc::core::toQString(plugin.manifest.folder))
                                        .absoluteFilePath(QStringLiteral("workspaces"));
             if (QFileInfo(folder).isDir()) folders.append({folder, QString::fromStdString(plugin.manifest.name)});
         }
@@ -1968,13 +1969,13 @@ int main(int argc, char** argv) {
                 if (file.empty()) {
                     QMessageBox::warning(parent, QObject::tr("New Rule"), error);
                 } else {
-                    edit(QString::fromStdU16String(file.generic_u16string()));
+                    edit(usdcc::core::toQString(file));
                 }
             };
         }
         hooks.openFolder = []() {
             QDesktopServices::openUrl(QUrl::fromLocalFile(
-                QString::fromStdU16String(usdcc::scripting::ValidationRuleFiles::userFolder().generic_u16string())));
+                usdcc::core::toQString(usdcc::scripting::ValidationRuleFiles::userFolder())));
         };
         usdcc::usd::ValidationViewPanel::setHooks(std::move(hooks));
     }
@@ -2008,7 +2009,7 @@ int main(int argc, char** argv) {
                 USDCC_LOG_ERROR("usdcc.python", "Can't run {}: {}", script.toStdString(), python.unavailableReason());
                 continue;
             }
-            scriptRunner.runFile(std::filesystem::path(script.toStdU16String()));
+            scriptRunner.runFile(usdcc::core::toPath(script));
         }
     }, Qt::SingleShotConnection);
 

@@ -1,5 +1,6 @@
 #include "usdcc/usd/dope_sheet_view_panel.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/usd/properties/property_style.h"
 #include "usdcc/usd/stage_manager.h"
@@ -59,7 +60,7 @@ void readKeys(DopeSheetViewPanel::Row& row) {
     row.keys.erase(std::unique(row.keys.begin(), row.keys.end(), sameTime), row.keys.end());
 }
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 }  // namespace
 
 // ---- DopeSheetView --------------------------------------------------------------------------

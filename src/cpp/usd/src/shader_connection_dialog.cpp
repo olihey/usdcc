@@ -1,5 +1,6 @@
 #include "usdcc/usd/shader_connection_dialog.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/usd/prim_icons.h"
 #include "usdcc/usd/shade_connections.h"
@@ -21,7 +22,7 @@ namespace usdcc::usd {
 namespace {
 constexpr int kPathRole = Qt::UserRole;
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 QString typeText(const PXR_NS::SdfValueTypeName& type) { return qs(type.GetAsToken().GetString()); }
 QString typeText(const PXR_NS::UsdAttribute& attribute) { return typeText(attribute.GetTypeName()); }

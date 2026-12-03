@@ -1,4 +1,5 @@
 #include "usdcc/usd/usda_completion.h"
+#include "usdcc/core/qt_text.h"
 
 #include <pxr/base/tf/type.h>
 #include <pxr/base/vt/array.h>
@@ -24,7 +25,7 @@ namespace {
 
 // ---- What USD knows, read once ------------------------------------------------------------
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 struct Registry {
     std::vector<CompletionItem> primTypes;   // concrete typed schemas

@@ -5,6 +5,7 @@
 #include "test_harness.h"
 
 #include "usdcc/scripting/app_module.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/scripting/editor_link.h"
 #include "usdcc/scripting/plugin_manager.h"
 #include "usdcc/scripting/python_runtime.h"
@@ -120,8 +121,8 @@ struct Bench {
         QStandardPaths::setTestModeEnabled(true);
         QFile::remove(usdcc::ui::userConfigFolder() + "/usdcc.ini");
         PluginManager::Options options;
-        options.folders = {std::filesystem::path(folder.path().toStdU16String())};
-        options.crashMarker = std::filesystem::path(folder.filePath("marker.txt").toStdU16String());
+        options.folders = {usdcc::core::toPath(folder.path())};
+        options.crashMarker = usdcc::core::toPath(folder.filePath("marker.txt"));
         return options;
     }
     explicit Bench(const std::function<void(const Bench&)>& prepare = {})

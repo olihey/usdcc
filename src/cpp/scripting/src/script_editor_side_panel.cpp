@@ -2,6 +2,7 @@
 #include "usdcc/ui/theme.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/scripting/code_editor.h"
 #include "usdcc/scripting/plugin_type_icon.h"
 #include "usdcc/scripting/python_highlighter.h"
@@ -104,7 +105,7 @@ QColor outputColor(int color) {
 // A line's OutputColor, in its format: what a theme change recolours it by.
 constexpr int kOutputColorProperty = QTextFormat::UserProperty + 1;
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 // Re-applies the style sheet after a dynamic property it selects on changed.
 void repolish(QWidget* widget) {
@@ -1207,7 +1208,7 @@ QString ScriptEditorSidePanel::ruffProgram() const {
 #endif
     QString program = QStandardPaths::findExecutable(QStringLiteral("ruff"));
     if (program.isEmpty() && m_runtime.isAvailable()) {
-        const QString scripts = QString::fromStdU16String((m_runtime.settings().home / USDCC_PYTHON_SCRIPTS_DIR).u16string());
+        const QString scripts = usdcc::core::toQString(m_runtime.settings().home / USDCC_PYTHON_SCRIPTS_DIR);
         program = QStandardPaths::findExecutable(QStringLiteral("ruff"), {scripts});
     }
     return program;
@@ -1344,7 +1345,7 @@ void ScriptEditorSidePanel::populateMenu(QMenu* menu) {
     debug->setToolTip(tr("Until usdcc quits, VS Code's debugger, or any process on this machine, can attach to the Python in it"));
     menu->addSeparator();
     menu->addAction(tr("Open Startup Scripts Folder"), this, []() {
-        const QString folder = QString::fromStdU16String((userScriptsFolder() / "startup").u16string());
+        const QString folder = usdcc::core::toQString(userScriptsFolder() / "startup");
         QDir().mkpath(folder);
         QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
     });
@@ -1353,7 +1354,7 @@ void ScriptEditorSidePanel::populateMenu(QMenu* menu) {
 QString ScriptEditorSidePanel::folderForVsCode() {
     if (const Project* plugin = project(currentTab())) return plugin->folder;
     if (!currentFile().isEmpty()) return QFileInfo(currentFile()).absolutePath();
-    return QFileDialog::getExistingDirectory(this, tr("Folder for VS Code"), QString::fromStdU16String(userScriptsFolder().u16string()));
+    return QFileDialog::getExistingDirectory(this, tr("Folder for VS Code"), usdcc::core::toQString(userScriptsFolder()));
 }
 
 void ScriptEditorSidePanel::allowDebugger() {

@@ -1,5 +1,6 @@
 #include "usdcc/usd/primvars_view_panel.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
 #include "usdcc/usd/stage_manager.h"
@@ -47,7 +48,7 @@ PrimvarsViewPanel::Hooks& hooks() {
     return instance;
 }
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 QString count(std::size_t n, const QString& one, const QString& many) { return (n == 1 ? one : many).arg(n); }
 
 // One row's worth, across the selected prims.

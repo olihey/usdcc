@@ -1,6 +1,7 @@
 #include "usdcc/usd/share/shared_stages.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/core/toast.h"
 #include "usdcc/core/worker.h"
@@ -75,17 +76,10 @@ constexpr auto kLog = "usdcc.share";
 constexpr int kListAnswerMs = 15000;  // a host answers `list` at once, if only to say it is hashing
 SharedStages* s_instance = nullptr;
 
-QString qs(const std::string& s) { return QString::fromStdString(s); }
+using usdcc::core::qs;
 
 QString channelName(const QString& id, const char* suffix = "") {
     return QStringLiteral("stage/") + id + QLatin1String(suffix);
-}
-
-QString bytesText(qint64 bytes) {
-    const double mb = double(bytes) / (1024.0 * 1024.0);
-    if (mb >= 1024) return QStringLiteral("%1 GB").arg(mb / 1024.0, 0, 'f', 1);
-    if (mb >= 1) return QStringLiteral("%1 MB").arg(mb, 0, 'f', mb < 10 ? 1 : 0);
-    return QStringLiteral("%1 KB").arg(std::max<qint64>(1, bytes / 1024));
 }
 
 // The first `limit` of `lines`, one a line.
@@ -329,7 +323,7 @@ void clearCopiesAsked() {
                          "A copy a stage is open from stays. The next time such a stage is shared, all of its "
                          "files are sent again.",
                          nullptr, size.copies)
-            .arg(bytesText(size.bytes), QDir::toNativeSeparators(QDir(folder).filePath(QStringLiteral("from"))));
+            .arg(usdcc::core::byteSizeText(size.bytes), QDir::toNativeSeparators(QDir(folder).filePath(QStringLiteral("from"))));
     if (QMessageBox::question(parent, SharedStages::tr("Clear Copies"), question, QMessageBox::Yes | QMessageBox::Cancel,
                               QMessageBox::Cancel) != QMessageBox::Yes) {
         return;
@@ -342,7 +336,7 @@ void clearCopiesAsked() {
             if (!result) return;  // the log says why
             const ClearedCopies& cleared = *result;
             const usdcc::core::ToastRequest toast{.kind = usdcc::core::ToastKind::Success, .title = "Copies cleared"};
-            QString message = SharedStages::tr("Removed %n copy(ies) (%1).", nullptr, cleared.copies).arg(bytesText(cleared.bytes));
+            QString message = SharedStages::tr("Removed %n copy(ies) (%1).", nullptr, cleared.copies).arg(usdcc::core::byteSizeText(cleared.bytes));
             if (cleared.kept) {
                 message += QLatin1Char(' ') + SharedStages::tr("%n in use stay(s).", nullptr, cleared.kept);
             }
@@ -586,12 +580,12 @@ bool SharedStages::share(Room* room, const StageRefPtr& stage, QString* error) {
         const QStringList outside = files.outsideRootFolder();
         const QStringList missing = files.missing();
         USDCC_LOG_INFO(kLog, "{} uses {} files ({}){}", info.name.toStdString(), files.fileCount(),
-                       bytesText(files.fileBytes()).toStdString(),
+                       usdcc::core::byteSizeText(files.fileBytes()).toStdString(),
                        files.whyPacked.isEmpty() ? std::string() : ", sent packed: " + files.whyPacked.toStdString());
         if ((!outside.isEmpty() || !missing.isEmpty()) && m_hooks.ask) {
             QString text = tr("%1 uses %n file(s) (%2). Someone in the room who lacks them can ask you for them.", nullptr,
                               files.fileCount())
-                               .arg(info.name, bytesText(files.fileBytes()));
+                               .arg(info.name, usdcc::core::byteSizeText(files.fileBytes()));
             if (!outside.isEmpty()) text += tr("\n\nOutside its folder:\n%1").arg(firstFew(outside, 8));
             if (!missing.isEmpty()) text += tr("\n\nNot found here, and left out:\n%1").arg(firstFew(missing, 8));
             if (m_hooks.ask(tr("Share Stage"), text, {tr("Share"), tr("Cancel")}) != 0) return fail({});
@@ -863,7 +857,7 @@ void SharedStages::decideOpening(Opening* o) {
         text = tr("%1 shares %2, which is at\n%3\non the host's machine but not here.\n\n"
                   "It uses %n file(s) (%4). %1 can send them, or you can locate the stage on this machine.", nullptr,
                   list.fileCount())
-                   .arg(host, o->info.name, o->info.root, bytesText(list.fileBytes()));
+                   .arg(host, o->info.name, o->info.root, usdcc::core::byteSizeText(list.fileBytes()));
         choices = {Get, Locate, Cancel};
         buttons = {tr("Get Them from %1").arg(host), tr("Locate…"), tr("Cancel")};
     } else {
@@ -878,7 +872,7 @@ void SharedStages::decideOpening(Opening* o) {
         text = tr("Your files of %1 aren't all the host's: %2%3.\n\n%4\n\nWithout them, what you see may differ from "
                   "what the others see, though the shared edits stay the same.")
                    .arg(o->info.name, what.join(tr(", ")),
-                        lacksFiles ? tr(" (%1)").arg(bytesText(o->check.bytes)) : QString(), firstFew(lines, 12));
+                        lacksFiles ? tr(" (%1)").arg(usdcc::core::byteSizeText(o->check.bytes)) : QString(), firstFew(lines, 12));
         if (lacksFiles) {
             choices << Get;
             buttons << tr("Get Them from %1").arg(host);
@@ -1511,7 +1505,7 @@ void SharedStages::onFilesAsked(Session* s, const PeerId& from, const FilesReque
     };
     m_hooks.notify(tr("%1 asks for the files of %2").arg(peer.name, s->info.name),
                    tr("%n file(s), %1, from your disk. They stay on %2's machine afterwards.", nullptr, count)
-                       .arg(bytesText(bytes), peer.name),
+                       .arg(usdcc::core::byteSizeText(bytes), peer.name),
                    {{tr("Send"), answer(0)}, {tr("Always for %1").arg(peer.name), answer(1)}, {tr("Decline"), answer(2)}});
 }
 
@@ -1584,7 +1578,7 @@ void SharedStages::sendFiles(Session* s, const PeerId& to, const FilesRequest& r
                 return refuseFiles(foundSession, to, error);
             }
             USDCC_LOG_INFO(kLog, "Sending {} of {}'s files ({}) to {}", manifest.files.size(), foundSession->info.name.toStdString(),
-                           bytesText(manifest.totalBytes()).toStdString(), foundSession->room->peer(to).name.toStdString());
+                           usdcc::core::byteSizeText(manifest.totalBytes()).toStdString(), foundSession->room->peer(to).name.toStdString());
         });
 }
 
@@ -1595,7 +1589,7 @@ void SharedStages::sendPack(Session* s, const PeerId& to) {
             return refuseFiles(sendSession, recipient, error);
         }
         USDCC_LOG_INFO(kLog, "Sending {}, packed ({}), to {}", sendSession->info.name.toStdString(),
-                       bytesText(sendSession->pack->totalBytes()).toStdString(), sendSession->room->peer(recipient).name.toStdString());
+                       usdcc::core::byteSizeText(sendSession->pack->totalBytes()).toStdString(), sendSession->room->peer(recipient).name.toStdString());
     };
     if (s->pack && QDir(s->packFolder).exists()) return send(s, to);
     if (!s->packAskers.contains(to)) s->packAskers << to;

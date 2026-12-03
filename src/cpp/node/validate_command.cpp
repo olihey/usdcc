@@ -4,6 +4,7 @@
 #include "node.h"
 
 #include "usdcc/scripting/plugin_manager.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/scripting/python_runtime.h"
 #include "usdcc/scripting/validation_rule_files.h"
 #include "usdcc/usd/asset_servers.h"
@@ -30,7 +31,7 @@ namespace usdcc::node {
 namespace {
 using namespace usdcc::usd::validation;
 
-QString q(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 int usage(const QString& why) {
     printError(QStringLiteral("validate: ") + why);
@@ -40,9 +41,9 @@ int usage(const QString& why) {
 QString place(const Finding& finding) {
     if (finding.sites.empty()) return QStringLiteral("(the stage)");
     const Site& site = finding.sites.front();
-    const QString path = site.path.IsEmpty() || site.path.IsAbsoluteRootPath() ? QString() : q(site.path.GetString());
+    const QString path = site.path.IsEmpty() || site.path.IsAbsoluteRootPath() ? QString() : qs(site.path.GetString());
     if (site.layer.empty()) return path.isEmpty() ? QStringLiteral("(the stage)") : path;
-    return path.isEmpty() ? q(site.layer) : QStringLiteral("%1 in %2").arg(path, q(site.layer));
+    return path.isEmpty() ? qs(site.layer) : QStringLiteral("%1 in %2").arg(path, qs(site.layer));
 }
 }  // namespace
 
@@ -62,7 +63,7 @@ int runValidate(const QCommandLineParser& parser, const usdcc::scripting::Plugin
     std::vector<std::filesystem::path> others(folders.begin() + 1, folders.end());
     for (const QString& folder : parser.values(QStringLiteral("rules"))) {
         if (!QFileInfo(folder).isDir()) return usage(QStringLiteral("there's no rules folder %1.").arg(folder));
-        const std::filesystem::path path(QFileInfo(folder).absoluteFilePath().toStdU16String());
+        const std::filesystem::path path = usdcc::core::toPath(QFileInfo(folder).absoluteFilePath());
         folders.push_back(path);
         others.push_back(path);
     }
@@ -73,7 +74,7 @@ int runValidate(const QCommandLineParser& parser, const usdcc::scripting::Plugin
     // A rule that isn't there is one that isn't checked.
     if (const auto& problems = UserRules::instance().problems(); !problems.empty()) {
         for (const UserRules::Problem& problem : problems) {
-            printError(QStringLiteral("validate: %1 couldn't be loaded: %2").arg(q(problem.file), q(problem.message)));
+            printError(QStringLiteral("validate: %1 couldn't be loaded: %2").arg(qs(problem.file), qs(problem.message)));
         }
         return kExitUsage;
     }
@@ -81,22 +82,22 @@ int runValidate(const QCommandLineParser& parser, const usdcc::scripting::Plugin
     std::optional<Profile> profile;
     const QString wanted = parser.value(QStringLiteral("validation-profile"));
     if (QFileInfo(wanted).isFile()) {
-        std::ifstream stream(std::filesystem::path(wanted.toStdU16String()), std::ios::binary);
+        std::ifstream stream(usdcc::core::toPath(wanted), std::ios::binary);
         std::stringstream text;
         text << stream.rdbuf();
         std::string error;
         profile = Profile::parse(text.str(), &error);
-        if (!profile) return usage(QStringLiteral("%1 isn't a profile: %2.").arg(wanted, q(error)));
+        if (!profile) return usage(QStringLiteral("%1 isn't a profile: %2.").arg(wanted, qs(error)));
     } else {
         const std::string name = wanted.isEmpty() ? ProfileLibrary::kDefault : wanted.toStdString();
         const Profile* found = ProfileLibrary::instance().find(name);
-        if (!found) return usage(QStringLiteral("there's no profile %1.").arg(q(name)));
+        if (!found) return usage(QStringLiteral("there's no profile %1.").arg(qs(name)));
         profile = *found;
     }
 
     const std::string assetEnvironment = parser.value(QStringLiteral("asset-env")).toStdString();
     if (parser.isSet(QStringLiteral("asset-env")) && !usdcc::usd::hasAssetEnvironment(assetEnvironment)) {
-        return usage(QStringLiteral("the configuration has no asset environment '%1'.").arg(q(assetEnvironment)));
+        return usage(QStringLiteral("the configuration has no asset environment '%1'.").arg(qs(assetEnvironment)));
     }
     const std::string identifier = QFileInfo::exists(stagePath) ? QFileInfo(stagePath).absoluteFilePath().toStdString()
                                                                 : stagePath.toStdString();
@@ -120,25 +121,25 @@ int runValidate(const QCommandLineParser& parser, const usdcc::scripting::Plugin
         if (asJson) {
             QJsonArray sites;
             for (const Site& site : finding.sites) {
-                QJsonObject object{{"path", q(site.path.GetString())}};
-                if (!site.layer.empty()) object.insert(QStringLiteral("layer"), q(site.layer));
+                QJsonObject object{{"path", qs(site.path.GetString())}};
+                if (!site.layer.empty()) object.insert(QStringLiteral("layer"), qs(site.layer));
                 sites.append(object);
             }
             printLine(QString::fromUtf8(QJsonDocument(QJsonObject{{"event", "finding"},
                                                                   {"severity", severityId(finding.severity)},
-                                                                  {"rule", q(finding.rule)},
-                                                                  {"name", q(finding.name)},
-                                                                  {"message", q(finding.message)},
+                                                                  {"rule", qs(finding.rule)},
+                                                                  {"name", qs(finding.name)},
+                                                                  {"message", qs(finding.message)},
                                                                   {"sites", sites}})
                                             .toJson(QJsonDocument::Compact)));
         } else {
             printLine(QStringLiteral("%1: %2: %3 [%4]")
-                          .arg(QLatin1String(severityId(finding.severity)), place(finding), q(finding.message), q(finding.rule)));
+                          .arg(QLatin1String(severityId(finding.severity)), place(finding), qs(finding.message), qs(finding.rule)));
         }
     }
     if (asJson) {
         printLine(QString::fromUtf8(QJsonDocument(QJsonObject{{"event", "done"},
-                                                              {"profile", q(profile->name)},
+                                                              {"profile", qs(profile->name)},
                                                               {"prims", qint64(run.totalPrims())},
                                                               {"errors", counts[0]},
                                                               {"warnings", counts[1]},
@@ -153,7 +154,7 @@ int runValidate(const QCommandLineParser& parser, const usdcc::scripting::Plugin
                       .arg(counts[2])
                       .arg(ignored)
                       .arg(run.totalPrims())
-                      .arg(q(profile->name)));
+                      .arg(qs(profile->name)));
     }
     return failed ? kExitFailed : kExitDone;
 }

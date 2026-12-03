@@ -1,6 +1,7 @@
 #include "usdcc/scripting/pack_store.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/utf8_path.h"
 #include "usdcc/core/version.h"
 #include "usdcc/scripting/in_use_marker.h"
@@ -38,8 +39,8 @@ constexpr auto kLockFile = ".install.lock";
 // Long enough for any download. A lock left by a crash is found by its dead process.
 constexpr int kStaleLockMs = 24 * 60 * 60 * 1000;
 
-QString toQString(const std::filesystem::path& path) { return QString::fromStdU16String(path.u16string()); }
-std::filesystem::path toPath(const QString& text) { return std::filesystem::path(text.toStdU16String()); }
+using usdcc::core::toQString;
+using usdcc::core::toPath;
 std::string toUtf8(const std::filesystem::path& path) { return toQString(path).toStdString(); }
 
 QJsonObject readJson(const std::filesystem::path& file) {

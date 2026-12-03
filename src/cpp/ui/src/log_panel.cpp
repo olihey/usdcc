@@ -2,6 +2,7 @@
 #include "usdcc/ui/theme.h"
 
 #include "usdcc/core/file_log_sink.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/log_model.h"
 #include "usdcc/ui/options_menu_view.h"
 #include "usdcc/ui/panel_icon_button.h"
@@ -60,7 +61,7 @@ constexpr auto kPinnedKey = "LogPanel/filtersPinned";
 // The table follows new rows while within this many pixels of the bottom.
 constexpr int kFollowSlack = 2;
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 // The red dot on the View menu's entry while there are unseen errors.
 QIcon errorDot() {

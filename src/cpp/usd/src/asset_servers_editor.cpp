@@ -1,4 +1,6 @@
 #include "usdcc/usd/asset_servers_editor.h"
+#include "usdcc/core/guarded.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/worker.h"
 #include "usdcc/ui/theme.h"
 
@@ -76,7 +78,7 @@ const StageManager*& stageManagerPointer() {
     return stages;
 }
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 std::vector<std::string> splitList(const QString& text) {
     std::vector<std::string> items;

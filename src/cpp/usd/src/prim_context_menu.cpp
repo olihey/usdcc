@@ -1,6 +1,7 @@
 #include "usdcc/usd/prim_context_menu.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/usd/composition_arcs.h"
 #include "usdcc/usd/create_menu.h"
 #include "usdcc/usd/prim_actions.h"
@@ -41,9 +42,9 @@
 namespace usdcc::usd {
 
 namespace {
-QString tr(const char* text) { return QCoreApplication::translate("usdcc::usd::PrimMenu", text); }
+USDCC_DECLARE_TR_FUNCTION("usdcc::usd::PrimMenu")
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 std::function<void(const QString&)>& openStageHandler() {
     static std::function<void(const QString&)> handler;

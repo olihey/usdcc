@@ -1,5 +1,6 @@
 #include "usdcc/usd/primvar_views.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/usd/primvar_values_view.h"
 #include "usdcc/usd/stage_manager.h"
 
@@ -25,7 +26,7 @@ namespace usdcc::usd {
 using namespace PXR_NS;
 
 namespace {
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 QString html(const std::string& text) { return qs(text).toHtmlEscaped(); }
 
 QString number(std::size_t n) { return QLocale().toString(qulonglong(n)); }
