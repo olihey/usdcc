@@ -631,8 +631,8 @@ USDCC_TEST(asset_environment_switches_by_reopening) {
     CHECK(usdcc::usd::rememberedEnvironment(root).empty(), "which it is");
     usdcc::usd::setAssetFolderFile({});
     StageRefPtr reopened = now;
-    const auto answered = [&](const StageRefPtr& stage, const QString& why) {
-        reopened = stage;
+    const auto answered = [&](const StageRefPtr& newStage, const QString& why) {
+        reopened = newStage;
         error = why;
     };
     usdcc::usd::reopenInEnvironment(stages, now, "nowhere", nullptr, answered);
