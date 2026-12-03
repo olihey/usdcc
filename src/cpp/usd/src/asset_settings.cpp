@@ -423,7 +423,7 @@ QString askForAssetUrl(QWidget* parent) {
 bool forgetAssetLogin(QWidget* parent, const QString& credential, const usdcc::assets::Config* config) {
     QStringList uses;
     for (const usdcc::assets::KnownLogin& login :
-         usdcc::assets::knownLogins(config ? *config : usdcc::assets::defaultConfig())) {
+         usdcc::assets::knownLogins(config ? *config : *usdcc::assets::defaultConfig())) {
         if (login.id != credential.toStdString()) continue;
         for (const std::string& use : login.uses) uses << QString::fromStdString(use);
     }
@@ -463,7 +463,7 @@ bool showAssetLoginDialog(QWidget* parent, const QString& credential, const QStr
     // An S3 server's: an access key ID and its secret, not a user and password.
     auto s3Ids = std::make_shared<std::set<std::string>>();
     for (const usdcc::assets::KnownLogin& login :
-         usdcc::assets::knownLogins(config ? *config : usdcc::assets::defaultConfig())) {
+         usdcc::assets::knownLogins(config ? *config : *usdcc::assets::defaultConfig())) {
         // AWS's own lookup (docs/S3_RESOLVER.md §4.2): nothing to save here.
         if (login.aws) continue;
         ids.insert(login.id);

@@ -656,6 +656,20 @@ void RenderViewPanel::onStageObjectsChanged(const StageChanges& changes) {
     }
     if (!m_liveCheck->isChecked()) return;
     appendPaths(m_pendingChanges.resyncedPaths, changes.resyncedPaths);
+    // A path is value-only in what is gathered when every change gathered so far said so:
+    // a renderer may then take the new value as it is (RTX's live edits).
+    const auto contains = [](const std::vector<PXR_NS::SdfPath>& paths, const PXR_NS::SdfPath& path) {
+        return std::find(paths.begin(), paths.end(), path) != paths.end();
+    };
+    std::vector<PXR_NS::SdfPath> valueOnly;
+    for (const PXR_NS::SdfPath& path : m_pendingChanges.changedValueOnlyPaths) {
+        if (!contains(changes.changedInfoOnlyPaths, path) || changes.valueOnly(path)) valueOnly.push_back(path);
+    }
+    for (const PXR_NS::SdfPath& path : changes.changedValueOnlyPaths) {
+        // Changed before in some other way: not value-only.
+        if (!contains(m_pendingChanges.changedInfoOnlyPaths, path)) valueOnly.push_back(path);
+    }
+    m_pendingChanges.changedValueOnlyPaths = std::move(valueOnly);
     appendPaths(m_pendingChanges.changedInfoOnlyPaths, changes.changedInfoOnlyPaths);
     m_editTimer->start();
 }

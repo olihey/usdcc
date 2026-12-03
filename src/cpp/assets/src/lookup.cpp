@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <sstream>
 #include <atomic>
+#include <exception>
+#include <future>
 
 namespace usdcc::assets {
 
@@ -32,19 +34,68 @@ DownMarks& downMarks() {
     return instance;
 }
 
-Lookups::Listing listingOf(Transport& transport, const Endpoint& endpoint, const std::string& folder, Lookups& lookups) {
+// The listings being fetched now, by key: a thread that wants one waits for it rather
+// than asking the server again. For the whole process, as composition lists on many
+// threads, in a scope or not.
+struct ListingsInFlight {
+    std::mutex mutex;
+    std::map<std::string, std::shared_future<Lookups::SharedListing>> running;
+};
+
+ListingsInFlight& listingsInFlight() {
+    // Never destroyed, as sharedLookups().
+    static ListingsInFlight& instance = *new ListingsInFlight;
+    return instance;
+}
+
+Lookups::SharedListing listingOf(Transport& transport, const Endpoint& endpoint, const std::string& folder, Lookups& lookups) {
     const std::string key = keyOf(endpoint, folder);
-    Lookups::Listing listing;
-    if (lookups.listing(key, &listing)) return listing;
-    const Result<std::vector<Entry>> listed = withMirrors(endpoint, [&transport, &folder](const Endpoint& at) {
-        Cancel cancel;
-        return transport.list(at, folder, cancel);
-    });
-    listing.status = listed.status;
-    listing.message = listed.message;
-    for (const Entry& entry : listed.value) listing.value[entry.name] = entry;
-    lookups.setListing(key, listing);
-    return listing;
+    if (Lookups::SharedListing listing = lookups.listing(key)) return listing;
+
+    ListingsInFlight& flights = listingsInFlight();
+    std::promise<Lookups::SharedListing> promise;
+    std::shared_future<Lookups::SharedListing> running;
+    bool mine = false;
+    {
+        std::lock_guard<std::mutex> lock(flights.mutex);
+        const auto found = flights.running.find(key);
+        if (found != flights.running.end()) {
+            running = found->second;
+        } else {
+            running = promise.get_future().share();
+            flights.running.emplace(key, running);
+            mine = true;
+        }
+    }
+    if (!mine) {
+        Lookups::SharedListing listing = running.get();
+        lookups.setListing(key, listing);
+        return listing;
+    }
+
+    auto listing = std::make_shared<Lookups::Listing>();
+    try {
+        const Result<std::vector<Entry>> listed = withMirrors(endpoint, [&transport, &folder](const Endpoint& at) {
+            Cancel cancel;
+            return transport.list(at, folder, cancel);
+        });
+        listing->status = listed.status;
+        listing->message = listed.message;
+        for (const Entry& entry : listed.value) listing->value[entry.name] = entry;
+    } catch (const std::exception& failure) {
+        // The threads waiting for it get the failure, not a promise that is never kept.
+        listing->status = Status::Error;
+        listing->message = failure.what();
+        listing->value.clear();
+    }
+    Lookups::SharedListing shared = std::move(listing);
+    lookups.setListing(key, shared);
+    promise.set_value(shared);
+    {
+        std::lock_guard<std::mutex> lock(flights.mutex);
+        flights.running.erase(key);
+    }
+    return shared;
 }
 
 // What `endpoint` says about the file at `path`: from its folder's listing, or, for a
@@ -52,14 +103,14 @@ Lookups::Listing listingOf(Transport& transport, const Endpoint& endpoint, const
 Result<Entry> lookUp(Transport& transport, const Endpoint& endpoint, const Uri& uri, Lookups* scope) {
     Lookups& lookups = scope ? *scope : sharedLookups();
 
-    const Lookups::Listing listing = listingOf(transport, endpoint, uri.folder(), lookups);
-    if (listing.ok()) {
+    const Lookups::SharedListing listing = listingOf(transport, endpoint, uri.folder(), lookups);
+    if (listing->ok()) {
         // A listing has real names; the path may spell one with escapes.
-        const auto found = listing.value.find(percentDecode(uri.fileName()));
-        if (found == listing.value.end()) return Result<Entry>::failure(Status::Missing);
+        const auto found = listing->value.find(percentDecode(uri.fileName()));
+        if (found == listing->value.end()) return Result<Entry>::failure(Status::Missing);
         return Result<Entry>::success(found->second);
     }
-    if (listing.status != Status::NotSupported) return Result<Entry>::failure(listing.status, listing.message);
+    if (listing->status != Status::NotSupported) return Result<Entry>::failure(listing->status, listing->message);
 
     const std::string entryKey = keyOf(endpoint, uri.path);
     Result<Entry> entry;
@@ -81,17 +132,16 @@ bool Lookups::fresh(std::chrono::steady_clock::time_point when) const {
     return age.count() < lifetimeMs().load();
 }
 
-bool Lookups::listing(const std::string& key, Listing* listing) {
+Lookups::SharedListing Lookups::listing(const std::string& key) {
     std::lock_guard<std::mutex> lock(m_mutex);
     const auto found = m_listings.find(key);
-    if (found == m_listings.end() || !fresh(found->second.when)) return false;
-    *listing = found->second.value;
-    return true;
+    if (found == m_listings.end() || !fresh(found->second.when)) return nullptr;
+    return found->second.value;
 }
 
-void Lookups::setListing(const std::string& key, const Listing& listing) {
+void Lookups::setListing(const std::string& key, SharedListing listing) {
     std::lock_guard<std::mutex> lock(m_mutex);
-    m_listings[key] = {listing, std::chrono::steady_clock::now()};
+    m_listings[key] = {std::move(listing), std::chrono::steady_clock::now()};
 }
 
 bool Lookups::entry(const std::string& key, Result<Entry>* entry) {
@@ -107,10 +157,25 @@ void Lookups::setEntry(const std::string& key, const Result<Entry>& entry) {
     m_entries[key] = {entry, std::chrono::steady_clock::now()};
 }
 
+bool Lookups::answer(const std::string& resolved, Location* location, Found* found) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const auto known = m_answers.find(resolved);
+    if (known == m_answers.end() || !fresh(known->second.when)) return false;
+    *location = known->second.value.location;
+    *found = known->second.value.found;
+    return true;
+}
+
+void Lookups::setAnswer(const Location& location, const Found& found) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_answers[location.resolved] = {Answer{location, found}, std::chrono::steady_clock::now()};
+}
+
 void Lookups::clear() {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_listings.clear();
     m_entries.clear();
+    m_answers.clear();
 }
 
 void Lookups::forget(const Stack& stack, const std::string& path) {
@@ -129,6 +194,8 @@ void Lookups::forget(const Stack& stack, const std::string& path) {
         for (const std::string& folder : folders) m_listings.erase(keyOf(endpoint, folder));
         m_entries.erase(keyOf(endpoint, path));
     }
+    // A write is rare: every answer goes, rather than finding the ones it changed.
+    m_answers.clear();
 }
 
 Lookups& sharedLookups() {

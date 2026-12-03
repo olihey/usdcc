@@ -1964,47 +1964,73 @@ bool PeersController::send(Room* room, const PeerId& to, const SendItem& item, Q
     if (targets.isEmpty()) {
         return fail(to.isEmpty() ? tr("Nobody else is in the room") : tr("They aren't in the room any more"));
     }
-    std::optional<TransferManifest> manifest;
-    if (!item.root.isEmpty()) {
-        QString why;
-        manifest = TransferManifest::fromFiles(item.root, item.files, &why);
-        if (!manifest) {
-            return fail(why);
-        }
-    }
-    for (const Peer& target : targets) {
-        QJsonObject body{{"id", QUuid::createUuid().toString(QUuid::WithoutBraces)},
-                         {"kind", item.kind},
-                         {"title", item.title},
-                         {"data", item.data}};
-        if (manifest) {
-            body.insert("bundle", QJsonObject{{"hash", manifest->hash()},
-                                              {"bytes", manifest->totalBytes()},
-                                              {"files", int(manifest->files.size())}});
-        }
-        room->channel(kSend, Delivery::Direct)->send(QStringLiteral("item"), body, {}, target.id);
-        if (!manifest) {
-            continue;
-        }
-        QString why;
-        Transfer* transfer = Transfer::send(room, kSendFiles, target.id, *manifest, {}, this, &why);
-        if (!transfer) {
-            Q_EMIT itemSent(item.title, target, why);
-            continue;
-        }
-        const QString title = item.title;
-        connect(transfer, &Transfer::finished, this, [this, title, target] { Q_EMIT itemSent(title, target, {}); });
-        connect(transfer, &Transfer::failed, this, [this, title, target](const QString& reason) {
-            Q_EMIT itemSent(title, target, reason);
-            if (m_window) {
-                core::ToastRequest toast;
-                toast.kind = core::ToastKind::Warning;
-                toast.title = tr("%1 didn't get %2").arg(target.name, title).toStdString();
-                toast.body = reason.toStdString();
-                m_window->toasts()->show(toast);
+    // Each target is told, and gets its own transfer of the files.
+    const auto deliver = [this](Room* inRoom, const QList<Peer>& recipients, const SendItem& sent,
+                                const std::optional<TransferManifest>& manifest) {
+        for (const Peer& target : recipients) {
+            QJsonObject body{{"id", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+                             {"kind", sent.kind},
+                             {"title", sent.title},
+                             {"data", sent.data}};
+            if (manifest) {
+                body.insert("bundle", QJsonObject{{"hash", manifest->hash()},
+                                                  {"bytes", manifest->totalBytes()},
+                                                  {"files", int(manifest->files.size())}});
             }
-        });
+            inRoom->channel(kSend, Delivery::Direct)->send(QStringLiteral("item"), body, {}, target.id);
+            if (!manifest) {
+                continue;
+            }
+            QString why;
+            Transfer* transfer = Transfer::send(inRoom, kSendFiles, target.id, *manifest, {}, this, &why);
+            if (!transfer) {
+                Q_EMIT itemSent(sent.title, target, why);
+                continue;
+            }
+            const QString title = sent.title;
+            connect(transfer, &Transfer::finished, this, [this, title, target] { Q_EMIT itemSent(title, target, {}); });
+            connect(transfer, &Transfer::failed, this, [this, title, target](const QString& reason) {
+                Q_EMIT itemSent(title, target, reason);
+                if (m_window) {
+                    core::ToastRequest toast;
+                    toast.kind = core::ToastKind::Warning;
+                    toast.title = tr("%1 didn't get %2").arg(target.name, title).toStdString();
+                    toast.body = reason.toStdString();
+                    m_window->toasts()->show(toast);
+                }
+            });
+        }
+    };
+    if (item.root.isEmpty()) {
+        deliver(room, targets, item, std::nullopt);
+        return true;
     }
+    // The files are hashed off this thread first: a stage with everything it uses may be
+    // gigabytes, and the rooms aren't answered while this thread is busy.
+    const QPointer<Room> guard = room;
+    TransferManifest::fromFilesInBackground(
+        item.root, item.files, this,
+        [this, guard, targets, item, deliver](std::optional<TransferManifest> manifest, const QString& why) {
+            QString reason = why;
+            if (manifest && (!guard || guard->state() != Room::State::Open)) {
+                reason = tr("The room closed");
+                manifest.reset();
+            }
+            if (!manifest) {
+                for (const Peer& target : targets) {
+                    Q_EMIT itemSent(item.title, target, reason);
+                }
+                if (m_window) {
+                    core::ToastRequest toast;
+                    toast.kind = core::ToastKind::Warning;
+                    toast.title = tr("Couldn't send %1").arg(item.title).toStdString();
+                    toast.body = reason.toStdString();
+                    m_window->toasts()->show(toast);
+                }
+                return;
+            }
+            deliver(guard, targets, item, manifest);
+        });
     return true;
 }
 

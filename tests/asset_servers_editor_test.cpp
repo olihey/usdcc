@@ -124,7 +124,7 @@ USDCC_TEST(asset_servers_editor_edits_and_saves) {
     writeFile(file, kConfig);
     qputenv("USDCC_ASSETS_CONFIG", QByteArray(folder.filePath(QStringLiteral("assets.json")).toUtf8()));
     assets::useDefaultConfigFile();
-    const assets::Context before(assets::defaultConfig(), "test");
+    const assets::Context before(*assets::defaultConfig(), "test");
 
     AssetServersDialog dialog(nullptr, file);
     CHECK(!dialog.readOnly() && dialog.problems().isEmpty(), "a file it can write, with nothing wrong");
@@ -178,7 +178,7 @@ USDCC_TEST(asset_servers_editor_edits_and_saves) {
     CHECK(reread.ok() && reread.value.environments.at("test").at("edittest").at("studio") ==
                              std::vector<std::string>({"prod", "test"}),
           "and the stack in its new order");
-    CHECK(assets::defaultConfig().endpoints.at("test").url == "https://test2.example",
+    CHECK(assets::defaultConfig()->endpoints.at("test").url == "https://test2.example",
           "the library's configuration is read again at once");
     const std::shared_ptr<const assets::Stack> kept = before.stack("edittest", "studio");
     CHECK(kept && kept->endpoints.front().url == "https://test.example",

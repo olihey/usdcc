@@ -574,7 +574,8 @@ bool addressEndpoint(const std::string& uri, Endpoint* endpoint, std::string* pa
     made.url = "https://" + url.authority();
     made.options["address"] = "true";
     made.readOnly = true;
-    const Config config = defaultConfig();
+    const std::shared_ptr<const Config> held = defaultConfig();
+    const Config& config = *held;
     const auto host = config.httpHosts.find(url.host);
     if (host != config.httpHosts.end()) made.credential = host->second.credential;
     if (made.credential.empty()) made.credential = credentialIdForAddress(url.host, url.port);
@@ -613,7 +614,8 @@ bool bucketEndpoint(const std::string& uri, Endpoint* endpoint, std::string* pat
 // configuration, or the id of an S3 server, which is a name by itself
 // (docs/REMOTE_ASSETS.md §4.1): such a name is never taken for a bucket.
 bool isConfiguredName(const std::string& name) {
-    const Config config = defaultConfig();
+    const std::shared_ptr<const Config> held = defaultConfig();
+    const Config& config = *held;
     for (const auto& [id, endpoint] : config.endpoints) {
         // In its own configuration's environments: yours, or a source's ("studio-a/lib"), which
         // `id` stands for here, having the same alias.

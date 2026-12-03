@@ -1457,7 +1457,7 @@ bool AssetServersDialog::save(bool overwriteChanged) {
         }
         if (ask.clickedButton() != overwrite) return false;
     }
-    const assets::Config before = assets::defaultConfig();
+    const assets::Config before = *assets::defaultConfig();
     const assets::Result<bool> written = m_personal->save(true);
     if (!written.ok()) {
         report(tr("It couldn't be saved: %1").arg(qs(written.message)));

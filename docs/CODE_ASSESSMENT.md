@@ -22,6 +22,29 @@ severe a defect is: `Application::notify` (`src/cpp/app/main.cpp:184`, STABILITY
 exception leaves work half done and shows a toast rather than ending the app; and an
 exception that leaves a worker thread still ends it.
 
+## Where things stand
+
+*Updated 2026-12-03, after the pull requests below merged.* The rest of this document is
+the review as it was, at `d04f74d`; this section says what has been done about it since.
+"Open" means nobody has worked on it yet, not that it was looked at and kept; "in
+progress" means a pull request for it is being prepared.
+
+| Finding | State |
+|---|---|
+| §3 defects 1–10, and three of 11 | Fixed in #183. Item 4's other three limits (connections still joining, state maps, transfer offers) in #199. Item 5 (S3 over plain http) is fixed by removing the fallback: plain http only for a server configured with an `http://` URL |
+| §3 item 6, worker threads | `core::guarded()` in #183; then one way to run work off the UI thread, `core::runOnWorker()` with `core::Latest`, in #192, which also replaced the per-site generation counters. The two nested event loops behind modal progress windows became non-modal with Cancel (#192), and session loading followed (#196). The viewport broadcast encoder moved onto it in #197 |
+| §3 item 11, the rest | Open: the closed stage a viewport's overlays keep alive, `duplicate()`'s permanent connection, unchecked `makeCurrent()`, `PackInstaller`'s detached thread, Vulkan's acquired image after a throw, Jolt's dropped update result, the plugin SDK's `Host` version |
+| §3, language use | Open: `[[nodiscard]]` on `Signal::connect`, assertions and thread checks, rule-of-five on the owning plugin structs, zeroing key material |
+| §2.4 shared pieces 1–3 | Done: text, path and size helpers in `core/qt_text.h` (#190); `ViewPanel::scheduleRefresh()` on `ui::DeferredRefresh`, with panels waiting while hidden (#191); `core::runOnWorker()` (#192) |
+| §2.4 items 4–6 | Open: a scope-guard helper, grep rules for logging, settings and the data folder in CI, shared resolver code |
+| §4 items 1–8 | Fixed: Outliner (#184), viewport frames, gate, stage camera and selection outline (#186), Property Sheet (#193), batch edits in one change block (#188, found broken on MSVC by its own test before it merged), Dope Sheet and Curve Editor (#189), hidden panels (#191; the primvar tracker in item 8 is still open) |
+| §4 item 15 | Partly, in #186: colour-view parameters, grid lines and the UI scale are kept between frames. The HUD's full-window upload and the physics overlay's re-parse are open |
+| §4 items 9–11 | In progress: remote assets' listings and config, peers transfers' hashing, and RTX's reload, off the UI thread |
+| §4 items 12–14, 16–20 | Open. A measured baseline of the whole app on large stages is in progress, to rank these by what they cost |
+| §5, structure | In progress: `main()` split into an `AppContext` and setup files, with the teardown order fixed. The other large units are open |
+| §6, warnings and clang-tidy | Done: a warning set with third-party headers as `SYSTEM` (#185, #195), CI failing on any warning on all five platforms and on any clang-tidy finding, and more clang-tidy checks (#198). #198's warnings also found a real crash: under C++20, OpenUSD's `TfRefPtr<T> == TfWeakPtr<T>` resolves to an operator that calls itself |
+| §6, the rest | Open: clang-format, clazy, compile time, layering, symbol visibility |
+
 ## 1. Summary
 
 The basics are already modern and unusually uniform: `m_` members everywhere, no
@@ -129,7 +152,8 @@ dialog (`validation_view_panel.cpp:648`) against about 40 `exec()`.
 
 In order of how much they matter.
 
-**Status.** Fixed, with tests where one could show it: 1, 2 (and `AttributeBinding`),
+**Status** (see also "Where things stand" above). Fixed in #183, with tests where one
+could show it: 1, 2 (and `AttributeBinding`),
 3 (and the cache's directory loops), 4 (ops, batch parts, the host's fingerprint, manifest
 sizes, and since the connections still joining, state maps and transfer offers: `Limits`,
 PEERS.md §7.2–7.4), 6 (with `core::guarded()` for the worker
@@ -425,15 +449,15 @@ Worth copying where the code above doesn't:
 
 Each step is one or more PRs of its own.
 
-1. **The defects in §3**, items 1–9. Each is small and can have a test: the exit
+1. **Done** (#183, #199). **The defects in §3**, items 1–9. Each is small and can have a test: the exit
    use-after-free under Guard Malloc or ASan, the undo guard with an edit that throws,
    the peer decoders with bad input, the lock with a read-only cache folder.
-2. **Warnings**: OpenUSD as `SYSTEM`, the GCC/Clang/MSVC sets above, fixing what they
+2. **Done but clang-format** (#185, #195, #198). **Warnings**: OpenUSD as `SYSTEM`, the GCC/Clang/MSVC sets above, fixing what they
    find; then more clang-tidy checks, and clang-format.
-3. **The shared pieces in §2.4**, deleting the copies as each lands, and the grep rules
+3. **Done but the grep rules** (#190, #191, #192). **The shared pieces in §2.4**, deleting the copies as each lands, and the grep rules
    in CI.
-4. **Performance, in this order**: the Outliner model (§4 item 1), viewport frame
+4. **Done** (#184, #186, #188, #189, #191, #193). **Performance, in this order**: the Outliner model (§4 item 1), viewport frame
    scheduling and the selection outline (2–4), the Property Sheet (5), change blocks
    (6), panels that wait while hidden (8), the Dope Sheet (7).
-5. **Splitting** `main()`, `HydraViewportWindow`, `PeersController` and `PropertySheet`,
+5. **In progress for `main()`.** **Splitting** `main()`, `HydraViewportWindow`, `PeersController` and `PropertySheet`,
    and moving `usdcc_usd_ui` into subfolders.

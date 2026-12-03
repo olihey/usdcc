@@ -9,13 +9,19 @@
 
 #include <QCryptographicHash>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QJsonArray>
 #include <QPointer>
 #include <QRandomGenerator>
 #include <QTemporaryDir>
+#include <QTimer>
 
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
 #include <memory>
+#include <vector>
 
 using namespace usdcc::peers;
 using namespace usdcc::peers::test;
@@ -623,4 +629,103 @@ USDCC_TEST(peers_transfer_offers_limited) {
     otherReplies.listen(otherChannel);
     otherChannel->send("offer", {{"id", "flood-1"}, {"files", files(bytes[0])}, {"chunk", 65536}}, {}, to);
     CHECK(waitUntil([&] { return count(otherReplies, "flood-1", "refuse") == 1; }), "an ended id was taken from someone else");
+}
+
+namespace {
+
+// `size` bytes, made a megabyte at a time (randomBytes() is too slow for a gigabyte):
+// pseudo-random, but zeros from `zerosFrom` on. Written to `path` if it isn't empty.
+// Returns their sha256.
+QString writeLargeFile(const QString& path, qint64 size, qint64 zerosFrom, quint32 seed) {
+    QFile file(path);
+    if (!path.isEmpty()) {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        CHECK(file.open(QIODevice::WriteOnly), "couldn't write %s", qPrintable(path));
+    }
+    QRandomGenerator random(seed);
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    constexpr qint64 kBlock = 1024 * 1024;
+    std::vector<quint32> words(kBlock / sizeof(quint32));
+    QByteArray block(kBlock, Qt::Uninitialized);
+    for (qint64 at = 0; at < size; at += kBlock) {
+        const qint64 length = std::min(kBlock, size - at);
+        random.fillRange(words.data(), qsizetype(words.size()));
+        std::memcpy(block.data(), words.data(), size_t(kBlock));
+        for (qint64 i = std::max<qint64>(0, zerosFrom - at); i < length; ++i) {
+            block[i] = 0;
+        }
+        const QByteArrayView bytes(block.constData(), length);
+        hash.addData(bytes);
+        if (file.isOpen() && file.write(bytes.data(), length) != length) {
+            CHECK(false, "couldn't write %s", qPrintable(path));
+            break;
+        }
+    }
+    return QString::fromLatin1(hash.result().toHex());
+}
+
+}  // namespace
+
+// Resuming a large bundle: what the inbox kept is hashed again, which used to happen on the
+// room's thread and held it up for seconds (long enough, for a big enough file, for the
+// host to drop the member for its silence, and the resume to start over). Now it happens
+// on the transfer's own thread, as do the writes and the hash of each piece.
+USDCC_TEST(peers_transfer_resuming_a_large_file_keeps_the_room_answering) {
+    QTemporaryDir dir;
+    constexpr qint64 kChunk = Transfer::kMaxChunkBytes;
+    constexpr qint64 kSize = 640 * kChunk + 4321;
+    const qint64 lastPiece = (kSize / kChunk) * kChunk;  // Where partial.bin's last piece starts
+
+    // The sender's files are sparse: it reads nothing but partial.bin's last piece, which
+    // is zeros in the real file too. The inbox's part from before has complete.bin whole
+    // (but not yet checked) and partial.bin but for its last piece.
+    const QString source = dir.path() + "/source";
+    QDir().mkpath(source);
+    for (const char* name : {"complete.bin", "partial.bin"}) {
+        QFile sparse(source + "/" + name);
+        CHECK(sparse.open(QIODevice::WriteOnly) && sparse.resize(kSize), "couldn't make %s", name);
+    }
+    TransferManifest manifest;
+    manifest.files.append({"complete.bin", kSize, writeLargeFile({}, kSize, kSize, 7), source + "/complete.bin"});
+    manifest.files.append({"partial.bin", kSize, writeLargeFile({}, kSize, lastPiece, 8), source + "/partial.bin"});
+    const TransferInbox::Options options = inboxIn(dir);
+    const QString part = options.directory + "/" + manifest.hash() + ".part";
+    writeLargeFile(part + "/complete.bin", kSize, kSize, 7);
+    writeLargeFile(part + "/partial.bin", lastPiece, lastPiece, 8);
+
+    auto host = hostRoom();
+    auto node = joinRoom(*host, "Render Node");
+    auto* inbox = new TransferInbox(node.get(), "transfer", options, node.get());
+    InboxWatch inboxWatch(inbox);
+
+    // How long the thread both rooms run on went without its events.
+    QElapsedTimer sinceTick;
+    qint64 longestStall = 0;
+    QTimer tick;
+    tick.setInterval(5);
+    QObject::connect(&tick, &QTimer::timeout, [&] {
+        longestStall = std::max(longestStall, sinceTick.restart());
+    });
+    QElapsedTimer took;
+    took.start();
+    sinceTick.start();
+    tick.start();
+    QString error;
+    Transfer* transfer = Transfer::send(host.get(), "transfer", node->me().id, manifest, {}, host.get(), &error);
+    CHECK(transfer, "couldn't send: %s", qPrintable(error));
+    Watch watch(transfer);
+    CHECK(waitUntil([&] { return watch.ended() && inboxWatch.received.size() == 1; }, 120000),
+          "the bundle didn't arrive: %s", qPrintable(watch.reason));
+    tick.stop();
+    std::printf("  resumed %lld MB (%lld MB of it hashed again) in %lld ms; the room's thread stalled %lld ms at most\n",
+                qlonglong(2 * kSize >> 20), qlonglong((kSize + lastPiece) >> 20), qlonglong(took.elapsed()),
+                qlonglong(longestStall));
+    CHECK(watch.finished, "the sender says: %s", qPrintable(watch.reason));
+    CHECK(transfer->bytesSent() == kSize - lastPiece, "%lld bytes were sent, not just the last piece",
+          qlonglong(transfer->bytesSent()));
+    CHECK(longestStall < 1000, "the room's thread was held up for %lld ms", qlonglong(longestStall));
+    CHECK(node->state() == Room::State::Open && host->peers().size() == 2, "someone was dropped on the way");
+    const QString bundle = inboxWatch.received.first()->directory();
+    CHECK(QFileInfo(bundle + "/complete.bin").size() == kSize && QFileInfo(bundle + "/partial.bin").size() == kSize,
+          "the files aren't whole in %s", qPrintable(bundle));
 }
