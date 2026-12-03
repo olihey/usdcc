@@ -101,8 +101,8 @@ private:
 };
 
 struct AppContext {
-    AppContext(QApplication& app, const CommandLine& commandLine, const QString& logFilePath)
-        : app(app), commandLine(commandLine), logFilePath(logFilePath) {}
+    AppContext(QApplication& application, const CommandLine& arguments, const QString& logFile)
+        : app(application), commandLine(arguments), logFilePath(logFile) {}
     AppContext(const AppContext&) = delete;
     AppContext& operator=(const AppContext&) = delete;
 
@@ -228,8 +228,8 @@ Panel* showPanel(AppContext& ctx, const QString& type, const usd::StageRefPtr& s
 // A slot showing one non-modal Dialog: made by `make` the first time, and again once it has
 // been closed (it deletes itself then); shown again, raised and activated each time.
 template <typename Dialog, typename Make>
-auto singleDialog(Make make) {
-    return [make = std::move(make), dialog = std::make_shared<QPointer<Dialog>>()]() {
+auto singleDialog(Make factory) {
+    return [make = std::move(factory), dialog = std::make_shared<QPointer<Dialog>>()]() {
         if (!*dialog) {
             *dialog = make();
             (*dialog)->setAttribute(Qt::WA_DeleteOnClose);
