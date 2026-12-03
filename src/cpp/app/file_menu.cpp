@@ -339,7 +339,8 @@ void buildFileMenu(AppContext& ctx) {
         saveStageMenu->menuAction()->setEnabled(anyUnsaved);
         saveStageAsMenu->menuAction()->setVisible(several);
     });
-    // One entry per open stage, built when the submenu opens.
+    // One entry per open stage, built when the submenu opens. Each holds its stage weakly, so
+    // a stage closed since then isn't kept in memory by the menu.
     const auto fillStageMenu = [&stageManager](QMenu* menu, bool onlyUnsaved,
                                                std::function<void(const usdcc::usd::StageRefPtr&)> run) {
         menu->clear();
@@ -350,7 +351,7 @@ void buildFileMenu(AppContext& ctx) {
             QAction* action = menu->addAction(QString::fromStdString(names[i]));
             action->setToolTip(QString::fromStdString(stage->usdStage()->GetRootLayer()->GetIdentifier()));
             if (onlyUnsaved) action->setEnabled(usdcc::usd::stageHasUnsavedLayers(stage));
-            QObject::connect(action, &QAction::triggered, menu, [run, stage]() { run(stage); });
+            QObject::connect(action, &QAction::triggered, menu, usdcc::usd::whileStageLives(stage, run));
         }
     };
     QObject::connect(saveStageMenu, &QMenu::aboutToShow, &window,

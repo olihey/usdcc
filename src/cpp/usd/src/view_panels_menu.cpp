@@ -96,10 +96,16 @@ void addViewPanelTypeMenus(QMenu* menu, StageManager* stageManager, const usdcc:
             action->setStatusTip(!stage || shown == stage
                                      ? QObject::tr("Bring this %1 to the front").arg(type.displayName)
                                      : QObject::tr("Bring this %1 to the front, showing %2").arg(type.displayName, stageName));
-            QObject::connect(action, &QAction::triggered, menu,
-                             [dockManager, guarded = QPointer<usdcc::ui::ViewPanel>(panel), stage]() {
-                                 bringToFront(dockManager, guarded, stage);
-                             });
+            const QPointer<usdcc::ui::ViewPanel> guarded(panel);
+            if (stage) {
+                QObject::connect(action, &QAction::triggered, menu,
+                                 whileStageLives(stage, [dockManager, guarded](const StageRefPtr& alive) {
+                                     bringToFront(dockManager, guarded, alive);
+                                 }));
+            } else {
+                QObject::connect(action, &QAction::triggered, menu,
+                                 [dockManager, guarded]() { bringToFront(dockManager, guarded, nullptr); });
+            }
         }
         if (!typeMenu->isEmpty()) typeMenu->addSeparator();
 
@@ -108,9 +114,16 @@ void addViewPanelTypeMenus(QMenu* menu, StageManager* stageManager, const usdcc:
         create->setStatusTip(stage ? QObject::tr("Open a new %1 showing %2").arg(type.displayName, stageName)
                                    : QObject::tr("Open a new %1 showing the current stage").arg(type.displayName));
         const QString id = type.id;
-        QObject::connect(create, &QAction::triggered, menu, [stageManager, panelTypes, dockManager, window, id, stage]() {
-            panelTypes->open(id, stage ? stage : stageManager->currentStage(), dockManager, window);
-        });
+        if (stage) {
+            QObject::connect(create, &QAction::triggered, menu,
+                             whileStageLives(stage, [panelTypes, dockManager, window, id](const StageRefPtr& alive) {
+                                 panelTypes->open(id, alive, dockManager, window);
+                             }));
+        } else {
+            QObject::connect(create, &QAction::triggered, menu, [stageManager, panelTypes, dockManager, window, id]() {
+                panelTypes->open(id, stageManager->currentStage(), dockManager, window);
+            });
+        }
     }
 }
 

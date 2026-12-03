@@ -164,11 +164,16 @@ void SharedStagesSection::fillFollow() {
         action->setEnabled(peer.view.has_value());
         if (!peer.view) action->setToolTip(tr("Has no viewport on the stage"));
         const usdcc::peers::PeerId id = peer.id;
-        connect(action, &QAction::triggered, this, [usdStage, id, stage](bool on) {
+        // The stage held weakly, as by whileStageLives(): left or closed since the menu was
+        // filled, it isn't kept in memory by it, and there's nobody to follow in it.
+        connect(action, &QAction::triggered, this, [weakStage = std::weak_ptr<Stage>(stage), id](bool on) {
+            const StageRefPtr alive = weakStage.lock();
+            if (!alive) return;
+            const PXR_NS::UsdStage* followedIn = get_pointer(alive->usdStage());
             if (on) {
-                PresenceHub::instance().follow(usdStage, id);
+                PresenceHub::instance().follow(followedIn, id);
             } else {
-                PresenceHub::instance().stopFollowing(usdStage);
+                PresenceHub::instance().stopFollowing(followedIn);
             }
         });
     }

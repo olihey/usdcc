@@ -55,22 +55,30 @@ void SelectionMenu::rebuild() {
 
     const StageRefPtr stage = m_stageManager->currentStage();
     StageManager* manager = m_stageManager;
-    // Selects what `paths` gives, in the stage the menu was built for.
-    auto selecting = [manager, stage](std::function<std::vector<PXR_NS::SdfPath>()> paths) {
-        return [manager, stage, paths = std::move(paths)]() { manager->setSelectedPaths(stage, paths()); };
+    // Selects what `paths` gives for the stage the menu was built for. The actions hold it
+    // weakly (whileStageLives()), and none holds its UsdStage: the menu isn't built again
+    // until it next opens, and mustn't keep a stage closed since then in memory.
+    using Paths = std::function<std::vector<PXR_NS::SdfPath>(const PXR_NS::UsdStageRefPtr&)>;
+    auto selecting = [manager, stage](Paths pathsOf) {
+        return whileStageLives(stage, [manager, paths = std::move(pathsOf)](const StageRefPtr& alive) {
+            manager->setSelectedPaths(alive, paths(alive->usdStage()));
+        });
     };
     const PXR_NS::UsdStageRefPtr usdStage = stage ? stage->usdStage() : PXR_NS::UsdStageRefPtr();
     const bool hasSelection = stage && !m_stageManager->selectedPaths(stage).empty();
 
-    QAction* none = addAction(tr("&None"), this, selecting([]() { return std::vector<PXR_NS::SdfPath>(); }));
+    QAction* none =
+        addAction(tr("&None"), this, selecting([](const PXR_NS::UsdStageRefPtr&) { return std::vector<PXR_NS::SdfPath>(); }));
     none->setObjectName(QStringLiteral("selectNone"));
     none->setEnabled(hasSelection);
-    QAction* all = addAction(tr("&All"), this, selecting([usdStage]() { return prim_selection::allPrims(usdStage); }));
+    QAction* all = addAction(tr("&All"), this,
+                             selecting([](const PXR_NS::UsdStageRefPtr& on) { return prim_selection::allPrims(on); }));
     all->setObjectName(QStringLiteral("selectAll"));
     all->setStatusTip(tr("Select every prim of the current stage"));
     all->setEnabled(bool(stage));
-    QAction* invert = addAction(tr("&Invert"), this, selecting([manager, stage, usdStage]() {
-                                    return prim_selection::inverted(usdStage, manager->selectedPaths(stage));
+    QAction* invert = addAction(tr("&Invert"), this, whileStageLives(stage, [manager](const StageRefPtr& alive) {
+                                    manager->setSelectedPaths(
+                                        alive, prim_selection::inverted(alive->usdStage(), manager->selectedPaths(alive)));
                                 }));
     invert->setObjectName(QStringLiteral("selectInvert"));
     invert->setStatusTip(tr("Select every prim that isn't selected, and none that is"));
@@ -80,7 +88,7 @@ void SelectionMenu::rebuild() {
     const prim_selection::Counts counts = prim_selection::count(usdStage);
     // A line with the number of prims that have it, greyed with none.
     auto addEntry = [&](QMenu* into, const QIcon& icon, const QString& label, std::size_t count, const QString& toolTip,
-                        std::function<std::vector<PXR_NS::SdfPath>()> paths) {
+                        Paths paths) {
         // After a tab, QMenu shows it right-aligned, where a shortcut goes.
         const QString text = count ? QStringLiteral("%1\t%2").arg(label).arg(count) : label;
         QAction* action = into->addAction(icon, text, this, selecting(std::move(paths)));
@@ -96,7 +104,7 @@ void SelectionMenu::rebuild() {
     auto addType = [&](QMenu* into, const QString& label, const std::string& type, const QString& toolTip) {
         listedTypes.insert(type);
         addEntry(into, typeIcon(type), label, countOf(counts.types, type), toolTip,
-                 [usdStage, type]() { return prim_selection::primsOfType(usdStage, type); });
+                 [type](const PXR_NS::UsdStageRefPtr& on) { return prim_selection::primsOfType(on, type); });
     };
     addType(byType, tr("Prim (no type)"), std::string(), tr("Prims with no type of their own"));
     bool separated = false;
@@ -138,7 +146,7 @@ void SelectionMenu::rebuild() {
     auto addSchema = [&](QMenu* into, const std::string& schema, const QString& toolTip) {
         listedSchemas.insert(schema);
         addEntry(into, QIcon(), qs(schema), countOf(counts.schemas, schema), toolTip,
-                 [usdStage, schema]() { return prim_selection::primsWithSchema(usdStage, schema); });
+                 [schema](const PXR_NS::UsdStageRefPtr& on) { return prim_selection::primsWithSchema(on, schema); });
     };
     for (const SchemaCategory& category : schemaCatalog(PXR_NS::UsdPrim())) {
         // A & in a name is a &, not a mnemonic ("Collections & Color").

@@ -24,6 +24,7 @@ class StageManager;
 //
 // With a `stage` (Stages > a stage > Views): picking a panel brings it to the front
 // switched to `stage`, if it showed another, and Create New opens one showing `stage`.
+// They hold `stage` weakly: once it has closed, they do nothing.
 // Without (View > View Panels): picking a panel brings it to the front as it is, and
 // Create New opens one showing the current stage at the time.
 //

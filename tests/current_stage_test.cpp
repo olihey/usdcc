@@ -201,6 +201,35 @@ USDCC_TEST(stages_menu_make_current) {
     CHECK(stages.currentStage() == two, "and it is the current stage");
 }
 
+// Stages > a stage: its entries hold it weakly. The menu is kept until it next opens, and a
+// stage closed since then (with its own Close Stage..., say) isn't kept in memory by it.
+USDCC_TEST(stages_menu_lets_a_closed_stage_go) {
+    TestMode testMode;
+    QTemporaryDir settings;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       settings.filePath(QStringLiteral("ui.ini")));
+    StageManager stages;
+    StageRefPtr one = stages.createStage();
+    const StageRefPtr two = stages.createStage();
+    stages.setCurrentStage(two);
+
+    MainWindow window;
+    usdcc::ui::ViewPanelRegistry types;
+    types.add(QStringLiteral("outliner"), QStringLiteral("Outliner"), {});
+    usdcc::usd::StagesMenu menu(&stages, &types, window.dockManager(), &window);
+    Q_EMIT menu.aboutToShow();
+    const QList<QMenu*> stageMenus = menu.findChildren<QMenu*>(QString(), Qt::FindDirectChildrenOnly);
+    CHECK(stageMenus.size() == 2, "a submenu per stage");
+    if (stageMenus.size() != 2) return;
+    QAction* makeCurrent = stageMenus[0]->findChild<QAction*>(QStringLiteral("makeCurrent"));
+    const std::weak_ptr<usdcc::usd::Stage> weak = one;
+    stages.closeStage(one);
+    one.reset();
+    CHECK(weak.expired(), "closed, the stage is gone");
+    if (makeCurrent) makeCurrent->trigger();  // does nothing
+    CHECK(stages.stages().size() == 1 && stages.currentStage() == two, "and Make Current did nothing");
+}
+
 // Stages > a stage > Views > a type: the open panels of that type, then Create New. Picking
 // one brings it to the front, showing that stage.
 USDCC_TEST(stages_menu_views_open_panels) {
