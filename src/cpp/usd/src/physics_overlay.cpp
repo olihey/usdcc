@@ -173,9 +173,10 @@ PhysicsOverlay::PhysicsOverlay() = default;
 PhysicsOverlay::~PhysicsOverlay() { TfNotice::Revoke(m_key); }
 
 const GizmoGeometry& PhysicsOverlay::geometry(const UsdStageRefPtr& stage, UsdTimeCode time) {
-    if (stage != m_stage) {
+    // Handle with handle: under C++20 a TfRefPtr compared with a TfWeakPtr recurses forever.
+    if (const UsdStagePtr handle(stage); handle != m_stage) {
         TfNotice::Revoke(m_key);
-        m_stage = stage;
+        m_stage = handle;
         m_dirty = true;
         if (stage) {
             m_key = TfNotice::Register(TfCreateWeakPtr(this), &PhysicsOverlay::onChanged, UsdStageWeakPtr(stage));

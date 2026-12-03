@@ -193,7 +193,12 @@ function(usdcc_add_plugin target)
 
     # The app has Qt and the rest: vcpkg needn't copy them next to the plugin.
     set(VCPKG_APPLOCAL_DEPS OFF)
-    add_library(${target} MODULE ${ARG_SOURCES})
+    # Which plugin Host it is built for (usdcc/plugin/plugin.h), which the app checks before
+    # it calls usdcc_plugin_activate().
+    set(_host_info "${CMAKE_CURRENT_BINARY_DIR}/${target}_host_info.cpp")
+    file(CONFIGURE OUTPUT "${_host_info}"
+         CONTENT "// Written by usdcc_add_plugin().\n#include \"usdcc/plugin/plugin.h\"\n\nUSDCC_PLUGIN_HOST_INFO()\n")
+    add_library(${target} MODULE ${ARG_SOURCES} "${_host_info}")
     target_link_libraries(${target} PRIVATE usdcc::plugin_sdk)
     if(MSVC)
         # The entry points are extern "C", and may throw: the app catches what

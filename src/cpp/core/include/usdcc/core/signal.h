@@ -50,7 +50,8 @@ private:
     };
 
 public:
-    class Connection {
+    // [[nodiscard]]: dropped, it disconnects at once, and the callback never runs.
+    class [[nodiscard]] Connection {
     public:
         Connection() = default;
         Connection(Connection&&) noexcept = default;
@@ -88,7 +89,7 @@ public:
     Signal(const Signal&) = delete;
     Signal& operator=(const Signal&) = delete;
 
-    Connection connect(Callback callback) {
+    [[nodiscard]] Connection connect(Callback callback) {
         const std::size_t id = m_impl->nextId++;
         m_impl->callbacks.emplace_back(id, std::move(callback));
         return Connection(m_impl, id);

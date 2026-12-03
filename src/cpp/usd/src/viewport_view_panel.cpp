@@ -1418,7 +1418,8 @@ usdcc::ui::ViewPanel* ViewportViewPanel::duplicate(QWidget* parent) const {
     // Renderer selection and camera state: the duplicate's HydraViewportWindow
     // has no GL context yet (it's created lazily on first expose), so it has
     // no renderers to pick from until rendererPluginsChanged() fires. Apply
-    // both once that happens rather than immediately.
+    // both once that happens rather than immediately. Once: it fires again each time the
+    // surface is made again, and the copy's camera has moved on since.
     const PXR_NS::TfToken rendererPluginId = m_viewport->currentRendererPlugin();
     const HydraViewportWindow::CameraState cameraState = m_viewport->cameraState();
     const double fov = m_viewport->fieldOfView();
@@ -1432,7 +1433,8 @@ usdcc::ui::ViewPanel* ViewportViewPanel::duplicate(QWidget* parent) const {
                 copy->m_viewport->setCameraState(cameraState);
                 copy->m_viewport->setFieldOfView(fov);
                 if (!stageCamera.IsEmpty()) copy->m_viewport->setStageCamera(stageCamera);
-            });
+            },
+            Qt::SingleShotConnection);
 
     return copy;
 }

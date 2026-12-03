@@ -9,6 +9,7 @@
 #include "usdcc/ui/settings.h"
 #include "usdcc/usd/outliner_view_panel.h"
 #include "usdcc/usd/prim_actions.h"
+#include "usdcc/usd/prim_tree_filter.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
 #include "usdcc/usd/usd_prim_tree_model.h"
@@ -33,12 +34,14 @@
 #include <QTreeView>
 #include <QUndoStack>
 
+#include <algorithm>
 #include <cstdio>
 #include <memory>
 #include <string>
 #include <vector>
 
 using usdcc::usd::OutlinerViewPanel;
+using usdcc::usd::PrimTreeFilterBar;
 using usdcc::usd::StageManager;
 using usdcc::usd::StageRefPtr;
 using usdcc::usd::UndoManager;
@@ -108,6 +111,40 @@ bool matchesStage(UsdPrimTreeModel* model, std::string* why) {
         return false;
     }
     return true;
+}
+
+// /World/G<g> for each group, each with these children, each of those with a Leaf.
+UsdStageRefPtr groupsStage(int groups, std::initializer_list<const char*> children) {
+    UsdStageRefPtr stage = UsdStage::CreateInMemory();
+    const SdfLayerHandle layer = stage->GetRootLayer();
+    SdfChangeBlock block;
+    SdfPrimSpecHandle world = SdfPrimSpec::New(layer, "World", SdfSpecifierDef, "Xform");
+    for (int g = 0; g < groups; ++g) {
+        SdfPrimSpecHandle group = SdfPrimSpec::New(world, "G" + std::to_string(g), SdfSpecifierDef, "Xform");
+        for (const char* name : children) SdfPrimSpec::New(SdfPrimSpec::New(group, name, SdfSpecifierDef, "Xform"), "Leaf", SdfSpecifierDef, "Xform");
+    }
+    return stage;
+}
+
+// Removes these children of every group, or puts them back (with their Leaf) at the end,
+// in one change block, as a delete and its undo do; returns their paths.
+std::vector<SdfPath> editGroups(const UsdStageRefPtr& stage, int groups, std::initializer_list<const char*> children, bool add) {
+    std::vector<SdfPath> paths;
+    const SdfLayerHandle layer = stage->GetRootLayer();
+    SdfChangeBlock block;
+    for (int g = 0; g < groups; ++g) {
+        const SdfPath group("/World/G" + std::to_string(g));
+        SdfPrimSpecHandle spec = layer->GetPrimAtPath(group);
+        for (const char* name : children) {
+            paths.push_back(group.AppendChild(TfToken(name)));
+            if (add) {
+                SdfPrimSpec::New(SdfPrimSpec::New(spec, name, SdfSpecifierDef, "Xform"), "Leaf", SdfSpecifierDef, "Xform");
+            } else {
+                spec->RemoveNameChild(layer->GetPrimAtPath(paths.back()));
+            }
+        }
+    }
+    return paths;
 }
 
 UsdStageRefPtr stageWith(std::initializer_list<const char*> paths) {
@@ -388,4 +425,185 @@ USDCC_TEST(outliner_selects_100k_prims_fast) {
     std::printf("  Select All in the tree: %lld ms\n", static_cast<long long>(inTree));
     CHECK(s.manager.selectedPaths(s.stage).size() == all.size() + 2, "the stage has every row (%zu)", s.manager.selectedPaths(s.stage).size());
     CHECK(inTree < 1000, "in well under a second (%lld ms)", static_cast<long long>(inTree));
+}
+
+// #211: a resync that changes rows under many parents (a large delete, its undo) sends a few
+// row signals and then one layout change, rather than a removal per parent; rows that stay
+// keep their indexes and removed rows' indexes become invalid. A small edit still sends row
+// signals.
+USDCC_TEST(prim_tree_model_large_resync_is_one_layout_change) {
+    constexpr int kGroups = 200;
+    const UsdStageRefPtr stage = groupsStage(kGroups, {"Keep", "Gone0", "Gone1"});
+    UsdPrimTreeModel model;
+    model.setStage(stage);
+    ModelTester tester(&model);
+    int removes = 0;
+    int inserts = 0;
+    int layouts = 0;
+    QObject::connect(&model, &QAbstractItemModel::rowsRemoved, [&removes]() { ++removes; });
+    QObject::connect(&model, &QAbstractItemModel::rowsInserted, [&inserts]() { ++inserts; });
+    QObject::connect(&model, &QAbstractItemModel::layoutChanged, [&layouts]() { ++layouts; });
+    const QPersistentModelIndex world = model.indexForPath(SdfPath("/World"));
+    const QPersistentModelIndex keep = model.indexForPath(SdfPath("/World/G7/Keep"));
+    const QPersistentModelIndex keepLeaf = model.indexForPath(SdfPath("/World/G7/Keep/Leaf"));
+    const QPersistentModelIndex gone = model.indexForPath(SdfPath("/World/G7/Gone1"));
+    const QPersistentModelIndex goneLeaf = model.indexForPath(SdfPath("/World/G7/Gone1/Leaf"));
+    std::string why;
+
+    model.resync(editGroups(stage, kGroups, {"Gone0", "Gone1"}, false));
+    CHECK(matchesStage(&model, &why), "deleted: %s", why.c_str());
+    CHECK(layouts == 1 && removes < 20, "a few removals, then one layout change (%d removals, %d layout changes)", removes, layouts);
+    CHECK(keep.isValid() && model.pathForIndex(keep) == SdfPath("/World/G7/Keep") && keep.row() == 0, "a row that stays keeps its index");
+    CHECK(keepLeaf.isValid() && model.pathForIndex(keepLeaf) == SdfPath("/World/G7/Keep/Leaf"), "and its children theirs");
+    CHECK(!gone.isValid() && !goneLeaf.isValid(), "a removed row's index, and its children's, are invalid");
+    CHECK(world.isValid() && model.rowCount(world) == kGroups, "the parents stay");
+
+    // Put back, as its undo does.
+    model.resync(editGroups(stage, kGroups, {"Gone0", "Gone1"}, true));
+    CHECK(matchesStage(&model, &why), "put back: %s", why.c_str());
+    CHECK(layouts == 2 && inserts < 20, "a few inserts, then one layout change (%d inserts, %d layout changes)", inserts, layouts);
+    CHECK(keep.isValid() && model.pathForIndex(keep) == SdfPath("/World/G7/Keep"), "the row that stayed still has its index");
+
+    // A small edit: row signals, as before.
+    const int removesBefore = removes;
+    stage->RemovePrim(SdfPath("/World/G3/Gone0"));
+    model.resync({SdfPath("/World/G3/Gone0")});
+    CHECK(matchesStage(&model, &why), "a small delete: %s", why.c_str());
+    CHECK(removes == removesBefore + 1 && layouts == 2, "one removal, no layout change");
+    CHECK(g_modelTestFailures == 0, "QAbstractItemModelTester is happy (%d complaints)", g_modelTestFailures);
+}
+
+// #211 in the Outliner: deleting prims under many parents, its undo and its redo keep the rows,
+// what's open, the selection and an active filter right.
+USDCC_TEST(outliner_large_delete_keeps_rows_expansion_selection_and_filter) {
+    Scene s;
+    constexpr int kGroups = 150;
+    {
+        const SdfLayerHandle layer = s.usd()->GetRootLayer();
+        SdfChangeBlock block;
+        SdfPrimSpecHandle world = SdfPrimSpec::New(layer, "World", SdfSpecifierDef, "Xform");
+        for (int g = 0; g < kGroups; ++g) {
+            SdfPrimSpecHandle group = SdfPrimSpec::New(world, "G" + std::to_string(g), SdfSpecifierDef, "Xform");
+            for (const char* name : {"Keep", "Gone0", "Gone1", "Gone2"}) {
+                SdfPrimSpec::New(SdfPrimSpec::New(group, name, SdfSpecifierDef, "Xform"), "Leaf", SdfSpecifierDef, "Xform");
+            }
+        }
+    }
+    OutlinerViewPanel panel(&s.manager, s.stage, s.undo, QStringLiteral("Outliner"));
+    panel.resize(300, 600);
+    panel.show();
+    settle();
+    Tree tree(panel);
+    tree.view->expandAll();
+    s.manager.setSelectedPaths(s.stage, {SdfPath("/World/G1/Keep"), SdfPath("/World/G9/Keep/Leaf")});
+    settle();
+    int layouts = 0;
+    QObject::connect(tree.model, &QAbstractItemModel::layoutChanged, [&layouts]() { ++layouts; });
+    std::vector<SdfPath> doomed;
+    for (int g = 0; g < kGroups; ++g) {
+        for (const char* name : {"Gone0", "Gone1", "Gone2"}) doomed.emplace_back("/World/G" + std::to_string(g) + "/" + name);
+    }
+    // What stays as it was: every group and Keep open, the two selected, their ancestors tinted.
+    const auto unchanged = [&](const char* when) {
+        std::string why;
+        CHECK(matchesStage(tree.model, &why), "%s: %s", when, why.c_str());
+        bool open = tree.expanded("/World");
+        for (int g = 0; g < kGroups; ++g) {
+            const std::string group = "/World/G" + std::to_string(g);
+            open = open && tree.expanded(group.c_str()) && tree.expanded((group + "/Keep").c_str());
+        }
+        CHECK(open, "%s: every group and Keep stays open", when);
+        CHECK(tree.selected("/World/G1/Keep") && tree.selected("/World/G9/Keep/Leaf"), "%s: the selection stays", when);
+        CHECK(tree.view->selectionModel()->selectedRows().size() == 2, "%s: and nothing else is selected (%lld)", when,
+              static_cast<long long>(tree.view->selectionModel()->selectedRows().size()));
+        CHECK(tree.model->isSelectionAncestor(SdfPath("/World/G9/Keep")) && tree.model->isSelectionAncestor(SdfPath("/World/G1")) &&
+                  !tree.model->isSelectionAncestor(SdfPath("/World/G2")),
+              "%s: the selection's ancestors are tinted, no others", when);
+    };
+
+    CHECK(prim_actions::deletePrims(*s.undo, s.stage, doomed).isEmpty(), "deletes");
+    settle();
+    unchanged("deleted");
+    CHECK(layouts == 1, "in one layout change (%d)", layouts);
+    CHECK(!tree.row("/World/G5/Gone1").isValid() && tree.proxy->rowCount(tree.row("/World/G5")) == 1, "the deleted rows are gone");
+
+    QUndoStack* stack = s.undo->stack(s.stage);
+    stack->undo();
+    settle();
+    unchanged("undone");
+    CHECK(tree.row("/World/G5/Gone1/Leaf").isValid() && tree.proxy->rowCount(tree.row("/World/G5")) == 4, "the rows are back");
+    stack->redo();
+    settle();
+    unchanged("redone");
+    CHECK(!tree.row("/World/G5/Gone1").isValid(), "and gone again");
+
+    // While the filter shows only the Leaf prims, and the parents they need.
+    auto* bar = panel.findChild<PrimTreeFilterBar*>();
+    CHECK(bar != nullptr, "the Outliner has a filter bar");
+    if (!bar) return;
+    bar->setNameFilter(QStringLiteral("Leaf"));
+    settle();
+    stack->undo();
+    settle();
+    CHECK(tree.proxy->rowCount(tree.row("/World/G5")) == 4 && tree.row("/World/G5/Gone1/Leaf").isValid(), "undone while filtering: the rows are back");
+    CHECK(tree.expanded("/World/G5/Gone1"), "and open, as everything is while filtering");
+    stack->redo();
+    settle();
+    CHECK(tree.proxy->rowCount(tree.row("/World/G5")) == 1 && tree.row("/World/G5/Keep/Leaf").isValid(), "redone while filtering: only Keep is left");
+    bar->clear();
+    settle();
+    unchanged("the filter cleared");
+
+    // A large selection in a closed tree opens its ancestors, all of them.
+    tree.view->collapseAll();
+    std::vector<SdfPath> leaves;
+    for (int g = 0; g < kGroups; ++g) leaves.emplace_back("/World/G" + std::to_string(g) + "/Keep/Leaf");
+    s.manager.setSelectedPaths(s.stage, leaves);
+    settle();
+    bool open = true;
+    for (int g = 0; g < kGroups; ++g) open = open && tree.expanded(("/World/G" + std::to_string(g) + "/Keep").c_str());
+    CHECK(open && tree.expanded("/World"), "every ancestor of the selection is open");
+    CHECK(tree.view->selectionModel()->selectedRows().size() == kGroups, "and every one selected");
+}
+
+// #214: a selection change repaints the rows whose tint changes with one dataChanged per
+// parent, covering each of them, and the tint is right afterwards.
+USDCC_TEST(prim_tree_model_selection_tint_one_signal_per_parent) {
+    constexpr int kGroups = 50;
+    const UsdStageRefPtr stage = groupsStage(kGroups, {"A", "B", "C"});
+    UsdPrimTreeModel model;
+    model.setStage(stage);
+    ModelTester tester(&model);
+    std::vector<std::pair<QModelIndex, QModelIndex>> spans;
+    QObject::connect(&model, &QAbstractItemModel::dataChanged,
+                     [&spans](const QModelIndex& from, const QModelIndex& to) { spans.emplace_back(from, to); });
+    const auto covered = [&](const char* path) {
+        const QModelIndex index = model.indexForPath(SdfPath(path));
+        return std::any_of(spans.begin(), spans.end(), [&](const auto& span) {
+            return span.first.parent() == index.parent() && span.first.row() <= index.row() && index.row() <= span.second.row();
+        });
+    };
+    const auto tinted = [&](const char* path) { return model.data(model.indexForPath(SdfPath(path)), Qt::BackgroundRole).isValid(); };
+
+    std::vector<SdfPath> leaves;
+    for (int g = 0; g < kGroups; ++g) {
+        for (const char* name : {"A", "B", "C"}) leaves.emplace_back("/World/G" + std::to_string(g) + "/" + name + "/Leaf");
+    }
+    model.setSelectedPaths(leaves);
+    // World (under the root), the groups (under World), each group's three (under it).
+    CHECK(spans.size() == 2 + kGroups, "one signal per parent (%zu)", spans.size());
+    CHECK(covered("/World") && covered("/World/G0") && covered("/World/G49") && covered("/World/G7/A") && covered("/World/G7/C"),
+          "covering every row whose tint changed");
+    CHECK(tinted("/World") && tinted("/World/G7") && tinted("/World/G7/B") && !tinted("/World/G7/B/Leaf"), "the ancestors are tinted, not the selected");
+
+    spans.clear();
+    model.setSelectedPaths({SdfPath("/World/G7/B/Leaf")});
+    CHECK(spans.size() == 1 + kGroups, "dropping most: a signal per parent that lost some (%zu)", spans.size());
+    CHECK(covered("/World/G8") && covered("/World/G7/A") && !covered("/World"), "for the rows that changed");
+    CHECK(tinted("/World/G7/B") && !tinted("/World/G7/A") && !tinted("/World/G8"), "the tint follows");
+
+    spans.clear();
+    model.setSelectedPaths({});
+    CHECK(spans.size() == 3 && !tinted("/World") && !tinted("/World/G7/B"), "clearing: three rows, three parents (%zu)", spans.size());
+    CHECK(g_modelTestFailures == 0, "QAbstractItemModelTester is happy (%d complaints)", g_modelTestFailures);
 }

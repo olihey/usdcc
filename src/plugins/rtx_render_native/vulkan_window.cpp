@@ -844,10 +844,12 @@ QString VulkanWindow::initialize() {
             vkGetPhysicalDeviceProperties2(candidate, &properties);
             if (properties.properties.vendorID != 0x10de || properties.properties.apiVersion < VK_API_VERSION_1_2)
                 continue;
+            // A device that can't list its extensions, or its queues' support, isn't one to use.
             uint32_t n = 0;
-            vkEnumerateDeviceExtensionProperties(candidate, nullptr, &n, nullptr);
+            if (vkEnumerateDeviceExtensionProperties(candidate, nullptr, &n, nullptr) != VK_SUCCESS) continue;
             std::vector<VkExtensionProperties> available(n);
-            vkEnumerateDeviceExtensionProperties(candidate, nullptr, &n, available.data());
+            if (vkEnumerateDeviceExtensionProperties(candidate, nullptr, &n, available.data()) != VK_SUCCESS) continue;
+            available.resize(n);
             if (!std::all_of(std::begin(required), std::end(required), [&](auto name) {
                     return std::any_of(available.begin(), available.end(),
                                        [&](auto& ext) { return !strcmp(name, ext.extensionName); });
@@ -865,7 +867,7 @@ QString VulkanWindow::initialize() {
             vkGetPhysicalDeviceQueueFamilyProperties(candidate, &n, families.data());
             for (uint32_t i = 0; i < n; ++i) {
                 VkBool32 present = false;
-                vkGetPhysicalDeviceSurfaceSupportKHR(candidate, i, device->surface, &present);
+                if (vkGetPhysicalDeviceSurfaceSupportKHR(candidate, i, device->surface, &present) != VK_SUCCESS) continue;
                 if (!present || !(families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT)) continue;
                 device->physical = candidate;
                 device->family = i;
@@ -980,6 +982,32 @@ void VulkanWindow::present() {
             return;
         }
         if (acquired != VK_SUBOPTIMAL_KHR) vkCheck(acquired, "acquire image");
+        // The image is ours from here, and swap.acquired is signalled for whoever waits on it:
+        // the submission below, which the present after it gives the image back with. If
+        // anything throws first, both are left so, and the next acquire on that semaphore is
+        // invalid. Given back here instead, with the queue lock still held: a submission that
+        // only waits on the semaphore, and a new swapchain, which takes the image with the old.
+        struct Unsubmitted {
+            Impl& window;
+            Swapchain& chain;
+            bool armed = true;
+            Unsubmitted(Impl& owner, Swapchain& held) : window(owner), chain(held) {}
+            Unsubmitted(const Unsubmitted&) = delete;
+            Unsubmitted& operator=(const Unsubmitted&) = delete;
+            ~Unsubmitted() {
+                if (!armed) return;
+                const VkPipelineStageFlags stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+                VkSubmitInfo release{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+                release.waitSemaphoreCount = 1;
+                release.pWaitSemaphores = &chain.acquired;
+                release.pWaitDstStageMask = &stage;
+                if (vkResetFences(window.device->device, 1, &chain.fence) == VK_SUCCESS &&
+                    vkQueueSubmit(window.device->queue, 1, &release, chain.fence) == VK_SUCCESS) {
+                    chain.inFlight = true;
+                }
+                window.recreate = true;
+            }
+        } unsubmitted(*m, swap);
         auto& frame = *m->frame;
         if (!m->pipeline) m->pipeline = std::make_shared<PresentPipeline>(m->device);
         auto& pass = *m->pipeline;
@@ -1116,6 +1144,7 @@ void VulkanWindow::present() {
         submit.pSignalSemaphores = &swap.finished[index];
         vkCheck(vkResetFences(m->device->device, 1, &swap.fence), "reset presentation fence");
         vkCheck(vkQueueSubmit(m->device->queue, 1, &submit, swap.fence), "submit presentation");
+        unsubmitted.armed = false;  // the present below gives the image back
         frame.firstPresentation = false;
         swap.inFlight = true;
         swap.lease = m->frame;

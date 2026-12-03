@@ -503,6 +503,9 @@ private:
     void releaseEngine();
     // A new engine for the same renderer, which fills itself from the stage again.
     void rebuildEngine();
+    // On a stage change: the selection outline (a Hydra engine of its own) and the collider
+    // lines were made from the last stage, and the outline's engine holds it.
+    void forgetStageOverlays();
     // Asks the engine for the color AOV, which Hydra's color correction works on.
     void requestColorAov();
     // After a frame: whether the renderer's color AOV is 8-bit, so already display colors

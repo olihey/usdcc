@@ -384,3 +384,40 @@ USDCC_TEST(physics_overlay_lines) {
     for (const auto& line : lines.lines) highest = std::max({highest, line.a[1], line.b[1]});
     CHECK(std::abs(highest - 5.1) < 0.2, "the bar's box where the bar is (top at %.3f)", highest);
 }
+
+// The viewport keeps its collider overlay between frames; the overlay doesn't keep the stage. It
+// held it, and a stage closed in the app stayed in memory, with the edits closing it threw away.
+USDCC_TEST(physics_overlay_lets_a_closed_stage_go) {
+    WithJolt jolt;
+    PhysicsOverlay overlay;
+    UsdStageRefPtr usd = UsdStage::CreateInMemory();
+    ground(usd);
+    const UsdStagePtr weak(usd);
+    CHECK(!overlay.geometry(usd, UsdTimeCode(0.0)).lines.empty(), "lines for the ground");
+    usd->GetPrimAtPath(SdfPath("/Ground")).SetActive(false);
+    CHECK(overlay.geometry(usd, UsdTimeCode(0.0)).lines.empty(), "an edit is followed");
+    usd.Reset();
+    CHECK(!weak, "the stage is gone once nothing else holds it");
+
+    // Another stage after it: its own lines, not the last one's.
+    UsdStageRefPtr other = UsdStage::CreateInMemory();
+    ground(other);
+    CHECK(!overlay.geometry(other, UsdTimeCode(0.0)).lines.empty(), "the next stage's lines");
+}
+
+// More bodies touching at once than Jolt's contact buffers hold: the contacts past them are
+// dropped, and the simulation says so, once, rather than letting bodies sink through silently.
+USDCC_TEST(physics_contact_overflow_reported) {
+    WithJolt jolt;
+    UsdStageRefPtr usd = UsdStage::CreateInMemory();
+    ground(usd);
+    // 200 boxes in one spot: every pair touches, about 20000 pairs for buffers of under 2000.
+    for (int i = 0; i < 200; ++i) box(usd, ("/Pile" + std::to_string(i)).c_str(), GfVec3d(0.001 * i, 1, 0));
+    Stage stage(usd);
+    CHECK(stage.physics().start(0.0) && stage.physics().stepTo(3.0), "three frames simulated");
+    const auto& reports = stage.physics().reports();
+    const auto full = std::count_if(reports.begin(), reports.end(), [](const PhysicsReport& r) {
+        return r.message.find("contacts past it were ignored") != std::string::npos;
+    });
+    CHECK(full >= 1 && full <= 3, "the overflow is reported, once for each buffer: %d", int(full));
+}

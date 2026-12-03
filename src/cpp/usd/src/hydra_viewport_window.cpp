@@ -338,6 +338,7 @@ void HydraViewportWindow::setStage(const PXR_NS::UsdStageRefPtr& stage) {
     }
     m_stage = stage;
     m_caches->watch(stage);  // what's cached from the stage is the other one's
+    forgetStageOverlays();  // or they keep the last stage in memory, closed or not
     // Its cameras were the other stage's.
     forgetStageCamera();
     // Color By keeps its primvar, with the new stage's range and categories.
@@ -369,6 +370,16 @@ void HydraViewportWindow::setStage(const PXR_NS::UsdStageRefPtr& stage) {
     }
 }
 
+void HydraViewportWindow::forgetStageOverlays() {
+    m_physicsOverlay.reset();
+    if (!m_selectionOverlay) return;
+    // Its engine and GL objects are freed as it goes, which needs the context current.
+    if (!m_context || !m_context->makeCurrent(this)) {
+        USDCC_LOG_WARNING("usdcc.viewport", "Releasing the selection outline without a current GL context");
+    }
+    m_selectionOverlay.reset();
+}
+
 void HydraViewportWindow::setTime(PXR_NS::UsdTimeCode time) {
     if (time == m_time) return;
     m_time = time;
@@ -382,7 +393,14 @@ void HydraViewportWindow::setTime(PXR_NS::UsdTimeCode time) {
 
 void HydraViewportWindow::rebuildEngine() {
     const PXR_NS::TfToken rendererPluginId = m_engine->GetCurrentRendererId();
-    m_context->makeCurrent(this);
+    if (!m_context->makeCurrent(this)) {
+        // Hydra can't be made or freed without the context (its surface is going, say). Let
+        // the next frame start it afresh, as after the surface was lost: ensureEngine() makes
+        // it with the same renderer, from the stage as it is then.
+        releaseEngine();
+        scheduleFrame();
+        return;
+    }
     m_colorBy->filter.Reset();
     {
         // Its render index gets this viewport's Color By filter.
@@ -607,7 +625,11 @@ PXR_NS::HdCommandDescriptors HydraViewportWindow::rendererCommands() const {
 
 bool HydraViewportWindow::runRendererCommand(const PXR_NS::TfToken& name) {
     if (!m_engine) return false;
-    m_context->makeCurrent(this);
+    if (!m_context->makeCurrent(this)) {
+        USDCC_LOG_WARNING("usdcc.viewport", "The viewport has no current GL context to run renderer command {} in",
+                          name.GetString());
+        return false;
+    }
     const bool ran = m_engine->InvokeRendererCommand(name);
     if (ran) {
         USDCC_LOG_INFO("usdcc.viewport", "Ran renderer command {} of {}", name.GetString(),
@@ -1001,7 +1023,14 @@ void HydraViewportWindow::setRendererPlugin(const PXR_NS::TfToken& pluginId) {
         m_rendererPluginId = pluginId;
         return;
     }
-    m_context->makeCurrent(this);
+    if (!m_context->makeCurrent(this)) {
+        // Not switched in place without the context: the engine starts again with it, as
+        // before the first frame.
+        releaseEngine();
+        m_rendererPluginId = pluginId;
+        scheduleFrame();
+        return;
+    }
     const PXR_NS::TfToken previous = m_engine->GetCurrentRendererId();
     bool switched = false;
     {
@@ -1511,10 +1540,9 @@ PXR_NS::GfVec2d HydraViewportWindow::ndcFromPixel(const QPointF& pixelPos) const
 }
 
 PXR_NS::SdfPath HydraViewportWindow::pickPrim(const PXR_NS::GfVec2d& ndcPos) {
-    if (!m_engine || !m_stage) {
+    if (!m_engine || !m_stage || !m_context->makeCurrent(this)) {
         return {};
     }
-    m_context->makeCurrent(this);
 
     const qreal pixelRatio = devicePixelRatio();
     const int w = std::max(1, static_cast<int>(width() * pixelRatio));

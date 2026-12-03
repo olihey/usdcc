@@ -252,7 +252,7 @@ using StageRefPtr = std::shared_ptr<Stage>;
 // stage, it would keep it in memory till then, with the edits closing it threw away, and give
 // them back if the file is opened again (layers are shared while they are in memory).
 template <typename Run>
-auto whileStageLives(const StageRefPtr& stage, Run run) {
+[[nodiscard]] auto whileStageLives(const StageRefPtr& stage, Run run) {
     return [weakStage = std::weak_ptr<Stage>(stage), run = std::move(run)]() {
         if (const StageRefPtr alive = weakStage.lock()) run(alive);
     };

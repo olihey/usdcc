@@ -16,6 +16,7 @@
 #include <atomic>
 #include <filesystem>
 #include <memory>
+#include <thread>
 
 class QCryptographicHash;
 class QFile;
@@ -84,6 +85,10 @@ private:
     QProcess* m_process = nullptr;
     std::shared_ptr<bool> m_alive;  // for the copying thread to post back to
     std::shared_ptr<std::atomic<bool>> m_stopCopy;  // set to end that thread early
+    // Joined before the work folder it writes into is removed (the destructor), and before
+    // the next copy starts.
+    std::thread m_copyThread;
+    void stopCopying();
 };
 
 }  // namespace usdcc::app

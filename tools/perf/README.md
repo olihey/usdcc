@@ -43,6 +43,9 @@ python3 tools/perf/sample_report.py --skip-idle $PERF/profile/*.sample.txt
   screen drew nothing (a covered or hidden window gets no frames). `--summarize`
   takes the medians of the run files already in `--out` without running anything, for
   a matrix that was stopped part way.
+- Any action can be skipped (names as the tables show them, separated by `|`). A skipped
+  action has no row; with `save (File > Save Stage)` skipped, the run's copy of the stage is
+  closed unsaved at the end, so the app quits without asking about it.
 - `--profile` takes action names exactly as the tables show them, separated by `|`.
   Each runs under `sample` at 1 ms, which slows it a little, so take timings from runs
   without it. `PERF_SAMPLE_SECONDS` (30) and `PERF_SAMPLE_MS` (1) set how long and how

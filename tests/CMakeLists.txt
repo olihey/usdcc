@@ -297,6 +297,18 @@ set_target_properties(
                RUNTIME_OUTPUT_DIRECTORY "$<1:${_usdcc_test_plugins}/test_native/bin/${USDCC_BUILT_FOR_PLATFORM}>"
                LIBRARY_OUTPUT_DIRECTORY "$<1:${_usdcc_test_plugins}/test_native/bin/${USDCC_BUILT_FOR_PLATFORM}>")
 target_link_libraries(usdcc_test_plugin PRIVATE usdcc_test_plugin_helper)
+# Plugin libraries built for another plugin Host, and for none, which the app refuses
+# (usdcc/plugin/plugin.h). Copied into place by the test, as the helper is.
+foreach(_host none old)
+    add_library(usdcc_test_plugin_host_${_host} MODULE test_plugin/old_host.cpp)
+    set_target_properties(
+        usdcc_test_plugin_host_${_host}
+        PROPERTIES PREFIX ""
+                   RUNTIME_OUTPUT_DIRECTORY "$<1:${_usdcc_test_plugins}/test_native/bin/${USDCC_BUILT_FOR_PLATFORM}>"
+                   LIBRARY_OUTPUT_DIRECTORY "$<1:${_usdcc_test_plugins}/test_native/bin/${USDCC_BUILT_FOR_PLATFORM}>")
+    add_dependencies(usdcc_python_tests usdcc_test_plugin_host_${_host})
+endforeach()
+target_compile_definitions(usdcc_test_plugin_host_old PRIVATE USDCC_TEST_HOST_VERSION=0)
 add_dependencies(usdcc_python_tests usdcc_test_plugin)
 target_compile_definitions(usdcc_python_tests PRIVATE USDCC_TEST_PLUGINS="${_usdcc_test_plugins}")
 target_link_libraries(usdcc_python_tests PRIVATE usdcc_plugin_sdk)
