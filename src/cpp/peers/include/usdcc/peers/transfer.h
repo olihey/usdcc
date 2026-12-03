@@ -20,7 +20,11 @@
 // and the sender keeps no more than a window of them unanswered. The wire protocol is
 // docs/PEERS_PROTOCOL.md §9.
 //
-// Everything happens on the room's thread.
+// Calls and signals are on the room's thread. A receiving transfer writes, hashes and checks
+// its files on a thread of its own, so that a large bundle never holds up the room (whose
+// host drops a member it hears nothing from for 30 s); it acknowledges a piece once it is
+// on disk. Making a manifest hashes its files: fromFilesInBackground() does it off the
+// room's thread.
 
 #include "usdcc/peers/export.h"
 #include "usdcc/peers/types.h"
@@ -64,12 +68,21 @@ struct USDCC_PEERS_API TransferManifest {
     // Checks every path, size and hash; nullopt with why in `error` if one is wrong.
     static std::optional<TransferManifest> fromJson(const QJsonArray& files, QString* error = nullptr);
 
-    // Reads and hashes each file (on this thread: a large bundle takes a while).
+    // Reads and hashes each file (on this thread: a large bundle takes a while, during
+    // which this thread's rooms hear nothing; see the background ones below).
     // `files` are relative to `root`, with `/`. Symbolic links are refused.
     static std::optional<TransferManifest> fromFiles(const QString& root, const QStringList& files,
                                                      QString* error = nullptr);
     // Every file under `root`, sorted by path.
     static std::optional<TransferManifest> fromDirectory(const QString& root, QString* error = nullptr);
+
+    // The same on a thread of QThreadPool's: `done` gets the manifest, or nullopt and why,
+    // on `context`'s thread, unless `context` has gone by then. For a bundle that may be
+    // large: hashing a few gigabytes takes long enough for a room to drop a member that
+    // doesn't answer meanwhile.
+    using Done = std::function<void(std::optional<TransferManifest> manifest, const QString& error)>;
+    static void fromFilesInBackground(const QString& root, const QStringList& files, QObject* context, Done done);
+    static void fromDirectoryInBackground(const QString& root, QObject* context, Done done);
 };
 
 // A path a bundle may hold: relative, with `/` between its parts, none of them empty,

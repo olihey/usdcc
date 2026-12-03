@@ -130,7 +130,9 @@ public:
     // nobody registered is turned down.
     void registerReceiver(const QString& kind, const QString& action, std::function<void(const ReceivedItem&)> open);
     // To `to`, or to everyone in the room but this instance (each their own transfer). False,
-    // with `error`, for a room that isn't open or files that can't be read.
+    // with `error`, for a room that isn't open or nobody to send to. Files are hashed on a
+    // worker first, so the item goes a moment later; files that can't be read are said by
+    // itemSent() for each member, and a toast.
     bool send(usdcc::peers::Room* room, const usdcc::peers::PeerId& to, const SendItem& item, QString* error = nullptr);
     // A Send To submenu: each chat room, and in it everyone or one person. `make` makes the
     // item when one is picked; nullopt (it said why) sends nothing.

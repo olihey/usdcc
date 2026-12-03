@@ -372,6 +372,7 @@ struct RenderQueueServer::Entry {
     qint64 submittedMs = 0;
     qint64 finishedMs = 0;
     bool delivered = false;  // its frames fetched (no output root)
+    bool hashing = false;    // its frames are being hashed, to be sent
     QPointer<Transfer> sending;
 };
 
@@ -828,26 +829,36 @@ void RenderQueueServer::deliverFrames() {
 
 void RenderQueueServer::deliverFrames(Entry& e) {
     // Kept here only without an output root, and only once done.
-    if (!m_options.outputRoot.isEmpty() || e.delivered || e.sending || e.job->status != RenderJob::Status::Done) return;
+    if (!m_options.outputRoot.isEmpty() || e.delivered || e.sending || e.hashing || e.job->status != RenderJob::Status::Done) return;
     const QString frames = folder("frames") + QLatin1Char('/') + qs(e.job->id);
     if (!QDir(frames).exists()) return;
     QString peer;
-    Room* room = roomWith(e.submitter.fingerprint, &peer);
-    if (!room) return;
-    QString error;
-    const std::optional<TransferManifest> manifest = TransferManifest::fromDirectory(frames, &error);
-    Transfer* transfer = manifest ? Transfer::send(room, QString::fromLatin1(kQueueFilesChannel), peer, *manifest, {}, this, &error)
-                                  : nullptr;
-    if (!manifest || !transfer) {
-        USDCC_LOG_WARNING("usdcc.queue", "Couldn't send {}'s frames: {}", e.job->id, s(error));
-        return;
-    }
-    e.sending = transfer;
-    QStringList files = QDir(frames).entryList(QDir::Files);
-    link(room)->jobs->send(QStringLiteral("frames"),
-                           QJsonObject{{"id", qs(e.job->id)}, {"job", e.artistJob}, {"hash", manifest->hash()},
-                                       {"folder", e.artistFolder}, {"files", QJsonArray::fromStringList(files)}},
-                           {}, peer);
+    if (!roomWith(e.submitter.fingerprint, &peer)) return;
+    // A job's frames may be gigabytes: hashed off this thread, where the rooms are answered.
+    e.hashing = true;
+    const QString id = qs(e.job->id);
+    TransferManifest::fromDirectoryInBackground(frames, this, [this, id, frames](std::optional<TransferManifest> manifest, const QString& why) {
+        Entry* found = entry(id);
+        if (!found) return;  // removed meanwhile
+        found->hashing = false;
+        if (found->delivered || found->sending) return;
+        QString to;
+        Room* room = roomWith(found->submitter.fingerprint, &to);
+        if (!room) return;  // the artist left; sent when they're back
+        QString error = why;
+        Transfer* transfer = manifest ? Transfer::send(room, QString::fromLatin1(kQueueFilesChannel), to, *manifest, {}, this, &error)
+                                      : nullptr;
+        if (!manifest || !transfer) {
+            USDCC_LOG_WARNING("usdcc.queue", "Couldn't send {}'s frames: {}", s(id), s(error));
+            return;
+        }
+        found->sending = transfer;
+        QStringList files = QDir(frames).entryList(QDir::Files);
+        link(room)->jobs->send(QStringLiteral("frames"),
+                               QJsonObject{{"id", id}, {"job", found->artistJob}, {"hash", manifest->hash()},
+                                           {"folder", found->artistFolder}, {"files", QJsonArray::fromStringList(files)}},
+                               {}, to);
+    });
 }
 
 int RenderQueueServer::restore() {
