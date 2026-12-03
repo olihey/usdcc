@@ -59,7 +59,10 @@ namespace {
 
 namespace fs = std::filesystem;
 
-std::string readFile(const fs::path& file) {
+// The helpers marked [[maybe_unused]] are used only by the tests of some protocol
+// plugins, so a build without those plugins (docs/BUILD_OPTIONS.md) would warn.
+
+[[maybe_unused]] std::string readFile(const fs::path& file) {
     std::ifstream input(file, std::ios::binary);
     std::ostringstream text;
     text << input.rdbuf();
@@ -155,13 +158,13 @@ struct TwoServers {
     ArResolverContext context(const std::string& environment) const { return ArResolverContext(Context(config, environment)); }
 };
 
-std::string stringAttribute(const UsdStageRefPtr& stage, const char* prim, const char* attribute) {
+[[maybe_unused]] std::string stringAttribute(const UsdStageRefPtr& stage, const char* prim, const char* attribute) {
     std::string value;
     if (const UsdPrim found = stage->GetPrimAtPath(SdfPath(prim))) found.GetAttribute(TfToken(attribute)).Get(&value);
     return value;
 }
 
-std::string assetAttribute(const UsdStageRefPtr& stage, const char* prim, const char* attribute) {
+[[maybe_unused]] std::string assetAttribute(const UsdStageRefPtr& stage, const char* prim, const char* attribute) {
     SdfAssetPath value;
     if (const UsdPrim found = stage->GetPrimAtPath(SdfPath(prim))) found.GetAttribute(TfToken(attribute)).Get(&value);
     return value.GetResolvedPath();
@@ -173,24 +176,24 @@ std::string contentOf(const std::shared_ptr<ArAsset>& asset) {
     return buffer ? std::string(buffer.get(), asset->GetSize()) : std::string();
 }
 
-std::string openedContent(const std::string& resolvedPath) {
+[[maybe_unused]] std::string openedContent(const std::string& resolvedPath) {
     return contentOf(ArGetResolver().OpenAsset(ArResolvedPath(resolvedPath)));
 }
 
-std::string deliveredBy(const std::string& assetPath) {
+[[maybe_unused]] std::string deliveredBy(const std::string& assetPath) {
     ArResolver& resolver = ArGetResolver();
     const ArAssetInfo info = resolver.GetAssetInfo(assetPath, resolver.Resolve(assetPath));
     return info.resolverInfo.IsHolding<std::string>() ? info.resolverInfo.UncheckedGet<std::string>() : std::string();
 }
 
-bool sentCredential(const TestServer& server) {
+[[maybe_unused]] bool sentCredential(const TestServer& server) {
     for (const ServerRequest& request : server.requests()) {
         if (request.headers.count("authorization")) return true;
     }
     return false;
 }
 
-int cachedFiles(const fs::path& cache, const std::string& extension) {
+[[maybe_unused]] int cachedFiles(const fs::path& cache, const std::string& extension) {
     int count = 0;
     std::error_code error;
     for (const fs::directory_entry& each : fs::recursive_directory_iterator(cache, error)) {
