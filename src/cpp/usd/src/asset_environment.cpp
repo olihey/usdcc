@@ -79,7 +79,7 @@ void installAssetEnvironmentOffer(usdcc::ui::MainWindow* window, StageManager* s
             [target, stageManager, scheme, name, environment]() {
                 // With nothing configured there's nothing to offer; the Log says what didn't resolve.
                 // Servers alone are a configuration (docs/REMOTE_ASSETS.md §4.1).
-                const usdcc::assets::Config config = usdcc::assets::defaultConfig();
+                const usdcc::assets::Config config = *usdcc::assets::defaultConfig();
                 if (!target || (config.environments.empty() && config.endpoints.empty())) return;
                 std::vector<std::string> offered = usdcc::assets::offeredEnvironments(config, scheme, name);
                 offered.erase(std::remove(offered.begin(), offered.end(), environment), offered.end());

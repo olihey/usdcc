@@ -36,6 +36,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -74,6 +75,7 @@ public:
     std::atomic<int> fetches{0};
     std::atomic<bool> canList{true};
     std::atomic<int> fetchDelayMs{0};
+    std::atomic<int> listDelayMs{0};
 
     void setUnreachable(const std::string& endpointId, bool unreachable) {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -96,6 +98,7 @@ public:
     Result<std::vector<Entry>> list(const Endpoint& endpoint, const std::string& folder, Cancel& cancel) override {
         if (!canList) return Transport::list(endpoint, folder, cancel);
         ++lists;
+        if (listDelayMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(listDelayMs.load()));
         using Listed = Result<std::vector<Entry>>;
         if (isUnreachable(endpoint)) return Listed::failure(Status::Unreachable, "the test says so");
         const fs::path directory = fromUtf8(endpoint.url + folder);
@@ -204,6 +207,7 @@ struct Fixture {
         FakeTransport& fake = transport();
         fake.canList = true;
         fake.fetchDelayMs = 0;
+        fake.listDelayMs = 0;
         fake.setUnreachable("test", false);
         fake.setUnreachable("prod", false);
         setDefaultConfig(config);
@@ -1229,6 +1233,61 @@ USDCC_TEST(assets_scope_asks_each_folder_once) {
     resolver.Resolve("fake://studio/chars/tex.txt");
     CHECK(fake.lists - before == 2, "outside a scope, answers are kept for the lifetime set: %d", fake.lists - before);
     setLookupLifetime(std::chrono::milliseconds(0));
+}
+
+// Many files of one folder, as a composition resolves a folder of layers or textures: each
+// is resolved, then asked for its info and time, as OpenUSD does. A file's lookup used to
+// copy the folder's whole listing, so the folder cost time in the square of its size.
+USDCC_TEST(assets_scope_resolves_a_large_folder_quickly) {
+    Fixture fixture;
+    FakeTransport& fake = transport();
+    constexpr int kFiles = 4000;
+    for (int i = 0; i < kFiles; ++i) writeFile(fixture.root / "prod/big" / ("layer" + std::to_string(i) + ".usda"), "#usda 1.0\n");
+    ArResolverContextBinder binder(fixture.context("test"));
+    ArResolver& resolver = ArGetResolver();
+    const int before = fake.lists;
+    int resolved = 0;
+    const auto start = std::chrono::steady_clock::now();
+    {
+        ArResolverScopedCache scope;
+        for (int i = 0; i < kFiles; ++i) {
+            const std::string path = "fake://studio/big/layer" + std::to_string(i) + ".usda";
+            const ArResolvedPath found = resolver.Resolve(path);
+            if (!found) continue;
+            if (resolver.GetAssetInfo(path, found).resolverInfo.IsEmpty()) continue;
+            if (!resolver.GetModificationTimestamp(path, found).IsValid()) continue;
+            ++resolved;
+        }
+    }
+    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start);
+    std::printf("  %d files of one folder resolved, with info and time, in %lld ms\n", kFiles,
+                static_cast<long long>(took.count()));
+    CHECK(resolved == kFiles, "every file resolves: %d of %d", resolved, kFiles);
+    CHECK(fake.lists - before == 2, "with one listing per endpoint: %d", fake.lists - before);
+}
+
+// Composition resolves on several threads at once; they wait for one listing of a folder
+// rather than each asking the server for it.
+USDCC_TEST(assets_threads_share_one_listing_of_a_folder) {
+    Fixture fixture;
+    FakeTransport& fake = transport();
+    fake.listDelayMs = 200;
+    constexpr int kThreads = 8;
+    for (int i = 0; i < kThreads; ++i) writeFile(fixture.root / "prod/many" / ("f" + std::to_string(i) + ".usda"), "#usda 1.0\n");
+    const ArResolverContext context = fixture.context("prod");
+    const int before = fake.lists;
+    std::atomic<int> resolved{0};
+    std::vector<std::thread> threads;
+    for (int i = 0; i < kThreads; ++i) {
+        threads.emplace_back([&context, &resolved, i]() {
+            ArResolverContextBinder binder(context);
+            if (ArGetResolver().Resolve("fake://studio/many/f" + std::to_string(i) + ".usda")) ++resolved;
+        });
+    }
+    for (std::thread& thread : threads) thread.join();
+    fake.listDelayMs = 0;
+    CHECK(resolved == kThreads, "every thread resolves its file: %d", resolved.load());
+    CHECK(fake.lists - before == 1, "%d threads at once list the folder once: %d", kThreads, fake.lists - before);
 }
 
 USDCC_TEST(assets_identifiers_and_missing_names) {

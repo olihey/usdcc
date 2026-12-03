@@ -14,25 +14,51 @@
 #include <chrono>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
 
 namespace usdcc::assets {
 
+// Where a path was found.
+struct Found {
+    Status status = Status::Missing;  // Ok, Missing, or why the search stopped
+    std::string message;
+    Endpoint endpoint;  // the winner; when the search stopped, the endpoint that stopped it
+    Entry entry;
+    // Offline: the cached version it resolved to.
+    std::filesystem::path cachedFile;
+};
+
+// Where an asset path is: its stack, and its path there (CachingResolver::_Locate()).
+struct Location {
+    std::shared_ptr<const Stack> stack;  // where to look, top first
+    std::string path;                    // relative to an endpoint's URL, starting with '/'
+    std::string resolved;                // what Resolve() returns when the file is found
+    std::string display;                 // the path as messages name it
+};
+
 // What servers answered. One for the process (answers expire), and one per cache scope
 // (they don't: a composition sees one consistent state).
 class Lookups {
 public:
     using Listing = Result<std::map<std::string, Entry>>;
+    // Shared, not copied: every file of a folder is looked up in the one listing.
+    using SharedListing = std::shared_ptr<const Listing>;
 
     // Not expiring is the default: that's what a cache scope makes.
     explicit Lookups(bool expires = false) : m_expires(expires) {}
 
-    bool listing(const std::string& key, Listing* listing);
-    void setListing(const std::string& key, const Listing& listing);
+    // Null when there's none, or it's too old.
+    SharedListing listing(const std::string& key);
+    void setListing(const std::string& key, SharedListing listing);
     bool entry(const std::string& key, Result<Entry>* entry);
     void setEntry(const std::string& key, const Result<Entry>& entry);
+    // Where a resolved path was found, so that opening it and asking its time and info
+    // after Resolve() don't search the stack again.
+    bool answer(const std::string& resolved, Location* location, Found* found);
+    void setAnswer(const Location& location, const Found& found);
     void clear();
     // What any endpoint of `stack` said about `path` and its folder: after a write to it.
     void forget(const Stack& stack, const std::string& path);
@@ -43,12 +69,17 @@ private:
         T value;
         std::chrono::steady_clock::time_point when;
     };
+    struct Answer {
+        Location location;
+        Found found;
+    };
     bool fresh(std::chrono::steady_clock::time_point when) const;
 
     const bool m_expires;
     std::mutex m_mutex;
-    std::map<std::string, Timed<Listing>> m_listings;
+    std::map<std::string, Timed<SharedListing>> m_listings;
     std::map<std::string, Timed<Result<Entry>>> m_entries;
+    std::map<std::string, Timed<Answer>> m_answers;
 };
 
 // The process's own, used outside a cache scope.
@@ -85,16 +116,6 @@ auto withMirrors(const Endpoint& endpoint, Call&& call) -> decltype(call(endpoin
     }
     return result;
 }
-
-// Where a path was found.
-struct Found {
-    Status status = Status::Missing;  // Ok, Missing, or why the search stopped
-    std::string message;
-    Endpoint endpoint;  // the winner; when the search stopped, the endpoint that stopped it
-    Entry entry;
-    // Offline: the cached version it resolved to.
-    std::filesystem::path cachedFile;
-};
 
 // The first endpoint of `stack` that has `path` wins. A missing file moves on to the
 // next endpoint; an unreachable endpoint ends the search unless it's optional (§5).

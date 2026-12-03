@@ -257,14 +257,23 @@ bool CachingResolver::_Locate(const std::string& assetPath, Location* location, 
 
 Found CachingResolver::_Find(const std::string& assetPath, Location* location, bool warnIfUnlocated) const {
     Found found;
+    // OpenUSD asks about a path again right after resolving it (to open it, for its time
+    // and its info): the answer Resolve() found is used. Not offline or under NoWait,
+    // whose answers come from elsewhere and change on their own.
+    Lookups* scope = _Scope();
+    Lookups& answers = scope ? *scope : sharedLookups();
+    const bool reuse = !isOffline() && !NoWait::active();
+    if (reuse && answers.answer(assetPath, location, &found)) return found;
     std::string why;
     if (!_Locate(assetPath, location, &why)) {
         if (warnIfUnlocated) TF_WARN("%s isn't resolved: %s", assetPath.c_str(), why.c_str());
         return found;
     }
-    found = findInStack(*location->stack, location->path, _Scope());
+    if (reuse && location->resolved != assetPath && answers.answer(location->resolved, location, &found)) return found;
+    found = findInStack(*location->stack, location->path, scope);
     // A NoWait answer's warning was given when it came.
     if (!NoWait::active()) warnNotAnswered(found, location->display);
+    if (reuse && !isOffline()) answers.setAnswer(*location, found);
     return found;
 }
 
@@ -455,7 +464,7 @@ ArResolverContext CachingResolver::_CreateContextFromString(const std::string& c
     std::string environment = TfStringTrim(contextStr);
     if (TfStringStartsWith(environment, "env=")) environment = environment.substr(4);
     if (environment.empty()) return _CreateDefaultContext();
-    return ArResolverContext(Context(defaultConfig(), environment));
+    return ArResolverContext(Context(*defaultConfig(), environment));
 }
 
 void CachingResolver::_RefreshContext(const ArResolverContext& context) {

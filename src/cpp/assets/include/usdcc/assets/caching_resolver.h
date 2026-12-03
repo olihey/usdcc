@@ -42,13 +42,8 @@ public:
     const std::string& scheme() const { return m_scheme; }
 
 protected:
-    // What an asset path means to the transports.
-    struct Location {
-        std::shared_ptr<const Stack> stack;  // where to look, top first
-        std::string path;                    // relative to an endpoint's URL, starting with '/'
-        std::string resolved;                // what Resolve() returns when the file is found
-        std::string display;                 // the path as messages name it
-    };
+    // What an asset path means to the transports (lookup.h).
+    using Location = usdcc::assets::Location;
 
     // False, with `why`, for a path this protocol can't look for. The default is a named
     // protocol's: the stack its id names, or else the one the bound context (or the

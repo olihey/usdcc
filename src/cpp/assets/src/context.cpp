@@ -61,7 +61,7 @@ struct Defaults {
     std::mutex mutex;
     bool loaded = false;
     bool fromFile = true;
-    Config config;
+    std::shared_ptr<const Config> config = std::make_shared<const Config>();
     std::shared_ptr<const Context> context;
 };
 
@@ -72,17 +72,18 @@ Defaults& defaults() {
 
 // With the lock held.
 void loadDefaults(Defaults& all, const Config* replacement) {
-    all.config = replacement ? *replacement : Config::loadDefault();
+    // A new one, not changed in place: readers hold on to the one they were given.
+    const std::shared_ptr<const Config> config = std::make_shared<const Config>(replacement ? *replacement : Config::loadDefault());
+    all.config = config;
     all.fromFile = replacement == nullptr;
-    all.context = std::make_shared<const Context>(all.config, all.config.chosenEnvironment());
+    all.context = std::make_shared<const Context>(*config, config->chosenEnvironment());
     all.loaded = true;
     // Its switches, and nothing remembered from the configuration before it.
-    setConfigOffline(all.config.offline);
+    setConfigOffline(config->offline);
     // Under the app's limit, when it sets one (DiskCache::setLimit).
     std::optional<uint64_t> limit;
-    if (all.config.cacheLimitGB && *all.config.cacheLimitGB > 0) {
-        limit = static_cast<uint64_t>(*all.config.cacheLimitGB * 1024.0 * 1024.0 * 1024.0);
-    }
+    const auto gigabytes = config->cacheLimitGB;
+    if (gigabytes && *gigabytes > 0) limit = static_cast<uint64_t>(*gigabytes * 1024.0 * 1024.0 * 1024.0);
     DiskCache::shared().setConfigLimit(limit);
     forgetLookups();
     forgetDownMarks();
@@ -190,7 +191,7 @@ std::shared_ptr<const Context> defaultContext() {
     return all.context;
 }
 
-Config defaultConfig() {
+std::shared_ptr<const Config> defaultConfig() {
     Defaults& all = defaults();
     std::lock_guard<std::mutex> lock(all.mutex);
     if (!all.loaded) loadDefaults(all, nullptr);
@@ -214,8 +215,8 @@ void reloadDefaultConfig() {
     std::lock_guard<std::mutex> lock(all.mutex);
     // One the host set itself stays: there may be no file behind it.
     if (all.loaded && !all.fromFile) {
-        const Config kept = all.config;
-        loadDefaults(all, &kept);
+        const std::shared_ptr<const Config> kept = all.config;
+        loadDefaults(all, kept.get());
     } else {
         loadDefaults(all, nullptr);
     }

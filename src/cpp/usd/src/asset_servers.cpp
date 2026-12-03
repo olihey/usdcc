@@ -41,12 +41,13 @@ std::string& preferred() {
 
 std::vector<std::string> assetEnvironments() {
     std::vector<std::string> names;
-    for (const auto& [name, schemes] : usdcc::assets::defaultConfig().environments) names.push_back(name);
+    const std::shared_ptr<const usdcc::assets::Config> config = usdcc::assets::defaultConfig();
+    for (const auto& [name, schemes] : config->environments) names.push_back(name);
     return names;
 }
 
 bool hasAssetEnvironment(const std::string& environment) {
-    return usdcc::assets::defaultConfig().environments.count(environment) > 0;
+    return usdcc::assets::defaultConfig()->environments.count(environment) > 0;
 }
 
 usdcc::core::Signal<>& assetConfigChanged() {
@@ -187,7 +188,7 @@ PXR_NS::ArResolverContext stageResolverContext(const std::string& identifier, co
     // Ours first: a context holds one object per type, and the first given wins over the
     // default one each remote protocol adds.
     std::vector<PXR_NS::ArResolverContext> contexts;
-    contexts.emplace_back(usdcc::assets::Context(usdcc::assets::defaultConfig(), chosen));
+    contexts.emplace_back(usdcc::assets::Context(*usdcc::assets::defaultConfig(), chosen));
     // A plugin's schema.usda sublayers others by plugin (@usdGeom/schema.usda@),
     // which usdGenSchema finds in the plugins' resources (docs/SCHEMAS.md §4).
     if (const std::vector<std::string> schemaPaths = schemaSourceSearchPaths(identifier); !schemaPaths.empty()) {
