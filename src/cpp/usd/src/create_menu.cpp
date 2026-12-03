@@ -50,11 +50,17 @@ void addCreateEntries(QMenu* menu, StageManager* stageManager, const StageRefPtr
     }
 
     const PXR_NS::SdfPath parent = target.parent;
+    // The entries hold the stage weakly: the Create menu is built before it is first shown, and
+    // a closed stage mustn't stay in memory (with its layers, and edits Close Stage discarded)
+    // until it is shown again. One that has gone since does nothing.
+    const std::weak_ptr<Stage> weakStage = stage;
     auto addEntry = [=](QMenu* into, const QString& label, const std::string& type, const QString& toolTip) {
         QAction* action = into->addAction(typeIcon(type), label, menu, [=]() {
-            const UndoManager::SelectionScope selection(*undo, stage);  // selecting it is part of the step
-            const PXR_NS::SdfPath path = prim_actions::createPrim(*undo, stage, parent, type);
-            if (!path.IsEmpty() && stageManager) stageManager->setSelectedPaths(stage, {path});
+            const StageRefPtr alive = weakStage.lock();
+            if (!alive) return;
+            const UndoManager::SelectionScope selection(*undo, alive);  // selecting it is part of the step
+            const PXR_NS::SdfPath path = prim_actions::createPrim(*undo, alive, parent, type);
+            if (!path.IsEmpty() && stageManager) stageManager->setSelectedPaths(alive, {path});
         });
         action->setToolTip(toolTip);
         action->setEnabled(usable);

@@ -144,6 +144,23 @@ USDCC_TEST(create_menu_entries_and_icons) {
           "one set of submenus");
 }
 
+// The menu is built before it's first shown, with the stage current then. Closed, that stage
+// goes: the entries don't keep it (and its layers) in memory until the menu is shown again.
+USDCC_TEST(create_menu_lets_a_closed_stage_go) {
+    Scene s;
+    StageRefPtr stage = s.manager.createStage();
+    s.manager.setCurrentStage(stage);
+    PrimCreateMenu menu(&s.manager, s.undo, &s.window);
+    QAction* cube = entry(&menu, QStringLiteral("Geometry"), QStringLiteral("Cube"));
+    CHECK(cube && cube->isEnabled(), "built with the stage");
+    const std::weak_ptr<usdcc::usd::Stage> weak = stage;
+    s.manager.closeStage(stage);
+    stage.reset();
+    CHECK(weak.expired(), "closed, the stage is gone");
+    if (cube) cube->trigger();  // does nothing
+    CHECK(s.manager.stages().empty(), "and the entry left it closed");
+}
+
 USDCC_TEST(create_menu_creates_where_it_says) {
     Scene s;
     const StageRefPtr stage = s.manager.createStage();

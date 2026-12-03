@@ -157,7 +157,6 @@ struct AppContext {
     std::unique_ptr<scripting::AppContextScope> scriptingContext;
     scripting::ScriptEditorSidePanel* scriptEditor = nullptr;
     QString startSession;
-    usd::StageRefPtr initialStage;
     usd::StageOpener* stageOpener = nullptr;
     core::Signal<usd::StageRefPtr>::Connection viewportOnStageOpened;
     QMenu* sendToMenu = nullptr;

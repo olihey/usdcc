@@ -51,10 +51,13 @@ void openInitialStage(AppContext& ctx) {
     // remembered for its folder is used. Per folder in this profile's data.
     usd::installAssetEnvironmentOffer(&window, &stageManager);
     usd::setAssetFolderFile(QDir(ui::userDataFolder()).filePath(QStringLiteral("asset-folders.json")).toStdString());
+    // Held only while the startup panels are made: once the stage closes, nothing keeps it
+    // (and its layers, with edits Close Stage discarded) in memory.
+    usd::StageRefPtr initialStage;
     if (!positional.isEmpty() && ctx.startSession.isEmpty()) {
         // A URL given on the command line: its host may be contacted, for this session.
         assets::allowHostOfUrl(positional.front().toStdString());
-        ctx.initialStage = stageManager.openStage(positional.front().toStdString());
+        initialStage = stageManager.openStage(positional.front().toStdString());
     }
     if (positional.size() > 1) {
         USDCC_LOG_WARNING("usdcc.app", "Only one stage can be opened from the command line; ignored {}",
@@ -65,13 +68,13 @@ void openInitialStage(AppContext& ctx) {
     // since it's the first USD-dependent panel — see MainWindow's comment on
     // why it no longer seeds a stand-in there itself.
     auto* viewport =
-        new usd::ViewportViewPanel(&stageManager, ctx.initialStage, ctx.toolSet, ctx.undoManager, "Viewport", &window);
+        new usd::ViewportViewPanel(&stageManager, initialStage, ctx.toolSet, ctx.undoManager, "Viewport", &window);
     auto* centerArea = window.dockManager()->addDockWidget(ads::CenterDockWidgetArea, viewport);
 
-    auto* outliner = new usd::OutlinerViewPanel(&stageManager, ctx.initialStage, ctx.undoManager, "Outliner", &window);
+    auto* outliner = new usd::OutlinerViewPanel(&stageManager, initialStage, ctx.undoManager, "Outliner", &window);
     window.dockManager()->addDockWidgetTabToArea(outliner, centerArea);
 
-    auto* attributes = new usd::AttributesViewPanel(&stageManager, ctx.initialStage, ctx.undoManager, "Attributes", &window);
+    auto* attributes = new usd::AttributesViewPanel(&stageManager, initialStage, ctx.undoManager, "Attributes", &window);
     window.dockManager()->addDockWidgetTabToArea(attributes, centerArea);
 
     // Their types, so their duplicates are made again after a restart too
