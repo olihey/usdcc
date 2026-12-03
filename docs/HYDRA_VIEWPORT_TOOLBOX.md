@@ -1,8 +1,9 @@
 # Hydra Viewport Toolbox
 
-Status: **research and a draft plan** (2026-12-02). Nothing was built or run: every claim
-about HVT comes from its sources and docs, and every claim about fitting usdcc is unproven
-until phase 0 (§7).
+Status: **research and a draft plan** (2026-12-02; more of HVT's sources read and an
+assessment added on 2026-12-03, §9). Nothing was built or run: every claim about HVT comes
+from its sources and docs, and every claim about fitting usdcc is unproven until phase 0
+(§6).
 
 Autodesk's [Hydra Viewport Toolbox](https://github.com/Autodesk/hydra-viewport-toolbox)
 (HVT) is a C++ library of Hydra tasks and viewport plumbing. It could give usdcc's viewport
@@ -40,12 +41,17 @@ Read from the repository on 2026-12-02.
 | Commits | 279 in total; 8 to 26 a month in the months sampled, 17 in November 2026 |
 | Contributors | 31 |
 | Pull requests merged | 198 |
-| Tags | `v0.25.11.0`, `v0.26.05.0`; one GitHub release (2026-01-21) |
+| Tags | `v0.25.11.0`, `v0.26.05.0`; none for 26.08; one GitHub release (2026-01-21) |
 | Public issues | 2, both open |
 | Stars | 38 |
 
 - **Actively maintained**, and following OpenUSD's development branch: recent commits add
   guards for `HD_API_VERSION >= 111`, while our 26.08 install has 103.
+- **Older releases are kept working.** The sources guard on `PXR_VERSION <= 2508` and on
+  `HD_API_VERSION < 112` (`framePass.cpp`), so 26.08 is inside the range `main` handles
+  today. How long that lasts is Autodesk's choice.
+- **No tag for 26.08.** The tags stop at `v0.26.05.0`, although the CMake project says
+  0.26.08.0. We would pin a commit on `main`.
 - **Pre-1.0.** The API still changes: a commit of 2026-11-09 removed the static `New()`
   factories. Pin a commit and expect work at each bump.
 - **Little use outside Autodesk is visible.** Two public issues in twenty months, and the
@@ -53,7 +59,21 @@ Read from the repository on 2026-12-02.
   a render delegate that isn't public.
 - **Some paths need Autodesk's OpenUSD fork** (`ENABLE_ADSK_OPENUSD_PENDING`, off by
   default). It appears in the frame pass, the Hgi instance, the render index proxy, task
-  creation, geometry and the SSAO task. What is lost without it was not checked.
+  creation, geometry and the SSAO task. Read on 2026-12-03, what is lost without it:
+  - **SSAO: nothing that matters.** One line differs, the depth texture's declaration with
+    its type and format.
+  - **Presenting through `HgiPresent`**, straight to a window or to an interop handle.
+    Without the fork HVT presents with the stock `HdxPresentTask` (`dstApi`,
+    `dstFramebuffer`), the task `UsdImagingGLEngine` uses.
+  - **The depth compare function when layers are composited** (`_GetDepthCompositing`).
+  - **`SetFraming()` and `SetCameraPath()` on the render index**, which stock OpenUSD
+    doesn't have.
+  - **Smaller things:** `Hgi::CreatePlatformDefaultHgi()` (without it OpenGL on Windows and
+    Linux and Metal on macOS, by name, which is what we use), a screen size for the OIT
+    resolve task, the AOV visualisation's link to the present task, one argument of a
+    material data source, and a way to hand Hgi to a render delegate before 26.08.
+
+  By this reading route A loses nothing, and route B loses the two middle items.
 - **Contributing needs a signed CLA**, sent by email. Fixes we need upstream cost that
   once.
 
@@ -139,7 +159,10 @@ with a Storm render index we own, and run an HVT `FramePass` on it.
 - **Unchanged:** renderer switching, renderer settings, picking, colour management, the
   grid, gizmos and HUD, the Material Editor's preview and the final renderer.
 - **Cost that stays:** the stage is populated a second time, as it is for the overlay
-  today.
+  today. SSAO and FXAA only read textures, so they may not need the population at all,
+  only the outline does. Not checked.
+- **Draw order.** The outline is drawn inside the pass, so before the grid and the light
+  and camera gizmos, where `SelectionOverlay` draws after the grid (§8 item 9).
 - **For other renderers:** the pass is Storm, so the outline still works over Cycles or
   Arnold. SSAO over a path tracer's image makes no sense and is switched off there.
 
@@ -154,8 +177,39 @@ with a Storm render index we own, and run an HVT `FramePass` on it.
   complexity and draw modes, picking resolved back to USD paths and instances, dome light
   visibility, the OCIO view, render stats, and the Metal-to-OpenGL composite on macOS. The
   viewport window calls 26 different methods of the engine.
-- **Not a small step.** It touches the 2,300-line viewport window and every doc under
+- **Not a small step.** It touches the 2,500-line viewport window and every doc under
   `VIEWPORT_*.md`.
+
+### Route B and the gizmos, grid and HUD
+
+Read from `hydra_viewport_window.cpp`, `viewport_overlay_renderer.h` and HVT's
+`framePass.h` and `taskCreationHelpers.cpp` on 2026-12-03.
+
+- **Their drawing stays as it is, in OpenGL.** The tools' gizmos, the light and camera
+  gizmos, colliders, overlays, peer presence, the grid and the HUD are lines and triangles
+  built on the CPU, drawn by `ViewportOverlayRenderer` into the viewport's OpenGL
+  framebuffer after Hydra's frame. None of it calls the engine.
+- **They need Hydra's colour and depth in that framebuffer.** The grid and the light and
+  camera gizmos depth-test against the scene, and `drawnDepthAt()` reads the depth back.
+  HVT presents with the stock `HdxPresentTask`, as the engine does, so both should arrive
+  the same way, the Metal-to-OpenGL composite on macOS included. Phase 0 shows it.
+- **Picking is rebuilt.** `pickPrim()` calls `TestIntersection()` and compares the hit
+  point's depth with a light or camera gizmo's. `FramePass::Pick()` runs the stock
+  `HdxPickTask`, which gives a hit point too, so the comparison can stay. The tools only
+  call `ToolContext::pickPrim` and don't change.
+- **The effects don't reach them.** Ambient occlusion, FXAA and MSAA run inside the pass.
+  The gizmos aren't darkened, and get no more anti-aliasing than today.
+- **The depth they test against has to be chosen** once passes are layered (§8 item 10),
+  and Hidden Line's two renders with a pushed-back depth are rebuilt.
+- **Several views on one render index don't touch them:** each window builds its gizmos
+  from the stage.
+- **OpenGL stays.** Route B removes neither the OpenGL framebuffer nor, on macOS, the
+  composite into it. Leaving OpenGL would mean the overlay drawing rewritten against Hgi
+  and a Metal or Vulkan surface for the window; HVT's path for presenting to a window is
+  behind the fork flag (§2).
+- **Not planned:** the gizmos as a frame pass of their own in Hydra. It would give them
+  MSAA, and cost a rewrite of working code, the faint pass through geometry and the
+  constant pixel widths included.
 
 ### How it is built
 
@@ -215,7 +269,8 @@ And without a menu entry: several viewports of one stage sharing one population.
    whether the engine's colour is before or after its colour correction, is to try.
    Ambient occlusion belongs before the view transform.
 3. **macOS.** Storm is Metal there and the viewport's framebuffer is OpenGL. HVT's present
-   task has to make the same composite the engine does.
+   task has to make the same composite the engine does. Narrowed on 2026-12-03: without
+   the fork it is the same task, `HdxPresentTask` (§2). Still to run.
 4. **Two Hgi users in one context group.** HgiGL's garbage lists are static and shared; the
    viewport already works around that for several engines (the comment at
    `hydra_viewport_window.cpp` line 104). A frame pass of ours joins that.
@@ -229,12 +284,59 @@ And without a menu entry: several viewports of one stage sharing one population.
    matching HVT commit, and the canary run of [USD_PLUGINS.md](USD_PLUGINS.md) §9 should
    build it too.
 8. **What `ENABLE_ADSK_OPENUSD_PENDING` takes away** when off, in the SSAO task above all.
+   Answered by reading (§2): nothing for SSAO; for route B, presenting to a window and
+   the depth compare between layers.
+9. **The outline under the grid.** Decision 8 of
+   [VIEWPORT_SELECTION.md](VIEWPORT_SELECTION.md) draws the overlay after the grid, so grid
+   lines don't cross the outline. HVT's outline is drawn inside the pass, before
+   everything of ours, in both routes: grid lines would cross it just outside the
+   silhouette. Accept it, or find a way to draw the outline later.
+10. **Whose depth is presented with layered passes.** With Storm's overlays over Cycles or
+    Arnold, the grid and gizmos test against the depth that reaches the framebuffer.
+    Choosing the compare function between layers needs the fork (§2).
+11. **No tag for our OpenUSD release** (§2): the pin is a commit on `main`, which follows
+    OpenUSD's development branch.
 
-## 9. Sources
+## 9. Assessment
+
+Written on 2026-12-03, from the above. A reading, not a decision.
+
+**HVT is worth its cost only if route B is a goal.**
+
+- **For it:**
+  - It is the ready-made way past `UsdImagingGLEngine`'s fixed task list (§5): MSAA,
+    shadows, overlays over other renderers and one population for all viewports need an
+    engine of our own, and HVT is one.
+  - Its tasks are written against Hgi, where our own post passes are tied to the OpenGL
+    framebuffer.
+  - It is actively maintained, the outline most recently, and keeps older OpenUSD
+    releases working.
+  - Apache-2.0 fits both configurations.
+  - SSAO works without the fork.
+- **Against it:**
+  - Route A uses the least of it at nearly the full cost: two fullscreen shaders and the
+    outline tasks, for a third submodule, a build on three platforms, the licence audits,
+    and an HVT bump with every OpenUSD bump.
+  - No tag for 26.08; pre-1.0; driven by Autodesk's products; fixes upstream need a CLA.
+  - The fork-only parts sit where route B wants them (§2).
+  - Ambient occlusion probably lands after the view transform (§8 item 2).
+  - The outline swap replaces working code: the width (§8 item 5), the draw order (§8
+    item 9), hover (decision 6).
+- **Without route B:** FXAA and SSAO as two passes of our own in `ViewportOverlayRenderer`,
+  which already draws after Hydra on all three platforms, and the instance outline fixed
+  on its own. No dependency.
+- **With route B:** phase 0, time-boxed. Then ambient occlusion and FXAA before the
+  outline, the other way round from §6's phases 1 and 2: they add, where the outline
+  replaces.
+
+## 10. Sources
 
 - [Hydra Viewport Toolbox](https://github.com/Autodesk/hydra-viewport-toolbox): `README.md`,
   `CMakeLists.txt`, `vcpkg.json`, `docs/framepass.md`, `docs/outline.md`, `docs/wboit.md`,
-  `docs/build.md`, and the headers under `include/hvt/`
+  `docs/build.md`, and the headers under `include/hvt/`; on 2026-12-03 also
+  `source/tasks/ssaoTask.cpp`, `source/engine/framePass.cpp`, `taskCreationHelpers.cpp`,
+  `hgiInstance.cpp` and `renderIndexProxy.cpp`, `source/geometry/geometry.cpp`, and the
+  repository's tags
 - OpenUSD 26.08's `usdImagingGL/engine.h`, `hdx/taskControllerSceneIndex.h`,
   `hd/renderer.h` and `hd/renderDelegateAdapterRenderer.h`, from the install usdcc builds
   with
