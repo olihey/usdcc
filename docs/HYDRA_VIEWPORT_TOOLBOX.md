@@ -1,8 +1,8 @@
 # Hydra Viewport Toolbox
 
-Status: **decided on 2026-12-03: route B is the goal** (§9). **Phase 0 runs on macOS and
-Windows** (2026-12-03, §6 "Phase 0 results"), with one problem on Windows that is OpenUSD's
-Embree, not HVT (§8 item 14); Linux is still to run. The rest is
+Status: **decided on 2026-12-03: route B is the goal** (§9). **Phase 0 runs on macOS,
+Windows and Linux** (2026-12-03, §6 "Phase 0 results"), with one problem on Windows and
+Linux that is OpenUSD's Embree, not HVT (§8 item 14). The rest is
 research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
 2026-12-03): where it isn't backed by the spike, a claim comes from HVT's sources and docs.
 
@@ -316,9 +316,29 @@ Found on the way:
 - **HVT's CMake puts the spike's program in its own output folder** (`hvt/bin/<config>`,
   beside `hvt.dll`), the cache variables of "How it is built" at work.
 
+### Phase 0 results (Linux)
+
+Run on 2026-12-03 in WSL 2 on the same Windows machine: Ubuntu 24.04, GCC 13.3, Ninja,
+Qt on X11 through WSLg (`QT_QPA_PLATFORM=xcb`), Mesa 25.2's d3d12 driver on the RTX 4090
+(`GALLIUM_DRIVER=d3d12`, `MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA`, as
+[LINUX_WSL.md](LINUX_WSL.md) §3 sets up the app), OpenGL 4.6 Compatibility, against a Linux
+OpenUSD install of the current pin and vcpkg's Qt 6.11. **28 of 30 checks pass, the same
+two as on Windows** (Embree's background depth, §8 item 14); everything else matches the
+Windows run to within a few pixels. Nothing on stderr. Not run on a native Linux machine or
+another driver.
+
+- **Build:** no errors. One compiler warning, and it is OpenUSD's: `pxr/base/tf/hashset.h`
+  includes libstdc++'s deprecated `<ext/hash_set>`. It shows once, in HVT's precompiled
+  header, which includes OpenUSD's headers without marking them as system headers. HVT's
+  own sources warn about nothing.
+- **The spike had asked for a forward-compatible context.** Qt sets
+  `GLX_CONTEXT_FORWARD_COMPATIBLE_BIT` unless the format has
+  `QSurfaceFormat::DeprecatedFunctions`; Mesa then answers a compatibility request with a
+  Core profile, and Storm drew nothing amid thousands of GL errors. The app already sets
+  the option (`startup.cpp`, LINUX_WSL.md); the spike now does too. No HVT problem.
+
 Not covered yet:
 
-- **Linux**, where Storm is OpenGL in the app's own context (§8 item 4).
 - **Why macOS passed the Embree background check.** The same Embree code should leave the
   background at 0 there too. Whether that run used another OpenUSD build is not known; rerun
   it there.
@@ -357,7 +377,8 @@ And without a menu entry: several viewports of one stage sharing one population.
 
 1. **Does it build against our OpenUSD?** Ours is NVIDIA's fork at 26.08
    (`deps/usd.json`). HVT pins stock 26.8. **macOS: yes**, with no errors and no compiler
-   warnings (§6 "Phase 0 results"). **Windows: yes**, the same. Linux: to run.
+   warnings (§6 "Phase 0 results"). **Windows: yes**, the same. **Linux (WSL): yes**; one
+   warning from an OpenUSD header.
 2. **Do an engine's textures work as a frame pass's inputs?** The binding takes a texture
    handle, a render buffer and a renderer name. Whether a handle alone is enough, and
    whether the engine's colour is before or after its colour correction, is to try.
@@ -405,7 +426,7 @@ And without a menu entry: several viewports of one stage sharing one population.
     never calls `Renderer::Clear()`: when the AOV bindings change it only resets
     accumulation, to keep the last image across restarts. A ray that hits nothing writes the
     background colour but no depth, so the depth buffer keeps the zeros it was allocated
-    with. Found on Windows (§6); the code is the same on every platform. This is not HVT's:
+    with. Found on Windows and Linux (§6); the code is the same on every platform. This is not HVT's:
     `UsdImagingGLEngine` hands Embree the same bindings, so **today's viewport likely has it
     too** (the grid and gizmos are depth-tested against Hydra's depth, and `drawnDepthAt()`
     would read the background as the near plane). Not checked in the app. Ways out: a patch

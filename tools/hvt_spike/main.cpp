@@ -331,6 +331,9 @@ int main(int argc, char** argv) {
 #else
     format.setVersion(4, 5);
     format.setProfile(QSurfaceFormat::CompatibilityProfile);
+    // As the app (startup.cpp): without it Qt asks for a forward-compatible context, which
+    // Mesa answers with a Core profile, and Storm draws nothing (docs/LINUX_WSL.md).
+    format.setOption(QSurfaceFormat::DeprecatedFunctions);
 #endif
     format.setDepthBufferSize(24);
     format.setStencilBufferSize(8);
@@ -347,8 +350,14 @@ int main(int argc, char** argv) {
         std::printf("FAIL  no OpenGL context\n");
         return 2;
     }
-    std::printf("OpenGL %d.%d, %s\n", context.format().majorVersion(), context.format().minorVersion(),
-                reinterpret_cast<const char*>(context.functions()->glGetString(0x1F01 /* GL_RENDERER */)));
+    const QSurfaceFormat::OpenGLContextProfile profile = context.format().profile();
+    std::printf("OpenGL %d.%d %s profile, %s; GL_VERSION %s\n", context.format().majorVersion(),
+                context.format().minorVersion(),
+                profile == QSurfaceFormat::CompatibilityProfile ? "compatibility"
+                : profile == QSurfaceFormat::CoreProfile        ? "core"
+                                                                : "no",
+                reinterpret_cast<const char*>(context.functions()->glGetString(0x1F01 /* GL_RENDERER */)),
+                reinterpret_cast<const char*>(context.functions()->glGetString(0x1F02 /* GL_VERSION */)));
 
     HgiUniquePtr hgi = Hgi::CreatePlatformDefaultHgi();
     if (!hgi || !hgi->IsBackendSupported()) {

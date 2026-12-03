@@ -14,6 +14,12 @@
 # output folders apply to the whole build). To run it: OpenUSD's bin and lib and vcpkg's bin
 # on PATH, PXR_PLUGINPATH_NAME as above, QT_PLUGIN_PATH at vcpkg's Qt6/plugins.
 #
+# Linux under WSL 2 (docs/LINUX_WSL.md): the Ninja line above with a usdcc build's
+# vcpkg_installed/x64-linux-dynamic as the Qt prefix; the program is in
+# build/hvt-spike/hvt/bin. Run it with LD_LIBRARY_PATH at OpenUSD's and vcpkg's lib,
+# QT_PLUGIN_PATH as on Windows, QT_QPA_PLATFORM=xcb, GALLIUM_DRIVER=d3d12 and
+# MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA (else Mesa draws in software, or on the iGPU).
+#
 # HVT comes in with add_subdirectory(), as the app would take it.
 cmake_minimum_required(VERSION 3.26)
 project(hvt_spike LANGUAGES CXX)
