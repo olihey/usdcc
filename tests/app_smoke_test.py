@@ -212,6 +212,57 @@ def check():
 when(stage_is_open, check)
 '''
 
+
+
+# Every menu in the menu bar shown once, as opening it does, then the stage closed: no menu keeps
+# it. A menu's actions live until it is next built; one holding the stage it was built for kept
+# that stage in memory, and the edits closing it threw away came back with the file.
+MENUS_LET_GO = r'''
+import gc, shiboken6
+from pxr import Sdf
+
+def menus():
+    return [widget for widget in QtWidgets.QApplication.allWidgets()
+            if isinstance(widget, QtWidgets.QMenu) and shiboken6.isValid(widget)]
+
+def shown_from(owner):
+    return [menu for menu in menus() if any(o is owner for o in menu.menuAction().associatedObjects())]
+
+def show(menu, shown):
+    # aboutToShow builds a menu; then its submenus, as they are now.
+    if any(menu is seen for seen in shown):
+        return
+    shown.append(menu)
+    menu.aboutToShow.emit()
+    for submenu in shown_from(menu):
+        show(submenu, shown)
+
+def show_and_close():
+    stage = usdcc.usd.current_stage()
+    result["file"] = stage.GetRootLayer().realPath
+    del stage
+    # The menu bar's menus: those whose action is on one. (findChildren() can hand back a
+    # wrapper of a menu bar Qt has deleted since: the window's own, replaced by the title bar's.)
+    shown = []
+    for menu in menus():
+        if any(isinstance(o, QtWidgets.QMenuBar) and shiboken6.isValid(o) for o in menu.menuAction().associatedObjects()):
+            show(menu, shown)
+    result["shown"] = len(shown)
+    stage = usdcc.usd.current_stage()
+    usdcc.usd.close_stage(stage)
+    del stage
+    gc.collect()
+    QtCore.QTimer.singleShot(500, guarded(check))
+
+def check():
+    gc.collect()
+    result["stages"] = len(usdcc.usd.stages())
+    result["held"] = Sdf.Layer.Find(result["file"]) is not None
+    finish()
+
+when(stage_is_open, show_and_close)
+'''
+
 # With nothing to restore the app has no stage: it only has to be up.
 STARTED = r'''
 def check():
@@ -364,6 +415,13 @@ class AppSmokeTest(unittest.TestCase):
         self.assertRan(code, said)
         self.assertEqual([Path(path).name for path in said["stages"]], ["scene.usda"])
         self.assertEqual(Path(said["file"]).name, "scene.usda")
+
+    def test_no_menu_keeps_a_closed_stage(self):
+        code, said = self.launch(MENUS_LET_GO, [self.scene])
+        self.assertRan(code, said)
+        self.assertGreater(said["shown"], 20, "the menus weren't found: nothing was tested")
+        self.assertEqual(said["stages"], 0)
+        self.assertFalse(said["held"], "closed, the stage is still in memory: a menu's actions hold it")
 
     def test_a_damaged_last_session_does_not_stop_the_start(self):
         code, said = self.launch(SET_LAST_SESSION, [self.scene])

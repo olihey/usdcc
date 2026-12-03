@@ -58,23 +58,26 @@ void StagesMenu::rebuild() {
         QAction* makeCurrent = stageMenu->addAction(tr("Make &Current"));
         makeCurrent->setObjectName(QStringLiteral("makeCurrent"));
         makeCurrent->setStatusTip(tr("Show %1 in every panel on screen, and make it the current stage").arg(name));
-        connect(makeCurrent, &QAction::triggered, this, [this, stage]() { makeCurrentEverywhere(stage); });
+        connect(makeCurrent, &QAction::triggered, this,
+                whileStageLives(stage, [this](const StageRefPtr& alive) { makeCurrentEverywhere(alive); }));
 
         // Queued, as Close Stage below: a message box or file dialog doesn't run inside the menu.
         QAction* save = stageMenu->addAction(tr("&Save Stage"));
         save->setObjectName(QStringLiteral("saveStage"));
         save->setStatusTip(tr("Save every layer of %1 that has unsaved changes").arg(name));
         save->setEnabled(stageHasUnsavedLayers(stage));
-        connect(save, &QAction::triggered, this, [this, stage]() {
-            QMetaObject::invokeMethod(this, [this, stage]() { saveStageInteractively(stage, m_window); }, Qt::QueuedConnection);
-        });
+        connect(save, &QAction::triggered, this, whileStageLives(stage, [this](const StageRefPtr& alive) {
+                    QMetaObject::invokeMethod(
+                        this, [this, alive]() { saveStageInteractively(alive, m_window); }, Qt::QueuedConnection);
+                }));
         QAction* saveAs = stageMenu->addAction(tr("Save Stage &As..."));
         saveAs->setObjectName(QStringLiteral("saveStageAs"));
         saveAs->setStatusTip(tr("Save %1 to another file, and go on in that file").arg(name));
-        connect(saveAs, &QAction::triggered, this, [this, stage]() {
-            QMetaObject::invokeMethod(
-                this, [this, stage]() { saveStageAsInteractively(*m_stageManager, stage, m_window); }, Qt::QueuedConnection);
-        });
+        connect(saveAs, &QAction::triggered, this, whileStageLives(stage, [this](const StageRefPtr& alive) {
+                    QMetaObject::invokeMethod(
+                        this, [this, alive]() { saveStageAsInteractively(*m_stageManager, alive, m_window); },
+                        Qt::QueuedConnection);
+                }));
         stageMenu->addSeparator();
 
         if (m_workspaces) {
@@ -85,7 +88,8 @@ void StagesMenu::rebuild() {
             // panels show it. A check on the active workspace only for the current stage.
             const bool isCurrent = m_stageManager->currentStage() == stage;
             m_workspaces->addWorkspaceActions(
-                workspaces, [this, stage]() { m_stageManager->setCurrentStage(stage); }, isCurrent);
+                workspaces, whileStageLives(stage, [this](const StageRefPtr& alive) { m_stageManager->setCurrentStage(alive); }),
+                isCurrent);
         }
 
         QMenu* views = stageMenu->addMenu(tr("&Views"));
@@ -94,13 +98,13 @@ void StagesMenu::rebuild() {
 
         stageMenu->addSeparator();
         QAction* close = stageMenu->addAction(tr("&Close Stage..."));
-        connect(close, &QAction::triggered, this, [this, stage]() {
-            // Queued: the dialog must not run from inside the menu's own event
-            // handling, and the stage is held by value until it does.
-            QMetaObject::invokeMethod(
-                this, [this, stage]() { closeStageInteractively(m_stageManager, stage, m_window); },
-                Qt::QueuedConnection);
-        });
+        connect(close, &QAction::triggered, this, whileStageLives(stage, [this](const StageRefPtr& alive) {
+                    // Queued: the dialog must not run from inside the menu's own event
+                    // handling, and the stage is held by value until it does.
+                    QMetaObject::invokeMethod(
+                        this, [this, alive]() { closeStageInteractively(m_stageManager, alive, m_window); },
+                        Qt::QueuedConnection);
+                }));
     }
 }
 

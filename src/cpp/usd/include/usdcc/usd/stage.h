@@ -247,4 +247,15 @@ private:
 
 using StageRefPtr = std::shared_ptr<Stage>;
 
+// `run(stage)`, holding the stage weakly: once it is closed and nothing else keeps it, calling
+// this does nothing. For a menu action, which lives until its menu is built again: holding the
+// stage, it would keep it in memory till then, with the edits closing it threw away, and give
+// them back if the file is opened again (layers are shared while they are in memory).
+template <typename Run>
+auto whileStageLives(const StageRefPtr& stage, Run run) {
+    return [weakStage = std::weak_ptr<Stage>(stage), run = std::move(run)]() {
+        if (const StageRefPtr alive = weakStage.lock()) run(alive);
+    };
+}
+
 }  // namespace usdcc::usd

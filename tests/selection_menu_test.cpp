@@ -19,6 +19,7 @@
 #include <QRadioButton>
 #include <QWidget>
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -96,6 +97,25 @@ USDCC_TEST(selection_menu_none_all_invert) {
     CHECK(none->isEnabled(), "None with a selection");
     none->trigger();
     CHECK(manager.selectedPaths(stage).empty(), "None clears it");
+}
+
+// The menu is built when it opens and kept until it next opens: its entries don't hold the
+// stage they were built for, or closing it wouldn't let it go.
+USDCC_TEST(selection_menu_lets_a_closed_stage_go) {
+    StageManager manager;
+    QWidget window;
+    StageRefPtr stage = fill(manager);
+    manager.setSelectedPaths(stage, {SdfPath("/World/Cube")});
+    SelectionMenu menu(&manager, &window);
+    menu.rebuild();
+    const std::weak_ptr<usdcc::usd::Stage> weak = stage;
+    manager.closeStage(stage);
+    stage.reset();
+    CHECK(weak.expired(), "closed, the stage is gone");
+    for (const char* name : {"None", "All", "Invert"}) {
+        if (QAction* action = entry(&menu, QString::fromLatin1(name))) action->trigger();  // does nothing
+    }
+    CHECK(manager.stages().empty() && !manager.currentStage(), "and the entries did nothing");
 }
 
 USDCC_TEST(selection_menu_by_type_and_schema) {
