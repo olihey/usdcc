@@ -22,7 +22,6 @@
 #include <QPainter>
 #include <QScrollBar>
 #include <QSplitter>
-#include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 #include <QWheelEvent>
@@ -491,21 +490,10 @@ DopeSheetViewPanel::DopeSheetViewPanel(StageManager* stageManager, StageRefPtr s
     });
     connect(m_view, &QWidget::customContextMenuRequested, this, &DopeSheetViewPanel::showMenu);
 
-    m_refreshTimer = new QTimer(this);
-    m_refreshTimer->setSingleShot(true);
-    m_refreshTimer->setInterval(100);
-    connect(m_refreshTimer, &QTimer::timeout, this, [this]() {
-        if (m_rowsPending) {
-            refresh();
-        } else {
-            refreshKeys();
-        }
-    });
-
     m_selectionConnection = stageManager->selectionChanged.connect([this](StageRefPtr changed, std::vector<PXR_NS::SdfPath>) {
         if (changed != currentStage() || m_showAll) return;
         m_rowsPending = true;
-        m_refreshTimer->start();
+        scheduleRefresh();
     });
 
     refreshStageCombo();
@@ -580,7 +568,7 @@ void DopeSheetViewPanel::onStageChanged(const StageRefPtr& stage) {
             const Update update = updateFor(changes);
             if (update == Update::None) return;
             m_rowsPending = m_rowsPending || update == Update::Rows;
-            m_refreshTimer->start();
+            scheduleRefresh();
         });
         m_timeConnection = stage->timeChanged.connect([this](double) { syncRuler(); });
         m_rangeConnection = stage->playbackRangeChanged.connect([this]() {
@@ -670,7 +658,7 @@ DopeSheetViewPanel::Update DopeSheetViewPanel::updateFor(const StageChanges& cha
 }
 
 void DopeSheetViewPanel::refresh() {
-    m_refreshTimer->stop();
+    cancelScheduledRefresh();
     m_rowsPending = false;
     const StageRefPtr stage = currentStage();
     m_tree->clear();
@@ -731,7 +719,7 @@ void DopeSheetViewPanel::refresh() {
 }
 
 void DopeSheetViewPanel::refreshKeys() {
-    if (!m_rowsPending) m_refreshTimer->stop();  // rows anew still to come, else this was it
+    if (!m_rowsPending) cancelScheduledRefresh();  // rows anew still to come, else this was it
     for (Row& row : m_rows) readKeys(row);
     // Picked keys that aren't keys any more are forgotten, as by refresh().
     std::map<std::string, const std::vector<double>*> keysOf;

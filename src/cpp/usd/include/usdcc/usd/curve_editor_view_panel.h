@@ -35,7 +35,6 @@
 
 class QAction;
 class QLabel;
-class QTimer;
 class QTreeWidget;
 class QTreeWidgetItem;
 
@@ -195,8 +194,15 @@ private:
     TimeRuler* m_ruler = nullptr;
     CurveView* m_view = nullptr;
     QLabel* m_summary = nullptr;
-    QTimer* m_refreshTimer = nullptr;
-    bool m_curvesPending = false;  // the timer makes the curves anew, not only reads the keys
+    // What the shared debounce runs: the curves anew, or only the keys read again.
+    void refreshContent() override {
+        if (m_curvesPending) {
+            refresh();
+        } else {
+            refreshKeys();
+        }
+    }
+    bool m_curvesPending = false;  // the refresh makes the curves anew, not only reads the keys
     bool m_framed = false;
     std::vector<Curve> m_curves;
     std::vector<PXR_NS::UsdAttribute> m_others;

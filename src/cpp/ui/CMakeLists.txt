@@ -36,6 +36,7 @@ add_library(usdcc_ui SHARED
     include/usdcc/ui/toast_manager.h
     include/usdcc/ui/panel_maximizer.h
     include/usdcc/ui/busy.h
+    include/usdcc/ui/deferred_refresh.h
     include/usdcc/ui/dock_panel.h
     include/usdcc/ui/view_panel.h
     include/usdcc/ui/view_panel_registry.h
@@ -67,6 +68,7 @@ add_library(usdcc_ui SHARED
     src/settings.cpp
     src/settings_dialog.cpp
     src/side_panel.cpp
+    src/deferred_refresh.cpp
     src/dock_panel.cpp
     src/text_completer.cpp
     src/text_view.cpp

@@ -1,5 +1,6 @@
 #include "usdcc/usd/usd_shade_graph_model.h"
 
+#include "usdcc/ui/deferred_refresh.h"
 #include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/shade_connections.h"
 #include "usdcc/usd/shader_node_catalog.h"
@@ -19,7 +20,6 @@
 
 #include <pxr/usd/sdf/schema.h>
 
-#include <QTimer>
 
 #include <algorithm>
 #include <set>
@@ -43,6 +43,8 @@ bool isLayoutProperty(const SdfPath& path) { return path.IsPropertyPath() && pat
 
 UsdShadeGraphModel::UsdShadeGraphModel(StageRefPtr stage, std::shared_ptr<UndoManager> undo)
     : m_stage(std::move(stage)), m_undo(std::move(undo)) {
+    // No widget to wait for: the next pass of the event loop.
+    m_read = new usdcc::ui::DeferredRefresh(nullptr, [this]() { read(); }, this, 0);
     m_changed = m_stage->changed.connect([this](const StageChanges& changes) { onStageChanged(changes); });
 }
 
@@ -169,19 +171,18 @@ void UsdShadeGraphModel::updatePositions() {
 void UsdShadeGraphModel::scheduleRead() {
     // Not from inside whatever made the change, which may be a mouse event on an item this
     // replaces. And a script's many changes are one read.
-    if (m_readScheduled) return;
-    m_readScheduled = true;
-    QTimer::singleShot(0, this, [this]() {
-        m_readScheduled = false;
-        if (m_interacting) {
-            m_readAfterInteraction = true;
-            return;
-        }
-        if (m_level.IsEmpty()) return;
-        const bool lost = !m_stage->usdStage()->GetPrimAtPath(m_level);
-        rebuild();
-        if (lost) Q_EMIT levelLost();
-    });
+    m_read->schedule();
+}
+
+void UsdShadeGraphModel::read() {
+    if (m_interacting) {
+        m_readAfterInteraction = true;
+        return;
+    }
+    if (m_level.IsEmpty()) return;
+    const bool lost = !m_stage->usdStage()->GetPrimAtPath(m_level);
+    rebuild();
+    if (lost) Q_EMIT levelLost();
 }
 
 void UsdShadeGraphModel::beginInteraction() { m_interacting = true; }

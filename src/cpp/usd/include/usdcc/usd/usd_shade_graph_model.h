@@ -22,6 +22,10 @@
 #include <unordered_set>
 #include <vector>
 
+namespace usdcc::ui {
+class DeferredRefresh;
+}
+
 namespace usdcc::usd {
 
 class UndoManager;
@@ -118,6 +122,8 @@ private:
     // All of them, or only those in `only`.
     void layout(const std::set<QtNodes::NodeId>* only);
     void scheduleRead();
+    // What it runs: rebuild(), unless an interaction is going on (then after it).
+    void read();
     void openSession(const QString& description);
     const Entry* entryOf(QtNodes::NodeId id) const;
     bool wouldLoop(QtNodes::NodeId from, QtNodes::NodeId to) const;
@@ -148,7 +154,7 @@ private:
     bool m_interacting = false;
     bool m_session = false;
     bool m_readAfterInteraction = false;
-    bool m_readScheduled = false;
+    usdcc::ui::DeferredRefresh* m_read;  // scheduleRead()'s
     usdcc::core::Signal<const StageChanges&>::Connection m_changed;
 };
 

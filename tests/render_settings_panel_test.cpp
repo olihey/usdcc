@@ -54,6 +54,7 @@ USDCC_TEST(render_settings_panel) {
     UsdGeomCamera::Define(stage->usdStage(), SdfPath("/Cam"));
     auto undo = std::make_shared<usdcc::usd::UndoManager>();
     auto panel = std::make_unique<RenderSettingsViewPanel>(&stages, stage, undo, QStringLiteral("Render Settings"));
+    panel->show();  // a hidden panel refreshes when it's shown
 
     auto* pages = panel->findChild<QStackedWidget*>();
     CHECK(pages && pages->currentIndex() == 0, "no RenderSettings: the page that says so");
@@ -247,6 +248,7 @@ USDCC_TEST(render_settings_panel_display) {
     CHECK(viewportRenderDisplay(stage).cullBackfaces, "no viewport: Settings > Viewport's");
     auto undo = std::make_shared<usdcc::usd::UndoManager>();
     auto panel = std::make_unique<RenderSettingsViewPanel>(&stages, stage, undo, QStringLiteral("Render Settings"));
+    panel->show();  // a hidden panel refreshes when it's shown
     if (auto* create = panel->findChild<QPushButton*>(QStringLiteral("renderSettingsCreateEmpty"))) create->click();
     QApplication::processEvents();
     const UsdPrim prim = stage->usdStage()->GetPrimAtPath(panel->settingsPath());

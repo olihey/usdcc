@@ -125,6 +125,7 @@ add_executable(usdcc_ui_tests
     test_harness.cpp
     ui_test_main.cpp
     about_dialog_test.cpp
+    deferred_refresh_test.cpp
     usd_runtime_dialog_test.cpp
     attributes_primvar_groups_test.cpp
     primvar_commands_test.cpp

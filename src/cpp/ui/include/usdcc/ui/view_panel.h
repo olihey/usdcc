@@ -21,6 +21,8 @@ class StageManager;
 
 namespace usdcc::ui {
 
+class DeferredRefresh;
+
 // Base class for dock panels that show a stage (ViewportViewPanel, OutlinerViewPanel, AttributesViewPanel —
 // see docs/PLAN.md section 4). Every ViewPanel has an associated
 // usdcc::usd::Stage and a "Stage:" dropdown to switch which one it shows,
@@ -145,6 +147,19 @@ protected:
 
     QComboBox* stageCombo() const { return m_stageCombo; }
 
+    // Refreshing after a change (Stage::changed, the theme, ...): refreshContent() once
+    // the changes pause (DeferredRefresh::kDelayMs), and not while the panel is hidden
+    // behind another tab: then as soon as it's shown. What a hidden panel shows can wait.
+    void scheduleRefresh();
+    // refreshContent() now if the panel can be seen, else as soon as it's shown: for a
+    // new stage, which shouldn't wait for the delay.
+    void refreshNowOrWhenShown();
+    // Forgets a scheduled refreshContent(). A refresh that runs some other way (the
+    // Refresh action) calls it, so the same work isn't done twice.
+    void cancelScheduledRefresh();
+    // What the three above are about; the panel's own refresh. The base has none.
+    virtual void refreshContent() {}
+
     // Repopulates stageCombo(): Follow Current Stage, then stageManager()->stages(),
     // and restores its selection to match (Follow Current Stage while following, else
     // currentStage(), none when that is null). Subclasses call this once, as
@@ -166,6 +181,8 @@ private:
     usdcc::usd::StageRefPtr m_stage;
     bool m_followsCurrentStage = false;
     QComboBox* m_stageCombo;
+    DeferredRefresh* deferredRefresh();
+    DeferredRefresh* m_deferredRefresh = nullptr;  // made on first use
 
     // Kept alive for as long as this panel should keep receiving
     // StageManager's (Qt-free) notifications — see usdcc::core::Signal.
