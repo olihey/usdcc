@@ -8,6 +8,12 @@
 #   cmake --build build/hvt-spike
 #   PXR_PLUGINPATH_NAME=<OpenUSD install>/plugin/usd build/hvt-spike/hvt_spike <output dir>
 #
+# Windows: -G "Visual Studio 17 2022" -A x64, CMAKE_PREFIX_PATH at a usdcc build's
+# vcpkg_installed/x64-windows, then `cmake --build build/hvt-spike --config RelWithDebInfo
+# --target hvt_spike`. The program lands in build/hvt-spike/hvt/bin/RelWithDebInfo (HVT's
+# output folders apply to the whole build). To run it: OpenUSD's bin and lib and vcpkg's bin
+# on PATH, PXR_PLUGINPATH_NAME as above, QT_PLUGIN_PATH at vcpkg's Qt6/plugins.
+#
 # HVT comes in with add_subdirectory(), as the app would take it.
 cmake_minimum_required(VERSION 3.26)
 project(hvt_spike LANGUAGES CXX)

@@ -1,7 +1,8 @@
 # Hydra Viewport Toolbox
 
-Status: **decided on 2026-12-03: route B is the goal** (§9). **Phase 0 runs on macOS**
-(2026-12-03, §6 "Phase 0 results"); Windows and Linux are still to run. The rest is
+Status: **decided on 2026-12-03: route B is the goal** (§9). **Phase 0 runs on macOS and
+Windows** (2026-12-03, §6 "Phase 0 results"), with one problem on Windows that is OpenUSD's
+Embree, not HVT (§8 item 14); Linux is still to run. The rest is
 research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
 2026-12-03): where it isn't backed by the spike, a claim comes from HVT's sources and docs.
 
@@ -284,9 +285,43 @@ Found on the way, each with a way around it:
   `Install()` the present task and `insertBefore`.
 - **The cache variables and the resource folder** under "How it is built" above.
 
+### Phase 0 results (Windows)
+
+Run on 2026-12-03 on Windows 11, MSVC 19.44 (Visual Studio 2022 generator), OpenGL 4.6
+Compatibility through Qt on an NVIDIA RTX 4090, Storm on OpenGL in the spike's own context,
+against the OpenUSD install of the current pin (`deps/usd.json`, oneTBB) and vcpkg's Qt. Same
+HVT commit, same program. **28 of 30 checks pass**; the two that fail are one problem.
+
+| What | Result |
+|---|---|
+| **Build** | No errors and no compiler warnings, through `add_subdirectory()`. HVT warns once at configure time that there is no debug OpenUSD install and uses the release one; harmless for a release build |
+| **Storm, colour and depth** | As on macOS: depth exact to 3 decimals, background at the far plane. Storm's first image after 2 frames |
+| **Picking** | As on macOS |
+| **SSAO, FXAA, outline** | As on macOS; the same pixel counts within a few percent |
+| **Embree** | Colour right, depth on geometry right, **depth on the background 0 instead of 1** (§8 item 14). So in the framebuffer the background is in front of everything: a depth-tested grid or gizmo would vanish wherever Embree hit nothing |
+| **Storm's wireframe over Embree** | Lines over Embree's image; the background depth stays 0, as Embree's does |
+| **Shared GL garbage lists** (§8 item 4) | Nothing seen with five render indices and one Hgi in one context |
+
+Found on the way:
+
+- **The spike released its GL context before the passes were destroyed**, so Storm freed its
+  resources with no context current: a stream of HgiGL "invalid operation" errors at exit.
+  Harmless on Metal, which is why macOS didn't show it. The spike's own bug, fixed (the
+  context stays current until everything else is gone). The app must do the same: a
+  viewport's frame passes go before its GL context.
+- **`FramePassParams::clearBackgroundDepth` is off by default** in HVT. Storm fills its
+  depth regardless; a ray tracer writes depth only where a ray hits. The spike now sets it
+  on the first pass and off on passes layered over another. Not enough for Embree (§8 item
+  14), but it is what the API asks for.
+- **HVT's CMake puts the spike's program in its own output folder** (`hvt/bin/<config>`,
+  beside `hvt.dll`), the cache variables of "How it is built" at work.
+
 Not covered yet:
 
-- **Windows and Linux**, where Storm is OpenGL in the app's own context (§8 item 4).
+- **Linux**, where Storm is OpenGL in the app's own context (§8 item 4).
+- **Why macOS passed the Embree background check.** The same Embree code should leave the
+  background at 0 there too. Whether that run used another OpenUSD build is not known; rerun
+  it there.
 - A `QWindow` on screen rather than a framebuffer alone; a large stage; Cycles, Arnold and
   MoonRay (Embree stood in); renderer settings and commands; MSAA; shadows.
 - **Not a CI test:** the test platform has no OpenGL (`QT_QPA_PLATFORM=offscreen`), so it
@@ -322,7 +357,7 @@ And without a menu entry: several viewports of one stage sharing one population.
 
 1. **Does it build against our OpenUSD?** Ours is NVIDIA's fork at 26.08
    (`deps/usd.json`). HVT pins stock 26.8. **macOS: yes**, with no errors and no compiler
-   warnings (§6 "Phase 0 results"). Windows and Linux: to run.
+   warnings (§6 "Phase 0 results"). **Windows: yes**, the same. Linux: to run.
 2. **Do an engine's textures work as a frame pass's inputs?** The binding takes a texture
    handle, a render buffer and a renderer name. Whether a handle alone is enough, and
    whether the engine's colour is before or after its colour correction, is to try.
@@ -332,7 +367,9 @@ And without a menu entry: several viewports of one stage sharing one population.
    does**, colour and depth (§6 "Phase 0 results").
 4. **Two Hgi users in one context group.** HgiGL's garbage lists are static and shared; the
    viewport already works around that for several engines (the comment at
-   `hydra_viewport_window.cpp` line 104). A frame pass of ours joins that.
+   `hydra_viewport_window.cpp` line 104). A frame pass of ours joins that. On Windows the
+   spike saw no problem with five render indices on one Hgi in one context (§6); several
+   viewports, each with its own context in one share group, are still untried.
 5. **Outline width.** Ours is a free width in pixels, HVT's is bounded by its kernel. If
    the widest setting can't be matched, either the setting's range shrinks or
    `SelectionOverlay` stays for wide lines.
@@ -364,6 +401,17 @@ And without a menu entry: several viewports of one stage sharing one population.
     a second vcpkg, which we don't use. To settle before a pull request: fetch HVT another
     way, or initialise it on its own. Until then, initialise it alone:
     `git submodule update --init external/hydra-viewport-toolbox`.
+14. **Embree ignores the depth clear value** in the OpenUSD fork we pin. Its render pass
+    never calls `Renderer::Clear()`: when the AOV bindings change it only resets
+    accumulation, to keep the last image across restarts. A ray that hits nothing writes the
+    background colour but no depth, so the depth buffer keeps the zeros it was allocated
+    with. Found on Windows (§6); the code is the same on every platform. This is not HVT's:
+    `UsdImagingGLEngine` hands Embree the same bindings, so **today's viewport likely has it
+    too** (the grid and gizmos are depth-tested against Hydra's depth, and `drawnDepthAt()`
+    would read the background as the near plane). Not checked in the app. Ways out: a patch
+    to our OpenUSD build (`deps/usd.json` already carries patches) that writes the clear
+    depth on a miss, as the colour does; or report it to the fork. Cycles, Arnold and
+    MoonRay may differ; each needs the same check.
 
 ## 9. Assessment and decision
 

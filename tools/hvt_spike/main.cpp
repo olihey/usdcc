@@ -145,6 +145,11 @@ void setView(hvt::FramePass& pass, const GfFrustum& frustum) {
     params.viewInfo.ambient = GfVec4f(0.15f, 0.15f, 0.15f, 1.0f);
     params.colorspace = HdxColorCorrectionTokens->sRGB;
     params.backgroundColor = kBackground;
+    // Off by default in HVT. Storm fills its depth anyway; a ray tracer such as Embree writes
+    // depth only where a ray hits, so without the clear the background keeps whatever the
+    // buffer held (zeros on Windows, which put the background in front of everything).
+    params.clearBackgroundDepth = true;
+    params.backgroundDepth = 1.0f;
     params.enableSelection = false;
 }
 
@@ -425,6 +430,7 @@ int main(int argc, char** argv) {
             hvt::FramePassParams& wireParams = wire.framePass->params();
             wireParams.collection = HdRprimCollection(HdTokens->geometry, HdReprSelector(HdReprTokens->wire));
             wireParams.clearBackgroundColor = false;
+            wireParams.clearBackgroundDepth = false;  // draws over Embree's depth
             wireParams.colorspace = HdxColorCorrectionTokens->disabled;
             embree.framePass->params().enablePresentation = false;
             presentTo(*wire.framePass, target);
@@ -560,6 +566,7 @@ int main(int argc, char** argv) {
     }
 
     std::printf("%s: %d check(s) failed\n", g_failures ? "FAILED" : "PASSED", g_failures);
-    context.doneCurrent();
+    // The context stays current: the passes, render indices and Hgi declared after it are
+    // destroyed on return and free their GL resources in it.
     return g_failures ? 1 : 0;
 }
