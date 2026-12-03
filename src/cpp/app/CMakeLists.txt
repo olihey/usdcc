@@ -16,7 +16,30 @@ target_link_libraries(usdcc_send_to PUBLIC usdcc_ui usdcc_usd_ui usdcc_render us
                                            usdcc_scripting_ui)
 
 # usdcc — the application executable.
-add_executable(usdcc main.cpp file_open_events.h)
+# main() runs the steps in app_setup.h, one file each, sharing an AppContext (app_context.h).
+add_executable(
+    usdcc
+    main.cpp
+    app_context.cpp
+    app_context.h
+    app_setup.h
+    command_line.cpp
+    command_line.h
+    dev_tools.cpp
+    file_menu.cpp
+    file_open_events.h
+    menus.cpp
+    panel_types.cpp
+    peers_setup.cpp
+    render_network_setup.cpp
+    restore.cpp
+    scripts_setup.cpp
+    setup_core.cpp
+    setup_window.cpp
+    shutdown.cpp
+    stage_viewports.cpp
+    status_bar.cpp
+    unattended.cpp)
 usdcc_sanitizer_options(usdcc)
 # Updates (docs/UPDATES.md): GitHub's releases with Qt Network (its DLL and TLS plugin are
 # deployed below), and for an installed usdcc Velopack: on Windows its DLL, beside the exe. A build

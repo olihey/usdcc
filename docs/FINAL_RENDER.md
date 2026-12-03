@@ -414,7 +414,7 @@ render.register_renderer(MyRenderer())        # unregister_renderer(id) in deact
 
 usdcc instances in the same render queue rooms ([PEERS.md](PEERS.md) §5.5: rooms of type
 `render_queue`) render each other's frames and tiles. The code is
-[render_network.h](../src/cpp/usd/include/usdcc/usd/render/render_network.h); `main.cpp` makes
+[render_network.h](../src/cpp/usd/include/usdcc/usd/render/render_network.h); the app (`app/render_network_setup.cpp`) makes
 one `RenderNetwork` and gives it every render queue room (`addRoom()` ignores chat and
 broadcast rooms). An instance may be in several render queues at once.
 

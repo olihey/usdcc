@@ -1,0 +1,184 @@
+// The view panel types the app has (the Stages menu's, a session's, a workspace's), and the
+// hooks that bring one up from elsewhere.
+
+#include "app_context.h"
+#include "app_setup.h"
+
+#include "usdcc/scripting/validation_rule_files.h"
+#include "usdcc/usd/attributes_view_panel.h"
+#include "usdcc/usd/curve_editor_view_panel.h"
+#include "usdcc/usd/dependencies_view_panel.h"
+#include "usdcc/usd/dope_sheet_view_panel.h"
+#include "usdcc/usd/layer_editor_view_panel.h"
+#include "usdcc/usd/material_editor_view_panel.h"
+#include "usdcc/usd/outliner_view_panel.h"
+#include "usdcc/usd/prim_context_menu.h"
+#include "usdcc/usd/primvars_view_panel.h"
+#include "usdcc/usd/property_sheet.h"
+#include "usdcc/usd/render/render_settings_view_panel.h"
+#include "usdcc/usd/schema_explorer_view_panel.h"
+#include "usdcc/usd/usda_view_panel.h"
+#include "usdcc/usd/validation_view_panel.h"
+#include "usdcc/usd/viewport_view_panel.h"
+
+#include <QObject>
+
+#include <filesystem>
+#include <memory>
+#include <set>
+#include <utility>
+#include <vector>
+
+namespace usdcc::app {
+
+void registerPanelTypes(AppContext& ctx) {
+    usd::StageManager& stageManager = *ctx.stageManager;
+    ui::MainWindow& window = *ctx.window;
+    ui::ViewPanelRegistry& panelTypes = ctx.panelTypes;
+    const std::shared_ptr<tools::ToolSet> toolSet = ctx.toolSet;
+    const std::shared_ptr<usd::UndoManager> undoManager = ctx.undoManager;
+
+    // Panels created on demand get a "<type> - <stage>" title and a unique
+    // objectName (see ViewPanelRegistry::open()); the three startup panels
+    // (openInitialStage()) keep their plain names, which saved layouts refer to.
+    // Viewports drop the stage from their title and are just "Viewport".
+    panelTypes.add(QStringLiteral("viewport"), QObject::tr("Viewport"),
+                   [&stageManager, toolSet, undoManager](const usd::StageRefPtr& stage, const QString& /*title*/,
+                                                          QWidget* parent) -> ui::ViewPanel* {
+                       return new usd::ViewportViewPanel(&stageManager, stage, toolSet, undoManager, QObject::tr("Viewport"),
+                                                         parent);
+                   });
+    panelTypes.add(QStringLiteral("outliner"), QObject::tr("Outliner"),
+                   [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,
+                                                 QWidget* parent) -> ui::ViewPanel* {
+                       return new usd::OutlinerViewPanel(&stageManager, stage, undoManager, title, parent);
+                   });
+    panelTypes.add(QStringLiteral("attributes"), QObject::tr("Attributes"),
+                   [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,
+                                                 QWidget* parent) -> ui::ViewPanel* {
+                       return new usd::AttributesViewPanel(&stageManager, stage, undoManager, title, parent);
+                   });
+    panelTypes.add(QStringLiteral("layers"), QObject::tr("Layers"),
+                   [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,
+                                                 QWidget* parent) -> ui::ViewPanel* {
+                       return new usd::LayerEditorViewPanel(&stageManager, stage, undoManager, title, parent);
+                   });
+    panelTypes.add(QStringLiteral("usda"), QObject::tr("USDA"),
+                   [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,
+                                                 QWidget* parent) -> ui::ViewPanel* {
+                       auto* panel = new usd::UsdaViewPanel(&stageManager, stage, title, parent);
+                       panel->setUndoManager(undoManager);  // Edit's Apply is one undo step
+                       return panel;
+                   });
+    panelTypes.add(QStringLiteral("materialEditor"), QObject::tr("Material Editor"),
+                   [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,
+                                                 QWidget* parent) -> ui::ViewPanel* {
+                       return new usd::MaterialEditorViewPanel(&stageManager, stage, undoManager, title, parent);
+                   });
+    panelTypes.add(QStringLiteral("renderSettings"), QObject::tr("Render Settings"),
+                   [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,
+                                                 QWidget* parent) -> ui::ViewPanel* {
+                       return new render::RenderSettingsViewPanel(&stageManager, stage, undoManager, title, parent);
+                   });
+    panelTypes.add(QStringLiteral("dependencies"), QObject::tr("Dependencies"),
+                   [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,
+                                                 QWidget* parent) -> ui::ViewPanel* {
+                       return new usd::DependenciesViewPanel(&stageManager, stage, undoManager, title, parent);
+                   });
+    // The keys of animated prims, to move, scale, copy and delete (docs/ANIMATION.md phase 3).
+    panelTypes.add(QStringLiteral("dopeSheet"), QObject::tr("Dope Sheet"),
+                   [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,
+                                                 QWidget* parent) -> ui::ViewPanel* {
+                       return new usd::DopeSheetViewPanel(&stageManager, stage, undoManager, title, parent);
+                   });
+    // Animated values as curves, with splines to shape them (docs/ANIMATION.md phase 4).
+    panelTypes.add(QStringLiteral("curveEditor"), QObject::tr("Curve Editor"),
+                   [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,
+                                                 QWidget* parent) -> ui::ViewPanel* {
+                       return new usd::CurveEditorViewPanel(&stageManager, stage, undoManager, title, parent);
+                   });
+    // Validation profiles (docs/VALIDATION.md §6), before a panel shows them.
+    {
+        std::vector<std::filesystem::path> folders = scripting::ValidationRuleFiles::defaultFolders();
+        const std::filesystem::path user = folders.front();
+        folders.erase(folders.begin());
+        for (const scripting::PluginInfo& plugin : ctx.plugins->plugins()) {
+            folders.push_back(plugin.manifest.folder / "validation");
+        }
+        usd::validation::ProfileLibrary::instance().setFolders(user, std::move(folders));
+    }
+    // What OpenUSD's validators say about the stage (docs/VALIDATION.md).
+    panelTypes.add(QStringLiteral("validation"), QObject::tr("Validation"),
+                   [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,
+                                                 QWidget* parent) -> ui::ViewPanel* {
+                       return new usd::ValidationViewPanel(&stageManager, stage, undoManager, title, parent);
+                   });
+    usd::PrimMenuEntries::instance().add({"usdcc.validate", QObject::tr("Validate"),
+                                          [&ctx](const usd::PrimMenuContext& context) {
+                                              if (auto* panel = showPanel<usd::ValidationViewPanel>(
+                                                      ctx, QStringLiteral("validation"), context.stage)) {
+                                                  panel->run(context.paths);
+                                              }
+                                          },
+                                          nullptr});
+    ctx.hooks.onClear([]() { usd::PrimMenuEntries::instance().remove("usdcc.validate"); });
+    // A prim's primvars, and views of the one picked (docs/PRIMVAR_VIEWER.md §8).
+    panelTypes.add(QStringLiteral("primvars"), QObject::tr("Primvars"),
+                   [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,
+                                                 QWidget* parent) -> ui::ViewPanel* {
+                       return new usd::PrimvarsViewPanel(&stageManager, stage, undoManager, title, parent);
+                   });
+    {
+        // Each view as a panel of its own, the built-in ones and those plugins add, now or later.
+        auto viewPanelTypes = std::make_shared<std::set<QString>>();
+        const auto syncViewPanels = [&panelTypes, &stageManager, viewPanelTypes, undoManager]() {
+            std::set<QString> now;
+            for (const usd::PrimvarViewType& type : usd::PrimvarViews::instance().types()) {
+                const QString id = usd::PrimvarViews::panelTypeId(type.id);
+                now.insert(id);
+                const QString viewId = type.id;
+                panelTypes.add(id, QObject::tr("Primvar %1").arg(type.label),
+                               [&stageManager, viewId, undoManager](const usd::StageRefPtr& stage, const QString& title,
+                                                                    QWidget* parent) -> ui::ViewPanel* {
+                                   return new usd::PrimvarViewPanel(&stageManager, stage, viewId, title, parent, undoManager);
+                               });
+            }
+            for (const QString& id : *viewPanelTypes) {
+                if (!now.count(id)) panelTypes.remove(id);
+            }
+            *viewPanelTypes = std::move(now);
+        };
+        syncViewPanels();
+        QObject::connect(&usd::PrimvarViews::instance(), &usd::PrimvarViews::changed, &window, syncViewPanels);
+        usd::PrimvarsViewPanel::Hooks primvarHooks;
+        primvarHooks.openView = [&window, &panelTypes](const QString& viewId, const usd::StageRefPtr& stage) {
+            panelTypes.open(usd::PrimvarViews::panelTypeId(viewId), stage, window.dockManager(), &window);
+        };
+        // Every viewport on the stage, each keeping its own colorizer and lighting for the same primvar.
+        primvarHooks.colorViewports = [&window](const usd::StageRefPtr& stage, const std::string& primvar) {
+            for (auto* viewport : window.findChildren<usd::ViewportViewPanel*>()) {
+                if (viewport->currentStage() != stage || viewport->isClosed()) continue;
+                usd::PrimvarColoring coloring = viewport->primvarColoring();
+                if (coloring.primvar != primvar) coloring = usd::PrimvarColoring{{}, {}, {}, -1, coloring.lit};
+                coloring.primvar = primvar;
+                viewport->setPrimvarColoring(coloring);
+            }
+        };
+        ctx.hooks.install(&usd::PrimvarsViewPanel::setHooks, std::move(primvarHooks));
+        ctx.hooks.install(&usd::PropertySheet::setShowPrimvars,
+                          [&ctx](const usd::StageRefPtr& stage, const std::string& primvar) {
+                              if (!stage) return;
+                              auto* panel = findOrOpenPanel<usd::PrimvarsViewPanel>(ctx, QStringLiteral("primvars"), stage);
+                              if (!primvar.empty()) stage->setPrimvarFocus(primvar);
+                              if (panel) bringForward(panel);
+                          });
+    }
+    // The schemas USD has registered (docs/SCHEMAS.md §4).
+    panelTypes.add(QStringLiteral("schemas"), QObject::tr("Schemas"),
+                   [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,
+                                                 QWidget* parent) -> ui::ViewPanel* {
+                       return new usd::SchemaExplorerViewPanel(&stageManager, stage, undoManager, title, parent);
+                   });
+}
+
+}  // namespace usdcc::app
