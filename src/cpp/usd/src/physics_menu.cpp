@@ -191,35 +191,35 @@ void PhysicsMenu::rebuild() {
     const std::weak_ptr<Stage> weakStage = stage;
 
     // Makes a prim and selects it, as one undo step.
-    auto select = [this](const StageRefPtr& stage, const std::function<SdfPath()>& make) {
-        const UndoManager::SelectionScope keepSelection(*m_undo, stage);
+    auto select = [this](const StageRefPtr& on, const std::function<SdfPath()>& make) {
+        const UndoManager::SelectionScope keepSelection(*m_undo, on);
         const SdfPath path = make();
-        if (!path.IsEmpty()) m_stageManager->setSelectedPaths(stage, {path});
+        if (!path.IsEmpty()) m_stageManager->setSelectedPaths(on, {path});
     };
     QAction* body = addAction(tr("Make Rigid Body"), this, [this, weakStage, selection]() {
-        if (const StageRefPtr stage = weakStage.lock()) physics_actions::makeRigidBody(*m_undo, stage, selection);
+        if (const StageRefPtr alive = weakStage.lock()) physics_actions::makeRigidBody(*m_undo, alive, selection);
     });
     body->setObjectName(QStringLiteral("physicsMakeRigidBody"));
     body->setToolTip(tr("The selection moves under gravity and collides: RigidBodyAPI on it, CollisionAPI on its "
                         "geometry, and a convex hull for its meshes"));
     body->setEnabled(canEdit && !selection.empty());
     QAction* collider = addAction(tr("Make Static Collider"), this, [this, weakStage, selection]() {
-        if (const StageRefPtr stage = weakStage.lock()) physics_actions::makeStaticCollider(*m_undo, stage, selection);
+        if (const StageRefPtr alive = weakStage.lock()) physics_actions::makeStaticCollider(*m_undo, alive, selection);
     });
     collider->setObjectName(QStringLiteral("physicsMakeStaticCollider"));
     collider->setToolTip(tr("The selection stays where it is, and bodies land on it: CollisionAPI on its geometry"));
     collider->setEnabled(canEdit && !selection.empty());
     QAction* ground = addAction(tr("Add Ground Plane"), this, [this, weakStage, select]() {
-        if (const StageRefPtr stage = weakStage.lock()) {
-            select(stage, [&]() { return physics_actions::addGroundPlane(*m_undo, stage); });
+        if (const StageRefPtr alive = weakStage.lock()) {
+            select(alive, [&]() { return physics_actions::addGroundPlane(*m_undo, alive); });
         }
     });
     ground->setObjectName(QStringLiteral("physicsAddGroundPlane"));
     ground->setToolTip(tr("A plane at the up axis' zero that bodies land on"));
     ground->setEnabled(canEdit);
     QAction* scene = addAction(tr("Add Physics Scene"), this, [this, weakStage, select]() {
-        if (const StageRefPtr stage = weakStage.lock()) {
-            select(stage, [&]() { return physics_actions::addPhysicsScene(*m_undo, stage); });
+        if (const StageRefPtr alive = weakStage.lock()) {
+            select(alive, [&]() { return physics_actions::addPhysicsScene(*m_undo, alive); });
         }
     });
     scene->setObjectName(QStringLiteral("physicsAddScene"));
