@@ -1,0 +1,47 @@
+# Performance baseline tools
+
+The scripts behind [docs/PERFORMANCE_BASELINE.md](../../docs/PERFORMANCE_BASELINE.md).
+Run them again after a performance change and compare with the tables there.
+
+| Script | Runs in | What it does |
+|---|---|---|
+| `make_stages.py` | OpenUSD's Python | Writes the four test stages (about 220 MB) |
+| `drive_app.py` | the app (`--script`) | Opens one stage and times the actions, one JSON per run |
+| `run_baseline.py` | any Python 3.9+ | Starts the app per stage and run, takes the medians, writes a table |
+| `sample_report.py` | any Python 3.9+ | Sums a macOS `sample` report by owner (usdcc, OpenUSD, Qt) and by usdcc frame |
+
+On macOS, with a RelWithDebInfo build in `build/` and OpenUSD in `$USD` (a folder outside
+the repository for the stages and results, here `$PERF`):
+
+```bash
+PYTHONPATH=$USD/lib/python3.13/site-packages python3 tools/perf/make_stages.py $PERF/stages
+```
+
+```bash
+PXR_PLUGINPATH_NAME=$USD/plugin/usd python3 tools/perf/run_baseline.py --stages $PERF/stages --out $PERF/offscreen --runs 3 --platform offscreen
+```
+
+```bash
+PXR_PLUGINPATH_NAME=$USD/plugin/usd python3 tools/perf/run_baseline.py --stages $PERF/stages --out $PERF/cocoa --runs 3 --platform cocoa --skip "select all (Selection > All)|select all, Outliner expanded"
+```
+
+```bash
+PXR_PLUGINPATH_NAME=$USD/plugin/usd python3 tools/perf/run_baseline.py --stages $PERF/stages --out $PERF/profile --runs 1 --only deep_100k --profile "select all (Selection > All)"
+```
+
+```bash
+python3 tools/perf/sample_report.py --skip-idle $PERF/profile/*.sample.txt
+```
+
+- `offscreen` has no viewport frames (Hydra needs a real window); `cocoa` opens the
+  window on screen for a few minutes per stage, so leave the machine alone meanwhile.
+- The app runs with the test profile `perf-baseline`, whose data folders under
+  `~/.qttest` are wiped before each run; your own session and settings aren't touched.
+- On screen, Select All on `instancing` hangs for many minutes (PERFORMANCE_BASELINE.md
+  §5 item 3); `--skip` leaves those actions out until that is fixed. `--summarize`
+  takes the medians of the run files already in `--out` without running anything, for
+  a matrix that was stopped part way.
+- `--profile` takes action names exactly as the tables show them, separated by `|`.
+  Each runs under `sample` at 1 ms, which slows it a little, so take timings from runs
+  without it. `PERF_SAMPLE_SECONDS` (30) and `PERF_SAMPLE_MS` (1) set how long and how
+  often it samples.
