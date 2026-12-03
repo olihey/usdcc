@@ -19,8 +19,8 @@ enum class GridLineKind {
 };
 
 struct GridLine {
-    PXR_NS::GfVec3d a;
-    PXR_NS::GfVec3d b;
+    PXR_NS::GfVec3d a{};
+    PXR_NS::GfVec3d b{};
     GridLineKind kind = GridLineKind::Minor;
 };
 

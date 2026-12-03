@@ -149,7 +149,7 @@ void UsdShadeGraphModel::updatePositions() {
         if (!storesPosition(entry)) continue;
         const UsdPrim prim = usd->GetPrimAtPath(entry.node.path);
         if (!prim) continue;
-        GfVec2f pos;
+        GfVec2f pos{};
         entry.node.position = UsdUINodeGraphNodeAPI(prim).GetPosAttr().Get(&pos) ? std::optional<GfVec2f>(pos) : std::nullopt;
         const QPointF stored = storedPosition(entry);
         // Compared as stored, in floats: reading back what a drag wrote mustn't move it.

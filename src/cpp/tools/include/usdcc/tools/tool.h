@@ -117,9 +117,9 @@ struct GizmoGeometry {
 struct ToolContext {
     PXR_NS::UsdStageRefPtr stage;
     std::vector<PXR_NS::SdfPath> selection;
-    PXR_NS::GfMatrix4d viewMatrix;
-    PXR_NS::GfMatrix4d projMatrix;
-    PXR_NS::GfVec3d cameraPos;
+    PXR_NS::GfMatrix4d viewMatrix{};
+    PXR_NS::GfMatrix4d projMatrix{};
+    PXR_NS::GfVec3d cameraPos{};
 
     // Casts a pick ray through the given normalized device coordinates
     // ([-1,1] on both axes) and returns the closest prim's path, or an empty

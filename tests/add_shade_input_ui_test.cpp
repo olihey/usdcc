@@ -175,7 +175,7 @@ USDCC_TEST(add_shade_input_from_the_attribute_editor) {
     settle();
     CHECK(stack->count() == 1, "one undo step: %d", stack->count());
     const UsdShadeInput tint = UsdShadeMaterial(s->GetPrimAtPath(SdfPath("/Mat"))).GetInput(TfToken("tint"));
-    GfVec3f color;
+    GfVec3f color{};
     CHECK(tint && tint.Get(&color) && color == GfVec3f(1, 0, 0), "the input, with its default");
     CHECK(tint && tint.GetDisplayGroup() == "Look", "and its display group");
     settle();

@@ -228,7 +228,7 @@ USDCC_TEST(material_editor_drag_is_one_undo_step) {
     const QPointF moved = node->pos();
     CHECK(moved != before, "dragging moves it");
 
-    GfVec2f pos;
+    GfVec2f pos{};
     CHECK(prim.HasAPI<UsdUINodeGraphNodeAPI>(), "the API is applied");
     CHECK(UsdUINodeGraphNodeAPI(prim).GetPosAttr().Get(&pos), "with a position");
     // USD counts in nodes, not pixels.
@@ -880,7 +880,7 @@ USDCC_TEST(material_editor_group_ungroup_and_layout) {
     QTest::keyClick(f.panel->view(), Qt::Key_L);
     settle();
     CHECK(history->index() == steps + 1, "L lays them out, one undo step");
-    GfVec2f pos;
+    GfVec2f pos{};
     CHECK(UsdUINodeGraphNodeAPI(f.stage->usdStage()->GetPrimAtPath(kSurface)).GetPosAttr().Get(&pos), "and stores where");
     CHECK(f.item(kSurface)->pos().x() < portScene(f, kWood, QtNodes::PortType::In, "outputs:surface", usdcc::usd::ShadeNodeKind::Outputs).x(), "feeding what's to its right");
     // Read back by a new panel.
@@ -962,7 +962,7 @@ USDCC_TEST(material_editor_backdrops_carry_nodes) {
     CHECK(f.item(kNormal)->pos() != normalBefore, "the node on it goes along");
     CHECK(f.item(kSurface)->pos() == surfaceBefore, "and one not on it doesn't");
     const UsdPrim prim = f.stage->usdStage()->GetPrimAtPath(backdrop);
-    GfVec2f pos;
+    GfVec2f pos{};
     CHECK(UsdUINodeGraphNodeAPI(prim).GetPosAttr().Get(&pos) && qAbs(pos[0] * usdcc::usd::kShadeNodePixels - f.panel->backdropItems().front()->pos().x()) < 0.01, "its place is stored");
     history->undo();
     settle();
@@ -1499,7 +1499,7 @@ USDCC_TEST(material_editor_preview_view_follows_the_units) {
     };
     // Where the shape is in the view: what the camera sees, whatever the units.
     struct Seen {
-        GfVec3d middle;  // of the shape, along the camera's axes, in distances to the target
+        GfVec3d middle{};  // of the shape, along the camera's axes, in distances to the target
         double size = 0;
     };
     const auto seen = [preview, viewport]() {

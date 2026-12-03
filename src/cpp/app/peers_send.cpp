@@ -123,9 +123,9 @@ void setUpSendTo(const SendToContext& c, QMenu* menu) {
                                 c.sessions->startLoad(
                                     QString::fromStdString(name), options,
                                     [window = QPointer<usdcc::ui::MainWindow>(c.window), title = item.title](
-                                        usdcc::scripting::SessionController::LoadResult result, const QString& error) {
+                                        usdcc::scripting::SessionController::LoadResult result, const QString& why) {
                                         if (result == usdcc::scripting::SessionController::LoadResult::Failed) {
-                                            toast(window.data(), QObject::tr("Couldn't load %1").arg(title), error, true);
+                                            toast(window.data(), QObject::tr("Couldn't load %1").arg(title), why, true);
                                         }
                                     });
                             });

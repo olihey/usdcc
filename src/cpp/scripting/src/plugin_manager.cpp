@@ -856,7 +856,7 @@ void PluginManager::activateOne(PluginInfo& plugin) {
         try {
             std::tie(plugin.failureFile, plugin.failureLine) =
                 py::module_::import("usdcc._plugins").attr("failure_place")(plugin.manifest.id).cast<std::pair<std::string, int>>();
-        } catch (std::exception&) {
+        } catch (std::exception&) {  // NOLINT(bugprone-empty-catch): only where it failed isn't known
             // Only where it failed isn't known.
         }
     }

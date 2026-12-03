@@ -45,7 +45,7 @@ public:
         SelectionStyle style = SelectionStyle::Outline;  // Outline or Wireframe
         QColor color;
         double width = 2.0;  // the lines' width in device pixels
-        PXR_NS::GfMatrix4d viewMatrix, projMatrix;
+        PXR_NS::GfMatrix4d viewMatrix{}, projMatrix{};
         double nearClip = 0.1, farClip = 10000.0;  // of projMatrix, to compare depths
         QSize size;  // the viewport framebuffer's, in device pixels
         unsigned int targetFramebuffer = 0;  // drawn onto; holds Hydra's color and depth
@@ -82,7 +82,7 @@ private:
         std::uint64_t stageSerial = 0;
         std::vector<PXR_NS::SdfPath> selection;
         SelectionStyle style = SelectionStyle::Outline;
-        PXR_NS::GfMatrix4d viewMatrix, projMatrix;
+        PXR_NS::GfMatrix4d viewMatrix{}, projMatrix{};
         QSize size;
         double time = 0.0;
         bool defaultTime = true;

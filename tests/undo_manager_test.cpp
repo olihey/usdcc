@@ -185,7 +185,7 @@ USDCC_TEST(undo_gizmo_drag) {
     const UsdStageRefPtr usd = stage->usdStage();
 
     GfFrustum frustum;
-    GfMatrix4d look;
+    GfMatrix4d look{};
     look.SetLookAt(GfVec3d(6, 5, 8), GfVec3d(0.0), GfVec3d(0, 1, 0));
     frustum.SetPerspective(60.0, 1.0, 0.1, 1000.0);
     frustum.SetPositionAndRotationFromMatrix(look.GetInverse());

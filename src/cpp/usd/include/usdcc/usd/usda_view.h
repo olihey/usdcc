@@ -321,9 +321,9 @@ private:
     QLabel* m_status;
     QWidget* m_staleBar;
     QWidget* m_limitBar;
-    QLabel* m_limitLabel;
+    QLabel* m_limitLabel{};
     QWidget* m_askBar;
-    QLabel* m_askLabel;
+    QLabel* m_askLabel{};
     QWidget* m_findBar;
     QLineEdit* m_findText;
     QLabel* m_findCount;

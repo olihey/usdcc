@@ -162,7 +162,7 @@ void AppUpdates::runStartup() {
             .SetAutoApplyOnStartup(!inUse)
             .OnRestarted([](void*, const char*) { qputenv("USDCC_UPDATED", "1"); })
             .Run();
-    } catch (...) {
+    } catch (...) {  // NOLINT(bugprone-empty-catch): never in the way of starting the app
         // Never in the way of starting the app.
     }
 #endif

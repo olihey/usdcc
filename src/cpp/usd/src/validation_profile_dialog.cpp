@@ -530,7 +530,6 @@ void ValidationProfileDialog::updateProblem() {
 
 void ValidationProfileDialog::accept() {
     std::string error;
-    const std::string name = m_profile.name;
     if (!validation::ProfileLibrary::instance().save(m_profile, &error)) {
         m_problem->setText(tr("The profile wasn't saved: %1.").arg(qs(error)));
         m_problem->setVisible(true);

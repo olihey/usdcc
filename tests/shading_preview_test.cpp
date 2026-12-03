@@ -896,7 +896,7 @@ def Xform "World"
     preview.setEnvironment(environment);
     CHECK(!preview.stage()->GetPrimAtPath(lamp).IsActive(), "but not under an HDRI");
     const UsdGeomXformable dome(preview.stage()->GetPrimAtPath(ShadingPreviewStage::root().AppendChild(TfToken("Env"))));
-    GfMatrix4d matrix;
+    GfMatrix4d matrix{};
     bool resets = false;
     dome.GetLocalTransformation(&matrix, &resets);
     CHECK(GfIsClose(matrix.TransformDir(GfVec3d(0, 1, 0)), GfVec3d(0, 0, 1), 1e-6), "the HDRI's up is the scene's");

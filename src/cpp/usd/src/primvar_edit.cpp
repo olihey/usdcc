@@ -573,7 +573,7 @@ PrimvarEdit setPrimvarInterpolation(const UsdPrim& prim, const std::string& name
     }
     if (conflicts) {
         return refused(std::to_string(conflicts) + " of the " + std::to_string(picks.size()) + " " + elementsName(interpolation, target.of) +
-                       (conflicts == 1 ? " would need" : " would need") + " more than one value: " + name +
+                       " would need more than one value: " + name +
                        " differs between their parts (a seam?).");
     }
     std::vector<std::string> notes;

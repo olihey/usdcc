@@ -101,9 +101,9 @@ void addInput(Draft& draft, const UsdAttribute& attribute, ShadeGraphPort port, 
 
 void readLayout(const UsdPrim& prim, ShadeGraphNode& node, bool* closed) {
     const UsdUINodeGraphNodeAPI api(prim);
-    GfVec2f pos;
+    GfVec2f pos{};
     if (api.GetPosAttr().Get(&pos)) node.position = pos;
-    GfVec3f color;
+    GfVec3f color{};
     if (api.GetDisplayColorAttr().Get(&color)) node.displayColor = color;
     TfToken state;
     if (closed && api.GetExpansionStateAttr().Get(&state)) {
@@ -296,7 +296,7 @@ ShadeGraphBackdrop readBackdrop(const UsdPrim& prim) {
     const UsdUINodeGraphNodeAPI api(prim);
     api.GetPosAttr().Get(&backdrop.position);
     api.GetSizeAttr().Get(&backdrop.size);
-    GfVec3f color;
+    GfVec3f color{};
     if (api.GetDisplayColorAttr().Get(&color)) backdrop.displayColor = color;
     return backdrop;
 }
@@ -641,7 +641,7 @@ std::optional<double> metadataNumber(const SdrShaderProperty& property, std::ini
                 std::size_t used = 0;
                 const double value = std::stod(it->second, &used);
                 if (used > 0 && std::isfinite(value)) return value;
-            } catch (...) {
+            } catch (...) {  // NOLINT(bugprone-empty-catch): not a number: the next key is tried
             }
         }
     }
@@ -697,7 +697,7 @@ std::vector<ShaderInputInfo> shaderInputs(const UsdPrim& prim) {
                         std::size_t used = 0;
                         const int number = std::stoi(value.GetString(), &used);
                         if (!option.IsEmpty() && used == value.GetString().size()) info.intOptions.emplace_back(option.GetString(), number);
-                    } catch (...) {
+                    } catch (...) {  // NOLINT(bugprone-empty-catch): an option that isn't a number isn't one of the ints
                     }
                 }
             }

@@ -368,7 +368,7 @@ void PythonRuntime::Impl::describe(py::error_already_set& raised, ScriptError& e
             const py::object line = raised.value().attr("lineno");
             if (!file.is_none() && !line.is_none()) error.frames.push_back({py::str(file), line.cast<int>(), "<module>"});
         }
-    } catch (const std::exception&) {
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the error stays without its line, see below
         // An exception whose own __str__ raises (error_already_set), or one whose line number
         // isn't a number (cast_error: a script can raise SyntaxError with anything there):
         // what was read so far will do.
@@ -380,7 +380,7 @@ void PythonRuntime::Impl::flushStreams() {
         py::module_ sys = py::module_::import("sys");
         sys.attr("stdout").attr("flush")();
         sys.attr("stderr").attr("flush")();
-    } catch (py::error_already_set&) {
+    } catch (py::error_already_set&) {  // NOLINT(bugprone-empty-catch): streams a script replaced that can't flush
         // A script replaced the streams with something that can't flush.
     }
 }

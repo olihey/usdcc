@@ -128,7 +128,7 @@ private:
     usdcc::core::Signal<>::Connection m_profilesConnection;
     QAction* m_runAction;
     QAction* m_runOnSelection;
-    QToolButton* m_severity[3];
+    QToolButton* m_severity[3]{};
     QLineEdit* m_filter;
     QLabel* m_problems;  // rules files that couldn't be loaded
     QLabel* m_status;

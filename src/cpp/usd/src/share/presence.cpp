@@ -153,7 +153,7 @@ void addBox(usdcc::tools::GizmoGeometry& geometry, const GfBBox3d& box, const Gf
     const GfRange3d range = box.GetRange();
     if (range.IsEmpty()) return;
     const GfMatrix4d& matrix = box.GetMatrix();
-    std::array<GfVec3d, 8> corners;
+    std::array<GfVec3d, 8> corners{};
     for (int i = 0; i < 8; ++i) corners[size_t(i)] = matrix.Transform(range.GetCorner(size_t(i)));
     // GfRange3d's corners: bit 0 x, bit 1 y, bit 2 z.
     static constexpr int kEdges[12][2] = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3},

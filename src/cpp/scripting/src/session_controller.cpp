@@ -553,9 +553,9 @@ void SessionController::openNext() {
         const qsizetype i = loading.next;
         const QJsonObject state = loading.stageStates.at(i).toObject();
         const auto opened = [this, i, state](std::optional<Opened> result) {
-            Loading& loading = *m_loading;
+            Loading& current = *m_loading;
             if (result && result->stage) {
-                loading.opened[std::size_t(i)] = result->stage;
+                current.opened[std::size_t(i)] = result->stage;
             } else {
                 const std::vector<std::string> none;
                 const std::vector<std::string>& errors = result ? result->errors : none;
@@ -563,7 +563,7 @@ void SessionController::openNext() {
                                   .arg(QDir::toNativeSeparators(state.value(QStringLiteral("file")).toString()),
                                        errors.empty() ? QStringLiteral(".") : QStringLiteral(": ") + QString::fromStdString(errors.front()));
             }
-            ++loading.next;
+            ++current.next;
         };
         if (!loading.background) {
             opened(openStage(state));

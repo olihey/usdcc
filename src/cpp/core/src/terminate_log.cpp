@@ -32,7 +32,7 @@ std::atomic<bool> s_terminating{false};
             } else {
                 USDCC_LOG_FATAL("usdcc.app", "The app is ending: an exception nobody caught: {}", why);
             }
-        } catch (...) {
+        } catch (...) {  // NOLINT(bugprone-empty-catch): already ending; logging is all it can try
         }
     }
     if (s_previous) s_previous();

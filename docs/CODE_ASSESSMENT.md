@@ -348,7 +348,10 @@ reported in every usdcc file. Make it `SYSTEM` (MSVC: `/external:I` with
   `cppcoreguidelines-special-member-functions` (100+ to start),
   `cppcoreguidelines-pro-type-member-init`, `readability-function-size` at 200 lines.
   Not `cppcoreguidelines-owning-memory` (1,679 Qt-parented `new`) or
-  `readability-identifier-naming`.
+  `readability-identifier-naming`. *Since:* CLANG_TIDY.md §4 step 4 added the rest of
+  `bugprone-*` but six, `performance-for-range-copy` and
+  `cppcoreguidelines-pro-type-member-init`, and says why the others are left out; and CI
+  builds with warnings as errors (BUILD_OPTIONS.md §13).
 - **clazy level 1:** would be quiet; worth having to keep it that way.
 - **clang-format:** with a config that matches the code as it is, so the first run is
   small; blender_mesh_tools is visibly formatted differently.

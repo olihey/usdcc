@@ -221,7 +221,7 @@ namespace {
 struct ShaderPlan {
     SdfPath path;
     std::string identifier;
-    SdrShaderNodeConstPtr definition;
+    SdrShaderNodeConstPtr definition{};
     std::optional<MdlSource> mdl;
 };
 
@@ -542,7 +542,7 @@ SdfPath group(UndoManager& undo, const StageRefPtr& stage, const std::vector<Sdf
         GfVec2f middle(0, 0);
         int placed = 0;
         for (const SdfPath& path : top) {
-            GfVec2f at;
+            GfVec2f at{};
             if (UsdUINodeGraphNodeAPI(usd->GetPrimAtPath(path)).GetPosAttr().Get(&at)) {
                 middle += at;
                 ++placed;
@@ -690,7 +690,7 @@ std::vector<SdfPath> ungroup(UndoManager& undo, const StageRefPtr& stage, const 
             GfVec2f middle(0, 0);
             int placed = 0;
             for (const auto& [from, to] : moved) {
-                GfVec2f at;
+                GfVec2f at{};
                 if (UsdUINodeGraphNodeAPI(usd->GetPrimAtPath(from)).GetPosAttr().Get(&at)) {
                     middle += at;
                     ++placed;
@@ -701,7 +701,7 @@ std::vector<SdfPath> ungroup(UndoManager& undo, const StageRefPtr& stage, const 
         for (const auto& [from, to] : moved) {
             const UsdPrim source = usd->GetPrimAtPath(from);
             copyPrim(source, usd, to, noMap);
-            GfVec2f at;
+            GfVec2f at{};
             if (UsdUINodeGraphNodeAPI(source).GetPosAttr().Get(&at)) shift(usd->GetPrimAtPath(to), offset);
             created.push_back(to);
         }

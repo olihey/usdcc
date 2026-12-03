@@ -176,10 +176,10 @@ USDCC_TEST(anim_edit_gizmo_drag) {
         anim::setValue(translate.GetAttr(), VtValue(GfVec3d(step, 0, 0)), UsdTimeCode(10.0), false);
     }
     CHECK(undo.endEdit(stage) && stack->count() == before + 1, "one undo step");
-    GfVec3d moved;
+    GfVec3d moved{};
     translate.Get(&moved, 10.0);
     CHECK(moved == GfVec3d(5, 0, 0) && translate.GetAttr().GetNumTimeSamples() == 3, "a key at 10, where it was dragged to");
-    GfVec3d elsewhere;
+    GfVec3d elsewhere{};
     translate.Get(&elsewhere, 0.0);
     CHECK(elsewhere == GfVec3d(0, 0, 0), "the animation elsewhere stays");
     stack->undo();
@@ -366,7 +366,7 @@ USDCC_TEST(anim_edit_split_ops) {
     UsdGeomXformOp scale = cube.AddScaleOp();
     scale.Set(GfVec3f(2, 3, 4));
     const auto matrixAt = [&cube](double time) {
-        GfMatrix4d matrix;
+        GfMatrix4d matrix{};
         bool resets = false;
         cube.GetLocalTransformation(&matrix, &resets, time);
         return matrix;

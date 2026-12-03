@@ -70,7 +70,7 @@ public:
         // Whether it got the hardware encoder, asked for or not.
         CFBooleanRef hardware = nullptr;
         m_hardware = VTSessionCopyProperty(m_session, kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder,
-                                           kCFAllocatorDefault, &hardware) == noErr &&
+                                           kCFAllocatorDefault, static_cast<void*>(&hardware)) == noErr &&
                      hardware && CFBooleanGetValue(hardware);
         if (hardware) CFRelease(hardware);
         m_size = size;

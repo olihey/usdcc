@@ -10,6 +10,7 @@ Mirrors the manual steps documented in readme.md.
     python tools/build.py --without-tests
     python tools/build.py --without viewport_broadcast --without s3
     python tools/build.py --without all
+    python tools/build.py --warnings-as-errors
 
 On Windows it builds with Visual Studio. On Linux and macOS it uses Ninja when
 there is one on PATH (else CMake's default generator) and vcpkg's dynamic
@@ -76,6 +77,10 @@ def parser(description=None):
                         help="build with sanitizers, for running the tests: address,undefined unless a list "
                              "is given (docs/STABILITY.md). GCC or Clang only. The next build without this "
                              "option is a normal one again; both rebuild everything")
+    result.add_argument("--warnings-as-errors", action="store_true",
+                        help="a compiler warning in usdcc's own code fails the build, as in CI "
+                             "(docs/BUILD_OPTIONS.md §13). The next build without this option is "
+                             "without it again")
     result.add_argument("--clean", action="store_true", help="remove the build directory before configuring")
     result.add_argument("--run", action="store_true", help="launch usdcc after a successful build")
     # Visual Studio compiles each project's files in parallel by itself, so few projects at
@@ -220,6 +225,7 @@ def main(argv=None, description=None):
     configure.append(f"-DUSDCC_BUILD_TESTS={'OFF' if args.without_tests else 'ON'}")
     # Every time too: a build without --sanitize is a normal one again.
     configure.append(f"-DUSDCC_SANITIZE={args.sanitize.replace(',', ';')}")
+    configure.append(f"-DUSDCC_WARNINGS_AS_ERRORS={'ON' if args.warnings_as_errors else 'OFF'}")
     if rtx_options:
         configure.append("-DUSDCC_BUILD_RTX_RENDER=ON")
     if args.without_rtx:

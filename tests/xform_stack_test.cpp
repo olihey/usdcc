@@ -171,7 +171,7 @@ USDCC_TEST(xform_stack) {
     // ... and it can be put back, value and all.
     CHECK(ls.addExisting(TfToken("xformOp:translate"), 0) == size_t(0), "add the leftover attribute back");
     CHECK(joined(names(ls)) == "xformOp:translate", "back in the order: %s", joined(names(ls)).c_str());
-    GfVec3d restored;
+    GfVec3d restored{};
     lx.GetPrim().GetAttribute(TfToken("xformOp:translate")).Get(&restored);
     CHECK(restored == GfVec3d(1, 0, 0), "value kept");
     CHECK(!ls.addExisting(TfToken("xformOp:translate"), 0), "an op already in the stack isn't added twice");

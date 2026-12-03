@@ -179,9 +179,10 @@ jobs:
           Set-Content "$env:RUNNER_TEMP\vcpkg-cache-before.txt" $zips
           Write-Host "$($zips.Count) package(s) in the cache"
 
+      # A compiler warning in usdcc's own code fails the build (docs/BUILD_OPTIONS.md §13).
       - name: Build
         id: build
-        run: python tools/build.py --usd-install $env:USD_INSTALL --without-rtx
+        run: python tools/build.py --usd-install $env:USD_INSTALL --without-rtx --warnings-as-errors
 
       # A crash on a hosted runner can sit behind an error dialog nobody closes,
       # so every test executable gets a timeout. Verbose, so the log shows each
@@ -260,7 +261,7 @@ jobs:
       - name: Build with every optional feature left out
         if: github.event_name == 'push'
         run: |
-          python tools/build.py --usd-install $env:USD_INSTALL --without-rtx --without all
+          python tools/build.py --usd-install $env:USD_INSTALL --without-rtx --without all --warnings-as-errors
           if ($LASTEXITCODE) { throw 'the build without the optional features failed' }
           python tools/ci/check_features_left_out.py --usd-install $env:USD_INSTALL
           if ($LASTEXITCODE) { throw 'the check of the build without the optional features failed' }
@@ -382,19 +383,18 @@ jobs:
           find '${{ steps.vcpkg.outputs.dir }}' -name '*.zip' -printf '%f\n' | sort > "$RUNNER_TEMP/vcpkg-cache-before.txt"
           echo "$(wc -l < "$RUNNER_TEMP/vcpkg-cache-before.txt") package(s) in the cache"
 
+      # A compiler warning in usdcc's own code fails the build (docs/BUILD_OPTIONS.md §13).
       - name: Build
         id: build
-        run: python tools/build.py --usd-install "$USD_INSTALL" --without-rtx
+        run: python tools/build.py --usd-install "$USD_INSTALL" --without-rtx --warnings-as-errors
 
       # clang-tidy on the files the pull request changes, all of them when it changes a
       # .clang-tidy (docs/CLANG_TIDY.md). Findings show beside their lines in the pull
-      # request. Not a reason for the job to fail yet (continue-on-error), until it has
-      # stayed green for a while, as the Sanitize workflow started. x64 only.
+      # request, and fail the job. x64 only.
       # clang-tidy 19.1.0, as external/libclang has, from PyPI's wheel at its SHA-256: the
       # runner's own clang-tidy is 18, older than .clang-tidy takes.
       - name: clang-tidy
         if: matrix.name == 'linux' && github.event_name == 'pull_request'
-        continue-on-error: true
         run: |
           echo 'clang-tidy==19.1.0 --hash=sha256:be843086d18f7c794fe43d9f3378c0c556fd09151a2375ed1943ff703c144970' \
             > "$RUNNER_TEMP/clang-tidy.txt"
@@ -473,7 +473,7 @@ jobs:
       - name: Build with every optional feature left out
         if: github.event_name == 'push'
         run: |
-          python tools/build.py --usd-install "$USD_INSTALL" --without-rtx --without all
+          python tools/build.py --usd-install "$USD_INSTALL" --without-rtx --without all --warnings-as-errors
           python tools/ci/check_features_left_out.py --usd-install "$USD_INSTALL"
 
       - name: Upload vcpkg's logs
@@ -567,9 +567,10 @@ jobs:
           find '${{ steps.vcpkg.outputs.dir }}' -name '*.zip' -exec basename {} \; | sort > "$RUNNER_TEMP/vcpkg-cache-before.txt"
           echo "$(wc -l < "$RUNNER_TEMP/vcpkg-cache-before.txt") package(s) in the cache"
 
+      # A compiler warning in usdcc's own code fails the build (docs/BUILD_OPTIONS.md §13).
       - name: Build
         id: build
-        run: python tools/build.py --usd-install "$USD_INSTALL" --without-rtx
+        run: python tools/build.py --usd-install "$USD_INSTALL" --without-rtx --warnings-as-errors
 
       - name: Test
         run: ctest --test-dir build --verbose --timeout 900
@@ -619,7 +620,7 @@ jobs:
       - name: Build with every optional feature left out
         if: github.event_name == 'push'
         run: |
-          python tools/build.py --usd-install "$USD_INSTALL" --without-rtx --without all
+          python tools/build.py --usd-install "$USD_INSTALL" --without-rtx --without all --warnings-as-errors
           python tools/ci/check_features_left_out.py --usd-install "$USD_INSTALL"
 
       - name: Upload vcpkg's logs

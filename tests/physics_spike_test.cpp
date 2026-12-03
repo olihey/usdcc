@@ -417,8 +417,8 @@ USDCC_TEST(physics_spike_mass) {
     ballSettings.SetDensity(1000.0f);
     for (const Case& c : {Case{"box", box.GetPrim(), boxSettings.Create().Get()},
                           Case{"sphere", ball.GetPrim(), ballSettings.Create().Get()}}) {
-        GfVec3f inertia, com;
-        GfQuatf axes;
+        GfVec3f inertia{}, com{};
+        GfQuatf axes{};
         const float mass = UsdPhysicsRigidBodyAPI(c.prim).ComputeMassProperties(&inertia, &com, &axes, massInfo);
         const JPH::MassProperties jolt = c.shape->GetMassProperties();
         const JPH::Vec3 joltInertia = jolt.mInertia.GetDiagonal3();

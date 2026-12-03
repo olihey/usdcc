@@ -15,9 +15,9 @@ namespace usdcc::scripting {
 
 namespace {
 struct TypeChip {
-    const char* type;
-    const char* label;
-    int width;  // before UI scaling
+    const char* type{};
+    const char* label{};
+    int width{};  // before UI scaling
     QColor color;
 };
 constexpr int kChipGap = 3;
