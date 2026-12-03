@@ -178,6 +178,16 @@ def check():
 when(stage_is_open, check)
 '''
 
+# The stages open once the session and the file named after it are both in.
+STAGES = r'''
+def check():
+    result["stages"] = [stage.GetRootLayer().realPath for stage in usdcc.usd.stages()]
+    result["file"] = usdcc.usd.current_stage().GetRootLayer().realPath
+    finish()
+
+when(stage_is_open, check)
+'''
+
 # With nothing to restore the app has no stage: it only has to be up.
 STARTED = r'''
 def check():
@@ -313,6 +323,15 @@ class AppSmokeTest(unittest.TestCase):
         code, said = self.launch(RESTORED)  # no file named: what it opens is the session's
         self.assertRan(code, said)
         self.assertEqual(said["on_start"], "Last session")
+        self.assertEqual(Path(said["file"]).name, "scene.usda")
+
+    def test_a_session_and_a_file_it_has_open_one_stage(self):
+        code, said = self.launch(SET_LAST_SESSION, [self.scene])
+        self.assertRan(code, said)
+        # The session opens scene.usda; named again after it, it isn't opened a second time.
+        code, said = self.launch(STAGES, ["--open-session", "Last session", self.scene])
+        self.assertRan(code, said)
+        self.assertEqual([Path(path).name for path in said["stages"]], ["scene.usda"])
         self.assertEqual(Path(said["file"]).name, "scene.usda")
 
     def test_a_damaged_last_session_does_not_stop_the_start(self):
