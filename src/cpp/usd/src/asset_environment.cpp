@@ -116,19 +116,22 @@ void installAssetEnvironmentOffer(usdcc::ui::MainWindow* window, StageManager* s
                     // Offered, never switched silently: switching contacts that source's servers.
                     for (size_t i = 0; i < offered.size() && i < 3 && stage; ++i) {
                         const std::string chosen = offered[i];
-                        actions.append({QObject::tr("Reopen in %1").arg(qs(chosen)), [target, stageManager, stage, chosen]() {
+                        // Held weakly: a sticky toast stays up after its stage is closed, and
+                        // holding it would keep the closed stage in memory with its layers.
+                        actions.append({QObject::tr("Reopen in %1").arg(qs(chosen)),
+                                        whileStageLives(stage, [target, stageManager, chosen](const StageRefPtr& alive) {
                                             reopenInEnvironment(
-                                                *stageManager, stage, chosen, target,
-                                                [target, stage, chosen](const StageRefPtr& reopened, const QString& error) {
+                                                *stageManager, alive, chosen, target,
+                                                [target, alive, chosen](const StageRefPtr& reopened, const QString& error) {
                                                     if (reopened) {
                                                         // One question per project (docs/ASSET_SOURCES.md §4).
-                                                        rememberFolderEnvironment(folderOf(rootOf(stage)), chosen);
+                                                        rememberFolderEnvironment(folderOf(rootOf(alive)), chosen);
                                                         assetConfigChanged()();  // the status bar says so
                                                     } else if (!error.isEmpty()) {
                                                         QMessageBox::warning(target, QObject::tr("Asset Environment"), error);
                                                     }
                                                 });
-                                        }});
+                                        })});
                     }
                 }
                 target->toasts()->show(request, actions);

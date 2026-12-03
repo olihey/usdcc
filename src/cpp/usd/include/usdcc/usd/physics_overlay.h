@@ -21,7 +21,7 @@ namespace usdcc::usd {
 usdcc::tools::GizmoGeometry buildPhysicsOverlay(const PXR_NS::UsdStageRefPtr& stage, PXR_NS::UsdTimeCode time);
 
 // The same, kept until the stage changes or another time is asked for: a viewport redraws
-// far more often than either.
+// far more often than either. The stage is held weakly, so a closed one isn't kept in memory.
 class PhysicsOverlay : public PXR_NS::TfWeakBase {
 public:
     PhysicsOverlay();
@@ -31,7 +31,7 @@ public:
 private:
     void onChanged(const PXR_NS::UsdNotice::ObjectsChanged& notice, const PXR_NS::UsdStageWeakPtr& sender);
 
-    PXR_NS::UsdStageRefPtr m_stage;
+    PXR_NS::UsdStagePtr m_stage;  // what m_geometry is of; weak, compared as a handle
     std::optional<double> m_time;
     bool m_dirty = true;
     PXR_NS::TfNotice::Key m_key;

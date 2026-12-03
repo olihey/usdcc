@@ -2,6 +2,7 @@
 
 #include "system_proxy.h"
 
+#include "usdcc/core/guarded.h"
 #include "usdcc/core/log.h"
 #include "usdcc/core/qt_text.h"
 #include "usdcc/scripting/in_use_marker.h"
@@ -108,7 +109,15 @@ PackInstaller::~PackInstaller() {
         m_process->waitForFinished(3000);
     }
     m_cancelled = true;
+    // Before cleanUp() removes the folder it copies into: left running, it would go on
+    // writing there, into a folder made again by its own create_directories().
+    stopCopying();
     cleanUp();
+}
+
+void PackInstaller::stopCopying() {
+    if (m_stopCopy) *m_stopCopy = true;
+    if (m_copyThread.joinable()) m_copyThread.join();
 }
 
 void PackInstaller::start(Request request) {
@@ -301,16 +310,20 @@ void PackInstaller::copy() {
                    m_request.version.toStdString(), toUtf8(m_request.sameContent));
     const std::filesystem::path from = m_request.sameContent;
     const std::filesystem::path to = m_work / "unpacked" / m_request.entry.name.toStdString();
+    if (m_copyThread.joinable()) m_copyThread.join();  // the last copy's, which has posted back
     auto stop = std::make_shared<std::atomic<bool>>(false);
     m_stopCopy = stop;
     const std::weak_ptr<bool> alive = m_alive;
-    std::thread([this, alive, stop, from, to]() {
-        const bool copied = copyTree(from, to, *stop, true);
+    m_copyThread = std::thread([this, alive, stop, from, to]() {
+        // A directory iterator's increment throws, error code or not: a failed copy, not the app's end.
+        bool copied = false;
+        usdcc::core::guarded(kCategory, "Copying a pack", [&] { copied = copyTree(from, to, *stop, true); });
         if (alive.expired()) return;
         QMetaObject::invokeMethod(
             qApp,
             [this, alive, copied]() {
                 if (alive.expired()) return;
+                if (m_copyThread.joinable()) m_copyThread.join();  // it has nothing left to do but end
                 m_stopCopy.reset();
                 if (m_cancelled) {
                     fail(tr("Cancelled."));
@@ -326,7 +339,7 @@ void PackInstaller::copy() {
                 }
             },
             Qt::QueuedConnection);
-    }).detach();
+    });
 }
 
 void PackInstaller::place() {

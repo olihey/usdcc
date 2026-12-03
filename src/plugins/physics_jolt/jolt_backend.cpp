@@ -25,6 +25,7 @@
 #include <Jolt/Physics/Constraints/SliderConstraint.h>
 #include <Jolt/Physics/Constraints/SwingTwistConstraint.h>
 #include <Jolt/Physics/PhysicsSettings.h>
+#include <Jolt/Physics/EPhysicsUpdateError.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/RegisterTypes.h>
 
@@ -38,6 +39,7 @@
 #include <optional>
 #include <thread>
 #include <tuple>
+#include <utility>
 #include <unordered_set>
 
 namespace usdcc::physics_jolt {
@@ -193,7 +195,7 @@ public:
 
     void step(double seconds, int substeps) override {
         substeps = std::max(1, substeps);
-        m_system.Update(float(seconds), substeps, &m_temp, &m_jobs);
+        reportOverflow(m_system.Update(float(seconds), substeps, &m_temp, &m_jobs));
         breakJoints(seconds / substeps);
     }
 
@@ -492,6 +494,26 @@ private:
         }
     }
 
+    // Jolt's buffers for touching pairs and contacts are sized once, in Init(): more than they
+    // hold and the rest of the contacts in that step are dropped, so bodies sink into each
+    // other or fall through. Said once per kind for the simulation, not every step.
+    void reportOverflow(JPH::EPhysicsUpdateError errors) {
+        static constexpr std::pair<JPH::EPhysicsUpdateError, const char*> kinds[] = {
+            {JPH::EPhysicsUpdateError::ManifoldCacheFull, "the contact manifold cache"},
+            {JPH::EPhysicsUpdateError::BodyPairCacheFull, "the body pair cache"},
+            {JPH::EPhysicsUpdateError::ContactConstraintsFull, "the contact constraint buffer"},
+        };
+        for (const auto& [kind, what] : kinds) {
+            if ((errors & kind) == JPH::EPhysicsUpdateError::None || (m_overflowed & kind) != JPH::EPhysicsUpdateError::None) {
+                continue;
+            }
+            m_overflowed |= kind;
+            m_events.push_back({SdfPath::AbsoluteRootPath(),
+                                std::string("too many bodies touching at once: Jolt's ") + what +
+                                    " is full, and contacts past it were ignored (bodies may pass through each other)"});
+        }
+    }
+
     // Which owners (bodies, then static colliders) may touch, from UsdPhysics' collision
     // groups and filtered pairs (§5.3): a GroupFilter of our own, as a collider can be in
     // several groups and Jolt gives a body one.
@@ -626,6 +648,9 @@ private:
     struct Init {
         Init() { initJolt(); }
     } m_init;
+    // Here, in the padding after m_init: at the end it made the class larger than its aligned
+    // members allow for, and MSVC on ARM64 warns that it padded it (C4324).
+    JPH::EPhysicsUpdateError m_overflowed = JPH::EPhysicsUpdateError::None;  // reported already
     BroadPhaseLayers m_broadPhase;
     ObjectVsBroadPhase m_objectVsBroadPhase;
     ObjectPairs m_objectPairs;

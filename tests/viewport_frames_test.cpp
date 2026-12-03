@@ -156,3 +156,23 @@ USDCC_TEST(viewport_render_settings_gate_follows_edits) {
     resolution = window->gateResolution();
     CHECK(resolution && resolution->width == 640 && resolution->height == 480, "another stage's");
 }
+
+// A duplicate takes the original's camera once its first engine is up (rendererPluginsChanged).
+// That signal comes again whenever its surface is made again (docked, floated, hidden and shown),
+// and the copy's camera has moved on by then: it stays where it is.
+USDCC_TEST(viewport_duplicate_takes_the_camera_once) {
+    StageManager stages;
+    const StageRefPtr stage = stages.createStage();
+    auto panel = std::make_unique<ViewportViewPanel>(&stages, stage, std::make_shared<usdcc::tools::ToolSet>(), nullptr);
+    panel->hydraWindow()->setCameraState({PXR_NS::GfVec3d(1.0, 2.0, 3.0), 12.0, 40.0, -15.0});
+
+    std::unique_ptr<usdcc::ui::ViewPanel> copy(panel->duplicate());
+    HydraViewportWindow* window = static_cast<ViewportViewPanel*>(copy.get())->hydraWindow();
+    Q_EMIT window->rendererPluginsChanged();  // its first engine
+    CHECK(window->cameraState().distance == 12.0 && window->cameraState().yaw == 40.0, "the original's camera");
+
+    window->setCameraState({PXR_NS::GfVec3d(0.0), 30.0, -60.0, -25.0});  // orbited since
+    Q_EMIT window->rendererPluginsChanged();  // its surface made again
+    CHECK(window->cameraState().distance == 30.0 && window->cameraState().yaw == -60.0,
+          "the copy keeps its own camera: %.1f, %.1f", window->cameraState().distance, window->cameraState().yaw);
+}

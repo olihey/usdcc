@@ -12,6 +12,7 @@
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
@@ -252,4 +253,30 @@ USDCC_TEST(pack_install_copies_the_same_content) {
     outcome = install(feed, {changed, feed.url(), QStringLiteral("26.12.4"), feed.installed("same")});
     CHECK(!outcome.finished && !std::filesystem::exists(feed.installed("same", "26.12.4")),
           "a pack whose content differs is downloaded, here from nowhere: %s", qPrintable(outcome.reason));
+}
+
+// An installer closed while it copies (the app quitting, say): its copying thread is stopped and
+// waited for before the work folder goes. Left running, it went on writing into a folder made
+// again by its own create_directories(), after the destructor had removed it.
+USDCC_TEST(pack_install_closed_while_copying_leaves_nothing) {
+    Feed feed("closed");
+    const PackIndexEntry entry = feed.good("big");
+    CHECK(install(feed, {entry, feed.url(), QString::fromLatin1(kVersion), {}}).finished, "the pack for this version");
+    // Enough files that the copy is still going when the installer is gone.
+    for (int folder = 0; folder < 40; ++folder) {
+        const std::filesystem::path in = feed.installed("big") / "bin" / ("f" + std::to_string(folder));
+        std::filesystem::create_directories(in);
+        for (int file = 0; file < 100; ++file) std::ofstream(in / (std::to_string(file) + ".txt")) << file;
+    }
+    {
+        PackInstaller installer(feed.store(), pythonTestApp().python.executable());
+        installer.start({entry, feed.url(), QStringLiteral("26.12.3"), feed.installed("big")});
+        CHECK(installer.isBusy(), "copying");
+    }
+    // Anything the thread would still write, and anything it posted back.
+    QElapsedTimer waited;
+    waited.start();
+    while (waited.elapsed() < 500) QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    CHECK(feed.nothingLeft(), "nothing is left in the downloads folder");
+    CHECK(!std::filesystem::exists(feed.installed("big", "26.12.3")), "nor installed");
 }

@@ -456,6 +456,19 @@ std::string PluginManager::activateNative(PluginInfo& plugin) {
     if (!library.symbol) return "Its C++ library can't be loaded: " + library.error;
     const auto activateFunction = reinterpret_cast<usdcc::plugin::ActivateFunction>(library.symbol("usdcc_plugin_activate"));
     if (!activateFunction) return "Its C++ library has no usdcc_plugin_activate().";
+    // Built against the Host this app passes (usdcc/plugin/plugin.h): another one's layout
+    // would be read wrong, so it isn't called at all.
+    const auto hostVersion = reinterpret_cast<usdcc::plugin::HostVersionFunction>(library.symbol("usdcc_plugin_host_version"));
+    const auto hostSize = reinterpret_cast<usdcc::plugin::HostSizeFunction>(library.symbol("usdcc_plugin_host_size"));
+    if (!hostVersion || !hostSize) {
+        return "Its C++ library doesn't say which plugin Host it was built for. Build it with this usdcc's "
+               "usdcc_add_plugin(), or USDCC_PLUGIN_HOST_INFO() in one of its sources.";
+    }
+    if (const int version = hostVersion(); version != usdcc::plugin::kHostVersion || hostSize() != sizeof(usdcc::plugin::Host)) {
+        return "Its C++ library was built for plugin Host " + std::to_string(version) + " (" + std::to_string(hostSize()) +
+               " bytes), and this app has Host " + std::to_string(usdcc::plugin::kHostVersion) + " (" +
+               std::to_string(sizeof(usdcc::plugin::Host)) + " bytes). Build it again against this usdcc.";
+    }
 
     // It lives as long as this manager, as the plugin's callbacks may hold it.
     auto native = std::make_unique<NativePlugin>();
