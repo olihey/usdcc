@@ -3,7 +3,9 @@
 Status: **decided on 2026-12-03: route B is the goal** (§9). **Phase 0 runs on macOS,
 Windows and Linux** (2026-12-03, §6 "Phase 0 results"). Its two failures on Windows and
 Linux are a bug in OpenUSD's Embree, not HVT's, tracked apart in
-[#223](https://github.com/olihey/usdcc/issues/223) (§8 item 14). The rest is
+[#223](https://github.com/olihey/usdcc/issues/223) (§8 item 14). Extended the same day on
+Windows and Linux with windows on screen, several viewports and a large stage: all pass, and
+HVT keeps up with the engine (§6 "Phase 0, extended"). The rest is
 research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
 2026-12-03): where it isn't backed by the spike, a claim comes from HVT's sources and docs.
 
@@ -338,10 +340,34 @@ another driver.
   Core profile, and Storm drew nothing amid thousands of GL errors. The app already sets
   the option (`startup.cpp`, LINUX_WSL.md); the spike now does too. No HVT problem.
 
+### Phase 0, extended: windows, several viewports, a large stage
+
+Added on 2026-12-03 and run on Windows and Linux (WSL) as above; not yet on macOS. The
+spike's second argument picks sections (`basic,window,multi,shared,large`), the third the
+large stage's side. All the new checks pass on both, with no Hydra errors (a
+`TfDiagnosticMgr` delegate counts them per section).
+
+| What | Result |
+|---|---|
+| **A window on screen** | A `QWindow` with its own context in the share group, drawn as `HydraViewportWindow` draws: the frame pass into the framebuffer, blitted to the window's, then swapped. Right at 125 % scaling (640×640 device pixels), and again after a resize to 875×525: the framebuffer is remade at the new size, colour and depth right |
+| **Three viewports, each with its own context, Hgi and render index** | Taking turns, each draws its own camera. One frees its pass without drawing and comes back with a new one, another closes; the others draw on. This is the case §8 item 4 left open (HgiGL's shared garbage lists): nothing seen |
+| **Two windows on one render index** | One context, one Hgi, one population; the second `FramePass` made on the first's render index. Each view has its own camera. First view with population 22.5 ms (Windows) / 289 ms (Linux), the second 10.0 / 15.6 ms: the population is shared, as §7's last line hopes |
+| **A large stage** (64,000 cubes, Sdf specs in one change block) | HVT and `UsdImagingGLEngine`, the same stage, camera and light. First frame with population: HVT 2637 ms, the engine 2507 ms (Windows); 2052 / 1863 ms (Linux). Then a frame: HVT 2.1 ms, the engine 3.3 ms (Windows); 3.2 / 3.1 ms (Linux). No cost to HVT |
+| **Colour** | HVT's frame is brighter than the engine's with the same light, its background lighter too: its present path converts to sRGB where the engine's, as the viewport sets it up, doesn't, or not the same way. Phase 1 must match the engine's colour pipeline before the swap is invisible |
+
+Found on the way:
+
+- **Under WSLg a GL window can't be screen-grabbed.** `QScreen::grabWindow()` returns an
+  all-black image of the right size for every window, whatever it shows. Reading the
+  window's own framebuffer back after the blit (before the swap) shows the frame is there,
+  so the spike checks that on every platform and reports the screen grab as skipped where
+  it comes back empty. On Windows both pass. A limit of the grab, not of HVT or the
+  drawing.
+
 Not covered yet:
 
-- A `QWindow` on screen rather than a framebuffer alone; a large stage; Cycles, Arnold and
-  MoonRay (Embree stood in); renderer settings and commands; MSAA; shadows.
+- macOS for the sections above; Cycles, Arnold and MoonRay (Embree stood in); renderer
+  settings and commands; MSAA; shadows.
 - **Not a CI test:** the test platform has no OpenGL (`QT_QPA_PLATFORM=offscreen`), so it
   runs as a program on a machine with a GPU.
 
@@ -387,8 +413,10 @@ And without a menu entry: several viewports of one stage sharing one population.
 4. **Two Hgi users in one context group.** HgiGL's garbage lists are static and shared; the
    viewport already works around that for several engines (the comment at
    `hydra_viewport_window.cpp` line 104). A frame pass of ours joins that. On Windows the
-   spike saw no problem with five render indices on one Hgi in one context (§6); several
-   viewports, each with its own context in one share group, are still untried.
+   spike saw no problem with five render indices on one Hgi in one context (§6), nor, on
+   Windows and Linux, with three viewports each with its own context, Hgi and render index
+   in one share group, one of them freeing its pass without drawing (§6 "Phase 0,
+   extended").
 5. **Outline width.** Ours is a free width in pixels, HVT's is bounded by its kernel. If
    the widest setting can't be matched, either the setting's range shrinks or
    `SelectionOverlay` stays for wide lines.

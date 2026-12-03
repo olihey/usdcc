@@ -54,5 +54,5 @@ add_executable(hvt_spike main.cpp)
 # HVT finds its shaders in a resource folder, by default beside the running program. The app
 # would ship a copy; the spike reads the submodule's.
 target_compile_definitions(hvt_spike PRIVATE HVT_SPIKE_RESOURCES="${_hvt_source}/include/hvt/resources")
-target_link_libraries(hvt_spike PRIVATE hvt hd hdx hdSt usdImaging usdGeom hgi Qt6::Gui Qt6::OpenGL OpenGL::GL)
+target_link_libraries(hvt_spike PRIVATE hvt hd hdx hdSt usdImaging usdImagingGL usdGeom hgi Qt6::Gui Qt6::OpenGL OpenGL::GL)
 set_target_properties(hvt_spike PROPERTIES BUILD_RPATH "${USD_INSTALL}/lib;$<TARGET_FILE_DIR:hvt>")
