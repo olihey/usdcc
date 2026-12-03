@@ -1,8 +1,9 @@
 # Hydra Viewport Toolbox
 
 Status: **decided on 2026-12-03: route B is the goal** (§9). **Phase 0 runs on macOS,
-Windows and Linux** (2026-12-03, §6 "Phase 0 results"), with one problem on Windows and
-Linux that is OpenUSD's Embree, not HVT (§8 item 14). The rest is
+Windows and Linux** (2026-12-03, §6 "Phase 0 results"). Its two failures on Windows and
+Linux are a bug in OpenUSD's Embree, not HVT's, tracked apart in
+[#223](https://github.com/olihey/usdcc/issues/223) (§8 item 14). The rest is
 research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
 2026-12-03): where it isn't backed by the spike, a claim comes from HVT's sources and docs.
 
@@ -241,7 +242,7 @@ Read from `hydra_viewport_window.cpp`, `viewport_overlay_renderer.h` and HVT's
 
 | Phase | What | Done when |
 |---|---|---|
-| **0. Spike** | Aimed at route B (2026-12-03): `tools/hvt_spike`, a program that draws a stage through HVT frame passes into a framebuffer made as the viewport's is, and checks colour, depth, picking, Embree with Storm layered over it, SSAO, FXAA and the outline | The spike passes on all three platforms. **macOS: passes** (below). Windows and Linux: to run |
+| **0. Spike** | Aimed at route B (2026-12-03): `tools/hvt_spike`, a program that draws a stage through HVT frame passes into a framebuffer made as the viewport's is, and checks colour, depth, picking, Embree with Storm layered over it, SSAO, FXAA and the outline | The spike passes on all three platforms. **Done (2026-12-03):** macOS 30 of 30, Windows and Linux 28 of 30, the two failures Embree's (#223) |
 | **1. Outline** | `OutlineManager` in place of `SelectionOverlay`, behind a setting until it matches | [VIEWPORT_SELECTION.md](VIEWPORT_SELECTION.md) §8's tests pass with it; an instance's outline is whole |
 | **2. Ambient occlusion and FXAA** | Two display options, with defaults in Settings > Viewport, per-viewport overrides and session keys, as [VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §4 adds options | A frame with and without each, compared in a test |
 | **3. Lead and hover** | A lead colour for the last selected prim; hover reopens decision 6 of VIEWPORT_SELECTION.md | Decided first |
@@ -339,9 +340,6 @@ another driver.
 
 Not covered yet:
 
-- **Why macOS passed the Embree background check.** The same Embree code should leave the
-  background at 0 there too. Whether that run used another OpenUSD build is not known; rerun
-  it there.
 - A `QWindow` on screen rather than a framebuffer alone; a large stage; Cycles, Arnold and
   MoonRay (Embree stood in); renderer settings and commands; MSAA; shadows.
 - **Not a CI test:** the test platform has no OpenGL (`QT_QPA_PLATFORM=offscreen`), so it
@@ -422,17 +420,12 @@ And without a menu entry: several viewports of one stage sharing one population.
     a second vcpkg, which we don't use. To settle before a pull request: fetch HVT another
     way, or initialise it on its own. Until then, initialise it alone:
     `git submodule update --init external/hydra-viewport-toolbox`.
-14. **Embree ignores the depth clear value** in the OpenUSD fork we pin. Its render pass
-    never calls `Renderer::Clear()`: when the AOV bindings change it only resets
-    accumulation, to keep the last image across restarts. A ray that hits nothing writes the
-    background colour but no depth, so the depth buffer keeps the zeros it was allocated
-    with. Found on Windows and Linux (§6); the code is the same on every platform. This is not HVT's:
-    `UsdImagingGLEngine` hands Embree the same bindings, so **today's viewport likely has it
-    too** (the grid and gizmos are depth-tested against Hydra's depth, and `drawnDepthAt()`
-    would read the background as the near plane). Not checked in the app. Ways out: a patch
-    to our OpenUSD build (`deps/usd.json` already carries patches) that writes the clear
-    depth on a miss, as the colour does; or report it to the fork. Cycles, Arnold and
-    MoonRay may differ; each needs the same check.
+14. **Embree's background depth is 0** in the OpenUSD fork we pin: it ignores the depth
+    clear value, so the spike's two Embree checks fail on Windows and Linux (§6). Not HVT's,
+    and not part of this work: today's viewport has the same bug (no grid with Embree), and
+    it is tracked and fixed on its own in
+    [#223](https://github.com/olihey/usdcc/issues/223). Once that fix is in our OpenUSD
+    build, the spike's Embree checks should pass unchanged.
 
 ## 9. Assessment and decision
 
