@@ -6,7 +6,9 @@ Started by tools/perf/run_baseline.py, which sets:
     PERF_OUT      the JSON file to write the timings to
     PERF_SAMPLE_SECONDS, PERF_SAMPLE_MS  optional: how long `sample` runs (30) and its
                   interval in ms (1)
-    PERF_SKIP     optional: action names not to run, separated by "|"
+    PERF_SKIP     optional: action names not to run, separated by "|". A skipped action has
+                  no entry; when "save" is one of them, the stage is closed unsaved at the
+                  end, so quitting doesn't stop at the unsaved-edits question
     PERF_PROFILE  optional: action names separated by "|"; each runs under macOS
                   `sample` (output next to PERF_OUT, <run>.<action>.sample.txt)
 
@@ -101,6 +103,14 @@ def settle() -> tuple[float, float]:
     return busy, last_active - start
 
 
+def annotate(name: str, **fields) -> None:
+    """Adds fields to the entry of the action just measured, by name: a skipped or failed
+    action has none, and its fields must not land on the action before it."""
+    if results and results[-1]["name"] == name:
+        results[-1].update(fields)
+        write()
+
+
 def record(name: str, sync: float, busy: float, cpu: float, latency: float, **extra) -> None:
     entry = {"name": name, "sync": sync, "busy": busy, "cpu": cpu, "latency": latency, **extra}
     results.append(entry)
@@ -144,10 +154,10 @@ def skipped(name: str) -> bool:
     return True
 
 
-def measure(name: str, fn, **extra) -> None:
-    """Times fn() plus the work it leaves for the event loop."""
+def measure(name: str, fn, **extra) -> bool:
+    """Times fn() plus the work it leaves for the event loop. False when skipped or failed."""
     if skipped(name):
-        return
+        return False
     settle()
     gc.collect()
     sampler = Sampler(name)
@@ -161,18 +171,20 @@ def measure(name: str, fn, **extra) -> None:
     except Exception:  # noqa: BLE001 - a failed action is noted and the run goes on
         notes.append(f"{name}: {traceback.format_exc()}")
         write()
-        return
+        return False
     finally:
         sampler.stop()
     if isinstance(value, dict):
         extra.update(value)
     record(name, sync, sync + busy, cpu, sync + latency, **extra)
+    return True
 
 
-def measure_paced(name: str, step_fn, steps: int = STEPS, begin=None, end=None) -> None:
-    """step_fn(i) once per 1/60 s; busy is the main thread's work over all steps."""
+def measure_paced(name: str, step_fn, steps: int = STEPS, begin=None, end=None) -> bool:
+    """step_fn(i) once per 1/60 s; busy is the main thread's work over all steps. False
+    when skipped or failed."""
     if skipped(name):
-        return
+        return False
     settle()
     gc.collect()
     sampler = Sampler(name)
@@ -206,11 +218,12 @@ def measure_paced(name: str, step_fn, steps: int = STEPS, begin=None, end=None) 
     except Exception:  # noqa: BLE001 - a failed action is noted and the run goes on
         notes.append(f"{name}: {traceback.format_exc()}")
         write()
-        return
+        return False
     finally:
         sampler.stop()
     record(name, wall, busy, cpu, wall, steps=steps, max_step=worst, over_16ms=over,
            per_step=(busy / steps))
+    return True
 
 
 def _timed(fn) -> float:
@@ -417,9 +430,8 @@ def run() -> None:
     def expand():
         shift_click_expand(tree)
 
-    measure("expand whole Outliner", expand)
-    results[-1]["rows"] = shown_rows(tree)
-    write()
+    if measure("expand whole Outliner", expand):
+        annotate("expand whole Outliner", rows=shown_rows(tree))
 
     measure("select one prim, Outliner expanded", lambda: usd.select([pick["one"]]))
     measure("select all, Outliner expanded", lambda: selection_menu_action("selectAll").trigger())
@@ -449,9 +461,9 @@ def run() -> None:
     settle()
     gizmo = gizmo_drag(stage, pick["one"])
     if gizmo:
-        measure_paced("gizmo drag (Move tool), 100 mouse moves", gizmo[1], begin=gizmo[0], end=gizmo[2])
-        results[-1].update(gizmo[3]())
-        write()
+        # The check reads what begin() saw: only after a drag that ran.
+        if measure_paced("gizmo drag (Move tool), 100 mouse moves", gizmo[1], begin=gizmo[0], end=gizmo[2]):
+            annotate("gizmo drag (Move tool), 100 mouse moves", **gizmo[3]())
     else:
         notes.append("gizmo drag: no viewport window")
 
@@ -474,10 +486,8 @@ def run() -> None:
     measure_paced("scrub 100 frames, panels open", lambda i: usd.set_current_time(start + 1 + i, stage))
     usd.set_current_time(start, stage)
     measure_paced("transform drag, panels open", write_translate, begin=begin_drag, end=end_drag)
-    if gizmo:
-        measure_paced("gizmo drag, panels open", gizmo[1], begin=gizmo[0], end=gizmo[2])
-        results[-1].update(gizmo[3]())
-        write()
+    if gizmo and measure_paced("gizmo drag, panels open", gizmo[1], begin=gizmo[0], end=gizmo[2]):
+        annotate("gizmo drag, panels open", **gizmo[3]())
 
     def close_panels():
         for panel in opened:
@@ -492,27 +502,39 @@ def run() -> None:
     def present() -> int:
         return sum(1 for p in victims if stage.GetPrimAtPath(p))
 
-    measure("delete (Outliner Delete key)", delete_selected_from_outliner, prims=len(victims))
-    results[-1]["left_after"] = present()
-    measure("undo delete", lambda: usd.undo(stage))
-    results[-1]["back_after"] = present()
-    measure("redo delete", lambda: usd.redo(stage))
-    results[-1]["left_after"] = present()
+    if measure("delete (Outliner Delete key)", delete_selected_from_outliner, prims=len(victims)):
+        annotate("delete (Outliner Delete key)", left_after=present())
+    if measure("undo delete", lambda: usd.undo(stage)):
+        annotate("undo delete", back_after=present())
+    if measure("redo delete", lambda: usd.redo(stage)):
+        annotate("redo delete", left_after=present())
     layer = stage.GetRootLayer()
     file = Path(layer.realPath)
     before = (layer.dirty, file.stat().st_mtime_ns)
     # Queued by the action: it runs in the first pump of the settle.
-    measure("save (File > Save Stage)", lambda: main_window().findChild(QAction, "fileSaveStage").trigger())
-    results[-1]["dirty_before"] = before[0]
-    results[-1]["dirty_after"] = layer.dirty
-    results[-1]["file_written"] = file.stat().st_mtime_ns != before[1]
-    write()
+    if measure("save (File > Save Stage)", lambda: main_window().findChild(QAction, "fileSaveStage").trigger()):
+        annotate("save (File > Save Stage)", dirty_before=before[0], dirty_after=layer.dirty,
+                 file_written=file.stat().st_mtime_ns != before[1])
+
+
+def close_unsaved() -> None:
+    """Closes the stages with unsaved edits (save skipped, or an action failed before it):
+    quitting would otherwise ask about them, and offscreen nobody answers. The stage is a
+    copy made for the run."""
+    for stage in usd.stages():
+        if any(layer.dirty for layer in stage.GetLayerStack()):
+            notes.append(f"closed unsaved: {stage.GetRootLayer().identifier}")
+            usd.close_stage(stage)
 
 
 def main() -> None:
     try:
         run()
     except Exception:  # noqa: BLE001 - a failed action is noted and the run goes on
+        notes.append(traceback.format_exc())
+    try:
+        close_unsaved()
+    except Exception:  # noqa: BLE001 - noted; the quit may then stop at the question
         notes.append(traceback.format_exc())
     write()
     QTimer.singleShot(0, QApplication.quit)
