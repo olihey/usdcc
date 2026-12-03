@@ -55,6 +55,10 @@ public:
         // Changes with every edit of `stage` (HydraViewportWindow::stageSerial()): the mask
         // is drawn again when it does.
         std::uint64_t stageSerial = 0;
+        // Changes when prims of `stage` come, go or change composition
+        // (HydraViewportWindow::namespaceSerial()): what the selection covers is worked out
+        // again then.
+        std::uint64_t namespaceSerial = 0;
     };
     // Draws the selection's lines onto `frame.targetFramebuffer`, which is bound again
     // afterwards. A stage other than the last one starts a new engine (Hydra populates
@@ -93,14 +97,16 @@ private:
     };
     static MaskKey maskKey(const Frame& frame);
     std::optional<MaskKey> m_maskKey;
-    // renderRoots() for the selection and stage serial it was worked out for: it walks every
+    // The selection's prim_selection::highlightCover() and renderRoots() for it, and the
+    // namespace serial and selection they were worked out for: renderRoots() walks every
     // prototype's instances.
-    std::optional<std::pair<std::uint64_t, std::vector<PXR_NS::SdfPath>>> m_rootsFor;
+    std::optional<std::pair<std::uint64_t, std::vector<PXR_NS::SdfPath>>> m_coverFor;
+    std::vector<PXR_NS::SdfPath> m_cover;
     std::vector<PXR_NS::SdfPath> m_roots;
 
     std::unique_ptr<PXR_NS::UsdImagingGLEngine> m_engine;
     PXR_NS::UsdStageRefPtr m_stage;  // the one m_engine populated from
-    std::vector<PXR_NS::SdfPath> m_selection;  // the one m_engine has
+    std::vector<PXR_NS::SdfPath> m_selection;  // the cover m_engine has
     int m_failures = 0;  // draws in a row in which Hydra threw
 
     // The mask: the overlay engine's color (selected white, the rest black) and depth.

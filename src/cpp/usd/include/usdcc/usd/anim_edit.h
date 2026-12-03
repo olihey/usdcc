@@ -59,6 +59,11 @@ bool setSamples(const PXR_NS::UsdAttribute& attribute, const std::vector<double>
 std::vector<double> keyTimes(const std::vector<PXR_NS::UsdAttribute>& attributes);
 // The animated attributes of a prim: what the timeline marks for a selected prim.
 std::vector<PXR_NS::UsdAttribute> animatedAttributes(const PXR_NS::UsdPrim& prim);
+// keyTimes() of the animatedAttributes() of the prims at `paths`, the timeline's ticks for
+// a selection, worked out in time that grows with the prims that may have keys rather than
+// with the selection (#213): an instance proxy is looked up once for all proxies of its
+// prototype's prim, and clips aside, only attributes with opinions are asked.
+std::vector<double> primsKeyTimes(const PXR_NS::UsdStageRefPtr& stage, const std::vector<PXR_NS::SdfPath>& paths);
 
 // ---- Key editing (docs/ANIMATION.md phase 3): the timeline's ruler and the Dope Sheet ----
 // Every function takes stage times, as keyTimes() gives them, copies a weaker layer's

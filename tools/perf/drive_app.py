@@ -450,7 +450,8 @@ def run() -> None:
     gizmo = gizmo_drag(stage, pick["one"])
     if gizmo:
         measure_paced("gizmo drag (Move tool), 100 mouse moves", gizmo[1], begin=gizmo[0], end=gizmo[2])
-        results[-1].update(gizmo[3]())
+        if results and results[-1]["name"] == "gizmo drag (Move tool), 100 mouse moves":  # not skipped, didn't fail
+            results[-1].update(gizmo[3]())
         write()
     else:
         notes.append("gizmo drag: no viewport window")
@@ -476,7 +477,8 @@ def run() -> None:
     measure_paced("transform drag, panels open", write_translate, begin=begin_drag, end=end_drag)
     if gizmo:
         measure_paced("gizmo drag, panels open", gizmo[1], begin=gizmo[0], end=gizmo[2])
-        results[-1].update(gizmo[3]())
+        if results and results[-1]["name"] == "gizmo drag, panels open":  # not skipped, didn't fail
+            results[-1].update(gizmo[3]())
         write()
 
     def close_panels():

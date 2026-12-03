@@ -43,4 +43,17 @@ struct Counts {
 };
 Counts count(const PXR_NS::UsdStageRefPtr& stage);
 
+// The fewest paths that a Hydra engine highlights as it does `selection`, for its
+// SetSelected() and the selection outline's render roots. Hydra highlights a selected
+// prim with everything under it, and works out each path on its own: tens of thousands
+// of instance proxies take it minutes (#212), their instance one call. So:
+// - a path under another selected one is left out;
+// - a prim whose children (instance proxies included) are all in the result takes their
+//   place, unless it may draw something of its own that they don't: geometry
+//   (UsdGeomBoundable, a PointInstancer included) or a model draw mode (cards, bounds);
+// - a path with no prim on the stage is left out: Hydra has nothing there.
+// Sorted. Depends on the stage's namespace: work it out again when that changes.
+std::vector<PXR_NS::SdfPath> highlightCover(const PXR_NS::UsdStageRefPtr& stage,
+                                            const std::vector<PXR_NS::SdfPath>& selection);
+
 }  // namespace usdcc::usd::prim_selection
