@@ -5,6 +5,7 @@
 
 #include "log.h"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QDirIterator>
@@ -13,16 +14,25 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMetaObject>
 #include <QMutex>
 #include <QRegularExpression>
 #include <QSet>
 #include <QStandardPaths>
 #include <QStorageInfo>
+#include <QThreadPool>
 #include <QTimer>
 #include <QUuid>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <condition_variable>
+#include <deque>
+#include <exception>
+#include <functional>
+#include <mutex>
+#include <thread>
 #include <vector>
 
 namespace usdcc::peers {
@@ -66,17 +76,18 @@ bool noLinksUnder(const QString& base, const QString& relative, bool checkBase =
     return true;
 }
 
-std::optional<QString> hashFile(const QString& path, qint64 limit = -1) {
+// Nothing once `stop` is set.
+std::optional<QString> hashFile(const QString& path, const std::atomic<bool>* stop = nullptr) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
         return std::nullopt;
     }
     QCryptographicHash hash(QCryptographicHash::Sha256);
-    qint64 left = limit < 0 ? file.size() : limit;
+    qint64 left = file.size();
     QByteArray buffer;
     while (left > 0) {
         buffer = file.read(std::min<qint64>(left, 1024 * 1024));
-        if (buffer.isEmpty()) {
+        if (buffer.isEmpty() || (stop && *stop)) {
             return std::nullopt;
         }
         hash.addData(buffer);
@@ -131,6 +142,238 @@ struct Layout {
         return piece.file < 0 ? 0 : firstByte[piece.file] + piece.offset;
     }
 };
+
+// The files a transfer receives, written, hashed and checked on a thread of the transfer's
+// own (DiskWorker), never on the room's: hashing a large file there held up the room
+// long enough for the host to drop this member for its silence (30 s), and a resume of
+// that file then started over, and was dropped again. Only that thread touches a Disk,
+// but for `stopped`.
+struct Disk {
+    TransferManifest manifest;
+    Layout layout;
+    QString partDir;
+    QString verifiedPath;  // The files of the part already checked, one index a line
+    QString finalDir;
+    QFile out;
+    int outFile = -1;
+    // The file being written, from its start: a resumed one's bytes so far are read
+    // once when its first new piece comes, then each piece is added as it is written.
+    QCryptographicHash hasher{QCryptographicHash::Sha256};
+    std::atomic<bool> stopped{false};  // The transfer ended: nothing more to write or hash
+};
+
+// One thread that runs what it is given, in order. Deleting it runs what is left (closing
+// files, removing a part), then waits for it.
+class DiskWorker {
+public:
+    DiskWorker() : m_thread([this] { run(); }) {}
+    ~DiskWorker() {
+        {
+            const std::lock_guard<std::mutex> lock(m_mutex);
+            m_quit = true;
+        }
+        m_wake.notify_all();
+        m_thread.join();
+    }
+    DiskWorker(const DiskWorker&) = delete;
+    DiskWorker& operator=(const DiskWorker&) = delete;
+    DiskWorker(DiskWorker&&) = delete;
+    DiskWorker& operator=(DiskWorker&&) = delete;
+
+    void post(std::function<void()> job) {
+        {
+            const std::lock_guard<std::mutex> lock(m_mutex);
+            m_jobs.push_back(std::move(job));
+        }
+        m_wake.notify_one();
+    }
+
+private:
+    void run() {
+        while (true) {
+            std::function<void()> job;
+            {
+                std::unique_lock<std::mutex> lock(m_mutex);
+                m_wake.wait(lock, [this] { return m_quit || !m_jobs.empty(); });
+                if (m_jobs.empty()) {
+                    return;  // Quitting, and nothing left
+                }
+                job = std::move(m_jobs.front());
+                m_jobs.pop_front();
+            }
+            try {
+                job();
+            } catch (const std::exception& failure) {
+                qCWarning(lcPeers).noquote() << "A transfer's file work failed:" << failure.what();
+            }
+        }
+    }
+
+    std::mutex m_mutex;
+    std::condition_variable m_wake;
+    std::deque<std::function<void()>> m_jobs;
+    bool m_quit = false;
+    std::thread m_thread;  // Last: it starts once the rest is there
+};
+
+void markVerified(Disk& disk, int file) {
+    QFile list(disk.verifiedPath);
+    if (list.open(QIODevice::Append)) {
+        list.write(QByteArray::number(file) + '\n');
+    }
+}
+
+// What a part kept from before already has.
+struct Scanned {
+    QString error;      // Why the transfer is refused; empty if it isn't
+    qint64 expected = 0;  // The first piece it needs
+};
+
+Scanned scanPart(Disk& disk) {
+    Scanned result;
+    QSet<int> verified;
+    {
+        QFile list(disk.verifiedPath);
+        if (list.open(QIODevice::ReadOnly)) {
+            for (const QByteArray& line : list.readAll().split('\n')) {
+                bool ok = false;
+                const int index = line.trimmed().toInt(&ok);
+                if (ok) {
+                    verified.insert(index);
+                }
+            }
+        }
+    }
+    const Layout& layout = disk.layout;
+    result.expected = layout.count;
+    for (int f = 0; f < disk.manifest.files.size(); ++f) {
+        if (disk.stopped) {
+            return result;
+        }
+        const TransferFile& file = disk.manifest.files[f];
+        if (!noLinksUnder(disk.partDir, file.path)) {
+            result.error = QStringLiteral("\"%1\" would pass through a link").arg(file.path);
+            return result;
+        }
+        const QString target = disk.partDir + QLatin1Char('/') + file.path;
+        const QFileInfo info(target);
+        if (file.size == 0) {
+            QDir().mkpath(info.absolutePath());
+            QFile empty(target);
+            if (!empty.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                result.error = QStringLiteral("Couldn't write \"%1\"").arg(file.path);
+                return result;
+            }
+            continue;
+        }
+        if (result.expected < layout.count) {
+            continue;  // Past where it resumes: written again
+        }
+        const qint64 have = info.isFile() ? info.size() : 0;
+        if (have == file.size) {
+            if (verified.contains(f)) {
+                continue;
+            }
+            if (hashFile(target, &disk.stopped) == file.sha256) {
+                markVerified(disk, f);
+                continue;
+            }
+            QFile::remove(target);
+            result.expected = layout.firstChunk[f];
+            continue;
+        }
+        const qint64 offset = have < file.size ? (have / layout.chunk) * layout.chunk : 0;
+        result.expected = layout.firstChunk[f] + offset / layout.chunk;
+    }
+    return result;
+}
+
+bool openOut(Disk& disk, int file, qint64 offset) {
+    if (disk.outFile == file && disk.out.isOpen() && disk.out.pos() == offset) {
+        return true;
+    }
+    disk.out.close();
+    disk.outFile = -1;
+    const TransferFile& entry = disk.manifest.files[file];
+    if (!noLinksUnder(disk.partDir, entry.path)) {
+        return false;
+    }
+    const QString target = disk.partDir + QLatin1Char('/') + entry.path;
+    QDir().mkpath(QFileInfo(target).absolutePath());
+    disk.out.setFileName(target);
+    disk.hasher.reset();
+    if (offset == 0) {
+        if (!disk.out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            return false;
+        }
+    } else {
+        // Resuming inside the file: what is there counts towards its hash.
+        if (!disk.out.open(QIODevice::ReadWrite) || disk.out.size() < offset) {
+            return false;
+        }
+        qint64 left = offset;
+        while (left > 0) {
+            const QByteArray buffer = disk.out.read(std::min<qint64>(left, 1024 * 1024));
+            if (buffer.isEmpty() || disk.stopped) {
+                return false;
+            }
+            disk.hasher.addData(buffer);
+            left -= buffer.size();
+        }
+        if (!disk.out.resize(offset) || !disk.out.seek(offset)) {
+            return false;
+        }
+    }
+    disk.outFile = file;
+    return true;
+}
+
+// Writes a piece, and checks its file once it is the last of it. Empty, or why it failed.
+QString writePiece(Disk& disk, const Layout::Piece& piece, const QByteArray& bytes) {
+    if (disk.stopped) {
+        return {};
+    }
+    const TransferFile& file = disk.manifest.files[piece.file];
+    if (!openOut(disk, piece.file, piece.offset) || disk.out.write(bytes) != bytes.size()) {
+        return QStringLiteral("Couldn't write \"%1\": %2").arg(file.path, disk.out.errorString());
+    }
+    disk.hasher.addData(bytes);
+    if (piece.offset + piece.length == file.size) {
+        disk.out.close();
+        disk.outFile = -1;
+        if (QString::fromLatin1(disk.hasher.result().toHex()) != file.sha256) {
+            QFile::remove(disk.partDir + QLatin1Char('/') + file.path);
+            return QStringLiteral("\"%1\" doesn't match its sha256").arg(file.path);
+        }
+        markVerified(disk, piece.file);
+    }
+    return {};
+}
+
+// The part, every file there and checked, moved to its place. Empty, or why it wasn't.
+QString finishBundle(Disk& disk) {
+    disk.out.close();
+    disk.outFile = -1;
+    for (const TransferFile& file : std::as_const(disk.manifest.files)) {
+        if (QFileInfo(disk.partDir + QLatin1Char('/') + file.path).size() != file.size) {
+            return QStringLiteral("\"%1\" isn't all there").arg(file.path);
+        }
+    }
+    if (QFileInfo::exists(disk.finalDir)) {
+        QDir(disk.partDir).removeRecursively();  // Another transfer of it got there first
+    } else if (!QDir().rename(disk.partDir, disk.finalDir)) {
+        return QStringLiteral("Couldn't move the bundle into %1").arg(disk.finalDir);
+    }
+    QFile::remove(disk.verifiedPath);
+    return {};
+}
+
+void removePart(Disk& disk) {
+    disk.out.close();
+    disk.outFile = -1;
+    QDir(disk.partDir).removeRecursively();
+    QFile::remove(disk.verifiedPath);
+}
 
 // The pieces of every transfer of one room share one budget (Options::messagesPerSecond),
 // so that together they stay under the room's rate limit (PEERS.md §7.4).
@@ -324,6 +567,51 @@ std::optional<TransferManifest> TransferManifest::fromDirectory(const QString& r
     return fromFiles(root, files, error);
 }
 
+namespace {
+
+// Runs `make` on a thread of the pool, and `done` with what it made on `context`'s thread.
+void manifestInBackground(QObject* context, std::function<std::optional<TransferManifest>(QString* error)> make,
+                          TransferManifest::Done done) {
+    // Lives on `context`'s thread until the answer has come, so that the answer can be
+    // posted to it while `context` may be going away: it checks `guard` there.
+    auto* relay = new QObject();
+    relay->moveToThread(context->thread());
+    QThreadPool::globalInstance()->start([relay, guard = QPointer<QObject>(context), make = std::move(make),
+                                          done = std::move(done)]() {
+        QString error;
+        std::optional<TransferManifest> manifest;
+        try {
+            manifest = make(&error);
+        } catch (const std::exception& failure) {
+            error = QString::fromUtf8(failure.what());
+        }
+        if (!QCoreApplication::instance()) {
+            return;  // Quitting
+        }
+        QMetaObject::invokeMethod(
+            relay,
+            [relay, guard, done, manifest = std::move(manifest), error]() {
+                if (guard) {
+                    done(manifest, error);
+                }
+                relay->deleteLater();
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+}  // namespace
+
+void TransferManifest::fromFilesInBackground(const QString& root, const QStringList& files, QObject* context,
+                                             Done done) {
+    manifestInBackground(
+        context, [root, files](QString* error) { return fromFiles(root, files, error); }, std::move(done));
+}
+
+void TransferManifest::fromDirectoryInBackground(const QString& root, QObject* context, Done done) {
+    manifestInBackground(context, [root](QString* error) { return fromDirectory(root, error); }, std::move(done));
+}
+
 bool isSafeTransferPath(const QString& path, QString* why) {
     const auto no = [why](const QString& reason) {
         if (why) {
@@ -407,13 +695,16 @@ struct Transfer::Impl {
 
     // --- Receiving ---
     QPointer<TransferInbox> inbox;
+    Peer from;  // The sender, as it was when it offered
     QString partDir;
     QString finalDir;
     QString verifiedPath;  // The files of the part already checked, one index a line
-    qint64 expected = 0;
-    QFile out;
-    int outFile = -1;
-    QCryptographicHash hasher{QCryptographicHash::Sha256};
+    qint64 expected = 0;  // The next piece to take; the ones before are written, or on their way to disk
+    qint64 written = 0;   // Every piece before this one is on disk
+    bool checking = false;    // What a part from before has is being found out
+    bool finalizing = false;  // Every piece is on disk; the bundle is being moved to its place
+    std::shared_ptr<Disk> disk;           // The files, on `worker`'s thread
+    std::unique_ptr<DiskWorker> worker;  // Made with the first file work
     bool resyncAsked = false;
     QElapsedTimer resyncAt;
     QTimer* ackTimer = nullptr;
@@ -426,8 +717,28 @@ struct Transfer::Impl {
         if (state == State::Done) {
             return layout.total;
         }
-        return layout.bytesAt(incoming ? expected : acked, manifest);
+        return layout.bytesAt(incoming ? written : acked, manifest);
     }
+
+    // Runs `job` with the files on the worker, then `then` with what it returned, here on
+    // the room's thread, unless the transfer has ended by then.
+    template <class Job, class Then>
+    void onDisk(Job job, Then then) {
+        ensureDisk();
+        worker->post([disk = disk, job = std::move(job), then = std::move(then), self = q, impl = this]() {
+            auto result = job(*disk);
+            // `self` is there until the worker is gone: ~Transfer waits for it.
+            QMetaObject::invokeMethod(
+                self,
+                [impl, then, result = std::move(result)]() {
+                    if (!impl->ended()) {
+                        then(result);
+                    }
+                },
+                Qt::QueuedConnection);
+        });
+    }
+    void ensureDisk();
 
     void attach();
     void post(const QString& type, QJsonObject body = {}, const QByteArray& bytes = {});
@@ -446,11 +757,11 @@ struct Transfer::Impl {
 
     // Receiving
     bool start();  // false: refused, and said why
+    void onScanned(const Scanned& scanned);
     void onReceiverMessage(const Message& message);
     void onReoffer();
     void onChunk(const Message& message);
-    bool openOut(int file, qint64 offset);
-    void markVerified(int file);
+    void onWritten(qint64 upTo, const QString& why);
     void sendAck();
     void sendAccept(bool evenIfJustSent);
     void finalize();
@@ -518,8 +829,14 @@ void Transfer::Impl::end(State how, const QString& reason) {
     }
     in.close();
     inFile = -1;
-    out.close();
-    outFile = -1;
+    if (disk) {
+        // Pieces still on their way to disk are dropped; the file being written is closed.
+        disk->stopped = true;
+        worker->post([disk = disk] {
+            disk->out.close();
+            disk->outFile = -1;
+        });
+    }
     if (how != State::Done) {
         qCInfo(lcPeers).noquote() << (incoming ? "Receiving" : "Sending") << id << "ended:" << reason;
     }
@@ -688,74 +1005,55 @@ void Transfer::Impl::pump() {
 
 // --- Receiving ---
 
+void Transfer::Impl::ensureDisk() {
+    if (worker) {
+        return;
+    }
+    disk = std::make_shared<Disk>();
+    disk->manifest = manifest;
+    disk->layout = layout;
+    disk->partDir = partDir;
+    disk->verifiedPath = verifiedPath;
+    disk->finalDir = finalDir;
+    worker = std::make_unique<DiskWorker>();
+}
+
 bool Transfer::Impl::start() {
     QDir().mkpath(partDir);
     if (isLink(QFileInfo(partDir))) {
         fail(QStringLiteral("The inbox's folder for it is a link"), QStringLiteral("refuse"));
         return false;
     }
-    // Resuming: what a part from before already has.
-    QSet<int> verified;
-    {
-        QFile list(verifiedPath);
-        if (list.open(QIODevice::ReadOnly)) {
-            for (const QByteArray& line : list.readAll().split('\n')) {
-                bool ok = false;
-                const int index = line.trimmed().toInt(&ok);
-                if (ok) {
-                    verified.insert(index);
-                }
-            }
+    // Resuming: what a part from before already has, which may mean hashing large files.
+    // The sender is answered once that is known; asking again meanwhile, it hears "wait".
+    checking = true;
+    onDisk([](Disk& files) { return scanPart(files); }, [this](const Scanned& scanned) { onScanned(scanned); });
+    return true;
+}
+
+void Transfer::Impl::onScanned(const Scanned& scanned) {
+    checking = false;
+    if (!scanned.error.isEmpty()) {
+        fail(scanned.error, QStringLiteral("refuse"));
+        if (inbox) {
+            Q_EMIT inbox->refused(from, id, error);
         }
+        return;
     }
-    expected = layout.count;
-    for (int f = 0; f < manifest.files.size(); ++f) {
-        const TransferFile& file = manifest.files[f];
-        if (!noLinksUnder(partDir, file.path)) {
-            fail(QStringLiteral("\"%1\" would pass through a link").arg(file.path), QStringLiteral("refuse"));
-            return false;
-        }
-        const QString target = partDir + QLatin1Char('/') + file.path;
-        const QFileInfo info(target);
-        if (file.size == 0) {
-            QDir().mkpath(info.absolutePath());
-            QFile empty(target);
-            if (!empty.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-                fail(QStringLiteral("Couldn't write \"%1\"").arg(file.path), QStringLiteral("refuse"));
-                return false;
-            }
-            continue;
-        }
-        if (expected < layout.count) {
-            continue;  // Past where it resumes: written again
-        }
-        const qint64 have = info.isFile() ? info.size() : 0;
-        if (have == file.size) {
-            if (verified.contains(f)) {
-                continue;
-            }
-            if (hashFile(target) == file.sha256) {
-                markVerified(f);
-                continue;
-            }
-            QFile::remove(target);
-            expected = layout.firstChunk[f];
-            continue;
-        }
-        const qint64 offset = have < file.size ? (have / layout.chunk) * layout.chunk : 0;
-        expected = layout.firstChunk[f] + offset / layout.chunk;
-    }
+    expected = written = scanned.expected;
     if (expected > 0) {
         qCInfo(lcPeers).noquote() << "Receiving" << id << "resumes at piece" << expected << "of" << layout.count;
     }
     setState(State::Sending);
     if (expected == layout.count) {
         finalize();
-        return true;
+        return;
     }
     sendAccept(true);
     Q_EMIT q->progress(bytesDone(), layout.total);
-    return true;
+    if (inbox) {
+        Q_EMIT inbox->started(q);
+    }
 }
 
 void Transfer::Impl::onReceiverMessage(const Message& message) {
@@ -776,6 +1074,10 @@ void Transfer::Impl::onReceiverMessage(const Message& message) {
 
 void Transfer::Impl::onReoffer() {
     heard.restart();
+    if (checking) {
+        post(QStringLiteral("wait"));  // The answer comes once the part from before is checked
+        return;
+    }
     switch (state) {
     case State::Offered:
     case State::Sending:
@@ -794,46 +1096,6 @@ void Transfer::Impl::onReoffer() {
         post(QStringLiteral("cancel"), {{QStringLiteral("reason"), error}});
         break;
     }
-}
-
-bool Transfer::Impl::openOut(int file, qint64 offset) {
-    if (outFile == file && out.isOpen() && out.pos() == offset) {
-        return true;
-    }
-    out.close();
-    outFile = -1;
-    const TransferFile& entry = manifest.files[file];
-    if (!noLinksUnder(partDir, entry.path)) {
-        return false;
-    }
-    const QString target = partDir + QLatin1Char('/') + entry.path;
-    QDir().mkpath(QFileInfo(target).absolutePath());
-    out.setFileName(target);
-    hasher.reset();
-    if (offset == 0) {
-        if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-            return false;
-        }
-    } else {
-        // Resuming inside the file: what is there counts towards its hash.
-        if (!out.open(QIODevice::ReadWrite) || out.size() < offset) {
-            return false;
-        }
-        qint64 left = offset;
-        while (left > 0) {
-            const QByteArray buffer = out.read(std::min<qint64>(left, 1024 * 1024));
-            if (buffer.isEmpty()) {
-                return false;
-            }
-            hasher.addData(buffer);
-            left -= buffer.size();
-        }
-        if (!out.resize(offset) || !out.seek(offset)) {
-            return false;
-        }
-    }
-    outFile = file;
-    return true;
 }
 
 void Transfer::Impl::onChunk(const Message& message) {
@@ -860,25 +1122,22 @@ void Transfer::Impl::onChunk(const Message& message) {
         fail(QStringLiteral("Piece %1 doesn't fit the manifest").arg(index), QStringLiteral("refuse"));
         return;
     }
-    const TransferFile& file = manifest.files[piece.file];
-    if (!openOut(piece.file, piece.offset) || out.write(message.bytes) != message.bytes.size()) {
-        fail(QStringLiteral("Couldn't write \"%1\": %2").arg(file.path, out.errorString()), QStringLiteral("refuse"));
+    // Written and checked on the worker; acknowledged once on disk, so that the sender's
+    // window is also how much waits to be written.
+    ++expected;
+    const qint64 upTo = expected;
+    onDisk([piece, bytes = message.bytes](Disk& files) { return writePiece(files, piece, bytes); },
+           [this, upTo](const QString& why) { onWritten(upTo, why); });
+}
+
+void Transfer::Impl::onWritten(qint64 upTo, const QString& why) {
+    if (!why.isEmpty()) {
+        fail(why, QStringLiteral("refuse"));
         return;
     }
-    hasher.addData(message.bytes);
-    ++expected;
-    if (piece.offset + piece.length == file.size) {
-        out.close();
-        outFile = -1;
-        if (QString::fromLatin1(hasher.result().toHex()) != file.sha256) {
-            QFile::remove(partDir + QLatin1Char('/') + file.path);
-            fail(QStringLiteral("\"%1\" doesn't match its sha256").arg(file.path), QStringLiteral("refuse"));
-            return;
-        }
-        markVerified(piece.file);
-    }
+    written = upTo;
     Q_EMIT q->progress(bytesDone(), layout.total);
-    if (expected == layout.count) {
+    if (written == layout.count) {
         finalize();
         return;
     }
@@ -887,21 +1146,17 @@ void Transfer::Impl::onChunk(const Message& message) {
     }
 }
 
-void Transfer::Impl::markVerified(int file) {
-    QFile list(verifiedPath);
-    if (list.open(QIODevice::Append)) {
-        list.write(QByteArray::number(file) + '\n');
-    }
-}
-
 void Transfer::Impl::sendAck() {
-    if (state == State::Sending && expected != lastAck) {
-        lastAck = expected;
-        post(QStringLiteral("ack"), {{QStringLiteral("next"), expected}});
+    if (state == State::Sending && written != lastAck) {
+        lastAck = written;
+        post(QStringLiteral("ack"), {{QStringLiteral("next"), written}});
     }
 }
 
 void Transfer::Impl::sendAccept(bool evenIfJustSent) {
+    if (checking) {
+        return;  // Sent once the part from before is checked
+    }
     if (!evenIfJustSent && lastAccept == expected && acceptedAt.isValid() && acceptedAt.elapsed() < 2000) {
         return;
     }
@@ -911,33 +1166,32 @@ void Transfer::Impl::sendAccept(bool evenIfJustSent) {
 }
 
 void Transfer::Impl::finalize() {
-    out.close();
-    outFile = -1;
-    for (const TransferFile& file : std::as_const(manifest.files)) {
-        if (QFileInfo(partDir + QLatin1Char('/') + file.path).size() != file.size) {
-            fail(QStringLiteral("\"%1\" isn't all there").arg(file.path), QStringLiteral("refuse"));
-            return;
-        }
-    }
-    if (QFileInfo::exists(finalDir)) {
-        QDir(partDir).removeRecursively();  // Another transfer of it got there first
-    } else if (!QDir().rename(partDir, finalDir)) {
-        fail(QStringLiteral("Couldn't move the bundle into %1").arg(finalDir), QStringLiteral("refuse"));
+    if (finalizing) {
         return;
     }
-    QFile::remove(verifiedPath);
-    post(QStringLiteral("done"));
-    end(State::Done, {});
-    if (inbox) {
-        Q_EMIT inbox->received(q);
-    }
+    finalizing = true;
+    onDisk([](Disk& files) { return finishBundle(files); }, [this](const QString& why) {
+        finalizing = false;
+        if (!why.isEmpty()) {
+            fail(why, QStringLiteral("refuse"));
+            return;
+        }
+        post(QStringLiteral("done"));
+        end(State::Done, {});
+        if (inbox) {
+            Q_EMIT inbox->received(q);
+        }
+    });
 }
 
 void Transfer::Impl::discardPart() {
-    out.close();
-    outFile = -1;
-    QDir(partDir).removeRecursively();
-    QFile::remove(verifiedPath);
+    // After whatever is being written: in order on the worker.
+    onDisk(
+        [](Disk& files) {
+            removePart(files);
+            return true;
+        },
+        [](bool) {});
 }
 
 // --- The public face ---
@@ -952,6 +1206,12 @@ Transfer::~Transfer() {
         d->post(QStringLiteral("cancel"), {{QStringLiteral("reason"), d->incoming ? QStringLiteral("The receiver stopped")
                                                                                    : QStringLiteral("The sender stopped")}});
     }
+    // Waits for the file work under way (hashing stops early); what it answers is dropped
+    // with this object.
+    if (d->disk) {
+        d->disk->stopped = true;
+    }
+    d->worker.reset();
 }
 
 Transfer* Transfer::send(Room* room, const QString& channelName, const PeerId& to, const TransferManifest& manifest,
@@ -1298,6 +1558,7 @@ void TransferInbox::begin(const Peer& from, const QString& id, const TransferMan
     d.channel = m_channel;
     d.channelName = m_channel->name();
     d.peer = from.id;
+    d.from = from;
     d.id = id;
     d.manifest = *manifest;
     d.hash = manifest->hash();
@@ -1347,12 +1608,9 @@ void TransferInbox::begin(const Peer& from, const QString& id, const TransferMan
     connect(d.ackTimer, &QTimer::timeout, transfer, [&d] { d.sendAck(); });
     qCInfo(lcPeers).noquote() << "Receiving" << id << "from" << from.id << ":" << manifest->files.size() << "files,"
                               << total << "bytes, bundle" << d.hash;
+    // started() comes once what a part from before has is known (Impl::onScanned()).
     if (!d.start()) {
         Q_EMIT refused(from, id, d.error);
-        return;
-    }
-    if (d.state == Transfer::State::Sending) {
-        Q_EMIT started(transfer);
     }
 }
 

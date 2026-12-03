@@ -88,9 +88,11 @@ Selection synchronization is one-way: app selection becomes orange renderer-only
 outlines. Selected containers expand to renderable descendants, including instance
 proxies. Highlights refresh after Done and with Update on Edits off; Stop/hiding
 retain the newest selection until rendering resumes. Paths absent from the
-snapshot are excluded until reload. Selected views retain a clean GPU companion
-before the outline pass, increasing GPU work and possible VRAM use. Save while
-stopped reads that companion without submitting another render.
+snapshot are excluded until reload. With a selection, each frame is rendered once,
+with its outlines; the clean GPU companion Save writes is rendered once more only
+for the converged frame. Save while stopped after that reads the companion without
+submitting another render; Save before it renders one then (while rendering; stopped,
+the frame shown is saved with its outlines).
 
 ## Final renders
 
@@ -147,10 +149,14 @@ vendor API work on a persistent worker. The UI supplies owned snapshots and
 copied values, never app-stage pointers. Scene/view/selection revisions reject
 obsolete frames.
 
-The bridge flattens unsaved/session opinions under the resolver context, anchors
-assets, and creates collision-free private camera/product prims only in the
-snapshot. Camera, size and supported transforms update in place; other edits or
-failed writes replace the snapshot. Rendering uses USD default time, not the timeline's (ANIMATION.md phase 5).
+The bridge flattens unsaved/session opinions under the resolver context on the UI
+thread (`takeSnapshotSource()`); on a worker (`finishSnapshot()`) it scales emission,
+anchors assets, creates collision-free private camera/product prims only in the
+snapshot, finds the geometry that can be highlighted, and writes the file. A reload
+asked for meanwhile drops the snapshot being made; camera moves and live edits made
+meanwhile are given again once it is there. Camera, size, transforms and the values
+of lights' numeric inputs (intensity, color…, when only the value changed:
+`liveEdits()`) update in place; other edits or failed writes replace the snapshot. Rendering uses USD default time, not the timeline's (ANIMATION.md phase 5).
 
 ```text
 ovrtx CUDA output -> shared Vulkan buffer -> Vulkan image/blit -> Qt QWindow

@@ -260,7 +260,7 @@ struct Session {
         // The snapshot already contains these exact values. Subsequent updates
         // are the only writes needed; initial redundant writes can invalidate
         // authored schema interpretations on attributes such as clippingRange.
-        if (request.transforms.empty() && request.camera.matrix == snapshot->view.matrix &&
+        if (request.transforms.empty() && request.values.empty() && request.camera.matrix == snapshot->view.matrix &&
             request.camera.horizontal == snapshot->view.horizontal &&
             request.camera.vertical == snapshot->view.vertical && request.size == snapshot->size)
             revision = request.revision;
@@ -359,6 +359,15 @@ struct Session {
             auto matrix = values;
             write(path, "omni:xform", matrix.data(), {kDLFloat, 64, 1}, {1, 4, 4}, OVSTAGE_SEMANTIC_MATRIX);
         }
+        // Attribute values (a light's intensity, color…), written as the transforms are.
+        for (auto& [key, value] : request.values) {
+            auto bytes = value.bytes;
+            const auto code = static_cast<uint8_t>(value.kind == AttributeValue::Kind::Float ? kDLFloat
+                                                   : value.kind == AttributeValue::Kind::Int ? kDLInt
+                                                                                             : kDLUInt);
+            const QByteArray name = key.second.toUtf8();
+            write(key.first, name.constData(), bytes.data(), {code, static_cast<uint8_t>(value.bits), 1}, value.shape);
+        }
         commit();
         revision = request.revision;
         frame = 0;
@@ -438,18 +447,27 @@ struct Session {
         if (image) while (!image->copied()) std::this_thread::sleep_for(1ms);
         return image;
     }
-    void render(const std::shared_ptr<State>& state, const Request& request) {
-        // Retain a clean GPU companion at the same camera/sample budget. Saving
-        // it needs no scene replay, extra work after Stop, or steady CPU readback.
+    // The frame without the selection's highlight, at the same camera and sample budget:
+    // what Save writes. Null when the request is no longer wanted.
+    std::shared_ptr<GpuFrame> renderClean(const std::shared_ptr<State>& state, const Request& request) {
+        const QStringList selection = selected;
         groups({});
+        auto clean = renderImage(state, request);
+        groups(selection);
+        return clean;
+    }
+    void render(const std::shared_ptr<State>& state, const Request& request) {
+        groups(request.selection);
         auto image = renderImage(state, request);
         if (!image) return;
-        groups(request.selection);
-        if (!selected.isEmpty()) {
-            auto clean = std::move(image);
-            image = renderImage(state, request);
-            if (!image) return;
-            image->cleanFrame = std::move(clean);
+        // A clean companion only for the last frame, once converged: one render a frame,
+        // not two, while it converges. A Save before then renders one (Service::run()).
+        const int next = frame + 1;
+        const bool converged = request.mode == Mode::PathTracing ? sampleBudget(next - 1, request.budget) >= request.budget
+                                                                 : next >= request.budget;
+        if (converged && !selected.isEmpty()) {
+            image->cleanFrame = renderClean(state, request);
+            if (!image->cleanFrame) return;
         }
         selectionRevision = request.selectionRevision;
         {
@@ -562,7 +580,12 @@ private:
                             if (!save.isEmpty()) {
                                 try {
                                     if (!saveFrame) throw std::runtime_error("No displayed frame to save");
-                                    auto clean = saveFrame->cleanFrame ? saveFrame->cleanFrame : saveFrame;
+                                    auto clean = saveFrame->cleanFrame;
+                                    // Not converged yet, with a selection: its clean copy now.
+                                    if (!clean && session && !session->selected.isEmpty() &&
+                                        session->generation == request.generation)
+                                        clean = session->renderClean(state, request);
+                                    if (!clean) clean = saveFrame;
                                     clean->saveTransform = saveFrame->saveTransform;  // the panel's view transform
                                     clean->save(save);
                                     std::lock_guard lock(state->mutex);
@@ -590,6 +613,11 @@ private:
                                             if (found != state->schedule.desired.transforms.end() &&
                                                 found->second == matrix)
                                                 state->schedule.desired.transforms.erase(found);
+                                        }
+                                        for (auto& [key, value] : request.values) {
+                                            auto found = state->schedule.desired.values.find(key);
+                                            if (found != state->schedule.desired.values.end() && found->second == value)
+                                                state->schedule.desired.values.erase(found);
                                         }
                                     } catch (...) {
                                         std::lock_guard lock(state->mutex);
@@ -661,12 +689,14 @@ uint64_t RtxEngine::replace(std::shared_ptr<Snapshot> snapshot, int budget) {
     Service::instance().notify();
     return m->schedule.desired.generation;
 }
-void RtxEngine::update(Camera camera, QSize size, const std::map<QString, std::array<double, 16>>& transforms) {
+void RtxEngine::update(Camera camera, QSize size, const std::map<QString, std::array<double, 16>>& transforms,
+                       const AttributeEdits& values) {
     std::lock_guard lock(m->mutex);
     m->schedule.desired.camera = std::move(camera);
     m->schedule.desired.size = size;
     ++m->schedule.desired.revision;
     for (auto& [path, matrix] : transforms) m->schedule.desired.transforms[path] = matrix;
+    for (auto& [key, value] : values) m->schedule.desired.values[key] = value;
     m->output.done = false;
     m->output.frame.reset();
     Service::instance().notify();

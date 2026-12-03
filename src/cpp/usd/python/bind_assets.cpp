@@ -54,7 +54,7 @@ void wrapContext() {
 // Without the GIL: the configuration may come from a server.
 Context contextOf(const std::string& environment) {
     const std::string chosen = environment.empty() ? defaultAssetEnvironment() : environment;
-    const assets::Config config = assets::defaultConfig();
+    const assets::Config config = *assets::defaultConfig();
     if (!environment.empty() && !config.environments.count(environment)) {
         throw py::value_error("there's no environment '" + environment + "'");
     }

@@ -123,7 +123,8 @@ private:
         request.followRedirects = true;
         HttpUrl url;
         if (!endpoint.credential.empty() && parseHttpUrl(endpoint.url + "/", &url, nullptr)) {
-            const Config config = defaultConfig();
+            const std::shared_ptr<const Config> held = defaultConfig();
+            const Config& config = *held;
             const auto host = config.httpHosts.find(url.host);
             request.credentialOverHttp = host != config.httpHosts.end() && host->second.insecure;
         }
@@ -157,7 +158,8 @@ protected:
             *why = "the host '" + url.host + "' isn't one this stage may contact (the \"http\" \"allow\" list, or USDCC_HTTP_ALLOW)";
             return false;
         }
-        const Config config = defaultConfig();
+        const std::shared_ptr<const Config> held = defaultConfig();
+        const Config& config = *held;
         const auto host = config.httpHosts.find(url.host);
         Endpoint endpoint;
         endpoint.id = url.host;

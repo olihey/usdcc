@@ -312,7 +312,8 @@ bool addressEndpoint(const std::string& uri, Endpoint* endpoint, std::string* pa
     made.scheme = "webdav";
     made.url = url.httpUrl();
     made.readOnly = true;
-    const Config config = defaultConfig();
+    const std::shared_ptr<const Config> held = defaultConfig();
+    const Config& config = *held;
     const auto host = config.httpHosts.find(url.host);
     if (host != config.httpHosts.end()) made.credential = host->second.credential;
     // Else the address is the credential's name: what Edit > Asset Servers > Logins is given.

@@ -120,7 +120,7 @@ USDCC_TEST(asset_answers_panels_dont_wait) {
         "#usda 1.0\n(\n    subLayers = [@webdav://studio/look.usda@]\n)\n\n"
         "def Xform \"A\" (\n    prepend payload = @webdav://studio/props/chair.usda@\n)\n{\n"
         "    asset map = @webdav://studio/tex/wood.png@\n}\n");
-    const ArResolverContext context{assets::Context(assets::defaultConfig(), "prod")};
+    const ArResolverContext context{assets::Context(*assets::defaultConfig(), "prod")};
     const SdfLayerRefPtr session = SdfLayer::CreateAnonymous("session.usda");
     UsdStagePopulationMask mask;
     mask.Add(SdfPath("/A"));
@@ -193,7 +193,7 @@ USDCC_TEST(asset_answers_outside_a_scope_waits) {
     if (!assets::transportFor("webdav")) return;
     SlowServer slow;
     slow.folder.delayMs = 0;
-    const ArResolverContextBinder binder(ArResolverContext(assets::Context(assets::defaultConfig(), "prod")));
+    const ArResolverContextBinder binder(ArResolverContext(assets::Context(*assets::defaultConfig(), "prod")));
     CHECK(!assets::NoWait::active() && !ArGetResolver().Resolve("webdav://studio/props/chair.usda").empty(), "resolving is as it was");
     {
         const assets::NoWait noWait;

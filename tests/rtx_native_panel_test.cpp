@@ -8,6 +8,7 @@
 #include "usdcc/usd/stage_manager.h"
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/cube.h>
+#include <pxr/usd/usdLux/sphereLight.h>
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
@@ -42,8 +43,11 @@ public:
     uint64_t replace(std::shared_ptr<Snapshot> scene, int budget) override {
         ++state->replacements; state->schedule.replace(std::move(scene), budget); return generation();
     }
-    void update(Camera camera, QSize size, const std::map<QString, std::array<double,16>>&) override {
+    void update(Camera camera, QSize size, const std::map<QString, std::array<double,16>>& transforms,
+                const AttributeEdits& values) override {
         ++state->updates; state->schedule.desired.camera = camera; state->schedule.desired.size = size;
+        for (const auto& [path, matrix] : transforms) state->schedule.desired.transforms[path] = matrix;
+        for (const auto& [key, value] : values) state->schedule.desired.values[key] = value;
     }
     void setSelection(QStringList paths) override { state->schedule.desired.selection = std::move(paths); }
     void setActive(bool value) override { state->schedule.active = value; }
@@ -145,6 +149,8 @@ USDCC_TEST(rtx_native_panel_controller_without_sdk) {
     waitFor([&] { return engines.size() == 1 && engines.back()->schedule.active && surface->initialized == 1; });
     CHECK(engines.size() == 1 && surface->initialized == 1, "Render creates the injected engine once");
     auto first = engines.back();
+    // The snapshot is written out on a worker, and comes a moment later.
+    waitFor([&] { return first->replacements == 1; });
     CHECK(first->schedule.active && first->schedule.desired.selection == QStringList({"/Group/Cube"}),
           "initial stage selection is expanded before rendering");
     CHECK(first->schedule.desired.snapshot && QFile::exists(first->schedule.desired.snapshot->file),
@@ -157,12 +163,18 @@ USDCC_TEST(rtx_native_panel_controller_without_sdk) {
           "a default snapshot matches Storm");
     const int beforeLight = first->replacements;
     registry.setValue(kMatchStormLightsKey, false);
+    waitFor([&] { return first->replacements == beforeLight + 1; });
     CHECK(first->replacements == beforeLight + 1 && !first->schedule.desired.snapshot->light.on,
           "turning light matching off reloads the snapshot without it");
+    // Two reloads in a row: the second's snapshot is the one used, the first's maybe not at all.
     registry.setValue(kMatchStormLightsKey, true);
     registry.setValue(kLightMultiplierKey, 2.0);
-    CHECK(first->replacements == beforeLight + 3 && first->schedule.desired.snapshot->light.on &&
-              first->schedule.desired.snapshot->light.multiplier == 2.0,
+    waitFor([&] {
+        return first->schedule.desired.snapshot->light.on && first->schedule.desired.snapshot->light.multiplier == 2.0;
+    });
+    QTest::qWait(100);  // for a late one, which mustn't come
+    CHECK(first->replacements > beforeLight + 1 && first->replacements <= beforeLight + 3 &&
+              first->schedule.desired.snapshot->light.on && first->schedule.desired.snapshot->light.multiplier == 2.0,
           "turning it on again and changing the multiplier reload the snapshot with them");
     CHECK(!registry.setValue(kLightMultiplierKey, 5000.0) && registry.get<double>(kLightMultiplierKey) == 2.0,
           "a multiplier out of range is refused");
@@ -183,6 +195,7 @@ USDCC_TEST(rtx_native_panel_controller_without_sdk) {
     waitFor([&] { return first->updates > updates; });
     QTest::qWait(80); // for a second one, which mustn't come
     CHECK(first->updates == updates + 1, "the controller coalesces camera moves before submitting them");
+    const int replacements0 = first->replacements;
     first->output.frame = std::make_shared<Frame>(); first->output.status = "Done"; first->output.done = true;
     waitFor([&] { return surface->frames == 1 && panel->property("nativeRtxImageSize").toSize().isValid(); });
     CHECK(surface->frames == 1 && panel->property("nativeRtxImageSize").toSize() == QSize(64,36),
@@ -190,6 +203,20 @@ USDCC_TEST(rtx_native_panel_controller_without_sdk) {
     first->output.saveError = "disk full";
     waitFor([&] { return first->output.saveError.isEmpty(); });
     CHECK(render->isChecked(), "a Save Image failure does not stop rendering");
+    // A light's intensity edited: given to the engine as it is, without a new snapshot.
+    {
+        panel->findChild<QCheckBox*>("renderLive")->setChecked(true);
+        auto lightPrim = PXR_NS::UsdLuxSphereLight::Define(stage->usdStage(), PXR_NS::SdfPath("/Light"));
+        lightPrim.CreateIntensityAttr().Set(1.0f);
+        waitFor([&] { return first->replacements > replacements0; });
+        const int before = first->replacements;
+        lightPrim.GetIntensityAttr().Set(5.0f);
+        const std::pair<QString, QString> key{"/Light", "inputs:intensity"};
+        waitFor([&] { return first->schedule.desired.values.contains(key); });
+        QTest::qWait(100);
+        CHECK(first->schedule.desired.values.contains(key) && first->replacements == before,
+              "a light's value edit goes to the engine without a new snapshot");
+    }
     const int replacements = first->replacements;
     first->output.reloadNeeded = true;
     waitFor([&] { return first->replacements > replacements; });

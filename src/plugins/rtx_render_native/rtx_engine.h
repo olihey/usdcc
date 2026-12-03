@@ -18,7 +18,10 @@ class Engine {
 public:
     virtual ~Engine() = default;
     virtual uint64_t replace(std::shared_ptr<Snapshot>, int) = 0;
-    virtual void update(Camera, QSize, const std::map<QString, std::array<double, 16>>& = {}) = 0;
+    // The camera and size, and edits the renderer takes as they are: transforms, and
+    // attribute values (stage_bridge.h, liveEdits()).
+    virtual void update(Camera, QSize, const std::map<QString, std::array<double, 16>>& = {},
+                        const AttributeEdits& = {}) = 0;
     virtual void setSelection(QStringList) = 0;
     virtual void setActive(bool) = 0;
     virtual void setVisible(bool) = 0;
@@ -34,7 +37,8 @@ public:
     RtxEngine(QString rtxRoot, QString stageRoot, std::shared_ptr<GpuBridge> bridge);
     ~RtxEngine() override;
     uint64_t replace(std::shared_ptr<Snapshot> snapshot, int budget) override;
-    void update(Camera camera, QSize size, const std::map<QString, std::array<double, 16>>& transforms = {}) override;
+    void update(Camera camera, QSize size, const std::map<QString, std::array<double, 16>>& transforms = {},
+                const AttributeEdits& values = {}) override;
     void setSelection(QStringList paths) override;
     void setActive(bool active) override;
     void setVisible(bool visible) override;
