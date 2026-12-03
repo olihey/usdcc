@@ -105,6 +105,9 @@ struct USDCC_PEERS_API TransferInboxOptions {
     // about a bundle already in the inbox too, so nobody learns what is there without a yes.
     // Unanswered after giveUpMs, a no.
     std::function<void(const Peer& from, const TransferManifest& manifest, std::function<void(bool yes)> answer)> ask;
+    // Offers from one peer (by its key) asked about at once; more are refused without asking,
+    // so nobody can flood the user with questions.
+    int maxPendingOffersPerPeer = 8;
     int ackIntervalMs = 20;  // Acknowledgements are gathered this long
     // Nothing heard from the sender this long: failed (what arrived is kept).
     int giveUpMs = 120000;
@@ -190,7 +193,8 @@ public:
     // <directory>/<hash>, and whether it is complete there.
     QString bundleDirectory(const QString& bundleHash) const;
     bool hasBundle(const QString& bundleHash) const;
-    // The incoming transfers, ended ones included until deleted.
+    // The incoming transfers under way. One that ended is deleted once its signals are out
+    // (deleteLater()): keep what is needed of it, not the pointer.
     QList<Transfer*> transfers() const;
     // An offer waiting for its answer (Options::ask).
     bool isAsking(const QString& transferId) const;
@@ -211,6 +215,8 @@ private:
     void wait(const PeerId& to, const QString& id);
     void answer(const QString& id, bool yes);
     void refuse(const PeerId& to, const QString& id, const QString& reason, const Peer& from);
+    void onEnded(Transfer* transfer);
+    int pendingFrom(const Peer& from);
 
     QPointer<Room> m_room;
     Channel* m_channel = nullptr;
@@ -224,6 +230,14 @@ private:
         QElapsedTimer since;
     };
     QHash<QString, Pending> m_pending;  // Offers asked about, by id
+    // How the deleted transfers ended, by id, for a sender that offers one again.
+    struct Ended {
+        PeerId peer;
+        Transfer::State state = Transfer::State::Failed;
+        QString error;
+    };
+    QHash<QString, Ended> m_ended;
+    QList<QString> m_endedOrder;  // Oldest first
 };
 
 }  // namespace usdcc::peers

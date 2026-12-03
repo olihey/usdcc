@@ -131,7 +131,8 @@ In order of how much they matter.
 
 **Status.** Fixed, with tests where one could show it: 1, 2 (and `AttributeBinding`),
 3 (and the cache's directory loops), 4 (ops, batch parts, the host's fingerprint, manifest
-sizes; not the handshake and state-map caps), 6 (with `core::guarded()` for the worker
+sizes, and since the connections still joining, state maps and transfer offers: `Limits`,
+PEERS.md §7.2–7.4), 6 (with `core::guarded()` for the worker
 threads), 7, 8 (sizes and FBX depth; not the FBX path encoding or the other directory
 loops), 9, 10, and from 11 the Outliner's row, the import's replace and the flush before
 `quick_exit`. 5 too: the fallback is gone; a server without TLS is refused, and plain

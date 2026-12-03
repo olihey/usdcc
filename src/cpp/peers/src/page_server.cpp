@@ -151,6 +151,19 @@ PageServer::~PageServer() = default;
 void PageServer::bind(QTcpServer* server) {
     connect(server, &QTcpServer::newConnection, this, [this, server] {
         while (QTcpSocket* socket = server->nextPendingConnection()) {
+            // Room for this one: the oldest still waiting for its head goes.
+            std::erase_if(m_waiting, [](const QPointer<QTcpSocket>& waiting) { return !waiting; });
+            while (!m_waiting.empty() && qsizetype(m_waiting.size()) >= std::max(1, maxPendingRequests)) {
+                QPointer<QTcpSocket> oldest = m_waiting.front();
+                m_waiting.pop_front();
+                if (oldest) {
+                    qCDebug(lcPeers) << "Dropped a connection whose request hadn't come, for a newer one";
+                    disconnect(oldest, nullptr, this, nullptr);
+                    oldest->abort();
+                    oldest->deleteLater();
+                }
+            }
+            m_waiting.push_back(socket);
             auto* timer = new QTimer(socket);
             timer->setObjectName(QLatin1String(kHeadTimerName));
             timer->setSingleShot(true);
@@ -194,6 +207,7 @@ void PageServer::onReadyRead(QTcpSocket* socket) {
     if (end < 0) {
         if (buffered.size() > kMaxHeadBytes) {
             disconnect(socket, &QTcpSocket::readyRead, this, nullptr);
+            decided(socket);
             respond(socket, 431, "Request Header Fields Too Large", "Request header fields too large\n",
                     "text/plain; charset=utf-8");
         }
@@ -201,6 +215,7 @@ void PageServer::onReadyRead(QTcpSocket* socket) {
     }
     // From here on this connection's head is decided: nothing more is read here.
     disconnect(socket, &QTcpSocket::readyRead, this, nullptr);
+    decided(socket);
     delete socket->findChild<QTimer*>(QLatin1String(kHeadTimerName), Qt::FindDirectChildrenOnly);
 
     RequestHead head;
@@ -228,6 +243,11 @@ void PageServer::onReadyRead(QTcpSocket* socket) {
     }
     socket->read(end + 4);  // The head; any body isn't wanted
     answerGet(socket, head.method, path);
+}
+
+// The connection's head came (or is too big): it no longer counts as waiting.
+void PageServer::decided(QTcpSocket* socket) {
+    std::erase(m_waiting, QPointer<QTcpSocket>(socket));
 }
 
 void PageServer::answerGet(QTcpSocket* socket, const QByteArray& method, const QString& path) {

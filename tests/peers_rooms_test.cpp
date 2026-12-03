@@ -8,7 +8,10 @@
 #include "usdcc/peers/state.h"
 
 #include <QJsonArray>
+#include <QPointer>
 #include <QRandomGenerator>
+
+#include <vector>
 
 using namespace usdcc::peers;
 using namespace usdcc::peers::test;
@@ -484,4 +487,215 @@ USDCC_TEST(peers_send_to_many) {
     CHECK(benIn.messages.isEmpty(), "Ben got what wasn't for him");
     CHECK(annaIn.messages.value(0).bytes == "bytes" && annaIn.messages.value(0).from == host->me().id,
           "it changed on the way");
+}
+
+// What connections not yet in the room may make the host hold (PEERS.md §7.4): how many
+// (Limits::maxPendingMembers, maxPendingRequests), and how large a message Qt buffers
+// before the handshake. Each one over its limit goes; the room still takes members.
+USDCC_TEST(peers_pending_connections_limited) {
+    // Connections that never say hello: the oldest goes for a newer one.
+    {
+        HostOptions options;
+        options.limits.maxPendingMembers = 3;
+        auto host = hostRoom(options);
+        std::vector<std::unique_ptr<RawMember>> quiet;
+        for (int i = 0; i < 4; ++i) {
+            quiet.push_back(std::make_unique<RawMember>());
+            quiet.back()->open(*host);
+            CHECK(waitUntil([&] { return quiet.back()->connected; }), "quiet connection %d wasn't taken", i);
+        }
+        CHECK(waitUntil([&] { return quiet[0]->disconnected; }), "a fourth connection still joining didn't drop the oldest");
+        QTest::qWait(100);
+        CHECK(!quiet[1]->disconnected && !quiet[2]->disconnected && !quiet[3]->disconnected,
+              "more than the oldest was dropped");
+        auto a = joinRoom(*host, "A");
+        CHECK(a->state() == Room::State::Open, "a member couldn't join past the quiet connections");
+        CHECK(waitUntil([&] { return quiet[1]->disconnected; }), "the member didn't take the oldest one's place");
+    }
+    // All waiting for the host's answer: a new connection is turned away, not one being asked about.
+    {
+        HostOptions options;
+        options.admission = Admission::Ask;
+        options.limits.maxPendingMembers = 2;
+        auto host = hostRoom(options);
+        QList<QPointer<JoinRequest>> requests;
+        QObject::connect(host.get(), &Room::joinRequested, host.get(), [&](JoinRequest* r) { requests.append(r); });
+        QString annaReason, benReason;
+        auto anna = joinFound(*host, "Anna", &annaReason);
+        auto ben = joinFound(*host, "Ben", &benReason);
+        CHECK(waitUntil([&] { return requests.size() == 2; }), "the host wasn't asked about both");
+        RawMember late;
+        late.open(*host);
+        CHECK(waitUntil([&] { return late.disconnected; }), "a third connection was taken while two wait to be let in");
+        CHECK(requests[0] && requests[1] && anna->state() == Room::State::Connecting &&
+                  ben->state() == Room::State::Connecting,
+              "someone being asked about was dropped");
+        for (const QPointer<JoinRequest>& request : std::as_const(requests)) {
+            request->allow();
+        }
+        CHECK(waitUntil([&] { return anna->state() == Room::State::Open && ben->state() == Room::State::Open; }),
+              "allowed, but not in: %s / %s", qPrintable(annaReason), qPrintable(benReason));
+    }
+    // One question at a time from one key: asking again replaces the older question.
+    {
+        HostOptions options;
+        options.admission = Admission::Ask;
+        auto host = hostRoom(options);
+        QList<QPointer<JoinRequest>> requests;
+        QObject::connect(host.get(), &Room::joinRequested, host.get(), [&](JoinRequest* r) { requests.append(r); });
+        const Identity key = Identity::generate();
+        QString firstReason, secondReason;
+        auto first = joinFound(*host, "Dora", &firstReason, {}, key);
+        CHECK(waitUntil([&] { return requests.size() == 1; }), "the host wasn't asked about Dora");
+        bool cancelled = false;
+        QObject::connect(requests[0], &JoinRequest::cancelled, host.get(), [&] { cancelled = true; });
+        auto second = joinFound(*host, "Dora", &secondReason, {}, key);
+        CHECK(waitUntil([&] { return requests.size() == 2 && cancelled; }), "the older question stayed open");
+        CHECK(waitUntil([&] { return first->state() == Room::State::Closed; }), "the older connection stayed");
+        requests[1]->allow();
+        CHECK(waitUntil([&] { return second->state() == Room::State::Open; }), "Dora's new question didn't let her in: %s",
+              qPrintable(secondReason));
+    }
+    // HTTP connections whose request never comes: the oldest goes for a newer one.
+    {
+        HostOptions options;
+        options.limits.maxPendingRequests = 3;
+        auto host = hostRoom(options);
+        std::vector<std::unique_ptr<QTcpSocket>> silent;
+        for (int i = 0; i < 4; ++i) {
+            silent.push_back(std::make_unique<QTcpSocket>());
+            silent.back()->connectToHost(QHostAddress::LocalHost, host->port());
+            CHECK(waitUntil([&] { return silent.back()->state() == QAbstractSocket::ConnectedState; }),
+                  "silent connection %d wasn't taken", i);
+            QTest::qWait(20);
+        }
+        CHECK(waitUntil([&] { return silent[0]->state() == QAbstractSocket::UnconnectedState; }),
+              "a fourth connection without a request didn't drop the oldest");
+        CHECK(silent[1]->state() == QAbstractSocket::ConnectedState && silent[3]->state() == QAbstractSocket::ConnectedState,
+              "more than the oldest was dropped");
+        auto a = joinRoom(*host, "A");
+        CHECK(a->state() == Room::State::Open, "a member couldn't join past the silent connections");
+    }
+    // Before the welcome, Qt takes no message larger than a handshake's (64 KB); after it,
+    // up to maxFrameBytes.
+    {
+        auto host = hostRoom();
+        RawMember big;
+        big.open(*host);
+        CHECK(waitUntil([&] { return big.connected; }), "the connection wasn't taken");
+        big.socket.sendBinaryMessage(QByteArray(1024 * 1024, 'x'));
+        CHECK(waitUntil([&] { return big.disconnected; }), "a 1 MB message before hello was taken");
+        // Cut by Qt's limit (1009, or a reset that overtook it), not taken whole and then
+        // refused by the room (`removed`, 1008), as before.
+        CHECK(!big.find("room", "removed") && big.socket.closeCode() != QWebSocketProtocol::CloseCodePolicyViolated,
+              "the whole message was read before it was refused (closed with %d)", int(big.socket.closeCode()));
+        auto a = joinRoom(*host, "A");
+        auto b = joinRoom(*host, "B");
+        Inbox files;
+        files.listen(b->channel("files"));
+        a->channel("files")->send("big", {}, QByteArray(1024 * 1024, 'z'));
+        CHECK(waitUntil([&] { return !files.messages.isEmpty(); }), "a 1 MB message after the welcome didn't arrive");
+        CHECK(files.messages.value(0).bytes.size() == 1024 * 1024, "it arrived as %lld bytes",
+              qlonglong(files.messages.value(0).bytes.size()));
+    }
+}
+
+// What members may make the host hold in shared state (PEERS.md §7.2): maps they open, the
+// bytes of all maps, and per-peer values. Over a limit, the change is refused and the
+// rest of the room goes on.
+USDCC_TEST(peers_state_limits) {
+    {
+        HostOptions options;
+        options.limits.maxStateMaps = 5;
+        options.limits.maxStateMapsPerMember = 3;
+        options.limits.maxStateBytes = 100 * 1024;
+        auto host = hostRoom(options);
+        host->state("own");  // The host's own: counts toward the room's maps, never refused
+        auto a = joinRoom(*host, "A");
+        auto b = joinRoom(*host, "B");
+        QStringList refused;
+        const auto watch = [&refused](StateMap* map) {
+            QObject::connect(map, &StateMap::refused, map, [&refused, map](const QString& key, const QString& reason) {
+                refused.append(map->name() + "/" + key + ": " + reason);
+            });
+            return map;
+        };
+
+        // A opens maps by writing to them: the fourth is one too many for one member.
+        for (int i = 1; i <= 4; ++i) {
+            watch(a->state(QStringLiteral("a%1").arg(i)))->set("k", i);
+        }
+        CHECK(waitUntil([&] { return refused.size() == 1; }), "%lld refusals for A's four maps", qlonglong(refused.size()));
+        CHECK(refused.value(0).startsWith("a4/k") && refused.value(0).contains("opened 3 maps"), "refused: %s",
+              qPrintable(refused.join("; ")));
+        CHECK(host->stateNames().contains("a3") && !host->stateNames().contains("a4"), "the host has %s",
+              qPrintable(host->stateNames().join(", ")));
+
+        // The room's limit, five with the host's own: B's second map is refused.
+        refused.clear();
+        watch(b->state("b1"))->set("k", 1);
+        watch(b->state("b2"))->set("k", 2);
+        CHECK(waitUntil([&] { return refused.size() == 1; }), "%lld refusals for B's maps", qlonglong(refused.size()));
+        CHECK(refused.value(0).startsWith("b2/k") && refused.value(0).contains("has 5 maps"), "refused: %s",
+              qPrintable(refused.join("; ")));
+        CHECK(!host->stateNames().contains("b2"), "the room has more maps than its limit");
+
+        // The maps there are still work for everyone.
+        b->state("a1")->set("from", "B");
+        CHECK(waitUntil([&] { return a->state("a1")->value("from") == QJsonValue("B"); }), "A doesn't see B's change");
+
+        // Every map's values together: at most 100 KB.
+        refused.clear();
+        a->state("a1")->set("big", QString(60 * 1024, 'x'));
+        CHECK(waitUntil([&] { return host->state("a1")->contains("big"); }), "60 KB under the room's 100 KB was refused");
+        b->state("b1")->set("big", QString(60 * 1024, 'y'));
+        CHECK(waitUntil([&] { return refused.size() == 1; }) && refused.value(0).contains("100 KB"),
+              "the room's maps went over 100 KB: %s", qPrintable(refused.join("; ")));
+        CHECK(!host->state("b1")->contains("big"), "the refused value is on the host");
+        b->state("b1")->set("small", 1);
+        CHECK(waitUntil([&] { return a->state("b1")->value("small") == QJsonValue(1); }), "a small value after it was lost");
+    }
+    // Per-peer values: one of at most 1 KB, and 2,500 bytes of one member's in all maps.
+    {
+        HostOptions options;
+        options.limits.maxPeerStateValueBytes = 1024;
+        options.limits.maxPeerStateBytes = 2500;
+        auto host = hostRoom(options);
+        auto a = joinRoom(*host, "A");
+        auto b = joinRoom(*host, "B");
+        const PeerId aId = a->me().id;
+        a->peerState("big")->set(QString(2000, 'x'));
+        a->peerState("p1")->set(QString(900, 'a'));
+        a->peerState("p2")->set(QString(900, 'b'));
+        a->peerState("p3")->set(QString(900, 'c'));
+        CHECK(waitUntil([&] { return b->peerState("p2")->value(aId).isString(); }), "B doesn't see A's values");
+        QTest::qWait(200);
+        CHECK(host->peerState("big")->value(aId).isUndefined() && b->peerState("big")->value(aId).isUndefined(),
+              "a per-peer value over 1 KB was taken");
+        CHECK(host->peerState("p1")->value(aId).isString() && host->peerState("p3")->value(aId).isUndefined(),
+              "the member's values went over 2,500 bytes");
+        // A smaller value makes room.
+        a->peerState("p1")->set(QString(100, 'a'));
+        a->peerState("p3")->set(QString(900, 'c'));
+        CHECK(waitUntil([&] { return b->peerState("p3")->value(aId).isString(); }), "room made, but p3 wasn't taken");
+        // Another member's are its own.
+        b->peerState("p1")->set(QString(900, 'z'));
+        CHECK(waitUntil([&] { return a->peerState("p1")->value(b->me().id).isString(); }), "A doesn't see B's value");
+    }
+    // A joiner keeps no more than the default number of maps its host names.
+    {
+        auto host = hostRoom();
+        const int count = Limits().maxStateMaps + 20;
+        for (int i = 0; i < count; ++i) {
+            host->state(QStringLiteral("m%1").arg(i, 3, 10, QLatin1Char('0')))->set("k", i);
+        }
+        auto a = joinRoom(*host, "A");
+        Inbox chat;
+        chat.listen(a->channel("chat"));
+        host->channel("chat")->send("say", {{"text", "still here"}});
+        CHECK(waitUntil([&] { return !chat.messages.isEmpty(); }), "the room stopped after its maps");
+        CHECK(a->stateNames().size() == Limits().maxStateMaps, "A keeps %lld of the host's %d maps",
+              qlonglong(a->stateNames().size()), count);
+        CHECK(a->state("m000")->value("k") == QJsonValue(0), "a kept map has lost its values");
+    }
 }

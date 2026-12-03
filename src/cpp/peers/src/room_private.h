@@ -97,6 +97,9 @@ struct Room::Impl {
     qint64 historyBytes = 0;
     QSet<QString> admitted;  // Fingerprints let in once, for the room's life
     QHash<QString, qint64> mapBytes;
+    QHash<QString, int> mapsOpenedBy;         // Maps a member's messages opened, by its key (Limits::maxStateMapsPerMember)
+    QHash<PeerId, qint64> peerStateBytes;     // A member's values in the per-peer maps (Limits::maxPeerStateBytes)
+    QElapsedTimer pendingWarned;              // The last time a connection was turned away for too many pending
 
     bool listen(QString* error);
     void accept(QWebSocket* memberSocket);
@@ -124,6 +127,10 @@ struct Room::Impl {
     void setState(StateMap* map, const QString& key, const QJsonValue& value, const Peer& by, Member* sender);
     void setPeerState(PeerState* peerState, const Peer& peer, const QJsonValue& value, const Member* sender);
     void forgetPeerState(const PeerId& id);
+    // The map a member's message names: nullptr, with why in `why`, for a new one past the limits.
+    StateMap* memberMap(Member* member, const QString& mapName, QString* why);
+    PeerState* memberPeerState(Member* member, const QString& mapName, QString* why);
+    bool mayOpenForMember(Member* member, const QString& mapName, QString* why);
     Member* welcomedMember(const PeerId& id) const;
     QList<Member*> welcomedMembers(bool withAway = false) const;
     QString guestId() const;
@@ -163,6 +170,9 @@ struct Room::Impl {
     QSet<QString> openedIds;  // Sealed messages already opened: a host can't replay one
     std::deque<QString> openedOrder;
     void onWelcome(const QJsonObject& body);
+    // The map a host's message names, opened here if it isn't yet and there is room.
+    StateMap* hostMap(const QString& mapName);
+    PeerState* hostPeerState(const QString& mapName);
     void onDisconnected();
     void joinerTick();
 

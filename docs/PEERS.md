@@ -320,7 +320,13 @@ at once by itself. Shared state solves them once.
 - **A joiner gets the whole map,** then the changes. So does a peer that reconnects too late to
   catch up.
 - **Limits:** a value up to 256 KB and a map up to 16 MB, to start with. Larger data is a transfer
-  (§7.3) with its id in the map.
+  (§7.3) with its id in the map. So that members can't make the host hold without end (each map
+  is kept for the room's life, on every member too), the host also caps (`Limits`): 256 maps in
+  the room, per-peer ones included, of which one member's messages may open 32 (counted by its
+  key); 64 MB in all maps together; and per-peer values of 256 KB each, 1 MB of one member's in
+  all per-peer maps. Over a limit, the change is refused (`refused`) and the rest of the room
+  goes on. Maps the host opens itself are never refused. A member keeps no more than 256 of the
+  maps its host names, so that a host can't fill it either.
 - **It lives as long as the room.** A plugin that wants it to last saves it itself (§16).
 
 **Per-peer state** is a map with one value per peer, which only that peer sets and which goes
@@ -362,6 +368,12 @@ offered to one member, then its pieces, sent to that member alone.
 - **Only safe paths:** relative, with `/`, no `..`, no drive letters, no names Windows keeps for
   itself, and never written through a link. A limit on a transfer's size (64 GB to start with)
   and its number of files.
+- **Questions are capped:** with an inbox that asks its user, at most 8 offers from one peer (by
+  its key) wait for an answer at once (`TransferInboxOptions::maxPendingOffersPerPeer`); more are
+  refused without asking, so nobody can flood the user with questions.
+- **Ended transfers go:** the inbox deletes an incoming transfer once it ended and its signals are
+  out, keeping only how it ended (for the last 1,024), so that a sender who offers it again hears
+  the same answer.
 - **Built since** (§14.7): asking the user about an offer (`TransferInboxOptions::ask`, with the
   `wait` message meanwhile), the inbox by room, to everyone at once (one transfer each), and
   Python (`room.send_file()`, `room.on_file()`). **Not built:** transfers in memory: a plugin
@@ -375,6 +387,13 @@ offered to one member, then its pieces, sent to that member alone.
 - **Reconnecting:** a joiner retries, then asks for what it missed by `seq`. The host keeps the
   recent ordered messages; older than that means fresh state.
 - **Limits** on frame size and rate per peer, so one member can't flood a room.
+- **Before the welcome,** a connection has proved nothing, so it may make the host hold little: a
+  message of at most 64 KB, also to Qt, which otherwise buffers one of up to 16 MB before the room
+  sees it; 16 connections not yet welcomed, after which a new one drops the oldest still in its
+  handshake (or is turned away, if all of them wait for the host's answer); one question to the
+  host per key at a time, a newer one replacing the older; and 32 connections whose HTTP request
+  hasn't come, after which a new one drops the oldest (`Limits::maxPendingMembers`,
+  `maxPendingRequests`).
 
 ### 7.5 Large rooms and many rooms
 
