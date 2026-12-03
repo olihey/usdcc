@@ -191,6 +191,15 @@ struct AppContext {
     bool restartWithLastSession();
 };
 
+// The open stage whose root layer is the file at `path`, or null: compared as canonical paths,
+// without case where the file system usually has none (Windows, macOS). A URL is never open.
+usd::StageRefPtr openStageOfFile(const usd::StageManager& stages, const QString& path);
+
+// A stage that is open already, brought forward as if it had just been opened: its viewport
+// (one on screen first, else a closed one, reopened; without one, a new one) to the front and
+// focused, and the stage made current.
+void bringStageForward(AppContext& ctx, const usd::StageRefPtr& stage);
+
 // Makes the object `slot` holds; returns it.
 template <typename T, typename... Args>
 T& make(std::unique_ptr<T>& slot, Args&&... args) {
