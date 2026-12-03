@@ -94,7 +94,7 @@ From a script, `usdcc.app.reload_plugin(id)` reloads once what's running has fin
 - **`scripting/scripted_view_panel.h`:** `rebuild()`. **`scripting/app_module.h`:** `rebuildScriptedPanels()`.
 - **`ui/main_window.h`:** `removeSidePanel()`. **`ui/view_panel_registry.h`:** `remove()`.
 - **`scripting/script_editor_side_panel.h`:** plugin tabs, `openPlugin()`, `reloadPlugin()`, watching files.
-- **`scripting/plugin_manager_side_panel.h`:** the right-click menu and New Plugin. `main.cpp` connects the two panels.
+- **`scripting/plugin_manager_side_panel.h`:** the right-click menu and New Plugin. `app/dev_tools.cpp` connects the two panels.
 - **`tests/plugin_reload_test.cpp`, `tests/plugin_tab_test.cpp`.**
 
 ## 6. Tested, and not

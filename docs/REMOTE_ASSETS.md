@@ -660,7 +660,7 @@ webdav/
 ```
 
 - **Registration already happens early enough for schemas.** `plugins.scan()` in
-  [main.cpp](../src/cpp/app/main.cpp) registers every plugin's `usd/` folder with
+  [setup_core.cpp](../src/cpp/app/setup_core.cpp) registers every plugin's `usd/` folder with
   `PlugRegistry::RegisterPlugins()`, before the window and before any stage
   ([PLUGINS.md](PLUGINS.md) §3.1). *Checked.*
 - **Its `plugInfo.json` says three things** beyond its scheme: `"implementsContexts": true`,

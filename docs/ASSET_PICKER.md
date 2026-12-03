@@ -217,8 +217,8 @@ Read sites, in phase 5:
 
 | Where | Today |
 |---|---|
-| File > Open Stage, Open Stage with Options | [main.cpp](../src/cpp/app/main.cpp), two `getOpenFileName` |
-| File > Show USDA, Show Prims | [main.cpp](../src/cpp/app/main.cpp) |
+| File > Open Stage, Open Stage with Options | [file_menu.cpp](../src/cpp/app/file_menu.cpp), two `getOpenFileName` |
+| File > Show USDA, Show Prims | [file_menu.cpp](../src/cpp/app/file_menu.cpp) |
 | Layer Editor > Add Existing Layer | [layer_editor_view_panel.cpp](../src/cpp/usd/src/layer_editor_view_panel.cpp) |
 | The asset field's browse button, everywhere it's used: | [property_editors.cpp](../src/cpp/usd/src/properties/property_editors.cpp), one place for all of these |
 | &nbsp;&nbsp;an asset attribute in the Attribute Editor | [property_sheet.cpp](../src/cpp/usd/src/property_sheet.cpp) |

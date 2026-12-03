@@ -508,7 +508,7 @@ def add_note(room, plugin, prim_path, text):
 
 *As built* (2026-11-26): [src/python/usdcc/peers.py](../src/python/usdcc/peers.py) over
 `_usdcc_app`'s `peers_*` and `room_*` functions (`src/cpp/scripting/src/peers_module.cpp`), on the
-app's `PeersController` (`usdcc::scripting::setPeersController()`, which `main.cpp` calls). All of
+app's `PeersController` (`usdcc::scripting::setPeersController()`, which `app/peers_setup.cpp` calls). All of
 the table but transfers (`send_file`, `on_file`), which come with phase 5's rest. Also
 `room.channel(…).send_private()`, `on_refused()`, `room.on("peer_joined" | "peer_left" |
 "closed")`, `room.find(name)`, and `host(…, through_relay=, on_network=)`. A room crosses as a
@@ -1027,7 +1027,7 @@ Built 2026-11-26.
 - **In the app:** the `notify` channel in every chat room (§10.2), and rooms joined at start
   (§5.3), in `PeersController`; a notification's line in the Peers panel's chat, and
   **Join When usdcc Starts** in a room's menu. The actions' hooks (`selectPrims`, `openStage`,
-  `confirmOpen`, which asks before a URL opens) are set in `main.cpp`.
+  `confirmOpen`, which asks before a URL opens) are set in `app/peers_setup.cpp`.
 - **Not built:** a hub that writes its maps to disk (§16 #5); the hub hosting a shared stage
   ([SHARED_STAGE.md](SHARED_STAGE.md) §12 #4); several hub processes for one studio (§7.5).
 

@@ -17,7 +17,7 @@ What reads it:
 
 | Where | What for |
 |---|---|
-| Edit > Undo / Redo (`main.cpp`) | which stage's undo stack. **A bug today**: with two stages open, Undo while working in stage B undoes stage A's last edit |
+| Edit > Undo / Redo (`app/menus.cpp`) | which stage's undo stack. **A bug today**: with two stages open, Undo while working in stage B undoes stage A's last edit |
 | `ViewportToolBars` | the Target box (which xform op the tools drive) follows the current stage's selection |
 | `usdcc.usd.current_stage()` / `set_current_stage()` | scripts' default stage |
 | `usdcc.app.open_view_panel()` | the stage a new panel shows when none is given |
@@ -44,7 +44,7 @@ panel's stage.
 - The current stage is closed: the stage of the focused panel if it has one, else the first open
   stage, else none.
 - A stage is opened: the viewport it is shown in (an empty one, or a new one, brought to the
-  front) is focused and the stage becomes current (`main.cpp`, the `stageOpened` handler).
+  front) is focused and the stage becomes current (`app/stage_viewports.cpp`, the `stageOpened` handler).
   Bringing a tab to the front alone doesn't move ADS's focus.
 - `usdcc.usd.set_current_stage()` still sets it; the next panel focus overrides it.
 
@@ -53,10 +53,10 @@ panel's stage.
 | Where | Change |
 |---|---|
 | `ViewPanel` | A Qt signal `stageChanged(StageRefPtr)`, emitted by `setStage()` |
-| New `CurrentStageTracker` (`usdcc_ui`, made in `main.cpp`) | Connects `focusedDockWidgetChanged` and the focused panel's `stageChanged` to `StageManager::setCurrentStage()`, with the rules in §2. A plain object, so it can be tested with a dock manager and panels |
+| New `CurrentStageTracker` (`usdcc_ui`, made in `app/status_bar.cpp`) | Connects `focusedDockWidgetChanged` and the focused panel's `stageChanged` to `StageManager::setCurrentStage()`, with the rules in §2. A plain object, so it can be tested with a dock manager and panels |
 | `StageManager::closeStage()` | Takes a hint for the replacement (the tracker passes the focused panel's stage), else the first open stage |
 | `HydraViewportWindow` | A click in the viewport (a native `QWindow` inside `createWindowContainer()`, which may not move Qt widget focus) calls `CDockManager::setDockWidgetFocused()` on its panel, so clicking a viewport makes its stage current. Verify first; only if needed |
-| Window title (`main.cpp`) | `usdcc — <stage name>` (the root layer's display name, or the short name from `shortStageNames()` when two stages share one), `usdcc` with none; follows `currentStageChanged` |
+| Window title (`app/status_bar.cpp`) | `usdcc — <stage name>` (the root layer's display name, or the short name from `shortStageNames()` when two stages share one), `usdcc` with none; follows `currentStageChanged` |
 | Edit > Undo / Redo | Through a `QUndoGroup` whose active stack follows the current stage: the actions then say what they undo ("Undo Rename Chair") and are disabled when there is nothing to undo. Ctrl+Z / Ctrl+Y as now |
 | `docs/SCRIPTING.md` | `current_stage()` explained as "the stage of the last focused view panel" |
 
