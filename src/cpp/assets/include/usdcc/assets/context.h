@@ -70,8 +70,9 @@ std::string ArGetDebugString(const Context& context);
 // The context used when none is bound: the default configuration's chosen environment.
 std::shared_ptr<const Context> defaultContext();
 // The configuration defaultContext() and CreateContextFromString() use. Loaded from
-// Config::defaultPath() on first use.
-Config defaultConfig();
+// Config::defaultPath() on first use. Shared, not copied: resolving asks for it often.
+// One that is replaced stays as it was for whoever holds it.
+std::shared_ptr<const Config> defaultConfig();
 // Replaces it, for the app's settings page and for tests.
 void setDefaultConfig(const Config& config);
 // Goes back to the file at Config::defaultPath(), after setDefaultConfig().

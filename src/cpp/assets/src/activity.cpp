@@ -93,7 +93,8 @@ bool hostMatches(const std::string& pattern, const std::string& host) {
 }
 
 bool hostAllowed(const std::string& host) {
-    for (const std::string& pattern : defaultConfig().httpAllow) {
+    const std::shared_ptr<const Config> config = defaultConfig();
+    for (const std::string& pattern : config->httpAllow) {
         if (hostMatches(pattern, host)) return true;
     }
     for (const std::string& pattern : PXR_NS::TfStringTokenize(PXR_NS::TfGetenv("USDCC_HTTP_ALLOW"), ",; ")) {
@@ -166,7 +167,8 @@ bool bucketMatches(const std::string& pattern, const std::string& bucket) {
 }
 
 bool bucketAllowed(const std::string& bucket) {
-    for (const std::string& pattern : defaultConfig().s3Allow) {
+    const std::shared_ptr<const Config> config = defaultConfig();
+    for (const std::string& pattern : config->s3Allow) {
         if (bucketMatches(pattern, bucket)) return true;
     }
     for (const std::string& pattern : PXR_NS::TfStringTokenize(PXR_NS::TfGetenv("USDCC_S3_ALLOW"), ",; ")) {
