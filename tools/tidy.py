@@ -146,6 +146,9 @@ def tidy_arguments(entry, sdk):
             continue
         result.append(argument)
         i += 1
+    # GCC's own warning flags (-Wno-maybe-uninitialized, -Wno-stringop-overflow), which
+    # clang-tidy's clang doesn't know: not a finding.
+    result.insert(1, "-Wno-unknown-warning-option")
     if sdk and "-isysroot" not in result:
         # Apple's compiler finds the SDK itself, LLVM's doesn't.
         result[1:1] = ["-isysroot", sdk]
