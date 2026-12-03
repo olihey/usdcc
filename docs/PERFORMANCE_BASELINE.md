@@ -263,6 +263,14 @@ create_mapping_recursive` 19%, `rowsAboutToBeRemoved` 14%, `source_to_proxy` 13%
   - Longer term, as §4 #3 says: take the outline from the main render's id buffer, so
     there is no second scene or second copy of the stage in memory.
 
+- **Since #212's fix:** the viewport and the overlay give Hydra
+  `prim_selection::highlightCover()` of the selection, the fewest paths it highlights the
+  same. Select All on `instancing` is one path: 0.6–1.0 s on screen (3 runs), against the
+  970 s hang; Hydra's part of it, measured headless, is 59 ms. On `deep_100k`, Hydra's part
+  of Select All went from 1,233 ms to 226 ms (headless). Left over, as #221: a selection
+  of many instances that aren't all of their siblings still costs Hydra about 23 ms per
+  instance, so the undo that restores 5,000 selected instances still took 253 s on screen.
+
 ### 4. Select All reads every attribute for the timeline's keys: new, not in §4 (#213)
 
 Select All on `deep_100k`: 1.3 s offscreen. Profile: 76% under
@@ -275,6 +283,12 @@ prims. On `instancing` it is 55% of the 1.1 s.
 - **Fix:** past a selection size (a few hundred prims), don't show key ticks (or compute
   them on a worker with `core::Latest`); and test `ValueMightBeTimeVarying()` or the
   authored-sample count before listing times.
+
+- **Since #213's fix:** `anim::primsKeyTimes()` asks an instance proxy's prototype prim
+  once for all its proxies, and only attributes with opinions (all of them where value
+  clips may reach the prim). Every prim's key times, headless: `deep_100k` 702 → 280 ms,
+  `instancing` 744 → 114 ms. Select All offscreen (busy, median of 3): `deep_100k`
+  1,878 → 848 ms, `instancing` 1,767 → 553 ms.
 
 ### 5. Outliner selection highlight: one `dataChanged` per ancestor: §4 #1, a remainder (#214)
 

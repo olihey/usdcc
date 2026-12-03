@@ -254,7 +254,7 @@ std::vector<PXR_NS::UsdAttribute> TimelineBar::selectionAnimatedAttributes() con
 
 std::vector<double> TimelineBar::selectionKeyTimes() const {
     if (!m_stage) return {};
-    return anim::keyTimes(selectionAnimatedAttributes());
+    return anim::primsKeyTimes(m_stage->usdStage(), selectedPaths());
 }
 
 void TimelineBar::moveSelectionKeys(double from, double to) {

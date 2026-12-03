@@ -22,7 +22,7 @@ PXR_PLUGINPATH_NAME=$USD/plugin/usd python3 tools/perf/run_baseline.py --stages 
 ```
 
 ```bash
-PXR_PLUGINPATH_NAME=$USD/plugin/usd python3 tools/perf/run_baseline.py --stages $PERF/stages --out $PERF/cocoa --runs 3 --platform cocoa --skip "select all (Selection > All)|select all, Outliner expanded"
+PXR_PLUGINPATH_NAME=$USD/plugin/usd python3 tools/perf/run_baseline.py --stages $PERF/stages --out $PERF/cocoa --runs 3 --platform cocoa
 ```
 
 ```bash
@@ -37,8 +37,10 @@ python3 tools/perf/sample_report.py --skip-idle $PERF/profile/*.sample.txt
   window on screen for a few minutes per stage, so leave the machine alone meanwhile.
 - The app runs with the test profile `perf-baseline`, whose data folders under
   `~/.qttest` are wiped before each run; your own session and settings aren't touched.
-- On screen, Select All on `instancing` hangs for many minutes (PERFORMANCE_BASELINE.md
-  §5 item 3); `--skip` leaves those actions out until that is fixed. `--summarize`
+- On screen, Select All on `instancing` hung for many minutes until #212 was fixed;
+  `--skip` leaves actions out (the undo on `instancing` is still slow on screen, #221).
+  Check that the window really draws: a run whose "select one prim" takes a few ms on
+  screen drew nothing (a covered or hidden window gets no frames). `--summarize`
   takes the medians of the run files already in `--out` without running anything, for
   a matrix that was stopped part way.
 - Any action can be skipped (names as the tables show them, separated by `|`). A skipped

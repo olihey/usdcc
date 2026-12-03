@@ -11,10 +11,15 @@
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/xformable.h>
 
+#include <pxr/usd/usd/tokens.h>
+
 #include <algorithm>
 #include <atomic>
 #include <iterator>
 #include <cmath>
+#include <set>
+#include <unordered_map>
+#include <utility>
 
 namespace usdcc::usd::anim {
 
@@ -51,6 +56,32 @@ bool setKnot(const UsdAttribute& attribute, const VtValue& value, double time) {
 }
 
 bool sameTime(double a, double b) { return std::abs(a - b) < kSameTime; }
+
+// Whether a prim sits under value clips, by path, as worked out so far.
+using UnderClips = std::unordered_map<SdfPath, bool, SdfPath::Hash>;
+
+// Whether value clips may give `prim`'s attributes values: clips authored on it or on an
+// ancestor (they reach down namespace). Then an attribute with no opinion in the stage's
+// layers may still have time samples, from a clip.
+bool underClips(const UsdPrim& prim, UnderClips& known) {
+    if (!prim || prim.IsPseudoRoot()) return false;
+    if (const auto found = known.find(prim.GetPath()); found != known.end()) return found->second;
+    const bool clips = prim.HasAuthoredMetadata(UsdTokens->clips) || underClips(prim.GetParent(), known);
+    known.emplace(prim.GetPath(), clips);
+    return clips;
+}
+
+// animatedAttributes(), `clips` as underClips() says (true when not known). Animation is authored: time samples
+// or a spline in a layer, or clips. Without clips only an attribute with an opinion can
+// have it, so the rest of a prim's (its schema's, most of them) aren't asked.
+std::vector<UsdAttribute> animatedAttributes(const UsdPrim& prim, bool clips) {
+    std::vector<UsdAttribute> result;
+    if (!prim) return result;
+    for (const UsdAttribute& attribute : clips ? prim.GetAttributes() : prim.GetAuthoredAttributes()) {
+        if (isAnimated(attribute)) result.push_back(attribute);
+    }
+    return result;
+}
 }  // namespace
 
 bool isAnimated(const UsdAttribute& attribute) {
@@ -165,13 +196,28 @@ bool setSamples(const UsdAttribute& attribute, const std::vector<double>& times,
     return all;
 }
 
-std::vector<UsdAttribute> animatedAttributes(const UsdPrim& prim) {
-    std::vector<UsdAttribute> result;
-    if (!prim) return result;
-    for (const UsdAttribute& attribute : prim.GetAttributes()) {
-        if (isAnimated(attribute)) result.push_back(attribute);
+std::vector<UsdAttribute> animatedAttributes(const UsdPrim& prim) { return animatedAttributes(prim, true); }
+
+std::vector<double> primsKeyTimes(const UsdStageRefPtr& stage, const std::vector<SdfPath>& paths) {
+    std::vector<double> times;
+    if (!stage) return times;
+    UnderClips known;
+    // The prims asked, by path, with clips or without: a proxy's prototype prim is asked
+    // once, though its clips (if any) come from the instance's ancestors.
+    std::set<std::pair<SdfPath, bool>> asked;
+    for (const SdfPath& path : paths) {
+        UsdPrim prim = stage->GetPrimAtPath(path);
+        if (!prim) continue;
+        const bool clips = underClips(prim, known);
+        // A proxy's attributes are its prototype's: the same values, the same keys.
+        if (prim.IsInstanceProxy()) prim = prim.GetPrimInPrototype();
+        if (!asked.emplace(prim.GetPath(), clips).second) continue;
+        const std::vector<double> keys = keyTimes(animatedAttributes(prim, clips));
+        times.insert(times.end(), keys.begin(), keys.end());
     }
-    return result;
+    std::sort(times.begin(), times.end());
+    times.erase(std::unique(times.begin(), times.end(), sameTime), times.end());
+    return times;
 }
 
 // ---- Key editing (phase 3) ----------------------------------------------------------------

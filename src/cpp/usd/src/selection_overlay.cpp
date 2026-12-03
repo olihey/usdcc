@@ -1,6 +1,7 @@
 #include "selection_overlay.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/usd/prim_selection.h"
 
 #include <pxr/base/gf/vec2i.h>
 #include <pxr/base/gf/vec4d.h>
@@ -285,7 +286,7 @@ void SelectionOverlay::renderMask(const Frame& frame) {
         m_engine->SetSelectionColor(PXR_NS::GfVec4f(1.0f, 1.0f, 1.0f, 1.0f));
         m_stage = frame.stage;
         m_selection.clear();
-        m_rootsFor.reset();
+        m_coverFor.reset();
     }
 
     auto* f = gl();
@@ -320,17 +321,20 @@ void SelectionOverlay::renderMask(const Frame& frame) {
     params.overrideColor = PXR_NS::GfVec4f(0.0f, 0.0f, 0.0f, 1.0f);
     params.clearColor = PXR_NS::GfVec4f(0.0f, 0.0f, 0.0f, 0.0f);
 
-    // Worked out again only when the selection or the stage changed.
-    if (!m_rootsFor || m_rootsFor->first != frame.stageSerial || m_rootsFor->second != frame.selection) {
-        m_roots = renderRoots(frame.stage, frame.selection);
-        m_rootsFor.emplace(frame.stageSerial, frame.selection);
+    // Worked out again only when the selection or the stage's namespace changed. Hydra
+    // gets the fewest paths that it highlights the same: it works each out on its own, and
+    // takes minutes over every proxy of thousands of instances (#212).
+    if (!m_coverFor || m_coverFor->first != frame.namespaceSerial || m_coverFor->second != frame.selection) {
+        m_cover = prim_selection::highlightCover(frame.stage, frame.selection);
+        m_roots = renderRoots(frame.stage, m_cover);
+        m_coverFor.emplace(frame.namespaceSerial, frame.selection);
     }
     const std::vector<PXR_NS::SdfPath>& roots = m_roots;
     m_engine->PrepareBatch(frame.stage->GetPseudoRoot(), params);
     // After PrepareBatch(): a selection set before the engine has populated from the stage
     // is lost, and the first frames would show none.
-    if (frame.selection != m_selection) {
-        m_selection = frame.selection;
+    if (m_cover != m_selection) {
+        m_selection = m_cover;
         m_engine->SetSelected(PXR_NS::SdfPathVector(m_selection.begin(), m_selection.end()));
     }
     if (!roots.empty()) m_engine->RenderBatch(PXR_NS::SdfPathVector(roots.begin(), roots.end()), params);
@@ -448,7 +452,7 @@ void SelectionOverlay::draw(const Frame& frame) {
             m_engine.reset();
             m_stage.Reset();
             m_maskKey.reset();
-            m_rootsFor.reset();
+            m_coverFor.reset();
             gl()->glBindFramebuffer(GL_FRAMEBUFFER, frame.targetFramebuffer);
             return;
         }
