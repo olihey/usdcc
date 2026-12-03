@@ -274,9 +274,22 @@ QtCore.QTimer.singleShot(500, guarded(check))
 '''
 
 RENDER = r'''
+from pxr import Sdf
+
+# The overlays that are made from the stage: the selection outline (a Hydra engine of its own)
+# and the colliders. Each held the stage it was made from, and kept it after it was closed.
+usdcc.settings.set("Viewport/selectionStyle", "Outline")
+usdcc.settings.set("Viewport/showColliders", True)
+
 def has_drawn():
     viewport = usdcc.app.active_viewport() or (usdcc.app.viewports() or [None])[0]
     return viewport is not None and stage_is_open() and viewport.is_converged()
+
+def select():
+    stage = usdcc.usd.current_stage()
+    result["file"] = stage.GetRootLayer().realPath
+    usdcc.usd.select(["/World/Box"], stage)
+    when(has_drawn, check)
 
 def check():
     viewport = usdcc.app.active_viewport() or usdcc.app.viewports()[0]
@@ -303,10 +316,13 @@ def close():
     QtCore.QTimer.singleShot(300, guarded(done))
 
 def done():
+    import gc
+    gc.collect()
     result["stages"] = len(usdcc.usd.stages())
+    result["held"] = Sdf.Layer.Find(result["file"]) is not None
     finish()
 
-when(has_drawn, check)
+when(has_drawn, select)
 '''
 
 
@@ -449,6 +465,7 @@ class AppSmokeTest(unittest.TestCase):
         self.assertRan(code, said)
         self.assertTrue(said["grabbed"], "the viewport had a picture to write")
         self.assertEqual(said["stages"], 0)
+        self.assertFalse(said["held"], "closed, the stage is still in memory: the viewport's overlays hold it")
         self.assertGreater(said["colours"], 8, f"{said['renderer']} drew one flat colour, or nearly, at {said['size']}")
 
 

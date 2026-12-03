@@ -27,6 +27,7 @@
 #include "usdcc/usd/viewport_overlays.h"
 #include "usdcc/usd/viewport_view_panel.h"
 
+#include <cstddef>
 #include <exception>
 #include <filesystem>
 #include <functional>
@@ -49,6 +50,13 @@ class PeersController;
 }  // namespace usdcc::ui
 
 namespace usdcc::plugin {
+
+// The Host below, as a number: raised with every change to Host, its members, their types or
+// their order, and to the arguments of its functions (docs/PLUGIN_SDK.md §3). A plugin says
+// which Host it was built for (USDCC_PLUGIN_HOST_INFO), and the app refuses one built for
+// another before calling it, as it would read the app's Host with the wrong layout. The size
+// is compared too, which catches a change made without raising this.
+inline constexpr int kHostVersion = 1;
 
 // Lives until the app quits. Null pointers mean the app has none here; the add
 // functions needing one throw.
@@ -268,5 +276,14 @@ private:
 
 using ActivateFunction = void (*)(Host&);
 using DeactivateFunction = void (*)(Host&);
+using HostVersionFunction = int (*)();
+using HostSizeFunction = std::size_t (*)();
 
 }  // namespace usdcc::plugin
+
+// Which Host the plugin was built for, as the app asks before it calls usdcc_plugin_activate().
+// usdcc_add_plugin() puts this in a source file of its own for every plugin; a plugin built
+// some other way writes it once, in one of its source files.
+#define USDCC_PLUGIN_HOST_INFO()                                                                         \
+    USDCC_PLUGIN_EXPORT int usdcc_plugin_host_version() { return usdcc::plugin::kHostVersion; }          \
+    USDCC_PLUGIN_EXPORT std::size_t usdcc_plugin_host_size() { return sizeof(usdcc::plugin::Host); }

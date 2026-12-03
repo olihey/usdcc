@@ -276,6 +276,16 @@ USDCC_TEST(native_plugin_refused_and_failing) {
     std::filesystem::copy_file(testPluginFolder() / "bin" / platform() / helper,
                                scratch.root / "no_entry/bin" / platform() / libraryFile("usdcc_test_plugin_helper"));
     scratch.manifest("dependent", "dll.dependent", "not_built", {}, {}, R"(, "requires": ["dll.missing"])");
+    // Built for another plugin Host, or before Hosts were numbered: their usdcc_plugin_activate()
+    // aborts, so a test that gets past this one didn't call it.
+    for (const char* kind : {"none", "old"}) {
+        const std::string host = kind;
+        const std::string library = "usdcc_test_plugin_host_" + host;
+        scratch.manifest("host_" + host, "host." + host, library);
+        std::filesystem::create_directories(scratch.root / ("host_" + host) / "bin" / platform());
+        std::filesystem::copy_file(testPluginFolder() / "bin" / platform() / libraryFile(library),
+                                   scratch.root / ("host_" + host) / "bin" / platform() / libraryFile(library));
+    }
 
     PluginManager manager(scratch.options());
     manager.scan();
@@ -293,6 +303,10 @@ USDCC_TEST(native_plugin_refused_and_failing) {
     CHECK(manager.find("dll.garbage")->state == PluginState::Failed && contains(reasonOf(manager, "dll.garbage"), "can't be loaded"), "a broken one says so: %s", reasonOf(manager, "dll.garbage").c_str());
     CHECK(contains(reasonOf(manager, "dll.noentry"), "usdcc_plugin_activate"), "one without the entry point says so");
     CHECK(manager.find("dll.dependent")->state == PluginState::Refused, "what depends on a failed one is refused");
+    CHECK(manager.find("host.none")->state == PluginState::Failed && contains(reasonOf(manager, "host.none"), "which plugin Host"),
+          "one that doesn't say which Host it was built for isn't called: %s", reasonOf(manager, "host.none").c_str());
+    CHECK(manager.find("host.old")->state == PluginState::Failed && contains(reasonOf(manager, "host.old"), "plugin Host 0 (8 bytes)"),
+          "nor one built for another Host, which is named: %s", reasonOf(manager, "host.old").c_str());
 }
 
 USDCC_TEST(native_plugin_that_throws) {

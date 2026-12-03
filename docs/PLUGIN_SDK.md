@@ -116,6 +116,16 @@ by `usdcc_add_plugin()`, says what that is:
 The app compares these before loading the library, and a mismatch is a refusal naming what differs, rather than a crash. So **a new compiler, Qt, OpenUSD or usdcc
 version means rebuilding your plugin.**
 
+**The `Host` your plugin is handed has a number too.** `usdcc::plugin::kHostVersion` in `usdcc/plugin/plugin.h` names the `Host` that header describes, and
+`usdcc_add_plugin()` compiles a small source of its own into your plugin (`USDCC_PLUGIN_HOST_INFO()`) that tells the app which number and size of `Host` you built
+against. The app compares both with its own before it calls `usdcc_plugin_activate()`, and a plugin built for another `Host`, or one that doesn't say, is not called;
+the Plugin Manager says which it was built for. If you build without `usdcc_add_plugin()`, write `USDCC_PLUGIN_HOST_INFO()` once, in one of your sources.
+
+The rule, for whoever changes `plugin.h`: **any change to `Host` raises `kHostVersion`**: a member added, removed, reordered or given another type, and a function's
+arguments changed. Adding a function that isn't virtual changes nothing a built plugin reads, and needs no raise; raising anyway costs only a rebuild. The size check
+catches most changes made without the raise, but not one that keeps the size (a member's type swapped for one as large), so the number is what counts. A plugin's
+manifest `api` is another thing: the manifest's format, raised only when that breaks ([PLUGINS.md](PLUGINS.md) §6, decision 8).
+
 **This check isn't everything.** usdcc's own version has to be raised when its headers change for it to catch that, and it doesn't check your compile flags. Build with
 `usdcc_add_plugin()`, which sets those as the app does: the release CRT and `_ITERATOR_DEBUG_LEVEL=0` in every configuration, and `QT_NO_KEYWORDS`, so `Q_EMIT` rather than
 `emit`. On MSVC it also makes sure `extern "C"` functions may throw (`/EHc-`, or usdcc's own `/EHs`): the entry points are `extern "C"`, and under the default `/EHsc` an
