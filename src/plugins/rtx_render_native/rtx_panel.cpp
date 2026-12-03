@@ -27,6 +27,7 @@
 #include "stage_bridge.h"
 #include "usdcc/core/qt_text.h"
 #include "usdcc/core/settings.h"
+#include "usdcc/core/worker.h"
 #include "usdcc/ui/settings.h"
 #include "usdcc/usd/scene_bounds.h"
 #include "usdcc/usd/stage_manager.h"
@@ -128,6 +129,7 @@ public:
     }
     void quiesce() {
         m_poll.stop();
+        dropSnapshot();
         m_engine.reset();
         m_lastFrame.reset();
         m_window->releaseResources();
@@ -217,7 +219,50 @@ protected:
         if (!m_engine || !currentStage()) return;
         try {
             const auto camera = currentCamera();
-            auto scene = makeSnapshot(currentStage(), camera, renderSize(), mode(), lightMatch(), m_tonemap, renderTime());
+            // Flattened here, where the stage is edited; written out for ovrtx on a worker
+            // (finishSnapshot()), the longer part for a large stage. Asking again drops it.
+            SnapshotSource source =
+                takeSnapshotSource(currentStage(), camera, renderSize(), mode(), lightMatch(), m_tonemap, renderTime());
+            m_orthographic = camera.orthographic;
+            m_dirty = false;
+            m_snapshotting = true;
+            m_pendingTransforms.clear();
+            m_pendingValues.clear();
+            setState("Taking a snapshot of the scene…");
+            struct Made {
+                std::shared_ptr<Snapshot> snapshot;
+                QString error;
+            };
+            usdcc::core::runOnWorker(
+                this, {.category = "usdcc.rtx", .what = "Making the RTX snapshot", .ticket = m_snapshots.next()},
+                [source = std::move(source)]() mutable {
+                    Made made;
+                    try {
+                        made.snapshot = finishSnapshot(std::move(source));
+                    } catch (const std::exception& error) {
+                        made.error = QString::fromUtf8(error.what());
+                    }
+                    return made;
+                },
+                [this](std::optional<Made> made) {
+                    m_snapshotting = false;
+                    if (!made || !made->snapshot) {
+                        fail(made ? made->error : QStringLiteral("Making the RTX snapshot failed"));
+                        return;
+                    }
+                    adopt(std::move(made->snapshot));
+                });
+        } catch (const std::exception& error) {
+            fail(QString::fromUtf8(error.what()));
+        }
+    }
+    // A snapshot made: to the engine, with what changed since it was flattened.
+    void adopt(std::shared_ptr<Snapshot> scene) {
+        if (!m_engine) {
+            m_dirty = true;
+            return;
+        }
+        try {
             if (!scene->emission.skipped.empty())
                 m_host.log(usdcc::core::LogLevel::Warning,
                            QStringLiteral("Matching Storm's lights: %1 emissive input(s) not scaled, as they feed "
@@ -232,10 +277,16 @@ protected:
                                .arg(scene->missingMdl.size())
                                .arg(QString::fromStdString(scene->missingMdl.front()))
                                .toStdString());
-            m_orthographic = camera.orthographic;
+            const Camera view = scene->view;
+            const QSize size = scene->size;
             m_engine->replace(std::move(scene), budget());
+            // The camera moved, or transforms and values were edited, while it was being made.
+            const Camera now = cameraValues(currentCamera());
+            if (!(now == view) || renderSize() != size || !m_pendingTransforms.empty() || !m_pendingValues.empty())
+                m_engine->update(now, renderSize(), m_pendingTransforms, m_pendingValues);
+            m_pendingTransforms.clear();
+            m_pendingValues.clear();
             m_engine->setActive(isRendering());
-            m_dirty = false;
             m_lastStatus.clear();
             m_elapsed.restart();
             setState(isRendering() ? "Loading the scene…" : "Stopped — changes queued");
@@ -261,15 +312,21 @@ protected:
             m_dirty = true;
             return;
         }
-        auto edits = transformEdits(currentStage(), changes, renderTime());
+        auto edits = liveEdits(currentStage(), changes, renderTime());
         if (!edits || currentCamera().orthographic != m_orthographic) {
             reload();
             return;
         }
-        m_engine->update(cameraValues(currentCamera()), renderSize(), *edits);
+        if (m_snapshotting) {
+            // The snapshot being made was flattened before this edit: given again once it's there.
+            for (const auto& [path, matrix] : edits->transforms) m_pendingTransforms[path] = matrix;
+            for (const auto& [key, value] : edits->values) m_pendingValues[key] = value;
+        }
+        m_engine->update(cameraValues(currentCamera()), renderSize(), edits->transforms, edits->values);
         m_elapsed.restart();
     }
     void onStageChanged(const usdcc::usd::StageRefPtr& stage) override {
+        dropSnapshot();
         if (m_engine) {
             m_engine->close();
             m_engine.reset();
@@ -284,6 +341,7 @@ protected:
         if (stage && isRendering()) startRender();
     }
     void closing() override {
+        dropSnapshot();
         m_selectionTimer.stop();
         m_selectionConnection = {};
         m_selectionStageConnection = {};
@@ -420,6 +478,13 @@ private:
     void sendLut() {
         m_window->setLut(usdcc::usd::ColorManagement::instance().bakeLut(kRtxLutSize, colorView()));
     }
+    // A snapshot being made is no longer wanted.
+    void dropSnapshot() {
+        m_snapshots.drop();
+        m_snapshotting = false;
+        m_pendingTransforms.clear();
+        m_pendingValues.clear();
+    }
     void fail(const QString& error) {
         m_dirty = true;
         if (m_engine) m_engine->setActive(false);
@@ -476,6 +541,11 @@ private:
     bool m_tonemap = false;  // RTX Tonemap: LdrColor instead of HdrColor
     qulonglong m_frameSerial = 0;
     std::unique_ptr<Engine> m_engine;
+    // The snapshot being made on a worker (reload()), and what was edited meanwhile.
+    usdcc::core::Latest m_snapshots;
+    bool m_snapshotting = false;
+    std::map<QString, std::array<double, 16>> m_pendingTransforms;
+    AttributeEdits m_pendingValues;
     NavigationCamera m_navigation;
     NavigationInput* m_input{};
     QStringList m_selection;

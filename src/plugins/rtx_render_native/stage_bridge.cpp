@@ -16,9 +16,15 @@
 #include <pxr/usd/usd/primRange.h>
 #include <pxr/usd/usdGeom/gprim.h>
 #include <pxr/usd/usdGeom/pointInstancer.h>
+#include <pxr/usd/usdLux/lightAPI.h>
+#include <pxr/base/gf/vec2d.h>
+#include <pxr/base/gf/vec2f.h>
+#include <pxr/base/gf/vec4d.h>
 
 #include <QDir>
+#include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <numbers>
 #include <stdexcept>
 #include <set>
@@ -193,34 +199,64 @@ PXR_NS::UsdGeomCamera definePrivateCamera(const PXR_NS::UsdStageRefPtr& stage, c
     return privateCamera;
 }
 
-std::shared_ptr<Snapshot> makeSnapshot(const usdcc::usd::StageRefPtr& source, const usdcc::usd::RenderCamera& camera,
-                                       QSize size, Mode mode, LightMatch light, bool rtxTonemap, double time) {
+SnapshotSource takeSnapshotSource(const usdcc::usd::StageRefPtr& source, const usdcc::usd::RenderCamera& camera,
+                                  QSize size, Mode mode, LightMatch light, bool rtxTonemap, double time) {
     using namespace PXR_NS;
     if (!source) throw std::runtime_error("No stage to render");
-    auto result = std::make_shared<Snapshot>();
-    result->folder = std::make_shared<QTemporaryDir>(QDir::tempPath() + "/usdcc-rtx-native-XXXXXX");
-    if (!result->folder->isValid()) throw std::runtime_error("Could not create RTX snapshot folder");
+    SnapshotSource result;
     // Flatten includes session/unsaved opinions and resolves authored asset paths
     // under the stage's resolver context before moving to the temporary folder.
     ArResolverContextBinder context(source->usdStage()->GetPathResolverContext());
-    auto layer = source->usdStage()->Flatten();
-    layer->SetStartTimeCode(time);
-    layer->SetEndTimeCode(time);
+    result.layer = source->usdStage()->Flatten();
+    if (!result.layer) throw std::runtime_error("Could not flatten stage for RTX");
+    result.layer->SetStartTimeCode(time);
+    result.layer->SetEndTimeCode(time);
+    for (const UsdPrim& root : source->usdStage()->GetPseudoRoot().GetAllChildren()) result.roots.push_back(root.GetPath());
+    result.camera = camera;
+    result.size = size;
+    result.mode = mode;
+    result.light = light;
+    result.rtxTonemap = rtxTonemap;
+    return result;
+}
+
+std::shared_ptr<Snapshot> finishSnapshot(SnapshotSource source) {
+    using namespace PXR_NS;
+    const SdfLayerRefPtr layer = std::move(source.layer);
+    if (!layer) throw std::runtime_error("No stage to render");
+    auto result = std::make_shared<Snapshot>();
+    result->folder = std::make_shared<QTemporaryDir>(QDir::tempPath() + "/usdcc-rtx-native-XXXXXX");
+    if (!result->folder->isValid()) throw std::runtime_error("Could not create RTX snapshot folder");
     // Light matching lifts everything by 1/k, and ovrtx's emission has that already.
-    if (light.on) result->emission = scaleEmission(layer, kRtxDefaultExposure);
+    if (source.light.on) result->emission = scaleEmission(layer, kRtxDefaultExposure);
     // ovrtx has no setting for MDL search folders: the modules usdcc's have are named by file.
     result->missingMdl = usdcc::usd::anchorMdlModules(layer).missing;
     auto stage = UsdStage::Open(layer);
     if (!stage) throw std::runtime_error("Could not flatten stage for RTX");
+    // What can be highlighted: the stage's geometry, instance proxies included. Found in the
+    // flattened stage (the same paths), under the stage's own roots only.
+    const std::set<SdfPath> roots(source.roots.begin(), source.roots.end());
+    UsdPrimRange range(stage->GetPseudoRoot(), UsdTraverseInstanceProxies());
+    for (auto prim = range.begin(); prim != range.end(); ++prim) {
+        if (prim->GetPath().IsRootPrimPath() && !roots.contains(prim->GetPath())) {
+            prim.PruneChildren();
+            continue;
+        }
+        if (prim->IsA<UsdGeomGprim>() || prim->IsA<UsdGeomPointInstancer>())
+            result->geometry.insert(QString::fromStdString(prim->GetPath().GetString()));
+    }
+    result->geometryKnown = true;
     SdfPath root("/__usdccRtxNative");
     for (int i = 1; stage->GetPrimAtPath(root); ++i) root = SdfPath("/__usdccRtxNative_" + std::to_string(i));
     UsdGeomScope::Define(stage, root);
-    auto privateCamera = definePrivateCamera(stage, root.AppendChild(TfToken("Camera")), camera, light);
+    const usdcc::usd::RenderCamera& camera = source.camera;
+    auto privateCamera = definePrivateCamera(stage, root.AppendChild(TfToken("Camera")), camera, source.light);
     const Camera view = cameraValues(camera);
     auto product = stage->DefinePrim(root.AppendChild(TfToken("Product")), TfToken("RenderProduct"));
     product.CreateAttribute(TfToken("resolution"), SdfValueTypeNames->Int2, false)
-        .Set(GfVec2i(size.width(), size.height()));
+        .Set(GfVec2i(source.size.width(), source.size.height()));
     product.CreateRelationship(TfToken("camera"), false).SetTargets({privateCamera.GetPath()});
+    const Mode mode = source.mode;
     const char* token = mode == Mode::PathTracing ? "PathTracing"
                         : mode == Mode::Minimal   ? "MinimalRendering"
                                                   : "RealTimePathTracing";
@@ -228,7 +264,7 @@ std::shared_ptr<Snapshot> makeSnapshot(const usdcc::usd::StageRefPtr& source, co
     if (mode == Mode::PathTracing)
         product.CreateAttribute(TfToken("omni:rtx:pt:samplesPerPixel"), SdfValueTypeNames->UInt, false).Set(1u);
     // HdrColor: linear, for usdcc's view transform. LdrColor: ovrtx's own tonemap.
-    result->colorVar = rtxTonemap ? QStringLiteral("LdrColor") : QStringLiteral("HdrColor");
+    result->colorVar = source.rtxTonemap ? QStringLiteral("LdrColor") : QStringLiteral("HdrColor");
     const std::string varName = result->colorVar.toStdString();
     auto var = stage->DefinePrim(product.GetPath().AppendChild(TfToken(varName)), TfToken("RenderVar"));
     var.CreateAttribute(TfToken("sourceName"), SdfValueTypeNames->String, false).Set(varName);
@@ -237,14 +273,16 @@ std::shared_ptr<Snapshot> makeSnapshot(const usdcc::usd::StageRefPtr& source, co
     result->camera = QString::fromStdString(privateCamera.GetPath().GetString());
     result->file = result->folder->filePath("scene.usdc");
     result->view = view;
-    result->size = size;
+    result->size = source.size;
     result->mode = mode;
-    result->light = light;
-    const auto geometry = selectionGeometry(source, {SdfPath::AbsoluteRootPath()});
-    result->geometry = std::set<QString>(geometry.begin(), geometry.end());
-    result->geometryKnown = true;
+    result->light = source.light;
     if (!layer->Export(result->file.toStdString())) throw std::runtime_error("Could not export RTX snapshot");
     return result;
+}
+
+std::shared_ptr<Snapshot> makeSnapshot(const usdcc::usd::StageRefPtr& source, const usdcc::usd::RenderCamera& camera,
+                                       QSize size, Mode mode, LightMatch light, bool rtxTonemap, double time) {
+    return finishSnapshot(takeSnapshotSource(source, camera, size, mode, light, rtxTonemap, time));
 }
 QString mdlUserPathFor(const std::vector<std::string>& folders, const QString& current) {
     // One folder written two ways (/a/mdl and \a\mdl; on Windows "C:" and "c:") is listed once.
@@ -278,6 +316,69 @@ std::optional<std::map<QString, std::array<double, 16>>> transformEdits(const us
         if (!prim.GetLocalTransformation(&matrix, &reset, UsdTimeCode(time))) return std::nullopt;
         auto& values = result[QString::fromStdString(path.GetPrimPath().GetString())];
         std::copy(matrix.GetArray(), matrix.GetArray() + 16, values.begin());
+    }
+    return result;
+}
+
+namespace {
+template <class T>
+AttributeValue numbers(const T* values, int count, AttributeValue::Kind kind, bool vector) {
+    AttributeValue result;
+    result.kind = kind;
+    result.bits = int(sizeof(T) * 8);
+    result.shape = vector ? std::vector<int64_t>{1, count} : std::vector<int64_t>{1};
+    result.bytes.resize(sizeof(T) * size_t(count));
+    std::memcpy(result.bytes.data(), values, result.bytes.size());
+    return result;
+}
+// The value as the renderer's stage takes it; nothing for a type it isn't written as.
+std::optional<AttributeValue> attributeValue(const PXR_NS::VtValue& value) {
+    using namespace PXR_NS;
+    using Kind = AttributeValue::Kind;
+    if (value.IsHolding<float>()) return numbers(&value.UncheckedGet<float>(), 1, Kind::Float, false);
+    if (value.IsHolding<double>()) return numbers(&value.UncheckedGet<double>(), 1, Kind::Float, false);
+    if (value.IsHolding<int>()) return numbers(&value.UncheckedGet<int>(), 1, Kind::Int, false);
+    if (value.IsHolding<unsigned int>()) return numbers(&value.UncheckedGet<unsigned int>(), 1, Kind::UInt, false);
+    if (value.IsHolding<GfVec2f>()) return numbers(value.UncheckedGet<GfVec2f>().data(), 2, Kind::Float, true);
+    if (value.IsHolding<GfVec3f>()) return numbers(value.UncheckedGet<GfVec3f>().data(), 3, Kind::Float, true);
+    if (value.IsHolding<GfVec4f>()) return numbers(value.UncheckedGet<GfVec4f>().data(), 4, Kind::Float, true);
+    if (value.IsHolding<GfVec2d>()) return numbers(value.UncheckedGet<GfVec2d>().data(), 2, Kind::Float, true);
+    if (value.IsHolding<GfVec3d>()) return numbers(value.UncheckedGet<GfVec3d>().data(), 3, Kind::Float, true);
+    if (value.IsHolding<GfVec4d>()) return numbers(value.UncheckedGet<GfVec4d>().data(), 4, Kind::Float, true);
+    return std::nullopt;
+}
+}  // namespace
+
+std::optional<LiveEdits> liveEdits(const usdcc::usd::StageRefPtr& source, const usdcc::usd::StageChanges& changes,
+                                   double time) {
+    using namespace PXR_NS;
+    if (!source || !changes.resyncedPaths.empty()) return std::nullopt;
+    LiveEdits result;
+    usdcc::usd::StageChanges transforms;
+    for (const SdfPath& path : changes.changedInfoOnlyPaths) {
+        if (path.IsPropertyPath() && (path.GetName().starts_with("xformOp:") || path.GetName() == "xformOpOrder")) {
+            transforms.changedInfoOnlyPaths.push_back(path);
+            continue;
+        }
+        // A light's input whose value alone changed.
+        if (!path.IsPropertyPath() || !path.GetName().starts_with("inputs:")) return std::nullopt;
+        if (std::find(changes.changedValueOnlyPaths.begin(), changes.changedValueOnlyPaths.end(), path) ==
+            changes.changedValueOnlyPaths.end())
+            return std::nullopt;
+        const UsdPrim prim = source->usdStage()->GetPrimAtPath(path.GetPrimPath());
+        if (!prim || !prim.HasAPI<UsdLuxLightAPI>()) return std::nullopt;
+        const UsdAttribute attribute = prim.GetAttribute(path.GetNameToken());
+        VtValue value;
+        if (!attribute || !attribute.Get(&value, UsdTimeCode(time))) return std::nullopt;
+        std::optional<AttributeValue> written = attributeValue(value);
+        if (!written) return std::nullopt;
+        result.values[{QString::fromStdString(path.GetPrimPath().GetString()), QString::fromStdString(path.GetName())}] =
+            std::move(*written);
+    }
+    if (!transforms.changedInfoOnlyPaths.empty()) {
+        auto matrices = transformEdits(source, transforms, time);
+        if (!matrices) return std::nullopt;
+        result.transforms = std::move(*matrices);
     }
     return result;
 }

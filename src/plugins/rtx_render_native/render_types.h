@@ -20,6 +20,7 @@ struct Camera {
     float horizontal = 10, vertical = 10;
     float nearClip = .1f, farClip = 10000;
     bool orthographic = false;
+    bool operator==(const Camera&) const = default;
 };
 // Match Storm light intensities (docs/RTX_LIGHT_INTENSITY.md §4). On, the private camera
 // gets unit exposure with `multiplier` as its responsivity; off, it gets none and ovrtx
@@ -36,6 +37,18 @@ struct EmissionScaling {
     std::vector<PXR_NS::SdfPath> scaled;
     std::vector<PXR_NS::SdfPath> skipped;
 };
+// An attribute's value as the renderer is given it, without a new snapshot (Engine::update()):
+// a number, or a vector of them, in the order and size the attribute has.
+struct AttributeValue {
+    enum class Kind { Float, Int, UInt };
+    Kind kind = Kind::Float;
+    int bits = 32;
+    std::vector<int64_t> shape;  // {1} for one number, {1, n} for a vector of n
+    std::vector<unsigned char> bytes;
+    bool operator==(const AttributeValue&) const = default;
+};
+// By prim path, then attribute name.
+using AttributeEdits = std::map<std::pair<QString, QString>, AttributeValue>;
 struct Snapshot {
     QString file, product, camera;
     std::shared_ptr<QTemporaryDir> folder;
@@ -65,6 +78,7 @@ struct Request {
     Mode mode = Mode::RealTime;
     int budget = 128;
     std::map<QString, std::array<double, 16>> transforms;
+    AttributeEdits values;
 };
 // Each client has one desired state. Replacing it coalesces camera, resize and
 // edit work; generations prevent old scene writes and results crossing reloads.
@@ -80,6 +94,7 @@ struct Schedule {
         desired.mode = desired.snapshot->mode;
         desired.budget = budget;
         desired.transforms.clear();
+        desired.values.clear();
     }
     bool accepts(uint64_t generation, uint64_t revision) const {
         return !closed && active && visible && desired.generation == generation && desired.revision == revision;
