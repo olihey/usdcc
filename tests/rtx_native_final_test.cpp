@@ -67,7 +67,7 @@ public:
         m->budget = budget;
         return 1;
     }
-    void update(Camera, QSize, const std::map<QString, std::array<double, 16>>&) override {}
+    void update(Camera, QSize, const std::map<QString, std::array<double, 16>>&, const AttributeEdits&) override {}
     void setSelection(QStringList) override {}
     void setActive(bool on) override { m->active = on; }
     void setVisible(bool on) override { m->visible = on; }
@@ -212,7 +212,7 @@ USDCC_TEST(rtx_native_final_scene) {
                     m->budget = budget;
                     return 1;
                 }
-                void update(Camera, QSize, const std::map<QString, std::array<double, 16>>&) override {}
+                void update(Camera, QSize, const std::map<QString, std::array<double, 16>>&, const AttributeEdits&) override {}
                 void setSelection(QStringList) override {}
                 void setActive(bool) override {}
                 void setVisible(bool) override {}

@@ -7,11 +7,18 @@
 #include <pxr/usd/usdShade/shader.h>
 #include <pxr/usd/usdGeom/camera.h>
 #include <pxr/usd/usdGeom/cube.h>
+#include <pxr/usd/usdGeom/mesh.h>
 #include <pxr/usd/usdGeom/sphere.h>
+#include <pxr/usd/usdLux/sphereLight.h>
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QTemporaryDir>
+
+#include <cstdio>
+#include <cstring>
+#include <thread>
 
 #include "stage_bridge.h"
 #include "usdcc/usd/mdl_catalog.h"
@@ -295,4 +302,124 @@ USDCC_TEST(rtx_native_mdl_user_path) {
     CHECK(native == QDir::toNativeSeparators("/a/mdl"), "one folder however its separators are written: %s",
           qPrintable(native));
     CHECK(mdlUserPathFor({}, QString()).isEmpty(), "nothing for nothing");
+}
+
+// The snapshot is flattened where the stage is edited, and finished (emission, MDL, the
+// private prims, the file) on another thread, which the stage's edits meanwhile don't reach.
+// Its geometry is the stage's, instance proxies included, and not the prototypes Flatten adds.
+USDCC_TEST(rtx_native_snapshot_finishes_on_another_thread) {
+    using namespace PXR_NS;
+    using namespace usdcc::rtx;
+    auto source = UsdStage::CreateInMemory();
+    UsdGeomCube::Define(source, SdfPath("/Proto/Box"));
+    source->GetPrimAtPath(SdfPath("/Proto")).SetSpecifier(SdfSpecifierClass);
+    for (const char* name : {"/World/A", "/World/B"}) {
+        UsdPrim instance = source->DefinePrim(SdfPath(name));
+        instance.GetReferences().AddInternalReference(SdfPath("/Proto"));
+        instance.SetInstanceable(true);
+    }
+    UsdGeomSphere::Define(source, SdfPath("/World/Ball"));
+    auto wrapped = std::make_shared<usdcc::usd::Stage>(source);
+    const QStringList expected = selectionGeometry(wrapped, {SdfPath::AbsoluteRootPath()});
+    SnapshotSource taken = takeSnapshotSource(wrapped, usdcc::usd::RenderCamera(), QSize(64, 32), Mode::RealTime);
+    std::shared_ptr<Snapshot> snapshot;
+    std::string error;
+    std::thread worker([&] {
+        try {
+            snapshot = finishSnapshot(std::move(taken));
+        } catch (const std::exception& failure) {
+            error = failure.what();
+        }
+    });
+    // Edits while it is being finished: on the stage, not in the snapshot.
+    for (int i = 0; i < 50; ++i) UsdGeomCube::Define(source, SdfPath("/Later/Cube" + std::to_string(i)));
+    worker.join();
+    CHECK(snapshot && error.empty(), "the snapshot wasn't made: %s", error.c_str());
+    if (!snapshot) return;
+    const QStringList geometry(snapshot->geometry.begin(), snapshot->geometry.end());
+    CHECK(snapshot->geometryKnown && geometry == expected, "the geometry is the stage's: %s, not %s",
+          qPrintable(geometry.join(" ")), qPrintable(expected.join(" ")));
+    CHECK(geometry.contains("/World/A/Box") && geometry.contains("/World/B/Box") && geometry.contains("/World/Ball"),
+          "instance proxies included: %s", qPrintable(geometry.join(" ")));
+    auto exported = UsdStage::Open(snapshot->file.toStdString());
+    CHECK(exported && exported->GetPrimAtPath(SdfPath("/World/Ball")) && !exported->GetPrimAtPath(SdfPath("/Later")),
+          "the file has the stage as it was when it was taken");
+    CHECK(exported && exported->GetPrimAtPath(SdfPath(snapshot->camera.toStdString())) &&
+              exported->GetPrimAtPath(SdfPath(snapshot->product.toStdString())),
+          "and the private camera and product");
+}
+
+// What a reload costs the UI thread: the flatten, now. The rest (writing the file ovrtx
+// loads) used to be on it too. Printed, not checked: the numbers depend on the machine.
+USDCC_TEST(rtx_native_snapshot_ui_thread_share) {
+    using namespace PXR_NS;
+    using namespace usdcc::rtx;
+    auto source = UsdStage::CreateInMemory();
+    VtArray<GfVec3f> points(20000);
+    for (size_t i = 0; i < points.size(); ++i) points[i] = GfVec3f(float(i % 63), float(i) / 63.0f, float(i % 7));
+    VtArray<int> counts(5000, 4), indices(20000);
+    for (size_t i = 0; i < indices.size(); ++i) indices[i] = int(i);
+    for (int i = 0; i < 1000; ++i) {
+        auto mesh = UsdGeomMesh::Define(source, SdfPath("/World/Mesh" + std::to_string(i)));
+        mesh.CreatePointsAttr().Set(points);
+        mesh.CreateFaceVertexCountsAttr().Set(counts);
+        mesh.CreateFaceVertexIndicesAttr().Set(indices);
+        mesh.AddTranslateOp().Set(GfVec3d(i, 0, 0));
+    }
+    auto wrapped = std::make_shared<usdcc::usd::Stage>(source);
+    QElapsedTimer clock;
+    clock.start();
+    SnapshotSource taken = takeSnapshotSource(wrapped, usdcc::usd::RenderCamera(), QSize(64, 32), Mode::RealTime);
+    const qint64 flatten = clock.restart();
+    const auto snapshot = finishSnapshot(std::move(taken));
+    const qint64 finish = clock.elapsed();
+    std::printf("  1000 meshes of 20000 points: %lld ms on the UI thread (flatten), %lld ms on the worker (was all on the UI thread)\n",
+                qlonglong(flatten), qlonglong(finish));
+    CHECK(snapshot && QFile::exists(snapshot->file) && snapshot->geometry.size() == 1000, "the snapshot has the meshes");
+}
+
+// Edits the renderer is given as they are: transforms, and a light's inputs whose value alone
+// changed. Anything else is a new snapshot.
+USDCC_TEST(rtx_native_live_edits) {
+    using namespace PXR_NS;
+    using namespace usdcc::rtx;
+    auto source = UsdStage::CreateInMemory();
+    auto light = UsdLuxSphereLight::Define(source, SdfPath("/Light"));
+    light.CreateIntensityAttr().Set(10.0f);
+    light.CreateColorAttr().Set(GfVec3f(1, 0.5f, 0.25f));
+    auto ball = UsdGeomSphere::Define(source, SdfPath("/Ball"));
+    ball.AddTranslateOp().Set(GfVec3d(1, 2, 3));
+    ball.CreateRadiusAttr().Set(2.0);
+    auto wrapped = std::make_shared<usdcc::usd::Stage>(source);
+
+    usdcc::usd::StageChanges changes;
+    const SdfPath intensity("/Light.inputs:intensity"), color("/Light.inputs:color");
+    changes.changedInfoOnlyPaths = {intensity, color, SdfPath("/Ball.xformOp:translate")};
+    changes.changedValueOnlyPaths = {intensity, color, SdfPath("/Ball.xformOp:translate")};
+    auto edits = liveEdits(wrapped, changes);
+    CHECK(edits && edits->transforms.contains("/Ball") && edits->transforms.at("/Ball")[12] == 1,
+          "a transform is one, as before");
+    const auto value = [&](const char* attribute) -> const AttributeValue* {
+        if (!edits) return nullptr;
+        const auto found = edits->values.find({QStringLiteral("/Light"), QString::fromLatin1(attribute)});
+        return found == edits->values.end() ? nullptr : &found->second;
+    };
+    const AttributeValue* power = value("inputs:intensity");
+    float written = 0;
+    if (power && power->bytes.size() == sizeof(float)) std::memcpy(&written, power->bytes.data(), sizeof(float));
+    CHECK(power && power->kind == AttributeValue::Kind::Float && power->bits == 32 &&
+              power->shape == std::vector<int64_t>{1} && written == 10.0f,
+          "a light's intensity is written as one float");
+    const AttributeValue* tint = value("inputs:color");
+    CHECK(tint && tint->bits == 32 && tint->shape == (std::vector<int64_t>{1, 3}) && tint->bytes.size() == 12,
+          "its color as three");
+
+    changes.changedValueOnlyPaths = {color};  // the intensity's metadata changed, say
+    changes.changedInfoOnlyPaths = {intensity, color};
+    CHECK(!liveEdits(wrapped, changes), "anything but the value needs a new snapshot");
+    changes.changedInfoOnlyPaths = changes.changedValueOnlyPaths = {SdfPath("/Ball.radius")};
+    CHECK(!liveEdits(wrapped, changes), "so does geometry's attribute");
+    changes.changedInfoOnlyPaths = changes.changedValueOnlyPaths = {intensity};
+    changes.resyncedPaths = {SdfPath("/Ball")};
+    CHECK(!liveEdits(wrapped, changes), "and a resync");
 }
