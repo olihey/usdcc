@@ -3,6 +3,7 @@
 #include "system_proxy.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/core/toast.h"
 #include "usdcc/core/version.h"
@@ -526,7 +527,7 @@ int AppPacks::installNow(const QStringList& names, const std::function<void(cons
             if (find(installed, name)) m_options.store->markRemoved(name.toStdString(), false);
             ++*left;
             const QString title = entry->title;
-            report(tr("Installing %1 (%2)...").arg(title, packSizeText(entry->size)));
+            report(tr("Installing %1 (%2)...").arg(title, usdcc::core::byteSizeText(entry->size)));
             enqueue({.request = {*entry, baseUrl(version), version, {}},
                      .quiet = true,
                      .done = [&, left, title](bool ok, const QString& reason) {

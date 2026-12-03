@@ -2,6 +2,7 @@
 
 #include "usdcc/assets/studio_config.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/app_settings.h"
 #include "usdcc/ui/scale_controller.h"
 #include "usdcc/ui/toolbar_height.h"
@@ -206,7 +207,7 @@ std::vector<Theme> fileThemes() {
     QSet<QString> names{QString::fromLatin1(systemThemeName), QString::fromLatin1(defaultThemeName), QString::fromLatin1(lightThemeName)};
     QStringList folders{QStringLiteral(":/usdcc/themes")};
     for (const assets::StudioFolder& folder : assets::studio().themeFolders) {
-        folders << QString::fromStdU16String(folder.folder.u16string());
+        folders << usdcc::core::toQString(folder.folder);
     }
     folders << userThemesFolder();
     for (const QString& folder : std::as_const(folders)) {

@@ -1,4 +1,5 @@
 #include "usdcc/ui/log_model.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/theme.h"
 
 #include <QDateTime>
@@ -23,7 +24,7 @@ int levelBit(LogLevel level) { return 1 << static_cast<int>(level); }
 constexpr int kDefaultLevelMask = (1 << static_cast<int>(LogLevel::Info)) | (1 << static_cast<int>(LogLevel::Warning)) |
                                   (1 << static_cast<int>(LogLevel::Error)) | (1 << static_cast<int>(LogLevel::Fatal));
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 QString formatTime(std::chrono::system_clock::time_point time) {
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(time.time_since_epoch());

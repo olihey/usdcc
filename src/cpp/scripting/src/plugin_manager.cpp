@@ -5,6 +5,7 @@
 #include <pybind11/stl.h>
 #endif
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/utf8_path.h"
 #include "usdcc/scripting/plugin_manager.h"
 
@@ -182,9 +183,9 @@ std::string toUtf8(const std::filesystem::path& path) {
     return std::string(text.begin(), text.end());
 }
 
-std::filesystem::path toPath(const QString& text) { return std::filesystem::path(text.toStdU16String()); }
+using usdcc::core::toPath;
 
-QString toQString(const std::filesystem::path& path) { return QString::fromStdU16String(path.u16string()); }
+using usdcc::core::toQString;
 
 QStringList settingList(const char* key) { return usdcc::ui::appSettings().value(key).toStringList(); }
 
@@ -1067,14 +1068,14 @@ std::string PluginManager::createPlugin(const std::string& name, const std::file
     std::error_code fileError;
     QString folderName = slug;
     QString id = QStringLiteral("user.%1").arg(slug);
-    for (int n = 2; std::filesystem::exists(parent / folderName.toStdU16String(), fileError) || find(id.toStdString()); ++n) {
+    for (int n = 2; std::filesystem::exists(parent / toPath(folderName), fileError) || find(id.toStdString()); ++n) {
         folderName = QStringLiteral("%1_%2").arg(slug).arg(n);
         id = QStringLiteral("user.%1").arg(folderName);
     }
     // "_plugin" keeps it clear of what else Python can import, and a digit from the front.
     const QString module = QStringLiteral("%1_plugin").arg(folderName.at(0).isDigit() ? QStringLiteral("p") + folderName : folderName);
-    const std::filesystem::path folder = parent / folderName.toStdU16String();
-    const std::filesystem::path package = folder / "python" / module.toStdU16String();
+    const std::filesystem::path folder = parent / toPath(folderName);
+    const std::filesystem::path package = folder / "python" / toPath(module);
     std::filesystem::create_directories(package, fileError);
     if (fileError) {
         if (error) *error = "Can't create " + toUtf8(package) + ": " + fileError.message();

@@ -1,6 +1,7 @@
 #include "usdcc/usd/render/render_network.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/peers/channel.h"
 #include "usdcc/peers/room.h"
 #include "usdcc/peers/state.h"
@@ -43,7 +44,7 @@ RenderNetwork* s_instance = nullptr;
 constexpr int kProgressIntervalMs = 250;
 constexpr int kAdvertiseIntervalMs = 500;  // what it renders, its progress
 
-QString q(const std::string& s) { return QString::fromStdString(s); }
+using usdcc::core::qs;
 std::string s(const QString& q) { return q.toStdString(); }
 std::string taskKey(const std::string& job, int index) { return job + "#" + std::to_string(index); }
 QString incomingKey(const PeerId& from, const QString& job) { return from + QLatin1Char('|') + job; }
@@ -67,10 +68,10 @@ QJsonValue valueToJson(const VtValue& value) {
         out["v"] = value.UncheckedGet<double>();
     } else if (value.IsHolding<std::string>()) {
         out["t"] = "string";
-        out["v"] = q(value.UncheckedGet<std::string>());
+        out["v"] = qs(value.UncheckedGet<std::string>());
     } else if (value.IsHolding<TfToken>()) {
         out["t"] = "token";
-        out["v"] = q(value.UncheckedGet<TfToken>().GetString());
+        out["v"] = qs(value.UncheckedGet<TfToken>().GetString());
     } else if (value.IsHolding<GfVec3f>()) {
         const GfVec3f v = value.UncheckedGet<GfVec3f>();
         out["t"] = "color";
@@ -105,25 +106,25 @@ VtValue valueFromJson(const QJsonValue& json) {
 
 QJsonObject taskToJson(const RenderTask& task) {
     QJsonObject json;
-    json["job"] = q(task.jobId);
+    json["job"] = qs(task.jobId);
     json["index"] = task.index;
     json["frame"] = task.frame;
     json["resolution"] = QJsonArray{task.resolution[0], task.resolution[1]};
     json["pixelAspect"] = double(task.pixelAspect);
-    json["camera"] = q(task.camera.GetString());
-    json["settings"] = q(task.renderSettings.GetString());
+    json["camera"] = qs(task.camera.GetString());
+    json["settings"] = qs(task.renderSettings.GetString());
     json["region"] = QJsonArray{task.region.x, task.region.y, task.region.width, task.region.height};
     QJsonArray aovs;
-    for (const RenderAov& aov : task.aovs) aovs.append(QJsonArray{q(aov.name), q(aov.sourceName), q(aov.dataType.GetString())});
+    for (const RenderAov& aov : task.aovs) aovs.append(QJsonArray{qs(aov.name), qs(aov.sourceName), qs(aov.dataType.GetString())});
     json["aovs"] = aovs;
     QJsonObject values;
     for (const auto& [key, value] : task.settings) {
         const QJsonValue v = valueToJson(value);
-        if (!v.isNull()) values[q(key.GetString())] = v;
+        if (!v.isNull()) values[qs(key.GetString())] = v;
     }
     json["values"] = values;
     QJsonArray purposes;
-    for (const TfToken& p : task.includedPurposes) purposes.append(q(p.GetString()));
+    for (const TfToken& p : task.includedPurposes) purposes.append(qs(p.GetString()));
     json["purposes"] = purposes;
     json["timeLimit"] = task.timeLimit;
     if (const QJsonObject display = displayToJson(task.display); !display.isEmpty()) json["display"] = display;
@@ -436,7 +437,7 @@ std::optional<RenderNode::Current> RenderNetwork::currentTask() const {
             current.title = in.title;
             current.scene = in.scene;
             const std::shared_ptr<FinalRenderer> renderer = FinalRenderers::instance().find(in.renderer);
-            current.renderer = renderer ? q(renderer->name()) : q(in.renderer);
+            current.renderer = renderer ? qs(renderer->name()) : qs(in.renderer);
             current.from = in.from.name;
             current.frame = m_nodeRunning->message["frame"].toDouble();
             current.fraction = m_nodeRunning->fraction;
@@ -450,9 +451,9 @@ std::optional<RenderNode::Current> RenderNetwork::currentTask() const {
         if (!dynamic_cast<const LocalWorker*>(running.worker)) continue;
         const JobTask& task = running.job->tasks[static_cast<size_t>(running.task)];
         RenderNode::Current current;
-        current.title = q(running.job->title);
-        current.scene = q(running.job->stageName);
-        current.renderer = q(running.job->rendererName);
+        current.title = qs(running.job->title);
+        current.scene = qs(running.job->stageName);
+        current.renderer = qs(running.job->rendererName);
         current.frame = task.task.frame;
         current.fraction = task.progress > 0 ? task.progress : -1.0;
         current.startedMs = running.startedMs;
@@ -465,10 +466,10 @@ QJsonObject RenderNetwork::advertisement(const RoomLink& link) const {
     QJsonArray renderers;
     for (const auto& renderer : FinalRenderers::instance().all()) {
         if (!renderer->setupProblem().empty()) continue;
-        renderers.append(QJsonObject{{"id", q(renderer->id())}, {"name", q(renderer->name())}, {"tiles", renderer->capabilities().tiles}});
+        renderers.append(QJsonObject{{"id", qs(renderer->id())}, {"name", qs(renderer->name())}, {"tiles", renderer->capabilities().tiles}});
     }
     QJsonArray schemes;
-    for (const std::string& scheme : ArGetRegisteredURISchemes()) schemes.append(q(scheme));
+    for (const std::string& scheme : ArGetRegisteredURISchemes()) schemes.append(qs(scheme));
     const std::optional<RenderNode::Current> current = currentTask();
     QJsonObject value{{"renderers", renderers}, {"node", link.takesJobs}, {"busy", current.has_value()}, {"schemes", schemes}};
     if (current) {
@@ -703,8 +704,8 @@ std::unique_ptr<RenderTaskHandle> RenderNetwork::startRemote(const QString& peer
         out = std::make_unique<Outgoing>();
         out->room = room;
         m_jobStages[job.id] = jobTask.task.stage;
-        QJsonObject offer{{"job", q(job.id)}, {"renderer", q(job.rendererId)}, {"title", q(job.title)},
-                          {"scene", q(job.stageName)}, {"frames", int(job.frames.size())}};
+        QJsonObject offer{{"job", qs(job.id)}, {"renderer", qs(job.rendererId)}, {"title", qs(job.title)},
+                          {"scene", qs(job.stageName)}, {"frames", int(job.frames.size())}};
         if (job.spec.options.delivery == "shared" && job.shared.whyNot.empty()) offer["shared"] = job.shared.toJson();
         l->jobs->send(QStringLiteral("offer"), offer, {}, peer);
     }
@@ -736,7 +737,7 @@ void RenderNetwork::cancelRemote(const std::string& key) {
     m_remote.erase(found);
     task->ended = true;
     if (RoomLink* l = link(task->room); l && l->room && task->sent) {
-        l->jobs->send(QStringLiteral("cancel"), QJsonObject{{"job", q(task->job)}, {"index", task->index}}, {}, task->peer);
+        l->jobs->send(QStringLiteral("cancel"), QJsonObject{{"job", qs(task->job)}, {"index", task->index}}, {}, task->peer);
     }
 }
 
@@ -788,7 +789,7 @@ void RenderNetwork::onAccepted(RoomLink& link, const QString& peer, const QJsonO
     QString& folder = m_bundles[jobId];
     QString error;
     if (folder.isEmpty()) {
-        folder = QDir(m_options.folder).filePath(QStringLiteral("bundles/") + q(jobId) + QLatin1Char('-') +
+        folder = QDir(m_options.folder).filePath(QStringLiteral("bundles/") + qs(jobId) + QLatin1Char('-') +
                                                  QUuid::createUuid().toString(QUuid::Id128).left(8));
         const auto stage = m_jobStages.find(jobId);
         if (stage == m_jobStages.end() || !writeSceneBundle(stage->second, folder, &error)) {
@@ -808,7 +809,7 @@ void RenderNetwork::onAccepted(RoomLink& link, const QString& peer, const QJsonO
         failWaiting(peer, jobId, out.reason, true);
         return;
     }
-    link.jobs->send(QStringLiteral("bundle"), QJsonObject{{"job", q(jobId)}, {"hash", manifest->hash()}}, {}, peer);
+    link.jobs->send(QStringLiteral("bundle"), QJsonObject{{"job", qs(jobId)}, {"hash", manifest->hash()}}, {}, peer);
     Transfer* transfer = Transfer::send(link.room, QString::fromLatin1(kFilesChannel), peer, *manifest, {}, this, &error);
     if (!transfer) {
         out.status = Outgoing::Status::Failed;
@@ -930,7 +931,7 @@ void RenderNetwork::onOffer(RoomLink& link, const Peer& from, const QJsonObject&
     };
     if (!link.takesJobs) return decline(QStringLiteral("it doesn't take jobs in this room"));
     const std::shared_ptr<FinalRenderer> found = FinalRenderers::instance().find(renderer);
-    if (!found || !found->setupProblem().empty()) return decline(QStringLiteral("it hasn't got %1").arg(q(renderer)));
+    if (!found || !found->setupProblem().empty()) return decline(QStringLiteral("it hasn't got %1").arg(qs(renderer)));
     auto incoming = std::make_unique<Incoming>();
     incoming->room = link.room;
     incoming->from = from;
@@ -943,7 +944,7 @@ void RenderNetwork::onOffer(RoomLink& link, const Peer& from, const QJsonObject&
     if (m_options.trusted && m_options.trusted(from)) return answerOffer(link, from, body, true);
     if (!m_options.ask) return decline(QStringLiteral("it renders for trusted peers only"));
     const QString what = QStringLiteral("%1 asks this instance to render %2 with %3 (%4 frame(s)).")
-                             .arg(from.name, body["title"].toString(), q(found->name()))
+                             .arg(from.name, body["title"].toString(), qs(found->name()))
                              .arg(body["frames"].toInt());
     QPointer<Room> room = link.room;
     m_options.ask(from, what, [this, room, from, body](bool take) {
@@ -1063,7 +1064,7 @@ void RenderNetwork::pump() {
             if (RoomLink* l = self->link(incomingIt->second->room)) {
                 l->jobs->send(QStringLiteral("progress"),
                               QJsonObject{{"job", running.message["job"]}, {"index", running.message["index"]},
-                                          {"fraction", fraction}, {"state", q(state)}},
+                                          {"fraction", fraction}, {"state", qs(state)}},
                               {}, incomingIt->second->from.id);
             }
         }, Qt::QueuedConnection);
@@ -1095,13 +1096,13 @@ void RenderNetwork::finishNodeTask(const std::map<std::string, FloatImage>& imag
         const PeerId to = incoming->second->from.id;
         const QJsonValue job = done->message["job"];
         const QJsonValue index = done->message["index"];
-        QString why = q(error);
+        QString why = qs(error);
         if (why.isEmpty()) {
             // The images, as a bundle of their own, back to the submitter.
             const QString folder = QDir(m_options.folder).filePath(QStringLiteral("results/") + QUuid::createUuid().toString(QUuid::Id128));
             QDir().mkpath(folder);
             for (const auto& [name, image] : images) {
-                QFile out(QDir(folder).filePath(q(name) + QStringLiteral(".rawz")));
+                QFile out(QDir(folder).filePath(qs(name) + QStringLiteral(".rawz")));
                 if (!out.open(QIODevice::WriteOnly) || out.write(packImage(image)) < 0) why = QStringLiteral("couldn't write the images");
             }
             QString listError;

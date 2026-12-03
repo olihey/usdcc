@@ -1,4 +1,5 @@
 #include "usdcc/usd/shade_actions.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/utf8_path.h"
 #include "usdcc/usd/mdl_catalog.h"
 
@@ -44,7 +45,7 @@ PXR_NAMESPACE_USING_DIRECTIVE
 namespace usdcc::usd::shade_actions {
 
 namespace {
-QString tr(const char* text) { return QCoreApplication::translate("shade_actions", text); }
+USDCC_DECLARE_TR_FUNCTION("shade_actions")
 
 std::string uniqueChildName(const UsdStageRefPtr& stage, const SdfPath& parent, const std::string& wanted) {
     const std::string base = TfMakeValidIdentifier(wanted.empty() ? std::string("Node") : wanted);

@@ -1,6 +1,7 @@
 #include "usdcc/ui/settings.h"
 
 #include "usdcc/core/install_paths.h"
+#include "usdcc/core/qt_text.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -42,15 +43,15 @@ QString userCacheFolder() {
 namespace {
 
 std::filesystem::path programFolder() {
-    return std::filesystem::path(QCoreApplication::applicationDirPath().toStdU16String());
+    return usdcc::core::toPath(QCoreApplication::applicationDirPath());
 }
 
-QString toQString(const std::filesystem::path& path) { return QDir::cleanPath(QString::fromStdU16String(path.u16string())); }
+using usdcc::core::toQString;
 
 }  // namespace
 
-QString installFolder() { return toQString(usdcc::core::installRoot(programFolder())); }
+QString installFolder() { return QDir::cleanPath(toQString(usdcc::core::installRoot(programFolder()))); }
 
-QString programDataFolder() { return toQString(usdcc::core::programDataDir(programFolder())); }
+QString programDataFolder() { return QDir::cleanPath(toQString(usdcc::core::programDataDir(programFolder()))); }
 
 }  // namespace usdcc::ui

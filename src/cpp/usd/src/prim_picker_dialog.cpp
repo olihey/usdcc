@@ -1,5 +1,6 @@
 #include "usdcc/usd/prim_picker_dialog.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/usd/prim_icons.h"
 
@@ -26,7 +27,7 @@ namespace usdcc::usd {
 namespace {
 constexpr int kPathRole = Qt::UserRole;
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 }  // namespace
 
 PrimPickerDialog::PrimPickerDialog(const PXR_NS::UsdStageRefPtr& stage, const PXR_NS::SdfPath& current,

@@ -5,6 +5,7 @@
 #include "test_harness.h"
 
 #include "usdcc/scripting/app_module.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/scripting/plugin_manager.h"
 #include "usdcc/scripting/python_runtime.h"
 #include "usdcc/scripting/validation_rule_files.h"
@@ -312,7 +313,7 @@ USDCC_TEST(validation_python_replace) {
 
 USDCC_TEST(validation_python_files) {
     QTemporaryDir dir;
-    const std::filesystem::path folder = std::filesystem::path(dir.path().toStdU16String()) / "rules";
+    const std::filesystem::path folder = usdcc::core::toPath(dir.path()) / "rules";
     usdcc::scripting::ValidationRuleFiles files(pythonTestApp().python, {folder});
     files.sync();
     CHECK(std::filesystem::is_directory(folder), "the folder is made");
@@ -465,7 +466,7 @@ def bad(prim, report): report.warn(prim, "x", fix="nope")
 
 USDCC_TEST(validation_python_run) {
     QTemporaryDir dir;
-    const std::filesystem::path profile = std::filesystem::path(dir.path().toStdU16String()) / "p.json";
+    const std::filesystem::path profile = usdcc::core::toPath(dir.path()) / "p.json";
     write(profile, R"({"name": "P", "rules": {"*": {"enabled": false}}, "templates": [{"id": "n", "template": "name_pattern", "pattern": "geo_.*", "types": ["Mesh"], "severity": "error"}]})");
     CHECK(python("import usdcc.validation as v\nfrom pxr import Usd, UsdGeom, UsdUtils\n"
                  "s = Usd.Stage.CreateInMemory(); UsdGeom.Mesh.Define(s, '/geo_a'); UsdGeom.Mesh.Define(s, '/b'); UsdGeom.Mesh.Define(s, '/b/c')\n"
@@ -533,7 +534,7 @@ USDCC_TEST(validation_python_copied) {
 
 USDCC_TEST(validation_python_plugin) {
     QTemporaryDir dir;
-    const std::filesystem::path root(dir.path().toStdU16String());
+    const std::filesystem::path root = usdcc::core::toPath(dir.path());
     write(root / "plugins/valplug/usdcc-plugin.json",
           R"({"id": "test.valplug", "name": "Val", "version": "1.0", "api": 1, "python": {"module": "valplug_module"}})");
     const auto source = root / "plugins/valplug/python/valplug_module/__init__.py";

@@ -1,5 +1,6 @@
 #include "usdcc/scripting/python_settings.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/settings.h"
 #if USDCC_FEATURE_EDITOR_LINK
 #include "usdcc/scripting/editor_link.h"
@@ -106,7 +107,7 @@ void definePythonSettings() {
 std::filesystem::path packagesFolderSetting() {
     const std::string value = Settings::instance().get<std::string>(kPackagesFolderKey);
     const QString folder = value.empty() ? defaultPackagesFolder() : QString::fromStdString(value);
-    return std::filesystem::path(folder.toStdU16String());
+    return usdcc::core::toPath(folder);
 }
 
 std::vector<std::filesystem::path> extraPackageFoldersSetting() {
@@ -114,7 +115,7 @@ std::vector<std::filesystem::path> extraPackageFoldersSetting() {
     const QString value = QString::fromStdString(Settings::instance().get<std::string>(kExtraPackageFoldersKey));
     for (const QString& folder : value.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
         const QString trimmed = folder.trimmed();
-        if (!trimmed.isEmpty()) folders.emplace_back(trimmed.toStdU16String());
+        if (!trimmed.isEmpty()) folders.push_back(usdcc::core::toPath(trimmed));
     }
     return folders;
 }

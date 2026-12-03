@@ -1,6 +1,7 @@
 #include "usdcc/scripting/editor_setup.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/version.h"
 #include "usdcc/scripting/plugin_manager.h"
 #include "usdcc/scripting/python_runtime.h"
@@ -25,7 +26,7 @@
 namespace usdcc::scripting::editor_setup {
 
 namespace {
-QString qs(const std::filesystem::path& path) { return QString::fromStdU16String(path.generic_u16string()); }
+using usdcc::core::toQString;
 
 QString typesFolder() { return usdcc::ui::userDataFolder() + QStringLiteral("/types"); }
 
@@ -94,7 +95,7 @@ bool updateTypes(const PythonRuntime& python, QString* error) {
     }
     ok = mirror(deployedStubs(), target, {QStringLiteral("*.pyi")}, &kept);
     for (const std::filesystem::path& path : python.settings().paths) {
-        const QString package = qs(path / "usdcc");
+        const QString package = toQString(path / "usdcc");
         if (QFileInfo::exists(package + QStringLiteral("/__init__.py"))) {
             ok = mirror(package, target + QStringLiteral("/usdcc"), {QStringLiteral("*.py")}, &kept) && ok;
             break;
@@ -124,16 +125,16 @@ QStringList paths(const PythonRuntime& python, const PluginManager& plugins) {
     } else {
         // The stubs first: an editor takes a module from the first folder that has it.
         if (!buildStubs().isEmpty()) list << buildStubs();
-        for (const auto& path : python.settings().paths) list << qs(path);
+        for (const auto& path : python.settings().paths) list << toQString(path);
     }
-    for (const auto& path : plugins.packageFoldersInUse()) list << qs(path);
-    list << qs(userScriptsFolder());
+    for (const auto& path : plugins.packageFoldersInUse()) list << toQString(path);
+    list << toQString(userScriptsFolder());
     list.removeDuplicates();
     return list;
 }
 
 QString interpreter(const PythonRuntime& python) {
-    return python.settings().bundled || !python.isAvailable() ? QString() : qs(python.executable());
+    return python.settings().bundled || !python.isAvailable() ? QString() : toQString(python.executable());
 }
 
 bool setUpFolder(const QString& folder, const QStringList& paths, const QString& interpreter, int debugPort, QString* error) {

@@ -1,4 +1,5 @@
 #include "usdcc/usd/properties/schema_pills.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/theme.h"
 
 #include "usdcc/ui/flow_layout.h"
@@ -20,7 +21,7 @@ namespace usdcc::usd::properties {
 namespace {
 constexpr int kMaxToolTipProperties = 12;
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 QString pillToolTip(const AppliedSchema& schema) {
     QString tip = QStringLiteral("<b>%1</b>").arg(qs(schema.name).toHtmlEscaped());

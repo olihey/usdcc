@@ -1,4 +1,5 @@
 #include "usdcc/ui/peers_side_panel.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/theme.h"
 
 #include "usdcc/peers/room.h"
@@ -66,26 +67,16 @@ constexpr int kThumbnailWidth = 240;
 constexpr int kThumbnailHeight = 180;
 constexpr int kMaxPreviewSide = 8192;  // a shared preview larger than this isn't decoded
 
-QString sizeText(qint64 bytes) {
-    if (bytes >= qint64(1024) * 1024 * 1024) {
-        return QObject::tr("%1 GB").arg(bytes / (1024.0 * 1024.0 * 1024.0), 0, 'f', 1);
-    }
-    if (bytes >= 1024 * 1024) {
-        return QObject::tr("%1 MB").arg(bytes / (1024.0 * 1024.0), 0, 'f', 1);
-    }
-    return QObject::tr("%1 KB").arg(std::max<qint64>(1, bytes / 1024));
-}
-
 // A shared image under its chat line: the preview, and the original with what can be done
 // with it. Every link names a bundle hash; nothing a member sent goes in unescaped.
 QString imageHtml(const PeersController* controller, const PeersController::ChatImage& image, bool mine) {
     using State = PeersController::ImageFile::State;
     QString html;
     const QString what = image.original.isEmpty()
-                             ? QObject::tr("a preview, %1").arg(sizeText(image.previewBytes))
+                             ? QObject::tr("a preview, %1").arg(usdcc::core::byteSizeText(image.previewBytes))
                              : QObject::tr("a preview, %1, and %2, %3")
-                                   .arg(sizeText(image.previewBytes), image.originalName.toHtmlEscaped(),
-                                        sizeText(image.originalBytes));
+                                   .arg(usdcc::core::byteSizeText(image.previewBytes), image.originalName.toHtmlEscaped(),
+                                        usdcc::core::byteSizeText(image.originalBytes));
     if (!mine) {
         // Nothing comes before the receiver says so.
         if (!PeersController::acceptsImages()) {
@@ -133,7 +124,7 @@ QString imageHtml(const PeersController* controller, const PeersController::Chat
     if (!image.original.isEmpty()) {
         const PeersController::ImageFile original = controller->imageFile(image.original);
         const QString name = image.originalName.toHtmlEscaped();
-        const QString size = sizeText(image.originalBytes);
+        const QString size = usdcc::core::byteSizeText(image.originalBytes);
         html += QStringLiteral("<br>");
         switch (original.state) {
         case State::Done:

@@ -1,6 +1,7 @@
 #include "usdcc/usd/share/stage_files.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/peers/transfer.h"
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/render/render_bundle.h"
@@ -34,7 +35,7 @@ namespace usdcc::usd::share {
 
 namespace {
 
-QString qs(const std::string& s) { return QString::fromStdString(s); }
+using usdcc::core::qs;
 
 QString kindName(StageFile::Kind kind) {
     switch (kind) {
@@ -513,8 +514,8 @@ QStringList prepareCopy(const StageFileList& list, const QString& copyFolder, co
             QDir().mkpath(QFileInfo(target).path());
             QFile::remove(target);
             std::error_code failed;
-            std::filesystem::create_hard_link(std::filesystem::path(mine.toStdU16String()),
-                                              std::filesystem::path(target.toStdU16String()), failed);
+            std::filesystem::create_hard_link(usdcc::core::toPath(mine),
+                                              usdcc::core::toPath(target), failed);
             if (!failed || QFile::copy(mine, target)) {
                 index.record(file.rel, file.sha256);
                 continue;
@@ -548,7 +549,7 @@ qint64 sizeOfFolder(const QString& folder) {
         it.next();
         const QFileInfo info = it.fileInfo();
         std::error_code failed;
-        const auto links = std::filesystem::hard_link_count(std::filesystem::path(info.absoluteFilePath().toStdU16String()), failed);
+        const auto links = std::filesystem::hard_link_count(usdcc::core::toPath(info.absoluteFilePath()), failed);
         if (failed || links <= 1) bytes += info.size();
     }
     return bytes;

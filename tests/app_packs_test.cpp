@@ -8,6 +8,7 @@
 #include "app_packs.h"
 
 #include "usdcc/scripting/pack_store.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/scripting/python_runtime.h"
 
 #include <QCoreApplication>
@@ -48,7 +49,7 @@ struct Releases {
         std::filesystem::remove_all(top, error);
         std::filesystem::create_directories(top / "feed");
         QStandardPaths::setTestModeEnabled(true);
-        qputenv("USDCC_PACKS_URL", QString::fromStdU16String((top / "feed").u16string()).toUtf8());
+        qputenv("USDCC_PACKS_URL", usdcc::core::toQString(top / "feed").toUtf8());
     }
     ~Releases() {
         qunsetenv("USDCC_PACKS_URL");
@@ -75,21 +76,21 @@ struct Releases {
             pythonTestApp().python.runString("import zipfile\nwith zipfile.ZipFile(r'" + pythonPath(file) + "', 'w') as z:\n"
                                              "    z.writestr('" + name + "/usdcc-plugin.json', '{}')\n"
                                              "    z.writestr('" + name + "/data.txt', '" + content + "')\n");
-            QFile packed(QString::fromStdU16String(file.u16string()));
+            QFile packed(usdcc::core::toQString(file));
             CHECK(packed.open(QIODevice::ReadOnly), "the test's file opens");
             const QByteArray bytes = packed.readAll();
             entries.append(QJsonObject{{"name", QString::fromStdString(name)},
                                        {"title", QString::fromStdString("The " + name)},
                                        {"description", "For the tests"},
                                        {"version", "1.0"},
-                                       {"file", QString::fromStdU16String(file.filename().u16string())},
+                                       {"file", usdcc::core::toQString(file.filename())},
                                        {"size", static_cast<double>(bytes.size())},
                                        {"sha256", QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex())},
                                        {"installed_size", 50},
                                        {"content", QString::fromStdString(content)}});
         }
         const QJsonObject index{{"schema", 1}, {"usdcc", QString::fromStdString(version)}, {"platform", kPlatform}, {"packs", entries}};
-        QFile file(QString::fromStdU16String((top / "feed" / ("usdcc-" + version + "-" + kPlatform + "-packs.json")).u16string()));
+        QFile file(usdcc::core::toQString(top / "feed" / ("usdcc-" + version + "-" + kPlatform + "-packs.json")));
         CHECK(file.open(QIODevice::WriteOnly), "the test's file opens");
         file.write(QJsonDocument(index).toJson());
     }
@@ -189,7 +190,7 @@ USDCC_TEST(app_packs_say_why_an_install_failed) {
     CHECK(waitFor([&]() { return packs.packs().size() == 1; }), "the list");
     // The archive changes after the index was read.
     {
-        QFile file(QString::fromStdU16String(releases.archive("26.12.1", "alpha").u16string()));
+        QFile file(usdcc::core::toQString(releases.archive("26.12.1", "alpha")));
         CHECK(file.open(QIODevice::Append), "the test's file opens");
         file.write("x");
     }
@@ -216,7 +217,7 @@ USDCC_TEST(app_packs_for_an_update_of_usdcc) {
     std::optional<AppPacks::ForVersion> next;
     packs.checkFor(QStringLiteral("26.12.2"), [&next](const AppPacks::ForVersion& result) { next = result; });
     CHECK(waitFor([&]() { return next.has_value(); }), "the new version's list is read");
-    QFile changedArchive(QString::fromStdU16String(releases.archive("26.12.2", "changed").u16string()));
+    QFile changedArchive(usdcc::core::toQString(releases.archive("26.12.2", "changed")));
     CHECK(next && next->error.isEmpty() && next->missing == QStringList{QStringLiteral("The dropped")}, "the pack it doesn't offer is named");
     CHECK(next && next->fetch.size() == 2 && next->downloadBytes == changedArchive.size(),
           "of the two it offers, only the one whose content differs counts as a download: %lld bytes",

@@ -3,6 +3,7 @@
 // usdcc_tests.
 #include "test_harness.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/usd/validation_profile.h"
 #include "usdcc/usd/validation_run.h"
 
@@ -143,7 +144,7 @@ USDCC_TEST(validation_profile_files) {
 
 USDCC_TEST(validation_profile_library) {
     QTemporaryDir dir;
-    const std::filesystem::path root(dir.path().toStdU16String());
+    const std::filesystem::path root = usdcc::core::toPath(dir.path());
     write(root / "studio/house.json", R"({"name": "House", "rules": {"a.b": {"enabled": false}}})");
     write(root / "studio/broken.json", "{");
     auto& library = ProfileLibrary::instance();

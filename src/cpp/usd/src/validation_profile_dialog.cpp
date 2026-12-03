@@ -1,5 +1,6 @@
 #include "usdcc/usd/validation_profile_dialog.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/usd/validation_view_panel.h"
 
 #include <pxr/base/js/json.h>
@@ -45,7 +46,7 @@ constexpr int kCheckRole = Qt::UserRole + 1;  // a check's id
 constexpr int kGroupRole = Qt::UserRole + 2;  // a group's
 enum Column { Name, SeverityColumn, ColumnCount };
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 QString severityLabel(Severity severity) {
     switch (severity) {

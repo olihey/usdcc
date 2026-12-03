@@ -8,6 +8,7 @@
 #include "system_proxy.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/core/toast.h"
 #include "usdcc/core/version.h"
@@ -76,17 +77,13 @@ InstallLocation ownLocation() {
 }
 
 std::filesystem::path ownFolder() {
-    return std::filesystem::path(QCoreApplication::applicationDirPath().toStdU16String());
+    return usdcc::core::toPath(QCoreApplication::applicationDirPath());
 }
 
 using core::ToastKind;
 using core::ToastRequest;
 
 #ifdef USDCC_HAS_VELOPACK
-QString megabytes(quint64 bytes) {
-    return QString::number(static_cast<double>(bytes) / (1024.0 * 1024.0), 'f', 0);
-}
-
 // Velopack's own messages, into usdcc's log.
 void logFromVelopack(void*, const char* level, const char* message) {
     const std::string_view name = level ? level : "";
@@ -153,7 +150,7 @@ void AppUpdates::runStartup() {
     if (_NSGetExecutablePath(path, &size) == 0) executable = QString::fromLocal8Bit(path);
 #else
     std::error_code error;
-    executable = QString::fromStdString(std::filesystem::read_symlink("/proc/self/exe", error).string());
+    executable = usdcc::core::toQString(std::filesystem::read_symlink("/proc/self/exe", error));
 #endif
     if (!installLocation(executable, qEnvironmentVariable("APPIMAGE")).canUpdate()) return;
     bool inUse = false;
@@ -379,9 +376,9 @@ void AppUpdates::check(bool interactive) {
             // The AppUpdates by pointer: `self` is this call's parameter. `packs`: what the
             // update means for the optional packs, said with it; `packBytes` are theirs.
             const auto announce = [updates = &self, version, size](const QString& packs, quint64 packBytes) {
-                QString body = tr("You have %1. The update downloads in the background (%2 MB); then "
+                QString body = tr("You have %1. The update downloads in the background (%2); then "
                                   "usdcc restarts to install it.")
-                                   .arg(QString::fromLatin1(core::version()), megabytes(size + packBytes));
+                                   .arg(QString::fromLatin1(core::version()), usdcc::core::byteSizeText(qint64(size + packBytes)));
                 if (!packs.isEmpty()) body += QLatin1Char(' ') + packs;
                 updates->m_availableToast = updates->m_window->toasts()->show(
                     {.kind = ToastKind::Info,

@@ -1,4 +1,5 @@
 #include "usdcc/ui/settings_dialog.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/theme.h"
 
 #include "usdcc/ui/app_settings.h"
@@ -56,7 +57,7 @@ using core::SettingDefinition;
 using core::Settings;
 using core::SettingType;
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 // The tree's headings and the categories the app knows under each, in order. Any
 // other category (a plugin's) is listed under "Other", alphabetically.

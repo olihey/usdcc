@@ -1,5 +1,6 @@
 #include "usdcc/usd/shader_nodes_dialog.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/usd/shader_node_catalog.h"
 
@@ -28,7 +29,7 @@ PXR_NAMESPACE_USING_DIRECTIVE
 namespace usdcc::usd {
 
 namespace {
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 constexpr int kIdentifierRole = Qt::UserRole;
 constexpr int kSystemRole = Qt::UserRole + 1;

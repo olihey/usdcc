@@ -1,3 +1,4 @@
+#include "usdcc/core/qt_text.h"
 #include "usdcc/scripting/in_use_marker.h"
 
 #include <QFile>
@@ -15,7 +16,7 @@ namespace {
 constexpr auto kInUseFile = ".in-use";
 
 QString markerPath(const std::filesystem::path& folder) {
-    return QString::fromStdU16String((folder / kInUseFile).u16string());
+    return usdcc::core::toQString(folder / kInUseFile);
 }
 }  // namespace
 

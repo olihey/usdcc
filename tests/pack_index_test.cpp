@@ -96,9 +96,3 @@ USDCC_TEST(pack_index_refuses_what_it_cannot_trust) {
                                       QStringLiteral("linux-x64"), &error);
     CHECK(packs && packs->size() == 1 && packs->at(0).homepage.isEmpty(), "a link that isn't https isn't kept");
 }
-
-USDCC_TEST(pack_sizes_as_text) {
-    CHECK(packSizeText(224395264) == QLatin1String("214 MB"), "a renderer");
-    CHECK(packSizeText(1677721) == QLatin1String("1.6 MB"), "a small pack");
-    CHECK(packSizeText(1452) == QLatin1String("1 KB") && packSizeText(10) == QLatin1String("1 KB"), "never nothing");
-}

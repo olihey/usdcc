@@ -1,5 +1,6 @@
 #include "usdcc/usd/primvar_commands.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/usd/undo_manager.h"
 
 #include <pxr/usd/sdf/schema.h>
@@ -25,7 +26,7 @@ namespace usdcc::usd {
 
 namespace {
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 UsdGeomPrimvar firstPrimvar(const PrimvarCommandContext& context) {
     if (!context.stage || context.primvar.empty()) return {};

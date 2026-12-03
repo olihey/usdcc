@@ -15,6 +15,7 @@ add_library(usdcc_core SHARED
     include/usdcc/core/log.h
     include/usdcc/core/mouse_binding.h
     include/usdcc/core/native_stream_capture.h
+    include/usdcc/core/qt_text.h
     include/usdcc/core/settings.h
     include/usdcc/core/signal.h
     include/usdcc/core/terminate_log.h

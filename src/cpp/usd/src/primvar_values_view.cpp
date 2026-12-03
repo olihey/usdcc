@@ -1,5 +1,6 @@
 #include "usdcc/usd/primvar_values_view.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/theme.h"
 #include "usdcc/usd/primvar_commands.h"
 #include "usdcc/usd/value_type_info.h"
@@ -42,7 +43,7 @@ namespace usdcc::usd {
 using namespace PXR_NS;
 
 namespace {
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 // "1 point", "6 points".
 QString counted(std::size_t count, const std::string& plural) {

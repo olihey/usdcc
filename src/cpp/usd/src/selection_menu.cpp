@@ -1,5 +1,6 @@
 #include "usdcc/usd/selection_menu.h"
 
+#include "usdcc/core/qt_text.h"
 #include "usdcc/usd/applied_schemas.h"
 #include "usdcc/usd/prim_creation_catalog.h"
 #include "usdcc/usd/prim_icons.h"
@@ -22,7 +23,7 @@ namespace usdcc::usd {
 
 namespace {
 
-QString qs(const std::string& text) { return QString::fromStdString(text); }
+using usdcc::core::qs;
 
 QIcon typeIcon(const std::string& type) { return prim_icons::icon(prim_icons::iconNameForType(PXR_NS::TfToken(type))); }
 

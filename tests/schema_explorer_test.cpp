@@ -6,6 +6,7 @@
 #include "trash_temp_dir.h"
 
 #include "usdcc/ui/scale_controller.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/ui/theme.h"
 #include "usdcc/usd/schema_explorer_view_panel.h"
 #include "usdcc/usd/schema_libraries.h"
@@ -453,7 +454,7 @@ USDCC_TEST(schema_explorer_removed) {
           "a copy of the test library");
     // Generated just now: a copy keeps its file's time, and a library whose source is the
     // newer file reads as changed.
-    std::filesystem::last_write_time(std::filesystem::path(generated.toStdU16String()), std::filesystem::file_time_type::clock::now());
+    std::filesystem::last_write_time(usdcc::core::toPath(generated), std::filesystem::file_time_type::clock::now());
     CHECK(PlugRegistry::GetInstance().RegisterPlugins(usd.toStdString()).size() == 1, "registered, as at a start");
     usdcc::usd::SchemaLibraries::instance().configure({}, {}, 1);
     int restarts = 0;

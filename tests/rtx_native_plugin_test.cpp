@@ -13,6 +13,7 @@
 #include "python_test_app.h"
 #include "test_harness.h"
 #include "test_settings.h"
+#include "usdcc/core/qt_text.h"
 #include "usdcc/core/utf8_path.h"
 #include "usdcc/scripting/app_module.h"
 #include "usdcc/scripting/plugin_manager.h"
@@ -44,7 +45,7 @@ USDCC_TEST(rtx_native_plugin_deferred_initialization) {
     std::filesystem::copy_file(source / "usdcc-plugin.json", copy / "usdcc-plugin.json");
     std::filesystem::copy_file(source / "bin/windows-x64/rtx_render_native.dll",
                                copy / "bin/windows-x64/rtx_render_native.dll");
-    QFile runtime(QString::fromStdU16String((copy / "runtime.json").u16string()));
+    QFile runtime(usdcc::core::toQString(copy / "runtime.json"));
     CHECK(runtime.open(QIODevice::WriteOnly), "test runtime locator");
     runtime.write("{\"ovrtx\":\"C:/missing-rtx-m1\",\"ovstage\":\"C:/missing-stage-m1\"}");
     runtime.close();
@@ -56,7 +57,7 @@ USDCC_TEST(rtx_native_plugin_deferred_initialization) {
     usdcc::scripting::PluginManager::Options options;
     const auto legacyRoot = usdcc::core::utf8Path(folder.path().toStdString()) / "old-user-copy";
     std::filesystem::create_directories(legacyRoot / "rtx");
-    QFile legacy(QString::fromStdU16String((legacyRoot / "rtx/usdcc-plugin.json").u16string()));
+    QFile legacy(usdcc::core::toQString(legacyRoot / "rtx/usdcc-plugin.json"));
     CHECK(legacy.open(QIODevice::WriteOnly), "legacy plugin manifest opens for writing");
     legacy.write(R"({"id":"org.usdcc.rtx-render","name":"Old RTX","version":"0.2.0","api":1,
         "python":{"module":"usdcc_rtx_render","requires":["ovrtx>=0.6","ovstage","numpy"]}})");

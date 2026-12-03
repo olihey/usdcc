@@ -5,6 +5,7 @@
 #include "release_check.h"
 #include "running_programs.h"
 
+#include "usdcc/core/qt_text.h"
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -94,7 +95,7 @@ USDCC_TEST(release_check_knows_what_can_update) {
 // What keeps an update from stopping a render node (or another usdcc) unasked.
 USDCC_TEST(running_programs_finds_a_node_of_this_install) {
     const QFileInfo node(QStringLiteral(USDCC_NODE_EXE));
-    const std::filesystem::path folder(node.absolutePath().toStdU16String());
+    const std::filesystem::path folder = usdcc::core::toPath(node.absolutePath());
     QTemporaryDir elsewhere;
     QProcess process;
     process.start(node.absoluteFilePath(), {QStringLiteral("renderers"), QStringLiteral("--no-gpu")});
@@ -105,7 +106,7 @@ USDCC_TEST(running_programs_finds_a_node_of_this_install) {
     };
     CHECK(has(runningPrograms(folder, "usdcc_node")), "it runs from its folder");
     CHECK(!has(runningPrograms(folder, "usdcc")), "it isn't the app");
-    CHECK(!has(runningPrograms(std::filesystem::path(elsewhere.path().toStdU16String()), "usdcc_node")), "nor another install's");
+    CHECK(!has(runningPrograms(usdcc::core::toPath(elsewhere.path()), "usdcc_node")), "nor another install's");
     process.kill();
     process.waitForFinished();
     CHECK(!has(runningPrograms(folder, "usdcc_node")), "it has ended");
