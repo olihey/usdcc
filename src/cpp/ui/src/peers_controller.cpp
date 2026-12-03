@@ -1965,29 +1965,29 @@ bool PeersController::send(Room* room, const PeerId& to, const SendItem& item, Q
         return fail(to.isEmpty() ? tr("Nobody else is in the room") : tr("They aren't in the room any more"));
     }
     // Each target is told, and gets its own transfer of the files.
-    const auto deliver = [this](Room* room, const QList<Peer>& targets, const SendItem& item,
+    const auto deliver = [this](Room* inRoom, const QList<Peer>& recipients, const SendItem& sent,
                                 const std::optional<TransferManifest>& manifest) {
-        for (const Peer& target : targets) {
+        for (const Peer& target : recipients) {
             QJsonObject body{{"id", QUuid::createUuid().toString(QUuid::WithoutBraces)},
-                             {"kind", item.kind},
-                             {"title", item.title},
-                             {"data", item.data}};
+                             {"kind", sent.kind},
+                             {"title", sent.title},
+                             {"data", sent.data}};
             if (manifest) {
                 body.insert("bundle", QJsonObject{{"hash", manifest->hash()},
                                                   {"bytes", manifest->totalBytes()},
                                                   {"files", int(manifest->files.size())}});
             }
-            room->channel(kSend, Delivery::Direct)->send(QStringLiteral("item"), body, {}, target.id);
+            inRoom->channel(kSend, Delivery::Direct)->send(QStringLiteral("item"), body, {}, target.id);
             if (!manifest) {
                 continue;
             }
             QString why;
-            Transfer* transfer = Transfer::send(room, kSendFiles, target.id, *manifest, {}, this, &why);
+            Transfer* transfer = Transfer::send(inRoom, kSendFiles, target.id, *manifest, {}, this, &why);
             if (!transfer) {
-                Q_EMIT itemSent(item.title, target, why);
+                Q_EMIT itemSent(sent.title, target, why);
                 continue;
             }
-            const QString title = item.title;
+            const QString title = sent.title;
             connect(transfer, &Transfer::finished, this, [this, title, target] { Q_EMIT itemSent(title, target, {}); });
             connect(transfer, &Transfer::failed, this, [this, title, target](const QString& reason) {
                 Q_EMIT itemSent(title, target, reason);
