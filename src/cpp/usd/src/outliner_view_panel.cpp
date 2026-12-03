@@ -47,6 +47,19 @@ namespace usdcc::usd {
 namespace {
 constexpr auto kExpandToSelectionKey = "Outliner/expandToSelection";
 constexpr auto kAskBeforeMovingKey = "Outliner/askBeforeMovingAcrossLayers";
+
+// A QTreeView that opens many rows at once. expand() on a shown row looks for it among the
+// shown rows and lays out again those below it, so opening the 21k ancestors of 100k selected
+// prims one at a time was quadratic (#214). With a layout pending, expand() only notes the
+// row, and that one layout opens them all.
+class OutlinerTree : public QTreeView {
+public:
+    using QTreeView::QTreeView;
+    void expandRows(const std::vector<QModelIndex>& indexes) {
+        if (indexes.size() > 1) scheduleDelayedItemsLayout();
+        for (const QModelIndex& index : indexes) expand(index);
+    }
+};
 }  // namespace
 
 OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr stage,
@@ -74,7 +87,7 @@ OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr sta
     m_model = new UsdPrimTreeModel(this);
     m_proxy = new PrimTreeFilterProxy(this);
     m_proxy->setPrimModel(m_model);
-    m_treeView = new QTreeView(container);
+    m_treeView = new OutlinerTree(container);
     m_treeView->setModel(m_proxy);
     // Prim icons, and the active checkbox at the row's right edge.
     auto* delegate = new OutlinerItemDelegate(m_treeView);
@@ -623,6 +636,7 @@ void OutlinerViewPanel::expandToSelection(const std::vector<PXR_NS::SdfPath>& pa
 QModelIndex OutlinerViewPanel::expandAncestors(const std::vector<PXR_NS::SdfPath>& paths) {
     QModelIndex first;
     QSet<QModelIndex> done;  // many prims share a parent
+    std::vector<QModelIndex> closed;
     for (const PXR_NS::SdfPath& path : paths) {
         const QModelIndex index = m_proxy->mapFromSource(m_model->fetchPath(path));
         if (!index.isValid()) {
@@ -630,12 +644,13 @@ QModelIndex OutlinerViewPanel::expandAncestors(const std::vector<PXR_NS::SdfPath
         }
         for (QModelIndex parent = index.parent(); parent.isValid() && !done.contains(parent); parent = parent.parent()) {
             done.insert(parent);
-            m_treeView->expand(parent);
+            if (!m_treeView->isExpanded(parent)) closed.push_back(parent);
         }
         if (!first.isValid()) {
             first = index;
         }
     }
+    static_cast<OutlinerTree*>(m_treeView)->expandRows(closed);
     return first;
 }
 

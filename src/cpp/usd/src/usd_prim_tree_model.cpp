@@ -53,6 +53,11 @@ QColor inactive(QColor color) {
     return color;
 }
 
+// Row signals a resync sends before the rest of it goes inside one layout change
+// (UsdPrimTreeModel::quiet()). Each costs a view and a filter proxy a pass over every
+// row they show, as one layout change does; an edit under a few parents stays below it.
+constexpr int kRowSignalsBeforeQuiet = 16;
+
 // The prims an instance's children are: its instance proxies.
 const PXR_NS::Usd_PrimFlagsPredicate kChildren = PXR_NS::UsdTraverseInstanceProxies(PXR_NS::UsdPrimAllPrimsPredicate);
 
@@ -129,11 +134,33 @@ void UsdPrimTreeModel::setSelectedPaths(const std::vector<PXR_NS::SdfPath>& path
         if (!ancestors.count(path)) changed.push_back(path);
     }
     m_selectionAncestors = std::move(ancestors);
+    // One signal per parent, over its rows that changed (#214: one per row was 21k signals
+    // for a selection of 100k prims, each a search of the shown rows in the view).
+    std::unordered_map<Node*, std::pair<int, int>> spans;
     for (const PXR_NS::SdfPath& path : changed) {
-        const QModelIndex index = indexForPath(path);
-        if (index.isValid()) {
-            Q_EMIT dataChanged(index, index, {Qt::BackgroundRole});
+        const auto it = m_nodes.find(path);
+        if (it == m_nodes.end()) continue;  // not loaded: nothing shows it
+        const Node* node = it->second;
+        const auto [span, fresh] = spans.try_emplace(node->parent, node->row, node->row);
+        if (!fresh) {
+            span->second.first = std::min(span->second.first, node->row);
+            span->second.second = std::max(span->second.second, node->row);
         }
+    }
+    // In the tree's order: a view looks for each from where it found the last one.
+    std::vector<std::pair<std::vector<int>, Node*>> parents;
+    parents.reserve(spans.size());
+    for (const auto& entry : spans) {
+        std::vector<int> rows;
+        for (const Node* up = entry.first; up && up != m_root.get(); up = up->parent) rows.push_back(up->row);
+        std::reverse(rows.begin(), rows.end());
+        parents.emplace_back(std::move(rows), entry.first);
+    }
+    std::sort(parents.begin(), parents.end());
+    for (const auto& [rows, parent] : parents) {
+        const auto [first, last] = spans.at(parent);
+        const QModelIndex parentIndex = indexForNode(parent);
+        Q_EMIT dataChanged(index(first, 0, parentIndex), index(last, 0, parentIndex), {Qt::BackgroundRole});
     }
 }
 
@@ -176,6 +203,7 @@ void UsdPrimTreeModel::renumber(Node* node, size_t from) {
 }
 
 void UsdPrimTreeModel::forget(Node* node) {
+    node->gone = true;
     const auto it = m_nodes.find(node->path);
     if (it != m_nodes.end() && it->second == node) m_nodes.erase(it);
     for (const auto& child : node->children) forget(child.get());
@@ -191,6 +219,7 @@ void UsdPrimTreeModel::resync(const std::vector<PXR_NS::SdfPath>& paths) {
     if (prims.empty()) return;
     if (prims.count(PXR_NS::SdfPath::AbsoluteRootPath())) {
         syncChildren(m_root.get(), {}, true);
+        endQuiet();
         return;
     }
     // Each grouped under the nearest ancestor the tree has: that one's children may
@@ -212,6 +241,26 @@ void UsdPrimTreeModel::resync(const std::vector<PXR_NS::SdfPath>& paths) {
         Node* node = nodeForPath(start);  // looked up again: an earlier group may have removed it
         if (node && !node->unfetched) syncChildren(node, children, false);
     }
+    endQuiet();
+}
+
+bool UsdPrimTreeModel::quiet() {
+    if (m_quiet) return true;
+    if (++m_rowSignals <= kRowSignalsBeforeQuiet) return false;
+    // #211: deleting 8,192 prims under 2,048 parents was 2,048 row removals, each
+    // remapping the Outliner's filter proxy and the view: 85 s.
+    Q_EMIT layoutAboutToBeChanged();
+    m_quiet = true;
+    return true;
+}
+
+void UsdPrimTreeModel::endQuiet() {
+    m_rowSignals = 0;
+    if (!m_quiet) return;
+    fixPersistentRows();
+    m_quiet = false;
+    Q_EMIT layoutChanged();
+    m_removedQuietly.clear();  // only now: until the persistent indexes moved, they pointed at these
 }
 
 void UsdPrimTreeModel::syncChildren(Node* node, const PathSet& deep, bool all) {
@@ -241,14 +290,20 @@ void UsdPrimTreeModel::syncChildren(Node* node, const PathSet& deep, bool all) {
         }
         size_t first = end - 1;
         while (first > 0 && gone[first - 1]) --first;
-        beginRemoveRows(parentIndex, static_cast<int>(first), static_cast<int>(end) - 1);
+        const bool silent = quiet();
+        if (!silent) beginRemoveRows(parentIndex, static_cast<int>(first), static_cast<int>(end) - 1);
         std::vector<std::unique_ptr<Node>> removed(std::make_move_iterator(children.begin() + first),
                                                    std::make_move_iterator(children.begin() + end));
         children.erase(children.begin() + first, children.begin() + end);
         for (const auto& child : removed) forget(child.get());
         renumber(node, first);
-        endRemoveRows();
-        end = first;  // `removed` is freed only now, after the views let go of the rows
+        if (silent) {
+            m_removedQuietly.insert(m_removedQuietly.end(), std::make_move_iterator(removed.begin()),
+                                    std::make_move_iterator(removed.end()));
+        } else {
+            endRemoveRows();
+        }
+        end = first;  // `removed` is freed only now, after the views let go of the rows (quietly: in endQuiet())
     }
 
     // 2. Those left, in the stage's order (a reorder): moved, keeping their indexes.
@@ -256,13 +311,18 @@ void UsdPrimTreeModel::syncChildren(Node* node, const PathSet& deep, bool all) {
         return wantedAt.at(a->path) < wantedAt.at(b->path);
     };
     if (!std::is_sorted(children.begin(), children.end(), before)) {
+        const bool silent = quiet();
         QList<QPersistentModelIndex> parents;
-        if (parentIndex.isValid()) parents << QPersistentModelIndex(parentIndex);
-        Q_EMIT layoutAboutToBeChanged(parents, QAbstractItemModel::VerticalSortHint);
+        if (!silent) {
+            if (parentIndex.isValid()) parents << QPersistentModelIndex(parentIndex);
+            Q_EMIT layoutAboutToBeChanged(parents, QAbstractItemModel::VerticalSortHint);
+        }
         std::stable_sort(children.begin(), children.end(), before);
         renumber(node);
-        fixPersistentRows();
-        Q_EMIT layoutChanged(parents, QAbstractItemModel::VerticalSortHint);
+        if (!silent) {
+            fixPersistentRows();
+            Q_EMIT layoutChanged(parents, QAbstractItemModel::VerticalSortHint);
+        }
     }
 
     // 3. The new ones, a run at a time.
@@ -276,7 +336,8 @@ void UsdPrimTreeModel::syncChildren(Node* node, const PathSet& deep, bool all) {
         }
         size_t k = j;
         while (k < wanted.size() && !(pos < children.size() && children[pos]->path == wanted[k].GetPath())) ++k;
-        beginInsertRows(parentIndex, static_cast<int>(pos), static_cast<int>(pos + (k - j)) - 1);
+        const bool silent = quiet();
+        if (!silent) beginInsertRows(parentIndex, static_cast<int>(pos), static_cast<int>(pos + (k - j)) - 1);
         std::vector<std::unique_ptr<Node>> fresh;
         for (size_t m = j; m < k; ++m) {
             fresh.push_back(makeNode(wanted[m], node));
@@ -284,7 +345,7 @@ void UsdPrimTreeModel::syncChildren(Node* node, const PathSet& deep, bool all) {
         }
         children.insert(children.begin() + pos, std::make_move_iterator(fresh.begin()), std::make_move_iterator(fresh.end()));
         renumber(node, pos);
-        endInsertRows();
+        if (!silent) endInsertRows();
         pos += k - j;
         j = k;
     }
@@ -298,7 +359,8 @@ void UsdPrimTreeModel::syncChildren(Node* node, const PathSet& deep, bool all) {
         if (first < 0) first = child->row;
         last = child->row;
     }
-    if (first >= 0) Q_EMIT dataChanged(index(first, 0, parentIndex), index(last, 0, parentIndex));
+    // Inside a layout change, the views ask for every row again anyway.
+    if (first >= 0 && !m_quiet) Q_EMIT dataChanged(index(first, 0, parentIndex), index(last, 0, parentIndex));
 }
 
 void UsdPrimTreeModel::fixPersistentRows() {
@@ -306,7 +368,10 @@ void UsdPrimTreeModel::fixPersistentRows() {
     QModelIndexList to;
     for (const QModelIndex& index : persistentIndexList()) {
         auto* node = static_cast<Node*>(index.internalPointer());
-        if (node && node->row != index.row()) {
+        if (node && node->gone) {
+            from << index;
+            to << QModelIndex();
+        } else if (node && node->row != index.row()) {
             from << index;
             to << createIndex(node->row, index.column(), node);
         }

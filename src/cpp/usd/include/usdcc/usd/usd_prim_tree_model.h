@@ -44,6 +44,13 @@ namespace usdcc::usd {
 // stage. Every loaded prim is in a path-to-node hash and each node knows its
 // row, so indexForPath(), fetchPath() and parent() don't search: an
 // Outliner on a stage of 100k+ prims stays fast.
+//
+// Each row signal costs a view and a filter proxy a pass over all they show,
+// so a resync that changes rows under many parents (a large delete) sends
+// the first few as row signals and the rest inside one layout change: the
+// rows that stay keep their indexes, removed ones' indexes become invalid.
+// A selection change repaints the tinted ancestors with one dataChanged per
+// parent, in the tree's order.
 class USDCC_USD_UI_API UsdPrimTreeModel : public QAbstractItemModel {
     Q_OBJECT
 
@@ -129,6 +136,8 @@ private:
         bool instance = false;
         // An instance whose instance proxies aren't loaded yet.
         bool unfetched = false;
+        // Removed from the tree during a layout change: its indexes are made invalid.
+        bool gone = false;
     };
 
     std::unique_ptr<Node> makeNode(const PXR_NS::UsdPrim& prim, Node* parent);
@@ -142,13 +151,23 @@ private:
     // Matches the node's children to the stage's; `deep` are the kept
     // children read again all the way down (every one, when `all`).
     void syncChildren(Node* node, const PathSet& deep, bool all);
-    // Puts persistent indexes right after rows moved.
+    // Puts persistent indexes right after rows moved, and drops those of rows gone.
     void fixPersistentRows();
+    // Before a row signal in a resync: true when the rest of it goes quietly, inside one
+    // layout change (begun here, the first time), rather than as row signals.
+    bool quiet();
+    // Ends the layout change quiet() began, if it did.
+    void endQuiet();
 
     PXR_NS::UsdStageRefPtr m_stage;
     std::unique_ptr<Node> m_root;
     std::unordered_map<PXR_NS::SdfPath, Node*, PXR_NS::SdfPath::Hash> m_nodes;  // every loaded prim
     PathSet m_selectionAncestors;
+    // A resync's row signals so far, and whether it went quiet (see quiet()). Rows removed
+    // meanwhile are kept until the persistent indexes no longer point at them.
+    int m_rowSignals = 0;
+    bool m_quiet = false;
+    std::vector<std::unique_ptr<Node>> m_removedQuietly;
     bool m_readOnly = false;
     RowStatusFunction m_rowStatus;
 };
