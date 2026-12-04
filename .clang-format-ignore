@@ -1,0 +1,4 @@
+# Generated or vendored: not formatted (clang-format 18+ reads this file).
+external/**
+src/python/usdcc/_vendor/**
+src/plugins/rtx_render_native/shaders/*_spv.h
