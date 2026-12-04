@@ -43,20 +43,20 @@ class QOpenGLContext;
 class QTimer;
 class QOpenGLFramebufferObject;
 
-// A plain `namespace PXR_NS { class UsdImagingGLEngine; }` here would declare
+// A plain `namespace PXR_NS { class UsdImagingGLRenderParams; }` here would declare
 // a phantom, unrelated class: PXR_NS (aliased to `pxr`) merely re-exposes the
 // real, internally-versioned namespace via a using-directive (see pxr/pxr.h)
 // rather than being that namespace itself, so a forward declaration must open
 // the real namespace with these macros instead — exactly how USD's own
 // headers (e.g. usd/common.h) forward-declare classes.
 PXR_NAMESPACE_OPEN_SCOPE
-class UsdImagingGLEngine;
 class UsdImagingGLRenderParams;
 PXR_NAMESPACE_CLOSE_SCOPE
 
 namespace usdcc::usd {
 
 class SelectionOverlay;
+class ViewportHydra;
 class ViewportOverlayRenderer;
 class PhysicsOverlay;
 class LightGizmos;
@@ -651,7 +651,8 @@ private:
     void showRollover();
 
     QOpenGLContext* m_context = nullptr;
-    std::unique_ptr<PXR_NS::UsdImagingGLEngine> m_engine;
+    // Hydra: UsdImagingGLEngine, or HVT with USDCC_VIEWPORT_HVT=1 (viewport_hydra.h).
+    std::unique_ptr<ViewportHydra> m_engine;
     // Draws the grid, the gizmos and the HUD's image; made and freed with the engine.
     std::unique_ptr<ViewportOverlayRenderer> m_overlayRenderer;
     // While a line style is in use (drawSelectionOverlay()); freed with the engine.

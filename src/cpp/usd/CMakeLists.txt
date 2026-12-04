@@ -361,6 +361,8 @@ add_library(usdcc_usd_ui SHARED
     src/primvar_color_filter.h
     src/viewport_overlay_renderer.cpp
     src/viewport_overlay_renderer.h
+    src/viewport_hydra.cpp
+    src/viewport_hydra.h
     src/viewport_display.cpp
     src/viewport_hud.cpp
     src/viewport_render_params.cpp

@@ -1,0 +1,103 @@
+#pragma once
+
+// What a viewport asks of Hydra (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 1 step 2): the calls
+// HydraViewportWindow made on UsdImagingGLEngine, behind a class of ours, so the window draws
+// the same way whichever drives Hydra. Two kinds:
+// - UsdImagingGLEngine, as the viewport always has (the default);
+// - Autodesk's Hydra Viewport Toolbox (HVT), a frame pass over a render index of our own, when
+//   the environment variable USDCC_VIEWPORT_HVT is 1. Route B, while both paths exist; the
+//   engine goes once HVT does all the viewport needs (step 7).
+//
+// Each is made, used and freed with the viewport's GL context current, as the engine always
+// was. One per viewport and stage: a new stage is a new one (setStage()).
+
+#include <pxr/base/gf/matrix4d.h>
+#include <pxr/base/gf/vec2i.h>
+#include <pxr/base/gf/vec3d.h>
+#include <pxr/base/gf/vec4d.h>
+#include <pxr/base/gf/vec4f.h>
+#include <pxr/base/tf/token.h>
+#include <pxr/base/vt/dictionary.h>
+#include <pxr/base/vt/value.h>
+#include <pxr/imaging/glf/simpleLight.h>
+#include <pxr/imaging/glf/simpleMaterial.h>
+#include <pxr/imaging/hd/command.h>
+#include <pxr/imaging/hd/types.h>
+#include <pxr/usd/sdf/path.h>
+#include <pxr/usd/usd/prim.h>
+#include <pxr/usdImaging/usdImagingGL/renderParams.h>
+
+#include <memory>
+#include <optional>
+#include <string>
+
+namespace usdcc::usd {
+
+class ViewportHydra {
+public:
+    // What a click hit: the prim (its stage path) and the point on it, in world space.
+    struct Hit {
+        PXR_NS::SdfPath prim;
+        PXR_NS::GfVec3d point;
+    };
+
+    virtual ~ViewportHydra() = default;
+
+    // The render delegate's plugin id, and a switch to another one (false if it couldn't).
+    virtual PXR_NS::TfToken rendererId() const = 0;
+    virtual bool setRenderer(const PXR_NS::TfToken& pluginId) = 0;
+
+    // The delegate's settings, commands and pause, as UsdImagingGLEngine passes them on.
+    virtual PXR_NS::VtValue rendererSetting(const PXR_NS::TfToken& key) const = 0;
+    virtual void setRendererSetting(const PXR_NS::TfToken& key, const PXR_NS::VtValue& value) = 0;
+    virtual PXR_NS::HdCommandDescriptors rendererCommands() const = 0;
+    virtual bool runRendererCommand(const PXR_NS::TfToken& name) = 0;
+    virtual bool isPauseSupported() const = 0;
+    virtual bool isStopSupported() const = 0;
+    virtual bool pauseRenderer() = 0;
+    virtual bool resumeRenderer() = 0;
+    virtual bool stopRenderer() = 0;
+    virtual bool restartRenderer() = 0;
+    virtual PXR_NS::VtDictionary renderStats() const = 0;
+    // Whether the last frame is the finished one (a progressive renderer's last pass).
+    virtual bool isConverged() const = 0;
+
+    // Storm renders to the framebuffer unless asked for the colour AOV, which Hydra's colour
+    // correction needs (docs/COLOR_MANAGEMENT.md §4). Asked again after a renderer switch.
+    virtual void requestColorAov() = 0;
+    // The colour AOV's format, HdFormatInvalid until there is one.
+    virtual PXR_NS::HdFormat colorBufferFormat() const = 0;
+
+    // The next frame's size, camera and lights.
+    virtual void setRenderBufferSize(const PXR_NS::GfVec2i& size) = 0;
+    virtual void setRenderViewport(const PXR_NS::GfVec4d& viewport) = 0;
+    virtual void setCameraState(const PXR_NS::GfMatrix4d& view, const PXR_NS::GfMatrix4d& projection) = 0;
+    virtual void setLightingState(const PXR_NS::GlfSimpleLightVector& lights, const PXR_NS::GlfSimpleMaterial& material,
+                                  const PXR_NS::GfVec4f& sceneAmbient) = 0;
+
+    // Draws `root`'s stage below `root`, composited into the framebuffer bound now (colour and
+    // depth, over what it holds). May throw, as Hydra may.
+    virtual void render(const PXR_NS::UsdPrim& root, const PXR_NS::UsdImagingGLRenderParams& params) = 0;
+
+    // What's selected, and the colour Hydra draws it in when params.highlight asks for it.
+    virtual void setSelectionColor(const PXR_NS::GfVec4f& color) = 0;
+    virtual void setSelected(const PXR_NS::SdfPathVector& paths) = 0;
+
+    // The prim nearest the camera inside the frustum `view` and `projection` make (a narrow one
+    // around the cursor), drawn as `params` draws. May throw.
+    virtual std::optional<Hit> pick(const PXR_NS::GfMatrix4d& view, const PXR_NS::GfMatrix4d& projection,
+                                    const PXR_NS::UsdPrim& root, const PXR_NS::UsdImagingGLRenderParams& params) = 0;
+};
+
+// Whether viewports use HVT (USDCC_VIEWPORT_HVT=1), read once.
+bool viewportUsesHvt();
+
+// A new one with the renderer `pluginId`, else Hydra's default if that isn't available (the
+// caller checks rendererId()). Needs the viewport's GL context current.
+std::unique_ptr<ViewportHydra> makeViewportHydra(const PXR_NS::TfToken& pluginId);
+
+// The render delegates there are, and a name to show for one: the same for both kinds.
+PXR_NS::TfTokenVector viewportRendererPlugins();
+std::string viewportRendererDisplayName(const PXR_NS::TfToken& pluginId);
+
+}  // namespace usdcc::usd

@@ -3,6 +3,7 @@
 
 #include "selection_overlay.h"
 #include "primvar_color_filter.h"
+#include "viewport_hydra.h"
 #include "viewport_overlay_renderer.h"
 #include "usdcc/ui/app_settings.h"
 #include "usdcc/ui/navigation.h"
@@ -54,7 +55,6 @@
 #include <pxr/usd/usdGeom/camera.h>
 #include <pxr/usd/usdGeom/metrics.h>
 #include <pxr/usd/usdGeom/tokens.h>
-#include <pxr/usdImaging/usdImagingGL/engine.h>
 #include <pxr/usdImaging/usdImagingGL/renderParams.h>
 
 #include <QExposeEvent>
@@ -299,7 +299,7 @@ void HydraViewportWindow::releaseEngine() {
     if (!current) {
         USDCC_LOG_WARNING("usdcc.viewport", "Releasing the Hydra engine without a current GL context");
     }
-    m_rendererPluginId = m_engine->GetCurrentRendererId();
+    m_rendererPluginId = m_engine->rendererId();
     m_selectionOverlay.reset();
     m_overlayRenderer.reset();
     m_engine.reset();
@@ -374,7 +374,7 @@ void HydraViewportWindow::setTime(PXR_NS::UsdTimeCode time) {
 }
 
 void HydraViewportWindow::rebuildEngine() {
-    const PXR_NS::TfToken rendererPluginId = m_engine->GetCurrentRendererId();
+    const PXR_NS::TfToken rendererPluginId = m_engine->rendererId();
     if (!m_context->makeCurrent(this)) {
         // Hydra can't be made or freed without the context (its surface is going, say). Let
         // the next frame start it afresh, as after the surface was lost: ensureEngine() makes
@@ -387,9 +387,8 @@ void HydraViewportWindow::rebuildEngine() {
     {
         // Its render index gets this viewport's Color By filter.
         const PrimvarColorClaim claim(&m_colorBy->filter);
-        m_engine = std::make_unique<PXR_NS::UsdImagingGLEngine>();
+        m_engine = makeViewportHydra(rendererPluginId);
         forgetRendererHalt();
-        m_engine->SetRendererPlugin(rendererPluginId);
     }
     applyPrimvarColoring();
     configureEngine();
@@ -399,23 +398,23 @@ void HydraViewportWindow::requestColorAov() {
     // Storm draws straight to the framebuffer unless asked for an AOV (as usdview asks),
     // and Hydra's color correction only works on the color AOV: without it no view
     // transform applies (docs/COLOR_MANAGEMENT.md §4). Other delegates have it already.
-    m_engine->SetRendererAov(PXR_NS::HdAovTokens->color);
+    m_engine->requestColorAov();
 }
 
 void HydraViewportWindow::checkColorBuffer() {
-    const PXR_NS::TfToken renderer = m_engine->GetCurrentRendererId();
+    const PXR_NS::TfToken renderer = m_engine->rendererId();
     if (renderer == m_colorCheckedRenderer) return;
-    const PXR_NS::HdRenderBuffer* buffer = m_engine->GetAovRenderBuffer(PXR_NS::HdAovTokens->color);
-    if (!buffer || buffer->GetFormat() == PXR_NS::HdFormatInvalid) return;  // not there yet: next frame
+    const PXR_NS::HdFormat format = m_engine->colorBufferFormat();
+    if (format == PXR_NS::HdFormatInvalid) return;  // not there yet: next frame
     m_colorCheckedRenderer = renderer;
-    const PXR_NS::HdFormat component = PXR_NS::HdGetComponentFormat(buffer->GetFormat());
+    const PXR_NS::HdFormat component = PXR_NS::HdGetComponentFormat(format);
     const bool displayReferred = component == PXR_NS::HdFormatUNorm8 || component == PXR_NS::HdFormatSNorm8;
     if (displayReferred == m_displayReferredColor) return;
     m_displayReferredColor = displayReferred;
     if (displayReferred) {
         USDCC_LOG_INFO("usdcc.color", "{} hands over display colors (8-bit): the viewport shows them without a view "
                                       "transform",
-                       m_engine->GetRendererDisplayName(renderer));
+                       viewportRendererDisplayName(renderer));
     }
     requestUpdate();
 }
@@ -490,20 +489,17 @@ void HydraViewportWindow::ensureEngine() {
             const PXR_NS::TfToken wanted = !m_rendererPluginId.IsEmpty()        ? m_rendererPluginId
                                            : !m_defaultRendererPluginId.IsEmpty() ? m_defaultRendererPluginId
                                                                                   : storm;
-            PXR_NS::UsdImagingGLEngine::Parameters parameters;
-            parameters.rendererPluginId = wanted;
-            m_engine = std::make_unique<PXR_NS::UsdImagingGLEngine>(parameters);
-            if (m_engine->GetCurrentRendererId() != wanted) {
+            m_engine = makeViewportHydra(wanted);
+            if (m_engine->rendererId() != wanted) {
                 USDCC_LOG_WARNING("usdcc.viewport", "Renderer {} isn't available: the viewport uses Storm",
                                wanted.GetString());
                 // Hydra's default stays if Storm can't run here either.
-                if (wanted != storm) m_engine->SetRendererPlugin(storm);
+                if (wanted != storm) m_engine->setRenderer(storm);
             }
         }
         applyPrimvarColoring();
         configureEngine();
-        USDCC_LOG_INFO("usdcc.viewport", "Viewport renderer: {}",
-                       m_engine->GetRendererDisplayName(m_engine->GetCurrentRendererId()));
+        USDCC_LOG_INFO("usdcc.viewport", "Viewport renderer: {}", viewportRendererDisplayName(m_engine->rendererId()));
 
         // What the viewport draws itself over Hydra's frame: the grid, the gizmos and
         // the HUD, through shaders of its own that a Core profile runs too (macOS has
@@ -574,9 +570,9 @@ void HydraViewportWindow::startGlDebugLog() {
 void HydraViewportWindow::configureEngine() {
     requestColorAov();
     const QColor& selection = m_display.selectionColor;
-    m_engine->SetSelectionColor(PXR_NS::GfVec4f(static_cast<float>(selection.redF()), static_cast<float>(selection.greenF()),
+    m_engine->setSelectionColor(PXR_NS::GfVec4f(static_cast<float>(selection.redF()), static_cast<float>(selection.greenF()),
                                                 static_cast<float>(selection.blueF()), 1.0f));
-    m_engine->SetRendererSetting(PXR_NS::HdRenderSettingsTokens->domeLightCameraVisibility,
+    m_engine->setRendererSetting(PXR_NS::HdRenderSettingsTokens->domeLightCameraVisibility,
                                  PXR_NS::VtValue(m_display.domeLightTextures));
     applyRendererSettings();
     updateEngineSelection();
@@ -590,11 +586,11 @@ void HydraViewportWindow::setRendererSettings(const PXR_NS::TfToken& pluginId, c
 }
 
 void HydraViewportWindow::applyRendererSettings() {
-    if (!m_engine || m_rendererSettingsPlugin != m_engine->GetCurrentRendererId()) return;
+    if (!m_engine || m_rendererSettingsPlugin != m_engine->rendererId()) return;
     bool changed = false;
     for (const auto& [key, value] : m_rendererSettings) {
-        if (m_engine->GetRendererSetting(key) == value) continue;
-        m_engine->SetRendererSetting(key, value);
+        if (m_engine->rendererSetting(key) == value) continue;
+        m_engine->setRendererSetting(key, value);
         changed = true;
     }
     // Not renderNow(): this also runs inside it, from ensureEngine()'s configureEngine().
@@ -602,7 +598,7 @@ void HydraViewportWindow::applyRendererSettings() {
 }
 
 PXR_NS::HdCommandDescriptors HydraViewportWindow::rendererCommands() const {
-    return m_engine ? m_engine->GetRendererCommandDescriptors() : PXR_NS::HdCommandDescriptors{};
+    return m_engine ? m_engine->rendererCommands() : PXR_NS::HdCommandDescriptors{};
 }
 
 bool HydraViewportWindow::runRendererCommand(const PXR_NS::TfToken& name) {
@@ -612,10 +608,10 @@ bool HydraViewportWindow::runRendererCommand(const PXR_NS::TfToken& name) {
                           name.GetString());
         return false;
     }
-    const bool ran = m_engine->InvokeRendererCommand(name);
+    const bool ran = m_engine->runRendererCommand(name);
     if (ran) {
         USDCC_LOG_INFO("usdcc.viewport", "Ran renderer command {} of {}", name.GetString(),
-                       m_engine->GetRendererDisplayName(m_engine->GetCurrentRendererId()));
+                       viewportRendererDisplayName(m_engine->rendererId()));
     } else {
         USDCC_LOG_WARNING("usdcc.viewport", "The viewport's renderer has no command {}", name.GetString());
     }
@@ -674,9 +670,9 @@ void HydraViewportWindow::updateRendererActivity() {
     if (!m_engine) return;
     const bool run = !m_paused && isOnScreen();
     if (run == (m_rendererHalt == RendererHalt::None)) return;
-    const auto rendererName = [this]() { return m_engine->GetRendererDisplayName(m_engine->GetCurrentRendererId()); };
+    const auto rendererName = [this]() { return viewportRendererDisplayName(m_engine->rendererId()); };
     if (run) {
-        const bool resumed = m_rendererHalt == RendererHalt::Paused ? m_engine->ResumeRenderer() : m_engine->RestartRenderer();
+        const bool resumed = m_rendererHalt == RendererHalt::Paused ? m_engine->resumeRenderer() : m_engine->restartRenderer();
         if (resumed) {
             USDCC_LOG_DEBUG("usdcc.viewport", "Viewport renderer {} resumed", rendererName());
         } else {
@@ -685,9 +681,9 @@ void HydraViewportWindow::updateRendererActivity() {
         m_rendererHalt = RendererHalt::None;
         return;
     }
-    if (m_engine->IsPauseRendererSupported() && m_engine->PauseRenderer()) {
+    if (m_engine->isPauseSupported() && m_engine->pauseRenderer()) {
         m_rendererHalt = RendererHalt::Paused;
-    } else if (m_engine->IsStopRendererSupported() && m_engine->StopRenderer()) {
+    } else if (m_engine->isStopSupported() && m_engine->stopRenderer()) {
         m_rendererHalt = RendererHalt::Stopped;
     } else {
         return;  // nothing runs between frames (Storm)
@@ -981,15 +977,15 @@ void HydraViewportWindow::showRollover() {
 }
 
 std::vector<PXR_NS::TfToken> HydraViewportWindow::rendererPlugins() const {
-    return m_engine ? m_engine->GetRendererPlugins() : std::vector<PXR_NS::TfToken>{};
+    return m_engine ? viewportRendererPlugins() : std::vector<PXR_NS::TfToken>{};
 }
 
 QString HydraViewportWindow::rendererDisplayName(const PXR_NS::TfToken& pluginId) const {
-    return m_engine ? QString::fromStdString(m_engine->GetRendererDisplayName(pluginId)) : QString();
+    return m_engine ? QString::fromStdString(viewportRendererDisplayName(pluginId)) : QString();
 }
 
 PXR_NS::TfToken HydraViewportWindow::currentRendererPlugin() const {
-    return m_engine ? m_engine->GetCurrentRendererId() : m_rendererPluginId;
+    return m_engine ? m_engine->rendererId() : m_rendererPluginId;
 }
 
 void HydraViewportWindow::setDefaultRendererPlugin(const PXR_NS::TfToken& pluginId) {
@@ -1013,19 +1009,19 @@ void HydraViewportWindow::setRendererPlugin(const PXR_NS::TfToken& pluginId) {
         scheduleFrame();
         return;
     }
-    const PXR_NS::TfToken previous = m_engine->GetCurrentRendererId();
+    const PXR_NS::TfToken previous = m_engine->rendererId();
     bool switched = false;
     {
         // Another renderer is another render index, with a Color By filter of its own.
         const PrimvarColorClaim claim(&m_colorBy->filter);
-        switched = m_engine->SetRendererPlugin(pluginId);
+        switched = m_engine->setRenderer(pluginId);
     }
     applyPrimvarColoring();
     if (switched) {
-        if (m_engine->GetCurrentRendererId() != previous) forgetRendererHalt();  // a new one, running
+        if (m_engine->rendererId() != previous) forgetRendererHalt();  // a new one, running
         requestColorAov();        // a new delegate's task controller starts without it
         applyRendererSettings();  // a new delegate starts from its defaults
-        USDCC_LOG_INFO("usdcc.viewport", "Viewport renderer: {}", m_engine->GetRendererDisplayName(pluginId));
+        USDCC_LOG_INFO("usdcc.viewport", "Viewport renderer: {}", viewportRendererDisplayName(pluginId));
         Q_EMIT rendererChanged();
     } else {
         USDCC_LOG_WARNING("usdcc.viewport", "Could not switch the viewport to renderer {}", pluginId.GetString());
@@ -1344,7 +1340,7 @@ void HydraViewportWindow::setTargetXformOp(const PXR_NS::TfToken& opName) {
 
 void HydraViewportWindow::updateEngineSelection() {
     if (m_engine) {
-        m_engine->SetSelected(m_selectedPaths);
+        m_engine->setSelected(m_selectedPaths);
     }
 }
 
@@ -1524,22 +1520,18 @@ PXR_NS::SdfPath HydraViewportWindow::pickPrim(const PXR_NS::GfVec2d& ndcPos) {
     params.frame = m_time;
     if (shading == ShadingMode::HiddenLine) params.drawMode = PXR_NS::UsdImagingGLDrawMode::DRAW_GEOM_ONLY;
 
-    PXR_NS::UsdImagingGLEngine::PickParams pickParams;
-    pickParams.resolveMode = PXR_NS::HdxPickResolveModeTokens->resolveNearestToCamera;
-
-    PXR_NS::UsdImagingGLEngine::IntersectionResultVector results;
     bindFramebuffer(w, h);  // as for rendering, see renderNow()
-    bool hit = false;
+    std::optional<ViewportHydra::Hit> hit;
     try {
-        hit = m_engine->TestIntersection(pickParams, pickFrustum.ComputeViewMatrix(),
-                                         pickFrustum.ComputeProjectionMatrix(), m_stage->GetPseudoRoot(), params, &results);
+        hit = m_engine->pick(pickFrustum.ComputeViewMatrix(), pickFrustum.ComputeProjectionMatrix(),
+                             m_stage->GetPseudoRoot(), params);
     } catch (const std::exception& error) {
         QOpenGLFramebufferObject::bindDefault();
         recoverFromEngineError("picking", error);  // nothing picked: the next click works
         return {};
     }
     QOpenGLFramebufferObject::bindDefault();
-    const bool hitGeometry = hit && !results.empty();
+    const bool hitGeometry = hit.has_value();
 
     // A light or a camera has no geometry for Hydra to hit: its lines are what a click is
     // on (docs/VIEWPORT_LIGHTS.md). Geometry in front of them wins, as it hides them.
@@ -1550,13 +1542,13 @@ PXR_NS::SdfPath HydraViewportWindow::pickPrim(const PXR_NS::GfVec2d& ndcPos) {
     if (!gizmos.empty()) {
         const double tolerance = kPrimGizmoPickTolerance * uiScale() * pixelRatio;
         if (const std::optional<GizmoHit> gizmo = pickGizmo(gizmos, view, ndcPos, tolerance)) {
-            if (!hitGeometry || gizmo->depth <= -viewMatrix.Transform(results.front().hitPoint)[2]) return gizmo->path;
+            if (!hitGeometry || gizmo->depth <= -viewMatrix.Transform(hit->point)[2]) return gizmo->path;
         }
     }
     if (!hitGeometry) {
         return {};
     }
-    return results.front().hitPrimPath;
+    return hit->prim;
 }
 
 usdcc::tools::ToolContext HydraViewportWindow::buildToolContext() {
@@ -2010,12 +2002,12 @@ void HydraViewportWindow::renderNow() {
 
     const usdcc::tools::ToolContext toolCtx = buildToolContext();
 
-    m_engine->SetRenderBufferSize(PXR_NS::GfVec2i(hw, hh));
-    m_engine->SetRenderViewport(PXR_NS::GfVec4d(0, 0, hw, hh));
-    m_engine->SetCameraState(toolCtx.viewMatrix, toolCtx.projMatrix);
+    m_engine->setRenderBufferSize(PXR_NS::GfVec2i(hw, hh));
+    m_engine->setRenderViewport(PXR_NS::GfVec4d(0, 0, hw, hh));
+    m_engine->setCameraState(toolCtx.viewMatrix, toolCtx.projMatrix);
 
     // The shading this renderer draws: Storm draws them all, any other Smooth Shaded only.
-    const ShadingMode shading = effectiveShading(m_display, m_engine->GetCurrentRendererId());
+    const ShadingMode shading = effectiveShading(m_display, m_engine->rendererId());
 
     // The default lights, in every mode: Storm shades a wire as it would the surface, so
     // without them the line modes' wires are near black (usdview leaves them out there).
@@ -2043,7 +2035,7 @@ void HydraViewportWindow::renderNow() {
     PXR_NS::GlfSimpleMaterial material;
     const PXR_NS::GfVec4f sceneAmbient = m_previewMode ? PXR_NS::GfVec4f(0.0f, 0.0f, 0.0f, 1.0f)
                                                        : PXR_NS::GfVec4f(0.15f, 0.15f, 0.15f, 1.0f);
-    m_engine->SetLightingState(lights, material, sceneAmbient);
+    m_engine->setLightingState(lights, material, sceneAmbient);
 
     PXR_NS::UsdImagingGLRenderParams params = renderParams(shading);
     params.frame = m_time;
@@ -2054,7 +2046,7 @@ void HydraViewportWindow::renderNow() {
     if (m_displayReferredColor) params.colorCorrectionMode = PXR_NS::HdxColorCorrectionTokens->disabled;
     // Storm leaves what it misses transparent, for the composite over the background.
     // Others (Embree) fill it with the clear color, opaque, which then goes through the view.
-    if (!rendererDrawsShadingModes(m_engine->GetCurrentRendererId())) {
+    if (!rendererDrawsShadingModes(m_engine->rendererId())) {
         params.clearColor = opaqueClearColor(m_display.background, params);
     }
     // SetSelected() only feeds the engine the selection; it is drawn solely
@@ -2075,9 +2067,9 @@ void HydraViewportWindow::renderNow() {
             surfaces.highlight = false;
             PXR_NS::GfMatrix4d pushedBack = toolCtx.projMatrix;
             for (int row = 0; row < 4; ++row) pushedBack[row][2] += kHiddenLineDepthBias * pushedBack[row][3];
-            m_engine->SetCameraState(toolCtx.viewMatrix, pushedBack);
-            m_engine->Render(m_stage->GetPseudoRoot(), surfaces);
-            m_engine->SetCameraState(toolCtx.viewMatrix, toolCtx.projMatrix);
+            m_engine->setCameraState(toolCtx.viewMatrix, pushedBack);
+            m_engine->render(m_stage->GetPseudoRoot(), surfaces);
+            m_engine->setCameraState(toolCtx.viewMatrix, toolCtx.projMatrix);
             hydraTarget->bind();
             if (auto* gl = m_context->functions()) {
                 gl->glViewport(0, 0, hw, hh);
@@ -2087,7 +2079,7 @@ void HydraViewportWindow::renderNow() {
                 gl->glClear(GL_COLOR_BUFFER_BIT);
             }
         }
-        m_engine->Render(m_stage->GetPseudoRoot(), params);
+        m_engine->render(m_stage->GetPseudoRoot(), params);
         m_engineFailures = 0;
         checkColorBuffer();
     } catch (const std::exception& error) {
@@ -2142,11 +2134,11 @@ void HydraViewportWindow::renderNow() {
     }
 
     // How far a progressive renderer has got, for the HUD's performance line.
-    m_converging = m_stage && !m_engine->IsConverged();
+    m_converging = m_stage && !m_engine->isConverged();
     if (m_stage) m_renderedTime = m_time;
     m_percentDone.reset();
     if (m_converging && m_display.hudPerformance) {
-        const PXR_NS::VtDictionary stats = m_engine->GetRenderStats();
+        const PXR_NS::VtDictionary stats = m_engine->renderStats();
         if (const auto it = stats.find("percentDone"); it != stats.end()) {
             const PXR_NS::VtValue& value = it->second;
             if (value.IsHolding<double>()) m_percentDone = value.UncheckedGet<double>();
@@ -2168,7 +2160,7 @@ void HydraViewportWindow::renderNow() {
     }
     if (m_firstFrameRendered) Q_EMIT frameRendered();
 
-    if (!m_engine->IsConverged()) {
+    if (!m_engine->isConverged()) {
         requestUpdate();
     }
 }

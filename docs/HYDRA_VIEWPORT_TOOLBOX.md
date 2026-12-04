@@ -6,8 +6,10 @@ Linux are a bug in OpenUSD's Embree, not HVT's, tracked apart in
 [#223](https://github.com/olihey/usdcc/issues/223) (§8 item 14). Extended the same day on
 Windows and Linux with windows on screen, several viewports and a large stage: all pass, and
 HVT keeps up with the engine (§6 "Phase 0, extended"). **Phase 1, the engine replaced, is
-mapped** call by call, with its order of work (§6 "Route B: the engine's calls in HVT");
-none of it is written yet. The rest is
+mapped** call by call, with its order of work (§6 "Route B: the engine's calls in HVT").
+Steps 1 and 2 are done (2026-12-03): HVT is in usdcc's build, and the viewport draws through
+`ViewportHydra`, HVT's frame pass with `USDCC_VIEWPORT_HVT=1` (§6 "Step 2: ViewportHydra").
+The rest is
 research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
 2026-12-03): where it isn't backed by the spike, a claim comes from HVT's sources and docs.
 
@@ -286,10 +288,66 @@ AOVs, framing, no window) works and needs none of route B's gains. It moves last
    By in the chain.
 7. **The engine goes from the viewport**, and the variable with it.
 
+### Step 2: ViewportHydra
+
+Done on 2026-12-03, on Windows.
+
+- **`src/cpp/usd/src/viewport_hydra.h`**: `ViewportHydra`, the window's calls on Hydra.
+  There are two kinds, made by `makeViewportHydra()`:
+  - `UsdImagingGLEngine`, every call passed on. This is the default.
+  - HVT, when `USDCC_VIEWPORT_HVT` is 1 (read once). It owns its own Hgi, a render index
+    (`CreateRenderer`), UsdImaging's scene indices (`CreateUSDSceneIndex`, made at the first
+    frame, as the engine populates at its first `Render()`) and one frame pass.
+  
+  `HydraViewportWindow` changed only where it called the engine. Its member keeps the name
+  `m_engine`. Plugin lists and display names stay the engine's static functions.
+- **The same Hydra params as the engine.** The engine's render params become Hydra's (the
+  repr, the render tags, the render task's params) through `UsdImagingGLEngine`'s own static
+  helpers. They are protected, so they are reached through a class derived from the engine
+  that is never made. So both kinds get the same params from the same input.
+- **HVT's frame pass**, frame by frame:
+  - It presents into whichever framebuffer is bound, read from `GL_DRAW_FRAMEBUFFER_BINDING`.
+  - It clears colour to `params.clearColor` and depth to 1.
+  - It takes the colour correction mode from the params, and sets OCIO's display, view,
+    colour space and look on HVT's colour correction task, which leaves them empty.
+  - Selection goes through UsdImaging's selection scene index. Picking uses
+    `FramePass::Pick` with `resolveNearestToCamera`; the scene index sits at the render
+    index's root, so the hit paths are the stage's.
+  - It counts as converged when its enabled tasks have converged.
+  - Renderer settings, commands, pause and stats go straight to the render delegate.
+  - A renderer switch remakes the render index; the scene index and the frame pass follow at
+    the next frame.
+- **Checked on Windows (RTX 4090):**
+  - All 466 headless tests pass on both paths. They have no GL, so they don't draw.
+  - The app ran on both paths with a check script. It opened `cube_and_sphere.usda`, saved
+    the viewport's frame, selected the ball, clicked on the box, and switched to Embree and
+    back.
+  - With HVT, **Storm's frames are byte-identical to the engine's**, with and without the
+    selection.
+  - The click picks `/World/Box` on both paths, and the renderer switches both ways.
+- **Found, for the next steps:**
+  - **Embree's lights (step 3).** The engine's Embree is lit by the stage's distant light;
+    HVT's is lit by the viewport's default lights. The grid showing through Embree's
+    geometry happens on both paths: it is #223.
+  - **A coding error on each renderer switch (step 6):** "Did not find appSceneIndices
+    instance". Once any `UsdImagingGLEngine` exists in the process (the line-style
+    `SelectionOverlay` has one), the scene index plugin it registers runs for every new
+    render index, HVT's too, and finds no engine for it. It is harmless, but it is logged as
+    an error.
+  - **Not done yet:**
+    - complexity (the engine's refine level);
+    - dome lights;
+    - Hidden Line's two passes;
+    - instance picking (step 5);
+    - Color By in HVT's render index. It should arrive the way it does for the engine, since
+      the render index is made inside the window's `PrimvarColorClaim`, but this is not
+      checked yet (step 6).
+  - Linux and macOS are not built with step 2 yet.
+
 ### How it is built
 
-In usdcc's build since 2026-12-03 (phase 1, step 1); nothing calls it yet but
-`useHvtResources()` and its test.
+In usdcc's build since 2026-12-03 (phase 1, step 1). Since step 2 the viewport uses it with
+`USDCC_VIEWPORT_HVT=1` (`viewport_hydra.cpp`).
 
 - **A git submodule at a pinned commit**, `external/hydra-viewport-toolbox`, as qwindowkit
   is. Added on 2026-12-03 at `87dde8a` (HVT's `main` of 2026-11-27).
