@@ -30,7 +30,8 @@ USDCC_USD_UI_API void makeCurrentEverywhere(StageManager* stageManager, ads::CDo
 // The menu bar's Stages menu: one submenu per open stage (titled with its
 // short name, see shortStageNames(); the full identifier is the tooltip),
 // each with "Make Current" first (makeCurrentEverywhere()), "Save Stage" and
-// "Save Stage As..." (saveStageInteractively(), saveStageAsInteractively()), then
+// "Save Stage As..." (saveStageInteractively(), saveStageAsInteractively()), "Copy Path"
+// (the root layer's file, displayPath(); disabled for a stage never saved), then
 // "Workspace" (with setWorkspaces(): switching to one with that stage current), "Views"
 // (addViewPanelTypeMenus() for that stage: a submenu per registered ViewPanel type listing
 // the open panels of that type, picking one brings it to the front switched to that stage,
