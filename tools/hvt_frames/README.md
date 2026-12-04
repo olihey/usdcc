@@ -28,7 +28,7 @@ It uses the test profile `hvtframes` (`--profile`), never the real one. The fram
 the system's temporary folder (`--out`), in `engine/`, `hvt/` and `diff/`. `diff/` holds
 the engine's frame, HVT's and their difference side by side, for each frame that differs.
 
-On 2026-12-04 on Windows and on Linux (WSL), every Storm frame was identical. The Embree frames differed only
+On 2026-12-04 on Windows, on Linux (WSL) and on macOS, every Storm frame was identical. The Embree frames differed only
 along a grid line at an edge, which is the grid problem of
 [#223](https://github.com/olihey/usdcc/issues/223).
 

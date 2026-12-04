@@ -9,7 +9,7 @@ on 2026-12-04: all pass, and HVT keeps up with the engine (§6 "Phase 0, extende
 mapped** call by call, with its order of work (§6 "Route B: the engine's calls in HVT").
 Steps 1 and 2 are done on Windows, Linux and macOS (2026-12-03 and 04): HVT is in usdcc's build,
 and the viewport draws through `ViewportHydra`, HVT's frame pass with `USDCC_VIEWPORT_HVT=1`
-(§6 "Step 2: ViewportHydra"). Step 3, drawing, is done on Windows and Linux (2026-12-04): Storm's frames
+(§6 "Step 2: ViewportHydra"). Step 3, drawing, is done on Windows, Linux and macOS (2026-12-04): Storm's frames
 through HVT match the engine's byte for byte in every shading mode and display option
 (§6 "Step 3: drawing"). The rest is research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
 2026-12-03): where it isn't backed by the spike, a claim comes from HVT's sources and docs.
@@ -363,7 +363,7 @@ Done on 2026-12-03 on Windows, and on 2026-12-04 on Linux (WSL).
 
 ### Step 3: drawing
 
-Done on Windows and on Linux (WSL) on 2026-12-04. macOS is still to check.
+Done on Windows, on Linux (WSL) and on macOS on 2026-12-04.
 
 - **The engine's scene index chain, not `CreateUSDSceneIndex`.** HVT's function makes
   UsdImaging's chain with no display style, and it draws unloaded prims as boxes.
@@ -443,6 +443,23 @@ Done on Windows and on Linux (WSL) on 2026-12-04. macOS is still to check.
     display with `QT_QPA_PLATFORM=xcb`. **Storm: 19 frames out of 19 are byte-identical to
     the engine's.** Embree's 5 differ from the engine's in at most 132 pixels, on the same
     grid line as on Windows. Each option changes the frame here too.
+- **Checked on macOS (Apple silicon, Storm on Metal composited into OpenGL), at the Linux
+  fix's commit:**
+  - It builds with no compiler warnings.
+  - `usdcc_tests` (466) and `usdcc_ui_tests` (403, offscreen) pass on both paths.
+  - The frame check ran on screen as on Windows; `compare_frames.py` ran from a Python with
+    Pillow and NumPy, which the system's Python lacks. **Storm: 19 frames out of 19 are
+    byte-identical to the engine's.** Each option changes the frame, and the base frame
+    after all of them is the first one again.
+  - **Embree's 5 frames** differ from the engine's in at most 195 pixels (10 for complexity
+    High). They are the grid's axis lines and one grid line where the ground plane cuts
+    through the subdivided cube: dotted pieces of line whose depth nearly equals Embree's,
+    which land on different pixels in each run. The geometry and its lighting match, so the
+    light fix holds on Metal too. Embree's background depth is right on macOS (#223 doesn't
+    show), so this is the grid meeting geometry, not #223's background.
+  - In the logs: the known "appSceneIndices" error at each renderer switch on the HVT path,
+    and one "Calling method on HdChangeTracker that requires emulation" error on the
+    engine's path, not HVT's.
 - **Still open:** Hidden Line's frame matches, so its two passes need nothing from HVT.
   The step 2 list keeps the other open items: instance picking (step 5), Color By and the
   coding error at a renderer switch (step 6).
