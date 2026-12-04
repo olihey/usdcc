@@ -14,6 +14,8 @@
 #include <hvt/engine/viewportEngine.h>
 
 #include <pxr/base/gf/frustum.h>
+#include <pxr/base/tf/diagnosticMgr.h>
+#include <pxr/base/tf/errorMark.h>
 #include <pxr/imaging/hd/driver.h>
 #include <pxr/imaging/hd/renderBuffer.h>
 #include <pxr/imaging/hd/renderDelegate.h>
@@ -165,13 +167,14 @@ void useHvtResourcesOnce() {
 // HVT: a render index of our own, the stage's scene indices in it, and a frame pass over it
 // that presents into the framebuffer bound at render().
 //
-// Done (phase 1 steps 2 and 3): drawing as the engine's params say, with the engine's scene
-// index chain (complexity, culling, scene lights and materials, dome light visibility),
-// camera, lights, background, colour correction (sRGB and OCIO), renderer switching,
-// settings, commands, pause, stats, selection and picking by prim. Storm's frames match the
-// engine's in every shading mode and display option. To do (docs/HYDRA_VIEWPORT_TOOLBOX.md
-// §6): instance picking, and Color By's filter (it is in the render index only if the
-// renderer was made inside a PrimvarColorClaim, as the window does).
+// Done (phase 1 steps 2 to 6, docs/HYDRA_VIEWPORT_TOOLBOX.md §6): drawing as the engine's
+// params say, with the engine's scene index chain (complexity, culling, scene lights and
+// materials, dome light visibility), camera, lights, background, colour correction (sRGB and
+// OCIO), renderer switching, settings, commands, pause, stats, selection and picking,
+// instances included. Color By's filter is in its render index as in the engine's: the window
+// makes it inside a PrimvarColorClaim. Storm's frames match the engine's byte for byte in
+// every shading mode, display option and view transform (tools/hvt_frames). Step 7 removes
+// the engine.
 class HvtHydra final : public ViewportHydra {
 public:
     explicit HvtHydra(const PXR_NS::TfToken& pluginId) {
@@ -289,8 +292,12 @@ public:
         pickParams.outHits = &hits;
         m_framePass->Pick(pickParams);
         if (hits.empty()) return std::nullopt;
-        // The scene index is at the render index's root: its paths are the stage's.
-        return Hit{hits.front().objectId, hits.front().worldSpaceHitPoint};
+        // A hit names the render index's prim, which for an instance is a prototype's copy.
+        // Its prim origin leads back to the stage's path, the instance proxy's for a native
+        // instance, as the engine resolves hits (TestIntersection).
+        const PXR_NS::HdxPrimOriginInfo origin = PXR_NS::HdxPrimOriginInfo::FromPickHit(
+            m_renderIndex->RenderIndex()->GetTerminalSceneIndex(), hits.front());
+        return Hit{origin.GetFullPath(), hits.front().worldSpaceHitPoint};
     }
 
 private:
@@ -308,6 +315,7 @@ private:
         m_sceneIndex = nullptr;
         m_stageSceneIndex = nullptr;
         m_selectionSceneIndex = nullptr;
+        m_sceneStage = nullptr;
         m_lightPruning = nullptr;
         m_displayStyle = nullptr;
         m_domeVisibility = nullptr;
@@ -406,7 +414,21 @@ private:
         hvt::RendererDescriptor descriptor;
         descriptor.hgiDriver = m_driver.get();
         descriptor.rendererName = pluginId.GetString();
-        hvt::ViewportEngine::CreateRenderer(m_renderIndex, descriptor);
+        {
+            // Once any UsdImagingGLEngine exists in the process (the selection overlay's, the
+            // final renderer's), the scene index plugin it registers runs for every new render
+            // index, this one too, finds no engine of its own for it and posts a coding error
+            // ("Did not find appSceneIndices instance"). It adds nothing here: that one is
+            // dropped, any other error is reported as usual when the mark goes.
+            PXR_NS::TfErrorMark mark;
+            hvt::ViewportEngine::CreateRenderer(m_renderIndex, descriptor);
+            PXR_NS::TfDiagnosticMgr& diagnostics = PXR_NS::TfDiagnosticMgr::GetInstance();
+            for (auto error = mark.GetBegin(); error != diagnostics.GetErrorEnd();) {
+                error = error->GetCommentary().find("appSceneIndices") != std::string::npos
+                            ? diagnostics.EraseError(error)
+                            : std::next(error);
+            }
+        }
         if (!m_renderIndex || !m_renderIndex->RenderIndex()) {
             m_renderIndex.reset();
             return false;
@@ -415,13 +437,18 @@ private:
         return true;
     }
 
-    // The stage's scene indices and the frame pass, made at the first frame (as the engine
-    // populates at its first Render()), then the params for this frame.
+    // The stage's scene indices and the frame pass, made at the first frame of a stage, then
+    // the params for this frame. Another stage than the last frame's (the window's setStage())
+    // gets a scene of its own; the render delegate stays, with what it has loaded. A weak
+    // pointer, so a stage freed and another made at its address isn't taken for it.
     bool preparePass(const PXR_NS::UsdPrim& root, const PXR_NS::UsdImagingGLRenderParams& params) {
         if (!m_renderIndex || !m_renderIndex->RenderIndex() || !root) return false;
         PXR_NS::HdRenderIndex* renderIndex = m_renderIndex->RenderIndex();
+        const PXR_NS::UsdStageRefPtr stage = root.GetStage();
+        if (m_framePass && get_pointer(m_sceneStage) != get_pointer(stage)) releaseScene();
         if (!m_framePass) {
-            createScene(root.GetStage(), renderIndex);
+            createScene(stage, renderIndex);
+            m_sceneStage = stage;
             m_framePass = createFramePass(renderIndex);
             applySelection();
         }
@@ -511,6 +538,7 @@ private:
     PXR_NS::HdSceneIndexBaseRefPtr m_sceneIndex;
     PXR_NS::UsdImagingStageSceneIndexRefPtr m_stageSceneIndex;
     PXR_NS::UsdImagingSelectionSceneIndexRefPtr m_selectionSceneIndex;
+    PXR_NS::UsdStagePtr m_sceneStage;  // the stage the scene indices show
     PXR_NS::HdsiPrimTypeAndPathPruningSceneIndexRefPtr m_lightPruning;
     PXR_NS::HdsiLegacyDisplayStyleOverrideSceneIndexRefPtr m_displayStyle;
     PXR_NS::HdsiDomeLightCameraVisibilitySceneIndexRefPtr m_domeVisibility;

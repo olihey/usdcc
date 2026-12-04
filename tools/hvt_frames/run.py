@@ -2,6 +2,9 @@
 
     python tools/hvt_frames/run.py --exe <path to usdcc> [--out <folder>] [--only engine|hvt]
 
+USDCC_VIEWPORT_HVT chose the path until phase 1's step 7; since then usdcc has only HVT,
+and the engine's frames come from a build before it (--only engine), see README.md.
+
 usdcc must start as it does for any check: OpenUSD's libraries and plugins found (PATH or
 LD_LIBRARY_PATH, PXR_PLUGINPATH_NAME) and Qt's beside the program. This script adds only
 what the check needs: a test profile (USDCC_TEST_PROFILE, never the real one), the check's
@@ -18,7 +21,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-def run_one(exe, name, hvt, out_root, stage, profile, timeout):
+def run_one(exe, name, hvt, out_root, stage, profile, timeout, no_ocio):
     out = os.path.join(out_root, name)
     os.makedirs(out, exist_ok=True)
     for entry in os.listdir(out):
@@ -30,6 +33,8 @@ def run_one(exe, name, hvt, out_root, stage, profile, timeout):
     env["USDCC_TEST_PROFILE"] = profile
     env["HVT_FRAMES_OUT"] = out
     env["HVT_FRAMES_STAGE"] = stage
+    if no_ocio:  # a config that isn't there: no OCIO, Hydra's sRGB encode and Raw
+        env["OCIO"] = os.path.join(out, "no-such-config.ocio")
     if hvt:
         env["USDCC_VIEWPORT_HVT"] = "1"
     else:
@@ -62,17 +67,19 @@ def main():
     parser.add_argument("--profile", default="hvtframes", help="USDCC_TEST_PROFILE (default hvtframes)")
     parser.add_argument("--only", choices=("engine", "hvt"), help="run one path; compare if both folders exist")
     parser.add_argument("--timeout", type=int, default=420, help="seconds per run")
+    parser.add_argument("--no-ocio", action="store_true", help="run without an OCIO config (sRGB); folders get _srgb")
     parser.add_argument("--no-compare", action="store_true", help="only make the frames (compare them elsewhere)")
     args = parser.parse_args()
 
     ok = True
+    suffix = "_srgb" if args.no_ocio else ""
     for name, hvt in (("engine", False), ("hvt", True)):
         if args.only and args.only != name:
             continue
-        ok = run_one(args.exe, name, hvt, args.out, args.stage, args.profile, args.timeout) and ok
-    engine, hvt = os.path.join(args.out, "engine"), os.path.join(args.out, "hvt")
+        ok = run_one(args.exe, name + suffix, hvt, args.out, args.stage, args.profile, args.timeout, args.no_ocio) and ok
+    engine, hvt = os.path.join(args.out, "engine" + suffix), os.path.join(args.out, "hvt" + suffix)
     if ok and not args.no_compare and all(os.path.exists(os.path.join(d, "result.json")) for d in (engine, hvt)):
-        compare = [sys.executable, os.path.join(HERE, "compare_frames.py"), engine, hvt, os.path.join(args.out, "diff")]
+        compare = [sys.executable, os.path.join(HERE, "compare_frames.py"), engine, hvt, os.path.join(args.out, "diff" + suffix)]
         ok = subprocess.run(compare).returncode == 0 and ok
     return 0 if ok else 1
 

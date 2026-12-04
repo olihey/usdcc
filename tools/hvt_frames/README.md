@@ -1,19 +1,31 @@
 # HVT frame check
 
 Compares the viewport's frames drawn by `UsdImagingGLEngine` with those drawn through the
-Hydra Viewport Toolbox (`USDCC_VIEWPORT_HVT=1`), for each shading mode and display option.
-It is the image check of route B's phase 1, step 3 ([HYDRA_VIEWPORT_TOOLBOX.md](../../docs/HYDRA_VIEWPORT_TOOLBOX.md)
-§6 "Step 3: drawing").
+Hydra Viewport Toolbox (HVT), for each shading mode, display option and view transform, and
+what a grid of clicks picks. It is the image check of route B's phase 1, steps 3 to 6
+([HYDRA_VIEWPORT_TOOLBOX.md](../../docs/HYDRA_VIEWPORT_TOOLBOX.md) §6).
 
-- `frames_stage.usda`: the stage. It has a Catmull-Clark cube, for complexity; a cube with
-  a material, for Scene Materials; two single-sided planes, one facing away, for Cull
-  Backfaces; guide, proxy and render prims; and a distant light, for Scene Lights.
-- `frame_check.py`: runs inside usdcc (`--script`). It fixes the window's size, opens the
-  stage and saves a frame after each option. It sets each option through the viewport's own
-  options menu, by the entry's objectName. It does Storm first, then a few options with
-  Embree.
-- `compare_frames.py`: compares two runs frame by frame. It needs Pillow and NumPy.
-- `run.py`: runs the check with the engine, then with HVT, then compares them.
+**Since step 7 the viewport has only HVT.** Two runs of today's build draw the same way, so
+they only show that a frame is repeatable. To compare with the engine, run the engine path
+(`--only engine`) with a build of the last commit that had both, "steps 4 to 6" of #187
+(the variable `USDCC_VIEWPORT_HVT` chose the path then), into the same `--out`; then run
+today's build with `--only hvt`, which compares the two folders. Or compare two HVT builds,
+before and after a change, the same way.
+
+- `frames_stage.usda`: the stage. It has a Catmull-Clark cube with a float primvar, for
+  complexity and Color By; a cube with a material, for Scene Materials; two single-sided
+  planes, one facing away, for Cull Backfaces; guide, proxy and render prims; two native
+  instances and a point instancer, for the highlight and picking; and a distant light, for
+  Scene Lights.
+- `frame_check.py`: runs inside usdcc (`--script`). It fixes the window's size, opens
+  another stage and then this one (a change of stage), and saves a frame after each option.
+  It sets each option through the viewport's own options menu, by the entry's objectName.
+  It does Storm first (shading, complexity, display options, render scale, selection, each
+  view transform, instances selected, a 16 × 10 grid of clicks, Color By), then a few with
+  Embree, whose renderer settings it saves too.
+- `compare_frames.py`: compares two runs frame by frame, then their picks and Embree's
+  settings. It needs Pillow and NumPy.
+- `run.py`: runs the check on both paths, or one (`--only`), then compares them.
 
 ## Running it
 
@@ -27,6 +39,8 @@ python tools/hvt_frames/run.py --exe <path to usdcc>
 It uses the test profile `hvtframes` (`--profile`), never the real one. The frames go into
 the system's temporary folder (`--out`), in `engine/`, `hvt/` and `diff/`. `diff/` holds
 the engine's frame, HVT's and their difference side by side, for each frame that differs.
+`--no-ocio` runs without an OCIO config, so colour is Hydra's sRGB; its folders end in
+`_srgb`.
 
 On 2026-12-04 on Windows, on Linux (WSL) and on macOS, every Storm frame was identical. The Embree frames differed only
 along grid lines where the ground plane cuts through geometry: there a line's depth nearly

@@ -26,9 +26,9 @@ def finish():
 try:
     import usdcc.app
     import usdcc.usd
-    from PySide6.QtCore import QTimer
-    from PySide6.QtGui import QAction
-    from PySide6.QtWidgets import QApplication, QMenu
+    from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, QTimer
+    from PySide6.QtGui import QAction, QGuiApplication, QMouseEvent, QSurface
+    from PySide6.QtWidgets import QApplication
 except Exception:
     result["error"] = traceback.format_exc()
     finish()
@@ -43,21 +43,40 @@ class Menu:
         self.name = name
 
 
+class ListMenu:
+    """Yielded by steps(): the objectNames of the options-menu entries that start with
+    `prefix` go into state["listed"], nothing triggered."""
+
+    def __init__(self, prefix):
+        self.prefix = prefix
+
+
 def menu_buttons():
     return [w for w in QApplication.allWidgets() if w.objectName() == "panelMenuButton" and w.isVisible()]
 
 
-def run_menu(name):
-    """Opens a panel's options menu and triggers `name` in it. True if it was found."""
+def run_menu(name=None, prefix=None):
+    """Opens a panel's options menu and triggers `name` in it, or lists the entries that start
+    with `prefix`. True if it was found."""
     buttons = [state["button"]] if state["button"] else menu_buttons()
     for button in buttons:
         found = {}
+        tries = {"left": 30}
 
         def pick():
             popup = QApplication.activePopupWidget()
             if popup is None:
+                # Not open yet (a busy frame): look again, for up to 3 s.
+                tries["left"] -= 1
+                if tries["left"] > 0:
+                    QTimer.singleShot(100, pick)
                 return
-            for action in popup.findChildren(QAction):
+            actions = popup.findChildren(QAction)
+            if prefix is not None:
+                names = [a.objectName() for a in actions if a.objectName().startswith(prefix)]
+                if names:
+                    found["names"] = names
+            for action in actions if name is not None else []:
                 if action.objectName() == name:
                     found["enabled"] = action.isEnabled()
                     action.trigger()
@@ -69,10 +88,56 @@ def run_menu(name):
         button.click()  # QMenu::exec: returns once pick() closes it
         if found:
             state["button"] = button
-            log("menu", name, "enabled", found["enabled"], "checked", found["checked"])
+            if prefix is not None:
+                state["listed"] = found["names"]
+                log("menu entries", prefix, found["names"])
+            else:
+                log("menu", name, "enabled", found["enabled"], "checked", found["checked"])
             return True
-    log("menu", name, "NOT FOUND")
+    state["listed"] = []
+    log("menu", name or prefix, "NOT FOUND")
     return False
+
+
+def gl_window():
+    windows = [w for w in QGuiApplication.allWindows()
+               if w.surfaceType() == QSurface.SurfaceType.OpenGLSurface and w.isExposed()]
+    return windows[0] if windows else None
+
+
+def click(window, x, y):
+    """A left click at (x, y) in the window's own coordinates, as a mouse would send it."""
+    local = QPointF(x, y)
+    screen = QPointF(window.mapToGlobal(QPoint(int(x), int(y))))
+    for kind, buttons in ((QEvent.Type.MouseButtonPress, Qt.MouseButton.LeftButton),
+                          (QEvent.Type.MouseButtonRelease, Qt.MouseButton.NoButton)):
+        QGuiApplication.sendEvent(window, QMouseEvent(kind, local, screen, Qt.MouseButton.LeftButton, buttons,
+                                                      Qt.KeyboardModifier.NoModifier))
+
+
+def viewport_of(stage):
+    """The viewport showing `stage`, the newest if several do. Not active_viewport(): the
+    profile's layout may keep more than one viewport, and the active one may be hidden in a
+    tab, where it never draws."""
+    layer = stage.GetRootLayer().identifier
+    found = None
+    for vp in usdcc.app.viewports():
+        shown = vp.stage()
+        if shown is not None and shown.GetRootLayer().identifier == layer:
+            found = vp
+    return found
+
+
+def wait_for_viewport(stage):
+    """Yields until the viewport showing `stage` has converged (30 s at most); its viewport,
+    or None, is left in state["vp"]."""
+    deadline = time.time() + 30
+    state["vp"] = None
+    while time.time() < deadline:
+        state["vp"] = viewport_of(stage)
+        if state["vp"] and state["vp"].is_converged():
+            return
+        yield 100
 
 
 def settle(vp, ms=700):
@@ -97,15 +162,23 @@ def steps():
     win.setGeometry(screen.x() + 40, screen.y() + 40, 2000, 1300)
     yield 1000
     log("window", win.geometry().width(), win.geometry().height(), win.devicePixelRatio())
+    # Another stage first, so the frames below are drawn after a change of stage.
+    other = os.path.normpath(os.path.join(os.path.dirname(STAGE), "..", "..", "test_data", "cube_and_sphere.usda"))
+    first = None
+    if os.path.exists(other):
+        first = usdcc.usd.open_stage(other)
+        yield from wait_for_viewport(first)
+        if state["vp"]:
+            yield from settle(state["vp"], 1000)
+            grab(state["vp"], "other_stage")
     stage = usdcc.usd.open_stage(STAGE)
-    log("opened", os.path.basename(stage.GetRootLayer().identifier))
-    deadline = time.time() + 30
-    vp = None
-    while time.time() < deadline:
-        vp = usdcc.app.active_viewport()
-        if vp and vp.is_converged():
-            break
-        yield 100
+    # A second stage opens beside the first: the viewport shows the current one.
+    usdcc.usd.set_current_stage(stage)
+    if first is not None:
+        usdcc.usd.close_stage(first)
+    log("opened", os.path.basename(stage.GetRootLayer().identifier), "viewports", len(usdcc.app.viewports()))
+    yield from wait_for_viewport(stage)
+    vp = state["vp"]
     if not vp:
         log("no viewport")
         return
@@ -147,10 +220,75 @@ def steps():
     yield from settle(vp)
     grab(vp, "storm_base_again")
 
+    # Colour (step 4): each of View Transform's views; the default one is the base frame.
+    yield ListMenu("colorView_")
+    views = [n for n in state["listed"] if n != "colorView_default"]
+    for view in views:
+        yield Menu(view)
+        yield from settle(vp)
+        grab(vp, "storm_" + view)
+    yield Menu("colorView_default")
+
+    # Instances (step 5): the highlight of a native instance and of a point instancer.
+    for path in ("/World/InstA", "/World/Scatter"):
+        usdcc.usd.select([path], stage)
+        yield from settle(vp)
+        grab(vp, "storm_selected_" + path.rsplit("/", 1)[1])
+    usdcc.usd.select([], stage)
+
+    # Picking (step 5): a click on each point of a grid, and what it selected.
+    window = gl_window()
+    result["picks"] = []
+    if window:
+        columns, rows = 16, 10
+        for row in range(rows):
+            for column in range(columns):
+                x = window.width() * (column + 0.5) / columns
+                y = window.height() * (row + 0.5) / rows
+                click(window, x, y)
+                yield 150
+                result["picks"].append([column, row, [str(p) for p in usdcc.usd.selected_paths(stage)]])
+        log("picks", len(result["picks"]), "hit", sum(1 for p in result["picks"] if p[2]))
+        usdcc.usd.select([], stage)
+        yield from settle(vp)
+    else:
+        log("picks: no GL window")
+
+    # Color By (step 6): a float primvar on a ramp, and the display colour.
+    for primvar in ("heat", "displayColor"):
+        try:
+            vp.set_primvar_coloring(primvar)
+            log("color by", primvar, vp.primvar_coloring())
+        except Exception as error:
+            log("color by", primvar, "FAILED", error)
+        yield from settle(vp)
+        grab(vp, "storm_colorBy_" + primvar)
+    vp.set_primvar_coloring(None)
+    yield from settle(vp)
+    grab(vp, "storm_base_end")
+
     if "HdEmbreeRendererPlugin" in vp.renderers():
         log("set embree", vp.set_renderer("HdEmbreeRendererPlugin"))
         yield from settle(vp, 1500)
         grab(vp, "embree_base")
+        # Renderer settings (step 6): what the viewport hands the renderer, then one changed.
+        result["embree_settings"] = {k: repr(v) for k, v in vp.renderer_settings().items()}
+        if "enableAmbientOcclusion" in result["embree_settings"]:
+            vp.set_renderer_setting("enableAmbientOcclusion", True)
+            yield from settle(vp, 1500)
+            grab(vp, "embree_ambientOcclusion")
+            vp.reset_renderer_setting("enableAmbientOcclusion")
+            yield from settle(vp, 1500)
+        for view in views[:2]:
+            yield Menu(view)
+            yield from settle(vp, 1500)
+            grab(vp, "embree_" + view)
+        yield Menu("colorView_default")
+        vp.set_primvar_coloring("heat")
+        yield from settle(vp, 1500)
+        grab(vp, "embree_colorBy_heat")
+        vp.set_primvar_coloring(None)
+        yield from settle(vp, 1500)
         for toggle in ("sceneLightsAction", "sceneMaterialsAction", "showGuidesAction"):
             yield Menu(toggle)
             yield from settle(vp, 1500)
@@ -171,8 +309,11 @@ gen = steps()
 def tick():
     try:
         step = next(gen)
-        while isinstance(step, Menu):
-            run_menu(step.name)
+        while isinstance(step, (Menu, ListMenu)):
+            if isinstance(step, Menu):
+                run_menu(name=step.name)
+            else:
+                run_menu(prefix=step.prefix)
             step = next(gen)
         QTimer.singleShot(step, tick)
     except StopIteration:
