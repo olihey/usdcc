@@ -31,7 +31,14 @@ before and after a change, the same way.
 - `effects_check.py`: checks one run's effect frames against the frames without: ambient
   occlusion darkens and brightens nothing, FXAA changes edge pixels only, neither touches the
   background, AO is off in Wireframe. `run.py` calls it on the HVT run.
-- `run.py`: runs the check on both paths, or one (`--only`), then compares them.
+- Phase 3's outline, where the build has `Viewport/hvtOutline`: before the effects,
+  `frame_check.py` selects six things (an instance, the point instancer, prims, `/World`) and
+  saves each in Solid, with SelectionOverlay's outline and with HVT's, and InstA again with
+  InstB switched off. `outline_check.py` checks that HVT outlines the selected prims and no
+  other, everything the overlay outlines, and InstA whole behind InstB.
+- `run.py`: runs the check on both paths, or one (`--only`), then compares them, and runs
+  `effects_check.py` and `outline_check.py` on the HVT run. `--only-outline` runs only the
+  outline part, in a folder `outline`, and checks it.
 
 ## Running it
 

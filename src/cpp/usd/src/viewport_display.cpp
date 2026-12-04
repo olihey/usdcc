@@ -40,6 +40,7 @@ struct Switch {
     const char* key;  // nullptr: no Settings default
 };
 constexpr Switch kSwitches[] = {
+    {"hvtOutline", &Overrides::hvtOutline, &Options::hvtOutline, kViewportHvtOutlineKey},
     {"showGuides", &Overrides::showGuides, &Options::showGuides, kViewportShowGuidesKey},
     {"showProxy", &Overrides::showProxy, &Options::showProxy, kViewportShowProxyKey},
     {"showRender", &Overrides::showRender, &Options::showRender, kViewportShowRenderKey},
@@ -367,6 +368,18 @@ void defineViewportDisplaySettings() {
         .defaultValue = builtIn.selectionWidth,
         .minimum = kMinSelectionWidth,
         .maximum = kMaxSelectionWidth,
+    });
+    settings.define({
+        .key = kViewportHvtOutlineKey,
+        .category = "Viewport",
+        .group = "Selection",
+        .label = "Outline drawn by HVT (preview)",
+        .description = "Draw the Outline style with the Hydra Viewport Toolbox's outline, inside Hydra's frame, "
+                       "instead of usdcc's own. Storm only; Wireframe and other renderers keep usdcc's. It "
+                       "outlines each selected prim and instance on its own, at full strength where hidden, "
+                       "and is at most about 2 pixels wide.",
+        .type = SettingType::Bool,
+        .defaultValue = builtIn.hvtOutline,
     });
 
     // How Hydra draws the stage (docs/VIEWPORT_DISPLAY.md).

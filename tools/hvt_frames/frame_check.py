@@ -183,6 +183,9 @@ def steps():
     log("renderer", vp.renderer())
     yield from settle(vp, 1000)
     grab(vp, "storm_base")
+    if os.environ.get("HVT_FRAMES_ONLY") == "outline":  # run.py --only-outline
+        yield from outline(stage, vp)
+        return
     usdcc.app.main_window().grab().save(os.path.join(OUT, "window_start.png"))
 
     for mode in ("flat", "wireframeOnShaded", "wireframe", "hiddenLine"):
@@ -300,7 +303,47 @@ def steps():
         log("set storm", vp.set_renderer("HdStormRendererPlugin"))
         yield 500
 
+    yield from outline(stage, vp)
     yield from effects(stage)
+
+
+OUTLINE_SELECTIONS = (("none", []), ("InstA", ["/World/InstA"]), ("Scatter", ["/World/Scatter"]),
+                      ("Box", ["/World/Box"]), ("BoxAndSubdiv", ["/World/Box", "/World/Subdiv"]),
+                      ("World", ["/World"]))
+
+
+def outline(stage, vp):
+    """Phase 3's outline, where the build has it: each selection in the Outline style drawn by
+    SelectionOverlay and by HVT (Viewport/hvtOutline), and in Solid, which shows where the
+    selected prims are. outline_check.py compares where they draw."""
+    import usdcc.settings
+    try:
+        usdcc.settings.get("Viewport/hvtOutline")
+    except KeyError:
+        log("outline: not in this build")
+        return
+    for mode in ("solid", "overlay", "hvt"):
+        yield Menu("selectionStyle_solid" if mode == "solid" else "selectionStyle_outline")
+        usdcc.settings.set("Viewport/hvtOutline", mode == "hvt")
+        for name, paths in OUTLINE_SELECTIONS:
+            usdcc.usd.select(paths, stage)
+            yield from settle(vp)
+            grab(vp, f"outline_{mode}_{name}")
+    # InstA alone, InstB (in front of it, another instance of the same prototype) switched off:
+    # the outline InstA should have with InstB there too (VIEWPORT_SELECTION.md §7).
+    usdcc.usd.select([], stage)
+    stage.GetPrimAtPath("/World/InstB").SetActive(False)
+    for mode in ("solid", "hvt"):
+        yield Menu("selectionStyle_solid" if mode == "solid" else "selectionStyle_outline")
+        usdcc.settings.set("Viewport/hvtOutline", mode == "hvt")
+        for name, paths in (("none", []), ("InstA", ["/World/InstA"])):
+            usdcc.usd.select(paths, stage)
+            yield from settle(vp)
+            grab(vp, f"outline_{mode}_{name}_alone")
+    usdcc.usd.select([], stage)
+    stage.GetPrimAtPath("/World/InstB").ClearActive()
+    usdcc.settings.reset("Viewport/hvtOutline")
+    yield from settle(vp)
 
 
 def effects(stage):

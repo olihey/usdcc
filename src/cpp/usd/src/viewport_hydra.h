@@ -87,6 +87,18 @@ public:
     // frame with a stage. The next render() makes the scene again. The renderer stays.
     virtual void releaseStage() = 0;
 
+    // The selection's outline drawn in the frame by HVT's OutlineManager (phase 3): after the
+    // view transform, in `color` as it is shown, about `width` device pixels wide. Off at
+    // first. Storm only: drawsOutline() says whether the renderer has it.
+    struct Outline {
+        bool enabled = false;
+        PXR_NS::GfVec4f color{1.0f, 0.65f, 0.0f, 1.0f};
+        double width = 2.0;
+        bool operator==(const Outline&) const = default;
+    };
+    virtual bool drawsOutline() const = 0;
+    virtual void setOutline(const Outline& outline) = 0;
+
     // Draws `root`'s stage below `root`, composited into the framebuffer bound now (colour and
     // depth, over what it holds). May throw, as Hydra may.
     virtual void render(const PXR_NS::UsdPrim& root, const PXR_NS::UsdImagingGLRenderParams& params) = 0;

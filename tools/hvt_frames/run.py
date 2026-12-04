@@ -69,7 +69,15 @@ def main():
     parser.add_argument("--timeout", type=int, default=420, help="seconds per run")
     parser.add_argument("--no-ocio", action="store_true", help="run without an OCIO config (sRGB); folders get _srgb")
     parser.add_argument("--no-compare", action="store_true", help="only make the frames (compare them elsewhere)")
+    parser.add_argument("--only-outline", action="store_true",
+                        help="phase 3's outline frames only, in the HVT run, and outline_check.py on them")
     args = parser.parse_args()
+    if args.only_outline:
+        os.environ["HVT_FRAMES_ONLY"] = "outline"
+        out = os.path.join(args.out, "outline")
+        if not run_one(args.exe, "outline", True, args.out, args.stage, args.profile, args.timeout, args.no_ocio):
+            return 1
+        return subprocess.run([sys.executable, os.path.join(HERE, "outline_check.py"), out]).returncode
 
     ok = True
     suffix = "_srgb" if args.no_ocio else ""
@@ -81,10 +89,12 @@ def main():
     if ok and not args.no_compare and all(os.path.exists(os.path.join(d, "result.json")) for d in (engine, hvt)):
         compare = [sys.executable, os.path.join(HERE, "compare_frames.py"), engine, hvt, os.path.join(args.out, "diff" + suffix)]
         ok = subprocess.run(compare).returncode == 0 and ok
-    # Phase 2's effects, each against the frame without, in the HVT run (none in older builds).
+    # Phase 2's effects, each against the frame without, and phase 3's outline, HVT's against
+    # SelectionOverlay's, in the HVT run (none in older builds).
     if ok and not args.no_compare and os.path.exists(os.path.join(hvt, "result.json")):
-        effects = subprocess.run([sys.executable, os.path.join(HERE, "effects_check.py"), hvt]).returncode
-        ok = effects in (0, 2) and ok
+        for check in ("effects_check.py", "outline_check.py"):
+            code = subprocess.run([sys.executable, os.path.join(HERE, check), hvt]).returncode
+            ok = code in (0, 2) and ok
     return 0 if ok else 1
 
 

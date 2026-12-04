@@ -278,6 +278,9 @@ public:
         SelectionStyle selectionStyle = SelectionStyle::Outline;
         QColor selectionColor = QColor(0xff, 0xa6, 0x00);
         int selectionWidth = 2;
+        // Outline drawn by HVT's OutlineManager inside the frame, not by SelectionOverlay
+        // (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 3): Storm only, the Outline style only.
+        bool hvtOutline = false;
         // How Hydra draws the stage (docs/VIEWPORT_DISPLAY.md): shading, refinement, which
         // purposes show, the stage's materials, culling, and the dome light's map behind.
         ShadingMode shading = ShadingMode::SmoothShaded;
@@ -668,6 +671,8 @@ private:
     std::unique_ptr<ViewportOverlayRenderer> m_overlayRenderer;
     // While a line style is in use (drawSelectionOverlay()); freed with the engine.
     std::unique_ptr<SelectionOverlay> m_selectionOverlay;
+    // This frame's outline is HVT's, drawn by the engine (DisplayOptions::hvtOutline): no overlay.
+    bool m_outlineInFrame = false;
     std::unique_ptr<PhysicsOverlay> m_physicsOverlay;  // made when Show Colliders is first on
     std::unique_ptr<LightGizmos> m_lightGizmos;  // made when the lights are first drawn
     std::unique_ptr<CameraGizmos> m_cameraGizmos;  // and when the cameras are

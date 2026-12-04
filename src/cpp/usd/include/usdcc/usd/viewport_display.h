@@ -24,6 +24,7 @@ inline constexpr const char* kViewportBackgroundKey = "Viewport/backgroundColor"
 inline constexpr const char* kViewportSelectionStyleKey = "Viewport/selectionStyle";
 inline constexpr const char* kViewportSelectionColorKey = "Viewport/selectionColor";
 inline constexpr const char* kViewportSelectionWidthKey = "Viewport/selectionWidth";
+inline constexpr const char* kViewportHvtOutlineKey = "Viewport/hvtOutline";
 inline constexpr const char* kViewportComplexityKey = "Viewport/complexity";
 inline constexpr const char* kViewportShowGuidesKey = "Viewport/showGuides";
 inline constexpr const char* kViewportShowProxyKey = "Viewport/showProxy";
@@ -129,6 +130,7 @@ struct ViewportDisplayOverrides {
     std::optional<SelectionStyle> selectionStyle;
     std::optional<QColor> selectionColor;
     std::optional<int> selectionWidth;
+    std::optional<bool> hvtOutline;
     // Shading, scene materials and dome light textures have no Settings default: without an
     // override a viewport shows the built-in one (Smooth Shaded, materials and maps on).
     std::optional<ShadingMode> shading;
@@ -176,7 +178,7 @@ struct ViewportDisplayOverrides {
     // {"showGrid": bool, "gridSize": number, "gridStep": number, "background": "#rrggbb",
     //  "selectionStyle": "outline", "selectionColor": "#rrggbb", "selectionWidth": int,
     //  "shading": "hiddenLine", "complexity": "high", and the switches as bools:
-    //  "showGuides", "showProxy", "showRender", "sceneMaterials", "cullBackfaces",
+    //  "hvtOutline", "showGuides", "showProxy", "showRender", "sceneMaterials", "cullBackfaces",
     //  "domeLightTextures", "ambientOcclusion", "fxaa", "sceneLights", "cameraLight", "domeLight", "hud", "hudCamera",
     //  "hudAxes", "hudStats", "hudPerformance", "hudToolReadout", "hudRollover", "showColliders",
     //  "lightGizmos", "cameraGizmos": "off", "selected" or "on",

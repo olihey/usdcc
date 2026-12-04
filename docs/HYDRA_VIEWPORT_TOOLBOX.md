@@ -12,7 +12,9 @@ and `UsdImagingGLEngine` has gone from it (§6 "Step 7: the engine goes"). Befor
 Storm's frames through HVT matched the engine's byte for byte in every shading mode, display
 option and view transform, and a grid of clicks picked the same prims, instances included
 (§6 "Step 3: drawing", "Steps 4 to 6"). **Phase 2, ambient occlusion and FXAA as display
-options, is built and checked on Windows, Linux and macOS** (2026-12-04, §6 "Phase 2"). The rest is research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
+options, is built and checked on Windows, Linux and macOS** (2026-12-04, §6 "Phase 2").
+**Phase 3, HVT's outline behind a setting, is built and checked on Windows** (2026-12-04, §6
+"Phase 3"): a native instance's outline is whole. The rest is research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
 2026-12-03): where it isn't backed by the spike, a claim comes from HVT's sources and docs.
 
 Autodesk's [Hydra Viewport Toolbox](https://github.com/Autodesk/hydra-viewport-toolbox)
@@ -660,6 +662,68 @@ too.
 A build before phase 2 has no effect entries in the menu: `frame_check.py` skips the
 section, and `effects_check.py` says so and doesn't count it as a failure.
 
+### Phase 3: the outline
+
+Built and checked on 2026-12-04 on Windows. Linux and macOS are still to do.
+
+- **A setting, off by default:** `Viewport/hvtOutline`, "Outline drawn by HVT (preview)" in
+  Settings > Viewport > Selection, with a per-viewport override and the session key
+  `"hvtOutline"` (`DisplayOptions::hvtOutline`). It has no menu entry and no row in Display...
+  while it is a preview.
+- **Where it applies:** the Outline style, on Storm, outside the Material Editor's preview.
+  There `HvtHydra` draws the outline inside the frame and `SelectionOverlay` isn't made.
+  Wireframe, Solid and every other renderer are as before: HVT's outline is Storm's only
+  (its tasks disable themselves on other delegates), and it has no Wireframe.
+- **HVT's `OutlineManager`** is installed in each Storm frame pass (`HvtHydra::
+  createFramePass()`), just before the present: after the view transform and FXAA, so the
+  selection colour is drawn as it is shown, as the overlay draws it. With the outline off,
+  its inputs are empty and its five tasks skip their work.
+- **The selection as HVT wants it** (`HvtHydra::outlineInputs()`): an
+  `HdxSelectionSceneIndexObserver` on the render index lists the prims that UsdImaging's
+  selection scene index marked for the window's highlight cover. A prim selected whole goes
+  into `selectedPaths`. A native instance, or a prim in one, is marked on its prototype's
+  prims, with the instancers and instance indices it selects: it becomes an `OutlineTarget`
+  with those instance levels. The indices are already the instancer-wide ones a target asks
+  for. The observer is made when the outline is first on, and the inputs are worked out
+  again only when its version changes.
+- **Width.** HVT's line is bounded by its mask's kernel. Up to 1.5 device pixels: the 3x3
+  mask and no blur; up to 2.5: 3x3 and its 3x3 blur; wider: the 5x5 mask and the blur. The
+  setting's 1–8 px therefore stops at about 2 px each side of the edge.
+- **How it differs from the overlay**, why the setting stays off for now:
+  - each prim and instance gets its own outline, with a line where two selected prims meet,
+    where the overlay draws one line around them all;
+  - the line runs on both sides of the edge, and is softer and, at the default width, a
+    little thinner;
+  - a part hidden behind other geometry is outlined at full strength, not at 35% (decision 3
+    of VIEWPORT_SELECTION.md): HVT's mask has no test against the scene's depth;
+  - it's inside Hydra's frame, so the grid is drawn over it (decision 8 has the overlay
+    after the grid);
+  - with a render scale below 100%, it is drawn at Hydra's size and scaled up with the frame.
+- **What it fixes:** VIEWPORT_SELECTION.md §7's cut outline. A selected instance in front of
+  another instance of the same prototype lost its outline where that one covered it,
+  because the overlay drew both into its mask. HVT draws only the instances a target keeps,
+  and discards the others before they can hide it.
+
+**How it's checked.** `viewport_hvt_outline_option` in `usdcc_ui_tests` checks the setting,
+its override, JSON and that a viewport follows it. The frames are checked by
+`tools/hvt_frames`: `frame_check.py` draws six selections on `frames_stage.usda` in Solid,
+with the overlay and with HVT, and InstA again with InstB switched off. `outline_check.py`
+checks where each outline is, as the two don't look alike: nothing selected gives the same
+frame whatever the setting; no pixel of HVT's outline is away from the selected prims (the
+Solid frame's tint, the overlay's line or the frame alone); every part of the overlay's line
+is near one of HVT's; and InstA, behind InstB, is outlined whole. `run.py --only-outline` runs
+this part alone.
+
+| Check | Windows, 2026-12-04 |
+|---|---|
+| Nothing selected: the setting changes nothing | identical |
+| InstA (native instance behind another): no other prim outlined | 1,579 px, 0 away |
+| InstA: outlined whole, InstB in front | 1,641 px alone, all drawn with InstB in front |
+| Scatter (point instancer), Box, Box and Subdiv, /World: no other prim outlined | 0 px away each |
+| The same: every prim the overlay outlines, HVT does too | 0 px away each |
+
+`usdcc_tests` and `usdcc_ui_tests` pass, with no compiler warnings.
+
 ### How it is built
 
 In usdcc's build since 2026-12-03 (phase 1, step 1). The viewport could use it from step 2
@@ -716,7 +780,7 @@ In usdcc's build since 2026-12-03 (phase 1, step 1). The viewport could use it f
 | **0. Spike** | Aimed at route B (2026-12-03): `tools/hvt_spike`, a program that draws a stage through HVT frame passes into a framebuffer made as the viewport's is, and checks colour, depth, picking, Embree with Storm layered over it, SSAO, FXAA and the outline | The spike passes on all three platforms. **Done (2026-12-03):** macOS 30 of 30, Windows and Linux 28 of 30, the two failures Embree's (#223) |
 | **1. The engine replaced** | Route B in the viewport: HVT in the build, a class of ours over it, then drawing, colour, picking and renderers, in the order of "Route B: the engine's calls in HVT" above | The viewport's tests pass with HVT and frames match the engine's; then the engine goes from the viewport. **Done (2026-12-04)** on Windows, Linux and macOS |
 | **2. Ambient occlusion and FXAA** | Two display options, with defaults in Settings > Viewport, per-viewport overrides and session keys, as [VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §4 adds options. Before the outline: they add, where it replaces (§9) | A frame with and without each, compared in a test. **Built and checked on Windows, Linux and macOS (2026-12-04)** (§6 "Phase 2") |
-| **3. Outline** | `OutlineManager` in place of `SelectionOverlay`, behind a setting until it matches | [VIEWPORT_SELECTION.md](VIEWPORT_SELECTION.md) §8's tests pass with it; an instance's outline is whole |
+| **3. Outline** | `OutlineManager` in place of `SelectionOverlay`, behind a setting until it matches | [VIEWPORT_SELECTION.md](VIEWPORT_SELECTION.md) §8's tests pass with it; an instance's outline is whole. **Built and checked on Windows (2026-12-04)**, behind `Viewport/hvtOutline` (§6 "Phase 3"); Linux and macOS to do, and the setting stays off until the look matches |
 | **4. Lead and hover** | A lead colour for the last selected prim; hover reopens decision 6 of VIEWPORT_SELECTION.md | Decided first |
 | **5. Viewports share a population** (later) | Viewports of one stage on the same renderer draw from one render index, each through its own frame pass (§6 "Phase 5") | Opening a second viewport loads nothing again; each viewport still has its own camera, display options and picks; a viewport on another renderer has its own index |
 

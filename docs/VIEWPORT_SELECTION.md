@@ -253,7 +253,10 @@ and whether Wireframe's lines flicker while orbiting.
   Either can be added on top of §4 later.
 - A selected prim in front of a non-selected one that the overlay also draws (another
   instance of the same prototype, under `/UsdNiPropagatedPrototypes`) can have its mask, and
-  so its outline, cut where that one covers it.
+  so its outline, cut where that one covers it. HVT's outline, behind the setting
+  `Viewport/hvtOutline` (Storm, Outline style), outlines it whole; it differs from the
+  overlay's in other ways ([HYDRA_VIEWPORT_TOOLBOX.md](HYDRA_VIEWPORT_TOOLBOX.md) §6
+  "Phase 3").
 
 ## 8. Tests
 

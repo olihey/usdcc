@@ -13,6 +13,8 @@
 #include <hvt/engine/taskUtils.h>
 #include <hvt/engine/viewportEngine.h>
 #include <hvt/tasks/fxaaTask.h>
+#include <hvt/tasks/outline/outlineManager.h>
+#include <hvt/tasks/outline/outlineTarget.h>
 #include <hvt/tasks/ssaoTask.h>
 
 #include <pxr/base/gf/frustum.h>
@@ -23,7 +25,12 @@
 #include <pxr/imaging/hd/renderDelegate.h>
 #include <pxr/imaging/hd/renderIndex.h>
 #include <pxr/imaging/hd/rendererPluginRegistry.h>
+#include <pxr/imaging/hd/instanceIndicesSchema.h>
+#include <pxr/imaging/hd/selection.h>
+#include <pxr/imaging/hd/selectionSchema.h>
+#include <pxr/imaging/hd/selectionsSchema.h>
 #include <pxr/imaging/hd/tokens.h>
+#include <pxr/imaging/hdx/selectionSceneIndexObserver.h>
 #include <pxr/imaging/hdsi/domeLightCameraVisibilitySceneIndex.h>
 #include <pxr/imaging/hdsi/legacyDisplayStyleOverrideSceneIndex.h>
 #include <pxr/imaging/hdsi/primTypeAndPathPruningSceneIndex.h>
@@ -69,6 +76,20 @@ const PXR_NS::TfToken kColorCorrectionTask("colorCorrectionTask");
 constexpr float kAoAmount = 1.0f;
 constexpr float kAoScreenRadius = 0.05f;
 constexpr int kAoSamples = 16;
+
+// The outline's line width, in device pixels, to HVT's: its mask finds an edge within one
+// pixel (3x3) or two (5x5) of a pixel, on both sides of it, and the blur softens and widens
+// it a little more. Nothing wider: HVT has no larger kernel (its docs/outline.md,
+// "Limitations").
+hvt::Outline::OutlineStyle outlineStyle(const ViewportHydra::Outline& outline) {
+    hvt::Outline::OutlineStyle style;
+    style.selectedColor = outline.color;
+    style.enableDefaultOutlines = false;
+    style.maskVisualizationMode = outline.width > 2.5 ? hvt::Outline::VisualizationMode::VISUALIZE_MASK_5x5
+                                                      : hvt::Outline::VisualizationMode::VISUALIZE_MASK_3x3;
+    style.blurMode = outline.width > 1.5 ? hvt::Outline::BlurMode::Blur3x3 : hvt::Outline::BlurMode::None;
+    return style;
+}
 
 // The engine's complexity to refine level (UsdImagingGLEngine's _GetRefineLevel, private):
 // 1.0 to 2.0 in steps of 0.1 to 0 to 8.
@@ -206,6 +227,9 @@ public:
 
     void releaseStage() override { releaseScene(); }
 
+    bool drawsOutline() const override { return m_isStorm && delegate(); }
+    void setOutline(const Outline& outline) override { m_outlineWanted = outline; }
+
     void render(const PXR_NS::UsdPrim& root, const PXR_NS::UsdImagingGLRenderParams& params) override {
         if (!preparePass(root, params)) return;
         // Presented into the framebuffer bound now: ours, cleared to the background.
@@ -253,6 +277,9 @@ private:
     // The frame pass and the scene indices go first: the pass uses the render index, which
     // holds the scene index.
     void releaseScene() {
+        m_outline.reset();  // before its frame pass, which it points to
+        m_outlineSelection.reset();
+        m_outlineInputs.reset();
         m_framePass.reset();
         m_aoTask = PXR_NS::SdfPath();
         m_fxaaTask = PXR_NS::SdfPath();
@@ -320,7 +347,73 @@ private:
                 hvt::TaskManager::InsertionOrder::insertBefore);
         }
         addEffectTasks(*pass);
+        if (m_isStorm) {
+            // After the view transform and FXAA, just before the present: the outline is in the
+            // selection colour as shown, as SelectionOverlay draws it, and keeps its own edges.
+            const PXR_NS::SdfPath present =
+                pass->GetTaskManager()->GetTaskPath(PXR_NS::HdxPrimitiveTokens->presentTask);
+            m_outline = std::make_unique<hvt::Outline::OutlineManager>();
+            m_outline->Install(*pass, present, hvt::TaskManager::InsertionOrder::insertBefore);
+        }
         return pass;
+    }
+
+    // The outline setOutline() asks for, with the selection's prims and instances as the
+    // render index has them. Cheap when nothing changed: the manager compares.
+    void applyOutline() {
+        if (!m_outline) return;
+        m_outline->SetStyle(outlineStyle(m_outlineWanted));
+        if (!m_outlineWanted.enabled) {
+            m_outline->SetInputs({});  // its tasks then skip their work
+            return;
+        }
+        m_outline->SetInputs(outlineInputs());
+    }
+
+    // The selection as outline inputs, worked out again when the selection or the prims change.
+    // UsdImaging's selection scene index puts a `selections` data source on the render index's
+    // prims for each selected path: on the prim itself, or, for a native instance or a prim in
+    // one, on the prototype's prims with the instancers and instances it selects. A selection
+    // with instances becomes a target restricted to them, so one instance is outlined, not every
+    // instance of its prototype (VIEWPORT_SELECTION.md §7). Its instance indices are the
+    // instancer-wide ones OutlineTarget asks for.
+    const hvt::Outline::OutlineInputs& outlineInputs() {
+        PXR_NS::HdSceneIndexBaseRefPtr terminal = m_renderIndex->RenderIndex()->GetTerminalSceneIndex();
+        if (!m_outlineSelection) {
+            // Made on first use: it walks the scene once to find what is selected.
+            m_outlineSelection = std::make_unique<PXR_NS::HdxSelectionSceneIndexObserver>();
+            m_outlineSelection->SetSceneIndex(terminal);
+        }
+        const int version = m_outlineSelection->GetVersion();
+        if (m_outlineInputs && m_outlineInputsVersion == version) return *m_outlineInputs;
+        m_outlineInputs = hvt::Outline::OutlineInputs{};
+        m_outlineInputsVersion = version;
+        const PXR_NS::HdSelectionSharedPtr selection = m_outlineSelection->GetSelection();
+        if (!selection) return *m_outlineInputs;
+        for (const PXR_NS::SdfPath& path : selection->GetAllSelectedPrimPaths()) {
+            const PXR_NS::HdSelectionsSchema selections =
+                PXR_NS::HdSelectionsSchema::GetFromParent(terminal->GetPrim(path).dataSource);
+            for (size_t i = 0; i < selections.GetNumElements(); ++i) {
+                const PXR_NS::HdSelectionSchema entry = selections.GetElement(i);
+                const PXR_NS::HdBoolDataSourceHandle fully = entry.GetFullySelected();
+                if (!fully || !fully->GetTypedValue(0.0f)) continue;
+                const PXR_NS::HdInstanceIndicesVectorSchema nested = entry.GetNestedInstanceIndices();
+                if (nested.GetNumElements() == 0) {
+                    m_outlineInputs->selectedPaths.push_back(path);
+                    continue;
+                }
+                hvt::Outline::OutlineTarget target{path, {}};
+                for (size_t level = 0; level < nested.GetNumElements(); ++level) {
+                    const PXR_NS::HdInstanceIndicesSchema indices = nested.GetElement(level);
+                    const PXR_NS::HdPathDataSourceHandle instancer = indices.GetInstancer();
+                    const PXR_NS::HdIntArrayDataSourceHandle kept = indices.GetInstanceIndices();
+                    if (!instancer || !kept) continue;
+                    target.instanceLevels.push_back({instancer->GetTypedValue(0.0f), kept->GetTypedValue(0.0f)});
+                }
+                m_outlineInputs->selectedTargets.push_back(std::move(target));
+            }
+        }
+        return *m_outlineInputs;
     }
 
     // HVT's ambient occlusion before the colour correction, on the frame's linear colour, as
@@ -443,6 +536,7 @@ private:
             return false;
         }
         m_rendererId = pluginId;
+        m_isStorm = hvt::IsStormRenderDelegate(m_renderIndex->RenderIndex());  // drawsOutline() before a frame
         return true;
     }
 
@@ -463,6 +557,7 @@ private:
         }
         applySceneParams(params);
         applyEffects();
+        applyOutline();
         hvt::ViewportEngine::UpdateUSDSceneIndex(m_stageSceneIndex, params.frame);
 
         hvt::FramePassParams& pass = m_framePass->params();
@@ -562,6 +657,12 @@ private:
     PXR_NS::SdfPath m_fxaaTask;
     bool m_aoEnabled = false;    // what the tasks are set to
     bool m_fxaaEnabled = false;
+    // HVT's outline (phase 3): in m_framePass on Storm; destroyed before it.
+    std::unique_ptr<hvt::Outline::OutlineManager> m_outline;
+    Outline m_outlineWanted;
+    std::unique_ptr<PXR_NS::HdxSelectionSceneIndexObserver> m_outlineSelection;  // once the outline is on
+    std::optional<hvt::Outline::OutlineInputs> m_outlineInputs;  // and the observer's version they are for
+    int m_outlineInputsVersion = 0;
 
     PXR_NS::GfVec2i m_bufferSize{0, 0};
     PXR_NS::GfVec4d m_viewport{0.0, 0.0, 0.0, 0.0};

@@ -679,6 +679,38 @@ USDCC_TEST(viewport_effects_options) {
     dialog->close();
 }
 
+// HVT's outline in place of SelectionOverlay (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 3): a
+// setting, off by default, that a viewport follows and a session can keep. Its frames are
+// checked on a GPU by tools/hvt_frames (outline_check.py).
+USDCC_TEST(viewport_hvt_outline_option) {
+    TestSettings testSettings;
+    usdcc::usd::defineViewportDisplaySettings();
+    Settings& settings = Settings::instance();
+    CHECK(settings.contains(usdcc::usd::kViewportHvtOutlineKey) &&
+              usdcc::usd::isViewportDisplayKey(usdcc::usd::kViewportHvtOutlineKey),
+          "a viewport setting");
+    CHECK(!usdcc::usd::defaultViewportDisplay().hvtOutline, "off unless asked for");
+    settings.setValue(usdcc::usd::kViewportHvtOutlineKey, true);
+    CHECK(usdcc::usd::defaultViewportDisplay().hvtOutline, "the default follows its setting");
+
+    ViewportDisplayOverrides overrides;
+    overrides.hvtOutline = false;
+    const QJsonObject json = overrides.toJson();
+    CHECK(json.size() == 1 && !json.value("hvtOutline").toBool(true), "saved as named");
+    CHECK(ViewportDisplayOverrides::fromJson(json) == overrides, "round trip");
+    CHECK(!overrides.applyTo(usdcc::usd::defaultViewportDisplay()).hvtOutline, "an override comes before the setting");
+
+    QTemporaryDir dir;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       dir.filePath(QStringLiteral("ui.ini")));
+    usdcc::usd::StageManager stages;
+    auto toolSet = std::make_shared<usdcc::tools::ToolSet>();
+    auto panel = std::make_unique<ViewportViewPanel>(&stages, nullptr, toolSet, nullptr);
+    CHECK(panel->hydraWindow()->displayOptions().hvtOutline, "a viewport starts with Settings'");
+    settings.setValue(usdcc::usd::kViewportHvtOutlineKey, false);
+    CHECK(!panel->hydraWindow()->displayOptions().hvtOutline, "and follows it");
+}
+
 // The resolution gate and safe frames as overrides (docs/VIEWPORT_CAMERA.md §7).
 USDCC_TEST(viewport_gate_overrides) {
     ViewportDisplayOverrides overrides;

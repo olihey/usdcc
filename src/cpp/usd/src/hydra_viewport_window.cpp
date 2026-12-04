@@ -1609,7 +1609,7 @@ void HydraViewportWindow::finishToolEdit() {
 }
 
 void HydraViewportWindow::drawSelectionOverlay(const usdcc::tools::ToolContext& ctx, int width, int height) {
-    if (m_previewMode || m_display.selectionStyle == SelectionStyle::Solid) {
+    if (m_previewMode || m_display.selectionStyle == SelectionStyle::Solid || m_outlineInFrame) {
         m_selectionOverlay.reset();  // its engine holds a copy of the scene: not kept for later
         return;
     }
@@ -2087,6 +2087,19 @@ void HydraViewportWindow::renderNow() {
                         shading == ShadingMode::WireframeOnShaded;
     const ViewportHydra::Effects effects{m_display.ambientOcclusion && shaded, m_display.fxaa};
 
+    // The Outline style drawn by HVT inside the frame (docs/HYDRA_VIEWPORT_TOOLBOX.md §6,
+    // phase 3), where the setting asks for it and the renderer has it; else SelectionOverlay
+    // draws it after the grid, as before. The width as the overlay's, in Hydra's pixels (render
+    // scale).
+    m_outlineInFrame = !m_previewMode && m_display.hvtOutline && m_display.selectionStyle == SelectionStyle::Outline &&
+                       m_engine->drawsOutline();
+    ViewportHydra::Outline outline;
+    outline.enabled = m_outlineInFrame && !m_selectedPaths.empty();
+    outline.color = PXR_NS::GfVec4f(static_cast<float>(m_display.selectionColor.redF()),
+                                    static_cast<float>(m_display.selectionColor.greenF()),
+                                    static_cast<float>(m_display.selectionColor.blueF()), 1.0f);
+    outline.width = usdcc::ui::UiScaleController::instance().pixels(m_display.selectionWidth) * pixelRatio * hw / w;
+
     if (m_stage) try {
         if (shading == ShadingMode::HiddenLine) {
             // usdview's Hidden Surface Wireframe: the surfaces first, for their depth only
@@ -2102,6 +2115,7 @@ void HydraViewportWindow::renderNow() {
             for (int row = 0; row < 4; ++row) pushedBack[row][2] += kHiddenLineDepthBias * pushedBack[row][3];
             m_engine->setCameraState(toolCtx.viewMatrix, pushedBack);
             m_engine->setEffects({});  // their colour is cleared away
+            m_engine->setOutline({});
             m_engine->render(m_stage->GetPseudoRoot(), surfaces);
             m_engine->setCameraState(toolCtx.viewMatrix, toolCtx.projMatrix);
             hydraTarget->bind();
@@ -2114,6 +2128,7 @@ void HydraViewportWindow::renderNow() {
             }
         }
         m_engine->setEffects(effects);
+        m_engine->setOutline(outline);
         m_engine->render(m_stage->GetPseudoRoot(), params);
         m_engineFailures = 0;
         checkColorBuffer();
