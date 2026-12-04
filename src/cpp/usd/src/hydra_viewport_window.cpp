@@ -327,23 +327,13 @@ void HydraViewportWindow::setStage(const PXR_NS::UsdStageRefPtr& stage) {
     if (m_colorBy->coloring.active()) {
         const PrimvarColoring& coloring = m_colorBy->coloring;
         m_colorBy->stats = usdcc::usd::primvarColorStats(m_stage, coloring.primvar, m_time, coloring.component);
+        applyPrimvarColoring();
     }
     m_firstFrameRendered = false;  // firstFrameRendered() is per stage
     m_engineFailures = 0;
-
-    // UsdImagingGLEngine::Render()/PrepareBatch() only populates its scene
-    // index/delegate from a stage once (see the _isPopulated flag in
-    // usdImaging/usdImagingGL/engine.cpp): the first Render() call for a
-    // given engine instance calls Populate() on whichever stage owns that
-    // call's root prim, and every later Render() call — even with a
-    // completely different stage's root — skips population entirely and
-    // keeps showing the first stage's content. The only public way to force
-    // a fresh population is what SetRendererPlugin() does internally when
-    // switching to a genuinely different plugin: tear down and rebuild the
-    // whole engine. So that's what happens here whenever the stage actually
-    // changes, preserving whichever renderer plugin was already selected.
-    if (m_engine) rebuildEngine();
-
+    // Hydra stays, renderer and all: its next frame sees another stage and makes the scene
+    // for it (viewport_hydra.cpp). UsdImagingGLEngine populated once, so it had to be made
+    // anew here.
     scheduleFrame();
     // A stage with the other up axis turns the camera: frustum() is another one.
     if (const bool zUp = cameraZUp(); zUp != m_cameraWasZUp) {

@@ -651,7 +651,8 @@ private:
     void showRollover();
 
     QOpenGLContext* m_context = nullptr;
-    // Hydra: UsdImagingGLEngine, or HVT with USDCC_VIEWPORT_HVT=1 (viewport_hydra.h).
+    // Hydra, through the Hydra Viewport Toolbox (viewport_hydra.h). Named for the
+    // UsdImagingGLEngine it replaced.
     std::unique_ptr<ViewportHydra> m_engine;
     // Draws the grid, the gizmos and the HUD's image; made and freed with the engine.
     std::unique_ptr<ViewportOverlayRenderer> m_overlayRenderer;

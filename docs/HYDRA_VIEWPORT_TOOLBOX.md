@@ -7,11 +7,12 @@ Linux are a bug in OpenUSD's Embree, not HVT's, tracked apart in
 Windows and Linux with windows on screen, several viewports and a large stage, and on macOS
 on 2026-12-04: all pass, and HVT keeps up with the engine (§6 "Phase 0, extended"). **Phase 1, the engine replaced, is
 mapped** call by call, with its order of work (§6 "Route B: the engine's calls in HVT").
-Steps 1 and 2 are done on Windows, Linux and macOS (2026-12-03 and 04): HVT is in usdcc's build,
-and the viewport draws through `ViewportHydra`, HVT's frame pass with `USDCC_VIEWPORT_HVT=1`
-(§6 "Step 2: ViewportHydra"). Step 3, drawing, is done on Windows, Linux and macOS (2026-12-04): Storm's frames
-through HVT match the engine's byte for byte in every shading mode and display option
-(§6 "Step 3: drawing"). The rest is research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
+**Phase 1 is done on Windows and Linux (2026-12-04): the viewport draws through HVT only**,
+and `UsdImagingGLEngine` has gone from it (§6 "Step 7: the engine goes"). Before it went,
+Storm's frames through HVT matched the engine's byte for byte in every shading mode, display
+option and view transform, and a grid of clicks picked the same prims, instances included
+(§6 "Step 3: drawing", "Steps 4 to 6"). Steps 1 to 3 were also checked on macOS; steps 4 to 7
+are still to check there. The rest is research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
 2026-12-03): where it isn't backed by the spike, a claim comes from HVT's sources and docs.
 
 Autodesk's [Hydra Viewport Toolbox](https://github.com/Autodesk/hydra-viewport-toolbox)
@@ -296,7 +297,7 @@ Done on 2026-12-03 on Windows, and on 2026-12-04 on Linux (WSL).
 - **`src/cpp/usd/src/viewport_hydra.h`**: `ViewportHydra`, the window's calls on Hydra.
   There are two kinds, made by `makeViewportHydra()`:
   - `UsdImagingGLEngine`, every call passed on. This is the default.
-  - HVT, when `USDCC_VIEWPORT_HVT` is 1 (read once). It owns its own Hgi, a render index
+  - HVT, when `USDCC_VIEWPORT_HVT` was 1 (read once; gone with the engine in step 7). It owns its own Hgi, a render index
     (`CreateRenderer`), UsdImaging's scene indices (`CreateUSDSceneIndex`, made at the first
     frame, as the engine populates at its first `Render()`; since step 3 the engine's chain
     instead) and one frame pass.
@@ -347,7 +348,7 @@ Done on 2026-12-03 on Windows, and on 2026-12-04 on Linux (WSL).
     render index, HVT's too, and finds no engine for it. It is harmless, but it is logged as
     an error.
   - **Not done yet** (complexity, dome lights, Hidden Line and Embree's lights were then
-    done in step 3):
+    done in step 3, these two and the coding error in steps 5 and 6):
     - instance picking (step 5);
     - Color By in HVT's render index. It should arrive the way it does for the engine, since
       the render index is made inside the window's `PrimvarColorClaim`, but this is not
@@ -465,14 +466,94 @@ Done on Windows, on Linux (WSL) and on macOS on 2026-12-04.
   - In the logs: the known "appSceneIndices" error at each renderer switch on the HVT path,
     and one "Calling method on HdChangeTracker that requires emulation" error on the
     engine's path, not HVT's.
-- **Still open:** Hidden Line's frame matches, so its two passes need nothing from HVT.
-  The step 2 list keeps the other open items: instance picking (step 5), Color By and the
-  coding error at a renderer switch (step 6).
+- **Hidden Line's frame matches**, so its two passes need nothing from HVT. The items left
+  open then (instance picking, Color By, the coding error at a renderer switch) were done
+  in steps 5 and 6.
+
+### Steps 4 to 6: colour, selection and picking, renderers
+
+Done on Windows and on Linux (WSL) on 2026-12-04, in the last commit with both paths
+("steps 4 to 6"). macOS is still to check.
+
+- **Colour (step 4) needed no code of its own.** Step 2 already gave HVT's colour
+  correction task the engine's mode and OCIO's display, view, colour space and look. The
+  check (below) shows each view transform the same as the engine's, and the display-referred
+  check (`checkColorBuffer()`) reads the colour AOV's format from the frame pass as it read
+  it from the engine.
+- **Picking instances (step 5).** A pick hit's path was the render index's: for a native
+  instance, the prototype's prim under the instancer; for a point instancer's prototype,
+  the prototype. The engine resolves it with `HdxPrimOriginInfo::FromPickHit()` on the
+  terminal scene index and takes its full path. `HvtHydra::pick()` now does the same, so a
+  click picks what it picked with the engine: the instance proxy for a native instance
+  (`/World/InstA/Geo`), the prototype for a point instancer (`/World/Scatter/Protos/Ball`).
+  What usdcc's selection then makes of it is VIEWPORT_SELECTION.md's. The highlight of a
+  selected instance, native or point, was already the same.
+- **Renderers (step 6).**
+  - Switching, settings, commands, pause, stats and convergence go to the render delegate,
+    as since step 2. The check reads Embree's settings through the viewport's Python API
+    on both paths: the same keys and values.
+  - **Color By** is in HVT's render index as it was in the engine's: the window makes the
+    render index inside its `PrimvarColorClaim`, and the scene index plugin registry adds
+    the filter there. Checked with a float primvar on a ramp and with `displayColor`, on
+    Storm and on Embree.
+  - **The coding error at a renderer switch** ("Did not find appSceneIndices instance",
+    step 2) is caught: `makeRenderer()` holds a `TfErrorMark` around `CreateRenderer()` and
+    erases that error only. Any other error made there is still reported.
+- **The check** (`tools/hvt_frames`, extended): the stage has two native instances, a point
+  instancer of three spheres and a float primvar on the Catmull-Clark cube. The script opens
+  another stage first, so the frames are drawn after a change of stage, and then adds to
+  step 3's frames: each view transform the options menu offers, the two instancers
+  selected, a 16 × 10 grid of clicks with what each one selected, Color By on two primvars,
+  and with Embree two view transforms, Color By and its renderer settings. Run with the
+  default OCIO config and again without one (Hydra's sRGB).
+- **Checked on Windows (RTX 4090), engine against HVT, before step 7:**
+  - **Storm: 28 frames out of 28 are byte-identical** with the default OCIO config, and 27
+    out of 27 without one (that run had no other stage first). Besides step 3's 19 and the
+    other stage's: the three other view
+    transforms (ACES 1.0 SDR Video, Un-tone-mapped, Raw), both instancers selected, Color
+    By on both primvars, and the base frame at the end.
+  - **The clicks: 160 out of 160 select the same**, 34 of them on a prim (each kind of prim
+    on the stage, the instances included).
+  - **Embree:** its 20 renderer settings are the same. Its 8 frames differ from the
+    engine's in at most 184 pixels, where the grid cuts through geometry, as in step 3
+    (not #223).
+- **Checked on Linux (WSL, the same GPU through Mesa's d3d12), with OCIO:** the same 28
+  Storm frames byte-identical, the 160 clicks the same, Embree's settings the same, and its
+  frames within 134 pixels on the grid line.
+- **Fixed in the check script:** the viewport shows the current stage; a second stage opened
+  beside the first doesn't become it, so the script makes it current and closes the first.
+  It also takes the viewport that shows the stage rather than the active one: the test
+  profile had kept a second viewport, hidden in a tab, where nothing draws.
+
+### Step 7: the engine goes
+
+Done on 2026-12-04.
+
+- `EngineHydra` and `USDCC_VIEWPORT_HVT` are gone; `makeViewportHydra()` makes `HvtHydra`.
+  `UsdImagingGLEngine` stays in the viewport's code only for its static helpers (the render
+  params, the plugin list and names, the default renderer) and in `SelectionOverlay`'s mask
+  pass and `HydraFinalRenderer`, which are not the viewport's frame.
+- **A new stage keeps Hydra.** The engine populated from a stage once, so `setStage()` made
+  a new one, render delegate and all. `HvtHydra::preparePass()` now sees that the stage
+  isn't the one its scene shows, removes that scene from the render index and makes one for
+  the new stage. The renderer stays, with what it has loaded (Storm's shaders, say). Color
+  By's filter stays in the render index; `setStage()` gives it the new stage's range.
+- **Checked on Windows and on Linux (WSL):**
+  - It builds with no warnings on both.
+  - `usdcc_tests` and `usdcc_ui_tests` pass, on Linux under Xvfb.
+  - The frame check of the build without the engine (`run.py --only hvt`), against the
+    engine's frames from the "steps 4 to 6" build on the same machine, gives the same
+    results as before. All Storm frames are byte-identical: 28 with OCIO, and on Windows
+    also 25 without it (the sRGB baseline is older and has fewer). That includes the frame
+    after the change of stage, which now keeps Hydra. The clicks and Embree's settings are
+    the same; Embree's frames differ only where the grid cuts through geometry.
+  - Running the check while other UI tests ran beside it failed: an options menu closes
+    when another window takes the focus. Run it alone.
 
 ### How it is built
 
-In usdcc's build since 2026-12-03 (phase 1, step 1). Since step 2 the viewport uses it with
-`USDCC_VIEWPORT_HVT=1` (`viewport_hydra.cpp`).
+In usdcc's build since 2026-12-03 (phase 1, step 1). The viewport could use it from step 2
+(with `USDCC_VIEWPORT_HVT=1`), and has used only it since step 7 (`viewport_hydra.cpp`).
 
 - **A git submodule at a pinned commit**, `external/hydra-viewport-toolbox`, as qwindowkit
   is. Added on 2026-12-03 at `87dde8a` (HVT's `main` of 2026-11-27).
@@ -523,7 +604,7 @@ In usdcc's build since 2026-12-03 (phase 1, step 1). Since step 2 the viewport u
 | Phase | What | Done when |
 |---|---|---|
 | **0. Spike** | Aimed at route B (2026-12-03): `tools/hvt_spike`, a program that draws a stage through HVT frame passes into a framebuffer made as the viewport's is, and checks colour, depth, picking, Embree with Storm layered over it, SSAO, FXAA and the outline | The spike passes on all three platforms. **Done (2026-12-03):** macOS 30 of 30, Windows and Linux 28 of 30, the two failures Embree's (#223) |
-| **1. The engine replaced** | Route B in the viewport: HVT in the build, a class of ours over it, then drawing, colour, picking and renderers, in the order of "Route B: the engine's calls in HVT" above | The viewport's tests pass with HVT and frames match the engine's; then the engine goes from the viewport |
+| **1. The engine replaced** | Route B in the viewport: HVT in the build, a class of ours over it, then drawing, colour, picking and renderers, in the order of "Route B: the engine's calls in HVT" above | The viewport's tests pass with HVT and frames match the engine's; then the engine goes from the viewport. **Done (2026-12-04)** on Windows and Linux; macOS to check |
 | **2. Ambient occlusion and FXAA** | Two display options, with defaults in Settings > Viewport, per-viewport overrides and session keys, as [VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §4 adds options. Before the outline: they add, where it replaces (§9) | A frame with and without each, compared in a test |
 | **3. Outline** | `OutlineManager` in place of `SelectionOverlay`, behind a setting until it matches | [VIEWPORT_SELECTION.md](VIEWPORT_SELECTION.md) §8's tests pass with it; an instance's outline is whole |
 | **4. Lead and hover** | A lead colour for the last selected prim; hover reopens decision 6 of VIEWPORT_SELECTION.md | Decided first |

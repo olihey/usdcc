@@ -43,77 +43,10 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <cstdlib>
-#include <cstring>
 
 namespace usdcc::usd {
 
 namespace {
-
-// UsdImagingGLEngine, as the viewport has always used it: every call passed on.
-class EngineHydra final : public ViewportHydra {
-public:
-    explicit EngineHydra(const PXR_NS::TfToken& pluginId) {
-        PXR_NS::UsdImagingGLEngine::Parameters parameters;
-        parameters.rendererPluginId = pluginId;
-        m_engine = std::make_unique<PXR_NS::UsdImagingGLEngine>(parameters);
-    }
-
-    PXR_NS::TfToken rendererId() const override { return m_engine->GetCurrentRendererId(); }
-    bool setRenderer(const PXR_NS::TfToken& pluginId) override { return m_engine->SetRendererPlugin(pluginId); }
-
-    PXR_NS::VtValue rendererSetting(const PXR_NS::TfToken& key) const override { return m_engine->GetRendererSetting(key); }
-    void setRendererSetting(const PXR_NS::TfToken& key, const PXR_NS::VtValue& value) override {
-        m_engine->SetRendererSetting(key, value);
-    }
-    PXR_NS::HdCommandDescriptors rendererCommands() const override { return m_engine->GetRendererCommandDescriptors(); }
-    bool runRendererCommand(const PXR_NS::TfToken& name) override { return m_engine->InvokeRendererCommand(name); }
-    bool isPauseSupported() const override { return m_engine->IsPauseRendererSupported(); }
-    bool isStopSupported() const override { return m_engine->IsStopRendererSupported(); }
-    bool pauseRenderer() override { return m_engine->PauseRenderer(); }
-    bool resumeRenderer() override { return m_engine->ResumeRenderer(); }
-    bool stopRenderer() override { return m_engine->StopRenderer(); }
-    bool restartRenderer() override { return m_engine->RestartRenderer(); }
-    PXR_NS::VtDictionary renderStats() const override { return m_engine->GetRenderStats(); }
-    bool isConverged() const override { return m_engine->IsConverged(); }
-
-    void requestColorAov() override { m_engine->SetRendererAov(PXR_NS::HdAovTokens->color); }
-    PXR_NS::HdFormat colorBufferFormat() const override {
-        const PXR_NS::HdRenderBuffer* buffer = m_engine->GetAovRenderBuffer(PXR_NS::HdAovTokens->color);
-        return buffer ? buffer->GetFormat() : PXR_NS::HdFormatInvalid;
-    }
-
-    void setRenderBufferSize(const PXR_NS::GfVec2i& size) override { m_engine->SetRenderBufferSize(size); }
-    void setRenderViewport(const PXR_NS::GfVec4d& viewport) override { m_engine->SetRenderViewport(viewport); }
-    void setCameraState(const PXR_NS::GfMatrix4d& view, const PXR_NS::GfMatrix4d& projection) override {
-        m_engine->SetCameraState(view, projection);
-    }
-    void setLightingState(const PXR_NS::GlfSimpleLightVector& lights, const PXR_NS::GlfSimpleMaterial& material,
-                          const PXR_NS::GfVec4f& sceneAmbient) override {
-        m_engine->SetLightingState(lights, material, sceneAmbient);
-    }
-
-    void render(const PXR_NS::UsdPrim& root, const PXR_NS::UsdImagingGLRenderParams& params) override {
-        m_engine->Render(root, params);
-    }
-
-    void setSelectionColor(const PXR_NS::GfVec4f& color) override { m_engine->SetSelectionColor(color); }
-    void setSelected(const PXR_NS::SdfPathVector& paths) override { m_engine->SetSelected(paths); }
-
-    std::optional<Hit> pick(const PXR_NS::GfMatrix4d& view, const PXR_NS::GfMatrix4d& projection,
-                            const PXR_NS::UsdPrim& root, const PXR_NS::UsdImagingGLRenderParams& params) override {
-        PXR_NS::UsdImagingGLEngine::PickParams pickParams;
-        pickParams.resolveMode = PXR_NS::HdxPickResolveModeTokens->resolveNearestToCamera;
-        PXR_NS::UsdImagingGLEngine::IntersectionResultVector results;
-        if (!m_engine->TestIntersection(pickParams, view, projection, root, params, &results) || results.empty()) {
-            return std::nullopt;
-        }
-        return Hit{results.front().hitPrimPath, results.front().hitPoint};
-    }
-
-private:
-    std::unique_ptr<PXR_NS::UsdImagingGLEngine> m_engine;
-};
 
 // UsdImagingGLEngine's own translation of its render params into Hydra's: the repr, the
 // render tags and the render task's params; and its default renderer. Static and protected,
@@ -167,14 +100,14 @@ void useHvtResourcesOnce() {
 // HVT: a render index of our own, the stage's scene indices in it, and a frame pass over it
 // that presents into the framebuffer bound at render().
 //
-// Done (phase 1 steps 2 to 6, docs/HYDRA_VIEWPORT_TOOLBOX.md §6): drawing as the engine's
-// params say, with the engine's scene index chain (complexity, culling, scene lights and
-// materials, dome light visibility), camera, lights, background, colour correction (sRGB and
-// OCIO), renderer switching, settings, commands, pause, stats, selection and picking,
-// instances included. Color By's filter is in its render index as in the engine's: the window
-// makes it inside a PrimvarColorClaim. Storm's frames match the engine's byte for byte in
-// every shading mode, display option and view transform (tools/hvt_frames). Step 7 removes
-// the engine.
+// It does what UsdImagingGLEngine did for the viewport (docs/HYDRA_VIEWPORT_TOOLBOX.md §6,
+// phase 1): drawing as the engine's params say, with the engine's scene index chain
+// (complexity, culling, scene lights and materials, dome light visibility), camera, lights,
+// background, colour correction (sRGB and OCIO), renderer switching, settings, commands,
+// pause, stats, selection and picking, instances included. Color By's filter is in its render
+// index as it was in the engine's: the window makes it inside a PrimvarColorClaim. Before the
+// engine went, Storm's frames matched the engine's byte for byte in every shading mode,
+// display option and view transform (tools/hvt_frames).
 class HvtHydra final : public ViewportHydra {
 public:
     explicit HvtHydra(const PXR_NS::TfToken& pluginId) {
@@ -561,19 +494,8 @@ private:
 
 }  // namespace
 
-bool viewportUsesHvt() {
-    static const bool uses = [] {
-        const char* value = std::getenv("USDCC_VIEWPORT_HVT");
-        const bool on = value && std::strcmp(value, "1") == 0;
-        if (on) USDCC_LOG_INFO("usdcc.viewport", "Viewports use the Hydra Viewport Toolbox (USDCC_VIEWPORT_HVT)");
-        return on;
-    }();
-    return uses;
-}
-
 std::unique_ptr<ViewportHydra> makeViewportHydra(const PXR_NS::TfToken& pluginId) {
-    if (viewportUsesHvt()) return std::make_unique<HvtHydra>(pluginId);
-    return std::make_unique<EngineHydra>(pluginId);
+    return std::make_unique<HvtHydra>(pluginId);
 }
 
 PXR_NS::TfTokenVector viewportRendererPlugins() { return PXR_NS::UsdImagingGLEngine::GetRendererPlugins(); }

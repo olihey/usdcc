@@ -1,15 +1,13 @@
 #pragma once
 
-// What a viewport asks of Hydra (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 1 step 2): the calls
-// HydraViewportWindow made on UsdImagingGLEngine, behind a class of ours, so the window draws
-// the same way whichever drives Hydra. Two kinds:
-// - UsdImagingGLEngine, as the viewport always has (the default);
-// - Autodesk's Hydra Viewport Toolbox (HVT), a frame pass over a render index of our own, when
-//   the environment variable USDCC_VIEWPORT_HVT is 1. Route B, while both paths exist; the
-//   engine goes once HVT does all the viewport needs (step 7).
+// What a viewport asks of Hydra (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, route B): the calls
+// HydraViewportWindow made on UsdImagingGLEngine, now answered by Autodesk's Hydra Viewport
+// Toolbox (HVT), a frame pass over a render index of our own. An interface, so the window's
+// header and everything that includes it stay free of HVT, which usdcc_usd_ui links
+// privately.
 //
-// Each is made, used and freed with the viewport's GL context current, as the engine always
-// was. One per viewport and stage: a new stage is a new one (setStage()).
+// Made, used and freed with the viewport's GL context current. One per viewport; a new stage
+// keeps it (the scene is made anew for the stage at the next frame) and its render delegate.
 
 #include <pxr/base/gf/matrix4d.h>
 #include <pxr/base/gf/vec2i.h>
@@ -47,7 +45,7 @@ public:
     virtual PXR_NS::TfToken rendererId() const = 0;
     virtual bool setRenderer(const PXR_NS::TfToken& pluginId) = 0;
 
-    // The delegate's settings, commands and pause, as UsdImagingGLEngine passes them on.
+    // The delegate's settings, commands and pause, passed on as UsdImagingGLEngine did.
     virtual PXR_NS::VtValue rendererSetting(const PXR_NS::TfToken& key) const = 0;
     virtual void setRendererSetting(const PXR_NS::TfToken& key, const PXR_NS::VtValue& value) = 0;
     virtual PXR_NS::HdCommandDescriptors rendererCommands() const = 0;
@@ -89,14 +87,11 @@ public:
                                     const PXR_NS::UsdPrim& root, const PXR_NS::UsdImagingGLRenderParams& params) = 0;
 };
 
-// Whether viewports use HVT (USDCC_VIEWPORT_HVT=1), read once.
-bool viewportUsesHvt();
-
 // A new one with the renderer `pluginId`, else Hydra's default if that isn't available (the
 // caller checks rendererId()). Needs the viewport's GL context current.
 std::unique_ptr<ViewportHydra> makeViewportHydra(const PXR_NS::TfToken& pluginId);
 
-// The render delegates there are, and a name to show for one: the same for both kinds.
+// The render delegates there are, and a name to show for one.
 PXR_NS::TfTokenVector viewportRendererPlugins();
 std::string viewportRendererDisplayName(const PXR_NS::TfToken& pluginId);
 
