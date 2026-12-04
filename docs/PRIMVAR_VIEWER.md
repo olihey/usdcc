@@ -572,7 +572,8 @@ without the scan. **Not tried:** Linux, a production stage, value clips.
   values when indices are outside them. Numbers in the user's locale.
 - **Open in Own Panel** (the tab bar's button and menu): every view is a panel type too,
   `primvarView.<id>` ("Primvar Info"), with a choice of the primvar in its toolbar. A plugin's view gets one
-  as it's added, and loses it when removed.
+  as it's added, and loses it when removed. These types aren't in the View Panels menu, which lists only
+  Primvars: the views are its tabs, and this button opens them.
 - **C++ plugins:** `Host::addPrimvarView(type)`. Python views came with phase 3 (§15).
 - **Attribute Editor:** a primvar row's note gets a sign and the problem's colour ("⚠ vertex"), the
   messages as its tooltip; the Primvars section's header has a button to the panel, and each primvar row's

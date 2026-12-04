@@ -34,6 +34,9 @@ public:
         QString id;           // stable, e.g. "viewport"; also the base of objectNames
         QString displayName;  // shown to the user, e.g. "Viewport"
         Factory create;
+        // In the View Panels menu. False for a type opened only from elsewhere, such as a
+        // primvar view's own panel, which the Primvars panel's Open in Own Panel opens.
+        bool listedInMenu = true;
     };
 
     // A panel's type id, set by open() (and on the startup panels by the
@@ -43,7 +46,8 @@ public:
     // Registers a type; registering an id again replaces it in place. Defines the
     // type's Follow Current Stage setting (followSettingKey()), a check box under
     // Appearance > Follow Current Stage in the Settings dialog, labelled `displayName`.
-    void add(const QString& id, const QString& displayName, Factory create);
+    // `listedInMenu`: see Entry.
+    void add(const QString& id, const QString& displayName, Factory create, bool listedInMenu = true);
     // False if it isn't registered. Panels of it that are open aren't touched, and
     // its setting stays defined (a plugin turned on again finds it as it was).
     bool remove(const QString& id);
