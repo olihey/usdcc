@@ -81,7 +81,7 @@ DependenciesViewPanel::DependenciesViewPanel(StageManager* stageManager, StageRe
     m_showAssetAttributes = new QAction(tr("Show Asset Attributes"), this);
     m_showAssetAttributes->setToolTip(tr("Also list the files asset attributes name, such as textures"));
     m_showAssetAttributes->setCheckable(true);
-    m_showAssetAttributes->setChecked(usdcc::ui::appSettings().value(kShowAssetAttributesKey, false).toBool());
+    m_showAssetAttributes->setChecked(usdcc::ui::appSettings().value(kShowAssetAttributesKey, true).toBool());
     connect(m_showAssetAttributes, &QAction::toggled, this, [this](bool on) {
         QSettings settings = usdcc::ui::appSettings();
         settings.setValue(kShowAssetAttributesKey, on);
