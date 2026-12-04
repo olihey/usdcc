@@ -7,10 +7,9 @@ Linux are a bug in OpenUSD's Embree, not HVT's, tracked apart in
 Windows and Linux with windows on screen, several viewports and a large stage: all pass, and
 HVT keeps up with the engine (§6 "Phase 0, extended"). **Phase 1, the engine replaced, is
 mapped** call by call, with its order of work (§6 "Route B: the engine's calls in HVT").
-Steps 1 and 2 are done (2026-12-03): HVT is in usdcc's build, and the viewport draws through
-`ViewportHydra`, HVT's frame pass with `USDCC_VIEWPORT_HVT=1` (§6 "Step 2: ViewportHydra").
-The rest is
-research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
+Steps 1 and 2 are done on Windows and Linux (2026-12-03 and 04): HVT is in usdcc's build,
+and the viewport draws through `ViewportHydra`, HVT's frame pass with `USDCC_VIEWPORT_HVT=1`
+(§6 "Step 2: ViewportHydra"). The rest is research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
 2026-12-03): where it isn't backed by the spike, a claim comes from HVT's sources and docs.
 
 Autodesk's [Hydra Viewport Toolbox](https://github.com/Autodesk/hydra-viewport-toolbox)
@@ -290,7 +289,7 @@ AOVs, framing, no window) works and needs none of route B's gains. It moves last
 
 ### Step 2: ViewportHydra
 
-Done on 2026-12-03, on Windows.
+Done on 2026-12-03 on Windows, and on 2026-12-04 on Linux (WSL).
 
 - **`src/cpp/usd/src/viewport_hydra.h`**: `ViewportHydra`, the window's calls on Hydra.
   There are two kinds, made by `makeViewportHydra()`:
@@ -325,6 +324,15 @@ Done on 2026-12-03, on Windows.
   - With HVT, **Storm's frames are byte-identical to the engine's**, with and without the
     selection.
   - The click picks `/World/Box` on both paths, and the renderer switches both ways.
+- **Checked on Linux (WSL, Ubuntu 24.04, GCC 13; the RTX 4090 through Mesa's d3d12):**
+  - It builds with no warnings.
+  - `usdcc_tests` passes on both paths, under Xvfb.
+  - The same check ran in the app on WSLg's display, without the click. The Linux build
+    has no PySide, so the script waits by calling `QCoreApplication::processEvents`
+    through ctypes.
+  - Storm's frames with HVT are again byte-identical to the engine's, with and without the
+    selection, and the renderer switches both ways. The same coding error is logged at the
+    switch.
 - **Found, for the next steps:**
   - **Embree's lights (step 3).** The engine's Embree is lit by the stage's distant light;
     HVT's is lit by the viewport's default lights. The grid showing through Embree's
@@ -342,7 +350,7 @@ Done on 2026-12-03, on Windows.
     - Color By in HVT's render index. It should arrive the way it does for the engine, since
       the render index is made inside the window's `PrimvarColorClaim`, but this is not
       checked yet (step 6).
-  - Linux and macOS are not built with step 2 yet.
+  - macOS is not built with step 2 yet.
 
 ### How it is built
 
