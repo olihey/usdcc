@@ -10,8 +10,9 @@
 
 #include <QApplication>
 #include <QBoxLayout>
-#include <QDialogButtonBox>
 #include <QFileInfo>
+#include <QHBoxLayout>
+#include <QLabel>
 #include <QMenu>
 #include <QPushButton>
 #include <QSettings>
@@ -56,10 +57,20 @@ UsdaPreviewDialog::UsdaPreviewDialog(const QString& path, QWidget* parent) : QDi
     m_view = new UsdaView(std::move(host), this);
     layout->addWidget(m_view, 1);
 
-    auto* buttons = new QDialogButtonBox(this);
-    usdcc::ui::scaled::margins(buttons->layout(), 8, 6, 8, 8);
-    QPushButton* openStage = buttons->addButton(tr("Open as Stage"), QDialogButtonBox::ActionRole);
-    QPushButton* closeButton = buttons->addButton(QDialogButtonBox::Close);
+    // One row: the view's status line on the left, the buttons on the right.
+    auto* footer = new QWidget(this);
+    auto* footerLayout = new QHBoxLayout(footer);
+    usdcc::ui::scaled::margins(footerLayout, 8, 6, 8, 8);
+    QLabel* status = m_view->statusLabel();
+    status->setParent(footer);
+    status->setContentsMargins(0, 0, 0, 0);
+    // A long status is cut off rather than widening the dialog.
+    status->setSizePolicy(QSizePolicy::Ignored, status->sizePolicy().verticalPolicy());
+    footerLayout->addWidget(status, 1);
+    auto* openStage = new QPushButton(tr("Open as Stage"), footer);
+    auto* closeButton = new QPushButton(tr("Close"), footer);
+    footerLayout->addWidget(openStage);
+    footerLayout->addWidget(closeButton);
     openStage->setAutoDefault(false);
     closeButton->setAutoDefault(false);
     // An in-memory layer has no file for a stage to open.
@@ -67,8 +78,8 @@ UsdaPreviewDialog::UsdaPreviewDialog(const QString& path, QWidget* parent) : QDi
     connect(openStage, &QPushButton::clicked, this, [this]() {
         if (openStageFile(QFileInfo(m_path).absoluteFilePath())) close();
     });
-    connect(buttons, &QDialogButtonBox::rejected, this, &QWidget::close);
-    layout->addWidget(buttons);
+    connect(closeButton, &QPushButton::clicked, this, &QWidget::close);
+    layout->addWidget(footer);
 
     const QSize saved = usdcc::ui::appSettings().value(kSizeKey).toSize();
     resize(saved.isValid() ? saved : usdcc::ui::scaled::size(800, 700));
