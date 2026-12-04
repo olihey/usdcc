@@ -405,6 +405,8 @@ Done on Windows on 2026-12-04. Linux and macOS are still to check.
     - two single-sided planes, one facing away;
     - guide, proxy and render prims;
     - a distant light.
+  - The stage and the script are in [`tools/hvt_frames`](../tools/hvt_frames/README.md);
+    `run.py` runs both paths and compares them.
   - The script set each option through the viewport's own options menu. It arms a timer
     before clicking the menu button; the timer triggers the entry by its objectName, then
     closes the menu. After each option it saved a frame on each path. Each option was

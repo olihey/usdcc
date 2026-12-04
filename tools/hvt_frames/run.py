@@ -1,0 +1,79 @@
+"""Runs frame_check.py in usdcc twice, with the engine and with HVT, and compares the frames.
+
+    python tools/hvt_frames/run.py --exe <path to usdcc> [--out <folder>] [--only engine|hvt]
+
+usdcc must start as it does for any check: OpenUSD's libraries and plugins found (PATH or
+LD_LIBRARY_PATH, PXR_PLUGINPATH_NAME) and Qt's beside the program. This script adds only
+what the check needs: a test profile (USDCC_TEST_PROFILE, never the real one), the check's
+own variables and USDCC_VIEWPORT_HVT. The viewport draws on screen, so QT_QPA_PLATFORM is
+cleared. See README.md.
+"""
+
+import argparse
+import os
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def run_one(exe, name, hvt, out_root, stage, profile, timeout):
+    out = os.path.join(out_root, name)
+    os.makedirs(out, exist_ok=True)
+    for entry in os.listdir(out):
+        if entry.endswith(".png") or entry == "result.json":
+            os.remove(os.path.join(out, entry))
+    env = dict(os.environ)
+    env.pop("QT_QPA_PLATFORM", None)
+    env["USDCC_TEST_PROFILE"] = profile
+    env["HVT_FRAMES_OUT"] = out
+    env["HVT_FRAMES_STAGE"] = stage
+    if hvt:
+        env["USDCC_VIEWPORT_HVT"] = "1"
+    else:
+        env.pop("USDCC_VIEWPORT_HVT", None)
+    command = [exe, "--no-startup-scripts", "--script", os.path.join(HERE, "frame_check.py")]
+    print(f"== {name}: {'HVT' if hvt else 'engine'}", flush=True)
+    try:
+        code = subprocess.run(command, env=env, timeout=timeout).returncode
+    except subprocess.TimeoutExpired:
+        print(f"{name}: timed out after {timeout} s")
+        return False
+    result = os.path.join(out, "result.json")
+    if not os.path.exists(result):
+        print(f"{name}: no result.json (exit {code})")
+        return False
+    with open(result) as f:
+        text = f.read()
+    if '"error"' in text or "NOT FOUND" in text:
+        print(text)
+        return False
+    print(f"{name}: done (exit {code})", flush=True)
+    return True
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--exe", required=True, help="the usdcc program to run")
+    parser.add_argument("--out", default=os.path.join(tempfile.gettempdir(), "usdcc_hvt_frames"))
+    parser.add_argument("--stage", default=os.path.join(HERE, "frames_stage.usda"))
+    parser.add_argument("--profile", default="hvtframes", help="USDCC_TEST_PROFILE (default hvtframes)")
+    parser.add_argument("--only", choices=("engine", "hvt"), help="run one path; compare if both folders exist")
+    parser.add_argument("--timeout", type=int, default=420, help="seconds per run")
+    args = parser.parse_args()
+
+    ok = True
+    for name, hvt in (("engine", False), ("hvt", True)):
+        if args.only and args.only != name:
+            continue
+        ok = run_one(args.exe, name, hvt, args.out, args.stage, args.profile, args.timeout) and ok
+    engine, hvt = os.path.join(args.out, "engine"), os.path.join(args.out, "hvt")
+    if ok and all(os.path.exists(os.path.join(d, "result.json")) for d in (engine, hvt)):
+        compare = [sys.executable, os.path.join(HERE, "compare_frames.py"), engine, hvt, os.path.join(args.out, "diff")]
+        ok = subprocess.run(compare).returncode == 0 and ok
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
