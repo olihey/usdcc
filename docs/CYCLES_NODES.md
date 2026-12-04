@@ -156,7 +156,7 @@ the table holds only names, written for us.
 ### 4.1 Registering
 
 - **`enableCycles()`** in `shader_node_catalog.cpp`, called beside `enableMoonray()` in
-  `usd_environment.cpp`. When `PlugRegistry` has the `hdCycles` plugin and its resource folder
+  `configurePluginUsd()`. When `PlugRegistry` has the `hdCycles` plugin and its resource folder
   has `cycles_shaders.usda`, it:
   1. opens the file as an `SdfLayer` and lists each Shader prim's `info:id`;
   2. registers each one with `SdrRegistry::AddDiscoveryResult()`: discovery type `usda`, shading
@@ -168,8 +168,10 @@ the table holds only names, written for us.
   It's the C++ form of V-Ray's `shaders.register()`. If V-Ray later wants it, it can become a shared
   `registerGeneratedDefinitions(file, system)`. Without the pack or the file, nothing happens apart
   from one info line in the log.
-- **When:** `configurePluginUsd()` calls `enableCycles()` after the plugin scan, which registers
-  a downloaded pack's plugins.
+- **When:** `configurePluginUsd()` calls `enableCycles()` and `enableMoonray()` after the plugin
+  scan, which registers a downloaded pack's plugins. Before it, as `enableMoonray()` once was, a
+  pack's parser isn't registered yet: its nodes are in the palette, but without a profile a
+  Material offers none of its terminals.
 - **Which renderer reads them:** hdCycles lists no shading systems (it doesn't override
   `GetShaderSourceTypes()`), and only `cycles` as a material context. Neither matters: the
   palette and the Shader Nodes dialog call `tree()` without a filter, so every system's nodes

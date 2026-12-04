@@ -242,9 +242,12 @@ void configurePluginUsd(const usdcc::scripting::PluginManager& plugins) {
     usdcc::usd::defineAssetSettings();
     // Settings > Import (docs/MESH_IMPORT.md §9).
     usdcc::usd::mesh_import::defineImportSettings();
-    // The Material Editor's Cycles nodes, which the cycles pack carries beside its delegate
-    // (docs/CYCLES_NODES.md §4.1). After the scan, which registers a downloaded pack's plugins.
+    // The Material Editor's Cycles and MoonRay nodes, which their packs carry beside their
+    // delegates (docs/CYCLES_NODES.md §4.1, docs/MOONRAY.md §5): with them the profiles, whose
+    // terminals a Material offers (outputs:cycles:surface, outputs:moonray:surface). After the
+    // scan, which registers a downloaded pack's plugins.
     usdcc::usd::enableCycles();
+    usdcc::usd::enableMoonray();
 }
 
 void registerRenderers() {
