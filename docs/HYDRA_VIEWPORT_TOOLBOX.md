@@ -338,8 +338,9 @@ Done on 2026-12-03 on Windows, and on 2026-12-04 on Linux (WSL).
     switch.
 - **Found, for the next steps:**
   - **Embree's lights (step 3).** The engine's Embree is lit by the stage's distant light;
-    HVT's is lit by the viewport's default lights. The grid showing through Embree's
-    geometry happens on both paths: it is #223.
+    HVT's is lit by the viewport's default lights. Grid lines over Embree's geometry show
+    on both paths, where the ground plane is in front of it (the test stage's prims sit
+    centred on the ground). Not #223, which hides the grid over Embree's background.
   - **A coding error on each renderer switch (step 6):** "Did not find appSceneIndices
     instance". Once any `UsdImagingGLEngine` exists in the process (the line-style
     `SelectionOverlay` has one), the scene index plugin it registers runs for every new
@@ -424,7 +425,11 @@ Done on Windows, on Linux (WSL) and on macOS on 2026-12-04.
     - the base frame again after all of these.
   - **Embree with HVT: 5 frames** (base, Scene Lights, Scene Materials, guides, complexity
     High) each differ from the engine's in at most 155 pixels. All of them lie along one
-    grid line where it meets the subdivided cube's edge (#223's grid). Before the light fix,
+    grid line where it meets the subdivided cube's edge: where the ground plane cuts
+    through geometry, the line's depth nearly equals Embree's, and its dotted pieces land
+    on different pixels in each run. Not #223: that hides the grid over Embree's
+    background, on both paths alike, so it doesn't show in this comparison. The macOS run,
+    where #223 doesn't occur, differs in the same place (below). Before the light fix,
     700,000 pixels differed.
   - `usdcc_tests` and `usdcc_ui_tests` (403 tests, 5447 checks) pass on both paths. The
     window's tests run offscreen, without GL, so they don't compare images. The frame
@@ -442,7 +447,7 @@ Done on Windows, on Linux (WSL) and on macOS on 2026-12-04.
     `tools/build_pyside.py` had built earlier in another clone there. It ran on WSLg's
     display with `QT_QPA_PLATFORM=xcb`. **Storm: 19 frames out of 19 are byte-identical to
     the engine's.** Embree's 5 differ from the engine's in at most 132 pixels, on the same
-    grid line as on Windows. Each option changes the frame here too.
+    grid line as on Windows (the grid meeting geometry, not #223). Each option changes the frame here too.
 - **Checked on macOS (Apple silicon, Storm on Metal composited into OpenGL), at the Linux
   fix's commit:**
   - It builds with no compiler warnings.
@@ -456,7 +461,7 @@ Done on Windows, on Linux (WSL) and on macOS on 2026-12-04.
     through the subdivided cube: dotted pieces of line whose depth nearly equals Embree's,
     which land on different pixels in each run. The geometry and its lighting match, so the
     light fix holds on Metal too. Embree's background depth is right on macOS (#223 doesn't
-    show), so this is the grid meeting geometry, not #223's background.
+    occur), and the difference is in the same place as on Windows and Linux.
   - In the logs: the known "appSceneIndices" error at each renderer switch on the HVT path,
     and one "Calling method on HdChangeTracker that requires emulation" error on the
     engine's path, not HVT's.

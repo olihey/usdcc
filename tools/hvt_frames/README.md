@@ -29,8 +29,10 @@ the system's temporary folder (`--out`), in `engine/`, `hvt/` and `diff/`. `diff
 the engine's frame, HVT's and their difference side by side, for each frame that differs.
 
 On 2026-12-04 on Windows, on Linux (WSL) and on macOS, every Storm frame was identical. The Embree frames differed only
-along a grid line at an edge, which is the grid problem of
-[#223](https://github.com/olihey/usdcc/issues/223).
+along grid lines where the ground plane cuts through geometry: there a line's depth nearly
+equals Embree's, and its dotted pieces land on different pixels in each run. This is not
+[#223](https://github.com/olihey/usdcc/issues/223), which hides the grid over Embree's
+background on both paths alike (on Windows and Linux; not on macOS).
 
 ## Limits
 
