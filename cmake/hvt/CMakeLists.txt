@@ -63,6 +63,14 @@ set(OPENUSD_INSTALL_PATH_DEBUG "${pxr_DIR}")
 
 add_subdirectory("${PROJECT_SOURCE_DIR}/external/hydra-viewport-toolbox" hydra-viewport-toolbox EXCLUDE_FROM_ALL)
 
+# HVT's headers are system headers where we include them, as OpenUSD's are: our warnings
+# (UsdccWarnings.cmake, errors on CI) are for our code. Clang's -Wshadow, for one, stops at a
+# local of outlineMaskTask.h's operator<< that shadows a field. HVT's own files keep its flags.
+get_target_property(_hvt_includes hvt INTERFACE_INCLUDE_DIRECTORIES)
+if(_hvt_includes)
+    set_property(TARGET hvt APPEND PROPERTY INTERFACE_SYSTEM_INCLUDE_DIRECTORIES ${_hvt_includes})
+endif()
+
 # What usdcc ships of it: the shaders and gizmo files HVT reads at run time (hvtResourceFolder()
 # in hvt_resources.h), and its licence (tools/deploy.py).
 set(USDCC_HVT_RESOURCES_DIR "${PROJECT_SOURCE_DIR}/external/hydra-viewport-toolbox/include/hvt/resources"
