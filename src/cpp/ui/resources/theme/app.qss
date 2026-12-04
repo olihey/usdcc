@@ -1033,7 +1033,7 @@ QToolButton#propertyButton {
 }
 
 /* Square buttons in property rows and section headers (Edit, Remove, Add,
-   an asset's Rel and ...; properties::iconButton()): all one size, the
+   an asset's ...; properties::iconButton()): all one size, the
    height of a field (style::kFieldHeight). Set here, since a stylesheet's
    min-width overrides a fixed size and the layout would shrink an icon-only
    one to its icon. 18px inside the 1px border makes 20. */
@@ -1041,6 +1041,14 @@ QToolButton#propertyIconButton {
     padding: 0;
     min-width: 18px;
     max-width: 18px;
+    min-height: 18px;
+    max-height: 18px;
+}
+
+/* An asset's Rel/Abs: the height of the square ones, but its width is set in
+   code to fit its label, which a square would cut to "...". */
+QToolButton#propertyTextIconButton {
+    padding: 0;
     min-height: 18px;
     max-height: 18px;
 }

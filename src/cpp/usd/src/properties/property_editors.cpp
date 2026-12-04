@@ -31,6 +31,7 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFontMetrics>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -558,8 +559,16 @@ public:
         // Spaced like the row's own buttons (PropertyRow), which follow these.
         auto* rowLay = rowLayout(row, 8);
         m_edit = new QLineEdit(row);
-        // Square, the size of the row's icon buttons.
+        // As tall as the row's icon buttons, but as wide as its label: squared, "Rel" and
+        // "Abs" were cut to "…" and looked like a second Browse button. Wide enough for
+        // either, so it doesn't change width as it toggles.
         m_relative = iconButton(QString(), tr("Switch between a path relative to the layer and an absolute path"), row);
+        m_relative->setObjectName(QStringLiteral("propertyTextIconButton"));  // styled by theme/app.qss
+        usdcc::ui::UiScaleController::instance().bind(m_relative, "width", [button = m_relative]() {
+            const QFontMetrics metrics(button->font());
+            const int text = std::max(metrics.horizontalAdvance(tr("Rel")), metrics.horizontalAdvance(tr("Abs")));
+            button->setFixedWidth(std::max(text + usdcc::ui::scaled::pixels(10), usdcc::ui::scaled::pixels(style::kFieldHeight)));
+        });
         m_browse = iconButton(QString(), tr("Browse for a file"), row);
         m_browse->setText(QString::fromUtf8("\xE2\x80\xA6"));
         rowLay->addWidget(m_edit, 1);
