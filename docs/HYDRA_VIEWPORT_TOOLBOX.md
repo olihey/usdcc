@@ -7,12 +7,11 @@ Linux are a bug in OpenUSD's Embree, not HVT's, tracked apart in
 Windows and Linux with windows on screen, several viewports and a large stage, and on macOS
 on 2026-12-04: all pass, and HVT keeps up with the engine (§6 "Phase 0, extended"). **Phase 1, the engine replaced, is
 mapped** call by call, with its order of work (§6 "Route B: the engine's calls in HVT").
-**Phase 1 is done on Windows and Linux (2026-12-04): the viewport draws through HVT only**,
+**Phase 1 is done on Windows, Linux and macOS (2026-12-04): the viewport draws through HVT only**,
 and `UsdImagingGLEngine` has gone from it (§6 "Step 7: the engine goes"). Before it went,
 Storm's frames through HVT matched the engine's byte for byte in every shading mode, display
 option and view transform, and a grid of clicks picked the same prims, instances included
-(§6 "Step 3: drawing", "Steps 4 to 6"). Steps 1 to 3 were also checked on macOS; steps 4 to 7
-are still to check there. The rest is research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
+(§6 "Step 3: drawing", "Steps 4 to 6"). The rest is research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
 2026-12-03): where it isn't backed by the spike, a claim comes from HVT's sources and docs.
 
 Autodesk's [Hydra Viewport Toolbox](https://github.com/Autodesk/hydra-viewport-toolbox)
@@ -473,7 +472,7 @@ Done on Windows, on Linux (WSL) and on macOS on 2026-12-04.
 ### Steps 4 to 6: colour, selection and picking, renderers
 
 Done on Windows and on Linux (WSL) on 2026-12-04, in the last commit with both paths
-("steps 4 to 6"). macOS is still to check.
+("steps 4 to 6"), and on macOS the same day.
 
 - **Colour (step 4) needed no code of its own.** Step 2 already gave HVT's colour
   correction task the engine's mode and OCIO's display, view, colour space and look. The
@@ -520,6 +519,26 @@ Done on Windows and on Linux (WSL) on 2026-12-04, in the last commit with both p
 - **Checked on Linux (WSL, the same GPU through Mesa's d3d12), with OCIO:** the same 28
   Storm frames byte-identical, the 160 clicks the same, Embree's settings the same, and its
   frames within 134 pixels on the grid line.
+- **Checked on macOS (Apple silicon, Storm on Metal composited into OpenGL):**
+  - It builds with no compiler warnings.
+  - `usdcc_tests` (466) and `usdcc_ui_tests` (403, offscreen) pass on both paths.
+  - **With OCIO:**
+    - **Storm: 28 frames out of 28 are byte-identical** to the engine's.
+    - **The clicks: 160 out of 160 select the same**, 23 of them on a prim.
+    - **Embree's 20 settings are the same.**
+  - **Without a config: the 26 Storm frames are byte-identical.** That is Windows' 25 plus
+    the other stage's frame, which this run had.
+  - **Embree:** its 8 frames differ from the engine's in at most 198 pixels, where the grid
+    cuts through geometry. One of them, on the red axis line beside the sphere, differs by
+    182 levels; the rest by 31 at most.
+  - **Seen only at this commit: HVT's Embree didn't converge.** In each of the three runs
+    without OCIO, one or more Embree frames never reported converged, so the script's
+    90 s wait ran out on them. Two of the runs hit `run.py`'s 420 s timeout.
+    - The engine's path never did this, and HVT's run with OCIO didn't either.
+    - Started fresh and switched to Embree, all four combinations converged in 4 to 6 s.
+    - It didn't happen in four runs at step 7's commit (below). No cause was found. One
+      candidate: the fork's Embree restarts a pass whenever another pass has used the same
+      renderer in between (`passActivated` in `hdEmbree/delegate/renderPass.cpp`).
 - **Fixed in the check script:** the viewport shows the current stage; a second stage opened
   beside the first doesn't become it, so the script makes it current and closes the first.
   It also takes the viewport that shows the stage rather than the active one: the test
@@ -549,6 +568,14 @@ Done on 2026-12-04.
     the same; Embree's frames differ only where the grid cuts through geometry.
   - Running the check while other UI tests ran beside it failed: an options menu closes
     when another window takes the focus. Run it alone.
+- **Checked on macOS** the same way, against the engine's frames of the "steps 4 to 6"
+  build:
+  - It builds with no compiler warnings, and `usdcc_tests` and `usdcc_ui_tests` pass.
+  - With OCIO, all 28 Storm frames are byte-identical, the 160 clicks the same, and
+    Embree's settings the same. Without a config, the 26 Storm frames are byte-identical.
+  - Embree's frames differ only where the grid cuts through geometry.
+  - Every frame converged, in one run with OCIO and three without (two of them with
+    temporary logging). The stall seen at the "steps 4 to 6" commit didn't come back.
 
 ### How it is built
 

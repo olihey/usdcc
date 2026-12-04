@@ -42,9 +42,9 @@ the engine's frame, HVT's and their difference side by side, for each frame that
 `--no-ocio` runs without an OCIO config, so colour is Hydra's sRGB; its folders end in
 `_srgb`.
 
-On 2026-12-04 on Windows, on Linux (WSL) and on macOS (step 3's check), every Storm frame
-was identical; on Windows and Linux also with steps 4 to 6's check, before and after the
-engine went, and so were the clicks and Embree's settings. The Embree frames differed only
+On 2026-12-04 on Windows, on Linux (WSL) and on macOS, every Storm frame was identical,
+with steps 4 to 6's check before and after the engine went, and so were the clicks and
+Embree's settings. The Embree frames differed only
 along grid lines where the ground plane cuts through geometry: there a line's depth nearly
 equals Embree's, and its dotted pieces land on different pixels in each run. This is not
 [#223](https://github.com/olihey/usdcc/issues/223), which hides the grid over Embree's
@@ -62,4 +62,8 @@ it).
 - The viewport draws on screen. Don't use the machine while it runs, and don't run other UI
   tests beside it: a window in front of the viewport can change its frames, and one that
   takes the focus closes the options menu before its entry is triggered ("NOT FOUND").
+- On macOS, the system's Python has no Pillow or NumPy: run `run.py` from a Python that
+  has them (a venv is enough). A run without OCIO can take longer than the default 420 s if
+  Embree is slow to converge (see HYDRA_VIEWPORT_TOOLBOX.md, "Steps 4 to 6"); give it
+  `--timeout 1500`.
 - A frame is compared only within one machine. Two GPUs or drivers draw differently.
