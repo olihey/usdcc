@@ -82,6 +82,11 @@ public:
     };
     virtual void setEffects(const Effects& effects) = 0;
 
+    // Lets go of the scene made for the last stage drawn, which holds that stage: the window
+    // calls it when its stage changes, or a stage closed would stay in memory until the next
+    // frame with a stage. The next render() makes the scene again. The renderer stays.
+    virtual void releaseStage() = 0;
+
     // Draws `root`'s stage below `root`, composited into the framebuffer bound now (colour and
     // depth, over what it holds). May throw, as Hydra may.
     virtual void render(const PXR_NS::UsdPrim& root, const PXR_NS::UsdImagingGLRenderParams& params) = 0;

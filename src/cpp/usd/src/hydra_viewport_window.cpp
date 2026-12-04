@@ -349,9 +349,11 @@ void HydraViewportWindow::setStage(const PXR_NS::UsdStageRefPtr& stage) {
     }
     m_firstFrameRendered = false;  // firstFrameRendered() is per stage
     m_engineFailures = 0;
-    // Hydra stays, renderer and all: its next frame sees another stage and makes the scene
-    // for it (viewport_hydra.cpp). UsdImagingGLEngine populated once, so it had to be made
-    // anew here.
+    // Hydra stays, renderer and all, and makes the scene for the new stage at its next frame
+    // (viewport_hydra.cpp). UsdImagingGLEngine populated once, so it had to be made anew here.
+    // The last stage's scene goes now: it holds that stage, and with no stage (closed) no
+    // frame would come to replace it. Its GPU objects are freed with it: the context current.
+    if (m_engine && m_context && m_context->makeCurrent(this)) m_engine->releaseStage();
     scheduleFrame();
     // A stage with the other up axis turns the camera: frustum() is another one.
     if (const bool zUp = cameraZUp(); zUp != m_cameraWasZUp) {

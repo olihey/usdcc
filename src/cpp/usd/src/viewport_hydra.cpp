@@ -204,6 +204,8 @@ public:
 
     void setEffects(const Effects& effects) override { m_effects = effects; }
 
+    void releaseStage() override { releaseScene(); }
+
     void render(const PXR_NS::UsdPrim& root, const PXR_NS::UsdImagingGLRenderParams& params) override {
         if (!preparePass(root, params)) return;
         // Presented into the framebuffer bound now: ours, cleared to the background.
