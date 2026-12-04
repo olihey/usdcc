@@ -15,6 +15,7 @@
 #include "usdcc/usd/camera_gizmos.h"
 #include "usdcc/usd/light_gizmos.h"
 #include "usdcc/usd/physics_overlay.h"
+#include "usdcc/usd/prim_selection.h"
 #include "usdcc/usd/scene_bounds.h"
 #include "usdcc/usd/stage_camera.h"
 #include "usdcc/usd/viewport_display.h"
@@ -169,15 +170,32 @@ struct HydraViewportWindow::Caches : public PXR_NS::TfWeakBase {
     void watch(const PXR_NS::UsdStageRefPtr& stage) {
         PXR_NS::TfNotice::Revoke(stageKey);
         ++stageSerial;
+        ++namespaceSerial;
         if (stage) {
             stageKey = PXR_NS::TfNotice::Register(PXR_NS::TfCreateWeakPtr(this), &Caches::stageChanged,
                                                   PXR_NS::UsdStageWeakPtr(stage));
         }
     }
-    // Any thread may edit the stage: only the count changes here.
-    void stageChanged(const PXR_NS::UsdNotice::ObjectsChanged&, const PXR_NS::UsdStageWeakPtr&) { ++stageSerial; }
+    // Any thread may edit the stage: only the counts change here.
+    void stageChanged(const PXR_NS::UsdNotice::ObjectsChanged& notice, const PXR_NS::UsdStageWeakPtr&) {
+        ++stageSerial;
+        // A prim resynced: prims came or went, or were composed anew (a property's first
+        // opinion is a resync of the property only).
+        for (const PXR_NS::SdfPath& path : notice.GetResyncedPaths()) {
+            if (path.IsAbsoluteRootOrPrimPath()) {
+                ++namespaceSerial;
+                break;
+            }
+        }
+    }
     PXR_NS::TfNotice::Key stageKey;
     std::atomic<std::uint64_t> stageSerial{0};
+    std::atomic<std::uint64_t> namespaceSerial{0};
+
+    // What the engine was last given for the selection (prim_selection::highlightCover()),
+    // and the namespace serial it was worked out for; none: to give it again.
+    std::optional<std::uint64_t> engineCoverSerial;
+    std::vector<PXR_NS::SdfPath> engineCover;
 
     // renderSettingsResolution(), which may walk the whole stage, as of a stage serial.
     std::optional<std::uint64_t> renderSettingsSerial;
@@ -1329,9 +1347,22 @@ void HydraViewportWindow::setTargetXformOp(const PXR_NS::TfToken& opName) {
 }
 
 void HydraViewportWindow::updateEngineSelection() {
-    if (m_engine) {
-        m_engine->setSelected(m_selectedPaths);
-    }
+    m_caches->engineCoverSerial.reset();  // a new selection, or a new engine
+    syncEngineSelection();
+}
+
+void HydraViewportWindow::syncEngineSelection() {
+    if (!m_engine) return;
+    Caches& caches = *m_caches;
+    const std::uint64_t serial = namespaceSerial();
+    if (caches.engineCoverSerial == serial) return;
+    // The fewest paths Hydra highlights the same: it works each out on its own (#212).
+    std::vector<PXR_NS::SdfPath> cover = prim_selection::highlightCover(m_stage, m_selectedPaths);
+    const bool given = caches.engineCoverSerial.has_value();
+    caches.engineCoverSerial = serial;
+    if (given && cover == caches.engineCover) return;
+    caches.engineCover = std::move(cover);
+    m_engine->setSelected(caches.engineCover);
 }
 
 usdcc::tools::Tool* HydraViewportWindow::activeToolInstance() const { return &m_toolSet->activeTool(); }
@@ -1408,6 +1439,8 @@ ViewRect HydraViewportWindow::gate() const {
 }
 
 std::uint64_t HydraViewportWindow::stageSerial() const { return m_caches->stageSerial.load(); }
+
+std::uint64_t HydraViewportWindow::namespaceSerial() const { return m_caches->namespaceSerial.load(); }
 
 bool HydraViewportWindow::gateOverlaysActive() const {
     if (m_previewMode) return false;
@@ -1598,6 +1631,7 @@ void HydraViewportWindow::drawSelectionOverlay(const usdcc::tools::ToolContext& 
     frame.params = viewportGeometryParams(m_display, ShadingMode::SmoothShaded);  // the mask has colors of its own
     frame.params.frame = m_time;
     frame.stageSerial = stageSerial();
+    frame.namespaceSerial = namespaceSerial();
     m_selectionOverlay->draw(frame);
 }
 
@@ -2043,6 +2077,7 @@ void HydraViewportWindow::renderNow() {
     // when the render params ask for it (the flag defaults to off). Only Solid has
     // Hydra fill it: the line styles leave the prims' shading as it is.
     params.highlight = !m_previewMode && m_display.selectionStyle == SelectionStyle::Solid;
+    syncEngineSelection();  // prims came or went under a selected one
 
     // Ambient occlusion only where there are surfaces to shade: in Wireframe and Hidden Line
     // it would darken the wires near each other. FXAA in every mode.

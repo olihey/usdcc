@@ -67,7 +67,9 @@ void addViewPanelTypeMenus(QMenu* menu, StageManager* stageManager, const usdcc:
     };
 
     std::vector<const usdcc::ui::ViewPanelRegistry::Entry*> types;
-    for (const usdcc::ui::ViewPanelRegistry::Entry& type : panelTypes->entries()) types.push_back(&type);
+    for (const usdcc::ui::ViewPanelRegistry::Entry& type : panelTypes->entries()) {
+        if (type.listedInMenu) types.push_back(&type);
+    }
     std::stable_sort(types.begin(), types.end(), [&collator](const auto* a, const auto* b) {
         return collator.compare(a->displayName, b->displayName) < 0;
     });

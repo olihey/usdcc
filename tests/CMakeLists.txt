@@ -15,6 +15,7 @@ add_executable(usdcc_tests
     schema_info_test.cpp
     schema_library_test.cpp
     prim_selection_test.cpp
+    selection_cover_test.cpp
     categorizer_spike_test.cpp
     composition_arcs_test.cpp
     create_prim_test.cpp

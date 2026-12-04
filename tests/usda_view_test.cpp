@@ -514,6 +514,23 @@ USDCC_TEST(usda_preview_dialog) {
     CHECK(waitForStage(dialog), "the stage loads behind it");
     wait(20);
 
+    // The status line and the buttons share one row: status left, Open as Stage then Close on the right.
+    {
+        QPushButton* openStage = nullptr;
+        QPushButton* closeButton = nullptr;
+        for (QPushButton* button : dialog.findChildren<QPushButton*>()) {
+            if (button->text() == "Open as Stage") openStage = button;
+            if (button->text() == "Close") closeButton = button;
+        }
+        QLabel* status = view->statusLabel();
+        CHECK(openStage && closeButton && status->parentWidget() == openStage->parentWidget(), "one footer row");
+        if (openStage && closeButton) {
+            const QRect s = status->geometry(), o = openStage->geometry(), c = closeButton->geometry();
+            CHECK(s.right() < o.left() && o.right() < c.left(), "status, Open as Stage, Close, left to right");
+            CHECK(c.right() >= status->parentWidget()->width() - 20, "Close at the right edge");
+            CHECK(s.top() < o.bottom() && o.top() < s.bottom(), "on the same line");        }
+    }
+
     // Its own stage: Show fills in, and the app knows nothing of it.
     CHECK(view->stage() && !view->stage()->usdStage()->GetRootLayer()->GetIdentifier().empty(), "it has a stage");
     CHECK(showEntries(view).contains("Flattened Stage") && showEntries(view).contains("sub.usda"),

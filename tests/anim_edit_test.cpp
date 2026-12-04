@@ -14,10 +14,14 @@
 #include <pxr/base/gf/matrix4d.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/attribute.h>
+#include <pxr/usd/usd/clipsAPI.h>
 #include <pxr/usd/usd/editTarget.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/cube.h>
 #include <pxr/usd/usdGeom/xformable.h>
+
+#include <string>
+#include <vector>
 
 #include <QUndoStack>
 
@@ -404,4 +408,79 @@ USDCC_TEST(anim_edit_set_samples) {
     CHECK(times == std::set<double>({1.0, 2.0}), "the old sample gone, the new at the sublayer's 1 and 2");
     CHECK(isClose(at(size, 11.0), 1.0) && isClose(at(size, 12.0), 2.0), "and they read back at stage 11 and 12");
     CHECK(!anim::setSamples(size, {1.0}, {}), "times and values must pair up");
+}
+
+// The timeline's ticks for a selection (#213): primsKeyTimes() gives what keyTimes() of
+// every selected prim's animatedAttributes() does, without asking every attribute of
+// every prim: samples, a spline, instance proxies (through their prototype), and value
+// clips, which animate a schema attribute that has no opinion in the stage's layers.
+USDCC_TEST(anim_edit_prims_key_times) {
+    const UsdStageRefPtr stage = UsdStage::CreateInMemory();
+    const auto keysTheLongWay = [&](const std::vector<SdfPath>& paths) {
+        std::vector<UsdAttribute> attributes;
+        for (const SdfPath& path : paths) {
+            const std::vector<UsdAttribute> animated = anim::animatedAttributes(stage->GetPrimAtPath(path));
+            attributes.insert(attributes.end(), animated.begin(), animated.end());
+        }
+        return anim::keyTimes(attributes);
+    };
+
+    UsdGeomCube::Define(stage, SdfPath("/Sampled")).GetSizeAttr().Set(2.0, UsdTimeCode(3.0));
+    stage->GetPrimAtPath(SdfPath("/Sampled")).CreateAttribute(TfToken("userProperties:w"), SdfValueTypeNames->Double).Set(1.0, 7.0);
+    const UsdAttribute splined = UsdGeomCube::Define(stage, SdfPath("/Splined")).GetSizeAttr();
+    TsSpline spline(TfType::Find<double>());
+    for (const double time : {0.0, 20.0}) {
+        TsKnot knot(TfType::Find<double>());
+        knot.SetTime(time);
+        knot.SetValue(time);
+        spline.SetKnot(knot);
+    }
+    splined.SetSpline(spline);
+    UsdGeomCube::Define(stage, SdfPath("/Still")).GetSizeAttr().Set(4.0);
+
+    // Instances of a prototype with a key at 5 inside, one at 11 on an instance.
+    UsdGeomCube::Define(stage, SdfPath("/Proto/part")).GetSizeAttr().Set(1.0, UsdTimeCode(5.0));
+    std::vector<SdfPath> proxies;
+    for (int i = 0; i < 3; ++i) {
+        const SdfPath instance("/Instances/i" + std::to_string(i));
+        UsdPrim prim = stage->DefinePrim(instance, TfToken("Xform"));
+        prim.GetReferences().AddInternalReference(SdfPath("/Proto"));
+        prim.SetInstanceable(true);
+        proxies.push_back(instance.AppendChild(TfToken("part")));
+    }
+    UsdGeomXformable(stage->GetPrimAtPath(SdfPath("/Instances/i1"))).AddTranslateOp().Set(GfVec3d(1.0), UsdTimeCode(11.0));
+
+    // Clips: /Clipped/cube's size has samples at 30 and 40 in a clip layer only.
+    const SdfLayerRefPtr clip = SdfLayer::CreateAnonymous("clip.usda");
+    {
+        const UsdStageRefPtr clipStage = UsdStage::Open(clip);
+        const UsdAttribute size = UsdGeomCube::Define(clipStage, SdfPath("/Clipped/cube")).GetSizeAttr();
+        size.Set(1.0, UsdTimeCode(30.0));
+        size.Set(2.0, UsdTimeCode(40.0));
+    }
+    UsdGeomCube::Define(stage, SdfPath("/Clipped/cube"));
+    UsdClipsAPI clips(stage->GetPrimAtPath(SdfPath("/Clipped")));
+    clips.SetClipAssetPaths(VtArray<SdfAssetPath>{SdfAssetPath(clip->GetIdentifier())});
+    clips.SetClipPrimPath("/Clipped");
+    clips.SetClipActive(VtVec2dArray{GfVec2d(0.0, 0.0)});
+    clips.SetClipTimes(VtVec2dArray{GfVec2d(30.0, 30.0), GfVec2d(40.0, 40.0)});
+
+    const UsdAttribute clipped = UsdGeomCube(stage->GetPrimAtPath(SdfPath("/Clipped/cube"))).GetSizeAttr();
+    CHECK(anim::isAnimated(clipped) && !stage->GetPrimAtPath(SdfPath("/Clipped/cube")).GetAuthoredAttributes().size(),
+          "the clip animates the cube's size, which has no opinion in the stage's layers");
+
+    const auto check = [&](const std::vector<SdfPath>& paths, const std::vector<double>& expected, const char* what) {
+        const std::vector<double> keys = anim::primsKeyTimes(stage, paths);
+        CHECK(keys == expected && keys == keysTheLongWay(paths), "%s", what);
+    };
+    check({SdfPath("/Sampled")}, {3.0, 7.0}, "samples, a schema attribute's and a custom one's");
+    check({SdfPath("/Splined")}, {0.0, 20.0}, "a spline's knots");
+    check({SdfPath("/Still"), SdfPath("/Gone")}, {}, "nothing animated, no prim: no keys");
+    check(proxies, {5.0}, "instance proxies: their prototype's keys");
+    check({SdfPath("/Instances/i1"), proxies[0]}, {5.0, 11.0}, "an instance's own and a proxy's");
+    // A clip's start (its active time, 0) is a sample time too.
+    check({SdfPath("/Clipped/cube")}, {0.0, 30.0, 40.0}, "from value clips, with no opinion in the stage's layers");
+    check({SdfPath("/Sampled"), SdfPath("/Splined"), SdfPath("/Still"), SdfPath("/Clipped/cube"), proxies[2]},
+          {0.0, 3.0, 5.0, 7.0, 20.0, 30.0, 40.0}, "together, each once, sorted");
+    CHECK(anim::primsKeyTimes(UsdStageRefPtr(), {SdfPath("/Sampled")}).empty(), "no stage");
 }

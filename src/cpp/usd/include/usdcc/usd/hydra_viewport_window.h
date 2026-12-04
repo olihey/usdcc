@@ -547,6 +547,9 @@ private:
     PXR_NS::UsdImagingGLRenderParams renderParams(ShadingMode shading) const;
     // Bumped by every change to m_stage (UsdNotice::ObjectsChanged), and when it's replaced.
     std::uint64_t stageSerial() const;
+    // Bumped when prims of m_stage are resynced (come, go, are composed anew), and when it's
+    // replaced: what a selection covers may change then.
+    std::uint64_t namespaceSerial() const;
     // A progressive renderer (Embree, a path tracer) keeps refining on its own threads
     // between frames: paused or off screen, this pauses it (or stops it, for one that
     // can't pause), and resumes it otherwise. Storm has nothing to pause.
@@ -612,7 +615,10 @@ private:
     PXR_NS::SdfPath pickPrim(const PXR_NS::GfVec2d& ndcPos);
     void applyToolResult(const usdcc::tools::ToolResult& result);
     void finishToolEdit();
+    // Gives the engine the selection (its prim_selection::highlightCover()).
     void updateEngineSelection();
+    // The same, only if the stage's namespace changed since and with it the cover.
+    void syncEngineSelection();
     // Outline and Wireframe (docs/VIEWPORT_SELECTION.md): the selection's lines over the
     // frame, from a second engine (SelectionOverlay). Nothing for Solid, which Hydra draws.
     void drawSelectionOverlay(const usdcc::tools::ToolContext& ctx, int width, int height);

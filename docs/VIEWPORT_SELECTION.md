@@ -116,6 +116,17 @@ renderNow()
   instance. Which instances are selected is then told apart by the engine's own selection
   (`SetSelected()`, resolved per instance by Hydra's selection scene index), which is why
   the mask is drawn black with the selection white rather than everything white.
+- **The paths Hydra gets.** Not the selection itself but
+  `prim_selection::highlightCover()` of it, for the render roots and for `SetSelected()`,
+  the overlay engine's and the main one's alike: the fewest paths Hydra highlights the
+  same. A path under another selected one is left out, and a prim whose children are all
+  selected stands in for them (an instance for its proxies), unless it draws something of
+  its own (geometry, or a model draw mode such as cards). Hydra works each path out on its
+  own, and every proxy of thousands of instances took it many minutes (#212); Select All
+  now gives it one path. The cover depends on the stage's namespace, so it is worked out
+  again when prims are resynced (`HydraViewportWindow::namespaceSerial()`), not on every
+  edit. `selection_cover_test.cpp` checks, against Hydra's own selection scene index, that
+  the cover highlights the same rprims and instances and that the mask draws the same.
 - **Engine.** The overlay engine is always Storm, whatever renderer the viewport uses. It
   is created the first time a line style draws a selection, kept while the selection is
   empty (so selecting again doesn't repopulate), and freed when the style goes back to

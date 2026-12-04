@@ -1,0 +1,202 @@
+# Packaging a Stage (plan)
+
+**File > Package Stage…** writes a stage and every file it uses into a folder, a `.zip` or a
+`.usdz` that opens on another machine with nothing else. It is the *Collect Files / Package* row
+of [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) §4 (phase 4 there), planned here in detail.
+
+**Status:** planned 2026-12-04. Nothing is built. "Checked" means read in this repository or in
+OpenUSD 26.08's sources; everything else is an assumption until it's tried.
+
+## 1. Decisions
+
+- **Our own packager, built on OpenUSD's parts.** `UsdUtilsComputeAllDependencies` finds the
+  files, `ArResolver::OpenAsset` reads them (so `s3://`, `webdav://` and `http://` assets are
+  downloaded through our resolvers), `UsdUtilsModifyAssetPaths` rewrites the layers that need it,
+  on copies. `UsdUtilsLocalizeAsset` alone can't keep the folder layout (§2).
+- **The package root is the closest folder holding every local file the stage uses** (usually
+  the project folder), not the root layer's folder. Relative paths between files under it stay as
+  they are.
+- **Two layouts, chosen in the dialog (§4):** *Stage on top* (the default) and *Keep project
+  structure*, for when the exact folder structure matters.
+- **A package is made for the strictest target** (§5), whatever OS writes it: it opens on Linux,
+  Windows, macOS, S3 and inside a `.usdz` alike.
+- **Nothing is written until the scan is seen** (§6), and a package is written into a temporary
+  sibling folder and renamed when done: a cancel or a crash leaves no half package.
+
+## 2. What there is
+
+*Checked:*
+
+- `render::writeSceneBundle()` ([render_bundle.cpp](../src/cpp/usd/src/render/render_bundle.cpp)):
+  the stage flattened into `scene.usdc`, its assets beside it (`UsdUtilsLocalizeAsset`). Render
+  jobs and *Send To > Stage with Everything It Uses* use it.
+- `share::packStage()` ([stage_files.cpp](../src/cpp/usd/src/share/stage_files.cpp)): the layers
+  as authored, through `UsdUtilsLocalizeAsset`.
+- `render::keepWhatResolves()`: leaves out a file that doesn't resolve, rather than failing the
+  whole package, and takes a package (`.usdz`, an FBX's embedded images) whole.
+- **How `UsdUtilsLocalizeAsset` places files** (`assetLocalizationPackage.cpp`): rooted at the
+  root layer's folder. A relative path inside it is kept; anything else (`../`, an absolute path,
+  a search path, a URI) goes into an invented folder, `0/`, `1/`…, on purpose, so that a `.usdz`
+  doesn't show the paths it came from. A shot at `shots/sh010/shot.usda` using `../../assets/…`
+  loses its whole structure.
+- It evaluates variable expressions in asset paths with the layers' own `expressionVariables`,
+  handles UDIMs and value clip templates, and skips a folder given as a dependency.
+- `usdMtlx` doesn't report a MaterialX document's own dependencies.
+
+*Not checked yet:* whether the Python resolver ([PYTHON_RESOLVER.md](PYTHON_RESOLVER.md)) breaks
+`OpenAssetForWrite` on a local destination; what usdcc writes into session layers.
+
+## 3. Output
+
+| Content | |
+|---|---|
+| **As authored** (default) | Layers, sublayers, references, payloads and every variant kept; still editable |
+| **Flattened** | One `.usdc` and its assets, as `writeSceneBundle()`: smaller, unselected variants gone |
+
+| Container | |
+|---|---|
+| **Folder** (default) | Opens as it is |
+| **.zip** | The folder zipped, for handing over; unpacked before it opens |
+| **.usdz** | Opens as it is; only some file types may be inside it (§7) |
+
+## 4. Layout
+
+An option in the dialog, **Layout**, remembered between exports:
+
+### 4.1 Stage on top (default)
+
+```
+sh010_package/
+  sh010.usda                     the root layer, its original name and format
+  package.json
+  resources/
+    shots/sh010/anim.usda        the project structure, below the package root
+    assets/chair/chair.usd
+    assets/chair/tex/wood_<UDIM>.png
+    _external/library/hdri/sky.exr
+```
+
+- **Only the root layer is rewritten:** files under `resources/` keep their places relative to
+  each other, so their paths don't change. `../../assets/chair/chair.usd` in the root layer
+  becomes `resources/assets/chair/chair.usd`; `./anim.usda` becomes
+  `resources/shots/sh010/anim.usda`.
+- **Paths back to the root layer** (another layer referencing the shot file) point at the
+  root layer's new place.
+- **The name:** the root layer's own (`sh010.usda`). *Name it stage.usd* is a checkbox under
+  the layout, for pipelines that look for a fixed name.
+- **`resources/`** doesn't clash with a project folder called `assets/`, which goes inside it.
+- **Flattened** packages always have this layout: `sh010.usdc` on top, its assets in `resources/`.
+
+### 4.2 Keep project structure
+
+```
+sh010_package/
+  package.json
+  shots/sh010/shot.usda          the root layer where it was, below the package root
+  shots/sh010/anim.usda
+  assets/chair/chair.usd
+  _external/library/hdri/sky.exr
+```
+
+- For when the folder structure is what matters: a pipeline or tool that finds files by where
+  they are in the project, or a package unpacked over a copy of the project.
+- **No layer is rewritten** except for files outside the package root (§4.3) and case fixes (§5).
+- `package.json` names the root layer (`"stage": "shots/sh010/shot.usda"`), and the dialog shows
+  where it will be.
+
+### 4.3 Both layouts
+
+- **Files outside the package root** (another drive, a library, a server) go into `_external/`,
+  their path below it made from where they were: `D:/library/hdri/sky.exr` →
+  `_external/library/hdri/sky.exr`, `s3://studio-bucket/props/cup.usd` →
+  `_external/s3/studio-bucket/props/cup.usd`. *Hide original paths* (an option, off) uses
+  `_external/0/`, `_external/1/`… instead, as OpenUSD does, so the package doesn't show user
+  names or project names in its folders.
+- **The package root** is found (§1) and shown; it can be set to a folder above it, never below.
+- **`.usdz`** has the *Stage on top* layout only: it opens as one file, its root layer must come
+  first, and nobody browses its inside. The option is disabled with that reason as its tooltip.
+
+## 5. File names
+
+| Where | Case |
+|---|---|
+| Linux (ext4, xfs) | Matters |
+| macOS (APFS, default) | Ignored but kept; Unicode normalisation ignored too |
+| Windows (NTFS) | Ignored, unless turned on for a folder |
+| S3 | Matters |
+| HTTP, WebDAV | The server's choice |
+| `.zip`, `.usdz` | Matters: entries are found by their exact name |
+
+So a package is written for the strictest of them:
+
+- **A path whose case differs from the file** (`Wood.png` for `wood.png`), which resolves on
+  Windows and macOS but not on Linux, S3 or in a `.usdz`: the file is copied under its name on
+  disk (`GetFinalPathNameByHandle`, `F_GETPATH`, or listing its folder) and the path rewritten to
+  match. The report lists it as *case fixed*.
+- **Two files whose names differ only in case** (`Tex.png`, `tex.png` from S3 or Linux): names in
+  the package are compared ignoring case; the second becomes `tex_1.png` and its paths are
+  rewritten.
+- **The same file by two names** (`Wood.png` and `wood.png` on a case-insensitive disk) is copied
+  once: files are told apart by what they are (inode, file id), not by their path.
+- **Unicode:** names written NFC.
+- **Windows:** no reserved names (`CON`, `AUX`, `NUL`…), no `<>:"|?*`, no trailing dot or
+  space; a warning for a path near 260 characters.
+
+Each rename is in `package.json` and the report.
+
+## 6. The dialog
+
+1. **Scan**, off the UI thread ([PANEL_BUSY.md](PANEL_BUSY.md)), nothing written: every file,
+   where it is, where it will go, its size and its state (✓, missing, remote, outside the package
+   root, renamed, not allowed in `.usdz`). Totals, and the free space at the destination.
+2. **Options:** destination and container; as authored or flattened; **Layout** (§4) and *Name
+   it stage.usd*; the package root; remote assets downloaded or left as links; missing files
+   listed and skipped, or stop; *Hide original paths*. Changing an option updates the
+   destinations in the list.
+3. **Write**, with progress and Cancel. A file on the same disk is hard-linked or cloned (APFS,
+   ReFS) where it can be, as `stage_files` already does.
+4. **Done:** a notification ("Packaged 312 files, 4.2 GB, 2 missing") with *Reveal*, *Open
+   Package* and *Show Report*. *Open Package* opens it with no search paths and no asset
+   environment, and checks that every file resolves inside it.
+
+Python (`usdcc.usd.package_stage(stage, destination, layout="stage_on_top" | "project", …)`) and
+MCP take the same options, for deliveries nobody watches.
+
+## 7. Problems
+
+- **Unsaved edits** are packaged as they are in memory, which the dialog says. The session layer
+  isn't, unless asked. Unsaved layers are copied on the UI thread before the worker starts.
+- **Unloaded payloads and muted layers** are included: dependencies are found in the layers, not
+  in what's composed.
+- **Search paths and asset environments** (`webdav://server1` per environment,
+  [ASSET_SOURCES.md](ASSET_SOURCES.md)) are resolved under the stage's resolver context and
+  written relative.
+- **Variable expressions** are evaluated with the layers' variables only, which may differ from
+  what the app shows.
+- **Files USD doesn't look into:** MaterialX includes and textures, MDL and OSL modules, OBJ
+  `.mtl`, glTF `.bin`, an FBX's external textures, OCIO configs, paths in `string` attributes,
+  `####` or `$F` sequences. Copied, but what they use is missed: listed in the report for now,
+  scanned later (phase 5).
+- **`.usdz`** takes usd/usda/usdc, png, jpg, exr, avif and audio only; `.tx`, `.tif`, `.hdr`,
+  `.ktx` and `.vdb` are flagged. It isn't compressed: as big as the folder.
+- **Size and servers:** packages of gigabytes, slow downloads, a login that's missing (a warning
+  for that file, not a failure). A destination inside a folder being packaged is refused;
+  overwriting a package asks first.
+- **Elsewhere:** the package opens fully only where the plugins it needs are (the FBX file
+  format, schemas, render delegates, resolvers for links kept). `package.json` lists them.
+
+## 8. Phases
+
+| Phase | Work | Tests |
+|---|---|---|
+| **1. Folder, as authored** | The packager (§1), both layouts (§4), `_external/`, file names (§5), `package.json` | A shot using `../../assets` in each layout; a texture on another drive; `Wood.png` for `wood.png`; `Tex.png` and `tex.png`; a reference back to the root layer; every package opened with no search paths |
+| **2. The dialog** | §6 | Options change the destinations; cancel leaves nothing |
+| **3. `.zip`, `.usdz`** | Zipping the folder; `UsdUtilsCreateNewUsdzPackage` on it | A `.usdz` that opens in usdview; a `.tif` flagged |
+| **4. Flattened** | `writeSceneBundle()` in the *Stage on top* layout | Same picture as the stage |
+| **5. Deeper discovery** | MaterialX documents, `string` attributes | A MaterialX texture packaged |
+
+## 9. Open questions
+
+1. **Default layout:** *Stage on top*, with the last choice remembered? Recommended: **yes**.
+2. **Repeated deliveries:** skip files whose hash in an existing `package.json` is the same?
+   Recommended: **later**, after phase 3.

@@ -222,6 +222,8 @@ LayerEditorViewPanel::LayerEditorViewPanel(StageManager* stageManager, StageRefP
     m_tree->setHeaderLabels({tr("Layer"), tr("Target"), tr("Mute")});
     m_tree->setUniformRowHeights(true);
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
+    // Double-click sets the edit target; it must not also fold the layer away.
+    m_tree->setExpandsOnDoubleClick(false);
     m_tree->header()->setStretchLastSection(false);
     m_tree->header()->setSectionResizeMode(Name, QHeaderView::Stretch);
     m_tree->header()->setSectionResizeMode(Target, QHeaderView::ResizeToContents);

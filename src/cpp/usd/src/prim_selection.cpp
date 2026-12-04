@@ -1,10 +1,17 @@
 #include "usdcc/usd/prim_selection.h"
 
+#include <pxr/usd/kind/registry.h>
+#include <pxr/usd/usd/modelAPI.h>
 #include <pxr/usd/usd/primRange.h>
 #include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usdGeom/boundable.h>
+#include <pxr/usd/usdGeom/modelAPI.h>
+#include <pxr/usd/usdGeom/tokens.h>
 
 #include <algorithm>
 #include <set>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace usdcc::usd::prim_selection {
 
@@ -19,6 +26,39 @@ void forEachPrim(const PXR_NS::UsdStageRefPtr& stage, Visit&& visit) {
         if (prim.IsPseudoRoot()) continue;
         visit(prim);
     }
+}
+
+// Whether Hydra may draw something for `prim` itself, besides its children: what keeps
+// it from standing in for them in highlightCover().
+bool drawsItself(const PXR_NS::UsdPrim& prim) {
+    if (prim.IsPseudoRoot()) return false;
+    if (prim.IsA<PXR_NS::UsdGeomBoundable>()) return true;  // a gprim, a PointInstancer, a SkelRoot
+    // Cards, a box or the like in place of its children, drawn at the prim: as UsdImaging
+    // decides it (UsdImagingGeomModelAPIAdapter, UsdImagingDrawModeSceneIndex), for a
+    // prim with GeomModelAPI that applies a draw mode (a component does) other than
+    // default, its own or the nearest ancestor's.
+    if (!prim.HasAPI<PXR_NS::UsdGeomModelAPI>()) return false;
+    bool apply = false;
+    PXR_NS::UsdGeomModelAPI(prim).GetModelApplyDrawModeAttr().Get(&apply);
+    if (!apply && !PXR_NS::UsdModelAPI(prim).IsKind(PXR_NS::KindTokens->component)) return false;
+    for (PXR_NS::UsdPrim at = prim; at && !at.IsPseudoRoot(); at = at.GetParent()) {
+        const PXR_NS::UsdAttribute mode = at.GetAttribute(PXR_NS::UsdGeomTokens->modelDrawMode);
+        PXR_NS::TfToken value;
+        if (mode && mode.HasAuthoredValue() && mode.Get(&value) && !value.IsEmpty() && value != PXR_NS::UsdGeomTokens->inherited) {
+            return value != PXR_NS::UsdGeomTokens->default_;
+        }
+    }
+    return false;
+}
+
+// Whether `prim` has exactly `count` children, those the Outliner lists.
+bool hasChildCount(const PXR_NS::UsdPrim& prim, std::size_t count) {
+    std::size_t children = 0;
+    for ([[maybe_unused]] const PXR_NS::UsdPrim& child :
+         prim.GetFilteredChildren(PXR_NS::UsdTraverseInstanceProxies(PXR_NS::UsdPrimAllPrimsPredicate))) {
+        if (++children > count) return false;
+    }
+    return children == count;
 }
 
 // "CollectionAPI:ferns" -> "CollectionAPI".
@@ -68,6 +108,46 @@ Counts count(const PXR_NS::UsdStageRefPtr& stage) {
         for (const std::string& schema : schemas) ++counts.schemas[schema];
     });
     return counts;
+}
+
+std::vector<PXR_NS::SdfPath> highlightCover(const PXR_NS::UsdStageRefPtr& stage,
+                                            const std::vector<PXR_NS::SdfPath>& selection) {
+    std::vector<PXR_NS::SdfPath> cover;
+    if (!stage) return cover;
+    const std::unordered_set<PXR_NS::SdfPath, PXR_NS::SdfPath::Hash> selected(selection.begin(), selection.end());
+    // Those under no other selected path, by depth ("/" is 0).
+    std::vector<std::vector<PXR_NS::SdfPath>> levels;
+    for (const PXR_NS::SdfPath& path : selected) {
+        if (!path.IsAbsoluteRootOrPrimPath()) continue;
+        bool under = false;
+        for (PXR_NS::SdfPath up = path.GetParentPath(); !up.IsEmpty() && !under; up = up.GetParentPath()) {
+            under = selected.count(up) > 0;
+        }
+        if (under || !stage->GetPrimAtPath(path)) continue;
+        const std::size_t depth = path.GetPathElementCount();
+        if (levels.size() <= depth) levels.resize(depth + 1);
+        levels[depth].push_back(path);
+    }
+    // Deepest first: a parent standing in for its children may then stand in, with its
+    // siblings, for its own parent.
+    for (std::size_t depth = levels.size(); depth-- > 1;) {
+        std::unordered_map<PXR_NS::SdfPath, std::size_t, PXR_NS::SdfPath::Hash> children;
+        for (const PXR_NS::SdfPath& path : levels[depth]) ++children[path.GetParentPath()];
+        std::unordered_set<PXR_NS::SdfPath, PXR_NS::SdfPath::Hash> parents;
+        for (const auto& [parent, count] : children) {
+            const PXR_NS::UsdPrim prim = stage->GetPrimAtPath(parent);
+            if (prim && !drawsItself(prim) && hasChildCount(prim, count)) {
+                parents.insert(parent);
+                levels[depth - 1].push_back(parent);
+            }
+        }
+        for (PXR_NS::SdfPath& path : levels[depth]) {
+            if (!parents.count(path.GetParentPath())) cover.push_back(std::move(path));
+        }
+    }
+    if (!levels.empty()) cover.insert(cover.end(), levels[0].begin(), levels[0].end());
+    std::sort(cover.begin(), cover.end());
+    return cover;
 }
 
 }  // namespace usdcc::usd::prim_selection

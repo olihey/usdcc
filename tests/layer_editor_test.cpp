@@ -37,6 +37,7 @@
 #include <QToolButton>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTest>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QUndoStack>
@@ -92,6 +93,24 @@ USDCC_TEST(layer_editor_panel) {
     CHECK(!panel.itemFor(animId)->icon(LayerEditorViewPanel::Target).isNull(), "and the mark moves there");
     s->DefinePrim(SdfPath("/Tweak"));
     CHECK(animLayer->GetPrimAtPath(SdfPath("/Tweak")), "edits go to it");
+
+    // Double-clicking a layer with sublayers targets it and leaves it open.
+    {
+        const std::string rootId = s->GetRootLayer()->GetIdentifier();
+        QTreeWidgetItem* rootItem = panel.itemFor(rootId);
+        CHECK(rootItem && rootItem->isExpanded(), "the root layer starts open");
+        const QPoint at = tree->visualItemRect(rootItem).center();
+        // A real double-click: the view ignores a double-click without its press.
+        QTest::mouseClick(tree->viewport(), Qt::LeftButton, {}, at);
+        QTest::mouseDClick(tree->viewport(), Qt::LeftButton, {}, at);
+        QTest::mouseRelease(tree->viewport(), Qt::LeftButton, {}, at);
+        settle();
+        CHECK(stage->editTargetLayer() == s->GetRootLayer(), "a double-click makes the root the edit target");
+        CHECK(panel.itemFor(rootId) && panel.itemFor(rootId)->isExpanded(), "and the root layer stays open");
+        Q_EMIT tree->itemClicked(panel.itemFor(animId), LayerEditorViewPanel::Target);
+        settle();
+        CHECK(stage->editTargetLayer() == animLayer, "the target back on the sublayer");
+    }
 
     // Mute the target: it moves to the root; the layer and its edits stay.
     QUndoStack* stack = undo->stack(stage);

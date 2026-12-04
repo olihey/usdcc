@@ -3,6 +3,7 @@
 #include "usdcc/ui/view_panel.h"
 #include "usdcc/ui/view_panel_registry.h"
 #include "usdcc/ui/workspace_controller.h"
+#include "usdcc/usd/asset_settings.h"
 #include "usdcc/usd/close_stage_dialog.h"
 #include "usdcc/usd/save_stage_as.h"
 #include "usdcc/usd/stage_manager.h"
@@ -16,6 +17,8 @@
 #include <DockWidget.h>
 
 #include <QAction>
+#include <QApplication>
+#include <QClipboard>
 
 #include <string>
 #include <vector>
@@ -78,6 +81,15 @@ void StagesMenu::rebuild() {
                         this, [this, alive]() { saveStageAsInteractively(*m_stageManager, alive, m_window); },
                         Qt::QueuedConnection);
                 }));
+        // The root layer's file, as the Layer Editor's Copy Path gives it; none for a stage
+        // that was never saved. The menu is rebuilt on each show, so it follows Save Stage As.
+        const std::string& realPath = stage->usdStage()->GetRootLayer()->GetRealPath();
+        const QString path = realPath.empty() ? QString() : displayPath(QString::fromStdString(realPath));
+        QAction* copyPath = stageMenu->addAction(tr("Copy &Path"));
+        copyPath->setObjectName(QStringLiteral("copyPath"));
+        copyPath->setStatusTip(tr("Copy the path of %1's file to the clipboard").arg(name));
+        copyPath->setEnabled(!path.isEmpty());
+        connect(copyPath, &QAction::triggered, this, [path]() { QApplication::clipboard()->setText(path); });
         stageMenu->addSeparator();
 
         if (m_workspaces) {
