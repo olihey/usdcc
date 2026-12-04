@@ -370,6 +370,9 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
               &Overrides::sceneMaterials, false);
     addSwitch(QObject::tr("Cull backfaces"), "displayCullBackfaces", "resetCullBackfaces", &Options::cullBackfaces,
               &Overrides::cullBackfaces, true);
+    addSwitch(QObject::tr("Ambient occlusion"), "displayAmbientOcclusion", "resetAmbientOcclusion",
+              &Options::ambientOcclusion, &Overrides::ambientOcclusion, true);
+    addSwitch(QObject::tr("Anti-aliasing (FXAA)"), "displayFxaa", "resetFxaa", &Options::fxaa, &Overrides::fxaa, true);
     addSwitch(QObject::tr("Show colliders"), "displayShowColliders", "resetShowColliders", &Options::showColliders,
               &Overrides::showColliders, true);
     addSwitch(QObject::tr("Dome light textures"), "displayDomeLightTextures", "resetDomeLightTextures",
@@ -2189,6 +2192,10 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
     addGizmoMenu(lights, tr("Light Gizmos"), QStringLiteral("lightGizmos"), &Options::lightGizmos, &Overrides::lightGizmos);
     addSwitch(menu, tr("Scene Materials"), "sceneMaterialsAction", &Options::sceneMaterials, &Overrides::sceneMaterials);
     addSwitch(menu, tr("Cull Backfaces"), "cullBackfacesAction", &Options::cullBackfaces, &Overrides::cullBackfaces);
+    QAction* ambientOcclusion = addSwitch(menu, tr("Ambient Occlusion"), "ambientOcclusionAction",
+                                          &Options::ambientOcclusion, &Overrides::ambientOcclusion);
+    ambientOcclusion->setToolTip(tr("In the shaded modes"));
+    addSwitch(menu, tr("Anti-aliasing (FXAA)"), "fxaaAction", &Options::fxaa, &Overrides::fxaa);
     addSwitch(menu, tr("Show Colliders"), "showCollidersAction", &Options::showColliders, &Overrides::showColliders);
     // The stage's cameras drawn as wireframes (docs/VIEWPORT_CAMERA.md §11), as Lights > Light Gizmos is.
     addGizmoMenu(menu, tr("Camera Gizmos"), QStringLiteral("cameraGizmos"), &Options::cameraGizmos, &Overrides::cameraGizmos);

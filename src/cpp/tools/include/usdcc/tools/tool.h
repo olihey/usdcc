@@ -124,7 +124,7 @@ struct ToolContext {
     // Casts a pick ray through the given normalized device coordinates
     // ([-1,1] on both axes) and returns the closest prim's path, or an empty
     // path if nothing was hit. Backed by
-    // UsdImagingGLEngine::TestIntersection in HydraViewportWindow.
+    // HydraViewportWindow's pick through Hydra (viewport_hydra.h).
     std::function<PXR_NS::SdfPath(const PXR_NS::GfVec2d& ndcPos)> pickPrim;
 
     // The transform op the user chose for the selected prim (e.g.

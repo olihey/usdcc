@@ -129,7 +129,7 @@ mkdir -p {shell_path(os.path.dirname(clone) or "~")}
 [ -d {shell_path(clone)}/.git ] || git clone {shlex.quote(wsl_path(REPO))} {shell_path(clone)}
 cd {shell_path(clone)}
 git remote get-url win >/dev/null 2>&1 || git remote rename origin win
-git submodule update --init --recursive
+git submodule update --init
 [ -x external/vcpkg/vcpkg ] || external/vcpkg/bootstrap-vcpkg.sh -disableMetrics
 """
         return wsl(args.distro, script)

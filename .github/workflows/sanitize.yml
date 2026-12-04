@@ -38,7 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
+          submodules: true
 
       # See build.yml's Windows job: vcpkg's overrides need its full history.
       - name: Fetch vcpkg's full history

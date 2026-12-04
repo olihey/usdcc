@@ -3,8 +3,8 @@
 // Color By (docs/PRIMVAR_VIEWER.md §5.2, §17): a filtering scene index that shows one primvar as
 // colour. On each piece of geometry it replaces primvars/displayColor with colours made from the
 // primvar (grey where there's none) and takes the material binding away, so every renderer that
-// draws displayColor draws them. It gets into a viewport's UsdImagingGLEngine through
-// HdSceneIndexPluginRegistry's callback, which runs while the engine makes its render index: a
+// draws displayColor draws them. It gets into a viewport's render index (viewport_hydra.h) through
+// HdSceneIndexPluginRegistry's callback, which runs while the render index is made: a
 // PrimvarColorClaim around that call says which viewport the new filter is for. Private to
 // HydraViewportWindow.
 

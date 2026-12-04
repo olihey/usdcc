@@ -190,8 +190,9 @@ into `master` as it was when the run started. The push to `master` the merge mak
 built again: that run saves the vcpkg cache (step 5), and it is the one that has the
 pull requests merged in the meantime together.
 
-1. Check out usdcc with submodules (`external/vcpkg`, `external/qwindowkit`), then
-   fetch the vcpkg submodule's full history. `actions/checkout` clones submodules at
+1. Check out usdcc with submodules (`external/vcpkg`, `external/qwindowkit`,
+   `external/hydra-viewport-toolbox`), not recursively: the toolbox's own submodule is a
+   second vcpkg that usdcc doesn't use. Then fetch the vcpkg submodule's full history. `actions/checkout` clones submodules at
    depth 1, which is enough for ports at the baseline, but a manifest's `overrides`
    make vcpkg check out the port's tree from an older commit (the Blender mesh
    backend's `vcpkg.json` pins `eigen3` 3.4.0). With a shallow clone that fails with

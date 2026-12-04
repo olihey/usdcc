@@ -40,12 +40,15 @@ struct Switch {
     const char* key;  // nullptr: no Settings default
 };
 constexpr Switch kSwitches[] = {
+    {"hvtOutline", &Overrides::hvtOutline, &Options::hvtOutline, kViewportHvtOutlineKey},
     {"showGuides", &Overrides::showGuides, &Options::showGuides, kViewportShowGuidesKey},
     {"showProxy", &Overrides::showProxy, &Options::showProxy, kViewportShowProxyKey},
     {"showRender", &Overrides::showRender, &Options::showRender, kViewportShowRenderKey},
     {"sceneMaterials", &Overrides::sceneMaterials, &Options::sceneMaterials, nullptr},
     {"cullBackfaces", &Overrides::cullBackfaces, &Options::cullBackfaces, kViewportCullBackfacesKey},
     {"domeLightTextures", &Overrides::domeLightTextures, &Options::domeLightTextures, nullptr},
+    {"ambientOcclusion", &Overrides::ambientOcclusion, &Options::ambientOcclusion, kViewportAmbientOcclusionKey},
+    {"fxaa", &Overrides::fxaa, &Options::fxaa, kViewportFxaaKey},
     {"sceneLights", &Overrides::sceneLights, &Options::sceneLights, kViewportSceneLightsKey},
     {"cameraLight", &Overrides::cameraLight, &Options::cameraLight, kViewportCameraLightKey},
     {"domeLight", &Overrides::domeLight, &Options::domeLight, kViewportDomeLightKey},
@@ -366,6 +369,18 @@ void defineViewportDisplaySettings() {
         .minimum = kMinSelectionWidth,
         .maximum = kMaxSelectionWidth,
     });
+    settings.define({
+        .key = kViewportHvtOutlineKey,
+        .category = "Viewport",
+        .group = "Selection",
+        .label = "Outline drawn by HVT (preview)",
+        .description = "Draw the Outline style with the Hydra Viewport Toolbox's outline, inside Hydra's frame, "
+                       "instead of usdcc's own. Storm only; Wireframe and other renderers keep usdcc's. It "
+                       "outlines each selected prim and instance on its own, at full strength where hidden, "
+                       "and is at most about 2 pixels wide.",
+        .type = SettingType::Bool,
+        .defaultValue = builtIn.hvtOutline,
+    });
 
     // How Hydra draws the stage (docs/VIEWPORT_DISPLAY.md).
     std::vector<std::string> complexities;
@@ -416,6 +431,26 @@ void defineViewportDisplaySettings() {
         .description = "Leave out the back of faces, except on double-sided geometry. Shows flipped normals.",
         .type = SettingType::Bool,
         .defaultValue = builtIn.cullBackfaces,
+    });
+    settings.define({
+        .key = kViewportAmbientOcclusionKey,
+        .category = "Viewport",
+        .group = "Display",
+        .label = "Ambient occlusion",
+        .description = "Darken the stage where surfaces meet and in creases, as little light reaches there. "
+                       "Computed from the frame's depth, in the shaded modes. Costs a little speed.",
+        .type = SettingType::Bool,
+        .defaultValue = builtIn.ambientOcclusion,
+    });
+    settings.define({
+        .key = kViewportFxaaKey,
+        .category = "Viewport",
+        .group = "Display",
+        .label = "Anti-aliasing (FXAA)",
+        .description = "Smooth the stage's jagged edges after it's drawn. Fast, and softens fine detail a little. "
+                       "The grid, gizmos and selection outline are drawn after it and keep their own edges.",
+        .type = SettingType::Bool,
+        .defaultValue = builtIn.fxaa,
     });
     settings.define({
         .key = kViewportShowCollidersKey,

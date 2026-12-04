@@ -4,3 +4,6 @@
 [submodule "external/qwindowkit"]
 	path = external/qwindowkit
 	url = https://github.com/stdware/qwindowkit
+[submodule "external/hydra-viewport-toolbox"]
+	path = external/hydra-viewport-toolbox
+	url = https://github.com/Autodesk/hydra-viewport-toolbox

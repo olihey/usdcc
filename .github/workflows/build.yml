@@ -62,7 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
+          submodules: true
 
       # actions/checkout clones submodules at depth 1. A manifest's "overrides"
       # (the Blender mesh backend pins eigen3 3.4.0) make vcpkg read that port's
@@ -301,7 +301,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
+          submodules: true
 
       # See the Windows job: vcpkg's overrides need its full history.
       - name: Fetch vcpkg's full history
@@ -500,7 +500,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
+          submodules: true
 
       # See the Windows job: vcpkg's overrides need its full history.
       - name: Fetch vcpkg's full history

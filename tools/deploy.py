@@ -124,6 +124,12 @@ from _common import (  # noqa: E402
 
 BUILD_DIR = REPO / "build"
 
+# Autodesk's Hydra Viewport Toolbox, built into the viewport: the shaders it reads at run time
+# and its licence (Apache-2.0; matcap.png has its own Apache-2.0 notice beside it, which goes
+# with the shaders).
+HVT_RESOURCES = REPO / "external/hydra-viewport-toolbox/include/hvt/resources"
+HVT_LICENSE = REPO / "external/hydra-viewport-toolbox/LICENSE"
+
 # What only a build needs, next to the files a deploy takes.
 BUILD_ONLY_FILES = ["*.pdb", "*.lib", "*.exp", "*.ilk"]
 
@@ -737,6 +743,10 @@ def main(argv=None):
     # Next to bin\, where WorkspaceLibrary::shippedFolder() looks (docs/WORKSPACES.md section 5).
     print("  Workspaces", flush=True)
     copy_tree(REPO / "resources/workspaces", deploy_dir / "resources/workspaces")
+    # Next to bin\, where hvtResourceFolder() looks: the shaders of Autodesk's Hydra Viewport
+    # Toolbox, which it reads at run time (docs/HYDRA_VIEWPORT_TOOLBOX.md).
+    print("  Hydra Viewport Toolbox shaders", flush=True)
+    copy_tree(HVT_RESOURCES, deploy_dir / "resources/hvt")
 
     # --- SDK for C++ plugins (docs/PLUGIN_SDK.md) -----------------------------
 
@@ -815,6 +825,9 @@ def main(argv=None):
     if qwindowkit.is_file():
         (licenses_dir / "QWindowKit").mkdir(parents=True, exist_ok=True)
         copy_file(qwindowkit, licenses_dir / "QWindowKit")
+    if HVT_LICENSE.is_file():
+        (licenses_dir / "HydraViewportToolbox").mkdir(parents=True, exist_ok=True)
+        copy_file(HVT_LICENSE, licenses_dir / "HydraViewportToolbox")
     if has_velopack:
         # Its MIT licence; the Rust crates built into its library and Update.exe are
         # under permissive licences (and MPL-2.0), pinned by its Cargo.lock at the tag.
@@ -1267,6 +1280,10 @@ def deploy_linux(args):
     # Next to bin\, where WorkspaceLibrary::shippedFolder() looks (docs/WORKSPACES.md section 5).
     print("  Workspaces", flush=True)
     copy_tree(REPO / "resources/workspaces", deploy_dir / "resources/workspaces")
+    # Next to bin\, where hvtResourceFolder() looks: the shaders of Autodesk's Hydra Viewport
+    # Toolbox, which it reads at run time (docs/HYDRA_VIEWPORT_TOOLBOX.md).
+    print("  Hydra Viewport Toolbox shaders", flush=True)
+    copy_tree(HVT_RESOURCES, deploy_dir / "resources/hvt")
 
     print("  Plugin SDK", flush=True)
     sdk_dir = deploy_dir / "sdk"
@@ -1344,6 +1361,9 @@ def deploy_linux(args):
     if (REPO / "external/qwindowkit/LICENSE").is_file():
         (licenses_dir / "QWindowKit").mkdir(parents=True, exist_ok=True)
         copy_file(REPO / "external/qwindowkit/LICENSE", licenses_dir / "QWindowKit")
+    if HVT_LICENSE.is_file():
+        (licenses_dir / "HydraViewportToolbox").mkdir(parents=True, exist_ok=True)
+        copy_file(HVT_LICENSE, licenses_dir / "HydraViewportToolbox")
     for tool in ("ruff", "uv", "debugpy"):
         tool_dir = deploy_dir / "tools" / tool
         if tool_dir.is_dir():
@@ -1729,6 +1749,8 @@ def deploy_macos(args):
     copy_tree(REPO / "resources/preview", root / "resources/preview", exclude_files=[".DS_Store"])
     print("  Workspaces", flush=True)
     copy_tree(REPO / "resources/workspaces", root / "resources/workspaces", exclude_files=[".DS_Store"])
+    print("  Hydra Viewport Toolbox shaders", flush=True)
+    copy_tree(HVT_RESOURCES, root / "resources/hvt", exclude_files=[".DS_Store"])
 
     print("  Plugin SDK", flush=True)
     sdk_dir = root / "sdk"
@@ -1776,6 +1798,9 @@ def deploy_macos(args):
     if (REPO / "external/qwindowkit/LICENSE").is_file():
         (licenses_dir / "QWindowKit").mkdir(parents=True, exist_ok=True)
         copy_file(REPO / "external/qwindowkit/LICENSE", licenses_dir / "QWindowKit")
+    if HVT_LICENSE.is_file():
+        (licenses_dir / "HydraViewportToolbox").mkdir(parents=True, exist_ok=True)
+        copy_file(HVT_LICENSE, licenses_dir / "HydraViewportToolbox")
     for tool in ("ruff", "uv", "debugpy"):
         tool_dir = root / "tools" / tool
         if tool_dir.is_dir():

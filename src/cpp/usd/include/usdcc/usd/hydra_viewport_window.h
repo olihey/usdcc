@@ -43,20 +43,20 @@ class QOpenGLContext;
 class QTimer;
 class QOpenGLFramebufferObject;
 
-// A plain `namespace PXR_NS { class UsdImagingGLEngine; }` here would declare
+// A plain `namespace PXR_NS { class UsdImagingGLRenderParams; }` here would declare
 // a phantom, unrelated class: PXR_NS (aliased to `pxr`) merely re-exposes the
 // real, internally-versioned namespace via a using-directive (see pxr/pxr.h)
 // rather than being that namespace itself, so a forward declaration must open
 // the real namespace with these macros instead — exactly how USD's own
 // headers (e.g. usd/common.h) forward-declare classes.
 PXR_NAMESPACE_OPEN_SCOPE
-class UsdImagingGLEngine;
 class UsdImagingGLRenderParams;
 PXR_NAMESPACE_CLOSE_SCOPE
 
 namespace usdcc::usd {
 
 class SelectionOverlay;
+class ViewportHydra;
 class ViewportOverlayRenderer;
 class PhysicsOverlay;
 class LightGizmos;
@@ -278,6 +278,9 @@ public:
         SelectionStyle selectionStyle = SelectionStyle::Outline;
         QColor selectionColor = QColor(0xff, 0xa6, 0x00);
         int selectionWidth = 2;
+        // Outline drawn by HVT's OutlineManager inside the frame, not by SelectionOverlay
+        // (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 3): Storm only, the Outline style only.
+        bool hvtOutline = false;
         // How Hydra draws the stage (docs/VIEWPORT_DISPLAY.md): shading, refinement, which
         // purposes show, the stage's materials, culling, and the dome light's map behind.
         ShadingMode shading = ShadingMode::SmoothShaded;
@@ -288,6 +291,10 @@ public:
         bool sceneMaterials = true;
         bool cullBackfaces = false;
         bool domeLightTextures = true;
+        // Effects on Hydra's frame (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 2): ambient
+        // occlusion darkens where surfaces meet, in the shaded modes; FXAA smooths edges.
+        bool ambientOcclusion = false;
+        bool fxaa = false;
         // The OCIO view the stage is shown with (docs/COLOR_MANAGEMENT.md §3.3): "" for
         // Settings > Color Management's, else one of the display's views, or "Raw".
         std::string colorView;
@@ -657,11 +664,15 @@ private:
     void showRollover();
 
     QOpenGLContext* m_context = nullptr;
-    std::unique_ptr<PXR_NS::UsdImagingGLEngine> m_engine;
+    // Hydra, through the Hydra Viewport Toolbox (viewport_hydra.h). Named for the
+    // UsdImagingGLEngine it replaced.
+    std::unique_ptr<ViewportHydra> m_engine;
     // Draws the grid, the gizmos and the HUD's image; made and freed with the engine.
     std::unique_ptr<ViewportOverlayRenderer> m_overlayRenderer;
     // While a line style is in use (drawSelectionOverlay()); freed with the engine.
     std::unique_ptr<SelectionOverlay> m_selectionOverlay;
+    // This frame's outline is HVT's, drawn by the engine (DisplayOptions::hvtOutline): no overlay.
+    bool m_outlineInFrame = false;
     std::unique_ptr<PhysicsOverlay> m_physicsOverlay;  // made when Show Colliders is first on
     std::unique_ptr<LightGizmos> m_lightGizmos;  // made when the lights are first drawn
     std::unique_ptr<CameraGizmos> m_cameraGizmos;  // and when the cameras are

@@ -29,10 +29,12 @@ them in the running app.
 
 ## Building
 
-The submodules (vcpkg, QWindowKit) need to be cloned, and vcpkg bootstrapped, once:
+The submodules (vcpkg, QWindowKit, the Hydra Viewport Toolbox) need to be cloned, and vcpkg
+bootstrapped, once. Not recursively: the toolbox's own submodule is a second vcpkg that usdcc
+doesn't use.
 
 ```
-git submodule update --init --recursive
+git submodule update --init
 external/vcpkg/bootstrap-vcpkg.bat   # bootstrap-vcpkg.sh on Linux/macOS
 ```
 

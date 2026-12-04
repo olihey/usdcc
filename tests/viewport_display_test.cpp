@@ -604,6 +604,113 @@ USDCC_TEST(viewport_draw_panel) {
     dialog->close();
 }
 
+// Ambient occlusion and FXAA (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 2): Settings defaults,
+// overrides from the menu and the dialog, sessions. Their frames are checked on a GPU by
+// tools/hvt_frames (effects_check.py): this suite has no GL.
+USDCC_TEST(viewport_effects_options) {
+    TestSettings testSettings;
+    usdcc::usd::defineViewportDisplaySettings();
+    Settings& settings = Settings::instance();
+    for (const char* key : {usdcc::usd::kViewportAmbientOcclusionKey, usdcc::usd::kViewportFxaaKey}) {
+        CHECK(settings.contains(key) && usdcc::usd::isViewportDisplayKey(key), "%s is a viewport setting", key);
+    }
+    const auto builtIn = usdcc::usd::defaultViewportDisplay();
+    CHECK(!builtIn.ambientOcclusion && !builtIn.fxaa, "both off unless asked for");
+    settings.setValue(usdcc::usd::kViewportFxaaKey, true);
+    CHECK(usdcc::usd::defaultViewportDisplay().fxaa && !usdcc::usd::defaultViewportDisplay().ambientOcclusion,
+          "the default follows its setting");
+
+    ViewportDisplayOverrides overrides;
+    overrides.ambientOcclusion = true;
+    overrides.fxaa = false;
+    const QJsonObject json = overrides.toJson();
+    CHECK(json.size() == 2 && json.value("ambientOcclusion").toBool() && !json.value("fxaa").toBool(true),
+          "saved as named");
+    CHECK(ViewportDisplayOverrides::fromJson(json) == overrides, "round trip");
+    CHECK(ViewportDisplayOverrides::fromJson(QJsonObject{{"ambientOcclusion", "yes"}, {"fxaa", 1}}).isEmpty(),
+          "not a bool: ignored");
+    const auto applied = overrides.applyTo(usdcc::usd::defaultViewportDisplay());
+    CHECK(applied.ambientOcclusion && !applied.fxaa, "an override comes before the setting");
+
+    QTemporaryDir dir;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       dir.filePath(QStringLiteral("ui.ini")));
+    usdcc::usd::StageManager stages;
+    auto toolSet = std::make_shared<usdcc::tools::ToolSet>();
+    auto panel = std::make_unique<ViewportViewPanel>(&stages, nullptr, toolSet, nullptr);
+    auto* window = panel->hydraWindow();
+    CHECK(window->displayOptions().fxaa && !window->displayOptions().ambientOcclusion, "a viewport starts with Settings'");
+
+    struct Opener : ViewportViewPanel {
+        static void populate(ViewportViewPanel* p, QMenu* m) { (p->*(&Opener::populateOptionsMenu))(m); }
+    };
+    {
+        QMenu menu;
+        Opener::populate(panel.get(), &menu);
+        QAction* ao = menuAction(menu, "ambientOcclusionAction");
+        QAction* fxaa = menuAction(menu, "fxaaAction");
+        CHECK(ao && !ao->isChecked() && fxaa && fxaa->isChecked(), "the menu's two switches, as Settings has them");
+        if (ao) ao->trigger();
+        if (fxaa) fxaa->trigger();
+        CHECK(panel->displayOverrides().ambientOcclusion == true && panel->displayOverrides().fxaa == false &&
+                  window->displayOptions().ambientOcclusion && !window->displayOptions().fxaa,
+              "set here");
+    }
+    auto restored = std::make_unique<ViewportViewPanel>(&stages, nullptr, toolSet, nullptr);
+    restored->restoreSessionState(panel->saveSessionState());
+    CHECK(restored->displayOverrides() == panel->displayOverrides(), "a restored session has them");
+
+    QDialog* dialog = panel->showDisplayDialog();
+    auto* aoBox = dialog->findChild<QCheckBox*>("displayAmbientOcclusion");
+    auto* aoReset = dialog->findChild<QToolButton*>("resetAmbientOcclusion");
+    auto* fxaaBox = dialog->findChild<QCheckBox*>("displayFxaa");
+    auto* fxaaReset = dialog->findChild<QToolButton*>("resetFxaa");
+    CHECK(aoBox && aoReset && fxaaBox && fxaaReset, "the dialog's rows");
+    if (aoBox && aoReset && fxaaBox && fxaaReset) {
+        CHECK(aoBox->isChecked() && aoReset->isEnabled() && !fxaaBox->isChecked() && fxaaReset->isEnabled(),
+              "the viewport's own, overridden");
+        fxaaReset->click();
+        CHECK(!panel->displayOverrides().fxaa && fxaaBox->isChecked() && window->displayOptions().fxaa,
+              "Default: the setting's on");
+        aoBox->setChecked(false);
+        CHECK(panel->displayOverrides().ambientOcclusion == false && !window->displayOptions().ambientOcclusion,
+              "a checkbox overrides");
+    }
+    dialog->close();
+}
+
+// HVT's outline in place of SelectionOverlay (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 3): a
+// setting, off by default, that a viewport follows and a session can keep. Its frames are
+// checked on a GPU by tools/hvt_frames (outline_check.py).
+USDCC_TEST(viewport_hvt_outline_option) {
+    TestSettings testSettings;
+    usdcc::usd::defineViewportDisplaySettings();
+    Settings& settings = Settings::instance();
+    CHECK(settings.contains(usdcc::usd::kViewportHvtOutlineKey) &&
+              usdcc::usd::isViewportDisplayKey(usdcc::usd::kViewportHvtOutlineKey),
+          "a viewport setting");
+    CHECK(!usdcc::usd::defaultViewportDisplay().hvtOutline, "off unless asked for");
+    settings.setValue(usdcc::usd::kViewportHvtOutlineKey, true);
+    CHECK(usdcc::usd::defaultViewportDisplay().hvtOutline, "the default follows its setting");
+
+    ViewportDisplayOverrides overrides;
+    overrides.hvtOutline = false;
+    const QJsonObject json = overrides.toJson();
+    CHECK(json.size() == 1 && !json.value("hvtOutline").toBool(true), "saved as named");
+    CHECK(ViewportDisplayOverrides::fromJson(json) == overrides, "round trip");
+    CHECK(!overrides.applyTo(usdcc::usd::defaultViewportDisplay()).hvtOutline, "an override comes before the setting");
+
+    QTemporaryDir dir;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       dir.filePath(QStringLiteral("ui.ini")));
+    usdcc::usd::StageManager stages;
+    auto toolSet = std::make_shared<usdcc::tools::ToolSet>();
+    auto panel = std::make_unique<ViewportViewPanel>(&stages, nullptr, toolSet, nullptr);
+    CHECK(panel->hydraWindow()->displayOptions().hvtOutline, "a viewport starts with Settings'");
+    settings.setValue(usdcc::usd::kViewportHvtOutlineKey, false);
+    CHECK(!panel->hydraWindow()->displayOptions().hvtOutline, "and follows it");
+}
+
 // The resolution gate and safe frames as overrides (docs/VIEWPORT_CAMERA.md §7).
 USDCC_TEST(viewport_gate_overrides) {
     ViewportDisplayOverrides overrides;
