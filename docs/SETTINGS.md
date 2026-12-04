@@ -125,6 +125,7 @@ take them for a `bool`.
 | `Viewport/complexity` | Choice: Low, Medium, High, Very High | Low | `ViewportViewPanel`: how finely subdivision surfaces are refined ([VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md)); a viewport can override it, and each one below |
 | `Viewport/showGuides`, `showProxy`, `showRender` | Bool | off, on, off | `ViewportViewPanel`: which purposes the viewport draws, picks and frames |
 | `Viewport/cullBackfaces` | Bool | off | `ViewportViewPanel`: leave out the back of faces, except double-sided ones |
+| `Viewport/ambientOcclusion`, `fxaa` | Bool | off, off | `ViewportViewPanel`: screen-space ambient occlusion in the shaded modes, and FXAA anti-aliasing ([HYDRA_VIEWPORT_TOOLBOX.md](HYDRA_VIEWPORT_TOOLBOX.md) §6 "Phase 2") |
 | `Viewport/sceneLights`, `cameraLight`, `domeLight` | Bool | on, on, off | `ViewportViewPanel`: the stage's own lights, a light at the camera, Hydra's default dome light |
 | `Viewport/lightGizmos`, `cameraGizmos` | Choice: Off, Selected Only, On | On, On | `ViewportViewPanel`: the stage's lights and cameras drawn as wireframes a click can select: none, only while selected, or all ([VIEWPORT_LIGHTS.md](VIEWPORT_LIGHTS.md) §5, [VIEWPORT_CAMERA.md](VIEWPORT_CAMERA.md) §11) |
 | `Viewport/hud` | Bool | on | `ViewportViewPanel`: the heads-up display over the viewport ([VIEWPORT_HUD.md](VIEWPORT_HUD.md)); a viewport can override it, and each part below |

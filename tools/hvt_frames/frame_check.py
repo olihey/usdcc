@@ -72,10 +72,8 @@ def run_menu(name=None, prefix=None):
                     QTimer.singleShot(100, pick)
                 return
             actions = popup.findChildren(QAction)
-            if prefix is not None:
-                names = [a.objectName() for a in actions if a.objectName().startswith(prefix)]
-                if names:
-                    found["names"] = names
+            if prefix is not None:  # none is an answer too: an older build without them
+                found["names"] = [a.objectName() for a in actions if a.objectName().startswith(prefix)]
             for action in actions if name is not None else []:
                 if action.objectName() == name:
                     found["enabled"] = action.isEnabled()
@@ -299,6 +297,60 @@ def steps():
         grab(vp, "embree_complexity_high")
         yield Menu("complexity_low")
         usdcc.app.main_window().grab().save(os.path.join(OUT, "window_end.png"))
+        log("set storm", vp.set_renderer("HdStormRendererPlugin"))
+        yield 500
+
+    yield from effects(stage)
+
+
+def effects(stage):
+    """Phase 2's effects, where the build has them, on a stage of their own: things standing on
+    a ground, so ambient occlusion has contacts and creases to find. A frame without, with
+    ambient occlusion, FXAA and both; AO in Wireframe, where it is off; and on Embree.
+    effects_check.py checks each against the frame without."""
+    yield ListMenu("ambientOcclusionAction")
+    if not state["listed"]:
+        log("effects: not in this build")
+        return
+    path = os.path.join(os.path.dirname(STAGE), "effects_stage.usda")
+    effects_stage = usdcc.usd.open_stage(path)
+    usdcc.usd.set_current_stage(effects_stage)
+    usdcc.usd.close_stage(stage)
+    yield from wait_for_viewport(effects_stage)
+    vp = state["vp"]
+    if not vp:
+        log("effects: no viewport")
+        return
+    state["button"] = None  # the panel may be another one now
+    yield from settle(vp, 1000)
+    grab(vp, "effects_storm_base")
+    for name, entries in (("ao", ["ambientOcclusionAction"]), ("fxaa", ["fxaaAction"]),
+                          ("both", ["ambientOcclusionAction", "fxaaAction"])):
+        for entry in entries:
+            yield Menu(entry)
+        yield from settle(vp)
+        grab(vp, "effects_storm_" + name)
+        for entry in entries:
+            yield Menu(entry)
+    yield Menu("shading_wireframe")
+    yield from settle(vp)
+    grab(vp, "effects_storm_wireframe")
+    yield Menu("ambientOcclusionAction")
+    yield from settle(vp)
+    grab(vp, "effects_storm_wireframe_ao")
+    yield Menu("ambientOcclusionAction")
+    yield Menu("shading_smooth")
+    yield from settle(vp)
+    grab(vp, "effects_storm_base_again")
+    if "HdEmbreeRendererPlugin" in vp.renderers():
+        log("set embree", vp.set_renderer("HdEmbreeRendererPlugin"))
+        yield from settle(vp, 1500)
+        grab(vp, "effects_embree_base")
+        for name, entry in (("ao", "ambientOcclusionAction"), ("fxaa", "fxaaAction")):
+            yield Menu(entry)
+            yield from settle(vp, 1500)
+            grab(vp, "effects_embree_" + name)
+            yield Menu(entry)
         log("set storm", vp.set_renderer("HdStormRendererPlugin"))
         yield 500
 

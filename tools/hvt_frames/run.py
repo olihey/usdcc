@@ -81,6 +81,10 @@ def main():
     if ok and not args.no_compare and all(os.path.exists(os.path.join(d, "result.json")) for d in (engine, hvt)):
         compare = [sys.executable, os.path.join(HERE, "compare_frames.py"), engine, hvt, os.path.join(args.out, "diff" + suffix)]
         ok = subprocess.run(compare).returncode == 0 and ok
+    # Phase 2's effects, each against the frame without, in the HVT run (none in older builds).
+    if ok and not args.no_compare and os.path.exists(os.path.join(hvt, "result.json")):
+        effects = subprocess.run([sys.executable, os.path.join(HERE, "effects_check.py"), hvt]).returncode
+        ok = effects in (0, 2) and ok
     return 0 if ok else 1
 
 

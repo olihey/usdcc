@@ -288,6 +288,10 @@ public:
         bool sceneMaterials = true;
         bool cullBackfaces = false;
         bool domeLightTextures = true;
+        // Effects on Hydra's frame (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 2): ambient
+        // occlusion darkens where surfaces meet, in the shaded modes; FXAA smooths edges.
+        bool ambientOcclusion = false;
+        bool fxaa = false;
         // The OCIO view the stage is shown with (docs/COLOR_MANAGEMENT.md §3.3): "" for
         // Settings > Color Management's, else one of the display's views, or "Raw".
         std::string colorView;

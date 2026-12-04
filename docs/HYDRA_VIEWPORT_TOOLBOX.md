@@ -11,7 +11,8 @@ mapped** call by call, with its order of work (§6 "Route B: the engine's calls 
 and `UsdImagingGLEngine` has gone from it (§6 "Step 7: the engine goes"). Before it went,
 Storm's frames through HVT matched the engine's byte for byte in every shading mode, display
 option and view transform, and a grid of clicks picked the same prims, instances included
-(§6 "Step 3: drawing", "Steps 4 to 6"). The rest is research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
+(§6 "Step 3: drawing", "Steps 4 to 6"). **Phase 2, ambient occlusion and FXAA as display
+options, is built and checked on Windows** (2026-12-04, §6 "Phase 2"). The rest is research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
 2026-12-03): where it isn't backed by the spike, a claim comes from HVT's sources and docs.
 
 Autodesk's [Hydra Viewport Toolbox](https://github.com/Autodesk/hydra-viewport-toolbox)
@@ -577,6 +578,58 @@ Done on 2026-12-04.
   - Every frame converged, in one run with OCIO and three without (two of them with
     temporary logging). The stall seen at the "steps 4 to 6" commit didn't come back.
 
+### Phase 2: ambient occlusion and FXAA
+
+Started on 2026-12-04, on Windows.
+
+- **Two display options**, as [VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §4 adds them:
+  - `ambientOcclusion` and `fxaa` in `DisplayOptions` and `ViewportDisplayOverrides`;
+  - Settings > Viewport > Display defaults, `Viewport/ambientOcclusion` and `Viewport/fxaa`, both off;
+  - in the options menu, Ambient Occlusion and Anti-aliasing (FXAA), below Cull Backfaces;
+  - rows in the Display... dialog;
+  - the session keys `"ambientOcclusion"` and `"fxaa"`.
+- **Two switches, not §7's Anti-aliasing submenu.** With FXAA the only kind, a submenu
+  would hold Off and one entry. When MSAA comes, `fxaa` can become one value of a choice.
+- **HVT's tasks in our frame pass** (`HvtHydra::addEffectTasks()`), added once per pass and
+  turned on and off with `TaskManager::EnableTask()`:
+  - `SSAOTask` goes before the colour correction, on the linear colour, as HVT's how-to 05
+    adds it;
+  - `FXAATask` goes before the present, on the display's colour, as how-to 06 adds it.
+- **Ambient occlusion's look is fixed for now:** amount 1, 16 samples, and a radius of 5%
+  of the frame's width. A share of the frame rather than scene units gives the same look
+  whatever the stage's scale and the camera's distance. Settings for amount and radius can
+  follow if someone asks.
+- **Only in the shaded modes.** Wireframe and Hidden Line would get dark smudges where wires
+  run close. FXAA is on in every mode. Hidden Line's first pass, for depth only, runs with
+  neither.
+- **On any renderer.** Both read only the colour and depth AOVs, which a frame pass has for
+  Embree too.
+- **The grid, gizmos and selection outline are drawn after Hydra**, as before (§6 "Route B
+  and the gizmos, grid and HUD"): no occlusion, no FXAA. Ambient occlusion doesn't change
+  the depth, so they test against the same depth as without it.
+- **The final renderer** (`HydraFinalRenderer`) is still an engine and has neither.
+
+**How it's checked.** `usdcc_ui_tests` has no GL, so `viewport_effects_options` checks the
+options only: Settings, menu, dialog, overrides, session. The frames are checked by
+`tools/hvt_frames`. At the end of a run, `frame_check.py` opens `effects_stage.usda`, which
+has a ground, a wall and things standing on it. The stage of steps 3 to 6 has nearly nothing
+for ambient occlusion: its things float or meet at convex corners, and only 7 pixels got
+darker there. `frame_check.py` saves frames without and with each effect, on Storm and on
+Embree, and `effects_check.py` (called by `run.py`) compares them:
+
+| Check | Windows, 2026-12-04 |
+|---|---|
+| Storm, ambient occlusion: darker where things meet, nothing brighter, background unchanged | 94,165 px changed, none brighter |
+| Storm, FXAA: edge pixels only, both ways, background unchanged | 5,745 px (0.24%) |
+| Storm, both: FXAA over the occlusion | 5,339 px |
+| Storm, Wireframe with ambient occlusion on: the frame without | identical |
+| Storm, both off again: the first frame | identical |
+| Embree, ambient occlusion | 27,943 px changed, none brighter |
+| Embree, FXAA | 2,837 px |
+
+A build before phase 2 has no effect entries in the menu: `frame_check.py` skips the
+section, and `effects_check.py` says so and doesn't count it as a failure.
+
 ### How it is built
 
 In usdcc's build since 2026-12-03 (phase 1, step 1). The viewport could use it from step 2
@@ -631,8 +684,8 @@ In usdcc's build since 2026-12-03 (phase 1, step 1). The viewport could use it f
 | Phase | What | Done when |
 |---|---|---|
 | **0. Spike** | Aimed at route B (2026-12-03): `tools/hvt_spike`, a program that draws a stage through HVT frame passes into a framebuffer made as the viewport's is, and checks colour, depth, picking, Embree with Storm layered over it, SSAO, FXAA and the outline | The spike passes on all three platforms. **Done (2026-12-03):** macOS 30 of 30, Windows and Linux 28 of 30, the two failures Embree's (#223) |
-| **1. The engine replaced** | Route B in the viewport: HVT in the build, a class of ours over it, then drawing, colour, picking and renderers, in the order of "Route B: the engine's calls in HVT" above | The viewport's tests pass with HVT and frames match the engine's; then the engine goes from the viewport. **Done (2026-12-04)** on Windows and Linux; macOS to check |
-| **2. Ambient occlusion and FXAA** | Two display options, with defaults in Settings > Viewport, per-viewport overrides and session keys, as [VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §4 adds options. Before the outline: they add, where it replaces (§9) | A frame with and without each, compared in a test |
+| **1. The engine replaced** | Route B in the viewport: HVT in the build, a class of ours over it, then drawing, colour, picking and renderers, in the order of "Route B: the engine's calls in HVT" above | The viewport's tests pass with HVT and frames match the engine's; then the engine goes from the viewport. **Done (2026-12-04)** on Windows, Linux and macOS |
+| **2. Ambient occlusion and FXAA** | Two display options, with defaults in Settings > Viewport, per-viewport overrides and session keys, as [VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §4 adds options. Before the outline: they add, where it replaces (§9) | A frame with and without each, compared in a test. **Built and checked on Windows (2026-12-04)**; Linux and macOS to check (§6 "Phase 2") |
 | **3. Outline** | `OutlineManager` in place of `SelectionOverlay`, behind a setting until it matches | [VIEWPORT_SELECTION.md](VIEWPORT_SELECTION.md) §8's tests pass with it; an instance's outline is whole |
 | **4. Lead and hover** | A lead colour for the last selected prim; hover reopens decision 6 of VIEWPORT_SELECTION.md | Decided first |
 

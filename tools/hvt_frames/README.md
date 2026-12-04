@@ -23,8 +23,14 @@ before and after a change, the same way.
   It does Storm first (shading, complexity, display options, render scale, selection, each
   view transform, instances selected, a 16 × 10 grid of clicks, Color By), then a few with
   Embree, whose renderer settings it saves too.
+  At the end, where the build has phase 2's effects, it opens `effects_stage.usda` (things
+  standing on a ground and against a wall) and saves frames without and with ambient
+  occlusion and FXAA, on Storm and Embree.
 - `compare_frames.py`: compares two runs frame by frame, then their picks and Embree's
   settings. It needs Pillow and NumPy.
+- `effects_check.py`: checks one run's effect frames against the frames without: ambient
+  occlusion darkens and brightens nothing, FXAA changes edge pixels only, neither touches the
+  background, AO is off in Wireframe. `run.py` calls it on the HVT run.
 - `run.py`: runs the check on both paths, or one (`--only`), then compares them.
 
 ## Running it

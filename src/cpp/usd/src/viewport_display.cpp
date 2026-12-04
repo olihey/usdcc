@@ -46,6 +46,8 @@ constexpr Switch kSwitches[] = {
     {"sceneMaterials", &Overrides::sceneMaterials, &Options::sceneMaterials, nullptr},
     {"cullBackfaces", &Overrides::cullBackfaces, &Options::cullBackfaces, kViewportCullBackfacesKey},
     {"domeLightTextures", &Overrides::domeLightTextures, &Options::domeLightTextures, nullptr},
+    {"ambientOcclusion", &Overrides::ambientOcclusion, &Options::ambientOcclusion, kViewportAmbientOcclusionKey},
+    {"fxaa", &Overrides::fxaa, &Options::fxaa, kViewportFxaaKey},
     {"sceneLights", &Overrides::sceneLights, &Options::sceneLights, kViewportSceneLightsKey},
     {"cameraLight", &Overrides::cameraLight, &Options::cameraLight, kViewportCameraLightKey},
     {"domeLight", &Overrides::domeLight, &Options::domeLight, kViewportDomeLightKey},
@@ -416,6 +418,26 @@ void defineViewportDisplaySettings() {
         .description = "Leave out the back of faces, except on double-sided geometry. Shows flipped normals.",
         .type = SettingType::Bool,
         .defaultValue = builtIn.cullBackfaces,
+    });
+    settings.define({
+        .key = kViewportAmbientOcclusionKey,
+        .category = "Viewport",
+        .group = "Display",
+        .label = "Ambient occlusion",
+        .description = "Darken the stage where surfaces meet and in creases, as little light reaches there. "
+                       "Computed from the frame's depth, in the shaded modes. Costs a little speed.",
+        .type = SettingType::Bool,
+        .defaultValue = builtIn.ambientOcclusion,
+    });
+    settings.define({
+        .key = kViewportFxaaKey,
+        .category = "Viewport",
+        .group = "Display",
+        .label = "Anti-aliasing (FXAA)",
+        .description = "Smooth the stage's jagged edges after it's drawn. Fast, and softens fine detail a little. "
+                       "The grid, gizmos and selection outline are drawn after it and keep their own edges.",
+        .type = SettingType::Bool,
+        .defaultValue = builtIn.fxaa,
     });
     settings.define({
         .key = kViewportShowCollidersKey,

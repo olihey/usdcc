@@ -73,6 +73,15 @@ public:
     virtual void setLightingState(const PXR_NS::GlfSimpleLightVector& lights, const PXR_NS::GlfSimpleMaterial& material,
                                   const PXR_NS::GfVec4f& sceneAmbient) = 0;
 
+    // Effects on the next frames (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 2): ambient
+    // occlusion, before the view transform, and FXAA, after it. Both off at first.
+    struct Effects {
+        bool ambientOcclusion = false;
+        bool fxaa = false;
+        bool operator==(const Effects&) const = default;
+    };
+    virtual void setEffects(const Effects& effects) = 0;
+
     // Draws `root`'s stage below `root`, composited into the framebuffer bound now (colour and
     // depth, over what it holds). May throw, as Hydra may.
     virtual void render(const PXR_NS::UsdPrim& root, const PXR_NS::UsdImagingGLRenderParams& params) = 0;

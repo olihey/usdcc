@@ -12,6 +12,8 @@
 #include <hvt/engine/taskManager.h>
 #include <hvt/engine/taskUtils.h>
 #include <hvt/engine/viewportEngine.h>
+#include <hvt/tasks/fxaaTask.h>
+#include <hvt/tasks/ssaoTask.h>
 
 #include <pxr/base/gf/frustum.h>
 #include <pxr/base/tf/diagnosticMgr.h>
@@ -61,6 +63,12 @@ public:
 };
 
 const PXR_NS::TfToken kColorCorrectionTask("colorCorrectionTask");
+
+// Ambient occlusion's look: how dark, how far it looks for occluders (a share of the frame's
+// width) and with how many samples (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 2).
+constexpr float kAoAmount = 1.0f;
+constexpr float kAoScreenRadius = 0.05f;
+constexpr int kAoSamples = 16;
 
 // The engine's complexity to refine level (UsdImagingGLEngine's _GetRefineLevel, private):
 // 1.0 to 2.0 in steps of 0.1 to 0 to 8.
@@ -194,6 +202,8 @@ public:
         m_ambient = sceneAmbient;
     }
 
+    void setEffects(const Effects& effects) override { m_effects = effects; }
+
     void render(const PXR_NS::UsdPrim& root, const PXR_NS::UsdImagingGLRenderParams& params) override {
         if (!preparePass(root, params)) return;
         // Presented into the framebuffer bound now: ours, cleared to the background.
@@ -242,6 +252,8 @@ private:
     // holds the scene index.
     void releaseScene() {
         m_framePass.reset();
+        m_aoTask = PXR_NS::SdfPath();
+        m_fxaaTask = PXR_NS::SdfPath();
         if (m_renderIndex && m_renderIndex->RenderIndex() && m_sceneIndex) {
             m_renderIndex->RenderIndex()->RemoveSceneIndex(m_sceneIndex);
         }
@@ -305,7 +317,69 @@ private:
                 [passPtr]() -> const hvt::BasicLayerParams* { return &passPtr->params(); }, renderTaskIds.front(),
                 hvt::TaskManager::InsertionOrder::insertBefore);
         }
+        addEffectTasks(*pass);
         return pass;
+    }
+
+    // HVT's ambient occlusion before the colour correction, on the frame's linear colour, as
+    // its how-to 05 adds it, and FXAA just before the present, on the display's colour, as
+    // how-to 06. Both disabled until setEffects() asks for them (applyEffects()).
+    void addEffectTasks(hvt::FramePass& pass) {
+        hvt::FramePass* const passPtr = &pass;
+        const hvt::TaskManagerPtr& manager = pass.GetTaskManager();
+        const PXR_NS::SdfPath present = manager->GetTaskPath(PXR_NS::HdxPrimitiveTokens->presentTask);
+        PXR_NS::SdfPath beforeAo = manager->GetTaskPath(kColorCorrectionTask);
+        if (beforeAo.IsEmpty()) beforeAo = present;
+        if (beforeAo.IsEmpty()) return;  // no present task: nothing to put them before
+
+        auto commitAo = [passPtr](hvt::TaskManager::GetTaskValueFn const& getValue,
+                                  hvt::TaskManager::SetTaskValueFn const& setValue) {
+            hvt::SSAOTaskParams params = getValue(PXR_NS::HdTokens->params).Get<hvt::SSAOTaskParams>();
+            const PXR_NS::HdxRenderTaskParams& render = passPtr->params().renderParams;
+            params.view.cameraID = render.camera;
+            params.view.framing = render.framing;
+            params.view.overrideWindowPolicy = render.overrideWindowPolicy;
+            params.ao.isEnabled = true;
+            params.ao.amount = kAoAmount;
+            // A share of the frame's width, not scene units: the same look whatever the
+            // stage's scale and however far the camera is.
+            params.ao.isScreenSampleRadius = true;
+            params.ao.sampleRadius = kAoScreenRadius;
+            params.ao.sampleCount = kAoSamples;
+            setValue(PXR_NS::HdTokens->params, PXR_NS::VtValue(params));
+        };
+        m_aoTask = manager->AddTask<hvt::SSAOTask>(hvt::SSAOTask::GetToken(), hvt::SSAOTaskParams(), commitAo, beforeAo,
+                                                   hvt::TaskManager::InsertionOrder::insertBefore);
+
+        auto commitFxaa = [passPtr](hvt::TaskManager::GetTaskValueFn const& getValue,
+                                    hvt::TaskManager::SetTaskValueFn const& setValue) {
+            const PXR_NS::GfRect2i& window = passPtr->params().renderParams.framing.dataWindow;
+            hvt::FXAATaskParams params = getValue(PXR_NS::HdTokens->params).Get<hvt::FXAATaskParams>();
+            params.pixelToUV = PXR_NS::GfVec2f(1.0f / std::max(1, window.GetWidth()), 1.0f / std::max(1, window.GetHeight()));
+            setValue(PXR_NS::HdTokens->params, PXR_NS::VtValue(params));
+        };
+        if (!present.IsEmpty()) {
+            m_fxaaTask = manager->AddTask<hvt::FXAATask>(hvt::FXAATask::GetToken(), hvt::FXAATaskParams(), commitFxaa,
+                                                         present, hvt::TaskManager::InsertionOrder::insertBefore);
+        }
+        if (!m_aoTask.IsEmpty()) manager->EnableTask(m_aoTask, m_effects.ambientOcclusion);
+        if (!m_fxaaTask.IsEmpty()) manager->EnableTask(m_fxaaTask, m_effects.fxaa);
+        m_aoEnabled = m_effects.ambientOcclusion;
+        m_fxaaEnabled = m_effects.fxaa;
+    }
+
+    // The effects setEffects() asks for, on the tasks, when they changed.
+    void applyEffects() {
+        if (!m_framePass) return;
+        const hvt::TaskManagerPtr& manager = m_framePass->GetTaskManager();
+        if (!m_aoTask.IsEmpty() && m_aoEnabled != m_effects.ambientOcclusion) {
+            manager->EnableTask(m_aoTask, m_effects.ambientOcclusion);
+            m_aoEnabled = m_effects.ambientOcclusion;
+        }
+        if (!m_fxaaTask.IsEmpty() && m_fxaaEnabled != m_effects.fxaa) {
+            manager->EnableTask(m_fxaaTask, m_effects.fxaa);
+            m_fxaaEnabled = m_effects.fxaa;
+        }
     }
 
     // What the engine sets on its scene indices before a frame: the refine level, cull style,
@@ -386,6 +460,7 @@ private:
             applySelection();
         }
         applySceneParams(params);
+        applyEffects();
         hvt::ViewportEngine::UpdateUSDSceneIndex(m_stageSceneIndex, params.frame);
 
         hvt::FramePassParams& pass = m_framePass->params();
@@ -480,6 +555,11 @@ private:
     bool m_domeCameraVisible = true;
     bool m_isStorm = true;
     hvt::FramePassPtr m_framePass;
+    Effects m_effects;
+    PXR_NS::SdfPath m_aoTask;    // in m_framePass; empty without one
+    PXR_NS::SdfPath m_fxaaTask;
+    bool m_aoEnabled = false;    // what the tasks are set to
+    bool m_fxaaEnabled = false;
 
     PXR_NS::GfVec2i m_bufferSize{0, 0};
     PXR_NS::GfVec4d m_viewport{0.0, 0.0, 0.0, 0.0};

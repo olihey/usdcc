@@ -121,6 +121,11 @@ blank `UsdImagingGLRenderParams`, and Fit to View's bounds hard-coded default + 
    ([VIEWPORT_CAMERA.md](VIEWPORT_CAMERA.md) §11). Off, Selected Only or On, the default.
 7. **Dome Light Textures.** The display options' `domeLightTextures`;
    `setDomeLightVisible()` sets it, for the Material Editor's preview.
+8. **Ambient Occlusion and Anti-aliasing (FXAA)**, both off by default. Added with
+   [HYDRA_VIEWPORT_TOOLBOX.md](HYDRA_VIEWPORT_TOOLBOX.md) §6 "Phase 2": HVT's screen-space
+   tasks in the viewport's frame pass. Ambient occlusion darkens contacts and creases, in the
+   shaded modes only; FXAA smooths the stage's edges in every mode. Neither reaches the grid,
+   the gizmos or the selection outline, which are drawn after Hydra.
 
 ### 3.2 Not doing
 
@@ -139,13 +144,15 @@ blank `UsdImagingGLRenderParams`, and Fit to View's bounds hard-coded default + 
 
 - **`HydraViewportWindow::DisplayOptions`** has `shading` (`ShadingMode`), `complexity`
   (`Complexity`), `showGuides` / `showProxy` / `showRender`, `sceneMaterials`,
-  `cullBackfaces`, `domeLightTextures`, `sceneLights`, `cameraLight`, `domeLight`, and
+  `cullBackfaces`, `domeLightTextures`, `ambientOcclusion`, `fxaa`, `sceneLights`,
+  `cameraLight`, `domeLight`, and
   `lightGizmos` and `cameraGizmos` (`GizmoDisplay`: Off, Selected Only, On).
 - **`viewport_render_params.h`**: `viewportRenderParams()` builds the
   `UsdImagingGLRenderParams` for the frame, picking and the overlay; `effectiveShading()`,
   `drawModeFor()`, `complexityValue()` and `viewportPurposes()` go with it.
 - **`ViewportDisplayOverrides`** has an optional for each. Settings > Viewport has defaults for
-  complexity, the purposes, culling and the lights (groups Display and Lights); shading, scene
+  complexity, the purposes, culling, ambient occlusion, FXAA and the lights (groups Display
+  and Lights); shading, scene
   materials and dome textures have none, so without an override a viewport shows the built-in
   value, and the dialog's Reset button says "Reset to the built-in value" for them.
 - **Sessions** save them under the viewport's `"display"` key, only what's set:
@@ -170,6 +177,8 @@ blank `UsdImagingGLRenderParams`, and Fit to View's bounds hard-coded default + 
   Lights                ▸  ☑ Scene Lights  ☑ Camera Light  ☐ Dome Light  ─  Light Gizmos ▸ Off / Selected Only / On
   ☑ Scene Materials
   ☐ Cull Backfaces
+  ☐ Ambient Occlusion
+  ☐ Anti-aliasing (FXAA)
   ☐ Show Colliders
   Camera Gizmos         ▸  Off / Selected Only / On
   ☑ Dome Light Textures

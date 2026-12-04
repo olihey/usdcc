@@ -2044,6 +2044,12 @@ void HydraViewportWindow::renderNow() {
     // Hydra fill it: the line styles leave the prims' shading as it is.
     params.highlight = !m_previewMode && m_display.selectionStyle == SelectionStyle::Solid;
 
+    // Ambient occlusion only where there are surfaces to shade: in Wireframe and Hidden Line
+    // it would darken the wires near each other. FXAA in every mode.
+    const bool shaded = shading == ShadingMode::SmoothShaded || shading == ShadingMode::FlatShaded ||
+                        shading == ShadingMode::WireframeOnShaded;
+    const ViewportHydra::Effects effects{m_display.ambientOcclusion && shaded, m_display.fxaa};
+
     if (m_stage) try {
         if (shading == ShadingMode::HiddenLine) {
             // usdview's Hidden Surface Wireframe: the surfaces first, for their depth only
@@ -2058,6 +2064,7 @@ void HydraViewportWindow::renderNow() {
             PXR_NS::GfMatrix4d pushedBack = toolCtx.projMatrix;
             for (int row = 0; row < 4; ++row) pushedBack[row][2] += kHiddenLineDepthBias * pushedBack[row][3];
             m_engine->setCameraState(toolCtx.viewMatrix, pushedBack);
+            m_engine->setEffects({});  // their colour is cleared away
             m_engine->render(m_stage->GetPseudoRoot(), surfaces);
             m_engine->setCameraState(toolCtx.viewMatrix, toolCtx.projMatrix);
             hydraTarget->bind();
@@ -2069,6 +2076,7 @@ void HydraViewportWindow::renderNow() {
                 gl->glClear(GL_COLOR_BUFFER_BIT);
             }
         }
+        m_engine->setEffects(effects);
         m_engine->render(m_stage->GetPseudoRoot(), params);
         m_engineFailures = 0;
         checkColorBuffer();
