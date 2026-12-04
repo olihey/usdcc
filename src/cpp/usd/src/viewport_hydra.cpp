@@ -6,7 +6,9 @@
 #include <hvt/engine/framePass.h>
 #include <hvt/engine/renderBufferManager.h>
 #include <hvt/engine/renderIndexProxy.h>
+#include <hvt/engine/taskCreationHelpers.h>
 #include <hvt/engine/taskManager.h>
+#include <hvt/engine/taskUtils.h>
 #include <hvt/engine/viewportEngine.h>
 
 #include <pxr/base/gf/frustum.h>
@@ -15,7 +17,12 @@
 #include <pxr/imaging/hd/renderDelegate.h>
 #include <pxr/imaging/hd/renderIndex.h>
 #include <pxr/imaging/hd/rendererPluginRegistry.h>
+#include <pxr/imaging/hd/retainedDataSource.h>
 #include <pxr/imaging/hd/tokens.h>
+#include <pxr/imaging/hdsi/domeLightCameraVisibilitySceneIndex.h>
+#include <pxr/imaging/hdsi/legacyDisplayStyleOverrideSceneIndex.h>
+#include <pxr/imaging/hdsi/primTypeAndPathPruningSceneIndex.h>
+#include <pxr/imaging/hdsi/sceneMaterialPruningSceneIndex.h>
 #include <pxr/imaging/hdx/colorCorrectionTask.h>
 #include <pxr/imaging/hdx/pickTask.h>
 #include <pxr/imaging/hdx/task.h>
@@ -23,6 +30,7 @@
 #include <pxr/imaging/hgi/hgi.h>
 #include <pxr/imaging/hgi/tokens.h>
 #include <pxr/usd/usd/stage.h>
+#include <pxr/usdImaging/usdImaging/sceneIndices.h>
 #include <pxr/usdImaging/usdImaging/selectionSceneIndex.h>
 #include <pxr/usdImaging/usdImaging/stageSceneIndex.h>
 #include <pxr/usdImaging/usdImagingGL/engine.h>
@@ -118,6 +126,31 @@ public:
 
 const PXR_NS::TfToken kColorCorrectionTask("colorCorrectionTask");
 
+// The engine's complexity to refine level (UsdImagingGLEngine's _GetRefineLevel, private):
+// 1.0 to 2.0 in steps of 0.1 to 0 to 8.
+int refineLevel(float complexity) {
+    const float c = std::min(complexity + 0.01f, 2.0f);  // as the engine: 1.3 > 1.3f
+    static constexpr float kLevelStarts[] = {1.1f, 1.2f, 1.3f, 1.4f, 1.5f, 1.6f, 1.7f, 1.8f};
+    int level = 0;
+    for (const float start : kLevelStarts) {
+        if (c >= start) ++level;
+    }
+    return level;
+}
+
+// The engine's cull style to Hydra's token (its _CullStyleEnumToToken, private).
+PXR_NS::TfToken cullStyleToken(PXR_NS::UsdImagingGLCullStyle style) {
+    using PXR_NS::UsdImagingGLCullStyle;
+    switch (style) {
+    case UsdImagingGLCullStyle::CULL_STYLE_NOTHING: return PXR_NS::HdCullStyleTokens->nothing;
+    case UsdImagingGLCullStyle::CULL_STYLE_BACK: return PXR_NS::HdCullStyleTokens->back;
+    case UsdImagingGLCullStyle::CULL_STYLE_FRONT: return PXR_NS::HdCullStyleTokens->front;
+    case UsdImagingGLCullStyle::CULL_STYLE_BACK_UNLESS_DOUBLE_SIDED:
+        return PXR_NS::HdCullStyleTokens->backUnlessDoubleSided;
+    default: return PXR_NS::TfToken();
+    }
+}
+
 // HVT's shaders found before its first task asks: the tasks keep the paths they first get.
 void useHvtResourcesOnce() {
     static const bool found = [] {
@@ -131,12 +164,13 @@ void useHvtResourcesOnce() {
 // HVT: a render index of our own, the stage's scene indices in it, and a frame pass over it
 // that presents into the framebuffer bound at render().
 //
-// Done (phase 1 step 2): drawing as the engine's params say, camera, lights, background,
-// colour correction (sRGB and OCIO), renderer switching, settings, commands, pause, stats,
-// selection and picking by prim. To do in the next steps (docs/HYDRA_VIEWPORT_TOOLBOX.md §6):
-// complexity (the engine's refine level), dome lights, instance picking, Color By's filter
-// (it is in the render index only if the renderer was made inside a PrimvarColorClaim, as
-// the window does), Hidden Line's depth, and the images matching the engine's.
+// Done (phase 1 steps 2 and 3): drawing as the engine's params say, with the engine's scene
+// index chain (complexity, culling, scene lights and materials, dome light visibility),
+// camera, lights, background, colour correction (sRGB and OCIO), renderer switching,
+// settings, commands, pause, stats, selection and picking by prim. Storm's frames match the
+// engine's in every shading mode and display option. To do (docs/HYDRA_VIEWPORT_TOOLBOX.md
+// §6): instance picking, and Color By's filter (it is in the render index only if the
+// renderer was made inside a PrimvarColorClaim, as the window does).
 class HvtHydra final : public ViewportHydra {
 public:
     explicit HvtHydra(const PXR_NS::TfToken& pluginId) {
@@ -273,6 +307,86 @@ private:
         m_sceneIndex = nullptr;
         m_stageSceneIndex = nullptr;
         m_selectionSceneIndex = nullptr;
+        m_lightPruning = nullptr;
+        m_displayStyle = nullptr;
+        m_domeVisibility = nullptr;
+        m_materialPruning = nullptr;
+    }
+
+    // The stage's scene indices as UsdImagingGLEngine chains them (26.08, engine.cpp), not
+    // HVT's CreateUSDSceneIndex, which has no display style and shows unloaded prims as
+    // boxes: UsdImaging's chain with scene lights prunable after the stage, then the display
+    // style (complexity, culling), then what the engine adds as app scene indices: the dome
+    // light's camera visibility and the scene materials' pruning. Left out: the engine's
+    // prefix-path pruning (no excluded paths), root overrides (no root transform), legacy
+    // render settings and scene globals (no render settings prim, the camera is the window's).
+    void createScene(const PXR_NS::UsdStageRefPtr& stage, PXR_NS::HdRenderIndex* renderIndex) {
+        PXR_NS::UsdImagingCreateSceneIndicesInfo info;
+        info.stage = stage;
+        info.overridesSceneIndexCallback = [this](const PXR_NS::HdSceneIndexBaseRefPtr& input) {
+            static const PXR_NS::HdContainerDataSourceHandle lightTypes = PXR_NS::HdRetainedContainerDataSource::New(
+                PXR_NS::HdsiPrimTypeAndPathPruningSceneIndexTokens->primTypes,
+                PXR_NS::HdRetainedTypedSampledDataSource<PXR_NS::TfTokenVector>::New(PXR_NS::HdLightPrimTypeTokens()));
+            m_lightPruning = PXR_NS::HdsiPrimTypeAndPathPruningSceneIndex::New(input, lightTypes);
+            m_sceneLights = true;  // an empty predicate prunes nothing
+            return PXR_NS::HdSceneIndexBaseRefPtr(m_lightPruning);
+        };
+        const PXR_NS::UsdImagingSceneIndices indices = PXR_NS::UsdImagingCreateSceneIndices(info);
+        m_stageSceneIndex = indices.stageSceneIndex;
+        m_selectionSceneIndex = indices.selectionSceneIndex;
+
+        m_displayStyle = PXR_NS::HdsiLegacyDisplayStyleOverrideSceneIndex::New(indices.finalSceneIndex);
+        m_domeVisibility = PXR_NS::HdsiDomeLightCameraVisibilitySceneIndex::New(m_displayStyle);
+        m_domeCameraVisible = true;
+        m_materialPruning = PXR_NS::HdsiSceneMaterialPruningSceneIndex::New(m_domeVisibility);
+        m_sceneIndex = m_materialPruning;
+        renderIndex->InsertSceneIndex(m_sceneIndex, PXR_NS::SdfPath::AbsoluteRootPath());
+    }
+
+    // HVT's default tasks (ViewportEngine::CreateFramePass), and for Storm the engine's skydome
+    // task, which HVT can make but leaves out: it draws a dome light's texture behind the
+    // geometry. Before the first render task, as the engine's task controller orders it.
+    hvt::FramePassPtr createFramePass(PXR_NS::HdRenderIndex* renderIndex) {
+        hvt::FramePassDescriptor descriptor;
+        descriptor.renderIndex = renderIndex;
+        descriptor.uid = PXR_NS::SdfPath("/usdccViewport");
+        auto pass = std::make_unique<hvt::FramePass>(descriptor.uid.GetText());
+        pass->Initialize(descriptor);
+        const auto [taskIds, renderTaskIds] = pass->CreatePresetTasks(hvt::FramePass::PresetTaskLists::Default);
+        m_isStorm = hvt::IsStormRenderDelegate(renderIndex);
+        if (m_isStorm && !renderTaskIds.empty()) {
+            hvt::FramePass* const passPtr = pass.get();
+            hvt::CreateSkyDomeTask(
+                pass->GetTaskManager(), pass->GetRenderBufferManager(),
+                [passPtr]() -> const hvt::BasicLayerParams* { return &passPtr->params(); }, renderTaskIds.front(),
+                hvt::TaskManager::InsertionOrder::insertBefore);
+        }
+        return pass;
+    }
+
+    // What the engine sets on its scene indices before a frame: the refine level, cull style,
+    // scene materials and lights, and the dome light's camera visibility from the delegate's
+    // render setting (Storm reads the setting, other delegates the scene index).
+    void applySceneParams(const PXR_NS::UsdImagingGLRenderParams& params) {
+        if (m_displayStyle) {
+            m_displayStyle->SetRefineLevelFallback(refineLevel(params.complexity));
+            m_displayStyle->SetCullStyleFallback(cullStyleToken(params.cullStyle));
+        }
+        if (m_materialPruning) m_materialPruning->SetEnabled(!params.enableSceneMaterials);
+        if (m_lightPruning && m_sceneLights != params.enableSceneLights) {
+            m_lightPruning->SetPathPredicate(params.enableSceneLights
+                                                 ? PXR_NS::HdsiPrimTypeAndPathPruningSceneIndex::PathPredicate()
+                                                 : [](const PXR_NS::SdfPath&) { return true; });
+            m_sceneLights = params.enableSceneLights;
+        }
+        if (m_domeVisibility) {
+            const bool visible = rendererSetting(PXR_NS::HdRenderSettingsTokens->domeLightCameraVisibility)
+                                     .GetWithDefault<bool>(true);
+            if (visible != m_domeCameraVisible) {
+                m_domeVisibility->SetDomeLightCameraVisibility(visible);
+                m_domeCameraVisible = visible;
+            }
+        }
     }
 
     void release() {
@@ -304,18 +418,11 @@ private:
         if (!m_renderIndex || !m_renderIndex->RenderIndex() || !root) return false;
         PXR_NS::HdRenderIndex* renderIndex = m_renderIndex->RenderIndex();
         if (!m_framePass) {
-            hvt::USDSceneIndexDescriptor sceneDescriptor;
-            sceneDescriptor.stage = root.GetStage();
-            sceneDescriptor.renderIndex = renderIndex;
-            hvt::ViewportEngine::CreateUSDSceneIndex(m_sceneIndex, m_stageSceneIndex, m_selectionSceneIndex,
-                                                     sceneDescriptor);
-            hvt::FramePassDescriptor passDescriptor;
-            passDescriptor.renderIndex = renderIndex;
-            passDescriptor.uid = PXR_NS::SdfPath("/usdccViewport");
-            m_framePass = hvt::ViewportEngine::CreateFramePass(passDescriptor);
-            if (!m_framePass) return false;
+            createScene(root.GetStage(), renderIndex);
+            m_framePass = createFramePass(renderIndex);
             applySelection();
         }
+        applySceneParams(params);
         hvt::ViewportEngine::UpdateUSDSceneIndex(m_stageSceneIndex, params.frame);
 
         hvt::FramePassParams& pass = m_framePass->params();
@@ -331,6 +438,15 @@ private:
         pass.viewInfo.projectionMatrix = m_projection;
         pass.viewInfo.cameraPosition = m_view.GetInverse().ExtractTranslation();
         pass.viewInfo.lights = m_lights;
+        if (!m_isStorm) {
+            // For a renderer other than Storm, HVT makes the built-in lights distant lights and
+            // moves them with the camera: their transform is the camera's times theirs. The
+            // engine's are the light's own transform (UsdImagingGL's task controller), so the
+            // camera's is taken out first: the view matrix is its inverse.
+            for (PXR_NS::GlfSimpleLight& light : pass.viewInfo.lights) {
+                if (!light.IsDomeLight()) light.SetTransform(m_view * light.GetTransform());
+            }
+        }
         pass.viewInfo.material = m_material;
         pass.viewInfo.ambient = m_ambient;
 
@@ -392,6 +508,13 @@ private:
     PXR_NS::HdSceneIndexBaseRefPtr m_sceneIndex;
     PXR_NS::UsdImagingStageSceneIndexRefPtr m_stageSceneIndex;
     PXR_NS::UsdImagingSelectionSceneIndexRefPtr m_selectionSceneIndex;
+    PXR_NS::HdsiPrimTypeAndPathPruningSceneIndexRefPtr m_lightPruning;
+    PXR_NS::HdsiLegacyDisplayStyleOverrideSceneIndexRefPtr m_displayStyle;
+    PXR_NS::HdsiDomeLightCameraVisibilitySceneIndexRefPtr m_domeVisibility;
+    PXR_NS::HdsiSceneMaterialPruningSceneIndexRefPtr m_materialPruning;
+    bool m_sceneLights = true;
+    bool m_domeCameraVisible = true;
+    bool m_isStorm = true;
     hvt::FramePassPtr m_framePass;
 
     PXR_NS::GfVec2i m_bufferSize{0, 0};

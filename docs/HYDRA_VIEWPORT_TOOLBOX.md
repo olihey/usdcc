@@ -9,7 +9,9 @@ on 2026-12-04: all pass, and HVT keeps up with the engine (§6 "Phase 0, extende
 mapped** call by call, with its order of work (§6 "Route B: the engine's calls in HVT").
 Steps 1 and 2 are done on Windows, Linux and macOS (2026-12-03 and 04): HVT is in usdcc's build,
 and the viewport draws through `ViewportHydra`, HVT's frame pass with `USDCC_VIEWPORT_HVT=1`
-(§6 "Step 2: ViewportHydra"). The rest is research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
+(§6 "Step 2: ViewportHydra"). Step 3, drawing, is done on Windows (2026-12-04): Storm's frames
+through HVT match the engine's byte for byte in every shading mode and display option
+(§6 "Step 3: drawing"). The rest is research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
 2026-12-03): where it isn't backed by the spike, a claim comes from HVT's sources and docs.
 
 Autodesk's [Hydra Viewport Toolbox](https://github.com/Autodesk/hydra-viewport-toolbox)
@@ -296,7 +298,8 @@ Done on 2026-12-03 on Windows, and on 2026-12-04 on Linux (WSL).
   - `UsdImagingGLEngine`, every call passed on. This is the default.
   - HVT, when `USDCC_VIEWPORT_HVT` is 1 (read once). It owns its own Hgi, a render index
     (`CreateRenderer`), UsdImaging's scene indices (`CreateUSDSceneIndex`, made at the first
-    frame, as the engine populates at its first `Render()`) and one frame pass.
+    frame, as the engine populates at its first `Render()`; since step 3 the engine's chain
+    instead) and one frame pass.
   
   `HydraViewportWindow` changed only where it called the engine. Its member keeps the name
   `m_engine`. Plugin lists and display names stay the engine's static functions.
@@ -342,10 +345,8 @@ Done on 2026-12-03 on Windows, and on 2026-12-04 on Linux (WSL).
     `SelectionOverlay` has one), the scene index plugin it registers runs for every new
     render index, HVT's too, and finds no engine for it. It is harmless, but it is logged as
     an error.
-  - **Not done yet:**
-    - complexity (the engine's refine level);
-    - dome lights;
-    - Hidden Line's two passes;
+  - **Not done yet** (complexity, dome lights, Hidden Line and Embree's lights were then
+    done in step 3):
     - instance picking (step 5);
     - Color By in HVT's render index. It should arrive the way it does for the engine, since
       the render index is made inside the window's `PrimvarColorClaim`, but this is not
@@ -359,6 +360,79 @@ Done on 2026-12-03 on Windows, and on 2026-12-04 on Linux (WSL).
     renderer switches both ways, and HVT's shaders are found.
   - The same coding error is logged once per renderer switch. Embree with HVT is lit by
     the default lights, as on the other platforms.
+
+### Step 3: drawing
+
+Done on Windows on 2026-12-04. Linux and macOS are still to check.
+
+- **The engine's scene index chain, not `CreateUSDSceneIndex`.** HVT's function makes
+  UsdImaging's chain with no display style, and it draws unloaded prims as boxes.
+  `HvtHydra::createScene()` now chains the scene indices as OpenUSD 26.08's engine does
+  (`engine.cpp`):
+  - UsdImaging's chain (`UsdImagingCreateSceneIndices`), unloaded prims hidden as the
+    engine hides them;
+  - after the stage scene index, an `HdsiPrimTypeAndPathPruningSceneIndex` on the light
+    types, for Scene Lights;
+  - after the chain, `HdsiLegacyDisplayStyleOverrideSceneIndex` (complexity's refine level,
+    the cull style), `HdsiDomeLightCameraVisibilitySceneIndex` and
+    `HdsiSceneMaterialPruningSceneIndex` (Scene Materials).
+
+  Before each frame, `applySceneParams()` sets on them what the engine sets:
+  - the refine level, from the engine's complexity table;
+  - the cull style;
+  - scene materials on or off;
+  - the light predicate, when Scene Lights changes;
+  - the dome light's camera visibility, from the delegate's render setting.
+
+  Left out, because the viewport doesn't use them: the engine's prefix path pruning (no
+  excluded paths), its root overrides (no root transform), its legacy render settings, and
+  its scene globals (no render settings prim; the camera is the window's).
+- **The skydome task for Storm.** HVT can make `HdxSkydomeTask` but leaves it out of its
+  default tasks. Without it, a dome light lit the scene but its texture wasn't drawn behind
+  the geometry. `createFramePass()` makes the frame pass as `ViewportEngine::CreateFramePass`
+  does and, for Storm, inserts the skydome task before the first render task. That is where
+  the engine's task controller puts it.
+- **Built-in lights for other renderers.** For a renderer other than Storm, both make the
+  viewport's lights distant lights with intensity 15000, angle 0.53 and no shadow. The
+  engine gives them the light's own transform. HVT multiplies it by the camera's
+  (`UpdateCameraLightTransform`), so its lights turned with the camera and Embree was lit
+  differently. `HvtHydra` multiplies each one by the view matrix first, which cancels the
+  camera's.
+- **Checked on Windows (RTX 4090):**
+  - A check script opened a stage made for it. The stage has:
+    - a Catmull-Clark cube;
+    - a cube with a material;
+    - two single-sided planes, one facing away;
+    - guide, proxy and render prims;
+    - a distant light.
+  - The script set each option through the viewport's own options menu. It arms a timer
+    before clicking the menu button; the timer triggers the entry by its objectName, then
+    closes the menu. After each option it saved a frame on each path. Each option was
+    checked to change the frame.
+  - **Storm with HVT: 19 frames out of 19 are byte-identical to the engine's.** They cover:
+    - the base frame;
+    - the four other shading modes (Flat, Wireframe on Shaded, Wireframe, Hidden Line);
+    - complexity Medium, High and Very High;
+    - each purpose;
+    - Scene Lights, Camera Light and Dome Light;
+    - Scene Materials;
+    - Cull Backfaces;
+    - render scale 50 %;
+    - a selection;
+    - the base frame again after all of these.
+  - **Embree with HVT: 5 frames** (base, Scene Lights, Scene Materials, guides, complexity
+    High) each differ from the engine's in at most 155 pixels. All of them lie along one
+    grid line where it meets the subdivided cube's edge (#223's grid). Before the light fix,
+    700,000 pixels differed.
+  - `usdcc_tests` and `usdcc_ui_tests` (403 tests, 5447 checks) pass on both paths. The
+    window's tests run offscreen, without GL, so they don't compare images. The frame
+    check above is the image comparison.
+  - The window has to be the same size in both runs. The check script sets the window's
+    geometry before it opens the stage; otherwise the saved layout made the viewport 60
+    pixels taller in one run than in the other.
+- **Still open:** Hidden Line's frame matches, so its two passes need nothing from HVT.
+  The step 2 list keeps the other open items: instance picking (step 5), Color By and the
+  coding error at a renderer switch (step 6).
 
 ### How it is built
 
