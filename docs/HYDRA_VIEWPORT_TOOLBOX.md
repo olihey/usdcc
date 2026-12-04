@@ -718,9 +718,56 @@ In usdcc's build since 2026-12-03 (phase 1, step 1). The viewport could use it f
 | **2. Ambient occlusion and FXAA** | Two display options, with defaults in Settings > Viewport, per-viewport overrides and session keys, as [VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §4 adds options. Before the outline: they add, where it replaces (§9) | A frame with and without each, compared in a test. **Built and checked on Windows, Linux and macOS (2026-12-04)** (§6 "Phase 2") |
 | **3. Outline** | `OutlineManager` in place of `SelectionOverlay`, behind a setting until it matches | [VIEWPORT_SELECTION.md](VIEWPORT_SELECTION.md) §8's tests pass with it; an instance's outline is whole |
 | **4. Lead and hover** | A lead colour for the last selected prim; hover reopens decision 6 of VIEWPORT_SELECTION.md | Decided first |
+| **5. Viewports share a population** (later) | Viewports of one stage on the same renderer draw from one render index, each through its own frame pass (§6 "Phase 5") | Opening a second viewport loads nothing again; each viewport still has its own camera, display options and picks; a viewport on another renderer has its own index |
 
 The phases were route A's until 2026-12-03 (outline first, the route decided last). With
 route B decided, the engine is replaced first and route A isn't built.
+
+### Phase 5: viewports share a population (later)
+
+Planned after phases 3 and 4. This is what HVT's "management of multiple viewports" amounts
+to for usdcc: several frame passes on one render index, so each viewport has its own camera,
+tasks, buffers and lights but the stage is loaded only once. HVT doesn't manage windows,
+docking or Qt; that stays ours.
+
+**Today** each `HydraViewportWindow` calls `makeViewportHydra()`, so each viewport has its
+own `HvtHydra`, `RenderIndexProxy` and frame pass. Phase 1 swapped the engine for HVT one
+for one and kept this. With three viewports on one stage, Hydra loads the stage three times:
+three copies of the meshes, textures and materials on the GPU, and every edit to the stage is
+processed three times.
+
+**What HVT gives**
+
+- A `RenderIndexProxyPtr` can be passed to several frame passes (`FramePassDescriptor::
+  renderIndex`). Each pass puts its tasks, buffers and lights under its own uid, so passes
+  don't collide (HVT's `docs/framepass.md`).
+- `FramePass::Pick(..., PickViewParams)` picks through the clicked view's own camera and
+  framing, not the last view drawn.
+- Measured in the phase 0 spike ("Phase 0, extended" above): two windows on one render index
+  work on all three platforms. The first view, which loads the stage, took 22.5 ms on
+  Windows; the second took 10.0 ms because nothing was loaded again. On the 64,000-cube
+  stage the first frame takes about 2.6 s, most of it loading, and each further viewport
+  would skip that.
+
+**What it needs from usdcc**
+
+1. **A render index per stage and renderer**, held outside the window and shared by
+   reference count. A viewport switched to another renderer (Embree, Cycles, ...) leaves the
+   shared index for one of its own, and rejoins when it switches back.
+2. **Per-view settings out of the shared scene index chain.** Complexity, culling, Color By's
+   filter and dome light visibility are set up per render index today. To differ per
+   viewport they must move into the frame pass (collections, render tags, task params);
+   otherwise one viewport's change shows in all.
+3. **Selection** is the stage's and can stay shared. Overlays per view (hover, the outline,
+   phases 3 and 4) live in each frame pass.
+4. **One Hgi in one GL share group** for the viewports that share. The spike did this; the
+   window code makes a context per viewport today.
+5. **Picking** through `Pick(..., PickViewParams)` everywhere.
+
+**Done when** opening a second viewport on a loaded stage loads nothing again (timed, as in
+the spike), the frame check (`tools/hvt_frames`) and the 160 clicks still match with two
+viewports open with different cameras and display options, and closing either viewport
+leaves the other drawing.
 
 ### Phase 0 results (macOS)
 
@@ -887,7 +934,8 @@ Show As               ▸  Shaded / Bounding Box          per prim or for the se
 Display AOV           ▸  Color / Depth / Normals / Prim ID
 ```
 
-And without a menu entry: several viewports of one stage sharing one population.
+And without a menu entry: several viewports of one stage sharing one population (phase 5,
+§6).
 
 ## 8. Risks and open questions
 
