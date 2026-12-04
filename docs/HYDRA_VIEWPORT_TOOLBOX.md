@@ -507,11 +507,11 @@ Done on Windows and on Linux (WSL) on 2026-12-04, in the last commit with both p
   and with Embree two view transforms, Color By and its renderer settings. Run with the
   default OCIO config and again without one (Hydra's sRGB).
 - **Checked on Windows (RTX 4090), engine against HVT, before step 7:**
-  - **Storm: 28 frames out of 28 are byte-identical** with the default OCIO config, and 27
-    out of 27 without one (that run had no other stage first). Besides step 3's 19 and the
-    other stage's: the three other view
-    transforms (ACES 1.0 SDR Video, Un-tone-mapped, Raw), both instancers selected, Color
-    By on both primvars, and the base frame at the end.
+  - **Storm: 28 frames out of 28 are byte-identical** with the default OCIO config. Besides
+    step 3's 19: the other stage's, the three other view transforms (ACES 1.0 SDR Video,
+    Un-tone-mapped, Raw), both instancers selected, Color By on both primvars, and the base
+    frame at the end. **Without a config, 25 out of 25:** sRGB offers only Raw besides the
+    default, and that run had no other stage first.
   - **The clicks: 160 out of 160 select the same**, 34 of them on a prim (each kind of prim
     on the stage, the instances included).
   - **Embree:** its 20 renderer settings are the same. Its 8 frames differ from the
@@ -544,7 +544,7 @@ Done on 2026-12-04.
   - The frame check of the build without the engine (`run.py --only hvt`), against the
     engine's frames from the "steps 4 to 6" build on the same machine, gives the same
     results as before. All Storm frames are byte-identical: 28 with OCIO, and on Windows
-    also 25 without it (the sRGB baseline is older and has fewer). That includes the frame
+    also 25 without it. That includes the frame
     after the change of stage, which now keeps Hydra. The clicks and Embree's settings are
     the same; Embree's frames differ only where the grid cuts through geometry.
   - Running the check while other UI tests ran beside it failed: an options menu closes
