@@ -828,6 +828,9 @@ void runLarge(HdDriver& driver, Target& target, int n, const QDir& out) {
         parameters.rendererPluginId = TfToken("HdStormRendererPlugin");
         start = std::chrono::steady_clock::now();
         auto engine = std::make_unique<UsdImagingGLEngine>(parameters);
+        // As the viewport asks for it (requestColorAov()): without it the engine on Metal
+        // presents nothing into the framebuffer.
+        engine->SetRendererAov(HdAovTokens->color);
         UsdImagingGLRenderParams params;
         params.clearColor = kBackground;
         params.colorCorrectionMode = HdxColorCorrectionTokens->sRGB;

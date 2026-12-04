@@ -4,10 +4,10 @@ Status: **decided on 2026-12-03: route B is the goal** (§9). **Phase 0 runs on 
 Windows and Linux** (2026-12-03, §6 "Phase 0 results"). Its two failures on Windows and
 Linux are a bug in OpenUSD's Embree, not HVT's, tracked apart in
 [#223](https://github.com/olihey/usdcc/issues/223) (§8 item 14). Extended the same day on
-Windows and Linux with windows on screen, several viewports and a large stage: all pass, and
-HVT keeps up with the engine (§6 "Phase 0, extended"). **Phase 1, the engine replaced, is
+Windows and Linux with windows on screen, several viewports and a large stage, and on macOS
+on 2026-12-04: all pass, and HVT keeps up with the engine (§6 "Phase 0, extended"). **Phase 1, the engine replaced, is
 mapped** call by call, with its order of work (§6 "Route B: the engine's calls in HVT").
-Steps 1 and 2 are done on Windows and Linux (2026-12-03 and 04): HVT is in usdcc's build,
+Steps 1 and 2 are done on Windows, Linux and macOS (2026-12-03 and 04): HVT is in usdcc's build,
 and the viewport draws through `ViewportHydra`, HVT's frame pass with `USDCC_VIEWPORT_HVT=1`
 (§6 "Step 2: ViewportHydra"). The rest is research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
 2026-12-03): where it isn't backed by the spike, a claim comes from HVT's sources and docs.
@@ -350,7 +350,15 @@ Done on 2026-12-03 on Windows, and on 2026-12-04 on Linux (WSL).
     - Color By in HVT's render index. It should arrive the way it does for the engine, since
       the render index is made inside the window's `PrimvarColorClaim`, but this is not
       checked yet (step 6).
-  - macOS is not built with step 2 yet.
+- **Checked on macOS (Apple silicon, Storm on Metal composited into OpenGL), 2026-12-04:**
+  - It builds with no compiler warnings, HVT included.
+  - `usdcc_tests` (466) and `usdcc_ui_tests` (403, offscreen) pass on both paths.
+  - The same check as on Windows ran in the app on screen, with a test profile: Storm's
+    frames with HVT are **byte-identical** to the engine's, with and without the selection
+    and after switching back from Embree. The click picks `/World/Box` on both paths, the
+    renderer switches both ways, and HVT's shaders are found.
+  - The same coding error is logged once per renderer switch. Embree with HVT is lit by
+    the default lights, as on the other platforms.
 
 ### How it is built
 
@@ -506,7 +514,8 @@ another driver.
 
 ### Phase 0, extended: windows, several viewports, a large stage
 
-Added on 2026-12-03 and run on Windows and Linux (WSL) as above; not yet on macOS. The
+Added on 2026-12-03 and run on Windows and Linux (WSL) as above, and on macOS on
+2026-12-04 (below the table). The
 spike's second argument picks sections (`basic,window,multi,shared,large`), the third the
 large stage's side. All the new checks pass on both, with no Hydra errors (a
 `TfDiagnosticMgr` delegate counts them per section).
@@ -519,6 +528,25 @@ large stage's side. All the new checks pass on both, with no Hydra errors (a
 | **A large stage** (64,000 cubes, Sdf specs in one change block) | HVT and `UsdImagingGLEngine`, the same stage, camera and light. First frame with population: HVT 2637 ms, the engine 2507 ms (Windows); 2052 / 1863 ms (Linux). Then a frame: HVT 2.1 ms, the engine 3.3 ms (Windows); 3.2 / 3.1 ms (Linux). No cost to HVT |
 | **Colour** | HVT's frame is brighter than the engine's with the same light, its background lighter too: its present path converts to sRGB where the engine's, as the viewport sets it up, doesn't, or not the same way. Phase 1 must match the engine's colour pipeline before the swap is invisible |
 
+**On macOS** (Apple silicon, OpenGL 4.1 Core through Qt, Storm on Metal), 2026-12-04: 62
+of 63 checks pass.
+
+- **A window on screen:** right at 200 % scaling (1024×1024 device pixels) and after a
+  resize to 1400×840, colour and depth; the screen grab works.
+- **Three viewports** and **two windows on one render index:** all pass. The first view with
+  population 10.6 ms, the second 6.0 ms.
+- **A large stage** (64,000 cubes): first frame HVT 856 ms, the engine 750 ms; then a frame
+  HVT 4.5 ms, the engine 6.0 ms.
+- **Embree's background depth is the far plane** (raw 1.0) on macOS, as in phase 0: #223's
+  bug doesn't show here.
+- **The one failure is the environment's:** "no Hydra errors" in the basic section counts 16,
+  all from Adobe's glTF and OBJ file-format plugins in the OpenUSD install, which can't load
+  `libpython3.13.dylib` outside the app. Not HVT's.
+- **A spike bug, fixed:** the large section's engine first drew nothing on macOS. On Metal
+  `UsdImagingGLEngine` presents nothing into the framebuffer unless the colour AOV is asked
+  for. The viewport asks (`requestColorAov()`), so the app isn't affected; the spike now
+  asks too.
+
 Found on the way:
 
 - **Under WSLg a GL window can't be screen-grabbed.** `QScreen::grabWindow()` returns an
@@ -530,7 +558,7 @@ Found on the way:
 
 Not covered yet:
 
-- macOS for the sections above; Cycles, Arnold and MoonRay (Embree stood in); renderer
+- Cycles, Arnold and MoonRay (Embree stood in); renderer
   settings and commands; MSAA; shadows.
 - **Not a CI test:** the test platform has no OpenGL (`QT_QPA_PLATFORM=offscreen`), so it
   runs as a program on a machine with a GPU.
