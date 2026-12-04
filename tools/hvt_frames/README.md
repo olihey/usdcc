@@ -32,7 +32,8 @@ On 2026-12-04 on Windows, on Linux (WSL) and on macOS, every Storm frame was ide
 along grid lines where the ground plane cuts through geometry: there a line's depth nearly
 equals Embree's, and its dotted pieces land on different pixels in each run. This is not
 [#223](https://github.com/olihey/usdcc/issues/223), which hides the grid over Embree's
-background on both paths alike (on Windows and Linux; not on macOS).
+background on both paths alike (on Windows and Linux; on macOS the Metal composite hides
+it).
 
 ## Limits
 

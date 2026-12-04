@@ -460,8 +460,8 @@ Done on Windows, on Linux (WSL) and on macOS on 2026-12-04.
     High). They are the grid's axis lines and one grid line where the ground plane cuts
     through the subdivided cube: dotted pieces of line whose depth nearly equals Embree's,
     which land on different pixels in each run. The geometry and its lighting match, so the
-    light fix holds on Metal too. Embree's background depth is right on macOS (#223 doesn't
-    occur), and the difference is in the same place as on Windows and Linux.
+    light fix holds on Metal too. On macOS #223 is hidden (§8 item 14): the grid shows over
+    Embree's background. The difference is in the same place as on Windows and Linux.
   - In the logs: the known "appSceneIndices" error at each renderer switch on the HVT path,
     and one "Calling method on HdChangeTracker that requires emulation" error on the
     engine's path, not HVT's.
@@ -646,8 +646,8 @@ of 63 checks pass.
   population 10.6 ms, the second 6.0 ms.
 - **A large stage** (64,000 cubes): first frame HVT 856 ms, the engine 750 ms; then a frame
   HVT 4.5 ms, the engine 6.0 ms.
-- **Embree's background depth is the far plane** (raw 1.0) on macOS, as in phase 0: #223's
-  bug doesn't show here.
+- **Embree's background depth reads as the far plane** (raw 1.0) on macOS, as in phase 0.
+  #223's bug is there too, but hidden by the Metal composite (§8 item 14).
 - **The one failure is the environment's:** "no Hydra errors" in the basic section counts 16,
   all from Adobe's glTF and OBJ file-format plugins in the OpenUSD install, which can't load
   `libpython3.13.dylib` outside the app. Not HVT's.
@@ -754,7 +754,11 @@ And without a menu entry: several viewports of one stage sharing one population.
     and not part of this work: today's viewport has the same bug (no grid with Embree), and
     it is tracked and fixed on its own in
     [#223](https://github.com/olihey/usdcc/issues/223). Once that fix is in our OpenUSD
-    build, the spike's Embree checks should pass unchanged.
+    build, the spike's Embree checks should pass unchanged. **On macOS the bug is there but
+    hidden** (found 2026-12-04): Embree's own buffer holds 0 where no ray hits, but OpenUSD's
+    Metal-to-OpenGL interop (`hgiInterop/metal.mm`, the `copyDepth` kernel, a workaround
+    for AMD Vega GPUs) turns a depth of exactly 0 into `1 - FLT_EPSILON`. So the spike's
+    checks pass there and the grid shows. The fix can't be seen on a Mac.
 
 ## 9. Assessment and decision
 
