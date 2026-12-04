@@ -209,6 +209,10 @@ USDCC_TEST(stages_menu_make_current) {
 USDCC_TEST(stages_menu_copy_path) {
     TestMode testMode;
     QTemporaryDir dir;
+    // Before the MainWindow, which would otherwise create the app's own scale controller
+    // and leave it behind for the scale_controller tests.
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       dir.filePath(QStringLiteral("ui.ini")));
     const QString file = dir.filePath(QStringLiteral("shot.usda"));
     PXR_NS::UsdStage::CreateNew(file.toStdString())->GetRootLayer()->Save();
     StageManager stages;
