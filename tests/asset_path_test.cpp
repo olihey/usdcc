@@ -16,6 +16,7 @@
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
+#include <QFontMetrics>
 #include <QToolButton>
 
 #include <memory>
@@ -90,6 +91,10 @@ USDCC_TEST(asset_path_relative_to_the_edit_target) {
     };
     CHECK(toggle() && toggle()->text() == "Rel", "it starts relative");
     if (!toggle()) return;
+    // Squared like the icon buttons, its label was cut to "…", a second Browse button.
+    const QFontMetrics metrics(toggle()->font());
+    CHECK(toggle()->width() > metrics.horizontalAdvance("Abs") && toggle()->width() > metrics.horizontalAdvance("Rel"),
+          "the toggle is wide enough for its label: %d", toggle()->width());
 
     toggle()->click();
     const QString absolute = QDir::cleanPath(root + "/sub/tex.png");
