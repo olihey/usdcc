@@ -50,7 +50,7 @@ the engine's frame, HVT's and their difference side by side, for each frame that
 
 On 2026-12-04 on Windows, on Linux (WSL) and on macOS, every Storm frame was identical,
 with steps 4 to 6's check before and after the engine went, and so were the clicks and
-Embree's settings. The Embree frames differed only
+Embree's settings. Phase 2's effect checks passed on Windows and macOS. The Embree frames differed only
 along grid lines where the ground plane cuts through geometry: there a line's depth nearly
 equals Embree's, and its dotted pieces land on different pixels in each run. This is not
 [#223](https://github.com/olihey/usdcc/issues/223), which hides the grid over Embree's

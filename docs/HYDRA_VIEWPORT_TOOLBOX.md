@@ -12,7 +12,7 @@ and `UsdImagingGLEngine` has gone from it (§6 "Step 7: the engine goes"). Befor
 Storm's frames through HVT matched the engine's byte for byte in every shading mode, display
 option and view transform, and a grid of clicks picked the same prims, instances included
 (§6 "Step 3: drawing", "Steps 4 to 6"). **Phase 2, ambient occlusion and FXAA as display
-options, is built and checked on Windows** (2026-12-04, §6 "Phase 2"). The rest is research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
+options, is built and checked on Windows and macOS** (2026-12-04, §6 "Phase 2"). The rest is research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
 2026-12-03): where it isn't backed by the spike, a claim comes from HVT's sources and docs.
 
 Autodesk's [Hydra Viewport Toolbox](https://github.com/Autodesk/hydra-viewport-toolbox)
@@ -617,15 +617,34 @@ for ambient occlusion: its things float or meet at convex corners, and only 7 pi
 darker there. `frame_check.py` saves frames without and with each effect, on Storm and on
 Embree, and `effects_check.py` (called by `run.py`) compares them:
 
-| Check | Windows, 2026-12-04 |
-|---|---|
-| Storm, ambient occlusion: darker where things meet, nothing brighter, background unchanged | 94,165 px changed, none brighter |
-| Storm, FXAA: edge pixels only, both ways, background unchanged | 5,745 px (0.24%) |
-| Storm, both: FXAA over the occlusion | 5,339 px |
-| Storm, Wireframe with ambient occlusion on: the frame without | identical |
-| Storm, both off again: the first frame | identical |
-| Embree, ambient occlusion | 27,943 px changed, none brighter |
-| Embree, FXAA | 2,837 px |
+| Check | Windows, 2026-12-04 | macOS, 2026-12-04 |
+|---|---|---|
+| Storm, ambient occlusion: darker where things meet, nothing brighter, background unchanged | 94,165 px changed, none brighter | 168,108 px changed, none brighter |
+| Storm, FXAA: edge pixels only, both ways, background unchanged | 5,745 px (0.24%) | 14,768 px (0.35%) |
+| Storm, both: FXAA over the occlusion | 5,339 px | 14,575 px |
+| Storm, Wireframe with ambient occlusion on: the frame without | identical | identical |
+| Storm, both off again: the first frame | identical | identical |
+| Embree, ambient occlusion | 27,943 px changed, none brighter | 48,394 px changed, none brighter |
+| Embree, FXAA | 2,837 px | 13,398 px |
+
+The macOS frames are larger (2854 × 1474 device pixels, at 200 %), so their counts are too.
+
+**Checked on macOS** (Apple silicon, Storm on Metal composited into OpenGL):
+- It builds with no compiler warnings. `usdcc_tests` (466) and `usdcc_ui_tests` (404,
+  `viewport_effects_options` included) pass.
+- The 7 checks above pass with the default OCIO config and without one. A look at the
+  ambient occlusion frame: contact shading under the things on the ground, along the wall's
+  corner and behind the cube and the cylinder.
+- **With both effects off, the frames are still the engine's.** Against engine frames made
+  with a build of the "steps 4 to 6" commit on the same machine: with OCIO, 28 Storm frames
+  out of 28 byte-identical, the 160 clicks and Embree's 20 settings the same; without, the
+  26 Storm frames byte-identical. Embree's frames differ only where the grid cuts through
+  geometry.
+- Every frame converged; the Embree stall seen at the "steps 4 to 6" commit didn't come
+  back.
+- One run without OCIO failed with two options menus "NOT FOUND" and six Storm frames in a
+  row not converged: a window in front of the viewport (README, Limits). Its effect frames
+  still passed, and the rerun was clean.
 
 A build before phase 2 has no effect entries in the menu: `frame_check.py` skips the
 section, and `effects_check.py` says so and doesn't count it as a failure.
@@ -685,7 +704,7 @@ In usdcc's build since 2026-12-03 (phase 1, step 1). The viewport could use it f
 |---|---|---|
 | **0. Spike** | Aimed at route B (2026-12-03): `tools/hvt_spike`, a program that draws a stage through HVT frame passes into a framebuffer made as the viewport's is, and checks colour, depth, picking, Embree with Storm layered over it, SSAO, FXAA and the outline | The spike passes on all three platforms. **Done (2026-12-03):** macOS 30 of 30, Windows and Linux 28 of 30, the two failures Embree's (#223) |
 | **1. The engine replaced** | Route B in the viewport: HVT in the build, a class of ours over it, then drawing, colour, picking and renderers, in the order of "Route B: the engine's calls in HVT" above | The viewport's tests pass with HVT and frames match the engine's; then the engine goes from the viewport. **Done (2026-12-04)** on Windows, Linux and macOS |
-| **2. Ambient occlusion and FXAA** | Two display options, with defaults in Settings > Viewport, per-viewport overrides and session keys, as [VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §4 adds options. Before the outline: they add, where it replaces (§9) | A frame with and without each, compared in a test. **Built and checked on Windows (2026-12-04)**; Linux and macOS to check (§6 "Phase 2") |
+| **2. Ambient occlusion and FXAA** | Two display options, with defaults in Settings > Viewport, per-viewport overrides and session keys, as [VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §4 adds options. Before the outline: they add, where it replaces (§9) | A frame with and without each, compared in a test. **Built and checked on Windows and macOS (2026-12-04)**; Linux to check (§6 "Phase 2") |
 | **3. Outline** | `OutlineManager` in place of `SelectionOverlay`, behind a setting until it matches | [VIEWPORT_SELECTION.md](VIEWPORT_SELECTION.md) §8's tests pass with it; an instance's outline is whole |
 | **4. Lead and hover** | A lead colour for the last selected prim; hover reopens decision 6 of VIEWPORT_SELECTION.md | Decided first |
 
