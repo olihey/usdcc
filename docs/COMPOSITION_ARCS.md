@@ -188,7 +188,7 @@ As built (`dependencies.h` in usdcc_usd, `DependenciesViewPanel` in usdcc_usd_ui
 - Right-click: Select Prims Using It, Open as Stage (not for an asset attribute's file), Reveal
   in Explorer, Copy Path, Copy Asset Path, and for a payload Load Everywhere / Unload Everywhere
   (one undo step each).
-- Options: Show Asset Attributes (saved; a UDIM set counts as found), Refresh. Refreshes 100 ms
+- Options: Show Asset Attributes (on by default, saved; a UDIM set counts as found), Refresh. Refreshes 100 ms
   after the last change notice, and on value changes only while asset attributes are shown.
 
 ## 8. Phases
