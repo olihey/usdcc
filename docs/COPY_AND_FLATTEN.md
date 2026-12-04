@@ -114,7 +114,7 @@ or beside `mesh_import`'s), each tested on its own:
 | **Flatten Layer Stack** | Layers panel | the root layer stack → one layer, arcs and variants kept | `UsdUtilsFlattenLayerStack` |
 | **Flatten Variant Set** | Variant editor, prim menu | one set baked at its selection, the others kept | §6, one set |
 | **Flatten Keeping Variants** | File > Export As (§6) | the stage → one self-contained layer, variant sets switchable | §6 |
-| **Collect Files / Package** | File > Collect Files..., File > Export as USDZ... | the stage and every file it uses → a folder, or a `.usdz` | `writeSceneBundle()`, `UsdUtilsLocalizeAsset`, `UsdUtilsCreateNewUsdzPackage` |
+| **Collect Files / Package** | File > Package Stage... ([STAGE_PACKAGE.md](STAGE_PACKAGE.md)) | the stage and every file it uses → a folder, a `.zip` or a `.usdz` | `UsdUtilsComputeAllDependencies`, `UsdUtilsModifyAssetPaths`, `writeSceneBundle()`, `UsdUtilsCreateNewUsdzPackage` |
 
 ## 5. Make Local and Extract to File
 
