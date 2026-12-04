@@ -33,6 +33,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QClipboard>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -146,7 +147,7 @@ USDCC_TEST(current_stage_undo_and_title) {
     delete undoAction;
 }
 
-// Stages > a stage: Make Current, Save Stage and Save Stage As first, then the panel
+// Stages > a stage: Make Current, Save Stage, Save Stage As and Copy Path first, then the panel
 // types under Views, then Close Stage. Make Current switches the panels on screen only.
 USDCC_TEST(stages_menu_make_current) {
     TestMode testMode;
@@ -184,14 +185,16 @@ USDCC_TEST(stages_menu_make_current) {
     QMenu* second = stageMenus[1];
     const QList<QAction*> actions = second->actions();
     QMenu* views = second->findChild<QMenu*>(QStringLiteral("views"));
-    CHECK(actions.size() == 7 && actions[0]->objectName() == QStringLiteral("makeCurrent") &&
+    CHECK(actions.size() == 8 && actions[0]->objectName() == QStringLiteral("makeCurrent") &&
               actions[0]->text() == QStringLiteral("Make &Current") && actions[1]->objectName() == QStringLiteral("saveStage") &&
-              actions[2]->objectName() == QStringLiteral("saveStageAs") && actions[3]->isSeparator() && views &&
-              actions[4] == views->menuAction() && actions[4]->text() == QStringLiteral("&Views") &&
-              actions[6]->text() == QStringLiteral("&Close Stage..."),
-          "Make Current, Save Stage, Save Stage As..., a separator, Views, a separator, Close Stage...: [%d]",
+              actions[2]->objectName() == QStringLiteral("saveStageAs") &&
+              actions[3]->objectName() == QStringLiteral("copyPath") && actions[4]->isSeparator() && views &&
+              actions[5] == views->menuAction() && actions[5]->text() == QStringLiteral("&Views") &&
+              actions[7]->text() == QStringLiteral("&Close Stage..."),
+          "Make Current, Save Stage, Save Stage As..., Copy Path, a separator, Views, a separator, Close Stage...: [%d]",
           int(actions.size()));
     CHECK(!actions[1]->isEnabled() && actions[2]->isEnabled(), "nothing to save in a new stage; Save As can");
+    CHECK(!actions[3]->isEnabled(), "a stage never saved has no path to copy");
     CHECK(views && views->actions().size() == 1 && views->actions()[0]->text() == QStringLiteral("Outliner"),
           "Views lists the panel types");
 
@@ -199,6 +202,38 @@ USDCC_TEST(stages_menu_make_current) {
     CHECK(left->currentStage() == two && front->currentStage() == two, "the panels on screen show it");
     CHECK(behind->currentStage() == one && closed->currentStage() == one, "a tab behind and a closed panel don't");
     CHECK(stages.currentStage() == two, "and it is the current stage");
+}
+
+// Stages > a stage > Copy Path: the path of the stage's root layer file, with the
+// system's separators.
+USDCC_TEST(stages_menu_copy_path) {
+    TestMode testMode;
+    QTemporaryDir dir;
+    // Before the MainWindow, which would otherwise create the app's own scale controller
+    // and leave it behind for the scale_controller tests.
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       dir.filePath(QStringLiteral("ui.ini")));
+    const QString file = dir.filePath(QStringLiteral("shot.usda"));
+    PXR_NS::UsdStage::CreateNew(file.toStdString())->GetRootLayer()->Save();
+    StageManager stages;
+    const StageRefPtr stage = stages.openStage(file.toStdString());
+    CHECK(stage, "opened %s", qPrintable(file));
+    if (!stage) return;
+
+    MainWindow window;
+    usdcc::ui::ViewPanelRegistry types;
+    usdcc::usd::StagesMenu menu(&stages, &types, window.dockManager(), &window);
+    Q_EMIT menu.aboutToShow();
+    const QList<QMenu*> stageMenus = menu.findChildren<QMenu*>(QString(), Qt::FindDirectChildrenOnly);
+    QAction* copyPath = stageMenus.size() == 1 ? stageMenus[0]->findChild<QAction*>(QStringLiteral("copyPath")) : nullptr;
+    CHECK(copyPath && copyPath->isEnabled(), "a saved stage has Copy Path");
+    if (!copyPath) return;
+    QApplication::clipboard()->clear();
+    copyPath->trigger();
+    const QString copied = QApplication::clipboard()->text();
+    CHECK(QFileInfo(copied).canonicalFilePath() == QFileInfo(file).canonicalFilePath() &&
+              copied == QDir::toNativeSeparators(copied),
+          "copies its file: [%s]", qPrintable(copied));
 }
 
 // Stages > a stage: its entries hold it weakly. The menu is kept until it next opens, and a
