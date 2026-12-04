@@ -130,6 +130,8 @@ void registerPanelTypes(AppContext& ctx) {
                    });
     {
         // Each view as a panel of its own, the built-in ones and those plugins add, now or later.
+        // Not in the View Panels menu: the Primvars panel has every view as a tab, and its
+        // Open in Own Panel opens one of these.
         auto viewPanelTypes = std::make_shared<std::set<QString>>();
         const auto syncViewPanels = [&panelTypes, &stageManager, viewPanelTypes, undoManager]() {
             std::set<QString> now;
@@ -141,7 +143,8 @@ void registerPanelTypes(AppContext& ctx) {
                                [&stageManager, viewId, undoManager](const usd::StageRefPtr& stage, const QString& title,
                                                                     QWidget* parent) -> ui::ViewPanel* {
                                    return new usd::PrimvarViewPanel(&stageManager, stage, viewId, title, parent, undoManager);
-                               });
+                               },
+                               /*listedInMenu=*/false);
             }
             for (const QString& id : *viewPanelTypes) {
                 if (!now.count(id)) panelTypes.remove(id);

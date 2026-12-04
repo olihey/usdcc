@@ -358,6 +358,8 @@ USDCC_TEST(view_panels_menu) {
               [&stages, undo](const StageRefPtr& stage, const QString& title, QWidget* parent) -> usdcc::ui::ViewPanel* {
                   return new OutlinerViewPanel(&stages, stage, undo, title, parent);
               });
+    // Opened only from elsewhere (as a primvar view's own panel is): not in the menu.
+    types.add(QStringLiteral("unlisted"), QStringLiteral("Unlisted"), {}, /*listedInMenu=*/false);
     for (const char* title : {"Zeta", "alpha", "Beta"}) window.addSidePanel(new usdcc::ui::SidePanel(QString::fromLatin1(title)), Qt::RightDockWidgetArea);
     window.buildViewMenu();
     Q_EMIT window.sidePanelsMenu()->aboutToShow();
@@ -380,6 +382,7 @@ USDCC_TEST(view_panels_menu) {
     CHECK(outliners != nullptr, "a submenu per type");
     CHECK(menu->actions().size() == 2 && menu->actions()[0]->text() == QStringLiteral("Attributes"),
           "the types alphabetical");
+    CHECK(!menu->findChild<QMenu*>(QStringLiteral("views.unlisted")), "a type not listed in the menu isn't in it");
     if (!outliners) return;
     const QList<QAction*> entries = outliners->actions();
     CHECK(entries.size() == 4 && entries[0]->objectName() == QStringLiteral("openPanel") &&

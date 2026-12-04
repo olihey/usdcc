@@ -29,7 +29,7 @@ bool ViewPanelRegistry::followsCurrentStageByDefault(const QString& id) {
     return core::Settings::instance().get<bool>(followSettingKey(id), false);
 }
 
-void ViewPanelRegistry::add(const QString& id, const QString& displayName, Factory create) {
+void ViewPanelRegistry::add(const QString& id, const QString& displayName, Factory create, bool listedInMenu) {
     // Defining it again (the type registered again) keeps its value.
     core::Settings::instance().define({.key = followSettingKey(id),
                                        .category = "Appearance",
@@ -37,7 +37,7 @@ void ViewPanelRegistry::add(const QString& id, const QString& displayName, Facto
                                        .label = displayName.toStdString(),
                                        .type = core::SettingType::Bool,
                                        .defaultValue = false});
-    Entry entry{id, displayName, std::move(create)};
+    Entry entry{id, displayName, std::move(create), listedInMenu};
     auto it = std::find_if(m_entries.begin(), m_entries.end(), [&id](const Entry& e) { return e.id == id; });
     if (it != m_entries.end()) {
         *it = std::move(entry);
