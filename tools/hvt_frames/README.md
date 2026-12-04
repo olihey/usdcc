@@ -28,14 +28,18 @@ It uses the test profile `hvtframes` (`--profile`), never the real one. The fram
 the system's temporary folder (`--out`), in `engine/`, `hvt/` and `diff/`. `diff/` holds
 the engine's frame, HVT's and their difference side by side, for each frame that differs.
 
-On 2026-12-04 on Windows, every Storm frame was identical. The Embree frames differed only
+On 2026-12-04 on Windows and on Linux (WSL), every Storm frame was identical. The Embree frames differed only
 along a grid line at an edge, which is the grid problem of
 [#223](https://github.com/olihey/usdcc/issues/223).
 
 ## Limits
 
-- The check script needs PySide6 in usdcc's Python, for the timer and the menu. The Linux
-  build has none, so it doesn't run there yet.
+- The check script needs PySide6 in usdcc's Python, for the timer and the menu: a build
+  with `external/pyside-install` (`tools/build_pyside.py`, or the CI's asset). On Linux
+  that means building PySide first; shiboken also needs `external/libclang`.
+- In WSL, set `QT_QPA_PLATFORM=xcb` (WSLg's X11), and the GPU variables of
+  [LINUX_WSL.md](../../docs/LINUX_WSL.md). WSL's Python has no Pillow, so use `--no-compare`
+  there and run `compare_frames.py` on Windows over `/mnt/c`.
 - The viewport draws on screen. Don't use the machine while it runs: a window in front of
   the viewport can change its frames.
 - A frame is compared only within one machine. Two GPUs or drivers draw differently.

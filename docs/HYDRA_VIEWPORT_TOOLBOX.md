@@ -9,7 +9,7 @@ on 2026-12-04: all pass, and HVT keeps up with the engine (§6 "Phase 0, extende
 mapped** call by call, with its order of work (§6 "Route B: the engine's calls in HVT").
 Steps 1 and 2 are done on Windows, Linux and macOS (2026-12-03 and 04): HVT is in usdcc's build,
 and the viewport draws through `ViewportHydra`, HVT's frame pass with `USDCC_VIEWPORT_HVT=1`
-(§6 "Step 2: ViewportHydra"). Step 3, drawing, is done on Windows (2026-12-04): Storm's frames
+(§6 "Step 2: ViewportHydra"). Step 3, drawing, is done on Windows and Linux (2026-12-04): Storm's frames
 through HVT match the engine's byte for byte in every shading mode and display option
 (§6 "Step 3: drawing"). The rest is research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
 2026-12-03): where it isn't backed by the spike, a claim comes from HVT's sources and docs.
@@ -363,7 +363,7 @@ Done on 2026-12-03 on Windows, and on 2026-12-04 on Linux (WSL).
 
 ### Step 3: drawing
 
-Done on Windows on 2026-12-04. Linux and macOS are still to check.
+Done on Windows and on Linux (WSL) on 2026-12-04. macOS is still to check.
 
 - **The engine's scene index chain, not `CreateUSDSceneIndex`.** HVT's function makes
   UsdImaging's chain with no display style, and it draws unloaded prims as boxes.
@@ -432,6 +432,17 @@ Done on Windows on 2026-12-04. Linux and macOS are still to check.
   - The window has to be the same size in both runs. The check script sets the window's
     geometry before it opens the stage; otherwise the saved layout made the viewport 60
     pixels taller in one run than in the other.
+- **Checked on Linux (WSL, Ubuntu 24.04, GCC 13; the RTX 4090 through Mesa's d3d12):**
+  - **The first build failed with GCC:** OpenUSD's `hd/retainedDataSource.h` doesn't compile
+    as C++20 there (a constructor written as `HdRetainedTypedSampledDataSource<bool>(…)`).
+    The light pruning's input args now use usdcc's `fixed_data_sources.h`, as the rest of
+    usdcc does. After that it builds with no warnings.
+  - `usdcc_tests` and `usdcc_ui_tests` pass on both paths, under Xvfb.
+  - The frame check needs PySide, so the WSL clone got the Linux PySide and libclang that
+    `tools/build_pyside.py` had built earlier in another clone there. It ran on WSLg's
+    display with `QT_QPA_PLATFORM=xcb`. **Storm: 19 frames out of 19 are byte-identical to
+    the engine's.** Embree's 5 differ from the engine's in at most 132 pixels, on the same
+    grid line as on Windows. Each option changes the frame here too.
 - **Still open:** Hidden Line's frame matches, so its two passes need nothing from HVT.
   The step 2 list keeps the other open items: instance picking (step 5), Color By and the
   coding error at a renderer switch (step 6).

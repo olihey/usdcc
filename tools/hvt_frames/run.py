@@ -5,8 +5,8 @@
 usdcc must start as it does for any check: OpenUSD's libraries and plugins found (PATH or
 LD_LIBRARY_PATH, PXR_PLUGINPATH_NAME) and Qt's beside the program. This script adds only
 what the check needs: a test profile (USDCC_TEST_PROFILE, never the real one), the check's
-own variables and USDCC_VIEWPORT_HVT. The viewport draws on screen, so QT_QPA_PLATFORM is
-cleared. See README.md.
+own variables and USDCC_VIEWPORT_HVT. The viewport draws on screen, so an offscreen
+QT_QPA_PLATFORM is cleared (in WSL, set it to xcb). See README.md.
 """
 
 import argparse
@@ -25,7 +25,8 @@ def run_one(exe, name, hvt, out_root, stage, profile, timeout):
         if entry.endswith(".png") or entry == "result.json":
             os.remove(os.path.join(out, entry))
     env = dict(os.environ)
-    env.pop("QT_QPA_PLATFORM", None)
+    if env.get("QT_QPA_PLATFORM", "").startswith("offscreen"):  # the viewport must draw on screen
+        env.pop("QT_QPA_PLATFORM")
     env["USDCC_TEST_PROFILE"] = profile
     env["HVT_FRAMES_OUT"] = out
     env["HVT_FRAMES_STAGE"] = stage
@@ -61,6 +62,7 @@ def main():
     parser.add_argument("--profile", default="hvtframes", help="USDCC_TEST_PROFILE (default hvtframes)")
     parser.add_argument("--only", choices=("engine", "hvt"), help="run one path; compare if both folders exist")
     parser.add_argument("--timeout", type=int, default=420, help="seconds per run")
+    parser.add_argument("--no-compare", action="store_true", help="only make the frames (compare them elsewhere)")
     args = parser.parse_args()
 
     ok = True
@@ -69,7 +71,7 @@ def main():
             continue
         ok = run_one(args.exe, name, hvt, args.out, args.stage, args.profile, args.timeout) and ok
     engine, hvt = os.path.join(args.out, "engine"), os.path.join(args.out, "hvt")
-    if ok and all(os.path.exists(os.path.join(d, "result.json")) for d in (engine, hvt)):
+    if ok and not args.no_compare and all(os.path.exists(os.path.join(d, "result.json")) for d in (engine, hvt)):
         compare = [sys.executable, os.path.join(HERE, "compare_frames.py"), engine, hvt, os.path.join(args.out, "diff")]
         ok = subprocess.run(compare).returncode == 0 and ok
     return 0 if ok else 1

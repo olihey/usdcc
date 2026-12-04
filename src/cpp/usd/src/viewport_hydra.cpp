@@ -1,5 +1,7 @@
 #include "viewport_hydra.h"
 
+#include "fixed_data_sources.h"
+
 #include "usdcc/core/log.h"
 #include "usdcc/usd/hvt_resources.h"
 
@@ -17,7 +19,6 @@
 #include <pxr/imaging/hd/renderDelegate.h>
 #include <pxr/imaging/hd/renderIndex.h>
 #include <pxr/imaging/hd/rendererPluginRegistry.h>
-#include <pxr/imaging/hd/retainedDataSource.h>
 #include <pxr/imaging/hd/tokens.h>
 #include <pxr/imaging/hdsi/domeLightCameraVisibilitySceneIndex.h>
 #include <pxr/imaging/hdsi/legacyDisplayStyleOverrideSceneIndex.h>
@@ -324,9 +325,11 @@ private:
         PXR_NS::UsdImagingCreateSceneIndicesInfo info;
         info.stage = stage;
         info.overridesSceneIndexCallback = [this](const PXR_NS::HdSceneIndexBaseRefPtr& input) {
-            static const PXR_NS::HdContainerDataSourceHandle lightTypes = PXR_NS::HdRetainedContainerDataSource::New(
-                PXR_NS::HdsiPrimTypeAndPathPruningSceneIndexTokens->primTypes,
-                PXR_NS::HdRetainedTypedSampledDataSource<PXR_NS::TfTokenVector>::New(PXR_NS::HdLightPrimTypeTokens()));
+            // fixed_data_sources.h: OpenUSD's retained ones don't compile as C++20 with GCC.
+            static const PXR_NS::HdContainerDataSourceHandle lightTypes = hd::FixedContainerDataSource::New(
+                hd::FixedContainerDataSource::Children{
+                    {PXR_NS::HdsiPrimTypeAndPathPruningSceneIndexTokens->primTypes,
+                     hd::FixedTypedDataSource<PXR_NS::TfTokenVector>::New(PXR_NS::HdLightPrimTypeTokens())}});
             m_lightPruning = PXR_NS::HdsiPrimTypeAndPathPruningSceneIndex::New(input, lightTypes);
             m_sceneLights = true;  // an empty predicate prunes nothing
             return PXR_NS::HdSceneIndexBaseRefPtr(m_lightPruning);
