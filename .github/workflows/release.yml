@@ -64,14 +64,14 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # A dry run builds the branch it was run on.
           ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', env.TAG) }}
 
       # The oldest Python the package takes (its pyproject.toml's requires-python).
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.10'
 
@@ -82,7 +82,7 @@ jobs:
 
       - name: Keep the wheel with the run
         if: ${{ inputs.dry_run }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.wheel.outputs.name }}
           path: ${{ steps.wheel.outputs.wheel }}
