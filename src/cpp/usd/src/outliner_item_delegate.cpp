@@ -3,6 +3,7 @@
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/usd/prim_icons.h"
 
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -37,7 +38,13 @@ QRect OutlinerItemDelegate::checkRect(const QStyleOptionViewItem& option, const 
     // The eye, as big as the prim's icon, at the right.
     const int side = std::min(usdcc::ui::scaled::pixels(kEyeSize), option.rect.height());
     const QSize size(side, side);
-    const int right = option.rect.right() - usdcc::ui::scaled::pixels(kCheckMargin);
+    // At the right edge the view shows, not the row's, once the row is wider than the view
+    // and it scrolls sideways (OutlinerViewPanel).
+    int right = option.rect.right();
+    if (const auto* view = qobject_cast<const QAbstractItemView*>(option.widget)) {
+        right = std::min(right, view->viewport()->width() - 1);
+    }
+    right -= usdcc::ui::scaled::pixels(kCheckMargin);
     return {QPoint(right - size.width() + 1, option.rect.center().y() - size.height() / 2), size};
 }
 
@@ -45,6 +52,17 @@ QRect OutlinerItemDelegate::textRect(const QStyleOptionViewItem& rowOption, cons
     QRect text = styleOf(rowOption)->subElementRect(QStyle::SE_ItemViewItemText, &rowOption, rowOption.widget);
     if (check.isValid()) text.setRight(std::min(text.right(), check.left() - usdcc::ui::scaled::pixels(kCheckGap)));
     return text;
+}
+
+QSize OutlinerItemDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const {
+    // The icon and name without Qt's checkbox, then the gap and the eye: the width the row
+    // needs for its whole name to show beside the eye.
+    const QStyleOptionViewItem row = rowOption(option, index);
+    QSize size = styleOf(row)->sizeFromContents(QStyle::CT_ItemViewItem, &row, QSize(), row.widget);
+    if ((index.flags() & Qt::ItemIsUserCheckable) && index.data(Qt::CheckStateRole).isValid()) {
+        size.rwidth() += usdcc::ui::scaled::pixels(kCheckGap + kEyeSize + kCheckMargin);
+    }
+    return size;
 }
 
 void OutlinerItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option,
