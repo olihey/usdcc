@@ -113,7 +113,9 @@ if(UNIX AND NOT APPLE)
 endif()
 # For Help > About usdcc.
 target_compile_definitions(usdcc PRIVATE USDCC_COMPILER="${USDCC_BUILT_FOR_COMPILER}")
-target_link_libraries(usdcc PRIVATE usdcc_send_to usdcc_app_core usdcc_ui usdcc_usd usdcc_tools usdcc_render usdcc_usd_ui usdcc_scripting usdcc_scripting_app usdcc_scripting_ui)
+# usdcc_scripting and usdcc_scripting_app come with usdcc_scripting_ui: named here before
+# it, they would be on the link line twice, which Apple's linker warns about.
+target_link_libraries(usdcc PRIVATE usdcc_send_to usdcc_app_core usdcc_ui usdcc_usd usdcc_tools usdcc_render usdcc_usd_ui usdcc_scripting_ui)
 # usdcc_peers for the plugins that use it (docs/PEERS.md); the app itself doesn't link it yet.
 usdcc_deploy_core_library(usdcc usdcc_usd usdcc_tools usdcc_ui usdcc_render usdcc_usd_ui usdcc_peers)
 

@@ -270,7 +270,9 @@ add_executable(usdcc_python_tests
     mdl_python_test.cpp
     python_test_app.h
 )
-target_link_libraries(usdcc_python_tests PRIVATE usdcc_scripting usdcc_scripting_app usdcc_scripting_ui usdcc_send_to)
+# usdcc_send_to brings usdcc_scripting_ui, usdcc_scripting_app and usdcc_scripting: named
+# before it as well, they would be on the link line twice, which Apple's linker warns about.
+target_link_libraries(usdcc_python_tests PRIVATE usdcc_send_to)
 target_compile_definitions(usdcc_python_tests PRIVATE USDCC_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/test_data" USDCC_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 # Installing an optional pack (docs/USD_PLUGINS.md §10): the app's installer, here because
 # it unpacks with usdcc's Python.
