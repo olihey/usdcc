@@ -912,10 +912,14 @@ leaves the other drawing.
   the last. Each `HvtHydra` keeps its own frame pass, outline, effects, camera and lights.
 - **Who shares.** At each frame a viewport's scene is looked for by its stage, renderer and
   *scene options*: complexity, cull style, scene materials and scene lights, the settings
-  that live in the chain. A viewport joins another's scene when they all match, the renderer
+  that live in the chain; and the delegate's settings the viewport sets (its renderer setting
+  overrides, and the dome light's camera visibility, a display option Storm reads as a
+  render setting), since the delegate is the render index's. A viewport keeps those itself
+  and sets them on its render index's delegate when it draws, never on a shared one: one
+  viewport's override can't show in another. A viewport joins another's scene when they all match, the renderer
   is Storm and Color By is off. Otherwise it keeps a scene of its own: one it has alone
   changes in place as before (complexity, a new Color By range); one it shares it leaves
-  for a new render index, with the delegate's settings copied. So a viewport that turns on
+  for a new render index. So a viewport that turns on
   Color By, or another complexity, loads the stage again, and joins back when its options
   match again. This is item 2 of the list above done the cheap way: the settings stay in
   the chain, and a viewport whose settings differ doesn't share. Moving them into the frame
@@ -945,6 +949,8 @@ leaves the other drawing.
   `ViewportHydra::setPrimvarColoring()`.
 - The log says when a viewport joins or leaves a shared render index, and how long the
   stage's first frame took in each viewport.
+- No UI change was needed: each viewport's display options and renderer settings are its
+  own and are what it draws with; nothing is kept in sync between viewports.
 
 **Checked on macOS** (2026-12-05, Storm on Metal; scripts in the git-ignored `build/`):
 
@@ -956,6 +962,11 @@ leaves the other drawing.
   With two prims selected both draw the lead colour.
 - **Loading once:** on 64,000 cubes the first viewport's first frame took 920 ms (loading),
   the second's 94 ms.
+- **Renderer settings stay per viewport:** Storm's `maxLights` set to 1 in the second of two
+  sharing viewports (on the frame check's stage with a textured dome light) moved it to a
+  render index of its own. The first's frame didn't change and its setting stayed 16; resetting
+  the override rejoined the shared index with the frame as before. The dome option goes the
+  same way; it isn't reachable from Python, so it wasn't driven by the script.
 - **Closing:** the first viewport (the one that made the scene) closed, the second draws on
   and follows the selection; a third joins the scene the second kept, with its own camera;
   closing the second leaves the third drawing.

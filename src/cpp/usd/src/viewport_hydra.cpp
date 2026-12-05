@@ -53,6 +53,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -160,20 +161,24 @@ std::shared_ptr<Gpu> sharedGpu() {
 }
 
 // What a stage's scene is made with besides the stage, and may differ from viewport to viewport:
-// the engine's display style (complexity, culling), scene materials and lights, and Color By.
+// the engine's display style (complexity, culling), scene materials and lights, Color By, and
+// the delegate's settings the viewport set (its renderer setting overrides, and the dome light's
+// camera visibility, a display option Storm reads as a setting). The delegate is the render
+// index's, so viewports whose settings differ can't share one either.
 struct SceneOptions {
     int refineLevel = 0;
     PXR_NS::TfToken cullStyle;
     bool sceneMaterials = true;
     bool sceneLights = true;
     std::shared_ptr<const PrimvarColorSceneIndex::State> colorBy;
+    std::map<PXR_NS::TfToken, PXR_NS::VtValue> settings;  // only those not at the delegate's default
 
     // The same scene for two viewports. Color By's state changes in place (a new range, say),
     // so only whether there is one counts.
     bool sameScene(const SceneOptions& other) const {
         return refineLevel == other.refineLevel && cullStyle == other.cullStyle &&
                sceneMaterials == other.sceneMaterials && sceneLights == other.sceneLights &&
-               static_cast<bool>(colorBy) == static_cast<bool>(other.colorBy);
+               static_cast<bool>(colorBy) == static_cast<bool>(other.colorBy) && settings == other.settings;
     }
 };
 
@@ -256,17 +261,6 @@ public:
     // The frame passes drawing from it now.
     int viewers() const { return static_cast<int>(m_passes.size()); }
 
-    // The delegate's settings, from another one of the same renderer: a viewport that leaves a
-    // shared render index keeps them.
-    void copySettingsFrom(const SharedScene& other) {
-        PXR_NS::HdRenderDelegate* from = other.delegate();
-        PXR_NS::HdRenderDelegate* to = delegate();
-        if (!from || !to || other.m_rendererId != m_rendererId) return;
-        for (const PXR_NS::HdRenderSettingDescriptor& setting : to->GetRenderSettingDescriptors()) {
-            to->SetRenderSetting(setting.key, from->GetRenderSetting(setting.key));
-        }
-    }
-
     // The stage's scene indices as UsdImagingGLEngine chains them (26.08, engine.cpp), not
     // HVT's CreateUSDSceneIndex, which has no display style and shows unloaded prims as
     // boxes: UsdImaging's chain with scene lights prunable after the stage, then the display
@@ -340,6 +334,7 @@ public:
             m_sceneLights = options.sceneLights;
         }
         if (m_colorByFilter->state() != options.colorBy) m_colorByFilter->setState(options.colorBy);
+        applySettings(options.settings);
         const PXR_NS::HdRenderDelegate* d = delegate();
         const bool visible = d ? d->GetRenderSetting(PXR_NS::HdRenderSettingsTokens->domeLightCameraVisibility)
                                      .GetWithDefault<bool>(true)
@@ -349,6 +344,28 @@ public:
             m_domeCameraVisible = visible;
         }
         m_options = options;
+    }
+
+    // The settings a viewport set on the delegate, and those it no longer sets back to their
+    // defaults. Only those that changed: a setting restarts a progressive render.
+    void applySettings(const std::map<PXR_NS::TfToken, PXR_NS::VtValue>& settings) {
+        PXR_NS::HdRenderDelegate* d = delegate();
+        if (!d || settings == m_appliedSettings) return;
+        for (const auto& [key, value] : m_appliedSettings) {
+            if (!settings.contains(key)) d->SetRenderSetting(key, settingDefault(key));
+        }
+        for (const auto& [key, value] : settings) {
+            if (d->GetRenderSetting(key) != value) d->SetRenderSetting(key, value);
+        }
+        m_appliedSettings = settings;
+    }
+    PXR_NS::VtValue settingDefault(const PXR_NS::TfToken& key) const {
+        if (const PXR_NS::HdRenderDelegate* d = delegate()) {
+            for (const PXR_NS::HdRenderSettingDescriptor& setting : d->GetRenderSettingDescriptors()) {
+                if (setting.key == key) return setting.defaultValue;
+            }
+        }
+        return PXR_NS::VtValue();
     }
 
     void setTime(PXR_NS::UsdTimeCode time) {
@@ -417,6 +434,7 @@ private:
     bool m_sceneLights = true;
     bool m_domeCameraVisible = true;
     PXR_NS::SdfPathVector m_selected;
+    std::map<PXR_NS::TfToken, PXR_NS::VtValue> m_appliedSettings;  // by applySettings()
 
     int m_passesMade = 0;
     PXR_NS::SdfPathVector m_passes;  // the uids of the passes drawing from it now
@@ -462,12 +480,24 @@ public:
         return false;
     }
 
+    // This viewport's: kept here and set on the delegate when it draws (SceneOptions), so a
+    // viewport sharing the render index doesn't get them, and leaves it at its next frame.
     PXR_NS::VtValue rendererSetting(const PXR_NS::TfToken& key) const override {
-        PXR_NS::HdRenderDelegate* d = delegate();
-        return d ? d->GetRenderSetting(key) : PXR_NS::VtValue();
+        if (const auto found = m_settings.find(key); found != m_settings.end()) return found->second;
+        if (m_scene) return m_scene->settingDefault(key);
+        return PXR_NS::VtValue();
     }
     void setRendererSetting(const PXR_NS::TfToken& key, const PXR_NS::VtValue& value) override {
-        if (PXR_NS::HdRenderDelegate* d = delegate()) d->SetRenderSetting(key, value);
+        if (!m_scene) return;
+        if (value == m_scene->settingDefault(key)) {
+            m_settings.erase(key);
+        } else {
+            m_settings[key] = value;
+        }
+        // Its own render index (or none drawn yet): at once, as UsdImagingGLEngine did.
+        if (m_scene.use_count() == 1 && !m_scene->hasScene()) {
+            if (PXR_NS::HdRenderDelegate* d = delegate()) d->SetRenderSetting(key, value);
+        }
     }
     PXR_NS::HdCommandDescriptors rendererCommands() const override {
         PXR_NS::HdRenderDelegate* d = delegate();
@@ -610,12 +640,11 @@ private:
         m_passUid = PXR_NS::SdfPath();
     }
 
-    // A render index of its own, with the same renderer and its settings, in place of a shared
-    // one (null if the delegate can't be made).
+    // A render index of its own, with the same renderer, in place of a shared one (null if the
+    // delegate can't be made).
     void leaveScene() {
-        std::shared_ptr<SharedScene> own = SharedScene::make(m_gpu, m_scene->rendererId());
-        if (own) own->copySettingsFrom(*m_scene);
-        m_scene = std::move(own);
+        // Its settings follow at its next frame (SharedScene::applyOptions()).
+        m_scene = SharedScene::make(m_gpu, m_scene->rendererId());
     }
 
     // A render index with `pluginId`'s delegate; the scene and the pass follow at the next
@@ -623,6 +652,7 @@ private:
     bool makeRenderer(const PXR_NS::TfToken& pluginId) {
         releasePass();
         m_scene.reset();
+        m_settings.clear();  // another delegate starts from its defaults
         m_scene = SharedScene::make(m_gpu, pluginId);
         return m_scene != nullptr;
     }
@@ -634,6 +664,7 @@ private:
         options.sceneMaterials = params.enableSceneMaterials;
         options.sceneLights = params.enableSceneLights;
         options.colorBy = m_colorBy;
+        options.settings = m_settings;
         return options;
     }
 
@@ -945,6 +976,7 @@ private:
     PXR_NS::SdfPath m_passUid;             // m_framePass's in it
     hvt::FramePassPtr m_framePass;
     std::shared_ptr<const PrimvarColorSceneIndex::State> m_colorBy;
+    std::map<PXR_NS::TfToken, PXR_NS::VtValue> m_settings;  // set on the delegate, not at their defaults
     Effects m_effects;
     PXR_NS::SdfPath m_aoTask;    // in m_framePass; empty without one
     PXR_NS::SdfPath m_fxaaTask;
