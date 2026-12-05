@@ -130,6 +130,21 @@ def cache_value(build_dir, name):
     return None
 
 
+def multi_config_generator(generator):
+    """Whether CMake `generator` puts each configuration in a folder of its own
+    (Visual Studio, Xcode, Ninja Multi-Config)."""
+    return bool(generator) and (generator.startswith("Visual Studio") or generator == "Xcode"
+                                or "Multi-Config" in generator)
+
+
+def multi_config_build(build_dir):
+    """Whether `build_dir` was configured with a multi-config generator, so its programs are
+    under a folder named after the configuration. From the generator, not from
+    CMAKE_CONFIGURATION_TYPES: a subproject may put that in the cache of a single-config build
+    (HVT does)."""
+    return multi_config_generator(cache_value(build_dir, "CMAKE_GENERATOR"))
+
+
 def cache_on(build_dir, name):
     """Whether a boolean in the CMake cache is on."""
     return (cache_value(build_dir, name) or "") in ("ON", "1", "YES", "TRUE")
