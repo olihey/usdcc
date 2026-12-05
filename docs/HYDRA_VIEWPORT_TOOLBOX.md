@@ -13,8 +13,9 @@ Storm's frames through HVT matched the engine's byte for byte in every shading m
 option and view transform, and a grid of clicks picked the same prims, instances included
 (§6 "Step 3: drawing", "Steps 4 to 6"). **Phase 2, ambient occlusion and FXAA as display
 options, is built and checked on Windows, Linux and macOS** (2026-12-04, §6 "Phase 2").
-**Phase 3, HVT's outline behind a setting, is built and checked on Windows and Linux** (2026-12-04
-and 05, §6 "Phase 3"): a native instance's outline is whole. The rest is research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
+**Phase 3, HVT's outline behind a setting, is built and checked on Windows, Linux and macOS**
+(2026-12-04 and 05, §6 "Phase 3"): a native instance's outline is whole. On macOS it needed a
+fix to HVT, which `cmake/hvt` carries. The rest is research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
 2026-12-03): where it isn't backed by the spike, a claim comes from HVT's sources and docs.
 
 Autodesk's [Hydra Viewport Toolbox](https://github.com/Autodesk/hydra-viewport-toolbox)
@@ -664,8 +665,8 @@ section, and `effects_check.py` says so and doesn't count it as a failure.
 
 ### Phase 3: the outline
 
-Built and checked on 2026-12-04 on Windows and on 2026-12-05 on Linux (WSL). macOS is still
-to do.
+Built and checked on 2026-12-04 on Windows and on 2026-12-05 on Linux (WSL) and macOS. macOS
+needed a fix to HVT ("The outline a frame late on macOS" below).
 
 - **A setting, off by default:** `Viewport/hvtOutline`, "Outline drawn by HVT (preview)" in
   Settings > Viewport > Selection, with a per-viewport override and the session key
@@ -715,18 +716,38 @@ Solid frame's tint, the overlay's line or the frame alone); every part of the ov
 is near one of HVT's; and InstA, behind InstB, is outlined whole. `run.py --only-outline` runs
 this part alone.
 
-| Check | Windows, 2026-12-04 | Linux (WSL), 2026-12-05 |
-|---|---|---|
-| Nothing selected: the setting changes nothing | identical | identical |
-| InstA (native instance behind another): no other prim outlined | 1,579 px, 0 away | 1,271 px, 0 away |
-| InstA: outlined whole, InstB in front | 1,641 px alone, all drawn with InstB in front | 1,321 px alone, all drawn |
-| Scatter (point instancer), Box, Box and Subdiv, /World: no other prim outlined | 0 px away each | 0 px away each |
-| The same: every prim the overlay outlines, HVT does too | 0 px away each | 0 px away each |
+| Check | Windows, 2026-12-04 | Linux (WSL), 2026-12-05 | macOS, 2026-12-05 |
+|---|---|---|---|
+| Nothing selected: the setting changes nothing | identical | identical | identical |
+| InstA (native instance behind another): no other prim outlined | 1,579 px, 0 away | 1,271 px, 0 away | 2,898 px, 0 away |
+| InstA: outlined whole, InstB in front | 1,641 px alone, all drawn with InstB in front | 1,321 px alone, all drawn | 2,981 px alone, all drawn |
+| Scatter (point instancer), Box, Box and Subdiv, /World: no other prim outlined | 0 px away each | 0 px away each | 0 px away each, but /World 316 of 46,451 (the limit is 1 in 50) |
+| The same: every prim the overlay outlines, HVT does too | 0 px away each | 0 px away each | 0 px away each |
 
 On both, `usdcc_tests` and `usdcc_ui_tests` pass (on Linux under Xvfb), with no compiler
 warnings. Linux is master after #233's merge, built in WSL with the GPU through Mesa's d3d12
 driver; the frames were checked with `outline_check.py` on Windows, as the WSL Python has no
-NumPy.
+NumPy. macOS is master after #235, on Apple silicon (Storm on Metal composited into OpenGL),
+with `cmake/hvt`'s fix; its frames are larger, so its counts are.
+
+**The outline a frame late on macOS.** Without the fix, macOS passed 4 of the 11 checks: the
+first frame after a selection changed showed the previous selection's outline, the next one
+the right one. On Metal Storm converges in that one frame, so the viewport draws no other,
+and the old outline stayed until something else redrew it, whether the selection came from
+the hierarchy or a click in the viewport. Windows and Linux showed no lag (checked on
+2026-12-05: their first frame was already right). The cause is in HVT's `OutlineMaskTask`:
+its compute shader writes the mask texture, but binds it without `HgiTextureBindDesc::
+writable`. HgiMetal then declares the texture read-only to Metal (`useResource:usage:`
+without `MTLResourceUsageWrite`), so Metal doesn't order the overlay task's read after the
+write, and the overlay drew the mask still there from the frame before. GL ignores the flag.
+How it was found: the outline tasks' inputs, enable flags and params were all right and on
+time in that first frame (logged per frame); a visibility change showed in the first frame,
+so the frame as a whole wasn't late; selecting InstA, then nothing, then Scatter drew InstA's
+outline on Scatter's first frame, so the old mask stayed in its texture; and waiting for the
+mask's compute before the overlay removed the lag. Setting `writable` does the same without
+the wait: the lag is gone and the 11 checks pass. `cmake/hvt` compiles HVT's
+`outlineMaskTask.cpp` from a copy with that one line added ("How it is built"); to go to
+Autodesk, so the copy can go.
 
 ### How it is built
 
@@ -760,6 +781,12 @@ In usdcc's build since 2026-12-03 (phase 1, step 1). The viewport could use it f
   a second, and `usdcc_usd_ui` failed to link (`LNK2001: unresolved external symbol __`).
   Elsewhere they stay on. With GCC, HVT's files get `-Wno-deprecated`, for the one
   OpenUSD header (`tf/hashset.h`) that includes libstdc++'s deprecated `<ext/hash_set>`.
+- **Our fixes to HVT**, until Autodesk's code has them, without touching the submodule:
+  `usdcc_patch_hvt_source()` in `cmake/hvt` has an HVT target compile one of its files from
+  a copy in the build folder, with one piece of text replaced. A replacement that no longer
+  finds its text exactly once stops the configure, so a newer HVT shows whether the fix is
+  in it. One so far: `OutlineMaskTask` marks its output texture writable (§6 "Phase 3", "The
+  outline a frame late on macOS").
 - **Linked privately into `usdcc_usd_ui`**, where the viewport is: plugins built against
   the SDK see none of it.
 - **Shaders:** HVT reads them from a resource folder, by default beside the running
@@ -784,7 +811,7 @@ In usdcc's build since 2026-12-03 (phase 1, step 1). The viewport could use it f
 | **0. Spike** | Aimed at route B (2026-12-03): `tools/hvt_spike`, a program that draws a stage through HVT frame passes into a framebuffer made as the viewport's is, and checks colour, depth, picking, Embree with Storm layered over it, SSAO, FXAA and the outline | The spike passes on all three platforms. **Done (2026-12-03):** macOS 30 of 30, Windows and Linux 28 of 30, the two failures Embree's (#223) |
 | **1. The engine replaced** | Route B in the viewport: HVT in the build, a class of ours over it, then drawing, colour, picking and renderers, in the order of "Route B: the engine's calls in HVT" above | The viewport's tests pass with HVT and frames match the engine's; then the engine goes from the viewport. **Done (2026-12-04)** on Windows, Linux and macOS |
 | **2. Ambient occlusion and FXAA** | Two display options, with defaults in Settings > Viewport, per-viewport overrides and session keys, as [VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §4 adds options. Before the outline: they add, where it replaces (§9) | A frame with and without each, compared in a test. **Built and checked on Windows, Linux and macOS (2026-12-04)** (§6 "Phase 2") |
-| **3. Outline** | `OutlineManager` in place of `SelectionOverlay`, behind a setting until it matches | [VIEWPORT_SELECTION.md](VIEWPORT_SELECTION.md) §8's tests pass with it; an instance's outline is whole. **Built and checked on Windows (2026-12-04) and Linux (2026-12-05)**, behind `Viewport/hvtOutline` (§6 "Phase 3"); macOS to do, and the setting stays off until the look matches |
+| **3. Outline** | `OutlineManager` in place of `SelectionOverlay`, behind a setting until it matches | [VIEWPORT_SELECTION.md](VIEWPORT_SELECTION.md) §8's tests pass with it; an instance's outline is whole. **Built and checked on Windows (2026-12-04), Linux and macOS (2026-12-05)**, behind `Viewport/hvtOutline` (§6 "Phase 3"; macOS with a fix to HVT in `cmake/hvt`); the setting stays off until the look matches |
 | **4. Lead and hover** | A lead colour for the last selected prim; hover reopens decision 6 of VIEWPORT_SELECTION.md | Decided first |
 | **5. Viewports share a population** (later) | Viewports of one stage on the same renderer draw from one render index, each through its own frame pass (§6 "Phase 5") | Opening a second viewport loads nothing again; each viewport still has its own camera, display options and picks; a viewport on another renderer has its own index |
 
