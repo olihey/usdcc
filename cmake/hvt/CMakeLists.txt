@@ -118,7 +118,8 @@ endfunction()
 # writes the mask texture, but binds it without `writable`. HgiMetal then declares the texture
 # read-only to Metal (useResource:usage: without MTLResourceUsageWrite), so Metal doesn't order
 # the overlay task's read after the write: the overlay draws the mask of the frame before, the
-# previous selection's outline. GL ignores the flag.
+# previous selection's outline. GL ignores the flag. Reported upstream as
+# https://github.com/Autodesk/hydra-viewport-toolbox/issues/251: remove once HVT has the fix.
 usdcc_patch_hvt_source(hvt_tasks "tasks/outline/outlineMaskTask.cpp"
     "        outputTextureDesc.resourceType = HgiBindResourceTypeStorageImage;\n"
     "        outputTextureDesc.resourceType = HgiBindResourceTypeStorageImage;\n        outputTextureDesc.writable     = true;\n")

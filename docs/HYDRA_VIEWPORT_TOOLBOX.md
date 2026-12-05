@@ -750,8 +750,10 @@ so the frame as a whole wasn't late; selecting InstA, then nothing, then Scatter
 outline on Scatter's first frame, so the old mask stayed in its texture; and waiting for the
 mask's compute before the overlay removed the lag. Setting `writable` does the same without
 the wait: the lag is gone and the 11 checks pass. `cmake/hvt` compiles HVT's
-`outlineMaskTask.cpp` from a copy with that one line added ("How it is built"); to go to
-Autodesk, so the copy can go.
+`outlineMaskTask.cpp` from a copy with that one line added ("How it is built"). Reported to
+Autodesk on 2026-12-05 as
+[hydra-viewport-toolbox#251](https://github.com/Autodesk/hydra-viewport-toolbox/issues/251);
+the copy goes once HVT has the fix.
 
 ### Phase 4: lead and hover
 
@@ -826,7 +828,8 @@ In usdcc's build since 2026-12-03 (phase 1, step 1). The viewport could use it f
   a copy in the build folder, with one piece of text replaced. A replacement that no longer
   finds its text exactly once stops the configure, so a newer HVT shows whether the fix is
   in it. One so far: `OutlineMaskTask` marks its output texture writable (§6 "Phase 3", "The
-  outline a frame late on macOS").
+  outline a frame late on macOS"; upstream as
+  [hydra-viewport-toolbox#251](https://github.com/Autodesk/hydra-viewport-toolbox/issues/251)).
 - **Linked privately into `usdcc_usd_ui`**, where the viewport is: plugins built against
   the SDK see none of it.
 - **Shaders:** HVT reads them from a resource folder, by default beside the running
