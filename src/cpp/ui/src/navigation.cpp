@@ -411,16 +411,20 @@ bool NavigationInput::takeContextMenu(QEvent* event) const {
 }
 
 NavigationStep NavigationInput::wheel(const QWheelEvent* event) {
-    return wheel(event->angleDelta(), event->pixelDelta(), event->phase(), event->modifiers(), event->position());
+    return wheel(event->angleDelta(), event->pixelDelta(), event->phase(), event->modifiers(), event->position(),
+                 event->source());
 }
 
 NavigationStep NavigationInput::wheel(QPoint angleDelta, QPoint pixelDelta, Qt::ScrollPhase phase,
-                                      Qt::KeyboardModifiers modifiers, const QPointF& position) {
+                                      Qt::KeyboardModifiers modifiers, const QPointF& position,
+                                      Qt::MouseEventSource source) {
     NavigationStep step;
     const NavigationOptions options = navigationOptions(*m_settings);
     const double direction = options.zoomSpeed * (options.invertZoom ? -1.0 : 1.0);
-    // A wheel turns in notches and says nothing else; a trackpad scrolls in pixels, in phases.
-    const bool trackpad = phase != Qt::NoScrollPhase || !pixelDelta.isNull();
+    // A wheel turns in notches; a trackpad scrolls in phases, or with precise deltas, which
+    // Qt on macOS marks as synthesized by the system. Not by a pixel delta: Qt on macOS
+    // gives a wheel's notch one too (its line delta times 20), as Wayland does.
+    const bool trackpad = phase != Qt::NoScrollPhase || source == Qt::MouseEventSynthesizedBySystem;
     step.anchor = position;
 
     if (trackpad && options.trackpadNavigates) {

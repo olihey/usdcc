@@ -298,6 +298,13 @@ USDCC_TEST(navigation_input_steps) {
     CHECK(step.action == NavigationAction::Pan && step.delta == QPointF(12, 20), "it pans a 2D editor");
     CHECK(view.wheel(QPoint(0, 120), QPoint(), Qt::NoScrollPhase, Qt::NoModifier, QPointF()).action == NavigationAction::Zoom,
           "a wheel still zooms");
+    // As Qt on macOS sends a wheel's notch: a pixel delta too, but no phase and not precise.
+    step = view.wheel(QPoint(0, 120), QPoint(0, 20), Qt::NoScrollPhase, Qt::NoModifier, QPointF());
+    CHECK(step.action == NavigationAction::Zoom && isNear(step.zoom, 1.0), "a Mac's wheel, with its pixel delta, zooms");
+    // A precise scroll without phases (macOS's hasPreciseScrollingDeltas): a trackpad's.
+    step = view.wheel(QPoint(0, 40), QPoint(0, 20), Qt::NoScrollPhase, Qt::NoModifier, QPointF(),
+                      Qt::MouseEventSynthesizedBySystem);
+    CHECK(step.action == NavigationAction::Orbit && step.delta == QPointF(0, 20), "a precise scroll orbits");
 
     // A pinch.
     step = view.pinch(1.0 / 0.9 - 1.0, QPointF(3, 4));

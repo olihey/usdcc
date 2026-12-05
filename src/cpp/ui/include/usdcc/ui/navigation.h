@@ -168,10 +168,12 @@ public:
     bool takeContextMenu(QEvent* event) const;
 
     // A wheel event: a zoom step, or with Settings > Navigation > Trackpad a trackpad's
-    // scroll as an orbit, pan or zoom. None for an event that says nothing.
+    // scroll as an orbit, pan or zoom. None for an event that says nothing. A trackpad
+    // scrolls in phases, or (macOS) with precise deltas, which Qt marks as synthesized by
+    // the system; a pixel delta alone says nothing, as macOS gives one for a wheel too.
     NavigationStep wheel(const QWheelEvent* event);
     NavigationStep wheel(QPoint angleDelta, QPoint pixelDelta, Qt::ScrollPhase phase, Qt::KeyboardModifiers modifiers,
-                         const QPointF& position);
+                         const QPointF& position, Qt::MouseEventSource source = Qt::MouseEventNotSynthesized);
     // A pinch as a zoom step about the cursor; None for any other gesture.
     NavigationStep gesture(const QNativeGestureEvent* event);
     NavigationStep pinch(double value, const QPointF& position);
