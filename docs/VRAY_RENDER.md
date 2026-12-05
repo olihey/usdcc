@@ -120,6 +120,8 @@ OpenUSD, as V-Ray for Houdini ships it for Houdini's.
 - `PYTHONHOME`, `PYTHONPATH`, `PXR_PLUGINPATH_NAME`, `VRAY_PATH` and the like are removed.
 - `PATH` is the App SDK's `bin`, the Python DLL's folder (in a deploy that is `bin`, next to
   `usdcc.exe`) and the Windows folders.
+- `VRAY_SDK` is the App SDK folder, unless it is already set. On macOS V-Ray's `vray.so`
+  finds `libVRaySDKLibrary.dylib` only through it (or `DYLD_LIBRARY_PATH`).
 - Checked: with usdcc's OpenUSD folders on `PATH` after V-Ray's, V-Ray still loads its own
   and renders.
 
