@@ -25,6 +25,7 @@
 #include <QCheckBox>
 #include <QEvent>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QItemSelectionModel>
 #include <QLabel>
 #include <QMenu>
@@ -52,13 +53,80 @@ constexpr auto kAskBeforeMovingKey = "Outliner/askBeforeMovingAcrossLayers";
 // shown rows and lays out again those below it, so opening the 21k ancestors of 100k selected
 // prims one at a time was quadratic (#214). With a layout pending, expand() only notes the
 // row, and that one layout opens them all.
+//
+// It also scrolls sideways once a deep row's name no longer fits: the name column is as wide
+// as the widest row Qt measures (those shown and up to a thousand around them, see
+// QHeaderView::resizeContentsPrecision), and never narrower than the view. The eye stays at
+// the view's right edge (OutlinerItemDelegate::checkRect).
 class OutlinerTree : public QTreeView {
 public:
-    using QTreeView::QTreeView;
+    explicit OutlinerTree(QWidget* parent) : QTreeView(parent) {
+        setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+        header()->setStretchLastSection(false);
+        header()->setSectionResizeMode(QHeaderView::Fixed);  // fitted here
+        // Scrolling down shows other rows, perhaps deeper ones.
+        connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this]() { scheduleFit(); });
+    }
+
     void expandRows(const std::vector<QModelIndex>& indexes) {
         if (indexes.size() > 1) scheduleDelayedItemsLayout();
         for (const QModelIndex& index : indexes) expand(index);
     }
+
+    // Qt's puts a column wider than the view at its left edge, so a click on a deep row
+    // would throw the view back to the roots. This keeps the sideways position while the
+    // row's start (its arrow) and name show, and otherwise brings the row's start to the
+    // left edge.
+    void scrollTo(const QModelIndex& index, ScrollHint hint = EnsureVisible) override {
+        QScrollBar* bar = horizontalScrollBar();
+        const int x = bar->value();
+        QTreeView::scrollTo(index, hint);
+        if (!index.isValid()) return;
+        // Expand to Selection asks right after opening the rows, before the column has grown.
+        fit();
+        if (header()->sectionSize(0) <= viewport()->width()) return;
+        bar->setValue(x);
+        const QRect rect = visualRect(index);  // after the indentation
+        const int start = rect.left() - indentation();
+        const int width = sizeHintForIndex(index).width();
+        if (start < 0 || rect.left() + width > viewport()->width()) bar->setValue(x + start);
+    }
+
+protected:
+    void updateGeometries() override {
+        QTreeView::updateGeometries();  // rows shown, opened, closed, the view resized...
+        scheduleFit();
+    }
+
+    void dataChanged(const QModelIndex& topLeft, const QModelIndex& bottomRight, const QList<int>& roles) override {
+        QTreeView::dataChanged(topLeft, bottomRight, roles);
+        if (roles.isEmpty() || roles.contains(Qt::DisplayRole)) scheduleFit();  // a rename
+    }
+
+    void scrollContentsBy(int dx, int dy) override {
+        QTreeView::scrollContentsBy(dx, dy);
+        // Qt moves what's drawn and paints the strip uncovered, but the eyes stay put.
+        if (dx != 0) viewport()->update();
+    }
+
+private:
+    void scheduleFit() {
+        if (m_fitPending) return;
+        m_fitPending = true;
+        QTimer::singleShot(0, this, [this]() {
+            if (m_fitPending) fit();
+        });
+    }
+
+    void fit() {
+        m_fitPending = false;
+        const int width = std::max(viewport()->width(), sizeHintForColumn(0));
+        if (header()->sectionSize(0) == width) return;
+        header()->resizeSection(0, width);
+        QTreeView::updateGeometries();  // the scroll bar's new range, now
+    }
+
+    bool m_fitPending = false;
 };
 }  // namespace
 

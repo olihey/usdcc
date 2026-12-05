@@ -13,7 +13,9 @@ namespace usdcc::usd {
 // as an eye (struck through when inactive) at the row's right edge rather than
 // Qt's checkbox before the icon, so the icons line up down the tree. A click on
 // the eye (or Space) toggles it; elsewhere in the row clicks select and rename
-// as usual, and the name is cut short before it reaches the eye.
+// as usual, and the name is cut short before it reaches the eye. A row wider
+// than its view (the Outliner scrolls sideways for deep ones) keeps the eye at
+// the view's right edge.
 //
 // Also paints the model's BackgroundRole (the selection-ancestor tint)
 // itself: with the stylesheet's QTreeView::item rule (padding, rounded
@@ -26,6 +28,7 @@ public:
     using QStyledItemDelegate::QStyledItemDelegate;
 
     void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override;
+    QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override;
     void updateEditorGeometry(QWidget* editor, const QStyleOptionViewItem& option,
                               const QModelIndex& index) const override;
 
