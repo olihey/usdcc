@@ -42,7 +42,12 @@ class USDCC_USD_UI_API ValidationViewPanel : public usdcc::ui::ViewPanel {
 
 public:
     using usdcc::ui::ViewPanel::show;
-    enum class GroupBy { Rule, Prim, Severity, Layer };
+    enum class GroupBy {
+        Rule,
+        Prim,
+        Severity,
+        Layer
+    };
 
     // `undo` may be null: then nothing can be ignored.
     explicit ValidationViewPanel(StageManager* stageManager, StageRefPtr stage, std::shared_ptr<UndoManager> undo = nullptr,
@@ -104,7 +109,12 @@ protected:
     void onStageChanged(const StageRefPtr& stage) override;
 
 private:
-    enum class End { Finished, Cancelled, StageChanged, RulesChanged };
+    enum class End {
+        Finished,
+        Cancelled,
+        StageChanged,
+        RulesChanged
+    };
     void onRulesChanged();
     void showProblems();
     void refreshProfiles();

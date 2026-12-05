@@ -70,7 +70,7 @@ StageRefPtr StageManager::adoptStage(const PXR_NS::UsdStageRefPtr& usdStage) {
 StageRefPtr StageManager::createStage() {
     // "tmp.usda": the name USD gives one. In the default environment, as a stage that's opened.
     return registerStage(PXR_NS::UsdStage::CreateInMemory("tmp.usda", stageResolverContext(std::string())));
- }
+}
 
 StageRefPtr StageManager::createStageFile(const std::string& path, std::string* error) {
     const auto fail = [&](const std::string& why) -> StageRefPtr {

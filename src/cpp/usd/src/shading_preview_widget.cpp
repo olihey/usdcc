@@ -181,8 +181,7 @@ ShadingPreviewWidget::ShadingPreviewWidget(QWidget* parent) : QWidget(parent) {
     bar->addStretch(1);
 
     // Everything else: what's shown, the shape, the light and Reset View.
-    auto* more = new usdcc::ui::PanelMenuButton(tr("Preview options: what's shown, the shape, the light"),
-                                                [this](QMenu* menu) { populateOptionsMenu(menu); }, toolbar);
+    auto* more = new usdcc::ui::PanelMenuButton(tr("Preview options: what's shown, the shape, the light"), [this](QMenu* menu) { populateOptionsMenu(menu); }, toolbar);
     more->setObjectName(QStringLiteral("previewMore"));
     more->setIcon(usdcc::ui::theme::icon(QStringLiteral(":/usdcc/theme/more.png")));
     m_more = more;
@@ -567,7 +566,8 @@ void ShadingPreviewWidget::populateOptionsMenu(QMenu* menu) {
         uvSets->setToolTip(tr("The material reads these, which the shape doesn't have: it shows them with its own"));
         uvSets->setEnabled(false);
     }
-    const QString light = m_sceneLights && m_hasLights ? tr("Scene lights") : m_hdriName.isEmpty() ? tr("None") : m_hdriName;
+    const QString light = m_sceneLights && m_hasLights ? tr("Scene lights") : m_hdriName.isEmpty() ? tr("None")
+                                                                                                   : m_hdriName;
     QMenu* lights = menu->addMenu(tr("Light: %1").arg(light));
     lights->setObjectName(QStringLiteral("previewLightMenu"));
     populateLightMenu(lights);

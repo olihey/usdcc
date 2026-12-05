@@ -36,12 +36,10 @@ void wrapContext() {
     const bp::scope scope(bp::object(bp::handle<>(bp::borrowed(module.ptr()))));
     bp::class_<Context>("Context", bp::no_init)
         .add_property("environment", +[](const Context& self) { return self.environment(); })
-        .def(
-            "names", +[](const Context& self, const std::string& scheme) {
+        .def("names", +[](const Context& self, const std::string& scheme) {
                 bp::list names;
                 for (const std::string& name : self.names(scheme)) names.append(name);
-                return names;
-            })
+                return names; })
         .def("__repr__", +[](const Context& self) { return "<usdcc.assets.Context '" + self.environment() + "'>"; })
         .def("__hash__", +[](const Context& self) { return hash_value(self); })
         .def("__eq__", +[](const Context& self, const Context& other) { return self == other; })

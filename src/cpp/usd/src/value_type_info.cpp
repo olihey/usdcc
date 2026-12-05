@@ -501,7 +501,7 @@ VtValue sampleValue(const SdfValueTypeName& typeName) {
             std::vector<double> n;
             switch (info.shape) {
                 case ValueShape::Scalar:
-                    n = {info.isInteger() ? 7.0 * k
+                    n = {info.isInteger()                          ? 7.0 * k
                          : info.scalarKind == ScalarKind::TimeCode ? 24.0 * k
                          : info.scalarKind == ScalarKind::Duration ? 1.5 * k
                                                                    : 0.42 * k};

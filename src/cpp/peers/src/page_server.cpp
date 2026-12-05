@@ -112,11 +112,12 @@ void respond(QTcpSocket* socket, int status, const QByteArray& reason, const QBy
     // The page holds nothing secret (the secret is in the link's #, which no request
     // carries), but it shouldn't be kept, framed by another site, or sniffed as
     // something else.
-    out += "Cache-Control: no-store\r\n"
-           "X-Content-Type-Options: nosniff\r\n"
-           "X-Frame-Options: DENY\r\n"
-           "Referrer-Policy: no-referrer\r\n"
-           "Connection: close\r\n\r\n";
+    out +=
+        "Cache-Control: no-store\r\n"
+        "X-Content-Type-Options: nosniff\r\n"
+        "X-Frame-Options: DENY\r\n"
+        "Referrer-Policy: no-referrer\r\n"
+        "Connection: close\r\n\r\n";
     out += data;
     socket->write(out);
     socket->disconnectFromHost();

@@ -16,7 +16,11 @@ PXR_NAMESPACE_CLOSE_SCOPE
 
 namespace usdcc::usd::validation {
 
-enum class Severity { Error, Warning, Info };
+enum class Severity {
+    Error,
+    Warning,
+    Info
+};
 
 // Where a finding is, in plain data: it outlives the prims.
 struct Site {

@@ -30,7 +30,12 @@ QString iconName(const PXR_NS::UsdPrim& prim);
 
 // What a prim brings in, as a badge at the icon's lower left in the accent colour
 // (docs/PRIM_ICONS.md §4, §7): an instance (or a prim inside one), a payload, a reference.
-enum class Badge { None, Reference, Payload, Instance };
+enum class Badge {
+    None,
+    Reference,
+    Payload,
+    Instance
+};
 // The one a prim gets: an instance's first, then a payload's, then a reference's.
 Badge badgeFor(const PXR_NS::UsdPrim& prim);
 // The icon itself; `inactive` fades it, as the Outliner does a deactivated

@@ -73,26 +73,32 @@ constexpr int kTaskRole = Qt::UserRole + 1;
 // A queue's job: its key in the queue's map.
 constexpr int kQueueJobRole = Qt::UserRole + 2;
 
-enum Column { NameColumn, StatusColumn, ProgressColumn, WorkerColumn, TimeColumn };
+enum Column {
+    NameColumn,
+    StatusColumn,
+    ProgressColumn,
+    WorkerColumn,
+    TimeColumn
+};
 
 QString jobStatus(const RenderJob& job) {
     switch (job.status) {
-    case RenderJob::Status::Queued: return QObject::tr("Queued");
-    case RenderJob::Status::Running: return QObject::tr("Rendering");
-    case RenderJob::Status::Done: return QObject::tr("Done");
-    case RenderJob::Status::Failed: return QObject::tr("Failed");
-    case RenderJob::Status::Cancelled: return QObject::tr("Cancelled");
+        case RenderJob::Status::Queued: return QObject::tr("Queued");
+        case RenderJob::Status::Running: return QObject::tr("Rendering");
+        case RenderJob::Status::Done: return QObject::tr("Done");
+        case RenderJob::Status::Failed: return QObject::tr("Failed");
+        case RenderJob::Status::Cancelled: return QObject::tr("Cancelled");
     }
     return {};
 }
 
 QString taskStatus(const JobTask& task) {
     switch (task.status) {
-    case JobTask::Status::Pending: return task.attempts > 0 ? QObject::tr("Waiting to try again") : QObject::tr("Waiting");
-    case JobTask::Status::Running: return QString::fromStdString(task.state.empty() ? "Rendering" : task.state);
-    case JobTask::Status::Done: return QObject::tr("Done");
-    case JobTask::Status::Failed: return QObject::tr("Failed");
-    case JobTask::Status::Cancelled: return QObject::tr("Cancelled");
+        case JobTask::Status::Pending: return task.attempts > 0 ? QObject::tr("Waiting to try again") : QObject::tr("Waiting");
+        case JobTask::Status::Running: return QString::fromStdString(task.state.empty() ? "Rendering" : task.state);
+        case JobTask::Status::Done: return QObject::tr("Done");
+        case JobTask::Status::Failed: return QObject::tr("Failed");
+        case JobTask::Status::Cancelled: return QObject::tr("Cancelled");
     }
     return {};
 }
@@ -279,8 +285,7 @@ QStringList viewerCommand(const QString& setting, const QString& file, const QSt
 // --- The panel
 
 RenderQueueSidePanel::RenderQueueSidePanel(RenderScheduler* scheduler, QWidget* parent, RenderQueueClient* queues)
-    : usdcc::ui::SidePanel(tr("Render Queue"), parent), m_scheduler(scheduler),
-      m_queues(queues ? queues : RenderQueueClient::instance()) {
+    : usdcc::ui::SidePanel(tr("Render Queue"), parent), m_scheduler(scheduler), m_queues(queues ? queues : RenderQueueClient::instance()) {
     setObjectName(QStringLiteral("RenderQueue"));
     auto* content = new QWidget(this);
     auto* layout = new QVBoxLayout(content);
@@ -539,8 +544,8 @@ void RenderQueueSidePanel::updateItems() {
             child->setText(StatusColumn, taskStatus(task));
             child->setToolTip(StatusColumn, QString::fromStdString(task.error));
             child->setText(ProgressColumn, task.status == JobTask::Status::Done      ? QStringLiteral("100%")
-                                     : task.status == JobTask::Status::Running ? percent(task.progress)
-                                                                               : QString());
+                                           : task.status == JobTask::Status::Running ? percent(task.progress)
+                                                                                     : QString());
             child->setText(WorkerColumn, QString::fromStdString(task.worker));
             if (task.status == JobTask::Status::Running) workers.insert(QString::fromStdString(task.worker));
         }

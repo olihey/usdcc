@@ -17,16 +17,13 @@
 // a new template of the enclosing namespace, leaving the constructor out of reach.
 PXR_NAMESPACE_OPEN_SCOPE
 
-class UsdccSdkCheckFileFormat : public SdfFileFormat
-{
+class UsdccSdkCheckFileFormat : public SdfFileFormat {
 public:
-    bool CanRead(const std::string& path) const override
-    {
+    bool CanRead(const std::string& path) const override {
         return TfStringEndsWith(path, ".usdccsdkcheck");
     }
 
-    bool Read(SdfLayer* layer, const std::string& resolvedPath, bool /*metadataOnly*/) const override
-    {
+    bool Read(SdfLayer* layer, const std::string& resolvedPath, bool /*metadataOnly*/) const override {
         std::ifstream in(resolvedPath);
         std::string name;
         std::getline(in, name);
@@ -45,14 +42,12 @@ protected:
     SDF_FILE_FORMAT_FACTORY_ACCESS;
 
     UsdccSdkCheckFileFormat()
-        : SdfFileFormat(TfToken("usdccsdkcheck"), TfToken("1.0"), TfToken("usd"), "usdccsdkcheck")
-    {
+        : SdfFileFormat(TfToken("usdccsdkcheck"), TfToken("1.0"), TfToken("usd"), "usdccsdkcheck") {
     }
     ~UsdccSdkCheckFileFormat() override = default;
 };
 
-TF_REGISTRY_FUNCTION(TfType)
-{
+TF_REGISTRY_FUNCTION(TfType) {
     SDF_DEFINE_FILE_FORMAT(UsdccSdkCheckFileFormat, SdfFileFormat);
 }
 

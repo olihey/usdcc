@@ -242,8 +242,7 @@ void MainWindow::addSidePanel(SidePanel* panel, Qt::DockWidgetArea area) {
                                      : area == Qt::RightDockWidgetArea ? ads::SideBarRight
                                      : area == Qt::TopDockWidgetArea   ? ads::SideBarTop
                                                                        : ads::SideBarBottom;
-    m_dockManager->addAutoHideDockWidget(bar, panel)->setSize(
-        (bar == ads::SideBarLeft || bar == ads::SideBarRight ? width() : height()) / 4);
+    m_dockManager->addAutoHideDockWidget(bar, panel)->setSize((bar == ads::SideBarLeft || bar == ads::SideBarRight ? width() : height()) / 4);
     const auto known = m_places.constFind(panel->objectName());
     if (m_layoutRestored && known != m_places.cend()) {
         panel->setPlace(known->toMap());
@@ -671,8 +670,7 @@ void MainWindow::syncFullScreenAction() {
                 placement.rcNormalPosition = {left, top, right, bottom};
                 SetWindowPlacement(hwnd, &placement);
             }
-            m_normalBeforeFullScreen = QRect();
-        }, Qt::QueuedConnection);
+            m_normalBeforeFullScreen = QRect(); }, Qt::QueuedConnection);
     }
 #endif
     if (!m_fullScreenAction) return;

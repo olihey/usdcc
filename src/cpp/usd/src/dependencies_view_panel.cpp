@@ -46,7 +46,14 @@ QColor missingColor() { return usdcc::ui::theme::color(usdcc::ui::theme::Token::
 constexpr int kIndexRole = Qt::UserRole;
 constexpr int kPrimRole = Qt::UserRole + 1;
 
-enum Column { File, Type, UsedBy, State, Path, ColumnCount };
+enum Column {
+    File,
+    Type,
+    UsedBy,
+    State,
+    Path,
+    ColumnCount
+};
 
 using usdcc::core::qs;
 
@@ -162,7 +169,7 @@ void DependenciesViewPanel::refresh() {
         const bool sublayerOnly = file.kinds == Dependency::Sublayer;
         const int users = int(sublayerOnly ? file.layers.size() : file.prims.size());
         item->setText(UsedBy, sublayerOnly ? count(users, tr("%1 layer"), tr("%1 layers"))
-                                            : count(users, tr("%1 prim"), tr("%1 prims")));
+                                           : count(users, tr("%1 prim"), tr("%1 prims")));
         QStringList state;
         if (file.missing) state << tr("missing");
         if (file.resolving) state << tr("resolving...");

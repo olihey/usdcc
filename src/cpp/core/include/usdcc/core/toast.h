@@ -12,7 +12,12 @@
 
 namespace usdcc::core {
 
-enum class ToastKind { Info, Success, Warning, Error };
+enum class ToastKind {
+    Info,
+    Success,
+    Warning,
+    Error
+};
 
 struct ToastRequest {
     // For a log record, unset means: from its level (Error/Fatal: Error,

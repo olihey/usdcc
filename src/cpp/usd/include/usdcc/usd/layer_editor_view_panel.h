@@ -53,7 +53,12 @@ class USDCC_USD_UI_API LayerEditorViewPanel : public usdcc::ui::ViewPanel {
     Q_OBJECT
 
 public:
-    enum Column { Name, Target, Mute, ColumnCount };
+    enum Column {
+        Name,
+        Target,
+        Mute,
+        ColumnCount
+    };
 
     explicit LayerEditorViewPanel(StageManager* stageManager, StageRefPtr stage,
                                   std::shared_ptr<UndoManager> undoManager,
@@ -72,7 +77,11 @@ public:
     // with a file dialog; an error is shown in a message box only then. With
     // "Edit the New Layer" (the + menu, saved) a new layer becomes the edit
     // target. Returns the new layer's identifier, empty if none was added.
-    enum class AddKind { InMemory, NewFile, Existing };
+    enum class AddKind {
+        InMemory,
+        NewFile,
+        Existing
+    };
     std::string addLayer(AddKind kind, const std::string& parent, const QString& file = QString());
 
     // Saving (§5): Save writes a file layer (an in-memory one goes to Save

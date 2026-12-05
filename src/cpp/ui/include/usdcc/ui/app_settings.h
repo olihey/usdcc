@@ -50,11 +50,11 @@ std::string shortcutText(const QKeySequence& sequence);
 // lives (not now; read the current value yourself). Returns the connection: a
 // hidden child QObject of `owner`; deleting it disconnects.
 QObject* onSettingChanged(QObject* owner, std::string key, std::function<void()> changed,
-                      core::Settings& settings = core::Settings::instance());
+                          core::Settings& settings = core::Settings::instance());
 // Calls `changed` with the key of every setting that changes, while `owner`
 // lives. Returns the connection, as onSettingChanged() does.
 QObject* onSettingsChanged(QObject* owner, std::function<void(const std::string& key)> changed,
-                       core::Settings& settings = core::Settings::instance());
+                           core::Settings& settings = core::Settings::instance());
 
 // Gives `action` Shortcut setting `key` now and again whenever it changes.
 void bindShortcut(QAction* action, std::string key, core::Settings& settings = core::Settings::instance());

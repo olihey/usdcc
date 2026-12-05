@@ -284,6 +284,6 @@ using HostSizeFunction = std::size_t (*)();
 // Which Host the plugin was built for, as the app asks before it calls usdcc_plugin_activate().
 // usdcc_add_plugin() puts this in a source file of its own for every plugin; a plugin built
 // some other way writes it once, in one of its source files.
-#define USDCC_PLUGIN_HOST_INFO()                                                                         \
-    USDCC_PLUGIN_EXPORT int usdcc_plugin_host_version() { return usdcc::plugin::kHostVersion; }          \
+#define USDCC_PLUGIN_HOST_INFO()                                                                \
+    USDCC_PLUGIN_EXPORT int usdcc_plugin_host_version() { return usdcc::plugin::kHostVersion; } \
     USDCC_PLUGIN_EXPORT std::size_t usdcc_plugin_host_size() { return sizeof(usdcc::plugin::Host); }

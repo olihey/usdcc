@@ -86,7 +86,13 @@ PrimvarEdit copyPrimvar(const PXR_NS::UsdPrim& from, const PXR_NS::UsdPrim& to, 
 // Its numbers are its values' components in order: x, y, z of a vector; the first value's, then
 // the next's for an element size above 1.
 struct PrimvarValueChange {
-    enum class Kind { Set, Add, Multiply, Clamp, Remap };
+    enum class Kind {
+        Set,
+        Add,
+        Multiply,
+        Clamp,
+        Remap
+    };
     Kind kind = Kind::Set;
     int component = -1;  // one number of each element; -1: all of them
     // Set: one number (every chosen number becomes it), or one for each of the element's numbers.

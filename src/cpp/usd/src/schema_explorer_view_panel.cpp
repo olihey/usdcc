@@ -63,8 +63,18 @@ constexpr int kRemovedRole = Qt::UserRole + 4;       // a schema its library's f
 QColor unregisteredColor() { return usdcc::ui::theme::color(usdcc::ui::theme::Token::Warning); }
 constexpr std::size_t kMaxPrimsListed = 20;
 
-enum Column { Name, Kind, ColumnCount };
-enum PropertyColumn { PropertyName, PropertyType, Fallback, DeclaredBy, PropertyColumnCount };
+enum Column {
+    Name,
+    Kind,
+    ColumnCount
+};
+enum PropertyColumn {
+    PropertyName,
+    PropertyType,
+    Fallback,
+    DeclaredBy,
+    PropertyColumnCount
+};
 
 using usdcc::core::qs;
 
@@ -620,7 +630,8 @@ void SchemaExplorerViewPanel::refreshRemoved() {
         const QString firstParagraph = qs(info->documentation).section(QStringLiteral("\n\n"), 0, 0).simplified();
         item->setText(Kind, removed ? tr("%1, removed").arg(kind) : kind);
         item->setData(Name, kRemovedRole, removed ? QVariant(true) : QVariant());
-        item->setToolTip(Name, removed ? removalText(removal->second) : firstParagraph.isEmpty() ? qs(info->name) : firstParagraph);
+        item->setToolTip(Name, removed ? removalText(removal->second) : firstParagraph.isEmpty() ? qs(info->name)
+                                                                                                 : firstParagraph);
         // Amber, as what the stage names that isn't registered: applyFilter() leaves it.
         item->setForeground(Name, removed ? QBrush(unregisteredColor()) : QBrush());
         item->setForeground(Kind, removed ? QBrush(unregisteredColor()) : QBrush());
@@ -675,10 +686,10 @@ void SchemaExplorerViewPanel::rebuildLibraryGroup() {
     m_libraryGroup->setToolTip(Name, tr("Libraries of codeless schemas usdcc can edit. Double-click one to edit it"));
     for (const SchemaLibraryLocation& library : libraries) {
         const QString state = !library.writable           ? tr("read-only")
-                              : !library.generated         ? tr("not generated")
-                              : library.changed            ? tr("changed")
-                              : library.waitingForRestart  ? tr("restart to load")
-                                                           : tr("loaded");
+                              : !library.generated        ? tr("not generated")
+                              : library.changed           ? tr("changed")
+                              : library.waitingForRestart ? tr("restart to load")
+                                                          : tr("loaded");
         auto* item = new QTreeWidgetItem(m_libraryGroup, {qs(library.name), state});
         item->setData(Name, kLibraryRole, qs(library.name));
         item->setToolTip(Name, qs(library.source()));
@@ -695,10 +706,10 @@ QString SchemaExplorerViewPanel::libraryHtml(const std::string& name) const {
     if (!library) return QStringLiteral("<p><i>%1</i></p>").arg(tr("It's gone."));
     QString html = QStringLiteral("<h3>%1</h3>").arg(escaped(name));
     const QString state = !library->writable           ? tr("Read-only: its folder can't be written.")
-                          : !library->generated         ? tr("Not generated yet: USD doesn't know its schemas.")
-                          : library->changed            ? tr("Changed since it was generated.")
-                          : library->waitingForRestart  ? tr("Generated: it loads at the next start.")
-                                                        : tr("Loaded.");
+                          : !library->generated        ? tr("Not generated yet: USD doesn't know its schemas.")
+                          : library->changed           ? tr("Changed since it was generated.")
+                          : library->waitingForRestart ? tr("Generated: it loads at the next start.")
+                                                       : tr("Loaded.");
     html += QStringLiteral("<p>%1 <a href=\"edit:%2\">%3</a>").arg(state, escaped(name), tr("Edit"));
     if (library->writable) html += QStringLiteral(" · <a href=\"delete:%1\">%2</a>").arg(escaped(name), tr("Delete"));
     html += QStringLiteral("</p>");
@@ -1073,7 +1084,7 @@ QString SchemaExplorerViewPanel::removalHtml(const SchemaInfo& info, SchemaRemov
         case SchemaRemoval::AtNextStart:
         case SchemaRemoval::LibraryDeleted:
             text = (removal == SchemaRemoval::AtNextStart ? tr("Removed from its library %1: it's gone at the next start.")
-                                                         : tr("Its library %1 was deleted: it's gone at the next start."))
+                                                          : tr("Its library %1 was deleted: it's gone at the next start."))
                        .arg(library) +
                    QLatin1Char(' ') + tr("USD can't unload a schema, so until then it is as it was when usdcc started.");
             if (schemaEditorHooks().restart) link = QStringLiteral("<a href=\"restart:\">%1</a>").arg(tr("Restart"));
@@ -1095,8 +1106,9 @@ QString SchemaExplorerViewPanel::stageUseHtml(const std::string& name) const {
 
 QString SchemaExplorerViewPanel::unregisteredHtml(const std::string& name) const {
     QString html = QStringLiteral("<h3>%1</h3>").arg(escaped(name));
-    html += QStringLiteral("<p>%1</p>").arg(tr("Not registered: USD knows no schema of this name. Its plugin may not be "
-                                               "loaded, or the name is misspelt."));
+    html += QStringLiteral("<p>%1</p>").arg(tr(
+        "Not registered: USD knows no schema of this name. Its plugin may not be "
+        "loaded, or the name is misspelt."));
     const auto composes = m_use.composesAs.find(name);
     if (composes != m_use.composesAs.end()) {
         // A type: what its prims are instead.
@@ -1108,8 +1120,9 @@ QString SchemaExplorerViewPanel::unregisteredHtml(const std::string& name) const
                                   "values are kept, as authored.")
                                    .arg(schemaLink(composes->second)));
     } else {
-        html += QStringLiteral("<p>%1</p>").arg(tr("Applied in the file, it adds nothing: no properties and no "
-                                                   "fallbacks. The Attribute Editor shows it as an amber pill."));
+        html += QStringLiteral("<p>%1</p>").arg(tr(
+            "Applied in the file, it adds nothing: no properties and no "
+            "fallbacks. The Attribute Editor shows it as an amber pill."));
     }
     QString rows = QStringLiteral("<tr><td><i>%1</i>&nbsp;&nbsp;</td><td>%2</td></tr>")
                        .arg(tr("On this stage"), stageUseHtml(name));
@@ -1277,7 +1290,7 @@ void SchemaExplorerViewPanel::showMenu(const QPoint& pos) {
         } else if (info->kind == SchemaInfo::Kind::SingleApplyAPI || info->kind == SchemaInfo::Kind::MultipleApplyAPI) {
             const std::size_t selected = selection().size();
             QAction* apply = menu.addAction(info->kind == SchemaInfo::Kind::MultipleApplyAPI ? tr("Apply to Selection...")
-                                                                                            : tr("Apply to Selection"),
+                                                                                             : tr("Apply to Selection"),
                                             this, [this, name]() {
                                                 // Queued: it may ask, and the menu should be gone first.
                                                 QMetaObject::invokeMethod(

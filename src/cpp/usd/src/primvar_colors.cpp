@@ -141,17 +141,18 @@ bool isWords(const SdfValueTypeName& type) {
 
 int dimension(const SdfValueTypeName& type) {
     const SdfTupleDimensions dims = type.GetDimensions();
-    return dims.size == 1 ? int(dims.d[0]) : dims.size == 0 ? 1 : 0;
+    return dims.size == 1 ? int(dims.d[0]) : dims.size == 0 ? 1
+                                                            : 0;
 }
 
 // By the C++ type, so every role of it counts: point3f, color3f and float3 are all GfVec3f.
 bool isNumbers(const SdfValueTypeName& type) {
     static const std::set<TfType> types = {
-        TfType::Find<float>(),   TfType::Find<double>(),   TfType::Find<GfHalf>(),  TfType::Find<int>(),
+        TfType::Find<float>(), TfType::Find<double>(), TfType::Find<GfHalf>(), TfType::Find<int>(),
         TfType::Find<unsigned int>(), TfType::Find<int64_t>(), TfType::Find<uint64_t>(), TfType::Find<unsigned char>(),
-        TfType::Find<bool>(),    TfType::Find<GfVec2f>(),  TfType::Find<GfVec3f>(), TfType::Find<GfVec4f>(),
-        TfType::Find<GfVec2d>(), TfType::Find<GfVec3d>(),  TfType::Find<GfVec4d>(), TfType::Find<GfVec2h>(),
-        TfType::Find<GfVec3h>(), TfType::Find<GfVec4h>(),  TfType::Find<GfVec2i>(), TfType::Find<GfVec3i>(),
+        TfType::Find<bool>(), TfType::Find<GfVec2f>(), TfType::Find<GfVec3f>(), TfType::Find<GfVec4f>(),
+        TfType::Find<GfVec2d>(), TfType::Find<GfVec3d>(), TfType::Find<GfVec4d>(), TfType::Find<GfVec2h>(),
+        TfType::Find<GfVec3h>(), TfType::Find<GfVec4h>(), TfType::Find<GfVec2i>(), TfType::Find<GfVec3i>(),
         TfType::Find<GfVec4i>()};
     return types.count(type.GetScalarType().GetType()) > 0;
 }
@@ -159,8 +160,7 @@ bool isNumbers(const SdfValueTypeName& type) {
 std::vector<PrimvarColorizer> builtIn() {
     std::vector<PrimvarColorizer> result;
     // Ramp: numbers, a component or the length, over the range.
-    result.push_back({"ramp", "Ramp", isNumbers,
-                      [](const VtValue& values, const PrimvarColorizerInput& input) {
+    result.push_back({"ramp", "Ramp", isNumbers, [](const VtValue& values, const PrimvarColorizerInput& input) {
                           VtVec3fArray colors;
                           colors.reserve(valueCount(values));
                           const double span = input.range.high > input.range.low ? input.range.high - input.range.low : 1.0;
@@ -170,15 +170,16 @@ std::vector<PrimvarColorizer> builtIn() {
                           });
                           return colors;
                       },
-                      PrimvarColorizer::Legend::Ramp, {}});
-    result.push_back({"categories", "Categories", isWords,
-                      [](const VtValue& values, const PrimvarColorizerInput&) {
+                      PrimvarColorizer::Legend::Ramp,
+                      {}});
+    result.push_back({"categories", "Categories", isWords, [](const VtValue& values, const PrimvarColorizerInput&) {
                           VtVec3fArray colors;
                           colors.reserve(valueCount(values));
                           forEachWord(values, [&colors](const std::string& text) { colors.push_back(primvarCategoryColor(text)); });
                           return colors;
                       },
-                      PrimvarColorizer::Legend::Categories, {}});
+                      PrimvarColorizer::Legend::Categories,
+                      {}});
     result.push_back({"color", "Color",
                       [](const SdfValueTypeName& type) { return isNumbers(type) && !isWords(type) && dimension(type) >= 3; },
                       [](const VtValue& values, const PrimvarColorizerInput&) {
@@ -223,8 +224,7 @@ std::vector<PrimvarColorizer> builtIn() {
 // --- Colours ---------------------------------------------------------------------------
 
 const std::vector<GfVec3f>& primvarRampStops() {
-    static const std::vector<GfVec3f> stops{{0.05f, 0.1f, 0.6f}, {0.0f, 0.7f, 0.8f}, {0.1f, 0.75f, 0.2f}, {0.95f, 0.85f, 0.1f},
-                                            {0.85f, 0.1f, 0.1f}};
+    static const std::vector<GfVec3f> stops{{0.05f, 0.1f, 0.6f}, {0.0f, 0.7f, 0.8f}, {0.1f, 0.75f, 0.2f}, {0.95f, 0.85f, 0.1f}, {0.85f, 0.1f, 0.1f}};
     return stops;
 }
 

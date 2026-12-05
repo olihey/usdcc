@@ -98,73 +98,73 @@ Settings::~Settings() = default;
 
 std::optional<SettingValue> Settings::normalized(const SettingDefinition& definition, const SettingValue& value) {
     switch (definition.type) {
-    case SettingType::Bool:
-        if (const bool* b = std::get_if<bool>(&value)) {
-            return *b;
-        }
-        return std::nullopt;
-    case SettingType::Int: {
-        double number = 0;
-        if (const int* i = std::get_if<int>(&value)) {
-            number = *i;
-        } else if (const double* d = std::get_if<double>(&value)) {
-            if (!std::isfinite(*d) || std::trunc(*d) != *d || *d < std::numeric_limits<int>::min() ||
-                *d > std::numeric_limits<int>::max()) {
+        case SettingType::Bool:
+            if (const bool* b = std::get_if<bool>(&value)) {
+                return *b;
+            }
+            return std::nullopt;
+        case SettingType::Int: {
+            double number = 0;
+            if (const int* i = std::get_if<int>(&value)) {
+                number = *i;
+            } else if (const double* d = std::get_if<double>(&value)) {
+                if (!std::isfinite(*d) || std::trunc(*d) != *d || *d < std::numeric_limits<int>::min() ||
+                    *d > std::numeric_limits<int>::max()) {
+                    return std::nullopt;
+                }
+                number = *d;
+            } else {
                 return std::nullopt;
             }
-            number = *d;
-        } else {
-            return std::nullopt;
+            if (!inRange(definition, number)) {
+                return std::nullopt;
+            }
+            return static_cast<int>(number);
         }
-        if (!inRange(definition, number)) {
-            return std::nullopt;
+        case SettingType::Float: {
+            double number = 0;
+            if (const double* d = std::get_if<double>(&value)) {
+                number = *d;
+            } else if (const int* i = std::get_if<int>(&value)) {
+                number = *i;
+            } else {
+                return std::nullopt;
+            }
+            if (!std::isfinite(number) || !inRange(definition, number)) {
+                return std::nullopt;
+            }
+            return number;
         }
-        return static_cast<int>(number);
-    }
-    case SettingType::Float: {
-        double number = 0;
-        if (const double* d = std::get_if<double>(&value)) {
-            number = *d;
-        } else if (const int* i = std::get_if<int>(&value)) {
-            number = *i;
-        } else {
-            return std::nullopt;
-        }
-        if (!std::isfinite(number) || !inRange(definition, number)) {
-            return std::nullopt;
-        }
-        return number;
-    }
-    case SettingType::String:
-    case SettingType::Shortcut:
-    case SettingType::Folder:
-    case SettingType::FolderList:
-    case SettingType::Action:
-        if (const std::string* s = std::get_if<std::string>(&value)) {
-            return *s;
-        }
-        return std::nullopt;
-    case SettingType::Choice:
-        if (const std::string* s = std::get_if<std::string>(&value)) {
-            if (std::find(definition.choices.begin(), definition.choices.end(), *s) != definition.choices.end()) {
+        case SettingType::String:
+        case SettingType::Shortcut:
+        case SettingType::Folder:
+        case SettingType::FolderList:
+        case SettingType::Action:
+            if (const std::string* s = std::get_if<std::string>(&value)) {
                 return *s;
             }
-        }
-        return std::nullopt;
-    case SettingType::Color:
-        if (const std::string* s = std::get_if<std::string>(&value)) {
-            if (auto color = normalizedColor(*s)) {
-                return std::move(*color);
+            return std::nullopt;
+        case SettingType::Choice:
+            if (const std::string* s = std::get_if<std::string>(&value)) {
+                if (std::find(definition.choices.begin(), definition.choices.end(), *s) != definition.choices.end()) {
+                    return *s;
+                }
             }
-        }
-        return std::nullopt;
-    case SettingType::MouseBinding:
-        if (const std::string* s = std::get_if<std::string>(&value)) {
-            if (const auto binding = parseMouseBinding(*s)) {
-                return mouseBindingText(*binding);
+            return std::nullopt;
+        case SettingType::Color:
+            if (const std::string* s = std::get_if<std::string>(&value)) {
+                if (auto color = normalizedColor(*s)) {
+                    return std::move(*color);
+                }
             }
-        }
-        return std::nullopt;
+            return std::nullopt;
+        case SettingType::MouseBinding:
+            if (const std::string* s = std::get_if<std::string>(&value)) {
+                if (const auto binding = parseMouseBinding(*s)) {
+                    return mouseBindingText(*binding);
+                }
+            }
+            return std::nullopt;
     }
     return std::nullopt;
 }

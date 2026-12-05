@@ -6,10 +6,19 @@
 extern "C" {
 #endif
 
-enum UsdccMeshDomain { USDCC_MESH_POINT = 0, USDCC_MESH_FACE = 1, USDCC_MESH_CORNER = 2 };
-enum { USDCC_MESH_ABI = 1, USDCC_MESH_MAX_POINTS = 1000000,
-       USDCC_MESH_MAX_FACES = 1000000, USDCC_MESH_MAX_CORNERS = 4000000,
-       USDCC_MESH_MAX_ATTRIBUTES = 64, USDCC_MESH_MAX_FACE_SIZE = 4096 };
+enum UsdccMeshDomain {
+    USDCC_MESH_POINT = 0,
+    USDCC_MESH_FACE = 1,
+    USDCC_MESH_CORNER = 2
+};
+enum {
+    USDCC_MESH_ABI = 1,
+    USDCC_MESH_MAX_POINTS = 1000000,
+    USDCC_MESH_MAX_FACES = 1000000,
+    USDCC_MESH_MAX_CORNERS = 4000000,
+    USDCC_MESH_MAX_ATTRIBUTES = 64,
+    USDCC_MESH_MAX_FACE_SIZE = 4096
+};
 typedef struct UsdccMeshAttribute {
     int domain;                 // point, face, or corner
     int components;             // 1..4 floats per domain element
@@ -42,8 +51,14 @@ typedef struct UsdccMeshOutput {
 // allocations cross this C ABI. Diagnostics are NUL-terminated when capacity > 0.
 USDCC_BLENDER_API int usdcc_blender_mesh_validate(const UsdccMeshInput*, char*, size_t);
 USDCC_BLENDER_API int usdcc_blender_mesh_roundtrip(const UsdccMeshInput*, UsdccMeshOutput*, char*, size_t);
-enum UsdccMeshOperation { USDCC_MESH_TRIANGULATE = 1, USDCC_MESH_MERGE = 2,
-    USDCC_MESH_DISSOLVE = 3, USDCC_MESH_NORMALS = 4, USDCC_MESH_DECIMATE = 5, USDCC_MESH_BEVEL = 6 };
+enum UsdccMeshOperation {
+    USDCC_MESH_TRIANGULATE = 1,
+    USDCC_MESH_MERGE = 2,
+    USDCC_MESH_DISSOLVE = 3,
+    USDCC_MESH_NORMALS = 4,
+    USDCC_MESH_DECIMATE = 5,
+    USDCC_MESH_BEVEL = 6
+};
 typedef struct UsdccMeshOptions {
     uint32_t abi;
     int operation;

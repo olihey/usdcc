@@ -20,7 +20,6 @@ using usdcc::tools::ToolContext;
 
 namespace {
 
-
 struct Cam {
     GfFrustum frustum;
     GfMatrix4d view{}, proj{};
@@ -34,7 +33,10 @@ struct Cam {
         proj = frustum.ComputeProjectionMatrix();
         pos = frustum.GetPosition();
     }
-    GfVec2d ndc(const GfVec3d& p) const { const GfVec3d n = (view * proj).Transform(p); return GfVec2d(n[0], n[1]); }
+    GfVec2d ndc(const GfVec3d& p) const {
+        const GfVec3d n = (view * proj).Transform(p);
+        return GfVec2d(n[0], n[1]);
+    }
     GfRay ray(const GfVec2d& n) const { return frustum.ComputePickRay(n); }
 };
 
@@ -63,7 +65,8 @@ static GfMatrix3d rotOf(const GfMatrix4d& m) {
 }
 static double maxDiff(const GfMatrix3d& a, const GfMatrix3d& b) {
     double d = 0;
-    for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) d = std::max(d, std::abs(a[i][j] - b[i][j]));
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j) d = std::max(d, std::abs(a[i][j] - b[i][j]));
     return d;
 }
 static GfMatrix3d rotAbout(const GfVec3d& axis, double deg) { return GfMatrix3d(GfRotation(axis, deg)); }
@@ -71,12 +74,22 @@ static GfVec3d eulerOf(const UsdStageRefPtr& s, const char* path) {
     bool reset = false;
     for (auto& op : UsdGeomXformable(s->GetPrimAtPath(SdfPath(path))).GetOrderedXformOps(&reset)) {
         if (op.GetOpType() != UsdGeomXformOp::TypeRotateXYZ) continue;
-        if (op.GetPrecision() == UsdGeomXformOp::PrecisionFloat) { GfVec3f v(0.f); op.Get(&v); return GfVec3d(v); }
-        GfVec3d v(0.0); op.Get(&v); return v;
+        if (op.GetPrecision() == UsdGeomXformOp::PrecisionFloat) {
+            GfVec3f v(0.f);
+            op.Get(&v);
+            return GfVec3d(v);
+        }
+        GfVec3d v(0.0);
+        op.Get(&v);
+        return v;
     }
     return GfVec3d(0.0);
 }
-static std::string str(const GfVec3d& v) { char b[96]; std::snprintf(b, sizeof b, "(%.3f, %.3f, %.3f)", v[0], v[1], v[2]); return b; }
+static std::string str(const GfVec3d& v) {
+    char b[96];
+    std::snprintf(b, sizeof b, "(%.3f, %.3f, %.3f)", v[0], v[1], v[2]);
+    return b;
+}
 
 static UsdStageRefPtr newStage() {
     auto s = UsdStage::CreateInMemory();
@@ -94,7 +107,8 @@ static bool dragRing(RotateTool& t, const UsdStageRefPtr& s, const char* prim, c
     const GfVec3d origin = w.ExtractTranslation();
     GfVec3d ax[3];
     for (int i = 0; i < 3; ++i) {
-        GfVec3d e(0.0); e[i] = 1.0;
+        GfVec3d e(0.0);
+        e[i] = 1.0;
         ax[i] = w.TransformDir(e).GetNormalized();
     }
     const GfVec3d u = ax[(k + 1) % 3], v = ax[(k + 2) % 3];
@@ -129,8 +143,10 @@ USDCC_TEST(rotate_tool) {
 
     std::puts("[1] single-axis rotations are exact");
     for (int k = 0; k < 3; ++k) {
-        auto s = newStage(); RotateTool t;
-        GfVec3d e(0.0); e[k] = 1.0;
+        auto s = newStage();
+        RotateTool t;
+        GfVec3d e(0.0);
+        e[k] = 1.0;
         CHECK(dragRing(t, s, P, cam, k, 40), "ring %d grabbed", k);
         const double d = maxDiff(rotOf(worldXf(s, P)), rotAbout(e, 40));
         CHECK(d < 1e-3, "axis %d: |R - expected| = %g, euler=%s", k, d, str(eulerOf(s, P)).c_str());
@@ -138,11 +154,13 @@ USDCC_TEST(rotate_tool) {
 
     std::puts("[2] three successive ring drags: X then Y then Z (the reported failure)");
     {
-        auto s = newStage(); RotateTool t;
+        auto s = newStage();
+        RotateTool t;
         GfMatrix3d expected(1.0);
         const double degs[3] = {30, 40, 50};
         for (int k = 0; k < 3; ++k) {
-            GfVec3d e(0.0); e[k] = 1.0;
+            GfVec3d e(0.0);
+            e[k] = 1.0;
             expected = rotAbout(e, degs[k]) * expected;   // about the prim's own k-th axis, applied first (row vectors)
             CHECK(dragRing(t, s, P, cam, k, degs[k]), "step %d ring grabbed", k);
             const double d = maxDiff(rotOf(worldXf(s, P)), expected);
@@ -152,15 +170,17 @@ USDCC_TEST(rotate_tool) {
 
     std::puts("[3] all orderings of the three axes, twice around");
     {
-        const int perms[6][3] = {{0,1,2},{0,2,1},{1,0,2},{1,2,0},{2,0,1},{2,1,0}};
+        const int perms[6][3] = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
         for (auto& p : perms) {
-            auto s = newStage(); RotateTool t;
+            auto s = newStage();
+            RotateTool t;
             GfMatrix3d expected(1.0);
             bool ok = true;
             for (int round = 0; round < 2; ++round) {
                 for (int i = 0; i < 3; ++i) {
                     const int k = p[i];
-                    GfVec3d e(0.0); e[k] = 1.0;
+                    GfVec3d e(0.0);
+                    e[k] = 1.0;
                     const double deg = 25 + 10 * i + 5 * round;
                     expected = rotAbout(e, deg) * expected;
                     ok = dragRing(t, s, P, cam, k, deg) && ok;
@@ -173,7 +193,8 @@ USDCC_TEST(rotate_tool) {
 
     std::puts("[4] no sudden Euler jumps while dragging a compound rotation");
     {
-        auto s = newStage(); RotateTool t;
+        auto s = newStage();
+        RotateTool t;
         dragRing(t, s, P, cam, 0, 30);
         dragRing(t, s, P, cam, 1, 35);
         double worst = 0;
@@ -183,8 +204,10 @@ USDCC_TEST(rotate_tool) {
 
     std::puts("[5] snapping applies to the swept angle, about the right axis");
     {
-        auto s = newStage(); RotateTool t;
-        t.setOption("snap", true); t.setOption("snapIncrement", 15.0);
+        auto s = newStage();
+        RotateTool t;
+        t.setOption("snap", true);
+        t.setOption("snapIncrement", 15.0);
         dragRing(t, s, P, cam, 0, 20);   // -> 15 about X
         dragRing(t, s, P, cam, 1, 37);   // -> 30 about (new) Y
         GfMatrix3d expected = rotAbout(GfVec3d(0, 1, 0), 30) * rotAbout(GfVec3d(1, 0, 0), 15);
@@ -203,7 +226,8 @@ USDCC_TEST(rotate_tool) {
         GfMatrix3d expectedLocal(1.0);
         const GfMatrix3d parent = rotOf(worldXf(s, "/Parent"));
         for (int k : {0, 1, 2}) {
-            GfVec3d e(0.0); e[k] = 1.0;
+            GfVec3d e(0.0);
+            e[k] = 1.0;
             expectedLocal = rotAbout(e, 30) * expectedLocal;
             CHECK(dragRing(t, s, C, cam, k, 30), "ring %d", k);
         }
@@ -219,7 +243,8 @@ USDCC_TEST(rotate_tool) {
         const GfMatrix3d start = rotOf(worldXf(s, P));
         GfMatrix3d expected = start;
         for (int k : {2, 0, 1}) {
-            GfVec3d e(0.0); e[k] = 1.0;
+            GfVec3d e(0.0);
+            e[k] = 1.0;
             expected = rotAbout(e, 25) * expected;
             CHECK(dragRing(t, s, P, cam, k, 25), "ring %d", k);
         }
@@ -229,11 +254,16 @@ USDCC_TEST(rotate_tool) {
 
     std::puts("[8] gimbal lock (Y at 90 degrees) and large sweeps");
     {
-        auto s = newStage(); RotateTool t;
+        auto s = newStage();
+        RotateTool t;
         GfMatrix3d expected(1.0);
-        struct Step { int k; double deg; };
+        struct Step {
+            int k;
+            double deg;
+        };
         for (Step st : {Step{1, 90}, Step{0, 20}, Step{2, 30}, Step{1, -25}, Step{0, 200}, Step{2, 170}, Step{1, 300}}) {
-            GfVec3d e(0.0); e[st.k] = 1.0;
+            GfVec3d e(0.0);
+            e[st.k] = 1.0;
             expected = rotAbout(e, st.deg) * expected;
             double worst = 0;
             const bool ok = dragRing(t, s, P, cam, st.k, st.deg, 90, &worst);
@@ -241,5 +271,4 @@ USDCC_TEST(rotate_tool) {
             CHECK(ok && d < 1e-3, "%c by %g: grabbed=%d |R - expected| = %g, euler=%s", "XYZ"[st.k], st.deg, ok, d, str(eulerOf(s, P)).c_str());
         }
     }
-
 }

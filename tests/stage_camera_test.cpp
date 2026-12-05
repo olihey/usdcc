@@ -353,7 +353,7 @@ def Camera "Camera" {
               "%s with the lens and clipping", path.GetText());
     }
     CHECK((stageCameraPaths(stage) == std::vector<PXR_NS::SdfPath>{PXR_NS::SdfPath("/Set/Camera"), PXR_NS::SdfPath("/Camera"),
-                                                                    PXR_NS::SdfPath("/Camera1")}),
+                                                                   PXR_NS::SdfPath("/Camera1")}),
           "the stage's cameras, in order");
 }
 
@@ -363,7 +363,8 @@ USDCC_TEST(viewport_gate_math) {
     const auto same = [](double a, double b) { return std::abs(a - b) < 1e-6; };
     const Resolution hd{1920, 1080}, small{1280, 720}, scope{2048, 858};
     CHECK(parseResolution("1920x1080") == hd && parseResolution("1280 x 720") == small &&
-              parseResolution("2048\xC3\x97" "858") == scope,
+              parseResolution("2048\xC3\x97"
+                              "858") == scope,
           "sizes parse, with spaces or a multiplication sign");
     CHECK(!parseResolution("fill") && !parseResolution("8x8") && !parseResolution("20000x10") && !parseResolution("12x") &&
               !parseResolution("x12") && !parseResolution("1920x1080p"),

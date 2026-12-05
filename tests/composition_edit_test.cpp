@@ -76,7 +76,7 @@ USDCC_TEST(composition_edit_actions) {
         SdfReference withData = SdfReference("./chair.usda");
         withData.SetCustomData(VtDictionary{{"note", VtValue(std::string("keep me"))}});
         s->GetEditTarget().GetPrimSpecForScenePath(chair)->GetReferenceList().ReplaceItemEdits(SdfReference("./chair.usda"),
-                                                                                                withData);
+                                                                                               withData);
     }
     refs = arcsOf(stage, "/Chair", ArcInfo::Type::Reference);
     ArcInfo changed = refs[0];

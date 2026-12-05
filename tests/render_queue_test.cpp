@@ -305,7 +305,6 @@ USDCC_TEST(render_queue_wire_formats) {
     CHECK(dropped && dropped->folderName.empty(), "a folder name with a path in it is dropped");
 }
 
-
 // Phase 6 in one process: the artist submits and leaves; the node renders; the frames are
 // under the root. An artist the queue doesn't accept is refused.
 USDCC_TEST(render_queue_submit) {
@@ -457,7 +456,7 @@ USDCC_TEST(render_queue_fetch) {
     CHECK(waitUntil([&] { return arrived.size() == 2; }, 30000), "both frames came back: %d", int(arrived.size()));
     waitUntil([&] { const auto j = client.sentJob(mineId); return j && j->status == QStringLiteral("done"); }, 10000);
     const std::optional<SentJobInfo> done = client.sentJob(mineId);
-    CHECK(done &&!done->id.isEmpty() && done->status == QStringLiteral("done") && done->progress == 1.0 &&
+    CHECK(done && !done->id.isEmpty() && done->status == QStringLiteral("done") && done->progress == 1.0 &&
               done->files == arrived,
           "done, with the fetched files: %s", done ? qPrintable(done->status) : "gone");
     CHECK(client.sentJobs().size() == 1 && !client.sentJob(QStringLiteral("job-nope")), "only what was sent");
@@ -626,7 +625,8 @@ USDCC_TEST(render_queue_web_page) {
               const QJsonArray jobs = latest()["jobs"].toArray();
               return !jobs.isEmpty() && jobs.first().toObject()["tasks"].toArray().size() == 8 &&
                      jobs.first().toObject()["done"].toInt() == 4;
-          }, 15000),
+          },
+                    15000),
           "and its 8 tasks, as they change: frame 1's done");
     CHECK(waitUntil([&] { return browser.find(channel, QStringLiteral("preview")) != nullptr; }, 10000), "a preview of frame 1");
     if (const auto* preview = browser.find(channel, QStringLiteral("preview"))) {

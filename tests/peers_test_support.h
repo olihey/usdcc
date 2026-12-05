@@ -27,7 +27,6 @@ namespace usdcc::peers::test {
 
 using namespace usdcc::peers;
 
-
 inline bool waitUntil(const std::function<bool()>& done, int milliseconds = 5000) {
     return QTest::qWaitFor(done, milliseconds);
 }
@@ -48,7 +47,7 @@ inline QString address(const Room& host) {
 
 // Joins and waits until the host has welcomed or refused it.
 inline std::unique_ptr<Room> joinRoom(Room& host, const QString& name, const QString& secret = {},
-                               QString* closedReason = nullptr) {
+                                      QString* closedReason = nullptr) {
     JoinOptions options;
     options.profile.name = name;
     options.secret = secret.isEmpty() ? host.secret() : secret;

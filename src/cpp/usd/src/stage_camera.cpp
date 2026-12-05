@@ -45,10 +45,13 @@ std::optional<TrsOps> trsOps(const std::vector<UsdGeomXformOp>& ops) {
     for (const UsdGeomXformOp& op : ops) {
         if (op.IsInverseOp()) return std::nullopt;
         const UsdGeomXformOp::Type type = op.GetOpType();
-        const int role = type == UsdGeomXformOp::TypeTranslate ? 1 : isEulerRotation(type) ? 2 : type == UsdGeomXformOp::TypeScale ? 3 : 0;
+        const int role = type == UsdGeomXformOp::TypeTranslate ? 1 : isEulerRotation(type)           ? 2
+                                                                 : type == UsdGeomXformOp::TypeScale ? 3
+                                                                                                     : 0;
         if (role == 0 || role <= last) return std::nullopt;
         last = role;
-        (role == 1 ? trs.translate : role == 2 ? trs.rotate : trs.scale) = op;
+        (role == 1 ? trs.translate : role == 2 ? trs.rotate
+                                               : trs.scale) = op;
     }
     return trs;
 }

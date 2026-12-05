@@ -287,9 +287,12 @@ SdfPath addSurface(UndoManager& undo, const StageRefPtr& stage, const SdfPath& m
             // its one output: an MDL material's is one for all three terminals; any other
             // renderer's (Cycles' BSDF, Arnold's out) is a surface, and only for "surface".
             TfToken output;
-            if (std::find(outputs.begin(), outputs.end(), TfToken(terminal)) != outputs.end()) output = TfToken(terminal);
-            else if (outputs.size() == 1 && (profile.shadingSystem == "mdl" || terminal == "surface")) output = outputs.front();
-            else continue;
+            if (std::find(outputs.begin(), outputs.end(), TfToken(terminal)) != outputs.end())
+                output = TfToken(terminal);
+            else if (outputs.size() == 1 && (profile.shadingSystem == "mdl" || terminal == "surface"))
+                output = outputs.front();
+            else
+                continue;
             const SdrShaderPropertyConstPtr property = plan.definition->GetShaderOutput(output);
             const SdfValueTypeName type = property ? property->GetTypeAsSdfType().GetSdfType() : SdfValueTypeNames->Token;
             UsdShadeOutput source = shader.GetOutput(output);

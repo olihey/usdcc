@@ -11,7 +11,16 @@
 namespace usdcc::usd::usda {
 
 // USDA syntax for the USDA view's highlighter (docs/USDA_VIEW.md §3).
-enum class Token { Keyword, Type, String, AssetPath, Path, Number, Key, Comment };
+enum class Token {
+    Keyword,
+    Type,
+    String,
+    AssetPath,
+    Path,
+    Number,
+    Key,
+    Comment
+};
 
 struct Span {
     int start;
@@ -21,7 +30,11 @@ struct Span {
 
 // A line's only context: whether it starts inside a multi-line string, and
 // which kind ("""...""" or '''...''').
-enum State : std::uint8_t { Outside = 0, InTripleDouble = 1, InTripleSingle = 2 };
+enum State : std::uint8_t {
+    Outside = 0,
+    InTripleDouble = 1,
+    InTripleSingle = 2
+};
 
 // The coloured spans of one line (no newline), starting in `*state`, which
 // it leaves as the line ends.

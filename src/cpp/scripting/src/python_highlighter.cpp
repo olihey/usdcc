@@ -8,7 +8,11 @@ namespace usdcc::scripting {
 
 namespace {
 // Block states: inside a triple-quoted string that continues on the next line.
-enum BlockState { Normal = -1, InTripleSingle = 1, InTripleDouble = 2 };
+enum BlockState {
+    Normal = -1,
+    InTripleSingle = 1,
+    InTripleDouble = 2
+};
 
 QTextCharFormat makeFormat(const QColor& color, bool italic = false) {
     QTextCharFormat format;

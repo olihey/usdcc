@@ -277,10 +277,10 @@ NavigationOptions navigationOptions(Settings& settings) {
 MouseBinding mouseBinding(Qt::MouseButton button, Qt::KeyboardModifiers modifiers) {
     MouseBinding result;
     switch (button) {
-    case Qt::LeftButton: result.button = MouseButton::Left; break;
-    case Qt::MiddleButton: result.button = MouseButton::Middle; break;
-    case Qt::RightButton: result.button = MouseButton::Right; break;
-    default: return result;
+        case Qt::LeftButton: result.button = MouseButton::Left; break;
+        case Qt::MiddleButton: result.button = MouseButton::Middle; break;
+        case Qt::RightButton: result.button = MouseButton::Right; break;
+        default: return result;
     }
     result.ctrl = modifiers.testFlag(Qt::ControlModifier);
     result.shift = modifiers.testFlag(Qt::ShiftModifier);
@@ -293,10 +293,10 @@ QString mouseBindingLabel(const MouseBinding& binding) {
     if (!binding.isSet()) return {};
     QString button;
     switch (binding.button) {
-    case MouseButton::Left: button = tr("Left"); break;
-    case MouseButton::Middle: button = tr("Middle"); break;
-    case MouseButton::Right: button = tr("Right"); break;
-    case MouseButton::None: break;
+        case MouseButton::Left: button = tr("Left"); break;
+        case MouseButton::Middle: button = tr("Middle"); break;
+        case MouseButton::Right: button = tr("Right"); break;
+        case MouseButton::None: break;
     }
 #ifdef Q_OS_MACOS
     // Qt's Ctrl is the Command key there, and its Meta the Control key.
@@ -477,7 +477,7 @@ NavigationStep NavigationInput::pinch(double value, const QPointF& position) {
 
 bool isFrameKey(const QKeyEvent* event, const Settings& settings) {
     const QKeySequence frame = settings.contains(kFrameKey) ? settingShortcut(kFrameKey, settings)
-                                                             : QKeySequence(Qt::Key_F);
+                                                            : QKeySequence(Qt::Key_F);
     if (frame.isEmpty()) return false;
     const Qt::KeyboardModifiers modifiers =
         event->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier | Qt::MetaModifier);

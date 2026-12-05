@@ -230,38 +230,38 @@ void randomEdit(Pipe& pipe, Pipe::Node& n) {
     const int k = std::uniform_int_distribution<int>(0, 5)(rng);
     const SdfPath path(("/World/P" + std::to_string(k)).c_str());
     switch (std::uniform_int_distribution<int>(0, 6)(rng)) {
-    case 0:
-    case 1: {
-        UsdGeomXform::Define(n.stage, SdfPath("/World"));
-        n.stage->DefinePrim(path, TfToken("Xform"))
-            .CreateAttribute(TfToken("x"), SdfValueTypeNames->Float)
-            .Set(float(std::uniform_int_distribution<int>(0, 1000)(rng)));
-        break;
-    }
-    case 2:
-        if (UsdPrim prim = n.stage->GetPrimAtPath(path)) {
-            prim.CreateAttribute(TfToken("y"), SdfValueTypeNames->Double)
-                .Set(double(std::uniform_int_distribution<int>(0, 1000)(rng)), UsdTimeCode(k));
+        case 0:
+        case 1: {
+            UsdGeomXform::Define(n.stage, SdfPath("/World"));
+            n.stage->DefinePrim(path, TfToken("Xform"))
+                .CreateAttribute(TfToken("x"), SdfValueTypeNames->Float)
+                .Set(float(std::uniform_int_distribution<int>(0, 1000)(rng)));
+            break;
         }
-        break;
-    case 3: n.stage->RemovePrim(path); break;
-    case 4:
-        if (UsdPrim prim = n.stage->GetPrimAtPath(path)) {
-            prim.SetCustomDataByKey(TfToken("note"), VtValue(std::string(n.id.toStdString())));
-        }
-        break;
-    case 5:
-        if (UsdPrim prim = n.stage->GetPrimAtPath(path)) {
-            prim.SetActive(std::uniform_int_distribution<int>(0, 1)(rng) == 1);
-        }
-        break;
-    case 6:
-        if (UsdPrim prim = n.stage->GetPrimAtPath(path); prim && prim.IsActive()) {
-            n.stage->DefinePrim(path.AppendChild(TfToken("Child")), TfToken("Scope"));
-        }
-        break;
-    default:
-        break;
+        case 2:
+            if (UsdPrim prim = n.stage->GetPrimAtPath(path)) {
+                prim.CreateAttribute(TfToken("y"), SdfValueTypeNames->Double)
+                    .Set(double(std::uniform_int_distribution<int>(0, 1000)(rng)), UsdTimeCode(k));
+            }
+            break;
+        case 3: n.stage->RemovePrim(path); break;
+        case 4:
+            if (UsdPrim prim = n.stage->GetPrimAtPath(path)) {
+                prim.SetCustomDataByKey(TfToken("note"), VtValue(std::string(n.id.toStdString())));
+            }
+            break;
+        case 5:
+            if (UsdPrim prim = n.stage->GetPrimAtPath(path)) {
+                prim.SetActive(std::uniform_int_distribution<int>(0, 1)(rng) == 1);
+            }
+            break;
+        case 6:
+            if (UsdPrim prim = n.stage->GetPrimAtPath(path); prim && prim.IsActive()) {
+                n.stage->DefinePrim(path.AppendChild(TfToken("Child")), TfToken("Scope"));
+            }
+            break;
+        default:
+            break;
     }
 }
 

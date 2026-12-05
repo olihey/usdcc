@@ -33,14 +33,16 @@ namespace usdcc::rtx {
 QStringList selectionGeometry(const usdcc::usd::StageRefPtr& source,
                               const std::vector<PXR_NS::SdfPath>& selected) {
     std::set<QString> paths;
-    if (source) for (const auto& path : selected) {
-        auto prim = path == PXR_NS::SdfPath::AbsoluteRootPath()
-            ? source->usdStage()->GetPseudoRoot() : source->usdStage()->GetPrimAtPath(path.GetPrimPath());
-        if (!prim) continue;
-        for (auto descendant : PXR_NS::UsdPrimRange(prim, PXR_NS::UsdTraverseInstanceProxies()))
-            if (descendant.IsA<PXR_NS::UsdGeomGprim>() || descendant.IsA<PXR_NS::UsdGeomPointInstancer>())
-                paths.insert(QString::fromStdString(descendant.GetPath().GetString()));
-    }
+    if (source)
+        for (const auto& path : selected) {
+            auto prim = path == PXR_NS::SdfPath::AbsoluteRootPath()
+                            ? source->usdStage()->GetPseudoRoot()
+                            : source->usdStage()->GetPrimAtPath(path.GetPrimPath());
+            if (!prim) continue;
+            for (auto descendant : PXR_NS::UsdPrimRange(prim, PXR_NS::UsdTraverseInstanceProxies()))
+                if (descendant.IsA<PXR_NS::UsdGeomGprim>() || descendant.IsA<PXR_NS::UsdGeomPointInstancer>())
+                    paths.insert(QString::fromStdString(descendant.GetPath().GetString()));
+        }
     return QStringList(paths.begin(), paths.end());
 }
 Camera cameraValues(const usdcc::usd::RenderCamera& input) {

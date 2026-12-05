@@ -64,8 +64,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // the install: Velopack's updater would stop it, unsaved work or not (docs/UPDATES.md §9).
     try {
         const std::filesystem::path programs = ownFolder() + L"bin";
-        const bool inUse = !usdcc::app::runningPrograms(programs, "usdcc").empty()
-                           || !usdcc::app::runningPrograms(programs, "usdcc_node").empty();
+        const bool inUse = !usdcc::app::runningPrograms(programs, "usdcc").empty() || !usdcc::app::runningPrograms(programs, "usdcc_node").empty();
         Velopack::VelopackApp::Build().SetAutoApplyOnStartup(!inUse).OnRestarted(&onRestarted).Run();
     } catch (...) {
         // Never in the way of starting the app.

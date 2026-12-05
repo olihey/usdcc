@@ -50,9 +50,9 @@
 
 using usdcc::usd::StageManager;
 using usdcc::usd::StageRefPtr;
+using usdcc::usd::UndoManager;
 using usdcc::usd::UsdaView;
 using usdcc::usd::UsdaViewPanel;
-using usdcc::usd::UndoManager;
 PXR_NAMESPACE_USING_DIRECTIVE
 
 namespace {
@@ -203,10 +203,11 @@ USDCC_TEST(usda_view_benchmark) {
     QApplication::processEvents();
     const qint64 total = timer.elapsed();
     const auto& t = panel.lastTimings();
-    std::printf("usda_view_benchmark: %.1f MB, %d lines: export %lld ms, scan %lld ms, document %lld ms, "
-                "to first paint %lld ms\n",
-                panel.textBytes() / 1048576.0, panel.lineView()->lineCount(), t.exportMs, t.scanMs, t.documentMs,
-                total);
+    std::printf(
+        "usda_view_benchmark: %.1f MB, %d lines: export %lld ms, scan %lld ms, document %lld ms, "
+        "to first paint %lld ms\n",
+        panel.textBytes() / 1048576.0, panel.lineView()->lineCount(), t.exportMs, t.scanMs, t.documentMs,
+        total);
     timer.restart();
     for (int i = 0; i < 50; ++i) {
         panel.lineView()->verticalScrollBar()->setValue(i * panel.lineView()->lineCount() / 50);
@@ -227,10 +228,11 @@ USDCC_TEST(usda_view_benchmark) {
     timer.restart();
     filePanel.refresh();
     QApplication::processEvents();
-    std::printf("usda_view_benchmark: the saved file, %.1f MB: read %lld ms, scan %lld ms, view %lld ms, "
-                "to first paint %lld ms\n",
-                filePanel.textBytes() / 1048576.0, filePanel.lastTimings().exportMs, filePanel.lastTimings().scanMs,
-                filePanel.lastTimings().documentMs, timer.elapsed());
+    std::printf(
+        "usda_view_benchmark: the saved file, %.1f MB: read %lld ms, scan %lld ms, view %lld ms, "
+        "to first paint %lld ms\n",
+        filePanel.textBytes() / 1048576.0, filePanel.lastTimings().exportMs, filePanel.lastTimings().scanMs,
+        filePanel.lastTimings().documentMs, timer.elapsed());
     CHECK(filePanel.isFromFile(), "read from the file");
     timer.restart();
     const int matches = filePanel.lineView()->countMatches(QStringLiteral("Mesh_1"));
@@ -528,7 +530,8 @@ USDCC_TEST(usda_preview_dialog) {
             const QRect s = status->geometry(), o = openStage->geometry(), c = closeButton->geometry();
             CHECK(s.right() < o.left() && o.right() < c.left(), "status, Open as Stage, Close, left to right");
             CHECK(c.right() >= status->parentWidget()->width() - 20, "Close at the right edge");
-            CHECK(s.top() < o.bottom() && o.top() < s.bottom(), "on the same line");        }
+            CHECK(s.top() < o.bottom() && o.top() < s.bottom(), "on the same line");
+        }
     }
 
     // Its own stage: Show fills in, and the app knows nothing of it.

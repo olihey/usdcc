@@ -30,7 +30,7 @@ USDCC_USD_UI_API QString primsAsUsda(const StageRefPtr& stage, const std::vector
 // path already gets the next free name ("Hero_1"). Returns the paths pasted to; empty, with
 // why in `error`, when nothing could be.
 USDCC_USD_UI_API std::vector<PXR_NS::SdfPath> pasteUsda(const StageRefPtr& stage, UndoManager& undo,
-                                                       const QString& usda, QString* error = nullptr);
+                                                        const QString& usda, QString* error = nullptr);
 
 }  // namespace share
 }  // namespace usdcc::usd

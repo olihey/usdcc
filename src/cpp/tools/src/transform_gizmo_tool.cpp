@@ -97,7 +97,7 @@ PXR_NS::UsdGeomXformable TransformGizmoTool::resolveXformable(const ToolContext&
 }
 
 TransformGizmoTool::GizmoFrame TransformGizmoTool::gizmoFrame(const PXR_NS::UsdGeomXformable& xformable,
-                                                               PXR_NS::UsdTimeCode time) const {
+                                                              PXR_NS::UsdTimeCode time) const {
     GizmoFrame frame{};
     if (!xformable) {
         frame.origin = PXR_NS::GfVec3d(0.0);
@@ -156,7 +156,7 @@ PXR_NS::GfMatrix4d TransformGizmoTool::opValueSpace(const PXR_NS::UsdGeomXformab
 }
 
 TransformGizmoTool::GizmoFrame TransformGizmoTool::opFrame(const PXR_NS::UsdGeomXformable& xformable, int opIndex,
-                                                            PXR_NS::UsdTimeCode time) const {
+                                                           PXR_NS::UsdTimeCode time) const {
     bool resets = false;
     const std::vector<PXR_NS::UsdGeomXformOp> ops = xformable.GetOrderedXformOps(&resets);
     if (opIndex < 0 || opIndex >= static_cast<int>(ops.size())) {
@@ -211,15 +211,15 @@ double TransformGizmoTool::gizmoScale(const PXR_NS::GfVec3d& origin, const PXR_N
 }
 
 PXR_NS::GfVec2d TransformGizmoTool::projectToNdc(const PXR_NS::GfVec3d& worldPoint, const PXR_NS::GfMatrix4d& viewMatrix,
-                                                  const PXR_NS::GfMatrix4d& projMatrix) {
+                                                 const PXR_NS::GfMatrix4d& projMatrix) {
     const PXR_NS::GfMatrix4d viewProj = viewMatrix * projMatrix;
     const PXR_NS::GfVec3d ndc = viewProj.Transform(worldPoint);
     return PXR_NS::GfVec2d(ndc[0], ndc[1]);
 }
 
 double TransformGizmoTool::distanceToSegmentNdc(const PXR_NS::GfVec2d& ndcPos, const PXR_NS::GfVec3d& a,
-                                                 const PXR_NS::GfVec3d& b, const PXR_NS::GfMatrix4d& viewMatrix,
-                                                 const PXR_NS::GfMatrix4d& projMatrix) {
+                                                const PXR_NS::GfVec3d& b, const PXR_NS::GfMatrix4d& viewMatrix,
+                                                const PXR_NS::GfMatrix4d& projMatrix) {
     const PXR_NS::GfVec2d pa = projectToNdc(a, viewMatrix, projMatrix);
     const PXR_NS::GfVec2d pb = projectToNdc(b, viewMatrix, projMatrix);
     const PXR_NS::GfVec2d ab = pb - pa;
@@ -231,7 +231,7 @@ double TransformGizmoTool::distanceToSegmentNdc(const PXR_NS::GfVec2d& ndcPos, c
 }
 
 PXR_NS::GfVec3d TransformGizmoTool::closestPointOnAxis(const PXR_NS::GfRay& ray, const PXR_NS::GfVec3d& origin,
-                                                        const PXR_NS::GfVec3d& axisDir) {
+                                                       const PXR_NS::GfVec3d& axisDir) {
     const PXR_NS::GfLine axisLine(origin, axisDir);
     PXR_NS::GfVec3d pointOnAxis = origin;
     PXR_NS::GfFindClosestPoints(ray, axisLine, nullptr, &pointOnAxis);
@@ -239,8 +239,8 @@ PXR_NS::GfVec3d TransformGizmoTool::closestPointOnAxis(const PXR_NS::GfRay& ray,
 }
 
 std::optional<PXR_NS::GfVec3d> TransformGizmoTool::intersectPlane(const PXR_NS::GfRay& ray,
-                                                                    const PXR_NS::GfVec3d& origin,
-                                                                    const PXR_NS::GfVec3d& normal) {
+                                                                  const PXR_NS::GfVec3d& origin,
+                                                                  const PXR_NS::GfVec3d& normal) {
     const PXR_NS::GfPlane plane(normal, origin);
     double distance = 0.0;
     if (!ray.Intersect(plane, &distance)) {
@@ -250,7 +250,7 @@ std::optional<PXR_NS::GfVec3d> TransformGizmoTool::intersectPlane(const PXR_NS::
 }
 
 PXR_NS::UsdGeomXformOp TransformGizmoTool::getOrCreateOp(const PXR_NS::UsdGeomXformable& xformable,
-                                                          PXR_NS::UsdGeomXformOp::Type opType) {
+                                                         PXR_NS::UsdGeomXformOp::Type opType) {
     bool resetsXformStack = false;
     std::vector<PXR_NS::UsdGeomXformOp> ops = xformable.GetOrderedXformOps(&resetsXformStack);
     for (const auto& op : ops) {

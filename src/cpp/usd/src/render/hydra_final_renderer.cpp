@@ -104,13 +104,13 @@ bool stageHasLights(const UsdStageRefPtr& stage) {
 
 float componentAt(const unsigned char* data, HdFormat component, size_t index) {
     switch (component) {
-    case HdFormatUNorm8: return data[index] / 255.0f;
-    case HdFormatSNorm8: return std::max(-1.0f, reinterpret_cast<const int8_t*>(data)[index] / 127.0f);
-    case HdFormatFloat16: return static_cast<float>(reinterpret_cast<const GfHalf*>(data)[index]);
-    case HdFormatFloat32: return reinterpret_cast<const float*>(data)[index];
-    case HdFormatInt32: return static_cast<float>(reinterpret_cast<const int32_t*>(data)[index]);
-    case HdFormatUInt16: return static_cast<float>(reinterpret_cast<const uint16_t*>(data)[index]);
-    default: return 0.0f;
+        case HdFormatUNorm8: return data[index] / 255.0f;
+        case HdFormatSNorm8: return std::max(-1.0f, reinterpret_cast<const int8_t*>(data)[index] / 127.0f);
+        case HdFormatFloat16: return static_cast<float>(reinterpret_cast<const GfHalf*>(data)[index]);
+        case HdFormatFloat32: return reinterpret_cast<const float*>(data)[index];
+        case HdFormatInt32: return static_cast<float>(reinterpret_cast<const int32_t*>(data)[index]);
+        case HdFormatUInt16: return static_cast<float>(reinterpret_cast<const uint16_t*>(data)[index]);
+        default: return 0.0f;
     }
 }
 
@@ -365,10 +365,10 @@ std::vector<RenderSettingField> HydraFinalRenderer::settingsSchema() const {
         const auto preset = defaults.find(info.key);
         field.defaultValue = preset != defaults.end() ? preset->second : info.defaultValue;
         switch (info.type) {
-        case usdcc::core::SettingType::Bool: field.type = RenderSettingField::Type::Bool; break;
-        case usdcc::core::SettingType::Int: field.type = RenderSettingField::Type::Int; break;
-        case usdcc::core::SettingType::Float: field.type = RenderSettingField::Type::Float; break;
-        default: field.type = RenderSettingField::Type::String; break;
+            case usdcc::core::SettingType::Bool: field.type = RenderSettingField::Type::Bool; break;
+            case usdcc::core::SettingType::Int: field.type = RenderSettingField::Type::Int; break;
+            case usdcc::core::SettingType::Float: field.type = RenderSettingField::Type::Float; break;
+            default: field.type = RenderSettingField::Type::String; break;
         }
         fields.push_back(std::move(field));
     }

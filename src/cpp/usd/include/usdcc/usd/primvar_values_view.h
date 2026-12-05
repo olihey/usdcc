@@ -35,7 +35,12 @@ class USDCC_USD_UI_API PrimvarValuesModel : public QAbstractTableModel {
 
 public:
     struct Column {
-        enum class Kind { Primvar, Points, Face, Point };
+        enum class Kind {
+            Primvar,
+            Points,
+            Face,
+            Point
+        };
         Kind kind = Kind::Primvar;
         QString name;
         PXR_NS::VtValue values;
@@ -109,7 +114,7 @@ public:
     QString lastReport() const;
     // What Set, Add, Multiply, Clamp and Remap ask: a dialog unless set (tests set it). Nothing: cancelled.
     using AskChange = std::function<std::optional<PrimvarValueChange>(PrimvarValueChange::Kind kind, const QString& primvar,
-                                                                       const QStringList& components, bool text)>;
+                                                                      const QStringList& components, bool text)>;
     void setAskChange(AskChange ask) { m_askChange = std::move(ask); }
     // The Change submenu for `column`'s primvar, as the table's menu has it.
     void addChangeMenu(QMenu* menu, int column);

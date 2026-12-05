@@ -144,7 +144,11 @@ std::string dedented(const std::vector<std::string>& lines) {
 
 class Writer {
 public:
-    enum class List { None, Bullets, Ordered };
+    enum class List {
+        None,
+        Bullets,
+        Ordered
+    };
     std::string html;
 
     void text(const std::string& line) {

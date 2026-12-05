@@ -39,8 +39,8 @@ constexpr auto kLockFile = ".install.lock";
 // Long enough for any download. A lock left by a crash is found by its dead process.
 constexpr int kStaleLockMs = 24 * 60 * 60 * 1000;
 
-using usdcc::core::toQString;
 using usdcc::core::toPath;
+using usdcc::core::toQString;
 std::string toUtf8(const std::filesystem::path& path) { return toQString(path).toStdString(); }
 
 QJsonObject readJson(const std::filesystem::path& file) {

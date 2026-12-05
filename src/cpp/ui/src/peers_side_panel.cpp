@@ -61,7 +61,11 @@ using namespace usdcc::peers;
 
 namespace {
 
-enum Role { RoomRole = Qt::UserRole + 1, FoundRole, PeerRole };
+enum Role {
+    RoomRole = Qt::UserRole + 1,
+    FoundRole,
+    PeerRole
+};
 
 constexpr int kThumbnailWidth = 240;
 constexpr int kThumbnailHeight = 180;
@@ -98,28 +102,28 @@ QString imageHtml(const PeersController* controller, const PeersController::Chat
     }
     const PeersController::ImageFile preview = controller->imageFile(image.preview);
     switch (preview.state) {
-    case State::Done: {
+        case State::Done: {
         // Its size from the header first: one that's unreasonably large isn't decoded.
-        QSize size = QImageReader(preview.path).size();
-        if (!size.isValid() || size.width() > kMaxPreviewSide || size.height() > kMaxPreviewSide) {
-            html += QStringLiteral("<br><i class=\"muted\">%1</i>").arg(QObject::tr("The preview can't be shown"));
+            QSize size = QImageReader(preview.path).size();
+            if (!size.isValid() || size.width() > kMaxPreviewSide || size.height() > kMaxPreviewSide) {
+                html += QStringLiteral("<br><i class=\"muted\">%1</i>").arg(QObject::tr("The preview can't be shown"));
+                break;
+            }
+            size.scale(std::min(size.width(), kThumbnailWidth), std::min(size.height(), kThumbnailHeight), Qt::KeepAspectRatio);
+            html += QStringLiteral("<br><a href=\"image:%1\"><img src=\"%2\" width=\"%3\" height=\"%4\"></a>")
+                        .arg(image.preview, QUrl::fromLocalFile(preview.path).toString().toHtmlEscaped())
+                        .arg(size.width())
+                        .arg(size.height());
             break;
         }
-        size.scale(std::min(size.width(), kThumbnailWidth), std::min(size.height(), kThumbnailHeight), Qt::KeepAspectRatio);
-        html += QStringLiteral("<br><a href=\"image:%1\"><img src=\"%2\" width=\"%3\" height=\"%4\"></a>")
-                    .arg(image.preview, QUrl::fromLocalFile(preview.path).toString().toHtmlEscaped())
-                    .arg(size.width())
-                    .arg(size.height());
-        break;
-    }
-    case State::Fetching:
-    case State::Missing:
-        html += QStringLiteral("<br><i class=\"muted\">%1</i>").arg(QObject::tr("The preview is on its way…"));
-        break;
-    case State::Failed:
-        html += QStringLiteral("<br><i class=\"muted\">%1</i>")
-                    .arg(QObject::tr("No preview: %1").arg(preview.error).toHtmlEscaped());
-        break;
+        case State::Fetching:
+        case State::Missing:
+            html += QStringLiteral("<br><i class=\"muted\">%1</i>").arg(QObject::tr("The preview is on its way…"));
+            break;
+        case State::Failed:
+            html += QStringLiteral("<br><i class=\"muted\">%1</i>")
+                        .arg(QObject::tr("No preview: %1").arg(preview.error).toHtmlEscaped());
+            break;
     }
     if (!image.original.isEmpty()) {
         const PeersController::ImageFile original = controller->imageFile(image.original);
@@ -127,24 +131,24 @@ QString imageHtml(const PeersController* controller, const PeersController::Chat
         const QString size = usdcc::core::byteSizeText(image.originalBytes);
         html += QStringLiteral("<br>");
         switch (original.state) {
-        case State::Done:
-            html += QStringLiteral("%1 · <a href=\"open:%2\">%3</a> · <a href=\"reveal:%2\">%4</a>")
-                        .arg(name, image.original, QObject::tr("Open"), showInFileManagerText());
-            break;
-        case State::Fetching:
-            html += QObject::tr("%1 · %2% of %3")
-                        .arg(name)
-                        .arg(original.total > 0 ? int(original.done * 100 / original.total) : 0)
-                        .arg(size);
-            break;
-        case State::Missing:
-            html += QStringLiteral("<a href=\"fetch:%1\">%2</a>")
-                        .arg(image.original, QObject::tr("Download %1 (%2)").arg(name, size));
-            break;
-        case State::Failed:
-            html += QStringLiteral("%1: %2 · <a href=\"fetch:%3\">%4</a>")
-                        .arg(name, original.error.toHtmlEscaped(), image.original, QObject::tr("Try Again"));
-            break;
+            case State::Done:
+                html += QStringLiteral("%1 · <a href=\"open:%2\">%3</a> · <a href=\"reveal:%2\">%4</a>")
+                            .arg(name, image.original, QObject::tr("Open"), showInFileManagerText());
+                break;
+            case State::Fetching:
+                html += QObject::tr("%1 · %2% of %3")
+                            .arg(name)
+                            .arg(original.total > 0 ? int(original.done * 100 / original.total) : 0)
+                            .arg(size);
+                break;
+            case State::Missing:
+                html += QStringLiteral("<a href=\"fetch:%1\">%2</a>")
+                            .arg(image.original, QObject::tr("Download %1 (%2)").arg(name, size));
+                break;
+            case State::Failed:
+                html += QStringLiteral("%1: %2 · <a href=\"fetch:%3\">%4</a>")
+                            .arg(name, original.error.toHtmlEscaped(), image.original, QObject::tr("Try Again"));
+                break;
         }
     }
     if (mine) {
@@ -183,12 +187,12 @@ QIcon dot(const QString& color, std::optional<PeersController::Status> status = 
 
 QString statusText(PeersController::Status status) {
     switch (status) {
-    case PeersController::Status::Away:
-        return QObject::tr("away");
-    case PeersController::Status::DoNotDisturb:
-        return QObject::tr("do not disturb");
-    case PeersController::Status::Active:
-        break;
+        case PeersController::Status::Away:
+            return QObject::tr("away");
+        case PeersController::Status::DoNotDisturb:
+            return QObject::tr("do not disturb");
+        case PeersController::Status::Active:
+            break;
     }
     return QObject::tr("active");
 }
@@ -217,14 +221,14 @@ QString admissionText(Admission admission, bool password) {
 
 QString stateText(Room* room) {
     switch (room->state()) {
-    case Room::State::Connecting:
-        return QObject::tr("joining…");
-    case Room::State::Reconnecting:
-        return QObject::tr("reconnecting…");
-    case Room::State::Closed:
-        return QObject::tr("closed");
-    case Room::State::Open:
-        break;
+        case Room::State::Connecting:
+            return QObject::tr("joining…");
+        case Room::State::Reconnecting:
+            return QObject::tr("reconnecting…");
+        case Room::State::Closed:
+            return QObject::tr("closed");
+        case Room::State::Open:
+            break;
     }
     return room->isHost() ? QObject::tr("you host · %1").arg(room->peers().size())
                           : QObject::tr("%1 here").arg(room->peers().size());
@@ -747,7 +751,7 @@ void PeersSidePanel::updateYou() {
     m_you->setIcon(dot(profile.color, status));
     QString tip = tr("You are %1; click to change").arg(statusText(status));
     tip += u'\n' + (profile.identity.isValid() ? tr("Your key: %1").arg(shortFingerprint(profile.identity.fingerprint()))
-                                              : tr("Your key is made when you first host or join a room"));
+                                               : tr("Your key is made when you first host or join a room"));
     m_you->setToolTip(tip);
 }
 
@@ -1052,8 +1056,8 @@ Room* hostRoomDialog(PeersController* controller, QWidget* parent, RoomType type
     password->setEchoMode(QLineEdit::Password);
     password->setPlaceholderText(tr("Optional; the invite link needs none"));
     auto* note = new QLabel(QString(queue ? tr("Instances in the room can send each other render jobs; each says in "
-                                                "the Swarm panel whether it takes them. ")
-                                             : QString()) +
+                                               "the Swarm panel whether it takes them. ")
+                                          : QString()) +
                                 tr("Others on this network can reach the room, so Windows may ask whether to let usdcc "
                                    "through its firewall the first time. Everything said in the room is encrypted."),
                             &dialog);
@@ -1096,8 +1100,7 @@ Room* hostRoomDialog(PeersController* controller, QWidget* parent, RoomType type
     }
     if (room->isRelayed()) {
         // The link names the room's id on the relay, which comes once the relay answers.
-        QObject::connect(room, &Room::relayReady, room, [room] { QApplication::clipboard()->setText(room->link()); },
-                         Qt::SingleShotConnection);
+        QObject::connect(room, &Room::relayReady, room, [room] { QApplication::clipboard()->setText(room->link()); }, Qt::SingleShotConnection);
     } else {
         QApplication::clipboard()->setText(room->link());
     }
@@ -1223,19 +1226,49 @@ const QString kRecentEmojiKey = QStringLiteral("Peers/recentEmoji");
 QStringList PeersSidePanel::emojiChoices() {
     return {
         // Reactions
-        QStringLiteral("👍"), QStringLiteral("👎"), QStringLiteral("👏"), QStringLiteral("🙌"),
-        QStringLiteral("🙏"), QStringLiteral("👋"), QStringLiteral("👀"), QStringLiteral("💪"),
+        QStringLiteral("👍"),
+        QStringLiteral("👎"),
+        QStringLiteral("👏"),
+        QStringLiteral("🙌"),
+        QStringLiteral("🙏"),
+        QStringLiteral("👋"),
+        QStringLiteral("👀"),
+        QStringLiteral("💪"),
         // Faces
-        QStringLiteral("😀"), QStringLiteral("😂"), QStringLiteral("🙂"), QStringLiteral("😉"),
-        QStringLiteral("😍"), QStringLiteral("🤔"), QStringLiteral("😅"), QStringLiteral("😬"),
-        QStringLiteral("😮"), QStringLiteral("🤯"), QStringLiteral("😢"), QStringLiteral("😴"),
+        QStringLiteral("😀"),
+        QStringLiteral("😂"),
+        QStringLiteral("🙂"),
+        QStringLiteral("😉"),
+        QStringLiteral("😍"),
+        QStringLiteral("🤔"),
+        QStringLiteral("😅"),
+        QStringLiteral("😬"),
+        QStringLiteral("😮"),
+        QStringLiteral("🤯"),
+        QStringLiteral("😢"),
+        QStringLiteral("😴"),
         // Signs
-        QStringLiteral("✅"), QStringLiteral("❌"), QStringLiteral("⚠️"), QStringLiteral("❓"),
-        QStringLiteral("❗"), QStringLiteral("💡"), QStringLiteral("🔥"), QStringLiteral("🎉"),
-        QStringLiteral("❤️"), QStringLiteral("⭐"), QStringLiteral("🚀"), QStringLiteral("⏱️"),
+        QStringLiteral("✅"),
+        QStringLiteral("❌"),
+        QStringLiteral("⚠️"),
+        QStringLiteral("❓"),
+        QStringLiteral("❗"),
+        QStringLiteral("💡"),
+        QStringLiteral("🔥"),
+        QStringLiteral("🎉"),
+        QStringLiteral("❤️"),
+        QStringLiteral("⭐"),
+        QStringLiteral("🚀"),
+        QStringLiteral("⏱️"),
         // Work
-        QStringLiteral("🎬"), QStringLiteral("🎨"), QStringLiteral("🎥"), QStringLiteral("📷"),
-        QStringLiteral("🧊"), QStringLiteral("💾"), QStringLiteral("🐛"), QStringLiteral("☕"),
+        QStringLiteral("🎬"),
+        QStringLiteral("🎨"),
+        QStringLiteral("🎥"),
+        QStringLiteral("📷"),
+        QStringLiteral("🧊"),
+        QStringLiteral("💾"),
+        QStringLiteral("🐛"),
+        QStringLiteral("☕"),
     };
 }
 

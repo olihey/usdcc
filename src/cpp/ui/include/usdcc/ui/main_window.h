@@ -119,7 +119,6 @@ Q_SIGNALS:
     void closing();
 
 public:
-
     // Restores the saved window geometry/dock layout. Must be called by the
     // composition root (main.cpp) only after *every* panel for this session
     // has been added (including USD-dependent ones like ViewportViewPanel) —

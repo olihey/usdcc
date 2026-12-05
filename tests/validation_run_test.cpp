@@ -163,7 +163,7 @@ USDCC_TEST(validation_visits) {
     {
         ValidationRun run(stage, {rule});
         run.runAll();
-        const std::multiset<std::string> expected = {"/World",           "/World/Src",  "/World/Src/bad", "/World/Other",
+        const std::multiset<std::string> expected = {"/World", "/World/Src", "/World/Src/bad", "/World/Other",
                                                      "/World/Other/bad", "/World/Inst", "/World/Inst/bad"};
         CHECK(visited == expected, "each defined, active prim once, instances' contents too (%zu)", visited.size());
         CHECK(run.findings().size() == 3, "a finding on each bad one (%zu)", run.findings().size());

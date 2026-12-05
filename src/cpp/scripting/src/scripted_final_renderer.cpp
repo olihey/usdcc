@@ -103,17 +103,17 @@ PXR_NS::VtValue usdValue(const py::handle& value, RenderSettingField::Type type)
     using Type = RenderSettingField::Type;
     if (value.is_none()) return {};
     switch (type) {
-    case Type::Bool: return PXR_NS::VtValue(value.cast<bool>());
-    case Type::Int: return PXR_NS::VtValue(value.cast<int>());
-    case Type::Float: return PXR_NS::VtValue(value.cast<float>());
-    case Type::Color: {
-        const auto rgb = value.cast<std::vector<float>>();
-        if (rgb.size() != 3) throw py::value_error("a color is three numbers");
-        return PXR_NS::VtValue(PXR_NS::GfVec3f(rgb[0], rgb[1], rgb[2]));
-    }
-    case Type::Choice: return PXR_NS::VtValue(PXR_NS::TfToken(value.cast<std::string>()));
-    case Type::String:
-    default: return PXR_NS::VtValue(value.cast<std::string>());
+        case Type::Bool: return PXR_NS::VtValue(value.cast<bool>());
+        case Type::Int: return PXR_NS::VtValue(value.cast<int>());
+        case Type::Float: return PXR_NS::VtValue(value.cast<float>());
+        case Type::Color: {
+            const auto rgb = value.cast<std::vector<float>>();
+            if (rgb.size() != 3) throw py::value_error("a color is three numbers");
+            return PXR_NS::VtValue(PXR_NS::GfVec3f(rgb[0], rgb[1], rgb[2]));
+        }
+        case Type::Choice: return PXR_NS::VtValue(PXR_NS::TfToken(value.cast<std::string>()));
+        case Type::String:
+        default: return PXR_NS::VtValue(value.cast<std::string>());
     }
 }
 

@@ -38,6 +38,7 @@ class Executor {
     std::queue<std::function<void()>> queue;
     std::thread thread;
     bool stopping = false;
+
 public:
     ~Executor() { stop(); }
     void run(std::function<void()> function) {
@@ -54,7 +55,8 @@ public:
                         std::unique_lock lock(mutex);
                         ready.wait(lock, [&] { return stopping || !queue.empty(); });
                         if (stopping && queue.empty()) break;
-                        job = std::move(queue.front()); queue.pop();
+                        job = std::move(queue.front());
+                        queue.pop();
                     }
                     job(); // packaged_task captures operation exceptions
                 }
@@ -62,23 +64,33 @@ public:
         }
         auto task = std::make_shared<std::packaged_task<void()>>(std::move(function));
         auto future = task->get_future();
-        { std::lock_guard lock(mutex); queue.emplace([task] { (*task)(); }); }
+        {
+            std::lock_guard lock(mutex);
+            queue.emplace([task] { (*task)(); });
+        }
         ready.notify_one();
         future.get();
     }
     void stop() {
         std::lock_guard life(lifecycle);
-        { std::lock_guard lock(mutex); stopping = true; }
+        {
+            std::lock_guard lock(mutex);
+            stopping = true;
+        }
         ready.notify_all();
         if (thread.joinable()) thread.join();
     }
 };
-inline Executor& executor() { static Executor value; return value; }
-template<class Function> void onWorker(Function&& function) {
+inline Executor& executor() {
+    static Executor value;
+    return value;
+}
+template <class Function>
+void onWorker(Function&& function) {
     executor().run([&] {
         allocatorError.clear();
         function();
         if (!allocatorError.empty()) throw std::runtime_error("Blender allocator error: " + allocatorError);
     });
 }
-}
+}  // namespace usdcc::blender_mesh

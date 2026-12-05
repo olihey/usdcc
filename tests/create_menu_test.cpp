@@ -30,8 +30,8 @@
 
 #include <memory>
 
-using usdcc::usd::PrimCreateMenu;
 using usdcc::usd::OutlinerViewPanel;
+using usdcc::usd::PrimCreateMenu;
 using usdcc::usd::StageManager;
 using usdcc::usd::StageRefPtr;
 using usdcc::usd::UndoManager;

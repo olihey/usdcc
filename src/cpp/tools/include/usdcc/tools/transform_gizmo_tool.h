@@ -71,10 +71,22 @@ protected:
     // Which axes the gizmo (and its drag math) uses: the prim's own, or the
     // world's. Only MoveTool exposes this; Rotate/Scale write to the prim's
     // local rotate/scale ops, so they must stay on its own axes.
-    enum class Space { Local, World };
+    enum class Space {
+        Local,
+        World
+    };
     Space m_space = Space::Local;
 
-    enum class Handle { None, AxisX, AxisY, AxisZ, PlaneXY, PlaneYZ, PlaneXZ, Center };
+    enum class Handle {
+        None,
+        AxisX,
+        AxisY,
+        AxisZ,
+        PlaneXY,
+        PlaneYZ,
+        PlaneXZ,
+        Center
+    };
 
     static constexpr double kGizmoScreenSize = 0.15;
     static constexpr double kPickThresholdNdc = 0.035;
@@ -152,20 +164,20 @@ protected:
 
     // Screen-space distance from `ndcPos` to the projected segment [a, b].
     static double distanceToSegmentNdc(const PXR_NS::GfVec2d& ndcPos, const PXR_NS::GfVec3d& a,
-                                        const PXR_NS::GfVec3d& b, const PXR_NS::GfMatrix4d& viewMatrix,
-                                        const PXR_NS::GfMatrix4d& projMatrix);
+                                       const PXR_NS::GfVec3d& b, const PXR_NS::GfMatrix4d& viewMatrix,
+                                       const PXR_NS::GfMatrix4d& projMatrix);
 
     // Closest point on the world-space axis line through `origin` along
     // `axisDir` to the pick ray — turns an axis-constrained drag into a 3D
     // world-space point.
     static PXR_NS::GfVec3d closestPointOnAxis(const PXR_NS::GfRay& ray, const PXR_NS::GfVec3d& origin,
-                                               const PXR_NS::GfVec3d& axisDir);
+                                              const PXR_NS::GfVec3d& axisDir);
 
     // World-space point where the pick ray crosses the plane through
     // `origin` with the given `normal` — used for plane- and free-drag.
     // Empty if the ray is parallel to the plane.
     static std::optional<PXR_NS::GfVec3d> intersectPlane(const PXR_NS::GfRay& ray, const PXR_NS::GfVec3d& origin,
-                                                          const PXR_NS::GfVec3d& normal);
+                                                         const PXR_NS::GfVec3d& normal);
 
     // Reads (get-or-adds) an existing xformOp of the given type on
     // `xformable`, keeping the canonical translate/rotate/scale order when
@@ -174,7 +186,7 @@ protected:
     // a per-axis op), the new op is simply appended without reordering —
     // see docs/PLAN.md milestone M5 for this known limitation.
     static PXR_NS::UsdGeomXformOp getOrCreateOp(const PXR_NS::UsdGeomXformable& xformable,
-                                                 PXR_NS::UsdGeomXformOp::Type opType);
+                                                PXR_NS::UsdGeomXformOp::Type opType);
 
     Handle m_activeHandle = Handle::None;
     std::string m_readout;  // see readout()

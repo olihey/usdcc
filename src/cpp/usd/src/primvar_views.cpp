@@ -331,9 +331,9 @@ void PrimvarInfoView::render() {
             table += row(tr("No value at"), tr("index %1").arg(info->unauthoredValuesIndex));
         }
         table += row(tr("Elements"), info->expectedCount ? tr("%1 of %2 (%3)")
-                                                              .arg(number(info->elementCount), number(*info->expectedCount),
-                                                                   html(info->expectedOf))
-                                                        : number(info->elementCount));
+                                                               .arg(number(info->elementCount), number(*info->expectedCount),
+                                                                    html(info->expectedOf))
+                                                         : number(info->elementCount));
     }
     if (info->timeVarying) table += row(tr("Time"), tr("Varies; shown at the stage's time"));
     if (!info->idTarget.IsEmpty()) table += row(tr("Path of"), html(info->idTarget.GetString()));

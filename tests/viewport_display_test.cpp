@@ -429,8 +429,8 @@ USDCC_TEST(viewport_render_params) {
     CHECK(usdcc::usd::effectiveShading(display, PXR_NS::TfToken("HdEmbreeRendererPlugin")) == ShadingMode::SmoothShaded,
           "another renderer is smooth shaded");
     CHECK(usdcc::usd::viewportPurposes(display) == PXR_NS::TfTokenVector({PXR_NS::UsdGeomTokens->default_,
-                                                                         PXR_NS::UsdGeomTokens->guide,
-                                                                         PXR_NS::UsdGeomTokens->render}),
+                                                                          PXR_NS::UsdGeomTokens->guide,
+                                                                          PXR_NS::UsdGeomTokens->render}),
           "the purposes for bounds");
 }
 
@@ -788,8 +788,7 @@ USDCC_TEST(viewport_gate_overrides) {
               json.value("safeAspect").toDouble() == 2.39,
           "saved by name");
     CHECK(ViewportDisplayOverrides::fromJson(json) == overrides, "round trip");
-    CHECK(ViewportDisplayOverrides::fromJson(QJsonObject{{"resolution", "big"}, {"gateMaskOpacity", 2.0},
-                                                         {"safeActionPercent", 0.0}})
+    CHECK(ViewportDisplayOverrides::fromJson(QJsonObject{{"resolution", "big"}, {"gateMaskOpacity", 2.0}, {"safeActionPercent", 0.0}})
               .isEmpty(),
           "a resolution, opacity or percentage that doesn't fit is ignored");
     CHECK(ViewportDisplayOverrides::fromJson(QJsonObject{{"resolution", "renderSettings"}}).resolution == "renderSettings",

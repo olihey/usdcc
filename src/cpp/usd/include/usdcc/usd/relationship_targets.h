@@ -31,7 +31,11 @@ struct RelationshipTargetRule {
 };
 
 struct RelationshipTargetVerdict {
-    enum class Kind { Fine, Warn, Blocked };
+    enum class Kind {
+        Fine,
+        Warn,
+        Blocked
+    };
     Kind kind = Kind::Fine;
     std::string reason;
 };

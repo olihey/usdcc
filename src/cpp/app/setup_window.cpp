@@ -50,10 +50,9 @@ void makeWindow(AppContext& ctx) {
     // files in folders; the title bar's button switches between them. The app's three
     // fixed panels are only ever closed, never deleted (sessions count on them).
     ui::WorkspaceLibrary& workspaceLibrary = make(ctx.workspaceLibrary);
-    ui::WorkspaceController& workspaces = make(ctx.workspaces, 
-        ui::workspace::ApplyContext{&window, &ctx.panelTypes, &stageManager,
-                                    {QStringLiteral("Viewport"), QStringLiteral("Outliner"), QStringLiteral("Attributes")}},
-        &workspaceLibrary);
+    ui::WorkspaceController& workspaces = make(ctx.workspaces,
+                                               ui::workspace::ApplyContext{&window, &ctx.panelTypes, &stageManager, {QStringLiteral("Viewport"), QStringLiteral("Outliner"), QStringLiteral("Attributes")}},
+                                               &workspaceLibrary);
     workspaces.setFitAllViewsAction(ctx.fitAllViewsAction);
     window.addTitleBarWidget(workspaces.createButton(&window));
 }
@@ -93,7 +92,7 @@ void makeSessions(AppContext& ctx) {
     scripting::SessionController& sessions = make(ctx.sessions, sessionContext);
 
     make(ctx.scriptingContext, scripting::AppContext{&stageManager, ctx.undoManager.get(), ctx.toolSet.get(), &window,
-                                                       &ctx.panelTypes, ctx.plugins.get(), &sessions, &workspaces, ctx.playback});
+                                                     &ctx.panelTypes, ctx.plugins.get(), &sessions, &workspaces, ctx.playback});
     scripting::ScriptRunner& scriptRunner = make(ctx.scriptRunner, python, stageManager, *ctx.undoManager);
     // Docked on the right until the user moves it (a saved layout wins).
     ctx.scriptEditor = new scripting::ScriptEditorSidePanel(python, scriptRunner);

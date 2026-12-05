@@ -146,8 +146,7 @@ bool writeCopy(const SourceEntry& entry, const Copy& copy) {
     std::filesystem::create_directories(file.parent_path(), error);
     // A name of its own: usdcc and a tool may both be refreshing.
     std::filesystem::path temporary = file;
-    temporary += "." + stableHash(std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
-                                      std::to_string(reinterpret_cast<uintptr_t>(&copy)), 8) + ".saving";
+    temporary += "." + stableHash(std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + std::to_string(reinterpret_cast<uintptr_t>(&copy)), 8) + ".saving";
     {
         std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
         JsObject object;

@@ -275,8 +275,8 @@ void UvCanvas::paintEvent(QPaintEvent*) {
     if (!layout || !layout->error.empty() || layout->faces() == 0) {
         painter.setPen(palette().color(QPalette::PlaceholderText));
         const QString why = layout && !layout->error.empty() ? QString::fromStdString(layout->error)
-                            : m_view->isComputing()            ? tr("Laying it out...")
-                                                               : QString::fromStdString(m_view->m_why);
+                            : m_view->isComputing()          ? tr("Laying it out...")
+                                                             : QString::fromStdString(m_view->m_why);
         painter.drawText(rect().adjusted(12, 12, -12, -12), Qt::AlignCenter | Qt::TextWordWrap, why);
         return;
     }
@@ -753,8 +753,7 @@ void UvView::updateSummary() {
         return;
     }
     QStringList parts;
-    parts << QStringLiteral("%1 · %2, %3").arg(QString::fromStdString(m_layout->prim.GetName()), QString::fromStdString(m_layout->primvar),
-                                              QString::fromStdString(m_layout->interpolation.GetString()));
+    parts << QStringLiteral("%1 · %2, %3").arg(QString::fromStdString(m_layout->prim.GetName()), QString::fromStdString(m_layout->primvar), QString::fromStdString(m_layout->interpolation.GetString()));
     parts << count(m_layout->faces(), tr("face"), tr("faces"));
     if (m_layout->udimTiles.size() > 1 || (m_layout->udimTiles.size() == 1 && m_layout->udimTiles.front() != 1001)) {
         QStringList tiles;
@@ -786,7 +785,7 @@ void UvView::restoreState(const QJsonObject& state) {
     m_textureIndex = state.value(QStringLiteral("texture")).toInt(0);
     setBackground(background == QLatin1String("none")      ? Background::None
                   : background == QLatin1String("texture") ? Background::Texture
-                                                            : Background::Checker,
+                                                           : Background::Checker,
                   m_textureIndex);
     setShowsSeams(state.value(QStringLiteral("seams")).toBool(true));
     setShowsProblems(state.value(QStringLiteral("problems")).toBool(true));

@@ -19,13 +19,13 @@
 namespace usdcc::usd {
 
 using PXR_NS::SdfPath;
+using PXR_NS::SdrShaderNodeConstPtr;
 using PXR_NS::UsdAttribute;
 using PXR_NS::UsdPrim;
 using PXR_NS::UsdShadeConnectableAPI;
 using PXR_NS::UsdShadeInput;
 using PXR_NS::UsdShadeOutput;
 using PXR_NS::UsdShadeShader;
-using PXR_NS::SdrShaderNodeConstPtr;
 
 namespace {
 bool isConnectablePrim(const UsdPrim& prim) { return prim && static_cast<bool>(UsdShadeConnectableAPI(prim)); }
@@ -58,8 +58,10 @@ UsdPrim connectionScope(const UsdPrim& prim) {
     UsdPrim material;
     UsdPrim graph;
     for (UsdPrim p = prim; p && !p.IsPseudoRoot(); p = p.GetParent()) {
-        if (p.IsA<PXR_NS::UsdShadeMaterial>()) material = p;
-        else if (isGraph(p)) graph = p;
+        if (p.IsA<PXR_NS::UsdShadeMaterial>())
+            material = p;
+        else if (isGraph(p))
+            graph = p;
     }
     if (material) return material;
     if (graph) return graph;
@@ -72,8 +74,10 @@ std::vector<UsdAttribute> connectableAttributes(const UsdPrim& prim) {
     std::vector<UsdAttribute> outputs;
     if (!prim) return inputs;
     for (const UsdAttribute& attribute : prim.GetAttributes()) {
-        if (UsdShadeInput::IsInput(attribute)) inputs.push_back(attribute);
-        else if (UsdShadeOutput::IsOutput(attribute)) outputs.push_back(attribute);
+        if (UsdShadeInput::IsInput(attribute))
+            inputs.push_back(attribute);
+        else if (UsdShadeOutput::IsOutput(attribute))
+            outputs.push_back(attribute);
     }
     inputs.insert(inputs.end(), outputs.begin(), outputs.end());
     return inputs;

@@ -574,12 +574,9 @@ void SessionController::openNext() {
                 tr("Opening %1 of %2: %3").arg(i + 1).arg(loading.stageStates.size()).arg(stageLabel(state)));
             loading.progress->setValue(int(i));
         }
-        usdcc::core::runOnWorker(this, {.category = "usdcc.session", .what = "Opening a session's stage", .ticket = loading.ticket},
-                                 [state]() { return openStage(state); },
-                                 [this, opened](std::optional<Opened> result) {
+        usdcc::core::runOnWorker(this, {.category = "usdcc.session", .what = "Opening a session's stage", .ticket = loading.ticket}, [state]() { return openStage(state); }, [this, opened](std::optional<Opened> result) {
                                      opened(std::move(result));
-                                     openNext();
-                                 });
+                                     openNext(); });
         return;
     }
 }

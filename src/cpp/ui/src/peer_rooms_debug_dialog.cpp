@@ -35,18 +35,16 @@ QString keyOf(Room* room, const QString& what, const QString& name = {}) {
 
 QString stateName(Room::State state) {
     switch (state) {
-    case Room::State::Connecting: return QStringLiteral("connecting");
-    case Room::State::Open: return QStringLiteral("open");
-    case Room::State::Reconnecting: return QStringLiteral("reconnecting");
-    case Room::State::Closed: return QStringLiteral("closed");
+        case Room::State::Connecting: return QStringLiteral("connecting");
+        case Room::State::Open: return QStringLiteral("open");
+        case Room::State::Reconnecting: return QStringLiteral("reconnecting");
+        case Room::State::Closed: return QStringLiteral("closed");
     }
     return {};
 }
 
 QJsonObject peerObject(const Peer& peer) {
-    return {{"id", peer.id},       {"name", peer.name},         {"kind", kindName(peer.kind)},
-            {"app", peer.app},     {"color", peer.color},       {"fingerprint", peer.fingerprint},
-            {"instance", peer.instance}};
+    return {{"id", peer.id}, {"name", peer.name}, {"kind", kindName(peer.kind)}, {"app", peer.app}, {"color", peer.color}, {"fingerprint", peer.fingerprint}, {"instance", peer.instance}};
 }
 
 QString shortJson(const QJsonValue& value) {
@@ -288,7 +286,7 @@ void PeerRoomsDebugDialog::showSelected() {
             const QJsonObject keyData = dataOf(key);
             const QJsonValue shown = keyData.contains("items")    ? keyData.value("items")
                                      : keyData.contains("values") ? keyData.value("values")
-                                                               : QJsonValue(qint64(keyData.value("messages").toArray().size()));
+                                                                  : QJsonValue(qint64(keyData.value("messages").toArray().size()));
             (*it)->setText(1, shortJson(shown));
         }
     }

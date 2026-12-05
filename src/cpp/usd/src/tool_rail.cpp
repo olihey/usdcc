@@ -69,7 +69,7 @@ void ToolRail::addTool(const QString& id, const QString& toolTip, const QString&
     } else {
         // Off = idle glyph, On = the white glyph drawn on the checked accent fill.
         icon = usdcc::ui::theme::icon(QStringLiteral(":/usdcc/theme/%1.png").arg(iconName),
-                                        QStringLiteral(":/usdcc/theme/%1-active.png").arg(iconName));
+                                      QStringLiteral(":/usdcc/theme/%1-active.png").arg(iconName));
     }
 
     QAction* action = QToolBar::addAction(icon, toolTip);

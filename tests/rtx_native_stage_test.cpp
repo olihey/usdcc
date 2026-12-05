@@ -84,7 +84,8 @@ USDCC_TEST(rtx_native_snapshot_and_edits) {
     auto snapshot = makeSnapshot(wrapped, camera, QSize(320, 160), Mode::PathTracing);
     auto exported = UsdStage::Open(snapshot->file.toStdString());
     CHECK(snapshot->geometryKnown && snapshot->geometry.contains("/Cube") &&
-          snapshot->geometry.contains("/UnsavedSphere"), "snapshot records which geometry can receive native highlights");
+              snapshot->geometry.contains("/UnsavedSphere"),
+          "snapshot records which geometry can receive native highlights");
     CHECK(exported && exported->GetPrimAtPath(SdfPath("/UnsavedSphere")), "snapshot includes unsaved session opinions");
     CHECK(snapshot->camera.startsWith("/__usdccRtxNative_1/"), "private prims avoid collisions");
     UsdGeomCamera exportedCamera(exported->GetPrimAtPath(SdfPath(snapshot->camera.toStdString())));
@@ -296,7 +297,7 @@ USDCC_TEST(rtx_native_mdl_user_path) {
     const QString separator(QDir::listSeparator());
     const QString path = mdlUserPathFor({"/a/mdl", "/b/mdl"}, "/c/mdl" + separator + "/a/mdl");
     CHECK(path == QDir::toNativeSeparators("/a/mdl") + separator + QDir::toNativeSeparators("/b/mdl") + separator +
-                          QDir::toNativeSeparators("/c/mdl"),
+                      QDir::toNativeSeparators("/c/mdl"),
           "usdcc's folders, then the variable's, each once: %s", qPrintable(path));
     const QString native = mdlUserPathFor({"/a/mdl"}, QDir::toNativeSeparators("/a/mdl"));
     CHECK(native == QDir::toNativeSeparators("/a/mdl"), "one folder however its separators are written: %s",

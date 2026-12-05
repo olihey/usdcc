@@ -113,7 +113,10 @@ DeletePlan planDelete(const PXR_NS::UsdStageRefPtr& stage, const std::vector<PXR
 // For the prims the edit target can't remove: deactivate them, keeping their
 // overrides, or remove their specs from every local layer (only for those
 // removableEverywhere; the others are deactivated).
-enum class DeleteMode { Deactivate, RemoveEverywhere };
+enum class DeleteMode {
+    Deactivate,
+    RemoveEverywhere
+};
 // One undo step for all of them. Removed prims take with them, in the edit target,
 // relationship targets and connections pointing into them, the root layer's
 // defaultPrim when it's one of them, and their names in child order lists.

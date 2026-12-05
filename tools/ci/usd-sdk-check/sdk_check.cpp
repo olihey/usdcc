@@ -15,8 +15,7 @@
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
-int main()
-{
+int main() {
     const std::string dir = TfGetPathName(ArchGetExecutablePath());
     PlugRegistry::GetInstance().RegisterPlugins(dir);
 

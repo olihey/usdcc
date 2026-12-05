@@ -88,8 +88,8 @@ void populateArcMenu(QMenu* menu, const ArcInfo& arc, const PXR_NS::SdfPath& pri
     if (asset) {
         line(tr("Asset"), arc.assetPath.empty() ? tr("(this file)") : qs(arc.assetPath));
         line(tr("Resolved"), arc.missing     ? tr("(missing)")
-                                : arc.resolving ? tr("(resolving...)")
-                                                : qs(arc.resolvedPath));
+                             : arc.resolving ? tr("(resolving...)")
+                                             : qs(arc.resolvedPath));
         line(tr("Prim"), arc.primPath.IsEmpty() ? tr("(default prim)") : qs(arc.primPath.GetString()));
         if (!arc.origin.empty()) line(tr("Server"), qs(arc.origin));
         if (!arc.layerOffset.IsIdentity()) {
@@ -266,8 +266,7 @@ void populatePrimMenu(QMenu* menu, const PrimMenuContext& context) {
                 prim_actions::clearVariant(undo, stage, path, setName);
             });
             readOnlyIf(clear, !prim_actions::isEditable(clicked));
-            QAction* edit = set->addAction(tr("Edit Variants..."), menu, [stageManager = context.stageManager, &undo, stage, path, setName,
-                                                                         parent = context.dialogParent]() {
+            QAction* edit = set->addAction(tr("Edit Variants..."), menu, [stageManager = context.stageManager, &undo, stage, path, setName, parent = context.dialogParent]() {
                 showVariantEditor(stageManager, stage, &undo, path, setName, parent);
             });
             readOnlyIf(edit, !prim_actions::isEditable(clicked));
@@ -314,8 +313,7 @@ void populatePrimMenu(QMenu* menu, const PrimMenuContext& context) {
     }
 
     menu->addSeparator();
-    QAction* remove = menu->addAction(tr("Delete"), menu, [&undo, stageManager = context.stageManager, stage, paths,
-                                                          parent = context.dialogParent]() {
+    QAction* remove = menu->addAction(tr("Delete"), menu, [&undo, stageManager = context.stageManager, stage, paths, parent = context.dialogParent]() {
         deletePrimsAsking(undo, stageManager, stage, paths, parent);
     });
     remove->setShortcut(QKeySequence::Delete);

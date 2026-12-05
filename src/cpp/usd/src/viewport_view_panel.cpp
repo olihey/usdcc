@@ -229,8 +229,8 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
     QObject::connect(step, &QDoubleSpinBox::valueChanged, dialog,
                      [edit](double v) { edit([v](ViewportDisplayOverrides& o) { o.gridStep = v; }); });
     // A swatch's picker: the viewport follows it while it's open; Cancel puts back what was there.
-    auto pickColor = [dialog, panel, edit](const QString& title, QColor HydraViewportWindow::DisplayOptions::*shown,
-                                           std::optional<QColor> ViewportDisplayOverrides::*override) {
+    auto pickColor = [dialog, panel, edit](const QString& title, QColor HydraViewportWindow::DisplayOptions::* shown,
+                                           std::optional<QColor> ViewportDisplayOverrides::* override) {
         const ViewportDisplayOverrides before = panel->displayOverrides();
         QColorDialog picker(panel->displayOptions().*shown, dialog);
         picker.setOption(QColorDialog::DontUseNativeDialog);
@@ -348,8 +348,10 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
         QObject::connect(views, &QComboBox::currentIndexChanged, dialog, [edit, views](int) {
             const std::string view = views->currentData().toString().toStdString();
             edit([view](ViewportDisplayOverrides& o) {
-                if (view.empty()) o.colorView.reset();
-                else o.colorView = view;
+                if (view.empty())
+                    o.colorView.reset();
+                else
+                    o.colorView = view;
             });
         });
         QObject::connect(reset, &QToolButton::clicked, dialog,
@@ -358,8 +360,8 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
 
     // An on/off option: a checkbox.
     auto addSwitch = [&](const QString& text, const char* editorName, const char* resetName,
-                         bool HydraViewportWindow::DisplayOptions::*option,
-                         std::optional<bool> ViewportDisplayOverrides::*override, bool hasSetting) {
+                         bool HydraViewportWindow::DisplayOptions::* option,
+                         std::optional<bool> ViewportDisplayOverrides::* override, bool hasSetting) {
         auto* box = new QCheckBox(text, dialog);
         box->setObjectName(QString::fromLatin1(editorName));
         QToolButton* reset = addRow(row++, QString(), box, resetName);
@@ -765,9 +767,9 @@ void ViewportViewPanel::makeActive() {
 }
 
 ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr stage,
-                                      std::shared_ptr<usdcc::tools::ToolSet> toolSet,
-                                      std::shared_ptr<UndoManager> undoManager, const QString& title,
-                                      QWidget* parent)
+                                     std::shared_ptr<usdcc::tools::ToolSet> toolSet,
+                                     std::shared_ptr<UndoManager> undoManager, const QString& title,
+                                     QWidget* parent)
     : usdcc::ui::ViewPanel(stageManager, std::move(stage), title, parent),
       m_id(++s_lastViewportId),
       m_toolSet(std::move(toolSet)),
@@ -990,8 +992,8 @@ void ViewportViewPanel::onStageChanged(const StageRefPtr& stage) {
         // The HUD's counts change with what's there, and with what decides whether it's
         // drawn or how big it is; not with a transform or a color.
         static const PXR_NS::TfToken counted[] = {
-            PXR_NS::TfToken("points"),     PXR_NS::TfToken("faceVertexCounts"), PXR_NS::TfToken("visibility"),
-            PXR_NS::TfToken("purpose"),    PXR_NS::TfToken("protoIndices"),     PXR_NS::TfToken("prototypes")};
+            PXR_NS::TfToken("points"), PXR_NS::TfToken("faceVertexCounts"), PXR_NS::TfToken("visibility"),
+            PXR_NS::TfToken("purpose"), PXR_NS::TfToken("protoIndices"), PXR_NS::TfToken("prototypes")};
         bool recount = !changes.resyncedPaths.empty();
         for (const PXR_NS::SdfPath& path : changes.changedInfoOnlyPaths) {
             if (recount) break;
@@ -1316,7 +1318,7 @@ void ViewportViewPanel::publishCounts() { m_viewport->setHudCounts(m_counts); }
 void ViewportViewPanel::syncTarget() {
     const std::vector<PXR_NS::SdfPath> selection = stageManager()->selectedPaths(currentStage());
     m_viewport->setTargetXformOp(selection.empty() || !currentStage() ? PXR_NS::TfToken()
-                                                   : currentStage()->targetXformOpFor(selection.front()));
+                                                                      : currentStage()->targetXformOpFor(selection.front()));
 }
 
 void ViewportViewPanel::onSelectionRequested(std::vector<PXR_NS::SdfPath> paths) {
@@ -1443,21 +1445,17 @@ usdcc::ui::ViewPanel* ViewportViewPanel::duplicate(QWidget* parent) const {
     const HydraViewportWindow::CameraState cameraState = m_viewport->cameraState();
     const double fov = m_viewport->fieldOfView();
     const PXR_NS::SdfPath stageCamera = m_viewport->stageCamera();
-    connect(copy->m_viewport, &HydraViewportWindow::rendererPluginsChanged, copy,
-            [copy, rendererPluginId, cameraState, fov, stageCamera]() {
+    connect(copy->m_viewport, &HydraViewportWindow::rendererPluginsChanged, copy, [copy, rendererPluginId, cameraState, fov, stageCamera]() {
                 const std::vector<PXR_NS::TfToken> plugins = copy->m_viewport->rendererPlugins();
                 if (std::find(plugins.begin(), plugins.end(), rendererPluginId) != plugins.end()) {
                     copy->m_viewport->setRendererPlugin(rendererPluginId);
                 }
                 copy->m_viewport->setCameraState(cameraState);
                 copy->m_viewport->setFieldOfView(fov);
-                if (!stageCamera.IsEmpty()) copy->m_viewport->setStageCamera(stageCamera);
-            },
-            Qt::SingleShotConnection);
+                if (!stageCamera.IsEmpty()) copy->m_viewport->setStageCamera(stageCamera); }, Qt::SingleShotConnection);
 
     return copy;
 }
-
 
 void ViewportViewPanel::setPrimvarColoring(const PrimvarColoring& coloring) {
     if (coloring == m_viewport->primvarColoring()) return;
@@ -1918,7 +1916,7 @@ void ViewportViewPanel::addCameraEntries(QMenu* menu) {
         action->setChecked(mode == name);
         modes->addAction(action);
         const std::string wanted = name;
-        action->setToolTip(wanted == "detach" ? tr("A drag leaves the camera for the viewport's own, where it was")
+        action->setToolTip(wanted == "detach"  ? tr("A drag leaves the camera for the viewport's own, where it was")
                            : wanted == "drive" ? tr("A drag moves the camera: one undo step each")
                                                : tr("A drag does nothing"));
         connect(action, &QAction::triggered, this, [this, wanted]() { setCameraNavigation(wanted); });
@@ -1969,7 +1967,7 @@ void ViewportViewPanel::populateHudMenu(QMenu* menu, HudItem item) {
             if (!stage) break;
             auto* group = new QActionGroup(menu);
             std::function<void(const std::vector<LayerEntry>&, int)> addLayers = [&](const std::vector<LayerEntry>& entries,
-                                                                                  int depth) {
+                                                                                     int depth) {
                 for (const LayerEntry& entry : entries) {
                     QString text = QString(depth * 4, QLatin1Char(' ')) + QString::fromStdString(entry.displayName);
                     if (entry.session) text += tr(" (session)");
@@ -2072,7 +2070,7 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
     }
     QMenu* safeMenu = menu->addMenu(tr("Safe Frames"));
     safeMenu->setObjectName(QStringLiteral("safeFramesMenu"));
-    const auto addSafe = [&](const QString& text, bool on, std::optional<bool> ViewportDisplayOverrides::*field) {
+    const auto addSafe = [&](const QString& text, bool on, std::optional<bool> ViewportDisplayOverrides::* field) {
         QAction* action = safeMenu->addAction(text);
         action->setCheckable(true);
         action->setChecked(on);
@@ -2148,8 +2146,10 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
         viewGroup->addAction(action);
         connect(action, &QAction::triggered, this, [edit, view]() {
             edit([view](ViewportDisplayOverrides& o) {
-                if (view.empty()) o.colorView.reset();
-                else o.colorView = view;
+                if (view.empty())
+                    o.colorView.reset();
+                else
+                    o.colorView = view;
             });
         });
     };
@@ -2161,8 +2161,8 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
 
     // A checkable entry for one on/off option.
     auto addSwitch = [this, edit, &shown](QMenu* to, const QString& text, const char* name,
-                                          bool HydraViewportWindow::DisplayOptions::*option,
-                                          std::optional<bool> ViewportDisplayOverrides::*override) {
+                                          bool HydraViewportWindow::DisplayOptions::* option,
+                                          std::optional<bool> ViewportDisplayOverrides::* override) {
         QAction* action = to->addAction(text);
         action->setObjectName(QString::fromLatin1(name));
         action->setCheckable(true);
@@ -2187,8 +2187,8 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
     addSwitch(lights, tr("Dome Light"), "domeLightAction", &Options::domeLight, &Overrides::domeLight);
     // Which of the stage's lights or cameras are drawn as wireframes: Off, Selected Only, On.
     auto addGizmoMenu = [this, edit, &shown](QMenu* to, const QString& text, const QString& name,
-                                             GizmoDisplay HydraViewportWindow::DisplayOptions::*option,
-                                             std::optional<GizmoDisplay> ViewportDisplayOverrides::*override) {
+                                             GizmoDisplay HydraViewportWindow::DisplayOptions::* option,
+                                             std::optional<GizmoDisplay> ViewportDisplayOverrides::* override) {
         QMenu* submenu = to->addMenu(text);
         submenu->setObjectName(name + QStringLiteral("Menu"));
         auto* group = new QActionGroup(submenu);
@@ -2272,8 +2272,8 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
     const struct {
         const char* text;
         const char* name;
-        bool Options::*option;
-        std::optional<bool> Overrides::*override;
+        bool Options::* option;
+        std::optional<bool> Overrides::* override;
     } hudParts[] = {
         {"Camera and Renderer", "hudCameraAction", &Options::hudCamera, &Overrides::hudCamera},
         {"Axes", "hudAxesAction", &Options::hudAxes, &Overrides::hudAxes},
@@ -2363,13 +2363,10 @@ void ViewportViewPanel::playblastInteractively() {
     progress.setWindowModality(Qt::WindowModal);
     progress.setMinimumDuration(0);
     QString error;
-    const QStringList files = playblast(*m_viewport, *stage, options,
-                                        [&progress](int done, int all) {
+    const QStringList files = playblast(*m_viewport, *stage, options, [&progress](int done, int all) {
                                             progress.setMaximum(all);
                                             progress.setValue(done);
-                                            return !progress.wasCanceled();
-                                        },
-                                        &error);
+                                            return !progress.wasCanceled(); }, &error);
     progress.close();
     if (!error.isEmpty()) {
         QMessageBox::warning(this, tr("Playblast"), tr("The playblast stopped: %1").arg(error));

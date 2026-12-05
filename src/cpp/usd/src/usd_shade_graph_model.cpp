@@ -20,7 +20,6 @@
 
 #include <pxr/usd/sdf/schema.h>
 
-
 #include <algorithm>
 #include <set>
 

@@ -80,14 +80,23 @@ public:
     // A second line under the row (e.g. a read-only arc's resolved path),
     // in the accent colour, red for an Error (an unresolved path), amber for a
     // Caution (something to look at, not broken); empty hides it.
-    enum class SubLineTone { Normal, Error, Caution };
+    enum class SubLineTone {
+        Normal,
+        Error,
+        Caution
+    };
     void setSubLine(const QString& text, const QString& toolTip = QString(), SubLineTone tone = SubLineTone::Normal);
     void setReadOnly(bool readOnly);                  // forced, independent of the states above
     void setResettable(bool resettable) { m_resettable = resettable; }
 
     // The key button and the menu's Set Key, Remove Key and Remove Animation (docs/ANIMATION.md
     // phase 2). None: no button, for what can't be keyed.
-    enum class KeyState { None, Static, Animated, KeyedHere };
+    enum class KeyState {
+        None,
+        Static,
+        Animated,
+        KeyedHere
+    };
     void setKeyState(KeyState state);
     KeyState keyState() const { return m_keyState; }
     QToolButton* keyButton() const { return m_keyButton; }

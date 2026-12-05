@@ -26,7 +26,7 @@
 namespace usdcc::ui {
 
 ViewPanel::ViewPanel(usdcc::usd::StageManager* stageManager, usdcc::usd::StageRefPtr stage, const QString& title,
-                      QWidget* parent)
+                     QWidget* parent)
     : DockPanel(title, parent), m_stageManager(stageManager), m_stage(std::move(stage)) {
     m_stageCombo = new QComboBox();
     m_stageCombo->setPlaceholderText(tr("No stage"));  // shown while the panel has none

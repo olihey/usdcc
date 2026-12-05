@@ -45,7 +45,10 @@ struct USDCC_UI_API PanelEntry {
 
 // A split (children side by side or stacked) or an area (tabs).
 struct USDCC_UI_API Node {
-    enum class Kind { Split, Area };
+    enum class Kind {
+        Split,
+        Area
+    };
     Kind kind = Kind::Area;
 
     // Split. Horizontal: side by side, left to right; vertical: top to bottom.

@@ -60,9 +60,30 @@ namespace {
 
 namespace assets = usdcc::assets;
 
-enum ServerColumn { kId, kProtocol, kUrl, kCredential, kLogin, kReadOnly, kOptional, kServerColumns };
-enum WebHostColumn { kHost, kHostCredential, kInsecure, kWebHostColumns };
-enum LoginColumn { kLoginId, kLoginKind, kLoginUser, kLoginStatus, kLoginUses, kLoginColumns };
+enum ServerColumn {
+    kId,
+    kProtocol,
+    kUrl,
+    kCredential,
+    kLogin,
+    kReadOnly,
+    kOptional,
+    kServerColumns
+};
+enum WebHostColumn {
+    kHost,
+    kHostCredential,
+    kInsecure,
+    kWebHostColumns
+};
+enum LoginColumn {
+    kLoginId,
+    kLoginKind,
+    kLoginUser,
+    kLoginStatus,
+    kLoginUses,
+    kLoginColumns
+};
 
 // Sets a flag for its scope and puts back what it was: a refresh inside a refresh (a
 // protocol box changing while its row is made) doesn't clear the outer one's.
@@ -476,8 +497,9 @@ void AssetServersDialog::build() {
     auto* environmentButtons = new QHBoxLayout();
     m_addEnvironment = new QPushButton(tr("Add..."), environmentsPage);
     m_duplicateEnvironment = new QPushButton(tr("Duplicate..."), environmentsPage);
-    m_duplicateEnvironment->setToolTip(tr("A copy of this one: how a test environment usually starts, with a test "
-                                          "server then dragged on top"));
+    m_duplicateEnvironment->setToolTip(tr(
+        "A copy of this one: how a test environment usually starts, with a test "
+        "server then dragged on top"));
     m_renameEnvironment = new QPushButton(tr("Rename..."), environmentsPage);
     m_removeEnvironment = new QPushButton(tr("Remove"), environmentsPage);
     environmentButtons->addWidget(m_addEnvironment);
@@ -813,8 +835,9 @@ void AssetServersDialog::build() {
     bottom->addWidget(new QLabel(tr("Default environment:"), this));
     m_defaultEnvironment = new QComboBox(this);
     m_defaultEnvironment->setObjectName(QStringLiteral("assetServersDefaultEnvironment"));
-    m_defaultEnvironment->setToolTip(tr("The configuration's choice. Settings > Assets > Environment can still choose "
-                                        "another for you."));
+    m_defaultEnvironment->setToolTip(tr(
+        "The configuration's choice. Settings > Assets > Environment can still choose "
+        "another for you."));
     bottom->addWidget(m_defaultEnvironment);
     bottom->addStretch(1);
     m_saveCopy = new QPushButton(tr("Save a Copy as Mine"), this);
@@ -1006,19 +1029,19 @@ void AssetServersDialog::serverCellChanged(int row, int column) {
     assets::Endpoint& endpoint = found->second;
     QTableWidgetItem* item = m_servers->item(row, column);
     switch (column) {
-    case kUrl: {
-        std::string url = item->text().trimmed().toStdString();
-        while (url.size() > 1 && url.back() == '/') url.pop_back();
-        endpoint.url = url;
-        break;
-    }
-    case kCredential:
-        endpoint.credential = item->text().trimmed().toStdString();
-        refreshServerDetails();
-        break;
-    case kReadOnly: endpoint.readOnly = item->checkState() == Qt::Checked; break;
-    case kOptional: endpoint.optional = item->checkState() == Qt::Checked; break;
-    default: break;
+        case kUrl: {
+            std::string url = item->text().trimmed().toStdString();
+            while (url.size() > 1 && url.back() == '/') url.pop_back();
+            endpoint.url = url;
+            break;
+        }
+        case kCredential:
+            endpoint.credential = item->text().trimmed().toStdString();
+            refreshServerDetails();
+            break;
+        case kReadOnly: endpoint.readOnly = item->checkState() == Qt::Checked; break;
+        case kOptional: endpoint.optional = item->checkState() == Qt::Checked; break;
+        default: break;
     }
     refreshProblems();
 }
@@ -1197,9 +1220,9 @@ void AssetServersDialog::refreshLogins() {
             idItem->setData(Qt::UserRole, login.saved);
             m_logins->setItem(row, kLoginId, idItem);
             m_logins->setItem(row, kLoginKind,
-                              fixedItem(login.aws      ? tr("AWS")
-                                        : login.s3     ? tr("S3 key")
-                                        : !login.saved ? QString()
+                              fixedItem(login.aws            ? tr("AWS")
+                                        : login.s3           ? tr("S3 key")
+                                        : !login.saved       ? QString()
                                         : login.user.empty() ? tr("Token")
                                                              : tr("Password")));
             m_logins->setItem(row, kLoginUser, fixedItem(qs(login.user)));
@@ -1246,7 +1269,9 @@ void AssetServersDialog::refreshLogins() {
         } else if (credential.empty() || login == logins.end()) {
             text = QString();
         } else {
-            text = login->aws ? tr("AWS") : login->saved ? tr("Saved") : login->variables ? tr("Variables") : tr("No login");
+            text = login->aws ? tr("AWS") : login->saved   ? tr("Saved")
+                                        : login->variables ? tr("Variables")
+                                                           : tr("No login");
         }
         item->setText(text);
     }

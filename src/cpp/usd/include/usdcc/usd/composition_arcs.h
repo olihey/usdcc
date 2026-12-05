@@ -11,7 +11,13 @@ namespace usdcc::usd {
 
 // One composition arc of a prim, as authored (docs/COMPOSITION_ARCS.md §2).
 struct ArcInfo {
-    enum class Type { Reference, Payload, Inherit, Specialize, Variant };
+    enum class Type {
+        Reference,
+        Payload,
+        Inherit,
+        Specialize,
+        Variant
+    };
     Type type = Type::Reference;
 
     // References and payloads: the asset as authored ("./chair.usd"); empty

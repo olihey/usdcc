@@ -296,8 +296,9 @@ public:
         modeRow->setContentsMargins(0, 0, 0, 0);
         m_convert = new QRadioButton(tr("Import (convert)"), modes);
         m_reference = new QRadioButton(tr("Reference the file"), modes);
-        m_convert->setToolTip(tr("Writes .usdc and its textures beside the stage, and references that. USD files are "
-                                 "referenced either way"));
+        m_convert->setToolTip(tr(
+            "Writes .usdc and its textures beside the stage, and references that. USD files are "
+            "referenced either way"));
         m_reference->setToolTip(tr("References the file itself, through its plugin"));
         auto* group = new QButtonGroup(modes);
         group->addButton(m_convert);
@@ -352,8 +353,9 @@ public:
             emissionRow->setContentsMargins(0, 0, 0, 0);
             m_emissionFile = new QRadioButton(tr("As the file shows it"), emissions);
             m_emissionPhysical = new QRadioButton(tr("Physical (1000 nits)"), emissions);
-            m_emissionFile->setToolTip(tr("As glTF viewers and the preview surface show it: right in Storm and "
-                                          "renderers without exposure"));
+            m_emissionFile->setToolTip(tr(
+                "As glTF viewers and the preview surface show it: right in Storm and "
+                "renderers without exposure"));
             m_emissionPhysical->setToolTip(tr("The reader's 1000 nits, for physically lit scenes with a camera exposure"));
             auto* emissionGroup = new QButtonGroup(emissions);
             emissionGroup->addButton(m_emissionFile);
@@ -506,8 +508,10 @@ void importInteractively(StageManager& stageManager, UndoManager& undo, QWidget*
     QStringList unreadable;
     for (const QString& picked : pickAssets(parent, pick)) {
         const std::string source = picked.toStdString();
-        if (isUsdFile(source) || canImport(source)) sources.push_back(source);
-        else unreadable << QFileInfo(picked).fileName();
+        if (isUsdFile(source) || canImport(source))
+            sources.push_back(source);
+        else
+            unreadable << QFileInfo(picked).fileName();
     }
     if (!unreadable.isEmpty()) {
         QMessageBox::warning(parent, tr("Import"), tr("No plugin reads %1.").arg(unreadable.join(QStringLiteral(", "))));
@@ -542,9 +546,12 @@ void importInteractively(StageManager& stageManager, UndoManager& undo, QWidget*
         ask.addButton(QMessageBox::Cancel);
         ask.setDefaultButton(keep);
         ask.exec();
-        if (ask.clickedButton() == keep) options.existing = Existing::KeepBoth;
-        else if (ask.clickedButton() == replace) options.existing = Existing::Replace;
-        else return;
+        if (ask.clickedButton() == keep)
+            options.existing = Existing::KeepBoth;
+        else if (ask.clickedButton() == replace)
+            options.existing = Existing::Replace;
+        else
+            return;
     }
 
     // Off the UI thread: reading a big file takes a while. The dialog shows only if it does.

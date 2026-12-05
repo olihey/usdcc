@@ -80,7 +80,12 @@ public:
     // the hub, a script, or a colleague's usdcc. It shows as a toast naming the room and the
     // sender, which the host sets and a sender can't fake, and stays in the room's chat.
     struct NotificationAction {
-        enum class Kind { Open, OpenStage, Select, Copy };
+        enum class Kind {
+            Open,
+            OpenStage,
+            Select,
+            Copy
+        };
         Kind kind = Kind::Open;
         QString label;
         QString target;      // the URL, asset path or text
@@ -181,7 +186,12 @@ public:
 
     // A shared image's file here.
     struct ImageFile {
-        enum class State { Missing, Fetching, Done, Failed };
+        enum class State {
+            Missing,
+            Fetching,
+            Done,
+            Failed
+        };
         State state = State::Missing;
         QString path;  // once Done
         qint64 done = 0;
@@ -201,7 +211,11 @@ public:
     };
 
     // Whether someone is around (PEERS.md §10.1): from `presence`.
-    enum class Status { Active, Away, DoNotDisturb };
+    enum class Status {
+        Active,
+        Away,
+        DoNotDisturb
+    };
 
     // `window` may be null (tests): then no toasts, no status bar and no idle watch.
     PeersController(std::unique_ptr<usdcc::peers::Peers> peers, MainWindow* window, Hooks hooks,

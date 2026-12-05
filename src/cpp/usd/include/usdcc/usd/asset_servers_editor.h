@@ -34,7 +34,7 @@ class ConfigEditor;
 struct Config;
 struct SourceEntry;
 struct SourceRefresh;
-}
+}  // namespace usdcc::assets
 
 namespace usdcc::usd {
 

@@ -18,7 +18,7 @@ using namespace usdcc::usd;
 namespace {
 constexpr double degrees = 180.0 / std::numbers::pi;
 GfVec3d row(const GfMatrix4d& matrix, int i) { return GfVec3d(matrix[i][0], matrix[i][1], matrix[i][2]); }
-}
+}  // namespace
 void NavigationCamera::seed(const RenderCamera& camera, const std::optional<GfRange3d>& bounds) {
     view = camera;
     view.prim = {};
@@ -42,13 +42,15 @@ void NavigationCamera::orbit(QPointF delta) {
 void NavigationCamera::pan(QPointF delta) {
     auto matrix = camera(view.aspect).cameraToWorld;
     const double height = view.orthographic ? view.orthoWidth / std::max(view.aspect, 1e-6)
-                                         : 2 * distance * std::tan(view.fovY / degrees / 2);
+                                            : 2 * distance * std::tan(view.fovY / degrees / 2);
     target += row(matrix, 0) * (-delta.x() * height) + row(matrix, 1) * (delta.y() * height);
 }
 void NavigationCamera::zoom(double steps) {
     const double factor = usdcc::ui::navigationZoomFactor(steps);
-    if (view.orthographic) view.orthoWidth = std::max(1e-4, view.orthoWidth * factor);
-    else distance = std::max(1e-4, distance * factor);
+    if (view.orthographic)
+        view.orthoWidth = std::max(1e-4, view.orthoWidth * factor);
+    else
+        distance = std::max(1e-4, distance * factor);
 }
 void NavigationCamera::frame(const GfRange3d& bounds) {
     const auto framed = frameOrbitCamera(bounds, view.fovY, view.aspect, distance);
@@ -95,9 +97,15 @@ QRectF NavigationInput::imageRect() const {
 void NavigationInput::navigate(const usdcc::ui::NavigationStep& step) {
     const double height = std::max(1.0, imageRect().height());
     switch (step.action) {
-        case usdcc::ui::NavigationAction::Orbit: if (orbit) orbit(step.delta / height); break;
-        case usdcc::ui::NavigationAction::Pan: if (pan) pan(step.delta / height); break;
-        case usdcc::ui::NavigationAction::Zoom: if (step.zoom && zoom) zoom(step.zoom); break;
+        case usdcc::ui::NavigationAction::Orbit:
+            if (orbit) orbit(step.delta / height);
+            break;
+        case usdcc::ui::NavigationAction::Pan:
+            if (pan) pan(step.delta / height);
+            break;
+        case usdcc::ui::NavigationAction::Zoom:
+            if (step.zoom && zoom) zoom(step.zoom);
+            break;
         case usdcc::ui::NavigationAction::None: break;
     }
 }
@@ -106,7 +114,8 @@ bool NavigationInput::eventFilter(QObject*, QEvent* event) {
     if (event->type() == QEvent::ShortcutOverride) {
         auto* key = static_cast<QKeyEvent*>(event);
         if (usdcc::ui::isFrameKey(key) || (key->modifiers() == Qt::NoModifier && key->key() == Qt::Key_Home)) {
-            key->accept(); return true;
+            key->accept();
+            return true;
         }
     }
     if (event->type() == QEvent::MouseButtonPress) {
@@ -137,7 +146,8 @@ bool NavigationInput::eventFilter(QObject*, QEvent* event) {
             auto p = mouse->globalPosition().toPoint();
             if (auto wrapped = wrapCursorAtEdges(p.x(), p.y(), rect.left(), rect.top(), rect.right(), rect.bottom())) {
                 const QPoint to(wrapped->x, wrapped->y);
-                QCursor::setPos(to); navigation.setPosition(QPointF(window->mapFromGlobal(to)));
+                QCursor::setPos(to);
+                navigation.setPosition(QPointF(window->mapFromGlobal(to)));
             }
         }
         return true;
@@ -150,7 +160,8 @@ bool NavigationInput::eventFilter(QObject*, QEvent* event) {
         }
     }
     if (event->type() == QEvent::Hide || event->type() == QEvent::FocusOut) {
-        navigation.cancel(); window->setMouseGrabEnabled(false);
+        navigation.cancel();
+        window->setMouseGrabEnabled(false);
     }
     if (event->type() == QEvent::Wheel) {
         auto* wheel = static_cast<QWheelEvent*>(event);
@@ -171,8 +182,14 @@ bool NavigationInput::eventFilter(QObject*, QEvent* event) {
     }
     if (event->type() == QEvent::KeyPress) {
         auto* key = static_cast<QKeyEvent*>(event);
-        if (usdcc::ui::isFrameKey(key) && fit) { fit(); return true; }
-        if (key->modifiers() == Qt::NoModifier && key->key() == Qt::Key_Home && reset) { reset(); return true; }
+        if (usdcc::ui::isFrameKey(key) && fit) {
+            fit();
+            return true;
+        }
+        if (key->modifiers() == Qt::NoModifier && key->key() == Qt::Key_Home && reset) {
+            reset();
+            return true;
+        }
     }
     if (event->type() == QEvent::ContextMenu) {
         // Not for a right button that navigates (Alt+Right zooms in the usdcc scheme).

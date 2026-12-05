@@ -331,24 +331,20 @@ void RenderScheduler::startTask(Worker* worker, const RenderJobPtr& job, int tas
     TaskCallbacks callbacks;
     callbacks.progress = [self, worker, serial](double fraction, const std::string& state) {
         QMetaObject::invokeMethod(self, [self, worker, serial, fraction, state]() {
-            if (self) self->onProgress(worker, serial, fraction, state);
-        }, Qt::QueuedConnection);
+            if (self) self->onProgress(worker, serial, fraction, state); }, Qt::QueuedConnection);
     };
     callbacks.finished = [self, worker, serial](std::map<std::string, FloatImage> images) {
         auto shared = std::make_shared<std::map<std::string, FloatImage>>(std::move(images));
         QMetaObject::invokeMethod(self, [self, worker, serial, shared]() {
-            if (self) self->onFinished(worker, serial, std::move(*shared));
-        }, Qt::QueuedConnection);
+            if (self) self->onFinished(worker, serial, std::move(*shared)); }, Qt::QueuedConnection);
     };
     callbacks.failed = [self, worker, serial](const std::string& error) {
         QMetaObject::invokeMethod(self, [self, worker, serial, error]() {
-            if (self) self->onFailed(worker, serial, error);
-        }, Qt::QueuedConnection);
+            if (self) self->onFailed(worker, serial, error); }, Qt::QueuedConnection);
     };
     callbacks.declined = [self, worker, serial](const std::string& reason) {
         QMetaObject::invokeMethod(self, [self, worker, serial, reason]() {
-            if (self) self->onDeclined(worker, serial, reason);
-        }, Qt::QueuedConnection);
+            if (self) self->onDeclined(worker, serial, reason); }, Qt::QueuedConnection);
     };
     Q_EMIT jobChanged(QString::fromStdString(job->id));
     std::unique_ptr<RenderTaskHandle> handle = worker->start(*job, task, std::move(callbacks));

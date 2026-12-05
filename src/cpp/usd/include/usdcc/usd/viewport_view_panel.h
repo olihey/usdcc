@@ -91,9 +91,9 @@ public:
     // drive it); it must not be null. Gizmo drags are recorded as undo steps in
     // `undoManager`'s stack for the viewed stage.
     explicit ViewportViewPanel(StageManager* stageManager, StageRefPtr stage,
-                                std::shared_ptr<usdcc::tools::ToolSet> toolSet,
-                                std::shared_ptr<UndoManager> undoManager,
-                                const QString& title = QStringLiteral("Viewport"), QWidget* parent = nullptr);
+                               std::shared_ptr<usdcc::tools::ToolSet> toolSet,
+                               std::shared_ptr<UndoManager> undoManager,
+                               const QString& title = QStringLiteral("Viewport"), QWidget* parent = nullptr);
     ~ViewportViewPanel() override;
 
     HydraViewportWindow* hydraWindow() const { return m_viewport; }

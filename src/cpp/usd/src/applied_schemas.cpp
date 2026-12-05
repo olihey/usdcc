@@ -210,7 +210,7 @@ std::vector<std::string> schemaPropertyNames(const std::string& schema) {
         // A template ("collection:__INSTANCE_NAME__:includes") as this instance's.
         names.push_back(instance.IsEmpty() ? name.GetString()
                                            : PXR_NS::UsdSchemaRegistry::MakeMultipleApplyNameInstance(name.GetString(),
-                                                                                                     instance.GetString())
+                                                                                                      instance.GetString())
                                                  .GetString());
     }
     return names;

@@ -915,8 +915,7 @@ def Xform "World"
     // A material that reads what it doesn't have: said, not made up.
     CHECK(exported(source) == before, "the scene is untouched");
     UsdStageRefPtr readers = stageFrom(kReaders);
-    readers->DefinePrim(SdfPath("/World/Geo"), TfToken("Xform")).GetReferences().AddReference(source->GetRootLayer()->GetIdentifier(),
-                                                                                              SdfPath("/Asset"));
+    readers->DefinePrim(SdfPath("/World/Geo"), TfToken("Xform")).GetReferences().AddReference(source->GetRootLayer()->GetIdentifier(), SdfPath("/Asset"));
     ShadingPreviewStage other(readers);
     other.setMaterial(SdfPath("/World/Mat"));
     CHECK(other.setScenePrim(SdfPath("/World/Geo"), &why), "a prim with st only: %s", why.c_str());

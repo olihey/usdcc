@@ -57,7 +57,6 @@ namespace usdcc::render {
 
 namespace {
 
-
 QString text(const std::string& s) { return QString::fromStdString(s); }
 
 double asDouble(const VtValue& value, double fallback = 0.0) {
@@ -222,9 +221,10 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
         m_output = new QLineEdit(page);
         m_output->setObjectName(QStringLiteral("renderSettingsOutput"));
         m_output->setPlaceholderText(tr("<stage>_<settings>.<frame>"));
-        m_output->setToolTip(tr("The file each frame goes to. <stage>, <settings>, <product>, <aov>, <renderer> and "
-                                "<frame> (or ####) are filled in; a relative path is in Settings > Final Render's output "
-                                "folder. Empty: the product's productName, else <stage>_<settings>."));
+        m_output->setToolTip(tr(
+            "The file each frame goes to. <stage>, <settings>, <product>, <aov>, <renderer> and "
+            "<frame> (or ####) are filled in; a relative path is in Settings > Final Render's output "
+            "folder. Empty: the product's productName, else <stage>_<settings>."));
         form->addRow(tr("Output"), m_output);
         m_outputExample = new QLabel(page);
         m_outputExample->setObjectName(QStringLiteral("renderSettingsOutputExample"));
@@ -318,14 +318,16 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
     m_distribute->addItem(tr("This instance"), QStringLiteral("local"));
     m_distribute->addItem(tr("This instance and peers"), QStringLiteral("both"));
     m_distribute->addItem(tr("Peers only"), QStringLiteral("peers"));
-    m_distribute->setToolTip(tr("Who renders the frames and tiles: instances in your render queue rooms that take jobs "
-                                "(Render > Swarm) can take a share, or a render queue server takes the job"));
+    m_distribute->setToolTip(tr(
+        "Who renders the frames and tiles: instances in your render queue rooms that take jobs "
+        "(Render > Swarm) can take a share, or a render queue server takes the job"));
     m_delivery = new QComboBox(dispatch);
     m_delivery->setObjectName(QStringLiteral("renderSettingsDelivery"));
     m_delivery->addItem(tr("Packaged: the scene and its assets, sent"), QStringLiteral("packaged"));
     m_delivery->addItem(tr("Shared: the same files, where peers have them"), QStringLiteral("shared"));
-    m_delivery->setToolTip(tr("How peers get the scene. Shared is checked on each peer first: one without every "
-                              "asset, the same, gets it packaged"));
+    m_delivery->setToolTip(tr(
+        "How peers get the scene. Shared is checked on each peer first: one without every "
+        "asset, the same, gets it packaged"));
     m_rooms = new QToolButton(dispatch);
     m_rooms->setObjectName(QStringLiteral("renderSettingsRooms"));
     m_rooms->setPopupMode(QToolButton::InstantPopup);
@@ -550,7 +552,7 @@ void RenderSettingsViewPanel::buildDisplayTab() {
     const auto addChoice = [this, page, resetButton, addRow, source](
                                const QString& label, const QString& name, const char* attribute,
                                const std::vector<std::pair<std::string, QString>>& choices,
-                               std::string RenderDisplay::*field, std::optional<std::string> RenderDisplayOverrides::*override) {
+                               std::string RenderDisplay::* field, std::optional<std::string> RenderDisplayOverrides::* override) {
         auto* combo = new QComboBox(page);
         combo->setObjectName(QStringLiteral("renderDisplay_") + name);
         for (const auto& [value, text] : choices) combo->addItem(text, QString::fromStdString(value));
@@ -578,8 +580,8 @@ void RenderSettingsViewPanel::buildDisplayTab() {
         });
     };
     const auto addSwitch = [this, page, resetButton, addRow, source](const QString& label, const QString& name, const char* attribute,
-                                                                     bool RenderDisplay::*field,
-                                                                     std::optional<bool> RenderDisplayOverrides::*override) {
+                                                                     bool RenderDisplay::* field,
+                                                                     std::optional<bool> RenderDisplayOverrides::* override) {
         auto* box = new QCheckBox(page);
         box->setObjectName(QStringLiteral("renderDisplay_") + name);
         QToolButton* reset = resetButton(name, label, [attribute](const UsdPrim& prim) { return setJobOption(prim, attribute, VtValue()); });
@@ -618,7 +620,7 @@ void RenderSettingsViewPanel::buildDisplayTab() {
         struct Purpose {
             QString label;
             const char* name;
-            bool RenderDisplay::*field;
+            bool RenderDisplay::* field;
         };
         const Purpose purposes[] = {{tr("Guide"), "guide", &RenderDisplay::showGuides},
                                     {tr("Proxy"), "proxy", &RenderDisplay::showProxy},
@@ -976,9 +978,11 @@ void RenderSettingsViewPanel::refreshNodes() {
             m_nodes->setText(tr("The queue %1 isn't in your rooms now.").arg(text(dispatch.queue)));
         } else {
             m_nodes->setText(queue->outputRoot ? tr("The job is %1's: it renders it on its nodes and writes the frames to its "
-                                                    "shared folder. You may close the app.").arg(queue->name)
+                                                    "shared folder. You may close the app.")
+                                                     .arg(queue->name)
                                                : tr("The job is %1's: it renders it on its nodes, and the frames come back here "
-                                                    "when you're in its room.").arg(queue->name));
+                                                    "when you're in its room.")
+                                                     .arg(queue->name));
         }
         return;
     }
@@ -1004,7 +1008,7 @@ void RenderSettingsViewPanel::refreshDispatch() {
     m_refreshing = true;
     fillDistribute();
     m_distribute->setCurrentIndex(std::max(0, m_distribute->findData(
-        dispatch.distribute == "queue" ? QStringLiteral("queue:") + text(dispatch.queue) : text(dispatch.distribute))));
+                                                  dispatch.distribute == "queue" ? QStringLiteral("queue:") + text(dispatch.queue) : text(dispatch.distribute))));
     m_delivery->setCurrentIndex(std::max(0, m_delivery->findData(text(dispatch.delivery))));
     m_refreshing = wasRefreshing;
     const bool peers = dispatch.distribute == "both" || dispatch.distribute == "peers";
@@ -1305,72 +1309,73 @@ void RenderSettingsViewPanel::buildRendererForm() {
         std::function<void(const VtValue&)> show;
         using Type = RenderSettingField::Type;
         switch (field.type) {
-        case Type::Bool: {
-            auto* box = new QCheckBox(row);
-            connect(box, &QCheckBox::toggled, this, [setValue](bool on) { setValue(VtValue(on)); });
+            case Type::Bool: {
+                auto* box = new QCheckBox(row);
+                connect(box, &QCheckBox::toggled, this, [setValue](bool on) { setValue(VtValue(on)); });
             // Named, not read from the temporary: UncheckedGet() on a temporary VtValue moves
             // the value out by swapping it with a bool it never set (found by UBSan).
-            show = [box](const VtValue& v) {
-                const VtValue cast = VtValue::Cast<bool>(v);
-                box->setChecked(cast.IsHolding<bool>() && cast.UncheckedGet<bool>());
-            };
-            rowLayout->addWidget(box);
-            break;
-        }
-        case Type::Int: {
-            auto* box = new QSpinBox(row);
-            box->setRange(field.hasRange ? static_cast<int>(field.minimum) : -1000000000,
-                          field.hasRange ? static_cast<int>(field.maximum) : 1000000000);
-            connect(box, &QSpinBox::editingFinished, this, [setValue, box]() { setValue(VtValue(box->value())); });
-            show = [box](const VtValue& v) { box->setValue(static_cast<int>(std::lround(asDouble(v)))); };
-            rowLayout->addWidget(box, 1);
-            break;
-        }
-        case Type::Float: {
-            auto* box = new QDoubleSpinBox(row);
-            box->setDecimals(4);
-            box->setRange(field.hasRange ? field.minimum : -1e9, field.hasRange ? field.maximum : 1e9);
-            box->setSingleStep(0.1);
-            connect(box, &QDoubleSpinBox::editingFinished, this, [setValue, box]() { setValue(VtValue(box->value())); });
-            show = [box](const VtValue& v) { box->setValue(asDouble(v)); };
-            rowLayout->addWidget(box, 1);
-            break;
-        }
-        case Type::Choice: {
-            auto* box = new QComboBox(row);
-            for (const std::string& choice : field.choices) box->addItem(text(choice));
-            connect(box, &QComboBox::activated, this, [setValue, box](int) { setValue(VtValue(box->currentText().toStdString())); });
-            show = [box](const VtValue& v) { box->setCurrentIndex(std::max(0, box->findText(text(asString(v))))); };
-            rowLayout->addWidget(box, 1);
-            break;
-        }
-        case Type::Color: {
-            auto* button = new QPushButton(row);
-            button->setFixedWidth(48);
-            auto color = std::make_shared<GfVec3f>(1.0f, 1.0f, 1.0f);
-            connect(button, &QPushButton::clicked, this, [setValue, button, color]() {
-                const QColor chosen = QColorDialog::getColor(QColor::fromRgbF((*color)[0], (*color)[1], (*color)[2]), button);
-                if (chosen.isValid()) setValue(VtValue(GfVec3f(chosen.redF(), chosen.greenF(), chosen.blueF())));
-            });
-            show = [button, color](const VtValue& v) {
-                const VtValue cast = VtValue::Cast<GfVec3f>(v);
-                if (cast.IsHolding<GfVec3f>()) *color = cast.UncheckedGet<GfVec3f>();
-                button->setStyleSheet(QStringLiteral("background-color: %1;")
-                                          .arg(QColor::fromRgbF(std::clamp((*color)[0], 0.0f, 1.0f), std::clamp((*color)[1], 0.0f, 1.0f),
-                                                                std::clamp((*color)[2], 0.0f, 1.0f)).name()));
-            };
-            rowLayout->addWidget(button);
-            rowLayout->addStretch(1);
-            break;
-        }
-        case Type::String:
-        default: {
-            auto* line = new QLineEdit(row);
-            connect(line, &QLineEdit::editingFinished, this, [setValue, line]() { setValue(VtValue(line->text().toStdString())); });
-            show = [line](const VtValue& v) { line->setText(text(asString(v))); };
-            rowLayout->addWidget(line, 1);
-            break;
-        }
+                show = [box](const VtValue& v) {
+                    const VtValue cast = VtValue::Cast<bool>(v);
+                    box->setChecked(cast.IsHolding<bool>() && cast.UncheckedGet<bool>());
+                };
+                rowLayout->addWidget(box);
+                break;
+            }
+            case Type::Int: {
+                auto* box = new QSpinBox(row);
+                box->setRange(field.hasRange ? static_cast<int>(field.minimum) : -1000000000,
+                              field.hasRange ? static_cast<int>(field.maximum) : 1000000000);
+                connect(box, &QSpinBox::editingFinished, this, [setValue, box]() { setValue(VtValue(box->value())); });
+                show = [box](const VtValue& v) { box->setValue(static_cast<int>(std::lround(asDouble(v)))); };
+                rowLayout->addWidget(box, 1);
+                break;
+            }
+            case Type::Float: {
+                auto* box = new QDoubleSpinBox(row);
+                box->setDecimals(4);
+                box->setRange(field.hasRange ? field.minimum : -1e9, field.hasRange ? field.maximum : 1e9);
+                box->setSingleStep(0.1);
+                connect(box, &QDoubleSpinBox::editingFinished, this, [setValue, box]() { setValue(VtValue(box->value())); });
+                show = [box](const VtValue& v) { box->setValue(asDouble(v)); };
+                rowLayout->addWidget(box, 1);
+                break;
+            }
+            case Type::Choice: {
+                auto* box = new QComboBox(row);
+                for (const std::string& choice : field.choices) box->addItem(text(choice));
+                connect(box, &QComboBox::activated, this, [setValue, box](int) { setValue(VtValue(box->currentText().toStdString())); });
+                show = [box](const VtValue& v) { box->setCurrentIndex(std::max(0, box->findText(text(asString(v))))); };
+                rowLayout->addWidget(box, 1);
+                break;
+            }
+            case Type::Color: {
+                auto* button = new QPushButton(row);
+                button->setFixedWidth(48);
+                auto color = std::make_shared<GfVec3f>(1.0f, 1.0f, 1.0f);
+                connect(button, &QPushButton::clicked, this, [setValue, button, color]() {
+                    const QColor chosen = QColorDialog::getColor(QColor::fromRgbF((*color)[0], (*color)[1], (*color)[2]), button);
+                    if (chosen.isValid()) setValue(VtValue(GfVec3f(chosen.redF(), chosen.greenF(), chosen.blueF())));
+                });
+                show = [button, color](const VtValue& v) {
+                    const VtValue cast = VtValue::Cast<GfVec3f>(v);
+                    if (cast.IsHolding<GfVec3f>()) *color = cast.UncheckedGet<GfVec3f>();
+                    button->setStyleSheet(QStringLiteral("background-color: %1;")
+                                              .arg(QColor::fromRgbF(std::clamp((*color)[0], 0.0f, 1.0f), std::clamp((*color)[1], 0.0f, 1.0f),
+                                                                    std::clamp((*color)[2], 0.0f, 1.0f))
+                                                       .name()));
+                };
+                rowLayout->addWidget(button);
+                rowLayout->addStretch(1);
+                break;
+            }
+            case Type::String:
+            default: {
+                auto* line = new QLineEdit(row);
+                connect(line, &QLineEdit::editingFinished, this, [setValue, line]() { setValue(VtValue(line->text().toStdString())); });
+                show = [line](const VtValue& v) { line->setText(text(asString(v))); };
+                rowLayout->addWidget(line, 1);
+                break;
+            }
         }
         rowLayout->addWidget(reset);
         connect(reset, &QToolButton::clicked, this, [this, field]() {

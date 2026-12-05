@@ -137,7 +137,7 @@ std::optional<Credential> runCredentialProcess(const std::string& command) {
     std::wstring line = L"cmd.exe /d /s /c \"" + assets::fromUtf8(command).wstring() + L"\"";
     PROCESS_INFORMATION process{};
     const BOOL started = CreateProcessW(nullptr, line.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr,
-                                       &startup, &process);
+                                        &startup, &process);
     CloseHandle(writeEnd);
     if (!started) {
         CloseHandle(readEnd);

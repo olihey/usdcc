@@ -95,16 +95,19 @@ def Mesh "Empty" {}
     const TfToken constant = UsdGeomTokens->constant, uniform = UsdGeomTokens->uniform, varying = UsdGeomTokens->varying,
                   vertex = UsdGeomTokens->vertex, faceVarying = UsdGeomTokens->faceVarying;
     CHECK(count("/Mesh", constant) == 1 && count("/Mesh", uniform) == 2 && count("/Mesh", varying) == 6 &&
-              count("/Mesh", vertex) == 6 && count("/Mesh", faceVarying) == 8, "a mesh");
+              count("/Mesh", vertex) == 6 && count("/Mesh", faceVarying) == 8,
+          "a mesh");
     CHECK(count("/Points", uniform) == 1 && count("/Points", varying) == 3 && count("/Points", vertex) == 3 &&
-              count("/Points", faceVarying) == 3, "points");
+              count("/Points", faceVarying) == 3,
+          "points");
     // basisCurves.h's own example: 2 3 4 2 3 ends of segments.
     CHECK(count("/Bezier", uniform) == 5 && count("/Bezier", varying) == 14 && count("/Bezier", vertex) == 1,
           "cubic curves: varying is %ld", count("/Bezier", varying));
     CHECK(count("/Linear", uniform) == 2 && count("/Linear", varying) == 5, "linear curves");
     CHECK(count("/Nurbs", uniform) == 1 && count("/Nurbs", vertex) == 4 && count("/Nurbs", varying) == -1, "NURBS curves");
     CHECK(count("/Instancer", vertex) == 4 && count("/Instancer", varying) == 4 && count("/Instancer", faceVarying) == 4 &&
-              count("/Instancer", uniform) == -1, "a point instancer");
+              count("/Instancer", uniform) == -1,
+          "a point instancer");
     CHECK(count("/Cube", vertex) == -1 && count("/Cube", constant) == 1, "a cube's vertices aren't specified");
     CHECK(count("/Empty", vertex) == -1 && count("/Empty", faceVarying) == -1, "a mesh without topology");
     CHECK(count("/Mesh", TfToken("perhaps")) == -1, "not an interpolation");
@@ -124,12 +127,15 @@ USDCC_TEST(primvar_info_records) {
     const PrimvarInfo* st = set.find("st");
     CHECK(st && st->type == SdfValueTypeNames->TexCoord2fArray && st->interpolation == UsdGeomTokens->faceVarying &&
               st->interpolationAuthored && st->indexed && st->valueCount == 4 && st->elementCount == 8 &&
-              st->expectedCount == 8u && st->expectedOf == "face corners" && !st->timeVarying, "an indexed one");
+              st->expectedCount == 8u && st->expectedOf == "face corners" && !st->timeVarying,
+          "an indexed one");
     CHECK(st && st->source == PrimvarSource::Local && st->sourcePrim == SdfPath("/World/Good") && !st->valuesLayer.empty() &&
-              st->valuesLayer == st->indicesLayer && st->valuesLayer == st->interpolationLayer, "its layers");
+              st->valuesLayer == st->indicesLayer && st->valuesLayer == st->interpolationLayer,
+          "its layers");
     const PrimvarInfo* wetness = set.find("wetness");
     CHECK(wetness && wetness->source == PrimvarSource::Inherited && wetness->sourcePrim == SdfPath("/World") &&
-              wetness->expectedCount == 1u, "an inherited one");
+              wetness->expectedCount == 1u,
+          "an inherited one");
     CHECK(!set.find("st:indices"), "indices aren't a primvar");
     PrimvarInfoOptions own;
     own.inherited = false;
@@ -257,9 +263,11 @@ USDCC_TEST(primvar_info_layers) {
     const PrimvarSet set = infoAt(stage, "/Mesh");
     const PrimvarInfo* info = set.find("st");
     CHECK(info && info->valuesLayer == strong->GetIdentifier() && info->indicesLayer == weak->GetIdentifier() &&
-              info->interpolationLayer == weak->GetIdentifier(), "each part's layer");
+              info->interpolationLayer == weak->GetIdentifier(),
+          "each part's layer");
     CHECK(codes(set.allProblems()) == "IndexRange" &&
-              messages(set).find("values from strong.usda, indices from weak.usda") != std::string::npos, "and why: %s", messages(set).c_str());
+              messages(set).find("values from strong.usda, indices from weak.usda") != std::string::npos,
+          "and why: %s", messages(set).c_str());
     // Flat values with the weaker indices blocked are fine.
     st.Set(VtVec2fArray(8));
     st.BlockIndices();
@@ -273,7 +281,8 @@ USDCC_TEST(primvar_info_sources_and_readers) {
 def Xform "World" {
     float primvars:wetness = 0.5 ( interpolation = "constant" )
     float primvars:tint = 0.5 ( interpolation = "constant" )
-    def Mesh "Mesh" ( prepend apiSchemas = ["MaterialBindingAPI"] ) {)" + kMesh + R"(
+    def Mesh "Mesh" ( prepend apiSchemas = ["MaterialBindingAPI"] ) {)" +
+                                         kMesh + R"(
         texCoord2f[] primvars:st = [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)] ( interpolation = "vertex" )
         float primvars:wetness ( interpolation = "constant" )
         rel material:binding = </World/Material>
@@ -441,7 +450,8 @@ USDCC_TEST(primvar_statistics) {
     CHECK(uvs.components == 2 && uvs.min == (std::vector<double>{0, -1}) && uvs.max == (std::vector<double>{2, 1}), "per component");
     const PrimvarStatistics ids = primvarStatistics(VtValue(VtIntArray{3, 1, 3, 3, 2, 1}));
     CHECK(ids.distinct == 3u && ids.commonest.size() == 3 && ids.commonest.front() == std::make_pair(std::string("3"), std::size_t(3)) &&
-              ids.commonest[1].first == "1", "ints: distinct and the commonest first");
+              ids.commonest[1].first == "1",
+          "ints: distinct and the commonest first");
     const PrimvarStatistics names = primvarStatistics(VtValue(VtStringArray{"a", "b", "a"}));
     CHECK(names.components == 0 && names.distinct == 2u && names.min.empty() && names.count == 3, "strings");
     const PrimvarStatistics scalar = primvarStatistics(VtValue(GfVec3f(1, 2, 3)));

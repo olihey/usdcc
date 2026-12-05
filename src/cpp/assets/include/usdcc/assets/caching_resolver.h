@@ -58,7 +58,7 @@ protected:
     PXR_NS::ArResolvedPath _ResolveForNewAsset(const std::string& assetPath) const override;
     std::shared_ptr<PXR_NS::ArAsset> _OpenAsset(const PXR_NS::ArResolvedPath& resolvedPath) const override;
     std::shared_ptr<PXR_NS::ArWritableAsset> _OpenAssetForWrite(const PXR_NS::ArResolvedPath& resolvedPath,
-                                                               WriteMode writeMode) const override;
+                                                                WriteMode writeMode) const override;
     bool _CanWriteAssetToPath(const PXR_NS::ArResolvedPath& resolvedPath, std::string* whyNot) const override;
     PXR_NS::ArTimestamp _GetModificationTimestamp(const std::string& assetPath,
                                                   const PXR_NS::ArResolvedPath& resolvedPath) const override;

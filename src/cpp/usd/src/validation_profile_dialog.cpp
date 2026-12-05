@@ -44,7 +44,11 @@ namespace {
 constexpr int kRuleRole = Qt::UserRole;       // a rule's name
 constexpr int kCheckRole = Qt::UserRole + 1;  // a check's id
 constexpr int kGroupRole = Qt::UserRole + 2;  // a group's
-enum Column { Name, SeverityColumn, ColumnCount };
+enum Column {
+    Name,
+    SeverityColumn,
+    ColumnCount
+};
 
 using usdcc::core::qs;
 
@@ -251,7 +255,8 @@ void ValidationProfileDialog::updateItem(QTreeWidgetItem* item) {
     if (item->data(Name, kGroupRole).isValid()) {
         int on = 0;
         for (int i = 0; i < item->childCount(); ++i) on += item->child(i)->checkState(Name) == Qt::Checked;
-        item->setCheckState(Name, on == 0 ? Qt::Unchecked : on == item->childCount() ? Qt::Checked : Qt::PartiallyChecked);
+        item->setCheckState(Name, on == 0 ? Qt::Unchecked : on == item->childCount() ? Qt::Checked
+                                                                                     : Qt::PartiallyChecked);
     }
 }
 
@@ -335,7 +340,8 @@ QWidget* ValidationProfileDialog::editor(const JsValue& value, const std::functi
             }
             // What isn't taken can't be saved over either.
             edit->setProperty("invalid", !fits);
-            m_invalidField = fits ? QString() : whole ? tr("\"%1\" isn't a whole number.").arg(text) : tr("\"%1\" isn't a number.").arg(text);
+            m_invalidField = fits ? QString() : whole ? tr("\"%1\" isn't a whole number.").arg(text)
+                                                      : tr("\"%1\" isn't a number.").arg(text);
             updateProblem();
         });
     } else if (value.IsArray()) {

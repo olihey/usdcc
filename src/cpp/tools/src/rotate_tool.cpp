@@ -28,7 +28,7 @@ constexpr PXR_NS::GfVec4f kColorActive(1.0f, 0.9f, 0.1f, 1.0f);
 // Projects `point - origin` onto the plane perpendicular to `axis` and
 // normalizes it — the reference vector used to measure rotation angle.
 std::optional<PXR_NS::GfVec3d> ringVector(const PXR_NS::GfVec3d& point, const PXR_NS::GfVec3d& origin,
-                                           const PXR_NS::GfVec3d& axis) {
+                                          const PXR_NS::GfVec3d& axis) {
     PXR_NS::GfVec3d v = point - origin;
     v -= axis * PXR_NS::GfDot(v, axis);
     if (v.GetLength() < 1e-9) {
@@ -115,7 +115,7 @@ GizmoGeometry RotateTool::buildGizmo(const ToolContext& ctx) const {
 }
 
 RotateTool::Handle RotateTool::pickRing(const ToolContext& ctx, const PXR_NS::GfVec2d& ndcPos,
-                                         const GizmoFrame& frame, int onlyAxis) const {
+                                        const GizmoFrame& frame, int onlyAxis) const {
     const double scale = gizmoScale(frame.origin, ctx.cameraPos);
 
     struct RingEntry {

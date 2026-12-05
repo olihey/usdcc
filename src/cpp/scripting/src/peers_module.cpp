@@ -190,16 +190,16 @@ int peersConnect(const std::string& event, py::object callback) {
             if (room->state() == Room::State::Open) {
                 callWithRoom(held, room);
             } else {
-                QObject::connect(room, &Room::opened, context, [held, room] { callWithRoom(held, room); },
-                                 Qt::SingleShotConnection);
+                QObject::connect(room, &Room::opened, context, [held, room] { callWithRoom(held, room); }, Qt::SingleShotConnection);
             }
         });
     } else if (event == "room_left") {
         QObject::connect(peers, &Peers::roomRemoved, context, [held](Room* room) { callWithRoom(held, room); });
     } else {
         s_connections.erase(id);
-        throw std::invalid_argument("peers.connect() takes room_joined or room_left; a room's own "
-                                    "on() takes peer_joined, peer_left and closed");
+        throw std::invalid_argument(
+            "peers.connect() takes room_joined or room_left; a room's own "
+            "on() takes peer_joined, peer_left and closed");
     }
     return id;
 }

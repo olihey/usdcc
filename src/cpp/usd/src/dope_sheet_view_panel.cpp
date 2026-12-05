@@ -708,9 +708,9 @@ void DopeSheetViewPanel::refresh() {
     int keyCount = 0;
     for (const Row& row : m_rows) keyCount += row.isPrim ? 0 : int(row.keys.size());
     const int primCount = int(std::count_if(m_rows.begin(), m_rows.end(), [](const Row& row) { return row.isPrim; }));
-    m_summary->setText(!stage             ? tr("No stage")
-                       : m_rows.empty()   ? (m_showAll ? tr("Nothing is animated") : tr("Select animated prims"))
-                                          : tr("%1 prims, %2 keys").arg(primCount).arg(keyCount));
+    m_summary->setText(!stage           ? tr("No stage")
+                       : m_rows.empty() ? (m_showAll ? tr("Nothing is animated") : tr("Select animated prims"))
+                                        : tr("%1 prims, %2 keys").arg(primCount).arg(keyCount));
     if (!m_framed && keyCount > 0) {
         frameAll();
         m_framed = true;

@@ -40,15 +40,21 @@ USDCC_TEST(app_stub_is_current) {
     const bool update = !qEnvironmentVariableIsEmpty("USDCC_UPDATE_STUBS");
     const bool ok = pythonTestApp().python.runString(
         "import sys, difflib, pathlib\n"
-        "sys.path.insert(0, r'" + source + "/tools')\n"
+        "sys.path.insert(0, r'" +
+        source +
+        "/tools')\n"
         "try:\n"
         "    import app_stub, _usdcc_app\n"
         "finally:\n"
         "    del sys.path[0]\n"
-        "file = pathlib.Path(r'" + source + "/src/python/stubs/_usdcc_app.pyi')\n"
+        "file = pathlib.Path(r'" +
+        source +
+        "/src/python/stubs/_usdcc_app.pyi')\n"
         "made = app_stub.generate(_usdcc_app)\n"
         "compile(made, 'stub', 'exec')\n"
-        "if " + (update ? "True" : "False") + ":\n"
+        "if " +
+        (update ? "True" : "False") +
+        ":\n"
         "    file.write_bytes(made.encode())\n"
         "kept = file.read_bytes().decode().replace('\\r\\n', '\\n')\n"
         "difference = list(difflib.unified_diff(kept.split('\\n'), made.split('\\n'), 'kept', 'made', lineterm='', n=0))\n"

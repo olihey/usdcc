@@ -38,7 +38,10 @@ class USDCC_USD_UI_API ShaderConnectionDialog : public QDialog {
     Q_OBJECT
 
 public:
-    enum class Mode { PickSource, PickReceiver };
+    enum class Mode {
+        PickSource,
+        PickReceiver
+    };
 
     // `end` is the receiver (PickSource), which needn't be authored yet, or the output
     // (PickReceiver).

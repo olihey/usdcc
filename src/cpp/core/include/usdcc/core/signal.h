@@ -71,8 +71,8 @@ public:
             if (auto impl = m_impl.lock()) {
                 auto& callbacks = impl->callbacks;
                 callbacks.erase(std::remove_if(callbacks.begin(), callbacks.end(),
-                                                [this](const auto& entry) { return entry.first == m_id; }),
-                                 callbacks.end());
+                                               [this](const auto& entry) { return entry.first == m_id; }),
+                                callbacks.end());
                 ++impl->disconnects;
             }
             m_impl.reset();

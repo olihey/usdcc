@@ -28,7 +28,8 @@ wetness = good.get("wetness")
 assert wetness.source == "inherited" and wetness.source_prim == Sdf.Path("/World"), wetness
 assert good.get("nothing") is None
 assert p.info(prim("Good"), inherited=False).get("wetness") is None
-)"), "info()");
+)"),
+          "info()");
     CHECK(python(kStage + R"(
 broken = p.info(prim("ElementCount"))
 (problem,) = broken.all_problems()
@@ -38,7 +39,8 @@ assert (group.id, group.members, group.missing) == ("skel", ["skel:jointIndices"
 assert group.problems[0].code == "Incomplete"
 assert p.info(prim("IndicesOnly")).problems[0].code == "IndicesOnly"
 assert not p.info(prim("IndexRange"), scan=False).all_problems()
-)"), "problems and groups");
+)"),
+          "problems and groups");
     CHECK(python(kStage + R"(
 mesh = prim("Good")
 assert [p.element_count(mesh, each) for each in ("constant", "uniform", "varying", "vertex", "faceVarying")] == [1, 2, 6, 6, 8]
@@ -49,7 +51,8 @@ dirt.Set(Vt.FloatArray(6), 1.0)
 dirt.Set(Vt.FloatArray(5), 2.0)
 assert not p.info(mesh, 1.0).all_problems() and p.info(mesh, Usd.TimeCode(2.0)).all_problems()[0].code == "ElementCount"
 assert not p.info(mesh).all_problems() and not p.info(mesh, Usd.TimeCode.Default()).all_problems()
-)"), "element_count() and times");
+)"),
+          "element_count() and times");
 }
 
 USDCC_TEST(python_primvars_values) {
@@ -63,7 +66,8 @@ try:
     raise AssertionError("no error")
 except ValueError as error:
     assert "outside" in str(error), error
-)"), "values()");
+)"),
+          "values()");
     CHECK(python(R"(
 from pxr import Usd
 import usdcc.primvars as p
@@ -84,7 +88,8 @@ def Material "Material"
 ''')
 mesh = stage.GetPrimAtPath("/Mesh")
 assert p.info(mesh).get("gloss").source == "material" and p.values(mesh, "gloss") == 0.25
-)"), "the bound material's");
+)"),
+          "the bound material's");
     CHECK(python(R"(
 from pxr import Usd
 import usdcc.primvars as p
@@ -102,7 +107,8 @@ try:
     raise AssertionError("no error")
 except ValueError:
     pass
-)"), "no such prim");
+)"),
+          "no such prim");
 }
 
 USDCC_TEST(python_primvars_focus) {
@@ -146,7 +152,8 @@ for bad in (("", ["a"]), ("x", [])):
         raise AssertionError("no error")
     except ValueError:
         pass
-)"), "relations");
+)"),
+          "relations");
     CHECK(usdcc::usd::PrimvarRelations::instance().relations().size() == builtIn, "none left behind");
 }
 

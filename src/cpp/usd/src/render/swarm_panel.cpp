@@ -33,7 +33,14 @@ using usdcc::peers::RoomType;
 
 namespace {
 
-enum Column { NameColumn, TakesColumn, RenderersColumn, StatusColumn, ProgressColumn, TimeColumn };
+enum Column {
+    NameColumn,
+    TakesColumn,
+    RenderersColumn,
+    StatusColumn,
+    ProgressColumn,
+    TimeColumn
+};
 
 constexpr int kKeyRole = Qt::UserRole;
 constexpr int kRoomRole = Qt::UserRole + 1;       // a room's row: the Room*
@@ -232,7 +239,8 @@ void SwarmSidePanel::fillNode(QTreeWidgetItem* item, const RenderNode& node, boo
         item->setData(ProgressColumn, kFractionRole, c.fraction >= 0 ? c.fraction : -2.0);
         item->setData(TimeColumn, kStartedRole, c.startedMs);
     } else {
-        item->setText(StatusColumn, node.busy ? tr("Busy") : node.node ? tr("Idle") : tr("Idle · not taking jobs"));
+        item->setText(StatusColumn, node.busy ? tr("Busy") : node.node ? tr("Idle")
+                                                                       : tr("Idle · not taking jobs"));
         item->setToolTip(StatusColumn, {});
         item->setData(ProgressColumn, kFractionRole, -1.0);
         item->setData(TimeColumn, kStartedRole, qint64(0));

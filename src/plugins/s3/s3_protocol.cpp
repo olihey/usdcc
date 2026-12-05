@@ -139,7 +139,7 @@ bool targetOf(const Endpoint& endpoint, const std::string& path, Target* target,
         } else if (made.region.empty()) {
             // The global name, until an answer says where the bucket is.
             made.base = made.bucket.find('.') == std::string::npos ? "https://" + made.bucket + ".s3.amazonaws.com"
-                                                                    : "https://s3.amazonaws.com/" + made.bucket;
+                                                                   : "https://s3.amazonaws.com/" + made.bucket;
         } else if (made.bucket.find('.') == std::string::npos) {
             made.base = "https://" + made.bucket + ".s3." + made.region + ".amazonaws.com";
         } else {
@@ -398,9 +398,10 @@ private:
             // asked over http:// instead: anyone between could make https:// fail to get that,
             // and read and change what goes over it (§3.3). Plain http only as configured.
             if (response.tlsFailed && target.address && target.base.rfind("https://", 0) == 0) {
-                response.message = "the server has no TLS, and isn't asked over plain http:// instead; to do that, "
-                                   "name it in the asset configuration with an http:// URL (" +
-                                   response.message + ")";
+                response.message =
+                    "the server has no TLS, and isn't asked over plain http:// instead; to do that, "
+                    "name it in the asset configuration with an http:// URL (" +
+                    response.message + ")";
                 break;
             }
             if (response.status != Status::Ok || target.regionGiven || attempt > 1) break;

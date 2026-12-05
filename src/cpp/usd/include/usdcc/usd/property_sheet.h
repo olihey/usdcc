@@ -72,7 +72,10 @@ class USDCC_USD_UI_API PropertySheet : public QWidget {
     Q_OBJECT
 
 public:
-    enum class Mode { Full, Shading };
+    enum class Mode {
+        Full,
+        Shading
+    };
 
     PropertySheet(StageManager* stageManager, std::shared_ptr<UndoManager> undoManager, Mode mode,
                   QWidget* parent = nullptr);

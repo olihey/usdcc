@@ -91,25 +91,25 @@ public:
         // Descending, Qt asks other < this: inverted here, the groups keep their order.
         if (a != b) return ascending ? a < b : a > b;
         switch (tree ? tree->sortColumn() : 0) {
-        case 1: {
-            const quint64 mine = data(0, kSizeRole).toULongLong();
-            const quint64 theirs = other.data(0, kSizeRole).toULongLong();
-            if (mine != theirs) return mine < theirs;
-            break;
-        }
-        case 2: {
-            const double mine = data(0, kModifiedRole).toDouble();
-            const double theirs = other.data(0, kModifiedRole).toDouble();
-            if (mine != theirs) return mine < theirs;
-            break;
-        }
-        case 3: {
-            const int order = text(3).compare(other.text(3), Qt::CaseInsensitive);
-            if (order != 0) return order < 0;
-            break;
-        }
-        default:
-            break;
+            case 1: {
+                const quint64 mine = data(0, kSizeRole).toULongLong();
+                const quint64 theirs = other.data(0, kSizeRole).toULongLong();
+                if (mine != theirs) return mine < theirs;
+                break;
+            }
+            case 2: {
+                const double mine = data(0, kModifiedRole).toDouble();
+                const double theirs = other.data(0, kModifiedRole).toDouble();
+                if (mine != theirs) return mine < theirs;
+                break;
+            }
+            case 3: {
+                const int order = text(3).compare(other.text(3), Qt::CaseInsensitive);
+                if (order != 0) return order < 0;
+                break;
+            }
+            default:
+                break;
         }
         return text(0).compare(other.text(0), Qt::CaseInsensitive) < 0;
     }
@@ -117,7 +117,9 @@ public:
 private:
     static int rank(const QTreeWidgetItem& item) {
         const QString kind = item.data(0, kKindRole).toString();
-        return kind == kParent ? 0 : kind == kFolder ? 1 : kind == kFile ? 2 : 3;
+        return kind == kParent ? 0 : kind == kFolder ? 1
+                                 : kind == kFile     ? 2
+                                                     : 3;
     }
 };
 
@@ -832,15 +834,13 @@ void AssetPickerDialog::listOnWorker(const QString& location, const std::string&
                         error = tr("This folder isn't there");
                     } else {
                         for (const QFileInfo& info : folder.entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot)) {
-                            entries.push_back({info.fileName(), info.isDir(), quint64(info.size()),
-                                               double(info.lastModified().toSecsSinceEpoch()), {}, {}});
+                            entries.push_back({info.fileName(), info.isDir(), quint64(info.size()), double(info.lastModified().toSecsSinceEpoch()), {}, {}});
                         }
                     }
                 } else {
                     const AssetListPage listed = source->listPage(location.toStdString(), context, *cancel, from);
                     for (const AssetListEntry& each : listed.entries) {
-                        entries.push_back({QString::fromStdString(each.name), each.isFolder, each.size, each.modified,
-                                           QString::fromStdString(each.origin), {}});
+                        entries.push_back({QString::fromStdString(each.name), each.isFolder, each.size, each.modified, QString::fromStdString(each.origin), {}});
                     }
                     next = listed.next;
                 }
@@ -928,9 +928,9 @@ void AssetPickerDialog::showEntries(const std::vector<Listed>& entries, const QS
             !std::any_of(filters.begin(), filters.end(), [&entry](const QRegularExpression& re) { return re.match(entry.name).hasMatch(); })) {
             continue;
         }
-        const QString path = !entry.path.isEmpty() ? entry.path
+        const QString path = !entry.path.isEmpty()                    ? entry.path
                              : entry.folder && (isRemote(m_location)) ? childOf(entry.name) + QStringLiteral("/")
-                                                                       : childOf(entry.name);
+                                                                      : childOf(entry.name);
         auto* item = new EntryItem(m_entries);
         item->setText(0, entry.name);
         item->setIcon(0, entry.folder ? folderIcon : fileIcon);

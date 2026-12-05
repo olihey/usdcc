@@ -41,38 +41,38 @@ std::optional<SettingValue> QSettingsBackend::read(const core::SettingDefinition
     }
     // An INI file stores text: convert by the setting's type, not the variant's.
     switch (definition.type) {
-    case SettingType::Bool: {
-        if (stored.typeId() == QMetaType::Bool) {
-            return stored.toBool();
+        case SettingType::Bool: {
+            if (stored.typeId() == QMetaType::Bool) {
+                return stored.toBool();
+            }
+            const QString text = stored.toString().trimmed().toLower();
+            if (text == QLatin1String("true")) return true;
+            if (text == QLatin1String("false")) return false;
+            return std::nullopt;
         }
-        const QString text = stored.toString().trimmed().toLower();
-        if (text == QLatin1String("true")) return true;
-        if (text == QLatin1String("false")) return false;
-        return std::nullopt;
-    }
-    case SettingType::Int: {
-        bool ok = false;
-        const int value = stored.toInt(&ok);
-        return ok ? std::optional<SettingValue>(value) : std::nullopt;
-    }
-    case SettingType::Float: {
-        bool ok = false;
-        const double value = stored.toDouble(&ok);
-        return ok ? std::optional<SettingValue>(value) : std::nullopt;
-    }
-    case SettingType::String:
-    case SettingType::Choice:
-    case SettingType::Color:
-    case SettingType::Shortcut:
-    case SettingType::Folder:
-    case SettingType::FolderList:
-    case SettingType::Action:
-    case SettingType::MouseBinding:
+        case SettingType::Int: {
+            bool ok = false;
+            const int value = stored.toInt(&ok);
+            return ok ? std::optional<SettingValue>(value) : std::nullopt;
+        }
+        case SettingType::Float: {
+            bool ok = false;
+            const double value = stored.toDouble(&ok);
+            return ok ? std::optional<SettingValue>(value) : std::nullopt;
+        }
+        case SettingType::String:
+        case SettingType::Choice:
+        case SettingType::Color:
+        case SettingType::Shortcut:
+        case SettingType::Folder:
+        case SettingType::FolderList:
+        case SettingType::Action:
+        case SettingType::MouseBinding:
         // QSettings reads an unquoted "a, b" back as a list.
-        if (stored.typeId() == QMetaType::QStringList) {
-            return stored.toStringList().join(QLatin1Char(',')).toStdString();
-        }
-        return stored.toString().toStdString();
+            if (stored.typeId() == QMetaType::QStringList) {
+                return stored.toStringList().join(QLatin1Char(',')).toStdString();
+            }
+            return stored.toString().toStdString();
     }
     return std::nullopt;
 }
@@ -119,11 +119,11 @@ std::string shortcutText(const QKeySequence& sequence) {
 QObject* onSettingChanged(QObject* owner, std::string key, std::function<void()> changed,
                           core::Settings& settings) {
     return new SettingConnection(owner, settings.changed.connect(
-                                     [key = std::move(key), changed = std::move(changed)](const std::string& which) {
-                                         if (which == key) {
-                                             changed();
-                                         }
-                                     }));
+                                            [key = std::move(key), changed = std::move(changed)](const std::string& which) {
+                                                if (which == key) {
+                                                    changed();
+                                                }
+                                            }));
 }
 
 QObject* onSettingsChanged(QObject* owner, std::function<void(const std::string&)> changed,

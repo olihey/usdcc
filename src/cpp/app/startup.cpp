@@ -153,8 +153,9 @@ bool loadStudio(const char* source, const QStringList& commandLine, bool testPro
     assets::setStudio(std::move(studio));
     if (missing.isEmpty()) return true;
     if (problem) {
-        *problem = QCoreApplication::translate("usdcc::app", "A studio config that is required can't be used, so usdcc "
-                                                              "doesn't start:\n\n%1")
+        *problem = QCoreApplication::translate("usdcc::app",
+                                               "A studio config that is required can't be used, so usdcc "
+                                               "doesn't start:\n\n%1")
                        .arg(missing.join(QLatin1Char('\n')));
     }
     return false;

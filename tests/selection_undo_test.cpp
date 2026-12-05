@@ -98,10 +98,10 @@ USDCC_TEST(selection_undo_with_an_edit) {
 
     // Changed during the edit.
     CHECK(s.undo.apply(s.stage, "Grow", [&]() {
-              s.setSize("/A", 2.0);
-              s.select({"/B"});
-              return true;
-          }),
+        s.setSize("/A", 2.0);
+        s.select({"/B"});
+        return true;
+    }),
           "applies");
     CHECK(s.stack()->count() == 2 && s.stack()->undoText() == "Grow", "the edit and its selection are one step (count=%d)",
           s.stack()->count());
@@ -137,10 +137,10 @@ USDCC_TEST(selection_undo_with_an_edit) {
 
     // An edit that fails leaves the selection as it was, too.
     CHECK(!s.undo.apply(s.stage, "Fails", [&]() {
-              s.setSize("/A", 9.0);
-              s.select({"/A"});
-              return false;
-          }),
+        s.setSize("/A", 9.0);
+        s.select({"/A"});
+        return false;
+    }),
           "a failing edit");
     CHECK(s.size("/A") == 2.0 && s.manager.selectedPaths(s.stage) == Paths{made} && s.stack()->index() == 3,
           "is rolled back with its selection, and is no step");
@@ -248,10 +248,10 @@ USDCC_TEST(selection_undo_is_opt_in) {
     s.select({"/A"});
     CHECK(s.stack()->count() == 0, "a manager that doesn't track records no selection");
     CHECK(s.undo.apply(s.stage, "Grow", [&]() {
-              s.setSize("/A", 2.0);
-              s.select({"/B"});
-              return true;
-          }),
+        s.setSize("/A", 2.0);
+        s.select({"/B"});
+        return true;
+    }),
           "applies");
     {
         const UndoManager::SelectionScope scope(s.undo, s.stage);

@@ -105,8 +105,7 @@ void setUpSendTo(const SendToContext& c, QMenu* menu) {
         }
         c.stages->setSelectedPaths(stage, pasted);
         toast(c.window, QObject::tr("Pasted %1").arg(item.title),
-              QObject::tr("Into %1, from %2").arg(QString::fromStdString(stage->usdStage()->GetRootLayer()->GetDisplayName()),
-                                                  item.from.name));
+              QObject::tr("Into %1, from %2").arg(QString::fromStdString(stage->usdStage()->GetRootLayer()->GetDisplayName()), item.from.name));
     });
     peers->registerReceiver(QStringLiteral("session"), QObject::tr("Import and Load"),
                             [c](const PeersController::ReceivedItem& item) {
@@ -204,8 +203,7 @@ void setUpSendTo(const SendToContext& c, QMenu* menu) {
             *error = QObject::tr("%1 has unsaved edits: save it first, or send it with everything it uses").arg(name);
             return std::nullopt;
         }
-        return PeersController::SendItem{QStringLiteral("file"), name, {{"open", file.fileName()}}, file.absolutePath(),
-                                         {file.fileName()}};
+        return PeersController::SendItem{QStringLiteral("file"), name, {{"open", file.fileName()}}, file.absolutePath(), {file.fileName()}};
     });
     sub(QObject::tr("Stage with Everything It Uses"), [currentStage](QString* error) -> std::optional<PeersController::SendItem> {
         const usdcc::usd::StageRefPtr stage = currentStage(error);
@@ -272,8 +270,7 @@ void setUpSendTo(const SendToContext& c, QMenu* menu) {
             return std::nullopt;
         }
         const QString name = c.scriptEditor->currentName();
-        return PeersController::SendItem{QStringLiteral("script"), name, {{"name", name}}, folder,
-                                         {QStringLiteral("script.py")}};
+        return PeersController::SendItem{QStringLiteral("script"), name, {{"name", name}}, folder, {QStringLiteral("script.py")}};
     });
     sub(QObject::tr("Viewport Camera"), [](QString* error) -> std::optional<PeersController::SendItem> {
         usdcc::usd::ViewportViewPanel* viewport = usdcc::usd::ViewportViewPanel::activeViewport();

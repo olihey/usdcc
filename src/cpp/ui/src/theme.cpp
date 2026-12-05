@@ -428,7 +428,8 @@ public:
         stroker.setCapStyle(Qt::FlatCap);
         shape = shape.subtracted(stroker.createStroke(cross));
 
-        const int alpha = mode == QIcon::Disabled ? 50 : mode == QIcon::Active ? 190 : 115;
+        const int alpha = mode == QIcon::Disabled ? 50 : mode == QIcon::Active ? 190
+                                                                               : 115;
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
         painter->fillPath(shape, color(Token::Ink, alpha));

@@ -73,9 +73,13 @@ struct Releases {
         QJsonArray entries;
         for (const auto& [name, content] : packs) {
             const std::filesystem::path file = archive(version, name);
-            pythonTestApp().python.runString("import zipfile\nwith zipfile.ZipFile(r'" + pythonPath(file) + "', 'w') as z:\n"
-                                             "    z.writestr('" + name + "/usdcc-plugin.json', '{}')\n"
-                                             "    z.writestr('" + name + "/data.txt', '" + content + "')\n");
+            pythonTestApp().python.runString("import zipfile\nwith zipfile.ZipFile(r'" + pythonPath(file) +
+                                             "', 'w') as z:\n"
+                                             "    z.writestr('" +
+                                             name +
+                                             "/usdcc-plugin.json', '{}')\n"
+                                             "    z.writestr('" +
+                                             name + "/data.txt', '" + content + "')\n");
             QFile packed(usdcc::core::toQString(file));
             CHECK(packed.open(QIODevice::ReadOnly), "the test's file opens");
             const QByteArray bytes = packed.readAll();

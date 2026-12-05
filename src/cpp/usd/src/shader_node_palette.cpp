@@ -171,7 +171,8 @@ QString ShaderNodePalette::firstMatch() const {
             if (starts.isEmpty() && !word.isEmpty() && lower.startsWith(word)) starts = identifier;
         });
     }
-    return !exact.isEmpty() ? exact : !starts.isEmpty() ? starts : first;
+    return !exact.isEmpty() ? exact : !starts.isEmpty() ? starts
+                                                        : first;
 }
 
 bool ShaderNodePalette::eventFilter(QObject* watched, QEvent* event) {

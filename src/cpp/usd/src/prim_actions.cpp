@@ -675,8 +675,10 @@ QString movePrims(UndoManager& undo, const StageRefPtr& stage, const std::vector
             if (!xformable || xformable.GetResetXformStack()) continue;  // no transform, or the parent's doesn't reach it
             const bool animated = parentAnimated || isAnimated(prim);
             if (animated) {
-                USDCC_LOG_INFO("usdcc.stage", "{} is animated, or a parent is: it keeps its place at frame {}, its animation "
-                               "as it was", from.GetString(), time.IsDefault() ? 0.0 : time.GetValue());
+                USDCC_LOG_INFO("usdcc.stage",
+                               "{} is animated, or a parent is: it keeps its place at frame {}, its animation "
+                               "as it was",
+                               from.GetString(), time.IsDefault() ? 0.0 : time.GetValue());
             }
             keep.push_back({to, cache.GetLocalToWorldTransform(prim), cache.GetParentToWorldTransform(prim), animated});
         }
@@ -750,8 +752,8 @@ bool allTargetSpecs(const PXR_NS::UsdPrim& prim) {
     const PXR_NS::UsdEditTarget target = prim.GetStage()->GetEditTarget();
     const std::vector<PXR_NS::SdfPrimSpecHandle> specs = standingSpecs(prim);
     return !specs.empty() && std::all_of(specs.begin(), specs.end(), [&](const PXR_NS::SdfPrimSpecHandle& spec) {
-               return isTargetSpec(target, spec, prim.GetPath());
-           });
+        return isTargetSpec(target, spec, prim.GetPath());
+    });
 }
 
 DeletePlan::Prim planOne(const PXR_NS::UsdStageRefPtr& usdStage, const PXR_NS::UsdPrim& prim) {

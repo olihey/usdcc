@@ -50,8 +50,9 @@ USDCC_TEST(about_dialog) {
               "a development build says so: %s", qPrintable(shown.join(" | ")));
         CHECK(shown.filter("/commit/3b70ef2").size() == 1, "the commit links to GitHub");
         CHECK(shown.contains("0.26.8") && shown.contains("2026-11-06"), "the components and the date");
-        CHECK(dialog.text() == "usdcc 0.2.0+5.3b70ef2 (development build)\nCommit: 3b70ef2\nBuilt: 2026-11-06\n"
-                               "OpenUSD: 0.26.8\nQt: 6.11.1",
+        CHECK(dialog.text() ==
+                  "usdcc 0.2.0+5.3b70ef2 (development build)\nCommit: 3b70ef2\nBuilt: 2026-11-06\n"
+                  "OpenUSD: 0.26.8\nQt: 6.11.1",
               "its text: %s", qPrintable(dialog.text()));
         dialog.copy();
         CHECK(QGuiApplication::clipboard()->text() == dialog.text(), "Copy puts it on the clipboard");

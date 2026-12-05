@@ -182,7 +182,9 @@ protected:
         m_recording->push_back({[path, time, old = std::move(old)](EditRecorder& r) {
                                     r.guarded(share::setTimeSampleOp({}, path, time, old));
                                 },
-                                path, {}, time});
+                                path,
+                                {},
+                                time});
     }
     void _OnSetTimeSample(const PXR_NS::SdfPath& path, double time,
                           const PXR_NS::SdfAbstractDataConstValue& value) override {
@@ -351,7 +353,6 @@ public:
     bool guarded(const share::LayerOp& op) { return share::applyOps(*this, _GetLayer(), {op}) == 0; }
 
 private:
-
     InverseEdits* m_recording = nullptr;
     // The child list runs of m_recording still open, by parent spec and field.
     std::map<std::pair<PXR_NS::SdfPath, PXR_NS::TfToken>, std::shared_ptr<ChildListChange>> m_openLists;

@@ -84,7 +84,7 @@ ScaleTool::Handle ScaleTool::pickHandle(const ToolContext& ctx, const PXR_NS::Gf
     for (const auto& entry : axes) {
         const double d =
             distanceToSegmentNdc(ndcPos, frame.origin, frame.origin + entry.axis * scale, ctx.viewMatrix,
-                                  ctx.projMatrix);
+                                 ctx.projMatrix);
         if (d < bestDistance) {
             bestDistance = d;
             best = entry.handle;
@@ -160,7 +160,7 @@ ToolResult ScaleTool::beginGizmoDrag(const ToolContext& ctx, const PXR_NS::GfVec
     } else if (m_targetOp) {
         const std::vector<double> start = readOpNumbers(m_targetOp, ctx.time);  // any precision
         m_dragStartScale = start.size() == 3 ? PXR_NS::GfVec3f(static_cast<float>(start[0]), static_cast<float>(start[1]),
-                                                                static_cast<float>(start[2]))
+                                                               static_cast<float>(start[2]))
                                              : PXR_NS::GfVec3f(1.0f);
     }
 

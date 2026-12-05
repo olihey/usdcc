@@ -143,7 +143,8 @@ USDCC_TEST(python_peers_rooms_from_a_script) {
     CHECK(python("got_files = []\n"
                  "taking = room.on_file('notes.files', lambda folder, names, sender: got_files.append((names, sender.name,"
                  " open(folder + '/' + names[0]).read())), accept=lambda sender, names, size: size < 1000)\n"
-                 "assert room.send_file('notes.files', r'" + files.filePath("notes.json").toStdString() + "', to='" +
+                 "assert room.send_file('notes.files', r'" +
+                 files.filePath("notes.json").toStdString() + "', to='" +
                  benRoom->me().id.toStdString() + "') == 1\n"),
           "the script couldn't send a file");
     CHECK(QTest::qWaitFor([&] { return benGot.size() == 1; }, 5000), "Ben didn't get the script's file");

@@ -271,9 +271,9 @@ void AssetEnvironmentButton::refresh() {
         style()->polish(this);
     }
     QString tip = !stage            ? tr("The asset environment stages open in")
-               : pending.empty() ? tr("The asset environment %1 is in").arg(nameOf(stage))
-                                 : tr("%1 is in the asset environment %2, and in %3 once it's reopened")
-                                       .arg(nameOf(stage), environmentText(actual), qs(pending));
+                  : pending.empty() ? tr("The asset environment %1 is in").arg(nameOf(stage))
+                                    : tr("%1 is in the asset environment %2, and in %3 once it's reopened")
+                                          .arg(nameOf(stage), environmentText(actual), qs(pending));
     const std::string remembered = stage ? rememberedEnvironment(rootOf(stage)) : std::string();
     if (!remembered.empty()) tip += QLatin1Char('\n') + tr("Stages in its folder open in %1").arg(qs(remembered));
     setToolTip(tip);

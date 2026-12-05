@@ -36,7 +36,7 @@ namespace usdcc::ui {
 class DeferredRefresh;
 class TextCompleter;
 class TextView;
-}
+}  // namespace usdcc::ui
 
 namespace usdcc::usd {
 
@@ -92,12 +92,20 @@ public:
     // What Show picks: a layer (by identifier) or one of the flattened views.
     struct Source {
         // File: a layer opened from a link, which needn't be in the stage.
-        enum class Kind { Layer, FlattenedLayerStack, FlattenedStage, File };
+        enum class Kind {
+            Layer,
+            FlattenedLayerStack,
+            FlattenedStage,
+            File
+        };
         Kind kind = Kind::Layer;
         std::string identifier;  // a layer's (empty means the root layer), or the file's path
     };
 
-    enum LinkKind { AssetLink = 1, PrimLink = 2 };
+    enum LinkKind {
+        AssetLink = 1,
+        PrimLink = 2
+    };
 
     // What the view's owner decides.
     struct Host {

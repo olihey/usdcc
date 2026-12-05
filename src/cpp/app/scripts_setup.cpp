@@ -94,8 +94,7 @@ void prepareScripts(AppContext& ctx) {
                 USDCC_LOG_INFO("usdcc.editor", "Editors can connect at {}", editorLink.address().toStdString());
             } else {
                 USDCC_LOG_WARNING("usdcc.editor", "Editors can't connect: {}", error.toStdString());
-            }
-        }, Qt::SingleShotConnection);
+            } }, Qt::SingleShotConnection);
     }
 #endif
     QObject::connect(&window, &usdcc::ui::MainWindow::layoutSettled, &window, [&python, &scriptRunner, &ruleFiles, loadRules, scripts, runStartup]() {
@@ -115,8 +114,7 @@ void prepareScripts(AppContext& ctx) {
                 continue;
             }
             scriptRunner.runFile(usdcc::core::toPath(script));
-        }
-    }, Qt::SingleShotConnection);
+        } }, Qt::SingleShotConnection);
 
     // A crashed instance's USDA conversions left their temporary files (docs/PANEL_BUSY.md §5.3).
     usdcc::usd::UsdaView::removeLeftoverConversions();

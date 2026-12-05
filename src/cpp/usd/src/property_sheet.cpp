@@ -280,7 +280,7 @@ QString PropertySheet::collapsedKeyPrefix() const {
 
 UsdPrim PropertySheet::currentPrim() const {
     return m_primPath.IsEmpty() || !m_stage ? UsdPrim()
-                                                   : m_stage->usdStage()->GetPrimAtPath(m_primPath);
+                                            : m_stage->usdStage()->GetPrimAtPath(m_primPath);
 }
 
 std::string PropertySheet::layoutSignature(const UsdPrim& prim) const {
@@ -304,7 +304,8 @@ std::string PropertySheet::layoutSignature(const UsdPrim& prim) const {
         signature += std::to_string(static_cast<int>(arc.type)) + arc.assetPath + "@" + arc.primPath.GetString() + "@" +
                      std::to_string(arc.layerOffset.GetOffset()) + "x" + std::to_string(arc.layerOffset.GetScale()) +
                      (arc.loaded ? "L" : "U") + arc.variantSet + "=" + arc.variantSelection + arc.layerIdentifier +
-                     (arc.editable ? "e" : "r") + (arc.missing ? "m" : arc.resolving ? "w" : "f") +
+                     (arc.editable ? "e" : "r") + (arc.missing ? "m" : arc.resolving ? "w"
+                                                                                     : "f") +
                      (arc.editable ? std::string() : arc.origin) + ",";
         if (arc.type == ArcInfo::Type::Variant) {
             for (const std::string& name : prim.GetVariantSet(arc.variantSet).GetVariantNames()) signature += name + "/";
@@ -437,7 +438,7 @@ void PropertySheet::rebuild() {
     m_layoutFollowsValues = prim && prim.IsA<UsdShadeShader>();
     if (!prim) {
         const QString select = m_emptyText.isEmpty() ? tr("Select a prim to see its attributes.") : m_emptyText;
-        const QString note = !m_stage              ? tr("No stage open.")
+        const QString note = !m_stage               ? tr("No stage open.")
                              : m_primPath.IsEmpty() ? select
                                                     : tr("%1 no longer exists.").arg(qs(m_primPath.GetString()));
         auto* empty = new QLabel(note, m_content);
@@ -714,7 +715,7 @@ void PropertySheet::buildShadingTitle(const UsdPrim& prim, QVBoxLayout* layout) 
     const QString name = qs(prim.GetName().GetString());
     const auto showTitle = [title, name, what]() {
         title->setText(QStringLiteral("<b>%1</b>&nbsp;&nbsp;<span style='color:%3'>%2</span>")
-                       .arg(name.toHtmlEscaped(), what.toHtmlEscaped(), usdcc::ui::theme::color(usdcc::ui::theme::Token::Muted).name()));
+                           .arg(name.toHtmlEscaped(), what.toHtmlEscaped(), usdcc::ui::theme::color(usdcc::ui::theme::Token::Muted).name()));
     };
     showTitle();
     usdcc::ui::theme::onChanged(title, showTitle);
@@ -1338,14 +1339,14 @@ void PropertySheet::addVariantSetRowActions(PropertyRow* row, const std::string&
         return [this, action = std::move(action)]() { QMetaObject::invokeMethod(this, action, Qt::QueuedConnection); };
     };
     QAction* clear = menu->addAction(tr("Clear Selection"), this, queued([this, path, set]() {
-        prim_actions::clearVariant(*m_undoManager, m_stage, path, set);
-    }));
+                                         prim_actions::clearVariant(*m_undoManager, m_stage, path, set);
+                                     }));
     QAction* rename = menu->addAction(tr("Rename Set..."), this, queued([this, path, set]() {
-        renameVariantSetInteractively(m_stage, *m_undoManager, path, set, this);
-    }));
+                                          renameVariantSetInteractively(m_stage, *m_undoManager, path, set, this);
+                                      }));
     QAction* remove = menu->addAction(tr("Remove Set"), this, queued([this, path, set]() {
-        removeVariantSetInteractively(m_stage, *m_undoManager, path, set, this);
-    }));
+                                          removeVariantSetInteractively(m_stage, *m_undoManager, path, set, this);
+                                      }));
     // As the menu opens: what can be done follows the edit target.
     connect(menu, &QMenu::aboutToShow, this, [this, path, set, clear, rename, remove]() {
         const UsdPrim prim = currentPrim();
@@ -1505,7 +1506,7 @@ void PropertySheet::removeSchemaInteractively(const QString& schema) {
 }
 
 PropertySheet::Row PropertySheet::buildRow(const UsdProperty& property, const PropertyCategory& category,
-                                                       const std::string& primvarGroup) {
+                                           const std::string& primvarGroup) {
     Row row;
     row.property = property;
     const QString label = qs(primvarGroup.empty() ? propertyLabelInCategory(property, category)
@@ -1592,7 +1593,7 @@ void PropertySheet::updateRowState(Row& row) {
         row.row->setConnectedSource(label, qs(source.GetString()));
         if (row.connectButton) {
             row.connectButton->setIcon(usdcc::ui::theme::icon(source.IsEmpty() ? QStringLiteral(":/usdcc/theme/link.png")
-                                                              : QStringLiteral(":/usdcc/theme/unlink.png")));
+                                                                               : QStringLiteral(":/usdcc/theme/unlink.png")));
             row.connectButton->setToolTip(source.IsEmpty() ? tr("Connect\xE2\x80\xA6") : tr("Disconnect from %1").arg(label));
             row.connectButton->setProperty("connected", !source.IsEmpty());
             row.connectButton->setVisible(editable);
@@ -1679,8 +1680,7 @@ void PropertySheet::buildShaderOutputEditor(Row& row, const SdfPath& output, con
         QMetaObject::invokeMethod(this, [this, input]() { disconnectReceiver(input); }, Qt::QueuedConnection);
     });
     connect(editor, &properties::ConnectedInputsEditor::connectRequested, this, [this, output]() {
-        QMetaObject::invokeMethod(this, [this, output]() { connectInteractively(output, /*fromOutput=*/true); },
-                                  Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, [this, output]() { connectInteractively(output, /*fromOutput=*/true); }, Qt::QueuedConnection);
     });
 }
 
@@ -1782,9 +1782,9 @@ SdfPath rowPath(const UsdProperty& property, const TfToken& relationship, const 
 // Whether a change to the property `name` can change a primvar note: a primvar or its
 // indices, or what the counts it's checked against come from (primvar_info.h).
 bool touchesPrimvarNotes(const std::string& name) {
-    static const std::set<std::string> counts{"points",  "faceVertexCounts", "curveVertexCounts", "protoIndices",
-                                              "normals", "widths",           "type",              "basis",
-                                              "wrap",    "skel:joints"};
+    static const std::set<std::string> counts{"points", "faceVertexCounts", "curveVertexCounts", "protoIndices",
+                                              "normals", "widths", "type", "basis",
+                                              "wrap", "skel:joints"};
     return TfStringStartsWith(name, "primvars:") || counts.count(name) > 0;
 }
 

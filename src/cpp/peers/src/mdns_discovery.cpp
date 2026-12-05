@@ -223,7 +223,10 @@ public:
     QString problem() const override { return m_queryProblem.isEmpty() ? m_serviceProblem : m_queryProblem; }
 
 private:
-    enum class Send { Announce, Goodbye };
+    enum class Send {
+        Announce,
+        Goodbye
+    };
 
     struct Seen {
         FoundRoom room;

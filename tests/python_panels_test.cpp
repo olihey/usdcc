@@ -82,7 +82,7 @@ class Notes(usdcc.ui.SidePanel):
         self.setWidget(QtWidgets.QLabel("Notes from Python"))
 
 usdcc.app.add_side_panel(Notes(), ")") + area + "\")\n",
-                                                "add_notes.py");
+                                            "add_notes.py");
 }
 }  // namespace
 
@@ -190,7 +190,8 @@ assert isinstance(panel, PrimCount) and panel.stage == stage, panel
 assert ("prim_count", "Prim Count") in usdcc.app.view_panel_types()
 import builtins
 builtins.usdcc_test_prim_count = panel
-)", "register_view_panel.py"),
+)",
+                                   "register_view_panel.py"),
               "a Python view panel type is registered and opened");
         const auto* entry = registry.find(QStringLiteral("prim_count"));
         CHECK(entry && entry->displayName == "Prim Count", "it's a type like the built-in ones (the Stages menu's)");
@@ -260,8 +261,9 @@ builtins.usdcc_test_prim_count = panel
         const QJsonObject state = panel->saveSessionState();
         CHECK(state.value("python").toObject().value("zoom").toInt() == 2, "saveSessionState() holds what save_state() returned");
         panel->restoreSessionState(state);
-        const auto restored = app.python.evaluate(""
-                                                  "sorted(__import__('usdcc._plugins', fromlist=['x']).panel_class('prim_count').restored.items())");
+        const auto restored = app.python.evaluate(
+            ""
+            "sorted(__import__('usdcc._plugins', fromlist=['x']).panel_class('prim_count').restored.items())");
         CHECK(restored && *restored == "[('path', '/World'), ('zoom', 2)]", "and restore_state() gets it back: %s",
               restored ? restored->c_str() : "?");
 
@@ -280,7 +282,8 @@ class WithOptions(usdcc.ui.ViewPanel):
 
 usdcc.app.register_view_panel("with_options", "With Options", WithOptions)
 usdcc.app.open_view_panel("with_options", [s for s in usdcc.usd.stages() if usdcc.usd.stage_id(s) == stage_id][0])
-)", "options_panel.py"),
+)",
+                                   "options_panel.py"),
               "a Python panel with an options panel opens");
         ScriptedViewPanel* withOptions = nullptr;
         for (ScriptedViewPanel* scripted : scriptedPanels(window)) {
@@ -330,7 +333,8 @@ class Broken(usdcc.ui.ViewPanel):
         raise RuntimeError("broken panel")
 usdcc.app.register_view_panel("broken", "Broken", Broken)
 usdcc.app.open_view_panel("broken", [s for s in usdcc.usd.stages() if usdcc.usd.stage_id(s) == stage_id][0])
-)", "broken_panel.py"),
+)",
+                                   "broken_panel.py"),
               "a panel whose Python code raises still opens");
         bool saysWhy = false;
         for (ScriptedViewPanel* scripted : scriptedPanels(window)) {

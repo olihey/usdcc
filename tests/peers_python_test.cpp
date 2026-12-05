@@ -756,7 +756,8 @@ USDCC_TEST(peers_relay_guest_pages) {
                   if (m.channel == u"view") last = &m;
               }
               return last && last->bytes == "PICTURE-BYTES-0452";
-          }, 10000),
+          },
+                    10000),
           "Anna didn't get the picture under the new key: %s", qPrintable(anna.failure));
 
     CHECK(!relay.log.contains("PICTURE-BYTES") && !relay.log.contains("PAGE-SECRET"), "the relay's log: %s",

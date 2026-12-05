@@ -19,13 +19,11 @@ using usdcc::core::SettingValue;
 namespace {
 
 SettingDefinition color(const std::string& key, const std::string& category = "Appearance") {
-    return {.key = key, .category = category, .label = "Accent", .type = SettingType::Color,
-            .defaultValue = std::string("#3d8bfd")};
+    return {.key = key, .category = category, .label = "Accent", .type = SettingType::Color, .defaultValue = std::string("#3d8bfd")};
 }
 
 SettingDefinition percent(const std::string& key) {
-    return {.key = key, .category = "Appearance", .group = "Interface", .type = SettingType::Int,
-            .defaultValue = 100, .minimum = 80, .maximum = 200};
+    return {.key = key, .category = "Appearance", .group = "Interface", .type = SettingType::Int, .defaultValue = 100, .minimum = 80, .maximum = 200};
 }
 
 }  // namespace
@@ -65,8 +63,7 @@ USDCC_TEST(settings_values) {
     CHECK(settings.setValue("Viewport/fov", 35), "an int is accepted for a float");
     CHECK(settings.get<double>("Viewport/fov") == 35.0, "and stored as a double");
 
-    settings.define({.key = "Viewport/mode", .category = "Viewport", .type = SettingType::Choice,
-                     .defaultValue = std::string("Lit"), .choices = {"Lit", "Wireframe"}});
+    settings.define({.key = "Viewport/mode", .category = "Viewport", .type = SettingType::Choice, .defaultValue = std::string("Lit"), .choices = {"Lit", "Wireframe"}});
     CHECK(settings.setValue("Viewport/mode", std::string("Wireframe")), "one of the choices is accepted");
     CHECK(!settings.setValue("Viewport/mode", std::string("Unlit")), "anything else is rejected");
 
@@ -92,11 +89,9 @@ USDCC_TEST(settings_definitions) {
           "a definition without a key is refused");
     CHECK(!settings.define({.key = "A/b", .category = "", .type = SettingType::Bool, .defaultValue = false}),
           "a definition without a category is refused");
-    CHECK(!settings.define({.key = "A/b", .category = "A", .type = SettingType::Int, .defaultValue = 500,
-                            .minimum = 0, .maximum = 10}),
+    CHECK(!settings.define({.key = "A/b", .category = "A", .type = SettingType::Int, .defaultValue = 500, .minimum = 0, .maximum = 10}),
           "a default out of its own range is refused");
-    CHECK(!settings.define({.key = "A/b", .category = "A", .type = SettingType::Choice,
-                            .defaultValue = std::string("x"), .choices = {"y"}}),
+    CHECK(!settings.define({.key = "A/b", .category = "A", .type = SettingType::Choice, .defaultValue = std::string("x"), .choices = {"y"}}),
           "a default that isn't one of its choices is refused");
     CHECK(!settings.contains("A/b"), "nothing was defined");
 
@@ -176,8 +171,7 @@ USDCC_TEST(settings_mouse_binding_and_refuses) {
 
 USDCC_TEST(settings_folder_list) {
     Settings settings;
-    CHECK(settings.define({.key = "A/folders", .category = "A", .type = SettingType::FolderList, .defaultValue = std::string(),
-                           .fixedFolders = {{.label = "Always", .folder = "C:/always"}}}),
+    CHECK(settings.define({.key = "A/folders", .category = "A", .type = SettingType::FolderList, .defaultValue = std::string(), .fixedFolders = {{.label = "Always", .folder = "C:/always"}}}),
           "a folder list setting, with a fixed folder");
     CHECK(settings.get<std::string>("A/folders").empty(), "the fixed folder isn't part of its value");
     CHECK(settings.setValue("A/folders", std::string("C:/a;D:/b c")) && settings.get<std::string>("A/folders") == "C:/a;D:/b c",
@@ -188,8 +182,7 @@ USDCC_TEST(settings_folder_list) {
 USDCC_TEST(settings_action) {
     Settings settings;
     int runs = 0;
-    CHECK(settings.define({.key = "A/clear", .category = "A", .type = SettingType::Action,
-                           .defaultValue = std::string("Clear Cache"), .action = [&runs]() { ++runs; }}),
+    CHECK(settings.define({.key = "A/clear", .category = "A", .type = SettingType::Action, .defaultValue = std::string("Clear Cache"), .action = [&runs]() { ++runs; }}),
           "an action: a button");
     CHECK(settings.get<std::string>("A/clear") == "Clear Cache", "its value is the button's text");
     CHECK(!settings.setValue("A/clear", std::string("Other")) && settings.get<std::string>("A/clear") == "Clear Cache",

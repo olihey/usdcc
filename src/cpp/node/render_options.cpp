@@ -139,8 +139,7 @@ std::optional<JobRequest> prepareRenderRequest(const UsdStageRefPtr& stage, cons
         arguments.renderer.empty() ? resolvedRendererId(resolveRenderSpec(stage, settingsPath, nullptr)) : arguments.renderer;
     const std::shared_ptr<FinalRenderer> renderer = FinalRenderers::instance().find(rendererId);
     if (!renderer) {
-        return fail(rendererId.empty() ? "There is no renderer." : "There is no renderer '" + rendererId +
-                                                                        "' (usdcc_node renderers lists them).");
+        return fail(rendererId.empty() ? "There is no renderer." : "There is no renderer '" + rendererId + "' (usdcc_node renderers lists them).");
     }
     if (const std::string problem = renderer->setupProblem(); !problem.empty()) {
         return fail(renderer->name() + " can't render here: " + problem);

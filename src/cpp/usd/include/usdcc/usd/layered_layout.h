@@ -28,7 +28,11 @@ namespace usdcc::usd {
 // first; nodes with no lines at all go in rows under them.
 
 struct LayeredNode {
-    enum class Side { Free, First, Last };
+    enum class Side {
+        Free,
+        First,
+        Last
+    };
 
     float width = 200.0f;
     float height = 100.0f;

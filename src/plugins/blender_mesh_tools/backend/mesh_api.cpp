@@ -41,21 +41,23 @@ void require(bool value, const char* message) {
 }
 size_t domainSize(const UsdccMeshInput& in, int domain) {
     switch (domain) {
-    case USDCC_MESH_POINT: return in.point_count;
-    case USDCC_MESH_FACE: return in.face_count;
-    case USDCC_MESH_CORNER: return in.corner_count;
-    default: throw std::runtime_error("Unknown attribute domain");
+        case USDCC_MESH_POINT: return in.point_count;
+        case USDCC_MESH_FACE: return in.face_count;
+        case USDCC_MESH_CORNER: return in.corner_count;
+        default: throw std::runtime_error("Unknown attribute domain");
     }
 }
 void validate(const UsdccMeshInput* input) {
     require(input && input->abi == USDCC_MESH_ABI, "Mesh ABI mismatch");
     const auto& in = *input;
     require(in.point_count && in.point_count <= USDCC_MESH_MAX_POINTS &&
-            in.face_count && in.face_count <= USDCC_MESH_MAX_FACES &&
-            in.corner_count && in.corner_count <= USDCC_MESH_MAX_CORNERS &&
-            in.attribute_count <= USDCC_MESH_MAX_ATTRIBUTES, "Empty or oversized mesh");
+                in.face_count && in.face_count <= USDCC_MESH_MAX_FACES &&
+                in.corner_count && in.corner_count <= USDCC_MESH_MAX_CORNERS &&
+                in.attribute_count <= USDCC_MESH_MAX_ATTRIBUTES,
+            "Empty or oversized mesh");
     require(in.points && in.face_counts && in.corner_points && in.face_materials &&
-            (!in.attribute_count || in.attributes), "Missing mesh storage");
+                (!in.attribute_count || in.attributes),
+            "Missing mesh storage");
     require(in.left_handed == 0 || in.left_handed == 1, "Invalid orientation");
     for (size_t i = 0; i < in.point_count * 3; ++i)
         require(std::isfinite(in.points[i]), "Non-finite point");
@@ -64,7 +66,8 @@ void validate(const UsdccMeshInput* input) {
     for (size_t f = 0; f < in.face_count; ++f) {
         const int count = in.face_counts[f];
         require(count >= 3 && count <= USDCC_MESH_MAX_FACE_SIZE &&
-                size_t(count) <= in.corner_count - start, "Invalid polygon count");
+                    size_t(count) <= in.corner_count - start,
+                "Invalid polygon count");
         require(in.face_materials[f] >= -1, "Invalid material ID");
         std::vector<int> key;
         double normal[3]{};
@@ -72,7 +75,8 @@ void validate(const UsdccMeshInput* input) {
             const int v = in.corner_points[start + c];
             const int next = in.corner_points[start + (c + 1) % count];
             require(v >= 0 && size_t(v) < in.point_count && next >= 0 &&
-                    size_t(next) < in.point_count, "Polygon index out of range");
+                        size_t(next) < in.point_count,
+                    "Polygon index out of range");
             key.push_back(v);
             const float* a = in.points + size_t(v) * 3;
             const float* b = in.points + size_t(next) * 3;
@@ -107,9 +111,11 @@ int addLayer(BMesh* mesh, CustomData* data, eCustomDataType type, const std::str
     return offset;
 }
 CustomData* domainData(BMesh* mesh, int domain) {
-    return domain == USDCC_MESH_POINT ? &mesh->vdata : domain == USDCC_MESH_FACE ? &mesh->pdata : &mesh->ldata;
+    return domain == USDCC_MESH_POINT ? &mesh->vdata : domain == USDCC_MESH_FACE ? &mesh->pdata
+                                                                                 : &mesh->ldata;
 }
-template<class Element> float* floatData(Element* element, int offset) {
+template <class Element>
+float* floatData(Element* element, int offset) {
     return static_cast<float*>(BM_ELEM_CD_GET_VOID_P(element, offset));
 }
 void operate(blender::BMesh*, const UsdccMeshInput&, const UsdccMeshOptions&,
@@ -119,8 +125,9 @@ void convert(const UsdccMeshInput& in, UsdccMeshOutput& out,
              const UsdccMeshOptions* options = nullptr, UsdccMeshResult* result = nullptr) {
     const auto importStart = Clock::now();
     require(options || (out.points && out.face_counts && out.corner_points && out.face_materials &&
-            out.source_points && out.source_faces && out.source_corners &&
-            (!in.attribute_count || out.attribute_values)), "Missing output storage");
+                        out.source_points && out.source_faces && out.source_corners &&
+                        (!in.attribute_count || out.attribute_values)),
+            "Missing output storage");
     for (size_t a = 0; !options && a < in.attribute_count; ++a)
         require(out.attribute_values[a], "Missing attribute output storage");
     BMeshCreateParams params{};
@@ -144,7 +151,7 @@ void convert(const UsdccMeshInput& in, UsdccMeshOutput& out,
     std::vector<int> offsets;
     for (size_t a = 0; a < in.attribute_count; ++a)
         offsets.push_back(CustomData_get_offset_named(domainData(mesh.get(), in.attributes[a].domain),
-                          types[in.attributes[a].components - 1], ".usdcc_attr_" + std::to_string(a)));
+                                                      types[in.attributes[a].components - 1], ".usdcc_attr_" + std::to_string(a)));
     auto writeAttributes = [&](auto* element, int domain, size_t index) {
         for (size_t a = 0; a < in.attribute_count; ++a) {
             const auto& attr = in.attributes[a];
@@ -255,12 +262,14 @@ void operate(BMesh* mesh, const UsdccMeshInput& in, const UsdccMeshOptions& opti
     // and sharp normals. The delimiters work with generic CustomData layers.
     auto discontinuous = [&](BMEdge* e) {
         if (!BM_edge_is_manifold(e)) return true;
-        const auto* a = e->l; const auto* b = a->radial_next;
+        const auto* a = e->l;
+        const auto* b = a->radial_next;
         if (a->f->mat_nr != b->f->mat_nr) return true;
         for (size_t i = 0; i < in.attribute_count; ++i) {
             const auto& c = in.attributes[i];
             if (c.domain == USDCC_MESH_FACE) {
-                const auto* x = floatData(a->f, offsets[i]); const auto* y = floatData(b->f, offsets[i]);
+                const auto* x = floatData(a->f, offsets[i]);
+                const auto* y = floatData(b->f, offsets[i]);
                 if (!std::equal(x, x + c.components, y)) return true;
             } else if (c.domain == USDCC_MESH_CORNER) {
                 for (auto* v : {e->v1, e->v2}) {
@@ -281,106 +290,117 @@ void operate(BMesh* mesh, const UsdccMeshInput& in, const UsdccMeshOptions& opti
         BM_elem_flag_set(edge, BM_ELEM_SMOOTH, !protect);
     }
     switch (options.operation) {
-    case USDCC_MESH_TRIANGULATE:
-        require(in.corner_count * 3 - in.face_count * 6 <= USDCC_MESH_MAX_CORNERS &&
-                in.corner_count - in.face_count * 2 <= USDCC_MESH_MAX_FACES, "Triangulation exceeds output limits");
-        {
-            const int methods[] = {MOD_TRIANGULATE_QUAD_FIXED, MOD_TRIANGULATE_QUAD_ALTERNATE,
-                MOD_TRIANGULATE_QUAD_SHORTEDGE, MOD_TRIANGULATE_QUAD_LONGEDGE, MOD_TRIANGULATE_QUAD_BEAUTY};
-            BM_mesh_triangulate(mesh, methods[options.quad_method], options.ngon_method, 4, false, nullptr, nullptr, nullptr);
-        }
-        break;
-    case USDCC_MESH_MERGE: {
+        case USDCC_MESH_TRIANGULATE:
+            require(in.corner_count * 3 - in.face_count * 6 <= USDCC_MESH_MAX_CORNERS &&
+                        in.corner_count - in.face_count * 2 <= USDCC_MESH_MAX_FACES,
+                    "Triangulation exceeds output limits");
+            {
+                const int methods[] = {MOD_TRIANGULATE_QUAD_FIXED, MOD_TRIANGULATE_QUAD_ALTERNATE,
+                                       MOD_TRIANGULATE_QUAD_SHORTEDGE, MOD_TRIANGULATE_QUAD_LONGEDGE, MOD_TRIANGULATE_QUAD_BEAUTY};
+                BM_mesh_triangulate(mesh, methods[options.quad_method], options.ngon_method, 4, false, nullptr, nullptr, nullptr);
+            }
+            break;
+        case USDCC_MESH_MERGE: {
         // Exact boundary signatures prevent welding across discontinuities.
         // Vertex data is kept from the target, never averaged categorically.
-        std::unordered_map<BMVert*, std::vector<float>> signatures;
-        BMVert* vertex;
-        BM_ITER_MESH(vertex, &iterator, mesh, BM_VERTS_OF_MESH) {
-            auto& signature = signatures[vertex];
-            for (size_t i = 0; i < in.attribute_count; ++i) if (in.attributes[i].domain == USDCC_MESH_POINT) {
-                const auto* data = floatData(vertex, offsets[i]);
-                signature.insert(signature.end(), data, data + in.attributes[i].components);
-            }
-            std::vector<std::vector<float>> corners;
-            BMIter loops; BMLoop* loop;
-            BM_ITER_ELEM(loop, &loops, vertex, BM_LOOPS_OF_VERT) {
-                std::vector<float> values{float(loop->f->mat_nr)};
-                for (size_t i = 0; i < in.attribute_count; ++i) if (in.attributes[i].domain != USDCC_MESH_POINT) {
-                    const auto* data = in.attributes[i].domain == USDCC_MESH_FACE ? floatData(loop->f, offsets[i]) : floatData(loop, offsets[i]);
-                    values.insert(values.end(), data, data + in.attributes[i].components);
+            std::unordered_map<BMVert*, std::vector<float>> signatures;
+            BMVert* vertex;
+            BM_ITER_MESH(vertex, &iterator, mesh, BM_VERTS_OF_MESH) {
+                auto& signature = signatures[vertex];
+                for (size_t i = 0; i < in.attribute_count; ++i)
+                    if (in.attributes[i].domain == USDCC_MESH_POINT) {
+                        const auto* data = floatData(vertex, offsets[i]);
+                        signature.insert(signature.end(), data, data + in.attributes[i].components);
+                    }
+                std::vector<std::vector<float>> corners;
+                BMIter loops;
+                BMLoop* loop;
+                BM_ITER_ELEM(loop, &loops, vertex, BM_LOOPS_OF_VERT) {
+                    std::vector<float> values{float(loop->f->mat_nr)};
+                    for (size_t i = 0; i < in.attribute_count; ++i)
+                        if (in.attributes[i].domain != USDCC_MESH_POINT) {
+                            const auto* data = in.attributes[i].domain == USDCC_MESH_FACE ? floatData(loop->f, offsets[i]) : floatData(loop, offsets[i]);
+                            values.insert(values.end(), data, data + in.attributes[i].components);
+                        }
+                    corners.push_back(std::move(values));
                 }
-                corners.push_back(std::move(values));
+                std::sort(corners.begin(), corners.end());
+                corners.erase(std::unique(corners.begin(), corners.end()), corners.end());
+                signature.push_back(float(corners.size()));
+                for (const auto& c : corners) signature.insert(signature.end(), c.begin(), c.end());
             }
-            std::sort(corners.begin(), corners.end());
-            corners.erase(std::unique(corners.begin(), corners.end()), corners.end());
-            signature.push_back(float(corners.size()));
-            for (const auto& c : corners) signature.insert(signature.end(), c.begin(), c.end());
+            Operator find(mesh, "find_doubles"), weld(mesh, "weld_verts");
+            find.all("verts", BM_VERT);
+            BMO_slot_float_set(find.value.slots_in, "dist", options.distance);
+            find.run();
+            BMOIter it;
+            BMVert* v;
+            BMO_ITER(v, &it, find.value.slots_out, "targetmap.out", BM_VERT) {
+                auto* target = static_cast<BMVert*>(BMO_slot_map_elem_get(BMO_slot_get(find.value.slots_out, "targetmap.out"), v));
+                if (target && signatures.at(v) == signatures.at(target))
+                    BMO_slot_map_elem_insert(&weld.value, BMO_slot_get(weld.value.slots_in, "targetmap"), v, target);
+            }
+            poll(options);
+            weld.run();
+            out.diagnostic = "Protected UV/material/attribute boundaries; kept target vertex data.";
+            break;
         }
-        Operator find(mesh, "find_doubles"), weld(mesh, "weld_verts");
-        find.all("verts", BM_VERT);
-        BMO_slot_float_set(find.value.slots_in, "dist", options.distance);
-        find.run();
-        BMOIter it; BMVert* v;
-        BMO_ITER(v, &it, find.value.slots_out, "targetmap.out", BM_VERT) {
-            auto* target = static_cast<BMVert*>(BMO_slot_map_elem_get(BMO_slot_get(find.value.slots_out, "targetmap.out"), v));
-            if (target && signatures.at(v) == signatures.at(target))
-                BMO_slot_map_elem_insert(&weld.value, BMO_slot_get(weld.value.slots_in, "targetmap"), v, target);
+        case USDCC_MESH_DISSOLVE:
+            BM_mesh_decimate_dissolve(mesh, options.angle, false,
+                                      BMO_Delimit(BMO_DELIM_SEAM | BMO_DELIM_SHARP | BMO_DELIM_MATERIAL));
+            break;
+        case USDCC_MESH_NORMALS: {
+            Operator normals(mesh, "recalc_face_normals");
+            normals.all("faces", BM_FACE);
+            normals.run();
+            if (ambiguousNormals) out.diagnostic = "Open/non-manifold components have consistent local winding where possible; outside orientation is ambiguous.";
+            break;
         }
-        poll(options);
-        weld.run();
-        out.diagnostic = "Protected UV/material/attribute boundaries; kept target vertex data.";
-        break;
-    }
-    case USDCC_MESH_DISSOLVE:
-        BM_mesh_decimate_dissolve(mesh, options.angle, false,
-            BMO_Delimit(BMO_DELIM_SEAM | BMO_DELIM_SHARP | BMO_DELIM_MATERIAL));
-        break;
-    case USDCC_MESH_NORMALS: {
-        Operator normals(mesh, "recalc_face_normals"); normals.all("faces", BM_FACE); normals.run();
-        if (ambiguousNormals) out.diagnostic = "Open/non-manifold components have consistent local winding where possible; outside orientation is ambiguous.";
-        break;
-    }
-    case USDCC_MESH_DECIMATE:
-        require(!protectedEdges, "Decimate requires a closed manifold mesh without UV, sharp-normal, material, or uniform-data boundaries");
-        if (options.ratio < 1) {
+        case USDCC_MESH_DECIMATE:
+            require(!protectedEdges, "Decimate requires a closed manifold mesh without UV, sharp-normal, material, or uniform-data boundaries");
+            if (options.ratio < 1) {
             // The kernel counts temporary triangles. Convert the requested
             // polygon-face target to that domain and retain triangles on output.
             // This also avoids the optional quad rejoin path entirely.
-            size_t triangles = in.corner_count - in.face_count * 2;
+                size_t triangles = in.corner_count - in.face_count * 2;
             // Closed surfaces need at least four triangles; the collapse loop
             // removes two at a time and must not overshoot into doubled faces.
-            const float factor = std::min(1.0f, std::max(4.0f, float(in.face_count) * options.ratio) / float(triangles));
-            BM_mesh_decimate_collapse(mesh, factor, nullptr, 0, true, -1, 0.00001f);
+                const float factor = std::min(1.0f, std::max(4.0f, float(in.face_count) * options.ratio) / float(triangles));
+                BM_mesh_decimate_collapse(mesh, factor, nullptr, 0, true, -1, 0.00001f);
+            }
+            break;
+        case USDCC_MESH_BEVEL: {
+            require(in.corner_count * size_t(options.segments + 1) * (options.segments + 1) * 8 <= USDCC_MESH_MAX_CORNERS,
+                    "Bevel exceeds conservative output budget; reduce segments or input size");
+            BM_ITER_MESH(edge, &iterator, mesh, BM_EDGES_OF_MESH) {
+                require(BM_edge_is_manifold(edge), "Bevel requires a closed manifold mesh");
+                const float cosine = std::clamp(dot_v3v3(edge->l->f->no, edge->l->radial_next->f->no), -1.0f, 1.0f);
+                const bool tag = std::acos(cosine) >= options.angle;
+                BM_elem_flag_set(edge, BM_ELEM_TAG, tag);
+                if (tag) {
+                    BM_elem_flag_enable(edge->v1, BM_ELEM_TAG);
+                    BM_elem_flag_enable(edge->v2, BM_ELEM_TAG);
+                }
+            }
+            if (options.bevel_material >= 0) {
+                bool exists = false;
+                for (size_t f = 0; f < in.face_count; ++f) exists |= in.face_materials[f] == options.bevel_material;
+                require(exists, "Bevel material must be an existing subset ID");
+            }
+            BM_mesh_bevel(mesh, options.distance, MOD_BEVEL_AMT_OFFSET, MOD_BEVEL_PROFILE_SUPERELLIPSE,
+                          options.segments, options.profile, MOD_BEVEL_AFFECT_EDGES, false, options.clamp_overlap != 0,
+                          nullptr, -1, options.bevel_material < 0 ? -1 : options.bevel_material + 1,
+                          true, false, false, false, MOD_BEVEL_FACE_STRENGTH_NONE, MOD_BEVEL_MITER_SHARP, MOD_BEVEL_MITER_SHARP,
+                          0.1f, nullptr, MOD_BEVEL_VMESH_ADJ, -1, -1);
+            break;
         }
-        break;
-    case USDCC_MESH_BEVEL: {
-        require(in.corner_count * size_t(options.segments + 1) * (options.segments + 1) * 8 <= USDCC_MESH_MAX_CORNERS,
-                "Bevel exceeds conservative output budget; reduce segments or input size");
-        BM_ITER_MESH(edge, &iterator, mesh, BM_EDGES_OF_MESH) {
-            require(BM_edge_is_manifold(edge), "Bevel requires a closed manifold mesh");
-            const float cosine = std::clamp(dot_v3v3(edge->l->f->no, edge->l->radial_next->f->no), -1.0f, 1.0f);
-            const bool tag = std::acos(cosine) >= options.angle;
-            BM_elem_flag_set(edge, BM_ELEM_TAG, tag);
-            if (tag) { BM_elem_flag_enable(edge->v1, BM_ELEM_TAG); BM_elem_flag_enable(edge->v2, BM_ELEM_TAG); }
-        }
-        if (options.bevel_material >= 0) {
-            bool exists = false;
-            for (size_t f = 0; f < in.face_count; ++f) exists |= in.face_materials[f] == options.bevel_material;
-            require(exists, "Bevel material must be an existing subset ID");
-        }
-        BM_mesh_bevel(mesh, options.distance, MOD_BEVEL_AMT_OFFSET, MOD_BEVEL_PROFILE_SUPERELLIPSE,
-            options.segments, options.profile, MOD_BEVEL_AFFECT_EDGES, false, options.clamp_overlap != 0,
-            nullptr, -1, options.bevel_material < 0 ? -1 : options.bevel_material + 1,
-            true, false, false, false, MOD_BEVEL_FACE_STRENGTH_NONE, MOD_BEVEL_MITER_SHARP, MOD_BEVEL_MITER_SHARP,
-            0.1f, nullptr, MOD_BEVEL_VMESH_ADJ, -1, -1);
-        break;
-    }
-    default: throw std::runtime_error("Unknown mesh operation");
+        default: throw std::runtime_error("Unknown mesh operation");
     }
     poll(options);
     BM_mesh_normals_update(mesh);
     require(mesh->totvert > 0 && mesh->totface > 0 && mesh->totvert <= USDCC_MESH_MAX_POINTS &&
-            mesh->totface <= USDCC_MESH_MAX_FACES && mesh->totloop <= USDCC_MESH_MAX_CORNERS, "Operation produced empty or oversized geometry");
+                mesh->totface <= USDCC_MESH_MAX_FACES && mesh->totloop <= USDCC_MESH_MAX_CORNERS,
+            "Operation produced empty or oversized geometry");
     out.operationMs = milliseconds(operationStart);
     const auto exportStart = Clock::now();
     out.leftHanded = in.left_handed != 0;
@@ -388,13 +408,15 @@ void operate(BMesh* mesh, const UsdccMeshInput& in, const UsdccMeshOptions& opti
     std::vector<int> cornerFace(in.corner_count);
     size_t begin = 0;
     for (size_t f = 0; f < in.face_count; ++f) {
-        std::fill_n(cornerFace.begin() + begin, in.face_counts[f], int(f)); begin += in.face_counts[f];
+        std::fill_n(cornerFace.begin() + begin, in.face_counts[f], int(f));
+        begin += in.face_counts[f];
     }
     auto readAttributes = [&](auto* element, int domain) {
-        for (size_t i = 0; i < in.attribute_count; ++i) if (in.attributes[i].domain == domain) {
-            const auto* data = floatData(element, offsets[i]);
-            out.values[i].insert(out.values[i].end(), data, data + in.attributes[i].components);
-        }
+        for (size_t i = 0; i < in.attribute_count; ++i)
+            if (in.attributes[i].domain == domain) {
+                const auto* data = floatData(element, offsets[i]);
+                out.values[i].insert(out.values[i].end(), data, data + in.attributes[i].components);
+            }
     };
     std::unordered_map<BMVert*, int> pointIndex;
     BMVert* vertex;
@@ -435,15 +457,21 @@ void operate(BMesh* mesh, const UsdccMeshInput& in, const UsdccMeshOptions& opti
         out.attributes.push_back({in.attributes[i].domain, in.attributes[i].components, out.values[i].data(), out.values[i].size()});
     out.exportMs = milliseconds(exportStart);
 }
-template<class Function> int guarded(char* error, size_t capacity, Function&& function) {
+template <class Function>
+int guarded(char* error, size_t capacity, Function&& function) {
     if (!error || !capacity) return 1;
     error[0] = '\0';
-    try { function(); return 0; }
-    catch (const std::exception& e) { std::snprintf(error, capacity, "%s", e.what()); }
-    catch (...) { std::snprintf(error, capacity, "Unknown mesh conversion failure"); }
+    try {
+        function();
+        return 0;
+    } catch (const std::exception& e) {
+        std::snprintf(error, capacity, "%s", e.what());
+    } catch (...) {
+        std::snprintf(error, capacity, "Unknown mesh conversion failure");
+    }
     return 1;
 }
-}
+}  // namespace
 int usdcc_blender_mesh_validate(const UsdccMeshInput* input, char* error, size_t capacity) {
     return guarded(error, capacity, [&] { validate(input); });
 }
@@ -459,18 +487,18 @@ int usdcc_blender_mesh_roundtrip(const UsdccMeshInput* input, UsdccMeshOutput* o
     });
 }
 UsdccMeshResult* usdcc_blender_mesh_execute(const UsdccMeshInput* input, const UsdccMeshOptions* options,
-                                          char* error, size_t capacity) {
+                                            char* error, size_t capacity) {
     std::unique_ptr<UsdccMeshResult> result;
     const int status = guarded(error, capacity, [&] {
         validate(input);
         require(options && options->abi == USDCC_MESH_ABI, "Operation ABI mismatch");
         require(options->operation >= USDCC_MESH_TRIANGULATE && options->operation <= USDCC_MESH_BEVEL &&
-                std::isfinite(options->distance) && options->distance >= 0 &&
-                std::isfinite(options->angle) && options->angle >= 0 && options->angle <= 3.141593f &&
-                std::isfinite(options->ratio) && options->ratio > 0 && options->ratio <= 1 &&
-                std::isfinite(options->profile) && options->profile >= 0.01f && options->profile <= 0.99f &&
-                options->segments >= 1 && options->segments <= 16 && options->quad_method >= 0 && options->quad_method <= 4 &&
-                options->ngon_method >= 0 && options->ngon_method <= 1 && options->bevel_material >= -1,
+                    std::isfinite(options->distance) && options->distance >= 0 &&
+                    std::isfinite(options->angle) && options->angle >= 0 && options->angle <= 3.141593f &&
+                    std::isfinite(options->ratio) && options->ratio > 0 && options->ratio <= 1 &&
+                    std::isfinite(options->profile) && options->profile >= 0.01f && options->profile <= 0.99f &&
+                    options->segments >= 1 && options->segments <= 16 && options->quad_method >= 0 && options->quad_method <= 4 &&
+                    options->ngon_method >= 0 && options->ngon_method <= 1 && options->bevel_material >= -1,
                 "Invalid mesh operation parameters");
         poll(*options);
         auto value = std::make_unique<UsdccMeshResult>();
@@ -493,15 +521,20 @@ int usdcc_blender_mesh_result_view(const UsdccMeshResult* result, UsdccMeshResul
     if (!result || !view) return 1;
     const auto& r = *result;
     view->mesh = {USDCC_MESH_ABI, r.points.size() / 3, r.counts.size(), r.indices.size(), r.attributes.size(),
-        r.points.data(), r.counts.data(), r.indices.data(), r.materials.data(), r.attributes.data(), r.leftHanded};
-    view->source_points = r.sourcePoints.data(); view->source_faces = r.sourceFaces.data(); view->source_corners = r.sourceCorners.data();
-    view->normals = r.normals.data(); view->diagnostic = r.diagnostic.c_str();
+                  r.points.data(), r.counts.data(), r.indices.data(), r.materials.data(), r.attributes.data(), r.leftHanded};
+    view->source_points = r.sourcePoints.data();
+    view->source_faces = r.sourceFaces.data();
+    view->source_corners = r.sourceCorners.data();
+    view->normals = r.normals.data();
+    view->diagnostic = r.diagnostic.c_str();
     return 0;
 }
 void usdcc_blender_mesh_result_free(UsdccMeshResult* result) { delete result; }
 int usdcc_blender_mesh_result_timings(const UsdccMeshResult* result, double* import_ms, double* operation_ms, double* export_ms) {
     if (!result || !import_ms || !operation_ms || !export_ms) return 1;
-    *import_ms = result->importMs; *operation_ms = result->operationMs; *export_ms = result->exportMs;
+    *import_ms = result->importMs;
+    *operation_ms = result->operationMs;
+    *export_ms = result->exportMs;
     return 0;
 }
 void usdcc_blender_mesh_shutdown() { usdcc::blender_mesh::executor().stop(); }

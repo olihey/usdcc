@@ -119,7 +119,7 @@ void buildFileMenu(AppContext& ctx) {
     // the file was open already, so its payloads stayed as they were.
     QObject::connect(stageOpener, &usdcc::usd::StageOpener::opened, &window,
                      [&stageManager, &window, &workspaces](const usdcc::usd::StageRefPtr& stage,
-                                                            const usdcc::usd::StageOpener::Options& options, bool wasOpen) {
+                                                           const usdcc::usd::StageOpener::Options& options, bool wasOpen) {
                          if (!stage) return;
                          if (wasOpen && !options.loadPayloads) {
                              USDCC_LOG_TOAST(usdcc::core::LogLevel::Info, "usdcc.stage",
@@ -170,33 +170,33 @@ void buildFileMenu(AppContext& ctx) {
     openSessionMenu->setObjectName(QStringLiteral("sessionsMenu"));
     QObject::connect(openSessionMenu, &QMenu::aboutToShow, &window,
                      [openSessionMenu, manageSessionsAction, &sessions, &window]() {
-        openSessionMenu->clear();
-        const QList<usdcc::ui::SessionInfo> list = sessions.store().list();
-        for (int i = 0; i < std::min<int>(5, list.size()); ++i) {
-            const QString name = list[i].name;
-            QAction* action = openSessionMenu->addAction(name);
-            action->setEnabled(list[i].problem.isEmpty());
+                         openSessionMenu->clear();
+                         const QList<usdcc::ui::SessionInfo> list = sessions.store().list();
+                         for (int i = 0; i < std::min<int>(5, list.size()); ++i) {
+                             const QString name = list[i].name;
+                             QAction* action = openSessionMenu->addAction(name);
+                             action->setEnabled(list[i].problem.isEmpty());
             // Queued: the questions a load may ask don't run inside the menu.
-            QObject::connect(action, &QAction::triggered, &window, [name, &sessions, &window]() {
-                QMetaObject::invokeMethod(
-                    &window,
-                    [name, &sessions, &window]() {
-                        usdcc::scripting::SessionController::LoadOptions options;
-                        options.source = name;
-                        sessions.startLoad(name, options,
-                                           [&window](usdcc::scripting::SessionController::LoadResult result, const QString& error) {
-                                               if (result == usdcc::scripting::SessionController::LoadResult::Failed) {
-                                                   QMessageBox::warning(&window, QObject::tr("Load Session"), error);
-                                               }
-                                           });
-                    },
-                    Qt::QueuedConnection);
-            });
-        }
-        if (list.isEmpty()) openSessionMenu->addAction(QObject::tr("No sessions yet"))->setEnabled(false);
-        openSessionMenu->addSeparator();
-        openSessionMenu->addAction(manageSessionsAction);
-    });
+                             QObject::connect(action, &QAction::triggered, &window, [name, &sessions, &window]() {
+                                 QMetaObject::invokeMethod(
+                                     &window,
+                                     [name, &sessions, &window]() {
+                                         usdcc::scripting::SessionController::LoadOptions options;
+                                         options.source = name;
+                                         sessions.startLoad(name, options,
+                                                            [&window](usdcc::scripting::SessionController::LoadResult result, const QString& error) {
+                                                                if (result == usdcc::scripting::SessionController::LoadResult::Failed) {
+                                                                    QMessageBox::warning(&window, QObject::tr("Load Session"), error);
+                                                                }
+                                                            });
+                                     },
+                                     Qt::QueuedConnection);
+                             });
+                         }
+                         if (list.isEmpty()) openSessionMenu->addAction(QObject::tr("No sessions yet"))->setEnabled(false);
+                         openSessionMenu->addSeparator();
+                         openSessionMenu->addAction(manageSessionsAction);
+                     });
     fileMenu->addSeparator();
 
     // Saving a stage is per stage: File > Save Stage / Save Stage As (below), Stages > a stage
@@ -318,27 +318,27 @@ void buildFileMenu(AppContext& ctx) {
                      [&stageManager, &window]() { usdcc::usd::saveStageFromShortcut(stageManager, &window); });
     QObject::connect(fileMenu, &QMenu::aboutToShow, &window,
                      [&stageManager, saveStageAction, saveStageMenu, saveStageAsAction, saveStageAsMenu]() {
-        const auto& stages = stageManager.stages();
-        const bool several = stages.size() > 1;
-        bool anyUnsaved = false;
-        for (const usdcc::usd::StageRefPtr& stage : stages) anyUnsaved = anyUnsaved || usdcc::usd::stageHasUnsavedLayers(stage);
+                         const auto& stages = stageManager.stages();
+                         const bool several = stages.size() > 1;
+                         bool anyUnsaved = false;
+                         for (const usdcc::usd::StageRefPtr& stage : stages) anyUnsaved = anyUnsaved || usdcc::usd::stageHasUnsavedLayers(stage);
         // No stage open: the plain actions, greyed. The plain Save Stage shows the key the
         // window's action has, as text only: a second action with it would be ambiguous.
         // So does the submenu with several stages, where the key asks which one to save.
-        const QKeySequence key = usdcc::ui::settingShortcut(usdcc::usd::kSaveStageShortcutKey);
-        const QString saveLabel = key.isEmpty() ? QObject::tr("&Save Stage")
-                                                : QObject::tr("&Save Stage") + QLatin1Char('\t') +
-                                                      key.toString(QKeySequence::NativeText);
-        saveStageAction->setText(saveLabel);
-        saveStageMenu->menuAction()->setText(saveLabel);
-        saveStageAction->setVisible(!several);
-        saveStageAction->setEnabled(stages.size() == 1 && anyUnsaved);
-        saveStageAsAction->setVisible(!several);
-        saveStageAsAction->setEnabled(stages.size() == 1);
-        saveStageMenu->menuAction()->setVisible(several);
-        saveStageMenu->menuAction()->setEnabled(anyUnsaved);
-        saveStageAsMenu->menuAction()->setVisible(several);
-    });
+                         const QKeySequence key = usdcc::ui::settingShortcut(usdcc::usd::kSaveStageShortcutKey);
+                         const QString saveLabel = key.isEmpty() ? QObject::tr("&Save Stage")
+                                                                 : QObject::tr("&Save Stage") + QLatin1Char('\t') +
+                                                                       key.toString(QKeySequence::NativeText);
+                         saveStageAction->setText(saveLabel);
+                         saveStageMenu->menuAction()->setText(saveLabel);
+                         saveStageAction->setVisible(!several);
+                         saveStageAction->setEnabled(stages.size() == 1 && anyUnsaved);
+                         saveStageAsAction->setVisible(!several);
+                         saveStageAsAction->setEnabled(stages.size() == 1);
+                         saveStageMenu->menuAction()->setVisible(several);
+                         saveStageMenu->menuAction()->setEnabled(anyUnsaved);
+                         saveStageAsMenu->menuAction()->setVisible(several);
+                     });
     // One entry per open stage, built when the submenu opens. Each holds its stage weakly, so
     // a stage closed since then isn't kept in memory by the menu.
     const auto fillStageMenu = [&stageManager](QMenu* menu, bool onlyUnsaved,
@@ -386,21 +386,21 @@ void buildFileMenu(AppContext& ctx) {
     // switch them to is "No stage".
     QObject::connect(closeStageMenu, &QMenu::aboutToShow, &window,
                      [&stageManager, &window, fillStageMenu, closeStageMenu, closeStage]() {
-        fillStageMenu(closeStageMenu, false, closeStage);
-        if (stageManager.stages().size() < 2) return;
-        closeStageMenu->addSeparator();
-        QAction* closeAll = closeStageMenu->addAction(QObject::tr("Close &All"));
-        closeAll->setObjectName(QStringLiteral("fileCloseAllStages"));
-        closeAll->setToolTip(QObject::tr("Close every open stage, with every panel showing them"));
-        QObject::connect(closeAll, &QAction::triggered, closeStageMenu, [&stageManager, &window]() {
-            QMetaObject::invokeMethod(
-                &window,
-                [&stageManager, &window]() {
-                    usdcc::usd::closeStagesInteractively(&stageManager, stageManager.stages(), &window);
-                },
-                Qt::QueuedConnection);
-        });
-    });
+                         fillStageMenu(closeStageMenu, false, closeStage);
+                         if (stageManager.stages().size() < 2) return;
+                         closeStageMenu->addSeparator();
+                         QAction* closeAll = closeStageMenu->addAction(QObject::tr("Close &All"));
+                         closeAll->setObjectName(QStringLiteral("fileCloseAllStages"));
+                         closeAll->setToolTip(QObject::tr("Close every open stage, with every panel showing them"));
+                         QObject::connect(closeAll, &QAction::triggered, closeStageMenu, [&stageManager, &window]() {
+                             QMetaObject::invokeMethod(
+                                 &window,
+                                 [&stageManager, &window]() {
+                                     usdcc::usd::closeStagesInteractively(&stageManager, stageManager.stages(), &window);
+                                 },
+                                 Qt::QueuedConnection);
+                         });
+                     });
     // File > Import... (docs/MESH_IMPORT.md §9): glTF, OBJ and the rest, into the current stage.
     fileMenu->addSeparator();
     QAction* importAction = fileMenu->addAction(QObject::tr("&Import..."));

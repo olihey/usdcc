@@ -173,7 +173,7 @@ int main(int argc, char** argv) {
     // Its own profile, so a node on an artist's machine doesn't share the app's settings,
     // sessions or key (docs/RENDER_NODE.md §4.3).
     const QString profile = parser.value(QStringLiteral("profile")).isEmpty() ? QStringLiteral("usdcc-node")
-                                                                             : parser.value(QStringLiteral("profile"));
+                                                                              : parser.value(QStringLiteral("profile"));
     app->setApplicationName(profile);
     const bool testProfile = usdcc::app::applyTestProfile(*app, profile);
     QString logFilePath;
@@ -191,7 +191,7 @@ int main(int argc, char** argv) {
     // With the packs the app downloaded (docs/USD_PLUGINS.md §10): a node renders with them too.
     usdcc::scripting::PackStore packs(usdcc::scripting::PackStore::defaultOptions());
     usdcc::scripting::PluginManager plugins(usdcc::app::pluginOptions(parser.values(QStringLiteral("plugin-path")),
-                                                                     !parser.isSet(QStringLiteral("no-plugins")), packs));
+                                                                      !parser.isSet(QStringLiteral("no-plugins")), packs));
     plugins.scan();
     usdcc::app::configurePluginUsd(plugins);
     usdcc::app::registerRenderers();

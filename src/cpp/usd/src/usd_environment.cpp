@@ -255,8 +255,9 @@ bool enableArnoldPack(const std::string& packFolder) {
     const WaitingArnold waiting = std::exchange(waitingArnold(), {});
     if (waiting.noFolder && !packFolder.empty()) {
         // Why an installed pack shows no Arnold: it has the plugins, not Arnold itself.
-        USDCC_LOG_INFO("usdcc.usd", "The Arnold pack is installed, and Arnold is off: name your Arnold in Settings > "
-                                    "Renderers > Arnold folder to render with it");
+        USDCC_LOG_INFO("usdcc.usd",
+                       "The Arnold pack is installed, and Arnold is off: name your Arnold in Settings > "
+                       "Renderers > Arnold folder to render with it");
     }
     if (waiting.folder.empty()) return false;  // no Arnold folder, or Arnold is on or failed already
     if (packFolder.empty()) {

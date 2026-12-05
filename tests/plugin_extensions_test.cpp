@@ -153,7 +153,8 @@ def fails():
     raise RuntimeError("the action failed")
 usdcc.app.add_menu_action("Tools/Fails", fails)
 usdcc.app.add_menu_action("Later/Entry", lambda: None)
-)"), "the actions are added");
+)"),
+          "the actions are added");
 
     const QList<QAction*> bar = window.mainMenuBar()->actions();
     QMenu* tools = findMenu(bar, "Tools");
@@ -209,7 +210,8 @@ usdcc.app.add_prim_menu_action("Only On A", mark, applies=lambda stage, paths, c
 def broken_applies(stage, paths, clicked):
     raise RuntimeError("applies failed")
 usdcc.app.add_prim_menu_action("Never", mark, applies=broken_applies)
-)"), "entries are added");
+)"),
+              "entries are added");
 
         usdcc::usd::PrimMenuContext context;
         context.undo = &app.undo;
@@ -258,7 +260,8 @@ import _usdcc_app
 _usdcc_app.add_prim_menu_action("wrong.str", "Wrong Str", print, lambda *plain: "yes")
 _usdcc_app.add_prim_menu_action("wrong.list", "Wrong List", print, lambda *plain: [1])
 _usdcc_app.add_prim_menu_action("right", "Right", print, lambda *plain: True)
-)"), "entries are added");
+)"),
+              "entries are added");
 
         usdcc::usd::PrimMenuContext context;
         context.undo = &app.undo;
@@ -294,7 +297,8 @@ def toggle(viewport):
 usdcc.app.add_viewport_menu_action("Share/Broadcast", toggle, checked=lambda viewport: usdcc_viewport_menu["live"])
 usdcc.app.add_viewport_menu_action("Never", toggle, applies=lambda viewport: False)
 usdcc.app.add_viewport_menu_action("Share/Copy Link", toggle, enabled=lambda viewport: usdcc_viewport_menu["live"])
-)"), "entries are added");
+)"),
+              "entries are added");
 
         QMenu menu;
         usdcc::usd::ViewportMenuEntries::instance().populate(&menu, &viewport);
@@ -336,7 +340,8 @@ builtins.usdcc_test_connections = [
 def fails(stage, paths):
     raise RuntimeError("the event callback failed")
 builtins.usdcc_test_failing = usdcc.app.connect("selection_changed", fails)
-)"), "connections are made");
+)"),
+          "connections are made");
     CHECK(!run("import usdcc.app\nusdcc.app.connect('nothing_like_this', print)\n"), "an unknown event raises");
 
     auto sink = std::make_shared<Collect>();
@@ -401,7 +406,8 @@ class WrongResult(usdcc.tools.Tool):
 usdcc.tools.register_tool("test.lift", "Lift", Lift)
 usdcc.tools.register_tool("test.broken", "Broken", Broken)
 usdcc.tools.register_tool("test.wrong", "Wrong", WrongResult)
-)"), "the tools are registered");
+)"),
+          "the tools are registered");
 
     CHECK(evaluated("__import__('usdcc.tools').tools.tool_names()") ==
               "['select', 'move', 'rotate', 'scale', 'test.lift', 'test.broken', 'test.wrong']",
@@ -502,7 +508,8 @@ class BackPanel(usdcc.ui.ViewPanel):
         return QtWidgets.QLabel("back")
 import builtins
 builtins.usdcc_test_back_panel = BackPanel
-)"), "a panel class");
+)"),
+          "a panel class");
     const std::string registerIt = "import usdcc.app, builtins\nusdcc.app.register_view_panel('test.back', 'Back', builtins.usdcc_test_back_panel)\n";
     const auto findStage = [&open](const QString&) { return open.stage; };
 
@@ -849,7 +856,8 @@ class Names(usdcc.ui.PrimvarView):
         return {"shown": self.label.text()}
 
 usdcc.primvars.register_view("test.names", "Names", Names, applies=lambda context: context.primvar != "id")
-)"), "register_view()");
+)"),
+          "register_view()");
     QCoreApplication::processEvents();
     const auto tabs = [&panel]() {
         QStringList names;

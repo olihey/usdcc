@@ -39,7 +39,12 @@ protected:
     void closeEvent(QCloseEvent* event) override;
 
 private:
-    enum class Stage { Resolving, Confirming, Installing, Done };
+    enum class Stage {
+        Resolving,
+        Confirming,
+        Installing,
+        Done
+    };
     void showPlan(const PackagePlan& plan);
     void setStage(Stage stage, const QString& status);
 

@@ -86,7 +86,11 @@ public:
     void refresh();
 
 private:
-    enum Column { Name, Value, Remove };
+    enum Column {
+        Name,
+        Value,
+        Remove
+    };
 
     std::string currentVariant() const;
     const variant_actions::VariantEntry* currentEntry() const;

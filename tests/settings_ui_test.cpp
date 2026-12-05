@@ -167,18 +167,12 @@ USDCC_TEST(settings_dialog) {
     QTemporaryDir temp;
     usdcc::ui::UiScaleController scale(application(), temp.filePath(QStringLiteral("ui.ini")));
     Settings settings;
-    settings.define({.key = "Plugin/level", .category = "My Plugin", .label = "Level", .type = SettingType::Int,
-                     .defaultValue = 3, .minimum = 1, .maximum = 10});
-    settings.define({.key = "Appearance/accent", .category = "Appearance", .group = "Theme", .label = "Accent",
-                     .description = "The accent.", .type = SettingType::Color, .defaultValue = std::string("#3d8bfd")});
-    settings.define({.key = "Appearance/size", .category = "Appearance", .group = "Interface", .label = "Size",
-                     .type = SettingType::Int, .defaultValue = 1});
-    settings.define({.key = "Appearance/font", .category = "Appearance", .group = "Fonts", .label = "Font",
-                     .description = "The typeface.", .type = SettingType::String, .defaultValue = std::string("Inter")});
-    settings.define({.key = "Shortcuts/a", .category = "Shortcuts", .group = "Tools", .label = "Tool A",
-                     .type = SettingType::Shortcut, .defaultValue = std::string("W")});
-    settings.define({.key = "Shortcuts/b", .category = "Shortcuts", .group = "Tools", .label = "Tool B",
-                     .type = SettingType::Shortcut, .defaultValue = std::string("E")});
+    settings.define({.key = "Plugin/level", .category = "My Plugin", .label = "Level", .type = SettingType::Int, .defaultValue = 3, .minimum = 1, .maximum = 10});
+    settings.define({.key = "Appearance/accent", .category = "Appearance", .group = "Theme", .label = "Accent", .description = "The accent.", .type = SettingType::Color, .defaultValue = std::string("#3d8bfd")});
+    settings.define({.key = "Appearance/size", .category = "Appearance", .group = "Interface", .label = "Size", .type = SettingType::Int, .defaultValue = 1});
+    settings.define({.key = "Appearance/font", .category = "Appearance", .group = "Fonts", .label = "Font", .description = "The typeface.", .type = SettingType::String, .defaultValue = std::string("Inter")});
+    settings.define({.key = "Shortcuts/a", .category = "Shortcuts", .group = "Tools", .label = "Tool A", .type = SettingType::Shortcut, .defaultValue = std::string("W")});
+    settings.define({.key = "Shortcuts/b", .category = "Shortcuts", .group = "Tools", .label = "Tool B", .type = SettingType::Shortcut, .defaultValue = std::string("E")});
 
     usdcc::ui::SettingsDialog dialog(nullptr, settings);
     CHECK(dialog.categories() == QStringList({"Appearance", "Shortcuts", "My Plugin"}),
@@ -285,8 +279,7 @@ USDCC_TEST(settings_dialog) {
     if (!interfaceHeader) return;
     interfaceHeader->click();
     CHECK(interfaceSection->isCollapsed(), "which folds it");
-    settings.define({.key = "Appearance/extra", .category = "Appearance", .group = "Theme", .label = "Extra",
-                     .type = SettingType::Bool, .defaultValue = false});
+    settings.define({.key = "Appearance/extra", .category = "Appearance", .group = "Theme", .label = "Extra", .type = SettingType::Bool, .defaultValue = false});
     settle();
     interfaceSection = section(QStringLiteral("Interface"));
     CHECK(interfaceSection && interfaceSection->isCollapsed(), "a folded group stays folded through a rebuild");
@@ -373,8 +366,7 @@ USDCC_TEST(settings_dialog) {
     CHECK(settings.get<std::string>("Shortcuts/a") == "W" && conflictA->isHidden(), "Reset Page resets the page");
 
     // A plugin defining a setting while the dialog is open gets a page.
-    settings.define({.key = "Other/on", .category = "Other", .label = "On", .type = SettingType::Bool,
-                     .defaultValue = true});
+    settings.define({.key = "Other/on", .category = "Other", .label = "On", .type = SettingType::Bool, .defaultValue = true});
     settle();
     CHECK(dialog.categories().contains(QStringLiteral("Other")), "a new category appears");
     CHECK(dialog.currentCategory() == QStringLiteral("Shortcuts"), "and the current page stays");
@@ -384,8 +376,7 @@ USDCC_TEST(settings_dialog) {
     CHECK(!settings.get<bool>("Other/on", true), "which applies immediately");
 
     // A folder: text to edit plus a Browse button, and the "next start" note.
-    settings.define({.key = "Other/folder", .category = "Other", .label = "Folder", .type = SettingType::Folder,
-                     .defaultValue = std::string("C:/a"), .appliesAtNextStart = true});
+    settings.define({.key = "Other/folder", .category = "Other", .label = "Folder", .type = SettingType::Folder, .defaultValue = std::string("C:/a"), .appliesAtNextStart = true});
     settle();
     auto* folder = withKey<QWidget>(&dialog, QStringLiteral("Other/folder"), QStringLiteral("settingEditor"));
     auto* folderEdit = folder ? folder->findChild<QLineEdit*>() : nullptr;
@@ -414,11 +405,7 @@ USDCC_TEST(settings_folder_list_editor) {
     const QString one = QDir::toNativeSeparators(temp.filePath(QStringLiteral("one")));
     const QString two = QDir::toNativeSeparators(temp.filePath(QStringLiteral("two")));
     Settings settings;
-    settings.define({.key = "Plugins/folders", .category = "Plugins", .label = "Plugin folders", .type = SettingType::FolderList,
-                     .defaultValue = std::string(),
-                     .fixedFolders = {{.label = "Yours", .folder = temp.path().toStdString()},
-                                      {.label = "Shipped", .folder = "C:/usdcc-no-such-folder/plugins", .after = true}},
-                     .appliesAtNextStart = true});
+    settings.define({.key = "Plugins/folders", .category = "Plugins", .label = "Plugin folders", .type = SettingType::FolderList, .defaultValue = std::string(), .fixedFolders = {{.label = "Yours", .folder = temp.path().toStdString()}, {.label = "Shipped", .folder = "C:/usdcc-no-such-folder/plugins", .after = true}}, .appliesAtNextStart = true});
     usdcc::ui::SettingsDialog dialog(nullptr, settings);
     auto* editor = withKey<QWidget>(&dialog, QStringLiteral("Plugins/folders"), QStringLiteral("settingEditor"));
     auto* list = editor ? editor->findChild<QListWidget*>(QStringLiteral("settingFolderList")) : nullptr;
@@ -466,8 +453,7 @@ USDCC_TEST(settings_action_button) {
     usdcc::ui::UiScaleController scale(application(), temp.filePath(QStringLiteral("ui.ini")));
     Settings settings;
     int runs = 0;
-    settings.define({.key = "Assets/clear", .category = "Assets", .label = "Downloaded copies", .type = SettingType::Action,
-                     .defaultValue = std::string("Clear Cache"), .action = [&runs]() { ++runs; }});
+    settings.define({.key = "Assets/clear", .category = "Assets", .label = "Downloaded copies", .type = SettingType::Action, .defaultValue = std::string("Clear Cache"), .action = [&runs]() { ++runs; }});
     usdcc::ui::SettingsDialog dialog(nullptr, settings);
     auto* button = withKey<QPushButton>(&dialog, QStringLiteral("Assets/clear"), QStringLiteral("settingAction"));
     CHECK(button && button->text() == QStringLiteral("Clear Cache"), "a button with the action's text");
@@ -564,10 +550,8 @@ USDCC_TEST(settings_dialog_locked_rows) {
     usdcc::assets::setStudio(studio);
 
     Settings settings;
-    settings.define({.key = "Plugin/level", .category = "My Plugin", .label = "Level", .type = SettingType::Int,
-                     .defaultValue = 3, .minimum = 1, .maximum = 10});
-    settings.define({.key = "Plugin/free", .category = "My Plugin", .label = "Free", .type = SettingType::Int,
-                     .defaultValue = 3, .minimum = 1, .maximum = 10});
+    settings.define({.key = "Plugin/level", .category = "My Plugin", .label = "Level", .type = SettingType::Int, .defaultValue = 3, .minimum = 1, .maximum = 10});
+    settings.define({.key = "Plugin/free", .category = "My Plugin", .label = "Free", .type = SettingType::Int, .defaultValue = 3, .minimum = 1, .maximum = 10});
     settings.setValue("Plugin/level", 5);
     using usdcc::core::SettingValue;
     settings.setManaged({{"Plugin/level", {SettingValue(8), "Studio A"}}}, {{"Plugin/free", {SettingValue(6), "Studio A"}}});

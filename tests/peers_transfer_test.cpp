@@ -98,8 +98,7 @@ struct Watch {
 class Seen {
 public:
     explicit Seen(Transfer* transfer)
-        : m_transfer(transfer), m_peer(transfer->peer()), m_incoming(transfer->isIncoming()),
-          m_directory(transfer->directory()) {
+        : m_transfer(transfer), m_peer(transfer->peer()), m_incoming(transfer->isIncoming()), m_directory(transfer->directory()) {
         remember();
         QObject::connect(transfer, &Transfer::stateChanged, &m_context, [this] { remember(); });
         QObject::connect(transfer, &QObject::destroyed, &m_context, [this] { m_deleted = true; });

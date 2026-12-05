@@ -38,7 +38,7 @@ class USDCC_USD_UI_API AttributesViewPanel : public usdcc::ui::ViewPanel {
 
 public:
     explicit AttributesViewPanel(StageManager* stageManager, StageRefPtr stage, std::shared_ptr<UndoManager> undoManager,
-                                  const QString& title = QStringLiteral("Attributes"), QWidget* parent = nullptr);
+                                 const QString& title = QStringLiteral("Attributes"), QWidget* parent = nullptr);
 
     ViewPanel* duplicate(QWidget* parent = nullptr) const override;
 

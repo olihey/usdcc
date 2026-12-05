@@ -97,7 +97,11 @@ class UvView : public usdcc::usd::PrimvarView {
     Q_OBJECT
 
 public:
-    enum class Background { None, Checker, Texture };
+    enum class Background {
+        None,
+        Checker,
+        Texture
+    };
 
     explicit UvView(QWidget* parent = nullptr);
     ~UvView() override;

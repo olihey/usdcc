@@ -39,12 +39,20 @@ class QWheelEvent;
 
 namespace usdcc::ui {
 
-enum class NavigationAction { None, Orbit, Pan, Zoom };
+enum class NavigationAction {
+    None,
+    Orbit,
+    Pan,
+    Zoom
+};
 
 // The two kinds of view a scheme binds separately, as the applications it follows do: a
 // 3D view (the viewport, a render plugin's own view) and a flat one (the curve editor,
 // the dope sheet, the UV view, the Material editor), which has nothing to orbit.
-enum class NavigationSpace { View3D, Editor2D };
+enum class NavigationSpace {
+    View3D,
+    Editor2D
+};
 
 struct NavigationBindings {
     core::MouseBinding orbit;

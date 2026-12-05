@@ -167,7 +167,7 @@ void TitleBar::updateLogo() {
 void TitleBar::updateWindowState() {
     const bool maximized = m_host->isMaximized();
     m_maximizeButton->setIcon(usdcc::ui::theme::icon(maximized ? QStringLiteral(":/usdcc/theme/win-restore.png")
-                                              : QStringLiteral(":/usdcc/theme/win-maximize.png")));
+                                                               : QStringLiteral(":/usdcc/theme/win-maximize.png")));
 }
 
 }  // namespace usdcc::ui

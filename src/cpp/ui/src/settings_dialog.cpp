@@ -89,7 +89,11 @@ const char* const kOtherHeading = QT_TRANSLATE_NOOP("SettingsDialog", "Other");
 constexpr int kListedGroups = 3;
 
 // What a tree item is (Qt::UserRole), and a category's page (kPageRole).
-enum ItemKind { HeadingItem = 0, CategoryItem = 1, GroupItem = 2 };
+enum ItemKind {
+    HeadingItem = 0,
+    CategoryItem = 1,
+    GroupItem = 2
+};
 constexpr int kKindRole = Qt::UserRole;
 constexpr int kPageRole = Qt::UserRole + 1;
 
@@ -258,9 +262,9 @@ QList<CategorySection*> groupSections(const QScrollArea* page) {
 QTreeWidgetItem* categoryItem(QTreeWidgetItem* item) {
     if (!item) return nullptr;
     switch (kindOf(item)) {
-    case HeadingItem: return nullptr;
-    case GroupItem: return item->parent();
-    case CategoryItem: break;
+        case HeadingItem: return nullptr;
+        case GroupItem: return item->parent();
+        case CategoryItem: break;
     }
     return item;
 }
@@ -297,280 +301,280 @@ struct Editor {
 Editor makeEditor(Settings& settings, const SettingDefinition& definition, QWidget* parent) {
     const std::string key = definition.key;
     switch (definition.type) {
-    case SettingType::Bool: {
-        auto* box = new QCheckBox(parent);
-        QObject::connect(box, &QCheckBox::toggled, box, [&settings, key](bool on) { settings.setValue(key, on); });
-        return {box, [&settings, key, box]() {
-                    const QSignalBlocker block(box);
-                    box->setChecked(settings.get<bool>(key));
-                }};
-    }
-    case SettingType::Int: {
-        auto* spin = new QSpinBox(parent);
-        const bool ranged = definition.maximum > definition.minimum;
-        spin->setRange(ranged ? int(definition.minimum) : INT_MIN, ranged ? int(definition.maximum) : INT_MAX);
-        spin->setKeyboardTracking(false);
-        scaled::minimumWidth(spin, 90);
-        QObject::connect(spin, &QSpinBox::valueChanged, spin, [&settings, key](int value) { settings.setValue(key, value); });
-        return {spin, [&settings, key, spin]() {
-                    const QSignalBlocker block(spin);
-                    spin->setValue(settings.get<int>(key));
-                }};
-    }
-    case SettingType::Float: {
-        auto* spin = new QDoubleSpinBox(parent);
-        const bool ranged = definition.maximum > definition.minimum;
-        spin->setRange(ranged ? definition.minimum : -1e12, ranged ? definition.maximum : 1e12);
-        spin->setDecimals(3);
-        spin->setKeyboardTracking(false);
-        scaled::minimumWidth(spin, 90);
-        QObject::connect(spin, &QDoubleSpinBox::valueChanged, spin,
-                         [&settings, key](double value) { settings.setValue(key, value); });
-        return {spin, [&settings, key, spin]() {
-                    const QSignalBlocker block(spin);
-                    spin->setValue(settings.get<double>(key));
-                }};
-    }
-    case SettingType::Choice: {
-        auto* combo = new QComboBox(parent);
-        for (const std::string& choice : definition.choices) combo->addItem(qs(choice));
-        scaled::minimumWidth(combo, 140);
-        QObject::connect(combo, &QComboBox::activated, combo, [&settings, key, combo](int index) {
-            settings.setValue(key, combo->itemText(index).toStdString());
-        });
-        return {combo, [&settings, key, combo]() {
-                    const QSignalBlocker block(combo);
-                    combo->setCurrentText(qs(settings.get<std::string>(key)));
-                }};
-    }
-    case SettingType::String: {
-        auto* edit = new QLineEdit(parent);
-        scaled::minimumWidth(edit, 200);
-        QObject::connect(edit, &QLineEdit::editingFinished, edit,
-                         [&settings, key, edit]() { settings.setValue(key, edit->text().toStdString()); });
-        return {edit, [&settings, key, edit]() {
-                    const QSignalBlocker block(edit);
-                    edit->setText(qs(settings.get<std::string>(key)));
-                }};
-    }
-    case SettingType::Folder: {
-        auto* box = new QWidget(parent);
-        auto* row = new QHBoxLayout(box);
-        row->setContentsMargins(0, 0, 0, 0);
-        scaled::spacing(row, 4);
-        auto* edit = new QLineEdit(box);
-        scaled::minimumWidth(edit, 200);
-        row->addWidget(edit, 1);
-        auto* browse = new QToolButton(box);
-        browse->setObjectName(QStringLiteral("settingBrowse"));
-        browse->setText(QObject::tr("Browse..."));
-        row->addWidget(browse);
-        QObject::connect(edit, &QLineEdit::editingFinished, edit,
-                         [&settings, key, edit]() { settings.setValue(key, edit->text().toStdString()); });
-        QObject::connect(browse, &QToolButton::clicked, browse, [&settings, key, edit, box]() {
-            const QString folder = QFileDialog::getExistingDirectory(box->window(), QObject::tr("Choose a Folder"), edit->text());
-            if (!folder.isEmpty()) settings.setValue(key, QDir::toNativeSeparators(folder).toStdString());
-        });
-        return {box, [&settings, key, edit]() {
-                    const QSignalBlocker block(edit);
-                    edit->setText(qs(settings.get<std::string>(key)));
-                }};
-    }
-    case SettingType::FolderList: {
+        case SettingType::Bool: {
+            auto* box = new QCheckBox(parent);
+            QObject::connect(box, &QCheckBox::toggled, box, [&settings, key](bool on) { settings.setValue(key, on); });
+            return {box, [&settings, key, box]() {
+                        const QSignalBlocker block(box);
+                        box->setChecked(settings.get<bool>(key));
+                    }};
+        }
+        case SettingType::Int: {
+            auto* spin = new QSpinBox(parent);
+            const bool ranged = definition.maximum > definition.minimum;
+            spin->setRange(ranged ? int(definition.minimum) : INT_MIN, ranged ? int(definition.maximum) : INT_MAX);
+            spin->setKeyboardTracking(false);
+            scaled::minimumWidth(spin, 90);
+            QObject::connect(spin, &QSpinBox::valueChanged, spin, [&settings, key](int value) { settings.setValue(key, value); });
+            return {spin, [&settings, key, spin]() {
+                        const QSignalBlocker block(spin);
+                        spin->setValue(settings.get<int>(key));
+                    }};
+        }
+        case SettingType::Float: {
+            auto* spin = new QDoubleSpinBox(parent);
+            const bool ranged = definition.maximum > definition.minimum;
+            spin->setRange(ranged ? definition.minimum : -1e12, ranged ? definition.maximum : 1e12);
+            spin->setDecimals(3);
+            spin->setKeyboardTracking(false);
+            scaled::minimumWidth(spin, 90);
+            QObject::connect(spin, &QDoubleSpinBox::valueChanged, spin,
+                             [&settings, key](double value) { settings.setValue(key, value); });
+            return {spin, [&settings, key, spin]() {
+                        const QSignalBlocker block(spin);
+                        spin->setValue(settings.get<double>(key));
+                    }};
+        }
+        case SettingType::Choice: {
+            auto* combo = new QComboBox(parent);
+            for (const std::string& choice : definition.choices) combo->addItem(qs(choice));
+            scaled::minimumWidth(combo, 140);
+            QObject::connect(combo, &QComboBox::activated, combo, [&settings, key, combo](int index) {
+                settings.setValue(key, combo->itemText(index).toStdString());
+            });
+            return {combo, [&settings, key, combo]() {
+                        const QSignalBlocker block(combo);
+                        combo->setCurrentText(qs(settings.get<std::string>(key)));
+                    }};
+        }
+        case SettingType::String: {
+            auto* edit = new QLineEdit(parent);
+            scaled::minimumWidth(edit, 200);
+            QObject::connect(edit, &QLineEdit::editingFinished, edit,
+                             [&settings, key, edit]() { settings.setValue(key, edit->text().toStdString()); });
+            return {edit, [&settings, key, edit]() {
+                        const QSignalBlocker block(edit);
+                        edit->setText(qs(settings.get<std::string>(key)));
+                    }};
+        }
+        case SettingType::Folder: {
+            auto* box = new QWidget(parent);
+            auto* row = new QHBoxLayout(box);
+            row->setContentsMargins(0, 0, 0, 0);
+            scaled::spacing(row, 4);
+            auto* edit = new QLineEdit(box);
+            scaled::minimumWidth(edit, 200);
+            row->addWidget(edit, 1);
+            auto* browse = new QToolButton(box);
+            browse->setObjectName(QStringLiteral("settingBrowse"));
+            browse->setText(QObject::tr("Browse..."));
+            row->addWidget(browse);
+            QObject::connect(edit, &QLineEdit::editingFinished, edit,
+                             [&settings, key, edit]() { settings.setValue(key, edit->text().toStdString()); });
+            QObject::connect(browse, &QToolButton::clicked, browse, [&settings, key, edit, box]() {
+                const QString folder = QFileDialog::getExistingDirectory(box->window(), QObject::tr("Choose a Folder"), edit->text());
+                if (!folder.isEmpty()) settings.setValue(key, QDir::toNativeSeparators(folder).toStdString());
+            });
+            return {box, [&settings, key, edit]() {
+                        const QSignalBlocker block(edit);
+                        edit->setText(qs(settings.get<std::string>(key)));
+                    }};
+        }
+        case SettingType::FolderList: {
         // The value's folders, between the fixed ones that come before and after
         // them; buttons to add, remove and reorder the value's.
-        auto* box = new QWidget(parent);
-        auto* row = new QHBoxLayout(box);
-        row->setContentsMargins(0, 0, 0, 0);
-        scaled::spacing(row, 4);
-        auto* list = new QListWidget(box);
-        list->setObjectName(QStringLiteral("settingFolderList"));
-        list->setSelectionMode(QAbstractItemView::SingleSelection);
-        scaled::minimumWidth(list, 200);
-        scaled::fixedHeight(list, 120);
-        row->addWidget(list, 1);
-        auto* buttons = new QVBoxLayout;
-        buttons->setContentsMargins(0, 0, 0, 0);
-        scaled::spacing(buttons, 4);
-        const auto button = [box, buttons](const char* name, const QString& text, const QString& tip) {
-            auto* made = new QToolButton(box);
-            made->setObjectName(QString::fromLatin1(name));
-            made->setText(text);
-            made->setToolTip(tip);
-            made->setToolButtonStyle(Qt::ToolButtonTextOnly);
-            made->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-            buttons->addWidget(made);
-            return made;
-        };
-        QToolButton* add = button("settingFolderAdd", QObject::tr("Add..."), QObject::tr("Add a folder at the end"));
-        QToolButton* remove = button("settingFolderRemove", QObject::tr("Remove"), QObject::tr("Remove the selected folder"));
-        QToolButton* up = button("settingFolderUp", QObject::tr("Move Up"), QObject::tr("Look in the selected folder sooner"));
-        QToolButton* down = button("settingFolderDown", QObject::tr("Move Down"), QObject::tr("Look in the selected folder later"));
-        buttons->addStretch(1);
-        row->addLayout(buttons);
+            auto* box = new QWidget(parent);
+            auto* row = new QHBoxLayout(box);
+            row->setContentsMargins(0, 0, 0, 0);
+            scaled::spacing(row, 4);
+            auto* list = new QListWidget(box);
+            list->setObjectName(QStringLiteral("settingFolderList"));
+            list->setSelectionMode(QAbstractItemView::SingleSelection);
+            scaled::minimumWidth(list, 200);
+            scaled::fixedHeight(list, 120);
+            row->addWidget(list, 1);
+            auto* buttons = new QVBoxLayout;
+            buttons->setContentsMargins(0, 0, 0, 0);
+            scaled::spacing(buttons, 4);
+            const auto button = [box, buttons](const char* name, const QString& text, const QString& tip) {
+                auto* made = new QToolButton(box);
+                made->setObjectName(QString::fromLatin1(name));
+                made->setText(text);
+                made->setToolTip(tip);
+                made->setToolButtonStyle(Qt::ToolButtonTextOnly);
+                made->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+                buttons->addWidget(made);
+                return made;
+            };
+            QToolButton* add = button("settingFolderAdd", QObject::tr("Add..."), QObject::tr("Add a folder at the end"));
+            QToolButton* remove = button("settingFolderRemove", QObject::tr("Remove"), QObject::tr("Remove the selected folder"));
+            QToolButton* up = button("settingFolderUp", QObject::tr("Move Up"), QObject::tr("Look in the selected folder sooner"));
+            QToolButton* down = button("settingFolderDown", QObject::tr("Move Down"), QObject::tr("Look in the selected folder later"));
+            buttons->addStretch(1);
+            row->addLayout(buttons);
 
         // The value's folders, and the one to select after the next refresh.
-        const auto folders = [&settings, key]() {
-            QStringList result;
-            for (const QString& folder : qs(settings.get<std::string>(key)).split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
-                if (!folder.trimmed().isEmpty()) result << folder.trimmed();
-            }
-            return result;
-        };
-        const auto store = [&settings, key](const QStringList& value) {
-            settings.setValue(key, value.join(QLatin1Char(';')).toStdString());
-        };
-        auto select = std::make_shared<int>(-1);
-        const auto selected = [list]() {
-            const QListWidgetItem* item = list->currentItem();
-            return item && item->data(Qt::UserRole).isValid() ? item->data(Qt::UserRole).toInt() : -1;
-        };
-        const auto updateButtons = [folders, selected, remove, up, down]() {
-            const int index = selected();
-            remove->setEnabled(index >= 0);
-            up->setEnabled(index > 0);
-            down->setEnabled(index >= 0 && index + 1 < folders().size());
-        };
-        QObject::connect(list, &QListWidget::currentRowChanged, list, [updateButtons]() { updateButtons(); });
-        QObject::connect(add, &QToolButton::clicked, add, [folders, store, select, box]() {
-            const QString chosen = QFileDialog::getExistingDirectory(box->window(), QObject::tr("Choose a Folder"));
-            if (chosen.isEmpty()) return;
-            QStringList value = folders();
-            const QString folder = QDir::toNativeSeparators(chosen);
-            if (!value.contains(folder, Qt::CaseInsensitive)) value << folder;
-            *select = int(value.indexOf(folder));
-            store(value);
-        });
-        QObject::connect(remove, &QToolButton::clicked, remove, [folders, store, selected, select]() {
-            QStringList value = folders();
-            const int index = selected();
-            if (index < 0 || index >= value.size()) return;
-            value.removeAt(index);
-            *select = std::min(index, int(value.size()) - 1);
-            store(value);
-        });
-        const auto move = [folders, store, selected, select](int by) {
-            QStringList value = folders();
-            const int index = selected();
-            const int to = index + by;
-            if (index < 0 || to < 0 || to >= value.size()) return;
-            value.move(index, to);
-            *select = to;
-            store(value);
-        };
-        QObject::connect(up, &QToolButton::clicked, up, [move]() { move(-1); });
-        QObject::connect(down, &QToolButton::clicked, down, [move]() { move(1); });
+            const auto folders = [&settings, key]() {
+                QStringList result;
+                for (const QString& folder : qs(settings.get<std::string>(key)).split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+                    if (!folder.trimmed().isEmpty()) result << folder.trimmed();
+                }
+                return result;
+            };
+            const auto store = [&settings, key](const QStringList& value) {
+                settings.setValue(key, value.join(QLatin1Char(';')).toStdString());
+            };
+            auto select = std::make_shared<int>(-1);
+            const auto selected = [list]() {
+                const QListWidgetItem* item = list->currentItem();
+                return item && item->data(Qt::UserRole).isValid() ? item->data(Qt::UserRole).toInt() : -1;
+            };
+            const auto updateButtons = [folders, selected, remove, up, down]() {
+                const int index = selected();
+                remove->setEnabled(index >= 0);
+                up->setEnabled(index > 0);
+                down->setEnabled(index >= 0 && index + 1 < folders().size());
+            };
+            QObject::connect(list, &QListWidget::currentRowChanged, list, [updateButtons]() { updateButtons(); });
+            QObject::connect(add, &QToolButton::clicked, add, [folders, store, select, box]() {
+                const QString chosen = QFileDialog::getExistingDirectory(box->window(), QObject::tr("Choose a Folder"));
+                if (chosen.isEmpty()) return;
+                QStringList value = folders();
+                const QString folder = QDir::toNativeSeparators(chosen);
+                if (!value.contains(folder, Qt::CaseInsensitive)) value << folder;
+                *select = int(value.indexOf(folder));
+                store(value);
+            });
+            QObject::connect(remove, &QToolButton::clicked, remove, [folders, store, selected, select]() {
+                QStringList value = folders();
+                const int index = selected();
+                if (index < 0 || index >= value.size()) return;
+                value.removeAt(index);
+                *select = std::min(index, int(value.size()) - 1);
+                store(value);
+            });
+            const auto move = [folders, store, selected, select](int by) {
+                QStringList value = folders();
+                const int index = selected();
+                const int to = index + by;
+                if (index < 0 || to < 0 || to >= value.size()) return;
+                value.move(index, to);
+                *select = to;
+                store(value);
+            };
+            QObject::connect(up, &QToolButton::clicked, up, [move]() { move(-1); });
+            QObject::connect(down, &QToolButton::clicked, down, [move]() { move(1); });
 
-        const std::vector<core::SettingDefinition::FixedFolder> fixed = definition.fixedFolders;
-        return {box, [folders, fixed, list, select, updateButtons]() {
-                    const QSignalBlocker block(list);
-                    list->clear();
-                    const auto missing = [](const QString& folder) {
-                        return QFileInfo(folder).isDir() ? QString() : QObject::tr(" (missing)");
-                    };
-                    const auto addFixed = [&](bool after) {
-                        for (const auto& folder : fixed) {
-                            if (folder.after != after) continue;
-                            const QString path = QDir::toNativeSeparators(qs(folder.folder));
-                            auto* item = new QListWidgetItem(QStringLiteral("%1: %2%3").arg(qs(folder.label), path, missing(path)), list);
-                            item->setFlags(Qt::NoItemFlags);  // greyed: always there
-                            item->setToolTip(QObject::tr("Always used; can't be removed"));
+            const std::vector<core::SettingDefinition::FixedFolder> fixed = definition.fixedFolders;
+            return {box, [folders, fixed, list, select, updateButtons]() {
+                        const QSignalBlocker block(list);
+                        list->clear();
+                        const auto missing = [](const QString& folder) {
+                            return QFileInfo(folder).isDir() ? QString() : QObject::tr(" (missing)");
+                        };
+                        const auto addFixed = [&](bool after) {
+                            for (const auto& folder : fixed) {
+                                if (folder.after != after) continue;
+                                const QString path = QDir::toNativeSeparators(qs(folder.folder));
+                                auto* item = new QListWidgetItem(QStringLiteral("%1: %2%3").arg(qs(folder.label), path, missing(path)), list);
+                                item->setFlags(Qt::NoItemFlags);  // greyed: always there
+                                item->setToolTip(QObject::tr("Always used; can't be removed"));
+                            }
+                        };
+                        addFixed(false);
+                        const QStringList value = folders();
+                        for (int i = 0; i < value.size(); ++i) {
+                            auto* item = new QListWidgetItem(value[i] + missing(value[i]), list);
+                            item->setData(Qt::UserRole, i);
+                            item->setToolTip(value[i]);
+                            if (i == *select) list->setCurrentItem(item);
                         }
-                    };
-                    addFixed(false);
-                    const QStringList value = folders();
-                    for (int i = 0; i < value.size(); ++i) {
-                        auto* item = new QListWidgetItem(value[i] + missing(value[i]), list);
-                        item->setData(Qt::UserRole, i);
-                        item->setToolTip(value[i]);
-                        if (i == *select) list->setCurrentItem(item);
-                    }
-                    addFixed(true);
-                    *select = -1;
-                    updateButtons();
-                }};
-    }
-    case SettingType::Color: {
-        auto* button = new QToolButton(parent);
-        button->setObjectName(QStringLiteral("settingColorButton"));
-        button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        button->setToolTip(QObject::tr("Pick a color"));
-        scaled::minimumWidth(button, 110);
-        QObject::connect(button, &QToolButton::clicked, button, [&settings, key, button]() {
-            const QColor original = settingColor(key, settings);
-            QColorDialog dialog(original, button->window());
+                        addFixed(true);
+                        *select = -1;
+                        updateButtons();
+                    }};
+        }
+        case SettingType::Color: {
+            auto* button = new QToolButton(parent);
+            button->setObjectName(QStringLiteral("settingColorButton"));
+            button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+            button->setToolTip(QObject::tr("Pick a color"));
+            scaled::minimumWidth(button, 110);
+            QObject::connect(button, &QToolButton::clicked, button, [&settings, key, button]() {
+                const QColor original = settingColor(key, settings);
+                QColorDialog dialog(original, button->window());
             // Qt's own dialog: the native one doesn't report the colour while
             // it is being picked, so nothing could follow it live.
-            dialog.setOption(QColorDialog::DontUseNativeDialog);
-            dialog.setWindowTitle(QObject::tr("Choose a Color"));
+                dialog.setOption(QColorDialog::DontUseNativeDialog);
+                dialog.setWindowTitle(QObject::tr("Choose a Color"));
             // Restyling the whole app on every mouse move would lag: apply
             // the latest colour at most every 100 ms.
-            QTimer apply;
-            apply.setSingleShot(true);
-            apply.setInterval(100);
-            QColor pending = original;
-            QObject::connect(&apply, &QTimer::timeout, &dialog, [&settings, key, &pending]() {
-                settings.setValue(key, pending.name().toStdString());
+                QTimer apply;
+                apply.setSingleShot(true);
+                apply.setInterval(100);
+                QColor pending = original;
+                QObject::connect(&apply, &QTimer::timeout, &dialog, [&settings, key, &pending]() {
+                    settings.setValue(key, pending.name().toStdString());
+                });
+                QObject::connect(&dialog, &QColorDialog::currentColorChanged, &dialog, [&pending, &apply](const QColor& color) {
+                    pending = color;
+                    if (!apply.isActive()) apply.start();
+                });
+                const bool accepted = dialog.exec() == QDialog::Accepted;
+                apply.stop();
+                settings.setValue(key, (accepted ? dialog.selectedColor() : original).name().toStdString());
             });
-            QObject::connect(&dialog, &QColorDialog::currentColorChanged, &dialog, [&pending, &apply](const QColor& color) {
-                pending = color;
-                if (!apply.isActive()) apply.start();
+            return {button, [&settings, key, button]() {
+                        const QColor color = settingColor(key, settings);
+                        button->setIcon(swatch(color));
+                        button->setText(color.name());
+                    }};
+        }
+        case SettingType::Shortcut: {
+            auto* edit = new QKeySequenceEdit(parent);
+            edit->setMaximumSequenceLength(1);
+            edit->setClearButtonEnabled(true);
+            scaled::minimumWidth(edit, 140);
+            QObject::connect(edit, &QKeySequenceEdit::keySequenceChanged, edit,
+                             [&settings, key](const QKeySequence& sequence) {
+                                 settings.setValue(key, shortcutText(sequence));
+                             });
+            return {edit, [&settings, key, edit]() {
+                        const QSignalBlocker block(edit);
+                        edit->setKeySequence(settingShortcut(key, settings));
+                    }};
+        }
+        case SettingType::MouseBinding: {
+            auto* edit = new MouseBindingEdit(parent);
+            scaled::minimumWidth(edit, 140);
+            auto refused = std::make_shared<std::function<void(const QString&)>>();
+            edit->captured = [&settings, key, refused](const core::MouseBinding& binding) {
+                const std::string text = core::mouseBindingText(binding);
+            // The definition as it is now: a plugin may have defined it again.
+                const SettingDefinition* current = settings.definition(key);
+                const std::string why = current && current->refuses && core::SettingValue(text) != current->defaultValue
+                                            ? current->refuses(text)
+                                            : std::string();
+                if (*refused) (*refused)(qs(why));
+                if (why.empty()) settings.setValue(key, text);
+            };
+            return {edit,
+                    [&settings, key, edit]() {
+                        edit->setBinding(
+                            core::parseMouseBinding(settings.get<std::string>(key)).value_or(core::MouseBinding{}));
+                    },
+                    refused};
+        }
+        case SettingType::Action: {
+            auto* button = new QPushButton(parent);
+            button->setObjectName(QStringLiteral("settingAction"));
+            QObject::connect(button, &QPushButton::clicked, button, [&settings, key]() {
+            // The definition as it is now: a plugin may have defined it again.
+                const SettingDefinition* current = settings.definition(key);
+                if (current && current->action) current->action();
             });
-            const bool accepted = dialog.exec() == QDialog::Accepted;
-            apply.stop();
-            settings.setValue(key, (accepted ? dialog.selectedColor() : original).name().toStdString());
-        });
-        return {button, [&settings, key, button]() {
-                    const QColor color = settingColor(key, settings);
-                    button->setIcon(swatch(color));
-                    button->setText(color.name());
-                }};
-    }
-    case SettingType::Shortcut: {
-        auto* edit = new QKeySequenceEdit(parent);
-        edit->setMaximumSequenceLength(1);
-        edit->setClearButtonEnabled(true);
-        scaled::minimumWidth(edit, 140);
-        QObject::connect(edit, &QKeySequenceEdit::keySequenceChanged, edit,
-                         [&settings, key](const QKeySequence& sequence) {
-                             settings.setValue(key, shortcutText(sequence));
-                         });
-        return {edit, [&settings, key, edit]() {
-                    const QSignalBlocker block(edit);
-                    edit->setKeySequence(settingShortcut(key, settings));
-                }};
-    }
-    case SettingType::MouseBinding: {
-        auto* edit = new MouseBindingEdit(parent);
-        scaled::minimumWidth(edit, 140);
-        auto refused = std::make_shared<std::function<void(const QString&)>>();
-        edit->captured = [&settings, key, refused](const core::MouseBinding& binding) {
-            const std::string text = core::mouseBindingText(binding);
-            // The definition as it is now: a plugin may have defined it again.
-            const SettingDefinition* current = settings.definition(key);
-            const std::string why = current && current->refuses && core::SettingValue(text) != current->defaultValue
-                                        ? current->refuses(text)
-                                        : std::string();
-            if (*refused) (*refused)(qs(why));
-            if (why.empty()) settings.setValue(key, text);
-        };
-        return {edit,
-                [&settings, key, edit]() {
-                    edit->setBinding(
-                        core::parseMouseBinding(settings.get<std::string>(key)).value_or(core::MouseBinding{}));
-                },
-                refused};
-    }
-    case SettingType::Action: {
-        auto* button = new QPushButton(parent);
-        button->setObjectName(QStringLiteral("settingAction"));
-        QObject::connect(button, &QPushButton::clicked, button, [&settings, key]() {
-            // The definition as it is now: a plugin may have defined it again.
-            const SettingDefinition* current = settings.definition(key);
-            if (current && current->action) current->action();
-        });
-        return {button, [&settings, key, button]() { button->setText(QString::fromStdString(settings.get<std::string>(key))); }};
-    }
+            return {button, [&settings, key, button]() { button->setText(QString::fromStdString(settings.get<std::string>(key))); }};
+        }
     }
     return {new QWidget(parent), []() {}};
 }
@@ -921,7 +925,7 @@ void SettingsDialog::applyFilter() {
         }
         // The settings without a group sit above the sections.
         if (QWidget* ungrouped = scroll->widget()->findChild<QWidget*>(QStringLiteral("settingsUngrouped"),
-                                                                        Qt::FindDirectChildrenOnly)) {
+                                                                       Qt::FindDirectChildrenOnly)) {
             ungrouped->setVisible(groupsShown[page].contains(QString()));
         }
     }

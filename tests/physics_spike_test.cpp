@@ -503,10 +503,11 @@ USDCC_TEST(physics_spike_far_from_origin) {
         const GfVec3d exact = xforms.GetLocalToWorldTransform(farStage->GetPrimAtPath(body.primPath)).ExtractTranslation();
         floatError = std::max(floatError, (GfVec3d(body.position) - exact).GetLength());
     }
-    std::printf("    [measure] at 5 km, against the same scene at the origin: one cube at rest %.6f m off, recentred "
-                "%.6f m; a falling stack of 30 up to %.4f m off, recentred %.6f m; the parser's float positions "
-                "are off by up to %.6f m\n",
-                awayError, recentredError, stackError, stackRecentredError, floatError);
+    std::printf(
+        "    [measure] at 5 km, against the same scene at the origin: one cube at rest %.6f m off, recentred "
+        "%.6f m; a falling stack of 30 up to %.4f m off, recentred %.6f m; the parser's float positions "
+        "are off by up to %.6f m\n",
+        awayError, recentredError, stackError, stackRecentredError, floatError);
     CHECK(recentredError < 1e-9 && stackRecentredError < 1e-9,
           "solved relative to a centre near them, bodies land exactly as at the origin (%g m, %g m)", recentredError,
           stackRecentredError);
@@ -639,8 +640,7 @@ public:
 
 UsdStageRefPtr meshBodies(int count) {
     UsdStageRefPtr stage = UsdStage::CreateInMemory();
-    const VtVec3fArray points{{-0.5f, -0.5f, -0.5f}, {0.5f, -0.5f, -0.5f}, {0.5f, 0.5f, -0.5f}, {-0.5f, 0.5f, -0.5f},
-                              {-0.5f, -0.5f, 0.5f},  {0.5f, -0.5f, 0.5f},  {0.5f, 0.5f, 0.5f},  {-0.5f, 0.5f, 0.5f}};
+    const VtVec3fArray points{{-0.5f, -0.5f, -0.5f}, {0.5f, -0.5f, -0.5f}, {0.5f, 0.5f, -0.5f}, {-0.5f, 0.5f, -0.5f}, {-0.5f, -0.5f, 0.5f}, {0.5f, -0.5f, 0.5f}, {0.5f, 0.5f, 0.5f}, {-0.5f, 0.5f, 0.5f}};
     const VtIntArray counts{4, 4, 4, 4, 4, 4};
     const VtIntArray indices{0, 3, 2, 1, 4, 5, 6, 7, 0, 1, 5, 4, 2, 3, 7, 6, 1, 2, 6, 5, 0, 4, 7, 3};
     for (int i = 0; i < count; ++i) {
@@ -690,9 +690,10 @@ USDCC_TEST(physics_spike_hydra_notices) {
         return GfVec3d(i % 32, 5.0 - 0.1 * frame, row);
     };
     auto report = [&](const char* what, double writeMs, double syncMs) {
-        std::printf("    [measure] %s: %zu added, %zu removed, %zu dirtied (%zu beyond the transform); "
-                    "write %.2f ms, sync %.2f ms\n",
-                    what, counter.added, counter.removed, counter.dirtied, counter.dirtiedBeyondXform, writeMs, syncMs);
+        std::printf(
+            "    [measure] %s: %zu added, %zu removed, %zu dirtied (%zu beyond the transform); "
+            "write %.2f ms, sync %.2f ms\n",
+            what, counter.added, counter.removed, counter.dirtied, counter.dirtiedBeyondXform, writeMs, syncMs);
     };
     pull(0.0);
 

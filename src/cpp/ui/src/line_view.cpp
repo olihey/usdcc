@@ -524,7 +524,8 @@ void LineView::keyPressEvent(QKeyEvent* event) {
             if (m_preferredColumn < 0) m_preferredColumn = to.column;
             const int page = visibleLines();
             const int step = event->key() == Qt::Key_Up ? -1 : event->key() == Qt::Key_Down ? 1
-                             : event->key() == Qt::Key_PageUp ? -page : page;
+                                                           : event->key() == Qt::Key_PageUp ? -page
+                                                                                            : page;
             to.line = std::clamp(to.line + step, 0, std::max(0, lineCount() - 1));
             to.column = m_preferredColumn;
             if (event->key() == Qt::Key_PageUp || event->key() == Qt::Key_PageDown) {

@@ -57,8 +57,7 @@ struct TestStage {
         look.AddVariant("red");
         look.AddVariant("blue");
         look.SetVariantSelection("red");
-        s->DefinePrim(SdfPath("/Payloaded"), TfToken("Xform")).GetPayloads().AddPayload(asset->GetIdentifier(),
-                                                                                       SdfPath("/Asset"));
+        s->DefinePrim(SdfPath("/Payloaded"), TfToken("Xform")).GetPayloads().AddPayload(asset->GetIdentifier(), SdfPath("/Asset"));
         s->DefinePrim(SdfPath("/src"), TfToken("Xform"));
         s->DefinePrim(SdfPath("/src/geo"), TfToken("Cube"));
         const UsdPrim inst = s->DefinePrim(SdfPath("/inst"), TfToken("Xform"));

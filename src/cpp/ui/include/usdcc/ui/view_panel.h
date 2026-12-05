@@ -86,7 +86,10 @@ public:
     virtual QJsonObject workspaceCamera() const { return {}; }
     // Fit to View: "selection" (else the whole stage) or "stage". False if the panel
     // can't, or has nothing to fit.
-    virtual bool fitView(const QString& what) { Q_UNUSED(what); return false; }
+    virtual bool fitView(const QString& what) {
+        Q_UNUSED(what);
+        return false;
+    }
 
 Q_SIGNALS:
     // After the panel switched to another stage (or to none): setStage() or
@@ -114,7 +117,6 @@ public:
     static void setTabMenuExtension(TabMenuExtension extension);
 
 protected:
-
     // Fills the options button's menu, built afresh each time it opens so it
     // reflects the current state (e.g. the available renderers).
     void populateOptionsMenu(QMenu* menu) override = 0;

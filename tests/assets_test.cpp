@@ -175,8 +175,9 @@ struct Fixture {
         writeFile(root / "prod/shots/shot.usda",
                   "#usda 1.0\n(\n    defaultPrim = \"Shot\"\n)\n\n"
                   "def Xform \"Shot\"\n{\n    def \"Hero\" (\n        references = @../chars/hero.usda@\n    )\n    {\n    }\n}\n");
-        const std::string hero = "#usda 1.0\n(\n    defaultPrim = \"Hero\"\n    subLayers = [\n        @./geo.usda@\n    ]\n)\n\n"
-                                 "def Xform \"Hero\"\n{\n    custom string origin = \"ORIGIN\"\n    custom asset tex = @./tex.txt@\n}\n";
+        const std::string hero =
+            "#usda 1.0\n(\n    defaultPrim = \"Hero\"\n    subLayers = [\n        @./geo.usda@\n    ]\n)\n\n"
+            "def Xform \"Hero\"\n{\n    custom string origin = \"ORIGIN\"\n    custom asset tex = @./tex.txt@\n}\n";
         std::string prodHero = hero;
         prodHero.replace(prodHero.find("ORIGIN"), 6, "prod");
         std::string testHero = hero;
@@ -718,13 +719,16 @@ USDCC_TEST(assets_credentials_in_the_system_store) {
     CHECK(canStoreCredentials() && credentialStoreName() == storeName, "there is a keyring");
     std::string error;
     CHECK(!storedCredential("studio-a/dav"), "nothing in it");
-    CHECK(storeCredential("studio-a/dav", {"ada", "s\xc3\xa9"
-                                                  "cret"},
+    CHECK(storeCredential("studio-a/dav", {"ada",
+                                           "s\xc3\xa9"
+                                           "cret"},
                           &error),
           "a user and password are stored: %s", error.c_str());
     std::optional<Credential> stored = storedCredential("studio-a/dav");
-    CHECK(stored && stored->user == "ada" && stored->password == "s\xc3\xa9"
-                                                                 "cret" && stored->token.empty(),
+    CHECK(stored && stored->user == "ada" && stored->password ==
+                                                 "s\xc3\xa9"
+                                                 "cret" &&
+              stored->token.empty(),
           "and read back");
     CHECK(storeCredential("other", {"bob", "pw"}, &error) && storedCredentials().size() == 2 &&
               storedCredentials()[1].user == "ada",

@@ -98,11 +98,11 @@ QJsonObject peerToJson(const Peer& peer) {
 
 const char* jobStatusName(RenderJob::Status status) {
     switch (status) {
-    case RenderJob::Status::Queued: return "queued";
-    case RenderJob::Status::Running: return "running";
-    case RenderJob::Status::Done: return "done";
-    case RenderJob::Status::Failed: return "failed";
-    case RenderJob::Status::Cancelled: return "cancelled";
+        case RenderJob::Status::Queued: return "queued";
+        case RenderJob::Status::Running: return "running";
+        case RenderJob::Status::Done: return "done";
+        case RenderJob::Status::Failed: return "failed";
+        case RenderJob::Status::Cancelled: return "cancelled";
     }
     return "queued";
 }
@@ -117,11 +117,11 @@ RenderJob::Status jobStatusFromName(const QString& name) {
 
 const char* taskStatusName(JobTask::Status status) {
     switch (status) {
-    case JobTask::Status::Pending: return "pending";
-    case JobTask::Status::Running: return "running";
-    case JobTask::Status::Done: return "done";
-    case JobTask::Status::Failed: return "failed";
-    case JobTask::Status::Cancelled: return "cancelled";
+        case JobTask::Status::Pending: return "pending";
+        case JobTask::Status::Running: return "running";
+        case JobTask::Status::Done: return "done";
+        case JobTask::Status::Failed: return "failed";
+        case JobTask::Status::Cancelled: return "cancelled";
     }
     return "pending";
 }
@@ -147,9 +147,7 @@ QJsonObject specToJson(const ResolvedSpec& spec) {
     QJsonArray purposes;
     for (const TfToken& purpose : spec.includedPurposes) purposes.append(qs(purpose.GetString()));
     const JobOptions& o = spec.options;
-    QJsonObject options{{"renderer", qs(o.renderer)}, {"frameStep", o.frameStep},   {"output", qs(o.output)},
-                        {"format", qs(o.format)},     {"tiles", QJsonArray{o.tilesX, o.tilesY}},
-                        {"timeLimit", o.timeLimit},  {"distribute", qs(o.distribute)}, {"delivery", qs(o.delivery)}};
+    QJsonObject options{{"renderer", qs(o.renderer)}, {"frameStep", o.frameStep}, {"output", qs(o.output)}, {"format", qs(o.format)}, {"tiles", QJsonArray{o.tilesX, o.tilesY}}, {"timeLimit", o.timeLimit}, {"distribute", qs(o.distribute)}, {"delivery", qs(o.delivery)}};
     if (o.frameStart) options["frameStart"] = *o.frameStart;
     if (o.frameEnd) options["frameEnd"] = *o.frameEnd;
     return QJsonObject{{"settings", qs(spec.settings.GetString())},
@@ -322,12 +320,7 @@ std::optional<std::string> queueOutputPattern(const RenderJob& job, const QStrin
 }
 
 QJsonObject QueuedJobInfo::toJson() const {
-    return QJsonObject{{"queue", queuePeer},     {"queueName", queueName},  {"id", id},
-                       {"title", title},         {"submitter", submitter},  {"submitterFingerprint", submitterFingerprint},
-                       {"renderer", renderer},   {"status", status},        {"done", done},
-                       {"total", total},         {"frames", frames},        {"progress", progress},
-                       {"nodes", QJsonArray::fromStringList(nodes)},        {"submittedMs", submittedMs},
-                       {"finishedMs", finishedMs}, {"error", error},        {"output", output}};
+    return QJsonObject{{"queue", queuePeer}, {"queueName", queueName}, {"id", id}, {"title", title}, {"submitter", submitter}, {"submitterFingerprint", submitterFingerprint}, {"renderer", renderer}, {"status", status}, {"done", done}, {"total", total}, {"frames", frames}, {"progress", progress}, {"nodes", QJsonArray::fromStringList(nodes)}, {"submittedMs", submittedMs}, {"finishedMs", finishedMs}, {"error", error}, {"output", output}};
 }
 
 QueuedJobInfo QueuedJobInfo::fromJson(const QString& key, const QJsonObject& json) {
@@ -795,9 +788,7 @@ void RenderQueueServer::onJobEnded(const QString& id) {
     QJsonArray files;
     for (const std::string& file : job.files) files.append(qs(file));
     sendTo(e->submitter.fingerprint, QStringLiteral("ended"),
-           QJsonObject{{"id", id}, {"job", e->artistJob}, {"title", qs(job.title)}, {"queue", m_options.name},
-                       {"status", jobStatusName(job.status)}, {"error", qs(job.error)}, {"files", files},
-                       {"root", !m_options.outputRoot.isEmpty()}});
+           QJsonObject{{"id", id}, {"job", e->artistJob}, {"title", qs(job.title)}, {"queue", m_options.name}, {"status", jobStatusName(job.status)}, {"error", qs(job.error)}, {"files", files}, {"root", !m_options.outputRoot.isEmpty()}});
     publish();
     deliverFrames(*e);
     Q_EMIT jobChanged(id);
@@ -855,8 +846,7 @@ void RenderQueueServer::deliverFrames(Entry& e) {
         found->sending = transfer;
         QStringList files = QDir(frames).entryList(QDir::Files);
         link(room)->jobs->send(QStringLiteral("frames"),
-                               QJsonObject{{"id", id}, {"job", found->artistJob}, {"hash", manifest->hash()},
-                                           {"folder", found->artistFolder}, {"files", QJsonArray::fromStringList(files)}},
+                               QJsonObject{{"id", id}, {"job", found->artistJob}, {"hash", manifest->hash()}, {"folder", found->artistFolder}, {"files", QJsonArray::fromStringList(files)}},
                                {}, to);
     });
 }
@@ -1075,10 +1065,9 @@ bool RenderQueueClient::submit(const RenderJobPtr& job, const QString& queueName
     const std::optional<RenderQueueInfo> queue = this->queue(queueName);
     RoomLink* l = queue ? link(queue->room) : nullptr;
     if (!queue || !l || !l->room) return fail(queueName.isEmpty() ? QStringLiteral("there's no render queue in your rooms")
-                                                        : QStringLiteral("the queue %1 isn't in your rooms").arg(queueName));
+                                                                  : QStringLiteral("the queue %1 isn't in your rooms").arg(queueName));
     // The scene: the job's snapshot, packaged.
-    const QString bundle = QDir(m_options.folder).filePath(QStringLiteral("bundles/") + qs(job->id) + QLatin1Char('-') +
-                                                           QUuid::createUuid().toString(QUuid::Id128).left(8));
+    const QString bundle = QDir(m_options.folder).filePath(QStringLiteral("bundles/") + qs(job->id) + QLatin1Char('-') + QUuid::createUuid().toString(QUuid::Id128).left(8));
     QString why;
     if (!writeSceneBundle(job->tasks.front().task.stage, bundle, &why)) {
         QDir(bundle).removeRecursively();

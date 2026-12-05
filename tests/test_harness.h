@@ -42,19 +42,19 @@ struct Registrar {
 #define USDCC_TEST_CONCAT2(a, b) a##b
 #define USDCC_TEST_CONCAT(a, b) USDCC_TEST_CONCAT2(a, b)
 
-#define USDCC_TEST(name)                                                                              \
-    static void usdcc_test_##name();                                                                  \
+#define USDCC_TEST(name)                                                                                       \
+    static void usdcc_test_##name();                                                                           \
     static const ::usdcc::test::Registrar USDCC_TEST_CONCAT(usdcc_registrar_, name)(#name, usdcc_test_##name); \
     static void usdcc_test_##name()
 
-#define CHECK(cond, ...)                                                                   \
-    do {                                                                                   \
-        if (cond) {                                                                        \
-            ++::usdcc::test::passes();                                                     \
-        } else {                                                                           \
-            ++::usdcc::test::failures();                                                   \
-            std::printf("  FAIL %s:%d  %s  -- ", __FILE__, __LINE__, #cond);               \
-            std::printf(__VA_ARGS__);                                                      \
-            std::printf("\n");                                                             \
-        }                                                                                  \
+#define CHECK(cond, ...)                                                     \
+    do {                                                                     \
+        if (cond) {                                                          \
+            ++::usdcc::test::passes();                                       \
+        } else {                                                             \
+            ++::usdcc::test::failures();                                     \
+            std::printf("  FAIL %s:%d  %s  -- ", __FILE__, __LINE__, #cond); \
+            std::printf(__VA_ARGS__);                                        \
+            std::printf("\n");                                               \
+        }                                                                    \
     } while (0)

@@ -90,7 +90,7 @@ USDCC_TEST(native_capture_lines) {
 
     CHECK(active, "capture is active");
     const std::vector<std::string> out = collect.sink->messages("stdout");
-    const std::vector<std::string> expected = {"plain printf",       "via std::cout",
+    const std::vector<std::string> expected = {"plain printf", "via std::cout",
                                                "raw descriptor write", "from a worker thread",
                                                "one line written in two calls", "tail without a newline"};
     CHECK(out == expected, "stdout lines in order: %s", joined(out).c_str());

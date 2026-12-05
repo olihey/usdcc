@@ -68,7 +68,8 @@ double taskAspect(const RenderTask& task) {
 }
 
 const char* modeToken(Mode mode) {
-    return mode == Mode::PathTracing ? "PathTracing" : mode == Mode::Minimal ? "MinimalRendering" : "RealTimePathTracing";
+    return mode == Mode::PathTracing ? "PathTracing" : mode == Mode::Minimal ? "MinimalRendering"
+                                                                             : "RealTimePathTracing";
 }
 
 // One task: an engine of its own, polled until its budget is reached.

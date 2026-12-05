@@ -70,7 +70,7 @@ void StageOpener::open(const QString& path, const Options& options) {
     m_elapsed.start();
 
     m_dialog = new QProgressDialog(tr("Opening %1...").arg(QFileInfo(path).fileName()), QString(), 0, 0,
-                                    m_dialogParent);
+                                   m_dialogParent);
     m_dialog->setWindowTitle(tr("Open USD Stage"));
     m_dialog->setWindowModality(Qt::WindowModal);
     m_dialog->setCancelButton(nullptr);

@@ -278,20 +278,19 @@ USDCC_TEST(viewport_lights_gizmos) {
     // The sun's rays part by its angle; the middle one runs straight down its -z.
     CHECK(sun && std::any_of(sun->geometry.lines.begin(), sun->geometry.lines.end(), [](const auto& l) {
               return GfIsClose(l.a, GfVec3d(0), 1e-9) && std::abs(l.b[0]) < 1e-9 && std::abs(l.b[1]) < 1e-9 && l.b[2] < 0;
-          }) && std::any_of(sun->geometry.lines.begin(), sun->geometry.lines.end(), [](const auto& l) {
-              const GfVec3d d = (l.b - l.a).GetNormalized();
-              return d[2] < 0 && GfIsClose(std::acos(-d[2]) * 180.0 / M_PI, 5.0, 1e-6);
-          }),
+          }) &&
+              std::any_of(sun->geometry.lines.begin(), sun->geometry.lines.end(), [](const auto& l) {
+                  const GfVec3d d = (l.b - l.a).GetNormalized();
+                  return d[2] < 0 && GfIsClose(std::acos(-d[2]) * 180.0 / M_PI, 5.0, 1e-6);
+              }),
           "a distant light: a ray along -z, and rays 5 degrees off it");
     const LightGizmo* dome = find(gizmos, "/Dome");
     const LightGizmo* sceneDome = find(gizmos, "/SceneDome");
     const double size = view.symbolPixels * view.worldPerPixel(GfVec3d(0));
     CHECK(dome && hasEnd(*dome, GfVec3d(0, size, 0)) && sceneDome && hasEnd(*sceneDome, GfVec3d(0, 0, size)),
           "a dome light: a tick out along its pole");
-    CHECK(dome && std::all_of(dome->geometry.lines.begin(), dome->geometry.lines.end(),
-                              [](const auto& l) { return l.a[1] > -1e-9 && l.b[1] > -1e-9; }) &&
-              sceneDome && std::all_of(sceneDome->geometry.lines.begin(), sceneDome->geometry.lines.end(),
-                                       [](const auto& l) { return l.a[2] > -1e-9 && l.b[2] > -1e-9; }),
+    CHECK(dome && std::all_of(dome->geometry.lines.begin(), dome->geometry.lines.end(), [](const auto& l) { return l.a[1] > -1e-9 && l.b[1] > -1e-9; }) &&
+              sceneDome && std::all_of(sceneDome->geometry.lines.begin(), sceneDome->geometry.lines.end(), [](const auto& l) { return l.a[2] > -1e-9 && l.b[2] > -1e-9; }),
           "half a dome: nothing below its rim");
 
     // A spot's cone: 30 degrees off -z.

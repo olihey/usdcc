@@ -874,7 +874,8 @@ USDCC_TEST(broadcast_video) {
                   if (frames[i].body.value("key").toBool()) return true;
               }
               return false;
-          }, 5000),
+          },
+                    5000),
           "no key frame after asking for one");
 
     // Back to JPEG.

@@ -31,7 +31,12 @@ namespace usdcc::ui {
 class USDCC_UI_API ToastManager : public QObject {
     Q_OBJECT
 public:
-    enum class Corner { BottomRight, BottomLeft, TopRight, TopLeft };
+    enum class Corner {
+        BottomRight,
+        BottomLeft,
+        TopRight,
+        TopLeft
+    };
 
     // The settings, in Settings::instance() (the constructor defines them).
     static constexpr auto positionKey = "Notifications/position";

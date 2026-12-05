@@ -526,8 +526,9 @@ USDCC_TEST(layer_actions_save_stage_as) {
         if (anim.open(QIODevice::WriteOnly)) anim.write("#usda 1.0\n");
         QFile shot(dir.filePath(QStringLiteral("shot.usda")));
         if (shot.open(QIODevice::WriteOnly)) {
-            shot.write("#usda 1.0\n(\n    subLayers = [@./anim.usda@, @/abs/elsewhere.usda@]\n)\n"
-                       "def \"Chair\" (references = @./anim.usda@) {}\n");
+            shot.write(
+                "#usda 1.0\n(\n    subLayers = [@./anim.usda@, @/abs/elsewhere.usda@]\n)\n"
+                "def \"Chair\" (references = @./anim.usda@) {}\n");
         }
     }
     StageManager stages;
@@ -934,8 +935,9 @@ USDCC_TEST(layer_editor_properties_dialog) {
     {
         QFile anim(dir.filePath(QStringLiteral("anim.usda")));
         if (anim.open(QIODevice::WriteOnly)) {
-            anim.write("#usda 1.0\n(\n    \"old\"\n    framesPerSecond = 30\n)\n"
-                       "def \"Walk\"\n{\n    def \"Leg\"\n    {\n    }\n}\n");
+            anim.write(
+                "#usda 1.0\n(\n    \"old\"\n    framesPerSecond = 30\n)\n"
+                "def \"Walk\"\n{\n    def \"Leg\"\n    {\n    }\n}\n");
         }
         QFile shot(dir.filePath(QStringLiteral("shot.usda")));
         if (shot.open(QIODevice::WriteOnly)) shot.write("#usda 1.0\n(\n    subLayers = [@./anim.usda@]\n)\n");

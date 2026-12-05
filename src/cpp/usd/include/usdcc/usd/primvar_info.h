@@ -40,7 +40,11 @@ struct PrimvarElementCounts {
 PrimvarElementCounts primvarElementCounts(const PXR_NS::UsdPrim& prim, PXR_NS::UsdTimeCode time);
 
 struct PrimvarProblem {
-    enum class Severity { Error, Warning, Info };
+    enum class Severity {
+        Error,
+        Warning,
+        Info
+    };
     Severity severity = Severity::Error;
     std::string code;                   // "ElementCount", "IndexRange", ...: stable, for code
     std::string message;                // a sentence

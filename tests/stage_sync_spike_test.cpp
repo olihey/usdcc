@@ -52,7 +52,18 @@ namespace {
 // ---------------------------------------------------------------------------
 // The ops: one per call the layer makes to its state delegate.
 
-enum class OpKind { SetField, SetDictValue, SetTimeSample, CreateSpec, DeleteSpec, MoveSpec, PushToken, PushPath, PopToken, PopPath };
+enum class OpKind {
+    SetField,
+    SetDictValue,
+    SetTimeSample,
+    CreateSpec,
+    DeleteSpec,
+    MoveSpec,
+    PushToken,
+    PushPath,
+    PopToken,
+    PopPath
+};
 
 struct Op {
     OpKind kind = OpKind::SetField;
@@ -87,16 +98,16 @@ public:
 
     void apply(const Op& op) {
         switch (op.kind) {
-        case OpKind::SetField: SetField(op.path, op.field, op.value); break;
-        case OpKind::SetDictValue: SetFieldDictValueByKey(op.path, op.field, op.token, op.value); break;
-        case OpKind::SetTimeSample: SetTimeSample(op.path, op.time, op.value); break;
-        case OpKind::CreateSpec: CreateSpec(op.path, op.specType, op.inert); break;
-        case OpKind::DeleteSpec: DeleteSpec(op.path, op.inert); break;
-        case OpKind::MoveSpec: MoveSpec(op.path, op.otherPath); break;
-        case OpKind::PushToken: PushChild(op.path, op.field, op.token); break;
-        case OpKind::PushPath: PushChild(op.path, op.field, op.otherPath); break;
-        case OpKind::PopToken: PopChild(op.path, op.field, op.token); break;
-        case OpKind::PopPath: PopChild(op.path, op.field, op.otherPath); break;
+            case OpKind::SetField: SetField(op.path, op.field, op.value); break;
+            case OpKind::SetDictValue: SetFieldDictValueByKey(op.path, op.field, op.token, op.value); break;
+            case OpKind::SetTimeSample: SetTimeSample(op.path, op.time, op.value); break;
+            case OpKind::CreateSpec: CreateSpec(op.path, op.specType, op.inert); break;
+            case OpKind::DeleteSpec: DeleteSpec(op.path, op.inert); break;
+            case OpKind::MoveSpec: MoveSpec(op.path, op.otherPath); break;
+            case OpKind::PushToken: PushChild(op.path, op.field, op.token); break;
+            case OpKind::PushPath: PushChild(op.path, op.field, op.otherPath); break;
+            case OpKind::PopToken: PopChild(op.path, op.field, op.token); break;
+            case OpKind::PopPath: PopChild(op.path, op.field, op.otherPath); break;
         }
     }
 
@@ -280,7 +291,10 @@ std::string firstDifference(const SdfLayerHandle& a, const SdfLayerHandle& b) {
 // Tokens, token lists and path lists (typeName, the children fields) go in the
 // header: in a scratch layer a children field would describe children it hasn't got.
 
-enum class Format { Usda, Usdc };
+enum class Format {
+    Usda,
+    Usdc
+};
 
 struct EncodedBatch {
     std::string header;
@@ -307,17 +321,17 @@ bool mirrorSpec(const SdfLayerHandle& scratch, const Op& op) {
     const SdfPath& path = op.path;
     if (scratch->HasSpec(path)) return true;
     switch (op.specType) {
-    case SdfSpecTypePrim:
-    case SdfSpecTypeVariant: return SdfJustCreatePrimInLayer(scratch, path);
-    case SdfSpecTypeAttribute: {
-        const SdfValueTypeName typeName = SdfSchema::GetInstance().FindType(op.typeName);
-        return typeName && SdfJustCreatePrimAttributeInLayer(scratch, path, typeName);
-    }
-    case SdfSpecTypeRelationship: {
-        const SdfPrimSpecHandle prim = SdfCreatePrimInLayer(scratch, path.GetParentPath());
-        return prim && SdfRelationshipSpec::New(prim, path.GetName());
-    }
-    default: return false;
+        case SdfSpecTypePrim:
+        case SdfSpecTypeVariant: return SdfJustCreatePrimInLayer(scratch, path);
+        case SdfSpecTypeAttribute: {
+            const SdfValueTypeName typeName = SdfSchema::GetInstance().FindType(op.typeName);
+            return typeName && SdfJustCreatePrimAttributeInLayer(scratch, path, typeName);
+        }
+        case SdfSpecTypeRelationship: {
+            const SdfPrimSpecHandle prim = SdfCreatePrimInLayer(scratch, path.GetParentPath());
+            return prim && SdfRelationshipSpec::New(prim, path.GetName());
+        }
+        default: return false;
     }
 }
 
@@ -368,9 +382,12 @@ EncodedBatch encode(const std::vector<Op>& ops, Format format, std::vector<std::
                 const SdfLayerHandle layer = scratch[slot];
                 bool stored = mirrorSpec(layer, op);
                 if (stored) {
-                    if (op.kind == OpKind::SetField) layer->SetField(op.path, op.field, op.value);
-                    else if (op.kind == OpKind::SetDictValue) layer->SetFieldDictValueByKey(op.path, op.field, op.token, op.value);
-                    else layer->SetTimeSample(op.path, op.time, op.value);
+                    if (op.kind == OpKind::SetField)
+                        layer->SetField(op.path, op.field, op.value);
+                    else if (op.kind == OpKind::SetDictValue)
+                        layer->SetFieldDictValueByKey(op.path, op.field, op.token, op.value);
+                    else
+                        layer->SetTimeSample(op.path, op.time, op.value);
                 }
                 if (stored) {
                     ref = "s" + std::to_string(slot);
@@ -455,27 +472,32 @@ std::vector<Op> decode(const EncodedBatch& batch, Format format) {
         const std::string& ref = f[8];
         const std::string rest = ref.substr(1);
         switch (ref[0]) {
-        case 'k': op.value = VtValue(TfToken(rest)); break;
-        case 't': {
-            TfTokenVector tokens;
-            if (!rest.empty()) for (const std::string& t : split(rest, ',')) tokens.emplace_back(t);
-            op.value = VtValue(tokens);
-            break;
-        }
-        case 'p': {
-            SdfPathVector paths;
-            if (!rest.empty()) for (const std::string& p : split(rest, ',')) paths.emplace_back(p);
-            op.value = VtValue(paths);
-            break;
-        }
-        case 's': {
-            const SdfLayerHandle layer = scratch[std::stoul(rest)];
-            if (op.kind == OpKind::SetField) op.value = layer->GetField(op.path, op.field);
-            else if (op.kind == OpKind::SetDictValue) op.value = layer->GetFieldDictValueByKey(op.path, op.field, op.token);
-            else layer->QueryTimeSample(op.path, op.time, &op.value);
-            break;
-        }
-        default: break;  // '-', 'e', 'x': no value
+            case 'k': op.value = VtValue(TfToken(rest)); break;
+            case 't': {
+                TfTokenVector tokens;
+                if (!rest.empty())
+                    for (const std::string& t : split(rest, ',')) tokens.emplace_back(t);
+                op.value = VtValue(tokens);
+                break;
+            }
+            case 'p': {
+                SdfPathVector paths;
+                if (!rest.empty())
+                    for (const std::string& p : split(rest, ',')) paths.emplace_back(p);
+                op.value = VtValue(paths);
+                break;
+            }
+            case 's': {
+                const SdfLayerHandle layer = scratch[std::stoul(rest)];
+                if (op.kind == OpKind::SetField)
+                    op.value = layer->GetField(op.path, op.field);
+                else if (op.kind == OpKind::SetDictValue)
+                    op.value = layer->GetFieldDictValueByKey(op.path, op.field, op.token);
+                else
+                    layer->QueryTimeSample(op.path, op.time, &op.value);
+                break;
+            }
+            default: break;  // '-', 'e', 'x': no value
         }
         ops.push_back(std::move(op));
     }
@@ -496,8 +518,7 @@ void editNewScene(const UsdStageRefPtr& stage) {
     UsdModelAPI(world.GetPrim()).SetKind(KindTokens->component);
 
     UsdGeomMesh mesh = UsdGeomMesh::Define(stage, SdfPath("/World/Cube"));
-    mesh.CreatePointsAttr(VtValue(VtVec3fArray{{-1, -1, -1}, {1, -1, -1}, {-1, 1, -1}, {1, 1, -1},
-                                               {-1, -1, 1}, {1, -1, 1}, {-1, 1, 1}, {1, 1, 1}}));
+    mesh.CreatePointsAttr(VtValue(VtVec3fArray{{-1, -1, -1}, {1, -1, -1}, {-1, 1, -1}, {1, 1, -1}, {-1, -1, 1}, {1, -1, 1}, {-1, 1, 1}, {1, 1, 1}}));
     mesh.CreateFaceVertexCountsAttr(VtValue(VtIntArray{4, 4, 4, 4, 4, 4}));
     mesh.CreateFaceVertexIndicesAttr(VtValue(VtIntArray{0, 1, 3, 2, 4, 6, 7, 5, 0, 4, 5, 1,
                                                         2, 3, 7, 6, 0, 2, 6, 4, 1, 5, 7, 3}));

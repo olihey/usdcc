@@ -12,7 +12,12 @@
 
 namespace usdcc::core {
 
-enum class MouseButton { None, Left, Middle, Right };
+enum class MouseButton {
+    None,
+    Left,
+    Middle,
+    Right
+};
 
 struct MouseBinding {
     MouseButton button = MouseButton::None;  // None: bound to nothing

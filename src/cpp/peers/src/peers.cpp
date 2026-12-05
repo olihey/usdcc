@@ -200,7 +200,7 @@ QList<FoundRoom> Peers::foundRooms(std::optional<RoomType> type) const {
     // A room this instance is in: by its host and port, as announced.
     QSet<QString> mine;
     for (Room* room : rooms()) {
-        const QString hostId = room->isHost() ? room->me().id
+        const QString hostId = room->isHost()               ? room->me().id
                                : room->hostPeer().isValid() ? room->hostPeer().id
                                                             : QString();
         const QString port = room->isHost() ? QString::number(room->port()) : room->address().section(u':', -1);

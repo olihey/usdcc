@@ -103,10 +103,12 @@ USDCC_TEST(python_exit_criterion) {
     // A script opens a stage and edits a prim.
     const bool ok = app.runner.run(
         "import usdcc.usd\n"
-        "stage = usdcc.usd.open_stage(r'" + file.python() + "')\n"
-        "cube = stage.DefinePrim('/World/Cube', 'Cube')\n"
-        "cube.GetAttribute('size').Set(2.0)\n"
-        "usdcc.usd.select([cube], stage)\n",
+        "stage = usdcc.usd.open_stage(r'" +
+            file.python() +
+            "')\n"
+            "cube = stage.DefinePrim('/World/Cube', 'Cube')\n"
+            "cube.GetAttribute('size').Set(2.0)\n"
+            "usdcc.usd.select([cube], stage)\n",
         "exit_criterion.py");
     CHECK(ok, "the script ran");
 
@@ -126,9 +128,7 @@ USDCC_TEST(python_exit_criterion) {
         return value;
     };
     app.undo.apply(stage, QStringLiteral("Set Size"), [&] {
-        return stage->usdStage()->GetPrimAtPath(PXR_NS::SdfPath("/World/Cube"))
-            .GetAttribute(PXR_NS::TfToken("size"))
-            .Set(3.0);
+        return stage->usdStage()->GetPrimAtPath(PXR_NS::SdfPath("/World/Cube")).GetAttribute(PXR_NS::TfToken("size")).Set(3.0);
     });
     CHECK(undoCount(stage) == 2 && size() == 3.0, "the UI edit is the next step");
 
@@ -158,10 +158,14 @@ USDCC_TEST(python_run_spans_stages) {
 
     const bool ok = app.runner.run(
         "import usdcc.usd\n"
-        "a = " + openStageIn(fileA) + "\n"                        // already open
-        "b = usdcc.usd.open_stage(r'" + fileB.python() + "')\n"   // opened during the run
-        "a.DefinePrim('/World/A')\n"
-        "b.DefinePrim('/World/B')\n",
+        "a = " +
+            openStageIn(fileA) +
+            "\n"                        // already open
+            "b = usdcc.usd.open_stage(r'" +
+            fileB.python() +
+            "')\n"   // opened during the run
+            "a.DefinePrim('/World/A')\n"
+            "b.DefinePrim('/World/B')\n",
         "two_stages.py");
     const StageRefPtr b = findStage(fileB.path);
     CHECK(ok && b, "the script ran and opened B");
@@ -186,9 +190,11 @@ USDCC_TEST(python_failed_run_is_one_step) {
 
     const bool ok = app.runner.run(
         "import usdcc.usd\n"
-        "stage = " + openStageIn(file) + "\n"
-        "stage.DefinePrim('/World/Partial')\n"
-        "raise ValueError('stop here')\n",
+        "stage = " +
+            openStageIn(file) +
+            "\n"
+            "stage.DefinePrim('/World/Partial')\n"
+            "raise ValueError('stop here')\n",
         "failing.py");
     CHECK(!ok, "the run reports the exception");
     CHECK(hasPrim(stage, "/World/Partial"), "the changes before it stay");
@@ -416,8 +422,7 @@ USDCC_TEST(python_settings) {
     auto& app = pythonTestApp();
     auto& settings = usdcc::core::Settings::instance();
     settings.setBackend(nullptr);
-    settings.define({.key = "Appearance/testAccent", .category = "Appearance", .label = "Accent",
-                     .type = usdcc::core::SettingType::Color, .defaultValue = std::string("#3d8bfd")});
+    settings.define({.key = "Appearance/testAccent", .category = "Appearance", .label = "Accent", .type = usdcc::core::SettingType::Color, .defaultValue = std::string("#3d8bfd")});
     std::vector<std::string> changes;
     auto connection = settings.changed.connect([&changes](const std::string& key) { changes.push_back(key); });
 

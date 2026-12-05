@@ -82,11 +82,20 @@ enum class ShadingMode {
 };
 
 // How finely subdivision surfaces are refined (params.complexity 1.0-1.3).
-enum class Complexity { Low, Medium, High, VeryHigh };
+enum class Complexity {
+    Low,
+    Medium,
+    High,
+    VeryHigh
+};
 
 // Which of the stage's lights or cameras are drawn as gizmos (docs/VIEWPORT_LIGHTS.md §5):
 // none, only those that are selected (or under a selected prim), or all of them.
-enum class GizmoDisplay { Off, Selected, On };
+enum class GizmoDisplay {
+    Off,
+    Selected,
+    On
+};
 
 // Renders a USD stage via Hydra directly into a native QWindow surface, with
 // its own QOpenGLContext calling swapBuffers() itself — rather than
@@ -749,7 +758,11 @@ private:
     bool m_previewMode = false;
     bool m_previewUsesStageUpAxis = false;
     bool m_paused = false;
-    enum class RendererHalt { None, Paused, Stopped };
+    enum class RendererHalt {
+        None,
+        Paused,
+        Stopped
+    };
     RendererHalt m_rendererHalt = RendererHalt::None;  // what updateRendererActivity() did
     PXR_NS::TfToken m_colorCheckedRenderer;  // the renderer checkColorBuffer() looked at
     bool m_displayReferredColor = false;      // its color AOV is 8-bit: no view transform

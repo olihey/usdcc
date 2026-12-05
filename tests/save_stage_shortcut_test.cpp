@@ -61,9 +61,7 @@ struct ScopedToasts {
             if (!record.toast) return;
             std::lock_guard lock(mutex);
             const usdcc::core::ToastKind kind = record.toast->kind.value_or(usdcc::core::ToastKind::Info);
-            toasts << QStringLiteral("%1|%2|%3").arg(QString::fromStdString(std::string(usdcc::core::toastKindName(kind))),
-                                                    QString::fromStdString(record.toast->title),
-                                                    QString::fromStdString(record.message));
+            toasts << QStringLiteral("%1|%2|%3").arg(QString::fromStdString(std::string(usdcc::core::toastKindName(kind))), QString::fromStdString(record.toast->title), QString::fromStdString(record.message));
         }
     };
     std::shared_ptr<Sink> sink = std::make_shared<Sink>();

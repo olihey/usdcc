@@ -96,8 +96,9 @@ void clearCache() {
     QWidget* parent = QApplication::activeWindow();
     usdcc::assets::DiskCache& cache = usdcc::assets::DiskCache::shared();
     const QString question =
-        QObject::tr("Remove every downloaded copy (%1) from %2?\n\nStages already open keep what they loaded; "
-                    "files are downloaded again when they are next needed.")
+        QObject::tr(
+            "Remove every downloaded copy (%1) from %2?\n\nStages already open keep what they loaded; "
+            "files are downloaded again when they are next needed.")
             .arg(usdcc::core::byteSizeText(qint64(cache.size())), QDir::toNativeSeparators(QString::fromStdString(
                                                                       usdcc::assets::toUtf8(cache.root()))));
     if (QMessageBox::question(parent, QObject::tr("Clear Cache"), question, QMessageBox::Yes | QMessageBox::Cancel,

@@ -89,8 +89,7 @@ ValidationRun::ValidationRun(UsdStageRefPtr stage, RunSettings settings, std::ve
         if (auto check = Check::make(checkSettings, &error)) {
             m_checks.push_back(std::move(check));
         } else {
-            m_findings.push_back({checkSettings.ruleName(), "RuleFailed", Severity::Error,
-                                  "The check \"" + checkSettings.displayName() + "\" can't run: " + error, {}});
+            m_findings.push_back({checkSettings.ruleName(), "RuleFailed", Severity::Error, "The check \"" + checkSettings.displayName() + "\" can't run: " + error, {}});
         }
     }
     if (validators.empty() && m_mainThread.empty() && m_checks.empty()) return;
@@ -227,13 +226,13 @@ std::vector<const UsdValidationValidator*> ValidationRun::mainThreadRulesFor(con
         // As UsdValidationContext decides it.
         const TfTokenVector& schemas = validator->GetMetadata().schemaTypes;
         const bool fits = schemas.empty() || std::any_of(schemas.begin(), schemas.end(), [&prim](const TfToken& schema) {
-            const TfType type = TfType::FindByName(schema.GetString());
-            if (!type) return false;
-            const TfToken name = UsdSchemaRegistry::GetSchemaTypeName(type);
-            if (prim.IsA(name)) return true;
-            const TfTokenVector applied = prim.GetAppliedSchemas();
-            return std::find(applied.begin(), applied.end(), name) != applied.end();
-        });
+                              const TfType type = TfType::FindByName(schema.GetString());
+                              if (!type) return false;
+                              const TfToken name = UsdSchemaRegistry::GetSchemaTypeName(type);
+                              if (prim.IsA(name)) return true;
+                              const TfTokenVector applied = prim.GetAppliedSchemas();
+                              return std::find(applied.begin(), applied.end(), name) != applied.end();
+                          });
         if (fits) result.push_back(validator);
     }
     return result;

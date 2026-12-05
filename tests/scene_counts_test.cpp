@@ -198,7 +198,12 @@ USDCC_TEST(orbit_angles_looking_from) {
         GfVec3d direction;
         double yaw, pitch;
     } cases[] = {
-        {{1, 0, 0}, 90, 0}, {{-1, 0, 0}, -90, 0}, {{0, 0, 1}, 0, 0}, {{0, 0, -1}, 180, 0}, {{0, 1, 0}, 33, 90}, {{0, -2, 0}, 33, -90},
+        {{1, 0, 0}, 90, 0},
+        {{-1, 0, 0}, -90, 0},
+        {{0, 0, 1}, 0, 0},
+        {{0, 0, -1}, 180, 0},
+        {{0, 1, 0}, 33, 90},
+        {{0, -2, 0}, 33, -90},
     };
     for (const auto& c : cases) {
         const OrbitAngles angles = orbitAnglesLookingFrom(c.direction, 33.0);

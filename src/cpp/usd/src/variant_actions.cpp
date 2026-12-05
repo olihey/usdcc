@@ -96,8 +96,12 @@ void readPrim(const SdfLayerHandle& layer, const SdfPrimSpecHandle& spec, std::v
     // Metadata and arcs: every field that says something, minus the structure, which
     // the rows themselves show.
     static const std::vector<TfToken> kStructure = {
-        SdfChildrenKeys->PrimChildren,       SdfChildrenKeys->PropertyChildren, SdfChildrenKeys->VariantSetChildren,
-        SdfChildrenKeys->VariantChildren,    SdfFieldKeys->Specifier,           SdfFieldKeys->TypeName,
+        SdfChildrenKeys->PrimChildren,
+        SdfChildrenKeys->PropertyChildren,
+        SdfChildrenKeys->VariantSetChildren,
+        SdfChildrenKeys->VariantChildren,
+        SdfFieldKeys->Specifier,
+        SdfFieldKeys->TypeName,
         SdfFieldKeys->VariantSetNames,
     };
     const SdfPath path = spec->GetPath();
@@ -145,7 +149,8 @@ void readPrim(const SdfLayerHandle& layer, const SdfPrimSpecHandle& spec, std::v
         opinion.kind = Opinion::Kind::Prim;
         opinion.label = child->GetName();
         const SdfSpecifier specifier = child->GetSpecifier();
-        opinion.value = (specifier == SdfSpecifierDef ? "def" : specifier == SdfSpecifierClass ? "class" : "over");
+        opinion.value = (specifier == SdfSpecifierDef ? "def" : specifier == SdfSpecifierClass ? "class"
+                                                                                               : "over");
         if (!child->GetTypeName().IsEmpty()) opinion.value += " " + child->GetTypeName().GetString();
         opinion.specPath = child->GetPath();
         readPrim(layer, child, opinion.children);

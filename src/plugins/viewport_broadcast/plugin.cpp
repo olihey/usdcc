@@ -401,13 +401,9 @@ USDCC_PLUGIN_EXPORT void usdcc_plugin_activate(usdcc::plugin::Host& host) {
     // apply to this viewport is greyed out. Start on another viewport ends this one's.
     const auto live = [](ViewportViewPanel* panel) { return isBroadcasting(panel); };
     const auto notLive = [](ViewportViewPanel* panel) { return !isBroadcasting(panel); };
-    host.addViewportMenuAction(QStringLiteral("Broadcast/Start Broadcast"),
-                               [](ViewportViewPanel* panel) { startBroadcast(new ViewportSource(panel), panel); }, {}, {},
-                               notLive);
-    host.addViewportMenuAction(QStringLiteral("Broadcast/Stop Broadcast"),
-                               [](ViewportViewPanel*) { stopBroadcast(); }, {}, {}, live);
-    host.addViewportMenuAction(QStringLiteral("Broadcast/Copy Link"),
-                               [](ViewportViewPanel*) { copyLink(); }, {}, {}, live);
+    host.addViewportMenuAction(QStringLiteral("Broadcast/Start Broadcast"), [](ViewportViewPanel* panel) { startBroadcast(new ViewportSource(panel), panel); }, {}, {}, notLive);
+    host.addViewportMenuAction(QStringLiteral("Broadcast/Stop Broadcast"), [](ViewportViewPanel*) { stopBroadcast(); }, {}, {}, live);
+    host.addViewportMenuAction(QStringLiteral("Broadcast/Copy Link"), [](ViewportViewPanel*) { copyLink(); }, {}, {}, live);
 }
 
 USDCC_PLUGIN_EXPORT void usdcc_plugin_deactivate(usdcc::plugin::Host&) {

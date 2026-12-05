@@ -3,11 +3,9 @@
 // splines, a gizmo drag on an animated prim as one undo step, and reparenting.
 #include "test_harness.h"
 
-
 #include "usdcc/usd/anim_edit.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
-
 
 #include <pxr/base/ts/knot.h>
 #include <pxr/base/ts/spline.h>

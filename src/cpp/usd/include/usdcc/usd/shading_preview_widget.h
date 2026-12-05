@@ -49,7 +49,10 @@ class USDCC_USD_UI_API ShadingPreviewWidget : public QWidget {
     Q_OBJECT
 
 public:
-    enum class Subject { Material, SelectedNode };
+    enum class Subject {
+        Material,
+        SelectedNode
+    };
 
     explicit ShadingPreviewWidget(QWidget* parent = nullptr);
     ~ShadingPreviewWidget() override;

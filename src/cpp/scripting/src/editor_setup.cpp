@@ -144,8 +144,9 @@ bool setUpFolder(const QString& folder, const QStringList& paths, const QString&
     std::optional<QJsonObject> launch = readObject(launchFile);
     if (!settings || !launch) {
         if (error) {
-            *error = QCoreApplication::translate("EditorSetup", "%1 isn't plain JSON (it may have comments), so it's left as it is.\n\n"
-                                                                "The extension's \"usdcc: Set Up Workspace\" can change it.")
+            *error = QCoreApplication::translate("EditorSetup",
+                                                 "%1 isn't plain JSON (it may have comments), so it's left as it is.\n\n"
+                                                 "The extension's \"usdcc: Set Up Workspace\" can change it.")
                          .arg(QDir::toNativeSeparators(settings ? launchFile : settingsFile));
         }
         return false;

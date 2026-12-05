@@ -1079,22 +1079,22 @@ void Transfer::Impl::onReoffer() {
         return;
     }
     switch (state) {
-    case State::Offered:
-    case State::Sending:
+        case State::Offered:
+        case State::Sending:
         // A sender that heard nothing for a while asks again. Answered already (a
         // break this side noticed first), the pieces from there are on their way.
-        resyncAsked = false;
-        sendAccept(false);
-        break;
-    case State::Done:
-        post(QStringLiteral("done"));
-        break;
-    case State::Failed:
-        post(QStringLiteral("refuse"), {{QStringLiteral("reason"), error}});
-        break;
-    case State::Cancelled:
-        post(QStringLiteral("cancel"), {{QStringLiteral("reason"), error}});
-        break;
+            resyncAsked = false;
+            sendAccept(false);
+            break;
+        case State::Done:
+            post(QStringLiteral("done"));
+            break;
+        case State::Failed:
+            post(QStringLiteral("refuse"), {{QStringLiteral("reason"), error}});
+            break;
+        case State::Cancelled:
+            post(QStringLiteral("cancel"), {{QStringLiteral("reason"), error}});
+            break;
     }
 }
 
@@ -1180,8 +1180,7 @@ void Transfer::Impl::finalize() {
         end(State::Done, {});
         if (inbox) {
             Q_EMIT inbox->received(q);
-        }
-    });
+        } });
 }
 
 void Transfer::Impl::discardPart() {
@@ -1204,7 +1203,7 @@ Transfer::Transfer(QObject* parent) : QObject(parent), d(std::make_unique<Impl>(
 Transfer::~Transfer() {
     if (!d->ended() && d->room && d->room->state() == Room::State::Open) {
         d->post(QStringLiteral("cancel"), {{QStringLiteral("reason"), d->incoming ? QStringLiteral("The receiver stopped")
-                                                                                   : QStringLiteral("The sender stopped")}});
+                                                                                  : QStringLiteral("The sender stopped")}});
     }
     // Waits for the file work under way (hashing stops early); what it answers is dropped
     // with this object.

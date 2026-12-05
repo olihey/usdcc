@@ -93,7 +93,12 @@ constexpr qint64 kMaxTextFileBytes = 5 * 1024 * 1024;
 
 // Output colors, from the dark theme (resources/theme/app.qss) and the Log
 // panel's level colors.
-enum OutputColor { kTextColor, kMutedColor, kWarningColor, kErrorColor };
+enum OutputColor {
+    kTextColor,
+    kMutedColor,
+    kWarningColor,
+    kErrorColor
+};
 QColor outputColor(int color) {
     switch (color) {
         case kMutedColor: return usdcc::ui::theme::color(usdcc::ui::theme::Token::Ink, 102);
@@ -271,7 +276,7 @@ ScriptEditorSidePanel::ScriptEditorSidePanel(PythonRuntime& runtime, ScriptRunne
     connect(&usdcc::ui::UiScaleController::instance(), &usdcc::ui::UiScaleController::scaleChanged, this, [this]() { updateTabIcons(); });
 
     auto* runButton = new usdcc::ui::PanelIconButton(QStringLiteral(":/usdcc/theme/play.png"),
-                                                      tr("Run the script (Ctrl+Enter)"), toolbar);
+                                                     tr("Run the script (Ctrl+Enter)"), toolbar);
     m_runButton = runButton;
     auto* runSelectionButton = new usdcc::ui::PanelIconButton(
         QStringLiteral(":/usdcc/theme/play-selection.png"),
@@ -566,11 +571,12 @@ void ScriptEditorSidePanel::updateTab(const Script* changed) {
     const QString name = displayName(*changed);
     // • for unsaved changes, ◦ for a preview: a tab bar can't italicize one tab, and
     // the theme's colours win over setTabTextColor().
-    const QString mark = changed->editor->document()->isModified() ? QStringLiteral(" •") : changed->preview ? QStringLiteral(" ◦") : QString();
+    const QString mark = changed->editor->document()->isModified() ? QStringLiteral(" •") : changed->preview ? QStringLiteral(" ◦")
+                                                                                                             : QString();
     bar->setTabText(index, name + mark);
     bar->setTabToolTip(index, changed->file.isEmpty() ? tr("Not saved yet")
-                              : changed->preview       ? tr("%1\nA preview: the next click in the tree replaces it. Double-click to keep it.").arg(changed->file)
-                                                       : changed->file);
+                              : changed->preview      ? tr("%1\nA preview: the next click in the tree replaces it. Double-click to keep it.").arg(changed->file)
+                                                      : changed->file);
     if (bar == m_tabBar) bar->setTabIcon(index, tabIcon(changed));
     // A new name or file is part of the session.
     scheduleSave();
@@ -1131,7 +1137,8 @@ bool ScriptEditorSidePanel::runCode(const QString& code, const QString& name, in
     const bool ok = result.ok;
     const qint64 ms = result.ms;
     const int steps = result.undoSteps;
-    const QString undo = steps == 0 ? QString() : steps == 1 ? tr(", 1 undo step") : tr(", %1 undo steps").arg(steps);
+    const QString undo = steps == 0 ? QString() : steps == 1 ? tr(", 1 undo step")
+                                                             : tr(", %1 undo steps").arg(steps);
     appendOutput(ok ? tr("    done in %1 ms%2").arg(ms).arg(undo) : tr("    failed after %1 ms%2").arg(ms).arg(undo),
                  ok ? kMutedColor : kErrorColor);
     return ok;
@@ -1157,8 +1164,8 @@ void ScriptEditorSidePanel::capturing(const std::function<void()>& work) {
             appendOutput(record.details.empty() ? message : qs(record.details), color);
         } else {
             const OutputColor color = record.level >= LogLevel::Error     ? kErrorColor
-                                 : record.level >= LogLevel::Warning ? kWarningColor
-                                                                     : kTextColor;
+                                      : record.level >= LogLevel::Warning ? kWarningColor
+                                                                          : kTextColor;
             appendOutput(QStringLiteral("%1: %2").arg(qs(record.category), message), color);
         }
     }
@@ -1405,11 +1412,12 @@ void ScriptEditorSidePanel::populateScriptMenu(QMenu* menu, Script* target) {
     menu->addAction(tr("Close\tCtrl+W"), this, [this, target]() { closeScript(target); });
     QTabBar* bar = barOf(target);
     menu->addAction(tr("Close Others"), this, [this, target, bar]() {
-        for (int i = bar->count() - 1; i >= 0; --i) {
-            Script* each = dynamic_cast<Script*>(reinterpret_cast<TopTab*>(bar->tabData(i).value<quintptr>()));
-            if (each && each != target && !closeScript(each)) return;
-        }
-    })->setEnabled(bar->count() > 1);
+            for (int i = bar->count() - 1; i >= 0; --i) {
+                Script* each = dynamic_cast<Script*>(reinterpret_cast<TopTab*>(bar->tabData(i).value<quintptr>()));
+                if (each && each != target && !closeScript(each)) return;
+            }
+        })
+        ->setEnabled(bar->count() > 1);
     menu->setToolTipsVisible(true);
 }
 

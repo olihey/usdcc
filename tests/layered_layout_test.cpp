@@ -64,7 +64,8 @@ std::vector<GfVec2f> columnLayout(const ShadeGraph& graph, const std::vector<flo
             double total = 0.0;
             int neighbours = 0;
             for (const ShadeGraphConnection& connection : graph.connections) {
-                const std::size_t other = connection.fromNode == node ? connection.toNode : connection.toNode == node ? connection.fromNode : node;
+                const std::size_t other = connection.fromNode == node ? connection.toNode : connection.toNode == node ? connection.fromNode
+                                                                                                                      : node;
                 if (other == node || column[other] == thisColumn) continue;
                 total += rank[other];
                 ++neighbours;

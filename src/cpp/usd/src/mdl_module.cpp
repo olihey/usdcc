@@ -29,7 +29,13 @@ namespace {
 
 // ---- Tokens -----------------------------------------------------------------------------
 
-enum class Kind { Identifier, Number, String, Punct, End };
+enum class Kind {
+    Identifier,
+    Number,
+    String,
+    Punct,
+    End
+};
 
 struct Token {
     Kind kind = Kind::End;
@@ -58,7 +64,8 @@ std::vector<Token> tokenize(const std::string& s) {
             while (i < n && s[i] != '"') {
                 if (s[i] == '\\' && i + 1 < n) {
                     const char e = s[i + 1];
-                    text += e == 'n' ? '\n' : e == 't' ? '\t' : e;
+                    text += e == 'n' ? '\n' : e == 't' ? '\t'
+                                                       : e;
                     i += 2;
                 } else {
                     text += s[i++];

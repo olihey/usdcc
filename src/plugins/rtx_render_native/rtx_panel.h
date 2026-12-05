@@ -26,7 +26,7 @@ using EngineFactory = std::function<std::unique_ptr<Engine>(QString, QString, st
 using PresentationFactory = std::function<std::unique_ptr<Presentation>()>;
 std::unique_ptr<Presentation> createVulkanPresentation();
 usdcc::usd::RenderViewPanel* createRtxPanel(usdcc::plugin::Host&, usdcc::usd::StageRefPtr,
-    const QString&, QWidget*, EngineFactory, PresentationFactory);
+                                            const QString&, QWidget*, EngineFactory, PresentationFactory);
 // Settings > RTX > Lighting (docs/RTX_LIGHT_INTENSITY.md §4).
 inline constexpr const char* kMatchStormLightsKey = "RtxRender/matchStormLights";
 // The LUT the window applies a linear frame's view transform with: size³ texels.
@@ -49,4 +49,4 @@ std::optional<QString> runtimeProblem(const RuntimeRoots& roots);
 // has it, or library/mdl): what the Material Editor searches besides its own folders
 // (docs/MATERIAL_EDITOR.md §3.5, milestone B). Read from the user's install, not shipped.
 QStringList runtimeMdlFolders(const RuntimeRoots& roots);
-}
+}  // namespace usdcc::rtx

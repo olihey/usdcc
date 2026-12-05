@@ -63,7 +63,7 @@ void setUpRenderNetwork(AppContext& ctx) {
         return !peer.fingerprint.isEmpty() && trustedFingerprints().contains(peer.fingerprint, Qt::CaseInsensitive);
     };
     renderNetworkOptions.ask = [&window, trustedFingerprints](const usdcc::peers::Peer& from, const QString& what,
-                                                             std::function<void(bool)> answer) {
+                                                              std::function<void(bool)> answer) {
         if (!usdcc::core::Settings::instance().get<bool>("FinalRender/askUntrusted", true)) {
             answer(false);
             return;

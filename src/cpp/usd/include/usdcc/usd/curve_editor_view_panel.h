@@ -83,7 +83,13 @@ protected:
     bool event(QEvent* event) override;
 
 private:
-    enum class Drag { None, Move, Tangent, Box, Navigate };
+    enum class Drag {
+        None,
+        Move,
+        Tangent,
+        Box,
+        Navigate
+    };
     // A pan or zoom from the mouse (docs/NAVIGATION.md): sideways it's the time's, up
     // and down the values'.
     void navigate(const usdcc::ui::NavigationStep& step);
@@ -186,7 +192,11 @@ private:
     // A curve's keys, spline and values, from the stage.
     void readKeys(Curve& curve) const;
     // What a change means for the curves: nothing (it's outside them), their keys, or curves anew.
-    enum class Update { None, Keys, Curves };
+    enum class Update {
+        None,
+        Keys,
+        Curves
+    };
     Update updateFor(const StageChanges& changes) const;
 
     std::shared_ptr<UndoManager> m_undoManager;

@@ -77,11 +77,12 @@ struct Scene {
         const QString base = folder.isEmpty() ? temp.path() : folder;
         root = base + "/scene/root.usda";
         other = base + "/scene/other.usda";
-        write(root, "#usda 1.0\n(\n    subLayers = [@./sub.usda@]\n)\n"
-                    "def Xform \"World\" {\n"
-                    "    def Xform \"Props\" (payload = @./payload.usda@</Props>) {}\n"
-                    "    def Sphere \"Ball\" {}\n"
-                    "}\n");
+        write(root,
+              "#usda 1.0\n(\n    subLayers = [@./sub.usda@]\n)\n"
+              "def Xform \"World\" {\n"
+              "    def Xform \"Props\" (payload = @./payload.usda@</Props>) {}\n"
+              "    def Sphere \"Ball\" {}\n"
+              "}\n");
         write(base + "/scene/sub.usda", "#usda 1.0\nover \"World\" {\n    def Cube \"Box\" {}\n}\n");
         write(base + "/scene/payload.usda", "#usda 1.0\ndef Xform \"Props\" {\n    def Cube \"Chair\" {}\n}\n");
         write(other, "#usda 1.0\ndef Cone \"Cone\" {}\n");
@@ -120,7 +121,7 @@ struct App {
     }
 
     SessionController::Context context(usdcc::scripting::ScriptEditorSidePanel* scripts = nullptr,
-                                        usdcc::scripting::PluginManager* plugins = nullptr) {
+                                       usdcc::scripting::PluginManager* plugins = nullptr) {
         SessionController::Context context;
         context.stageManager = &stages;
         context.window = window.get();
@@ -158,7 +159,7 @@ USDCC_TEST(session_save_load_round_trip) {
     Scene scene;
     App app;
     usdcc::scripting::ScriptEditorSidePanel scripts(pythonTestApp().python, pythonTestApp().runner, nullptr,
-                                                   folder.filePath("scripts.ini"));
+                                                    folder.filePath("scripts.ini"));
     SessionController sessions(app.context(&scripts), folder.filePath("sessions"));
 
     const StageRefPtr root = app.stages.openStage(scene.root.toStdString());
@@ -342,8 +343,10 @@ USDCC_TEST(session_plugins_differ) {
     const QString root = folder.filePath("plugins");
     for (const char* id : {"sess_on", "sess_off"}) {
         write(root + "/" + id + "/usdcc-plugin.json",
-              QByteArray("{\"id\": \"") + id + "\", \"name\": \"" + id + "\", \"version\": \"1.0\", \"api\": 1, "
-                                                        "\"python\": {\"module\": \"" + id + "_module\"}}");
+              QByteArray("{\"id\": \"") + id + "\", \"name\": \"" + id +
+                  "\", \"version\": \"1.0\", \"api\": 1, "
+                  "\"python\": {\"module\": \"" +
+                  id + "_module\"}}");
         write(root + "/" + id + "/python/" + id + "_module/__init__.py", "");
     }
     usdcc::scripting::PluginManager::Options pluginOptions;
@@ -456,9 +459,10 @@ USDCC_TEST(session_python_api) {
                            "    assert 'Nope' in str(error), error\n"
                            "path = usdcc.app.export_session('From Python', r'" +
                                folder.filePath("out.json").toStdString() + "')\n"
-                           "usdcc.app.delete_session('From Python')\n"
-                           "assert usdcc.app.sessions() == []\n"
-                           "assert usdcc.app.import_session(r'" + folder.filePath("out.json").toStdString() +
+                                                                           "usdcc.app.delete_session('From Python')\n"
+                                                                           "assert usdcc.app.sessions() == []\n"
+                                                                           "assert usdcc.app.import_session(r'" +
+                               folder.filePath("out.json").toStdString() +
                                "') == 'From Python'\n",
                            "session_api2.py", usdcc::scripting::PythonRuntime::Namespace::Session),
           "loads, deletes, exports and imports from Python, and the load hook gets its data");

@@ -1194,9 +1194,12 @@ USDCC_TEST(workspace_collapsed_view_panels) {
     }
     QString why;
     CHECK(!workspace::fromJson(parse(R"({"format": "usdcc-workspace", "version": 1, "id": "v", "name": "V", "collapsed": [{"panel": "viewport"}],
-              "layout": {"tabs": [{"panel": "viewport"}]}})"), QString(), &why) && why.contains("viewport"),
+              "layout": {"tabs": [{"panel": "viewport"}]}})"),
+                               QString(), &why) &&
+              why.contains("viewport"),
           "a collapsed viewport is refused: %s", qPrintable(why));
     CHECK(!workspace::fromJson(parse(R"({"format": "usdcc-workspace", "version": 1, "id": "v", "name": "V", "collapsed": [{"panel": "outliner",
-              "area": "middle"}], "layout": {"tabs": [{"panel": "viewport"}]}})"), QString(), &why),
+              "area": "middle"}], "layout": {"tabs": [{"panel": "viewport"}]}})"),
+                               QString(), &why),
           "and so is an unknown edge");
 }

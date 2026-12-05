@@ -179,6 +179,7 @@ USDCC_TEST(select_by_name_dialog_matches) {
 
     QString error;
     CHECK(SelectByNameDialog::matching(stage->usdStage(), QStringLiteral("cube"), SelectByNameDialog::Mode::Contains, false, &error)
-                  .size() == 1 && error.isEmpty(),
+                      .size() == 1 &&
+              error.isEmpty(),
           "matching() without the dialog");
 }

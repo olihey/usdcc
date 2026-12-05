@@ -34,9 +34,9 @@
 #include <MaterialXCore/Generated.h>
 #define USDCC_MATERIALX_STR2(x) #x
 #define USDCC_MATERIALX_STR(x) USDCC_MATERIALX_STR2(x)
-#define USDCC_MATERIALX_VERSION                                                                    \
-    USDCC_MATERIALX_STR(MATERIALX_MAJOR_VERSION) "." USDCC_MATERIALX_STR(MATERIALX_MINOR_VERSION) "." \
-        USDCC_MATERIALX_STR(MATERIALX_BUILD_VERSION)
+#define USDCC_MATERIALX_VERSION                  \
+    USDCC_MATERIALX_STR(MATERIALX_MAJOR_VERSION) \
+    "." USDCC_MATERIALX_STR(MATERIALX_MINOR_VERSION) "." USDCC_MATERIALX_STR(MATERIALX_BUILD_VERSION)
 #endif
 
 namespace usdcc::app {
@@ -125,8 +125,9 @@ void buildHelpMenu(AppContext& ctx) {
 
     // Help > docs/USD_RUNTIME.md §1.
     QAction* usdRuntimeAction = helpMenu->addAction(QObject::tr("&USD Runtime..."));
-    usdRuntimeAction->setStatusTip(QObject::tr("The OpenUSD usdcc runs with: its plugins, file formats, render delegates, "
-                                               "environment and debug flags"));
+    usdRuntimeAction->setStatusTip(QObject::tr(
+        "The OpenUSD usdcc runs with: its plugins, file formats, render delegates, "
+        "environment and debug flags"));
     QObject::connect(usdRuntimeAction, &QAction::triggered, &window,
                      [&window]() { usdcc::usd::UsdRuntimeDialog::showDialog(&window); });
     helpMenu->addSeparator();
@@ -152,9 +153,9 @@ void buildHelpMenu(AppContext& ctx) {
     QObject::connect(aboutAction, &QAction::triggered, &window, [&window, &python]() {
         usdcc::ui::AboutDialog::Info info = usdcc::ui::AboutDialog::currentBuild();
         info.components.prepend({QStringLiteral("OpenUSD"), QStringLiteral("%1.%2.%3")
-                                                                 .arg(PXR_MAJOR_VERSION)
-                                                                 .arg(PXR_MINOR_VERSION)
-                                                                 .arg(PXR_PATCH_VERSION)});
+                                                                .arg(PXR_MAJOR_VERSION)
+                                                                .arg(PXR_MINOR_VERSION)
+                                                                .arg(PXR_PATCH_VERSION)});
 #ifdef USDCC_MATERIALX_VERSION
         info.components.insert(1, {QStringLiteral("MaterialX"), QStringLiteral(USDCC_MATERIALX_VERSION)});
 #endif
@@ -189,9 +190,9 @@ void addPluginsPanel(AppContext& ctx) {
     // comes back with the last session, as a restart for a schema does.
     usdcc::app::AppPacks& appPacks =
         make(ctx.appPacks, usdcc::app::AppPacks::Options{.store = ctx.packs.get(),
-                                                           .python = python.isAvailable() ? python.executable() : std::filesystem::path(),
-                                                           .toasts = window.toasts(),
-                                                           .restart = [&ctx]() { return ctx.restartWithLastSession(); }});
+                                                         .python = python.isAvailable() ? python.executable() : std::filesystem::path(),
+                                                         .toasts = window.toasts(),
+                                                         .restart = [&ctx]() { return ctx.restartWithLastSession(); }});
     pluginPanel->setPackCatalog(&appPacks);
 #if USDCC_FEATURE_UPDATES
     // An update of usdcc takes the chosen packs along, fetched for the new version first.

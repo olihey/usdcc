@@ -139,23 +139,23 @@ void scan(const Line<C>& line, State* state, bool withSpans, SpanFn span) {
 
 const QSet<QString>& keywords() {
     static const QSet<QString> words{
-        QStringLiteral("def"),        QStringLiteral("over"),        QStringLiteral("class"),
-        QStringLiteral("prepend"),    QStringLiteral("append"),      QStringLiteral("add"),
-        QStringLiteral("delete"),     QStringLiteral("reorder"),     QStringLiteral("uniform"),
-        QStringLiteral("custom"),     QStringLiteral("varying"),     QStringLiteral("config"),
-        QStringLiteral("variantSet"), QStringLiteral("rel"),         QStringLiteral("None"),
-        QStringLiteral("true"),       QStringLiteral("false"),       QStringLiteral("inf"),
+        QStringLiteral("def"), QStringLiteral("over"), QStringLiteral("class"),
+        QStringLiteral("prepend"), QStringLiteral("append"), QStringLiteral("add"),
+        QStringLiteral("delete"), QStringLiteral("reorder"), QStringLiteral("uniform"),
+        QStringLiteral("custom"), QStringLiteral("varying"), QStringLiteral("config"),
+        QStringLiteral("variantSet"), QStringLiteral("rel"), QStringLiteral("None"),
+        QStringLiteral("true"), QStringLiteral("false"), QStringLiteral("inf"),
         QStringLiteral("nan")};
     return words;
 }
 
 const QSet<QString>& valueTypes() {
     static const QSet<QString> types = [] {
-        QSet<QString> names{QStringLiteral("bool"),     QStringLiteral("uchar"),    QStringLiteral("int"),
-                            QStringLiteral("uint"),     QStringLiteral("int64"),    QStringLiteral("uint64"),
-                            QStringLiteral("half"),     QStringLiteral("float"),    QStringLiteral("double"),
-                            QStringLiteral("timecode"), QStringLiteral("string"),   QStringLiteral("token"),
-                            QStringLiteral("asset"),    QStringLiteral("opaque"),   QStringLiteral("pathExpression"),
+        QSet<QString> names{QStringLiteral("bool"), QStringLiteral("uchar"), QStringLiteral("int"),
+                            QStringLiteral("uint"), QStringLiteral("int64"), QStringLiteral("uint64"),
+                            QStringLiteral("half"), QStringLiteral("float"), QStringLiteral("double"),
+                            QStringLiteral("timecode"), QStringLiteral("string"), QStringLiteral("token"),
+                            QStringLiteral("asset"), QStringLiteral("opaque"), QStringLiteral("pathExpression"),
                             QStringLiteral("dictionary")};
         for (const char* base : {"int", "half", "float", "double"}) {
             for (int n = 2; n <= 4; ++n) names.insert(QStringLiteral("%1%2").arg(QLatin1String(base)).arg(n));
@@ -278,8 +278,10 @@ std::unordered_map<std::string, int> primLines(std::string_view text) {
             i = j + (triple ? 2 : 0);
             continue;
         }
-        if (c == '(') ++parens;
-        else if (c == ')') parens = std::max(0, parens - 1);
+        if (c == '(')
+            ++parens;
+        else if (c == ')')
+            parens = std::max(0, parens - 1);
         else if (c == '{') {
             if (!pending.empty() && parens == 0) {
                 pathLengths.push_back(path.size());

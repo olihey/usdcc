@@ -85,9 +85,17 @@ const std::set<std::string>& usdExtensions() {
 // called by its extension.
 std::string formatName(const std::set<std::string>& extensions) {
     static const std::map<std::string, std::string> names = {
-        {"gltf", "glTF"},        {"obj", "OBJ"},        {"ply", "PLY"},           {"stl", "STL"},
-        {"abc", "Alembic"},      {"fbx", "FBX"},        {"spz", "Gaussian splats"}, {"drc", "Draco"},
-        {"mtlx", "MaterialX"},   {"sbsar", "Substance"}, {"vdb", "OpenVDB"},
+        {"gltf", "glTF"},
+        {"obj", "OBJ"},
+        {"ply", "PLY"},
+        {"stl", "STL"},
+        {"abc", "Alembic"},
+        {"fbx", "FBX"},
+        {"spz", "Gaussian splats"},
+        {"drc", "Draco"},
+        {"mtlx", "MaterialX"},
+        {"sbsar", "Substance"},
+        {"vdb", "OpenVDB"},
     };
     for (const std::string& extension : extensions) {
         if (auto found = names.find(extension); found != names.end()) return found->second;
@@ -231,7 +239,11 @@ private:
 };
 
 // What kind of network a material output feeds (§6).
-enum class Network { Preview, MaterialX, Other };
+enum class Network {
+    Preview,
+    MaterialX,
+    Other
+};
 Network networkOf(const std::string& output) {
     if (TfStringStartsWith(output, "outputs:mtlx:")) return Network::MaterialX;
     if (output == "outputs:surface" || output == "outputs:displacement" || output == "outputs:volume") {
@@ -403,24 +415,34 @@ const char* materialsKey(Materials materials) {
 const char* emissionKey(Emission emission) { return emission == Emission::Physical ? "physical" : "file"; }
 
 bool parseEmission(const std::string& key, Emission* emission) {
-    if (key == "file") *emission = Emission::AsFile;
-    else if (key == "physical") *emission = Emission::Physical;
-    else return false;
+    if (key == "file")
+        *emission = Emission::AsFile;
+    else if (key == "physical")
+        *emission = Emission::Physical;
+    else
+        return false;
     return true;
 }
 
 bool parseMode(const std::string& key, Mode* mode) {
-    if (key == "convert") *mode = Mode::Convert;
-    else if (key == "reference") *mode = Mode::Reference;
-    else return false;
+    if (key == "convert")
+        *mode = Mode::Convert;
+    else if (key == "reference")
+        *mode = Mode::Reference;
+    else
+        return false;
     return true;
 }
 
 bool parseMaterials(const std::string& key, Materials* materials) {
-    if (key == "both") *materials = Materials::Both;
-    else if (key == "preview") *materials = Materials::PreviewSurface;
-    else if (key == "materialx") *materials = Materials::MaterialX;
-    else return false;
+    if (key == "both")
+        *materials = Materials::Both;
+    else if (key == "preview")
+        *materials = Materials::PreviewSurface;
+    else if (key == "materialx")
+        *materials = Materials::MaterialX;
+    else
+        return false;
     return true;
 }
 
@@ -590,7 +612,7 @@ Provenance provenance(const PXR_NS::SdfLayerHandle& layer) {
     const auto text = [&](const char* key) {
         const auto item = p.find(key);
         return item != p.end() && item->second.IsHolding<std::string>() ? item->second.UncheckedGet<std::string>()
-                                                                         : std::string();
+                                                                        : std::string();
     };
     result.source = text("source");
     result.imported = !result.source.empty();

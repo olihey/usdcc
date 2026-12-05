@@ -47,9 +47,12 @@ float fromHalf(uint16_t half) {
     const uint32_t exponent = (half >> 10) & 0x1fu;
     const uint32_t mantissa = half & 0x3ffu;
     float value;
-    if (exponent == 0) value = std::ldexp(float(mantissa), -24);
-    else if (exponent == 31) value = mantissa ? NAN : INFINITY;
-    else value = std::ldexp(float(mantissa | 0x400u), int(exponent) - 25);
+    if (exponent == 0)
+        value = std::ldexp(float(mantissa), -24);
+    else if (exponent == 31)
+        value = mantissa ? NAN : INFINITY;
+    else
+        value = std::ldexp(float(mantissa | 0x400u), int(exponent) - 25);
     uint32_t bits;
     std::memcpy(&bits, &value, 4);
     bits |= sign;
@@ -1018,8 +1021,10 @@ void VulkanWindow::present() {
             const int size = m->lut.empty() ? 2 : m->lutSize;
             pass.ensureLut(size);
             const size_t halves = size_t(size) * size * size * 4;
-            if (m->lut.empty()) std::memset(pass.stagingData, 0, halves * 2);
-            else std::memcpy(pass.stagingData, m->lut.data(), halves * 2);
+            if (m->lut.empty())
+                std::memset(pass.stagingData, 0, halves * 2);
+            else
+                std::memcpy(pass.stagingData, m->lut.data(), halves * 2);
             m->lutChanged = false;
         }
         vkCheck(vkResetCommandBuffer(swap.command, 0), "reset presentation commands");

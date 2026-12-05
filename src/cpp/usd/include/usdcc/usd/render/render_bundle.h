@@ -32,7 +32,7 @@ inline constexpr const char* kBundleScene = "scene.usdc";
 // missing here costs that texture and not the whole bundle (OpenUSD fails the bundle when one
 // asset can't be copied). A UDIM set or a clip template keeps the files that are there.
 USDCC_RENDER_API PXR_NS::UsdUtilsDependencyInfo keepWhatResolves(const PXR_NS::SdfLayerHandle& layer,
-                                                               const PXR_NS::UsdUtilsDependencyInfo& info);
+                                                                 const PXR_NS::UsdUtilsDependencyInfo& info);
 
 // The stage as a peer opens it in shared delivery.
 struct USDCC_RENDER_API SharedScene {

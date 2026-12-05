@@ -92,39 +92,21 @@ void bindRenderViewPanelHandle(py::module_& m) {
                 self.get().setState(QString::fromStdString(state));
             },
             py::arg("state"))
-        .def(
-            "show_message", [](const RenderViewPanelHandle& self, const std::string& message) {
-                self.get().showMessage(QString::fromStdString(message));
-            },
-            py::arg("message"))
-        .def(
-            "report_error",
-            [](const RenderViewPanelHandle& self, const std::string& message, bool fatal) {
-                self.get().reportError(QString::fromStdString(message), fatal);
-            },
-            py::arg("message"), py::arg("fatal"))
-        .def(
-            "set_rendering", [](const RenderViewPanelHandle& self, bool on) { self.get().setRendering(on); },
-            py::arg("on"))
+        .def("show_message", [](const RenderViewPanelHandle& self, const std::string& message) { self.get().showMessage(QString::fromStdString(message)); }, py::arg("message"))
+        .def("report_error", [](const RenderViewPanelHandle& self, const std::string& message, bool fatal) { self.get().reportError(QString::fromStdString(message), fatal); }, py::arg("message"), py::arg("fatal"))
+        .def("set_rendering", [](const RenderViewPanelHandle& self, bool on) { self.get().setRendering(on); }, py::arg("on"))
         .def("is_rendering", [](const RenderViewPanelHandle& self) { return self.get().isRendering(); })
-        .def(
-            "set_edit_delay", [](const RenderViewPanelHandle& self, int ms) { self.get().setEditDelay(ms); },
-            py::arg("ms"))
+        .def("set_edit_delay", [](const RenderViewPanelHandle& self, int ms) { self.get().setEditDelay(ms); }, py::arg("ms"))
         .def("edit_delay", [](const RenderViewPanelHandle& self) { return self.get().editDelay(); })
         .def("updates_on_edits", [](const RenderViewPanelHandle& self) { return self.get().updatesOnEdits(); })
         .def("camera", [](const RenderViewPanelHandle& self) { return cameraValues(self.get().currentCamera()); })
         .def("time", [](const RenderViewPanelHandle& self) { return self.get().renderTime(); })
         .def("stage_is_animated", [](const RenderViewPanelHandle& self) { return self.get().stageIsAnimated(); })
-        .def(
-            "default_time_changed", [](const RenderViewPanelHandle& self, double time) { self.get().defaultTimeChanged(time); },
-            py::arg("time"))
+        .def("default_time_changed", [](const RenderViewPanelHandle& self, double time) { self.get().defaultTimeChanged(time); }, py::arg("time"))
         .def("render_size", [](const RenderViewPanelHandle& self) {
             const QSize size = self.get().renderSize();
-            return py::make_tuple(size.width(), size.height());
-        })
-        .def("content_address", [](const RenderViewPanelHandle& self) {
-            return reinterpret_cast<std::uintptr_t>(self.get().contentWidget());
-        });
+            return py::make_tuple(size.width(), size.height()); })
+        .def("content_address", [](const RenderViewPanelHandle& self) { return reinterpret_cast<std::uintptr_t>(self.get().contentWidget()); });
 }
 
 ScriptedRenderViewPanel::ScriptedRenderViewPanel(usdcc::usd::StageManager* stageManager, StageRefPtr stage,
@@ -147,7 +129,7 @@ void ScriptedRenderViewPanel::createInstance() {
     py::gil_scoped_acquire gil;
     try {
         py::object instance = bridge("_create_render_view_panel")(m_class->object, RenderViewPanelHandle{this},
-                                                                   reinterpret_cast<std::uintptr_t>(extraToolbarLayout()));
+                                                                  reinterpret_cast<std::uintptr_t>(extraToolbarLayout()));
         m_instance = std::make_shared<PythonObject>(instance);
         const py::object name = instance.attr("renderer_name");
         setRendererName(name.is_none() ? QString() : QString::fromStdString(py::str(name)));

@@ -62,8 +62,10 @@ struct Feed {
     // A zip in the feed holding `files` (name: text), and its index entry.
     PackIndexEntry archive(const std::string& pack, const std::string& files) const {
         const std::filesystem::path file = top / "feed" / (pack + ".zip");
-        pythonTestApp().python.runString("import zipfile\nwith zipfile.ZipFile(r'" + pythonPath(file) + "', 'w') as z:\n"
-                                         "    for name, text in " + files + ".items():\n        z.writestr(name, text)\n");
+        pythonTestApp().python.runString("import zipfile\nwith zipfile.ZipFile(r'" + pythonPath(file) +
+                                         "', 'w') as z:\n"
+                                         "    for name, text in " +
+                                         files + ".items():\n        z.writestr(name, text)\n");
         PackIndexEntry entry;
         entry.name = QString::fromStdString(pack);
         entry.title = QString::fromStdString(pack);

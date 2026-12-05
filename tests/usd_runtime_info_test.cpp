@@ -77,9 +77,7 @@ USDCC_TEST(usd_runtime_info) {
                                    [](const auto& f) { return f.formatId == "usda"; });
     CHECK(usda != info.fileFormats.end() && usda->extensions == std::vector<std::string>{"usda"} && usda->reading &&
               usda->writing && usda->target == "usd" && !usda->plugin.empty(),
-          "usda, from the usd plugin's metadata: %s", usda == info.fileFormats.end() ? "none" :
-          (usda->formatId + " [" + (usda->extensions.empty() ? std::string() : usda->extensions[0]) + "] " + usda->target + " " +
-           std::to_string(usda->reading) + std::to_string(usda->writing) + " " + usda->plugin).c_str());
+          "usda, from the usd plugin's metadata: %s", usda == info.fileFormats.end() ? "none" : (usda->formatId + " [" + (usda->extensions.empty() ? std::string() : usda->extensions[0]) + "] " + usda->target + " " + std::to_string(usda->reading) + std::to_string(usda->writing) + " " + usda->plugin).c_str());
     CHECK(std::any_of(info.renderers.begin(), info.renderers.end(),
                       [](const auto& r) { return r.id == "HdStormRendererPlugin" && r.displayName == "GL"; }),
           "Storm among the render delegates");

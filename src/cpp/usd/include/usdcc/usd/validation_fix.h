@@ -40,12 +40,19 @@ USDCC_USD_UI_API FixResult applyFixes(UndoManager& undo, const StageRefPtr& stag
 // Validation/beforeSave and Validation/beforeRender: off by default.
 inline constexpr const char* kBeforeSaveKey = "Validation/beforeSave";
 inline constexpr const char* kBeforeRenderKey = "Validation/beforeRender";
-enum class Gate { Save, Render };
+enum class Gate {
+    Save,
+    Render
+};
 // Whether to go on: yes if its setting is off or the chosen profile finds no errors (those that
 // are ignored don't count), and else what the user answers.
 USDCC_USD_UI_API bool confirmValidated(const StageRefPtr& stage, Gate gate, QWidget* parent);
 // Asks about `errors`, for tests; unset, a message box.
-enum class GateAnswer { GoOn, Show, Cancel };
+enum class GateAnswer {
+    GoOn,
+    Show,
+    Cancel
+};
 USDCC_USD_UI_API void setGatePrompt(std::function<GateAnswer(int errors)> prompt);
 
 }  // namespace validation

@@ -359,9 +359,9 @@ PrimvarEdit runPrimvarEdit(const PrimvarCommandContext& context, const QString& 
 
 std::vector<SdfValueTypeName> primvarCreateTypes() {
     const auto& t = SdfValueTypeNames;
-    return {t->FloatArray,   t->Float2Array,   t->TexCoord2fArray, t->Float3Array, t->Color3fArray, t->Normal3fArray, t->Vector3fArray,
-            t->Point3fArray, t->Float4Array,   t->Color4fArray,    t->IntArray,    t->Int2Array,    t->BoolArray,     t->StringArray,
-            t->TokenArray,   t->DoubleArray,   t->Float,           t->Float3,      t->Color3f,      t->Int,           t->String,
+    return {t->FloatArray, t->Float2Array, t->TexCoord2fArray, t->Float3Array, t->Color3fArray, t->Normal3fArray, t->Vector3fArray,
+            t->Point3fArray, t->Float4Array, t->Color4fArray, t->IntArray, t->Int2Array, t->BoolArray, t->StringArray,
+            t->TokenArray, t->DoubleArray, t->Float, t->Float3, t->Color3f, t->Int, t->String,
             t->Token};
 }
 

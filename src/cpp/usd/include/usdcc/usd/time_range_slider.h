@@ -43,7 +43,12 @@ protected:
     void changeEvent(QEvent* event) override;
 
 private:
-    enum class Part { None, Start, End, Middle };
+    enum class Part {
+        None,
+        Start,
+        End,
+        Middle
+    };
     Part partAt(const QPointF& position) const;
     // The track's time to pixels, for the width it has now.
     const TimeAxis& axis() const;

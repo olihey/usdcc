@@ -42,8 +42,10 @@ USDCC_TEST(python_import_asset) {
     CHECK(stage, "the stage opens");
     if (!stage) return;
     const std::string glb = std::string(USDCC_TEST_DATA_DIR) + "/formats/textured_cube.glb";
-    const std::string open = "import usdcc.usd\nstage = next(s for s in usdcc.usd.stages() if s.GetRootLayer().realPath"
-                             ".replace('\\\\', '/').lower() == r'" + shot.generic_string() + "'.lower())\n";
+    const std::string open =
+        "import usdcc.usd\nstage = next(s for s in usdcc.usd.stages() if s.GetRootLayer().realPath"
+        ".replace('\\\\', '/').lower() == r'" +
+        shot.generic_string() + "'.lower())\n";
 
     app.python.runString(open + "import builtins\nbuiltins.result = usdcc.usd.import_asset(r'" + glb + "', stage=stage)\n");
     const auto value = [&](const std::string& expression) {
@@ -78,8 +80,9 @@ USDCC_TEST(python_import_asset) {
     // What it refuses.
     CHECK(value("__import__('usdcc.usd').usd.import_asset(r'" + glb + "', mode='bake')") == "<raised>",
           "an unknown mode raises");
-    app.python.runString(open + "import builtins\ntry:\n    usdcc.usd.import_asset('/no/such/file.glb', stage=stage)\n"
-                                "    builtins.message = ''\nexcept ValueError as error:\n    builtins.message = str(error)\n");
+    app.python.runString(open +
+                         "import builtins\ntry:\n    usdcc.usd.import_asset('/no/such/file.glb', stage=stage)\n"
+                         "    builtins.message = ''\nexcept ValueError as error:\n    builtins.message = str(error)\n");
     CHECK(value("'isn' in message") == "True", "a missing file raises ValueError, with why: %s", value("message").c_str());
 
     app.stages.closeStage(stage);

@@ -31,16 +31,21 @@ public:
             auto* keep = view;
             auto* timer = new QTimer(QCoreApplication::instance());
             QObject::connect(timer, &QTimer::timeout, timer, [keep, timer] {
-                if (VulkanWindow::retirementIdle()) { timer->stop(); delete keep; timer->deleteLater(); }
+                if (VulkanWindow::retirementIdle()) {
+                    timer->stop();
+                    delete keep;
+                    timer->deleteLater();
+                }
             });
             timer->start(20);
         }
         view = nullptr; // otherwise the container owns the QWindow
     }
+
 private:
     VulkanWindow* view;
     QWidget* container;
 };
-}
+}  // namespace
 std::unique_ptr<Presentation> createVulkanPresentation() { return std::make_unique<VulkanPresentation>(); }
-}
+}  // namespace usdcc::rtx

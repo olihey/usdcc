@@ -540,7 +540,7 @@ void PluginManager::readManifests() {
             // invalid, before an unusable ID can affect the native replacement.
             if (plugin.manifest.id == "org.usdcc.rtx-render" && !plugin.manifest.pythonModule.empty()) {
                 USDCC_LOG_WARNING("usdcc.plugins",
-                    "Ignoring retired Python RTX plugin in {}. Remove that copy and use native RTX Render.", toUtf8(folder));
+                                  "Ignoring retired Python RTX plugin in {}. Remove that copy and use native RTX Render.", toUtf8(folder));
                 continue;
             }
             if (!problem.empty()) {
@@ -1221,8 +1221,8 @@ void PluginManager::setEnabled(const std::string& id, bool enabled) {
 
 bool PluginManager::hasPendingChanges() const {
     return m_packagesInstalled || std::any_of(m_plugins.begin(), m_plugins.end(), [this](const PluginInfo& plugin) {
-        return isEnabled(plugin.manifest.id) == (plugin.state == PluginState::Disabled);
-    });
+               return isEnabled(plugin.manifest.id) == (plugin.state == PluginState::Disabled);
+           });
 }
 
 void PluginManager::addContribution(const std::string& id, const std::string& kind, const std::string& name) {

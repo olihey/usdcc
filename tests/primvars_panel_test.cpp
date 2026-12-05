@@ -385,7 +385,10 @@ USDCC_TEST(primvars_values_view) {
     settle();
     CHECK(model->rowCount() == 8 && (headers() == QStringList{"st", "face", "point"}), "face corners, with their face and point: %s",
           qPrintable(headers().join(',')));
-    CHECK(at(0, 0) == QString::fromUtf8("(0.0, 0.0)  \xe2\x9f\xa8" "0\xe2\x9f\xa9") && at(5, 0).endsWith(QString::fromUtf8("\xe2\x9f\xa8" "1\xe2\x9f\xa9")) &&
+    CHECK(at(0, 0) == QString::fromUtf8("(0.0, 0.0)  \xe2\x9f\xa8"
+                                        "0\xe2\x9f\xa9") &&
+              at(5, 0).endsWith(QString::fromUtf8("\xe2\x9f\xa8"
+                                                  "1\xe2\x9f\xa9")) &&
               at(4, 1) == "1" && at(4, 2) == "1" && at(7, 2) == "4",
           "an indexed one's value and index: %s; face %s, point %s", qPrintable(at(0, 0)), qPrintable(at(4, 1)), qPrintable(at(4, 2)));
 

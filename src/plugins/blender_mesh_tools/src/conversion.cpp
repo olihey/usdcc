@@ -25,11 +25,17 @@ PXR_NAMESPACE_USING_DIRECTIVE
 void require(bool condition, const std::string& message) {
     if (!condition) throw std::runtime_error(message);
 }
-template<class Function> bool checked(std::string& error, Function&& function) {
+template <class Function>
+bool checked(std::string& error, Function&& function) {
     error.clear();
-    try { function(); return true; }
-    catch (const std::exception& e) { error = e.what(); }
-    catch (...) { error = "Unknown USD mesh conversion failure"; }
+    try {
+        function();
+        return true;
+    } catch (const std::exception& e) {
+        error = e.what();
+    } catch (...) {
+        error = "Unknown USD mesh conversion failure";
+    }
     return false;
 }
 void staticAttribute(const UsdAttribute& attr) {
@@ -43,9 +49,11 @@ int domain(const TfToken& interpolation) {
     throw std::runtime_error("Unsupported interpolation: " + interpolation.GetString());
 }
 size_t cardinality(const MeshData& mesh, int d) {
-    return d == USDCC_MESH_POINT ? mesh.points.size() / 3 : d == USDCC_MESH_FACE ? mesh.counts.size() : mesh.indices.size();
+    return d == USDCC_MESH_POINT ? mesh.points.size() / 3 : d == USDCC_MESH_FACE ? mesh.counts.size()
+                                                                                 : mesh.indices.size();
 }
-template<class T, int N> bool flattenVector(const VtValue& value, Channel& channel) {
+template <class T, int N>
+bool flattenVector(const VtValue& value, Channel& channel) {
     if (!value.IsHolding<VtArray<T>>()) return false;
     channel.components = N;
     const auto& values = value.UncheckedGet<VtArray<T>>();
@@ -61,8 +69,10 @@ Channel channel(const std::string& name, int d, const VtValue& value) {
     if (value.IsHolding<VtFloatArray>()) {
         const auto& values = value.UncheckedGet<VtFloatArray>();
         result.values.assign(values.begin(), values.end());
-    } else require(flattenVector<GfVec2f, 2>(value, result) || flattenVector<GfVec3f, 3>(value, result) ||
-                   flattenVector<GfVec4f, 4>(value, result), name + ": unsupported topology-dependent type");
+    } else
+        require(flattenVector<GfVec2f, 2>(value, result) || flattenVector<GfVec3f, 3>(value, result) ||
+                    flattenVector<GfVec4f, 4>(value, result),
+                name + ": unsupported topology-dependent type");
     return result;
 }
 struct Input {
@@ -87,7 +97,7 @@ bool supportedType(const SdfValueTypeName& type) {
     // storage; retain the exact Sdf type/role when authoring.
     const auto cpp = type.GetType();
     return type.IsArray() && (cpp == TfType::Find<VtFloatArray>() || cpp == TfType::Find<VtVec2fArray>() ||
-                             cpp == TfType::Find<VtVec3fArray>() || cpp == TfType::Find<VtVec4fArray>());
+                              cpp == TfType::Find<VtVec3fArray>() || cpp == TfType::Find<VtVec4fArray>());
 }
 void captureMesh(const UsdStageRefPtr& stage, const SdfPath& path, Snapshot& out) {
     require(bool(stage) && path.IsPrimPath() && !path.ContainsPrimVariantSelection(), "A valid mesh prim path is required");
@@ -97,8 +107,9 @@ void captureMesh(const UsdStageRefPtr& stage, const SdfPath& path, Snapshot& out
     const auto target = stage->GetEditTarget();
     const auto layers = stage->GetLayerStack();
     require(target.GetLayer() && target.GetLayer()->PermissionToEdit() &&
-            std::find(layers.begin(), layers.end(), target.GetLayer()) != layers.end() &&
-            target.GetMapFunction().IsIdentity(), "A writable, unmapped local edit target is required");
+                std::find(layers.begin(), layers.end(), target.GetLayer()) != layers.end() &&
+                target.GetMapFunction().IsIdentity(),
+            "A writable, unmapped local edit target is required");
     for (auto p = prim; p && !p.IsPseudoRoot(); p = p.GetParent()) {
         require(!p.IsInstanceProxy() && !p.IsInstanceable() && !p.IsInPrototype(), "Instanced geometry is unsupported");
         require(!p.HasMetadata(TfToken("clips")), "Value-clip geometry is unsupported");
@@ -124,7 +135,8 @@ void captureMesh(const UsdStageRefPtr& stage, const SdfPath& path, Snapshot& out
     require(mesh.GetSubdivisionSchemeAttr().Get(&scheme) && scheme == UsdGeomTokens->none,
             "Only polygon meshes with subdivisionScheme = none are supported");
     require(mesh.GetOrientationAttr().Get(&orientation) &&
-            (orientation == UsdGeomTokens->rightHanded || orientation == UsdGeomTokens->leftHanded), "Invalid mesh orientation");
+                (orientation == UsdGeomTokens->rightHanded || orientation == UsdGeomTokens->leftHanded),
+            "Invalid mesh orientation");
     for (const auto& attr : {mesh.GetHoleIndicesAttr(), mesh.GetCreaseIndicesAttr(), mesh.GetCreaseLengthsAttr(),
                              mesh.GetCreaseSharpnessesAttr(), mesh.GetCornerIndicesAttr(), mesh.GetCornerSharpnessesAttr(),
                              mesh.GetVelocitiesAttr(), mesh.GetAccelerationsAttr()})
@@ -132,9 +144,11 @@ void captureMesh(const UsdStageRefPtr& stage, const SdfPath& path, Snapshot& out
     VtVec3fArray points;
     VtIntArray counts, indices;
     require(mesh.GetPointsAttr().Get(&points) && mesh.GetFaceVertexCountsAttr().Get(&counts) &&
-            mesh.GetFaceVertexIndicesAttr().Get(&indices), "Default-time polygon geometry is missing");
+                mesh.GetFaceVertexIndicesAttr().Get(&indices),
+            "Default-time polygon geometry is missing");
     require(points.size() <= USDCC_MESH_MAX_POINTS && counts.size() <= USDCC_MESH_MAX_FACES &&
-            indices.size() <= USDCC_MESH_MAX_CORNERS, "Mesh exceeds conversion size limits");
+                indices.size() <= USDCC_MESH_MAX_CORNERS,
+            "Mesh exceeds conversion size limits");
     out.path = path;
     out.mesh.leftHanded = orientation == UsdGeomTokens->leftHanded;
     out.mesh.counts.assign(counts.begin(), counts.end());
@@ -164,7 +178,8 @@ void captureMesh(const UsdStageRefPtr& stage, const SdfPath& path, Snapshot& out
         }
         if (record.name == TfToken("normals") && record.interpolation == UsdGeomTokens->constant) {
             require(record.elementSize == 1 && record.unauthoredIndex < 0 &&
-                    record.type.GetType() == TfType::Find<VtVec3fArray>(), "Constant primvars:normals requires a float3 array");
+                        record.type.GetType() == TfType::Find<VtVec3fArray>(),
+                    "Constant primvars:normals requires a float3 array");
             VtVec3fArray flattened;
             require(var.ComputeFlattened(&flattened) && flattened.size() == 1, "Constant primvars:normals requires one normal");
             floatBudget += points.size() * 3;
@@ -193,11 +208,10 @@ void captureMesh(const UsdStageRefPtr& stage, const SdfPath& path, Snapshot& out
         VtVec3fArray normals;
         require(mesh.GetNormalsAttr().Get(&normals), "Normals have no default value");
         out.normalsInterpolation = mesh.GetNormalsInterpolation();
-        const auto expected = out.normalsInterpolation == UsdGeomTokens->constant ? 1 :
-            cardinality(out.mesh, domain(out.normalsInterpolation));
+        const auto expected = out.normalsInterpolation == UsdGeomTokens->constant ? 1 : cardinality(out.mesh, domain(out.normalsInterpolation));
         require(normals.size() == expected, "Normals cardinality mismatch");
         require(out.mesh.channels.size() < USDCC_MESH_MAX_ATTRIBUTES &&
-                floatBudget + (out.normalsInterpolation == UsdGeomTokens->constant ? points.size() : expected) * 3 <= 64000000,
+                    floatBudget + (out.normalsInterpolation == UsdGeomTokens->constant ? points.size() : expected) * 3 <= 64000000,
                 "Mesh normals conversion budget exceeded");
         // Constant normals still use a point channel expanded for BMesh, and are
         // collapsed only after every returned value has been checked.
@@ -206,8 +220,7 @@ void captureMesh(const UsdStageRefPtr& stage, const SdfPath& path, Snapshot& out
             normals = VtVec3fArray(points.size(), normals[0]);
         }
         out.normalsChannel = int(out.mesh.channels.size());
-        out.mesh.channels.push_back(channel("normals", out.normalsInterpolation == UsdGeomTokens->constant ?
-            USDCC_MESH_POINT : domain(out.normalsInterpolation), VtValue(normals)));
+        out.mesh.channels.push_back(channel("normals", out.normalsInterpolation == UsdGeomTokens->constant ? USDCC_MESH_POINT : domain(out.normalsInterpolation), VtValue(normals)));
     }
     const auto subsets = UsdGeomSubset::GetAllGeomSubsets(mesh);
     const auto familyType = UsdGeomSubset::GetFamilyType(mesh, TfToken("materialBind"));
@@ -217,7 +230,7 @@ void captureMesh(const UsdStageRefPtr& stage, const SdfPath& path, Snapshot& out
         for (const auto& attr : subset.GetPrim().GetAttributes()) staticAttribute(attr);
         TfToken element, family;
         require(subset.GetElementTypeAttr().Get(&element) && element == UsdGeomTokens->face &&
-                subset.GetFamilyNameAttr().Get(&family) && family == TfToken("materialBind"),
+                    subset.GetFamilyNameAttr().Get(&family) && family == TfToken("materialBind"),
                 "Only face materialBind subsets are supported");
         staticAttribute(subset.GetIndicesAttr());
         Subset record{subset.GetPath(), {}};
@@ -241,31 +254,35 @@ void checkResult(const Snapshot& snapshot, const Result& result) {
     require(a.leftHanded == b.leftHanded && a.channels.size() == b.channels.size(), "Result schema mismatch");
     if (result.operation != 0) {
         require(result.operation >= USDCC_MESH_TRIANGULATE && result.operation <= USDCC_MESH_BEVEL &&
-                result.sourcePoints.size() == b.points.size() / 3 && result.sourceFaces.size() == b.counts.size() &&
-                result.sourceCorners.size() == b.indices.size() && result.normals.size() == b.indices.size() * 3,
+                    result.sourcePoints.size() == b.points.size() / 3 && result.sourceFaces.size() == b.counts.size() &&
+                    result.sourceCorners.size() == b.indices.size() && result.normals.size() == b.indices.size() * 3,
                 "Invalid operation result shape");
         auto validMap = [](const auto& map, size_t n) {
             return std::all_of(map.begin(), map.end(), [n](int v) { return v >= -1 && (v < 0 || size_t(v) < n); });
         };
         require(validMap(result.sourcePoints, a.points.size() / 3) && validMap(result.sourceFaces, a.counts.size()) &&
-                validMap(result.sourceCorners, a.indices.size()), "Invalid operation provenance");
+                    validMap(result.sourceCorners, a.indices.size()),
+                "Invalid operation provenance");
         for (float v : result.normals) require(std::isfinite(v), "Non-finite generated normal");
         for (int material : b.materials) require(material == -1 || size_t(material) < snapshot.subsets.size(), "Unknown result material");
         if (!snapshot.subsets.empty() && std::find(a.materials.begin(), a.materials.end(), -1) == a.materials.end())
             require(std::find(b.materials.begin(), b.materials.end(), -1) == b.materials.end(), "Operation broke complete material-subset coverage");
         for (size_t i = 0; i < a.channels.size(); ++i)
             require(a.channels[i].name == b.channels[i].name && a.channels[i].domain == b.channels[i].domain &&
-                    a.channels[i].components == b.channels[i].components, "Operation changed attribute schema");
+                        a.channels[i].components == b.channels[i].components,
+                    "Operation changed attribute schema");
         if (result.operation == USDCC_MESH_TRIANGULATE) {
             for (int n : b.counts) require(n == 3, "Triangulation returned a non-triangle");
             for (size_t i = 0; i < a.channels.size(); ++i) {
-                const auto& src = a.channels[i]; const auto& dst = b.channels[i];
-                const auto& map = src.domain == USDCC_MESH_POINT ? result.sourcePoints :
-                                  src.domain == USDCC_MESH_FACE ? result.sourceFaces : result.sourceCorners;
+                const auto& src = a.channels[i];
+                const auto& dst = b.channels[i];
+                const auto& map = src.domain == USDCC_MESH_POINT ? result.sourcePoints : src.domain == USDCC_MESH_FACE ? result.sourceFaces
+                                                                                                                       : result.sourceCorners;
                 for (size_t j = 0; j < map.size(); ++j) {
                     require(map[j] >= 0, "Triangulation lost attribute provenance");
                     require(std::equal(dst.values.begin() + j * src.components, dst.values.begin() + (j + 1) * src.components,
-                                       src.values.begin() + size_t(map[j]) * src.components), "Triangulation changed source attribute values");
+                                       src.values.begin() + size_t(map[j]) * src.components),
+                            "Triangulation changed source attribute values");
                 }
             }
         }
@@ -275,20 +292,23 @@ void checkResult(const Snapshot& snapshot, const Result& result) {
     // identity provenance map prevents accidental use as an editing API.
     auto identity = [](const std::vector<int>& map, size_t count) {
         if (map.size() != count) return false;
-        for (size_t i = 0; i < count; ++i) if (map[i] != int(i)) return false;
+        for (size_t i = 0; i < count; ++i)
+            if (map[i] != int(i)) return false;
         return true;
     };
     require(identity(result.sourcePoints, a.points.size() / 3) && identity(result.sourceFaces, a.counts.size()) &&
-            identity(result.sourceCorners, a.indices.size()), "Round-trip provenance mismatch");
+                identity(result.sourceCorners, a.indices.size()),
+            "Round-trip provenance mismatch");
     require(a.points == b.points && a.counts == b.counts && a.indices == b.indices && a.materials == b.materials,
             "Round trip changed topology, coordinates, or materials");
     for (size_t i = 0; i < a.channels.size(); ++i) {
-        const auto& x = a.channels[i]; const auto& y = b.channels[i];
+        const auto& x = a.channels[i];
+        const auto& y = b.channels[i];
         require(x.name == y.name && x.domain == y.domain && x.components == y.components && x.values == y.values,
                 "Round trip changed attribute " + x.name);
     }
 }
-}
+}  // namespace
 bool capture(const PXR_NS::UsdStageRefPtr& stage, const PXR_NS::SdfPath& path, Snapshot& output, std::string& error) {
     return checked(error, [&] { Snapshot value; captureMesh(stage, path, value); output = std::move(value); });
 }
@@ -310,7 +330,7 @@ bool roundTrip(const Snapshot& snapshot, Result& output, std::string& error) {
             attributes.push_back(c.values.data());
         }
         UsdccMeshOutput out{result.mesh.points.data(), result.mesh.counts.data(), result.mesh.indices.data(),
-            result.mesh.materials.data(), attributes.data(), result.sourcePoints.data(), result.sourceFaces.data(), result.sourceCorners.data()};
+                            result.mesh.materials.data(), attributes.data(), result.sourcePoints.data(), result.sourceFaces.data(), result.sourceCorners.data()};
         char diagnostic[512]{};
         const int status = usdcc_blender_mesh_roundtrip(&input.view, &out, diagnostic, sizeof(diagnostic));
         require(status == 0, diagnostic);
@@ -323,11 +343,17 @@ bool validateResult(const Snapshot& snapshot, const Result& result, std::string&
 }
 UsdccMeshOptions defaultOptions(int operation) {
     UsdccMeshOptions options{};
-    options.abi = USDCC_MESH_ABI; options.operation = operation;
+    options.abi = USDCC_MESH_ABI;
+    options.operation = operation;
     options.distance = operation == USDCC_MESH_MERGE ? 0.0001f : 0.1f;
     options.angle = operation == USDCC_MESH_DISSOLVE ? 0.08726646f : 0.5235988f;
-    options.ratio = 0.5f; options.profile = 0.5f; options.segments = 1;
-    options.quad_method = 4; options.ngon_method = 0; options.clamp_overlap = 1; options.bevel_material = -1;
+    options.ratio = 0.5f;
+    options.profile = 0.5f;
+    options.segments = 1;
+    options.quad_method = 4;
+    options.ngon_method = 0;
+    options.clamp_overlap = 1;
+    options.bevel_material = -1;
     return options;
 }
 bool execute(const MeshData& data, const UsdccMeshOptions& options, Result& output, std::string& error) {
@@ -369,31 +395,35 @@ bool equalMesh(const MeshData& a, const MeshData& b) {
     if (a.leftHanded != b.leftHanded || a.points != b.points || a.counts != b.counts || a.indices != b.indices ||
         a.materials != b.materials || a.channels.size() != b.channels.size()) return false;
     for (size_t i = 0; i < a.channels.size(); ++i) {
-        const auto& x = a.channels[i]; const auto& y = b.channels[i];
+        const auto& x = a.channels[i];
+        const auto& y = b.channels[i];
         if (x.name != y.name || x.domain != y.domain || x.components != y.components || x.values != y.values) return false;
     }
     return true;
 }
-template<class T, int N> PXR_NS::VtValue vectors(const std::vector<float>& data) {
+template <class T, int N>
+PXR_NS::VtValue vectors(const std::vector<float>& data) {
     PXR_NS::VtArray<T> values(data.size() / N);
-    for (size_t i = 0; i < values.size(); ++i) for (int j = 0; j < N; ++j) values[i][j] = data[i * N + j];
+    for (size_t i = 0; i < values.size(); ++i)
+        for (int j = 0; j < N; ++j) values[i][j] = data[i * N + j];
     return PXR_NS::VtValue(values);
 }
 PXR_NS::VtValue channelValue(const Channel& channel) {
     switch (channel.components) {
-    case 1: return PXR_NS::VtValue(PXR_NS::VtFloatArray(channel.values.begin(), channel.values.end()));
-    case 2: return vectors<PXR_NS::GfVec2f, 2>(channel.values);
-    case 3: return vectors<PXR_NS::GfVec3f, 3>(channel.values);
-    case 4: return vectors<PXR_NS::GfVec4f, 4>(channel.values);
-    default: throw std::runtime_error("Unknown channel component count");
+        case 1: return PXR_NS::VtValue(PXR_NS::VtFloatArray(channel.values.begin(), channel.values.end()));
+        case 2: return vectors<PXR_NS::GfVec2f, 2>(channel.values);
+        case 3: return vectors<PXR_NS::GfVec3f, 3>(channel.values);
+        case 4: return vectors<PXR_NS::GfVec4f, 4>(channel.values);
+        default: throw std::runtime_error("Unknown channel component count");
     }
 }
-}
+}  // namespace
 bool sameSnapshot(const Snapshot& a, const Snapshot& b) {
     if (a.path != b.path || !equalMesh(a.mesh, b.mesh) || a.normalsInterpolation != b.normalsInterpolation ||
         a.primvars.size() != b.primvars.size() || a.subsets.size() != b.subsets.size()) return false;
     for (size_t i = 0; i < a.primvars.size(); ++i) {
-        const auto& x = a.primvars[i]; const auto& y = b.primvars[i];
+        const auto& x = a.primvars[i];
+        const auto& y = b.primvars[i];
         if (x.name != y.name || x.type != y.type || x.values != y.values || x.indices != y.indices ||
             x.interpolation != y.interpolation || x.indexed != y.indexed || x.elementSize != y.elementSize ||
             x.unauthoredIndex != y.unauthoredIndex) return false;
@@ -407,10 +437,11 @@ bool changed(const Snapshot& source, const Result& result) {
     if (result.operation != USDCC_MESH_NORMALS) return false;
     if (source.normalsChannel < 0 || source.normalsInterpolation != PXR_NS::UsdGeomTokens->faceVarying ||
         source.mesh.channels[source.normalsChannel].values != result.normals) return true;
-    for (const auto& var : source.primvars) if (var.name == PXR_NS::TfToken("normals")) {
-        if (var.interpolation != PXR_NS::UsdGeomTokens->faceVarying || var.channel < 0 ||
-            source.mesh.channels[var.channel].values != result.normals) return true;
-    }
+    for (const auto& var : source.primvars)
+        if (var.name == PXR_NS::TfToken("normals")) {
+            if (var.interpolation != PXR_NS::UsdGeomTokens->faceVarying || var.channel < 0 ||
+                source.mesh.channels[var.channel].values != result.normals) return true;
+        }
     return false;
 }
 PXR_NS::SdfLayerRefPtr resultLayer(const Snapshot& snapshot, const Result& result, std::string& error) {
@@ -423,22 +454,28 @@ PXR_NS::SdfLayerRefPtr resultLayer(const Snapshot& snapshot, const Result& resul
         VtVec3fArray points(result.mesh.points.size() / 3);
         for (size_t i = 0; i < points.size(); ++i) points[i] = GfVec3f(result.mesh.points.data() + i * 3);
         require(mesh.CreatePointsAttr().Set(points) &&
-                mesh.CreateFaceVertexCountsAttr().Set(VtIntArray(result.mesh.counts.begin(), result.mesh.counts.end())) &&
-                mesh.CreateFaceVertexIndicesAttr().Set(VtIntArray(result.mesh.indices.begin(), result.mesh.indices.end())),
+                    mesh.CreateFaceVertexCountsAttr().Set(VtIntArray(result.mesh.counts.begin(), result.mesh.counts.end())) &&
+                    mesh.CreateFaceVertexIndicesAttr().Set(VtIntArray(result.mesh.indices.begin(), result.mesh.indices.end())),
                 "Could not author scratch geometry");
         GfVec3f lo = points[0], hi = points[0];
-        for (const auto& p : points) for (int i = 0; i < 3; ++i) { lo[i] = std::min(lo[i], p[i]); hi[i] = std::max(hi[i], p[i]); }
+        for (const auto& p : points)
+            for (int i = 0; i < 3; ++i) {
+                lo[i] = std::min(lo[i], p[i]);
+                hi[i] = std::max(hi[i], p[i]);
+            }
         require(mesh.CreateExtentAttr().Set(VtVec3fArray{lo, hi}), "Could not author extent");
         for (const auto& var : snapshot.primvars) {
             if (var.channel < 0) continue; // retain unrelated constant/inherited opinions
             const bool normals = result.operation && var.name == TfToken("normals");
             auto target = UsdGeomPrimvarsAPI(mesh).CreatePrimvar(var.name, var.type,
-                normals ? UsdGeomTokens->faceVarying : var.interpolation, var.elementSize);
+                                                                 normals ? UsdGeomTokens->faceVarying : var.interpolation, var.elementSize);
             // Validation proves BMesh returned these exact values and indices.
             // Retaining the original representation preserves indexing and roles.
-            const VtValue value = !result.operation ? var.values : normals ? vectors<GfVec3f, 3>(result.normals) : channelValue(result.mesh.channels[var.channel]);
+            const VtValue value = !result.operation ? var.values : normals ? vectors<GfVec3f, 3>(result.normals)
+                                                                           : channelValue(result.mesh.channels[var.channel]);
             require(target.Set(value), "Could not author primvar values");
-            if (!result.operation && var.indexed) require(target.SetIndices(var.indices), "Could not author primvar indices");
+            if (!result.operation && var.indexed)
+                require(target.SetIndices(var.indices), "Could not author primvar indices");
             else {
                 target.BlockIndices();
                 require(!target.IsIndexed(), "Could not block weaker primvar indexing");
@@ -455,8 +492,11 @@ PXR_NS::SdfLayerRefPtr resultLayer(const Snapshot& snapshot, const Result& resul
             const auto& subset = snapshot.subsets[i];
             auto target = UsdGeomSubset(stage->OverridePrim(subset.path));
             VtIntArray indices;
-            if (!result.operation) indices = subset.indices;
-            else for (size_t f = 0; f < result.mesh.materials.size(); ++f) if (result.mesh.materials[f] == int(i)) indices.push_back(int(f));
+            if (!result.operation)
+                indices = subset.indices;
+            else
+                for (size_t f = 0; f < result.mesh.materials.size(); ++f)
+                    if (result.mesh.materials[f] == int(i)) indices.push_back(int(f));
             require(target.CreateIndicesAttr().Set(indices), "Could not author scratch subset");
         }
         layer = stage->GetRootLayer();
@@ -502,8 +542,12 @@ bool verify(const PXR_NS::UsdStageRefPtr& stage, const Snapshot& source, const R
             for (const auto& key : spec->ListInfoKeys()) {
                 if (key == PXR_NS::SdfFieldKeys->Default) {
                     const PXR_NS::VtValue value = spec->GetDefaultValue();
-                    if (value.IsHolding<PXR_NS::SdfValueBlock>()) require(!attr.HasValue(), "A stronger value hides the index block");
-                    else { PXR_NS::VtValue composed; require(attr.Get(&composed) && composed == value, "A stronger opinion hides geometry: " + path.GetString()); }
+                    if (value.IsHolding<PXR_NS::SdfValueBlock>())
+                        require(!attr.HasValue(), "A stronger value hides the index block");
+                    else {
+                        PXR_NS::VtValue composed;
+                        require(attr.Get(&composed) && composed == value, "A stronger opinion hides geometry: " + path.GetString());
+                    }
                 } else if (key != PXR_NS::SdfFieldKeys->Custom && key != PXR_NS::SdfFieldKeys->Variability && key != PXR_NS::SdfFieldKeys->TypeName) {
                     PXR_NS::VtValue composed;
                     require(attr.GetMetadata(key, &composed) && composed == spec->GetInfo(key), "Authored metadata is hidden: " + path.GetString());
@@ -512,4 +556,4 @@ bool verify(const PXR_NS::UsdStageRefPtr& stage, const Snapshot& source, const R
         });
     });
 }
-}
+}  // namespace usdcc::blender_mesh
