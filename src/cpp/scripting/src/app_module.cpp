@@ -49,6 +49,7 @@
 #include "usdcc/usd/renderer_settings.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
+#include "usdcc/usd/viewport_display.h"
 #include "usdcc/usd/viewport_view_panel.h"
 
 #include <pxr/base/gf/frustum.h>
@@ -56,6 +57,8 @@
 #include <pxr/imaging/hd/rendererPluginRegistry.h>
 
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QCoreApplication>
 #include <QSettings>
 #include <QTimer>
@@ -1094,6 +1097,25 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             viewportWithId(id).setPrimvarColoring(coloring);
         },
         py::arg("id"), py::arg("primvar"), py::arg("colorizer"), py::arg("range"), py::arg("component"), py::arg("lit"));
+    // Its display options' overrides (docs/VIEWPORT_DISPLAY.md), as the session's JSON: only the
+    // values it overrides; what doesn't fit is ignored, as in a session.
+    m.def(
+        "viewport_display_overrides",
+        [](int id) {
+            return QJsonDocument(viewportWithId(id).displayOverrides().toJson()).toJson(QJsonDocument::Compact).toStdString();
+        },
+        py::arg("id"));
+    m.def(
+        "set_viewport_display_overrides",
+        [](int id, const std::string& json) {
+            QJsonParseError error;
+            const QJsonDocument document = QJsonDocument::fromJson(QByteArray::fromStdString(json), &error);
+            if (error.error != QJsonParseError::NoError || !document.isObject()) {
+                throw py::value_error("not a JSON object: " + error.errorString().toStdString());
+            }
+            viewportWithId(id).setDisplayOverrides(usdcc::usd::ViewportDisplayOverrides::fromJson(document.object()));
+        },
+        py::arg("id"), py::arg("json"));
     m.def("primvar_colorizers", []() {
         std::vector<std::pair<std::string, std::string>> result;
         for (const usdcc::usd::PrimvarColorizer& colorizer : usdcc::usd::PrimvarColorizers::instance().colorizers()) {

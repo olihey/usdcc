@@ -242,7 +242,11 @@ and whether Wireframe's lines flicker while orbiting.
    affected ([RTX_RENDER.md](RTX_RENDER.md)).
 5. **Color and width are options**, globally and per viewport, like the style. The color is
    opaque, and the width is one value for both line styles.
-6. **No hover highlight**, in any style.
+6. **No hover highlight**, in any style, by default. *Reopened for HVT's outline
+   (2026-12-05, [HYDRA_VIEWPORT_TOOLBOX.md](HYDRA_VIEWPORT_TOOLBOX.md) §6 "Phase 4"):*
+   with `Viewport/hvtOutline`, `Viewport/hoverHighlight` (off by default) outlines the prim
+   under the resting cursor, and the last of two or more selected prims, the lead, is drawn
+   in `Viewport/leadColor`. SelectionOverlay has neither.
 7. **No selection in the Material Editor's preview**, in any style.
 8. **The overlay is drawn after the grid**, before the gizmo, so grid lines don't cross the
    outline and the gizmo stays on top.

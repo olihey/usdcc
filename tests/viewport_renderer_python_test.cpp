@@ -173,6 +173,26 @@ builtins.v, builtins.w = usdcc.app.viewports()
     settings.reset("Renderers/HdEmbreeRendererPlugin/ty:tileSize");
 }
 
+USDCC_TEST(python_viewport_display_overrides) {
+    TestSettings testSettings;
+    auto& app = pythonTestApp();
+    const AppContextScope scope({&app.stages, &app.undo, &app.tools});
+    CHECK(run("import builtins, usdcc.app\nbuiltins.app = usdcc.app\n"), "importing");
+    auto viewport = makeViewport();
+    CHECK(run("v = app.viewports()[0]\nassert v.display_overrides() == {}, v.display_overrides()\n"
+              "v.set_display_overrides({'domeLightTextures': False, 'complexity': 'high', 'fxaa': 'no'})\n"
+              "o = v.display_overrides()\nassert o == {'domeLightTextures': False, 'complexity': 'high'}, o\n"),
+          "Viewport.set_display_overrides(), what doesn't fit ignored");
+    CHECK(viewport->displayOverrides().domeLightTextures == std::optional<bool>(false) &&
+              !viewport->displayOptions().domeLightTextures,
+          "the viewport's own, and what it shows");
+    CHECK(run("app.viewports()[0].set_display_overrides({})\nassert app.viewports()[0].display_overrides() == {}\n"),
+          "back to Settings");
+    CHECK(viewport->displayOptions().domeLightTextures, "dome light textures follow Settings again");
+    CHECK(raises("app._app().set_viewport_display_overrides(app.viewports()[0].id, '[1]')", "ValueError"),
+          "not a JSON object");
+}
+
 USDCC_TEST(python_viewport_primvar_coloring) {
     TestSettings testSettings;
     auto& app = pythonTestApp();

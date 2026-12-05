@@ -711,6 +711,70 @@ USDCC_TEST(viewport_hvt_outline_option) {
     CHECK(!panel->hydraWindow()->displayOptions().hvtOutline, "and follows it");
 }
 
+// The lead's colour and the hover outline, with HVT's outline (docs/HYDRA_VIEWPORT_TOOLBOX.md
+// §6, phase 4): settings a viewport follows and a session can keep; the lead's colour has a row
+// in the Display dialog, used only where HVT draws the outline. The frames are checked on a GPU.
+USDCC_TEST(viewport_hvt_lead_and_hover_options) {
+    TestSettings testSettings;
+    usdcc::usd::defineViewportDisplaySettings();
+    Settings& settings = Settings::instance();
+    for (const char* key : {usdcc::usd::kViewportLeadColorKey, usdcc::usd::kViewportHoverHighlightKey}) {
+        CHECK(settings.contains(key) && usdcc::usd::isViewportDisplayKey(key), "a viewport setting: %s", key);
+    }
+    const usdcc::usd::HydraViewportWindow::DisplayOptions builtIn;
+    CHECK(usdcc::usd::defaultViewportDisplay().leadColor == builtIn.leadColor, "the lead's colour, built in");
+    CHECK(!usdcc::usd::defaultViewportDisplay().hoverHighlight, "no hover outline unless asked for");
+    settings.setValue(usdcc::usd::kViewportLeadColorKey, std::string("#00ff00"));
+    settings.setValue(usdcc::usd::kViewportHoverHighlightKey, true);
+    CHECK(usdcc::usd::defaultViewportDisplay().leadColor == QColor(0, 255, 0) &&
+              usdcc::usd::defaultViewportDisplay().hoverHighlight,
+          "the defaults follow their settings");
+
+    ViewportDisplayOverrides overrides;
+    overrides.leadColor = QColor(0x12, 0x34, 0x56);
+    overrides.hoverHighlight = false;
+    const QJsonObject json = overrides.toJson();
+    CHECK(json.size() == 2 && json.value("leadColor").toString() == "#123456" && !json.value("hoverHighlight").toBool(true),
+          "saved as named");
+    CHECK(ViewportDisplayOverrides::fromJson(json) == overrides, "round trip");
+    CHECK(!ViewportDisplayOverrides::fromJson(QJsonObject{{"leadColor", "not a colour"}}).leadColor, "a bad colour is ignored");
+    const usdcc::usd::HydraViewportWindow::DisplayOptions applied = overrides.applyTo(usdcc::usd::defaultViewportDisplay());
+    CHECK(applied.leadColor == QColor(0x12, 0x34, 0x56) && !applied.hoverHighlight, "overrides come before the settings");
+
+    QTemporaryDir dir;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       dir.filePath(QStringLiteral("ui.ini")));
+    usdcc::usd::StageManager stages;
+    auto toolSet = std::make_shared<usdcc::tools::ToolSet>();
+    auto panel = std::make_unique<ViewportViewPanel>(&stages, nullptr, toolSet, nullptr);
+    usdcc::usd::HydraViewportWindow* window = panel->hydraWindow();
+    CHECK(window->displayOptions().hoverHighlight && window->displayOptions().leadColor == QColor(0, 255, 0),
+          "a viewport starts with Settings'");
+    settings.setValue(usdcc::usd::kViewportHoverHighlightKey, false);
+    CHECK(!window->displayOptions().hoverHighlight, "and follows them");
+
+    QDialog* dialog = panel->showDisplayDialog();
+    auto* lead = dialog ? dialog->findChild<QPushButton*>("displayLeadColor") : nullptr;
+    auto* resetLead = dialog ? dialog->findChild<QToolButton*>("resetLeadColor") : nullptr;
+    CHECK(lead && resetLead, "the lead colour's row");
+    if (lead && resetLead) {
+        settings.setValue(usdcc::usd::kViewportHvtOutlineKey, false);
+        CHECK(!lead->isEnabled(), "without HVT's outline the lead has no colour of its own");
+        settings.setValue(usdcc::usd::kViewportHvtOutlineKey, true);
+        settings.setValue(usdcc::usd::kViewportSelectionStyleKey, std::string("Outline"));
+        CHECK(lead->isEnabled() && lead->text() == "#00ff00" && !resetLead->isEnabled(), "with it, the setting's colour");
+        ViewportDisplayOverrides own = panel->displayOverrides();
+        own.leadColor = QColor(0xff, 0, 0);
+        panel->setDisplayOverrides(own);
+        CHECK(lead->text() == "#ff0000" && resetLead->isEnabled() && window->displayOptions().leadColor == QColor(0xff, 0, 0),
+              "an override shows, and can be reset");
+        resetLead->click();
+        CHECK(!panel->displayOverrides().leadColor && window->displayOptions().leadColor == QColor(0, 255, 0),
+              "Reset drops it");
+    }
+    if (dialog) dialog->close();
+}
+
 // The resolution gate and safe frames as overrides (docs/VIEWPORT_CAMERA.md §7).
 USDCC_TEST(viewport_gate_overrides) {
     ViewportDisplayOverrides overrides;

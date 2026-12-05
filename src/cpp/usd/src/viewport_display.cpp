@@ -41,6 +41,7 @@ struct Switch {
 };
 constexpr Switch kSwitches[] = {
     {"hvtOutline", &Overrides::hvtOutline, &Options::hvtOutline, kViewportHvtOutlineKey},
+    {"hoverHighlight", &Overrides::hoverHighlight, &Options::hoverHighlight, kViewportHoverHighlightKey},
     {"showGuides", &Overrides::showGuides, &Options::showGuides, kViewportShowGuidesKey},
     {"showProxy", &Overrides::showProxy, &Options::showProxy, kViewportShowProxyKey},
     {"showRender", &Overrides::showRender, &Options::showRender, kViewportShowRenderKey},
@@ -118,7 +119,7 @@ QString cameraNavigationLabel(const std::string& name) {
 
 bool isViewportDisplayKey(const std::string& key) {
     for (const char* known : {kViewportShowGridKey, kViewportGridSizeKey, kViewportGridStepKey, kViewportBackgroundKey,
-                              kViewportSelectionStyleKey, kViewportSelectionColorKey, kViewportSelectionWidthKey,
+                              kViewportSelectionStyleKey, kViewportSelectionColorKey, kViewportSelectionWidthKey, kViewportLeadColorKey,
                               kViewportComplexityKey, kViewportResolutionKey, kViewportRenderScaleKey,
                               kViewportCameraNavigationKey, kViewportLightGizmosKey, kViewportCameraGizmosKey}) {
         if (key == known) return true;
@@ -380,6 +381,26 @@ void defineViewportDisplaySettings() {
                        "and is at most about 2 pixels wide.",
         .type = SettingType::Bool,
         .defaultValue = builtIn.hvtOutline,
+    });
+    settings.define({
+        .key = kViewportLeadColorKey,
+        .category = "Viewport",
+        .group = "Selection",
+        .label = "Lead selection color",
+        .description = "With the outline drawn by HVT: the color of the last prim selected, when two or more are, "
+                       "so it stands out from the rest.",
+        .type = SettingType::Color,
+        .defaultValue = builtIn.leadColor.name().toStdString(),
+    });
+    settings.define({
+        .key = kViewportHoverHighlightKey,
+        .category = "Viewport",
+        .group = "Selection",
+        .label = "Outline the prim under the cursor",
+        .description = "With the outline drawn by HVT: outline the prim a click would select when the cursor rests "
+                       "on it, faintly, or brighter if it's selected.",
+        .type = SettingType::Bool,
+        .defaultValue = builtIn.hoverHighlight,
     });
 
     // How Hydra draws the stage (docs/VIEWPORT_DISPLAY.md).
@@ -691,6 +712,8 @@ HydraViewportWindow::DisplayOptions defaultViewportDisplay() {
     }
     const QColor selection = usdcc::ui::settingColor(kViewportSelectionColorKey);
     if (selection.isValid()) options.selectionColor = selection;
+    const QColor lead = usdcc::ui::settingColor(kViewportLeadColorKey);
+    if (lead.isValid()) options.leadColor = lead;
     options.selectionWidth = std::clamp(settings.get<int>(kViewportSelectionWidthKey), kMinSelectionWidth, kMaxSelectionWidth);
     if (const auto complexity = complexityFromName(QString::fromStdString(settings.get<std::string>(kViewportComplexityKey)))) {
         options.complexity = *complexity;
@@ -728,6 +751,7 @@ HydraViewportWindow::DisplayOptions ViewportDisplayOverrides::applyTo(HydraViewp
     if (selectionStyle) defaults.selectionStyle = *selectionStyle;
     if (selectionColor) defaults.selectionColor = *selectionColor;
     if (selectionWidth) defaults.selectionWidth = *selectionWidth;
+    if (leadColor) defaults.leadColor = *leadColor;
     if (shading) defaults.shading = *shading;
     if (complexity) defaults.complexity = *complexity;
     if (lightGizmos) defaults.lightGizmos = *lightGizmos;
@@ -754,6 +778,7 @@ QJsonObject ViewportDisplayOverrides::toJson() const {
     if (selectionStyle) json.insert(QStringLiteral("selectionStyle"), QLatin1String(selectionStyleName(*selectionStyle)));
     if (selectionColor) json.insert(QStringLiteral("selectionColor"), selectionColor->name());
     if (selectionWidth) json.insert(QStringLiteral("selectionWidth"), *selectionWidth);
+    if (leadColor) json.insert(QStringLiteral("leadColor"), leadColor->name());
     if (shading) json.insert(QStringLiteral("shading"), QLatin1String(shadingModeName(*shading)));
     if (complexity) json.insert(QStringLiteral("complexity"), QLatin1String(complexityName(*complexity)));
     if (lightGizmos) json.insert(QStringLiteral("lightGizmos"), QLatin1String(gizmoDisplayName(*lightGizmos)));
@@ -790,6 +815,10 @@ ViewportDisplayOverrides ViewportDisplayOverrides::fromJson(const QJsonObject& j
     if (const QJsonValue v = json.value(QStringLiteral("selectionColor")); v.isString()) {
         const QColor color = QColor::fromString(v.toString());
         if (color.isValid()) overrides.selectionColor = color;
+    }
+    if (const QJsonValue v = json.value(QStringLiteral("leadColor")); v.isString()) {
+        const QColor color = QColor::fromString(v.toString());
+        if (color.isValid()) overrides.leadColor = color;
     }
     if (const QJsonValue v = json.value(QStringLiteral("selectionWidth")); v.isDouble()) {
         const double width = v.toDouble();

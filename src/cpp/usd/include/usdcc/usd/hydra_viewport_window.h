@@ -281,6 +281,11 @@ public:
         // Outline drawn by HVT's OutlineManager inside the frame, not by SelectionOverlay
         // (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 3): Storm only, the Outline style only.
         bool hvtOutline = false;
+        // With HVT's outline only (phase 4): the lead, the last of two or more selected prims,
+        // in a colour of its own (opaque; by default the selection colour halfway to white),
+        // and the prim under the resting cursor outlined (hover, off by default).
+        QColor leadColor = QColor(0xff, 0xd3, 0x80);
+        bool hoverHighlight = false;
         // How Hydra draws the stage (docs/VIEWPORT_DISPLAY.md): shading, refinement, which
         // purposes show, the stage's materials, culling, and the dome light's map behind.
         ShadingMode shading = ShadingMode::SmoothShaded;
@@ -378,7 +383,7 @@ public:
     // display options' domeLightTextures.
     void setDomeLightVisible(bool visible);
     // Color By (docs/PRIMVAR_VIEWER.md §17): the geometry coloured by a primvar, through a scene
-    // index filter in this viewport's engine, every renderer that draws displayColor alike. Its
+    // index filter in this viewport's scene (one of its own then, not shared), every renderer that draws displayColor alike. Its
     // range and categories are the stage's (primvarColorStats()), worked out again by
     // refreshPrimvarColoring(), which the panel calls after edits; the time changes them only
     // for a primvar with time samples.
@@ -386,7 +391,7 @@ public:
     const PrimvarColoring& primvarColoring() const;
     const PrimvarColorStats& primvarColorStats() const;
     void refreshPrimvarColoring();
-    // The engine has the filter and it colours: for tests.
+    // The engine has the colouring: for tests.
     bool isColoringGeometry() const;
     // The overlays of ViewportOverlays it draws (docs/PRIMVAR_VIEWER.md §9.2): all but those
     // hidden, given `stage` for its per-stage state (the primvar elements). Redraws on a change.
@@ -662,6 +667,11 @@ private:
     void recordFrame(double milliseconds);
     void updateHover(const QPointF& position);
     void showRollover();
+    // The hover outline: on while asked for and HVT draws the outline; picked once the cursor
+    // rests, dropped when it leaves or a button goes down.
+    bool hoverOutlineActive() const;
+    void pickHover();
+    void clearHover();
 
     QOpenGLContext* m_context = nullptr;
     // Hydra, through the Hydra Viewport Toolbox (viewport_hydra.h). Named for the
@@ -682,7 +692,7 @@ private:
     std::weak_ptr<const Stage> m_overlayStage;
     struct ColorBy;
     std::unique_ptr<ColorBy> m_colorBy;
-    // Hands the coloring to the engine's filter.
+    // Hands the coloring to the engine, for its scene's filter.
     void applyPrimvarColoring();
     std::optional<HudLegend> primvarLegend() const;
     std::set<std::string> m_hiddenOverlays;
@@ -755,6 +765,10 @@ private:
     QPointF m_cursorPos;
     QString m_rollover;
     QTimer* m_rolloverTimer = nullptr;  // the cursor has rested
+    // The prim HVT's outline shows under the resting cursor (DisplayOptions::hoverHighlight),
+    // what a click there would select; empty while the cursor moves on or is elsewhere.
+    PXR_NS::SdfPath m_hoverPrim;
+    QTimer* m_hoverTimer = nullptr;  // the cursor has rested, briefly
     QTimer* m_idleTimer = nullptr;      // no frame for a while: the frame time goes
     QElapsedTimer m_clock;
     std::deque<qint64> m_frameTimes;  // when the last second's frames were drawn

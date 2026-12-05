@@ -63,6 +63,66 @@ set(OPENUSD_INSTALL_PATH_DEBUG "${pxr_DIR}")
 
 add_subdirectory("${PROJECT_SOURCE_DIR}/external/hydra-viewport-toolbox" hydra-viewport-toolbox EXCLUDE_FROM_ALL)
 
+# Our fixes to HVT, until Autodesk's own code has them: each one a source file of HVT's that a
+# target compiles from a copy in our build folder, with one piece of text replaced. The
+# submodule stays as Autodesk has it. A replacement that no longer finds its text stops the
+# configure: HVT changed there, so look whether the fix is in it now (then drop it here) or
+# where it moved to.
+#   target  - HVT's target that compiles the file
+#   file    - the file, from HVT's source/ folder
+#   find    - the text to replace, found exactly once
+#   replace - what it becomes
+function(usdcc_patch_hvt_source target file find replace)
+    set(_original "${PROJECT_SOURCE_DIR}/external/hydra-viewport-toolbox/source/${file}")
+    file(READ "${_original}" _text)
+    string(FIND "${_text}" "${find}" _first)
+    string(FIND "${_text}" "${find}" _last REVERSE)
+    if(_first EQUAL -1 OR NOT _first EQUAL _last)
+        message(FATAL_ERROR "HVT patch: the text to replace in source/${file} is no longer there "
+                            "exactly once (cmake/hvt/CMakeLists.txt). Is the fix in HVT now?")
+    endif()
+    string(REPLACE "${find}" "${replace}" _text "${_text}")
+    set(_patched "${CMAKE_CURRENT_BINARY_DIR}/patched/${file}")
+    # Written only when it changes, or every configure would rebuild it.
+    set(_previous "")
+    if(EXISTS "${_patched}")
+        file(READ "${_patched}" _previous)
+    endif()
+    if(NOT _previous STREQUAL _text)
+        file(WRITE "${_patched}" "${_text}")
+    endif()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_original}")
+
+    get_target_property(_dir ${target} SOURCE_DIR)
+    get_target_property(_sources ${target} SOURCES)
+    set(_found OFF)
+    set(_kept)
+    foreach(_source IN LISTS _sources)
+        get_filename_component(_absolute "${_source}" ABSOLUTE BASE_DIR "${_dir}")
+        if(_absolute STREQUAL _original)
+            set(_found ON)
+        else()
+            list(APPEND _kept "${_source}")
+        endif()
+    endforeach()
+    if(NOT _found)
+        message(FATAL_ERROR "HVT patch: ${target} no longer compiles source/${file}.")
+    endif()
+    set_property(TARGET ${target} PROPERTY SOURCES ${_kept} "${_patched}")
+    # Its "..." includes, from the folder of the original.
+    get_filename_component(_original_dir "${_original}" DIRECTORY)
+    set_property(SOURCE "${_patched}" TARGET_DIRECTORY ${target} APPEND PROPERTY INCLUDE_DIRECTORIES "${_original_dir}")
+endfunction()
+
+# The selection outline a frame late on macOS (#187, phase 3). OutlineMaskTask's compute shader
+# writes the mask texture, but binds it without `writable`. HgiMetal then declares the texture
+# read-only to Metal (useResource:usage: without MTLResourceUsageWrite), so Metal doesn't order
+# the overlay task's read after the write: the overlay draws the mask of the frame before, the
+# previous selection's outline. GL ignores the flag.
+usdcc_patch_hvt_source(hvt_tasks "tasks/outline/outlineMaskTask.cpp"
+    "        outputTextureDesc.resourceType = HgiBindResourceTypeStorageImage;\n"
+    "        outputTextureDesc.resourceType = HgiBindResourceTypeStorageImage;\n        outputTextureDesc.writable     = true;\n")
+
 # HVT's headers are system headers where we include them, as OpenUSD's are: our warnings
 # (UsdccWarnings.cmake, errors on CI) are for our code. Clang's -Wshadow, for one, stops at a
 # local of outlineMaskTask.h's operator<< that shadows a field. HVT's own files keep its flags.

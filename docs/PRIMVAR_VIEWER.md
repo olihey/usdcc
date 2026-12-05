@@ -228,6 +228,13 @@ How the colors get to Hydra:
   `displayColor` lazily from the primvar's own data source, so time samples and edits follow without
   usdcc tracking them.
 
+**Since 2026-12-05 the hook is simpler.** The viewport draws through HVT and makes its scene index chain
+itself ([HYDRA_VIEWPORT_TOOLBOX.md](HYDRA_VIEWPORT_TOOLBOX.md) §6 "Phase 5"), so the filter is the last
+index of that chain (`SharedScene` in `viewport_hydra.cpp`) and the plugin callback and the claim are
+gone. The window hands the filter's state to its `ViewportHydra` (`setPrimvarColoring()`), which sets it
+before the next frame. Viewports of one stage share a render index, but not one with Color By on: such a
+viewport moves to a render index of its own, and back when Color By is off.
+
 The simplest form needs no path mapping at all: **"color everything by primvar `X`"**, per viewport.
 Prims without `X` go grey. Instances and prototypes come for free, as the filter sees Hydra's prims.
 

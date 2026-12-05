@@ -14,6 +14,7 @@ renderer settings a script can read and change. ``version()`` is usdcc's version
 
 from __future__ import annotations
 
+import json
 import math
 from typing import TYPE_CHECKING, Any
 
@@ -462,6 +463,18 @@ class Viewport:
         primvar's type."""
         _app().set_viewport_primvar_coloring(self._id, primvar or "", colorizer, None if range is None else (float(range[0]), float(range[1])),
                                              int(component), bool(lit))
+
+    def display_overrides(self) -> dict[str, Any]:
+        """Its display options that differ from Settings > Viewport's (docs/VIEWPORT_DISPLAY.md), as
+        a session keeps them: only those it overrides, e.g. ``{"domeLightTextures": False,
+        "complexity": "high"}``."""
+        return json.loads(_app().viewport_display_overrides(self._id))
+
+    def set_display_overrides(self, overrides: dict[str, Any]) -> None:
+        """Replaces its display overrides, as its options menu and Display dialog set them; a key
+        left out follows Settings again. The keys and values are a session's (``display_overrides()``);
+        one that doesn't fit is ignored, as when a session loads."""
+        _app().set_viewport_display_overrides(self._id, json.dumps(dict(overrides)))
 
     def renderers(self) -> list[str]:
         """The renderers it can switch to: once it has drawn, those that can render here;
