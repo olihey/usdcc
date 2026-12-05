@@ -1,14 +1,15 @@
 # clang-format for usdcc's C++, written to match the code as it is (December 2026):
 # run over src/ and tests/ it changes about 1% of the lines, and most of those are
 # places where the code disagrees with itself (case labels, wrapped string literals,
-# blender_mesh_tools). Needs clang-format 18 or newer.
+# blender_mesh_tools). Pinned to clang-format 22.1.8 (`pip install clang-format==22.1.8`),
+# which CI checks with: other versions format a little differently.
 #
 # What the existing code does, and so what this keeps:
 #   4 spaces, no tabs; braces on the same line everywhere (functions too);
 #   `public:` at the class's indent; namespaces not indented, closed with
 #   `}  // namespace x`; `T* p` / `T& r`; `const T&` (west const);
 #   short functions, ifs and case labels on one line; designated initialisers
-#   one per line; no hard column limit (see ColumnLimit).
+#   one per line; no hard column limit (see ColumnLimit). Enums one value per line.
 Language: Cpp
 BasedOnStyle: Google
 Standard: c++20
@@ -42,7 +43,9 @@ AllowShortLoopsOnASingleLine: true
 AllowShortCaseLabelsOnASingleLine: true
 AllowShortLambdasOnASingleLine: All
 AllowShortBlocksOnASingleLine: Empty
-AllowShortEnumsOnASingleLine: true
+# With ColumnLimit 0 no enum is short enough, and a one-line enum would come out
+# aligned after its brace; one value per line instead (#234).
+AllowShortEnumsOnASingleLine: false
 
 AlignAfterOpenBracket: Align
 AlignTrailingComments:
