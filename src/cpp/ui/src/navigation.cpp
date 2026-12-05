@@ -232,7 +232,7 @@ void defineNavigationSettings(Settings& settings) {
                      .description = "The wheel moves the camera towards what the cursor is on, not towards the "
                                     "middle of the view. The 2D editors always zoom about the cursor.",
                      .type = SettingType::Bool,
-                     .defaultValue = false});
+                     .defaultValue = true});
     settings.define({.key = kTrackpadKey,
                      .category = kCategory,
                      .group = "Trackpad",

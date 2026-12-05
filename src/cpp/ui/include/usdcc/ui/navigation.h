@@ -64,7 +64,7 @@ struct NavigationScheme {
 struct NavigationOptions {
     double zoomSpeed = 1.0;          // how many steps a wheel notch is
     bool invertZoom = false;         // the wheel and a zoom drag go the other way
-    bool zoomToCursor = false;       // 3D views: the wheel zooms towards what the cursor is on
+    bool zoomToCursor = true;        // 3D views: the wheel zooms towards what the cursor is on
     bool trackpadNavigates = false;  // a two-finger scroll pans and orbits; else it zooms
 };
 
