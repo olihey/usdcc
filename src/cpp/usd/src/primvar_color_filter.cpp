@@ -10,7 +10,6 @@
 #include <pxr/imaging/hd/overlayContainerDataSource.h>
 #include <pxr/imaging/hd/primvarSchema.h>
 #include <pxr/imaging/hd/primvarsSchema.h>
-#include <pxr/imaging/hd/sceneIndexPluginRegistry.h>
 #include <pxr/imaging/hd/tokens.h>
 
 #include <algorithm>
@@ -22,8 +21,6 @@ PXR_NAMESPACE_USING_DIRECTIVE
 namespace usdcc::usd {
 
 namespace {
-
-thread_local PrimvarColorSceneIndex::RefPtr* t_claim = nullptr;
 
 using State = PrimvarColorSceneIndex::State;
 
@@ -78,23 +75,6 @@ HdContainerDataSourceHandle missing() {
             .SetRole(colorRole())
             .Build();
     return primvar;
-}
-
-HdSceneIndexBaseRefPtr appendFilter(const std::string&, const HdSceneIndexBaseRefPtr& inputScene, const HdContainerDataSourceHandle&) {
-    if (!t_claim) return inputScene;
-    PrimvarColorSceneIndex::RefPtr filter = PrimvarColorSceneIndex::New(inputScene);
-    *t_claim = filter;
-    return filter;
-}
-
-void registerOnce() {
-    static std::once_flag once;
-    std::call_once(once, []() {
-        // No renderer name: for every renderer. Phase 0, first: before a delegate's own, which may
-        // turn implicit surfaces into meshes and must see the colours.
-        HdSceneIndexPluginRegistry::GetInstance().RegisterSceneIndexForRenderer(
-            std::string(), &appendFilter, nullptr, 0, HdSceneIndexPluginRegistry::InsertionOrderAtStart);
-    });
 }
 
 const HdDataSourceLocatorSet& colorLocators() {
@@ -211,12 +191,5 @@ void PrimvarColorSceneIndex::_PrimsDirtied(const HdSceneIndexBase&, const HdScen
     }
     _SendPrimsDirtied(out);
 }
-
-PrimvarColorClaim::PrimvarColorClaim(PrimvarColorSceneIndex::RefPtr* slot) : m_previous(t_claim) {
-    registerOnce();
-    t_claim = slot;
-}
-
-PrimvarColorClaim::~PrimvarColorClaim() { t_claim = m_previous; }
 
 }  // namespace usdcc::usd

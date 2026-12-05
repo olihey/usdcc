@@ -8,6 +8,12 @@
 //
 // Made, used and freed with the viewport's GL context current. One per viewport; a new stage
 // keeps it (the scene is made anew for the stage at the next frame) and its render delegate.
+//
+// Phase 5: viewports on Storm that draw the same stage with the same scene options
+// (complexity, culling, scene lights and materials, no Color By) draw from one render index,
+// each through a frame pass of its own, so the stage is loaded once. Any other viewport has a
+// render index of its own. The delegate, its settings and the selection are then the shared
+// index's.
 
 #include <pxr/base/gf/matrix4d.h>
 #include <pxr/base/gf/vec2i.h>
@@ -24,6 +30,8 @@
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usdImaging/usdImagingGL/renderParams.h>
+
+#include "primvar_color_filter.h"
 
 #include <memory>
 #include <optional>
@@ -90,10 +98,18 @@ public:
     // The selection's outline drawn in the frame by HVT's OutlineManager (phase 3): after the
     // view transform, in `color` as it is shown, about `width` device pixels wide. Off at
     // first. Storm only: drawsOutline() says whether the renderer has it.
+    // Phase 4: `lead`, a selected path (or none), recoloured in `leadColor`; `hover`, the path a
+    // click would select under the resting cursor (or none), outlined faintly, or brighter when
+    // `hoverSelected` (it is, or is under, a selected path). Both are stage paths, as the
+    // selection's are.
     struct Outline {
         bool enabled = false;
         PXR_NS::GfVec4f color{1.0f, 0.65f, 0.0f, 1.0f};
         double width = 2.0;
+        PXR_NS::GfVec4f leadColor{1.0f, 0.83f, 0.5f, 1.0f};
+        PXR_NS::SdfPath lead;
+        PXR_NS::SdfPath hover;
+        bool hoverSelected = false;
         bool operator==(const Outline&) const = default;
     };
     virtual bool drawsOutline() const = 0;
@@ -102,6 +118,10 @@ public:
     // Draws `root`'s stage below `root`, composited into the framebuffer bound now (colour and
     // depth, over what it holds). May throw, as Hydra may.
     virtual void render(const PXR_NS::UsdPrim& root, const PXR_NS::UsdImagingGLRenderParams& params) = 0;
+
+    // Color By (docs/PRIMVAR_VIEWER.md §5.2): the primvar shown as colour, or none. A viewport
+    // with one draws from a render index of its own (its filter is in the scene).
+    virtual void setPrimvarColoring(std::shared_ptr<const PrimvarColorSceneIndex::State> state) = 0;
 
     // What's selected, and the colour Hydra draws it in when params.highlight asks for it.
     virtual void setSelectionColor(const PXR_NS::GfVec4f& color) = 0;
@@ -114,7 +134,8 @@ public:
 };
 
 // A new one with the renderer `pluginId`, else Hydra's default if that isn't available (the
-// caller checks rendererId()). Needs the viewport's GL context current.
+// caller checks rendererId()). Needs the viewport's GL context current, and its contexts share
+// with the other viewports' (one Hgi draws for all of them).
 std::unique_ptr<ViewportHydra> makeViewportHydra(const PXR_NS::TfToken& pluginId);
 
 // The render delegates there are, and a name to show for one.

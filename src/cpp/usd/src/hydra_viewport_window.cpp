@@ -153,7 +153,7 @@ const HydraViewportWindow* g_showAllGizmosHolder = nullptr;
 
 // Color By's state (docs/PRIMVAR_VIEWER.md §17).
 struct HydraViewportWindow::ColorBy {
-    PrimvarColorSceneIndex::RefPtr filter;  // the current engine's, made with it
+    bool applied = false;  // the engine has it (applyPrimvarColoring())
     PrimvarColoring coloring;
     PrimvarColorStats stats;
 };
@@ -269,6 +269,11 @@ HydraViewportWindow::HydraViewportWindow(QWindow* parent)
     m_rolloverTimer->setSingleShot(true);
     m_rolloverTimer->setInterval(400);
     connect(m_rolloverTimer, &QTimer::timeout, this, &HydraViewportWindow::showRollover);
+    // HVT's hover outline (phase 4): sooner than the HUD's line, as it's only an outline.
+    m_hoverTimer = new QTimer(this);
+    m_hoverTimer->setSingleShot(true);
+    m_hoverTimer->setInterval(60);
+    connect(m_hoverTimer, &QTimer::timeout, this, &HydraViewportWindow::pickHover);
     // The frame time only means something while frames keep coming.
     // Overlays come and go, and say when what they draw changed.
     connect(&ViewportOverlays::instance(), &ViewportOverlays::changed, this, &HydraViewportWindow::scheduleFrame);
@@ -321,7 +326,7 @@ void HydraViewportWindow::releaseEngine() {
     m_selectionOverlay.reset();
     m_overlayRenderer.reset();
     m_engine.reset();
-    m_colorBy->filter.Reset();  // that engine's
+    m_colorBy->applied = false;  // that engine's
     forgetRendererHalt();
     m_framebuffer.reset();
     if (current && m_hudTexture) m_context->functions()->glDeleteTextures(1, &m_hudTexture);
@@ -393,13 +398,8 @@ void HydraViewportWindow::rebuildEngine() {
         scheduleFrame();
         return;
     }
-    m_colorBy->filter.Reset();
-    {
-        // Its render index gets this viewport's Color By filter.
-        const PrimvarColorClaim claim(&m_colorBy->filter);
-        m_engine = makeViewportHydra(rendererPluginId);
-        forgetRendererHalt();
-    }
+    m_engine = makeViewportHydra(rendererPluginId);
+    forgetRendererHalt();
     applyPrimvarColoring();
     configureEngine();
 }
@@ -487,9 +487,7 @@ void HydraViewportWindow::ensureEngine() {
     }
     if (!m_engine) {
         if (!m_context->isValid() || !m_context->makeCurrent(this)) return;
-        m_colorBy->filter.Reset();
         {
-            const PrimvarColorClaim claim(&m_colorBy->filter);  // Color By's filter, in its render index
             // The one asked for (setRendererPlugin() before the first frame, or the one in use
             // before releaseEngine()), else the default one, else Storm: not Hydra's default,
             // as delegates of the same priority go by type name and a pack's
@@ -986,6 +984,29 @@ void HydraViewportWindow::showRollover() {
     scheduleFrame();
 }
 
+bool HydraViewportWindow::hoverOutlineActive() const {
+    return m_display.hoverHighlight && m_outlineInFrame && m_stage;
+}
+
+void HydraViewportWindow::pickHover() {
+    if (!hoverOutlineActive()) {
+        clearHover();
+        return;
+    }
+    const PXR_NS::SdfPath path = pickPrim(ndcFromPixel(m_cursorPos));
+    if (path == m_hoverPrim) return;
+    m_hoverPrim = path;
+    // A full frame: the pick drew with the frame's framebuffer bound.
+    scheduleFrame();
+}
+
+void HydraViewportWindow::clearHover() {
+    m_hoverTimer->stop();
+    if (m_hoverPrim.IsEmpty()) return;
+    m_hoverPrim = PXR_NS::SdfPath();
+    scheduleFrame();
+}
+
 std::vector<PXR_NS::TfToken> HydraViewportWindow::rendererPlugins() const {
     return m_engine ? viewportRendererPlugins() : std::vector<PXR_NS::TfToken>{};
 }
@@ -1020,13 +1041,7 @@ void HydraViewportWindow::setRendererPlugin(const PXR_NS::TfToken& pluginId) {
         return;
     }
     const PXR_NS::TfToken previous = m_engine->rendererId();
-    bool switched = false;
-    {
-        // Another renderer is another render index, with a Color By filter of its own.
-        const PrimvarColorClaim claim(&m_colorBy->filter);
-        switched = m_engine->setRenderer(pluginId);
-    }
-    applyPrimvarColoring();
+    const bool switched = m_engine->setRenderer(pluginId);
     if (switched) {
         if (m_engine->rendererId() != previous) forgetRendererHalt();  // a new one, running
         requestColorAov();        // a new delegate's task controller starts without it
@@ -1804,7 +1819,7 @@ const PrimvarColoring& HydraViewportWindow::primvarColoring() const { return m_c
 
 const PrimvarColorStats& HydraViewportWindow::primvarColorStats() const { return m_colorBy->stats; }
 
-bool HydraViewportWindow::isColoringGeometry() const { return m_colorBy->filter && m_colorBy->filter->state(); }
+bool HydraViewportWindow::isColoringGeometry() const { return m_engine && m_colorBy->applied; }
 
 void HydraViewportWindow::refreshPrimvarColoring() {
     const PrimvarColoring& coloring = m_colorBy->coloring;
@@ -1823,10 +1838,11 @@ void HydraViewportWindow::refreshPrimvarColoring() {
 }
 
 void HydraViewportWindow::applyPrimvarColoring() {
-    if (!m_colorBy->filter) return;
+    if (!m_engine) return;
     const PrimvarColoring& coloring = m_colorBy->coloring;
+    m_colorBy->applied = coloring.active();
     if (!coloring.active()) {
-        m_colorBy->filter->setState(nullptr);
+        m_engine->setPrimvarColoring(nullptr);
         return;
     }
     auto state = std::make_shared<PrimvarColorSceneIndex::State>();
@@ -1838,7 +1854,7 @@ void HydraViewportWindow::applyPrimvarColoring() {
     }
     state->input.range = coloring.range ? *coloring.range : m_colorBy->stats.range.value_or(PrimvarColorRange());
     state->input.component = coloring.component;
-    m_colorBy->filter->setState(std::move(state));
+    m_engine->setPrimvarColoring(std::move(state));  // in its scene at its next frame
 }
 
 std::optional<HudLegend> HydraViewportWindow::primvarLegend() const {
@@ -1905,6 +1921,7 @@ bool HydraViewportWindow::event(QEvent* ev) {
     }
     if (ev->type() == QEvent::Leave) {
         m_rolloverTimer->stop();
+        clearHover();
         const bool shown = m_hudHover != HudItem::None || !m_rollover.isEmpty();
         m_hudHover = HudItem::None;
         m_rollover.clear();
@@ -2094,11 +2111,24 @@ void HydraViewportWindow::renderNow() {
     m_outlineInFrame = !m_previewMode && m_display.hvtOutline && m_display.selectionStyle == SelectionStyle::Outline &&
                        m_engine->drawsOutline();
     ViewportHydra::Outline outline;
-    outline.enabled = m_outlineInFrame && !m_selectedPaths.empty();
-    outline.color = PXR_NS::GfVec4f(static_cast<float>(m_display.selectionColor.redF()),
-                                    static_cast<float>(m_display.selectionColor.greenF()),
-                                    static_cast<float>(m_display.selectionColor.blueF()), 1.0f);
+    auto opaque = [](const QColor& color) {
+        return PXR_NS::GfVec4f(static_cast<float>(color.redF()), static_cast<float>(color.greenF()),
+                               static_cast<float>(color.blueF()), 1.0f);
+    };
+    outline.color = opaque(m_display.selectionColor);
     outline.width = usdcc::ui::UiScaleController::instance().pixels(m_display.selectionWidth) * pixelRatio * hw / w;
+    // Phase 4: the lead, the last selected, only among two or more (one prim alone keeps the
+    // selection colour); the hover, while asked for, brighter when it is selected.
+    outline.leadColor = opaque(m_display.leadColor);
+    if (m_selectedPaths.size() >= 2) outline.lead = m_selectedPaths.back();
+    if (!hoverOutlineActive()) m_hoverPrim = PXR_NS::SdfPath();
+    if (m_outlineInFrame && m_display.hoverHighlight) {
+        outline.hover = m_hoverPrim;
+        outline.hoverSelected =
+            !m_hoverPrim.IsEmpty() && std::any_of(m_selectedPaths.begin(), m_selectedPaths.end(),
+                                                  [this](const PXR_NS::SdfPath& p) { return m_hoverPrim.HasPrefix(p); });
+    }
+    outline.enabled = m_outlineInFrame && (!m_selectedPaths.empty() || !outline.hover.IsEmpty());
 
     if (m_stage) try {
         if (shading == ShadingMode::HiddenLine) {
@@ -2196,7 +2226,8 @@ void HydraViewportWindow::renderNow() {
             else if (value.IsHolding<int>()) m_percentDone = value.UncheckedGet<int>();
         }
     }
-    if (m_stage) recordFrame(static_cast<double>(frameTimer.nsecsElapsed()) / 1e6);
+    const double frameMs = static_cast<double>(frameTimer.nsecsElapsed()) / 1e6;
+    if (m_stage) recordFrame(frameMs);
 
     const QRect frame(0, 0, w, h);
     QOpenGLFramebufferObject::blitFramebuffer(nullptr, frame, m_framebuffer.get(), frame);
@@ -2206,6 +2237,9 @@ void HydraViewportWindow::renderNow() {
 
     if (m_stage && !m_firstFrameRendered) {
         m_firstFrameRendered = true;
+        // Mostly Hydra loading the stage, unless another viewport shares what it loaded
+        // (viewport_hydra.h, phase 5).
+        USDCC_LOG_INFO("usdcc.viewport", "The stage's first frame took {:.0f} ms", frameMs);
         Q_EMIT firstFrameRendered();
     }
     if (m_firstFrameRendered) Q_EMIT frameRendered();
@@ -2277,6 +2311,7 @@ void HydraViewportWindow::mousePressEvent(QMouseEvent* event) {
     if (QGuiApplication::focusWindow() != this) requestActivate();
     Q_EMIT pressed();
     m_rolloverTimer->stop();
+    clearHover();
     if (!m_rollover.isEmpty()) {
         m_rollover.clear();
         refreshHud();
@@ -2369,6 +2404,7 @@ void HydraViewportWindow::mouseMoveEvent(QMouseEvent* event) {
         // Hovering: the HUD's labels and axes light up, and once the cursor rests the
         // prim under it shows.
         updateHover(event->position());
+        if (hoverOutlineActive()) m_hoverTimer->start();
         if (hudActive() && m_display.hudRollover && m_stage) {
             if (!m_rollover.isEmpty()) {
                 m_rollover.clear();
