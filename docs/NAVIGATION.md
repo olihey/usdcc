@@ -22,6 +22,10 @@ The wheel, a trackpad and a pinch do the same thing in every view, at the same s
   right and up. A 2D editor zooms about the cursor, or about where the drag began; a 3D view's
   wheel along the cursor's ray (**Zoom to cursor**, on by default), or with it off towards the
   middle of the view, as a zoom drag always does.
+- **Pan** in a 3D view keeps what the cursor took hold of under it: what's drawn there, else
+  the grid. Up to four times as far as the camera's target (`limitedPanDepth()`): further, the
+  ground near the horizon or the sky would throw the camera across the scene in a pixel, so
+  there the pan goes as it would at that depth.
 - **The key that frames** is Settings > Shortcuts > Fit to view (F) in every view: the
   viewport has it as an application-wide action, and the view with the focus claims it first
   (`claimFrameKey()`).

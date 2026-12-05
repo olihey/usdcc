@@ -613,6 +613,7 @@ private:
     // How far in front of the eye a pan starting at `position` holds the scene under the
     // cursor (panUnitsPerPixel()): what's drawn there, else the grid where it shows, else
     // as far as the target. Perspective only: orthographic, the depth makes no difference.
+    // A pan goes by it through limitedPanDepth().
     double panDepthAt(const QPointF& position);
     // The depth of what the frame on screen has at `position`, from its depth buffer.
     // Nothing where it drew nothing, or while that frame isn't the camera's (paused).

@@ -251,6 +251,12 @@ USDCC_TEST(orbit_camera_pan_keeps_the_point_under_the_cursor) {
     CHECK(closeTo((pixelOf(panned, further) - pixelOf(start, further))[0], 50.0, 1e-6), "twice as far: half as fast");
     CHECK(closeTo(panUnitsPerPixel(8.0, kFovY, kHeight) * kHeight, orthographicSizeFor(8.0, kFovY)),
           "a pixel covers the view's height at that depth, over its pixels");
+
+    // Ground near the horizon, or the sky at the far clip: the pan goes no faster than
+    // at four times the target's distance.
+    CHECK(limitedPanDepth(30.0, 12.0) == 30.0 && limitedPanDepth(48.0, 12.0) == 48.0,
+          "within four times the distance, the depth is the point's");
+    CHECK(limitedPanDepth(5000.0, 12.0) == 48.0, "beyond, four times the distance: %f", limitedPanDepth(5000.0, 12.0));
 }
 
 USDCC_TEST(orbit_camera_pan_depth_from_the_depth_buffer) {
