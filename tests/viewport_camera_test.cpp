@@ -626,6 +626,7 @@ USDCC_TEST(viewport_navigates_by_the_scheme) {
         const PXR_NS::GfVec3d projected = (frustum.ComputeViewMatrix() * frustum.ComputeProjectionMatrix()).Transform(point);
         return PXR_NS::GfVec2d(projected[0], projected[1]);
     };
+    settings.setValue("Navigation/zoomToCursor", false);
     window->setCameraState(start);
     const PXR_NS::GfVec3d seen = window->frustum().ComputePickRay(ndc).GetPoint(20.0);
     CHECK((onScreen(seen) - ndc).GetLength() < 1e-6, "a point on the cursor's ray is under the cursor");
@@ -651,7 +652,13 @@ USDCC_TEST(viewport_navigates_by_the_scheme) {
     CHECK(std::abs(window->cameraState().distance - 50.0 / 0.81) < 1e-9, "the speed and the direction are the settings': %f",
           window->cameraState().distance);
 
+    // Zoom to cursor is the default: with the page reset, the wheel keeps the cursor's point.
     settings.resetCategory("Navigation");
+    window->setCameraState(start);
+    wheel(cursor, 1);
+    CHECK((onScreen(seen) - ndc).GetLength() < 1e-6 && std::abs(window->cameraState().distance - 45.0) < 1e-9,
+          "by default the wheel zooms to the cursor: off by %g", (onScreen(seen) - ndc).GetLength());
+
     viewport.reset();
 }
 

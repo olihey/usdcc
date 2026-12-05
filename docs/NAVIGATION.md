@@ -19,8 +19,9 @@ The wheel, a trackpad and a pinch do the same thing in every view, at the same s
   follow: Blender's middle button orbits a 3D view and pans a 2D one.
 - **Zoom** is one step for a wheel notch: everything nine tenths as far away, or nine tenths of
   the range shown (`kNavigationZoomPerStep`). A zoom drag is a step every 24 pixels, in to the
-  right and up. A 2D editor zooms about the cursor, or about where the drag began; a 3D view
-  towards the middle of the view, or with **Zoom to cursor** along the cursor's ray.
+  right and up. A 2D editor zooms about the cursor, or about where the drag began; a 3D view's
+  wheel along the cursor's ray (**Zoom to cursor**, on by default), or with it off towards the
+  middle of the view, as a zoom drag always does.
 - **The key that frames** is Settings > Shortcuts > Fit to view (F) in every view: the
   viewport has it as an application-wide action, and the view with the focus claims it first
   (`claimFrameKey()`).
@@ -59,7 +60,7 @@ once for 2D editors.
 | `Navigation/editor2d.pan`, `editor2d.zoom` | MouseBinding | Middle, Alt+Right | And for 2D editors |
 | `Navigation/zoomSpeed` | Float 0.1–5 | 1 | How many steps a wheel notch is; a zoom drag too |
 | `Navigation/invertZoom` | Bool | off | The wheel and a zoom drag go the other way |
-| `Navigation/zoomToCursor` | Bool | off | 3D views: the wheel moves the camera towards what the cursor is on |
+| `Navigation/zoomToCursor` | Bool | on | 3D views: the wheel moves the camera towards what the cursor is on |
 | `Navigation/trackpadScroll` | Choice: Zoom, Pan and orbit | Zoom; Pan and orbit on macOS | §4 |
 
 - **The five bindings are always the ones in use.** Changing one names the scheme after the

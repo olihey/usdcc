@@ -218,7 +218,7 @@ USDCC_TEST(navigation_settings_follow_the_scheme) {
 #else
     const bool trackpadNavigates = false;
 #endif
-    CHECK(options.zoomSpeed == 1.0 && !options.invertZoom && !options.zoomToCursor &&
+    CHECK(options.zoomSpeed == 1.0 && !options.invertZoom && options.zoomToCursor &&
               options.trackpadNavigates == trackpadNavigates,
           "the options' defaults");
 
