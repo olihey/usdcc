@@ -115,6 +115,13 @@ double perspectiveDistanceFor(double size, double verticalFovDegrees);
 // (along the view, not along the cursor's ray), in a perspective view `viewHeight`
 // pixels high. The camera's depths don't change while it pans, so it holds for the drag.
 double panUnitsPerPixel(double depth, double verticalFovDegrees, double viewHeight);
+// The depth a pan goes by, for what the cursor is on at `depth`: at most
+// kMaxPanDepthPerOrbitDistance times the orbit camera's distance. Ground near the
+// horizon, or the sky at the far clip, is hundreds of times further away than the
+// target, and a pan held to it would throw the camera across the scene in a pixel.
+// Within that, what's under the cursor stays under it; beyond, it lags behind.
+constexpr double kMaxPanDepthPerOrbitDistance = 4.0;
+double limitedPanDepth(double depth, double orbitDistance);
 // The target after the cursor moved `dx` pixels right and `dy` down: the camera goes the
 // other way, and the scene with the cursor. Orthographic, a pixel covers the view's
 // height over `viewHeight` whatever the depth.

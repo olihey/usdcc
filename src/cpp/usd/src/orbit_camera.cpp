@@ -176,6 +176,10 @@ double panUnitsPerPixel(double depth, double verticalFovDegrees, double viewHeig
     return orthographicSizeFor(depth, verticalFovDegrees) / std::max(viewHeight, 1.0);
 }
 
+double limitedPanDepth(double depth, double orbitDistance) {
+    return std::min(depth, kMaxPanDepthPerOrbitDistance * orbitDistance);
+}
+
 GfVec3d panOrbitTarget(const GfVec3d& target, const OrbitCameraAxes& axes, double dx, double dy, double unitsPerPixel) {
     return target + axes.right * (-dx * unitsPerPixel) + axes.up * (dy * unitsPerPixel);
 }

@@ -2393,7 +2393,7 @@ void HydraViewportWindow::beginNavigation(usdcc::ui::NavigationAction action, co
         // For the whole drag, so that crossing a pole during it doesn't reverse it.
         m_orbitReversed = orbitIsUpsideDown(m_pitch);
     } else if (action == usdcc::ui::NavigationAction::Pan) {
-        if (!m_orthographic) m_panDepth = drawnDepth ? *drawnDepth : panDepthAt(position);
+        if (!m_orthographic) m_panDepth = limitedPanDepth(drawnDepth ? *drawnDepth : panDepthAt(position), m_distance);
     }
 }
 
@@ -2565,7 +2565,8 @@ void HydraViewportWindow::panBy(double dx, double dy) {
     const double viewHeight = std::max(1, height());
     const double unitsPerPixel = m_orthographic
                                      ? m_orthoSize / viewHeight
-                                     : panUnitsPerPixel(drawn ? *drawn : panDepthAt(middle), m_fovY, viewHeight);
+                                     : panUnitsPerPixel(limitedPanDepth(drawn ? *drawn : panDepthAt(middle), m_distance),
+                                                        m_fovY, viewHeight);
     m_target = panOrbitTarget(m_target, orbitAxes(m_distance), dx, dy, unitsPerPixel);
     cameraMoved();
 }
