@@ -58,7 +58,8 @@ def sdk_problem(sdk):
 def helper_environment(sdk):
     """The helper's environment: usdcc's, without what would lead it to usdcc's
     Python or OpenUSD, and with a PATH of V-Ray's bin folder, the Python DLL's
-    folder and the system folders only."""
+    folder and the system folders only. VRAY_SDK, which V-Ray needs on macOS
+    to find its library, is set to `sdk` unless it is already set."""
     environment = QtCore.QProcessEnvironment.systemEnvironment()
     for name in _DROPPED:
         environment.remove(name)
@@ -71,6 +72,8 @@ def helper_environment(sdk):
     system_root = os.environ.get("SystemRoot", r"C:\Windows")
     folders += [os.path.join(system_root, "System32"), system_root]
     environment.insert("PATH", os.pathsep.join(folders))
+    if sdk and not environment.contains("VRAY_SDK"):
+        environment.insert("VRAY_SDK", sdk)
     environment.insert("PYTHONDONTWRITEBYTECODE", "1")
     environment.insert("PYTHONIOENCODING", "utf-8")
     return environment
