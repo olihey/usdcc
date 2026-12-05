@@ -965,8 +965,10 @@ leaves the other drawing.
 - **Renderer settings stay per viewport:** Storm's `maxLights` set to 1 in the second of two
   sharing viewports (on the frame check's stage with a textured dome light) moved it to a
   render index of its own. The first's frame didn't change and its setting stayed 16; resetting
-  the override rejoined the shared index with the frame as before. The dome option goes the
-  same way; it isn't reachable from Python, so it wasn't driven by the script.
+  the override rejoined the shared index with the frame as before. The same with dome light
+  textures turned off in the second (`Viewport.set_display_overrides()` from Python): its
+  dome went, the first's frame didn't change, and turning it on again rejoined with the
+  frame as before.
 - **Closing:** the first viewport (the one that made the scene) closed, the second draws on
   and follows the selection; a third joins the scene the second kept, with its own camera;
   closing the second leaves the third drawing.
