@@ -33,7 +33,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import (  # noqa: E402
     CONFIGURATIONS, EXE_SUFFIX, MACOS, REPO, VCPKG_BOOTSTRAP, VCPKG_EXE, VCPKG_TRIPLET, VS_ARCH, VS_GENERATOR, WINDOWS,
-    cache_on, cache_value, fail, remove_tree, run)
+    cache_on, cache_value, fail, multi_config_build, multi_config_generator, remove_tree, run)
 
 BUILD_DIR = REPO / "build"
 VCPKG_DIR = REPO / "external/vcpkg"
@@ -90,15 +90,10 @@ def parser(description=None):
     return result
 
 
-def _multi_config(generator):
-    return bool(generator) and (generator.startswith("Visual Studio") or generator == "Xcode"
-                                or "Multi-Config" in generator)
-
-
 def executable(configuration):
     """Where the build puts usdcc."""
     folder = BUILD_DIR / "src/cpp/app"
-    if cache_value(BUILD_DIR, "CMAKE_CONFIGURATION_TYPES"):
+    if multi_config_build(BUILD_DIR):
         folder = folder / configuration
     if MACOS:
         return folder / "usdcc.app/Contents/MacOS/usdcc"
@@ -213,7 +208,7 @@ def main(argv=None, description=None):
         configure += ["-G", generator]
     if generator and generator.startswith("Visual Studio"):
         configure += ["-A", args.arch]
-    if not _multi_config(generator):
+    if not multi_config_generator(generator):
         configure.append(f"-DCMAKE_BUILD_TYPE={args.configuration}")
     if not WINDOWS:
         configure.append(f"-DVCPKG_TARGET_TRIPLET={VCPKG_TRIPLET}")

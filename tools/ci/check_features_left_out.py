@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from _common import EXE_SUFFIX, MACOS, REPO, WINDOWS, cache_value, fail  # noqa: E402
+from _common import EXE_SUFFIX, MACOS, REPO, WINDOWS, fail, multi_config_build  # noqa: E402
 
 BUILD_DIR = REPO / "build"
 
@@ -34,7 +34,7 @@ def main():
         fail("The build should have no optional feature, but has: " + ", ".join(included))
 
     folder = BUILD_DIR / "src/cpp/app"
-    if cache_value(BUILD_DIR, "CMAKE_CONFIGURATION_TYPES"):
+    if multi_config_build(BUILD_DIR):
         folder = folder / args.configuration
     if MACOS:
         folder = folder / "usdcc.app/Contents/MacOS"

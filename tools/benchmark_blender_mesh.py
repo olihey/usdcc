@@ -9,7 +9,7 @@ import platform
 import subprocess
 from pathlib import Path
 
-from _common import REPO, WINDOWS, cache_value, vcpkg_triplet
+from _common import REPO, WINDOWS, cache_value, multi_config_build, vcpkg_triplet
 
 
 def main():
@@ -24,7 +24,7 @@ def main():
     args = parser.parse_args()
     build = REPO / "build"
     folder = build / "tests"
-    if cache_value(build, "CMAKE_CONFIGURATION_TYPES"):
+    if multi_config_build(build):
         folder /= args.configuration
     exe = folder / (
         "usdcc_blender_mesh_benchmark.exe"
