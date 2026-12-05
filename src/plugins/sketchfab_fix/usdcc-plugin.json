@@ -1,0 +1,8 @@
+{
+  "id": "org.usdcc.sketchfab-fix",
+  "name": "SketchFabFix",
+  "version": "1.0.0",
+  "description": "Tools > Sketchfab > Fix material: applies MaterialBindingAPI to prims that bind a material without it, as Sketchfab's USDZ exports do.",
+  "api": 1,
+  "python": { "module": "usdcc_sketchfab_fix" }
+}

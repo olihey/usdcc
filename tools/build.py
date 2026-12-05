@@ -23,6 +23,7 @@ Standard library only. `python tools/build.py --help` lists the options.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -32,8 +33,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import (  # noqa: E402
-    CONFIGURATIONS, EXE_SUFFIX, MACOS, REPO, VCPKG_BOOTSTRAP, VCPKG_EXE, VCPKG_TRIPLET, VS_ARCH, VS_GENERATOR, WINDOWS,
-    cache_on, cache_value, fail, multi_config_build, multi_config_generator, remove_tree, run)
+    CONFIGURATIONS, EXE_SUFFIX, MACOS, REPO, SHIPPED_PLUGINS, VCPKG_BOOTSTRAP, VCPKG_EXE, VCPKG_TRIPLET, VS_ARCH, VS_GENERATOR, WINDOWS,
+    cache_on, cache_value, copy_tree, fail, multi_config_build, multi_config_generator, remove_tree, run)
 
 BUILD_DIR = REPO / "build"
 VCPKG_DIR = REPO / "external/vcpkg"
@@ -100,6 +101,32 @@ def executable(configuration):
     return folder / f"usdcc{EXE_SUFFIX}"
 
 
+def shipped_plugins_folder():
+    """build/shipped_plugins, holding the Python plugins a deploy ships (SHIPPED_PLUGINS),
+    so the app run from the build loads them as a deployed one does. Each is a link to
+    its folder in src/plugins, so editing it there and reloading it in the app works;
+    a copy where links aren't allowed (Windows without Developer Mode). A plugin of a
+    feature this build was configured without is left out, as a deploy leaves it out."""
+    folder = BUILD_DIR / "shipped_plugins"
+    if folder.exists():
+        remove_tree(folder)  # unlinks the links, leaving src/plugins alone
+    folder.mkdir(parents=True)
+    features = BUILD_DIR / "features.json"
+    left_out = set()
+    if features.is_file():
+        left_out = {name for feature in json.loads(features.read_text(encoding="utf-8"))["features"]
+                    if not feature["included"] for name in feature["folders"]}
+    for plugin in SHIPPED_PLUGINS:
+        if plugin in left_out:
+            continue
+        source = REPO / "src/plugins" / plugin
+        try:
+            os.symlink(source, folder / plugin, target_is_directory=True)
+        except OSError:
+            copy_tree(source, folder / plugin, exclude_dirs=["__pycache__"])
+    return folder
+
+
 def launch(exe, usd_install, scene):
     # USD_INSTALL is a CMake cache variable: once configured, it sticks around
     # across future builds without needing --usd-install again. But the
@@ -126,7 +153,7 @@ def launch(exe, usd_install, scene):
             environment[variable] = os.pathsep.join(folders + [environment.get(variable, "")]).rstrip(os.pathsep)
         environment["PXR_PLUGINPATH_NAME"] = os.path.join(usd_install, "plugin", "usd")
 
-    arguments = []
+    arguments = ["--plugin-path", str(shipped_plugins_folder())]
     if cache_on(BUILD_DIR, "USDCC_BUILD_RTX_RENDER"):
         arguments += ["--plugin-path", str(BUILD_DIR / "plugins")]
     if scene:
