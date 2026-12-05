@@ -64,6 +64,12 @@ else:
 
 CONFIGURATIONS = ("Debug", "RelWithDebInfo", "Release", "MinSizeRel")
 
+# The Python plugins in src/plugins that usdcc ships: a deploy puts them in plugins\,
+# where the app always looks (docs/PLUGINS.md), and tools/run.py loads them from the
+# source tree. The other folders there are examples, which don't load unless asked:
+# usdcc.cmd --plugin-path examples\plugins, or Settings > Plugins.
+SHIPPED_PLUGINS = ["vray_render", "sketchfab_fix"]
+
 # The oldest macOS a build runs on (docs/MACOS.md): OpenUSD, PySide6 and usdcc take it
 # from MACOSX_DEPLOYMENT_TARGET, vcpkg's packages from cmake/triplets. Without it each
 # would target the SDK's own version, the newest there is.

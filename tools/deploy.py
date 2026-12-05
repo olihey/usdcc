@@ -119,7 +119,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "ci"))
 import usd_licenses  # noqa: E402
 import build_vsix  # noqa: E402
 from _common import (  # noqa: E402
-    CONFIGURATIONS, MACOS, REPO, VS_ARCH, WINDOWS, cache_on, cache_value, copy_file, copy_tree, fail, remove_tree,
+    CONFIGURATIONS, MACOS, REPO, SHIPPED_PLUGINS, VS_ARCH, WINDOWS, cache_on, cache_value, copy_file, copy_tree, fail, remove_tree,
     vcpkg_triplet, warn)
 
 BUILD_DIR = REPO / "build"
@@ -133,10 +133,6 @@ HVT_LICENSE = REPO / "external/hydra-viewport-toolbox/LICENSE"
 # What only a build needs, next to the files a deploy takes.
 BUILD_ONLY_FILES = ["*.pdb", "*.lib", "*.exp", "*.ilk"]
 
-# plugins\ is where the app always looks for the plugins it ships (docs/PLUGINS.md).
-# The examples sit apart, so they don't load unless asked: usdcc.cmd --plugin-path
-# examples\plugins, or Settings > Plugins.
-SHIPPED_PLUGINS = ["vray_render"]
 # PySide6's headers, typesystems and import libraries, only for building bindings.
 PYSIDE_BUILD_ONLY = ["__pycache__", "include", "typesystems", "glue", "lib", "doc", "scripts"]
 # Built ones, from build/plugins: Jolt Physics, with Jolt's library and licence in its
