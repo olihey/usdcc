@@ -227,7 +227,14 @@ struct RenderNetwork::RoomLink {
 };
 
 struct RenderNetwork::Outgoing {
-    enum class Status { Offered, Accepted, Sending, Ready, Declined, Failed } status = Status::Offered;
+    enum class Status {
+        Offered,
+        Accepted,
+        Sending,
+        Ready,
+        Declined,
+        Failed
+    } status = Status::Offered;
     std::string reason;
     QPointer<Room> room;
     QPointer<Transfer> transfer;
@@ -252,7 +259,12 @@ struct RenderNetwork::Incoming {
     std::string renderer;
     QString title;  // the offer's
     QString scene;
-    enum class Status { Asking, Accepted, Ready, Declined } status = Status::Asking;
+    enum class Status {
+        Asking,
+        Accepted,
+        Ready,
+        Declined
+    } status = Status::Asking;
     QString bundleHash;
     UsdStageRefPtr stage;
 };
@@ -473,10 +485,7 @@ QJsonObject RenderNetwork::advertisement(const RoomLink& link) const {
     const std::optional<RenderNode::Current> current = currentTask();
     QJsonObject value{{"renderers", renderers}, {"node", link.takesJobs}, {"busy", current.has_value()}, {"schemes", schemes}};
     if (current) {
-        value["current"] = QJsonObject{{"title", current->title},       {"scene", current->scene},
-                                       {"renderer", current->renderer}, {"from", current->from},
-                                       {"frame", current->frame},       {"fraction", current->fraction},
-                                       {"startedMs", current->startedMs}, {"forPeer", current->forPeer}};
+        value["current"] = QJsonObject{{"title", current->title}, {"scene", current->scene}, {"renderer", current->renderer}, {"from", current->from}, {"frame", current->frame}, {"fraction", current->fraction}, {"startedMs", current->startedMs}, {"forPeer", current->forPeer}};
     }
     return value;
 }
@@ -598,7 +607,7 @@ void RenderNetwork::onPeerLeft(RoomLink& link, const Peer& peer) {
     }
     for (auto it = m_incoming.begin(); it != m_incoming.end();) {
         it = it->second->from.id == peer.id && (it->second->room == room || !it->second->room) ? m_incoming.erase(it)
-                                                                                                 : std::next(it);
+                                                                                               : std::next(it);
     }
     syncWorkers();  // gone from every room: its worker goes, and its running task back to the queue
     // Still a worker through another room: its tasks here go back to the queue themselves.
@@ -704,8 +713,7 @@ std::unique_ptr<RenderTaskHandle> RenderNetwork::startRemote(const QString& peer
         out = std::make_unique<Outgoing>();
         out->room = room;
         m_jobStages[job.id] = jobTask.task.stage;
-        QJsonObject offer{{"job", qs(job.id)}, {"renderer", qs(job.rendererId)}, {"title", qs(job.title)},
-                          {"scene", qs(job.stageName)}, {"frames", int(job.frames.size())}};
+        QJsonObject offer{{"job", qs(job.id)}, {"renderer", qs(job.rendererId)}, {"title", qs(job.title)}, {"scene", qs(job.stageName)}, {"frames", int(job.frames.size())}};
         if (job.spec.options.delivery == "shared" && job.shared.whyNot.empty()) offer["shared"] = job.shared.toJson();
         l->jobs->send(QStringLiteral("offer"), offer, {}, peer);
     }
@@ -789,8 +797,7 @@ void RenderNetwork::onAccepted(RoomLink& link, const QString& peer, const QJsonO
     QString& folder = m_bundles[jobId];
     QString error;
     if (folder.isEmpty()) {
-        folder = QDir(m_options.folder).filePath(QStringLiteral("bundles/") + qs(jobId) + QLatin1Char('-') +
-                                                 QUuid::createUuid().toString(QUuid::Id128).left(8));
+        folder = QDir(m_options.folder).filePath(QStringLiteral("bundles/") + qs(jobId) + QLatin1Char('-') + QUuid::createUuid().toString(QUuid::Id128).left(8));
         const auto stage = m_jobStages.find(jobId);
         if (stage == m_jobStages.end() || !writeSceneBundle(stage->second, folder, &error)) {
             if (error.isEmpty()) error = QStringLiteral("the job's stage is gone");
@@ -1066,19 +1073,16 @@ void RenderNetwork::pump() {
                               QJsonObject{{"job", running.message["job"]}, {"index", running.message["index"]},
                                           {"fraction", fraction}, {"state", qs(state)}},
                               {}, incomingIt->second->from.id);
-            }
-        }, Qt::QueuedConnection);
+            } }, Qt::QueuedConnection);
     };
     callbacks.finished = [self, serial](std::map<std::string, FloatImage> images) {
         auto shared = std::make_shared<std::map<std::string, FloatImage>>(std::move(images));
         QMetaObject::invokeMethod(self, [self, serial, shared]() {
-            if (self && self->m_nodeRunning && self->m_nodeRunning->serial == serial) self->finishNodeTask(*shared, {});
-        }, Qt::QueuedConnection);
+            if (self && self->m_nodeRunning && self->m_nodeRunning->serial == serial) self->finishNodeTask(*shared, {}); }, Qt::QueuedConnection);
     };
     callbacks.failed = [self, serial](const std::string& error) {
         QMetaObject::invokeMethod(self, [self, serial, error]() {
-            if (self && self->m_nodeRunning && self->m_nodeRunning->serial == serial) self->finishNodeTask({}, error);
-        }, Qt::QueuedConnection);
+            if (self && self->m_nodeRunning && self->m_nodeRunning->serial == serial) self->finishNodeTask({}, error); }, Qt::QueuedConnection);
     };
     callbacks.declined = callbacks.failed;
     if (!renderer) {

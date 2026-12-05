@@ -54,7 +54,7 @@ class USDCC_UI_API LogPanel : public SidePanel {
 public:
     // `settingsFile` is for tests; empty means the app's settings.
     explicit LogPanel(QWidget* parent = nullptr, usdcc::core::LogHub& hub = usdcc::core::LogHub::instance(),
-                          const QString& settingsFile = {});
+                      const QString& settingsFile = {});
     ~LogPanel() override;
 
     LogModel* model() const { return m_model; }

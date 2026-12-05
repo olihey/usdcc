@@ -71,9 +71,9 @@
 #include <vector>
 
 using usdcc::usd::MaterialEditorViewPanel;
+using usdcc::usd::ShadeGraphRow;
 using usdcc::usd::ShaderNodeGeometry;
 using usdcc::usd::ShaderNodesDialog;
-using usdcc::usd::ShadeGraphRow;
 using usdcc::usd::StageManager;
 using usdcc::usd::StageRefPtr;
 using usdcc::usd::UndoManager;

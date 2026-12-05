@@ -340,7 +340,8 @@ QStringList componentNames(const UsdPrim& prim, const std::string& name, std::si
     const SdfTupleDimensions dimensions = type ? type.GetDimensions() : SdfTupleDimensions();
     if (dimensions.size == 1 && dimensions.d[0] == numbers && numbers <= 4) {
         const TfToken& role = type.GetRole();
-        const char* const letters = role == SdfValueRoleNames->Color ? "rgba" : role == SdfValueRoleNames->TextureCoordinate ? "uvw" : "xyzw";
+        const char* const letters = role == SdfValueRoleNames->Color ? "rgba" : role == SdfValueRoleNames->TextureCoordinate ? "uvw"
+                                                                                                                             : "xyzw";
         for (std::size_t i = 0; i < numbers && letters[i]; ++i) names << QString(QLatin1Char(letters[i]));
         if (std::size_t(names.size()) == numbers) return names;
         names.clear();

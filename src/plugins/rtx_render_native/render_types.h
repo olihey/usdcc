@@ -14,7 +14,11 @@
 #include <pxr/usd/sdf/path.h>
 
 namespace usdcc::rtx {
-enum class Mode { RealTime, PathTracing, Minimal };
+enum class Mode {
+    RealTime,
+    PathTracing,
+    Minimal
+};
 struct Camera {
     std::array<double, 16> matrix{};
     float horizontal = 10, vertical = 10;
@@ -40,7 +44,11 @@ struct EmissionScaling {
 // An attribute's value as the renderer is given it, without a new snapshot (Engine::update()):
 // a number, or a vector of them, in the order and size the attribute has.
 struct AttributeValue {
-    enum class Kind { Float, Int, UInt };
+    enum class Kind {
+        Float,
+        Int,
+        UInt
+    };
     Kind kind = Kind::Float;
     int bits = 32;
     std::vector<int64_t> shape;  // {1} for one number, {1, n} for a vector of n

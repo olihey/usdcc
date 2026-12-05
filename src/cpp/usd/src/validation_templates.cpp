@@ -105,27 +105,13 @@ std::string numberText(std::optional<double> value) {
 
 const std::vector<CheckTemplate>& checkTemplates() {
     static const std::vector<CheckTemplate> templates = {
-        {"name_pattern", "Name pattern", "Prims' names match a pattern.",
-         {kTypes, {"pattern", "Pattern", "A regular expression for the whole name: [a-z0-9_]+", Type::Text, true}}},
-        {"required_property", "Required property", "Prims have an attribute or relationship.",
-         {kTypes, {"property", "Property", "Such as extent or primvars:st", Type::Text, true},
-          {"authored", "It must be authored", "A schema's fallback isn't enough", Type::Bool, false}}},
-        {"value", "Attribute value", "An attribute's value is one of a list, or in a range. Prims without it are fine.",
-         {kTypes, {"attribute", "Attribute", "Such as subdivisionScheme", Type::Text, true},
-          {"values", "Values", "Those that are fine; none: any", Type::TextList, false},
-          {"minimum", "Minimum", "", Type::Number, false},
-          {"maximum", "Maximum", "", Type::Number, false}}},
-        {"required_schema", "Required schema", "Prims have an API schema, or are of a type.",
-         {kTypes, {"schema", "Schema", "Such as MaterialBindingAPI", Type::Text, true}}},
-        {"face_count", "Face count", "Meshes have no more faces than a limit.",
-         {{"maximum", "Faces at most", "", Type::Number, true}}},
-        {"asset_path", "Asset paths", "Files that attributes name, such as textures, follow a convention.",
-         {kTypes, {"pattern", "Pattern", "A regular expression for the whole path as it's authored; empty: any", Type::Text, false},
-          {"relative", "Relative paths only", "", Type::Bool, false},
-          {"resolves", "The file must be found", "", Type::Bool, false}}},
-        {"kind_hierarchy", "Kind hierarchy", "Prims of some kinds are under prims of others.",
-         {{"kinds", "Kinds", "Such as component, subcomponent", Type::TextList, true},
-          {"under", "Directly under", "The kinds their parent may have; / for the root", Type::TextList, true}}},
+        {"name_pattern", "Name pattern", "Prims' names match a pattern.", {kTypes, {"pattern", "Pattern", "A regular expression for the whole name: [a-z0-9_]+", Type::Text, true}}},
+        {"required_property", "Required property", "Prims have an attribute or relationship.", {kTypes, {"property", "Property", "Such as extent or primvars:st", Type::Text, true}, {"authored", "It must be authored", "A schema's fallback isn't enough", Type::Bool, false}}},
+        {"value", "Attribute value", "An attribute's value is one of a list, or in a range. Prims without it are fine.", {kTypes, {"attribute", "Attribute", "Such as subdivisionScheme", Type::Text, true}, {"values", "Values", "Those that are fine; none: any", Type::TextList, false}, {"minimum", "Minimum", "", Type::Number, false}, {"maximum", "Maximum", "", Type::Number, false}}},
+        {"required_schema", "Required schema", "Prims have an API schema, or are of a type.", {kTypes, {"schema", "Schema", "Such as MaterialBindingAPI", Type::Text, true}}},
+        {"face_count", "Face count", "Meshes have no more faces than a limit.", {{"maximum", "Faces at most", "", Type::Number, true}}},
+        {"asset_path", "Asset paths", "Files that attributes name, such as textures, follow a convention.", {kTypes, {"pattern", "Pattern", "A regular expression for the whole path as it's authored; empty: any", Type::Text, false}, {"relative", "Relative paths only", "", Type::Bool, false}, {"resolves", "The file must be found", "", Type::Bool, false}}},
+        {"kind_hierarchy", "Kind hierarchy", "Prims of some kinds are under prims of others.", {{"kinds", "Kinds", "Such as component, subcomponent", Type::TextList, true}, {"under", "Directly under", "The kinds their parent may have; / for the root", Type::TextList, true}}},
     };
     return templates;
 }
@@ -153,10 +139,10 @@ std::shared_ptr<const Check> Check::make(const CheckSettings& settings, std::str
     for (const TemplateField& field : kind->fields) {
         const JsValue* value = valueOf(values, field.key);
         if (value && !value->IsNull()) {
-            const bool fits = field.type == Type::Text       ? value->IsString()
-                              : field.type == Type::Bool     ? value->IsBool()
-                              : field.type == Type::Number   ? value->IsInt() || value->IsReal()
-                                                             : value->IsArrayOf<std::string>();
+            const bool fits = field.type == Type::Text     ? value->IsString()
+                              : field.type == Type::Bool   ? value->IsBool()
+                              : field.type == Type::Number ? value->IsInt() || value->IsReal()
+                                                           : value->IsArrayOf<std::string>();
             if (!fits) {
                 *error = field.label + " isn't what it should be";
                 return nullptr;
@@ -218,7 +204,7 @@ std::shared_ptr<const Check> Check::make(const CheckSettings& settings, std::str
             return nullptr;
         }
         check->m_check = [name = TfToken(text(values, "attribute")), allowed, minimum, maximum](const UsdPrim& prim,
-                                                                                               const Report& report) {
+                                                                                                const Report& report) {
             const UsdAttribute attribute = prim.GetAttribute(name);
             VtValue value;
             if (!attribute || !attribute.Get(&value, UsdTimeCode::EarliestTime())) return;
@@ -296,7 +282,7 @@ std::shared_ptr<const Check> Check::make(const CheckSettings& settings, std::str
         };
     } else if (id == "kind_hierarchy") {
         check->m_check = [kinds = list(values, "kinds"), under = list(values, "under")](const UsdPrim& prim,
-                                                                                       const Report& report) {
+                                                                                        const Report& report) {
             TfToken siteKind;
             if (!UsdModelAPI(prim).GetKind(&siteKind) ||
                 std::find(kinds.begin(), kinds.end(), siteKind.GetString()) == kinds.end()) {
@@ -308,7 +294,8 @@ std::shared_ptr<const Check> Check::make(const CheckSettings& settings, std::str
             const std::string found = !parent || parent.IsPseudoRoot() ? "/" : parentKind.GetString();
             if (std::find(under.begin(), under.end(), found) == under.end()) {
                 report(prim.GetPath(), "A " + siteKind.GetString() + " is under " +
-                                           (found == "/" ? "the root" : found.empty() ? "a prim of no kind" : "a " + found));
+                                           (found == "/" ? "the root" : found.empty() ? "a prim of no kind"
+                                                                                      : "a " + found));
             }
         };
     }
@@ -331,7 +318,8 @@ std::string checkAsPython(const CheckSettings& settings) {
     const JsObject& values = settings.values;
     const std::string& id = settings.templateId;
     const std::string report =
-        settings.severity == Severity::Error ? "report.error" : settings.severity == Severity::Warning ? "report.warn" : "report.info";
+        settings.severity == Severity::Error ? "report.error" : settings.severity == Severity::Warning ? "report.warn"
+                                                                                                       : "report.info";
     std::string function;
     for (const char c : settings.id) function += std::isalnum(static_cast<unsigned char>(c)) ? c : '_';
     if (function.empty() || std::isdigit(static_cast<unsigned char>(function[0]))) function = "rule_" + function;
@@ -344,8 +332,10 @@ std::string checkAsPython(const CheckSettings& settings) {
     if (id == "name_pattern") {
         imports = "import re\n\n" + imports;
         arguments = ", pattern=" + quoted(pattern);
-        body = "    if not re.fullmatch(pattern, prim.GetName()):\n"
-               "        " + report + "(prim, \"The name doesn't match \" + pattern)\n";
+        body =
+            "    if not re.fullmatch(pattern, prim.GetName()):\n"
+            "        " +
+            report + "(prim, \"The name doesn't match \" + pattern)\n";
     } else if (id == "required_property") {
         arguments = ", name=" + quoted(text(values, "property"));
         body = std::string("    found = prim.GetProperty(name)\n    if not found") +
@@ -354,9 +344,10 @@ std::string checkAsPython(const CheckSettings& settings) {
     } else if (id == "value") {
         imports += "from pxr import Usd\n";
         arguments = ", name=" + quoted(text(values, "attribute"));
-        body = "    attribute = prim.GetAttribute(name)\n"
-               "    value = attribute.Get(Usd.TimeCode.EarliestTime()) if attribute else None\n"
-               "    if value is None:\n        return\n";
+        body =
+            "    attribute = prim.GetAttribute(name)\n"
+            "    value = attribute.Get(Usd.TimeCode.EarliestTime()) if attribute else None\n"
+            "    if value is None:\n        return\n";
         if (const auto allowed = list(values, "values"); !allowed.empty()) {
             body += "    shown = str(value).lower() if isinstance(value, bool) else str(value)\n    if shown not in " +
                     quoted(allowed) + ":\n        " + report + "(attribute, \"%s is %s\" % (name, value))\n        return\n";
@@ -369,23 +360,28 @@ std::string checkAsPython(const CheckSettings& settings) {
         }
     } else if (id == "required_schema") {
         arguments = ", schema=" + quoted(text(values, "schema"));
-        body = "    applied = [name.split(\":\")[0] for name in prim.GetAppliedSchemas()]\n"
-               "    if schema not in applied and not prim.IsA(schema):\n"
-               "        " + report + "(prim, \"It has no \" + schema)\n";
+        body =
+            "    applied = [name.split(\":\")[0] for name in prim.GetAppliedSchemas()]\n"
+            "    if schema not in applied and not prim.IsA(schema):\n"
+            "        " +
+            report + "(prim, \"It has no \" + schema)\n";
     } else if (id == "face_count") {
         imports += "from pxr import Usd, UsdGeom\n";
         types = {"Mesh"};
         arguments = ", maximum=" + numberText(number(values, "maximum"));
-        body = "    faces = UsdGeom.Mesh(prim).GetFaceCount(Usd.TimeCode.EarliestTime())\n"
-               "    if faces > maximum:\n"
-               "        " + report + "(prim, \"It has %d faces, more than %d\" % (faces, maximum))\n";
+        body =
+            "    faces = UsdGeom.Mesh(prim).GetFaceCount(Usd.TimeCode.EarliestTime())\n"
+            "    if faces > maximum:\n"
+            "        " +
+            report + "(prim, \"It has %d faces, more than %d\" % (faces, maximum))\n";
     } else if (id == "asset_path") {
         imports = "import re\n\n" + imports + "from pxr import Sdf, Usd\n";
         arguments = ", pattern=" + quoted(pattern);
-        body = "    for attribute in prim.GetAuthoredAttributes():\n"
-               "        value = attribute.Get(Usd.TimeCode.EarliestTime())\n"
-               "        for path in [value] if isinstance(value, Sdf.AssetPath) else value if isinstance(value, Sdf.AssetPathArray) else []:\n"
-               "            if not path.path:\n                continue\n";
+        body =
+            "    for attribute in prim.GetAuthoredAttributes():\n"
+            "        value = attribute.Get(Usd.TimeCode.EarliestTime())\n"
+            "        for path in [value] if isinstance(value, Sdf.AssetPath) else value if isinstance(value, Sdf.AssetPathArray) else []:\n"
+            "            if not path.path:\n                continue\n";
         if (!pattern.empty()) {
             body += "            if not re.fullmatch(pattern, path.path):\n                " + report +
                     "(attribute, path.path + \" doesn't match \" + pattern)\n";
@@ -405,7 +401,8 @@ std::string checkAsPython(const CheckSettings& settings) {
                ":\n        return\n"
                "    parent = prim.GetParent()\n"
                "    kind = \"/\" if parent.IsPseudoRoot() else Usd.ModelAPI(parent).GetKind()\n"
-               "    if kind not in " + quoted(list(values, "under")) + ":\n        " + report +
+               "    if kind not in " +
+               quoted(list(values, "under")) + ":\n        " + report +
                "(prim, \"It's under %s\" % (kind or \"a prim of no kind\"))\n";
     }
     return imports + "\n\n@v.rule(" + quoted("my." + settings.id) + ", " + quoted(settings.displayName()) +

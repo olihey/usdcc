@@ -560,8 +560,10 @@ private:
                 const int r = sweep % 2 == 0 ? step : columns - 1 - step;
                 moved = std::max(moved, placeLayer(m_layers[r], straighten));
             }
-            if (moved < 0.01f && sweep < 100) sweep = 99;
-            else if (moved < 0.01f) break;
+            if (moved < 0.01f && sweep < 100)
+                sweep = 99;
+            else if (moved < 0.01f)
+                break;
         }
     }
 

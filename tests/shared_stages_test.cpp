@@ -115,11 +115,12 @@ USDCC_TEST(shared_stage_two_instances) {
     // texture, and a texture that isn't there.
     const QDir files(QFileInfo(filesDir.path()).canonicalFilePath());
     const QString path = files.filePath(QStringLiteral("proj/shots/shot.usda"));
-    CHECK(write(path, "#usda 1.0\n(\n    subLayers = [@./sub.usda@]\n)\n"
-                      "def Xform \"World\"\n{\n    def Cube \"FromFile\"\n    {\n    }\n"
-                      "    def \"Chair\" (\n        references = @../assets/chair.usda@</Chair>\n    )\n    {\n    }\n"
-                      "    def Shader \"Tex\"\n    {\n        asset inputs:file = @./tex/wood.png@\n"
-                      "        asset inputs:gone = @./tex/gone.png@\n    }\n}\n") &&
+    CHECK(write(path,
+                "#usda 1.0\n(\n    subLayers = [@./sub.usda@]\n)\n"
+                "def Xform \"World\"\n{\n    def Cube \"FromFile\"\n    {\n    }\n"
+                "    def \"Chair\" (\n        references = @../assets/chair.usda@</Chair>\n    )\n    {\n    }\n"
+                "    def Shader \"Tex\"\n    {\n        asset inputs:file = @./tex/wood.png@\n"
+                "        asset inputs:gone = @./tex/gone.png@\n    }\n}\n") &&
               write(files.filePath(QStringLiteral("proj/shots/sub.usda")), "#usda 1.0\ndef Scope \"Sub\"\n{\n}\n") &&
               write(files.filePath(QStringLiteral("proj/assets/chair.usda")),
                     "#usda 1.0\ndef Xform \"Chair\"\n{\n    def Cube \"Seat\"\n    {\n    }\n}\n") &&
@@ -190,8 +191,7 @@ USDCC_TEST(shared_stage_two_instances) {
 
     // Edits both ways.
     annaStage->usdStage()->DefinePrim(SdfPath("/World/FromAnna"), TfToken("Cone"));
-    benStage->usdStage()->GetPrimAtPath(SdfPath("/World/FromFile")).CreateAttribute(TfToken("size"),
-                                                                                   SdfValueTypeNames->Double).Set(3.0);
+    benStage->usdStage()->GetPrimAtPath(SdfPath("/World/FromFile")).CreateAttribute(TfToken("size"), SdfValueTypeNames->Double).Set(3.0);
     CHECK(QTest::qWaitFor([&] {
               return benStage->usdStage()->GetPrimAtPath(SdfPath("/World/FromAnna")) &&
                      annaStage->usdStage()->GetPrimAtPath(SdfPath("/World/FromFile")).GetAttribute(TfToken("size")).HasAuthoredValue();
@@ -436,7 +436,7 @@ USDCC_TEST(shared_stage_packed) {
     CHECK(write(other, "#usda 1.0\ndef Xform \"Lamp\"\n{\n    def Sphere \"Bulb\"\n    {\n    }\n}\n") &&
               write(path, QByteArray("#usda 1.0\ndef Xform \"World\"\n{\n    def \"Lamp\" (\n        references = @") +
                               other.toUtf8() + "@</Lamp>\n    )\n    {\n    }\n"
-                              "    def Shader \"Tex\"\n    {\n        asset inputs:gone = @./gone.png@\n    }\n}\n"),
+                                               "    def Shader \"Tex\"\n    {\n        asset inputs:gone = @./gone.png@\n    }\n}\n"),
           "can't write the stage's files");
 
     Instance anna(QStringLiteral("Anna"), folder.path());
@@ -504,8 +504,9 @@ USDCC_TEST(shared_stage_files_check_and_copy) {
     const QDir files(QFileInfo(filesDir.path()).canonicalFilePath());
     // The host's stage, and the same on "this machine" in another folder: one texture
     // missing, one of another size, one layer of the same size and other content.
-    const QByteArray rootText = "#usda 1.0\n(\n    subLayers = [@./sub.usda@]\n)\ndef Shader \"T\"\n{\n"
-                                "    asset inputs:a = @./a.png@\n    asset inputs:b = @./b.png@\n    asset inputs:c = @../c.png@\n}\n";
+    const QByteArray rootText =
+        "#usda 1.0\n(\n    subLayers = [@./sub.usda@]\n)\ndef Shader \"T\"\n{\n"
+        "    asset inputs:a = @./a.png@\n    asset inputs:b = @./b.png@\n    asset inputs:c = @../c.png@\n}\n";
     CHECK(write(files.filePath(QStringLiteral("host/shots/shot.usda")), rootText) &&
               write(files.filePath(QStringLiteral("host/shots/sub.usda")), "#usda 1.0\ndef Scope \"A\"\n{\n}\n") &&
               write(files.filePath(QStringLiteral("host/shots/a.png")), QByteArray(100, 'a')) &&

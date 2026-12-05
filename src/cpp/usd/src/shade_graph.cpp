@@ -193,8 +193,9 @@ Draft readShader(const UsdPrim& prim) {
         shader.GetShaderId(&id);
         // An MDL shader names a module instead (docs/MATERIAL_EDITOR.md §3.5).
         const std::string mdl = id.IsEmpty() ? MdlCatalog::instance().whyNoDefinition(shader) : std::string();
-        node.subtitle = !id.IsEmpty() ? id.GetString() : !mdl.empty() ? std::string("MDL") : std::string("No definition");
-        node.warning = !mdl.empty()  ? mdl + ", so only what's authored is shown."
+        node.subtitle = !id.IsEmpty() ? id.GetString() : !mdl.empty() ? std::string("MDL")
+                                                                      : std::string("No definition");
+        node.warning = !mdl.empty()   ? mdl + ", so only what's authored is shown."
                        : id.IsEmpty() ? std::string("This shader says nothing about what it is.")
                                       : "Nothing here defines " + id.GetString() + ", so only what's authored is shown.";
     }
@@ -649,7 +650,7 @@ std::optional<double> metadataNumber(const SdrShaderProperty& property, std::ini
 }
 
 std::optional<std::pair<double, double>> metadataRange(const SdrShaderProperty& property, std::initializer_list<const char*> lows,
-                                                        std::initializer_list<const char*> highs) {
+                                                       std::initializer_list<const char*> highs) {
     const std::optional<double> low = metadataNumber(property, lows);
     const std::optional<double> high = metadataNumber(property, highs);
     if (!low || !high || !(*high > *low)) return std::nullopt;
@@ -737,7 +738,8 @@ bool ShakeDetector::addMove(double position, double milliseconds) {
         m_extreme = position;
         return false;
     }
-    const int direction = position > m_lastPosition ? 1 : position < m_lastPosition ? -1 : 0;
+    const int direction = position > m_lastPosition ? 1 : position < m_lastPosition ? -1
+                                                                                    : 0;
     m_lastPosition = position;
     if (direction == 0) return false;
     if (m_direction == 0) m_direction = direction;

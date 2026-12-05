@@ -245,7 +245,8 @@ USDCC_TEST(studio_config_merge) {
         "name": "facility", "label": "Facility",
         "settings": { "Color/config": "facility.ocio", "Python/offline": true },
         "defaults": { "Appearance/uiScale": 110, "Appearance/theme": "Facility Dark" },
-        "plugins": { "folders": ["plugins", ")" + absolute + R"("], "required": ["com.facility.pipeline"] },
+        "plugins": { "folders": ["plugins", ")" +
+                                       absolute + R"("], "required": ["com.facility.pipeline"] },
         "scripts": { "startup": ["startup"] },
         "workspaces": { "folders": ["workspaces"], "default": "facility.layout" },
         "validation": { "folders": ["rules"] }, "themes": { "folders": ["themes"] },
@@ -330,7 +331,8 @@ USDCC_TEST(studio_config_from_a_url) {
     ConfigServer server;
     const std::string absolute = toUtf8(scratch.root / "nas" / "plugins");
     server.serve("/usdcc/studio.json", R"({ "name": "studio-a", "settings": { "Python/offline": true },
-        "plugins": { "folders": ["plugins", ")" + absolute + R"("] }, "assets": { "config": "assets.json" },
+        "plugins": { "folders": ["plugins", ")" +
+                                           absolute + R"("] }, "assets": { "config": "assets.json" },
         "include": ["dept/lighting.json"] })");
     server.serve("/usdcc/dept/lighting.json", R"({ "name": "lighting" })");
     StudioOptions options = scratch.options();

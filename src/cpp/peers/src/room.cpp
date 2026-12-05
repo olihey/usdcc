@@ -137,7 +137,8 @@ Peer peerFromJson(const QJsonObject& object) {
     peer.id = object.value(QLatin1String("id")).toString();
     peer.name = object.value(QLatin1String("name")).toString();
     const QString kind = object.value(QLatin1String("kind")).toString();
-    peer.kind = kind == u"host" ? Peer::Kind::Host : kind == u"guest" ? Peer::Kind::Guest : Peer::Kind::Peer;
+    peer.kind = kind == u"host" ? Peer::Kind::Host : kind == u"guest" ? Peer::Kind::Guest
+                                                                      : Peer::Kind::Peer;
     peer.fingerprint = object.value(QLatin1String("fingerprint")).toString();
     // One fingerprintOf() makes (lowercase base32), or none: it names folders.
     if (!std::all_of(peer.fingerprint.cbegin(), peer.fingerprint.cend(), [](QChar c) {
@@ -159,12 +160,12 @@ Peer peerFromJson(const QJsonObject& object) {
 
 QString deliveryName(Delivery delivery) {
     switch (delivery) {
-    case Delivery::Ordered:
-        return QStringLiteral("ordered");
-    case Delivery::LatestOnly:
-        return QStringLiteral("latest");
-    case Delivery::Direct:
-        return QStringLiteral("direct");
+        case Delivery::Ordered:
+            return QStringLiteral("ordered");
+        case Delivery::LatestOnly:
+            return QStringLiteral("latest");
+        case Delivery::Direct:
+            return QStringLiteral("direct");
     }
     return {};
 }
@@ -816,24 +817,24 @@ void Room::Impl::onMemberData(QWebSocket* memberSocket, const QByteArray& data, 
     const Message& message = frame->message;
     const bool control = message.channel == QLatin1String(kRoomChannel);
     switch (member->phase) {
-    case Member::Phase::Hello:
-        if (control && message.type == u"hello") {
-            onHello(member, message);
-        } else {
-            deny(member, QStringLiteral("The first message has to be hello"));
-        }
-        return;
-    case Member::Phase::Auth:
-        if (control && message.type == u"auth") {
-            onAuth(member, message);
-        } else {
-            deny(member, QStringLiteral("Expected auth"));
-        }
-        return;
-    case Member::Phase::Asking:
-        return;  // Waiting for the host's answer
-    case Member::Phase::Welcomed:
-        break;
+        case Member::Phase::Hello:
+            if (control && message.type == u"hello") {
+                onHello(member, message);
+            } else {
+                deny(member, QStringLiteral("The first message has to be hello"));
+            }
+            return;
+        case Member::Phase::Auth:
+            if (control && message.type == u"auth") {
+                onAuth(member, message);
+            } else {
+                deny(member, QStringLiteral("Expected auth"));
+            }
+            return;
+        case Member::Phase::Asking:
+            return;  // Waiting for the host's answer
+        case Member::Phase::Welcomed:
+            break;
     }
     if (control) {
         onMemberControl(member, message);
@@ -1394,7 +1395,8 @@ void Room::Impl::route(Message message, bool latest, Member* sender) {
         refuse(QStringLiteral("Not allowed to send on this channel"));
         return;
     }
-    const Delivery delivery = channel ? channel->delivery() : latest ? Delivery::LatestOnly : Delivery::Ordered;
+    const Delivery delivery = channel ? channel->delivery() : latest ? Delivery::LatestOnly
+                                                                     : Delivery::Ordered;
     if (message.to.isEmpty() && delivery == Delivery::Direct) {
         message.to = me.id;
     }
@@ -1531,7 +1533,7 @@ void Room::Impl::dropMember(Member* member, const QString& reason, Drop how, con
             QObject::connect(memberSocket, &QWebSocket::disconnected, memberSocket, &QObject::deleteLater);
             const bool turnedAway = tellType == u"denied" || tellType == u"removed";
             memberSocket->close(turnedAway ? QWebSocketProtocol::CloseCodePolicyViolated : QWebSocketProtocol::CloseCodeNormal,
-                          reason.left(120));
+                                reason.left(120));
             // A member that doesn't answer the close is cut off.
             QTimer::singleShot(kCloseGraceMs, memberSocket, [memberSocket] {
                 memberSocket->abort();

@@ -19,7 +19,7 @@ void probe(usdcc::plugin::Host& host, unsigned iterations) {
     }
     host.log(usdcc::core::LogLevel::Info, std::string(usdcc_blender_mesh_build()) + " " + report);
 }
-}
+}  // namespace
 
 USDCC_PLUGIN_EXPORT void usdcc_plugin_activate(usdcc::plugin::Host& host) {
     probe(host, 10);
@@ -36,16 +36,12 @@ USDCC_PLUGIN_EXPORT void usdcc_plugin_activate(usdcc::plugin::Host& host) {
             if (usdcc::blender_mesh::chooseOptions(host, operation, options, stage, stage ? stage->selectedPaths() : std::vector<PXR_NS::SdfPath>{}))
                 weak->start(stage, stage ? stage->selectedPaths() : std::vector<PXR_NS::SdfPath>{}, options);
         });
-        host.addPrimMenuAction(QStringLiteral("Mesh/") + name + QStringLiteral("…"),
-            [&host, weak, operation](const auto& context) {
+        host.addPrimMenuAction(QStringLiteral("Mesh/") + name + QStringLiteral("…"), [&host, weak, operation](const auto& context) {
                 if (!weak) return;
                 UsdccMeshOptions options{};
-                if (usdcc::blender_mesh::chooseOptions(host, operation, options, context.stage, context.paths)) weak->start(context.stage, context.paths, options);
-            }, [](const auto& context) {
-                return context.stage && !context.paths.empty() && std::all_of(context.paths.begin(), context.paths.end(), [&](const auto& path) {
-                    return bool(PXR_NS::UsdGeomMesh(context.stage->usdStage()->GetPrimAtPath(path)));
-                });
-            });
+                if (usdcc::blender_mesh::chooseOptions(host, operation, options, context.stage, context.paths)) weak->start(context.stage, context.paths, options); }, [](const auto& context) { return context.stage && !context.paths.empty() && std::all_of(context.paths.begin(), context.paths.end(), [&](const auto& path) {
+                                                                                                                                                                             return bool(PXR_NS::UsdGeomMesh(context.stage->usdStage()->GetPrimAtPath(path)));
+                                                                                                                                                                         }); });
     }
     jobs[&host] = std::move(controller);
     if (host.mainWindow) QObject::connect(host.mainWindow, &QObject::destroyed, [key = &host, weak] {

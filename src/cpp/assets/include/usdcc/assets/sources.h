@@ -57,7 +57,11 @@ std::string sourceCredentialId(const std::string& alias);
 // Why `url` can't be a source's: not https://, no host, or a login in it. Empty when it can.
 std::string badSourceUrl(const std::string& url);
 
-enum class Refreshed { Unchanged, Changed, Failed };
+enum class Refreshed {
+    Unchanged,
+    Changed,
+    Failed
+};
 struct SourceRefresh {
     Refreshed what = Refreshed::Failed;
     bool wantsLogin = false;

@@ -397,9 +397,10 @@ USDCC_TEST(schema_library_delete) {
     // Through the caller's way of discarding; one that fails stops it there.
     std::vector<std::string> asked;
     CHECK(!libraries.remove("gone", &error, [&asked](const std::string& path) {
-              asked.push_back(path);
-              return false;
-          }) && asked.size() == 1 && error.find("Can't remove") != std::string::npos && error.find("plugInfo.json") != std::string::npos,
+        asked.push_back(path);
+        return false;
+    }) && asked.size() == 1 &&
+              error.find("Can't remove") != std::string::npos && error.find("plugInfo.json") != std::string::npos,
           "a path that won't go is said: %s", error.c_str());
     CHECK(libraries.find("gone").has_value(), "and the library is still there");
 

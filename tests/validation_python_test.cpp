@@ -217,7 +217,8 @@ def site(prim, report):
     if prim.GetName() == "p7": report.warn(42, "not a site")
 @v.rule("good.one", "Good", types=["Mesh"])
 def good(prim, report): report.warn(prim, "fine")
-)"), "the rules are made");
+)"),
+          "the rules are made");
     UsdStageRefPtr stage = smallStage();
     for (int i = 0; i < 2000; ++i) stage->DefinePrim(SdfPath("/p" + std::to_string(i)));
     auto found = check(stage, {"fail.always", "good.one"});
@@ -257,7 +258,8 @@ def main(prim, report):
 @v.stage_rule("thread.stage", "Main stage", main_thread=True)
 def stage(stage, report): v.MAIN.add(threading.get_ident()); report.info(stage, "stage")
 v.MAIN_ID = threading.get_ident()
-)"), "the rules are made");
+)"),
+          "the rules are made");
     UsdStageRefPtr stage = smallStage();
     for (int i = 0; i < 500; ++i) stage->DefinePrim(SdfPath("/p" + std::to_string(i)));
     stage->DefinePrim(SdfPath("/api")).ApplyAPI(TfToken("MaterialBindingAPI"));
@@ -273,7 +275,8 @@ v.MAIN_ID = threading.get_ident()
 import usdcc.validation as v
 @v.rule("thread.physics", "Physics", keywords=["UsdPhysicsValidators"])
 def physics(prim, report): report.warn(prim, "from Python")
-)"), "a rule Check Physics runs");
+)"),
+          "a rule Check Physics runs");
     const std::filesystem::path file = std::filesystem::temp_directory_path() / "usdcc_validation_gil.usda";
     stage->GetRootLayer()->Export(file.string());
     const auto opened = pythonTestApp().stages.openStage(file.string());
@@ -411,7 +414,8 @@ def comment(site): site.comment = "there"
 
 @v.rule("fix.bad", "Bad", types=["Mesh"])
 def bad(prim, report): report.warn(prim, "x", fix="nope")
-)"), "rules with fixes");
+)"),
+          "rules with fixes");
     auto findings = check(usd, {"fix.tag"});
     CHECK(findings.size() == 2 && findings[0].name == "tag" && findings[0].fixes.size() == 2 && findings[0].fixes[0].label == "Set the tag",
           "findings with their fixes, and a clean name (%zu)", findings.size());
@@ -470,19 +474,20 @@ USDCC_TEST(validation_python_run) {
     write(profile, R"({"name": "P", "rules": {"*": {"enabled": false}}, "templates": [{"id": "n", "template": "name_pattern", "pattern": "geo_.*", "types": ["Mesh"], "severity": "error"}]})");
     CHECK(python("import usdcc.validation as v\nfrom pxr import Usd, UsdGeom, UsdUtils\n"
                  "s = Usd.Stage.CreateInMemory(); UsdGeom.Mesh.Define(s, '/geo_a'); UsdGeom.Mesh.Define(s, '/b'); UsdGeom.Mesh.Define(s, '/b/c')\n"
-                 "import pathlib\np = pathlib.Path(r'" + profile.string() + "')\n"
-                 "found = v.run(s, profile=p)\n"
-                 "assert [(str(f.path), f.severity, f.rule) for f in found] == [('/b', 'error', 'check.n'), ('/b/c', 'error', 'check.n')], found\n"
-                 "assert not UsdUtils.StageCache.Get().Contains(s), 'it stays out of the cache'\n"
-                 "assert [str(f.path) for f in v.run(s, prims=['/b/c'], profile=p)] == ['/b/c']\n"
-                 "assert v.run(s, prims=[s.GetPrimAtPath('/geo_a')], profile=p) == [] and v.run(s, prims=[]) == []\n"
-                 "assert any(f.name == 'MissingUpAxisMetadata' and f.path == '/' for f in v.run(s, profile='Everything')), v.run(s, profile='Everything')\n"
-                 "assert {'General', 'Everything', 'USDZ', 'Physics'} <= set(v.profiles())\n"
-                 "assert 'usdGeomValidators:StageMetadataChecker' in v.rule_names()\n"
-                 "for bad in ('Nowhere', __file__ if '__file__' in dir() else 'x.json'):\n"
-                 "    try: v.run(s, profile=bad)\n"
-                 "    except ValueError: pass\n"
-                 "    else: raise AssertionError(bad)\n"),
+                 "import pathlib\np = pathlib.Path(r'" +
+                 profile.string() + "')\n"
+                                    "found = v.run(s, profile=p)\n"
+                                    "assert [(str(f.path), f.severity, f.rule) for f in found] == [('/b', 'error', 'check.n'), ('/b/c', 'error', 'check.n')], found\n"
+                                    "assert not UsdUtils.StageCache.Get().Contains(s), 'it stays out of the cache'\n"
+                                    "assert [str(f.path) for f in v.run(s, prims=['/b/c'], profile=p)] == ['/b/c']\n"
+                                    "assert v.run(s, prims=[s.GetPrimAtPath('/geo_a')], profile=p) == [] and v.run(s, prims=[]) == []\n"
+                                    "assert any(f.name == 'MissingUpAxisMetadata' and f.path == '/' for f in v.run(s, profile='Everything')), v.run(s, profile='Everything')\n"
+                                    "assert {'General', 'Everything', 'USDZ', 'Physics'} <= set(v.profiles())\n"
+                                    "assert 'usdGeomValidators:StageMetadataChecker' in v.rule_names()\n"
+                                    "for bad in ('Nowhere', __file__ if '__file__' in dir() else 'x.json'):\n"
+                                    "    try: v.run(s, profile=bad)\n"
+                                    "    except ValueError: pass\n"
+                                    "    else: raise AssertionError(bad)\n"),
           "usdcc.validation.run()");
 }
 

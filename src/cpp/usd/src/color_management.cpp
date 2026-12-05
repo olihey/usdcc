@@ -485,8 +485,9 @@ void applyColorManagementSettings(core::Settings& settings) {
     } else {
         status = "Not in use: " + source + " doesn't load (" + color.error() +
                  "). The viewport shows a plain sRGB encode instead.";
-        USDCC_LOG_WARNING(kLog, "Color management is off: the OCIO config {}{} doesn't load: {}. The viewport shows "
-                                "a plain sRGB encode instead.",
+        USDCC_LOG_WARNING(kLog,
+                          "Color management is off: the OCIO config {}{} doesn't load: {}. The viewport shows "
+                          "a plain sRGB encode instead.",
                           source, fromEnvironment ? " (from OCIO)" : "", color.error());
     }
     defineConfigSetting(settings, status);

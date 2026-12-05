@@ -2,13 +2,13 @@
 #pragma once
 #include <stddef.h>
 #if defined(_WIN32)
-#  if defined(USDCC_BLENDER_BACKEND_BUILD)
-#    define USDCC_BLENDER_API __declspec(dllexport)
-#  else
-#    define USDCC_BLENDER_API __declspec(dllimport)
-#  endif
+#if defined(USDCC_BLENDER_BACKEND_BUILD)
+#define USDCC_BLENDER_API __declspec(dllexport)
 #else
-#  define USDCC_BLENDER_API __attribute__((visibility("default")))
+#define USDCC_BLENDER_API __declspec(dllimport)
+#endif
+#else
+#define USDCC_BLENDER_API __attribute__((visibility("default")))
 #endif
 #ifdef __cplusplus
 extern "C" {

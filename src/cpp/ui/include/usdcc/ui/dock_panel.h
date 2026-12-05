@@ -93,7 +93,6 @@ public Q_SLOTS:
     void notifyOptionsChanged();
 
 public:
-
     // What a session keeps of the panel besides its type, stage and place
     // (docs/SESSIONS.md §2.4): the camera, the expanded rows, ... Empty by default,
     // and then the panel comes back as it starts. restoreSessionState() gets what
@@ -153,7 +152,11 @@ private:
     QWidget* m_popup = nullptr;          // an unpinned options panel's
     QWidget* m_optionsWidget = nullptr;  // from createOptionsPanel()
     OptionsMenuView* m_menuView = nullptr;  // a pinned menu
-    enum class OptionsPanel { NotAsked, None, Made } m_optionsPanel = OptionsPanel::NotAsked;
+    enum class OptionsPanel {
+        NotAsked,
+        None,
+        Made
+    } m_optionsPanel = OptionsPanel::NotAsked;
     bool m_pinned = false;
     bool m_restoredPin = false;
     BusyOverlay* m_busyOverlay = nullptr;  // made by the first beginBusy()

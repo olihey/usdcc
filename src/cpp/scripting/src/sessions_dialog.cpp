@@ -34,7 +34,12 @@ namespace usdcc::scripting {
 
 namespace {
 constexpr auto kSizeKey = "SessionsDialog/size";
-enum Role { NameRole = Qt::UserRole, PathRole, ThumbnailRole, ProblemRole };
+enum Role {
+    NameRole = Qt::UserRole,
+    PathRole,
+    ThumbnailRole,
+    ProblemRole
+};
 
 QString when(const QDateTime& saved) {
     const QDateTime local = saved.toLocalTime();
@@ -329,8 +334,7 @@ bool SessionsDialog::loadSelected() {
     const QPointer<QWidget> window(parentWidget());
     auto ended = std::make_shared<std::optional<SessionController::LoadResult>>();
     SessionController* sessions = m_sessions;
-    m_sessions->startLoad(name, options, [self, window, ended, sessions, name](SessionController::LoadResult result,
-                                                                              const QString& error) {
+    m_sessions->startLoad(name, options, [self, window, ended, sessions, name](SessionController::LoadResult result, const QString& error) {
         *ended = result;
         if (result == SessionController::LoadResult::Failed) {
             QWidget* parent = self && self->isVisible() ? static_cast<QWidget*>(self) : window.data();

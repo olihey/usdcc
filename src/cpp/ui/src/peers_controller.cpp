@@ -103,7 +103,7 @@ qint64 folderBytes(const QString& folder) {
 // A shared image's file name: one plain name, of an image.
 bool isImageName(const QString& name) {
     static const QStringList suffixes = {QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("png"),
-                                         QStringLiteral("exr"), QStringLiteral("tif"),  QStringLiteral("tiff")};
+                                         QStringLiteral("exr"), QStringLiteral("tif"), QStringLiteral("tiff")};
     return !name.contains(u'/') && isSafeTransferPath(name) && suffixes.contains(QFileInfo(name).suffix().toLower());
 }
 
@@ -445,17 +445,17 @@ PeersController::PeersController(std::unique_ptr<Peers> peers, MainWindow* windo
 
 bool PeersController::eventFilter(QObject* watched, QEvent* event) {
     switch (event->type()) {
-    case QEvent::KeyPress:
-    case QEvent::MouseButtonPress:
-    case QEvent::MouseMove:
-    case QEvent::Wheel:
-        m_lastInput = QDateTime::currentDateTimeUtc();
-        if (m_away) {
-            setAway(false);
-        }
-        break;
-    default:
-        break;
+        case QEvent::KeyPress:
+        case QEvent::MouseButtonPress:
+        case QEvent::MouseMove:
+        case QEvent::Wheel:
+            m_lastInput = QDateTime::currentDateTimeUtc();
+            if (m_away) {
+                setAway(false);
+            }
+            break;
+        default:
+            break;
     }
     return QObject::eventFilter(watched, event);
 }
@@ -626,8 +626,7 @@ void PeersController::adopt(Room* room) {
         Q_EMIT peopleChanged(room);
     });
     connect(room, &Room::peerLeft, this, [this, room](const Peer& peer, const QString& reason) {
-        addLine(room, {{}, reason.isEmpty() ? tr("%1 left").arg(peer.name) : tr("%1 left: %2").arg(peer.name, reason),
-                       QDateTime::currentDateTime()});
+        addLine(room, {{}, reason.isEmpty() ? tr("%1 left").arg(peer.name) : tr("%1 left: %2").arg(peer.name, reason), QDateTime::currentDateTime()});
         if (conversation(room, peer.id)) {
             addPrivateLine(room, peer, {{}, tr("%1 left the room").arg(peer.name), QDateTime::currentDateTime()});
         }
@@ -650,8 +649,7 @@ void PeersController::adopt(Room* room) {
         Q_EMIT roomsChanged();
     });
     connect(room, &Room::resumed, this, [this, room](bool caughtUp) {
-        addLine(room, {{}, caughtUp ? tr("Back in the room") : tr("Back in the room; messages in between are missing"),
-                       QDateTime::currentDateTime()});
+        addLine(room, {{}, caughtUp ? tr("Back in the room") : tr("Back in the room; messages in between are missing"), QDateTime::currentDateTime()});
         updatePresence();
     });
     PeerState* presence = room->peerState(kPresence);
@@ -750,8 +748,7 @@ void PeersController::onChat(Room* room, const Message& message) {
             const QDateTime noted = m_floodNoted.value(from.id);
             if (!noted.isValid() || noted.secsTo(now) >= 60) {
                 m_floodNoted.insert(from.id, now);
-                addLine(room, {{}, tr("%1 is sharing many images; the rest of this minute's are left out").arg(from.name),
-                               now});
+                addLine(room, {{}, tr("%1 is sharing many images; the rest of this minute's are left out").arg(from.name), now});
             }
             return;
         }
@@ -1316,12 +1313,12 @@ namespace {
 
 QString statusName(PeersController::Status status) {
     switch (status) {
-    case PeersController::Status::Away:
-        return QStringLiteral("away");
-    case PeersController::Status::DoNotDisturb:
-        return QStringLiteral("dnd");
-    case PeersController::Status::Active:
-        break;
+        case PeersController::Status::Away:
+            return QStringLiteral("away");
+        case PeersController::Status::DoNotDisturb:
+            return QStringLiteral("dnd");
+        case PeersController::Status::Active:
+            break;
     }
     return QStringLiteral("active");
 }
@@ -1334,11 +1331,13 @@ PeersController::Status PeersController::statusOf(Room* room, const Peer& peer) 
     }
     PeerState* presence = room ? room->peerState(kPresence) : nullptr;
     const QString name = presence ? presence->value(peer.id).toObject().value("status").toString() : QString();
-    return name == u"dnd" ? Status::DoNotDisturb : name == u"away" ? Status::Away : Status::Active;
+    return name == u"dnd" ? Status::DoNotDisturb : name == u"away" ? Status::Away
+                                                                   : Status::Active;
 }
 
 PeersController::Status PeersController::status() const {
-    return isDoNotDisturb() ? Status::DoNotDisturb : m_away ? Status::Away : Status::Active;
+    return isDoNotDisturb() ? Status::DoNotDisturb : m_away ? Status::Away
+                                                            : Status::Active;
 }
 
 bool PeersController::isDoNotDisturb() const {
@@ -1459,8 +1458,7 @@ void PeersController::askHost(JoinRequest* request, Room* room) {
                      }
                  }},
                 // The name in full is in the title; the button stays within a toast's width.
-                {tr("Always Allow %1").arg(peer.name.size() > 20 ? peer.name.left(19) + u'…' : peer.name),
-                 [this, guard, peer] {
+                {tr("Always Allow %1").arg(peer.name.size() > 20 ? peer.name.left(19) + u'…' : peer.name), [this, guard, peer] {
                      trust(peer);
                      if (guard) {
                          guard->allow();
@@ -1587,7 +1585,7 @@ bool fail(QString* error, const QString& why) {
 }  // namespace
 
 std::optional<PeersController::Notification> PeersController::parseNotification(const QJsonObject& body,
-                                                                                 QString* error) {
+                                                                                QString* error) {
     Notification result;
     result.title = body.value("title").toString().simplified().left(kNotificationTitle);
     if (result.title.isEmpty()) {
@@ -1666,18 +1664,18 @@ QJsonObject PeersController::notificationJson(const Notification& notification) 
     for (const NotificationAction& action : notification.actions) {
         QJsonObject json{{"label", action.label}};
         switch (action.kind) {
-        case NotificationAction::Kind::Open:
-            json.insert("open", action.target);
-            break;
-        case NotificationAction::Kind::OpenStage:
-            json.insert("openStage", action.target);
-            break;
-        case NotificationAction::Kind::Copy:
-            json.insert("copy", action.target);
-            break;
-        case NotificationAction::Kind::Select:
-            json.insert("select", QJsonArray::fromStringList(action.paths));
-            break;
+            case NotificationAction::Kind::Open:
+                json.insert("open", action.target);
+                break;
+            case NotificationAction::Kind::OpenStage:
+                json.insert("openStage", action.target);
+                break;
+            case NotificationAction::Kind::Copy:
+                json.insert("copy", action.target);
+                break;
+            case NotificationAction::Kind::Select:
+                json.insert("select", QJsonArray::fromStringList(action.paths));
+                break;
         }
         actions.append(json);
     }
@@ -1761,27 +1759,27 @@ void PeersController::toastNotification(Room* room, const Peer& from, const Noti
 
 void PeersController::runAction(const NotificationAction& action) {
     switch (action.kind) {
-    case NotificationAction::Kind::Open: {
+        case NotificationAction::Kind::Open: {
         // The URL is shown before it opens, and nothing received is run.
-        const QUrl url(action.target);
-        if (m_hooks.confirmOpen ? m_hooks.confirmOpen(url) : false) {
-            QDesktopServices::openUrl(url);
+            const QUrl url(action.target);
+            if (m_hooks.confirmOpen ? m_hooks.confirmOpen(url) : false) {
+                QDesktopServices::openUrl(url);
+            }
+            break;
         }
-        break;
-    }
-    case NotificationAction::Kind::OpenStage:
-        if (m_hooks.openStage) {
-            m_hooks.openStage(action.target);
-        }
-        break;
-    case NotificationAction::Kind::Select:
-        if (m_hooks.selectPrims) {
-            m_hooks.selectPrims(action.paths);
-        }
-        break;
-    case NotificationAction::Kind::Copy:
-        QGuiApplication::clipboard()->setText(action.target);
-        break;
+        case NotificationAction::Kind::OpenStage:
+            if (m_hooks.openStage) {
+                m_hooks.openStage(action.target);
+            }
+            break;
+        case NotificationAction::Kind::Select:
+            if (m_hooks.selectPrims) {
+                m_hooks.selectPrims(action.paths);
+            }
+            break;
+        case NotificationAction::Kind::Copy:
+            QGuiApplication::clipboard()->setText(action.target);
+            break;
     }
 }
 

@@ -18,4 +18,4 @@ QString runtimeProblem(const QString& root, const RuntimePin& pin) {
         return QString("Native RTX loader does not match the tested %1 SDK build: %2").arg(pin.name, loader.fileName());
     return {};
 }
-}
+}  // namespace usdcc::rtx

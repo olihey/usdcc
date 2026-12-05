@@ -71,9 +71,17 @@ OrbitAngles orbitAnglesLookingFrom(const PXR_NS::GfVec3d& direction, double curr
 
 // The named views a viewport can look from (docs/WORKSPACES.md §3.5.2), as in Maya
 // by where the eye is. Persp is the free orbit camera.
-enum class CameraView { Persp, Top, Bottom, Front, Back, Right, Left };
-inline constexpr CameraView kCameraViews[] = {CameraView::Persp, CameraView::Top,   CameraView::Front, CameraView::Right,
-                                              CameraView::Left,  CameraView::Back, CameraView::Bottom};
+enum class CameraView {
+    Persp,
+    Top,
+    Bottom,
+    Front,
+    Back,
+    Right,
+    Left
+};
+inline constexpr CameraView kCameraViews[] = {CameraView::Persp, CameraView::Top, CameraView::Front, CameraView::Right,
+                                              CameraView::Left, CameraView::Back, CameraView::Bottom};
 // "persp", "top", ... as workspace files and sessions write them.
 const char* cameraViewName(CameraView view);
 // "Persp", "Top", ... as the HUD and menus show them.

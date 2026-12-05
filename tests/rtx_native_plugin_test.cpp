@@ -121,7 +121,7 @@ USDCC_TEST(rtx_native_plugin_deferred_initialization) {
                 std::unique_ptr<usdcc::ui::ViewPanel> freeCopy(panel->duplicate(&window));
                 auto* copiedRender = qobject_cast<usdcc::usd::RenderViewPanel*>(freeCopy.get());
                 CHECK(originalRender->usesLocalCamera() && copiedRender->usesLocalCamera() &&
-                      originalRender->currentCamera().cameraToWorld == copiedRender->currentCamera().cameraToWorld,
+                          originalRender->currentCamera().cameraToWorld == copiedRender->currentCamera().cameraToWorld,
                       "duplicating Free Camera preserves its pose");
                 auto moved = originalRender->currentCamera();
                 moved.cameraToWorld.SetTranslateOnly(PXR_NS::GfVec3d(50, 40, 30));
@@ -137,15 +137,15 @@ USDCC_TEST(rtx_native_plugin_deferred_initialization) {
             }
         }
         // This is the saved entry format used by the retired Python panel.
-        const QVariantMap saved{{"type", "org.usdcc.rtx-render.view"}, {"name", "legacy-rtx-dock"},
-                                {"title", "RTX Render - previous session"}, {"stage", "legacy-stage.usda"}};
+        const QVariantMap saved{{"type", "org.usdcc.rtx-render.view"}, {"name", "legacy-rtx-dock"}, {"title", "RTX Render - previous session"}, {"stage", "legacy-stage.usda"}};
         usdcc::ui::appSettings().setValue("ViewPanels/opened", QVariantList{saved});
         registry.restorePanels(window.dockManager(), &window, [&](const QString& id) {
             return id == "legacy-stage.usda" ? stage : usdcc::usd::StageRefPtr{};
         });
         auto* restored = window.findChild<usdcc::usd::RenderViewPanel*>("legacy-rtx-dock");
         CHECK(restored && restored->currentStage() == stage &&
-              restored->property("nativeRtxImageSize").isValid(), "an old layout entry restores a native RTX panel and its stage");
+                  restored->property("nativeRtxImageSize").isValid(),
+              "an old layout entry restores a native RTX panel and its stage");
         CHECK(restored && !restored->findChild<QToolButton*>("renderButton")->isChecked(),
               "restoring a legacy layout never starts SDK/GPU work");
         delete restored;

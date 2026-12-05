@@ -34,10 +34,11 @@
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/metrics.h>
 
-
 namespace usdcc::rtx {
 namespace {
-struct Roots { QString rtx, stage; };
+struct Roots {
+    QString rtx, stage;
+};
 class RtxRenderPanel;
 std::vector<QPointer<RtxRenderPanel>> panels;
 Roots roots(const std::filesystem::path& folder) {
@@ -145,8 +146,10 @@ public:
         panel->m_mode->setCurrentIndex(m_mode->currentIndex());
         panel->m_tonemap = m_tonemap;
         panel->setColorView(colorView());
-        if (usesLocalCamera()) { panel->m_navigation = m_navigation; panel->publishNavigation(); }
-        else {
+        if (usesLocalCamera()) {
+            panel->m_navigation = m_navigation;
+            panel->publishNavigation();
+        } else {
             auto* from = findChild<QComboBox*>("renderCamera");
             auto* to = panel->findChild<QComboBox*>("renderCamera");
             to->setCurrentIndex(std::max(0, to->findData(from->currentData())));
@@ -170,8 +173,9 @@ protected:
         tonemap->setObjectName("nativeRtxTonemap");
         tonemap->setCheckable(true);
         tonemap->setChecked(m_tonemap);
-        tonemap->setToolTip("Show ovrtx's own tonemapped image (LdrColor), as Omniverse does, instead of the "
-                            "linear one through usdcc's view transform");
+        tonemap->setToolTip(
+            "Show ovrtx's own tonemapped image (LdrColor), as Omniverse does, instead of the "
+            "linear one through usdcc's view transform");
         connect(tonemap, &QAction::toggled, this, [this](bool on) {
             if (on == m_tonemap) return;
             m_tonemap = on;
@@ -422,7 +426,10 @@ protected:
     }
 
 private:
-    double cameraAspect() const { const auto size = renderSize(); return double(size.width()) / std::max(1, size.height()); }
+    double cameraAspect() const {
+        const auto size = renderSize();
+        return double(size.width()) / std::max(1, size.height());
+    }
     // The local camera orbits about the stage's up axis, as the viewport's does.
     bool stageIsZUp() const {
         return currentStage() && PXR_NS::UsdGeomGetStageUpAxis(currentStage()->usdStage()) == PXR_NS::UsdGeomTokens->z;
@@ -441,7 +448,10 @@ private:
     void frameScene() {
         if (!currentStage()) return;
         const auto bounds = usdcc::usd::sceneBounds(currentStage()->usdStage(), {});
-        if (!bounds) { setState("The scene has no visible geometry to frame"); return; }
+        if (!bounds) {
+            setState("The scene has no visible geometry to frame");
+            return;
+        }
         prepareNavigation();
         m_navigation.frame(*bounds);
         publishNavigation();
@@ -520,7 +530,10 @@ private:
         }
         if (!update.status.isEmpty() && isRendering()) {
             const bool changed = update.status != m_lastStatus;
-            if (changed) { m_lastStatus = update.status; m_elapsed.restart(); }
+            if (changed) {
+                m_lastStatus = update.status;
+                m_elapsed.restart();
+            }
             if (changed || !update.done) setState(update.status);
             if (!update.done && m_elapsed.isValid() && m_elapsed.elapsed() >= 10000 && update.status != m_slowPhase) {
                 m_slowPhase = update.status;
@@ -629,10 +642,13 @@ void defineRtxSettings() {
                      .maximum = kMaxLightMultiplier});
 }
 usdcc::usd::RenderViewPanel* createRtxPanel(usdcc::plugin::Host& host, usdcc::usd::StageRefPtr stage,
-    const QString& title, QWidget* parent, EngineFactory engine, PresentationFactory presentation) {
+                                            const QString& title, QWidget* parent, EngineFactory engine, PresentationFactory presentation) {
     return new RtxRenderPanel(host, std::move(stage), title, parent, std::move(engine), std::move(presentation));
 }
-void quiesceRtxPanels() { for (auto& panel : panels) if (panel) panel->quiesce(); }
+void quiesceRtxPanels() {
+    for (auto& panel : panels)
+        if (panel) panel->quiesce();
+}
 RuntimeRoots runtimeRoots(const std::filesystem::path& pluginFolder) {
     const Roots found = roots(pluginFolder);
     return {found.rtx, found.stage};

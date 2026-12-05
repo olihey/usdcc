@@ -13,7 +13,15 @@ class PythonHighlighter : public QSyntaxHighlighter {
     Q_OBJECT
 
 public:
-    enum class Kind { Keyword, Builtin, Number, String, Comment, Decorator, Definition };
+    enum class Kind {
+        Keyword,
+        Builtin,
+        Number,
+        String,
+        Comment,
+        Decorator,
+        Definition
+    };
 
     explicit PythonHighlighter(QTextDocument* document);
 

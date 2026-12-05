@@ -74,7 +74,7 @@ USDCC_TEST(log_levels) {
     LogHub hub;
     CHECK(hub.isEnabled(LogLevel::Info, "usdcc", "usdcc.stage"), "Info is on by default");
     CHECK(!hub.isEnabled(LogLevel::Debug, "usdcc", "usdcc.stage"), "Debug is off by default");
-    CHECK(hub.isEnabled(LogLevel::Fatal, "usdcc", "x") , "Fatal is always on");
+    CHECK(hub.isEnabled(LogLevel::Fatal, "usdcc", "x"), "Fatal is always on");
 
     CHECK(hub.configureLevels("warning, usdcc.viewport=debug ,usd=error"), "valid spec");
     CHECK(hub.defaultLevel() == LogLevel::Warning, "bare level sets the default");

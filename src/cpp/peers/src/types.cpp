@@ -29,24 +29,24 @@ bool isUsdccChannel(const QString& name) {
 
 QString kindName(Peer::Kind kind) {
     switch (kind) {
-    case Peer::Kind::Host:
-        return QStringLiteral("host");
-    case Peer::Kind::Peer:
-        return QStringLiteral("peer");
-    case Peer::Kind::Guest:
-        return QStringLiteral("guest");
+        case Peer::Kind::Host:
+            return QStringLiteral("host");
+        case Peer::Kind::Peer:
+            return QStringLiteral("peer");
+        case Peer::Kind::Guest:
+            return QStringLiteral("guest");
     }
     return {};
 }
 
 QString admissionName(Admission admission) {
     switch (admission) {
-    case Admission::Invited:
-        return QStringLiteral("invited");
-    case Admission::Ask:
-        return QStringLiteral("ask");
-    case Admission::Open:
-        return QStringLiteral("open");
+        case Admission::Invited:
+            return QStringLiteral("invited");
+        case Admission::Ask:
+            return QStringLiteral("ask");
+        case Admission::Open:
+            return QStringLiteral("open");
     }
     return {};
 }
@@ -63,12 +63,12 @@ Admission admissionFromName(const QString& name) {
 
 QString roomTypeName(RoomType type) {
     switch (type) {
-    case RoomType::Chat:
-        return QStringLiteral("chat");
-    case RoomType::Broadcast:
-        return QStringLiteral("broadcast");
-    case RoomType::RenderQueue:
-        return QStringLiteral("render_queue");
+        case RoomType::Chat:
+            return QStringLiteral("chat");
+        case RoomType::Broadcast:
+            return QStringLiteral("broadcast");
+        case RoomType::RenderQueue:
+            return QStringLiteral("render_queue");
     }
     return QStringLiteral("chat");
 }

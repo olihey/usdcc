@@ -158,7 +158,8 @@ builtins.vray_module = vray
 builtins.vray_stage = stage
 builtins.vray_usdcc = usdcc
 builtins.vray_Usd = Usd
-)"), "opening a panel");
+)"),
+          "opening a panel");
     CHECK(evaluated("vray_cameras.itemText(1)") == "Shot", "its camera menu lists the stage's cameras");
 
     CHECK(run("vray_render.setChecked(True)"), "pressing Render");
@@ -174,7 +175,8 @@ exported = Usd.Stage.Open(vray_test.files._files[-1])
 builtins.vray_exported = (exported.GetMetadata("renderSettingsPrimPath"),
                           exported.GetPrimAtPath("/__usdccVRay/RenderSettings").GetRelationship("camera").GetTargets(),
                           bool(exported.GetPrimAtPath("/Box")))
-)"), "reading the export");
+)"),
+          "reading the export");
     CHECK(evaluated("vray_exported") == "('/__usdccVRay/RenderSettings', [Sdf.Path('/__usdccVRay/Camera')], True)",
           "the stage with render settings and a camera: %s", evaluated("vray_exported").c_str());
     CHECK(evaluated("vray_test.stage.GetPrimAtPath('/__usdccVRay').IsValid()") == "False", "the stage itself is left alone");
@@ -210,7 +212,8 @@ import builtins
 vray_render.setChecked(False)
 builtins.vray_pid = vray_test.client.process.processId()
 builtins.vray_folder = vray_test.files.folder
-)"), "stopping");
+)"),
+          "stopping");
     CHECK(evaluated("vray_test.client is not None and vray_test.client.running()") == "True", "keeps the helper for the next render");
 
     // Closing the panel ends the helper and removes its files.
@@ -238,7 +241,8 @@ def alive(pid):
     ctypes.windll.kernel32.CloseHandle(handle)
     return code.value == 259  # STILL_ACTIVE
 builtins.vray_alive = alive
-)"), "a process check");
+)"),
+          "a process check");
     CHECK(waitFor("not vray_alive(vray_pid)", 5000), "closing the panel ends the helper");
     CHECK(evaluated("__import__('os').path.exists(vray_folder)") == "False", "and removes its files");
     CHECK(evaluated("len(vray_module.client._running)") == "0", "nothing left running");
@@ -254,7 +258,8 @@ builtins.vray_broken_render = broken.widget.findChild(QtWidgets.QToolButton, "re
 builtins.vray_broken_status = broken.widget.findChild(QtWidgets.QLabel, "renderStatus")
 builtins.vray_broken_render.setChecked(True)
 builtins.vray_broken = broken
-)"), "a panel without the App SDK");
+)"),
+          "a panel without the App SDK");
     CHECK(evaluated("vray_broken_render.isChecked()") == "False", "doesn't render");
     CHECK(evaluated("vray_broken.client is None") == "True", "starts no helper");
     CHECK(evaluated("'isn\\'t a V-Ray App SDK folder' in vray_broken_status.text()") == "True", "and says why: %s",

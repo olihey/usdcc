@@ -141,7 +141,7 @@ GizmoGeometry MoveTool::buildGizmo(const ToolContext& ctx) const {
 }
 
 MoveTool::Handle MoveTool::pickHandle(const ToolContext& ctx, const PXR_NS::GfVec2d& ndcPos,
-                                       const GizmoFrame& frame) const {
+                                      const GizmoFrame& frame) const {
     const double scale = gizmoScale(frame.origin, ctx.cameraPos);
 
     struct AxisEntry {
@@ -166,7 +166,7 @@ MoveTool::Handle MoveTool::pickHandle(const ToolContext& ctx, const PXR_NS::GfVe
 
     for (const auto& entry : axes) {
         const double d = distanceToSegmentNdc(ndcPos, frame.origin, frame.origin + entry.axis * scale, ctx.viewMatrix,
-                                               ctx.projMatrix);
+                                              ctx.projMatrix);
         if (d < bestDistance) {
             bestDistance = d;
             best = entry.handle;

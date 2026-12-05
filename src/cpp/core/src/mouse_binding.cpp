@@ -27,10 +27,10 @@ std::string mouseBindingText(const MouseBinding& binding) {
     if (binding.alt) text += "Alt+";
     if (binding.meta) text += "Meta+";
     switch (binding.button) {
-    case MouseButton::Left: text += "Left"; break;
-    case MouseButton::Middle: text += "Middle"; break;
-    case MouseButton::Right: text += "Right"; break;
-    case MouseButton::None: break;
+        case MouseButton::Left: text += "Left"; break;
+        case MouseButton::Middle: text += "Middle"; break;
+        case MouseButton::Right: text += "Right"; break;
+        case MouseButton::None: break;
     }
     return text;
 }

@@ -123,9 +123,9 @@ void UiScaleController::addMenu(QMenu* viewMenu) {
     viewMenu->addSeparator();
     QMenu* menu = viewMenu->addMenu(QString());
     QAction* increase = menu->addAction(tr("Increase\tCtrl+Num+"), this,
-                                       [this]() { setPercent(m_percent + stepPercent); });
+                                        [this]() { setPercent(m_percent + stepPercent); });
     QAction* decrease = menu->addAction(tr("Decrease\tCtrl+Num-"), this,
-                                       [this]() { setPercent(m_percent - stepPercent); });
+                                        [this]() { setPercent(m_percent - stepPercent); });
     menu->addSeparator();
     QAction* reset = menu->addAction(tr("Reset to 100%"), this, [this]() { setPercent(100); });
     const auto refresh = [this, menu, increase, decrease, reset]() {

@@ -105,14 +105,18 @@ std::string everything(int version) {
     return "import usdcc.app, usdcc.tools, usdcc.ui, usdcc.usd\n"
            "from PySide6 import QtWidgets\n"
            "from . import helper\n"
-           "VERSION = " + v + "\n"
+           "VERSION = " +
+           v +
+           "\n"
            "EVENTS = []\n"
            "DEACTIVATED = []\n"
            "class T(usdcc.tools.Tool):\n    pass\n"
            "class P(usdcc.ui.ViewPanel):\n"
            "    def create_widget(self):\n"
            "        usdcc.app.connect('selection_changed', on_panel_selection)\n"
-           "        return QtWidgets.QLabel('panel " + v + " ' + helper.VALUE)\n"
+           "        return QtWidgets.QLabel('panel " +
+           v +
+           " ' + helper.VALUE)\n"
            "class S(usdcc.ui.SidePanel):\n    pass\n"
            "def on_selection(stage, paths):\n    EVENTS.append('activate')\n"
            "def on_panel_selection(stage, paths):\n    EVENTS.append('panel')\n"
@@ -121,8 +125,12 @@ std::string everything(int version) {
            "def activate(plugin):\n"
            "    usdcc.tools.register_tool('reload.tool', 'Reload Tool', T)\n"
            "    usdcc.app.register_view_panel('reload.panel', 'Reload Panel', P)\n"
-           "    usdcc.app.add_menu_action('Tools/Reload Action " + v + "', action)\n"
-           "    usdcc.app.add_menu_action('Reload Menu/Inner/Entry " + v + "', action)\n"
+           "    usdcc.app.add_menu_action('Tools/Reload Action " +
+           v +
+           "', action)\n"
+           "    usdcc.app.add_menu_action('Reload Menu/Inner/Entry " +
+           v +
+           "', action)\n"
            "    usdcc.app.add_prim_menu_action('Reload Prim', prim, id='reload.prim')\n"
            "    usdcc.app.connect('selection_changed', on_selection)\n"
            "    usdcc.app.add_side_panel(S('Reload Side'), 'right', id='reload.side')\n"

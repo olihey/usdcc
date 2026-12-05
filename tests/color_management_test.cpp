@@ -38,8 +38,10 @@ struct RestoreColor {
     std::string before = PXR_NS::ArchGetEnv("OCIO");
     ~RestoreColor() {
         ColorManagement::instance().unload();
-        if (had) PXR_NS::ArchSetEnv("OCIO", before, true);
-        else PXR_NS::ArchRemoveEnv("OCIO");
+        if (had)
+            PXR_NS::ArchSetEnv("OCIO", before, true);
+        else
+            PXR_NS::ArchRemoveEnv("OCIO");
     }
 };
 
@@ -211,11 +213,8 @@ USDCC_TEST(color_management_pickers) {
     const auto back = color.fromPicker(color.toPicker({0.7f, 0.05f, 0.3f}, settings), settings);
     CHECK(closeTo(back[0], 0.7f) && closeTo(back[1], 0.05f) && closeTo(back[2], 0.3f), "a round trip");
     // Through the view: ACES rolls 1.0 off, and picking back undoes it.
-    settings.define({.key = kColorPickerSpaceKey, .category = kColorCategory, .type = usdcc::core::SettingType::Choice,
-                     .defaultValue = std::string(kPickerSpaceColorPicking),
-                     .choices = {kPickerSpaceColorPicking, kPickerSpaceView}});
-    settings.define({.key = kColorViewKey, .category = kColorCategory, .type = usdcc::core::SettingType::String,
-                     .defaultValue = std::string("ACES 1.0 - SDR Video")});
+    settings.define({.key = kColorPickerSpaceKey, .category = kColorCategory, .type = usdcc::core::SettingType::Choice, .defaultValue = std::string(kPickerSpaceColorPicking), .choices = {kPickerSpaceColorPicking, kPickerSpaceView}});
+    settings.define({.key = kColorViewKey, .category = kColorCategory, .type = usdcc::core::SettingType::String, .defaultValue = std::string("ACES 1.0 - SDR Video")});
     settings.setValue(kColorPickerSpaceKey, std::string(kPickerSpaceView));
     const auto viewed = color.toPicker({1.0f, 1.0f, 1.0f}, settings);
     CHECK(viewed[0] < 0.95f, "through the ACES view white is below 1: %f", viewed[0]);

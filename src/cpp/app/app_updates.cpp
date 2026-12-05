@@ -87,7 +87,7 @@ using core::ToastRequest;
 // Velopack's own messages, into usdcc's log.
 void logFromVelopack(void*, const char* level, const char* message) {
     const std::string_view name = level ? level : "";
-    const core::LogLevel mapped = name == "error"                     ? core::LogLevel::Error
+    const core::LogLevel mapped = name == "error"                       ? core::LogLevel::Error
                                   : name == "warn" || name == "warning" ? core::LogLevel::Warning
                                   : name == "info"                      ? core::LogLevel::Info
                                                                         : core::LogLevel::Debug;
@@ -347,8 +347,8 @@ void AppUpdates::check(bool interactive) {
                 USDCC_LOG_WARNING(kCategory, "Couldn't check for updates: {}", error);
                 if (interactive) {
                     toastManager->show({.kind = ToastKind::Warning,
-                                  .title = tr("Couldn't check for updates").toStdString(),
-                                  .body = error});
+                                        .title = tr("Couldn't check for updates").toStdString(),
+                                        .body = error});
                 }
                 return;
             }
@@ -356,10 +356,10 @@ void AppUpdates::check(bool interactive) {
                 USDCC_LOG_INFO(kCategory, "usdcc {} is the latest version", core::version());
                 if (interactive) {
                     toastManager->show({.kind = ToastKind::Success,
-                                  .title = tr("usdcc is up to date").toStdString(),
-                                  .body = tr("%1 is the latest version.")
-                                              .arg(QString::fromLatin1(core::version()))
-                                              .toStdString()});
+                                        .title = tr("usdcc is up to date").toStdString(),
+                                        .body = tr("%1 is the latest version.")
+                                                    .arg(QString::fromLatin1(core::version()))
+                                                    .toStdString()});
                 }
                 return;
             }

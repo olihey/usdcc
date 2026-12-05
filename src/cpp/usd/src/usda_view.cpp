@@ -1278,7 +1278,7 @@ QString UsdaView::resolveAsset(const QString& assetPath, bool* found, bool* reso
     const usdcc::assets::NoWait noWait;
     // As the stage resolves it: a path on a server means its environment's servers.
     const PXR_NS::ArResolverContextBinder binder(m_stage && m_stage->usdStage() ? m_stage->usdStage()->GetPathResolverContext()
-                                                                              : PXR_NS::ArResolverContext());
+                                                                                : PXR_NS::ArResolverContext());
     const std::string path = assetPath.toStdString();
     std::string anchored = path;
     if (m_anchor && !m_anchor->IsAnonymous()) {
@@ -1342,7 +1342,7 @@ bool UsdaView::openLink(const QString& assetPath, bool newPanel) {
     const std::string path = resolved.toStdString();
     // A server's path is found with the stage's context, as resolveAsset() resolved it.
     const PXR_NS::ArResolverContextBinder binder(m_stage && m_stage->usdStage() ? m_stage->usdStage()->GetPathResolverContext()
-                                                                              : PXR_NS::ArResolverContext());
+                                                                                : PXR_NS::ArResolverContext());
     const PXR_NS::SdfLayerHandle open = PXR_NS::SdfLayer::Find(path);
     // A layer of the stack is shown as one, so Show names it; anything else as a linked file.
     Source source;
@@ -1491,8 +1491,9 @@ void UsdaView::populateLinkMenu(QMenu* menu, const usdcc::ui::LineView::Link& li
     menu->addSeparator();
     menu->addAction(tr("Copy Path"), this, [target]() { QApplication::clipboard()->setText(target); });
     menu->addAction(tr("Copy Resolved Path"), this, [resolved]() {
-        QApplication::clipboard()->setText(usdcc::usd::displayPath(resolved));
-    })->setEnabled(found);
+            QApplication::clipboard()->setText(usdcc::usd::displayPath(resolved));
+        })
+        ->setEnabled(found);
 }
 
 // ---- Editing (§7, phase 3) ----------------------------------------------------------------

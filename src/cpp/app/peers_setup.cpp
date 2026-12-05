@@ -123,7 +123,7 @@ void setUpPeers(AppContext& ctx) {
         for (int i = 0; i < buttons.size(); ++i) {
             added << box.addButton(buttons[i], i == 0 ? QMessageBox::AcceptRole
                                                       : (i == buttons.size() - 1 ? QMessageBox::RejectRole
-                                                                                  : QMessageBox::ActionRole));
+                                                                                 : QMessageBox::ActionRole));
         }
         box.exec();
         return int(added.indexOf(box.clickedButton()));

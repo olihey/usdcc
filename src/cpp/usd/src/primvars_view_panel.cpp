@@ -41,7 +41,15 @@ constexpr int kNameRole = Qt::UserRole;        // the primvar picking the row fo
 constexpr int kSourceRole = Qt::UserRole + 1;  // the prim it's authored on, for an inherited one
 constexpr int kGroupRole = Qt::UserRole + 2;   // a group's row
 
-enum Column { Name, Type, Interpolation, Elements, Source, ReadBy, ColumnCount };
+enum Column {
+    Name,
+    Type,
+    Interpolation,
+    Elements,
+    Source,
+    ReadBy,
+    ColumnCount
+};
 
 PrimvarsViewPanel::Hooks& hooks() {
     static PrimvarsViewPanel::Hooks instance;
@@ -395,9 +403,7 @@ void PrimvarsViewPanel::rebuildList() {
         QStringList materials;
         for (const std::string& material : entry.materials) materials << qs(material);
         row->setText(ReadBy, materials.join(QStringLiteral(", ")));
-        const PrimvarProblem problem{PrimvarProblem::Severity::Warning, "Missing",
-                                     tr("Read by %1, which the prim doesn't have").arg(materials.join(QStringLiteral(", "))).toStdString(),
-                                     {name}};
+        const PrimvarProblem problem{PrimvarProblem::Severity::Warning, "Missing", tr("Read by %1, which the prim doesn't have").arg(materials.join(QStringLiteral(", "))).toStdString(), {name}};
         setSeverity(row, {problem});
         QFont font = row->font(Name);
         font.setItalic(true);

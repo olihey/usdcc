@@ -815,9 +815,9 @@ bool ShadingPreviewStage::setPreviewedOutput(const SdfPath& output, std::string*
     const SdrShaderNodeConstPtr definition = ShaderNodeCatalog::definitionOf(shader);
     TfToken id;
     shader.GetShaderId(&id);
-    const std::string system = definition ? definition->GetShadingSystem().GetString()
+    const std::string system = definition                                  ? definition->GetShadingSystem().GetString()
                                : TfStringStartsWith(id.GetString(), "ND_") ? std::string("mtlx")
-                                                                            : std::string("glslfx");
+                                                                           : std::string("glslfx");
     const std::string sdrType = sdrOutputType(attribute);
     const SdfValueTypeName type = attribute.GetTypeName();
     const SdfValueTypeName scalar = type.GetScalarType();

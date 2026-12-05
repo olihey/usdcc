@@ -1,0 +1,71 @@
+# clang-format for usdcc's C++, written to match the code as it is (December 2026):
+# run over src/ and tests/ it changes about 1% of the lines, and most of those are
+# places where the code disagrees with itself (case labels, wrapped string literals,
+# blender_mesh_tools). Pinned to clang-format 22.1.8 (`pip install clang-format==22.1.8`),
+# which CI checks with: other versions format a little differently.
+#
+# What the existing code does, and so what this keeps:
+#   4 spaces, no tabs; braces on the same line everywhere (functions too);
+#   `public:` at the class's indent; namespaces not indented, closed with
+#   `}  // namespace x`; `T* p` / `T& r`; `const T&` (west const);
+#   short functions, ifs and case labels on one line; designated initialisers
+#   one per line; no hard column limit (see ColumnLimit). Enums one value per line.
+Language: Cpp
+BasedOnStyle: Google
+Standard: c++20
+
+# Indentation
+IndentWidth: 4
+ContinuationIndentWidth: 4
+AccessModifierOffset: -4
+IndentCaseLabels: true          # 163 switches indent their cases, 56 don't
+NamespaceIndentation: None
+FixNamespaceComments: true
+SpacesBeforeTrailingComments: 2
+
+# The code has no line limit: 92% of lines are under 100 columns, but 20k are over
+# and 5.8k over 120. 0 keeps the author's breaks. Changing this to 120 rewraps
+# ~18.5k lines, to 100 ~32k (see the notes that came with this file).
+ColumnLimit: 0
+
+# Pointers and references bind to the type: 9.9k `T* p` against 78 `T *p`.
+DerivePointerAlignment: false
+PointerAlignment: Left
+QualifierAlignment: Leave       # west const (12.4k) against east const (9): leave it
+
+# Braces: K&R-ish "attach" everywhere, also for functions (7.5k against 93).
+BreakBeforeBraces: Attach
+
+# One-liners the code uses a lot (4.8k `if (x) return y;`).
+AllowShortFunctionsOnASingleLine: All
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortLambdasOnASingleLine: All
+AllowShortBlocksOnASingleLine: Empty
+# With ColumnLimit 0 no enum is short enough, and a one-line enum would come out
+# aligned after its brace; one value per line instead (#234).
+AllowShortEnumsOnASingleLine: false
+
+AlignAfterOpenBracket: Align
+AlignTrailingComments:
+  Kind: Leave
+AlignConsecutiveAssignments: None
+BreakConstructorInitializers: BeforeColon
+PackConstructorInitializers: CurrentLine
+Cpp11BracedListStyle: true
+InsertNewlineAtEOF: true
+KeepEmptyLinesAtTheStartOfBlocks: false
+MaxEmptyLinesToKeep: 1
+
+# Comments are hand-wrapped prose; don't reflow them.
+ReflowComments: false
+
+# Includes come in blocks: own header, usdcc, pxr, Qt, std. The blocks are kept;
+# sorting inside them is off for the first run (it alone would touch ~420 files).
+# Turn on with `SortIncludes: CaseSensitive` once the reformat has landed.
+IncludeBlocks: Preserve
+SortIncludes: Never
+
+# Qt's keyword-free macros are used throughout (Q_EMIT, Q_SIGNALS, Q_SLOTS).
+StatementAttributeLikeMacros: [Q_EMIT]

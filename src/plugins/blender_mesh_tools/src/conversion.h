@@ -66,4 +66,4 @@ bool author(const PXR_NS::UsdStageRefPtr&, const Snapshot&, const Result&, std::
 bool verify(const PXR_NS::UsdStageRefPtr&, const Snapshot&, const Result&, std::string& error);
 // Validated anonymous override used by the commit path and composition tests.
 PXR_NS::SdfLayerRefPtr resultLayer(const Snapshot&, const Result&, std::string& error);
-}
+}  // namespace usdcc::blender_mesh

@@ -212,8 +212,8 @@ void RelayBridge::onRelayLost() {
     ++m_retries;
     qCInfo(lcPeers).noquote() << "Lost the relay; trying again in" << delay << "ms";
     Q_EMIT failed(code == QWebSocketProtocol::CloseCodePolicyViolated && !reason.isEmpty() ? reason
-                  : !m_socketError.isEmpty()                                         ? m_socketError
-                                                                                     : tr("Lost the connection to the relay"),
+                  : !m_socketError.isEmpty()                                               ? m_socketError
+                                                                                           : tr("Lost the connection to the relay"),
                   false);
     m_retry->start(delay);
 }

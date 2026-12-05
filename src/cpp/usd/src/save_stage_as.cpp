@@ -81,9 +81,9 @@ StageRefPtr saveStageAsInteractively(StageManager& stageManager, const StageRefP
     AssetPickerOptions options;
     options.title = QObject::tr("Save Stage As");
     options.filters = {QObject::tr("USD Text (*.usda)"), QObject::tr("USD Binary (*.usdc)"), QObject::tr("USD (*.usd)")};
-    options.start = real.empty()                     ? QString()
-                    : isLocalAssetPath(real)         ? QFileInfo(QString::fromStdString(real)).absolutePath()
-                                                     : QString::fromStdString(displayAssetPath(real));
+    options.start = real.empty()             ? QString()
+                    : isLocalAssetPath(real) ? QFileInfo(QString::fromStdString(real)).absolutePath()
+                                             : QString::fromStdString(displayAssetPath(real));
     options.context = stage->usdStage()->GetPathResolverContext();
     if (!validation::confirmValidated(stage, validation::Gate::Save, parent)) return {};
     QString path = pickSaveAsset(parent, options);

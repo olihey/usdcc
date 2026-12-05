@@ -84,7 +84,13 @@ bool removeVariant(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::Sd
 
 // What a variant changes: its spec as a tree, read without selecting it.
 struct Opinion {
-    enum class Kind { Prim, Attribute, Relationship, Metadata, VariantSet };
+    enum class Kind {
+        Prim,
+        Attribute,
+        Relationship,
+        Metadata,
+        VariantSet
+    };
     Kind kind = Kind::Prim;
     std::string label;
     std::string value;

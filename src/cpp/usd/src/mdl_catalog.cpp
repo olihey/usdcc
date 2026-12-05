@@ -394,7 +394,8 @@ void MdlCatalog::findFile(Located& located) const {
         }
         return;
     }
-    const std::string file = !located.resolved.empty() ? located.resolved : absolute ? located.asset : std::string();
+    const std::string file = !located.resolved.empty() ? located.resolved : absolute ? located.asset
+                                                                                     : std::string();
     if (!isFile(file)) return;
     located.file = normalized(file);
     for (const std::string& root : searchPaths()) {

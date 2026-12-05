@@ -29,7 +29,10 @@ class USDCC_USD_UI_API SelectByNameDialog : public QDialog {
     Q_OBJECT
 
 public:
-    enum class Mode { Contains, RegularExpression };
+    enum class Mode {
+        Contains,
+        RegularExpression
+    };
 
     SelectByNameDialog(const PXR_NS::UsdStageRefPtr& stage, QWidget* parent = nullptr);
 

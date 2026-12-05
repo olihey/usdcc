@@ -22,9 +22,12 @@ using usdcc::tools::ToolContext;
 
 namespace {
 
-
 static bool near3(const GfVec3d& a, const GfVec3d& b, double eps = 1e-4) { return (a - b).GetLength() < eps; }
-static std::string str(const GfVec3d& v) { char b[96]; std::snprintf(b, sizeof b, "(%.4f, %.4f, %.4f)", v[0], v[1], v[2]); return b; }
+static std::string str(const GfVec3d& v) {
+    char b[96];
+    std::snprintf(b, sizeof b, "(%.4f, %.4f, %.4f)", v[0], v[1], v[2]);
+    return b;
+}
 
 struct Cam {
     GfFrustum frustum;
@@ -39,7 +42,10 @@ struct Cam {
         proj = frustum.ComputeProjectionMatrix();
         pos = frustum.GetPosition();
     }
-    GfVec2d ndc(const GfVec3d& p) const { const GfVec3d n = (view * proj).Transform(p); return GfVec2d(n[0], n[1]); }
+    GfVec2d ndc(const GfVec3d& p) const {
+        const GfVec3d n = (view * proj).Transform(p);
+        return GfVec2d(n[0], n[1]);
+    }
     GfRay ray(const GfVec2d& n) const { return frustum.ComputePickRay(n); }
 };
 
@@ -57,7 +63,11 @@ static GfVec3d worldPos(const UsdStageRefPtr& s, const char* path) {
     return UsdGeomXformable(s->GetPrimAtPath(SdfPath(path))).ComputeLocalToWorldTransform(UsdTimeCode::Default()).ExtractTranslation();
 }
 static GfVec3d localT(const UsdStageRefPtr& s, const char* path) {
-    GfVec3d t(0.0); GfVec3f r{}; GfVec3f sc{}; GfVec3f piv{}; UsdGeomXformCommonAPI::RotationOrder ro;
+    GfVec3d t(0.0);
+    GfVec3f r{};
+    GfVec3f sc{};
+    GfVec3f piv{};
+    UsdGeomXformCommonAPI::RotationOrder ro;
     UsdGeomXformCommonAPI(s->GetPrimAtPath(SdfPath(path))).GetXformVectors(&t, &r, &sc, &piv, &ro, UsdTimeCode::Default());
     return t;
 }
@@ -65,8 +75,14 @@ static GfVec3d rawTranslate(const UsdStageRefPtr& st, const char* path) {
     bool reset = false;
     for (auto& op : UsdGeomXformable(st->GetPrimAtPath(SdfPath(path))).GetOrderedXformOps(&reset)) {
         if (op.GetOpType() != UsdGeomXformOp::TypeTranslate) continue;
-        if (op.GetPrecision() == UsdGeomXformOp::PrecisionFloat) { GfVec3f v(0.f); op.Get(&v); return GfVec3d(v); }
-        GfVec3d v(0.0); op.Get(&v); return v;
+        if (op.GetPrecision() == UsdGeomXformOp::PrecisionFloat) {
+            GfVec3f v(0.f);
+            op.Get(&v);
+            return GfVec3d(v);
+        }
+        GfVec3d v(0.0);
+        op.Get(&v);
+        return v;
     }
     return GfVec3d(0.0);
 }
@@ -117,7 +133,10 @@ USDCC_TEST(move_scale_select_tools) {
     std::puts("[2] axis drags (X, Y, Z)");
     {
         const double s0 = gizmoScale(cam, GfVec3d(0.0));
-        struct Case { const char* name; GfVec3d axis; };
+        struct Case {
+            const char* name;
+            GfVec3d axis;
+        };
         for (const Case& c : {Case{"X", {1, 0, 0}}, Case{"Y", {0, 1, 0}}, Case{"Z", {0, 0, 1}}}) {
             auto s = newStage();
             MoveTool t;
@@ -130,7 +149,8 @@ USDCC_TEST(move_scale_select_tools) {
 
     std::puts("[3] negative direction + no accumulation across moves");
     {
-        auto s = newStage(); MoveTool t;
+        auto s = newStage();
+        MoveTool t;
         const double s0 = gizmoScale(cam, GfVec3d(0.0));
         ToolContext ctx = ctxFor(s, {SdfPath(P)}, cam);
         const GfVec3d from(0.5 * s0, 0, 0);
@@ -158,10 +178,15 @@ USDCC_TEST(move_scale_select_tools) {
     std::puts("[4] plane drags");
     {
         const double s0 = gizmoScale(cam, GfVec3d(0.0));
-        struct Case { const char* name; GfVec3d u, v; GfVec3d d; };
+        struct Case {
+            const char* name;
+            GfVec3d u, v;
+            GfVec3d d;
+        };
         for (const Case& c : {Case{"XY", {1, 0, 0}, {0, 1, 0}, {1, 2, 0}}, Case{"YZ", {0, 1, 0}, {0, 0, 1}, {0, 1, 2}},
                               Case{"XZ", {0, 0, 1}, {1, 0, 0}, {2, 0, 1}}}) {
-            auto s = newStage(); MoveTool t;
+            auto s = newStage();
+            MoveTool t;
             const GfVec3d from = (c.u + c.v) * (0.3 * s0);
             CHECK(drag(t, s, P, cam, from, from + c.d), "%s plane picked", c.name);
             CHECK(near3(localT(s, P), c.d), "%s plane translate %s", c.name, str(localT(s, P)).c_str());
@@ -170,7 +195,8 @@ USDCC_TEST(move_scale_select_tools) {
 
     std::puts("[5] center (screen plane) drag");
     {
-        auto s = newStage(); MoveTool t;
+        auto s = newStage();
+        MoveTool t;
         const GfVec3d n = (GfVec3d(0.0) - cam.pos).GetNormalized();
         const GfVec3d d = GfCross(n, GfVec3d(0, 1, 0)).GetNormalized() * 1.5 + GfCross(n, GfCross(n, GfVec3d(0, 1, 0))).GetNormalized() * 0.7;
         CHECK(drag(t, s, P, cam, GfVec3d(0.0), d), "center picked");
@@ -181,7 +207,8 @@ USDCC_TEST(move_scale_select_tools) {
     {
         const double s0 = gizmoScale(cam, GfVec3d(0.0));
         for (auto [drag_to, expect] : {std::pair{1.3, 1.5}, std::pair{1.2, 1.0}, std::pair{-0.8, -1.0}}) {
-            auto s = newStage(); MoveTool t;
+            auto s = newStage();
+            MoveTool t;
             t.setOption("snap", true);
             t.setOption("snapIncrement", 0.5);
             const GfVec3d from(0.5 * s0, 0, 0);
@@ -189,8 +216,10 @@ USDCC_TEST(move_scale_select_tools) {
             CHECK(near3(localT(s, P), GfVec3d(expect, 0, 0)), "snap %g -> %s expected %g", drag_to, str(localT(s, P)).c_str(), expect);
         }
         // Snap on, drag below half an increment: no translate op may be authored.
-        auto s = newStage(); MoveTool t;
-        t.setOption("snap", true); t.setOption("snapIncrement", 0.5);
+        auto s = newStage();
+        MoveTool t;
+        t.setOption("snap", true);
+        t.setOption("snapIncrement", 0.5);
         const GfVec3d from(0.5 * s0, 0, 0);
         drag(t, s, P, cam, from, from + GfVec3d(0.1, 0, 0));
         CHECK(opCount(s, P) == 0, "sub-increment snapped drag authors nothing (ops=%zu)", opCount(s, P));
@@ -198,7 +227,8 @@ USDCC_TEST(move_scale_select_tools) {
 
     std::puts("[7] jitter / misses author nothing");
     {
-        auto s = newStage(); MoveTool t;
+        auto s = newStage();
+        MoveTool t;
         const double s0 = gizmoScale(cam, GfVec3d(0.0));
         const GfVec3d from(0.5 * s0, 0, 0);
         drag(t, s, P, cam, from, from);
@@ -217,7 +247,10 @@ USDCC_TEST(move_scale_select_tools) {
             auto s = newStage();
             UsdGeomXformable x(s->GetPrimAtPath(SdfPath(P)));
             auto op = x.AddTranslateOp(useFloat ? UsdGeomXformOp::PrecisionFloat : UsdGeomXformOp::PrecisionDouble);
-            if (useFloat) op.Set(GfVec3f(5, 1, 0)); else op.Set(GfVec3d(5, 1, 0));
+            if (useFloat)
+                op.Set(GfVec3f(5, 1, 0));
+            else
+                op.Set(GfVec3d(5, 1, 0));
             MoveTool t;
             const GfVec3d o(5, 1, 0);
             const double sc = gizmoScale(cam, o);
@@ -263,7 +296,7 @@ USDCC_TEST(move_scale_select_tools) {
         const GfVec3d o = worldPos(s, C);
         const double sc = gizmoScale(cam, o);
         const GfVec3d axisWorld = std::string(space) == "world" ? GfVec3d(1, 0, 0)
-            : UsdGeomXformable(s->GetPrimAtPath(SdfPath(C))).ComputeLocalToWorldTransform(UsdTimeCode::Default()).TransformDir(GfVec3d(1, 0, 0)).GetNormalized();
+                                                                : UsdGeomXformable(s->GetPrimAtPath(SdfPath(C))).ComputeLocalToWorldTransform(UsdTimeCode::Default()).TransformDir(GfVec3d(1, 0, 0)).GetNormalized();
         const GfVec3d from = o + axisWorld * (0.5 * sc);
         CHECK(drag(t, s, C, cam, from, from + axisWorld * 2.0), "[%s] picked", space);
         CHECK(near3(worldPos(s, C), o + axisWorld * 2.0), "[%s] child moved 2 world units along gizmo X: %s", space, str(worldPos(s, C) - o).c_str());
@@ -273,7 +306,8 @@ USDCC_TEST(move_scale_select_tools) {
 
     std::puts("[11] active-handle highlight while dragging");
     {
-        auto s = newStage(); MoveTool t;
+        auto s = newStage();
+        MoveTool t;
         const double s0 = gizmoScale(cam, GfVec3d(0.0));
         const ToolContext ctx = ctxFor(s, {SdfPath(P)}, cam);
         auto countYellow = [&] { int n = 0; for (auto& l : t.buildGizmo(ctx).lines) if (l.color[0] > 0.99f && l.color[1] > 0.85f) ++n; return n; };
@@ -291,7 +325,8 @@ USDCC_TEST(move_scale_select_tools) {
         const GfVec3d d = GfCross(n, GfVec3d(0, 1, 0)).GetNormalized() * 1.5 + GfCross(n, GfCross(n, GfVec3d(0, 1, 0))).GetNormalized() * 0.7;
         const GfVec2d o = cam.ndc(GfVec3d(0.0));
         for (GfVec2d off : {GfVec2d(0, 0.004), GfVec2d(0, -0.004), GfVec2d(0.004, 0), GfVec2d(-0.004, 0.003)}) {
-            auto s = newStage(); MoveTool t;
+            auto s = newStage();
+            MoveTool t;
             ToolContext ctx = ctxFor(s, {SdfPath(P)}, cam);
             const GfVec2d pressAt = o + off;
             CHECK(t.mousePress(ctx, pressAt, cam.ray(pressAt)).handled, "pressed");
@@ -311,7 +346,9 @@ USDCC_TEST(move_scale_select_tools) {
         auto pickCube = [](const GfVec2d&) { return SdfPath("/World/Cube"); };
         auto pickNothing = [](const GfVec2d&) { return SdfPath(); };
 
-        usdcc::tools::MoveTool mv; usdcc::tools::RotateTool rt; usdcc::tools::ScaleTool sc;
+        usdcc::tools::MoveTool mv;
+        usdcc::tools::RotateTool rt;
+        usdcc::tools::ScaleTool sc;
         usdcc::tools::TransformGizmoTool* tools[] = {&mv, &rt, &sc};
         const char* names[] = {"Move", "Rotate", "Scale"};
         for (int i = 0; i < 3; ++i) {
@@ -369,18 +406,20 @@ USDCC_TEST(move_scale_select_tools) {
     {
         const GfVec2d o = cam.ndc(GfVec3d(0.0));
         for (GfVec2d off : {GfVec2d(0, 0.004), GfVec2d(0, -0.004), GfVec2d(0.004, 0), GfVec2d(-0.004, 0.003), GfVec2d(0.012, 0.012)}) {
-            auto s = newStage(); usdcc::tools::ScaleTool t;
+            auto s = newStage();
+            usdcc::tools::ScaleTool t;
             ToolContext ctx = ctxFor(s, {SdfPath(P)}, cam);
             const GfVec2d pressAt = o + off;
             CHECK(t.mousePress(ctx, pressAt, cam.ray(pressAt)).handled, "pressed");
             const GfVec2d target = pressAt + GfVec2d(0.1, 0.1);
             t.mouseMove(ctx, target, cam.ray(target));
             t.mouseRelease();
-            GfVec3d tr(0.0); GfVec3f r{}, sc{}, piv{}; UsdGeomXformCommonAPI::RotationOrder ro;
+            GfVec3d tr(0.0);
+            GfVec3f r{}, sc{}, piv{};
+            UsdGeomXformCommonAPI::RotationOrder ro;
             UsdGeomXformCommonAPI(s->GetPrimAtPath(SdfPath(P))).GetXformVectors(&tr, &r, &sc, &piv, &ro, UsdTimeCode::Default());
             const bool uniform = std::abs(sc[0] - sc[1]) < 1e-3 && std::abs(sc[1] - sc[2]) < 1e-3;
             CHECK(uniform && std::abs(sc[0] - 1.0f) > 1e-3, "off=(%.3f,%.3f): uniform scale expected, got (%.3f, %.3f, %.3f)", off[0], off[1], sc[0], sc[1], sc[2]);
         }
     }
-
 }

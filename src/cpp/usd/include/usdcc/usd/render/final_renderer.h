@@ -25,7 +25,14 @@ namespace usdcc::render {
 // A renderer's setting, as the Render Settings panel shows it and the stage's RenderSettings
 // prim stores it (docs/FINAL_RENDER.md §2.2).
 struct USDCC_RENDER_API RenderSettingField {
-    enum class Type { Bool, Int, Float, String, Choice, Color };
+    enum class Type {
+        Bool,
+        Int,
+        Float,
+        String,
+        Choice,
+        Color
+    };
 
     // The attribute on the RenderSettings prim: "arnold:AA_samples", "embree:ty:maxBounces".
     std::string attribute;

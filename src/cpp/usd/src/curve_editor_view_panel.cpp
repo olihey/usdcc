@@ -212,8 +212,10 @@ std::optional<TsSpline> CurveView::previewSpline(int curve) const {
             VtValue knotValue;
             knot.GetValue(&knotValue);
             double dt = time - m_handle.time;
-            if (m_handle.after) dt = std::max(dt, 1e-3);
-            else dt = std::min(dt, -1e-3);
+            if (m_handle.after)
+                dt = std::max(dt, 1e-3);
+            else
+                dt = std::min(dt, -1e-3);
             const double slope = (value - asDouble(knotValue)) / dt;
             if (m_handle.after) {
                 knot.SetPostTanAlgorithm(TsTangentAlgorithmNone);
@@ -285,8 +287,10 @@ void CurveView::paintEvent(QPaintEvent*) {
                     QPainterPath path;
                     for (std::size_t k = 0; k < polyline.size(); ++k) {
                         const QPointF point = pointAt(polyline[k][0], polyline[k][1]);
-                        if (k == 0) path.moveTo(point);
-                        else path.lineTo(point);
+                        if (k == 0)
+                            path.moveTo(point);
+                        else
+                            path.lineTo(point);
                     }
                     p.drawPath(path);
                 }

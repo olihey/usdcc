@@ -72,7 +72,7 @@ Result<std::vector<Entry>> Transport::list(const Endpoint&, const std::string&, 
 }
 
 Result<EntryPage> Transport::listPage(const Endpoint& endpoint, const std::string& folder, const std::string& from,
-                                     Cancel& cancel) {
+                                      Cancel& cancel) {
     if (!from.empty()) return Result<EntryPage>::success({});
     Result<std::vector<Entry>> all = list(endpoint, folder, cancel);
     if (!all.ok()) return Result<EntryPage>::failure(all.status, all.message);

@@ -214,7 +214,8 @@ void UsdRuntimeDialog::fill() {
     for (const auto& format : m_info.fileFormats) {
         QStringList extensions;
         for (const std::string& extension : format.extensions) extensions << qs(extension);
-        const QString can = format.reading && format.writing ? tr("read, write") : format.reading ? tr("read") : tr("write");
+        const QString can = format.reading && format.writing ? tr("read, write") : format.reading ? tr("read")
+                                                                                                  : tr("write");
         new QTreeWidgetItem(formats, {qs(format.formatId), extensions.join(QStringLiteral(", ")), qs(format.target), can,
                                       qs(format.plugin)});
     }

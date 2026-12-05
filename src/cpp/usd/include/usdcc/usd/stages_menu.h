@@ -15,7 +15,7 @@ namespace usdcc::ui {
 class ViewPanel;
 class ViewPanelRegistry;
 class WorkspaceController;
-}
+}  // namespace usdcc::ui
 
 namespace usdcc::usd {
 

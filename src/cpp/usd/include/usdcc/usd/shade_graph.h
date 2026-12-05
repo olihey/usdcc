@@ -23,7 +23,18 @@ namespace usdcc::usd {
 // UsdShadeGraphModel hands this to QtNodes.
 
 // What colour a port is.
-enum class ShadePortType { Color, Float, Integer, Vector, Matrix, String, Token, Asset, Terminal, Other };
+enum class ShadePortType {
+    Color,
+    Float,
+    Integer,
+    Vector,
+    Matrix,
+    String,
+    Token,
+    Asset,
+    Terminal,
+    Other
+};
 
 struct ShadeGraphPort {
     PXR_NS::TfToken attribute;  // inputs:x or outputs:x, which needn't exist yet
@@ -42,7 +53,11 @@ struct ShadeGraphPort {
 
 // A node's lines, top to bottom.
 struct ShadeGraphRow {
-    enum class Kind { Output, Input, Page };
+    enum class Kind {
+        Output,
+        Input,
+        Page
+    };
     Kind kind = Kind::Input;
     int port = -1;     // into the node's out or in
     std::string page;  // Page: its name
@@ -51,7 +66,12 @@ struct ShadeGraphRow {
 
 // Shader and NodeGraph are prims. Inputs and Outputs stand for the level's own interface;
 // a Material's Outputs is the node holding its terminals, with the Material's name.
-enum class ShadeNodeKind { Shader, NodeGraph, Inputs, Outputs };
+enum class ShadeNodeKind {
+    Shader,
+    NodeGraph,
+    Inputs,
+    Outputs
+};
 
 struct ShadeGraphNode {
     ShadeNodeKind kind = ShadeNodeKind::Shader;
@@ -142,7 +162,13 @@ std::vector<ShaderInputInfo> shaderInputs(const PXR_NS::UsdPrim& shader);
 std::string defaultValueText(const PXR_NS::UsdPrim& shader, const PXR_NS::TfToken& attribute);
 
 // What Find looks at in a node (docs/MATERIAL_EDITOR.md §4.1). Any is all of them.
-enum class ShadeFindField { Any, Name, Type, ShadingSystem, Context };
+enum class ShadeFindField {
+    Any,
+    Name,
+    Type,
+    ShadingSystem,
+    Context
+};
 
 // A node Find found: a Shader or NodeGraph, and the level it's drawn on.
 struct ShadeFindMatch {

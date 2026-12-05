@@ -24,7 +24,7 @@ namespace usdcc::usd::share {
 namespace {
 constexpr int IdRole = Qt::UserRole + 1;
 constexpr int TextRole = Qt::UserRole + 2;  // the row's text without what an opening is doing
-}
+}  // namespace
 
 SharedStagesSection::SharedStagesSection(SharedStages* sharedStages, QWidget* parent)
     : QWidget(parent), m_shared(sharedStages) {

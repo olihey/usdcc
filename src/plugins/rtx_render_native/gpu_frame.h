@@ -33,4 +33,4 @@ public:
         return {};
     }
 };
-}
+}  // namespace usdcc::rtx

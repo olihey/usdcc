@@ -186,8 +186,9 @@ QString LogModel::detailsHtml(const LogRecord& record) {
 
     QString rows;
     auto row = [&rows](const QString& name, const QString& value) {
-        rows += QStringLiteral("<tr><td style=\"color: rgba(255,255,255,40%); padding-right: 12px;\">%1</td>"
-                               "<td>%2</td></tr>")
+        rows += QStringLiteral(
+                    "<tr><td style=\"color: rgba(255,255,255,40%); padding-right: 12px;\">%1</td>"
+                    "<td>%2</td></tr>")
                     .arg(name, value);
     };
     row(tr("Time"), formatTime(record.time));

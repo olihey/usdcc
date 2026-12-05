@@ -422,8 +422,9 @@ void HydraViewportWindow::checkColorBuffer() {
     if (displayReferred == m_displayReferredColor) return;
     m_displayReferredColor = displayReferred;
     if (displayReferred) {
-        USDCC_LOG_INFO("usdcc.color", "{} hands over display colors (8-bit): the viewport shows them without a view "
-                                      "transform",
+        USDCC_LOG_INFO("usdcc.color",
+                       "{} hands over display colors (8-bit): the viewport shows them without a view "
+                       "transform",
                        viewportRendererDisplayName(renderer));
     }
     requestUpdate();
@@ -494,13 +495,13 @@ void HydraViewportWindow::ensureEngine() {
             // (HdCyclesRendererPlugin) would come first. Made with it, so Hydra's default
             // isn't started only to be replaced.
             const PXR_NS::TfToken storm("HdStormRendererPlugin");
-            const PXR_NS::TfToken wanted = !m_rendererPluginId.IsEmpty()        ? m_rendererPluginId
+            const PXR_NS::TfToken wanted = !m_rendererPluginId.IsEmpty()          ? m_rendererPluginId
                                            : !m_defaultRendererPluginId.IsEmpty() ? m_defaultRendererPluginId
                                                                                   : storm;
             m_engine = makeViewportHydra(wanted);
             if (m_engine->rendererId() != wanted) {
                 USDCC_LOG_WARNING("usdcc.viewport", "Renderer {} isn't available: the viewport uses Storm",
-                               wanted.GetString());
+                                  wanted.GetString());
                 // Hydra's default stays if Storm can't run here either.
                 if (wanted != storm) m_engine->setRenderer(storm);
             }
@@ -1671,7 +1672,7 @@ void HydraViewportWindow::drawGrid(const PXR_NS::GfMatrix4d& viewMatrix, const P
         const PXR_NS::GfVec4f& c = line.kind == GridLineKind::Minor   ? colors.minor
                                    : line.kind == GridLineKind::Major ? colors.major
                                    : line.kind == GridLineKind::AxisX ? colors.axisX
-                                                                       : colors.axisOther;
+                                                                      : colors.axisOther;
         m_overlayRenderer->line(line.a, line.b, c);
     }
 
@@ -1775,7 +1776,7 @@ void HydraViewportWindow::drawPrimGizmos(const PXR_NS::GfMatrix4d& viewMatrix, c
 }
 
 void HydraViewportWindow::drawGizmo(const usdcc::tools::GizmoGeometry& geo, const PXR_NS::GfMatrix4d& viewMatrix,
-                                     const PXR_NS::GfMatrix4d& projMatrix) {
+                                    const PXR_NS::GfMatrix4d& projMatrix) {
     if (!m_overlayRenderer || !m_framebuffer || (geo.lines.empty() && geo.triangles.empty())) {
         return;
     }
@@ -1799,7 +1800,6 @@ void HydraViewportWindow::setHiddenOverlays(std::set<std::string> ids) {
     m_hiddenOverlays = std::move(ids);
     scheduleFrame();
 }
-
 
 // --- Color By (docs/PRIMVAR_VIEWER.md §17) ---------------------------------------------
 
@@ -2060,8 +2060,8 @@ void HydraViewportWindow::renderNow() {
         if (m_display.cameraLight) {
             PXR_NS::GlfSimpleLight cameraLight;
             cameraLight.SetPosition(PXR_NS::GfVec4f(static_cast<float>(toolCtx.cameraPos[0]),
-                                                     static_cast<float>(toolCtx.cameraPos[1]),
-                                                     static_cast<float>(toolCtx.cameraPos[2]), 1.0f));
+                                                    static_cast<float>(toolCtx.cameraPos[1]),
+                                                    static_cast<float>(toolCtx.cameraPos[2]), 1.0f));
             lights.push_back(cameraLight);
         }
         if (m_display.domeLight) {
@@ -2131,42 +2131,42 @@ void HydraViewportWindow::renderNow() {
     outline.enabled = m_outlineInFrame && (!m_selectedPaths.empty() || !outline.hover.IsEmpty());
 
     if (m_stage) try {
-        if (shading == ShadingMode::HiddenLine) {
+            if (shading == ShadingMode::HiddenLine) {
             // usdview's Hidden Surface Wireframe: the surfaces first, for their depth only
             // (their color is cleared to the background again), then the edges, which
             // Hydra's composite depth-tests against it: those behind a surface are left out.
             // The surfaces' depth is pushed back a little, or a wire and its own surface tie
             // and the wire comes out dashed. usdview's glPolygonOffset() doesn't reach Hydra's
             // own pipeline; a projection that adds to every depth does (NDC z + bias).
-            PXR_NS::UsdImagingGLRenderParams surfaces = params;
-            surfaces.drawMode = PXR_NS::UsdImagingGLDrawMode::DRAW_GEOM_ONLY;
-            surfaces.highlight = false;
-            PXR_NS::GfMatrix4d pushedBack = toolCtx.projMatrix;
-            for (int row = 0; row < 4; ++row) pushedBack[row][2] += kHiddenLineDepthBias * pushedBack[row][3];
-            m_engine->setCameraState(toolCtx.viewMatrix, pushedBack);
-            m_engine->setEffects({});  // their colour is cleared away
-            m_engine->setOutline({});
-            m_engine->render(m_stage->GetPseudoRoot(), surfaces);
-            m_engine->setCameraState(toolCtx.viewMatrix, toolCtx.projMatrix);
-            hydraTarget->bind();
-            if (auto* gl = m_context->functions()) {
-                gl->glViewport(0, 0, hw, hh);
-                gl->glClearColor(static_cast<float>(m_display.background.redF()),
-                                 static_cast<float>(m_display.background.greenF()),
-                                 static_cast<float>(m_display.background.blueF()), 1.0f);
-                gl->glClear(GL_COLOR_BUFFER_BIT);
+                PXR_NS::UsdImagingGLRenderParams surfaces = params;
+                surfaces.drawMode = PXR_NS::UsdImagingGLDrawMode::DRAW_GEOM_ONLY;
+                surfaces.highlight = false;
+                PXR_NS::GfMatrix4d pushedBack = toolCtx.projMatrix;
+                for (int row = 0; row < 4; ++row) pushedBack[row][2] += kHiddenLineDepthBias * pushedBack[row][3];
+                m_engine->setCameraState(toolCtx.viewMatrix, pushedBack);
+                m_engine->setEffects({});  // their colour is cleared away
+                m_engine->setOutline({});
+                m_engine->render(m_stage->GetPseudoRoot(), surfaces);
+                m_engine->setCameraState(toolCtx.viewMatrix, toolCtx.projMatrix);
+                hydraTarget->bind();
+                if (auto* gl = m_context->functions()) {
+                    gl->glViewport(0, 0, hw, hh);
+                    gl->glClearColor(static_cast<float>(m_display.background.redF()),
+                                     static_cast<float>(m_display.background.greenF()),
+                                     static_cast<float>(m_display.background.blueF()), 1.0f);
+                    gl->glClear(GL_COLOR_BUFFER_BIT);
+                }
             }
+            m_engine->setEffects(effects);
+            m_engine->setOutline(outline);
+            m_engine->render(m_stage->GetPseudoRoot(), params);
+            m_engineFailures = 0;
+            checkColorBuffer();
+        } catch (const std::exception& error) {
+            QOpenGLFramebufferObject::bindDefault();
+            recoverFromEngineError("drawing", error);  // the last frame stays on screen
+            return;
         }
-        m_engine->setEffects(effects);
-        m_engine->setOutline(outline);
-        m_engine->render(m_stage->GetPseudoRoot(), params);
-        m_engineFailures = 0;
-        checkColorBuffer();
-    } catch (const std::exception& error) {
-        QOpenGLFramebufferObject::bindDefault();
-        recoverFromEngineError("drawing", error);  // the last frame stays on screen
-        return;
-    }
     if (hydraTarget != m_framebuffer.get()) {
         // Up to full size: colour smoothly, depth as it is (GL allows nearest only), so the
         // grid and the gizmos depth-test against the scene where it is.
@@ -2221,9 +2221,12 @@ void HydraViewportWindow::renderNow() {
         const PXR_NS::VtDictionary stats = m_engine->renderStats();
         if (const auto it = stats.find("percentDone"); it != stats.end()) {
             const PXR_NS::VtValue& value = it->second;
-            if (value.IsHolding<double>()) m_percentDone = value.UncheckedGet<double>();
-            else if (value.IsHolding<float>()) m_percentDone = value.UncheckedGet<float>();
-            else if (value.IsHolding<int>()) m_percentDone = value.UncheckedGet<int>();
+            if (value.IsHolding<double>())
+                m_percentDone = value.UncheckedGet<double>();
+            else if (value.IsHolding<float>())
+                m_percentDone = value.UncheckedGet<float>();
+            else if (value.IsHolding<int>())
+                m_percentDone = value.UncheckedGet<int>();
         }
     }
     const double frameMs = static_cast<double>(frameTimer.nsecsElapsed()) / 1e6;

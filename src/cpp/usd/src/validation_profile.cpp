@@ -75,7 +75,8 @@ std::vector<Profile> builtIn() {
 }  // namespace
 
 const char* severityId(Severity severity) {
-    return severity == Severity::Error ? "error" : severity == Severity::Warning ? "warning" : "info";
+    return severity == Severity::Error ? "error" : severity == Severity::Warning ? "warning"
+                                                                                 : "info";
 }
 
 std::optional<Severity> severityFromId(const std::string& id) {

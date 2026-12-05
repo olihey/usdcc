@@ -59,7 +59,11 @@ struct PrimvarColorizerInput {
 };
 
 struct PrimvarColorizer {
-    enum class Legend { None, Ramp, Categories };
+    enum class Legend {
+        None,
+        Ramp,
+        Categories
+    };
 
     std::string id;     // "ramp"
     std::string label;  // "Ramp"

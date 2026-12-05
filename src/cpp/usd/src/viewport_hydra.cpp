@@ -121,12 +121,12 @@ int refineLevel(float complexity) {
 PXR_NS::TfToken cullStyleToken(PXR_NS::UsdImagingGLCullStyle style) {
     using PXR_NS::UsdImagingGLCullStyle;
     switch (style) {
-    case UsdImagingGLCullStyle::CULL_STYLE_NOTHING: return PXR_NS::HdCullStyleTokens->nothing;
-    case UsdImagingGLCullStyle::CULL_STYLE_BACK: return PXR_NS::HdCullStyleTokens->back;
-    case UsdImagingGLCullStyle::CULL_STYLE_FRONT: return PXR_NS::HdCullStyleTokens->front;
-    case UsdImagingGLCullStyle::CULL_STYLE_BACK_UNLESS_DOUBLE_SIDED:
-        return PXR_NS::HdCullStyleTokens->backUnlessDoubleSided;
-    default: return PXR_NS::TfToken();
+        case UsdImagingGLCullStyle::CULL_STYLE_NOTHING: return PXR_NS::HdCullStyleTokens->nothing;
+        case UsdImagingGLCullStyle::CULL_STYLE_BACK: return PXR_NS::HdCullStyleTokens->back;
+        case UsdImagingGLCullStyle::CULL_STYLE_FRONT: return PXR_NS::HdCullStyleTokens->front;
+        case UsdImagingGLCullStyle::CULL_STYLE_BACK_UNLESS_DOUBLE_SIDED:
+            return PXR_NS::HdCullStyleTokens->backUnlessDoubleSided;
+        default: return PXR_NS::TfToken();
     }
 }
 
@@ -708,7 +708,7 @@ private:
         auto pass = std::make_unique<hvt::FramePass>(descriptor.uid.GetText());
         pass->Initialize(descriptor);
         const auto [taskIds, renderTaskIds] = pass->CreatePresetTasks(hvt::FramePass::PresetTaskLists::Default);
-                if (m_scene->isStorm() && !renderTaskIds.empty()) {
+        if (m_scene->isStorm() && !renderTaskIds.empty()) {
             hvt::FramePass* const passPtr = pass.get();
             hvt::CreateSkyDomeTask(
                 pass->GetTaskManager(), pass->GetRenderBufferManager(),

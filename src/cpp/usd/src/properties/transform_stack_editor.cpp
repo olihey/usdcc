@@ -130,12 +130,18 @@ struct AddEntry {
     const char* label;
 };
 const AddEntry kAddEntries[] = {
-    {UsdGeomXformOp::TypeTranslate, "Translate"}, {UsdGeomXformOp::TypeRotateXYZ, "Rotate XYZ"},
-    {UsdGeomXformOp::TypeRotateXZY, "Rotate XZY"}, {UsdGeomXformOp::TypeRotateYXZ, "Rotate YXZ"},
-    {UsdGeomXformOp::TypeRotateYZX, "Rotate YZX"}, {UsdGeomXformOp::TypeRotateZXY, "Rotate ZXY"},
-    {UsdGeomXformOp::TypeRotateZYX, "Rotate ZYX"}, {UsdGeomXformOp::TypeRotateX, "Rotate X"},
-    {UsdGeomXformOp::TypeRotateY, "Rotate Y"},     {UsdGeomXformOp::TypeRotateZ, "Rotate Z"},
-    {UsdGeomXformOp::TypeScale, "Scale"},          {UsdGeomXformOp::TypeOrient, "Orient (quaternion)"},
+    {UsdGeomXformOp::TypeTranslate, "Translate"},
+    {UsdGeomXformOp::TypeRotateXYZ, "Rotate XYZ"},
+    {UsdGeomXformOp::TypeRotateXZY, "Rotate XZY"},
+    {UsdGeomXformOp::TypeRotateYXZ, "Rotate YXZ"},
+    {UsdGeomXformOp::TypeRotateYZX, "Rotate YZX"},
+    {UsdGeomXformOp::TypeRotateZXY, "Rotate ZXY"},
+    {UsdGeomXformOp::TypeRotateZYX, "Rotate ZYX"},
+    {UsdGeomXformOp::TypeRotateX, "Rotate X"},
+    {UsdGeomXformOp::TypeRotateY, "Rotate Y"},
+    {UsdGeomXformOp::TypeRotateZ, "Rotate Z"},
+    {UsdGeomXformOp::TypeScale, "Scale"},
+    {UsdGeomXformOp::TypeOrient, "Orient (quaternion)"},
     {UsdGeomXformOp::TypeTransform, "Transform (matrix)"},
 };
 
@@ -202,7 +208,7 @@ TransformStackEditor::TransformStackEditor(CategorySection* section, const UsdPr
         auto* handle = new DragHandle(i, rows, entry.row);
         handle->setEnabled(!readOnly);
         entry.row->addLeadingWidget(handle);
-        const char* precision = op.GetPrecision() == UsdGeomXformOp::PrecisionDouble  ? "double"
+        const char* precision = op.GetPrecision() == UsdGeomXformOp::PrecisionDouble ? "double"
                                 : op.GetPrecision() == UsdGeomXformOp::PrecisionHalf ? "half"
                                                                                      : "float";
         entry.row->setLabelToolTip(tr("<b>%1</b><br>%2 precision<br><br>%3")

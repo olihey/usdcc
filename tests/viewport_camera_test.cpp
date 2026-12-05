@@ -102,7 +102,8 @@ builtins.usdcc_test_camera_connection = usdcc.app.connect(
     "viewport_camera_changed", lambda camera: builtins.usdcc_test_cameras.append(camera))
 camera = usdcc.app.active_viewport_camera()
 builtins.usdcc_test_camera = camera
-)"), "reading the camera");
+)"),
+          "reading the camera");
     CHECK(evaluated("usdcc_test_camera.stage == __import__('usdcc.usd').usd.current_stage()") == "True",
           "with the viewport's stage");
     CHECK(evaluated("usdcc_test_camera.fov_y") == "45.0", "its vertical field of view: %s",
@@ -151,7 +152,8 @@ builtins.usdcc_test_edits = []
 def edited(stage, resynced, changed):
     builtins.usdcc_test_edits.append((stage.GetRootLayer().identifier, [str(p) for p in resynced], [str(p) for p in changed]))
 builtins.usdcc_test_edit_connection = usdcc.app.connect("stage_edited", edited)
-)"), "connecting");
+)"),
+          "connecting");
 
     before.stage->usdStage()->DefinePrim(PXR_NS::SdfPath("/New"), PXR_NS::TfToken("Xform"));
     CHECK(evaluated("usdcc_test_edits[-1][1]") == "['/New']", "a new prim is a resync: %s", evaluated("usdcc_test_edits").c_str());

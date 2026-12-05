@@ -164,8 +164,28 @@ UsdRuntimeInfo::Section debugSection() {
 
 bool isUsdEnvironmentVariable(std::string_view name) {
     static constexpr std::string_view kPrefixes[] = {
-        "PXR_",  "PIXAR_", "TF_",  "ARCH_", "WORK_", "TRACE_", "PLUG_", "AR_",  "SDF_",      "SDR_",   "NDR_",
-        "PCP_",  "USD",    "HD",   "HGI",   "HIO_",  "GLF_",   "GARCH_", "VDF_", "MATERIALX", "MTLX_", "OCIO",
+        "PXR_",
+        "PIXAR_",
+        "TF_",
+        "ARCH_",
+        "WORK_",
+        "TRACE_",
+        "PLUG_",
+        "AR_",
+        "SDF_",
+        "SDR_",
+        "NDR_",
+        "PCP_",
+        "USD",
+        "HD",
+        "HGI",
+        "HIO_",
+        "GLF_",
+        "GARCH_",
+        "VDF_",
+        "MATERIALX",
+        "MTLX_",
+        "OCIO",
     };
     // Windows' variables keep their case; OpenUSD's are upper case.
     return std::any_of(std::begin(kPrefixes), std::end(kPrefixes),
@@ -179,7 +199,8 @@ UsdRuntimeInfo collectUsdRuntimeInfo() {
     for (const PlugPluginPtr& plugin : registry.GetAllPlugins()) {
         if (!plugin) continue;
         info.plugins.push_back({plugin->GetName(),
-                                plugin->IsPythonModule() ? "python" : plugin->IsResource() ? "resource" : "library",
+                                plugin->IsPythonModule() ? "python" : plugin->IsResource() ? "resource"
+                                                                                           : "library",
                                 plugin->IsLoaded(), plugin->GetPath()});
     }
     std::sort(info.plugins.begin(), info.plugins.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
@@ -242,7 +263,8 @@ std::string usdRuntimeInfoText(const UsdRuntimeInfo& info) {
     line("");
     line(TfStringPrintf("File formats (%zu)", info.fileFormats.size()));
     for (const auto& format : info.fileFormats) {
-        std::string modes = format.reading && format.writing ? "read/write" : format.reading ? "read" : "write";
+        std::string modes = format.reading && format.writing ? "read/write" : format.reading ? "read"
+                                                                                             : "write";
         line("  " + format.formatId + " [" + join(format.extensions) + "] target " + format.target + ", " + modes +
              ", from " + format.plugin);
     }

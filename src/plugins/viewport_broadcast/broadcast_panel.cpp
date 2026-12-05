@@ -225,8 +225,9 @@ void BroadcastPanel::updateState() {
         m_link->setPlaceholderText(link.isEmpty() ? tr("Waiting for the relay…") : QString());
     } else {
         if (!m_broadcast && m_status->text().isEmpty()) {
-            m_status->setText(tr("Not broadcasting. Choose a viewport or a Render View and Start, or use Broadcast "
-                                 "in a viewport's menu."));
+            m_status->setText(tr(
+                "Not broadcasting. Choose a viewport or a Render View and Start, or use Broadcast "
+                "in a viewport's menu."));
         }
         m_link->clear();
     }

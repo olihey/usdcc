@@ -11,7 +11,12 @@ namespace usdcc::usd {
 // One external file a stage uses, with everything that uses it
 // (docs/COMPOSITION_ARCS.md §7).
 struct Dependency {
-    enum Kind : unsigned { Sublayer = 1, Reference = 2, Payload = 4, Asset = 8 };
+    enum Kind : unsigned {
+        Sublayer = 1,
+        Reference = 2,
+        Payload = 4,
+        Asset = 8
+    };
     unsigned kinds = 0;  // a file can be both referenced and a payload
 
     // As first authored ("./props/chair.usd"); the file it resolves to, or

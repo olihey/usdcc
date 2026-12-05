@@ -65,11 +65,13 @@ USDCC_TEST(startup_scripts) {
     // A shared module next to startup/, which each script imports and
     // records itself in, so the order they ran in shows.
     scripts.write("usdcc_test_shared.py", "ran = []\n");
-    scripts.write("startup/b_fails.py", "import usdcc_test_shared\nusdcc_test_shared.ran.append('b')\n"
-                                        "raise RuntimeError('startup b failed')\n");
+    scripts.write("startup/b_fails.py",
+                  "import usdcc_test_shared\nusdcc_test_shared.ran.append('b')\n"
+                  "raise RuntimeError('startup b failed')\n");
     scripts.write("startup/A_first.py", "import usdcc_test_shared\nusdcc_test_shared.ran.append('A')\n");
-    scripts.write("startup/c_last.py", "import usdcc_test_shared\nusdcc_test_shared.ran.append('c')\n"
-                                       "print('hello from startup c')\n");
+    scripts.write("startup/c_last.py",
+                  "import usdcc_test_shared\nusdcc_test_shared.ran.append('c')\n"
+                  "print('hello from startup c')\n");
     scripts.write("startup/notes.txt", "not a script\n");
 
     auto sink = std::make_shared<Collect>();
@@ -110,8 +112,9 @@ USDCC_TEST(startup_scripts_of_a_studio) {
     facility.write("b.py", "import usdcc_test_studio_shared\nusdcc_test_studio_shared.ran.append('facility b')\n");
     facility.write("a.py", "import usdcc_test_studio_shared\nusdcc_test_studio_shared.ran.append('facility a')\n");
     facility.write("startup/nested.py", "raise RuntimeError('only the folder itself is run')\n");
-    show.write("z.py", "import usdcc_test_studio_shared\nusdcc_test_studio_shared.ran.append('show z')\n"
-                       "raise RuntimeError('studio script failed')\n");
+    show.write("z.py",
+               "import usdcc_test_studio_shared\nusdcc_test_studio_shared.ran.append('show z')\n"
+               "raise RuntimeError('studio script failed')\n");
 
     auto sink = std::make_shared<Collect>();
     LogHub::instance().addSink(sink, false);

@@ -240,8 +240,7 @@ USDCC_TEST(editor_link_errors_and_lines) {
     QStringList output;
     bench.talk([&] {
         Client client(bench.link.address());
-        raised = resultOf(client.request(1, "run", {{"code", "import usdcc.usd\nusdcc.usd.current_stage().DefinePrim('/A')\ndef f():\n    raise ValueError('no')\nf()\n"},
-                                                    {"file", "/shots/part.py"}, {"line", 41}}));
+        raised = resultOf(client.request(1, "run", {{"code", "import usdcc.usd\nusdcc.usd.current_stage().DefinePrim('/A')\ndef f():\n    raise ValueError('no')\nf()\n"}, {"file", "/shots/part.py"}, {"line", 41}}));
         output = client.output;
         syntax = resultOf(client.request(2, "run", {{"code", "x = 1\nx = = 2\n"}, {"file", "/shots/part.py"}, {"line", 11}}));
         client.request(3, "run", {{"code", "kept_by_link = 5\n"}, {"scope", "session"}});
@@ -292,7 +291,8 @@ USDCC_TEST(editor_link_busy_and_two_clients) {
     std::thread client([&] { inside = Client(bench.link.address()).request(1, "run", {{"code", "pass"}}); });
     const auto result = pythonTestApp().runner.execute(
         "import time\nfrom PySide6.QtCore import QCoreApplication\nend = time.time() + 1\n"
-        "while time.time() < end: QCoreApplication.processEvents(); time.sleep(0.01)\n", {});
+        "while time.time() < end: QCoreApplication.processEvents(); time.sleep(0.01)\n",
+        {});
     client.join();
     if (result.ok) CHECK(errorCode(inside) == "busy", "not inside a script's event loop: %s", qPrintable(shown(inside)));
 }
@@ -450,8 +450,10 @@ USDCC_TEST(editor_link_plugins_made_and_failing) {
         for (const QJsonValue& each : templates) {
             const QString id = each.toObject().value("id").toString();
             const QJsonObject result = resultOf(client.request(2, "createPlugin", {{"name", "Link " + id}, {"template", id}, {"parent", parent.path()}}));
-            if (result.value("ok").toBool()) made << id;
-            else std::printf("  %s\n", qPrintable(shown(result)));
+            if (result.value("ok").toBool())
+                made << id;
+            else
+                std::printf("  %s\n", qPrintable(shown(result)));
         }
         bad = client.request(3, "createPlugin", {{"name", "X"}, {"template", "../../x"}, {"parent", parent.path()}});
         failed = resultOf(client.request(4, "addPlugin", {{"folder", parent.filePath("late")}}));

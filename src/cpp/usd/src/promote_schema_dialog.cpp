@@ -21,7 +21,12 @@ namespace usdcc::usd {
 
 namespace {
 using usdcc::core::qs;
-enum Column { Name, Type, Fallback, ColumnCount };
+enum Column {
+    Name,
+    Type,
+    Fallback,
+    ColumnCount
+};
 constexpr auto kNewLibrary = "\n";  // the "New Library..." entry's data: no library is named so
 }  // namespace
 

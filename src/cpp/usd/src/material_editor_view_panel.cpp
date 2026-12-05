@@ -97,7 +97,7 @@ void applyTheme() {
     const QString accent = usdcc::ui::theme::accent().name();
     QtNodes::GraphicsViewStyle::setStyle(QStringLiteral(R"({"GraphicsViewStyle": {
         "BackgroundColor": "%1", "FineGridColor": "%2", "CoarseGridColor": "%3"}})")
-                                              .arg(name(Token::SurfacePanel), name(Token::GraphGridFine), name(Token::GraphGridCoarse)));
+                                             .arg(name(Token::SurfacePanel), name(Token::GraphGridFine), name(Token::GraphGridCoarse)));
     // ShaderNodePainter draws the nodes: these are what QtNodes still reads, such as the opacity.
     QtNodes::NodeStyle::setNodeStyle(QStringLiteral(R"({"NodeStyle": {
         "NormalBoundaryColor": [70, 70, 74], "SelectedBoundaryColor": "%1",
@@ -105,7 +105,7 @@ void applyTheme() {
         "ShadowColor": [10, 10, 10], "ShadowEnabled": false, "FontColor": "%2", "FontColorFaded": "%3",
         "ConnectionPointColor": [160, 160, 164], "FilledConnectionPointColor": "%1", "ErrorColor": [255, 95, 86], "WarningColor": [255, 189, 46],
         "ToolTipIconColor": "white", "PenWidth": 1.0, "HoveredPenWidth": 1.5, "ConnectionPointDiameter": 9.0, "Opacity": 1.0}})")
-                                      .arg(accent, name(Token::NodeText), name(Token::NodeTextMuted)));
+                                         .arg(accent, name(Token::NodeText), name(Token::NodeTextMuted)));
     QtNodes::ConnectionStyle::setConnectionStyle(QStringLiteral(R"({"ConnectionStyle": {
         "ConstructionColor": "%2", "NormalColor": "%3", "SelectedColor": "%1", "SelectedHaloColor": "%1", "HoveredColor": "%1",
         "LineWidth": 2.0, "ConstructionLineWidth": 2.0, "PointDiameter": 8.0, "UseDataDefinedColors": false}})")
@@ -1039,7 +1039,7 @@ void MaterialEditorViewPanel::populateGraphMenu(QMenu* menu, QPointF scenePositi
                 }
                 const SdrShaderNodeConstPtr shaderNode = SdrRegistry::GetInstance().GetShaderNodeByIdentifier(TfToken(identifier));
                 const QString label = shaderNode && !shaderNode->GetLabel().IsEmpty() ? QString::fromStdString(shaderNode->GetLabel().GetString())
-                                                                          : QString::fromStdString(identifier);
+                                                                                      : QString::fromStdString(identifier);
                 surfaces->addAction(QStringLiteral("%1: %2").arg(QString::fromStdString(profile.displayName), label), this,
                                     [this, system = profile.shadingSystem, scenePosition]() { addSurface(system, scenePosition); });
             }
@@ -1069,17 +1069,20 @@ void MaterialEditorViewPanel::populateGraphMenu(QMenu* menu, QPointF scenePositi
         const std::optional<shade_actions::PortRef> ref = m_model->portRef(id, PortType::In, *input);
         if (port.connected) {
             menu->addAction(tr("Disconnect %1").arg(QString::fromStdString(port.label)), this, [this, ref]() {
-                prim_actions::disconnectSource(*m_undo, currentStage(), ref->prim.AppendProperty(ref->attribute));
-            })->setEnabled(editable);
+                    prim_actions::disconnectSource(*m_undo, currentStage(), ref->prim.AppendProperty(ref->attribute));
+                })
+                ->setEnabled(editable);
         } else if (shade.kind == ShadeNodeKind::Shader || shade.kind == ShadeNodeKind::NodeGraph) {
             menu->addAction(tr("Promote %1 to the Interface").arg(QString::fromStdString(port.label)), this, [this, ref]() {
-                shade_actions::promote(*m_undo, currentStage(), *ref, m_level);
-            })->setEnabled(editable);
+                    shade_actions::promote(*m_undo, currentStage(), *ref, m_level);
+                })
+                ->setEnabled(editable);
         }
         if (shade.kind == ShadeNodeKind::Outputs && port.authored) {
             menu->addAction(tr("Remove Terminal %1").arg(QString::fromStdString(port.label)), this, [this, ref]() {
-                shade_actions::removeTerminal(*m_undo, currentStage(), ref->prim, ref->attribute);
-            })->setEnabled(editable);
+                    shade_actions::removeTerminal(*m_undo, currentStage(), ref->prim, ref->attribute);
+                })
+                ->setEnabled(editable);
         }
         menu->addSeparator();
     }
@@ -1088,8 +1091,9 @@ void MaterialEditorViewPanel::populateGraphMenu(QMenu* menu, QPointF scenePositi
     const UsdPrim shadePrim = currentStage()->usdStage()->GetPrimAtPath(shade.path);
     const auto addInputAction = [&]() {
         menu->addAction(tr("Add Input..."), this, [this, path = shade.path]() {
-            addShadeInputInteractively(*m_undo, currentStage(), path, this);
-        })->setEnabled(editable && prim_actions::isEditable(shadePrim));
+                addShadeInputInteractively(*m_undo, currentStage(), path, this);
+            })
+            ->setEnabled(editable && prim_actions::isEditable(shadePrim));
     };
     if (shade.kind == ShadeNodeKind::Inputs) {
         addInputAction();

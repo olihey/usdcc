@@ -121,22 +121,22 @@ void popChild(SdfLayerStateDelegateBase& d, const SdfLayerHandle& layer, const S
 bool fits(const SdfLayerHandle& layer, const LayerOp& op) {
     using Kind = LayerOp::Kind;
     switch (op.kind) {
-    case Kind::SetField:
-    case Kind::SetDictValue:
-    case Kind::SetTimeSample: return layer->HasSpec(op.path);
-    case Kind::CreateSpec: {
-        if (layer->HasSpec(op.path)) return false;
-        const SdfPath parent = requiredParent(op.path);
-        return parent.IsEmpty() || layer->HasSpec(parent);
-    }
-    case Kind::DeleteSpec: return layer->HasSpec(op.path);
-    case Kind::MoveSpec: return layer->HasSpec(op.path) && !layer->HasSpec(op.otherPath);
-    case Kind::PushToken:
-        return layer->HasSpec(op.path) && !childListHas(layer, op.path, op.field, op.token);
-    case Kind::PushPath:
-        return layer->HasSpec(op.path) && !childListHas(layer, op.path, op.field, op.otherPath);
-    case Kind::PopToken: return layer->HasSpec(op.path) && childListHas(layer, op.path, op.field, op.token);
-    case Kind::PopPath: return layer->HasSpec(op.path) && childListHas(layer, op.path, op.field, op.otherPath);
+        case Kind::SetField:
+        case Kind::SetDictValue:
+        case Kind::SetTimeSample: return layer->HasSpec(op.path);
+        case Kind::CreateSpec: {
+            if (layer->HasSpec(op.path)) return false;
+            const SdfPath parent = requiredParent(op.path);
+            return parent.IsEmpty() || layer->HasSpec(parent);
+        }
+        case Kind::DeleteSpec: return layer->HasSpec(op.path);
+        case Kind::MoveSpec: return layer->HasSpec(op.path) && !layer->HasSpec(op.otherPath);
+        case Kind::PushToken:
+            return layer->HasSpec(op.path) && !childListHas(layer, op.path, op.field, op.token);
+        case Kind::PushPath:
+            return layer->HasSpec(op.path) && !childListHas(layer, op.path, op.field, op.otherPath);
+        case Kind::PopToken: return layer->HasSpec(op.path) && childListHas(layer, op.path, op.field, op.token);
+        case Kind::PopPath: return layer->HasSpec(op.path) && childListHas(layer, op.path, op.field, op.otherPath);
     }
     return false;
 }
@@ -144,16 +144,16 @@ bool fits(const SdfLayerHandle& layer, const LayerOp& op) {
 void applyOne(SdfLayerStateDelegateBase& d, const SdfLayerHandle& layer, const LayerOp& op) {
     using Kind = LayerOp::Kind;
     switch (op.kind) {
-    case Kind::SetField: d.SetField(op.path, op.field, op.value); break;
-    case Kind::SetDictValue: d.SetFieldDictValueByKey(op.path, op.field, op.token, op.value); break;
-    case Kind::SetTimeSample: d.SetTimeSample(op.path, op.time, op.value); break;
-    case Kind::CreateSpec: d.CreateSpec(op.path, op.specType, op.inert); break;
-    case Kind::DeleteSpec: d.DeleteSpec(op.path, op.inert); break;
-    case Kind::MoveSpec: d.MoveSpec(op.path, op.otherPath); break;
-    case Kind::PushToken: d.PushChild(op.path, op.field, op.token); break;
-    case Kind::PushPath: d.PushChild(op.path, op.field, op.otherPath); break;
-    case Kind::PopToken: popChild(d, layer, op.path, op.field, op.token); break;
-    case Kind::PopPath: popChild(d, layer, op.path, op.field, op.otherPath); break;
+        case Kind::SetField: d.SetField(op.path, op.field, op.value); break;
+        case Kind::SetDictValue: d.SetFieldDictValueByKey(op.path, op.field, op.token, op.value); break;
+        case Kind::SetTimeSample: d.SetTimeSample(op.path, op.time, op.value); break;
+        case Kind::CreateSpec: d.CreateSpec(op.path, op.specType, op.inert); break;
+        case Kind::DeleteSpec: d.DeleteSpec(op.path, op.inert); break;
+        case Kind::MoveSpec: d.MoveSpec(op.path, op.otherPath); break;
+        case Kind::PushToken: d.PushChild(op.path, op.field, op.token); break;
+        case Kind::PushPath: d.PushChild(op.path, op.field, op.otherPath); break;
+        case Kind::PopToken: popChild(d, layer, op.path, op.field, op.token); break;
+        case Kind::PopPath: popChild(d, layer, op.path, op.field, op.otherPath); break;
     }
 }
 
@@ -191,22 +191,22 @@ bool mirrorSpec(const SdfLayerHandle& scratch, const LayerOp& op, const TfToken&
     const SdfPath& path = op.path;
     if (scratch->HasSpec(path)) return true;
     switch (op.specType) {
-    case SdfSpecTypePrim:
-    case SdfSpecTypeVariant: return SdfJustCreatePrimInLayer(scratch, path);
-    case SdfSpecTypeAttribute: {
+        case SdfSpecTypePrim:
+        case SdfSpecTypeVariant: return SdfJustCreatePrimInLayer(scratch, path);
+        case SdfSpecTypeAttribute: {
         // USDC keeps a value with its own type, so the scratch attribute's type only
         // has to be one: the attribute's, else the value's, else any.
-        const SdfSchemaBase& schema = SdfSchema::GetInstance();
-        SdfValueTypeName type = schema.FindType(typeName);
-        if (!type) type = schema.FindType(op.value);
-        if (!type) type = SdfValueTypeNames->Token;
-        return SdfJustCreatePrimAttributeInLayer(scratch, path, type);
-    }
-    case SdfSpecTypeRelationship: {
-        const SdfPrimSpecHandle prim = SdfCreatePrimInLayer(scratch, path.GetParentPath());
-        return prim && SdfRelationshipSpec::New(prim, path.GetName());
-    }
-    default: return false;
+            const SdfSchemaBase& schema = SdfSchema::GetInstance();
+            SdfValueTypeName type = schema.FindType(typeName);
+            if (!type) type = schema.FindType(op.value);
+            if (!type) type = SdfValueTypeNames->Token;
+            return SdfJustCreatePrimAttributeInLayer(scratch, path, type);
+        }
+        case SdfSpecTypeRelationship: {
+            const SdfPrimSpecHandle prim = SdfCreatePrimInLayer(scratch, path.GetParentPath());
+            return prim && SdfRelationshipSpec::New(prim, path.GetName());
+        }
+        default: return false;
     }
 }
 
@@ -240,11 +240,11 @@ std::optional<LayerOp> invertChildOp(const LayerOp& op) {
     using Kind = LayerOp::Kind;
     LayerOp inverse = op;
     switch (op.kind) {
-    case Kind::PushToken: inverse.kind = Kind::PopToken; return inverse;
-    case Kind::PushPath: inverse.kind = Kind::PopPath; return inverse;
-    case Kind::PopToken: inverse.kind = Kind::PushToken; return inverse;
-    case Kind::PopPath: inverse.kind = Kind::PushPath; return inverse;
-    default: return std::nullopt;
+        case Kind::PushToken: inverse.kind = Kind::PopToken; return inverse;
+        case Kind::PushPath: inverse.kind = Kind::PopPath; return inverse;
+        case Kind::PopToken: inverse.kind = Kind::PushToken; return inverse;
+        case Kind::PopPath: inverse.kind = Kind::PushPath; return inverse;
+        default: return std::nullopt;
     }
 }
 

@@ -94,7 +94,7 @@ void buildDebugMenu(AppContext& ctx) {
                                       : QString::fromStdString(python.unavailableReason()));
     QObject::connect(runPythonAction, &QAction::triggered, &window, [&scriptRunner, &window]() {
         const QString path = QFileDialog::getOpenFileName(&window, QObject::tr("Run Python File"), QString(),
-                                                            QObject::tr("Python Files (*.py)"));
+                                                          QObject::tr("Python Files (*.py)"));
         if (!path.isEmpty()) {
             scriptRunner.runFile(usdcc::core::toPath(path));
         }

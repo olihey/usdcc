@@ -22,8 +22,7 @@ namespace {
 const char kSuffix[] = "linux-x64.tar.xz";
 
 QByteArray release(const char* tag, const char* file, bool prerelease = false) {
-    return QByteArray("{\"tag_name\":\"") + tag + "\",\"prerelease\":" + (prerelease ? "true" : "false")
-           + ",\"assets\":[{\"name\":\"" + file + "\",\"state\":\"uploaded\"}]}";
+    return QByteArray("{\"tag_name\":\"") + tag + "\",\"prerelease\":" + (prerelease ? "true" : "false") + ",\"assets\":[{\"name\":\"" + file + "\",\"state\":\"uploaded\"}]}";
 }
 
 QString newest(const QByteArray& json, const char* current, bool prereleases = false) {
@@ -53,12 +52,7 @@ USDCC_TEST(release_check_orders_versions_as_semver) {
 }
 
 USDCC_TEST(release_check_takes_the_newest_with_this_platforms_file) {
-    const QByteArray json = "[" + release("26.12.3", "usdcc-26.12.3-windows-x64.7z") + ","
-                            + release("26.12.1", "usdcc-26.12.1-linux-x64.tar.xz") + ","
-                            + release("v26.12.2", "usdcc-26.12.2-linux-x64.tar.xz") + ","
-                            + release("deps/usd-70c45e83b", "usd-linux-x64-py313.zip") + ","
-                            + release("26.12.5", "usdcc-26.12.5-linux-x64-moonray.tar.xz") + ","
-                            + release("26.12.4-beta.1", "usdcc-26.12.4-beta.1-linux-x64.tar.xz", true) + "]";
+    const QByteArray json = "[" + release("26.12.3", "usdcc-26.12.3-windows-x64.7z") + "," + release("26.12.1", "usdcc-26.12.1-linux-x64.tar.xz") + "," + release("v26.12.2", "usdcc-26.12.2-linux-x64.tar.xz") + "," + release("deps/usd-70c45e83b", "usd-linux-x64-py313.zip") + "," + release("26.12.5", "usdcc-26.12.5-linux-x64-moonray.tar.xz") + "," + release("26.12.4-beta.1", "usdcc-26.12.4-beta.1-linux-x64.tar.xz", true) + "]";
     CHECK(newest(json, "26.11.9") == "v26.12.2", "%s", qPrintable(newest(json, "26.11.9")));
     CHECK(newest(json, "26.11.9", true) == "26.12.4-beta.1", "with prereleases: %s", qPrintable(newest(json, "26.11.9", true)));
     CHECK(newest(json, "26.12.2").isEmpty(), "nothing newer");

@@ -22,7 +22,13 @@
 namespace usdcc::render {
 
 struct USDCC_RENDER_API JobTask {
-    enum class Status { Pending, Running, Done, Failed, Cancelled };
+    enum class Status {
+        Pending,
+        Running,
+        Done,
+        Failed,
+        Cancelled
+    };
 
     RenderTask task;
     int frameIndex = 0;  // into RenderJob::frames
@@ -37,7 +43,13 @@ struct USDCC_RENDER_API JobTask {
 };
 
 struct USDCC_RENDER_API RenderJob {
-    enum class Status { Queued, Running, Done, Failed, Cancelled };
+    enum class Status {
+        Queued,
+        Running,
+        Done,
+        Failed,
+        Cancelled
+    };
 
     std::string id;
     std::string title;         // "shot010 · Settings"
@@ -72,7 +84,10 @@ struct USDCC_RENDER_API JobRequest {
     PXR_NS::SdfPath settings;  // empty: the stage's default RenderSettings, else defaults
     // Which frames: the stage's current time, or the prim's frame range (the stage's when it
     // has none).
-    enum class Frames { Current, Range } frames = Frames::Current;
+    enum class Frames {
+        Current,
+        Range
+    } frames = Frames::Current;
     double currentTime = 0.0;
     // Another renderer than the prim's.
     std::string rendererOverride;

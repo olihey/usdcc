@@ -186,8 +186,7 @@ private:
 class NumericEditor : public PropertyEditor {
 public:
     NumericEditor(const ValueTypeInfo& info, const EditorHints& hints, QWidget* parent)
-        : PropertyEditor(info, parent), m_numbers(static_cast<size_t>(info.numberCount()), 0.0),
-          m_colorSpace(hints.colorSpace.GetString()) {
+        : PropertyEditor(info, parent), m_numbers(static_cast<size_t>(info.numberCount()), 0.0), m_colorSpace(hints.colorSpace.GetString()) {
         auto* layout = rowLayout(this);
         const bool isColor = info.role == SdfValueRoleNames->Color;
         if (isColor) {
@@ -215,7 +214,6 @@ public:
             usdcc::ui::onSettingsChanged(this, [this](const std::string& key) {
                 if (isColorManagementKey(key)) syncSwatch();
             });
-
         }
 
         const std::vector<std::string> labels = info.componentLabels();
@@ -378,8 +376,7 @@ private:
         } else if (n == 4) {
             // A transform's translation is its last row; show that, it's what
             // tells matrices apart at a glance.
-            text = tr("Translate %1").arg(QString::fromStdString(formatValue(
-                VtValue(GfVec3d(m_numbers[12], m_numbers[13], m_numbers[14])), 2)));
+            text = tr("Translate %1").arg(QString::fromStdString(formatValue(VtValue(GfVec3d(m_numbers[12], m_numbers[13], m_numbers[14])), 2)));
         } else {
             text = QString::fromStdString(formatValue(value(), 2));
         }

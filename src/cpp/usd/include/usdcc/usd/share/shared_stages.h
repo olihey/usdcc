@@ -53,7 +53,7 @@ namespace usdcc::peers {
 class Room;
 class Transfer;
 struct Message;
-}
+}  // namespace usdcc::peers
 namespace usdcc::ui {
 class PeersController;
 }

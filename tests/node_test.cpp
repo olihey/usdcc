@@ -44,7 +44,6 @@
 #include <QProcess>
 #include <QTemporaryDir>
 
-
 #include <cmath>
 #include <memory>
 
@@ -627,11 +626,11 @@ struct QueueArtist {
 
 // The queue's arguments, in a folder of its own.
 QStringList queueArguments(const QTemporaryDir& dir, const QString& accept) {
-    return {QStringLiteral("queue"),        QStringLiteral("--no-plugins"),     QStringLiteral("--host-room"),
-            QStringLiteral("Farm"),         QStringLiteral("--local"),          QStringLiteral("--name"),
-            QStringLiteral("Farm queue"),   QStringLiteral("--key-file"),       dir.filePath(QStringLiteral("queue.key")),
-            QStringLiteral("--state"),      dir.filePath(QStringLiteral("state")), QStringLiteral("--output-root"),
-            dir.filePath(QStringLiteral("root")), QStringLiteral("--accept"),   accept};
+    return {QStringLiteral("queue"), QStringLiteral("--no-plugins"), QStringLiteral("--host-room"),
+            QStringLiteral("Farm"), QStringLiteral("--local"), QStringLiteral("--name"),
+            QStringLiteral("Farm queue"), QStringLiteral("--key-file"), dir.filePath(QStringLiteral("queue.key")),
+            QStringLiteral("--state"), dir.filePath(QStringLiteral("state")), QStringLiteral("--output-root"),
+            dir.filePath(QStringLiteral("root")), QStringLiteral("--accept"), accept};
 }
 
 std::unique_ptr<NodeProcess> serveQueue(const QTemporaryDir& dir, const QString& link, const QString& queueFingerprint, int n) {

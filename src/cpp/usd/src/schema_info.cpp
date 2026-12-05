@@ -72,7 +72,6 @@ const UsdPrimDefinition* typedDefinitionOf(const TfToken& name) {
     return definition ? definition : registry.FindAbstractPrimDefinition(name);
 }
 
-
 // An API's definition lists itself first: "LightAPI", or a multiple-apply one
 // as "CollectionAPI:__INSTANCE_NAME__".
 bool isSelf(const TfToken& api, const TfToken& self) {
@@ -272,7 +271,7 @@ std::string documentationFromFile(const std::string& generatedPath, const TfToke
     const VtDictionary customData = prim->GetCustomData();
     const auto brief = customData.find("userDocBrief");
     return brief != customData.end() && brief->second.IsHolding<std::string>() ? brief->second.UncheckedGet<std::string>()
-                                                                                : std::string();
+                                                                               : std::string();
 }
 
 SchemaInfo infoFor(const TfType& type, SourceDocs& docs) {

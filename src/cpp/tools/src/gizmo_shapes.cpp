@@ -18,7 +18,7 @@ void perpendicularBasis(const PXR_NS::GfVec3d& axis, PXR_NS::GfVec3d* u, PXR_NS:
 }  // namespace
 
 void appendAxisLine(GizmoGeometry& geo, const PXR_NS::GfVec3d& origin, const PXR_NS::GfVec3d& axis, double length,
-                     const PXR_NS::GfVec4f& color) {
+                    const PXR_NS::GfVec4f& color) {
     geo.lines.push_back({origin, origin + axis * length, color});
 }
 
@@ -40,10 +40,14 @@ void appendCone(GizmoGeometry& geo, const PXR_NS::GfVec3d& apex, const PXR_NS::G
 
 void appendBox(GizmoGeometry& geo, const PXR_NS::GfVec3d& center, double halfSize, const PXR_NS::GfVec4f& color) {
     const PXR_NS::GfVec3d corners[8] = {
-        center + PXR_NS::GfVec3d(-halfSize, -halfSize, -halfSize), center + PXR_NS::GfVec3d(halfSize, -halfSize, -halfSize),
-        center + PXR_NS::GfVec3d(halfSize, halfSize, -halfSize),   center + PXR_NS::GfVec3d(-halfSize, halfSize, -halfSize),
-        center + PXR_NS::GfVec3d(-halfSize, -halfSize, halfSize),  center + PXR_NS::GfVec3d(halfSize, -halfSize, halfSize),
-        center + PXR_NS::GfVec3d(halfSize, halfSize, halfSize),    center + PXR_NS::GfVec3d(-halfSize, halfSize, halfSize),
+        center + PXR_NS::GfVec3d(-halfSize, -halfSize, -halfSize),
+        center + PXR_NS::GfVec3d(halfSize, -halfSize, -halfSize),
+        center + PXR_NS::GfVec3d(halfSize, halfSize, -halfSize),
+        center + PXR_NS::GfVec3d(-halfSize, halfSize, -halfSize),
+        center + PXR_NS::GfVec3d(-halfSize, -halfSize, halfSize),
+        center + PXR_NS::GfVec3d(halfSize, -halfSize, halfSize),
+        center + PXR_NS::GfVec3d(halfSize, halfSize, halfSize),
+        center + PXR_NS::GfVec3d(-halfSize, halfSize, halfSize),
     };
     constexpr int kFaces[6][4] = {{0, 1, 2, 3}, {5, 4, 7, 6}, {4, 0, 3, 7}, {1, 5, 6, 2}, {3, 2, 6, 7}, {4, 5, 1, 0}};
     for (const auto& face : kFaces) {
@@ -53,7 +57,7 @@ void appendBox(GizmoGeometry& geo, const PXR_NS::GfVec3d& center, double halfSiz
 }
 
 void appendPlaneQuad(GizmoGeometry& geo, const PXR_NS::GfVec3d& origin, const PXR_NS::GfVec3d& uAxis,
-                      const PXR_NS::GfVec3d& vAxis, double inset, double size, const PXR_NS::GfVec4f& color) {
+                     const PXR_NS::GfVec3d& vAxis, double inset, double size, const PXR_NS::GfVec4f& color) {
     const PXR_NS::GfVec3d p0 = origin + uAxis * inset + vAxis * inset;
     const PXR_NS::GfVec3d p1 = origin + uAxis * (inset + size) + vAxis * inset;
     const PXR_NS::GfVec3d p2 = origin + uAxis * (inset + size) + vAxis * (inset + size);
@@ -63,7 +67,7 @@ void appendPlaneQuad(GizmoGeometry& geo, const PXR_NS::GfVec3d& origin, const PX
 }
 
 void appendRing(GizmoGeometry& geo, const PXR_NS::GfVec3d& origin, const PXR_NS::GfVec3d& axis, double radius,
-                 const PXR_NS::GfVec4f& color) {
+                const PXR_NS::GfVec4f& color) {
     PXR_NS::GfVec3d u, v;
     perpendicularBasis(axis, &u, &v);
     constexpr int kSegments = 48;

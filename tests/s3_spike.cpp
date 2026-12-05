@@ -185,13 +185,20 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         const auto next = [&]() { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
-        if (arg == "--url") options.url = next();
-        else if (arg == "--bucket") options.bucket = next();
-        else if (arg == "--region") options.region = next();
-        else if (arg == "--host-style") options.hostStyle = true;
-        else if (arg == "--expect") options.expect = fromUtf8(next());
-        else if (arg == "--many") options.many = next();
-        else if (arg == "--credential") savedCredential = next();
+        if (arg == "--url")
+            options.url = next();
+        else if (arg == "--bucket")
+            options.bucket = next();
+        else if (arg == "--region")
+            options.region = next();
+        else if (arg == "--host-style")
+            options.hostStyle = true;
+        else if (arg == "--expect")
+            options.expect = fromUtf8(next());
+        else if (arg == "--many")
+            options.many = next();
+        else if (arg == "--credential")
+            savedCredential = next();
         else if (arg == "--query") {
             // One request with that query as it is ("list-type=2&prefix=mesh%2F&max-keys=20").
             const std::string query = next();
@@ -199,12 +206,10 @@ int main(int argc, char** argv) {
             std::printf("%s, %d bytes\n%s\n", describe(response).c_str(), int(response.body.size()),
                         response.body.substr(0, 4000).c_str());
             return 0;
-        }
-        else if (arg == "--prefix") {
+        } else if (arg == "--prefix") {
             // One page of ListObjectsV2 for that prefix, as the server answers it.
             const std::string prefix = next();
-            HttpResponse response = send(options, "GET", bucketUrl(options) + "/?list-type=2&delimiter=%2F&prefix=" +
-                                                           percentEncodeStrict(prefix, false));
+            HttpResponse response = send(options, "GET", bucketUrl(options) + "/?list-type=2&delimiter=%2F&prefix=" + percentEncodeStrict(prefix, false));
             std::printf("prefix '%s': %s, %d bytes\n%s\n", prefix.c_str(), describe(response).c_str(), int(response.body.size()),
                         response.body.substr(0, 2500).c_str());
             return 0;
@@ -219,8 +224,7 @@ int main(int argc, char** argv) {
 
     std::printf("\nListing the bucket's root\n");
     const Listed root = list(options, "");
-    report("ListObjectsV2, sorted query", root.ok, root.ok ? std::to_string(root.keys.size()) + " keys, " +
-                                                               std::to_string(root.folders.size()) + " folders" : root.message);
+    report("ListObjectsV2, sorted query", root.ok, root.ok ? std::to_string(root.keys.size()) + " keys, " + std::to_string(root.folders.size()) + " folders" : root.message);
     const Listed unsorted = list(options, "", false);
     report("ListObjectsV2, query not sorted (does libcurl sort it?)", unsorted.ok, unsorted.ok ? "" : unsorted.message);
     const Listed paged = list(options, "", true, 2);

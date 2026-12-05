@@ -146,7 +146,13 @@ QString validationGroupName(const std::string& group) {
 // hundred thousand findings cost no more than their list.
 class ValidationModel : public QAbstractItemModel {
 public:
-    enum Column { Where, Message, FixColumn, RuleColumn, ColumnCount };
+    enum Column {
+        Where,
+        Message,
+        FixColumn,
+        RuleColumn,
+        ColumnCount
+    };
 
     using QAbstractItemModel::QAbstractItemModel;
 
@@ -840,8 +846,7 @@ void ValidationViewPanel::step() {
         return;
     }
     m_busy->setProgress(m_run->progress());
-    m_busy->setDetail(tr("%1 of %2 prims").arg(QLocale().toString(qulonglong(m_run->checkedPrims())),
-                                             QLocale().toString(qulonglong(m_run->totalPrims()))));
+    m_busy->setDetail(tr("%1 of %2 prims").arg(QLocale().toString(qulonglong(m_run->checkedPrims())), QLocale().toString(qulonglong(m_run->totalPrims()))));
 }
 
 void ValidationViewPanel::abandonRun() {
@@ -978,10 +983,11 @@ void ValidationViewPanel::showMenu(const QPoint& pos) {
     QAction* copy = menu.addAction(tr("Copy"), this, [lines]() { QApplication::clipboard()->setText(lines.join(QLatin1Char('\n'))); });
     copy->setEnabled(!lines.isEmpty());
     menu.addAction(tr("Copy All Findings"), this, [this]() {
-        QStringList all;
-        for (const Finding& each : m_model->findings()) all << asText(each);
-        QApplication::clipboard()->setText(all.join(QLatin1Char('\n')));
-    })->setEnabled(!m_model->findings().empty());
+            QStringList all;
+            for (const Finding& each : m_model->findings()) all << asText(each);
+            QApplication::clipboard()->setText(all.join(QLatin1Char('\n')));
+        })
+        ->setEnabled(!m_model->findings().empty());
     if (found && !found->layer().empty()) {
         menu.addSeparator();
         const QString layer = qs(found->layer());

@@ -51,7 +51,11 @@ class USDCC_USD_UI_API AssetEnvironmentButton : public QToolButton {
     Q_OBJECT
 
 public:
-    enum class Answer { Reload, Later, Cancel };
+    enum class Answer {
+        Reload,
+        Later,
+        Cancel
+    };
 
     AssetEnvironmentButton(StageManager* stageManager, QWidget* parent = nullptr);
 

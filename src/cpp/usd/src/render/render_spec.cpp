@@ -54,8 +54,9 @@ void defineFinalRenderSettings() {
         d.key = "FinalRender/renderer";
         d.group = "Defaults";
         d.label = "Renderer";
-        d.description = "The renderer's id when a RenderSettings prim names none: a Hydra plugin "
-                        "(HdStormRendererPlugin, HdEmbreeRendererPlugin, ...) or a plugin renderer's id.";
+        d.description =
+            "The renderer's id when a RenderSettings prim names none: a Hydra plugin "
+            "(HdStormRendererPlugin, HdEmbreeRendererPlugin, ...) or a plugin renderer's id.";
         d.type = SettingType::String;
         d.defaultValue = std::string("HdStormRendererPlugin");
         define(d);
@@ -65,8 +66,9 @@ void defineFinalRenderSettings() {
         d.key = "FinalRender/outputFolder";
         d.group = "Defaults";
         d.label = "Output folder";
-        d.description = "Where images go when the RenderSettings prim names no output, and what a relative "
-                        "output is relative to. Empty: Pictures/usdcc renders.";
+        d.description =
+            "Where images go when the RenderSettings prim names no output, and what a relative "
+            "output is relative to. Empty: Pictures/usdcc renders.";
         d.type = SettingType::Folder;
         d.defaultValue = std::string();
         define(d);
@@ -76,9 +78,10 @@ void defineFinalRenderSettings() {
         d.key = "FinalRender/jobFolders";
         d.group = "Defaults";
         d.label = "A folder for each job";
-        d.description = "Each job's images go in a folder of their own under the output folder, "
-                        "<stage>_<settings>_<date>-<time>. Off: all in the output folder. An absolute output "
-                        "isn't changed; <job> in an output names the folder.";
+        d.description =
+            "Each job's images go in a folder of their own under the output folder, "
+            "<stage>_<settings>_<date>-<time>. Off: all in the output folder. An absolute output "
+            "isn't changed; <job> in an output names the folder.";
         d.type = SettingType::Bool;
         d.defaultValue = true;
         define(d);
@@ -88,9 +91,10 @@ void defineFinalRenderSettings() {
         d.key = "FinalRender/imageViewer";
         d.group = "Defaults";
         d.label = "Image viewer";
-        d.description = "The Render Queue's Open in Viewer: a program and its arguments, {file} for the frame's file "
-                        "and {sequence} for its frames with #### for the number (DJV, mrViewer, RV, Nuke...). "
-                        "Empty: no Open in Viewer. A path with spaces goes in quotes.";
+        d.description =
+            "The Render Queue's Open in Viewer: a program and its arguments, {file} for the frame's file "
+            "and {sequence} for its frames with #### for the number (DJV, mrViewer, RV, Nuke...). "
+            "Empty: no Open in Viewer. A path with spaces goes in quotes.";
         d.type = SettingType::String;
         d.defaultValue = std::string();
         define(d);
@@ -100,8 +104,9 @@ void defineFinalRenderSettings() {
         d.key = "FinalRender/format";
         d.group = "Defaults";
         d.label = "Format";
-        d.description = "OpenEXR keeps the linear values and every AOV as a layer; PNG has the color through the "
-                        "view transform.";
+        d.description =
+            "OpenEXR keeps the linear values and every AOV as a layer; PNG has the color through the "
+            "view transform.";
         d.type = SettingType::Choice;
         d.choices = {"exr", "png"};
         d.defaultValue = std::string("exr");
@@ -136,8 +141,9 @@ void defineFinalRenderSettings() {
         d.key = "FinalRender/timeLimit";
         d.group = "Defaults";
         d.label = "Time limit (s)";
-        d.description = "How long a frame or tile may refine before it's taken as done. 0: until the renderer "
-                        "says it's done.";
+        d.description =
+            "How long a frame or tile may refine before it's taken as done. 0: until the renderer "
+            "says it's done.";
         d.type = SettingType::Int;
         d.defaultValue = 0;
         d.minimum = 0;
@@ -149,9 +155,10 @@ void defineFinalRenderSettings() {
         d.key = "FinalRender/node";
         d.group = "Peers";
         d.label = "Render for peers";
-        d.description = "Whether this instance takes jobs in a render queue room it joins: peers there may send it "
-                        "frames and tiles of their final renders (docs/FINAL_RENDER.md section 7). Each room has its "
-                        "own switch in the Swarm panel. Trusted peers' jobs start at once; others ask first.";
+        d.description =
+            "Whether this instance takes jobs in a render queue room it joins: peers there may send it "
+            "frames and tiles of their final renders (docs/FINAL_RENDER.md section 7). Each room has its "
+            "own switch in the Swarm panel. Trusted peers' jobs start at once; others ask first.";
         d.type = SettingType::Bool;
         d.defaultValue = false;
         define(d);
@@ -161,8 +168,9 @@ void defineFinalRenderSettings() {
         d.key = "FinalRender/trusted";
         d.group = "Peers";
         d.label = "Trusted peers";
-        d.description = "The fingerprints of peers whose jobs this instance renders without asking, separated by "
-                        "spaces or commas. The Peers panel shows a peer's fingerprint.";
+        d.description =
+            "The fingerprints of peers whose jobs this instance renders without asking, separated by "
+            "spaces or commas. The Peers panel shows a peer's fingerprint.";
         d.type = SettingType::String;
         d.defaultValue = std::string();
         define(d);
@@ -336,12 +344,12 @@ std::map<TfToken, VtValue> rendererValues(const ResolvedSpec& spec, const std::v
 SdfValueTypeName fieldValueType(const RenderSettingField& field) {
     using Type = RenderSettingField::Type;
     switch (field.type) {
-    case Type::Bool: return SdfValueTypeNames->Bool;
-    case Type::Int: return SdfValueTypeNames->Int;
-    case Type::Float: return SdfValueTypeNames->Float;
-    case Type::String: return SdfValueTypeNames->String;
-    case Type::Choice: return SdfValueTypeNames->Token;
-    case Type::Color: return SdfValueTypeNames->Color3f;
+        case Type::Bool: return SdfValueTypeNames->Bool;
+        case Type::Int: return SdfValueTypeNames->Int;
+        case Type::Float: return SdfValueTypeNames->Float;
+        case Type::String: return SdfValueTypeNames->String;
+        case Type::Choice: return SdfValueTypeNames->Token;
+        case Type::Color: return SdfValueTypeNames->Color3f;
     }
     return SdfValueTypeNames->String;
 }
@@ -406,8 +414,8 @@ namespace {
 // RenderDisplay's on/off options: its JSON name, the field, the override, the attribute.
 struct DisplaySwitch {
     const char* name;
-    bool RenderDisplay::*field;
-    std::optional<bool> RenderDisplayOverrides::*override;
+    bool RenderDisplay::* field;
+    std::optional<bool> RenderDisplayOverrides::* override;
     const char* attribute;
 };
 constexpr DisplaySwitch kDisplaySwitches[] = {

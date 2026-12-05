@@ -28,7 +28,14 @@
 
 namespace usdcc::core {
 
-enum class LogLevel : int { Trace, Debug, Info, Warning, Error, Fatal };
+enum class LogLevel : int {
+    Trace,
+    Debug,
+    Info,
+    Warning,
+    Error,
+    Fatal
+};
 
 // "trace", "debug", "info", "warning", "error", "fatal".
 USDCC_CORE_API std::string_view logLevelName(LogLevel level);
@@ -172,11 +179,11 @@ void logToastFormatted(LogLevel level, std::string_view category, ToastRequest t
 
 // usdcc's own logging: a category, then a std::format string and its
 // arguments. The arguments aren't evaluated when the level is disabled.
-#define USDCC_LOG(level, category, ...)                                                                    \
-    do {                                                                                                   \
-        if (::usdcc::core::LogHub::instance().isEnabled(level, "usdcc", category)) {                       \
+#define USDCC_LOG(level, category, ...)                                                                         \
+    do {                                                                                                        \
+        if (::usdcc::core::LogHub::instance().isEnabled(level, "usdcc", category)) {                            \
             ::usdcc::core::detail::logFormatted(level, category, std::source_location::current(), __VA_ARGS__); \
-        }                                                                                                  \
+        }                                                                                                       \
     } while (0)
 
 #define USDCC_LOG_TRACE(category, ...) USDCC_LOG(::usdcc::core::LogLevel::Trace, category, __VA_ARGS__)

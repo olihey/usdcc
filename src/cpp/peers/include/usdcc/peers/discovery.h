@@ -37,7 +37,10 @@ struct USDCC_PEERS_API Announcement {
 
 // A room someone else hosts, as found.
 struct USDCC_PEERS_API FoundRoom {
-    enum class Where { ThisMachine, Network };
+    enum class Where {
+        ThisMachine,
+        Network
+    };
 
     Announcement announcement;
     QString address;  // "host:port" to join

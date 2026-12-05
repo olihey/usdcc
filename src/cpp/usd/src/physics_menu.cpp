@@ -200,8 +200,9 @@ void PhysicsMenu::rebuild() {
         if (const StageRefPtr alive = weakStage.lock()) physics_actions::makeRigidBody(*m_undo, alive, selection);
     });
     body->setObjectName(QStringLiteral("physicsMakeRigidBody"));
-    body->setToolTip(tr("The selection moves under gravity and collides: RigidBodyAPI on it, CollisionAPI on its "
-                        "geometry, and a convex hull for its meshes"));
+    body->setToolTip(tr(
+        "The selection moves under gravity and collides: RigidBodyAPI on it, CollisionAPI on its "
+        "geometry, and a convex hull for its meshes"));
     body->setEnabled(canEdit && !selection.empty());
     QAction* collider = addAction(tr("Make Static Collider"), this, [this, weakStage, selection]() {
         if (const StageRefPtr alive = weakStage.lock()) physics_actions::makeStaticCollider(*m_undo, alive, selection);
@@ -229,8 +230,9 @@ void PhysicsMenu::rebuild() {
     addSeparator();
     QAction* check = addAction(tr("Check Physics..."), this, &PhysicsMenu::checkInteractively);
     check->setObjectName(QStringLiteral("physicsCheck"));
-    check->setToolTip(tr("What OpenUSD's physics validators say about the stage, and what a simulation of it would "
-                         "leave out or change"));
+    check->setToolTip(tr(
+        "What OpenUSD's physics validators say about the stage, and what a simulation of it would "
+        "leave out or change"));
     check->setEnabled(stage != nullptr);
 
     addSeparator();
@@ -252,8 +254,9 @@ void PhysicsMenu::rebuild() {
     reset->setEnabled(m_playback && session && session->cachedRange());
     QAction* bake = addAction(tr("Bake Simulation..."), this, &PhysicsMenu::bakeInteractively);
     bake->setObjectName(QStringLiteral("physicsBake"));
-    bake->setToolTip(tr("Keep the simulation: its frames as time samples on the bodies' transforms, in the edit "
-                        "target, one undo step"));
+    bake->setToolTip(tr(
+        "Keep the simulation: its frames as time samples on the bodies' transforms, in the edit "
+        "target, one undo step"));
     bake->setEnabled(canEdit);
 }
 
@@ -275,8 +278,9 @@ void PhysicsMenu::bakeInteractively() {
     (selection.empty() ? all : selected)->setChecked(true);
     auto* kinematic = new QCheckBox(tr("Mark baked bodies kinematic"), &dialog);
     kinematic->setObjectName(QStringLiteral("bakeMarkKinematic"));
-    kinematic->setToolTip(tr("A later simulation then moves them as baked, and other bodies collide with them, "
-                             "instead of solving them again"));
+    kinematic->setToolTip(tr(
+        "A later simulation then moves them as baked, and other bodies collide with them, "
+        "instead of solving them again"));
     auto* note = new QLabel(tr("Frames %1 to %2: the playback range. Frames that aren't cached yet are solved "
                                "first. The frames go into the edit target, as one undo step.")
                                 .arg(formatFrame(frames.start), formatFrame(frames.end)),

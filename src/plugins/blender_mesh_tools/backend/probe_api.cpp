@@ -29,15 +29,13 @@ void triangulate() {
         vertices[i] = blender::BM_vert_create(mesh.get(), points[i], nullptr, blender::BM_CREATE_NOP);
     require(blender::BM_face_create_verts(mesh.get(), vertices, 4, nullptr, blender::BM_CREATE_NOP, true), "create quad");
     blender::BM_mesh_triangulate(mesh.get(), blender::MOD_TRIANGULATE_QUAD_FIXED,
-                                blender::MOD_TRIANGULATE_NGON_EARCLIP, 4, false, nullptr, nullptr, nullptr);
+                                 blender::MOD_TRIANGULATE_NGON_EARCLIP, 4, false, nullptr, nullptr, nullptr);
     require(mesh->totvert == 4 && mesh->totface == 2 && mesh->totedge == 5, "quad triangulation topology");
 }
 void bevel() {
     auto mesh = makeMesh();
-    const float points[8][3] = {{-1, -1, -1}, {1, -1, -1}, {1, 1, -1}, {-1, 1, -1},
-                              {-1, -1, 1}, {1, -1, 1}, {1, 1, 1}, {-1, 1, 1}};
-    const int faces[6][4] = {{3, 2, 1, 0}, {4, 5, 6, 7}, {0, 1, 5, 4},
-                             {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}};
+    const float points[8][3] = {{-1, -1, -1}, {1, -1, -1}, {1, 1, -1}, {-1, 1, -1}, {-1, -1, 1}, {1, -1, 1}, {1, 1, 1}, {-1, 1, 1}};
+    const int faces[6][4] = {{3, 2, 1, 0}, {4, 5, 6, 7}, {0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}};
     blender::BMVert* vertices[8];
     for (int i = 0; i != 8; ++i)
         vertices[i] = blender::BM_vert_create(mesh.get(), points[i], nullptr, blender::BM_CREATE_NOP);
@@ -88,7 +86,7 @@ int usdcc_blender_mesh_probe(unsigned iterations, char* report, size_t capacity)
             }
         });
         const int length = std::snprintf(report, capacity,
-            "{\"iterations\":%u,\"triangles\":2,\"bevel_vertices\":24,\"bevel_faces\":26,\"allocator_blocks_delta\":0}", iterations);
+                                         "{\"iterations\":%u,\"triangles\":2,\"bevel_vertices\":24,\"bevel_faces\":26,\"allocator_blocks_delta\":0}", iterations);
         return length >= 0 && static_cast<size_t>(length) < capacity ? 0 : 1;
     } catch (const std::exception& error) {
         std::snprintf(report, capacity, "%s", error.what());

@@ -513,9 +513,11 @@ ServerResponse serveS3(S3Server& server, const ServerRequest& request) {
         // ListBuckets: the one bucket it has.
         ServerResponse response;
         response.headers.push_back({"Content-Type", "application/xml"});
-        response.body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Owner><ID>test</ID></Owner>"
-                        "<Buckets><Bucket><Name>" + server.bucket + "</Name><CreationDate>" + isoDate(kModified) +
-                        "</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>";
+        response.body =
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Owner><ID>test</ID></Owner>"
+            "<Buckets><Bucket><Name>" +
+            server.bucket + "</Name><CreationDate>" + isoDate(kModified) +
+            "</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>";
         return response;
     }
     const std::string bucketPrefix = "/" + server.bucket;

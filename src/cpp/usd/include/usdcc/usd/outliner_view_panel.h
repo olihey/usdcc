@@ -43,7 +43,7 @@ class USDCC_USD_UI_API OutlinerViewPanel : public usdcc::ui::ViewPanel {
 
 public:
     explicit OutlinerViewPanel(StageManager* stageManager, StageRefPtr stage, std::shared_ptr<UndoManager> undoManager,
-                                const QString& title = QStringLiteral("Outliner"), QWidget* parent = nullptr);
+                               const QString& title = QStringLiteral("Outliner"), QWidget* parent = nullptr);
 
     ViewPanel* duplicate(QWidget* parent = nullptr) const override;
     // Expanded prims, the search and type filter, and the scroll position (docs/SESSIONS.md §2.4).

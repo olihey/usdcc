@@ -51,10 +51,7 @@ QJsonObject PeerView::toJson() const {
     for (int r = 0; r < 4; ++r) {
         for (int c = 0; c < 4; ++c) matrix.append(cameraToWorld[r][c]);
     }
-    return {{QStringLiteral("matrix"), matrix},       {QStringLiteral("fov"), fovY},
-            {QStringLiteral("ortho"), orthographic},  {QStringLiteral("orthoSize"), orthoSize},
-            {QStringLiteral("aspect"), aspect},       {QStringLiteral("near"), nearClip},
-            {QStringLiteral("far"), farClip},         {QStringLiteral("distance"), distance}};
+    return {{QStringLiteral("matrix"), matrix}, {QStringLiteral("fov"), fovY}, {QStringLiteral("ortho"), orthographic}, {QStringLiteral("orthoSize"), orthoSize}, {QStringLiteral("aspect"), aspect}, {QStringLiteral("near"), nearClip}, {QStringLiteral("far"), farClip}, {QStringLiteral("distance"), distance}};
 }
 
 std::optional<PeerView> PeerView::fromJson(const QJsonObject& json) {
@@ -156,8 +153,7 @@ void addBox(usdcc::tools::GizmoGeometry& geometry, const GfBBox3d& box, const Gf
     std::array<GfVec3d, 8> corners{};
     for (int i = 0; i < 8; ++i) corners[size_t(i)] = matrix.Transform(range.GetCorner(size_t(i)));
     // GfRange3d's corners: bit 0 x, bit 1 y, bit 2 z.
-    static constexpr int kEdges[12][2] = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3},
-                                          {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+    static constexpr int kEdges[12][2] = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3}, {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
     for (const auto& edge : kEdges) geometry.lines.push_back({corners[size_t(edge[0])], corners[size_t(edge[1])], color});
 }
 
@@ -168,8 +164,7 @@ void addFrustum(usdcc::tools::GizmoGeometry& geometry, const PeerView& view, con
     shown.farClip = std::max(shown.nearClip * 2.0, view.distance * 0.15);
     const std::vector<GfVec3d> c = shown.frustum().ComputeCorners();  // near: lb rb lt rt, then far
     if (c.size() != 8) return;
-    static constexpr int kEdges[12][2] = {{0, 1}, {1, 3}, {3, 2}, {2, 0}, {4, 5}, {5, 7},
-                                          {7, 6}, {6, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+    static constexpr int kEdges[12][2] = {{0, 1}, {1, 3}, {3, 2}, {2, 0}, {4, 5}, {5, 7}, {7, 6}, {6, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
     for (const auto& edge : kEdges) geometry.lines.push_back({c[size_t(edge[0])], c[size_t(edge[1])], color});
     // Which way is up: a small triangle over the far end.
     const GfVec3d top = (c[6] + c[7]) / 2.0 + (c[6] - c[4]) * 0.25;

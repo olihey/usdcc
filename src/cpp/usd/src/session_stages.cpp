@@ -31,12 +31,12 @@ namespace usdcc::usd::session_stages {
 namespace {
 const char* ruleName(PXR_NS::UsdStageLoadRules::Rule rule) {
     switch (rule) {
-    case PXR_NS::UsdStageLoadRules::AllRule:
-        return "AllRule";
-    case PXR_NS::UsdStageLoadRules::OnlyRule:
-        return "OnlyRule";
-    case PXR_NS::UsdStageLoadRules::NoneRule:
-        return "NoneRule";
+        case PXR_NS::UsdStageLoadRules::AllRule:
+            return "AllRule";
+        case PXR_NS::UsdStageLoadRules::OnlyRule:
+            return "OnlyRule";
+        case PXR_NS::UsdStageLoadRules::NoneRule:
+            return "NoneRule";
     }
     return "AllRule";
 }

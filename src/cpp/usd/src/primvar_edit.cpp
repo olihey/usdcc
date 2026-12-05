@@ -920,7 +920,8 @@ std::size_t primvarElementNumbers(const UsdPrim& prim, const std::string& name) 
     const std::optional<PrimvarData> data = readPrimvar(prim, name);
     if (!data) return 0;
     const bool constant = data->interpolation.IsEmpty() || data->interpolation == UsdGeomTokens->constant;
-    const std::size_t per = !data->type.IsArray() ? 1 : constant ? std::max<std::size_t>(valueCount(data->values), 1) : std::size_t(data->elementSize);
+    const std::size_t per = !data->type.IsArray() ? 1 : constant ? std::max<std::size_t>(valueCount(data->values), 1)
+                                                                 : std::size_t(data->elementSize);
     std::size_t each = 0;
     withArray(data->values, [&](const auto& array) {
         using T = typename std::decay_t<decltype(array)>::value_type;
@@ -998,7 +999,8 @@ PrimvarEdit changePrimvarValues(const UsdPrim& prim, const std::string& name, co
     const bool constant = data->interpolation.IsEmpty() || data->interpolation == UsdGeomTokens->constant;
     const std::size_t total = valueCount(data->values);
     // A constant primvar is one element, its whole value; else an element size's worth.
-    const std::size_t per = !data->type.IsArray() ? 1 : constant ? std::max<std::size_t>(total, 1) : std::size_t(data->elementSize);
+    const std::size_t per = !data->type.IsArray() ? 1 : constant ? std::max<std::size_t>(total, 1)
+                                                                 : std::size_t(data->elementSize);
     const std::size_t rows = data->indices ? data->indices->size() : (constant ? 1 : total / per);
     std::vector<std::size_t> picked(elements);
     std::sort(picked.begin(), picked.end());

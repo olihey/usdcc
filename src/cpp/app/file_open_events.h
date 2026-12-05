@@ -31,8 +31,10 @@ protected:
         if (event->type() != QEvent::FileOpen) return QObject::eventFilter(watched, event);
         const QString path = static_cast<QFileOpenEvent*>(event)->file();
         if (path.isEmpty()) return QObject::eventFilter(watched, event);
-        if (m_ready) usdcc::usd::openStageFile(path);
-        else m_waiting << path;
+        if (m_ready)
+            usdcc::usd::openStageFile(path);
+        else
+            m_waiting << path;
         return true;
     }
 

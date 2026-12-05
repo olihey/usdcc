@@ -5,7 +5,6 @@
 // through UsdAttribute, so the edit target's layer offset applies to times. Callers wrap
 // calls in the UndoManager sessions they already open.
 
-
 #include "usdcc/core/signal.h"
 
 #include <pxr/base/vt/value.h>
@@ -25,7 +24,11 @@
 namespace usdcc::usd::anim {
 
 // For a row's key button and the timeline: no animation, animated, or a key at this time.
-enum class KeyState { Static, Animated, KeyedHere };
+enum class KeyState {
+    Static,
+    Animated,
+    KeyedHere
+};
 
 // Time samples or a spline in the composed attribute.
 bool isAnimated(const PXR_NS::UsdAttribute& attribute);
@@ -36,7 +39,7 @@ KeyState keyState(const PXR_NS::UsdAttribute& attribute, PXR_NS::UsdTimeCode tim
 // time it always sets the default. Animation from a weaker layer is copied into the edit
 // target first (localizeAnimation()), so one key doesn't flatten it.
 bool setValue(const PXR_NS::UsdAttribute& attribute, const PXR_NS::VtValue& value, PXR_NS::UsdTimeCode time,
-                bool autoKey);
+              bool autoKey);
 // A key at `time` with the value the attribute has there.
 bool setKey(const PXR_NS::UsdAttribute& attribute, PXR_NS::UsdTimeCode time);
 // Removes the key at `time`. The last one gone, the attribute keeps the value it had there,
@@ -137,7 +140,10 @@ std::vector<PXR_NS::UsdGeomXformOp> splitXformOp(const PXR_NS::UsdGeomXformOp& o
 // On the knots at `times` of a spline-driven attribute.
 bool setKnotInterpolation(const PXR_NS::UsdAttribute& attribute, const std::vector<double>& times,
                           PXR_NS::TsInterpMode mode);
-enum class Tangents { AutoEase, Flat };
+enum class Tangents {
+    AutoEase,
+    Flat
+};
 bool setKnotTangents(const PXR_NS::UsdAttribute& attribute, const std::vector<double>& times, Tangents tangents);
 // What the curve does before its first knot, or after its last.
 bool setExtrapolation(const PXR_NS::UsdAttribute& attribute, bool after, const PXR_NS::TsExtrapolation& extrapolation);

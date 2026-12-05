@@ -35,8 +35,8 @@ using Overrides = ViewportDisplayOverrides;
 // those that have one.
 struct Switch {
     const char* name;
-    std::optional<bool> Overrides::*override;
-    bool Options::*option;
+    std::optional<bool> Overrides::* override;
+    bool Options::* option;
     const char* key;  // nullptr: no Settings default
 };
 constexpr Switch kSwitches[] = {
@@ -69,8 +69,8 @@ constexpr Switch kSwitches[] = {
 // The numbers of the gate and safe frames: their session name, override, value, setting and range.
 struct Number {
     const char* name;
-    std::optional<double> Overrides::*override;
-    double Options::*option;
+    std::optional<double> Overrides::* override;
+    double Options::* option;
     const char* key;
     double minimum;
     double maximum;
@@ -276,8 +276,9 @@ PXR_NS::TfToken defaultViewportRenderer() {
         for (const PXR_NS::HfPluginDesc& delegate : delegates) {
             if (delegate.displayName == environment || delegate.id == environment) return delegate.id;
         }
-        USDCC_LOG_WARNING("usdcc.viewport", "HD_DEFAULT_RENDERER names no renderer OpenUSD knows ({}): "
-                                            "Settings > Viewport's is used",
+        USDCC_LOG_WARNING("usdcc.viewport",
+                          "HD_DEFAULT_RENDERER names no renderer OpenUSD knows ({}): "
+                          "Settings > Viewport's is used",
                           environment);
     }
     const std::string name = usdcc::core::Settings::instance().get<std::string>(kViewportRendererKey);

@@ -80,7 +80,8 @@ USDCC_TEST(event_guard_catches_what_a_handler_throws) {
     CHECK(!usdcc::ui::deliverGuarded(custom, [&]() -> bool {
         delete custom;
         throw 42;
-    }), "caught too");
+    }),
+          "caught too");
     CHECK(sink->count(std::to_string(int(QEvent::User) + 7) + " event: an exception that isn't a std::exception", LogLevel::Error) == 1,
           "logged by the type's number");
 

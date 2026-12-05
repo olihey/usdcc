@@ -88,12 +88,12 @@ bool StateMap::maySend(const Peer& peer) const {
         return false;
     }
     switch (m_senders) {
-    case Senders::Everyone:
-        return true;
-    case Senders::Host:
-        return false;
-    case Senders::Named:
-        return m_namedSenders.contains(peer.id);
+        case Senders::Everyone:
+            return true;
+        case Senders::Host:
+            return false;
+        case Senders::Named:
+            return m_namedSenders.contains(peer.id);
     }
     return false;
 }

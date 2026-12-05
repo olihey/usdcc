@@ -36,7 +36,6 @@ public:
     void rebuild();
 
 private:
-
     StageManager* m_stageManager;
     std::shared_ptr<UndoManager> m_undo;
 };

@@ -299,8 +299,7 @@ struct EditorLink::Impl {
         const PluginInfo* plugin = pluginId.isEmpty() ? pluginHolding(plugins, path) : plugins.find(pluginId.toStdString());
         if (!plugin) {
             working = false;
-            send(client, problem(id, "not-found", pluginId.isEmpty() ? QStringLiteral("No plugin's folder holds %1").arg(path)
-                                                                      : QStringLiteral("There is no plugin %1").arg(pluginId)));
+            send(client, problem(id, "not-found", pluginId.isEmpty() ? QStringLiteral("No plugin's folder holds %1").arg(path) : QStringLiteral("There is no plugin %1").arg(pluginId)));
             return;
         }
         const std::string key = plugin->manifest.id;
@@ -326,8 +325,7 @@ struct EditorLink::Impl {
         client->owed += bytes.size();
         QMetaObject::invokeMethod(worker, [client, bytes]() {
             // Gone, or going: nobody is owed anything.
-            if (client->socket && client->socket->state() == QLocalSocket::ConnectedState) client->socket->write(bytes);
-        }, Qt::QueuedConnection);
+            if (client->socket && client->socket->state() == QLocalSocket::ConnectedState) client->socket->write(bytes); }, Qt::QueuedConnection);
     }
 
     // To every client. From any thread.
@@ -336,8 +334,7 @@ struct EditorLink::Impl {
             std::erase_if(clients, [](const std::weak_ptr<Client>& each) { return each.expired(); });
             for (const std::weak_ptr<Client>& each : clients) {
                 if (const ClientRef client = each.lock()) send(client, event);
-            }
-        }, Qt::QueuedConnection);
+            } }, Qt::QueuedConnection);
     }
 
     void accept() {
@@ -390,8 +387,7 @@ struct EditorLink::Impl {
             QMetaObject::invokeMethod(main.get(), [this, client, id]() {
                 QJsonArray list;
                 for (const PluginInfo& plugin : plugins.plugins()) list.append(describe(plugin, plugins));
-                send(client, {{"id", id}, {"result", QJsonObject{{"plugins", list}}}});
-            }, Qt::QueuedConnection);
+                send(client, {{"id", id}, {"result", QJsonObject{{"plugins", list}}}}); }, Qt::QueuedConnection);
         } else if (method == QLatin1String("setUpTypes")) {
             QMetaObject::invokeMethod(main.get(), [this, client, id]() {
                 QString error;
@@ -401,8 +397,7 @@ struct EditorLink::Impl {
                 }
                 send(client, {{"id", id},
                               {"result", QJsonObject{{"executable", editor_setup::interpreter(python)},
-                                                     {"paths", QJsonArray::fromStringList(editor_setup::paths(python, plugins))}}}});
-            }, Qt::QueuedConnection);
+                                                     {"paths", QJsonArray::fromStringList(editor_setup::paths(python, plugins))}}}}); }, Qt::QueuedConnection);
         } else if (method == QLatin1String("run")) {
             const QString scope = params.value("scope").toString(QStringLiteral("fresh"));
             const double first = params.value("line").toDouble(1);
@@ -510,8 +505,7 @@ struct EditorLink::Impl {
                 send(client, problem(id, refusal.code, refusal.message));
                 return;
             }
-            work();
-        }, Qt::QueuedConnection);
+            work(); }, Qt::QueuedConnection);
     }
 };
 
@@ -532,8 +526,7 @@ void EditorLink::close() {
             socket->abort();
         }
         delete impl->server;
-        impl->server = nullptr;
-    }, Qt::BlockingQueuedConnection);
+        impl->server = nullptr; }, Qt::BlockingQueuedConnection);
     m_impl->thread.quit();
     m_impl->thread.wait();
     delete m_impl->worker;
@@ -584,8 +577,7 @@ bool EditorLink::listen(const QString& name, QString* error) {
             impl->address = impl->server->fullServerName();
         } else {
             failure = impl->server->errorString();
-        }
-    }, Qt::BlockingQueuedConnection);
+        } }, Qt::BlockingQueuedConnection);
     if (failure.isEmpty()) return true;
     if (error) *error = failure;
     return false;

@@ -254,7 +254,6 @@ private:
     }
 };
 
-
 // A server by its address (docs/WEBDAV_RESOLVER.md §2.1): webdav://192.168.1.5:5000/a.usd is
 // http://192.168.1.5:5000/a.usd, webdavs:// the same over https.
 struct DirectUrl {

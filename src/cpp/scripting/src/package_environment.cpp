@@ -43,9 +43,9 @@ constexpr int kUnsatisfiable = 1;
 // Long enough for any download. A lock left by a crash is found by its dead process.
 constexpr int kStaleLockMs = 24 * 60 * 60 * 1000;
 
-using usdcc::core::toQString;
-using usdcc::core::toPath;
 using usdcc::core::qs;
+using usdcc::core::toPath;
+using usdcc::core::toQString;
 
 QString pointerFile(const std::string& tag) { return QStringLiteral("current-%1.txt").arg(qs(tag)); }
 

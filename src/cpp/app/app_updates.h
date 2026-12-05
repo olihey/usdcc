@@ -82,7 +82,11 @@ private:
     void stopDownloading();
     // Whether to go on with the update though its packs aren't all there. With `retry`,
     // trying again is offered too.
-    enum class PackChoice { UpdateAnyway, Retry, Later };
+    enum class PackChoice {
+        UpdateAnyway,
+        Retry,
+        Later
+    };
     PackChoice askAboutPacks(const QString& text, bool retry);
     void restartNow();
     void showReady();

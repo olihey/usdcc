@@ -68,7 +68,11 @@ public:
         // true to save the session anyway.
         std::function<bool(const QString& message)> saveDespite;
         // The plugins differ (§4.3).
-        enum class PluginAnswer { RestartAndLoad, LoadWithout, Cancel };
+        enum class PluginAnswer {
+            RestartAndLoad,
+            LoadWithout,
+            Cancel
+        };
         std::function<PluginAnswer(const QString& message)> plugins;
         // Untitled scripts that loading replaces: true to go on.
         std::function<bool(const QString& message)> replaceScripts;
@@ -105,7 +109,12 @@ public:
     // What saving now would warn about; empty when nothing.
     QString saveWarning() const;
 
-    enum class LoadResult { Loaded, Cancelled, Restarting, Failed };
+    enum class LoadResult {
+        Loaded,
+        Cancelled,
+        Restarting,
+        Failed
+    };
     struct LoadOptions {
         bool atStart = false;      // the window's size and position too; no questions
         bool interactive = true;   // ask (unsaved edits, plugins, missing files)

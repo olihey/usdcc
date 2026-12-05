@@ -145,9 +145,11 @@ void ShaderNodesDialog::showDetails() {
     text << node->GetIdentifier().GetString() << "\n";
     text << "Shading system: " << node->GetShadingSystem().GetString() << "\n";
     text << "Context in Sdr: " << node->GetContext().GetString() << "\n";
-    if (const std::string help = node->GetHelp(); !help.empty()) text << "\n" << help << "\n";
+    if (const std::string help = node->GetHelp(); !help.empty()) text << "\n"
+                                                                      << help << "\n";
     const auto list = [&text, &node](const char* title, const SdrTokenVec& names, bool inputs) {
-        text << "\n" << title << " (" << names.size() << ")\n";
+        text << "\n"
+             << title << " (" << names.size() << ")\n";
         for (const TfToken& name : names) {
             const SdrShaderPropertyConstPtr property = inputs ? node->GetShaderInput(name) : node->GetShaderOutput(name);
             if (!property) continue;

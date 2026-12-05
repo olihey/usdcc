@@ -42,7 +42,11 @@ void setConfigOffline(bool offline);
 
 // ---- HTTP hosts ------------------------------------------------------------------------
 
-enum class HostAnswer { Always, ThisTime, No };
+enum class HostAnswer {
+    Always,
+    ThisTime,
+    No
+};
 // Asked once per host that isn't allowed already; usdcc's shows a question. Always is
 // for the host to write into the configuration: here it counts like ThisTime.
 using HostCallback = std::function<HostAnswer(const std::string& host)>;

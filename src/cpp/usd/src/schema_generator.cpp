@@ -244,8 +244,7 @@ SchemaGenerateResult generateSchemaLibrary(const std::string& usdFolder, const s
     QProcessEnvironment generateEnvironment = environment;
     generateEnvironment.insert(QStringLiteral("USD_DISABLE_PRIM_DEFINITIONS_FOR_USDGENSCHEMA"), QStringLiteral("1"));
     const ProcessResult generated =
-        run(python, {QStringLiteral("-m"), QStringLiteral("pxr.Usd.usdGenSchema"), QStringLiteral("-q"),
-                     QDir::toNativeSeparators(qs(source)), QDir::toNativeSeparators(workPath)},
+        run(python, {QStringLiteral("-m"), QStringLiteral("pxr.Usd.usdGenSchema"), QStringLiteral("-q"), QDir::toNativeSeparators(qs(source)), QDir::toNativeSeparators(workPath)},
             workPath, generateEnvironment, timeoutMs);
     result.output = withoutBoilerplate(generated.output).toStdString();
     if (!generated.started) return fail("Python didn't start: " + generated.output.toStdString());
@@ -265,8 +264,7 @@ SchemaGenerateResult generateSchemaLibrary(const std::string& usdFolder, const s
     if (!fillPlugInfoPlaceholders(newPlugInfo.toStdString(), &error)) return fail(error);
 
     // 4. Try it where a failure can't hurt: a process of its own.
-    const ProcessResult tried = run(python, {QStringLiteral("-m"), QStringLiteral("usdcc._schema_check"),
-                                             QDir::toNativeSeparators(workPath)},
+    const ProcessResult tried = run(python, {QStringLiteral("-m"), QStringLiteral("usdcc._schema_check"), QDir::toNativeSeparators(workPath)},
                                     workPath, environment, timeoutMs);
     if (!tried.finished || tried.exitCode != 0) {
         return fail("Trying it failed: " + withoutBoilerplate(tried.output).toStdString());

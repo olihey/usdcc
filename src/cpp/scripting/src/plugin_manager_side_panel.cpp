@@ -343,8 +343,9 @@ PluginManagerSidePanel::PluginManagerSidePanel(PluginManager& plugins, QWidget* 
     QFont packTitleFont = packTitle->font();
     packTitleFont.setBold(true);
     packTitle->setFont(packTitleFont);
-    packTitle->setToolTip(tr("Plugins too large to come with usdcc, such as renderers. A pack is downloaded for this version of "
-                             "usdcc, and fetched again when usdcc updates."));
+    packTitle->setToolTip(tr(
+        "Plugins too large to come with usdcc, such as renderers. A pack is downloaded for this version of "
+        "usdcc, and fetched again when usdcc updates."));
     packHeader->addWidget(packTitle);
     packHeader->addStretch(1);
     auto* packRefresh =

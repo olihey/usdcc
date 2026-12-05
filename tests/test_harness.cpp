@@ -149,7 +149,10 @@ void reportCrash(int signal, siginfo_t*, void* context) {
     writeText("\n*** Crash in test [");
     writeText(g_current);
     writeText("]: ");
-    writeText(signal == SIGSEGV ? "SIGSEGV" : signal == SIGBUS ? "SIGBUS" : signal == SIGILL ? "SIGILL" : signal == SIGFPE ? "SIGFPE" : "SIGABRT");
+    writeText(signal == SIGSEGV ? "SIGSEGV" : signal == SIGBUS ? "SIGBUS"
+                                          : signal == SIGILL   ? "SIGILL"
+                                          : signal == SIGFPE   ? "SIGFPE"
+                                                               : "SIGABRT");
     writeText("\n");
     if (void* at = crashAddress(context)) {
         writeText("at:\n");

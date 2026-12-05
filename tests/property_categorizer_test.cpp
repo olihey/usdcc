@@ -138,8 +138,7 @@ USDCC_TEST(property_categorizer) {
     if (lightLink) {
         CHECK(lightLink->label == "Collection (lightLink)", "collection section label");
         const UsdProperty includeRoot = sun.empty() ? UsdProperty()
-                                                    : stage->GetPrimAtPath(SdfPath("/Sun")).GetProperty(
-                                                          TfToken("collection:lightLink:includeRoot"));
+                                                    : stage->GetPrimAtPath(SdfPath("/Sun")).GetProperty(TfToken("collection:lightLink:includeRoot"));
         CHECK(propertyLabelInCategory(includeRoot, *lightLink) == "Include Root", "label within collection: '%s'",
               propertyLabelInCategory(includeRoot, *lightLink).c_str());
     }

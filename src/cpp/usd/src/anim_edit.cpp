@@ -496,7 +496,7 @@ std::vector<UsdGeomXformOp> splitXformOp(const UsdGeomXformOp& op, std::string* 
     }
     const SdfValueTypeName scalar = op.GetPrecision() == UsdGeomXformOp::PrecisionFloat  ? SdfValueTypeNames->Float
                                     : op.GetPrecision() == UsdGeomXformOp::PrecisionHalf ? SdfValueTypeNames->Half
-                                                                                        : SdfValueTypeNames->Double;
+                                                                                         : SdfValueTypeNames->Double;
     // Everything read first.
     const UsdAttribute source = op.GetAttr();
     VtValue fallback;

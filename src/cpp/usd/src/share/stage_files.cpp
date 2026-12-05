@@ -39,10 +39,10 @@ using usdcc::core::qs;
 
 QString kindName(StageFile::Kind kind) {
     switch (kind) {
-    case StageFile::Kind::Layer: return QStringLiteral("layer");
-    case StageFile::Kind::Asset: return QStringLiteral("asset");
-    case StageFile::Kind::Url: return QStringLiteral("url");
-    case StageFile::Kind::Missing: return QStringLiteral("missing");
+        case StageFile::Kind::Layer: return QStringLiteral("layer");
+        case StageFile::Kind::Asset: return QStringLiteral("asset");
+        case StageFile::Kind::Url: return QStringLiteral("url");
+        case StageFile::Kind::Missing: return QStringLiteral("missing");
     }
     return {};
 }

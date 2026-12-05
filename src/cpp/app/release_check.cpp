@@ -137,8 +137,7 @@ InstallLocation installLocation(const QString& executable, const QString& appIma
 #else
     // $APPIMAGE reaches the programs usdcc starts too, so this program has to be in one.
     const qsizetype at = executable.indexOf(QLatin1String("/usr/bin/"));
-    if (at >= 0 && !appImage.isEmpty() && QFileInfo::exists(appImage)
-        && QFileInfo::exists(executable.left(at) + QLatin1String("/usr/bin/UpdateNix"))) {
+    if (at >= 0 && !appImage.isEmpty() && QFileInfo::exists(appImage) && QFileInfo::exists(executable.left(at) + QLatin1String("/usr/bin/UpdateNix"))) {
         return {Kind::AppImage};
     }
 #endif

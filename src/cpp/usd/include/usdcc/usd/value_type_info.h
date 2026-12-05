@@ -35,7 +35,12 @@ enum class ScalarKind {
     Unknown,
 };
 
-enum class ValueShape { Scalar, Vector, Quaternion, Matrix };
+enum class ValueShape {
+    Scalar,
+    Vector,
+    Quaternion,
+    Matrix
+};
 
 // How the Debug > USD Data Types gallery (and docs) group the types.
 enum class TypeGroup {

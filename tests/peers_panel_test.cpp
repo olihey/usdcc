@@ -674,7 +674,8 @@ USDCC_TEST(peers_shared_images_ask_first) {
                 }
             }
             return !preview.isEmpty();
-        }, 10000);
+        },
+                              10000);
         CHECK(!preview.isEmpty(), "Ben's chat has %s", qPrintable(caption));
         return preview;
     };
@@ -702,9 +703,9 @@ USDCC_TEST(peers_shared_images_ask_first) {
     Q_EMIT benChat->anchorClicked(QUrl("accept:" + first));
     CHECK(QTest::qWaitFor([&] {
               return ben->imageFile(first).state == State::Done && ben->imageFile(originalOf(first)).state == State::Done;
-          }, 10000),
-          "accepted: the preview and the original came (%d, %d)", int(ben->imageFile(first).state),
-          int(ben->imageFile(originalOf(first)).state));
+          },
+                          10000),
+          "accepted: the preview and the original came (%d, %d)", int(ben->imageFile(first).state), int(ben->imageFile(originalOf(first)).state));
     CHECK(QImage(ben->imageFile(originalOf(first)).path).size() == QSize(64, 32), "the original as it was sent");
     CHECK(QTest::qWaitFor([&] { return benChat->toHtml().contains("open:" + originalOf(first)); }), "with Open");
 

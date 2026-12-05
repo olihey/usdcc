@@ -329,10 +329,7 @@ void checkSkinning(const UsdPrim& prim, UsdTimeCode time, const PrimvarSet& prim
                 return index < 0 || std::size_t(index) >= *joints;
             });
             if (outside > 0) {
-                problems.push_back({Severity::Error, "JointRange",
-                                    std::to_string(outside) + " of " + counted(indices.size(), "joint indices") +
-                                        (outside == 1 ? " is" : " are") + " outside the " + counted(*joints, "joints"),
-                                    {"skel:jointIndices"}});
+                problems.push_back({Severity::Error, "JointRange", std::to_string(outside) + " of " + counted(indices.size(), "joint indices") + (outside == 1 ? " is" : " are") + " outside the " + counted(*joints, "joints"), {"skel:jointIndices"}});
             }
         }
     }
@@ -348,10 +345,7 @@ void checkSkinning(const UsdPrim& prim, UsdTimeCode time, const PrimvarSet& prim
             if (!(std::abs(sum - 1.0f) <= kWeightTolerance)) ++off;
         }
         if (off > 0) {
-            problems.push_back({Severity::Warning, "WeightSum",
-                                "The weights of " + std::to_string(off) + " of " + counted(weights.size() / size, "elements") +
-                                    (off == 1 ? " doesn't" : " don't") + " add up to 1",
-                                {"skel:jointWeights"}});
+            problems.push_back({Severity::Warning, "WeightSum", "The weights of " + std::to_string(off) + " of " + counted(weights.size() / size, "elements") + (off == 1 ? " doesn't" : " don't") + " add up to 1", {"skel:jointWeights"}});
         }
     }
 }

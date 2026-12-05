@@ -384,35 +384,35 @@ EndpointTest testEndpoint(const Endpoint& endpoint, Cancel& cancel) {
     const std::string id = endpoint.id.empty() ? std::string("The server") : endpoint.id;
     const std::string said = test.message.empty() ? std::string() : " (" + test.message + ")";
     switch (test.status) {
-    case Status::Ok:
-    case Status::NotModified:
-        test.summary = id + ": answered in " + std::to_string(std::llround(test.milliseconds)) +
-                       " ms" +
-                       (transport->canList() ? ", " + std::to_string(test.entries) +
-                                                   (test.entries == 1 ? " entry" : " entries")
-                                             : std::string());
-        break;
-    case Status::NotAllowed:
-        test.summary = endpoint.credential.empty()
-                           ? id + ": not allowed without a login, and it names no credential" + said
-                           : id + ": not allowed with the login saved as '" + endpoint.credential + "'" + said;
-        break;
-    case Status::Missing:
-        test.summary = id + ": answered, but has no such folder: " + test.url + said;
-        break;
-    case Status::Unreachable:
-        test.summary = id + ": unreachable at " + endpoint.url +
-                       (urls.size() > 2   ? " and at its " + std::to_string(urls.size() - 1) + " mirrors"
-                        : urls.size() > 1 ? " and at its mirror"
-                                          : std::string()) +
-                       said;
-        break;
-    case Status::Cancelled:
-        test.summary = id + ": cancelled";
-        break;
-    default:
-        test.summary = id + ": " + statusName(test.status) + said;
-        break;
+        case Status::Ok:
+        case Status::NotModified:
+            test.summary = id + ": answered in " + std::to_string(std::llround(test.milliseconds)) +
+                           " ms" +
+                           (transport->canList() ? ", " + std::to_string(test.entries) +
+                                                       (test.entries == 1 ? " entry" : " entries")
+                                                 : std::string());
+            break;
+        case Status::NotAllowed:
+            test.summary = endpoint.credential.empty()
+                               ? id + ": not allowed without a login, and it names no credential" + said
+                               : id + ": not allowed with the login saved as '" + endpoint.credential + "'" + said;
+            break;
+        case Status::Missing:
+            test.summary = id + ": answered, but has no such folder: " + test.url + said;
+            break;
+        case Status::Unreachable:
+            test.summary = id + ": unreachable at " + endpoint.url +
+                           (urls.size() > 2   ? " and at its " + std::to_string(urls.size() - 1) + " mirrors"
+                            : urls.size() > 1 ? " and at its mirror"
+                                              : std::string()) +
+                           said;
+            break;
+        case Status::Cancelled:
+            test.summary = id + ": cancelled";
+            break;
+        default:
+            test.summary = id + ": " + statusName(test.status) + said;
+            break;
     }
     return test;
 }

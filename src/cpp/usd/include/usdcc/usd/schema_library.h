@@ -78,7 +78,10 @@ std::string usdaValueText(const PXR_NS::VtValue& value);
 // What's wrong with a library before generating it (docs/SCHEMAS.md §5.4). An
 // error stops Generate; a warning is said and can be ignored.
 struct SchemaIssue {
-    enum class Severity { Error, Warning };
+    enum class Severity {
+        Error,
+        Warning
+    };
     Severity severity = Severity::Error;
     std::string schema;    // the class it's about, or empty for the library
     std::string property;  // the property, or empty

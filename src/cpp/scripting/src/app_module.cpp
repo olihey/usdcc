@@ -435,8 +435,10 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
                 if (!emission.empty() && !mi::parseEmission(emission, &options.emission)) {
                     throw py::value_error("emission is 'file' or 'physical', not '" + emission + "'");
                 }
-                if (existing == "replace") options.existing = mi::Existing::Replace;
-                else if (existing == "fail") options.existing = mi::Existing::Fail;
+                if (existing == "replace")
+                    options.existing = mi::Existing::Replace;
+                else if (existing == "fail")
+                    options.existing = mi::Existing::Fail;
                 else if (existing != "keep_both") {
                     throw py::value_error("existing is 'keep_both', 'replace' or 'fail', not '" + existing + "'");
                 }

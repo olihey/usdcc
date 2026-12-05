@@ -55,7 +55,11 @@ public:
         // Default: Open Stage's way (its viewport in front and current, the other panels
         // as they are). Everywhere: as Stages > Make Current, every panel on screen
         // shows it. No: its viewport goes behind, and the current stage stays.
-        enum class MakeCurrent { Default, Everywhere, No };
+        enum class MakeCurrent {
+            Default,
+            Everywhere,
+            No
+        };
         MakeCurrent makeCurrent = MakeCurrent::Default;
         // A workspace to switch to once it's open; empty to keep the layout.
         QString workspace;

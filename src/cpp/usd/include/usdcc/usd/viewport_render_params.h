@@ -49,7 +49,7 @@ USDCC_USD_UI_API void applyColorView(PXR_NS::UsdImagingGLRenderParams& params, c
 // instead of leaving them transparent for the composite (Embree): the background taken
 // back through `params`' view transform, so that the transform shows it as itself.
 USDCC_USD_UI_API PXR_NS::GfVec4f opaqueClearColor(const QColor& background,
-                                                 const PXR_NS::UsdImagingGLRenderParams& params);
+                                                  const PXR_NS::UsdImagingGLRenderParams& params);
 
 // The purposes the viewport draws, for a UsdGeomBBoxCache: default, and each of guide,
 // proxy and render that shows.

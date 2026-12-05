@@ -61,48 +61,62 @@ USDCC_TEST(blender_mesh_native_plugin_real_menu_undo) {
     app.stages.setCurrentStage(stage);
     auto mesh = UsdGeomMesh::Define(stage->usdStage(), SdfPath("/Mesh"));
     mesh.CreateSubdivisionSchemeAttr().Set(UsdGeomTokens->none);
-    mesh.CreatePointsAttr().Set(VtVec3fArray{{0,0,0},{1,0,0},{1,1,0},{0,1,0}});
-    mesh.CreateFaceVertexCountsAttr().Set(VtIntArray{4}); mesh.CreateFaceVertexIndicesAttr().Set(VtIntArray{0,1,2,3});
+    mesh.CreatePointsAttr().Set(VtVec3fArray{{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}});
+    mesh.CreateFaceVertexCountsAttr().Set(VtIntArray{4});
+    mesh.CreateFaceVertexIndicesAttr().Set(VtIntArray{0, 1, 2, 3});
     stage->setSelectedPaths({mesh.GetPath()});
-    std::string before; stage->usdStage()->GetRootLayer()->ExportToString(&before);
+    std::string before;
+    stage->usdStage()->GetRootLayer()->ExportToString(&before);
     QTemporaryDir temporary;
     const auto root = std::filesystem::path(temporary.path().toStdString()) / "plugins";
     std::filesystem::create_directories(root);
     std::filesystem::copy(std::filesystem::path(USDCC_BLENDER_MESH_PLUGIN), root / "blender_mesh_tools", std::filesystem::copy_options::recursive);
-    usdcc::scripting::PluginManager::Options options; options.folders = {root};
-    usdcc::scripting::PluginManager plugins(options); plugins.scan();
-    usdcc::ui::MainWindow window; usdcc::ui::ViewPanelRegistry registry;
-    const usdcc::scripting::AppContextScope context({&app.stages,&app.undo,&app.tools,&window,&registry,&plugins});
+    usdcc::scripting::PluginManager::Options options;
+    options.folders = {root};
+    usdcc::scripting::PluginManager plugins(options);
+    plugins.scan();
+    usdcc::ui::MainWindow window;
+    usdcc::ui::ViewPanelRegistry registry;
+    const usdcc::scripting::AppContextScope context({&app.stages, &app.undo, &app.tools, &window, &registry, &plugins});
     plugins.activate(app.python);
     QAction* action = nullptr;
-    for (auto* menuAction : window.mainMenuBar()->actions()) if (menuAction->text().remove('&') == "Mesh" && menuAction->menu()) {
-        for (auto* candidate : menuAction->menu()->actions()) if (candidate->text().startsWith("Triangulate")) action = candidate;
-    }
+    for (auto* menuAction : window.mainMenuBar()->actions())
+        if (menuAction->text().remove('&') == "Mesh" && menuAction->menu()) {
+            for (auto* candidate : menuAction->menu()->actions())
+                if (candidate->text().startsWith("Triangulate")) action = candidate;
+        }
     CHECK(action, "actual Mesh/Triangulate menu action is registered");
     bool optionsShown = false;
     QTimer::singleShot(0, [&] {
         auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-        if (dialog && dialog->objectName() == "BlenderMeshOptions") { optionsShown = true; dialog->accept(); }
+        if (dialog && dialog->objectName() == "BlenderMeshOptions") {
+            optionsShown = true;
+            dialog->accept();
+        }
     });
     if (action) action->trigger();
     auto* jobs = window.property("BlenderMeshJobs").value<QObject*>();
     CHECK(optionsShown && jobs, "menu uses the real options dialog and job controller");
-    QElapsedTimer timeout; timeout.start();
+    QElapsedTimer timeout;
+    timeout.start();
     while (jobs && jobs->property("busy").toBool() && timeout.elapsed() < 20000) QTest::qWait(1);
     CHECK(jobs && !jobs->property("busy").toBool() && app.undo.stack(stage)->count() == 1,
           "actual menu dispatch commits one asynchronous undo step");
-    VtIntArray counts; mesh.GetFaceVertexCountsAttr().Get(&counts);
-    CHECK(counts == VtIntArray({3,3}), "live stage now contains triangles");
+    VtIntArray counts;
+    mesh.GetFaceVertexCountsAttr().Get(&counts);
+    CHECK(counts == VtIntArray({3, 3}), "live stage now contains triangles");
     const auto after = [&] { std::string s; stage->usdStage()->GetRootLayer()->ExportToString(&s); return s; }();
     app.undo.stack(stage)->undo();
-    std::string restored; stage->usdStage()->GetRootLayer()->ExportToString(&restored);
+    std::string restored;
+    stage->usdStage()->GetRootLayer()->ExportToString(&restored);
     CHECK(restored == before, "menu edit undo restores exact original layer");
-    app.undo.stack(stage)->redo(); stage->usdStage()->GetRootLayer()->ExportToString(&restored);
+    app.undo.stack(stage)->redo();
+    stage->usdStage()->GetRootLayer()->ExportToString(&restored);
     CHECK(restored == after, "menu edit redo restores stored output");
     plugins.deactivate(app.python);
     app.stages.closeStage(stage);
 }
-}
+}  // namespace
 
 USDCC_TEST(blender_mesh_native_plugin_lifecycle) {
     auto& app = usdcc::test::pythonTestApp();

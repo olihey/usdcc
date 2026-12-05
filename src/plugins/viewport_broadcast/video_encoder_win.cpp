@@ -199,7 +199,11 @@ public:
 private:
     static constexpr int kInputWaitMs = 1000;
     static constexpr int kOutputWaitMs = 100;
-    enum class Until { Nothing, Input, Output };
+    enum class Until {
+        Nothing,
+        Input,
+        Output
+    };
 
     // Types and settings on a transform just made: false (and why) when it won't take them.
     bool open(QSize size, QString* why) {

@@ -189,13 +189,30 @@ constexpr GenSchemaKey kGenSchemaKeys[] = {
 
 // ---- The text before the cursor -----------------------------------------------------------
 
-enum class Tok { Ident, String, Asset, Path, Number, Punct };
+enum class Tok {
+    Ident,
+    String,
+    Asset,
+    Path,
+    Number,
+    Punct
+};
 struct Lexeme {
     Tok kind;
     QString text;
 };
 
-enum class Frame { Layer, LayerMeta, PrimMeta, PropertyMeta, PrimBody, VariantSetBody, Dictionary, List, Other };
+enum class Frame {
+    Layer,
+    LayerMeta,
+    PrimMeta,
+    PropertyMeta,
+    PrimBody,
+    VariantSetBody,
+    Dictionary,
+    List,
+    Other
+};
 
 struct Scope {
     Frame kind = Frame::Layer;
@@ -208,7 +225,14 @@ struct Scope {
 };
 
 // Where the cursor ends up: in code, or inside something not closed yet.
-enum class End { Code, String, Path, Asset, Comment, LongString };
+enum class End {
+    Code,
+    String,
+    Path,
+    Asset,
+    Comment,
+    LongString
+};
 
 bool isSpecifier(const QString& word) {
     return word == QLatin1String("def") || word == QLatin1String("over") || word == QLatin1String("class");
@@ -492,10 +516,10 @@ void addWords(std::vector<CompletionItem>* items, std::initializer_list<const ch
 }
 
 bool isQualifier(const QString& word) {
-    static const std::set<QString> qualifiers = {QStringLiteral("custom"),  QStringLiteral("uniform"),
+    static const std::set<QString> qualifiers = {QStringLiteral("custom"), QStringLiteral("uniform"),
                                                  QStringLiteral("varying"), QStringLiteral("prepend"),
-                                                 QStringLiteral("append"),  QStringLiteral("delete"),
-                                                 QStringLiteral("add"),     QStringLiteral("reorder")};
+                                                 QStringLiteral("append"), QStringLiteral("delete"),
+                                                 QStringLiteral("add"), QStringLiteral("reorder")};
     return qualifiers.count(word) > 0;
 }
 
@@ -557,7 +581,8 @@ CompletionResult completions(const CompletionSource& source, int line, int colum
             const QDir dir(QDir(source.assetDirectory).filePath(folder.isEmpty() ? QStringLiteral(".") : folder));
             for (const QFileInfo& entry : dir.entryInfoList(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot, QDir::DirsFirst | QDir::Name)) {
                 result.items.push_back({folder + entry.fileName() + (entry.isDir() ? QStringLiteral("/") : QString()),
-                                        entry.isDir() ? QStringLiteral("folder") : QStringLiteral("file"), {}});
+                                        entry.isDir() ? QStringLiteral("folder") : QStringLiteral("file"),
+                                        {}});
             }
             return result;
         }
@@ -610,8 +635,10 @@ CompletionResult completions(const CompletionSource& source, int line, int colum
 
     switch (top.kind) {
         case Frame::Layer:
-            if (statement.empty()) addWords(&items, {"def", "over", "class"}, QStringLiteral("keyword"));
-            else if (statement.size() == 1 && isHeader(statement)) addAll(&items, known.primTypes);
+            if (statement.empty())
+                addWords(&items, {"def", "over", "class"}, QStringLiteral("keyword"));
+            else if (statement.size() == 1 && isHeader(statement))
+                addAll(&items, known.primTypes);
             break;
         case Frame::PrimBody: {
             if (statement.empty()) {
@@ -639,8 +666,7 @@ CompletionResult completions(const CompletionSource& source, int line, int colum
                 if (!prim) break;
                 for (const PropertyInfo& property : propertiesOf(prim->primType, prim->apis)) {
                     if (property.typeName != rest[0].text) continue;
-                    items.push_back({property.name, rest[0].text == QLatin1String("rel") ? QStringLiteral("relationship")
-                                                                                          : QStringLiteral("attribute"),
+                    items.push_back({property.name, rest[0].text == QLatin1String("rel") ? QStringLiteral("relationship") : QStringLiteral("attribute"),
                                      property.detail});
                 }
             }

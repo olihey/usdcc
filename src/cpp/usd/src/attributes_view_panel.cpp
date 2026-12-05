@@ -110,8 +110,8 @@ private:
 };
 
 AttributesViewPanel::AttributesViewPanel(StageManager* stageManager, StageRefPtr stage,
-                                          std::shared_ptr<UndoManager> undoManager, const QString& title,
-                                          QWidget* parent)
+                                         std::shared_ptr<UndoManager> undoManager, const QString& title,
+                                         QWidget* parent)
     : usdcc::ui::ViewPanel(stageManager, std::move(stage), title, parent), m_undoManager(std::move(undoManager)) {
     auto* container = new QWidget(this);
     auto* layout = new QVBoxLayout(container);

@@ -435,7 +435,7 @@ void LayerEditorViewPanel::addItems(const LayerEntry& entry, QTreeWidgetItem* pa
     auto* item = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(m_tree);
     item->setData(Name, kIdentifierRole, qs(entry.identifier));
 
-    QString name = entry.session            ? tr("Session Layer")
+    QString name = entry.session           ? tr("Session Layer")
                    : entry.simulationCache ? tr("Simulation cache")
                                            : qs(entry.displayName);
     if (entry.dirty && !entry.simulationCache) name += QStringLiteral(" *");
@@ -454,8 +454,9 @@ void LayerEditorViewPanel::addItems(const LayerEntry& entry, QTreeWidgetItem* pa
         tip << tr("Time offset %1, scale %2").arg(entry.offset.GetOffset()).arg(entry.offset.GetScale());
     }
     if (entry.simulationCache) {
-        tip << tr("The simulation's frames (Timeline > Simulate): mute it to see the stage as authored. "
-                  "It is never saved; Reset Simulation clears it.");
+        tip << tr(
+            "The simulation's frames (Timeline > Simulate): mute it to see the stage as authored. "
+            "It is never saved; Reset Simulation clears it.");
     } else if (entry.dirty) {
         tip << tr("Has unsaved changes");
     }
@@ -835,9 +836,9 @@ std::string LayerEditorViewPanel::saveLayerAs(const std::string& identifier, con
         // An in-memory layer: its name, in the folder files were last picked from.
         const QString recent = recentAssetFolders().value(0, QDir::homePath());
         const QString fileName = name + QStringLiteral(".usda");
-        options.start = !current.isEmpty()                         ? qs(displayAssetPath(current.toStdString()))
+        options.start = !current.isEmpty()                       ? qs(displayAssetPath(current.toStdString()))
                         : isLocalAssetPath(recent.toStdString()) ? QDir(recent).filePath(fileName)
-                                                                   : recent + fileName;  // a server's ends with '/'
+                                                                 : recent + fileName;  // a server's ends with '/'
         options.context = currentStage()->usdStage()->GetPathResolverContext();
         path = pickSaveAsset(this, options);
         if (path.isEmpty()) return {};
@@ -1035,9 +1036,7 @@ void LayerEditorViewPanel::rebuildProperties(const LayerEntry* entry, bool subla
     for (const TextField& field : {TextField{tr("Comment"), &PXR_NS::SdfLayer::GetComment},
                                    TextField{tr("Documentation"), &PXR_NS::SdfLayer::GetDocumentation}}) {
         const TextField f = field;
-        addField(f.label, createPropertyEditor(PXR_NS::SdfValueTypeNames->String),
-                 [f, text](const LayerEntry& e) { return text(((*e.layer).*f.get)()); },
-                 [f](const LayerEntry& e) { return !((*e.layer).*f.get)().empty(); });
+        addField(f.label, createPropertyEditor(PXR_NS::SdfValueTypeNames->String), [f, text](const LayerEntry& e) { return text(((*e.layer).*f.get)()); }, [f](const LayerEntry& e) { return !((*e.layer).*f.get)().empty(); });
     }
     m_propertiesLayout->addStretch(1);
 }

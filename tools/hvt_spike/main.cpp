@@ -517,8 +517,7 @@ bool openViewport(Viewport& v, const QString& title, int x, QOpenGLContext* shar
 // Draws a frame into the viewport's framebuffer and shows it in its window; the frame.
 QImage drawViewport(Viewport& v) {
     v.context->makeCurrent(v.window.get());
-    renderInto(*v.target, true, 5.0, [&] { v.pass.framePass->Render(); },
-               [&] { return enabledTasksConverged(*v.pass.framePass); });
+    renderInto(*v.target, true, 5.0, [&] { v.pass.framePass->Render(); }, [&] { return enabledTasksConverged(*v.pass.framePass); });
     v.windowCentre = showInWindow(*v.context, *v.window, *v.target);
     return v.target->color();
 }
@@ -700,8 +699,7 @@ void runShared(QOpenGLContext& shareWith, const QDir& out) {
             for (int i = 0; i < 2; ++i) {
                 context.makeCurrent(windows[i].get());
                 const auto start = std::chrono::steady_clock::now();
-                renderInto(*targets[i], true, 5.0, [&] { passes[i]->Render(); },
-                           [&] { return enabledTasksConverged(*passes[i]); });
+                renderInto(*targets[i], true, 5.0, [&] { passes[i]->Render(); }, [&] { return enabledTasksConverged(*passes[i]); });
                 if (round == 0) firstFrameMs[i] = i == 0 ? msSince(populateStart) : msSince(start);
                 windowCentres[i] = showInWindow(context, *windows[i], *targets[i]);
                 images[i] = targets[i]->color();
@@ -805,8 +803,7 @@ void runLarge(HdDriver& driver, Target& target, int n, const QDir& out) {
         gl->glFinish();
         hvtTiming.firstFrameMs = msSince(start);
         // Until Storm says it's done (it may need a frame more), not timed.
-        renderInto(target, true, 10.0, [&] { pass.framePass->Render(); },
-                   [&] { return enabledTasksConverged(*pass.framePass); });
+        renderInto(target, true, 10.0, [&] { pass.framePass->Render(); }, [&] { return enabledTasksConverged(*pass.framePass); });
         start = std::chrono::steady_clock::now();
         for (int f = 0; f < frames; ++f) {
             view(30.0 + f);
@@ -879,8 +876,7 @@ void runBasic(HdDriver& driver, Target& target, const QDir& out) {
     setView(*storm.framePass, frustum);
     presentTo(*storm.framePass, target);
     const auto stormStart = std::chrono::steady_clock::now();
-    const int stormFrames = renderInto(target, true, 5.0, [&] { storm.framePass->Render(); },
-                                       [&] { return enabledTasksConverged(*storm.framePass); });
+    const int stormFrames = renderInto(target, true, 5.0, [&] { storm.framePass->Render(); }, [&] { return enabledTasksConverged(*storm.framePass); });
     std::printf("      Storm: %d frames, %.1f ms (the first frame includes Storm's start-up)\n", stormFrames,
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - stormStart).count());
     check(enabledTasksConverged(*storm.framePass) && stormFrames <= 3,
@@ -922,8 +918,7 @@ void runBasic(HdDriver& driver, Target& target, const QDir& out) {
             setView(*embree.framePass, frustum);
             presentTo(*embree.framePass, target);
             const auto start = std::chrono::steady_clock::now();
-            const int frames = renderInto(target, true, 30.0, [&] { embree.framePass->Render(); },
-                                          [&] { return embree.framePass->IsConverged(); });
+            const int frames = renderInto(target, true, 30.0, [&] { embree.framePass->Render(); }, [&] { return embree.framePass->IsConverged(); });
             std::printf("      Embree: %d frames, %.1f ms, converged: %s\n", frames,
                         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(),
                         embree.framePass->IsConverged() ? "yes" : "no");
@@ -942,14 +937,11 @@ void runBasic(HdDriver& driver, Target& target, const QDir& out) {
             wireParams.colorspace = HdxColorCorrectionTokens->disabled;
             embree.framePass->params().enablePresentation = false;
             presentTo(*wire.framePass, target);
-            renderInto(target, true, 30.0,
-                       [&] {
+            renderInto(target, true, 30.0, [&] {
                            embree.framePass->Render();
                            const hvt::RenderBufferBindings inputs =
                                embree.framePass->GetRenderBufferBindingsForNextPass({HdAovTokens->color, HdAovTokens->depth});
-                           wire.framePass->Render(wire.framePass->GetRenderTasks(inputs));
-                       },
-                       [&] { return embree.framePass->IsConverged() && wire.framePass->IsConverged(); });
+                           wire.framePass->Render(wire.framePass->GetRenderTasks(inputs)); }, [&] { return embree.framePass->IsConverged() && wire.framePass->IsConverged(); });
             const QImage layered = target.color();
             layered.save(out.filePath("4_storm_wire_over_embree.png"));
             checkFrame("Storm over Embree", target, frustum, GfVec3d(0.0, 0.0, 1.0));

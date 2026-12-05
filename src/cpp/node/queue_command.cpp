@@ -95,7 +95,7 @@ int runQueue(const QCommandLineParser& parser) {
                                     ? QDir(parser.value(QStringLiteral("state"))).absolutePath()
                                     : QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath(QStringLiteral("queue"));
     const QString outputRoot = parser.isSet(QStringLiteral("output-root")) ? QDir(parser.value(QStringLiteral("output-root"))).absolutePath()
-                                                                          : QString();
+                                                                           : QString();
     usdcc::render::RenderScheduler scheduler;
     if (parser.isSet(QStringLiteral("render"))) scheduler.addWorker(std::make_shared<usdcc::render::LocalWorker>());
     usdcc::render::RenderNetworkOptions networkOptions;
@@ -129,9 +129,7 @@ int runQueue(const QCommandLineParser& parser) {
     });
     QObject::connect(&scheduler, &usdcc::render::RenderScheduler::jobEnded, &server, [&server](const QString& id) {
         if (const usdcc::render::RenderJobPtr job = server.job(id)) {
-            printLine(QStringLiteral("%1 %2: %3 file(s)").arg(QString::fromStdString(job->title),
-                                                             QLatin1String(usdcc::render::jobStatusName(job->status)))
-                          .arg(job->files.size()));
+            printLine(QStringLiteral("%1 %2: %3 file(s)").arg(QString::fromStdString(job->title), QLatin1String(usdcc::render::jobStatusName(job->status))).arg(job->files.size()));
         }
     });
     QObject::connect(&peers, &usdcc::peers::Peers::roomAdded, &server, [&network, &server](Room* room) {
@@ -145,9 +143,7 @@ int runQueue(const QCommandLineParser& parser) {
 
     printLine(QStringLiteral("usdcc_node queue \"%1\", fingerprint %2 (%3)")
                   .arg(name, usdcc::peers::shortFingerprint(identity.fingerprint()), identity.fingerprint()));
-    printLine(QStringLiteral("state in %1; frames %2").arg(QDir::toNativeSeparators(stateFolder),
-                                                          outputRoot.isEmpty() ? QStringLiteral("kept for the artists to fetch")
-                                                                               : QStringLiteral("to ") + QDir::toNativeSeparators(outputRoot)));
+    printLine(QStringLiteral("state in %1; frames %2").arg(QDir::toNativeSeparators(stateFolder), outputRoot.isEmpty() ? QStringLiteral("kept for the artists to fetch") : QStringLiteral("to ") + QDir::toNativeSeparators(outputRoot)));
 
     // The room: hosted, or joined (again after a lost connection).
     bool stopping = false;
@@ -231,7 +227,7 @@ int runQueue(const QCommandLineParser& parser) {
             return kExitFailed;
         }
         printLine(QStringLiteral("web %1").arg(web->link(parser.isSet(QStringLiteral("local")) ? QStringLiteral("127.0.0.1") : QString())
-                                                    .toString()));
+                                                   .toString()));
     }
 
     // Ctrl+C: its state is saved as it goes; the rooms close, which tells the nodes and artists.

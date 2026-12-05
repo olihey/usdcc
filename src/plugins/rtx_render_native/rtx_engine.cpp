@@ -169,27 +169,29 @@ struct Runtime {
         const QByteArray filter = "omni.rtx=info";
         const auto channelFilter = string(filter);
         check(ovrtx_set_log_callback(
-            OVX_LOG_WARNING, &channelFilter,
-            [](const ovx_log_message_t* message, void* context) {
-                try {
-                    const auto value = text(message->message);
-                    const auto compilation = value.indexOf("compilation:");
-                    const bool progress = value.contains("Waiting for") && compilation >= 0;
-                    if (progress)
-                        static_cast<Runtime*>(context)->compilationProgress(value.mid(compilation + 12).trimmed());
-                    if (message->severity < OVX_LOG_WARNING && !progress) return;
-                    usdcc::core::LogRecord record;
-                    record.level = message->severity >= OVX_LOG_ERROR ? usdcc::core::LogLevel::Error
-                                   : message->severity >= OVX_LOG_WARNING ? usdcc::core::LogLevel::Warning
-                                                                         : usdcc::core::LogLevel::Info;
-                    record.source = "plugin:org.usdcc.rtx-render";
-                    record.category = "rtx.native.sdk";
-                    record.message = text(message->channel).toStdString() + ": " + value.toStdString();
-                    usdcc::core::LogHub::instance().post(std::move(record));
-                } catch (...) { /* callbacks cannot throw into the vendor runtime */
-                }
-            },
-            this).status, "set RTX log callback");
+                  OVX_LOG_WARNING, &channelFilter,
+                  [](const ovx_log_message_t* message, void* context) {
+                      try {
+                          const auto value = text(message->message);
+                          const auto compilation = value.indexOf("compilation:");
+                          const bool progress = value.contains("Waiting for") && compilation >= 0;
+                          if (progress)
+                              static_cast<Runtime*>(context)->compilationProgress(value.mid(compilation + 12).trimmed());
+                          if (message->severity < OVX_LOG_WARNING && !progress) return;
+                          usdcc::core::LogRecord record;
+                          record.level = message->severity >= OVX_LOG_ERROR     ? usdcc::core::LogLevel::Error
+                                         : message->severity >= OVX_LOG_WARNING ? usdcc::core::LogLevel::Warning
+                                                                                : usdcc::core::LogLevel::Info;
+                          record.source = "plugin:org.usdcc.rtx-render";
+                          record.category = "rtx.native.sdk";
+                          record.message = text(message->channel).toStdString() + ": " + value.toStdString();
+                          usdcc::core::LogHub::instance().post(std::move(record));
+                      } catch (...) { /* callbacks cannot throw into the vendor runtime */
+                      }
+                  },
+                  this)
+                  .status,
+              "set RTX log callback");
     }
     ~Runtime() {
         if (initialized) {
@@ -282,8 +284,14 @@ struct Session {
         if (paths == selected) return;
         std::vector<QByteArray> encoded;
         std::vector<uint8_t> groups;
-        for (auto& path : selected) { encoded.push_back(path.toUtf8()); groups.push_back(0); }
-        for (auto& path : paths) { encoded.push_back(path.toUtf8()); groups.push_back(1); }
+        for (auto& path : selected) {
+            encoded.push_back(path.toUtf8());
+            groups.push_back(0);
+        }
+        for (auto& path : paths) {
+            encoded.push_back(path.toUtf8());
+            groups.push_back(1);
+        }
         std::vector<ovx_string_t> strings;
         for (auto& path : encoded) strings.push_back(string(path));
         if (!strings.empty())
@@ -444,7 +452,8 @@ struct Session {
         std::shared_ptr<GpuFrame> image;
         while (accepts(state, request) && !(image = state->bridge->copy(*mapped.tensors[0].dl)))
             std::this_thread::sleep_for(2ms);
-        if (image) while (!image->copied()) std::this_thread::sleep_for(1ms);
+        if (image)
+            while (!image->copied()) std::this_thread::sleep_for(1ms);
         return image;
     }
     // The frame without the selection's highlight, at the same camera and sample budget:

@@ -60,11 +60,18 @@ struct Sandbox {
         const std::string info = module + "-" + version + ".dist-info/";
         const std::string code = "import zipfile\nwith zipfile.ZipFile(r'" + pythonPath(wheels / (module + "-" + version + "-py3-none-any.whl")) +
                                  "', 'w') as z:\n"
-                                 "    z.writestr('" + module + "/__init__.py', \"VERSION = '" + version + "'\\n\")\n"
-                                 "    z.writestr('" + info + "METADATA', 'Metadata-Version: 2.1\\nName: " + name + "\\nVersion: " + version +
-                                 (requires_.empty() ? "" : "\\nRequires-Dist: " + requires_) + "\\n')\n"
-                                 "    z.writestr('" + info + "WHEEL', 'Wheel-Version: 1.0\\nGenerator: test\\nRoot-Is-Purelib: true\\nTag: py3-none-any\\n')\n"
-                                 "    z.writestr('" + info + "RECORD', '" + module + "/__init__.py,,\\n" + info + "METADATA,,\\n" + info + "WHEEL,,\\n" + info + "RECORD,,\\n')\n";
+                                 "    z.writestr('" +
+                                 module + "/__init__.py', \"VERSION = '" + version +
+                                 "'\\n\")\n"
+                                 "    z.writestr('" +
+                                 info + "METADATA', 'Metadata-Version: 2.1\\nName: " + name + "\\nVersion: " + version +
+                                 (requires_.empty() ? "" : "\\nRequires-Dist: " + requires_) +
+                                 "\\n')\n"
+                                 "    z.writestr('" +
+                                 info +
+                                 "WHEEL', 'Wheel-Version: 1.0\\nGenerator: test\\nRoot-Is-Purelib: true\\nTag: py3-none-any\\n')\n"
+                                 "    z.writestr('" +
+                                 info + "RECORD', '" + module + "/__init__.py,,\\n" + info + "METADATA,,\\n" + info + "WHEEL,,\\n" + info + "RECORD,,\\n')\n";
         python().runString(code);
     }
     PackageInstaller::Options options(bool upgrade = false) const {

@@ -26,12 +26,16 @@ USDCC_TEST(rtx_native_navigation_camera) {
     camera.seed(source, GfRange3d(GfVec3d(-2), GfVec3d(2)));
     const auto seeded = camera.camera(2);
     double error = 0;
-    for (int r = 0; r < 4; ++r) for (int c = 0; c < 4; ++c)
-        error += std::abs(seeded.cameraToWorld[r][c] - source.cameraToWorld[r][c]);
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c)
+            error += std::abs(seeded.cameraToWorld[r][c] - source.cameraToWorld[r][c]);
     CHECK(error < 1e-8, "entering Free Camera preserves the authored camera's position, orientation, and roll");
     CHECK(seeded.prim.IsEmpty(), "the viewing camera is detached from the authored camera");
     auto other = camera;
-    camera.beginOrbit(); camera.orbit(QPointF(.1, .2)); camera.pan(QPointF(.02, -.03)); camera.zoom(1);
+    camera.beginOrbit();
+    camera.orbit(QPointF(.1, .2));
+    camera.pan(QPointF(.02, -.03));
+    camera.zoom(1);
     CHECK(camera.camera(2).cameraToWorld != seeded.cameraToWorld, "orbit, pan and zoom change the local camera");
     CHECK(other.camera(2).cameraToWorld == seeded.cameraToWorld, "a duplicated camera moves independently");
     camera.frame(GfRange3d(GfVec3d(-100), GfVec3d(100)));
@@ -41,8 +45,10 @@ USDCC_TEST(rtx_native_navigation_camera) {
     auto reset = camera.camera(1);
     CHECK(!reset.orthographic && std::abs(reset.cameraToWorld.ExtractTranslation().GetLength() - 10) < 1e-8,
           "Reset Camera uses the viewport's default orbit distance");
-    source.orthographic = true; source.orthoWidth = 8;
-    camera.seed(source, std::nullopt); camera.zoom(1);
+    source.orthographic = true;
+    source.orthoWidth = 8;
+    camera.seed(source, std::nullopt);
+    camera.zoom(1);
     CHECK(std::abs(camera.camera(2).orthoWidth - 7.2) < 1e-8, "orthographic zoom changes the viewing width");
 
     // A Z-up stage: the orbit is about Z, so an upright camera turns level.
@@ -59,14 +65,17 @@ USDCC_TEST(rtx_native_navigation_camera) {
     zUp.setZUp(true);
     zUp.seed(upright, GfRange3d(GfVec3d(-2), GfVec3d(2)));
     error = 0;
-    for (int r = 0; r < 4; ++r) for (int c = 0; c < 4; ++c)
-        error += std::abs(zUp.camera(2).cameraToWorld[r][c] - upright.cameraToWorld[r][c]);
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c)
+            error += std::abs(zUp.camera(2).cameraToWorld[r][c] - upright.cameraToWorld[r][c]);
     CHECK(error < 1e-8, "a Z-up viewport's camera is taken over as it is");
-    zUp.beginOrbit(); zUp.orbit(QPointF(.25, 0));
+    zUp.beginOrbit();
+    zUp.orbit(QPointF(.25, 0));
     const auto turned = zUp.camera(2).cameraToWorld;
     CHECK(std::abs(turned[3][2] - viewport.eye[2]) < 1e-8 && std::abs(turned[0][2]) < 1e-8 && turned[1][2] > 0,
           "and orbits about Z: the eye keeps its height, the horizon stays level");
-    zUp.reset(); zUp.setZUp(true);
+    zUp.reset();
+    zUp.setZUp(true);
     CHECK(zUp.camera(1).cameraToWorld[3][2] > 0 && zUp.camera(1).cameraToWorld[1][2] > 0, "Reset Camera is above the XY ground");
 }
 
@@ -102,11 +111,13 @@ USDCC_TEST(rtx_native_selection_geometry_and_generations) {
     UsdGeomCube::Define(stage, SdfPath("/Group/Cube"));
     UsdGeomSphere::Define(stage, SdfPath("/Group/Sphere"));
     UsdGeomCamera::Define(stage, SdfPath("/Group/Camera"));
-    std::string before; stage->GetRootLayer()->ExportToString(&before);
+    std::string before;
+    stage->GetRootLayer()->ExportToString(&before);
     const auto paths = selectionGeometry(wrapped, {SdfPath("/Group"), SdfPath("/Group/Cube"), SdfPath("/Missing")});
     CHECK(paths == QStringList({"/Group/Cube", "/Group/Sphere"}), "containers expand to unique renderable descendants");
     CHECK(selectionGeometry(wrapped, {}).isEmpty(), "deselection clears the outline paths");
-    std::string after; stage->GetRootLayer()->ExportToString(&after);
+    std::string after;
+    stage->GetRootLayer()->ExportToString(&after);
     CHECK(before == after && stages.selectedPaths(wrapped).empty(), "highlight expansion changes neither source nor selection");
     stage->RemovePrim(SdfPath("/Group/Sphere"));
     CHECK(selectionGeometry(wrapped, {SdfPath("/Group")}) == QStringList({"/Group/Cube"}), "deleted prims are skipped");
@@ -116,9 +127,10 @@ USDCC_TEST(rtx_native_selection_geometry_and_generations) {
     const auto request = schedule.desired;
     ++schedule.desired.selectionRevision;
     CHECK(schedule.accepts(request.generation, request.revision) &&
-          !schedule.acceptsFrame(request.generation, request.revision, request.selectionRevision),
+              !schedule.acceptsFrame(request.generation, request.revision, request.selectionRevision),
           "a selection update rejects stale highlights without invalidating scene loading");
     schedule.visible = false;
     CHECK(!schedule.acceptsFrame(schedule.desired.generation, schedule.desired.revision,
-                                schedule.desired.selectionRevision), "hidden views defer selection refreshes");
+                                 schedule.desired.selectionRevision),
+          "hidden views defer selection refreshes");
 }

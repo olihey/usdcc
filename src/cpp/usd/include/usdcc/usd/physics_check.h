@@ -15,7 +15,10 @@
 namespace usdcc::usd::physics {
 
 struct CheckFinding {
-    enum class Source { Validator, Simulation };
+    enum class Source {
+        Validator,
+        Simulation
+    };
     Source source = Source::Simulation;
     bool error = false;  // a validator's error, not a warning
     PXR_NS::SdfPath prim;

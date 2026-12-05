@@ -73,8 +73,7 @@ void Busy::finish() {
     // On the UI thread the overlay goes at once; from a worker, at its next tick.
     if (onUiThread() && m_state->overlay) {
         QMetaObject::invokeMethod(m_state->overlay, [overlay = m_state->overlay]() {
-            if (overlay) overlay->repaintSoon();
-        }, Qt::QueuedConnection);
+            if (overlay) overlay->repaintSoon(); }, Qt::QueuedConnection);
     }
 }
 

@@ -258,7 +258,7 @@ USDCC_TEST(xform_target) {
         const ToolContext ctx = ctxFor(s, "/X", cam, "xformOp:rotateY");
         const GfMatrix4d f = opFrameMatrix(x, 0);
         // Pressed at the top of where the X ring would be (well clear of the Y ring on screen).
-    CHECK(!dragRing(tool, ctx, cam, f, 0, 30.0, 0.0), "the X ring isn't there to grab");
+        CHECK(!dragRing(tool, ctx, cam, f, 0, 30.0, 0.0), "the X ring isn't there to grab");
         float v = 0;
         op.Get(&v);
         CHECK(v == 10.0f, "value unchanged by the miss");

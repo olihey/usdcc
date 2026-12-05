@@ -137,8 +137,7 @@ class CachingResolver::_WritableAsset final : public ArWritableAsset {
 public:
     _WritableAsset(const CachingResolver* resolver, Location location, Endpoint target, std::string condition,
                    std::filesystem::path file, std::shared_ptr<ArWritableAsset> local)
-        : m_resolver(resolver), m_location(std::move(location)), m_target(std::move(target)),
-          m_condition(std::move(condition)), m_file(std::move(file)), m_local(std::move(local)) {}
+        : m_resolver(resolver), m_location(std::move(location)), m_target(std::move(target)), m_condition(std::move(condition)), m_file(std::move(file)), m_local(std::move(local)) {}
 
     ~_WritableAsset() override {
         // As a file on disk is: one that isn't closed is when it goes.
@@ -179,11 +178,12 @@ private:
         });
         upload.finish(put.status);
         if (put.status == Status::Conflict) {
-            TF_RUNTIME_ERROR("%s wasn't saved: the file changed on the server '%s' since it was opened%s (%s). Reload it, "
-                             "and make the changes again.",
-                             m_location.display.c_str(), m_target.id.c_str(),
-                             m_condition.empty() ? " (a file is there now that this one wasn't opened from)" : "",
-                             put.message.c_str());
+            TF_RUNTIME_ERROR(
+                "%s wasn't saved: the file changed on the server '%s' since it was opened%s (%s). Reload it, "
+                "and make the changes again.",
+                m_location.display.c_str(), m_target.id.c_str(),
+                m_condition.empty() ? " (a file is there now that this one wasn't opened from)" : "",
+                put.message.c_str());
             return false;
         }
         if (!put.ok()) {
@@ -383,7 +383,7 @@ std::shared_ptr<ArAsset> CachingResolver::_OpenAsset(const ArResolvedPath& resol
 }
 
 std::shared_ptr<ArWritableAsset> CachingResolver::_OpenAssetForWrite(const ArResolvedPath& resolvedPath,
-                                                                    WriteMode writeMode) const {
+                                                                     WriteMode writeMode) const {
     const std::string& resolved = resolvedPath.GetPathString();
     Location location;
     std::string why;

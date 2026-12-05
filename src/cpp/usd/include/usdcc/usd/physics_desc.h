@@ -37,10 +37,23 @@ struct Pose {
     PXR_NS::GfQuatd rotation{1.0};
 };
 
-enum class ShapeKind { Sphere, Box, Capsule, Cylinder, Cone, Plane, ConvexHull, TriangleMesh };
+enum class ShapeKind {
+    Sphere,
+    Box,
+    Capsule,
+    Cylinder,
+    Cone,
+    Plane,
+    ConvexHull,
+    TriangleMesh
+};
 
 // Along which local axis a capsule, cylinder, cone or plane lies (a plane: its normal).
-enum class Axis { X, Y, Z };
+enum class Axis {
+    X,
+    Y,
+    Z
+};
 
 struct MaterialDesc {
     double staticFriction = 0.5;
@@ -90,10 +103,24 @@ struct BodyDesc {
 
 // Joints (docs/PHYSICS.md §5.3). Angles in radians, distances in metres, forces in N,
 // torques in N m: converted from the stage's units.
-enum class JointKind { Fixed, Revolute, Prismatic, Spherical, Distance, Generic };
+enum class JointKind {
+    Fixed,
+    Revolute,
+    Prismatic,
+    Spherical,
+    Distance,
+    Generic
+};
 
 // The six degrees of freedom of a generic joint, in its frame.
-enum class Dof { TransX, TransY, TransZ, RotX, RotY, RotZ };
+enum class Dof {
+    TransX,
+    TransY,
+    TransZ,
+    RotX,
+    RotY,
+    RotZ
+};
 
 struct JointLimitDesc {
     bool enabled = false;

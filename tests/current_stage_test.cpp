@@ -512,8 +512,8 @@ USDCC_TEST(stages_menu_save_stage) {
             for (QAction* action : popup->actions()) {
                 shownActions << action->objectName();
                 shownEntries << (action->isSeparator() ? QStringLiteral("|")
-                                 : action->menu()     ? QStringLiteral("menu:") + action->menu()->objectName()
-                                                      : action->text());
+                                 : action->menu()      ? QStringLiteral("menu:") + action->menu()->objectName()
+                                                       : action->text());
             }
             popup->close();
         }
@@ -613,7 +613,8 @@ USDCC_TEST(asset_environment_switches_by_reopening) {
         "environment": "prod",
         "endpoints": { "a": { "scheme": "webdav", "url": "https://a.invalid" } },
         "environments": { "prod": { "webdav": { "studio": ["a"] } }, "test": { "webdav": { "studio": ["a"] } } }
-    })").value);
+    })")
+                                        .value);
     StageManager stages;
     auto undo = std::make_shared<UndoManager>();
     const StageRefPtr stage = stages.openStage(dir.filePath(QStringLiteral("shot.usda")).toStdString());

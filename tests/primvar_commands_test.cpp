@@ -328,5 +328,4 @@ USDCC_TEST(primvar_values_editing) {
     VtStringArray texts;
     f.primvar("names").Get(&texts);
     CHECK((texts == VtStringArray{"x", "y, z", "w"}), "one each, a quoted comma kept");
-
 }

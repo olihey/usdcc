@@ -56,7 +56,14 @@ class USDCC_USD_UI_API SchemaExplorerViewPanel : public usdcc::ui::ViewPanel {
 
 public:
     // What the tree lists.
-    enum class Show { All, PrimTypes, AbstractTypes, APISchemas, Codeless, OnStage };
+    enum class Show {
+        All,
+        PrimTypes,
+        AbstractTypes,
+        APISchemas,
+        Codeless,
+        OnStage
+    };
 
     explicit SchemaExplorerViewPanel(StageManager* stageManager, StageRefPtr stage,
                                      std::shared_ptr<UndoManager> undoManager,

@@ -137,10 +137,10 @@ void NumberField::paintEvent(QPaintEvent*) {
     }
 
     const bool active = m_dragging || m_textEditing || hasFocus();
-    p.setPen(QPen(active                     ? style::accent()
-                  : m_readOnly               ? style::readOnlyBorder()
-                  : m_hovered                ? style::borderHover()
-                                             : style::border(),
+    p.setPen(QPen(active       ? style::accent()
+                  : m_readOnly ? style::readOnlyBorder()
+                  : m_hovered  ? style::borderHover()
+                               : style::border(),
                   1.0));
     p.drawPath(shape);
 

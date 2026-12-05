@@ -499,7 +499,8 @@ USDCC_TEST(asset_folders_remember_their_environment) {
     usdcc::usd::setAssetFolderFile(folder.filePath(QStringLiteral("profile/asset-folders.json")).toStdString());
     assets::setDefaultConfig(assets::Config::parse(R"({
         "endpoints": { "a": { "scheme": "edittest", "url": "https://a.example" } },
-        "environments": { "prod": { "edittest": { "s": ["a"] } }, "test": { "edittest": { "s": ["a"] } } } })").value);
+        "environments": { "prod": { "edittest": { "s": ["a"] } }, "test": { "edittest": { "s": ["a"] } } } })")
+                                 .value);
     usdcc::usd::rememberFolderEnvironment("C:/proj/shots", "test");
     CHECK(usdcc::usd::rememberedEnvironment("C:/proj/shots/s010/s010.usda") == "test", "a folder below it");
     CHECK(usdcc::usd::rememberedEnvironment("C:/proj/assets/a.usda").empty(), "not a folder beside it");

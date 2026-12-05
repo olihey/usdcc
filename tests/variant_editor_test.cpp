@@ -430,4 +430,3 @@ USDCC_TEST(variant_outliner_during_edit_mode) {
     CHECK(model.flags(table) & Qt::ItemIsSelectable, "though it can still be looked at");
     s.stage->exitVariantEdit();
 }
-

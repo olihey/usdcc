@@ -27,7 +27,14 @@ class USDCC_UI_API LogModel : public QAbstractTableModel {
     Q_OBJECT
 
 public:
-    enum Column { TimeColumn, LevelColumn, SourceColumn, CategoryColumn, MessageColumn, ColumnCount };
+    enum Column {
+        TimeColumn,
+        LevelColumn,
+        SourceColumn,
+        CategoryColumn,
+        MessageColumn,
+        ColumnCount
+    };
     enum Role {
         LevelRole = Qt::UserRole + 1,  // int(LogLevel)
         SourceRole,                    // QString

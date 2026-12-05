@@ -155,8 +155,10 @@ int main(int argc, char** argv) {
     scene->file = QString::fromLocal8Bit(argv[3]);
     scene->product = QString::fromLocal8Bit(argv[4]);
     scene->size = QSize(960, 540);
-    if (qEnvironmentVariable("USDCC_RTX_PROBE_MODE") == "Path Tracing") scene->mode = usdcc::rtx::Mode::PathTracing;
-    else if (qEnvironmentVariable("USDCC_RTX_PROBE_MODE") == "Minimal") scene->mode = usdcc::rtx::Mode::Minimal;
+    if (qEnvironmentVariable("USDCC_RTX_PROBE_MODE") == "Path Tracing")
+        scene->mode = usdcc::rtx::Mode::PathTracing;
+    else if (qEnvironmentVariable("USDCC_RTX_PROBE_MODE") == "Minimal")
+        scene->mode = usdcc::rtx::Mode::Minimal;
     engine->replace(scene, 1);
     const auto selection = qEnvironmentVariable("USDCC_RTX_PROBE_SELECTION").split(';', Qt::SkipEmptyParts);
     engine->setSelection(selection);
@@ -227,22 +229,31 @@ int main(int argc, char** argv) {
         if (saved) {
             if (highlightedReadback.valid()) {
                 if (highlightedReadback.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
-                try { highlightedReadback.get(); }
-                catch (const std::exception& error) { std::fprintf(stderr, "%s\n", error.what()); finish(1); return; }
+                try {
+                    highlightedReadback.get();
+                } catch (const std::exception& error) {
+                    std::fprintf(stderr, "%s\n", error.what());
+                    finish(1);
+                    return;
+                }
                 const QImage clean(QString::fromLocal8Bit(argv[5]));
                 const QImage highlighted(QString::fromLocal8Bit(argv[5]) + ".with-selection.png");
                 const auto orange = [](const QImage& image) {
                     int pixels = 0;
-                    for (int y = 0; y < image.height(); ++y) for (int x = 0; x < image.width(); ++x) {
-                        const auto c = image.pixelColor(x, y);
-                        if (c.red() > 240 && c.green() > 100 && c.green() < 190 && c.blue() < 40) ++pixels;
-                    }
+                    for (int y = 0; y < image.height(); ++y)
+                        for (int x = 0; x < image.width(); ++x) {
+                            const auto c = image.pixelColor(x, y);
+                            if (c.red() > 240 && c.green() > 100 && c.green() < 190 && c.blue() < 40) ++pixels;
+                        }
                     return pixels;
                 };
                 const int cleanCount = orange(clean), highlightedCount = orange(highlighted);
                 std::printf("Selection orange pixels: display %d; clean save %d\n", highlightedCount, cleanCount);
                 if (clean.isNull() || highlighted.isNull() || clean.size() != highlighted.size() ||
-                    highlightedCount <= cleanCount + 8) { finish(1); return; }
+                    highlightedCount <= cleanCount + 8) {
+                    finish(1);
+                    return;
+                }
             }
             finish(0);
             return;

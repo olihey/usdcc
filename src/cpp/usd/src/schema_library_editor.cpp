@@ -53,7 +53,17 @@ QString stampOf(const QString& path) {
     return info.exists() ? QStringLiteral("%1/%2").arg(info.lastModified().toMSecsSinceEpoch()).arg(info.size()) : QString();
 }
 
-enum PropertyColumn { Name, Type, Uniform, Fallback, Tokens, DisplayName, DisplayGroup, Documentation, ColumnCount };
+enum PropertyColumn {
+    Name,
+    Type,
+    Uniform,
+    Fallback,
+    Tokens,
+    DisplayName,
+    DisplayGroup,
+    Documentation,
+    ColumnCount
+};
 
 QColor errorColor() { return usdcc::ui::theme::color(usdcc::ui::theme::Token::Error); }  // as the log's errors
 QColor warningColor() { return usdcc::ui::theme::color(usdcc::ui::theme::Token::Warning); }  // as an unregistered schema's pill

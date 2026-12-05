@@ -17,7 +17,12 @@ namespace usdcc::usd::validation {
 
 // What a check asks for.
 struct TemplateField {
-    enum class Type { Text, TextList, Bool, Number };
+    enum class Type {
+        Text,
+        TextList,
+        Bool,
+        Number
+    };
     std::string key;    // in the profile's JSON
     std::string label;
     std::string tip;

@@ -41,22 +41,22 @@ QString json(const QJsonObject& object) { return QString::fromUtf8(QJsonDocument
 
 const char* statusName(JobTask::Status status) {
     switch (status) {
-    case JobTask::Status::Pending: return "pending";
-    case JobTask::Status::Running: return "running";
-    case JobTask::Status::Done: return "done";
-    case JobTask::Status::Failed: return "failed";
-    case JobTask::Status::Cancelled: return "cancelled";
+        case JobTask::Status::Pending: return "pending";
+        case JobTask::Status::Running: return "running";
+        case JobTask::Status::Done: return "done";
+        case JobTask::Status::Failed: return "failed";
+        case JobTask::Status::Cancelled: return "cancelled";
     }
     return "";
 }
 
 const char* statusName(RenderJob::Status status) {
     switch (status) {
-    case RenderJob::Status::Queued: return "queued";
-    case RenderJob::Status::Running: return "running";
-    case RenderJob::Status::Done: return "done";
-    case RenderJob::Status::Failed: return "failed";
-    case RenderJob::Status::Cancelled: return "cancelled";
+        case RenderJob::Status::Queued: return "queued";
+        case RenderJob::Status::Running: return "running";
+        case RenderJob::Status::Done: return "done";
+        case RenderJob::Status::Failed: return "failed";
+        case RenderJob::Status::Cancelled: return "cancelled";
     }
     return "";
 }
@@ -84,7 +84,7 @@ int runRender(const QCommandLineParser& parser) {
         return usage(QStringLiteral("render: the configuration has no asset environment '%1'.").arg(qs(assetEnvironment)));
     }
     const std::string identifier = QFileInfo(stagePath).exists() ? QFileInfo(stagePath).absoluteFilePath().toStdString()
-                                                                  : stagePath.toStdString();
+                                                                 : stagePath.toStdString();
     const UsdStageRefPtr stage = UsdStage::Open(identifier, usdcc::usd::stageResolverContext(identifier, assetEnvironment));
     if (!stage) return usage(QStringLiteral("render: couldn't open the stage %1.").arg(stagePath));
 
@@ -126,8 +126,7 @@ int runRender(const QCommandLineParser& parser) {
             printed[index] = task.status;
             const double frame = job->frames[static_cast<size_t>(task.frameIndex)];
             if (asJson) {
-                QJsonObject line{{"event", "task"},  {"index", index},         {"frame", frame},
-                                 {"status", statusName(task.status)}, {"attempts", task.attempts}};
+                QJsonObject line{{"event", "task"}, {"index", index}, {"frame", frame}, {"status", statusName(task.status)}, {"attempts", task.attempts}};
                 if (!task.error.empty()) line["error"] = qs(task.error);
                 printLine(json(line));
             } else {

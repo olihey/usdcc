@@ -319,10 +319,11 @@ void clearCopiesAsked() {
         return;
     }
     const QString question =
-        SharedStages::tr("Remove the copies of %n stage(s) others shared with you, from %2? It frees %1.\n\n"
-                         "A copy a stage is open from stays. The next time such a stage is shared, all of its "
-                         "files are sent again.",
-                         nullptr, size.copies)
+        SharedStages::tr(
+            "Remove the copies of %n stage(s) others shared with you, from %2? It frees %1.\n\n"
+            "A copy a stage is open from stays. The next time such a stage is shared, all of its "
+            "files are sent again.",
+            nullptr, size.copies)
             .arg(usdcc::core::byteSizeText(size.bytes), QDir::toNativeSeparators(QDir(folder).filePath(QStringLiteral("from"))));
     if (QMessageBox::question(parent, SharedStages::tr("Clear Copies"), question, QMessageBox::Yes | QMessageBox::Cancel,
                               QMessageBox::Cancel) != QMessageBox::Yes) {
@@ -848,14 +849,20 @@ void SharedStages::decideOpening(Opening* o) {
     const bool rootHere = list.root.isEmpty() || o->here.isValid();
     const bool lacksFiles = !rootHere || !o->check.missing.isEmpty() || !o->check.different.isEmpty();
 
-    enum Choice { Get, OpenAnyway, Locate, Cancel };
+    enum Choice {
+        Get,
+        OpenAnyway,
+        Locate,
+        Cancel
+    };
     QList<Choice> choices;
     QStringList buttons;
     QString text;
     const QString host = o->info.hostName;
     if (!rootHere) {
         text = tr("%1 shares %2, which is at\n%3\non the host's machine but not here.\n\n"
-                  "It uses %n file(s) (%4). %1 can send them, or you can locate the stage on this machine.", nullptr,
+                  "It uses %n file(s) (%4). %1 can send them, or you can locate the stage on this machine.",
+                  nullptr,
                   list.fileCount())
                    .arg(host, o->info.name, o->info.root, usdcc::core::byteSizeText(list.fileBytes()));
         choices = {Get, Locate, Cancel};
@@ -890,21 +897,21 @@ void SharedStages::decideOpening(Opening* o) {
     const int answer = m_hooks.ask ? m_hooks.ask(tr("Open Shared Stage"), text, buttons) : 0;
     if (!still()) return;
     switch (answer >= 0 && answer < choices.size() ? choices[answer] : Cancel) {
-    case Get: getFiles(o); break;
-    case OpenAnyway:
-        finishOpening(o, list.root.isEmpty() ? o->info.root : o->here.path(list, list.root), o->here, {}, {});
-        break;
-    case Locate: {
-        const QString path =
-            m_hooks.locate ? m_hooks.locate(tr("Locate %1").arg(QFileInfo(hostRoot).fileName()), hostRoot) : QString();
-        if (!still()) return;
-        if (path.isEmpty()) return cancelOpening(o);
-        if (!SdfLayer::FindOrOpen(path.toStdString())) return failOpening(o, tr("Couldn't open %1").arg(path));
-        o->here = FilesHere::fromRoot(list, path);
-        checkOpening(o);
-        break;
-    }
-    case Cancel: cancelOpening(o); break;
+        case Get: getFiles(o); break;
+        case OpenAnyway:
+            finishOpening(o, list.root.isEmpty() ? o->info.root : o->here.path(list, list.root), o->here, {}, {});
+            break;
+        case Locate: {
+            const QString path =
+                m_hooks.locate ? m_hooks.locate(tr("Locate %1").arg(QFileInfo(hostRoot).fileName()), hostRoot) : QString();
+            if (!still()) return;
+            if (path.isEmpty()) return cancelOpening(o);
+            if (!SdfLayer::FindOrOpen(path.toStdString())) return failOpening(o, tr("Couldn't open %1").arg(path));
+            o->here = FilesHere::fromRoot(list, path);
+            checkOpening(o);
+            break;
+        }
+        case Cancel: cancelOpening(o); break;
     }
 }
 
@@ -1324,28 +1331,28 @@ bool SharedStages::stop(Room* room, const QString& id, Ending ending, QString* e
     const UsdStageRefPtr& usdStage = s->stage->usdStage();
     const SdfLayerHandle root = usdStage->GetRootLayer();
     switch (ending) {
-    case Ending::MergeIntoRoot:
-        if (!merge(s, root, error)) return false;
-        break;
-    case Ending::MergeIntoTarget:
-        if (!merge(s, s->targetBefore ? s->targetBefore : root, error)) return false;
-        break;
-    case Ending::Keep: {
-        if (root->IsAnonymous()) {
-            if (error) *error = tr("The stage isn't saved, so there is nowhere to keep its shared edits beside it");
-            return false;
+        case Ending::MergeIntoRoot:
+            if (!merge(s, root, error)) return false;
+            break;
+        case Ending::MergeIntoTarget:
+            if (!merge(s, s->targetBefore ? s->targetBefore : root, error)) return false;
+            break;
+        case Ending::Keep: {
+            if (root->IsAnonymous()) {
+                if (error) *error = tr("The stage isn't saved, so there is nowhere to keep its shared edits beside it");
+                return false;
+            }
+            const QFileInfo rootFile(qs(root->GetRealPath()));
+            const QString path = rootFile.dir().filePath(rootFile.completeBaseName() + QStringLiteral(".live.usda"));
+            if (!s->live->Export(path.toStdString())) {
+                if (error) *error = tr("Couldn't write %1").arg(path);
+                return false;
+            }
+            USDCC_LOG_TOAST(usdcc::core::LogLevel::Info, kLog, "The shared edits of {} are kept in {}",
+                            s->info.name.toStdString(), path.toStdString());
+            break;
         }
-        const QFileInfo rootFile(qs(root->GetRealPath()));
-        const QString path = rootFile.dir().filePath(rootFile.completeBaseName() + QStringLiteral(".live.usda"));
-        if (!s->live->Export(path.toStdString())) {
-            if (error) *error = tr("Couldn't write %1").arg(path);
-            return false;
-        }
-        USDCC_LOG_TOAST(usdcc::core::LogLevel::Info, kLog, "The shared edits of {} are kept in {}",
-                        s->info.name.toStdString(), path.toStdString());
-        break;
-    }
-    case Ending::Discard: break;
+        case Ending::Discard: break;
     }
     if (ending == Ending::Discard) {
         // With the edits go the files they brought into the share's folder (§13.7).

@@ -19,6 +19,7 @@ public:
     bool busy() const { return bool(m_cancel); }
     void cancel();
     std::string status() const { return m_status; }
+
 private:
     void finish(std::vector<Result>, std::string, std::shared_ptr<std::atomic_bool>);
     void report(core::LogLevel, const std::string&);
@@ -37,4 +38,4 @@ private:
 // Dialogs are synchronous only for choosing options; computation is asynchronous.
 bool chooseOptions(plugin::Host&, int operation, UsdccMeshOptions&, const usd::StageRefPtr&,
                    const std::vector<PXR_NS::SdfPath>&);
-}
+}  // namespace usdcc::blender_mesh

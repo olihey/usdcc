@@ -22,6 +22,7 @@ public:
     void setZUp(bool value) { zUp = value; }
     usdcc::usd::RenderCamera camera(double aspect) const;
     void beginOrbit() { reversed = usdcc::usd::orbitIsUpsideDown(pitch); }
+
 private:
     usdcc::usd::RenderCamera view;
     PXR_NS::GfVec3d target{0};
@@ -42,8 +43,10 @@ public:
     std::function<void(QPointF)> orbit, pan;
     std::function<void(double)> zoom;
     std::function<void()> fit, reset;
+
 protected:
     bool eventFilter(QObject*, QEvent*) override;
+
 private:
     QRectF imageRect() const;
     // One step of the scheme's, from a drag, the wheel or a pinch.

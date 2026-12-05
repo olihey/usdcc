@@ -44,8 +44,8 @@ namespace {
 constexpr auto kOtherGroup = "Other";
 
 // Not things to build a material from, whichever renderer they're for.
-constexpr std::array<const char*, 6> kHiddenContexts = {"light",        "lightFilter", "displayFilter",
-                                                         "sampleFilter", "integrator",  "displaydriver"};
+constexpr std::array<const char*, 6> kHiddenContexts = {"light", "lightFilter", "displayFilter",
+                                                        "sampleFilter", "integrator", "displaydriver"};
 
 std::string metadataValue(const SdrShaderNode& node, const char* key) {
     const SdrTokenMap& metadata = node.GetMetadata();
@@ -275,8 +275,8 @@ RendererProfile arnoldRendererProfile() {
     profile.groupMetadata = "category";
     profile.hiddenGroups = {"Light Filter"};
     // Imagers and operators are in the registry as shaders are, and have no category.
-    profile.hiddenNodes = {"arnold:imager_*",      "arnold:materialx",       "arnold:merge",         "arnold:set_parameter",
-                           "arnold:disable",       "arnold:switch_operator", "arnold:set_transform", "arnold:collection",
+    profile.hiddenNodes = {"arnold:imager_*", "arnold:materialx", "arnold:merge", "arnold:set_parameter",
+                           "arnold:disable", "arnold:switch_operator", "arnold:set_transform", "arnold:collection",
                            "arnold:include_graph", "arnold:string_replace"};
     // The shaders that have none.
     profile.nodeGroups = {{"arnold:ramp_float", "Texture"}, {"arnold:ramp_rgb", "Texture"}, {"arnold:cryptomatte", "AOV"}, {"arnold:osl", "Utility"}};
@@ -419,8 +419,10 @@ bool enableCycles() {
     if (!plugin) return false;
     const std::string file = TfStringCatPaths(plugin->GetResourcePath(), "cycles_shaders.usda");
     if (!TfIsFile(file)) {
-        USDCC_LOG_INFO("usdcc.usd", "Cycles renders, but its pack has no shader nodes for the Material Editor ({} is missing): "
-                       "an older pack", file);
+        USDCC_LOG_INFO("usdcc.usd",
+                       "Cycles renders, but its pack has no shader nodes for the Material Editor ({} is missing): "
+                       "an older pack",
+                       file);
         return false;
     }
     const int added = enableCyclesNodes(file);

@@ -29,7 +29,12 @@ class PageServer;
 // One connection to the host: a member once welcomed, before that one going through
 // the handshake.
 struct Member {
-    enum class Phase { Hello, Auth, Asking, Welcomed };
+    enum class Phase {
+        Hello,
+        Auth,
+        Asking,
+        Welcomed
+    };
 
     Peer peer;
     QWebSocket* socket = nullptr;
@@ -118,7 +123,10 @@ struct Room::Impl {
     void sendTo(Member* member, const Message& message, const QString& latestKey = {});
     void enqueue(Member* member, const QByteArray& data, const QString& latestKey, bool seal);
     void dropSlowMembers();
-    enum class Drop { Close, Abort };
+    enum class Drop {
+        Close,
+        Abort
+    };
     void dropMember(Member* member, const QString& reason, Drop how, const QString& tellType);
     void goAway(Member* member);
     void leave(Member* member, const QString& reason);

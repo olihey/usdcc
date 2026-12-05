@@ -177,8 +177,7 @@ LogPanel::LogPanel(QWidget* parent, usdcc::core::LogHub& hub, const QString& set
     m_filterButton = new PanelMenuButton(tr("Filter: levels, sources and categories"), [this](QMenu* menu) {
         menu->addAction(tr("Pin to Side"), this, [this]() { setFiltersPinned(true); });
         menu->addSeparator();
-        populateFilterMenu(menu);
-    }, toolbar);
+        populateFilterMenu(menu); }, toolbar);
     // Pinned, the button unpins.
     m_filterButton->setClickHandler([this]() {
         if (!m_pinned) return false;
@@ -365,8 +364,7 @@ const std::vector<LogPanel::LevelGroup>& LogPanel::levelGroups() {
         {QT_TR_NOOP("Errors"), {LogLevel::Error, LogLevel::Fatal}, kShowErrorsKey, true, nullptr},
         {QT_TR_NOOP("Warnings"), {LogLevel::Warning}, kShowWarningsKey, true, nullptr},
         {QT_TR_NOOP("Info"), {LogLevel::Info}, kShowInfoKey, true, nullptr},
-        {QT_TR_NOOP("Debug"), {LogLevel::Debug, LogLevel::Trace}, kShowDebugKey, false,
-         QT_TR_NOOP("Debug and trace messages are only logged where USDCC_LOG enables them")},
+        {QT_TR_NOOP("Debug"), {LogLevel::Debug, LogLevel::Trace}, kShowDebugKey, false, QT_TR_NOOP("Debug and trace messages are only logged where USDCC_LOG enables them")},
     };
     return groups;
 }

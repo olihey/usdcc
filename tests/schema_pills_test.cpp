@@ -257,7 +257,6 @@ USDCC_TEST(schema_pills) {
     CHECK(!pillNamed(pills(), "MotionAPI") && !mesh.GetAttribute(TfToken("motion:velocityScale")).IsValid(),
           "undo takes both away");
 
-
     // Nothing applied: says so.
     s->DefinePrim(SdfPath("/Plain"), TfToken("Xform"));
     stages.setSelectedPaths(stage, {SdfPath("/Plain")});

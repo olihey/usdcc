@@ -63,8 +63,8 @@ public:
 }  // namespace
 
 OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr stage,
-                                      std::shared_ptr<UndoManager> undoManager, const QString& title,
-                                      QWidget* parent)
+                                     std::shared_ptr<UndoManager> undoManager, const QString& title,
+                                     QWidget* parent)
     : usdcc::ui::ViewPanel(stageManager, std::move(stage), title, parent), m_undoManager(std::move(undoManager)) {
     auto* container = new QWidget(this);
     auto* layout = new QVBoxLayout(container);
@@ -203,22 +203,22 @@ usdcc::ui::ViewPanel* OutlinerViewPanel::duplicate(QWidget* parent) const {
 bool OutlinerViewPanel::eventFilter(QObject* watched, QEvent* event) {
     if (watched == m_treeView->viewport()) {
         switch (event->type()) {
-        case QEvent::DragLeave:
-        case QEvent::Drop:
-            m_dropNote->hide();
-            break;
-        case QEvent::MouseButtonPress:
-        case QEvent::MouseButtonDblClick:
-            if (handleSubtreeClick(static_cast<QMouseEvent*>(event))) {
-                m_eatRelease = true;
-                return true;
-            }
-            break;
-        case QEvent::MouseButtonRelease:
-            if (std::exchange(m_eatRelease, false)) return true;
-            break;
-        default:
-            break;
+            case QEvent::DragLeave:
+            case QEvent::Drop:
+                m_dropNote->hide();
+                break;
+            case QEvent::MouseButtonPress:
+            case QEvent::MouseButtonDblClick:
+                if (handleSubtreeClick(static_cast<QMouseEvent*>(event))) {
+                    m_eatRelease = true;
+                    return true;
+                }
+                break;
+            case QEvent::MouseButtonRelease:
+                if (std::exchange(m_eatRelease, false)) return true;
+                break;
+            default:
+                break;
         }
     }
     return usdcc::ui::ViewPanel::eventFilter(watched, event);

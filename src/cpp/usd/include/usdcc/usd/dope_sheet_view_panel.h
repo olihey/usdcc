@@ -68,7 +68,14 @@ protected:
     bool event(QEvent* event) override;
 
 private:
-    enum class Drag { None, Move, ScaleLeft, ScaleRight, Box, Navigate };
+    enum class Drag {
+        None,
+        Move,
+        ScaleLeft,
+        ScaleRight,
+        Box,
+        Navigate
+    };
     // A pan or zoom from the mouse (docs/NAVIGATION.md), of the time: the rows scroll
     // with the tree.
     void navigate(const usdcc::ui::NavigationStep& step);
@@ -169,7 +176,11 @@ private:
     // A row's keys at `time`, from what was read: (attribute path, key time) pairs.
     std::vector<std::pair<std::string, double>> keysAt(const Row& row, double time) const;
     // What a change means for the rows: nothing (it's outside them), their keys, or rows anew.
-    enum class Update { None, Keys, Rows };
+    enum class Update {
+        None,
+        Keys,
+        Rows
+    };
     Update updateFor(const StageChanges& changes) const;
 
     std::shared_ptr<UndoManager> m_undoManager;

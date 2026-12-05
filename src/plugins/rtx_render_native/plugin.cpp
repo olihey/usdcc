@@ -96,10 +96,7 @@ USDCC_PLUGIN_EXPORT void usdcc_plugin_activate(usdcc::plugin::Host& host) {
     if (host.mainWindow) new usdcc::rtx::ShutdownGate(host.mainWindow);
     host.addViewPanel("org.usdcc.rtx-render.view", "RTX Render",
                       [&host](const auto& stage, const auto& title, auto* parent) -> usdcc::ui::ViewPanel* {
-                          return usdcc::rtx::createRtxPanel(host, stage, title, parent,
-                              [](QString rtx, QString ovstage, auto bridge) -> std::unique_ptr<usdcc::rtx::Engine> {
-                                  return std::make_unique<usdcc::rtx::RtxEngine>(std::move(rtx), std::move(ovstage), std::move(bridge));
-                              }, usdcc::rtx::createVulkanPresentation);
+                          return usdcc::rtx::createRtxPanel(host, stage, title, parent, [](QString rtx, QString ovstage, auto bridge) -> std::unique_ptr<usdcc::rtx::Engine> { return std::make_unique<usdcc::rtx::RtxEngine>(std::move(rtx), std::move(ovstage), std::move(bridge)); }, usdcc::rtx::createVulkanPresentation);
                       });
     // Final renders (docs/RTX_RENDER.md, Final renders): an engine of their own per task, with a
     // CUDA-only bridge that reads frames back, and no window.

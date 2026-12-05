@@ -79,8 +79,10 @@ void writeFile(const fs::path& file, const std::string& text) {
 void writeScene(const fs::path& server, const std::string& origin, bool withShotAndGeo) {
     writeFile(server / "chars/hero.usda",
               "#usda 1.0\n(\n    defaultPrim = \"Hero\"\n    subLayers = [\n        @./geo.usda@\n    ]\n)\n\n"
-              "def Xform \"Hero\"\n{\n    custom string origin = \"" + origin + "\"\n    custom asset tex = @./tex.txt@\n"
-              "    custom asset grain = @./wood grain.txt@\n}\n");
+              "def Xform \"Hero\"\n{\n    custom string origin = \"" +
+                  origin +
+                  "\"\n    custom asset tex = @./tex.txt@\n"
+                  "    custom asset grain = @./wood grain.txt@\n}\n");
     writeFile(server / "chars/tex.txt", origin + " texture");
     writeFile(server / "chars/wood grain.txt", origin + " grain");
     if (!withShotAndGeo) return;
@@ -996,8 +998,9 @@ USDCC_TEST(assets_s3_aws_credentials) {
     writeFile(net.root / "bucket/a.txt", "a");
     const fs::path aws = net.root / "aws";
     writeFile(aws / "credentials", "[render]\naws_access_key_id = AKIDRENDER\naws_secret_access_key = secret\n");
-    writeFile(aws / "process.json", "{\"Version\": 1, \"AccessKeyId\": \"AKIDPROCESS\", \"SecretAccessKey\": \"secret\", "
-                                    "\"SessionToken\": \"token-from-the-process\", \"Expiration\": \"2099-01-01T00:00:00Z\"}");
+    writeFile(aws / "process.json",
+              "{\"Version\": 1, \"AccessKeyId\": \"AKIDPROCESS\", \"SecretAccessKey\": \"secret\", "
+              "\"SessionToken\": \"token-from-the-process\", \"Expiration\": \"2099-01-01T00:00:00Z\"}");
 #if defined(_WIN32)
     // The path as Windows writes it: type takes a '/' for a switch.
     const std::u8string native = (aws / "process.json").u8string();
@@ -1573,8 +1576,9 @@ struct SourceServer {
 };
 
 std::string sourceText(const char* url) {
-    return std::string("{ \"name\": \"studio-a\", \"environment\": \"prod\", \"endpoints\": { \"nas\": { \"scheme\": \"webdav\", "
-                       "\"url\": \"") +
+    return std::string(
+               "{ \"name\": \"studio-a\", \"environment\": \"prod\", \"endpoints\": { \"nas\": { \"scheme\": \"webdav\", "
+               "\"url\": \"") +
            url + "\" } }, \"environments\": { \"prod\": { \"webdav\": { \"server1\": [\"nas\"] } } } }";
 }
 
