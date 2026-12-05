@@ -89,8 +89,10 @@ once for 2D editors.
   | Shift+scroll | pan | pan |
   | Ctrl+scroll (Cmd on macOS) | zoom | zoom |
 
-  A trackpad is told from a wheel by its events: it scrolls in pixels, in phases. Windows
-  reports neither, so there a trackpad is always a wheel.
+  A trackpad is told from a wheel by its events: it scrolls in phases, or (macOS) with
+  precise deltas, which Qt marks as synthesized by the system. A pixel delta says nothing:
+  Qt on macOS gives a wheel's notch one too. Windows reports neither, so there a trackpad
+  is always a wheel.
 
 ## 5. In code
 
