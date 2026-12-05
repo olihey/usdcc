@@ -13,8 +13,8 @@ Storm's frames through HVT matched the engine's byte for byte in every shading m
 option and view transform, and a grid of clicks picked the same prims, instances included
 (§6 "Step 3: drawing", "Steps 4 to 6"). **Phase 2, ambient occlusion and FXAA as display
 options, is built and checked on Windows, Linux and macOS** (2026-12-04, §6 "Phase 2").
-**Phase 3, HVT's outline behind a setting, is built and checked on Windows** (2026-12-04, §6
-"Phase 3"): a native instance's outline is whole. The rest is research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
+**Phase 3, HVT's outline behind a setting, is built and checked on Windows and Linux** (2026-12-04
+and 05, §6 "Phase 3"): a native instance's outline is whole. The rest is research and a draft plan (2026-12-02; more of HVT's sources read and an assessment added on
 2026-12-03): where it isn't backed by the spike, a claim comes from HVT's sources and docs.
 
 Autodesk's [Hydra Viewport Toolbox](https://github.com/Autodesk/hydra-viewport-toolbox)
@@ -664,7 +664,8 @@ section, and `effects_check.py` says so and doesn't count it as a failure.
 
 ### Phase 3: the outline
 
-Built and checked on 2026-12-04 on Windows. Linux and macOS are still to do.
+Built and checked on 2026-12-04 on Windows and on 2026-12-05 on Linux (WSL). macOS is still
+to do.
 
 - **A setting, off by default:** `Viewport/hvtOutline`, "Outline drawn by HVT (preview)" in
   Settings > Viewport > Selection, with a per-viewport override and the session key
@@ -714,15 +715,18 @@ Solid frame's tint, the overlay's line or the frame alone); every part of the ov
 is near one of HVT's; and InstA, behind InstB, is outlined whole. `run.py --only-outline` runs
 this part alone.
 
-| Check | Windows, 2026-12-04 |
-|---|---|
-| Nothing selected: the setting changes nothing | identical |
-| InstA (native instance behind another): no other prim outlined | 1,579 px, 0 away |
-| InstA: outlined whole, InstB in front | 1,641 px alone, all drawn with InstB in front |
-| Scatter (point instancer), Box, Box and Subdiv, /World: no other prim outlined | 0 px away each |
-| The same: every prim the overlay outlines, HVT does too | 0 px away each |
+| Check | Windows, 2026-12-04 | Linux (WSL), 2026-12-05 |
+|---|---|---|
+| Nothing selected: the setting changes nothing | identical | identical |
+| InstA (native instance behind another): no other prim outlined | 1,579 px, 0 away | 1,271 px, 0 away |
+| InstA: outlined whole, InstB in front | 1,641 px alone, all drawn with InstB in front | 1,321 px alone, all drawn |
+| Scatter (point instancer), Box, Box and Subdiv, /World: no other prim outlined | 0 px away each | 0 px away each |
+| The same: every prim the overlay outlines, HVT does too | 0 px away each | 0 px away each |
 
-`usdcc_tests` and `usdcc_ui_tests` pass, with no compiler warnings.
+On both, `usdcc_tests` and `usdcc_ui_tests` pass (on Linux under Xvfb), with no compiler
+warnings. Linux is master after #233's merge, built in WSL with the GPU through Mesa's d3d12
+driver; the frames were checked with `outline_check.py` on Windows, as the WSL Python has no
+NumPy.
 
 ### How it is built
 
@@ -780,7 +784,7 @@ In usdcc's build since 2026-12-03 (phase 1, step 1). The viewport could use it f
 | **0. Spike** | Aimed at route B (2026-12-03): `tools/hvt_spike`, a program that draws a stage through HVT frame passes into a framebuffer made as the viewport's is, and checks colour, depth, picking, Embree with Storm layered over it, SSAO, FXAA and the outline | The spike passes on all three platforms. **Done (2026-12-03):** macOS 30 of 30, Windows and Linux 28 of 30, the two failures Embree's (#223) |
 | **1. The engine replaced** | Route B in the viewport: HVT in the build, a class of ours over it, then drawing, colour, picking and renderers, in the order of "Route B: the engine's calls in HVT" above | The viewport's tests pass with HVT and frames match the engine's; then the engine goes from the viewport. **Done (2026-12-04)** on Windows, Linux and macOS |
 | **2. Ambient occlusion and FXAA** | Two display options, with defaults in Settings > Viewport, per-viewport overrides and session keys, as [VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §4 adds options. Before the outline: they add, where it replaces (§9) | A frame with and without each, compared in a test. **Built and checked on Windows, Linux and macOS (2026-12-04)** (§6 "Phase 2") |
-| **3. Outline** | `OutlineManager` in place of `SelectionOverlay`, behind a setting until it matches | [VIEWPORT_SELECTION.md](VIEWPORT_SELECTION.md) §8's tests pass with it; an instance's outline is whole. **Built and checked on Windows (2026-12-04)**, behind `Viewport/hvtOutline` (§6 "Phase 3"); Linux and macOS to do, and the setting stays off until the look matches |
+| **3. Outline** | `OutlineManager` in place of `SelectionOverlay`, behind a setting until it matches | [VIEWPORT_SELECTION.md](VIEWPORT_SELECTION.md) §8's tests pass with it; an instance's outline is whole. **Built and checked on Windows (2026-12-04) and Linux (2026-12-05)**, behind `Viewport/hvtOutline` (§6 "Phase 3"); macOS to do, and the setting stays off until the look matches |
 | **4. Lead and hover** | A lead colour for the last selected prim; hover reopens decision 6 of VIEWPORT_SELECTION.md | Decided first |
 | **5. Viewports share a population** (later) | Viewports of one stage on the same renderer draw from one render index, each through its own frame pass (§6 "Phase 5") | Opening a second viewport loads nothing again; each viewport still has its own camera, display options and picks; a viewport on another renderer has its own index |
 
