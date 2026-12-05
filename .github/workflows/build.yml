@@ -388,6 +388,20 @@ jobs:
         id: build
         run: python tools/build.py --usd-install "$USD_INSTALL" --without-rtx --warnings-as-errors
 
+      # clang-format on the C++ files the pull request changes, all of them when it changes
+      # .clang-format or .clang-format-ignore (#234): it fails the job if one isn't formatted.
+      # clang-format 22.1.8, which .clang-format is pinned to, from PyPI's wheel at its SHA-256.
+      - name: clang-format
+        if: matrix.name == 'linux' && github.event_name == 'pull_request'
+        run: |
+          echo 'clang-format==22.1.8 --hash=sha256:b00cff6bfd1f1686f073a4fdf1cb937dbd58bf7510c659477805c03afdea0816' \
+            > "$RUNNER_TEMP/clang-format.txt"
+          python -m pip install -q --only-binary=:all: --require-hashes -r "$RUNNER_TEMP/clang-format.txt"
+          export CLANG_FORMAT="$(python -c "import sysconfig; print(sysconfig.get_path('scripts'))")/clang-format"
+          base='${{ github.event.pull_request.base.sha }}'
+          git fetch -q --no-tags --depth=1 origin "$base"
+          python tools/format.py --check --base "$base"
+
       # clang-tidy on the files the pull request changes, all of them when it changes a
       # .clang-tidy (docs/CLANG_TIDY.md). Findings show beside their lines in the pull
       # request, and fail the job. x64 only.

@@ -236,8 +236,10 @@ pull requests merged in the meantime together.
      out of the repository's 10 GB, and pull requests can restore `master`'s.
 6. Configure and build with `tools/build.py --usd-install C:\deps\usd`, in
    `RelWithDebInfo` like local builds.
-   For a pull request, the `linux` job (x64) then runs clang-tidy on the files it changes,
-   with findings beside their lines; a finding doesn't fail the job yet
+   For a pull request, the `linux` job (x64) then checks the C++ files it changes with
+   clang-format 22.1.8 (`tools/format.py --check`, every file when it changes
+   `.clang-format`): a file that isn't formatted fails the job. Then it runs clang-tidy on
+   them, with findings beside their lines; a finding doesn't fail the job yet
    ([CLANG_TIDY.md](CLANG_TIDY.md) §4).
 7. Run the tests: `ctest --verbose --timeout 900`, so the log shows every test case and
    the check counts, and a crash waiting behind an error dialog ends after 15 minutes.

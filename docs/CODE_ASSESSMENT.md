@@ -43,7 +43,8 @@ progress" means a pull request for it is being prepared.
 | §4 items 12–14, 16–20 | Open. A measured baseline of the whole app on large stages is in progress, to rank these by what they cost |
 | §5, structure | In progress: `main()` split into an `AppContext` and setup files, with the teardown order fixed. The other large units are open |
 | §6, warnings and clang-tidy | Done: a warning set with third-party headers as `SYSTEM` (#185, #195), CI failing on any warning on all five platforms and on any clang-tidy finding, and more clang-tidy checks (#198). #198's warnings also found a real crash: under C++20, OpenUSD's `TfRefPtr<T> == TfWeakPtr<T>` resolves to an operator that calls itself |
-| §6, the rest | Open: clang-format, clazy, compile time, layering, symbol visibility |
+| §6, clang-format | Done (#234): a `.clang-format` matching the code as it was, one reformat of about 1% of lines (in `.git-blame-ignore-revs`), and CI checking a pull request's C++ files with clang-format 22.1.8. Later: include sorting, constant and plain-enum naming, a column limit |
+| §6, the rest | Open: clazy, compile time, layering, symbol visibility |
 
 ## 1. Summary
 
@@ -452,7 +453,7 @@ Each step is one or more PRs of its own.
 1. **Done** (#183, #199). **The defects in §3**, items 1–9. Each is small and can have a test: the exit
    use-after-free under Guard Malloc or ASan, the undo guard with an edit that throws,
    the peer decoders with bad input, the lock with a read-only cache folder.
-2. **Done but clang-format** (#185, #195, #198). **Warnings**: OpenUSD as `SYSTEM`, the GCC/Clang/MSVC sets above, fixing what they
+2. **Done** (#185, #195, #198, #234). **Warnings**: OpenUSD as `SYSTEM`, the GCC/Clang/MSVC sets above, fixing what they
    find; then more clang-tidy checks, and clang-format.
 3. **Done but the grep rules** (#190, #191, #192). **The shared pieces in §2.4**, deleting the copies as each lands, and the grep rules
    in CI.

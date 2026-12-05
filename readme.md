@@ -151,6 +151,12 @@ triplet on Linux and macOS ([docs/MACOS.md](docs/MACOS.md)); `deploy.py` and
 `python tools/tidy.py` runs clang-tidy's bug checks on the C++ files a branch changes
 ([docs/CLANG_TIDY.md](docs/CLANG_TIDY.md)).
 
+`python tools/format.py` formats the C++ files a branch changes with clang-format and the
+root `.clang-format`; `--check` only says which aren't, as CI does for a pull request. It
+wants the clang-format the config is pinned to: `pip install clang-format==22.1.8`.
+The one reformat is in `.git-blame-ignore-revs`; `git config blame.ignoreRevsFile
+.git-blame-ignore-revs` makes `git blame` skip it.
+
 ### Linux (and WSL 2)
 
 usdcc builds, runs and passes its tests on Ubuntu 24.04, so far in WSL 2 on Windows
