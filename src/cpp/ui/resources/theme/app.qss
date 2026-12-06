@@ -387,12 +387,14 @@ QPlainTextEdit {
 
 /* The Script Editor panel's editor and output (docs/SCRIPTING.md section 7),
    and code views (usdcc::ui::TextView, e.g. the USDA view): monospace, at the
-   app's (scaled) font size. */
+   app's (scaled) font size. A style sheet takes "monospace" as a family name,
+   not a generic one, so each platform's own monospace font is named: Menlo
+   for macOS, which has none of the others. */
 QPlainTextEdit#scriptEditor,
 QPlainTextEdit#scriptOutput,
 QAbstractScrollArea#codeView,
 QPlainTextEdit#usdaEditor {
-    font-family: "Cascadia Mono", "Consolas", "DejaVu Sans Mono", monospace;
+    font-family: "Cascadia Mono", "Consolas", "Menlo", "DejaVu Sans Mono", monospace;
 }
 
 QAbstractScrollArea#codeView,

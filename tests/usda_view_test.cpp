@@ -29,6 +29,7 @@
 #include <QElapsedTimer>
 #include <QLabel>
 #include <QFile>
+#include <QFontInfo>
 #include <QFileInfo>
 #include <QJsonObject>
 #include <QPushButton>
@@ -1117,6 +1118,11 @@ USDCC_TEST(usda_view_editor_font) {
         wait(50);
         UsdaView* view = panel.view();
         const QFont shown = panel.lineView()->font();
+        // Where the platform has no fonts at all (Windows' offscreen platform in CI), none
+        // resolves and there is no pitch to check.
+        const QFontInfo resolved(shown);
+        CHECK(resolved.family().isEmpty() || resolved.fixedPitch(), "the USDA view is monospace, not [%s]",
+              qPrintable(resolved.family()));
         // Where column 0 of line 1 is, read-only: kTextMargin (6) right of the gutter, at the top.
         usdcc::ui::LineView* lines = panel.lineView();
         const QFontMetrics metrics(lines->font());

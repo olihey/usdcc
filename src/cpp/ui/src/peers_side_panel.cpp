@@ -1007,7 +1007,7 @@ void PeersSidePanel::appendLine(const PeersController::ChatLine& line) {
             scaled::pixels(12), sameGroup ? scaled::pixels(3) : scaled::pixels(1));
         const QColor background = m_chat->palette().color(QPalette::Base);
         for (const PeersController::SharedLogRecord& record : line.records) {
-            add(QStringLiteral("<span style=\"font-family:Consolas,'Cascadia Mono',monospace; font-size:small\">"
+            add(QStringLiteral("<span style=\"font-family:Consolas,'Cascadia Mono',Menlo,monospace; font-size:small\">"
                                "<span class=\"muted\">%1</span>&nbsp;<b style=\"color:%2\">%3</b>&nbsp;"
                                "<span class=\"muted\">%4</span>&nbsp;%5</span>")
                     .arg(record.time.toString(QStringLiteral("HH:mm:ss")), levelColor(record.level, background),
@@ -1015,7 +1015,7 @@ void PeersSidePanel::appendLine(const PeersController::ChatLine& line) {
                          record.text.toHtmlEscaped().replace(u'\n', QStringLiteral("<br>"))),
                 scaled::pixels(12), scaled::pixels(2));
             if (!record.details.isEmpty()) {
-                add(QStringLiteral("<span class=\"muted\" style=\"font-family:Consolas,'Cascadia Mono',monospace; "
+                add(QStringLiteral("<span class=\"muted\" style=\"font-family:Consolas,'Cascadia Mono',Menlo,monospace; "
                                    "font-size:small\">%1</span>")
                         .arg(record.details.toHtmlEscaped().replace(u'\n', QStringLiteral("<br>"))),
                     scaled::pixels(28), 0);
