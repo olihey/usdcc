@@ -473,6 +473,9 @@ A new section, beside `workspaces` and `validation` ([STUDIO_CONFIG.md](STUDIO_C
 - **Thumbnails are fetched for what's on screen; an item's files when it's used,** into the
   asset cache, checked against the index's hashes.
 - **Read-only.** An item used from one is a copy (§7.3).
+- **A library that's written to over the network** is an asset server's:
+  [ASSET_SERVER.md](ASSET_SERVER.md), which also answers `library.json` for a usdcc that knows
+  only this section.
 
 ## 9. Materials
 
