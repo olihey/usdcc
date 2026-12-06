@@ -160,20 +160,20 @@ USDCC_TEST(schema_pills) {
     // With nothing authored to clean up it goes at once, one undo step.
     QUndoStack* stack = undo->stack(stage);
     removeButton(pillNamed(pills(), "PhysicsMassAPI"))->click();
-    settle();
+    settleUntil([&]() { return !pillNamed(pills(), "PhysicsMassAPI"); });
     TfTokenVector applied = mesh.GetAppliedSchemas();
     CHECK(std::find(applied.begin(), applied.end(), TfToken("PhysicsMassAPI")) == applied.end() &&
               !pillNamed(pills(), "PhysicsMassAPI"),
           "removed without a question");
     CHECK(stack->undoText() == "Remove PhysicsMassAPI from M", "one undo step: [%s]", qPrintable(stack->undoText()));
     stack->undo();
-    settle();
-    CHECK(pillNamed(pills(), "PhysicsMassAPI"), "undo brings its pill back");
+    CHECK(settleUntil([&]() { return pillNamed(pills(), "PhysicsMassAPI") != nullptr; }), "undo brings its pill back");
 
     // Authored properties: the question. Cancel changes nothing.
     QString question;
     answerNextQuestion(QStringLiteral("Cancel"), &question);
     removeButton(pillNamed(pills(), "PhysicsRigidBodyAPI"))->click();
+    settleUntil([&]() { return !question.isEmpty(); });
     settle();
     CHECK(question.contains("physics:velocity"), "the question lists what's left behind: [%s]", qPrintable(question));
     CHECK(pillNamed(pills(), "PhysicsRigidBodyAPI"), "Cancel keeps it");
@@ -202,8 +202,7 @@ USDCC_TEST(schema_pills) {
 
     // An unregistered one can be removed; a built-in one can't.
     removeButton(pillNamed(pills(), "NotARealAPI"))->click();
-    settle();
-    CHECK(!pillNamed(pills(), "NotARealAPI"), "an unregistered one goes");
+    CHECK(settleUntil([&]() { return !pillNamed(pills(), "NotARealAPI"); }), "an unregistered one goes");
     CHECK(!usdcc::usd::prim_actions::removeSchema(*undo, stage, SdfPath("/M"), "LightAPI", false),
           "a built-in one is refused, rather than USD reporting success and doing nothing");
 
@@ -223,6 +222,7 @@ USDCC_TEST(schema_pills) {
     QString asked;
     answerNextQuestion(QStringLiteral("Cancel"), &asked);
     if (motion) motion->trigger();
+    settleUntil([&]() { return !asked.isEmpty(); });
     settle();
     CHECK(asked.contains("motion:velocityScale"), "it lists the attributes: [%s]", qPrintable(asked));
     CHECK(!pillNamed(pills(), "MotionAPI"), "Cancel doesn't apply it");
@@ -232,20 +232,20 @@ USDCC_TEST(schema_pills) {
         QMenu again;
         panel.populateSchemaMenu(&again);
         findEntry(&again, "Geometry", "MotionAPI")->trigger();
-        settle();
+        settleUntil([&]() { return pillNamed(pills(), "MotionAPI") != nullptr; });
     }
     CHECK(pillNamed(pills(), "MotionAPI") && removeButton(pillNamed(pills(), "MotionAPI")), "applying adds its pill");
     CHECK(stack->undoText() == "Apply MotionAPI to M", "one undo step: [%s]", qPrintable(stack->undoText()));
     CHECK(!mesh.GetAttribute(TfToken("motion:velocityScale")).IsAuthored(), "Schema Only authors nothing");
     stack->undo();
-    settle();
+    CHECK(settleUntil([&]() { return !pillNamed(pills(), "MotionAPI"); }), "undo takes the pill away");
 
     answerNextQuestion(QStringLiteral("Apply and Add Attributes"));
     {
         QMenu again;
         panel.populateSchemaMenu(&again);
         findEntry(&again, "Geometry", "MotionAPI")->trigger();
-        settle();
+        settleUntil([&]() { return mesh.GetAttribute(TfToken("motion:velocityScale")).HasAuthoredValue(); });
     }
     const UsdAttribute added = mesh.GetAttribute(TfToken("motion:velocityScale"));
     float scaleValue = 0;
@@ -253,8 +253,9 @@ USDCC_TEST(schema_pills) {
           "Add Attributes authors it, with its default value: %g", scaleValue);
     CHECK(stack->undoText() == "Apply MotionAPI to M", "in one undo step");
     stack->undo();
-    settle();
-    CHECK(!pillNamed(pills(), "MotionAPI") && !mesh.GetAttribute(TfToken("motion:velocityScale")).IsValid(),
+    CHECK(settleUntil([&]() {
+              return !pillNamed(pills(), "MotionAPI") && !mesh.GetAttribute(TfToken("motion:velocityScale")).IsValid();
+          }),
           "undo takes both away");
 
     // Nothing applied: says so.
