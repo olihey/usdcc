@@ -123,15 +123,15 @@ else uses them by then.
 **The files.** Next to the edit target's layer: `<layer folder>/imported/<stem>/`, holding
 `<stem>.usdc` and `textures/`.
 - The folder name is a setting. A studio config can lock it ([STUDIO_CONFIG.md](STUDIO_CONFIG.md) §5).
-- An anonymous, never-saved layer has no folder. The dialog's Save to is then empty and Import
-  is disabled until one is chosen; `import_asset()` raises unless it's given `folder`.
+- An anonymous, never-saved layer has no folder. Save to is then empty and Import refuses,
+  saying why, until one is chosen or the file is referenced (§9); `import_asset()` raises unless it's given `folder`.
 
 **The prim.** Called by the file's stem, made valid (`TfMakeValidIdentifier`, keeping a leading
 digit: `2 chairs` is `_2_chairs`) and unique among its siblings (`Helmet`, `Helmet1`).
 - An Xform with `kind = component`, holding the reference.
 - Where it goes depends on how the import was asked for:
   - **File > Import…:** under the selected prim, or at the stage's default prim when nothing or
-    several prims are selected. The dialog's first line names the parent, as the Create menu
+    several prims are selected. The picker's title names the parent, as the Create menu
     does ([CREATE_MENU.md](CREATE_MENU.md) §3).
   - **A drop:** where [FILE_DROP.md](FILE_DROP.md) §3 says.
 
@@ -143,7 +143,7 @@ the new prim as one `xformOp:transform:importCorrection`:
 
 It's an op of its own, so the user's own translate, rotate and scale stay clean, and the
 Attribute Editor shows the correction under a name that says what it is. It's first in
-`xformOpOrder`, the outermost, applied to the file's whole contents. The import dialog can turn it
+`xformOpOrder`, the outermost, applied to the file's whole contents. The import's options can turn it
 off.
 
 The units a file has when it doesn't say: glTF, OBJ and PLY are Y-up in metres, STL is Z-up in
@@ -287,10 +287,11 @@ for every platform, as the pin changed.
 ## 9. Asking for it
 
 - **File > Import…** (`mesh_import::importInteractively()`), enabled when a stage is current,
-  opens the asset picker filtered by the registry (§1), then the options dialog:
+  opens the asset picker filtered by the registry (§1), titled **Import into /World**, with the
+  options in its Options section ([ASSET_PICKER.md](ASSET_PICKER.md) §3.3), open by default:
 
   ```
-  Import Helmet.glb into /World
+  ▼ Options
     Mode        (•) Import (convert)  ( ) Reference the file
     Save to     [/show/shot/imported/Helmet          ][…]
     Materials   [Both ▾]
@@ -300,11 +301,21 @@ for every platform, as the pin changed.
                                   [Cancel]  [Import]
   ```
 
-  Emission shows for glTF, GLB and OBJ only (§6). A USD file has only Reference, and an Alembic
-  file starts on it. When Save to holds files already, it asks **Keep Both**, **Replace** or
-  **Cancel**.
+  Until 2026-12-07 this was a dialog of its own after the picker. In the picker the options
+  follow the files as they are chosen (`ImportOptionsPanel`):
+  - **Emission** shows for glTF, GLB and OBJ only (§6), and while nothing is chosen.
+  - **Mode:** a USD file has only Reference, and an Alembic file starts on it. A mode the user
+    picked stands for whatever is chosen next, where it can.
+  - **Save to** is the chosen file's folder, `imported/Helmet`. A folder typed for one file stays
+    while that file is chosen, and another file gets its own again. One chosen with **…** is where
+    every import then goes, each in a folder of its own.
+  - **A stage never saved** has no folder beside it: Import says so and opens the section, until
+    a folder is chosen or the file is referenced.
+
+  When Save to holds files already, it asks **Keep Both**, **Replace** or **Cancel**, after the
+  picker has closed.
 - **Several files at once:** the picker takes several (`pickAssets()`, Shift and Ctrl/Cmd in its
-  list). One dialog for all of them ("Import 3 files into /World"), its Save each in naming the
+  list). The options are for all of them, Save each in naming the
   folder each gets a folder of its own in; USD files among them are referenced. They're
   converted one after another on one worker thread, then placed as one undo step ("Import 3
   Files", `placeAll()`), selected, with one notification; a file that fails is listed in it,

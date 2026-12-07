@@ -6,6 +6,7 @@
 
 #include "usdcc/assets/activity.h"
 #include "usdcc/core/settings.h"
+#include "usdcc/ui/category_section.h"
 #include "usdcc/usd/asset_picker.h"
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/asset_settings.h"
@@ -139,6 +140,25 @@ QTreeWidgetItem* findPlace(const QTreeWidget* places, const QString& group, cons
     }
     return nullptr;
 }
+
+// A panel for the picker's Options section (§3.3) that says what it was told.
+class FakePanel final : public AssetPickerOptionsPanel {
+public:
+    QStringList files;
+    QString summaryText;
+    QString problemText;
+    bool open = false;
+
+    QString key() const override { return QStringLiteral("pickerTest"); }
+    bool openAtFirst() const override { return open; }
+    void setFiles(const QStringList& chosen) override { files = chosen; }
+    QString summary() const override { return summaryText; }
+    QString problem() const override { return problemText; }
+    void say(const QString& text) {
+        summaryText = text;
+        Q_EMIT changed();
+    }
+};
 
 void touch(const QString& file) {
     QDir().mkpath(QFileInfo(file).absolutePath());
@@ -416,6 +436,108 @@ USDCC_TEST(asset_picker_several_files) {
     AssetPickerDialog single(options);
     waitForListing(single);
     CHECK(single.entriesView()->selectionMode() != QAbstractItemView::ExtendedSelection, "and not without the option");
+}
+
+// The Options section (docs/ASSET_PICKER.md §3.3): a caller's panel under the list, told what
+// is chosen, asked before it's taken, and given back when the dialog closes.
+USDCC_TEST(asset_picker_options_section) {
+    TestSettings settings;
+    ScopedScale scale;
+    QTemporaryDir dir;
+    touch(dir.filePath("assets/a.usda"));
+    touch(dir.filePath("assets/b.usda"));
+    const QString a = QDir::cleanPath(dir.filePath("assets/a.usda"));
+    const QString b = QDir::cleanPath(dir.filePath("assets/b.usda"));
+    AssetPickerOptions options;
+    options.filters = {"USD Files (*.usd *.usda *.usdc *.usdz)"};
+    options.start = dir.filePath("assets");
+    {
+        AssetPickerDialog plain(options);
+        CHECK(!plain.optionsSection() && plain.acceptButton()->text().contains("Open"), "without a panel, no section");
+    }
+
+    FakePanel panel;
+    options.optionsPanel = &panel;
+    options.acceptLabel = "Import";
+    options.multiple = true;
+    {
+        AssetPickerDialog dialog(options);
+        waitForListing(dialog);
+        usdcc::ui::CategorySection* section = dialog.optionsSection();
+        CHECK(section && section->isCollapsed() && panel.parentWidget() != nullptr, "the panel, in a section that starts closed");
+        CHECK(dialog.acceptButton()->text() == "Import", "the button says what it does");
+        CHECK(panel.files.isEmpty(), "nothing chosen yet: %s", qPrintable(panel.files.join(", ")));
+
+        dialog.entriesView()->setCurrentItem(findTop(dialog.entriesView(), "a.usda"));
+        CHECK(panel.files == QStringList({a}), "told the file chosen: %s", qPrintable(panel.files.join(", ")));
+        findTop(dialog.entriesView(), "b.usda")->setSelected(true);
+        CHECK(panel.files == QStringList({a, b}), "and several: %s", qPrintable(panel.files.join(", ")));
+        dialog.entriesView()->clearSelection();
+        dialog.fileNameEdit()->setText("typed.usda");
+        CHECK(panel.files == QStringList({QDir::cleanPath(dir.filePath("assets/typed.usda"))}), "or the name typed: %s",
+              qPrintable(panel.files.join(", ")));
+
+        // Closed, the header says what isn't at its default; open, the options say it themselves.
+        QToolButton* header = section->findChild<QToolButton*>(QStringLiteral("sectionHeader"));
+        CHECK(header && header->text() == "Options", "the header: %s", header ? qPrintable(header->text()) : "none");
+        panel.say("payloads off");
+        CHECK(header && header->text() == "Options: payloads off", "with what's set: %s",
+              header ? qPrintable(header->text()) : "none");
+        const int closed = dialog.height();
+        dialog.setOptionsOpen(true);
+        CHECK(!section->isCollapsed() && header->text() == "Options", "opened");
+        CHECK(dialog.height() > closed, "the dialog grows by it, rather than the list shrinking: %d, %d", closed, dialog.height());
+        dialog.setOptionsOpen(false);
+        CHECK(dialog.height() == closed, "and shrinks back: %d, %d", closed, dialog.height());
+        dialog.setOptionsOpen(true);
+
+        // The panel can refuse what's chosen: said in the status, and nothing is taken.
+        dialog.setOptionsOpen(false, false);
+        panel.problemText = "nowhere to save it";
+        dialog.fileNameEdit()->setText("a.usda");
+        dialog.accept();
+        CHECK(dialog.chosenFile().isEmpty() && dialog.statusLabel()->text() == "nowhere to save it" && !section->isCollapsed(),
+              "refused, with why, the options opened: %s", qPrintable(dialog.statusLabel()->text()));
+        panel.problemText.clear();
+        dialog.accept();
+        CHECK(dialog.chosenFile() == a && panel.files == QStringList({a}), "taken once it allows it, told the file: %s",
+              qPrintable(panel.files.join(", ")));
+    }
+    CHECK(panel.parentWidget() == nullptr && panel.isHidden(), "the panel is the caller's again when the dialog is gone");
+
+    {
+        // Left open, it's open in the next picker with a panel of this key.
+        AssetPickerDialog again(options);
+        waitForListing(again);
+        CHECK(!again.optionsSection()->isCollapsed(), "remembered open");
+
+        // The system's dialog: with the options open, its file comes back chosen, to be
+        // opened with them; closed, it's taken at once.
+        again.setSystemDialog([b]() { return b; });
+        again.navigate(dir.path());
+        waitForListing(again);
+        again.systemDialog();
+        waitForListing(again);
+        CHECK(again.chosenFile().isEmpty() && again.location() == QDir::cleanPath(dir.filePath("assets")) &&
+                  again.fileNameEdit()->text() == "b.usda" && panel.files == QStringList({b}),
+              "open: back in the picker, chosen: %s in %s", qPrintable(again.fileNameEdit()->text()),
+              qPrintable(again.location()));
+        again.setOptionsOpen(false);
+        again.systemDialog();
+        CHECK(again.chosenFile() == b, "closed: taken: %s", qPrintable(again.chosenFile()));
+    }
+    {
+        AssetPickerDialog closed(options);
+        CHECK(closed.optionsSection()->isCollapsed(), "remembered closed");
+    }
+    FakePanel eager;
+    eager.open = true;
+    options.optionsPanel = &eager;
+    TestSettings::remove();
+    {
+        AssetPickerDialog first(options);
+        CHECK(!first.optionsSection()->isCollapsed(), "a panel can ask to start open, until the user closes it");
+    }
 }
 
 // The list's ".." row goes to the folder above; the columns sort, with ".." and folders on top.

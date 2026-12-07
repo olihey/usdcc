@@ -52,6 +52,8 @@ CategorySection::CategorySection(const QString& key, const QString& title, QWidg
     });
 }
 
+void CategorySection::setTitle(const QString& title) { m_header->setText(title); }
+
 void CategorySection::addRow(QWidget* row) { m_bodyLayout->addWidget(row); }
 
 void CategorySection::addHeaderWidget(QWidget* widget) { m_headerLayout->addWidget(widget); }

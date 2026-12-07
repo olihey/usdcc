@@ -16,7 +16,7 @@
 #include "usdcc/usd/current_stage_ui.h"
 #include "usdcc/usd/layer_actions.h"
 #include "usdcc/usd/mesh_import_actions.h"
-#include "usdcc/usd/open_stage_options_dialog.h"
+#include "usdcc/usd/open_stage_options_panel.h"
 #include "usdcc/usd/prim_context_menu.h"
 #include "usdcc/usd/prim_tree_dialog.h"
 #include "usdcc/usd/recent_files.h"
@@ -44,7 +44,6 @@
 #include <algorithm>
 #include <functional>
 #include <string>
-#include <tuple>
 #include <vector>
 
 namespace usdcc::app {
@@ -74,24 +73,20 @@ void buildFileMenu(AppContext& ctx) {
         options.context = usdcc::usd::stageResolverContext(std::string());
         return usdcc::usd::pickAsset(&window, options);
     };
-    QObject::connect(openStageAction, &QAction::triggered, &window, [stageOpener, pickStage]() {
-        const QString path = pickStage(QObject::tr("Open USD Stage"));
-        if (!path.isEmpty()) {
-            stageOpener->open(path);
-        }
-    });
-    // File > Open Stage with Options...: the file, then how to open it (docs/WORKSPACES.md §8).
-    QAction* openWithOptionsAction = fileMenu->addAction(QObject::tr("Open Stage with O&ptions..."));
-    openWithOptionsAction->setObjectName(QStringLiteral("openStageWithOptions"));
-    openWithOptionsAction->setStatusTip(
-        QObject::tr("Open a stage, choosing whether it becomes current, a workspace, and whether its payloads load"));
-    QObject::connect(stageOpener, &usdcc::usd::StageOpener::busyChanged, openWithOptionsAction,
-                     [openWithOptionsAction](bool busy) { openWithOptionsAction->setEnabled(!busy); });
-    QObject::connect(openWithOptionsAction, &QAction::triggered, &window, [stageOpener, &window, &workspaceLibrary, pickStage]() {
-        const QString path = pickStage(QObject::tr("Open USD Stage"));
-        if (path.isEmpty()) return;
-        usdcc::usd::OpenStageOptionsDialog dialog(path, &workspaceLibrary, &window);
-        if (dialog.exec() == QDialog::Accepted) stageOpener->open(path, dialog.options());
+    openStageAction->setObjectName(QStringLiteral("openStage"));
+    openStageAction->setStatusTip(QObject::tr(
+        "Open a stage; the picker's Options choose whether it becomes current, a workspace, and whether its payloads load"));
+    QObject::connect(openStageAction, &QAction::triggered, &window, [stageOpener, &window, &workspaceLibrary]() {
+        // How it opens is in the picker's Options section (docs/WORKSPACES.md §8,
+        // docs/ASSET_PICKER.md §3.3): left as they are, as Open Stage always did.
+        usdcc::usd::OpenStageOptionsPanel panel(&workspaceLibrary);
+        usdcc::usd::AssetPickerOptions options;
+        options.title = QObject::tr("Open USD Stage");
+        options.filters = usdcc::usd::mesh_import::fileFilters();
+        options.context = usdcc::usd::stageResolverContext(std::string());
+        options.optionsPanel = &panel;
+        const QString path = usdcc::usd::pickAsset(&window, options);
+        if (!path.isEmpty()) stageOpener->open(path, panel.options());
     });
     // File > Open Stage from URL...: a stage on a server (docs/REMOTE_ASSETS.md §10).
     QAction* openUrlAction = fileMenu->addAction(QObject::tr("Open Stage from &URL..."));
@@ -103,18 +98,14 @@ void buildFileMenu(AppContext& ctx) {
         const QString url = usdcc::usd::askForAssetUrl(&window);
         if (!url.isEmpty()) stageOpener->open(url);
     });
-    // Both keys are settings (Shortcuts > File).
-    for (const auto& [key, label, fallback, action] :
-         {std::tuple{"Shortcuts/file.openStage", "Open stage", "Ctrl+O", openStageAction},
-          std::tuple{"Shortcuts/file.openStageWithOptions", "Open stage with options", "Ctrl+Shift+O", openWithOptionsAction}}) {
-        usdcc::core::Settings::instance().define({.key = key,
-                                                  .category = "Shortcuts",
-                                                  .group = "File",
-                                                  .label = label,
-                                                  .type = usdcc::core::SettingType::Shortcut,
-                                                  .defaultValue = std::string(fallback)});
-        usdcc::ui::bindShortcut(action, key);
-    }
+    // Its key is a setting (Shortcuts > File).
+    usdcc::core::Settings::instance().define({.key = "Shortcuts/file.openStage",
+                                              .category = "Shortcuts",
+                                              .group = "File",
+                                              .label = "Open stage",
+                                              .type = usdcc::core::SettingType::Shortcut,
+                                              .defaultValue = std::string("Ctrl+O")});
+    usdcc::ui::bindShortcut(openStageAction, "Shortcuts/file.openStage");
     // After a stage opened with options: Make current, the workspace, and a word when
     // the file was open already, so its payloads stayed as they were.
     QObject::connect(stageOpener, &usdcc::usd::StageOpener::opened, &window,

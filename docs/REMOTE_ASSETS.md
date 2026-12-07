@@ -147,7 +147,7 @@ A server is added on the editor's Servers tab (§10.1), saved, and used.
 
 - **With no environment:** the configuration names no default (`"environment"`), and nothing else
   chose one (§10). The context's environment is then empty and its names are the servers' ids. The
-  status bar's button and Open Stage with Options show nothing while no environment is configured.
+  status bar's button and Open Stage's options show nothing while no environment is configured.
 - **In an environment:** its names, and beside them each server by its id. With `nas1` and
   `nas1_test`, and a `test` environment whose only name is `"nas1": ["nas1_test", "nas1"]`, the
   picker has `webdav://nas1/` (TEST over PROD) and `webdav://nas1_test/` (that server alone).
@@ -443,7 +443,8 @@ Built in phase 4 (§13.4) but for what is marked *not built*.
   environment's servers first, then whatever OpenUSD's own resolvers give the asset, so a local
   file's folder still counts. *Checked* in the spike that `UsdStage::Open(path)` alone would
   resolve the root before any context is bound. The default environment is **Settings > Assets >
-  Environment**, else the configuration's; **Open Stage with Options** offers the others when
+  Environment**, else the configuration's; **Open Stage's options**
+([WORKSPACES.md](WORKSPACES.md) §8) offer the others when
   there is more than one, so two open stages can differ. Helpers in
   [asset_servers.h](../src/cpp/usd/include/usdcc/usd/asset_servers.h).
 - **Resolving outside composition.** These bind the stage's context:
@@ -595,7 +596,7 @@ uses that from then on (the studio's variable still wins when set, so the dialog
 Layering a user's file over a studio's is open question 1.
 
 **Not in it:** the user's own Settings > Assets (environment override, offline, allowed hosts, cache
-size), which stay settings; and anything about one stage, which is Open Stage with Options.
+size), which stay settings; and anything about one stage, which is in Open Stage's options.
 
 **Testing** (`tests/asset_servers_editor_test.cpp`): the model round-trips a configuration file
 unchanged, unknown keys included; adding, renaming and removing a server updates the stacks or is
@@ -881,8 +882,8 @@ What §10 describes, in [asset_servers.h](../src/cpp/usd/include/usdcc/usd/asset
 - **Every test program** of the build passes.
 
 **Not checked:** the app's own viewport drawing a server's texture (offscreen has no OpenGL; the
-Storm check above was outside it); the login dialog, Open Stage from URL, Open Stage with Options'
-environment choice, the status bar and the host toast, which were built but not clicked; `https://`;
+Storm check above was outside it); the login dialog, Open Stage from URL, the environment choice
+in Open Stage's options, the status bar and the host toast, which were built but not clicked; `https://`;
 Linux; and a 401 in the app.
 
 ### 13.5 Later: more storage backends through OpenDAL

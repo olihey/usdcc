@@ -15,7 +15,7 @@
 #include "usdcc/usd/asset_settings.h"
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/asset_sources.h"
-#include "usdcc/usd/open_stage_options_dialog.h"
+#include "usdcc/usd/open_stage_options_panel.h"
 
 #include <pxr/usd/ar/resolverContext.h>
 #include <QTabWidget>
@@ -521,8 +521,25 @@ USDCC_TEST(asset_folders_remember_their_environment) {
     usdcc::usd::rememberFolderEnvironment("C:/proj/shots", "test");
     CHECK(usdcc::usd::rememberedEnvironment("C:/proj/shots/x.usda") == "test", "a folder's own wins");
     {
-        OpenStageOptionsDialog options(QStringLiteral("C:/proj/shots/x.usda"), nullptr);
-        CHECK(options.options().assetEnvironment == "test", "Open Stage with Options starts with it");
+        // Open Stage's options (docs/ASSET_PICKER.md §3.3) follow the file chosen.
+        OpenStageOptionsPanel options(nullptr);
+        CHECK(options.assetEnvironmentBox() != nullptr, "the environments to pick from");
+        if (options.assetEnvironmentBox()) {
+            QComboBox* box = options.assetEnvironmentBox();
+            options.setFiles({QStringLiteral("C:/proj/shots/x.usda")});
+            CHECK(box->currentData().toString() == "test", "Open Stage's options show the folder's: %s",
+                  qPrintable(box->currentData().toString()));
+            CHECK(options.options().assetEnvironment.empty() && options.summary().isEmpty(),
+                  "which the opener finds too, so it's left to it");
+            const int other = box->findData(QStringLiteral("prod")) == box->currentIndex() ? 0 : box->findData(QStringLiteral("prod"));
+            box->setCurrentIndex(other);
+            Q_EMIT box->activated(other);
+            CHECK(options.options().assetEnvironment == box->currentData().toString().toStdString() &&
+                      options.summary().contains(box->currentText()),
+                  "one picked is asked for, and said: %s", qPrintable(options.summary()));
+            options.setFiles({QStringLiteral("C:/proj/assets/a.usda")});
+            CHECK(box->currentIndex() == other, "and stays, whatever file is chosen next");
+        }
     }
     CHECK(usdcc::usd::forgetFolderEnvironment("C:/proj/shots/x.usda") &&
               usdcc::usd::rememberedEnvironment("C:/proj/shots/x.usda") == "prod",

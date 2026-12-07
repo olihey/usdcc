@@ -76,6 +76,7 @@ Who registers one:
 |   lib          |                                                   |
 +----------------+---------------------------------------------------+
 | File name: [ hero.usd            ]   [ USD Files (*.usd *.usda…) ] |
+| ▶ Options: payloads off                                            |
 | Path: (o) Relative  ( ) Absolute        [System dialog…] [Open] [Cancel] |
 +--------------------------------------------------------------------+
 ```
@@ -101,10 +102,12 @@ Who registers one:
 - **From** shows which endpoint delivered an entry, when a name has more than one.
 - **Filters** by extension, as today's dialogs have.
 - **Relative or Absolute** is shown when the result goes into a layer (§4).
+- **Options** is there when the caller has some for the file chosen: Open Stage and Import (§3.3).
 - **System dialog…** opens the OS file dialog, for network drives, shell extensions and habits. Its
   choice comes back through the picker.
 - **With no source registered,** usdcc opens the system dialog directly, exactly as today. The
-  picker only appears once there is something to browse besides the disk.
+  picker only appears once there is something to browse besides the disk, or when there are
+  options to show (§3.3), which the system dialog has no room for.
 
 ### 3.1 Favourites
 
@@ -194,6 +197,40 @@ QString usdcc::usd::pickAsset(QWidget* parent, const AssetPickerOptions& options
 `AssetPickerOptions` holds the title, filters, start location, the stage (for its resolver context)
 and the layer the result is anchored against, if any.
 
+### 3.3 Options
+
+*Added 2026-12-07.* Open Stage and Import each asked how to open or import in a second dialog after
+the file was chosen. Both are now a section of the picker, under the file name: one dialog, and the
+options can follow the file while it is being chosen.
+
+- **The caller's panel.** `AssetPickerOptions::optionsPanel` is an `AssetPickerOptionsPanel`, a
+  widget the caller makes and keeps. The picker shows it in a collapsible section, tells it the
+  files chosen so far (`setFiles()`: the list's selection, or the name typed), asks it before
+  they're taken (`problem()`), and gives it back when it closes, so the caller reads the options
+  from it afterwards. The picker knows nothing of stages or imports.
+- **Which options** is the caller's: File > Open Stage has how a stage opens
+  ([WORKSPACES.md](WORKSPACES.md) §8), File > Import how a file comes in
+  ([MESH_IMPORT.md](MESH_IMPORT.md) §9). What they hold then follows the files: Import's Emission
+  shows for glTF, GLB and OBJ, a USD file has only Reference, and Open Stage's asset servers are
+  the chosen file's folder's. A `.glb` chosen in Open Stage is still opened as a stage, so it gets
+  the stage's options, not Import's.
+- **Closed or open.** Open Stage's starts closed and Import's open, since where an import is saved
+  is worth seeing. What the user left it at is remembered per panel
+  (`AssetPicker/options/<key>/open` in usdcc.ini). Opening it makes the dialog taller rather than
+  the list shorter.
+- **Closed, the header says what is set:** "Options: payloads off", "Options: saved to
+  imported/Helmet". The values themselves start from their defaults each time.
+- **A refusal** is said in the status line with the section opened, and nothing is taken: a
+  conversion with no folder to go to.
+- **The picker is always shown** for these two, also with no server configured. The system dialog
+  can't hold the options: Qt doesn't expose the native dialogs' own extension points.
+- **System dialog…** with the section open brings its file back into the picker, chosen, so the
+  options are seen for it before it's opened; with it closed the file is taken at once, with the
+  options as they are.
+- **The button** says what the caller does (`AssetPickerOptions::acceptLabel`): Import.
+- **Not for a save,** and not for the other callers (Add Reference, the asset field), which have
+  no options and keep the system dialog while there's nothing to browse.
+
 ## 4. What it returns
 
 An asset path, not a file path:
@@ -217,7 +254,7 @@ Read sites, in phase 5:
 
 | Where | Today |
 |---|---|
-| File > Open Stage, Open Stage with Options | [file_menu.cpp](../src/cpp/app/file_menu.cpp), two `getOpenFileName` |
+| File > Open Stage, and Open Stage with Options (since 2026-12-07 its Options section, §3.3) | [file_menu.cpp](../src/cpp/app/file_menu.cpp), two `getOpenFileName` |
 | File > Show USDA, Show Prims | [file_menu.cpp](../src/cpp/app/file_menu.cpp) |
 | Layer Editor > Add Existing Layer | [layer_editor_view_panel.cpp](../src/cpp/usd/src/layer_editor_view_panel.cpp) |
 | The asset field's browse button, everywhere it's used: | [property_editors.cpp](../src/cpp/usd/src/properties/property_editors.cpp), one place for all of these |
@@ -289,7 +326,8 @@ favourite on a name the environment lacks greyed with no request made, favourite
 renamed, moved and removed, recent folders, a `file:///` start, a missing file not chosen, This PC,
 and relative paths on disk and on a server.
 
-**Where it's used,** in place of the system dialog: File > Open Stage, Open Stage with Options,
+**Where it's used,** in place of the system dialog: File > Open Stage (with its options since
+2026-12-07, §3.3 and §9.2), File > Import ([MESH_IMPORT.md](MESH_IMPORT.md) §9),
 Preview > Show USDA and Show Prims, the Layer Editor's Add Existing Layer, the asset field's "…"
 (the Attribute Editor, the Material Editor's node inputs and Add Input, a composition arc's file),
 and Add Reference and Add Payload. A sublayer or reference on a server is written relative to its
@@ -373,3 +411,25 @@ Built 2026-11-22, with phase 6 of [REMOTE_ASSETS.md](REMOTE_ASSETS.md) (§13.6).
   - `layer_actions::saveStageAs` writing to TEST with PROD untouched, a new file, a conflict named
     in the error, and a read-only stack refusing.
 - **Not checked:** the dialog clicked through by hand in the app.
+
+### 9.2 The Options section as built
+
+Built 2026-12-07 (§3.3).
+
+- **`AssetPickerOptionsPanel`** ([asset_picker.h](../src/cpp/usd/include/usdcc/usd/asset_picker.h)):
+  `key()`, `openAtFirst()`, `setFiles()`, `summary()`, `problem()` and a `changed()` signal. The
+  section is a `CategorySection`, as the Attribute Editor's are.
+- **`OpenStageOptionsPanel`** replaces the Open Stage with Options dialog and its menu item
+  ([WORKSPACES.md](WORKSPACES.md) §8); **`ImportOptionsPanel`** replaces File > Import's dialog
+  ([MESH_IMPORT.md](MESH_IMPORT.md) §9).
+- **Tests:** `asset_picker_options_section` ([asset_picker_test.cpp](../tests/asset_picker_test.cpp)),
+  `import_options_follow_the_files` and `import_options_need_a_folder`
+  ([import_options_panel_test.cpp](../tests/import_options_panel_test.cpp)), and
+  `workspace_open_stage_with_options` for the stage's.
+
+**Not built:**
+
+- **The system dialog taking several files** for Import: it gives one, as before.
+- **Options for the other callers,** and the picker always shown for them.
+- **Open Stage offering to import** a mesh file into a new stage, rather than opening it through
+  its plugin.

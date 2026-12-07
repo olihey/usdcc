@@ -168,6 +168,7 @@ add_executable(usdcc_ui_tests
     property_sheet_refresh_test.cpp
     asset_path_test.cpp
     asset_picker_test.cpp
+    import_options_panel_test.cpp
     assets_test_server.h
     assets_test_server.cpp
     asset_activity_test.cpp

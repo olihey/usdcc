@@ -258,6 +258,7 @@ add_library(usdcc_usd_ui SHARED
     include/usdcc/usd/prim_actions.h
     include/usdcc/usd/mesh_import.h
     include/usdcc/usd/mesh_import_actions.h
+    include/usdcc/usd/import_options_panel.h
     include/usdcc/usd/prim_context_menu.h
     include/usdcc/usd/prim_icons.h
     include/usdcc/usd/preview_stage.h
@@ -296,7 +297,7 @@ add_library(usdcc_usd_ui SHARED
     include/usdcc/usd/selection_menu.h
     include/usdcc/usd/current_stage_ui.h
     include/usdcc/usd/session_stages.h
-    include/usdcc/usd/open_stage_options_dialog.h
+    include/usdcc/usd/open_stage_options_panel.h
     include/usdcc/usd/stage_opener.h
     include/usdcc/usd/window_preview.h
     include/usdcc/usd/stages_menu.h
@@ -376,6 +377,7 @@ add_library(usdcc_usd_ui SHARED
     src/prim_actions.cpp
     src/mesh_import.cpp
     src/mesh_import_actions.cpp
+    src/import_options_panel.cpp
     src/prim_context_menu.cpp
     src/prim_icons.cpp
     src/preview_stage.cpp
@@ -412,7 +414,7 @@ add_library(usdcc_usd_ui SHARED
     src/selection_menu.cpp
     src/current_stage_ui.cpp
     src/session_stages.cpp
-    src/open_stage_options_dialog.cpp
+    src/open_stage_options_panel.cpp
     src/stage_opener.cpp
     src/window_preview.cpp
     src/stages_menu.cpp

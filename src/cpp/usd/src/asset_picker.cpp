@@ -5,6 +5,7 @@
 #include "usdcc/assets/transport.h"
 #include "usdcc/assets/uri.h"
 #include "usdcc/core/qt_text.h"
+#include "usdcc/ui/category_section.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
 #include "usdcc/ui/theme.h"
@@ -76,6 +77,8 @@ constexpr int kSizeRole = Qt::UserRole + 2;
 constexpr int kModifiedRole = Qt::UserRole + 3;
 constexpr auto kSortColumnKey = "AssetPicker/sortColumn";
 constexpr auto kSortOrderKey = "AssetPicker/sortOrder";
+// Whether a panel's Options section is open: AssetPicker/options/<its key>/open.
+QString optionsOpenKey(const QString& key) { return QStringLiteral("AssetPicker/options/%1/open").arg(key); }
 
 // A row of the folder's list. Sorted by any column, ".." stays on top, folders above files,
 // and rows that aren't entries (Show More, a busy or error row) at the bottom, either way.
@@ -383,7 +386,7 @@ QString assetPathForChoice(const QString& chosen, const PXR_NS::SdfLayerHandle& 
 }
 
 QString pickAsset(QWidget* parent, const AssetPickerOptions& options) {
-    if (!assetPickerAvailable()) {
+    if (!assetPickerAvailable() && !options.optionsPanel) {
         // Nothing to browse besides the disk: the system dialog, as before (§3).
         const QString start = isRemote(options.start) ? QString() : options.start;
         const QString file =
@@ -399,7 +402,7 @@ QString pickAsset(QWidget* parent, const AssetPickerOptions& options) {
 QStringList pickAssets(QWidget* parent, AssetPickerOptions options) {
     options.multiple = true;
     options.save = false;
-    if (!assetPickerAvailable()) {
+    if (!assetPickerAvailable() && !options.optionsPanel) {
         const QString start = isRemote(options.start) ? QString() : options.start;
         QStringList written;
         for (const QString& file : QFileDialog::getOpenFileNames(parent, options.title, start,
@@ -577,6 +580,20 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
     nameRow->addWidget(m_filter);
     layout->addLayout(nameRow);
 
+    // The caller's options for the file chosen (§3.3), closed unless they were left open.
+    AssetPickerOptionsPanel* panel = options.save ? nullptr : options.optionsPanel.data();
+    if (panel) {
+        m_optionsSection = new usdcc::ui::CategorySection(panel->key(), tr("Options"), this);
+        m_optionsSection->setObjectName(QStringLiteral("assetOptions"));
+        m_optionsSection->addRow(panel);
+        panel->show();
+        m_optionsSection->setCollapsed(true);
+        layout->addWidget(m_optionsSection);
+        connect(m_optionsSection, &usdcc::ui::CategorySection::collapsedChanged, this,
+                [this](bool collapsed) { setOptionsOpen(!collapsed); });
+        connect(panel, &AssetPickerOptionsPanel::changed, this, &AssetPickerDialog::updateOptionsTitle);
+    }
+
     auto* buttonsRow = new QHBoxLayout();
     if (options.anchorLayer) {
         buttonsRow->addWidget(new QLabel(tr("Path:"), this));
@@ -599,6 +616,8 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
     auto* buttons = new QDialogButtonBox((options.save ? QDialogButtonBox::Save : QDialogButtonBox::Open) |
                                              QDialogButtonBox::Cancel,
                                          this);
+    m_accept = buttons->button(options.save ? QDialogButtonBox::Save : QDialogButtonBox::Open);
+    if (!options.acceptLabel.isEmpty()) m_accept->setText(options.acceptLabel);
     buttonsRow->addWidget(buttons);
     layout->addLayout(buttonsRow);
 
@@ -630,9 +649,21 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
     connect(m_entries, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
         if (item && item->data(0, kKindRole).toString() == kFile) m_fileName->setText(item->text(0));
     });
+    if (m_optionsSection) {
+        connect(m_fileName, &QLineEdit::textChanged, this, &AssetPickerDialog::updateOptionFiles);
+        connect(m_entries, &QTreeWidget::itemSelectionChanged, this, &AssetPickerDialog::updateOptionFiles);
+    }
 
     buildPlaces();
     resize(usdcc::ui::scaled::size(860, 520));
+    if (m_optionsSection) {
+        // The closed header's height on top, so the list is as tall as without options.
+        m_optionsHeight = m_optionsSection->sizeHint().height();
+        resize(width(), height() + m_optionsHeight);
+        updateOptionsTitle();
+        const QSettings settings = usdcc::ui::appSettings();
+        if (settings.value(optionsOpenKey(panel->key()), panel->openAtFirst()).toBool()) setOptionsOpen(true, false);
+    }
 
     // Where to start: the given folder, or a given file's, with its name ready; else the last.
     QString start = withoutFileScheme(options.start.trimmed());
@@ -658,6 +689,72 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
 
 AssetPickerDialog::~AssetPickerDialog() {
     if (m_cancel) m_cancel->cancel();
+    // The options are the caller's, who reads them after the dialog has closed.
+    if (m_optionsSection && m_options.optionsPanel) {
+        m_options.optionsPanel->hide();
+        m_options.optionsPanel->setParent(nullptr);
+    }
+}
+
+void AssetPickerDialog::setOptionsOpen(bool open, bool remember) {
+    if (!m_optionsSection) return;
+    m_optionsSection->setCollapsed(!open);
+    updateOptionsTitle();
+    // The dialog takes the section's height, rather than the list giving it up.
+    if (layout()) layout()->activate();
+    const int height = m_optionsSection->sizeHint().height();
+    resize(width(), std::max(minimumSizeHint().height(), this->height() + height - m_optionsHeight));
+    m_optionsHeight = height;
+    if (remember && m_options.optionsPanel) {
+        QSettings settings = usdcc::ui::appSettings();
+        settings.setValue(optionsOpenKey(m_options.optionsPanel->key()), open);
+    }
+}
+
+void AssetPickerDialog::updateOptionsTitle() {
+    if (!m_optionsSection || !m_options.optionsPanel) return;
+    // Closed, the header says what isn't at its default, so nothing set is out of sight.
+    const QString summary = m_optionsSection->isCollapsed() ? m_options.optionsPanel->summary() : QString();
+    m_optionsSection->setTitle(summary.isEmpty() ? tr("Options") : tr("Options: %1").arg(summary));
+}
+
+QStringList AssetPickerDialog::chosenSoFar() const {
+    // As accept() reads them: several selected, else the name typed, else the row chosen.
+    if (m_options.multiple && !m_options.save) {
+        QStringList files;
+        for (int i = 0; i < m_entries->topLevelItemCount(); ++i) {
+            const QTreeWidgetItem* item = m_entries->topLevelItem(i);
+            if (item->isSelected() && item->data(0, kKindRole).toString() == kFile) files << item->data(0, kPathRole).toString();
+        }
+        if (files.size() > 1) return files;
+    }
+    const QString text = m_fileName->text().trimmed();
+    if (text.isEmpty()) {
+        const QTreeWidgetItem* current = m_entries->currentItem();
+        if (current && current->data(0, kKindRole).toString() == kFile) return {current->data(0, kPathRole).toString()};
+        return {};
+    }
+    QString candidate = withoutFileScheme(text);
+    if (!candidate.contains(QStringLiteral("://")) && !QDir::isAbsolutePath(candidate)) {
+        if (m_location.isEmpty() || m_location.endsWith(QStringLiteral("://"))) return {};
+        candidate = childOf(candidate);
+    }
+    return {candidate};
+}
+
+void AssetPickerDialog::updateOptionFiles() {
+    if (m_optionsSection && m_options.optionsPanel) m_options.optionsPanel->setFiles(chosenSoFar());
+}
+
+bool AssetPickerDialog::optionsAllow(const QStringList& files) {
+    if (!m_optionsSection || !m_options.optionsPanel) return true;
+    m_options.optionsPanel->setFiles(files);
+    const QString problem = m_options.optionsPanel->problem();
+    if (problem.isEmpty()) return true;
+    // Shown where it can be put right, without that becoming the section's remembered state.
+    setStatus(problem);
+    if (m_optionsSection->isCollapsed()) setOptionsOpen(true, false);
+    return false;
 }
 
 QString AssetPickerDialog::result() const {
@@ -715,6 +812,7 @@ void AssetPickerDialog::navigate(const QString& target) {
     m_listingTicket = m_listings.next();
     m_listing = false;
     m_location = location;
+    updateOptionFiles();
 
     m_scheme->setCurrentIndex(std::max(0, m_scheme->findData(scheme)));
     m_path->setText(remote ? restOf(location) : location);
@@ -985,6 +1083,7 @@ void AssetPickerDialog::showEntries(const std::vector<Listed>& entries, const QS
     for (int i = 0; i < m_entries->topLevelItemCount(); ++i) {
         if (m_entries->topLevelItem(i)->text(0) == m_fileName->text()) m_entries->setCurrentItem(m_entries->topLevelItem(i));
     }
+    updateOptionFiles();
 }
 
 void AssetPickerDialog::buildPlaces() {
@@ -1184,6 +1283,7 @@ bool AssetPickerDialog::acceptCandidate(const QString& candidate, bool listed) {
         chosen = QString::fromStdString(displayAssetPath(resolvable ? PXR_NS::ArGetResolver().CreateIdentifier(uri) : uri));
         folder = chosen.left(chosen.lastIndexOf(QLatin1Char('/')) + 1);
     }
+    if (!optionsAllow({chosen})) return false;
     m_chosen = chosen;
     addRecentFolder(folder);
     QDialog::accept();
@@ -1222,6 +1322,10 @@ void AssetPickerDialog::accept() {
                     m_chosenMany << QDir::cleanPath(info.absoluteFilePath());
                     folder = QDir::cleanPath(info.absolutePath());
                 }
+            }
+            if (!optionsAllow(m_chosenMany)) {
+                m_chosenMany.clear();
+                return;
             }
             m_chosen = m_chosenMany.front();
             addRecentFolder(folder);
@@ -1379,9 +1483,18 @@ void AssetPickerDialog::systemDialog() {
         QDialog::accept();
         return;
     }
-    const QString file = QFileDialog::getOpenFileName(this, windowTitle(), start,
-                                                      withAllFiles(m_options.filters).join(QStringLiteral(";;")));
-    if (!file.isEmpty()) acceptCandidate(file, false);
+    const QString file = m_chooseWithSystem ? m_chooseWithSystem()
+                                            : QFileDialog::getOpenFileName(this, windowTitle(), start,
+                                                                           withAllFiles(m_options.filters).join(QStringLiteral(";;")));
+    if (file.isEmpty()) return;
+    // With the options showing, the file comes back here, chosen, so they are seen for it
+    // before it's opened (§3.3). Closed, it's taken with them as they are.
+    if (m_optionsSection && !m_optionsSection->isCollapsed() && QFileInfo(file).isFile()) {
+        m_fileName->setText(QFileInfo(file).fileName());
+        navigate(QFileInfo(file).absolutePath());
+        return;
+    }
+    acceptCandidate(file, false);
 }
 
 void AssetPickerDialog::placesMenu(const QPoint& at) {

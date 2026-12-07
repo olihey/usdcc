@@ -48,7 +48,7 @@ public:
 
     bool busy() const { return m_busy; }
 
-    // File > Open Stage with Options... (docs/WORKSPACES.md §8).
+    // The Options of File > Open Stage... (docs/WORKSPACES.md §8).
     struct Options {
         // Off: opened with UsdStage::LoadNone, its payloads unloaded.
         bool loadPayloads = true;

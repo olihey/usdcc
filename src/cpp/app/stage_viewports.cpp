@@ -113,7 +113,7 @@ void showStagesAsTheyOpen(AppContext& ctx) {
     // Opens off the UI thread behind a progress dialog (the stage named on the
     // command line, in openInitialStage(), deliberately just blocks instead: there is
     // no window yet). Owned by `window`. Made before the handler below, which asks it how
-    // a stage is being opened (Open Stage with Options, docs/WORKSPACES.md §8).
+    // a stage is being opened (Open Stage's options, docs/WORKSPACES.md §8).
     auto* stageOpener = new usd::StageOpener(&stageManager, &window);
     ctx.stageOpener = stageOpener;
     ctx.viewportOnStageOpened = stageManager.stageOpened.connect(
@@ -121,7 +121,7 @@ void showStagesAsTheyOpen(AppContext& ctx) {
             // While Save Stage As puts the new file in the old stage's panels, the stage
             // it opens gets no viewport of its own.
             if (sessionLoading || usd::isSwitchingStage()) return;
-            // Open Stage with Options, Make current off: its viewport goes behind, and
+            // Open Stage's options, Make current off: its viewport goes behind, and
             // the current stage stays (docs/WORKSPACES.md §8.2).
             const usd::StageOpener::Options* opening = stageOpener->adopting();
             const bool behind = opening && opening->makeCurrent == usd::StageOpener::Options::MakeCurrent::No;

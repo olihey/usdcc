@@ -23,7 +23,7 @@ class StageManager;
 
 // Stages > a stage > Make Current: every view panel on screen (open, its tab in
 // front) in `dockManager` switches to `stage`, which becomes the current stage.
-// Open Stage with Options' Make current does the same (docs/WORKSPACES.md §8).
+// Open Stage's In every panel option does the same (docs/WORKSPACES.md §8).
 USDCC_USD_UI_API void makeCurrentEverywhere(StageManager* stageManager, ads::CDockManager* dockManager,
                                             const StageRefPtr& stage);
 

@@ -1,7 +1,7 @@
 // Workspaces (docs/WORKSPACES.md): the file format and its rules, the folders and
 // which file wins, switching the window to one (reusing panels, one viewport per
 // stage, views that follow the current stage), reading a layout back as one, the
-// controller behind the title bar's button, and File > Open Stage with Options.
+// controller behind the title bar's button, and File > Open Stage's options.
 // Runs in usdcc_ui_tests (Qt's offscreen platform).
 #include "test_harness.h"
 #include "test_settings.h"
@@ -20,7 +20,7 @@
 #include "usdcc/ui/workspace_controller.h"
 #include "usdcc/ui/workspace_library.h"
 #include "usdcc/usd/attributes_view_panel.h"
-#include "usdcc/usd/open_stage_options_dialog.h"
+#include "usdcc/usd/open_stage_options_panel.h"
 #include "usdcc/usd/outliner_view_panel.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/stage_opener.h"
@@ -931,20 +931,30 @@ def Xform "World"
     write(shipped.filePath("default.json"), workspaceText("default", "Default", "Scene", 10));
     write(shipped.filePath("three.json"), kThreeColumns);
     WorkspaceLibrary library({user.path(), shipped.path(), false});
-    usdcc::usd::OpenStageOptionsDialog dialog(files.filePath("main.usda"), &library);
-    usdcc::usd::StageOpener::Options options = dialog.options();
-    CHECK(options.loadPayloads && options.makeCurrent == usdcc::usd::StageOpener::Options::MakeCurrent::Everywhere &&
-              options.workspace.isEmpty(),
-          "by default: payloads, made current, the layout kept");
-    QComboBox* box = dialog.workspaceBox();
+    // Open Stage's options, in the picker's Options section (docs/ASSET_PICKER.md §3.3).
+    using MakeCurrent = usdcc::usd::StageOpener::Options::MakeCurrent;
+    usdcc::usd::OpenStageOptionsPanel panel(&library);
+    panel.setFiles({files.filePath("main.usda")});
+    usdcc::usd::StageOpener::Options options = panel.options();
+    CHECK(options.loadPayloads && options.makeCurrent == MakeCurrent::Default && options.workspace.isEmpty() &&
+              options.assetEnvironment.empty(),
+          "left alone, as Open Stage opens: payloads, in front and current, the layout kept");
+    CHECK(panel.summary().isEmpty(), "and nothing for the closed section to say: %s", qPrintable(panel.summary()));
+    int changes = 0;
+    QObject::connect(&panel, &usdcc::usd::AssetPickerOptionsPanel::changed, &panel, [&changes]() { ++changes; });
+    panel.everyPanelBox()->setChecked(true);
+    CHECK(panel.options().makeCurrent == MakeCurrent::Everywhere && panel.summary() == "in every panel" && changes == 1,
+          "In every panel, as Stages > Make Current: %s", qPrintable(panel.summary()));
+    QComboBox* box = panel.workspaceBox();
     CHECK(box->itemText(0) == "Use existing" && box->findData(QStringLiteral("three")) > 0, "the workspaces to pick from");
     box->setCurrentIndex(box->findData(QStringLiteral("three")));
-    dialog.loadPayloadsBox()->setChecked(false);
-    dialog.makeCurrentBox()->setChecked(false);
-    options = dialog.options();
-    CHECK(!options.loadPayloads && options.makeCurrent == usdcc::usd::StageOpener::Options::MakeCurrent::No &&
-              options.workspace == "three",
-          "as picked");
+    panel.loadPayloadsBox()->setChecked(false);
+    panel.makeCurrentBox()->setChecked(false);
+    options = panel.options();
+    CHECK(!options.loadPayloads && options.makeCurrent == MakeCurrent::No && options.workspace == "three", "as picked");
+    CHECK(!panel.everyPanelBox()->isEnabled(), "every panel only when it's made current");
+    CHECK(panel.summary() == "not made current, payloads off, workspace Three", "what the closed section says: %s",
+          qPrintable(panel.summary()));
 
     usdcc::usd::StageOpener opener(&app.stages, &app.window);
     StageRefPtr opened;

@@ -5,8 +5,8 @@ shading, editing layers, scripting. Each one is a small JSON file in a folder. A
 shows the active workspace and switches to another. Every workspace has a viewport area, which always
 holds one viewport per open stage, the current stage's in front.
 
-Also here: **File > Open Stage with Options...**, which opens a stage with a choice of making it current,
-switching workspace, and loading its payloads (§8).
+Also here: **File > Open Stage's options**, in its file picker: whether the stage becomes current,
+a workspace to switch to, and whether its payloads load (§8).
 
 Status: **phases 1 to 4 done** (§10.1 says what was built and where it differs from the plan). Planned
 2026-11-15 against `680fd27`.
@@ -535,7 +535,7 @@ reason, [SETTINGS.md](SETTINGS.md) §4).
 - Headings are section labels, not submenus: every workspace stays one click away. They're
   `QWidgetAction` labels (`#workspaceMenuHeading` in `app.qss`, small caps in the dimmed text color),
   since `QMenu::addSection()` draws its text or not depending on the style.
-- The Workspace list of Open Stage with Options (§8.2) groups the same way, with the headings as
+- The Workspace list of Open Stage's options (§8.2) groups the same way, with the headings as
   disabled items.
 - `usdcc.app.workspaces()` gives each one's `group`.
 - Each entry's tooltip: the description, then where its file is.
@@ -638,56 +638,54 @@ The viewport area is a rule of the workspace, not only of the switch:
   viewport" branch of `viewportOnStageOpened`.
 - **A stage closed** closes its viewport there, as now; the last one left with no stage stays, empty.
 
-## 8. File > Open Stage with Options...
+## 8. File > Open Stage's options
+
+*Changed 2026-12-07:* these were a dialog of their own after the file dialog, behind **File > Open
+Stage with Options...** (Ctrl+Shift+O). They are now the **Options** section of the asset picker
+that File > Open Stage... shows ([ASSET_PICKER.md](ASSET_PICKER.md) §3.3), and that menu item and
+its shortcut are gone.
 
 ### 8.1 Menu
-
-Under **Open Stage...**:
 
 ```
 File
   Open Stage...                    Ctrl+O
-  Open Stage with Options...       Ctrl+Shift+O
   Open Recent                    ▸
 ```
 
-Both shortcuts as Shortcut settings (`Shortcuts/file.openStage`, `Shortcuts/file.openStageWithOptions`),
-so they can be changed; neither has a key today.
+The shortcut is a Shortcut setting (`Shortcuts/file.openStage`), so it can be changed.
 
-### 8.2 The dialog
+### 8.2 The options
 
-First the usual file dialog. Then, for the chosen file:
+Under the picker's list, in a section that is closed until the user opens it:
 
 ```
-┌ Open Stage ───────────────────────────────────────────┐
-│ kitchen.usda                                           │
-│ C:/proj/kitchen/kitchen.usda                           │
-│                                                        │
-│ [x] Make current                                       │
-│     Show it in every panel on screen, and make it the  │
-│     current stage                                      │
-│                                                        │
-│ Workspace: [ Use existing            ▾ ]               │
-│                                                        │
-│ [x] Load payloads                                      │
-│     Off: payloads stay unloaded; load them later from  │
-│     the Outliner (Load Payload)                        │
-│                                                        │
-│                                     [Open]  [Cancel]   │
-└────────────────────────────────────────────────────────┘
+▼ Options
+    [x] Make current        [ ] In every panel
+    [x] Load payloads
+    Workspace: [ Use existing  ▾ ]   Asset servers: [ prod ▾ ]
 ```
 
 | Option | Default | On | Off |
 |---|---|---|---|
-| **Make current** | on | Like Stages > Make Current: every panel on screen shows the new stage, its viewport in front and focused, and it becomes current | It gets its viewport as a tab in the viewport area, behind; the current stage, the focus and every other panel stay as they are |
+| **Make current** | on | Its viewport comes to the front, focused, and it becomes the current stage; the other panels stay as they are | It gets its viewport as a tab in the viewport area, behind; the current stage, the focus and every other panel stay as they are |
+| **In every panel** | off | Like Stages > Make Current: every panel on screen shows the new stage, those showing another stage too. Only with Make current | Panels showing another stage keep it |
 | **Workspace** | Use existing | A workspace: applied once the stage is open, so the new stage's viewport is one of the viewport area's | Use existing: the layout stays; the stage's viewport goes in the viewport area (§7.3) |
-| **Load payloads** | on | `UsdStage::LoadAll`, as Open Stage does | `UsdStage::LoadNone`: quicker for a heavy stage; the Outliner's Load Payload brings them in |
+| **Load payloads** | on | `UsdStage::LoadAll` | `UsdStage::LoadNone`: quicker for a heavy stage; the Outliner's Load Payload brings them in |
+| **Asset servers** | the folder's, else the default | Shown when the asset configuration has more than one environment ([REMOTE_ASSETS.md](REMOTE_ASSETS.md) §4). It follows the file chosen until the user picks one | |
 
-- The defaults are the same every time, not the last ones used.
-- For comparison, plain **Open Stage** keeps today's behaviour: its viewport in front and current, the
-  other panels unchanged, payloads loaded.
+- **Left alone, the stage opens as Open Stage always did.** That is why Make current and In every
+  panel are two boxes: the dialog had one, on by default, which meant every panel.
+- The defaults are the same every time, not the last ones used. Whether the section is open is
+  remembered.
+- **Closed, the section's header says what isn't at its default** ("Options: payloads off"), so
+  nothing set is out of sight.
+- **What each option does** is in its tooltip; the dialog's lines of explanation would have made the
+  section taller than the list.
 - **A file that's open already** comes forward as now. Make current and Workspace still apply; Load
   payloads can't, and an info toast says the stage's payloads are as they were.
+- **Open Recent, a dropped file and Open Stage from URL** don't go through the picker, and open
+  with the defaults.
 - **Python**: the call scripts use to open a stage gains `load_payloads=True`, `make_current=None` and
   `workspace=None` keywords; `None` keeps today's behaviour.
 
@@ -699,7 +697,10 @@ First the usual file dialog. Then, for the chosen file:
   `isSwitchingStage()` is checked now), so `viewportOnStageOpened` in `main.cpp` knows whether to bring
   the viewport forward and focus it.
 - `makeCurrentEverywhere()` moves out of `StagesMenu` into a free function both use.
-- `OpenStageOptionsDialog` (`usdcc_usd_ui`), its Workspace list from the workspace library.
+- `OpenStageOptionsPanel` (`usdcc_usd_ui`, an `AssetPickerOptionsPanel`), its Workspace list from the
+  workspace library. `MakeCurrent::Default` when Make current is on, `Everywhere` with In every panel,
+  `No` when it's off; the asset environment only when the user picked one, as the opener finds the
+  folder's itself.
 
 ## 9. Code
 
@@ -716,8 +717,8 @@ First the usual file dialog. Then, for the chosen file:
 | `usdcc_ui`: `MainWindow` | Registers the trailing widget for hit testing |
 | `usdcc_ui`: `ViewPanel` | `virtual bool canClose()` |
 | `usdcc_ui`: `WorkspaceButton` | The button and its menu (§6), knowing only the library and a "switch to" callback |
-| `usdcc_usd_ui` | `OpenStageOptionsDialog`; `StageOpener::Options`; `makeCurrentEverywhere()` as a free function |
-| `main.cpp` | The library, the button, the first-start default, `viewportOnStageOpened` putting viewports in the viewport area, File > Open Stage with Options... |
+| `usdcc_usd_ui` | `OpenStageOptionsPanel` (a dialog until 2026-12-07, §8); `StageOpener::Options`; `makeCurrentEverywhere()` as a free function |
+| `main.cpp` | The library, the button, the first-start default, `viewportOnStageOpened` putting viewports in the viewport area, File > Open Stage... with its options |
 | `SessionController` | `"workspace"` in `layout` |
 | Python (`usdcc.app`) | §9.1 |
 | `resources/workspaces/` | The eight files (§4) and `workspace.schema.json`; the deploy copies them |
@@ -828,7 +829,7 @@ All four phases and 2b, on 2026-11-15.
 | 2 | Coming back to a workspace: its definition again, or how it was left (Maya, Blender)? | **Its definition, every time** (changed 2026-11-16). Phase 4 remembered how each was left, with a *Reset "<name>"*; a panel opened once then came back with the workspace, which no longer matched its file. Choosing a workspace is how the layout is reset; one worth keeping is saved as a workspace |
 | 3 | Do panels the workspace places switch to the current stage? | **Yes** (§7.1 step 4): a switch then always gives a predictable result. A panel on another stage is one dropdown away |
 | 4 | Do workspaces control side panels? | **Yes**, since 2026-11-16: a workspace has the side panels it names (`sidePanels`, with their edge and size) and hides the others. The first version left unnamed ones alone |
-| 5 | Does the Open Stage with Options dialog remember its last choices? | **No**, as asked: the defaults each time. Easy to change later |
+| 5 | Do Open Stage's options remember their last choices? | **No**, as asked: the defaults each time. Easy to change later. Since 2026-12-07 the section remembers whether it is open, and says in its header what is set (§8.2) |
 | 6 | A four-view's dividers: two rows that split on their own, or one cross that moves all four? | **Two rows** (§3.5.6), as ADS does it. A linked cross would need a splitter of our own inside one dock widget, i.e. one "Four View" panel holding four viewports, which then can't be rearranged by docking |
 | 10 | May orthographic views tumble? | **No** (§3.5.3), as Maya by default; a setting could allow it later, turning the view into a perspective one as it starts to turn |
 | 11 | Should following viewports reframe on every stage change, or keep a camera per stage? | **Reframe** (by their `fit`), simple and predictable. Keeping one per stage is possible later, kept in the viewport by stage |

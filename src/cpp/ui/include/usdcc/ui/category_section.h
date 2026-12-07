@@ -23,6 +23,8 @@ public:
     CategorySection(const QString& key, const QString& title, QWidget* parent = nullptr);
 
     const QString& key() const { return m_key; }
+    // The header's text, when it says more than a name ("Options: payloads off").
+    void setTitle(const QString& title);
 
     void addRow(QWidget* row);
     // A control in the header, before the row count (e.g. the transform stack's "+ Add").

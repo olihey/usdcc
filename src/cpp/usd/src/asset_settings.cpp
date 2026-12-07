@@ -301,7 +301,7 @@ void defineAssetSettings(core::Settings& settings) {
                      .label = "Environment",
                      .description = "Which servers a path such as webdav://studio/... means, and in which order: TEST "
                                     "over PROD, say. Empty for the configuration's own choice, which one the configuration "
-                                    "doesn't have gives too. Open Stage with Options "
+                                    "doesn't have gives too. The Options of File > Open Stage "
                                     "can open one stage in another. " +
                                     environmentsText() + " The servers are in " + config + ".",
                      .type = SettingType::String,
