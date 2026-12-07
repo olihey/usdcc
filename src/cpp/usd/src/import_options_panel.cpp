@@ -41,8 +41,9 @@ ImportOptionsPanel::ImportOptionsPanel(const StageRefPtr& stage, const Options& 
     m_convert->setObjectName(QStringLiteral("importConvert"));
     m_reference = new QRadioButton(tr("Reference the file"), modes);
     m_reference->setObjectName(QStringLiteral("importReference"));
-    m_convert->setToolTip(tr("Writes .usdc and its textures beside the stage, and references that. USD files are "
-                             "referenced either way"));
+    m_convert->setToolTip(tr(
+        "Writes .usdc and its textures beside the stage, and references that. USD files are "
+        "referenced either way"));
     m_reference->setToolTip(tr("References the file itself, through its plugin"));
     auto* group = new QButtonGroup(modes);
     group->addButton(m_convert);
@@ -69,7 +70,8 @@ ImportOptionsPanel::ImportOptionsPanel(const StageRefPtr& stage, const Options& 
     m_form->addRow(m_folderLabel, m_folderRow);
     connect(browse, &QToolButton::clicked, this, [this]() {
         const QString shown = QDir::fromNativeSeparators(m_folder->text().trimmed());
-        const QString start = shown.isEmpty() ? QString() : m_files.size() == 1 ? QFileInfo(shown).absolutePath() : shown;
+        const QString start = shown.isEmpty() ? QString() : m_files.size() == 1 ? QFileInfo(shown).absolutePath()
+                                                                                : shown;
         const QString chosen = QFileDialog::getExistingDirectory(this, tr("Save the Import To"), start);
         if (!chosen.isEmpty()) setBaseFolder(chosen);
     });
@@ -97,8 +99,9 @@ ImportOptionsPanel::ImportOptionsPanel(const StageRefPtr& stage, const Options& 
     m_emissionFile = new QRadioButton(tr("As the file shows it"), m_emissionRow);
     m_emissionPhysical = new QRadioButton(tr("Physical (1000 nits)"), m_emissionRow);
     m_emissionPhysical->setObjectName(QStringLiteral("importEmissionPhysical"));
-    m_emissionFile->setToolTip(tr("As glTF viewers and the preview surface show it: right in Storm and renderers "
-                                  "without exposure"));
+    m_emissionFile->setToolTip(tr(
+        "As glTF viewers and the preview surface show it: right in Storm and renderers "
+        "without exposure"));
     m_emissionPhysical->setToolTip(tr("The reader's 1000 nits, for physically lit scenes with a camera exposure"));
     auto* emissionGroup = new QButtonGroup(m_emissionRow);
     emissionGroup->addButton(m_emissionFile);
@@ -165,13 +168,15 @@ void ImportOptionsPanel::setFiles(const QStringList& files) {
 
     // The folder follows the files, so one typed for a file doesn't take another's import;
     // the same files again (told once more as they're taken) keep what was typed.
-    const QString key = m_files.empty() ? QString() : m_files.size() == 1 ? qs(folderNameFor(m_files.front())) : QStringLiteral("*");
+    const QString key = m_files.empty() ? QString() : m_files.size() == 1 ? qs(folderNameFor(m_files.front()))
+                                                                          : QStringLiteral("*");
     if (!m_folderShown || key != m_folderKey) {
         m_folderShown = true;
         m_folderKey = key;
         m_folder->setText(QDir::toNativeSeparators(folderForFiles()));
     }
-    m_folderLabel->setText(m_files.empty() ? tr("Save in") : m_files.size() == 1 ? tr("Save to") : tr("Save each in"));
+    m_folderLabel->setText(m_files.empty() ? tr("Save in") : m_files.size() == 1 ? tr("Save to")
+                                                                                 : tr("Save each in"));
 
     // The mode: the user's once picked; else Reference where every file starts on it (Alembic).
     const bool allUsd = !m_files.empty() &&
@@ -179,7 +184,9 @@ void ImportOptionsPanel::setFiles(const QStringList& files) {
     const bool referenced = !m_files.empty() && std::all_of(m_files.begin(), m_files.end(), [this](const std::string& file) {
         return isUsdFile(file) || suggestedMode(file, m_defaults.mode) == Mode::Reference;
     });
-    const Mode mode = allUsd ? Mode::Reference : m_modePicked ? m_wanted : referenced ? Mode::Reference : m_defaults.mode;
+    const Mode mode = allUsd ? Mode::Reference : m_modePicked ? m_wanted
+                                             : referenced     ? Mode::Reference
+                                                              : m_defaults.mode;
     m_convert->setEnabled(!allUsd);
     (mode == Mode::Reference ? m_reference : m_convert)->setChecked(true);
 
@@ -216,7 +223,7 @@ QString ImportOptionsPanel::summary() const {
             const QString relative = beside.isEmpty() ? QString() : QDir(beside).relativeFilePath(folder);
             parts << tr("saved to %1")
                          .arg(relative.isEmpty() || relative.startsWith(QStringLiteral("..")) ? QDir::toNativeSeparators(folder)
-                                                                                             : relative);
+                                                                                              : relative);
         }
         if (m_materials->currentData().toInt() != int(Materials::Both)) parts << m_materials->currentText();
         if (m_emissionShown && m_emissionPhysical->isChecked()) parts << tr("physical emission");

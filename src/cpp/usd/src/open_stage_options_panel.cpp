@@ -26,27 +26,31 @@ OpenStageOptionsPanel::OpenStageOptionsPanel(const usdcc::ui::WorkspaceLibrary* 
     m_makeCurrent = new QCheckBox(tr("Make current"), this);
     m_makeCurrent->setObjectName(QStringLiteral("makeCurrent"));
     m_makeCurrent->setChecked(true);
-    m_makeCurrent->setToolTip(tr("Its viewport comes to the front and it becomes the current stage. Off: it opens in a "
-                                 "viewport behind the others, and the current stage stays."));
+    m_makeCurrent->setToolTip(tr(
+        "Its viewport comes to the front and it becomes the current stage. Off: it opens in a "
+        "viewport behind the others, and the current stage stays."));
     grid->addWidget(m_makeCurrent, 0, 0, 1, 2);
 
     m_everyPanel = new QCheckBox(tr("In every panel"), this);
     m_everyPanel->setObjectName(QStringLiteral("everyPanel"));
-    m_everyPanel->setToolTip(tr("Every panel on screen shows it, those showing another stage too, as Stages > Make "
-                                "Current does."));
+    m_everyPanel->setToolTip(tr(
+        "Every panel on screen shows it, those showing another stage too, as Stages > Make "
+        "Current does."));
     grid->addWidget(m_everyPanel, 0, 2, 1, 2);
 
     m_loadPayloads = new QCheckBox(tr("Load payloads"), this);
     m_loadPayloads->setObjectName(QStringLiteral("loadPayloads"));
     m_loadPayloads->setChecked(true);
-    m_loadPayloads->setToolTip(tr("Off: payloads stay unloaded, which opens a heavy stage quickly. Load them later from "
-                                  "the Outliner (Load Payload)."));
+    m_loadPayloads->setToolTip(tr(
+        "Off: payloads stay unloaded, which opens a heavy stage quickly. Load them later from "
+        "the Outliner (Load Payload)."));
     grid->addWidget(m_loadPayloads, 1, 0, 1, 2);
 
     m_workspace = new QComboBox(this);
     m_workspace->setObjectName(QStringLiteral("workspace"));
-    m_workspace->setToolTip(tr("A workspace to switch to once it's open. Use existing keeps the layout; the stage gets a "
-                               "viewport beside the others."));
+    m_workspace->setToolTip(tr(
+        "A workspace to switch to once it's open. Use existing keeps the layout; the stage gets a "
+        "viewport beside the others."));
     m_workspace->addItem(tr("Use existing"));
     if (workspaces) {
         auto* model = qobject_cast<QStandardItemModel*>(m_workspace->model());
@@ -76,8 +80,9 @@ OpenStageOptionsPanel::OpenStageOptionsPanel(const usdcc::ui::WorkspaceLibrary* 
     if (environments.size() > 1) {
         m_assetEnvironment = new QComboBox(this);
         m_assetEnvironment->setObjectName(QStringLiteral("assetEnvironment"));
-        m_assetEnvironment->setToolTip(tr("The environment its server paths are looked up in: which servers, in which "
-                                          "order. Its default is in Settings > Assets, or remembered for the folder."));
+        m_assetEnvironment->setToolTip(tr(
+            "The environment its server paths are looked up in: which servers, in which "
+            "order. Its default is in Settings > Assets, or remembered for the folder."));
         for (const std::string& environment : environments) {
             m_assetEnvironment->addItem(QString::fromStdString(environment), QString::fromStdString(environment));
         }
@@ -135,7 +140,7 @@ QString OpenStageOptionsPanel::summary() const {
 StageOpener::Options OpenStageOptionsPanel::options() const {
     StageOpener::Options options;
     options.loadPayloads = m_loadPayloads->isChecked();
-    options.makeCurrent = !m_makeCurrent->isChecked()   ? StageOpener::Options::MakeCurrent::No
+    options.makeCurrent = !m_makeCurrent->isChecked() ? StageOpener::Options::MakeCurrent::No
                           : m_everyPanel->isChecked() ? StageOpener::Options::MakeCurrent::Everywhere
                                                       : StageOpener::Options::MakeCurrent::Default;
     options.workspace = m_workspace->currentData().toString();
