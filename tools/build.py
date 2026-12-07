@@ -1,7 +1,7 @@
 """Configures and builds usdcc.
 
 Bootstraps the vcpkg submodule if needed, then runs CMake configure and build.
-Mirrors the manual steps documented in readme.md.
+Mirrors the manual steps documented in docs/BUILDING.md.
 
     python tools/build.py
     python tools/build.py --configuration Debug --run
