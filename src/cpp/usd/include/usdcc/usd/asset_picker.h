@@ -14,8 +14,10 @@
 #include <pxr/usd/sdf/layer.h>
 
 #include <QDialog>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
+#include <QWidget>
 
 #include <functional>
 #include <memory>
@@ -34,7 +36,39 @@ namespace usdcc::assets {
 class Cancel;
 }
 
+namespace usdcc::ui {
+class CategorySection;
+}
+
 namespace usdcc::usd {
+
+// A section of options under the picker's list (docs/ASSET_PICKER.md §3.3): how the file chosen
+// is opened or imported. The caller makes one and keeps it: the picker shows it in a section
+// that opens and closes, tells it what is chosen, asks it before the choice is taken, and gives
+// it back when it closes.
+class USDCC_USD_UI_API AssetPickerOptionsPanel : public QWidget {
+    Q_OBJECT
+
+public:
+    using QWidget::QWidget;
+
+    // Names the section's state (open or closed) in usdcc.ini: "openStage", "import".
+    virtual QString key() const = 0;
+    // Whether the section is open before the user ever opened or closed it.
+    virtual bool openAtFirst() const { return false; }
+    // The files chosen so far: the list's selection, or the name typed. Empty for none yet.
+    // Called as the choice changes and once more, with the files taken, before problem().
+    virtual void setFiles(const QStringList& files) = 0;
+    // What the closed section's header says: the options that aren't at their defaults
+    // ("payloads off"). Empty when all are.
+    virtual QString summary() const { return {}; }
+    // Why the files chosen can't be taken with these options; empty when they can.
+    virtual QString problem() const { return {}; }
+
+Q_SIGNALS:
+    // An option changed: the header's summary is read again.
+    void changed();
+};
 
 struct AssetPickerOptions {
     QString title;
@@ -53,6 +87,12 @@ struct AssetPickerOptions {
     bool save = false;
     // Several files may be chosen at once (pickAssets()): Shift and Ctrl/Cmd in the list.
     bool multiple = false;
+    // Options for the file chosen, in a section under the list (§3.3); not for a save. With
+    // one, pickAsset() shows the picker even when there is nothing to browse but the disk:
+    // the system dialog has no room for them.
+    QPointer<AssetPickerOptionsPanel> optionsPanel;
+    // The accept button's text in place of Open: "Import".
+    QString acceptLabel;
 };
 
 // ---- Favourites (§3.1): folders, the user's own, in usdcc.ini ------------------------------
@@ -81,7 +121,8 @@ USDCC_USD_UI_API QStringList recentAssetFolders();
 // The dropdown's schemes, in order: "file", the ones a source can browse, then the rest
 // OpenUSD has a resolver for (§3.2).
 USDCC_USD_UI_API QStringList assetPickerSchemes();
-// Whether pickAsset() shows the picker: some source can browse. Otherwise the system dialog.
+// Whether pickAsset() shows the picker whatever is asked: some source can browse. Otherwise
+// the system dialog, unless there are options to show (AssetPickerOptions::optionsPanel).
 USDCC_USD_UI_API bool assetPickerAvailable();
 
 // The file chosen, as it should be written: with an anchor layer, relative to it when
@@ -133,6 +174,19 @@ public:
     QComboBox* filterBox() const { return m_filter; }
     QRadioButton* relativeButton() const { return m_relative; }
     QLabel* statusLabel() const { return m_status; }
+    QPushButton* acceptButton() const { return m_accept; }
+    // The Options section (AssetPickerOptions::optionsPanel); null without a panel.
+    usdcc::ui::CategorySection* optionsSection() const { return m_optionsSection; }
+    // Opens or closes it, as its header does, the dialog growing or shrinking by its height.
+    // `remember`: kept for the next picker with a panel of this key.
+    void setOptionsOpen(bool open, bool remember = true);
+    // The files the panel is told of: what Open would take as things are.
+    QStringList chosenSoFar() const;
+    // What chooses a file in place of the system's dialog (tests).
+    void setSystemDialog(std::function<QString()> choose) { m_chooseWithSystem = std::move(choose); }
+    // The System Dialog... button: with the options open, the file comes back here chosen;
+    // else it's taken at once.
+    void systemDialog();
     // Save mode: where a file saved in the folder shown goes, or why it can't.
     QString saveNote() const;
     // Save mode: a folder named `name` in the one shown, which is then shown. On a server it's
@@ -166,7 +220,10 @@ private:
     void updateFavoriteButton();
     void placesMenu(const QPoint& at);
     void entriesMenu(const QPoint& at);
-    void systemDialog();
+    void updateOptionFiles();
+    void updateOptionsTitle();
+    // Tells the panel `files` are taken; false, with its reason in the status, when it refuses.
+    bool optionsAllow(const QStringList& files);
     bool acceptCandidate(const QString& candidate, bool listed);
     bool acceptSave(const QString& candidate);
     void updateSaveNote();
@@ -199,6 +256,10 @@ private:
     QRadioButton* m_absolute = nullptr;
     QLabel* m_status = nullptr;
     QLabel* m_saveNote = nullptr;
+    QPushButton* m_accept = nullptr;
+    usdcc::ui::CategorySection* m_optionsSection = nullptr;
+    int m_optionsHeight = 0;  // the section's, as the dialog's height last accounted for it
+    std::function<QString()> m_chooseWithSystem;
     QToolButton* m_newFolder = nullptr;
     QStringList m_newFolders;  // on a server, made when something is saved in them
     std::function<bool(const QString&)> m_askReplace;

@@ -5,6 +5,7 @@
 #include "usdcc/core/worker.h"
 #include "usdcc/usd/asset_picker.h"
 #include "usdcc/usd/asset_servers.h"
+#include "usdcc/usd/import_options_panel.h"
 #include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
@@ -14,26 +15,13 @@
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/metrics.h>
 
-#include <QButtonGroup>
-#include <QCheckBox>
-#include <QComboBox>
 #include <QCoreApplication>
-#include <QDialog>
-#include <QDialogButtonBox>
 #include <QDir>
-#include <QFileDialog>
 #include <QFileInfo>
-#include <QFormLayout>
-#include <QHBoxLayout>
-#include <QLabel>
-#include <QLineEdit>
 #include <QMessageBox>
 #include <QPointer>
 #include <QProgressDialog>
 #include <QPushButton>
-#include <QRadioButton>
-#include <QToolButton>
-#include <QVBoxLayout>
 
 #include <algorithm>
 #include <filesystem>
@@ -261,166 +249,6 @@ QString summary(const std::string& source, const Imported& imported) {
 
 namespace {
 
-// The options dialog (§9), for one file or several.
-class ImportDialog : public QDialog {
-public:
-    ImportDialog(const std::vector<std::string>& sources, const PXR_NS::SdfPath& parent, const StageRefPtr& stage,
-                 const Options& options, QWidget* owner)
-        : QDialog(owner), m_sources(sources) {
-        setWindowTitle(tr("Import"));
-        auto* layout = new QVBoxLayout(this);
-        const bool one = sources.size() == 1;
-        auto* title = new QLabel(
-            tr("Import <b>%1</b> into %2")
-                .arg((one ? qs(fileName(sources.front())) : tr("%1 files").arg(sources.size())).toHtmlEscaped(),
-                     qs(parent.GetString()).toHtmlEscaped()),
-            this);
-        if (!one) {
-            QStringList names;
-            for (const std::string& source : sources) names << qs(fileName(source));
-            title->setToolTip(names.join(QLatin1Char('\n')));
-        }
-        layout->addWidget(title);
-
-        auto* form = new QFormLayout();
-        layout->addLayout(form);
-        const bool allUsd = std::all_of(sources.begin(), sources.end(), [](const std::string& s) { return isUsdFile(s); });
-        const bool anyEmission =
-            std::any_of(sources.begin(), sources.end(), [](const std::string& s) { return hasAdobeEmission(s); });
-        const bool referenced = std::all_of(sources.begin(), sources.end(), [&](const std::string& s) {
-            return isUsdFile(s) || suggestedMode(s, options.mode) == Mode::Reference;
-        });
-
-        auto* modes = new QWidget(this);
-        auto* modeRow = new QHBoxLayout(modes);
-        modeRow->setContentsMargins(0, 0, 0, 0);
-        m_convert = new QRadioButton(tr("Import (convert)"), modes);
-        m_reference = new QRadioButton(tr("Reference the file"), modes);
-        m_convert->setToolTip(tr(
-            "Writes .usdc and its textures beside the stage, and references that. USD files are "
-            "referenced either way"));
-        m_reference->setToolTip(tr("References the file itself, through its plugin"));
-        auto* group = new QButtonGroup(modes);
-        group->addButton(m_convert);
-        group->addButton(m_reference);
-        modeRow->addWidget(m_convert);
-        modeRow->addWidget(m_reference);
-        modeRow->addStretch();
-        (referenced ? m_reference : m_convert)->setChecked(true);
-        m_convert->setEnabled(!allUsd);
-        form->addRow(tr("Mode"), modes);
-
-        // One file: the folder it goes to. Several: the folder each gets a folder of its own in.
-        auto* folderRow = new QWidget(this);
-        auto* folderLayout = new QHBoxLayout(folderRow);
-        folderLayout->setContentsMargins(0, 0, 0, 0);
-        std::string folder = options.folder;
-        if (folder.empty()) {
-            folder = defaultFolder(stage->usdStage()->GetEditTarget().GetLayer(), sources.front());
-            if (!one && !folder.empty()) folder = std::filesystem::path(folder).parent_path().generic_string();
-        }
-        m_folder = new QLineEdit(QDir::toNativeSeparators(qs(folder)), folderRow);
-        m_folder->setPlaceholderText(tr("Save the stage first, or choose a folder"));
-        m_folder->setMinimumWidth(380);
-        auto* browse = new QToolButton(folderRow);
-        browse->setText(QStringLiteral("…"));
-        browse->setToolTip(tr("Choose the folder"));
-        folderLayout->addWidget(m_folder, 1);
-        folderLayout->addWidget(browse);
-        form->addRow(one ? tr("Save to") : tr("Save each in"), folderRow);
-        connect(browse, &QToolButton::clicked, this, [this, one]() {
-            const QString start = QFileInfo(m_folder->text()).absolutePath();
-            const QString chosen = QFileDialog::getExistingDirectory(this, tr("Save the Import To"), start);
-            if (chosen.isEmpty()) return;
-            // One file: a folder of its own inside the one chosen, as the default is.
-            m_folder->setText(QDir::toNativeSeparators(
-                one ? QDir(chosen).filePath(qs(folderNameFor(m_sources.front()))) : chosen));
-        });
-
-        m_materials = new QComboBox(this);
-        m_materials->addItem(tr("Both"), int(Materials::Both));
-        m_materials->addItem(tr("Preview surface"), int(Materials::PreviewSurface));
-        m_materials->addItem(tr("MaterialX"), int(Materials::MaterialX));
-        m_materials->setCurrentIndex(m_materials->findData(int(options.materials)));
-        m_materials->setToolTip(tr("Which of the plugin's two material networks to keep"));
-        form->addRow(tr("Materials"), m_materials);
-
-        // Only where the reader writes Adobe's fixed 1000 nits (§6); a file of another format
-        // keeps its own values.
-        if (anyEmission) {
-            auto* emissions = new QWidget(this);
-            auto* emissionRow = new QHBoxLayout(emissions);
-            emissionRow->setContentsMargins(0, 0, 0, 0);
-            m_emissionFile = new QRadioButton(tr("As the file shows it"), emissions);
-            m_emissionPhysical = new QRadioButton(tr("Physical (1000 nits)"), emissions);
-            m_emissionFile->setToolTip(tr(
-                "As glTF viewers and the preview surface show it: right in Storm and "
-                "renderers without exposure"));
-            m_emissionPhysical->setToolTip(tr("The reader's 1000 nits, for physically lit scenes with a camera exposure"));
-            auto* emissionGroup = new QButtonGroup(emissions);
-            emissionGroup->addButton(m_emissionFile);
-            emissionGroup->addButton(m_emissionPhysical);
-            emissionRow->addWidget(m_emissionFile);
-            emissionRow->addWidget(m_emissionPhysical);
-            emissionRow->addStretch();
-            (options.emission == Emission::Physical ? m_emissionPhysical : m_emissionFile)->setChecked(true);
-            form->addRow(tr("Emission"), emissions);
-            m_emissionRow = emissions;
-        }
-
-        const PXR_NS::UsdStageRefPtr& usdStage = stage->usdStage();
-        const QString stageUnits =
-            unitsText(PXR_NS::UsdGeomGetStageUpAxis(usdStage), PXR_NS::UsdGeomGetStageMetersPerUnit(usdStage));
-        m_fixUnits = new QCheckBox(tr("Fix units and axis, to the stage's %1").arg(stageUnits), this);
-        m_fixUnits->setChecked(options.fixUnits);
-        form->addRow(QString(), m_fixUnits);
-        m_payload = new QCheckBox(tr("As a payload, which can be unloaded"), this);
-        m_payload->setChecked(options.payload);
-        form->addRow(QString(), m_payload);
-
-        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, this);
-        QPushButton* ok = buttons->addButton(tr("Import"), QDialogButtonBox::AcceptRole);
-        ok->setDefault(true);
-        layout->addWidget(buttons);
-        connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
-        connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-
-        const auto update = [this, ok]() {
-            const bool converting = m_convert->isChecked();
-            m_folder->setEnabled(converting);
-            m_materials->setEnabled(converting);
-            if (m_emissionRow) m_emissionRow->setEnabled(converting);
-            ok->setEnabled(!converting || !m_folder->text().trimmed().isEmpty());
-        };
-        connect(m_convert, &QRadioButton::toggled, this, update);
-        connect(m_folder, &QLineEdit::textChanged, this, update);
-        update();
-    }
-
-    Options options() const {
-        Options options;
-        options.mode = m_convert->isChecked() ? Mode::Convert : Mode::Reference;
-        options.folder = QDir::fromNativeSeparators(m_folder->text().trimmed()).toStdString();
-        options.materials = Materials(m_materials->currentData().toInt());
-        options.emission = m_emissionPhysical && m_emissionPhysical->isChecked() ? Emission::Physical : Emission::AsFile;
-        options.fixUnits = m_fixUnits->isChecked();
-        options.payload = m_payload->isChecked();
-        return options;
-    }
-
-private:
-    std::vector<std::string> m_sources;
-    QRadioButton* m_convert = nullptr;
-    QRadioButton* m_reference = nullptr;
-    QLineEdit* m_folder = nullptr;
-    QComboBox* m_materials = nullptr;
-    QWidget* m_emissionRow = nullptr;
-    QRadioButton* m_emissionFile = nullptr;
-    QRadioButton* m_emissionPhysical = nullptr;
-    QCheckBox* m_fixUnits = nullptr;
-    QCheckBox* m_payload = nullptr;
-};
-
 // One notification for the whole import, and the new prims selected.
 void report(StageManager& stageManager, const StageRefPtr& stage, const std::vector<std::string>& sources,
             const std::vector<Imported>& results) {
@@ -500,27 +328,38 @@ void importInteractively(StageManager& stageManager, UndoManager& undo, QWidget*
         return;
     }
 
+    // The files and how they come in, in one dialog: the options are the picker's Options
+    // section, and follow the files chosen (§9).
+    ImportOptionsPanel panel(stage, optionsFromSettings());
     AssetPickerOptions pick;
-    pick.title = tr("Import");
+    pick.title = tr("Import into %1").arg(qs(target.parent.GetString()));
     pick.filters = fileFilters();
     pick.context = stage->usdStage()->GetPathResolverContext();
+    pick.optionsPanel = &panel;
+    pick.acceptLabel = tr("Import");
     std::vector<std::string> sources;
+    QStringList readable;
     QStringList unreadable;
     for (const QString& picked : pickAssets(parent, pick)) {
         const std::string source = picked.toStdString();
-        if (isUsdFile(source) || canImport(source))
+        if (isUsdFile(source) || canImport(source)) {
             sources.push_back(source);
-        else
+            readable << picked;
+        } else {
             unreadable << QFileInfo(picked).fileName();
+        }
     }
     if (!unreadable.isEmpty()) {
         QMessageBox::warning(parent, tr("Import"), tr("No plugin reads %1.").arg(unreadable.join(QStringLiteral(", "))));
     }
     if (sources.empty()) return;
-
-    ImportDialog dialog(sources, target.parent, stage, optionsFromSettings(), parent);
-    if (dialog.exec() != QDialog::Accepted) return;
-    Options options = dialog.options();
+    // The options are for the files that come in: with one left of several, its own folder.
+    panel.setFiles(readable);
+    if (const QString problem = panel.problem(); !problem.isEmpty()) {
+        QMessageBox::warning(parent, tr("Import"), problem);
+        return;
+    }
+    Options options = panel.options();
 
     // Which are converted, and where to.
     std::vector<Planned> plan;

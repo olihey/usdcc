@@ -28,7 +28,7 @@ or a proposal.
 - **One file:** `USDCC_ASSETS_CONFIG`, or else the user's `assets.json` (`Config::defaultPath()`).
   Since then: a studio config's `assets.config` is a source too, read-only and not in the personal
   file, with a copy kept only when that config says so ([STUDIO_CONFIG.md](STUDIO_CONFIG.md) §7).
-- **The environment** of a new stage is Open Stage with Options' choice, else Settings > Assets >
+- **The environment** of a new stage is the choice in Open Stage's options, else Settings > Assets >
   Environment, else `USDCC_ASSET_ENV`, else the file's. Sessions save each stage's.
 - **A login is found by its credential id alone,** whichever server names it (`credentialFor()`).
 - **The login dialog's dropdown** lists the ids the configuration names, not the logins saved in
@@ -382,7 +382,7 @@ Built 2026-11-24, as §3 to §5 and §10 have it, but for what follows. The libr
 - **Remembered per folder** (`asset-folders.json` in the app's local data; a tool or test without one
   remembers nothing): what the offer reopened a stage in, or **Use <environment> for This Folder** in
   the status bar's menu. Switching by itself remembers nothing. Stages in that folder and below
-  open in it, the nearest folder's first, also in Open Stage with Options; one no longer configured
+  open in it, the nearest folder's first, also in Open Stage's options; one no longer configured
   is passed over. The button's tooltip says so, and **Forget <environment> for This Folder** takes
   it back.
 - **The status bar's menu** groups environments by source: yours, then each source's under its
