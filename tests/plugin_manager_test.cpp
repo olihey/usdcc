@@ -561,6 +561,43 @@ USDCC_TEST(plugin_usd_folder) {
     CHECK(stateOf(first, "usd.schemas") == PluginState::Active, "and it needs no Python");
 }
 
+USDCC_TEST(plugin_usd_deferred_folder) {
+    Plugins plugins("usd_deferred");
+    plugins.write("pack/usdcc-plugin.json", R"({"id": "usd.deferred", "name": "Deferred", "version": "1", "api": 1,
+        "usd_deferred": ["plugin/own", "plugin/waiting"]})");
+    plugins.write("pack/plugin/own/plugInfo.json", R"({"Plugins": [{"Name": "usdccTestPluginDeferred", "Type": "resource",
+        "Root": ".", "ResourcePath": ".", "Info": {}}]})");
+    plugins.write("pack/plugin/waiting/plugInfo.json", R"({"Plugins": [{"Name": "usdccTestPluginWaiting", "Type": "resource",
+        "Root": ".", "ResourcePath": ".", "Info": {}}]})");
+    using Names = std::vector<std::string>;
+
+    PluginManager before(plugins.options());
+    before.scan();
+    PXR_NS::PlugRegistry& registry = PXR_NS::PlugRegistry::GetInstance();
+    CHECK(!registry.GetPluginWithName("usdccTestPluginDeferred") && !registry.GetPluginWithName("usdccTestPluginWaiting"),
+          "the scan leaves deferred USD folders alone");
+    const PluginInfo* pack = before.find("usd.deferred");
+    CHECK(pack && usdcc::scripting::pluginTypes(pack->manifest) == Names{"USD"}, "a USD plugin all the same");
+    CHECK(pack && pack->usd.empty() && (pack->usdNotRegistered == Names{"plugin/own", "plugin/waiting"}),
+          "with nothing of them in use, which it says");
+
+    // As the app does for the Arnold pack, before the scan (docs/USD_PLUGINS.md §3).
+    const std::u8string own = (plugins.root / "pack/plugin/own").generic_u8string();
+    registry.RegisterPlugins(std::string(own.begin(), own.end()));
+    PluginManager after(plugins.options());
+    after.scan();
+    CHECK(!registry.GetPluginWithName("usdccTestPluginWaiting"), "still none of its own doing");
+    pack = after.find("usd.deferred");
+    Names parts;
+    if (pack) {
+        for (const usdcc::scripting::PluginContribution& part : pack->usd) parts.push_back(part.kind + ": " + part.name);
+    }
+    CHECK(parts == Names{"USD plugin: usdccTestPluginDeferred"}, "what was registered from one is listed as its: %d", int(parts.size()));
+    CHECK(pack && pack->usdNotRegistered == Names{"plugin/waiting"}, "and the other still isn't in use");
+    after.activate(python());
+    CHECK(stateOf(after, "usd.deferred") == PluginState::Active, "and it runs, with no code");
+}
+
 USDCC_TEST(plugin_enabling_and_crash_marker) {
     Plugins plugins("enable");
     python().runString("import builtins\nbuiltins.usdcc_test_enable = []\n");

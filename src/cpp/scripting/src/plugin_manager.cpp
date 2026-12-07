@@ -250,6 +250,7 @@ std::string parseManifest(const std::filesystem::path& file, PluginManifest& man
     manifest.pythonRequires = stringList(python.value("requires"));
     manifest.pythonIndexes = stringList(python.value("indexes"));
     manifest.usdFolders = stringList(json.value("usd"));
+    manifest.usdDeferredFolders = stringList(json.value("usd_deferred"));
     manifest.dependsOn = stringList(json.value("requires"));
     const QJsonObject native = json.value("native").toObject();
     manifest.nativeLibrary = native.value("library").toString().toStdString();
@@ -352,7 +353,7 @@ std::vector<std::string> pluginTypes(const PluginManifest& manifest) {
     std::vector<std::string> types;
     if (!manifest.nativeLibrary.empty()) types.emplace_back("C++");
     if (!manifest.pythonModule.empty()) types.emplace_back("Python");
-    if (!manifest.usdFolders.empty()) types.emplace_back("USD");
+    if (!manifest.usdFolders.empty() || !manifest.usdDeferredFolders.empty()) types.emplace_back("USD");
     return types;
 }
 
@@ -701,6 +702,42 @@ void PluginManager::registerUsdFolders() {
     }
 }
 
+void PluginManager::describeDeferredUsdFolders() {
+    const auto waits = [](const PluginInfo& plugin) {
+        return plugin.state == PluginState::Ready && !plugin.manifest.usdDeferredFolders.empty();
+    };
+    // Without one, USD isn't asked: it reads every plugInfo.json it knows of for this.
+    if (std::none_of(m_plugins.begin(), m_plugins.end(), waits)) return;
+
+    // Whatever registers these folders (the app for the Arnold pack, docs/USD_PLUGINS.md §3)
+    // has done so by now or won't: USD plugins have to be there before the first stage.
+    struct Registered {
+        PXR_NS::PlugPluginPtr plug;
+        std::string library;
+        std::string resources;
+    };
+    std::vector<Registered> registered;
+    for (const PXR_NS::PlugPluginPtr& plug : PXR_NS::PlugRegistry::GetInstance().GetAllPlugins()) {
+        if (!plug) continue;
+        registered.push_back({plug, comparablePath(usdcc::core::utf8Path(plug->GetPath())),
+                              comparablePath(usdcc::core::utf8Path(plug->GetResourcePath()))});
+    }
+    for (PluginInfo& plugin : m_plugins) {
+        if (!waits(plugin)) continue;
+        for (const std::string& name : plugin.manifest.usdDeferredFolders) {
+            const std::string folder = comparablePath(plugin.manifest.folder / usdcc::core::utf8Path(name));
+            bool found = false;
+            for (const Registered& one : registered) {
+                if (one.library.rfind(folder, 0) != 0 && one.resources.rfind(folder, 0) != 0) continue;
+                found = true;
+                const std::vector<PluginContribution> parts = describeUsdPlugin(one.plug);
+                plugin.usd.insert(plugin.usd.end(), parts.begin(), parts.end());
+            }
+            if (!found) plugin.usdNotRegistered.push_back(name);
+        }
+    }
+}
+
 void PluginManager::scan() {
     if (!m_options.enabled) {
         USDCC_LOG_INFO("usdcc.plugins", "Plugins skipped (--no-plugins)");
@@ -710,6 +747,7 @@ void PluginManager::scan() {
     applySettings();
     orderAndCheckDependencies();
     registerUsdFolders();
+    describeDeferredUsdFolders();
     USDCC_LOG_INFO("usdcc.plugins", "Found {} plugins", m_plugins.size());
 }
 
@@ -975,7 +1013,8 @@ PluginManager::ReloadResult PluginManager::reload(const std::string& id, PythonR
             continue;
         }
         m_unusable.erase(plugin->manifest.id);
-        if (fresh.usdFolders != plugin->manifest.usdFolders || fresh.nativeLibrary != plugin->manifest.nativeLibrary) {
+        if (fresh.usdFolders != plugin->manifest.usdFolders || fresh.usdDeferredFolders != plugin->manifest.usdDeferredFolders ||
+            fresh.nativeLibrary != plugin->manifest.nativeLibrary) {
             result.notes.push_back(fresh.name + ": a change to its USD or C++ parts takes effect at the next start.");
         }
         plugin->manifest = std::move(fresh);

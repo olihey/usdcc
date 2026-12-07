@@ -51,6 +51,13 @@
       },
       "description": "Folders with a plugInfo.json, from its own folder."
     },
+    "usd_deferred": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Folders with a plugInfo.json that usdcc doesn't register with USD at its start: something else does, when it can."
+    },
     "python": {
       "type": "object",
       "description": "Its Python part, in python/.",

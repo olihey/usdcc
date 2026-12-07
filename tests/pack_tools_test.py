@@ -160,6 +160,7 @@ class PackFolderTests(unittest.TestCase):
             manifest = json.loads((target / "usdcc-plugin.json").read_text(encoding="utf-8"))
             self.assertEqual((manifest["id"], manifest["version"], manifest["api"], manifest["usd"]),
                              ("org.usdcc.pack.cycles", "5.3", 1, ["plugin/usd"]))
+            self.assertNotIn("usd_deferred", manifest)
             self.assertEqual(manifest["name"], "Cycles")  # deps/packs.json
             # What tools/ci/pack_index.py goes by.
             self.assertEqual(json.loads((target / "usdcc-plugin.json").read_text(encoding="utf-8"))["name"],
@@ -211,6 +212,8 @@ class PackFolderTests(unittest.TestCase):
                 manifest = json.loads((target / "usdcc-plugin.json").read_text(encoding="utf-8"))
                 self.assertEqual((manifest["id"], manifest["name"], manifest["version"], manifest["usd"]),
                                  ("org.usdcc.pack.arnold", "Arnold", "7.5.4.2", []))
+                # Named all the same, once, so the Plugins panel shows the pack as a USD one.
+                self.assertEqual(manifest["usd_deferred"], ["plugin/arnold"])
                 self.assertFalse((target / "plugin/usd").exists())
                 # What usdcc's enableArnold() looks for under the pack's folder.
                 self.assertTrue((target / "plugin/arnold/plugInfo.json").is_file())

@@ -398,8 +398,12 @@ def _pack_folder(pack, source_root, names, target, version, windows):
              f"{', '.join(in_lib[:5])}. Its build has to keep them under plugin/usd/ (deps/usd-plugins/{pack}.*), "
              "as MoonRay's does (docs/USD_PLUGINS.md section 10).")
     # plugin/usd is what usdcc registers at its start. A pack that keeps its plugins in a
-    # folder of its own (plugin/arnold) has usdcc register them itself, when it can.
+    # folder of its own (plugin/arnold) has usdcc register them itself, when it can: the
+    # manifest names that folder as deferred, so the Plugins panel shows the pack as a USD one.
     usd_folders = ["plugin/usd"] if any(name.startswith("plugin/usd/") for name in names) else []
+    deferred = sorted({"/".join(name.split("/")[:2]) for name in names
+                       if name.startswith("plugin/") and not name.startswith("plugin/usd/")
+                       and name.count("/") >= 2 and name.endswith("/plugInfo.json")})
     if not any(name.startswith("plugin/") for name in names):
         fail(f"The {pack} pack has nothing in plugin/, where a pack's plugins are.")
     for name in names:
@@ -418,6 +422,8 @@ def _pack_folder(pack, source_root, names, target, version, windows):
     shown = json.loads(catalog.read_text(encoding="utf-8")).get(pack, {}) if catalog.is_file() else {}
     manifest = {"id": f"org.usdcc.pack.{pack}", "name": shown.get("title", pack), "version": version or "0",
                 "description": shown.get("description", ""), "api": 1, "usd": usd_folders}
+    if deferred:
+        manifest["usd_deferred"] = deferred
     (target / "usdcc-plugin.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     size = sum(file.stat().st_size for file in target.rglob("*") if file.is_file() and not file.is_symlink())
     print(f"  {pack}: {target} ({size / 2**20:,.0f} MB), as usdcc installs it")

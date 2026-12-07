@@ -42,6 +42,10 @@ struct PluginManifest {
     // URLs only, shown to the user before installing from them (docs/PYTHON_PACKAGES.md §4).
     std::vector<std::string> pythonIndexes;
     std::vector<std::string> usdFolders;      // holding plugInfo.json, relative to `folder`
+    // "usd_deferred": USD folders the scan leaves alone, as something else registers them
+    // with USD when it can (the Arnold pack's plugin/arnold, once Settings names an Arnold:
+    // docs/USD_PLUGINS.md §3). Named so that the plugin still counts as a USD one.
+    std::vector<std::string> usdDeferredFolders;
     std::vector<std::string> dependsOn;       // the ids in "requires"
     // The C++ part: bin/<platform>/<library> in `folder`, and what it was built for.
     std::string nativeLibrary;
@@ -50,7 +54,7 @@ struct PluginManifest {
 };
 
 // What a plugin is made of, from its manifest: "C++", "Python" and "USD", in that order,
-// those it has. Empty for a plugin with none of them.
+// those it has. Empty for a plugin with none of them. "USD" for deferred USD folders too.
 std::vector<std::string> pluginTypes(const PluginManifest& manifest);
 
 // What a C++ plugin has to have been built with, as usdcc_add_plugin() writes it
@@ -85,6 +89,9 @@ struct PluginInfo {
     // (describeUsdPlugin() in the .cpp). Filled by scan(); a reload keeps it, as
     // USD can't take a plugin back.
     std::vector<PluginContribution> usd;
+    // Of the manifest's deferred USD folders, those nothing had registered with USD by
+    // the scan: their plugins aren't in use, and `usd` has nothing of them.
+    std::vector<std::string> usdNotRegistered;
     // A pack usdcc downloaded (pack_store.h, docs/USD_PLUGINS.md §10), not a plugin
     // someone put in a folder.
     bool pack = false;
@@ -230,6 +237,7 @@ private:
     void orderAndCheckDependencies();
     void refuseDependents();
     void registerUsdFolders();
+    void describeDeferredUsdFolders();
     void writeCrashMarker(const std::string& id) const;
     void removeCrashMarker() const;
     // Loads and activates its library; returns why not, or nothing.
