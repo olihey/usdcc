@@ -827,9 +827,20 @@ In usdcc's build since 2026-12-03 (phase 1, step 1). The viewport could use it f
   `usdcc_patch_hvt_source()` in `cmake/hvt` has an HVT target compile one of its files from
   a copy in the build folder, with one piece of text replaced. A replacement that no longer
   finds its text exactly once stops the configure, so a newer HVT shows whether the fix is
-  in it. One so far: `OutlineMaskTask` marks its output texture writable (§6 "Phase 3", "The
-  outline a frame late on macOS"; upstream as
-  [hydra-viewport-toolbox#251](https://github.com/Autodesk/hydra-viewport-toolbox/issues/251)).
+  in it. Two so far:
+  - `OutlineMaskTask` marks its output texture writable (§6 "Phase 3", "The outline a frame
+    late on macOS"; upstream as
+    [hydra-viewport-toolbox#251](https://github.com/Autodesk/hydra-viewport-toolbox/issues/251)).
+  - `~RenderIndexProxy` asks whether a delegate has a resource registry before collecting its
+    garbage. For a delegate other than Storm it called
+    `GetResourceRegistry()->GarbageCollect()` unchecked, and Cycles' delegate returns an empty
+    pointer there (`HdCyclesDelegate::GetResourceRegistry()`, Cycles 5.3): a null pointer
+    read whenever a viewport left Cycles, by a switch to another renderer, a closed viewport
+    or the app's end, on every platform, rendering or converged. Embree has a registry, and
+    stood in for the other renderers in the checks (below), so it went unseen; OpenUSD's own
+    code and `UsdImagingGLEngine` never use the pointer, so before HVT nothing did. Found on
+    2026-12-07 with `tests/renderer_viewport_check.py` and `RV_RENDERER=HdCyclesPlugin`, which
+    stopped at its switch to Storm and passes with the check. Not reported upstream yet.
 - **Linked privately into `usdcc_usd_ui`**, where the viewport is: plugins built against
   the SDK see none of it.
 - **Shaders:** HVT reads them from a resource folder, by default beside the running

@@ -124,6 +124,16 @@ usdcc_patch_hvt_source(hvt_tasks "tasks/outline/outlineMaskTask.cpp"
     "        outputTextureDesc.resourceType = HgiBindResourceTypeStorageImage;\n"
     "        outputTextureDesc.resourceType = HgiBindResourceTypeStorageImage;\n        outputTextureDesc.writable     = true;\n")
 
+# A crash when a viewport leaves Cycles (a switch back to Storm, a closed viewport, the app's
+# end). ~RenderIndexProxy has a delegate other than Storm collect its resource registry's
+# garbage, without looking whether it has a registry. Cycles' delegate has none
+# (HdCyclesDelegate::GetResourceRegistry() returns an empty pointer), which OpenUSD's own code
+# and UsdImagingGLEngine never minded: a null pointer read in HdResourceRegistry::GarbageCollect().
+# Not reported upstream yet: remove once HVT checks for itself.
+usdcc_patch_hvt_source(hvt_engine "engine/renderIndexProxy.cpp"
+    "            _renderDelegate->GetResourceRegistry()->GarbageCollect();\n"
+    "            if (const auto registry = _renderDelegate->GetResourceRegistry())\n            {\n                registry->GarbageCollect();\n            }\n")
+
 # HVT's headers are system headers where we include them, as OpenUSD's are: our warnings
 # (UsdccWarnings.cmake, errors on CI) are for our code. Clang's -Wshadow, for one, stops at a
 # local of outlineMaskTask.h's operator<< that shadows a field. HVT's own files keep its flags.
