@@ -251,8 +251,19 @@ void applyUsdEnvironmentSettings(const core::Settings& settings) {
     }
 }
 
-bool enableArnoldPack(const std::string& packFolder) {
+bool enableArnoldPack(const std::string& packFolder, bool turnedOff) {
     const WaitingArnold waiting = std::exchange(waitingArnold(), {});
+    if (turnedOff) {
+        // None of it is registered, as with any plugin that is off. Said only where the
+        // pack is what Arnold waited for: not with no Arnold folder, nor with Arnold on
+        // from a pack beside OpenUSD.
+        if (!waiting.folder.empty()) {
+            USDCC_LOG_INFO("usdcc.usd",
+                           "The Arnold pack is turned off in View > Side Panels > Plugins, and Arnold is off: "
+                           "turn it on there to render with it");
+        }
+        return false;
+    }
     if (waiting.noFolder && !packFolder.empty()) {
         // Why an installed pack shows no Arnold: it has the plugins, not Arnold itself.
         USDCC_LOG_INFO("usdcc.usd",

@@ -42,7 +42,11 @@ void applyUsdEnvironmentSettings(const core::Settings& settings = core::Settings
 // anything makes a stage; with "" where there is no such pack, as it is also what
 // says, then, that the Arnold folder has no plugins to go with. True when Arnold is on
 // from the pack.
-bool enableArnoldPack(const std::string& packFolder);
+//
+// `turnedOff`: the pack is installed and its row in View > Side Panels > Plugins is
+// unticked. Nothing of it is registered then, and where an Arnold folder waited for it
+// the log says that the pack is turned off, not that there are no plugins.
+bool enableArnoldPack(const std::string& packFolder, bool turnedOff = false);
 
 // A path list variable's value with the setting's folders (separated by ';')
 // after the environment's own (separated by the platform's list separator),

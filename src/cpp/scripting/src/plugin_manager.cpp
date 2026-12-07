@@ -444,6 +444,25 @@ PluginManager::Options PluginManager::defaultOptions(const std::vector<std::file
     return options;
 }
 
+bool PluginManager::turnedOff(const Options& options, const std::filesystem::path& folder) {
+    PluginManifest manifest;
+    // Refused or not: the lists go by the id, which is all that is asked of the manifest here.
+    parseManifest(folder / kManifestName, manifest);
+    if (manifest.id.empty()) return false;
+    // As applySettings() decides it. A start that ended while this plugin was being
+    // activated turns it off, whatever the lists say so far.
+    std::error_code error;
+    if (!options.crashMarker.empty() && std::filesystem::exists(options.crashMarker, error)) {
+        std::ifstream input(options.crashMarker, std::ios::binary);
+        std::string activating;
+        std::getline(input, activating);
+        if (activating == manifest.id) return true;
+    }
+    const QString id = QString::fromStdString(manifest.id);
+    if (!settingList(kDisabledKey).contains(id)) return false;
+    return options.required.count(manifest.id) == 0 || settingList(kCrashedKey).contains(id);
+}
+
 PluginManager::PluginManager(Options options) : m_options(std::move(options)) {}
 
 PluginManager::~PluginManager() = default;

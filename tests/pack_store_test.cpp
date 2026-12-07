@@ -3,10 +3,17 @@
 // each test lays its packs out by hand.
 #include "test_harness.h"
 
+#include "startup.h"
+
+#include "usdcc/core/log.h"
+#include "usdcc/core/settings.h"
+#include "usdcc/core/utf8_path.h"
 #include "usdcc/scripting/in_use_marker.h"
 #include "usdcc/scripting/pack_store.h"
 #include "usdcc/scripting/plugin_manager.h"
 #include "usdcc/ui/settings.h"
+#include "usdcc/usd/arnold_runtime.h"
+#include "usdcc/usd/usd_environment.h"
 
 #include <pxr/base/plug/plugin.h>
 #include <pxr/base/plug/registry.h>
@@ -20,6 +27,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -99,6 +107,24 @@ const InstalledPack* find(const std::vector<InstalledPack>& packs, const std::st
     const auto found = std::find_if(packs.begin(), packs.end(), [&name](const InstalledPack& pack) { return pack.record.name == name; });
     return found == packs.end() ? nullptr : &*found;
 }
+
+// What was logged, to count the records that say something.
+struct Collect : usdcc::core::LogSink {
+    std::mutex mutex;
+    std::vector<usdcc::core::LogRecord> records;
+    void onRecord(const usdcc::core::LogRecord& record) override {
+        std::lock_guard lock(mutex);
+        records.push_back(record);
+    }
+    int count(const std::string& text) {
+        std::lock_guard lock(mutex);
+        int n = 0;
+        for (const usdcc::core::LogRecord& record : records) {
+            if (contains(record.message, text)) ++n;
+        }
+        return n;
+    }
+};
 }  // namespace
 
 USDCC_TEST(pack_versions_in_order) {
@@ -328,6 +354,118 @@ USDCC_TEST(pack_is_found_as_a_plugin) {
     ordinary.scan();
     CHECK(ordinary.find("org.usdcc.pack.half") && !ordinary.find("org.usdcc.pack.half")->pack,
           "only the packs folder is held to it");
+}
+
+// What a start asks before there is a plugin manager (PluginManager::turnedOff()): whether
+// the scan to come leaves a pack off. The two have to agree.
+USDCC_TEST(pack_turned_off_is_known_before_the_scan) {
+    Store sandbox("off");
+    const std::filesystem::path pack = sandbox.pack("quiet");
+    const std::string id = "org.usdcc.pack.quiet";
+    PackStore store(sandbox.options());
+    PluginManager::Options options;
+    options.packsFolder = store.folder();
+    options.folders = {store.folder()};
+    options.crashMarker = sandbox.top / "marker.txt";
+    PluginManager::Options required = options;
+    required.required = {{id, "Studio A"}};
+    const auto scanned = [&id](const PluginManager::Options& with) {
+        PluginManager manager(with);
+        manager.scan();
+        const PluginInfo* plugin = manager.find(id);
+        return plugin ? plugin->state : PluginState::Refused;
+    };
+
+    CHECK(!PluginManager::turnedOff(options, pack), "a pack nobody turned off");
+    PluginManager(options).setEnabled(id, false);
+    CHECK(PluginManager::turnedOff(options, pack), "unticked in the Plugins panel: off at the next start");
+    CHECK(!PluginManager::turnedOff(required, pack), "not one a studio config requires, which stays on");
+    CHECK(scanned(options) == PluginState::Disabled && scanned(required) == PluginState::Ready, "as the scan has it, both ways");
+    PluginManager(options).setEnabled(id, true);
+    CHECK(!PluginManager::turnedOff(options, pack), "ticked again");
+
+    // A start that ended while it was being activated: its marker is there until a scan reads it.
+    sandbox.write(options.crashMarker, id);
+    CHECK(PluginManager::turnedOff(options, pack) && PluginManager::turnedOff(required, pack),
+          "a crash turns it off before the scan has said so, required or not");
+    CHECK(std::filesystem::exists(options.crashMarker), "and the marker is left for the scan");
+    CHECK(scanned(required) == PluginState::Disabled && !std::filesystem::exists(options.crashMarker), "which agrees");
+    CHECK(PluginManager::turnedOff(options, pack) && PluginManager::turnedOff(required, pack), "and it stays off at the starts after");
+    PluginManager(options).setEnabled(id, true);
+    CHECK(!PluginManager::turnedOff(options, pack) && !PluginManager::turnedOff(required, pack), "until it is turned on again");
+
+    sandbox.write(options.crashMarker, "org.usdcc.pack.other");
+    CHECK(!PluginManager::turnedOff(options, pack), "another plugin's crash isn't this one's");
+    std::filesystem::remove(options.crashMarker);
+    CHECK(!PluginManager::turnedOff(options, sandbox.top / "nowhere"), "a folder with no manifest is no plugin that is off");
+}
+
+// The Arnold pack keeps its USD plugins in plugin/arnold, which the scan doesn't register:
+// the start does (pluginOptions(), src/cpp/app/startup.h), where Settings > Renderers names
+// an Arnold folder, and only while the pack's row in View > Side Panels > Plugins is ticked.
+// With a pack of no libraries and an Arnold folder with no Arnold in it: a pack that is
+// tried shows as the warning that the folder has no Arnold core.
+USDCC_TEST(pack_arnold_follows_its_plugins_checkbox) {
+    Store sandbox("arnold");
+    const std::filesystem::path pack = sandbox.pack("arnold");
+    sandbox.write(pack / "plugin/arnold/plugInfo.json", R"({"Includes": ["*/resources/"]})");
+    sandbox.write(pack / "usd-plugins/arnold.json", R"({"pack": "arnold", "version": "7.5.4.2"})");
+    const std::string id = "org.usdcc.pack.arnold";
+    std::filesystem::create_directories(sandbox.top / "arnold-sdk");
+    usdcc::core::Settings settings;
+    usdcc::usd::defineUsdEnvironmentSettings(settings);
+    settings.setValue(usdcc::usd::kUsdArnoldFolderKey, (sandbox.top / "arnold-sdk").generic_string());
+#if defined(_WIN32)
+    const char* const coreName = "bin/ai.dll";
+#elif defined(__APPLE__)
+    const char* const coreName = "bin/libai.dylib";
+#else
+    const char* const coreName = "bin/libai.so";
+#endif
+    const char* const turnedOff = "The Arnold pack is turned off in View > Side Panels > Plugins";
+
+    const auto sink = std::make_shared<Collect>();
+    Collect& captured = *sink;
+    usdcc::core::LogHub::instance().addSink(sink, false);
+    // A start, as far as the plugin manager's options: USD's settings, then the packs.
+    const auto start = [&sandbox, &settings] {
+        usdcc::usd::applyUsdEnvironmentSettings(settings);
+        PackStore store(sandbox.options());
+        return usdcc::app::pluginOptions({}, true, store);
+    };
+    const std::filesystem::path usdRoot = usdcc::core::utf8Path(usdcc::usd::usdRootFolder());
+    if (std::filesystem::is_regular_file(usdRoot / "plugin" / "arnold" / "plugInfo.json")) {
+        // This OpenUSD has an Arnold pack of its own (a local build), which comes first and
+        // is no plugin: the downloaded one is never asked, ticked or not.
+        PluginManager(start()).setEnabled(id, false);
+        start();
+        CHECK(captured.count(turnedOff) == 0, "nothing waits for the downloaded pack, so nothing is said about it");
+        PluginManager(start()).setEnabled(id, true);
+    } else {
+        const PluginManager::Options options = start();
+        CHECK(!options.packsFolder.empty(), "this platform has a folder of packs");
+        CHECK(captured.count(coreName) == 1 && captured.count(turnedOff) == 0, "ticked: the pack is tried");
+
+        PluginManager(options).setEnabled(id, false);
+        start();
+        CHECK(captured.count(coreName) == 1, "unticked: nothing of the pack is tried at the next start");
+        CHECK(captured.count(turnedOff) == 1, "and the log says why Arnold is off");
+        CHECK(captured.count("no Arnold plugins") == 0, "not that there are no plugins: they are there, turned off");
+        const bool asInformation = std::all_of(captured.records.begin(), captured.records.end(), [turnedOff](const usdcc::core::LogRecord& record) {
+            return !contains(record.message, turnedOff) || record.level == usdcc::core::LogLevel::Info;
+        });
+        CHECK(asInformation, "as information, not a warning");
+
+        PluginManager(options).setEnabled(id, true);
+        start();
+        CHECK(captured.count(coreName) == 2 && captured.count(turnedOff) == 1, "ticked again: tried again");
+    }
+    usdcc::core::LogHub::instance().removeSink(sink.get());
+    // Nothing is left waiting for a later test's start.
+    usdcc::core::Settings none;
+    usdcc::usd::defineUsdEnvironmentSettings(none);
+    usdcc::usd::applyUsdEnvironmentSettings(none);
+    usdcc::usd::enableArnoldPack("");
 }
 
 USDCC_TEST(pack_folder_is_in_the_default_search_order) {

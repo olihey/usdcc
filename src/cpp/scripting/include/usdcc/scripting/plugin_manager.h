@@ -137,6 +137,12 @@ public:
     static std::filesystem::path shippedFolder();
     // The folders added in Settings > Plugins, in order.
     static std::vector<std::filesystem::path> addedFolders();
+    // Whether scan() leaves the plugin in `folder` (the one its manifest is in) off: turned
+    // off in View > Side Panels > Plugins, or after it crashed a start, the last one included,
+    // whose marker scan() has yet to read. For what a start decides about a plugin before
+    // there is a manager: the Arnold pack's USD plugins, which scan() doesn't register
+    // (pluginOptions() in src/cpp/app/startup.cpp). False where the manifest names no id.
+    static bool turnedOff(const Options& options, const std::filesystem::path& folder);
 
     explicit PluginManager(Options options);
     ~PluginManager();

@@ -200,6 +200,7 @@ usdcc::scripting::PluginManager::Options pluginOptions(const QStringList& plugin
     usdcc::scripting::PluginManager::Options options =
         usdcc::scripting::PluginManager::defaultOptions(pluginFolders(pluginPaths), enabled);
     std::string arnoldPack;
+    bool arnoldPackOff = false;
     if (enabled && !options.packsFolder.empty()) {
         for (const usdcc::scripting::InstalledPack& pack : packs.prepare()) {
             if (pack.removed) {
@@ -209,6 +210,9 @@ usdcc::scripting::PluginManager::Options pluginOptions(const QStringList& plugin
             } else if (pack.record.name == "arnold") {
                 const std::u8string folder = pack.folder.generic_u8string();
                 arnoldPack.assign(folder.begin(), folder.end());
+                // Its row in View > Side Panels > Plugins, asked here as the manager that
+                // will show it doesn't exist yet.
+                arnoldPackOff = usdcc::scripting::PluginManager::turnedOff(options, pack.folder);
             }
         }
     }
@@ -216,12 +220,14 @@ usdcc::scripting::PluginManager::Options pluginOptions(const QStringList& plugin
     // OpenUSD when it scans. The Arnold pack keeps them in plugin/arnold, which it doesn't:
     // the first use of OpenUSD's shader registry would start Arnold's core through them, and
     // a user without an Arnold would get errors. So they are registered here instead, and
-    // only when Settings > Renderers names an Arnold folder (docs/USD_PLUGINS.md §3).
+    // only when Settings > Renderers names an Arnold folder (docs/USD_PLUGINS.md §3) and
+    // the pack isn't turned off in the Plugins panel, which the scan would have seen to
+    // for plugin/usd.
     //
     // Called even when no Arnold pack is installed (arnoldPack is ""): if Settings names an
     // Arnold folder and there are no Arnold plugins anywhere, this is where the warning
     // saying so is logged.
-    usdcc::usd::enableArnoldPack(arnoldPack);
+    usdcc::usd::enableArnoldPack(arnoldPack, arnoldPackOff);
     return options;
 }
 

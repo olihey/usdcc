@@ -83,7 +83,8 @@ std::vector<std::filesystem::path> pluginFolders(const QStringList& values);
 // (docs/USD_PLUGINS.md §10) made loadable by `packs` before anything is scanned. `packs`
 // holds them in use from here on, so it is declared before the plugin manager. Not
 // `enabled` (--no-plugins): no pack is touched or loaded either. Also turns Arnold on
-// from its pack, where Settings names an Arnold folder (usd::enableArnoldPack()).
+// from its pack, where Settings names an Arnold folder (usd::enableArnoldPack()) and the
+// pack isn't turned off in View > Side Panels > Plugins.
 usdcc::scripting::PluginManager::Options pluginOptions(const QStringList& pluginPaths, bool enabled,
                                                        usdcc::scripting::PackStore& packs);
 
