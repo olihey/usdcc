@@ -149,8 +149,11 @@ Notes:
     install, it is in `<OpenUSD>/plugin/arnold`. No deploy has it: `tools/deploy.py` writes
     it as a pack usdcc downloads (§10), which keeps the same `plugin/arnold` in the pack's
     own folder, `<user data>/packs/<version>-<platform>/arnold/`. That pack's
-    `usdcc-plugin.json` names no USD folder, so the plugin manager registers nothing of
-    it at the scan.
+    `usdcc-plugin.json` has an empty `"usd"`, so the plugin manager registers nothing of
+    it at the scan, and names the folder as `"usd_deferred": ["plugin/arnold"]`
+    ([PLUGINS.md](PLUGINS.md) §1): View > Side Panels > Plugins shows the pack as a USD
+    plugin by that, and lists under it what `enableArnoldPack()` registered, or the folder
+    as not in use while Arnold is off.
   - **Turning it on.** Settings > Renderers > Arnold > Arnold folder (`USD/arnoldFolder`),
     from the next start: an Arnold SDK or install, the folder with `bin/ai.dll`
     (`bin/libai.dylib` on macOS, `bin/libai.so` on Linux). Once
@@ -1115,8 +1118,9 @@ How they are made:
   only with it: on Linux it is deployed and checked with the optional ones and moved out to
   `--optional-packs`' folder as they are, on macOS its binaries are signed in a copy of the
   bundle there. Its plugins are in `plugin/arnold`, not `plugin/usd`, so its
-  `usdcc-plugin.json` has `"usd": []`
-  (§3, Arnold). The library its pin's `check.preload` names (Arnold's core) is the user's, so
+  `usdcc-plugin.json` has `"usd": []` and `"usd_deferred": ["plugin/arnold"]`
+  (§3, Arnold). `tools/deploy.py` writes `usd_deferred` for any pack with a
+  `plugin/<name>/plugInfo.json` outside `plugin/usd`, not for Arnold by name. The library its pin's `check.preload` names (Arnold's core) is the user's, so
   the macOS check doesn't look for it in the bundle, and `check_pack_install.py` checks only
   that the pack is in the store, complete, and that OpenUSD registered nothing from it: no
   runner of this repository has an Arnold.

@@ -211,7 +211,14 @@ void addPluginChildren(QTreeWidgetItem* item, const PluginInfo& plugin, const QT
             item, PluginManagerSidePanel::tr("USD folders (%1)").arg(plugin.manifest.usdFolders.size()), id + QStringLiteral("/usd"));
         for (const std::string& folder : plugin.manifest.usdFolders) addRow(usd, QString::fromStdString(folder));
     }
-    if (groups.empty() && plugin.manifest.usdFolders.empty()) {
+    // Deferred ones that nothing registered: its USD plugins aren't in use, which the
+    // row's USD chip alone wouldn't say.
+    if (!plugin.usdNotRegistered.empty()) {
+        QTreeWidgetItem* waiting = addGroup(item, PluginManagerSidePanel::tr("USD folders, not in use (%1)").arg(plugin.usdNotRegistered.size()),
+                                            id + QStringLiteral("/usd-deferred"));
+        for (const std::string& folder : plugin.usdNotRegistered) addRow(waiting, QString::fromStdString(folder));
+    }
+    if (groups.empty() && plugin.manifest.usdFolders.empty() && plugin.manifest.usdDeferredFolders.empty()) {
         dim(addRow(item, PluginManagerSidePanel::tr("Adds nothing to the app's menus or panels")), tree);
     }
 }

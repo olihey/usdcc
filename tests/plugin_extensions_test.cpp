@@ -576,6 +576,9 @@ def activate(plugin):
     write("off/usdcc-plugin.json", R"({"id": "panel.off", "name": "Off One", "version": "1", "api": 1,
         "python": {"module": "usdcc_test_panel_off"}})");
     write("off/python/usdcc_test_panel_off/__init__.py", "def activate(plugin):\n    pass\n");
+    // USD plugins that something else registers when it can, and hasn't (the Arnold pack's).
+    write("waiting/usdcc-plugin.json", R"({"id": "panel.waiting", "name": "Waiting One", "version": "1", "api": 1,
+        "usd_deferred": ["plugin/own"]})");
 
     PluginManager::Options options;
     options.folders = {root};
@@ -594,15 +597,16 @@ def activate(plugin):
     panel.show();
     QCoreApplication::processEvents();
     auto* tree = panel.findChild<QTreeWidget*>();
-    CHECK(tree && tree->topLevelItemCount() == 3, "a row each");
+    CHECK(tree && tree->topLevelItemCount() == 4, "a row each");
     if (!tree) return;
     std::map<QString, QTreeWidgetItem*> rows;
     for (int i = 0; i < tree->topLevelItemCount(); ++i) rows[tree->topLevelItem(i)->text(0)] = tree->topLevelItem(i);
     QTreeWidgetItem* good = rows["Good One"];
     QTreeWidgetItem* bad = rows["Bad One"];
     QTreeWidgetItem* off = rows["Off One"];
-    CHECK(good && bad && off, "found by name");
-    if (!good || !bad || !off) return;
+    QTreeWidgetItem* waiting = rows["Waiting One"];
+    CHECK(good && bad && off && waiting, "found by name");
+    if (!good || !bad || !off || !waiting) return;
     CHECK(good->text(1) == "2.5" && good->text(2) == "Running", "version and state");
     CHECK(bad->text(2) == "Not loaded", "and one that didn't load");
     CHECK(off->text(2) == "Off", "and one that's off");
@@ -630,6 +634,9 @@ def activate(plugin):
     CHECK(why.size() == 1 && why[0].startsWith("Problem: ") && why[0].contains("API"), "one that didn't load, to why: %s",
           qPrintable(why.join(" | ")));
     CHECK(off->childCount() == 0, "one that's off has no arrow");
+    const QStringList unused = children(waiting);
+    CHECK(unused == QStringList{"USD folders, not in use (1): plugin/own"},
+          "deferred USD folders that nothing registered, said so: %s", qPrintable(unused.join(" | ")));
     CHECK(tree->rootIsDecorated() && tree->visualItemRect(off).x() == tree->visualItemRect(good).x(),
           "but lines up with those that do: %d, %d", tree->visualItemRect(off).x(), tree->visualItemRect(good).x());
 
@@ -677,6 +684,7 @@ USDCC_TEST(plugin_manager_panel_shows_types) {
     manifest("t.usd", usd);
     manifest("t.all", native + python + usd);
     manifest("t.mixed", python + usd);
+    manifest("t.deferred", R"(, "usd_deferred": ["own"])");
     manifest("t.nothing", "");
 
     PluginManager::Options options;
@@ -690,12 +698,13 @@ USDCC_TEST(plugin_manager_panel_shows_types) {
     CHECK(typesOf("t.python") == Types{"Python"}, "Python");
     CHECK(typesOf("t.cpp") == Types{"C++"}, "C++, whether or not it could load");
     CHECK(typesOf("t.usd") == Types{"USD"}, "USD with no code");
+    CHECK(typesOf("t.deferred") == Types{"USD"}, "and with USD folders the scan leaves to something else");
     CHECK((typesOf("t.all") == Types{"C++", "Python", "USD"}), "all, in a fixed order");
     CHECK(typesOf("t.nothing").empty(), "nothing");
 
     PluginManagerSidePanel panel(manager);
     auto* tree = panel.findChild<QTreeWidget*>();
-    CHECK(tree && tree->topLevelItemCount() == 6, "a row each");
+    CHECK(tree && tree->topLevelItemCount() == 7, "a row each");
     if (!tree) return;
     std::map<QString, QTreeWidgetItem*> rows;
     for (int i = 0; i < tree->topLevelItemCount(); ++i) rows[tree->topLevelItem(i)->text(0)] = tree->topLevelItem(i);
@@ -706,6 +715,7 @@ USDCC_TEST(plugin_manager_panel_shows_types) {
               image(rows["t.cpp"]) != image(rows["t.usd"]),
           "telling them apart");
     CHECK(image(rows["t.all"]) != image(rows["t.cpp"]) && image(rows["t.mixed"]) != image(rows["t.python"]), "and a mix from either part");
+    CHECK(image(rows["t.deferred"]) == image(rows["t.usd"]), "deferred USD folders have the USD chip too");
     CHECK(image(rows["t.python"]).size() == image(rows["t.all"]).size(), "the same width, so the names line up");
     CHECK(image(rows["t.nothing"]).size() == image(rows["t.all"]).size(), "even with nothing to show");
     CHECK(tree->iconSize().width() > tree->iconSize().height(), "wide enough for several");
