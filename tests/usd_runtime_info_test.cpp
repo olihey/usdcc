@@ -43,15 +43,26 @@ const UsdRuntimeInfo::Row* row(const UsdRuntimeInfo& info, const std::string& se
 struct Collect : usdcc::core::LogSink {
     std::mutex mutex;
     std::vector<std::string> messages;
+    std::vector<usdcc::core::LogLevel> levels;
     void onRecord(const usdcc::core::LogRecord& record) override {
         std::lock_guard lock(mutex);
         messages.push_back(record.message);
+        levels.push_back(record.level);
     }
     int count(const std::string& text) {
         std::lock_guard lock(mutex);
         int n = 0;
         for (const std::string& message : messages) {
             if (message.find(text) != std::string::npos) ++n;
+        }
+        return n;
+    }
+    // Those logged at `level` only.
+    int count(const std::string& text, usdcc::core::LogLevel level) {
+        std::lock_guard lock(mutex);
+        int n = 0;
+        for (size_t i = 0; i < messages.size(); ++i) {
+            if (levels[i] == level && messages[i].find(text) != std::string::npos) ++n;
         }
         return n;
     }
@@ -293,6 +304,10 @@ USDCC_TEST(arnold_runtime) {
     applyUsdEnvironmentSettings(packSettings);
     CHECK(!enableArnoldPack(fakeRoot), "no Arnold folder: the pack isn't tried");
     CHECK(captured.count("The Arnold pack is installed, and Arnold is off") == 1, "but the log says what it waits for");
+    applyUsdEnvironmentSettings(packSettings);
+    CHECK(!enableArnoldPack(fakeRoot, true), "no Arnold folder, and the pack turned off in the Plugins panel");
+    CHECK(captured.count("The Arnold pack is installed, and Arnold is off") == 1 && captured.count("turned off") == 0,
+          "nothing to say: no folder waits for it");
     packSettings.setValue(kUsdArnoldFolderKey, (fake / "arnold").generic_string());
     applyUsdEnvironmentSettings(packSettings);
     if (std::filesystem::is_regular_file(root / "plugin" / "arnold" / "plugInfo.json")) {
@@ -307,6 +322,15 @@ USDCC_TEST(arnold_runtime) {
         applyUsdEnvironmentSettings(packSettings);
         CHECK(!enableArnoldPack(""), "no pack either");
         CHECK(captured.count("no Arnold plugins") == 1, "then the folder is said to have no plugins to go with");
+        // The pack's row in View > Side Panels > Plugins unticked: as any plugin that is off.
+        applyUsdEnvironmentSettings(packSettings);
+        CHECK(!enableArnoldPack(fakeRoot, true), "a pack that is turned off isn't tried");
+        CHECK(captured.count(coreName) == 1, "nothing looked for the Arnold core in it");
+        CHECK(captured.count("no Arnold plugins") == 1, "the folder isn't said to have no plugins: it has, turned off");
+        CHECK(captured.count("The Arnold pack is turned off in View > Side Panels > Plugins", usdcc::core::LogLevel::Info) == 1,
+              "the log says why Arnold is off, as information");
+        CHECK(!enableArnoldPack(fakeRoot, true), "once: a second call does nothing");
+        CHECK(captured.count("turned off") == 1, "and says nothing");
     }
     usdcc::core::LogHub::instance().removeSink(sink.get());
     CHECK(PXR_NS::ArchGetEnv("PXR_PLUGINPATH_NAME") == before, "the plugin path left alone when Arnold stays off");

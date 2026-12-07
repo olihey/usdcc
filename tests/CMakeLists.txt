@@ -275,6 +275,8 @@ add_executable(usdcc_python_tests
 # usdcc_send_to brings usdcc_scripting_ui, usdcc_scripting_app and usdcc_scripting: named
 # before it as well, they would be on the link line twice, which Apple's linker warns about.
 target_link_libraries(usdcc_python_tests PRIVATE usdcc_send_to)
+# What a start does with the packs before there is a plugin manager (pack_store_test.cpp).
+target_link_libraries(usdcc_python_tests PRIVATE usdcc_app_core)
 target_compile_definitions(usdcc_python_tests PRIVATE USDCC_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/test_data" USDCC_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 # Installing an optional pack (docs/USD_PLUGINS.md §10): the app's installer, here because
 # it unpacks with usdcc's Python.

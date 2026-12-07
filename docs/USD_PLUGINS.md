@@ -164,7 +164,14 @@ Notes:
        (`enableArnoldPack()`, from `pluginOptions()` in the app and in usdcc_node), with
        the same steps under the pack's folder; a pack beside OpenUSD, a local build's,
        comes first. Only when neither is there does the log say that the Arnold folder
-       has no plugins to go with;
+       has no plugins to go with. The downloaded pack is a plugin, with a row in
+       View > Side Panels > Plugins, and its checkbox turns it off like any other:
+       unticked (or turned off after it crashed a start), nothing of it is registered
+       from the next start, whatever the Arnold folder says, and the log says that the
+       Arnold pack is turned off. `pluginOptions()` asks `PluginManager::turnedOff()` for
+       that, as the scan, which sees to it for other plugins, doesn't register
+       `plugin/arnold` and comes later. A pack beside OpenUSD is no plugin and has no
+       checkbox: the Arnold folder alone turns it on;
     2. loads `bin/ai.dll` by its full path (`LOAD_WITH_ALTERED_SEARCH_PATH`), so its own
        DLLs come from its own folder and nothing goes on `PATH`. That folder has Qt 6
        DLLs of its own (3ds Max's copy and the SDK both do). On macOS and Linux
