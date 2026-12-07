@@ -1,272 +1,210 @@
 # usdcc
 
-Cross-platform C++20 digital content creation (DCC) tool that manages multiple scenes
-via OpenUSD stages and displays them through Hydra viewports.
+[![Latest release](https://img.shields.io/github/v/release/olihey/usdcc)](https://github.com/olihey/usdcc/releases/latest)
+[![Build](https://github.com/olihey/usdcc/actions/workflows/build.yml/badge.svg)](https://github.com/olihey/usdcc/actions/workflows/build.yml)
+[![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue)](LICENSE)
 
-## Status
+A content creation tool built on OpenUSD. The stage is the scene: usdcc has no scene format of
+its own, so everything you edit is a USD edit, into the layer you choose, and every file it
+writes opens in any other USD application. It runs on Windows, macOS and Linux.
 
-Milestone M0 (repository & build bootstrap) is in progress: the app builds and
-launches an empty window on Windows. See [docs/PLAN.md](docs/PLAN.md) for the
-full requirements, architecture guidelines, open questions, and milestone plan.
+![usdcc with a stage open: the Outliner, a Hydra viewport, the Attribute Editor and the timeline](docs/images/usdcc.png)
 
-## Scripting
+## Download
 
-Scripts and plugins are Python. [Scripting usdcc from VS Code](docs/EDITORS.md) says how to write, run and debug
-them in the running app.
+Get the [latest release](https://github.com/olihey/usdcc/releases/latest). An installed usdcc
+updates itself.
 
-## Technical Stack
+| Platform | Download |
+|---|---|
+| Windows x64 | [Installer](https://github.com/olihey/usdcc/releases/latest/download/usdcc-win-Setup.exe), or the 7z on the release page |
+| Windows arm64 | [Installer](https://github.com/olihey/usdcc/releases/latest/download/usdcc-win-arm64-Setup.exe), or the 7z on the release page |
+| macOS 14 or later, Apple Silicon | The disk image (`.dmg`) on the [release page](https://github.com/olihey/usdcc/releases/latest) |
+| Linux x64 | [AppImage](https://github.com/olihey/usdcc/releases/latest/download/usdcc-linux-x64.AppImage), or the tar.xz on the release page |
+| Linux arm64 | [AppImage](https://github.com/olihey/usdcc/releases/latest/download/usdcc-linux-arm64.AppImage), or the tar.xz on the release page |
 
-- C++20
-- Qt6 (UI), Qt Advanced Docking System
-- QWindowKit (custom frameless title bar; git submodule at `external/qwindowkit`)
-- OpenUSD / Hydra
-- Python scripting and plugin support
-  - Shiboken6 for Qt/UI bindings
-  - `pxr_boost::python` for OpenUSD bindings
-  - pybind11 for other C++ bindings
-- vcpkg (as a git submodule at `external/vcpkg`)
-- CMake
+The downloads aren't signed by a publisher yet, so the first start needs one more step:
 
-## Building
+- **Windows:** SmartScreen warns about an unknown publisher. Choose More info > Run anyway.
+- **macOS:** move usdcc to the Applications folder and open it once. macOS refuses. Then
+  choose System Settings > Privacy & Security > Open Anyway.
 
-The submodules (vcpkg, QWindowKit, the Hydra Viewport Toolbox) need to be cloned, and vcpkg
-bootstrapped, once. Not recursively: the toolbox's own submodule is a second vcpkg that usdcc
-doesn't use.
+The Linux builds are made on Ubuntu 24.04. [CHANGELOG.md](CHANGELOG.md) says what each
+release changed.
 
-```
-git submodule update --init
-external/vcpkg/bootstrap-vcpkg.bat   # bootstrap-vcpkg.sh on Linux/macOS
-```
+## What it does
 
-Mesh tools are built and enabled in every build. Python 3.12+ builds the pinned
-private Blender backend before configuring usdcc. `python tools/build.py` handles
-both builds; for manual builds (Windows/Visual Studio shown; use Ninja on Linux):
+### Stages, layers and composition
 
-```
-python tools/build_blender_mesh.py --fetch
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64
-cmake --build build --config RelWithDebInfo --parallel 4
-```
+- **Several stages open at once**, each with its own viewports and panels.
+- **[Layer Editor](docs/LAYER_EDITOR.md):** add, reorder, mute and save layers, and pick the
+  layer your edits go to.
+- **[Composition arcs](docs/COMPOSITION_ARCS.md):** see and edit a prim's references,
+  payloads, inherits and specializes, open a referenced file as a stage, and list every asset
+  a stage uses.
+- **[Variants](docs/VARIANT_EDITOR.md):** create variant sets, and edit into a variant with
+  the same tools you use everywhere else.
+- **[USDA view](docs/USDA_VIEW.md):** any layer, or the flattened stage, as text you can
+  read and edit, with asset paths as links.
+- **[Validation](docs/VALIDATION.md):** check a stage with OpenUSD's validators and with
+  rules you write in Python, go to what's wrong, and fix what can be fixed.
+- **Undo for every edit**, from the UI or from a script.
 
-The **Mesh** menu offers triangulate, merge, dissolve, normals, decimate and bevel.
-See [the mesh tools plan](docs/BLENDER_MESH_TOOLS.md) for supported inputs, build
-results and the separate combined-distribution license/source requirements.
+### Prims, attributes and schemas
 
-`--parallel` builds several projects at once; each compiles its files in parallel too.
-The main libraries and tests use precompiled headers for OpenUSD and Qt
-(`cmake/pch/`). `-DUSDCC_USE_PCH=OFF` turns them off, which is worth a build now and then
-to check that every file still includes what it uses.
+- **Outliner:** [icons per prim type](docs/PRIM_ICONS.md), name colours that show instances
+  and composition, drag to [reorder and reparent](docs/OUTLINER_REPARENT.md), and a
+  [menu](docs/OUTLINER_CONTEXT_MENU.md) for activation, visibility, payloads and variants.
+- **[Create menu](docs/CREATE_MENU.md)** with every prim type USD knows, from plugins too.
+- **[Attribute Editor](docs/ATTRIBUTE_EDITOR.md)** with an editor for each value type,
+  [applied schemas](docs/APPLIED_SCHEMAS.md) as a list you add to and remove from, and
+  [relationship targets](docs/RELATIONSHIPS.md) you can pick.
+- **[Schemas](docs/SCHEMAS.md):** browse every schema USD has registered, and write your own
+  codeless schemas in the Schema Editor.
+- **[Primvars](docs/PRIMVAR_VIEWER.md):** view and edit their values, draw them over the
+  viewport, colour geometry by them, and see UVs in a UV view.
 
-The first configure builds Qt6 and pybind11 from source via vcpkg, which can
-take significant time without a populated binary cache.
+### Viewport
 
-OpenUSD is not fetched by vcpkg — vcpkg's own `usd` port hardcodes Python bindings
-off, which the spec requires (see [docs/PLAN.md](docs/PLAN.md) §6 item 11). Build
-OpenUSD separately with Python support (e.g. Pixar's `build_usd.py`) and pass
-`-DUSD_INSTALL=<path-to-usd-install>` (the directory containing `pxrConfig.cmake`)
-to enable USD-dependent targets. Until then the app shell builds without it.
+- **Hydra viewports**, with Storm or any other render delegate, and Select, Move, Rotate
+  and Scale tools.
+- **[Cameras](docs/VIEWPORT_CAMERA.md):** look through a stage's camera, with a resolution
+  gate and safe frames.
+- **[Lights](docs/VIEWPORT_LIGHTS.md)** drawn as wireframes you can click, a
+  [ground grid](docs/VIEWPORT_GRID.md), a [HUD](docs/VIEWPORT_HUD.md), and the selection as
+  an [outline](docs/VIEWPORT_SELECTION.md).
+- **[Navigation](docs/NAVIGATION.md)** as in Maya, Blender or 3ds Max, or usdcc's own.
+- **[Color management](docs/COLOR_MANAGEMENT.md)** with OpenColorIO, the same in the
+  viewport, the render views and the color pickers.
 
-On Windows there is no need to build it: `python tools/fetch_usd.py C:\deps\usd`
-downloads the OpenUSD CI builds usdcc against, with the USD plugins a release
-ships (glTF, OBJ, PLY, STL and SPZ file formats) unzipped over it
-([docs/USD_PLUGINS.md](docs/USD_PLUGINS.md)). Then
-`python tools/build.py --usd-install C:\deps\usd`.
+### Animation and physics
 
-### Python bindings (`usdcc.ui`)
+- **[Animation](docs/ANIMATION.md):** a timeline, keyframes, a dope sheet and a curve editor
+  on USD's splines.
+- **[Physics](docs/PHYSICS.md):** simulate UsdPhysics rigid bodies and joints with Jolt, and
+  bake the result as time samples.
 
-`SidePanel` is exposed to Python via Shiboken6, so scripts can add their own side
-panels (`usdcc.app.add_side_panel()`) and view panel types
-(`usdcc.app.register_view_panel()`, [docs/SCRIPTING.md](docs/SCRIPTING.md) §8).
-This requires PySide6 and Shiboken6 built **from source against usdcc's own vcpkg
-Qt**, for OpenUSD's Python. A pip-installed PySide6 ships a different,
-independently-compiled Qt, and loading both in one process causes intermittent
-DLL-load crashes (see [docs/PLAN.md](docs/PLAN.md) §6 item 11). After a first
-`tools/build.py`, build it once with:
+### Materials
 
-```
-python tools/build_pyside.py
-```
+- **[Material Editor](docs/MATERIAL_EDITOR.md):** a node graph for UsdShade networks, with a
+  live preview. It has the nodes of UsdPreviewSurface, MaterialX and MDL, and those of
+  [Cycles](docs/CYCLES_NODES.md) and [MoonRay](docs/MOONRAY.md) when their pack is installed.
 
-It downloads libclang (~700 MB) and pyside-setup and takes 20+ minutes. The result
-lands in `external/pyside-install`, where the next CMake configure finds it
-(`USDCC_PYSIDE_DIR`) and builds `usdcc.ui`. Without it, everything else builds and
-scripts just can't make panels.
+### Rendering
 
-### Python bindings (`usdcc.usd`)
+| Renderer | How you get it |
+|---|---|
+| Storm, Embree | In every download |
+| Cycles | A pack usdcc downloads: View > Side Panels > Plugins > Packs. Windows x64, Linux x64, macOS |
+| MoonRay | A pack, as Cycles. Linux x64, macOS |
+| Arnold | A pack, as Cycles, with the plugins only: it needs your own Arnold. Windows x64, Linux x64, macOS |
+| V-Ray | The [V-Ray Render](docs/VRAY_RENDER.md) plugin is in every download. It needs your own V-Ray App SDK and licence |
+| RTX | The [RTX Render](docs/RTX_RENDER.md) plugin, only in a build from source. Windows x64 with an RTX GPU |
 
-`StageManager` is exposed to Python via pybind11 as `usdcc.usd.StageManager`, once
-`USD_INSTALL` is set. Its Python-facing methods (`open_stage`, `stage_cache_ids`,
-`current_stage_cache_id`, `set_current_stage`, `close_stage`) exchange USD stages
-as plain integer ids from `UsdUtilsStageCache::Get()`, not real `Usd.Stage` objects
-— passing those directly across the pybind11⇄`pxr_boost::python` boundary corrupts
-unrelated USD Python state (see [docs/PLAN.md](docs/PLAN.md) §5 item 11). Retrieve
-the actual stage with USD's own bindings:
+- **[Final render](docs/FINAL_RENDER.md):** render a frame or a frame range to files with
+  any of them. The settings are a `UsdRenderSettings` prim, so they go with the stage.
+- **[Render node](docs/RENDER_NODE.md):** `usdcc_node` renders and validates without a
+  window, for a farm manager to run, and has a queue of its own.
+
+### Import
+
+- **[File > Import](docs/MESH_IMPORT.md)** converts or references glTF, GLB, OBJ, PLY, STL,
+  FBX and Alembic files, with their materials and textures.
+
+### Assets on servers
+
+- **[Remote assets](docs/REMOTE_ASSETS.md):** load assets through `https://`,
+  [`webdav://`](docs/WEBDAV_RESOLVER.md) and [`s3://`](docs/S3_RESOLVER.md) paths, with a
+  cache on disk. WebDAV can be written to as well.
+- **[Asset picker](docs/ASSET_PICKER.md):** one dialog that browses local files and servers.
+
+### The application
+
+- **[Workspaces](docs/WORKSPACES.md):** panel layouts for one kind of work, such as Look Dev,
+  Layering and Scripting, and your own.
+- **[Sessions](docs/SESSIONS.md):** save the open stages, panels and scripts, and get them
+  back later or on another machine.
+- **[Themes](docs/THEMES.md)** and [settings](docs/SETTINGS.md), which scripts can read
+  and change.
+- **[Studio configs](docs/STUDIO_CONFIG.md):** one file a studio hosts to lock settings and
+  add plugins, workspaces and asset servers for every seat.
+
+### Working together
+
+- **[Peers](docs/PEERS.md):** rooms that usdcc instances join, on the local network or
+  through a relay, with chat.
+- **[Viewport Broadcast](docs/VIEWPORT_BROADCAST.md):** a web link that shows a viewport
+  live in a browser.
+- **[Shared stage](docs/SHARED_STAGE.md):** several people editing one stage. Built, but not
+  yet tried between two machines.
+
+## Scripting and plugins
+
+usdcc embeds Python, with OpenUSD's own `pxr` modules and a `usdcc` package for the app. The
+Script Editor runs code in the running app, and so does
+[VS Code](docs/EDITORS.md), with completion and a debugger.
 
 ```python
-from pxr import Usd, UsdUtils
-import usdcc.usd
+import usdcc.app, usdcc.usd
+from pxr import UsdGeom
 
-manager = usdcc.usd.StageManager()
-cache_id = manager.open_stage("scene.usda")
-stage = UsdUtils.StageCache.Get().Find(Usd.StageCache.Id.FromLongInt(cache_id))
+
+def add_cube():
+    stage = usdcc.usd.current_stage()
+    cube = UsdGeom.Cube.Define(stage, "/World/Cube")
+    usdcc.usd.select([cube.GetPrim()])
+
+
+usdcc.app.add_menu_action("My Tools/Add Cube", add_cube, shortcut="Ctrl+Shift+C")
 ```
 
-### Settings
+This adds a menu entry. Choosing it is one undo step.
 
-Edit > Settings… (`Ctrl+,`) holds the app's preferences, such as the accent color, the UI
-scale and the tool shortcuts (Q select, W move, E rotate, R scale). They are saved in
-`usdcc.ini`, and Python reads and changes them with `usdcc.settings`. See
-[docs/SETTINGS.md](docs/SETTINGS.md).
+A plugin is a folder with a `usdcc-plugin.json`, holding Python, USD plugins or a C++
+library. It can add panels, tools, menu entries, renderers and schemas.
 
-### Plugins
+- [Scripting](docs/SCRIPTING.md): the Script Editor and the `usdcc` package
+- [Plugins](docs/PLUGINS.md), and [C++ plugins](docs/PLUGIN_SDK.md)
+- [Developing a plugin inside the app](docs/PLUGIN_DEV.md)
 
-A plugin is a folder with a `usdcc-plugin.json`, holding Python, USD files or a C++ library, that
-the app finds in `%LOCALAPPDATA%/usdcc_config/plugins`. It can add panels, tools, menu entries and USD
-schemas. See [docs/PLUGINS.md](docs/PLUGINS.md), and [docs/PLUGIN_SDK.md](docs/PLUGIN_SDK.md) for C++.
-Try the examples with `usdcc --plugin-path src/plugins --plugin-path build/plugins`.
+## Building from source
 
-### Convenience scripts
-
-[tools/build.py](tools/build.py) and [tools/run.py](tools/run.py) wrap the
-steps above (including the one-time vcpkg bootstrap):
+You need Git, CMake, a C++20 compiler (Visual Studio on Windows, Xcode on macOS, GCC 13 on
+Linux) and Python 3.13, the version the prebuilt OpenUSD is built for.
 
 ```
-python tools/build.py              # configure + build
-python tools/run.py                # configure + build + launch
-python tools/run.py --scene test_data\cube_and_sphere.usda   # ...and open a stage on launch
-python tools/run.py --without-tests  # ...skipping the usdcc_tests executable
+git clone https://github.com/olihey/usdcc
+cd usdcc
+git submodule update --init
+python tools/fetch_usd.py ../usd                  # the prebuilt OpenUSD that CI uses
+python tools/build.py --usd-install ../usd
+python tools/run.py --scene test_data/cube_and_sphere.usda
 ```
 
-Both accept `--configuration`, `--generator`, `--arch`, `--usd-install`, `--scene`,
-`--without-tests`, and `--clean`; `build.py` additionally takes `--run` (which is what `run.py` wraps).
-`--usd-install` only needs to be passed once — it's cached by CMake and reused by
-later `--run`/`run.py` invocations automatically. See each script's help
-(`python tools/build.py --help`) for details.
+Not `--recursive` for the submodules. The first build compiles Qt through vcpkg, which takes
+a while.
 
-The scripts in `tools/` are Python (3.9 or later, standard library only), so they
-aren't tied to Windows. `build.py` and `run.py` pick Ninja and vcpkg's dynamic
-triplet on Linux and macOS ([docs/MACOS.md](docs/MACOS.md)); `deploy.py` and
-`build_pyside.py` know Windows, Linux and macOS.
+[docs/BUILDING.md](docs/BUILDING.md) has the rest: building OpenUSD yourself, the Python UI
+bindings, the tests, sanitizers and packaging. [macOS](docs/MACOS.md) and
+[Linux](docs/LINUX_WSL.md) each have a page for what they need installed first.
 
-`python tools/tidy.py` runs clang-tidy's bug checks on the C++ files a branch changes
-([docs/CLANG_TIDY.md](docs/CLANG_TIDY.md)).
+## Documentation
 
-`python tools/format.py` formats the C++ files a branch changes with clang-format and the
-root `.clang-format`; `--check` only says which aren't, as CI does for a pull request. It
-wants the clang-format the config is pinned to: `pip install clang-format==22.1.8`.
-The one reformat is in `.git-blame-ignore-revs`; `git config blame.ignoreRevsFile
-.git-blame-ignore-revs` makes `git blame` skip it.
+[docs/README.md](docs/README.md) lists every page by subject. Most began as the plan for a
+feature and were kept up to date as it was built. The pages for what isn't built yet are
+under Planned there.
 
-### Linux (and WSL 2)
+## What's next
 
-usdcc builds, runs and passes its tests on Ubuntu 24.04, so far in WSL 2 on Windows
-([docs/LINUX_WSL.md](docs/LINUX_WSL.md) has the packages to install and what was found).
-OpenUSD comes from [tools/build_usd.py](tools/build_usd.py), which builds the commit
-`deps/usd.json` pins. Run it with a Python 3.13, the version the pin names; Ubuntu 24.04's
-own is 3.12, and Linux hasn't been built again since the pin moved to 3.13:
+[docs/FEATURE_GAPS.md](docs/FEATURE_GAPS.md) lists what usdcc still lacks next to Houdini,
+Maya and Blender, such as transforming several prims at once, and copy and paste of prims.
+Work in progress is in the [issues](https://github.com/olihey/usdcc/issues).
 
-```
-python3.13 tools/build_usd.py ~/deps/usd        # about 40 minutes
-python3 tools/build.py --usd-install ~/deps/usd
-ctest --test-dir build --output-on-failure
-```
+## License
 
-From Windows, [tools/wsl.py](tools/wsl.py) does the same in a clone on WSL's own disk:
-it copies this working tree there first, so edits are built without committing them.
+usdcc is under the [BSD 3-Clause license](LICENSE). A download has the licences of the
+libraries it ships in its `licenses` folder.
 
-```
-python tools/wsl.py setup     # once: the clone, its submodules and vcpkg
-python tools/wsl.py usd       # once: OpenUSD into ~/deps/usd
-python tools/wsl.py build
-python tools/wsl.py run --scene test_data/cube_and_sphere.usda
-python tools/wsl.py test      # --headless: under Xvfb; --software: without the GPU
-```
-
-Under WSLg, OpenGL needs `GALLIUM_DRIVER=d3d12` and `MESA_D3D12_DEFAULT_ADAPTER_NAME=<GPU>`
-to use the GPU (`tools/wsl.py` sets both); without them Mesa renders in software. PySide6
-isn't built for Linux yet, so `usdcc.ui` and Python-made panels are off there.
-
-### Sanitizers
-
-`python tools/build.py --sanitize` (or `-DUSDCC_SANITIZE=address;undefined` for a build
-folder of its own) builds usdcc and its tests with AddressSanitizer and
-UndefinedBehaviorSanitizer, on Linux and macOS. The tests then fail on a read of freed
-memory or on undefined behaviour, not only on a wrong value
-([docs/STABILITY.md](docs/STABILITY.md) §2.1). The next build without the option is a
-normal one again; both rebuild everything.
-
-### Compiler warnings
-
-usdcc's own code builds with `-Wall -Wextra -Wshadow` and a few more (`/W4` on MSVC), and
-without warnings. `python tools/build.py --warnings-as-errors` (or
-`-DUSDCC_WARNINGS_AS_ERRORS=ON`) makes a warning fail the build, as it does in CI on every
-platform ([docs/BUILD_OPTIONS.md](docs/BUILD_OPTIONS.md) §13).
-
-### When usdcc crashes
-
-Windows saves a dump of every crash in `%LOCALAPPDATA%\CrashDumps`.
-[tools/analyze_crash.py](tools/analyze_crash.py) reads the newest one with WinDbg's `cdb`
-(`winget install Microsoft.WinDbg`, once) and prints the crashing and main threads'
-stacks and the end of that run's log:
-
-```
-python tools/analyze_crash.py              # the newest usdcc.exe dump
-python tools/analyze_crash.py --list       # all of them, test programs' too
-```
-
-Release and RelWithDebInfo both make PDBs (Release's code is unchanged by it). Each
-build of everything copies its new PDBs and binaries into
-`%USERPROFILE%\.usdcc-symbols\builds` (the last 5 of each file;
-[tools/symbol_store.py](tools/symbol_store.py), off with `-DUSDCC_ARCHIVE_SYMBOLS=OFF`),
-so a dump still gets names after a rebuild.
-
-For a full dump, which also holds the objects the stacks point to, run once in an
-administrator PowerShell (about the app's memory use per dump, the last 5 kept):
-
-```
-reg add "HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\usdcc.exe" /v DumpType /t REG_DWORD /d 2 /f
-reg add "HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\usdcc.exe" /v DumpCount /t REG_DWORD /d 5 /f
-```
-
-### Deploying
-
-[tools/deploy.py](tools/deploy.py) copies a build and everything it needs to run
-(OpenUSD's DLLs and plugins, Qt, the Python OpenUSD was built with, and the usdcc, pxr
-and PySide6 packages) into one folder that runs on a machine without the dev
-environment. Zip it to distribute; start it with `usdcc.exe` (`usdcc.cmd` in a build
-without Velopack) or `bin\usdcc.exe`. Releases also come with an installer, made from the
-same folder, that updates itself, and on Linux with an AppImage that does
-([docs/UPDATES.md](docs/UPDATES.md)).
-
-```
-python tools/deploy.py                       # into .\deploy
-python tools/deploy.py D:\dist\usdcc         # into another folder
-python tools/deploy.py --configuration Release
-python tools/deploy.py --usd-install C:\usd\install   # OpenUSD from there instead of the build's
-python tools/deploy.py D:\dist\usdcc --clean # delete the folder first, whatever it holds
-```
-
-Build first. An earlier deploy in the folder is replaced; any other non-empty folder is
-refused, unless `--clean` says to delete it first.
-
-## Repository Layout
-
-```
-docs/
-  PLAN.md
-  changelog.md
-CMakeLists.txt
-external/vcpkg/
-external/qwindowkit/
-src/
-  cpp/
-    core/
-    ui/
-    usd/
-    tools/
-  python/
-    (mirrors src/cpp: usdcc.core, usdcc.ui, usdcc.usd, usdcc.tools)
-  plugins/
-test_data/
-readme.md
-```
+A build from source also has the Mesh menu, which links Blender code. That makes such a
+build a GPL work if you distribute it, so the release downloads are built without it
+([docs/RELEASE.md](docs/RELEASE.md) §6).
