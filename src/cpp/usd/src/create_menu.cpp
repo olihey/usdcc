@@ -1,6 +1,7 @@
 #include "usdcc/usd/create_menu.h"
 
 #include "usdcc/core/qt_text.h"
+#include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/prim_creation_catalog.h"
 #include "usdcc/usd/prim_icons.h"
@@ -11,6 +12,8 @@
 
 #include <QAction>
 #include <QCoreApplication>
+#include <QFontMetrics>
+#include <QStringList>
 #include <QTextDocument>
 
 #include <optional>
@@ -30,6 +33,24 @@ QString firstParagraph(const std::string& documentation) {
     return Qt::convertFromPlainText(qs(documentation).trimmed().section(QStringLiteral("\n\n"), 0, 0));
 }
 
+// The room a prim's path has in the first line, in pixels at a scale of 100%: some 40 characters.
+constexpr int kMaxPathWidth = 260;
+
+// `path` as the first line shows it. The menu is as wide as its longest entry, so a path deep in
+// the hierarchy would make every entry that wide: one with no room keeps its first name and as
+// many of its last as fit, "/World/…/Chairs/Chair_03".
+QString cappedPath(const QString& path, const QFontMetrics& metrics) {
+    const int room = usdcc::ui::scaled::pixels(kMaxPathWidth);
+    if (metrics.horizontalAdvance(path) <= room) return path;
+    const QStringList names = path.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    QString shortest = path;
+    for (qsizetype kept = names.size() - 2; kept >= 1; --kept) {
+        shortest = QStringLiteral("/%1/…/%2").arg(names.front(), names.mid(names.size() - kept).join(QLatin1Char('/')));
+        if (metrics.horizontalAdvance(shortest) <= room) return shortest;
+    }
+    return metrics.elidedText(shortest, Qt::ElideMiddle, room);  // the names themselves are too long
+}
+
 USDCC_DECLARE_TR_FUNCTION("usdcc::usd::PrimCreateMenu")
 
 }  // namespace
@@ -37,15 +58,22 @@ USDCC_DECLARE_TR_FUNCTION("usdcc::usd::PrimCreateMenu")
 void addCreateEntries(QMenu* menu, StageManager* stageManager, const StageRefPtr& stage, UndoManager* undo,
                       const prim_actions::CreateTarget& target) {
     const bool usable = target.problem.isEmpty();
-    QString where = target.problem;
-    if (usable) {
-        where = target.parent.IsAbsoluteRootPath() ? tr("At the root of the stage") : tr("In %1").arg(qs(target.parent.GetString()));
-        if (const std::optional<VariantEdit>& edit = stage->variantEdit()) {
-            where = tr("%1, in %2=%3").arg(where, qs(edit->set), qs(edit->variant));
-        }
-    }
     if (stage) {  // with no stage there's no "where" to say
-        menu->addAction(where)->setEnabled(false);
+        const QString full = qs(target.parent.GetString());
+        const QString capped = cappedPath(full, menu->fontMetrics());
+        // The line, naming the parent as `path`.
+        const auto whereWith = [&](const QString& path) {
+            if (!usable) {
+                // whyNotCreateUnder() names the parent by its whole path.
+                return path == full ? target.problem : QString(target.problem).replace(full, path);
+            }
+            const QString where = target.parent.IsAbsoluteRootPath() ? tr("At the root of the stage") : tr("In %1").arg(path);
+            const std::optional<VariantEdit>& edit = stage->variantEdit();
+            return edit ? tr("%1, in %2=%3").arg(where, qs(edit->set), qs(edit->variant)) : where;
+        };
+        QAction* where = menu->addAction(whereWith(capped));
+        where->setToolTip(whereWith(full));  // the whole path, where the line has it shortened
+        where->setEnabled(false);
         menu->addSeparator();
     }
 
