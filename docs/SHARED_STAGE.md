@@ -8,7 +8,8 @@ done (2026-11-21, §10.1), and phases A to C are built (2026-11-22, §10.2), tes
 not yet tried on two machines. "Checked" means looked at in this repository, "Measured" means the
 spike tried it. Where what was built differs from the plan above, §10.2 says so. Phase C's
 shortfalls, and the plan for a peer that lacks files, are §13 (2026-12-01); its phases D to F are
-built (2026-12-01, §13.13), tested in one process as the rest is.
+built (2026-12-01, §13.13), tested in one process as the rest is. A stage on a server
+(`webdav://`) gets its own handling of those three things in §13.14 (2026-12-08).
 
 ## 1. What it is, and what it uses
 
@@ -538,7 +539,8 @@ machine, which is also how the tests reach the copy in one process.
    than one drive, names that differ only in case, and a file that is a link or has a name a
    transfer refuses.
 4. **A stage on a server** has a list of URLs and no files. A member checks that it resolves
-   them and opens the stage by its name, as before.
+   them and opens the stage by its name, as before. What it does with the files on the host's
+   disk, the live layer and Keep is §13.14.
 5. **A member that checked its files and lacks some** gets a copy with links to what it has
    (§13.11 #2 as recommended), by size for assets and by hash for layers (#1 as recommended).
    What is written outside the copy is only ever the share's folder.
@@ -608,3 +610,70 @@ machine, which is also how the tests reach the copy in one process.
 layer in another folder than the root's (§13.7 #4, which rewrites the paths); two files of one
 name brought in; a stage on a server; packing on a worker while the stage is edited (§13.6); and,
 as before, two machines.
+
+### 13.14 A stage on a server
+
+Built 2026-12-08. A stage opened from a server (`webdav://nas1/shots/still.usd`) is opened by
+every peer from there, through its own servers and cache; nothing of it goes over the room
+but the list. Three things §13.13 left out for such a stage, found by tracing the code:
+
+| # | Was | Now |
+|---|---|---|
+| 1 | The live layer was anonymous: a relative path written while sharing had no folder, and a file from a peer's disk was written by its full path and sent to nobody (`fixAssetPaths()` stopped at once) | The live layer is named beside the root on the server, and a file from a peer's disk goes to the server |
+| 2 | Files on the host's disk that the stage names by their full paths were dropped from the list, so a member without them opened with no word | The list has them apart, and both sides are told |
+| 3 | Keep's `<stage>.live.usda` was looked for with `QFileInfo::exists()` on a path made from the URL, so it was never offered again; whether Keep could write it wasn't known | Keep writes it beside the root on the server, and the next share offers it |
+
+**The list.** `StageFileList::localFiles`: every file on the host's disk the stage reaches, with
+its size and hash, kept apart from `files` (whose every entry has a `rel`) so that an older
+usdcc, which would refuse an entry without one, ignores them.
+
+- **Share** asks when there are any: "It names 2 files on this disk by their full paths. The
+  others see them only if they have them at the same paths", with the first eight.
+- **A member** checks each at the host's path: there, the same size, a layer the same hash
+  (`StageFileCheck::localMissing`, `localDifferent`). If not, the question lists them, with Open
+  Anyway and Cancel only. Get Them from the host isn't offered for a stage on a server at all:
+  the host has nothing to send, and the app never writes into a member's own folders.
+
+**The live layer** is `<stage>.shared-<share id>-<peer>.usda` beside the root on the server
+(`webdav://nas1/shots/still.shared-….usda`), made with `SdfLayer::New()` under the stage's
+context, as one on disk is (§13.13 #7). Nothing is ever written there; Save passes it by. It is
+named even on a read-only server, since naming writes nothing. Where it can't be named, it is
+anonymous as before, and the Log says why.
+
+**A file brought in while sharing** (`fixAssetPathsOnServer()`, `putOnServer()`):
+
+- **What counts:** a path in a batch that resolves to a file on this disk. A relative path is
+  anchored on the server already, and one of the list's `localFiles` stays as it is.
+- **Where it goes:** `<stage>.shared/` beside the root on the server, written through the
+  resolver to the first server of the stack that isn't read-only, as a save goes. The path in
+  the batch becomes `./still.shared/brick.png`, which every peer resolves, and which Merge
+  leaves right in the root layer.
+- **A layer that uses other files** is packed with them (`packStage()`) and goes in a folder of
+  its own, `still.shared/table/`.
+- **A file of that name there already** is used again when its content is the same, else the
+  new one gets a number (`brick-2.png`).
+- **Who writes it:** the peer that brings it, with its own login: the host, or a member who may
+  edit. A member that may only watch writes nothing, since its edits are refused anyway. No
+  transfer, no `files-added`: the server is where everyone looks.
+- **When it can't be written** (read-only, offline, no login), a toast says the others won't see
+  it, and the path stays as it was written.
+
+**Keep** writes `<stage>.live.usda` beside the root on the server (`keptEditsPath()`), under the
+stage's context, and reloads it if it is open. The next share looks for it by resolving it.
+
+**Not done:**
+
+- The upload runs on the UI thread, as the copy into a share's folder on disk does (§13.7).
+- Discard leaves what was uploaded on the server: OpenUSD's resolver has no way to delete.
+- *Not tried:* a peer whose resolver listed `still.shared/` a moment before the file arrived may
+  not find it until that answer expires (a few seconds, `assets::setLookupLifetime()`).
+- What a URL resolves to isn't compared between peers. Two machines whose `nas1` is a different
+  server, or a different stack, open different files; the toast about the asset environment
+  (§13.13) is all that says so.
+
+**Tests:** `shared_stage_on_a_server` ([shared_stages_server_test.cpp](../tests/shared_stages_server_test.cpp),
+in `usdcc_ui_tests` when WebDAV is built), against a WebDAV server inside the test program:
+Anna is told of her two files, Ben opens from the server with no transfer and is told of the one
+he lacks with no Get button, both live layers are named on the server, Anna's texture and Ben's
+layer with its texture reach the server and each other, Keep writes the edits there and the next
+share takes them, and Merge and Save leave a root that finds the brought-in texture.

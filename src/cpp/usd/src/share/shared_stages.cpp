@@ -5,6 +5,7 @@
 #include "usdcc/core/settings.h"
 #include "usdcc/core/toast.h"
 #include "usdcc/core/worker.h"
+#include "usdcc/assets/caching_resolver.h"
 #include "usdcc/peers/channel.h"
 #include "usdcc/peers/peers.h"
 #include "usdcc/peers/room.h"
@@ -20,11 +21,13 @@
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
 
+#include <pxr/base/tf/errorMark.h>
 #include <pxr/base/vt/dictionary.h>
 #include <pxr/usd/ar/notice.h>
 #include <pxr/usd/ar/packageUtils.h>
 #include <pxr/usd/ar/resolver.h>
 #include <pxr/usd/ar/resolverContextBinder.h>
+#include <pxr/usd/ar/writableAsset.h>
 #include <pxr/usd/sdf/assetPath.h>
 #include <pxr/usd/sdf/fileFormat.h>
 #include <pxr/usd/sdf/layerUtils.h>
@@ -123,6 +126,93 @@ void collectAssetPaths(const VtValue& value, const TfToken& field, std::set<std:
     }
 }
 
+// A URL's folder and its file's name without the extension:
+// webdav://nas1/shots/still.usd -> webdav://nas1/shots, still.
+QString urlFolder(const QString& url) {
+    const int slash = int(url.lastIndexOf(QLatin1Char('/')));
+    return slash < 0 ? QString() : url.left(slash);
+}
+QString urlBaseName(const QString& url) { return QFileInfo(url.mid(url.lastIndexOf(QLatin1Char('/')) + 1)).completeBaseName(); }
+
+// Where Keep writes a share's edits (§9): <root's name>.live.usda beside the root, on disk
+// or on the root's server. Empty for a root only in memory.
+std::string keptEditsPath(const SdfLayerHandle& root) {
+    if (!root || root->IsAnonymous()) return {};
+    if (isLocalAssetPath(root->GetIdentifier())) {
+        const QFileInfo rootFile(qs(root->GetRealPath()));
+        return rootFile.dir().filePath(rootFile.completeBaseName() + QStringLiteral(".live.usda")).toStdString();
+    }
+    const QString url = qs(displayAssetPath(root->GetIdentifier()));
+    return (urlFolder(url) + QLatin1Char('/') + urlBaseName(url) + QStringLiteral(".live.usda")).toStdString();
+}
+
+// Whether `path` (a file's, or a URL under the bound context) is there.
+bool assetExists(const std::string& path) {
+    if (isLocalAssetPath(path)) return QFileInfo::exists(qs(path));
+    TfErrorMark mark;
+    const bool there = !ArGetResolver().Resolve(path).empty();
+    mark.Clear();  // not there is an answer, not an error
+    return there;
+}
+
+// What OpenUSD reported since `mark`, for a message; `fallback` when it said nothing.
+QString errorsSince(TfErrorMark& mark, const QString& fallback) {
+    QStringList why;
+    for (auto it = mark.GetBegin(); it != mark.GetEnd(); ++it) why << qs(it->GetCommentary());
+    mark.Clear();
+    return why.isEmpty() ? fallback : why.join(QStringLiteral("; "));
+}
+
+// `file` written to `url` on its server, through the bound context: to the first server of
+// its stack that isn't read-only (docs/REMOTE_ASSETS.md §6).
+bool writeToServer(const QString& file, const std::string& url, QString* error) {
+    TfErrorMark mark;
+    ArResolver& resolver = ArGetResolver();
+    const ArResolvedPath target = resolver.ResolveForNewAsset(url);
+    std::string whyNot;
+    if (target.empty() || !resolver.CanWriteAssetToPath(target, &whyNot)) {
+        if (error) *error = whyNot.empty() ? errorsSince(mark, QStringLiteral("it can't be written there")) : qs(whyNot);
+        return false;
+    }
+    QFile in(file);
+    if (!in.open(QIODevice::ReadOnly)) {
+        if (error) *error = in.errorString();
+        return false;
+    }
+    const std::shared_ptr<ArWritableAsset> asset = resolver.OpenAssetForWrite(target, ArResolver::WriteMode::Replace);
+    if (!asset) {
+        if (error) *error = errorsSince(mark, QStringLiteral("it can't be written there"));
+        return false;
+    }
+    size_t offset = 0;
+    while (!in.atEnd()) {
+        const QByteArray chunk = in.read(4 << 20);
+        if (chunk.isEmpty() || asset->Write(chunk.constData(), size_t(chunk.size()), offset) != size_t(chunk.size())) {
+            if (error) *error = errorsSince(mark, QStringLiteral("writing it failed"));
+            return false;
+        }
+        offset += size_t(chunk.size());
+    }
+    if (!asset->Close()) {
+        if (error) *error = errorsSince(mark, QStringLiteral("the server didn't take it"));
+        return false;
+    }
+    mark.Clear();
+    return true;
+}
+
+// Whether a layer file uses other files, and so has to travel with them.
+bool usesOtherFiles(const QString& file) {
+    if (!UsdStage::IsSupportedFile(file.toStdString()) ||
+        QFileInfo(file).suffix().compare(QLatin1String("usdz"), Qt::CaseInsensitive) == 0) {
+        return false;
+    }
+    std::vector<SdfLayerRefPtr> layers;
+    std::vector<std::string> assets, unresolved;
+    UsdUtilsComputeAllDependencies(SdfAssetPath(file.toStdString()), &layers, &assets, &unresolved);
+    return layers.size() > 1 || !assets.empty();
+}
+
 // The host's asset environment, when it's known here; empty (the default) otherwise
 // (docs/ASSET_SOURCES.md §8).
 std::string environmentFor(const SharedStageInfo& info) {
@@ -208,6 +298,9 @@ struct SharedStages::Session {
     StageFileList files;             // what the stage needs: the host's list
     FilesHere here;                  // where the list's files are on this machine; invalid for a pack
     QString rootFolder;              // the root layer's folder here; empty when it isn't a file on disk
+    // The root layer's folder on its server (webdav://nas1/shots), where the live layer is
+    // named; empty when the root isn't on a server.
+    QString serverFolder;
     QString copyFolder;              // a member's: its copy, when the stage is open from it
     // The host's.
     bool filesReady = false;         // the list has its hashes
@@ -225,6 +318,7 @@ struct SharedStages::Session {
     QStringList addedHere;            // the host's: what came into the share's folder in this share
     bool shareFolderWasThere = false;
     QSet<QString> asked;              // a member's: files asked of the host, not here yet
+    QHash<QString, QString> uploaded;  // a stage on a server: a file from this disk -> its URL there
 };
 
 struct SharedStages::FilesRequest {
@@ -583,28 +677,42 @@ bool SharedStages::share(Room* room, const StageRefPtr& stage, QString* error) {
         USDCC_LOG_INFO(kLog, "{} uses {} files ({}){}", info.name.toStdString(), files.fileCount(),
                        usdcc::core::byteSizeText(files.fileBytes()).toStdString(),
                        files.whyPacked.isEmpty() ? std::string() : ", sent packed: " + files.whyPacked.toStdString());
-        if ((!outside.isEmpty() || !missing.isEmpty()) && m_hooks.ask) {
-            QString text = tr("%1 uses %n file(s) (%2). Someone in the room who lacks them can ask you for them.", nullptr,
-                              files.fileCount())
-                               .arg(info.name, usdcc::core::byteSizeText(files.fileBytes()));
+        QStringList local;
+        for (const StageFile& file : files.localFiles) local << file.path;
+        if ((!outside.isEmpty() || !missing.isEmpty() || !local.isEmpty()) && m_hooks.ask) {
+            QString text = files.root.isEmpty()
+                               ? tr("%1 is on a server: everyone in the room opens it from there.").arg(info.name)
+                               : tr("%1 uses %n file(s) (%2). Someone in the room who lacks them can ask you for them.",
+                                    nullptr, files.fileCount())
+                                     .arg(info.name, usdcc::core::byteSizeText(files.fileBytes()));
             if (!outside.isEmpty()) text += tr("\n\nOutside its folder:\n%1").arg(firstFew(outside, 8));
+            if (!local.isEmpty()) {
+                text += tr("\n\nIt names %n file(s) on this disk by their full paths. The others see them only if they "
+                           "have them at the same paths:\n%1",
+                           nullptr, int(local.size()))
+                            .arg(firstFew(local, 8));
+            }
             if (!missing.isEmpty()) text += tr("\n\nNot found here, and left out:\n%1").arg(firstFew(missing, 8));
             if (m_hooks.ask(tr("Share Stage"), text, {tr("Share"), tr("Cancel")}) != 0) return fail({});
         }
     }
 
-    // Edits kept from an earlier share of this stage (§9).
+    // Edits kept from an earlier share of this stage (§9), beside it on disk or on its server.
     SdfLayerRefPtr kept;
-    if (!info.inMemory) {
-        const QFileInfo rootFile(qs(root->GetRealPath()));
-        const QString keptPath = rootFile.dir().filePath(rootFile.completeBaseName() + QStringLiteral(".live.usda"));
-        if (QFileInfo::exists(keptPath) && m_hooks.ask &&
-            m_hooks.ask(tr("Share Stage"),
-                        tr("The edits of an earlier share of %1 were kept in %2. Start from them?")
-                            .arg(info.name, QFileInfo(keptPath).fileName()),
-                        {tr("Start from Them"), tr("Start Afresh")}) == 0) {
-            kept = SdfLayer::FindOrOpen(keptPath.toStdString());
-        }
+    const std::string keptPath = keptEditsPath(root);
+    bool keptThere = false;
+    if (!keptPath.empty()) {
+        const ArResolverContextBinder binder(usdStage->GetPathResolverContext());
+        keptThere = assetExists(keptPath);
+    }
+    if (keptThere && m_hooks.ask &&
+        m_hooks.ask(tr("Share Stage"),
+                    tr("The edits of an earlier share of %1 were kept in %2. Start from them?")
+                        .arg(info.name, QFileInfo(qs(keptPath)).fileName()),
+                    {tr("Start from Them"), tr("Start Afresh")}) == 0) {
+        const ArResolverContextBinder binder(usdStage->GetPathResolverContext());
+        kept = SdfLayer::FindOrOpen(keptPath);
+        if (!kept) USDCC_LOG_WARNING(kLog, "Couldn't open the kept edits {}", keptPath);
     }
 
     Session* s = start(room, info, stage, true, kept);
@@ -612,7 +720,7 @@ bool SharedStages::share(Room* room, const StageRefPtr& stage, QString* error) {
     s->files = files;
     s->here.base = files.base;
     s->shareFolderWasThere = !files.root.isEmpty() && QFileInfo::exists(pathOf(s, files.shareFolder()));
-    if (files.fileCount() > 0) {
+    if (files.fileCount() > 0 || !files.localFiles.isEmpty()) {
         hashFiles(s);
     } else {
         s->filesReady = true;
@@ -848,6 +956,9 @@ void SharedStages::decideOpening(Opening* o) {
     const StageFileList& list = *o->list;  // NOLINT(bugprone-unchecked-optional-access): an opening's steps come after its list
     const bool rootHere = list.root.isEmpty() || o->here.isValid();
     const bool lacksFiles = !rootHere || !o->check.missing.isEmpty() || !o->check.different.isEmpty();
+    // The host sends what it has under the stage's folder. A stage on a server has none:
+    // what this machine lacks of it is on the host's disk, named by its full path.
+    const bool hostCanSend = lacksFiles && !list.root.isEmpty();
 
     enum Choice {
         Get,
@@ -872,15 +983,20 @@ void SharedStages::decideOpening(Opening* o) {
         if (!o->check.missing.isEmpty()) what << tr("%n file(s) aren't here", nullptr, int(o->check.missing.size()));
         if (!o->check.different.isEmpty()) what << tr("%n are different", nullptr, int(o->check.different.size()));
         if (!o->check.problems.isEmpty()) what << tr("%n on a server can't be reached", nullptr, int(o->check.problems.size()));
+        const qsizetype local = o->check.localMissing.size() + o->check.localDifferent.size();
+        if (local > 0) what << tr("%n named by a full path on the host's disk aren't the same here", nullptr, int(local));
         QStringList lines;
         for (const QString& rel : o->check.missing) lines << tr("%1 isn't here").arg(rel);
         for (const QString& rel : o->check.different) lines << tr("%1 is different").arg(rel);
+        for (const QString& path : o->check.localMissing) lines << tr("%1 isn't here").arg(path);
+        for (const QString& path : o->check.localDifferent) lines << tr("%1 is different").arg(path);
         lines << o->check.problems;
         text = tr("Your files of %1 aren't all the host's: %2%3.\n\n%4\n\nWithout them, what you see may differ from "
                   "what the others see, though the shared edits stay the same.")
                    .arg(o->info.name, what.join(tr(", ")),
-                        lacksFiles ? tr(" (%1)").arg(usdcc::core::byteSizeText(o->check.bytes)) : QString(), firstFew(lines, 12));
-        if (lacksFiles) {
+                        o->check.bytes > 0 ? tr(" (%1)").arg(usdcc::core::byteSizeText(o->check.bytes)) : QString(),
+                        firstFew(lines, 12));
+        if (hostCanSend) {
             choices << Get;
             buttons << tr("Get Them from %1").arg(host);
         }
@@ -1042,6 +1158,27 @@ SharedStages::Session* SharedStages::start(Room* room, const SharedStageInfo& in
                                      .arg(s->rootFolder, QFileInfo(info.root).completeBaseName(), info.id, QString::fromLatin1(me))
                                      .toStdString();
         if (!SdfLayer::Find(name)) s->live = SdfLayer::New(SdfFileFormat::FindByExtension("usda"), name);
+    } else if (!rootLayer->IsAnonymous() && !rootLayer->GetFileFormat()->IsPackage() &&
+               !ArIsPackageRelativePath(rootLayer->GetIdentifier())) {
+        // On a server, beside the root there (§13.14): a relative path in it then finds the
+        // same file on every machine, as the root's own do. Nothing is written there.
+        const QString url = qs(displayAssetPath(rootLayer->GetIdentifier()));
+        const QByteArray me = QCryptographicHash::hash(room->me().id.toUtf8(), QCryptographicHash::Sha1).toHex().left(6);
+        const std::string name = QStringLiteral("%1/%2.shared-%3-%4.usda")
+                                     .arg(urlFolder(url), urlBaseName(url), info.id, QString::fromLatin1(me))
+                                     .toStdString();
+        const ArResolverContextBinder binder(usdStage->GetPathResolverContext());
+        TfErrorMark mark;
+        if (!urlFolder(url).isEmpty() && !SdfLayer::Find(name)) s->live = SdfLayer::New(SdfFileFormat::FindByExtension("usda"), name);
+        if (s->live) {
+            s->serverFolder = urlFolder(url);
+            mark.Clear();
+        } else {
+            USDCC_LOG_WARNING(kLog,
+                              "The live layer of {} can't have a name beside it, so paths written while sharing aren't "
+                              "anchored there: {}",
+                              info.name.toStdString(), errorsSince(mark, QStringLiteral("no reason given")).toStdString());
+        }
     }
     if (!s->live) s->live = SdfLayer::CreateAnonymous("shared_" + info.id.toStdString() + ".usda");
     if (keptContent) s->live->TransferContent(keptContent);
@@ -1338,18 +1475,22 @@ bool SharedStages::stop(Room* room, const QString& id, Ending ending, QString* e
             if (!merge(s, s->targetBefore ? s->targetBefore : root, error)) return false;
             break;
         case Ending::Keep: {
-            if (root->IsAnonymous()) {
+            const std::string path = keptEditsPath(root);
+            if (path.empty()) {
                 if (error) *error = tr("The stage isn't saved, so there is nowhere to keep its shared edits beside it");
                 return false;
             }
-            const QFileInfo rootFile(qs(root->GetRealPath()));
-            const QString path = rootFile.dir().filePath(rootFile.completeBaseName() + QStringLiteral(".live.usda"));
-            if (!s->live->Export(path.toStdString())) {
-                if (error) *error = tr("Couldn't write %1").arg(path);
+            // On a server: to the first of its servers that isn't read-only, as a save goes.
+            const ArResolverContextBinder binder(usdStage->GetPathResolverContext());
+            TfErrorMark mark;
+            if (!s->live->Export(path)) {
+                if (error) *error = tr("Couldn't write %1: %2").arg(qs(path), errorsSince(mark, tr("no reason given")));
                 return false;
             }
+            // Open from an earlier share: what was just written.
+            if (const SdfLayerHandle open = SdfLayer::Find(path)) open->Reload(/*force=*/true);
             USDCC_LOG_TOAST(usdcc::core::LogLevel::Info, kLog, "The shared edits of {} are kept in {}",
-                            s->info.name.toStdString(), path.toStdString());
+                            s->info.name.toStdString(), path);
             break;
         }
         case Ending::Discard: break;
@@ -1671,6 +1812,7 @@ QString SharedStages::relOf(const Session* s, const QString& path) const {
 }
 
 void SharedStages::fixAssetPaths(Session* s, const LayerOps& ops) {
+    if (!s->serverFolder.isEmpty()) return fixAssetPathsOnServer(s, ops);
     const SdfLayerHandle live = s->live;
     if (s->fixingPaths || !live || live->IsAnonymous() || s->rootFolder.isEmpty() || s->files.root.isEmpty()) return;
     std::set<std::string> authored;
@@ -1732,21 +1874,122 @@ void SharedStages::fixAssetPaths(Session* s, const LayerOps& ops) {
     }
 }
 
+void SharedStages::fixAssetPathsOnServer(Session* s, const LayerOps& ops) {
+    // A stage on a server (§13.14): a file from this disk goes to the share's folder on the
+    // server, and the path in the batch names it there, relative to the live layer.
+    const SdfLayerHandle live = s->live;
+    if (s->fixingPaths || !live || live->IsAnonymous() || !s->room) return;
+    if (!s->host && s->info.watchers.contains(s->room->me().id)) return;  // its edits are refused anyway
+    std::set<std::string> authored;
+    for (const LayerOp& op : ops) {
+        if (op.hasValue()) collectAssetPaths(op.value, op.field, authored);
+    }
+    if (authored.empty()) return;
+
+    QSet<QString> named;  // the stage's own files on this disk: as they are
+    for (const StageFile& file : s->files.localFiles) named.insert(QDir::cleanPath(file.path));
+    const ArResolverContextBinder binder(s->stage->usdStage()->GetPathResolverContext());
+    std::map<std::string, std::string> changes;
+    for (const std::string& path : authored) {
+        if (path.empty() || !isLocalAssetPath(path) || ArIsPackageRelativePath(path)) continue;
+        std::string filePart;
+        SdfLayer::FileFormatArguments arguments;
+        if (!SdfLayer::SplitIdentifier(path, &filePart, &arguments) || filePart.empty()) continue;
+        // A relative path is anchored on the server already, where every peer finds it.
+        const std::string anchored = SdfComputeAssetPathRelativeToLayer(live, filePart);
+        if (!isLocalAssetPath(anchored)) continue;
+        const std::string resolved = ArGetResolver().Resolve(anchored);
+        if (resolved.empty() || !isLocalAssetPath(resolved)) continue;
+        const QString file = QDir::cleanPath(qs(resolved));
+        if (!QFileInfo(file).isFile() || named.contains(file)) continue;
+        const QString url = putOnServer(s, file);
+        if (url.isEmpty()) continue;
+        const std::string relative = "./" + url.mid(s->serverFolder.size() + 1).toStdString();
+        const std::string fixed = arguments.empty() ? relative : SdfLayer::CreateIdentifier(relative, arguments);
+        if (fixed != path) changes[path] = fixed;
+    }
+    if (changes.empty()) return;
+    // An edit like any other: it is recorded, and goes out in the batch being sent.
+    s->fixingPaths = true;
+    UsdUtilsModifyAssetPaths(live, [&changes](const std::string& path) {
+        const auto it = changes.find(path);
+        return it == changes.end() ? path : it->second;
+    });
+    s->fixingPaths = false;
+}
+
+QString SharedStages::putOnServer(Session* s, const QString& file) {
+    const auto before = s->uploaded.constFind(file);
+    if (before != s->uploaded.constEnd()) return *before;
+    const QFileInfo source(file);
+    const QString share =
+        s->serverFolder + QLatin1Char('/') + urlBaseName(qs(displayAssetPath(s->stage->usdStage()->GetRootLayer()->GetIdentifier()))) +
+        QStringLiteral(".shared");
+    const auto fail = [&source, s](const QString& why) {
+        USDCC_LOG_TOAST(usdcc::core::LogLevel::Warning, kLog, "Couldn't put {} on {}'s server, so the others won't see it: {}",
+                        source.fileName().toStdString(), s->info.name.toStdString(), why.toStdString());
+        return QString();
+    };
+    // The bound context's servers, as fixAssetPathsOnServer() binds them.
+    QList<std::pair<QString, std::string>> uploads;  // a file here -> its URL
+    QString url;
+    QString staging;
+    if (usesOtherFiles(file)) {
+        // A layer comes with what it uses, in a folder of its own.
+        QString name = source.completeBaseName();
+        for (int n = 2; assetExists((share + QLatin1Char('/') + name + QLatin1Char('/') + source.fileName()).toStdString()); ++n) {
+            name = QStringLiteral("%1-%2").arg(source.completeBaseName()).arg(n);
+        }
+        staging = QDir(folder()).filePath(QStringLiteral("uploading/") + QUuid::createUuid().toString(QUuid::Id128).left(12));
+        QString error;
+        if (!packStage(file.toStdString(), staging, s->stage->usdStage()->GetPathResolverContext(), &error)) {
+            QDir(staging).removeRecursively();
+            return fail(error);
+        }
+        QDirIterator it(staging, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString packed = QDir::cleanPath(it.next());
+            uploads.append({packed, (share + QLatin1Char('/') + name + QLatin1Char('/') + below(QDir::cleanPath(staging), packed)).toStdString()});
+        }
+        url = share + QLatin1Char('/') + name + QLatin1Char('/') + source.fileName();
+    } else {
+        // The same file there already is used again; another of its name gets a new one.
+        const auto same = [this, &file, &source](const std::string& there) {
+            const ArResolvedPath resolved = ArGetResolver().Resolve(there);
+            const std::optional<std::filesystem::path> copy = resolved.empty() ? std::nullopt : usdcc::assets::localFile(resolved);
+            if (!copy) return false;
+            const QString path = QString::fromStdWString(copy->wstring());
+            return QFileInfo(path).size() == source.size() && m_hashes->sha256(path) == m_hashes->sha256(file);
+        };
+        url = share + QLatin1Char('/') + source.fileName();
+        bool there = assetExists(url.toStdString());
+        for (int n = 2; there && !same(url.toStdString()); ++n) {
+            url = QStringLiteral("%1/%2-%3.%4").arg(share, source.completeBaseName()).arg(n).arg(source.suffix());
+            there = assetExists(url.toStdString());
+        }
+        if (!there) uploads.append({file, url.toStdString()});
+    }
+    for (const auto& [from, to] : uploads) {
+        QString error;
+        if (!writeToServer(from, to, &error)) {
+            if (!staging.isEmpty()) QDir(staging).removeRecursively();
+            return fail(error);
+        }
+    }
+    if (!staging.isEmpty()) QDir(staging).removeRecursively();
+    s->uploaded.insert(file, url);
+    USDCC_LOG_INFO(kLog, "{} is on the shared stage's server now, as {}", file.toStdString(), url.toStdString());
+    return url;
+}
+
 QString SharedStages::bringIn(Session* s, const QString& file, QStringList* added) {
     const auto before = s->brought.constFind(file);
     if (before != s->brought.constEnd() && QFileInfo::exists(*before)) return *before;
     const QDir share(pathOf(s, s->files.shareFolder()));
     const QFileInfo source(file);
     // A layer comes with what it uses, in a folder of its own.
-    bool withDependencies = false;
-    if (UsdStage::IsSupportedFile(file.toStdString()) && source.suffix().compare(QLatin1String("usdz"), Qt::CaseInsensitive) != 0) {
-        std::vector<SdfLayerRefPtr> layers;
-        std::vector<std::string> assets, unresolved;
-        UsdUtilsComputeAllDependencies(SdfAssetPath(file.toStdString()), &layers, &assets, &unresolved);
-        withDependencies = layers.size() > 1 || !assets.empty();
-    }
     QString target;
-    if (withDependencies) {
+    if (usesOtherFiles(file)) {
         QString folder = share.filePath(source.completeBaseName());
         for (int n = 2; QFileInfo::exists(folder); ++n) {
             folder = share.filePath(QStringLiteral("%1-%2").arg(source.completeBaseName()).arg(n));

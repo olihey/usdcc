@@ -56,6 +56,10 @@ struct USDCC_USD_UI_API StageFileList {
     QString root;       // the root layer's `rel`
     QString whyPacked;  // why the files can't be sent as they are; empty: they can
     QList<StageFile> files;
+    // A stage on a server only: files on the host's disk that its layers name by their
+    // full paths. A member needs each at the same path; nothing sends them. Kept apart
+    // from `files`, whose every file has a `rel`, so that an older usdcc ignores them.
+    QList<StageFile> localFiles;
 
     const StageFile* find(const QString& rel) const;
     int fileCount() const;
@@ -73,8 +77,8 @@ struct USDCC_USD_UI_API StageFileList {
     static std::optional<StageFileList> fromBytes(const QByteArray& bytes, QString* error = nullptr);
 };
 
-// The host's, on its own thread: what `stage` needs, without the hashes. An empty list
-// for a stage whose root layer isn't a file on disk.
+// The host's, on its own thread: what `stage` needs, without the hashes. A stage on a
+// server has its URLs, what doesn't resolve, and `localFiles`, but no base, root or files.
 USDCC_USD_UI_API StageFileList listStageFiles(const PXR_NS::UsdStageRefPtr& stage);
 
 // sha256 of files, remembered by path, size and modified time in a JSON file, so a stage
@@ -117,12 +121,19 @@ struct USDCC_USD_UI_API StageFileCheck {
     QStringList missing;    // `rel`s that aren't here
     QStringList different;  // `rel`s of another size, or layers of another content
     QStringList problems;   // URLs: no resolver for the scheme, or it doesn't resolve
+    // The list's `localFiles`, by their paths: not at that path here, or not the host's.
+    QStringList localMissing;
+    QStringList localDifferent;
     qint64 bytes = 0;       // of the missing and the different
 
-    bool ok() const { return missing.isEmpty() && different.isEmpty() && problems.isEmpty(); }
+    bool ok() const {
+        return missing.isEmpty() && different.isEmpty() && problems.isEmpty() && localMissing.isEmpty() &&
+               localDifferent.isEmpty();
+    }
 };
 // A member's: what of `list` isn't at `here` as the host has it. A file by its size, a
-// layer by its hash as well; a URL by resolving it in `environment`. Slow: for a worker.
+// layer by its hash as well; a URL by resolving it in `environment`; one of `localFiles`
+// at the host's own path. Slow: for a worker.
 // `rootIdentifier` is the root layer as this machine opens it.
 USDCC_USD_UI_API StageFileCheck checkStageFiles(const StageFileList& list, const FilesHere& here, FileHashes& hashes,
                                                 const std::string& rootIdentifier, const std::string& environment);
