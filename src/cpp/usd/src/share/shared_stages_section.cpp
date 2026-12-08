@@ -16,6 +16,9 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include <algorithm>
+#include <initializer_list>
+
 using usdcc::peers::Peer;
 using usdcc::peers::Room;
 
@@ -68,6 +71,12 @@ SharedStagesSection::SharedStagesSection(SharedStages* sharedStages, QWidget* pa
     buttons->addWidget(m_editors);
     buttons->addWidget(m_follow);
     buttons->addStretch(1);
+    // A tool button with a menu arrow is taller than a push button: give every button the
+    // tallest one's height so they line up.
+    const std::initializer_list<QWidget*> rowButtons = {m_share, m_open, m_end, m_editors, m_follow};
+    int rowHeight = 0;
+    for (QWidget* button : rowButtons) rowHeight = std::max(rowHeight, button->sizeHint().height());
+    for (QWidget* button : rowButtons) button->setFixedHeight(rowHeight);
     layout->addLayout(buttons);
 
     connect(m_share, &QPushButton::clicked, this, &SharedStagesSection::shareCurrentStage);
