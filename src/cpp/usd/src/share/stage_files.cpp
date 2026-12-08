@@ -229,6 +229,11 @@ QByteArray StageFileList::toBytes() const {
     for (const StageFile& file : files) array.append(file.toJson());
     QJsonObject json{{QStringLiteral("base"), base}, {QStringLiteral("root"), root}, {QStringLiteral("files"), array}};
     if (!whyPacked.isEmpty()) json.insert(QStringLiteral("whyPacked"), whyPacked);
+    if (!localFiles.isEmpty()) {
+        QJsonArray local;
+        for (const StageFile& file : localFiles) local.append(file.toJson());
+        json.insert(QStringLiteral("localFiles"), local);
+    }
     return qCompress(QJsonDocument(json).toJson(QJsonDocument::Compact));
 }
 
@@ -258,6 +263,11 @@ std::optional<StageFileList> StageFileList::fromBytes(const QByteArray& bytes, Q
     }
     if (list.fileCount() > 0 && !list.find(list.root)) {
         return fail(QStringLiteral("The list of the stage's files has no root layer"));
+    }
+    // Only looked at where they are, never written: a full path is all they need.
+    for (const QJsonValue& value : json.value(QLatin1String("localFiles")).toArray()) {
+        StageFile file = StageFile::fromJson(value.toObject());
+        if (file.isFile() && !file.path.isEmpty()) list.localFiles.append(file);
     }
     return list;
 }
@@ -338,10 +348,16 @@ StageFileList listStageFiles(const UsdStageRefPtr& stage) {
     }
 
     if (!onDisk) {
-        // What such a stage has on this disk can't be reached from a server's path.
+        // Every peer resolves the stage's URLs itself. A file on this disk that one of its
+        // layers names by its full path is the same path on another machine only if that
+        // machine has it there: a member checks, and nothing is sent.
         QList<StageFile> kept;
-        for (const StageFile& file : list.files) {
-            if (!file.isFile()) kept.append(file);
+        for (StageFile& file : list.files) {
+            if (file.isFile()) {
+                list.localFiles.append(file);
+            } else {
+                kept.append(file);
+            }
         }
         list.files = kept;
         return list;
@@ -417,11 +433,13 @@ void FileHashes::save() {
 }
 
 void hashStageFiles(StageFileList& list, FileHashes& hashes) {
-    for (StageFile& file : list.files) {
-        if (!file.isFile()) continue;
-        const QFileInfo info(file.path);
-        file.size = info.isFile() ? info.size() : -1;
-        file.sha256 = hashes.sha256(file.path);
+    for (QList<StageFile>* files : {&list.files, &list.localFiles}) {
+        for (StageFile& file : *files) {
+            if (!file.isFile()) continue;
+            const QFileInfo info(file.path);
+            file.size = info.isFile() ? info.size() : -1;
+            file.sha256 = hashes.sha256(file.path);
+        }
     }
     hashes.save();
 }
@@ -472,6 +490,18 @@ StageFileCheck checkStageFiles(const StageFileList& list, const FilesHere& here,
         } else if (info.size() != file.size ||
                    (file.kind == StageFile::Kind::Layer && !file.sha256.isEmpty() && hashes.sha256(path) != file.sha256)) {
             check.different << file.rel;
+        } else {
+            continue;
+        }
+        check.bytes += std::max<qint64>(file.size, 0);
+    }
+    for (const StageFile& file : list.localFiles) {
+        const QFileInfo info(file.path);
+        if (!info.isFile()) {
+            check.localMissing << file.path;
+        } else if (info.size() != file.size ||
+                   (file.kind == StageFile::Kind::Layer && !file.sha256.isEmpty() && hashes.sha256(file.path) != file.sha256)) {
+            check.localDifferent << file.path;
         } else {
             continue;
         }

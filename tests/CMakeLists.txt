@@ -228,10 +228,10 @@ endif()
 target_link_libraries(usdcc_ui_tests PRIVATE usdcc_node_core)
 target_compile_definitions(usdcc_ui_tests PRIVATE USDCC_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 # Saving through the asset picker to WebDAV servers inside the test program
-# (asset_picker_save_test.cpp): the protocol plugin, registered at start, and the server's sockets.
+# (asset_picker_save_test.cpp), and sharing a stage on one (shared_stages_server_test.cpp): the protocol plugin, registered at start, and the server's sockets.
 # Only with WebDAV in the build (docs/BUILD_OPTIONS.md).
 if(USDCC_BUILD_WEBDAV)
-    target_sources(usdcc_ui_tests PRIVATE asset_answers_test.cpp asset_picker_save_test.cpp)
+    target_sources(usdcc_ui_tests PRIVATE asset_answers_test.cpp asset_picker_save_test.cpp shared_stages_server_test.cpp)
     target_compile_definitions(usdcc_ui_tests PRIVATE USDCC_UI_TESTS_WEBDAV_PROTOCOL_DIR="${CMAKE_BINARY_DIR}/plugins/webdav/usd")
     add_dependencies(usdcc_ui_tests usdccWebDavProtocol)
 endif()

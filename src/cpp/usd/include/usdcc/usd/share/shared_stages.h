@@ -237,6 +237,10 @@ private:
 
     // Files referenced while sharing (§13.7).
     void fixAssetPaths(Session* s, const LayerOps& ops);
+    // A stage on a server (§13.14): files from this disk go to its server, not to the others.
+    void fixAssetPathsOnServer(Session* s, const LayerOps& ops);
+    // `file` in the share's folder on the root's server; its URL, or empty (and the user told).
+    QString putOnServer(Session* s, const QString& file);
     QString bringIn(Session* s, const QString& file, QStringList* added);
     void addFiles(Session* s, const QStringList& paths);
     void sendToHost(Session* s, const QStringList& paths);
