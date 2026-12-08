@@ -132,7 +132,8 @@ release changed.
 ### Working together
 
 - **[Peers](docs/PEERS.md):** rooms that usdcc instances join, on the local network or
-  through a relay, with chat.
+  through a relay, with chat. Other programs join with the `usdcc_peers` Python package:
+  [how to install and use it](src/usdcc_peers/README.md), with its hub and relay.
 - **[Viewport Broadcast](docs/VIEWPORT_BROADCAST.md):** a web link that shows a viewport
   live in a browser.
 - **[Shared stage](docs/SHARED_STAGE.md):** several people editing one stage. Built, but not
