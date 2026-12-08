@@ -1,7 +1,6 @@
 #include "usdcc/usd/create_menu.h"
 
 #include "usdcc/core/qt_text.h"
-#include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/prim_creation_catalog.h"
 #include "usdcc/usd/prim_icons.h"
@@ -33,14 +32,16 @@ QString firstParagraph(const std::string& documentation) {
     return Qt::convertFromPlainText(qs(documentation).trimmed().section(QStringLiteral("\n\n"), 0, 0));
 }
 
-// The room a prim's path has in the first line, in pixels at a scale of 100%: some 40 characters.
-constexpr int kMaxPathWidth = 260;
+// The room a prim's path has in the first line, in characters of the menu's font. Not in scaled
+// pixels: UiScaleController::instance() makes a controller where there's none, which a menu
+// shouldn't do, and the font already follows the scale.
+constexpr int kMaxPathCharacters = 40;
 
 // `path` as the first line shows it. The menu is as wide as its longest entry, so a path deep in
 // the hierarchy would make every entry that wide: one with no room keeps its first name and as
 // many of its last as fit, "/World/…/Chairs/Chair_03".
 QString cappedPath(const QString& path, const QFontMetrics& metrics) {
-    const int room = usdcc::ui::scaled::pixels(kMaxPathWidth);
+    const int room = metrics.horizontalAdvance(QString(kMaxPathCharacters, QLatin1Char('n')));
     if (metrics.horizontalAdvance(path) <= room) return path;
     const QStringList names = path.split(QLatin1Char('/'), Qt::SkipEmptyParts);
     QString shortest = path;

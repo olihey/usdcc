@@ -222,7 +222,8 @@ USDCC_TEST(create_menu_caps_a_deep_path) {
 
     const QString whole = QStringLiteral("In ") + QString::fromStdString(deep);
     const QString line = firstLine(&menu);
-    CHECK(line.startsWith(QStringLiteral("In /World/…/")) && line.endsWith(QStringLiteral("/Chairs/Chair_03")),
+    // How many of the last names fit is the font's business, which differs by platform.
+    CHECK(line.startsWith(QStringLiteral("In /World/…/")) && line.endsWith(QStringLiteral("/Chair_03")),
           "the line keeps both ends of the path: [%s]", qPrintable(line));
     CHECK(menu.fontMetrics().horizontalAdvance(line) < menu.fontMetrics().horizontalAdvance(whole) / 2, "and is much narrower");
     CHECK(menu.actions().front()->toolTip() == whole, "the tooltip has all of it: [%s]", qPrintable(menu.actions().front()->toolTip()));
@@ -238,6 +239,11 @@ USDCC_TEST(create_menu_caps_a_deep_path) {
     const QString why = firstLine(&menu);
     CHECK(why.contains(QStringLiteral("/World/…/")) && why.contains(QStringLiteral("inactive")), "the reason is capped too: [%s]", qPrintable(why));
     CHECK(menu.actions().front()->toolTip().contains(QString::fromStdString(deep)), "with the whole path in its tooltip");
+
+    // Building the menu left the UI scale to whoever has a controller: making one here would be
+    // the one UiScaleController::instance() gives every later test.
+    CHECK(QCoreApplication::instance()->findChildren<usdcc::ui::UiScaleController*>(QString(), Qt::FindDirectChildrenOnly).size() == 1,
+          "no scale controller besides this test's");
 
     // A short path is left alone.
     s.manager.setSelectedPaths(stage, {SdfPath("/World")});
