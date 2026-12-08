@@ -206,6 +206,51 @@ USDCC_TEST(create_menu_creates_where_it_says) {
     stage->exitVariantEdit();
 }
 
+USDCC_TEST(create_menu_caps_a_deep_path) {
+    Scene s;
+    const StageRefPtr stage = s.manager.createStage();
+    s.manager.setCurrentStage(stage);
+    // Deep enough that its path alone would make the menu several times as wide as its entries.
+    std::string deep = "/World";
+    for (int level = 0; level < 12; ++level) deep += "/Assembly_" + std::to_string(level);
+    deep += "/Chairs/Chair_03";
+    const SdfPath path(deep);
+    stage->usdStage()->DefinePrim(path);
+    s.manager.setSelectedPaths(stage, {path});
+    PrimCreateMenu menu(&s.manager, s.undo, &s.window);
+    menu.rebuild();
+
+    const QString whole = QStringLiteral("In ") + QString::fromStdString(deep);
+    const QString line = firstLine(&menu);
+    // How many of the last names fit is the font's business, which differs by platform.
+    CHECK(line.startsWith(QStringLiteral("In /World/…/")) && line.endsWith(QStringLiteral("/Chair_03")),
+          "the line keeps both ends of the path: [%s]", qPrintable(line));
+    CHECK(menu.fontMetrics().horizontalAdvance(line) < menu.fontMetrics().horizontalAdvance(whole) / 2, "and is much narrower");
+    CHECK(menu.actions().front()->toolTip() == whole, "the tooltip has all of it: [%s]", qPrintable(menu.actions().front()->toolTip()));
+
+    // It still goes where the whole path says.
+    entry(&menu, QStringLiteral("Xform"))->trigger();
+    CHECK(stage->usdStage()->GetPrimAtPath(path.AppendChild(TfToken("Xform"))), "and the prim goes under the whole path");
+
+    // Where it can't go, the reason names the prim the same way.
+    stage->usdStage()->GetPrimAtPath(path).SetActive(false);
+    s.manager.setSelectedPaths(stage, {path});
+    menu.rebuild();
+    const QString why = firstLine(&menu);
+    CHECK(why.contains(QStringLiteral("/World/…/")) && why.contains(QStringLiteral("inactive")), "the reason is capped too: [%s]", qPrintable(why));
+    CHECK(menu.actions().front()->toolTip().contains(QString::fromStdString(deep)), "with the whole path in its tooltip");
+
+    // Building the menu left the UI scale to whoever has a controller: making one here would be
+    // the one UiScaleController::instance() gives every later test.
+    CHECK(QCoreApplication::instance()->findChildren<usdcc::ui::UiScaleController*>(QString(), Qt::FindDirectChildrenOnly).size() == 1,
+          "no scale controller besides this test's");
+
+    // A short path is left alone.
+    s.manager.setSelectedPaths(stage, {SdfPath("/World")});
+    menu.rebuild();
+    CHECK(firstLine(&menu) == QStringLiteral("In /World"), "a short one stays as it is");
+}
+
 USDCC_TEST(create_in_the_prim_menu) {
     Scene s;
     const StageRefPtr stage = s.manager.createStage();

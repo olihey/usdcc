@@ -86,6 +86,8 @@ Create
 
 - **Where it goes:** under the selected prim. With nothing selected or several, at the root of the stage. The first line of the
   menu always says where.
+- **A deep path is capped,** so the line doesn't make the menu as wide as the hierarchy is deep: past some 40 characters it
+  keeps the first name and as many of the last as fit, `In /World/…/Chairs/Chair_03`. The line's tooltip has the whole path.
 - **During variant edit mode:** with nothing selected, or a prim outside the variant selected, it goes under the prim
   whose variant is being edited, since the root can't be reached from there.
 - **Where it can't go:** an instance proxy, an inactive prim, or an unloaded one. Its entries are disabled, and the first line
