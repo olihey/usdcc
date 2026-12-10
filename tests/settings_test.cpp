@@ -320,3 +320,30 @@ USDCC_TEST(settings_managed_values_that_dont_fit) {
     for (const std::string& line : problems) missing = missing || line.find("no setting Appearance/missing") != std::string::npos;
     CHECK(missing, "a key no setting has, too");
 }
+
+// A hidden setting (SETTINGS.md §2): a setting in every way but the dialog's, whose Reset
+// Page to Defaults leaves it.
+USDCC_TEST(settings_hidden) {
+    Settings settings;
+    CHECK(settings.define({.key = "Peers/list", .category = "Peers", .type = SettingType::String, .defaultValue = std::string(), .hidden = true}),
+          "a hidden setting isn't defined");
+    settings.define({.key = "Peers/name", .category = "Peers", .type = SettingType::String, .defaultValue = std::string("usdcc")});
+    CHECK(settings.definitions("Peers").size() == 2 && settings.definition("Peers/list")->hidden &&
+              !settings.definition("Peers/name")->hidden,
+          "the registry lists it as any other");
+    std::vector<std::string> changes;
+    auto connection = settings.changed.connect([&changes](const std::string& key) { changes.push_back(key); });
+    CHECK(settings.setValue("Peers/list", std::string("[1]")) && settings.setValue("Peers/name", std::string("Anna")) &&
+              changes == std::vector<std::string>({"Peers/list", "Peers/name"}),
+          "it is set and announced");
+    settings.resetCategory("Peers");
+    CHECK(settings.get<std::string>("Peers/name") == "usdcc" && settings.get<std::string>("Peers/list") == "[1]",
+          "a page's reset leaves it (\"%s\")", settings.get<std::string>("Peers/list").c_str());
+    settings.setManaged({{"Peers/list", {SettingValue(std::string("[]")), "Studio A"}}}, {});
+    CHECK(settings.isLocked("Peers/list") && settings.get<std::string>("Peers/list") == "[]" &&
+              !settings.setValue("Peers/list", std::string("[2]")),
+          "a studio config locks it");
+    settings.setManaged({}, {});
+    settings.reset("Peers/list");
+    CHECK(settings.get<std::string>("Peers/list").empty(), "its own reset is one");
+}

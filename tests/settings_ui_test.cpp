@@ -89,7 +89,10 @@ USDCC_TEST(settings_ini_backend) {
         {.key = "A/color", .category = "A", .type = SettingType::Color, .defaultValue = std::string("#000000")},
         {.key = "A/key", .category = "A", .type = SettingType::Shortcut, .defaultValue = std::string("W")},
         {.key = "A/folders", .category = "A", .type = SettingType::FolderList, .defaultValue = std::string()},
+        {.key = "A/list", .category = "A", .type = SettingType::String, .defaultValue = std::string(), .hidden = true},
     };
+    // As the relays of Settings > Peers are kept: JSON, with what an INI file has to escape.
+    const char* const kJsonList = R"([{"name":"Studio A","token":"a\\b;c=d, \"e\"","url":"wss://relay.example/x?y=1"}])";
     {
         Settings settings;
         settings.setBackend(std::make_unique<usdcc::ui::QSettingsBackend>(file));
@@ -101,6 +104,7 @@ USDCC_TEST(settings_ini_backend) {
         settings.setValue("A/color", std::string("#E5484D"));
         settings.setValue("A/key", usdcc::ui::shortcutText(QKeySequence(Qt::CTRL | Qt::Key_Comma)));
         settings.setValue("A/folders", std::string("C:\\a b;D:\\c, d"));
+        settings.setValue("A/list", std::string(kJsonList));
     }
     Settings settings;
     settings.setBackend(std::make_unique<usdcc::ui::QSettingsBackend>(file));
@@ -115,6 +119,8 @@ USDCC_TEST(settings_ini_backend) {
           "a shortcut with a comma survives (got \"%s\")", settings.get<std::string>("A/key").c_str());
     CHECK(settings.get<std::string>("A/folders") == "C:\\a b;D:\\c, d", "a folder list survives (got \"%s\")",
           settings.get<std::string>("A/folders").c_str());
+    CHECK(settings.get<std::string>("A/list") == kJsonList, "a JSON list survives (got \"%s\")",
+          settings.get<std::string>("A/list").c_str());
     settings.reset("A/count");
     Settings again;
     again.setBackend(std::make_unique<usdcc::ui::QSettingsBackend>(file));
@@ -494,6 +500,18 @@ USDCC_TEST(settings_action_status) {
     settings.statusChanged("Peers/test");
     CHECK(status->isVisible() && status->text().contains(QStringLiteral("token")) && status->property("kind").toString() == QStringLiteral("problem"),
           "a problem: \"%s\" (%s)", qPrintable(status->text()), qPrintable(status->property("kind").toString()));
+    // Several lines, each in its own color: the label's own color is a note's then.
+    found = {};
+    found.lines = {{"A: Connected <1>", Status::Kind::Good}, {"B: No answer", Status::Kind::Problem}, {"C: Asking", Status::Kind::Note}};
+    settings.statusChanged("Peers/test");
+    CHECK(!status->isHidden() && status->textFormat() == Qt::RichText && status->property("kind").toString() == "note" &&
+              status->text().contains("A: Connected &lt;1&gt;</span><br>") && status->text().contains("B: No answer</span>") &&
+              status->text().endsWith("<br>C: Asking") && status->text().count("color:") == 2,
+          "a status of several lines: %s", qPrintable(status->text()));
+    found = {"One again", Status::Kind::Good};
+    settings.statusChanged("Peers/test");
+    CHECK(status->textFormat() == Qt::PlainText && status->text() == "One again" && status->property("kind").toString() == "good",
+          "one line after several: %s", qPrintable(status->text()));
     found = {};
     settings.statusChanged("Peers/test");
     CHECK(status->isHidden(), "gone again with nothing to say");
@@ -634,4 +652,45 @@ USDCC_TEST(settings_dialog_locked_rows) {
         CHECK(!withKey<QLabel>(&dialog, QStringLiteral("Plugin/level"), QStringLiteral("settingLocked")), "with no note");
     }
     usdcc::assets::setStudio({});
+}
+
+// A hidden setting has no row, and a group or a page of hidden settings only isn't there.
+USDCC_TEST(settings_dialog_hidden_settings) {
+    TestSettings testSettings;
+    QTemporaryDir temp;
+    usdcc::ui::UiScaleController scale(application(), temp.filePath(QStringLiteral("ui.ini")));
+    Settings settings;
+    settings.define({.key = "Peers/name", .category = "Peers", .group = "You", .label = "Name", .type = SettingType::String, .defaultValue = std::string("usdcc")});
+    settings.define({.key = "Peers/relayUrl", .category = "Peers", .group = "You", .label = "Relay", .type = SettingType::String, .defaultValue = std::string(), .hidden = true});
+    settings.define({.key = "Peers/relays", .category = "Peers", .group = "Kept elsewhere", .label = "More relays", .type = SettingType::String, .defaultValue = std::string(), .hidden = true});
+    settings.define({.key = "Unseen/list", .category = "Unseen", .label = "A list", .type = SettingType::String, .defaultValue = std::string(), .hidden = true});
+    settings.setValue("Peers/relayUrl", std::string("wss://relay.example"));
+    settings.setValue("Peers/name", std::string("Anna"));
+
+    usdcc::ui::SettingsDialog dialog(nullptr, settings);
+    dialog.show();
+    settle();
+    CHECK(dialog.categories() == QStringList{"Peers"}, "the pages: %s", qPrintable(dialog.categories().join(", ")));
+    CHECK(withKey<QWidget>(&dialog, QStringLiteral("Peers/name")) && !withKey<QWidget>(&dialog, QStringLiteral("Peers/relayUrl")) &&
+              !withKey<QWidget>(&dialog, QStringLiteral("Peers/relays")),
+          "a hidden setting has a row");
+    QStringList groups;
+    for (const QWidget* widget : dialog.findChildren<QWidget*>()) {
+        if (widget->property("settingsGroup").isValid()) groups << widget->property("settingsGroup").toString();
+    }
+    CHECK(groups == QStringList{"You"}, "the page's groups: %s", qPrintable(groups.join(", ")));
+    dialog.setFilterText(QStringLiteral("relay"));
+    settle();
+    CHECK(dialog.categories() == QStringList{"Peers"} && !withKey<QWidget>(&dialog, QStringLiteral("Peers/relayUrl")),
+          "a search finds a hidden setting");
+    dialog.setFilterText({});
+
+    // Reset Page to Defaults leaves what the page doesn't show.
+    dialog.showCategory(QStringLiteral("Peers"));
+    for (QPushButton* button : dialog.findChildren<QPushButton*>()) {
+        if (button->text() == "Reset Page to Defaults") button->click();
+    }
+    CHECK(settings.get<std::string>("Peers/name") == "usdcc" && settings.get<std::string>("Peers/relayUrl") == "wss://relay.example",
+          "the page's reset: \"%s\", \"%s\"", settings.get<std::string>("Peers/name").c_str(),
+          settings.get<std::string>("Peers/relayUrl").c_str());
 }

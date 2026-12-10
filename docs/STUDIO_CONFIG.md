@@ -143,6 +143,12 @@ included, by its key.
   `locked_by`.
 - **A setting defined later** (a plugin's at activation, a renderer's when the dialog opens)
   is locked from the moment it is defined.
+- **The Peers relay** ([PEERS.md](PEERS.md) §14.6): `Peers/relayUrl` and `Peers/relayToken`
+  give the studio's relay, as they did when usdcc had one relay. It is the first of Settings >
+  Peers > Edit Relays..., under the config's name (or `Peers/relayName`), with the same *Set by
+  Studio A* line and its locked cells off. A user can add relays of their own after it; a
+  config that also locks `Peers/relays` to `[]` allows none. A config can give this one relay
+  only.
 
 **Defaults** (`defaults`):
 

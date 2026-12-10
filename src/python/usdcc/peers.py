@@ -355,13 +355,22 @@ def me() -> dict:
     return dict(_app().peers_me())
 
 
-def host(name: str = "", admission: str = "invited", password: str = "", through_relay: bool = False,
+def relays() -> list[dict]:
+    """The relays of Settings > Peers > Relays, which a room can be hosted through, in
+    order: each a dict with its `name`, `url`, `state` ("unknown", "asking", "connected" or
+    "failed": what it answered when usdcc last asked it) and `message` (that answer in
+    words). Never a relay's token."""
+    return [dict(relay) for relay in _app().peers_relays()]
+
+
+def host(name: str = "", admission: str = "invited", password: str = "", through_relay: bool | str = False,
          type: str = "chat", on_network: bool = True) -> Room:
     """Hosts a room, as Host Room does: `admission` "invited" (only those with the link),
-    "ask" (anyone on this network, once allowed) or "open". `through_relay` uses the relay of
-    Settings > Peers. `on_network` False keeps it to this machine (127.0.0.1). Its `link`
-    invites people."""
-    return Room(_app().peers_host(name, admission, password, through_relay, type, on_network))
+    "ask" (anyone on this network, once allowed) or "open". `through_relay` hosts it through
+    a relay of Settings > Peers > Relays: True for the first, or a relay's name (`relays()`).
+    `on_network` False keeps it to this machine (127.0.0.1). Its `link` invites people."""
+    relay = through_relay if isinstance(through_relay, str) else ""
+    return Room(_app().peers_host(name, admission, password, bool(through_relay), type, on_network, relay=relay))
 
 
 def join(link: str, password: str = "", type: str = "chat") -> Room:

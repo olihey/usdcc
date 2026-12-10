@@ -58,6 +58,11 @@ public:
     QString filterText() const;
     void setFilterText(const QString& text);
 
+    // What a locked setting's row says (docs/STUDIO_CONFIG.md §5), as rich text: whose it is
+    // (`source`, a studio config's name), with that config's own line and Help link. Also for
+    // what edits a hidden setting (the relays' editor).
+    static QString lockedText(const QString& source);
+
     // The open dialog (created on first use), shown and brought to the front.
     static SettingsDialog* showDialog(QWidget* parent);
     // Run by showDialog() before it makes the dialog: defines settings that are only

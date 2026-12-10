@@ -439,7 +439,9 @@ void Settings::reset(std::string_view key) {
 
 void Settings::resetCategory(std::string_view category) {
     for (const SettingDefinition* definition : definitions(category)) {
-        reset(definition->key);
+        if (!definition->hidden) {
+            reset(definition->key);
+        }
     }
 }
 

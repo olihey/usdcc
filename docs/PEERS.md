@@ -163,7 +163,7 @@ gives it as the command `usdcc-relay`, and a Dockerfile comes with it.
 - Limits per room: members, frame size, bytes per second. An optional shared token keeps strangers
   off.
 - No accounts and no database. A studio runs one on a machine everyone reaches; Settings > Peers
-  holds its URL.
+  holds its URL, next to those of other studios' relays.
 
 *As built* (§14.6): `usdcc_peers.relay` (`usdcc-relay`), with the Dockerfile beside the package.
 Each release has the package as a wheel, which pip installs from the release's URL
@@ -171,8 +171,9 @@ Each release has the package as a wheel, which pip installs from the release's U
 Its side of the protocol is [PEERS_PROTOCOL.md](PEERS_PROTOCOL.md) §11. A host on it is a room in
 usdcc whose port is on the loopback only, with a bridge (`relay_bridge.cpp`, and
 `usdcc_peers.relay_bridge` for a Python host or the hub's `--relay`) that gives each member coming
-through the relay a connection of its own to that port. Settings > Peers holds the relay's URL and
-its token, and Host Room then offers **Through the relay**. Since 2026-11-30 the relay serves the
+through the relay a connection of its own to that port. Settings > Peers holds the relays, each
+with a name, its URL and its token, and Host Room then offers **Through the relay**, with a choice
+of relay when there are several (§14.6). Since 2026-11-30 the relay serves the
 guests' page of a room that has one, and its guests come encrypted (§6.1;
 [VIEWPORT_BROADCAST.md](VIEWPORT_BROADCAST.md) §11.8).
 
@@ -511,7 +512,9 @@ def add_note(room, plugin, prim_path, text):
 app's `PeersController` (`usdcc::scripting::setPeersController()`, which `app/peers_setup.cpp` calls). All of
 the table but transfers (`send_file`, `on_file`), which come with phase 5's rest. Also
 `room.channel(…).send_private()`, `on_refused()`, `room.on("peer_joined" | "peer_left" |
-"closed")`, `room.find(name)`, and `host(…, through_relay=, on_network=)`. A room crosses as a
+"closed")`, `room.find(name)`, and `host(…, through_relay=, on_network=)`: `through_relay` is
+`True` for the first relay of Settings > Peers > Relays or a relay's name, and `relays()` lists
+them (name, URL, and what each answered when usdcc last asked it; never a token). A room crosses as a
 number held with a `QPointer`, so a closed room's calls raise instead of reaching freed memory;
 JSON crosses as text. Every `on_…()` and `connect()` returns a `Connection`, tracked for the
 plugin that made it, so it ends when the plugin is turned off or reloaded; a plugin's channels
@@ -698,9 +701,10 @@ direct messages for jobs and tasks, and transfers for scenes and images.
 
 Name and color; whether rooms on this network are looked for; the port; rooms joined at start;
 relay URLs; ask before a join by link; toast on chat; muted rooms and senders; the inbox's size
-limit. ([SETTINGS.md](SETTINGS.md)) *As built*: all of them, the relay as one URL and its token
-(`Peers/relayUrl`, `Peers/relayToken`), notifications' toasts (`Peers/notificationToasts`), and
-the inbox's limit as Receive up to (GB) (`Peers/inboxMaxGB`, 20).
+limit. ([SETTINGS.md](SETTINGS.md)) *As built*: all of them, the relays behind an **Edit
+Relays...** button with **Test Relays** under it (§14.6), notifications' toasts
+(`Peers/notificationToasts`), and the inbox's limit as Receive up to (GB) (`Peers/inboxMaxGB`,
+20).
 
 ## 12. Security and privacy
 
@@ -1084,21 +1088,46 @@ Built 2026-11-26.
   copies it. `Room::link()` names the relay once it has the room (`relayReady()`); if the relay is
   lost, the bridge asks for the same id again, so the link still works, and the members come back
   through it and catch up. `relayFailed()` says why it isn't there, a wrong token included.
-- **In the app:** Settings > Peers > Relay and Relay token; Host Room's **Through the relay**,
+- **In the app:** Settings > Peers > **Edit Relays...**; Host Room's **Through the relay**,
   which makes the room invited-only and copies its link once the relay has it.
-- **The relay is asked when usdcc starts,** again when its URL or token changes in the settings,
-  and on **Test Relay** under those two (`RelayCheck`, `relay_check.h`): usdcc connects as a host
-  would, with the token, and leaves once the relay gave a room id. The log then has `Connected to
-  the relay at <host>`, or a warning with the reason: nothing answers there, the token is wrong,
-  the certificate isn't trusted or is for another name (which it gives), or the relay has TLS and
-  the URL says `ws://`. The same line is under Test Relay in the settings, green or red, and gone
-  while the URL or the token is being changed. So a relay that can't be used shows before a room
-  is hosted through it. The relay's own log has a room opened and closed at once for each time it
-  is asked.
+- **Several relays** (2026-12-10), since different studios each run one. Only hosting picks a
+  relay: a link names its own.
+  - **Edit Relays...** (`peer_relays_dialog.cpp`) is a table of name, URL, token and status,
+    with Add, Remove and Test. A change is stored at once, a row once it has a name and a URL.
+    A token shows as dots until its cell is edited. Names differ, whatever the case.
+  - **Host Room** has nothing without a relay, the check box with one, and with several the
+    check box and a list of their names, on the one used last (`Peers/lastRelay`, UI state).
+  - **Where they are kept** (`peer_relays.h`): the first in `Peers/relayUrl` and
+    `Peers/relayToken`, which were the one relay there was, with its name in
+    `Peers/relayName` (empty: after the studio config that sets it, else after its host); the
+    others in `Peers/relays`, a JSON list of `name`, `url` and `token`. So a relay from before
+    is the first without anything being done, and a script that sets the old two still works.
+    All four are hidden settings ([SETTINGS.md](SETTINGS.md) §2). Tokens are in `usdcc.ini` as
+    plain text, as the one token was.
+  - **A studio config** that sets or locks the old two ([STUDIO_CONFIG.md](STUDIO_CONFIG.md)
+    §5) gives the first relay, under the studio's name; the editor says whose it is and leaves
+    its locked cells off. The user's own relays come after it. A config that locks
+    `Peers/relays` to `[]` allows no other.
+  - **In a script,** `host(through_relay=True)` is the first relay and `through_relay="Studio
+    A"` the one of that name; `relays()` lists them (§8.2). `PeersController::HostRequest::relay`
+    is the same in C++.
+- **Each relay is asked when usdcc starts,** again a moment after its URL or token changes in
+  the settings (that relay only), and on **Test Relays** or the editor's Test (`RelayCheck`,
+  `relay_check.h`): usdcc connects as a host would, with the token, and leaves once the relay
+  gave a room id. The log then has `Connected to the relay at <host>`, or a warning with the
+  reason: nothing answers there, the token is wrong, the certificate isn't trusted or is for
+  another name (which it gives), or the relay has TLS and the URL says `ws://`. The same line is
+  under Test Relays in the settings, green or red, with the relay's name before it when there
+  are several, and in the editor's Status column; it is gone while the URL or the token is
+  being changed. An answer is kept by URL and token, so another name keeps it. So a relay that
+  can't be used shows before a room is hosted through it. The relay's own log has a room opened
+  and closed at once for each time it is asked.
 - **The hub** can be reached through a relay too: `--relay`, `--relay-token-file`; `links.json`
   then has each room's `relayLink`, and the hub asks for the same ids each time it starts.
 - **Not built:** one relay over several processes (§7.5): a studio
-  that outgrows one runs two, each with its own URL; registering `usdcc://` with the OS (later).
+  that outgrows one runs two, each with its own URL; registering `usdcc://` with the OS (later);
+  more than one relay from studio configs (each can give the first one only), and tokens in the
+  OS's keychain, where asset servers' logins are.
 
 **Its tests:**
 
@@ -1107,7 +1136,12 @@ Built 2026-11-26.
 | A Python host through the relay with three members, and one copy sent for all; a wrong token; a room that isn't there; the relay restarting, the room getting its id back and a member catching up; `wss://` with a test CA, and refused without it; the hub through the relay, keeping its id | `tests/peers_python/test_usdcc_peers.py` (`RelayTests`) |
 | A C++ host through the Python relay, two C++ members and a Python one; a wrong token; the link made and read; nothing said in the relay's log; the relay restarting on its port, the room on it again with the same URL, and the members back | `peers_relay_with_cpp_and_python` (`tests/peers_python_test.cpp`) |
 | The relay asked whether it takes a host: one that does, and no room left on it; a wrong token and none; a URL that isn't one; nothing listening; something that says nothing; `ws://` to a relay with TLS; a certificate that isn't trusted, and the same once it is; what the log has each time, and never the token | `peers_relay_check`, `peers_relay_check_tls` (`tests/peers_python_test.cpp`) |
-| Test Relay in the settings: under the relay's token; no relay, a URL that isn't one, nothing listening, two tests at once, and its status gone with the relay or the controller | `peers_test_relay_setting` (`tests/peers_panel_test.cpp`) |
+| Test Relays in the settings, with the one relay of the old two settings: under Edit Relays...; no relay, a URL that isn't one, nothing listening, two tests at once, and its status gone with the relay or the controller | `peers_test_relay_setting` (`tests/peers_panel_test.cpp`) |
+| The relays as a list: what `Peers/relays` takes; the old two settings' relay as the first, named after its host; more after it, by name; names that differ; the first removed; and a studio's: a locked URL with the user's token, a locked list, a default | `peers_relays_list`, `peers_relays_of_a_studio` |
+| Two relays asked, one refusing: a line each under Test Relays; a rename keeps the answer, a new token asks that relay only | `peers_relays_are_each_asked` |
+| The editor: a row waits for its URL, two of one name, Test and Remove on a row, a token as dots, a studio's relay | `peers_relays_editor` |
+| Host Room with no relay, one and two: which relay got the room and with which token, and the one used last | `peers_host_room_picks_a_relay` |
+| `usdcc.peers.relays()` without tokens, and `host(through_relay=)` by name, `True` and a name nobody has | `python_peers_host_through_a_named_relay` (`tests/python_peers_test.cpp`) |
 | `wss://` from C++, with the test CA trusted by the test process | `peers_relay_wss` |
 
 `test_data/peers` has the test certificate and its CA (whose key was thrown away).

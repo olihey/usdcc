@@ -10,9 +10,12 @@
 #include "usdcc/peers/transfer.h"
 #include "usdcc/ui/app_settings.h"
 #include "usdcc/ui/main_window.h"
+#include "usdcc/ui/peer_relays.h"
+#include "usdcc/ui/peer_relays_dialog.h"
 #include "usdcc/ui/settings.h"
 #include "usdcc/ui/toast_manager.h"
 
+#include <QApplication>
 #include <QClipboard>
 #include <QCoreApplication>
 #include <QDesktopServices>
@@ -212,18 +215,38 @@ QString typingKey(Room* room, const QString& with) {
     return QString::number(quintptr(room), 16) + u'/' + with;
 }
 
-// Settings > Peers > Test Relay, without what it does: PeersController's constructor adds
-// that (defineSettings() runs before there is one).
+// Settings > Peers > Edit Relays... and Test Relays, without what they do:
+// PeersController's constructor adds that (defineSettings() runs before there is one).
+core::SettingDefinition relaysEditDefinition() {
+    return {.key = PeersController::editRelaysKey,
+            .category = "Peers",
+            .group = "Rooms",
+            .label = "Relays",
+            .description =
+                "For rooms with people on other networks: the relays Host Room can host through, each with "
+                "a name, its URL (wss://relay.example) and the token it asks of a host, if any. A studio "
+                "runs one, or you do (python -m usdcc_peers.relay). A relay passes on what is said without "
+                "being able to read it. Joining needs none: an invite link says which relay it is.",
+            .type = SettingType::Action,
+            .defaultValue = std::string("Edit Relays...")};
+}
+
 core::SettingDefinition relayTestDefinition() {
     return {.key = PeersController::testRelayKey,
             .category = "Peers",
             .group = "Rooms",
-            .label = "Relay connection",
+            .label = "Relay connections",
             .description =
-                "Connects to the relay as a room hosted through it does, with the URL and the token "
-                "above, and says whether the relay takes them.",
+                "Connects to each relay as a room hosted through it does, with its URL and token, and says "
+                "whether the relay takes them. usdcc asks them when it starts and when they change, too: the "
+                "log says whether each is there.",
             .type = SettingType::Action,
-            .defaultValue = std::string("Test Relay")};
+            .defaultValue = std::string("Test Relays")};
+}
+
+// What a relay's answer is kept under: another token is another question.
+QString relayKey(const QString& url, const QString& token) {
+    return url.trimmed() + u'\n' + token;
 }
 
 }  // namespace
@@ -278,26 +301,47 @@ void PeersController::defineSettings() {
                                     "a link is added from its menu in the Peers panel too.",
                      .type = SettingType::String,
                      .defaultValue = std::string()});
+    // The relays (peer_relays.h): hidden, since Edit Relays... edits them. The first is
+    // kept in the two settings there were for the one relay, which a studio config sets or
+    // locks by these keys (STUDIO_CONFIG.md §5).
     settings.define({.key = relayUrlKey,
                      .category = "Peers",
                      .group = "Rooms",
                      .label = "Relay",
-                     .description = "For rooms with people on other networks: a relay's URL (wss://relay.example), "
-                                    "which a studio or you run (python -m usdcc_peers.relay). Host Room can then "
-                                    "host through it. It passes on what is said without being able to read it. "
-                                    "usdcc asks it when it starts and when this changes: the log says whether it "
-                                    "is there.",
+                     .description = "The first relay's URL (wss://relay.example). Edit Relays... edits it.",
                      .type = SettingType::String,
-                     .defaultValue = std::string()});
+                     .defaultValue = std::string(),
+                     .hidden = true});
     settings.define({.key = relayTokenKey,
                      .category = "Peers",
                      .group = "Rooms",
                      .label = "Relay token",
-                     .description = "What the relay asks of a host, if it asks anything.",
+                     .description = "What the first relay asks of a host, if it asks anything.",
                      .type = SettingType::String,
-                     .defaultValue = std::string()});
-    // Under the relay's two fields. What it does comes with the controller, which defines
-    // it again (its constructor).
+                     .defaultValue = std::string(),
+                     .hidden = true});
+    settings.define({.key = relayNameKey,
+                     .category = "Peers",
+                     .group = "Rooms",
+                     .label = "Relay name",
+                     .description = "What the first relay is called. Empty: after the studio config that sets "
+                                    "it, else after its host.",
+                     .type = SettingType::String,
+                     .defaultValue = std::string(),
+                     .hidden = true});
+    settings.define({.key = relaysKey,
+                     .category = "Peers",
+                     .group = "Rooms",
+                     .label = "More relays",
+                     .description = "The relays after the first, as a JSON list: "
+                                    "[{\"name\": \"Studio A\", \"url\": \"wss://relay.example\", \"token\": \"...\"}].",
+                     .type = SettingType::String,
+                     .defaultValue = std::string(),
+                     .hidden = true,
+                     .refuses = peerRelaysRefused});
+    // What the two buttons do comes with the controller, which defines them again (its
+    // constructor).
+    settings.define(relaysEditDefinition());
     settings.define(relayTestDefinition());
     settings.define({.key = inboxMaxKey,
                      .category = "Peers",
@@ -432,37 +476,72 @@ PeersController::PeersController(std::unique_ptr<Peers> peers, MainWindow* windo
             setPanelShown(m_panelShown);
         } else if (key == startRoomsKey && m_window) {
             joinStartRooms();  // Those added; those taken off stay until left
-        } else if (key == relayUrlKey || key == relayTokenKey) {
-            // What the relay said was about the ones before.
-            setRelayStatus(RelayState::Unknown, {});
+        } else if (key == relayUrlKey || key == relayTokenKey || key == relayNameKey || key == relaysKey) {
+            // What a relay said was about the URL and token it had. Said even when all are
+            // kept: a relay's name is in what Test Relays shows.
+            forgetRelays();
+            announceRelayStatus();
             if (m_relayCheckTimer) {
-                m_relayCheckTimer->start();  // Once both are as the user wants them
+                m_relayCheckTimer->start();  // Once they are as the user wants them
             }
         }
     });
     {
-        // Test Relay, defined again with what it does. The settings outlive this.
-        core::SettingDefinition test = relayTestDefinition();
+        // The relays' two buttons, defined again with what they do. The settings outlive this.
         const QPointer<PeersController> self(this);
+        core::SettingDefinition edit = relaysEditDefinition();
+        edit.action = [self] {
+            if (self) {
+                showPeerRelaysDialog(self, QApplication::activeWindow());
+            }
+        };
+        core::Settings::instance().define(std::move(edit));
+        core::SettingDefinition test = relayTestDefinition();
         test.action = [self] {
             if (!self) {
                 return;
             }
-            if (relayUrl().isEmpty()) {
-                self->setRelayStatus(RelayState::Failed, tr("No relay to test: its URL goes in Relay, above"));
+            if (peerRelays().isEmpty()) {
+                self->m_noRelay.state = RelayState::Failed;
+                self->m_noRelay.text = tr("No relay to test: Edit Relays..., above, adds one");
+                self->announceRelayStatus();
             } else {
-                self->checkRelay();
+                self->checkRelays();
             }
         };
         test.status = [self] {
-            using Kind = core::SettingDefinition::Status::Kind;
+            using RowStatus = core::SettingDefinition::Status;
             if (!self) {
-                return core::SettingDefinition::Status{};
+                return RowStatus{};
             }
-            return core::SettingDefinition::Status{self->m_relayStatus.toStdString(),
-                                                   self->m_relayState == RelayState::Connected ? Kind::Good
-                                                   : self->m_relayState == RelayState::Failed  ? Kind::Problem
-                                                                                               : Kind::Note};
+            const auto kindOf = [](RelayState state) {
+                return state == RelayState::Connected ? RowStatus::Kind::Good
+                       : state == RelayState::Failed  ? RowStatus::Kind::Problem
+                                                      : RowStatus::Kind::Note;
+            };
+            const QList<PeerRelay> relays = peerRelays();
+            if (relays.size() < 2) {
+                // One relay needs no name before what it said.
+                return RowStatus{self->relayStatus().toStdString(), kindOf(self->relayState())};
+            }
+            // A line each, in its own color; `text` has them all, for what shows no colors.
+            RowStatus status;
+            QStringList lines;
+            bool failed = false;
+            bool connected = true;
+            for (const PeerRelay& relay : relays) {
+                const RelayAnswer answer = self->m_relayAnswers.value(relayKey(relay.url, relay.token));
+                failed = failed || answer.state == RelayState::Failed;
+                connected = connected && answer.state == RelayState::Connected;
+                if (!answer.text.isEmpty()) {
+                    lines.append(QStringLiteral("%1: %2").arg(relay.name, answer.text));
+                    status.lines.push_back({lines.last().toStdString(), kindOf(answer.state)});
+                }
+            }
+            status.text = lines.join(u'\n').toStdString();
+            status.kind = failed ? RowStatus::Kind::Problem : connected ? RowStatus::Kind::Good
+                                                                        : RowStatus::Kind::Note;
+            return status;
         };
         core::Settings::instance().define(std::move(test));
     }
@@ -473,8 +552,8 @@ PeersController::PeersController(std::unique_ptr<Peers> peers, MainWindow* windo
         m_relayCheckTimer = new QTimer(this);
         m_relayCheckTimer->setSingleShot(true);
         m_relayCheckTimer->setInterval(1500);
-        connect(m_relayCheckTimer, &QTimer::timeout, this, &PeersController::checkRelay);
-        QTimer::singleShot(0, this, &PeersController::checkRelay);
+        connect(m_relayCheckTimer, &QTimer::timeout, this, [this] { checkRelays(false); });
+        QTimer::singleShot(0, this, [this] { checkRelays(); });
         m_status = new QToolButton(m_window);
         m_status->setAutoRaise(true);
         m_status->setToolTip(tr("The rooms you are in: open the Peers panel"));
@@ -547,15 +626,12 @@ Room* PeersController::host(const HostRequest& request, QString* error) {
     options.askBeforeLinkJoin = core::Settings::instance().get<bool>(askBeforeLinkJoinKey, false);
     options.trustedFingerprints = storedList(kTrustedKey);
     if (request.throughRelay) {
-        const QUrl relay(relayUrl());
-        if (!relay.isValid() || (relay.scheme() != u"wss" && relay.scheme() != u"ws")) {
-            if (error) {
-                *error = tr("Settings > Peers > Relay isn't a ws:// or wss:// URL");
-            }
+        const std::optional<PeerRelay> relay = peerRelayFor(request.relay, error);
+        if (!relay) {
             return nullptr;
         }
-        options.relay = relay;
-        options.relayToken = settingText(relayTokenKey);
+        options.relay = QUrl(relay->url.trimmed());
+        options.relayToken = relay->token;
         options.admission = Admission::Invited;  // Nobody finds it: the link is the way in
     }
     Room* room = m_peers->host(options, error);
@@ -573,40 +649,96 @@ Room* PeersController::host(const HostRequest& request, QString* error) {
     return room;
 }
 
-QString PeersController::relayUrl() {
-    return settingText(relayUrlKey).trimmed();
-}
-
-void PeersController::checkRelay() {
+void PeersController::checkRelays(bool all) {
     if (m_relayCheckTimer) {
         m_relayCheckTimer->stop();
     }
-    if (m_relayCheck) {
-        // Its answer would be about what the settings said before.
-        m_relayCheck->disconnect(this);
-        m_relayCheck->deleteLater();
-        m_relayCheck = nullptr;
+    forgetRelays();
+    for (const PeerRelay& relay : peerRelays()) {
+        if (all || m_relayAnswers.value(relayKey(relay.url, relay.token)).state == RelayState::Unknown) {
+            askRelay(relay.url, relay.token);
+        }
     }
-    const QString relay = relayUrl();
-    if (relay.isEmpty()) {
-        setRelayStatus(RelayState::Unknown, {});
-        return;
-    }
-    // It writes what it finds to the log itself.
-    m_relayCheck = new RelayCheck(QUrl(relay), settingText(relayTokenKey), this);
-    connect(m_relayCheck, &RelayCheck::finished, this, [this](bool ok, const QString& message) {
-        m_relayCheck->deleteLater();
-        m_relayCheck = nullptr;
-        setRelayStatus(ok ? RelayState::Connected : RelayState::Failed, message);
-    });
-    setRelayStatus(RelayState::Asking, tr("Asking the relay…"));
-    m_relayCheck->start();
+    announceRelayStatus();  // Once for all of them
 }
 
-void PeersController::setRelayStatus(RelayState state, const QString& text) {
-    m_relayState = state;
-    m_relayStatus = text;
+void PeersController::checkRelay(const QString& name) {
+    for (const PeerRelay& relay : peerRelays()) {
+        if (relay.name.compare(name.trimmed(), Qt::CaseInsensitive) == 0) {
+            askRelay(relay.url, relay.token);
+            announceRelayStatus();
+            return;
+        }
+    }
+}
+
+void PeersController::askRelay(const QString& url, const QString& token) {
+    const QString key = relayKey(url, token);
+    RelayAnswer& answer = m_relayAnswers[key];
+    if (answer.check) {
+        // One answer for the two.
+        answer.check->disconnect(this);
+        answer.check->deleteLater();
+    }
+    // It writes what it finds to the log itself, naming the relay by its host.
+    RelayCheck* check = new RelayCheck(QUrl(url.trimmed()), token, this);
+    answer.check = check;
+    answer.state = RelayState::Asking;
+    answer.text = tr("Asking the relay…");
+    connect(check, &RelayCheck::finished, this, [this, key, check](bool ok, const QString& message) {
+        check->deleteLater();
+        const auto found = m_relayAnswers.find(key);
+        if (found == m_relayAnswers.end() || found->check != check) {
+            return;  // The relay is no longer in the settings
+        }
+        found->check = nullptr;
+        found->state = ok ? RelayState::Connected : RelayState::Failed;
+        found->text = message;
+        announceRelayStatus();
+    });
+    check->start();
+}
+
+void PeersController::forgetRelays() {
+    QSet<QString> kept;
+    for (const PeerRelay& relay : peerRelays()) {
+        kept.insert(relayKey(relay.url, relay.token));
+    }
+    m_noRelay = {};
+    for (auto answer = m_relayAnswers.begin(); answer != m_relayAnswers.end();) {
+        if (kept.contains(answer.key())) {
+            ++answer;
+            continue;
+        }
+        if (answer->check) {
+            answer->check->disconnect(this);
+            answer->check->deleteLater();
+        }
+        answer = m_relayAnswers.erase(answer);
+    }
+}
+
+void PeersController::announceRelayStatus() {
     core::Settings::instance().statusChanged(testRelayKey);
+    Q_EMIT relayStatusChanged();
+}
+
+PeersController::RelayState PeersController::relayState(const QString& name) const {
+    for (const PeerRelay& relay : peerRelays()) {
+        if (name.trimmed().isEmpty() || relay.name.compare(name.trimmed(), Qt::CaseInsensitive) == 0) {
+            return m_relayAnswers.value(relayKey(relay.url, relay.token)).state;
+        }
+    }
+    return name.trimmed().isEmpty() ? m_noRelay.state : RelayState::Unknown;
+}
+
+QString PeersController::relayStatus(const QString& name) const {
+    for (const PeerRelay& relay : peerRelays()) {
+        if (name.trimmed().isEmpty() || relay.name.compare(name.trimmed(), Qt::CaseInsensitive) == 0) {
+            return m_relayAnswers.value(relayKey(relay.url, relay.token)).text;
+        }
+    }
+    return name.trimmed().isEmpty() ? m_noRelay.text : QString();
 }
 
 Room* PeersController::join(const FoundRoom& room, const QString& password) {

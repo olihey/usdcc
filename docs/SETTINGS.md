@@ -38,8 +38,9 @@ and lives in its shared library, so the exe and the Python modules see one insta
 | `choices` | A Choice setting's values |
 | `fixedFolders` | A FolderList's folders that are always used: listed greyed before the value's (or after, with `after`), with a label, not part of the value and not removable (Settings > Plugins > Plugin folders) |
 | `appliesAtNextStart` | A change is saved at once but used from the next start. The dialog says so while the value differs from the one the session started with |
+| `hidden` | A setting something else edits: stored, locked by a studio config and read by scripts as any other, but with no row in the dialog (nor a group or a page for hidden settings only), and *Reset Page to Defaults* leaves it. The relays of Settings > Peers, which **Edit Relays...** edits ([PEERS.md](PEERS.md) §14.6) |
 | `action` | An Action's `std::function<void()>`, run on the UI thread |
-| `status` | An Action's line under its button, for what the action found: a text and its kind (`Note`, `Good`, `Problem`), which colors it; no line for an empty text. Asked when the row is made and whenever `Settings::statusChanged` fires for the key, which whoever defined the action does (Settings > Peers > Test Relay) |
+| `status` | An Action's line under its button, for what the action found: a text and its kind (`Note`, `Good`, `Problem`), which colors it; no line for an empty text. Its `lines`, if it has any, are shown in place of the text, one under the other and each colored by its own kind (a relay each). Asked when the row is made and whenever `Settings::statusChanged` fires for the key, which whoever defined the action does (Settings > Peers > Test Relays) |
 | `refuses` | Why a value that fits the type is refused all the same, `""` if it isn't: a rule the type can't say. `setValue()` then changes nothing, a stored value falls back to the default, and the dialog shows the reason (a left drag without Alt as a navigation binding) |
 
 **Values.**
@@ -276,7 +277,8 @@ settings.define("MyPlugin/autoSave", "bool", True, label="Save automatically",
 
 - `set()` raises `ValueError` for a value that doesn't fit, `KeyError` for an unknown
   key, and `PermissionError` for a setting a studio config locks
-  ([STUDIO_CONFIG.md](STUDIO_CONFIG.md) §5). `info()` has `locked`, `locked_by` and `default_by`.
+  ([STUDIO_CONFIG.md](STUDIO_CONFIG.md) §5). `info()` has `locked`, `locked_by` and `default_by`, and `hidden` for a setting
+  without a row in the dialog.
 - `define()` takes the type as a string: `bool`, `int`, `float`, `string`, `choice`,
   `color`, `shortcut`, `folder` or `folders` (not `action`, which only C++ defines). It also takes `minimum`/`maximum` (give both), `choices`
   and `applies_at_next_start`.
@@ -289,6 +291,6 @@ settings.define("MyPlugin/autoSave", "bool", True, label="Save automatically",
 
 | Suite | File | Covers |
 |---|---|---|
-| `usdcc_tests` | `settings_test.cpp` | values, type and range checks, definitions, backends |
-| `usdcc_ui_tests` | `settings_ui_test.cpp` | the INI round trip, the accent reaching stylesheets and palette, the dialog's pages and editors, the tool shortcuts with real key presses (and a text field keeping its letter) |
+| `usdcc_tests` | `settings_test.cpp` | values, type and range checks, definitions, backends, a hidden setting |
+| `usdcc_ui_tests` | `settings_ui_test.cpp` | the INI round trip (a JSON list too), the accent reaching stylesheets and palette, the dialog's pages and editors, no row for a hidden setting, the tool shortcuts with real key presses (and a text field keeping its letter) |
 | `usdcc_python_tests` | `python_app_test.cpp`, `python_settings` | the Python module |

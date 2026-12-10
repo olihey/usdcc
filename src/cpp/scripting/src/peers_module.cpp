@@ -18,6 +18,7 @@
 #include "usdcc/peers/transfer.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/ui/settings.h"
+#include "usdcc/ui/peer_relays.h"
 #include "usdcc/ui/peers_controller.h"
 
 #include <QJsonArray>
@@ -234,12 +235,13 @@ void bindPeers(py::module_& m) {
     m.def(
         "peers_host",
         [](const std::string& name, const std::string& admission, const std::string& password, bool throughRelay,
-           const std::string& type, bool onNetwork) {
+           const std::string& type, bool onNetwork, const std::string& relay) {
             usdcc::ui::PeersController::HostRequest request{QString::fromStdString(name),
                                                             admissionFromName(QString::fromStdString(admission)),
                                                             QString::fromStdString(password)};
             request.type = roomTypeFromName(QString::fromStdString(type));
             request.throughRelay = throughRelay;
+            request.relay = QString::fromStdString(relay);
             request.onNetwork = onNetwork;
             QString error;
             Room* room = controller().host(request, &error);
@@ -249,7 +251,25 @@ void bindPeers(py::module_& m) {
             return handleOf(room);
         },
         py::arg("name"), py::arg("admission"), py::arg("password"), py::arg("through_relay"), py::arg("type"),
-        py::arg("on_network"));
+        py::arg("on_network"), py::arg("relay") = std::string());
+    // The relays of Settings > Peers a room can be hosted through, without their tokens.
+    m.def("peers_relays", []() {
+        using State = usdcc::ui::PeersController::RelayState;
+        py::list result;
+        for (const usdcc::ui::PeerRelay& relay : usdcc::ui::peerRelays()) {
+            const State state = controller().relayState(relay.name);
+            py::dict entry;
+            entry["name"] = relay.name.toStdString();
+            entry["url"] = relay.url.toStdString();
+            entry["state"] = state == State::Connected ? "connected"
+                             : state == State::Failed  ? "failed"
+                             : state == State::Asking  ? "asking"
+                                                       : "unknown";
+            entry["message"] = controller().relayStatus(relay.name).toStdString();
+            result.append(entry);
+        }
+        return result;
+    });
     m.def(
         "peers_join",
         [](const std::string& link, const std::string& password, const std::string& type) {

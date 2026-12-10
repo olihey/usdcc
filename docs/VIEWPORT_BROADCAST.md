@@ -610,9 +610,11 @@ says so and is `currentImage()`. **Not tried in the app** with a real renderer.
 
 Built 2026-11-30, on the Peers relay of [PEERS.md](PEERS.md) §14.6.
 
-- **Settings > Peers > Viewport Broadcast > Through the relay** (`throughRelay`, off by default):
-  the broadcast is hosted through the relay in Settings > Peers > Relay, with its token. It wins
-  over the Public address. Without a `ws://` or `wss://` relay, Start says so and doesn't start.
+- **Settings > Peers > Viewport Broadcast > Through a relay** (`throughRelay`, off by default):
+  the broadcast is hosted through a relay of Settings > Peers > Relays, with its token. **Relay**
+  under it (`relay`, since 2026-12-10) names which one; empty, the first. It wins over the
+  Public address. Without a `ws://` or `wss://` relay, or with a name no relay has, Start says
+  so and doesn't start.
 - **The link** is the relay's page, `https://<relay>/r/<id>/#s=<guests' secret>&k=<host's
   fingerprint>` (`http` for a `ws://` relay), and only once the relay has the room: the
   Broadcast panel shows "Waiting for the relay…" and Copy is off until then; then the link is

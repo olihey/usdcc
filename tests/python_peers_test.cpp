@@ -13,12 +13,15 @@
 #include "usdcc/peers/transfer.h"
 #include "usdcc/scripting/app_module.h"
 #include "usdcc/scripting/python_runtime.h"
+#include "usdcc/ui/peer_relays.h"
 #include "usdcc/ui/peers_controller.h"
 
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -170,4 +173,80 @@ USDCC_TEST(python_peers_rooms_from_a_script) {
     CHECK(!python("room.channel('notes.ping').send('x')\n"), "a closed room's send didn't raise");
     usdcc::scripting::setPeersController(nullptr);
     CHECK(!python("peers.rooms()\n"), "usdcc.peers without the app didn't raise");
+}
+
+namespace {
+
+// Where a relay would be, as far as what a host first asks of it (its request, as text).
+struct RelayDoor {
+    QTcpServer server;
+    QByteArray asked;
+
+    RelayDoor() {
+        server.listen(QHostAddress::LocalHost, 0);
+        QObject::connect(&server, &QTcpServer::newConnection, &server, [this] {
+            QTcpSocket* socket = server.nextPendingConnection();
+            QObject::connect(socket, &QTcpSocket::readyRead, socket, [this, socket] { asked += socket->readAll(); });
+        });
+    }
+    usdcc::ui::PeerRelay named(const QString& name, const QString& token) const {
+        usdcc::ui::PeerRelay relay;
+        relay.name = name;
+        relay.url = QStringLiteral("ws://127.0.0.1:%1").arg(server.serverPort());
+        relay.token = token;
+        return relay;
+    }
+    bool askedWith(const QByteArray& token) const {
+        return asked.startsWith("GET /host ") && asked.contains("Bearer " + token + "\r\n");
+    }
+};
+
+}  // namespace
+
+// usdcc.peers with several relays (docs/PEERS.md §8.2): relays() lists them without their
+// tokens, and host(through_relay=) takes the first or one by its name.
+USDCC_TEST(python_peers_host_through_a_named_relay) {
+    auto& app = pythonTestApp();
+    TestSettings settings;
+    PeersController::defineSettings();
+    QTemporaryDir folder;
+    auto anna = controllerFor(QStringLiteral("Anna"), folder.path());
+    const usdcc::scripting::AppContextScope scope({&app.stages, &app.undo, &app.tools});
+    usdcc::scripting::setPeersController(anna.get());
+    RelayDoor a;
+    RelayDoor b;
+    CHECK(usdcc::ui::setPeerRelays({a.named("Studio A", "token-a"), b.named("Studio B", "token-b")}).isEmpty(),
+          "two relays in the settings");
+
+    CHECK(python("import usdcc.peers as peers\n"
+                 "relays = peers.relays()\n"
+                 "assert [r['name'] for r in relays] == ['Studio A', 'Studio B'], relays\n"
+                 "assert all(r['url'].startswith('ws://127.0.0.1:') for r in relays), relays\n"
+                 "assert all(sorted(r) == ['message', 'name', 'state', 'url'] for r in relays), relays\n"
+                 "assert 'token-' not in repr(relays), relays\n"
+                 "assert [r['state'] for r in relays] == ['unknown', 'unknown'], relays\n"),
+          "relays() from a script");
+
+    CHECK(python("far = peers.host('Far', through_relay='studio b', on_network=False)\n"
+                 "assert far.is_host and far.link == '', far.link\n"),
+          "a script couldn't host through a relay by its name");
+    CHECK(QTest::qWaitFor([&] { return b.askedWith("token-b"); }, 5000) && a.asked.isEmpty(),
+          "the room didn't go to the relay named: \"%s\", \"%s\"", a.asked.constData(), b.asked.constData());
+
+    CHECK(python("try:\n"
+                 "    peers.host('Lost', through_relay='Nobody', on_network=False)\n"
+                 "    raise AssertionError('hosted through a relay nobody has')\n"
+                 "except RuntimeError as error:\n"
+                 "    assert 'Nobody' in str(error), error\n"),
+          "a relay nobody has didn't raise");
+
+    CHECK(python("near = peers.host('Near', through_relay=True, on_network=False)\n"), "through_relay=True");
+    CHECK(QTest::qWaitFor([&] { return a.askedWith("token-a"); }, 5000), "True isn't the first relay: \"%s\"",
+          a.asked.constData());
+    CHECK(python("plain = peers.host('Here', on_network=False)\n"
+                 "assert plain.link.startswith('usdcc://join/'), plain.link\n"
+                 "for room in (far, near, plain):\n"
+                 "    room.close()\n"),
+          "a room without a relay");
+    usdcc::scripting::setPeersController(nullptr);
 }

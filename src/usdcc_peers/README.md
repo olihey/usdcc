@@ -119,8 +119,9 @@ on it; members need only the room's link. It logs connections and byte counts, n
 forwards, and limits members per room (`--max-members`), one message (`--max-frame-mb`) and a
 room's traffic (`--max-mb-per-second`).
 
-- **In usdcc:** Settings > Peers > Relay (`wss://relay.example`) and Relay token, then Host Room
-  > **Through the relay**. The invite link then names the relay:
+- **In usdcc:** Settings > Peers > Edit Relays..., where the relay gets a name, its URL
+  (`wss://relay.example`) and its token, then Host Room > **Through the relay**. usdcc keeps
+  several, and Host Room then asks which. The invite link then names the relay:
   `usdcc://join?relay=wss://relay.example/r/<room>#k=…&s=…`.
 - **A hub behind a router:** `python -m usdcc_peers.hub … --relay wss://relay.example
   --relay-token-file relay.token`; `links.json` then has a `relayLink` for each room, which stays

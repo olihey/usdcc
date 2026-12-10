@@ -12,6 +12,7 @@
 #include "usdcc/peers/peers.h"
 #include "usdcc/peers/room.h"
 #include "usdcc/ui/main_window.h"
+#include "usdcc/ui/peer_relays.h"
 #include "usdcc/ui/peers_controller.h"
 #include "usdcc/ui/settings.h"
 #include "usdcc/ui/toast.h"
@@ -184,13 +185,21 @@ void defineSettings() {
     settings.define({.key = setting(QStringLiteral("throughRelay")).toStdString(),
                      .category = "Peers",
                      .group = "Viewport Broadcast",
-                     .label = "Through the relay",
-                     .description = "For watchers anywhere: the broadcast goes through the relay in Settings > Peers > "
-                                    "Relay, which serves the page. The pictures and the chat are encrypted between "
+                     .label = "Through a relay",
+                     .description = "For watchers anywhere: the broadcast goes through a relay of Settings > Peers > "
+                                    "Relays, which serves the page. The pictures and the chat are encrypted between "
                                     "this app and each page, so the relay sees only their sizes. Wins over the public "
                                     "address.",
                      .type = usdcc::core::SettingType::Bool,
                      .defaultValue = false});
+    settings.define({.key = setting(QStringLiteral("relay")).toStdString(),
+                     .category = "Peers",
+                     .group = "Viewport Broadcast",
+                     .label = "Relay",
+                     .description = "Which relay Through a relay uses, by its name in Settings > Peers > Relays. "
+                                    "Empty: the first one.",
+                     .type = usdcc::core::SettingType::String,
+                     .defaultValue = std::string()});
 }
 
 void toast(const QString& title, const QString& body, const QList<usdcc::ui::ToastAction>& actions = {},
@@ -268,19 +277,21 @@ void startBroadcast(usdcc::broadcast::FrameSource* source, ViewportViewPanel* pa
         (publicAddress.scheme() == QLatin1String("https") || publicAddress.scheme() == QLatin1String("http"))) {
         options.publicAddress = publicAddress;
     }
-    // Through the Peers relay (phase 4b).
+    // Through a Peers relay (phase 4b): the one named in this plugin's settings, else the first.
     if (settings.value(setting(QStringLiteral("throughRelay")), false).toBool()) {
-        const QUrl relay(usdcc::ui::PeersController::relayUrl());
-        if (!relay.isValid() || (relay.scheme() != QLatin1String("wss") && relay.scheme() != QLatin1String("ws"))) {
+        QString why;
+        const std::optional<usdcc::ui::PeerRelay> relay = usdcc::ui::peerRelayFor(
+            QString::fromStdString(
+                usdcc::core::Settings::instance().get<std::string>(setting(QStringLiteral("relay")).toStdString())),
+            &why);
+        if (!relay) {
             delete source;
-            toast(QObject::tr("Can't broadcast"),
-                  QObject::tr("Through the relay is on, and Settings > Peers > Relay isn't a ws:// or wss:// URL."), {},
+            toast(QObject::tr("Can't broadcast"), QObject::tr("Through a relay is on. %1.").arg(why), {},
                   usdcc::core::ToastKind::Error);
             return;
         }
-        options.relay = relay;
-        options.relayToken = QString::fromStdString(
-            usdcc::core::Settings::instance().get<std::string>(usdcc::ui::PeersController::relayTokenKey));
+        options.relay = QUrl(relay->url.trimmed());
+        options.relayToken = relay->token;
     }
 
     options.name = QObject::tr("Broadcast: %1").arg(source->title());
