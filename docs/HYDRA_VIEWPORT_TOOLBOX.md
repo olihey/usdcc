@@ -835,9 +835,13 @@ In usdcc's build since 2026-12-03 (phase 1, step 1). The viewport could use it f
   `usdcc_patch_hvt_source()` in `cmake/hvt` has an HVT target compile one of its files from
   a copy in the build folder, with one piece of text replaced. A replacement that no longer
   finds its text exactly once stops the configure, so a newer HVT shows whether the fix is
-  in it. One so far: `OutlineMaskTask` marks its output texture writable (§6 "Phase 3", "The
-  outline a frame late on macOS"; upstream as
-  [hydra-viewport-toolbox#251](https://github.com/Autodesk/hydra-viewport-toolbox/issues/251)).
+  in it. Two so far:
+  - `OutlineMaskTask` marks its output texture writable (§6 "Phase 3", "The outline a frame
+    late on macOS"; upstream as
+    [hydra-viewport-toolbox#251](https://github.com/Autodesk/hydra-viewport-toolbox/issues/251));
+  - `RenderIndexProxy`'s destructor looks whether the delegate has a resource registry before
+    it collects its garbage (§6 "A renderer without a resource registry"; not reported
+    upstream yet).
 - **Linked privately into `usdcc_usd_ui`**, where the viewport is: plugins built against
   the SDK see none of it.
 - **Shaders:** HVT reads them from a resource folder, by default beside the running
@@ -999,6 +1003,50 @@ leaves the other drawing.
   AO, FXAA): they should share, as they aren't scene options; seen only for Color By and
   renderers.
 - The 160 clicks with two viewports open (the frame check runs one viewport).
+
+### A renderer without a resource registry
+
+Found and fixed on 2026-12-10, on Windows. In the 26.12.3 release.
+
+- **The crash.** A viewport on Cycles crashed the app when it switched to another renderer.
+  Its render index is freed there, as it is when the viewport's panel is deleted and when the
+  app quits; before the fix only the switch was run. An access violation reading address 0:
+
+  ```
+  usd_hd!HdResourceRegistry::GarbageCollect
+  HVT_NS::RenderIndexProxy::~RenderIndexProxy     source/engine/renderIndexProxy.cpp:131
+  SharedScene::~SharedScene                       viewport_hydra.cpp
+  HvtHydra::makeRenderer
+  ```
+
+- **The cause is in HVT.** `RenderIndexProxy`'s destructor frees Storm's buffers and, for any
+  other delegate, calls `_renderDelegate->GetResourceRegistry()->GarbageCollect()` without
+  looking whether there is a registry. `HdRenderDelegate::GetResourceRegistry()` returns a
+  shared pointer, and Cycles' delegate returns an empty one
+  (`HdCyclesDelegate::GetResourceRegistry()`, `src/hydra/render_delegate.cpp`, read at the
+  pack's commit `3eb35f8`). OpenUSD's own `hd`, `hdx` and `usdImagingGL` only pass that pointer
+  on, which is why the engine never crashed with Cycles. Embree returns a registry.
+- **Nothing in our code can avoid the call:** `SharedScene` holds the
+  `hvt::RenderIndexProxyPtr`, and the call is in its destructor. So the fix is the second of
+  `cmake/hvt`'s ("How it is built"): `renderIndexProxy.cpp` is compiled from a copy where the
+  call is made only when the pointer isn't empty. HVT's `main` still had the line on
+  2026-12-10, and no issue or pull request there mentions it.
+- **A stage change doesn't free the render index** (step 7: the scene goes, the delegate
+  stays), so a new stage in a viewport on Cycles never reached this.
+- **Checked on Windows (RTX 4090)**, with the release's Cycles pack (5.3) copied into a test
+  profile and a check script in the app, on `tools/hvt_frames`' two stages:
+  - **Before the fix:** Storm, Cycles, then Storm again: the app ends with exit code
+    -1073741819 at the second switch, and the dump has the stack above.
+  - **After it:** Storm, Cycles, Storm, Cycles, Embree, Cycles: a converged frame after each
+    switch. Then, with every viewport on Cycles: a second stage opened and drawn, a second
+    viewport of the first stage opened, switched to Cycles and deleted
+    (`deleteDockWidget()`), both stages closed, a stage opened again in the viewport that was
+    left on Cycles, and a switch back to Storm. Exit code 0.
+  - The app quit by closing its main window with the viewport on Cycles: exit code 0.
+  - `usdcc_ui_tests` passes. It runs offscreen, without GL and without Cycles, so it doesn't
+    reach this; the check above does.
+- **Not checked:** Linux and macOS (the change is one line of plain C++), and Arnold, whose
+  pack needs an Arnold install this machine's test profile doesn't name.
 
 ### Phase 0 results (macOS)
 
@@ -1213,7 +1261,9 @@ And without a menu entry: several viewports of one stage sharing one population 
 12. **HVT's defaults assume Autodesk's setup.** Phase 0 found two: a Storm pass that never
     reports itself converged, and an outline installed after the present task (§6
     "Phase 0 results"). Both have a way around them in our code. Expect more of the kind:
-    the paths we use are the ones Autodesk's tests use least.
+    the paths we use are the ones Autodesk's tests use least. One more on 2026-12-10: a
+    render delegate is assumed to have a resource registry, and Cycles has none (§6 "A
+    renderer without a resource registry").
 13. **HVT has a vcpkg submodule of its own** (`externals/vcpkg`). `tools/build.py` and every
     CI checkout initialised submodules recursively, so with HVT as a submodule they also
     cloned a second vcpkg, which we don't use. **Settled on 2026-12-03:** no recursion
