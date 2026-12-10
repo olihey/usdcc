@@ -15,6 +15,7 @@ add_library(usdcc_peers SHARED
     include/usdcc/peers/frame.h
     include/usdcc/peers/identity.h
     include/usdcc/peers/peers.h
+    include/usdcc/peers/relay_check.h
     include/usdcc/peers/room.h
     include/usdcc/peers/state.h
     include/usdcc/peers/transfer.h
@@ -32,6 +33,7 @@ add_library(usdcc_peers SHARED
     src/peers.cpp
     src/relay_bridge.cpp
     src/relay_bridge.h
+    src/relay_check.cpp
     src/page_server.h
     src/room.cpp
     src/room_private.h

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 
+#include "usdcc/core/settings.h"
 #include "usdcc/peers/channel.h"
 #include "usdcc/peers/peers.h"
 #include "usdcc/peers/room.h"
@@ -32,6 +33,7 @@
 #include <QMenu>
 #include <QPlainTextEdit>
 #include <QTabBar>
+#include <QTcpServer>
 #include <QPointer>
 #include <QToolButton>
 #include <QTemporaryDir>
@@ -1010,4 +1012,79 @@ USDCC_TEST(peers_send_to) {
               "unannounced files: \"%s\"", qPrintable(reason));
         delete sneaky;
     }
+}
+
+// Settings > Peers > Test Relay (PEERS.md §14.6): asks the relay of the two fields above it,
+// and its status says what came of it. The relay itself is peers_relay_check's
+// (peers_python_test.cpp); here, what needs none.
+USDCC_TEST(peers_test_relay_setting) {
+    TestSettings settings;
+    PeersController::defineSettings();
+    auto& registry = usdcc::core::Settings::instance();
+    using Kind = usdcc::core::SettingDefinition::Status::Kind;
+    // Under the relay's token, before there is a controller: a button that does nothing yet.
+    std::vector<std::string> keys;
+    for (const auto* definition : registry.definitions("Peers")) keys.push_back(definition->key);
+    const auto token = std::find(keys.begin(), keys.end(), PeersController::relayTokenKey);
+    CHECK(token != keys.end() && token + 1 != keys.end() && *(token + 1) == PeersController::testRelayKey,
+          "Test Relay isn't under the relay's token");
+    CHECK(!registry.definition(PeersController::testRelayKey)->action, "Test Relay does something without a controller");
+
+    QTemporaryDir folder;
+    int announced = 0;
+    const auto connection = registry.statusChanged.connect([&](const std::string& key) {
+        if (key == PeersController::testRelayKey) ++announced;
+    });
+    {
+        auto anna = makeController("Anna", folder.path());
+        const auto* test = registry.definition(PeersController::testRelayKey);
+        CHECK(test && test->action && test->status && test->status().text.empty(), "Test Relay with a controller");
+        if (!test || !test->action || !test->status) return;
+        const auto status = [&] { return registry.definition(PeersController::testRelayKey)->status(); };
+
+        // No relay in the settings.
+        registry.definition(PeersController::testRelayKey)->action();
+        CHECK(status().kind == Kind::Problem && status().text.find("No relay") == 0 && announced == 1 &&
+                  anna->relayState() == PeersController::RelayState::Failed,
+              "testing no relay: \"%s\"", status().text.c_str());
+
+        // Something that isn't a relay's URL: said once the check has run.
+        registry.setValue(PeersController::relayUrlKey, std::string("http://relay.example"));
+        CHECK(status().text.empty() && anna->relayState() == PeersController::RelayState::Unknown,
+              "a new URL keeps the old answer: \"%s\"", status().text.c_str());
+        registry.definition(PeersController::testRelayKey)->action();
+        CHECK(status().kind == Kind::Note && anna->relayState() == PeersController::RelayState::Asking,
+              "not asking: \"%s\"", status().text.c_str());
+        CHECK(QTest::qWaitFor([&] { return anna->relayState() == PeersController::RelayState::Failed; }, 5000) &&
+                  status().kind == Kind::Problem && status().text.find("ws://") != std::string::npos,
+              "a URL that isn't a relay's: \"%s\"", status().text.c_str());
+
+        // Nothing listens there.
+        QTcpServer gone;
+        CHECK(gone.listen(QHostAddress::LocalHost), "no port for the test");
+        const int port = gone.serverPort();
+        gone.close();
+        registry.setValue(PeersController::relayUrlKey, "ws://127.0.0.1:" + std::to_string(port));
+        registry.definition(PeersController::testRelayKey)->action();
+        CHECK(QTest::qWaitFor([&] { return anna->relayState() == PeersController::RelayState::Failed; }, 10000) &&
+                  status().text.find("Couldn't reach the relay") == 0,
+              "a relay that isn't there: \"%s\"", status().text.c_str());
+
+        // A second test while one runs replaces it: one answer.
+        const int before = announced;
+        registry.definition(PeersController::testRelayKey)->action();
+        registry.definition(PeersController::testRelayKey)->action();
+        CHECK(QTest::qWaitFor([&] { return anna->relayState() == PeersController::RelayState::Failed; }, 10000),
+              "two tests at once never answered");
+        QTest::qWait(100);
+        CHECK(announced == before + 3, "two tests at once announced %d times", announced - before);
+
+        // The relay taken out of the settings: nothing to say.
+        registry.setValue(PeersController::relayUrlKey, std::string());
+        CHECK(status().text.empty(), "no relay, but \"%s\"", status().text.c_str());
+    }
+    // The settings outlive the controller: the button does nothing then, and says nothing.
+    const auto* after = registry.definition(PeersController::testRelayKey);
+    CHECK(after && after->status && after->status().text.empty(), "a status without its controller");
+    if (after && after->action) after->action();
 }

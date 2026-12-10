@@ -38,6 +38,7 @@
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QStackedWidget>
+#include <QStyle>
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -1091,6 +1092,16 @@ QWidget* SettingsDialog::buildPage(const std::string& category, QStringList& gro
                 conflict->setProperty("settingKey", qs(key));
                 grid->addWidget(conflict, row++, 1);
             }
+            // What an action found, under its button: there while it has something to say.
+            QLabel* status = nullptr;
+            if (definition->type == SettingType::Action && definition->status) {
+                status = new QLabel(content);
+                status->setObjectName(QStringLiteral("settingStatus"));
+                status->setProperty("settingKey", qs(key));
+                status->setWordWrap(true);
+                status->setTextInteractionFlags(Qt::TextSelectableByMouse);
+                grid->addWidget(status, row++, 1, 1, 2);
+            }
             QLabel* description = nullptr;
             if (!definition->description.empty()) {
                 description = new QLabel(qs(definition->description), content);
@@ -1110,8 +1121,25 @@ QWidget* SettingsDialog::buildPage(const std::string& category, QStringList& gro
             // value too, and are only shown while both say so.
             auto shown = std::make_shared<bool>(true);
             const auto refresh = [this, key, show = editor.refresh, widget = editor.widget, reset, conflict, nextStart, locked,
-                                  shown]() {
+                                  status, shown]() {
                 show();
+                if (status) {
+                    // The definition as it is now: its owner may have defined it again.
+                    const SettingDefinition* current = m_settings.definition(key);
+                    const SettingDefinition::Status now =
+                        current && current->status ? current->status() : SettingDefinition::Status{};
+                    status->setText(qs(now.text));
+                    const QString kind = now.kind == SettingDefinition::Status::Kind::Good      ? QStringLiteral("good")
+                                         : now.kind == SettingDefinition::Status::Kind::Problem ? QStringLiteral("problem")
+                                                                                                : QStringLiteral("note");
+                    if (status->property("kind").toString() != kind) {
+                        // The theme colors it by this.
+                        status->setProperty("kind", kind);
+                        status->style()->unpolish(status);
+                        status->style()->polish(status);
+                    }
+                    status->setVisible(*shown && !now.text.empty());
+                }
                 const bool isLocked = m_settings.isLocked(key);
                 widget->setEnabled(!isLocked);
                 if (locked) locked->setVisible(*shown && isLocked);
@@ -1155,6 +1183,7 @@ QWidget* SettingsDialog::buildPage(const std::string& category, QStringList& gro
             filterRow.widgets = {label, editor.widget};
             if (description) filterRow.widgets.push_back(description);
             m_rows.push_back(std::move(filterRow));
+            if (status) onSettingStatusChanged(label, key, refresh, m_settings);
             // Shortcut conflicts depend on the other shortcuts too.
             if (conflict) {
                 onSettingsChanged(label, [refresh](const std::string&) { refresh(); }, m_settings);

@@ -131,6 +131,14 @@ QObject* onSettingsChanged(QObject* owner, std::function<void(const std::string&
     return new SettingConnection(owner, settings.changed.connect(std::move(changed)));
 }
 
+QObject* onSettingStatusChanged(QObject* owner, std::string key, std::function<void()> changed,
+                                core::Settings& settings) {
+    return new SettingConnection(
+        owner, settings.statusChanged.connect([key = std::move(key), changed = std::move(changed)](const std::string& which) {
+            if (which == key) changed();
+        }));
+}
+
 void bindShortcut(QAction* action, std::string key, core::Settings& settings) {
     action->setShortcut(settingShortcut(key, settings));
     onSettingChanged(

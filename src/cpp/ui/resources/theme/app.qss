@@ -1300,6 +1300,19 @@ QLabel#settingConflict {
     color: @error;
 }
 
+/* What an action found (SettingDefinition::status): Settings > Peers > Test Relay. */
+QLabel#settingStatus {
+    color: rgba(@ink-rgb, 75%);
+}
+
+QLabel#settingStatus[kind="good"] {
+    color: @success;
+}
+
+QLabel#settingStatus[kind="problem"] {
+    color: @error;
+}
+
 QToolButton#settingReset {
     background: transparent;
     border: none;
