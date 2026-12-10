@@ -494,6 +494,14 @@ Done on Windows and on Linux (WSL) on 2026-12-04, in the last commit with both p
   (`/World/InstA/Geo`), the prototype for a point instancer (`/World/Scatter/Protos/Ball`).
   What usdcc's selection then makes of it is VIEWPORT_SELECTION.md's. The highlight of a
   selected instance, native or point, was already the same.
+- **Picking with a renderer other than Storm.** Storm draws the pick region again
+  (`HdxPickTask`), with the matrices the pick gives. Any other renderer is picked in the id
+  and depth AOVs of its last frame (`HdxPickFromRenderBufferTask`), which finds the pick
+  region in them through the camera and the framing in the pass's render params. The frame
+  pass puts those in when it draws, so `preparePass()` keeps them when it fills the render
+  params from the engine's, which have neither: without the camera the task hits nothing,
+  and a click selected nothing with any of them (fixed 2026-12-10; a 7 by 7 grid of clicks
+  then picked the same with Embree as with Storm).
 - **Renderers (step 6).**
   - Switching, settings, commands, pause, stats and convergence go to the render delegate,
     as since step 2. The check reads Embree's settings through the viewport's Python API

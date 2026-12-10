@@ -926,8 +926,16 @@ private:
         pass.viewInfo.material = m_material;
         pass.viewInfo.ambient = m_ambient;
 
-        // What and how it draws, as the engine would make it of the same params.
+        // What and how it draws, as the engine would make it of the same params. Those have no
+        // camera and no framing: the frame pass puts its own in when it draws, and they stay
+        // for a pick, which doesn't draw. A renderer other than Storm is picked in the ids of
+        // its last frame (HdxPickFromRenderBufferTask), found through that camera: without it
+        // nothing is hit.
+        const PXR_NS::SdfPath drawnCamera = pass.renderParams.camera;
+        const PXR_NS::CameraUtilFraming drawnFraming = pass.renderParams.framing;
         pass.renderParams = EngineParams::_MakeHydraUsdImagingGLRenderParams(params);
+        pass.renderParams.camera = drawnCamera;
+        pass.renderParams.framing = drawnFraming;
         PXR_NS::HdRprimCollection collection = pass.collection;
         EngineParams::_UpdateHydraCollection(&collection, {root.GetPath()}, params);
         pass.collection = collection;
