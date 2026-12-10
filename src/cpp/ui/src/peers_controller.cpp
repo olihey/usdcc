@@ -510,22 +510,22 @@ PeersController::PeersController(std::unique_ptr<Peers> peers, MainWindow* windo
             }
         };
         test.status = [self] {
-            using Status = core::SettingDefinition::Status;
+            using RowStatus = core::SettingDefinition::Status;
             if (!self) {
-                return Status{};
+                return RowStatus{};
             }
             const auto kindOf = [](RelayState state) {
-                return state == RelayState::Connected ? Status::Kind::Good
-                       : state == RelayState::Failed  ? Status::Kind::Problem
-                                                      : Status::Kind::Note;
+                return state == RelayState::Connected ? RowStatus::Kind::Good
+                       : state == RelayState::Failed  ? RowStatus::Kind::Problem
+                                                      : RowStatus::Kind::Note;
             };
             const QList<PeerRelay> relays = peerRelays();
             if (relays.size() < 2) {
                 // One relay needs no name before what it said.
-                return Status{self->relayStatus().toStdString(), kindOf(self->relayState())};
+                return RowStatus{self->relayStatus().toStdString(), kindOf(self->relayState())};
             }
             // A line each, in its own color; `text` has them all, for what shows no colors.
-            Status status;
+            RowStatus status;
             QStringList lines;
             bool failed = false;
             bool connected = true;
@@ -539,8 +539,8 @@ PeersController::PeersController(std::unique_ptr<Peers> peers, MainWindow* windo
                 }
             }
             status.text = lines.join(u'\n').toStdString();
-            status.kind = failed ? Status::Kind::Problem : connected ? Status::Kind::Good
-                                                                     : Status::Kind::Note;
+            status.kind = failed ? RowStatus::Kind::Problem : connected ? RowStatus::Kind::Good
+                                                                        : RowStatus::Kind::Note;
             return status;
         };
         core::Settings::instance().define(std::move(test));
