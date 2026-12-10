@@ -56,27 +56,35 @@ public:
     // after a lost connection (PEERS.md §5.3).
     static constexpr auto startRoomsKey = "Peers/startRooms";
     static constexpr auto notificationToastsKey = "Peers/notificationToasts";
-    // A relay for rooms with people on other networks (PEERS.md §5.4): its URL, and the
-    // token it asks of a host.
+    // The relays for rooms with people on other networks (PEERS.md §5.4, peer_relays.h):
+    // the first one's URL, the token it asks of a host and its name, and the others as
+    // JSON. Hidden settings, which Edit Relays... edits; peerRelays() reads them.
     static constexpr auto relayUrlKey = "Peers/relayUrl";
     static constexpr auto relayTokenKey = "Peers/relayToken";
-    static QString relayUrl();
-    // Settings > Peers > Test Relay: the button, with what the relay answered under it.
+    static constexpr auto relayNameKey = "Peers/relayName";
+    static constexpr auto relaysKey = "Peers/relays";
+    // Settings > Peers > Edit Relays...: the button that opens their editor.
+    static constexpr auto editRelaysKey = "Peers/editRelays";
+    // Settings > Peers > Test Relays: the button, with what each relay answered under it.
     static constexpr auto testRelayKey = "Peers/testRelay";
-    // Asks that relay whether it takes this profile as a host: "Connected to the relay at
-    // …", or why not, in the log (a warning then) and under Test Relay. When usdcc starts,
-    // when the URL or the token changes, and on Test Relay, so a wrong one shows before a
-    // room is hosted through it. Nothing without a relay in the settings.
-    void checkRelay();
-    // What the relay said last, or that it is being asked; empty before, and without one.
+    // Asks every relay whether it takes this profile as a host: "Connected to the relay at
+    // …", or why not, in the log (a warning then), under Test Relays and in the relays'
+    // editor. When usdcc starts and on Test Relays; a while after the relays change, the
+    // changed ones only (`all` false: those with no answer yet). So a wrong one shows before
+    // a room is hosted through it. Nothing without a relay in the settings.
+    void checkRelays(bool all = true);
+    // The same of the relay of that name.
+    void checkRelay(const QString& name);
+    // What a relay said last, or that it is being asked; empty before. No name: the first
+    // one, or what Test Relays says when there is none.
     enum class RelayState {
         Unknown,
         Asking,
         Connected,
         Failed
     };
-    RelayState relayState() const { return m_relayState; }
-    QString relayStatus() const { return m_relayStatus; }
+    RelayState relayState(const QString& name = {}) const;
+    QString relayStatus(const QString& name = {}) const;
     // The most a room may send this instance in one transfer, in GB (Send to…, PEERS.md §11).
     static constexpr auto inboxMaxKey = "Peers/inboxMaxGB";
     static void defineSettings();
@@ -250,8 +258,10 @@ public:
         bool onNetwork = true;
         // The Peers panel hosts chat rooms; the Swarm panel render queues.
         usdcc::peers::RoomType type = usdcc::peers::RoomType::Chat;
-        // Through the relay of Settings > Peers: on the loopback, members coming through it.
+        // Through a relay of Settings > Peers: on the loopback, members coming through it.
         bool throughRelay = false;
+        // Which one, by name (peerRelays()); empty: the first.
+        QString relay;
     };
     // On every network address (Windows asks whether to let it through, the first
     // time), on the port of Settings > Peers or any free one.
@@ -269,7 +279,6 @@ public:
     // added or taken off from the Peers panel.
     QStringList startLinks() const;
     void joinStartRooms();
-    void setRelayStatus(RelayState state, const QString& text);
     // The usdcc:// link a room was joined with; empty for one joined otherwise.
     QString linkOf(usdcc::peers::Room* room) const { return m_links.value(room); }
     bool joinsAtStart(usdcc::peers::Room* room) const;
@@ -372,6 +381,8 @@ Q_SIGNALS:
     void typingChanged(usdcc::peers::Room* room, const QString& with);
     // This instance's own status (do not disturb, away).
     void statusChanged();
+    // A relay answered or is being asked, or the relays are others now (relayState()).
+    void relayStatusChanged();
     // A shared image's file arrived, is on its way, or failed.
     void imageChanged(const QString& hash);
     // Send to…: something came (waiting for an answer), or was opened or declined.
@@ -409,6 +420,11 @@ private:
     void toastChat(usdcc::peers::Room* room, const usdcc::peers::Peer& from, const QString& text, bool privately,
                    const std::optional<ChatImage>& image = std::nullopt);
     void expireTypists();
+    // Asks one relay, in place of a check of it that is under way.
+    void askRelay(const QString& url, const QString& token);
+    // Forgets what relays that are no longer in the settings said.
+    void forgetRelays();
+    void announceRelayStatus();
     void askHost(usdcc::peers::JoinRequest* request, usdcc::peers::Room* room);
     void updateStatus();
     void openImageInbox(usdcc::peers::Room* room);
@@ -426,10 +442,16 @@ private:
     QList<Typist> m_typists;
     QHash<QString, QDateTime> m_typingSent;  // room/with -> when this instance last said it was typing
     QTimer* m_typingTimer = nullptr;
-    QTimer* m_relayCheckTimer = nullptr;  // Waits for the relay's settings to stop changing
-    usdcc::peers::RelayCheck* m_relayCheck = nullptr;  // The one under way, if any
-    RelayState m_relayState = RelayState::Unknown;
-    QString m_relayStatus;
+    QTimer* m_relayCheckTimer = nullptr;  // Waits for the relays' settings to stop changing
+    // What a relay said, by its URL and token, so another name keeps it and another token
+    // doesn't.
+    struct RelayAnswer {
+        RelayState state = RelayState::Unknown;
+        QString text;
+        QPointer<usdcc::peers::RelayCheck> check;  // The one under way, if any
+    };
+    QHash<QString, RelayAnswer> m_relayAnswers;
+    RelayAnswer m_noRelay;  // What Test Relays says without one
     QTimer* m_idleTimer = nullptr;
     QDateTime m_lastInput;
     bool m_away = false;

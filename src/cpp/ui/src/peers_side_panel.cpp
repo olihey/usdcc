@@ -6,6 +6,7 @@
 #include "usdcc/ui/file_manager.h"
 #include "usdcc/ui/log_model.h"
 #include "usdcc/ui/main_window.h"
+#include "usdcc/ui/peer_relays.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
 
@@ -1039,6 +1040,9 @@ Room* joinFoundRoom(PeersController* controller, QWidget* parent, const FoundRoo
     return controller->join(room, password);
 }
 
+// The relay Host Room used last, by name: the one its choice starts on.
+const QString kLastRelayKey = QStringLiteral("Peers/lastRelay");
+
 Room* hostRoomDialog(PeersController* controller, QWidget* parent, RoomType type) {
     const auto tr = [](const char* text) { return PeersSidePanel::tr(text); };
     const bool queue = type == RoomType::RenderQueue;
@@ -1063,23 +1067,50 @@ Room* hostRoomDialog(PeersController* controller, QWidget* parent, RoomType type
                             &dialog);
     note->setWordWrap(true);
     note->setObjectName(QStringLiteral("propertyNote"));
-    // Through the relay of Settings > Peers (PEERS.md §5.4): for people on other networks.
-    auto* relay = new QCheckBox(tr("Through the relay, for people on other networks"), &dialog);
-    const QString relayUrl = PeersController::relayUrl();
-    relay->setVisible(!relayUrl.isEmpty());
-    relay->setToolTip(tr("Members connect to %1, which passes on what they say without being able to read it. "
-                         "Only those with the invite link can join.")
-                          .arg(relayUrl));
-    QObject::connect(relay, &QCheckBox::toggled, &dialog, [who](bool on) {
+    // Through a relay of Settings > Peers (PEERS.md §5.4): for people on other networks.
+    // Which one, when there are several: the one used last, until another is picked.
+    const QList<PeerRelay> relays = peerRelays();
+    auto* relay = new QCheckBox(relays.size() > 1 ? tr("Through a relay, for people on other networks")
+                                                  : tr("Through the relay, for people on other networks"),
+                                &dialog);
+    relay->setObjectName(QStringLiteral("hostRoomThroughRelay"));
+    auto* whichRelay = new QComboBox(&dialog);
+    whichRelay->setObjectName(QStringLiteral("hostRoomRelay"));
+    for (const PeerRelay& each : relays) {
+        whichRelay->addItem(each.name);
+    }
+    whichRelay->setCurrentIndex(std::max(0, whichRelay->findText(appSettings().value(kLastRelayKey).toString())));
+    whichRelay->setEnabled(false);
+    const auto describeRelay = [relay, whichRelay, relays, tr] {
+        if (whichRelay->currentIndex() < 0) {
+            return;
+        }
+        const QString tip = tr("Members connect to %1, which passes on what they say without being able to read "
+                               "it. Only those with the invite link can join.")
+                                .arg(relays[whichRelay->currentIndex()].url);
+        relay->setToolTip(tip);
+        whichRelay->setToolTip(tip);
+    };
+    describeRelay();
+    QObject::connect(whichRelay, &QComboBox::currentIndexChanged, &dialog, describeRelay);
+    QObject::connect(relay, &QCheckBox::toggled, &dialog, [who, whichRelay](bool on) {
         if (on) {
             who->setCurrentIndex(0);  // Nobody finds a relayed room: the link is the way in
         }
         who->setEnabled(!on);
+        whichRelay->setEnabled(on);
     });
+    auto* relayRow = new QWidget(&dialog);
+    auto* relayLayout = new QHBoxLayout(relayRow);
+    relayLayout->setContentsMargins(0, 0, 0, 0);
+    relayLayout->addWidget(relay);
+    relayLayout->addWidget(whichRelay, 1);
+    relayRow->setVisible(!relays.isEmpty());
+    whichRelay->setVisible(relays.size() > 1);
     form->addRow(tr("Name"), name);
     form->addRow(tr("Who can join"), who);
     form->addRow(tr("Password"), password);
-    form->addRow(relay);
+    form->addRow(relayRow);
     form->addRow(note);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     buttons->button(QDialogButtonBox::Ok)->setText(tr("Host"));
@@ -1093,10 +1124,14 @@ Room* hostRoomDialog(PeersController* controller, QWidget* parent, RoomType type
     PeersController::HostRequest request{name->text(), Admission(who->currentData().toInt()), password->text()};
     request.type = type;
     request.throughRelay = relay->isChecked();
+    request.relay = request.throughRelay ? whichRelay->currentText() : QString();
     Room* room = controller->host(request, &error);
     if (!room) {
         QMessageBox::warning(parent, dialog.windowTitle(), tr("Couldn't host the room: %1").arg(error));
         return nullptr;
+    }
+    if (request.throughRelay) {
+        appSettings().setValue(kLastRelayKey, request.relay);
     }
     if (room->isRelayed()) {
         // The link names the room's id on the relay, which comes once the relay answers.

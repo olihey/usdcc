@@ -86,7 +86,8 @@ def show(category: str = "") -> None:
 
 def info(key: str) -> dict[str, Any]:
     """A dict describing setting `key`: key, type, category, group, label,
-    description, default, value and applies_at_next_start, plus minimum/maximum
+    description, default, value, applies_at_next_start and hidden (no row in
+    the Settings dialog: something else edits it), plus minimum/maximum
     and choices where the setting has them. `locked` says whether a studio
     config sets it (docs/STUDIO_CONFIG.md), `locked_by` which one, and
     `default_by` whose default it has ("" for usdcc's own)."""

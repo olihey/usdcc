@@ -13,6 +13,8 @@
 #include "usdcc/peers/room.h"
 #include "usdcc/peers/transfer.h"
 #include "usdcc/ui/main_window.h"
+#include "usdcc/ui/peer_relays.h"
+#include "usdcc/ui/peer_relays_dialog.h"
 #include "usdcc/ui/peers_controller.h"
 #include "usdcc/ui/peers_side_panel.h"
 #include "usdcc/ui/scale_controller.h"
@@ -21,6 +23,16 @@
 #include "usdcc/ui/toast_manager.h"
 
 #include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QPushButton>
+#include <QStyledItemDelegate>
+#include <QTableWidget>
+#include <QTimer>
+#include <QWebSocket>
+#include <QWebSocketServer>
 #include <QLabel>
 #include <QDir>
 #include <QFile>
@@ -1014,21 +1026,23 @@ USDCC_TEST(peers_send_to) {
     }
 }
 
-// Settings > Peers > Test Relay (PEERS.md §14.6): asks the relay of the two fields above it,
-// and its status says what came of it. The relay itself is peers_relay_check's
-// (peers_python_test.cpp); here, what needs none.
+// Settings > Peers > Test Relays (PEERS.md §14.6), with the one relay of the two settings
+// there were for it: asks it, and its status says what came of it. The relay itself is
+// peers_relay_check's (peers_python_test.cpp); here, what needs none.
 USDCC_TEST(peers_test_relay_setting) {
     TestSettings settings;
     PeersController::defineSettings();
     auto& registry = usdcc::core::Settings::instance();
     using Kind = usdcc::core::SettingDefinition::Status::Kind;
-    // Under the relay's token, before there is a controller: a button that does nothing yet.
+    // Under Edit Relays..., before there is a controller: two buttons that do nothing yet.
     std::vector<std::string> keys;
     for (const auto* definition : registry.definitions("Peers")) keys.push_back(definition->key);
-    const auto token = std::find(keys.begin(), keys.end(), PeersController::relayTokenKey);
-    CHECK(token != keys.end() && token + 1 != keys.end() && *(token + 1) == PeersController::testRelayKey,
-          "Test Relay isn't under the relay's token");
-    CHECK(!registry.definition(PeersController::testRelayKey)->action, "Test Relay does something without a controller");
+    const auto edit = std::find(keys.begin(), keys.end(), PeersController::editRelaysKey);
+    CHECK(edit != keys.end() && edit + 1 != keys.end() && *(edit + 1) == PeersController::testRelayKey,
+          "Test Relays isn't under Edit Relays...");
+    CHECK(!registry.definition(PeersController::testRelayKey)->action &&
+              !registry.definition(PeersController::editRelaysKey)->action,
+          "the relays' buttons do something without a controller");
 
     QTemporaryDir folder;
     int announced = 0;
@@ -1087,4 +1101,453 @@ USDCC_TEST(peers_test_relay_setting) {
     const auto* after = registry.definition(PeersController::testRelayKey);
     CHECK(after && after->status && after->status().text.empty(), "a status without its controller");
     if (after && after->action) after->action();
+}
+
+namespace {
+
+using usdcc::ui::PeerRelay;
+using usdcc::ui::peerRelays;
+using usdcc::ui::setPeerRelays;
+
+PeerRelay relayOf(const QString& name, const QString& url, const QString& token = {}) {
+    PeerRelay relay;
+    relay.name = name;
+    relay.url = url;
+    relay.token = token;
+    return relay;
+}
+
+std::string relayText(const char* key) {
+    return usdcc::core::Settings::instance().get<std::string>(key);
+}
+
+// What a studio config gives is kept by the registry, which outlives a test.
+struct ManagedSettings {
+    ~ManagedSettings() { usdcc::core::Settings::instance().setManaged({}, {}); }
+};
+
+// A relay's host side (PEERS_PROTOCOL.md §11), enough for a check and for a hosted room: it
+// gives a room id, or closes when it `refuses`. What each host asked it is kept.
+struct FakeRelay {
+    QWebSocketServer server{QStringLiteral("relay"), QWebSocketServer::NonSecureMode};
+    QStringList paths;
+    QStringList tokens;  // The Authorization of each
+    bool refuses = false;
+
+    FakeRelay() {
+        server.listen(QHostAddress::LocalHost, 0);
+        QObject::connect(&server, &QWebSocketServer::newConnection, &server, [this] {
+            QWebSocket* socket = server.nextPendingConnection();
+            paths.append(socket->requestUrl().path());
+            tokens.append(QString::fromLatin1(socket->request().rawHeader("Authorization")));
+            if (refuses) {
+                socket->close(QWebSocketProtocol::CloseCodePolicyViolated, QStringLiteral("No more rooms"));
+            } else {
+                socket->sendTextMessage(QStringLiteral(R"({"room": "abcdef2345"})"));
+            }
+        });
+    }
+    QString url() const { return QStringLiteral("ws://127.0.0.1:%1").arg(server.serverPort()); }
+};
+
+// Runs `drive` on the modal dialog that opens next, and closes it if `drive` left it open.
+void onNextDialog(std::function<void(QDialog*)> drive) {
+    auto* poll = new QTimer(qApp);
+    poll->setInterval(5);
+    QObject::connect(poll, &QTimer::timeout, qApp, [poll, drive] {
+        auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!dialog) return;
+        poll->stop();
+        poll->deleteLater();
+        drive(dialog);
+        if (dialog->isVisible()) dialog->reject();
+    });
+    poll->start();
+}
+
+}  // namespace
+
+// The relays of Settings > Peers (PEERS.md §14.6, peer_relays.h): the one of the two settings
+// there were, which is the first without anything being done, and the list after it.
+USDCC_TEST(peers_relays_list) {
+    TestSettings settings;
+    PeersController::defineSettings();
+    auto& registry = usdcc::core::Settings::instance();
+    QString error;
+    CHECK(peerRelays().isEmpty() && !usdcc::ui::peerRelayFor({}, &error) && error.contains("no relay"),
+          "relays before any is set: \"%s\"", qPrintable(error));
+    for (const char* key : {PeersController::relayUrlKey, PeersController::relayTokenKey, PeersController::relayNameKey,
+                            PeersController::relaysKey}) {
+        CHECK(registry.definition(key) && registry.definition(key)->hidden, "%s has a row in Settings", key);
+    }
+
+    // What Peers/relays takes.
+    CHECK(!registry.setValue(PeersController::relaysKey, std::string("wss://relay.example")), "a URL as the list");
+    CHECK(!registry.setValue(PeersController::relaysKey, std::string(R"([{"name": "A"}])")), "a relay without a URL");
+    CHECK(!registry.setValue(PeersController::relaysKey,
+                             std::string(R"([{"name": "A", "url": "ws://a"}, {"name": "a", "url": "ws://b"}])")),
+          "two relays of one name");
+    CHECK(registry.setValue(PeersController::relaysKey,
+                            std::string(R"([{"name": "Home", "url": "ws://home.example", "note": "mine"}])")) &&
+              peerRelays().size() == 1 && peerRelays().first().name == "Home" && !peerRelays().first().legacy,
+          "a list of one");
+    CHECK(registry.setValue(PeersController::relaysKey, std::string()) && peerRelays().isEmpty(), "and none again");
+
+    // The relay there was before there were several: the first, named after its host.
+    registry.setValue(PeersController::relayUrlKey, std::string(" wss://relay.a.example:8443 "));
+    registry.setValue(PeersController::relayTokenKey, std::string("token-a"));
+    QList<PeerRelay> relays = peerRelays();
+    CHECK(relays.size() == 1 && relays.first().legacy && relays.first().name == "relay.a.example:8443" &&
+              relays.first().url == "wss://relay.a.example:8443" && relays.first().token == "token-a" &&
+              relays.first().setBy.isEmpty() && relays.first().usable(),
+          "the old settings' relay: %lld, \"%s\"", qlonglong(relays.size()),
+          qPrintable(relays.value(0).name));
+    const auto first = usdcc::ui::peerRelayFor({});
+    CHECK(first && first->token == "token-a", "no name isn't the first relay");
+
+    // Another after it: in the list, with what its entry had besides.
+    registry.setValue(PeersController::relaysKey,
+                      std::string(R"([{"name": "Home", "url": "ws://home.example", "note": "mine"}])"));
+    relays = peerRelays();
+    relays[1].token = QStringLiteral("token-home");
+    relays.append(relayOf("Other", "ws://other.example"));
+    CHECK(setPeerRelays(relays).isEmpty(), "storing three relays");
+    relays = peerRelays();
+    const std::string list = relayText(PeersController::relaysKey);
+    CHECK(relays.size() == 3 && relays[1].name == "Home" && relays[1].token == "token-home" && relays[2].name == "Other" &&
+              list.find("\"note\":\"mine\"") != std::string::npos && list.find("relay.a.example") == std::string::npos,
+          "the list: %s", list.c_str());
+    CHECK(relayText(PeersController::relayUrlKey) == " wss://relay.a.example:8443 " ||
+              relayText(PeersController::relayUrlKey) == "wss://relay.a.example:8443",
+          "the first relay left its settings: \"%s\"", relayText(PeersController::relayUrlKey).c_str());
+    CHECK(relayText(PeersController::relayNameKey).empty(), "a name nobody gave is stored");
+    const auto home = usdcc::ui::peerRelayFor(QStringLiteral(" home "));
+    CHECK(home && home->url == "ws://home.example" && home->token == "token-home", "a relay by its name");
+    CHECK(!usdcc::ui::peerRelayFor(QStringLiteral("Nobody"), &error) && error.contains("Nobody"),
+          "a relay nobody has: \"%s\"", qPrintable(error));
+
+    // A name for the first, and what isn't stored.
+    relays[0].name = QStringLiteral("Studio A");
+    CHECK(setPeerRelays(relays).isEmpty() && relayText(PeersController::relayNameKey) == "Studio A" &&
+              peerRelays().first().name == "Studio A",
+          "naming the first relay");
+    relays[2].name = QStringLiteral("studio a");
+    CHECK(setPeerRelays(relays).contains("named") && peerRelays()[2].name == "Other", "two relays of one name");
+    relays[2].name = QStringLiteral("Other");
+    relays[2].url.clear();
+    CHECK(setPeerRelays(relays).contains("URL") && peerRelays().size() == 3, "a relay without a URL");
+    relays[2].url = QStringLiteral("http://other.example");
+    CHECK(setPeerRelays(relays).isEmpty() && !usdcc::ui::peerRelayFor(QStringLiteral("Other"), &error) &&
+              error.contains("ws://"),
+          "a relay whose URL isn't one: \"%s\"", qPrintable(error));
+
+    // Without the first, its settings are empty and the next is the first.
+    relays.removeFirst();
+    CHECK(setPeerRelays(relays).isEmpty() && relayText(PeersController::relayUrlKey).empty() &&
+              relayText(PeersController::relayTokenKey).empty() && relayText(PeersController::relayNameKey).empty(),
+          "removing the first relay");
+    relays = peerRelays();
+    CHECK(relays.size() == 2 && relays.first().name == "Home" && !relays.first().legacy, "the list after it");
+
+    // A host that is a name of the list already.
+    registry.setValue(PeersController::relaysKey, std::string(R"([{"name": "relay.b.example", "url": "ws://x"}])"));
+    registry.setValue(PeersController::relayUrlKey, std::string("wss://relay.b.example"));
+    CHECK(peerRelays().first().name == "relay.b.example 2", "the first relay's name: \"%s\"",
+          qPrintable(peerRelays().first().name));
+}
+
+// A studio config sets or locks the relay by the two settings it always had
+// (STUDIO_CONFIG.md §5): it is the first, under the studio's name, next to the user's own.
+USDCC_TEST(peers_relays_of_a_studio) {
+    TestSettings settings;
+    PeersController::defineSettings();
+    auto& registry = usdcc::core::Settings::instance();
+    const ManagedSettings managed;
+    using usdcc::core::SettingValue;
+    registry.setValue(PeersController::relayTokenKey, std::string("my-token"));
+    CHECK(setPeerRelays({relayOf("Home", "ws://home.example")}).isEmpty(), "the user's own relay");
+
+    registry.setManaged({{PeersController::relayUrlKey, {SettingValue(std::string("wss://relay.studio.example")), "Studio A"}}},
+                        {});
+    QList<PeerRelay> relays = peerRelays();
+    CHECK(relays.size() == 2 && relays[0].legacy && relays[0].name == "Studio A" && relays[0].setBy == "Studio A" &&
+              relays[0].urlLocked && !relays[0].tokenLocked && relays[0].token == "my-token" && relays[1].name == "Home",
+          "a studio's relay and the user's: %lld, \"%s\"", qlonglong(relays.size()), qPrintable(relays.value(0).name));
+    QList<PeerRelay> edited = relays;
+    edited[0].url = QStringLiteral("wss://elsewhere.example");
+    CHECK(setPeerRelays(edited).contains("Studio A") && peerRelays()[0].url == "wss://relay.studio.example",
+          "a locked URL was changed");
+    CHECK(setPeerRelays({relays[1]}).contains("Studio A") && peerRelays().size() == 2, "a locked relay was removed");
+    edited = relays;
+    edited[0].token = QStringLiteral("another");
+    edited.append(relayOf("Other", "ws://other.example"));
+    CHECK(setPeerRelays(edited).isEmpty() && peerRelays().size() == 3 && peerRelays()[0].token == "another" &&
+              relayText(PeersController::relayNameKey).empty(),
+          "the token of a locked relay, and one more relay");
+
+    // The list locked too: only the studio's.
+    registry.setManaged({{PeersController::relayUrlKey, {SettingValue(std::string("wss://relay.studio.example")), "Studio A"}},
+                         {PeersController::relaysKey, {SettingValue(std::string("[]")), "Studio A"}}},
+                        {});
+    relays = peerRelays();
+    CHECK(relays.size() == 1 && usdcc::ui::peerRelaysLocked(), "a locked list has %lld relays", qlonglong(relays.size()));
+    CHECK(setPeerRelays(relays).isEmpty(), "storing what is there is refused");
+    relays.append(relayOf("Mine", "ws://mine.example"));
+    CHECK(setPeerRelays(relays).contains("Studio A") && peerRelays().size() == 1, "a relay was added to a locked list");
+
+    // A default: the studio's until the user has another.
+    registry.setManaged({}, {{PeersController::relayUrlKey, {SettingValue(std::string("wss://relay.b.example")), "Studio B"}}});
+    relays = peerRelays();
+    CHECK(relays.size() == 3 && relays[0].name == "Studio B" && relays[0].setBy == "Studio B" && !relays[0].urlLocked,
+          "a studio's default relay: \"%s\"", qPrintable(relays.value(0).name));
+    relays[0].url = QStringLiteral("wss://mine.example");
+    relays[0].name = QStringLiteral("mine.example");
+    CHECK(setPeerRelays(relays).isEmpty() && peerRelays()[0].setBy.isEmpty() && peerRelays()[0].name == "mine.example" &&
+              relayText(PeersController::relayNameKey).empty(),
+          "the user's own in its place");
+    // Removed, it stays removed: the default isn't back.
+    relays = peerRelays();
+    relays.removeFirst();
+    CHECK(setPeerRelays(relays).isEmpty() && peerRelays().size() == 2 && !peerRelays()[0].legacy,
+          "a studio's default relay can't be removed");
+}
+
+// Each relay is asked for itself, and Test Relays says what each answered.
+USDCC_TEST(peers_relays_are_each_asked) {
+    TestSettings settings;
+    PeersController::defineSettings();
+    auto& registry = usdcc::core::Settings::instance();
+    using Kind = usdcc::core::SettingDefinition::Status::Kind;
+    using State = PeersController::RelayState;
+    FakeRelay good;
+    FakeRelay full;
+    full.refuses = true;
+    QTemporaryDir folder;
+    auto anna = makeController("Anna", folder.path());
+    registry.setValue(PeersController::relayUrlKey, good.url().toStdString());
+    registry.setValue(PeersController::relayTokenKey, std::string("token-good"));
+    CHECK(setPeerRelays({peerRelays().first(), relayOf("Full", full.url(), "token-full")}).isEmpty(), "two relays");
+    const QString goodName = peerRelays().first().name;
+    const auto status = [&] { return registry.definition(PeersController::testRelayKey)->status(); };
+    int announced = 0;
+    QObject::connect(anna.get(), &PeersController::relayStatusChanged, anna.get(), [&] { ++announced; });
+    CHECK(status().text.empty() && anna->relayState() == State::Unknown && anna->relayState("Full") == State::Unknown,
+          "an answer before the question: \"%s\"", status().text.c_str());
+
+    registry.definition(PeersController::testRelayKey)->action();
+    CHECK(anna->relayState() == State::Asking && anna->relayState("full") == State::Asking && announced == 1,
+          "Test Relays asks both at once (%d)", announced);
+    CHECK(QTest::qWaitFor([&] { return anna->relayState() == State::Connected && anna->relayState("Full") == State::Failed; },
+                          10000),
+          "the relays' answers: \"%s\"", status().text.c_str());
+    const QStringList lines = QString::fromStdString(status().text).split(u'\n');
+    CHECK(lines.size() == 2 && lines[0].startsWith(goodName + ": Connected to the relay at 127.0.0.1") &&
+              lines[1].startsWith("Full: ") && lines[1].contains("No more rooms") && status().kind == Kind::Problem,
+          "what Test Relays says of two: \"%s\"", status().text.c_str());
+    const auto colored = status().lines;
+    CHECK(colored.size() == 2 && colored[0].kind == Kind::Good && colored[0].text == lines[0].toStdString() &&
+              colored[1].kind == Kind::Problem && colored[1].text == lines[1].toStdString(),
+          "each relay's line has its own color");
+    CHECK(good.paths == QStringList{"/host"} && good.tokens == QStringList{"Bearer token-good"} &&
+              full.tokens == QStringList{"Bearer token-full"},
+          "what the relays were asked: %s, %s", qPrintable(good.paths.join(' ')), qPrintable(good.tokens.join(' ')));
+    CHECK(anna->relayStatus(goodName).startsWith("Connected") && anna->relayState("Nobody") == State::Unknown,
+          "a relay's answer by its name");
+
+    // Another name keeps the answer; another token is another question, and only that
+    // relay is asked again once the settings are quiet.
+    QList<PeerRelay> relays = peerRelays();
+    relays[0].name = QStringLiteral("Studio");
+    relays[1].token = QStringLiteral("token-new");
+    CHECK(setPeerRelays(relays).isEmpty() && anna->relayState("Studio") == State::Connected &&
+              anna->relayState("Full") == State::Unknown && QString::fromStdString(status().text).startsWith("Studio: "),
+          "after a rename and a new token: \"%s\"", status().text.c_str());
+    full.refuses = false;
+    anna->checkRelays(false);
+    CHECK(QTest::qWaitFor([&] { return anna->relayState("Full") == State::Connected; }, 10000) &&
+              status().kind == Kind::Good && good.paths.size() == 1 && full.tokens.last() == "Bearer token-new",
+          "asking only the changed relay: %lld, \"%s\"", qlonglong(good.paths.size()), status().text.c_str());
+
+    // One of them alone.
+    full.refuses = true;
+    anna->checkRelay("Full");
+    CHECK(QTest::qWaitFor([&] { return anna->relayState("Full") == State::Failed; }, 10000) && good.paths.size() == 1,
+          "asking one relay by name");
+
+    // One relay left: what it said, without its name.
+    relays = peerRelays();
+    relays.removeLast();
+    CHECK(setPeerRelays(relays).isEmpty() && QString::fromStdString(status().text).startsWith("Connected to the relay") &&
+              status().kind == Kind::Good && status().lines.empty(),
+          "what Test Relays says of one: \"%s\"", status().text.c_str());
+}
+
+// Settings > Peers > Edit Relays...: the table stores each change at once, a row once it has
+// a name and a URL, and what a studio config locks can't be edited.
+USDCC_TEST(peers_relays_editor) {
+    TestSettings settings;
+    PeersController::defineSettings();
+    auto& registry = usdcc::core::Settings::instance();
+    const ManagedSettings managed;
+    QTemporaryDir folder;
+    auto anna = makeController("Anna", folder.path());
+    CHECK(registry.definition(PeersController::editRelaysKey)->action, "Edit Relays... does nothing with a controller");
+
+    bool opened = false;
+    onNextDialog([&](QDialog* dialog) {
+        opened = true;
+        auto* table = dialog->findChild<QTableWidget*>("peerRelaysTable");
+        auto* add = dialog->findChild<QPushButton*>("peerRelaysAdd");
+        auto* remove = dialog->findChild<QPushButton*>("peerRelaysRemove");
+        auto* test = dialog->findChild<QPushButton*>("peerRelaysTest");
+        auto* problem = dialog->findChild<QLabel*>("peerRelaysProblem");
+        CHECK(table && add && remove && test && problem, "the relays' editor lacks a part");
+        if (!table || !add || !remove || !test || !problem) return;
+        CHECK(table->rowCount() == 0 && !remove->isEnabled() && !test->isEnabled(), "an editor of no relays");
+
+        // A new row waits for its URL.
+        add->click();
+        CHECK(table->rowCount() == 1 && table->item(0, 0)->text() == "Relay" && peerRelays().isEmpty() &&
+                  !problem->isHidden() && problem->text().contains("URL"),
+              "a row without a URL: \"%s\"", qPrintable(problem->text()));
+        table->item(0, 1)->setText(QStringLiteral(" ws://127.0.0.1:9 "));
+        CHECK(peerRelays().size() == 1 && peerRelays().first().url == "ws://127.0.0.1:9" && problem->isHidden() &&
+                  !peerRelays().first().legacy,
+              "a row with its URL isn't stored");
+        table->item(0, 0)->setText(QStringLiteral("Home"));
+        table->item(0, 2)->setText(QStringLiteral("secret-token"));
+        CHECK(peerRelays().first().name == "Home" && peerRelays().first().token == "secret-token", "a name and a token");
+        const auto* dots = qobject_cast<QStyledItemDelegate*>(table->itemDelegateForColumn(2));
+        const QString shown = dots ? dots->displayText(table->item(0, 2)->data(Qt::DisplayRole), QLocale()) : QString();
+        CHECK(!shown.isEmpty() && !shown.contains("secret"), "the token is shown as \"%s\"", qPrintable(shown));
+
+        // Two of one name: said, and nothing stored until it is another.
+        add->click();
+        table->item(1, 0)->setText(QStringLiteral("home"));
+        table->item(1, 1)->setText(QStringLiteral("ws://other.example"));
+        CHECK(peerRelays().size() == 1 && problem->text().contains("named"), "two relays named alike: \"%s\"",
+              qPrintable(problem->text()));
+        table->item(1, 0)->setText(QStringLiteral("Other"));
+        CHECK(peerRelays().size() == 2 && peerRelays()[1].name == "Other" && problem->isHidden(), "the second relay");
+
+        // Test asks the selected one, through the controller.
+        table->selectRow(1);
+        CHECK(test->isEnabled() && remove->isEnabled(), "a selected relay's buttons");
+        test->click();
+        CHECK(anna->relayState("Other") == PeersController::RelayState::Asking &&
+                  anna->relayState("Home") == PeersController::RelayState::Unknown &&
+                  table->item(1, 3)->text().contains("Asking"),
+              "Test on a row: \"%s\"", qPrintable(table->item(1, 3)->text()));
+        remove->click();
+        CHECK(table->rowCount() == 1 && peerRelays().size() == 1 && peerRelays().first().name == "Home", "Remove");
+    });
+    registry.definition(PeersController::editRelaysKey)->action();
+    CHECK(opened, "Edit Relays... opened nothing");
+
+    // A studio's relay: its locked cell can't be edited, it can't be removed, and a line says
+    // whose it is. With the list locked too, nothing can be added.
+    using usdcc::core::SettingValue;
+    registry.setManaged({{PeersController::relayUrlKey, {SettingValue(std::string("wss://relay.studio.example")), "Studio A"}},
+                         {PeersController::relaysKey, {SettingValue(std::string("[]")), "Studio A"}}},
+                        {});
+    opened = false;
+    onNextDialog([&](QDialog* dialog) {
+        opened = true;
+        auto* table = dialog->findChild<QTableWidget*>("peerRelaysTable");
+        auto* add = dialog->findChild<QPushButton*>("peerRelaysAdd");
+        auto* remove = dialog->findChild<QPushButton*>("peerRelaysRemove");
+        auto* note = dialog->findChild<QLabel*>("peerRelaysNote");
+        if (!table || !add || !remove || !note || table->rowCount() != 1) {
+            CHECK(false, "the editor of a studio's relay");
+            return;
+        }
+        table->selectRow(0);
+        CHECK(table->item(0, 0)->text() == "Studio A" && !(table->item(0, 1)->flags() & Qt::ItemIsEditable) &&
+                  (table->item(0, 2)->flags() & Qt::ItemIsEditable) && !remove->isEnabled() && !add->isEnabled() &&
+                  !note->isHidden() && note->text().contains("Set by Studio A"),
+              "a studio's relay in the editor: \"%s\"", qPrintable(note->text()));
+        table->item(0, 2)->setText(QStringLiteral("my-token"));
+        CHECK(peerRelays().first().token == "my-token", "the token of a studio's relay");
+    });
+    usdcc::ui::showPeerRelaysDialog(anna.get(), nullptr);
+    CHECK(opened, "the editor didn't open");
+}
+
+// Host Room with relays (PEERS.md §5.4): none, nothing; one, a check box; several, a choice
+// that starts on the one used last. The room goes through the one picked, with its token.
+USDCC_TEST(peers_host_room_picks_a_relay) {
+    TestSettings settings;
+    PeersController::defineSettings();
+    FakeRelay first;
+    FakeRelay second;
+    QTemporaryDir folder;
+    auto anna = makeController("Anna", folder.path());
+    const auto parts = [](QDialog* dialog, QCheckBox** through, QComboBox** which) {
+        *through = dialog->findChild<QCheckBox*>("hostRoomThroughRelay");
+        *which = dialog->findChild<QComboBox*>("hostRoomRelay");
+        CHECK(*through && *which, "Host Room lacks its relay row");
+        return *through && *which;
+    };
+    const auto host = [](QDialog* dialog) { dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click(); };
+    QCheckBox* through = nullptr;
+    QComboBox* which = nullptr;
+
+    onNextDialog([&](QDialog* dialog) {
+        if (!parts(dialog, &through, &which)) return;
+        CHECK(!through->isVisible() && !which->isVisible(), "a relay is offered without one");
+    });
+    CHECK(!usdcc::ui::hostRoomDialog(anna.get(), nullptr), "a room from a dialog that was closed");
+
+    // One relay: the check box alone.
+    CHECK(setPeerRelays({relayOf("First", first.url(), "token-1")}).isEmpty(), "one relay");
+    onNextDialog([&](QDialog* dialog) {
+        if (!parts(dialog, &through, &which)) return;
+        CHECK(through->isVisible() && !which->isVisible() && through->text().contains("the relay"),
+              "Host Room with one relay: \"%s\"", qPrintable(through->text()));
+        through->setChecked(true);
+        host(dialog);
+    });
+    Room* room = usdcc::ui::hostRoomDialog(anna.get(), nullptr);
+    CHECK(room && room->isRelayed() && QTest::qWaitFor([&] { return room->isOnRelay(); }, 10000) &&
+              first.paths == QStringList{"/host"} && first.tokens == QStringList{"Bearer token-1"},
+          "a room through the one relay: %s", qPrintable(first.tokens.join(' ')));
+    CHECK(room && room->link().contains(QString::number(first.server.serverPort())), "the link isn't that relay's");
+
+    // Two: a choice, on the one used last; the room goes through the one picked.
+    CHECK(setPeerRelays({relayOf("First", first.url(), "token-1"), relayOf("Second", second.url(), "token-2")}).isEmpty(),
+          "two relays");
+    onNextDialog([&](QDialog* dialog) {
+        if (!parts(dialog, &through, &which)) return;
+        CHECK(through->isVisible() && which->isVisible() && !which->isEnabled() && which->count() == 2 &&
+                  which->currentText() == "First" && through->text().contains("a relay"),
+              "Host Room with two relays: \"%s\", \"%s\"", qPrintable(through->text()), qPrintable(which->currentText()));
+        through->setChecked(true);
+        CHECK(which->isEnabled(), "the choice of relay stays off");
+        which->setCurrentIndex(which->findText("Second"));
+        host(dialog);
+    });
+    Room* other = usdcc::ui::hostRoomDialog(anna.get(), nullptr);
+    CHECK(other && QTest::qWaitFor([&] { return other->isOnRelay(); }, 10000) && second.tokens == QStringList{"Bearer token-2"} &&
+              first.paths.size() == 1,
+          "a room through the second relay: %s", qPrintable(second.tokens.join(' ')));
+    onNextDialog([&](QDialog* dialog) {
+        if (!parts(dialog, &through, &which)) return;
+        CHECK(which->currentText() == "Second" && !through->isChecked(), "the relay used last: \"%s\"",
+              qPrintable(which->currentText()));
+    });
+    usdcc::ui::hostRoomDialog(anna.get(), nullptr);
+
+    // By name, as a script hosts: no name is the first, and one nobody has is said.
+    QString error;
+    PeersController::HostRequest request;
+    request.name = QStringLiteral("By name");
+    request.onNetwork = false;
+    request.throughRelay = true;
+    request.relay = QStringLiteral("Nobody");
+    CHECK(!anna->host(request, &error) && error.contains("Nobody"), "a relay nobody has: \"%s\"", qPrintable(error));
+    request.relay.clear();
+    Room* byDefault = anna->host(request, &error);
+    CHECK(byDefault && QTest::qWaitFor([&] { return byDefault->isOnRelay(); }, 10000) && first.paths.size() == 2 &&
+              second.paths.size() == 1,
+          "no name isn't the first relay: %s", qPrintable(error));
 }

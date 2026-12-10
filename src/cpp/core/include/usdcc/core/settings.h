@@ -83,6 +83,10 @@ struct SettingDefinition {
     // A change is saved at once but only used from the next start. The dialog
     // says so while the value differs from the one this session started with.
     bool appliesAtNextStart = false;
+    // Kept, locked and scripted as any other, but something else edits it: no row in the
+    // Settings dialog, and Reset Page to Defaults leaves it (the relays of Settings >
+    // Peers, which a dialog of their own edits).
+    bool hidden = false;
     // Action: what the button does, on the thread the dialog runs on.
     std::function<void()> action;
     // Action: a line the dialog shows under the button, such as what the action found
@@ -97,6 +101,13 @@ struct SettingDefinition {
         };
         std::string text;
         Kind kind = Kind::Note;
+        // Several answers under the one button, each colored by its own kind (a relay each
+        // under Test Relays): the dialog shows them one under the other, in place of `text`.
+        struct Line {
+            std::string text;
+            Kind kind = Kind::Note;
+        };
+        std::vector<Line> lines;
     };
     std::function<Status()> status;
     // Why a value that fits the type is refused all the same, for a rule the type can't
@@ -196,6 +207,7 @@ public:
     // Back to the default, and removed from the backend so a later change of
     // the default in code applies.
     USDCC_CORE_API void reset(std::string_view key);
+    // Every setting of the category that isn't hidden.
     USDCC_CORE_API void resetCategory(std::string_view category);
 
     // Values from outside (docs/STUDIO_CONFIG.md §5), by key, for the settings defined now

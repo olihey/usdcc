@@ -771,6 +771,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             }
             if (!definition.choices.empty()) info["choices"] = definition.choices;
             info["applies_at_next_start"] = definition.appliesAtNextStart;
+            info["hidden"] = definition.hidden;
             // Whose lock and whose default, for a studio config's (docs/STUDIO_CONFIG.md §5).
             info["locked"] = Settings::instance().isLocked(key);
             info["locked_by"] = Settings::instance().lockedBy(key);

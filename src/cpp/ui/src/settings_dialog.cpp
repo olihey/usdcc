@@ -108,9 +108,18 @@ QString valueText(const core::SettingValue& value) {
     return text.isEmpty() ? QObject::tr("none") : text;
 }
 
+// The settings a page has a row for: not the hidden ones, which something else edits.
+std::vector<const SettingDefinition*> shownDefinitions(const Settings& settings, const std::string& category) {
+    std::vector<const SettingDefinition*> shown = settings.definitions(category);
+    std::erase_if(shown, [](const SettingDefinition* definition) { return definition->hidden; });
+    return shown;
+}
+
+}  // namespace
+
 // What a locked setting's row says (docs/STUDIO_CONFIG.md §5): whose it is, and that config's
 // own line and support link, if it has them. The config's text is shown as plain text.
-QString lockedText(const QString& source) {
+QString SettingsDialog::lockedText(const QString& source) {
     QString text = QObject::tr("Set by %1, and can't be changed here.").arg(source.toHtmlEscaped());
     if (const assets::StudioInfo* config = assets::studio().find(source.toStdString())) {
         if (!config->message.empty()) text += QLatin1Char(' ') + qs(config->message).toHtmlEscaped();
@@ -120,6 +129,8 @@ QString lockedText(const QString& source) {
     }
     return text;
 }
+
+namespace {
 
 // The other Shortcut settings that use `key`'s sequence.
 QStringList shortcutConflicts(const Settings& settings, const SettingDefinition& definition) {
@@ -835,14 +846,14 @@ void SettingsDialog::rebuild() {
     for (const Heading& heading : headings()) {
         QStringList categories;
         for (const QString& category : heading.categories) {
-            if (!m_settings.definitions(category.toStdString()).empty()) categories << category;
+            if (!shownDefinitions(m_settings, category.toStdString()).empty()) categories << category;
         }
         known << heading.categories;
         listed.emplace_back(tr(heading.title), categories);
     }
     QStringList others;
     for (const std::string& category : m_settings.categories()) {
-        if (!known.contains(qs(category))) others << qs(category);
+        if (!known.contains(qs(category)) && !shownDefinitions(m_settings, category).empty()) others << qs(category);
     }
     std::sort(others.begin(), others.end(),
               [](const QString& a, const QString& b) { return QString::localeAwareCompare(a, b) < 0; });
@@ -994,7 +1005,7 @@ QWidget* SettingsDialog::buildPage(const std::string& category, QStringList& gro
 
     // Groups in the order their first setting was defined.
     std::vector<std::string> groups;
-    const std::vector<const SettingDefinition*> definitions = m_settings.definitions(category);
+    const std::vector<const SettingDefinition*> definitions = shownDefinitions(m_settings, category);
     for (const SettingDefinition* definition : definitions) {
         if (std::find(groups.begin(), groups.end(), definition->group) == groups.end()) {
             groups.push_back(definition->group);
@@ -1128,17 +1139,37 @@ QWidget* SettingsDialog::buildPage(const std::string& category, QStringList& gro
                     const SettingDefinition* current = m_settings.definition(key);
                     const SettingDefinition::Status now =
                         current && current->status ? current->status() : SettingDefinition::Status{};
-                    status->setText(qs(now.text));
-                    const QString kind = now.kind == SettingDefinition::Status::Kind::Good      ? QStringLiteral("good")
-                                         : now.kind == SettingDefinition::Status::Kind::Problem ? QStringLiteral("problem")
-                                                                                                : QStringLiteral("note");
+                    using Kind = SettingDefinition::Status::Kind;
+                    if (now.lines.empty()) {
+                        status->setTextFormat(Qt::PlainText);
+                        status->setText(qs(now.text));
+                    } else {
+                        // Each in its own color; a note in the label's.
+                        QStringList lines;
+                        for (const SettingDefinition::Status::Line& line : now.lines) {
+                            const QString text = qs(line.text).toHtmlEscaped();
+                            lines << (line.kind == Kind::Note
+                                          ? text
+                                          : QStringLiteral("<span style=\"color:%1\">%2</span>")
+                                                .arg(theme::color(line.kind == Kind::Good ? theme::Token::Success
+                                                                                          : theme::Token::Error)
+                                                         .name(),
+                                                     text));
+                        }
+                        status->setTextFormat(Qt::RichText);
+                        status->setText(lines.join(QStringLiteral("<br>")));
+                    }
+                    const QString kind = !now.lines.empty()          ? QStringLiteral("note")
+                                         : now.kind == Kind::Good    ? QStringLiteral("good")
+                                         : now.kind == Kind::Problem ? QStringLiteral("problem")
+                                                                     : QStringLiteral("note");
                     if (status->property("kind").toString() != kind) {
                         // The theme colors it by this.
                         status->setProperty("kind", kind);
                         status->style()->unpolish(status);
                         status->style()->polish(status);
                     }
-                    status->setVisible(*shown && !now.text.empty());
+                    status->setVisible(*shown && (!now.text.empty() || !now.lines.empty()));
                 }
                 const bool isLocked = m_settings.isLocked(key);
                 widget->setEnabled(!isLocked);
