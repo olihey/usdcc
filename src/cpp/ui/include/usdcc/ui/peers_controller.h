@@ -29,6 +29,7 @@ class QTimer;
 class QToolButton;
 
 namespace usdcc::peers {
+class RelayCheck;
 class Transfer;
 class TransferInbox;
 struct TransferManifest;
@@ -60,6 +61,22 @@ public:
     static constexpr auto relayUrlKey = "Peers/relayUrl";
     static constexpr auto relayTokenKey = "Peers/relayToken";
     static QString relayUrl();
+    // Settings > Peers > Test Relay: the button, with what the relay answered under it.
+    static constexpr auto testRelayKey = "Peers/testRelay";
+    // Asks that relay whether it takes this profile as a host: "Connected to the relay at
+    // …", or why not, in the log (a warning then) and under Test Relay. When usdcc starts,
+    // when the URL or the token changes, and on Test Relay, so a wrong one shows before a
+    // room is hosted through it. Nothing without a relay in the settings.
+    void checkRelay();
+    // What the relay said last, or that it is being asked; empty before, and without one.
+    enum class RelayState {
+        Unknown,
+        Asking,
+        Connected,
+        Failed
+    };
+    RelayState relayState() const { return m_relayState; }
+    QString relayStatus() const { return m_relayStatus; }
     // The most a room may send this instance in one transfer, in GB (Send to…, PEERS.md §11).
     static constexpr auto inboxMaxKey = "Peers/inboxMaxGB";
     static void defineSettings();
@@ -252,6 +269,7 @@ public:
     // added or taken off from the Peers panel.
     QStringList startLinks() const;
     void joinStartRooms();
+    void setRelayStatus(RelayState state, const QString& text);
     // The usdcc:// link a room was joined with; empty for one joined otherwise.
     QString linkOf(usdcc::peers::Room* room) const { return m_links.value(room); }
     bool joinsAtStart(usdcc::peers::Room* room) const;
@@ -408,6 +426,10 @@ private:
     QList<Typist> m_typists;
     QHash<QString, QDateTime> m_typingSent;  // room/with -> when this instance last said it was typing
     QTimer* m_typingTimer = nullptr;
+    QTimer* m_relayCheckTimer = nullptr;  // Waits for the relay's settings to stop changing
+    usdcc::peers::RelayCheck* m_relayCheck = nullptr;  // The one under way, if any
+    RelayState m_relayState = RelayState::Unknown;
+    QString m_relayStatus;
     QTimer* m_idleTimer = nullptr;
     QDateTime m_lastInput;
     bool m_away = false;

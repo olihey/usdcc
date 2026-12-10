@@ -6,6 +6,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkRequest>
+#include <QSslCertificate>
 #include <QSslError>
 #include <QTimer>
 #include <QUrlQuery>
@@ -118,40 +119,91 @@ void RelayBridge::connectToRelay() {
     connect(m_socket, &QWebSocket::textMessageReceived, this, &RelayBridge::onRelayText);
     connect(m_socket, &QWebSocket::disconnected, this, &RelayBridge::onRelayLost);
     m_socketError.clear();
+    m_opened = false;
+    connect(m_socket, &QWebSocket::connected, this, [this] { m_opened = true; });
     connect(m_socket, &QWebSocket::sslErrors, this, [this](const QList<QSslError>& errors) {
-        // A relay whose certificate this machine doesn't trust: say why, instead of only
-        // "lost the relay", so whoever set it up can tell (PEERS.md §14.6).
-        QStringList texts;
-        for (const QSslError& error : errors) {
-            texts.append(error.errorString());
-        }
-        m_socketError = tr("The relay's certificate isn't trusted: %1").arg(texts.join(QStringLiteral("; ")));
-        qCWarning(lcPeers).noquote() << m_socketError;
+        // Say why, instead of only "lost the relay", so whoever set it up can tell
+        // (PEERS.md §14.6).
+        m_socketError = certificateText(errors, m_relay);
     });
     connect(m_socket, &QWebSocket::errorOccurred, this, [this](QAbstractSocket::SocketError) {
         if (m_socket && m_socket->state() != QAbstractSocket::ConnectedState) {
             if (m_socketError.isEmpty()) {
-                m_socketError = tr("Couldn't reach the relay: %1").arg(m_socket->errorString());
+                m_socketError = failureText(*m_socket, m_relay);
             }
             onRelayLost();
         }
     });
-    QUrl url = m_relay;
+    qCInfo(lcPeers).noquote() << "Connecting to the relay at" << nameOf(m_relay);
+    // The same room as before, so members' links still work.
+    m_socket->open(hostRequest(m_relay, m_token, m_roomId));
+}
+
+QNetworkRequest RelayBridge::hostRequest(const QUrl& relay, const QString& token, const QString& roomId) {
+    QUrl url = relay;
     QString path = url.path();
     if (path.endsWith(u'/')) {
         path.chop(1);
     }
     url.setPath(path + QStringLiteral("/host"));
-    if (!m_roomId.isEmpty()) {
-        // The same room as before, so members' links still work.
-        url.setQuery(QStringLiteral("room=") + m_roomId);
+    if (!roomId.isEmpty()) {
+        url.setQuery(QStringLiteral("room=") + roomId);
     }
     QNetworkRequest request(url);
-    if (!m_token.isEmpty()) {
-        request.setRawHeader("Authorization", "Bearer " + m_token.toUtf8());
+    if (!token.isEmpty()) {
+        request.setRawHeader("Authorization", "Bearer " + token.toUtf8());
     }
-    qCInfo(lcPeers).noquote() << "Connecting to the relay at" << m_relay.host();
-    m_socket->open(request);
+    return request;
+}
+
+QString RelayBridge::nameOf(const QUrl& relay) {
+    return relay.port() > 0 ? QStringLiteral("%1:%2").arg(relay.host()).arg(relay.port()) : relay.host();
+}
+
+QString RelayBridge::failureText(const QWebSocket& socket, const QUrl& relay) {
+    const QString text = socket.errorString();
+    // The relay answers a host whose token it doesn't take with 401, which Qt has no code
+    // for: it says so in words only ("Unsupported WWW-Authenticate challenges", or the
+    // status).
+    if (text.contains(u"WWW-Authenticate", Qt::CaseInsensitive) || text.contains(u"authentication", Qt::CaseInsensitive) ||
+        text.contains(u"401")) {
+        return tr("The relay's token is missing or wrong");
+    }
+    if (text.contains(u"404")) {
+        return tr("There is no relay at this URL (it answers 404)");
+    }
+    // A relay with TLS ends a connection that starts without it, and says nothing.
+    if (socket.error() == QAbstractSocket::RemoteHostClosedError && relay.scheme() == u"ws") {
+        return tr("The relay closed the connection without answering. If it has TLS, its URL starts with wss://");
+    }
+    return tr("Couldn't reach the relay: %1").arg(text);
+}
+
+QString RelayBridge::certificateText(const QList<QSslError>& errors, const QUrl& relay) {
+    QStringList texts;
+    QStringList names;  // The certificate's own, when it is for another name than the URL's
+    bool otherName = false;
+    for (const QSslError& error : errors) {
+        if (error.error() == QSslError::HostNameMismatch) {
+            otherName = true;
+            names = error.certificate().subjectAlternativeNames().values(QSsl::DnsEntry);
+            if (names.isEmpty()) {
+                names = error.certificate().subjectInfo(QSslCertificate::CommonName);
+            }
+        } else {
+            texts.append(error.errorString());
+        }
+    }
+    // A good certificate asked for by another of the machine's names: not a matter of
+    // trust, and the URL is what to change.
+    if (otherName && texts.isEmpty() && !names.isEmpty()) {
+        return tr("The relay's certificate is for %1, not for %2: the relay's URL has to use the certificate's name")
+            .arg(names.join(QStringLiteral(", ")), relay.host());
+    }
+    if (otherName) {
+        texts.append(tr("it is for another name than %1").arg(relay.host()));
+    }
+    return tr("The relay's certificate isn't trusted: %1").arg(texts.join(QStringLiteral("; ")));
 }
 
 void RelayBridge::onRelayText(const QString& text) {
@@ -168,7 +220,7 @@ void RelayBridge::onRelayText(const QString& text) {
     m_roomId = room;
     m_onRelay = true;
     m_retries = 0;
-    qCInfo(lcPeers).noquote() << "The relay has this room as" << room;
+    qCInfo(lcPeers).noquote() << "Connected to the relay at" << nameOf(m_relay) << "- it has this room as" << room;
     sendPage();
     Q_EMIT ready(room);
 }
@@ -195,6 +247,11 @@ void RelayBridge::onRelayLost() {
     m_onRelay = false;
     const int code = m_socket->closeCode();
     const QString reason = m_socket->closeReason();
+    if (m_socketError.isEmpty() && !m_opened && m_socket->error() != QAbstractSocket::UnknownSocketError) {
+        // A connection that never opened ends before its error is told (errorOccurred),
+        // but the socket has it by now: nothing listens there, the name isn't known.
+        m_socketError = failureText(*m_socket, m_relay);
+    }
     m_socket->disconnect(this);
     m_socket->deleteLater();
     m_socket = nullptr;
@@ -210,11 +267,11 @@ void RelayBridge::onRelayLost() {
     m_batch.clear();
     const int delay = std::min(30000, 500 << std::min(m_retries, 6));
     ++m_retries;
-    qCInfo(lcPeers).noquote() << "Lost the relay; trying again in" << delay << "ms";
-    Q_EMIT failed(code == QWebSocketProtocol::CloseCodePolicyViolated && !reason.isEmpty() ? reason
-                  : !m_socketError.isEmpty()                                               ? m_socketError
-                                                                                           : tr("Lost the connection to the relay"),
-                  false);
+    const QString why = code == QWebSocketProtocol::CloseCodePolicyViolated && !reason.isEmpty() ? reason
+                        : !m_socketError.isEmpty()                                               ? m_socketError
+                                                                                                 : tr("Lost the connection to the relay");
+    qCWarning(lcPeers).noquote() << "The relay at" << nameOf(m_relay) << "-" << why << "- trying again in" << delay << "ms";
+    Q_EMIT failed(why, false);
     m_retry->start(delay);
 }
 

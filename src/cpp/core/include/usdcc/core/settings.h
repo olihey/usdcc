@@ -85,6 +85,20 @@ struct SettingDefinition {
     bool appliesAtNextStart = false;
     // Action: what the button does, on the thread the dialog runs on.
     std::function<void()> action;
+    // Action: a line the dialog shows under the button, such as what the action found
+    // ("Connected to relay.example"), colored by its kind. Asked when the row is made and
+    // each time Settings::statusChanged fires for the key. Unset, or an empty text: no
+    // line.
+    struct Status {
+        enum class Kind {
+            Note,
+            Good,
+            Problem
+        };
+        std::string text;
+        Kind kind = Kind::Note;
+    };
+    std::function<Status()> status;
     // Why a value that fits the type is refused all the same, for a rule the type can't
     // say ("" when it's fine): setValue() then changes nothing, and the dialog shows the
     // reason. Not asked about the default, which reset() always restores.
@@ -211,6 +225,9 @@ public:
     Signal<const std::string&> changed;
     // A setting was defined (its key), e.g. by a Python plugin.
     Signal<const std::string&> defined;
+    // An Action's status (SettingDefinition::status) is another now (its key). Fired by
+    // whoever defined the action: statusChanged(key).
+    Signal<const std::string&> statusChanged;
 
 private:
     struct Entry {

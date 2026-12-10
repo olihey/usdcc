@@ -464,6 +464,41 @@ USDCC_TEST(settings_action_button) {
     CHECK(reset && reset->isHidden(), "and nothing to reset");
 }
 
+// An action that has a status: a line under its button says what the action found, colored
+// by its kind, and follows Settings::statusChanged.
+USDCC_TEST(settings_action_status) {
+    TestSettings testSettings;
+    QTemporaryDir temp;
+    usdcc::ui::UiScaleController scale(application(), temp.filePath(QStringLiteral("ui.ini")));
+    Settings settings;
+    using Status = usdcc::core::SettingDefinition::Status;
+    Status found;
+    settings.define({.key = "Peers/test", .category = "Peers", .label = "Relay connection", .type = SettingType::Action, .defaultValue = std::string("Test Relay"), .action = [&]() {
+                         found = {"Connected to the relay", Status::Kind::Good};
+                         settings.statusChanged("Peers/test"); }, .status = [&found]() { return found; }});
+    settings.define({.key = "Peers/plain", .category = "Peers", .label = "Clear", .type = SettingType::Action, .defaultValue = std::string("Clear"), .action = []() {}});
+    usdcc::ui::SettingsDialog dialog(nullptr, settings);
+    dialog.show();
+    settle();
+    auto* status = withKey<QLabel>(&dialog, QStringLiteral("Peers/test"), QStringLiteral("settingStatus"));
+    CHECK(status && status->isHidden(), "a status line, hidden while the action has nothing to say");
+    CHECK(!withKey<QLabel>(&dialog, QStringLiteral("Peers/plain"), QStringLiteral("settingStatus")), "no line for an action without a status");
+    auto* button = withKey<QPushButton>(&dialog, QStringLiteral("Peers/test"), QStringLiteral("settingAction"));
+    if (!status || !button) return;
+    button->click();
+    CHECK(status->isVisible() && status->text() == QStringLiteral("Connected to the relay") && status->property("kind").toString() == QStringLiteral("good"),
+          "what the action found: \"%s\" (%s)", qPrintable(status->text()), qPrintable(status->property("kind").toString()));
+    found = {"The relay's token is missing or wrong", Status::Kind::Problem};
+    settings.statusChanged("Peers/other");
+    CHECK(status->text() == QStringLiteral("Connected to the relay"), "another action's status changes nothing");
+    settings.statusChanged("Peers/test");
+    CHECK(status->isVisible() && status->text().contains(QStringLiteral("token")) && status->property("kind").toString() == QStringLiteral("problem"),
+          "a problem: \"%s\" (%s)", qPrintable(status->text()), qPrintable(status->property("kind").toString()));
+    found = {};
+    settings.statusChanged("Peers/test");
+    CHECK(status->isHidden(), "gone again with nothing to say");
+}
+
 USDCC_TEST(settings_tool_shortcuts) {
     TestSettings testSettings;
     QTemporaryDir temp;

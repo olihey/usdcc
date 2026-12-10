@@ -39,6 +39,7 @@ and lives in its shared library, so the exe and the Python modules see one insta
 | `fixedFolders` | A FolderList's folders that are always used: listed greyed before the value's (or after, with `after`), with a label, not part of the value and not removable (Settings > Plugins > Plugin folders) |
 | `appliesAtNextStart` | A change is saved at once but used from the next start. The dialog says so while the value differs from the one the session started with |
 | `action` | An Action's `std::function<void()>`, run on the UI thread |
+| `status` | An Action's line under its button, for what the action found: a text and its kind (`Note`, `Good`, `Problem`), which colors it; no line for an empty text. Asked when the row is made and whenever `Settings::statusChanged` fires for the key, which whoever defined the action does (Settings > Peers > Test Relay) |
 | `refuses` | Why a value that fits the type is refused all the same, `""` if it isn't: a rule the type can't say. `setValue()` then changes nothing, a stored value falls back to the default, and the dialog shows the reason (a left drag without Alt as a navigation binding) |
 
 **Values.**
@@ -244,7 +245,7 @@ at a time.
 | Folder | line edit with a Browse button |
 | Color | swatch button that opens Qt's color dialog |
 | Shortcut | one-chord key sequence editor with a clear button |
-| Action | push button, with no Reset |
+| Action | push button, with no Reset; a line under it for its `status`, if it has one |
 
 - The color follows the picker while it is open, at most every 100 ms. Cancel restores
   the old color.

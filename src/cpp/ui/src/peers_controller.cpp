@@ -5,6 +5,7 @@
 #include "usdcc/core/settings.h"
 #include "usdcc/core/version.h"
 #include "usdcc/peers/channel.h"
+#include "usdcc/peers/relay_check.h"
 #include "usdcc/peers/state.h"
 #include "usdcc/peers/transfer.h"
 #include "usdcc/ui/app_settings.h"
@@ -211,6 +212,20 @@ QString typingKey(Room* room, const QString& with) {
     return QString::number(quintptr(room), 16) + u'/' + with;
 }
 
+// Settings > Peers > Test Relay, without what it does: PeersController's constructor adds
+// that (defineSettings() runs before there is one).
+core::SettingDefinition relayTestDefinition() {
+    return {.key = PeersController::testRelayKey,
+            .category = "Peers",
+            .group = "Rooms",
+            .label = "Relay connection",
+            .description =
+                "Connects to the relay as a room hosted through it does, with the URL and the token "
+                "above, and says whether the relay takes them.",
+            .type = SettingType::Action,
+            .defaultValue = std::string("Test Relay")};
+}
+
 }  // namespace
 
 void PeersController::defineSettings() {
@@ -269,7 +284,9 @@ void PeersController::defineSettings() {
                      .label = "Relay",
                      .description = "For rooms with people on other networks: a relay's URL (wss://relay.example), "
                                     "which a studio or you run (python -m usdcc_peers.relay). Host Room can then "
-                                    "host through it. It passes on what is said without being able to read it.",
+                                    "host through it. It passes on what is said without being able to read it. "
+                                    "usdcc asks it when it starts and when this changes: the log says whether it "
+                                    "is there.",
                      .type = SettingType::String,
                      .defaultValue = std::string()});
     settings.define({.key = relayTokenKey,
@@ -279,6 +296,9 @@ void PeersController::defineSettings() {
                      .description = "What the relay asks of a host, if it asks anything.",
                      .type = SettingType::String,
                      .defaultValue = std::string()});
+    // Under the relay's two fields. What it does comes with the controller, which defines
+    // it again (its constructor).
+    settings.define(relayTestDefinition());
     settings.define({.key = inboxMaxKey,
                      .category = "Peers",
                      .group = "Rooms",
@@ -412,11 +432,49 @@ PeersController::PeersController(std::unique_ptr<Peers> peers, MainWindow* windo
             setPanelShown(m_panelShown);
         } else if (key == startRoomsKey && m_window) {
             joinStartRooms();  // Those added; those taken off stay until left
+        } else if (key == relayUrlKey || key == relayTokenKey) {
+            // What the relay said was about the ones before.
+            setRelayStatus(RelayState::Unknown, {});
+            if (m_relayCheckTimer) {
+                m_relayCheckTimer->start();  // Once both are as the user wants them
+            }
         }
     });
+    {
+        // Test Relay, defined again with what it does. The settings outlive this.
+        core::SettingDefinition test = relayTestDefinition();
+        const QPointer<PeersController> self(this);
+        test.action = [self] {
+            if (!self) {
+                return;
+            }
+            if (relayUrl().isEmpty()) {
+                self->setRelayStatus(RelayState::Failed, tr("No relay to test: its URL goes in Relay, above"));
+            } else {
+                self->checkRelay();
+            }
+        };
+        test.status = [self] {
+            using Kind = core::SettingDefinition::Status::Kind;
+            if (!self) {
+                return core::SettingDefinition::Status{};
+            }
+            return core::SettingDefinition::Status{self->m_relayStatus.toStdString(),
+                                                   self->m_relayState == RelayState::Connected ? Kind::Good
+                                                   : self->m_relayState == RelayState::Failed  ? Kind::Problem
+                                                                                               : Kind::Note};
+        };
+        core::Settings::instance().define(std::move(test));
+    }
     if (m_window) {
         // Rooms joined at start, once the window is up.
         QTimer::singleShot(0, this, [this] { joinStartRooms(); });
+        // The relay, asked then too: the log says whether it is there.
+        m_relayCheckTimer = new QTimer(this);
+        m_relayCheckTimer->setSingleShot(true);
+        m_relayCheckTimer->setInterval(1500);
+        connect(m_relayCheckTimer, &QTimer::timeout, this, &PeersController::checkRelay);
+        QTimer::singleShot(0, this, &PeersController::checkRelay);
         m_status = new QToolButton(m_window);
         m_status->setAutoRaise(true);
         m_status->setToolTip(tr("The rooms you are in: open the Peers panel"));
@@ -517,6 +575,38 @@ Room* PeersController::host(const HostRequest& request, QString* error) {
 
 QString PeersController::relayUrl() {
     return settingText(relayUrlKey).trimmed();
+}
+
+void PeersController::checkRelay() {
+    if (m_relayCheckTimer) {
+        m_relayCheckTimer->stop();
+    }
+    if (m_relayCheck) {
+        // Its answer would be about what the settings said before.
+        m_relayCheck->disconnect(this);
+        m_relayCheck->deleteLater();
+        m_relayCheck = nullptr;
+    }
+    const QString relay = relayUrl();
+    if (relay.isEmpty()) {
+        setRelayStatus(RelayState::Unknown, {});
+        return;
+    }
+    // It writes what it finds to the log itself.
+    m_relayCheck = new RelayCheck(QUrl(relay), settingText(relayTokenKey), this);
+    connect(m_relayCheck, &RelayCheck::finished, this, [this](bool ok, const QString& message) {
+        m_relayCheck->deleteLater();
+        m_relayCheck = nullptr;
+        setRelayStatus(ok ? RelayState::Connected : RelayState::Failed, message);
+    });
+    setRelayStatus(RelayState::Asking, tr("Asking the relay…"));
+    m_relayCheck->start();
+}
+
+void PeersController::setRelayStatus(RelayState state, const QString& text) {
+    m_relayState = state;
+    m_relayStatus = text;
+    core::Settings::instance().statusChanged(testRelayKey);
 }
 
 Room* PeersController::join(const FoundRoom& room, const QString& password) {

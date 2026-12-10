@@ -24,7 +24,9 @@
 #include <QByteArray>
 #include <QHash>
 #include <QList>
+#include <QNetworkRequest>
 #include <QObject>
+#include <QSslError>
 #include <QString>
 #include <QUrl>
 
@@ -59,6 +61,19 @@ public:
     void setPageFiles(std::function<PageFiles()> files) { m_pageFiles = std::move(files); }
     // The relay has the room now: given an id, and not lost since.
     bool isReady() const { return m_onRelay && !m_roomId.isEmpty(); }
+
+    // What a host opens on a relay: <relay>/host, with the token if there is one, and the
+    // room id it had before to get that one again. RelayCheck (relay_check.h) opens it too.
+    static QNetworkRequest hostRequest(const QUrl& relay, const QString& token, const QString& roomId = {});
+    // A relay for the log and for messages: its host, with the port if the URL has one.
+    // Never the whole URL, whose path or query may be somebody's secret.
+    static QString nameOf(const QUrl& relay);
+    // Why a connection to the relay that never opened didn't, as a sentence for the user:
+    // a wrong token and a relay with TLS asked without it are told apart from the rest.
+    static QString failureText(const QWebSocket& socket, const QUrl& relay);
+    // A relay whose certificate this machine doesn't trust, or one that is for another
+    // name than the URL's: that one names the certificate's, which the URL has to use.
+    static QString certificateText(const QList<QSslError>& errors, const QUrl& relay);
 
     // Bytes to and from the relay, as counted here (for the log and the tests).
     qint64 bytesSent() const { return m_bytesSent; }
@@ -99,6 +114,7 @@ private:
     QWebSocket* m_socket = nullptr;
     QString m_roomId;  // Kept when the relay is lost, to ask for it again
     bool m_onRelay = false;
+    bool m_opened = false;  // The connection to the relay, this time
     QHash<quint32, Member> m_members;
     // Room envelopes waiting to go as one copy, in the order they came: the bytes, and
     // the members they are for.

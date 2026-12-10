@@ -1086,6 +1086,15 @@ Built 2026-11-26.
   through it and catch up. `relayFailed()` says why it isn't there, a wrong token included.
 - **In the app:** Settings > Peers > Relay and Relay token; Host Room's **Through the relay**,
   which makes the room invited-only and copies its link once the relay has it.
+- **The relay is asked when usdcc starts,** again when its URL or token changes in the settings,
+  and on **Test Relay** under those two (`RelayCheck`, `relay_check.h`): usdcc connects as a host
+  would, with the token, and leaves once the relay gave a room id. The log then has `Connected to
+  the relay at <host>`, or a warning with the reason: nothing answers there, the token is wrong,
+  the certificate isn't trusted or is for another name (which it gives), or the relay has TLS and
+  the URL says `ws://`. The same line is under Test Relay in the settings, green or red, and gone
+  while the URL or the token is being changed. So a relay that can't be used shows before a room
+  is hosted through it. The relay's own log has a room opened and closed at once for each time it
+  is asked.
 - **The hub** can be reached through a relay too: `--relay`, `--relay-token-file`; `links.json`
   then has each room's `relayLink`, and the hub asks for the same ids each time it starts.
 - **Not built:** one relay over several processes (§7.5): a studio
@@ -1097,6 +1106,8 @@ Built 2026-11-26.
 |---|---|
 | A Python host through the relay with three members, and one copy sent for all; a wrong token; a room that isn't there; the relay restarting, the room getting its id back and a member catching up; `wss://` with a test CA, and refused without it; the hub through the relay, keeping its id | `tests/peers_python/test_usdcc_peers.py` (`RelayTests`) |
 | A C++ host through the Python relay, two C++ members and a Python one; a wrong token; the link made and read; nothing said in the relay's log; the relay restarting on its port, the room on it again with the same URL, and the members back | `peers_relay_with_cpp_and_python` (`tests/peers_python_test.cpp`) |
+| The relay asked whether it takes a host: one that does, and no room left on it; a wrong token and none; a URL that isn't one; nothing listening; something that says nothing; `ws://` to a relay with TLS; a certificate that isn't trusted, and the same once it is; what the log has each time, and never the token | `peers_relay_check`, `peers_relay_check_tls` (`tests/peers_python_test.cpp`) |
+| Test Relay in the settings: under the relay's token; no relay, a URL that isn't one, nothing listening, two tests at once, and its status gone with the relay or the controller | `peers_test_relay_setting` (`tests/peers_panel_test.cpp`) |
 | `wss://` from C++, with the test CA trusted by the test process | `peers_relay_wss` |
 
 `test_data/peers` has the test certificate and its CA (whose key was thrown away).

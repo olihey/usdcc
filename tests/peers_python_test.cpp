@@ -7,6 +7,7 @@
 #include "peers_test_support.h"
 
 #include "usdcc/peers/identity.h"
+#include "usdcc/peers/relay_check.h"
 #include "usdcc/peers/state.h"
 
 #include <QEventLoop>
@@ -25,6 +26,8 @@
 #include <QtEndian>
 
 #include <sodium.h>
+
+#include <algorithm>
 
 using namespace usdcc::peers;
 using namespace usdcc::peers::test;
@@ -471,6 +474,148 @@ USDCC_TEST(peers_relay_wss) {
     std::unique_ptr<Room> anna(Room::join(parsed->target(), options));
     CHECK(waitUntil([&] { return anna->state() == Room::State::Open; }, 10000) && anna->peers().size() == 2,
           "Anna didn't join through wss://");
+}
+
+namespace {
+
+// What a RelayCheck (relay_check.h) said, and what it wrote to the log while it ran.
+struct Checked {
+    bool finished = false;
+    bool ok = false;
+    QString message;
+    QStringList log;  // usdcc.peers only, "I …" or "W …"
+
+    bool logged(const QString& start, const QString& part = {}) const {
+        return std::any_of(log.begin(), log.end(),
+                           [&](const QString& line) { return line.startsWith(start) && line.contains(part); });
+    }
+};
+
+QStringList* g_checkLog = nullptr;
+QtMessageHandler g_checkPrevious = nullptr;
+
+void keepPeersLog(QtMsgType type, const QMessageLogContext& context, const QString& message) {
+    if (g_checkLog && qstrcmp(context.category, "usdcc.peers") == 0) {
+        g_checkLog->append((type == QtWarningMsg ? QStringLiteral("W ") : QStringLiteral("I ")) + message);
+    }
+    if (g_checkPrevious) {
+        g_checkPrevious(type, context, message);
+    }
+}
+
+Checked checkRelay(const QString& relay, const QString& token, int timeoutMs = 15000) {
+    Checked result;
+    g_checkLog = &result.log;
+    g_checkPrevious = qInstallMessageHandler(keepPeersLog);
+    {
+        RelayCheck check{QUrl(relay), token};
+        check.setTimeout(timeoutMs);
+        QObject::connect(&check, &RelayCheck::finished, &check, [&](bool ok, const QString& message) {
+            CHECK(!result.finished, "the check finished twice: %s", qPrintable(message));
+            result.finished = true;
+            result.ok = ok;
+            result.message = message;
+        });
+        check.start();
+        CHECK(!result.finished, "the check answered from within start()");
+        waitUntil([&] { return result.finished; }, timeoutMs + 5000);
+    }
+    qInstallMessageHandler(g_checkPrevious);
+    g_checkLog = nullptr;
+    CHECK(result.finished, "the check of %s never finished", qPrintable(relay));
+    return result;
+}
+
+}  // namespace
+
+// The relay of the settings, asked when usdcc starts (PEERS.md §14.6): the log says that it
+// is there, or why a room couldn't be hosted through it.
+USDCC_TEST(peers_relay_check) {
+    PythonRelay relay;
+    if (!relay.start()) {
+        CHECK(false, "the Python relay didn't start");
+        return;
+    }
+    const QString name = QStringLiteral("127.0.0.1:%1").arg(relay.port);
+    const QString base = QStringLiteral("ws://") + name;
+
+    // A relay that takes the token: said so, in the log too, and no room is left on it.
+    Checked good = checkRelay(base, relay.token);
+    CHECK(good.ok && good.message.startsWith(QStringLiteral("Connected to the relay at ") + name),
+          "a relay that is there: %s", qPrintable(good.message));
+    CHECK(good.logged(QStringLiteral("I Checking the relay at ") + name) &&
+              good.logged(QStringLiteral("I Connected to the relay at ") + name, QStringLiteral("takes the token")),
+          "the log of a relay that is there: %s", qPrintable(good.log.join(u'\n')));
+    CHECK(!good.log.join(u'\n').contains(relay.token) && !good.message.contains(relay.token), "the token is in the log");
+    CHECK(waitUntil([&] { return relay.log.contains("closed after"); }, 10000),
+          "the check left its room on the relay: %s", relay.log.constData());
+
+    // A trailing slash in the setting is the same relay.
+    CHECK(checkRelay(base + u'/', relay.token).ok, "a relay's URL with a slash at its end");
+
+    // A wrong token, and none: a warning that names the token.
+    for (const QString& token : {QStringLiteral("wrong"), QString()}) {
+        Checked refused = checkRelay(base, token);
+        CHECK(!refused.ok && refused.message.contains(QStringLiteral("token")), "a wrong token: %s",
+              qPrintable(refused.message));
+        CHECK(refused.logged(QStringLiteral("W The relay at ") + name, QStringLiteral("token")) &&
+                  !refused.logged(QStringLiteral("I Connected")),
+              "the log of a wrong token: %s", qPrintable(refused.log.join(u'\n')));
+    }
+
+    // Something that isn't a relay's URL: no connection is tried.
+    for (const QString& url : {QStringLiteral("http://") + name, QStringLiteral("relay.example"), QStringLiteral("wss://")}) {
+        Checked bad = checkRelay(url, relay.token);
+        CHECK(!bad.ok && bad.message.contains(QStringLiteral("ws://")), "%s as a relay: %s", qPrintable(url),
+              qPrintable(bad.message));
+    }
+
+    // Nothing listens there.
+    QTcpServer gone;
+    CHECK(gone.listen(QHostAddress::LocalHost), "no port for the test");
+    const int freePort = gone.serverPort();
+    gone.close();
+    Checked nobody = checkRelay(QStringLiteral("ws://127.0.0.1:%1").arg(freePort), relay.token);
+    CHECK(!nobody.ok && nobody.message.startsWith(QStringLiteral("Couldn't reach the relay")) &&
+              nobody.logged(QStringLiteral("W The relay at 127.0.0.1:%1 can't be used").arg(freePort)),
+          "a relay that isn't there: %s", qPrintable(nobody.message));
+
+    // Something takes the connection and says nothing: the check gives up.
+    QTcpServer silent;
+    CHECK(silent.listen(QHostAddress::LocalHost), "no port for the test");
+    Checked waited = checkRelay(QStringLiteral("ws://127.0.0.1:%1").arg(silent.serverPort()), relay.token, 1000);
+    CHECK(!waited.ok && waited.message.contains(QStringLiteral("didn't answer within 1 s")), "a relay that says nothing: %s",
+          qPrintable(waited.message));
+}
+
+// The same of a relay with TLS: asked without it, the answer says wss://; with a certificate
+// this machine doesn't trust, it says so.
+USDCC_TEST(peers_relay_check_tls) {
+    PythonRelay relay;
+    if (!relay.start(0, true)) {
+        CHECK(false, "the relay didn't start with TLS");
+        return;
+    }
+    const QString name = QStringLiteral("127.0.0.1:%1").arg(relay.port);
+
+    Checked plain = checkRelay(QStringLiteral("ws://") + name, relay.token);
+    CHECK(!plain.ok && plain.message.contains(QStringLiteral("wss://")), "ws:// to a relay with TLS: %s",
+          qPrintable(plain.message));
+
+    Checked untrusted = checkRelay(QStringLiteral("wss://") + name, relay.token);
+    CHECK(!untrusted.ok && untrusted.message.startsWith(QStringLiteral("The relay's certificate isn't trusted")),
+          "wss:// to a relay whose CA isn't trusted: %s", qPrintable(untrusted.message));
+
+    // With the test CA, trusted by this process only (test_data/peers/README.md).
+    const QSslConfiguration before = QSslConfiguration::defaultConfiguration();
+    QSslConfiguration tls = before;
+    tls.addCaCertificates(QSslCertificate::fromPath(QStringLiteral(USDCC_SOURCE_DIR "/test_data/peers/relay_ca.pem")));
+    QSslConfiguration::setDefaultConfiguration(tls);
+    Checked trusted = checkRelay(QStringLiteral("wss://") + name, relay.token);
+    QSslConfiguration::setDefaultConfiguration(before);
+    CHECK(trusted.ok && trusted.logged(QStringLiteral("I Connected to the relay at ") + name),
+          "wss:// to a relay whose CA is trusted (TLS backend %s): %s\n%s", qPrintable(QSslSocket::activeBackend()),
+          qPrintable(trusted.message), relay.log.constData());
 }
 
 namespace {

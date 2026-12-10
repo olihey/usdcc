@@ -55,6 +55,10 @@ QObject* onSettingChanged(QObject* owner, std::string key, std::function<void()>
 // lives. Returns the connection, as onSettingChanged() does.
 QObject* onSettingsChanged(QObject* owner, std::function<void(const std::string& key)> changed,
                            core::Settings& settings = core::Settings::instance());
+// Calls `changed` whenever Action setting `key` has another status
+// (core::Settings::statusChanged), while `owner` lives. Returns the connection, too.
+QObject* onSettingStatusChanged(QObject* owner, std::string key, std::function<void()> changed,
+                                core::Settings& settings = core::Settings::instance());
 
 // Gives `action` Shortcut setting `key` now and again whenever it changes.
 void bindShortcut(QAction* action, std::string key, core::Settings& settings = core::Settings::instance());
