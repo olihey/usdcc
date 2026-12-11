@@ -267,6 +267,8 @@ a.add_path_action("test.pin", "Pin to Revision 12", lambda ctx: ctx.replace_path
 a.run_path_action("test.pin", context)
 assert stage.GetAttributeAtPath("/T.tex").Get().path == "./a@12.usda", "pinned"
 assert not root.GetPrimAtPath("/T"), "in the weaker layer, not the edit target"
+# A context is what was written when it was made: a fresh one for the pinned value.
+context = a.attribute_path_context(stage, "/T.tex")
 changed, refused = context.rewrite(lambda path: path.replace("@12", ""))
 assert (changed, refused) == (1, []) and stage.GetAttributeAtPath("/T.tex").Get().path == "./a.usda", (changed, refused)
 def raising(path):

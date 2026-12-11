@@ -367,6 +367,10 @@ its elements together.
   - **A Python exception** in `run` becomes the menu's toast with its message; in `applies` or
     `disabled` the command is left out of that menu. Python's commands are taken out before
     the interpreter ends: the app's when its scripting ends, a plain Python's at exit.
+  - **Tests:** `python_assets_path_actions` (in `usdcc_python_tests`, the app's Python) is
+    also run here in a plain Python 3.13, against OpenUSD built with Python and a module of the
+    binding alone: it passes, and Python exits cleanly with commands still registered. The
+    native plugin's check (`plugin_native_test.cpp`) is not built here.
 - **Not yet:** the built-in commands moved onto it (waiting on a decision about the menus'
   layout), `run_many`, and the context's `forget`, `can`, `pin` and `revision`
   (phases 2 and 3).
