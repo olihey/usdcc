@@ -85,6 +85,8 @@ add_library(usdcc_usd SHARED
     src/usd_environment.cpp
     include/usdcc/usd/arnold_runtime.h
     src/arnold_runtime.cpp
+    include/usdcc/usd/prman_runtime.h
+    src/prman_runtime.cpp
     include/usdcc/usd/color_management.h
     src/color_management.cpp
     include/usdcc/usd/linear_exr.h

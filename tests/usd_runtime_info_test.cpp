@@ -7,6 +7,7 @@
 #include "usdcc/core/settings.h"
 #include "usdcc/core/utf8_path.h"
 #include "usdcc/usd/arnold_runtime.h"
+#include "usdcc/usd/prman_runtime.h"
 #include "usdcc/usd/usd_environment.h"
 #include "usdcc/usd/usd_runtime_info.h"
 
@@ -334,5 +335,67 @@ USDCC_TEST(arnold_runtime) {
     }
     usdcc::core::LogHub::instance().removeSink(sink.get());
     CHECK(PXR_NS::ArchGetEnv("PXR_PLUGINPATH_NAME") == before, "the plugin path left alone when Arnold stays off");
+    std::filesystem::remove_all(fake);
+}
+
+// Settings > Renderers > RenderMan's folder (docs/RENDERMAN.md), without a RenderMan:
+// the versions read, where the pack is looked for, and what stops it early. Nothing
+// here turns RenderMan on, so RMANTREE and PATH stay as they were.
+USDCC_TEST(prman_runtime) {
+    CHECK(renderManVersionFromHeader("/* API */\n#define _PRMANAPI_VERSION_  28\n#define _PRMANAPI_VERSION_MAJOR_  28\n"
+                                     "#define _PRMANAPI_VERSION_MINOR_  0\n") == 28,
+          "the major version from prmanapi.h");
+    CHECK(renderManVersionFromHeader("#if _PRMANAPI_VERSION_MAJOR_ >= 27\n#define _PRMANAPI_VERSION_MAJOR_ 29\n") == 29,
+          "from its #define, not a use of it");
+    CHECK(renderManVersionFromHeader("int x;\n") == 0, "none: 0");
+    CHECK(renderManVersionFromPack("OpenUSD 26.08 for RenderMan 28") == 28, "the pack's, from its version");
+    CHECK(renderManVersionFromPack("7.5.4.2") == 0, "none: 0");
+
+    const std::string tree = PXR_NS::ArchGetEnv("RMANTREE");
+    const RenderManStatus off = enableRenderMan("");
+    CHECK(!off.enabled && off.message.empty(), "no folder, nothing done and nothing said");
+
+    const std::filesystem::path fake = std::filesystem::temp_directory_path() / "usdcc_prman_runtime_test";
+    std::filesystem::remove_all(fake);
+    std::filesystem::create_directories(fake / "renderman" / "include");
+    std::filesystem::create_directories(fake / "renderman" / "lib");
+    const std::string fakeRoot = (fake / "usd").generic_string();
+    const std::string folder = (fake / "renderman").generic_string();
+    const RenderManStatus noPack = enableRenderMan(folder, fakeRoot);
+    CHECK(!noPack.enabled && noPack.noPlugins && noPack.message.find("no RenderMan plugins") != std::string::npos,
+          "no pack: %s", noPack.message.c_str());
+
+    std::filesystem::create_directories(fake / "usd" / "plugin" / "prman");
+    std::filesystem::create_directories(fake / "usd" / "usd-plugins");
+    std::ofstream(fake / "usd" / "plugin" / "prman" / "plugInfo.json") << R"({"Includes": ["plugin/usd/*/resources/"]})";
+    const RenderManStatus noVersion = enableRenderMan(folder, fakeRoot);
+    CHECK(!noVersion.enabled && !noVersion.noPlugins && noVersion.message.find("don't say which RenderMan") != std::string::npos,
+          "a pack that doesn't say its RenderMan: %s", noVersion.message.c_str());
+
+    std::ofstream(fake / "usd" / "usd-plugins" / "prman.json") << R"({"pack": "prman", "version": "OpenUSD 26.08 for RenderMan 28"})";
+#if defined(_WIN32)
+    const char* const library = "lib/libprman.dll";
+#elif defined(__APPLE__)
+    const char* const library = "lib/libprman.dylib";
+#else
+    const char* const library = "lib/libprman.so";
+#endif
+    const RenderManStatus noLibrary = enableRenderMan(folder, fakeRoot);
+    CHECK(!noLibrary.enabled && noLibrary.packVersion == 28 && noLibrary.message.find(library) != std::string::npos,
+          "the pack's version read, and no RenderMan in the folder: %s", noLibrary.message.c_str());
+
+    std::ofstream(fake / "renderman" / library) << "not a library";
+    std::ofstream(fake / "renderman" / "include" / "prmanapi.h") << "#define _PRMANAPI_VERSION_MAJOR_  27\n";
+    const RenderManStatus older = enableRenderMan(folder, fakeRoot);
+    CHECK(!older.enabled && older.message.find("is 27") != std::string::npos &&
+              older.message.find("built for RenderMan 28") != std::string::npos,
+          "another RenderMan: %s", older.message.c_str());
+    CHECK(PXR_NS::ArchGetEnv("RMANTREE") == tree, "RMANTREE untouched while RenderMan stays off");
+
+    usdcc::core::Settings settings;
+    defineUsdEnvironmentSettings(settings);
+    CHECK(settings.definition(kUsdRenderManFolderKey) && settings.definition(kUsdRenderManFolderKey)->group == "RenderMan" &&
+              settings.definition(kUsdRenderManFolderKey)->category == "Renderers",
+          "Settings > Renderers > RenderMan");
     std::filesystem::remove_all(fake);
 }

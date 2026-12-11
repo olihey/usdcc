@@ -2,6 +2,7 @@
 
 #include "usdcc/core/log.h"
 #include "usdcc/usd/arnold_runtime.h"
+#include "usdcc/usd/prman_runtime.h"
 
 #include <pxr/base/arch/defines.h>
 #include <pxr/base/arch/env.h>
@@ -130,6 +131,19 @@ void defineUsdEnvironmentSettings(core::Settings& settings) {
                      .type = SettingType::Folder,
                      .defaultValue = std::string(),
                      .appliesAtNextStart = true});
+    // On the Renderers page, above the settings of RenderMan's delegates, which
+    // renderer_settings.cpp groups by their names ("RenderMan RIS", ...).
+    settings.define({.key = kUsdRenderManFolderKey,
+                     .category = "Renderers",
+                     .group = "RenderMan",
+                     .label = "RenderMan folder",
+                     .description = "A RenderMan Pro Server install (the folder with include/prmanapi.h and lib/libprman), "
+                                    "to render with RenderMan in the viewport. Empty: RenderMan is off. Needs usdcc's "
+                                    "RenderMan plugins and the RenderMan version they were built for. RenderMan comes "
+                                    "from Pixar, with a licence of its own (the free non-commercial one will do).",
+                     .type = SettingType::Folder,
+                     .defaultValue = std::string(),
+                     .appliesAtNextStart = true});
 #if defined(ARCH_OS_DARWIN)
     // With Cycles' own settings, which renderer_settings.cpp groups under "Cycles".
     settings.define({.key = kUsdCyclesDeviceKey,
@@ -248,6 +262,13 @@ void applyUsdEnvironmentSettings(const core::Settings& settings) {
         waitingArnold() = {arnoldFolder, arnold.message, false};
     } else if (!arnold.message.empty()) {
         USDCC_LOG_WARNING("usdcc.usd", "{}", arnold.message);
+    }
+
+    const RenderManStatus renderman = enableRenderMan(settings.get<std::string>(kUsdRenderManFolderKey));
+    if (renderman.enabled) {
+        USDCC_LOG_INFO("usdcc.usd", "{}", renderman.message);
+    } else if (!renderman.message.empty()) {
+        USDCC_LOG_WARNING("usdcc.usd", "{}", renderman.message);
     }
 }
 
