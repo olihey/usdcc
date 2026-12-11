@@ -11,6 +11,7 @@
 #include "usdcc/assets/credentials.h"
 #include "usdcc/assets/logins.h"
 #include "usdcc/assets/disk_cache.h"
+#include "usdcc/assets/hash.h"
 #include "usdcc/assets/lookup.h"
 #include "usdcc/assets/paths.h"
 #include "usdcc/assets/sources.h"
@@ -34,9 +35,11 @@
 #include <pxr/usd/usd/stage.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -1426,5 +1429,87 @@ USDCC_TEST(assets_sources_are_named_with_their_aliases) {
 
     const Result<Config> slashed = Config::parse(R"({ "endpoints": { "a/b": { "scheme": "webdav", "url": "https://x" } } })");
     CHECK(!slashed.ok(), "a file can't spell another source's ids");
+    fs::remove_all(folder);
+}
+
+// ---- SHA-256 (hash.h): what an asset server is told of a file before it's sent -----------
+
+USDCC_TEST(assets_sha256_matches_the_standard) {
+    // FIPS 180-4's own examples.
+    CHECK(sha256Hex("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "of nothing");
+    CHECK(sha256Hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "of \"abc\": %s", sha256Hex("abc").c_str());
+    CHECK(sha256Hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") ==
+              "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+          "of 56 bytes, which is two blocks");
+    CHECK(sha256Hex(std::string(1000000, 'a')) == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0", "of a million a's");
+
+    // Around the edges of a block, against Python's hashlib, and in pieces of every size.
+    const std::pair<size_t, const char*> expected[] = {
+        {55, "1deace58c745f3ecadde68a5923f494c3703fa73f0306483ccb898a5826e8d70"},
+        {56, "06dbe23685750e4d3881ded95047abaf93fa8f9c5d3501dc57c717a72ff1398e"},
+        {63, "47fb38b12335c9298d09280515c0666489a189d1554bb0ac1a0740806ce9d8b6"},
+        {64, "dfa798724b1a8014994f363e5da7474ed26ce3757fb29e07aa47ad5a9352d37b"},
+        {65, "dd2eab5a5507d7717c63ce953d9ac61752c21e664425ad1227054722a0d97f69"},
+        {119, "c6e0f435df5d7d265baacca31e0602c00aa22fa6d3819aed664649294c743756"},
+        {120, "17eb8960823a644bde3065620bb9d45931fe8993fd8eb692a17aff0fd725db6a"},
+        {1000003, "cfac01d21a4a2bf8dc11816e3b83d63d19e7f04b1921d5ae47379a08cf856cdd"},
+    };
+    const auto content = [](size_t size) {
+        std::string bytes(size, '\0');
+        for (size_t i = 0; i < size; ++i) bytes[i] = static_cast<char>((i * 7 + 3) % 251);
+        return bytes;
+    };
+    for (const auto& [size, hex] : expected) {
+        const std::string bytes = content(size);
+        CHECK(sha256Hex(bytes) == hex, "of %d bytes: %s", int(size), sha256Hex(bytes).c_str());
+    }
+    const std::string bytes = content(1000);
+    int wrong = 0;
+    for (size_t piece = 1; piece <= 200; ++piece) {
+        Sha256 hash;
+        for (size_t at = 0; at < bytes.size(); at += piece) hash.update(bytes.data() + at, std::min(piece, bytes.size() - at));
+        const std::array<uint8_t, 32> digest = hash.digest();
+        Sha256 whole;
+        whole.update(bytes.data(), bytes.size());
+        wrong += digest != whole.digest();
+    }
+    CHECK(wrong == 0, "the same in pieces of 1 to 200 bytes as in one: %d differ", wrong);
+
+    // A file's, read in blocks: one larger than a block of the reader's.
+    const fs::path folder = fs::temp_directory_path() / ("usdcc-assets-hash-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(folder);
+    const fs::path file = folder / fromUtf8(
+                                       "gr\xc3\xb6\xc3\x9f"
+                                       "e.bin");
+    const std::string large = content(3 * 1024 * 1024 + 17);
+    std::ofstream(file, std::ios::binary) << large;
+    Cancel cancel;
+    const Result<std::string> hashed = sha256HexOfFile(file, cancel);
+    CHECK(hashed.ok() && hashed.value == sha256Hex(large), "a file of three megabytes and a bit, with a name outside ASCII: %s", hashed.message.c_str());
+    std::ofstream(folder / "empty.bin", std::ios::binary);
+    CHECK(sha256HexOfFile(folder / "empty.bin", cancel).value == sha256Hex(""), "and an empty one");
+    CHECK(sha256HexOfFile(folder / "nothing.bin", cancel).status == Status::Error, "a file that isn't there is an error");
+    cancel.cancel();
+    CHECK(sha256HexOfFile(file, cancel).status == Status::Cancelled, "and a cancelled one is cancelled");
+
+    // How long a save reads a file once more for (docs/ASSET_SERVER.md §16 #9), when asked:
+    // USDCC_TIME_SHA256 is the megabytes to hash.
+    const int megabytes = std::atoi(TfGetenv("USDCC_TIME_SHA256").c_str());
+    if (megabytes > 0) {
+        const fs::path big = folder / "big.bin";
+        {
+            std::ofstream out(big, std::ios::binary);
+            const std::string block = content(1024 * 1024);
+            for (int i = 0; i < megabytes; ++i) out.write(block.data(), std::streamsize(block.size()));
+        }
+        Cancel go;
+        for (int run = 0; run < 2; ++run) {
+            const auto started = std::chrono::steady_clock::now();
+            const Result<std::string> timed = sha256HexOfFile(big, go);
+            const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+            std::printf("  SHA-256 of a file of %d MB, run %d: %.2f s, %.0f MB/s (%s)\n", megabytes, run + 1, seconds, megabytes / seconds,
+                        timed.value.substr(0, 12).c_str());
+        }
+    }
     fs::remove_all(folder);
 }

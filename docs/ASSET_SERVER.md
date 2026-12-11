@@ -9,7 +9,8 @@ In a cloud it's the same server on the cloud's store.
 **Status:** planned 2026-12-06, rewritten around an S3 store on 2026-12-08. Being built as
 [ASSET_SERVER_IMPLEMENTATION.md](ASSET_SERVER_IMPLEMENTATION.md) says: so far the package, its
 signing, its side of the store, the server for reading, the `usdcc://` protocol in usdcc,
-reading (2026-12-11, §15.1), and of phase 2 the server's uploads, delete and move.
+reading (2026-12-11, §15.1), and of phase 2 the server's uploads, delete and move, and saving
+from usdcc.
 "Checked" below means read in this repository; "checked online" means read on the live page on
 the day §18 gives; "tried" means run against RustFS on 2026-12-08 (§2.2); everything else is an
 assumption until it's tried. §16 lists what isn't decided; where the text describes one of those,
@@ -689,8 +690,10 @@ is plain http is refused, which no test asks. The app's own dialogs weren't trie
    And whether a studio wants the store reachable from outside at all.
 8. **How fast listings are** (§5.3): the store's, of 100,000 keys, and `/tree`'s. To be measured
    in phase 1 before anything is built to help it.
-9. **Hashing before an upload:** usdcc reads a file once more to know its SHA-256. Measured in
-   phase 2; a file of some GB may want it done while it's written.
+9. **Hashing before an upload:** usdcc reads a file once more to know its SHA-256. Measured
+   (2026-12-11): 2.3 seconds for a file of 1 GB, 440 MB a second, with the plain SHA-256 of
+   `usdcc_assets` on one x64 desktop. A file of some GB may still want it done while it's
+   written, or with the processor's own SHA instructions, which are several times as fast.
 10. **How close to NVIDIA's Omniverse Storage APIs?** They split the same way (files with
     versions, notifications, permissions, thumbnails), are in beta, and have no tags or search
     (checked online). Read them before §5 is fixed; follow them where it costs nothing.

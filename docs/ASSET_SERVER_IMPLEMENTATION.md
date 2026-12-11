@@ -11,8 +11,10 @@ reading, tested against the store in memory and, in CI, against RustFS 1.0.7. PR
 top of that (§5.3): the `usdcc://` protocol in usdcc, tested against a server made up in the test
 program and, in CI, against the real server on RustFS 1.0.7. PR 4 is written on top of that
 (§6.1): uploads, a delete and a move on the server, tested against the store in memory and, in
-CI, against RustFS 1.0.7. "Checked" means read in this repository on that day, "checked online"
-means read on the live page; everything else is an assumption until it's tried.
+CI, against RustFS 1.0.7. PR 5 is written on top of that (§6.2): saving from usdcc, tested
+against a server made up in the test program and against the real server on the store in
+memory; against RustFS it hasn't run yet. "Checked" means read in this repository on that day,
+"checked online" means read on the live page; everything else is an assumption until it's tried.
 
 ## 1. Decided
 
@@ -527,7 +529,7 @@ the cache with no download, and the same works against the real server and RustF
 | `listPage`, `canList` | `GET …/tree/<folder>`, a page each; `next` is the token |
 | `list` | `GET …/tree/<folder>?whole=1`. "Too many": "not supported", and resolving asks `stat` (§3.5) |
 | `fetch` | `GET …/files/<path>` with the token and no redirect followed; then the `Location` with no login, into the file. A `403` from the store: the server is asked once more |
-| `put`, `canPut` | Phase 2 |
+| `put`, `canPut` | Phase 2 (§6.2) |
 
 - **The store gets no login in any setup:** the second request is built without one, so both
   setups of §3.6 work.
@@ -680,6 +682,66 @@ the API is in the bucket's `assets.json`.
 - **Not here:** delete and move in usdcc. The transport has no call for them, and the first
   place that needs them is the Asset Browser.
 
+**As built (2026-12-11, issue #276), where it's more than or other than what this section first said:**
+
+- **`hash.h` in `usdcc_assets`:** `Sha256`, `sha256Hex` and `sha256HexOfFile`, which reads in
+  blocks of 1 MB and can be cancelled. Plain C++, with no instructions of one processor's.
+  **Timed:** 2.3 seconds for a file of 1 GB (440 MB a second) on the x64 desktop this was
+  written on, twice over. Tested against FIPS 180-4's examples and Python's `hashlib` around
+  the edges of a block.
+- **`put` is two requests,** as `fetch` is: `POST …/uploads` with the login, then the `PUT` to
+  the store with the URL and every header the server answered, and no login. A URL the store
+  refuses with `403` is asked for again, once.
+- **`knownEtag` is `base` as it is:** empty is `none`, `*` is `any`, anything else the ETag,
+  unchanged. The ETag `put` returns is the store's answer to the `PUT`, unchanged.
+- **`exists`** is a save with nothing sent: the answer's ETag is the new version.
+- **What a refusal becomes.** The store's `412` and `409` are a conflict, with its own code in
+  the message. A login without `write` is "not allowed", in the server's sentence. A path that
+  can't be saved to (`bad_path`, `not_a_file`, `not_a_folder`, `too_large`) is an error, in the
+  server's sentence. A `404` or `405` for `/uploads` is "not supported": a server from before
+  it took saves.
+- **`canPut` is true for the protocol,** not for a login: a user who may only read is told
+  when they save, not before. The transport has no way to ask per server, and `GET /api/v1`
+  doesn't say what a token may do yet.
+- **The index a moment behind (§9), and what was done about it.** After a save usdcc forgets
+  its answers for the path and asks again, and the server's listing still has the file as it
+  was, or not at all: a stage saved and reloaded would have opened the version before, from the
+  cache. So the plugin remembers what it saved (`Saved`), and corrects what the server says of
+  that file:
+  - The ETag from before the save, or no file where a new one was saved: the server hasn't
+    heard, and the answer is what was saved. A folder that only exists through such a file is
+    there too.
+  - The ETag that was saved, in a listing: the server has heard, and the save is forgotten.
+    Not when a file is asked about by itself: the server answers a file its index doesn't know
+    from the store, which says nothing about the index.
+  - Any other ETag: someone saved after, and the server's word stands.
+  - For a minute at most. A store's event that never comes is repaired by the server's scan
+    (§9), and isn't covered up for longer.
+  - In this process only: another usdcc, and usdcc started again, see the listing as it is.
+  - In a folder listed in several pages, a new file appears when the server has heard: there's
+    no telling which page a name belongs to.
+- **Someone else's save while the server hasn't heard** isn't seen until it has, as before. It
+  can't be saved over: the store holds the save to the version usdcc has.
+- **Tests, in the test program:** `AssetServerFake` signs uploads and its store takes them: it
+  refuses a `PUT` whose headers aren't the ones signed, whose condition doesn't hold and whose
+  body isn't the content promised, and its index can be held a moment behind. Three tests on
+  it: the transport's `put` with every refusal; layers saved, exported and saved over
+  themselves, with the checks WebDAV and S3 share; and saving while the server hasn't heard.
+  The SHA-256 has one of its own.
+- **Do the tests notice?** With what was saved never remembered, 11 checks fail; with the login
+  sent to the store, 45; with the condition left out, 21.
+- **Against the real thing:** `assets_assetserver_saves_to_a_real_server`, when
+  `USDCC_ASSETSERVER_E2E` is set: save, open at once, save again, save over a version it isn't,
+  save over someone else's change, save a new file where one appeared, other content than was
+  promised, the server's own listing once it has heard, and a layer exported and saved over
+  itself. The login the Linux job makes has `write` now. On the machine this was written on it
+  passed against the real server on the tests' S3 store in memory, served on a port, its events
+  delivered a second late. **It hasn't run against RustFS.**
+- **Not run where this was written:** clang-tidy, and the build on Linux and macOS. CI runs
+  them.
+- **Not tried by hand:** File > Save in the app. `ArWritableAsset` is what the tests write
+  through, as Sdf does.
+
 ### 6.3 PR 6: metadata, search, `library.json`
 
 - **The index gains `items`:** what [ASSET_BROWSER.md](ASSET_BROWSER.md) §8.2 calls an item, its
@@ -739,7 +801,7 @@ One or two pull requests each, planned in detail when the one before is merged.
 | 2 | The index and the API | Large | Written (§5.2) |
 | 3 | The protocol in usdcc | Medium | Written (§5.3) |
 | 4 | Uploads, delete, move | Medium | Written (§6.1) |
-| 5 | Saving from usdcc | Small | PRs 3 and 4 |
+| 5 | Saving from usdcc | Small | Written (§6.2) |
 | 6 | Metadata, search, `library.json` | Medium | PR 2 |
 | 7 | The page | Small | PR 6; §2 #6 |
 
@@ -756,7 +818,8 @@ PRs 3 and 4 don't touch the same files and can be worked on at the same time, as
   else depends on events being prompt.
 - **The index a moment behind the store** (the design's §5.2): usdcc saves, then lists, and
   doesn't see its file. The plugin already has the new ETag from the store; a test in PR 5 saves
-  and reopens at once.
+  and reopens at once. Done in §6.2: the plugin answers for what it saved until the server has
+  heard.
 - **Clocks:** a signed URL is good from the server's clock, checked by the store's. On one
   machine they're one clock; on two, five minutes leaves little room.
 - **A proxy that rewrites the path** in front of the store breaks every signature (§3.6). The
