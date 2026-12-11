@@ -6,7 +6,8 @@ itself isn't repeated here; "the design's §n" is a section of that page.
 
 **Status:** written 2026-12-11, revised the same day after a first review. PR 1 is written and
 not merged (§5.1): the package, its signing and its side of the store, tested against a store
-in memory and, in CI, against RustFS 1.0.7. "Checked" means read in this repository on that day,
+in memory and, in CI, against RustFS 1.0.7. PR 2 is written on top of it (§5.2):
+the index and the API for reading, tested against the store in memory. "Checked" means read in this repository on that day,
 "checked online" means read on the live page; everything else is an assumption until it's tried.
 
 ## 1. Decided
@@ -389,64 +390,102 @@ the parser looked in the wrong place.
 
 ### 5.2 PR 2: the index and the API
 
-Done when `curl` with a token lists a folder, follows `/files` to the store, and sees a file
-that an S3 tool put there a second ago.
+Written on 2026-12-11, on top of PR 1 (issue #267). Done when `curl` with a token lists a
+folder, follows `/files` to the store, and sees a file that an S3 tool put there a second ago:
+the workflow has a step that does exactly that, not yet run.
 
 ```
 usdcc_assetserver/
   index/__init__.py   the interface
   index/sqlite.py
-  library.py          applies the store's events and a scan to the index
+  library.py          which keys are paths; the store's events and a scan into the index
   auth.py             the users file, tokens, rights
-  api/app.py          the application, the token check, errors
+  api/app.py          the application, the token check, how a refusal is said
   api/files.py        info, tree, files, urls
   api/store_events.py
   api/models.py       what goes in and out, as types
   __main__.py         + serve, scan, users
+tests/
+  api_server.py       a server on the S3 store in memory, for the tests below
+  test_index.py  test_auth.py  test_api.py  test_api_events.py  test_main_server.py
+  test_server_on_store.py   the server on a real store, which reports to it itself
+  test_time_keys.py  store/time_keys.py   100,000 files, timed
 ```
 
-- **The index,** one SQLite file in `--state`, in WAL mode:
-  - `files`: library, path, folder, name, size, time, ETag, version, SHA-256 (may be empty).
-    Keyed by library and path, with an index on library, folder and name.
-  - `folders`: library, path, how many files are directly in it and how many under it. A folder
-    exists while the second is above zero, as in S3; the first answers §3.5's "too many".
-  - `seen_events`: key, version and sequencer, for an event that comes twice (the design's
-    §8.1).
-  - `state`: the schema's version.
-- **A page of `/tree`** is "names after this one, up to 1,000", by the index. No offsets, so page
-  100 costs what page 1 does.
-- **The SHA-256 is filled when it's known:** from the event of an upload that sent one. A scan
-  doesn't ask the store for 100,000 of them; `HEAD /files` asks for one when it's empty.
-- **`.asset_info` is in the index and not in `/tree`,** as the browser never lists dot-folders
-  ([ASSET_BROWSER.md](ASSET_BROWSER.md) §8.2). `/files` serves what's in it.
-- **A scan** pages through the bucket and makes the index equal to it: at start when the index
-  is empty, with `usdcc-assetserver scan`, and nightly.
-- **The calls,** all under the library's URL except the first and the last two:
+**The calls,** all under the library's URL, `/api/v1/libraries/<name>`, except the first and
+the last two. The package's README has each with its fields.
 
 | Call | Answers |
 |---|---|
 | `GET /api/v1` | Name, version, what it can do, and each library with its URL and the caller's rights |
-| `GET …/tree/<folder>?after=<token>&limit=<n>` | `entries` (name, folder or not, size, time, ETag, SHA-256) and `next`. With `whole=1`: all of them, or "too many" (§3.5) |
-| `HEAD …/files/<path>` | Size, time and ETag as headers; a header says when it's a folder |
+| `GET …/tree/<folder>?after=<token>&limit=<n>` | `entries` (name, folder or not, size, time, ETag, SHA-256) and `next`. With `whole=1`: all of them, or `too_many` (§3.5) |
+| `HEAD …/files/<path>` | Kind, size, time, ETag and SHA-256, as headers |
 | `GET …/files/<path>` | `307` to a signed URL, good for five minutes (§3.7) |
-| `POST …/urls` | For a list of paths, or a folder: each file's entry and a signed URL |
+| `POST …/urls` | For a list of paths, or a folder with everything below it: each file's entry and a signed URL |
 | `POST /store-events` | The store's, with its own token |
 | `GET /docs`, `GET /openapi.json` | The API, described from the code |
 
-- **Logins:** `users.json` in `--state`: a user, the SHA-256 of each token, and rights per
-  library. `usdcc-assetserver users add anna --library show --may read` prints the token once.
-  Phase 1 checks `read`.
-- **Errors** are a status and `{"code", "message"}`, the message a sentence for the user (the
-  design's §5).
-- **TLS** with `--certfile` and `--keyfile`, as the hub has, or plain HTTP behind a proxy.
-- **Tests,** on the fake store: paging to the end with 2,500 entries; `whole=1` at 1,000 and at
-  1,001; a wrong and a missing token; a user with no right to a library; an event twice; an
-  event for a delete; the index deleted and built again equal; a signed URL's host is the public
-  one; no route but `/store-events` and `/docs` answers without a token. On RustFS: the `curl`
-  sentence above, and the server stopped during writes with nothing missed after.
-- **100,000 keys, timed** (the design's §16 #8): a script in `tests/store/` that isn't part of
-  CI. It writes them, then times the store's listing, a scan into an empty index, and `/tree` to
-  the last page. The numbers go into the design's §5.3 before anything is built to help them.
+**What's shown, and how:**
+
+| What | How | Result |
+|---|---|---|
+| A folder of 2,500 files pages to the end, by a scan of three of the store's pages | On the store in memory | Pass |
+| `whole=1` at the limit and one over | The same | Pass |
+| A missing, a wrong and a taken-back token; a library the user may not read | The same | Pass |
+| No call of a client's answers without a token | Every call the API describes of itself is asked without one | Pass |
+| An event twice, and one that comes late | The same | Pass |
+| A delete, and a version brought back by removing the delete's marker | The same | Pass |
+| The index deleted and built again equal | Events into one index, a scan into another, compared | Pass |
+| A signed URL names the public address, and the store takes it with no login and refuses it with one | The same | Pass |
+| `serve` as the command runs it | Started on a port of the machine, asked over HTTP, stopped | Pass |
+| The server on RustFS: a file put into the store is listed and read; nothing missed while the server is stopped | `test_server_on_store.py` and the workflow's `curl` step | **Not run:** CI's next run is the first time |
+| 100,000 files, timed | `tests/store/time_keys.py`, by hand from the workflow | **Not run.** The script runs on 1,234 files in memory |
+
+**As built, where it's more than or other than what this section first said:**
+
+- **The index,** one SQLite file in `--state`, in WAL mode, as planned: `files`, `folders` with
+  both counts, `seen_events`, `state`. A file of another schema is emptied and scanned again.
+- **An event that's older than what's known of its file is dropped,** not only one that comes
+  twice. `seen_events` keeps the last sequencer applied per file, and a delete leaves its row
+  there for a day, so a write that arrives after the delete that followed it doesn't bring the
+  file back.
+- **A delete's event doesn't say what's left.** It's a marker over the file, or one version
+  gone, and then an older one is the newest again. The server asks the store with one `HEAD`.
+  While the store can't be asked the event is answered `502` or `503`, and the store posts it
+  again.
+- **A scan beside events:** what an event has told of since the scan began is left as the
+  event said, by a page of the scan and by its sweep at the end. The tests caught the sweep
+  removing a file whose event came in the clock's same moment as the scan began.
+- **A scan doesn't know versions or hashes:** a listing has neither. A file whose size and ETag
+  are as the index has them keeps what an event said of it.
+- **A key that's no path is no file of the library:** `a//b`, `folder/`, `../a`, a name with a
+  backslash or a control character. It stays in the store and isn't listed.
+- **A page's token** is the last entry's name with whether it was a folder, since the store
+  allows a file and a folder of one name. Folders come before files of that name.
+- **`HEAD /files` has the size in `x-usdcc-size`,** not `Content-Length`: the `GET` of the same
+  path is a redirect with no body, and a proxy may hold a `HEAD` to that.
+- **A file the index hasn't heard of yet** is asked of the store, for `GET` and `HEAD` of
+  `/files`: the index is a moment behind (§9). `/tree` and `/urls` answer from the index alone.
+- **A hash the index hasn't** is asked of the store by `HEAD /files`, once per file and content.
+- **`too_many` is a `400`** with that code. A status of its own would say less.
+- **`/` answers anyone** with the server's name and where its API is: the store asks `HEAD /`
+  before it posts.
+- **Logins:** `users.json` in `--state`, as planned; `users add`, `list`, `remove`. `add` prints
+  the token alone, so a script can take it. The server reads the file again when it changes.
+- **A user with no right in a library** isn't told it exists by `GET /api/v1`; asked for by
+  name, it's `403`.
+- **`serve --library`** names what's served, once for each: the store's keys may open other
+  buckets. `--public-url` is the server's own address behind a proxy, for the URLs of
+  `GET /api/v1`.
+- **The first scan is done before the port opens,** so no client sees half an index. The store
+  keeps its events meanwhile.
+- **`usdcc-assetserver scan`** is another process on the same index file, so the scan's number
+  is kept in the file.
+- **The store's own words don't reach a client:** a refusal by the store is `502` with a
+  sentence of ours, and the store's goes to the log.
+- **`/docs` loads its page's script from a CDN,** as FastAPI's does. On a network with no way
+  out it's blank; `/openapi.json` is all there.
+- **Not done here:** the nightly scan is every `--scan-hours` from the start, not at night.
 
 ### 5.3 PR 3: the protocol in usdcc
 
@@ -585,7 +624,7 @@ One or two pull requests each, planned in detail when the one before is merged.
 | PR | What | Size | Needs |
 |---|---|---|---|
 | 1 | The package and the store | Medium | Written (§5.1) |
-| 2 | The index and the API | Large | PR 1; §2 #1 and #2 |
+| 2 | The index and the API | Large | Written (§5.2) |
 | 3 | The protocol in usdcc | Medium | PR 2; §2 #4 |
 | 4 | Uploads, delete, move | Medium | PR 2 |
 | 5 | Saving from usdcc | Small | PRs 3 and 4 |

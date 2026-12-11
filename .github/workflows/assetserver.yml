@@ -1,6 +1,6 @@
 # The asset server (docs/ASSET_SERVER.md, src/usdcc_assetserver): Ruff, then its tests against
-# an S3 store in memory and against RustFS in a container. Not a required check, as it only runs
-# when the package changes.
+# an S3 store in memory and against RustFS in a container, and the server run as a process and
+# asked with curl. Not a required check, as it only runs when the package changes.
 name: Asset server
 
 on:
@@ -10,6 +10,11 @@ on:
   pull_request:
     paths: [src/usdcc_assetserver/**, .github/workflows/assetserver.yml]
   workflow_dispatch:
+    inputs:
+      time_keys:
+        description: Also time a folder of 100,000 files (docs/ASSET_SERVER.md §5.3). Some minutes
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -78,6 +83,8 @@ jobs:
           USDCC_ASSETSERVER_TEST_STORE_SECRET_KEY: ${{ env.STORE_SECRET_KEY }}
           USDCC_ASSETSERVER_TEST_EVENTS: arn:rustfs:sqs:us-east-1:primary:webhook
           USDCC_ASSETSERVER_TEST_EVENTS_PORT: ${{ env.EVENTS_PORT }}
+          # What the store above was given as its webhook's token: the server checks it.
+          USDCC_ASSETSERVER_TEST_EVENTS_TOKEN: usdcc-ci-events
         run: python -m unittest discover -s tests -v
 
       - name: The command, against RustFS
@@ -89,6 +96,79 @@ jobs:
           usdcc-assetserver setup --store http://127.0.0.1:9000 --library ci-show --events arn:rustfs:sqs:us-east-1:primary:webhook
           usdcc-assetserver setup --store http://127.0.0.1:9000 --library ci-show
 
+      - name: The server as a process, asked with curl
+        # What docs/ASSET_SERVER_IMPLEMENTATION.md §5.2 is done by: curl with a token lists a
+        # folder, follows /files to the store, and sees a file put there a second ago.
+        env:
+          USDCC_ASSETSERVER_STORE_ACCESS_KEY: ${{ env.STORE_ACCESS_KEY }}
+          USDCC_ASSETSERVER_STORE_SECRET_KEY: ${{ env.STORE_SECRET_KEY }}
+          USDCC_ASSETSERVER_EVENTS_TOKEN: usdcc-ci-events
+          AWS_ACCESS_KEY_ID: ${{ env.STORE_ACCESS_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.STORE_SECRET_KEY }}
+          # A plain upload, with no checksum trailing the body: this step is about the server.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+        run: |
+          state="$RUNNER_TEMP/assetserver-state"
+          server="http://127.0.0.1:$EVENTS_PORT"
+          library="$server/api/v1/libraries/ci-show"
+          token="$(usdcc-assetserver users add ci --state "$state" --library ci-show)"
+          echo "::add-mask::$token"
+          usdcc-assetserver serve --store http://127.0.0.1:9000 --library ci-show --state "$state" --port "$EVENTS_PORT" &
+          curl -fsS --retry 30 --retry-delay 1 --retry-connrefused "$server/" && echo
+
+          # An S3 tool that knows nothing of the server.
+          printf '#usda 1.0\n(a crate)\n' > Crate.usd
+          python -c "import boto3; boto3.client('s3', endpoint_url='http://127.0.0.1:9000', region_name='us-east-1').upload_file('Crate.usd', 'ci-show', 'Props/My Crate/Crate.usd')"
+
+          for _ in $(seq 50); do
+            curl -fsS --oauth2-bearer "$token" "$library/tree/Props/My%20Crate" | tee tree.json | grep -q '"Crate.usd"' && break
+            sleep 0.2
+          done
+          cat tree.json && echo
+          grep -q '"Crate.usd"' tree.json
+          curl -fsS --oauth2-bearer "$token" --head "$library/files/Props/My%20Crate/Crate.usd"
+          # -L goes on to the store. curl leaves the token behind, as usdcc does: another address.
+          curl -fsSL --oauth2-bearer "$token" "$library/files/Props/My%20Crate/Crate.usd" -o got.usd
+          cmp Crate.usd got.usd
+          # And without a token there's nothing.
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$library/tree")" = 401
+          kill %1
+
       - name: The store's log, when something failed
         if: failure()
         run: docker logs "${{ job.services.store.id }}" 2>&1 | tail -200
+
+  # Not a check: numbers for the design, asked for by hand.
+  timing:
+    name: 100,000 files, timed
+    if: github.event_name == 'workflow_dispatch' && inputs.time_keys
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: src/usdcc_assetserver
+    services:
+      store:
+        image: rustfs/rustfs:1.0.7
+        ports:
+          - 9000:9000
+        env:
+          RUSTFS_ACCESS_KEY: usdcc-ci-access
+          RUSTFS_SECRET_KEY: usdcc-ci-secret-key
+          RUSTFS_CONSOLE_ENABLE: "false"
+        options: >-
+          --health-cmd "curl -fsS http://127.0.0.1:9000/health/ready"
+          --health-interval 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements.txt
+      - name: Time them
+        env:
+          USDCC_ASSETSERVER_STORE_ACCESS_KEY: ${{ env.STORE_ACCESS_KEY }}
+          USDCC_ASSETSERVER_STORE_SECRET_KEY: ${{ env.STORE_SECRET_KEY }}
+        # The bucket goes with the container.
+        run: python tests/store/time_keys.py --store http://127.0.0.1:9000 --keep | tee -a "$GITHUB_STEP_SUMMARY"

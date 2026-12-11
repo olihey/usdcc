@@ -11,7 +11,7 @@ description = "The asset server of usdcc: libraries of assets in an S3 store, re
 readme = "README.md"
 license = "BSD-3-Clause"
 requires-python = ">=3.13"
-dependencies = ["httpx>=0.28"]
+dependencies = ["fastapi>=0.135", "httpx>=0.28", "uvicorn>=0.30"]
 
 [project.optional-dependencies]
 # The AWS SDK, as a second opinion on the signing in the tests. Never installed with the server.
@@ -24,7 +24,7 @@ Homepage = "https://github.com/olihey/usdcc"
 usdcc-assetserver = "usdcc_assetserver.__main__:main"
 
 [tool.setuptools]
-packages = ["usdcc_assetserver"]
+packages = ["usdcc_assetserver", "usdcc_assetserver.api", "usdcc_assetserver.index"]
 
 [tool.setuptools.dynamic]
 version = {attr = "usdcc_assetserver.__version__"}
@@ -40,5 +40,7 @@ target-version = "py313"
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "ASYNC", "S", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
+# Its SQL is put together from the columns' names in the file itself. Every value is a parameter.
+"usdcc_assetserver/index/sqlite.py" = ["S608"]
 # A test asserts, and names keys and tokens that open nothing.
 "tests/**" = ["S101", "S105", "S106"]
