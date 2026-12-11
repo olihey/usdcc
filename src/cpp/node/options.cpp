@@ -28,13 +28,14 @@ void Options::add(QCommandLineParser& parser) {
         "  render <stage>   render a stage's frames, then exit (0 done, 1 failed, 2 bad arguments, 130 cancelled)\n"
         "  renderers        list the renderers, and why one can't render here\n"
         "  validate <stage> check a stage with a validation profile (0 nothing found, 1 findings, 2 couldn't run)\n"
+        "  diff <a> <b>     what is different between two stages (0 the same, 1 different, 2 couldn't run)\n"
         "  serve            render for peers in render queue rooms, until stopped\n"
         "  queue            a render queue server: takes artists' jobs and hands them to nodes, until stopped"));
     parser.addHelpOption();
     // Not addVersionOption(): it prints only the version, and this says what the build has too.
     parser.addOption({QStringLiteral("version"), QStringLiteral("Print the version and the features this build has, then exit.")});
-    parser.addPositionalArgument(QStringLiteral("command"), QStringLiteral("render, renderers, validate, serve or queue"));
-    parser.addPositionalArgument(QStringLiteral("stage"), QStringLiteral("render, validate: the USD file"), QStringLiteral("[stage]"));
+    parser.addPositionalArgument(QStringLiteral("command"), QStringLiteral("render, renderers, validate, diff, serve or queue"));
+    parser.addPositionalArgument(QStringLiteral("stage"), QStringLiteral("render, validate: the USD file; diff: the two"), QStringLiteral("[stage]"));
     // Every command.
     parser.addOption({QStringLiteral("profile"), QStringLiteral("The profile: its settings, logs and key (default usdcc-node)."),
                       QStringLiteral("name")});
@@ -46,9 +47,9 @@ void Options::add(QCommandLineParser& parser) {
                       QStringLiteral("file")});
     parser.addOption({QStringLiteral("no-gpu"),
                       QStringLiteral("No OpenGL and no window system, and Storm isn't offered. For a machine with no GPU.")});
-    parser.addOption({QStringLiteral("json"), QStringLiteral("render, renderers, validate: JSON lines on stdout.")});
+    parser.addOption({QStringLiteral("json"), QStringLiteral("render, renderers, validate, diff: JSON lines on stdout.")});
     parser.addOption({QStringLiteral("asset-env"),
-                      QStringLiteral("render, validate: the asset environment (default: USDCC_ASSET_ENV, or the configuration's)."),
+                      QStringLiteral("render, validate, diff: the asset environment (default: USDCC_ASSET_ENV, or the configuration's)."),
                       QStringLiteral("name")});
     // render.
     parser.addOption({QStringLiteral("settings"), QStringLiteral("render: the RenderSettings prim (default: the stage's)."),
@@ -77,6 +78,14 @@ void Options::add(QCommandLineParser& parser) {
                       QStringLiteral("folder")});
     parser.addOption({QStringLiteral("fail-on"), QStringLiteral("validate: exit 1 for error (default), warning or info, or never."),
                       QStringLiteral("severity")});
+    // diff.
+    parser.addOption({QStringLiteral("brief"), QStringLiteral("diff: only say whether the stages differ.")});
+    parser.addOption({QStringLiteral("layers"), QStringLiteral("diff: compare the root layers' specs, not the composed stages.")});
+    parser.addOption({QStringLiteral("tolerance"),
+                      QStringLiteral("diff: floating-point values closer than this are equal (default 0: exactly)."),
+                      QStringLiteral("t")});
+    parser.addOption({QStringLiteral("instances"), QStringLiteral("diff: also compare what's inside instances.")});
+    parser.addOption({QStringLiteral("no-payloads"), QStringLiteral("diff: open both stages with no payloads loaded.")});
     // serve.
     parser.addOption({QStringLiteral("join"), QStringLiteral("serve: a room's invite link, joined at start and after a lost "
                                                              "connection. Repeatable."),

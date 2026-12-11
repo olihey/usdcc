@@ -4,9 +4,9 @@ What is different between two USD stages: prims added and removed, values, time 
 variant selections, composition. It's shown in a **Stage Diff** view panel inside usdcc, and
 printed by **`usdcc_node diff`** for scripts and CI.
 
-**Status:** planned 2026-12-11. Nothing is built. "Checked" means read in this repository or in
-OpenUSD's sources at the pinned commit (`deps/usd.json`); everything else is an assumption until
-it's tried.
+**Status:** planned 2026-12-11 ([#275](https://github.com/olihey/usdcc/issues/275)). Phases 1 and 2
+written on `issue-275-stage-diff` (§12). "Checked" means read in this repository or in OpenUSD's
+sources at the pinned commit (`deps/usd.json`); everything else is an assumption until it's tried.
 
 ## 1. Decisions
 
@@ -158,7 +158,7 @@ One change per line: `+` added, `-` removed, `~` changed. Then a summary line:
 + /World/Sphere (Sphere)
 - /World/Props (Xform, and 12 prims below)
 ~ /World/Cube: variant modelingVariant: "low" -> "high"
-~ /World/Cube: references: + @./cube_v2.usda@
+~ /World/Cube: references: + @/proj/assets/cube_v2.usda@</Cube>, - @/proj/assets/cube_v1.usda@</Cube>
 ~ /World/Cube.size (double): 1 -> 2
 ~ /World/Cube.xformOp:translate (double3): time samples: 3 changed, 1 added (frames 10-12, 40)
 ~ /World/Mesh.points (point3f[]): 1,204 of 50,000 elements, largest difference 0.03, first at 817
@@ -312,3 +312,29 @@ starts with that, and the full stage comes after it, if it's needed.
 | **3. The panel** | §6: opening it, tree and table, busy, Refresh, Copy, Save Report | Opened from the Stages menu; selecting a removed prim selects it in A; an edit shows *changed* |
 | **4. `--layers`** | §7 | List ops, reordered children, variant specs |
 | **5. Compare With Saved, Python, MCP** | §8, §9.1 (root layer first) | An unsaved edit is the only change; Python gives the JSON's dicts |
+
+## 12. As built: phases 1 and 2
+
+Written 2026-12-11. `StageDiff` and its tests were compiled and run on Linux against a minimal
+OpenUSD built from the pinned commit (no imaging, no Python). usdcc itself wasn't built there:
+`usdcc_node diff` and the CMake changes are not compiled yet.
+
+- **Code:** `include/usdcc/usd/stage_diff.h`, `src/stage_diff.cpp` (the diff, `usdaText()`, the
+  text and JSON lines); `src/cpp/node/diff_command.cpp`; tests in `tests/stage_diff_test.cpp` and
+  a line in `node_test.cpp`.
+- **Where it differs from the plan above:**
+  - **Composition arcs** are written by what they target, not as authored: `</Models/Small>` for
+    one into the stage's own layers, `@<layer identifier>@</path>` for one into another file
+    (`UsdPrimCompositionQuery`'s target node). The authored asset path isn't on the arc. Implicit
+    and ancestral arcs are left out.
+  - **Lists** (applied schemas, arcs, connections, relationship targets) are one change with the
+    items added and removed: `"items":{"added":[...],"removed":[...]}` in JSON, `+ a, - b` in text.
+  - **Stage metadata** changes are counted on their own: `stageChanged` in `done`, "1 stage
+    setting changed" in the summary line.
+  - **Properties** are those authored on either side; a schema's property with only its fallback
+    on both isn't compared.
+  - **Order:** the walk's order (stage, then each prim: its fields alphabetically, its properties
+    by name, its children by name), not a sort of all paths. The same on every run.
+  - `--brief` stops at the first change. `--layers` answers that it isn't built yet.
+  - Instance proxies' composition arcs aren't compared (`UsdPrimCompositionQuery` on a proxy).
+

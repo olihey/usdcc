@@ -47,6 +47,7 @@ add_executable(usdcc_tests
     orbit_camera_test.cpp
     stage_camera_test.cpp
     validation_run_test.cpp
+    stage_diff_test.cpp
     validation_profile_test.cpp
     viewport_grid_test.cpp
     viewport_overlays_test.cpp

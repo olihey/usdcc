@@ -62,6 +62,8 @@ add_library(usdcc_usd SHARED
     src/physics_check.cpp
     include/usdcc/usd/validation_run.h
     src/validation_run.cpp
+    include/usdcc/usd/stage_diff.h
+    src/stage_diff.cpp
     include/usdcc/usd/validation_rules.h
     src/validation_rules.cpp
     include/usdcc/usd/validation_finding.h

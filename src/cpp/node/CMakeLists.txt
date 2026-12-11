@@ -14,7 +14,7 @@ if(Python3_LIBRARY AND EXISTS "${Python3_LIBRARY}")
     target_link_libraries(usdcc_node_core PUBLIC "${Python3_LIBRARY}")
 endif()
 
-add_executable(usdcc_node main.cpp node.h render_command.cpp serve_command.cpp queue_command.cpp validate_command.cpp)
+add_executable(usdcc_node main.cpp node.h render_command.cpp serve_command.cpp queue_command.cpp validate_command.cpp diff_command.cpp)
 # usdcc_scripting comes with usdcc_scripting_app (named before it, it was linked twice).
 target_link_libraries(usdcc_node PRIVATE usdcc_node_core usdcc_app_core usdcc_scripting_app Qt6::Gui)
 usdcc_sanitizer_options(usdcc_node)
