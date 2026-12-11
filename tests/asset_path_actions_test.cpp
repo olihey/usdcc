@@ -194,10 +194,11 @@ USDCC_TEST(asset_path_actions_layer_context) {
     root->SetSubLayerOffset(SdfLayerOffset(7), 0);
     const UsdStageRefPtr stage = UsdStage::Open(root);
 
-    const AssetPathContext rootRow = usdcc::usd::layerPathContext(stage, root, SdfLayerHandle());
+    const AssetPathContext rootRow = usdcc::usd::layerPathContext(stage, root->GetIdentifier(), "", "");
     CHECK(rootRow.sites.empty() && rootRow.whyNotRewritable(), "the root layer is written nowhere");
 
-    const AssetPathContext row = usdcc::usd::layerPathContext(stage, weak, root);
+    const AssetPathContext row = usdcc::usd::layerPathContext(stage, weak->GetIdentifier(), root->GetIdentifier(),
+                                                                weak->GetIdentifier());
     CHECK(row.place == AssetPathContext::Place::Layer && row.assetPath == weak->GetIdentifier(), "as written in its parent");
     CHECK(row.sites.size() == 1 && row.sites[0].kind == AssetPathSite::Kind::Sublayer && row.sites[0].layer == root->GetIdentifier(),
           "the parent's entry");
@@ -205,6 +206,15 @@ USDCC_TEST(asset_path_actions_layer_context) {
     CHECK(row.replacePath("Replace", other->GetIdentifier()).changed == 1, "rewritten");
     CHECK(root->GetSubLayerPaths()[0] == other->GetIdentifier() && root->GetSubLayerOffset(0) == SdfLayerOffset(7),
           "the entry replaced, its offset kept");
+
+    // A sublayer whose file is missing has no open layer, and can still be pointed elsewhere.
+    root->InsertSubLayerPath("./missing.usda", 1);
+    const AssetPathContext missing =
+        usdcc::usd::layerPathContext(stage, "/nowhere/missing.usda", root->GetIdentifier(), "./missing.usda");
+    CHECK(missing.assetPath == "./missing.usda" && missing.resolvedPath == "/nowhere/missing.usda" && !missing.whyNotRewritable(),
+          "a missing sublayer's entry");
+    CHECK(missing.replacePath("Replace", "./found.usda").changed == 1 && root->GetSubLayerPaths()[1] == "./found.usda",
+          "the missing entry rewritten");
 }
 
 USDCC_TEST(asset_path_actions_arc_and_file_context) {

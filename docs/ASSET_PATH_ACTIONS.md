@@ -215,7 +215,7 @@ host.addAssetPathAction(action);  // and AssetPathActions::instance().add() else
 | Where | How |
 |---|---|
 | **The asset field** | A **⋮** button after Browse, its menu Browse..., Copy Path, Copy Resolved Path, then the path's commands (*built*, §5.7). Browse and Rel/Abs stay buttons: a split button would be the app's first, and Rel/Abs is used often |
-| **Layer Editor** | A layer's menu, after Copy Path |
+| **Layer Editor** | A layer's menu, at its end (*built*, §5.7) |
 | **Dependencies** | A file's menu, after Copy Asset Path; with several files selected, the commands every one of them has |
 | **Composition arcs** | A row's menu |
 | **Open dialog** | An item's menu, after Copy Path; `stage` empty, no `replace_path` |
@@ -292,8 +292,8 @@ its elements together.
     breaking it. One that throws when it runs comes back as an error, which the menu shows in a
     toast.
 - **The contexts of the places:** `arcPathContext()`, `attributePathContext()` (the strongest
-  spec that writes the value), `layerPathContext()` (the parent's sublayer entries that name the
-  layer), `filePathContext()` (a Dependencies row: the sites in its layers that the panel's own
+  spec that writes the value), `layerPathContext()` (the entry in its parent's sublayer list, as the
+  Layer Editor lists it), `filePathContext()` (a Dependencies row: the sites in its layers that the panel's own
   test says name the file) and `pickedPathContext()`. The environment is the caller's
   (`stageAssetEnvironment()`), so the registry needs nothing of `usdcc_assets`.
 - **`replacePath()` and `rewrite()`** go through the context's `rewriter`;
@@ -313,7 +313,16 @@ its elements together.
   a reference's or payload's file. Add Input's field, which writes nothing yet, has the built-in
   entries only. A rewrite is one undo step on the sheet's stage. Test: `asset_path_menu_asset_field`,
   compiled here, not run.
-- **Not yet:** the other panels' menus (Layer Editor, Dependencies, the Open dialog), the
+- **The Layer Editor** has it (2026-12-11): a layer's menu ends with the path's commands, after
+  Show Prims. The context is built from the tree's own entry (its parent and the path as the
+  parent writes it, `LayerEntry::authoredPath`) rather than by resolving the parent's sublayer
+  paths again: a missing sublayer, or a muted one that isn't open, has no layer to resolve to
+  but can still be pointed elsewhere. The root and session layers are written nowhere; their
+  commands show, with no site, so `whyNotRewritable()` says why a rewrite can't be done. In-memory layers get none.
+  A rewrite is one undo step on the parent. **Edge:** a muted sublayer rewritten to another path
+  comes back unmuted, since muting is by identifier; undo brings the old path back muted. Test:
+  `asset_path_menu_layer_editor`, compiled here, not run.
+- **Not yet:** the other panels' menus (Dependencies, the Open dialog), the
   built-in commands moved onto it,
   `Host` and Python, `run_many`, and the context's `forget`, `can`, `pin` and `revision`
   (phases 2 and 3).

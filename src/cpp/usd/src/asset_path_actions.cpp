@@ -1,6 +1,5 @@
 #include "usdcc/usd/asset_path_actions.h"
 
-#include <pxr/usd/ar/resolverContextBinder.h>
 #include <pxr/usd/sdf/assetPath.h>
 #include <pxr/usd/sdf/propertySpec.h>
 
@@ -184,23 +183,17 @@ AssetPathContext attributePathContext(const PXR_NS::UsdAttribute& attribute, PXR
     return context;
 }
 
-AssetPathContext layerPathContext(const PXR_NS::UsdStageRefPtr& stage, const PXR_NS::SdfLayerHandle& layer,
-                                  const PXR_NS::SdfLayerHandle& parent) {
+AssetPathContext layerPathContext(const PXR_NS::UsdStageRefPtr& stage, const std::string& identifier,
+                                  const std::string& parent, const std::string& authoredPath) {
     AssetPathContext context;
     context.place = AssetPathContext::Place::Layer;
     context.stage = stage;
-    if (!layer) return context;
     // An identifier is logical, also for a server's layer (docs/REMOTE_ASSETS.md §3).
-    context.resolvedPath = layer->GetIdentifier();
-    if (parent && stage) {
-        const PXR_NS::ArResolverContextBinder binder(stage->GetPathResolverContext());
-        for (const std::string& path : parent->GetSubLayerPaths()) {
-            if (PXR_NS::SdfLayer::FindRelativeToLayer(parent, path) != layer) continue;
-            if (context.assetPath.empty()) context.assetPath = path;
-            context.sites.push_back(AssetPathSite{Kind::Sublayer, parent->GetIdentifier(), PXR_NS::SdfPath(), path});
-        }
+    context.resolvedPath = identifier;
+    context.assetPath = authoredPath.empty() ? identifier : authoredPath;
+    if (!parent.empty() && !authoredPath.empty()) {
+        context.sites.push_back(AssetPathSite{Kind::Sublayer, parent, PXR_NS::SdfPath(), authoredPath});
     }
-    if (context.assetPath.empty()) context.assetPath = layer->GetIdentifier();
     finish(context);
     return context;
 }

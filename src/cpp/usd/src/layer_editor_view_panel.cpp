@@ -1,6 +1,7 @@
 #include "usdcc/usd/layer_editor_view_panel.h"
 #include "usdcc/core/qt_text.h"
 #include "usdcc/usd/asset_answers.h"
+#include "usdcc/usd/asset_path_menu.h"
 #include "usdcc/usd/asset_settings.h"
 
 #include "usdcc/ui/app_settings.h"
@@ -73,6 +74,17 @@ const LayerEntry* findEntry(const std::vector<LayerEntry>& entries, const std::s
     for (const LayerEntry& entry : entries) {
         if (entry.identifier == identifier) return &entry;
         if (const LayerEntry* found = findEntry(entry.children, identifier)) return found;
+    }
+    return nullptr;
+}
+
+// The entry whose sublayer list names `identifier`; null for the root and session layers.
+const LayerEntry* findParent(const std::vector<LayerEntry>& entries, const std::string& identifier) {
+    for (const LayerEntry& entry : entries) {
+        for (const LayerEntry& child : entry.children) {
+            if (child.identifier == identifier) return &entry;
+        }
+        if (const LayerEntry* found = findParent(entry.children, identifier)) return found;
     }
     return nullptr;
 }
@@ -602,6 +614,18 @@ void LayerEditorViewPanel::populateLayerMenu(QMenu* menu, const std::string& ide
     show->setEnabled(bool(entry->layer));
     QAction* prims = menu->addAction(tr("Show Prims"), this, [this, id]() { showPrimTree(id, this); });
     prims->setEnabled(bool(entry->layer));
+
+    // The commands for its path (docs/ASSET_PATH_ACTIONS.md §5.4), written in its parent's
+    // sublayer list; the root and session layers are written nowhere and get the read-only ones.
+    if (currentStage() && !entry->anonymous) {
+        const LayerEntry* parent = findParent(m_layers, identifier);
+        AssetPathContext context = layerPathContext(currentStage()->usdStage(), entry->identifier,
+                                                    parent ? parent->identifier : std::string(), entry->authoredPath);
+        context.origin = entry->origin;
+        context.environment = stageAssetEnvironment(currentStage()->usdStage());
+        if (m_undoManager) bindAssetPathUndo(context, *m_undoManager, currentStage());
+        addAssetPathActions(menu, context, this);
+    }
 }
 
 std::string LayerEditorViewPanel::selectedIdentifier() const {

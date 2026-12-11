@@ -122,10 +122,12 @@ AssetPathContext arcPathContext(const PXR_NS::UsdStageRefPtr& stage, const ArcIn
 AssetPathContext attributePathContext(const PXR_NS::UsdAttribute& attribute,
                                       PXR_NS::UsdTimeCode time = PXR_NS::UsdTimeCode::Default());
 
-// A layer of the Layer Editor, written as a sublayer of `parent`: the entries of `parent` that
-// name it. The root layer and the session layer have no parent, and so no site.
-AssetPathContext layerPathContext(const PXR_NS::UsdStageRefPtr& stage, const PXR_NS::SdfLayerHandle& layer,
-                                  const PXR_NS::SdfLayerHandle& parent);
+// A layer of the Layer Editor (`identifier`), written as `authoredPath` in the sublayer list of
+// the layer `parent` (an identifier): that entry is its site. As the Layer Editor lists it, so a
+// missing or muted sublayer, which has no open layer, has its site too. The root layer and the
+// session layer have no parent (empty), and so no site.
+AssetPathContext layerPathContext(const PXR_NS::UsdStageRefPtr& stage, const std::string& identifier,
+                                  const std::string& parent, const std::string& authoredPath);
 
 // One file named in several places (a Dependencies row): the sites in `layers` (identifiers)
 // whose path `names` says is that file. The panel knows how it told the file's spellings apart.

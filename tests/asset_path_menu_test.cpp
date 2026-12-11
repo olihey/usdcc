@@ -1,12 +1,14 @@
 // Commands on an asset path in a menu (docs/ASSET_PATH_ACTIONS.md §5.4): added after the
 // menu's own entries, in submenus, greyed with a reason; a command that rewrites the path is one
 // undo step on the layer the path is written in, a weaker sublayer here; one that fails leaves
-// the menu working. And the asset field's ⋮ menu: its own entries, then the path's commands.
+// the menu working. And the asset field's ⋮ menu: its own entries, then the path's commands;
+// and the Layer Editor's layer menu, whose commands rewrite the parent's sublayer entry.
 // Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
 
 #include "usdcc/ui/scale_controller.h"
 #include "usdcc/usd/asset_path_menu.h"
+#include "usdcc/usd/layer_editor_view_panel.h"
 #include "usdcc/usd/properties/property_editor.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
@@ -226,4 +228,47 @@ USDCC_TEST(asset_path_menu_asset_field) {
     editor->setValue(VtValue(SdfAssetPath()));
     menu = openedMoreMenu(editor.get());
     CHECK(made == 2 && texts(menu).size() == 3 && !menu->actions()[1]->isEnabled(), "empty: its own entries, greyed");
+}
+
+USDCC_TEST(asset_path_menu_layer_editor) {
+    Fixture f;
+    CHECK(f.stage, "the stage opened");
+    if (!f.stage) return;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       f.dir.filePath(QStringLiteral("ui.ini")));
+    AssetPathActions& actions = AssetPathActions::instance();
+    actions.clear();
+    std::string seen;
+    AssetPathAction repoint = action("test.repoint", "Point to Other", [&seen](const AssetPathContext& c) {
+        seen = c.assetPath;
+        c.replacePath("Point to Other", "./other.usda");
+    });
+    actions.add(repoint);
+
+    const SdfLayerHandle root = f.stage->usdStage()->GetRootLayer();
+    const std::string weak = root->GetSubLayerPaths()[0];
+    const std::string weakId = SdfLayer::FindRelativeToLayer(root, weak)->GetIdentifier();
+    LayerEditorViewPanel panel(&f.stages, f.stage, f.undo);
+
+    {
+        QMenu menu;
+        panel.populateLayerMenu(&menu, root->GetIdentifier());
+        QAction* entry = named(&menu, "test.repoint");
+        CHECK(entry, "the root layer has the path's commands too");
+    }
+
+    QMenu menu;
+    panel.populateLayerMenu(&menu, weakId);
+    QAction* entry = named(&menu, "test.repoint");
+    CHECK(entry && menu.actions().back() == entry, "after the menu's own entries");
+    if (!entry) return;
+    QUndoStack* history = f.undo->stack(f.stage);
+    const int steps = history->count();
+    entry->trigger();
+    CHECK(seen == "./weak.usda", "the path as its parent writes it: %s", seen.c_str());
+    CHECK(root->GetSubLayerPaths()[0] == "./other.usda", "the parent's entry rewritten: %s",
+          std::string(root->GetSubLayerPaths()[0]).c_str());
+    CHECK(history->count() == steps + 1 && history->undoText() == QStringLiteral("Point to Other"), "one undo step");
+    history->undo();
+    CHECK(root->GetSubLayerPaths()[0] == "./weak.usda", "undone");
 }
