@@ -4,12 +4,12 @@ How [ASSET_SERVER.md](ASSET_SERVER.md) gets built: what's decided and what isn't
 and 2 as pull requests with their files and tests, then phases 3 to 8 in outline. The design
 itself isn't repeated here; "the design's §n" is a section of that page.
 
-**Status:** written 2026-12-11, revised the same day after a first review. PR 1 is written and
-not merged (§5.1): the package, its signing and its side of the store, tested against a store in
-memory and, in CI, against RustFS 1.0.7. PR 2 is written on top of it (§5.2): the index and the
-API for reading, tested against the store in memory and, in CI, against RustFS 1.0.7. "Checked"
-means read in this repository on that day, "checked online" means read on the live page;
-everything else is an assumption until it's tried.
+**Status:** written 2026-12-11, revised the same day after a first review. PR 1 is merged (§5.1,
+#266): the package, its signing and its side of the store, tested against a store in memory and,
+in CI, against RustFS 1.0.7. PR 2 is written on top of it (§5.2): the index and the API for
+reading, tested against the store in memory and, in CI, against RustFS 1.0.7. "Checked" means
+read in this repository on that day, "checked online" means read on the live page; everything
+else is an assumption until it's tried.
 
 ## 1. Decided
 
@@ -294,8 +294,8 @@ an S3 tool appears in the Open dialog.
 
 ### 5.1 PR 1: the package and the store
 
-No API yet. Written on 2026-12-11, not merged; its issue is #265. Done when `usdcc-assetserver setup` makes a
-library on RustFS and the store's tests pass in CI.
+No API yet. Written on 2026-12-11 and merged the same day (#266); its issue is #265. Done when
+`usdcc-assetserver setup` makes a library on RustFS and the store's tests pass in CI.
 
 ```
 src/usdcc_assetserver/
