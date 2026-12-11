@@ -242,8 +242,8 @@ USDCC_TEST(asset_path_actions_arc_and_file_context) {
     CHECK(usdcc::usd::arcPathContext(stage, internal).sites.empty(), "an internal reference has no site");
 
     // A Dependencies row: one file, two spellings of it, in a reference list and a value.
-    const auto names = [](const SdfLayerHandle&, const std::string& path) {
-        return path == "./a.usda" || path == "../x/a.usda";
+    const auto names = [](const SdfLayerHandle&, const AssetPathSite& site) {
+        return site.assetPath == "./a.usda" || site.assetPath == "../x/a.usda";
     };
     const AssetPathContext file =
         usdcc::usd::filePathContext(stage, "./a.usda", "/show/a.usda", {weak->GetIdentifier()}, names);

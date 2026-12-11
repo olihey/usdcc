@@ -175,6 +175,26 @@ std::vector<Dependency> stageDependencies(const PXR_NS::UsdStageRefPtr& stage, b
     return result;
 }
 
+AssetPathContext dependencyPathContext(const PXR_NS::UsdStageRefPtr& stage, const Dependency& file) {
+    const usdcc::assets::NoWait noWait;
+    const PXR_NS::ArResolverContextBinder binder(stage ? stage->GetPathResolverContext() : PXR_NS::ArResolverContext());
+    const std::string key = fileKey(file.resolvedPath);
+    const auto names = [&file, &key](const PXR_NS::SdfLayerHandle& layer, const AssetPathSite& site) {
+        unsigned kind = 0;
+        switch (site.kind) {
+            case AssetPathSite::Kind::Sublayer: kind = Dependency::Sublayer; break;
+            case AssetPathSite::Kind::Reference: kind = Dependency::Reference; break;
+            case AssetPathSite::Kind::Payload: kind = Dependency::Payload; break;
+            case AssetPathSite::Kind::Value: kind = Dependency::Asset; break;
+        }
+        // Where it points from the layer that writes it, as the row was keyed.
+        return (file.kinds & kind) && fileKey(locate(layer, site.assetPath).path) == key;
+    };
+    AssetPathContext context = filePathContext(stage, file.assetPath, file.resolvedPath, file.layers, names);
+    context.origin = file.origin;
+    return context;
+}
+
 std::string dependencyKindNames(unsigned kinds) {
     std::string names;
     for (const auto& [kind, name] : {std::pair{Dependency::Sublayer, "Sublayer"}, std::pair{Dependency::Reference, "Reference"},

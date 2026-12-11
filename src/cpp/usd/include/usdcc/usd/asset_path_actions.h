@@ -130,10 +130,11 @@ AssetPathContext layerPathContext(const PXR_NS::UsdStageRefPtr& stage, const std
                                   const std::string& parent, const std::string& authoredPath);
 
 // One file named in several places (a Dependencies row): the sites in `layers` (identifiers)
-// whose path `names` says is that file. The panel knows how it told the file's spellings apart.
+// that `names` says write that file. The panel knows how it told the file's spellings apart
+// (dependencyPathContext() in dependencies.h).
 AssetPathContext filePathContext(const PXR_NS::UsdStageRefPtr& stage, const std::string& assetPath,
                                  const std::string& resolvedPath, const std::vector<std::string>& layers,
-                                 const std::function<bool(const PXR_NS::SdfLayerHandle& layer, const std::string& assetPath)>& names);
+                                 const std::function<bool(const PXR_NS::SdfLayerHandle& layer, const AssetPathSite& site)>& names);
 
 // An item of the Open dialog: a path and nothing written.
 AssetPathContext pickedPathContext(const std::string& path);

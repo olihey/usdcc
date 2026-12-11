@@ -216,7 +216,7 @@ host.addAssetPathAction(action);  // and AssetPathActions::instance().add() else
 |---|---|
 | **The asset field** | A **⋮** button after Browse, its menu Browse..., Copy Path, Copy Resolved Path, then the path's commands (*built*, §5.7). Browse and Rel/Abs stay buttons: a split button would be the app's first, and Rel/Abs is used often |
 | **Layer Editor** | A layer's menu, at its end (*built*, §5.7) |
-| **Dependencies** | A file's menu, after Copy Asset Path; with several files selected, the commands every one of them has |
+| **Dependencies** | A file's menu, at its end (*built*, §5.7, one file); with several files selected, the commands every one of them has |
 | **Composition arcs** | A row's menu |
 | **Open dialog** | An item's menu, after Copy Path; `stage` empty, no `replace_path` |
 | **Asset Browser** | The strip's buttons and its menu ([ASSET_BROWSER.md](ASSET_BROWSER.md) §7.2) |
@@ -322,7 +322,18 @@ its elements together.
   A rewrite is one undo step on the parent. **Edge:** a muted sublayer rewritten to another path
   comes back unmuted, since muting is by identifier; undo brings the old path back muted. Test:
   `asset_path_menu_layer_editor`, compiled here, not run.
-- **Not yet:** the other panels' menus (Dependencies, the Open dialog), the
+- **Dependencies** has it (2026-12-11): a file's menu ends with the file's commands.
+  `dependencyPathContext()` (in [dependencies.h](../src/cpp/usd/include/usdcc/usd/dependencies.h),
+  next to the code that groups the files) takes the sites in the row's layers that point at the
+  row's file, as `stageDependencies()` decided it, so `./a.usd` and an absolute spelling are both
+  rewritten, each in its own spelling, in one undo step. Only kinds the row counts are taken:
+  with Show Asset Attributes off, an attribute naming the same file is left alone. A file
+  written only inside a referenced file (a nested reference) has its sites, each refused with
+  the reason. `filePathContext()`'s test now gets the whole site, not only its path. Tests:
+  `dependency_path_context` in `usdcc_tests` passes here, against stand-ins for the server
+  lookups (local files only); `dependencies_panel_path_commands` is compiled, not run.
+  Several rows at once (`run_many`) is still to come.
+- **Not yet:** the Open dialog's menu, the
   built-in commands moved onto it,
   `Host` and Python, `run_many`, and the context's `forget`, `can`, `pin` and `revision`
   (phases 2 and 3).

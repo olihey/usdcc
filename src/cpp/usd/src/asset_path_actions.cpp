@@ -201,7 +201,7 @@ AssetPathContext layerPathContext(const PXR_NS::UsdStageRefPtr& stage, const std
 AssetPathContext filePathContext(
     const PXR_NS::UsdStageRefPtr& stage, const std::string& assetPath, const std::string& resolvedPath,
     const std::vector<std::string>& layers,
-    const std::function<bool(const PXR_NS::SdfLayerHandle& layer, const std::string& assetPath)>& names) {
+    const std::function<bool(const PXR_NS::SdfLayerHandle& layer, const AssetPathSite& site)>& names) {
     AssetPathContext context;
     context.place = AssetPathContext::Place::Dependency;
     context.stage = stage;
@@ -211,7 +211,7 @@ AssetPathContext filePathContext(
         const PXR_NS::SdfLayerHandle layer = PXR_NS::SdfLayer::Find(identifier);
         if (!layer) continue;
         for (AssetPathSite& site : assetPathSites(layer)) {
-            if (!names || names(layer, site.assetPath)) context.sites.push_back(std::move(site));
+            if (!names || names(layer, site)) context.sites.push_back(std::move(site));
         }
     }
     finish(context);

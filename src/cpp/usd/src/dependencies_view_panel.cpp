@@ -6,6 +6,8 @@
 #include "usdcc/ui/theme.h"
 #include "usdcc/assets/no_wait.h"
 #include "usdcc/usd/asset_answers.h"
+#include "usdcc/usd/asset_path_menu.h"
+#include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/asset_settings.h"
 
 #include "usdcc/ui/file_manager.h"
@@ -287,21 +289,30 @@ void DependenciesViewPanel::populateFileMenu(QMenu* menu, int index) {
         }
     }
 
-    if (!(file.kinds & Dependency::Payload) || !stage) return;
-    std::vector<PXR_NS::SdfPath> loaded;
-    for (const PXR_NS::SdfPath& prim : file.prims) {
-        if (prim_actions::canUnload(stage, prim)) loaded.push_back(prim);
+    if (!stage) return;
+    if (file.kinds & Dependency::Payload) {
+        std::vector<PXR_NS::SdfPath> loaded;
+        for (const PXR_NS::SdfPath& prim : file.prims) {
+            if (prim_actions::canUnload(stage, prim)) loaded.push_back(prim);
+        }
+        menu->addSeparator();
+        const std::vector<PXR_NS::SdfPath> unloaded = file.unloaded;
+        QAction* load = menu->addAction(tr("Load Everywhere"), this, [this, stage, unloaded]() {
+            prim_actions::load(*m_undoManager, stage, unloaded);
+        });
+        load->setEnabled(!unloaded.empty());
+        QAction* unload = menu->addAction(tr("Unload Everywhere"), this, [this, stage, loaded]() {
+            prim_actions::unload(*m_undoManager, stage, loaded);
+        });
+        unload->setEnabled(!loaded.empty());
     }
-    menu->addSeparator();
-    const std::vector<PXR_NS::SdfPath> unloaded = file.unloaded;
-    QAction* load = menu->addAction(tr("Load Everywhere"), this, [this, stage, unloaded]() {
-        prim_actions::load(*m_undoManager, stage, unloaded);
-    });
-    load->setEnabled(!unloaded.empty());
-    QAction* unload = menu->addAction(tr("Unload Everywhere"), this, [this, stage, loaded]() {
-        prim_actions::unload(*m_undoManager, stage, loaded);
-    });
-    unload->setEnabled(!loaded.empty());
+
+    // The commands for the file (docs/ASSET_PATH_ACTIONS.md §5.4): a rewrite changes every place
+    // in the stage's layers that writes it, each in its own spelling, as one undo step.
+    AssetPathContext context = dependencyPathContext(stage->usdStage(), file);
+    context.environment = stageAssetEnvironment(stage->usdStage());
+    if (m_undoManager) bindAssetPathUndo(context, *m_undoManager, stage);
+    addAssetPathActions(menu, context, this);
 }
 
 }  // namespace usdcc::usd
