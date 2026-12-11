@@ -454,6 +454,13 @@ class RenderViewPanel:
         if not self._panel.reset_setting(str(key)):
             raise ValueError("%r isn't a setting of this renderer" % (key,))
 
+    def save_settings_to_stage(self) -> bool:
+        """Render Settings' Save to Stage: writes the settings set in this panel onto the stage's
+        RenderSettings prim, the attributes final renders read, making one if there is none. One
+        undo step. Settings left at their default aren't written. False when nothing is set, there
+        is no stage, or a value couldn't be written."""
+        return bool(self._panel.save_settings_to_stage())
+
     def is_open(self) -> bool:
         """False once the panel is gone; the calls above then raise RuntimeError."""
         return self._panel is not None and self._panel.alive()

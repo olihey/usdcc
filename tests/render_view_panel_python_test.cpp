@@ -248,6 +248,18 @@ builtins.render_tuned = usdcc.app.open_view_panel("test.render-tuned", render_st
     CHECK(evaluated("render_tuned.settings()['probe:tint']") == "(0.5, 0.25, 1.0)", "kept as (r, g, b)");
     CHECK(evaluated("sorted(render_tuned.overridden_settings())") == "['probe:samples', 'probe:tint']",
           "overridden_settings()");
+    // Save to Stage: onto the stage's RenderSettings prim (made here), one undo step.
+    CHECK(evaluated("render_tuned.save_settings_to_stage()") == "True", "save_settings_to_stage()");
+    CHECK(evaluated("[(p.GetAttribute('probe:samples').Get(), tuple(p.GetAttribute('probe:tint').Get()), "
+                    "p.HasAttribute('probe:quality')) for p in render_stage.Traverse() if p.GetTypeName() == 'RenderSettings']") ==
+              "[(16, (0.5, 0.25, 1.0), False)]",
+          "the values set, not the default: %s",
+          evaluated("[(p.GetPath(), [a.GetName() for a in p.GetAttributes()]) for p in render_stage.Traverse() "
+                    "if p.GetTypeName() == 'RenderSettings']")
+              .c_str());
+    CHECK(run("import usdcc.usd\nusdcc.usd.undo(render_stage)"), "undo");
+    CHECK(evaluated("any(p.GetTypeName() == 'RenderSettings' for p in render_stage.Traverse())") == "False",
+          "takes the prim away again");
     {
         ViewPanel* tuned = nullptr;
         for (ads::CDockWidget* dock : window.dockManager()->dockWidgetsMap())

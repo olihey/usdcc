@@ -35,6 +35,7 @@ class QToolButton;
 namespace usdcc::usd {
 
 class StageManager;
+class UndoManager;
 class ViewportViewPanel;
 
 // The camera of `viewport`, at the viewport's own aspect ratio.
@@ -192,6 +193,18 @@ public:
     // settingsChanged() follows for each value that moved with it.
     void refreshSettingFields();
 
+    // The app's undo history, for edits this panel makes to its stage (saveSettingsToStage()).
+    // Set by whoever makes the panel; Duplicate copies it. Without one, edits aren't undoable.
+    void setUndoManager(UndoManager* undo) { m_undo = undo; }
+    UndoManager* undoManager() const { return m_undo; }
+    // The options menu's Save to Stage (§9): writes the values set in this panel
+    // (settingOverrides() of listed fields) onto the stage's RenderSettings prim
+    // (render::defaultRenderSettings()), as the attributes final renders read, making one
+    // (render::createRenderSettings()) when the stage has none. One undo step. Attributes of
+    // fields left at their default aren't touched. False when there's no stage, nothing is set,
+    // or a value couldn't be written (with an undo manager, nothing is then).
+    bool saveSettingsToStage();
+
     // The picture shown now, in display colors, for those who send it elsewhere (a viewport
     // broadcast, docs/VIEWPORT_BROADCAST.md phase 5). image(); for a renderer that presents
     // on its own (RTX), what it read back last, or a null image.
@@ -329,6 +342,7 @@ private:
     std::optional<bool> m_animated;  // stageIsAnimated(), until the next edit
     std::vector<usdcc::render::RenderSettingField> m_settingFields;
     SettingValues m_settingOverrides;
+    UndoManager* m_undo = nullptr;
 };
 
 }  // namespace usdcc::usd
