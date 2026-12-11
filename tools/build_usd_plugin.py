@@ -33,8 +33,12 @@ What a pin can say beyond the repository and commit (docs/USD_PLUGINS.md section
                       (it needs a login, as the Arnold SDK does), passed as
                       --sdk <name>=<folder>, which must have the files listed;
                       `files` a list, or {platform: list} where they differ
-  cmake               arguments; {usd}, {pack}, {<download name>} and {<sdk name>} are folders;
-                      an entry {platform: [arguments]} is for that platform alone
+  cmake               arguments; {usd}, {pack}, {source}, {<download name>} and {<sdk name>} are
+                      folders; an entry {platform: [arguments]} is for that platform alone
+  project             a folder in deps/usd-plugins with the CMake project to configure instead
+                      of the checkout's own, which it finds as {source} in "cmake": for a
+                      part of a larger project, built on its own (prman/: OpenUSD's
+                      third_party/renderman, against the OpenUSD install)
   targets             what to build (default: everything)
   install_prefix      where in the pack the install goes (default: its root)
   install_components  the install components to take (default: all of it)
@@ -110,11 +114,13 @@ def _empty_pack_dir(pack_dir, pack):
     pack_dir.mkdir(parents=True, exist_ok=True)
 
 
-def _prune(pack_dir):
-    """Drops the build-only files and the folders that leaves empty."""
-    for folder in BUILD_ONLY_DIRS:
-        if (pack_dir / folder).is_dir():
-            remove_tree(pack_dir / folder)
+def _prune(pack_dir, prefix=""):
+    """Drops the build-only files and the folders that leaves empty, at the pack's
+    top and in its install prefix."""
+    for top in {pack_dir, pack_dir / prefix}:
+        for folder in BUILD_ONLY_DIRS:
+            if (top / folder).is_dir():
+                remove_tree(top / folder)
     for file in list(pack_dir.rglob("*")):
         if file.is_file() and any(fnmatch.fnmatch(file.name, pattern) for pattern in BUILD_ONLY_FILES):
             file.unlink()
@@ -337,6 +343,11 @@ def main(argv=None):
         fail(f"deps/usd.json pins Python {usd_pin['python']}; run this with a Python {'.'.join(wanted)} "
              f"(this is {sys.version.split()[0]} at {sys.executable})")
 
+    if spec["repository"] == usd_pin["repository"] and spec["commit"] != usd_pin["commit"]:
+        # Built from OpenUSD's own source, against the install of another commit.
+        fail(f"deps/usd-plugins/{pack}.json pins OpenUSD at {spec['commit']}, and deps/usd.json at "
+             f"{usd_pin['commit']}: a pack of OpenUSD's own code is built from the commit the install was")
+
     usd = _folder(args.usd_install)
     if not (usd / "pxrConfig.cmake").is_file():
         fail(f"No OpenUSD install at {usd} (no pxrConfig.cmake)")
@@ -358,7 +369,7 @@ def main(argv=None):
     _submodule_patches(spec, source)
     _empty_pack_dir(pack_dir, pack)
 
-    places = {"usd": usd.as_posix(), "pack": pack_dir.as_posix(), **{name: folder.as_posix() for name, folder in sdks.items()}}
+    places = {"usd": usd.as_posix(), "pack": pack_dir.as_posix(), "source": source.as_posix(), **{name: folder.as_posix() for name, folder in sdks.items()}}
     downloads = {}
     for name, platforms in spec.get("downloads", {}).items():
         if ASSET_PLATFORM not in platforms:
@@ -383,7 +394,8 @@ def main(argv=None):
 
 def _cmake_build(spec, pack, source, build, prefix, places, jobs):
     """Configures, builds and installs the pin's one CMake project into `prefix`."""
-    command = ["cmake", "-S", source, "-B", build]
+    project = usd_plugin_asset.PINS / spec["project"] if spec.get("project") else source
+    command = ["cmake", "-S", project, "-B", build]
     if WINDOWS:
         # The toolset OpenUSD and usdcc are built with (docs/CI.md section 2).
         command += ["-G", VS_GENERATOR, "-A", VS_ARCH]
@@ -415,7 +427,7 @@ def _cmake_build(spec, pack, source, build, prefix, places, jobs):
 
 def _finish(spec, pack, args, usd, work, pack_dir, source, build, submodules, places, downloads, hook_licences):
     """Prunes the pack, makes it relocatable, collects its licences and writes its record."""
-    _prune(pack_dir)
+    _prune(pack_dir, spec.get("install_prefix", ""))
     if not pack_files(pack_dir):
         fail(f"The {pack} build installed nothing that runs into {pack_dir}")
     if MACOS:

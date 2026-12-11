@@ -53,7 +53,7 @@ CI_PLATFORMS = {
 SETS = ("standard", "optional", "local")
 _KEYS = {"repository", "commit", "version", "submodules", "patches", "downloads", "sdks", "cmake", "targets",
          "install_prefix", "install_components", "licenses", "platforms", "license", "set", "publish", "check",
-         "hook", "preloaded"}
+         "hook", "preloaded", "project"}
 _REQUIRED = {"repository", "commit", "platforms", "license", "set"}
 
 
@@ -82,6 +82,8 @@ def load(pack):
         fail(f"{file}: missing {', '.join(missing)}")
     if "cmake" not in spec and "hook" not in spec:
         fail(f"{file}: needs \"cmake\", or a \"hook\" that builds it")
+    if spec.get("project") and not (PINS / spec["project"] / "CMakeLists.txt").is_file():
+        fail(f"{file}: \"project\" names {spec['project']}, which has no CMakeLists.txt in {PINS}")
     if spec["set"] not in SETS:
         fail(f"{file}: \"set\" is '{spec['set']}', not one of {', '.join(SETS)}")
     return spec
@@ -94,6 +96,8 @@ def describe(pack):
     patches = [PINS / patch_file(patch) for patch in spec.get("patches", [])]
     if spec.get("hook"):
         patches.append(PINS / spec["hook"])
+    if spec.get("project"):
+        patches += sorted(file for file in (PINS / spec["project"]).rglob("*") if file.is_file())
 
     hashed = f"usd={usd['base']}\n"
     for file in usd_asset.platform_patches(REPO / "deps"):
