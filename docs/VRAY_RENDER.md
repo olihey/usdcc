@@ -14,7 +14,14 @@ camera, or a camera in the stage, and renders again after edits. It is a Python 
    SDK library (`VRaySDKLibrary.dll`) or a current Python module.
 2. **Set up a license.** The App SDK takes an App SDK license and a render license from
    the Chaos license server. *Settings > V-Ray > License server* overrides V-Ray's own
-   setup (`vrlclient.xml`).
+   setup (`vrlclient.xml`): `host` or `host:port` (30304 unless given), or up to three of
+   them separated by commas, tried in order. Without either, V-Ray only asks `localhost`.
+   - **A server on another machine** needs its firewall to let TCP 30304 in. A blocked
+     port times out rather than being refused, and V-Ray says "The Chaos License Server
+     could not be reached".
+   - **The App SDK takes a server's host and port apart** (`setLicenseServers(serverName=,
+     serverPort=)`). The helper splits the setting (`protocol.license_server_settings()`):
+     `"nas1:30304"` given whole is looked up as a host name and never reached.
 3. **The plugin ships with usdcc:** a deploy has it in `plugins\`, always looked in. From a
    build, run `usdcc --plugin-path src/plugins`, or add `src\plugins` in Edit > Settings >
    Plugins. A copy in `%LOCALAPPDATA%\usdcc_config\plugins` wins over the shipped one.
@@ -158,7 +165,7 @@ On the V-Ray page of the Settings dialog
 |---|---|---|
 | `VRayRender/appSdkFolder` | Folder | `VRAY_APPSDK`, the folder above `VRAY_APPSDK_BIN`, or the installer's folder if it exists |
 | `VRayRender/python` | String | empty: usdcc's own `python.exe` |
-| `VRayRender/licenseServers` | String | empty: V-Ray's own setup |
+| `VRayRender/licenseServers` | String: `host[:port]`, up to three, comma-separated | empty: V-Ray's own setup |
 | `VRayRender/engine` | Choice | CPU |
 | `VRayRender/updateInterval` | Int 30–5000 ms | 200 |
 | `VRayRender/editDelay` | Int 50–10000 ms | 500 |
