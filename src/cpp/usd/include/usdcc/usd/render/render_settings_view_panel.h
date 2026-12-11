@@ -11,6 +11,7 @@
 #include "usdcc/core/signal.h"
 #include "usdcc/ui/view_panel.h"
 #include "usdcc/usd/render/final_renderer.h"
+#include "usdcc/usd/render/render_settings_form.h"
 #include "usdcc/usd/render/render_spec.h"
 #include "usdcc/usd/stage.h"
 
@@ -137,9 +138,7 @@ private:
     QToolButton* m_rooms = nullptr;
     QLabel* m_nodes = nullptr;
 
-    QWidget* m_rendererPage = nullptr;
-    QFormLayout* m_rendererForm = nullptr;
-    std::vector<std::function<void()>> m_fieldRefreshers;
+    RenderSettingsForm* m_rendererPage = nullptr;  // the Renderer tab
 
     // Each Display row's: shows `overrides` over `viewport`.
     std::vector<std::function<void(const RenderDisplay& viewport, const RenderDisplayOverrides& overrides)>> m_displayRefreshers;

@@ -1,6 +1,7 @@
 // Final renderers written in Python (usdcc.render.FinalRenderer, docs/FINAL_RENDER.md §6.1):
 // a FinalRenderer that forwards to the Python instance, and the task object Python reports on.
 #include "python_object.h"
+#include "render_setting_python.h"
 
 #include "usdcc/usd/render/final_renderer.h"
 #include "usdcc/usd/render/scene_file_renderer.h"
@@ -84,50 +85,6 @@ private:
     std::shared_ptr<TaskState> m;
 };
 
-py::object pythonValue(const PXR_NS::VtValue& value) {
-    if (value.IsHolding<bool>()) return py::bool_(value.UncheckedGet<bool>());
-    if (value.IsHolding<int>()) return py::int_(value.UncheckedGet<int>());
-    if (value.IsHolding<unsigned int>()) return py::int_(value.UncheckedGet<unsigned int>());
-    if (value.IsHolding<float>()) return py::float_(value.UncheckedGet<float>());
-    if (value.IsHolding<double>()) return py::float_(value.UncheckedGet<double>());
-    if (value.IsHolding<std::string>()) return py::str(value.UncheckedGet<std::string>());
-    if (value.IsHolding<PXR_NS::TfToken>()) return py::str(value.UncheckedGet<PXR_NS::TfToken>().GetString());
-    if (value.IsHolding<PXR_NS::GfVec3f>()) {
-        const PXR_NS::GfVec3f v = value.UncheckedGet<PXR_NS::GfVec3f>();
-        return py::make_tuple(v[0], v[1], v[2]);
-    }
-    return py::none();
-}
-
-PXR_NS::VtValue usdValue(const py::handle& value, RenderSettingField::Type type) {
-    using Type = RenderSettingField::Type;
-    if (value.is_none()) return {};
-    switch (type) {
-        case Type::Bool: return PXR_NS::VtValue(value.cast<bool>());
-        case Type::Int: return PXR_NS::VtValue(value.cast<int>());
-        case Type::Float: return PXR_NS::VtValue(value.cast<float>());
-        case Type::Color: {
-            const auto rgb = value.cast<std::vector<float>>();
-            if (rgb.size() != 3) throw py::value_error("a color is three numbers");
-            return PXR_NS::VtValue(PXR_NS::GfVec3f(rgb[0], rgb[1], rgb[2]));
-        }
-        case Type::Choice: return PXR_NS::VtValue(PXR_NS::TfToken(value.cast<std::string>()));
-        case Type::String:
-        default: return PXR_NS::VtValue(value.cast<std::string>());
-    }
-}
-
-RenderSettingField::Type fieldType(const std::string& name) {
-    using Type = RenderSettingField::Type;
-    if (name == "bool") return Type::Bool;
-    if (name == "int") return Type::Int;
-    if (name == "float") return Type::Float;
-    if (name == "choice") return Type::Choice;
-    if (name == "color") return Type::Color;
-    if (name == "string") return Type::String;
-    throw py::value_error("no setting type '" + name + "' (bool, int, float, string, choice or color)");
-}
-
 class ScriptedTaskHandle : public usdcc::render::RenderTaskHandle {
 public:
     ScriptedTaskHandle(std::shared_ptr<TaskState> state, std::shared_ptr<PythonObject> renderer, std::shared_ptr<PythonObject> task)
@@ -188,25 +145,7 @@ public:
         if (!Py_IsInitialized()) return fields;
         py::gil_scoped_acquire gil;
         try {
-            for (const py::handle item : m_instance->object.attr("settings_schema")()) {
-                const py::dict d = py::reinterpret_borrow<py::dict>(item);
-                RenderSettingField field;
-                field.attribute = py::str(d["attribute"]);
-                field.rendererKey = PXR_NS::TfToken(d.contains("key") && !d["key"].is_none() ? std::string(py::str(d["key"])) : field.attribute);
-                field.label = d.contains("label") ? std::string(py::str(d["label"])) : field.attribute;
-                if (d.contains("group") && !d["group"].is_none()) field.group = py::str(d["group"]);
-                if (d.contains("help") && !d["help"].is_none()) field.help = py::str(d["help"]);
-                field.type = fieldType(d.contains("type") ? std::string(py::str(d["type"])) : "string");
-                if (d.contains("choices") && !d["choices"].is_none()) field.choices = d["choices"].cast<std::vector<std::string>>();
-                if (d.contains("minimum") && d.contains("maximum") && !d["minimum"].is_none() && !d["maximum"].is_none()) {
-                    field.hasRange = true;
-                    field.minimum = d["minimum"].cast<double>();
-                    field.maximum = d["maximum"].cast<double>();
-                }
-                const py::object defaultValue = d.contains("default") ? py::object(d["default"]) : py::object(py::none());
-                field.defaultValue = usdValue(defaultValue, field.type);
-                fields.push_back(std::move(field));
-            }
+            fields = settingFieldsFromPython(m_instance->object.attr("settings_schema")());
         } catch (py::error_already_set& error) {
             logPythonError(error);
         } catch (const std::exception& error) {
@@ -277,7 +216,7 @@ void bindFinalRenderers(py::module_& m) {
         .def_property_readonly("settings",
                                [](const PythonTask& t) {
                                    py::dict result;
-                                   for (const auto& [key, value] : t.state()->task.settings) result[py::str(key.GetString())] = pythonValue(value);
+                                   for (const auto& [key, value] : t.state()->task.settings) result[py::str(key.GetString())] = pythonSettingValue(value);
                                    return result;
                                })
         .def_property_readonly("active", [](const PythonTask& t) { return !t.state()->ended; })

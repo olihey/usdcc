@@ -9,6 +9,7 @@
 #include "usdcc/usd/color_management.h"
 #include "usdcc/usd/hydra_viewport_window.h"
 #include "usdcc/usd/linear_exr.h"
+#include "usdcc/usd/render/render_settings_form.h"
 #include "usdcc/usd/viewport_view_panel.h"
 
 #include <pxr/base/gf/camera.h>
@@ -16,6 +17,8 @@
 #include <pxr/base/gf/math.h>
 #include <pxr/base/gf/range1f.h>
 #include <pxr/base/gf/range2d.h>
+#include <pxr/base/gf/vec3d.h>
+#include <pxr/base/gf/vec3f.h>
 #include <pxr/usd/usd/primRange.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/camera.h>
@@ -28,14 +31,17 @@
 #include <QHBoxLayout>
 #include <QCoreApplication>
 #include <QIcon>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
 #include <QMenu>
 #include <QPainter>
+#include <QPointer>
 #include <QSignalBlocker>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <QWidgetAction>
 
 #include <algorithm>
 #include <cmath>
@@ -64,6 +70,43 @@ const QString kViewportCamera = QStringLiteral("viewport");
 
 void appendPaths(std::vector<PXR_NS::SdfPath>& to, const std::vector<PXR_NS::SdfPath>& paths) {
     to.insert(to.end(), paths.begin(), paths.end());
+}
+
+// A setting's value in a session (§9): JSON's own kinds, a color as three numbers.
+QJsonValue settingJson(const PXR_NS::VtValue& value) {
+    if (value.IsHolding<bool>()) return value.UncheckedGet<bool>();
+    if (value.IsHolding<int>()) return value.UncheckedGet<int>();
+    if (value.IsHolding<unsigned int>()) return static_cast<double>(value.UncheckedGet<unsigned int>());
+    if (value.IsHolding<float>()) return static_cast<double>(value.UncheckedGet<float>());
+    if (value.IsHolding<double>()) return value.UncheckedGet<double>();
+    if (value.IsHolding<std::string>()) return QString::fromStdString(value.UncheckedGet<std::string>());
+    if (value.IsHolding<PXR_NS::TfToken>()) return QString::fromStdString(value.UncheckedGet<PXR_NS::TfToken>().GetString());
+    if (value.IsHolding<PXR_NS::GfVec3f>()) {
+        const PXR_NS::GfVec3f& color = value.UncheckedGet<PXR_NS::GfVec3f>();
+        return QJsonArray{color[0], color[1], color[2]};
+    }
+    if (value.IsHolding<PXR_NS::GfVec3d>()) {  // as a session gave it, for a field not listed now
+        const PXR_NS::GfVec3d& color = value.UncheckedGet<PXR_NS::GfVec3d>();
+        return QJsonArray{color[0], color[1], color[2]};
+    }
+    return QJsonValue();
+}
+
+// And back, to what setSetting() converts to the field's type.
+PXR_NS::VtValue settingValue(const QJsonValue& json) {
+    if (json.isBool()) return PXR_NS::VtValue(json.toBool());
+    if (json.isDouble()) {
+        const double number = json.toDouble();
+        // A whole number is an int, which an int field takes and a float field converts.
+        if (std::floor(number) == number && std::abs(number) < 2e9) return PXR_NS::VtValue(static_cast<int>(number));
+        return PXR_NS::VtValue(number);
+    }
+    if (json.isString()) return PXR_NS::VtValue(json.toString().toStdString());
+    if (json.isArray() && json.toArray().size() == 3) {
+        const QJsonArray rgb = json.toArray();
+        return PXR_NS::VtValue(PXR_NS::GfVec3d(rgb[0].toDouble(), rgb[1].toDouble(), rgb[2].toDouble()));
+    }
+    return {};
 }
 }  // namespace
 
@@ -227,6 +270,8 @@ RenderViewPanel::RenderViewPanel(StageManager* stageManager, StageRefPtr stage, 
     connect(m_settingsButton, &QToolButton::clicked, this, &RenderViewPanel::openSettings);
     // Settings > Color Management's display and view: the image again, and the menu's Default (...).
     usdcc::ui::onSettingsChanged(this, [this](const std::string& key) {
+        // A renderer may read its settings' defaults from Settings (§9).
+        if (m_setUp && !m_closed) refreshSettingFields();
         if (!isColorManagementKey(key) || key == kColorPickerSpaceKey) return;
         transformLinearImage();
         notifyOptionsChanged();
@@ -280,6 +325,7 @@ RenderViewPanel::RenderViewPanel(StageManager* stageManager, StageRefPtr stage, 
 RenderViewPanel::~RenderViewPanel() { closePanel(); }
 
 void RenderViewPanel::finishSetup() {
+    m_settingFields = settingsSchema();
     m_setUp = true;
     refreshStageCombo();
     connectStage();
@@ -496,6 +542,148 @@ void RenderViewPanel::setSettingsCategory(const QString& category) {
 
 void RenderViewPanel::stageEdited(const StageChanges&) { reload(); }
 
+// --- The renderer's settings (§9).
+
+void RenderViewPanel::settingsChanged(const SettingValues&, const std::vector<PXR_NS::TfToken>&) {
+    if (currentStage()) reload();
+}
+
+const usdcc::render::RenderSettingField* RenderViewPanel::settingField(const PXR_NS::TfToken& key) const {
+    for (const usdcc::render::RenderSettingField& field : m_settingFields) {
+        if (field.rendererKey == key) return &field;
+    }
+    return nullptr;
+}
+
+RenderViewPanel::SettingValues RenderViewPanel::settingValues() const {
+    SettingValues values;
+    for (const usdcc::render::RenderSettingField& field : m_settingFields) {
+        const auto set = m_settingOverrides.find(field.rendererKey);
+        std::optional<PXR_NS::VtValue> value;
+        if (set != m_settingOverrides.end()) value = usdcc::render::fieldValueOf(field, set->second);
+        values[field.rendererKey] = value ? *value : field.defaultValue;
+    }
+    return values;
+}
+
+void RenderViewPanel::tellSettingsChanged(const SettingValues& before) {
+    if (!m_setUp || m_closed) return;
+    const SettingValues after = settingValues();
+    std::vector<PXR_NS::TfToken> changed;
+    for (const auto& [key, value] : after) {
+        const auto old = before.find(key);
+        if (old == before.end() || old->second != value) changed.push_back(key);
+    }
+    if (!changed.empty()) settingsChanged(after, changed);
+}
+
+bool RenderViewPanel::setSetting(const PXR_NS::TfToken& key, const PXR_NS::VtValue& value) {
+    const usdcc::render::RenderSettingField* field = settingField(key);
+    if (!field) return false;
+    const SettingValues before = settingValues();
+    if (value.IsEmpty()) {
+        m_settingOverrides.erase(key);
+    } else {
+        const std::optional<PXR_NS::VtValue> converted = usdcc::render::fieldValueOf(*field, value);
+        if (!converted) return false;
+        m_settingOverrides[key] = *converted;
+    }
+    tellSettingsChanged(before);
+    return true;
+}
+
+void RenderViewPanel::setSettingOverrides(const SettingValues& values) {
+    const SettingValues before = settingValues();
+    m_settingOverrides.clear();
+    for (const auto& [key, value] : values) {
+        if (value.IsEmpty()) continue;
+        if (const usdcc::render::RenderSettingField* field = settingField(key)) {
+            if (const std::optional<PXR_NS::VtValue> converted = usdcc::render::fieldValueOf(*field, value)) {
+                m_settingOverrides[key] = *converted;
+            }
+        } else {
+            m_settingOverrides[key] = value;  // a renderer that doesn't list it now: kept for the next save
+        }
+    }
+    tellSettingsChanged(before);
+    notifyOptionsChanged();  // a pinned form shows them
+}
+
+void RenderViewPanel::refreshSettingFields() {
+    const SettingValues before = settingValues();
+    std::vector<usdcc::render::RenderSettingField> fields = settingsSchema();
+    const auto sameFields = [&fields, this]() {
+        if (fields.size() != m_settingFields.size()) return false;
+        for (size_t i = 0; i < fields.size(); ++i) {
+            const auto& a = fields[i];
+            const auto& b = m_settingFields[i];
+            if (a.rendererKey != b.rendererKey || a.attribute != b.attribute || a.type != b.type || a.label != b.label ||
+                a.defaultValue != b.defaultValue || a.choices != b.choices || a.hasRange != b.hasRange ||
+                a.minimum != b.minimum || a.maximum != b.maximum || a.group != b.group || a.help != b.help) {
+                return false;
+            }
+        }
+        return true;
+    };
+    if (sameFields()) return;
+    m_settingFields = std::move(fields);
+    // A value set for a field that is listed again, but no longer fits it, goes.
+    for (auto it = m_settingOverrides.begin(); it != m_settingOverrides.end();) {
+        const usdcc::render::RenderSettingField* field = settingField(it->first);
+        if (field && !usdcc::render::fieldValueOf(*field, it->second)) {
+            it = m_settingOverrides.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    tellSettingsChanged(before);
+    notifyOptionsChanged();
+}
+
+void RenderViewPanel::addSettingsMenu(QMenu* menu) {
+    if (m_settingFields.empty()) return;
+    menu->addSeparator();
+    QMenu* submenu = menu->addMenu(tr("Render Settings"));
+    submenu->setObjectName(QStringLiteral("renderSettingsMenu"));
+    auto* action = new QWidgetAction(submenu);
+    auto* form = new usdcc::render::RenderSettingsForm();
+    form->setObjectName(QStringLiteral("renderSettingsForm"));
+    QPointer<usdcc::render::RenderSettingsForm> guard(form);
+    form->setResetToolTip(tr("Back to the default"));
+    form->setCurrent([this](const usdcc::render::RenderSettingField& field) {
+        const SettingValues values = settingValues();
+        const auto value = values.find(field.rendererKey);
+        return std::make_pair(m_settingOverrides.count(field.rendererKey) > 0,
+                              value == values.end() ? field.defaultValue : value->second);
+    });
+    // An edit isn't a change of options: a pinned form keeps its focus and isn't built again.
+    form->setEdited([this, guard](const usdcc::render::RenderSettingField& field, const PXR_NS::VtValue& value) {
+        setSetting(field.rendererKey, value);
+        if (guard) guard->refresh();
+    });
+    form->setReset([this, guard](const usdcc::render::RenderSettingField& field) {
+        resetSetting(field.rendererKey);
+        if (guard) guard->refresh();
+    });
+    form->setFields(m_settingFields);
+    action->setDefaultWidget(form);
+    submenu->addAction(action);
+    submenu->addSeparator();
+    QAction* resetAll = submenu->addAction(tr("Reset All"));
+    resetAll->setObjectName(QStringLiteral("renderSettingsResetAll"));
+    resetAll->setToolTip(tr("Every setting back to its default"));
+    bool anySet = false;
+    for (const usdcc::render::RenderSettingField& field : m_settingFields) anySet |= m_settingOverrides.count(field.rendererKey) > 0;
+    resetAll->setEnabled(anySet);
+    connect(resetAll, &QAction::triggered, this, [this]() {
+        SettingValues kept;
+        for (const auto& [key, value] : m_settingOverrides) {
+            if (!settingField(key)) kept[key] = value;
+        }
+        setSettingOverrides(kept);
+    });
+}
+
 // --- The view panel's own calls.
 
 void RenderViewPanel::populateOptionsMenu(QMenu* menu) {
@@ -544,6 +732,7 @@ void RenderViewPanel::populateOptionsMenu(QMenu* menu) {
     menu->addSeparator();
     populateRendererOptions(menu);
     if (int(menu->actions().size()) == before + 1) menu->removeAction(menu->actions().last());  // nothing came
+    addSettingsMenu(menu);
 
     if (!m_settingsCategory.isEmpty()) {
         menu->addSeparator();
@@ -554,12 +743,25 @@ void RenderViewPanel::populateOptionsMenu(QMenu* menu) {
 QJsonObject RenderViewPanel::saveSessionState() const {
     QJsonObject state;
     if (!m_colorView.empty()) state.insert(QStringLiteral("colorView"), QString::fromStdString(m_colorView));
+    QJsonObject settings;
+    for (const auto& [key, value] : m_settingOverrides) {
+        const QJsonValue json = settingJson(value);
+        if (!json.isNull() && !json.isUndefined()) settings.insert(QString::fromStdString(key.GetString()), json);
+    }
+    if (!settings.isEmpty()) state.insert(QStringLiteral("renderSettings"), settings);
     return state;
 }
 
 void RenderViewPanel::restoreSessionState(const QJsonObject& state) {
     const QJsonValue view = state.value(QStringLiteral("colorView"));
     setColorView(view.isString() ? view.toString().toStdString() : std::string());
+    SettingValues values;
+    const QJsonObject settings = state.value(QStringLiteral("renderSettings")).toObject();
+    for (auto it = settings.begin(); it != settings.end(); ++it) {
+        PXR_NS::VtValue value = settingValue(it.value());
+        if (!value.IsEmpty()) values[PXR_NS::TfToken(it.key().toStdString())] = std::move(value);
+    }
+    setSettingOverrides(values);
 }
 
 void RenderViewPanel::onStageChanged(const StageRefPtr& stage) {
