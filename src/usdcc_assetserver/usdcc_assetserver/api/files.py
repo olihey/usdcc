@@ -35,7 +35,7 @@ _NO_HASH_KEPT = 100_000
 _no_hash: dict[tuple[str, str, str], None] = {}
 
 
-def _clean(path: str, what: str) -> str:
+def clean(path: str, what: str) -> str:
     """The path as the index has it, or a refusal that says why it can't be one."""
     path = path.strip("/")
     if path and not is_path(path):
@@ -51,7 +51,7 @@ async def info(request: Request, user: Caller) -> models.Info:
         name=NAME,
         version=__version__,
         user=user.name,
-        can=["read"],
+        can=["read", "write"],
         folder_limit=settings.folder_limit,
         url_seconds=URL_SECONDS,
         libraries=[
@@ -64,7 +64,7 @@ async def info(request: Request, user: Caller) -> models.Info:
 
 async def _tree(request: Request, library: str, folder: str, after: str, limit: int, whole: bool) -> models.Tree:
     libraries, settings = libraries_of(request), settings_of(request)
-    folder = _clean(folder, "folder")
+    folder = clean(folder, "folder")
     index = libraries.index
     if await asyncio.to_thread(index.folder, library, folder) is None:
         if await asyncio.to_thread(index.get, library, folder) is not None:
@@ -164,7 +164,7 @@ async def _with_hash(libraries: Libraries, file: File) -> File:
 )
 async def facts(request: Request, library: Reader, path: str) -> Response:
     libraries = libraries_of(request)
-    path = _clean(path, "file")
+    path = clean(path, "file")
     file = await _file(libraries, library, path) if path else None
     if file is None:
         if await asyncio.to_thread(libraries.index.folder, library, path) is not None:
@@ -196,7 +196,7 @@ async def facts(request: Request, library: Reader, path: str) -> Response:
 )
 async def file(request: Request, library: Reader, path: str) -> RedirectResponse:
     libraries = libraries_of(request)
-    path = _clean(path, "file")
+    path = clean(path, "file")
     if not path or await _file(libraries, library, path) is None:
         if await asyncio.to_thread(libraries.index.folder, library, path) is not None:
             raise Refusal(400, "not_a_file", f"'{path}' is a folder")
@@ -226,12 +226,12 @@ async def urls(request: Request, library: Reader, asked: models.UrlsRequest) -> 
     if asked.paths is not None:
         if len(asked.paths) > most:
             raise Refusal(400, "too_many", f"That's {len(asked.paths):,} paths; one call takes up to {most:,}")
-        paths = [_clean(path, "file") for path in asked.paths]
+        paths = [clean(path, "file") for path in asked.paths]
         found = await asyncio.to_thread(lambda: [index.get(library, path) for path in paths])
         missing = [path for path, row in zip(paths, found, strict=True) if row is None]
         files = [row for row in found if row is not None]
     else:
-        folder = _clean(asked.folder or "", "folder")
+        folder = clean(asked.folder or "", "folder")
         if await asyncio.to_thread(index.folder, library, folder) is None:
             raise Refusal(404, "not_found", f"The library '{library}' has no folder '{folder}'")
         below = await asyncio.to_thread(index.below, library, folder, most=most)

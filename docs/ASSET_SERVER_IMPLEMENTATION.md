@@ -10,7 +10,8 @@ in CI, against RustFS 1.0.7. PR 2 is written on top of it (§5.2): the index and
 reading, tested against the store in memory and, in CI, against RustFS 1.0.7. PR 3 is written on
 top of that (§5.3): the `usdcc://` protocol in usdcc, tested against a server made up in the test
 program and against the real server on the store in memory; against RustFS it hasn't run yet.
-"Checked" means
+PR 4 is written on top of that (§6.1): uploads, a delete and a move on the server, tested
+against the store in memory; against RustFS they haven't run yet. "Checked" means
 read in this repository on that day, "checked online" means read on the live page; everything
 else is an assumption until it's tried.
 
@@ -619,6 +620,48 @@ the API is in the bucket's `assets.json`.
   header; a file that's there already; a user without `write`; a delete brought back by removing
   its marker.
 
+**As built (2026-12-11, issue #272), where it's more than or other than what this section first said:**
+
+- **`POST …/uploads` takes `{"files": […]}`** and answers `{"files": […], "expires": 300}`, one
+  answer per file in the order asked. Everything is checked before anything is signed: one file
+  that can't be written refuses the call.
+- **`exists` is the store's word, not the index's.** The index says the hash is there, and the
+  store is then asked: the index is a moment behind, and a file that someone changed since
+  would otherwise be called saved when it isn't. It comes with the file's ETag, which a client's
+  cache wants. Not for `base: "none"`: a file that must not be there yet is the store's to
+  refuse.
+- **`size` isn't signed.** It's checked against 5 GiB, the most S3 takes in one upload, and
+  that's all: the hash already holds the client to the content.
+- **A file where a folder is, or under a file,** is refused (`not_a_file`, `not_a_folder`), by
+  the index. S3 would take both keys, and a library is laid out like a folder.
+- **A folder whose name begins with a dot is the server's own:** no upload, delete or move by a
+  client into, out of or of one. Inside a folder that's moved, it moves with it.
+- **`DELETE` is for a file,** asked of the store and not the index, and answers the marker's
+  version. A folder isn't removed by one call: nothing in usdcc asks for that yet, and it's a
+  job as a move is.
+- **`POST …/move` takes `{"from", "to"}`.** A file is moved before the answer. A folder's move
+  answers `202` with an id, and `GET …/moves/<id>` reports `state`, `files`, `copied`, `removed`
+  and `failed`. The name is `moves` and not `jobs`, which are the workers' (the design's §8.5).
+- **Every file is copied before any is removed,** eight at once. A copy that fails stops the
+  move, takes the copies back and leaves the source as it was. A delete that fails leaves that
+  file in both places and says which.
+- **`to` must be free,** asked of the store: `409 exists`. Two moves that touch the same paths
+  don't run at once: `409 busy`.
+- **Moves are in memory.** A server stopped in the middle fails its moves, and what was copied
+  stays in both places. Written down in the README; a move that survives a restart is with the
+  job queue of phase 5.
+- **A copy keeps who wrote the file** (`x-amz-meta-by`), as S3 copies metadata. Who moved it is
+  nowhere yet: the events of phase 4 are where that belongs.
+- **`can` in `GET /api/v1` has `write`.**
+- **Tests:** 19 on the store in memory (`tests/test_api_writing.py`), the plan's six among them,
+  and a folder's move held at its first copy so a running one can be asked about. Two more run
+  on a real store (`tests/test_server_on_store.py`), and the workflow's curl step saves, reads
+  back, renames and removes a file. With real `curl` against the server on the store in memory,
+  on the machine this was written on: other content `400`, the content `200`, once more `412`.
+  **None of it has run against RustFS.**
+- **The CI step waits for a `404`** after a move and a delete: the index answers for a removed
+  file until the store's event comes, some seconds (§5.2's first run).
+
 ### 6.2 PR 5: saving from usdcc
 
 - **A SHA-256 in `usdcc_assets`:** a small one of our own in `hash.h`, read from the file in
@@ -690,7 +733,7 @@ One or two pull requests each, planned in detail when the one before is merged.
 | 1 | The package and the store | Medium | Written (§5.1) |
 | 2 | The index and the API | Large | Written (§5.2) |
 | 3 | The protocol in usdcc | Medium | Written (§5.3) |
-| 4 | Uploads, delete, move | Medium | PR 2 |
+| 4 | Uploads, delete, move | Medium | Written (§6.1) |
 | 5 | Saving from usdcc | Small | PRs 3 and 4 |
 | 6 | Metadata, search, `library.json` | Medium | PR 2 |
 | 7 | The page | Small | PR 6; §2 #6 |

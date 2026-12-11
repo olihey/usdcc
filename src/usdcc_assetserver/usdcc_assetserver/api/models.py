@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..index import File
 
@@ -78,3 +78,69 @@ class Urls(BaseModel):
     files: list[FileUrl]
     missing: list[str] = Field(description="The paths asked for that aren't files of the library")
     expires: int = Field(description="Seconds the URLs are good for")
+
+
+class UploadFile(BaseModel):
+    path: str
+    size: int = Field(ge=0, description="The file's size in bytes")
+    sha256: str = Field(description="The content's SHA-256, 64 hex digits. The store takes no other content")
+    base: str = Field(
+        default="any",
+        description=(
+            "What the write is based on: the ETag the file was opened at, `none` for a file that must not be "
+            "there yet, or `any` to write over whatever is"
+        ),
+    )
+
+
+class UploadsRequest(BaseModel):
+    files: list[UploadFile]
+
+
+class Upload(BaseModel):
+    """Either where to send the file, or that there's nothing to send."""
+
+    path: str
+    url: str | None = Field(default=None, description="Where to `PUT` the bytes, with no login, until it runs out")
+    headers: dict[str, str] | None = Field(
+        default=None, description="What must be sent with it, each exactly as it is here: they're signed"
+    )
+    exists: bool | None = Field(default=None, description="`true` when the file is that content already")
+    etag: str | None = Field(default=None, description="With `exists`: the ETag the file has")
+
+
+class Uploads(BaseModel):
+    files: list[Upload] = Field(description="One for each file asked for, in that order")
+    expires: int = Field(description="Seconds the URLs are good for")
+
+
+class Removed(BaseModel):
+    path: str
+    marker: bool = Field(description="The store left a marker over the file's versions, which are all still there")
+    version: str = Field(description="The marker's version in the store. Removing it there brings the file back")
+
+
+class MoveRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    source: str = Field(alias="from", description="A file or a folder")
+    to: str = Field(description="The path it gets, which nothing has yet")
+
+
+class NotMoved(BaseModel):
+    path: str
+    why: str
+
+
+class Move(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: str = Field(description="What `<library>/moves/<id>` is asked with while it runs")
+    state: str = Field(description="`running`, `done` or `failed`")
+    source: str = Field(alias="from")
+    to: str
+    folder: bool
+    files: int = Field(description="How many files there are to move; 0 until they're counted")
+    copied: int
+    removed: int = Field(description="How many are at their new path only")
+    failed: list[NotMoved] = Field(description="What isn't moved, with why; the first hundred")

@@ -8,8 +8,8 @@ In a cloud it's the same server on the cloud's store.
 
 **Status:** planned 2026-12-06, rewritten around an S3 store on 2026-12-08. Being built as
 [ASSET_SERVER_IMPLEMENTATION.md](ASSET_SERVER_IMPLEMENTATION.md) says: so far the package, its
-signing, its side of the store, the server for reading, and the `usdcc://` protocol in usdcc,
-reading (2026-12-11, §15.1).
+signing, its side of the store, the server for reading, the `usdcc://` protocol in usdcc,
+reading (2026-12-11, §15.1), and of phase 2 the server's uploads, delete and move.
 "Checked" below means read in this repository; "checked online" means read on the live page on
 the day §18 gives; "tried" means run against RustFS on 2026-12-08 (§2.2); everything else is an
 assumption until it's tried. §16 lists what isn't decided; where the text describes one of those,

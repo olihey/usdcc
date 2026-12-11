@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import os
 import sys
 import tempfile
@@ -52,7 +53,7 @@ class ServerOnAStore(RealStore):
         self.arguments: argparse.Namespace = command.parser().parse_args(["serve", *where, *how])
         self.serving: asyncio.Task[str] | None = None
         self.made: list = []
-        token = Users(self.state / command.USERS_FILE).add("anna", self.bucket, ["read"])
+        token = Users(self.state / command.USERS_FILE).add("anna", self.bucket, ["read", "write"])
         self.api = httpx.AsyncClient(
             base_url=f"http://127.0.0.1:{EVENTS_PORT}/api/v1/libraries/{self.bucket}",
             headers={"Authorization": f"Bearer {token}"},
@@ -111,6 +112,77 @@ class ServerOnAStore(RealStore):
 
         await self.store.delete(self.bucket, "Props/My Crate/Crate.usd")
         self.assertEqual(await self.names("", []), [])
+
+    async def upload(self, path: str, data: bytes, base: str) -> dict:
+        asked = {"path": path, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "base": base}
+        answered = await self.api.post("/uploads", json={"files": [asked]})
+        self.assertEqual(answered.status_code, 200, answered.text)
+        return answered.json()["files"][0]
+
+    async def test_a_file_saved_through_the_server_and_a_second_writer_refused(self) -> None:
+        path, one, two = "Props/My Crate/Crate.usd", b"#usda 1.0\n(saved)\n", b"#usda 1.0\n(saved again)\n"
+        first = await self.upload(path, one, "none")
+        # To the store with what the server answered and no login: only the URL and its headers.
+        saved = await self.plain.put(first["url"], headers=first["headers"], content=one)
+        self.assertEqual(saved.status_code, 200, saved.text)
+        opened_at = saved.headers["etag"]
+        self.assertEqual(await self.names("Props/My Crate", ["Crate.usd"]), ["Crate.usd"])
+
+        mine, theirs = await self.upload(path, two, opened_at), await self.upload(path, b"theirs", opened_at)
+        self.assertEqual((await self.plain.put(mine["url"], headers=mine["headers"], content=two)).status_code, 200)
+        late = await self.plain.put(theirs["url"], headers=theirs["headers"], content=b"theirs")
+        self.assertEqual(late.status_code, 412, late.text)
+
+        # Content that isn't what was promised, a condition left out, and a file that must be new.
+        other = await self.upload("Props/other.usd", one, "none")
+        wrong = await self.plain.put(other["url"], headers=other["headers"], content=two)
+        self.assertEqual(wrong.status_code, 400, wrong.text)
+        unconditional = {name: value for name, value in other["headers"].items() if name != "if-none-match"}
+        self.assertEqual((await self.plain.put(other["url"], headers=unconditional, content=one)).status_code, 403)
+        taken = await self.upload(path, one, "none")
+        self.assertEqual((await self.plain.put(taken["url"], headers=taken["headers"], content=one)).status_code, 412)
+        self.assertEqual((await self.store.get_small(self.bucket, path))[0], two)
+        self.assertIsNone(await self.store.head(self.bucket, "Props/other.usd"))
+
+        # What the index has of it came from the store: the hash that was promised, and who.
+        for _ in range(150):
+            (entry,) = (await self.api.get("/tree/Props/My Crate")).json()["entries"]
+            if entry["size"] == len(two):
+                break
+            await asyncio.sleep(0.1)
+        self.assertEqual((entry["size"], entry.get("sha256")), (len(two), hashlib.sha256(two).hexdigest()))
+        self.assertEqual((await self.store.head(self.bucket, path)).metadata.get("by"), "anna")
+        # Asked for again, there's nothing to send.
+        self.assertEqual((await self.upload(path, two, "any")).get("exists"), True)
+
+    async def test_a_move_and_a_delete_through_the_server(self) -> None:
+        for name in ("a.usd", "b.usd", "c.usd"):
+            await self.store.put_small(self.bucket, f"Props/Old/{name}", name.encode())
+        self.assertEqual(await self.names("Props/Old", ["a.usd", "b.usd", "c.usd"]), ["a.usd", "b.usd", "c.usd"])
+
+        moved = await self.api.post("/move", json={"from": "Props/Old/a.usd", "to": "Props/Old/renamed.usd"})
+        self.assertEqual((moved.status_code, moved.json().get("state")), (200, "done"), moved.text)
+        wanted = ["b.usd", "c.usd", "renamed.usd"]
+        self.assertEqual(await self.names("Props/Old", wanted), wanted)
+
+        started = await self.api.post("/move", json={"from": "Props/Old", "to": "Sets/New"})
+        self.assertEqual(started.status_code, 202, started.text)
+        for _ in range(300):
+            job = (await self.api.get(f"/moves/{started.json()['id']}")).json()
+            if job["state"] != "running":
+                break
+            await asyncio.sleep(0.1)
+        self.assertEqual((job["state"], job["files"], job["removed"], job["failed"]), ("done", 3, 3, []), job)
+        self.assertEqual(await self.names("Sets/New", wanted), wanted)
+        self.assertEqual(await self.names("", ["Sets"]), ["Sets"])
+        self.assertEqual((await self.store.get_small(self.bucket, "Sets/New/renamed.usd"))[0], b"a.usd")
+
+        removed = await self.api.delete("/files/Sets/New/b.usd")
+        self.assertEqual((removed.status_code, removed.json().get("marker")), (200, True), removed.text)
+        self.assertEqual(await self.names("Sets/New", ["c.usd", "renamed.usd"]), ["c.usd", "renamed.usd"])
+        # The marker removed in the store, as an S3 tool can, and the file is back.
+        await self.store.delete(self.bucket, "Sets/New/b.usd", version=removed.json()["version"])
+        self.assertEqual(await self.names("Sets/New", wanted), wanted)
 
     async def test_nothing_is_missed_while_the_server_is_stopped(self) -> None:
         await self.store.put_small(self.bucket, "Props/before.usd", b"before")

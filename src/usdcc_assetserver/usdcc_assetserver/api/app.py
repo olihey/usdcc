@@ -1,8 +1,9 @@
 """The application: what every call goes through. The token check, and how a refusal is said.
 
 Every route names what it needs as a dependency: `caller` for a user's token, `reader` for a
-library the user may read. A route that names neither answers anyone, and there are four:
-"/", /docs, /openapi.json, and /store-events, which has the store's own token.
+library the user may read, `writer` for one they may write to. A route that names none of
+them answers anyone, and there are four: "/", /docs, /openapi.json, and /store-events, which
+has the store's own token.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from starlette.exceptions import HTTPException
 from .. import __version__
 from ..auth import User, Users
 from ..library import Libraries
+from ..moves import Moves
 from ..store import StoreError
 
 log = logging.getLogger("usdcc_assetserver")
@@ -87,13 +89,29 @@ def reader(library: str, request: Request, user: Annotated[User, Depends(caller)
     return library
 
 
+def writer(library: str, request: Request, user: Annotated[User, Depends(caller)]) -> str:
+    """The library of the call's path, when the caller may write to it. Before anything is signed."""
+    if library not in libraries_of(request).names:
+        raise Refusal(404, "no_library", f"This server has no library '{library}'")
+    if not user.may(library, "write"):
+        raise Refusal(403, "not_allowed", f"'{user.name}' may not write to the library '{library}'")
+    return library
+
+
 Caller = Annotated[User, Depends(caller)]
 Reader = Annotated[str, Depends(reader)]
+Writer = Annotated[str, Depends(writer)]
+
+
+def moves_of(request: Request) -> Moves:
+    return request.app.state.moves
 
 
 def create_app(libraries: Libraries, users: Users, settings: Settings | None = None) -> FastAPI:
     # Here and not at the top: the routes need what's above.
-    from . import files, store_events
+    from . import files, store_events, uploads
+
+    moves = Moves(libraries.store)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -101,17 +119,19 @@ def create_app(libraries: Libraries, users: Users, settings: Settings | None = N
         try:
             yield
         finally:
+            await moves.stop()
             await libraries.stop()
 
     app = FastAPI(
         title="usdcc asset server",
         version=__version__,
-        description="Libraries of assets in an S3 store, read through URLs this server signs.",
+        description="Libraries of assets in an S3 store, read and written through URLs this server signs.",
         lifespan=lifespan,
     )
     app.state.libraries = libraries
     app.state.users = users
     app.state.settings = settings or Settings()
+    app.state.moves = moves
 
     @app.exception_handler(Refusal)
     async def refused(_: Request, refusal: Refusal) -> JSONResponse:
@@ -149,5 +169,6 @@ def create_app(libraries: Libraries, users: Users, settings: Settings | None = N
         return {"name": NAME, "api": "/api/v1"}
 
     app.include_router(files.router, prefix="/api/v1")
+    app.include_router(uploads.router, prefix="/api/v1")
     app.include_router(store_events.router)
     return app
