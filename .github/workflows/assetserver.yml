@@ -1,0 +1,94 @@
+# The asset server (docs/ASSET_SERVER.md, src/usdcc_assetserver): Ruff, then its tests against
+# an S3 store in memory and against RustFS in a container. Not a required check, as it only runs
+# when the package changes.
+name: Asset server
+
+on:
+  push:
+    branches: [master]
+    paths: [src/usdcc_assetserver/**, .github/workflows/assetserver.yml]
+  pull_request:
+    paths: [src/usdcc_assetserver/**, .github/workflows/assetserver.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: assetserver-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Of this run's store only, which goes with the job.
+  STORE_ACCESS_KEY: usdcc-ci-access
+  STORE_SECRET_KEY: usdcc-ci-secret-key
+  EVENTS_PORT: 8099
+
+jobs:
+  tests:
+    name: assetserver
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: src/usdcc_assetserver
+    services:
+      # The release the package is tried with (src/usdcc_assetserver/README.md). Its changes go
+      # to a port of the runner, where the tests listen: RustFS posts to no address of its own
+      # network unless RUSTFS_OUTBOUND_ALLOW_ORIGINS lists it.
+      store:
+        image: rustfs/rustfs:1.0.7
+        ports:
+          - 9000:9000
+        env:
+          RUSTFS_ACCESS_KEY: usdcc-ci-access
+          RUSTFS_SECRET_KEY: usdcc-ci-secret-key
+          RUSTFS_CONSOLE_ENABLE: "false"
+          RUSTFS_NOTIFY_ENABLE: "true"
+          RUSTFS_NOTIFY_WEBHOOK_ENABLE_PRIMARY: "on"
+          RUSTFS_NOTIFY_WEBHOOK_ENDPOINT_PRIMARY: http://host.docker.internal:8099/store-events
+          RUSTFS_NOTIFY_WEBHOOK_AUTH_TOKEN_PRIMARY: usdcc-ci-events
+          RUSTFS_OUTBOUND_ALLOW_ORIGINS: http://host.docker.internal:8099
+        options: >-
+          --add-host=host.docker.internal:host-gateway
+          --health-cmd "curl -fsS http://127.0.0.1:9000/health/ready"
+          --health-interval 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          # The oldest Python the package takes.
+          python-version: '3.13'
+
+      - name: Install the package's requirements, the tests' and Ruff
+        # Ruff at the release the Script Editor bundles (cmake/modules/UsdccRuff.cmake).
+        run: python -m pip install -r requirements.txt -r tests/requirements.txt ruff==0.17.1
+
+      - name: Ruff
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Tests, against the store in memory and against RustFS
+        env:
+          USDCC_ASSETSERVER_TEST_STORE: http://127.0.0.1:9000
+          USDCC_ASSETSERVER_TEST_STORE_ACCESS_KEY: ${{ env.STORE_ACCESS_KEY }}
+          USDCC_ASSETSERVER_TEST_STORE_SECRET_KEY: ${{ env.STORE_SECRET_KEY }}
+          USDCC_ASSETSERVER_TEST_EVENTS: arn:rustfs:sqs:us-east-1:primary:webhook
+          USDCC_ASSETSERVER_TEST_EVENTS_PORT: ${{ env.EVENTS_PORT }}
+        run: python -m unittest discover -s tests -v
+
+      - name: The command, against RustFS
+        env:
+          USDCC_ASSETSERVER_STORE_ACCESS_KEY: ${{ env.STORE_ACCESS_KEY }}
+          USDCC_ASSETSERVER_STORE_SECRET_KEY: ${{ env.STORE_SECRET_KEY }}
+        run: |
+          python -m pip install --no-deps .
+          usdcc-assetserver setup --store http://127.0.0.1:9000 --library ci-show --events arn:rustfs:sqs:us-east-1:primary:webhook
+          usdcc-assetserver setup --store http://127.0.0.1:9000 --library ci-show
+
+      - name: The store's log, when something failed
+        if: failure()
+        run: docker logs "${{ job.services.store.id }}" 2>&1 | tail -200
