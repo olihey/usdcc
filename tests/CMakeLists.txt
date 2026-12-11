@@ -697,7 +697,7 @@ else()
 endif()
 
 # The asset server (docs/ASSET_SERVER.md, src/usdcc_assetserver), tested against an S3 store in
-# memory: its signing, its side of the store, and its command. A virtual environment of its
+# memory: its signing, its side of the store, its index, its API and its command. A virtual environment of its
 # own, build/assetserver-venv, as usdcc_peers has, from its pinned requirements.txt; it needs
 # Python 3.13, which OpenUSD's is. Against RustFS it's tested by .github/workflows/assetserver.yml.
 set(_usdcc_assetserver_dir "${CMAKE_SOURCE_DIR}/src/usdcc_assetserver")
@@ -714,7 +714,7 @@ if(_usdcc_peers_uv AND USDCC_PYTHON_EXECUTABLE AND NOT USDCC_PYTHON_VERSION VERS
         COMMAND "${_usdcc_peers_uv}" pip install --quiet --python "${_usdcc_assetserver_python}" -r "${_usdcc_assetserver_dir}/requirements.txt"
         COMMAND ${CMAKE_COMMAND} -E copy "${_usdcc_assetserver_dir}/requirements.txt" "${_usdcc_assetserver_venv}/requirements.stamp"
         DEPENDS "${_usdcc_assetserver_dir}/requirements.txt"
-        COMMENT "Making build/assetserver-venv for usdcc_assetserver (httpx)"
+        COMMENT "Making build/assetserver-venv for usdcc_assetserver (FastAPI, uvicorn, httpx)"
         VERBATIM)
     add_custom_target(usdcc_assetserver_python_env ALL DEPENDS "${_usdcc_assetserver_venv}/requirements.stamp")
     add_test(NAME usdcc_assetserver_python_tests

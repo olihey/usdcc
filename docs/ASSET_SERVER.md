@@ -8,7 +8,8 @@ In a cloud it's the same server on the cloud's store.
 
 **Status:** planned 2026-12-06, rewritten around an S3 store on 2026-12-08. Being built as
 [ASSET_SERVER_IMPLEMENTATION.md](ASSET_SERVER_IMPLEMENTATION.md) says: so far the package, its
-signing and its side of the store (2026-12-11). No server runs yet.
+signing, its side of the store, and the server for reading (2026-12-11). Nothing in usdcc uses
+it yet.
 "Checked" below means read in this repository; "checked online" means read on the live page on
 the day §18 gives; "tried" means run against RustFS on 2026-12-08 (§2.2); everything else is an
 assumption until it's tried. §16 lists what isn't decided; where the text describes one of those,
@@ -193,7 +194,9 @@ nothing of RustFS's own is in our code: a store that does this list can take its
 
 ## 5. The API
 
-JSON over HTTPS, under `/api/v1`. The paths below are a sketch that phase 1 fixes.
+JSON over HTTPS, under `/api/v1`. The paths below are a sketch. Those that are built are fixed:
+every call of a library is under `/api/v1/libraries/<name>`, and the package's README has them
+with their fields.
 
 | Call | What |
 |---|---|

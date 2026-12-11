@@ -88,6 +88,8 @@ class FakeS3:
         self.on_event = on_event
         self.buckets: dict[str, Bucket] = {}
         self.requests: list[httpx.Request] = []
+        # A test sets it: the store answers every request as one that's broken does.
+        self.broken = False
         self._versions = 0
         self._sequence = 0
 
@@ -96,6 +98,8 @@ class FakeS3:
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
+        if self.broken:
+            return _error(500, "InternalError", "We encountered an internal error, please try again.")
         raw_path, _, raw_query = request.url.raw_path.decode().partition("?")
         path = unquote(raw_path)
         query = parse_qsl(raw_query, keep_blank_values=True)

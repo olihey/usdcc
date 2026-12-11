@@ -2,14 +2,21 @@
 
     usdcc-assetserver setup --store http://127.0.0.1:9000 --library show
                             [--store-keys keys.json] [--events <the store's name for its webhook>]
+    usdcc-assetserver users add anna --state /var/lib/assetserver --library show --may read
+    usdcc-assetserver serve --store http://127.0.0.1:9000 --library show --state /var/lib/assetserver
+                            [--port 8443] [--store-public-url https://store.studio.local]
+                            [--events-token-file token.txt] [--certfile cert.pem --keyfile key.pem]
+    usdcc-assetserver scan  --store http://127.0.0.1:9000 --library show --state /var/lib/assetserver
 
 `setup` makes a library: its bucket in the store, with its versions kept and, with --events, its
-changes reported. `serve`, `scan` and `users` come with the server itself.
+changes reported. `users` keeps the logins. `serve` is the server. `scan` makes the server's
+index equal to the store now, which the server also does by itself every night.
 
 The store's keys are read from --store-keys, a JSON file with "access_key" and "secret_key" that
 only the server's user can read, or from USDCC_ASSETSERVER_STORE_ACCESS_KEY and
-USDCC_ASSETSERVER_STORE_SECRET_KEY. They're never an argument: a command line shows in a
-process list.
+USDCC_ASSETSERVER_STORE_SECRET_KEY. The token the store sends with its events is read from
+--events-token-file or USDCC_ASSETSERVER_EVENTS_TOKEN. Neither is ever an argument: a command
+line shows in a process list.
 """
 
 from __future__ import annotations
@@ -17,22 +24,28 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import logging
 import os
 import stat
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import httpx
 
 from . import __version__
-from .library import why_not_a_name
+from .auth import RIGHTS, BadUsers, Users
+from .library import Libraries, NoLibrary, why_not_a_name
 from .sigv4 import Keys
 from .store import Store, StoreError
 
 ACCESS_KEY_VARIABLE = "USDCC_ASSETSERVER_STORE_ACCESS_KEY"
-# A variable's name, not a secret.
+# Variables' names, not secrets.
 SECRET_KEY_VARIABLE = "USDCC_ASSETSERVER_STORE_SECRET_KEY"  # noqa: S105
+EVENTS_TOKEN_VARIABLE = "USDCC_ASSETSERVER_EVENTS_TOKEN"  # noqa: S105
+
+INDEX_FILE = "index.sqlite"
+USERS_FILE = "users.json"
 
 
 class Refused(Exception):
@@ -86,47 +99,289 @@ async def setup(store: Store, library: str, events: str) -> str:
     return f"The library '{library}' is there: a bucket with its versions kept, and {reported}."
 
 
+def read_events_token(path: str) -> str:
+    """The token the store sends with its events; empty when none is set."""
+    if not path:
+        return os.environ.get(EVENTS_TOKEN_VARIABLE, "").strip()
+    try:
+        token = Path(path).read_text(encoding="utf-8").strip()
+    except OSError as failure:
+        raise Refused(f"The store's token can't be read from {path}: {failure.strerror}") from failure
+    if not token:
+        raise Refused(f"{path} is empty: it holds the token the store sends with its events")
+    return token
+
+
+def _libraries(arguments: argparse.Namespace) -> list[str]:
+    names = list(dict.fromkeys(arguments.library))
+    for name in names:
+        refusal = why_not_a_name(name)
+        if refusal:
+            raise Refused(refusal)
+    return names
+
+
+def _state(arguments: argparse.Namespace) -> Path:
+    state = Path(arguments.state)
+    try:
+        state.mkdir(parents=True, exist_ok=True)
+    except OSError as failure:
+        raise Refused(f"The folder {state} can't be made: {failure.strerror}") from failure
+    return state
+
+
+def _store(arguments: argparse.Namespace, client: httpx.AsyncClient | None, public_url: str = "") -> Store:
+    keys = read_keys(arguments.store_keys, arguments.region)
+    try:
+        return Store(arguments.store, keys, public_url=public_url, client=client)
+    except ValueError as failure:
+        raise Refused(str(failure)) from failure
+
+
+async def _checked(libraries: Libraries) -> None:
+    try:
+        await libraries.check()
+    except NoLibrary as failure:
+        raise Refused(str(failure)) from failure
+    except StoreError as failure:
+        raise Refused(failure.message if failure.status == 0 else f"The store refused: {failure}") from failure
+
+
+async def scan(arguments: argparse.Namespace, client: httpx.AsyncClient | None = None) -> str:
+    """Makes the index equal to the store, and says what was different."""
+    from .index.sqlite import SqliteIndex
+
+    names, state = _libraries(arguments), _state(arguments)
+    store = _store(arguments, client)
+    index = SqliteIndex(state / INDEX_FILE)
+    try:
+        libraries = Libraries(store, index, names, scan_hours=0)
+        await _checked(libraries)
+        said = []
+        for name in names:
+            try:
+                found = await libraries.scan(name)
+            except StoreError as failure:
+                raise Refused(f"The scan of '{name}' stopped: {failure}") from failure
+            said.append(
+                f"The library '{name}' has {found.files:,} files: "
+                f"{found.added:,} the index didn't know, {found.changed:,} changed, {found.removed:,} gone."
+            )
+        return "\n".join(said)
+    finally:
+        index.close()
+        await store.close()
+
+
+async def serve(
+    arguments: argparse.Namespace,
+    client: httpx.AsyncClient | None = None,
+    made: Callable[[object], None] | None = None,
+) -> str:
+    """The server, until it's stopped. `made` is given the uvicorn server before it starts, for a test."""
+    # Here and not at the top: `setup` and `users` shouldn't wait for a web framework to load.
+    import uvicorn
+
+    from .api.app import Settings, create_app
+    from .index.sqlite import SqliteIndex
+
+    names, state = _libraries(arguments), _state(arguments)
+    if bool(arguments.certfile) != bool(arguments.keyfile):
+        raise Refused("--certfile and --keyfile go together")
+    if arguments.folder_limit < 1:
+        raise Refused("--folder-limit is at least 1")
+    token = read_events_token(arguments.events_token_file)
+    store = _store(arguments, client, arguments.store_public_url)
+    index = SqliteIndex(state / INDEX_FILE)
+    try:
+        libraries = Libraries(store, index, names, scan_hours=arguments.scan_hours)
+        await _checked(libraries)
+        log = logging.getLogger("usdcc_assetserver")
+        if not token:
+            log.warning("No token for the store's events is set: the index only follows the store by scans")
+        if not Users(state / USERS_FILE).all():
+            log.warning("No user has a token yet: `usdcc-assetserver users add <name> --state %s`", state)
+        settings = Settings(
+            events_token=token, folder_limit=arguments.folder_limit, public_url=arguments.public_url.rstrip("/")
+        )
+        app = create_app(libraries, Users(state / USERS_FILE), settings)
+        server = uvicorn.Server(
+            uvicorn.Config(
+                app,
+                host=arguments.host,
+                port=arguments.port,
+                ssl_certfile=arguments.certfile or None,
+                ssl_keyfile=arguments.keyfile or None,
+                server_header=False,
+                log_level=arguments.log_level,
+            )
+        )
+        if made is not None:
+            made(server)
+        await server.serve()
+        if not server.started:
+            raise Refused("The server didn't start. What's above says why")
+        return "The server has stopped."
+    finally:
+        index.close()
+        await store.close()
+
+
+def users(arguments: argparse.Namespace) -> str:
+    """The logins: a user and a token more, who there is, a user less."""
+    known = Users(_state(arguments) / USERS_FILE)
+    try:
+        if arguments.users_command == "add":
+            rights = [right.strip() for right in arguments.may.split(",") if right.strip()]
+            if arguments.library and not rights:
+                rights = ["read"]
+            token = known.add(arguments.name, arguments.library, rights)
+            # The token alone on the output, for a script; what it is, beside it.
+            print(
+                f"A token for '{arguments.name}'. It's shown this once, and the server keeps only its hash:",
+                file=sys.stderr,
+            )
+            return token
+        if arguments.users_command == "remove":
+            if not known.remove(arguments.name):
+                raise Refused(f"There's no user '{arguments.name}'")
+            return f"'{arguments.name}' and their tokens are gone."
+        lines = []
+        for user in known.all():
+            may = "; ".join(
+                f"{library}: {', '.join(sorted(rights))}" for library, rights in sorted(user.libraries.items())
+            )
+            tokens = "1 token" if user.tokens == 1 else f"{user.tokens} tokens"
+            lines.append(f"{user.name}  ({tokens})  {may or 'may do nothing yet'}")
+        return "\n".join(lines) or "No users yet."
+    except BadUsers as failure:
+        raise Refused(str(failure)) from failure
+
+
 def parser() -> argparse.ArgumentParser:
     top = argparse.ArgumentParser(prog="usdcc-assetserver", description="The asset server of usdcc.")
     top.add_argument("--version", action="version", version=f"usdcc-assetserver {__version__}")
     commands = top.add_subparsers(dest="command", required=True, metavar="<command>")
+
+    def of_the_store(command: argparse.ArgumentParser) -> None:
+        command.add_argument(
+            "--store", required=True, metavar="URL", help="the store's S3 address: http://127.0.0.1:9000"
+        )
+        command.add_argument(
+            "--store-keys", default="", metavar="FILE", help='a JSON file with "access_key" and "secret_key"'
+        )
+        command.add_argument("--region", default="us-east-1", help="the store's region (us-east-1)")
+
+    def of_the_state(command: argparse.ArgumentParser) -> None:
+        command.add_argument(
+            "--state", required=True, metavar="FOLDER", help="where the server keeps its index and its users"
+        )
+
     made = commands.add_parser("setup", help="make a library in the store", description="Makes a library in the store.")
-    made.add_argument("--store", required=True, metavar="URL", help="the store's S3 address: http://127.0.0.1:9000")
+    of_the_store(made)
     made.add_argument("--library", required=True, metavar="NAME", help="the library's name, which is its bucket's")
-    made.add_argument("--store-keys", default="", metavar="FILE", help='a JSON file with "access_key" and "secret_key"')
-    made.add_argument("--region", default="us-east-1", help="the store's region (us-east-1)")
     made.add_argument(
         "--events",
         default="",
         metavar="ARN",
         help="the store's name for the webhook its changes go to: arn:rustfs:sqs:us-east-1:primary:webhook",
     )
+
+    served = commands.add_parser("serve", help="run the server", description="Runs the server until it's stopped.")
+    of_the_store(served)
+    of_the_state(served)
+    served.add_argument(
+        "--library", required=True, action="append", metavar="NAME", help="a library to serve; once for each"
+    )
+    served.add_argument("--host", default="0.0.0.0", help="the address to listen on (every one)")  # noqa: S104
+    served.add_argument("--port", type=int, default=8443, help="the port to listen on (8443)")
+    served.add_argument(
+        "--store-public-url",
+        default="",
+        metavar="URL",
+        help="the store's address as artists' machines reach it, when it isn't --store: signed URLs name it",
+    )
+    served.add_argument(
+        "--public-url", default="", metavar="URL", help="this server's address as clients reach it, behind a proxy"
+    )
+    served.add_argument(
+        "--events-token-file", default="", metavar="FILE", help="a file with the token the store sends with its events"
+    )
+    served.add_argument("--certfile", default="", metavar="FILE", help="a certificate, for HTTPS without a proxy")
+    served.add_argument("--keyfile", default="", metavar="FILE", help="its key")
+    served.add_argument(
+        "--folder-limit", type=int, default=1000, metavar="N", help="the most entries of a folder in one answer (1000)"
+    )
+    served.add_argument(
+        "--log-level", default="info", choices=["debug", "info", "warning", "error"], help="how much it says (info)"
+    )
+    served.add_argument(
+        "--scan-hours", type=float, default=24.0, metavar="H", help="how often the store is scanned (24); 0 for never"
+    )
+
+    scanned = commands.add_parser(
+        "scan", help="make the index equal to the store", description="Makes the server's index equal to the store."
+    )
+    of_the_store(scanned)
+    of_the_state(scanned)
+    scanned.add_argument("--library", required=True, action="append", metavar="NAME", help="a library; once for each")
+
+    logins = commands.add_parser(
+        "users", help="the logins", description="Who may use the server, and with which token."
+    )
+    which = logins.add_subparsers(dest="users_command", required=True, metavar="<add|list|remove>")
+    added = which.add_parser("add", help="a new token for a user, who is made if new")
+    added.add_argument("name")
+    of_the_state(added)
+    added.add_argument("--library", default="", metavar="NAME", help="a library, or '*' for all of them")
+    added.add_argument(
+        "--may", default="", metavar="RIGHTS", help=f"what they may do there, with commas: {', '.join(RIGHTS)} (read)"
+    )
+    of_the_state(which.add_parser("list", help="the users, and what each may do"))
+    removed = which.add_parser("remove", help="a user and their tokens, gone")
+    removed.add_argument("name")
+    of_the_state(removed)
     return top
 
 
 async def run(arguments: argparse.Namespace, client: httpx.AsyncClient | None = None) -> str:
+    if arguments.command == "serve":
+        return await serve(arguments, client)
+    if arguments.command == "scan":
+        return await scan(arguments, client)
     # The name first: it needs neither the keys nor the store to be wrong.
     refusal = why_not_a_name(arguments.library)
     if refusal:
         raise Refused(refusal)
-    keys = read_keys(arguments.store_keys, arguments.region)
-    try:
-        store = Store(arguments.store, keys, client=client)
-    except ValueError as failure:
-        raise Refused(str(failure)) from failure
+    store = _store(arguments, client)
     try:
         return await setup(store, arguments.library, arguments.events)
     finally:
         await store.close()
 
 
+def _say_what_happens(level: str) -> None:
+    """The server's own log, beside uvicorn's and in its form. Not the root's: that's other packages' too."""
+    log = logging.getLogger("usdcc_assetserver")
+    if not log.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s:     %(message)s"))
+        log.addHandler(handler)
+        log.propagate = False
+    log.setLevel(level.upper())
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = parser().parse_args(argv)
+    if arguments.command == "serve":
+        _say_what_happens(arguments.log_level)
     try:
-        print(asyncio.run(run(arguments)))
+        print(users(arguments) if arguments.command == "users" else asyncio.run(run(arguments)))
     except Refused as refusal:
         print(refusal, file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        return 130
     return 0
 
 

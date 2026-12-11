@@ -6,10 +6,20 @@ store, read and written through URLs the server signs. The plan is
 it's built
 [docs/ASSET_SERVER_IMPLEMENTATION.md](https://github.com/olihey/usdcc/blob/master/docs/ASSET_SERVER_IMPLEMENTATION.md).
 
-**So far it makes libraries, and nothing serves them yet.** What's here: the signing, the
-server's side of the store, and `usdcc-assetserver setup`. The server itself (`serve`) is next.
+**So far it serves libraries for reading.** A client lists folders, asks about files, and
+is sent to the store for a file with a URL signed for that one file. Saving through the server,
+metadata and search come next, and usdcc has no protocol for it yet: `curl` and any HTTP
+library are its clients today.
 
-Python 3.13 or newer. One dependency, `httpx`.
+Python 3.13 or newer. It depends on FastAPI, uvicorn and httpx, and no S3 library.
+
+In short, with the store running (below):
+
+```
+usdcc-assetserver setup --store http://127.0.0.1:9000 --library show --events <the store's webhook>
+usdcc-assetserver users add anna --state /var/lib/assetserver --library show
+usdcc-assetserver serve --store http://127.0.0.1:9000 --library show --state /var/lib/assetserver
+```
 
 ## A library
 
@@ -37,6 +47,83 @@ usdcc-assetserver setup --store http://127.0.0.1:9000 --library show \
   `--events` is left out. What `setup` says at the end is what the store answers, not what was
   asked of it.
 
+## Logins
+
+```
+usdcc-assetserver users add anna --state /var/lib/assetserver --library show --may read
+usdcc-assetserver users list --state /var/lib/assetserver
+usdcc-assetserver users remove anna --state /var/lib/assetserver
+```
+
+- **`add` prints a token, once.** The server keeps only its SHA-256, in `users.json` in
+  `--state`, so the token can't be shown again: `add` once more makes another for the same user.
+- **`--may`** is what the user may do in `--library`, with commas: `read`, `write`, `meta`,
+  `labels`, `admin` (which is all of them). `read` when it's left out. `--library '*'` is every
+  library. Only `read` is asked for so far.
+- **`remove`** takes the user and every token of theirs.
+- **The server sees a change at once,** with no restart.
+
+## The server
+
+```
+usdcc-assetserver serve --store http://127.0.0.1:9000 --library show --state /var/lib/assetserver
+```
+
+| Option | |
+|---|---|
+| `--library` | A library to serve. Once for each |
+| `--state` | A folder for the index (`index.sqlite`) and the logins (`users.json`) |
+| `--port`, `--host` | `8443`, and every address |
+| `--store-public-url` | The store's address as artists' machines reach it, when it isn't `--store`. It's what signed URLs name |
+| `--public-url` | The server's own address as clients reach it, when a proxy is in front |
+| `--events-token-file` | A file with the token the store sends with its events. Or `USDCC_ASSETSERVER_EVENTS_TOKEN` |
+| `--certfile`, `--keyfile` | For HTTPS without a proxy |
+| `--folder-limit` | The most entries of a folder in one answer: `1000` |
+| `--scan-hours` | How often the store is scanned for what no event told of: `24`. `0` is never |
+| `--log-level` | `info` |
+
+- **Two addresses reach artists' machines:** the server's, and the store's. A signed URL signs
+  the store's host and path, so the store needs a host name or a port to itself, and a proxy in
+  front of it must pass requests through unchanged.
+- **Both https, or both http.** usdcc won't go from an https server to an http store.
+- **The index is derived.** Delete `index.sqlite` and the server scans the store when it starts.
+  `usdcc-assetserver scan` with the same `--store`, `--library` and `--state` does it now.
+- **Without a token for the store's events** the server takes none, and its index only follows
+  the store by scans. It says so when it starts.
+- **A key that isn't a path** (`a//b`, `folder/`, a name with a backslash) is no file of the
+  library: it's in the store, and the server doesn't list it.
+
+## The API
+
+Under `/api/v1`, with `Authorization: Bearer <token>` on every call. `/docs` on the server is
+the same, made from the code, with every field; `/openapi.json` is that for a program.
+
+| Call | Answers |
+|---|---|
+| `GET /api/v1` | The server's name and version, and each library the caller may use, with its URL and their rights |
+| `GET <library>/tree/<folder>` | The folder's entries by name: `name`, `folder`, and for a file `size`, `time`, `etag`, `sha256`. `next` when there are more |
+| `…?after=<next>&limit=<n>` | The next page. A page is never more than the server's folder limit |
+| `…?whole=1` | Every entry at once, or `400 too_many` when the folder has more than the limit |
+| `HEAD <library>/files/<path>` | `x-usdcc-kind` (`file` or `folder`), `x-usdcc-size`, `ETag`, `Last-Modified`, `x-usdcc-sha256` |
+| `GET <library>/files/<path>` | `307` to a URL of the store's that reads that one file, for five minutes |
+| `POST <library>/urls` | For `{"paths": […]}` or `{"folder": "…"}` (every file in it and below): each file's facts and such a URL |
+
+```
+curl --oauth2-bearer "$TOKEN" https://assets.studio.local:8443/api/v1/libraries/show/tree/Props
+curl --oauth2-bearer "$TOKEN" -L -O https://assets.studio.local:8443/api/v1/libraries/show/files/Props/Crate/Crate.usd
+```
+
+- **The store is asked with no login,** only the URL. `curl -L` leaves the token behind when it
+  follows the redirect, as it should: the store refuses a signed URL that comes with one.
+- **A URL that has run out** is refused by the store with `403`. Ask the server again.
+- **A refusal** is the HTTP status and `{"code": "…", "message": "…"}`, the message a sentence
+  for the user: `no_token`, `bad_token`, `not_allowed`, `no_library`, `not_found`, `too_many`,
+  `bad_path`, `bad_request`.
+- **Folders whose name begins with a dot,** as `.asset_info`, aren't listed. What's in them is
+  there for who asks by path.
+- **The SHA-256 is left out while it isn't known:** a file that reached the store without one,
+  and that nobody has asked about with `HEAD` yet.
+
 ## The store
 
 Any S3 store that does what
@@ -52,7 +139,7 @@ starts (`primary` is a name of your choosing, and part of `--events`):
 | `RUSTFS_NOTIFY_ENABLE` | `true` |
 | `RUSTFS_NOTIFY_WEBHOOK_ENABLE_PRIMARY` | `on` |
 | `RUSTFS_NOTIFY_WEBHOOK_ENDPOINT_PRIMARY` | `http://<the server>:8443/store-events` |
-| `RUSTFS_NOTIFY_WEBHOOK_AUTH_TOKEN_PRIMARY` | A token the server checks |
+| `RUSTFS_NOTIFY_WEBHOOK_AUTH_TOKEN_PRIMARY` | A token of your making, which the server is given too (`--events-token-file`) |
 | `RUSTFS_OUTBOUND_ALLOW_ORIGINS` | `http://<the server>:8443` |
 
 The last one is easy to miss: RustFS posts to no address on its own machine or network unless
@@ -65,7 +152,8 @@ python -m unittest discover -s tests
 ```
 
 - **With nothing else,** they run against an S3 store in memory (`tests/fake_store.py`) and
-  AWS's published signatures.
+  AWS's published signatures. The API is called as a server calls it, with no socket; `serve`
+  is also started once for real, on a port of this machine.
 - **With `boto3` installed** (`pip install -r tests/requirements.txt`), the signed URLs are also
   compared with the AWS SDK's.
 - **With a store named,** the same tests of the store run against it too, each in a bucket of
@@ -78,7 +166,12 @@ python -m unittest discover -s tests
   | `USDCC_ASSETSERVER_TEST_EVENTS` | `arn:rustfs:sqs:us-east-1:primary:webhook` |
   | `USDCC_ASSETSERVER_TEST_EVENTS_PORT` | The port the store's webhook posts to on this machine |
 
-  The last two are for the tests of the store's events; without them those are skipped.
+  The last two are for the tests of the store's events; without them those are skipped. With
+  `USDCC_ASSETSERVER_TEST_EVENTS_TOKEN` too, the token that webhook sends, the server itself is
+  run on that port and the store reports to it.
 - **A store that isn't RustFS** can hold libraries once these pass against it.
 
 `ruff check` and `ruff format --check` in this folder, with the settings in `pyproject.toml`.
+
+`tests/store/time_keys.py` isn't a test: it times a folder of 100,000 files on a store and on
+the server's index. The workflow runs it when it's started by hand with "time_keys" ticked.
