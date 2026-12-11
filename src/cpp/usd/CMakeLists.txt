@@ -20,6 +20,7 @@ add_library(usdcc_usd SHARED
     include/usdcc/usd/prim_selection.h
     include/usdcc/usd/composition_arcs.h
     include/usdcc/usd/dependencies.h
+    include/usdcc/usd/asset_path_sites.h
     include/usdcc/usd/layer_stack.h
     include/usdcc/usd/stage.h
     include/usdcc/usd/prim_creation_catalog.h
@@ -95,6 +96,7 @@ add_library(usdcc_usd SHARED
     src/applied_schemas.cpp
     src/composition_arcs.cpp
     src/dependencies.cpp
+    src/asset_path_sites.cpp
     src/layer_stack.cpp
     src/prim_creation_catalog.cpp
     src/prim_selection.cpp

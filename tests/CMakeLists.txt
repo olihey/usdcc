@@ -22,6 +22,7 @@ add_executable(usdcc_tests
     create_stage_test.cpp
     damaged_files_test.cpp
     dependencies_test.cpp
+    asset_path_sites_test.cpp
     dependency_files.h
     final_render_test.cpp
     render_network_test.cpp

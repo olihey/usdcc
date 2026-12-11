@@ -229,6 +229,47 @@ host.addAssetPathAction(action);  // and AssetPathActions::instance().add() else
 and its endpoints: "Open the server's web page", "Manage labels…". In the status bar's
 environment menu and the Asset Servers editor's row menu.
 
+### 5.6 Rewriting a path where it's written
+
+*Tried 2026-12-11 on OpenUSD 26.11; built in `usdcc_usd`
+([asset_path_sites.h](../src/cpp/usd/include/usdcc/usd/asset_path_sites.h)), with tests in
+`asset_path_sites_*`. Not yet behind a command: the context's `replace_path` (§5.2) is the next
+step.*
+
+`replace_path` and every pin (§4.2) rewrite a path that's already written. A **site** is one place
+one path is written: a layer's sublayer entry; a prim spec's references or payloads, also a
+variant's (`/V{v=x}`); an asset or `asset[]` attribute, with its default, its time samples and
+its elements together.
+
+**Written where it's written, not overridden from the edit target.** Tried both:
+
+| Where the path is | Overridden from the edit target | Rewritten in place |
+|---|---|---|
+| A reference in a weaker layer of the stage | Works, but **moves it first** in the list: `b, a, c` composed as `a12, b, c`, which changes whose opinions win | Same place, same part (`prepend`), prim path and offset kept |
+| A reference inside a referenced file | **Doesn't replace it:** that file's arcs compose in its own layer stack, so the override is added beside it and both compose | Would change a file other stages use |
+| A sublayer entry | Not possible | Kept, but OpenUSD **drops its offset** when the path is set (10 became 0), so it's put back |
+| An attribute's value | Works, as typing in the field does | Works; the samples naming it change too |
+
+- **So a site is rewritten in its own layer,** which may not be the edit target. The command says
+  which layer it changes, and the step records it (`UndoManager::applyAcrossLayers` over
+  `siteLayers()`).
+- **Only the stage's own layers:** its root layer stack and session layer. A site in a file the
+  stage references or loads is refused, with "Written in Crate.usd, which this stage references
+  or loads… Open Crate.usd as a stage to change it." So are a muted layer, one that can't be
+  edited, and a site that no longer has the path.
+- **This differs from the Attribute Editor,** which edits only arcs written in the edit target
+  ([COMPOSITION_ARCS.md](COMPOSITION_ARCS.md) §4). Typing a path changes the user's opinion
+  there; a pin changes the reference itself, wherever it is.
+- **One file named in several places** (a Dependencies row) is several sites, each rewritten with
+  its own spelling (`./a.usda` and `../x/a.usda` each get their pin), in one step. A refused
+  site is listed and the others are written; a command that wants all or none asks
+  `whyNotRewritable()` first.
+- **An entry that becomes one already in its list is merged** by OpenUSD (`ModifyOperations`):
+  pinning `@./a.usda@` where `@./a@12.usda@` is already referenced leaves one.
+- **Not covered:** value clips' asset paths, and asset paths in metadata or dictionaries
+  (`assetInfo`, custom data). `UsdUtilsModifyAssetPaths` reaches those, but it rewrites a whole
+  layer, not one site.
+
 ## 6. Calling the server
 
 ### 6.1 Through the protocol
