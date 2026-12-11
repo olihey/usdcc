@@ -112,7 +112,7 @@ class VRayBackend:
         vray.setSDKLibraryPath(os.path.join(sdk, "bin"))
         self.vray = vray
         if license_servers:
-            vray.setLicenseServers(license_servers)
+            self._set_license_servers(license_servers)
         # No frame buffer window of V-Ray's own: the image goes to the panel.
         renderer = vray.VRayRenderer(enableFrameBuffer=False, showFrameBuffer=False, useVfbLog=False)
         renderer.setOnLogMessage(self._on_log)
@@ -125,6 +125,20 @@ class VRayBackend:
         self.renderer = renderer
         self.mode = self.MODES.get(engine, "interactive")
         self.writer.event("ready", version=vray.getVRayVersion(), api=vray.getAPIVersion())
+
+    def _set_license_servers(self, text):
+        """Settings > V-Ray > License server, split into hosts and ports (protocol.py). A
+        setting that can't be read, or that V-Ray refuses, is reported; V-Ray then falls back
+        on its own setup (vrlclient.xml), and its license error follows if that fails too."""
+        try:
+            settings = protocol.license_server_settings(text)
+        except ValueError as error:
+            self.writer.event("error", msg="Settings > V-Ray > License server: %s" % error, fatal=False)
+            return
+        # 0 or True on success; a negative code otherwise (the App SDK's docstring).
+        result = self.vray.setLicenseServers(**settings)
+        if result is False or (not isinstance(result, bool) and result != 0):
+            self.writer.event("error", msg="V-Ray didn't take the license server %r (%s)" % (text, result), fatal=False)
 
     def cmd_load(self, path):
         renderer = self.renderer
