@@ -131,6 +131,36 @@ USDCC_TEST(vray_render_plugin) {
     CHECK(registry.find(QString::fromStdString(id + ".view")), "its panel type");
     CHECK(evaluated("'VRayRender/appSdkFolder' in __import__('usdcc.settings').settings.keys('V-Ray')") == "True",
           "its settings");
+    // Settings > V-Ray > License server, as the App SDK's setLicenseServers() takes it: host and port apart.
+    CHECK(run(R"(
+import builtins
+from usdcc_vray_render.helper import protocol
+builtins.vray_licenses = [
+    protocol.license_server_settings(""),
+    protocol.license_server_settings("nas1"),
+    protocol.license_server_settings("nas1:30305"),
+    protocol.license_server_settings(" a:1 ; b , [fe80::1]:2"),
+    protocol.license_server_settings("fe80::1"),
+]
+builtins.vray_license_errors = []
+for bad in ["nas1:port", "nas1:0", ":30304", "a,b,c,d"]:
+    try:
+        protocol.license_server_settings(bad)
+    except ValueError:
+        builtins.vray_license_errors.append(bad)
+)"),
+          "reading license servers");
+    CHECK(evaluated("vray_licenses[0]") == "{}", "none");
+    CHECK(evaluated("vray_licenses[1]") == "{'serverName': 'nas1', 'serverPort': 30304}", "a host gets the default port");
+    CHECK(evaluated("vray_licenses[2]") == "{'serverName': 'nas1', 'serverPort': 30305}", "host:port is split: %s",
+          evaluated("vray_licenses[2]").c_str());
+    CHECK(evaluated("vray_licenses[3]") ==
+              "{'serverName': 'a', 'serverPort': 1, 'serverName1': 'b', 'serverPort1': 30304, 'serverName2': 'fe80::1', "
+              "'serverPort2': 2}",
+          "three servers, an IPv6 one in brackets: %s", evaluated("vray_licenses[3]").c_str());
+    CHECK(evaluated("vray_licenses[4]") == "{'serverName': 'fe80::1', 'serverPort': 30304}", "a bare IPv6 address");
+    CHECK(evaluated("len(vray_license_errors)") == "4", "bad ports, no host and a fourth server are refused: %s",
+          evaluated("vray_license_errors").c_str());
 
     CHECK(run(R"(
 import builtins, math, sys, usdcc.app, usdcc.settings, usdcc.usd
