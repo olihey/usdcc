@@ -321,6 +321,9 @@ usdcc_feature(WEBDAV LABEL "WebDAV assets" DEFAULT ON
 usdcc_feature(S3 LABEL "S3 assets" DEFAULT ON
     DOC "Stages and assets from S3 buckets (docs/S3_RESOLVER.md)"
     PLUGINS org.usdcc.s3-assets FOLDERS s3)
+usdcc_feature(ASSETSERVER LABEL "Asset server" DEFAULT ON
+    DOC "Stages and assets from the libraries of a usdcc asset server (docs/ASSET_SERVER.md)"
+    PLUGINS org.usdcc.assetserver FOLDERS assetserver)
 usdcc_feature(FBX LABEL "FBX files" DEFAULT ON
     DOC "Reading .fbx files with ufbx, for File > Import (docs/MESH_IMPORT.md)"
     PLUGINS org.usdcc.fbx FOLDERS fbx)
@@ -390,6 +393,9 @@ if(USDCC_BUILD_WEBDAV)
 endif()
 if(USDCC_BUILD_S3)
     add_subdirectory(src/plugins/s3)
+endif()
+if(USDCC_BUILD_ASSETSERVER)
+    add_subdirectory(src/plugins/assetserver)
 endif()
 # FBX files (docs/MESH_IMPORT.md §8.1): a usdcc plugin with only a usd/ part, a file format
 # with ufbx compiled in.

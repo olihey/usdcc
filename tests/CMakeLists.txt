@@ -592,7 +592,7 @@ if(WIN32)
     # The test server's sockets.
     target_link_libraries(usdcc_assets_tests PRIVATE ws2_32)
 endif()
-# The http://, webdav:// and s3:// protocols, tested against a server inside the test program:
+# The http://, webdav://, s3:// and usdcc:// protocols, tested against a server inside the test program:
 # those the build has (docs/BUILD_OPTIONS.md); a protocol's tests need its directory defined.
 target_compile_definitions(usdcc_assets_tests PRIVATE USDCC_ASSETS_FAKE_PROTOCOL_DIR="${_usdcc_fake_protocol}")
 add_dependencies(usdcc_assets_tests usdccFakeProtocol)
@@ -607,6 +607,11 @@ endif()
 if(USDCC_BUILD_S3)
     target_compile_definitions(usdcc_assets_tests PRIVATE USDCC_ASSETS_S3_PROTOCOL_DIR="${CMAKE_BINARY_DIR}/plugins/s3/usd")
     add_dependencies(usdcc_assets_tests usdccS3Protocol)
+endif()
+if(USDCC_BUILD_ASSETSERVER)
+    target_compile_definitions(usdcc_assets_tests
+        PRIVATE USDCC_ASSETS_ASSETSERVER_PROTOCOL_DIR="${CMAKE_BINARY_DIR}/plugins/assetserver/usd")
+    add_dependencies(usdcc_assets_tests usdccAssetServerProtocol)
 endif()
 foreach(_assets_target usdccFakeProtocol usdcc_assets_tests)
     # USD's headers ask for the release Python import library in every configuration.

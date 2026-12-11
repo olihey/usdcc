@@ -8,8 +8,8 @@ it's built
 
 **So far it serves libraries for reading.** A client lists folders, asks about files, and
 is sent to the store for a file with a URL signed for that one file. Saving through the server,
-metadata and search come next, and usdcc has no protocol for it yet: `curl` and any HTTP
-library are its clients today.
+metadata and search come next. usdcc reads a library through `usdcc://` paths (below), and
+`curl` and any HTTP library are clients too.
 
 Python 3.13 or newer. It depends on FastAPI, uvicorn and httpx, and no S3 library.
 
@@ -124,6 +124,21 @@ curl --oauth2-bearer "$TOKEN" -L -O https://assets.studio.local:8443/api/v1/libr
 - **The SHA-256 is left out while it isn't known:** a file that reached the store without one,
   and that nobody has asked about with `HEAD` yet.
 
+## From usdcc
+
+A library is a server of the protocol `usdcc` in **Edit > Asset Servers**:
+
+- **Its URL** is the server's address and the library:
+  `https://assets.studio.local:8443/api/v1/libraries/show`.
+- **Its credential** has the token `users add` printed, under **Logins**. usdcc sends it to the
+  server only: the store gets the signed URL and no login.
+- **A name in an environment** with that server in its stack is what paths begin with:
+  `usdcc://show/Props/Crate/Crate.usd`.
+
+Then File > Open browses the library, and a stage opens from it and from usdcc's cache after
+that. A folder with more entries than `--folder-limit` still opens stages, with a question to
+the server for each file in it, where a smaller one takes one listing.
+
 ## The store
 
 Any S3 store that does what
@@ -170,6 +185,9 @@ python -m unittest discover -s tests
   `USDCC_ASSETSERVER_TEST_EVENTS_TOKEN` too, the token that webhook sends, the server itself is
   run on that port and the store reports to it.
 - **A store that isn't RustFS** can hold libraries once these pass against it.
+- **usdcc's side** is tested in usdcc's own test program (`tests/assets_net_test.cpp` in the
+  repository), against a server made up there and, where `USDCC_ASSETSERVER_E2E` and
+  `USDCC_ASSETSERVER_E2E_TOKEN` name a library's URL and a token, against this one.
 
 `ruff check` and `ruff format --check` in this folder, with the settings in `pyproject.toml`.
 

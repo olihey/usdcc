@@ -94,6 +94,63 @@ jobs:
           gh release upload "$TAG" '${{ steps.wheel.outputs.wheel }}' --clobber --repo "$GITHUB_REPOSITORY"
           echo "pip install https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/${{ steps.wheel.outputs.name }}" >> "$GITHUB_STEP_SUMMARY"
 
+  # The wheel of usdcc_assetserver (src/usdcc_assetserver: the asset server,
+  # docs/ASSET_SERVER.md), as peers-wheel above and by the same script: the machine
+  # that serves a studio's libraries gets it with pip from the release's URL.
+  assetserver-wheel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check the tag
+        id: tag
+        run: |
+          # YY.MM.N, as the windows job checks it.
+          if ! [[ "$TAG" =~ ^v?([0-9][0-9]\.([1-9]|1[0-2])\.[1-9][0-9]*(-[0-9A-Za-z.-]+)?)$ ]]; then
+            echo "::error::The tag '$TAG' isn't a version (YY.MM.N), such as 26.12.1, v26.12.1 or 26.12.1-beta.1."
+            exit 1
+          fi
+          version="${BASH_REMATCH[1]}"
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName > /dev/null; then
+            echo "::error::There's no release with the tag $TAG to attach the wheel to."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          # A dry run builds the branch it was run on.
+          ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', env.TAG) }}
+
+      # The oldest Python the package takes (its pyproject.toml's requires-python).
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Build and check the wheel
+        id: wheel
+        run: python tools/ci/peers_wheel.py --package usdcc_assetserver --version '${{ steps.tag.outputs.version }}' --out "$RUNNER_TEMP/wheel" --github-output
+
+      - name: Keep the wheel with the run
+        if: ${{ inputs.dry_run }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.wheel.outputs.name }}
+          path: ${{ steps.wheel.outputs.wheel }}
+          retention-days: 3
+
+      - name: Attach to the release
+        if: ${{ !inputs.dry_run }}
+        run: |
+          gh release upload "$TAG" '${{ steps.wheel.outputs.wheel }}' --clobber --repo "$GITHUB_REPOSITORY"
+          echo "pip install https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/${{ steps.wheel.outputs.name }}" >> "$GITHUB_STEP_SUMMARY"
+
   # x64 and arm64, as build.yml's windows job: Visual Studio 2022 on x64, 2026 on
   # GitHub's windows-11-arm runner, and tools/_common.py picks the triplet and the
   # assets by the machine. Each is a Velopack channel of its own: x64 keeps win,

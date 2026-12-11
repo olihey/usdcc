@@ -1,14 +1,15 @@
 # The asset server (docs/ASSET_SERVER.md, src/usdcc_assetserver): Ruff, then its tests against
 # an S3 store in memory and against RustFS in a container, and the server run as a process and
-# asked with curl. Not a required check, as it only runs when the package changes.
+# asked with curl; its wheel, as a release builds it; and its compose file, brought up. Not a
+# required check, as it only runs when the package changes.
 name: Asset server
 
 on:
   push:
     branches: [master]
-    paths: [src/usdcc_assetserver/**, .github/workflows/assetserver.yml]
+    paths: [src/usdcc_assetserver/**, tools/ci/peers_wheel.py, .github/workflows/assetserver.yml]
   pull_request:
-    paths: [src/usdcc_assetserver/**, .github/workflows/assetserver.yml]
+    paths: [src/usdcc_assetserver/**, tools/ci/peers_wheel.py, .github/workflows/assetserver.yml]
   workflow_dispatch:
     inputs:
       time_keys:
@@ -76,6 +77,10 @@ jobs:
           ruff check .
           ruff format --check .
 
+      # As release.yml's assetserver-wheel job, so a release isn't the first to find it broken.
+      - name: Build and check the wheel
+        run: python "$GITHUB_WORKSPACE/tools/ci/peers_wheel.py" --package usdcc_assetserver --version 0.0.0 --out "$RUNNER_TEMP/wheel"
+
       - name: Tests, against the store in memory and against RustFS
         env:
           USDCC_ASSETSERVER_TEST_STORE: http://127.0.0.1:9000
@@ -137,6 +142,58 @@ jobs:
       - name: The store's log, when something failed
         if: failure()
         run: docker logs "${{ job.services.store.id }}" 2>&1 | tail -200
+
+  # compose.yaml as its first lines say to use it: the store, a library, the server, a login.
+  compose:
+    name: The compose file
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: src/usdcc_assetserver
+    env:
+      STORE_EVENTS_TOKEN: usdcc-ci-events
+      # What the server writes into the URLs it signs: where this job reaches the store.
+      STORE_PUBLIC_URL: http://127.0.0.1:9000
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Up, a login, and a file put into the store
+        env:
+          AWS_ACCESS_KEY_ID: ${{ env.STORE_ACCESS_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.STORE_SECRET_KEY }}
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+        run: |
+          docker compose up --detach --build
+          curl -fsS --retry 60 --retry-delay 2 --retry-all-errors http://127.0.0.1:8443/ && echo
+          token="$(docker compose run --rm --no-deps -T server users add ci --state /state --library show)"
+          echo "::add-mask::$token"
+          library=http://127.0.0.1:8443/api/v1/libraries/show
+          curl -fsS --oauth2-bearer "$token" http://127.0.0.1:8443/api/v1 && echo
+
+          printf '#usda 1.0\n(a crate)\n' > Crate.usd
+          aws --endpoint-url http://127.0.0.1:9000 --region us-east-1 s3 cp Crate.usd "s3://show/Props/My Crate/Crate.usd"
+          # The store tells the server of the file, some seconds after it's there.
+          for _ in $(seq 60); do
+            if curl -fsS --oauth2-bearer "$token" "$library/tree/Props/My%20Crate" | grep -q '"Crate.usd"'; then break; fi
+            sleep 1
+          done
+          curl -fsS --oauth2-bearer "$token" "$library/tree/Props/My%20Crate"
+          echo
+          # The URL the server signs names the store as this machine reaches it.
+          curl -fsSL --oauth2-bearer "$token" "$library/files/Props/My%20Crate/Crate.usd" -o got.usd
+          cmp Crate.usd got.usd
+
+      - name: Down and up again, and the library and the login are still there
+        run: |
+          docker compose down
+          docker compose up --detach
+          curl -fsS --retry 60 --retry-delay 2 --retry-all-errors http://127.0.0.1:8443/ && echo
+          docker compose run --rm --no-deps -T server users list --state /state | grep '^ci '
+
+      - name: The logs, when something failed
+        if: failure()
+        run: docker compose logs --tail 200 || true
 
   # Not a check: numbers for the design, asked for by hand.
   timing:

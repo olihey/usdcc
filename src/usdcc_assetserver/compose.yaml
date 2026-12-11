@@ -11,7 +11,8 @@
 # A signed URL names the store by STORE_PUBLIC_URL, which must be the address other machines
 # reach port 9000 at: http://localhost:9000 unless set, which is this machine only.
 #
-# Not run on the machine this was written on, which has no Docker.
+# Not run on the machine this was written on, which has no Docker: the workflow's "compose"
+# job runs it (.github/workflows/assetserver.yml).
 
 services:
   store:
