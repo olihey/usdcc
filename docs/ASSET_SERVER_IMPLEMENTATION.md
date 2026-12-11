@@ -662,7 +662,8 @@ the API is in the bucket's `assets.json`.
   on a real store (`tests/test_server_on_store.py`), and the workflow's curl step saves, reads
   back, renames and removes a file. With real `curl` against the server on the store in memory,
   on the machine this was written on: other content `400`, the content `200`, once more `412`.
-  **None of it has run against RustFS.**
+- **The pull request's first run (2026-12-11, RustFS 1.0.7):** all 147 tests passed with none
+  skipped, the two on the real store among them, and so did the curl step.
 - **The CI step waits for a `404`** after a move and a delete: the index answers for a removed
   file until the store's event comes, some seconds (§5.2's first run).
 
