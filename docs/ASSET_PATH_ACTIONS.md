@@ -117,6 +117,9 @@ std::shared_ptr<Versioning> versioningFor(const std::string& scheme);
 - **In Python** the same three calls, with `usdcc.assets.register_versioning(scheme, obj)`.
 - **`parse` and `withPin` are text only,** so a menu and the asset field can call them on the
   main thread.
+- **An `@` in a path** (the asset server's `Crate@12/`) ends USDA's `@…@` quoting. OpenUSD
+  writes such a path as `@@@./Crate@12/Crate.usd@@@` and reads it back unchanged, in sublayers,
+  references and values (checked on 26.11); USDA written by hand, and tests, must quote it so.
 - **Relative paths:** `parse` gets the path as written. A relative path inside a pinned item
   (`textures/wood.png` in `Crate@12/`) has no pin of its own and isn't offered one; it follows
   its layer ([ASSET_SERVER.md](ASSET_SERVER.md) §6).
@@ -231,10 +234,12 @@ environment menu and the Asset Servers editor's row menu.
 
 ### 5.6 Rewriting a path where it's written
 
-*Tried 2026-12-11 on OpenUSD 26.11; built in `usdcc_usd`
+*Tried 2026-12-11 on OpenUSD 26.11 (its Python package); built in `usdcc_usd`
 ([asset_path_sites.h](../src/cpp/usd/include/usdcc/usd/asset_path_sites.h)), with tests in
-`asset_path_sites_*`. Not yet behind a command: the context's `replace_path` (§5.2) is the next
-step.*
+`asset_path_sites_*` in `usdcc_tests`. The tests pass, also under AddressSanitizer and
+UndefinedBehaviorSanitizer, compiled on Linux against OpenUSD's core alone at the commit
+`deps/usd.json` pins; not yet in a full build of the app. Not yet behind a command: the
+context's `replace_path` (§5.2) is the next step.*
 
 `replace_path` and every pin (§4.2) rewrite a path that's already written. A **site** is one place
 one path is written: a layer's sublayer entry; a prim spec's references or payloads, also a

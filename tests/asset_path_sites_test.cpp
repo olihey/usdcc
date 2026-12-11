@@ -227,7 +227,7 @@ USDCC_TEST(asset_path_sites_rewrite_many) {
 USDCC_TEST(asset_path_sites_rewrite_to_existing_merges) {
     // OpenUSD's ModifyOperations drops an entry that becomes the same as one already in the
     // list: pinning ./a.usda where ./a@12.usda is already referenced leaves one reference.
-    const SdfLayerRefPtr layer = layerFrom("def Xform \"P\" ( prepend references = [@./a.usda@, @./a@12.usda@] ) {}\n");
+    const SdfLayerRefPtr layer = layerFrom("def Xform \"P\" ( prepend references = [@./a.usda@, @@@./a@12.usda@@@] ) {}\n");
     const UsdStageRefPtr stage = UsdStage::Open(layer);
     const AssetPathSite site{Kind::Reference, layer->GetIdentifier(), SdfPath("/P"), "./a.usda"};
     CHECK(usdcc::usd::rewriteAssetPath(stage, site, "./a@12.usda"), "rewritten");
