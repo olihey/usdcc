@@ -1,12 +1,13 @@
 // The asset picker (docs/ASSET_PICKER.md): browsing a source and the disk, filters, the
-// scheme rules, favourites, recent folders and relative paths, on a fake source registered
-// here. Runs in usdcc_ui_tests (offscreen).
+// scheme rules, favourites, recent folders and relative paths, an item's menu with its path's
+// commands, on a fake source registered here. Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
 #include "test_settings.h"
 
 #include "usdcc/assets/activity.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/ui/category_section.h"
+#include "usdcc/usd/asset_path_actions.h"
 #include "usdcc/usd/asset_picker.h"
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/asset_settings.h"
@@ -25,6 +26,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QTemporaryDir>
@@ -587,4 +589,54 @@ USDCC_TEST(asset_picker_parent_row_and_sorting) {
     waitForListing(again);
     CHECK(again.entriesView()->sortColumn() == 1 && again.entriesView()->header()->sortIndicatorOrder() == Qt::DescendingOrder,
           "the next picker sorts as this one did");
+}
+
+USDCC_TEST(asset_picker_item_menu_commands) {
+    TestSettings settings;
+    ScopedScale scale;
+    fakeSource();
+    AssetPathActions& actions = AssetPathActions::instance();
+    std::vector<AssetPathAction> before = actions.actions();
+    actions.clear();
+    AssetPathContext seen;
+    AssetPathAction mine;
+    mine.id = "test.show";
+    mine.label = "Show Revisions";
+    mine.schemes = {"pickertest"};
+    mine.run = [&seen](const AssetPathContext& context) { seen = context; };
+    actions.add(mine);
+    AssetPathAction local = mine;
+    local.id = "test.local";
+    local.schemes = {""};
+    actions.add(local);
+
+    AssetPickerOptions options;
+    options.filters = {"USD Files (*.usd *.usda *.usdc *.usdz)"};
+    options.start = "pickertest://alpha";
+    AssetPickerDialog dialog(options);
+    waitForListing(dialog);
+    QTreeWidgetItem* file = findTop(dialog.entriesView(), "shot.usda");
+    QTreeWidgetItem* folder = findTop(dialog.entriesView(), "chars");
+    CHECK(file && folder, "a file and a folder listed");
+    if (file && folder) {
+        QMenu menu;
+        dialog.populateEntryMenu(&menu, file);
+        QStringList texts;
+        for (QAction* a : menu.actions()) texts << (a->isSeparator() ? QStringLiteral("-") : a->text());
+        CHECK((texts == QStringList{"Copy Path", "-", "Show Revisions"}), "Copy Path, then the server's command: %s",
+              texts.join(", ").toStdString().c_str());
+        menu.actions().back()->trigger();
+        CHECK(seen.place == AssetPathContext::Place::Picker && seen.assetPath == "pickertest://alpha/shot.usda" &&
+                  seen.scheme == "pickertest" && seen.origin == "test",
+              "the item's path and server: %s %s", seen.assetPath.c_str(), seen.origin.c_str());
+        CHECK(!seen.stage && seen.sites.empty() && seen.whyNotRewritable(), "no stage, nothing to rewrite");
+
+        QMenu folderMenu;
+        dialog.populateEntryMenu(&folderMenu, folder);
+        CHECK(folderMenu.actions().size() == 2 && !folderMenu.findChild<QAction*>(QStringLiteral("test.show")),
+              "a folder: Add to Favourites and Copy Path, no commands");
+    }
+
+    actions.clear();
+    for (AssetPathAction& a : before) actions.add(std::move(a));
 }

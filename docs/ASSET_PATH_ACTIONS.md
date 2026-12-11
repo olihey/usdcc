@@ -218,7 +218,7 @@ host.addAssetPathAction(action);  // and AssetPathActions::instance().add() else
 | **Layer Editor** | A layer's menu, at its end (*built*, §5.7) |
 | **Dependencies** | A file's menu, at its end (*built*, §5.7, one file); with several files selected, the commands every one of them has |
 | **Composition arcs** | A row's menu |
-| **Open dialog** | An item's menu, after Copy Path; `stage` empty, no `replace_path` |
+| **Open dialog** | A file's menu, after Copy Path (*built*, §5.7); `stage` empty, no `replace_path` |
 | **Asset Browser** | The strip's buttons and its menu ([ASSET_BROWSER.md](ASSET_BROWSER.md) §7.2) |
 | **The status bar's environment menu** | Commands for a server, not a path (§5.5) |
 
@@ -333,9 +333,14 @@ its elements together.
   `dependency_path_context` in `usdcc_tests` passes here, against stand-ins for the server
   lookups (local files only); `dependencies_panel_path_commands` is compiled, not run.
   Several rows at once (`run_many`) is still to come.
-- **Not yet:** the Open dialog's menu, the
-  built-in commands moved onto it,
-  `Host` and Python, `run_many`, and the context's `forget`, `can`, `pin` and `revision`
+- **The Open dialog** has it (2026-12-11): a file's menu in the list ends with its commands,
+  after Copy Path. The context is `pickedPathContext()`: the item's path (a file on disk or a
+  server's logical path), the server that listed it (the list's Server column) and the
+  dialog's environment; no stage and no site, so `whyNotRewritable()` says why nothing can be
+  rewritten. A command that needs to write must check that first. Folders get none: the
+  commands are for a file's path. `populateEntryMenu()` builds the menu, for tests. Test:
+  `asset_picker_item_menu_commands`, on the fake source, compiled here, not run.
+- **Not yet:** the built-in commands moved onto it, `Host` and Python, `run_many`, and the context's `forget`, `can`, `pin` and `revision`
   (phases 2 and 3).
 
 ## 6. Calling the server
