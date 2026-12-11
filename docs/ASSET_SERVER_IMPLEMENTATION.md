@@ -5,10 +5,11 @@ and 2 as pull requests with their files and tests, then phases 3 to 8 in outline
 itself isn't repeated here; "the design's §n" is a section of that page.
 
 **Status:** written 2026-12-11, revised the same day after a first review. PR 1 is written and
-not merged (§5.1): the package, its signing and its side of the store, tested against a store
-in memory and, in CI, against RustFS 1.0.7. PR 2 is written on top of it (§5.2):
-the index and the API for reading, tested against the store in memory. "Checked" means read in this repository on that day,
-"checked online" means read on the live page; everything else is an assumption until it's tried.
+not merged (§5.1): the package, its signing and its side of the store, tested against a store in
+memory and, in CI, against RustFS 1.0.7. PR 2 is written on top of it (§5.2): the index and the
+API for reading, tested against the store in memory and, in CI, against RustFS 1.0.7. "Checked"
+means read in this repository on that day, "checked online" means read on the live page;
+everything else is an assumption until it's tried.
 
 ## 1. Decided
 
@@ -392,7 +393,8 @@ the parser looked in the wrong place.
 
 Written on 2026-12-11, on top of PR 1 (issue #267). Done when `curl` with a token lists a
 folder, follows `/files` to the store, and sees a file that an S3 tool put there a second ago:
-the workflow has a step that does exactly that, not yet run.
+the workflow has a step that does exactly that, and it passed on RustFS 1.0.7, with the file
+listed some seconds after it was put, not one (below).
 
 ```
 usdcc_assetserver/
@@ -438,8 +440,22 @@ the last two. The package's README has each with its fields.
 | The index deleted and built again equal | Events into one index, a scan into another, compared | Pass |
 | A signed URL names the public address, and the store takes it with no login and refuses it with one | The same | Pass |
 | `serve` as the command runs it | Started on a port of the machine, asked over HTTP, stopped | Pass |
-| The server on RustFS: a file put into the store is listed and read; nothing missed while the server is stopped | `test_server_on_store.py` and the workflow's `curl` step | **Not run:** CI's next run is the first time |
+| The server on RustFS 1.0.7: a file put into the store is listed and read; nothing missed while the server is stopped | `test_server_on_store.py`, in CI | Pass: 126 tests, none skipped |
+| `curl` with a token lists a folder, follows `/files` to the store, sees a file boto3 just put there | A step of the workflow, the server run as a process | Pass |
 | 100,000 files, timed | `tests/store/time_keys.py`, by hand from the workflow | **Not run.** The script runs on 1,234 files in memory |
+
+**What the first run on RustFS showed:**
+
+- **RustFS sends its webhook's token as `Authorization: Bearer <token>`,** which is what the
+  server checks.
+- **What the store kept while nothing listened comes at once** when the server starts, also for
+  buckets the server doesn't serve. It answers those `200` and applies nothing.
+- **A write was listed 4.4 seconds after it was made,** in the one run that shows it, where the
+  server had started a second before. Whether a store whose receiver was never away is quicker
+  isn't measured. A file is read by its path at once all the same: `/files` asks the store
+  for what the index hasn't.
+- **A file put by an S3 tool with no checksum has no SHA-256,** in the listing or anywhere:
+  the store never had one. Phase 2's upload always sends it.
 
 **As built, where it's more than or other than what this section first said:**
 
