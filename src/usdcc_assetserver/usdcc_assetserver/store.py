@@ -145,6 +145,32 @@ def _metadata_of(headers: Mapping[str, str]) -> dict[str, str]:
     }
 
 
+# Headers of a file's own that a store lists beside what a user sent with it.
+_NOT_METADATA = frozenset(
+    {"content-type", "content-encoding", "content-language", "content-disposition", "cache-control", "expires", "etag"}
+)
+
+
+def _event_metadata(sent: Mapping[str, str]) -> dict[str, str]:
+    """What was sent with a file as x-amz-meta-*, from an event's "userMetadata" (names in lowercase).
+
+    RustFS 1.0.7 names them bare, "by", beside the file's content type; a store that keeps the
+    header's whole name is read too.
+    """
+    found = {}
+    for name, value in sent.items():
+        if name.startswith(_META):
+            name = name[len(_META) :]
+        elif name in _NOT_METADATA or name.startswith("x-amz-"):
+            continue
+        found[name] = unquote(value)
+    return found
+
+
+def _lowered(found: object) -> dict[str, str]:
+    return {str(name).lower(): str(value) for name, value in found.items()} if isinstance(found, dict) else {}
+
+
 def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
@@ -553,8 +579,13 @@ def parse_events(body: bytes | str) -> list[StoreEvent]:
         key = unquote_plus(str(item.get("key", "")))
         if not kind or not bucket or not key:
             continue
-        sent = {str(name).lower(): str(value) for name, value in (item.get("userMetadata") or {}).items()}
-        checksum = sent.get("x-amz-checksum-sha256", "") or str(item.get("checksumSHA256", ""))
+        sent = _lowered(item.get("userMetadata"))
+        # The hash, where a store says it: with the file, or, as RustFS 1.0.7 does, only among
+        # the headers of the request that wrote it. The store held the bytes to that header
+        # before it took them (§4.1), so for a write it's the file's.
+        checksum = sent.get("x-amz-checksum-sha256", "") or str(item.get("checksumSHA256", "") or "")
+        if not checksum and kind == "put":
+            checksum = _lowered(record.get("requestParameters")).get("x-amz-checksum-sha256", "")
         events.append(
             StoreEvent(
                 bucket=bucket,
@@ -565,7 +596,7 @@ def parse_events(body: bytes | str) -> list[StoreEvent]:
                 size=int(item.get("size", 0) or 0),
                 sequencer=str(item.get("sequencer", "") or ""),
                 by=str((record.get("userIdentity") or {}).get("principalId", "")),
-                metadata=_metadata_of(sent),
+                metadata=_event_metadata(sent),
                 sha256=sha256_from_header(checksum),
                 time=_seconds(str(record.get("eventTime", ""))),
             )

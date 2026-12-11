@@ -345,7 +345,7 @@ class FakeS3:
             sha256=checksum,
         )
         self._store(bucket, key, version)
-        self._report(name, bucket, key, version, "s3:ObjectCreated:Put")
+        self._report(name, bucket, key, version, "s3:ObjectCreated:Put", request)
         headers = {"etag": version.etag}
         if bucket.versioning:
             headers["x-amz-version-id"] = version.id
@@ -410,7 +410,11 @@ class FakeS3:
         else:
             bucket.keys[key] = [version]
 
-    def _report(self, name: str, bucket: Bucket, key: str, version: Version, event: str) -> None:
+    def _report(
+        self, name: str, bucket: Bucket, key: str, version: Version, event: str, request: httpx.Request | None = None
+    ) -> None:
+        # An event as RustFS 1.0.7 posts it: what a user sent under its bare name beside the
+        # content type, and the hash only among the headers of the request that wrote the file.
         if not bucket.events or self.on_event is None:
             return
         self._sequence += 1
@@ -420,16 +424,21 @@ class FakeS3:
         if not version.marker and "Removed" not in event:
             item["size"] = len(version.data)
             item["eTag"] = version.etag.strip('"')
-            sent = {"X-Amz-Meta-" + n.title(): v for n, v in version.metadata.items()}
-            if version.sha256:
-                sent["x-amz-checksum-sha256"] = version.sha256
-            item["userMetadata"] = sent
+            item["userMetadata"] = {"content-type": "application/octet-stream", **version.metadata}
+        asked = {"principalId": self.keys.access_key}
+        if request is not None:
+            asked.update(
+                (header, value)
+                for header, value in request.headers.items()
+                if header.startswith(("x-amz-meta-", "x-amz-checksum-", "if-"))
+            )
         record = {
             "eventVersion": "2.0",
             "eventSource": "fake:s3",
             "eventTime": _iso(self.clock()),
             "eventName": event,
             "userIdentity": {"principalId": self.keys.access_key},
+            "requestParameters": asked,
             "s3": {"s3SchemaVersion": "1.0", "bucket": {"name": name}, "object": item},
         }
         self.on_event(json.dumps({"EventName": event, "Key": f"{name}/{key}", "Records": [record]}).encode())

@@ -6,7 +6,7 @@ itself isn't repeated here; "the design's §n" is a section of that page.
 
 **Status:** written 2026-12-11, revised the same day after a first review. PR 1 is written and
 not merged (§5.1): the package, its signing and its side of the store, tested against a store
-in memory and not yet against RustFS. "Checked" means read in this repository on that day,
+in memory and, in CI, against RustFS 1.0.7. "Checked" means read in this repository on that day,
 "checked online" means read on the live page; everything else is an assumption until it's tried.
 
 ## 1. Decided
@@ -324,7 +324,7 @@ src/usdcc_assetserver/
 | The signing is S3's | The five requests AWS publishes with their signatures | The same signatures |
 | Our signed URLs are what was tried in the design's §2.2 | boto3's URL for the same key, second and headers, for reading, a version, and an upload with its hash, condition and user | The same URLs, to the last character |
 | The store's side: versions, conditions, hashes, pages, a copy, events, URLs that run out, sixteen writers | 13 tests on the fake | Pass |
-| The same on RustFS | The same 13 tests, and 2 more | **Not run:** no Docker on the machine this was written on. CI's first run is the first time |
+| The same on RustFS | The same 13 tests, and 2 more, in CI | 14 passed on the first run; the 15th after the parser read the event as RustFS posts it |
 | The command | Against the fake, and installed from its wheel | Pass |
 | Ruff | `ruff check`, `ruff format --check` | Clean |
 
@@ -359,21 +359,30 @@ src/usdcc_assetserver/
   `RUSTFS_OUTBOUND_ALLOW_ORIGINS` lists it, and says nothing when it doesn't.
 - **The webhook's name in a bucket's settings** is `arn:rustfs:sqs:us-east-1:primary:webhook`,
   which is what `setup --events` takes.
-- **A post is one event:** the key escaped as in a form, the ETag with or without quotes, no
-  size or ETag for a delete, and what was sent as metadata under `userMetadata`. Where the
-  SHA-256 is in it isn't documented. `parse_events` looks in two places, and CI's first run
-  says whether either is right: the test prints the post when it isn't.
+- **A post is one event:** the key escaped as in a form, the ETag without quotes, no size or
+  ETag for a delete. Seen in CI on 2026-12-11, and not documented: what a user sent as
+  `x-amz-meta-by` is under `userMetadata` by its bare name, `by`; and the SHA-256 isn't with
+  the file at all, only among the headers of the request that wrote it, under
+  `requestParameters`. `parse_events` reads both. The server's own key and signature are
+  blanked there by RustFS.
 - **It asks `HEAD /` of the webhook's address** before it posts, and takes any answer.
 
-**Open until CI has run it:**
+**CI's first run against RustFS** (2026-12-11): 14 of the 15 tests passed as written. The one
+that didn't was the event's metadata and hash, as above; the store did what was asked, and
+the parser looked in the wrong place.
 
-- **The 15 tests on RustFS,** the hash in an event above all.
-- **Whether the container reaches the runner** at `host.docker.internal`, for the events.
-- **Events kept while the receiver is away:** the test waits a minute for them; the design's
-  trial saw ten seconds.
-- **`compose.yaml` and the Dockerfile** were written and not run.
-- **The CTest entry** in [tests/CMakeLists.txt](../tests/CMakeLists.txt) was written and not
-  configured: this worktree has no build.
+- **The container reaches the runner** at `host.docker.internal`, with the origin listed in
+  `RUSTFS_OUTBOUND_ALLOW_ORIGINS`.
+- **Events kept while the receiver is away** arrive once it's back, well inside the minute the
+  test allows.
+- **`If-Match` on a key that isn't there, a URL that ran out, a dropped signed header, a wrong
+  hash:** all refused as the fake refuses them.
+
+**Still not run:**
+
+- **`compose.yaml` and the Dockerfile.**
+- **The CTest entry** in [tests/CMakeLists.txt](../tests/CMakeLists.txt): this worktree has no
+  build.
 
 ### 5.2 PR 2: the index and the API
 

@@ -396,6 +396,42 @@ class Events(unittest.TestCase):
         self.assertEqual(datetime.fromtimestamp(event.time, UTC), datetime(2026, 12, 6, 14, 3, 11, tzinfo=UTC))
         self.assertEqual((event.sha256, dict(event.metadata)), ("", {}))
 
+    def test_rustfs_shape(self) -> None:
+        # A post of RustFS 1.0.7, cut down: a user's metadata under its bare name, the hash
+        # among the request's headers, the ETag without its quotes.
+        post = """{"EventName": "s3:ObjectCreated:Put", "Key": "show/Props/My Crate/a+b.usd", "Records": [{
+            "eventVersion": "2.1", "eventSource": "rustfs:s3", "eventTime": "2026-12-11T11:38:38.722Z",
+            "eventName": "s3:ObjectCreated:Put", "userIdentity": {"principalId": "the-servers-key"},
+            "requestParameters": {"x-amz-checksum-sha256": "KPhPcF2rXcbVuq7o7pTlm5O3G81wjASMcQZueolW4tE=",
+                                  "if-none-match": "*", "x-amz-meta-by": "anna", "content-length": "10"},
+            "s3": {"bucket": {"name": "show"},
+                   "object": {"key": "Props%2FMy+Crate%2Fa%2Bb.usd", "size": 10,
+                              "eTag": "eb673af63a429fc1f79e206127e42116",
+                              "contentType": "application/octet-stream",
+                              "userMetadata": {"content-type": "application/octet-stream", "by": "%C3%84nna"},
+                              "versionId": "cc503dce", "sequencer": "18F0301526A30BB6"}}}]}"""
+        (event,) = stores.parse_events(post)
+        self.assertEqual((event.key, event.kind, event.size), ("Props/My Crate/a+b.usd", "put", 10))
+        self.assertEqual(event.etag, '"eb673af63a429fc1f79e206127e42116"')
+        self.assertEqual(dict(event.metadata), {"by": "Änna"})
+        self.assertEqual(event.sha256, sha256(b"#usda 1.0\n"))
+
+    def test_a_delete_has_no_hash_whatever_its_request_said(self) -> None:
+        post = """{"Records": [{"eventName": "s3:ObjectRemoved:Delete",
+            "requestParameters": {"x-amz-checksum-sha256": "KPhPcF2rXcbVuq7o7pTlm5O3G81wjASMcQZueolW4tE="},
+            "s3": {"bucket": {"name": "show"}, "object": {"key": "a.usd", "versionId": "1"}}}]}"""
+        (event,) = stores.parse_events(post)
+        self.assertEqual((event.kind, event.sha256), ("delete", ""))
+
+    def test_a_store_that_keeps_the_headers_name(self) -> None:
+        post = """{"Records": [{"eventName": "s3:ObjectCreated:Put",
+            "s3": {"bucket": {"name": "show"}, "object": {"key": "a.usd", "userMetadata": {
+                "X-Amz-Meta-By": "ben", "x-amz-checksum-sha256": "KPhPcF2rXcbVuq7o7pTlm5O3G81wjASMcQZueolW4tE=",
+                "Content-Type": "model/vnd.usda"}}}}]}"""
+        (event,) = stores.parse_events(post)
+        self.assertEqual(dict(event.metadata), {"by": "ben"})
+        self.assertEqual(event.sha256, sha256(b"#usda 1.0\n"))
+
     def test_what_isnt_a_write_or_a_delete_is_left_out(self) -> None:
         post = """{"Records": [
             {"eventName": "s3:ObjectAccessed:Get", "s3": {"bucket": {"name": "show"}, "object": {"key": "a.usd"}}},
