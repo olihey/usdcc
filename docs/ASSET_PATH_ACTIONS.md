@@ -7,8 +7,9 @@ server ([ASSET_SERVER.md](ASSET_SERVER.md)) brings revisions and labels that onl
 says how a resolver's own actions and options reach the user, from the plugin that has the
 resolver, without the app knowing that resolver.
 
-**Status:** planned 2026-12-11. Nothing is built. "Checked" below means read in this repository
-on that day; everything else is an assumption until it's built.
+**Status:** planned 2026-12-11. Phase 1 (commands, §5) is built: §12 says what it is and where
+it differs from the plan. The rest is not. "Checked" below means read in this repository on
+that day; everything else is an assumption until it's built.
 
 ## 1. Decisions
 
@@ -331,3 +332,64 @@ link). Phase 4 follows the asset server's phase 3 (revisions).
   button; a dialog of its own is its command's.
 - **Undo of a server's change** (§5.3).
 - **Tokens for Python** (§6.1).
+
+## 12. Phase 1, as built
+
+Commands on asset paths, with no server called
+([asset_path_actions.h](../src/cpp/usd/include/usdcc/usd/asset_path_actions.h)).
+
+- **The registry** is `AssetPathActions`, in `usdcc_usd_ui`: `add` (one with the same id
+  replaces it), `remove`, `find`, `applicable(context)`. `addAssetPathActions(menu, context)`
+  adds the ones that apply after a separator, and `runAssetPathAction()` runs one as its menu
+  entry does: its `confirm` question, then `run`, as one undo step where the place has one.
+  A menu entry runs it queued, once the menu is gone, so a command that rebuilds the panel
+  doesn't delete the menu under itself.
+- **The scheme** is the URI's, lowercase (`webdav`, `s3`, `https`), and `file` for anything
+  that isn't a URI: a path on disk, a relative one, one inside a `.usdz`. A local file is a
+  scheme too, so a studio's "open in the tracker" can be limited to it.
+- **From C++:** `Host::addAssetPathAction(AssetPathAction)`. The id is made the plugin's own
+  (`<plugin id>.<id>`), and its owner the plugin, which the Plugins panel lists as "Asset
+  path action". `kHostVersion` stays 1: Host's layout is unchanged.
+- **From Python:** `usdcc.assets.add_path_action(id, label, run, applies=None, disabled=None,
+  schemes=None, confirm="")` and `remove_path_action(id)`. `run`, `applies` and `disabled`
+  get a `PathContext`: `asset_path`, `resolved_path`, `scheme`, `environment`, `origin`,
+  `name`, `stage`, `site` (`kind`, `layer`, `layers`, `prim`, `property`), `can_replace` and
+  `replace_path(path)`. `pin` and `revision` are there, empty until phase 3. Registered in
+  `activate()`, a command is taken back when the plugin reloads. An exception in `run` is
+  logged with its traceback under the plugin's logger, and is a toast.
+- **The site** says where the path is written, and `replace_path()` rewrites it there:
+
+  | Where | Site | What `replace_path()` writes, and the undo step |
+  |---|---|---|
+  | The asset field (Attribute Editor, Material Editor, Add Input) | `attribute`: the prim and the attribute | The field's value, as if typed: the field's own edit step |
+  | Layer Editor, a sublayer | `sublayer`: its parent | The entry of the parent's sublayer list; its offset stays. Not when it, or a layer under it, has unsaved edits or is the edit target: the old layer is dropped once nothing names it |
+  | Layer Editor, the root or session layer | `none` | Nothing |
+  | Dependencies, a file | `dependency`: every layer that names it | Every sublayer, reference, payload and asset value in those layers that names the same file (`UsdUtilsModifyAssetPaths`); nothing when one of them is inside a referenced file |
+  | Composition section, a reference or payload | `reference`, `payload`: the prim, its layer | That one entry, by its part of the list op, prim and offset (never a `delete` of the same file), where the arc is the edit target's; nothing for one from another layer or inside a referenced file |
+  | Open dialog, an item | `item`: no stage | Nothing |
+
+  The step records the layers it writes and the edit target, so a command that also edits
+  the stage the usual way is one step with it. `replace_path()` inside `run` joins the
+  command's step; called later (from a callback) it is a step of its own, "Replace
+  Crate.usd". `canRewriteIn()` gives no `replace_path()` for a layer that can't be edited, one
+  outside the stage's own layer stack (inside a referenced file: a library's), and, while the
+  stage is shared, any layer but the live one, which is all Peers syncs (SHARED_STAGE.md §2;
+  §4.2's "Peers sends it as any edit" holds for the asset field only). Writing an override
+  into the live layer instead is for when a command needs it.
+- **A failure** (an exception, or `run` refusing) undoes what the command wrote, leaves no
+  step, and is an error toast named after the command, logged under the plugin
+  (`plugin:<id>`, category `usdcc.assets.actions`).
+- **A plugin's submenu:** more than three of one plugin's commands that apply to one path go
+  into a submenu named after the plugin (§10 #2, still to be tried with two real plugins).
+
+Where it differs from the plan:
+
+- **The asset field keeps Rel/Abs as its own button.** The browse button is a split button:
+  Browse, its default, and a menu of Browse..., Copy Path, Copy Resolved Path and the
+  commands. Phase 3's revision button goes beside Rel/Abs, as the issue has it.
+- **Several rows at once** (§5.2): `addAssetPathActions()` takes several contexts and offers
+  what every one of them has, each run once per context in one step. No `run_many` yet, and
+  Dependencies selects one file at a time, so nothing uses it yet (§10 #4).
+- **Not yet:** `can()`, `forget()` and `call()` (phase 2), the Asset Browser (not built), and
+  commands for a whole server (§5.5, phase 5).
+

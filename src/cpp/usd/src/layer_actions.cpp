@@ -785,6 +785,16 @@ bool sublayerPosition(const StageRefPtr& stage, const std::string& identifier, i
     return true;
 }
 
+PXR_NS::SdfLayerHandle parentLayer(const StageRefPtr& stage, const std::string& identifier) {
+    if (!stage) return {};
+    const std::vector<LayerEntry> tree = layerTree(stage->usdStage());
+    const LayerEntry* entry = nullptr;
+    const LayerEntry* parent = nullptr;
+    int at = -1;
+    if (!locate(tree, identifier, nullptr, &entry, &parent, &at) || !parent) return {};
+    return parent->layer;
+}
+
 bool canTarget(const LayerEntry& entry) { return entry.layer && !entry.muted && !entry.missing && !entry.simulationCache; }
 
 bool setEditTarget(const StageRefPtr& stage, const LayerEntry& entry) {

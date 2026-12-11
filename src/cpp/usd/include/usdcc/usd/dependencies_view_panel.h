@@ -4,6 +4,7 @@
 
 #include "usdcc/core/signal.h"
 #include "usdcc/ui/view_panel.h"
+#include "usdcc/usd/asset_path_actions.h"
 #include "usdcc/usd/dependencies.h"
 #include "usdcc/usd/stage.h"
 
@@ -43,6 +44,9 @@ public:
     void setShowAssetAttributes(bool on);
     // The right-click menu of file `index` (into dependencies()).
     void populateFileMenu(QMenu* menu, int index);
+    // What a resolver's commands see of file `index` (docs/ASSET_PATH_ACTIONS.md §5.2): rewriting
+    // it rewrites every place in the stage's layers that names it.
+    AssetPathContext fileActionContext(int index) const;
     // Selects the prims using file `index`.
     void selectPrimsUsing(int index);
 

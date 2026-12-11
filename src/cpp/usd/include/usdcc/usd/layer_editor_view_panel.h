@@ -4,6 +4,7 @@
 
 #include "usdcc/core/signal.h"
 #include "usdcc/ui/view_panel.h"
+#include "usdcc/usd/asset_path_actions.h"
 #include "usdcc/usd/layer_stack.h"
 #include "usdcc/usd/stage.h"
 
@@ -71,6 +72,9 @@ public:
     QTreeWidgetItem* itemFor(const std::string& identifier) const;
     // The right-click menu of the layer `identifier`.
     void populateLayerMenu(QMenu* menu, const std::string& identifier);
+    // What a resolver's commands see of a layer's path (docs/ASSET_PATH_ACTIONS.md §5.2): a
+    // sublayer is rewritten in its parent's sublayer list.
+    AssetPathContext layerActionContext(const LayerEntry& entry) const;
 
     // Adds a layer under `parent` (docs/LAYER_EDITOR.md §4): a new in-memory
     // one, a new file or an existing one. Without `file` it asks for one

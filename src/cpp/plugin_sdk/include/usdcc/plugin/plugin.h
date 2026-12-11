@@ -16,6 +16,7 @@
 #include "usdcc/ui/main_window.h"
 #include "usdcc/ui/side_panel.h"
 #include "usdcc/ui/view_panel_registry.h"
+#include "usdcc/usd/asset_path_actions.h"
 #include "usdcc/usd/main_menu_actions.h"
 #include "usdcc/usd/physics_backend.h"
 #include "usdcc/usd/prim_context_menu.h"
@@ -209,6 +210,24 @@ struct Host {
         command.applies = std::move(applies);
         usdcc::usd::PrimvarCommands::instance().add(std::move(command));
         noted("Primvar menu action", label.toStdString());
+    }
+
+    // A command where usdcc shows an asset path (docs/ASSET_PATH_ACTIONS.md §5): the asset field's
+    // menu, the Layer Editor's, Dependencies', the composition arcs' and the Open dialog's, on the
+    // paths of `action.schemes` (all, when empty) that it applies to. Its id is made the plugin's
+    // own (<plugin id>.<id>); `ctx.replace()` rewrites the path, and whatever `run` changes in the
+    // stage is one undo step. An exception is a toast and a record in the Log panel. Remove it in
+    // usdcc_plugin_deactivate() with usdcc::usd::AssetPathActions::instance().remove(<plugin id>.<id>).
+    void addAssetPathAction(usdcc::usd::AssetPathAction action) {
+        if (action.id.empty() || action.label.isEmpty() || !action.run) {
+            throw std::invalid_argument("an asset path action has an id, a label and a run");
+        }
+        if (action.id.rfind(id + ".", 0) != 0) action.id = id + "." + action.id;
+        action.owner = id;
+        if (action.ownerName.isEmpty()) action.ownerName = QString::fromStdString(name.empty() ? id : name);
+        const std::string added = action.label.toStdString();
+        usdcc::usd::AssetPathActions::instance().add(std::move(action));
+        noted("Asset path action", added);
     }
 
     // A way of showing a primvar's values as colours in Color By (docs/PRIMVAR_VIEWER.md §17): its

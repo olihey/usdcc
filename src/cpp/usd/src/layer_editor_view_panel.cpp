@@ -1,6 +1,7 @@
 #include "usdcc/usd/layer_editor_view_panel.h"
 #include "usdcc/core/qt_text.h"
 #include "usdcc/usd/asset_answers.h"
+#include "usdcc/usd/asset_path_actions.h"
 #include "usdcc/usd/asset_settings.h"
 
 #include "usdcc/ui/app_settings.h"
@@ -602,6 +603,37 @@ void LayerEditorViewPanel::populateLayerMenu(QMenu* menu, const std::string& ide
     show->setEnabled(bool(entry->layer));
     QAction* prims = menu->addAction(tr("Show Prims"), this, [this, id]() { showPrimTree(id, this); });
     prims->setEnabled(bool(entry->layer));
+
+    // A resolver's commands (docs/ASSET_PATH_ACTIONS.md §5.4): on a layer that's a file.
+    if (!entry->anonymous && !entry->simulationCache) addAssetPathActions(menu, layerActionContext(*entry));
+}
+
+AssetPathContext LayerEditorViewPanel::layerActionContext(const LayerEntry& entry) const {
+    const StageRefPtr stage = currentStage();
+    const std::string written = entry.authoredPath.empty() ? entry.identifier : entry.authoredPath;
+    AssetPathContext context =
+        stageAssetPathContext(stage, written, entry.layer ? entry.layer->GetResolvedPath().GetPathString() : std::string(), entry.origin);
+    context.dialogParent = const_cast<LayerEditorViewPanel*>(this);
+    const PXR_NS::SdfLayerHandle parent = entry.authoredPath.empty() ? PXR_NS::SdfLayerHandle()
+                                                                     : layer_actions::parentLayer(stage, entry.identifier);
+    if (!parent) return context;  // the root or session layer: written nowhere
+    context.site.kind = AssetPathSite::Kind::Sublayer;
+    context.site.layer = parent->GetIdentifier();
+    // Once no path names the old layer it's dropped: its unsaved edits with it, and the edit
+    // target if it's that layer or under it. Not then.
+    const std::function<bool(const LayerEntry&)> held = [&held](const LayerEntry& each) {
+        return each.dirty || each.editTarget || std::any_of(each.children.begin(), each.children.end(), held);
+    };
+    if (held(entry) || !canRewriteIn(stage, {parent})) return context;
+    // What it's written as now: a command can rewrite it more than once.
+    auto current = std::make_shared<std::string>(entry.authoredPath);
+    context.replacePath = [parent, current](const std::string& path) {
+        if (!replaceSublayerPath(parent, *current, path)) return path == *current;
+        *current = path;
+        return true;
+    };
+    context.asOneStep = stageAssetPathStep(m_undoManager.get(), stage, {parent});
+    return context;
 }
 
 std::string LayerEditorViewPanel::selectedIdentifier() const {

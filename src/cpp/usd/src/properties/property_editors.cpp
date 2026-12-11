@@ -6,6 +6,7 @@
 #include "usdcc/assets/no_wait.h"
 #include "usdcc/usd/asset_answers.h"
 #include "usdcc/usd/asset_servers.h"
+#include "usdcc/usd/asset_path_actions.h"
 #include "usdcc/usd/asset_picker.h"
 #include "usdcc/usd/color_management.h"
 #include "usdcc/usd/properties/array_editor_dialog.h"
@@ -26,7 +27,9 @@
 #include <pxr/usd/usd/attributeLimits.h>
 #include <pxr/usd/usd/colorSpaceAPI.h>
 
+#include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDir>
 #include <QFileDialog>
@@ -36,6 +39,8 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
+#include <QPointer>
 #include <QPushButton>
 #include <QStyle>
 #include <QToolButton>
@@ -89,6 +94,8 @@ EditorHints EditorHints::forAttribute(const UsdAttribute& attribute) {
     }
     hints.editLayer = attribute.GetStage()->GetEditTarget().GetLayer();
     hints.resolverContext = attribute.GetStage()->GetPathResolverContext();
+    hints.stage = attribute.GetStage();
+    hints.property = attribute.GetPath();
     if (attribute.GetRoleName() == SdfValueRoleNames->Color) {
         hints.colorSpace = UsdColorSpaceAPI::ComputeColorSpaceName(attribute);
     }
@@ -547,7 +554,9 @@ public:
         : PropertyEditor(info, parent),
           m_anchor(hints.anchorLayer),
           m_editLayer(hints.editLayer ? hints.editLayer : hints.anchorLayer),
-          m_context(hints.resolverContext) {
+          m_context(hints.resolverContext),
+          m_stage(hints.stage),
+          m_property(hints.property) {
         auto* layout = new QVBoxLayout(this);
         layout->setContentsMargins(0, 0, 0, 0);
         usdcc::ui::scaled::spacing(layout, 2);
@@ -568,6 +577,13 @@ public:
         });
         m_browse = iconButton(QString(), tr("Browse for a file"), row);
         m_browse->setText(QString::fromUtf8("\xE2\x80\xA6"));
+        // A split button: Browse, and a menu of what else can be done with the path, a
+        // resolver's own commands among them (docs/ASSET_PATH_ACTIONS.md §5.4).
+        m_browse->setPopupMode(QToolButton::MenuButtonPopup);
+        m_menu = new QMenu(m_browse);
+        m_menu->setObjectName(QStringLiteral("assetPathMenu"));
+        m_browse->setMenu(m_menu);
+        connect(m_menu, &QMenu::aboutToShow, this, [this]() { fillMenu(m_menu); });
         rowLay->addWidget(m_edit, 1);
         rowLay->addWidget(m_relative);
         rowLay->addWidget(m_browse);
@@ -629,6 +645,74 @@ private:
         return located;
     }
     QString resolvedPath() const { return QString::fromStdString(located().path); }
+
+public:
+    // What a resolver's commands see of this path, and how they rewrite it: as an edit of the
+    // field, so whatever the field is bound to writes it, as one undo step.
+    AssetPathContext actionContext() {
+        AssetPathContext context;
+        const LocatedAsset asset = located();
+        context.assetPath = m_path.toStdString();
+        context.resolvedPath = asset.path;
+        context.origin = asset.origin;
+        context.scheme = assetPathScheme(asset.path.empty() ? anchoredPath() : asset.path);
+        context.stage = m_stage;
+        if (context.stage) context.environment = stageAssetEnvironment(context.stage);
+        context.dialogParent = this;
+        if (!m_property.IsEmpty()) {
+            context.site.kind = AssetPathSite::Kind::Attribute;
+            context.site.prim = m_property.GetPrimPath();
+            context.site.property = m_property;
+            if (m_editLayer) context.site.layer = m_editLayer->GetIdentifier();
+        }
+        if (!m_readOnly) {
+            const QPointer<AssetEditor> self(this);
+            context.replacePath = [self](const std::string& path) { return self && self->replaceByCommand(QString::fromStdString(path)); };
+            context.asOneStep = [self](const QString&, const std::function<bool()>& edit) {
+                if (!self) return false;
+                Q_EMIT self->editStarted();
+                bool ok = false;
+                try {
+                    ok = edit();
+                } catch (...) {
+                    if (self) Q_EMIT self->editCanceled();
+                    throw;
+                }
+                if (!self) return ok;
+                if (ok) {
+                    Q_EMIT self->editFinished();
+                } else {
+                    Q_EMIT self->editCanceled();
+                }
+                return ok;
+            };
+        }
+        return context;
+    }
+    void fillMenu(QMenu* menu) {
+        menu->clear();
+        QAction* browseAction = menu->addAction(tr("Browse..."), this, [this]() { browse(); });
+        browseAction->setEnabled(!m_readOnly);
+        const QString path = m_path;
+        QAction* copy = menu->addAction(tr("Copy Path"), this, [path]() { QApplication::clipboard()->setText(path); });
+        copy->setEnabled(!path.isEmpty());
+        const QString resolved = resolvedPath();
+        QAction* copyResolved =
+            menu->addAction(tr("Copy Resolved Path"), this, [resolved]() { QApplication::clipboard()->setText(resolved); });
+        copyResolved->setEnabled(!resolved.isEmpty());
+        if (!path.isEmpty()) addAssetPathActions(menu, actionContext());
+    }
+
+private:
+    bool replaceByCommand(const QString& path) {
+        if (m_readOnly) return false;
+        if (path == m_path) return true;
+        m_path = path;
+        m_anchor = m_editLayer;
+        updateDisplay();
+        Q_EMIT valueEdited(value());
+        return true;
+    }
     static bool isRelative(const QString& path) { return path.startsWith(QStringLiteral("./")) || path.startsWith(QStringLiteral("../")); }
 
     void updateDisplay() {
@@ -707,10 +791,13 @@ private:
     SdfLayerHandle m_anchor;
     SdfLayerHandle m_editLayer;
     PXR_NS::ArResolverContext m_context;
+    PXR_NS::UsdStageWeakPtr m_stage;
+    PXR_NS::SdfPath m_property;
     QString m_path;
     QLineEdit* m_edit;
     QToolButton* m_relative;
     QToolButton* m_browse;
+    QMenu* m_menu = nullptr;
     QLabel* m_resolved;
 };
 

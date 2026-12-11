@@ -6,6 +6,7 @@
 #include "usdcc/ui/theme.h"
 #include "usdcc/assets/no_wait.h"
 #include "usdcc/usd/asset_answers.h"
+#include "usdcc/usd/asset_path_actions.h"
 #include "usdcc/usd/asset_settings.h"
 
 #include "usdcc/ui/file_manager.h"
@@ -273,6 +274,8 @@ void DependenciesViewPanel::populateFileMenu(QMenu* menu, int index) {
                     [path]() { QApplication::clipboard()->setText(usdcc::usd::displayPath(path)); });
     const QString assetPath = qs(file.assetPath);
     menu->addAction(tr("Copy Asset Path"), this, [assetPath]() { QApplication::clipboard()->setText(assetPath); });
+    // A resolver's commands (docs/ASSET_PATH_ACTIONS.md §5.4).
+    addAssetPathActions(menu, fileActionContext(index));
 
     if (!file.missing && !file.resolving) {
         const mesh_import::Provenance from = mesh_import::provenanceOf(file.resolvedPath);
@@ -302,6 +305,35 @@ void DependenciesViewPanel::populateFileMenu(QMenu* menu, int index) {
         prim_actions::unload(*m_undoManager, stage, loaded);
     });
     unload->setEnabled(!loaded.empty());
+}
+
+AssetPathContext DependenciesViewPanel::fileActionContext(int index) const {
+    if (index < 0 || index >= int(m_dependencies.size())) return {};
+    const Dependency& file = m_dependencies[index];
+    const StageRefPtr stage = currentStage();
+    AssetPathContext context = stageAssetPathContext(stage, file.assetPath, file.resolvedPath, file.origin);
+    context.dialogParent = const_cast<DependenciesViewPanel*>(this);
+    context.site.kind = AssetPathSite::Kind::Dependency;
+    context.site.layers = file.layers;
+    if (!file.layers.empty()) context.site.layer = file.layers.front();
+    std::vector<PXR_NS::SdfLayerHandle> layers;
+    for (const std::string& identifier : file.layers) {
+        const PXR_NS::SdfLayerHandle layer = PXR_NS::SdfLayer::Find(identifier);
+        layers.push_back(layer);
+    }
+    // Every place that names it, or none: half a file renamed is worse than none.
+    if (!canRewriteIn(stage, layers)) return context;
+    // What it's written as now, and where it resolved: a command can rewrite it more than once.
+    auto current = std::make_shared<std::string>(file.assetPath);
+    const std::string resolved = file.resolvedPath;
+    context.replacePath = [layers, current, resolved](const std::string& path) {
+        if (path == *current) return true;
+        if (rewriteAssetPaths(layers, *current, resolved, path) == 0) return false;
+        *current = path;
+        return true;
+    };
+    context.asOneStep = stageAssetPathStep(m_undoManager.get(), stage, layers);
+    return context;
 }
 
 }  // namespace usdcc::usd

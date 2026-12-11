@@ -155,6 +155,9 @@ bool setSublayerOffset(UndoManager& undo, const StageRefPtr& stage, const std::s
 // Its position among its parent's sublayers and how many there are; false
 // for a layer that has no parent here.
 bool sublayerPosition(const StageRefPtr& stage, const std::string& identifier, int* index, int* count);
+// The layer whose sublayer list names the layer `identifier`; null for one that has no parent
+// here (the root and session layers), or whose parent isn't open.
+PXR_NS::SdfLayerHandle parentLayer(const StageRefPtr& stage, const std::string& identifier);
 
 }  // namespace layer_actions
 }  // namespace usdcc::usd

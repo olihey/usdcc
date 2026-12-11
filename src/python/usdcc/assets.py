@@ -19,12 +19,13 @@ Stage does.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
 from usdcc.usd import _native
 
 if TYPE_CHECKING:
     import builtins
+    from collections.abc import Iterable
 
     from pxr import Ar
 
@@ -87,3 +88,131 @@ def stat(path: str, environment: str | None = None) -> Entry | None:
     if status:
         _fail(status, result, path)
     return Entry(*result)
+
+
+# ---- Commands where usdcc shows an asset path (docs/ASSET_PATH_ACTIONS.md section 5) -------
+
+
+@dataclass(frozen=True)
+class PathSite:
+    """Where an asset path is written, which is what ``PathContext.replace_path()`` rewrites.
+
+    ``kind`` is "attribute" (an asset value: ``prim``, ``property``), "sublayer" (an entry of
+    ``layer``'s sublayer list), "reference" or "payload" (of ``prim``, in ``layer``),
+    "dependency" (a file of the Dependencies panel: every place in ``layers`` that names it),
+    "item" (the Open dialog: no stage) or "none" (shown only, such as a root layer)."""
+
+    kind: str
+    layer: str
+    layers: tuple[str, ...]
+    prim: str
+    property: str
+
+
+class PathContext:
+    """What a command on an asset path is given: the path and where it is written.
+
+    ``asset_path`` as written; ``resolved_path`` what it resolves to, as usdcc shows it (empty
+    when that isn't known yet: a menu never waits for a server); ``scheme`` ("webdav", "s3",
+    "https"; "file" for a path on disk); ``environment``; ``origin`` (the server that answered);
+    ``name`` (the file's name); ``stage`` (a Usd.Stage, None in the Open dialog); ``site``.
+    ``pin`` and ``revision`` are empty until protocols say how they pin a path (phase 3)."""
+
+    def __init__(self, native: Any) -> None:
+        self._native = native
+        self.asset_path: str = native.asset_path
+        self.resolved_path: str = native.resolved_path
+        self.scheme: str = native.scheme
+        self.environment: str = native.environment
+        self.origin: str = native.origin
+        self.name: str = native.name
+        self.site = PathSite(native.site_kind, native.site_layer, tuple(native.site_layers), native.site_prim,
+                             native.site_property)
+        self.pin = ""
+        self.revision = ""
+
+    @property
+    def stage(self) -> Any:
+        from usdcc import usd
+
+        return usd._stage(self._native.stage_id)
+
+    @property
+    def can_replace(self) -> bool:
+        """Whether ``replace_path()`` can write here: not in the Open dialog, a root layer, or a
+        layer that can't be edited."""
+        return bool(self._native.can_replace)
+
+    def replace_path(self, path: str) -> bool:
+        """Writes `path` where this one is written: the attribute's value, the sublayer's entry,
+        the reference's or payload's asset, every place that names a dependency. Inside the
+        command's run it's part of its undo step; later (from a callback) a step of its own.
+        False when it can't be rewritten here."""
+        return bool(self._native.replace_path(str(path)))
+
+    def __repr__(self) -> str:
+        return f"PathContext({self.asset_path!r}, scheme={self.scheme!r}, site={self.site.kind!r})"
+
+
+def _app_native() -> Any:
+    try:
+        import _usdcc_app  # compiled into the app
+    except ImportError:
+        raise RuntimeError("asset path commands are the app's: this isn't running in usdcc") from None
+    return _usdcc_app
+
+
+def add_path_action(id: str, label: str, run: Any, applies: Any = None, disabled: Any = None,
+                    schemes: Iterable[str] | None = None, confirm: str = "") -> None:
+    """Adds a command where usdcc shows an asset path: the asset field's menu (Attribute and
+    Material Editors), a layer's menu in the Layer Editor, a file's in Dependencies, a
+    reference's or payload's in the Composition section, an item's in the Open dialog.
+    "Group/Action" in ``label`` makes a submenu; adding an ``id`` again replaces it.
+
+    ``run(ctx)`` gets a ``PathContext``; what it changes in the stage, ``ctx.replace_path()``
+    included, is one undo step. An exception is a toast, and logged with its traceback.
+    ``applies(ctx)`` says whether it's in the menu and ``disabled(ctx)`` returns None, or why
+    it's greyed out. Both run while the menu is built: they must not wait for a server.
+    ``schemes`` limits it to paths of those schemes ("webdav", "file", ...). ``confirm`` is
+    asked first: {name}, {path}, {resolved}, {scheme} and {environment} are the context's.
+
+    Registered from a plugin's ``activate()``, it is taken back when the plugin reloads."""
+    import logging
+    import traceback
+
+    from usdcc import _plugins
+
+    native = _app_native()
+    plugin = _plugins.current()
+    owner = plugin.id if plugin is not None else ""
+    owner_name = (getattr(plugin, "name", "") or owner) if plugin is not None else ""
+    logger = plugin.log if plugin is not None else logging.getLogger("usdcc.assets")
+
+    def call_run(context: Any) -> str | None:
+        try:
+            run(PathContext(context))
+        except Exception as error:  # noqa: BLE001 - every failure is the command's, and reported
+            logger.error("%s failed:\n%s", label.rsplit("/", 1)[-1], traceback.format_exc())
+            return str(error) or type(error).__name__
+        return None
+
+    def call_disabled(context: Any) -> str | None:
+        reason = disabled(PathContext(context))
+        return None if reason is None else str(reason)
+
+    native.add_asset_path_action(
+        id, label, call_run,
+        None if applies is None else lambda context: bool(applies(PathContext(context))),
+        None if disabled is None else call_disabled,
+        [str(scheme).lower() for scheme in (schemes or ())], str(confirm or ""), owner, owner_name)
+    _plugins.note("Asset path action", label)
+    _plugins.track(lambda: remove_path_action(id))
+
+
+def remove_path_action(id: str) -> bool:
+    """Removes a command added with ``add_path_action()``. True if there was one."""
+    try:
+        import _usdcc_app
+    except ImportError:
+        return False
+    return bool(_usdcc_app.remove_asset_path_action(id))

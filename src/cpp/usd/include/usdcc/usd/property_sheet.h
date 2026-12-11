@@ -3,6 +3,8 @@
 #include "usdcc/core/export.h"
 
 #include "usdcc/core/signal.h"
+#include "usdcc/usd/asset_path_actions.h"
+#include "usdcc/usd/composition_arcs.h"
 #include "usdcc/usd/primvar_info.h"
 #include "usdcc/usd/stage.h"
 
@@ -213,6 +215,9 @@ private:
     // From the section's +: a reference or payload (a file dialog) or an
     // inherit or specialize (a prim path).
     void addArcInteractively(int type);
+    // What a resolver's commands see of a reference's or payload's file (docs/ASSET_PATH_ACTIONS.md
+    // §5.2): rewritten in its list op, where it's `editable`.
+    AssetPathContext arcActionContext(const PXR_NS::SdfPath& prim, const ArcInfo& arc, bool editable) const;
     // A set's row in the Composition section: its pencil and its actions.
     void addVariantSetRowActions(properties::PropertyRow* row, const std::string& set);
     // The pills' × and + (docs/APPLIED_SCHEMAS.md §4, §5): removing asks about

@@ -8,6 +8,7 @@
 #include "usdcc/ui/settings.h"
 #include "usdcc/assets/no_wait.h"
 #include "usdcc/usd/asset_answers.h"
+#include "usdcc/usd/asset_path_actions.h"
 #include "usdcc/usd/add_shade_input_dialog.h"
 #include "usdcc/usd/anim_edit.h"
 #include "usdcc/usd/composition_arcs.h"
@@ -1143,6 +1144,8 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
                 prims->setToolTip(tr("The file can't be found"));
                 reveal->setToolTip(tr("The file can't be found"));
             }
+            // A resolver's commands (docs/ASSET_PATH_ACTIONS.md §5.4).
+            addAssetPathActions(menu, arcActionContext(path, arc, removable));
         }
         button->setMenu(menu);
         row->addLastWidget(button);  // always the rightmost
@@ -1362,6 +1365,30 @@ void PropertySheet::addVariantSetRowActions(PropertyRow* row, const std::string&
     });
     more->setMenu(menu);
     row->addLastWidget(more);
+}
+
+AssetPathContext PropertySheet::arcActionContext(const PXR_NS::SdfPath& prim, const ArcInfo& arc, bool editable) const {
+    AssetPathContext context = stageAssetPathContext(m_stage, arc.assetPath, arc.resolvedPath, arc.origin);
+    context.dialogParent = const_cast<PropertySheet*>(this);
+    const AssetPathSite::Kind kind = arc.type == ArcInfo::Type::Payload ? AssetPathSite::Kind::Payload : AssetPathSite::Kind::Reference;
+    context.site.kind = kind;
+    context.site.prim = prim;
+    context.site.layer = arc.layerIdentifier;
+    const SdfLayerHandle layer = SdfLayer::Find(arc.layerIdentifier);
+    if (!editable || !canRewriteIn(m_stage, {layer})) return context;
+    // What it's written as now: a command can rewrite it more than once.
+    auto current = std::make_shared<std::string>(arc.assetPath);
+    const SdfPath spec = arc.specPath, target = arc.primPath;
+    const SdfLayerOffset offset = arc.layerOffset;
+    const std::string part = arc.listPosition;
+    context.replacePath = [layer, spec, kind, part, target, offset, current](const std::string& path) {
+        if (path == *current) return true;
+        if (!replaceArcAssetPath(layer, spec, kind, part, *current, target, offset, path)) return false;
+        *current = path;
+        return true;
+    };
+    context.asOneStep = stageAssetPathStep(m_undoManager.get(), m_stage, {layer});
+    return context;
 }
 
 void PropertySheet::addArcInteractively(int typeValue) {

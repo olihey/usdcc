@@ -42,6 +42,10 @@ struct EditorHints {
     // And resolved with this: the stage's, so a path on a server means the servers of
     // the stage's environment (docs/REMOTE_ASSETS.md §10). Empty: whatever is bound.
     PXR_NS::ArResolverContext resolverContext;
+    // Asset paths: the attribute it's for, which a resolver's commands see (docs/ASSET_PATH_ACTIONS.md
+    // §5.2). Empty where the editor isn't for one.
+    PXR_NS::UsdStageWeakPtr stage;
+    PXR_NS::SdfPath property;
     QString suffix;  // e.g. "°"
     // Text fields: shown while empty (e.g. "defaultPrim").
     QString placeholder;

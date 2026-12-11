@@ -33,6 +33,7 @@
 #include "usdcc/ui/view_panel_registry.h"
 #include "usdcc/ui/workspace_controller.h"
 #include "usdcc/ui/workspace_library.h"
+#include "usdcc/usd/asset_path_actions.h"
 #include "usdcc/usd/hydra_viewport_window.h"
 #include "usdcc/usd/main_menu_actions.h"
 #include "usdcc/usd/mesh_import_actions.h"
@@ -53,6 +54,7 @@
 #include "usdcc/usd/viewport_view_panel.h"
 
 #include <pxr/base/gf/frustum.h>
+#include <pxr/usd/usdUtils/stageCache.h>
 #include <pxr/base/gf/matrix4d.h>
 #include <pxr/imaging/hd/rendererPluginRegistry.h>
 
@@ -107,6 +109,11 @@ std::set<std::string>& scriptedPrimvarCommands() {
     static std::set<std::string> ids;
     return ids;
 }
+// The asset path commands Python added, by id (docs/ASSET_PATH_ACTIONS.md §5).
+std::set<std::string>& scriptedAssetPathActions() {
+    static std::set<std::string> ids;
+    return ids;
+}
 }  // namespace
 
 AppContextScope::AppContextScope(const AppContext& context) : m_context(context), m_outer(s_context) {
@@ -123,6 +130,8 @@ AppContextScope::~AppContextScope() {
     // Python's commands call into Python; the built-ins and C++ plugins' stay.
     for (const std::string& id : scriptedPrimvarCommands()) usdcc::usd::PrimvarCommands::instance().remove(id);
     scriptedPrimvarCommands().clear();
+    for (const std::string& id : scriptedAssetPathActions()) usdcc::usd::AssetPathActions::instance().remove(id);
+    scriptedAssetPathActions().clear();
     usdcc::usd::ViewportMenuEntries::instance().clear();
 #if USDCC_HAS_PYTHON
     // They call into Python, which goes next.
@@ -936,6 +945,95 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
         [](const std::string& id) {
             scriptedPrimvarCommands().erase(id);
             return usdcc::usd::PrimvarCommands::instance().remove(id);
+        },
+        py::arg("id"));
+    // Commands where usdcc shows an asset path (docs/ASSET_PATH_ACTIONS.md §5). Callbacks get an
+    // AssetPathContext, which usdcc/assets.py wraps as a PathContext. `run` returns None, or the
+    // message of what went wrong (the wrapper has logged its traceback): a toast.
+    using usdcc::usd::AssetPathContext;
+    py::class_<AssetPathContext, std::shared_ptr<AssetPathContext>>(m, "AssetPathContext")
+        .def_readonly("asset_path", &AssetPathContext::assetPath)
+        .def_readonly("resolved_path", &AssetPathContext::resolvedPath)
+        .def_readonly("scheme", &AssetPathContext::scheme)
+        .def_readonly("environment", &AssetPathContext::environment)
+        .def_readonly("origin", &AssetPathContext::origin)
+        .def_property_readonly("stage_id",
+                               [](const AssetPathContext& context) -> long {
+                                   if (!context.stage) return -1;
+                                   const PXR_NS::UsdStageCache::Id id = PXR_NS::UsdUtilsStageCache::Get().GetId(context.stage);
+                                   return id.IsValid() ? id.ToLongInt() : -1;
+                               })
+        .def_property_readonly("site_kind",
+                               [](const AssetPathContext& context) { return std::string(usdcc::usd::assetPathSiteName(context.site.kind)); })
+        .def_property_readonly("site_layer", [](const AssetPathContext& context) { return context.site.layer; })
+        .def_property_readonly("site_layers", [](const AssetPathContext& context) { return context.site.layers; })
+        .def_property_readonly("site_prim", [](const AssetPathContext& context) { return context.site.prim.GetString(); })
+        .def_property_readonly("site_property", [](const AssetPathContext& context) { return context.site.property.GetString(); })
+        .def_property_readonly("name", &AssetPathContext::name)
+        .def_property_readonly("can_replace", &AssetPathContext::canReplace)
+        .def("replace_path", &AssetPathContext::replace, py::arg("path"));
+    m.def(
+        "add_asset_path_action",
+        [](const std::string& id, const std::string& label, py::object run, py::object applies, py::object disabled,
+           std::vector<std::string> schemes, const std::string& confirm, const std::string& owner, const std::string& ownerName) {
+            usdcc::usd::AssetPathAction action;
+            action.id = id;
+            action.label = QString::fromStdString(label);
+            action.schemes = std::move(schemes);
+            action.confirm = QString::fromStdString(confirm);
+            action.owner = owner;
+            action.ownerName = QString::fromStdString(ownerName);
+            auto held = std::make_shared<PythonObject>(std::move(run));
+            action.run = [held](const AssetPathContext& context) {
+                std::string failure;
+                {
+                    py::gil_scoped_acquire gil;
+                    try {
+                        const py::object result = held->object(std::make_shared<AssetPathContext>(context));
+                        if (!result.is_none()) failure = py::str(result).cast<std::string>();
+                    } catch (std::exception& error) {
+                        logPythonError(error);
+                        failure = error.what();
+                    }
+                }
+                if (!failure.empty()) throw std::runtime_error(failure);
+            };
+            if (!applies.is_none()) {
+                auto heldApplies = std::make_shared<PythonObject>(std::move(applies));
+                action.applies = [heldApplies](const AssetPathContext& context) {
+                    py::gil_scoped_acquire gil;
+                    try {
+                        return py::bool_(heldApplies->object(std::make_shared<AssetPathContext>(context))).cast<bool>();
+                    } catch (std::exception& error) {
+                        logPythonError(error);
+                        return false;
+                    }
+                };
+            }
+            if (!disabled.is_none()) {
+                auto heldDisabled = std::make_shared<PythonObject>(std::move(disabled));
+                action.disabled = [heldDisabled](const AssetPathContext& context) -> std::optional<QString> {
+                    py::gil_scoped_acquire gil;
+                    try {
+                        const py::object reason = heldDisabled->object(std::make_shared<AssetPathContext>(context));
+                        if (reason.is_none()) return std::nullopt;
+                        return QString::fromStdString(py::str(reason).cast<std::string>());
+                    } catch (std::exception& error) {
+                        logPythonError(error);
+                        return QString::fromStdString(error.what());
+                    }
+                };
+            }
+            usdcc::usd::AssetPathActions::instance().add(std::move(action));
+            scriptedAssetPathActions().insert(id);
+        },
+        py::arg("id"), py::arg("label"), py::arg("run"), py::arg("applies"), py::arg("disabled"), py::arg("schemes"),
+        py::arg("confirm"), py::arg("owner"), py::arg("owner_name"));
+    m.def(
+        "remove_asset_path_action",
+        [](const std::string& id) {
+            scriptedAssetPathActions().erase(id);
+            return usdcc::usd::AssetPathActions::instance().remove(id);
         },
         py::arg("id"));
     // A viewport's menus (docs/PLUGINS.md): callbacks get the viewport's id, which

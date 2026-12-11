@@ -9,6 +9,7 @@
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
 #include "usdcc/ui/theme.h"
+#include "usdcc/usd/asset_path_actions.h"
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/asset_servers_editor.h"
 #include "usdcc/usd/asset_settings.h"
@@ -1549,6 +1550,15 @@ void AssetPickerDialog::entriesMenu(const QPoint& at) {
         add->setEnabled(!path.isEmpty() && !isAssetFavorite(path));
     }
     menu.addAction(tr("Copy Path"), this, [path]() { QApplication::clipboard()->setText(displayPath(path)); });
+    // A resolver's commands (docs/ASSET_PATH_ACTIONS.md §5.4): no stage, nothing to rewrite.
+    AssetPathContext context;
+    context.assetPath = path.toStdString();
+    context.resolvedPath = displayAssetPath(context.assetPath);
+    context.scheme = assetPathScheme(context.assetPath);
+    context.environment = assetsContext(m_options.context).environment();
+    context.site.kind = AssetPathSite::Kind::Item;
+    context.dialogParent = this;
+    addAssetPathActions(&menu, context);
     menu.exec(m_entries->viewport()->mapToGlobal(at));
 }
 

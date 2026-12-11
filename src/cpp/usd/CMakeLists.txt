@@ -207,6 +207,8 @@ add_library(usdcc_usd_ui SHARED
     src/asset_environment.cpp
     include/usdcc/usd/asset_source_refresh.h
     src/asset_source_refresh.cpp
+    include/usdcc/usd/asset_path_actions.h
+    src/asset_path_actions.cpp
     include/usdcc/usd/asset_picker.h
     src/asset_picker.cpp
     include/usdcc/usd/asset_servers_editor.h
