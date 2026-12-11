@@ -4,8 +4,8 @@ What is different between two USD stages: prims added and removed, values, time 
 variant selections, composition. It's shown in a **Stage Diff** view panel inside usdcc, and
 printed by **`usdcc_node diff`** for scripts and CI.
 
-**Status:** planned 2026-12-11 ([#275](https://github.com/olihey/usdcc/issues/275)). Phases 1 and 2
-written on `issue-275-stage-diff` (§12). "Checked" means read in this repository or in OpenUSD's
+**Status:** planned 2026-12-11 ([#275](https://github.com/olihey/usdcc/issues/275)). Phases 1 to 3
+written on `issue-275-stage-diff` (§12, §13). "Checked" means read in this repository or in OpenUSD's
 sources at the pinned commit (`deps/usd.json`); everything else is an assumption until it's tried.
 
 ## 1. Decisions
@@ -337,4 +337,33 @@ OpenUSD built from the pinned commit (no imaging, no Python). usdcc itself wasn'
     by name, its children by name), not a sort of all paths. The same on every run.
   - `--brief` stops at the first change. `--layers` answers that it isn't built yet.
   - Instance proxies' composition arcs aren't compared (`UsdPrimCompositionQuery` on a proxy).
+- `fieldText()` and `valuesText()` give a change's two halves, which the panel's table shows.
+
+## 13. As built: phase 3
+
+Written 2026-12-11, not built: Qt 6 and a minimal OpenUSD were enough to check that
+`stage_diff_view_panel.cpp`, `stages_menu.cpp` and `stage_diff_panel_test.cpp` compile
+(`-fsyntax-only`), not to link or run them. `panel_types.cpp` needs OpenUSD's imaging and
+wasn't checked.
+
+- **Code:** `include/usdcc/usd/stage_diff_view_panel.h`, `src/stage_diff_view_panel.cpp`;
+  registered as `stageDiff` in `panel_types.cpp`, with its show hook and the prim menu entry;
+  *Compare With* in `stages_menu.cpp`; `tests/stage_diff_panel_test.cpp` in `usdcc_ui_tests`.
+- **The panel:** A is the panel's stage (its Stage dropdown), B a dropdown beside it: the other
+  open stages, a file chosen for it, and *File...*. Picking B compares. Compare in the toolbar
+  and the options menu; the options menu also has *Compare Inside Instances*, *Compare Whole
+  Stage*, *Copy All Changes* and *Save Report...* (text, or JSON Lines for `.jsonl`).
+- **Where it differs from §6:**
+  - **No Swap:** A is the panel's stage, so swapping would move the panel to B. Open the panel
+    on B instead.
+  - **The Outliner** has *Compare in Stage Diff* (a prim menu entry, so every prim context menu
+    has it): the clicked prim and what's below it, with the panel's B, or asking for one.
+  - **Out of date** is said in the status line ("a.usda changed since. Compare again to
+    update."), with the rows dimmed; Compare is the refresh.
+  - **Select in B** is in the tree's context menu, as *Select in b.usda*, only when B is an open
+    stage. Selecting a prim only in B selects it there.
+  - **Colours** are fixed, as the Validation panel's severities, not from the theme.
+  - **A file as B** opens with the asset environment remembered for its folder.
+  - **The stage's own file as B** compares A with itself: the layers are the same, unsaved
+    edits included (§9.1), so nothing differs. The test compares with a copy.
 

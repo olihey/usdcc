@@ -18,6 +18,7 @@
 #include "usdcc/usd/render/render_settings_view_panel.h"
 #include "usdcc/usd/schema_explorer_view_panel.h"
 #include "usdcc/usd/usda_view_panel.h"
+#include "usdcc/usd/stage_diff_view_panel.h"
 #include "usdcc/usd/validation_view_panel.h"
 #include "usdcc/usd/viewport_view_panel.h"
 
@@ -122,6 +123,25 @@ void registerPanelTypes(AppContext& ctx) {
                                           },
                                           nullptr});
     ctx.hooks.onClear([]() { usd::PrimMenuEntries::instance().remove("usdcc.validate"); });
+    // What is different between two stages (docs/STAGE_DIFF.md §6).
+    panelTypes.add(QStringLiteral("stageDiff"), QObject::tr("Stage Diff"),
+                   [&stageManager](const usd::StageRefPtr& stage, const QString& title, QWidget* parent) -> ui::ViewPanel* {
+                       return new usd::StageDiffViewPanel(&stageManager, stage, title, parent);
+                   });
+    usd::StageDiffViewPanel::setShowHook(
+        [&ctx](const usd::StageRefPtr& stage) { return showPanel<usd::StageDiffViewPanel>(ctx, QStringLiteral("stageDiff"), stage); });
+    // The clicked prim and what's below it, with the panel's B (none yet: it asks for one).
+    usd::PrimMenuEntries::instance().add({"usdcc.compare", QObject::tr("Compare in Stage Diff"),
+                                          [](const usd::PrimMenuContext& context) {
+                                              const PXR_NS::SdfPath root =
+                                                  context.clicked.IsEmpty() && !context.paths.empty() ? context.paths.front() : context.clicked;
+                                              usd::StageDiffViewPanel::show(context.stage, nullptr, root);
+                                          },
+                                          nullptr});
+    ctx.hooks.onClear([]() {
+        usd::PrimMenuEntries::instance().remove("usdcc.compare");
+        usd::StageDiffViewPanel::setShowHook(nullptr);
+    });
     // A prim's primvars, and views of the one picked (docs/PRIMVAR_VIEWER.md §8).
     panelTypes.add(QStringLiteral("primvars"), QObject::tr("Primvars"),
                    [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,

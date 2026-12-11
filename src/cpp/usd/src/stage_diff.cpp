@@ -772,27 +772,20 @@ void StageDiff::compareProperties(const UsdPrim& a, const UsdPrim& b) {
 
 // -------------------------------------------------------------------------------------------------
 
-std::string textLine(const Change& change) {
-    const char* marker = change.kind == ChangeKind::Added ? "+ " : change.kind == ChangeKind::Removed ? "- " : "~ ";
-    std::string line = marker + change.path.GetString();
+std::string fieldText(const Change& change) {
+    if (change.field == "prim" || change.field == "property" || change.field == "default") return {};
+    return fieldLabel(change.field);
+}
 
+std::string valuesText(const Change& change) {
     if (change.field == "prim" || change.field == "property") {
         std::string detail = change.type;
         if (change.below) {
             const std::string below = "and " + withCommas(change.below) + (change.below == 1 ? " prim below" : " prims below");
             detail = detail.empty() ? below : detail + ", " + below;
         }
-        return detail.empty() ? line : line + " (" + detail + ")";
+        return detail;
     }
-
-    if (change.path.IsPropertyPath()) {
-        if (!change.type.empty()) line += " (" + change.type + ")";
-        if (change.field != "default") line += ": " + fieldLabel(change.field);
-    } else {
-        line += ": " + fieldLabel(change.field);
-    }
-
-    std::string values;
     if (change.samples) {
         const SamplesSummary& s = *change.samples;
         std::vector<std::string> parts;
@@ -802,32 +795,36 @@ std::string textLine(const Change& change) {
         std::vector<double> all = s.changed;
         all.insert(all.end(), s.added.begin(), s.added.end());
         all.insert(all.end(), s.removed.begin(), s.removed.end());
-        values = TfStringJoin(parts, ", ") + " (" + (all.size() == 1 ? "frame " : "frames ") + framesText(all) + ")";
-    } else if (change.array) {
+        return TfStringJoin(parts, ", ") + " (" + (all.size() == 1 ? "frame " : "frames ") + framesText(all) + ")";
+    }
+    if (change.array) {
         const ArraySummary& s = *change.array;
-        if (change.kind == ChangeKind::Added) {
-            values = withCommas(s.newLength) + " elements";
-        } else if (change.kind == ChangeKind::Removed) {
-            values = withCommas(s.oldLength) + " elements";
-        } else if (s.oldLength != s.newLength) {
-            values = withCommas(s.oldLength) + " -> " + withCommas(s.newLength) + " elements";
-        } else {
-            values = withCommas(s.changed) + " of " + withCommas(s.newLength) + " elements";
-            if (s.maxDelta) values += ", largest difference " + shortNumber(*s.maxDelta);
-            if (s.firstIndex) values += ", first at " + std::to_string(*s.firstIndex);
-        }
-    } else if (change.list) {
+        if (change.kind == ChangeKind::Added) return withCommas(s.newLength) + " elements";
+        if (change.kind == ChangeKind::Removed) return withCommas(s.oldLength) + " elements";
+        if (s.oldLength != s.newLength) return withCommas(s.oldLength) + " -> " + withCommas(s.newLength) + " elements";
+        std::string values = withCommas(s.changed) + " of " + withCommas(s.newLength) + " elements";
+        if (s.maxDelta) values += ", largest difference " + shortNumber(*s.maxDelta);
+        if (s.firstIndex) values += ", first at " + std::to_string(*s.firstIndex);
+        return values;
+    }
+    if (change.list) {
         std::vector<std::string> parts;
         for (const std::string& item : change.list->added) parts.push_back("+ " + item);
         for (const std::string& item : change.list->removed) parts.push_back("- " + item);
-        values = TfStringJoin(parts, ", ");
-    } else if (change.kind == ChangeKind::Added) {
-        values = change.newValue;
-    } else if (change.kind == ChangeKind::Removed) {
-        values = change.oldValue;
-    } else {
-        values = change.oldValue + " -> " + change.newValue;
+        return TfStringJoin(parts, ", ");
     }
+    if (change.kind == ChangeKind::Added) return change.newValue;
+    if (change.kind == ChangeKind::Removed) return change.oldValue;
+    return change.oldValue + " -> " + change.newValue;
+}
+
+std::string textLine(const Change& change) {
+    const char* marker = change.kind == ChangeKind::Added ? "+ " : change.kind == ChangeKind::Removed ? "- " : "~ ";
+    std::string line = marker + change.path.GetString();
+    const std::string values = valuesText(change);
+    if (change.field == "prim" || change.field == "property") return values.empty() ? line : line + " (" + values + ")";
+    if (change.path.IsPropertyPath() && !change.type.empty()) line += " (" + change.type + ")";
+    if (const std::string field = fieldText(change); !field.empty()) line += ": " + field;
     return values.empty() ? line : line + ": " + values;
 }
 

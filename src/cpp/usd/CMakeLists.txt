@@ -341,6 +341,8 @@ add_library(usdcc_usd_ui SHARED
     src/curve_editor_view_panel.cpp
     include/usdcc/usd/validation_view_panel.h
     src/validation_view_panel.cpp
+    include/usdcc/usd/stage_diff_view_panel.h
+    src/stage_diff_view_panel.cpp
     include/usdcc/usd/validation_profile_dialog.h
     src/validation_profile_dialog.cpp
     include/usdcc/usd/validation_fix.h

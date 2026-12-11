@@ -153,6 +153,7 @@ add_executable(usdcc_ui_tests
     navigation_test.cpp
     playblast_test.cpp
     validation_panel_test.cpp
+    stage_diff_panel_test.cpp
     validation_fix_test.cpp
     dependency_files.h
     layer_editor_test.cpp

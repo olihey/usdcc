@@ -155,6 +155,11 @@ std::string usdaText(const PXR_NS::VtValue& value);
 
 // Text output (docs/STAGE_DIFF.md §5.1): one line per change, without a newline.
 std::string textLine(const Change& change);
+// Its parts: what changed ("time samples", "variant look"; empty for a value, an added or
+// removed prim or property), and how ("1 -> 2", "3 of 40 elements, ...", "Xform, and 2 prims
+// below").
+std::string fieldText(const Change& change);
+std::string valuesText(const Change& change);
 // "3 prims added, 1 removed, 6 changed, 9 properties changed (a.usda, b.usdc)"; "no differences
 // (a.usda, b.usdc)" when there are none.
 std::string summaryLine(const Summary& summary, const std::string& a, const std::string& b);
