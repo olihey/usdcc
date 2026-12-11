@@ -4,6 +4,7 @@
 // refused, and Prim Info. Runs in usdcc_ui_tests (Qt's offscreen platform).
 #include "test_harness.h"
 
+#include "usdcc/usd/asset_path_actions.h"
 #include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/prim_context_menu.h"
 #include "usdcc/usd/stage_manager.h"
@@ -276,6 +277,49 @@ USDCC_TEST(prim_context_menu_composition) {
         CHECK(!findAction(&menu, "Composition"), "no Composition for a prim without arcs");
     }
     usdcc::usd::setOpenStageHandler({});
+}
+
+// A reference's or payload's submenu ends with the file's commands (docs/ASSET_PATH_ACTIONS.md
+// §5.4), which rewrite the arc's entry as one undo step; an internal reference names no file.
+USDCC_TEST(prim_context_menu_arc_path_commands) {
+    TestStage test;
+    usdcc::usd::AssetPathActions& actions = usdcc::usd::AssetPathActions::instance();
+    std::vector<usdcc::usd::AssetPathAction> before = actions.actions();
+    actions.clear();
+    const SdfLayerRefPtr other = SdfLayer::CreateAnonymous("other.usda");
+    const std::string otherId = other->GetIdentifier();
+    usdcc::usd::AssetPathAction swap;
+    swap.id = "test.swap";
+    swap.label = "Swap File";
+    swap.run = [otherId](const usdcc::usd::AssetPathContext& c) { c.replacePath("Swap File", otherId); };
+    actions.add(swap);
+
+    auto payload = [&test]() {
+        const SdfPayloadListOp op = test.stage->usdStage()->GetRootLayer()->GetFieldAs<SdfPayloadListOp>(
+            SdfPath("/Payloaded"), SdfFieldKeys->Payload);
+        const SdfPayloadVector items = op.GetAppliedItems();
+        return items.empty() ? std::string() : items[0].GetAssetPath();
+    };
+    {
+        QMenu menu;
+        usdcc::usd::populatePrimMenu(&menu, contextFor(test, "/Payloaded"));
+        QAction* entry = findAction(&menu, "Swap File");
+        CHECK(entry && entry->objectName() == QStringLiteral("test.swap"), "the payload's file has the command");
+        const int steps = test.stack()->count();
+        if (entry) entry->trigger();
+        CHECK(payload() == otherId, "the payload's entry rewritten: %s", payload().c_str());
+        CHECK(test.stack()->count() == steps + 1 && test.stack()->undoText() == QStringLiteral("Swap File"), "one undo step");
+        test.stack()->undo();
+        CHECK(payload() == test.asset->GetIdentifier(), "undone");
+    }
+    {
+        QMenu menu;
+        usdcc::usd::populatePrimMenu(&menu, contextFor(test, "/inst"));
+        CHECK(!findAction(&menu, "Swap File"), "an internal reference: no file, no commands");
+    }
+
+    actions.clear();
+    for (usdcc::usd::AssetPathAction& a : before) actions.add(std::move(a));
 }
 
 USDCC_TEST(prim_info_dialog) {

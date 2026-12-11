@@ -217,7 +217,7 @@ host.addAssetPathAction(action);  // and AssetPathActions::instance().add() else
 | **The asset field** | A **⋮** button after Browse, its menu Browse..., Copy Path, Copy Resolved Path, then the path's commands (*built*, §5.7). Browse and Rel/Abs stay buttons: a split button would be the app's first, and Rel/Abs is used often |
 | **Layer Editor** | A layer's menu, at its end (*built*, §5.7) |
 | **Dependencies** | A file's menu, at its end (*built*, §5.7, one file); with several files selected, the commands every one of them has |
-| **Composition arcs** | A row's menu |
+| **Composition arcs** | The Outliner's Composition submenu: a reference's or payload's entry, after Copy Asset Path (*built*, §5.7); in the Attribute Editor, the arc's file field (the asset field) |
 | **Open dialog** | A file's menu, after Copy Path (*built*, §5.7); `stage` empty, no `replace_path` |
 | **Asset Browser** | The strip's buttons and its menu ([ASSET_BROWSER.md](ASSET_BROWSER.md) §7.2) |
 | **The status bar's environment menu** | Commands for a server, not a path (§5.5) |
@@ -340,6 +340,13 @@ its elements together.
   rewritten. A command that needs to write must check that first. Folders get none: the
   commands are for a file's path. `populateEntryMenu()` builds the menu, for tests. Test:
   `asset_picker_item_menu_commands`, on the fake source, compiled here, not run.
+- **Composition arcs** have it (2026-12-11) in both places: the Attribute Editor's arc file
+  field (the asset field, above) and the Outliner's Composition submenu, where a reference's or
+  payload's entry ends with the file's commands after Copy Asset Path. Both use
+  `arcPathContext()`, the arc's entry in its list op as the site; an arc from inside a
+  referenced file is refused with the reason, and an internal reference names no file and gets
+  none. A rewrite is one undo step on the menu's stage. Test:
+  `prim_context_menu_arc_path_commands`, compiled here, not run.
 - **Not yet:** the built-in commands moved onto it, `Host` and Python, `run_many`, and the context's `forget`, `can`, `pin` and `revision`
   (phases 2 and 3).
 
