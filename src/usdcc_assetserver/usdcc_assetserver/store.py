@@ -469,6 +469,14 @@ class Store:
         root = await self._xml_of("GET", f"/{bucket}", query=[("versioning", "")])
         return _child(root, "Status") == "Enabled"
 
+    async def reports_to(self, bucket: str) -> str:
+        """The store's name for where it posts the bucket's changes; empty when it posts none."""
+        root = await self._xml_of("GET", f"/{bucket}", query=[("notification", "")])
+        for node in root.iter():
+            if _local(node.tag) in ("Queue", "Topic", "CloudFunction") and (node.text or "").strip():
+                return (node.text or "").strip()
+        return ""
+
     async def request(
         self,
         method: str,

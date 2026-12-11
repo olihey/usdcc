@@ -31,9 +31,11 @@ usdcc-assetserver setup --store http://127.0.0.1:9000 --library show \
   `{"access_key": "…", "secret_key": "…"}`. Without it the keys are read from
   `USDCC_ASSETSERVER_STORE_ACCESS_KEY` and `USDCC_ASSETSERVER_STORE_SECRET_KEY`. They're never
   an argument.
-- **`--events`** is the store's own name for where it posts changes. Without it the bucket
+- **`--events`** is the store's own name for where it posts changes. Without it a new bucket
   reports nothing.
-- Doing it again changes nothing.
+- Doing it again changes nothing: a library made before keeps where it reports to when
+  `--events` is left out. What `setup` says at the end is what the store answers, not what was
+  asked of it.
 
 ## The store
 

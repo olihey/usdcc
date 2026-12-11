@@ -64,6 +64,12 @@ class Setup(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(bucket.events, ARN)
         self.assertIn("'show' is there", await self.run_setup("--library", "show", "--events", ARN))
 
+    async def test_made_again_without_events_it_says_what_the_store_still_does(self) -> None:
+        await self.run_setup("--library", "show", "--events", ARN)
+        said = await self.run_setup("--library", "show")
+        self.assertIn(f"reported to {ARN}", said)
+        self.assertEqual(self.fake.buckets["show"].events, ARN)
+
     async def test_without_events_it_says_so(self) -> None:
         said = await self.run_setup("--library", "show")
         self.assertIn("not reported", said)

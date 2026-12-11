@@ -42,6 +42,7 @@ class Contract:
     # A client with no login: what an artist's machine is to the store.
     plain: httpx.AsyncClient
     posts: list[bytes]
+    events: str
     has_events = True
 
     async def pass_seconds(self, seconds: float) -> None:
@@ -59,8 +60,11 @@ class Contract:
 
     async def test_a_library_keeps_versions_and_is_made_twice(self) -> None:
         self.assertTrue(await self.store.keeps_versions(self.bucket))
+        self.assertEqual(await self.store.reports_to(self.bucket), self.events)
+        # Again, and with nothing said of its events: it keeps what it had.
         await self.store.make_library(self.bucket)
         self.assertTrue(await self.store.keeps_versions(self.bucket))
+        self.assertEqual(await self.store.reports_to(self.bucket), self.events)
 
     async def test_a_small_file_there_and_back(self) -> None:
         data = b'{"format": "usdcc-assetinfo"}'
@@ -302,7 +306,8 @@ class OnFake(Contract, unittest.IsolatedAsyncioTestCase):
         self.plain = httpx.AsyncClient(transport=self.fake.transport())
         self.store = Store("http://store.test:9000", keys, client=self.client, clock=lambda: self.now)
         self.bucket = "show"
-        await self.store.make_library(self.bucket, events="arn:fake:sqs::primary:webhook")
+        self.events = "arn:fake:sqs::primary:webhook"
+        await self.store.make_library(self.bucket, events=self.events)
 
     async def asyncTearDown(self) -> None:
         await self.client.aclose()

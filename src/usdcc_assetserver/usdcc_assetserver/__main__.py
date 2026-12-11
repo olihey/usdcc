@@ -71,13 +71,17 @@ async def setup(store: Store, library: str, events: str) -> str:
     try:
         await store.make_library(library, events=events)
         versions = await store.keeps_versions(library)
+        # Asked of the store, not taken from --events: a library made before keeps what it had.
+        reports = await store.reports_to(library)
     except StoreError as failure:
         # A store that didn't answer has said so in full already.
         raise Refused(failure.message if failure.status == 0 else f"The store refused: {failure}") from failure
     if not versions:
         raise Refused(f"The store made the bucket '{library}' but doesn't keep its versions: it can't hold a library")
-    reported = f"its changes reported to {events}"
-    if not events:
+    if events and not reports:
+        raise Refused(f"The store took --events {events} for the bucket '{library}' but reports nothing of it")
+    reported = f"its changes reported to {reports}"
+    if not reports:
         reported = "its changes not reported (no --events): only a scan sees them"
     return f"The library '{library}' is there: a bucket with its versions kept, and {reported}."
 

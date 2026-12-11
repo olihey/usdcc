@@ -375,6 +375,9 @@ the parser looked in the wrong place.
   `RUSTFS_OUTBOUND_ALLOW_ORIGINS`.
 - **Events kept while the receiver is away** arrive once it's back, well inside the minute the
   test allows.
+- **`setup` works against it,** twice over. Its second run showed a fault of our own: made
+  again without `--events`, it said the library's changes weren't reported while the store
+  still reported them. It now asks the store and says what it answers.
 - **`If-Match` on a key that isn't there, a URL that ran out, a dropped signed header, a wrong
   hash:** all refused as the fake refuses them.
 

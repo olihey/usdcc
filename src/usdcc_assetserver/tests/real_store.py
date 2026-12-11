@@ -14,10 +14,13 @@ Without the last two, tests of events are skipped. CI sets all six for RustFS in
 from __future__ import annotations
 
 import asyncio
+import atexit
 import os
 import secrets
+import threading
 import unittest
 from collections.abc import Callable
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx
 
@@ -40,6 +43,58 @@ def store_keys() -> Keys:
     )
 
 
+class Receiver:
+    """Where the store's webhook posts, on a thread of its own for the whole run.
+
+    Not a server per test: the store posts when it likes, a bucket's last events after the test
+    that made it is over, and a connection that meets a server being closed is noise in the log.
+    """
+
+    def __init__(self, port: int) -> None:
+        self.port = port
+        self.posts: list[bytes] = []
+        self._server: ThreadingHTTPServer | None = None
+
+    def start(self) -> None:
+        if self._server is not None:
+            return
+        posts = self.posts
+
+        class Handler(BaseHTTPRequestHandler):
+            def _answer(self) -> None:
+                self.send_response(200)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def do_POST(self) -> None:
+                body = self.rfile.read(int(self.headers.get("Content-Length", "0") or 0))
+                if body:
+                    posts.append(body)
+                self._answer()
+
+            # The store's probe before it posts is a HEAD of "/".
+            do_HEAD = _answer
+            do_GET = _answer
+
+            def log_message(self, format: str, *args: object) -> None:
+                pass
+
+        # Every address: the store is in a container, and reaches this machine from outside it.
+        self._server = ThreadingHTTPServer(("0.0.0.0", self.port), Handler)  # noqa: S104
+        self._server.daemon_threads = True
+        threading.Thread(target=self._server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+
+    def stop(self) -> None:
+        if self._server is not None:
+            self._server.shutdown()
+            self._server.server_close()
+            self._server = None
+
+
+RECEIVER = Receiver(EVENTS_PORT)
+atexit.register(RECEIVER.stop)
+
+
 class RealStore(unittest.IsolatedAsyncioTestCase):
     """A bucket of the test's own in the store, removed after, and the store's webhook listened to."""
 
@@ -50,10 +105,11 @@ class RealStore(unittest.IsolatedAsyncioTestCase):
         # A client with no login: what an artist's machine is to the store.
         self.plain = httpx.AsyncClient(timeout=30.0)
         self.bucket = f"usdcc-test-{secrets.token_hex(6)}"
-        self.posts: list[bytes] = []
-        self.receiver: asyncio.Server | None = None
+        self.events = EVENTS_ARN if self.has_events else ""
+        # Every post of the run; a test looks for its own bucket's.
+        self.posts = RECEIVER.posts
         await self.listen()
-        await self.store.make_library(self.bucket, events=EVENTS_ARN if self.has_events else "")
+        await self.store.make_library(self.bucket, events=self.events)
 
     async def asyncTearDown(self) -> None:
         # Every version and marker, then the bucket.
@@ -72,36 +128,22 @@ class RealStore(unittest.IsolatedAsyncioTestCase):
         await self.store.request("DELETE", f"/{self.bucket}")
         await self.plain.aclose()
         await self.store.close()
-        await self.stop_listening()
+        # A test that stopped listening leaves the next one a receiver.
+        await self.listen()
 
     async def listen(self) -> None:
-        if self.has_events and self.receiver is None:
-            # Every address: the store is in a container, and reaches this machine from outside it.
-            self.receiver = await asyncio.start_server(self._receive, "0.0.0.0", EVENTS_PORT)  # noqa: S104
+        if self.has_events:
+            RECEIVER.start()
 
     async def stop_listening(self) -> None:
-        if self.receiver is not None:
-            self.receiver.close()
-            await self.receiver.wait_closed()
-            self.receiver = None
+        # In a thread: it waits for the server's loop to end.
+        await asyncio.to_thread(RECEIVER.stop)
 
-    async def _receive(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        # The store's webhook: a request, its body kept, and "200" said. Its probe is a HEAD of "/".
-        try:
-            head = await reader.readuntil(b"\r\n\r\n")
-            length = 0
-            for line in head.split(b"\r\n")[1:]:
-                name, _, value = line.partition(b":")
-                if name.strip().lower() == b"content-length":
-                    length = int(value.strip())
-            if length:
-                self.posts.append(await reader.readexactly(length))
-            writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
-            await writer.drain()
-        except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, ConnectionError, ValueError):
-            pass
-        finally:
-            writer.close()
+    def own_events(self) -> list[StoreEvent]:
+        """What the store has posted of this test's bucket so far."""
+        return [
+            event for post in list(self.posts) for event in stores.parse_events(post) if event.bucket == self.bucket
+        ]
 
     async def pass_seconds(self, seconds: float) -> None:
         await asyncio.sleep(seconds)
@@ -112,16 +154,12 @@ class RealStore(unittest.IsolatedAsyncioTestCase):
         """This bucket's events that `wanted` takes, once there are `count`, in the store's order."""
         events: list[StoreEvent] = []
         for _ in range(int(seconds * 10)):
-            events = [
-                event
-                for post in self.posts
-                for event in stores.parse_events(post)
-                if event.bucket == self.bucket and wanted(event)
-            ]
+            events = [event for event in self.own_events() if wanted(event)]
             if len(events) >= count:
                 break
             await asyncio.sleep(0.1)
-        self.assertEqual(len(events), count, f"events within {seconds} seconds, of the posts {self.posts}")
+        posted = [post for post in list(self.posts) if self.bucket.encode() in post]
+        self.assertEqual(len(events), count, f"events within {seconds} seconds, of the posts {posted}")
         return sorted(events, key=lambda event: event.sequencer)
 
     async def events_of(self, key: str, count: int) -> list[StoreEvent]:

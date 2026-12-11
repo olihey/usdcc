@@ -30,7 +30,7 @@ class OnlyAStore(RealStore):
         names = [f"Away/{i}.usd" for i in range(4)]
         for name in names:
             await self.store.put_small(self.bucket, name, name.encode())
-        self.assertEqual(self.posts, [])
+        self.assertEqual(self.own_events(), [])
         await self.listen()
         # The store tries again by its own clock: the trial saw them within ten seconds.
         events = await self.events_where(lambda event: event.key.startswith("Away/"), 4, seconds=60)

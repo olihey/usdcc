@@ -200,6 +200,14 @@ class FakeS3:
             queues = [node.text or "" for node in root.iter() if node.tag.endswith("Queue")]
             bucket.events = queues[0] if queues else ""
             return httpx.Response(200)
+        if "notification" in params:
+            queue = ""
+            if bucket.events:
+                queue = (
+                    f"<QueueConfiguration><Id>Config</Id><Queue>{bucket.events}</Queue>"
+                    "<Event>s3:ObjectCreated:*</Event><Event>s3:ObjectRemoved:*</Event></QueueConfiguration>"
+                )
+            return _xml(f"<NotificationConfiguration {XMLNS}>{queue}</NotificationConfiguration>")
         if request.method == "GET" and "versions" in params:
             return self._list_versions(name, bucket, params)
         if request.method == "GET" and params.get("list-type") == "2":
