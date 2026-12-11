@@ -6,7 +6,9 @@ revisions, a feed of changes, tasks that run when something changes, and assets 
 request from other data. In a studio it's two programs on one machine, the store and the server.
 In a cloud it's the same server on the cloud's store.
 
-**Status:** planned 2026-12-06, rewritten around an S3 store on 2026-12-08. Nothing is built.
+**Status:** planned 2026-12-06, rewritten around an S3 store on 2026-12-08. Being built as
+[ASSET_SERVER_IMPLEMENTATION.md](ASSET_SERVER_IMPLEMENTATION.md) says: so far the package, its
+signing and its side of the store (2026-12-11). No server runs yet.
 "Checked" below means read in this repository; "checked online" means read on the live page on
 the day §18 gives; "tried" means run against RustFS on 2026-12-08 (§2.2); everything else is an
 assumption until it's tried. §16 lists what isn't decided; where the text describes one of those,
@@ -90,7 +92,8 @@ All checked.
   have; CPU renderers work anywhere.
 - **Lookups and transports written in Python** ([PYTHON_RESOLVER.md](PYTHON_RESOLVER.md)) are
   planned, not built. A transport there is `stat`, `fetch`, and optionally `list` and `put`.
-- **`usdcc://` is taken** by Peers' invite links ([PEERS.md](PEERS.md) §5.3).
+- **`usdcc://` is Peers' invite links** ([PEERS.md](PEERS.md) §5.3), and only as
+  `usdcc://join/…` and `usdcc://join?…`: every other name after `usdcc://` is free.
 
 ### 2.2 Tried on RustFS
 
@@ -483,7 +486,8 @@ class Products:
 - **It follows a redirect to another host,** which a protocol must ask for
   ([REMOTE_ASSETS.md](REMOTE_ASSETS.md) §8), and sends no login there.
 - **It hashes a file before it's saved:** one more read of it (§16 #9).
-- **Its scheme's name is open** (§16 #4): `usdcc://` is taken.
+- **Its scheme is `usdcc://`** (2026-12-11), shared with Peers' invite links: no library is
+  named `join` ([ASSET_SERVER_IMPLEMENTATION.md](ASSET_SERVER_IMPLEMENTATION.md) §3.1).
 - **More, as the phases come:**
   - **Revisions:** `@<n>` and `@<label>` kept in a path, which the server resolves (§6).
   - **The feed:** a listener per server; answers forgotten for what changed; the offer to reload.
@@ -581,8 +585,7 @@ src/usdcc_assetserver/
   container image.
 - **CI:** a job of its own that runs when this folder changes, against RustFS in a container; the
   client's protocol tests run against the real server and store.
-- **Few dependencies.** Which web framework, and an S3 library or the signing written here:
-  §16 #6.
+- **Few dependencies:** FastAPI for the API, and for S3 the signing written here (§16 #6).
 - **The worker** is in `src/cpp/node`; the protocol plugin in `src/plugins`.
 
 ## 15. Phases
@@ -611,13 +614,13 @@ Phases 1 and 2 are a library server already. Each later one adds to it without c
 3. **Logins for drives and S3 tools** (§11): accounts the administrator makes in the store, or
    short-lived ones the server hands out for a token of its own? The first needs nothing from
    us. The second is one login for everything; whether RustFS can do it isn't tried.
-4. **Names:** the package (`usdcc_assets` is the C++ library the protocols are built on;
-   `usdcc_assetserver` here) and the scheme of its paths.
+4. **Names.** Decided 2026-12-11: the package is `usdcc_assetserver` (`usdcc_assets` is the C++
+   library the protocols are built on), and the scheme of its paths is `usdcc://`.
 5. **Which stores are promised:** RustFS, tried. A cloud's S3, by its documentation, and tried in
    phase 8. Any other only once it passes the package's test of a store (§14).
-6. **The web framework and the S3 library:** the hub uses no framework; server-sent events are
-   more than it does. For S3, the AWS SDK for Python, or the signing and the few calls written
-   here. To be chosen in phase 1, for few dependencies.
+6. **The web framework and the S3 library.** Decided 2026-12-11: FastAPI, and no S3 library.
+   The signing and the dozen calls are written here, and give the same URLs as the AWS SDK for
+   Python does ([ASSET_SERVER_IMPLEMENTATION.md](ASSET_SERVER_IMPLEMENTATION.md) §3.3, §3.4).
 7. **One address or two** (§4): the store on a port of its own, or one proxy in front of both.
    And whether a studio wants the store reachable from outside at all.
 8. **How fast listings are** (§5.3): the store's, of 100,000 keys, and `/tree`'s. To be measured

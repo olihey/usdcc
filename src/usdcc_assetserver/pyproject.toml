@@ -1,0 +1,44 @@
+[build-system]
+# 77: the licence as an SPDX expression.
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "usdcc_assetserver"
+# usdcc_assetserver.__version__: a release's wheel has the release's.
+dynamic = ["version"]
+description = "The asset server of usdcc: libraries of assets in an S3 store, read and written through URLs the server signs"
+readme = "README.md"
+license = "BSD-3-Clause"
+requires-python = ">=3.13"
+dependencies = ["httpx>=0.28"]
+
+[project.optional-dependencies]
+# The AWS SDK, as a second opinion on the signing in the tests. Never installed with the server.
+test = ["boto3>=1.40"]
+
+[project.urls]
+Homepage = "https://github.com/olihey/usdcc"
+
+[project.scripts]
+usdcc-assetserver = "usdcc_assetserver.__main__:main"
+
+[tool.setuptools]
+packages = ["usdcc_assetserver"]
+
+[tool.setuptools.dynamic]
+version = {attr = "usdcc_assetserver.__version__"}
+
+# Checked and formatted by Ruff, at the release the Script Editor bundles
+# (cmake/modules/UsdccRuff.cmake): `ruff check` and `ruff format --check` in this folder.
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+# pycodestyle, Pyflakes, import order, bugbear, pyupgrade, simplify, async, Bandit's, Ruff's own.
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "ASYNC", "S", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# A test asserts, and names keys and tokens that open nothing.
+"tests/**" = ["S101", "S105", "S106"]
