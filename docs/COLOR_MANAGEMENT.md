@@ -189,7 +189,7 @@ on the GPU.
    `GpuFrame::saveTransform`, the panel's `imageTransform()`, which the engine hands to the
    clean frame; an 8-bit one is saved as it is. `.exr` writes the linear frame without the
    transform (§6); with RTX Tonemap on there is none, and the save fails saying so.
-7. **RTX Tonemap** (options menu, per panel, copied by Duplicate) renders `LdrColor` instead,
+7. **RTX Tonemap** (options menu > Render Settings, per panel, copied by Duplicate) renders `LdrColor` instead,
    for anyone matching Omniverse output.
 
 | Alternative | Why not |

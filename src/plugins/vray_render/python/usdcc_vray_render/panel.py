@@ -6,10 +6,9 @@ camera, the size and edits; this starts the helper and talks to it."""
 import logging
 
 import usdcc.ui
-from PySide6 import QtGui
 
 from . import client as clients
-from . import config, scene
+from . import config, scene, schema
 
 LOG = logging.getLogger("plugin.org.usdcc.vray-render")  # activate() replaces it with plugin.log
 
@@ -37,9 +36,21 @@ class VRayRenderPanel(usdcc.ui.RenderViewPanel):
         return clients.sdk_problem(config.get(config.SDK))
 
     def create_toolbar(self, layout):
-        # Nothing on the toolbar, which holds the app's icons: the engine is in the options menu.
-        self.engine = config.get(config.ENGINE)
+        # Nothing on the toolbar, which holds the app's icons: the engine and the rest are in the
+        # options menu's Render Settings (settings_schema()).
         self.set_edit_delay(config.get(config.EDIT_DELAY_MS))
+
+    def settings_schema(self):
+        return schema.interactive()
+
+    def settings_changed(self, values, changed):
+        """V-Ray takes them as it renders: no new export."""
+        if not self.ready:
+            return  # sent when the helper is ready
+        if schema.ENGINE in changed:
+            self.client.send("engine", engine=self.engine.lower())
+        if any(key != schema.ENGINE for key in changed):
+            self.client.send("settings", values=self._sampling())
 
     def start(self):
         if self.client is None:
@@ -78,18 +89,6 @@ class VRayRenderPanel(usdcc.ui.RenderViewPanel):
         if self.ready:
             self.client.send("size", width=width, height=height)
 
-    def populate_options_menu(self, menu):
-        """Engine: CPU, CUDA or RTX, after the app's Camera, Resolution and Update on Edits."""
-        engines = menu.addMenu("Engine")
-        group = QtGui.QActionGroup(engines)
-        for engine in config.ENGINES:
-            action = engines.addAction(engine)
-            action.setCheckable(True)
-            action.setChecked(engine == self.engine)
-            action.setToolTip("Render on the CPU, or on an NVIDIA GPU with CUDA or RTX")
-            group.addAction(action)
-            action.triggered.connect(lambda _=False, engine=engine: self._engine_changed(engine))
-
     def close(self):
         if self.client is not None:
             self.client.shutdown()
@@ -98,6 +97,16 @@ class VRayRenderPanel(usdcc.ui.RenderViewPanel):
         if self.files is not None:
             self.files.remove()
             self.files = None
+
+    @property
+    def engine(self):
+        """CPU, CUDA or RTX: the panel's Engine setting."""
+        engine = self.settings().get(schema.ENGINE)
+        return engine if engine in config.ENGINES else config.get(config.ENGINE)
+
+    def _sampling(self):
+        """The settings the helper's "settings" command takes: all but the engine."""
+        return {key: value for key, value in self.settings().items() if key != schema.ENGINE}
 
     # The helper.
 
@@ -120,6 +129,7 @@ class VRayRenderPanel(usdcc.ui.RenderViewPanel):
     def _helper_ready(self, fields):
         self.ready = True
         LOG.info("V-Ray %s is ready", fields.get("version", "?"))
+        self.client.send("settings", values=self._sampling())
         self.reload()
         if self.is_rendering():
             self.client.send("start")
@@ -133,12 +143,6 @@ class VRayRenderPanel(usdcc.ui.RenderViewPanel):
         if why:
             LOG.error("%s", why)
             self.report_error(why, fatal=True)
-
-    def _engine_changed(self, text):
-        self.engine = text
-        self.options_changed()
-        if self.ready:
-            self.client.send("engine", engine=text.lower())
 
     # What comes back.
 
