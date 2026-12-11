@@ -664,8 +664,8 @@ plugin's.
 
 **What ran, and what didn't.** The server's tests run in CI against RustFS 1.0.7. The protocol's
 tests run against a server made up in the test program, and one of them against the real server:
-that passes against the server on RustFS in the Linux build of CI. An https server whose store is plain http is
-refused, which no test asks. The app's own dialogs weren't tried by hand.
+that passes against the server on RustFS in the Linux build of CI. An https server whose store
+is plain http is refused, which no test asks. The app's own dialogs weren't tried by hand.
 
 ## 16. Open questions
 
