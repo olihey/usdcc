@@ -1,0 +1,144 @@
+// Commands on an asset path in a menu (docs/ASSET_PATH_ACTIONS.md §5.4): added after the
+// menu's own entries, in submenus, greyed with a reason; a command that rewrites the path is one
+// undo step on the layer the path is written in, a weaker sublayer here; one that fails leaves
+// the menu working. Runs in usdcc_ui_tests (offscreen).
+#include "test_harness.h"
+
+#include "usdcc/usd/asset_path_menu.h"
+#include "usdcc/usd/stage_manager.h"
+#include "usdcc/usd/undo_manager.h"
+
+#include <pxr/usd/sdf/assetPath.h>
+#include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/usd/attribute.h>
+#include <pxr/usd/usd/stage.h>
+
+#include <QAction>
+#include <QApplication>
+#include <QFile>
+#include <QMenu>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QUndoStack>
+
+#include <memory>
+#include <stdexcept>
+#include <string>
+
+using namespace usdcc::usd;
+PXR_NAMESPACE_USING_DIRECTIVE
+
+namespace {
+
+QAction* named(QMenu* menu, const char* id) {
+    for (QAction* action : menu->findChildren<QAction*>()) {
+        if (action->objectName() == QLatin1String(id)) return action;
+    }
+    return nullptr;
+}
+
+struct Fixture {
+    QTemporaryDir dir;
+    StageManager stages;
+    std::shared_ptr<UndoManager> undo = std::make_shared<UndoManager>();
+    StageRefPtr stage;
+    std::vector<AssetPathAction> before = AssetPathActions::instance().actions();
+
+    Fixture() {
+        QStandardPaths::setTestModeEnabled(true);
+        QFile weak(dir.filePath(QStringLiteral("weak.usda"))), root(dir.filePath(QStringLiteral("root.usda")));
+        if (!weak.open(QIODevice::WriteOnly) || !root.open(QIODevice::WriteOnly)) return;
+        weak.write("#usda 1.0\ndef Xform \"T\" {\n    asset tex = @./a.usda@\n}\n");
+        weak.close();
+        root.write("#usda 1.0\n(\n    subLayers = [@./weak.usda@]\n)\n");
+        root.close();
+        stage = stages.openStage(root.fileName().toStdString());
+    }
+    ~Fixture() {
+        if (stage) stages.closeStage(stage);
+        AssetPathActions::instance().clear();
+        for (AssetPathAction& a : before) AssetPathActions::instance().add(std::move(a));
+    }
+    UsdAttribute tex() const { return stage->usdStage()->GetPrimAtPath(SdfPath("/T")).GetAttribute(TfToken("tex")); }
+    std::string value() const {
+        SdfAssetPath path;
+        tex().Get(&path);
+        return path.GetAssetPath();
+    }
+};
+
+AssetPathAction action(const char* id, const char* label, std::function<void(const AssetPathContext&)> run) {
+    AssetPathAction made;
+    made.id = id;
+    made.label = label;
+    made.run = std::move(run);
+    return made;
+}
+
+}  // namespace
+
+USDCC_TEST(asset_path_menu_entries_and_undo) {
+    Fixture f;
+    CHECK(f.stage, "the stage opened");
+    if (!f.stage) return;
+    AssetPathActions& actions = AssetPathActions::instance();
+    actions.clear();
+    actions.add(action("test.pin", "Pin to Revision 12",
+                       [](const AssetPathContext& c) { c.replacePath("Pin to Revision 12", "./a@12.usda"); }));
+    actions.add(action("test.request", "Review/Request...", [](const AssetPathContext&) {}));
+    AssetPathAction greyed = action("test.approve", "Approve", [](const AssetPathContext&) {});
+    greyed.disabled = [](const AssetPathContext&) { return std::optional<std::string>("You may not move labels."); };
+    actions.add(greyed);
+    actions.add(action("test.fails", "Fails", [](const AssetPathContext&) { throw std::runtime_error("no server"); }));
+    actions.add(action("test.other", "Elsewhere only", [](const AssetPathContext&) {}));
+    actions.add([] {
+        AssetPathAction other = action("test.server", "Server only", [](const AssetPathContext&) {});
+        other.schemes = {"lib"};
+        return other;
+    }());
+
+    AssetPathContext context = attributePathContext(f.tex());
+    bindAssetPathUndo(context, *f.undo, f.stage);
+
+    QMenu menu;
+    menu.addAction(QStringLiteral("Copy Path"));
+    const int added = addAssetPathActions(&menu, context);
+    CHECK(added == 5, "every command for a local file, the server's left out: %d", added);
+    CHECK(menu.actions().size() >= 2 && menu.actions()[1]->isSeparator(), "after a separator");
+    CHECK(!named(&menu, "test.server"), "a command for another scheme isn't there");
+    QAction* request = named(&menu, "test.request");
+    CHECK(request && request->text() == QStringLiteral("Request...") && request->parent() != &menu,
+          "a submenu for \"Review/\"");
+    QAction* approve = named(&menu, "test.approve");
+    CHECK(approve && !approve->isEnabled() && approve->toolTip() == QStringLiteral("You may not move labels."),
+          "greyed, its reason as its tooltip");
+
+    QUndoStack* history = f.undo->stack(f.stage);
+    const int steps = history->count();
+    named(&menu, "test.pin")->trigger();
+    CHECK(f.value() == "./a@12.usda", "pinned: %s", f.value().c_str());
+    CHECK(history->count() == steps + 1 && history->undoText() == QStringLiteral("Pin to Revision 12"), "one undo step");
+    const SdfLayerHandle root = f.stage->usdStage()->GetRootLayer();
+    CHECK(!root->GetPrimAtPath(SdfPath("/T")), "nothing written in the edit target");
+    history->undo();
+    CHECK(f.value() == "./a.usda", "undone, in the weaker layer");
+    history->redo();
+    CHECK(f.value() == "./a@12.usda", "redone");
+
+    named(&menu, "test.fails")->trigger();  // a toast, nothing else
+    CHECK(history->count() == steps + 1, "a failed command adds no step");
+
+    actions.remove("test.pin");
+    history->undo();
+    named(&menu, "test.pin")->trigger();
+    CHECK(f.value() == "./a.usda", "a command removed since the menu was built doesn't run");
+}
+
+USDCC_TEST(asset_path_menu_nothing_applies) {
+    Fixture f;
+    AssetPathActions::instance().clear();
+    QMenu menu;
+    menu.addAction(QStringLiteral("Copy Path"));
+    CHECK(addAssetPathActions(&menu, pickedPathContext("./a.usda")) == 0 && menu.actions().size() == 1,
+          "no command: no separator either");
+}

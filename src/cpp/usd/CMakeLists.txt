@@ -21,6 +21,7 @@ add_library(usdcc_usd SHARED
     include/usdcc/usd/composition_arcs.h
     include/usdcc/usd/dependencies.h
     include/usdcc/usd/asset_path_sites.h
+    include/usdcc/usd/asset_path_actions.h
     include/usdcc/usd/layer_stack.h
     include/usdcc/usd/stage.h
     include/usdcc/usd/prim_creation_catalog.h
@@ -97,6 +98,7 @@ add_library(usdcc_usd SHARED
     src/composition_arcs.cpp
     src/dependencies.cpp
     src/asset_path_sites.cpp
+    src/asset_path_actions.cpp
     src/layer_stack.cpp
     src/prim_creation_catalog.cpp
     src/prim_selection.cpp
@@ -249,6 +251,7 @@ add_library(usdcc_usd_ui SHARED
     src/hvt_resources.cpp
     include/usdcc/usd/primvar_values_view.h
     include/usdcc/usd/primvar_commands.h
+    include/usdcc/usd/asset_path_menu.h
     include/usdcc/usd/primvar_views.h
     include/usdcc/usd/viewport_overlays.h
     include/usdcc/usd/primvars_view_panel.h
@@ -355,6 +358,7 @@ add_library(usdcc_usd_ui SHARED
     src/hydra_viewport_window.cpp
     src/primvar_values_view.cpp
     src/primvar_commands.cpp
+    src/asset_path_menu.cpp
     src/primvar_views.cpp
     src/viewport_overlays.cpp
     src/primvars_view_panel.cpp

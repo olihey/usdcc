@@ -1,0 +1,139 @@
+#pragma once
+
+// Commands on an asset path (docs/ASSET_PATH_ACTIONS.md §5): what a resolver's plugin adds to
+// the menus of the places usdcc shows a path, such as "Approve This Revision". A registry of
+// commands, the context one runs with, and the contexts of those places. No Qt: the menus are
+// asset_path_menu.h's, and Python can use the same commands in a plain interpreter.
+// Main thread only, as menus are.
+
+#include "usdcc/usd/asset_path_sites.h"
+#include "usdcc/usd/composition_arcs.h"
+
+#include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/usd/attribute.h>
+#include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usd/timeCode.h>
+
+#include <functional>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace usdcc::usd {
+
+// What a command runs with: one path, where it's shown, and where it's written.
+struct AssetPathContext {
+    // Where the path is shown (§5.4).
+    enum class Place {
+        AssetField,  // an asset attribute or input, in the Attribute or Material Editor
+        Layer,       // a layer of the Layer Editor
+        Dependency,  // a file of the Dependencies panel
+        Arc,         // a reference or payload of the composition arcs
+        Picker       // an item of the Open dialog: no stage, nothing written
+    };
+    Place place = Place::Picker;
+
+    std::string assetPath;     // as written: "../Crate@approved/Crate.usd"
+    std::string resolvedPath;  // what it resolves to, as shown (logical, without a stack id); empty if unknown
+    std::string scheme;        // "webdav", "lib"; empty for a local file (assetPathScheme())
+    std::string origin;        // the endpoint that answered; empty for a local file
+    std::string environment;   // the stage's asset environment; empty for none
+    PXR_NS::UsdStageRefPtr stage;      // none in the Open dialog
+    std::vector<AssetPathSite> sites;  // where it's written; several for a Dependencies row
+
+    // Rewrites `sites`, each with what `rewrite` makes of its path, as one step named `what`.
+    // Set by the panel so that it's an undo step (asset_path_menu.h); unset, the sites are
+    // written directly, as in tests and a plain Python.
+    using Rewriter = std::function<AssetPathRewrite(const std::string& what,
+                                                    const std::function<std::string(const std::string&)>& rewrite)>;
+    Rewriter rewriter;
+
+    // The file's name, for labels and questions: "Crate.usd".
+    std::string name() const;
+    // Every site rewritten with `rewrite`, keeping each one's own spelling (§5.6).
+    AssetPathRewrite rewrite(const std::string& what, const std::function<std::string(const std::string&)>& rewrite) const;
+    // Every site's path replaced by `newPath`.
+    AssetPathRewrite replacePath(const std::string& what, const std::string& newPath) const;
+    // Why nothing here can be rewritten, or nothing when a site can: "Not written in this
+    // stage." in the Open dialog, else the first site's reason.
+    std::optional<std::string> whyNotRewritable() const;
+};
+
+struct AssetPathAction {
+    std::string id;     // adding one again replaces it: "com.studio.assets.approve"
+    std::string label;  // "Review/Request..." makes a submenu; "..." where it asks something
+    // The schemes it's for: "webdav", "lib"; "" stands for local files. Empty: every path.
+    std::vector<std::string> schemes;
+    std::function<void(const AssetPathContext&)> run;
+    // Whether it's in the menu, once a scheme matches; none: always.
+    std::function<bool(const AssetPathContext&)> applies;
+    // Shown but greyed out, with this as its tooltip, when it returns a reason.
+    std::function<std::optional<std::string>(const AssetPathContext&)> disabled;
+    // Asked before it runs, when set: a change on a server can't be undone (§5.3). "{name}"
+    // and "{path}" stand for the file's name and the path as written.
+    std::string confirm;
+};
+
+// A command for a menu, and why it's greyed out, if it is.
+struct ApplicableAssetPathAction {
+    std::string id;
+    std::string label;
+    std::optional<std::string> disabled;
+};
+
+// The commands, built-in ones first, in the order added.
+class AssetPathActions {
+public:
+    static AssetPathActions& instance();
+    // False for one without an id, a label or `run`.
+    bool add(AssetPathAction action);
+    bool remove(const std::string& id);
+    const std::vector<AssetPathAction>& actions() const { return m_actions; }
+    const AssetPathAction* find(const std::string& id) const;
+    // Those that apply to `context`, in menu order. A command whose applies or disabled throws
+    // is left out, as one that doesn't apply.
+    std::vector<ApplicableAssetPathAction> applicable(const AssetPathContext& context) const;
+    // Every command gone (tests).
+    void clear() { m_actions.clear(); }
+
+private:
+    std::vector<AssetPathAction> m_actions;
+};
+
+// The question `confirm` asks for `context`, its placeholders filled in; empty when it has none.
+std::string confirmationText(const AssetPathAction& action, const AssetPathContext& context);
+
+// Runs the command `id` (found again: a plugin may have removed it since its menu was built).
+// The error it threw, or why it couldn't run; nothing when it ran.
+std::optional<std::string> runAssetPathAction(const std::string& id, const AssetPathContext& context);
+
+// The scheme of a URI ("webdav://studio/a.usd" gives "webdav"), lowercased; empty for a plain
+// path, a Windows drive ("C:/a.usd") or a file:// URI.
+std::string assetPathScheme(const std::string& path);
+
+// The contexts of the places usdcc shows a path, from what that place already has. Each fills
+// the sites and the scheme; the resolved path and origin from what's given; the environment is
+// the caller's (stageAssetEnvironment()).
+
+// A reference or payload of the composition arcs. An internal arc, or another kind, has no site.
+AssetPathContext arcPathContext(const PXR_NS::UsdStageRefPtr& stage, const ArcInfo& arc);
+
+// The asset attribute's value at `time`, written at the strongest spec that has it.
+AssetPathContext attributePathContext(const PXR_NS::UsdAttribute& attribute,
+                                      PXR_NS::UsdTimeCode time = PXR_NS::UsdTimeCode::Default());
+
+// A layer of the Layer Editor, written as a sublayer of `parent`: the entries of `parent` that
+// name it. The root layer and the session layer have no parent, and so no site.
+AssetPathContext layerPathContext(const PXR_NS::UsdStageRefPtr& stage, const PXR_NS::SdfLayerHandle& layer,
+                                  const PXR_NS::SdfLayerHandle& parent);
+
+// One file named in several places (a Dependencies row): the sites in `layers` (identifiers)
+// whose path `names` says is that file. The panel knows how it told the file's spellings apart.
+AssetPathContext filePathContext(const PXR_NS::UsdStageRefPtr& stage, const std::string& assetPath,
+                                 const std::string& resolvedPath, const std::vector<std::string>& layers,
+                                 const std::function<bool(const PXR_NS::SdfLayerHandle& layer, const std::string& assetPath)>& names);
+
+// An item of the Open dialog: a path and nothing written.
+AssetPathContext pickedPathContext(const std::string& path);
+
+}  // namespace usdcc::usd

@@ -1,0 +1,254 @@
+// Commands on an asset path (docs/ASSET_PATH_ACTIONS.md §5): the registry (replacing in place,
+// schemes, applies, disabled, a plugin's mistake), running one, and the contexts of the places
+// that show a path, with their sites.
+#include "test_harness.h"
+
+#include "usdcc/usd/asset_path_actions.h"
+
+#include <pxr/usd/sdf/assetPath.h>
+#include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/primSpec.h>
+#include <pxr/usd/sdf/reference.h>
+#include <pxr/usd/sdf/schema.h>
+#include <pxr/usd/usd/attribute.h>
+#include <pxr/usd/usd/stage.h>
+
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+PXR_NAMESPACE_USING_DIRECTIVE
+using usdcc::usd::AssetPathAction;
+using usdcc::usd::AssetPathActions;
+using usdcc::usd::AssetPathContext;
+using usdcc::usd::AssetPathSite;
+
+namespace {
+
+SdfLayerRefPtr layerFrom(const std::string& text) {
+    SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
+    layer->ImportFromString("#usda 1.0\n" + text);
+    return layer;
+}
+
+AssetPathAction action(const std::string& id, const std::string& label, std::vector<std::string> schemes = {}) {
+    AssetPathAction made;
+    made.id = id;
+    made.label = label;
+    made.schemes = std::move(schemes);
+    made.run = [](const AssetPathContext&) {};
+    return made;
+}
+
+std::vector<std::string> ids(const AssetPathContext& context) {
+    std::vector<std::string> out;
+    for (const auto& found : AssetPathActions::instance().applicable(context)) out.push_back(found.id);
+    return out;
+}
+
+std::string valueOf(const UsdAttribute& attribute) {
+    SdfAssetPath value;
+    attribute.Get(&value);
+    return value.GetAssetPath();
+}
+
+// Leaves the registry as it found it, whatever a test added.
+struct Clean {
+    std::vector<AssetPathAction> before = AssetPathActions::instance().actions();
+    ~Clean() {
+        AssetPathActions::instance().clear();
+        for (AssetPathAction& a : before) AssetPathActions::instance().add(std::move(a));
+    }
+};
+
+}  // namespace
+
+USDCC_TEST(asset_path_actions_scheme) {
+    using usdcc::usd::assetPathScheme;
+    CHECK(assetPathScheme("webdav://studio/a.usd") == "webdav", "a URI");
+    CHECK(assetPathScheme("WebDAVs://studio/a.usd") == "webdavs", "lowercased");
+    CHECK(assetPathScheme("my-lib+x.v2://a") == "my-lib+x.v2", "the characters a scheme may have");
+    CHECK(assetPathScheme("./props/a.usd").empty() && assetPathScheme("/abs/a.usd").empty(), "plain paths");
+    CHECK(assetPathScheme("C://a.usd").empty() && assetPathScheme("C:/a.usd").empty(), "a Windows drive");
+    CHECK(assetPathScheme("file:///C:/a.usd").empty(), "file:// is a local file");
+    CHECK(assetPathScheme("../Crate@12/x://y").empty(), "\"://\" later in a path isn't a scheme");
+}
+
+USDCC_TEST(asset_path_actions_registry) {
+    const Clean clean;
+    AssetPathActions& actions = AssetPathActions::instance();
+    actions.clear();
+    CHECK(actions.add(action("a", "First")) && actions.add(action("b", "Second")), "added");
+    CHECK(!actions.add(action("", "No id")) && !actions.add(action("c", "")), "an id and a label are needed");
+    AssetPathAction noRun = action("d", "No run");
+    noRun.run = nullptr;
+    CHECK(!actions.add(noRun), "and run");
+
+    CHECK(actions.add(action("a", "First again")), "the same id again");
+    CHECK(actions.actions().size() == 2 && actions.actions()[0].label == "First again", "replaced, in its place");
+    CHECK(actions.remove("a") && !actions.remove("a") && actions.actions().size() == 1, "removed once");
+    CHECK(actions.find("b") && !actions.find("a"), "found by id");
+}
+
+USDCC_TEST(asset_path_actions_applicable) {
+    const Clean clean;
+    AssetPathActions& actions = AssetPathActions::instance();
+    actions.clear();
+    actions.add(action("any", "Any"));
+    actions.add(action("lib", "Server", {"LIB"}));
+    actions.add(action("local", "Local", {""}));
+    AssetPathAction pinned = action("pinned", "Only pinned", {"lib"});
+    pinned.applies = [](const AssetPathContext& c) { return c.assetPath.find('@') != std::string::npos; };
+    actions.add(pinned);
+    AssetPathAction greyed = action("greyed", "Greyed");
+    greyed.disabled = [](const AssetPathContext&) { return std::optional<std::string>("You may not."); };
+    actions.add(greyed);
+    AssetPathAction broken = action("broken", "Broken");
+    broken.applies = [](const AssetPathContext&) -> bool { throw std::runtime_error("oops"); };
+    actions.add(broken);
+
+    const AssetPathContext server = usdcc::usd::pickedPathContext("lib://show/Props/Crate@12/Crate.usd");
+    CHECK(server.scheme == "lib", "the context's scheme");
+    CHECK((ids(server) == std::vector<std::string>{"any", "lib", "pinned", "greyed"}),
+          "a server path: every path's, the scheme's (given in capitals), applies; the broken one left out");
+    const AssetPathContext local = usdcc::usd::pickedPathContext("./props/crate.usd");
+    CHECK((ids(local) == std::vector<std::string>{"any", "local", "greyed"}), "a local file");
+
+    const auto found = actions.applicable(local);
+    CHECK(found.back().disabled && *found.back().disabled == "You may not.", "greyed, with its reason");
+    CHECK(!found.front().disabled, "the others aren't");
+}
+
+USDCC_TEST(asset_path_actions_run) {
+    const Clean clean;
+    AssetPathActions& actions = AssetPathActions::instance();
+    actions.clear();
+    std::string seen;
+    AssetPathAction ok = action("ok", "OK");
+    ok.run = [&seen](const AssetPathContext& c) { seen = c.name(); };
+    ok.confirm = "Approve {name} ({path})?";
+    actions.add(ok);
+    AssetPathAction fails = action("fails", "Fails");
+    fails.run = [](const AssetPathContext&) { throw std::runtime_error("The server said no."); };
+    actions.add(fails);
+    // Removes itself while it runs, as a plugin reloading would.
+    AssetPathAction leaves = action("leaves", "Leaves");
+    leaves.run = [](const AssetPathContext&) { AssetPathActions::instance().remove("leaves"); };
+    actions.add(leaves);
+
+    const AssetPathContext context = usdcc::usd::pickedPathContext("lib://show/Props/Crate@12/Crate.usd");
+    CHECK(!usdcc::usd::runAssetPathAction("ok", context) && seen == "Crate.usd", "ran, with the file's name");
+    CHECK(usdcc::usd::confirmationText(*actions.find("ok"), context) ==
+              "Approve Crate.usd (lib://show/Props/Crate@12/Crate.usd)?",
+          "the question, filled in");
+    const std::optional<std::string> error = usdcc::usd::runAssetPathAction("fails", context);
+    CHECK(error && *error == "The server said no.", "its error comes back");
+    CHECK(usdcc::usd::runAssetPathAction("gone", context), "a command that's gone says so");
+    CHECK(!usdcc::usd::runAssetPathAction("leaves", context) && !actions.find("leaves"), "one that removes itself");
+}
+
+USDCC_TEST(asset_path_actions_attribute_context) {
+    // The value written in a weaker sublayer, and the field showing it.
+    const SdfLayerRefPtr weak = layerFrom("def Xform \"T\" {\n    asset tex = @./a.usda@\n}\n");
+    const SdfLayerRefPtr root = SdfLayer::CreateAnonymous(".usda");
+    root->SetSubLayerPaths({weak->GetIdentifier()});
+    const UsdStageRefPtr stage = UsdStage::Open(root);
+    const UsdAttribute attribute = stage->GetPrimAtPath(SdfPath("/T")).GetAttribute(TfToken("tex"));
+
+    const AssetPathContext context = usdcc::usd::attributePathContext(attribute);
+    CHECK(context.place == AssetPathContext::Place::AssetField && context.assetPath == "./a.usda", "the field's path");
+    CHECK(context.sites.size() == 1 && context.sites[0].layer == weak->GetIdentifier() &&
+              context.sites[0].path == SdfPath("/T.tex"),
+          "written where the value is: the weaker layer");
+    CHECK(context.scheme.empty() && !context.whyNotRewritable(), "a local file, rewritable");
+
+    // No rewriter set: written directly.
+    const usdcc::usd::AssetPathRewrite done = context.replacePath("Pin", "./a@12.usda");
+    CHECK(done.changed == 1 && valueOf(attribute) == "./a@12.usda", "rewritten");
+
+    // A rewriter set (the panel's undo step) is what's used.
+    AssetPathContext again = usdcc::usd::attributePathContext(attribute);
+    std::string step;
+    again.rewriter = [&step](const std::string& what, const std::function<std::string(const std::string&)>&) {
+        step = what;
+        return usdcc::usd::AssetPathRewrite{};
+    };
+    again.replacePath("Use Newest", "./a.usda");
+    CHECK(step == "Use Newest" && valueOf(attribute) == "./a@12.usda", "through the rewriter");
+
+    // Written inside a referenced file: a site, refused with that reason.
+    const SdfLayerRefPtr asset = layerFrom("def Xform \"R\" {\n    asset tex = @./b.usda@\n}\n");
+    SdfPrimSpecHandle q = SdfCreatePrimInLayer(root, SdfPath("/Q"));
+    q->GetReferenceList().Prepend(SdfReference(asset->GetIdentifier(), SdfPath("/R")));
+    const AssetPathContext nested =
+        usdcc::usd::attributePathContext(stage->GetPrimAtPath(SdfPath("/Q")).GetAttribute(TfToken("tex")));
+    CHECK(nested.sites.size() == 1 && nested.sites[0].layer == asset->GetIdentifier(), "the referenced file's spec");
+    CHECK(nested.whyNotRewritable() && nested.whyNotRewritable()->find("references or loads") != std::string::npos,
+          "refused: %s", nested.whyNotRewritable().value_or("(allowed)").c_str());
+}
+
+USDCC_TEST(asset_path_actions_layer_context) {
+    const SdfLayerRefPtr weak = SdfLayer::CreateAnonymous(".usda");
+    const SdfLayerRefPtr root = SdfLayer::CreateAnonymous(".usda");
+    root->SetSubLayerPaths({weak->GetIdentifier()});
+    root->SetSubLayerOffset(SdfLayerOffset(7), 0);
+    const UsdStageRefPtr stage = UsdStage::Open(root);
+
+    const AssetPathContext rootRow = usdcc::usd::layerPathContext(stage, root, SdfLayerHandle());
+    CHECK(rootRow.sites.empty() && rootRow.whyNotRewritable(), "the root layer is written nowhere");
+
+    const AssetPathContext row = usdcc::usd::layerPathContext(stage, weak, root);
+    CHECK(row.place == AssetPathContext::Place::Layer && row.assetPath == weak->GetIdentifier(), "as written in its parent");
+    CHECK(row.sites.size() == 1 && row.sites[0].kind == AssetPathSite::Kind::Sublayer && row.sites[0].layer == root->GetIdentifier(),
+          "the parent's entry");
+    const SdfLayerRefPtr other = SdfLayer::CreateAnonymous(".usda");
+    CHECK(row.replacePath("Replace", other->GetIdentifier()).changed == 1, "rewritten");
+    CHECK(root->GetSubLayerPaths()[0] == other->GetIdentifier() && root->GetSubLayerOffset(0) == SdfLayerOffset(7),
+          "the entry replaced, its offset kept");
+}
+
+USDCC_TEST(asset_path_actions_arc_and_file_context) {
+    const SdfLayerRefPtr weak = layerFrom("def Xform \"P\" ( prepend references = [@./a.usda@, @../x/a.usda@, @./b.usda@] ) {}\n"
+                                          "def Xform \"T\" {\n    asset tex = @./a.usda@\n}\n");
+    const SdfLayerRefPtr root = SdfLayer::CreateAnonymous(".usda");
+    root->SetSubLayerPaths({weak->GetIdentifier()});
+    const UsdStageRefPtr stage = UsdStage::Open(root);
+
+    usdcc::usd::ArcInfo arc;
+    arc.type = usdcc::usd::ArcInfo::Type::Reference;
+    arc.assetPath = "./b.usda";
+    arc.resolvedPath = "webdav://studio/props/b.usda";
+    arc.origin = "test";
+    arc.layerIdentifier = weak->GetIdentifier();
+    arc.specPath = SdfPath("/P");
+    const AssetPathContext arcContext = usdcc::usd::arcPathContext(stage, arc);
+    CHECK(arcContext.place == AssetPathContext::Place::Arc && arcContext.scheme == "webdav" && arcContext.origin == "test",
+          "a relative path on a server has the server's scheme");
+    CHECK(arcContext.sites.size() == 1 && arcContext.sites[0].kind == AssetPathSite::Kind::Reference &&
+              !arcContext.whyNotRewritable(),
+          "its entry, rewritable");
+    usdcc::usd::ArcInfo internal = arc;
+    internal.assetPath.clear();
+    CHECK(usdcc::usd::arcPathContext(stage, internal).sites.empty(), "an internal reference has no site");
+
+    // A Dependencies row: one file, two spellings of it, in a reference list and a value.
+    const auto names = [](const SdfLayerHandle&, const std::string& path) {
+        return path == "./a.usda" || path == "../x/a.usda";
+    };
+    const AssetPathContext file =
+        usdcc::usd::filePathContext(stage, "./a.usda", "/show/a.usda", {weak->GetIdentifier()}, names);
+    CHECK(file.place == AssetPathContext::Place::Dependency && file.sites.size() == 3,
+          "both spellings in /P, and /T.tex: %zu sites", file.sites.size());
+    const usdcc::usd::AssetPathRewrite pinned =
+        file.rewrite("Pin", [](const std::string& path) { return path.substr(0, path.size() - 5) + "@12.usda"; });
+    CHECK(pinned.changed == 3, "each in its own spelling: %d", pinned.changed);
+    const SdfReferenceListOp op = weak->GetFieldAs<SdfReferenceListOp>(SdfPath("/P"), SdfFieldKeys->References);
+    CHECK(op.GetPrependedItems().size() == 3 && op.GetPrependedItems()[0].GetAssetPath() == "./a@12.usda" &&
+              op.GetPrependedItems()[1].GetAssetPath() == "../x/a@12.usda" &&
+              op.GetPrependedItems()[2].GetAssetPath() == "./b.usda",
+          "the other file untouched");
+
+    const AssetPathContext picked = usdcc::usd::pickedPathContext("webdav://studio/a.usd");
+    CHECK(picked.whyNotRewritable() && *picked.whyNotRewritable() == "Not written in this stage.", "the Open dialog's");
+    CHECK(picked.replacePath("Pin", "x").changed == 0, "and nothing to write");
+}

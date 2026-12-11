@@ -43,6 +43,9 @@ std::vector<AssetPathSite> assetPathSites(const PXR_NS::SdfLayerHandle& layer);
 // and isn't one of them (whyNotRewritable()).
 std::vector<AssetPathSite> stageAssetPathSites(const PXR_NS::UsdStageRefPtr& stage);
 
+// Whether `site`'s layer still writes its path there, whichever layer stack it's in.
+bool siteWritesPath(const AssetPathSite& site);
+
 // Why `site` can't be rewritten from `stage`, for a greyed-out command's tooltip, or nothing:
 // its layer isn't one of the stage's own (written inside a referenced file); can't be edited;
 // or no longer writes that path there.

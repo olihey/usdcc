@@ -199,6 +199,13 @@ std::vector<AssetPathSite> stageAssetPathSites(const PXR_NS::UsdStageRefPtr& sta
     return sites;
 }
 
+bool siteWritesPath(const AssetPathSite& site) {
+    const PXR_NS::SdfLayerHandle layer = PXR_NS::SdfLayer::Find(site.layer);
+    if (!layer) return false;
+    const std::vector<std::string> paths = pathsAt(layer, site.kind, site.path);
+    return std::find(paths.begin(), paths.end(), site.assetPath) != paths.end();
+}
+
 std::optional<std::string> whyNotRewritable(const PXR_NS::UsdStageRefPtr& stage, const AssetPathSite& site) {
     if (!stage) return std::string("No stage.");
     const PXR_NS::SdfLayerHandle layer = PXR_NS::SdfLayer::Find(site.layer);
@@ -215,10 +222,7 @@ std::optional<std::string> whyNotRewritable(const PXR_NS::UsdStageRefPtr& stage,
                name + " as a stage to change it.";
     }
     if (!layer->PermissionToEdit()) return name + " can't be edited.";
-    const std::vector<std::string> paths = pathsAt(layer, site.kind, site.path);
-    if (std::find(paths.begin(), paths.end(), site.assetPath) == paths.end()) {
-        return name + " no longer has " + site.assetPath + " there.";
-    }
+    if (!siteWritesPath(site)) return name + " no longer has " + site.assetPath + " there.";
     return std::nullopt;
 }
 

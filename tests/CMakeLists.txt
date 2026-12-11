@@ -23,6 +23,7 @@ add_executable(usdcc_tests
     damaged_files_test.cpp
     dependencies_test.cpp
     asset_path_sites_test.cpp
+    asset_path_actions_test.cpp
     dependency_files.h
     final_render_test.cpp
     render_network_test.cpp
@@ -133,6 +134,7 @@ add_executable(usdcc_ui_tests
     usd_runtime_dialog_test.cpp
     attributes_primvar_groups_test.cpp
     primvar_commands_test.cpp
+    asset_path_menu_test.cpp
     primvars_panel_test.cpp
     attributes_prim_path_test.cpp
     attributes_rename_test.cpp

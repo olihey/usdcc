@@ -275,6 +275,41 @@ its elements together.
   (`assetInfo`, custom data). `UsdUtilsModifyAssetPaths` reaches those, but it rewrites a whole
   layer, not one site.
 
+### 5.7 The registry as built
+
+*Built 2026-12-11, phase 1's registry and context; no panel uses it yet.*
+
+- **[asset_path_actions.h](../src/cpp/usd/include/usdcc/usd/asset_path_actions.h), in
+  `usdcc_usd`, without Qt:** `AssetPathActions` (add, replace in place, remove, find,
+  `applicable()`), `AssetPathAction`, `AssetPathContext`, `runAssetPathAction()`,
+  `confirmationText()` and `assetPathScheme()`.
+  - **Why not Qt, as the Primvars panel's commands are:** Python's `usdcc.assets` works in a
+    plain interpreter too ([REMOTE_ASSETS.md](REMOTE_ASSETS.md) §10), and a script should see
+    the same commands; labels and reasons are UTF-8 strings.
+  - **Schemes** are compared lowercased; `""` stands for a local file, and a relative path takes
+    the scheme of what it resolves to (`tex/a.png` in a WebDAV layer is `webdav`).
+  - **A command whose `applies` or `disabled` throws** is left out of the menu rather than
+    breaking it. One that throws when it runs comes back as an error, which the menu shows in a
+    toast.
+- **The contexts of the places:** `arcPathContext()`, `attributePathContext()` (the strongest
+  spec that writes the value), `layerPathContext()` (the parent's sublayer entries that name the
+  layer), `filePathContext()` (a Dependencies row: the sites in its layers that the panel's own
+  test says name the file) and `pickedPathContext()`. The environment is the caller's
+  (`stageAssetEnvironment()`), so the registry needs nothing of `usdcc_assets`.
+- **`replacePath()` and `rewrite()`** go through the context's `rewriter`;
+  [asset_path_menu.h](../src/cpp/usd/include/usdcc/usd/asset_path_menu.h)'s
+  `bindAssetPathUndo()` makes it one step of `UndoManager::applyAcrossLayers` over the sites'
+  layers. Without one (a test, a plain Python) the sites are written directly.
+- **`addAssetPathActions(menu, context)`** in `usdcc_usd_ui`: after a separator, submenus for
+  `/`, greyed with the reason as the tooltip, the command found again when it's triggered (a
+  plugin may have gone), the question asked first.
+- **Tests:** `asset_path_actions_*` in `usdcc_tests` pass on Linux against OpenUSD's core, also
+  under the sanitizers. `asset_path_menu_*` in `usdcc_ui_tests` (the menu, and a pin undone and
+  redone in a weaker sublayer) are only compiled for syntax here, against Qt 6.4: not run.
+- **Not yet:** the panels' menus (phase 1's next step), the built-in commands moved onto it,
+  `Host` and Python, `run_many`, and the context's `forget`, `can`, `pin` and `revision`
+  (phases 2 and 3).
+
 ## 6. Calling the server
 
 ### 6.1 Through the protocol
