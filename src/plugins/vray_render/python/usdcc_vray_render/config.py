@@ -36,7 +36,8 @@ def define():
                           description="The python.exe V-Ray runs in, which must be a version the App SDK supports. "
                                       "Empty: usdcc's own.")
     usdcc.settings.define(LICENSE_SERVERS, "string", "", label="License server", category=CATEGORY, group="V-Ray",
-                          description="host or host:port. Empty: V-Ray's own license setup (vrlclient.xml).")
+                          description="host or host:port (30304 unless given), or up to three separated by commas, "
+                                      "tried in order. Empty: V-Ray's own license setup (vrlclient.xml).")
     usdcc.settings.define(ENGINE, "choice", "CPU", label="Engine", category=CATEGORY, group="Rendering",
                           description="What a new V-Ray Render panel renders with.", choices=ENGINES)
     usdcc.settings.define(UPDATE_MS, "int", 200, label="Image updates (ms)", category=CATEGORY, group="Rendering",

@@ -12,6 +12,40 @@ import this.
 import json
 
 
+DEFAULT_LICENSE_PORT = 30304
+
+
+def license_server_settings(text):
+    """Settings > V-Ray > License server as vray.setLicenseServers()' keywords. The App SDK takes
+    each server's host and port apart (serverName, serverPort), so "nas1:30304" given whole is
+    looked up as a host name and never reached.
+
+    `text` is up to three servers, separated by commas or semicolons, the first tried first:
+    "host", "host:port", or "[IPv6]:port". The port is 30304 unless given. Empty: {}.
+    Raises ValueError for a port that isn't a number from 1 to 65535, or a fourth server."""
+    servers = [part.strip() for part in text.replace(";", ",").split(",") if part.strip()]
+    if len(servers) > 3:
+        raise ValueError("V-Ray takes at most three license servers, not %d" % len(servers))
+    settings = {}
+    for index, server in enumerate(servers):
+        host, port = server, ""
+        if server.startswith("["):  # [IPv6] or [IPv6]:port
+            host, _, rest = server[1:].partition("]")
+            port = rest[1:] if rest.startswith(":") else rest
+        elif server.count(":") == 1:  # host:port; more colons is a bare IPv6 address
+            host, _, port = server.partition(":")
+        host = host.strip()
+        if not host:
+            raise ValueError("No host in license server %r" % server)
+        port = port.strip()
+        if port and not (port.isdigit() and 1 <= int(port) <= 65535):
+            raise ValueError("The port of license server %r isn't a number from 1 to 65535" % server)
+        suffix = str(index) if index else ""
+        settings["serverName" + suffix] = host
+        settings["serverPort" + suffix] = int(port) if port else DEFAULT_LICENSE_PORT
+    return settings
+
+
 def command(name, **fields):
     """The bytes for one command."""
     return (json.dumps(dict(fields, cmd=name)) + "\n").encode("utf-8")

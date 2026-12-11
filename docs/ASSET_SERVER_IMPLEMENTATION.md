@@ -6,14 +6,13 @@ itself isn't repeated here; "the design's §n" is a section of that page.
 
 **Status:** written 2026-12-11, revised the same day after a first review. PR 1 is merged (§5.1,
 #266): the package, its signing and its side of the store, tested against a store in memory and,
-in CI, against RustFS 1.0.7. PR 2 is written on top of it (§5.2): the index and the API for
+in CI, against RustFS 1.0.7. PR 2 is merged too (§5.2, #268): the index and the API for
 reading, tested against the store in memory and, in CI, against RustFS 1.0.7. PR 3 is written on
 top of that (§5.3): the `usdcc://` protocol in usdcc, tested against a server made up in the test
-program and against the real server on the store in memory; against RustFS it hasn't run yet.
-PR 4 is written on top of that (§6.1): uploads, a delete and a move on the server, tested
-against the store in memory; against RustFS they haven't run yet. "Checked" means
-read in this repository on that day, "checked online" means read on the live page; everything
-else is an assumption until it's tried.
+program and, in CI, against the real server on RustFS 1.0.7. PR 4 is written on top of that
+(§6.1): uploads, a delete and a move on the server, tested against the store in memory and, in
+CI, against RustFS 1.0.7. "Checked" means read in this repository on that day, "checked online"
+means read on the live page; everything else is an assumption until it's tried.
 
 ## 1. Decided
 
@@ -396,7 +395,7 @@ the parser looked in the wrong place.
 
 ### 5.2 PR 2: the index and the API
 
-Written on 2026-12-11, on top of PR 1 (issue #267). Done when `curl` with a token lists a
+Written on 2026-12-11, on top of PR 1, and merged the same day (#268; its issue is #267). Done when `curl` with a token lists a
 folder, follows `/files` to the store, and sees a file that an S3 tool put there a second ago:
 the workflow has a step that does exactly that, and it passed on RustFS 1.0.7, with the file
 listed some seconds after it was put, not one (below).
@@ -580,9 +579,14 @@ the cache with no download, and the same works against the real server and RustF
   brings up the compose file, makes a login, puts that folder into the bucket with `aws s3 cp`
   (around the server, so it's also the store's events that are tried) and sets the two. On the
   machine this was written on it passed against the real server on the tests' S3 store in
-  memory, served on a port. **It hasn't run against RustFS,** and the compose file had never
-  been brought up: `assetserver.yml` has a `compose` job for that now, which also takes the
+  memory, served on a port. `assetserver.yml` has a `compose` job too, which also takes the
   stack down and up again and looks for the login.
+- **The pull request's first run (2026-12-11, RustFS 1.0.7):** all of it passed. The compose
+  file came up, for the first time anywhere. The five files put into the bucket with `aws s3 cp`
+  were listed by the server, and the protocol's test read them from usdcc on Linux: the listing,
+  `stat`, a fetch through a signed URL, `304` from the store for the ETag it has, a wrong token,
+  and a stage that opens in five downloads and again in none. clang-tidy found nothing in the
+  five files it checked.
 - **Not tested: an https server that signs an http store.** The refusal is written, and the test
   program has no server with TLS to ask.
 - **Not tried by hand:** File > Open and the Asset Servers dialog in the app. The same calls are
