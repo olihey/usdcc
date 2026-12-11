@@ -82,6 +82,16 @@ USDCC_PLUGIN_EXPORT void usdcc_plugin_activate(usdcc::plugin::Host& host) {
         context.stage->usdStage()->GetPrimAtPath(context.clicked).SetCustomDataByKey(PXR_NS::TfToken("nativeMark"), PXR_NS::VtValue(true));
     });
 
+    // A command on asset paths of webdav://: the app's registry, not a copy of it in this DLL.
+    usdcc::usd::AssetPathAction link;
+    link.id = "link";
+    link.label = "Native Copy Link";
+    link.schemes = {"webdav"};
+    link.run = [](const usdcc::usd::AssetPathContext& context) {
+        if (context.scheme != "webdav") throw std::runtime_error("not a webdav path");
+    };
+    host.addAssetPathAction(std::move(link));
+
     // The app's own catalog, not a copy of it in this DLL.
     usdcc::usd::PrimCreationCatalog::Entry entry;
     entry.category = "From The Native Plugin";
@@ -91,6 +101,7 @@ USDCC_PLUGIN_EXPORT void usdcc_plugin_activate(usdcc::plugin::Host& host) {
 }
 
 USDCC_PLUGIN_EXPORT void usdcc_plugin_deactivate(usdcc::plugin::Host& host) {
+    usdcc::usd::AssetPathActions::instance().remove(host.id + ".link");
     host.log(usdcc::core::LogLevel::Info, "native plugin deactivated");
 }
 

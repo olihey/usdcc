@@ -16,6 +16,7 @@
 #include "usdcc/ui/main_window.h"
 #include "usdcc/ui/side_panel.h"
 #include "usdcc/ui/view_panel_registry.h"
+#include "usdcc/usd/asset_path_actions.h"
 #include "usdcc/usd/main_menu_actions.h"
 #include "usdcc/usd/physics_backend.h"
 #include "usdcc/usd/prim_context_menu.h"
@@ -209,6 +210,22 @@ struct Host {
         command.applies = std::move(applies);
         usdcc::usd::PrimvarCommands::instance().add(std::move(command));
         noted("Primvar menu action", label.toStdString());
+    }
+
+    // A command in the menus of asset paths (docs/ASSET_PATH_ACTIONS.md §5): the asset field's,
+    // the Layer Editor's, Dependencies', the composition arcs' and the Open dialog's, for the
+    // paths of its `schemes` ("" for local files; none: every path). Its id is made
+    // "<plugin id>.<its id>", or "<plugin id>.<label>" without one. `run` gets the path's
+    // context; a change through its replacePath() or rewrite() is one undo step, and an
+    // exception is shown to the user. Remove it in usdcc_plugin_deactivate() with
+    // usdcc::usd::AssetPathActions::instance().remove(<that id>).
+    void addAssetPathAction(usdcc::usd::AssetPathAction action) {
+        action.id = id + "." + (action.id.empty() ? action.label : action.id);
+        const std::string label = action.label;
+        if (!usdcc::usd::AssetPathActions::instance().add(std::move(action))) {
+            throw std::invalid_argument("an asset path command has a label and something to run");
+        }
+        noted("Asset path action", label);
     }
 
     // A way of showing a primvar's values as colours in Color By (docs/PRIMVAR_VIEWER.md §17): its

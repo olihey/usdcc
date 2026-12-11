@@ -14,19 +14,30 @@ here gives out a password or a token.
 
 To open a stage in the app, ``usdcc.usd.open_stage()`` chooses the environment as File > Open
 Stage does.
+
+Commands on an asset path (docs/ASSET_PATH_ACTIONS.md section 5), in every menu that shows one:
+
+    def open_in_tracker(ctx):
+        webbrowser.open("https://tracker.studio/find?path=" + ctx.resolved_path)
+
+    def activate(plugin):
+        usdcc.assets.add_path_action(plugin.id + ".tracker", "Open in Tracker", open_in_tracker,
+                                     schemes=["webdav"])
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, Callable, NoReturn
 
+from usdcc import _plugins
 from usdcc.usd import _native
 
 if TYPE_CHECKING:
     import builtins
+    from collections.abc import Iterable
 
-    from pxr import Ar
+    from pxr import Ar, Usd
 
 
 @dataclass(frozen=True)
@@ -87,3 +98,84 @@ def stat(path: str, environment: str | None = None) -> Entry | None:
     if status:
         _fail(status, result, path)
     return Entry(*result)
+
+
+# Commands on an asset path (docs/ASSET_PATH_ACTIONS.md section 5).
+
+#: What a command gets. Its properties: ``place`` (where it's shown: "asset_field", "layer",
+#: "dependency", "arc" or "picker"), ``asset_path`` (as written), ``resolved_path``, ``scheme``
+#: ("" for a local file), ``origin`` (the server that answered), ``environment``, ``name`` (the
+#: file's), ``stage`` (a Usd.Stage, or None in the Open dialog) and ``sites`` (where it's written:
+#: (kind, layer identifier, spec path, the path as written there) tuples, kind being "sublayer",
+#: "reference", "payload" or "value"). Its methods:
+#:
+#: - ``why_not_rewritable()``: why nothing can be rewritten, or None when something can.
+#: - ``replace_path(new_path, step=None)``: every site's path replaced, as one undo step named
+#:   `step` (by default the command's label). Returns (how many changed, the refused sites, each
+#:   with its reason last).
+#: - ``rewrite(function, step=None)``: each site's path replaced by ``function(path)``, so that
+#:   "./a.usd" and "../x/a.usd" keep their own spelling. Returns as replace_path() does.
+PathContext = getattr(_native, "AssetPathContext", None)
+
+
+@dataclass(frozen=True)
+class PathAction:
+    """A command, as the menus have it."""
+
+    id: str
+    label: str
+    schemes: tuple[str, ...]
+    confirm: str
+
+
+def add_path_action(id: str, label: str, run: Callable[[PathContext], object],
+                    applies: Callable[[PathContext], bool] | None = None,
+                    disabled: Callable[[PathContext], str | None] | None = None,
+                    schemes: Iterable[str] = (), confirm: str = "") -> None:
+    """Adds a command to the menus of asset paths: the asset field's, the Layer Editor's,
+    Dependencies', the composition arcs' and the Open dialog's. ``run(ctx)`` does it; an exception
+    is shown to the user. ``schemes`` are the URI schemes it's for ("webdav", "lib"; "" for local
+    files), none for every path; ``applies(ctx)`` leaves it out of a menu when false;
+    ``disabled(ctx)`` greys it out with the reason it returns, None to leave it usable. Both are
+    asked each time a menu opens, so they must not wait for a server. ``confirm`` is a question
+    asked before it runs: "{name}" and "{path}" stand for the file's name and its path. "Group/Action"
+    makes a submenu. Adding one with the same ``id`` again replaces it."""
+    _native.asset_path_action_add(id, label, [str(scheme) for scheme in schemes], run, applies, disabled, confirm)
+    _plugins.note("Asset path action", label)
+    _plugins.track(lambda: remove_path_action(id))
+
+
+def remove_path_action(id: str) -> bool:
+    """Takes out a command added with ``add_path_action()``; False when there's none with that id."""
+    return bool(_native.asset_path_action_remove(id))
+
+
+def path_actions() -> builtins.list[PathAction]:
+    """Every command, the app's and every plugin's, in menu order."""
+    return [PathAction(id, label, tuple(schemes), confirm)
+            for id, label, schemes, confirm in _native.asset_path_actions()]
+
+
+def path_context(path: str) -> PathContext:
+    """A context of `path` alone, as the Open dialog has it: no stage, nothing to rewrite."""
+    return _native.asset_path_context_for_path(path)
+
+
+def attribute_path_context(stage: Usd.Stage, attribute: str, time: float | None = None) -> PathContext:
+    """A context of the asset attribute at `attribute` ("/World/Tex.inputs:file"): its value at
+    `time` (by default its default value), written where its strongest spec has it, which
+    ``replace_path()`` rewrites. ValueError when there's no such attribute."""
+    return _native.asset_path_context_for_attribute(stage, attribute, time)
+
+
+def applicable_path_actions(context: PathContext) -> builtins.list[tuple[str, str, str | None]]:
+    """What a menu for `context` would show: (id, label, why it's greyed out or None)."""
+    return [tuple(entry) for entry in _native.asset_path_actions_applicable(context)]
+
+
+def run_path_action(id: str, context: PathContext) -> None:
+    """Runs the command `id` on `context`, as its menu entry does but without asking its question.
+    What it raised is a RuntimeError with its message."""
+    error = _native.asset_path_action_run(id, context)
+    if error is not None:
+        raise RuntimeError(error)

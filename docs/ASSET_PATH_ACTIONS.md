@@ -347,7 +347,28 @@ its elements together.
   referenced file is refused with the reason, and an internal reference names no file and gets
   none. A rewrite is one undo step on the menu's stage. Test:
   `prim_context_menu_arc_path_commands`, compiled here, not run.
-- **Not yet:** the built-in commands moved onto it, `Host` and Python, `run_many`, and the context's `forget`, `can`, `pin` and `revision`
+- **Plugins can add commands** (2026-12-11).
+  - **C++:** `Host::addAssetPathAction(action)` takes a whole `AssetPathAction`; its id becomes
+    `<plugin id>.<id>` (or `.<label>` without one), and the Plugins panel lists it. The test
+    plugin adds one for `webdav://` and removes it when deactivated.
+  - **Python:** `usdcc.assets.add_path_action(id, label, run, applies=None, disabled=None,
+    schemes=(), confirm="")`, `remove_path_action(id)`, `path_actions()`. Taken back when the
+    plugin reloads, and noted for the Plugins panel, as `usdcc.primvars.add_menu_action()` is.
+    The binding (`bind_asset_path_actions.cpp`) is in the shared bindings, so a plain Python has
+    the same registry; for a script of its own there are `path_context(path)`,
+    `attribute_path_context(stage, attribute, time=None)`, `applicable_path_actions(context)`
+    and `run_path_action(id, context)`.
+  - **The Python context** has `place`, `asset_path`, `resolved_path`, `scheme`, `origin`,
+    `environment`, `name`, `stage` (OpenUSD's own `Usd.Stage`, or None), `sites` (tuples, as
+    the plan's `site` became a list once a Dependencies row had several),
+    `why_not_rewritable()`, `replace_path(new, step=None)` and `rewrite(function, step=None)`;
+    the step is named after the command's label by default. `rewrite` asks the function for
+    every spelling before anything is written, so one that raises changes nothing.
+  - **A Python exception** in `run` becomes the menu's toast with its message; in `applies` or
+    `disabled` the command is left out of that menu. Python's commands are taken out before
+    the interpreter ends: the app's when its scripting ends, a plain Python's at exit.
+- **Not yet:** the built-in commands moved onto it (waiting on a decision about the menus'
+  layout), `run_many`, and the context's `forget`, `can`, `pin` and `revision`
   (phases 2 and 3).
 
 ## 6. Calling the server
