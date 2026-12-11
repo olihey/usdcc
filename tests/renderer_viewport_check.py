@@ -223,4 +223,12 @@ try:
 except Exception:
     log["error"] = traceback.format_exc()
 save()
+# RenderMan, still rendering at os._exit(), never lets the process end: its libraries, unloaded
+# as it ends, wait for threads the exit has already stopped. Back on Storm, its delegate goes
+# first. A normal quit frees it too.
+if RENDERER.startswith("HdPrman"):
+    try:
+        viewport.set_renderer("HdStormRendererPlugin")
+    except Exception:
+        pass
 os._exit(0)

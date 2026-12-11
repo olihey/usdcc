@@ -200,6 +200,7 @@ add_executable(usdcc_ui_tests
     viewport_display_test.cpp
     color_ui_test.cpp
     renderer_settings_test.cpp
+    exclusive_renderers_test.cpp
     viewport_hud_test.cpp
     viewport_frames_test.cpp
     viewport_delete_test.cpp

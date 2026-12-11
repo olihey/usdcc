@@ -1,5 +1,6 @@
 #include "usdcc/usd/shader_node_catalog.h"
 
+#include "usdcc/usd/exclusive_renderers.h"
 #include "usdcc/usd/mdl_catalog.h"
 
 #include <pxr/base/gf/vec2f.h>
@@ -696,16 +697,30 @@ SdrShaderNodeConstPtr ShaderNodeCatalog::definitionOf(const UsdShadeShader& shad
 }
 
 RenderDelegateShading renderDelegateShading(const std::string& rendererPluginId) {
+    // Kept: a delegate says the same each time, and some take a while to make.
+    static std::map<std::string, RenderDelegateShading> cache;
+    if (const auto found = cache.find(rendererPluginId); found != cache.end()) return found->second;
+    const TfToken pluginId(rendererPluginId);
+    if (exclusiveRendererInUse(pluginId)) {
+        // One made to ask would end the one in use (exclusive_renderers.h). Nothing, and not
+        // kept: asked again once that one is gone.
+        USDCC_LOG_DEBUG("usdcc.viewport", "Shading systems of {} not read: one of its renderer is in use", rendererPluginId);
+        return {};
+    }
     RenderDelegateShading shading;
     // From the plugin itself: the registry's own CreateRenderDelegate() first asks whether
     // the plugin can render here, which takes a GPU, and two lists don't.
-    HdRendererPluginHandle plugin = HdRendererPluginRegistry::GetInstance().GetOrCreateRendererPlugin(TfToken(rendererPluginId));
-    if (!plugin) return shading;
-    HdRenderDelegate* delegate = plugin->CreateRenderDelegate();
-    if (!delegate) return shading;
-    for (const TfToken& system : delegate->GetShaderSourceTypes()) shading.shadingSystems.push_back(system.GetString());
-    for (const TfToken& context : delegate->GetMaterialRenderContexts()) shading.materialContexts.push_back(context.GetString());
-    plugin->DeleteRenderDelegate(delegate);
+    HdRendererPluginHandle plugin = HdRendererPluginRegistry::GetInstance().GetOrCreateRendererPlugin(pluginId);
+    if (plugin) {
+        if (HdRenderDelegate* delegate = plugin->CreateRenderDelegate()) {
+            for (const TfToken& system : delegate->GetShaderSourceTypes()) shading.shadingSystems.push_back(system.GetString());
+            for (const TfToken& context : delegate->GetMaterialRenderContexts()) {
+                shading.materialContexts.push_back(context.GetString());
+            }
+            plugin->DeleteRenderDelegate(delegate);
+        }
+    }
+    cache.emplace(rendererPluginId, shading);
     return shading;
 }
 

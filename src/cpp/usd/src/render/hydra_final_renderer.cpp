@@ -1,6 +1,7 @@
 #include "usdcc/usd/render/hydra_final_renderer.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/usd/exclusive_renderers.h"
 #include "usdcc/usd/renderer_settings.h"
 
 #include <pxr/base/gf/half.h>
@@ -138,9 +139,11 @@ private:
     bool current() { return !storm() || OffscreenGl::instance()->makeCurrent(); }
 
     void release() {
-        if (!m_engine) return;
-        current();  // Storm frees its GL objects in its context
-        m_engine.reset();
+        if (m_engine) {
+            current();  // Storm frees its GL objects in its context
+            m_engine.reset();
+        }
+        m_claim.release();  // after its delegate has gone
     }
 
     void fail(const std::string& error) {
@@ -153,6 +156,13 @@ private:
         if (storm() && !OffscreenGl::instance()->makeCurrent()) {
             throw std::runtime_error("Storm needs OpenGL, and there's no OpenGL context here");
         }
+        // RenderMan's, say, of which a viewport may have the one there can be; claimed before
+        // the delegate is made, and read before it, as reading them makes one
+        // (exclusive_renderers.h).
+        m_claim = usdcc::usd::ExclusiveRendererClaim(m_pluginId, "a final render");
+        if (!m_claim.granted()) throw std::runtime_error(m_claim.refusal());
+        const usdcc::usd::RendererSettingValues defaults = usdcc::usd::rendererSettingDefaults(m_pluginId);
+
         UsdImagingGLEngine::Parameters parameters;
         parameters.rendererPluginId = m_pluginId;
         parameters.gpuEnabled = storm();
@@ -163,9 +173,7 @@ private:
         m_engine->SetEnablePresentation(false);
 
         // Settings > Renderers' values, then the RenderSettings prim's.
-        for (const auto& [key, value] : usdcc::usd::rendererSettingDefaults(m_pluginId)) {
-            m_engine->SetRendererSetting(key, value);
-        }
+        for (const auto& [key, value] : defaults) m_engine->SetRendererSetting(key, value);
         // The viewport's dome light map setting, under what the prim says.
         m_engine->SetRendererSetting(HdRenderSettingsTokens->domeLightCameraVisibility, VtValue(m_task.display.domeLightTextures));
         for (const auto& [key, value] : m_task.settings) m_engine->SetRendererSetting(key, value);
@@ -319,6 +327,7 @@ private:
     TfToken m_pluginId;
     RenderTask m_task;
     TaskCallbacks m_callbacks;
+    usdcc::usd::ExclusiveRendererClaim m_claim;  // outlives the engine, and with it the delegate
     std::unique_ptr<UsdImagingGLEngine> m_engine;
     UsdImagingGLRenderParams m_params;
     QTimer m_timer;

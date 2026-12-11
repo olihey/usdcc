@@ -3,6 +3,7 @@
 #include "fixed_data_sources.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/usd/exclusive_renderers.h"
 #include "usdcc/usd/hvt_resources.h"
 #include "viewport_gl_arena.h"
 
@@ -194,7 +195,15 @@ public:
     // A new one with `pluginId`'s delegate and no scene yet; null if the delegate can't be made.
     static std::shared_ptr<SharedScene> make(const std::shared_ptr<Gpu>& gpu, const PXR_NS::TfToken& pluginId) {
         if (pluginId.IsEmpty()) return nullptr;
+        // RenderMan's, say, of which another viewport or a final render may have the one there
+        // can be (exclusive_renderers.h).
+        ExclusiveRendererClaim claim(pluginId, "another viewport");
+        if (!claim.granted()) {
+            USDCC_LOG_WARNING("usdcc.viewport", "{}", claim.refusal());
+            return nullptr;
+        }
         auto scene = std::shared_ptr<SharedScene>(new SharedScene(gpu));
+        scene->m_claim = std::move(claim);
         hvt::RendererDescriptor descriptor;
         descriptor.hgiDriver = gpu->driver.get();
         descriptor.rendererName = pluginId.GetString();
@@ -416,7 +425,8 @@ private:
         return scenes;
     }
 
-    std::shared_ptr<Gpu> m_gpu;  // outlives the render index
+    ExclusiveRendererClaim m_claim;  // outlives the render index, and with it the delegate
+    std::shared_ptr<Gpu> m_gpu;      // outlives the render index
     hvt::RenderIndexProxyPtr m_renderIndex;
     PXR_NS::TfToken m_rendererId;
     bool m_isStorm = true;
