@@ -1,15 +1,19 @@
 // Commands on an asset path in a menu (docs/ASSET_PATH_ACTIONS.md §5.4): added after the
 // menu's own entries, in submenus, greyed with a reason; a command that rewrites the path is one
 // undo step on the layer the path is written in, a weaker sublayer here; one that fails leaves
-// the menu working. Runs in usdcc_ui_tests (offscreen).
+// the menu working. And the asset field's ⋮ menu: its own entries, then the path's commands.
+// Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
 
+#include "usdcc/ui/scale_controller.h"
 #include "usdcc/usd/asset_path_menu.h"
+#include "usdcc/usd/properties/property_editor.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
 
 #include <pxr/usd/sdf/assetPath.h>
 #include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/types.h>
 #include <pxr/usd/usd/attribute.h>
 #include <pxr/usd/usd/stage.h>
 
@@ -18,6 +22,7 @@
 #include <QFile>
 #include <QMenu>
 #include <QStandardPaths>
+#include <QToolButton>
 #include <QTemporaryDir>
 #include <QUndoStack>
 
@@ -141,4 +146,84 @@ USDCC_TEST(asset_path_menu_nothing_applies) {
     menu.addAction(QStringLiteral("Copy Path"));
     CHECK(addAssetPathActions(&menu, pickedPathContext("./a.usda")) == 0 && menu.actions().size() == 1,
           "no command: no separator either");
+}
+
+namespace {
+
+// The asset field's ⋮ button, and its menu as it is when opened.
+QMenu* openedMoreMenu(properties::PropertyEditor* editor) {
+    for (QToolButton* button : editor->findChildren<QToolButton*>()) {
+        if (button->accessibleName() != QStringLiteral("More for this path") || !button->menu()) continue;
+        Q_EMIT button->menu()->aboutToShow();
+        return button->menu();
+    }
+    return nullptr;
+}
+
+QStringList texts(QMenu* menu) {
+    QStringList out;
+    for (QAction* action : menu->actions()) out << (action->isSeparator() ? QStringLiteral("-") : action->text());
+    return out;
+}
+
+}  // namespace
+
+USDCC_TEST(asset_path_menu_asset_field) {
+    Fixture f;
+    CHECK(f.stage, "the stage opened");
+    if (!f.stage) return;
+    // Its own, as theme::apply() would make: the field binds its sizes to one.
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       f.dir.filePath(QStringLiteral("ui.ini")));
+    AssetPathActions& actions = AssetPathActions::instance();
+    actions.clear();
+    actions.add(action("test.pin", "Pin to Revision 12",
+                       [](const AssetPathContext& c) { c.replacePath("Pin to Revision 12", "./a@12.usda"); }));
+
+    // Without a context (Add Input's field): only its own entries.
+    {
+        std::unique_ptr<properties::PropertyEditor> plain(
+            properties::createPropertyEditor(SdfValueTypeNames->Asset, properties::EditorHints::forAttribute(f.tex())));
+        plain->setValue(VtValue(SdfAssetPath("./a.usda")));
+        QMenu* menu = openedMoreMenu(plain.get());
+        CHECK(menu, "a ⋮ button with a menu");
+        if (!menu) return;
+        CHECK((texts(menu) == QStringList{"Browse...", "Copy Path", "Copy Resolved Path"}), "its own: %s",
+              qPrintable(texts(menu).join(", ")));
+    }
+
+    // With one, as the Attribute Editor makes it: the path's commands after them.
+    properties::EditorHints hints = properties::EditorHints::forAttribute(f.tex());
+    const UsdAttribute attribute = f.tex();
+    UndoManager* undo = f.undo.get();
+    const StageRefPtr stage = f.stage;
+    int made = 0;
+    hints.assetPathContext = [&made, attribute, undo, stage]() {
+        ++made;
+        AssetPathContext context = attributePathContext(attribute);
+        bindAssetPathUndo(context, *undo, stage);
+        return context;
+    };
+    std::unique_ptr<properties::PropertyEditor> editor(properties::createPropertyEditor(SdfValueTypeNames->Asset, hints));
+    editor->setValue(VtValue(SdfAssetPath("./a.usda")));
+    CHECK(made == 0, "no context until the menu opens");
+    QMenu* menu = openedMoreMenu(editor.get());
+    CHECK(menu && made == 1, "made when it opens");
+    if (!menu) return;
+    CHECK((texts(menu) == QStringList{"Browse...", "Copy Path", "Copy Resolved Path", "-", "Pin to Revision 12"}),
+          "its own, then the path's: %s", qPrintable(texts(menu).join(", ")));
+
+    QUndoStack* history = f.undo->stack(f.stage);
+    const int steps = history->count();
+    menu->actions().back()->trigger();
+    CHECK(f.value() == "./a@12.usda" && history->count() == steps + 1, "the pin, one undo step: %s", f.value().c_str());
+
+    // Opened again, it's made again: no entry twice.
+    menu = openedMoreMenu(editor.get());
+    CHECK(made == 2 && texts(menu).count(QStringLiteral("Pin to Revision 12")) == 1, "made afresh, each entry once");
+
+    // An empty field has nothing to copy and no commands.
+    editor->setValue(VtValue(SdfAssetPath()));
+    menu = openedMoreMenu(editor.get());
+    CHECK(made == 2 && texts(menu).size() == 3 && !menu->actions()[1]->isEnabled(), "empty: its own entries, greyed");
 }

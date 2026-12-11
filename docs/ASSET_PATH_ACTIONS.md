@@ -214,7 +214,7 @@ host.addAssetPathAction(action);  // and AssetPathActions::instance().add() else
 
 | Where | How |
 |---|---|
-| **The asset field** | A **⋯** menu: the browse button becomes a split button, Browse its default. Rel/Abs and Copy Path move into it too |
+| **The asset field** | A **⋮** button after Browse, its menu Browse..., Copy Path, Copy Resolved Path, then the path's commands (*built*, §5.7). Browse and Rel/Abs stay buttons: a split button would be the app's first, and Rel/Abs is used often |
 | **Layer Editor** | A layer's menu, after Copy Path |
 | **Dependencies** | A file's menu, after Copy Asset Path; with several files selected, the commands every one of them has |
 | **Composition arcs** | A row's menu |
@@ -306,7 +306,15 @@ its elements together.
 - **Tests:** `asset_path_actions_*` in `usdcc_tests` pass on Linux against OpenUSD's core, also
   under the sanitizers. `asset_path_menu_*` in `usdcc_ui_tests` (the menu, and a pin undone and
   redone in a weaker sublayer) are only compiled for syntax here, against Qt 6.4: not run.
-- **Not yet:** the panels' menus (phase 1's next step), the built-in commands moved onto it,
+- **The asset field** has it (2026-12-11): a **⋮** button after Browse, a square icon button
+  whose menu pops up at once, as the Layer Editor's Add does. `EditorHints::assetPathContext`
+  makes the context each time the menu opens; the Attribute Editor (and the Material Editor,
+  the same sheet) sets it for an asset attribute that has a value, at the stage's time, and for
+  a reference's or payload's file. Add Input's field, which writes nothing yet, has the built-in
+  entries only. A rewrite is one undo step on the sheet's stage. Test: `asset_path_menu_asset_field`,
+  compiled here, not run.
+- **Not yet:** the other panels' menus (Layer Editor, Dependencies, the Open dialog), the
+  built-in commands moved onto it,
   `Host` and Python, `run_many`, and the context's `forget`, `can`, `pin` and `revision`
   (phases 2 and 3).
 

@@ -37,6 +37,7 @@
 #include "usdcc/usd/properties/category_section.h"
 #include "usdcc/usd/properties/number_field.h"
 #include "usdcc/usd/properties/property_editor.h"
+#include "usdcc/usd/asset_path_menu.h"
 #include "usdcc/usd/asset_picker.h"
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/properties/property_row.h"
@@ -108,6 +109,22 @@ using properties::PropertyEditor;
 using properties::PropertyRow;
 
 namespace {
+
+// The context of an asset path the sheet shows, for its field's ⋮ menu
+// (docs/ASSET_PATH_ACTIONS.md §5.4): made when the menu opens, from what's written then, with
+// the stage's environment, and its rewrites one undo step on the sheet's stage. Nothing once
+// the stage has closed.
+std::function<AssetPathContext()> pathContextMaker(const StageRefPtr& stage, const std::shared_ptr<UndoManager>& undo,
+                                                   std::function<AssetPathContext(const StageRefPtr&)> make) {
+    return [stage = std::weak_ptr<Stage>(stage), undo = std::weak_ptr<UndoManager>(undo), make = std::move(make)]() {
+        const StageRefPtr open = stage.lock();
+        if (!open) return AssetPathContext{};
+        AssetPathContext context = make(open);
+        context.environment = stageAssetEnvironment(open->usdStage());
+        if (const std::shared_ptr<UndoManager> history = undo.lock()) bindAssetPathUndo(context, *history, open);
+        return context;
+    };
+}
 
 PropertySheet::ShowPrimvars& showPrimvarsHook() {
     static PropertySheet::ShowPrimvars show;
@@ -813,6 +830,12 @@ PropertySheet::Row PropertySheet::buildShaderInputRow(const UsdPrim& prim, const
     if (!hints.softRange) hints.softRange = input.softRange;
     if (!hints.hardRange) hints.hardRange = input.hardRange;
     const SdfValueTypeName type = input.type ? input.type : SdfValueTypeNames->Token;
+    // An authored or inherited asset path has commands (an input not yet written has none).
+    if (exists && type == SdfValueTypeNames->Asset && m_stage) {
+        hints.assetPathContext = pathContextMaker(m_stage, m_undoManager, [attr](const StageRefPtr& stage) {
+            return attributePathContext(attr, stage->timeCode());
+        });
+    }
     row.editor = properties::createPropertyEditor(type, hints);
     row.row = new PropertyRow(label, row.editor);
     if (exists) {
@@ -1228,7 +1251,12 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
             beginFrame();
             EditorHints hints;
             hints.anchorLayer = editTarget;
-            if (m_stage) hints.resolverContext = m_stage->usdStage()->GetPathResolverContext();
+            if (m_stage) {
+                hints.resolverContext = m_stage->usdStage()->GetPathResolverContext();
+                hints.assetPathContext = pathContextMaker(m_stage, m_undoManager, [arc](const StageRefPtr& stage) {
+                    return arcPathContext(stage->usdStage(), arc);
+                });
+            }
             PropertyEditor* file = properties::createPropertyEditor(SdfValueTypeNames->Asset, hints);
             file->setValue(VtValue(SdfAssetPath(arc.assetPath)));
             connect(file, &PropertyEditor::valueEdited, this, [change, arc](const VtValue& v) {
