@@ -132,6 +132,27 @@ class Revisions(Writer):
         self.assertEqual((await self.lea.delete(f"{SHOW}/labels/approved/{CRATE}")).status_code, 404)
         self.refused(await self.api.get(f"{SHOW}/tree/{CRATE}@approved"), 404, "no_revision")
 
+    async def test_the_history_of_a_path_says_its_item(self) -> None:
+        await self.a_crate()
+        await self.save("loose.usda", ONE)
+
+        async def item(path: str) -> tuple[str, int]:
+            answered = await self.api.get(f"{SHOW}/revisions/{path}")
+            self.assertEqual(answered.status_code, 200, answered.text)
+            return answered.json()["item"], len(answered.json()["revisions"])
+
+        # Before it's published: what publishing would make an item of.
+        self.assertEqual(await item(f"{CRATE}/crate.usda"), (CRATE, 0))
+        self.assertEqual(await item(f"{CRATE}/tex/wood.png"), (f"{CRATE}/tex", 0))
+        self.assertEqual(await item("loose.usda"), ("", 0))
+        await self.publish()
+        # Then the item, from anywhere in it, pinned or not.
+        for path in (CRATE, f"{CRATE}/crate.usda", f"{CRATE}/tex/wood.png", f"{CRATE}@1/tex/wood.png", f"{CRATE}/tex"):
+            self.assertEqual(await item(path), (CRATE, 1), path)
+        # A file not there yet in an item is in it; nowhere else, nothing.
+        self.assertEqual(await item(f"{CRATE}/new.usda"), (CRATE, 1))
+        self.refused(await self.api.get(f"{SHOW}/revisions/Nowhere/nothing.usda"), 404, "not_found")
+
     async def test_a_pinned_path_is_never_written(self) -> None:
         await self.a_crate()
         await self.publish()

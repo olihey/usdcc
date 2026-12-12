@@ -49,7 +49,9 @@ USDCC_USD_UI_API int addAssetPathActions(QMenu* menu, const std::vector<AssetPat
 // The app's own commands, the same block in every menu of a path (§5.4), each greyed with its
 // reason where it can't be done: Open as Stage (not in the Open dialog), Show USDA, Show Prims,
 // Show in the file manager, Copy Path (as written) and Copy Resolved Path (when it differs);
-// for a path with revisions (§4.2), Revision ▸, Pin to This Revision and Use Newest. Added once;
+// for a path with revisions (§4.2), Revision ▸, Pin to This Revision, Use Newest, Show History...
+// and Copy Link to This Revision; and where the path's server has the asset server's operations
+// (§4.4), Publish..., Approve This Revision and Move Label..., each sent on a worker. Added once;
 // addAssetPathActions() makes sure of it.
 USDCC_USD_UI_API void ensureBuiltInAssetPathActions();
 

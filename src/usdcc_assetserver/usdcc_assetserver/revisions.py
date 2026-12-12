@@ -450,6 +450,25 @@ class Revisions:
                 return sorted(found, reverse=True)
             after = page.next
 
+    async def item_of(self, library: str, path: str) -> str:
+        """The item `path` is in, or is: the one its pin names, else the folder above it that has
+        revisions. One in no item is its own folder, a file's being the folder it's in: what would be
+        published. A refusal when there's nothing at `path`."""
+        path = path.strip("/")
+        pinned = split_pin(path)
+        if pinned is not None:
+            return pinned.item
+        names = path.split("/") if path else []
+        for depth in range(1, len(names) + 1):
+            above = "/".join(names[:depth])
+            if await self._has_revisions(library, above):
+                return above
+        if not path or await asyncio.to_thread(self._index.folder, library, path) is not None:
+            return path
+        if await asyncio.to_thread(self._index.get, library, path) is not None:
+            return "/".join(names[:-1])
+        raise RevisionRefused(404, "not_found", f"The library '{library}' has nothing at '{path}'")
+
     async def history(self, library: str, item: str) -> list[Summary]:
         """Every revision of the item, the newest first, with the labels on each."""
         item = item.strip("/")

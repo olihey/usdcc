@@ -19,7 +19,9 @@
 #include "usdcc/assets/lookup.h"
 #include "usdcc/assets/paths.h"
 #include "usdcc/assets/sources.h"
+#include "usdcc/assets/server_calls.h"
 #include "usdcc/assets/transport.h"
+#include "usdcc/assets/versioning.h"
 
 #include <pxr/base/js/json.h>
 #include <pxr/base/js/value.h>
@@ -1366,6 +1368,113 @@ USDCC_TEST(assets_assetserver_stage_opens_and_opens_again_from_the_cache) {
           "a file that changed on the server is downloaded again, alone: %d", server.store.count("GET"));
 }
 
+// Revisions (docs/ASSET_SERVER.md §6, docs/ASSET_PATH_ACTIONS.md §4): the protocol's versioning,
+// its calls and what the user may do, against the fake's revisions.
+USDCC_TEST(assets_assetserver_revisions_publish_pin_and_label) {
+    Net net;
+    AssetServer server(net.root / "show");
+    const std::string one = "#usda 1.0\n(\n    doc = \"one\"\n)\n";
+    writeFile(server.fake.root / "props/crate/crate.usda", one);
+    writeFile(server.fake.root / "props/crate/tex/wood.txt", "wood");
+    writeFile(server.fake.root / "loose.txt", "loose");
+    const Endpoint& endpoint = server.endpoint;
+    const std::shared_ptr<Transport> transport = transportFor("usdcc");
+    const std::shared_ptr<Versioning> versioning = versioningFor("usdcc");
+    CHECK(transport && versioning, "the plugin registered its versioning beside its transport");
+    if (!transport || !versioning) return;
+    Cancel cancel;
+    Progress progress;
+    const auto ops = transport->operations();
+    CHECK(ops == std::vector<std::string>({"history", "move_label", "publish", "remove_label"}), "its operations: %d", int(ops.size()));
+
+    // Text only.
+    Pin pin = versioning->parse("usdcc://show/props/crate@12/crate.usda");
+    CHECK(pin.base == "usdcc://show/props/crate/crate.usda" && pin.pin == "12", "a pin on the item's folder: %s %s", pin.base.c_str(), pin.pin.c_str());
+    pin = versioning->parse("../crate@approved/tex/wood.txt");
+    CHECK(pin.base == "../crate/tex/wood.txt" && pin.pin == "approved", "a label, in a relative path too");
+    CHECK(versioning->parse("usdcc://show/props/wood@2.png").pin.empty() && versioning->parse("usdcc://show/me@x.y/a.usd").pin.empty() &&
+              versioning->parse("usdcc://show/props/crate@Big/a.usd").pin.empty(),
+          "a file's own name, and what isn't a number or a label, is no pin");
+    CHECK(versioning->withPin("usdcc://show/props/crate@12/crate.usda", "approved") == "usdcc://show/props/crate@approved/crate.usda" &&
+              versioning->withPin("usdcc://show/props/crate@12/tex/wood.txt", "") == "usdcc://show/props/crate/tex/wood.txt",
+          "a pin changed or taken away where it is");
+    CHECK(versioning->withPin("usdcc://show/props/crate/crate.usda", "3") == "usdcc://show/props/crate@3/crate.usda",
+          "a path not asked about is pinned on its folder");
+
+    // Before anything is published.
+    Result<std::vector<Revision>> listed = versioning->revisions(endpoint, "/props/crate/crate.usda", cancel);
+    CHECK(listed.ok() && listed.value.empty(), "nothing published, no revisions: %s %s", statusName(listed.status), listed.message.c_str());
+    Result<std::string> called = transport->call(endpoint, "/loose.txt", "publish", "{}", cancel);
+    CHECK(!called.ok() && called.message.find("in no item") != std::string::npos, "a file directly in the library can't be published: %s",
+          called.message.c_str());
+
+    // Publishing, from a file in the item.
+    called = transport->call(endpoint, "/props/crate/crate.usda", "publish", "{\"note\": \"first look\"}", cancel);
+    CHECK(called.ok() && called.value.find("\"revision\": 1") != std::string::npos, "publishing a file's item makes revision 1: %s %s",
+          statusName(called.status), (called.ok() ? called.value : called.message).c_str());
+    writeFile(server.fake.root / "props/crate/crate.usda", "#usda 1.0\n(\n    doc = \"two\"\n)\n");
+    // From a file deeper in it: the server says which item that is.
+    called = transport->call(endpoint, "/props/crate/tex/wood.txt", "publish", "{}", cancel);
+    CHECK(called.ok() && called.value.find("\"revision\": 2") != std::string::npos, "and from one deeper in it, revision 2 of the same item");
+    listed = versioning->revisions(endpoint, "/props/crate/tex/wood.txt", cancel);
+    CHECK(listed.ok() && listed.value.size() == 2 && listed.value[0].id == "2" && listed.value[1].id == "1" && listed.value[1].note == "first look" &&
+              listed.value[1].by == "anna" && listed.value[1].time > 0,
+          "the revisions, newest first, with who, when and the note: %d", int(listed.value.size()));
+    CHECK(versioning->withPin("usdcc://show/props/crate/tex/wood.txt", "1") == "usdcc://show/props/crate@1/tex/wood.txt",
+          "once asked about, a file deeper in the item is pinned on the item: %s",
+          versioning->withPin("usdcc://show/props/crate/tex/wood.txt", "1").c_str());
+
+    // Reading a revision.
+    const fs::path into = net.root / "pinned.usda";
+    CHECK(transport->fetch(endpoint, "/props/crate@1/crate.usda", into, std::string(), progress, cancel).ok() && readFile(into) == one,
+          "a pinned path reads what was published");
+    CHECK(transport->list(endpoint, "/props", cancel).value.size() == 1, "and the folders that hold revisions aren't listed");
+
+    // Labels.
+    called = transport->call(endpoint, "/props/crate@2/crate.usda", "move_label", "{\"label\": \"approved\", \"revision\": 1}", cancel);
+    CHECK(called.ok(), "a label put on revision 1: %s", called.message.c_str());
+    listed = versioning->revisions(endpoint, "/props/crate@approved/crate.usda", cancel);
+    CHECK(listed.ok() && listed.value.size() == 2 && listed.value[1].labels == std::vector<std::string>{"approved"} && listed.value[0].labels.empty(),
+          "the list says where it is");
+    CHECK(transport->fetch(endpoint, "/props/crate@approved/crate.usda", into, std::string(), progress, cancel).ok() && readFile(into) == one,
+          "and the label reads that revision");
+    CHECK(transport->call(endpoint, "/props/crate/crate.usda", "move_label", "{\"label\": \"approved\", \"revision\": \"2\"}", cancel).ok() &&
+              transport->fetch(endpoint, "/props/crate@approved/crate.usda", into, std::string(), progress, cancel).ok() &&
+              readFile(into).find("two") != std::string::npos,
+          "moved, it reads the other");
+    called = transport->call(endpoint, "/props/crate/crate.usda", "move_label", "{\"label\": \"Approved!\", \"revision\": 1}", cancel);
+    CHECK(!called.ok() && called.message.find("can't be a label") != std::string::npos, "a label that can't be one is refused here");
+    called = transport->call(endpoint, "/props/crate/crate.usda", "move_label", "{\"label\": \"approved\", \"revision\": 9}", cancel);
+    CHECK(called.status == Status::Missing && called.message.find("no revision 9") != std::string::npos,
+          "a revision that isn't there, in the server's words: %s", called.message.c_str());
+    CHECK(transport->call(endpoint, "/props/crate/crate.usda", "remove_label", "{\"label\": \"approved\"}", cancel).ok() &&
+              transport->call(endpoint, "/props/crate/crate.usda", "remove_label", "{\"label\": \"approved\"}", cancel).status == Status::Missing,
+          "a label taken away, once");
+    called = transport->call(endpoint, "/props/crate/crate.usda", "history", std::string(), cancel);
+    CHECK(called.ok() && called.value.find("\"item\": \"props/crate\"") != std::string::npos, "history is the server's answer as it is");
+    CHECK(transport->call(endpoint, "/props/crate/crate.usda", "delete_everything", "{}", cancel).status == Status::NotSupported,
+          "an operation it doesn't have isn't supported");
+
+    // What the user may do.
+    Result<std::set<std::string>> rights = transport->rights(endpoint, cancel);
+    CHECK(rights.ok() && rights.value == std::set<std::string>({"labels", "read", "write"}), "the user's rights in the library: %s %d",
+          statusName(rights.status), int(rights.value.size()));
+    server.fake.mayLabel = false;
+    rights = transport->rights(endpoint, cancel);
+    CHECK(rights.ok() && !rights.value.count("labels"), "without the right to move labels");
+    called = transport->call(endpoint, "/props/crate/crate.usda", "move_label", "{\"label\": \"approved\", \"revision\": 1}", cancel);
+    CHECK(called.status == Status::NotAllowed && called.message.find("may not move labels") != std::string::npos,
+          "and moving one is refused, in the server's words: %s", called.message.c_str());
+
+    // Through usdcc_assets, as the menus ask, and a stage opened at a revision.
+    const Context context(server.config, "prod");
+    const Revisions asked = askRevisions("usdcc://show/props/crate/crate.usda", context, std::string(), cancel);
+    CHECK(asked.ok() && asked.value.size() == 2, "the menus' list: %s %s", statusName(asked.status), asked.message.c_str());
+    const UsdStageRefPtr stage = UsdStage::Open("usdcc://show/props/crate@1/crate.usda", server.context());
+    CHECK(stage && stage->GetRootLayer()->GetDocumentation() == "one", "a stage opens at revision 1, as it was published");
+    CHECK(server.loginsWentWhereTheyBelong(), "and the token went to the server only");
+}
+
 // docs/ASSET_SERVER_IMPLEMENTATION.md §3.5: one listing for a small folder, a question per
 // file for one the server won't list at once.
 USDCC_TEST(assets_assetserver_resolves_by_listing_or_by_file) {
@@ -2387,6 +2496,104 @@ USDCC_TEST(assets_assetserver_saves_to_a_real_server) {
     const SdfLayerRefPtr check = SdfLayer::OpenAsAnonymous(layerPath);
     CHECK(check && check->GetComment() == "saved to a real server", "with what was changed");
 }
+// ---- Revisions on a real asset server (docs/ASSET_SERVER.md §6): publish, read a revision, label it.
+
+namespace {
+
+// Whether the server's own index has the file, at `etag` when one is given: its folder's listing,
+// asked past what this process saved (which the transport answers with until the server has
+// heard), and not a HEAD, which asks the store about a file the index doesn't know yet.
+bool serverHasHeard(const RealAssetServer& real, const std::string& path, const std::string& etag) {
+    const size_t slash = path.rfind('/');
+    const std::string folder = path.substr(0, slash), name = path.substr(slash + 1);
+    for (int i = 0; i < 100; ++i) {
+        Cancel cancel;
+        Progress quiet;
+        HttpRequest request;
+        request.url = real.endpoint.url + "/tree" + percentEncodeStrict(folder, true);
+        request.credential = real.endpoint.credential;
+        request.credentialOverHttp = true;
+        const HttpResponse response = httpRequest(request, quiet, cancel);
+        const JsValue root = response.status == Status::Ok && response.code == 200 ? JsParseString(response.body) : JsValue();
+        if (root.IsObject() && root.GetJsObject().count("entries") && root.GetJsObject().at("entries").IsArray()) {
+            for (const JsValue& entry : root.GetJsObject().at("entries").GetJsArray()) {
+                if (!entry.IsObject()) continue;
+                const JsObject& listed = entry.GetJsObject();
+                const auto named = listed.find("name");
+                const auto tag = listed.find("etag");
+                if (named == listed.end() || !named->second.IsString() || named->second.GetString() != name) continue;
+                if (etag.empty() || (tag != listed.end() && tag->second.IsString() && tag->second.GetString() == etag)) return true;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    return false;
+}
+
+}  // namespace
+
+USDCC_TEST(assets_assetserver_revisions_on_a_real_server) {
+    if (!RealAssetServer::named()) return;
+    Net net;
+    RealAssetServer real;
+    const Endpoint& endpoint = real.endpoint;
+    const std::shared_ptr<Transport> transport = transportFor("usdcc");
+    const std::shared_ptr<Versioning> versioning = versioningFor("usdcc");
+    CHECK(transport && versioning, "the protocol and its versioning");
+    if (!transport || !versioning) return;
+    Cancel cancel;
+    Progress progress;
+    const ArResolverContextBinder binder(real.context());
+    const Context context(real.config, "prod");
+    const std::string folder = "published/run-" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count());
+    const std::string crate = "usdcc://show/" + folder + "/crate.usda";
+    const std::string one = "#usda 1.0\n(\n    doc = \"one\"\n)\n";
+
+    TfErrorMark saving;
+    CHECK(writeAsset(crate, one) && writeAsset("usdcc://show/" + folder + "/tex/wood.txt", "wood"), "an item's two files saved: %s",
+          errorsOf(saving).c_str());
+    saving.Clear();
+    CHECK(serverHasHeard(real, "/" + folder + "/crate.usda", "") && serverHasHeard(real, "/" + folder + "/tex/wood.txt", ""),
+          "and the server has heard of them");
+    Result<std::vector<Revision>> listed = versioning->revisions(endpoint, "/" + folder + "/crate.usda", cancel);
+    CHECK(listed.ok() && listed.value.empty(), "nothing published yet: %s %s", statusName(listed.status), listed.message.c_str());
+
+    Result<std::string> called = callUri(crate, context, "publish", "{\"note\": \"first look\"}", cancel);
+    CHECK(called.ok() && called.value.find("\"revision\":1") != std::string::npos, "published as revision 1: %s",
+          (called.ok() ? called.value : called.message).c_str());
+    CHECK(writeAsset(crate, "#usda 1.0\n(\n    doc = \"two\"\n)\n"), "saved again");
+    const Result<Entry> saved = transport->stat(endpoint, "/" + folder + "/crate.usda", cancel);
+    CHECK(saved.ok() && serverHasHeard(real, "/" + folder + "/crate.usda", saved.value.etag), "and the server has heard of that");
+    called = callUri("usdcc://show/" + folder + "/tex/wood.txt", context, "publish", "{}", cancel);
+    CHECK(called.ok() && called.value.find("\"revision\":2") != std::string::npos, "published again from a file deeper in it: revision 2");
+
+    listed = versioning->revisions(endpoint, "/" + folder + "/tex/wood.txt", cancel);
+    CHECK(listed.ok() && listed.value.size() == 2 && listed.value[0].id == "2" && listed.value[1].note == "first look",
+          "two revisions, newest first: %d", int(listed.value.size()));
+    const fs::path into = net.root / "pinned.usda";
+    CHECK(transport->fetch(endpoint, "/" + folder + "@1/crate.usda", into, std::string(), progress, cancel).ok() && readFile(into) == one,
+          "revision 1 reads what was published, after the save");
+    const std::string pinned = versioning->withPin("usdcc://show/" + folder + "/tex/wood.txt", "1");
+    CHECK(pinned == "usdcc://show/" + folder + "@1/tex/wood.txt", "a file deeper in the item is pinned on the item: %s", pinned.c_str());
+    const UsdStageRefPtr stage = UsdStage::Open("usdcc://show/" + folder + "@1/crate.usda", real.context());
+    CHECK(stage && stage->GetRootLayer()->GetDocumentation() == "one", "a stage opens at revision 1");
+
+    const Result<std::set<std::string>> rights = transport->rights(endpoint, cancel);
+    CHECK(rights.ok() && rights.value.count("write") && rights.value.count("labels"), "the login may write and move labels: %s",
+          rights.message.c_str());
+    called = callUri(crate, context, "move_label", "{\"label\": \"approved\", \"revision\": 1}", cancel);
+    CHECK(called.ok(), "'approved' put on revision 1: %s", called.message.c_str());
+    CHECK(transport->fetch(endpoint, "/" + folder + "@approved/crate.usda", into, std::string(), progress, cancel).ok() && readFile(into) == one,
+          "and it reads that revision");
+    listed = versioning->revisions(endpoint, "/" + folder + "@approved/crate.usda", cancel);
+    CHECK(listed.ok() && listed.value.size() == 2 && listed.value[1].labels == std::vector<std::string>{"approved"}, "the list says so");
+    called = callUri(crate, context, "move_label", "{\"label\": \"approved\", \"revision\": 7}", cancel);
+    CHECK(called.status == Status::Missing, "a revision that isn't there: %s", called.message.c_str());
+    TfErrorMark writing;
+    CHECK(!writeAsset("usdcc://show/" + folder + "@1/crate.usda", "no"), "a revision can't be saved over");
+    writing.Clear();
+}
+
 #endif  // USDCC_ASSETS_ASSETSERVER_PROTOCOL_DIR
 
 #ifdef USDCC_ASSETS_HTTP_PROTOCOL_DIR

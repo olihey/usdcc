@@ -113,7 +113,7 @@ the same, made from the code, with every field; `/openapi.json` is that for a pr
 | `POST <library>/move` | `{"from": "…", "to": "…"}`: renames or moves a file (`200`) or a folder (`202`, with an `id`) |
 | `GET <library>/moves/<id>` | How far a folder's move is: `state`, `files`, `copied`, `removed`, `failed` |
 | `POST <library>/revisions/<item>` | `{"note": "…"}`: publishes the item folder as its next revision (`201`): `revision`, `time`, `by`, `note`, `files` |
-| `GET <library>/revisions/<item>` | The item's revisions, newest first, each with its labels; and `labels`, each label's revision |
+| `GET <library>/revisions/<path>` | The revisions of the item `path` is in (the item, or a file or folder in it, pinned or not), newest first, each with its labels; `labels`, each label's revision; and `item`, which item that is. A path in no item is answered for its folder, with none |
 | `PUT <library>/labels/<label>/<item>` | `{"revision": n}`: sets or moves a label. Needs `labels` |
 | `DELETE <library>/labels/<label>/<item>` | Takes a label away (`204`) |
 

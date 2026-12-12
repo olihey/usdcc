@@ -792,6 +792,160 @@ ServerResponse signUploads(AssetServerFake& server, const ServerRequest& request
     return response;
 }
 
+// A name `<item>@<pin>`'s pin, as the server takes one: a number, or a label.
+bool isPinText(const std::string& pin) {
+    if (pin.empty() || pin.size() > 64) return false;
+    if (std::isdigit(static_cast<unsigned char>(pin.front()))) {
+        return pin.front() != '0' && std::all_of(pin.begin(), pin.end(), [](char c) { return std::isdigit(static_cast<unsigned char>(c)); });
+    }
+    return std::islower(static_cast<unsigned char>(pin.front())) &&
+           std::all_of(pin.begin(), pin.end(), [](char c) { return std::islower(static_cast<unsigned char>(c)) || std::isdigit(static_cast<unsigned char>(c)) || c == '-' || c == '_'; });
+}
+
+// A folder's name that pins a revision: "Crate@12", "Crate@approved".
+bool isPinnedName(const std::string& name) {
+    const size_t at = name.rfind('@');
+    return at != std::string::npos && at > 0 && isPinText(name.substr(at + 1));
+}
+
+// The item a path (no slashes around it) is in, as the server finds it; empty for a file
+// directly in the library. False when there's nothing there and no item around it.
+bool fakeItemOf(AssetServerFake& server, const std::string& path, std::string* item) {
+    std::vector<std::string> names;
+    for (size_t begin = 0; begin <= path.size() && !path.empty();) {
+        const size_t end = std::min(path.find('/', begin), path.size());
+        names.push_back(path.substr(begin, end - begin));
+        begin = end + 1;
+    }
+    std::string above;
+    for (size_t i = 0; i < names.size(); ++i) {
+        const size_t at = names[i].rfind('@');
+        if (at != std::string::npos && at > 0 && isPinText(names[i].substr(at + 1)) &&
+            !(i + 1 == names.size() && names[i].find('.', at) != std::string::npos)) {
+            *item = above + names[i].substr(0, at);
+            return true;
+        }
+        above += names[i];
+        if (server.published.count(above)) {
+            *item = above;
+            return true;
+        }
+        above += "/";
+    }
+    std::error_code error;
+    const fs::path at = server.root / usdcc::assets::fromUtf8(path);
+    if (path.empty() || fs::is_directory(at, error)) {
+        *item = path;
+        return true;
+    }
+    if (fs::is_regular_file(at, error)) {
+        const size_t slash = path.rfind('/');
+        *item = slash == std::string::npos ? std::string() : path.substr(0, slash);
+        return true;
+    }
+    return false;
+}
+
+ServerResponse jsonAnswer(std::string body, int code = 200) {
+    ServerResponse response;
+    response.code = code;
+    response.headers.push_back({"Content-Type", "application/json"});
+    response.body = std::move(body);
+    return response;
+}
+
+std::string revisionJson(const AssetServerFake& server, const std::string& item, const AssetServerFake::Published& one) {
+    std::string json = "{\"revision\": " + std::to_string(one.number) + ", \"time\": \"" + isoDate(kModified + one.number) +
+                       "\", \"by\": " + jsonText(one.by) + ", \"note\": " + jsonText(one.note) +
+                       ", \"files\": " + std::to_string(one.files) + ", \"labels\": [";
+    bool first = true;
+    if (const auto labels = server.labels.find(item); labels != server.labels.end()) {
+        for (const auto& [label, number] : labels->second) {
+            if (number != one.number) continue;
+            json += (first ? "" : ", ") + jsonText(label);
+            first = false;
+        }
+    }
+    return json + "]}";
+}
+
+// `<item>@<pin>`'s folder made a copy of `from`'s.
+void copyFolder(const fs::path& from, const fs::path& to) {
+    std::error_code error;
+    fs::remove_all(to, error);
+    fs::copy(from, to, fs::copy_options::recursive, error);
+}
+
+// /revisions/<path> and /labels/<label>/<item>.
+ServerResponse serveRevisions(AssetServerFake& server, const ServerRequest& request, const std::string& call) {
+    const bool isLabels = call.rfind("/labels/", 0) == 0;
+    std::string path = usdcc::assets::percentDecode(call.substr(isLabels ? 8 : 11));
+    std::string label;
+    if (isLabels) {
+        const size_t slash = path.find('/');
+        label = path.substr(0, slash);
+        path = slash == std::string::npos ? std::string() : path.substr(slash + 1);
+    }
+    while (!path.empty() && path.back() == '/') path.pop_back();
+    const std::lock_guard<std::mutex> lock(server.mutex);
+    std::error_code error;
+    if (!isLabels && request.method == "GET") {
+        std::string item;
+        if (!fakeItemOf(server, path, &item)) return refusal(404, "not_found", "The library '" + server.library + "' has nothing at '" + path + "'");
+        std::string json = "{\"item\": " + jsonText(item) + ", \"revisions\": [";
+        const std::vector<AssetServerFake::Published>& all = server.published[item];
+        for (auto one = all.rbegin(); one != all.rend(); ++one) json += (one == all.rbegin() ? "" : ", ") + revisionJson(server, item, *one);
+        json += "], \"labels\": {";
+        bool first = true;
+        for (const auto& [name, number] : server.labels[item]) {
+            json += (first ? "" : ", ") + jsonText(name) + ": " + std::to_string(number);
+            first = false;
+        }
+        return jsonAnswer(json + "}}");
+    }
+    if (!isLabels && request.method == "POST") {
+        if (!server.mayWrite) return refusal(403, "not_allowed", "'" + server.user + "' may not write to the library '" + server.library + "'");
+        const fs::path folder = server.root / usdcc::assets::fromUtf8(path);
+        if (path.empty() || !fs::is_directory(folder, error)) return refusal(404, "not_found", "The library has no folder '" + path + "'");
+        std::string item;
+        if (fakeItemOf(server, path, &item) && item != path) return refusal(409, "in_an_item", "'" + path + "' is inside '" + item + "', which has revisions");
+        const PXR_NS::JsValue asked = PXR_NS::JsParseString(request.body);
+        AssetServerFake::Published one;
+        one.number = int(server.published[path].size()) + 1;
+        one.by = server.user;
+        if (asked.IsObject() && asked.GetJsObject().count("note") && asked.GetJsObject().at("note").IsString()) {
+            one.note = asked.GetJsObject().at("note").GetString();
+        }
+        for (const fs::directory_entry& each : fs::recursive_directory_iterator(folder, error)) one.files += each.is_regular_file(error) ? 1 : 0;
+        copyFolder(folder, server.root / usdcc::assets::fromUtf8(path + "@" + std::to_string(one.number)));
+        server.published[path].push_back(one);
+        return jsonAnswer(revisionJson(server, path, one), 201);
+    }
+    if (!isLabels) return refusal(405, "not_this_way", "GET or POST");
+    if (!server.mayLabel) return refusal(403, "not_allowed", "'" + server.user + "' may not move labels in the library '" + server.library + "'");
+    if (!isPinText(label) || std::isdigit(static_cast<unsigned char>(label.front()))) return refusal(400, "bad_label", "'" + label + "' can't be a label");
+    const fs::path labelled = server.root / usdcc::assets::fromUtf8(path + "@" + label);
+    if (request.method == "DELETE") {
+        if (!server.labels[path].erase(label)) return refusal(404, "not_found", "'" + path + "' has no label '" + label + "'");
+        fs::remove_all(labelled, error);
+        ServerResponse response;
+        response.code = 204;
+        return response;
+    }
+    if (request.method != "PUT") return refusal(405, "not_this_way", "PUT or DELETE");
+    const PXR_NS::JsValue asked = PXR_NS::JsParseString(request.body);
+    const int number = asked.IsObject() && asked.GetJsObject().count("revision") && asked.GetJsObject().at("revision").IsInt()
+                           ? asked.GetJsObject().at("revision").GetInt()
+                           : 0;
+    if (number < 1 || number > int(server.published[path].size())) {
+        return refusal(404, "no_revision", "'" + path + "' has no revision " + std::to_string(number));
+    }
+    server.labels[path][label] = number;
+    copyFolder(server.root / usdcc::assets::fromUtf8(path + "@" + std::to_string(number)), labelled);
+    return jsonAnswer("{\"item\": " + jsonText(path) + ", \"label\": " + jsonText(label) + ", \"revision\": " + std::to_string(number) +
+                      ", \"by\": " + jsonText(server.user) + ", \"time\": \"" + isoDate(kModified) + "\"}");
+}
+
 }  // namespace
 
 void AssetServerFake::heard() {
@@ -818,9 +972,18 @@ ServerResponse serveAssetServerApi(AssetServerFake& server, const ServerRequest&
     }
     const std::string target = request.target.substr(0, request.target.find('?'));
     const std::string base = "/api/v1/libraries/" + server.library;
+    if (target == "/api/v1") {
+        std::string rights = "\"read\"";
+        if (server.mayWrite) rights += ", \"write\"";
+        if (server.mayLabel) rights += ", \"labels\"";
+        return jsonAnswer("{\"name\": \"usdcc-assetserver\", \"user\": " + jsonText(server.user) + ", \"libraries\": [{\"name\": " +
+                          jsonText(server.library) + ", \"url\": " + jsonText("http://" + headerOf(request, "host") + base) +
+                          ", \"rights\": [" + rights + "]}]}");
+    }
     if (target.rfind(base + "/", 0) != 0) return refusal(404, "no_library", "There's no such library");
     const std::string call = target.substr(base.size());
     if (call == "/uploads") return signUploads(server, request);
+    if (call.rfind("/revisions/", 0) == 0 || call.rfind("/labels/", 0) == 0) return serveRevisions(server, request, call);
     const bool isTree = call == "/tree" || call.rfind("/tree/", 0) == 0;
     if (!isTree && call.rfind("/files/", 0) != 0) return refusal(404, "not_found", "Not found");
 
@@ -846,7 +1009,7 @@ ServerResponse serveAssetServerApi(AssetServerFake& server, const ServerRequest&
         for (const fs::directory_entry& each : fs::directory_iterator(file, error)) {
             const std::string name = usdcc::assets::toUtf8(each.path().filename());
             const bool folder = each.is_directory(error);
-            if (folder && name.front() == '.') continue;
+            if (folder && (name.front() == '.' || isPinnedName(name))) continue;
             // As the index has it, which may be a moment behind.
             const std::string below = path.empty() ? name : path + "/" + name;
             if (folder && !indexedFolder(server, below, each.path())) continue;

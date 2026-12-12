@@ -442,7 +442,7 @@ jobs:
           docker compose up --detach --build
           curl -fsS --retry 60 --retry-delay 2 --retry-all-errors http://127.0.0.1:8443/ && echo
           # A login that may write too: the tests save to the library as well as read it.
-          token="$(docker compose run --rm --no-deps -T server users add ci --state /state --library show --may read,write)"
+          token="$(docker compose run --rm --no-deps -T server users add ci --state /state --library show --may read,write,labels)"
           echo "::add-mask::$token"
           library=http://127.0.0.1:8443/api/v1/libraries/show
 

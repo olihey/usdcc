@@ -102,6 +102,17 @@ struct AssetPathContext {
     // Its revisions, newest first, as its server last said. Never waits: throws AskingServer
     // while they're being asked, and std::runtime_error when the server couldn't say.
     std::vector<usdcc::assets::Revision> revisions() const;
+    // The revision its pin names now, the newest without one; nothing when the server has none
+    // by that name. Throws as revisions() does.
+    std::optional<usdcc::assets::Revision> revision() const;
+
+    // Whether its server has the operation `operation` ("publish", "move_label"): no server is
+    // asked, it's the protocol's list (§6.1). False for a local file.
+    bool offers(const std::string& operation) const;
+    // The operation on its server, JSON in and out (§6.1): waits, so a command sends it on a
+    // worker. A local file, or a path that names no server, is an Error.
+    usdcc::assets::Result<std::string> call(const std::string& operation, const std::string& json,
+                                            usdcc::assets::Cancel& cancel) const;
 };
 
 struct AssetPathAction {
