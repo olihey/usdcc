@@ -9,8 +9,8 @@ itself isn't repeated here; "the design's §n" is a section of that page.
 in CI, against RustFS 1.0.7. PR 2 is merged too (§5.2, #268): the index and the API for
 reading, tested against the store in memory and, in CI, against RustFS 1.0.7. PR 3 is merged as
 well (§5.3, #270): the `usdcc://` protocol in usdcc, tested against a server made up in the test
-program and, in CI, against the real server on RustFS 1.0.7. PR 4 is written on top of that
-(§6.1): uploads, a delete and a move on the server, tested against the store in memory and, in
+program and, in CI, against the real server on RustFS 1.0.7. PR 4 is merged like them (§6.1,
+#273): uploads, a delete and a move on the server, tested against the store in memory and, in
 CI, against RustFS 1.0.7. PR 5 is written on top of that (§6.2): saving from usdcc, tested
 against a server made up in the test program and against the real server on the store in
 memory; against RustFS it hasn't run yet. "Checked" means read in this repository on that day,
@@ -613,6 +613,8 @@ Done when Save in usdcc writes to the server, a second writer is refused, and a 
 the API is in the bucket's `assets.json`.
 
 ### 6.1 PR 4: uploads, delete and move on the server
+
+Written on 2026-12-11, on top of PR 3, and merged on 2026-12-12 (#273; its issue is #272).
 
 - **`api/uploads.py`:** `POST …/uploads` with a list of `{path, size, sha256, base}`. `base` is an
   ETag, "none" or "any". The answer per file: `{url, headers}`, or `{exists: true}` when the
