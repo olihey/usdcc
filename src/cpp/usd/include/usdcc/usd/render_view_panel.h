@@ -4,10 +4,13 @@
 
 #include "usdcc/core/signal.h"
 #include "usdcc/usd/render_camera.h"
+#include "usdcc/usd/render/final_renderer.h"
 #include "usdcc/ui/view_panel.h"
 #include "usdcc/usd/stage.h"
 
 #include <pxr/base/gf/matrix4d.h>
+#include <pxr/base/tf/token.h>
+#include <pxr/base/vt/value.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/prim.h>
 
@@ -17,6 +20,7 @@
 #include <QString>
 #include <QWidget>
 
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -165,6 +169,29 @@ public:
     // Whether this renders again after edits (the Update on Edits check box).
     bool updatesOnEdits() const;
 
+    // --- The renderer's settings (docs/RENDER_VIEW_PANEL.md §9): what settingsSchema() lists, in
+    // final renders' shape, each with this panel's own value or else its default. Shown in the
+    // options menu's Render Settings, kept in sessions; Duplicate copies them
+    // (setSettingOverrides()). Keyed by RenderSettingField::rendererKey.
+    using SettingValues = std::map<PXR_NS::TfToken, PXR_NS::VtValue>;
+    const std::vector<usdcc::render::RenderSettingField>& settingFields() const { return m_settingFields; }
+    // Every listed field's value, in the field's own type: the panel's, else the default.
+    SettingValues settingValues() const;
+    // The values set in this panel. A key the renderer doesn't list now is kept, as it was set.
+    const SettingValues& settingOverrides() const { return m_settingOverrides; }
+    // Sets a listed field's value, converted to its type (render::fieldValueOf()); an empty value
+    // goes back to the default. False, and nothing changes, for a key that isn't listed or a value
+    // that doesn't fit (another type, out of range, not a choice). settingsChanged() follows a
+    // change of what the renderer gets.
+    bool setSetting(const PXR_NS::TfToken& key, const PXR_NS::VtValue& value);
+    bool resetSetting(const PXR_NS::TfToken& key) { return setSetting(key, PXR_NS::VtValue()); }
+    // Replaces all of the panel's values (Duplicate, a session): settingsChanged() once, for what
+    // changed. A value that doesn't fit its field is dropped.
+    void setSettingOverrides(const SettingValues& values);
+    // Asks settingsSchema() again, as a change of Settings does (a default read from Settings).
+    // settingsChanged() follows for each value that moved with it.
+    void refreshSettingFields();
+
     // The picture shown now, in display colors, for those who send it elsewhere (a viewport
     // broadcast, docs/VIEWPORT_BROADCAST.md phase 5). image(); for a renderer that presents
     // on its own (RTX), what it read back last, or a null image.
@@ -216,6 +243,13 @@ protected:
     // The renderer's own entries in the options menu (a render mode, Fit to View),
     // after the shared Camera, Resolution and Update on Edits, before Settings….
     virtual void populateRendererOptions(QMenu* menu) { (void)menu; }
+    // The renderer's settings (§9), as final renderers list theirs: asked by finishSetup() and
+    // again when Settings change, so a default may be read from Settings. None here.
+    virtual std::vector<usdcc::render::RenderSettingField> settingsSchema() { return {}; }
+    // Values changed (setSetting(), a reset, a session, a new default): all of them, and the keys
+    // of those that changed. Here: reload(), when there is a stage. A renderer that can take a
+    // value as it renders does that instead.
+    virtual void settingsChanged(const SettingValues& values, const std::vector<PXR_NS::TfToken>& changed);
     // Save Image: PNG, JPEG or TIFF of the image shown; ".exr" writes the linear image
     // (showLinearImage()) without the view transform, and fails without one.
     virtual void saveRenderedImage(const QString& path);
@@ -249,6 +283,11 @@ private:
     QString idleMessage() const;
     // The linear image through the view transform, on a worker; one at a time.
     void transformLinearImage();
+    // The options menu's Render Settings: a form of settingFields() (§9).
+    void addSettingsMenu(QMenu* menu);
+    // settingsChanged() for the keys whose value differs between `before` and now.
+    void tellSettingsChanged(const SettingValues& before);
+    const usdcc::render::RenderSettingField* settingField(const PXR_NS::TfToken& key) const;
 
     QToolButton* m_renderButton;
     QToolButton* m_refreshButton;
@@ -288,6 +327,8 @@ private:
     usdcc::core::Signal<double>::Connection m_timeConnection;
     QTimer* m_timeTimer = nullptr;
     std::optional<bool> m_animated;  // stageIsAnimated(), until the next edit
+    std::vector<usdcc::render::RenderSettingField> m_settingFields;
+    SettingValues m_settingOverrides;
 };
 
 }  // namespace usdcc::usd

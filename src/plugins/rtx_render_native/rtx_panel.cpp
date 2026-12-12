@@ -1,6 +1,5 @@
 #include "usdcc/plugin/plugin.h"
 
-#include <QActionGroup>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QCloseEvent>
@@ -16,6 +15,7 @@
 #include <QPointer>
 #include <QProgressDialog>
 #include <QShowEvent>
+#include <QSignalBlocker>
 #include <QThreadPool>
 #include <QTimer>
 #include <algorithm>
@@ -23,6 +23,7 @@
 #include <utility>
 
 #include "rtx_panel.h"
+#include "rtx_final.h"
 #include "navigation.h"
 #include "stage_bridge.h"
 #include "usdcc/core/qt_text.h"
@@ -52,6 +53,12 @@ Roots roots(const std::filesystem::path& folder) {
     if (result.stage.isEmpty()) result.stage = QDir::toNativeSeparators(usdcc::core::toQString(folder / "runtime/ovstage"));
     return result;
 }
+// The panel's own Render Settings keys; light matching shares final renders' attributes.
+constexpr const char* kModeKey = "rtx:mode";
+constexpr const char* kFramesKey = "rtx:frames";
+constexpr const char* kSamplesKey = "rtx:samples";
+constexpr const char* kTonemapKey = "rtx:tonemap";
+
 class RtxRenderPanel final : public usdcc::usd::RenderViewPanel {
 public:
     RtxRenderPanel(usdcc::plugin::Host& host, usdcc::usd::StageRefPtr stage, const QString& title, QWidget* parent, EngineFactory engineFactory, PresentationFactory presentationFactory)
@@ -62,17 +69,15 @@ public:
         container->setObjectName("nativeRtxSurface");
         container->setFocusPolicy(Qt::StrongFocus);
         setPresentationWidget(container);
-        // The mode, as the options menu's Mode shows it (populateRendererOptions()); not shown.
+        // The mode, as Render Settings' Mode has it (kModeKey); not shown. Setting it sets that.
         m_mode = new QComboBox(this);
         m_mode->hide();
         m_mode->setObjectName("nativeRtxMode");
         m_mode->addItems({"Real-Time", "Path Tracing", "Minimal"});
         auto& settings = usdcc::core::Settings::instance();
-        m_mode->setCurrentText(QString::fromStdString(settings.get<std::string>("RtxRender/mode", "Real-Time")));
         setEditDelay(settings.get<int>("RtxRender/editDelay", 30));
-        connect(m_mode, &QComboBox::currentTextChanged, this, [this](const QString&) {
-            notifyOptionsChanged();
-            reload();
+        connect(m_mode, &QComboBox::currentTextChanged, this, [this](const QString& text) {
+            setSetting(PXR_NS::TfToken(kModeKey), PXR_NS::VtValue(text.toStdString()));
         });
         if (auto* inputWindow = m_window->window()) {
             m_input = new NavigationInput(inputWindow, this);
@@ -90,12 +95,10 @@ public:
         m_selectionConnection = m_host.stageManager->selectionChanged.connect(
             [this](const auto& changedStage, const auto&) { if (changedStage == currentStage()) refreshSelection(); });
         bindSelection();
+        // The budgets, the mode and light matching are Render Settings' defaults: RenderViewPanel
+        // asks settingsSchema() again when Settings change, and settingsChanged() reloads.
         m_settings = settings.changed.connect([this](const std::string& key) {
-            if (key == "RtxRender/editDelay")
-                setEditDelay(usdcc::core::Settings::instance().get<int>(key, 30));
-            else if (key == "RtxRender/frameBudget" || key == "RtxRender/sampleBudget" ||
-                     key == kMatchStormLightsKey || key == kLightMultiplierKey)
-                reload();
+            if (key == "RtxRender/editDelay") setEditDelay(usdcc::core::Settings::instance().get<int>(key, 30));
         });
         m_window->presented = [this](QSize size, const QString& error) {
             if (!error.isEmpty()) {
@@ -120,6 +123,7 @@ public:
         setProperty("nativeRtxImageSize", QSize());
         setProperty("nativeRtxFrameSerial", qulonglong(0));
         finishSetup();
+        showMode();
         setSettingsCategory("RTX");
         panels.push_back(this);
         m_host.log(usdcc::core::LogLevel::Info, "Native RTX registered; SDK and GPU loading deferred until Render");
@@ -143,8 +147,7 @@ public:
     }
     usdcc::ui::ViewPanel* duplicate(QWidget* parent) const override {
         auto* panel = new RtxRenderPanel(m_host, currentStage(), windowTitle(), parent, m_engineFactory, m_presentationFactory);
-        panel->m_mode->setCurrentIndex(m_mode->currentIndex());
-        panel->m_tonemap = m_tonemap;
+        panel->setSettingOverrides(settingOverrides());
         panel->setColorView(colorView());
         if (usesLocalCamera()) {
             panel->m_navigation = m_navigation;
@@ -158,36 +161,76 @@ public:
     }
 
 protected:
-    // Mode, Fit to View and Reset Camera, after the app's Camera, Resolution and Update on Edits.
+    // Fit to View and Reset Camera, after the app's Camera, Resolution and Update on Edits; Mode,
+    // the budgets, light matching and Tonemap are Render Settings (settingsSchema()).
     void populateRendererOptions(QMenu* menu) override {
-        QMenu* modes = menu->addMenu("Mode");
-        auto* group = new QActionGroup(modes);
-        for (int i = 0; i < m_mode->count(); ++i) {
-            QAction* action = modes->addAction(m_mode->itemText(i));
-            action->setCheckable(true);
-            action->setChecked(i == m_mode->currentIndex());
-            group->addAction(action);
-            connect(action, &QAction::triggered, m_mode, [this, i] { m_mode->setCurrentIndex(i); });
-        }
-        QAction* tonemap = menu->addAction("RTX Tonemap");
-        tonemap->setObjectName("nativeRtxTonemap");
-        tonemap->setCheckable(true);
-        tonemap->setChecked(m_tonemap);
-        tonemap->setToolTip(
-            "Show ovrtx's own tonemapped image (LdrColor), as Omniverse does, instead of the "
-            "linear one through usdcc's view transform");
-        connect(tonemap, &QAction::toggled, this, [this](bool on) {
-            if (on == m_tonemap) return;
-            m_tonemap = on;
-            notifyOptionsChanged();
-            reload();
-        });
         QAction* fit = menu->addAction("Fit to View", this, [this] { frameScene(); });
         fit->setToolTip("Frame the whole scene in this RTX camera (F over the image)");
         QAction* reset = menu->addAction("Reset Camera", this, [this] { m_navigation.reset(); publishNavigation(); });
         reset->setToolTip("Reset this RTX camera (Home over the image)");
     }
     std::optional<QString> setupProblem() override { return runtimeProblem(runtimeRoots(m_host.folder)); }
+    // docs/RTX_RENDER.md: the defaults are Settings > RTX's, which only new panels used to read.
+    std::vector<usdcc::render::RenderSettingField> settingsSchema() override {
+        using Field = usdcc::render::RenderSettingField;
+        auto& settings = usdcc::core::Settings::instance();
+        const auto field = [](const char* key, const char* label, Field::Type type, PXR_NS::VtValue value) {
+            Field made;
+            made.attribute = key;
+            made.rendererKey = PXR_NS::TfToken(key);
+            made.label = label;
+            made.type = type;
+            made.defaultValue = std::move(value);
+            return made;
+        };
+        std::vector<Field> fields;
+        Field mode = field(kModeKey, "Mode", Field::Type::Choice,
+                           PXR_NS::VtValue(settings.get<std::string>("RtxRender/mode", "Real-Time")));
+        mode.choices = {"Real-Time", "Path Tracing", "Minimal"};
+        if (std::find(mode.choices.begin(), mode.choices.end(), mode.defaultValue.Get<std::string>()) == mode.choices.end())
+            mode.defaultValue = PXR_NS::VtValue(std::string("Real-Time"));
+        mode.help = "Path Tracing refines toward its samples; the others render their frames";
+        fields.push_back(mode);
+        Field frames = field(kFramesKey, "Real-Time / Minimal frames", Field::Type::Int,
+                             PXR_NS::VtValue(std::clamp(settings.get<int>("RtxRender/frameBudget", 128), 1, 4096)));
+        frames.hasRange = true;
+        frames.minimum = 1;
+        frames.maximum = 4096;
+        frames.help = "Frames rendered in Real-Time and Minimal before it stops";
+        fields.push_back(frames);
+        Field samples = field(kSamplesKey, "Path Tracing samples", Field::Type::Int,
+                              PXR_NS::VtValue(std::clamp(settings.get<int>("RtxRender/sampleBudget", 128), 1, 4096)));
+        samples.hasRange = true;
+        samples.minimum = 1;
+        samples.maximum = 4096;
+        samples.help = "Samples per pixel Path Tracing refines toward";
+        fields.push_back(samples);
+        Field match = field(kRtxMatchLightsAttribute, "Match Storm light intensities", Field::Type::Bool,
+                            PXR_NS::VtValue(settings.get<bool>(kMatchStormLightsKey, true)));
+        match.group = "Lighting";
+        match.help = "The viewport's brightness: the camera gets unit exposure instead of ovrtx's default";
+        fields.push_back(match);
+        Field multiplier = field(kRtxLightMultiplierAttribute, "Intensity multiplier", Field::Type::Float,
+                                 PXR_NS::VtValue(std::clamp(settings.get<double>(kLightMultiplierKey, 1.0),
+                                                            kMinLightMultiplier, kMaxLightMultiplier)));
+        multiplier.group = "Lighting";
+        multiplier.hasRange = true;
+        multiplier.minimum = kMinLightMultiplier;
+        multiplier.maximum = kMaxLightMultiplier;
+        multiplier.help = "While matching Storm: 2 is one stop brighter, 0.5 one stop darker";
+        fields.push_back(multiplier);
+        Field tonemap = field(kTonemapKey, "RTX Tonemap", Field::Type::Bool, PXR_NS::VtValue(false));
+        tonemap.group = "Image";
+        tonemap.help =
+            "ovrtx's own tonemapped image (LdrColor), as Omniverse shows it, instead of the linear one "
+            "through usdcc's view transform";
+        fields.push_back(tonemap);
+        return fields;
+    }
+    void settingsChanged(const SettingValues& values, const std::vector<PXR_NS::TfToken>& changed) override {
+        showMode();
+        RenderViewPanel::settingsChanged(values, changed);  // a new snapshot
+    }
     void startRender() override {
         try {
             if (m_engine && m_engine->isClosed()) m_engine.reset();
@@ -226,7 +269,7 @@ protected:
             // Flattened here, where the stage is edited; written out for ovrtx on a worker
             // (finishSnapshot()), the longer part for a large stage. Asking again drops it.
             SnapshotSource source =
-                takeSnapshotSource(currentStage(), camera, renderSize(), mode(), lightMatch(), m_tonemap, renderTime());
+                takeSnapshotSource(currentStage(), camera, renderSize(), mode(), lightMatch(), tonemap(), renderTime());
             m_orthographic = camera.orthographic;
             m_dirty = false;
             m_snapshotting = true;
@@ -469,21 +512,33 @@ private:
             });
         refreshSelection();
     }
+    // Render Settings' value of `key`, as T.
+    template <typename T>
+    T setting(const char* key, T fallback) const {
+        const SettingValues values = settingValues();
+        const auto found = values.find(PXR_NS::TfToken(key));
+        if (found == values.end()) return fallback;
+        const PXR_NS::VtValue cast = PXR_NS::VtValue::Cast<T>(found->second);
+        return cast.IsHolding<T>() ? cast.UncheckedGet<T>() : fallback;
+    }
     Mode mode() const {
-        return m_mode->currentIndex() == 1   ? Mode::PathTracing
-               : m_mode->currentIndex() == 2 ? Mode::Minimal
-                                             : Mode::RealTime;
+        const std::string text = setting<std::string>(kModeKey, "Real-Time");
+        return text == "Path Tracing" ? Mode::PathTracing : text == "Minimal" ? Mode::Minimal
+                                                                              : Mode::RealTime;
     }
     int budget() const {
-        return std::clamp(usdcc::core::Settings::instance().get<int>(
-                              mode() == Mode::PathTracing ? "RtxRender/sampleBudget" : "RtxRender/frameBudget", 128),
-                          1, 4096);
+        return std::clamp(setting<int>(mode() == Mode::PathTracing ? kSamplesKey : kFramesKey, 128), 1, 4096);
     }
-    static LightMatch lightMatch() {
-        auto& settings = usdcc::core::Settings::instance();
-        return {.on = settings.get<bool>(kMatchStormLightsKey, true),
-                .multiplier = std::clamp(settings.get<double>(kLightMultiplierKey, 1.0), kMinLightMultiplier,
+    LightMatch lightMatch() const {
+        return {.on = setting<bool>(kRtxMatchLightsAttribute, true),
+                .multiplier = std::clamp(setting<double>(kRtxLightMultiplierAttribute, 1.0), kMinLightMultiplier,
                                          kMaxLightMultiplier)};
+    }
+    bool tonemap() const { return setting<bool>(kTonemapKey, false); }
+    // The hidden Mode box, as the setting has it.
+    void showMode() {
+        const QSignalBlocker block(m_mode);
+        m_mode->setCurrentText(QString::fromStdString(setting<std::string>(kModeKey, "Real-Time")));
     }
     void sendLut() {
         m_window->setLut(usdcc::usd::ColorManagement::instance().bakeLut(kRtxLutSize, colorView()));
@@ -551,7 +606,6 @@ private:
     QElapsedTimer m_elapsed;
     QString m_slowPhase, m_lastStatus;
     bool m_dirty = true, m_orthographic = false;
-    bool m_tonemap = false;  // RTX Tonemap: LdrColor instead of HdrColor
     qulonglong m_frameSerial = 0;
     std::unique_ptr<Engine> m_engine;
     // The snapshot being made on a worker (reload()), and what was edited meanwhile.
@@ -593,7 +647,7 @@ void defineRtxSettings() {
                      .category = "RTX",
                      .group = "Rendering",
                      .label = "Mode",
-                     .description = "Initial mode for new RTX Render panels.",
+                     .description = "The mode of RTX Render panels that leave Mode at its default (options > Render Settings).",
                      .type = SettingType::Choice,
                      .defaultValue = std::string("Real-Time"),
                      .choices = {"Real-Time", "Path Tracing", "Minimal"}});

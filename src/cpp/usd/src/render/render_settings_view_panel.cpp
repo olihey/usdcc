@@ -59,19 +59,6 @@ namespace {
 
 QString text(const std::string& s) { return QString::fromStdString(s); }
 
-double asDouble(const VtValue& value, double fallback = 0.0) {
-    if (value.IsHolding<double>()) return value.UncheckedGet<double>();
-    const VtValue cast = VtValue::Cast<double>(value);
-    return cast.IsHolding<double>() ? cast.UncheckedGet<double>() : fallback;
-}
-
-std::string asString(const VtValue& value) {
-    if (value.IsHolding<std::string>()) return value.UncheckedGet<std::string>();
-    if (value.IsHolding<TfToken>()) return value.UncheckedGet<TfToken>().GetString();
-    const VtValue cast = VtValue::Cast<std::string>(value);
-    return cast.IsHolding<std::string>() ? cast.UncheckedGet<std::string>() : std::string();
-}
-
 // The USD type a new RenderVar of a Hydra AOV gets.
 TfToken aovDataType(const std::string& source) {
     if (source == "color") return SdfValueTypeNames->Color4f.GetAsToken();
@@ -262,9 +249,21 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
     {
         auto* scroll = new QScrollArea(m_tabs);
         scroll->setWidgetResizable(true);
-        m_rendererPage = new QWidget(scroll);
+        m_rendererPage = new RenderSettingsForm(scroll);
         m_rendererPage->setObjectName(QStringLiteral("renderSettingsRendererPage"));
-        m_rendererForm = new QFormLayout(m_rendererPage);
+        m_rendererPage->setResetToolTip(tr("Back to the default: clears %1 on the prim"));
+        // A value is an attribute of the prim; reset clears it.
+        m_rendererPage->setCurrent([this](const RenderSettingField& field) {
+            const VtValue authoredValue = fieldValue(settingsPrim(), field);
+            return std::make_pair(!authoredValue.IsEmpty(), authoredValue.IsEmpty() ? field.defaultValue : authoredValue);
+        });
+        m_rendererPage->setEdited([this](const RenderSettingField& field, const VtValue& value) {
+            if (m_refreshing) return;
+            edit(tr("Set %1").arg(text(field.label)), [this, field, value]() { return setFieldValue(settingsPrim(), field, value); });
+        });
+        m_rendererPage->setReset([this](const RenderSettingField& field) {
+            edit(tr("Reset %1").arg(text(field.label)), [this, field]() { return setFieldValue(settingsPrim(), field, VtValue()); });
+        });
         scroll->setWidget(m_rendererPage);
         m_tabs->addTab(scroll, tr("Renderer"));
     }
@@ -1259,143 +1258,22 @@ void RenderSettingsViewPanel::fillAovs() {
 void RenderSettingsViewPanel::refreshRendererForm() {
     const std::string id = rendererId();
     if (id != m_formRenderer) buildRendererForm();
-    for (const auto& refresher : m_fieldRefreshers) refresher();
+    m_rendererPage->setRowsEnabled(settingsPrim().IsValid());
+    m_rendererPage->refresh();
 }
 
 void RenderSettingsViewPanel::buildRendererForm() {
     m_formRenderer = rendererId();
-    m_fieldRefreshers.clear();
     m_fields.clear();
-    while (m_rendererForm->rowCount() > 0) m_rendererForm->removeRow(0);
     const std::shared_ptr<FinalRenderer> renderer = FinalRenderers::instance().find(m_formRenderer);
     if (!renderer) {
-        m_rendererForm->addRow(new QLabel(tr("No renderer."), m_rendererPage));
+        m_rendererPage->setMessage(tr("No renderer."));
         return;
     }
     QApplication::setOverrideCursor(Qt::WaitCursor);
     m_fields = renderer->settingsSchema();
     QApplication::restoreOverrideCursor();
-    if (m_fields.empty()) {
-        m_rendererForm->addRow(new QLabel(tr("%1 has no settings of its own.").arg(text(renderer->name())), m_rendererPage));
-        return;
-    }
-    std::string group;
-    for (size_t i = 0; i < m_fields.size(); ++i) {
-        const RenderSettingField field = m_fields[i];
-        if (field.group != group) {
-            group = field.group;
-            auto* heading = new QLabel(QStringLiteral("<b>%1</b>").arg(text(group).toHtmlEscaped()), m_rendererPage);
-            m_rendererForm->addRow(heading);
-        }
-        auto* label = new QLabel(text(field.label), m_rendererPage);
-        const QString tip = text(field.attribute) + (field.help.empty() ? QString() : QStringLiteral("\n") + text(field.help));
-        label->setToolTip(tip);
-        auto* row = new QWidget(m_rendererPage);
-        auto* rowLayout = new QHBoxLayout(row);
-        rowLayout->setContentsMargins(0, 0, 0, 0);
-        auto* reset = new QToolButton(row);
-        reset->setText(QStringLiteral("↺"));
-        reset->setToolTip(tr("Back to the default: clears %1 on the prim").arg(text(field.attribute)));
-        reset->setAutoRaise(true);
-
-        const auto setValue = [this, field](const VtValue& value) {
-            if (m_refreshing) return;
-            edit(tr("Set %1").arg(text(field.label)), [this, field, value]() { return setFieldValue(settingsPrim(), field, value); });
-        };
-        const auto current = [this, field]() {
-            const VtValue authoredValue = fieldValue(settingsPrim(), field);
-            return std::make_pair(!authoredValue.IsEmpty(), authoredValue.IsEmpty() ? field.defaultValue : authoredValue);
-        };
-        std::function<void(const VtValue&)> show;
-        using Type = RenderSettingField::Type;
-        switch (field.type) {
-            case Type::Bool: {
-                auto* box = new QCheckBox(row);
-                connect(box, &QCheckBox::toggled, this, [setValue](bool on) { setValue(VtValue(on)); });
-            // Named, not read from the temporary: UncheckedGet() on a temporary VtValue moves
-            // the value out by swapping it with a bool it never set (found by UBSan).
-                show = [box](const VtValue& v) {
-                    const VtValue cast = VtValue::Cast<bool>(v);
-                    box->setChecked(cast.IsHolding<bool>() && cast.UncheckedGet<bool>());
-                };
-                rowLayout->addWidget(box);
-                break;
-            }
-            case Type::Int: {
-                auto* box = new QSpinBox(row);
-                box->setRange(field.hasRange ? static_cast<int>(field.minimum) : -1000000000,
-                              field.hasRange ? static_cast<int>(field.maximum) : 1000000000);
-                connect(box, &QSpinBox::editingFinished, this, [setValue, box]() { setValue(VtValue(box->value())); });
-                show = [box](const VtValue& v) { box->setValue(static_cast<int>(std::lround(asDouble(v)))); };
-                rowLayout->addWidget(box, 1);
-                break;
-            }
-            case Type::Float: {
-                auto* box = new QDoubleSpinBox(row);
-                box->setDecimals(4);
-                box->setRange(field.hasRange ? field.minimum : -1e9, field.hasRange ? field.maximum : 1e9);
-                box->setSingleStep(0.1);
-                connect(box, &QDoubleSpinBox::editingFinished, this, [setValue, box]() { setValue(VtValue(box->value())); });
-                show = [box](const VtValue& v) { box->setValue(asDouble(v)); };
-                rowLayout->addWidget(box, 1);
-                break;
-            }
-            case Type::Choice: {
-                auto* box = new QComboBox(row);
-                for (const std::string& choice : field.choices) box->addItem(text(choice));
-                connect(box, &QComboBox::activated, this, [setValue, box](int) { setValue(VtValue(box->currentText().toStdString())); });
-                show = [box](const VtValue& v) { box->setCurrentIndex(std::max(0, box->findText(text(asString(v))))); };
-                rowLayout->addWidget(box, 1);
-                break;
-            }
-            case Type::Color: {
-                auto* button = new QPushButton(row);
-                button->setFixedWidth(48);
-                auto color = std::make_shared<GfVec3f>(1.0f, 1.0f, 1.0f);
-                connect(button, &QPushButton::clicked, this, [setValue, button, color]() {
-                    const QColor chosen = QColorDialog::getColor(QColor::fromRgbF((*color)[0], (*color)[1], (*color)[2]), button);
-                    if (chosen.isValid()) setValue(VtValue(GfVec3f(chosen.redF(), chosen.greenF(), chosen.blueF())));
-                });
-                show = [button, color](const VtValue& v) {
-                    const VtValue cast = VtValue::Cast<GfVec3f>(v);
-                    if (cast.IsHolding<GfVec3f>()) *color = cast.UncheckedGet<GfVec3f>();
-                    button->setStyleSheet(QStringLiteral("background-color: %1;")
-                                              .arg(QColor::fromRgbF(std::clamp((*color)[0], 0.0f, 1.0f), std::clamp((*color)[1], 0.0f, 1.0f),
-                                                                    std::clamp((*color)[2], 0.0f, 1.0f))
-                                                       .name()));
-                };
-                rowLayout->addWidget(button);
-                rowLayout->addStretch(1);
-                break;
-            }
-            case Type::String:
-            default: {
-                auto* line = new QLineEdit(row);
-                connect(line, &QLineEdit::editingFinished, this, [setValue, line]() { setValue(VtValue(line->text().toStdString())); });
-                show = [line](const VtValue& v) { line->setText(text(asString(v))); };
-                rowLayout->addWidget(line, 1);
-                break;
-            }
-        }
-        rowLayout->addWidget(reset);
-        connect(reset, &QToolButton::clicked, this, [this, field]() {
-            edit(tr("Reset %1").arg(text(field.label)), [this, field]() { return setFieldValue(settingsPrim(), field, VtValue()); });
-        });
-        row->setToolTip(tip);
-        m_rendererForm->addRow(label, row);
-        m_fieldRefreshers.push_back([this, current, show, label, reset, row]() {
-            const auto [isAuthored, value] = current();
-            const bool wasRefreshing = m_refreshing;
-            m_refreshing = true;
-            show(value);
-            m_refreshing = wasRefreshing;
-            QFont font = label->font();
-            font.setBold(isAuthored);
-            label->setFont(font);
-            reset->setEnabled(isAuthored);
-            row->setEnabled(settingsPrim().IsValid());
-        });
-    }
+    m_rendererPage->setFields(m_fields, tr("%1 has no settings of its own.").arg(text(renderer->name())));
 }
 
 }  // namespace usdcc::render

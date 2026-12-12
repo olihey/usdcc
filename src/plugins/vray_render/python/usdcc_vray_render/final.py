@@ -17,7 +17,7 @@ import usdcc.render as render
 from pxr import Usd
 
 from . import client as clients
-from . import config, shaders
+from . import config, schema, shaders
 
 LOG = logging.getLogger("plugin.org.usdcc.vray-render")  # activate() replaces it with plugin.log
 
@@ -43,17 +43,7 @@ class VRayFinalRenderer(render.FinalRenderer):
         return clients.sdk_problem(config.get(config.SDK))
 
     def settings_schema(self):
-        return [
-            render.setting("vray:engine", "Engine", "choice", config.get(config.ENGINE), choices=config.ENGINES,
-                           help="CPU, or an NVIDIA GPU with CUDA or RTX"),
-            render.setting("vray:noiseThreshold", "Noise threshold", "float", 0.01, group="Image sampler",
-                           minimum=0.0, maximum=1.0,
-                           help="The progressive sampler stops refining a pixel below this noise"),
-            render.setting("vray:minSubdivs", "Min subdivs", "int", 1, group="Image sampler", minimum=1, maximum=1000),
-            render.setting("vray:maxSubdivs", "Max subdivs", "int", 100, group="Image sampler", minimum=1,
-                           maximum=10000),
-            render.setting("vray:gi", "Global illumination", "bool", True, group="Lighting"),
-        ]
+        return schema.final()
 
     def start(self, task):
         self._task = task

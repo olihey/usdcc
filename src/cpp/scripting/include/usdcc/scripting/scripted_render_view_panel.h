@@ -43,6 +43,8 @@ public:
     void populateOptionsMenu(QMenu* menu) override;
     // What RenderViewPanel does on a new time: the Python hook's default.
     void defaultTimeChanged(double time) { RenderViewPanel::timeChanged(time); }
+    // What RenderViewPanel does when settings change: the Python hook's default.
+    void defaultSettingsChanged() { RenderViewPanel::settingsChanged(settingValues(), {}); }
 
 protected:
     std::optional<QString> setupProblem() override;
@@ -54,6 +56,9 @@ protected:
     void sizeChanged(const QSize& size) override;
     void timeChanged(double time) override;
     void stageEdited(const usdcc::usd::StageChanges& changes) override;
+    // The Python class's settings_schema() and settings_changed() (docs/RENDER_VIEW_PANEL.md §9).
+    std::vector<usdcc::render::RenderSettingField> settingsSchema() override;
+    void settingsChanged(const SettingValues& values, const std::vector<PXR_NS::TfToken>& changed) override;
     void closing() override;
     void onStageChanged(const usdcc::usd::StageRefPtr& stage) override;
 
