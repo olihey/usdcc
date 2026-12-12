@@ -204,6 +204,14 @@ public:
     // fields left at their default aren't touched. False when there's no stage, nothing is set,
     // or a value couldn't be written (with an undo manager, nothing is then).
     bool saveSettingsToStage();
+    // The options menu's Load from Stage (§9), the other way: the panel's values become what the
+    // stage's RenderSettings prim (render::defaultRenderSettings()) has. A field the prim has a
+    // value for is set to it; a field it hasn't goes back to its default; a value set for a key the
+    // renderer doesn't list now is kept. One settingsChanged(), for what changed. A prim value that
+    // doesn't fit its field (out of range, not a choice, another kind) is skipped: its field goes
+    // back to its default, the panel shows an error naming it, and `skipped` gets its attribute.
+    // The stage isn't changed. False when there's no stage or it has no RenderSettings prim.
+    bool loadSettingsFromStage(std::vector<std::string>* skipped = nullptr);
 
     // The picture shown now, in display colors, for those who send it elsewhere (a viewport
     // broadcast, docs/VIEWPORT_BROADCAST.md phase 5). image(); for a renderer that presents

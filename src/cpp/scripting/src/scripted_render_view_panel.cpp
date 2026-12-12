@@ -123,6 +123,12 @@ void bindRenderViewPanelHandle(py::module_& m) {
                 return self.get().setSetting(PXR_NS::TfToken(key), converted); }, py::arg("key"), py::arg("value"))
         .def("reset_setting", [](const RenderViewPanelHandle& self, const std::string& key) { return self.get().resetSetting(PXR_NS::TfToken(key)); }, py::arg("key"))
         .def("save_settings_to_stage", [](const RenderViewPanelHandle& self) { return self.get().saveSettingsToStage(); })
+        .def("load_settings_from_stage", [](const RenderViewPanelHandle& self) {
+            std::vector<std::string> skipped;
+            if (!self.get().loadSettingsFromStage(&skipped)) return py::object(py::none());
+            py::list names;
+            for (const std::string& name : skipped) names.append(py::str(name));
+            return py::object(names); })
         .def("default_settings_changed", [](const RenderViewPanelHandle& self) { self.get().defaultSettingsChanged(); });
 }
 

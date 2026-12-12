@@ -461,6 +461,14 @@ class RenderViewPanel:
         is no stage, or a value couldn't be written."""
         return bool(self._panel.save_settings_to_stage())
 
+    def load_settings_from_stage(self) -> list[str] | None:
+        """Render Settings' Load from Stage: this panel's settings become what the stage's
+        RenderSettings prim has; those it has no value for go back to their defaults. The stage
+        isn't changed. Returns the attributes skipped as their values don't fit (their settings
+        go back to the default too), or None when the stage has no RenderSettings prim."""
+        skipped = self._panel.load_settings_from_stage()
+        return None if skipped is None else list(skipped)
+
     def is_open(self) -> bool:
         """False once the panel is gone; the calls above then raise RuntimeError."""
         return self._panel is not None and self._panel.alive()
