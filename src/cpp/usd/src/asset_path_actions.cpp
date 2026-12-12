@@ -1,5 +1,7 @@
 #include "usdcc/usd/asset_path_actions.h"
 
+#include "usdcc/core/log.h"
+
 #include <pxr/usd/sdf/assetPath.h>
 #include <pxr/usd/sdf/propertySpec.h>
 
@@ -98,8 +100,11 @@ void applicableOf(const std::vector<AssetPathAction>& actions, const AssetPathCo
         try {
             if (action.applies && !action.applies(context)) continue;
             result.push_back({action.id, action.label, action.disabled ? action.disabled(context) : std::nullopt, builtIn});
-        } catch (...) {
+        } catch (const std::exception& e) {
             // A plugin's mistake hides its own command, not the menu.
+            USDCC_LOG_WARNING("usdcc.assets", "Command {} failed while its menu was built: {}", action.id, e.what());
+        } catch (...) {
+            USDCC_LOG_WARNING("usdcc.assets", "Command {} failed while its menu was built", action.id);
         }
     }
 }
@@ -150,7 +155,7 @@ std::vector<ApplicableAssetPathAction> AssetPathActions::applicable(const std::v
             if (it == each[i].end()) {
                 everywhere = false;
             } else if (it->disabled && !action.disabled) {
-                action.disabled = contexts[i].name() + ": " + *it->disabled;  // the first file that can't
+                action.disabled = contexts[i].name() + ": " + it->disabled.value_or("");  // the first file that can't
             }
         }
         if (everywhere) result.push_back(std::move(action));
