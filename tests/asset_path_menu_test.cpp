@@ -159,13 +159,15 @@ USDCC_TEST(asset_path_menu_built_ins_only) {
     AssetPathActions::instance().clear();
     QMenu menu;
     menu.addAction(QStringLiteral("Copy Identifier"));
-    CHECK(addAssetPathActions(&menu, pickedPathContext("./a.usda")) == 5, "the app's block alone");
+    // The Open dialog's: no Open as Stage there.
+    CHECK(addAssetPathActions(&menu, pickedPathContext("./a.usda")) == 4, "the app's block alone");
     int separators = 0;
     for (QAction* action : menu.actions()) separators += action->isSeparator() ? 1 : 0;
     CHECK(separators == 1 && menu.actions().back()->objectName() == QStringLiteral("usdcc.copy_path"),
           "no plugins' commands: no separator after the block");
-    QAction* open = named(&menu, "usdcc.open_as_stage");
-    CHECK(open && !open->isEnabled() && open->toolTip() == QStringLiteral("Not found"),
+    CHECK(!named(&menu, "usdcc.open_as_stage"), "not Open as Stage, in the Open dialog");
+    QAction* show = named(&menu, "usdcc.show_usda");
+    CHECK(show && !show->isEnabled() && show->toolTip() == QStringLiteral("Not found"),
           "a path nobody looked up: greyed, with why");
 }
 

@@ -208,18 +208,36 @@ void reportFailure(const QString& title, const std::optional<std::string>& error
 
 }  // namespace
 
+namespace {
+
+// Runs the command `id` on `context` from a menu entry.
+std::function<void(const std::string&, const QString&)> runner(const AssetPathContext& context, QWidget* dialogParent) {
+    return [context, dialogParent](const std::string& id, const QString& title) {
+        // Found again: the menu may outlive a plugin's command.
+        const AssetPathAction* command = AssetPathActions::instance().find(id);
+        if (!command || !confirmed(confirmationText(*command, context), title, dialogParent)) return;
+        reportFailure(title, runAssetPathAction(id, context));
+    };
+}
+
+}  // namespace
+
 int addAssetPathActions(QMenu* menu, const AssetPathContext& context, QWidget* dialogParent) {
     if (!menu) return 0;
     ensureBuiltInAssetPathActions();
     const std::vector<ApplicableAssetPathAction> actions = AssetPathActions::instance().applicable(context);
     watchAsking(menu, actions, [context]() { return AssetPathActions::instance().applicable(context); });
-    return addEntries(menu, actions,
-                      [context, dialogParent](const std::string& id, const QString& title) {
-                          // Found again: the menu may outlive a plugin's command.
-                          const AssetPathAction* command = AssetPathActions::instance().find(id);
-                          if (!command || !confirmed(confirmationText(*command, context), title, dialogParent)) return;
-                          reportFailure(title, runAssetPathAction(id, context));
-                      });
+    return addEntries(menu, actions, runner(context, dialogParent));
+}
+
+int addBuiltInAssetPathActions(QMenu* menu, const AssetPathContext& context, QWidget* dialogParent) {
+    if (!menu) return 0;
+    ensureBuiltInAssetPathActions();
+    // The app's own never ask the server: nothing to watch.
+    std::vector<ApplicableAssetPathAction> actions = AssetPathActions::instance().applicable(context);
+    actions.erase(std::remove_if(actions.begin(), actions.end(), [](const ApplicableAssetPathAction& a) { return !a.builtIn; }),
+                  actions.end());
+    return addEntries(menu, actions, runner(context, dialogParent));
 }
 
 int addAssetPathActions(QMenu* menu, const std::vector<AssetPathContext>& contexts, UndoManager* undo,

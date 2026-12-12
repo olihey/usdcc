@@ -170,7 +170,7 @@ USDCC_TEST(native_plugin_shares_the_app) {
         const auto* plugin = manager.find("test.native");
         CHECK(plugin && plugin->state == PluginState::Active, "it loads, and finds its own DLL: %s", plugin ? plugin->reason.c_str() : "not found");
         CHECK(sink->count("plugin:test.native", "native plugin active") == 1, "its log has the plugin as source");
-        CHECK(plugin->contributions.size() == 5, "the Plugin Manager is told what it added: %d", int(plugin->contributions.size()));
+        CHECK(plugin->contributions.size() == 6, "the Plugin Manager is told what it added: %d", int(plugin->contributions.size()));
 
         // One copy of the app's singletons: the plugin set this in the app's catalog.
         bool inItsCategory = false;

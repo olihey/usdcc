@@ -30,6 +30,11 @@ USDCC_USD_UI_API void bindAssetPathUndo(AssetPathContext& context, UndoManager& 
 // added.
 USDCC_USD_UI_API int addAssetPathActions(QMenu* menu, const AssetPathContext& context, QWidget* dialogParent = nullptr);
 
+// The app's own block alone, for a place that writes nothing yet (Add Input's field): no
+// plugin's command, which might mean to rewrite the path.
+USDCC_USD_UI_API int addBuiltInAssetPathActions(QMenu* menu, const AssetPathContext& context,
+                                                QWidget* dialogParent = nullptr);
+
 // The same for several paths (several Dependencies rows): the commands every one of them has,
 // each run once on them all (`runMany`, else `run` on each) after one question, and all their
 // rewrites one undo step on `stage`, named after the command. `undo` must outlive the menu; the
