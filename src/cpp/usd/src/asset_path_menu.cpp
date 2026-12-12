@@ -562,6 +562,31 @@ int addAssetPathActions(QMenu* menu, const AssetPathContext& context, QWidget* d
     return added;
 }
 
+int addServerActions(QMenu* menu, const ServerActionContext& context) {
+    const std::vector<const ServerAction*> actions = ServerActions::instance().applicable(context);
+    if (actions.empty()) return 0;
+    if (!menu->actions().isEmpty() && !menu->actions().back()->isSeparator()) menu->addSeparator();
+    for (const ServerAction* found : actions) {
+        QMenu* parent = menu;
+        const QStringList parts = QString::fromStdString(found->label).split(QLatin1Char('/'));
+        for (int i = 0; i + 1 < parts.size(); ++i) {
+            QMenu* sub = nullptr;
+            for (QAction* existing : parent->actions()) {
+                if (existing->menu() && existing->text() == parts[i]) sub = existing->menu();
+            }
+            parent = sub ? sub : parent->addMenu(parts[i]);
+        }
+        QAction* action = parent->addAction(parts.back());
+        action->setObjectName(QString::fromStdString(found->id));
+        const QString title = QString(parts.back()).remove(QStringLiteral("..."));
+        // The context as the menu had it: the command runs once the menu has closed.
+        QObject::connect(action, &QAction::triggered, menu, [id = found->id, title, context]() {
+            reportFailure(title, runServerAction(id, context));
+        });
+    }
+    return int(actions.size());
+}
+
 int addBuiltInAssetPathActions(QMenu* menu, const AssetPathContext& context, QWidget* dialogParent) {
     if (!menu) return 0;
     ensureBuiltInAssetPathActions();

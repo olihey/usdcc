@@ -871,6 +871,21 @@ struct EnvVar {
 
 }  // namespace
 
+// docs/ASSET_PATH_ACTIONS.md §8: S3 describes its options, for the Asset Servers editor's fields.
+USDCC_TEST(assets_s3_describes_its_options) {
+    Net net;
+    const std::shared_ptr<Transport> transport = transportFor("s3");
+    CHECK(transport, "the S3 plugin registered its transport");
+    if (!transport) return;
+    const std::vector<OptionField> fields = transport->optionFields();
+    CHECK(fields.size() == 2 && fields[0].key == "region" && fields[0].type == OptionField::Type::Text &&
+              fields[1].key == "bucketInHost" && fields[1].type == OptionField::Type::Flag &&
+              fields[1].defaultValue == "false",
+          "a region, as text, and the bucket in the host name, a flag that is off");
+    for (const OptionField& field : fields) CHECK(!field.label.empty() && !field.tip.empty(), "each with a label and a tip");
+    CHECK(transport->urlHint().find("s3://<bucket>") != std::string::npos, "and a line on what its URLs look like");
+}
+
 USDCC_TEST(assets_s3_lists_stats_and_fetches) {
     Net net;
     S3 s3(net.root / "bucket", "assets", "eu-central-1");

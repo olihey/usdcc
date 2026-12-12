@@ -24,6 +24,9 @@ Commands on an asset path (docs/ASSET_PATH_ACTIONS.md section 5), in every menu 
         usdcc.assets.add_path_action(plugin.id + ".tracker", "Open in Tracker", open_in_tracker,
                                      schemes=["webdav"])
 
+Commands on the servers themselves (section 5.5), in the status bar's environment menu and the
+Asset Servers editor's row menu, come from ``add_server_action()``.
+
 A resolver's revisions (section 4) come from ``register_versioning()``.
 """
 
@@ -334,6 +337,72 @@ def path_actions() -> builtins.list[PathAction]:
     Copy Path, ...) comes before them in every menu, and isn't listed here."""
     return [PathAction(id, label, tuple(schemes), confirm)
             for id, label, schemes, confirm in _native.asset_path_actions()]
+
+
+#: What a server command gets (docs/ASSET_PATH_ACTIONS.md section 5.5): ``place`` ("environment"
+#: from the status bar's environment menu, "server" from a row of the Asset Servers editor),
+#: ``environment`` (empty for a row) and ``servers``, the environment's servers in the order its
+#: stacks name them, or the row's one. A server (``AssetServer``) has ``id``, ``scheme``, ``url``,
+#: ``mirrors``, ``credential`` (an id, never a secret), ``read_only``, ``optional`` and
+#: ``options``. ``server(id)`` is the one with that id, or None; ``servers_of(scheme)`` those of
+#: one protocol.
+ServerContext = getattr(_native, "AssetServerContext", None)
+
+
+@dataclass(frozen=True)
+class ServerAction:
+    """A server command, as the menus have it."""
+
+    id: str
+    label: str
+    schemes: tuple[str, ...]
+
+
+def add_server_action(id: str, label: str, run: Callable[[ServerContext], object],
+                      applies: Callable[[ServerContext], bool] | None = None,
+                      schemes: Iterable[str] = ()) -> None:
+    """Adds a command on asset servers to the status bar's environment menu and the Asset Servers
+    editor's row menu: "Open the Server's Web Page", "Manage Labels...". ``run(ctx)`` does it; an
+    exception is shown to the user. ``schemes`` are the protocols it's for ("webdav", "usdcc"):
+    it's offered where one of the context's servers is one of them; none for every server.
+    ``applies(ctx)`` leaves it out of a menu when false; it's asked each time a menu opens, so it
+    must not wait for a server. "Group/Action" makes a submenu. Adding one with the same ``id``
+    again replaces it."""
+    _native.server_action_add(id, label, [str(scheme) for scheme in schemes], run, applies)
+    _plugins.note("Asset server action", label)
+    _plugins.track(lambda: remove_server_action(id))
+
+
+def remove_server_action(id: str) -> bool:
+    """Takes out a command added with ``add_server_action()``; False when there's none with that id."""
+    return bool(_native.server_action_remove(id))
+
+
+def server_actions() -> builtins.list[ServerAction]:
+    """The server commands plugins and scripts added, in menu order."""
+    return [ServerAction(id, label, tuple(schemes)) for id, label, schemes in _native.server_actions()]
+
+
+def server_context(environment: str | None = None, server: str | None = None) -> ServerContext:
+    """A server command's context from the configuration in use: of `server` alone, as its row in
+    the Asset Servers editor has it, else of `environment` (by default the one stages open in),
+    as the status bar's menu has it. ValueError when there's no such server or environment."""
+    if server is not None:
+        return _native.server_context_for_server(server)
+    return _native.server_context_for_environment(environment)
+
+
+def applicable_server_actions(context: ServerContext) -> builtins.list[tuple[str, str]]:
+    """What a menu for `context` would show: (id, label)."""
+    return [tuple(entry) for entry in _native.server_actions_applicable(context)]
+
+
+def run_server_action(id: str, context: ServerContext) -> None:
+    """Runs the server command `id` on `context`, as its menu entry does. What it raised is a
+    RuntimeError with its message."""
+    error = _native.server_action_run(id, context)
+    if error is not None:
+        raise RuntimeError(error)
 
 
 def path_context(path: str) -> PathContext:

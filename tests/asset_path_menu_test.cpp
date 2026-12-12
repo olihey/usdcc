@@ -731,3 +731,83 @@ USDCC_TEST(asset_path_menu_layer_editor) {
     history->undo();
     CHECK(root->GetSubLayerPaths()[0] == "./weak.usda", "undone");
 }
+
+// docs/ASSET_PATH_ACTIONS.md §5.5: the protocols' commands on servers, in the status bar's
+// environment menu and the Asset Servers editor's row menu.
+USDCC_TEST(asset_path_menu_server_actions) {
+    usdcc::assets::Config config;
+    for (const char* id : {"prod", "test", "bucket"}) {
+        usdcc::assets::Endpoint& endpoint = config.endpoints[id];
+        endpoint.id = id;
+        endpoint.scheme = std::string(id) == "bucket" ? "s3" : "webdav";
+        endpoint.url = std::string("https://") + id + ".example";
+    }
+    config.environments["test"]["webdav"]["studio"] = {"test", "prod"};
+    config.environments["test"]["webdav"]["lib"] = {"prod"};
+    config.environments["mixed"]["s3"]["bucket"] = {"bucket"};
+    config.extends["mixed"] = {"test"};
+
+    const ServerActionContext test = environmentServerContext(config, "test");
+    CHECK(test.place == ServerActionContext::Place::Environment && test.environment == "test" &&
+              test.endpoints.size() == 2 && test.endpoints[0].id == "prod" && test.endpoints[1].id == "test",
+          "an environment's servers, each once: its stacks by name (lib, studio), each top first");
+    const ServerActionContext mixed = environmentServerContext(config, "mixed");
+    CHECK(mixed.endpoints.size() == 3 && mixed.endpoint("prod") && mixed.endpointsOf("s3").size() == 1,
+          "and those of the environments it extends");
+    CHECK(environmentServerContext(config, "nowhere").endpoints.empty(), "an environment there isn't has none");
+    const ServerActionContext row = serverRowContext(config.endpoints.at("bucket"));
+    CHECK(row.place == ServerActionContext::Place::Server && row.environment.empty() && row.endpoints.size() == 1,
+          "a row: its one server");
+
+    auto& registry = ServerActions::instance();
+    std::vector<std::string> ran;
+    const auto command = [](const char* id, const char* label, std::vector<std::string> schemes,
+                            std::function<void(const ServerActionContext&)> run,
+                            std::function<bool(const ServerActionContext&)> applies = {}) {
+        ServerAction action;
+        action.id = id;
+        action.label = label;
+        action.schemes = std::move(schemes);
+        action.run = std::move(run);
+        action.applies = std::move(applies);
+        return action;
+    };
+    registry.add(command("test.web", "Open the Server's Web Page", {"WebDAV"},
+                         [&ran](const ServerActionContext& context) { ran.push_back("web " + context.environment); }));
+    registry.add(command(
+        "test.labels", "Labels/Manage Labels...", {},
+        [&ran](const ServerActionContext& context) { ran.push_back("labels " + context.endpoints[0].id); },
+        [](const ServerActionContext& context) { return context.place == ServerActionContext::Place::Server; }));
+    registry.add(command("test.fails", "Fails", {},
+                         [](const ServerActionContext&) { throw std::runtime_error("no server"); }));
+    const auto broken = [](const ServerActionContext&) -> bool { throw std::runtime_error("broken"); };
+    registry.add(command("test.broken", "Broken", {}, [](const ServerActionContext&) {}, broken));
+    CHECK(!registry.add(command("test.empty", "", {}, [](const ServerActionContext&) {})), "a command has a label");
+    CHECK(registry.find("test.web") && registry.find("test.web")->schemes == std::vector<std::string>{"webdav"},
+          "its protocols, lowercased");
+
+    QMenu environmentMenu;
+    environmentMenu.addAction(QStringLiteral("prod"));
+    CHECK(addServerActions(&environmentMenu, test) == 2, "the environment's: by protocol and by applies");
+    const QList<QAction*> entries = environmentMenu.actions();
+    CHECK(entries.size() == 4 && entries[1]->isSeparator() &&
+              entries[2]->text() == QStringLiteral("Open the Server's Web Page") &&
+              entries[3]->text() == QStringLiteral("Fails"),
+          "after a separator, in the order added");
+    entries[2]->trigger();
+    CHECK(ran == std::vector<std::string>{"web test"}, "it runs with the environment");
+    entries[3]->trigger();  // a toast, nothing more
+
+    QMenu rowMenu;
+    CHECK(addServerActions(&rowMenu, row) == 2, "a WebDAV command isn't an S3 server's");
+    QMenu* labels = rowMenu.actions().value(0) ? rowMenu.actions().value(0)->menu() : nullptr;
+    CHECK(labels && rowMenu.actions()[0]->text() == QStringLiteral("Labels") && labels->actions().size() == 1 &&
+              labels->actions()[0]->text() == QStringLiteral("Manage Labels..."),
+          "\"Group/Name\" in a submenu");
+    if (labels) labels->actions()[0]->trigger();
+    CHECK(ran.size() == 2 && ran[1] == "labels bucket", "it runs with the row's server");
+    CHECK(runServerAction("test.gone", row).has_value(), "one that's gone says so");
+
+    for (const char* id : {"test.web", "test.labels", "test.fails", "test.broken"}) registry.remove(id);
+    CHECK(registry.actions().empty(), "removed");
+}

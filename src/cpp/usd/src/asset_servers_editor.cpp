@@ -13,6 +13,7 @@
 #include "usdcc/assets/sources.h"
 #include "usdcc/assets/transport.h"
 #include "usdcc/assets/uri.h"
+#include "usdcc/usd/asset_path_menu.h"
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/asset_settings.h"
 #include "usdcc/usd/stage_manager.h"
@@ -43,6 +44,7 @@
 #include <QRegularExpressionValidator>
 #include <QStyledItemDelegate>
 #include <QTabWidget>
+#include <QTimer>
 #include <QTableWidget>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -353,6 +355,16 @@ void AssetServersDialog::build() {
     serversLayout->addWidget(m_ownNames);
     connect(m_servers, &QTableWidget::cellChanged, this, &AssetServersDialog::serverCellChanged);
     connect(m_servers, &QTableWidget::itemSelectionChanged, this, &AssetServersDialog::refreshServerDetails);
+    m_servers->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_servers, &QWidget::customContextMenuRequested, this, [this](const QPoint& at) {
+        const QTableWidgetItem* item = m_servers->itemAt(at);
+        if (!item) return;
+        m_servers->selectRow(item->row());
+        QMenu* menu = serverMenu(selectedServer());
+        if (!menu) return;
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        menu->popup(m_servers->viewport()->mapToGlobal(at));
+    });
 
     auto* serverButtons = new QHBoxLayout();
     m_addServer = new QPushButton(tr("Add Server..."), serversPage);
@@ -390,24 +402,34 @@ void AssetServersDialog::build() {
     mirrorsBox->addLayout(mirrorButtons);
     details->addLayout(mirrorsBox, 2);
 
-    // S3's own fields (docs/S3_RESOLVER.md §7): the bucket and its prefix are the URL
-    // (s3://bucket/prefix, or http(s)://host/bucket/prefix); these say where it is.
-    m_s3Fields = new QWidget(serversPage);
-    auto* s3Form = new QFormLayout(m_s3Fields);
-    s3Form->setContentsMargins(0, 0, 0, 0);
-    m_s3Region = new QLineEdit(m_s3Fields);
-    m_s3Region->setObjectName(QStringLiteral("assetServersS3Region"));
-    m_s3Region->setPlaceholderText(tr("found by asking, when empty"));
-    m_s3BucketInHost = new QCheckBox(tr("Bucket in the host name"), m_s3Fields);
-    m_s3BucketInHost->setObjectName(QStringLiteral("assetServersS3BucketInHost"));
-    m_s3BucketInHost->setToolTip(tr("http(s)://<bucket>.<host>/<prefix> rather than http(s)://<host>/<bucket>/<prefix>"));
-    auto* s3Hint = new QLabel(tr("The URL is s3://<bucket>/<prefix> for AWS, or http(s)://<host>/<bucket>/<prefix>."),
-                              m_s3Fields);
-    s3Hint->setWordWrap(true);
-    s3Form->addRow(s3Hint);
-    s3Form->addRow(tr("Region:"), m_s3Region);
-    s3Form->addRow(m_s3BucketInHost);
-    details->addWidget(m_s3Fields, 1);
+    // The server's options (docs/ASSET_PATH_ACTIONS.md §8): its protocol's fields, built for the
+    // selected server, and a list of the keys no field names, kept as they are.
+    m_optionFields = new QWidget(serversPage);
+    m_optionFields->setObjectName(QStringLiteral("assetServersOptions"));
+    auto* optionsBox = new QVBoxLayout(m_optionFields);
+    optionsBox->setContentsMargins(0, 0, 0, 0);
+    m_urlHint = new QLabel(m_optionFields);
+    m_urlHint->setObjectName(QStringLiteral("assetServersUrlHint"));
+    m_urlHint->setWordWrap(true);
+    optionsBox->addWidget(m_urlHint);
+    m_optionForm = new QWidget(m_optionFields);
+    optionsBox->addWidget(m_optionForm);
+    optionsBox->addWidget(new QLabel(tr("Other options:"), m_optionFields));
+    m_otherOptions = new QTableWidget(0, 2, m_optionFields);
+    m_otherOptions->setObjectName(QStringLiteral("assetServersOtherOptions"));
+    m_otherOptions->setHorizontalHeaderLabels({tr("Key"), tr("Value")});
+    m_otherOptions->horizontalHeader()->setStretchLastSection(true);
+    m_otherOptions->verticalHeader()->setVisible(false);
+    m_otherOptions->setMaximumHeight(90);
+    optionsBox->addWidget(m_otherOptions);
+    auto* optionButtons = new QHBoxLayout();
+    m_addOption = new QPushButton(tr("Add Option..."), m_optionFields);
+    m_removeOption = new QPushButton(tr("Remove Option"), m_optionFields);
+    optionButtons->addWidget(m_addOption);
+    optionButtons->addWidget(m_removeOption);
+    optionButtons->addStretch(1);
+    optionsBox->addLayout(optionButtons);
+    details->addWidget(m_optionFields, 1);
     serversLayout->addLayout(details);
     m_tabs->addTab(serversPage, tr("Servers"));
 
@@ -458,25 +480,29 @@ void AssetServersDialog::build() {
         refreshServerDetails();
         refreshProblems();
     });
-    connect(m_s3Region, &QLineEdit::textEdited, this, [this](const QString& text) {
+    connect(m_otherOptions, &QTableWidget::cellChanged, this, &AssetServersDialog::otherOptionChanged);
+    connect(m_addOption, &QPushButton::clicked, this, [this]() {
         auto found = m_editor->config().endpoints.find(selectedServer().toStdString());
         if (found == m_editor->config().endpoints.end()) return;
-        if (text.trimmed().isEmpty()) {
-            found->second.options.erase("region");
-        } else {
-            found->second.options["region"] = text.trimmed().toStdString();
+        bool ok = false;
+        const QString key =
+            QInputDialog::getText(this, tr("Add Option"), tr("Key:"), QLineEdit::Normal, QString(), &ok).trimmed();
+        if (!ok || key.isEmpty()) return;
+        // A key already set keeps its value; an empty one isn't kept, so it starts as "".
+        found->second.options.emplace(key.toStdString(), std::string());
+        refreshServerDetails();
+        // A new key has no value yet: go straight to it.
+        for (int row = 0; row < m_otherOptions->rowCount(); ++row) {
+            if (m_otherOptions->item(row, 0)->text() == key) m_otherOptions->editItem(m_otherOptions->item(row, 1));
         }
         refreshProblems();
     });
-    connect(m_s3BucketInHost, &QCheckBox::toggled, this, [this](bool on) {
-        if (m_refreshing) return;
+    connect(m_removeOption, &QPushButton::clicked, this, [this]() {
         auto found = m_editor->config().endpoints.find(selectedServer().toStdString());
-        if (found == m_editor->config().endpoints.end()) return;
-        if (on) {
-            found->second.options["bucketInHost"] = "true";
-        } else {
-            found->second.options.erase("bucketInHost");
-        }
+        const int row = m_otherOptions->currentRow();
+        if (found == m_editor->config().endpoints.end() || row < 0) return;
+        found->second.options.erase(m_otherOptions->item(row, 0)->text().toStdString());
+        refreshServerDetails();
         refreshProblems();
     });
     connect(m_test, &QPushButton::clicked, this, [this]() { testServer(); });
@@ -945,7 +971,7 @@ void AssetServersDialog::setEditable(bool editable) {
     m_servers->setEditTriggers(triggers);
     m_webHosts->setEditTriggers(triggers);
     for (QWidget* widget : std::initializer_list<QWidget*>{
-             m_addServer, m_removeServer, m_addMirror, m_removeMirror, m_s3Region, m_s3BucketInHost,
+             m_addServer, m_removeServer, m_addMirror, m_removeMirror, m_optionForm, m_addOption, m_removeOption,
              m_addEnvironment, m_duplicateEnvironment, m_renameEnvironment, m_removeEnvironment, m_addName,
              m_removeName, m_stackServer, m_addToStack, m_removeFromStack, m_addWebHost, m_removeWebHost, m_httpAllow,
              m_s3Allow, m_defaultEnvironment, m_extends, m_addExtends, m_removeExtends}) {
@@ -955,6 +981,8 @@ void AssetServersDialog::setEditable(bool editable) {
     for (int row = 0; row < m_servers->rowCount(); ++row) {
         if (QWidget* protocol = m_servers->cellWidget(row, kProtocol)) protocol->setEnabled(editable);
     }
+    m_otherOptions->setEditTriggers(triggers);
+    m_editable = editable;
     m_servers->setProperty("usdccEditable", editable);
 }
 
@@ -1054,17 +1082,139 @@ void AssetServersDialog::refreshServerDetails() {
     if (any) {
         for (const std::string& mirror : found->second.mirrors) m_mirrors->addItem(qs(mirror));
     }
-    const bool s3 = any && found->second.scheme == "s3";
-    m_s3Fields->setVisible(s3);
-    if (s3) {
-        const auto region = found->second.options.find("region");
-        m_s3Region->setText(region == found->second.options.end() ? QString() : qs(region->second));
-        const auto inHost = found->second.options.find("bucketInHost");
-        m_s3BucketInHost->setChecked(inHost != found->second.options.end() && inHost->second == "true");
-    }
+    refreshOptions(any ? &found->second : nullptr);
     m_test->setEnabled(any);
     m_login->setEnabled(any && assets::canStoreCredentials() && !found->second.credential.empty() &&
                         !assets::isAwsCredential(found->second.credential));
+}
+
+void AssetServersDialog::setOption(const std::string& key, const std::string& value) {
+    if (m_refreshing) return;
+    auto found = m_editor->config().endpoints.find(selectedServer().toStdString());
+    if (found == m_editor->config().endpoints.end()) return;
+    if (value.empty()) {
+        found->second.options.erase(key);
+    } else {
+        found->second.options[key] = value;
+    }
+    refreshProblems();
+}
+
+void AssetServersDialog::refreshOptions(const assets::Endpoint* endpoint) {
+    // Rebuilt rather than updated: the fields are the selected server's protocol's.
+    // Taken out at once, so a search for a field finds the new one; deleted later, as this may run
+    // from one of its own fields' signals.
+    m_optionForm->hide();
+    m_optionForm->setParent(nullptr);
+    m_optionForm->deleteLater();
+    m_optionForm = new QWidget(m_optionFields);
+    m_optionForm->setObjectName(QStringLiteral("assetServersOptionFields"));
+    m_optionForm->setEnabled(m_editable);
+    static_cast<QVBoxLayout*>(m_optionFields->layout())->insertWidget(1, m_optionForm);
+    auto* form = new QFormLayout(m_optionForm);
+    form->setContentsMargins(0, 0, 0, 0);
+    m_otherOptions->setRowCount(0);
+    m_optionFields->setVisible(endpoint != nullptr);
+    if (!endpoint) return;
+
+    const std::shared_ptr<assets::Transport> transport = assets::transportFor(endpoint->scheme);
+    const std::vector<assets::OptionField> fields = transport ? transport->optionFields() : std::vector<assets::OptionField>{};
+    const QString hint = transport ? qs(transport->urlHint()) : QString();
+    m_urlHint->setText(hint);
+    m_urlHint->setVisible(!hint.isEmpty());
+
+    const auto valueOf = [endpoint](const std::string& key) {
+        const auto found = endpoint->options.find(key);
+        return found == endpoint->options.end() ? std::string() : found->second;
+    };
+    std::set<std::string> named;
+    for (const assets::OptionField& field : fields) {
+        named.insert(field.key);
+        const QString name = QStringLiteral("assetServersOption.") + qs(field.key);
+        const QString tip = qs(field.tip);
+        const std::string key = field.key;
+        const std::string value = valueOf(key);
+        switch (field.type) {
+            case assets::OptionField::Type::Flag: {
+                auto* box = new QCheckBox(qs(field.label), m_optionForm);
+                box->setObjectName(name);
+                box->setToolTip(tip);
+                const bool byDefault = field.defaultValue == "true";
+                box->setChecked(value.empty() ? byDefault : value == "true");
+                // Written only when it differs from what the protocol does without it.
+                connect(box, &QCheckBox::toggled, this, [this, key, byDefault](bool on) {
+                    setOption(key, on == byDefault ? std::string() : (on ? "true" : "false"));
+                });
+                form->addRow(box);
+                break;
+            }
+            case assets::OptionField::Type::Choice: {
+                auto* combo = new QComboBox(m_optionForm);
+                combo->setObjectName(name);
+                combo->setToolTip(tip);
+                combo->addItem(field.defaultValue.empty() ? tr("(default)")
+                                                          : tr("(default: %1)").arg(qs(field.defaultValue)),
+                               QString());
+                for (const std::string& choice : field.choices) combo->addItem(qs(choice), qs(choice));
+                // A value the protocol no longer offers stays, as it is.
+                if (!value.empty() && combo->findData(qs(value)) < 0) combo->addItem(qs(value), qs(value));
+                combo->setCurrentIndex(std::max(0, combo->findData(qs(value))));
+                connect(combo, &QComboBox::currentIndexChanged, this, [this, key, combo](int index) {
+                    setOption(key, combo->itemData(index).toString().toStdString());
+                });
+                form->addRow(qs(field.label) + QStringLiteral(":"), combo);
+                break;
+            }
+            case assets::OptionField::Type::Text:
+            case assets::OptionField::Type::Number: {
+                auto* line = new QLineEdit(qs(value), m_optionForm);
+                line->setObjectName(name);
+                line->setToolTip(tip);
+                line->setPlaceholderText(qs(field.defaultValue));
+                if (field.type == assets::OptionField::Type::Number) {
+                    line->setValidator(new QRegularExpressionValidator(
+                        QRegularExpression(QStringLiteral("-?[0-9]*\\.?[0-9]*")), line));
+                }
+                connect(line, &QLineEdit::textEdited, this,
+                        [this, key](const QString& text) { setOption(key, text.trimmed().toStdString()); });
+                form->addRow(qs(field.label) + QStringLiteral(":"), line);
+                break;
+            }
+        }
+    }
+    for (const auto& [key, value] : endpoint->options) {
+        if (named.count(key) != 0) continue;
+        const int row = m_otherOptions->rowCount();
+        m_otherOptions->insertRow(row);
+        auto* keyItem = textItem(qs(key));
+        keyItem->setData(Qt::UserRole, qs(key));  // the key as stored, for a rename
+        m_otherOptions->setItem(row, 0, keyItem);
+        m_otherOptions->setItem(row, 1, textItem(qs(value)));
+    }
+}
+
+void AssetServersDialog::otherOptionChanged(int row, int column) {
+    if (m_refreshing) return;
+    auto found = m_editor->config().endpoints.find(selectedServer().toStdString());
+    if (found == m_editor->config().endpoints.end()) return;
+    auto& options = found->second.options;
+    const QString was = m_otherOptions->item(row, 0)->data(Qt::UserRole).toString();
+    const std::string key = m_otherOptions->item(row, 0)->text().trimmed().toStdString();
+    const std::string value = m_otherOptions->item(row, 1) ? m_otherOptions->item(row, 1)->text().toStdString() : "";
+    if (column == 0 && key != was.toStdString()) {
+        // A rename onto a key already set, or to nothing, is undone.
+        if (key.empty() || options.count(key) != 0) {
+            const RefreshGuard guard(m_refreshing);
+            m_otherOptions->item(row, 0)->setText(was);
+            return;
+        }
+        options.erase(was.toStdString());
+        m_otherOptions->item(row, 0)->setData(Qt::UserRole, qs(key));
+    }
+    options[key] = value;
+    // A key a field names moves to its field.
+    QTimer::singleShot(0, this, [this]() { refreshServerDetails(); });
+    refreshProblems();
 }
 
 void AssetServersDialog::refreshEnvironments() {
@@ -1435,6 +1585,17 @@ void AssetServersDialog::selectName(const QString& scheme, const QString& name) 
             return;
         }
     }
+}
+
+QMenu* AssetServersDialog::serverMenu(const QString& id) {
+    const auto found = m_editor->config().endpoints.find(id.toStdString());
+    if (found == m_editor->config().endpoints.end()) return nullptr;
+    auto* menu = new QMenu(this);
+    menu->setObjectName(QStringLiteral("assetServersRowMenu"));
+    menu->addAction(tr("Test"), this, [this, id]() { testServer(id); });
+    // As it is here, edited but maybe not saved.
+    addServerActions(menu, serverRowContext(found->second));
+    return menu;
 }
 
 void AssetServersDialog::testServer(const QString& id) {

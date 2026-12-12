@@ -319,6 +319,26 @@ public:
 
     bool canPut() const override { return true; }
 
+    // docs/S3_RESOLVER.md §6. "address" and "byBucket" are the address parser's own, for a server
+    // named by its address in a path, and never written by hand.
+    std::vector<OptionField> optionFields() const override {
+        OptionField region;
+        region.key = "region";
+        region.label = "Region";
+        region.defaultValue = "found by asking";
+        region.tip = "The bucket's region, as SigV4 signs for it: eu-central-1. Left empty, the store is asked once.";
+        OptionField inHost;
+        inHost.key = "bucketInHost";
+        inHost.label = "Bucket in the host name";
+        inHost.type = OptionField::Type::Flag;
+        inHost.defaultValue = "false";
+        inHost.tip = "http(s)://<bucket>.<host>/<prefix> rather than http(s)://<host>/<bucket>/<prefix>";
+        return {region, inHost};
+    }
+    std::string urlHint() const override {
+        return "The URL is s3://<bucket>/<prefix> for AWS, or http(s)://<host>/<bucket>/<prefix>.";
+    }
+
     // A signed PUT of the key, only if the object is the version `knownEtag` names, or
     // isn't there at all: S3's conditional writes (docs/S3_RESOLVER.md §5). S3 has no
     // folders to make.

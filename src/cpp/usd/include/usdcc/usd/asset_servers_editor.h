@@ -24,6 +24,7 @@ class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QMenu;
 class QPushButton;
 class QTableWidget;
 class QTabWidget;
@@ -32,6 +33,7 @@ class QTreeWidget;
 namespace usdcc::assets {
 class ConfigEditor;
 struct Config;
+struct Endpoint;
 struct SourceEntry;
 struct SourceRefresh;
 }  // namespace usdcc::assets
@@ -63,6 +65,9 @@ public:
     bool saveCopyAsMine(const std::filesystem::path& file = {});
     // Tests the selected server (or `id`) on a worker thread; the result shows when it answers.
     void testServer(const QString& id = {});
+    // The menu of server `id`'s row (docs/ASSET_PATH_ACTIONS.md §5.5): Test, then its protocol's
+    // commands. The caller's to delete; null for no such server.
+    QMenu* serverMenu(const QString& id);
     // Shows the Logins tab, with `credential` selected.
     void showLogins(const QString& credential = {});
     // Shows a source (docs/ASSET_SOURCES.md §10), read-only; empty for the personal file.
@@ -193,9 +198,18 @@ private:
     QListWidget* m_mirrors = nullptr;
     QPushButton* m_addMirror = nullptr;
     QPushButton* m_removeMirror = nullptr;
-    QWidget* m_s3Fields = nullptr;
-    QLineEdit* m_s3Region = nullptr;
-    QCheckBox* m_s3BucketInHost = nullptr;
+    // The server's options (docs/ASSET_PATH_ACTIONS.md §8): a field for each its protocol
+    // describes, rebuilt with the selection, and the rest as they are in a key/value list.
+    QLabel* m_urlHint = nullptr;
+    QWidget* m_optionFields = nullptr;
+    QWidget* m_optionForm = nullptr;
+    QTableWidget* m_otherOptions = nullptr;
+    QPushButton* m_addOption = nullptr;
+    QPushButton* m_removeOption = nullptr;
+    bool m_editable = true;
+    void refreshOptions(const usdcc::assets::Endpoint* endpoint);
+    void setOption(const std::string& key, const std::string& value);
+    void otherOptionChanged(int row, int column);
     QPushButton* m_test = nullptr;
     QPushButton* m_login = nullptr;
     QLabel* m_testResult = nullptr;

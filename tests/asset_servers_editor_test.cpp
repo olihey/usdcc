@@ -16,6 +16,7 @@
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/asset_sources.h"
 #include "usdcc/usd/open_stage_options_panel.h"
+#include "usdcc/usd/server_actions.h"
 
 #include <pxr/usd/ar/resolverContext.h>
 #include <QTabWidget>
@@ -34,6 +35,7 @@
 #include <QFile>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QListWidget>
 #include <QPushButton>
 #include <QTableWidget>
@@ -61,7 +63,8 @@ const char* kConfig = R"({
     "endpoints": {
         "prod": { "scheme": "edittest", "url": "https://prod.example", "credential": "studio", "readOnly": true },
         "test": { "scheme": "edittest", "url": "https://test.example" },
-        "bucket": { "scheme": "s3", "url": "https://minio.example/assets", "region": "eu-central-1" }
+        "bucket": { "scheme": "s3", "url": "https://minio.example/assets", "region": "eu-central-1" },
+        "described": { "scheme": "edittest", "url": "https://described.example", "depth": "3", "custom": "kept" }
     },
     "environments": {
         "prod": { "edittest": { "studio": ["prod"] } },
@@ -88,6 +91,15 @@ public:
         return assets::Result<assets::EntryPage>::success(page);
     }
     bool canList() const override { return true; }
+    // One field of each type (docs/ASSET_PATH_ACTIONS.md §8).
+    std::vector<assets::OptionField> optionFields() const override {
+        using Type = assets::OptionField::Type;
+        return {{"site", "Site", Type::Text, "the URL's host", "Which site", {}},
+                {"depth", "Depth", Type::Number, "1", "How deep", {}},
+                {"mode", "Mode", Type::Choice, "fast", "How", {"fast", "careful"}},
+                {"cached", "Cached", Type::Flag, "true", "Keep a copy", {}}};
+    }
+    std::string urlHint() const override { return "The URL is https://<host>/."; }
     assets::Result<assets::Entry> fetch(const assets::Endpoint&, const std::string&, const std::filesystem::path&,
                                         const std::string&, assets::Progress&, assets::Cancel&) override {
         return assets::Result<assets::Entry>::failure(assets::Status::Missing);
@@ -130,20 +142,84 @@ USDCC_TEST(asset_servers_editor_edits_and_saves) {
     CHECK(!dialog.readOnly() && dialog.problems().isEmpty(), "a file it can write, with nothing wrong");
     auto* table = dialog.findChild<QTableWidget*>(QStringLiteral("assetServersTable"));
     auto* save = dialog.findChild<QPushButton*>(QStringLiteral("assetServersSave"));
-    CHECK(table && table->rowCount() == 3, "a row per server");
+    CHECK(table && table->rowCount() == 4, "a row per server");
     CHECK(save && !save->isEnabled(), "Save is off until something changes");
 
-    // The S3 fields show for an S3 server only, and edit its options.
+    // A protocol's options are fields; the keys no field names are kept in a list as they are.
+    // The S3 plugin isn't loaded here: all of its server's options are in the list.
+    const auto optionsOf = [&dialog](const char* server) -> const std::map<std::string, std::string>& {
+        return dialog.editor().config().endpoints.at(server).options;
+    };
+    auto* others = dialog.findChild<QTableWidget*>(QStringLiteral("assetServersOtherOptions"));
     dialog.selectServer(QStringLiteral("bucket"));
-    auto* region = dialog.findChild<QLineEdit*>(QStringLiteral("assetServersS3Region"));
-    auto* inHost = dialog.findChild<QCheckBox*>(QStringLiteral("assetServersS3BucketInHost"));
-    CHECK(region && region->isVisibleTo(&dialog) && region->text() == QStringLiteral("eu-central-1"),
-          "an S3 server shows its region");
-    inHost->setChecked(true);
-    CHECK(dialog.editor().config().endpoints.at("bucket").options.at("bucketInHost") == "true",
-          "Bucket in the host name is its option");
+    CHECK(others && others->rowCount() == 1 && others->item(0, 0)->text() == QStringLiteral("region") &&
+              others->item(0, 1)->text() == QStringLiteral("eu-central-1"),
+          "a protocol with no fields keeps its options in the list");
+    CHECK(!dialog.findChild<QWidget*>(QStringLiteral("assetServersOption.region")), "and shows no field");
+    others->item(0, 1)->setText(QStringLiteral("us-east-1"));
+    CHECK(optionsOf("bucket").at("region") == "us-east-1", "a value edited in the list is the option");
+
+    dialog.selectServer(QStringLiteral("described"));
+    auto* site = dialog.findChild<QLineEdit*>(QStringLiteral("assetServersOption.site"));
+    auto* depth = dialog.findChild<QLineEdit*>(QStringLiteral("assetServersOption.depth"));
+    auto* mode = dialog.findChild<QComboBox*>(QStringLiteral("assetServersOption.mode"));
+    auto* cached = dialog.findChild<QCheckBox*>(QStringLiteral("assetServersOption.cached"));
+    auto* hint = dialog.findChild<QLabel*>(QStringLiteral("assetServersUrlHint"));
+    CHECK(site && depth && mode && cached, "a field for each option the protocol describes");
+    CHECK(site && site->text().isEmpty() && site->placeholderText() == QStringLiteral("the URL's host") &&
+              site->toolTip() == QStringLiteral("Which site"),
+          "an unset text field shows its default and its tip");
+    CHECK(depth && depth->text() == QStringLiteral("3") && depth->validator(), "a number field shows its value");
+    CHECK(mode && mode->currentIndex() == 0 && mode->count() == 3, "a choice: the default, then each choice");
+    CHECK(cached && cached->isChecked(), "an unset flag shows its default");
+    CHECK(hint && hint->isVisibleTo(&dialog) && hint->text() == QStringLiteral("The URL is https://<host>/."),
+          "the protocol's line on its URL");
+    CHECK(others->rowCount() == 1 && others->item(0, 0)->text() == QStringLiteral("custom"),
+          "a key no field names is kept in the list");
+    if (site && depth && mode && cached) {
+        site->setText(QStringLiteral("north"));
+        Q_EMIT site->textEdited(site->text());
+        mode->setCurrentIndex(2);
+        cached->setChecked(false);
+        CHECK(optionsOf("described").at("site") == "north" && optionsOf("described").at("mode") == "careful" &&
+                  optionsOf("described").at("cached") == "false",
+              "the fields edit the options");
+        cached->setChecked(true);
+        depth->setText(QString());
+        Q_EMIT depth->textEdited(depth->text());
+        CHECK(optionsOf("described").count("cached") == 0 && optionsOf("described").count("depth") == 0,
+              "a flag back at its default, or an emptied field, is no option");
+    }
+    // A key renamed in the list onto one a field names moves to the field.
+    others->item(0, 0)->setText(QStringLiteral("depth"));
+    QCoreApplication::processEvents();
+    depth = dialog.findChild<QLineEdit*>(QStringLiteral("assetServersOption.depth"));
+    CHECK(optionsOf("described").count("custom") == 0 && optionsOf("described").at("depth") == "kept" && depth &&
+              depth->text() == QStringLiteral("kept") && others->rowCount() == 0,
+          "a renamed key is the field's");
     dialog.selectServer(QStringLiteral("test"));
-    CHECK(!region->isVisibleTo(&dialog), "and a WebDAV server doesn't show them");
+    CHECK(others->rowCount() == 0 && cached && !cached->isVisibleTo(&dialog), "a server with no options lists none");
+    dialog.selectServer(QStringLiteral("bucket"));
+    CHECK(!hint->isVisibleTo(&dialog), "and a protocol with nothing to say about its URL says nothing");
+
+    // A row's menu: Test, then its protocol's server commands (docs/ASSET_PATH_ACTIONS.md §5.5).
+    std::string ranOn;
+    ServerAction webPage;
+    webPage.id = "test.row";
+    webPage.label = "Open the Server's Web Page";
+    webPage.schemes = {"edittest"};
+    webPage.run = [&ranOn](const ServerActionContext& context) { ranOn = context.endpoints[0].url; };
+    ServerActions::instance().add(webPage);
+    std::unique_ptr<QMenu> rowMenu(dialog.serverMenu(QStringLiteral("described")));
+    CHECK(rowMenu && rowMenu->actions().size() == 3 && rowMenu->actions()[0]->text() == QStringLiteral("Test") &&
+              rowMenu->actions()[2]->text() == QStringLiteral("Open the Server's Web Page"),
+          "a row's menu: Test, then its protocol's commands");
+    if (rowMenu) rowMenu->actions()[2]->trigger();
+    CHECK(ranOn == "https://described.example", "run on the row's server, as it is here");
+    rowMenu.reset(dialog.serverMenu(QStringLiteral("bucket")));
+    CHECK(rowMenu && rowMenu->actions().size() == 1, "another protocol's server: Test alone");
+    CHECK(!dialog.serverMenu(QStringLiteral("nowhere")), "no menu for a server there isn't");
+    ServerActions::instance().remove("test.row");
 
     // Reordering a stack by dragging: the list's rows move, the stack follows.
     dialog.selectEnvironment(QStringLiteral("test"));

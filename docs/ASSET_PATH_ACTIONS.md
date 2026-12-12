@@ -8,9 +8,9 @@ says how a resolver's own actions and options reach the user, from the plugin th
 resolver, without the app knowing that resolver.
 
 **Status:** planned 2026-12-11. Phase 1 (commands in every menu of a path, §5.7), phase 2
-(calling the server, §7.1), phase 3 (revisions, §4.3) and phase 4 (with the asset server, §4.4)
-are built; phase 5 is not. "Checked" below means read in this repository
-on that day; everything else is an assumption until it's built.
+(calling the server, §7.1), phase 3 (revisions, §4.3), phase 4 (with the asset server, §4.4)
+and phase 5 (server commands, §5.8, and per-server settings, §8.1) are built. "Checked" below
+means read in this repository on that day; everything else is an assumption until it's built.
 
 ## 1. Decisions
 
@@ -329,7 +329,8 @@ host.addAssetPathAction(action);  // and AssetPathActions::instance().add() else
 | **The USDA view** | A file link's menu: Open Here, Open in New Panel, then the block (*built*, §5.7) |
 | **Open dialog** | A file's menu: the block, without Open as Stage (*built*, §5.7); `stage` empty, no `replace_path` |
 | **Asset Browser** | The strip's buttons and its menu ([ASSET_BROWSER.md](ASSET_BROWSER.md) §7.2) |
-| **The status bar's environment menu** | Commands for a server, not a path (§5.5) |
+| **The status bar's environment menu** | Commands for a server, not a path (§5.5; *built*, §5.8) |
+| **The Asset Servers editor** | A server's row menu: Test, then commands for that server (*built*, §5.8) |
 
 - **One block, the same everywhere** (*built*, §5.7): after the menu's own entries and a
   separator, the app's commands in a fixed order (Open as Stage, Show USDA, Show Prims, Show in
@@ -346,7 +347,7 @@ host.addAssetPathAction(action);  // and AssetPathActions::instance().add() else
 
 `usdcc.assets.add_server_action(id, label, run, applies=None)`, with a context of the environment
 and its endpoints: "Open the server's web page", "Manage labels…". In the status bar's
-environment menu and the Asset Servers editor's row menu.
+environment menu and the Asset Servers editor's row menu (*built*, §5.8).
 
 ### 5.6 Rewriting a path where it's written
 
@@ -553,6 +554,38 @@ its elements together.
 - **Not yet:** the context's `forget`, `can`, `pin` and `revision`
   (phases 2 and 3).
 
+### 5.8 Commands for a server as built
+
+*Built 2026-12-12, phase 5.*
+
+- **The registry** is usdcc_usd's `ServerActions`
+  ([server_actions.h](../src/cpp/usd/include/usdcc/usd/server_actions.h)), without Qt, as `AssetPathActions` is: a `ServerAction` has an id, a label ("Group/Name" makes a
+  submenu), the protocols it's for (lowercased; empty for every server), `run` and `applies`.
+  Adding one with the same id again replaces it in its place; one whose `applies` throws is left
+  out of the menu; `runServerAction()` gives back the error a command threw, which the menu shows
+  in a toast.
+- **The context** (`ServerActionContext`) says where it's run from (`Environment` or `Server`),
+  the environment (empty from a row) and its servers, as `Endpoint`s: never a secret, a
+  credential is an id. An environment's are its stacks' servers, each once, by scheme and name and
+  each stack top first, then those of the environments it extends ([ASSET_SOURCES.md](ASSET_SOURCES.md) §4).
+  A command is offered where one of those servers is one of its protocols.
+- **The status bar's environment menu** has them after its own entries, for the environment
+  checked there, before Asset Servers….
+- **The Asset Servers editor's row menu** (right-click on a server) is Test, then the commands
+  for that one server as the editor has it: edited, maybe not saved.
+- **Python:** `usdcc.assets.add_server_action(id, label, run, applies=None, schemes=())`,
+  `remove_server_action()`, `server_actions()`, `server_context(environment=None, server=None)`,
+  `applicable_server_actions()` and `run_server_action()`. The context is
+  `usdcc.assets.ServerContext`: `place`, `environment`, `servers`, `server(id)` and
+  `servers_of(scheme)`; a server has `id`, `scheme`, `url`, `mirrors`, `credential`,
+  `read_only`, `optional` and `options`. A plugin's commands go when it's turned off, as its path
+  commands do.
+- **Tests:** `asset_path_menu_server_actions` (the contexts, the menus, running one, one that
+  fails) and the row menu in `asset_servers_editor_edits_and_saves`, in `usdcc_ui_tests`;
+  `python_assets_server_actions` in `usdcc_python_tests`.
+- **None built in yet:** "Open the Server's Web Page" and "Manage Labels…" are the asset server
+  plugin's to add once its web pages exist ([ASSET_SERVER.md](ASSET_SERVER.md)).
+
 ## 6. Calling the server
 
 ### 6.1 Through the protocol
@@ -662,6 +695,29 @@ it.*
 - **S3's** `region` and `bucketInHost` ([S3_RESOLVER.md](S3_RESOLVER.md) §6) are the first.
 - **Small and separate:** nothing in §4 to §7 needs it.
 
+### 8.1 Per-server settings as built
+
+*Built 2026-12-12, phase 5.*
+
+- **`OptionField`** ([transport.h](../src/cpp/assets/include/usdcc/assets/transport.h)): `key`,
+  `label`, `type` (`Text`, `Number`, `Choice`, `Flag`), `defaultValue`, `tip` and, for a choice,
+  `choices`. `Transport::optionFields()` lists a protocol's, in the order shown; none by default.
+  `Transport::urlHint()` is a line on what its URLs look like, shown above them.
+- **The default is shown, never written:** a text or number field's placeholder; a choice's first
+  entry, "(default: fast)"; a flag's starting state. An emptied field or a flag back at its default
+  takes the key out; a flag that differs from it is written as `"true"` or `"false"`. A value a
+  choice no longer offers stays, as an entry of its own.
+- **The Asset Servers editor** builds the fields for the selected server from its protocol, under
+  the mirrors, and lists every other key in **Other options** (`assetServersOtherOptions`), a
+  key/value table with Add Option… and Remove Option. A key renamed there to one a field names
+  moves to that field; a rename onto a key already set is undone. A protocol whose plugin isn't
+  loaded has all its server's keys in the list, so nothing is lost. The fields' object names are
+  `assetServersOption.<key>`.
+- **S3's** are Region (text; empty, the store is asked) and Bucket in the host name (a flag, off),
+  with its URL hint. They replace the editor's own S3 fields.
+- **Tests:** `assets_s3_describes_its_options` in `usdcc_assets_tests`; the fields of each type, a
+  raw key kept, edited and renamed onto a field, in `asset_servers_editor_edits_and_saves`.
+
 ## 9. Phases
 
 | Phase | Work | Tests |
@@ -670,7 +726,7 @@ it.*
 | **2. Calling the server** | `Transport::call`, `operations`, `rights`; `usdcc.assets.call`, `in_background`; `forget()` per path | A call with a login, from Python, no token seen; a refused call; rights unknown then known, the menu refreshed |
 | **3. Revisions** | `Versioning`, its Python side; the revision button, the column, Pin to This Revision, Use Newest; the Open dialog's choice | A pin changed and undone; `@approved` pinned to its number; a relative path in a pinned item offered nothing; a slow server leaves the menu usable |
 | **4. With the asset server** | Its protocol plugin's `Versioning`, `call` (`move_label`, `history`) and commands: Approve, Move Label…, Show History…, Copy Link to This Revision | Against the real server ([ASSET_SERVER.md](ASSET_SERVER.md) §14) |
-| **5. Settings and servers** | `optionFields`; server commands | S3's options as fields; a raw key kept |
+| **5. Settings and servers** (*built*, §5.8, §8.1) | `optionFields`; server commands | S3's options as fields; a raw key kept |
 
 Phase 1 needs no server, and is useful to a studio's own share (open in the tracker, copy a
 link). Phase 4 follows the asset server's phase 3 (revisions).

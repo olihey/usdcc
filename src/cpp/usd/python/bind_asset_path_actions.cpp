@@ -5,7 +5,9 @@
 
 #include <pybind11/stl.h>
 
+#include "usdcc/assets/context.h"
 #include "usdcc/usd/asset_path_actions.h"
+#include "usdcc/usd/server_actions.h"
 
 #include <pxr/base/tf/pyUtils.h>
 #include <pxr/external/boost/python/extract.hpp>
@@ -138,6 +140,23 @@ void callMany(const Held& callable, const std::vector<AssetPathContext>& context
         callable.object(list);
     } catch (py::error_already_set& error) {
         rethrow(error);
+    }
+}
+
+// The server commands Python added, by id.
+std::set<std::string>& scriptedServerActions() {
+    static std::set<std::string> ids;
+    return ids;
+}
+
+// A server command's callable with the context, under the GIL, its exception a C++ one.
+template <typename Convert>
+auto callServer(const Held& callable, const ServerActionContext& context, Convert convert) {
+    const py::gil_scoped_acquire gil;
+    try {
+        return convert(callable.object(context));
+    } catch (py::error_already_set& error) {
+        throw std::runtime_error(error.what());
     }
 }
 
@@ -324,6 +343,109 @@ void bindAssetPathActions(py::module_& m) {
             return PathContext{attributePathContext(attribute, at), {}};
         },
         py::arg("stage"), py::arg("path"), py::arg("time") = py::none());
+    // Server commands (docs/ASSET_PATH_ACTIONS.md §5.5): a server as a command sees it, never a
+    // secret (a credential is an id), and the context of the environment menu or a server's row.
+    py::class_<usdcc::assets::Endpoint>(m, "AssetServer")
+        .def_readonly("id", &usdcc::assets::Endpoint::id)
+        .def_readonly("scheme", &usdcc::assets::Endpoint::scheme)
+        .def_readonly("url", &usdcc::assets::Endpoint::url)
+        .def_readonly("mirrors", &usdcc::assets::Endpoint::mirrors)
+        .def_readonly("credential", &usdcc::assets::Endpoint::credential)
+        .def_readonly("read_only", &usdcc::assets::Endpoint::readOnly)
+        .def_readonly("optional", &usdcc::assets::Endpoint::optional)
+        .def_readonly("options", &usdcc::assets::Endpoint::options)
+        .def("__repr__", [](const usdcc::assets::Endpoint& self) {
+            return "<AssetServer " + self.id + " " + self.scheme + " " + self.url + ">";
+        });
+    py::class_<ServerActionContext>(m, "AssetServerContext")
+        // "environment" (the status bar's menu) or "server" (a row of the Asset Servers editor).
+        .def_property_readonly("place",
+                               [](const ServerActionContext& self) {
+                                   return self.place == ServerActionContext::Place::Server ? "server" : "environment";
+                               })
+        .def_readonly("environment", &ServerActionContext::environment)
+        .def_readonly("servers", &ServerActionContext::endpoints)
+        .def(
+            "server",
+            [](const ServerActionContext& self, const std::string& id) -> std::optional<usdcc::assets::Endpoint> {
+                const usdcc::assets::Endpoint* found = self.endpoint(id);
+                if (!found) return std::nullopt;
+                return *found;
+            },
+            py::arg("id"))
+        .def("servers_of", &ServerActionContext::endpointsOf, py::arg("scheme"));
+    m.def(
+        "server_action_add",
+        [](const std::string& id, const std::string& label, const std::vector<std::string>& schemes, py::object run,
+           py::object applies) {
+            ServerAction action;
+            action.id = id;
+            action.label = label;
+            action.schemes = schemes;
+            auto heldRun = std::make_shared<Held>(std::move(run));
+            action.run = [heldRun](const ServerActionContext& context) {
+                callServer(*heldRun, context, [](const py::object&) { return true; });
+            };
+            if (!applies.is_none()) {
+                auto held = std::make_shared<Held>(std::move(applies));
+                action.applies = [held](const ServerActionContext& context) {
+                    return callServer(*held, context, [](const py::object& answer) { return bool(py::bool_(answer)); });
+                };
+            }
+            if (!ServerActions::instance().add(std::move(action))) {
+                throw py::value_error("a server command has an id, a label and something to run");
+            }
+            scriptedServerActions().insert(id);
+        },
+        py::arg("id"), py::arg("label"), py::arg("schemes"), py::arg("run"), py::arg("applies"));
+    m.def(
+        "server_action_remove",
+        [](const std::string& id) {
+            scriptedServerActions().erase(id);
+            return ServerActions::instance().remove(id);
+        },
+        py::arg("id"));
+    m.def("server_actions", []() {
+        py::list actions;
+        for (const ServerAction& action : ServerActions::instance().actions()) {
+            actions.append(py::make_tuple(action.id, action.label, action.schemes));
+        }
+        return actions;
+    });
+    m.def(
+        "server_actions_applicable",
+        [](const ServerActionContext& context) {
+            py::list entries;
+            for (const ServerAction* action : ServerActions::instance().applicable(context)) {
+                entries.append(py::make_tuple(action->id, action->label));
+            }
+            return entries;
+        },
+        py::arg("context"));
+    m.def(
+        "server_action_run",
+        [](const std::string& id, const ServerActionContext& context) { return runServerAction(id, context); },
+        py::arg("id"), py::arg("context"));
+    // The context of an environment (none: the default one), as the status bar's menu has it, or
+    // of one server, as its row in the editor has it; from the configuration in use.
+    m.def(
+        "server_context_for_environment",
+        [](const std::optional<std::string>& environment) {
+            const std::shared_ptr<const usdcc::assets::Config> config = usdcc::assets::defaultConfig();
+            if (!config) return ServerActionContext{};
+            const std::string name = environment.value_or(config->chosenEnvironment());
+            if (!config->environments.count(name)) throw py::value_error("there's no asset environment " + name);
+            return environmentServerContext(*config, name);
+        },
+        py::arg("environment") = py::none());
+    m.def(
+        "server_context_for_server",
+        [](const std::string& id) {
+            const std::shared_ptr<const usdcc::assets::Config> config = usdcc::assets::defaultConfig();
+            if (!config || !config->endpoints.count(id)) throw py::value_error("there's no asset server " + id);
+            return serverRowContext(config->endpoints.at(id));
+        },
+        py::arg("id"));
     // Taken out before Python ends: their callables are Python's.
     py::module_::import("atexit").attr("register")(py::cpp_function([]() { removeScriptedAssetPathActions(); }));
 }
@@ -331,6 +453,8 @@ void bindAssetPathActions(py::module_& m) {
 void removeScriptedAssetPathActions() {
     for (const std::string& id : scripted()) AssetPathActions::instance().remove(id);
     scripted().clear();
+    for (const std::string& id : scriptedServerActions()) ServerActions::instance().remove(id);
+    scriptedServerActions().clear();
 }
 
 }  // namespace usdcc::usd::python
