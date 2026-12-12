@@ -1486,7 +1486,7 @@ USDCC_TEST(assets_sha256_matches_the_standard) {
     Cancel cancel;
     const Result<std::string> hashed = sha256HexOfFile(file, cancel);
     CHECK(hashed.ok() && hashed.value == sha256Hex(large), "a file of three megabytes and a bit, with a name outside ASCII: %s", hashed.message.c_str());
-    std::ofstream(folder / "empty.bin", std::ios::binary);
+    std::ofstream(folder / "empty.bin", std::ios::binary).close();
     CHECK(sha256HexOfFile(folder / "empty.bin", cancel).value == sha256Hex(""), "and an empty one");
     CHECK(sha256HexOfFile(folder / "nothing.bin", cancel).status == Status::Error, "a file that isn't there is an error");
     cancel.cancel();
