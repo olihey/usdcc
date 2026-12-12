@@ -109,9 +109,9 @@ std::optional<Rights> knownRights(const Endpoint& endpoint) {
         const Rights rights = asked(endpoint, cancel);
         keep(endpoint, rights);
         {
-            RightsState& all = rightsState();
-            const std::lock_guard<std::mutex> lock(all.mutex);
-            all.asking.erase(key);
+            RightsState& state = rightsState();
+            const std::lock_guard<std::mutex> lock(state.mutex);
+            state.asking.erase(key);
         }
         tellAnswerListener();
     }).detach();
