@@ -643,15 +643,15 @@ void StageDiffViewPanel::refreshOtherCombo() {
 }
 
 void StageDiffViewPanel::onOtherComboChanged(int index) {
-    const QVariant data = m_other->itemData(index);
-    if (data.toString() == QLatin1String("choose")) {
+    const QVariant item = m_other->itemData(index);
+    if (item.toString() == QLatin1String("choose")) {
         // Not from inside the combo's own event handling.
         QMetaObject::invokeMethod(this, &StageDiffViewPanel::chooseFile, Qt::QueuedConnection);
         refreshOtherCombo();
         return;
     }
-    if (data.toString() == QLatin1String("file")) return;
-    if (data.toString() == QLatin1String("saved")) {
+    if (item.toString() == QLatin1String("file")) return;
+    if (item.toString() == QLatin1String("saved")) {
         if (m_savedLayer) return;
         QString error;
         if (compareWithSaved(&error)) {
@@ -662,7 +662,7 @@ void StageDiffViewPanel::onOtherComboChanged(int index) {
         }
         return;
     }
-    const quintptr wanted = data.value<quintptr>();
+    const quintptr wanted = item.value<quintptr>();
     for (const StageRefPtr& stage : stageManager()->stages()) {
         if (quintptr(stage.get()) != wanted) continue;
         if (stage != m_otherStage) {
