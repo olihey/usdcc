@@ -86,7 +86,7 @@ private:
 Lookups& sharedLookups();
 // How long an answer is used outside a cache scope. Five seconds unless set.
 void setLookupLifetime(std::chrono::milliseconds lifetime);
-// Drops every remembered answer of the process.
+// Drops every remembered answer of the process, and what servers said you may do.
 void forgetLookups();
 
 // ---- Mirrors (§4) ----------------------------------------------------------------------
@@ -138,6 +138,10 @@ Result<std::vector<ListedEntry>> listUri(const std::string& uri, const Context& 
 
 // The file `uri` names, found as listUri() finds a folder. Error for what names no server.
 Found findUri(const std::string& uri, const Context& context);
+
+// The stack `uri` is on and its path there, found as listUri() finds them; no server asked.
+// Missing for what names no server, NotAllowed for an address whose host isn't allowed.
+Result<bool> locateUri(const std::string& uri, const Context& context, Stack* stack, std::string* path);
 
 // A page of a folder, and where the next starts: what the asset picker browses with, so a
 // folder of thousands shows its first entries at once (docs/S3_RESOLVER.md §5).

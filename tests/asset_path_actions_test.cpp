@@ -238,6 +238,33 @@ USDCC_TEST(asset_path_actions_many) {
           "the first three, and how many more: %s", usdcc::usd::confirmationText(*actions.find("each"), five).c_str());
 }
 
+// A command that asks what the user may do before the server has said (§6.2): greyed, "Asking
+// the server…", marked so the menu updates; a local file's can() is true, and forget() a no-op.
+USDCC_TEST(asset_path_actions_asking_the_server) {
+    const Clean clean;
+    AssetPathActions& actions = AssetPathActions::instance();
+    actions.clear();
+    AssetPathAction label = action("label", "Move Label");
+    label.disabled = [](const AssetPathContext&) -> std::optional<std::string> { throw usdcc::usd::AskingServer(); };
+    actions.add(label);
+    AssetPathAction hidden = action("hidden", "Only If Allowed");
+    hidden.applies = [](const AssetPathContext&) -> bool { throw usdcc::usd::AskingServer(); };
+    actions.add(hidden);
+    const AssetPathContext context = usdcc::usd::pickedPathContext("lib://show/a.usd");
+    const auto found = actions.applicable(context);
+    CHECK(found.size() == 2 && found[0].asking && found[0].disabled == std::string("Asking the server…") &&
+              found[1].asking && found[1].disabled,
+          "both greyed until the server says, applies too");
+    const auto both = actions.applicable(std::vector<AssetPathContext>{usdcc::usd::pickedPathContext("./b.usd"), context});
+    CHECK(both.size() == 2 && both[0].asking && both[0].disabled == std::string("b.usd: Asking the server…"),
+          "for several, if one asks");
+
+    const AssetPathContext local = usdcc::usd::pickedPathContext("./a.usd");
+    CHECK(local.serverPath().empty() && context.serverPath() == "lib://show/a.usd", "the path a server knows");
+    CHECK(local.can("anything"), "a local file: nothing to ask");
+    local.forget();
+}
+
 USDCC_TEST(asset_path_actions_attribute_context) {
     // The value written in a weaker sublayer, and the field showing it.
     const SdfLayerRefPtr weak = layerFrom("def Xform \"T\" {\n    asset tex = @./a.usda@\n}\n");

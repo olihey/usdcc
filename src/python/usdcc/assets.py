@@ -27,8 +27,11 @@ Commands on an asset path (docs/ASSET_PATH_ACTIONS.md section 5), in every menu 
 
 from __future__ import annotations
 
+import json as _json
+import logging as _logging
+import threading as _threading
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable, NoReturn
+from typing import TYPE_CHECKING, Any, Callable, NoReturn
 
 from usdcc import _plugins
 from usdcc.usd import _native
@@ -98,6 +101,102 @@ def stat(path: str, environment: str | None = None) -> Entry | None:
     if status:
         _fail(status, result, path)
     return Entry(*result)
+
+
+# A server's own operations (docs/ASSET_PATH_ACTIONS.md section 6).
+
+#: Raised by a command context's ``can()`` while the server hasn't said what the user may do. A
+#: command's ``applies`` or ``disabled`` that lets it through is shown greyed, "Asking the
+#: server...", and the open menu updates when the answer comes.
+AskingServer = getattr(_native, "AskingServer", RuntimeError)
+
+
+def call(path: str, operation: str, data: Any = None, environment: str | None = None) -> Any:
+    """Runs the operation `operation` of the server `path` is on ("move_label"), sending `data` as
+    JSON, and returns the server's answer, parsed (None for none). The server is the one of the
+    stack that has `path`, as for ``stat()``; the login stays in usdcc, which no script sees.
+    NotImplementedError for an operation the protocol hasn't (``operations()`` lists them),
+    PermissionError for one the server refused, ConnectionError, or OSError. Waits: from a
+    command, call it in ``in_background()``."""
+    status, answer = _native.asset_call(path, environment or "", operation, _json.dumps({} if data is None else data))
+    if status == "not supported":
+        raise NotImplementedError(f"{path}: {answer or operation}")
+    if status:
+        _fail(status, answer, path)
+    return _json.loads(answer) if answer.strip() else None
+
+
+def operations(path: str) -> builtins.list[str]:
+    """The operations ``call()`` has for `path`'s protocol; no server is asked."""
+    return _native.asset_operations(path)
+
+
+def rights(path: str, environment: str | None = None, origin: str | None = None) -> set[str] | None:
+    """What the user may do on the server `path` is on ("read", "write", "move_labels"), asked of
+    it: of `origin` (an endpoint's id, a context's ``origin``) or else the stack's first. None
+    when its servers don't say. Waits; a command's menu uses ``ctx.can()``, which doesn't."""
+    status, result = _native.asset_rights(path, environment or "", origin or "")
+    if status == "not supported":
+        return None
+    if status:
+        _fail(status, result, path)
+    return set(result)
+
+
+def forget(paths: Iterable[str], environment: str | None = None) -> None:
+    """Forgets what servers answered about `paths` and their folders: the next resolve asks again,
+    and the panels show the new answer when it comes. After a command changed them on the server
+    (a label moved); a command's context has ``ctx.forget()`` for its own path."""
+    _native.asset_forget([str(path) for path in paths], environment or "")
+
+
+_main_thread_caller = None
+
+
+def _on_main_thread(function: Callable[[], object]) -> None:
+    """`function` on the app's main thread, from any thread: through Qt's event loop when the app
+    runs one, else right away, on this thread."""
+    global _main_thread_caller
+    try:
+        from PySide6 import QtCore
+    except ImportError:
+        QtCore = None
+    app = QtCore.QCoreApplication.instance() if QtCore else None
+    if app is None:
+        function()
+        return
+    if _main_thread_caller is None:
+
+        class _Caller(QtCore.QObject):
+            call = QtCore.Signal(object)
+
+        _main_thread_caller = _Caller()
+        _main_thread_caller.moveToThread(app.thread())
+        _main_thread_caller.call.connect(lambda queued: queued(), QtCore.Qt.ConnectionType.QueuedConnection)
+    _main_thread_caller.call.emit(function)
+
+
+def in_background(work: Callable[[], Any], done: Callable[[Any], object] | None = None) -> _threading.Thread:
+    """Runs ``work()`` on another thread, so that the app doesn't wait for a server, then
+    ``done(result)`` on the main thread (in a plain Python, right after, on that thread): what a
+    command that calls ``call()`` does. What ``work`` raises is shown as a toast, and ``done``
+    isn't called. Returns the thread."""
+
+    def run() -> None:
+        try:
+            result = work()
+        # Any failure is shown to the user, as a command's own is.
+        except Exception as error:  # noqa: BLE001
+            _logging.getLogger("usdcc.assets").error(
+                "%s", error, exc_info=True, extra={"usdcc_toast": True}
+            )
+            return
+        if done is not None:
+            _on_main_thread(lambda: done(result))
+
+    thread = _threading.Thread(target=run, name="usdcc.assets.in_background", daemon=True)
+    thread.start()
+    return thread
 
 
 # Commands on an asset path (docs/ASSET_PATH_ACTIONS.md section 5).

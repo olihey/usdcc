@@ -7,7 +7,8 @@ server ([ASSET_SERVER.md](ASSET_SERVER.md)) brings revisions and labels that onl
 says how a resolver's own actions and options reach the user, from the plugin that has the
 resolver, without the app knowing that resolver.
 
-**Status:** planned 2026-12-11. Nothing is built. "Checked" below means read in this repository
+**Status:** planned 2026-12-11. Phase 1 (commands in every menu of a path, §5.7) and phase 2
+(calling the server, §7.1) are built; phases 3 to 5 are not. "Checked" below means read in this repository
 on that day; everything else is an assumption until it's built.
 
 ## 1. Decisions
@@ -499,6 +500,50 @@ usdcc.assets.call("lib://show/Props/Crate@12/", "move_label", {"label": "approve
   those paths, then `AssetAnswers::changed`, which refreshes the panels. A moved label resolves
   to its new revision at the next resolve; open layers on it are offered a reload as the change
   feed does.
+
+### 7.1 Calling the server as built
+
+*Built 2026-12-12, phase 2. The asset server's own operations and rights report are not part of
+it.*
+
+- **[transport.h](../src/cpp/assets/include/usdcc/assets/transport.h):** `call()`,
+  `operations()` and `rights(endpoint, cancel)`. Each is "not supported" unless a protocol
+  overrides it.
+- **[server_calls.h](../src/cpp/assets/include/usdcc/assets/server_calls.h), in
+  `usdcc_assets`:**
+  - `callUri()` finds the path's stack as a lookup does. With several endpoints, it calls the
+    one that has the path; when none has it, the first. It goes through the mirrors as a fetch
+    does.
+  - `operationsOf()`.
+  - `knownRights()` never waits. An endpoint it hasn't asked yet is asked on a worker, then
+    `AssetAnswers::changed`. A server's answer is kept 10 minutes, a failure 30 seconds.
+  - `rightsEndpoint()` is the endpoint the path came from, else the stack's first.
+  - `forgetUris()` forgets the lookups and marks the panels' answers stale, then one
+    `AssetAnswers::changed`. `forgetLookups()` forgets the rights too.
+- **`ctx.can(right)`:**
+  - **Unknown yet:** it throws `AskingServer`. The command is shown greyed out with "Asking the
+    server…", and the open menu updates its entries when the answer comes.
+  - **Allowed:** a local file, a server that doesn't report rights, or one that didn't answer.
+    The server still refuses what it refuses, and the error comes back as a toast.
+- **`ctx.forget()`** forgets the context's path.
+- **Python:**
+  - `usdcc.assets.call(path, operation, data=None, environment=None)` sends JSON and parses the
+    answer. For an operation the protocol doesn't have, it raises `NotImplementedError`.
+  - `operations(path)`.
+  - `rights(path, environment=None, origin=None)` waits for the answer, and is `None` when the
+    server doesn't say.
+  - `forget(paths, environment=None)`.
+  - `in_background(work, done=None)`: `work()` runs on a thread, `done(result)` on the main
+    thread (a queued Qt call, or at once in a plain Python), and a failure is logged as a toast.
+- **Not built yet:**
+  - the panel shown busy while `in_background` works ([PANEL_BUSY.md](PANEL_BUSY.md));
+  - a reload offered for open layers after a forget.
+- **Tests:**
+  - **Pass on Linux:** the `assets_call_*`, `assets_rights_*` and `assets_forgetting_*` tests
+    (fake protocol, against the real `usdcc_assets`), `asset_path_actions_asking_the_server`,
+    and the Python calls through the bindings in a harness module.
+  - **Only compiled for syntax here, not run:** `asset_path_menu_updates_when_the_server_says`
+    in `usdcc_ui_tests` and `python_assets_server_calls` in `usdcc_python_tests`.
 
 ## 8. Per-server settings
 

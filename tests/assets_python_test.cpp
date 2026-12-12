@@ -19,6 +19,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <thread>
 
@@ -59,6 +60,24 @@ public:
         Result<Entry> entry = stat(endpoint, path, cancel);
         if (entry.ok()) std::ofstream(into, std::ios::binary) << files[endpoint.id][path];
         return entry;
+    }
+    // A server's own operations (docs/ASSET_PATH_ACTIONS.md §6): "echo" answers with what it got.
+    Result<std::string> call(const Endpoint& endpoint, const std::string& path, const std::string& operation,
+                             const std::string& json, Cancel& cancel) override {
+        if (endpoint.id == "down") return Result<std::string>::failure(Status::Unreachable, "no answer");
+        if (operation == "echo") {
+            return Result<std::string>::success("{\"endpoint\": \"" + endpoint.id + "\", \"path\": \"" + path +
+                                                "\", \"got\": " + json + "}");
+        }
+        if (operation == "refuse") return Result<std::string>::failure(Status::NotAllowed, "you may not");
+        return Transport::call(endpoint, path, operation, json, cancel);
+    }
+    std::vector<std::string> operations() const override { return {"echo", "refuse"}; }
+    // PROD says what the user may do; TEST, slowly, that it doesn't say.
+    Result<std::set<std::string>> rights(const Endpoint& endpoint, Cancel& cancel) override {
+        if (endpoint.id == "prod") return Result<std::set<std::string>>::success({"read", "move_labels"});
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        return Transport::rights(endpoint, cancel);
     }
 };
 
@@ -196,6 +215,71 @@ during = [t for t in ticks if start < t < end]
 assert len(during) >= 3, (len(during), end - start)
 )"),
           "the GIL is released while a server is asked");
+}
+
+// A server's own operations, what the user may do, forgetting, and in_background
+// (docs/ASSET_PATH_ACTIONS.md §6, §7): from Python, with the login left in C++.
+USDCC_TEST(python_assets_server_calls) {
+    Servers servers;
+    CHECK(python(R"PY(
+import time
+import usdcc.assets as a
+
+assert a.operations("fake://studio/x.usda") == ["echo", "refuse"] and a.operations("/local/a.usda") == []
+got = a.call("fake://studio/wood.png", "echo", {"label": "approved"}, environment="test")
+assert got == {"endpoint": "prod", "path": "/wood.png", "got": {"label": "approved"}}, got
+assert a.call("fake://studio/shot.usda", "echo", environment="test")["endpoint"] == "test", "the upper has it"
+for operation, environment, error in (("refuse", "test", PermissionError), ("nothing", "test", NotImplementedError),
+                                      ("echo", "down", ConnectionError)):
+    try:
+        a.call("fake://studio/shot.usda", operation, environment=environment)
+    except error:
+        pass
+    else:
+        assert False, (operation, environment)
+
+# A command's ctx.can(): AskingServer while TEST hasn't said, its menu greyed, never waiting.
+a.add_path_action("test.label", "Move Label...", lambda ctx: None,
+                  disabled=lambda ctx: None if ctx.can("move_labels") else "You may not move labels.")
+mine = lambda context: {id: why for id, _, why in a.applicable_path_actions(context) if id.startswith("test.")}
+test = a.path_context("fake://test/shot.usda")
+assert mine(test) == {"test.label": "Asking the server…"}, mine(test)
+try:
+    test.can("move_labels")
+except a.AskingServer:
+    pass
+else:
+    assert False, "not known yet"
+for _ in range(300):
+    if mine(test)["test.label"] is None:
+        break
+    time.sleep(0.01)
+assert mine(test) == {"test.label": None}, "a server that doesn't say: allowed"
+
+# Asked and waited for, from a script.
+assert a.rights("fake://studio/wood.png", environment="test", origin="prod") == {"read", "move_labels"}
+assert a.rights("fake://studio/shot.usda", environment="test") is None, "TEST doesn't say"
+prod = a.path_context("fake://prod/wood.png")
+assert prod.can("move_labels") and not prod.can("administer")
+prod.forget()
+a.forget(["fake://studio/shot.usda", "fake://nowhere/x"], environment="test")
+
+# in_background: the work on another thread, done on the main one.
+seen = []
+a.in_background(lambda: a.call("fake://prod/wood.png", "echo", 1), seen.append).join()
+for _ in range(500):
+    if seen:
+        break
+    try:
+        from PySide6 import QtCore
+        QtCore.QCoreApplication.processEvents()
+    except ImportError:
+        pass
+    time.sleep(0.01)
+assert seen and seen[0]["got"] == 1, seen
+assert a.remove_path_action("test.label")
+)PY"),
+          "the Python checks pass");
 }
 
 USDCC_TEST(python_assets_path_actions) {

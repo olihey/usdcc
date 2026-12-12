@@ -309,6 +309,12 @@ overrides it, it's the whole of `list` as one page; S3 overrides it, and doesn't
 all (S3_RESOLVER.md §5). `canList()` says whether `listPage` lists, which is what makes a protocol
 browsable.
 
+**Calls of the protocol's own** (added 2026-12-12, [ASSET_PATH_ACTIONS.md](ASSET_PATH_ACTIONS.md)
+§6 and §7.1): `call(endpoint, path, operation, json, cancel)` runs a named operation with JSON in
+and out, `operations()` names them, and `rights(endpoint, cancel)` says what the user may do on
+that server. Each is "not supported" unless overridden, and scripts reach them through
+`usdcc.assets.call()` and `rights()`.
+
 A transport registers itself with `usdcc_assets` when its library loads. USD loads a resolver's
 library lazily, so to browse a server before anything was resolved, `usdcc_assets` loads the plugin
 of every resolver type whose `plugInfo.json` entry says `"usdccAssetsProtocol": true`

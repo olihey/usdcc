@@ -1,5 +1,7 @@
 #include "usdcc/usd/asset_path_actions.h"
 
+#include "usdcc/assets/context.h"
+#include "usdcc/assets/server_calls.h"
 #include "usdcc/core/log.h"
 
 #include <pxr/usd/sdf/assetPath.h>
@@ -61,6 +63,34 @@ std::optional<std::string> AssetPathContext::whyNotRewritable() const {
     return first;
 }
 
+std::string AssetPathContext::serverPath() const {
+    if (!assetPathScheme(resolvedPath).empty()) return resolvedPath;
+    return assetPathScheme(assetPath).empty() ? std::string() : assetPath;
+}
+
+namespace {
+
+usdcc::assets::Context assetsContextOf(const std::string& environment) {
+    return usdcc::assets::Context(*usdcc::assets::defaultConfig(), environment);
+}
+
+}  // namespace
+
+bool AssetPathContext::can(const std::string& right) const {
+    const std::string path = serverPath();
+    if (path.empty()) return true;
+    usdcc::assets::Endpoint endpoint;
+    if (!usdcc::assets::rightsEndpoint(path, assetsContextOf(environment), origin, &endpoint)) return true;
+    const auto rights = usdcc::assets::knownRights(endpoint);
+    if (!rights) throw AskingServer();
+    return !rights->ok() || rights->value.count(right) > 0;
+}
+
+void AssetPathContext::forget() const {
+    const std::string path = serverPath();
+    if (!path.empty()) usdcc::assets::forgetUris({path}, assetsContextOf(environment));
+}
+
 AssetPathActions& AssetPathActions::instance() {
     static AssetPathActions actions;
     return actions;
@@ -98,8 +128,14 @@ void applicableOf(const std::vector<AssetPathAction>& actions, const AssetPathCo
             continue;
         }
         try {
-            if (action.applies && !action.applies(context)) continue;
-            result.push_back({action.id, action.label, action.disabled ? action.disabled(context) : std::nullopt, builtIn});
+            try {
+                if (action.applies && !action.applies(context)) continue;
+                result.push_back({action.id, action.label, action.disabled ? action.disabled(context) : std::nullopt,
+                                  false, builtIn});
+            } catch (const AskingServer& asking) {
+                // Greyed until the server says (§6.2); the menu updates then.
+                result.push_back({action.id, action.label, std::string(asking.what()), true, builtIn});
+            }
         } catch (const std::exception& e) {
             // A plugin's mistake hides its own command, not the menu.
             USDCC_LOG_WARNING("usdcc.assets", "Command {} failed while its menu was built: {}", action.id, e.what());
@@ -148,6 +184,7 @@ std::vector<ApplicableAssetPathAction> AssetPathActions::applicable(const std::v
     if (each.empty()) return result;
     for (ApplicableAssetPathAction action : each.front()) {
         action.disabled.reset();
+        action.asking = false;
         bool everywhere = true;
         for (std::size_t i = 0; i < each.size() && everywhere; ++i) {
             const auto it = std::find_if(each[i].begin(), each[i].end(),
@@ -157,6 +194,7 @@ std::vector<ApplicableAssetPathAction> AssetPathActions::applicable(const std::v
             } else if (it->disabled && !action.disabled) {
                 action.disabled = contexts[i].name() + ": " + it->disabled.value_or("");  // the first file that can't
             }
+            if (everywhere && it->asking) action.asking = true;
         }
         if (everywhere) result.push_back(std::move(action));
     }

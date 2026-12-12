@@ -43,6 +43,12 @@ void stopAsking();
 void rememberAnswer(const Stack& stack, const std::string& path, const Found& found);
 Found answerWithoutWaiting(const Stack& stack, const std::string& path);
 
+// What was answered for `path` taken as old: the next NoWait search still shows it, and asks
+// again, telling the listener if the answer changed (a label moved, docs/ASSET_PATH_ACTIONS.md §7).
+void staleAnswer(const Stack& stack, const std::string& path);
+// Tells the listener now, as if an answer had come: after something it shows was forgotten.
+void tellAnswerListener();
+
 // The warning for a file that wasn't found because a server couldn't be asked; none for one
 // that is missing.
 void warnNotAnswered(const Found& found, const std::string& display);

@@ -6,6 +6,7 @@
 
 #include "usdcc/assets/context.h"
 #include "usdcc/assets/lookup.h"
+#include "usdcc/assets/server_calls.h"
 #include "usdcc/usd/asset_servers.h"
 
 #include <pxr/external/boost/python/class.hpp>
@@ -14,6 +15,7 @@
 #include <pxr/external/boost/python/scope.hpp>
 #include <pxr/usd/ar/pyResolverContext.h>
 
+#include <set>
 #include <string>
 #include <vector>
 
@@ -115,6 +117,63 @@ void bindAssets(py::module_& m) {
             return py::make_tuple("", entryTuple(found.entry, found.endpoint.id));
         },
         py::arg("uri"), py::arg("environment"));
+
+    // A server's own operations, what the user may do, and forgetting what servers answered
+    // (docs/ASSET_PATH_ACTIONS.md §6, §7). Each waits without the GIL; no token comes back.
+    // ("", answer's JSON), or (status, message).
+    m.def(
+        "asset_call",
+        [](const std::string& uri, const std::string& environment, const std::string& operation,
+           const std::string& json) -> py::tuple {
+            assets::Result<std::string> answer;
+            {
+                const py::gil_scoped_release release;
+                const Context context = contextOf(environment);
+                assets::loadProtocolPlugins();
+                assets::Cancel cancel;
+                answer = assets::callUri(uri, context, operation, json, cancel);
+            }
+            if (!answer.ok()) return py::make_tuple(assets::statusName(answer.status), answer.message);
+            return py::make_tuple("", answer.value);
+        },
+        py::arg("uri"), py::arg("environment"), py::arg("operation"), py::arg("json"));
+    m.def(
+        "asset_operations",
+        [](const std::string& uri) {
+            const py::gil_scoped_release release;
+            assets::loadProtocolPlugins();
+            return assets::operationsOf(uri);
+        },
+        py::arg("uri"));
+    // ("", [rights]), or (status, message): "not supported" for a server that doesn't say.
+    m.def(
+        "asset_rights",
+        [](const std::string& uri, const std::string& environment, const std::string& origin) -> py::tuple {
+            assets::Result<std::set<std::string>> rights;
+            {
+                const py::gil_scoped_release release;
+                const Context context = contextOf(environment);
+                assets::loadProtocolPlugins();
+                assets::Endpoint endpoint;
+                if (!assets::rightsEndpoint(uri, context, origin, &endpoint)) {
+                    rights = assets::Result<std::set<std::string>>::failure(assets::Status::Error,
+                                                                            "it isn't a server's path");
+                } else {
+                    assets::Cancel cancel;
+                    rights = assets::askRights(endpoint, cancel);
+                }
+            }
+            if (!rights.ok()) return py::make_tuple(assets::statusName(rights.status), rights.message);
+            return py::make_tuple("", std::vector<std::string>(rights.value.begin(), rights.value.end()));
+        },
+        py::arg("uri"), py::arg("environment"), py::arg("origin"));
+    m.def(
+        "asset_forget",
+        [](const std::vector<std::string>& uris, const std::string& environment) {
+            const py::gil_scoped_release release;
+            assets::forgetUris(uris, contextOf(environment));
+        },
+        py::arg("uris"), py::arg("environment"));
 }
 
 }  // namespace usdcc::usd::python

@@ -21,6 +21,7 @@ add_library(usdcc_assets SHARED
     include/usdcc/assets/no_wait.h
     include/usdcc/assets/paths.h
     include/usdcc/assets/result.h
+    include/usdcc/assets/server_calls.h
     include/usdcc/assets/sources.h
     include/usdcc/assets/studio_config.h
     include/usdcc/assets/transport.h
@@ -37,6 +38,7 @@ add_library(usdcc_assets SHARED
     src/logins.cpp
     src/lookup.cpp
     src/no_wait.cpp
+    src/server_calls.cpp
     src/sources.cpp
     src/studio_config.cpp
     src/transport.cpp
