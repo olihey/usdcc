@@ -102,6 +102,27 @@ struct S3Server {
 
 ServerResponse serveS3(S3Server& server, const ServerRequest& request);
 
+// A usdcc asset server over a folder (docs/ASSET_SERVER.md, src/usdcc_assetserver): the
+// folder is one library. It's two servers, as the real thing is: the API, which wants a
+// token and answers a file with a URL of the store's, and the store, which serves that
+// URL and wants no login. `storeUrl` is where the API's URLs point: the store's TestServer.
+struct AssetServerFake {
+    std::filesystem::path root;
+    std::string library = "show";
+    std::string token = "uas_test-token";  // the bearer token the API wants
+    std::string storeUrl;
+    std::atomic<int> folderLimit{1000};    // the most entries of a folder in one answer
+    std::atomic<bool> down{false};         // 503 on everything, from both
+    std::atomic<int> runOut{0};            // the next so many URLs have run out when the store gets them
+    std::atomic<int> withLogin{0};         // requests the store refused for carrying an Authorization header
+    std::atomic<int> unsignedRequests{0};  // and for having no signature, or a wrong one
+};
+
+// The API's answer: /api/v1/libraries/<library>/tree and /files.
+ServerResponse serveAssetServerApi(AssetServerFake& server, const ServerRequest& request);
+// The store's: /<library>/<key>?…&X-Amz-Signature=<what the API signed>.
+ServerResponse serveAssetServerStore(AssetServerFake& server, const ServerRequest& request);
+
 // A port nothing listens on, for "connection refused".
 int unusedPort();
 

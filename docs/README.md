@@ -94,6 +94,7 @@ Pages under [Planned](#planned) describe things that are **not built yet**.
 | [HTTP_RESOLVER.md](HTTP_RESOLVER.md) | `http://` and `https://` asset paths |
 | [WEBDAV_RESOLVER.md](WEBDAV_RESOLVER.md) | `webdav://` asset paths, reading and writing |
 | [S3_RESOLVER.md](S3_RESOLVER.md) | `s3://` asset paths |
+| [ASSET_SERVER.md](ASSET_SERVER.md) | The asset server, and `usdcc://` asset paths into its libraries (§15.1) |
 | [ASSET_PICKER.md](ASSET_PICKER.md) | The dialog that browses local files and servers |
 | [ASSET_SOURCES.md](ASSET_SOURCES.md) | Several asset configurations at once, one per studio |
 

@@ -8,8 +8,8 @@ In a cloud it's the same server on the cloud's store.
 
 **Status:** planned 2026-12-06, rewritten around an S3 store on 2026-12-08. Being built as
 [ASSET_SERVER_IMPLEMENTATION.md](ASSET_SERVER_IMPLEMENTATION.md) says: so far the package, its
-signing, its side of the store, and the server for reading (2026-12-11). Nothing in usdcc uses
-it yet.
+signing, its side of the store, the server for reading, and the `usdcc://` protocol in usdcc,
+reading (2026-12-11, §15.1).
 "Checked" below means read in this repository; "checked online" means read on the live page on
 the day §18 gives; "tried" means run against RustFS on 2026-12-08 (§2.2); everything else is an
 assumption until it's tried. §16 lists what isn't decided; where the text describes one of those,
@@ -605,6 +605,67 @@ src/usdcc_assetserver/
 | **8. In a cloud** | §13 | The same tests against a cloud's store |
 
 Phases 1 and 2 are a library server already. Each later one adds to it without changing them.
+
+### 15.1 Phase 1 as built
+
+Written on 2026-12-11 in three pull requests
+([ASSET_SERVER_IMPLEMENTATION.md](ASSET_SERVER_IMPLEMENTATION.md) §5, which has what each one
+found). What there is:
+
+| Part | Where |
+|---|---|
+| The server: `setup`, `serve`, `scan`, `users` | [src/usdcc_assetserver](../src/usdcc_assetserver), with its own README |
+| Its tests, and the S3 store in memory they run on | `src/usdcc_assetserver/tests` |
+| The store and the server on one machine | `src/usdcc_assetserver/compose.yaml` |
+| The protocol in usdcc | [src/plugins/assetserver](../src/plugins/assetserver) |
+| Its tests, and the server made up for them | `tests/assets_net_test.cpp`, `tests/assets_test_server.cpp` |
+
+**In usdcc** a library is a server of the protocol `usdcc`, as a WebDAV share is one of `webdav`
+([REMOTE_ASSETS.md](REMOTE_ASSETS.md) §4):
+
+1. **Edit > Asset Servers > Add Server**, with the protocol `usdcc` and the library's URL, which
+   ends in the library's name: `https://assets.studio.local:8443/api/v1/libraries/show`.
+2. **A credential** for it, and under **Logins** the token `usdcc-assetserver users add` printed.
+   Every asset server needs one.
+3. **A name in an environment** that has the server in its stack. The name is what paths say:
+   `usdcc://show/Props/Crate/Crate.usd`.
+
+Or the same in the configuration:
+
+```json
+{
+  "environment": "prod",
+  "endpoints": {
+    "show": { "scheme": "usdcc", "url": "https://assets.studio.local:8443/api/v1/libraries/show", "credential": "assets" }
+  },
+  "environments": {
+    "prod": { "usdcc": { "show": ["show"] } }
+  }
+}
+```
+
+After that the Open dialog browses it, stages open from it, and the cache, offline mode and
+several servers behind one name work as for the other protocols: nothing of that is this
+plugin's.
+
+**What differs from the sections above:**
+
+- **Resolving lists a folder whole,** and asks file by file when the server says the folder has
+  too many (1,000 unless the server is told otherwise). The server answers `POST /urls` (§5.3,
+  §10), and usdcc doesn't ask it yet.
+- **`/tree` has no metadata and no thumbnails,** and there's no `/meta`, `/search` or
+  `library.json` yet.
+- **A file's bytes are checked by nothing but TLS:** the SHA-256 the server knows isn't compared
+  after a download.
+- **Not there yet:** writing (phase 2), revisions in a path, the feed, a studio's certificate
+  authority, and the Asset Browser's Add Server.
+- **`usdcc://join…`** is refused by the resolver with a sentence that names Peers, and no server
+  is asked.
+
+**What ran, and what didn't.** The server's tests run in CI against RustFS 1.0.7. The protocol's
+tests run against a server made up in the test program, and one of them against the real server:
+that passes against the server on RustFS in the Linux build of CI. An https server whose store
+is plain http is refused, which no test asks. The app's own dialogs weren't tried by hand.
 
 ## 16. Open questions
 

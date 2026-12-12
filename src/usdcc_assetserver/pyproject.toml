@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "usdcc_assetserver"
-# usdcc_assetserver.__version__: a release's wheel has the release's.
+# usdcc_assetserver.__version__: a release's wheel has the release's (tools/ci/peers_wheel.py).
 dynamic = ["version"]
 description = "The asset server of usdcc: libraries of assets in an S3 store, read and written through URLs the server signs"
 readme = "README.md"

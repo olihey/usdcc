@@ -431,7 +431,7 @@ from registries that are trusted: there is nobody to ask.
 
 | Plugin | | Why |
 |---|---|---|
-| HTTP, WebDAV, S3 assets | Stay shipped | 1.5 MB; a stage needs them before any registry is read, and on farm machines |
+| HTTP, WebDAV, S3 and asset server assets | Stay shipped | 1.5 MB; a stage needs them before any registry is read, and on farm machines |
 | Viewport Broadcast, Jolt Physics | Stay shipped for now | 2.8 MB; moving them proves phase 4 and nothing else |
 | V-Ray Render | Registry (phase 2) | Python; only useful with a V-Ray licence |
 | RTX Render | Registry (phase 4) | Off by default today; needs NVIDIA's SDK |

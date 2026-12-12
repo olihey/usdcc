@@ -42,7 +42,7 @@ assumption.
 | Part | Where | Holds |
 |---|---|---|
 | `usdcc_assets` (DLL, no Qt) | `src/cpp/assets/`, in the app's `bin/` and in the SDK | Config and environments, stacks, the context, the cache, credentials, the HTTP client, `CachingResolver`, the transport registry |
-| A protocol plugin | `src/plugins/http/`, `src/plugins/webdav/`, `src/plugins/s3/` | An `ArResolver` subclass of `CachingResolver`, its transport and its `plugInfo.json` |
+| A protocol plugin | `src/plugins/http/`, `src/plugins/webdav/`, `src/plugins/s3/`, `src/plugins/assetserver/` | An `ArResolver` subclass of `CachingResolver`, its transport and its `plugInfo.json` |
 | usdcc | `usdcc_usd`, `usdcc_usd_ui` | Binding a context to each stage, the Assets settings page, the login dialog, download progress, the asset picker |
 
 `usdcc_assets` is a DLL and not a static library, because the credential provider, the stack

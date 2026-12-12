@@ -1,0 +1,9 @@
+#usda 1.0
+
+over "Hero"
+{
+    def Cube "Geo"
+    {
+        custom string geoOrigin = "library"
+    }
+}

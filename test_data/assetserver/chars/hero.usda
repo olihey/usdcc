@@ -1,0 +1,14 @@
+#usda 1.0
+(
+    defaultPrim = "Hero"
+    subLayers = [
+        @./geo.usda@
+    ]
+)
+
+def Xform "Hero"
+{
+    custom string origin = "library"
+    custom asset tex = @./tex.txt@
+    custom asset grain = @./wood grain.txt@
+}

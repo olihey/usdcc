@@ -6,8 +6,11 @@ itself isn't repeated here; "the design's §n" is a section of that page.
 
 **Status:** written 2026-12-11, revised the same day after a first review. PR 1 is merged (§5.1,
 #266): the package, its signing and its side of the store, tested against a store in memory and,
-in CI, against RustFS 1.0.7. PR 2 is written on top of it (§5.2): the index and the API for
-reading, tested against the store in memory and, in CI, against RustFS 1.0.7. "Checked" means
+in CI, against RustFS 1.0.7. PR 2 is merged too (§5.2, #268): the index and the API for
+reading, tested against the store in memory and, in CI, against RustFS 1.0.7. PR 3 is written on
+top of that (§5.3): the `usdcc://` protocol in usdcc, tested against a server made up in the test
+program and, in CI, against the real server on RustFS 1.0.7.
+"Checked" means
 read in this repository on that day, "checked online" means read on the live page; everything
 else is an assumption until it's tried.
 
@@ -57,7 +60,8 @@ and keep their number.
 ### 3.1 `usdcc://` for assets and for invite links
 
 - **A library can't be named `join`.** `setup` refuses it, and the plugin answers a path that
-  starts `usdcc://join` with "that's an invite link of Peers: Peers > Join Room".
+  starts `usdcc://join` with "that's an invite link of Peers, not a file: Join… in the Peers
+  panel takes it".
 - **Pasted text is told apart by that word:** Peers' Join dialog takes what starts with
   `usdcc://join/` already (checked,
   [peers_side_panel.cpp](../src/cpp/ui/src/peers_side_panel.cpp) line 1154); File > Open gets
@@ -391,7 +395,7 @@ the parser looked in the wrong place.
 
 ### 5.2 PR 2: the index and the API
 
-Written on 2026-12-11, on top of PR 1 (issue #267). Done when `curl` with a token lists a
+Written on 2026-12-11, on top of PR 1, and merged the same day (#268; its issue is #267). Done when `curl` with a token lists a
 folder, follows `/files` to the store, and sees a file that an S3 tool put there a second ago:
 the workflow has a step that does exactly that, and it passed on RustFS 1.0.7, with the file
 listed some seconds after it was put, not one (below).
@@ -545,6 +549,55 @@ the cache with no download, and the same works against the real server and RustF
 - **Docs:** "Phase 1 as built" in the design, as [REMOTE_ASSETS.md](REMOTE_ASSETS.md) §13 has;
   the scheme in [docs/README.md](README.md) and [PEERS.md](PEERS.md) §5.3; the changelog.
 
+**As built (2026-12-11, issue #269), where it's more than or other than what this section first said:**
+
+- **The plugin's id is `org.usdcc.assetserver`,** its option `USDCC_BUILD_ASSETSERVER`, on
+  unless turned off, and its folder `plugins/assetserver`. It needed no change in `usdcc_assets`
+  and none in the Asset Servers editor, which offers every protocol that has a transport.
+- **A refusal is read from the server's JSON,** not only from its status: `too_many` is "not
+  supported", which is what makes resolving ask file by file (§3.5); `not_a_folder`,
+  `not_a_file` and `bad_path` are "missing"; anything else goes by its status, with the server's
+  own sentence as the message. A `401` also says which of the two it is: the server has no
+  credential in Asset Servers, or nothing is saved under the one it has.
+- **An answer that isn't an asset server's** (a `200` where a redirect belongs, a listing with no
+  `entries`) is an error that asks whether the URL is a library's.
+- **The store's errors name the store,** by its address without the signed query: a signature
+  never reaches a log or a message.
+- **`fetch` sends `If-None-Match` to the store** when it has an ETag, and takes the entry it
+  returns from the store's own answer.
+- **The tests are in `tests/assets_net_test.cpp`,** not a file of their own, for the fixtures
+  that are local to it. Seven: listing, `stat` and `fetch` with the refusals; a stage that opens,
+  opens again from the cache with no download and no URL asked for, and downloads the one file
+  that changed; resolving a folder of ten by one listing and one of 1,500 by a refused listing and
+  a `HEAD` per file, with the requests counted, and browsing the 1,500 in two pages; a URL that
+  ran out, asked for again once, and one refused twice; invite links, with no request made; the
+  editor's Test button; and the one against a real server. Sending the token to the store on
+  purpose makes nine of their checks fail, so they'd notice.
+- **Against the real thing:** `assets_assetserver_against_a_real_server` runs when
+  `USDCC_ASSETSERVER_E2E` (a library's URL) and `USDCC_ASSETSERVER_E2E_TOKEN` are set, on the
+  library of [test_data/assetserver](../test_data/assetserver). The Linux x64 job of `build.yml`
+  brings up the compose file, makes a login, puts that folder into the bucket with `aws s3 cp`
+  (around the server, so it's also the store's events that are tried) and sets the two. On the
+  machine this was written on it passed against the real server on the tests' S3 store in
+  memory, served on a port. `assetserver.yml` has a `compose` job too, which also takes the
+  stack down and up again and looks for the login.
+- **The pull request's first run (2026-12-11, RustFS 1.0.7):** all of it passed. The compose
+  file came up, for the first time anywhere. The five files put into the bucket with `aws s3 cp`
+  were listed by the server, and the protocol's test read them from usdcc on Linux: the listing,
+  `stat`, a fetch through a signed URL, `304` from the store for the ETag it has, a wrong token,
+  and a stage that opens in five downloads and again in none. clang-tidy found nothing in the
+  five files it checked.
+- **Not tested: an https server that signs an http store.** The refusal is written, and the test
+  program has no server with TLS to ask.
+- **Not tried by hand:** File > Open and the Asset Servers dialog in the app. The same calls are
+  what the tests make.
+- **The wheel:** `tools/ci/peers_wheel.py --package usdcc_assetserver`, and `usdcc_peers` when
+  none is named. `release.yml` has `assetserver-wheel`; `assetserver.yml` builds and checks the
+  wheel on every change of the package, as `build.yml` does for `usdcc_peers`. Both wheels were
+  built and installed with it on Windows.
+- **No line in the changelog:** its sections are written when a release is made, from the pull
+  requests merged since ([RELEASE.md](RELEASE.md) §8).
+
 ### 5.4 Not in phase 1
 
 Saving, metadata, search, `library.json`, the page of §3.8, revisions and `@<n>`, the change
@@ -641,7 +694,7 @@ One or two pull requests each, planned in detail when the one before is merged.
 |---|---|---|---|
 | 1 | The package and the store | Medium | Written (§5.1) |
 | 2 | The index and the API | Large | Written (§5.2) |
-| 3 | The protocol in usdcc | Medium | PR 2; §2 #4 |
+| 3 | The protocol in usdcc | Medium | Written (§5.3) |
 | 4 | Uploads, delete, move | Medium | PR 2 |
 | 5 | Saving from usdcc | Small | PRs 3 and 4 |
 | 6 | Metadata, search, `library.json` | Medium | PR 2 |

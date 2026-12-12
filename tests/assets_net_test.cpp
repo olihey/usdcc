@@ -21,6 +21,7 @@
 #include "usdcc/assets/transport.h"
 
 #include <pxr/base/tf/errorMark.h>
+#include <pxr/base/tf/getenv.h>
 #include <pxr/base/tf/setenv.h>
 #include <pxr/usd/ar/asset.h>
 #include <pxr/usd/ar/assetInfo.h>
@@ -28,6 +29,7 @@
 #include <pxr/usd/ar/resolver.h>
 #include <pxr/usd/ar/resolverContext.h>
 #include <pxr/usd/ar/resolverContextBinder.h>
+#include <pxr/usd/ar/resolverScopedCache.h>
 #include <pxr/usd/ar/writableAsset.h>
 #include <pxr/usd/sdf/assetPath.h>
 #include <pxr/usd/sdf/layer.h>
@@ -40,6 +42,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -1138,6 +1141,424 @@ USDCC_TEST(assets_s3_bucket_by_itself) {
     TfUnsetenv("USDCC_S3_ALLOW");
 }
 #endif  // USDCC_ASSETS_S3_PROTOCOL_DIR
+
+#ifdef USDCC_ASSETS_ASSETSERVER_PROTOCOL_DIR
+// ---- usdcc:// (docs/ASSET_SERVER.md §10, docs/ASSET_SERVER_IMPLEMENTATION.md §5.3) -------
+
+namespace {
+
+using usdcc::test::AssetServerFake;
+
+// An asset server in the test program, over `root` as its library "show": the API on one
+// port, the store on another, and a login for it saved as "assets".
+struct AssetServer {
+    AssetServerFake fake;
+    TestServer api;
+    TestServer store;
+    ScopedMemoryStore logins;
+    Endpoint endpoint;
+    Config config;
+
+    explicit AssetServer(const fs::path& root)
+        : api([this](const ServerRequest& request) { return usdcc::test::serveAssetServerApi(fake, request); }),
+          store([this](const ServerRequest& request) { return usdcc::test::serveAssetServerStore(fake, request); }) {
+        fake.root = root;
+        fake.storeUrl = store.url();
+        fs::create_directories(root);
+        Credential login;
+        login.token = fake.token;
+        logins->logins["assets"] = login;
+        endpoint.id = "show";
+        endpoint.scheme = "usdcc";
+        endpoint.url = api.url() + "/api/v1/libraries/show";
+        endpoint.credential = "assets";
+        config.environment = "prod";
+        config.endpoints["show"] = endpoint;
+        config.environments["prod"]["usdcc"]["show"] = {"show"};
+        setDefaultConfig(config);
+    }
+
+    ArResolverContext context() const { return ArResolverContext(Context(config, "prod")); }
+
+    // The API's requests of `method` whose target has `call` in it: "/tree/", "/files/".
+    int asked(const std::string& method, const std::string& call) const {
+        int count = 0;
+        for (const ServerRequest& request : api.requests()) {
+            if (request.method == method && request.target.find(call) != std::string::npos) ++count;
+        }
+        return count;
+    }
+
+    // Every request to the API came with the token, and none to the store with any login.
+    bool loginsWentWhereTheyBelong() const {
+        for (const ServerRequest& request : api.requests()) {
+            const auto sent = request.headers.find("authorization");
+            if (sent == request.headers.end() || sent->second != "Bearer " + fake.token) return false;
+        }
+        return !sentCredential(store) && fake.withLogin == 0 && fake.unsignedRequests == 0;
+    }
+
+    void forgetRequests() {
+        api.forgetRequests();
+        store.forgetRequests();
+    }
+};
+
+}  // namespace
+
+USDCC_TEST(assets_assetserver_lists_stats_and_fetches) {
+    Net net;
+    AssetServer server(net.root / "show");
+    writeScene(server.fake.root, "prod", true);
+    writeFile(server.fake.root / "chars/plus+eq=(1)@x#1.txt", "awkward");
+    writeFile(server.fake.root / "chars/.versions/old.txt", "older");
+    writeFile(server.fake.root / ".asset_info/assets.json", "{}");
+    Endpoint& endpoint = server.endpoint;
+    const std::shared_ptr<Transport> transport = transportFor("usdcc");
+    CHECK(transport && transport->canList() && !transport->canPut(), "the plugin registered its transport, which lists and doesn't write yet");
+    if (!transport) return;
+    Cancel cancel;
+    Progress progress;
+
+    Result<std::vector<Entry>> listed = transport->list(endpoint, "/chars", cancel);
+    CHECK(listed.ok() && listed.value.size() == 5, "a folder lists its five files, and not its folder that begins with a dot: %s %d %s",
+          statusName(listed.status), int(listed.value.size()), listed.message.c_str());
+    if (listed.value.size() == 5) {
+        CHECK(listed.value[0].name == "geo.usda" && listed.value[2].name == "plus+eq=(1)@x#1.txt" && listed.value[4].name == "wood grain.txt",
+              "by name, with their real names: '%s'", listed.value[2].name.c_str());
+        const Entry& tex = listed.value[3];
+        CHECK(tex.name == "tex.txt" && !tex.isFolder && tex.size == 12 && tex.etag.size() > 2 && tex.etag.front() == '"' &&
+                  tex.modified == 1700000000.0,
+              "and each one's size, time and ETag, quoted as the store's header has it: %d bytes, %s, %.0f", int(tex.size), tex.etag.c_str(),
+              tex.modified);
+    }
+    listed = transport->list(endpoint, "/", cancel);
+    CHECK(listed.ok() && listed.value.size() == 2 && listed.value[0].isFolder && listed.value[0].name == "chars" && listed.value[1].isFolder,
+          "the library's own folder lists its two folders, and not .asset_info: %d", int(listed.value.size()));
+    listed = transport->list(endpoint, "/chars/.versions", cancel);
+    CHECK(listed.ok() && listed.value.size() == 1, "a folder that begins with a dot is listed when it's asked for itself");
+    CHECK(transport->list(endpoint, "/nowhere", cancel).status == Status::Missing, "a folder that isn't there is missing");
+    CHECK(transport->list(endpoint, "/chars/tex.txt", cancel).status == Status::Missing, "and so is a file asked for as a folder");
+
+    const Result<Entry> stat = transport->stat(endpoint, "/chars/wood grain.txt", cancel);
+    CHECK(stat.ok() && stat.value.name == "wood grain.txt" && stat.value.size == 10 && !stat.value.etag.empty() &&
+              stat.value.modified == 1700000000.0,
+          "a file with a space in its name stats: %s %s", statusName(stat.status), stat.message.c_str());
+    CHECK(transport->stat(endpoint, "/chars/wood%20grain.txt", cancel).ok(), "a path spelling the space with an escape too");
+    const Result<Entry> awkward = transport->stat(endpoint, "/chars/plus+eq=(1)@x#1.txt", cancel);
+    CHECK(awkward.ok() && awkward.value.size == 7, "a name with + = ( ) @ # in it stats: %s", statusName(awkward.status));
+    CHECK(transport->stat(endpoint, "/chars/nothing.txt", cancel).status == Status::Missing, "a missing file is missing");
+    const Result<Entry> root = transport->stat(endpoint, "/", cancel);
+    CHECK(root.ok() && root.value.isFolder && transport->stat(endpoint, "/chars", cancel).value.isFolder, "the library and a folder stat as folders");
+
+    const fs::path into = net.root / "fetched.txt";
+    server.forgetRequests();
+    const Result<Entry> fetched = transport->fetch(endpoint, "/chars/wood grain.txt", into, std::string(), progress, cancel);
+    CHECK(fetched.ok() && readFile(into) == "prod grain" && fetched.value.etag == stat.value.etag && fetched.value.size == 10,
+          "and fetches, with the ETag the listing has: %s %s", statusName(fetched.status), fetched.message.c_str());
+    CHECK(server.asked("GET", "/files/") == 1 && server.store.count("GET") == 1, "in two requests: the server for a URL, the store for the file");
+    CHECK(transport->fetch(endpoint, "/chars/wood grain.txt", into, stat.value.etag, progress, cancel).status == Status::NotModified,
+          "asked with the ETag it has, the store says not modified");
+    CHECK(transport->fetch(endpoint, "/chars/plus+eq=(1)@x#1.txt", into, std::string(), progress, cancel).ok() && readFile(into) == "awkward",
+          "the awkward name fetches too");
+    CHECK(transport->fetch(endpoint, "/chars", into, std::string(), progress, cancel).status == Status::Missing, "a folder is no file");
+    CHECK(transport->fetch(endpoint, "/chars/nothing.txt", into, std::string(), progress, cancel).status == Status::Missing,
+          "and a file that isn't there is missing");
+    CHECK(server.loginsWentWhereTheyBelong(), "the token went to the server with every request, and nothing to the store but the URL: %d %d",
+          server.fake.withLogin.load(), server.fake.unsignedRequests.load());
+
+    // A folder with more entries than the server lists at once.
+    server.fake.folderLimit = 2;
+    const Result<EntryPage> first = transport->listPage(endpoint, "/chars", std::string(), cancel);
+    CHECK(first.ok() && first.value.entries.size() == 2 && !first.value.next.empty(), "a page of two says where the next starts");
+    std::vector<std::string> names;
+    std::string from;
+    for (int page = 0; page < 10; ++page) {
+        const Result<EntryPage> each = transport->listPage(endpoint, "/chars", from, cancel);
+        if (!each.ok()) break;
+        for (const Entry& entry : each.value.entries) names.push_back(entry.name);
+        from = each.value.next;
+        if (from.empty()) break;
+    }
+    CHECK(names.size() == 5 && names.front() == "geo.usda" && names.back() == "wood grain.txt", "page after page: all five, once each (%d)",
+          int(names.size()));
+    const Result<std::vector<Entry>> tooMany = transport->list(endpoint, "/chars", cancel);
+    CHECK(tooMany.status == Status::NotSupported, "and isn't listed whole: resolving then asks for each file (%s)", statusName(tooMany.status));
+    const Result<ListedPage> browsed = listFolderPage(Stack{"show", "usdcc", "", {endpoint}}, "/chars");
+    CHECK(browsed.ok() && browsed.value.entries.size() == 2 && !browsed.value.next.empty() &&
+              listFolderPage(Stack{"show", "usdcc", "", {endpoint}}, "/chars", browsed.value.next).value.entries.size() == 2,
+          "browsing goes a page at a time, from where the last one ended");
+    server.fake.folderLimit = 1000;
+
+    // Logins.
+    server.logins->logins["assets"].token = "uas_not-this-one";
+    const Result<std::vector<Entry>> wrong = transport->list(endpoint, "/chars", cancel);
+    CHECK(wrong.status == Status::NotAllowed && wrong.message.find("isn't one this server knows") != std::string::npos,
+          "a wrong token isn't allowed, in the server's words: %s", wrong.message.c_str());
+    CHECK(transport->stat(endpoint, "/chars/tex.txt", cancel).status == Status::NotAllowed &&
+              transport->fetch(endpoint, "/chars/tex.txt", into, std::string(), progress, cancel).status == Status::NotAllowed,
+          "for a stat and a fetch too");
+    endpoint.credential = "nobody-saved-this";
+    const Result<std::vector<Entry>> unsaved = transport->list(endpoint, "/chars", cancel);
+    CHECK(unsaved.status == Status::NotAllowed && unsaved.message.find("nothing is saved under credential 'nobody-saved-this'") != std::string::npos,
+          "a credential nothing is saved under says so: %s", unsaved.message.c_str());
+    endpoint.credential.clear();
+    const Result<std::vector<Entry>> none = transport->list(endpoint, "/chars", cancel);
+    CHECK(none.status == Status::NotAllowed && none.message.find("every asset server needs a login") != std::string::npos,
+          "and a server with no credential at all: %s", none.message.c_str());
+    endpoint.credential = "assets";
+    server.logins->logins["assets"].token = server.fake.token;
+
+    // What isn't an asset server, and one that's down.
+    FolderServer folder;
+    folder.root = server.fake.root;
+    TestServer web([&folder](const ServerRequest& request) { return serveFolder(folder, request); });
+    writeFile(server.fake.root / "tree/index.html", "<html>");
+    Endpoint other = endpoint;
+    other.url = web.url();
+    const Result<EntryPage> page = transport->listPage(other, "/index.html", std::string(), cancel);
+    CHECK(page.status == Status::Error && page.message.find("a library's URL") != std::string::npos,
+          "a web server's page isn't a listing, and the URL is asked about: %s %s", statusName(page.status), page.message.c_str());
+    server.fake.down = true;
+    CHECK(transport->list(endpoint, "/chars", cancel).status == Status::Unreachable && transport->stat(endpoint, "/chars/tex.txt", cancel).status == Status::Unreachable,
+          "a 503 is unreachable, not missing");
+}
+
+USDCC_TEST(assets_assetserver_stage_opens_and_opens_again_from_the_cache) {
+    Net net;
+    AssetServer server(net.root / "show");
+    writeScene(server.fake.root, "prod", true);
+    const std::string stackId = Context(server.config, "prod").stack("usdcc", "show")->id;
+    {
+        const UsdStageRefPtr stage = UsdStage::Open("usdcc://show/shots/shot.usda", server.context());
+        CHECK(stage, "a stage opens from an asset server");
+        if (!stage) return;
+        CHECK(stringAttribute(stage, "/Shot/Hero", "origin") == "prod" && stringAttribute(stage, "/Shot/Hero/Geo", "geoOrigin") == "prod",
+              "with the model it references and that model's sublayer");
+        CHECK(stage->GetRootLayer()->GetResolvedPath().GetPathString() == "usdcc://show~" + stackId + "/shots/shot.usda",
+              "the root's resolved path names the stack: %s", stage->GetRootLayer()->GetResolvedPath().GetPathString().c_str());
+        CHECK(openedContent(assetAttribute(stage, "/Shot/Hero", "tex")) == "prod texture" &&
+                  openedContent(assetAttribute(stage, "/Shot/Hero", "grain")) == "prod grain",
+              "its asset attributes open, the one with a space in its name too: %s", assetAttribute(stage, "/Shot/Hero", "grain").c_str());
+        CHECK(server.store.count("GET") == 5 && server.asked("GET", "/files/") == 5,
+              "five files, each a URL from the server and a download from the store: %d and %d", server.asked("GET", "/files/"),
+              server.store.count("GET"));
+        CHECK(server.asked("HEAD", "/files/") == 0, "and a listing per folder, not a question per file: %d HEAD", server.asked("HEAD", "/files/"));
+        CHECK(server.loginsWentWhereTheyBelong(), "the token went to the server only: %d requests to the store came with a login",
+              server.fake.withLogin.load());
+    }
+    server.forgetRequests();
+    const UsdStageRefPtr again = UsdStage::Open("usdcc://show/shots/shot.usda", server.context());
+    CHECK(again && stringAttribute(again, "/Shot/Hero", "origin") == "prod", "it opens again");
+    CHECK(server.store.count("GET") == 0 && server.asked("GET", "/files/") == 0, "from the cache: no download, and no URL asked for (%d, %d)",
+          server.store.count("GET"), server.asked("GET", "/files/"));
+    CHECK(server.asked("GET", "/tree/") <= 6 && server.asked("HEAD", "/files/") == 0, "with a listing per folder to see nothing changed: %d",
+          server.asked("GET", "/tree/"));
+
+    // A file changed on the server is downloaded again, and only that one.
+    writeFile(server.fake.root / "chars/tex.txt", "a new texture");
+    server.forgetRequests();
+    const UsdStageRefPtr changed = UsdStage::Open("usdcc://show/shots/shot.usda", server.context());
+    CHECK(changed && openedContent(assetAttribute(changed, "/Shot/Hero", "tex")) == "a new texture" && server.store.count("GET") == 1,
+          "a file that changed on the server is downloaded again, alone: %d", server.store.count("GET"));
+}
+
+// docs/ASSET_SERVER_IMPLEMENTATION.md §3.5: one listing for a small folder, a question per
+// file for one the server won't list at once.
+USDCC_TEST(assets_assetserver_resolves_by_listing_or_by_file) {
+    Net net;
+    AssetServer server(net.root / "show");
+    char name[32];
+    for (int i = 0; i < 1500; ++i) {
+        std::snprintf(name, sizeof(name), "big/f%04d.txt", i);
+        writeFile(server.fake.root / name, "x");
+    }
+    for (int i = 0; i < 10; ++i) {
+        std::snprintf(name, sizeof(name), "small/s%d.txt", i);
+        writeFile(server.fake.root / name, "x");
+    }
+    ArResolver& resolver = ArGetResolver();
+    const ArResolverContextBinder binder(server.context());
+    {
+        const ArResolverScopedCache scope;
+        CHECK(!resolver.Resolve("usdcc://show/small/s1.txt").empty() && !resolver.Resolve("usdcc://show/small/s5.txt").empty() &&
+                  !resolver.Resolve("usdcc://show/small/s9.txt").empty() && resolver.Resolve("usdcc://show/small/nothing.txt").empty(),
+              "files of a folder of ten resolve, and one that isn't there doesn't");
+        CHECK(server.asked("GET", "/tree/small?whole=1") == 1 && server.api.requests().size() == 1,
+              "by one listing of the folder: %d requests", int(server.api.requests().size()));
+    }
+    server.forgetRequests();
+    {
+        const ArResolverScopedCache scope;
+        CHECK(!resolver.Resolve("usdcc://show/big/f0007.txt").empty() && !resolver.Resolve("usdcc://show/big/f0700.txt").empty() &&
+                  !resolver.Resolve("usdcc://show/big/f1499.txt").empty() && resolver.Resolve("usdcc://show/big/nothing.txt").empty(),
+              "files of a folder of 1,500 resolve, and one that isn't there doesn't");
+        CHECK(server.asked("GET", "/tree/big?whole=1") == 1 && server.asked("HEAD", "/files/big/") == 4 && server.api.requests().size() == 5,
+              "the folder is asked for once and refused as too many, then each file by itself: %d listings, %d HEAD, %d in all",
+              server.asked("GET", "/tree/"), server.asked("HEAD", "/files/"), int(server.api.requests().size()));
+    }
+    server.forgetRequests();
+    const std::shared_ptr<Transport> transport = transportFor("usdcc");
+    if (!transport) return;
+    Cancel cancel;
+    const Result<EntryPage> first = transport->listPage(server.endpoint, "/big", std::string(), cancel);
+    CHECK(first.ok() && first.value.entries.size() == 1000 && !first.value.next.empty(), "browsing it shows its first thousand: %d",
+          int(first.value.entries.size()));
+    const Result<EntryPage> second = transport->listPage(server.endpoint, "/big", first.value.next, cancel);
+    CHECK(second.ok() && second.value.entries.size() == 500 && second.value.next.empty() && second.value.entries.back().name == "f1499.txt",
+          "and then the rest: %d", int(second.value.entries.size()));
+}
+
+USDCC_TEST(assets_assetserver_asks_again_for_a_url_that_ran_out) {
+    Net net;
+    AssetServer server(net.root / "show");
+    writeScene(server.fake.root, "prod", false);
+    const std::shared_ptr<Transport> transport = transportFor("usdcc");
+    if (!transport) return;
+    Cancel cancel;
+    Progress progress;
+    const fs::path into = net.root / "fetched.txt";
+
+    server.fake.runOut = 1;
+    const Result<Entry> fetched = transport->fetch(server.endpoint, "/chars/tex.txt", into, std::string(), progress, cancel);
+    CHECK(fetched.ok() && readFile(into) == "prod texture", "a URL the store refuses as run out is asked for again, and the file arrives: %s %s",
+          statusName(fetched.status), fetched.message.c_str());
+    CHECK(server.asked("GET", "/files/") == 2 && server.store.count("GET") == 2, "in four requests: %d to the server, %d to the store",
+          server.asked("GET", "/files/"), server.store.count("GET"));
+
+    server.forgetRequests();
+    server.fake.runOut = 5;
+    const Result<Entry> refused = transport->fetch(server.endpoint, "/chars/tex.txt", into, std::string(), progress, cancel);
+    CHECK(refused.status == Status::NotAllowed && refused.message.find(server.store.url()) != std::string::npos &&
+              refused.message.find("X-Amz") == std::string::npos,
+          "once, not for ever: then it's refused, naming the store and nothing of the URL: %s", refused.message.c_str());
+    CHECK(server.asked("GET", "/files/") == 2 && server.store.count("GET") == 2, "after two tries: %d and %d", server.asked("GET", "/files/"),
+          server.store.count("GET"));
+}
+
+// usdcc://join/… is Peers' invite link (docs/PEERS.md §5.3), under the same scheme.
+USDCC_TEST(assets_assetserver_leaves_invite_links_alone) {
+    Net net;
+    AssetServer server(net.root / "show");
+    writeScene(server.fake.root, "prod", false);
+    // Even a server someone named "join".
+    server.config.environments["prod"]["usdcc"]["join"] = {"show"};
+    setDefaultConfig(server.config);
+    ArResolver& resolver = ArGetResolver();
+    const ArResolverContextBinder binder(server.context());
+    CHECK(!resolver.Resolve("usdcc://show/chars/tex.txt").empty(), "a library's file resolves");
+    server.forgetRequests();
+    CHECK(resolver.Resolve("usdcc://join/chars/tex.txt").empty() && resolver.Resolve("usdcc://join?room=abc&key=def").empty() &&
+              resolver.Resolve("USDCC://Join/chars/tex.txt").empty() &&
+              resolver.Resolve("usdcc://join/192.168.1.20:47800#k=abc&s=def").empty() &&
+              resolver.Resolve("usdcc://join?relay=wss://relay.studio.example/r/8f3k2m#k=abc&s=def").empty(),
+          "an invite link doesn't, in either of its forms");
+    CHECK(server.api.requests().empty(), "and no server is asked about it: %d requests", int(server.api.requests().size()));
+    CHECK(!UsdStage::Open("usdcc://join/chars/hero.usda", server.context()), "nor does a stage open from one");
+}
+
+USDCC_TEST(assets_assetserver_editor_test_button) {
+    Net net;
+    AssetServer server(net.root / "show");
+    writeScene(server.fake.root, "prod", true);
+    Cancel cancel;
+    const EndpointTest answered = testEndpoint(server.endpoint, cancel);
+    CHECK(answered.status == Status::Ok && answered.entries == 2 && answered.summary.find("2 entries") != std::string::npos,
+          "Test asks the library for its own folder: %s", answered.summary.c_str());
+    server.logins->logins["assets"].token = "uas_not-this-one";
+    const EndpointTest refused = testEndpoint(server.endpoint, cancel);
+    CHECK(refused.status == Status::NotAllowed && refused.summary.find("'assets'") != std::string::npos,
+          "and names the credential a server refused: %s", refused.summary.c_str());
+    const std::vector<std::string> schemes = transportSchemes();
+    CHECK(std::find(schemes.begin(), schemes.end(), "usdcc") != schemes.end(), "the scheme is among those Asset Servers offers");
+}
+
+// The same against the real server and its S3 store, when one is named. The Linux job of
+// build.yml starts src/usdcc_assetserver/compose.yaml and puts test_data/assetserver into
+// its library with an S3 tool:
+//
+//     USDCC_ASSETSERVER_E2E         the library's URL: http://127.0.0.1:8443/api/v1/libraries/show
+//     USDCC_ASSETSERVER_E2E_TOKEN   a token that may read it
+USDCC_TEST(assets_assetserver_against_a_real_server) {
+    const std::string url = TfGetenv("USDCC_ASSETSERVER_E2E");
+    if (url.empty()) {
+        std::printf("  left out: USDCC_ASSETSERVER_E2E names no asset server\n");
+        return;
+    }
+    Net net;
+    ScopedMemoryStore logins;
+    Credential login;
+    login.token = TfGetenv("USDCC_ASSETSERVER_E2E_TOKEN");
+    logins->logins["e2e"] = login;
+    Endpoint endpoint;
+    endpoint.id = "show";
+    endpoint.scheme = "usdcc";
+    endpoint.url = url;
+    endpoint.credential = "e2e";
+    Config config;
+    config.environment = "prod";
+    config.endpoints["show"] = endpoint;
+    config.environments["prod"]["usdcc"]["show"] = {"show"};
+    setDefaultConfig(config);
+    const ArResolverContext context{Context(config, "prod")};
+    const std::shared_ptr<Transport> transport = transportFor("usdcc");
+    if (!transport) return;
+    Cancel cancel;
+    Progress progress;
+
+    Result<std::vector<Entry>> listed = transport->list(endpoint, "/", cancel);
+    CHECK(listed.ok() && listed.value.size() == 2 && listed.value[0].name == "chars" && listed.value[0].isFolder &&
+              listed.value[1].name == "shots",
+          "the library lists its two folders: %s %d %s", statusName(listed.status), int(listed.value.size()), listed.message.c_str());
+    listed = transport->list(endpoint, "/chars", cancel);
+    CHECK(listed.ok() && listed.value.size() == 4, "a folder lists its four files: %s %d %s", statusName(listed.status),
+          int(listed.value.size()), listed.message.c_str());
+    const Result<Entry> stat = transport->stat(endpoint, "/chars/wood grain.txt", cancel);
+    CHECK(stat.ok() && stat.value.size == 13 && stat.value.etag.size() > 2 && stat.value.etag.front() == '"' && stat.value.modified > 0,
+          "a file with a space in its name stats, its ETag quoted: %s %d bytes %s %s", statusName(stat.status), int(stat.value.size),
+          stat.value.etag.c_str(), stat.message.c_str());
+    if (listed.value.size() == 4) {
+        CHECK(listed.value[3].name == "wood grain.txt" && listed.value[3].etag == stat.value.etag && listed.value[3].size == 13,
+              "which the listing has the same: %s", listed.value[3].etag.c_str());
+    }
+    CHECK(transport->stat(endpoint, "/chars/nothing.txt", cancel).status == Status::Missing, "a missing file is missing");
+    const fs::path into = net.root / "fetched.txt";
+    const Result<Entry> fetched = transport->fetch(endpoint, "/chars/wood grain.txt", into, std::string(), progress, cancel);
+    CHECK(fetched.ok() && readFile(into) == "library grain" && fetched.value.etag == stat.value.etag,
+          "it fetches from the store, with the same ETag: %s %s (%s)", statusName(fetched.status), fetched.message.c_str(),
+          fetched.value.etag.c_str());
+    CHECK(transport->fetch(endpoint, "/chars/wood grain.txt", into, stat.value.etag, progress, cancel).status == Status::NotModified,
+          "asked with the ETag it has, the store says not modified");
+    logins->logins["e2e"].token = "uas_not-this-one";
+    const Result<std::vector<Entry>> wrong = transport->list(endpoint, "/chars", cancel);
+    CHECK(wrong.status == Status::NotAllowed && !wrong.message.empty(), "a wrong token isn't allowed, and the server says why: %s",
+          wrong.message.c_str());
+    logins->logins["e2e"] = login;
+
+    // Each download the library starts.
+    struct Downloads : ActivityListener {
+        std::atomic<int> count{0};
+        void started(const std::string&) override { ++count; }
+    };
+    const std::shared_ptr<Downloads> downloads = std::make_shared<Downloads>();
+    setActivityListener(downloads);
+    {
+        const UsdStageRefPtr stage = UsdStage::Open("usdcc://show/shots/shot.usda", context);
+        CHECK(stage, "a stage opens from the server");
+        if (!stage) return;
+        CHECK(stringAttribute(stage, "/Shot/Hero", "origin") == "library" && stringAttribute(stage, "/Shot/Hero/Geo", "geoOrigin") == "library",
+              "with the model it references and that model's sublayer");
+        CHECK(openedContent(assetAttribute(stage, "/Shot/Hero", "tex")) == "library texture" &&
+                  openedContent(assetAttribute(stage, "/Shot/Hero", "grain")) == "library grain",
+              "and its two files open");
+        CHECK(downloads->count == 5, "in five downloads: %d", downloads->count.load());
+    }
+    downloads->count = 0;
+    const UsdStageRefPtr again = UsdStage::Open("usdcc://show/shots/shot.usda", context);
+    CHECK(again && openedContent(assetAttribute(again, "/Shot/Hero", "tex")) == "library texture" && downloads->count == 0,
+          "it opens again from the cache, with no download: %d", downloads->count.load());
+}
+#endif  // USDCC_ASSETS_ASSETSERVER_PROTOCOL_DIR
 
 // ---- The Asset Servers editor's Test button (docs/REMOTE_ASSETS.md §10.1) ----------------
 

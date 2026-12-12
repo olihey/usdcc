@@ -124,7 +124,7 @@ who has the SDK.
 | Plugin | Verdict | Platforms | Why |
 |---|---|---|---|
 | Jolt Physics | **Ships** | All four | MIT, from vcpkg, built and tested on all four in CI |
-| HTTP, WebDAV, S3 assets | **Ship** | All four | usdcc's code; libcurl, zlib, pugixml, all permissive. Nothing architecture-specific |
+| HTTP, WebDAV, S3 and asset server assets | **Ship** | All four | usdcc's code; libcurl, zlib, pugixml, all permissive. Nothing architecture-specific |
 | Viewport Broadcast | **Ships** | All four | usdcc's code on Qt. No encoder SDK in the package |
 | UV View | **Ships** | All four | usdcc's code on Qt and OpenUSD's `Hio` ([PRIMVAR_VIEWER.md](PRIMVAR_VIEWER.md) §18) |
 | V-Ray Render | **Ships on Windows x64; Linux x64 after phase 1; not on arm64** | x64 | Our BSD code, and V-Ray runs in a helper from the user's own App SDK, so nothing of Chaos's ships. Needs PySide6. On Linux its tests pass, with a stand-in renderer; a real App SDK hasn't been tried there. arm64: only worth it if Chaos has an App SDK for that platform, which this plan couldn't confirm |
