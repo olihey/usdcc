@@ -11,9 +11,11 @@
 #include "usdcc/ui/scale_controller.h"
 #include "usdcc/ui/view_panel_registry.h"
 #include "usdcc/usd/render/render_settings_form.h"
+#include "usdcc/usd/render/render_spec.h"
 #include "usdcc/usd/render_camera.h"
 #include "usdcc/usd/render_view_panel.h"
 #include "usdcc/usd/stage_manager.h"
+#include "usdcc/usd/undo_manager.h"
 
 #include <pxr/base/gf/vec3d.h>
 #include <pxr/base/gf/vec3f.h>
@@ -33,6 +35,7 @@
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTemporaryDir>
+#include <QUndoStack>
 #include <QToolButton>
 
 #include <algorithm>
@@ -613,4 +616,88 @@ USDCC_TEST(render_view_panel_settings) {
     settle(20);
     CHECK(plain->pinnedMenu() && !plain->pinnedMenu()->findChild<usdcc::render::RenderSettingsForm*>(),
           "a renderer without settings: no form");
+}
+
+// Save to Stage (docs/RENDER_VIEW_PANEL.md §9): the values set in the panel onto the stage's
+// RenderSettings prim, as final renders read them, in one undo step.
+USDCC_TEST(render_view_panel_save_to_stage) {
+    TestSettings settings;
+    QTemporaryDir folder;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       folder.filePath(QStringLiteral("ui.ini")));
+    StageManager stages;
+    usdcc::usd::UndoManager undo;
+    const StageRefPtr stage = stages.createStage();
+    const PXR_NS::UsdStagePtr usd = stage->usdStage();
+    int closings = 0;
+    auto panel = std::make_unique<SettingsRenderPanel>(&stages, stage, &closings);
+    panel->setUndoManager(&undo);
+    const auto attribute = [&usd](const PXR_NS::SdfPath& prim, const char* name) {
+        PXR_NS::VtValue value;
+        const PXR_NS::UsdPrim found = usd->GetPrimAtPath(prim);
+        const PXR_NS::UsdAttribute attr = found ? found.GetAttribute(PXR_NS::TfToken(name)) : PXR_NS::UsdAttribute();
+        if (attr && attr.HasAuthoredValue()) attr.Get(&value);
+        return value;
+    };
+
+    CHECK(!panel->saveSettingsToStage(), "nothing set: nothing to save");
+    CHECK(usdcc::render::defaultRenderSettings(usd).IsEmpty(), "and no prim made");
+
+    // A stage without a RenderSettings prim: one is made, named in renderSettingsPrimPath.
+    panel->setSetting(PXR_NS::TfToken("test:samples"), PXR_NS::VtValue(200));
+    panel->setSetting(PXR_NS::TfToken("test:mode"), PXR_NS::VtValue(std::string("Good")));
+    panel->setSetting(PXR_NS::TfToken("test:tint"), PXR_NS::VtValue(PXR_NS::GfVec3f(0.5f, 0.25f, 1.0f)));
+    QUndoStack* history = undo.stack(stage);
+    const int before = history->count();
+    CHECK(panel->saveSettingsToStage(), "saved");
+    const PXR_NS::SdfPath made = usdcc::render::defaultRenderSettings(usd);
+    CHECK(!made.IsEmpty(), "onto a new RenderSettings prim");
+    CHECK(attribute(made, "test:samples") == PXR_NS::VtValue(200), "an int, as set");
+    CHECK(attribute(made, "test:mode") == PXR_NS::VtValue(PXR_NS::TfToken("Good")), "the choice, as a token");
+    CHECK(attribute(made, "test:tint") == PXR_NS::VtValue(PXR_NS::GfVec3f(0.5f, 0.25f, 1.0f)), "the color");
+    CHECK(attribute(made, "test:denoise").IsEmpty() && attribute(made, "test:exposure").IsEmpty(),
+          "fields left at their default aren't written");
+    CHECK(history->count() == before + 1, "one undo step: %d", history->count() - before);
+
+    CHECK(usdcc::render::fieldValue(usd->GetPrimAtPath(made), panel->settingFields().front()) == PXR_NS::VtValue(200),
+          "as final renders read it (render::fieldValue())");
+
+    history->undo();
+    CHECK(usdcc::render::defaultRenderSettings(usd).IsEmpty(), "undo takes the prim away again");
+    history->redo();
+    CHECK(attribute(made, "test:samples") == PXR_NS::VtValue(200), "redo brings it back");
+
+    // A prim with values of its own: the panel's replace those it sets, and leave the others.
+    const PXR_NS::UsdPrim prim = usd->GetPrimAtPath(made);
+    prim.CreateAttribute(PXR_NS::TfToken("test:exposure"), PXR_NS::SdfValueTypeNames->Float, true).Set(2.0f);
+    prim.CreateAttribute(PXR_NS::TfToken("test:samples"), PXR_NS::SdfValueTypeNames->Int, true).Set(8);
+    panel->resetSetting(PXR_NS::TfToken("test:tint"));
+    CHECK(panel->saveSettingsToStage(), "saved again");
+    CHECK(attribute(made, "test:samples") == PXR_NS::VtValue(200), "a value set in the panel replaces the prim's");
+    CHECK(attribute(made, "test:exposure") == PXR_NS::VtValue(2.0f), "one the panel doesn't set stays");
+    CHECK(attribute(made, "test:tint") == PXR_NS::VtValue(PXR_NS::GfVec3f(0.5f, 0.25f, 1.0f)),
+          "and so does one the panel went back to the default of");
+    CHECK(usdcc::render::renderSettingsPrims(usd).size() == 1, "no second prim");
+
+    // The menu entry, pinned beside the panel.
+    panel->resize(640, 480);
+    panel->show();
+    panel->setOptionsPinned(true);
+    settle(50);
+    QPushButton* save = nullptr;
+    for (auto* entry : panel->pinnedMenu()->findChildren<QPushButton*>(QStringLiteral("optionsEntry")))
+        if (entry->text() == QStringLiteral("Save to Stage")) save = entry;
+    CHECK(save && save->isEnabled(), "Save to Stage in Render Settings");
+    if (save) {
+        panel->setSetting(PXR_NS::TfToken("test:samples"), PXR_NS::VtValue(300));
+        save->click();
+        settle(20);
+        CHECK(attribute(made, "test:samples") == PXR_NS::VtValue(300), "which saves");
+    }
+    panel->setOptionsPinned(false);
+
+    // Without an undo manager it still writes.
+    auto plain = std::make_unique<SettingsRenderPanel>(&stages, stage, &closings);
+    plain->setSetting(PXR_NS::TfToken("test:samples"), PXR_NS::VtValue(5));
+    CHECK(plain->saveSettingsToStage() && attribute(made, "test:samples") == PXR_NS::VtValue(5), "without undo too");
 }

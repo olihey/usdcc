@@ -604,11 +604,14 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             }
             auto pythonClass = std::make_shared<usdcc::scripting::PythonObject>(std::move(cls));
             usdcc::usd::StageManager* stages = context().stageManager;
+            usdcc::usd::UndoManager* undo = context().undoManager;
             registry.add(qid, QString::fromStdString(displayName),
-                         [stages, pythonClass](const StageRefPtr& stage, const QString& title,
-                                               QWidget* parent) -> usdcc::ui::ViewPanel* {
-                             return new usdcc::scripting::ScriptedRenderViewPanel(stages, stage, title, pythonClass,
-                                                                                  parent);
+                         [stages, undo, pythonClass](const StageRefPtr& stage, const QString& title,
+                                                     QWidget* parent) -> usdcc::ui::ViewPanel* {
+                             auto* panel = new usdcc::scripting::ScriptedRenderViewPanel(stages, stage, title, pythonClass,
+                                                                                         parent);
+                             panel->setUndoManager(undo);
+                             return panel;
                          });
             s_pythonPanelTypes.insert(id);
         },

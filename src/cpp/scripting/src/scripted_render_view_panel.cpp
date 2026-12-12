@@ -122,6 +122,7 @@ void bindRenderViewPanelHandle(py::module_& m) {
                 if (converted.IsEmpty()) return false;
                 return self.get().setSetting(PXR_NS::TfToken(key), converted); }, py::arg("key"), py::arg("value"))
         .def("reset_setting", [](const RenderViewPanelHandle& self, const std::string& key) { return self.get().resetSetting(PXR_NS::TfToken(key)); }, py::arg("key"))
+        .def("save_settings_to_stage", [](const RenderViewPanelHandle& self) { return self.get().saveSettingsToStage(); })
         .def("default_settings_changed", [](const RenderViewPanelHandle& self) { self.get().defaultSettingsChanged(); });
 }
 
@@ -197,6 +198,7 @@ void ScriptedRenderViewPanel::rebuild(std::shared_ptr<PythonObject> pythonClass)
 
 usdcc::ui::ViewPanel* ScriptedRenderViewPanel::duplicate(QWidget* parent) const {
     auto* copy = new ScriptedRenderViewPanel(stageManager(), currentStage(), windowTitle(), m_class, parent);
+    copy->setUndoManager(undoManager());
     copy->setColorView(colorView());
     copy->setSettingOverrides(settingOverrides());
     return copy;

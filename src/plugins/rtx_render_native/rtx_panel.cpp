@@ -64,6 +64,7 @@ public:
     RtxRenderPanel(usdcc::plugin::Host& host, usdcc::usd::StageRefPtr stage, const QString& title, QWidget* parent, EngineFactory engineFactory, PresentationFactory presentationFactory)
         : RenderViewPanel(host.stageManager, std::move(stage), title, parent), m_host(host), m_engineFactory(std::move(engineFactory)), m_presentationFactory(std::move(presentationFactory)) {
         setRendererName("RTX");
+        setUndoManager(host.undoManager);
         m_window = m_presentationFactory();
         auto* container = m_window->widget();
         container->setObjectName("nativeRtxSurface");
