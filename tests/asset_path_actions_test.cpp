@@ -170,6 +170,74 @@ USDCC_TEST(asset_path_actions_run) {
     CHECK(!usdcc::usd::runAssetPathAction("leaves", context) && !actions.find("leaves"), "one that removes itself");
 }
 
+// Several paths at once (several Dependencies rows, docs/ASSET_PATH_ACTIONS.md §5.2): the
+// commands every one has, greyed with the file that can't; run_many once, else run on each.
+USDCC_TEST(asset_path_actions_many) {
+    const Clean clean;
+    AssetPathActions& actions = AssetPathActions::instance();
+    actions.clear();
+    std::vector<std::string> seen;
+    int batches = 0;
+    AssetPathAction each = action("each", "Each");
+    each.run = [&seen](const AssetPathContext& c) { seen.push_back(c.name()); };
+    each.confirm = "Approve {name}?";
+    actions.add(each);
+    AssetPathAction batch = action("batch", "Batch");
+    batch.run = [&seen](const AssetPathContext& c) { seen.push_back("one " + c.name()); };
+    batch.runMany = [&batches, &seen](const std::vector<AssetPathContext>& all) {
+        ++batches;
+        for (const AssetPathContext& c : all) seen.push_back(c.name());
+    };
+    actions.add(batch);
+    actions.add(action("lib", "Server only", {"lib"}));
+    AssetPathAction greyed = action("greyed", "Greyed");
+    greyed.disabled = [](const AssetPathContext& c) -> std::optional<std::string> {
+        if (c.name() == "b.usd") return std::string("Not here.");
+        return std::nullopt;
+    };
+    actions.add(greyed);
+    AssetPathAction stops = action("stops", "Stops");
+    stops.run = [&seen](const AssetPathContext& c) {
+        if (c.name() == "b.usd") throw std::runtime_error("b failed");
+        seen.push_back(c.name());
+    };
+    actions.add(stops);
+
+    const std::vector<AssetPathContext> files{usdcc::usd::pickedPathContext("lib://show/a.usd"),
+                                              usdcc::usd::pickedPathContext("./b.usd"),
+                                              usdcc::usd::pickedPathContext("./c.usd")};
+    const auto found = actions.applicable(files);
+    std::vector<std::string> foundIds;
+    for (const auto& f : found) foundIds.push_back(f.id);
+    CHECK((foundIds == std::vector<std::string>{"each", "batch", "greyed", "stops"}),
+          "the ones every file has: the server's left out");
+    CHECK(found.size() == 4 && found[2].disabled && *found[2].disabled == "b.usd: Not here." && !found[0].disabled,
+          "greyed when one file is, naming it");
+
+    CHECK(!usdcc::usd::runAssetPathAction("each", files) &&
+              (seen == std::vector<std::string>{"a.usd", "b.usd", "c.usd"}),
+          "no run_many: run on each");
+    seen.clear();
+    CHECK(!usdcc::usd::runAssetPathAction("batch", files) && batches == 1 &&
+              (seen == std::vector<std::string>{"a.usd", "b.usd", "c.usd"}),
+          "run_many once, with all");
+    seen.clear();
+    const std::optional<std::string> error = usdcc::usd::runAssetPathAction("stops", files);
+    CHECK(error && *error == "b failed" && (seen == std::vector<std::string>{"a.usd"}), "stops at the first that fails");
+    seen.clear();
+    CHECK(!usdcc::usd::runAssetPathAction("batch", std::vector<AssetPathContext>{files[1]}) && batches == 1 &&
+              (seen == std::vector<std::string>{"one b.usd"}),
+          "one context: as one, run not run_many");
+
+    CHECK(usdcc::usd::confirmationText(*actions.find("each"), files) == "Approve a.usd, b.usd and c.usd?",
+          "the question lists them: %s", usdcc::usd::confirmationText(*actions.find("each"), files).c_str());
+    std::vector<AssetPathContext> five = files;
+    five.push_back(usdcc::usd::pickedPathContext("./d.usd"));
+    five.push_back(usdcc::usd::pickedPathContext("./e.usd"));
+    CHECK(usdcc::usd::confirmationText(*actions.find("each"), five) == "Approve a.usd, b.usd, c.usd and 2 more?",
+          "the first three, and how many more: %s", usdcc::usd::confirmationText(*actions.find("each"), five).c_str());
+}
+
 USDCC_TEST(asset_path_actions_attribute_context) {
     // The value written in a weaker sublayer, and the field showing it.
     const SdfLayerRefPtr weak = layerFrom("def Xform \"T\" {\n    asset tex = @./a.usda@\n}\n");

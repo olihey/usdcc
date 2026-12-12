@@ -135,11 +135,73 @@ std::vector<ApplicableAssetPathAction> AssetPathActions::applicable(const AssetP
     return result;
 }
 
+std::vector<ApplicableAssetPathAction> AssetPathActions::applicable(const std::vector<AssetPathContext>& contexts) const {
+    if (contexts.size() == 1) return applicable(contexts.front());
+    std::vector<std::vector<ApplicableAssetPathAction>> each;
+    for (const AssetPathContext& context : contexts) each.push_back(applicable(context));
+    std::vector<ApplicableAssetPathAction> result;
+    if (each.empty()) return result;
+    for (ApplicableAssetPathAction action : each.front()) {
+        action.disabled.reset();
+        bool everywhere = true;
+        for (std::size_t i = 0; i < each.size() && everywhere; ++i) {
+            const auto it = std::find_if(each[i].begin(), each[i].end(),
+                                         [&action](const ApplicableAssetPathAction& a) { return a.id == action.id; });
+            if (it == each[i].end()) {
+                everywhere = false;
+            } else if (it->disabled && !action.disabled) {
+                action.disabled = contexts[i].name() + ": " + *it->disabled;  // the first file that can't
+            }
+        }
+        if (everywhere) result.push_back(std::move(action));
+    }
+    return result;
+}
+
 std::string confirmationText(const AssetPathAction& action, const AssetPathContext& context) {
     std::string text = action.confirm;
     replaceAll(text, "{name}", context.name());
     replaceAll(text, "{path}", context.assetPath);
     return text;
+}
+
+std::string confirmationText(const AssetPathAction& action, const std::vector<AssetPathContext>& contexts) {
+    if (contexts.size() == 1) return confirmationText(action, contexts.front());
+    const auto list = [&contexts](const std::function<std::string(const AssetPathContext&)>& of) {
+        std::string text;
+        const std::size_t shown = std::min<std::size_t>(contexts.size(), 3);
+        for (std::size_t i = 0; i < shown; ++i) {
+            if (i > 0) text += (i + 1 == shown && contexts.size() == shown) ? " and " : ", ";
+            text += of(contexts[i]);
+        }
+        if (contexts.size() > shown) text += " and " + std::to_string(contexts.size() - shown) + " more";
+        return text;
+    };
+    std::string text = action.confirm;
+    replaceAll(text, "{name}", list([](const AssetPathContext& c) { return c.name(); }));
+    replaceAll(text, "{path}", list([](const AssetPathContext& c) { return c.assetPath; }));
+    return text;
+}
+
+std::optional<std::string> runAssetPathAction(const std::string& id, const std::vector<AssetPathContext>& contexts) {
+    if (contexts.size() == 1) return runAssetPathAction(id, contexts.front());
+    const AssetPathAction* action = AssetPathActions::instance().find(id);
+    if (!action) return std::string("That command isn't there any more.");
+    // Copies: running it may remove or replace it (a plugin reloading).
+    const std::function<void(const std::vector<AssetPathContext>&)> runMany = action->runMany;
+    const std::function<void(const AssetPathContext&)> run = action->run;
+    try {
+        if (runMany) {
+            runMany(contexts);
+        } else {
+            for (const AssetPathContext& context : contexts) run(context);
+        }
+    } catch (const std::exception& error) {
+        return std::string(error.what());
+    } catch (...) {
+        return std::string("It failed.");
+    }
+    return std::nullopt;
 }
 
 std::optional<std::string> runAssetPathAction(const std::string& id, const AssetPathContext& context) {

@@ -75,6 +75,10 @@ struct AssetPathAction {
     // The schemes it's for: "webdav", "lib"; "" stands for local files. Empty: every path.
     std::vector<std::string> schemes;
     std::function<void(const AssetPathContext&)> run;
+    // Several paths at once (several Dependencies rows), when the command does better with them
+    // all than one by one (one request to the server, one line per file on the clipboard).
+    // None: `run` for each. Either way their rewrites are one undo step.
+    std::function<void(const std::vector<AssetPathContext>&)> runMany;
     // Whether it's in the menu, once a scheme matches; none: always.
     std::function<bool(const AssetPathContext&)> applies;
     // Shown but greyed out, with this as its tooltip, when it returns a reason.
@@ -112,6 +116,9 @@ public:
     // command whose applies or disabled throws is left out, as one that doesn't apply. The
     // plugins' are for files: none applies to an in-memory layer ("anon:...").
     std::vector<ApplicableAssetPathAction> applicable(const AssetPathContext& context) const;
+    // Those that apply to every one of `contexts` (several rows), in menu order; greyed when one
+    // of them is, its reason after that file's name: "wood.png: Not a USD layer".
+    std::vector<ApplicableAssetPathAction> applicable(const std::vector<AssetPathContext>& contexts) const;
     // The plugins' commands gone (tests); the built-in ones stay.
     void clear() { m_actions.clear(); }
 
@@ -122,10 +129,15 @@ private:
 
 // The question `confirm` asks for `context`, its placeholders filled in; empty when it has none.
 std::string confirmationText(const AssetPathAction& action, const AssetPathContext& context);
+// The same for several: "{name}" and "{path}" list the first three, then "and 2 more".
+std::string confirmationText(const AssetPathAction& action, const std::vector<AssetPathContext>& contexts);
 
 // Runs the command `id` (found again: a plugin may have removed it since its menu was built).
 // The error it threw, or why it couldn't run; nothing when it ran.
 std::optional<std::string> runAssetPathAction(const std::string& id, const AssetPathContext& context);
+// Runs it on several paths: `runMany` once, else `run` on each in turn, stopping at the first
+// that throws (the rest aren't run). One path is runAssetPathAction() on it.
+std::optional<std::string> runAssetPathAction(const std::string& id, const std::vector<AssetPathContext>& contexts);
 
 // The scheme of a URI ("webdav://studio/a.usd" gives "webdav"), lowercased; empty for a plain
 // path, a Windows drive ("C:/a.usd") or a file:// URI.

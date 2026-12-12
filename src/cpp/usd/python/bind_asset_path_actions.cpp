@@ -116,6 +116,24 @@ auto call(const Held& callable, const AssetPathContext& context, const std::stri
     }
 }
 
+// The same for several: `callable` gets a list of contexts.
+void callMany(const Held& callable, const std::vector<AssetPathContext>& contexts, const std::string& label) {
+    const py::gil_scoped_acquire gil;
+    try {
+        py::list list;
+        for (const AssetPathContext& context : contexts) list.append(PathContext{context, stepOf(label)});
+        callable.object(list);
+    } catch (py::error_already_set& error) {
+        throw std::runtime_error(error.what());
+    }
+}
+
+std::vector<AssetPathContext> contextsOf(const std::vector<PathContext>& contexts) {
+    std::vector<AssetPathContext> out;
+    for (const PathContext& context : contexts) out.push_back(context.context);
+    return out;
+}
+
 }  // namespace
 
 void bindAssetPathActions(py::module_& m) {
@@ -182,7 +200,7 @@ void bindAssetPathActions(py::module_& m) {
     m.def(
         "asset_path_action_add",
         [](const std::string& id, const std::string& label, const std::vector<std::string>& schemes, py::object run,
-           py::object applies, py::object disabled, const std::string& confirm) {
+           py::object applies, py::object disabled, const std::string& confirm, py::object runMany) {
             AssetPathAction action;
             action.id = id;
             action.label = label;
@@ -192,6 +210,12 @@ void bindAssetPathActions(py::module_& m) {
             action.run = [heldRun, label](const AssetPathContext& context) {
                 call(*heldRun, context, label, [](const py::object&) { return true; });
             };
+            if (!runMany.is_none()) {
+                auto held = std::make_shared<Held>(std::move(runMany));
+                action.runMany = [held, label](const std::vector<AssetPathContext>& contexts) {
+                    callMany(*held, contexts, label);
+                };
+            }
             if (!applies.is_none()) {
                 auto held = std::make_shared<Held>(std::move(applies));
                 action.applies = [held, label](const AssetPathContext& context) {
@@ -214,7 +238,7 @@ void bindAssetPathActions(py::module_& m) {
             scripted().insert(id);
         },
         py::arg("id"), py::arg("label"), py::arg("schemes"), py::arg("run"), py::arg("applies"), py::arg("disabled"),
-        py::arg("confirm"));
+        py::arg("confirm"), py::arg("run_many") = py::none());
     m.def(
         "asset_path_action_remove",
         [](const std::string& id) {
@@ -242,6 +266,24 @@ void bindAssetPathActions(py::module_& m) {
             return entries;
         },
         py::arg("context"));
+    // The same for several contexts (several rows): those every one of them has.
+    m.def(
+        "asset_path_actions_applicable_many",
+        [](const std::vector<PathContext>& contexts) {
+            py::list entries;
+            for (const ApplicableAssetPathAction& entry : AssetPathActions::instance().applicable(contextsOf(contexts))) {
+                entries.append(py::make_tuple(entry.id, entry.label, entry.disabled));
+            }
+            return entries;
+        },
+        py::arg("contexts"));
+    // Runs it on several: its run_many once, else run on each, stopping at the first error.
+    m.def(
+        "asset_path_action_run_many",
+        [](const std::string& id, const std::vector<PathContext>& contexts) {
+            return runAssetPathAction(id, contextsOf(contexts));
+        },
+        py::arg("id"), py::arg("contexts"));
     // Runs the command `id` as a menu does, without asking its question: the error, or None.
     m.def(
         "asset_path_action_run",

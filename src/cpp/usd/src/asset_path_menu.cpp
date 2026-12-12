@@ -17,6 +17,8 @@
 #include <QMessageBox>
 #include <QStringList>
 
+#include <algorithm>
+#include <functional>
 #include <memory>
 
 namespace usdcc::usd {
@@ -91,13 +93,30 @@ void ensureBuiltInAssetPathActions() {
             if (!QFileInfo::exists(fileOf(c))) return QObject::tr("Not a file on this computer").toStdString();
             return std::nullopt;
         }));
-    actions.addBuiltIn(builtIn("usdcc.copy_path", QObject::tr("Copy Path"), [](const AssetPathContext& c) {
-        QApplication::clipboard()->setText(QString::fromStdString(c.assetPath));
-    }));
-    actions.addBuiltIn(builtIn(
+    // Several files: one line each.
+    const auto lines = [](QString (*of)(const AssetPathContext&)) {
+        return [of](const std::vector<AssetPathContext>& contexts) {
+            QStringList text;
+            for (const AssetPathContext& c : contexts) text << of(c);
+            QApplication::clipboard()->setText(text.join(QLatin1Char('\n')));
+        };
+    };
+    static QString (*const asWritten)(const AssetPathContext&) = [](const AssetPathContext& c) {
+        return QString::fromStdString(c.assetPath);
+    };
+    static QString (*const asResolved)(const AssetPathContext&) = [](const AssetPathContext& c) {
+        return displayPath(fileOf(c));
+    };
+    AssetPathAction copy = builtIn("usdcc.copy_path", QObject::tr("Copy Path"),
+                                   [](const AssetPathContext& c) { QApplication::clipboard()->setText(asWritten(c)); });
+    copy.runMany = lines(asWritten);
+    actions.addBuiltIn(std::move(copy));
+    AssetPathAction copyResolved = builtIn(
         "usdcc.copy_resolved_path", QObject::tr("Copy Resolved Path"),
-        [](const AssetPathContext& c) { QApplication::clipboard()->setText(displayPath(fileOf(c))); }, {},
-        [](const AssetPathContext& c) { return !c.resolvedPath.empty() && c.resolvedPath != c.assetPath; }));
+        [](const AssetPathContext& c) { QApplication::clipboard()->setText(asResolved(c)); }, {},
+        [](const AssetPathContext& c) { return !c.resolvedPath.empty() && c.resolvedPath != c.assetPath; });
+    copyResolved.runMany = lines(asResolved);
+    actions.addBuiltIn(std::move(copyResolved));
 }
 
 void bindAssetPathUndo(AssetPathContext& context, UndoManager& undo, const StageRefPtr& stage) {
@@ -114,10 +133,11 @@ void bindAssetPathUndo(AssetPathContext& context, UndoManager& undo, const Stage
     };
 }
 
-int addAssetPathActions(QMenu* menu, const AssetPathContext& context, QWidget* dialogParent) {
-    if (!menu) return 0;
-    ensureBuiltInAssetPathActions();
-    const std::vector<ApplicableAssetPathAction> actions = AssetPathActions::instance().applicable(context);
+namespace {
+
+// The entries for `actions`, at the end of `menu`; `trigger` runs one, by id and its title.
+int addEntries(QMenu* menu, const std::vector<ApplicableAssetPathAction>& actions,
+               const std::function<void(const std::string& id, const QString& title)>& trigger) {
     if (actions.empty()) return 0;
     if (!menu->actions().isEmpty() && !menu->actions().back()->isSeparator()) menu->addSeparator();
     bool builtIns = actions.front().builtIn;
@@ -143,22 +163,82 @@ int addAssetPathActions(QMenu* menu, const AssetPathContext& context, QWidget* d
         }
         const std::string id = found.id;
         const QString title = QString(parts.back()).remove(QStringLiteral("..."));
-        QObject::connect(action, &QAction::triggered, menu, [id, title, context, dialogParent]() {
-            // Found again: the menu may outlive a plugin's command.
-            const AssetPathAction* command = AssetPathActions::instance().find(id);
-            if (!command) return;
-            const std::string question = confirmationText(*command, context);
-            if (!question.empty() &&
-                QMessageBox::question(dialogParent, title, QString::fromStdString(question)) != QMessageBox::Yes) {
-                return;
-            }
-            if (const std::optional<std::string> error = runAssetPathAction(id, context)) {
-                USDCC_LOG_TOAST(usdcc::core::LogLevel::Error, "usdcc.assets", "{} failed: {}", title.toStdString(), *error);
-            }
-        });
+        QObject::connect(action, &QAction::triggered, menu, [id, title, trigger]() { trigger(id, title); });
     }
     menu->setToolTipsVisible(true);
     return int(actions.size());
+}
+
+// Asks `question`, if there is one: whether to go on.
+bool confirmed(const std::string& question, const QString& title, QWidget* dialogParent) {
+    return question.empty() ||
+           QMessageBox::question(dialogParent, title, QString::fromStdString(question)) == QMessageBox::Yes;
+}
+
+void reportFailure(const QString& title, const std::optional<std::string>& error) {
+    if (error) USDCC_LOG_TOAST(usdcc::core::LogLevel::Error, "usdcc.assets", "{} failed: {}", title.toStdString(), *error);
+}
+
+}  // namespace
+
+int addAssetPathActions(QMenu* menu, const AssetPathContext& context, QWidget* dialogParent) {
+    if (!menu) return 0;
+    ensureBuiltInAssetPathActions();
+    return addEntries(menu, AssetPathActions::instance().applicable(context),
+                      [context, dialogParent](const std::string& id, const QString& title) {
+                          // Found again: the menu may outlive a plugin's command.
+                          const AssetPathAction* command = AssetPathActions::instance().find(id);
+                          if (!command || !confirmed(confirmationText(*command, context), title, dialogParent)) return;
+                          reportFailure(title, runAssetPathAction(id, context));
+                      });
+}
+
+int addAssetPathActions(QMenu* menu, const std::vector<AssetPathContext>& contexts, UndoManager* undo,
+                        const StageRefPtr& stage, QWidget* dialogParent) {
+    if (!menu || contexts.empty()) return 0;
+    if (contexts.size() == 1) {
+        AssetPathContext context = contexts.front();
+        if (undo && stage) bindAssetPathUndo(context, *undo, stage);
+        return addAssetPathActions(menu, context, dialogParent);
+    }
+    ensureBuiltInAssetPathActions();
+    const std::weak_ptr<Stage> weak = stage;
+    return addEntries(
+        menu, AssetPathActions::instance().applicable(contexts),
+        [contexts, undo, weak, dialogParent](const std::string& id, const QString& title) {
+            const AssetPathAction* command = AssetPathActions::instance().find(id);
+            if (!command || !confirmed(confirmationText(*command, contexts), title, dialogParent)) return;
+            const StageRefPtr stage = weak.lock();
+            // The app's own write nothing: no step to wrap them in.
+            const std::vector<AssetPathAction>& builtIns = AssetPathActions::instance().builtIns();
+            const bool builtIn = std::any_of(builtIns.begin(), builtIns.end(),
+                                             [&id](const AssetPathAction& a) { return a.id == id; });
+            if (!undo || !stage || builtIn) {
+                reportFailure(title, runAssetPathAction(id, contexts));
+                return;
+            }
+            // Every file's rewrites in one step: each writes directly, inside it, counting.
+            std::vector<AssetPathContext> batch = contexts;
+            std::vector<PXR_NS::SdfLayerHandle> layers;
+            const auto changed = std::make_shared<int>(0);
+            for (AssetPathContext& context : batch) {
+                for (const PXR_NS::SdfLayerHandle& layer : siteLayers(context.sites)) {
+                    if (std::find(layers.begin(), layers.end(), layer) == layers.end()) layers.push_back(layer);
+                }
+                context.rewriter = [usd = stage->usdStage(), sites = context.sites, changed](
+                                       const std::string&, const std::function<std::string(const std::string&)>& rewrite) {
+                    AssetPathRewrite result = rewriteAssetPaths(usd, sites, rewrite);
+                    *changed += result.changed;
+                    return result;
+                };
+            }
+            std::optional<std::string> error;
+            undo->applyAcrossLayers(stage, layers, title, [&]() {
+                error = runAssetPathAction(id, batch);
+                return *changed > 0;  // nothing written: no step
+            });
+            reportFailure(title, error);
+        });
 }
 
 }  // namespace usdcc::usd

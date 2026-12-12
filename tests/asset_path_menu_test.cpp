@@ -56,7 +56,7 @@ struct Fixture {
         QStandardPaths::setTestModeEnabled(true);
         QFile weak(dir.filePath(QStringLiteral("weak.usda"))), root(dir.filePath(QStringLiteral("root.usda")));
         if (!weak.open(QIODevice::WriteOnly) || !root.open(QIODevice::WriteOnly)) return;
-        weak.write("#usda 1.0\ndef Xform \"T\" {\n    asset tex = @./a.usda@\n}\n");
+        weak.write("#usda 1.0\ndef Xform \"T\" {\n    asset tex = @./a.usda@\n    asset other = @./b.usda@\n}\n");
         weak.close();
         root.write("#usda 1.0\n(\n    subLayers = [@./weak.usda@]\n)\n");
         root.close();
@@ -67,10 +67,13 @@ struct Fixture {
         AssetPathActions::instance().clear();
         for (AssetPathAction& a : before) AssetPathActions::instance().add(std::move(a));
     }
-    UsdAttribute tex() const { return stage->usdStage()->GetPrimAtPath(SdfPath("/T")).GetAttribute(TfToken("tex")); }
-    std::string value() const {
+    UsdAttribute tex() const { return attribute("tex"); }
+    UsdAttribute attribute(const char* name) const {
+        return stage->usdStage()->GetPrimAtPath(SdfPath("/T")).GetAttribute(TfToken(name));
+    }
+    std::string value(const char* name = "tex") const {
         SdfAssetPath path;
-        tex().Get(&path);
+        attribute(name).Get(&path);
         return path.GetAssetPath();
     }
 };
@@ -161,6 +164,41 @@ USDCC_TEST(asset_path_menu_built_ins_only) {
     QAction* open = named(&menu, "usdcc.open_as_stage");
     CHECK(open && !open->isEnabled() && open->toolTip() == QStringLiteral("Not found"),
           "a path nobody looked up: greyed, with why");
+}
+
+// Several paths (several Dependencies rows): the commands every one has, run once on them all,
+// their rewrites one undo step.
+USDCC_TEST(asset_path_menu_several) {
+    Fixture f;
+    CHECK(f.stage, "the stage opened");
+    if (!f.stage) return;
+    AssetPathActions& actions = AssetPathActions::instance();
+    actions.clear();
+    actions.add(action("test.pin", "Pin to Revision 12...",
+                       [](const AssetPathContext& c) { c.replacePath("Pin", "./pinned.usda"); }));
+    AssetPathAction onlyA = action("test.only_a", "Only a", [](const AssetPathContext&) {});
+    onlyA.applies = [](const AssetPathContext& c) { return c.assetPath == "./a.usda"; };
+    actions.add(onlyA);
+
+    const std::vector<AssetPathContext> contexts{attributePathContext(f.tex()), attributePathContext(f.attribute("other"))};
+    QMenu menu;
+    const int added = addAssetPathActions(&menu, contexts, f.undo.get(), f.stage);
+    CHECK(added == 6 && named(&menu, "usdcc.copy_path") && !named(&menu, "test.only_a"),
+          "the app's five and the one command both have: %d", added);
+
+    QUndoStack* history = f.undo->stack(f.stage);
+    const int steps = history->count();
+    named(&menu, "test.pin")->trigger();
+    CHECK(f.value() == "./pinned.usda" && f.value("other") == "./pinned.usda", "both rewritten: %s %s",
+          f.value().c_str(), f.value("other").c_str());
+    CHECK(history->count() == steps + 1 && history->undoText() == QStringLiteral("Pin to Revision 12"),
+          "one undo step, named after the command: %s", qPrintable(history->undoText()));
+    history->undo();
+    CHECK(f.value() == "./a.usda" && f.value("other") == "./b.usda", "undone together");
+
+    QMenu one;
+    CHECK(addAssetPathActions(&one, {contexts[0]}, f.undo.get(), f.stage) == 7 && named(&one, "test.only_a"),
+          "one path: its own commands");
 }
 
 namespace {

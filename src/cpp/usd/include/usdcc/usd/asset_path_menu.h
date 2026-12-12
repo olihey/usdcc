@@ -9,6 +9,8 @@
 #include "usdcc/usd/asset_path_actions.h"
 #include "usdcc/usd/stage.h"
 
+#include <vector>
+
 class QMenu;
 class QWidget;
 
@@ -27,6 +29,13 @@ USDCC_USD_UI_API void bindAssetPathUndo(AssetPathContext& context, UndoManager& 
 // tooltip. One with a question asks it first; one that fails says so in a toast. How many were
 // added.
 USDCC_USD_UI_API int addAssetPathActions(QMenu* menu, const AssetPathContext& context, QWidget* dialogParent = nullptr);
+
+// The same for several paths (several Dependencies rows): the commands every one of them has,
+// each run once on them all (`runMany`, else `run` on each) after one question, and all their
+// rewrites one undo step on `stage`, named after the command. `undo` must outlive the menu; the
+// contexts' own rewriters are not used. One context is the call above, bound to `undo`.
+USDCC_USD_UI_API int addAssetPathActions(QMenu* menu, const std::vector<AssetPathContext>& contexts, UndoManager* undo,
+                                         const StageRefPtr& stage, QWidget* dialogParent = nullptr);
 
 // The app's own commands, the same block in every menu of a path (§5.4), each greyed with its
 // reason where it can't be done: Open as Stage (not in the Open dialog), Show USDA, Show Prims,

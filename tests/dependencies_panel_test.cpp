@@ -103,6 +103,15 @@ USDCC_TEST(dependencies_panel) {
               "loaded: Unload Everywhere");
         if (unload) unload->trigger();
     }
+    {
+        // Two files: what both can do.
+        QMenu menu;
+        panel.populateFilesMenu(&menu, {chair, heavy});
+        QAction* select = action(menu, "Select Prims Using Them");
+        CHECK(select && select->isEnabled() && action(menu, "Copy Path") && action(menu, "Show USDA") &&
+                  !action(menu, "Unload Everywhere") && !action(menu, "Select Prims Using It"),
+              "two files: Select Prims Using Them and the block, not one file's entries");
+    }
     settle();
     const int heavyAfter = indexOf(panel, "heavy.usda");
     CHECK(heavyAfter >= 0 && panel.dependencies()[heavyAfter].unloaded.size() == 1 &&

@@ -247,7 +247,20 @@ void DependenciesViewPanel::showMenu(const QPoint& pos) {
     } else if (item->parent()) {
         item = item->parent();
     }
-    populateFileMenu(&menu, item->data(File, kIndexRole).toInt());
+    // The clicked file, or every selected file when it's one of them.
+    const int clicked = item->data(File, kIndexRole).toInt();
+    std::vector<int> files;
+    if (item->isSelected()) {
+        for (QTreeWidgetItem* selected : m_tree->selectedItems()) {
+            if (!selected->parent()) files.push_back(selected->data(File, kIndexRole).toInt());
+        }
+    }
+    if (files.size() > 1) {
+        std::sort(files.begin(), files.end());
+        populateFilesMenu(&menu, files);
+    } else {
+        populateFileMenu(&menu, clicked);
+    }
     menu.exec(m_tree->viewport()->mapToGlobal(pos));
 }
 
@@ -295,6 +308,37 @@ void DependenciesViewPanel::populateFileMenu(QMenu* menu, int index) {
     context.environment = stageAssetEnvironment(stage->usdStage());
     if (m_undoManager) bindAssetPathUndo(context, *m_undoManager, stage);
     addAssetPathActions(menu, context, this);
+}
+
+void DependenciesViewPanel::populateFilesMenu(QMenu* menu, const std::vector<int>& indices) {
+    std::vector<int> files;
+    for (int index : indices) {
+        if (index >= 0 && index < int(m_dependencies.size())) files.push_back(index);
+    }
+    if (files.size() == 1) populateFileMenu(menu, files.front());
+    if (files.size() < 2) return;
+    const StageRefPtr stage = currentStage();
+
+    std::vector<PXR_NS::SdfPath> prims;
+    for (int index : files) {
+        for (const PXR_NS::SdfPath& prim : m_dependencies[index].prims) {
+            if (std::find(prims.begin(), prims.end(), prim) == prims.end()) prims.push_back(prim);
+        }
+    }
+    QAction* select = menu->addAction(tr("Select Prims Using Them"), this, [this, prims]() {
+        if (currentStage()) stageManager()->setSelectedPaths(currentStage(), prims);
+    });
+    select->setEnabled(!prims.empty() && stage);
+
+    // The commands every file has, run on them all, their rewrites one undo step
+    // (docs/ASSET_PATH_ACTIONS.md §5.2).
+    if (!stage) return;
+    std::vector<AssetPathContext> contexts;
+    for (int index : files) {
+        contexts.push_back(dependencyPathContext(stage->usdStage(), m_dependencies[index]));
+        contexts.back().environment = stageAssetEnvironment(stage->usdStage());
+    }
+    addAssetPathActions(menu, contexts, m_undoManager.get(), stage, this);
 }
 
 }  // namespace usdcc::usd

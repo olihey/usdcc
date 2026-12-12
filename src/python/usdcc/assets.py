@@ -132,7 +132,8 @@ class PathAction:
 def add_path_action(id: str, label: str, run: Callable[[PathContext], object],
                     applies: Callable[[PathContext], bool] | None = None,
                     disabled: Callable[[PathContext], str | None] | None = None,
-                    schemes: Iterable[str] = (), confirm: str = "") -> None:
+                    schemes: Iterable[str] = (), confirm: str = "",
+                    run_many: Callable[[builtins.list[PathContext]], object] | None = None) -> None:
     """Adds a command to the menus of asset paths: the asset field's, the Layer Editor's,
     Dependencies', the composition arcs' and the Open dialog's. ``run(ctx)`` does it; an exception
     is shown to the user. ``schemes`` are the URI schemes it's for ("webdav", "lib"; "" for local
@@ -140,8 +141,14 @@ def add_path_action(id: str, label: str, run: Callable[[PathContext], object],
     ``disabled(ctx)`` greys it out with the reason it returns, None to leave it usable. Both are
     asked each time a menu opens, so they must not wait for a server. ``confirm`` is a question
     asked before it runs: "{name}" and "{path}" stand for the file's name and its path. "Group/Action"
-    makes a submenu. Adding one with the same ``id`` again replaces it."""
-    _native.asset_path_action_add(id, label, [str(scheme) for scheme in schemes], run, applies, disabled, confirm)
+    makes a submenu. Adding one with the same ``id`` again replaces it.
+
+    With several files selected (Dependencies), a menu offers the commands every one of them
+    has, and runs one on them all: ``run_many(contexts)`` once, when given (one request to the
+    server for all of them), else ``run`` on each. Either way their rewrites are one undo step,
+    and ``confirm`` is asked once, "{name}" listing the files."""
+    _native.asset_path_action_add(id, label, [str(scheme) for scheme in schemes], run, applies, disabled, confirm,
+                                  run_many)
     _plugins.note("Asset path action", label)
     _plugins.track(lambda: remove_path_action(id))
 
@@ -170,14 +177,23 @@ def attribute_path_context(stage: Usd.Stage, attribute: str, time: float | None 
     return _native.asset_path_context_for_attribute(stage, attribute, time)
 
 
-def applicable_path_actions(context: PathContext) -> builtins.list[tuple[str, str, str | None]]:
-    """What a menu for `context` would show: (id, label, why it's greyed out or None)."""
-    return [tuple(entry) for entry in _native.asset_path_actions_applicable(context)]
+def applicable_path_actions(
+        context: PathContext | Iterable[PathContext]) -> builtins.list[tuple[str, str, str | None]]:
+    """What a menu for `context` would show: (id, label, why it's greyed out or None). For a list
+    of contexts, the commands every one of them has, greyed when one of them is ("wood.png: Not
+    a USD layer")."""
+    if isinstance(context, PathContext):
+        return [tuple(entry) for entry in _native.asset_path_actions_applicable(context)]
+    return [tuple(entry) for entry in _native.asset_path_actions_applicable_many([*context])]
 
 
-def run_path_action(id: str, context: PathContext) -> None:
+def run_path_action(id: str, context: PathContext | Iterable[PathContext]) -> None:
     """Runs the command `id` on `context`, as its menu entry does but without asking its question.
-    What it raised is a RuntimeError with its message."""
-    error = _native.asset_path_action_run(id, context)
+    For a list of contexts: its ``run_many`` once, else ``run`` on each, stopping at the first
+    that raises. What it raised is a RuntimeError with its message."""
+    if isinstance(context, PathContext):
+        error = _native.asset_path_action_run(id, context)
+    else:
+        error = _native.asset_path_action_run_many(id, [*context])
     if error is not None:
         raise RuntimeError(error)

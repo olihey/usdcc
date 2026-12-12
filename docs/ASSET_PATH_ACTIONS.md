@@ -198,7 +198,8 @@ host.addAssetPathAction(action);  // and AssetPathActions::instance().add() else
 | `dialog_parent` | For a command's own dialogs |
 
 - **Several rows at once** (Dependencies, the Asset Browser) run the command once with a list of
-  contexts: `run_many(contexts)` when the command has one, else `run` for each, as one undo step.
+  contexts: `run_many(contexts)` when the command has one, else `run` for each, as one undo step
+  (*built*, §5.7).
 
 ### 5.3 Undo
 
@@ -339,7 +340,7 @@ its elements together.
   the reason. `filePathContext()`'s test now gets the whole site, not only its path. Tests:
   `dependency_path_context` in `usdcc_tests` passes here, against stand-ins for the server
   lookups (local files only); `dependencies_panel_path_commands` is compiled, not run.
-  Several rows at once (`run_many`) is still to come.
+  Several rows at once: see `run_many`, below.
 - **The Open dialog** has it (2026-12-11): a file's menu in the list ends with its commands. The context is `pickedPathContext()`: the item's path (a file on disk or a
   server's logical path), the server that listed it (the list's Server column) and the
   dialog's environment; no stage and no site, so `whyNotRewritable()` says why nothing can be
@@ -403,7 +404,30 @@ its elements together.
     (`asset_path_menu_*`, `composition_section_in_attribute_editor`, `prim_context_menu_*`,
     `asset_picker_item_menu_commands`, the USDA view's link menu) are updated and compiled for
     syntax, not run.
-- **Not yet:** `run_many`, and the context's `forget`, `can`, `pin` and `revision`
+- **Several paths at once** (2026-12-12): selecting several files in Dependencies and
+  right-clicking one of them gives a menu for them all: Select Prims Using Them, then the
+  commands every one of them has.
+  - **A command's `runMany`** (Python's `run_many`) gets every context in one call, for a
+    command that does better with them together: one request to the server, one line per file
+    on the clipboard (the built-in Copy Path and Copy Resolved Path do this). Without it, `run`
+    runs on each in turn, stopping at the first that throws.
+  - **Which commands:** `applicable(contexts)` keeps those every context has, in the first's
+    order; one is greyed when any file's is, with that file's name before the reason
+    ("wood.png: Not a USD layer").
+  - **One question:** `confirmationText(action, contexts)` fills `{name}` and `{path}` with the
+    first three and "and N more".
+  - **One undo step:** the several-contexts `addAssetPathActions(menu, contexts, undo, stage)`
+    runs the command inside one `applyAcrossLayers` over every context's site layers, named
+    after the command; inside it each context writes directly and counts what it changed, so a
+    command that wrote nothing leaves no step. The app's own commands, which write nothing, run
+    outside it. One context is the single-path call, unchanged.
+  - **Python:** `applicable_path_actions()` and `run_path_action()` take a list of contexts as
+    well as one.
+  - **Tests:** `asset_path_actions_many` passes here, also under the sanitizers; the Python test
+    (`run_many`, a rewrite of two attributes, an error raised) passes in the plain-Python run;
+    `asset_path_menu_several` (one undo step for two attributes, undone together) and the
+    Dependencies panel's two-file menu are compiled, not run.
+- **Not yet:** the context's `forget`, `can`, `pin` and `revision`
   (phases 2 and 3).
 
 ## 6. Calling the server
@@ -494,7 +518,8 @@ link). Phase 4 follows the asset server's phase 3 (revisions).
 3. **Commands in the Outliner's prim menu** for the prim's references and payloads ("Crate:
    Approve…"), or only where the path itself is shown?
 4. **Several rows at once** (§5.2): one call with all contexts, or one per row?
-   `run_many` lets a plugin choose; whether that's worth the second call is open.
+   `run_many` lets a plugin choose; whether that's worth the second call is open. *Built both
+   ways (§5.7): `run` per row unless the command gives `run_many`; the built-in copies use it.*
 5. **Pinning a whole stage:** "Pin everything to what's resolved now" across Dependencies, as a
    built-in command. Useful for a render; how it handles a relative path in an item is §4.1's
    rule.

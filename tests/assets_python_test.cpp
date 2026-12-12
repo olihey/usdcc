@@ -290,7 +290,28 @@ except ValueError:
 else:
     assert False, "no such attribute"
 
-for id in ["test.copy", "test.s3", "test.greyed", "test.broken", "test.fails", "test.pin"]:
+# Several at once (several Dependencies rows): run_many once, else run on each.
+weak.ImportFromString('#usda 1.0\ndef Xform "T" {\n    asset tex = @./a.usda@\n    asset other = @./b.usda@\n}\n')
+both = [a.attribute_path_context(stage, "/T.tex"), a.attribute_path_context(stage, "/T.other")]
+batches = []
+a.add_path_action("test.batch", "Batch", lambda ctx: None, run_many=lambda ctxs: batches.append([c.name for c in ctxs]))
+a.add_path_action("test.only_a", "Only a", lambda ctx: None, applies=lambda ctx: ctx.asset_path == "./a.usda")
+ids = [entry[0] for entry in a.applicable_path_actions(both) if entry[0].startswith("test.")]
+assert "test.batch" in ids and "test.pin" in ids and "test.only_a" not in ids, ids
+a.run_path_action("test.batch", both)
+assert batches == [["a.usda", "b.usda"]], batches
+a.run_path_action("test.pin", both)
+values = [stage.GetAttributeAtPath(p).Get().path for p in ("/T.tex", "/T.other")]
+assert values == ["./a@12.usda", "./a@12.usda"], values
+try:
+    a.run_path_action("test.fails", both)
+except RuntimeError:
+    pass
+else:
+    assert False, "an error from several, raised"
+
+for id in ["test.copy", "test.s3", "test.greyed", "test.broken", "test.fails", "test.pin", "test.batch",
+           "test.only_a"]:
     assert a.remove_path_action(id), id
 assert not a.remove_path_action("test.copy"), "already gone"
 assert not [action for action in a.path_actions() if action.id.startswith("test.")]
