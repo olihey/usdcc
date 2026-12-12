@@ -13,6 +13,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
+#include <QDateTime>
 #include <QFileInfo>
 #include <QMenu>
 #include <QMessageBox>
@@ -21,6 +22,8 @@
 #include <algorithm>
 #include <functional>
 #include <memory>
+#include <set>
+#include <stdexcept>
 
 namespace usdcc::usd {
 
@@ -50,6 +53,34 @@ std::optional<std::string> whyNotLayer(const AssetPathContext& context) {
     if (std::optional<std::string> why = whyNotThere(context)) return why;
     if (!canPreviewUsda(fileOf(context))) return QObject::tr("Not a USD layer").toStdString();
     return std::nullopt;
+}
+
+// `context`'s path rewritten to `newPath`, as the undo step `what`; throws why when nothing
+// could be written.
+void rewriteTo(const AssetPathContext& context, const QString& what, const std::string& newPath) {
+    const AssetPathRewrite result = context.replacePath(what.toStdString(), newPath);
+    if (result.changed == 0 && !result.refused.empty()) throw std::runtime_error(result.refused.front().second);
+}
+
+// The revision `context`'s pin names now, for Pin to This Revision: why there's none, or
+// AskingServer while its revisions are asked.
+std::optional<usdcc::assets::Revision> pinnedRevision(const AssetPathContext& context, std::string* why) {
+    std::vector<usdcc::assets::Revision> revisions;
+    try {
+        revisions = context.revisions();
+    } catch (const AskingServer&) {
+        throw;
+    } catch (const std::exception& error) {
+        *why = error.what();
+        return std::nullopt;
+    }
+    const std::string pin = context.pin().value_or("");
+    const usdcc::assets::Revision* now = usdcc::assets::revisionFor(revisions, pin);
+    if (!now) {
+        *why = QObject::tr("The server has no revision %1").arg(QString::fromStdString(pin)).toStdString();
+        return std::nullopt;
+    }
+    return *now;
 }
 
 AssetPathAction builtIn(const char* id, const QString& label, std::function<void(const AssetPathContext&)> run,
@@ -118,6 +149,45 @@ void ensureBuiltInAssetPathActions() {
         [](const AssetPathContext& c) { return !c.resolvedPath.empty() && c.resolvedPath != c.assetPath; });
     copyResolved.runMany = lines(asResolved);
     actions.addBuiltIn(std::move(copyResolved));
+
+    // Revisions (§4.2), for a path that has them. Not in the Open dialog: it chooses which
+    // revision it writes instead.
+    static bool (*const versioned)(const AssetPathContext&) = [](const AssetPathContext& c) {
+        return c.place != AssetPathContext::Place::Picker && c.versioning() != nullptr;
+    };
+    // Its entries are a submenu, filled when the menu is (attachRevisionMenu()).
+    actions.addBuiltIn(builtIn(
+        "usdcc.revision", QObject::tr("Revision"), [](const AssetPathContext&) {},
+        [](const AssetPathContext& c) { return c.whyNotRewritable(); }, versioned));
+    actions.addBuiltIn(builtIn(
+        "usdcc.pin_to_revision", QObject::tr("Pin to This Revision"),
+        [](const AssetPathContext& c) {
+            std::string why;
+            const std::optional<usdcc::assets::Revision> now = pinnedRevision(c, &why);
+            if (!now) throw std::runtime_error(why);
+            const QString id = QString::fromStdString(now->id);
+            rewriteTo(c, QObject::tr("Pin to Revision %1").arg(id), c.withPin(now->id));
+        },
+        [](const AssetPathContext& c) -> std::optional<std::string> {
+            if (std::optional<std::string> why = c.whyNotRewritable()) return why;
+            std::string why;
+            const std::optional<usdcc::assets::Revision> now = pinnedRevision(c, &why);
+            if (!now) return why;
+            if (now->id == c.pin().value_or("")) {
+                return QObject::tr("Already pinned to revision %1").arg(QString::fromStdString(now->id)).toStdString();
+            }
+            return std::nullopt;
+        },
+        versioned));
+    actions.addBuiltIn(builtIn(
+        "usdcc.use_newest", QObject::tr("Use Newest"),
+        [](const AssetPathContext& c) { rewriteTo(c, QObject::tr("Use Newest"), c.withPin({})); },
+        [](const AssetPathContext& c) -> std::optional<std::string> {
+            if (std::optional<std::string> why = c.whyNotRewritable()) return why;
+            if (c.pin().value_or("").empty()) return QObject::tr("It's the newest already").toStdString();
+            return std::nullopt;
+        },
+        versioned));
 }
 
 void bindAssetPathUndo(AssetPathContext& context, UndoManager& undo, const StageRefPtr& stage) {
@@ -210,6 +280,76 @@ void reportFailure(const QString& title, const std::optional<std::string>& error
 
 namespace {
 
+// A revision's line in the Revision menu: "12 · ben · 3 Dec 2026 · first look".
+QString revisionLine(const usdcc::assets::Revision& revision) {
+    QStringList parts{QString::fromStdString(revision.id)};
+    if (!revision.by.empty()) parts << QString::fromStdString(revision.by);
+    if (revision.time > 0) {
+        parts << QDateTime::fromSecsSinceEpoch(static_cast<qint64>(revision.time)).toString(QStringLiteral("d MMM yyyy"));
+    }
+    if (!revision.note.empty()) parts << QString::fromStdString(revision.note);
+    return parts.join(QStringLiteral("  ·  "));
+}
+
+// The Revision menu of `context`'s path (§4.2): Newest, the labels, then the revisions with who,
+// when and the note, the one it's pinned to checked. "Loading…" until the server has said.
+void fillRevisionMenu(QMenu* menu, const AssetPathContext& context) {
+    menu->clear();
+    const std::string pin = context.pin().value_or("");
+    const auto add = [menu, &context, &pin](const QString& text, const std::string& to, const QString& what) {
+        QAction* action = menu->addAction(text);
+        action->setCheckable(true);
+        action->setChecked(to == pin);
+        QObject::connect(action, &QAction::triggered, menu, [context, to, what]() {
+            try {
+                rewriteTo(context, what, context.withPin(to));
+            } catch (const std::exception& error) {
+                reportFailure(what, std::string(error.what()));
+            }
+        });
+    };
+    add(QObject::tr("Newest"), {}, QObject::tr("Use Newest"));
+    std::vector<usdcc::assets::Revision> revisions;
+    QString problem;
+    try {
+        revisions = context.revisions();
+    } catch (const AskingServer&) {
+        problem = QObject::tr("Loading…");
+    } catch (const std::exception& error) {
+        problem = QString::fromStdString(error.what());
+    }
+    if (!problem.isEmpty()) {
+        menu->addAction(problem)->setEnabled(false);
+        return;
+    }
+    std::set<std::string> labels;
+    for (const usdcc::assets::Revision& revision : revisions) {
+        for (const std::string& label : revision.labels) {
+            if (!labels.insert(label).second) continue;
+            add(QStringLiteral("%1 → %2").arg(QString::fromStdString(label), QString::fromStdString(revision.id)), label,
+                QObject::tr("Pin to %1").arg(QString::fromStdString(label)));
+        }
+    }
+    if (!revisions.empty()) menu->addSeparator();
+    for (const usdcc::assets::Revision& revision : revisions) {
+        add(revisionLine(revision), revision.id, QObject::tr("Pin to Revision %1").arg(QString::fromStdString(revision.id)));
+    }
+}
+
+// The Revision entry `menu` has, made a submenu of `context`'s revisions, filled again each time
+// a server answers while the menu is there.
+void attachRevisionMenu(QMenu* menu, const AssetPathContext& context) {
+    for (QAction* entry : menu->actions()) {
+        if (entry->objectName() != QLatin1String("usdcc.revision")) continue;
+        auto* revisions = new QMenu(menu);
+        revisions->setObjectName(QStringLiteral("usdcc.revision.menu"));
+        entry->setMenu(revisions);
+        fillRevisionMenu(revisions, context);
+        QObject::connect(&AssetAnswers::instance(), &AssetAnswers::changed, revisions,
+                         [revisions, context]() { fillRevisionMenu(revisions, context); });
+    }
+}
+
 // Runs the command `id` on `context` from a menu entry.
 std::function<void(const std::string&, const QString&)> runner(const AssetPathContext& context, QWidget* dialogParent) {
     return [context, dialogParent](const std::string& id, const QString& title) {
@@ -227,17 +367,25 @@ int addAssetPathActions(QMenu* menu, const AssetPathContext& context, QWidget* d
     ensureBuiltInAssetPathActions();
     const std::vector<ApplicableAssetPathAction> actions = AssetPathActions::instance().applicable(context);
     watchAsking(menu, actions, [context]() { return AssetPathActions::instance().applicable(context); });
-    return addEntries(menu, actions, runner(context, dialogParent));
+    const int added = addEntries(menu, actions, runner(context, dialogParent));
+    attachRevisionMenu(menu, context);
+    return added;
 }
 
 int addBuiltInAssetPathActions(QMenu* menu, const AssetPathContext& context, QWidget* dialogParent) {
     if (!menu) return 0;
     ensureBuiltInAssetPathActions();
-    // The app's own never ask the server: nothing to watch.
-    std::vector<ApplicableAssetPathAction> actions = AssetPathActions::instance().applicable(context);
-    actions.erase(std::remove_if(actions.begin(), actions.end(), [](const ApplicableAssetPathAction& a) { return !a.builtIn; }),
-                  actions.end());
-    return addEntries(menu, actions, runner(context, dialogParent));
+    const auto builtIns = [context]() {
+        std::vector<ApplicableAssetPathAction> actions = AssetPathActions::instance().applicable(context);
+        actions.erase(std::remove_if(actions.begin(), actions.end(), [](const ApplicableAssetPathAction& a) { return !a.builtIn; }),
+                      actions.end());
+        return actions;
+    };
+    const std::vector<ApplicableAssetPathAction> actions = builtIns();
+    watchAsking(menu, actions, builtIns);
+    const int added = addEntries(menu, actions, runner(context, dialogParent));
+    attachRevisionMenu(menu, context);
+    return added;
 }
 
 int addAssetPathActions(QMenu* menu, const std::vector<AssetPathContext>& contexts, UndoManager* undo,
@@ -250,8 +398,16 @@ int addAssetPathActions(QMenu* menu, const std::vector<AssetPathContext>& contex
     }
     ensureBuiltInAssetPathActions();
     const std::weak_ptr<Stage> weak = stage;
-    const std::vector<ApplicableAssetPathAction> actions = AssetPathActions::instance().applicable(contexts);
-    watchAsking(menu, actions, [contexts]() { return AssetPathActions::instance().applicable(contexts); });
+    // A submenu of revisions is one file's: none for several.
+    const auto applicable = [contexts]() {
+        std::vector<ApplicableAssetPathAction> actions = AssetPathActions::instance().applicable(contexts);
+        actions.erase(std::remove_if(actions.begin(), actions.end(),
+                                     [](const ApplicableAssetPathAction& a) { return a.id == "usdcc.revision"; }),
+                      actions.end());
+        return actions;
+    };
+    const std::vector<ApplicableAssetPathAction> actions = applicable();
+    watchAsking(menu, actions, applicable);
     return addEntries(
         menu, actions,
         [contexts, undo, weak, dialogParent](const std::string& id, const QString& title) {

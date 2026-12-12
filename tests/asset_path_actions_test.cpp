@@ -3,6 +3,7 @@
 // that show a path, with their sites.
 #include "test_harness.h"
 
+#include "usdcc/assets/versioning.h"
 #include "usdcc/usd/asset_path_actions.h"
 
 #include <pxr/usd/sdf/assetPath.h>
@@ -13,8 +14,12 @@
 #include <pxr/usd/usd/attribute.h>
 #include <pxr/usd/usd/stage.h>
 
+#include <atomic>
+#include <chrono>
+#include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -263,6 +268,83 @@ USDCC_TEST(asset_path_actions_asking_the_server) {
     CHECK(local.serverPath().empty() && context.serverPath() == "lib://show/a.usd", "the path a server knows");
     CHECK(local.can("anything"), "a local file: nothing to ask");
     local.forget();
+}
+
+namespace {
+
+// ver:// paths pinned on their folder, as the asset server's; no server in usdcc's
+// configuration, so asked with the whole URI. "down" in a path: the server fails.
+class TestVersioning : public usdcc::assets::Versioning {
+public:
+    std::atomic<int> asked{0};
+    usdcc::assets::Pin parse(const std::string& path) const override { return usdcc::assets::parseFolderPin(path); }
+    std::string withPin(const std::string& path, const std::string& pin) const override {
+        return usdcc::assets::withFolderPin(path, pin);
+    }
+    usdcc::assets::Revisions revisions(const usdcc::assets::Endpoint&, const std::string& path,
+                                       usdcc::assets::Cancel&) override {
+        ++asked;
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        if (path.find("down") != std::string::npos) {
+            return usdcc::assets::Revisions::failure(usdcc::assets::Status::Unreachable, "the tracker is down");
+        }
+        return usdcc::assets::Revisions::success({{"14", {}, 300, "ana", ""}, {"12", {"approved"}, 200, "ben", ""}});
+    }
+};
+
+// What `context.revisions()` gives once the server has said, waiting for it here.
+std::vector<usdcc::assets::Revision> revisionsOnceKnown(const AssetPathContext& context) {
+    for (int i = 0; i < 500; ++i) {
+        try {
+            return context.revisions();
+        } catch (const usdcc::usd::AskingServer&) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+    }
+    return context.revisions();
+}
+
+}  // namespace
+
+USDCC_TEST(asset_path_actions_revisions) {
+    const auto versioning = std::make_shared<TestVersioning>();
+    usdcc::assets::registerVersioning("ver", versioning);
+    const AssetPathContext pinned = usdcc::usd::pickedPathContext("ver://lib/chars@approved/hero.usda");
+    CHECK(pinned.versioning() == versioning && pinned.pin() == std::string("approved"), "its scheme's, and its pin");
+    CHECK(pinned.withPin("12") == "ver://lib/chars@12/hero.usda" && pinned.withPin({}) == "ver://lib/chars/hero.usda",
+          "pinned again, or to the newest");
+    bool asking = false;
+    try {
+        pinned.revisions();
+    } catch (const usdcc::usd::AskingServer&) {
+        asking = true;
+    }
+    CHECK(asking, "the revisions never waited for: asking at first");
+    const std::vector<usdcc::assets::Revision> revisions = revisionsOnceKnown(pinned);
+    CHECK(revisions.size() == 2 && revisions[1].labels == std::vector<std::string>{"approved"}, "then known");
+    CHECK(versioning->asked == 1, "asked once: %d", versioning->asked.load());
+
+    // A relative path inside a pinned item follows its layer; one that names a pinned item doesn't.
+    AssetPathContext inside = usdcc::usd::pickedPathContext("./tex/wood.png");
+    inside.resolvedPath = "ver://lib/chars@12/tex/wood.png";
+    CHECK(!inside.versioning() && !inside.pin(), "a relative path without a pin: nothing offered");
+    AssetPathContext other = usdcc::usd::pickedPathContext("../props@approved/crate.usda");
+    other.resolvedPath = "ver://lib/props@approved/crate.usda";
+    CHECK(other.versioning() == versioning && other.pin() == std::string("approved"),
+          "a relative path pinned itself: its pin");
+    CHECK(other.withPin("12") == "../props@12/crate.usda", "pinned as written, relative still");
+    CHECK(!usdcc::usd::pickedPathContext("lib://show/a.usd").versioning(), "a scheme without revisions");
+
+    const AssetPathContext down = usdcc::usd::pickedPathContext("ver://lib/down/a.usda");
+    std::string why;
+    try {
+        revisionsOnceKnown(down);
+    } catch (const std::runtime_error& error) {
+        why = error.what();
+    }
+    CHECK(why == "the tracker is down", "a server that couldn't say, why: %s", why.c_str());
+    usdcc::assets::registerVersioning("ver", nullptr);
+    CHECK(!pinned.versioning(), "taken away");
 }
 
 USDCC_TEST(asset_path_actions_attribute_context) {

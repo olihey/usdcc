@@ -2,6 +2,7 @@
 
 #include "usdcc/assets/context.h"
 #include "usdcc/assets/server_calls.h"
+#include "usdcc/assets/versioning.h"
 #include "usdcc/core/log.h"
 
 #include <pxr/usd/sdf/assetPath.h>
@@ -89,6 +90,35 @@ bool AssetPathContext::can(const std::string& right) const {
 void AssetPathContext::forget() const {
     const std::string path = serverPath();
     if (!path.empty()) usdcc::assets::forgetUris({path}, assetsContextOf(environment));
+}
+
+std::shared_ptr<usdcc::assets::Versioning> AssetPathContext::versioning() const {
+    const std::string path = serverPath();
+    if (path.empty()) return nullptr;
+    std::shared_ptr<usdcc::assets::Versioning> found = usdcc::assets::versioningOf(path);
+    if (!found) return nullptr;
+    // Relative: offered revisions only when it names a pinned item itself.
+    if (assetPathScheme(assetPath).empty() && found->parse(assetPath).pin.empty()) return nullptr;
+    return found;
+}
+
+std::optional<std::string> AssetPathContext::pin() const {
+    const std::shared_ptr<usdcc::assets::Versioning> found = versioning();
+    if (!found) return std::nullopt;
+    return found->parse(assetPath).pin;
+}
+
+std::string AssetPathContext::withPin(const std::string& newPin) const {
+    const std::shared_ptr<usdcc::assets::Versioning> found = versioning();
+    return found ? found->withPin(assetPath, newPin) : assetPath;
+}
+
+std::vector<usdcc::assets::Revision> AssetPathContext::revisions() const {
+    if (!versioning()) throw std::runtime_error("This path has no revisions.");
+    const auto known = usdcc::assets::knownRevisions(serverPath(), assetsContextOf(environment), origin);
+    if (!known) throw AskingServer();
+    if (!known->ok()) throw std::runtime_error(known->message.empty() ? "The server didn't list them." : known->message);
+    return known->value;
 }
 
 AssetPathActions& AssetPathActions::instance() {

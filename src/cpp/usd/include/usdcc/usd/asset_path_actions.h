@@ -6,6 +6,7 @@
 // asset_path_menu.h's, and Python can use the same commands in a plain interpreter.
 // Main thread only, as menus are.
 
+#include "usdcc/assets/versioning.h"
 #include "usdcc/usd/asset_path_sites.h"
 #include "usdcc/usd/composition_arcs.h"
 
@@ -15,6 +16,7 @@
 #include <pxr/usd/usd/timeCode.h>
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -87,6 +89,19 @@ struct AssetPathContext {
     // What servers answered about this path forgotten, and the panels told: they show the new
     // answer when it comes (§7). After a command changed it on the server. A local file: nothing.
     void forget() const;
+
+    // Revisions (§4). The versioning of the scheme the path resolves to, when the path is offered
+    // revisions: written with that scheme, or relative but pinned itself ("../Crate@approved/
+    // Crate.usd"). Null for a relative path without a pin of its own, which follows its layer
+    // (§4.1), and for a scheme without revisions.
+    std::shared_ptr<usdcc::assets::Versioning> versioning() const;
+    // Its pin as written: "12", "approved", empty for the newest; nothing without versioning().
+    std::optional<std::string> pin() const;
+    // The path as written, pinned to `pin` (empty: the newest); as written without versioning().
+    std::string withPin(const std::string& pin) const;
+    // Its revisions, newest first, as its server last said. Never waits: throws AskingServer
+    // while they're being asked, and std::runtime_error when the server couldn't say.
+    std::vector<usdcc::assets::Revision> revisions() const;
 };
 
 struct AssetPathAction {
