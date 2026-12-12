@@ -720,7 +720,12 @@ private:
         context.state = !asset.path.empty() ? AssetPathContext::State::Found
                         : asset.resolving   ? AssetPathContext::State::Resolving
                                             : AssetPathContext::State::Missing;
-        addAssetPathActions(menu, context, this);
+        // Add Input's field writes nothing yet: the app's own block alone (§5.4).
+        if (m_pathContext) {
+            addAssetPathActions(menu, context, this);
+        } else {
+            addBuiltInAssetPathActions(menu, context, this);
+        }
     }
     void toggleRelative() {
         const QString dir = layerDir();

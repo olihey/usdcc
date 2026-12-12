@@ -137,7 +137,7 @@ def copy_urls(contexts: Sequence[Any]) -> None:
 
 
 def activate(plugin: Any) -> None:
-    # Taken back when the plugin is turned off or reloaded: nothing to do in a deactivate().
+    # A reload takes them back by itself; deactivate() takes them out when the plugin stops.
     for suffix, label, newest in ((".latest", "Versions/Use Latest Version", True),
                                   (".previous", "Versions/Use Previous Version", False)):
         run, disabled = _switch(newest)
@@ -145,3 +145,11 @@ def activate(plugin: Any) -> None:
                                      schemes=[""])
     usdcc.assets.add_path_action(plugin.id + ".copy_url", "Copy as File URL", lambda ctx: copy_urls([ctx]),
                                  applies=lambda ctx: bool(ctx.resolved_path), schemes=[""], run_many=copy_urls)
+
+
+_COMMANDS = (".latest", ".previous", ".copy_url")
+
+
+def deactivate(plugin: Any) -> None:
+    for suffix in _COMMANDS:
+        usdcc.assets.remove_path_action(plugin.id + suffix)

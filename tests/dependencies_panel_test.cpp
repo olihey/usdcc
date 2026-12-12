@@ -170,6 +170,8 @@ USDCC_TEST(dependencies_panel_path_commands) {
 
     usdcc::usd::DependenciesViewPanel panel(&stages, stage, undo);
     panel.setShowAssetAttributes(false);
+    panel.resize(800, 500);
+    panel.show();  // it lists the files once it's shown
     const int chair = indexOf(panel, "chair.usda");
     CHECK(chair >= 0, "chair.usda listed");
     QAction* entry = nullptr;

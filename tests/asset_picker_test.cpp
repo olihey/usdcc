@@ -613,8 +613,9 @@ USDCC_TEST(asset_picker_item_menu_commands) {
 
     AssetPickerOptions options;
     options.filters = {"USD Files (*.usd *.usda *.usdc *.usdz)"};
-    options.start = "pickertest://alpha";
+    options.start = "pickertest://";
     AssetPickerDialog dialog(options);
+    dialog.navigate("pickertest://alpha");
     waitForListing(dialog);
     QTreeWidgetItem* file = findTop(dialog.entriesView(), "shot.usda");
     QTreeWidgetItem* folder = findTop(dialog.entriesView(), "chars");
