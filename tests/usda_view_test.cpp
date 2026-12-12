@@ -1,4 +1,4 @@
-// The USDA view (docs/USDA_VIEW.md): what each Show mode shows, colouring
+// The USDA view (docs/USDA_VIEW.md): what each Show mode shows, coloring
 // only what's on screen, refreshing after an edit (by itself for a small
 // layer, by hand for the flattened stage), keeping the scroll position, and
 // Find. With USDCC_BENCH=1 it also times a generated ~100 MB layer (§5).
@@ -150,11 +150,11 @@ USDCC_TEST(usda_view_panel) {
     CHECK(panel.lineView()->verticalScrollBar()->value() == 200, "at the same line: [%d]",
           panel.lineView()->verticalScrollBar()->value());
 
-    // Only what's on screen is coloured.
+    // Only what's on screen is colored.
     const int blocks = panel.lineView()->lineCount();
     const int coloured = panel.lineView()->formattedLines();
     CHECK(coloured > 0 && coloured < blocks / 4, "%d of %d lines coloured", coloured, blocks);
-    // The first line on screen with something to colour has its colours.
+    // The first line on screen with something to color has its colors.
     int line = panel.lineView()->firstVisibleLine();
     while (line < blocks && !panel.lineView()->lineText(line).contains("def")) ++line;
     CHECK(line < blocks && panel.lineView()->isLaidOut(line), "a def on screen is laid out: %d", line);

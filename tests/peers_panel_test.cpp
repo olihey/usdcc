@@ -1026,7 +1026,7 @@ USDCC_TEST(peers_send_to) {
     }
 }
 
-// Settings > Peers > Test Relays (PEERS.md §14.6), with the one relay of the two settings
+// Settings > Peers > Test Relays (docs/PEERS.md §14.6), with the one relay of the two settings
 // there were for it: asks it, and its status says what came of it. The relay itself is
 // peers_relay_check's (peers_python_test.cpp); here, what needs none.
 USDCC_TEST(peers_test_relay_setting) {
@@ -1126,7 +1126,7 @@ struct ManagedSettings {
     ~ManagedSettings() { usdcc::core::Settings::instance().setManaged({}, {}); }
 };
 
-// A relay's host side (PEERS_PROTOCOL.md §11), enough for a check and for a hosted room: it
+// A relay's host side (docs/PEERS_PROTOCOL.md §11), enough for a check and for a hosted room: it
 // gives a room id, or closes when it `refuses`. What each host asked it is kept.
 struct FakeRelay {
     QWebSocketServer server{QStringLiteral("relay"), QWebSocketServer::NonSecureMode};
@@ -1167,7 +1167,7 @@ void onNextDialog(std::function<void(QDialog*)> drive) {
 
 }  // namespace
 
-// The relays of Settings > Peers (PEERS.md §14.6, peer_relays.h): the one of the two settings
+// The relays of Settings > Peers (docs/PEERS.md §14.6, peer_relays.h): the one of the two settings
 // there were, which is the first without anything being done, and the list after it.
 USDCC_TEST(peers_relays_list) {
     TestSettings settings;
@@ -1257,7 +1257,7 @@ USDCC_TEST(peers_relays_list) {
 }
 
 // A studio config sets or locks the relay by the two settings it always had
-// (STUDIO_CONFIG.md §5): it is the first, under the studio's name, next to the user's own.
+// (docs/STUDIO_CONFIG.md §5): it is the first, under the studio's name, next to the user's own.
 USDCC_TEST(peers_relays_of_a_studio) {
     TestSettings settings;
     PeersController::defineSettings();
@@ -1473,7 +1473,7 @@ USDCC_TEST(peers_relays_editor) {
     CHECK(opened, "the editor didn't open");
 }
 
-// Host Room with relays (PEERS.md §5.4): none, nothing; one, a check box; several, a choice
+// Host Room with relays (docs/PEERS.md §5.4): none, nothing; one, a check box; several, a choice
 // that starts on the one used last. The room goes through the one picked, with its token.
 USDCC_TEST(peers_host_room_picks_a_relay) {
     TestSettings settings;

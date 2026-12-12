@@ -88,8 +88,7 @@ StageSync::~StageSync() {
     for (const auto& [id, file] : m_snapshotFiles) QFile::remove(file);
 }
 
-// ---------------------------------------------------------------------------------
-// This peer's changes
+// --- This peer's changes ---------------------------------------------------------
 
 void StageSync::onLocalOp(const LayerOp& op) {
     appendCoalesced(m_unsent, op);
@@ -164,8 +163,7 @@ void StageSync::takeBackUnsent(const QString& why) {
     Q_EMIT failed(why);
 }
 
-// ---------------------------------------------------------------------------------
-// What arrives
+// --- What arrives ----------------------------------------------------------------
 
 void StageSync::receive(const Message& message) {
     if (message.type == QLatin1String("snapshot")) {
@@ -280,8 +278,7 @@ void StageSync::refused(const QString& type, const QString& reason) {
     Q_EMIT editsRefused(reason);
 }
 
-// ---------------------------------------------------------------------------------
-// Joining, and the check
+// --- Joining, and the check ------------------------------------------------------
 
 QJsonObject StageSync::snapshotBody(QByteArray* bytes) {
     QJsonObject body{{QStringLiteral("seq"), m_seq}, {QStringLiteral("last"), lastToJson(m_last)}};
@@ -414,8 +411,7 @@ void StageSync::onCheck(const QJsonObject& body) {
     Q_EMIT mismatched();
 }
 
-// ---------------------------------------------------------------------------------
-// The live layer
+// --- The live layer --------------------------------------------------------------
 
 void StageSync::applyToLive(const LayerOps& ops) {
     UndoManager::changeUnrecorded(m_options.live,

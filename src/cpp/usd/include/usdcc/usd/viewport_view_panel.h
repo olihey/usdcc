@@ -106,7 +106,7 @@ public:
 
     // A border in `color` around the 3D view, to set this viewport apart: a broadcast
     // marks the one it sends (docs/VIEWPORT_BROADCAST.md §2.1). The view shrinks by the
-    // border while it's shown. An invalid colour (the default) is none.
+    // border while it's shown. An invalid color (the default) is none.
     void setBorderColor(const QColor& color);
     QColor borderColor() const;
 
@@ -209,7 +209,7 @@ public:
     // Viewport defaults, except for what it overrides; a value it doesn't override
     // follows its setting when that changes.
     ViewportDisplayOverrides displayOverrides() const { return m_displayOverrides; }
-    // Color By (docs/PRIMVAR_VIEWER.md §17): what the geometry is coloured by. Kept in sessions
+    // Color By (docs/PRIMVAR_VIEWER.md §17): what the geometry is colored by. Kept in sessions
     // and by Duplicate; the options menu's Color By sets it.
     void setPrimvarColoring(const PrimvarColoring& coloring);
     const PrimvarColoring& primvarColoring() const;

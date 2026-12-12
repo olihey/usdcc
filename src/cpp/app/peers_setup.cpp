@@ -62,7 +62,7 @@ void setUpPeers(AppContext& ctx) {
             window.statusBar()->showMessage(QObject::tr("The current stage has no prim %1").arg(path), 5000);
         }
     };
-    // A notification's actions (PEERS.md §10.2), each only on a click.
+    // A notification's actions (docs/PEERS.md §10.2), each only on a click.
     peersHooks.selectPrims = [&stageManager, &window](const QStringList& paths) {
         const usdcc::usd::StageRefPtr stage = stageManager.currentStage();
         std::vector<PXR_NS::SdfPath> found;

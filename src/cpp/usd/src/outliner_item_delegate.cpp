@@ -83,8 +83,8 @@ void OutlinerItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem& 
     const QRect text = textRect(row, check);
     // Cut the name short of the eye; the style lays it out to the row's end.
     const QString name = row.fontMetrics.elidedText(row.text, row.textElideMode, text.width());
-    // A selected row's name is white (app.qss), but a coloured one (an
-    // instance, a prim with arcs) keeps its colour, so selecting it doesn't
+    // A selected row's name is white (app.qss), but a colored one (an
+    // instance, a prim with arcs) keeps its color, so selecting it doesn't
     // hide what it is: the style draws the row without it, and the name is
     // drawn here.
     const QVariant foreground = index.data(Qt::ForegroundRole);

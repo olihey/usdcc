@@ -58,7 +58,7 @@ QString readResource(const QString& path) {
     return QString::fromUtf8(file.readAll());
 }
 
-// Every token: its name in stylesheets and theme files, and its colour in
+// Every token: its name in stylesheets and theme files, and its color in
 // usdcc Dark and usdcc Light. In the enum's order.
 struct TokenInfo {
     Token token;
@@ -190,7 +190,7 @@ bool readTheme(const QString& path, Theme* theme, QString* error) {
         if (!hex.match(value).hasMatch()) return fail(QStringLiteral("\"%1\" isn't \"#rrggbb\"").arg(it.key()));
         read.colors[*index] = QColor(value);
     }
-    // An accent without its text colour: the accent itself, not the base's blue.
+    // An accent without its text color: the accent itself, not the base's blue.
     if (colors.contains(QLatin1String("accent")) && !colors.contains(QLatin1String("accent-text"))) {
         read.colors[std::size_t(Token::AccentText)] = read.colors[std::size_t(Token::Accent)];
     }
@@ -279,7 +279,7 @@ QString doubleSize(const QString& path) {
 }
 
 // The stylesheets' images, recoloured: a stylesheet can only name a file, so
-// they are written to a folder of their own, one per set of colours (Qt caches
+// they are written to a folder of their own, one per set of colors (Qt caches
 // images by name), reached as "usdcc-tinted:".
 QString withTintedImages(const QString& sheet) {
     if (!tintsIcons()) return sheet;
@@ -307,7 +307,7 @@ QString withTintedImages(const QString& sheet) {
     return result;
 }
 
-// The theme's line icons, in the colours of the moment.
+// The theme's line icons, in the colors of the moment.
 class ThemeIconEngine : public QIconEngine {
 public:
     ThemeIconEngine(QString path, QString onPath) : m_path(std::move(path)), m_onPath(std::move(onPath)) {}
@@ -513,7 +513,7 @@ QColor color(Token token, int alpha) {
     switch (token) {
         case Token::Accent: result = accent(); break;
         case Token::AccentText:
-            // Of the theme's accent only: another one is its own text colour.
+            // Of the theme's accent only: another one is its own text color.
             if (ownAccent()) result = isDark() ? accent() : accent().darker(115);
             break;
         case Token::OnAccent:
@@ -562,7 +562,7 @@ QObject* onChanged(QObject* owner, std::function<void()> changed) {
 QIcon icon(const QString& path) { return icon(path, QString()); }
 
 QIcon icon(const QString& path, const QString& onPath) {
-    // Only the theme's own: a plugin's icon has the colours it has.
+    // Only the theme's own: a plugin's icon has the colors it has.
     if (!path.startsWith(QLatin1String(":/usdcc/theme/"))) {
         QIcon plain(path);
         if (!onPath.isEmpty()) plain.addFile(onPath, QSize(), QIcon::Normal, QIcon::On);
@@ -576,7 +576,7 @@ QImage tintedImage(const QString& path) {
     QImage image = QImage(path).convertToFormat(QImage::Format_ARGB32);
     // White on the close button's red, which no theme changes.
     if (path.contains(QLatin1String("win-close-hover"))) return image;
-    // tools/gen_theme_icons.py's colours: LIGHT, DIM, GRIP and WHITE.
+    // tools/gen_theme_icons.py's colors: LIGHT, DIM, GRIP and WHITE.
     const std::pair<QRgb, Token> tints[] = {
         {0xa0a0a4, Token::Icon}, {0x4a4a4e, Token::IconDisabled}, {0x68686e, Token::IconGrip}, {0xffffff, Token::OnAccent}};
     for (int y = 0; y < image.height(); ++y) {

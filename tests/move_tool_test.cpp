@@ -1,4 +1,4 @@
-// MoveTool picking/dragging/snapping, ScaleTool center picking, and the
+// MoveTool picking/dragging/snapping, ScaleTool centre picking, and the
 // SelectTool fallback of the transform tools, driven headlessly through a
 // synthetic camera.
 #include "test_harness.h"

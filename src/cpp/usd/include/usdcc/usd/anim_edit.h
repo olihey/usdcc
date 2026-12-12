@@ -68,7 +68,7 @@ std::vector<PXR_NS::UsdAttribute> animatedAttributes(const PXR_NS::UsdPrim& prim
 // prototype's prim, and clips aside, only attributes with opinions are asked.
 std::vector<double> primsKeyTimes(const PXR_NS::UsdStageRefPtr& stage, const std::vector<PXR_NS::SdfPath>& paths);
 
-// ---- Key editing (docs/ANIMATION.md phase 3): the timeline's ruler and the Dope Sheet ----
+// --- Key editing (docs/ANIMATION.md phase 3): the timeline's ruler and the Dope Sheet -----
 // Every function takes stage times, as keyTimes() gives them, copies a weaker layer's
 // animation into the edit target first (localizeAnimation()), and works on a spline's
 // knots when a spline drives the attribute. Callers wrap a gesture in one undo step.
@@ -115,7 +115,7 @@ int pasteKeys(const CopiedKeys& copied, const PXR_NS::UsdStagePtr& stage, double
 // The keys copied last, in the ruler or the Dope Sheet: one for the app.
 CopiedKeys& keyClipboard();
 
-// ---- Curves (docs/ANIMATION.md phase 4): splines, opt-in per attribute (§4.4) -------------
+// --- Curves (docs/ANIMATION.md phase 4): splines, opt-in per attribute (§4.4) --------------
 // Like the rest, through UsdAttribute on the edit target, a weaker layer's animation copied
 // in first. Callers wrap each in one undo step.
 

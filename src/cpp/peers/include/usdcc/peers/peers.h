@@ -1,6 +1,6 @@
 #pragma once
 
-// The rooms of one program (PEERS.md §2): it can host some and be in others at once,
+// The rooms of one program (docs/PEERS.md §2): it can host some and be in others at once,
 // finds rooms on this machine and network, and announces the ones it hosts that take
 // members without an invitation.
 
@@ -25,7 +25,7 @@ public:
     struct Options {
         Profile profile;                            // Its identity may be left out: see `identity`
         // Gives the profile's key the first time a room is hosted or joined, so that none
-        // is made or read before Peers is used (PEERS.md §12); null: one for this run.
+        // is made or read before Peers is used (docs/PEERS.md §12); null: one for this run.
         std::function<Identity()> identity;
         QString roomsFolder;                        // This machine's rooms (§5.1); empty: none
         std::unique_ptr<NetworkDiscovery> network;  // This network's (§5.2); null: none

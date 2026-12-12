@@ -220,7 +220,7 @@ std::vector<double> primsKeyTimes(const UsdStageRefPtr& stage, const std::vector
     return times;
 }
 
-// ---- Key editing (phase 3) ----------------------------------------------------------------
+// --- Key editing (phase 3) -----------------------------------------------------------------
 
 std::vector<KeyRef> keysAt(const std::vector<UsdAttribute>& attributes, double time) {
     std::vector<KeyRef> keys;
@@ -366,7 +366,7 @@ int pasteKeys(const CopiedKeys& copied, const UsdStagePtr& stage, double time, c
     return set;
 }
 
-// ---- Curves (phase 4) -------------------------------------------------------------------------
+// --- Curves (phase 4) --------------------------------------------------------------------------
 
 namespace {
 // The attribute's own value type, as a spline would hold it.

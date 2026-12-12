@@ -5,10 +5,10 @@
 // 1. Storm through an HVT frame pass, presented into a Qt OpenGL framebuffer object made as
 //    HydraViewportWindow makes its own (RGBA8, depth and stencil), with the GL context the
 //    app asks for. On macOS Storm is Metal and the present is Metal to OpenGL.
-//    Colour and depth must both arrive: the grid and the gizmos depth-test against it.
+//    Color and depth must both arrive: the grid and the gizmos depth-test against it.
 // 2. Picking through FramePass::Pick(): prim path and hit point at a pixel.
 // 3. Another render delegate (Embree, standing in for Cycles or Arnold) presented the same way.
-// 4. A Storm wireframe pass layered over the Embree pass's colour and depth.
+// 4. A Storm wireframe pass layered over the Embree pass's color and depth.
 // 5. Ambient occlusion, FXAA and the outline.
 // 6. A real window on screen: drawn as HydraViewportWindow draws its own (frame pass into a
 //    framebuffer object, blitted to the window, swapped), then grabbed by its handle. Resized.
@@ -234,7 +234,7 @@ public:
         m_fbo = std::make_unique<QOpenGLFramebufferObject>(size, format);
     }
     // As HydraViewportWindow does before Hydra composites: Storm's present blends over our
-    // colour and depth-tests against our depth.
+    // color and depth-tests against our depth.
     void bindAndClear() {
         m_fbo->bind();
         auto* gl = QOpenGLContext::currentContext()->functions();
@@ -285,7 +285,7 @@ int colorDistance(QRgb a, const QColor& b) {
     return std::abs(qRed(a) - b.red()) + std::abs(qGreen(a) - b.green()) + std::abs(qBlue(a) - b.blue());
 }
 
-// The background as the present leaves it: sRGB-encoded by Storm's colour correction or not,
+// The background as the present leaves it: sRGB-encoded by Storm's color correction or not,
 // depending on the delegate, so taken from a corner the scene doesn't reach.
 QColor cornerColor(const QImage& image) { return QColor(image.pixel(4, 4)); }
 
@@ -326,7 +326,7 @@ void printUnconverged(const char* name, hvt::FramePass& pass) {
 }
 
 // FramePass::IsConverged() without the disabled tasks. HVT's own asks them too, and a Storm
-// pass's colorizeSelectionTask is never enabled (HVT colours the selection that way for other
+// pass's colorizeSelectionTask is never enabled (HVT colors the selection that way for other
 // delegates only), never runs, and never says it has converged.
 bool enabledTasksConverged(hvt::FramePass& pass) {
     const hvt::TaskManagerPtr& manager = pass.GetTaskManager();
@@ -927,7 +927,7 @@ void runBasic(HdDriver& driver, Target& target, const QDir& out) {
             checkFrame("Embree", target, frustum, GfVec3d(0.0, 0.0, 1.0));
             const QImage embreeImage = target.color();
 
-            // 4. Storm's wireframe over Embree's colour and depth, as overlays over Cycles would be.
+            // 4. Storm's wireframe over Embree's color and depth, as overlays over Cycles would be.
             Pass wire = makePass("HdStormRendererPlugin", &driver, stage, "/wirePass");
             setView(*wire.framePass, frustum);
             hvt::FramePassParams& wireParams = wire.framePass->params();
@@ -985,7 +985,7 @@ void runBasic(HdDriver& driver, Target& target, const QDir& out) {
         plainImage.save(out.filePath("5_plain.png"));
         const QRgb plainCorner = plainImage.pixel(4, 4);
 
-        // Ambient occlusion, before colour correction, as HVT's how-to 05 adds it.
+        // Ambient occlusion, before color correction, as HVT's how-to 05 adds it.
         Pass ssao = makeEffectsPass("/ssaoPass");
         {
             hvt::FramePass* pass = ssao.framePass.get();

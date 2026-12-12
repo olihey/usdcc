@@ -203,7 +203,7 @@ void WorkspaceController::fitAllViews(const QString& what) {
 }
 
 QToolButton* WorkspaceController::createButton(QWidget* parent) {
-    // A push button in the accent colour, the workspace's name and a down arrow on its
+    // A push button in the accent color, the workspace's name and a down arrow on its
     // right (app.qss), as tall as a control rather than the title bar.
     auto* button = new QToolButton(parent);
     button->setObjectName(QStringLiteral("titleBarWorkspaceButton"));

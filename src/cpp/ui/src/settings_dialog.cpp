@@ -515,12 +515,12 @@ Editor makeEditor(Settings& settings, const SettingDefinition& definition, QWidg
             QObject::connect(button, &QToolButton::clicked, button, [&settings, key, button]() {
                 const QColor original = settingColor(key, settings);
                 QColorDialog dialog(original, button->window());
-            // Qt's own dialog: the native one doesn't report the colour while
+            // Qt's own dialog: the native one doesn't report the color while
             // it is being picked, so nothing could follow it live.
                 dialog.setOption(QColorDialog::DontUseNativeDialog);
                 dialog.setWindowTitle(QObject::tr("Choose a Color"));
             // Restyling the whole app on every mouse move would lag: apply
-            // the latest colour at most every 100 ms.
+            // the latest color at most every 100 ms.
                 QTimer apply;
                 apply.setSingleShot(true);
                 apply.setInterval(100);

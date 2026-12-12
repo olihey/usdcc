@@ -27,7 +27,7 @@ namespace usdcc::usd {
 
 namespace {
 
-// ---- Tokens -----------------------------------------------------------------------------
+// --- Tokens ------------------------------------------------------------------------------
 
 enum class Kind {
     Identifier,
@@ -158,7 +158,7 @@ std::string joined(const std::vector<Token>& t, std::size_t first, std::size_t l
     return text;
 }
 
-// ---- Types ------------------------------------------------------------------------------
+// --- Types -------------------------------------------------------------------------------
 
 std::string lastSegment(const std::string& name) {
     const std::size_t colon = name.rfind("::");
@@ -305,7 +305,7 @@ VtValue literalOf(const std::vector<Token>& t, std::size_t first, std::size_t la
     return VtValue();
 }
 
-// ---- Annotations ------------------------------------------------------------------------
+// --- Annotations -------------------------------------------------------------------------
 
 struct Annotations {
     std::string label, page, help;
@@ -356,7 +356,7 @@ std::size_t readAnnotations(const std::vector<Token>& t, std::size_t open, std::
     return close + 1;
 }
 
-// ---- The module -------------------------------------------------------------------------
+// --- The module --------------------------------------------------------------------------
 
 class Parser {
 public:

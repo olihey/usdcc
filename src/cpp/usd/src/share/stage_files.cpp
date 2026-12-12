@@ -148,8 +148,7 @@ bool isAbsoluteFilePath(const std::string& assetPath) {
     return assetPath.size() > 2 && assetPath[1] == ':' && (assetPath[2] == '/' || assetPath[2] == '\\');
 }
 
-// ---------------------------------------------------------------------------------
-// The list
+// --- The list --------------------------------------------------------------------
 
 QJsonObject StageFile::toJson() const {
     QJsonObject json{{QStringLiteral("kind"), kindName(kind)}, {QStringLiteral("path"), path}};
@@ -385,8 +384,7 @@ StageFileList listStageFiles(const UsdStageRefPtr& stage) {
     return list;
 }
 
-// ---------------------------------------------------------------------------------
-// Hashes
+// --- Hashes ----------------------------------------------------------------------
 
 FileHashes::FileHashes(QString file) : m_file(std::move(file)) {
     QFile in(m_file);
@@ -444,8 +442,7 @@ void hashStageFiles(StageFileList& list, FileHashes& hashes) {
     hashes.save();
 }
 
-// ---------------------------------------------------------------------------------
-// A member's files
+// --- A member's files ------------------------------------------------------------
 
 QString FilesHere::path(const StageFileList& list, const QString& rel) const {
     if (!root.isEmpty() && rel == list.root) return root;

@@ -216,7 +216,7 @@ std::string contentOf(const std::shared_ptr<ArAsset>& asset) {
 
 // Each protocol's tests are built only with its plugin (docs/BUILD_OPTIONS.md).
 #ifdef USDCC_ASSETS_HTTP_PROTOCOL_DIR
-// ---- http:// ---------------------------------------------------------------------------
+// --- http:// ----------------------------------------------------------------------------
 
 USDCC_TEST(assets_http_stage_opens_from_a_url) {
     Net net;
@@ -369,7 +369,7 @@ USDCC_TEST(assets_http_missing_and_unreachable) {
 #endif  // USDCC_ASSETS_HTTP_PROTOCOL_DIR
 
 #ifdef USDCC_ASSETS_WEBDAV_PROTOCOL_DIR
-// ---- webdav:// -------------------------------------------------------------------------
+// --- webdav:// --------------------------------------------------------------------------
 
 USDCC_TEST(assets_webdav_lists_stats_and_fetches) {
     Net net;
@@ -598,7 +598,7 @@ USDCC_TEST(assets_webdav_by_address_logs_in_under_the_address) {
     TfUnsetenv("USDCC_ASSETS_127_0_0_1_" + port + "_PASSWORD");
 }
 
-// ---- Phase 3 ---------------------------------------------------------------------------
+// --- Phase 3 ----------------------------------------------------------------------------
 
 USDCC_TEST(assets_mirror_takes_over_from_a_dead_url) {
     Net net;
@@ -829,7 +829,7 @@ USDCC_TEST(assets_downloads_report_progress_and_can_be_cancelled) {
 #endif  // USDCC_ASSETS_WEBDAV_PROTOCOL_DIR
 
 #ifdef USDCC_ASSETS_S3_PROTOCOL_DIR
-// ---- s3:// (docs/S3_RESOLVER.md §10) ----------------------------------------------------
+// --- s3:// (docs/S3_RESOLVER.md §10) -----------------------------------------------------
 
 namespace {
 
@@ -1163,7 +1163,7 @@ USDCC_TEST(assets_s3_bucket_by_itself) {
 #endif  // USDCC_ASSETS_S3_PROTOCOL_DIR
 
 #ifdef USDCC_ASSETS_ASSETSERVER_PROTOCOL_DIR
-// ---- usdcc:// (docs/ASSET_SERVER.md §10, docs/ASSET_SERVER_IMPLEMENTATION.md §5.3) -------
+// --- usdcc:// (docs/ASSET_SERVER.md §10, docs/ASSET_SERVER_IMPLEMENTATION.md §5.3) --------
 
 namespace {
 
@@ -1709,7 +1709,7 @@ USDCC_TEST(assets_assetserver_against_a_real_server) {
 }
 #endif  // USDCC_ASSETS_ASSETSERVER_PROTOCOL_DIR
 
-// ---- The Asset Servers editor's Test button (docs/REMOTE_ASSETS.md §10.1) ----------------
+// --- The Asset Servers editor's Test button (docs/REMOTE_ASSETS.md §10.1) -----------------
 
 USDCC_TEST(assets_editor_test_button_asks_a_server) {
     Net net;
@@ -1753,7 +1753,7 @@ USDCC_TEST(assets_editor_test_button_asks_a_server) {
           "its mirror is tried next, as resolving does: %s", mirrored.summary.c_str());
 }
 
-// ---- Writing (docs/REMOTE_ASSETS.md §6, phase 6) -----------------------------------------
+// --- Writing (docs/REMOTE_ASSETS.md §6, phase 6) ------------------------------------------
 // The helpers both writing protocols share.
 #if defined(USDCC_ASSETS_WEBDAV_PROTOCOL_DIR) || defined(USDCC_ASSETS_S3_PROTOCOL_DIR) || defined(USDCC_ASSETS_ASSETSERVER_PROTOCOL_DIR)
 
@@ -2066,7 +2066,8 @@ USDCC_TEST(assets_s3_writes) {
 #endif  // USDCC_ASSETS_S3_PROTOCOL_DIR
 
 #ifdef USDCC_ASSETS_ASSETSERVER_PROTOCOL_DIR
-// ---- Saving to an asset server (docs/ASSET_SERVER.md §5.2, ASSET_SERVER_IMPLEMENTATION.md §6.2)
+// --- Saving to an asset server ------------------------------------------------------------
+// docs/ASSET_SERVER.md §5.2, docs/ASSET_SERVER_IMPLEMENTATION.md §6.2.
 
 namespace {
 
@@ -2511,7 +2512,8 @@ USDCC_TEST(assets_assetserver_saves_to_a_real_server) {
     const SdfLayerRefPtr check = SdfLayer::OpenAsAnonymous(layerPath);
     CHECK(check && check->GetComment() == "saved to a real server", "with what was changed");
 }
-// ---- Revisions on a real asset server (docs/ASSET_SERVER.md §6): publish, read a revision, label it.
+// --- Revisions on a real asset server (docs/ASSET_SERVER.md §6) ---------------------------
+// Publish, read a revision, label it.
 
 namespace {
 
@@ -2644,7 +2646,7 @@ USDCC_TEST(assets_http_refuses_to_write) {
 }
 #endif  // USDCC_ASSETS_HTTP_PROTOCOL_DIR
 
-// ---- Configurations from a URL (docs/ASSET_SOURCES.md §7) --------------------------------
+// --- Configurations from a URL (docs/ASSET_SOURCES.md §7) ---------------------------------
 
 namespace {
 

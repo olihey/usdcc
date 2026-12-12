@@ -152,7 +152,7 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
     selectionColor->setObjectName(QStringLiteral("displaySelectionColor"));
     selectionColor->setIconSize(QSize(28, 14));
     selectionColor->setAutoDefault(false);
-    // The lead's colour: with HVT's outline only (Settings > Viewport > Selection).
+    // The lead's color: with HVT's outline only (Settings > Viewport > Selection).
     auto* leadColor = new QPushButton(dialog);
     leadColor->setObjectName(QStringLiteral("displayLeadColor"));
     leadColor->setIconSize(QSize(28, 14));
@@ -801,7 +801,7 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
         if (isColorManagementKey(key)) notifyOptionsChanged();  // View Transform's Default (...)
     });
     // Nothing draws over a native window, so a border is a margin of this frame,
-    // painted in its colour (setBorderColor()).
+    // painted in its color (setBorderColor()).
     m_viewportFrame = new ViewportFrame(container);
     auto* frameLayout = new QVBoxLayout(m_viewportFrame);
     frameLayout->setContentsMargins(0, 0, 0, 0);
@@ -2216,7 +2216,7 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
     // The stage's cameras drawn as wireframes (docs/VIEWPORT_CAMERA.md §11), as Lights > Light Gizmos is.
     addGizmoMenu(menu, tr("Camera Gizmos"), QStringLiteral("cameraGizmos"), &Options::cameraGizmos, &Overrides::cameraGizmos);
     // What's drawn over the render (viewport_overlays.h): each on unless switched off here.
-    // Color By (docs/PRIMVAR_VIEWER.md §17): the geometry coloured by a primvar.
+    // Color By (docs/PRIMVAR_VIEWER.md §17): the geometry colored by a primvar.
     populateColorByMenu(menu->addMenu(tr("Color By")));
     QMenu* overlays = menu->addMenu(tr("Overlays"));
     overlays->setObjectName(QStringLiteral("overlaysMenu"));

@@ -55,7 +55,7 @@ private:
     UsdShadeGraphModel& m_model;
 };
 
-// A UsdUIBackdrop: a coloured box behind the nodes, with its description on top. Dragging its
+// A UsdUIBackdrop: a colored box behind the nodes, with its description on top. Dragging its
 // corner resizes it. What the panel does about a move is its business: this says where it's going.
 class USDCC_USD_UI_API ShadeBackdropItem : public QGraphicsObject {
     Q_OBJECT

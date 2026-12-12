@@ -63,7 +63,7 @@ public:
 
     bool canNavigate() const override { return true; }
 
-    // A watcher's move (VIEWPORT_BROADCAST.md §6), in this viewport's pixels. Not while the
+    // A watcher's move (docs/VIEWPORT_BROADCAST.md §6), in this viewport's pixels. Not while the
     // host's own mouse is on the camera: the host always wins (§2.1).
     bool navigate(const QString& move, double x, double y) override {
         if (!m_panel) return false;

@@ -154,7 +154,7 @@ void TimeRuler::paintEvent(QPaintEvent*) {
         p.drawText(QRectF(x - w / 2.0 - 1.0, r.top() + 1.0, w + 2.0, labelHeight), Qt::AlignCenter, label);
     }
 
-    // What doesn't play is dimmed: the ruler's own colour over it, most of the way.
+    // What doesn't play is dimmed: the ruler's own color over it, most of the way.
     {
         QColor veil = style::inset();
         veil.setAlpha(170);

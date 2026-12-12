@@ -139,7 +139,8 @@ bool readLinearExr(const std::string& path, std::vector<float>& rgba, int& width
         std::vector<std::string> names;
         names.reserve(4);
         for (int c = 0; c < 4; ++c) {
-            // Gray: Y into R only (a frame buffer keeps one slice a channel), copied to G and B below.
+            // Grey: Y into R only (a frame buffer keeps one slice a channel), copied to G and B
+            // below.
             if (gray && (c == 1 || c == 2)) continue;
             names.push_back(prefix + (gray && c == 0 ? std::string("Y") : std::string(rgbaNames[c])));
             frame.insert(names.back().c_str(), Imf::Slice(Imf::FLOAT, base + sizeof(float) * c, sizeof(float) * 4,

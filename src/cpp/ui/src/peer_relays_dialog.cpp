@@ -170,7 +170,7 @@ private:
         }
     }
 
-    // Whose the locked ones are (STUDIO_CONFIG.md §5), as the Settings dialog says it.
+    // Whose the locked ones are (docs/STUDIO_CONFIG.md §5), as the Settings dialog says it.
     void showNote() {
         const auto& settings = core::Settings::instance();
         QStringList lines;

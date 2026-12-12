@@ -63,7 +63,7 @@ void readKeys(DopeSheetViewPanel::Row& row) {
 using usdcc::core::qs;
 }  // namespace
 
-// ---- DopeSheetView --------------------------------------------------------------------------
+// --- DopeSheetView ---------------------------------------------------------------------------
 
 DopeSheetView::DopeSheetView(DopeSheetViewPanel* panel, QWidget* parent) : QWidget(parent), m_panel(panel) {
     setObjectName(QStringLiteral("dopeSheetView"));
@@ -186,7 +186,7 @@ void DopeSheetView::paintEvent(QPaintEvent*) {
     }
 
     // The keys: diamonds, a prim's grey and an attribute's in the accent; picked ones white.
-    // The theme's colours once, not per key: each look-up reads the settings.
+    // The theme's colors once, not per key: each look-up reads the settings.
     const double radius = pixels(kKeyRadius);
     const QColor accent = style::accent(), inset = style::inset(), muted = style::textMuted();
     for (const int row : visible) {
@@ -425,7 +425,7 @@ void DopeSheetView::keyPressEvent(QKeyEvent* event) {
     event->accept();
 }
 
-// ---- DopeSheetViewPanel ---------------------------------------------------------------------
+// --- DopeSheetViewPanel ----------------------------------------------------------------------
 
 DopeSheetViewPanel::DopeSheetViewPanel(StageManager* stageManager, StageRefPtr stage,
                                        std::shared_ptr<UndoManager> undoManager, const QString& title, QWidget* parent)

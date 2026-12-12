@@ -123,7 +123,7 @@ void RelayBridge::connectToRelay() {
     connect(m_socket, &QWebSocket::connected, this, [this] { m_opened = true; });
     connect(m_socket, &QWebSocket::sslErrors, this, [this](const QList<QSslError>& errors) {
         // Say why, instead of only "lost the relay", so whoever set it up can tell
-        // (PEERS.md §14.6).
+        // (docs/PEERS.md §14.6).
         m_socketError = certificateText(errors, m_relay);
     });
     connect(m_socket, &QWebSocket::errorOccurred, this, [this](QAbstractSocket::SocketError) {
@@ -225,7 +225,7 @@ void RelayBridge::onRelayText(const QString& text) {
     Q_EMIT ready(room);
 }
 
-// [5][u16 name length][name][bytes] for each file (PEERS_PROTOCOL.md §11).
+// [5][u16 name length][name][bytes] for each file (docs/PEERS_PROTOCOL.md §11).
 void RelayBridge::sendPage() {
     if (!m_pageFiles) {
         return;
@@ -285,7 +285,7 @@ void RelayBridge::onRelayData(const QByteArray& data) {
     }
     const quint32 id = qFromBigEndian<quint32>(data.constData() + 1);
     if (kind == kOpened) {
-        // A page's origin follows the member's number (PEERS_PROTOCOL.md §11).
+        // A page's origin follows the member's number (docs/PEERS_PROTOCOL.md §11).
         openMember(id, QString::fromUtf8(data.mid(5)));
     } else if (kind == kData) {
         auto found = m_members.find(id);
@@ -355,7 +355,7 @@ void RelayBridge::endMember(QWebSocket* socket) {
     }
     socket->disconnect(this);
     // As the member's own connection would end: the room keeps a peer that lost it for a
-    // while, waiting for it to come back (PEERS_PROTOCOL.md §6). close(), not abort():
+    // while, waiting for it to come back (docs/PEERS_PROTOCOL.md §6). close(), not abort():
     // what the member sent last (a message, its leave) is still being written, and the
     // close frame goes after it.
     connect(socket, &QWebSocket::disconnected, socket, &QObject::deleteLater);

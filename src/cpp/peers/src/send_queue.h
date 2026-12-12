@@ -10,7 +10,7 @@ class QWebSocket;
 
 namespace usdcc::peers {
 
-// What waits to go out on one WebSocket (PEERS.md §7.4). Frames are handed to the
+// What waits to go out on one WebSocket (docs/PEERS.md §7.4). Frames are handed to the
 // socket only while it has less than a window's worth still unwritten, so the rest
 // wait here, where a latest-only frame can still replace an older one of its kind and
 // the queue's size says how far behind the other side is.

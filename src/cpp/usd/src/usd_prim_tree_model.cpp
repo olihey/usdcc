@@ -32,7 +32,7 @@ std::vector<PXR_NS::SdfPath> draggedPaths(const QMimeData* data) {
 }  // namespace
 
 namespace {
-// Ancestors of the selection: the selection's own colour (app.qss, QTreeView
+// Ancestors of the selection: the selection's own color (app.qss, QTreeView
 // selection-background-color: the accent at 18%) at half the opacity.
 QColor ancestorBackground() {
     QColor color = usdcc::ui::theme::accent();
@@ -40,11 +40,11 @@ QColor ancestorBackground() {
     return color;
 }
 
-// usdview's prim name colours (usdviewq/common.py UIPrimTypeColors). Other
-// prims keep the theme's text colour (app.qss, QTreeView color).
+// usdview's prim name colors (usdviewq/common.py UIPrimTypeColors). Other
+// prims keep the theme's text color (app.qss, QTreeView color).
 // The dark themes' are usdview's own.
 QColor themed(usdcc::ui::theme::Token token, int alpha = 255) { return usdcc::ui::theme::color(token, alpha); }
-// An inactive prim's colour, darker (usdviewq/primViewItem.py HALF_DARKER); on a
+// An inactive prim's color, darker (usdviewq/primViewItem.py HALF_DARKER); on a
 // light background, where that would stand out, fainter.
 constexpr int kInactiveDarker = 150;
 QColor inactive(QColor color) {
@@ -69,7 +69,7 @@ bool hasCompositionArcs(const PXR_NS::UsdPrim& prim) {
 
 bool inPrototype(const PXR_NS::UsdPrim& prim) { return prim.IsInPrototype() || prim.IsInstanceProxy(); }
 
-// usdview's colour for the name, the first that applies; invalid for the
+// usdview's color for the name, the first that applies; invalid for the
 // theme's.
 QColor nameColor(const PXR_NS::UsdPrim& prim) {
     if (prim.IsInstance()) return themed(usdcc::ui::theme::Token::PrimInstance);

@@ -161,8 +161,12 @@ python tools/comments.py --list-rules
 
 `tests/comment_check_test.py` tests it (the `usdcc_comment_check` test).
 
-What `--all` finds today, all of it in comments written before this page (2026-12-12):
-815 findings in 301 of 1,013 files. 193 are `spelling` (173 of them "colour"), 159
-`dash`, 140 `banner`, 139 `width`, 139 `doc-ref` (98 of them `PEERS.md`), 36 `sentence`
-and 9 `trailing`. They go as their lines are touched. The 7 `encoding` ones were real
-damage, in two test files, and were repaired with this page.
+What a script could repair was repaired with this page, in 160 files and only inside
+comments: 195 spellings (most of them "colour"), 143 page names without `docs/`, 146
+banners, and 7 mis-encoded lines in two test files.
+
+What `--all` still finds, all of it in comments written before this page: 357 findings
+in 198 of 1,045 files. 158 are `dash`, 144 `width`, 36 `sentence`, 10 `banner` and 9
+`trailing`. They need a hand, to reword or rewrap, and go as their lines are touched. The
+10 banners are rules with no title under them, in `log_model.cpp`, `presence.cpp`,
+`stage_diff.cpp` and `stage_diff_view_panel.cpp`: each wants a title, or to go.

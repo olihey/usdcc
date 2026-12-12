@@ -163,7 +163,7 @@ std::vector<PluginContribution> describeUsdPlugin(const PXR_NS::PlugPluginPtr& p
     return parts;
 }
 
-// For comparing paths: absolute, normalised, '/' between parts and at the end,
+// For comparing paths: absolute, normalized, '/' between parts and at the end,
 // and in lower case on Windows.
 std::string comparablePath(const std::filesystem::path& path) {
     std::error_code error;

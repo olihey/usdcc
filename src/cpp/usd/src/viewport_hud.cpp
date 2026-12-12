@@ -67,7 +67,7 @@ struct AxisSpec {
     const char* letter{};
 };
 const std::array<AxisSpec, 3>& axisSpecs() {
-    // The gizmo's and the grid's axis colours.
+    // The gizmo's and the grid's axis colors.
     static const std::array<AxisSpec, 3> specs = {{
         {HudItem::AxisPosX, HudItem::AxisNegX, {1, 0, 0}, QColor(230, 77, 77), "X"},
         {HudItem::AxisPosY, HudItem::AxisNegY, {0, 1, 0}, QColor(102, 204, 77), "Y"},

@@ -99,7 +99,7 @@ public:
     RenderViewPanel(StageManager* stageManager, StageRefPtr stage, const QString& title, QWidget* parent = nullptr);
     ~RenderViewPanel() override;
 
-    // --- For the renderer.
+    // --- For the renderer ------------------------------------------------------------
 
     // Shows a rendered image (copied), as it is: already display colors.
     void showImage(const QImage& image);
@@ -170,10 +170,10 @@ public:
     // Whether this renders again after edits (the Update on Edits check box).
     bool updatesOnEdits() const;
 
-    // --- The renderer's settings (docs/RENDER_VIEW_PANEL.md §9): what settingsSchema() lists, in
-    // final renders' shape, each with this panel's own value or else its default. Shown in the
-    // options menu's Render Settings, kept in sessions; Duplicate copies them
-    // (setSettingOverrides()). Keyed by RenderSettingField::rendererKey.
+    // --- The renderer's settings (docs/RENDER_VIEW_PANEL.md §9) ------------------------------
+    // What settingsSchema() lists, in final renders' shape, each with this panel's own value or
+    // else its default. Shown in the options menu's Render Settings, kept in sessions; Duplicate
+    // copies them (setSettingOverrides()). Keyed by RenderSettingField::rendererKey.
     using SettingValues = std::map<PXR_NS::TfToken, PXR_NS::VtValue>;
     const std::vector<usdcc::render::RenderSettingField>& settingFields() const { return m_settingFields; }
     // Every listed field's value, in the field's own type: the panel's, else the default.
@@ -235,7 +235,7 @@ Q_SIGNALS:
     void imageReadersChanged();
 
 protected:
-    // --- Hooks, for the subclass; all do nothing here.
+    // --- Hooks, for the subclass; all do nothing here --------------------------------
 
     // Why it can't render (no SDK, say), or nothing. Asked when the panel is made
     // and when Render is pressed; while there is one, Render does nothing.

@@ -53,7 +53,7 @@ int UiScaleController::pixels(int base) const {
 QString UiScaleController::styleSheet(const QString& original) const {
     if (m_percent == 100) return original;
     // Keep resource names and comments intact. Only CSS pixel dimensions are
-    // scaled; colours, percentages and unitless values are not dimensions.
+    // scaled; colors, percentages and unitless values are not dimensions.
     static const QRegularExpression dimensions(
         QStringLiteral(R"((url\([^)]*\)|/\*[\s\S]*?\*/)|(-?\d+(?:\.\d+)?)px\b)"));
     QString result;

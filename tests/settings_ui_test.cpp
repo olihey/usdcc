@@ -1,5 +1,5 @@
 // The Qt side of the preferences (docs/SETTINGS.md): the usdcc.ini backend,
-// the accent colour reaching the stylesheets and palette, the Settings
+// the accent color reaching the stylesheets and palette, the Settings
 // dialog's pages and editors, and the tool shortcuts — including real key
 // presses through the window system, where a text field must keep its
 // letters. Runs in usdcc_ui_tests (offscreen); settings stay in temporary

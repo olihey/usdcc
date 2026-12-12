@@ -95,8 +95,8 @@ constexpr double kPrimGizmoSymbolSize = 28.0;
 constexpr double kPrimGizmoPickTolerance = 5.0;
 constexpr float kPrimGizmoGhostAlpha = 0.2f;
 
-// The grid's colours: light lines on a dark background, dark ones on a light one, so the
-// grid shows whatever the background color is. The axes take the gizmo's axis colours.
+// The grid's colors: light lines on a dark background, dark ones on a light one, so the
+// grid shows whatever the background color is. The axes take the gizmo's axis colors.
 struct GridColors {
     PXR_NS::GfVec4f minor, major, axisX, axisOther;
 };
@@ -1790,7 +1790,7 @@ void HydraViewportWindow::drawGizmo(const usdcc::tools::GizmoGeometry& geo, cons
     for (const auto& tri : geo.triangles) m_overlayRenderer->triangle(tri.a, tri.b, tri.c, tri.color);
 
     // Over everything, the scene's geometry included: the lines first, then the triangles.
-    // Blended as the grid is, for an overlay's see-through fills; the tools' colours are opaque.
+    // Blended as the grid is, for an overlay's see-through fills; the tools' colors are opaque.
     endOverlayBatch(projMatrix, kGizmoLineWidth, false);
 }
 
@@ -1829,7 +1829,7 @@ void HydraViewportWindow::refreshPrimvarColoring() {
     const PrimvarColoring& coloring = m_colorBy->coloring;
     if (!coloring.active()) return;
     PrimvarColorStats stats = usdcc::usd::primvarColorStats(m_stage, coloring.primvar, m_time, coloring.component);
-    // Unchanged, the colours follow the primvar's own edits through the filter: nothing to redo.
+    // Unchanged, the colors follow the primvar's own edits through the filter: nothing to redo.
     if (stats.type == m_colorBy->stats.type && stats.range == m_colorBy->stats.range &&
         stats.categories == m_colorBy->stats.categories && stats.prims == m_colorBy->stats.prims) {
         m_colorBy->stats.timeVarying = stats.timeVarying;
@@ -2087,7 +2087,7 @@ void HydraViewportWindow::renderNow() {
     PXR_NS::UsdImagingGLRenderParams params = renderParams(shading);
     params.frame = m_time;
     if (m_previewMode) params.enableSceneLights = true;  // a preview's lights are its stage's
-    // Color By's colours as they are, unless asked to be lit.
+    // Color By's colors as they are, unless asked to be lit.
     if (m_colorBy->coloring.active() && !m_colorBy->coloring.lit) params.enableLighting = false;
     // A renderer that hands over display colors already gets no view transform.
     if (m_displayReferredColor) params.colorCorrectionMode = PXR_NS::HdxColorCorrectionTokens->disabled;
@@ -2122,7 +2122,7 @@ void HydraViewportWindow::renderNow() {
     outline.color = opaque(m_display.selectionColor);
     outline.width = usdcc::ui::UiScaleController::instance().pixels(m_display.selectionWidth) * pixelRatio * hw / w;
     // Phase 4: the lead, the last selected, only among two or more (one prim alone keeps the
-    // selection colour); the hover, while asked for, brighter when it is selected.
+    // selection color); the hover, while asked for, brighter when it is selected.
     outline.leadColor = opaque(m_display.leadColor);
     if (m_selectedPaths.size() >= 2) outline.lead = m_selectedPaths.back();
     if (!hoverOutlineActive()) m_hoverPrim = PXR_NS::SdfPath();
@@ -2148,7 +2148,7 @@ void HydraViewportWindow::renderNow() {
                 PXR_NS::GfMatrix4d pushedBack = toolCtx.projMatrix;
                 for (int row = 0; row < 4; ++row) pushedBack[row][2] += kHiddenLineDepthBias * pushedBack[row][3];
                 m_engine->setCameraState(toolCtx.viewMatrix, pushedBack);
-                m_engine->setEffects({});  // their colour is cleared away
+                m_engine->setEffects({});  // their color is cleared away
                 m_engine->setOutline({});
                 m_engine->render(m_stage->GetPseudoRoot(), surfaces);
                 m_engine->setCameraState(toolCtx.viewMatrix, toolCtx.projMatrix);
@@ -2172,7 +2172,7 @@ void HydraViewportWindow::renderNow() {
             return;
         }
     if (hydraTarget != m_framebuffer.get()) {
-        // Up to full size: colour smoothly, depth as it is (GL allows nearest only), so the
+        // Up to full size: color smoothly, depth as it is (GL allows nearest only), so the
         // grid and the gizmos depth-test against the scene where it is.
         const QRect from(0, 0, hw, hh), to(0, 0, w, h);
         QOpenGLFramebufferObject::blitFramebuffer(m_framebuffer.get(), to, hydraTarget, from, GL_COLOR_BUFFER_BIT, GL_LINEAR);

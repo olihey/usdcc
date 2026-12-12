@@ -40,7 +40,7 @@ constexpr int kBar = 2;
 
 // Slightly see-through (88%): what is behind shows faintly.
 
-// The kind's symbol, drawn in white on a disc of its colour.
+// The kind's symbol, drawn in white on a disc of its color.
 void paintIcon(QPainter& painter, const QRectF& rect, core::ToastKind kind, const QColor& color) {
     painter.save();
     painter.setPen(Qt::NoPen);

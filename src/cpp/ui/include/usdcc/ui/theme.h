@@ -17,7 +17,7 @@ namespace ads {
 class CDockManager;
 }
 
-// The application's themes (docs/THEMES.md): named colours ("tokens") that the
+// The application's themes (docs/THEMES.md): named colors ("tokens") that the
 // stylesheets, the QPalette and custom painting all take from here.
 namespace usdcc::ui::theme {
 
@@ -35,14 +35,14 @@ inline constexpr auto lightThemeName = "usdcc Light";
 // Not a theme of its own: usdcc Dark or usdcc Light, as the system is.
 inline constexpr auto systemThemeName = "System";
 
-// The Appearance/accentColor setting (usdcc::core::Settings): the colour of
+// The Appearance/accentColor setting (usdcc::core::Settings): the color of
 // selections, checked buttons, focus borders and links. Its default is the
 // current theme's own accent.
 inline constexpr auto accentColorKey = "Appearance/accentColor";
 inline constexpr auto defaultAccentColor = "#3d8bfd";
 
-// What a colour is for. theme.cpp's table has each one's name (in stylesheets
-// and theme files) and its colour in usdcc Dark and usdcc Light.
+// What a color is for. theme.cpp's table has each one's name (in stylesheets
+// and theme files) and its color in usdcc Dark and usdcc Light.
 enum class Token {
     SurfaceBar,
     SurfaceToolbar,
@@ -94,7 +94,7 @@ enum class Token {
     Count,
 };
 
-// The current theme's colour for `token`, at `alpha` (0-255). Look it up when
+// The current theme's color for `token`, at `alpha` (0-255). Look it up when
 // drawing rather than keeping it; what has to keep one follows onChanged().
 QColor color(Token token, int alpha = 255);
 
@@ -110,7 +110,7 @@ QString currentThemeName();
 bool isDark();
 
 // Reads a theme file. False, with why, if it isn't one: no JSON object, no name, a "base" other
-// than dark or light, an unknown token or a colour that isn't "#rrggbb". What it doesn't name is
+// than dark or light, an unknown token or a color that isn't "#rrggbb". What it doesn't name is
 // its base's.
 bool readThemeFile(const QString& path, QString* name, QString* error);
 
@@ -119,9 +119,9 @@ bool readThemeFile(const QString& path, QString* name, QString* error);
 // connection, a child of `owner`; deleting it disconnects.
 QObject* onChanged(QObject* owner, std::function<void()> changed);
 
-// The icon at `path` (":/usdcc/theme/trash.png") in the theme's colours: the
+// The icon at `path` (":/usdcc/theme/trash.png") in the theme's colors: the
 // grey line icons take Token::Icon, the white ones Token::OnAccent. It draws
-// itself in the colours of the moment, so it follows a theme change.
+// itself in the colors of the moment, so it follows a theme change.
 QIcon icon(const QString& path);
 // With one for State::On, in Token::OnAccent: a button's that is filled with the
 // accent when checked. Not for tabs and tree items: selected and open ones are On too.
@@ -132,15 +132,15 @@ QImage tintedImage(const QString& path);
 // Defines the theme's settings in Settings::instance() (apply() does this).
 void defineSettings();
 
-// The current accent colour (the theme's unless the setting says otherwise).
+// The current accent color (the theme's unless the setting says otherwise).
 QColor accent();
 
-// A toast notification's colour (docs/NOTIFICATIONS.md): Info the accent,
+// A toast notification's color (docs/NOTIFICATIONS.md): Info the accent,
 // Success green, Warning amber, Error red.
 QColor toastColor(core::ToastKind kind);
 
-// `sheet` with the stylesheet tokens replaced by the current theme's colours and
-// `accentColor`: @token by the colour itself, @token-rgb by "r, g, b" (for
+// `sheet` with the stylesheet tokens replaced by the current theme's colors and
+// `accentColor`: @token by the color itself, @token-rgb by "r, g, b" (for
 // rgba(@accent-rgb, 25%)). @accent-hover is the accent, a little lighter.
 QString resolveTokens(const QString& sheet, const QColor& accentColor);
 
@@ -148,7 +148,7 @@ QString resolveTokens(const QString& sheet, const QColor& accentColor);
 // theme's palette, plus the app-wide stylesheet from
 // resources/theme/app.qss. Call once, right after constructing the
 // QApplication and before creating any widgets. Follows UI scale, theme and
-// accent colour changes from then on.
+// accent color changes from then on.
 void apply(QApplication& app);
 
 // ADS gives its dock manager its own widget-level stylesheet, which beats

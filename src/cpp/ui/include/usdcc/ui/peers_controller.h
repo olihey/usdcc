@@ -53,10 +53,10 @@ public:
     static constexpr auto receivedImagesMaxKey = "Peers/receivedImagesMaxGB";
     static constexpr auto keepReceivedImagesKey = "Peers/keepReceivedImagesDays";
     // usdcc:// links, separated by spaces or lines: joined whenever usdcc runs, and again
-    // after a lost connection (PEERS.md §5.3).
+    // after a lost connection (docs/PEERS.md §5.3).
     static constexpr auto startRoomsKey = "Peers/startRooms";
     static constexpr auto notificationToastsKey = "Peers/notificationToasts";
-    // The relays for rooms with people on other networks (PEERS.md §5.4, peer_relays.h):
+    // The relays for rooms with people on other networks (docs/PEERS.md §5.4, peer_relays.h):
     // the first one's URL, the token it asks of a host and its name, and the others as
     // JSON. Hidden settings, which Edit Relays... edits; peerRelays() reads them.
     static constexpr auto relayUrlKey = "Peers/relayUrl";
@@ -85,7 +85,7 @@ public:
     };
     RelayState relayState(const QString& name = {}) const;
     QString relayStatus(const QString& name = {}) const;
-    // The most a room may send this instance in one transfer, in GB (Send to…, PEERS.md §11).
+    // The most a room may send this instance in one transfer, in GB (Send to…, docs/PEERS.md §11).
     static constexpr auto inboxMaxKey = "Peers/inboxMaxGB";
     static void defineSettings();
 
@@ -94,14 +94,14 @@ public:
         std::function<void(const QString& path)> selectPrim;
         // What `presence` says this instance has open.
         std::function<QString()> currentStage;
-        // A notification's actions (PEERS.md §10.2): select prims in the current stage, open a
+        // A notification's actions (docs/PEERS.md §10.2): select prims in the current stage, open a
         // stage by its asset path, and open a URL once the user said yes to it.
         std::function<void(const QStringList& paths)> selectPrims;
         std::function<void(const QString& assetPath)> openStage;
         std::function<bool(const QUrl& url)> confirmOpen;
     };
 
-    // A notification on a room's `notify` channel (PEERS.md §10.2): from a service through
+    // A notification on a room's `notify` channel (docs/PEERS.md §10.2): from a service through
     // the hub, a script, or a colleague's usdcc. It shows as a toast naming the room and the
     // sender, which the host sets and a sender can't fake, and stays in the room's chat.
     struct NotificationAction {
@@ -133,7 +133,7 @@ public:
     // Runs an action, asking before a URL opens.
     void runAction(const NotificationAction& action);
 
-    // Send to… (PEERS.md §10.3): something usdcc can write out, sent to everyone in a room or
+    // Send to… (docs/PEERS.md §10.3): something usdcc can write out, sent to everyone in a room or
     // to one person. The receiver gets a toast saying what it is and from whom, and decides:
     // nothing comes before its yes, and nothing received is run.
     struct SendItem {
@@ -174,7 +174,7 @@ public:
     // A folder for what is about to be sent, deleted once it was (or after a day).
     static QString newOutboxFolder();
 
-    // An image shared in the chat (PEERS.md §10.1): a preview, and the original file when the
+    // An image shared in the chat (docs/PEERS.md §10.1): a preview, and the original file when the
     // sender offers it. Each is a bundle of one file, fetched from the sender.
     struct ChatImage {
         QString preview;         // the preview's bundle hash
@@ -224,7 +224,7 @@ public:
         QString error;
     };
 
-    // What Share sends (the Render Queue's Share, PEERS.md §10.1).
+    // What Share sends (the Render Queue's Share, docs/PEERS.md §10.1).
     struct ShareRequest {
         usdcc::peers::Room* room = nullptr;
         usdcc::peers::PeerId to;  // empty: everyone in the room
@@ -235,7 +235,7 @@ public:
         QString sharedPath;       // shown as where the original is, for a file on a shared drive
     };
 
-    // Whether someone is around (PEERS.md §10.1): from `presence`.
+    // Whether someone is around (docs/PEERS.md §10.1): from `presence`.
     enum class Status {
         Active,
         Away,
@@ -274,7 +274,7 @@ public:
     // The chat rooms: what the Peers panel shows.
     QList<usdcc::peers::Room*> chatRooms() const;
 
-    // Rooms joined at start (Settings > Peers, PEERS.md §5.3): joined now, and joined again
+    // Rooms joined at start (Settings > Peers, docs/PEERS.md §5.3): joined now, and joined again
     // after a lost connection, until the user leaves one. A room joined by a link can be
     // added or taken off from the Peers panel.
     QStringList startLinks() const;
@@ -294,7 +294,7 @@ public:
     bool shareImage(const ShareRequest& request, QString* error = nullptr);
     ImageFile imageFile(const QString& hash) const;
     // Asks the sender for a shared image's file. Only on the receiver's word: nothing is
-    // fetched by itself (PEERS.md §10.1).
+    // fetched by itself (docs/PEERS.md §10.1).
     void fetchImage(usdcc::peers::Room* room, const QString& hash);
     // The receiver's answer to a shared image, by its preview's hash: the preview, and the
     // original too with `original`; or no.
@@ -346,7 +346,7 @@ public:
     // Who is writing in a conversation now, besides this instance.
     QList<usdcc::peers::Peer> typingIn(usdcc::peers::Room* room, const usdcc::peers::PeerId& with) const;
 
-    // Muted rooms and people get no toasts (PEERS.md §10.2).
+    // Muted rooms and people get no toasts (docs/PEERS.md §10.2).
     bool isMuted(usdcc::peers::Room* room) const;
     void setMuted(usdcc::peers::Room* room, bool muted);
     bool isMuted(const usdcc::peers::Peer& peer) const;
@@ -515,7 +515,7 @@ USDCC_UI_API usdcc::peers::Profile peersProfile();
 // This profile's key, from the credential store, made on first use; one for this run
 // only if it can't be stored.
 USDCC_UI_API usdcc::peers::Identity peersIdentity();
-// <AppLocalData>/peers/rooms: this machine's rooms (PEERS.md §5.1).
+// <AppLocalData>/peers/rooms: this machine's rooms (docs/PEERS.md §5.1).
 USDCC_UI_API QString peersRoomsFolder();
 
 }  // namespace usdcc::ui

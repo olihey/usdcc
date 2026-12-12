@@ -49,8 +49,7 @@ using namespace PXR_NS;
 
 namespace {
 
-// ---------------------------------------------------------------------------
-// The ops: one per call the layer makes to its state delegate.
+// --- The ops: one per call the layer makes to its state delegate -----------
 
 enum class OpKind {
     SetField,
@@ -237,8 +236,7 @@ private:
     bool m_dirty = false;
 };
 
-// ---------------------------------------------------------------------------
-// Comparing two layers: every spec, its type, its fields and their values.
+// --- Comparing two layers: every spec, its type, its fields and their values ---
 
 std::string firstDifference(const SdfLayerHandle& a, const SdfLayerHandle& b) {
     std::string diff;
@@ -284,8 +282,8 @@ std::string firstDifference(const SdfLayerHandle& a, const SdfLayerHandle& b) {
     return diff;
 }
 
-// ---------------------------------------------------------------------------
-// Serializing a batch: a text header of one line per op, and the values in
+// --- Serializing a batch ---------------------------------------------------
+// A text header of one line per op, and the values in
 // scratch layers that mirror the specs they belong to. A (spec, field) set twice
 // in one batch goes into a second scratch layer, so a batch is usually one.
 // Tokens, token lists and path lists (typeName, the children fields) go in the
@@ -504,8 +502,8 @@ std::vector<Op> decode(const EncodedBatch& batch, Format format) {
     return ops;
 }
 
-// ---------------------------------------------------------------------------
-// The edits: through UsdStage, as the app makes them, plus Sdf's own namespace
+// --- The edits -------------------------------------------------------------
+// Through UsdStage, as the app makes them, plus Sdf's own namespace
 // edits for rename and reparent.
 
 void editNewScene(const UsdStageRefPtr& stage) {

@@ -18,7 +18,7 @@ struct Arc {
     float headY = 0.0f;  // where it reaches head
 };
 
-// ---- 1. Loops
+// --- 1. Loops ------------------------------------------------------------------------
 
 // Which arcs to turn round so there's no loop: those a depth-first search finds going back up
 // its own path. Starting from `first`, then what nothing feeds, keeps the authored direction
@@ -59,7 +59,7 @@ std::vector<bool> loopBreakers(int count, const std::vector<Arc>& arcs, const st
     return turn;
 }
 
-// ---- 2. Columns
+// --- 2. Columns ----------------------------------------------------------------------
 
 // Network simplex: each arc at least one column long, the weighted length of all of them as
 // short as can be. `arcs` mustn't loop and must connect all `count` nodes.
@@ -250,7 +250,7 @@ std::vector<int> networkSimplexRanks(int count, const std::vector<Arc>& arcs, co
     return rank;
 }
 
-// ---- 3. to 6. One connected part
+// --- 3. to 6. One connected part -----------------------------------------------------
 
 // A node, or a point of a line passing through a column.
 struct Item {
@@ -374,7 +374,7 @@ private:
 
     void addSegment(int left, float leftY, int right, float rightY) { m_segments.push_back(Segment{left, right, leftY, rightY}); }
 
-    // ---- 4. Order
+    // --- 4. Order --------------------------------------------------------------------
 
     void order() {
         // To start: back from the last column, in the order things reach it, port by port.
@@ -537,7 +537,7 @@ private:
         return count;
     }
 
-    // ---- 5. Heights
+    // --- 5. Heights ------------------------------------------------------------------
 
     void placeHeights() {
         m_y.assign(m_items.size(), 0.0f);
@@ -641,7 +641,7 @@ private:
         return moved;
     }
 
-    // ---- 6. Columns' x, and the result
+    // --- 6. Columns' x, and the result -----------------------------------------------
 
     PartLayout place() const {
         const int columns = static_cast<int>(m_layers.size());

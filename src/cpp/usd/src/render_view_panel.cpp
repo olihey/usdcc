@@ -112,7 +112,7 @@ PXR_NS::VtValue settingValue(const QJsonValue& json) {
 }
 }  // namespace
 
-// --- Cameras.
+// --- Cameras -------------------------------------------------------------------------
 
 RenderCamera viewportRenderCamera(const ViewportViewPanel& viewport) {
     const PXR_NS::GfFrustum frustum = viewport.hydraWindow()->frustum();
@@ -145,7 +145,7 @@ std::vector<PXR_NS::SdfPath> cameraPrims(const StageRefPtr& stage) {
     return paths;
 }
 
-// --- The image.
+// --- The image -----------------------------------------------------------------------
 
 RenderImageView::RenderImageView(QWidget* parent) : QWidget(parent) {
     setMinimumSize(64, 64);
@@ -197,7 +197,7 @@ void RenderImageView::resizeEvent(QResizeEvent* event) {
     Q_EMIT resized();
 }
 
-// --- The panel.
+// --- The panel -----------------------------------------------------------------------
 
 RenderViewPanel::RenderViewPanel(StageManager* stageManager, StageRefPtr stage, const QString& title, QWidget* parent)
     : usdcc::ui::ViewPanel(stageManager, std::move(stage), title, parent) {
@@ -351,7 +351,7 @@ void RenderViewPanel::closePanel() {
     closing();
 }
 
-// --- For the renderer.
+// --- For the renderer ----------------------------------------------------------------
 
 void RenderViewPanel::showImage(const QImage& image) {
     m_linearImage = QImage();  // display colors: nothing to transform again
@@ -544,7 +544,7 @@ void RenderViewPanel::setSettingsCategory(const QString& category) {
 
 void RenderViewPanel::stageEdited(const StageChanges&) { reload(); }
 
-// --- The renderer's settings (§9).
+// --- The renderer's settings (§9) ----------------------------------------------------
 
 void RenderViewPanel::settingsChanged(const SettingValues&, const std::vector<PXR_NS::TfToken>&) {
     if (currentStage()) reload();
@@ -720,7 +720,8 @@ bool RenderViewPanel::saveSettingsToStage() {
         if (!prim) return false;
         for (const auto& [field, value] : values) {
             if (!usdcc::render::setFieldValue(prim, *field, value)) return false;
-            // A setting other renderers have too: for them, as its role (FINAL_RENDER.md §2.2).
+            // A setting other renderers have too: for them, as its role
+            // (docs/FINAL_RENDER.md §2.2).
             if (!usdcc::render::setRoleValue(prim, *field, value)) return false;
         }
         return true;
@@ -774,7 +775,7 @@ bool RenderViewPanel::loadSettingsFromStage(std::vector<std::string>* skipped) {
     return true;
 }
 
-// --- The view panel's own calls.
+// --- The view panel's own calls ------------------------------------------------------
 
 void RenderViewPanel::populateOptionsMenu(QMenu* menu) {
     // A combo box's items as a submenu of choices, the current one checked.
@@ -870,7 +871,7 @@ void RenderViewPanel::onStageChanged(const StageRefPtr& stage) {
     onRefresh();
 }
 
-// --- What happens.
+// --- What happens --------------------------------------------------------------------
 
 void RenderViewPanel::onRenderToggled(bool on) {
     showRenderButton(on);

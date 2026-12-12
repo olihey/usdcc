@@ -842,7 +842,7 @@ bool ShadingPreviewStage::setPreviewedOutput(const SdfPath& output, std::string*
             surface.CreateInput(TfToken(sdrType == "BSDF" ? "bsdf" : "edf"), SdfValueTypeNames->Token).ConnectToSource(source);
             source = surface.CreateOutput(TfToken("out"), SdfValueTypeNames->Token);
         } else {
-            // To a colour, then onto an unlit surface.
+            // To a color, then onto an unlit surface.
             std::vector<std::pair<const char*, SdfValueTypeName>> steps;  // conversions, and what each gives
             if (scalar == SdfValueTypeNames->Color3f) {
             } else if (scalar == SdfValueTypeNames->Float) {
@@ -879,7 +879,7 @@ bool ShadingPreviewStage::setPreviewedOutput(const SdfPath& output, std::string*
         }
     } else if (system == "cycles") {
         // Cycles' own nodes (docs/CYCLES_NODES.md §4.4): a closure straight to the terminal;
-        // anything else as the colour of an emission, which Cycles converts a float or a
+        // anything else as the color of an emission, which Cycles converts a float or a
         // vector to by itself.
         terminalContext = TfToken("cycles");
         if (scalar == SdfValueTypeNames->Token) {
@@ -895,7 +895,7 @@ bool ShadingPreviewStage::setPreviewedOutput(const SdfPath& output, std::string*
             return fail("A " + type.GetAsToken().GetString() + " output of a Cycles node can't be shown as a colour.");
         }
     } else {
-        // Storm's preview shaders: no conversions to reach for, so a colour or a vector only.
+        // Storm's preview shaders: no conversions to reach for, so a color or a vector only.
         terminalContext = TfToken();
         if (scalar == SdfValueTypeNames->Token) {
             // UsdPreviewSurface's own surface.

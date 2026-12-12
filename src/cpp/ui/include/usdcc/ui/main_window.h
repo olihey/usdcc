@@ -135,7 +135,7 @@ public:
     QJsonObject layoutState() const;
     // Restores one from layoutState(), the panels having been made first (as for
     // restoreLayout()). `withGeometry`: the window's size and position too (at start);
-    // otherwise only whether it's maximised. Then floating panels are put back on a
+    // otherwise only whether it's maximized. Then floating panels are put back on a
     // screen (§5.2).
     void restoreLayoutState(const QJsonObject& state, bool withGeometry);
 

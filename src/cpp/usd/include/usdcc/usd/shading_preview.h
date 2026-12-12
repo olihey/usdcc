@@ -203,7 +203,7 @@ bool rendererSuppliesPrimvar(const std::string& name);
 PXR_NS::UsdPrim previewablePrim(const PXR_NS::UsdPrim& prim, std::string* why = nullptr);
 
 // The output of a shader to preview when it's selected: "rgb" if it has one, else its first
-// colour, then vector, then surface, then any output; its definition's or authored. Empty if
+// color, then vector, then surface, then any output; its definition's or authored. Empty if
 // it has none, or isn't a Shader.
 PXR_NS::SdfPath defaultPreviewOutput(const PXR_NS::UsdPrim& shader);
 

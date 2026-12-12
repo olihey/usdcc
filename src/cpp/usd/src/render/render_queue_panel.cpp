@@ -150,7 +150,7 @@ void copyText(const QString& text) {
 
 }  // namespace
 
-// --- Frames from their files
+// --- Frames from their files ---------------------------------------------------------
 
 LoadedFrame loadFrameFile(const QString& path, int maxSide, const QString& layer) {
     LoadedFrame result;
@@ -282,7 +282,7 @@ QStringList viewerCommand(const QString& setting, const QString& file, const QSt
     return parts;
 }
 
-// --- The panel
+// --- The panel -----------------------------------------------------------------------
 
 RenderQueueSidePanel::RenderQueueSidePanel(RenderScheduler* scheduler, QWidget* parent, RenderQueueClient* queues)
     : usdcc::ui::SidePanel(tr("Render Queue"), parent), m_scheduler(scheduler), m_queues(queues ? queues : RenderQueueClient::instance()) {
@@ -695,7 +695,7 @@ void RenderQueueSidePanel::loadPreview(const QString& jobId, int frameIndex) {
         });
 }
 
-// --- Context menus
+// --- Context menus -------------------------------------------------------------------
 
 void RenderQueueSidePanel::fillMenu(QMenu* menu, QTreeWidgetItem* item) {
     if (!item) return;

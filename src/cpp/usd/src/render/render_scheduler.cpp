@@ -98,7 +98,7 @@ std::vector<std::string> writeFrameFiles(const RenderJob& job, int frameIndex, c
     return files;
 }
 
-// --- LocalWorker
+// --- LocalWorker ---------------------------------------------------------------------
 
 std::string LocalWorker::name() const { return "This instance"; }
 
@@ -118,7 +118,7 @@ std::unique_ptr<RenderTaskHandle> LocalWorker::start(const RenderJob& job, const
     return renderer->start(task.task, std::move(callbacks));
 }
 
-// --- RenderScheduler
+// --- RenderScheduler -----------------------------------------------------------------
 
 RenderScheduler::RenderScheduler(QObject* parent) : QObject(parent) {}
 

@@ -45,7 +45,7 @@ namespace usdcc::usd {
 // of its layer stack, the flattened layer stack or the flattened stage. A saved
 // text layer is read from its file as it is; anything else is what
 // SdfLayer::ExportToString() writes (so usdc layers show too). Read-only, in a
-// usdcc::ui::LineView, which lays out and colours only the lines on screen
+// usdcc::ui::LineView, which lays out and colors only the lines on screen
 // (usda::tokenize(), from the state usda::lineStates() found for each line),
 // with line numbers, Find (Ctrl+F) and Go to Line (Ctrl+G).
 //
@@ -198,7 +198,7 @@ public:
     // Scrolls to `line` once the text is there: now, or after a pending refresh.
     void scrollToLine(int line);
 
-    // ---- Editing (§7, phase 3) ------------------------------------------------------------
+    // --- Editing (§7, phase 3) -------------------------------------------------------------
     // Layers up to this size can be edited: the editor holds the whole text as a document.
     static constexpr std::size_t kEditLimitBytes = std::size_t(32) << 20;  // 32 MB
     // The layer shown: a layer of the stack or a linked file's; null for a flattened view.

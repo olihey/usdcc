@@ -17,7 +17,7 @@
 // mesh_import_actions.h makes it one undo step, and the dialog asks for it.
 namespace usdcc::usd::mesh_import {
 
-// ---- File formats (§1): what the registry reads ---------------------------------------------
+// --- File formats (§1): what the registry reads ----------------------------------------------
 
 // Every extension an SdfFileFormat is registered for, lower case and sorted
 // ("abc", "glb", "gltf", "obj", ..., "usd", "usda", "usdc", "usdz").
@@ -33,7 +33,7 @@ bool canImport(const std::string& path);
 // USD filter, for places that need a USD layer (a sublayer).
 QStringList fileFilters(bool usdOnly = false);
 
-// ---- Options (§9) ---------------------------------------------------------------------------
+// --- Options (§9) ----------------------------------------------------------------------------
 
 enum class Mode {
     Convert,    // write .usdc and textures into the project, reference that (the default)
@@ -89,7 +89,7 @@ bool hasAdobeEmission(const std::string& path);
 // leaving any other value as it is. Returns how many it changed.
 int scaleAdobeEmission(const PXR_NS::SdfLayerHandle& layer);
 
-// ---- Converting (§4) ------------------------------------------------------------------------
+// --- Converting (§4) -------------------------------------------------------------------------
 
 // The folder a conversion of `source` writes into by default: <folder of `layer`>/<folderName>/<stem>,
 // with folderName from the Import/folderName setting ("imported"). Empty when `layer` is
@@ -117,7 +117,7 @@ struct Conversion {
 // nothing behind. Safe to call off the UI thread: it touches no open stage.
 Conversion convert(const std::string& source, const std::string& folder, const Options& options);
 
-// ---- Re-import (§7) -------------------------------------------------------------------------
+// --- Re-import (§7) --------------------------------------------------------------------------
 
 // Where a converted layer came from: its customLayerData["usdcc:import"].
 struct Provenance {
@@ -149,7 +149,7 @@ Conversion reimport(const std::string& layerPath);
 // re-import wrote. On the UI thread.
 void reloadConverted(const std::string& layerPath);
 
-// ---- Placing it on a stage (§5) -------------------------------------------------------------
+// --- Placing it on a stage (§5) --------------------------------------------------------------
 
 // The file's up axis and units, as convert() decides them, without converting: from the
 // layer's metadata, else the format's convention.

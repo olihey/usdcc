@@ -234,7 +234,7 @@ QString defaultFavoriteLabel(const QString& path, const std::vector<AssetFavorit
     return name;
 }
 
-// The ".." row's icon: an arrow up, in the theme's strong text colour (white on a dark theme),
+// The ".." row's icon: an arrow up, in the theme's strong text color (white on a dark theme),
 // drawn as the row is made so it follows the theme.
 QIcon parentIcon() {
     QIcon icon;
@@ -304,7 +304,7 @@ QString unreachableBecause(const QString& path, const PXR_NS::ArResolverContext&
 
 }  // namespace
 
-// ---- Favourites and recent folders -----------------------------------------------------------
+// --- Favourites and recent folders ------------------------------------------------------------
 
 QString normalizedAssetFolder(const QString& folder) {
     QString path = withoutFileScheme(folder.trimmed());
@@ -477,7 +477,7 @@ QString pickSaveAsset(QWidget* parent, AssetPickerOptions options) {
     return dialog.chosenFile();
 }
 
-// ---- The dialog -------------------------------------------------------------------------------
+// --- The dialog --------------------------------------------------------------------------------
 
 struct AssetPickerDialog::Listed {
     QString name;

@@ -241,8 +241,7 @@ int subLayerIndex(const SdfLayerHandle& parent, const SdfLayerHandle& layer) {
 
 }  // namespace
 
-// ---------------------------------------------------------------------------------
-// SharedStageInfo
+// --- SharedStageInfo -------------------------------------------------------------
 
 QJsonObject SharedStageInfo::toJson() const {
     QJsonObject json{{QStringLiteral("name"), name},
@@ -272,8 +271,7 @@ SharedStageInfo SharedStageInfo::fromJson(const QString& id, const QJsonObject& 
     return info;
 }
 
-// ---------------------------------------------------------------------------------
-// Sessions and rooms
+// --- Sessions and rooms ----------------------------------------------------------
 
 struct SharedStages::Session {
     QPointer<Room> room;
@@ -610,8 +608,7 @@ QString SharedStages::idOf(const StageRefPtr& stage) const {
     return s ? s->info.id : QString();
 }
 
-// ---------------------------------------------------------------------------------
-// Sharing and opening
+// --- Sharing and opening ---------------------------------------------------------
 
 bool SharedStages::saveFirst(const StageRefPtr& stage) {
     std::vector<SdfLayerHandle> dirty;
@@ -1425,8 +1422,7 @@ void SharedStages::onStagesChanged(Room* room, const QString& id, const QJsonVal
     Q_EMIT changed(room);
 }
 
-// ---------------------------------------------------------------------------------
-// Ending
+// --- Ending ----------------------------------------------------------------------
 
 bool SharedStages::merge(Session* s, const SdfLayerHandle& into, QString* error) {
     if (!into) {
@@ -1567,8 +1563,7 @@ void SharedStages::updatePresence(Session* s) {
     if (s->room) Q_EMIT presenceChanged(s->room);
 }
 
-// ---------------------------------------------------------------------------------
-// The stage's files: the host's side (§13.3, §13.5, §13.6, §13.8)
+// --- The stage's files: the host's side (§13.3, §13.5, §13.6, §13.8) -------------
 
 void SharedStages::hashFiles(Session* s) {
     const QPointer<Room> room = s->room;
@@ -1787,8 +1782,7 @@ void SharedStages::sendPack(Session* s, const PeerId& to) {
         });
 }
 
-// ---------------------------------------------------------------------------------
-// Files referenced while sharing (§13.7)
+// --- Files referenced while sharing (§13.7) --------------------------------------
 
 QString SharedStages::pathOf(const Session* s, const QString& rel) const {
     if (rel.isEmpty() || s->files.root.isEmpty()) return {};

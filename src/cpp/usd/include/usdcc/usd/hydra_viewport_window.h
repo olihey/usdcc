@@ -280,7 +280,7 @@ public:
         double gridSize = 20.0;  // the grid's width, in scene units, centred on the origin
         double gridStep = 1.0;   // between neighbouring lines
         // The dark theme's panel surface, #1c1c1e (see ui/resources/theme/app.qss): the
-        // design's viewports sit on the same colour as the panels around them.
+        // design's viewports sit on the same color as the panels around them.
         QColor background = QColor(0x1c, 0x1c, 0x1e);
         // How the selection is drawn (docs/VIEWPORT_SELECTION.md): the style, its color
         // (opaque), and the width of the line styles' lines, in UI pixels (1-8).
@@ -291,7 +291,7 @@ public:
         // (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 3): Storm only, the Outline style only.
         bool hvtOutline = false;
         // With HVT's outline only (phase 4): the lead, the last of two or more selected prims,
-        // in a colour of its own (opaque; by default the selection colour halfway to white),
+        // in a color of its own (opaque; by default the selection color halfway to white),
         // and the prim under the resting cursor outlined (hover, off by default).
         QColor leadColor = QColor(0xff, 0xd3, 0x80);
         bool hoverHighlight = false;
@@ -391,7 +391,7 @@ public:
     // Whether a dome light's map is drawn behind the scene, for renderers that can: the
     // display options' domeLightTextures.
     void setDomeLightVisible(bool visible);
-    // Color By (docs/PRIMVAR_VIEWER.md §17): the geometry coloured by a primvar, through a scene
+    // Color By (docs/PRIMVAR_VIEWER.md §17): the geometry colored by a primvar, through a scene
     // index filter in this viewport's scene (one of its own then, not shared), every renderer that draws displayColor alike. Its
     // range and categories are the stage's (primvarColorStats()), worked out again by
     // refreshPrimvarColoring(), which the panel calls after edits; the time changes them only
@@ -400,7 +400,7 @@ public:
     const PrimvarColoring& primvarColoring() const;
     const PrimvarColorStats& primvarColorStats() const;
     void refreshPrimvarColoring();
-    // The engine has the colouring: for tests.
+    // The engine has the coloring: for tests.
     bool isColoringGeometry() const;
     // The overlays of ViewportOverlays it draws (docs/PRIMVAR_VIEWER.md §9.2): all but those
     // hidden, given `stage` for its per-stage state (the primvar elements). Redraws on a change.

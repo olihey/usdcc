@@ -94,7 +94,7 @@ QJsonObject peerToJson(const Peer& peer) {
 
 }  // namespace
 
-// --- Wire formats
+// --- Wire formats --------------------------------------------------------------------
 
 const char* jobStatusName(RenderJob::Status status) {
     switch (status) {
@@ -346,7 +346,7 @@ QueuedJobInfo QueuedJobInfo::fromJson(const QString& key, const QJsonObject& jso
     return info;
 }
 
-// --- The server
+// --- The server ----------------------------------------------------------------------
 
 struct RenderQueueServer::RoomLink {
     QPointer<Room> room;
@@ -922,7 +922,7 @@ int RenderQueueServer::restore() {
     return count;
 }
 
-// --- The artist's side
+// --- The artist's side ---------------------------------------------------------------
 
 struct RenderQueueClient::RoomLink {
     QPointer<Room> room;
@@ -1182,7 +1182,7 @@ void RenderQueueClient::onMessage(RoomLink& link, const Message& message) {
                            s(body["id"].toString()), s(queueName), s(body["reason"].toString()));
         Q_EMIT denied(body["id"].toString(), body["reason"].toString());
     } else if (message.type == u"ended") {
-        // The notification, in whichever instance the artist has open (PEERS.md §10.2).
+        // The notification, in whichever instance the artist has open (docs/PEERS.md §10.2).
         using usdcc::core::LogLevel;
         using usdcc::core::ToastKind;
         using usdcc::core::ToastRequest;

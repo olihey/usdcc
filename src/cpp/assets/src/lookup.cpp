@@ -345,7 +345,8 @@ Result<std::vector<ListedEntry>> allPages(const Stack& stack, const std::string&
         if (!listed.ok()) return Listed::failure(listed.status, listed.message);
         const size_t before = merged.size();
         for (ListedEntry& entry : listed.value.entries) merged.emplace(entry.entry.name, std::move(entry));
-        // A page with nothing new ends it: a server that doesn't move on (rclone, S3_RESOLVER.md §8.1).
+        // A page with nothing new ends it: a server that doesn't move on (rclone,
+        // docs/S3_RESOLVER.md §8.1).
         if (page > 0 && merged.size() == before) break;
         from = listed.value.next;
         if (from.empty()) break;

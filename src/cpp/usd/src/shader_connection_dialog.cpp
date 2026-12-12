@@ -154,7 +154,7 @@ void ShaderConnectionDialog::showAttributes() {
             item->setData(0, kPathRole, qs(candidate.GetPath().GetString()));
             if (!why.empty()) {
                 item->setFlags(item->flags() & ~Qt::ItemIsEnabled);
-                // Greyed explicitly: the theme's item colour applies to disabled items too.
+                // Greyed explicitly: the theme's item color applies to disabled items too.
                 const QBrush grey = palette().brush(QPalette::Disabled, QPalette::Text);
                 for (int column = 0; column < 2; ++column) {
                     item->setForeground(column, grey);

@@ -16,14 +16,14 @@ class QWebSocketServer;
 
 namespace usdcc::peers {
 
-// The room's HTTP side (PEERS.md §6.1): the guests' page on `/`, and the WebSocket
+// The room's HTTP side (docs/PEERS.md §6.1): the guests' page on `/`, and the WebSocket
 // upgrade on `/ws`, both on the room's one port. An upgrade from a page (it has an
 // `Origin`) is accepted only from the room's own page or an origin the host allowed,
 // so another site open in a guest's browser can't connect; the secret in the first
 // message is checked after.
 //
 // On Qt Network and Qt WebSockets only (both LGPL-3.0), not Qt HTTP Server, which is
-// GPL-3.0 only (RELEASE.md §6): each connection's request head is read here; a GET is
+// GPL-3.0 only (docs/RELEASE.md §6): each connection's request head is read here; a GET is
 // answered and the connection closed, and an allowed upgrade is handed, unread, to a
 // QWebSocketServer.
 class PageServer : public QObject {

@@ -245,7 +245,7 @@ QString summary(const std::string& source, const Imported& imported) {
     return text;
 }
 
-// ---- File > Import... -------------------------------------------------------------------------
+// --- File > Import... --------------------------------------------------------------------------
 
 namespace {
 

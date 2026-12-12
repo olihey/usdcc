@@ -165,7 +165,7 @@ private:
     bool m_hasStats = false;
 };
 
-// A small dot in a problem's colour, for rows and notes.
+// A small dot in a problem's color, for rows and notes.
 USDCC_USD_UI_API QIcon primvarSeverityIcon(PrimvarProblem::Severity severity);
 // The worst of `problems`, if any.
 USDCC_USD_UI_API std::optional<PrimvarProblem::Severity> worstSeverity(const std::vector<PrimvarProblem>& problems);

@@ -228,7 +228,7 @@ struct Host {
         noted("Asset path action", label);
     }
 
-    // A way of showing a primvar's values as colours in Color By (docs/PRIMVAR_VIEWER.md §17): its
+    // A way of showing a primvar's values as colors in Color By (docs/PRIMVAR_VIEWER.md §17): its
     // `colors` is called on Hydra's threads while it syncs, so it must only read. One with the id
     // of another replaces it. Remove it in usdcc_plugin_deactivate() with
     // usdcc::usd::PrimvarColorizers::instance().remove(id).

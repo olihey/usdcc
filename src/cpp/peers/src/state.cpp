@@ -8,8 +8,7 @@
 
 namespace usdcc::peers {
 
-// ---------------------------------------------------------------------------------
-// StateMap
+// --- StateMap --------------------------------------------------------------------
 
 StateMap::StateMap(Room* room, const QString& name) : QObject(room), m_room(room), m_name(name) {}
 
@@ -152,8 +151,7 @@ void StateMap::refuse(const QString& key, const QString& reason) {
     Q_EMIT refused(key, reason);
 }
 
-// ---------------------------------------------------------------------------------
-// PeerState
+// --- PeerState -------------------------------------------------------------------
 
 PeerState::PeerState(Room* room, const QString& name) : QObject(room), m_room(room), m_name(name) {}
 

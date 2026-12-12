@@ -46,7 +46,7 @@ public:
     // there). A fixed width keeps the editors of neighbouring rows aligned.
     // The tooltip defaults to the note itself.
     void setNote(const QString& note, int fixedWidth = 0, const QString& toolTip = QString());
-    // The note's colour (theme/app.qss): "error", "warning", "info", or empty for the usual one.
+    // The note's color (theme/app.qss): "error", "warning", "info", or empty for the usual one.
     void setNoteSeverity(const QString& severity);
     QString note() const;
     // Full property path, for the context menu's "Copy Property Path".
@@ -78,7 +78,7 @@ public:
     void setConnectedSource(const QString& text, const QString& fullPath = QString());
     QToolButton* connectedSourceLink() const { return m_sourceLink; }
     // A second line under the row (e.g. a read-only arc's resolved path),
-    // in the accent colour, red for an Error (an unresolved path), amber for a
+    // in the accent color, red for an Error (an unresolved path), amber for a
     // Caution (something to look at, not broken); empty hides it.
     enum class SubLineTone {
         Normal,

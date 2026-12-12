@@ -50,7 +50,7 @@ inline constexpr const char* kQueueFilesChannel = "org.usdcc.render/queue-files"
 inline constexpr const char* kQueueState = "org.usdcc.render/queuer";
 inline constexpr const char* kQueueMap = "org.usdcc.render/queue";
 
-// --- A job as it travels, and as a queue keeps it.
+// --- A job as it travels, and as a queue keeps it ------------------------------------
 
 USDCC_RENDER_API QJsonObject specToJson(const ResolvedSpec& spec);
 USDCC_RENDER_API ResolvedSpec specFromJson(const QJsonObject& json);
@@ -70,7 +70,7 @@ USDCC_RENDER_API JobTask::Status taskStatusFromName(const QString& name);
 USDCC_RENDER_API std::optional<std::string> queueOutputPattern(const RenderJob& job, const QString& root, const QString& keep,
                                                                std::string* error);
 
-// --- The server.
+// --- The server ----------------------------------------------------------------------
 
 struct USDCC_RENDER_API RenderQueueOptions {
     QString name = QStringLiteral("Render queue");
@@ -186,7 +186,7 @@ private:
     QString m_temporaryState;
 };
 
-// --- The artist's side.
+// --- The artist's side ---------------------------------------------------------------
 
 // A queue in a room this instance is in.
 struct USDCC_RENDER_API RenderQueueInfo {

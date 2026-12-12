@@ -65,7 +65,7 @@ private:
     QPushButton* m_select = nullptr;
 };
 
-// Asks, and selects the matches in the current stage. False if canceled or no stage is open.
+// Asks, and selects the matches in the current stage. False if cancelled or no stage is open.
 USDCC_USD_UI_API bool selectByNameInteractively(StageManager* stageManager, QWidget* parent);
 
 }  // namespace usdcc::usd

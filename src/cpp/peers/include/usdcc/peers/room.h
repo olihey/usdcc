@@ -42,7 +42,7 @@ class PeerState;
 class Room;
 class StateMap;
 
-// Who this member is: the profile's key and how it shows (PEERS.md §4). Without a
+// Who this member is: the profile's key and how it shows (docs/PEERS.md §4). Without a
 // valid identity a room makes one that lasts as long as it does.
 struct USDCC_PEERS_API Profile {
     Identity identity;
@@ -52,7 +52,7 @@ struct USDCC_PEERS_API Profile {
     QString app;       // "usdcc 0.3.0"
 };
 
-// What a host lets each member do (PEERS.md §7.4, §7.5).
+// What a host lets each member do (docs/PEERS.md §7.4, §7.5).
 struct USDCC_PEERS_API Limits {
     int maxMembers = 50;                      // Besides the host, guests included
     int maxGuests = 8;
@@ -68,12 +68,12 @@ struct USDCC_PEERS_API Limits {
     qint64 historyBytes = 8 * 1024 * 1024;
     int maxPeerStateMembers = 50;             // Above this, per-peer state isn't passed on
     int joinRequestTimeoutMs = 120000;        // A question to the host nobody answers is a no
-    // What connections not yet in the room may hold (PEERS.md §7.4). Until it is welcomed,
+    // What connections not yet in the room may hold (docs/PEERS.md §7.4). Until it is welcomed,
     // a connection's messages are at most 64 KB, also to Qt, which buffers a message whole.
     int maxPendingMembers = 16;               // Not yet welcomed: one more drops the oldest still in its
                                               // handshake, or is refused if all of them wait for an answer
     int maxPendingRequests = 32;              // HTTP connections whose request hasn't come; one more drops the oldest
-    // What members may make the host hold in shared state (PEERS.md §7.2). Maps this side
+    // What members may make the host hold in shared state (docs/PEERS.md §7.2). Maps this side
     // opens itself are never refused; a joiner keeps no more than the default maxStateMaps
     // of the maps its host names.
     int maxStateMaps = 256;                   // Maps and per-peer maps together; a member can't open more
@@ -94,11 +94,11 @@ struct USDCC_PEERS_API HostOptions {
     QString password;                         // Asked of those without the secret; empty: none
     bool askBeforeLinkJoin = false;           // Ask even when someone has the secret
     QStringList trustedFingerprints;          // "Always allow": never asked about
-    bool guests = false;                      // Whether web pages may join (PEERS.md §6.1)
+    bool guests = false;                      // Whether web pages may join (docs/PEERS.md §6.1)
     QByteArray page;                          // The guests' page at `/`; empty: a plain one built in
     QString pageDirectory;                    // Or a folder: `/` is its index.html, `/<file>` its files
     QStringList allowedOrigins;               // Pages besides the room's own that may connect (a tunnel's)
-    // Through a relay (PEERS.md §5.4): its base URL (wss://relay.example), for members on
+    // Through a relay (docs/PEERS.md §5.4): its base URL (wss://relay.example), for members on
     // other networks. The room then listens on 127.0.0.1 only, and its link names the
     // relay (link() is empty until the relay gave a room id: relayReady()). With guests and
     // a pageDirectory, the relay serves the page too, and guests come encrypted (§6.1).
@@ -121,7 +121,7 @@ struct USDCC_PEERS_API JoinOptions {
     int reconnectForMs = 60000;               // Keeps trying this long after losing the host; 0: never
 };
 
-// usdcc://join/<address>:<port>#k=<fingerprint>&s=<secret> (PEERS.md §5.3), or
+// usdcc://join/<address>:<port>#k=<fingerprint>&s=<secret> (docs/PEERS.md §5.3), or
 // usdcc://join?relay=<wss://relay/r/<room>>#k=…&s=… for a room on a relay (§5.4).
 struct USDCC_PEERS_API JoinLink {
     QString address;  // "host:port"; empty for a room on a relay
@@ -196,7 +196,7 @@ public:
     QStringList channelNames() const;
     QStringList stateNames() const;
     QStringList peerStateNames() const;
-    // A map, made on first use (PEERS.md §7.2). nullptr for an invalid name.
+    // A map, made on first use (docs/PEERS.md §7.2). nullptr for an invalid name.
     StateMap* state(const QString& name);
     PeerState* peerState(const QString& name);
 

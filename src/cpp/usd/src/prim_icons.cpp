@@ -31,7 +31,7 @@ namespace {
 // row's white (app.qss, QTreeView::item:selected).
 QByteArray iconColor() { return usdcc::ui::theme::color(usdcc::ui::theme::Token::Icon).name().toLatin1(); }
 QByteArray selectedIconColor() { return usdcc::ui::theme::color(usdcc::ui::theme::Token::TextStrong).name().toLatin1(); }
-// The badges' colour, on selected rows too, is the theme's accent
+// The badges' color, on selected rows too, is the theme's accent
 // (usdcc::ui::theme::accent()), looked up whenever one is drawn.
 // An inactive prim's icon, as faded as its name.
 constexpr qreal kInactiveOpacity = 0.35;
@@ -143,7 +143,7 @@ const std::unordered_map<std::string, const char*>& baseIcons() {
 const char* const kUnknownIcon = "circle-dashed";
 
 // Draws one SVG, recoloured: Tabler's icons stroke with currentColor, which
-// is replaced by the colour for the icon's mode before rendering. With a
+// is replaced by the color for the icon's mode before rendering. With a
 // badge (another SVG), a circle at the lower left is cleared and the badge
 // drawn in it.
 class SvgIconEngine final : public QIconEngine {
@@ -163,7 +163,7 @@ public:
     }
 
     QPixmap scaledPixmap(const QSize& size, QIcon::Mode mode, QIcon::State, qreal scale) override {
-        // The colours are part of the key: new ones draw new icons and badges.
+        // The colors are part of the key: new ones draw new icons and badges.
         const QString badgeColor = m_badge.isEmpty() ? QString() : usdcc::ui::theme::accent().name();
         const QString key = QStringLiteral("%1x%2@%3/%4/%5/%6")
                                 .arg(size.width())

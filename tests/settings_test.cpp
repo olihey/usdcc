@@ -321,7 +321,7 @@ USDCC_TEST(settings_managed_values_that_dont_fit) {
     CHECK(missing, "a key no setting has, too");
 }
 
-// A hidden setting (SETTINGS.md §2): a setting in every way but the dialog's, whose Reset
+// A hidden setting (docs/SETTINGS.md §2): a setting in every way but the dialog's, whose Reset
 // Page to Defaults leaves it.
 USDCC_TEST(settings_hidden) {
     Settings settings;

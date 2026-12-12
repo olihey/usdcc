@@ -37,7 +37,7 @@ namespace {
 using namespace usdcc::assets;
 PXR_NAMESPACE_USING_DIRECTIVE
 
-// ---- Where an endpoint's objects are ------------------------------------------------
+// --- Where an endpoint's objects are -------------------------------------------------
 
 // A bucket's region, once an answer named it: by the URL its requests go to.
 struct Regions {
@@ -181,7 +181,7 @@ bool targetOf(const Endpoint& endpoint, const std::string& path, Target* target,
     return true;
 }
 
-// ---- Requests --------------------------------------------------------------------------
+// --- Requests ---------------------------------------------------------------------------
 
 // S3's error: <Error><Code>AccessDenied</Code><Message>Access Denied</Message>...</Error>.
 struct S3Error {
@@ -297,7 +297,7 @@ public:
         if (!listed.ok()) return withBucketHint(Paged::failure(listed.status, listed.message), endpoint);
         // S3 has no folders, only keys, so a folder with none in it and one that isn't there
         // are the same: empty. Some servers list a folder that has none, too: one that keeps
-        // objects as files lists an empty directory (S3_RESOLVER.md §8.2).
+        // objects as files lists an empty directory (docs/S3_RESOLVER.md §8.2).
         return Paged::success(std::move(page));
     }
 
@@ -537,9 +537,9 @@ private:
     }
 };
 
-// ---- A server by its address (§3.3) ---------------------------------------------------
+// --- A server by its address (§3.3) ----------------------------------------------------
 
-// s3://<host>[:<port>]/<bucket>/<key>, as WebDAV's addresses (WEBDAV_RESOLVER.md §2.1).
+// s3://<host>[:<port>]/<bucket>/<key>, as WebDAV's addresses (docs/WEBDAV_RESOLVER.md §2.1).
 struct AddressUrl {
     std::string host;  // lowercase, without the port
     std::string port;  // empty for none
@@ -606,7 +606,7 @@ bool addressEndpoint(const std::string& uri, Endpoint* endpoint, std::string* pa
     return true;
 }
 
-// ---- A bucket named by itself (§3.2) ---------------------------------------------------
+// --- A bucket named by itself (§3.2) ----------------------------------------------------
 
 // s3://<bucket>/<path> as one endpoint: the bucket on AWS, with AWS's own credential
 // lookup. False for anything else.

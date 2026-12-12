@@ -60,8 +60,8 @@ QString formatHudFrame(double time);
 QString formatMetersPerUnit(double metersPerUnit);
 
 // Everything the HUD shows; the window fills it in for each frame.
-// What Color By shows (docs/PRIMVAR_VIEWER.md §17): a ramp with its ends, the colours of values,
-// or what the colours mean.
+// What Color By shows (docs/PRIMVAR_VIEWER.md §17): a ramp with its ends, the colors of values,
+// or what the colors mean.
 struct HudLegend {
     QString title;  // "Color by dirt"
     bool ramp = false;
@@ -131,7 +131,7 @@ struct HudInput {
 
     HudItem hover = HudItem::None;
 
-    // Under the top left's labels, while the viewport colours by a primvar.
+    // Under the top left's labels, while the viewport colors by a primvar.
     std::optional<HudLegend> legend;
 };
 

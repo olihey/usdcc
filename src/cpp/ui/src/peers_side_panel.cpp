@@ -964,7 +964,7 @@ void PeersSidePanel::appendLine(const PeersController::ChatLine& line) {
             0, gap);
     }
     if (line.notification) {
-        // A notification (PEERS.md §10.2): its title in its kind's colour, its text, and its
+        // A notification (docs/PEERS.md §10.2): its title in its kind's color, its text, and its
         // actions as links; each runs from the fixed list (PeersController::runAction()).
         const PeersController::Notification& n = *line.notification;
         const QColor background = m_chat->palette().color(QPalette::Base);
@@ -1067,7 +1067,7 @@ Room* hostRoomDialog(PeersController* controller, QWidget* parent, RoomType type
                             &dialog);
     note->setWordWrap(true);
     note->setObjectName(QStringLiteral("propertyNote"));
-    // Through a relay of Settings > Peers (PEERS.md §5.4): for people on other networks.
+    // Through a relay of Settings > Peers (docs/PEERS.md §5.4): for people on other networks.
     // Which one, when there are several: the one used last, until another is picked.
     const QList<PeerRelay> relays = peerRelays();
     auto* relay = new QCheckBox(relays.size() > 1 ? tr("Through a relay, for people on other networks")
@@ -1224,7 +1224,8 @@ void PeersSidePanel::roomMenu(const QPoint& position) {
             menu.addSeparator();
         }
         if (!m_controller->linkOf(room).isEmpty()) {
-            // A room joined by a link can be joined again whenever usdcc starts (PEERS.md §5.3).
+            // A room joined by a link can be joined again whenever usdcc starts
+            // (docs/PEERS.md §5.3).
             QAction* atStart = menu.addAction(tr("Join When usdcc Starts"), this, [this, room](bool on) {
                 if (room) {
                     m_controller->setJoinsAtStart(room, on);

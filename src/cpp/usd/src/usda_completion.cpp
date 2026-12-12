@@ -23,7 +23,7 @@ namespace usdcc::usd::usda {
 
 namespace {
 
-// ---- What USD knows, read once ------------------------------------------------------------
+// --- What USD knows, read once -------------------------------------------------------------
 
 using usdcc::core::qs;
 
@@ -187,7 +187,7 @@ constexpr GenSchemaKey kGenSchemaKeys[] = {
     {"string", "apiName", "A property's name in the C++ API"},
 };
 
-// ---- The text before the cursor -----------------------------------------------------------
+// --- The text before the cursor ------------------------------------------------------------
 
 enum class Tok {
     Ident,

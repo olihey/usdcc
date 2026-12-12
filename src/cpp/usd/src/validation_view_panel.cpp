@@ -201,7 +201,7 @@ public:
         if (m_stale) return;
         m_stale = true;
         if (m_groups.empty()) return;
-        // Every row's colour.
+        // Every row's color.
         Q_EMIT layoutAboutToBeChanged();
         Q_EMIT layoutChanged();
     }

@@ -36,12 +36,12 @@ enum State : std::uint8_t {
     InTripleSingle = 2
 };
 
-// The coloured spans of one line (no newline), starting in `*state`, which
+// The colored spans of one line (no newline), starting in `*state`, which
 // it leaves as the line ends.
 std::vector<Span> tokenize(QStringView line, State* state);
 
 // The state each line starts in, for a whole USDA text (UTF-8, '\n' line
-// ends): one byte scan, far cheaper than tokenizing, so the view can colour
+// ends): one byte scan, far cheaper than tokenizing, so the view can color
 // any line on its own when it comes into view. Line i of the result is line
 // i of the text.
 std::vector<std::uint8_t> lineStates(std::string_view text);

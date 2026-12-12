@@ -1,4 +1,4 @@
-// usdcc_peers transfers (docs/PEERS.md §7.3, PEERS_PROTOCOL.md §9): a bundle of files
+// usdcc_peers transfers (docs/PEERS.md §7.3, docs/PEERS_PROTOCOL.md §9): a bundle of files
 // sent in pieces to one member and checked against its manifest, resuming after the
 // connection is cut, the inbox's cache, and what the inbox refuses. Some tests speak
 // the protocol by hand from the host, to send what a real sender wouldn't. Runs in

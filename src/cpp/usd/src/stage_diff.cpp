@@ -57,8 +57,7 @@ namespace usdcc::usd::diff {
 
 namespace {
 
-// ---------------------------------------------------------------------------------------------
-// Values as numbers, for the tolerance and for arrays' largest difference.
+// --- Values as numbers, for the tolerance and for arrays' largest difference -----------------
 
 struct Numbers {
     std::vector<double> values;
@@ -193,8 +192,7 @@ ArraySummary summariseArrays(const VtValue& a, const VtValue& b, double toleranc
 
 bool summarised(const VtValue& value) { return !value.IsEmpty() && value.IsArrayValued() && value.GetArraySize() > kArrayValuesShown; }
 
-// ---------------------------------------------------------------------------------------------
-// Text.
+// --- Text ------------------------------------------------------------------------------------
 
 std::string quoted(const std::string& text) {
     std::string out = "\"";
@@ -273,8 +271,7 @@ std::string fieldLabel(const std::string& field) {
     return field;
 }
 
-// ---------------------------------------------------------------------------------------------
-// JSON.
+// --- JSON ------------------------------------------------------------------------------------
 
 std::string jsonString(const std::string& text) {
     std::string out = "\"";
@@ -325,8 +322,7 @@ std::string jsonStrings(const std::vector<std::string>& items) {
     return out + "]";
 }
 
-// ---------------------------------------------------------------------------------------------
-// Reading prims.
+// --- Reading prims ---------------------------------------------------------------------------
 
 std::string specifierText(SdfSpecifier specifier) {
     switch (specifier) {
@@ -412,8 +408,7 @@ const TfToken& stageFields(size_t i) {
 }
 constexpr size_t kStageFields = 7;
 
-// ---------------------------------------------------------------------------------------------
-// Specs, comparing layers.
+// --- Specs, comparing layers -----------------------------------------------------------------
 
 bool isChildrenField(const TfToken& field) {
     static const std::set<TfToken> fields = {

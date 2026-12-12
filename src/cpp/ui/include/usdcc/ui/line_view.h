@@ -18,7 +18,7 @@ namespace usdcc::ui {
 
 // A read-only text view for very big text (docs/USDA_VIEW.md §5, §9.2): the
 // text stays one UTF-8 buffer with an index of where each line starts, and
-// only the lines on screen are decoded, coloured (by setLineFormatter()) and
+// only the lines on screen are decoded, colored (by setLineFormatter()) and
 // laid out, each its own QTextLayout, cached while it's near the screen. So
 // setting 80 MB takes as long as finding its line ends, where
 // QPlainTextEdit builds a block per line up front (seconds).
@@ -40,7 +40,7 @@ public:
         bool operator!=(const Position& o) const { return !(*this == o); }
         bool operator<(const Position& o) const { return line < o.line || (line == o.line && column < o.column); }
     };
-    // Colours line `line` (its text decoded): format ranges in UTF-16 columns.
+    // Colors line `line` (its text decoded): format ranges in UTF-16 columns.
     using LineFormatter = std::function<QList<QTextLayout::FormatRange>(int line, const QString& text)>;
 
     // A link in the text (docs/USDA_VIEW.md §6): where it is, its text and
@@ -93,7 +93,7 @@ public:
     bool find(const QString& needle, bool backward = false);
     int countMatches(const QString& needle) const;
 
-    // Lines laid out (and coloured) since setText(), and whether `line` is
+    // Lines laid out (and colored) since setText(), and whether `line` is
     // laid out now: for tests of drawing only what's on screen.
     int formattedLines() const { return m_formatted; }
     bool isLaidOut(int line) const { return m_layouts.count(line) != 0; }

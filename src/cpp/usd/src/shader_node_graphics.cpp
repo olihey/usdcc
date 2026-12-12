@@ -294,7 +294,7 @@ void ShaderNodePainter::paint(QPainter* painter, QtNodes::NodeGraphicsObject& ng
     const UsdShadeGraphModel::FindMark mark = model.findMark(id);
     if (mark == UsdShadeGraphModel::FindMark::Dimmed) painter->setOpacity(painter->opacity() * kFindDimmedOpacity);
 
-    // The body, and its header in the kind of node's colour.
+    // The body, and its header in the kind of node's color.
     QPainterPath outline;
     outline.addRoundedRect(body, kRadius, kRadius);
     painter->setPen(Qt::NoPen);
