@@ -28,5 +28,10 @@ void bindStageManager(pybind11::module_& m);
 void bindAssets(pybind11::module_& m);
 // And usdcc.primvars' (bind_primvars.cpp).
 void bindPrimvars(pybind11::module_& m);
+// And usdcc.assets' asset path commands (bind_asset_path_actions.cpp).
+void bindAssetPathActions(pybind11::module_& m);
+// Takes out the asset path commands Python added, whose callables are Python's: before an
+// interpreter ends (the app's, at the end of its scripting; a plain one's at exit, on its own).
+void removeScriptedAssetPathActions();
 
 }  // namespace usdcc::usd::python

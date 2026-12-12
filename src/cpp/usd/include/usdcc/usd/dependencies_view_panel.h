@@ -43,6 +43,9 @@ public:
     void setShowAssetAttributes(bool on);
     // The right-click menu of file `index` (into dependencies()).
     void populateFileMenu(QMenu* menu, int index);
+    // The menu of several files (indices into dependencies()): Select Prims Using Them, then the
+    // path commands every one of them has, run on them all. One file is populateFileMenu().
+    void populateFilesMenu(QMenu* menu, const std::vector<int>& indices);
     // Selects the prims using file `index`.
     void selectPrimsUsing(int index);
 

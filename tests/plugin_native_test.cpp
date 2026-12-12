@@ -13,6 +13,7 @@
 #include "usdcc/ui/settings.h"
 #include "usdcc/ui/view_panel.h"
 #include "usdcc/ui/view_panel_registry.h"
+#include "usdcc/usd/asset_path_actions.h"
 #include "usdcc/usd/prim_context_menu.h"
 #include "usdcc/usd/prim_creation_catalog.h"
 #include "usdcc/usd/stage_manager.h"
@@ -169,7 +170,7 @@ USDCC_TEST(native_plugin_shares_the_app) {
         const auto* plugin = manager.find("test.native");
         CHECK(plugin && plugin->state == PluginState::Active, "it loads, and finds its own DLL: %s", plugin ? plugin->reason.c_str() : "not found");
         CHECK(sink->count("plugin:test.native", "native plugin active") == 1, "its log has the plugin as source");
-        CHECK(plugin->contributions.size() == 5, "the Plugin Manager is told what it added: %d", int(plugin->contributions.size()));
+        CHECK(plugin->contributions.size() == 6, "the Plugin Manager is told what it added: %d", int(plugin->contributions.size()));
 
         // One copy of the app's singletons: the plugin set this in the app's catalog.
         bool inItsCategory = false;
@@ -223,6 +224,19 @@ USDCC_TEST(native_plugin_shares_the_app) {
         CHECK(usd->GetPrimAtPath(PXR_NS::SdfPath("/A")).HasCustomDataKey(PXR_NS::TfToken("nativeMark")), "it ran on the clicked prim");
         CHECK(stack->index() == before + 1 && stack->undoText() == "Native Mark", "as one undo step");
 
+        // Its asset path command, for webdav:// only, in the app's registry.
+        const usdcc::usd::AssetPathAction* link = usdcc::usd::AssetPathActions::instance().find("test.native.link");
+        CHECK(link && link->label == "Native Copy Link", "its asset path command, by <plugin id>.<id>");
+        const auto applies = [](const std::string& path) {
+            for (const auto& entry : usdcc::usd::AssetPathActions::instance().applicable(usdcc::usd::pickedPathContext(path))) {
+                if (entry.id == "test.native.link") return true;
+            }
+            return false;
+        };
+        CHECK(applies("webdav://studio/a.usd") && !applies("/show/a.usd"), "on webdav:// paths only");
+        CHECK(!usdcc::usd::runAssetPathAction("test.native.link", usdcc::usd::pickedPathContext("webdav://studio/a.usd")),
+              "it runs");
+
         // Its tool, driven as the viewport does.
         CHECK(tools->setActive("test.native.tool"), "its tool");
         usdcc::tools::ToolContext ctx;
@@ -242,6 +256,7 @@ USDCC_TEST(native_plugin_shares_the_app) {
         manager.deactivate(app.python);
         usdcc::core::LogHub::instance().removeSink(sink.get());
         CHECK(sink->count("plugin:test.native", "native plugin deactivated") == 1, "deactivate runs");
+        CHECK(!usdcc::usd::AssetPathActions::instance().find("test.native.link"), "its asset path command removed");
     }
     app.stages.closeStage(stage);
 }

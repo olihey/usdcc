@@ -159,8 +159,9 @@ goes in as its name, another as its path. An empty field is unset, USD's fallbac
 them all as one undo step, "Edit Properties of anim.usda", on the layer and, for the offset, its
 parent (`layer_actions::setLayerProperties()`, through `UndoManager::applyAcrossLayers()`).
 
-Right-click also has Copy Path, Show in Explorer and Open as Stage (both shared with the
-Attribute Editor and the Dependencies panel), and Show in Dependencies.
+Right-click also has the block every menu of an asset path has (Open as Stage, Show USDA, Show
+Prims, Show in Explorer, Copy Path, Copy Resolved Path, then plugins' commands:
+[ASSET_PATH_ACTIONS.md](ASSET_PATH_ACTIONS.md) §5.4), and Show in Dependencies.
 
 ## 7. Decisions to make
 
@@ -194,8 +195,8 @@ Phase 1 as built:
   target to the root layer, and undo moves it back.
 - `LayerEditorViewPanel` ("Layers" on the Stages menu): columns Layer, Target (the pencil on the
   edit target; click to move it) and Mute. Double-click also sets the target. The right-click
-  menu has Set as Edit Target, Mute/Unmute, Copy Identifier, Copy Path, Show in Explorer and
-  Open as Stage.
+  menu has Set as Edit Target, Mute/Unmute, Copy Identifier, and the asset path block
+  (Open as Stage, Show USDA, Show Prims, Show in Explorer, Copy Path, ...).
 - The target's name is bold and accent blue. The status bar says "Editing: <layer>" for
   the current stage. The Attribute Editor rebuilds when the target
   changes.

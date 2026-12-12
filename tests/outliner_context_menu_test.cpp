@@ -4,6 +4,7 @@
 // refused, and Prim Info. Runs in usdcc_ui_tests (Qt's offscreen platform).
 #include "test_harness.h"
 
+#include "usdcc/usd/asset_path_actions.h"
 #include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/prim_context_menu.h"
 #include "usdcc/usd/stage_manager.h"
@@ -249,9 +250,8 @@ USDCC_TEST(prim_context_menu_composition) {
         CHECK(findAction(&menu, "Composition") && reference, "Composition lists the internal reference");
         CHECK(findAction(&menu, "Asset:  (this file)") && !findAction(&menu, "Asset:  (this file)")->isEnabled(),
               "its details, read-only");
-        CHECK(findAction(&menu, "Open as Stage") && !findAction(&menu, "Open as Stage")->isEnabled(),
-              "nothing to open for this file");
-        CHECK(findAction(&menu, "Show USDA") && !findAction(&menu, "Show USDA")->isEnabled(), "nor to show");
+        CHECK(!findAction(&menu, "Open as Stage") && !findAction(&menu, "Show USDA") && findAction(&menu, "Copy Prim Path"),
+              "no file to open or show: its prim path to copy");
     }
     {
         QMenu menu;
@@ -260,6 +260,7 @@ USDCC_TEST(prim_context_menu_composition) {
         CHECK(open && open->isEnabled(), "a payload's file can be opened as a stage");
         CHECK(findAction(&menu, "Show USDA") && findAction(&menu, "Show USDA")->isEnabled(), "or shown as USDA");
         CHECK(findAction(&menu, "Show Prims") && findAction(&menu, "Show Prims")->isEnabled(), "or as a tree of prims");
+        CHECK(findAction(&menu, "Copy Path"), "the app's whole block");
         if (open) open->trigger();
         CHECK(opened == QString::fromStdString(test.asset->GetIdentifier()), "Open as Stage passes the file: [%s]",
               qPrintable(opened));
@@ -276,6 +277,57 @@ USDCC_TEST(prim_context_menu_composition) {
         CHECK(!findAction(&menu, "Composition"), "no Composition for a prim without arcs");
     }
     usdcc::usd::setOpenStageHandler({});
+}
+
+// A reference's or payload's submenu ends with the file's commands (docs/ASSET_PATH_ACTIONS.md
+// §5.4), which rewrite the arc's entry as one undo step; an internal reference names no file.
+USDCC_TEST(prim_context_menu_arc_path_commands) {
+    TestStage test;
+    usdcc::usd::AssetPathActions& actions = usdcc::usd::AssetPathActions::instance();
+    std::vector<usdcc::usd::AssetPathAction> before = actions.actions();
+    actions.clear();
+    const SdfLayerRefPtr other = SdfLayer::CreateAnonymous("other.usda");
+    const std::string otherId = other->GetIdentifier();
+    usdcc::usd::AssetPathAction swap;
+    swap.id = "test.swap";
+    swap.label = "Swap File";
+    swap.run = [otherId](const usdcc::usd::AssetPathContext& c) { c.replacePath("Swap File", otherId); };
+    actions.add(swap);
+
+    // A file's payload: an in-memory layer gets the app's block only.
+    test.stage->usdStage()->DefinePrim(SdfPath("/Lamp"), TfToken("Xform")).GetPayloads().AddPayload("./lamp.usda");
+    auto payload = [&test]() {
+        const SdfPayloadListOp op = test.stage->usdStage()->GetRootLayer()->GetFieldAs<SdfPayloadListOp>(
+            SdfPath("/Lamp"), SdfFieldKeys->Payload);
+        const SdfPayloadVector items = op.GetAppliedItems();
+        return items.empty() ? std::string() : items[0].GetAssetPath();
+    };
+    {
+        QMenu menu;
+        usdcc::usd::populatePrimMenu(&menu, contextFor(test, "/Lamp"));
+        QAction* entry = findAction(&menu, "Swap File");
+        CHECK(entry && entry->objectName() == QStringLiteral("test.swap"), "the payload's file has the command");
+        const int steps = test.stack()->count();
+        if (entry) entry->trigger();
+        CHECK(payload() == otherId, "the payload's entry rewritten: %s", payload().c_str());
+        CHECK(test.stack()->count() == steps + 1 && test.stack()->undoText() == QStringLiteral("Swap File"), "one undo step");
+        test.stack()->undo();
+        CHECK(payload() == "./lamp.usda", "undone");
+    }
+    {
+        QMenu menu;
+        usdcc::usd::populatePrimMenu(&menu, contextFor(test, "/Payloaded"));
+        CHECK(!findAction(&menu, "Swap File") && findAction(&menu, "Show USDA"),
+              "an in-memory layer: the app's block, no plugin's command");
+    }
+    {
+        QMenu menu;
+        usdcc::usd::populatePrimMenu(&menu, contextFor(test, "/inst"));
+        CHECK(!findAction(&menu, "Swap File"), "an internal reference: no file, no commands");
+    }
+
+    actions.clear();
+    for (usdcc::usd::AssetPathAction& a : before) actions.add(std::move(a));
 }
 
 USDCC_TEST(prim_info_dialog) {

@@ -15,6 +15,7 @@
 #include "usdcc/ui/settings.h"
 #include "usdcc/ui/view_panel.h"
 #include "usdcc/ui/view_panel_registry.h"
+#include "usdcc/usd/asset_path_menu.h"
 #include "usdcc/usd/prim_context_menu.h"
 #include "usdcc/usd/primvar_views.h"
 #include "usdcc/usd/primvars_view_panel.h"
@@ -25,6 +26,7 @@
 #include "usdcc/usd/viewport_view_panel.h"
 
 #include <pxr/base/gf/ray.h>
+#include <pxr/usd/sdf/assetPath.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/xform.h>
@@ -40,6 +42,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QJsonObject>
 #include <QTabWidget>
 #include <QTreeWidget>
@@ -825,7 +828,45 @@ USDCC_TEST(plugin_example) {
         app.stages.closeStage(primvars);
     }
 
+    // The versioned files example (docs/ASSET_PATH_ACTIONS.md §5): commands on an asset path.
+    const std::string versioned = "org.usdcc.versioned-files-example";
+    {
+        const auto* example = manager.find(versioned);
+        CHECK(example && example->state == PluginState::Active, "the versioned files example loads: %s",
+              example ? example->reason.c_str() : "not found");
+        QTemporaryDir folder;
+        for (const char* name : {"chair_v003.usda", "chair_v004.usda"}) {
+            std::ofstream(folder.filePath(name).toStdString()) << "#usda 1.0\n";
+        }
+        std::ofstream(folder.filePath("root.usda").toStdString())
+            << "#usda 1.0\ndef Xform \"T\" {\n    asset a = @./chair_v003.usda@\n}\n";
+        const StageRefPtr shot = app.stages.openStage(folder.filePath("root.usda").toStdString());
+        const PXR_NS::UsdAttribute attribute = shot->usdStage()->GetAttributeAtPath(PXR_NS::SdfPath("/T.a"));
+        usdcc::usd::AssetPathContext pathContext = usdcc::usd::attributePathContext(attribute);
+        usdcc::usd::bindAssetPathUndo(pathContext, app.undo, shot);
+        QMenu pathMenu;
+        usdcc::usd::addAssetPathActions(&pathMenu, pathContext);
+        QAction* latest = pathMenu.findChild<QAction*>(QString::fromStdString(versioned + ".latest"));
+        QAction* previous = pathMenu.findChild<QAction*>(QString::fromStdString(versioned + ".previous"));
+        CHECK(latest && latest->isEnabled() && latest->text() == "Use Latest Version", "Use Latest Version, in Versions");
+        CHECK(previous && !previous->isEnabled() && previous->toolTip() == "No earlier version",
+              "Use Previous Version greyed, with why: %s", previous ? qPrintable(previous->toolTip()) : "");
+        QUndoStack* history = app.undo.stack(shot);
+        const int steps = history->count();
+        if (latest) latest->trigger();
+        PXR_NS::SdfAssetPath value;
+        attribute.Get(&value);
+        CHECK(value.GetAssetPath() == "./chair_v004.usda", "the path rewritten, still relative: %s",
+              value.GetAssetPath().c_str());
+        CHECK(history->count() == steps + 1 && history->undoText() == "Use Latest Version", "one undo step");
+        history->undo();
+        attribute.Get(&value);
+        CHECK(value.GetAssetPath() == "./chair_v003.usda", "undone");
+        app.stages.closeStage(shot);
+    }
+
     manager.deactivate(app.python);
+    CHECK(!usdcc::usd::AssetPathActions::instance().find(versioned + ".latest"), "its commands go with it");
 }
 #endif
 

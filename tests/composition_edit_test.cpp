@@ -169,16 +169,20 @@ USDCC_TEST(composition_section_in_attribute_editor) {
     CHECK(stack && stack->undoText() == "Change Reference on Chair", "as one undo step: [%s]",
           stack ? qPrintable(stack->undoText()) : "?");
 
-    // One actions button per arc, its menu Remove, Open as Stage, Reveal.
+    // One actions button per arc, its menu Remove, then the file's block (made as it opens).
     QToolButton* actions = nullptr;
     for (QToolButton* button : panel.findChildren<QToolButton*>()) {
         if (button->toolTip() == "Reference actions") actions = button;
     }
     QStringList entries;
     if (actions && actions->menu()) {
-        for (QAction* action : actions->menu()->actions()) entries << action->text();
+        Q_EMIT actions->menu()->aboutToShow();
+        for (QAction* action : actions->menu()->actions()) {
+            if (!action->isSeparator()) entries << action->text();
+        }
     }
-    CHECK(entries == QStringList({"Remove", "Open as Stage", "Show USDA", "Show Prims", usdcc::ui::showInFileManagerText()}),
+    CHECK(entries == QStringList({"Remove", "Open as Stage", "Show USDA", "Show Prims", usdcc::ui::showInFileManagerText(),
+                                  "Copy Path"}),
           "the arc's actions: [%s]",
           qPrintable(entries.join(", ")));
 

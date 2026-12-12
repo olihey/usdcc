@@ -1,5 +1,7 @@
 #pragma once
 
+#include "usdcc/usd/asset_path_actions.h"
+
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/common.h>
 
@@ -46,6 +48,12 @@ struct Dependency {
 // Missing files first, then by file name. An instance's contents are counted
 // once per prototype, under its first instance's paths.
 std::vector<Dependency> stageDependencies(const PXR_NS::UsdStageRefPtr& stage, bool assetAttributes = false);
+
+// The context of the commands on `file`'s row (docs/ASSET_PATH_ACTIONS.md §5.4): every place in
+// its layers that writes it, of a kind the row counts, in whichever spelling ("./a.usd",
+// "../x/a.usd"), told apart as stageDependencies() tells them. A row of asset attributes only
+// shows with "Show Asset Attributes", so a value is a site only when the row has Asset.
+AssetPathContext dependencyPathContext(const PXR_NS::UsdStageRefPtr& stage, const Dependency& file);
 
 // "Sublayer", "Reference, Payload", ...
 std::string dependencyKindNames(unsigned kinds);

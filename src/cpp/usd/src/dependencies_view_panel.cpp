@@ -6,6 +6,8 @@
 #include "usdcc/ui/theme.h"
 #include "usdcc/assets/no_wait.h"
 #include "usdcc/usd/asset_answers.h"
+#include "usdcc/usd/asset_path_menu.h"
+#include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/asset_settings.h"
 
 #include "usdcc/ui/file_manager.h"
@@ -245,39 +247,34 @@ void DependenciesViewPanel::showMenu(const QPoint& pos) {
     } else if (item->parent()) {
         item = item->parent();
     }
-    populateFileMenu(&menu, item->data(File, kIndexRole).toInt());
+    // The clicked file, or every selected file when it's one of them.
+    const int clicked = item->data(File, kIndexRole).toInt();
+    std::vector<int> files;
+    if (item->isSelected()) {
+        for (QTreeWidgetItem* selected : m_tree->selectedItems()) {
+            if (!selected->parent()) files.push_back(selected->data(File, kIndexRole).toInt());
+        }
+    }
+    if (files.size() > 1) {
+        std::sort(files.begin(), files.end());
+        populateFilesMenu(&menu, files);
+    } else {
+        populateFileMenu(&menu, clicked);
+    }
     menu.exec(m_tree->viewport()->mapToGlobal(pos));
 }
 
 void DependenciesViewPanel::populateFileMenu(QMenu* menu, int index) {
     if (index < 0 || index >= int(m_dependencies.size())) return;
     const Dependency& file = m_dependencies[index];
-    const QString path = qs(file.resolvedPath);
     const StageRefPtr stage = currentStage();
 
     QAction* select = menu->addAction(tr("Select Prims Using It"), this, [this, index]() { selectPrimsUsing(index); });
     select->setEnabled(!file.prims.empty());
 
-    QAction* open = menu->addAction(tr("Open as Stage"), this, [path]() { openStageFile(path); });
-    // An asset attribute's file (a texture, ...) is rarely a layer.
-    open->setEnabled(!file.missing && !file.resolving && (file.kinds & ~unsigned(Dependency::Asset)));
-    QAction* show = menu->addAction(tr("Show USDA"), this, [this, path]() { showUsdaPreview(path, this); });
-    show->setEnabled(open->isEnabled());
-    QAction* prims = menu->addAction(tr("Show Prims"), this, [this, path]() { showPrimTree(path, this); });
-    prims->setEnabled(open->isEnabled());
-    QAction* reveal = menu->addAction(usdcc::ui::showInFileManagerText(), this, [path]() { usdcc::ui::showInFileManager(path); });
-    reveal->setEnabled(!file.missing && QFileInfo::exists(path));
-
-    menu->addSeparator();
-    menu->addAction(tr("Copy Path"), this,
-                    [path]() { QApplication::clipboard()->setText(usdcc::usd::displayPath(path)); });
-    const QString assetPath = qs(file.assetPath);
-    menu->addAction(tr("Copy Asset Path"), this, [assetPath]() { QApplication::clipboard()->setText(assetPath); });
-
     if (!file.missing && !file.resolving) {
         const mesh_import::Provenance from = mesh_import::provenanceOf(file.resolvedPath);
         if (from.imported) {
-            menu->addSeparator();
             const std::string layerPath = file.resolvedPath;
             QAction* again = menu->addAction(tr("Re-import"), this,
                                              [this, layerPath]() { mesh_import::reimportInteractively(layerPath, this); });
@@ -287,21 +284,61 @@ void DependenciesViewPanel::populateFileMenu(QMenu* menu, int index) {
         }
     }
 
-    if (!(file.kinds & Dependency::Payload) || !stage) return;
-    std::vector<PXR_NS::SdfPath> loaded;
-    for (const PXR_NS::SdfPath& prim : file.prims) {
-        if (prim_actions::canUnload(stage, prim)) loaded.push_back(prim);
+    if (!stage) return;
+    if (file.kinds & Dependency::Payload) {
+        std::vector<PXR_NS::SdfPath> loaded;
+        for (const PXR_NS::SdfPath& prim : file.prims) {
+            if (prim_actions::canUnload(stage, prim)) loaded.push_back(prim);
+        }
+        menu->addSeparator();
+        const std::vector<PXR_NS::SdfPath> unloaded = file.unloaded;
+        QAction* load = menu->addAction(tr("Load Everywhere"), this, [this, stage, unloaded]() {
+            prim_actions::load(*m_undoManager, stage, unloaded);
+        });
+        load->setEnabled(!unloaded.empty());
+        QAction* unload = menu->addAction(tr("Unload Everywhere"), this, [this, stage, loaded]() {
+            prim_actions::unload(*m_undoManager, stage, loaded);
+        });
+        unload->setEnabled(!loaded.empty());
     }
-    menu->addSeparator();
-    const std::vector<PXR_NS::SdfPath> unloaded = file.unloaded;
-    QAction* load = menu->addAction(tr("Load Everywhere"), this, [this, stage, unloaded]() {
-        prim_actions::load(*m_undoManager, stage, unloaded);
+
+    // The file's block and commands (docs/ASSET_PATH_ACTIONS.md §5.4): a rewrite changes every
+    // place in the stage's layers that writes it, each in its own spelling, as one undo step.
+    AssetPathContext context = dependencyPathContext(stage->usdStage(), file);
+    context.environment = stageAssetEnvironment(stage->usdStage());
+    if (m_undoManager) bindAssetPathUndo(context, *m_undoManager, stage);
+    addAssetPathActions(menu, context, this);
+}
+
+void DependenciesViewPanel::populateFilesMenu(QMenu* menu, const std::vector<int>& indices) {
+    std::vector<int> files;
+    for (int index : indices) {
+        if (index >= 0 && index < int(m_dependencies.size())) files.push_back(index);
+    }
+    if (files.size() == 1) populateFileMenu(menu, files.front());
+    if (files.size() < 2) return;
+    const StageRefPtr stage = currentStage();
+
+    std::vector<PXR_NS::SdfPath> prims;
+    for (int index : files) {
+        for (const PXR_NS::SdfPath& prim : m_dependencies[index].prims) {
+            if (std::find(prims.begin(), prims.end(), prim) == prims.end()) prims.push_back(prim);
+        }
+    }
+    QAction* select = menu->addAction(tr("Select Prims Using Them"), this, [this, prims]() {
+        if (currentStage()) stageManager()->setSelectedPaths(currentStage(), prims);
     });
-    load->setEnabled(!unloaded.empty());
-    QAction* unload = menu->addAction(tr("Unload Everywhere"), this, [this, stage, loaded]() {
-        prim_actions::unload(*m_undoManager, stage, loaded);
-    });
-    unload->setEnabled(!loaded.empty());
+    select->setEnabled(!prims.empty() && stage);
+
+    // The commands every file has, run on them all, their rewrites one undo step
+    // (docs/ASSET_PATH_ACTIONS.md §5.2).
+    if (!stage) return;
+    std::vector<AssetPathContext> contexts;
+    for (int index : files) {
+        contexts.push_back(dependencyPathContext(stage->usdStage(), m_dependencies[index]));
+        contexts.back().environment = stageAssetEnvironment(stage->usdStage());
+    }
+    addAssetPathActions(menu, contexts, m_undoManager.get(), stage, this);
 }
 
 }  // namespace usdcc::usd
