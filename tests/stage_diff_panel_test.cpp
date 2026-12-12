@@ -41,7 +41,7 @@ bool waitForCompare(StageDiffViewPanel& panel) {
 QString writeFile(QTemporaryDir& dir, const QString& name, const QByteArray& usda) {
     const QString path = dir.filePath(name);
     QFile file(path);
-    file.open(QIODevice::WriteOnly);
+    if (!file.open(QIODevice::WriteOnly)) return {};
     file.write("#usda 1.0\n" + usda);
     return path;
 }
@@ -102,7 +102,7 @@ def Xform "World" {
     // A's file under another name: opening A's own file again would give back A's layer, edits and
     // all (§9.1).
     const QString pathCopy = dir.filePath(QStringLiteral("a_copy.usda"));
-    QFile::copy(pathA, pathCopy);
+    CHECK(QFile::copy(pathA, pathCopy), "copied a.usda");
     StageManager stages;
     const StageRefPtr a = stages.openStage(pathA.toStdString());
     const StageRefPtr b = stages.openStage(pathB.toStdString());
