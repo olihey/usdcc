@@ -352,8 +352,9 @@ itself only when it's allowed.
   Credential Manager keeps a user and a password. They expire within hours, so saving one is of
   little use; AWS's own lookup (§4.2) is the way to temporary credentials.
 - **No question for a bucket,** as there's none for a host: a note, and Allowed buckets.
-- **The Asset Servers editor's S3 fields** are Region and Bucket in the host name; the bucket and
-  prefix stay in the URL (REMOTE_ASSETS.md §10.2).
+- **The Asset Servers editor's S3 fields** are Region and Bucket in the host name, which the
+  plugin describes (`optionFields()`, ASSET_PATH_ACTIONS.md §8.1); the bucket and prefix stay in
+  the URL (REMOTE_ASSETS.md §10.2).
 
 **Tests** ([assets_net_test.cpp](../tests/assets_net_test.cpp), `assets_s3_…`, and
 [asset_picker_test.cpp](../tests/asset_picker_test.cpp), `asset_settings_allowed_buckets`):

@@ -468,3 +468,63 @@ assert not [action for action in a.path_actions() if action.id.startswith("test.
 )PY"),
           "add_path_action(), what a menu shows, running one, rewriting the path");
 }
+
+// docs/ASSET_PATH_ACTIONS.md §5.5: commands on the servers, for the status bar's environment menu
+// and the Asset Servers editor's row menu.
+USDCC_TEST(python_assets_server_actions) {
+    Servers servers;
+    CHECK(python(R"PY(
+import usdcc.assets as a
+
+seen = []
+a.add_server_action("test.web", "Open the Server's Web Page", lambda ctx: seen.append(ctx), schemes=["Fake"])
+a.add_server_action("test.s3", "S3 Only", lambda ctx: None, schemes=["s3"])
+a.add_server_action("test.rows", "Labels/Manage Labels...", lambda ctx: None, applies=lambda ctx: ctx.place == "server")
+a.add_server_action("test.broken", "Broken", lambda ctx: None, applies=lambda ctx: 1 / 0)
+a.add_server_action("test.fails", "Fails", lambda ctx: (_ for _ in ()).throw(ConnectionError("no server")))
+assert [action.id for action in a.server_actions()] == ["test.web", "test.s3", "test.rows", "test.broken",
+                                                         "test.fails"], a.server_actions()
+assert a.server_actions()[0].schemes == ("fake",), "lowercased"
+try:
+    a.add_server_action("test.nolabel", "", lambda ctx: None)
+except ValueError:
+    pass
+else:
+    assert False, "a command without a label"
+
+# An environment's servers: its stacks', each once, top first.
+test = a.server_context("test")
+assert test.place == "environment" and test.environment == "test", test.place
+assert [server.id for server in test.servers] == ["test", "prod"], test.servers
+assert test.server("prod").url == "fake-prod" and test.server("nas") is None
+assert [server.id for server in test.servers_of("fake")] == ["test", "prod"] and test.servers_of("s3") == []
+assert [server.id for server in a.server_context().servers] == ["prod"], "the default environment"
+try:
+    a.server_context("nowhere")
+except ValueError:
+    pass
+else:
+    assert False, "an environment there isn't"
+
+# What a menu shows: by scheme, by applies, a broken applies left out.
+assert a.applicable_server_actions(test) == [("test.web", "Open the Server's Web Page"), ("test.fails", "Fails")], \
+    a.applicable_server_actions(test)
+row = a.server_context(server="locked")
+assert row.place == "server" and row.environment == "" and [server.id for server in row.servers] == ["locked"]
+assert [id for id, label in a.applicable_server_actions(row)] == ["test.web", "test.rows", "test.fails"]
+
+a.run_server_action("test.web", test)
+assert len(seen) == 1 and seen[0].environment == "test", seen
+try:
+    a.run_server_action("test.fails", row)
+except RuntimeError as error:
+    assert "no server" in str(error), error
+else:
+    assert False, "its error, raised"
+
+for id in ["test.web", "test.s3", "test.rows", "test.broken", "test.fails"]:
+    assert a.remove_server_action(id), id
+assert not a.remove_server_action("test.web") and a.server_actions() == []
+)PY"),
+          "add_server_action(), its context, what a menu shows, running one");
+}

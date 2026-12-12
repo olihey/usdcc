@@ -7,6 +7,7 @@
 #include "usdcc/core/export.h"
 
 #include "usdcc/usd/asset_path_actions.h"
+#include "usdcc/usd/server_actions.h"
 #include "usdcc/usd/stage.h"
 
 #include <QString>
@@ -33,6 +34,12 @@ USDCC_USD_UI_API void bindAssetPathUndo(AssetPathContext& context, UndoManager& 
 // tooltip. One with a question asks it first; one that fails says so in a toast. How many were
 // added.
 USDCC_USD_UI_API int addAssetPathActions(QMenu* menu, const AssetPathContext& context, QWidget* dialogParent = nullptr);
+
+// The server commands that apply to `context` (§5.5, server_actions.h), at the end of `menu`,
+// after a separator when it has entries already; "Group/Name" in a submenu. One that fails says
+// so in a toast. How many were added. The status bar's environment menu and the Asset Servers
+// editor's row menu.
+USDCC_USD_UI_API int addServerActions(QMenu* menu, const ServerActionContext& context);
 
 // The app's own block alone, for a place that writes nothing yet (Add Input's field): no
 // plugin's command, which might mean to rewrite the path.

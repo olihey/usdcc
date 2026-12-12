@@ -75,9 +75,35 @@ struct EntryPage {
     std::string next;
 };
 
+// One option of a protocol's servers, as the Asset Servers editor shows it
+// (docs/ASSET_PATH_ACTIONS.md §8): a field under the URL for the key in Endpoint::options.
+// A key with no field is kept as it is, in the editor's list of other options.
+struct OptionField {
+    enum class Type {
+        Text,
+        Number,  // digits, with a '.' and a '-' where they belong
+        Choice,  // one of `choices`, or none
+        Flag     // "true" or "false"
+    };
+    std::string key;    // "region"
+    std::string label;  // "Region"
+    Type type = Type::Text;
+    // What the protocol does without the option: shown, and never written. A flag's is "true"
+    // or "false" (empty: "false").
+    std::string defaultValue;
+    std::string tip;                   // a line for the field's tooltip
+    std::vector<std::string> choices;  // a Choice's values
+};
+
 class Transport {
 public:
     virtual ~Transport();
+
+    // The options its servers take, in the order the editor shows them; none unless overridden.
+    virtual std::vector<OptionField> optionFields() const { return {}; }
+    // What a URL of one of its servers looks like, a line for the editor: "s3://<bucket>/<prefix>
+    // for AWS". Empty unless overridden.
+    virtual std::string urlHint() const { return {}; }
 
     // `path` starts with '/' and is relative to the endpoint's URL.
     virtual Result<Entry> stat(const Endpoint& endpoint, const std::string& path, Cancel& cancel) = 0;

@@ -633,7 +633,9 @@ Built 2026-11-22, as §10.1 has it but for what follows.
   version doesn't know are kept at the top, in `"http"`, in each web host and in each server: a
   server's other scalar keys are its options (`region`, `bucketInHost`) and keep their JSON type
   while unchanged; objects and arrays stay as they were. Written through a temporary file beside it.
-- **S3's fields** are Region and Bucket in the host name, shown for an `s3` server. The bucket and
+- **A protocol's fields** are those it describes (`Transport::optionFields()`,
+  [ASSET_PATH_ACTIONS.md](ASSET_PATH_ACTIONS.md) §8.1), shown for its servers; every other key is
+  in Other options, a key/value list. S3's are Region and Bucket in the host name. The bucket and
   its prefix are the URL itself (`s3://bucket/prefix`, `https://host/bucket/prefix`), as the
   configuration already has them, so there are no separate fields for them.
 - **Ids** of servers and environments take no spaces, quotes or slashes. Environments can also be

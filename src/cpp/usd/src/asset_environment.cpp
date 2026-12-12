@@ -5,6 +5,7 @@
 #include "usdcc/core/settings.h"
 #include "usdcc/core/worker.h"
 #include "usdcc/ui/app_settings.h"
+#include "usdcc/usd/asset_path_menu.h"
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/asset_servers_editor.h"
 #include "usdcc/usd/asset_settings.h"
@@ -343,6 +344,11 @@ void AssetEnvironmentButton::fillMenu() {
                 refresh();
             });
         }
+        list->addSeparator();
+    }
+    // The protocols' commands on the environment's servers (docs/ASSET_PATH_ACTIONS.md §5.5).
+    if (const std::shared_ptr<const usdcc::assets::Config> config = usdcc::assets::defaultConfig();
+        config && !wanted.empty() && addServerActions(list, environmentServerContext(*config, wanted)) > 0) {
         list->addSeparator();
     }
     list->addAction(tr("Asset Servers..."), this, [this]() { showAssetServersEditor(window()); });
