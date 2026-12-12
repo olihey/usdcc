@@ -159,8 +159,9 @@ holds for text-sized layers, not for big binary ones.
   - **Click:** opens the file in this panel, and Back returns to where you were (and to that
     scroll position).
   - **Ctrl+click or middle-click:** opens it in a new USDA panel next to this one.
-  - **Right-click on a link:** Open Here, Open in New Panel, Open as Stage, Show in
-    Explorer, Copy Path, Copy Resolved Path.
+  - **Right-click on a link:** Open Here, Open in New Panel, then the asset path block (Open as
+    Stage, Show USDA, Show Prims, Show in Explorer, Copy Path, Copy Resolved Path, then plugins'
+    commands).
   - **A file that isn't a layer** (a texture, ...): click opens it with the system's app
     (`QDesktopServices`).
 - **A linked file** is shown with `SdfLayer::FindOrOpen()`: the same layer the stage uses if
@@ -310,8 +311,9 @@ offscreen, a generated layer of meshes with arrays and references:
     property in the path is dropped first.
   - Not in a linked file, whose paths aren't the stage's.
 - **The link menu:**
-  - Asset paths: Open Here, Open in New Panel, Open as Stage, Show in Explorer, Copy Path,
-    Copy Resolved Path.
+  - Asset paths: Open Here, Open in New Panel, then the block every menu of an asset path has
+    (Open as Stage, Show USDA, Show Prims, Show in Explorer, Copy Path, Copy Resolved Path, then
+    plugins' commands: [ASSET_PATH_ACTIONS.md](ASSET_PATH_ACTIONS.md) §5.4).
   - Prim paths: Select Prim and Copy Path.
 - **Follow Selection** (options menu, off by default, saved):
   - Selecting a prim scrolls to its `def`/`over`/`class` and puts the cursor there.
@@ -462,7 +464,7 @@ One helper next to `openStageFile()`, `showUsdaPreview(path, parent)`, below eac
 
 | Where | Today | Notes |
 |---|---|---|
-| Outliner > Composition > an arc | Open as Stage, Copy Asset Path | |
+| Outliner > Composition > an arc | The asset path block (Open as Stage, Show USDA, ... Copy Path) | |
 | Attribute Editor > an arc's ⋮ menu | Remove, Open as Stage, Show in Explorer | |
 | Dependencies panel, right-click | Select Prims Using It, Open as Stage, Reveal, Copy | Not for an asset attribute's file, such as a texture |
 | Layers panel, right-click | Set as Edit Target, ..., Open as Stage | Also for in-memory layers, which Open as Stage can't open |

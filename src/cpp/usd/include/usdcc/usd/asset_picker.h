@@ -200,9 +200,9 @@ public:
     void setFavoriteNameQuestion(std::function<QString(const QString& suggested)> ask) { m_askFavoriteName = std::move(ask); }
     // The folder above the one shown, which the list's ".." row goes to; null when there is none.
     QString parentLocation() const;
-    // The right-click menu of an item of the list: Add to Favourites for a folder, Copy Path,
-    // and for a file the commands for its path (docs/ASSET_PATH_ACTIONS.md §5.4), which have no
-    // stage to write in here. Nothing for the ".." row.
+    // The right-click menu of an item of the list: Add to Favourites and Copy Path for a folder;
+    // for a file the block and commands of its path (docs/ASSET_PATH_ACTIONS.md §5.4), which
+    // have no stage to write in here. Nothing for the ".." row.
     void populateEntryMenu(QMenu* menu, QTreeWidgetItem* item);
 
 private:

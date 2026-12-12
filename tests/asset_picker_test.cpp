@@ -7,6 +7,7 @@
 #include "usdcc/assets/activity.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/ui/category_section.h"
+#include "usdcc/ui/file_manager.h"
 #include "usdcc/usd/asset_path_actions.h"
 #include "usdcc/usd/asset_picker.h"
 #include "usdcc/usd/asset_servers.h"
@@ -623,8 +624,12 @@ USDCC_TEST(asset_picker_item_menu_commands) {
         dialog.populateEntryMenu(&menu, file);
         QStringList texts;
         for (QAction* a : menu.actions()) texts << (a->isSeparator() ? QStringLiteral("-") : a->text());
-        CHECK((texts == QStringList{"Copy Path", "-", "Show Revisions"}), "Copy Path, then the server's command: %s",
-              texts.join(", ").toStdString().c_str());
+        // The app's block (nothing opened from here, so no Open as Stage), then the server's command.
+        CHECK((texts == QStringList{"Show USDA", "Show Prims", usdcc::ui::showInFileManagerText(), "Copy Path", "-",
+                                    "Show Revisions"}),
+              "the block, then the server's command: %s", texts.join(", ").toStdString().c_str());
+        QAction* show = menu.findChild<QAction*>(QStringLiteral("usdcc.show_in_file_manager"));
+        CHECK(show && !show->isEnabled(), "a server's file isn't on this computer");
         menu.actions().back()->trigger();
         CHECK(seen.place == AssetPathContext::Place::Picker && seen.assetPath == "pickertest://alpha/shot.usda" &&
                   seen.scheme == "pickertest" && seen.origin == "test",

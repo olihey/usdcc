@@ -112,29 +112,16 @@ void populateArcMenu(QMenu* menu, const ArcInfo& arc, const PrimMenuContext& con
     }
 
     menu->addSeparator();
-    if (asset) {
-        const QString file = qs(arc.resolvedPath);
-        QAction* open = menu->addAction(tr("Open as Stage"), menu, [file]() {
-            if (openStageHandler()) openStageHandler()(file);
-        });
-        open->setEnabled(openStageHandler() && !arc.assetPath.empty() && !arc.missing && !arc.resolving);
-        QAction* show = menu->addAction(tr("Show USDA"), menu,
-                                        [file]() { showUsdaPreview(file, QApplication::activeWindow()); });
-        show->setEnabled(!arc.assetPath.empty() && !arc.missing && !arc.resolving);
-        QAction* prims = menu->addAction(tr("Show Prims"), menu,
-                                         [file]() { showPrimTree(file, QApplication::activeWindow()); });
-        prims->setEnabled(show->isEnabled());
-        const QString path = arc.assetPath.empty() ? qs(arc.primPath.GetString()) : qs(arc.assetPath);
-        menu->addAction(tr("Copy Asset Path"), menu, [path]() { QApplication::clipboard()->setText(path); });
-        // The file's commands (docs/ASSET_PATH_ACTIONS.md §5.4), the arc's entry its site; an
-        // internal reference names no file. A rewrite is one undo step on the layer it's in.
-        if (!arc.assetPath.empty() && context.stage) {
-            AssetPathContext pathContext = arcPathContext(context.stage->usdStage(), arc);
-            pathContext.environment = stageAssetEnvironment(context.stage->usdStage());
-            if (context.undo) bindAssetPathUndo(pathContext, *context.undo, context.stage);
-            addAssetPathActions(menu, pathContext, context.dialogParent);
-        }
+    // A file's block and commands (docs/ASSET_PATH_ACTIONS.md §5.4), the arc's entry its site:
+    // a rewrite is one undo step on the layer it's in.
+    if (asset && !arc.assetPath.empty()) {
+        if (!context.stage) return;
+        AssetPathContext pathContext = arcPathContext(context.stage->usdStage(), arc);
+        pathContext.environment = stageAssetEnvironment(context.stage->usdStage());
+        if (context.undo) bindAssetPathUndo(pathContext, *context.undo, context.stage);
+        addAssetPathActions(menu, pathContext, context.dialogParent);
     } else if (arc.type != ArcInfo::Type::Variant) {
+        // An internal reference names no file: its prim, as an inherit's.
         const QString path = qs(arc.primPath.GetString());
         menu->addAction(tr("Copy Prim Path"), menu, [path]() { QApplication::clipboard()->setText(path); });
     }

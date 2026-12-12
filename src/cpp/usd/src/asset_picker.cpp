@@ -1554,15 +1554,18 @@ void AssetPickerDialog::populateEntryMenu(QMenu* menu, QTreeWidgetItem* item) {
         QAction* add = menu->addAction(tr("Add to Favourites..."), this, [this, path]() { addFavoriteNamed(path); });
         add->setEnabled(!path.isEmpty() && !isAssetFavorite(path));
     }
-    menu->addAction(tr("Copy Path"), this, [path]() { QApplication::clipboard()->setText(displayPath(path)); });
-    // A file's commands: a path and nothing written, so no stage and nothing to rewrite.
-    // Folders get none: the commands are for a file's path.
-    if (kind == kFile && !path.isEmpty()) {
-        AssetPathContext context = pickedPathContext(path.toStdString());
-        context.origin = item->text(3).toStdString();
-        context.environment = assetsContext(m_options.context).environment();
-        addAssetPathActions(menu, context, this);
+    if (kind != kFile || path.isEmpty()) {
+        // A folder's path; the block and commands are for a file's.
+        menu->addAction(tr("Copy Path"), this, [path]() { QApplication::clipboard()->setText(displayPath(path)); });
+        return;
     }
+    // A file's block and commands (docs/ASSET_PATH_ACTIONS.md §5.4): a path listed here, so
+    // found, and nothing written, so no stage and nothing to rewrite.
+    AssetPathContext context = pickedPathContext(path.toStdString());
+    context.state = AssetPathContext::State::Found;
+    context.origin = item->text(3).toStdString();
+    context.environment = assetsContext(m_options.context).environment();
+    addAssetPathActions(menu, context, this);
 }
 
 }  // namespace usdcc::usd

@@ -1118,8 +1118,9 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
         }
         return row;
     };
-    // One button at the row's right edge, its menu the arc's actions: Remove
-    // (an arc authored here), Open as Stage and Show in Explorer (a file).
+    // One button at the row's right edge, its menu the arc's actions: Remove (an arc authored
+    // here) and Re-import (a file File > Import converted), then the file's block and commands
+    // (docs/ASSET_PATH_ACTIONS.md §5.4). Made each time it opens: a plugin may have added one.
     auto actionsButton = [this, path](const ArcInfo& arc, PropertyRow* row, bool removable) {
         const bool file = !arc.assetPath.empty() &&
                           (arc.type == ArcInfo::Type::Reference || arc.type == ArcInfo::Type::Payload);
@@ -1129,29 +1130,20 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
         button->setPopupMode(QToolButton::InstantPopup);
         auto* menu = new QMenu(button);
         menu->setToolTipsVisible(true);
-        if (removable) {
-            menu->addAction(tr("Remove"), this, [this, path, arc]() {
-                // Queued: removing rebuilds this panel, the menu's button included.
-                QMetaObject::invokeMethod(
-                    this, [this, path, arc]() { prim_actions::removeArc(*m_undoManager, m_stage, path, arc); },
-                    Qt::QueuedConnection);
-            });
-        }
-        if (file) {
-            const QString resolved = qs(arc.resolvedPath);
-            QAction* open = menu->addAction(tr("Open as Stage"), this, [resolved]() { openStageFile(resolved); });
-            open->setEnabled(!arc.missing && !arc.resolving);
-            QAction* show = menu->addAction(tr("Show USDA"), this, [this, resolved]() { showUsdaPreview(resolved, this); });
-            show->setEnabled(!arc.missing && !arc.resolving);
-            QAction* prims = menu->addAction(tr("Show Prims"), this, [this, resolved]() { showPrimTree(resolved, this); });
-            prims->setEnabled(!arc.missing && !arc.resolving);
-            QAction* reveal = menu->addAction(usdcc::ui::showInFileManagerText(), this, [resolved]() { usdcc::ui::showInFileManager(resolved); });
-            reveal->setEnabled(!arc.missing && !arc.resolving && QFileInfo::exists(resolved));
-            // A file File > Import converted (docs/MESH_IMPORT.md §7).
+        connect(menu, &QMenu::aboutToShow, this, [this, path, arc, menu, removable, file]() {
+            menu->clear();
+            if (removable) {
+                menu->addAction(tr("Remove"), this, [this, path, arc]() {
+                    // Queued: removing rebuilds this panel, the menu's button included.
+                    QMetaObject::invokeMethod(
+                        this, [this, path, arc]() { prim_actions::removeArc(*m_undoManager, m_stage, path, arc); },
+                        Qt::QueuedConnection);
+                });
+            }
+            if (!file) return;
             if (!arc.missing && !arc.resolving) {
                 const mesh_import::Provenance from = mesh_import::provenanceOf(arc.resolvedPath);
                 if (from.imported) {
-                    menu->addSeparator();
                     const std::string layerPath = arc.resolvedPath;
                     QAction* again = menu->addAction(tr("Re-import"), this, [this, layerPath]() {
                         mesh_import::reimportInteractively(layerPath, this);
@@ -1160,13 +1152,12 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
                     again->setEnabled(mesh_import::sourceState(from) != mesh_import::SourceState::Missing);
                 }
             }
-            if (arc.missing) {
-                open->setToolTip(tr("The file can't be found"));
-                show->setToolTip(tr("The file can't be found"));
-                prims->setToolTip(tr("The file can't be found"));
-                reveal->setToolTip(tr("The file can't be found"));
-            }
-        }
+            if (!m_stage) return;
+            AssetPathContext context = arcPathContext(m_stage->usdStage(), arc);
+            context.environment = stageAssetEnvironment(m_stage->usdStage());
+            if (m_undoManager) bindAssetPathUndo(context, *m_undoManager, m_stage);
+            addAssetPathActions(menu, context, this);
+        });
         button->setMenu(menu);
         row->addLastWidget(button);  // always the rightmost
     };

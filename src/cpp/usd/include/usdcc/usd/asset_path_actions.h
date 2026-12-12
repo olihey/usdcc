@@ -29,9 +29,19 @@ struct AssetPathContext {
         Layer,       // a layer of the Layer Editor
         Dependency,  // a file of the Dependencies panel
         Arc,         // a reference or payload of the composition arcs
-        Picker       // an item of the Open dialog: no stage, nothing written
+        Picker,      // an item of the Open dialog: no stage, nothing written
+        Text         // a path in the USDA view's text: nothing written here
     };
     Place place = Place::Picker;
+
+    // Whether the file is there, as the place last knew it: no server is asked for it.
+    enum class State {
+        Unknown,    // not looked up, or not found where it was looked for
+        Found,
+        Missing,
+        Resolving   // a server hasn't answered yet
+    };
+    State state = State::Unknown;
 
     std::string assetPath;     // as written: "../Crate@approved/Crate.usd"
     std::string resolvedPath;  // what it resolves to, as shown (logical, without a stack id); empty if unknown
@@ -79,24 +89,34 @@ struct ApplicableAssetPathAction {
     std::string id;
     std::string label;
     std::optional<std::string> disabled;
+    bool builtIn = false;  // the app's own: a block before the plugins' commands
 };
 
-// The commands, built-in ones first, in the order added.
+// The commands: the app's own (Open as Stage, Copy Path, ...; asset_path_menu.h adds them),
+// then the plugins', each in the order added.
 class AssetPathActions {
 public:
     static AssetPathActions& instance();
-    // False for one without an id, a label or `run`.
+    // A plugin's command. False for one without an id, a label or `run`, or with the id of a
+    // built-in one, which a plugin can't replace.
     bool add(AssetPathAction action);
+    // One of the app's own; adding it again replaces it.
+    bool addBuiltIn(AssetPathAction action);
+    // A plugin's command, or a built-in one.
     bool remove(const std::string& id);
+    // The plugins' commands.
     const std::vector<AssetPathAction>& actions() const { return m_actions; }
+    const std::vector<AssetPathAction>& builtIns() const { return m_builtIns; }
     const AssetPathAction* find(const std::string& id) const;
-    // Those that apply to `context`, in menu order. A command whose applies or disabled throws
-    // is left out, as one that doesn't apply.
+    // Those that apply to `context`, in menu order: the built-in ones, then the plugins'. A
+    // command whose applies or disabled throws is left out, as one that doesn't apply. The
+    // plugins' are for files: none applies to an in-memory layer ("anon:...").
     std::vector<ApplicableAssetPathAction> applicable(const AssetPathContext& context) const;
-    // Every command gone (tests).
+    // The plugins' commands gone (tests); the built-in ones stay.
     void clear() { m_actions.clear(); }
 
 private:
+    std::vector<AssetPathAction> m_builtIns;
     std::vector<AssetPathAction> m_actions;
 };
 

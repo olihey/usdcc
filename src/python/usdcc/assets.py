@@ -103,7 +103,8 @@ def stat(path: str, environment: str | None = None) -> Entry | None:
 # Commands on an asset path (docs/ASSET_PATH_ACTIONS.md section 5).
 
 #: What a command gets. Its properties: ``place`` (where it's shown: "asset_field", "layer",
-#: "dependency", "arc" or "picker"), ``asset_path`` (as written), ``resolved_path``, ``scheme``
+#: "dependency", "arc", "picker" (the Open dialog) or "text" (the USDA view)), ``asset_path`` (as
+#: written), ``state`` ("found", "missing", "resolving" or "unknown"), ``resolved_path``, ``scheme``
 #: ("" for a local file), ``origin`` (the server that answered), ``environment``, ``name`` (the
 #: file's), ``stage`` (a Usd.Stage, or None in the Open dialog) and ``sites`` (where it's written:
 #: (kind, layer identifier, spec path, the path as written there) tuples, kind being "sublayer",
@@ -151,7 +152,8 @@ def remove_path_action(id: str) -> bool:
 
 
 def path_actions() -> builtins.list[PathAction]:
-    """Every command, the app's and every plugin's, in menu order."""
+    """The commands plugins and scripts added, in menu order. The app's own block (Open as Stage,
+    Copy Path, ...) comes before them in every menu, and isn't listed here."""
     return [PathAction(id, label, tuple(schemes), confirm)
             for id, label, schemes, confirm in _native.asset_path_actions()]
 

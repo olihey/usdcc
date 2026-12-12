@@ -90,6 +90,29 @@ USDCC_TEST(asset_path_actions_registry) {
     CHECK(actions.find("b") && !actions.find("a"), "found by id");
 }
 
+// The app's own block: before the plugins', apart from them (a test's clear() keeps it), and not
+// replaced by a plugin's command of the same id. Plugins' commands skip in-memory layers.
+USDCC_TEST(asset_path_actions_built_in) {
+    const Clean clean;
+    AssetPathActions& actions = AssetPathActions::instance();
+    actions.clear();
+    actions.add(action("plugin", "Plugin's"));
+    CHECK(actions.addBuiltIn(action("usdcc.test_show", "Show")), "a built-in one");
+    CHECK(!actions.add(action("usdcc.test_show", "Not Mine")), "a plugin can't replace it");
+    const AssetPathContext local = usdcc::usd::pickedPathContext("./a.usd");
+    const auto found = actions.applicable(local);
+    CHECK(found.size() == 2 && found[0].id == "usdcc.test_show" && found[0].builtIn && found[1].id == "plugin" &&
+              !found[1].builtIn,
+          "the built-in one first, marked");
+    actions.clear();
+    CHECK(actions.actions().empty() && actions.find("usdcc.test_show"), "clear() leaves the built-in ones");
+    actions.add(action("plugin", "Plugin's"));
+    const SdfLayerRefPtr memory = SdfLayer::CreateAnonymous(".usda");
+    const auto inMemory = actions.applicable(usdcc::usd::pickedPathContext(memory->GetIdentifier()));
+    CHECK(inMemory.size() == 1 && inMemory[0].builtIn, "an in-memory layer: the built-in ones only");
+    CHECK(actions.remove("usdcc.test_show") && actions.builtIns().empty(), "removed");
+}
+
 USDCC_TEST(asset_path_actions_applicable) {
     const Clean clean;
     AssetPathActions& actions = AssetPathActions::instance();

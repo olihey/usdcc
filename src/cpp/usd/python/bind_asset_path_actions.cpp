@@ -65,6 +65,7 @@ const char* placeName(AssetPathContext::Place place) {
         case AssetPathContext::Place::Dependency: return "dependency";
         case AssetPathContext::Place::Arc: return "arc";
         case AssetPathContext::Place::Picker: return "picker";
+        case AssetPathContext::Place::Text: return "text";
     }
     return "";
 }
@@ -121,6 +122,17 @@ void bindAssetPathActions(py::module_& m) {
     py::class_<PathContext>(m, "AssetPathContext")
         .def_property_readonly("place", [](const PathContext& self) { return placeName(self.context.place); })
         .def_property_readonly("asset_path", [](const PathContext& self) { return self.context.assetPath; })
+        // "found", "missing", "resolving" (a server hasn't answered) or "unknown".
+        .def_property_readonly("state",
+                               [](const PathContext& self) {
+                                   switch (self.context.state) {
+                                       case AssetPathContext::State::Found: return "found";
+                                       case AssetPathContext::State::Missing: return "missing";
+                                       case AssetPathContext::State::Resolving: return "resolving";
+                                       case AssetPathContext::State::Unknown: break;
+                                   }
+                                   return "unknown";
+                               })
         .def_property_readonly("resolved_path", [](const PathContext& self) { return self.context.resolvedPath; })
         .def_property_readonly("scheme", [](const PathContext& self) { return self.context.scheme; })
         .def_property_readonly("origin", [](const PathContext& self) { return self.context.origin; })
@@ -210,7 +222,7 @@ void bindAssetPathActions(py::module_& m) {
             return AssetPathActions::instance().remove(id);
         },
         py::arg("id"));
-    // Every command, the app's and plugins' too: (id, label, schemes, confirm).
+    // The plugins' commands: (id, label, schemes, confirm). The app's own are its menus' (Qt).
     m.def("asset_path_actions", []() {
         py::list actions;
         for (const AssetPathAction& action : AssetPathActions::instance().actions()) {

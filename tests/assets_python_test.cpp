@@ -230,11 +230,15 @@ else:
 picked = a.path_context("webdav://studio/chars/Crate.usd")
 assert picked.place == "picker" and picked.scheme == "webdav" and picked.name == "Crate.usd", picked.name
 assert picked.stage is None and picked.sites == [] and picked.why_not_rewritable(), "nothing written"
+assert picked.state == "unknown", picked.state
 shown = {id: (label, why) for id, label, why in a.applicable_path_actions(picked)}
 assert "test.copy" in shown and "test.s3" not in shown and "test.broken" not in shown, shown
 assert shown["test.greyed"] == ("Approve...", "You may not move labels."), shown["test.greyed"]
 local = {id for id, _, _ in a.applicable_path_actions(a.path_context("/show/a.usd"))}
 assert "test.copy" not in local and "test.fails" in local, local
+memory = Sdf.Layer.CreateAnonymous(".usda")
+assert not [id for id, _, _ in a.applicable_path_actions(a.path_context(memory.identifier)) if id.startswith("test.")], \
+    "an in-memory layer is no file"
 
 # Running one: the context, and what it raised.
 a.run_path_action("test.copy", picked)

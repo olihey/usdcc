@@ -214,15 +214,21 @@ host.addAssetPathAction(action);  // and AssetPathActions::instance().add() else
 
 | Where | How |
 |---|---|
-| **The asset field** | A **⋮** button after Browse, its menu Browse..., Copy Path, Copy Resolved Path, then the path's commands (*built*, §5.7). Browse and Rel/Abs stay buttons: a split button would be the app's first, and Rel/Abs is used often |
-| **Layer Editor** | A layer's menu, at its end (*built*, §5.7) |
-| **Dependencies** | A file's menu, at its end (*built*, §5.7, one file); with several files selected, the commands every one of them has |
-| **Composition arcs** | The Outliner's Composition submenu: a reference's or payload's entry, after Copy Asset Path (*built*, §5.7); in the Attribute Editor, the arc's file field (the asset field) |
-| **Open dialog** | A file's menu, after Copy Path (*built*, §5.7); `stage` empty, no `replace_path` |
+| **The asset field** | A **⋮** button after Browse, its menu Browse..., then the block (*built*, §5.7). Browse and Rel/Abs stay buttons: a split button would be the app's first, and Rel/Abs is used often |
+| **Layer Editor** | A layer's menu: Copy Identifier, then the block (*built*, §5.7) |
+| **Dependencies** | A file's menu: Select Prims Using It, Re-import, Load/Unload Everywhere, then the block (*built*, §5.7, one file); with several files selected, the commands every one of them has |
+| **Composition arcs** | The Outliner's Composition submenu: a reference's or payload's entry, its details, then the block (*built*, §5.7); in the Attribute Editor, the arc row's actions button (Remove, Re-import, then the block) and its file field (the asset field) |
+| **The USDA view** | A file link's menu: Open Here, Open in New Panel, then the block (*built*, §5.7) |
+| **Open dialog** | A file's menu: the block, without Open as Stage (*built*, §5.7); `stage` empty, no `replace_path` |
 | **Asset Browser** | The strip's buttons and its menu ([ASSET_BROWSER.md](ASSET_BROWSER.md) §7.2) |
 | **The status bar's environment menu** | Commands for a server, not a path (§5.5) |
 
-- **Built-ins first,** then a separator and the plugins' commands.
+- **One block, the same everywhere** (*built*, §5.7): after the menu's own entries and a
+  separator, the app's commands in a fixed order (Open as Stage, Show USDA, Show Prims, Show in
+  the file manager, Copy Path, Copy Resolved Path), then a separator and the plugins' commands.
+  An entry that can't be used is greyed with the reason, not left out, so the block keeps its
+  shape; only Copy Resolved Path (when there is nothing else to copy) and Open as Stage (in the
+  Open dialog) are left out.
 - **Grouped by plugin in a submenu** named after it once one plugin has more than three that
   apply, so a long menu doesn't grow longer for every resolver (§10 #2).
 
@@ -318,7 +324,8 @@ its elements together.
   parent writes it, `LayerEntry::authoredPath`) rather than by resolving the parent's sublayer
   paths again: a missing sublayer, or a muted one that isn't open, has no layer to resolve to
   but can still be pointed elsewhere. The root and session layers are written nowhere; their
-  commands show, with no site, so `whyNotRewritable()` says why a rewrite can't be done. In-memory layers get none.
+  commands show, with no site, so `whyNotRewritable()` says why a rewrite can't be done.
+  In-memory layers get the app's block only (see the block, below).
   A rewrite is one undo step on the parent. **Edge:** a muted sublayer rewritten to another path
   comes back unmuted, since muting is by identifier; undo brings the old path back muted. Test:
   `asset_path_menu_layer_editor`, compiled here, not run.
@@ -333,8 +340,7 @@ its elements together.
   `dependency_path_context` in `usdcc_tests` passes here, against stand-ins for the server
   lookups (local files only); `dependencies_panel_path_commands` is compiled, not run.
   Several rows at once (`run_many`) is still to come.
-- **The Open dialog** has it (2026-12-11): a file's menu in the list ends with its commands,
-  after Copy Path. The context is `pickedPathContext()`: the item's path (a file on disk or a
+- **The Open dialog** has it (2026-12-11): a file's menu in the list ends with its commands. The context is `pickedPathContext()`: the item's path (a file on disk or a
   server's logical path), the server that listed it (the list's Server column) and the
   dialog's environment; no stage and no site, so `whyNotRewritable()` says why nothing can be
   rewritten. A command that needs to write must check that first. Folders get none: the
@@ -342,7 +348,7 @@ its elements together.
   `asset_picker_item_menu_commands`, on the fake source, compiled here, not run.
 - **Composition arcs** have it (2026-12-11) in both places: the Attribute Editor's arc file
   field (the asset field, above) and the Outliner's Composition submenu, where a reference's or
-  payload's entry ends with the file's commands after Copy Asset Path. Both use
+  payload's entry ends with the file's commands after its details. Both use
   `arcPathContext()`, the arc's entry in its list op as the site; an arc from inside a
   referenced file is refused with the reason, and an internal reference names no file and gets
   none. A rewrite is one undo step on the menu's stage. Test:
@@ -371,8 +377,33 @@ its elements together.
     also run here in a plain Python 3.13, against OpenUSD built with Python and a module of the
     binding alone: it passes, and Python exits cleanly with commands still registered. The
     native plugin's check (`plugin_native_test.cpp`) is not built here.
-- **Not yet:** the built-in commands moved onto it (waiting on a decision about the menus'
-  layout), `run_many`, and the context's `forget`, `can`, `pin` and `revision`
+- **The app's own commands are on the registry too** (2026-12-12), as one block shown the same
+  way in every menu of a path: the asset field, the Attribute Editor's arc row, the Layer Editor,
+  Dependencies, the Outliner's arcs, the USDA view's links and the Open dialog. Each menu used
+  to have its own mix (Copy Path here, Open as Stage there, Show USDA in three of seven).
+  - **Kept apart:** `addBuiltIn()` registers them under `usdcc.*` ids
+    (`ensureBuiltInAssetPathActions()` in `asset_path_menu.cpp`, as they need Qt); `actions()`
+    and `clear()` are the plugins' only, `add()` refuses a built-in's id, and `applicable()`
+    lists the built-ins first with `builtIn` set, so the menu puts the separator between.
+  - **Where the file is** is the context's new `state` (`Found`, `Missing`, `Resolving`,
+    `Unknown`), set by each place from what it already knows (the field's lookup, the arc's
+    and the Dependencies row's `missing`/`resolving`, a listed file in the Open dialog), and the
+    reason a built-in is greyed: "The file can't be found", "The server hasn't answered yet",
+    "Not found"; "Not a USD layer" for Open as Stage and the two Shows on a texture; "Not a file
+    on this computer" for Show in the file manager on a server; and "It's this stage's root
+    layer" for Open as Stage. Python sees `state` as `"found"`, `"missing"`, `"resolving"` or
+    `"unknown"`, and the USDA view's place as `"text"` (`Place::Text`).
+  - **An in-memory layer** gets the block (its identifier opens and shows) but no plugin's
+    command: a resolver knows nothing of it.
+  - **Gone from the menus:** the duplicate Copy Path and Copy Resolved Path in the asset field,
+    and the old per-menu Show/Open entries. The Outliner's internal reference, which names no
+    file, has Copy Prim Path instead of a greyed Open as Stage and Show USDA. Folders in the Open
+    dialog keep Add to Favourites and Copy Path.
+  - **Tests:** `asset_path_actions_built_in` (the lists kept apart) passes here; the menu tests
+    (`asset_path_menu_*`, `composition_section_in_attribute_editor`, `prim_context_menu_*`,
+    `asset_picker_item_menu_commands`, the USDA view's link menu) are updated and compiled for
+    syntax, not run.
+- **Not yet:** `run_many`, and the context's `forget`, `can`, `pin` and `revision`
   (phases 2 and 3).
 
 ## 6. Calling the server

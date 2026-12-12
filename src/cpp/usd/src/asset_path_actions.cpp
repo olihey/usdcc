@@ -64,49 +64,74 @@ AssetPathActions& AssetPathActions::instance() {
     return actions;
 }
 
-bool AssetPathActions::add(AssetPathAction action) {
+namespace {
+
+bool addTo(std::vector<AssetPathAction>& actions, AssetPathAction action) {
     if (action.id.empty() || action.label.empty() || !action.run) return false;
     for (std::string& scheme : action.schemes) {
         std::transform(scheme.begin(), scheme.end(), scheme.begin(), [](unsigned char c) { return char(std::tolower(c)); });
     }
-    for (AssetPathAction& existing : m_actions) {
+    for (AssetPathAction& existing : actions) {
         if (existing.id == action.id) {
             existing = std::move(action);  // keeps its place
             return true;
         }
     }
-    m_actions.push_back(std::move(action));
+    actions.push_back(std::move(action));
     return true;
 }
 
-bool AssetPathActions::remove(const std::string& id) {
-    const auto it = std::find_if(m_actions.begin(), m_actions.end(), [&id](const AssetPathAction& a) { return a.id == id; });
-    if (it == m_actions.end()) return false;
-    m_actions.erase(it);
+bool removeFrom(std::vector<AssetPathAction>& actions, const std::string& id) {
+    const auto it = std::find_if(actions.begin(), actions.end(), [&id](const AssetPathAction& a) { return a.id == id; });
+    if (it == actions.end()) return false;
+    actions.erase(it);
     return true;
 }
 
-const AssetPathAction* AssetPathActions::find(const std::string& id) const {
-    for (const AssetPathAction& action : m_actions) {
-        if (action.id == id) return &action;
-    }
-    return nullptr;
-}
-
-std::vector<ApplicableAssetPathAction> AssetPathActions::applicable(const AssetPathContext& context) const {
-    std::vector<ApplicableAssetPathAction> result;
-    for (const AssetPathAction& action : m_actions) {
+void applicableOf(const std::vector<AssetPathAction>& actions, const AssetPathContext& context, bool builtIn,
+                  std::vector<ApplicableAssetPathAction>& result) {
+    for (const AssetPathAction& action : actions) {
         if (!action.schemes.empty() &&
             std::find(action.schemes.begin(), action.schemes.end(), context.scheme) == action.schemes.end()) {
             continue;
         }
         try {
             if (action.applies && !action.applies(context)) continue;
-            result.push_back({action.id, action.label, action.disabled ? action.disabled(context) : std::nullopt});
+            result.push_back({action.id, action.label, action.disabled ? action.disabled(context) : std::nullopt, builtIn});
         } catch (...) {
             // A plugin's mistake hides its own command, not the menu.
         }
     }
+}
+
+}  // namespace
+
+bool AssetPathActions::add(AssetPathAction action) {
+    for (const AssetPathAction& builtIn : m_builtIns) {
+        if (builtIn.id == action.id) return false;
+    }
+    return addTo(m_actions, std::move(action));
+}
+
+bool AssetPathActions::addBuiltIn(AssetPathAction action) { return addTo(m_builtIns, std::move(action)); }
+
+bool AssetPathActions::remove(const std::string& id) { return removeFrom(m_actions, id) || removeFrom(m_builtIns, id); }
+
+const AssetPathAction* AssetPathActions::find(const std::string& id) const {
+    for (const std::vector<AssetPathAction>* actions : {&m_builtIns, &m_actions}) {
+        for (const AssetPathAction& action : *actions) {
+            if (action.id == id) return &action;
+        }
+    }
+    return nullptr;
+}
+
+std::vector<ApplicableAssetPathAction> AssetPathActions::applicable(const AssetPathContext& context) const {
+    std::vector<ApplicableAssetPathAction> result;
+    applicableOf(m_builtIns, context, true, result);
+    // An in-memory layer is no file a resolver knows.
+    const std::string& path = context.resolvedPath.empty() ? context.assetPath : context.resolvedPath;
+    if (!PXR_NS::SdfLayer::IsAnonymousLayerIdentifier(path)) applicableOf(m_actions, context, false, result);
     return result;
 }
 
@@ -153,6 +178,11 @@ AssetPathContext arcPathContext(const PXR_NS::UsdStageRefPtr& stage, const ArcIn
     context.resolvedPath = arc.resolvedPath;
     context.origin = arc.origin;
     const bool file = !arc.assetPath.empty();
+    if (file) {
+        context.state = arc.missing     ? AssetPathContext::State::Missing
+                        : arc.resolving ? AssetPathContext::State::Resolving
+                                        : AssetPathContext::State::Found;
+    }
     if (file && (arc.type == ArcInfo::Type::Reference || arc.type == ArcInfo::Type::Payload)) {
         context.sites.push_back(AssetPathSite{arc.type == ArcInfo::Type::Payload ? Kind::Payload : Kind::Reference,
                                              arc.layerIdentifier, arc.specPath, arc.assetPath});
@@ -170,6 +200,8 @@ AssetPathContext attributePathContext(const PXR_NS::UsdAttribute& attribute, PXR
     if (!attribute.Get(&value, time) || value.GetAssetPath().empty()) return context;
     context.assetPath = value.GetAssetPath();
     context.resolvedPath = value.GetResolvedPath();
+    // Not found, or a server that hasn't answered: the value doesn't tell them apart.
+    if (!context.resolvedPath.empty()) context.state = AssetPathContext::State::Found;
     // The strongest spec that writes it: what the field shows, and what's rewritten. It may be
     // inside a referenced file, whose site is then refused with that reason.
     for (const PXR_NS::SdfPropertySpecHandle& spec : attribute.GetPropertyStack(time)) {

@@ -599,33 +599,23 @@ void LayerEditorViewPanel::populateLayerMenu(QMenu* menu, const std::string& ide
     flattenFile->setToolTip(tr("Write it, its sublayers merged in, to a new file; the stage stays as it is"));
 
     menu->addSeparator();
-    const QString path = realPath(*entry);
     const QString id = qs(entry->identifier);
     menu->addAction(tr("Copy Identifier"), this, [id]() { QApplication::clipboard()->setText(id); });
-    QAction* copy = menu->addAction(tr("Copy Path"), this,
-                                    [path]() { QApplication::clipboard()->setText(usdcc::usd::displayPath(path)); });
-    copy->setEnabled(!path.isEmpty());
-    QAction* reveal = menu->addAction(usdcc::ui::showInFileManagerText(), this, [path]() { usdcc::ui::showInFileManager(path); });
-    reveal->setEnabled(!path.isEmpty() && QFileInfo::exists(path));
-    QAction* open = menu->addAction(tr("Open as Stage"), this, [path]() { openStageFile(path); });
-    open->setEnabled(!path.isEmpty() && !entry->root);
-    // By identifier, so an in-memory layer can show too.
-    QAction* show = menu->addAction(tr("Show USDA"), this, [this, id]() { showUsdaPreview(id, this); });
-    show->setEnabled(bool(entry->layer));
-    QAction* prims = menu->addAction(tr("Show Prims"), this, [this, id]() { showPrimTree(id, this); });
-    prims->setEnabled(bool(entry->layer));
 
-    // The commands for its path (docs/ASSET_PATH_ACTIONS.md §5.4), written in its parent's
-    // sublayer list; the root and session layers are written nowhere and get the read-only ones.
-    if (currentStage() && !entry->anonymous) {
-        const LayerEntry* parent = findParent(m_layers, identifier);
-        AssetPathContext context = layerPathContext(currentStage()->usdStage(), entry->identifier,
-                                                    parent ? parent->identifier : std::string(), entry->authoredPath);
-        context.origin = entry->origin;
-        context.environment = stageAssetEnvironment(currentStage()->usdStage());
-        if (m_undoManager) bindAssetPathUndo(context, *m_undoManager, currentStage());
-        addAssetPathActions(menu, context, this);
-    }
+    // The path's block and commands (docs/ASSET_PATH_ACTIONS.md §5.4), as written in its
+    // parent's sublayer list; the root and session layers are written nowhere. An in-memory
+    // layer gets the block too, by its identifier: Show USDA and Show Prims find it.
+    if (!currentStage()) return;
+    const LayerEntry* parent = findParent(m_layers, identifier);
+    AssetPathContext context = layerPathContext(currentStage()->usdStage(), entry->identifier,
+                                                parent ? parent->identifier : std::string(), entry->authoredPath);
+    context.origin = entry->origin;
+    context.state = entry->missing     ? AssetPathContext::State::Missing
+                    : entry->resolving ? AssetPathContext::State::Resolving
+                                       : AssetPathContext::State::Found;
+    context.environment = stageAssetEnvironment(currentStage()->usdStage());
+    if (m_undoManager) bindAssetPathUndo(context, *m_undoManager, currentStage());
+    addAssetPathActions(menu, context, this);
 }
 
 std::string LayerEditorViewPanel::selectedIdentifier() const {

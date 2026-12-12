@@ -22,8 +22,16 @@ class UndoManager;
 USDCC_USD_UI_API void bindAssetPathUndo(AssetPathContext& context, UndoManager& undo, const StageRefPtr& stage);
 
 // The commands that apply to `context`, at the end of `menu`, after a separator when it has
-// entries already: "Group/Name" in a submenu, a greyed one with its reason as its tooltip.
-// One with a question asks it first; one that fails says so in a toast. How many were added.
+// entries already: the app's own block (ensureBuiltInAssetPathActions()), then after another
+// separator the plugins'. "Group/Name" in a submenu, a greyed one with its reason as its
+// tooltip. One with a question asks it first; one that fails says so in a toast. How many were
+// added.
 USDCC_USD_UI_API int addAssetPathActions(QMenu* menu, const AssetPathContext& context, QWidget* dialogParent = nullptr);
+
+// The app's own commands, the same block in every menu of a path (§5.4), each greyed with its
+// reason where it can't be done: Open as Stage (not in the Open dialog), Show USDA, Show Prims,
+// Show in the file manager, Copy Path (as written) and Copy Resolved Path (when it differs).
+// Added once; addAssetPathActions() makes sure of it.
+USDCC_USD_UI_API void ensureBuiltInAssetPathActions();
 
 }  // namespace usdcc::usd

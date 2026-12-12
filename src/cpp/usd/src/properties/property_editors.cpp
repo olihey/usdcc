@@ -28,9 +28,7 @@
 #include <pxr/usd/usd/attributeLimits.h>
 #include <pxr/usd/usd/colorSpaceAPI.h>
 
-#include <QApplication>
 #include <QCheckBox>
-#include <QClipboard>
 #include <QComboBox>
 #include <QDir>
 #include <QFileDialog>
@@ -708,16 +706,21 @@ private:
         menu->clear();
         QAction* browseAction = menu->addAction(tr("Browse..."), this, [this]() { browse(); });
         browseAction->setEnabled(!m_readOnly);
-        const QString path = m_path;
-        QAction* copy = menu->addAction(tr("Copy Path"), this, [path]() { QApplication::clipboard()->setText(path); });
-        copy->setEnabled(!path.isEmpty());
-        const QString resolved = path.isEmpty() ? QString() : resolvedPath();
-        QAction* copyResolved = menu->addAction(tr("Copy Resolved Path"), this,
-                                                [resolved]() { QApplication::clipboard()->setText(displayPath(resolved)); });
-        copyResolved->setEnabled(!resolved.isEmpty());
-        // The shown path's own commands. Its context is made now: the value may have changed
-        // since the field was, and a plugin may have added or removed one.
-        if (!path.isEmpty() && m_pathContext) addAssetPathActions(menu, m_pathContext(), this);
+        if (m_path.isEmpty()) return;
+        // The path's block and commands (docs/ASSET_PATH_ACTIONS.md §5.4). Its context is made
+        // now: the value may have changed since the field was, and a plugin may have added or
+        // removed a command. Where the file is, as this field shows it.
+        AssetPathContext context = m_pathContext ? m_pathContext() : pickedPathContext(m_path.toStdString());
+        context.place = AssetPathContext::Place::AssetField;
+        const LocatedAsset asset = located();
+        context.resolvedPath = asset.path;
+        // A relative path on a server takes the server's scheme.
+        if (const std::string scheme = assetPathScheme(asset.path); !scheme.empty()) context.scheme = scheme;
+        if (!asset.origin.empty()) context.origin = asset.origin;
+        context.state = !asset.path.empty() ? AssetPathContext::State::Found
+                        : asset.resolving   ? AssetPathContext::State::Resolving
+                                            : AssetPathContext::State::Missing;
+        addAssetPathActions(menu, context, this);
     }
     void toggleRelative() {
         const QString dir = layerDir();

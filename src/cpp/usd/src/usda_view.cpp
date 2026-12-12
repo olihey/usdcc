@@ -2,6 +2,7 @@
 #include "usdcc/core/qt_text.h"
 #include "usdcc/ui/deferred_refresh.h"
 #include "usdcc/ui/theme.h"
+#include "usdcc/usd/asset_path_menu.h"
 #include "usdcc/usd/asset_settings.h"
 
 #include "usdcc/usd/asset_servers.h"
@@ -1483,17 +1484,20 @@ void UsdaView::populateLinkMenu(QMenu* menu, const usdcc::ui::LineView::Link& li
     if (!m_host.openInNewLabel.isEmpty()) {
         menu->addAction(m_host.openInNewLabel, this, [open]() { open(true); })->setEnabled(layer);
     }
-    menu->addAction(tr("Open as Stage"), this, [resolved]() { openStageFile(resolved); })->setEnabled(layer);
-    menu->addAction(tr("Show USDA"), this, [this, resolved]() { showUsdaPreview(resolved, this); })->setEnabled(layer);
-    menu->addAction(tr("Show Prims"), this, [this, resolved]() { showPrimTree(resolved, this); })->setEnabled(layer);
-    menu->addAction(usdcc::ui::showInFileManagerText(), this, [resolved]() { usdcc::ui::showInFileManager(resolved); })
-        ->setEnabled(found && QFileInfo::exists(resolved));
-    menu->addSeparator();
-    menu->addAction(tr("Copy Path"), this, [target]() { QApplication::clipboard()->setText(target); });
-    menu->addAction(tr("Copy Resolved Path"), this, [resolved]() {
-            QApplication::clipboard()->setText(usdcc::usd::displayPath(resolved));
-        })
-        ->setEnabled(found);
+    // The path's block and commands (docs/ASSET_PATH_ACTIONS.md §5.4). Nothing written here
+    // that they could rewrite: the text is the editor's.
+    AssetPathContext context = pickedPathContext(target.toStdString());
+    context.place = AssetPathContext::Place::Text;
+    context.resolvedPath = resolved.toStdString();
+    if (const std::string scheme = assetPathScheme(context.resolvedPath); !scheme.empty()) context.scheme = scheme;
+    context.state = found       ? AssetPathContext::State::Found
+                    : resolving ? AssetPathContext::State::Resolving
+                                : AssetPathContext::State::Missing;
+    if (m_stage) {
+        context.stage = m_stage->usdStage();
+        context.environment = stageAssetEnvironment(context.stage);
+    }
+    addAssetPathActions(menu, context, this);
 }
 
 // ---- Editing (§7, phase 3) ----------------------------------------------------------------

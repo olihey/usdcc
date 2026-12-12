@@ -6,6 +6,7 @@
 // Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
 
+#include "usdcc/ui/file_manager.h"
 #include "usdcc/ui/scale_controller.h"
 #include "usdcc/usd/asset_path_menu.h"
 #include "usdcc/usd/layer_editor_view_panel.h"
@@ -108,10 +109,16 @@ USDCC_TEST(asset_path_menu_entries_and_undo) {
     bindAssetPathUndo(context, *f.undo, f.stage);
 
     QMenu menu;
-    menu.addAction(QStringLiteral("Copy Path"));
+    menu.addAction(QStringLiteral("Copy Identifier"));
     const int added = addAssetPathActions(&menu, context);
-    CHECK(added == 5, "every command for a local file, the server's left out: %d", added);
+    // The app's five (no resolved path to copy), then the plugins' five for a local file.
+    CHECK(added == 10, "every command for a local file, the server's left out: %d", added);
     CHECK(menu.actions().size() >= 2 && menu.actions()[1]->isSeparator(), "after a separator");
+    QAction* lastBuiltIn = named(&menu, "usdcc.copy_path");
+    const int at = int(menu.actions().indexOf(lastBuiltIn));
+    CHECK(lastBuiltIn && at + 1 < menu.actions().size() && menu.actions()[at + 1]->isSeparator() &&
+              menu.actions()[at + 2]->objectName() == QStringLiteral("test.pin"),
+          "the app's block, a separator, then the plugins'");
     CHECK(!named(&menu, "test.server"), "a command for another scheme isn't there");
     QAction* request = named(&menu, "test.request");
     CHECK(request && request->text() == QStringLiteral("Request...") && request->parent() != &menu,
@@ -141,13 +148,19 @@ USDCC_TEST(asset_path_menu_entries_and_undo) {
     CHECK(f.value() == "./a.usda", "a command removed since the menu was built doesn't run");
 }
 
-USDCC_TEST(asset_path_menu_nothing_applies) {
+USDCC_TEST(asset_path_menu_built_ins_only) {
     Fixture f;
     AssetPathActions::instance().clear();
     QMenu menu;
-    menu.addAction(QStringLiteral("Copy Path"));
-    CHECK(addAssetPathActions(&menu, pickedPathContext("./a.usda")) == 0 && menu.actions().size() == 1,
-          "no command: no separator either");
+    menu.addAction(QStringLiteral("Copy Identifier"));
+    CHECK(addAssetPathActions(&menu, pickedPathContext("./a.usda")) == 5, "the app's block alone");
+    int separators = 0;
+    for (QAction* action : menu.actions()) separators += action->isSeparator() ? 1 : 0;
+    CHECK(separators == 1 && menu.actions().back()->objectName() == QStringLiteral("usdcc.copy_path"),
+          "no plugins' commands: no separator after the block");
+    QAction* open = named(&menu, "usdcc.open_as_stage");
+    CHECK(open && !open->isEnabled() && open->toolTip() == QStringLiteral("Not found"),
+          "a path nobody looked up: greyed, with why");
 }
 
 namespace {
@@ -181,6 +194,12 @@ USDCC_TEST(asset_path_menu_asset_field) {
     actions.clear();
     actions.add(action("test.pin", "Pin to Revision 12",
                        [](const AssetPathContext& c) { c.replacePath("Pin to Revision 12", "./a@12.usda"); }));
+    // The file is there, so it resolves: the whole block, Copy Resolved Path too.
+    QFile a(f.dir.filePath(QStringLiteral("a.usda")));
+    CHECK(a.open(QIODevice::WriteOnly) && a.write("#usda 1.0\n") > 0, "a.usda written");
+    a.close();
+    const QStringList block{"Browse...",  "-",         "Open as Stage", "Show USDA",
+                            "Show Prims", usdcc::ui::showInFileManagerText(), "Copy Path", "Copy Resolved Path"};
 
     // Without a context (Add Input's field): only its own entries.
     {
@@ -190,7 +209,7 @@ USDCC_TEST(asset_path_menu_asset_field) {
         QMenu* menu = openedMoreMenu(plain.get());
         CHECK(menu, "a ⋮ button with a menu");
         if (!menu) return;
-        CHECK((texts(menu) == QStringList{"Browse...", "Copy Path", "Copy Resolved Path"}), "its own: %s",
+        CHECK(texts(menu) == block, "Browse, then the block: %s",
               qPrintable(texts(menu).join(", ")));
     }
 
@@ -212,8 +231,8 @@ USDCC_TEST(asset_path_menu_asset_field) {
     QMenu* menu = openedMoreMenu(editor.get());
     CHECK(menu && made == 1, "made when it opens");
     if (!menu) return;
-    CHECK((texts(menu) == QStringList{"Browse...", "Copy Path", "Copy Resolved Path", "-", "Pin to Revision 12"}),
-          "its own, then the path's: %s", qPrintable(texts(menu).join(", ")));
+    CHECK((texts(menu) == block + QStringList{"-", "Pin to Revision 12"}), "the block, then the plugin's: %s",
+          qPrintable(texts(menu).join(", ")));
 
     QUndoStack* history = f.undo->stack(f.stage);
     const int steps = history->count();
@@ -224,10 +243,11 @@ USDCC_TEST(asset_path_menu_asset_field) {
     menu = openedMoreMenu(editor.get());
     CHECK(made == 2 && texts(menu).count(QStringLiteral("Pin to Revision 12")) == 1, "made afresh, each entry once");
 
-    // An empty field has nothing to copy and no commands.
+    // An empty field has no path: Browse alone.
     editor->setValue(VtValue(SdfAssetPath()));
     menu = openedMoreMenu(editor.get());
-    CHECK(made == 2 && texts(menu).size() == 3 && !menu->actions()[1]->isEnabled(), "empty: its own entries, greyed");
+    CHECK(made == 2 && texts(menu) == QStringList{"Browse..."}, "empty: Browse alone: %s",
+          qPrintable(texts(menu).join(", ")));
 }
 
 USDCC_TEST(asset_path_menu_layer_editor) {

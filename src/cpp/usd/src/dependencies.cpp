@@ -192,6 +192,9 @@ AssetPathContext dependencyPathContext(const PXR_NS::UsdStageRefPtr& stage, cons
     };
     AssetPathContext context = filePathContext(stage, file.assetPath, file.resolvedPath, file.layers, names);
     context.origin = file.origin;
+    context.state = file.missing     ? AssetPathContext::State::Missing
+                    : file.resolving ? AssetPathContext::State::Resolving
+                                     : AssetPathContext::State::Found;
     return context;
 }
 

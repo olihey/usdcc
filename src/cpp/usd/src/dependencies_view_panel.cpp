@@ -254,32 +254,14 @@ void DependenciesViewPanel::showMenu(const QPoint& pos) {
 void DependenciesViewPanel::populateFileMenu(QMenu* menu, int index) {
     if (index < 0 || index >= int(m_dependencies.size())) return;
     const Dependency& file = m_dependencies[index];
-    const QString path = qs(file.resolvedPath);
     const StageRefPtr stage = currentStage();
 
     QAction* select = menu->addAction(tr("Select Prims Using It"), this, [this, index]() { selectPrimsUsing(index); });
     select->setEnabled(!file.prims.empty());
 
-    QAction* open = menu->addAction(tr("Open as Stage"), this, [path]() { openStageFile(path); });
-    // An asset attribute's file (a texture, ...) is rarely a layer.
-    open->setEnabled(!file.missing && !file.resolving && (file.kinds & ~unsigned(Dependency::Asset)));
-    QAction* show = menu->addAction(tr("Show USDA"), this, [this, path]() { showUsdaPreview(path, this); });
-    show->setEnabled(open->isEnabled());
-    QAction* prims = menu->addAction(tr("Show Prims"), this, [this, path]() { showPrimTree(path, this); });
-    prims->setEnabled(open->isEnabled());
-    QAction* reveal = menu->addAction(usdcc::ui::showInFileManagerText(), this, [path]() { usdcc::ui::showInFileManager(path); });
-    reveal->setEnabled(!file.missing && QFileInfo::exists(path));
-
-    menu->addSeparator();
-    menu->addAction(tr("Copy Path"), this,
-                    [path]() { QApplication::clipboard()->setText(usdcc::usd::displayPath(path)); });
-    const QString assetPath = qs(file.assetPath);
-    menu->addAction(tr("Copy Asset Path"), this, [assetPath]() { QApplication::clipboard()->setText(assetPath); });
-
     if (!file.missing && !file.resolving) {
         const mesh_import::Provenance from = mesh_import::provenanceOf(file.resolvedPath);
         if (from.imported) {
-            menu->addSeparator();
             const std::string layerPath = file.resolvedPath;
             QAction* again = menu->addAction(tr("Re-import"), this,
                                              [this, layerPath]() { mesh_import::reimportInteractively(layerPath, this); });
@@ -307,8 +289,8 @@ void DependenciesViewPanel::populateFileMenu(QMenu* menu, int index) {
         unload->setEnabled(!loaded.empty());
     }
 
-    // The commands for the file (docs/ASSET_PATH_ACTIONS.md §5.4): a rewrite changes every place
-    // in the stage's layers that writes it, each in its own spelling, as one undo step.
+    // The file's block and commands (docs/ASSET_PATH_ACTIONS.md §5.4): a rewrite changes every
+    // place in the stage's layers that writes it, each in its own spelling, as one undo step.
     AssetPathContext context = dependencyPathContext(stage->usdStage(), file);
     context.environment = stageAssetEnvironment(stage->usdStage());
     if (m_undoManager) bindAssetPathUndo(context, *m_undoManager, stage);
