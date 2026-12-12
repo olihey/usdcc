@@ -232,7 +232,8 @@ USDCC_TEST(asset_path_menu_updates_when_the_server_says) {
     CHECK(entry && !entry->isEnabled() && entry->toolTip() == QStringLiteral("Asking the server…"), "greyed, asking");
     *known = 1;
     Q_EMIT usdcc::usd::AssetAnswers::instance().changed();
-    CHECK(entry && entry->isEnabled() && entry->toolTip().isEmpty(), "the answer came: usable");
+    CHECK(entry && entry->isEnabled() && entry->toolTip() == entry->text(),
+          "the answer came: usable, no reason (an action without a tooltip shows its text)");
     CHECK(named(&menu, "test.offered") && named(&menu, "test.offered")->isVisible() &&
               named(&menu, "test.offered")->isEnabled(),
           "and the other offered");
