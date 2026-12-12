@@ -1,6 +1,7 @@
 #include "usdcc/usd/asset_path_menu.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/worker.h"
 #include "usdcc/ui/file_manager.h"
 #include "usdcc/usd/asset_answers.h"
 #include "usdcc/usd/asset_settings.h"
@@ -13,11 +14,22 @@
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
+#include <QComboBox>
 #include <QDateTime>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QFileInfo>
+#include <QFormLayout>
+#include <QHeaderView>
+#include <QInputDialog>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
 #include <QStringList>
+#include <QTreeWidget>
+#include <QVBoxLayout>
 
 #include <algorithm>
 #include <functional>
@@ -81,6 +93,153 @@ std::optional<usdcc::assets::Revision> pinnedRevision(const AssetPathContext& co
         return std::nullopt;
     }
     return *now;
+}
+
+// A revision's line in the Revision menu: "12 · ben · 3 Dec 2026 · first look".
+QString revisionLine(const usdcc::assets::Revision& revision) {
+    QStringList parts{QString::fromStdString(revision.id)};
+    if (!revision.by.empty()) parts << QString::fromStdString(revision.by);
+    if (revision.time > 0) {
+        parts << QDateTime::fromSecsSinceEpoch(static_cast<qint64>(revision.time)).toString(QStringLiteral("d MMM yyyy"));
+    }
+    if (!revision.note.empty()) parts << QString::fromStdString(revision.note);
+    return parts.join(QStringLiteral("  ·  "));
+}
+
+// The server's operation on `context`'s path, sent on a worker (§7): a failure is a toast in
+// the server's words; on success what servers said of the path is forgotten, so the panels ask
+// again, and `done` gets the answer.
+void callServer(const AssetPathContext& context, const std::string& operation, const QJsonObject& with, const QString& title,
+                std::function<void(const QJsonObject& answer)> done) {
+    const std::string json = QJsonDocument(with).toJson(QJsonDocument::Compact).toStdString();
+    usdcc::core::runOnWorker(
+        QCoreApplication::instance(), {.category = "usdcc.assets", .what = title.toStdString()},
+        [context, operation, json]() {
+            usdcc::assets::Cancel cancel;
+            return context.call(operation, json, cancel);
+        },
+        [context, title, done = std::move(done)](std::optional<usdcc::assets::Result<std::string>> answer) {
+            if (!answer) return;  // threw: logged
+            if (!answer->ok()) {
+                USDCC_LOG_TOAST(usdcc::core::LogLevel::Error, "usdcc.assets", "{} failed: {}", title.toStdString(),
+                                answer->message.empty() ? std::string(usdcc::assets::statusName(answer->status)) : answer->message);
+                return;
+            }
+            context.forget();
+            if (done) done(QJsonDocument::fromJson(QByteArray::fromStdString(answer->value)).object());
+        });
+}
+
+// What a command of the server's needs first: that the protocol has it, and the right.
+std::optional<std::string> whyNotOnServer(const AssetPathContext& context, const char* right) {
+    if (!context.can(right)) {
+        return std::string(right) == "write" ? QObject::tr("You may not write to this library").toStdString()
+                                             : QObject::tr("You may not move labels in this library").toStdString();
+    }
+    return std::nullopt;
+}
+
+// The revision `context` is, for a command on it: why there's none.
+std::optional<std::string> whyNoRevision(const AssetPathContext& context) {
+    std::string why;
+    if (!pinnedRevision(context, &why)) {
+        return why.empty() || why.find("no revision ") != std::string::npos ? QObject::tr("Nothing is published yet").toStdString() : why;
+    }
+    return std::nullopt;
+}
+
+// Why there are no revisions to show or label: none published, or the server couldn't say.
+// AskingServer while it's asked.
+std::optional<std::string> whyNoRevisions(const AssetPathContext& context) {
+    try {
+        if (context.revisions().empty()) return QObject::tr("Nothing is published yet").toStdString();
+    } catch (const AskingServer&) {
+        throw;
+    } catch (const std::exception& error) {
+        return std::string(error.what());
+    }
+    return std::nullopt;
+}
+
+// The path anyone can open that revision with: absolute, and pinned to its number.
+std::string revisionLink(const AssetPathContext& context, const std::string& id) {
+    const std::string uri = assetPathScheme(context.assetPath).empty() ? context.serverPath() : context.assetPath;
+    const std::shared_ptr<usdcc::assets::Versioning> versioning = context.versioning();
+    return versioning ? versioning->withPin(uri, id) : uri;
+}
+
+// Move Label…: a label (one there is, or a new name) and the revision to put it on. Nothing
+// when it's cancelled.
+std::optional<std::pair<std::string, std::string>> askLabelMove(const AssetPathContext& context,
+                                                                const std::vector<usdcc::assets::Revision>& revisions,
+                                                                const std::string& now) {
+    QDialog dialog(QApplication::activeWindow());
+    dialog.setObjectName(QStringLiteral("usdcc.move_label.dialog"));
+    dialog.setWindowTitle(QObject::tr("Move Label"));
+    auto* label = new QComboBox(&dialog);
+    label->setObjectName(QStringLiteral("assetLabel"));
+    label->setEditable(true);
+    std::set<std::string> labels;
+    for (const usdcc::assets::Revision& revision : revisions) labels.insert(revision.labels.begin(), revision.labels.end());
+    labels.insert("approved");
+    for (const std::string& name : labels) label->addItem(QString::fromStdString(name));
+    auto* revision = new QComboBox(&dialog);
+    revision->setObjectName(QStringLiteral("assetLabelRevision"));
+    for (const usdcc::assets::Revision& each : revisions) {
+        revision->addItem(revisionLine(each), QString::fromStdString(each.id));
+        if (each.id == now) revision->setCurrentIndex(revision->count() - 1);
+    }
+    auto* form = new QFormLayout;
+    form->addRow(QObject::tr("Label:"), label);
+    form->addRow(QObject::tr("On revision:"), revision);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    auto* layout = new QVBoxLayout(&dialog);
+    layout->addWidget(new QLabel(QObject::tr("Paths pinned to the label read the revision it's on: %1")
+                                     .arg(QString::fromStdString(context.name())),
+                                 &dialog));
+    layout->addLayout(form);
+    layout->addWidget(buttons);
+    if (dialog.exec() != QDialog::Accepted) return std::nullopt;
+    const std::string name = label->currentText().trimmed().toStdString();
+    if (name.empty() || revision->currentIndex() < 0) return std::nullopt;
+    return std::make_pair(name, revision->currentData().toString().toStdString());
+}
+
+// Show History…: the revisions, newest first, in a window of their own.
+void showHistory(const AssetPathContext& context, const std::vector<usdcc::assets::Revision>& revisions) {
+    auto* dialog = new QDialog(QApplication::activeWindow());
+    dialog->setObjectName(QStringLiteral("usdcc.history.dialog"));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(QObject::tr("History of %1").arg(QString::fromStdString(context.name())));
+    auto* list = new QTreeWidget(dialog);
+    list->setObjectName(QStringLiteral("revisionHistory"));
+    list->setRootIsDecorated(false);
+    list->setHeaderLabels({QObject::tr("Revision"), QObject::tr("Labels"), QObject::tr("When"), QObject::tr("By"), QObject::tr("Note")});
+    const std::string pin = context.pin().value_or("");
+    const usdcc::assets::Revision* now = usdcc::assets::revisionFor(revisions, pin);
+    for (const usdcc::assets::Revision& revision : revisions) {
+        QStringList labels;
+        for (const std::string& name : revision.labels) labels << QString::fromStdString(name);
+        auto* row = new QTreeWidgetItem(list, {QString::fromStdString(revision.id), labels.join(QStringLiteral(", ")),
+                                               revision.time > 0 ? QDateTime::fromSecsSinceEpoch(static_cast<qint64>(revision.time)).toString(QStringLiteral("d MMM yyyy hh:mm")) : QString(),
+                                               QString::fromStdString(revision.by), QString::fromStdString(revision.note)});
+        if (now && now->id == revision.id) {
+            QFont bold = row->font(0);
+            bold.setBold(true);
+            for (int column = 0; column < 5; ++column) row->setFont(column, bold);
+        }
+    }
+    list->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    auto* layout = new QVBoxLayout(dialog);
+    layout->addWidget(new QLabel(QString::fromStdString(context.serverPath().empty() ? context.assetPath : context.serverPath()), dialog));
+    layout->addWidget(list);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::close);
+    layout->addWidget(buttons);
+    dialog->resize(640, 360);
+    dialog->show();
 }
 
 AssetPathAction builtIn(const char* id, const QString& label, std::function<void(const AssetPathContext&)> run,
@@ -188,6 +347,85 @@ void ensureBuiltInAssetPathActions() {
             return std::nullopt;
         },
         versioned));
+
+    // A path's revisions as the server has them (§5.5): the list, and a link to one. Anywhere
+    // it's shown, the Open dialog too: neither writes the path.
+    static bool (*const hasRevisions)(const AssetPathContext&) = [](const AssetPathContext& c) {
+        return c.versioning() != nullptr;
+    };
+    actions.addBuiltIn(builtIn(
+        "usdcc.show_history", QObject::tr("Show History..."), [](const AssetPathContext& c) { showHistory(c, c.revisions()); },
+        whyNoRevisions, hasRevisions));
+    actions.addBuiltIn(builtIn(
+        "usdcc.copy_revision_link", QObject::tr("Copy Link to This Revision"),
+        [](const AssetPathContext& c) {
+            const std::optional<usdcc::assets::Revision> now = c.revision();
+            if (!now) throw std::runtime_error(QObject::tr("Nothing is published yet").toStdString());
+            QApplication::clipboard()->setText(QString::fromStdString(revisionLink(c, now->id)));
+        },
+        whyNoRevision, hasRevisions));
+
+    // Changes on the server, for a protocol that has them (the asset server's): no undo, so each
+    // asks or says what it does first (§5.3).
+    actions.addBuiltIn(builtIn(
+        "usdcc.publish", QObject::tr("Publish..."),
+        [](const AssetPathContext& c) {
+            bool ok = false;
+            const QString note = QInputDialog::getMultiLineText(
+                QApplication::activeWindow(), QObject::tr("Publish"),
+                QObject::tr("The item %1 is in, as it is now, becomes its next revision. A note for its history:")
+                    .arg(QString::fromStdString(c.name())),
+                QString(), &ok);
+            if (!ok) return;
+            callServer(c, "publish", QJsonObject{{QStringLiteral("note"), note}}, QObject::tr("Publish"), [](const QJsonObject& made) {
+                USDCC_LOG_TOAST(usdcc::core::LogLevel::Info, "usdcc.assets", "Published as revision {}",
+                                made.value(QStringLiteral("revision")).toInt());
+            });
+        },
+        [](const AssetPathContext& c) { return whyNotOnServer(c, "write"); },
+        [](const AssetPathContext& c) { return c.versioning() != nullptr && c.offers("publish"); }));
+    AssetPathAction approve = builtIn(
+        "usdcc.approve", QObject::tr("Approve This Revision"),
+        [](const AssetPathContext& c) {
+            const std::optional<usdcc::assets::Revision> now = c.revision();
+            if (!now) throw std::runtime_error(QObject::tr("Nothing is published yet").toStdString());
+            const int number = QString::fromStdString(now->id).toInt();
+            callServer(c, "move_label", QJsonObject{{QStringLiteral("label"), QStringLiteral("approved")}, {QStringLiteral("revision"), number}},
+                       QObject::tr("Approve"), [number](const QJsonObject&) {
+                           USDCC_LOG_TOAST(usdcc::core::LogLevel::Info, "usdcc.assets", "Revision {} is approved", number);
+                       });
+        },
+        [](const AssetPathContext& c) -> std::optional<std::string> {
+            if (std::optional<std::string> why = whyNotOnServer(c, "labels")) return why;
+            if (std::optional<std::string> why = whyNoRevision(c)) return why;
+            const std::optional<usdcc::assets::Revision> now = c.revision();
+            if (std::find(now->labels.begin(), now->labels.end(), "approved") != now->labels.end()) {
+                return QObject::tr("It's approved already").toStdString();
+            }
+            return std::nullopt;
+        },
+        [](const AssetPathContext& c) { return c.versioning() != nullptr && c.offers("move_label"); });
+    approve.confirm = QObject::tr("Approve this revision of {name}? Paths pinned to @approved read it from now on.").toStdString();
+    actions.addBuiltIn(std::move(approve));
+    actions.addBuiltIn(builtIn(
+        "usdcc.move_label", QObject::tr("Move Label..."),
+        [](const AssetPathContext& c) {
+            const std::vector<usdcc::assets::Revision> revisions = c.revisions();
+            const std::optional<usdcc::assets::Revision> now = c.revision();
+            const auto moved = askLabelMove(c, revisions, now ? now->id : std::string());
+            if (!moved) return;
+            const int number = QString::fromStdString(moved->second).toInt();
+            const QString label = QString::fromStdString(moved->first);
+            callServer(c, "move_label", QJsonObject{{QStringLiteral("label"), label}, {QStringLiteral("revision"), number}},
+                       QObject::tr("Move Label"), [label, number](const QJsonObject&) {
+                           USDCC_LOG_TOAST(usdcc::core::LogLevel::Info, "usdcc.assets", "{} is on revision {}", label.toStdString(), number);
+                       });
+        },
+        [](const AssetPathContext& c) -> std::optional<std::string> {
+            if (std::optional<std::string> why = whyNotOnServer(c, "labels")) return why;
+            return whyNoRevisions(c);
+        },
+        [](const AssetPathContext& c) { return c.versioning() != nullptr && c.offers("move_label"); }));
 }
 
 void bindAssetPathUndo(AssetPathContext& context, UndoManager& undo, const StageRefPtr& stage) {
@@ -279,17 +517,6 @@ void reportFailure(const QString& title, const std::optional<std::string>& error
 }  // namespace
 
 namespace {
-
-// A revision's line in the Revision menu: "12 · ben · 3 Dec 2026 · first look".
-QString revisionLine(const usdcc::assets::Revision& revision) {
-    QStringList parts{QString::fromStdString(revision.id)};
-    if (!revision.by.empty()) parts << QString::fromStdString(revision.by);
-    if (revision.time > 0) {
-        parts << QDateTime::fromSecsSinceEpoch(static_cast<qint64>(revision.time)).toString(QStringLiteral("d MMM yyyy"));
-    }
-    if (!revision.note.empty()) parts << QString::fromStdString(revision.note);
-    return parts.join(QStringLiteral("  ·  "));
-}
 
 // The Revision entry `menu` has, made a submenu of `context`'s revisions, each a rewrite of the
 // path where it's written.

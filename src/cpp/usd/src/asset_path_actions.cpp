@@ -121,6 +121,27 @@ std::vector<usdcc::assets::Revision> AssetPathContext::revisions() const {
     return known->value;
 }
 
+std::optional<usdcc::assets::Revision> AssetPathContext::revision() const {
+    const std::vector<usdcc::assets::Revision> all = revisions();
+    const usdcc::assets::Revision* found = usdcc::assets::revisionFor(all, pin().value_or(""));
+    if (!found) return std::nullopt;
+    return *found;
+}
+
+bool AssetPathContext::offers(const std::string& operation) const {
+    const std::string path = serverPath();
+    if (path.empty()) return false;
+    const std::vector<std::string> operations = usdcc::assets::operationsOf(path);
+    return std::find(operations.begin(), operations.end(), operation) != operations.end();
+}
+
+usdcc::assets::Result<std::string> AssetPathContext::call(const std::string& operation, const std::string& json,
+                                                          usdcc::assets::Cancel& cancel) const {
+    const std::string path = serverPath();
+    if (path.empty()) return usdcc::assets::Result<std::string>::failure(usdcc::assets::Status::Error, "a file on this computer has no server");
+    return usdcc::assets::callUri(path, assetsContextOf(environment), operation, json, cancel);
+}
+
 AssetPathActions& AssetPathActions::instance() {
     static AssetPathActions actions;
     return actions;

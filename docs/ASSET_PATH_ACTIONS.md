@@ -8,7 +8,8 @@ says how a resolver's own actions and options reach the user, from the plugin th
 resolver, without the app knowing that resolver.
 
 **Status:** planned 2026-12-11. Phase 1 (commands in every menu of a path, §5.7), phase 2
-(calling the server, §7.1) and phase 3 (revisions, §4.3) are built; phases 4 and 5 are not. "Checked" below means read in this repository
+(calling the server, §7.1), phase 3 (revisions, §4.3) and phase 4 (with the asset server, §4.4)
+are built; phase 5 is not. "Checked" below means read in this repository
 on that day; everything else is an assumption until it's built.
 
 ## 1. Decisions
@@ -145,7 +146,7 @@ std::shared_ptr<Versioning> versioningFor(const std::string& scheme);
 
 ### 4.3 Revisions as built
 
-*Built 2026-12-12, phase 3. No protocol has one yet: the asset server's is phase 4.*
+*Built 2026-12-12, phase 3. The asset server's protocol has one since phase 4 (§4.4).*
 
 - **[versioning.h](../src/cpp/assets/include/usdcc/assets/versioning.h), in `usdcc_assets`:**
   - `Pin`, `Revision` and `Versioning` as in §4.1. `revisions()` returns `Result<Revisions>`.
@@ -199,6 +200,54 @@ std::shared_ptr<Versioning> versioningFor(const std::string& scheme);
     `asset_picker_revision_choice`.
   - **Only compiled for syntax here, not run:** `python_assets_revisions` in
     `usdcc_python_tests`.
+
+### 4.4 With the asset server, as built
+
+*Built 2026-12-12, phase 4, on the asset server's revisions
+([ASSET_SERVER.md](ASSET_SERVER.md) §6).*
+
+- **Its `Versioning`,** in [assetserver_protocol.cpp](../src/plugins/assetserver/assetserver_protocol.cpp):
+  - **The pin is on the item's folder,** as the server reads it: the first folder named
+    `<name>@<n>` or `<name>@<label>`, never the file's own name (`wood@2.png` is a file). A
+    label is a lowercase letter, then letters, digits, `_` and `-`.
+  - **Which folder is the item is the server's to say:** `GET revisions/<path>` answers for a
+    file anywhere in an item, pinned or not, with the item it found. `revisions()` keeps that
+    answer, so `withPin()` pins `Props/Crate/tex/wood.png` as `Props/Crate@12/tex/wood.png` and
+    not on `tex`. A path nobody asked about yet is pinned on the folder it's in, where most
+    items have their files. The answers are kept by the path in the library, whatever the
+    server: two servers with the same library are taken to have the same items.
+- **Its `call()`:** `history`, `publish` (`{"note"}`), `move_label` (`{"label", "revision"}`)
+  and `remove_label` (`{"label"}`), on the item the path is in; the server's answer comes back as
+  it is. A file directly in the library is in no item, and publishing it says so.
+- **Its `rights()`:** `GET /api/v1`'s rights for the endpoint's library: `read`, `write`,
+  `labels`, `meta`; `admin` is all of them.
+- **The commands are the app's,** in the block every menu of a path has (§5.7), for any protocol
+  whose `operations()` has the call they make, and not a plugin's: a protocol is a resolver
+  library with no Qt and no `Host`, and the dialogs they need are the app's. Each is greyed out
+  with why, and a call goes on a worker (`core::runOnWorker`); its failure is a toast in the
+  server's words, and on success the path's answers are forgotten (§7) so the panels ask again.
+  - **Publish...** (`publish`, the right `write`): a note, then the item's files as they are now
+    become its next revision. From the Open dialog too.
+  - **Approve This Revision** (`move_label`, the right `labels`): `approved` on the revision the
+    path is pinned to, the newest without a pin. It asks first; greyed when it's approved
+    already.
+  - **Move Label...** (`move_label`, `labels`): a label, one there is or a new name, and the
+    revision to put it on.
+  - **Show History...** and **Copy Link to This Revision**, for any protocol with versioning:
+    the revisions in a window of their own, the path's in bold; the path absolute and pinned to
+    the number its pin names now.
+- **Not built yet:** taking a label away from the menus (the call is there, for a script); the
+  other paths pinned to a label that moved are seen to move at their next resolve, not at once.
+- **Tests:**
+  - **Pass here:** `assets_assetserver_revisions_publish_pin_and_label` (the fake asset server of
+    the test program, which has revisions now; 30 checks), `asset_path_menu_server_revisions`
+    (the five commands on a server with those operations, dialogs answered; 20 checks), and
+    the server's `test_the_history_of_a_path_says_its_item`.
+  - **Against the real server:** `assets_assetserver_revisions_on_a_real_server`, when
+    `USDCC_ASSETSERVER_E2E` is set: publish, save, publish again, read revision 1 and open a
+    stage at it, a label put on it and read, a revision that isn't there, a revision not saved
+    over. It passed here against the real server on the tests' S3 store in memory, its events a
+    second late. The CI login has `labels` now. **It hasn't run against RustFS.**
 
 ## 5. Commands
 
