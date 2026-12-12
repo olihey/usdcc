@@ -180,7 +180,7 @@ void updateEntries(QMenu* menu, const std::vector<ApplicableAssetPathAction>& no
         action->setVisible(found != now.end());
         if (found == now.end()) continue;
         action->setEnabled(!found->disabled);
-        action->setToolTip(found->disabled ? QString::fromStdString(*found->disabled) : QString());
+        action->setToolTip(QString::fromStdString(found->disabled.value_or("")));
     }
 }
 
