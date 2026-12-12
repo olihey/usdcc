@@ -7,8 +7,8 @@ server ([ASSET_SERVER.md](ASSET_SERVER.md)) brings revisions and labels that onl
 says how a resolver's own actions and options reach the user, from the plugin that has the
 resolver, without the app knowing that resolver.
 
-**Status:** planned 2026-12-11. Phase 1 (commands in every menu of a path, §5.7) and phase 2
-(calling the server, §7.1) are built; phases 3 to 5 are not. "Checked" below means read in this repository
+**Status:** planned 2026-12-11. Phase 1 (commands in every menu of a path, §5.7), phase 2
+(calling the server, §7.1) and phase 3 (revisions, §4.3) are built; phases 4 and 5 are not. "Checked" below means read in this repository
 on that day; everything else is an assumption until it's built.
 
 ## 1. Decisions
@@ -143,6 +143,63 @@ std::shared_ptr<Versioning> versioningFor(const std::string& scheme);
   and kept for the time the server's answers are (§7).
 - **Pin to This Revision** writes what the path resolves to now: `@approved` becomes `@12`.
 
+### 4.3 Revisions as built
+
+*Built 2026-12-12, phase 3. No protocol has one yet: the asset server's is phase 4.*
+
+- **[versioning.h](../src/cpp/assets/include/usdcc/assets/versioning.h), in `usdcc_assets`:**
+  - `Pin`, `Revision` and `Versioning` as in §4.1. `revisions()` returns `Result<Revisions>`.
+  - `registerVersioning(scheme, v)`. Null takes it away and forgets every list.
+  - `versioningFor(scheme)`, and `versioningOf(path)`, which gives none for a relative path.
+  - `knownRevisions()` never waits, as `knownRights()` doesn't (§7.1). A list is kept 10
+    minutes, a failure 30 seconds, by endpoint and the path without its pin. So `@approved` and
+    `@12` share one list.
+  - `forgetRevisionsOf()` runs on `forgetUris()`; `forgetLookups()` forgets them all.
+  - **A scheme with no server in the configuration** (a Python resolver's) is asked with an
+    empty endpoint, and the path is the whole URI.
+  - `parseFolderPin()`/`withFolderPin()`: the asset server's pin on the file's folder
+    (`chars@12/hero.usda`). The part after `//` is the host, never a folder.
+  - `revisionFor(revisions, pin)`: the revision a pin names, by id then label; the newest for
+    no pin.
+- **The context:** `versioning()`, `pin()`, `withPin(pin)` and `revisions()`. `revisions()`
+  throws `AskingServer` until the server has said, and the server's message when it couldn't
+  list them. A relative path gets revisions only when it's pinned itself (`../props@12/crate.usda`).
+- **In every menu of one path** (the app's block, §5.7): **Revision ▸**, **Pin to This
+  Revision** and **Use Newest**, greyed out with their reason. Not in the Open dialog, which
+  has a choice of its own, and no Revision ▸ for several Dependencies rows. The submenu shows
+  "Loading…" until the list comes, then fills while it's open. Each pick is one undo step,
+  named "Pin to Revision 12", "Pin to approved" or "Use Newest".
+- **The asset field:** a button between Rel/Abs and Browse with the pin on it (`@approved`,
+  Newest), its menu the same list. A pick is the field's own edit, so Add Input's field has it
+  too, and so has a composition arc's file row, which is the same field. The second line puts
+  `revisionSummary()` before the server: `@approved → 12 · newer: 14`.
+- **Dependencies:** a Revision column, hidden while no file has revisions.
+- **Layer Editor:** a sublayer's tooltip says "Revision: …"; its menu has the commands above.
+- **Open dialog:** "Revision:" beside Relative/Absolute, for one chosen file whose path has
+  revisions. It offers Newest, the labels and the revisions, and starts at the pin the path has.
+  The file is written with the one chosen.
+- **Python:** `usdcc.assets.register_versioning(scheme, obj)`, where `obj` has `parse`,
+  `with_pin` and `revisions(path, server)`, returning `Revision`s or dicts. The Plugins panel
+  lists it, and a reload takes it away. Also `parse_pin`, `with_pin`,
+  `revisions(path, environment=None, origin=None)` (it waits), `parse_folder_pin` and
+  `with_folder_pin`.
+- **Decided while building:**
+  - The revision commands are part of the app's block, not a plugin's, so every menu of a path
+    has them in the same place.
+  - An `@` in a path must be written `@@@…@@@` in USDA (§4.1). The tests found it.
+- **Not built yet:** the Asset Browser's strip, and the change feed's "a new revision" (both
+  wait for the asset server).
+- **Tests:**
+  - **Pass on Linux:** `assets_folder_pins` and `assets_revisions_are_asked_once_without_waiting`
+    (fake protocol, against the real `usdcc_assets`); `asset_path_actions_revisions`; the Python
+    side through the bindings in a harness module.
+  - **Also passed here,** in a build of the menu, field and picker sources alone:
+    `asset_path_menu_revisions` (a slow server, the menu usable meanwhile; `@approved` pinned to
+    12 and undone; a relative path offered nothing), `asset_path_menu_asset_field_revision` and
+    `asset_picker_revision_choice`.
+  - **Only compiled for syntax here, not run:** `python_assets_revisions` in
+    `usdcc_python_tests`.
+
 ## 5. Commands
 
 ### 5.1 Adding one
@@ -227,10 +284,12 @@ host.addAssetPathAction(action);  // and AssetPathActions::instance().add() else
 
 - **One block, the same everywhere** (*built*, §5.7): after the menu's own entries and a
   separator, the app's commands in a fixed order (Open as Stage, Show USDA, Show Prims, Show in
-  the file manager, Copy Path, Copy Resolved Path), then a separator and the plugins' commands.
+  the file manager, Copy Path, Copy Resolved Path; then, for a path with revisions, Revision ▸,
+  Pin to This Revision and Use Newest, §4.3), then a separator and the plugins' commands.
   An entry that can't be used is greyed with the reason, not left out, so the block keeps its
-  shape; only Copy Resolved Path (when there is nothing else to copy) and Open as Stage (in the
-  Open dialog) are left out.
+  shape; only Copy Resolved Path (when there is nothing else to copy), Open as Stage (in the
+  Open dialog) and the revision commands (for a path without revisions, and in the Open dialog)
+  are left out.
 - **Grouped by plugin in a submenu** named after it once one plugin has more than three that
   apply, so a long menu doesn't grow longer for every resolver (§10 #2).
 
