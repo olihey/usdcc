@@ -146,7 +146,8 @@ def Xform "World" {
 
     // Reports.
     CHECK(panel.reportText().contains("~ /World/Edited.size (double): 1 -> 2"), "the text report [%s]", qPrintable(panel.reportText()));
-    CHECK(panel.reportJson().startsWith(R"({"event":"start","format":1,"mode":"stage","a":"a.usda","b":"b.usda"})"), "the JSON report [%s]",
+    const QString startLine = QStringLiteral(R"({"event":"start","format":1,"mode":"stage","a":"a.usda","b":"b.usda"})");
+    CHECK(panel.reportJson().startsWith(startLine), "the JSON report [%s]",
           qPrintable(panel.reportJson().left(120)));
 
     // An edit to A leaves the result stale.
@@ -174,7 +175,8 @@ def Xform "World" {
     panel.compare();
     CHECK(waitForCompare(panel) && panel.summary().primsAdded == 1 && panel.summary().primsRemoved == 1, "layers: %zu added, %zu removed",
           panel.summary().primsAdded, panel.summary().primsRemoved);
-    CHECK(panel.reportJson().contains(R"("mode":"layers")"), "the report says layers");
+    const QString layersMode = QStringLiteral(R"("mode":"layers")");
+    CHECK(panel.reportJson().contains(layersMode), "the report says layers");
     panel.setLayers(false);
 
     // Only a part of the stage.

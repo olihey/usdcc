@@ -283,33 +283,33 @@ USDCC_TEST(StageDiffJson) {
     change.type = "double";
     change.oldValue = "1";
     change.newValue = "2";
-    CHECK(jsonLine(change) ==
-              R"({"event":"change","change":"changed","path":"/World/Cube.size","field":"default","type":"double","old":"1","new":"2"})",
-          "%s", jsonLine(change).c_str());
+    // Raw strings outside CHECK(): MSVC's preprocessor mistakes \" in one for an escape.
+    const std::string changed =
+        R"({"event":"change","change":"changed","path":"/World/Cube.size","field":"default","type":"double","old":"1","new":"2"})";
+    CHECK(jsonLine(change) == changed, "%s", jsonLine(change).c_str());
 
     Change tricky;
     tricky.kind = ChangeKind::Added;
     tricky.path = SdfPath("/A");
     tricky.field = "documentation";
     tricky.newValue = "\"say \\\"hi\\\"\"\n";
-    CHECK(jsonLine(tricky) == R"({"event":"change","change":"added","path":"/A","field":"documentation","new":"\"say \\\"hi\\\"\"\n"})",
-          "%s", jsonLine(tricky).c_str());
+    const std::string escaped = R"({"event":"change","change":"added","path":"/A","field":"documentation","new":"\"say \\\"hi\\\"\"\n"})";
+    CHECK(jsonLine(tricky) == escaped, "%s", jsonLine(tricky).c_str());
 
     Change array;
     array.path = SdfPath("/Mesh.points");
     array.field = "default";
     array.array = ArraySummary{50000, 50000, 1204, 0.5, 817};
-    CHECK(jsonLine(array).find(R"("array":{"oldLength":50000,"newLength":50000,"changed":1204,"maxDelta":0.5,"firstIndex":817})") !=
-              std::string::npos,
-          "%s", jsonLine(array).c_str());
+    const std::string arrayJson = R"("array":{"oldLength":50000,"newLength":50000,"changed":1204,"maxDelta":0.5,"firstIndex":817})";
+    CHECK(jsonLine(array).find(arrayJson) != std::string::npos, "%s", jsonLine(array).c_str());
 
-    CHECK(jsonStart("stage", "a.usda", "b.usdc") == R"({"event":"start","format":1,"mode":"stage","a":"a.usda","b":"b.usdc"})", "%s",
-          jsonStart("stage", "a.usda", "b.usdc").c_str());
+    const std::string start = R"({"event":"start","format":1,"mode":"stage","a":"a.usda","b":"b.usdc"})";
+    CHECK(jsonStart("stage", "a.usda", "b.usdc") == start, "%s", jsonStart("stage", "a.usda", "b.usdc").c_str());
     Summary summary;
     summary.primsAdded = 3;
-    CHECK(jsonDone(summary) ==
-              R"({"event":"done","primsAdded":3,"primsRemoved":0,"primsChanged":0,"propertiesChanged":0,"stageChanged":0,"different":true})",
-          "%s", jsonDone(summary).c_str());
+    const std::string done =
+        R"({"event":"done","primsAdded":3,"primsRemoved":0,"primsChanged":0,"propertiesChanged":0,"stageChanged":0,"different":true})";
+    CHECK(jsonDone(summary) == done, "%s", jsonDone(summary).c_str());
 }
 
 USDCC_TEST(StageDiffUsdaText) {
