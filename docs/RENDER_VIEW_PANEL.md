@@ -46,7 +46,7 @@ Camera, Resolution and a renderer's own choices are drop-downs):
 | Resolution | **Fit Panel** at full, ½ or ¼ of the image area (in device pixels), or 1280 × 720 or 1920 × 1080. The longest side is at most 8192 |
 | Update on Edits | Edits reach the renderer (`stage_edited()`), `edit_delay()` after the last one |
 | *(the renderer's own)* | What `populate_options_menu(menu)` adds (C++: `populateRendererOptions()`), such as RTX's Fit to View |
-| Render Settings | The renderer's settings, as a form, with ↺ back to the default on each and Reset All (§9). Only for a renderer that has some |
+| Render Settings | The renderer's settings, as a form, with ↺ back to the default on each, Reset All and Save to Stage (§9). Only for a renderer that has some |
 | *Renderer* Settings… | As the ⚙ icon |
 
 A pinned options menu follows changes made elsewhere: a renderer that changes one of its
@@ -158,7 +158,7 @@ Each panel makes one instance of the class, without arguments.
 | `set_rendering(on)`, `is_rendering()` | Check or uncheck Render without calling `start()`/`stop()`, for a renderer that stopped by itself |
 | `set_edit_delay(ms)`, `edit_delay()`, `updates_on_edits()` | §3 |
 | `camera()`, `render_size()` | What the image is seen through now, and its size |
-| `settings()`, `set_setting(key, value)`, `reset_setting(key)`, `overridden_settings()` | The settings' values by key; set one as Render Settings does (ValueError for one that doesn't fit); back to its default; the keys set in this panel (§9) |
+| `settings()`, `set_setting(key, value)`, `reset_setting(key)`, `overridden_settings()`, `save_settings_to_stage()` | The settings' values by key; set one as Render Settings does (ValueError for one that doesn't fit); back to its default; the keys set in this panel; Save to Stage, False when nothing was written (§9) |
 | `widget`, `stage`, `is_open()` | The panel's content widget, the stage shown, and whether the panel is still there |
 
 - **Exceptions** raised from a hook are logged (`python.exception`).
@@ -205,8 +205,9 @@ A C++ plugin can subclass `RenderViewPanel` directly:
 | Test | What it covers |
 |---|---|
 | `render_view_panel` (usdcc_ui_tests, [render_view_panel_test.cpp](../tests/render_view_panel_test.cpp)) | A C++ renderer: 50 panels made and closed; 30 docked by the registry and deleted; sizes from the Resolution choice and resizes; the default camera; a camera prim's field of view and position; the camera list following the stage; edits coming together after the delay, and none with Update on Edits off; images and the status line; a fatal error; a setup problem; Duplicate; `closing()` once |
-| `python_render_view_panel` (usdcc_python_tests, [render_view_panel_python_test.cpp](../tests/render_view_panel_python_test.cpp)) | A Python renderer: 20 panels opened and deleted; its toolbar control; every hook; an image handed back; edits; a fatal error; a plugin reload's rebuild; settings from `settings_schema()`, `settings_changed()`, Duplicate and a session keeping them; and the instance letting go when closed |
+| `python_render_view_panel` (usdcc_python_tests, [render_view_panel_python_test.cpp](../tests/render_view_panel_python_test.cpp)) | A Python renderer: 20 panels opened and deleted; its toolbar control; every hook; an image handed back; edits; a fatal error; a plugin reload's rebuild; settings from `settings_schema()`, `settings_changed()`, `save_settings_to_stage()` and its undo, Duplicate and a session keeping them; and the instance letting go when closed |
 | `render_view_panel_settings` (usdcc_ui_tests) | Settings (§9): defaults; values converted to the field's type, and refused out of range, outside the choices or of another kind; `settingsChanged()` only for a change; a new default moving only values left at it; sessions, including a value that no longer fits; the form pinned beside the panel, its ↺ and Reset All; no form for a renderer without settings |
+| `render_view_panel_save_to_stage` (usdcc_ui_tests) | Save to Stage (§9): nothing set saves nothing; a prim made when there's none; the values set, of their USD types, and none of the defaults; one undo step, undone and redone; a prim's own values kept unless the panel sets them; the pinned menu's entry; without an undo manager |
 | `vray_render_plugin` (usdcc_python_tests) | The V-Ray plugin on the panel, with its fake renderer, the viewport's camera included (VRAY_RENDER.md §7) |
 
 - **Delete a docked panel the way File > Close Stage does: `deleteDockWidget()`.** A plain
@@ -249,14 +250,32 @@ renderer:
 - **Kept.** Sessions keep the values set, as `{"renderSettings": {key: value}}` in the panel's
   state; a color is `[r, g, b]`. Duplicate copies them. A value of a key the renderer no longer
   lists is kept for the next save. One that no longer fits its field is dropped.
-- **Per panel.** Two panels on one stage can differ. Nothing is written to the stage.
+- **Per panel.** Two panels on one stage can differ. Nothing is written to the stage until
+  Save to Stage.
+- **Save to Stage** (Render Settings, below Reset All; Python `save_settings_to_stage()`, C++
+  `saveSettingsToStage()`) writes the values set in this panel, the bold ones, onto the stage's
+  RenderSettings prim: the one its `renderSettingsPrimPath` names, else the first
+  ([FINAL_RENDER.md](FINAL_RENDER.md) §2.1). A stage without one gets one, as the Render
+  Settings panel's New makes it. Each value is the field's attribute, so a final render with the
+  same renderer reads it, and the Render Settings panel shows it.
+  - **What it leaves alone:** attributes of the fields left at their default, and any others on
+    the prim. A value set on the prim, by the Render Settings panel say, stays unless this panel
+    sets that field.
+  - **One undo step**, in the stage's edit target ("Save V-Ray Settings to Stage"). A value that
+    can't be written undoes the rest and shows an error. The panel is given the app's undo
+    history (`setUndoManager()`): RTX from the plugin host, Python panels from the app; without
+    one the edit isn't undoable.
+  - **Defaults aren't the same everywhere:** a panel's defaults are interactive ones, a final
+    renderer's can differ (V-Ray's noise threshold is 0.001 in the panel and 0.01 in a final
+    render). Only what's set is saved, so the final render keeps its own default for the rest.
+    Set a value in the panel to carry it over.
+  - **It is an edit of the stage:** with Update on Edits on, the panel renders again after it.
 
 | Renderer | Settings |
 |---|---|
 | V-Ray | Engine; noise threshold, max samples, max time; GI, GI depth ([VRAY_RENDER.md](VRAY_RENDER.md) §5.1) |
 | RTX | Mode; Real-Time / Minimal frames, Path Tracing samples; matching Storm's lights, its multiplier; RTX Tonemap ([RTX_RENDER.md](RTX_RENDER.md)) |
 
-**Next:** taking the values from the stage's RenderSettings prim, or saving them to it,
-which would need undo in the panel. Also roles shared across renderers (samples, noise, time),
+**Next:** taking the values from the stage's RenderSettings prim into the panel. Also roles shared across renderers (samples, noise, time),
 so that a value can carry over from one renderer to another.
 

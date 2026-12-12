@@ -10,6 +10,8 @@
 #include "usdcc/usd/hydra_viewport_window.h"
 #include "usdcc/usd/linear_exr.h"
 #include "usdcc/usd/render/render_settings_form.h"
+#include "usdcc/usd/render/render_spec.h"
+#include "usdcc/usd/undo_manager.h"
 #include "usdcc/usd/viewport_view_panel.h"
 
 #include <pxr/base/gf/camera.h>
@@ -682,6 +684,50 @@ void RenderViewPanel::addSettingsMenu(QMenu* menu) {
         }
         setSettingOverrides(kept);
     });
+    QAction* save = submenu->addAction(tr("Save to Stage"));
+    save->setObjectName(QStringLiteral("renderSettingsSaveToStage"));
+    const StageRefPtr stage = currentStage();
+    const PXR_NS::SdfPath target = stage ? usdcc::render::defaultRenderSettings(stage->usdStage()) : PXR_NS::SdfPath();
+    save->setToolTip(target.IsEmpty() ? tr("Writes the settings set here onto a new RenderSettings prim, for final renders")
+                                      : tr("Writes the settings set here onto %1, for final renders")
+                                            .arg(QString::fromStdString(target.GetString())));
+    save->setEnabled(anySet && stage);
+    connect(save, &QAction::triggered, this, [this]() { saveSettingsToStage(); });
+}
+
+bool RenderViewPanel::saveSettingsToStage() {
+    const StageRefPtr stage = currentStage();
+    if (!stage) return false;
+    std::vector<std::pair<const usdcc::render::RenderSettingField*, PXR_NS::VtValue>> values;
+    for (const usdcc::render::RenderSettingField& field : m_settingFields) {
+        const auto set = m_settingOverrides.find(field.rendererKey);
+        if (set == m_settingOverrides.end()) continue;
+        if (std::optional<PXR_NS::VtValue> value = usdcc::render::fieldValueOf(field, set->second)) values.emplace_back(&field, *value);
+    }
+    if (values.empty()) return false;
+    const auto edit = [&stage, &values]() {
+        const PXR_NS::UsdStagePtr usdStage = stage->usdStage();
+        PXR_NS::SdfPath path = usdcc::render::defaultRenderSettings(usdStage);
+        if (path.IsEmpty()) path = usdcc::render::createRenderSettings(usdStage);
+        const PXR_NS::UsdPrim prim = path.IsEmpty() ? PXR_NS::UsdPrim() : usdStage->GetPrimAtPath(path);
+        if (!prim) return false;
+        for (const auto& [field, value] : values) {
+            if (!usdcc::render::setFieldValue(prim, *field, value)) return false;
+        }
+        return true;
+    };
+    const QString description = tr("Save %1 Settings to Stage").arg(m_rendererName.isEmpty() ? tr("Render") : m_rendererName);
+    bool saved = false;
+    if (m_undo) {
+        saved = m_undo->apply(stage, description, edit);
+    } else {
+        saved = edit();
+    }
+    if (!saved) {
+        USDCC_LOG_WARNING("usdcc.render", "Couldn't save the render settings to {}", stage->usdStage()->GetRootLayer()->GetIdentifier());
+        reportError(tr("Couldn't save the render settings to the stage"), false);
+    }
+    return saved;
 }
 
 // --- The view panel's own calls.

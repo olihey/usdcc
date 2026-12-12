@@ -44,6 +44,8 @@ int runQueue(const QCommandLineParser& parser);
 // Checks a stage with a validation profile (docs/VALIDATION.md §9).
 int runValidate(const QCommandLineParser& parser, const usdcc::scripting::PluginManager& plugins,
                 usdcc::scripting::PythonRuntime& python);
+// usdcc_node diff <a> <b> [...]: what is different between two stages (docs/STAGE_DIFF.md §5).
+int runDiff(const QCommandLineParser& parser);
 
 // The options of every command, added to `parser` (main.cpp), so each command reads its own.
 struct Options {
@@ -52,7 +54,7 @@ struct Options {
 
 // Whether these arguments (the program's name first) want a QGuiApplication, for Storm's
 // OpenGL: a command that renders (render, renderers, serve, queue) without --no-gpu. --help,
-// --version, validate and arguments that are wrong need no window system, so they answer on
+// --version, validate, diff and arguments that are wrong need no window system, so they answer on
 // a machine where none can start. Read before there's any QCoreApplication.
 bool startsWithGui(const QStringList& arguments);
 

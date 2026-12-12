@@ -64,6 +64,8 @@ add_library(usdcc_usd SHARED
     src/physics_check.cpp
     include/usdcc/usd/validation_run.h
     src/validation_run.cpp
+    include/usdcc/usd/stage_diff.h
+    src/stage_diff.cpp
     include/usdcc/usd/validation_rules.h
     src/validation_rules.cpp
     include/usdcc/usd/validation_finding.h
@@ -344,6 +346,8 @@ add_library(usdcc_usd_ui SHARED
     src/curve_editor_view_panel.cpp
     include/usdcc/usd/validation_view_panel.h
     src/validation_view_panel.cpp
+    include/usdcc/usd/stage_diff_view_panel.h
+    src/stage_diff_view_panel.cpp
     include/usdcc/usd/validation_profile_dialog.h
     src/validation_profile_dialog.cpp
     include/usdcc/usd/validation_fix.h

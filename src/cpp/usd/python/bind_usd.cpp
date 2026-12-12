@@ -14,6 +14,7 @@
 #include "usdcc/usd/relationship_targets.h"
 #include "usdcc/usd/schema_info.h"
 #include "usdcc/usd/shader_node_catalog.h"
+#include "usdcc/usd/stage_diff.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/validation_profile.h"
 #include "usdcc/usd/validation_rules.h"
@@ -135,6 +136,37 @@ void bindStageManager(py::module_& m) {
             return findings;
         },
         py::arg("stage"), py::arg("paths"), py::arg("profile"));
+    // usdcc.usd.diff_stages() (docs/STAGE_DIFF.md §8): any two stages, as the JSON lines
+    // usdcc_node diff writes, `done` last, which usd.py reads.
+    m.def(
+        "stage_diff",
+        [](py::object pythonA, py::object pythonB, bool layers, double tolerance, bool instances, const std::string& root) {
+            const auto stageOf = [](const py::object& object) {
+                const PXR_NS::pxr_boost::python::extract<PXR_NS::UsdStagePtr> extracted(object.ptr());
+                if (!extracted.check()) throw py::type_error("it isn't a Usd.Stage");
+                const PXR_NS::UsdStageRefPtr stage(extracted());
+                if (!stage) throw py::value_error("the stage is closed");
+                return stage;
+            };
+            if (tolerance < 0.0) throw py::value_error("the tolerance is 0 or more");
+            if (!root.empty() && !PXR_NS::SdfPath::IsValidPathString(root)) throw py::value_error("it isn't a path: " + root);
+            diff::Options options;
+            options.layers = layers;
+            options.tolerance = tolerance;
+            options.instances = instances;
+            diff::StageDiff run(stageOf(pythonA), stageOf(pythonB), options,
+                                root.empty() ? PXR_NS::SdfPath::AbsoluteRootPath() : PXR_NS::SdfPath(root));
+            {
+                const py::gil_scoped_release unlocked;
+                run.runAll();
+            }
+            std::vector<std::string> lines;
+            lines.reserve(run.changes().size() + 1);
+            for (const diff::Change& change : run.changes()) lines.push_back(diff::jsonLine(change));
+            lines.push_back(diff::jsonDone(run.summary()));
+            return lines;
+        },
+        py::arg("a"), py::arg("b"), py::arg("layers"), py::arg("tolerance"), py::arg("instances"), py::arg("root"));
     m.def("validation_profiles", []() {
         std::vector<std::string> names;
         for (const validation::Profile& profile : validation::ProfileLibrary::instance().profiles()) names.push_back(profile.name);

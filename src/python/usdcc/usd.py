@@ -423,3 +423,33 @@ def can_redo(stage: Usd.Stage | None = None) -> bool:
 def undo_text(stage: Usd.Stage | None = None) -> str:
     """What Undo would revert on `stage`, e.g. "Run shot_setup.py" ('' if nothing)."""
     return undo_manager().undo_text(stage_id(_resolve(stage)))
+
+
+def diff_stages(
+    a: Usd.Stage,
+    b: Usd.Stage,
+    layers: bool = False,
+    tolerance: float = 0.0,
+    instances: bool = False,
+    root: Sdf.Path | str | None = None,
+) -> list[dict[str, Any]]:
+    """What is different between two stages, as the Stage Diff panel and ``usdcc_node diff``
+    find it (docs/STAGE_DIFF.md): one dict per change, as ``usdcc_node diff --json`` writes
+    it without its "event"::
+
+        {"change": "changed", "path": "/World/Cube.size", "field": "default",
+         "type": "double", "old": "1", "new": "2"}
+
+    Values are their USDA text. `layers` compares the root layers' specs instead of the
+    composed stages; `tolerance` makes floating-point values that close equal; `instances`
+    also compares what's inside instances; `root` compares only that prim and what's below it.
+    Any two stages, open in the app or not. Don't edit them from another thread meanwhile."""
+    import json
+
+    lines = _native.stage_diff(a, b, bool(layers), float(tolerance), bool(instances), str(root) if root else "")
+    changes = []
+    for line in lines[:-1]:
+        change = json.loads(line)
+        del change["event"]
+        changes.append(change)
+    return changes

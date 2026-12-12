@@ -6,6 +6,7 @@
 #include "usdcc/usd/asset_settings.h"
 #include "usdcc/usd/close_stage_dialog.h"
 #include "usdcc/usd/save_stage_as.h"
+#include "usdcc/usd/stage_diff_view_panel.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/stage_names.h"
 #include "usdcc/usd/view_panels_menu.h"
@@ -90,6 +91,37 @@ void StagesMenu::rebuild() {
         copyPath->setStatusTip(tr("Copy the path of %1's file to the clipboard").arg(name));
         copyPath->setEnabled(!path.isEmpty());
         connect(copyPath, &QAction::triggered, this, [path]() { QApplication::clipboard()->setText(path); });
+
+        // The Stage Diff panel (docs/STAGE_DIFF.md §6.1): with another open stage, or a file.
+        if (StageDiffViewPanel::canShow()) {
+            QMenu* compare = stageMenu->addMenu(tr("Compare &With"));
+            compare->setObjectName(QStringLiteral("compareWith"));
+            for (std::size_t j = 0; j < stages.size(); ++j) {
+                if (j == i) continue;
+                QAction* other = compare->addAction(QString::fromStdString(names[j]));
+                other->setStatusTip(tr("Show what is different between %1 and %2").arg(name, QString::fromStdString(names[j])));
+                connect(other, &QAction::triggered, this,
+                        whileStageLives(stage, [weakOther = std::weak_ptr<Stage>(stages[j])](const StageRefPtr& alive) {
+                            if (const StageRefPtr otherAlive = weakOther.lock()) StageDiffViewPanel::show(alive, otherAlive);
+                        }));
+            }
+            if (stages.size() > 1) compare->addSeparator();
+            QAction* file = compare->addAction(tr("&File..."));
+            file->setObjectName(QStringLiteral("compareWithFile"));
+            file->setStatusTip(tr("Show what is different between %1 and a file").arg(name));
+            connect(file, &QAction::triggered, this, whileStageLives(stage, [this](const StageRefPtr& alive) {
+                        QMetaObject::invokeMethod(
+                            this, [this, alive]() { StageDiffViewPanel::showWithFile(alive, m_window); }, Qt::QueuedConnection);
+                    }));
+            QAction* saved = compare->addAction(tr("&Saved File"));
+            saved->setObjectName(QStringLiteral("compareWithSaved"));
+            saved->setStatusTip(tr("Show what changed in %1's root layer since it was saved").arg(name));
+            saved->setEnabled(!realPath.empty());
+            connect(saved, &QAction::triggered, this, whileStageLives(stage, [this](const StageRefPtr& alive) {
+                        QMetaObject::invokeMethod(
+                            this, [this, alive]() { StageDiffViewPanel::showWithSaved(alive, m_window); }, Qt::QueuedConnection);
+                    }));
+        }
         stageMenu->addSeparator();
 
         if (m_workspaces) {
