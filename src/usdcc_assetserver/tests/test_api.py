@@ -25,7 +25,7 @@ class Reading(Server):
         answered = await self.api.get("/api/v1")
         self.assertEqual(answered.status_code, 200, answered.text)
         info = answered.json()
-        self.assertEqual((info["name"], info["user"], info["can"]), ("usdcc-assetserver", "anna", ["read"]))
+        self.assertEqual((info["name"], info["user"], info["can"]), ("usdcc-assetserver", "anna", ["read", "write"]))
         self.assertEqual((info["folder_limit"], info["url_seconds"]), (1000, 300))
         # The libraries anna may do something in, each with where its calls are.
         self.assertEqual(
@@ -96,7 +96,7 @@ class Reading(Server):
         self.refused(await self.api.get(f"{SHOW}/tree", params={"limit": 0}), 400, "bad_request")
         self.refused(await self.api.get(f"{SHOW}/tree", params={"after": "nonsense"}), 400, "bad_request")
         self.refused(await self.api.get("/api/v1/nothing"), 404, "not_found")
-        self.refused(await self.api.delete(f"{SHOW}/files/Props/Crate/Crate.usd"), 405, "not_this_way")
+        self.refused(await self.api.put(f"{SHOW}/files/Props/Crate/Crate.usd"), 405, "not_this_way")
         # A folder's path with a slash after it is the folder.
         self.assertEqual(await self.names("Props/"), ["Crate/"])
 

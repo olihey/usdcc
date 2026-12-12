@@ -6,10 +6,11 @@ store, read and written through URLs the server signs. The plan is
 it's built
 [docs/ASSET_SERVER_IMPLEMENTATION.md](https://github.com/olihey/usdcc/blob/master/docs/ASSET_SERVER_IMPLEMENTATION.md).
 
-**So far it serves libraries for reading.** A client lists folders, asks about files, and
-is sent to the store for a file with a URL signed for that one file. Saving through the server,
-metadata and search come next. usdcc reads a library through `usdcc://` paths (below), and
-`curl` and any HTTP library are clients too.
+**So far it serves libraries for reading and for writing.** A client lists folders, asks about
+files, and is sent to the store for a file with a URL signed for that one file. A save is the
+same the other way: the server signs a URL for one file's content, and the client sends the
+bytes to the store. Metadata and search come next. usdcc reads a library through `usdcc://`
+paths (below) and doesn't save to one yet; `curl` and any HTTP library are clients too.
 
 Python 3.13 or newer. It depends on FastAPI, uvicorn and httpx, and no S3 library.
 
@@ -59,7 +60,7 @@ usdcc-assetserver users remove anna --state /var/lib/assetserver
   `--state`, so the token can't be shown again: `add` once more makes another for the same user.
 - **`--may`** is what the user may do in `--library`, with commas: `read`, `write`, `meta`,
   `labels`, `admin` (which is all of them). `read` when it's left out. `--library '*'` is every
-  library. Only `read` is asked for so far.
+  library. `read` and `write` are asked for so far.
 - **`remove`** takes the user and every token of theirs.
 - **The server sees a change at once,** with no restart.
 
@@ -107,6 +108,10 @@ the same, made from the code, with every field; `/openapi.json` is that for a pr
 | `HEAD <library>/files/<path>` | `x-usdcc-kind` (`file` or `folder`), `x-usdcc-size`, `ETag`, `Last-Modified`, `x-usdcc-sha256` |
 | `GET <library>/files/<path>` | `307` to a URL of the store's that reads that one file, for five minutes |
 | `POST <library>/urls` | For `{"paths": […]}` or `{"folder": "…"}` (every file in it and below): each file's facts and such a URL |
+| `POST <library>/uploads` | For `{"files": [{"path", "size", "sha256", "base"}]}`: for each a `url` and `headers` to `PUT` the bytes to the store with, or `exists` when the file is that content already |
+| `DELETE <library>/files/<path>` | Removes a file. Its versions stay in the store, under a marker whose `version` is answered |
+| `POST <library>/move` | `{"from": "…", "to": "…"}`: renames or moves a file (`200`) or a folder (`202`, with an `id`) |
+| `GET <library>/moves/<id>` | How far a folder's move is: `state`, `files`, `copied`, `removed`, `failed` |
 
 ```
 curl --oauth2-bearer "$TOKEN" https://assets.studio.local:8443/api/v1/libraries/show/tree/Props
@@ -118,11 +123,57 @@ curl --oauth2-bearer "$TOKEN" -L -O https://assets.studio.local:8443/api/v1/libr
 - **A URL that has run out** is refused by the store with `403`. Ask the server again.
 - **A refusal** is the HTTP status and `{"code": "…", "message": "…"}`, the message a sentence
   for the user: `no_token`, `bad_token`, `not_allowed`, `no_library`, `not_found`, `too_many`,
-  `bad_path`, `bad_request`.
+  `bad_path`, `bad_request`, and for writing `not_a_file`, `not_a_folder`, `too_large`, `exists`,
+  `busy`.
 - **Folders whose name begins with a dot,** as `.asset_info`, aren't listed. What's in them is
   there for who asks by path.
 - **The SHA-256 is left out while it isn't known:** a file that reached the store without one,
   and that nobody has asked about with `HEAD` yet.
+
+## Saving
+
+The calls above that write need `write` in the library (`users add … --may read,write`).
+
+```
+curl --oauth2-bearer "$TOKEN" https://assets.studio.local:8443/api/v1/libraries/show/uploads \
+    --json '{"files": [{"path": "Props/Crate/Crate.usd", "size": 1482, "sha256": "<64 hex digits>", "base": "none"}]}'
+curl -T Crate.usd -H "<each of the headers answered>" "<the url answered>"
+```
+
+- **`base` is what the save is based on:** the ETag the file was opened at, `none` for a file
+  that must not be there yet, or `any` to write over whatever is.
+- **The bytes go to the store, with no login:** the `url`, and every one of the `headers`
+  exactly as answered. They're part of the signature.
+- **The store decides.** `200` with the new `ETag` when it took the file. `412` when the file
+  isn't at `base` any more: someone saved in between, and nothing was written. `400` when the
+  bytes aren't the SHA-256 that was promised. `403` when a header was changed or left out, or the
+  URL has run out.
+- **Nothing is called afterwards.** The store takes a whole file or none, and tells the server
+  of it as it tells of any change.
+- **`exists`** is answered in place of a URL when the store has that content at that path
+  already, unless `base` is `none`.
+- **One upload is up to 5 GiB,** which is what S3 takes in one. An upload in parts isn't signed
+  yet: `too_large`.
+- **A folder whose name begins with a dot** is the server's own, as `.asset_info`: nothing is
+  written, removed or moved there by a client.
+- **A delete leaves a marker** over the file's versions, and answers its `version`. Removing
+  that marker in the store, which any S3 tool can, brings the file back.
+- **A move is a copy and a delete in the store for every file.** No bytes pass through the
+  server, and S3 has no rename.
+  - `to` must be a path nothing has: `409 exists` otherwise.
+  - A folder goes with everything under it, the `.asset_info` beside its files too.
+  - Every file is copied before any is removed. A copy that fails stops the move, with the
+    source as it was and the copies taken back. A delete that fails leaves that file in both
+    places, and `failed` names it.
+  - A folder's move is kept in the server's memory: a server stopped in the middle leaves what
+    it had copied in both places, and the move is asked for again.
+  - Files written into the folder while it's being moved stay where they were written.
+- **The listing is a moment behind:** the server learns of a save, a delete and a move from the
+  store's events. `HEAD` and `GET` of a file ask the store when the index hasn't it yet, so a
+  file is read by its path at once; one that was just removed can still be listed for some
+  seconds.
+- **Who may write to the bucket with an S3 tool still can** (below): the server's permissions
+  are for what the server signs.
 
 ## From usdcc
 

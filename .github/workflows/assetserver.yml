@@ -1,7 +1,7 @@
 # The asset server (docs/ASSET_SERVER.md, src/usdcc_assetserver): Ruff, then its tests against
 # an S3 store in memory and against RustFS in a container, and the server run as a process and
-# asked with curl; its wheel, as a release builds it; and its compose file, brought up. Not a
-# required check, as it only runs when the package changes.
+# asked with curl, to read and to save; its wheel, as a release builds it; and its compose file,
+# brought up. Not a required check, as it only runs when the package changes.
 name: Asset server
 
 on:
@@ -137,6 +137,47 @@ jobs:
           cmp Crate.usd got.usd
           # And without a token there's nothing.
           test "$(curl -s -o /dev/null -w '%{http_code}' "$library/tree")" = 401
+
+          # A save through the server (docs/ASSET_SERVER_IMPLEMENTATION.md §6.1): ask, then send
+          # the bytes to the store with the URL and the headers that were answered, and no login.
+          saver="$(usdcc-assetserver users add saver --state "$state" --library ci-show --may read,write)"
+          echo "::add-mask::$saver"
+          status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          # The index hears of a change from the store, some seconds after it.
+          until_it_is() {  # <status> <curl's arguments>
+            for _ in $(seq 150); do
+              if [ "$(status "${@:2}")" = "$1" ]; then return 0; fi
+              sleep 0.2
+            done
+            echo "::error::Not $1 after 30 seconds: ${*:2}"
+            return 1
+          }
+          ask() {  # <file> <path> <base>
+            curl -fsS --oauth2-bearer "$saver" "$library/uploads" --json \
+              "{\"files\":[{\"path\":\"$2\",\"size\":$(stat -c %s "$1"),\"sha256\":\"$(sha256sum "$1" | cut -d' ' -f1)\",\"base\":\"$3\"}]}" \
+              > upload.json
+            jq -r '.files[0].url' upload.json > url.txt
+            jq -r '.files[0].headers | to_entries[] | "\(.key): \(.value)"' upload.json > headers.txt
+          }
+          printf '#usda 1.0\n(saved through the server)\n' > Saved.usd
+          printf '#usda 1.0\n(not what was promised)\n' > Other.usd
+          ask Saved.usd Props/Saved.usd none
+          cat headers.txt
+          # Other content than was promised, then the content itself, then the same once more:
+          # refused, taken, and refused as there already.
+          test "$(status -T Other.usd -H @headers.txt "$(cat url.txt)")" = 400
+          test "$(status -T Saved.usd -H @headers.txt "$(cat url.txt)")" = 200
+          test "$(status -T Saved.usd -H @headers.txt "$(cat url.txt)")" = 412
+          curl -fsSL --oauth2-bearer "$token" "$library/files/Props/Saved.usd" -o saved-back.usd
+          cmp Saved.usd saved-back.usd
+          # Renamed and removed, by the server's own calls to the store.
+          curl -fsS --oauth2-bearer "$saver" "$library/move" --json '{"from":"Props/Saved.usd","to":"Props/Renamed.usd"}' && echo
+          test "$(status --oauth2-bearer "$token" --head "$library/files/Props/Renamed.usd")" = 200
+          until_it_is 404 --oauth2-bearer "$token" --head "$library/files/Props/Saved.usd"
+          curl -fsS --oauth2-bearer "$saver" -X DELETE "$library/files/Props/Renamed.usd" && echo
+          until_it_is 404 --oauth2-bearer "$token" --head "$library/files/Props/Renamed.usd"
+          # Who may only read is signed nothing.
+          test "$(status --oauth2-bearer "$token" "$library/uploads" --json '{"files":[]}')" = 403
           kill %1
 
       - name: The store's log, when something failed
