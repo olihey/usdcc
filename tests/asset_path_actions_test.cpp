@@ -316,7 +316,7 @@ USDCC_TEST(asset_path_actions_layer_context) {
     CHECK(rootRow.sites.empty() && rootRow.whyNotRewritable(), "the root layer is written nowhere");
 
     const AssetPathContext row = usdcc::usd::layerPathContext(stage, weak->GetIdentifier(), root->GetIdentifier(),
-                                                                weak->GetIdentifier());
+                                                              weak->GetIdentifier());
     CHECK(row.place == AssetPathContext::Place::Layer && row.assetPath == weak->GetIdentifier(), "as written in its parent");
     CHECK(row.sites.size() == 1 && row.sites[0].kind == AssetPathSite::Kind::Sublayer && row.sites[0].layer == root->GetIdentifier(),
           "the parent's entry");
@@ -336,8 +336,9 @@ USDCC_TEST(asset_path_actions_layer_context) {
 }
 
 USDCC_TEST(asset_path_actions_arc_and_file_context) {
-    const SdfLayerRefPtr weak = layerFrom("def Xform \"P\" ( prepend references = [@./a.usda@, @../x/a.usda@, @./b.usda@] ) {}\n"
-                                          "def Xform \"T\" {\n    asset tex = @./a.usda@\n}\n");
+    const SdfLayerRefPtr weak = layerFrom(
+        "def Xform \"P\" ( prepend references = [@./a.usda@, @../x/a.usda@, @./b.usda@] ) {}\n"
+        "def Xform \"T\" {\n    asset tex = @./a.usda@\n}\n");
     const SdfLayerRefPtr root = SdfLayer::CreateAnonymous(".usda");
     root->SetSubLayerPaths({weak->GetIdentifier()});
     const UsdStageRefPtr stage = UsdStage::Open(root);
