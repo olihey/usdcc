@@ -255,6 +255,9 @@ USDCC_TEST(node_starts_without_a_display) {
           "--no-gpu: none");
     CHECK(!gui({QStringLiteral("validate"), QStringLiteral("shot.usda")}) && !gui({QStringLiteral("--json"), QStringLiteral("validate"), QStringLiteral("shot.usda")}),
           "validate renders nothing");
+    CHECK(!gui({QStringLiteral("diff"), QStringLiteral("a.usda"), QStringLiteral("b.usdc"), QStringLiteral("--json"),
+                QStringLiteral("--tolerance"), QStringLiteral("1e-6"), QStringLiteral("--instances"), QStringLiteral("--brief")}),
+          "diff renders nothing, and its options parse");
     CHECK(!gui({QStringLiteral("--help")}) && !gui({QStringLiteral("-h")}) && !gui({QStringLiteral("--version")}) &&
               !gui({QStringLiteral("render"), QStringLiteral("--help")}),
           "--help and --version answer without a window system");
