@@ -16,7 +16,11 @@
 
 namespace usdcc::usd::diff {
 
-enum class ChangeKind { Added, Removed, Changed };
+enum class ChangeKind {
+    Added,
+    Removed,
+    Changed
+};
 
 // "added", "removed", "changed".
 const char* kindId(ChangeKind kind);

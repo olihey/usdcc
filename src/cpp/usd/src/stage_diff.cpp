@@ -200,12 +200,12 @@ std::string quoted(const std::string& text) {
     std::string out = "\"";
     for (const char c : text) {
         switch (c) {
-        case '"': out += "\\\""; break;
-        case '\\': out += "\\\\"; break;
-        case '\n': out += "\\n"; break;
-        case '\t': out += "\\t"; break;
-        case '\r': out += "\\r"; break;
-        default: out += c;
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\n': out += "\\n"; break;
+            case '\t': out += "\\t"; break;
+            case '\r': out += "\\r"; break;
+            default: out += c;
         }
     }
     return out + "\"";
@@ -280,19 +280,19 @@ std::string jsonString(const std::string& text) {
     std::string out = "\"";
     for (const unsigned char c : text) {
         switch (c) {
-        case '"': out += "\\\""; break;
-        case '\\': out += "\\\\"; break;
-        case '\n': out += "\\n"; break;
-        case '\r': out += "\\r"; break;
-        case '\t': out += "\\t"; break;
-        default:
-            if (c < 0x20) {
-                char buffer[8];
-                std::snprintf(buffer, sizeof buffer, "\\u%04x", c);
-                out += buffer;
-            } else {
-                out += char(c);
-            }
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    char buffer[8];
+                    std::snprintf(buffer, sizeof buffer, "\\u%04x", c);
+                    out += buffer;
+                } else {
+                    out += char(c);
+                }
         }
     }
     return out + "\"";
@@ -330,10 +330,10 @@ std::string jsonStrings(const std::vector<std::string>& items) {
 
 std::string specifierText(SdfSpecifier specifier) {
     switch (specifier) {
-    case SdfSpecifierDef: return "def";
-    case SdfSpecifierOver: return "over";
-    case SdfSpecifierClass: return "class";
-    default: return "";
+        case SdfSpecifierDef: return "def";
+        case SdfSpecifierOver: return "over";
+        case SdfSpecifierClass: return "class";
+        default: return "";
     }
 }
 
@@ -357,11 +357,11 @@ std::map<std::string, std::set<std::string>> arcs(const UsdPrim& prim) {
         if (arc.IsImplicit() || arc.IsAncestral()) continue;
         const char* kind = nullptr;
         switch (arc.GetArcType()) {
-        case PcpArcTypeReference: kind = "references"; break;
-        case PcpArcTypePayload: kind = "payloads"; break;
-        case PcpArcTypeInherit: kind = "inherits"; break;
-        case PcpArcTypeSpecialize: kind = "specializes"; break;
-        default: continue;
+            case PcpArcTypeReference: kind = "references"; break;
+            case PcpArcTypePayload: kind = "payloads"; break;
+            case PcpArcTypeInherit: kind = "inherits"; break;
+            case PcpArcTypeSpecialize: kind = "specializes"; break;
+            default: continue;
         }
         const PcpNodeRef node = arc.GetTargetNode();
         std::string target = "<" + node.GetPath().GetString() + ">";
@@ -405,8 +405,8 @@ std::vector<std::string> pathStrings(const SdfPathVector& paths) {
 }
 
 const TfToken& stageFields(size_t i) {
-    static const TfToken fields[] = {TfToken("defaultPrim"),        TfToken("upAxis"),        TfToken("metersPerUnit"),
-                                     TfToken("startTimeCode"),      TfToken("endTimeCode"),   TfToken("timeCodesPerSecond"),
+    static const TfToken fields[] = {TfToken("defaultPrim"), TfToken("upAxis"), TfToken("metersPerUnit"),
+                                     TfToken("startTimeCode"), TfToken("endTimeCode"), TfToken("timeCodesPerSecond"),
                                      TfToken("framesPerSecond")};
     return fields[i];
 }
@@ -418,7 +418,7 @@ constexpr size_t kStageFields = 7;
 bool isChildrenField(const TfToken& field) {
     static const std::set<TfToken> fields = {
         SdfChildrenKeys->ConnectionChildren, SdfChildrenKeys->ExpressionChildren, SdfChildrenKeys->MapperArgChildren,
-        SdfChildrenKeys->MapperChildren,     SdfChildrenKeys->PrimChildren,       SdfChildrenKeys->PropertyChildren,
+        SdfChildrenKeys->MapperChildren, SdfChildrenKeys->PrimChildren, SdfChildrenKeys->PropertyChildren,
         SdfChildrenKeys->RelationshipTargetChildren, SdfChildrenKeys->VariantChildren, SdfChildrenKeys->VariantSetChildren};
     return fields.count(field) > 0;
 }
@@ -534,9 +534,9 @@ TfTokenVector tokens(const SdfLayerHandle& layer, const SdfPath& path, const TfT
 
 const char* kindId(ChangeKind kind) {
     switch (kind) {
-    case ChangeKind::Added: return "added";
-    case ChangeKind::Removed: return "removed";
-    default: return "changed";
+        case ChangeKind::Added: return "added";
+        case ChangeKind::Removed: return "removed";
+        default: return "changed";
     }
 }
 
@@ -547,10 +547,7 @@ std::string usdaText(const VtValue& value) {
     if (value.IsHolding<std::string>()) return quoted(value.UncheckedGet<std::string>());
     if (value.IsHolding<SdfAssetPath>()) return "@" + value.UncheckedGet<SdfAssetPath>().GetAssetPath() + "@";
     std::string out;
-    if (arrayText<TfToken>(value, [](const TfToken& t) { return quoted(t.GetString()); }, out) ||
-        arrayText<std::string>(value, [](const std::string& s) { return quoted(s); }, out) ||
-        arrayText<SdfAssetPath>(value, [](const SdfAssetPath& p) { return "@" + p.GetAssetPath() + "@"; }, out) ||
-        arrayText<bool>(value, [](bool b) { return boolText(b); }, out)) {
+    if (arrayText<TfToken>(value, [](const TfToken& t) { return quoted(t.GetString()); }, out) || arrayText<std::string>(value, [](const std::string& s) { return quoted(s); }, out) || arrayText<SdfAssetPath>(value, [](const SdfAssetPath& p) { return "@" + p.GetAssetPath() + "@"; }, out) || arrayText<bool>(value, [](bool b) { return boolText(b); }, out)) {
         return out;
     }
     return TfStringify(value);
@@ -663,11 +660,13 @@ void StageDiff::compareStage() {
         if (!va && !vb) continue;
         if (va && vb && equal(*va, *vb, m_options.tolerance)) continue;
         Change change;
-        change.kind = !va ? ChangeKind::Added : !vb ? ChangeKind::Removed : ChangeKind::Changed;
+        change.kind = !va ? ChangeKind::Added : !vb ? ChangeKind::Removed
+                                                    : ChangeKind::Changed;
         change.path = SdfPath::AbsoluteRootPath();
         change.field = key.GetString();
         const VtValue& any = va ? *va : *vb;
-        change.type = any.IsHolding<TfToken>() ? "token" : any.IsHolding<double>() ? "double" : "";
+        change.type = any.IsHolding<TfToken>() ? "token" : any.IsHolding<double>() ? "double"
+                                                                                   : "";
         if (va) change.oldValue = usdaText(*va);
         if (vb) change.newValue = usdaText(*vb);
         add(std::move(change));
@@ -694,7 +693,8 @@ void StageDiff::comparePair(const Pair& pair) {
         auto text = [&](const std::string& field, const std::string& type, const std::string& va, const std::string& vb) {
             if (va == vb) return;
             Change change;
-            change.kind = va.empty() ? ChangeKind::Added : vb.empty() ? ChangeKind::Removed : ChangeKind::Changed;
+            change.kind = va.empty() ? ChangeKind::Added : vb.empty() ? ChangeKind::Removed
+                                                                      : ChangeKind::Changed;
             change.path = path;
             change.field = field;
             change.type = type;
@@ -708,7 +708,8 @@ void StageDiff::comparePair(const Pair& pair) {
             std::set_difference(la.begin(), la.end(), lb.begin(), lb.end(), std::back_inserter(summary.removed));
             if (summary.added.empty() && summary.removed.empty()) return;
             Change change;
-            change.kind = la.empty() ? ChangeKind::Added : lb.empty() ? ChangeKind::Removed : ChangeKind::Changed;
+            change.kind = la.empty() ? ChangeKind::Added : lb.empty() ? ChangeKind::Removed
+                                                                      : ChangeKind::Changed;
             change.path = path;
             change.field = field;
             change.list = std::move(summary);
@@ -762,7 +763,8 @@ void StageDiff::comparePair(const Pair& pair) {
             const std::string vb = inB ? quoted(b.GetVariantSet(name).GetVariantSelection()) : std::string();
             if (inA == inB && va == vb) continue;
             Change change;
-            change.kind = !inA ? ChangeKind::Added : !inB ? ChangeKind::Removed : ChangeKind::Changed;
+            change.kind = !inA ? ChangeKind::Added : !inB ? ChangeKind::Removed
+                                                          : ChangeKind::Changed;
             change.path = path;
             change.field = "variant:" + name;
             change.oldValue = va;
@@ -816,7 +818,8 @@ void StageDiff::compareProperties(const UsdPrim& a, const UsdPrim& b) {
         auto text = [&](const std::string& field, const std::string& type, const std::string& va, const std::string& vb) {
             if (va == vb) return;
             Change change;
-            change.kind = va.empty() ? ChangeKind::Added : vb.empty() ? ChangeKind::Removed : ChangeKind::Changed;
+            change.kind = va.empty() ? ChangeKind::Added : vb.empty() ? ChangeKind::Removed
+                                                                      : ChangeKind::Changed;
             change.path = path;
             change.field = field;
             change.type = type;
@@ -831,7 +834,8 @@ void StageDiff::compareProperties(const UsdPrim& a, const UsdPrim& b) {
             std::set_difference(sa.begin(), sa.end(), sb.begin(), sb.end(), std::back_inserter(summary.removed));
             if (summary.added.empty() && summary.removed.empty()) return;
             Change change;
-            change.kind = la.empty() ? ChangeKind::Added : lb.empty() ? ChangeKind::Removed : ChangeKind::Changed;
+            change.kind = la.empty() ? ChangeKind::Added : lb.empty() ? ChangeKind::Removed
+                                                                      : ChangeKind::Changed;
             change.path = path;
             change.field = field;
             change.list = std::move(summary);
@@ -873,7 +877,8 @@ void StageDiff::compareProperties(const UsdPrim& a, const UsdPrim& b) {
         const bool hasB = ab.Get(&vb, UsdTimeCode::Default()) && !vb.IsEmpty();
         if ((hasA || hasB) && !(hasA && hasB && equal(va, vb, m_options.tolerance))) {
             Change change;
-            change.kind = !hasA ? ChangeKind::Added : !hasB ? ChangeKind::Removed : ChangeKind::Changed;
+            change.kind = !hasA ? ChangeKind::Added : !hasB ? ChangeKind::Removed
+                                                            : ChangeKind::Changed;
             change.path = path;
             change.field = "default";
             change.type = typeA == typeB ? typeB : typeA + " -> " + typeB;
@@ -907,7 +912,8 @@ void StageDiff::compareProperties(const UsdPrim& a, const UsdPrim& b) {
             }
             if (!samples.added.empty() || !samples.removed.empty() || !samples.changed.empty()) {
                 Change change;
-                change.kind = timesA.empty() ? ChangeKind::Added : timesB.empty() ? ChangeKind::Removed : ChangeKind::Changed;
+                change.kind = timesA.empty() ? ChangeKind::Added : timesB.empty() ? ChangeKind::Removed
+                                                                                  : ChangeKind::Changed;
                 change.path = path;
                 change.field = "timeSamples";
                 change.type = typeB;
@@ -1026,7 +1032,8 @@ void StageDiff::compareFields(const SdfPath& path, const std::string& type) {
         if (!va.IsEmpty() && !vb.IsEmpty() && equal(va, vb, m_options.tolerance)) continue;
         // Sublayers' offsets that are all none: nothing to say beside the sublayers.
         if (field == SdfFieldKeys->SubLayerOffsets && allIdentity(va) && allIdentity(vb)) continue;
-        const ChangeKind kind = va.IsEmpty() ? ChangeKind::Added : vb.IsEmpty() ? ChangeKind::Removed : ChangeKind::Changed;
+        const ChangeKind kind = va.IsEmpty() ? ChangeKind::Added : vb.IsEmpty() ? ChangeKind::Removed
+                                                                                : ChangeKind::Changed;
 
         if (field == SdfFieldKeys->VariantSelection) {
             const SdfVariantSelectionMap a = va.IsHolding<SdfVariantSelectionMap>() ? va.UncheckedGet<SdfVariantSelectionMap>() : SdfVariantSelectionMap();
@@ -1041,7 +1048,8 @@ void StageDiff::compareFields(const SdfPath& path, const std::string& type) {
                 const std::string sb = ib == b.end() ? std::string() : quoted(ib->second);
                 if (sa == sb) continue;
                 Change change;
-                change.kind = sa.empty() ? ChangeKind::Added : sb.empty() ? ChangeKind::Removed : ChangeKind::Changed;
+                change.kind = sa.empty() ? ChangeKind::Added : sb.empty() ? ChangeKind::Removed
+                                                                          : ChangeKind::Changed;
                 change.path = path;
                 change.field = "variant:" + set;
                 change.oldValue = sa;
@@ -1157,7 +1165,8 @@ std::string valuesText(const Change& change) {
 }
 
 std::string textLine(const Change& change) {
-    const char* marker = change.kind == ChangeKind::Added ? "+ " : change.kind == ChangeKind::Removed ? "- " : "~ ";
+    const char* marker = change.kind == ChangeKind::Added ? "+ " : change.kind == ChangeKind::Removed ? "- "
+                                                                                                      : "~ ";
     std::string line = marker + change.path.GetString();
     const std::string values = valuesText(change);
     if (change.field == "prim" || change.field == "property") return values.empty() ? line : line + " (" + values + ")";

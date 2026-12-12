@@ -57,7 +57,8 @@ const char kMarks[] = {'+', '-', '~'};
 // The panel stops listing after this many changes (§3); usdcc_node has no limit.
 constexpr size_t kMaxChanges = 10000;
 
-int kindIndex(ChangeKind kind) { return kind == ChangeKind::Added ? 0 : kind == ChangeKind::Removed ? 1 : 2; }
+int kindIndex(ChangeKind kind) { return kind == ChangeKind::Added ? 0 : kind == ChangeKind::Removed ? 1
+                                                                                                    : 2; }
 
 const QIcon& kindIcon(int kind) {
     static const std::vector<QIcon> icons = [] {
@@ -760,8 +761,7 @@ void StageDiffViewPanel::step() {
     }
     const size_t total = std::max(m_diff->estimatedPrims(), m_diff->comparedPrims());
     if (total > 0) m_busy->setProgress(double(m_diff->comparedPrims()) / double(total));
-    m_busy->setDetail(tr("%1 of about %2 prims").arg(QLocale().toString(qulonglong(m_diff->comparedPrims())),
-                                                     QLocale().toString(qulonglong(total))));
+    m_busy->setDetail(tr("%1 of about %2 prims").arg(QLocale().toString(qulonglong(m_diff->comparedPrims())), QLocale().toString(qulonglong(total))));
 }
 
 void StageDiffViewPanel::abandonRun() {
