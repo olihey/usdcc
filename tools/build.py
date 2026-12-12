@@ -41,8 +41,8 @@ VCPKG_DIR = REPO / "external/vcpkg"
 # The features on by default that --without can leave out, as the top-level CMakeLists.txt
 # declares them with usdcc_feature() (docs/BUILD_OPTIONS.md). RTX Render, off by
 # default, has --with-rtx and --without-rtx.
-OPTIONAL_FEATURES = ["VIEWPORT_BROADCAST", "UV_VIEW", "HTTP", "WEBDAV", "S3", "FBX", "PHYSICS_JOLT", "VRAY_RENDER", "BLENDER_MESH_TOOLS",
-                     "UPDATES", "PACKS", "EDITOR_LINK"]
+OPTIONAL_FEATURES = ["VIEWPORT_BROADCAST", "UV_VIEW", "HTTP", "WEBDAV", "S3", "ASSETSERVER", "FBX", "PHYSICS_JOLT", "VRAY_RENDER",
+                     "BLENDER_MESH_TOOLS", "UPDATES", "PACKS", "EDITOR_LINK"]
 
 
 def parser(description=None):
