@@ -107,6 +107,11 @@ std::vector<RenderSettingField> settingFieldsFromPython(const py::handle& schema
         }
         const py::object defaultValue = d.contains("default") ? py::object(d["default"]) : py::object(py::none());
         field.defaultValue = fieldDefaultValue(defaultValue, field.type);
+        if (d.contains("role") && !d["role"].is_none()) {
+            field.role = py::str(d["role"]);
+            if (!usdcc::render::roles::known(field.role)) throw py::value_error("'" + field.role + "' isn't a role");
+        }
+        if (d.contains("role_scale") && !d["role_scale"].is_none()) field.roleScale = d["role_scale"].cast<double>();
         fields.push_back(std::move(field));
     }
     return fields;

@@ -146,6 +146,8 @@ struct USDCC_RENDER_API ResolvedSpec {
     RenderDisplay display;
     // The renderer's namespaced attributes that are authored, by attribute name.
     std::map<std::string, PXR_NS::VtValue> namespaced;
+    // The roles' attributes that are authored (roles::attribute()), by role, as authored.
+    std::map<std::string, PXR_NS::VtValue> roles;
     JobOptions options;
 };
 
@@ -165,8 +167,9 @@ USDCC_RENDER_API JobOptions readJobOptions(const PXR_NS::UsdPrim& settings);
 // default, else the first renderer there is, else empty.
 USDCC_RENDER_API std::string resolvedRendererId(const ResolvedSpec& spec);
 
-// The values `renderer` gets: each schema field's authored value (as its default's type), and
-// nothing for those not authored (the renderer keeps its own default).
+// The values `renderer` gets: each schema field's authored value (as its default's type), else
+// its role's value (roleValue()'s conversion), and nothing for the rest (the renderer keeps its
+// own default).
 USDCC_RENDER_API std::map<PXR_NS::TfToken, PXR_NS::VtValue> rendererValues(const ResolvedSpec& spec,
                                                                            const std::vector<RenderSettingField>& schema);
 
@@ -178,6 +181,21 @@ USDCC_RENDER_API bool setFieldValue(const PXR_NS::UsdPrim& settings, const Rende
                                     const PXR_NS::VtValue& value);
 // The authored value of `field`, or empty.
 USDCC_RENDER_API PXR_NS::VtValue fieldValue(const PXR_NS::UsdPrim& settings, const RenderSettingField& field);
+
+// Roles (docs/FINAL_RENDER.md §2.2). The value of `field`'s role on `settings`, in the field's units
+// (divided by roleScale, an int rounded) and its default's type. Empty when the field has no role,
+// the role's attribute isn't authored, or it isn't a number.
+USDCC_RENDER_API PXR_NS::VtValue roleValue(const PXR_NS::UsdPrim& settings, const RenderSettingField& field);
+// fieldValue(), else roleValue(): what a renderer with `field` takes from `settings`.
+USDCC_RENDER_API PXR_NS::VtValue fieldOrRoleValue(const PXR_NS::UsdPrim& settings, const RenderSettingField& field);
+// Authors `field`'s role attribute from `value`, in the field's units (times roleScale), as the
+// role's type (an int for samples and maxBounces, a float for noiseThreshold, a double for
+// timeLimit; an authored attribute keeps its type). True with nothing to do for a field without a
+// role; an empty value clears it. False when `value` isn't a number.
+USDCC_RENDER_API bool setRoleValue(const PXR_NS::UsdPrim& settings, const RenderSettingField& field,
+                                   const PXR_NS::VtValue& value);
+// A role's value `value` (as authored) in `field`'s units and type, as roleValue() converts it.
+USDCC_RENDER_API PXR_NS::VtValue fromRoleUnits(const PXR_NS::VtValue& value, const RenderSettingField& field);
 
 // Authors one usdcc:render: option (displayattr's too); an empty value clears it.
 USDCC_RENDER_API bool setJobOption(const PXR_NS::UsdPrim& settings, const char* attribute, const PXR_NS::VtValue& value);

@@ -150,14 +150,29 @@ def cancel(id: str) -> None:
 # --- Renderers from Python (docs/FINAL_RENDER.md section 6.1).
 
 
+# Settings that mean the same to every renderer that has them (docs/FINAL_RENDER.md section 2.2), for
+# setting(role=...): samples per pixel at most, the noise to stop refining at, ray depth at most,
+# and seconds at most. Each is kept on the RenderSettings prim as usdcc:render:<role>.
+ROLES = ("samples", "noiseThreshold", "maxBounces", "timeLimit")
+
+
 def setting(attribute: str, label: str, type: str = "float", default: Any = None, group: str = "", help: str = "", minimum: float | None = None, maximum: float | None = None,
-            choices: Iterable[Any] | None = None, key: str | None = None) -> dict[str, Any]:
+            choices: Iterable[Any] | None = None, key: str | None = None, role: str | None = None,
+            role_scale: float = 1.0) -> dict[str, Any]:
     """One entry of ``FinalRenderer.settings_schema()``: the attribute on the RenderSettings prim
     ("my:samples"), its label, its type ("bool", "int", "float", "string", "choice" or "color", an
     (r, g, b) tuple), its default, and what ``task.settings`` has it by (``key``, the attribute by
-    default)."""
+    default).
+
+    ``role``, one of ``ROLES``, says other renderers have this setting too: when the prim doesn't
+    set the attribute, the role's value (usdcc:render:<role>) is taken, and saving a render view
+    panel's settings writes both. ``role_scale`` is how many of the role's units one of the
+    setting's is: 60 for minutes, as a role's time is in seconds."""
+    if role is not None and role not in ROLES:
+        raise ValueError("%r isn't a role: one of %s" % (role, ", ".join(ROLES)))
     return {"attribute": attribute, "label": label, "type": type, "default": default, "group": group,
-            "help": help, "minimum": minimum, "maximum": maximum, "choices": choices, "key": key}
+            "help": help, "minimum": minimum, "maximum": maximum, "choices": choices, "key": key,
+            "role": role, "role_scale": role_scale}
 
 
 class Scene:

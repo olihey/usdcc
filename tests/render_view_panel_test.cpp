@@ -804,3 +804,103 @@ USDCC_TEST(render_view_panel_load_from_stage) {
     CHECK(off && !off->isEnabled(), "no prim: Load from Stage is off");
     other->setOptionsPinned(false);
 }
+
+namespace {
+// A renderer whose settings have roles (docs/FINAL_RENDER.md §2.2): `ns`'s samples, and a time
+// in minutes (A) or seconds (B).
+class RoleRenderPanel : public TestRenderPanel {
+public:
+    RoleRenderPanel(StageManager* stages, StageRefPtr stage, int* closings, std::string ns, bool minutes)
+        : TestRenderPanel(stages, std::move(stage), closings), m_ns(std::move(ns)), m_minutes(minutes) {
+        refreshSettingFields();
+    }
+
+protected:
+    std::vector<usdcc::render::RenderSettingField> settingsSchema() override {
+        if (m_ns.empty()) return {};  // TestRenderPanel's finishSetup() asks before this class is made
+        using Field = usdcc::render::RenderSettingField;
+        Field samples;
+        samples.attribute = m_ns + ":samples";
+        samples.rendererKey = PXR_NS::TfToken(samples.attribute);
+        samples.type = Field::Type::Int;
+        samples.defaultValue = PXR_NS::VtValue(m_minutes ? 64 : 128);
+        samples.hasRange = true;
+        samples.minimum = 1;
+        samples.maximum = 4096;
+        samples.role = usdcc::render::roles::samples;
+        Field time;
+        time.attribute = m_ns + (m_minutes ? ":minutes" : ":seconds");
+        time.rendererKey = PXR_NS::TfToken(time.attribute);
+        time.type = Field::Type::Float;
+        time.defaultValue = PXR_NS::VtValue(0.0f);
+        time.role = usdcc::render::roles::timeLimit;
+        time.roleScale = m_minutes ? 60.0 : 1.0;
+        Field own;
+        own.attribute = m_ns + ":own";
+        own.rendererKey = PXR_NS::TfToken(own.attribute);
+        own.type = Field::Type::Bool;
+        own.defaultValue = PXR_NS::VtValue(false);
+        return {samples, time, own};
+    }
+
+private:
+    std::string m_ns;
+    bool m_minutes;
+};
+}  // namespace
+
+// Roles across renderers: what one panel saves, another loads as its own settings.
+USDCC_TEST(render_view_panel_roles) {
+    TestSettings settings;
+    QTemporaryDir folder;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       folder.filePath(QStringLiteral("ui.ini")));
+    StageManager stages;
+    usdcc::usd::UndoManager undo;
+    const StageRefPtr stage = stages.createStage();
+    const PXR_NS::UsdStagePtr usd = stage->usdStage();
+    int closings = 0;
+    auto a = std::make_unique<RoleRenderPanel>(&stages, stage, &closings, "a", true);
+    auto b = std::make_unique<RoleRenderPanel>(&stages, stage, &closings, "b", false);
+    a->setUndoManager(&undo);
+    const auto attribute = [&usd](const char* name) {
+        PXR_NS::VtValue value;
+        const PXR_NS::UsdPrim prim = usd->GetPrimAtPath(usdcc::render::defaultRenderSettings(usd));
+        const PXR_NS::UsdAttribute attr = prim ? prim.GetAttribute(PXR_NS::TfToken(name)) : PXR_NS::UsdAttribute();
+        if (attr && attr.HasAuthoredValue()) attr.Get(&value);
+        return value;
+    };
+
+    CHECK(a->setSetting(PXR_NS::TfToken("a:samples"), PXR_NS::VtValue(512)) &&
+              a->setSetting(PXR_NS::TfToken("a:minutes"), PXR_NS::VtValue(2.0)) &&
+              a->setSetting(PXR_NS::TfToken("a:own"), PXR_NS::VtValue(true)),
+          "renderer A's values");
+    CHECK(a->saveSettingsToStage(), "saved");
+    CHECK(attribute("a:samples") == PXR_NS::VtValue(512) && attribute("usdcc:render:samples") == PXR_NS::VtValue(512),
+          "its own attribute, and the role's");
+    CHECK(attribute("usdcc:render:timeLimit") == PXR_NS::VtValue(120.0), "2 minutes as the role's 120 seconds");
+    CHECK(attribute("a:own").IsHolding<bool>() && attribute("usdcc:render:own").IsEmpty(), "a field without a role: its own only");
+
+    std::vector<std::string> skipped;
+    CHECK(b->loadSettingsFromStage(&skipped) && skipped.empty(), "renderer B loads");
+    CHECK(b->settingValues().at(PXR_NS::TfToken("b:samples")) == PXR_NS::VtValue(512), "A's samples, by role");
+    CHECK(b->settingValues().at(PXR_NS::TfToken("b:seconds")) == PXR_NS::VtValue(120.0f), "A's time, in B's seconds");
+    CHECK(b->settingValues().at(PXR_NS::TfToken("b:own")) == PXR_NS::VtValue(false), "not A's own setting");
+
+    // B's own attribute comes first; a role value out of B's range is skipped.
+    usd->GetPrimAtPath(usdcc::render::defaultRenderSettings(usd))
+        .CreateAttribute(PXR_NS::TfToken("b:samples"), PXR_NS::SdfValueTypeNames->Int, true)
+        .Set(32);
+    CHECK(b->loadSettingsFromStage() && b->settingValues().at(PXR_NS::TfToken("b:samples")) == PXR_NS::VtValue(32),
+          "its own value over the role's");
+    a->setSetting(PXR_NS::TfToken("a:samples"), PXR_NS::VtValue(4096));
+    a->saveSettingsToStage();
+    usd->GetPrimAtPath(usdcc::render::defaultRenderSettings(usd)).RemoveProperty(PXR_NS::TfToken("b:samples"));
+    a->resetSetting(PXR_NS::TfToken("a:samples"));
+    usd->GetPrimAtPath(usdcc::render::defaultRenderSettings(usd))
+        .GetAttribute(PXR_NS::TfToken("usdcc:render:samples"))
+        .Set(9000);  // more than either renderer takes
+    CHECK(b->loadSettingsFromStage(&skipped) && skipped == std::vector<std::string>{"b:samples"},
+          "a role value that doesn't fit is skipped and named");
+    CHECK(b->settingValues().at(PXR_NS::TfToken("b:samples")) == PXR_NS::VtValue(128), "its field at the default");
+}

@@ -353,6 +353,22 @@ HydraFinalRenderer::HydraFinalRenderer(TfToken pluginId)
 
 std::vector<std::string> HydraFinalRenderer::namespaces() const { return {hydraNamespace(m_pluginId)}; }
 
+namespace {
+// The role of a delegate's setting (docs/FINAL_RENDER.md §2.2), by Hydra's usual names
+// (HdRenderSettingsTokens and what delegates call theirs): a number only.
+std::string hydraSettingRole(const std::string& key, RenderSettingField::Type type) {
+    if (type != RenderSettingField::Type::Int && type != RenderSettingField::Type::Float) return {};
+    const auto endsWith = [&key](const char* suffix) {
+        const std::string tail(suffix);
+        return key.size() >= tail.size() && key.compare(key.size() - tail.size(), tail.size(), tail) == 0;
+    };
+    if (endsWith("convergedSamplesPerPixel") || endsWith("samplesToConvergence")) return roles::samples;
+    if (endsWith("convergedVariance")) return roles::noiseThreshold;
+    if (endsWith("maxBounces")) return roles::maxBounces;
+    return {};
+}
+}  // namespace
+
 std::vector<RenderSettingField> HydraFinalRenderer::settingsSchema() const {
     std::vector<RenderSettingField> fields;
     const usdcc::usd::RendererSettingValues defaults = usdcc::usd::rendererSettingDefaults(m_pluginId);
@@ -370,6 +386,7 @@ std::vector<RenderSettingField> HydraFinalRenderer::settingsSchema() const {
             case usdcc::core::SettingType::Float: field.type = RenderSettingField::Type::Float; break;
             default: field.type = RenderSettingField::Type::String; break;
         }
+        field.role = hydraSettingRole(info.key.GetString(), field.type);
         fields.push_back(std::move(field));
     }
     return fields;

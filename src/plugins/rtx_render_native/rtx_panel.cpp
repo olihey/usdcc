@@ -205,6 +205,7 @@ protected:
         samples.minimum = 1;
         samples.maximum = 4096;
         samples.help = "Samples per pixel Path Tracing refines toward";
+        samples.role = usdcc::render::roles::samples;  // shared with other renderers (FINAL_RENDER.md §2.2)
         fields.push_back(samples);
         Field match = field(kRtxMatchLightsAttribute, "Match Storm light intensities", Field::Type::Bool,
                             PXR_NS::VtValue(settings.get<bool>(kMatchStormLightsKey, true)));
