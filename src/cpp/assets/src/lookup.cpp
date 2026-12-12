@@ -4,6 +4,7 @@
 #include "usdcc/assets/disk_cache.h"
 #include "usdcc/assets/no_wait.h"
 #include "usdcc/assets/server_calls.h"
+#include "usdcc/assets/versioning.h"
 
 #include <pxr/base/tf/diagnostic.h>
 
@@ -208,6 +209,7 @@ void setLookupLifetime(std::chrono::milliseconds lifetime) { lifetimeMs().store(
 
 void forgetLookups() {
     sharedLookups().clear();
+    forgetRevisions();
     forgetRights();  // a login changed, or the servers did
 }
 

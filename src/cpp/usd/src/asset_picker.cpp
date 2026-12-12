@@ -4,11 +4,13 @@
 #include "usdcc/assets/context.h"
 #include "usdcc/assets/transport.h"
 #include "usdcc/assets/uri.h"
+#include "usdcc/assets/versioning.h"
 #include "usdcc/core/qt_text.h"
 #include "usdcc/ui/category_section.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
 #include "usdcc/ui/theme.h"
+#include "usdcc/usd/asset_answers.h"
 #include "usdcc/usd/asset_path_menu.h"
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/asset_servers_editor.h"
@@ -52,6 +54,7 @@
 #include <QRegularExpression>
 #include <QSettings>
 #include <QSplitter>
+#include <QStandardItemModel>
 #include <QStyle>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -609,6 +612,19 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
         buttonsRow->addWidget(m_relative);
         buttonsRow->addWidget(m_absolute);
     }
+    // Which revision a file that has them is written with: Newest unless picked
+    // (docs/ASSET_PATH_ACTIONS.md §4.2).
+    if (!options.save) {
+        m_revisionLabel = new QLabel(tr("Revision:"), this);
+        m_revision = new QComboBox(this);
+        m_revision->setObjectName(QStringLiteral("assetRevision"));
+        m_revision->setToolTip(tr("Which revision of the file is written: the newest, a label's or one of its own"));
+        m_revisionLabel->setVisible(false);
+        m_revision->setVisible(false);
+        buttonsRow->addSpacing(usdcc::ui::scaled::pixels(12));
+        buttonsRow->addWidget(m_revisionLabel);
+        buttonsRow->addWidget(m_revision);
+    }
     buttonsRow->addStretch(1);
     auto* system = new QPushButton(tr("System Dialog..."), this);
     system->setToolTip(tr("Choose a file on disk with the system's own dialog"));
@@ -650,6 +666,14 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
     connect(m_entries, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
         if (item && item->data(0, kKindRole).toString() == kFile) m_fileName->setText(item->text(0));
     });
+    if (m_revision) {
+        connect(m_fileName, &QLineEdit::textChanged, this, &AssetPickerDialog::updateRevisionChoice);
+        connect(m_entries, &QTreeWidget::itemSelectionChanged, this, &AssetPickerDialog::updateRevisionChoice);
+        // The revisions came.
+        connect(&AssetAnswers::instance(), &AssetAnswers::changed, this, [this]() {
+            if (!m_revisionOf.isEmpty()) updateRevisionChoice();
+        });
+    }
     if (m_optionsSection) {
         connect(m_fileName, &QLineEdit::textChanged, this, &AssetPickerDialog::updateOptionFiles);
         connect(m_entries, &QTreeWidget::itemSelectionChanged, this, &AssetPickerDialog::updateOptionFiles);
@@ -759,7 +783,72 @@ bool AssetPickerDialog::optionsAllow(const QStringList& files) {
 }
 
 QString AssetPickerDialog::result() const {
-    return assetPathForChoice(m_chosen, m_options.anchorLayer, m_relative && m_relative->isChecked());
+    return assetPathForChoice(withChosenRevision(m_chosen), m_options.anchorLayer, m_relative && m_relative->isChecked());
+}
+
+void AssetPickerDialog::updateRevisionChoice() {
+    if (!m_revision) return;
+    const QStringList chosen = chosenSoFar();
+    AssetPathContext context = pickedPathContext(chosen.size() == 1 ? chosen.front().toStdString() : std::string());
+    context.environment = assetsContext(m_options.context).environment();
+    const bool offered = chosen.size() == 1 && context.versioning();
+    m_revisionLabel->setVisible(offered);
+    m_revision->setVisible(offered);
+    if (!offered) {
+        m_revisionOf.clear();
+        return;
+    }
+    // The one picked, while it's the same file; else the pin its path has, Newest by default.
+    const QVariant picked = m_revisionOf == chosen.front() ? m_revision->currentData() : QVariant();
+    const QString keep = picked.isValid() ? picked.toString() : QString::fromStdString(context.pin().value_or(""));
+    m_revisionOf = chosen.front();
+    const QSignalBlocker blocker(m_revision);
+    m_revision->clear();
+    m_revision->addItem(tr("Newest"), QString());
+    // Shown, not chosen: no data.
+    const auto note = [this](const QString& text) {
+        m_revision->addItem(text);
+        if (auto* model = qobject_cast<QStandardItemModel*>(m_revision->model())) {
+            model->item(m_revision->count() - 1)->setEnabled(false);
+        }
+    };
+    try {
+        const std::vector<usdcc::assets::Revision> revisions = context.revisions();
+        QSet<QString> labels;
+        for (const usdcc::assets::Revision& revision : revisions) {
+            for (const std::string& label : revision.labels) {
+                const QString name = QString::fromStdString(label);
+                if (labels.contains(name)) continue;
+                labels.insert(name);
+                m_revision->addItem(QStringLiteral("%1 → %2").arg(name, QString::fromStdString(revision.id)), name);
+            }
+        }
+        if (!revisions.empty()) m_revision->insertSeparator(m_revision->count());
+        for (const usdcc::assets::Revision& revision : revisions) {
+            QString text = QString::fromStdString(revision.id);
+            if (!revision.by.empty()) text += QStringLiteral("  ·  ") + QString::fromStdString(revision.by);
+            if (!revision.note.empty()) text += QStringLiteral("  ·  ") + QString::fromStdString(revision.note);
+            m_revision->addItem(text, QString::fromStdString(revision.id));
+        }
+    } catch (const AskingServer&) {
+        note(tr("Loading…"));
+    } catch (const std::exception& error) {
+        note(QString::fromStdString(error.what()));
+    }
+    int at = m_revision->findData(keep);
+    if (at < 0) {
+        // A pin the server didn't list (yet): still the one written.
+        m_revision->addItem(QStringLiteral("@") + keep, keep);
+        at = m_revision->count() - 1;
+    }
+    m_revision->setCurrentIndex(at);
+}
+
+QString AssetPickerDialog::withChosenRevision(const QString& chosen) const {
+    if (!m_revision || m_revisionOf.isEmpty() || !m_revision->currentData().isValid()) return chosen;
+    const std::shared_ptr<usdcc::assets::Versioning> versioning = usdcc::assets::versioningOf(chosen.toStdString());
+    if (!versioning) return chosen;
+    return QString::fromStdString(versioning->withPin(chosen.toStdString(), m_revision->currentData().toString().toStdString()));
 }
 
 QStringList AssetPickerDialog::results() const {

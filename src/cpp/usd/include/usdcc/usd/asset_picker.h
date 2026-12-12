@@ -174,6 +174,9 @@ public:
     QLineEdit* fileNameEdit() const { return m_fileName; }
     QComboBox* filterBox() const { return m_filter; }
     QRadioButton* relativeButton() const { return m_relative; }
+    // Which revision the file is written with (docs/ASSET_PATH_ACTIONS.md §4.2); shown for one
+    // file whose path has revisions.
+    QComboBox* revisionBox() const { return m_revision; }
     QLabel* statusLabel() const { return m_status; }
     QPushButton* acceptButton() const { return m_accept; }
     // The Options section (AssetPickerOptions::optionsPanel); null without a panel.
@@ -226,6 +229,10 @@ private:
     void placesMenu(const QPoint& at);
     void entriesMenu(const QPoint& at);
     void updateOptionFiles();
+    // The Revision choice, for the file Open would take now: kept as picked while it's that file.
+    void updateRevisionChoice();
+    // `chosen` pinned to the revision picked, when one was offered.
+    QString withChosenRevision(const QString& chosen) const;
     void updateOptionsTitle();
     // Tells the panel `files` are taken; false, with its reason in the status, when it refuses.
     bool optionsAllow(const QStringList& files);
@@ -259,6 +266,9 @@ private:
     QComboBox* m_filter = nullptr;
     QRadioButton* m_relative = nullptr;
     QRadioButton* m_absolute = nullptr;
+    QLabel* m_revisionLabel = nullptr;
+    QComboBox* m_revision = nullptr;
+    QString m_revisionOf;  // the file the choice is for; empty when none is offered
     QLabel* m_status = nullptr;
     QLabel* m_saveNote = nullptr;
     QPushButton* m_accept = nullptr;

@@ -3,6 +3,7 @@
 
 #include "usdcc/ui/app_settings.h"
 #include "usdcc/ui/scaled_metrics.h"
+#include "usdcc/assets/context.h"
 #include "usdcc/assets/no_wait.h"
 #include "usdcc/usd/asset_answers.h"
 #include "usdcc/usd/asset_servers.h"
@@ -570,6 +571,18 @@ public:
             const int text = std::max(metrics.horizontalAdvance(tr("Rel")), metrics.horizontalAdvance(tr("Abs")));
             button->setFixedWidth(std::max(text + usdcc::ui::scaled::pixels(10), usdcc::ui::scaled::pixels(style::kFieldHeight)));
         });
+        // Which revision, for a path that has them (docs/ASSET_PATH_ACTIONS.md §4.2): its pin,
+        // and a menu of the others, filled when it opens.
+        m_revision = iconButton(QString(), tr("Which revision of the file this path uses"), row);
+        m_revision->setObjectName(QStringLiteral("propertyTextIconButton"));
+        m_revision->setAccessibleName(tr("Revision"));
+        m_revision->setPopupMode(QToolButton::InstantPopup);
+        auto* revisionMenu = new QMenu(m_revision);
+        m_revision->setMenu(revisionMenu);
+        connect(revisionMenu, &QMenu::aboutToShow, this, [this, revisionMenu]() {
+            fillRevisionMenu(revisionMenu, pathContext(located(), false),
+                             [this](const QString&, const std::string& path) { commit(QString::fromStdString(path)); });
+        });
         m_browse = iconButton(QString(), tr("Browse for a file"), row);
         m_browse->setText(QString::fromUtf8("\xE2\x80\xA6"));
         // The path's commands: the built-in ones and a resolver's (docs/ASSET_PATH_ACTIONS.md
@@ -583,6 +596,7 @@ public:
         connect(moreMenu, &QMenu::aboutToShow, this, [this, moreMenu]() { fillMenu(moreMenu); });
         rowLay->addWidget(m_edit, 1);
         rowLay->addWidget(m_relative);
+        rowLay->addWidget(m_revision);
         rowLay->addWidget(m_browse);
         rowLay->addWidget(m_more);
         layout->addWidget(row);
@@ -655,23 +669,34 @@ private:
         const LocatedAsset asset = located();
         const QString resolved = QString::fromStdString(asset.path);
         if (m_path.isEmpty()) {
+            m_revision->setVisible(false);
             m_resolved->setText(QString());
             m_resolved->setVisible(false);
             return;
         }
+        // Which revision: its pin on the button, what that is on the second line.
+        const AssetPathContext context = pathContext(asset, false);
+        const QString revision = revisionSummary(context);
+        m_revision->setVisible(context.versioning() != nullptr);
+        m_revision->setEnabled(!m_readOnly);
+        const std::string pin = context.pin().value_or("");
+        m_revision->setText(pin.empty() ? tr("Newest") : QStringLiteral("@") + QString::fromStdString(pin));
         m_resolved->setVisible(true);
         m_resolved->setProperty("unresolved", resolved.isEmpty() && !asset.resolving);
         // A server's file says which server delivered it ("test", "prod"): with an
         // overlay, that's what tells two of the same path apart (docs/REMOTE_ASSETS.md §5).
         const QString origin = QString::fromStdString(asset.origin);
+        // "@approved → 12 · newer: 14" before where it's from.
+        const QString where = revision.isEmpty() ? origin : origin.isEmpty() ? revision
+                                                                             : revision + tr(" \xC2\xB7 ") + origin;
         if (asset.resolving) {
             m_resolved->setText(tr("Resolving..."));
         } else if (resolved.isEmpty()) {
             m_resolved->setText(tr("Unresolved"));
-        } else if (origin.isEmpty()) {
+        } else if (where.isEmpty()) {
             m_resolved->setText(tr("Resolved \xC2\xB7 %1").arg(resolved));
         } else {
-            m_resolved->setText(tr("Resolved \xC2\xB7 %1 \xC2\xB7 %2").arg(origin, resolved));
+            m_resolved->setText(tr("Resolved \xC2\xB7 %1 \xC2\xB7 %2").arg(where, resolved));
         }
         m_resolved->setToolTip(origin.isEmpty() ? resolved : tr("%1\nfrom the server '%2'").arg(resolved, origin));
         m_resolved->style()->unpolish(m_resolved);
@@ -702,17 +727,17 @@ private:
         const QString path = pickAsset(this, options);
         if (!path.isEmpty()) commit(path);
     }
-    void fillMenu(QMenu* menu) {
-        menu->clear();
-        QAction* browseAction = menu->addAction(tr("Browse..."), this, [this]() { browse(); });
-        browseAction->setEnabled(!m_readOnly);
-        if (m_path.isEmpty()) return;
-        // The path's block and commands (docs/ASSET_PATH_ACTIONS.md §5.4). Its context is made
-        // now: the value may have changed since the field was, and a plugin may have added or
-        // removed a command. Where the file is, as this field shows it.
-        AssetPathContext context = m_pathContext ? m_pathContext() : pickedPathContext(m_path.toStdString());
+    // The path's context, made now: the value may have changed since the field was. Where the
+    // file is, as this field shows it (`asset`). Without `whereWritten` the path alone, for its
+    // revisions: the panel's context, which finds where it's written, is made for the menu.
+    AssetPathContext pathContext(const LocatedAsset& asset, bool whereWritten = true) const {
+        AssetPathContext context =
+            m_pathContext && whereWritten ? m_pathContext() : pickedPathContext(m_path.toStdString());
+        // The stage's environment, as its servers are found in.
+        if (const usdcc::assets::Context* assets = m_context.Get<usdcc::assets::Context>()) {
+            if (context.environment.empty()) context.environment = assets->environment();
+        }
         context.place = AssetPathContext::Place::AssetField;
-        const LocatedAsset asset = located();
         context.resolvedPath = asset.path;
         // A relative path on a server takes the server's scheme.
         if (const std::string scheme = assetPathScheme(asset.path); !scheme.empty()) context.scheme = scheme;
@@ -720,6 +745,16 @@ private:
         context.state = !asset.path.empty() ? AssetPathContext::State::Found
                         : asset.resolving   ? AssetPathContext::State::Resolving
                                             : AssetPathContext::State::Missing;
+        return context;
+    }
+    void fillMenu(QMenu* menu) {
+        menu->clear();
+        QAction* browseAction = menu->addAction(tr("Browse..."), this, [this]() { browse(); });
+        browseAction->setEnabled(!m_readOnly);
+        if (m_path.isEmpty()) return;
+        // The path's block and commands (docs/ASSET_PATH_ACTIONS.md §5.4); a plugin may have
+        // added or removed one since the field was made.
+        const AssetPathContext context = pathContext(located());
         // Add Input's field writes nothing yet: the app's own block alone (§5.4).
         if (m_pathContext) {
             addAssetPathActions(menu, context, this);
@@ -749,6 +784,7 @@ private:
     QString m_path;
     QLineEdit* m_edit;
     QToolButton* m_relative;
+    QToolButton* m_revision;
     QToolButton* m_browse;
     QToolButton* m_more;
     QLabel* m_resolved;

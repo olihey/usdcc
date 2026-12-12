@@ -33,5 +33,7 @@ void bindAssetPathActions(pybind11::module_& m);
 // Takes out the asset path commands Python added, whose callables are Python's: before an
 // interpreter ends (the app's, at the end of its scripting; a plain one's at exit, on its own).
 void removeScriptedAssetPathActions();
+// The same for the versionings Python registered (usdcc.assets.register_versioning()).
+void removeScriptedVersionings();
 
 }  // namespace usdcc::usd::python

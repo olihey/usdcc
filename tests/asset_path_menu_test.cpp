@@ -6,6 +6,7 @@
 // Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
 
+#include "usdcc/assets/versioning.h"
 #include "usdcc/ui/file_manager.h"
 #include "usdcc/ui/scale_controller.h"
 #include "usdcc/usd/asset_answers.h"
@@ -32,9 +33,12 @@
 #include <QTemporaryDir>
 #include <QUndoStack>
 
+#include <atomic>
+#include <chrono>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
 
 using namespace usdcc::usd;
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -59,7 +63,9 @@ struct Fixture {
         QStandardPaths::setTestModeEnabled(true);
         QFile weak(dir.filePath(QStringLiteral("weak.usda"))), root(dir.filePath(QStringLiteral("root.usda")));
         if (!weak.open(QIODevice::WriteOnly) || !root.open(QIODevice::WriteOnly)) return;
-        weak.write("#usda 1.0\ndef Xform \"T\" {\n    asset tex = @./a.usda@\n    asset other = @./b.usda@\n}\n");
+        weak.write(
+            "#usda 1.0\ndef Xform \"T\" {\n    asset tex = @./a.usda@\n    asset other = @./b.usda@\n"
+            "    asset hero = @@@ver://lib/chars@approved/hero.usda@@@\n}\n");
         weak.close();
         root.write("#usda 1.0\n(\n    subLayers = [@./weak.usda@]\n)\n");
         root.close();
@@ -249,6 +255,109 @@ USDCC_TEST(asset_path_menu_updates_when_the_server_says) {
 
 namespace {
 
+// ver:// paths pinned on their folder; the server answers once `open` is set.
+class GatedVersioning : public usdcc::assets::Versioning {
+public:
+    std::atomic<bool> open{false};
+    usdcc::assets::Pin parse(const std::string& path) const override { return usdcc::assets::parseFolderPin(path); }
+    std::string withPin(const std::string& path, const std::string& pin) const override {
+        return usdcc::assets::withFolderPin(path, pin);
+    }
+    usdcc::assets::Revisions revisions(const usdcc::assets::Endpoint&, const std::string&, usdcc::assets::Cancel&) override {
+        for (int i = 0; i < 1000 && !open; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        return usdcc::assets::Revisions::success({{"14", {}, 0, "ana", "lighting"}, {"12", {"approved"}, 0, "ben", ""}});
+    }
+};
+
+QStringList texts(QMenu* menu) {
+    QStringList out;
+    for (QAction* action : menu->actions()) out << (action->isSeparator() ? QStringLiteral("-") : action->text());
+    return out;
+}
+
+// Events handled until `done`, or five seconds.
+template <class Done>
+bool waitFor(Done done) {
+    for (int i = 0; i < 500 && !done(); ++i) {
+        QCoreApplication::processEvents();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return done();
+}
+
+}  // namespace
+
+// Revisions (docs/ASSET_PATH_ACTIONS.md §4.2): the Revision submenu, Pin to This Revision and Use
+// Newest; a slow server leaves the menu usable, and each rewrite is one undo step.
+USDCC_TEST(asset_path_menu_revisions) {
+    Fixture f;
+    CHECK(f.stage, "the stage opened");
+    if (!f.stage) return;
+    AssetPathActions::instance().clear();
+    const auto versioning = std::make_shared<GatedVersioning>();
+    usdcc::assets::registerVersioning("ver", versioning);
+    AssetPathContext context = attributePathContext(f.attribute("hero"));
+    bindAssetPathUndo(context, *f.undo, f.stage);
+
+    QMenu menu;
+    addAssetPathActions(&menu, context);
+    QAction* revision = named(&menu, "usdcc.revision");
+    QMenu* revisions = revision ? revision->menu() : nullptr;
+    CHECK(revisions && revisions->objectName() == QStringLiteral("usdcc.revision.menu"), "a Revision submenu");
+    if (!revisions) {
+        usdcc::assets::registerVersioning("ver", nullptr);
+        return;
+    }
+    CHECK(texts(revisions) == QStringList({QStringLiteral("Newest"), QStringLiteral("Loading…")}),
+          "Newest, and the rest loading: %s", qPrintable(texts(revisions).join(QLatin1Char('|'))));
+    QAction* pin = named(&menu, "usdcc.pin_to_revision");
+    CHECK(pin && !pin->isEnabled() && pin->toolTip() == QStringLiteral("Asking the server…"),
+          "Pin to This Revision waits for the server");
+    CHECK(named(&menu, "usdcc.use_newest") && named(&menu, "usdcc.use_newest")->isEnabled() &&
+              named(&menu, "usdcc.copy_path")->isEnabled(),
+          "the rest usable meanwhile");
+
+    versioning->open = true;
+    CHECK(waitFor([revisions]() { return revisions->actions().size() > 2; }), "the revisions came");
+    const QStringList shown = texts(revisions);
+    CHECK(shown.size() == 5 && shown[1] == QStringLiteral("approved → 12") && shown[2] == QStringLiteral("-") &&
+              shown[3] == QStringLiteral("14  ·  ana  ·  lighting") && shown[4] == QStringLiteral("12  ·  ben"),
+          "Newest, the labels, then the revisions: %s", qPrintable(shown.join(QLatin1Char('|'))));
+    CHECK(!revisions->actions()[0]->isChecked() && revisions->actions()[1]->isChecked(), "the pin checked");
+    CHECK(pin->isEnabled(), "Pin to This Revision usable once the server said");
+
+    QUndoStack* history = f.undo->stack(f.stage);
+    const int steps = history->count();
+    pin->trigger();
+    CHECK(f.value("hero") == "ver://lib/chars@12/hero.usda", "pinned to its number: %s", f.value("hero").c_str());
+    CHECK(history->count() == steps + 1 && history->undoText() == QStringLiteral("Pin to Revision 12"), "one undo step");
+    history->undo();
+    CHECK(f.value("hero") == "ver://lib/chars@approved/hero.usda", "undone");
+
+    revisions->actions()[3]->trigger();
+    CHECK(f.value("hero") == "ver://lib/chars@14/hero.usda" && history->undoText() == QStringLiteral("Pin to Revision 14"),
+          "a revision picked: %s", f.value("hero").c_str());
+    history->undo();
+    revisions->actions()[0]->trigger();
+    CHECK(f.value("hero") == "ver://lib/chars/hero.usda" && history->undoText() == QStringLiteral("Use Newest"),
+          "Newest picked: %s", f.value("hero").c_str());
+    history->undo();
+    named(&menu, "usdcc.use_newest")->trigger();
+    CHECK(f.value("hero") == "ver://lib/chars/hero.usda" && history->count() == steps + 1, "Use Newest, one step");
+    history->undo();
+
+    QMenu relative;
+    addAssetPathActions(&relative, attributePathContext(f.tex()));
+    CHECK(!named(&relative, "usdcc.revision") && !named(&relative, "usdcc.use_newest"),
+          "a relative path without a pin: no revisions");
+    QMenu several;
+    addAssetPathActions(&several, {context, context}, f.undo.get(), f.stage);
+    CHECK(!named(&several, "usdcc.revision") && named(&several, "usdcc.use_newest"), "several: no Revision submenu");
+    usdcc::assets::registerVersioning("ver", nullptr);
+}
+
+namespace {
+
 // The asset field's ⋮ button, and its menu as it is when opened.
 QMenu* openedMoreMenu(properties::PropertyEditor* editor) {
     for (QToolButton* button : editor->findChildren<QToolButton*>()) {
@@ -257,12 +366,6 @@ QMenu* openedMoreMenu(properties::PropertyEditor* editor) {
         return button->menu();
     }
     return nullptr;
-}
-
-QStringList texts(QMenu* menu) {
-    QStringList out;
-    for (QAction* action : menu->actions()) out << (action->isSeparator() ? QStringLiteral("-") : action->text());
-    return out;
 }
 
 }  // namespace
@@ -332,6 +435,59 @@ USDCC_TEST(asset_path_menu_asset_field) {
     menu = openedMoreMenu(editor.get());
     CHECK(made == 2 && texts(menu) == QStringList{"Browse..."}, "empty: Browse alone: %s",
           qPrintable(texts(menu).join(", ")));
+}
+
+// The asset field's revision button (docs/ASSET_PATH_ACTIONS.md §4.2): its pin, a menu of the
+// others whose pick is the field's edit, and none for a path without revisions; and the summary
+// the field's second line, the Dependencies column and the Layer Editor's tooltip show.
+USDCC_TEST(asset_path_menu_asset_field_revision) {
+    Fixture f;
+    CHECK(f.stage, "the stage opened");
+    if (!f.stage) return;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       f.dir.filePath(QStringLiteral("ui.ini")));
+    AssetPathActions::instance().clear();
+    const auto versioning = std::make_shared<GatedVersioning>();
+    versioning->open = true;
+    usdcc::assets::registerVersioning("ver", versioning);
+
+    std::unique_ptr<properties::PropertyEditor> editor(properties::createPropertyEditor(
+        SdfValueTypeNames->Asset, properties::EditorHints::forAttribute(f.attribute("hero"))));
+    editor->setValue(VtValue(SdfAssetPath("ver://lib/chars@approved/hero.usda")));
+    QToolButton* button = nullptr;
+    for (QToolButton* candidate : editor->findChildren<QToolButton*>()) {
+        if (candidate->accessibleName() == QStringLiteral("Revision")) button = candidate;
+    }
+    CHECK(button && button->isVisibleTo(editor.get()) && button->text() == QStringLiteral("@approved") && button->menu(),
+          "a revision button, its pin on it: %s", button ? qPrintable(button->text()) : "none");
+    if (!button || !button->menu()) {
+        usdcc::assets::registerVersioning("ver", nullptr);
+        return;
+    }
+    QMenu* menu = button->menu();
+    Q_EMIT menu->aboutToShow();
+    CHECK(waitFor([menu]() { return menu->actions().size() > 2; }), "the revisions came: %s",
+          qPrintable(texts(menu).join(QLatin1Char('|'))));
+    std::string written;
+    QObject::connect(editor.get(), &properties::PropertyEditor::valueEdited, [&written](const VtValue& value) {
+        if (value.IsHolding<SdfAssetPath>()) written = value.UncheckedGet<SdfAssetPath>().GetAssetPath();
+    });
+    menu->actions()[0]->trigger();
+    CHECK(written == "ver://lib/chars/hero.usda", "Newest picked: the field's edit, %s", written.c_str());
+    CHECK(button->text() == QStringLiteral("Newest"), "and the button says so: %s", qPrintable(button->text()));
+
+    editor->setValue(VtValue(SdfAssetPath("./a.usda")));
+    CHECK(!button->isVisibleTo(editor.get()), "a path without revisions: no button");
+
+    const auto summary = [](const char* path) { return revisionSummary(pickedPathContext(path)); };
+    CHECK(summary("ver://lib/chars@approved/hero.usda") == QStringLiteral("@approved → 12 · newer: 14"),
+          "a label: what it is, and the newer one: %s", qPrintable(summary("ver://lib/chars@approved/hero.usda")));
+    CHECK(summary("ver://lib/chars@14/hero.usda") == QStringLiteral("@14"), "the newest, by its number: %s",
+          qPrintable(summary("ver://lib/chars@14/hero.usda")));
+    CHECK(summary("ver://lib/chars/hero.usda") == QStringLiteral("newest → 14"), "unpinned: %s",
+          qPrintable(summary("ver://lib/chars/hero.usda")));
+    CHECK(summary("./a.usda").isEmpty(), "none for a path without revisions");
+    usdcc::assets::registerVersioning("ver", nullptr);
 }
 
 USDCC_TEST(asset_path_menu_layer_editor) {

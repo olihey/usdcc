@@ -1,8 +1,10 @@
 #include "usdcc/assets/server_calls.h"
 
+#include "kept_answers.h"
 #include "usdcc/assets/activity.h"
 #include "usdcc/assets/lookup.h"
 #include "usdcc/assets/no_wait.h"
+#include "usdcc/assets/versioning.h"
 
 #include <chrono>
 #include <map>
@@ -15,32 +17,12 @@ namespace usdcc::assets {
 
 namespace {
 
-using Clock = std::chrono::steady_clock;
 using Rights = Result<std::set<std::string>>;
 
-constexpr std::chrono::minutes kKeepRights{10};
-constexpr std::chrono::seconds kAskAgainAfterFailing{30};
-
-struct Kept {
-    Rights rights;
-    Clock::time_point when;
-};
-
-struct RightsState {
-    std::mutex mutex;
-    std::map<std::string, Kept> known;  // by Endpoint::cacheId(): its URL and login
-    std::set<std::string> asking;
-};
-
 // Never destroyed: an asking thread may still be in it as the process ends.
-RightsState& rightsState() {
-    static RightsState& instance = *new RightsState;
+KeptAnswers<std::set<std::string>>& keptRights() {
+    static auto& instance = *new KeptAnswers<std::set<std::string>>(std::chrono::minutes(10), std::chrono::seconds(30));
     return instance;
-}
-
-bool fresh(const Kept& kept) {
-    const auto age = Clock::now() - kept.when;
-    return kept.rights.ok() || kept.rights.status == Status::NotSupported ? age < kKeepRights : age < kAskAgainAfterFailing;
 }
 
 Rights asked(const Endpoint& endpoint, Cancel& cancel) {
@@ -48,12 +30,6 @@ Rights asked(const Endpoint& endpoint, Cancel& cancel) {
     const std::shared_ptr<Transport> transport = transportFor(endpoint.scheme);
     if (!transport) return Rights::failure(Status::Error, "no protocol plugin is loaded for " + endpoint.scheme + "://");
     return withMirrors(endpoint, [&](const Endpoint& at) { return transport->rights(at, cancel); });
-}
-
-void keep(const Endpoint& endpoint, const Rights& rights) {
-    RightsState& all = rightsState();
-    const std::lock_guard<std::mutex> lock(all.mutex);
-    all.known[endpoint.cacheId()] = {rights, Clock::now()};
 }
 
 }  // namespace
@@ -92,54 +68,36 @@ std::vector<std::string> operationsOf(const std::string& uri) {
 }
 
 std::optional<Rights> knownRights(const Endpoint& endpoint) {
-    RightsState& all = rightsState();
-    const std::string key = endpoint.cacheId();
-    std::optional<Rights> before;
-    {
-        const std::lock_guard<std::mutex> lock(all.mutex);
-        const auto kept = all.known.find(key);
-        if (kept != all.known.end()) {
-            if (fresh(kept->second)) return kept->second.rights;
-            before = kept->second.rights;  // shown while it's asked again
-        }
-        if (!all.asking.insert(key).second) return before;
-    }
-    std::thread([endpoint, key]() {
+    return keptRights().known(endpoint.cacheId(), [endpoint]() {
         Cancel cancel;
-        const Rights rights = asked(endpoint, cancel);
-        keep(endpoint, rights);
-        {
-            RightsState& state = rightsState();
-            const std::lock_guard<std::mutex> lock(state.mutex);
-            state.asking.erase(key);
-        }
-        tellAnswerListener();
-    }).detach();
-    return before;
+        return asked(endpoint, cancel);
+    });
 }
 
 Rights askRights(const Endpoint& endpoint, Cancel& cancel) {
     const Rights rights = asked(endpoint, cancel);
-    if (rights.status != Status::Cancelled) keep(endpoint, rights);
+    keptRights().keep(endpoint.cacheId(), rights);
     return rights;
 }
 
-bool rightsEndpoint(const std::string& uri, const Context& context, const std::string& origin, Endpoint* endpoint) {
+bool serverOf(const std::string& uri, const Context& context, const std::string& origin, Endpoint* endpoint,
+              std::string* path) {
     Stack stack;
-    std::string path;
-    if (!locateUri(uri, context, &stack, &path).ok() || stack.endpoints.empty()) return false;
+    std::string located;
+    if (!locateUri(uri, context, &stack, &located).ok() || stack.endpoints.empty()) return false;
     *endpoint = stack.endpoints.front();
     for (const Endpoint& each : stack.endpoints) {
         if (!origin.empty() && each.id == origin) *endpoint = each;
     }
+    if (path) *path = located;
     return true;
 }
 
-void forgetRights() {
-    RightsState& all = rightsState();
-    const std::lock_guard<std::mutex> lock(all.mutex);
-    all.known.clear();
+bool rightsEndpoint(const std::string& uri, const Context& context, const std::string& origin, Endpoint* endpoint) {
+    return serverOf(uri, context, origin, endpoint, nullptr);
 }
+
+void forgetRights() { keptRights().forget(); }
 
 void forgetUris(const std::vector<std::string>& uris, const Context& context) {
     bool any = false;
@@ -149,6 +107,7 @@ void forgetUris(const std::vector<std::string>& uris, const Context& context) {
         if (!locateUri(uri, context, &stack, &path).ok()) continue;
         sharedLookups().forget(stack, path);
         staleAnswer(stack, path);
+        forgetRevisionsOf(uri, context);
         any = true;
     }
     if (any) tellAnswerListener();

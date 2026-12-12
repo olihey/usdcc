@@ -9,6 +9,10 @@
 #include "usdcc/usd/asset_path_actions.h"
 #include "usdcc/usd/stage.h"
 
+#include <QString>
+
+#include <functional>
+#include <string>
 #include <vector>
 
 class QMenu;
@@ -44,8 +48,21 @@ USDCC_USD_UI_API int addAssetPathActions(QMenu* menu, const std::vector<AssetPat
 
 // The app's own commands, the same block in every menu of a path (§5.4), each greyed with its
 // reason where it can't be done: Open as Stage (not in the Open dialog), Show USDA, Show Prims,
-// Show in the file manager, Copy Path (as written) and Copy Resolved Path (when it differs).
-// Added once; addAssetPathActions() makes sure of it.
+// Show in the file manager, Copy Path (as written) and Copy Resolved Path (when it differs);
+// for a path with revisions (§4.2), Revision ▸, Pin to This Revision and Use Newest. Added once;
+// addAssetPathActions() makes sure of it.
 USDCC_USD_UI_API void ensureBuiltInAssetPathActions();
+
+// The revisions of `context`'s path as `menu`'s entries (§4.2): Newest, the labels, then the
+// revisions with who, when and the note, the one it's pinned to checked. "Loading…" until the
+// server has said, and filled again each time it answers until the menu closes. Picking one
+// calls `pick` with its undo text ("Pin to Revision 12") and the path pinned so.
+USDCC_USD_UI_API void fillRevisionMenu(QMenu* menu, const AssetPathContext& context,
+                                       std::function<void(const QString& what, const std::string& path)> pick);
+
+// Which revision `context`'s path is, in a few words, for a field's second line, a column or a
+// tooltip: "@approved → 12 · newer: 14", "@12", "newest → 14". Its pin alone while the server is
+// asked or couldn't say; empty for a path without revisions.
+USDCC_USD_UI_API QString revisionSummary(const AssetPathContext& context);
 
 }  // namespace usdcc::usd

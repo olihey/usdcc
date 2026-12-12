@@ -53,6 +53,7 @@ enum Column {
     Type,
     UsedBy,
     State,
+    Revision,
     Path,
     ColumnCount
 };
@@ -99,7 +100,7 @@ DependenciesViewPanel::DependenciesViewPanel(StageManager* stageManager, StageRe
 
     m_tree = new QTreeWidget(container);
     m_tree->setColumnCount(ColumnCount);
-    m_tree->setHeaderLabels({tr("File"), tr("Type"), tr("Used by"), tr("State"), tr("Path")});
+    m_tree->setHeaderLabels({tr("File"), tr("Type"), tr("Used by"), tr("State"), tr("Revision"), tr("Path")});
     m_tree->setRootIsDecorated(true);
     m_tree->setUniformRowHeights(true);
     m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -161,6 +162,8 @@ void DependenciesViewPanel::refresh() {
                                     : std::vector<Dependency>();
 
     int missing = 0;
+    bool revisions = false;
+    const std::string environment = currentStage() ? stageAssetEnvironment(currentStage()->usdStage()) : std::string();
     for (int index = 0; index < int(m_dependencies.size()); ++index) {
         const Dependency& file = m_dependencies[index];
         const QString path = usdcc::usd::displayPath(qs(file.resolvedPath));
@@ -186,6 +189,16 @@ void DependenciesViewPanel::refresh() {
             }
         }
         item->setText(State, state.join(QStringLiteral(", ")));
+        // Which revision, for a server's file that has them (docs/ASSET_PATH_ACTIONS.md §4.2).
+        // From the path as written: no sites needed.
+        AssetPathContext pinned = pickedPathContext(file.assetPath);
+        pinned.resolvedPath = file.resolvedPath;
+        pinned.origin = file.origin;
+        pinned.environment = environment;
+        if (const QString revision = revisionSummary(pinned); !revision.isEmpty()) {
+            item->setText(Revision, revision);
+            revisions = true;
+        }
         item->setText(Path, path);
 
         QStringList authoredIn;
@@ -215,6 +228,8 @@ void DependenciesViewPanel::refresh() {
         }
         item->setExpanded(expanded.contains(path));
     }
+    // Only for a stage with a file that has revisions.
+    m_tree->setColumnHidden(Revision, !revisions);
     for (int column = 0; column < Path; ++column) m_tree->resizeColumnToContents(column);
 
     const int files = int(m_dependencies.size());

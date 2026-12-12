@@ -5,6 +5,7 @@
 #include "test_settings.h"
 
 #include "usdcc/assets/activity.h"
+#include "usdcc/assets/versioning.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/ui/category_section.h"
 #include "usdcc/ui/file_manager.h"
@@ -645,4 +646,58 @@ USDCC_TEST(asset_picker_item_menu_commands) {
 
     actions.clear();
     for (AssetPathAction& a : before) actions.add(std::move(a));
+}
+
+namespace {
+
+// pickertest:// paths pinned on their folder, with two revisions and a label.
+class PickerVersioning : public usdcc::assets::Versioning {
+public:
+    usdcc::assets::Pin parse(const std::string& path) const override { return usdcc::assets::parseFolderPin(path); }
+    std::string withPin(const std::string& path, const std::string& pin) const override {
+        return usdcc::assets::withFolderPin(path, pin);
+    }
+    usdcc::assets::Revisions revisions(const usdcc::assets::Endpoint&, const std::string&, usdcc::assets::Cancel&) override {
+        return usdcc::assets::Revisions::success({{"14", {}, 0, "ana", ""}, {"12", {"approved"}, 0, "ben", ""}});
+    }
+};
+
+}  // namespace
+
+// Which revision a picked file is written with (docs/ASSET_PATH_ACTIONS.md §4.2): Newest unless
+// another is chosen, offered only for a file whose path has revisions.
+USDCC_TEST(asset_picker_revision_choice) {
+    TestSettings settings;
+    ScopedScale scale;
+    fakeSource();
+    usdcc::assets::registerVersioning("pickertest", std::make_shared<PickerVersioning>());
+    AssetPickerOptions options;
+    options.filters = {"USD Files (*.usd *.usda *.usdc *.usdz)"};
+    options.start = "pickertest://alpha/chars/";
+    AssetPickerDialog dialog(options);
+    waitForListing(dialog);
+    QComboBox* revision = dialog.revisionBox();
+    CHECK(revision && !revision->isVisibleTo(&dialog), "nothing chosen: no revision offered");
+    if (!revision) {
+        usdcc::assets::registerVersioning("pickertest", nullptr);
+        return;
+    }
+    dialog.entriesView()->setCurrentItem(findTop(dialog.entriesView(), "hero.usd"));
+    CHECK(revision->isVisibleTo(&dialog) && revision->currentText() == "Newest", "a file with revisions: Newest at first");
+    QElapsedTimer timer;
+    timer.start();
+    while (revision->findData(QStringLiteral("approved")) < 0 && timer.elapsed() < 5000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    const int approved = revision->findData(QStringLiteral("approved"));
+    CHECK(approved >= 0 && revision->itemText(approved) == QString::fromUtf8("approved → 12") &&
+              revision->findData(QStringLiteral("14")) > approved,
+          "then its labels and revisions");
+    revision->setCurrentIndex(approved);
+    CHECK(revision->currentData().toString() == "approved", "kept as chosen while it's that file");
+    dialog.accept();
+    CHECK(dialog.result() == "pickertest://alpha/chars@approved/hero.usd", "written with it: %s",
+          dialog.result().toStdString().c_str());
+    usdcc::assets::registerVersioning("pickertest", nullptr);
 }

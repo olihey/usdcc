@@ -315,6 +315,12 @@ and out, `operations()` names them, and `rights(endpoint, cancel)` says what the
 that server. Each is "not supported" unless overridden, and scripts reach them through
 `usdcc.assets.call()` and `rights()`.
 
+**Revisions** (added 2026-12-12, [ASSET_PATH_ACTIONS.md](ASSET_PATH_ACTIONS.md) §4): a protocol
+whose server keeps revisions registers a `Versioning` for its scheme beside its transport
+(`registerVersioning()`). It reads and writes the pin in a path and lists a file's revisions;
+the asset field, the menus of a path, Dependencies and the Open dialog do the rest. A resolver
+written in Python registers one with `usdcc.assets.register_versioning()`.
+
 A transport registers itself with `usdcc_assets` when its library loads. USD loads a resolver's
 library lazily, so to browse a server before anything was resolved, `usdcc_assets` loads the plugin
 of every resolver type whose `plugInfo.json` entry says `"usdccAssetsProtocol": true`
