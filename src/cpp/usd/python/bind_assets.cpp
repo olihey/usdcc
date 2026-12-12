@@ -157,7 +157,7 @@ void bindAssets(py::module_& m) {
                 assets::Endpoint endpoint;
                 if (!assets::rightsEndpoint(uri, context, origin, &endpoint)) {
                     rights = assets::Result<std::set<std::string>>::failure(assets::Status::Error,
-                                                                           "it isn't a server's path");
+                                                                            "it isn't a server's path");
                 } else {
                     assets::Cancel cancel;
                     rights = assets::askRights(endpoint, cancel);

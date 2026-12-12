@@ -189,8 +189,9 @@ void bindAssetPathActions(py::module_& m) {
                                })
         .def("why_not_rewritable", [](const PathContext& self) { return self.context.whyNotRewritable(); })
         // Never waits: AskingServer while the server hasn't said (docs/ASSET_PATH_ACTIONS.md §6.2).
-        .def("can", [](const PathContext& self, const std::string& right) { return self.context.can(right); },
-             py::arg("right"))
+        .def(
+            "can", [](const PathContext& self, const std::string& right) { return self.context.can(right); },
+            py::arg("right"))
         .def("forget", [](const PathContext& self) { self.context.forget(); })
         // Under the GIL throughout: `rewrite` is Python, and the undo step's notices may call
         // into Python too.
