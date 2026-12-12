@@ -64,7 +64,7 @@ set(OPENUSD_INSTALL_PATH_DEBUG "${pxr_DIR}")
 add_subdirectory("${PROJECT_SOURCE_DIR}/external/hydra-viewport-toolbox" hydra-viewport-toolbox EXCLUDE_FROM_ALL)
 
 # Our fixes to HVT, until Autodesk's own code has them: each one a source file of HVT's that a
-# target compiles from a copy in our build folder, with one piece of text replaced. The
+# target compiles from a copy in our build folder, with pieces of text replaced. The
 # submodule stays as Autodesk has it. A replacement that no longer finds its text stops the
 # configure: HVT changed there, so look whether the fix is in it now (then drop it here) or
 # where it moved to.
@@ -72,16 +72,24 @@ add_subdirectory("${PROJECT_SOURCE_DIR}/external/hydra-viewport-toolbox" hydra-v
 #   file    - the file, from HVT's source/ folder
 #   find    - the text to replace, found exactly once
 #   replace - what it becomes
+#   ...     - more find and replace pairs, in the same file
 function(usdcc_patch_hvt_source target file find replace)
     set(_original "${PROJECT_SOURCE_DIR}/external/hydra-viewport-toolbox/source/${file}")
     file(READ "${_original}" _text)
-    string(FIND "${_text}" "${find}" _first)
-    string(FIND "${_text}" "${find}" _last REVERSE)
-    if(_first EQUAL -1 OR NOT _first EQUAL _last)
-        message(FATAL_ERROR "HVT patch: the text to replace in source/${file} is no longer there "
-                            "exactly once (cmake/hvt/CMakeLists.txt). Is the fix in HVT now?")
-    endif()
-    string(REPLACE "${find}" "${replace}" _text "${_text}")
+    # The pairs by ARGV index, not as a list: their C++ has semicolons in it.
+    math(EXPR _last_find "${ARGC} - 2")
+    foreach(_i RANGE 2 ${_last_find} 2)
+        math(EXPR _j "${_i} + 1")
+        set(_find "${ARGV${_i}}")
+        set(_replace "${ARGV${_j}}")
+        string(FIND "${_text}" "${_find}" _first)
+        string(FIND "${_text}" "${_find}" _last REVERSE)
+        if(_first EQUAL -1 OR NOT _first EQUAL _last)
+            message(FATAL_ERROR "HVT patch: the text to replace in source/${file} is no longer there "
+                                "exactly once (cmake/hvt/CMakeLists.txt). Is the fix in HVT now?")
+        endif()
+        string(REPLACE "${_find}" "${_replace}" _text "${_text}")
+    endforeach()
     set(_patched "${CMAKE_CURRENT_BINARY_DIR}/patched/${file}")
     # Written only when it changes, or every configure would rebuild it.
     set(_previous "")
@@ -134,6 +142,30 @@ usdcc_patch_hvt_source(hvt_tasks "tasks/outline/outlineMaskTask.cpp"
 usdcc_patch_hvt_source(hvt_engine "engine/renderIndexProxy.cpp"
     "_renderDelegate->GetResourceRegistry()->GarbageCollect();"
     "if (const auto registry = _renderDelegate->GetResourceRegistry()) { registry->GarbageCollect(); }")
+
+# RenderMan's viewport without its camera light (#264). For a renderer other than Storm, HVT
+# gives its built-in lights a light shader network (a PxrDistantLight for the camera light, as
+# UsdImagingGL's task controller does), which hdPrman needs to make a light at all: without it
+# hdPrman warns "Could not populate shading nodes for light" and leaves the light out. HVT's
+# scene index backend keeps that network under a key of its own, materialNetworkMap, which
+# only its scene delegate backend reads; through a scene index, a delegate's
+# GetMaterialResource() reads the material schema. So the light also has its network there,
+# as OpenUSD's HdxTaskControllerSceneIndex gives it, and it is dirtied with the light. Its
+# diffuse and specular are pi, also as OpenUSD has them, so that a white surface facing the
+# camera light is as bright as the light, as in Storm: HVT leaves them out. No text
+# here has a line end in it: found whatever line endings the checkout has. Not reported
+# upstream yet: remove once HVT has the fix.
+usdcc_patch_hvt_source(hvt_engine "engine/si/lightingPrimSIBackend.cpp"
+    "#include <pxr/imaging/hd/material.h>"
+    "#include <pxr/imaging/hd/material.h>\n#include <pxr/imaging/hd/materialSchema.h>\n#include <pxr/imaging/hd/utils.h>"
+    "return HdRetainedTypedSampledDataSource<HdMaterialNetworkMap>::New(networkMap);"
+    "return HdRetainedTypedSampledDataSource<HdMaterialNetworkMap>::New(networkMap); }  if (name == HdMaterialSchema::GetSchemaToken() && isHighQualityRenderer) { HdMaterialNetworkMap networkMap; GetMaterialNetwork(path, *light, networkMap); return HdUtils::ConvertHdMaterialNetworkToHdMaterialSchema(networkMap);"
+    "names.push_back(_tokens->materialNetworkMap);"
+    "{ names.push_back(_tokens->materialNetworkMap); names.push_back(HdMaterialSchema::GetSchemaToken()); }"
+    "dirtyLocators.insert(HdDataSourceLocator(_tokens->materialNetworkMap));"
+    "dirtyLocators.insert(HdDataSourceLocator(_tokens->materialNetworkMap)); dirtyLocators.insert(HdMaterialSchema::GetDefaultLocator());"
+    "node.parameters[HdLightTokens->shadowEnable] = light.HasShadow();"
+    "node.parameters[HdLightTokens->shadowEnable] = light.HasShadow(); node.parameters[HdLightTokens->diffuse] = 3.14159265358979f; node.parameters[HdLightTokens->specular] = 3.14159265358979f;")
 
 # HVT's headers are system headers where we include them, as OpenUSD's are: our warnings
 # (UsdccWarnings.cmake, errors on CI) are for our code. Clang's -Wshadow, for one, stops at a

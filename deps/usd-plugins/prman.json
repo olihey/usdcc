@@ -1,0 +1,32 @@
+{
+  "repository": "https://github.com/NVIDIA-Omniverse/OpenUSD",
+  "commit": "70c45e83b08a7b45588cd6cdbd2ae67f5147befb",
+  "version": "OpenUSD 26.08 for RenderMan 28",
+  "patches": ["patches/hdprman-renderman-28.patch"],
+  "project": "prman",
+  "sdks": {
+    "renderman": {
+      "description": "RenderMan Pro Server 28 for this platform, from Pixar",
+      "files": {"win64": ["include/Riley.h", "lib/libprman.lib", "lib/libprman.dll", "bin/libpxrcore.dll",
+                          "bin/prman.exe"],
+                "macos-arm64": ["include/Riley.h", "lib/libprman.dylib", "bin/prman"],
+                "linux-x64": ["include/Riley.h", "lib/libprman.so", "bin/prman"]}
+    }
+  },
+  "cmake": ["-Wno-dev", "-DUSD_SOURCE={source}", "-DRENDERMAN_LOCATION={renderman}"],
+  "install_prefix": "plugin/prman",
+  "platforms": ["win64", "macos-arm64", "linux-x64"],
+  "license": "TOST-1.0",
+  "set": "local",
+  "publish": true,
+  "check": {
+    "plugin_folders": ["plugin/prman"],
+    "environment": {"win64": {"RMANTREE": "{renderman}", "PATH": ["{renderman}/bin", "{renderman}/lib"]},
+                    "macos-arm64": {"RMANTREE": "{renderman}"},
+                    "linux-x64": {"RMANTREE": "{renderman}"}},
+    "plugins": ["hdPrman", "hdPrmanLoader", "rmanArgsParser", "rmanDiscovery", "rmanOslParser",
+                "rmanUsdValidators", "usdRiPxrImaging"],
+    "renderers": ["HdPrmanLoaderRendererPlugin"],
+    "render": [{"file": "test_data/arnold/check.usda", "renderer": "HdPrmanLoaderRendererPlugin", "min_mean": 0.05}]
+  }
+}

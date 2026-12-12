@@ -22,6 +22,7 @@ inline constexpr const char* kUsdAssetSearchPathsKey = "USD/assetSearchPaths";  
 inline constexpr const char* kUsdMaterialXFoldersKey = "USD/materialXFolders";  // PXR_MTLX_PLUGIN_SEARCH_PATHS
 inline constexpr const char* kUsdThreadLimitKey = "USD/threadLimit";            // WorkSetConcurrencyLimitArgument()
 inline constexpr const char* kUsdArnoldFolderKey = "USD/arnoldFolder";          // enableArnold() (arnold_runtime.h)
+inline constexpr const char* kUsdRenderManFolderKey = "USD/rendermanFolder";    // enableRenderMan() (prman_runtime.h)
 // CYCLES_DEVICE, which the Cycles pack's render delegate reads when it's created:
 // "CPU" (the default) or "GPU" (Metal). macOS only, the one platform whose pack has a GPU device
 // (docs/USD_PLUGINS.md section 7 phase 5).
@@ -31,7 +32,8 @@ void defineUsdEnvironmentSettings(core::Settings& settings = core::Settings::ins
 
 // Sets the variables and the thread limit from the settings, logging what it
 // changes. Registers the plugin folders' plugins too, as OpenUSD read
-// PXR_PLUGINPATH_NAME before main(), and turns Arnold on (arnold_runtime.h).
+// PXR_PLUGINPATH_NAME before main(), and turns Arnold on (arnold_runtime.h) and
+// RenderMan (prman_runtime.h).
 // Once, at start-up, after defineUsdEnvironmentSettings().
 void applyUsdEnvironmentSettings(const core::Settings& settings = core::Settings::instance());
 
@@ -47,6 +49,10 @@ void applyUsdEnvironmentSettings(const core::Settings& settings = core::Settings
 // unticked. Nothing of it is registered then, and where an Arnold folder waited for it
 // the log says that the pack is turned off, not that there are no plugins.
 bool enableArnoldPack(const std::string& packFolder, bool turnedOff = false);
+
+// The same for RenderMan (prman_runtime.h): its pack, usdcc downloaded, where Settings >
+// Renderers names a RenderMan folder and there were no RenderMan plugins beside OpenUSD.
+bool enableRenderManPack(const std::string& packFolder, bool turnedOff = false);
 
 // A path list variable's value with the setting's folders (separated by ';')
 // after the environment's own (separated by the platform's list separator),

@@ -17,6 +17,12 @@
     "homepage": "https://github.com/Autodesk/arnold-usd",
     "renderers": ["Arnold"]
   },
+  "prman": {
+    "title": "RenderMan",
+    "description": "Pixar's RenderMan as a renderer for the viewport and for final renders, with its shading nodes in the Material Editor. The plugins only, without RenderMan itself: install RenderMan Pro Server 28 from Pixar (its free non-commercial licence will do) and name its folder in Settings > Renderers > RenderMan folder.",
+    "homepage": "https://renderman.pixar.com",
+    "renderers": ["RenderMan RIS"]
+  },
   "gatling": {
     "title": "Gatling",
     "description": "A GPU path tracer with MDL materials. Needs a GPU with Vulkan ray tracing.",

@@ -9,6 +9,7 @@
 #include "usdcc/ui/navigation.h"
 #include "usdcc/ui/scale_controller.h"
 #include "usdcc/usd/color_management.h"
+#include "usdcc/usd/exclusive_renderers.h"
 #include "usdcc/usd/share/live_layers.h"
 #include "usdcc/usd/share/presence.h"
 #include "usdcc/usd/orbit_camera.h"
@@ -398,6 +399,9 @@ void HydraViewportWindow::rebuildEngine() {
         scheduleFrame();
         return;
     }
+    // A renderer there can be only one of (RenderMan) can't start the new one while the old
+    // one has it (exclusive_renderers.h): that one goes first.
+    if (!exclusiveRendererGroup(rendererPluginId).empty()) m_engine.reset();
     m_engine = makeViewportHydra(rendererPluginId);
     forgetRendererHalt();
     applyPrimvarColoring();

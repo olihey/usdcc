@@ -1,6 +1,7 @@
 #include "usdcc/usd/renderer_settings.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/usd/exclusive_renderers.h"
 
 #include <pxr/imaging/hd/renderDelegate.h>
 #include <pxr/imaging/hd/rendererPlugin.h>
@@ -81,11 +82,29 @@ DelegateInfo readDelegate(const TfToken& pluginId) {
     return info;
 }
 
-const DelegateInfo& delegateInfo(const TfToken& pluginId) {
+std::map<TfToken, DelegateInfo>& delegateInfoCache() {
     static std::map<TfToken, DelegateInfo> cache;
+    return cache;
+}
+
+// Whether what a delegate says about itself can't be read now: not read yet, and one of its
+// renderer is in use, which a delegate made to ask would end (exclusive_renderers.h).
+bool unreadable(const TfToken& pluginId) {
+    return !delegateInfoCache().contains(pluginId) && exclusiveRendererInUse(pluginId);
+}
+
+const DelegateInfo& delegateInfo(const TfToken& pluginId) {
+    std::map<TfToken, DelegateInfo>& cache = delegateInfoCache();
     auto found = cache.find(pluginId);
-    if (found == cache.end()) found = cache.emplace(pluginId, readDelegate(pluginId)).first;
-    return found->second;
+    if (found != cache.end()) return found->second;
+    if (unreadable(pluginId)) {
+        // Nothing, and not kept: read once the one in use is gone.
+        USDCC_LOG_DEBUG("usdcc.viewport", "Settings and AOVs of {} not read: one of its renderer is in use",
+                        pluginId.GetString());
+        static const DelegateInfo none;
+        return none;
+    }
+    return cache.emplace(pluginId, readDelegate(pluginId)).first->second;
 }
 }  // namespace
 
@@ -115,7 +134,8 @@ void defineRendererSettings(const TfToken& pluginId) {
     core::Settings& registry = core::Settings::instance();
     // Settings::instance() lasts as long as the process, and so do its definitions.
     static std::set<TfToken> defined;
-    if (pluginId.IsEmpty() || !defined.insert(pluginId).second) return;
+    // Defined later, when they can be read.
+    if (pluginId.IsEmpty() || unreadable(pluginId) || !defined.insert(pluginId).second) return;
     HfPluginDesc plugin;
     if (!HdRendererPluginRegistry::GetInstance().GetPluginDesc(pluginId, &plugin)) return;
     for (const RendererSettingInfo& setting : rendererSettings(pluginId)) {

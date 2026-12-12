@@ -32,7 +32,10 @@ names its folder in "plugin_folders", which the check puts on
 PXR_PLUGINPATH_NAME, and a library it needs that isn't in the pack in
 "preload" (a list, or {platform: list}), which is loaded by its full path
 first, as usdcc does: "{arnold}" there is the folder given with --sdk
-arnold=<folder>.
+arnold=<folder>. "environment" ({name: value}, or {platform: {name: value}})
+sets variables for the check, an SDK's folder allowed as in "preload"; a list
+of folders goes before what the variable has (PATH). RenderMan's plugins find
+RenderMan by RMANTREE, and on Windows need its DLLs on PATH.
 
 --usd is changed by this (the pack is copied into it), so pass a throwaway copy
 of the OpenUSD asset.
@@ -307,11 +310,22 @@ def main(argv=None):
             fail(f"deps/usd-plugins/{pack}.json: no such file {entry['file']}")
     if isinstance(check.get("preload"), dict):  # by platform
         check["preload"] = check["preload"].get(ASSET_PLATFORM, [])
+    variables = check.pop("environment", {})
+    if any(isinstance(value, dict) for value in variables.values()):  # by platform
+        variables = variables.get(ASSET_PLATFORM, {})
+    named = check.get("preload", []) + [entry for value in variables.values()
+                                        for entry in (value if isinstance(value, list) else [value])]
     for name in spec.get("sdks", {}):
-        if name not in sdks and any(f"{{{name}}}" in library for library in check.get("preload", [])):
+        if name not in sdks and any(f"{{{name}}}" in entry for entry in named):
             fail(f"The {pack} pack's check needs the {spec['sdks'][name]['description']}: pass --sdk {name}=<its folder>")
     check["preload"] = [str(Path(library.format(**sdks))) for library in check.get("preload", [])]
     environment = clean_environment(usd)
+    for name, value in variables.items():
+        if isinstance(value, list):
+            folders = [str(Path(folder.format(**sdks))) for folder in value]
+            environment[name] = os.pathsep.join(folders + ([environment[name]] if environment.get(name) else []))
+        else:
+            environment[name] = value.format(**sdks)
     if check.get("plugin_folders"):
         environment["PXR_PLUGINPATH_NAME"] = os.pathsep.join(str(usd / folder) for folder in check["plugin_folders"])
     with tempfile.TemporaryDirectory() as empty:

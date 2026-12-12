@@ -41,6 +41,8 @@ add_library(usdcc_usd SHARED
     src/mdl_catalog.cpp
     include/usdcc/usd/renderer_settings.h
     src/renderer_settings.cpp
+    include/usdcc/usd/exclusive_renderers.h
+    src/exclusive_renderers.cpp
     include/usdcc/usd/layered_layout.h
     src/layered_layout.cpp
     include/usdcc/usd/shade_graph.h
@@ -88,6 +90,8 @@ add_library(usdcc_usd SHARED
     src/usd_environment.cpp
     include/usdcc/usd/arnold_runtime.h
     src/arnold_runtime.cpp
+    include/usdcc/usd/prman_runtime.h
+    src/prman_runtime.cpp
     include/usdcc/usd/color_management.h
     src/color_management.cpp
     include/usdcc/usd/linear_exr.h

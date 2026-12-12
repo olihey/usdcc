@@ -333,6 +333,51 @@ USDCC_TEST(shader_catalog_profiles) {
     CHECK(!catalog.removeProfile("testsystem"), "which is gone");
 }
 
+// A profile over two shading systems, as RenderMan's over RmanCpp and OSL
+// (renderManRendererProfile()): here the preview's with MaterialX's, which are both in the
+// USD build.
+USDCC_TEST(shader_catalog_profile_over_two_systems) {
+    ShaderNodeCatalog catalog;
+    CHECK(catalog.removeProfile("mtlx"), "MaterialX listed as nobody's own");
+    RendererProfile profile = *catalog.profile("glslfx");
+    profile.moreSystems = {"mtlx"};
+    profile.contextNames = {{"pattern", "utility"}};
+    profile.groupMetadata = "no such metadata";
+    // The longest prefix wins, and a whole identifier over any.
+    profile.nodeGroups = {{"ND_*", "All"}, {"ND_add_*", "Sums"}, {"ND_add_float", "One"}};
+    catalog.setProfile(profile);
+
+    const RendererProfile* found = catalog.profile("mtlx");
+    CHECK(found && found->shadingSystem == "glslfx", "found by its other system");
+    const std::vector<ShaderNodeInfo> all = catalog.allNodes();
+    const ShaderNodeInfo* addFloat = nodeNamed(all, "ND_add_float");
+    const ShaderNodeInfo* addColor = nodeNamed(all, "ND_add_color3");
+    const ShaderNodeInfo* multiply = nodeNamed(all, "ND_multiply_float");
+    CHECK(addFloat && addFloat->shadingSystem == "mtlx", "a node keeps its own system");
+    CHECK(addFloat && addFloat->context == "utility", "its context listed as the profile says: %s", addFloat ? addFloat->context.c_str() : "");
+    CHECK(addFloat && addFloat->group == "One", "a group by its identifier: %s", addFloat ? addFloat->group.c_str() : "");
+    CHECK(addColor && addColor->group == "Sums", "by the longest prefix: %s", addColor ? addColor->group.c_str() : "");
+    CHECK(multiply && multiply->group == "All", "by a shorter one: %s", multiply ? multiply->group.c_str() : "");
+
+    const std::vector<ShaderNodeGroup> tree = catalog.tree();
+    CHECK(!childNamed(tree, "MaterialX") && !childNamed(tree, "mtlx"), "no root of its own for the other system");
+    const ShaderNodeGroup* preview = childNamed(tree, "USD Preview");
+    CHECK(preview && nodeUnder(*preview, "ND_add_float") && nodeUnder(*preview, "UsdPreviewSurface"),
+          "both systems' nodes under the profile's name");
+    const std::vector<ShaderNodeGroup> onlyMtlx = catalog.tree({"mtlx"});
+    CHECK(onlyMtlx.size() == 1 && onlyMtlx.front().name == "USD Preview" && !nodeUnder(onlyMtlx.front(), "UsdPreviewSurface"),
+          "asked for one system, only its nodes, under the profile's name");
+
+    const RendererProfile renderman = usdcc::usd::renderManRendererProfile();
+    CHECK(renderman.shadingSystem == "RmanCpp" && renderman.displayName == "RenderMan" && renderman.terminalPrefix == "ri" &&
+              renderman.defaultSurfaceNode == "PxrSurface" && renderman.terminals.size() == 3,
+          "RenderMan's profile");
+    CHECK(renderman.moreSystems == std::vector<std::string>{"OSL"} && renderman.contextNames.at("OSL") == "pattern",
+          "with its OSL patterns as patterns");
+    CHECK(renderman.unnamedOutput == "out" && renderman.groupMetadata == "rfm_classification",
+          "bxdfs connected from outputs:out, patterns grouped by their classification");
+}
+
 USDCC_TEST(shader_catalog_says_it_changed) {
     ShaderNodeCatalog catalog;
     int heard = 0;

@@ -3,6 +3,7 @@
 #include "fixed_data_sources.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/usd/exclusive_renderers.h"
 #include "usdcc/usd/hvt_resources.h"
 #include "viewport_gl_arena.h"
 
@@ -194,7 +195,15 @@ public:
     // A new one with `pluginId`'s delegate and no scene yet; null if the delegate can't be made.
     static std::shared_ptr<SharedScene> make(const std::shared_ptr<Gpu>& gpu, const PXR_NS::TfToken& pluginId) {
         if (pluginId.IsEmpty()) return nullptr;
+        // RenderMan's, say, of which another viewport or a final render may have the one there
+        // can be (exclusive_renderers.h).
+        ExclusiveRendererClaim claim(pluginId, "another viewport");
+        if (!claim.granted()) {
+            USDCC_LOG_WARNING("usdcc.viewport", "{}", claim.refusal());
+            return nullptr;
+        }
         auto scene = std::shared_ptr<SharedScene>(new SharedScene(gpu));
+        scene->m_claim = std::move(claim);
         hvt::RendererDescriptor descriptor;
         descriptor.hgiDriver = gpu->driver.get();
         descriptor.rendererName = pluginId.GetString();
@@ -416,7 +425,8 @@ private:
         return scenes;
     }
 
-    std::shared_ptr<Gpu> m_gpu;  // outlives the render index
+    ExclusiveRendererClaim m_claim;  // outlives the render index, and with it the delegate
+    std::shared_ptr<Gpu> m_gpu;      // outlives the render index
     hvt::RenderIndexProxyPtr m_renderIndex;
     PXR_NS::TfToken m_rendererId;
     bool m_isStorm = true;
@@ -913,16 +923,12 @@ private:
         pass.viewInfo.viewMatrix = m_view;
         pass.viewInfo.projectionMatrix = m_projection;
         pass.viewInfo.cameraPosition = m_view.GetInverse().ExtractTranslation();
+        // For a renderer other than Storm, HVT makes the built-in lights distant lights that
+        // move with the camera: their transform is the camera's times theirs. The camera light
+        // has none of its own, so it shines where the camera looks, as a camera light should.
+        // (Taking the camera's out first, as UsdImagingGL's lights are, left it pointing down
+        // the world's -Z whatever the camera did.)
         pass.viewInfo.lights = m_lights;
-        if (!m_scene->isStorm()) {
-            // For a renderer other than Storm, HVT makes the built-in lights distant lights and
-            // moves them with the camera: their transform is the camera's times theirs. The
-            // engine's are the light's own transform (UsdImagingGL's task controller), so the
-            // camera's is taken out first: the view matrix is its inverse.
-            for (PXR_NS::GlfSimpleLight& light : pass.viewInfo.lights) {
-                if (!light.IsDomeLight()) light.SetTransform(m_view * light.GetTransform());
-            }
-        }
         pass.viewInfo.material = m_material;
         pass.viewInfo.ambient = m_ambient;
 

@@ -468,6 +468,65 @@ USDCC_TEST(pack_arnold_follows_its_plugins_checkbox) {
     usdcc::usd::enableArnoldPack("");
 }
 
+// RenderMan's pack keeps its plugins in plugin/prman, as Arnold's in plugin/arnold, and
+// goes the same way: tried where Settings > Renderers names a RenderMan folder and its
+// row in View > Side Panels > Plugins is ticked. With a RenderMan folder with no
+// RenderMan in it, a pack that is tried shows as the warning that it has no libprman.
+USDCC_TEST(pack_renderman_follows_its_plugins_checkbox) {
+    Store sandbox("prman");
+    const std::filesystem::path pack = sandbox.pack("prman");
+    sandbox.write(pack / "plugin/prman/plugInfo.json", R"({"Includes": ["plugin/usd/*/resources/"]})");
+    sandbox.write(pack / "usd-plugins/prman.json", R"({"pack": "prman", "version": "OpenUSD 26.08 for RenderMan 28"})");
+    const std::string id = "org.usdcc.pack.prman";
+    std::filesystem::create_directories(sandbox.top / "renderman");
+    usdcc::core::Settings settings;
+    usdcc::usd::defineUsdEnvironmentSettings(settings);
+    settings.setValue(usdcc::usd::kUsdRenderManFolderKey, (sandbox.top / "renderman").generic_string());
+#if defined(_WIN32)
+    const char* const library = "lib/libprman.dll";
+#elif defined(__APPLE__)
+    const char* const library = "lib/libprman.dylib";
+#else
+    const char* const library = "lib/libprman.so";
+#endif
+    const char* const turnedOff = "The RenderMan pack is turned off in View > Side Panels > Plugins";
+
+    const auto sink = std::make_shared<Collect>();
+    Collect& captured = *sink;
+    usdcc::core::LogHub::instance().addSink(sink, false);
+    const auto start = [&sandbox, &settings] {
+        usdcc::usd::applyUsdEnvironmentSettings(settings);
+        PackStore store(sandbox.options());
+        return usdcc::app::pluginOptions({}, true, store);
+    };
+    const std::filesystem::path usdRoot = usdcc::core::utf8Path(usdcc::usd::usdRootFolder());
+    if (std::filesystem::is_regular_file(usdRoot / "plugin" / "prman" / "plugInfo.json")) {
+        // A pack beside OpenUSD (a local build) comes first: the downloaded one isn't asked.
+        PluginManager(start()).setEnabled(id, false);
+        start();
+        CHECK(captured.count(turnedOff) == 0, "nothing waits for the downloaded pack, so nothing is said about it");
+        PluginManager(start()).setEnabled(id, true);
+    } else {
+        const PluginManager::Options options = start();
+        CHECK(captured.count(library) == 1 && captured.count(turnedOff) == 0, "ticked: the pack is tried");
+        CHECK(captured.count("no RenderMan plugins") == 0, "not said to be missing: the downloaded pack has them");
+
+        PluginManager(options).setEnabled(id, false);
+        start();
+        CHECK(captured.count(library) == 1, "unticked: nothing of the pack is tried at the next start");
+        CHECK(captured.count(turnedOff) == 1, "and the log says why RenderMan is off");
+
+        PluginManager(options).setEnabled(id, true);
+        start();
+        CHECK(captured.count(library) == 2 && captured.count(turnedOff) == 1, "ticked again: tried again");
+    }
+    usdcc::core::LogHub::instance().removeSink(sink.get());
+    usdcc::core::Settings none;
+    usdcc::usd::defineUsdEnvironmentSettings(none);
+    usdcc::usd::applyUsdEnvironmentSettings(none);
+    usdcc::usd::enableRenderManPack("");
+}
+
 USDCC_TEST(pack_folder_is_in_the_default_search_order) {
     Store sandbox("order");
     const PluginManager::Options options = PluginManager::defaultOptions({}, true);
