@@ -26,6 +26,12 @@
 #include <pxr/usd/pcp/node.h>
 #include <pxr/usd/sdf/assetPath.h>
 #include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/layerOffset.h>
+#include <pxr/usd/sdf/listOp.h>
+#include <pxr/usd/sdf/payload.h>
+#include <pxr/usd/sdf/reference.h>
+#include <pxr/usd/sdf/schema.h>
+#include <pxr/usd/sdf/types.h>
 #include <pxr/usd/usd/attribute.h>
 #include <pxr/usd/usd/modelAPI.h>
 #include <pxr/usd/usd/primCompositionQuery.h>
@@ -42,6 +48,7 @@
 #include <iterator>
 #include <map>
 #include <set>
+#include <sstream>
 #include <utility>
 
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -260,6 +267,8 @@ std::string framesText(std::vector<double> times, size_t most = 8) {
 
 std::string fieldLabel(const std::string& field) {
     if (field == "timeSamples") return "time samples";
+    if (field == "primChildren") return "order of children";
+    if (field == "properties") return "order of properties";
     if (field.rfind("variant:", 0) == 0) return "variant " + field.substr(8);
     return field;
 }
@@ -403,6 +412,122 @@ const TfToken& stageFields(size_t i) {
 }
 constexpr size_t kStageFields = 7;
 
+// ---------------------------------------------------------------------------------------------
+// Specs, comparing layers.
+
+bool isChildrenField(const TfToken& field) {
+    static const std::set<TfToken> fields = {
+        SdfChildrenKeys->ConnectionChildren, SdfChildrenKeys->ExpressionChildren, SdfChildrenKeys->MapperArgChildren,
+        SdfChildrenKeys->MapperChildren,     SdfChildrenKeys->PrimChildren,       SdfChildrenKeys->PropertyChildren,
+        SdfChildrenKeys->RelationshipTargetChildren, SdfChildrenKeys->VariantChildren, SdfChildrenKeys->VariantSetChildren};
+    return fields.count(field) > 0;
+}
+
+std::string offsetText(const SdfLayerOffset& offset) {
+    if (offset.IsIdentity()) return {};
+    std::string out = " (offset = " + shortNumber(offset.GetOffset());
+    if (offset.GetScale() != 1.0) out += "; scale = " + shortNumber(offset.GetScale());
+    return out + ")";
+}
+
+std::string itemText(const SdfReference& r) {
+    std::string out = r.GetAssetPath().empty() ? std::string() : "@" + r.GetAssetPath() + "@";
+    if (!r.GetPrimPath().IsEmpty()) out += "<" + r.GetPrimPath().GetString() + ">";
+    return out + offsetText(r.GetLayerOffset());
+}
+std::string itemText(const SdfPayload& p) {
+    std::string out = p.GetAssetPath().empty() ? std::string() : "@" + p.GetAssetPath() + "@";
+    if (!p.GetPrimPath().IsEmpty()) out += "<" + p.GetPrimPath().GetString() + ">";
+    return out + offsetText(p.GetLayerOffset());
+}
+std::string itemText(const SdfPath& path) { return "<" + path.GetString() + ">"; }
+std::string itemText(const TfToken& token) { return token.GetString(); }
+std::string itemText(const std::string& text) { return quoted(text); }
+
+// A list op as its items, each after what it does: "prepend </A>", "explicit @b.usda@".
+template <typename T>
+bool listOpItems(const VtValue& value, std::vector<std::string>& out) {
+    if (!value.IsHolding<SdfListOp<T>>()) return false;
+    const SdfListOp<T>& op = value.UncheckedGet<SdfListOp<T>>();
+    auto add = [&out](const char* what, const std::vector<T>& items) {
+        for (const T& item : items) out.push_back(std::string(what) + " " + itemText(item));
+    };
+    if (op.IsExplicit()) {
+        add("explicit", op.GetExplicitItems());
+    } else {
+        add("prepend", op.GetPrependedItems());
+        add("append", op.GetAppendedItems());
+        add("delete", op.GetDeletedItems());
+        add("add", op.GetAddedItems());
+        add("reorder", op.GetOrderedItems());
+    }
+    return true;
+}
+
+// The items of a list field (a list op, or the sublayers), in order; nothing for any other.
+std::optional<std::vector<std::string>> listItems(const TfToken& field, const VtValue& value) {
+    std::vector<std::string> out;
+    if (value.IsEmpty()) return out;
+    if (listOpItems<SdfReference>(value, out) || listOpItems<SdfPayload>(value, out) || listOpItems<SdfPath>(value, out) ||
+        listOpItems<TfToken>(value, out) || listOpItems<std::string>(value, out)) {
+        return out;
+    }
+    if (field == SdfFieldKeys->SubLayers && value.IsHolding<std::vector<std::string>>()) {
+        for (const std::string& layer : value.UncheckedGet<std::vector<std::string>>()) out.push_back("@" + layer + "@");
+        return out;
+    }
+    return std::nullopt;
+}
+
+// A field's value as USDA writes it, for the Sdf types usdaText() doesn't know.
+std::string specValueText(const VtValue& value) {
+    if (value.IsHolding<SdfSpecifier>()) return specifierText(value.UncheckedGet<SdfSpecifier>());
+    if (value.IsHolding<SdfVariability>()) return value.UncheckedGet<SdfVariability>() == SdfVariabilityUniform ? "uniform" : "varying";
+    if (value.IsHolding<TfTokenVector>()) {
+        std::vector<std::string> parts;
+        for (const TfToken& token : value.UncheckedGet<TfTokenVector>()) parts.push_back(quoted(token.GetString()));
+        return "[" + TfStringJoin(parts, ", ") + "]";
+    }
+    if (value.IsHolding<std::vector<std::string>>()) {
+        std::vector<std::string> parts;
+        for (const std::string& text : value.UncheckedGet<std::vector<std::string>>()) parts.push_back(quoted(text));
+        return "[" + TfStringJoin(parts, ", ") + "]";
+    }
+    if (value.IsHolding<SdfLayerOffsetVector>()) {
+        std::vector<std::string> parts;
+        for (const SdfLayerOffset& offset : value.UncheckedGet<SdfLayerOffsetVector>()) {
+            parts.push_back("(" + shortNumber(offset.GetOffset()) + ", " + shortNumber(offset.GetScale()) + ")");
+        }
+        return "[" + TfStringJoin(parts, ", ") + "]";
+    }
+    return usdaText(value);
+}
+
+bool allIdentity(const VtValue& offsets) {
+    if (!offsets.IsHolding<SdfLayerOffsetVector>()) return offsets.IsEmpty();
+    const SdfLayerOffsetVector& all = offsets.UncheckedGet<SdfLayerOffsetVector>();
+    return std::all_of(all.begin(), all.end(), [](const SdfLayerOffset& offset) { return offset.IsIdentity(); });
+}
+
+bool isPrimOrVariantSpec(const SdfLayerHandle& layer, const SdfPath& path) {
+    const SdfSpecType type = layer->GetSpecType(path);
+    return type == SdfSpecTypePrim || type == SdfSpecTypeVariant;
+}
+
+// Prim and variant specs below `path`.
+size_t countSpecsBelow(const SdfLayerHandle& layer, const SdfPath& path) {
+    size_t n = 0;
+    layer->Traverse(path, [&](const SdfPath& each) {
+        if (each != path && isPrimOrVariantSpec(layer, each)) ++n;
+    });
+    return n;
+}
+
+TfTokenVector tokens(const SdfLayerHandle& layer, const SdfPath& path, const TfToken& field) {
+    const VtValue value = layer->GetField(path, field);
+    return value.IsHolding<TfTokenVector>() ? value.UncheckedGet<TfTokenVector>() : TfTokenVector();
+}
+
 }  // namespace
 
 // -------------------------------------------------------------------------------------------------
@@ -437,6 +562,12 @@ StageDiff::StageDiff(UsdStageRefPtr a, UsdStageRefPtr b, Options options, SdfPat
     : m_a(std::move(a)), m_b(std::move(b)), m_options(options) {
     if (!m_a || !m_b) return;
     if (root.IsEmpty()) root = SdfPath::AbsoluteRootPath();
+    if (m_options.layers) {
+        m_layerA = m_a->GetRootLayer();
+        m_layerB = m_b->GetRootLayer();
+        startLayers(root);
+        return;
+    }
     const UsdPrim pa = m_a->GetPrimAtPath(root);
     const UsdPrim pb = m_b->GetPrimAtPath(root);
     for (const UsdPrim& prim : {pa, pb}) {
@@ -446,25 +577,46 @@ StageDiff::StageDiff(UsdStageRefPtr a, UsdStageRefPtr b, Options options, SdfPat
     if (pa || pb) m_stack.push_back({pa, pb});
 }
 
+StageDiff::StageDiff(SdfLayerHandle a, SdfLayerHandle b, Options options, SdfPath root)
+    : m_options(options), m_layerA(std::move(a)), m_layerB(std::move(b)) {
+    m_options.layers = true;
+    if (!m_layerA || !m_layerB) return;
+    startLayers(root.IsEmpty() ? SdfPath::AbsoluteRootPath() : root);
+}
+
 StageDiff::~StageDiff() = default;
 
-bool StageDiff::isDone() const { return m_stack.empty(); }
+void StageDiff::startLayers(const SdfPath& root) {
+    for (const SdfLayerHandle& layer : {m_layerA, m_layerB}) {
+        if (layer->HasSpec(root)) m_estimated = std::max(m_estimated, countSpecsBelow(layer, root) + 1);
+    }
+    if (m_layerA->HasSpec(root) || m_layerB->HasSpec(root)) m_specs.push_back(root);
+}
+
+bool StageDiff::isDone() const { return m_stack.empty() && m_specs.empty(); }
 
 void StageDiff::cancel() {
-    if (!m_stack.empty()) m_summary.cancelled = true;
+    if (!isDone()) m_summary.cancelled = true;
     m_stack.clear();
+    m_specs.clear();
 }
 
 bool StageDiff::step(double milliseconds) {
     const auto start = std::chrono::steady_clock::now();
-    while (!m_stack.empty()) {
-        const Pair pair = m_stack.back();
-        m_stack.pop_back();
-        comparePair(pair);
+    while (!isDone()) {
+        if (!m_specs.empty()) {
+            const SdfPath path = m_specs.back();
+            m_specs.pop_back();
+            compareSpec(path);
+        } else {
+            const Pair pair = m_stack.back();
+            m_stack.pop_back();
+            comparePair(pair);
+        }
         ++m_compared;
         if (std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() >= milliseconds) break;
     }
-    return !m_stack.empty();
+    return !isDone();
 }
 
 void StageDiff::runAll() {
@@ -476,6 +628,7 @@ void StageDiff::add(Change change) {
     if (m_options.maxChanges && m_changes.size() >= m_options.maxChanges) {
         m_summary.truncated = true;
         m_stack.clear();
+        m_specs.clear();
         return;
     }
     const SdfPath& path = change.path;
@@ -484,7 +637,7 @@ void StageDiff::add(Change change) {
     } else if (change.field == "prim") {
         ++(change.kind == ChangeKind::Added ? m_summary.primsAdded : m_summary.primsRemoved);
     } else {
-        const SdfPath prim = path.GetPrimPath();
+        const SdfPath prim = path.GetPrimOrPrimVariantSelectionPath();
         if (path.IsPropertyPath() && path != m_lastProperty) {
             ++m_summary.propertiesChanged;
             m_lastProperty = path;
@@ -767,6 +920,191 @@ void StageDiff::compareProperties(const UsdPrim& a, const UsdPrim& b) {
         const TfToken variabilityA = aa.GetVariability() == SdfVariabilityUniform ? TfToken("uniform") : TfToken("varying");
         const TfToken variabilityB = ab.GetVariability() == SdfVariabilityUniform ? TfToken("uniform") : TfToken("varying");
         text("variability", "", variabilityA.GetString(), variabilityB.GetString());
+    }
+}
+
+void StageDiff::compareSpec(const SdfPath& path) {
+    const bool inA = m_layerA->HasSpec(path);
+    const bool inB = m_layerB->HasSpec(path);
+    if (!inA || !inB) {
+        const SdfLayerHandle& layer = inA ? m_layerA : m_layerB;
+        Change change;
+        change.kind = inA ? ChangeKind::Removed : ChangeKind::Added;
+        change.path = path;
+        change.field = "prim";
+        const VtValue type = layer->GetField(path, SdfFieldKeys->TypeName);
+        if (type.IsHolding<TfToken>()) change.type = type.UncheckedGet<TfToken>().GetString();
+        change.below = countSpecsBelow(layer, path);
+        add(std::move(change));
+        return;
+    }
+
+    compareFields(path, "");
+    compareChildOrder(path, SdfChildrenKeys->PrimChildren);
+    compareChildOrder(path, SdfChildrenKeys->PropertyChildren);
+
+    // Properties, by name.
+    std::set<std::string> names;
+    for (const TfToken& name : tokens(m_layerA, path, SdfChildrenKeys->PropertyChildren)) names.insert(name.GetString());
+    for (const TfToken& name : tokens(m_layerB, path, SdfChildrenKeys->PropertyChildren)) names.insert(name.GetString());
+    for (const std::string& name : names) {
+        const SdfPath property = path.AppendProperty(TfToken(name));
+        const bool hasA = m_layerA->HasSpec(property);
+        const bool hasB = m_layerB->HasSpec(property);
+        auto typeOf = [&property](const SdfLayerHandle& layer) -> std::string {
+            if (layer->GetSpecType(property) == SdfSpecTypeRelationship) return "rel";
+            const VtValue type = layer->GetField(property, SdfFieldKeys->TypeName);
+            return type.IsHolding<TfToken>() ? type.UncheckedGet<TfToken>().GetString() : std::string();
+        };
+        if (!hasA || !hasB) {
+            Change change;
+            change.kind = hasA ? ChangeKind::Removed : ChangeKind::Added;
+            change.path = property;
+            change.field = "property";
+            change.type = typeOf(hasA ? m_layerA : m_layerB);
+            add(std::move(change));
+            continue;
+        }
+        if (m_layerA->GetSpecType(property) != m_layerB->GetSpecType(property)) {
+            Change change;
+            change.path = property;
+            change.field = "typeName";
+            change.oldValue = typeOf(m_layerA);
+            change.newValue = typeOf(m_layerB);
+            add(std::move(change));
+            continue;
+        }
+        compareFields(property, typeOf(m_layerB));
+    }
+
+    if (m_summary.truncated) return;
+    // Children by name, then variant specs by their path.
+    std::set<std::string> children;
+    for (const TfToken& name : tokens(m_layerA, path, SdfChildrenKeys->PrimChildren)) children.insert(name.GetString());
+    for (const TfToken& name : tokens(m_layerB, path, SdfChildrenKeys->PrimChildren)) children.insert(name.GetString());
+    std::vector<SdfPath> next;
+    for (const std::string& name : children) next.push_back(path.AppendChild(TfToken(name)));
+    if (!path.IsAbsoluteRootPath()) {
+        std::set<std::string> sets;
+        for (const TfToken& name : tokens(m_layerA, path, SdfChildrenKeys->VariantSetChildren)) sets.insert(name.GetString());
+        for (const TfToken& name : tokens(m_layerB, path, SdfChildrenKeys->VariantSetChildren)) sets.insert(name.GetString());
+        for (const std::string& set : sets) {
+            const SdfPath setPath = path.AppendVariantSelection(set, "");
+            std::set<std::string> variants;
+            for (const TfToken& name : tokens(m_layerA, setPath, SdfChildrenKeys->VariantChildren)) variants.insert(name.GetString());
+            for (const TfToken& name : tokens(m_layerB, setPath, SdfChildrenKeys->VariantChildren)) variants.insert(name.GetString());
+            for (const std::string& variant : variants) next.push_back(path.AppendVariantSelection(set, variant));
+        }
+    }
+    for (auto it = next.rbegin(); it != next.rend(); ++it) m_specs.push_back(*it);
+}
+
+void StageDiff::compareChildOrder(const SdfPath& path, const TfToken& field) {
+    const TfTokenVector a = tokens(m_layerA, path, field);
+    const TfTokenVector b = tokens(m_layerB, path, field);
+    if (a == b) return;
+    if (std::set<TfToken>(a.begin(), a.end()) != std::set<TfToken>(b.begin(), b.end())) return;  // children added or removed
+    Change change;
+    change.path = path;
+    change.field = field.GetString();
+    change.oldValue = specValueText(VtValue(a));
+    change.newValue = specValueText(VtValue(b));
+    add(std::move(change));
+}
+
+void StageDiff::compareFields(const SdfPath& path, const std::string& type) {
+    std::set<std::string> fields;
+    for (const TfToken& field : m_layerA->ListFields(path)) fields.insert(field.GetString());
+    for (const TfToken& field : m_layerB->ListFields(path)) fields.insert(field.GetString());
+
+    for (const std::string& name : fields) {
+        const TfToken field(name);
+        if (isChildrenField(field)) continue;
+        const VtValue va = m_layerA->GetField(path, field);
+        const VtValue vb = m_layerB->GetField(path, field);
+        if (va.IsEmpty() && vb.IsEmpty()) continue;
+        if (!va.IsEmpty() && !vb.IsEmpty() && equal(va, vb, m_options.tolerance)) continue;
+        // Sublayers' offsets that are all none: nothing to say beside the sublayers.
+        if (field == SdfFieldKeys->SubLayerOffsets && allIdentity(va) && allIdentity(vb)) continue;
+        const ChangeKind kind = va.IsEmpty() ? ChangeKind::Added : vb.IsEmpty() ? ChangeKind::Removed : ChangeKind::Changed;
+
+        if (field == SdfFieldKeys->VariantSelection) {
+            const SdfVariantSelectionMap a = va.IsHolding<SdfVariantSelectionMap>() ? va.UncheckedGet<SdfVariantSelectionMap>() : SdfVariantSelectionMap();
+            const SdfVariantSelectionMap b = vb.IsHolding<SdfVariantSelectionMap>() ? vb.UncheckedGet<SdfVariantSelectionMap>() : SdfVariantSelectionMap();
+            std::set<std::string> sets;
+            for (const auto& [set, selection] : a) sets.insert(set);
+            for (const auto& [set, selection] : b) sets.insert(set);
+            for (const std::string& set : sets) {
+                const auto ia = a.find(set);
+                const auto ib = b.find(set);
+                const std::string sa = ia == a.end() ? std::string() : quoted(ia->second);
+                const std::string sb = ib == b.end() ? std::string() : quoted(ib->second);
+                if (sa == sb) continue;
+                Change change;
+                change.kind = sa.empty() ? ChangeKind::Added : sb.empty() ? ChangeKind::Removed : ChangeKind::Changed;
+                change.path = path;
+                change.field = "variant:" + set;
+                change.oldValue = sa;
+                change.newValue = sb;
+                add(std::move(change));
+            }
+            continue;
+        }
+
+        Change change;
+        change.kind = kind;
+        change.path = path;
+        change.field = name;
+
+        if (field == SdfFieldKeys->TimeSamples) {
+            const SdfTimeSampleMap a = va.IsHolding<SdfTimeSampleMap>() ? va.UncheckedGet<SdfTimeSampleMap>() : SdfTimeSampleMap();
+            const SdfTimeSampleMap b = vb.IsHolding<SdfTimeSampleMap>() ? vb.UncheckedGet<SdfTimeSampleMap>() : SdfTimeSampleMap();
+            SamplesSummary samples;
+            for (const auto& [time, value] : a) {
+                const auto it = b.find(time);
+                if (it == b.end()) {
+                    samples.removed.push_back(time);
+                } else if (!equal(value, it->second, m_options.tolerance)) {
+                    samples.changed.push_back(time);
+                }
+            }
+            for (const auto& [time, value] : b) {
+                if (!a.count(time)) samples.added.push_back(time);
+            }
+            if (samples.added.empty() && samples.removed.empty() && samples.changed.empty()) continue;
+            change.type = type;
+            change.samples = std::move(samples);
+            add(std::move(change));
+            continue;
+        }
+
+        if (const auto itemsA = listItems(field, va), itemsB = listItems(field, vb); itemsA && itemsB) {
+            const std::set<std::string> sa(itemsA->begin(), itemsA->end()), sb(itemsB->begin(), itemsB->end());
+            ListSummary list;
+            std::set_difference(sb.begin(), sb.end(), sa.begin(), sa.end(), std::back_inserter(list.added));
+            std::set_difference(sa.begin(), sa.end(), sb.begin(), sb.end(), std::back_inserter(list.removed));
+            if (list.added.empty() && list.removed.empty()) {
+                // The same items in another order.
+                change.oldValue = "[" + TfStringJoin(*itemsA, ", ") + "]";
+                change.newValue = "[" + TfStringJoin(*itemsB, ", ") + "]";
+            } else {
+                change.list = std::move(list);
+            }
+            add(std::move(change));
+            continue;
+        }
+
+        if (field == SdfFieldKeys->Default) {
+            change.type = type;
+            if (summarised(va) || summarised(vb)) {
+                change.array = summariseArrays(va, vb, m_options.tolerance);
+                add(std::move(change));
+                continue;
+            }
+        }
+        change.oldValue = va.IsEmpty() ? std::string() : specValueText(va);
+        change.newValue = vb.IsEmpty() ? std::string() : specValueText(vb);
+        add(std::move(change));
     }
 }
 

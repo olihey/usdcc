@@ -269,6 +269,7 @@ add_executable(usdcc_python_tests
     app_stub_test.cpp
     startup_scripts_test.cpp
     validation_python_test.cpp
+    stage_diff_python_test.cpp
     viewport_camera_test.cpp
     viewport_renderer_python_test.cpp
     mdl_python_test.cpp

@@ -29,8 +29,9 @@ namespace usdcc::usd {
 class StageManager;
 class StageDiffModel;
 
-// What is different between the panel's stage (A) and another (B): an open stage, or a file
-// opened just for the comparison (docs/STAGE_DIFF.md §6). The left shows the prims that
+// What is different between the panel's stage (A) and another (B): an open stage, a file
+// opened just for the comparison, or A's root layer as it is saved (docs/STAGE_DIFF.md §6, §9.1).
+// Composed stages, or the root layers' specs (Compare Layers, §7). The left shows the prims that
 // changed, or have a change below them, marked added, removed or changed; the right the
 // changes of the selected prim, A beside B. Compare runs StageDiff in steps on the UI thread,
 // behind the busy card, which can cancel it; an edit to either stage meanwhile ends it, and
@@ -51,6 +52,13 @@ public:
     // B: a file, opened for the panel only. False, with the reason in `error`, when it
     // doesn't open.
     bool compareWithFile(const QString& path, QString* error = nullptr);
+    // B: A's root layer as its file has it, read again; compares layers (§9.1). False, with the
+    // reason in `error`, for a root layer with no file or one that doesn't read.
+    bool compareWithSaved(QString* error = nullptr);
+    bool comparesWithSaved() const { return m_savedLayer != nullptr; }
+    // Compare the root layers' specs, not the composed stages.
+    void setLayers(bool layers);
+    bool layers() const { return m_layers || m_savedLayer; }
     // Compare only this prim and what's under it; empty for the whole stage.
     void setRoot(const PXR_NS::SdfPath& root);
     const PXR_NS::SdfPath& root() const { return m_root; }
@@ -77,6 +85,8 @@ public:
                                     const PXR_NS::SdfPath& root = {});
     // A's panel, asking for B's file.
     static void showWithFile(const StageRefPtr& stage, QWidget* parent);
+    // A's panel, comparing its root layer with its file.
+    static void showWithSaved(const StageRefPtr& stage, QWidget* parent);
 
 Q_SIGNALS:
     // A comparison ended, whichever way.
@@ -99,6 +109,8 @@ private:
     void onOtherComboChanged(int index);
     void chooseFile();
     void clearResult();
+    // Forgets B, whichever it was.
+    void resetOther();
     void setStale();
     void step();
     void endRun(End end);
@@ -117,19 +129,22 @@ private:
     QComboBox* m_other;
     QAction* m_compareAction;
     QAction* m_instancesAction;
+    QAction* m_layersAction;
     QToolButton* m_kinds[3]{};  // added, removed, changed
     QLineEdit* m_filter;
     QLabel* m_rootLabel;
     QLabel* m_status;
     QTimer* m_stepTimer;
 
-    // B: one of the two.
+    // B: one of the three.
     StageRefPtr m_otherStage;
     PXR_NS::UsdStageRefPtr m_otherFile;
     QString m_otherFilePath;
+    PXR_NS::SdfLayerRefPtr m_savedLayer;
 
     PXR_NS::SdfPath m_root;
     bool m_instances = false;
+    bool m_layers = false;
     std::unique_ptr<diff::StageDiff> m_diff;
     std::shared_ptr<usdcc::ui::Busy> m_busy;
     bool m_cancelled = false;

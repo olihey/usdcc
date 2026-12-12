@@ -179,7 +179,7 @@ public:
         if (role == Qt::DecorationRole && index.column() == PrimColumn && node.mark != kNoMark) return kindIcon(node.mark);
         if (role != Qt::DisplayRole) return {};
         if (index.column() == PrimColumn) {
-            const QString name = node.path.IsAbsoluteRootPath() ? StageDiffViewPanel::tr("(stage settings)") : qs(node.path.GetName());
+            const QString name = node.path.IsAbsoluteRootPath() ? StageDiffViewPanel::tr("(stage settings)") : qs(node.path.GetElementString());
             return node.mark == kNoMark ? name : QStringLiteral("%1 %2").arg(QString(QLatin1Char(kMarks[node.mark])), name);
         }
         switch (node.mark) {
@@ -232,7 +232,7 @@ private:
                 }
                 node = stageNode;
             } else {
-                node = ensure(change.path.GetPrimPath());
+                node = ensure(change.path.GetPrimOrPrimVariantSelectionPath());
             }
             Node& n = m_nodes[size_t(node)];
             n.changes.push_back(i);
@@ -335,6 +335,14 @@ StageDiffViewPanel::StageDiffViewPanel(StageManager* stageManager, StageRefPtr s
     m_instancesAction->setToolTip(tr("Also compare what's inside each instance. Slow on stages with many instances"));
     m_instancesAction->setCheckable(true);
     connect(m_instancesAction, &QAction::toggled, this, [this](bool on) { setInstances(on); });
+    m_layersAction = new QAction(tr("Compare Layers"), this);
+    m_layersAction->setObjectName(QStringLiteral("stageDiffLayers"));
+    m_layersAction->setToolTip(tr("Compare what the two root layers say, not the composed stages"));
+    m_layersAction->setCheckable(true);
+    connect(m_layersAction, &QAction::toggled, this, [this](bool on) {
+        setLayers(on);
+        compare();
+    });
 
     m_rootLabel = new QLabel(container);
     m_rootLabel->setObjectName(QStringLiteral("stageDiffRoot"));
@@ -416,8 +424,11 @@ StageDiffViewPanel::~StageDiffViewPanel() {
 usdcc::ui::ViewPanel* StageDiffViewPanel::duplicate(QWidget* parent) const {
     auto* copy = new StageDiffViewPanel(stageManager(), currentStage(), windowTitle(), parent);
     copy->setInstances(m_instances);
+    copy->setLayers(m_layers);
     copy->setRoot(m_root);
-    if (m_otherStage) {
+    if (m_savedLayer) {
+        copy->compareWithSaved();
+    } else if (m_otherStage) {
         copy->compareWith(m_otherStage);
     } else if (m_otherFile) {
         copy->compareWithFile(m_otherFilePath);
@@ -454,6 +465,17 @@ void StageDiffViewPanel::showWithFile(const StageRefPtr& stage, QWidget* parent)
     panel->compare();
 }
 
+void StageDiffViewPanel::showWithSaved(const StageRefPtr& stage, QWidget* parent) {
+    StageDiffViewPanel* panel = stage && showHook() ? showHook()(stage) : nullptr;
+    if (!panel) return;
+    QString error;
+    if (!panel->compareWithSaved(&error)) {
+        QMessageBox::warning(parent, tr("Compare With Saved File"), error);
+        return;
+    }
+    panel->compare();
+}
+
 // -------------------------------------------------------------------------------------------------
 
 PXR_NS::UsdStageRefPtr StageDiffViewPanel::otherUsdStage() const {
@@ -463,13 +485,24 @@ PXR_NS::UsdStageRefPtr StageDiffViewPanel::otherUsdStage() const {
 
 QString StageDiffViewPanel::nameA() const { return currentStage() ? layerDisplayName(currentStage()->usdStage()) : QString(); }
 
-QString StageDiffViewPanel::nameB() const { return layerDisplayName(otherUsdStage()); }
+QString StageDiffViewPanel::nameB() const {
+    // The saved copy is anonymous: its name is A's file's.
+    if (m_savedLayer) return tr("%1 (saved)").arg(nameA());
+    return layerDisplayName(otherUsdStage());
+}
+
+void StageDiffViewPanel::resetOther() {
+    m_otherStage = nullptr;
+    m_otherFile = nullptr;
+    m_otherFilePath.clear();
+    m_savedLayer = nullptr;
+    m_changedB = {};
+}
 
 void StageDiffViewPanel::compareWith(const StageRefPtr& other) {
     abandonRun();
+    resetOther();
     m_otherStage = other == currentStage() ? nullptr : other;
-    m_otherFile = nullptr;
-    m_otherFilePath.clear();
     m_ended.clear();
     clearResult();
     watchOther();
@@ -485,7 +518,7 @@ bool StageDiffViewPanel::compareWithFile(const QString& path, QString* error) {
         return false;
     }
     abandonRun();
-    m_otherStage = nullptr;
+    resetOther();
     m_otherFile = opened;
     m_otherFilePath = path;
     m_ended.clear();
@@ -494,6 +527,36 @@ bool StageDiffViewPanel::compareWithFile(const QString& path, QString* error) {
     refreshOtherCombo();
     updateState();
     return true;
+}
+
+bool StageDiffViewPanel::compareWithSaved(QString* error) {
+    const std::string real = currentStage() ? currentStage()->usdStage()->GetRootLayer()->GetRealPath() : std::string();
+    if (real.empty()) {
+        if (error) *error = tr("The stage's root layer has no file to compare with.");
+        return false;
+    }
+    // Read again, as an anonymous layer: opening the file would give back the layer that's open,
+    // unsaved edits and all.
+    const PXR_NS::SdfLayerRefPtr saved = PXR_NS::SdfLayer::OpenAsAnonymous(real);
+    if (!saved) {
+        if (error) *error = tr("%1 couldn't be read.").arg(qs(real));
+        return false;
+    }
+    abandonRun();
+    resetOther();
+    m_savedLayer = saved;
+    m_savedLayer->SetPermissionToEdit(false);
+    m_ended.clear();
+    clearResult();
+    refreshOtherCombo();
+    updateState();
+    return true;
+}
+
+void StageDiffViewPanel::setLayers(bool layers) {
+    m_layers = layers;
+    const QSignalBlocker blocker(m_layersAction);
+    m_layersAction->setChecked(layers);
 }
 
 void StageDiffViewPanel::setRoot(const PXR_NS::SdfPath& root) {
@@ -532,10 +595,8 @@ void StageDiffViewPanel::onStageChanged(const StageRefPtr& stage) {
     m_changedA = {};
     m_ended.clear();
     clearResult();
-    if (stage && stage == m_otherStage) {
-        m_otherStage = nullptr;
-        m_changedB = {};
-    }
+    // B was A's own file, or is the stage A now is.
+    if (m_savedLayer || (stage && stage == m_otherStage)) resetOther();
     if (stage) {
         m_changedA = stage->changed.connect([this](const StageChanges&) {
             if (m_diff) {
@@ -569,6 +630,13 @@ void StageDiffViewPanel::refreshOtherCombo() {
         selected = m_other->count() - 1;
     }
     if (m_other->count() > 0) m_other->insertSeparator(m_other->count());
+    // A's root layer as it is saved; not for one that was never saved.
+    if (currentStage() && !currentStage()->usdStage()->GetRootLayer()->GetRealPath().empty()) {
+        m_other->addItem(tr("Saved File"), QStringLiteral("saved"));
+        m_other->setItemData(m_other->count() - 1, tr("The root layer as its file has it: what changed since it was saved"),
+                             Qt::ToolTipRole);
+        if (m_savedLayer) selected = m_other->count() - 1;
+    }
     m_other->addItem(tr("File..."), QStringLiteral("choose"));
     m_other->setCurrentIndex(selected);
     if (selected < 0) m_other->setPlaceholderText(tr("Choose a stage"));
@@ -583,6 +651,17 @@ void StageDiffViewPanel::onOtherComboChanged(int index) {
         return;
     }
     if (data.toString() == QLatin1String("file")) return;
+    if (data.toString() == QLatin1String("saved")) {
+        if (m_savedLayer) return;
+        QString error;
+        if (compareWithSaved(&error)) {
+            compare();
+        } else {
+            QMessageBox::warning(this, tr("Compare With Saved File"), error);
+            refreshOtherCombo();
+        }
+        return;
+    }
     const quintptr wanted = data.value<quintptr>();
     for (const StageRefPtr& stage : stageManager()->stages()) {
         if (quintptr(stage.get()) != wanted) continue;
@@ -630,7 +709,7 @@ void StageDiffViewPanel::setStale() {
 void StageDiffViewPanel::compare() {
     const PXR_NS::UsdStageRefPtr a = currentStage() ? currentStage()->usdStage() : nullptr;
     const PXR_NS::UsdStageRefPtr b = otherUsdStage();
-    if (!a || !b) {
+    if (!a || (!b && !m_savedLayer)) {
         updateState();
         return;
     }
@@ -650,7 +729,17 @@ void StageDiffViewPanel::compare() {
     diff::Options diffOptions;
     diffOptions.instances = m_instances;
     diffOptions.maxChanges = kMaxChanges;
-    m_diff = std::make_unique<diff::StageDiff>(a, b, diffOptions, m_root.IsEmpty() ? PXR_NS::SdfPath::AbsoluteRootPath() : m_root);
+    diffOptions.layers = m_layers;
+    const PXR_NS::SdfPath root = m_root.IsEmpty() ? PXR_NS::SdfPath::AbsoluteRootPath() : m_root;
+    if (m_savedLayer) {
+        // What changed since it was saved: the saved file first, so an edit is an addition.
+        m_resultA = nameB();
+        m_resultB = nameA();
+        m_diff = std::make_unique<diff::StageDiff>(PXR_NS::SdfLayerHandle(m_savedLayer), PXR_NS::SdfLayerHandle(a->GetRootLayer()),
+                                                   diffOptions, root);
+    } else {
+        m_diff = std::make_unique<diff::StageDiff>(a, b, diffOptions, root);
+    }
     m_stepTimer->start();
     updateState();
 }
@@ -697,6 +786,7 @@ void StageDiffViewPanel::endRun(End end) {
         case End::StageChanged: m_ended = tr("A stage changed, which ended the comparison: there may be more."); break;
     }
     m_model->setChanges(&m_changes);
+    m_details->setHeaderLabels({tr("Change"), m_resultA, m_resultB});
     applyFilter();
     if (end == End::StageChanged) {
         m_stale = true;
@@ -718,7 +808,7 @@ void StageDiffViewPanel::applyFilter() {
 }
 
 void StageDiffViewPanel::updateState() {
-    const bool ready = currentStage() && otherUsdStage();
+    const bool ready = currentStage() && (otherUsdStage() || m_savedLayer);
     m_compareAction->setEnabled(ready && !m_diff);
     const size_t counts[3] = {m_summary.primsAdded, m_summary.primsRemoved, m_summary.primsChanged + (m_summary.stageChanged ? 1 : 0)};
     for (int i = 0; i < 3; ++i) m_kinds[i]->setText(QLocale().toString(qulonglong(counts[i])));
@@ -726,7 +816,7 @@ void StageDiffViewPanel::updateState() {
     QString status;
     if (!currentStage()) {
         status = tr("No stage.");
-    } else if (!otherUsdStage()) {
+    } else if (!otherUsdStage() && !m_savedLayer) {
         status = tr("Choose a stage or a file to compare %1 with.").arg(nameA());
     } else if (m_diff) {
         status = tr("Comparing...");
@@ -837,6 +927,10 @@ void StageDiffViewPanel::showMenu(const QPoint& pos) {
 void StageDiffViewPanel::populateOptionsMenu(QMenu* menu) {
     menu->addAction(m_compareAction);
     menu->addAction(m_instancesAction);
+    m_instancesAction->setEnabled(!layers());
+    menu->addAction(m_layersAction);
+    // With the saved file, it's always the layers.
+    m_layersAction->setEnabled(!m_savedLayer);
     QAction* whole = menu->addAction(tr("Compare Whole Stage"), this, [this]() {
         setRoot({});
         compare();
@@ -856,7 +950,7 @@ QString StageDiffViewPanel::reportText() const {
 
 QString StageDiffViewPanel::reportJson() const {
     QStringList lines;
-    lines << qs(diff::jsonStart("stage", m_resultA.toStdString(), m_resultB.toStdString()));
+    lines << qs(diff::jsonStart(layers() ? "layers" : "stage", m_resultA.toStdString(), m_resultB.toStdString()));
     for (const Change& change : m_changes) lines << qs(diff::jsonLine(change));
     lines << qs(diff::jsonDone(m_summary));
     return lines.join(QLatin1Char('\n')) + QLatin1Char('\n');

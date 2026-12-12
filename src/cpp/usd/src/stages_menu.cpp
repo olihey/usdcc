@@ -113,6 +113,14 @@ void StagesMenu::rebuild() {
                         QMetaObject::invokeMethod(
                             this, [this, alive]() { StageDiffViewPanel::showWithFile(alive, m_window); }, Qt::QueuedConnection);
                     }));
+            QAction* saved = compare->addAction(tr("&Saved File"));
+            saved->setObjectName(QStringLiteral("compareWithSaved"));
+            saved->setStatusTip(tr("Show what changed in %1's root layer since it was saved").arg(name));
+            saved->setEnabled(!realPath.empty());
+            connect(saved, &QAction::triggered, this, whileStageLives(stage, [this](const StageRefPtr& alive) {
+                        QMetaObject::invokeMethod(
+                            this, [this, alive]() { StageDiffViewPanel::showWithSaved(alive, m_window); }, Qt::QueuedConnection);
+                    }));
         }
         stageMenu->addSeparator();
 

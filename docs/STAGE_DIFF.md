@@ -4,8 +4,8 @@ What is different between two USD stages: prims added and removed, values, time 
 variant selections, composition. It's shown in a **Stage Diff** view panel inside usdcc, and
 printed by **`usdcc_node diff`** for scripts and CI.
 
-**Status:** planned 2026-12-11 ([#275](https://github.com/olihey/usdcc/issues/275)). Phases 1 to 3
-written on `issue-275-stage-diff` (§12, §13). "Checked" means read in this repository or in OpenUSD's
+**Status:** planned 2026-12-11 ([#275](https://github.com/olihey/usdcc/issues/275)). Phases 1 to 5
+written on `issue-275-stage-diff` (§12 to §14); MCP waits for the MCP server. "Checked" means read in this repository or in OpenUSD's
 sources at the pinned commit (`deps/usd.json`); everything else is an assumption until it's tried.
 
 ## 1. Decisions
@@ -367,3 +367,40 @@ wasn't checked.
   - **The stage's own file as B** compares A with itself: the layers are the same, unsaved
     edits included (§9.1), so nothing differs. The test compares with a copy.
 
+## 14. As built: phases 4 and 5
+
+Written 2026-12-11. Layer mode and its tests were compiled and run as in §12; the panel's changes
+and its test compile (`-fsyntax-only`, as in §13). `usdcc_node diff` now compiles too (`-fsyntax-only`), which
+found the diff's `Options` hidden by `usdcc_node`'s own. The Python binding and the Python test
+are not compiled: there was no OpenUSD with Python to build against.
+
+- **Layer mode** (`--layers`, *Compare Layers* in the panel's options menu, `layers=True` in
+  Python): `StageDiff` built from two `SdfLayerHandle`s, or from two stages, when it takes their
+  root layers. It walks the specs of both from the root (or `--root`), matched by path:
+  - a spec only on one side is one `+`/`-` line, "and N prims below" as in stage mode;
+  - fields alphabetically, values as in stage mode; time samples summarised (§4.4);
+  - list ops (references, payloads, inherits, specializes, `apiSchemas`, connections, targets)
+    as items with their list: `+ prepend @./b.usda@ (offset = 10)`, `- delete </A>`; sublayers
+    as items too, with their offsets; identity sublayer offsets aren't a change;
+  - variant selections one change per set, `variant look: "red" -> "blue"`, as in stage mode;
+  - **child order** only when the same names are in a different order, as `order of children`
+    and `order of properties` with both lists (not "reordered");
+  - **variant specs** by their full path (`/Cube{look=red}.size`), counted on their prim in the
+    panel's tree and in the summary.
+  - Stage metadata is the pseudo-root's fields, so it's at `/` (`~ /: upAxis: "Y" -> "Z"`).
+- **`usdcc_node diff --layers`** opens both stages without payloads (only the root layers are
+  read anyway) and writes `"mode":"layers"` in the JSON start line.
+- **Compare With Saved** (*Saved File* in the panel's B dropdown, and Stages > *Compare With* >
+  *Saved File*): the root layer's file read again into an anonymous layer
+  (`SdfLayer::OpenAsAnonymous`, which doesn't go through the layer registry) and compared in
+  layer mode with the open root layer, saved as A and the open layer as B, so `+` is what was
+  added since saving. Headers say `a.usda (saved)` and `a.usda`. Root layer only, as §9.1 planned;
+  edits in sublayers or referenced files aren't shown. Not offered for a stage with no file.
+- **Not done:** *Compare With File...* in the Layers panel's context menu (§7); the panel's B
+  dropdown with *Compare Layers* on does the same.
+- **Python:** `usdcc.usd.diff_stages(a, b, layers=False, tolerance=0.0, instances=False,
+  root=None)`, any two `Usd.Stage`s. The native `stage_diff` (in `bind_usd.cpp`) runs with the
+  GIL released and returns the JSON lines; the wrapper parses them and drops `event`. The
+  summary isn't returned: count the dicts' `change`. Test: `tests/stage_diff_python_test.cpp`.
+- **MCP:** no tool yet, as there is no MCP server (docs/MCP.md is a plan). Its `run_python` tool
+  will reach `diff_stages`; a dedicated tool is only worth it if that proves awkward.

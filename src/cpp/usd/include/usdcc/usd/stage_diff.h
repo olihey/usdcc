@@ -4,6 +4,7 @@
 // `usdcc_node diff` show the same list of changes, and the text and JSON lines here are what
 // both write.
 
+#include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/common.h>
 #include <pxr/usd/usd/prim.h>
@@ -76,6 +77,8 @@ struct Options {
     bool instances = false;
     // Stop after this many changes; 0 for no limit.
     size_t maxChanges = 0;
+    // Compare the root layers' specs, not the composed stages (docs/STAGE_DIFF.md §7).
+    bool layers = false;
 };
 
 struct Summary {
@@ -85,7 +88,7 @@ struct Summary {
     size_t primsChanged = 0;
     // Properties added, removed or changed.
     size_t propertiesChanged = 0;
-    // Changes to the stage's own metadata.
+    // Changes to the stage's own metadata (the layer's, comparing layers).
     size_t stageChanged = 0;
     // Options::maxChanges was reached: there may be more.
     bool truncated = false;
@@ -101,11 +104,19 @@ constexpr size_t kArrayValuesShown = 16;
 // show progress and cancel. Reads both stages: nothing may edit them meanwhile. Changes are in
 // the order of a walk of both stages: the stage's metadata first, then each prim (its own
 // fields, then its properties by name, then its children by name).
+//
+// With Options::layers, or given two layers, it compares specs instead (§7): every field of
+// every prim, property and variant spec, list ops as their items, and the order of children
+// when only that differs. Variant specs come after their prim's children, by their path
+// (/World/Cube{look=red}).
 class StageDiff {
 public:
     // `root`: compare only the prims at and below it (the whole stage by default, with the
     // stage's metadata).
     StageDiff(PXR_NS::UsdStageRefPtr a, PXR_NS::UsdStageRefPtr b, Options options = {},
+              PXR_NS::SdfPath root = PXR_NS::SdfPath::AbsoluteRootPath());
+    // Two layers' specs: Options::layers is implied.
+    StageDiff(PXR_NS::SdfLayerHandle a, PXR_NS::SdfLayerHandle b, Options options = {},
               PXR_NS::SdfPath root = PXR_NS::SdfPath::AbsoluteRootPath());
     ~StageDiff();
     StageDiff(const StageDiff&) = delete;
@@ -132,6 +143,10 @@ private:
         PXR_NS::UsdPrim a;
         PXR_NS::UsdPrim b;
     };
+    void startLayers(const PXR_NS::SdfPath& root);
+    void compareSpec(const PXR_NS::SdfPath& path);
+    void compareFields(const PXR_NS::SdfPath& path, const std::string& type);
+    void compareChildOrder(const PXR_NS::SdfPath& path, const PXR_NS::TfToken& field);
     void comparePair(const Pair& pair);
     void compareStage();
     void compareProperties(const PXR_NS::UsdPrim& a, const PXR_NS::UsdPrim& b);
@@ -141,6 +156,9 @@ private:
     PXR_NS::UsdStageRefPtr m_b;
     Options m_options;
     std::vector<Pair> m_stack;  // still to compare, the next one last
+    PXR_NS::SdfLayerHandle m_layerA;  // comparing layers
+    PXR_NS::SdfLayerHandle m_layerB;
+    std::vector<PXR_NS::SdfPath> m_specs;  // still to compare, the next one last
     std::vector<Change> m_changes;
     Summary m_summary;
     size_t m_compared = 0;

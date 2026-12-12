@@ -57,6 +57,8 @@ QStringList rows(const QAbstractItemModel* model, const QModelIndex& parent = {}
     return out;
 }
 
+std::string diffText(const usdcc::usd::diff::Change& change) { return usdcc::usd::diff::textLine(change); }
+
 QModelIndex findRow(const QAbstractItemModel* model, const QString& text, const QModelIndex& parent = {}) {
     for (int row = 0; row < model->rowCount(parent); ++row) {
         const QModelIndex index = model->index(row, 0, parent);
@@ -154,6 +156,26 @@ def Xform "World" {
     panel.compare();
     CHECK(waitForCompare(panel) && !panel.isStale() && panel.summary().primsChanged == 2, "compared again: %zu changed",
           panel.summary().primsChanged);
+
+    // What changed since A was saved: the edit, as an addition.
+    CHECK(panel.compareWithSaved(), "compare with the saved file");
+    panel.compare();
+    CHECK(waitForCompare(panel) && panel.layers() && panel.changes().size() == 1 &&
+              diffText(panel.changes().front()) == "+ /World/Same.note (string)",
+          "the unsaved edit [%s]", panel.changes().empty() ? "none" : diffText(panel.changes().front()).c_str());
+    CHECK(details->headerItem()->text(1) == "a.usda (saved)" && details->headerItem()->text(2) == "a.usda", "the columns: %s, %s",
+          qPrintable(details->headerItem()->text(1)), qPrintable(details->headerItem()->text(2)));
+    panel.compareWith(b);
+    panel.compare();
+    CHECK(waitForCompare(panel) && !panel.layers(), "back to the composed stages");
+
+    // The root layers only: the same, as nothing here is composed from elsewhere.
+    panel.setLayers(true);
+    panel.compare();
+    CHECK(waitForCompare(panel) && panel.summary().primsAdded == 1 && panel.summary().primsRemoved == 1, "layers: %zu added, %zu removed",
+          panel.summary().primsAdded, panel.summary().primsRemoved);
+    CHECK(panel.reportJson().contains(R"("mode":"layers")"), "the report says layers");
+    panel.setLayers(false);
 
     // Only a part of the stage.
     panel.setRoot(SdfPath("/World/Edited"));

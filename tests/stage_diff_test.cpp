@@ -321,3 +321,114 @@ USDCC_TEST(StageDiffUsdaText) {
     VtArray<std::string> strings = {"a", "b"};
     CHECK(usdaText(VtValue(strings)) == "[\"a\", \"b\"]", "%s", usdaText(VtValue(strings)).c_str());
 }
+
+// --- Comparing layers (§7) ---------------------------------------------------------------------
+
+namespace {
+std::vector<std::string> layerLines(const std::string& a, const std::string& b) {
+    SdfLayerRefPtr la = SdfLayer::CreateAnonymous(".usda");
+    SdfLayerRefPtr lb = SdfLayer::CreateAnonymous(".usda");
+    la->ImportFromString("#usda 1.0\n" + a);
+    lb->ImportFromString("#usda 1.0\n" + b);
+    StageDiff diff{SdfLayerHandle(la), SdfLayerHandle(lb)};
+    diff.runAll();
+    std::vector<std::string> lines;
+    for (const Change& change : diff.changes()) lines.push_back(textLine(change));
+    return lines;
+}
+}  // namespace
+
+USDCC_TEST(StageDiffLayersListOps) {
+    const auto lines = layerLines(R"(
+def "Thing" (
+    prepend references = @./a.usda@</A>
+    prepend apiSchemas = ["MaterialBindingAPI"]
+) {
+}
+)",
+                                  R"(
+def "Thing" (
+    prepend references = [@./a.usda@</A>, @./b.usda@ (offset = 10)]
+    delete apiSchemas = ["MaterialBindingAPI"]
+) {
+}
+)");
+    CHECK(has(lines, "~ /Thing: references: + prepend @./b.usda@ (offset = 10)"), "%s", joined(lines).c_str());
+    CHECK(has(lines, "~ /Thing: apiSchemas: + delete MaterialBindingAPI, - prepend MaterialBindingAPI"), "%s", joined(lines).c_str());
+}
+
+USDCC_TEST(StageDiffLayersSpecs) {
+    const auto lines = layerLines(R"(
+(
+    upAxis = "Y"
+)
+def Xform "A" {
+}
+def Xform "B" {
+}
+def "Cube" (
+    variants = { string look = "red" }
+    prepend variantSets = "look"
+) {
+    variantSet "look" = {
+        "red" {
+            double size = 1
+        }
+    }
+}
+)",
+                                  R"(
+(
+    upAxis = "Z"
+    subLayers = [@./anim.usda@]
+)
+def Xform "B" {
+}
+over "A" {
+}
+def "Cube" (
+    variants = { string look = "blue" }
+    prepend variantSets = "look"
+) {
+    variantSet "look" = {
+        "red" {
+            double size = 2
+        }
+        "blue" {
+        }
+    }
+}
+)");
+    CHECK(has(lines, "~ /: upAxis: \"Y\" -> \"Z\""), "%s", joined(lines).c_str());
+    CHECK(has(lines, "+ /: subLayers: + @./anim.usda@"), "%s", joined(lines).c_str());
+    CHECK(has(lines, "~ /: order of children: [\"A\", \"B\", \"Cube\"] -> [\"B\", \"A\", \"Cube\"]"), "%s", joined(lines).c_str());
+    CHECK(has(lines, "~ /A: specifier: def -> over"), "%s", joined(lines).c_str());
+    CHECK(has(lines, "- /A: typeName: \"Xform\""), "%s", joined(lines).c_str());
+    CHECK(lines.size() == 8, "no identity sublayer offsets:%s", joined(lines).c_str());
+    CHECK(has(lines, "~ /Cube: variant look: \"red\" -> \"blue\""), "%s", joined(lines).c_str());
+    CHECK(has(lines, "+ /Cube{look=blue}"), "%s", joined(lines).c_str());
+    CHECK(has(lines, "~ /Cube{look=red}.size (double): 1 -> 2"), "%s", joined(lines).c_str());
+}
+
+USDCC_TEST(StageDiffLayersOnlyTheRootLayer) {
+    const std::string models = R"(
+def Xform "Models" {
+    def Cube "Small" {
+        double size = 1
+    }
+    def Cube "Big" {
+        double size = 4
+    }
+}
+)";
+    Options layers;
+    layers.layers = true;
+    const auto lines = diffLines(models + "def \"Thing\" (\n prepend references = </Models/Small>\n) {\n}\n",
+                                 models + "def \"Thing\" (\n prepend references = </Models/Big>\n) {\n}\n", layers);
+    CHECK(lines.size() == 1 && has(lines, "~ /Thing: references: + prepend </Models/Big>, - prepend </Models/Small>"),
+          "the authored change only:%s", joined(lines).c_str());
+
+    const auto samples = layerLines("def \"Ball\" {\n double x.timeSamples = { 1: 0, 2: 1 }\n}\n",
+                                    "def \"Ball\" {\n double x.timeSamples = { 1: 0, 2: 5, 3: 1 }\n}\n");
+    CHECK(has(samples, "~ /Ball.x (double): time samples: 1 changed, 1 added (frames 2-3)"), "%s", joined(samples).c_str());
+}

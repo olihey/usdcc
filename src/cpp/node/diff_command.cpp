@@ -31,11 +31,8 @@ int runDiff(const QCommandLineParser& parser) {
     const QStringList positional = parser.positionalArguments();
     if (positional.size() < 3) return usage(QStringLiteral("which stages? usdcc_node diff <a> <b> (--help)."));
     if (positional.size() > 3) return usage(QStringLiteral("two stages, no more."));
-    if (parser.isSet(QStringLiteral("layers"))) {
-        return usage(QStringLiteral("--layers isn't built yet (docs/STAGE_DIFF.md §7)."));
-    }
-
-    Options options;
+    usdcc::usd::diff::Options options;
+    options.layers = parser.isSet(QStringLiteral("layers"));
     options.instances = parser.isSet(QStringLiteral("instances"));
     if (parser.isSet(QStringLiteral("tolerance"))) {
         bool ok = false;
@@ -47,7 +44,9 @@ int runDiff(const QCommandLineParser& parser) {
     if (parser.isSet(QStringLiteral("asset-env")) && !usdcc::usd::hasAssetEnvironment(assetEnvironment)) {
         return usage(QStringLiteral("the configuration has no asset environment '%1'.").arg(qs(assetEnvironment)));
     }
-    const UsdStage::InitialLoadSet load = parser.isSet(QStringLiteral("no-payloads")) ? UsdStage::LoadNone : UsdStage::LoadAll;
+    // Comparing layers needs no payloads.
+    const UsdStage::InitialLoadSet load =
+        options.layers || parser.isSet(QStringLiteral("no-payloads")) ? UsdStage::LoadNone : UsdStage::LoadAll;
     auto open = [&](const QString& given) -> UsdStageRefPtr {
         const std::string identifier =
             QFileInfo::exists(given) ? QFileInfo(given).absoluteFilePath().toStdString() : given.toStdString();
@@ -62,7 +61,7 @@ int runDiff(const QCommandLineParser& parser) {
 
     const bool asJson = parser.isSet(QStringLiteral("json"));
     const bool brief = parser.isSet(QStringLiteral("brief"));
-    if (asJson) printLine(qs(jsonStart("stage", nameA.toStdString(), nameB.toStdString())));
+    if (asJson) printLine(qs(jsonStart(options.layers ? "layers" : "stage", nameA.toStdString(), nameB.toStdString())));
 
     // Brief: only whether they differ, so the first change is enough.
     if (brief) options.maxChanges = 1;
