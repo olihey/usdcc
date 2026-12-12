@@ -475,6 +475,7 @@ USDCC_TEST(final_render_embree) {
     const std::vector<RenderSettingField> schema = renderer->settingsSchema();
     const auto bounces = std::find_if(schema.begin(), schema.end(), [](const RenderSettingField& f) { return f.rendererKey == TfToken("ty:maxBounces"); });
     CHECK(bounces != schema.end() && bounces->attribute == "embree:ty:maxBounces", "Max Bounces as embree:ty:maxBounces");
+    CHECK(bounces != schema.end() && bounces->role == roles::maxBounces, "with the maxBounces role (FINAL_RENDER.md §2.2)");
     // The AOVs the panel offers: what the engine would keep, color first.
     const std::vector<std::string> aovs = renderer->aovNames();
     const auto has = [](const std::vector<std::string>& list, const char* name) {
@@ -601,6 +602,65 @@ protected:
     }
 };
 }  // namespace
+
+// Roles (docs/FINAL_RENDER.md §2.2): a setting other renderers have too, kept as usdcc:render:<role>,
+// taken when a renderer's own attribute isn't set, in its units.
+USDCC_TEST(final_render_roles) {
+    CHECK((roles::all() == std::vector<std::string>{"samples", "noiseThreshold", "maxBounces", "timeLimit"}), "the roles");
+    CHECK(roles::known("samples") && !roles::known("spp"), "known()");
+    CHECK(roles::attribute(roles::timeLimit) == jobattr::timeLimit, "timeLimit's is the job's time limit");
+
+    UsdStageRefPtr stage = UsdStage::CreateInMemory();
+    const SdfPath path = createRenderSettings(stage);
+    const UsdPrim prim = stage->GetPrimAtPath(path);
+    const auto field = [](const char* attribute, RenderSettingField::Type type, VtValue value, const char* role, double scale = 1.0) {
+        RenderSettingField made;
+        made.attribute = attribute;
+        made.rendererKey = TfToken(attribute);
+        made.type = type;
+        made.defaultValue = std::move(value);
+        made.role = role;
+        made.roleScale = scale;
+        return made;
+    };
+    const RenderSettingField samplesA = field("a:samples", RenderSettingField::Type::Int, VtValue(16), roles::samples);
+    const RenderSettingField samplesB = field("b:spp", RenderSettingField::Type::Float, VtValue(1.0f), roles::samples);
+    const RenderSettingField minutes = field("a:minutes", RenderSettingField::Type::Float, VtValue(0.0f), roles::timeLimit, 60.0);
+    const RenderSettingField noise = field("a:noise", RenderSettingField::Type::Float, VtValue(0.01f), roles::noiseThreshold);
+    const RenderSettingField plain = field("a:plain", RenderSettingField::Type::Int, VtValue(1), "");
+
+    CHECK(roleValue(prim, samplesA).IsEmpty() && fieldOrRoleValue(prim, samplesA).IsEmpty(), "nothing authored");
+    CHECK(setRoleValue(prim, plain, VtValue(3)) && !prim.GetAttribute(TfToken("usdcc:render:samples")), "no role: nothing to write");
+    CHECK(setRoleValue(prim, samplesA, VtValue(256)), "a role value");
+    const UsdAttribute samplesAttr = prim.GetAttribute(TfToken("usdcc:render:samples"));
+    CHECK(samplesAttr && samplesAttr.GetTypeName() == SdfValueTypeNames->Int, "usdcc:render:samples, an int");
+    CHECK(roleValue(prim, samplesB) == VtValue(256.0f), "another renderer's field reads it, in its type");
+    CHECK(setRoleValue(prim, minutes, VtValue(2.5f)), "minutes");
+    CHECK(prim.GetAttribute(TfToken(jobattr::timeLimit)).GetTypeName() == SdfValueTypeNames->Double &&
+              readJobOptions(prim).timeLimit == 150.0,
+          "become the job's time limit, in seconds: %g", readJobOptions(prim).timeLimit);
+    CHECK(roleValue(prim, minutes) == VtValue(2.5f), "and back in minutes");
+    CHECK(setRoleValue(prim, noise, VtValue(0.05)) &&
+              prim.GetAttribute(TfToken("usdcc:render:noiseThreshold")).GetTypeName() == SdfValueTypeNames->Float,
+          "noiseThreshold, a float");
+    CHECK(!setRoleValue(prim, samplesA, VtValue(std::string("many"))), "not a number: refused");
+
+    // The renderer's own attribute comes first.
+    prim.CreateAttribute(TfToken("a:samples"), SdfValueTypeNames->Int, true).Set(8);
+    CHECK(fieldOrRoleValue(prim, samplesA) == VtValue(8), "its own value first");
+    CHECK(fieldOrRoleValue(prim, samplesB) == VtValue(256.0f), "the role for a renderer without its own");
+
+    // What a final render's renderer gets (rendererValues()).
+    const ResolvedSpec spec = resolveRenderSpec(stage, path, nullptr);
+    CHECK(spec.roles.size() == 3 && spec.roles.count("samples") && spec.roles.count("timeLimit"), "the spec's roles: %zu",
+          spec.roles.size());
+    const auto values = rendererValues(spec, {samplesB, minutes, plain});
+    CHECK(values.at(TfToken("b:spp")) == VtValue(256.0f), "a role value, for a renderer that doesn't set its own");
+    CHECK(values.at(TfToken("a:minutes")) == VtValue(2.5f), "in its units");
+    CHECK(values.count(TfToken("a:plain")) == 0, "nothing for a field without one, unset");
+
+    CHECK(setRoleValue(prim, samplesA, VtValue()) && !prim.GetAttribute(TfToken("usdcc:render:samples")), "cleared");
+}
 
 USDCC_TEST(final_render_scene_export) {
     UsdStageRefPtr stage = testStage();

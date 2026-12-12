@@ -48,7 +48,30 @@ struct USDCC_RENDER_API RenderSettingField {
     double minimum = 0.0;
     double maximum = 0.0;
     std::vector<std::string> choices;  // Choice only
+    // What other renderers have too (docs/FINAL_RENDER.md §2.2): one of roles::all(), or empty.
+    // A field with a role falls back to the role's attribute (roles::attribute()) on the
+    // RenderSettings prim when its own isn't authored, and Save to Stage writes both.
+    std::string role;
+    // How many of the role's units one of the field's is: 60 for a time in minutes, as a role
+    // time is in seconds.
+    double roleScale = 1.0;
 };
+
+// Settings that mean the same to every renderer that has them (docs/FINAL_RENDER.md §2.2), each
+// kept on the RenderSettings prim as usdcc:render:<role> beside the renderers' own attributes.
+namespace roles {
+inline constexpr const char* samples = "samples";                // samples (paths) per pixel at most; int
+inline constexpr const char* noiseThreshold = "noiseThreshold";  // stop refining below this noise; float
+inline constexpr const char* maxBounces = "maxBounces";          // ray depth at most; int
+inline constexpr const char* timeLimit = "timeLimit";            // seconds at most, 0: none; double
+// Every role, in that order.
+USDCC_RENDER_API const std::vector<std::string>& all();
+// Whether `role` is one of them.
+USDCC_RENDER_API bool known(const std::string& role);
+// The prim attribute a role is kept as: "usdcc:render:samples". timeLimit's is the job's time
+// limit (usdcc:render:timeLimit), which every final render already honours.
+USDCC_RENDER_API std::string attribute(const std::string& role);
+}  // namespace roles
 
 // Pixels, x right and y down from the image's top left, as OpenEXR and CameraUtilFraming have them.
 struct USDCC_RENDER_API PixelRect {

@@ -225,7 +225,7 @@ class Tuned(render_probe_class):
     renderer_name = "Tuned"
 
     def settings_schema(self):
-        return [usdcc.render.setting("probe:samples", "Samples", "int", 8, minimum=1, maximum=64),
+        return [usdcc.render.setting("probe:samples", "Samples", "int", 8, minimum=1, maximum=64, role="samples"),
                 usdcc.render.setting("probe:quality", "Quality", "choice", "Fast", choices=["Fast", "Good"]),
                 usdcc.render.setting("probe:tint", "Tint", "color", (1.0, 1.0, 1.0), group="Look")]
 
@@ -257,6 +257,11 @@ builtins.render_tuned = usdcc.app.open_view_panel("test.render-tuned", render_st
           evaluated("[(p.GetPath(), [a.GetName() for a in p.GetAttributes()]) for p in render_stage.Traverse() "
                     "if p.GetTypeName() == 'RenderSettings']")
               .c_str());
+    CHECK(evaluated("[p.GetAttribute('usdcc:render:samples').Get() for p in render_stage.Traverse() "
+                    "if p.GetTypeName() == 'RenderSettings']") == "[16]",
+          "a setting with a role (FINAL_RENDER.md §2.2) saves the role's attribute too");
+    CHECK(!run("import usdcc.render\nusdcc.render.setting('x:spp', 'Samples', 'int', 1, role='spp')"),
+          "setting() refuses a role it doesn't know");
     CHECK(run("import usdcc.usd\nusdcc.usd.undo(render_stage)"), "undo");
     CHECK(evaluated("any(p.GetTypeName() == 'RenderSettings' for p in render_stage.Traverse())") == "False",
           "takes the prim away again");
