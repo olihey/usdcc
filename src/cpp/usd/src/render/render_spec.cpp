@@ -19,6 +19,8 @@
 #include <QStandardPaths>
 
 #include <algorithm>
+#include <cmath>
+#include <optional>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -256,6 +258,11 @@ ResolvedSpec resolveRenderSpec(const UsdStagePtr& stage, const SdfPath& settings
     const UsdRenderSpec computed = UsdRenderComputeSpec(settings, namespaces);
 
     for (const auto& [key, value] : computed.namespacedSettings) spec.namespaced[key] = value;
+    for (const std::string& role : roles::all()) {
+        const UsdAttribute attr = settings.GetPrim().GetAttribute(TfToken(roles::attribute(role)));
+        VtValue value;
+        if (attr && attr.HasAuthoredValue() && attr.Get(&value)) spec.roles[role] = value;
+    }
     for (const TfToken& purpose : computed.includedPurposes) spec.includedPurposes.push_back(purpose);
     spec.displayOverrides = readDisplayOverrides(settings.GetPrim());
 
@@ -334,8 +341,13 @@ std::map<TfToken, VtValue> rendererValues(const ResolvedSpec& spec, const std::v
     std::map<TfToken, VtValue> result;
     for (const RenderSettingField& field : schema) {
         const auto found = spec.namespaced.find(field.attribute);
-        if (found == spec.namespaced.end()) continue;
-        VtValue value = castLike(found->second, field.defaultValue);
+        VtValue value;
+        if (found != spec.namespaced.end()) {
+            value = castLike(found->second, field.defaultValue);
+        } else if (!field.role.empty()) {
+            const auto role = spec.roles.find(field.role);
+            if (role != spec.roles.end()) value = fromRoleUnits(role->second, field);
+        }
         if (!value.IsEmpty()) result[field.rendererKey.IsEmpty() ? TfToken(field.attribute) : field.rendererKey] = value;
     }
     return result;
@@ -376,6 +388,68 @@ VtValue fieldValue(const UsdPrim& settings, const RenderSettingField& field) {
     VtValue value;
     if (!attr || !attr.HasAuthoredValue() || !attr.Get(&value)) return {};
     return value;
+}
+
+namespace {
+double roleScale(const RenderSettingField& field) { return field.roleScale > 0.0 ? field.roleScale : 1.0; }
+
+std::optional<double> asNumber(const VtValue& value) {
+    if (value.IsHolding<bool>() || value.IsHolding<std::string>() || value.IsHolding<TfToken>()) return std::nullopt;
+    const VtValue cast = VtValue::Cast<double>(value);
+    if (!cast.IsHolding<double>()) return std::nullopt;
+    return cast.UncheckedGet<double>();
+}
+
+SdfValueTypeName roleValueType(const std::string& role) {
+    if (role == roles::samples || role == roles::maxBounces) return SdfValueTypeNames->Int;
+    if (role == roles::noiseThreshold) return SdfValueTypeNames->Float;
+    return SdfValueTypeNames->Double;
+}
+
+// `number` as a value of `type`'s kind: an int rounded, a float, a double.
+VtValue numberAs(double number, const VtValue& like) {
+    if (like.IsHolding<int>()) return VtValue(static_cast<int>(std::lround(number)));
+    if (like.IsHolding<float>()) return VtValue(static_cast<float>(number));
+    if (like.IsHolding<double>()) return VtValue(number);
+    return castLike(VtValue(number), like);
+}
+}  // namespace
+
+VtValue fromRoleUnits(const VtValue& value, const RenderSettingField& field) {
+    const std::optional<double> number = asNumber(value);
+    if (!number) return {};
+    return numberAs(*number / roleScale(field), field.defaultValue);
+}
+
+VtValue roleValue(const UsdPrim& settings, const RenderSettingField& field) {
+    if (!settings || field.role.empty()) return {};
+    const UsdAttribute attr = settings.GetAttribute(TfToken(roles::attribute(field.role)));
+    VtValue value;
+    if (!attr || !attr.HasAuthoredValue() || !attr.Get(&value)) return {};
+    return fromRoleUnits(value, field);
+}
+
+VtValue fieldOrRoleValue(const UsdPrim& settings, const RenderSettingField& field) {
+    VtValue value = fieldValue(settings, field);
+    return value.IsEmpty() ? roleValue(settings, field) : value;
+}
+
+bool setRoleValue(const UsdPrim& settings, const RenderSettingField& field, const VtValue& value) {
+    if (field.role.empty()) return true;
+    if (!settings) return false;
+    const TfToken name(roles::attribute(field.role));
+    if (value.IsEmpty()) {
+        if (settings.GetAttribute(name)) UsdPrim(settings).RemoveProperty(name);
+        return true;
+    }
+    const std::optional<double> number = asNumber(value);
+    if (!number) return false;
+    UsdAttribute attr = settings.GetAttribute(name);
+    const SdfValueTypeName type = attr ? attr.GetTypeName() : roleValueType(field.role);
+    const VtValue converted = numberAs(*number * roleScale(field), type.GetDefaultValue());
+    if (converted.IsEmpty()) return false;
+    if (!attr) attr = settings.CreateAttribute(name, type, /*custom=*/true);
+    return attr && attr.Set(converted);
 }
 
 bool setJobOption(const UsdPrim& settings, const char* attribute, const VtValue& value) {

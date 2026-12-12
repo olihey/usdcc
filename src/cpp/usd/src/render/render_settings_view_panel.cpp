@@ -252,17 +252,29 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
         m_rendererPage = new RenderSettingsForm(scroll);
         m_rendererPage->setObjectName(QStringLiteral("renderSettingsRendererPage"));
         m_rendererPage->setResetToolTip(tr("Back to the default: clears %1 on the prim"));
-        // A value is an attribute of the prim; reset clears it.
+        // A value is an attribute of the prim; reset clears it. A field with a role (FINAL_RENDER.md
+        // §2.2) shows the role's value when its own isn't set, as the renderer takes it then; setting
+        // it sets both, and reset clears both, so the field is back at its default.
         m_rendererPage->setCurrent([this](const RenderSettingField& field) {
-            const VtValue authoredValue = fieldValue(settingsPrim(), field);
-            return std::make_pair(!authoredValue.IsEmpty(), authoredValue.IsEmpty() ? field.defaultValue : authoredValue);
+            const UsdPrim prim = settingsPrim();
+            const VtValue authoredValue = fieldValue(prim, field);
+            const VtValue roleOrNot = authoredValue.IsEmpty() ? roleValue(prim, field) : VtValue();
+            const bool set = !authoredValue.IsEmpty() || !roleOrNot.IsEmpty();
+            return std::make_pair(set, !authoredValue.IsEmpty() ? authoredValue : !roleOrNot.IsEmpty() ? roleOrNot
+                                                                                                       : field.defaultValue);
         });
         m_rendererPage->setEdited([this](const RenderSettingField& field, const VtValue& value) {
             if (m_refreshing) return;
-            edit(tr("Set %1").arg(text(field.label)), [this, field, value]() { return setFieldValue(settingsPrim(), field, value); });
+            edit(tr("Set %1").arg(text(field.label)), [this, field, value]() {
+                const UsdPrim prim = settingsPrim();
+                return setFieldValue(prim, field, value) && setRoleValue(prim, field, value);
+            });
         });
         m_rendererPage->setReset([this](const RenderSettingField& field) {
-            edit(tr("Reset %1").arg(text(field.label)), [this, field]() { return setFieldValue(settingsPrim(), field, VtValue()); });
+            edit(tr("Reset %1").arg(text(field.label)), [this, field]() {
+                const UsdPrim prim = settingsPrim();
+                return setFieldValue(prim, field, VtValue()) && setRoleValue(prim, field, VtValue());
+            });
         });
         scroll->setWidget(m_rendererPage);
         m_tabs->addTab(scroll, tr("Renderer"));

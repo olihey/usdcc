@@ -86,6 +86,11 @@ class Libraries:
         self._scanning = {name: asyncio.Lock() for name in self.names}
         self._nightly: asyncio.Task[None] | None = None
 
+    @property
+    def clock(self) -> Callable[[], float]:
+        """The libraries' time, in seconds: what a test sets."""
+        return self._clock
+
     async def check(self) -> None:
         """NoLibrary when the store has no bucket for one of them, or one that keeps no versions."""
         for name in self.names:

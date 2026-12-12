@@ -25,7 +25,9 @@ class Reading(Server):
         answered = await self.api.get("/api/v1")
         self.assertEqual(answered.status_code, 200, answered.text)
         info = answered.json()
-        self.assertEqual((info["name"], info["user"], info["can"]), ("usdcc-assetserver", "anna", ["read", "write"]))
+        self.assertEqual(
+            (info["name"], info["user"], info["can"]), ("usdcc-assetserver", "anna", ["read", "write", "revisions"])
+        )
         self.assertEqual((info["folder_limit"], info["url_seconds"]), (1000, 300))
         # The libraries anna may do something in, each with where its calls are.
         self.assertEqual(

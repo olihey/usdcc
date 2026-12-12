@@ -23,6 +23,7 @@ from ..store import ANY, MAX_UPLOAD_BYTES, NEW, URL_SECONDS, quoted
 from . import models
 from .app import Caller, Reader, Refusal, Writer, libraries_of, moves_of, settings_of
 from .files import clean
+from .revisions import refuse_pinned
 
 router = APIRouter()
 
@@ -107,6 +108,7 @@ async def uploads(request: Request, library: Writer, user: Caller, asked: models
                 f"'{path}' is {file.size:,} bytes. One upload takes up to {MAX_UPLOAD_BYTES:,}, and this server "
                 "signs no upload in parts yet",
             )
+        await refuse_pinned(request, library, path)
         wanted.append((path, sha256, _base(file)))
     paths = {path for path, _, _ in wanted}
     if len(paths) != len(wanted):
@@ -156,6 +158,7 @@ async def uploads(request: Request, library: Writer, user: Caller, asked: models
 async def remove(request: Request, library: Writer, path: str) -> models.Removed:
     libraries = libraries_of(request)
     path = _writable(path, "file")
+    await refuse_pinned(request, library, path)
     # By the store, not the index: a file written a moment ago can be removed too.
     if await libraries.store.head(library, path) is None:
         if await asyncio.to_thread(libraries.index.folder, library, path) is not None:
@@ -198,6 +201,8 @@ async def move(
     source, target = _writable(asked.source, "file"), _writable(asked.to, "file")
     if source == target:
         raise Refusal(400, "bad_request", "`from` and `to` are the same path")
+    for path in (source, target):
+        await refuse_pinned(request, library, path)
     if target.startswith(source + "/") or source.startswith(target + "/"):
         raise Refusal(400, "bad_request", f"'{source}' and '{target}' are one inside the other")
     running = moving.busy(library, source, target)
