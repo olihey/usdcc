@@ -923,16 +923,12 @@ private:
         pass.viewInfo.viewMatrix = m_view;
         pass.viewInfo.projectionMatrix = m_projection;
         pass.viewInfo.cameraPosition = m_view.GetInverse().ExtractTranslation();
+        // For a renderer other than Storm, HVT makes the built-in lights distant lights that
+        // move with the camera: their transform is the camera's times theirs. The camera light
+        // has none of its own, so it shines where the camera looks, as a camera light should.
+        // (Taking the camera's out first, as UsdImagingGL's lights are, left it pointing down
+        // the world's -Z whatever the camera did.)
         pass.viewInfo.lights = m_lights;
-        if (!m_scene->isStorm()) {
-            // For a renderer other than Storm, HVT makes the built-in lights distant lights and
-            // moves them with the camera: their transform is the camera's times theirs. The
-            // engine's are the light's own transform (UsdImagingGL's task controller), so the
-            // camera's is taken out first: the view matrix is its inverse.
-            for (PXR_NS::GlfSimpleLight& light : pass.viewInfo.lights) {
-                if (!light.IsDomeLight()) light.SetTransform(m_view * light.GetTransform());
-            }
-        }
         pass.viewInfo.material = m_material;
         pass.viewInfo.ambient = m_ambient;
 
