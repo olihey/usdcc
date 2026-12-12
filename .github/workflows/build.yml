@@ -419,6 +419,58 @@ jobs:
           git fetch -q --no-tags --depth=1 origin "$base"
           python tools/tidy.py --base "$base" --github
 
+      # The asset server and its S3 store (src/usdcc_assetserver/compose.yaml: RustFS, and the
+      # server built from this checkout), with test_data/assetserver put into its library by an
+      # S3 tool that knows nothing of the server. The usdcc:// protocol's test against the real
+      # thing runs when the two variables are set (tests/assets_net_test.cpp,
+      # assets_assetserver_against_a_real_server). x64 only.
+      - name: Start an asset server
+        if: matrix.name == 'linux'
+        working-directory: src/usdcc_assetserver
+        env:
+          STORE_ACCESS_KEY: usdcc-ci-access
+          STORE_SECRET_KEY: usdcc-ci-secret-key
+          STORE_EVENTS_TOKEN: usdcc-ci-events
+          # What the server writes into the URLs it signs: where this job reaches the store.
+          STORE_PUBLIC_URL: http://127.0.0.1:9000
+          AWS_ACCESS_KEY_ID: usdcc-ci-access
+          AWS_SECRET_ACCESS_KEY: usdcc-ci-secret-key
+          # Plain uploads, with no checksum trailing the body.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+        run: |
+          docker compose up --detach --build
+          curl -fsS --retry 60 --retry-delay 2 --retry-all-errors http://127.0.0.1:8443/ && echo
+          token="$(docker compose run --rm --no-deps -T server users add ci --state /state --library show)"
+          echo "::add-mask::$token"
+          library=http://127.0.0.1:8443/api/v1/libraries/show
+
+          aws --endpoint-url http://127.0.0.1:9000 --region us-east-1 s3 cp --recursive \
+            --exclude README.md "$GITHUB_WORKSPACE/test_data/assetserver" s3://show/
+
+          # The store tells the server of each file, some seconds after it's there.
+          listed() { curl -sS --oauth2-bearer "$token" "$library/tree/$1" | grep -o '"name"' | wc -l || true; }
+          for _ in $(seq 60); do
+            if [ "$(listed chars)" = 4 ] && [ "$(listed shots)" = 1 ]; then break; fi
+            sleep 1
+          done
+          if [ "$(listed chars)" != 4 ] || [ "$(listed shots)" != 1 ]; then
+            echo "::error::The asset server doesn't list the files put into its store."
+            exit 1
+          fi
+          curl -fsS --oauth2-bearer "$token" "$library/tree/chars"
+          echo
+          echo "USDCC_ASSETSERVER_E2E=$library" >> "$GITHUB_ENV"
+          echo "USDCC_ASSETSERVER_E2E_TOKEN=$token" >> "$GITHUB_ENV"
+
+      - name: The asset server's log, when it didn't start
+        if: failure() && matrix.name == 'linux'
+        working-directory: src/usdcc_assetserver
+        env:
+          STORE_ACCESS_KEY: usdcc-ci-access
+          STORE_SECRET_KEY: usdcc-ci-secret-key
+          STORE_EVENTS_TOKEN: usdcc-ci-events
+        run: docker compose logs --tail 200 || true
+
       # USDCC_SMOKE_RENDER: usdcc_app_smoke also starts the app on xcb, where Xvfb and llvmpipe
       # give the viewport an OpenGL context, and wants a picture from it (docs/STABILITY.md §4.2).
       # The other tests are offscreen, where a viewport draws nothing. x64 only, for now.

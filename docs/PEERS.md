@@ -130,6 +130,11 @@ host; `s` proves to the host that the joiner was invited. Registering `usdcc://`
 click in a chat program opens usdcc, comes with the installer ([RELEASE.md](RELEASE.md)); until
 then the link is pasted.
 
+`usdcc://` is also the scheme of asset paths into an asset server's library
+(`usdcc://show/Props/Crate/Crate.usd`, [ASSET_SERVER.md](ASSET_SERVER.md) §15.1). The two don't
+meet: no library can be named `join`, and a link that's opened as a file is refused with a
+sentence that says where it goes.
+
 **Rooms joined at start.** Settings > Peers keeps a list of links that are joined whenever usdcc
 runs, and joined again after a lost connection. This is how every artist is in the studio's room
 (§9) without doing anything. *As built* (§14.5): `Peers/startRooms`, links separated by spaces,

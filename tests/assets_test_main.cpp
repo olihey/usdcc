@@ -17,5 +17,8 @@ int main(int argc, char** argv) {
 #ifdef USDCC_ASSETS_S3_PROTOCOL_DIR
     PXR_NS::PlugRegistry::GetInstance().RegisterPlugins(USDCC_ASSETS_S3_PROTOCOL_DIR);
 #endif
+#ifdef USDCC_ASSETS_ASSETSERVER_PROTOCOL_DIR
+    PXR_NS::PlugRegistry::GetInstance().RegisterPlugins(USDCC_ASSETS_ASSETSERVER_PROTOCOL_DIR);
+#endif
     return usdcc::test::runTests(argc, argv);
 }

@@ -33,6 +33,9 @@ NEW = "none"
 
 # How long a signed URL is good for, in seconds, unless a call says.
 URL_SECONDS = 300
+# The most S3 takes in one upload, and in one copy: 5 GiB. More is an upload in parts, which
+# this server doesn't sign (docs/ASSET_SERVER.md §5.2).
+MAX_UPLOAD_BYTES = 5 * 1024**3
 # The most of a file get_small() reads: what the server reads itself is small.
 SMALL_BYTES = 16 * 1024 * 1024
 

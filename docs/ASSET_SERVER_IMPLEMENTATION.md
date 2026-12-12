@@ -4,10 +4,15 @@ How [ASSET_SERVER.md](ASSET_SERVER.md) gets built: what's decided and what isn't
 and 2 as pull requests with their files and tests, then phases 3 to 8 in outline. The design
 itself isn't repeated here; "the design's §n" is a section of that page.
 
-**Status:** written 2026-12-11, revised the same day after a first review. PR 1 is written and
-not merged (§5.1): the package, its signing and its side of the store, tested against a store
-in memory and, in CI, against RustFS 1.0.7. "Checked" means read in this repository on that day,
-"checked online" means read on the live page; everything else is an assumption until it's tried.
+**Status:** written 2026-12-11, revised the same day after a first review. PR 1 is merged (§5.1,
+#266): the package, its signing and its side of the store, tested against a store in memory and,
+in CI, against RustFS 1.0.7. PR 2 is merged too (§5.2, #268): the index and the API for
+reading, tested against the store in memory and, in CI, against RustFS 1.0.7. PR 3 is merged as
+well (§5.3, #270): the `usdcc://` protocol in usdcc, tested against a server made up in the test
+program and, in CI, against the real server on RustFS 1.0.7. PR 4 is written on top of that
+(§6.1): uploads, a delete and a move on the server, tested against the store in memory and, in
+CI, against RustFS 1.0.7. "Checked" means read in this repository on that day, "checked online"
+means read on the live page; everything else is an assumption until it's tried.
 
 ## 1. Decided
 
@@ -55,7 +60,8 @@ and keep their number.
 ### 3.1 `usdcc://` for assets and for invite links
 
 - **A library can't be named `join`.** `setup` refuses it, and the plugin answers a path that
-  starts `usdcc://join` with "that's an invite link of Peers: Peers > Join Room".
+  starts `usdcc://join` with "that's an invite link of Peers, not a file: Join… in the Peers
+  panel takes it".
 - **Pasted text is told apart by that word:** Peers' Join dialog takes what starts with
   `usdcc://join/` already (checked,
   [peers_side_panel.cpp](../src/cpp/ui/src/peers_side_panel.cpp) line 1154); File > Open gets
@@ -292,8 +298,8 @@ an S3 tool appears in the Open dialog.
 
 ### 5.1 PR 1: the package and the store
 
-No API yet. Written on 2026-12-11, not merged; its issue is #265. Done when `usdcc-assetserver setup` makes a
-library on RustFS and the store's tests pass in CI.
+No API yet. Written on 2026-12-11 and merged the same day (#266); its issue is #265. Done when
+`usdcc-assetserver setup` makes a library on RustFS and the store's tests pass in CI.
 
 ```
 src/usdcc_assetserver/
@@ -389,69 +395,123 @@ the parser looked in the wrong place.
 
 ### 5.2 PR 2: the index and the API
 
-Done when `curl` with a token lists a folder, follows `/files` to the store, and sees a file
-that an S3 tool put there a second ago.
+Written on 2026-12-11, on top of PR 1, and merged the same day (#268; its issue is #267). Done when `curl` with a token lists a
+folder, follows `/files` to the store, and sees a file that an S3 tool put there a second ago:
+the workflow has a step that does exactly that, and it passed on RustFS 1.0.7, with the file
+listed some seconds after it was put, not one (below).
 
 ```
 usdcc_assetserver/
   index/__init__.py   the interface
   index/sqlite.py
-  library.py          applies the store's events and a scan to the index
+  library.py          which keys are paths; the store's events and a scan into the index
   auth.py             the users file, tokens, rights
-  api/app.py          the application, the token check, errors
+  api/app.py          the application, the token check, how a refusal is said
   api/files.py        info, tree, files, urls
   api/store_events.py
   api/models.py       what goes in and out, as types
   __main__.py         + serve, scan, users
+tests/
+  api_server.py       a server on the S3 store in memory, for the tests below
+  test_index.py  test_auth.py  test_api.py  test_api_events.py  test_main_server.py
+  test_server_on_store.py   the server on a real store, which reports to it itself
+  test_time_keys.py  store/time_keys.py   100,000 files, timed
 ```
 
-- **The index,** one SQLite file in `--state`, in WAL mode:
-  - `files`: library, path, folder, name, size, time, ETag, version, SHA-256 (may be empty).
-    Keyed by library and path, with an index on library, folder and name.
-  - `folders`: library, path, how many files are directly in it and how many under it. A folder
-    exists while the second is above zero, as in S3; the first answers §3.5's "too many".
-  - `seen_events`: key, version and sequencer, for an event that comes twice (the design's
-    §8.1).
-  - `state`: the schema's version.
-- **A page of `/tree`** is "names after this one, up to 1,000", by the index. No offsets, so page
-  100 costs what page 1 does.
-- **The SHA-256 is filled when it's known:** from the event of an upload that sent one. A scan
-  doesn't ask the store for 100,000 of them; `HEAD /files` asks for one when it's empty.
-- **`.asset_info` is in the index and not in `/tree`,** as the browser never lists dot-folders
-  ([ASSET_BROWSER.md](ASSET_BROWSER.md) §8.2). `/files` serves what's in it.
-- **A scan** pages through the bucket and makes the index equal to it: at start when the index
-  is empty, with `usdcc-assetserver scan`, and nightly.
-- **The calls,** all under the library's URL except the first and the last two:
+**The calls,** all under the library's URL, `/api/v1/libraries/<name>`, except the first and
+the last two. The package's README has each with its fields.
 
 | Call | Answers |
 |---|---|
 | `GET /api/v1` | Name, version, what it can do, and each library with its URL and the caller's rights |
-| `GET …/tree/<folder>?after=<token>&limit=<n>` | `entries` (name, folder or not, size, time, ETag, SHA-256) and `next`. With `whole=1`: all of them, or "too many" (§3.5) |
-| `HEAD …/files/<path>` | Size, time and ETag as headers; a header says when it's a folder |
+| `GET …/tree/<folder>?after=<token>&limit=<n>` | `entries` (name, folder or not, size, time, ETag, SHA-256) and `next`. With `whole=1`: all of them, or `too_many` (§3.5) |
+| `HEAD …/files/<path>` | Kind, size, time, ETag and SHA-256, as headers |
 | `GET …/files/<path>` | `307` to a signed URL, good for five minutes (§3.7) |
-| `POST …/urls` | For a list of paths, or a folder: each file's entry and a signed URL |
+| `POST …/urls` | For a list of paths, or a folder with everything below it: each file's entry and a signed URL |
 | `POST /store-events` | The store's, with its own token |
 | `GET /docs`, `GET /openapi.json` | The API, described from the code |
 
-- **Logins:** `users.json` in `--state`: a user, the SHA-256 of each token, and rights per
-  library. `usdcc-assetserver users add anna --library show --may read` prints the token once.
-  Phase 1 checks `read`.
-- **Errors** are a status and `{"code", "message"}`, the message a sentence for the user (the
-  design's §5).
-- **TLS** with `--certfile` and `--keyfile`, as the hub has, or plain HTTP behind a proxy.
-- **Tests,** on the fake store: paging to the end with 2,500 entries; `whole=1` at 1,000 and at
-  1,001; a wrong and a missing token; a user with no right to a library; an event twice; an
-  event for a delete; the index deleted and built again equal; a signed URL's host is the public
-  one; no route but `/store-events` and `/docs` answers without a token. On RustFS: the `curl`
-  sentence above, and the server stopped during writes with nothing missed after.
-- **100,000 keys, timed** (the design's §16 #8): a script in `tests/store/` that isn't part of
-  CI. It writes them, then times the store's listing, a scan into an empty index, and `/tree` to
-  the last page. The numbers go into the design's §5.3 before anything is built to help them.
+**What's shown, and how:**
+
+| What | How | Result |
+|---|---|---|
+| A folder of 2,500 files pages to the end, by a scan of three of the store's pages | On the store in memory | Pass |
+| `whole=1` at the limit and one over | The same | Pass |
+| A missing, a wrong and a taken-back token; a library the user may not read | The same | Pass |
+| No call of a client's answers without a token | Every call the API describes of itself is asked without one | Pass |
+| An event twice, and one that comes late | The same | Pass |
+| A delete, and a version brought back by removing the delete's marker | The same | Pass |
+| The index deleted and built again equal | Events into one index, a scan into another, compared | Pass |
+| A signed URL names the public address, and the store takes it with no login and refuses it with one | The same | Pass |
+| `serve` as the command runs it | Started on a port of the machine, asked over HTTP, stopped | Pass |
+| The server on RustFS 1.0.7: a file put into the store is listed and read; nothing missed while the server is stopped | `test_server_on_store.py`, in CI | Pass: 126 tests, none skipped |
+| `curl` with a token lists a folder, follows `/files` to the store, sees a file boto3 just put there | A step of the workflow, the server run as a process | Pass |
+| 100,000 files, timed | `tests/store/time_keys.py`, by hand from the workflow | **Not run.** The script runs on 1,234 files in memory |
+
+**What the first run on RustFS showed:**
+
+- **RustFS sends its webhook's token as `Authorization: Bearer <token>`,** which is what the
+  server checks.
+- **What the store kept while nothing listened comes at once** when the server starts, also for
+  buckets the server doesn't serve. It answers those `200` and applies nothing.
+- **A write was listed 4.4 seconds after it was made,** in the one run that shows it, where the
+  server had started a second before. Whether a store whose receiver was never away is quicker
+  isn't measured. A file is read by its path at once all the same: `/files` asks the store
+  for what the index hasn't.
+- **A file put by an S3 tool with no checksum has no SHA-256,** in the listing or anywhere:
+  the store never had one. Phase 2's upload always sends it.
+
+**As built, where it's more than or other than what this section first said:**
+
+- **The index,** one SQLite file in `--state`, in WAL mode, as planned: `files`, `folders` with
+  both counts, `seen_events`, `state`. A file of another schema is emptied and scanned again.
+- **An event that's older than what's known of its file is dropped,** not only one that comes
+  twice. `seen_events` keeps the last sequencer applied per file, and a delete leaves its row
+  there for a day, so a write that arrives after the delete that followed it doesn't bring the
+  file back.
+- **A delete's event doesn't say what's left.** It's a marker over the file, or one version
+  gone, and then an older one is the newest again. The server asks the store with one `HEAD`.
+  While the store can't be asked the event is answered `502` or `503`, and the store posts it
+  again.
+- **A scan beside events:** what an event has told of since the scan began is left as the
+  event said, by a page of the scan and by its sweep at the end. The tests caught the sweep
+  removing a file whose event came in the clock's same moment as the scan began.
+- **A scan doesn't know versions or hashes:** a listing has neither. A file whose size and ETag
+  are as the index has them keeps what an event said of it.
+- **A key that's no path is no file of the library:** `a//b`, `folder/`, `../a`, a name with a
+  backslash or a control character. It stays in the store and isn't listed.
+- **A page's token** is the last entry's name with whether it was a folder, since the store
+  allows a file and a folder of one name. Folders come before files of that name.
+- **`HEAD /files` has the size in `x-usdcc-size`,** not `Content-Length`: the `GET` of the same
+  path is a redirect with no body, and a proxy may hold a `HEAD` to that.
+- **A file the index hasn't heard of yet** is asked of the store, for `GET` and `HEAD` of
+  `/files`: the index is a moment behind (§9). `/tree` and `/urls` answer from the index alone.
+- **A hash the index hasn't** is asked of the store by `HEAD /files`, once per file and content.
+- **`too_many` is a `400`** with that code. A status of its own would say less.
+- **`/` answers anyone** with the server's name and where its API is: the store asks `HEAD /`
+  before it posts.
+- **Logins:** `users.json` in `--state`, as planned; `users add`, `list`, `remove`. `add` prints
+  the token alone, so a script can take it. The server reads the file again when it changes.
+- **A user with no right in a library** isn't told it exists by `GET /api/v1`; asked for by
+  name, it's `403`.
+- **`serve --library`** names what's served, once for each: the store's keys may open other
+  buckets. `--public-url` is the server's own address behind a proxy, for the URLs of
+  `GET /api/v1`.
+- **The first scan is done before the port opens,** so no client sees half an index. The store
+  keeps its events meanwhile.
+- **`usdcc-assetserver scan`** is another process on the same index file, so the scan's number
+  is kept in the file.
+- **The store's own words don't reach a client:** a refusal by the store is `502` with a
+  sentence of ours, and the store's goes to the log.
+- **`/docs` loads its page's script from a CDN,** as FastAPI's does. On a network with no way
+  out it's blank; `/openapi.json` is all there.
+- **Not done here:** the nightly scan is every `--scan-hours` from the start, not at night.
 
 ### 5.3 PR 3: the protocol in usdcc
 
-Done when File > Open browses the server, a stage with textures opens from it, opens again from
-the cache with no download, and the same works against the real server and RustFS in CI.
+Written on 2026-12-11, on top of PR 2, and merged on 2026-12-12 (#270; its issue is #269). Done
+when File > Open browses the server, a stage with textures opens from it, opens again from the
+cache with no download, and the same works against the real server and RustFS in CI.
 
 - **`src/plugins/assetserver/`:** `CMakeLists.txt` with `usdcc_add_asset_protocol` and
   `SCHEMES usdcc`, and `assetserver_protocol.cpp`. Named servers only, no address form: every
@@ -490,6 +550,55 @@ the cache with no download, and the same works against the real server and RustF
 - **Docs:** "Phase 1 as built" in the design, as [REMOTE_ASSETS.md](REMOTE_ASSETS.md) §13 has;
   the scheme in [docs/README.md](README.md) and [PEERS.md](PEERS.md) §5.3; the changelog.
 
+**As built (2026-12-11, issue #269), where it's more than or other than what this section first said:**
+
+- **The plugin's id is `org.usdcc.assetserver`,** its option `USDCC_BUILD_ASSETSERVER`, on
+  unless turned off, and its folder `plugins/assetserver`. It needed no change in `usdcc_assets`
+  and none in the Asset Servers editor, which offers every protocol that has a transport.
+- **A refusal is read from the server's JSON,** not only from its status: `too_many` is "not
+  supported", which is what makes resolving ask file by file (§3.5); `not_a_folder`,
+  `not_a_file` and `bad_path` are "missing"; anything else goes by its status, with the server's
+  own sentence as the message. A `401` also says which of the two it is: the server has no
+  credential in Asset Servers, or nothing is saved under the one it has.
+- **An answer that isn't an asset server's** (a `200` where a redirect belongs, a listing with no
+  `entries`) is an error that asks whether the URL is a library's.
+- **The store's errors name the store,** by its address without the signed query: a signature
+  never reaches a log or a message.
+- **`fetch` sends `If-None-Match` to the store** when it has an ETag, and takes the entry it
+  returns from the store's own answer.
+- **The tests are in `tests/assets_net_test.cpp`,** not a file of their own, for the fixtures
+  that are local to it. Seven: listing, `stat` and `fetch` with the refusals; a stage that opens,
+  opens again from the cache with no download and no URL asked for, and downloads the one file
+  that changed; resolving a folder of ten by one listing and one of 1,500 by a refused listing and
+  a `HEAD` per file, with the requests counted, and browsing the 1,500 in two pages; a URL that
+  ran out, asked for again once, and one refused twice; invite links, with no request made; the
+  editor's Test button; and the one against a real server. Sending the token to the store on
+  purpose makes nine of their checks fail, so they'd notice.
+- **Against the real thing:** `assets_assetserver_against_a_real_server` runs when
+  `USDCC_ASSETSERVER_E2E` (a library's URL) and `USDCC_ASSETSERVER_E2E_TOKEN` are set, on the
+  library of [test_data/assetserver](../test_data/assetserver). The Linux x64 job of `build.yml`
+  brings up the compose file, makes a login, puts that folder into the bucket with `aws s3 cp`
+  (around the server, so it's also the store's events that are tried) and sets the two. On the
+  machine this was written on it passed against the real server on the tests' S3 store in
+  memory, served on a port. `assetserver.yml` has a `compose` job too, which also takes the
+  stack down and up again and looks for the login.
+- **The pull request's first run (2026-12-11, RustFS 1.0.7):** all of it passed. The compose
+  file came up, for the first time anywhere. The five files put into the bucket with `aws s3 cp`
+  were listed by the server, and the protocol's test read them from usdcc on Linux: the listing,
+  `stat`, a fetch through a signed URL, `304` from the store for the ETag it has, a wrong token,
+  and a stage that opens in five downloads and again in none. clang-tidy found nothing in the
+  five files it checked.
+- **Not tested: an https server that signs an http store.** The refusal is written, and the test
+  program has no server with TLS to ask.
+- **Not tried by hand:** File > Open and the Asset Servers dialog in the app. The same calls are
+  what the tests make.
+- **The wheel:** `tools/ci/peers_wheel.py --package usdcc_assetserver`, and `usdcc_peers` when
+  none is named. `release.yml` has `assetserver-wheel`; `assetserver.yml` builds and checks the
+  wheel on every change of the package, as `build.yml` does for `usdcc_peers`. Both wheels were
+  built and installed with it on Windows.
+- **No line in the changelog:** its sections are written when a release is made, from the pull
+  requests merged since ([RELEASE.md](RELEASE.md) §8).
+
 ### 5.4 Not in phase 1
 
 Saving, metadata, search, `library.json`, the page of §3.8, revisions and `@<n>`, the change
@@ -515,6 +624,49 @@ the API is in the bucket's `assets.json`.
 - **Tests:** two uploads on one base, one `412`; content that isn't what was promised; a changed
   header; a file that's there already; a user without `write`; a delete brought back by removing
   its marker.
+
+**As built (2026-12-11, issue #272), where it's more than or other than what this section first said:**
+
+- **`POST …/uploads` takes `{"files": […]}`** and answers `{"files": […], "expires": 300}`, one
+  answer per file in the order asked. Everything is checked before anything is signed: one file
+  that can't be written refuses the call.
+- **`exists` is the store's word, not the index's.** The index says the hash is there, and the
+  store is then asked: the index is a moment behind, and a file that someone changed since
+  would otherwise be called saved when it isn't. It comes with the file's ETag, which a client's
+  cache wants. Not for `base: "none"`: a file that must not be there yet is the store's to
+  refuse.
+- **`size` isn't signed.** It's checked against 5 GiB, the most S3 takes in one upload, and
+  that's all: the hash already holds the client to the content.
+- **A file where a folder is, or under a file,** is refused (`not_a_file`, `not_a_folder`), by
+  the index. S3 would take both keys, and a library is laid out like a folder.
+- **A folder whose name begins with a dot is the server's own:** no upload, delete or move by a
+  client into, out of or of one. Inside a folder that's moved, it moves with it.
+- **`DELETE` is for a file,** asked of the store and not the index, and answers the marker's
+  version. A folder isn't removed by one call: nothing in usdcc asks for that yet, and it's a
+  job as a move is.
+- **`POST …/move` takes `{"from", "to"}`.** A file is moved before the answer. A folder's move
+  answers `202` with an id, and `GET …/moves/<id>` reports `state`, `files`, `copied`, `removed`
+  and `failed`. The name is `moves` and not `jobs`, which are the workers' (the design's §8.5).
+- **Every file is copied before any is removed,** eight at once. A copy that fails stops the
+  move, takes the copies back and leaves the source as it was. A delete that fails leaves that
+  file in both places and says which.
+- **`to` must be free,** asked of the store: `409 exists`. Two moves that touch the same paths
+  don't run at once: `409 busy`.
+- **Moves are in memory.** A server stopped in the middle fails its moves, and what was copied
+  stays in both places. Written down in the README; a move that survives a restart is with the
+  job queue of phase 5.
+- **A copy keeps who wrote the file** (`x-amz-meta-by`), as S3 copies metadata. Who moved it is
+  nowhere yet: the events of phase 4 are where that belongs.
+- **`can` in `GET /api/v1` has `write`.**
+- **Tests:** 19 on the store in memory (`tests/test_api_writing.py`), the plan's six among them,
+  and a folder's move held at its first copy so a running one can be asked about. Two more run
+  on a real store (`tests/test_server_on_store.py`), and the workflow's curl step saves, reads
+  back, renames and removes a file. With real `curl` against the server on the store in memory,
+  on the machine this was written on: other content `400`, the content `200`, once more `412`.
+- **The pull request's first run (2026-12-11, RustFS 1.0.7):** all 147 tests passed with none
+  skipped, the two on the real store among them, and so did the curl step.
+- **The CI step waits for a `404`** after a move and a delete: the index answers for a removed
+  file until the store's event comes, some seconds (§5.2's first run).
 
 ### 6.2 PR 5: saving from usdcc
 
@@ -585,9 +737,9 @@ One or two pull requests each, planned in detail when the one before is merged.
 | PR | What | Size | Needs |
 |---|---|---|---|
 | 1 | The package and the store | Medium | Written (§5.1) |
-| 2 | The index and the API | Large | PR 1; §2 #1 and #2 |
-| 3 | The protocol in usdcc | Medium | PR 2; §2 #4 |
-| 4 | Uploads, delete, move | Medium | PR 2 |
+| 2 | The index and the API | Large | Written (§5.2) |
+| 3 | The protocol in usdcc | Medium | Written (§5.3) |
+| 4 | Uploads, delete, move | Medium | Written (§6.1) |
 | 5 | Saving from usdcc | Small | PRs 3 and 4 |
 | 6 | Metadata, search, `library.json` | Medium | PR 2 |
 | 7 | The page | Small | PR 6; §2 #6 |
