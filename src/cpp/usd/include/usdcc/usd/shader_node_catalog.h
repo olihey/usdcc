@@ -48,6 +48,16 @@ struct RendererProfile {
     // float2 and the three-float types to each other between this system's nodes
     // (shaderTypesConnect(), docs/CYCLES_NODES.md §4.3).
     bool convertsTypes = false;
+    // Other shading systems listed as this one's, under its name: RenderMan's OSL
+    // patterns beside its RmanCpp bxdfs. profile() finds it by these too. A node of one
+    // of them that the profile's own system also has, by its identifier, isn't listed.
+    std::vector<std::string> moreSystems;
+    // A context listed as another: RenderMan's OSL nodes say "OSL", and are patterns.
+    std::map<std::string, std::string> contextNames;
+    // The output its nodes that declare none connect from, as its scenes have it:
+    // RenderMan's bxdfs and displacement, outputs:out. Such a node gets that port
+    // (shade_graph.h), and New Material connects it to the surface terminal.
+    std::string unnamedOutput;
 };
 
 // A level of the palette, from shading system down to a node's typed versions.
@@ -134,6 +144,11 @@ std::string defaultSurfaceIdentifier(const RendererProfile& profile);
 // Arnold's profile, which enableArnold() adds (arnold_runtime.h): arnold-usd gives
 // its nodes one context and no role, so they group by their "category".
 RendererProfile arnoldRendererProfile();
+
+// RenderMan's, which enableRenderMan() adds (prman_runtime.h): its bxdfs and
+// displacement (RmanCpp) and its OSL patterns, as one system. The patterns group by
+// their rfm_classification, the bxdfs by their names (docs/RENDERMAN.md).
+RendererProfile renderManRendererProfile();
 
 // MoonRay's, which enableMoonray() adds where its nodes are (docs/MOONRAY.md §5). Its classes
 // have no group, so the profile says.

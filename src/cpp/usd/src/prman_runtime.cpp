@@ -2,6 +2,7 @@
 
 #include "usdcc/core/utf8_path.h"
 #include "usdcc/usd/arnold_runtime.h"
+#include "usdcc/usd/shader_node_catalog.h"
 #include "usdcc/usd/usd_environment.h"
 
 #include <pxr/base/arch/defines.h>
@@ -102,7 +103,8 @@ RenderManStatus enableRenderMan(const std::string& rendermanFolder, const std::s
         status.noPlugins = true;
         status.message = "Settings > Renderers names a RenderMan folder, but this usdcc has no RenderMan plugins (no " +
                          utf8(plugins / "plugInfo.json") +
-                         "). Build them with tools/build_usd_plugin.py prman (docs/RENDERMAN.md)";
+                         "). Install the RenderMan pack in View > Side Panels > Plugins > Packs, or build them with "
+                         "tools/build_usd_plugin.py prman (docs/RENDERMAN.md)";
         return status;
     }
     status.pluginFolder = utf8(plugins);
@@ -160,6 +162,8 @@ RenderManStatus enableRenderMan(const std::string& rendermanFolder, const std::s
         status.version = 0;
         return status;
     }
+    // How the Material Editor's palette lists its shaders (docs/MATERIAL_EDITOR.md §3.3).
+    ShaderNodeCatalog::instance().setProfile(renderManRendererProfile());
     status.enabled = true;
     status.message = "RenderMan " + std::to_string(status.version) + " from " + rendermanFolder + ", with " +
                      std::to_string(registered.size()) + " plugins from " + status.pluginFolder +

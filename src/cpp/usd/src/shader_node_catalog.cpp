@@ -84,6 +84,22 @@ bool matchesAny(const std::vector<std::string>& patterns, const std::string& ide
     });
 }
 
+// A profile's group for a node that says none: its identifier's in nodeGroups, else the
+// longest "Prefix*" there that it starts with.
+std::string profileGroup(const RendererProfile& profile, const std::string& identifier) {
+    if (const auto found = profile.nodeGroups.find(identifier); found != profile.nodeGroups.end()) return found->second;
+    std::string group;
+    std::size_t longest = 0;
+    for (const auto& [pattern, name] : profile.nodeGroups) {
+        if (pattern.empty() || pattern.back() != '*' || pattern.size() - 1 < longest) continue;
+        if (identifier.compare(0, pattern.size() - 1, pattern, 0, pattern.size() - 1) == 0) {
+            group = name;
+            longest = pattern.size() - 1;
+        }
+    }
+    return group;
+}
+
 // A name of USD's own, which stays as it's written: UsdPreviewSurface, UsdPrimvarReader_float2.
 bool isUsdName(const std::string& name) {
     return name.size() > 3 && name.compare(0, 3, "Usd") == 0 && std::isupper(static_cast<unsigned char>(name[3]));
@@ -281,6 +297,27 @@ RendererProfile arnoldRendererProfile() {
                            "arnold:include_graph", "arnold:string_replace"};
     // The shaders that have none.
     profile.nodeGroups = {{"arnold:ramp_float", "Texture"}, {"arnold:ramp_rgb", "Texture"}, {"arnold:cryptomatte", "AOV"}, {"arnold:osl", "Utility"}};
+    return profile;
+}
+
+RendererProfile renderManRendererProfile() {
+    RendererProfile profile;
+    profile.shadingSystem = "RmanCpp";
+    profile.displayName = "RenderMan";
+    profile.terminalPrefix = "ri";
+    profile.defaultSurfaceNode = "PxrSurface";
+    profile.terminals = {"surface", "displacement", "volume"};
+    profile.moreSystems = {"OSL"};
+    profile.contextNames = {{"OSL", "pattern"}};
+    profile.unnamedOutput = "out";
+    // Cameras, and hdPrman's own shaders for USD's preview nodes and MaterialX's.
+    profile.hiddenContexts = {"projection"};
+    profile.hiddenNodes = {"Usd*", "DisplacementParameters", "StandardSurfaceParameters", "MaterialXSeparate2",
+                           "SphericalHarmonicsToColor"};
+    // "rendernode/RenderMan/pattern/texture": its last part, "texture".
+    profile.groupMetadata = "rfm_classification";
+    // The bxdfs and the C++ patterns have none.
+    profile.nodeGroups = {{"Lama*", "Lama"}, {"MaterialX*", "MaterialX"}, {"Pxr*", "Pxr"}, {"PxrBakePointCloud", "bake"}, {"PxrBakeTexture", "bake"}, {"PxrSeExpr", "utility"}, {"aaOceanPrmanShader", "texture"}};
     return profile;
 }
 
@@ -561,7 +598,11 @@ void ShaderNodeCatalog::notifyChanged() {
 
 const RendererProfile* ShaderNodeCatalog::profile(const std::string& shadingSystem) const {
     const auto found = m_profiles.find(shadingSystem);
-    return found == m_profiles.end() ? nullptr : &found->second;
+    if (found != m_profiles.end()) return &found->second;
+    for (const auto& [system, owner] : m_profiles) {
+        if (std::find(owner.moreSystems.begin(), owner.moreSystems.end(), shadingSystem) != owner.moreSystems.end()) return &owner;
+    }
+    return nullptr;
 }
 
 std::vector<RendererProfile> ShaderNodeCatalog::profiles() const {
@@ -575,7 +616,11 @@ ShaderNodeInfo ShaderNodeCatalog::describe(const SdrShaderNode& node) const {
     info.identifier = node.GetIdentifier().GetString();
     const std::string name = node.GetName().empty() ? info.identifier : node.GetName();
     info.shadingSystem = node.GetShadingSystem().GetString();
+    const RendererProfile* owner = profile(info.shadingSystem);
     info.context = shaderContextOf(node);
+    if (owner) {
+        if (const auto listed = owner->contextNames.find(info.context); listed != owner->contextNames.end()) info.context = listed->second;
+    }
     info.function = node.GetFunction().GetString();
     if (info.function.empty()) info.function = name;
     // Sdr's label is the bare name again for MaterialX, and nothing for Arnold and
@@ -590,18 +635,21 @@ ShaderNodeInfo ShaderNodeCatalog::describe(const SdrShaderNode& node) const {
     info.leafName = info.label;
     info.help = node.GetHelp();
 
-    const RendererProfile* owner = profile(info.shadingSystem);
-    // The metadata, not GetRole(), which falls back to the node's name.
+    // The metadata, not GetRole(), which falls back to the node's name. Of a path
+    // (RenderMan's "rendernode/RenderMan/pattern/texture"), its last part.
     info.group = metadataValue(node, owner && !owner->groupMetadata.empty() ? owner->groupMetadata.c_str() : "role");
-    if (info.group.empty() && owner) {
-        if (const auto found = owner->nodeGroups.find(info.identifier); found != owner->nodeGroups.end()) info.group = found->second;
-    }
+    if (const std::size_t slash = info.group.rfind('/'); slash != std::string::npos) info.group.erase(0, slash + 1);
+    if (info.group.empty() && owner) info.group = profileGroup(*owner, info.identifier);
     if (info.group.empty()) info.group = kOtherGroup;
 
     info.hidden = std::find(kHiddenContexts.begin(), kHiddenContexts.end(), info.context) != kHiddenContexts.end() ||
                   (owner && std::find(owner->hiddenContexts.begin(), owner->hiddenContexts.end(), info.context) != owner->hiddenContexts.end()) ||
                   (owner && std::find(owner->hiddenGroups.begin(), owner->hiddenGroups.end(), info.group) != owner->hiddenGroups.end()) ||
                   (owner && matchesAny(owner->hiddenNodes, info.identifier)) ||
+                  // One of a profile's other systems' that its own has too: RenderMan's
+                  // OSL PxrDisplace beside its C++ one.
+                  (owner && info.shadingSystem != owner->shadingSystem &&
+                   SdrRegistry::GetInstance().GetShaderNodeByIdentifierAndType(TfToken(info.identifier), TfToken(owner->shadingSystem))) ||
                   isTrue(metadataValue(node, "hide")) || isTrue(metadataValue(node, "usd.hide")) ||
                   // Kept for old files, as Arnold's "standard" is, and not to start with.
                   isTrue(metadataValue(node, "deprecated")) ||
@@ -636,7 +684,10 @@ std::vector<ShaderNodeGroup> ShaderNodeCatalog::tree(const std::vector<std::stri
     std::map<std::string, std::map<std::string, std::map<std::string, std::map<std::string, std::vector<ShaderNodeInfo>>>>> levels;
     for (ShaderNodeInfo& info : nodes()) {
         if (!systems.empty() && std::find(systems.begin(), systems.end(), info.shadingSystem) == systems.end()) continue;
-        levels[info.shadingSystem][info.context][info.group][info.function].push_back(std::move(info));
+        // Under the profile's own system, with those of its other systems.
+        const RendererProfile* owner = profile(info.shadingSystem);
+        const std::string listed = owner ? owner->shadingSystem : info.shadingSystem;
+        levels[listed][info.context][info.group][info.function].push_back(std::move(info));
     }
 
     std::vector<ShaderNodeGroup> roots;

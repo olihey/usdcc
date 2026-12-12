@@ -41,17 +41,76 @@ std::map<std::string, std::string, std::less<>>& sources() {
     return map;
 }
 
-// Settings > Renderers' Arnold folder, where applyUsdEnvironmentSettings() found no
-// Arnold plugins beside OpenUSD's own, and what it would have logged: kept for
-// enableArnoldPack(), which may have them in a pack usdcc downloaded.
-struct WaitingArnold {
+// Settings > Renderers' Arnold or RenderMan folder, where applyUsdEnvironmentSettings()
+// found no plugins for it beside OpenUSD's own, and what it would have logged: kept for
+// enableArnoldPack() and enableRenderManPack(), which may have them in a pack usdcc
+// downloaded.
+struct WaitingPack {
     std::string folder;
     std::string message;
-    bool noFolder = false;  // Settings names no Arnold folder: Arnold is off
+    bool noFolder = false;  // Settings names no folder: the renderer is off
 };
-WaitingArnold& waitingArnold() {
-    static WaitingArnold waiting;
+WaitingPack& waitingArnold() {
+    static WaitingPack waiting;
     return waiting;
+}
+WaitingPack& waitingRenderMan() {
+    static WaitingPack waiting;
+    return waiting;
+}
+
+// At start-up, what turning a renderer on from Settings found: on, or waiting for a pack
+// usdcc downloaded, or a warning.
+template <typename Status>
+void keepWaiting(WaitingPack& slot, const std::string& folder, const Status& status) {
+    slot = {};
+    slot.noFolder = folder.empty();
+    if (status.enabled) {
+        USDCC_LOG_INFO("usdcc.usd", "{}", status.message);
+    } else if (status.noPlugins) {
+        // Not said yet: a pack usdcc downloaded may have them.
+        slot = {folder, status.message, false};
+    } else if (!status.message.empty()) {
+        USDCC_LOG_WARNING("usdcc.usd", "{}", status.message);
+    }
+}
+
+// What enableArnoldPack() and enableRenderManPack() share: `enable(folder, packFolder)`
+// turns `name` on from the pack, as it did from beside OpenUSD.
+template <typename Enable>
+bool enableWaitingPack(WaitingPack& slot, const std::string& packFolder, bool turnedOff, const char* name, Enable enable) {
+    const WaitingPack waiting = std::exchange(slot, {});
+    if (turnedOff) {
+        // None of it is registered, as with any plugin that is off. Said only where the
+        // pack is what the renderer waited for: not with no folder, nor with it on from a
+        // pack beside OpenUSD.
+        if (!waiting.folder.empty()) {
+            USDCC_LOG_INFO("usdcc.usd",
+                           "The {0} pack is turned off in View > Side Panels > Plugins, and {0} is off: turn it on there to "
+                           "render with it",
+                           name);
+        }
+        return false;
+    }
+    if (waiting.noFolder && !packFolder.empty()) {
+        // Why an installed pack shows no renderer: it has the plugins, not the renderer itself.
+        USDCC_LOG_INFO("usdcc.usd",
+                       "The {0} pack is installed, and {0} is off: name your {0} in Settings > Renderers > {0} folder to "
+                       "render with it",
+                       name);
+    }
+    if (waiting.folder.empty()) return false;  // no folder, or the renderer is on or failed already
+    if (packFolder.empty()) {
+        USDCC_LOG_WARNING("usdcc.usd", "{}", waiting.message);
+        return false;
+    }
+    const auto status = enable(waiting.folder, packFolder);
+    if (status.enabled) {
+        USDCC_LOG_INFO("usdcc.usd", "{}", status.message);
+    } else if (!status.message.empty()) {
+        USDCC_LOG_WARNING("usdcc.usd", "{}", status.message);
+    }
+    return status.enabled;
 }
 
 std::vector<std::string> split(std::string_view text, char separator) {
@@ -252,57 +311,19 @@ void applyUsdEnvironmentSettings(const core::Settings& settings) {
 
     // After the thread limit, which wants nothing to have started threads yet.
     const std::string arnoldFolder = settings.get<std::string>(kUsdArnoldFolderKey);
-    const ArnoldStatus arnold = enableArnold(arnoldFolder);
-    waitingArnold() = {};
-    waitingArnold().noFolder = arnoldFolder.empty();
-    if (arnold.enabled) {
-        USDCC_LOG_INFO("usdcc.usd", "{}", arnold.message);
-    } else if (arnold.noPlugins) {
-        // Not said yet: a pack usdcc downloaded may have them (enableArnoldPack()).
-        waitingArnold() = {arnoldFolder, arnold.message, false};
-    } else if (!arnold.message.empty()) {
-        USDCC_LOG_WARNING("usdcc.usd", "{}", arnold.message);
-    }
-
-    const RenderManStatus renderman = enableRenderMan(settings.get<std::string>(kUsdRenderManFolderKey));
-    if (renderman.enabled) {
-        USDCC_LOG_INFO("usdcc.usd", "{}", renderman.message);
-    } else if (!renderman.message.empty()) {
-        USDCC_LOG_WARNING("usdcc.usd", "{}", renderman.message);
-    }
+    keepWaiting(waitingArnold(), arnoldFolder, enableArnold(arnoldFolder));
+    const std::string rendermanFolder = settings.get<std::string>(kUsdRenderManFolderKey);
+    keepWaiting(waitingRenderMan(), rendermanFolder, enableRenderMan(rendermanFolder));
 }
 
 bool enableArnoldPack(const std::string& packFolder, bool turnedOff) {
-    const WaitingArnold waiting = std::exchange(waitingArnold(), {});
-    if (turnedOff) {
-        // None of it is registered, as with any plugin that is off. Said only where the
-        // pack is what Arnold waited for: not with no Arnold folder, nor with Arnold on
-        // from a pack beside OpenUSD.
-        if (!waiting.folder.empty()) {
-            USDCC_LOG_INFO("usdcc.usd",
-                           "The Arnold pack is turned off in View > Side Panels > Plugins, and Arnold is off: "
-                           "turn it on there to render with it");
-        }
-        return false;
-    }
-    if (waiting.noFolder && !packFolder.empty()) {
-        // Why an installed pack shows no Arnold: it has the plugins, not Arnold itself.
-        USDCC_LOG_INFO("usdcc.usd",
-                       "The Arnold pack is installed, and Arnold is off: name your Arnold in Settings > "
-                       "Renderers > Arnold folder to render with it");
-    }
-    if (waiting.folder.empty()) return false;  // no Arnold folder, or Arnold is on or failed already
-    if (packFolder.empty()) {
-        USDCC_LOG_WARNING("usdcc.usd", "{}", waiting.message);
-        return false;
-    }
-    const ArnoldStatus arnold = enableArnold(waiting.folder, packFolder);
-    if (arnold.enabled) {
-        USDCC_LOG_INFO("usdcc.usd", "{}", arnold.message);
-    } else if (!arnold.message.empty()) {
-        USDCC_LOG_WARNING("usdcc.usd", "{}", arnold.message);
-    }
-    return arnold.enabled;
+    return enableWaitingPack(waitingArnold(), packFolder, turnedOff, "Arnold",
+                             [](const std::string& folder, const std::string& root) { return enableArnold(folder, root); });
+}
+
+bool enableRenderManPack(const std::string& packFolder, bool turnedOff) {
+    return enableWaitingPack(waitingRenderMan(), packFolder, turnedOff, "RenderMan",
+                             [](const std::string& folder, const std::string& root) { return enableRenderMan(folder, root); });
 }
 
 void setUsdEnvironmentVariable(const std::string& variable, const std::string& value, std::string source) {

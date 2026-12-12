@@ -166,6 +166,26 @@ Draft readShader(const UsdPrim& prim) {
             port.nativeType = nativeTypeOf(*property);
             node.out.push_back(std::move(port));
         }
+        // A node that declares no output: its renderer's scenes connect it from one by
+        // name all the same (RenderMan's bxdfs, outputs:out).
+        if (definition->GetShaderOutputNames().empty()) {
+            const RendererProfile* profile = ShaderNodeCatalog::instance().profile(node.shadingSystem);
+            if (profile && !profile->unnamedOutput.empty()) {
+                const TfToken attributeName(UsdShadeTokens->outputs.GetString() + profile->unnamedOutput);
+                seen.insert(attributeName);
+                const UsdAttribute attribute = prim.GetAttribute(attributeName);
+                ShadeGraphPort port;
+                if (attribute) {
+                    port = portFor(attribute, profile->unnamedOutput);
+                } else {
+                    port.attribute = attributeName;
+                    port.label = profile->unnamedOutput;
+                    port.typeName = SdfValueTypeNames->Token.GetAsToken().GetString();
+                    port.type = portType(SdfValueTypeNames->Token, true);
+                }
+                node.out.push_back(std::move(port));
+            }
+        }
         for (const TfToken& name : definition->GetShaderInputNames()) {
             SdrShaderPropertyConstPtr property = definition->GetShaderInput(name);
             const TfToken attributeName(UsdShadeTokens->inputs.GetString() + name.GetString());

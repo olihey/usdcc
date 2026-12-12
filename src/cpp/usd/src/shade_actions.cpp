@@ -291,6 +291,8 @@ SdfPath addSurface(UndoManager& undo, const StageRefPtr& stage, const SdfPath& m
                 output = TfToken(terminal);
             else if (outputs.size() == 1 && (profile.shadingSystem == "mdl" || terminal == "surface"))
                 output = outputs.front();
+            else if (outputs.empty() && !profile.unnamedOutput.empty() && terminal == "surface")
+                output = TfToken(profile.unnamedOutput);  // RenderMan's PxrSurface declares none
             else
                 continue;
             const SdrShaderPropertyConstPtr property = plan.definition->GetShaderOutput(output);

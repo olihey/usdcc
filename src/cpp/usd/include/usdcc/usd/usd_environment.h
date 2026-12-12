@@ -50,6 +50,10 @@ void applyUsdEnvironmentSettings(const core::Settings& settings = core::Settings
 // the log says that the pack is turned off, not that there are no plugins.
 bool enableArnoldPack(const std::string& packFolder, bool turnedOff = false);
 
+// The same for RenderMan (prman_runtime.h): its pack, usdcc downloaded, where Settings >
+// Renderers names a RenderMan folder and there were no RenderMan plugins beside OpenUSD.
+bool enableRenderManPack(const std::string& packFolder, bool turnedOff = false);
+
 // A path list variable's value with the setting's folders (separated by ';')
 // after the environment's own (separated by the platform's list separator),
 // leaving out folders already there. Empty when both are.

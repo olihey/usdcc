@@ -201,6 +201,8 @@ usdcc::scripting::PluginManager::Options pluginOptions(const QStringList& plugin
         usdcc::scripting::PluginManager::defaultOptions(pluginFolders(pluginPaths), enabled);
     std::string arnoldPack;
     bool arnoldPackOff = false;
+    std::string rendermanPack;
+    bool rendermanPackOff = false;
     if (enabled && !options.packsFolder.empty()) {
         for (const usdcc::scripting::InstalledPack& pack : packs.prepare()) {
             if (pack.removed) {
@@ -213,6 +215,11 @@ usdcc::scripting::PluginManager::Options pluginOptions(const QStringList& plugin
                 // Its row in View > Side Panels > Plugins, asked here as the manager that
                 // will show it doesn't exist yet.
                 arnoldPackOff = usdcc::scripting::PluginManager::turnedOff(options, pack.folder);
+            } else if (pack.record.name == "prman") {
+                // The same for RenderMan's, in plugin/prman.
+                const std::u8string folder = pack.folder.generic_u8string();
+                rendermanPack.assign(folder.begin(), folder.end());
+                rendermanPackOff = usdcc::scripting::PluginManager::turnedOff(options, pack.folder);
             }
         }
     }
@@ -228,6 +235,9 @@ usdcc::scripting::PluginManager::Options pluginOptions(const QStringList& plugin
     // Arnold folder and there are no Arnold plugins anywhere, this is where the warning
     // saying so is logged.
     usdcc::usd::enableArnoldPack(arnoldPack, arnoldPackOff);
+    // RenderMan's pack keeps its plugins in plugin/prman for the same reason: RenderMan's
+    // shader parser needs libprman when OpenUSD's shader registry loads it.
+    usdcc::usd::enableRenderManPack(rendermanPack, rendermanPackOff);
     return options;
 }
 
