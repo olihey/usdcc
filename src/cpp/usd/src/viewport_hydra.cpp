@@ -86,8 +86,8 @@ constexpr int kAoSamples = 16;
 // pixel (3x3) or two (5x5) of a pixel, on both sides of it, and the blur softens and widens
 // it a little more. Nothing wider: HVT has no larger kernel (its docs/outline.md,
 // "Limitations").
-// Phase 4's colours: the lead in its own; a hovered prim that is selected (or the lead) in its
-// colour halfway to white, one that isn't in the selection colour at half strength.
+// Phase 4's colors: the lead in its own; a hovered prim that is selected (or the lead) in its
+// color halfway to white, one that isn't in the selection color at half strength.
 PXR_NS::GfVec4f halfwayToWhite(const PXR_NS::GfVec4f& color) {
     return PXR_NS::GfVec4f(0.5f * (1.0f + color[0]), 0.5f * (1.0f + color[1]), 0.5f * (1.0f + color[2]), color[3]);
 }
@@ -276,7 +276,7 @@ public:
     // style (complexity, culling), then what the engine adds as app scene indices: the dome
     // light's camera visibility and the scene materials' pruning; last Color By's filter, before
     // a delegate's own scene indices, which may turn implicit surfaces into meshes and must see
-    // its colours. Left out: the engine's prefix-path pruning (no excluded paths), root
+    // its colors. Left out: the engine's prefix-path pruning (no excluded paths), root
     // overrides (no root transform), legacy render settings and scene globals (no render
     // settings prim, the camera is the window's).
     void createScene(const PXR_NS::UsdStageRefPtr& stage, const SceneOptions& options,
@@ -457,7 +457,7 @@ private:
 // It does what UsdImagingGLEngine did for the viewport (docs/HYDRA_VIEWPORT_TOOLBOX.md §6,
 // phase 1): drawing as the engine's params say, with the engine's scene index chain
 // (complexity, culling, scene lights and materials, dome light visibility), camera, lights,
-// background, colour correction (sRGB and OCIO), renderer switching, settings, commands,
+// background, color correction (sRGB and OCIO), renderer switching, settings, commands,
 // pause, stats, selection and picking, instances included. Color By's filter is in its scene
 // (SharedScene), so a viewport with Color By has a render index of its own. Before the
 // engine went, Storm's frames matched the engine's byte for byte in every shading mode,
@@ -543,7 +543,7 @@ public:
         return true;
     }
 
-    // A frame pass renders to AOVs, the colour one included, whatever the delegate.
+    // A frame pass renders to AOVs, the color one included, whatever the delegate.
     void requestColorAov() override {}
     PXR_NS::HdFormat colorBufferFormat() const override {
         const PXR_NS::HdRenderBuffer* buffer = m_framePass ? m_framePass->GetRenderBuffer(PXR_NS::HdAovTokens->color) : nullptr;
@@ -728,7 +728,7 @@ private:
         addEffectTasks(*pass);
         if (m_scene->isStorm()) {
             // After the view transform and FXAA, just before the present: the outline is in the
-            // selection colour as shown, as SelectionOverlay draws it, and keeps its own edges.
+            // selection color as shown, as SelectionOverlay draws it, and keeps its own edges.
             const PXR_NS::SdfPath present =
                 pass->GetTaskManager()->GetTaskPath(PXR_NS::HdxPrimitiveTokens->presentTask);
             m_outline = std::make_unique<hvt::Outline::OutlineManager>();
@@ -764,7 +764,7 @@ private:
     // one, on the prototype's prims with the instancers and instances it selects. Read back as
     // outline targets: a prim selected whole without instance levels; an instance restricted
     // to the instances it selects, so one instance is outlined, not every instance of its
-    // prototype (VIEWPORT_SELECTION.md §7). Its instance indices are the instancer-wide ones
+    // prototype (docs/VIEWPORT_SELECTION.md §7). Its instance indices are the instancer-wide ones
     // OutlineTarget asks for. The observer is made on first use: it walks the scene once to find
     // what is selected.
     hvt::Outline::OutlineTargets markedTargets() {
@@ -835,8 +835,8 @@ private:
         return cache.targets;
     }
 
-    // HVT's ambient occlusion before the colour correction, on the frame's linear colour, as
-    // its how-to 05 adds it, and FXAA just before the present, on the display's colour, as
+    // HVT's ambient occlusion before the color correction, on the frame's linear color, as
+    // its how-to 05 adds it, and FXAA just before the present, on the display's color, as
     // how-to 06. Both disabled until setEffects() asks for them (applyEffects()).
     void addEffectTasks(hvt::FramePass& pass) {
         hvt::FramePass* const passPtr = &pass;
@@ -961,7 +961,7 @@ private:
         return true;
     }
 
-    // The mode in the pass's params; OCIO's display, view and colour space in the task's,
+    // The mode in the pass's params; OCIO's display, view and color space in the task's,
     // which HVT leaves empty (OCIO's defaults) and keeps as they are set.
     void applyColorCorrection(const PXR_NS::UsdImagingGLRenderParams& params) {
         m_framePass->params().colorspace = params.colorCorrectionMode;

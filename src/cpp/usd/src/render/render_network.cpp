@@ -102,7 +102,7 @@ VtValue valueFromJson(const QJsonValue& json) {
 
 }  // namespace
 
-// --- Wire formats
+// --- Wire formats --------------------------------------------------------------------
 
 QJsonObject taskToJson(const RenderTask& task) {
     QJsonObject json;
@@ -215,7 +215,7 @@ RenderNode RenderNode::fromJson(Room* room, const Peer& peer, const QJsonObject&
     return node;
 }
 
-// --- State
+// --- State ---------------------------------------------------------------------------
 
 struct RenderNetwork::RoomLink {
     QPointer<Room> room;
@@ -291,7 +291,7 @@ private:
     std::string m_key;
 };
 
-// --- Setup
+// --- Setup ---------------------------------------------------------------------------
 
 RenderNetwork::RenderNetwork(RenderNetworkOptions options, QObject* parent) : QObject(parent), m_options(std::move(options)) {
     if (!m_options.scheduler) m_options.scheduler = &RenderScheduler::instance();
@@ -669,7 +669,7 @@ void RenderNetwork::onMessage(RoomLink& link, const Message& message) {
     }
 }
 
-// --- Submitting
+// --- Submitting ----------------------------------------------------------------------
 
 Room* RenderNetwork::roomFor(const QString& peer, const RenderJob& job) const {
     // The room its offer went through, if it went.
@@ -928,7 +928,7 @@ void RenderNetwork::jobEnded(const QString& jobId) {
     }
 }
 
-// --- Rendering for peers
+// --- Rendering for peers -------------------------------------------------------------
 
 void RenderNetwork::onOffer(RoomLink& link, const Peer& from, const QJsonObject& body) {
     const QString job = body["job"].toString();
@@ -1131,7 +1131,7 @@ void RenderNetwork::finishNodeTask(const std::map<std::string, FloatImage>& imag
     QMetaObject::invokeMethod(this, [this]() { pump(); }, Qt::QueuedConnection);
 }
 
-// --- PeerWorker
+// --- PeerWorker ----------------------------------------------------------------------
 
 PeerWorker::PeerWorker(RenderNetwork* network, Peer peer) : m_network(network), m_peer(std::move(peer)) {}
 

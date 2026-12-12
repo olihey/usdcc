@@ -271,7 +271,7 @@ private:
         m_materialPath = path;
 
         const ufbx_material_pbr_maps& pbr = material->pbr;
-        // Colour and factor multiply, as most shading models do; a texture replaces the colour.
+        // Color and factor multiply, as most shading models do; a texture replaces the color.
         const double baseFactor = pbr.base_factor.has_value ? pbr.base_factor.value_real : 1.0;
         const ufbx_vec4& base = pbr.base_color.value_vec4;
         input("diffuseColor", SdfValueTypeNames->Color3f, pbr.base_color, "rgb", true,

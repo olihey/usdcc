@@ -221,7 +221,7 @@ std::vector<PrimvarColorizer> builtIn() {
 }
 }  // namespace
 
-// --- Colours ---------------------------------------------------------------------------
+// --- Colors ---------------------------------------------------------------------------
 
 const std::vector<GfVec3f>& primvarRampStops() {
     static const std::vector<GfVec3f> stops{{0.05f, 0.1f, 0.6f}, {0.0f, 0.7f, 0.8f}, {0.1f, 0.75f, 0.2f}, {0.95f, 0.85f, 0.1f}, {0.85f, 0.1f, 0.1f}};
@@ -237,7 +237,7 @@ GfVec3f primvarRampColor(double t) {
 }
 
 GfVec3f primvarCategoryColor(const std::string& value) {
-    // FNV-1a, then spread: the same text is the same colour in every session.
+    // FNV-1a, then spread: the same text is the same color in every session.
     std::uint32_t h = 2166136261u;
     for (const unsigned char c : value) h = (h ^ c) * 16777619u;
     h ^= h >> 15;

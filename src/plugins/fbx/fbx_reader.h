@@ -12,7 +12,7 @@
 namespace usdcc::fbx {
 
 // `resolvedPath` (a file on disk, or what ArResolver opens) as a USD layer: the node
-// hierarchy as Xforms, each mesh with its normals, UV sets, vertex colours and a GeomSubset
+// hierarchy as Xforms, each mesh with its normals, UV sets, vertex colors and a GeomSubset
 // per material, and UsdPreviewSurface materials from ufbx's PBR view of FBX's materials.
 // Converted to Y-up, right-handed; the file's units are metersPerUnit. Null, with
 // `error` set, when ufbx can't read it.

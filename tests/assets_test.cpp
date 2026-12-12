@@ -290,7 +290,7 @@ int cachedVersions(const fs::path& cache, const std::string& stem) {
 
 }  // namespace
 
-// ---- Asset paths ---------------------------------------------------------------------
+// --- Asset paths ----------------------------------------------------------------------
 
 USDCC_TEST(assets_uri_parses_and_normalizes) {
     Uri uri;
@@ -332,7 +332,7 @@ USDCC_TEST(assets_uri_anchors_to_a_logical_path) {
           "a stable hash of the asked length");
 }
 
-// ---- Configuration and contexts ---------------------------------------------------------
+// --- Configuration and contexts ----------------------------------------------------------
 
 USDCC_TEST(assets_config_parses) {
     const Result<Config> parsed = Config::parse(R"({
@@ -380,7 +380,7 @@ USDCC_TEST(assets_config_says_what_is_wrong) {
     CHECK(!Config::parse("[1, 2").ok() && !Config::parse("[]").ok(), "and text that isn't a JSON object");
 }
 
-// ---- Writing the configuration, and the Asset Servers editor's model (§10.1) ------------
+// --- Writing the configuration, and the Asset Servers editor's model (§10.1) -------------
 
 namespace {
 const char* kEditableConfig = R"({
@@ -793,7 +793,7 @@ USDCC_TEST(assets_credentials_in_the_system_store) {
 #endif
 }
 
-// ---- Stacks ---------------------------------------------------------------------------
+// --- Stacks ----------------------------------------------------------------------------
 
 USDCC_TEST(assets_stack_first_endpoint_with_the_file_wins) {
     Fixture fixture;
@@ -861,9 +861,9 @@ USDCC_TEST(assets_stack_works_without_listings) {
     fake.canList = true;
 }
 
-// ---- The disk cache -------------------------------------------------------------------
+// --- The disk cache --------------------------------------------------------------------
 
-// ---- A server's own operations, rights, forgetting (docs/ASSET_PATH_ACTIONS.md §6, §7) ----
+// --- A server's own operations, rights, forgetting (docs/ASSET_PATH_ACTIONS.md §6, §7) -----
 
 USDCC_TEST(assets_call_goes_to_the_server_that_has_the_path) {
     Fixture f;
@@ -1297,7 +1297,7 @@ USDCC_TEST(assets_cache_clears_all_but_what_is_in_use) {
     CHECK(fs::is_directory(folder / "y@1.usda.lock"), "a download's lock is its owner's to remove");
 }
 
-// ---- Through OpenUSD ------------------------------------------------------------------
+// --- Through OpenUSD -------------------------------------------------------------------
 
 USDCC_TEST(assets_resolver_is_registered_for_its_scheme) {
     transport();
@@ -1541,7 +1541,7 @@ USDCC_TEST(assets_identifiers_and_missing_names) {
           "and nothing can be written yet: %s", whyNot.c_str());
 }
 
-// ---- Sources (docs/ASSET_SOURCES.md §3-§5) ---------------------------------------------
+// --- Sources (docs/ASSET_SOURCES.md §3-§5) ----------------------------------------------
 
 namespace {
 void writeText(const fs::path& file, const std::string& text) {
@@ -1651,7 +1651,7 @@ USDCC_TEST(assets_sources_are_named_with_their_aliases) {
     fs::remove_all(folder);
 }
 
-// ---- SHA-256 (hash.h): what an asset server is told of a file before it's sent -----------
+// --- SHA-256 (hash.h): what an asset server is told of a file before it's sent ------------
 
 USDCC_TEST(assets_sha256_matches_the_standard) {
     // FIPS 180-4's own examples.

@@ -22,7 +22,7 @@ namespace usdcc::usd {
 // What the Material Editor draws, read from the stage (docs/MATERIAL_EDITOR.md §4). Qt-free:
 // UsdShadeGraphModel hands this to QtNodes.
 
-// What colour a port is.
+// What color a port is.
 enum class ShadePortType {
     Color,
     Float,

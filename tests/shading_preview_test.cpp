@@ -432,7 +432,7 @@ USDCC_TEST(shading_preview_shows_one_output) {
     ShadingPreviewStage preview(source);
     std::string why;
 
-    // MaterialX: the colour onto an unlit surface, through the mtlx terminal.
+    // MaterialX: the color onto an unlit surface, through the mtlx terminal.
     preview.setMaterial(kSteel);
     CHECK(preview.setPreviewedOutput(SdfPath("/World/Looks/Steel/Multiply.outputs:out"), &why), "a colour output: %s", why.c_str());
     const UsdShadeMaterial steel(preview.stage()->GetPrimAtPath(kSteel));
@@ -473,7 +473,7 @@ USDCC_TEST(shading_preview_shows_one_output) {
 }
 
 // Cycles' nodes (docs/CYCLES_NODES.md §4.4): a closure straight to outputs:cycles:surface,
-// anything else as the colour of an emission.
+// anything else as the color of an emission.
 USDCC_TEST(shading_preview_shows_a_cycles_output) {
     usdcc::usd::enableCyclesNodes(std::string(USDCC_TEST_DATA_DIR) + "/cycles/cycles_shaders.usda");
     UsdStageRefPtr source = UsdStage::Open(std::string(USDCC_TEST_DATA_DIR) + "/cycles/nodes.usda");
@@ -537,7 +537,7 @@ std::string shapeWith(const std::string& folder, const std::string& name, const 
 }
 
 // A material reading uv1 through its interface, the primary set by MaterialX's own texcoord,
-// uv2 from a MaterialX node, dirt as a colour, and an unconnected reader of uv3.
+// uv2 from a MaterialX node, dirt as a color, and an unconnected reader of uv3.
 const char* kReaders = R"(#usda 1.0
 (
     defaultPrim = "World"

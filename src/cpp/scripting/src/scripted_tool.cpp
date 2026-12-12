@@ -120,7 +120,7 @@ GizmoGeometry ScriptedTool::buildGizmo(const ToolContext& ctx) const {
     py::gil_scoped_acquire gil;
     try {
         const py::tuple result = bridge("_gizmo")(m_instance->object, contextArguments(ctx));
-        // Flat: a, b, colour; a, b, c, colour.
+        // Flat: a, b, color; a, b, c, color.
         for (const py::handle& line : result[0]) {
             geometry.lines.push_back({toVec3(line, 0), toVec3(line, 3), toColor(line, 6)});
         }

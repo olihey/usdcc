@@ -1,4 +1,4 @@
-// The render queue server (docs/RENDER_NODE.md Â§4.4, Â§4.5) in one process: a queue hosting a
+// The render queue server (docs/RENDER_NODE.md §4.4, §4.5) in one process: a queue hosting a
 // render queue room, a render node and artists in it, with a test renderer. Submitting and
 // refusing, the frames under the output root, a restart that keeps what was done, frames
 // fetched by the artist, the jobs in the Render Queue panel with who may cancel them, the
@@ -212,7 +212,7 @@ struct Artist {
     }
 };
 
-// A job of the test renderer: frames 1 and 2, 2 Ã— 2 tiles, 32 Ã— 16, to `output`.
+// A job of the test renderer: frames 1 and 2, 2 × 2 tiles, 32 × 16, to `output`.
 RenderJobPtr shotJob(const QString& output) {
     UsdStageRefPtr stage = UsdStage::CreateInMemory("queue_shot.usda");
     stage->SetStartTimeCode(1);

@@ -322,7 +322,7 @@ fs::path freeFolder(const fs::path& folder) {
 
 }  // namespace
 
-// ---- File formats -----------------------------------------------------------------------------
+// --- File formats ------------------------------------------------------------------------------
 
 std::vector<std::string> readableExtensions() {
     std::set<std::string> all;
@@ -349,10 +349,10 @@ bool hasAdobeEmission(const std::string& path) {
     return extension == "gltf" || extension == "glb" || extension == "obj";
 }
 
-// Adobe's readers write glTF's and OBJ's emission into OpenPBR as the file's colour (strength
+// Adobe's readers write glTF's and OBJ's emission into OpenPBR as the file's color (strength
 // included) times a fixed emission_luminance of 1000 nits, for a physical camera. OpenPBR's
 // graph multiplies the two, so Storm, which has no exposure, draws an emissive texture 1000
-// times too bright: white. The preview surface network of the same material uses the colour
+// times too bright: white. The preview surface network of the same material uses the color
 // as it is, as glTF viewers do. Only exactly 1000 is Adobe's; any other value is the file's.
 int scaleAdobeEmission(const PXR_NS::SdfLayerHandle& layer) {
     int changed = 0;
@@ -399,7 +399,7 @@ QStringList fileFilters(bool usdOnly) {
     return filters;
 }
 
-// ---- Options ----------------------------------------------------------------------------------
+// --- Options -----------------------------------------------------------------------------------
 
 const char* modeKey(Mode mode) { return mode == Mode::Reference ? "reference" : "convert"; }
 
@@ -446,7 +446,7 @@ bool parseMaterials(const std::string& key, Materials* materials) {
     return true;
 }
 
-// ---- Converting -------------------------------------------------------------------------------
+// --- Converting --------------------------------------------------------------------------------
 
 std::string defaultFolder(const PXR_NS::SdfLayerHandle& layer, const std::string& source) {
     if (!layer || layer->IsAnonymous()) return {};
@@ -600,7 +600,7 @@ Conversion convert(const std::string& source, const std::string& folder, const O
     return result;
 }
 
-// ---- Re-import --------------------------------------------------------------------------------
+// --- Re-import ---------------------------------------------------------------------------------
 
 Provenance provenance(const PXR_NS::SdfLayerHandle& layer) {
     Provenance result;
@@ -672,7 +672,7 @@ void reloadConverted(const std::string& layerPath) {
     if (PXR_NS::SdfLayerHandle open = PXR_NS::SdfLayer::Find(layerPath)) open->Reload(/*force=*/true);
 }
 
-// ---- Placing it -------------------------------------------------------------------------------
+// --- Placing it --------------------------------------------------------------------------------
 
 PXR_NS::GfMatrix4d correction(const PXR_NS::TfToken& fromUp, double fromMetersPerUnit, const PXR_NS::TfToken& toUp,
                               double toMetersPerUnit) {

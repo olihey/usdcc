@@ -51,7 +51,7 @@ QString number(std::size_t n) { return QLocale().toString(qulonglong(n)); }
 
 QString count(std::size_t n, const QString& one, const QString& many) { return number(n) + QLatin1Char(' ') + (n == 1 ? one : many); }
 
-// The checker behind a tile: eight squares a side, in two greys, with a dot of colour in each
+// The checker behind a tile: eight squares a side, in two greys, with a dot of color in each
 // row and column so its direction shows.
 QImage makeChecker() {
     QImage image(256, 256, QImage::Format_RGB32);

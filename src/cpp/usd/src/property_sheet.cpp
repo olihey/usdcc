@@ -705,7 +705,7 @@ void PropertySheet::updatePrimvarNotes(const std::set<std::string>* rescan) {
         }
         QStringList messages;
         for (const PrimvarProblem& problem : info->problems) messages << qs(problem.message);
-        // A sign where the eye goes, the colour from the theme.
+        // A sign where the eye goes, the color from the theme.
         const QString sign = *worst == PrimvarProblem::Severity::Info ? QStringLiteral("\u2139") : QStringLiteral("\u26a0");
         row.row->setNote(sign + QLatin1Char(' ') + interpolation, 0, messages.join(QLatin1Char('\n')));
         row.row->setNoteSeverity(*worst == PrimvarProblem::Severity::Error     ? QStringLiteral("error")

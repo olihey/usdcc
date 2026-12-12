@@ -40,7 +40,7 @@ bool isOffline();
 // The configuration's half, set when it's loaded.
 void setConfigOffline(bool offline);
 
-// ---- HTTP hosts ------------------------------------------------------------------------
+// --- HTTP hosts -------------------------------------------------------------------------
 
 enum class HostAnswer {
     Always,
@@ -70,7 +70,7 @@ void allowHostOfUrl(const std::string& url);
 // usdcc's own setting.
 void setExtraAllowedHosts(std::vector<std::string> patterns);
 
-// ---- S3 buckets (docs/S3_RESOLVER.md §3.2) -------------------------------------------
+// --- S3 buckets (docs/S3_RESOLVER.md §3.2) --------------------------------------------
 
 // Whether a stage may name `bucket` by itself (s3://<bucket>/...): on the default
 // configuration's "s3" "allow" list, USDCC_S3_ALLOW, the host's own list, or opened by

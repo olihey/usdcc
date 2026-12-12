@@ -53,7 +53,7 @@ struct USDCC_UI_API Node {
 
     // Split. Horizontal: side by side, left to right; vertical: top to bottom.
     Qt::Orientation orientation = Qt::Horizontal;
-    std::vector<double> sizes;  // normalised shares, one per item (equal when not given)
+    std::vector<double> sizes;  // normalized shares, one per item (equal when not given)
     std::vector<Node> items;
 
     // Area.

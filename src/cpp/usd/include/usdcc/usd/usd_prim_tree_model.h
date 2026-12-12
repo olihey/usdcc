@@ -25,10 +25,10 @@ namespace usdcc::usd {
 // toggleable in the outliner. See docs/PLAN.md milestone M4. Each prim has
 // its type's icon (prim_icons.h, docs/PRIM_ICONS.md) as Qt::DecorationRole.
 //
-// Names are coloured and weighted as usdview's prim browser does them
+// Names are colored and weighted as usdview's prim browser does them
 // (docs/OUTLINER_NAMES.md): instances light sky blue, prims with composition
 // arcs dark yellow, instance proxies slate blue, others the theme's text
-// colour, all darker when inactive; bold for a def, light italic for an
+// color, all darker when inactive; bold for a def, light italic for an
 // over, normal for a class. The tooltip says the same in words.
 //
 // An instance's children are its instance proxies, as in usdview. They are

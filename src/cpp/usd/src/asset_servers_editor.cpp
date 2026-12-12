@@ -330,7 +330,7 @@ void AssetServersDialog::build() {
     });
     connect(m_copyToPersonal, &QPushButton::clicked, this, [this]() { copyToPersonal(); });
 
-    // ---- Servers -------------------------------------------------------------------------
+    // --- Servers --------------------------------------------------------------------------
     auto* serversPage = new QWidget(m_tabs);
     auto* serversLayout = new QVBoxLayout(serversPage);
     m_servers = new QTableWidget(0, kServerColumns, serversPage);
@@ -512,7 +512,7 @@ void AssetServersDialog::build() {
         changeLogin(qs(storedCredentialId(found->second.credential)), qs(found->second.scheme));
     });
 
-    // ---- Environments --------------------------------------------------------------------
+    // --- Environments ---------------------------------------------------------------------
     auto* environmentsPage = new QWidget(m_tabs);
     auto* environmentsLayout = new QHBoxLayout(environmentsPage);
     auto* left = new QVBoxLayout();
@@ -730,7 +730,7 @@ void AssetServersDialog::build() {
         refreshProblems();
     });
 
-    // ---- Web hosts -----------------------------------------------------------------------
+    // --- Web hosts ------------------------------------------------------------------------
     auto* webPage = new QWidget(m_tabs);
     auto* webLayout = new QVBoxLayout(webPage);
     auto* webIntro = new QLabel(tr("Hosts of plain http:// and https:// with a login, and which hosts and S3 buckets a "
@@ -793,7 +793,7 @@ void AssetServersDialog::build() {
         refreshProblems();
     });
 
-    // ---- Logins --------------------------------------------------------------------------
+    // --- Logins ---------------------------------------------------------------------------
     m_loginsPage = new QWidget(m_tabs);
     auto* loginsLayout = new QVBoxLayout(m_loginsPage);
     auto* loginsIntro = new QLabel(
@@ -850,7 +850,7 @@ void AssetServersDialog::build() {
         m_forgetLogin->setEnabled(saved);
     });
 
-    // ---- Bottom --------------------------------------------------------------------------
+    // --- Bottom ---------------------------------------------------------------------------
     m_problems = new QLabel(this);
     m_problems->setObjectName(QStringLiteral("assetServersProblems"));
     m_problems->setWordWrap(true);

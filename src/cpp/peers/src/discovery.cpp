@@ -21,8 +21,7 @@ bool FoundRoom::operator==(const FoundRoom& other) const {
            address == other.address && where == other.where && protocol == other.protocol;
 }
 
-// ---------------------------------------------------------------------------------
-// FakeNetworkDiscovery
+// --- FakeNetworkDiscovery --------------------------------------------------------
 
 namespace {
 
@@ -104,8 +103,7 @@ void FakeNetworkDiscovery::notifyAll() {
     }
 }
 
-// ---------------------------------------------------------------------------------
-// RoomDirectory
+// --- RoomDirectory ---------------------------------------------------------------
 
 namespace {
 

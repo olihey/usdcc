@@ -252,9 +252,10 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
         m_rendererPage = new RenderSettingsForm(scroll);
         m_rendererPage->setObjectName(QStringLiteral("renderSettingsRendererPage"));
         m_rendererPage->setResetToolTip(tr("Back to the default: clears %1 on the prim"));
-        // A value is an attribute of the prim; reset clears it. A field with a role (FINAL_RENDER.md
-        // §2.2) shows the role's value when its own isn't set, as the renderer takes it then; setting
-        // it sets both, and reset clears both, so the field is back at its default.
+        // A value is an attribute of the prim; reset clears it. A field with a role
+        // (docs/FINAL_RENDER.md §2.2) shows the role's value when its own isn't set, as the
+        // renderer takes it then; setting it sets both, and reset clears both, so the field is back
+        // at its default.
         m_rendererPage->setCurrent([this](const RenderSettingField& field) {
             const UsdPrim prim = settingsPrim();
             const VtValue authoredValue = fieldValue(prim, field);
@@ -376,7 +377,7 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
     layout->addLayout(dispatchRow);
     setContentWidget(content);
 
-    // --- Edits.
+    // --- Edits -----------------------------------------------------------------------
     connect(m_settingsCombo, &QComboBox::currentIndexChanged, this, [this](int) {
         if (m_refreshing) return;
         setSettingsPath(SdfPath(m_settingsCombo->currentData().toString().toStdString()));

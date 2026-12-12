@@ -26,7 +26,7 @@ struct ToastAction {
 };
 
 // One toast notification (docs/NOTIFICATIONS.md): a card with a stripe and an
-// icon in its kind's colour, a bold title, a word-wrapped body, a close button,
+// icon in its kind's color, a bold title, a word-wrapped body, a close button,
 // optional action buttons, an "×N" badge for repeats and, while it is timed,
 // a bar counting down the time left. Its text decides its size, between
 // minimumWidth and maximumWidth, with a body taller than `maximumHeight`

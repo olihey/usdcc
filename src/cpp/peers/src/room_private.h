@@ -90,7 +90,7 @@ struct Room::Impl {
     bool closing = false;
     quint32 roomEpoch = 0;
     QByteArray roomKey;
-    // The guests' own room key (PEERS_PROTOCOL.md §3): for encrypted guests, who mustn't
+    // The guests' own room key (docs/PEERS_PROTOCOL.md §3): for encrypted guests, who mustn't
     // open what the room key seals for peers only.
     quint32 guestEpoch = 0;
     QByteArray guestKey;

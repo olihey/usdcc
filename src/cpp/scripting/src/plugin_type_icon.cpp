@@ -69,7 +69,7 @@ QIcon pluginTypesIcon(const std::vector<std::string>& types, int width, const QF
     }
     painter.end();
     QIcon icon(pixmap);
-    // The same when selected: Qt's own selected state tints it, losing the colours.
+    // The same when selected: Qt's own selected state tints it, losing the colors.
     icon.addPixmap(pixmap, QIcon::Selected);
     return icon;
 }

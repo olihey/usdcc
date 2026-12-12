@@ -128,7 +128,7 @@ void setUpSendTo(const SendToContext& c, QMenu* menu) {
                                         }
                                     });
                             });
-    // A script is text in a tab: it is never run (PEERS.md §12).
+    // A script is text in a tab: it is never run (docs/PEERS.md §12).
     peers->registerReceiver(QStringLiteral("script"), QObject::tr("Open in Script Editor"),
                             [c](const PeersController::ReceivedItem& item) {
                                 QFile file(QDir(item.directory).filePath(QStringLiteral("script.py")));
@@ -191,7 +191,7 @@ void setUpSendTo(const SendToContext& c, QMenu* menu) {
         const QString name = QString::fromStdString(root->GetDisplayName());
         const QString identifier = QString::fromStdString(root->GetIdentifier());
         if (identifier.contains(QStringLiteral("://"))) {
-            // On a server: the link is enough (PEERS.md §10.3).
+            // On a server: the link is enough (docs/PEERS.md §10.3).
             return PeersController::SendItem{QStringLiteral("url"), name, {{"url", identifier}}, {}, {}};
         }
         const QFileInfo file(QString::fromStdString(root->GetRealPath()));

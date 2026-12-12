@@ -1,7 +1,7 @@
 #pragma once
 
 // Color By (docs/PRIMVAR_VIEWER.md §5.2, §17): a filtering scene index that shows one primvar as
-// colour. On each piece of geometry it replaces primvars/displayColor with colours made from the
+// color. On each piece of geometry it replaces primvars/displayColor with colors made from the
 // primvar (grey where there's none) and takes the material binding away, so every renderer that
 // draws displayColor draws them. It is the last of a viewport's scene indices (viewport_hydra.cpp,
 // SharedScene), before a delegate's own. Private to the viewport.
@@ -23,7 +23,7 @@ public:
     using RefPtr = PXR_NS::TfRefPtr<PrimvarColorSceneIndex>;
     static RefPtr New(const PXR_NS::HdSceneIndexBaseRefPtr& input);
 
-    // What to colour by: a primvar and how its values become colours. Null, or no primvar: the
+    // What to color by: a primvar and how its values become colors. Null, or no primvar: the
     // scene as it is.
     struct State {
         PXR_NS::TfToken primvar;
@@ -33,13 +33,13 @@ public:
     // Main thread, between frames: what Hydra reads meanwhile keeps the state it had.
     void setState(std::shared_ptr<const State> state);
     std::shared_ptr<const State> state() const;
-    // The geometry it colours, as Hydra added it.
+    // The geometry it colors, as Hydra added it.
     std::size_t geometryCount() const;
 
     PXR_NS::HdSceneIndexPrim GetPrim(const PXR_NS::SdfPath& primPath) const override;
     PXR_NS::SdfPathVector GetChildPrimPaths(const PXR_NS::SdfPath& primPath) const override;
 
-    // Whether Hydra's prims of this type are drawn with a colour: its gprims and the implicit
+    // Whether Hydra's prims of this type are drawn with a color: its gprims and the implicit
     // surfaces (Cube, Sphere, ...) a later scene index makes meshes of.
     static bool isGeometry(const PXR_NS::TfToken& primType);
 

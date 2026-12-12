@@ -554,7 +554,7 @@ ScriptEditorSidePanel::Script* ScriptEditorSidePanel::addScript(const QString& f
 }
 
 void ScriptEditorSidePanel::updateHighlighter(Script* each) {
-    // Python colours only for Python, or for what isn't saved as anything yet.
+    // Python colors only for Python, or for what isn't saved as anything yet.
     const bool wanted = each->file.isEmpty() || isPythonFile(each->file);
     if (wanted && !each->highlighter) {
         each->highlighter = new PythonHighlighter(each->editor->document());
@@ -570,7 +570,7 @@ void ScriptEditorSidePanel::updateTab(const Script* changed) {
     if (index < 0) return;
     const QString name = displayName(*changed);
     // • for unsaved changes, ◦ for a preview: a tab bar can't italicize one tab, and
-    // the theme's colours win over setTabTextColor().
+    // the theme's colors win over setTabTextColor().
     const QString mark = changed->editor->document()->isModified() ? QStringLiteral(" •") : changed->preview ? QStringLiteral(" ◦")
                                                                                                              : QString();
     bar->setTabText(index, name + mark);

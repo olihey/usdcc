@@ -96,7 +96,7 @@ struct AssetPickerOptions {
     QString acceptLabel;
 };
 
-// ---- Favourites (§3.1): folders, the user's own, in usdcc.ini ------------------------------
+// --- Favourites (§3.1): folders, the user's own, in usdcc.ini -------------------------------
 
 struct AssetFavorite {
     QString label;

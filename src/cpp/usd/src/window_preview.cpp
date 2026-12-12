@@ -12,7 +12,7 @@ namespace usdcc::usd {
 QImage captureWindowPreview(QWidget* window) {
     if (!window) return {};
     // The widgets draw themselves, whatever covers the window or wherever it is
-    // (minimised, on a locked screen). A viewport is a native window of its own that
+    // (minimized, on a locked screen). A viewport is a native window of its own that
     // grab() leaves black, so its last frame goes in its place.
     QImage image = window->grab().toImage();
     if (image.isNull()) return image;

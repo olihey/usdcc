@@ -93,7 +93,7 @@ qint64 qtLimit(const Limits& limits) {
 }
 
 // What Qt buffers of one incoming message. Once welcomed, Qt's limit only guards memory,
-// well above ours; the limits of PEERS.md §7.4 are checked on whole messages in
+// well above ours; the limits of docs/PEERS.md §7.4 are checked on whole messages in
 // onMemberData(). When Qt's trips, it closes, and accept() cuts the connection then.
 void setSocketLimit(QWebSocket* socket, qint64 bytes) {
     socket->setMaxAllowedIncomingFrameSize(quint64(bytes));
@@ -227,8 +227,7 @@ std::optional<JoinLink> parseJoinLink(const QString& text) {
     return link;
 }
 
-// ---------------------------------------------------------------------------------
-// JoinRequest
+// --- JoinRequest -----------------------------------------------------------------
 
 JoinRequest::JoinRequest(Room* room, const Peer& peer) : QObject(room), m_room(room), m_peer(peer) {}
 
@@ -244,8 +243,7 @@ void JoinRequest::deny(const QString& reason) {
     }
 }
 
-// ---------------------------------------------------------------------------------
-// Room
+// --- Room ------------------------------------------------------------------------
 
 Room::Room(QObject* parent) : QObject(parent), d(std::make_unique<Impl>(this)) {}
 
@@ -315,7 +313,7 @@ Room* Room::host(const HostOptions& options, QObject* parent, QString* error) {
     if (options.relay.isValid()) {
         d.relay = new RelayBridge(options.relay, options.relayToken, d.tcp->serverPort(), room);
         if (options.guests && !options.pageDirectory.isEmpty()) {
-            // The relay serves the guests' page (PEERS.md §6.1). Only a feature's own page:
+            // The relay serves the guests' page (docs/PEERS.md §6.1). Only a feature's own page:
             // through a relay a page has to encrypt, and the built-in one doesn't.
             const QString folder = options.pageDirectory;
             d.relay->setPageFiles([folder] {
@@ -619,7 +617,7 @@ QUrl Room::guestLink(const QString& address) const {
     }
     if (d->relay) {
         // The relay's page, once it has the room; `k` makes the page check that it reached
-        // this host, and encrypt (PEERS.md §6.1).
+        // this host, and encrypt (docs/PEERS.md §6.1).
         if (!d->relay->isReady() || d->options.pageDirectory.isEmpty()) {
             return {};
         }
@@ -663,8 +661,7 @@ qint64 Room::queuedBytes(const PeerId& id) const {
     return member && member->queue ? member->queue->queuedBytes() : 0;
 }
 
-// ---------------------------------------------------------------------------------
-// The host: connections and the handshake
+// --- The host: connections and the handshake -------------------------------------
 
 bool Room::Impl::listen(QString* error) {
     tcp = new QTcpServer(q);
@@ -777,7 +774,7 @@ void Room::Impl::onMemberData(QWebSocket* memberSocket, const QByteArray& data, 
     }
     member->heard.restart();
 
-    // The rate limit (PEERS.md §7.4): a bucket that fills at the allowed rate.
+    // The rate limit (docs/PEERS.md §7.4): a bucket that fills at the allowed rate.
     const Limits& limits = options.limits;
     member->tokens = std::min<double>(limits.messageBurst,
                                       member->tokens + member->refill.restart() * limits.messagesPerSecond / 1000.0);
@@ -860,7 +857,7 @@ void Room::Impl::onMemberDisconnected(QWebSocket* memberSocket) {
         dropMember(member, QStringLiteral("Sent a message over the size limit"), Drop::Abort, {});
         return;
     }
-    // A peer may come back (PEERS.md §7.4); a guest can't resume.
+    // A peer may come back (docs/PEERS.md §7.4); a guest can't resume.
     if (member->peer.kind == Peer::Kind::Peer && options.limits.reconnectGraceMs > 0) {
         goAway(member);
     } else {
@@ -878,7 +875,7 @@ void Room::Impl::onHello(Member* member, const Message& message) {
     }
     const QByteArray eph = unb64(message.body.value(QLatin1String("eph")));
     if (eph.isEmpty()) {
-        // A page on a plain link (PEERS.md §6.1): unencrypted, and only ever a guest. Not
+        // A page on a plain link (docs/PEERS.md §6.1): unencrypted, and only ever a guest. Not
         // through a relay, which mustn't read what it forwards: there a page encrypts.
         if (relay) {
             deny(member, QStringLiteral("Through a relay, a page has to encrypt"));
@@ -918,7 +915,7 @@ void Room::Impl::onAuth(Member* member, const Message& message) {
     const QByteArray key = unb64(body.value(QLatin1String("key")));
     const QByteArray signature = unb64(body.value(QLatin1String("sig")));
     if (key.isEmpty() && signature.isEmpty()) {
-        // An encrypted guest (PEERS_PROTOCOL.md §3): a page that checked the host's key, with
+        // An encrypted guest (docs/PEERS_PROTOCOL.md §3): a page that checked the host's key, with
         // no key of its own. Only the guests' secret lets it in.
         if (!options.guests || !sameSecret(body.value(QLatin1String("secret")).toString(), guestSecret)) {
             deny(member, QStringLiteral("Wrong secret: the link isn't this room's"));
@@ -947,7 +944,7 @@ void Room::Impl::onAuth(Member* member, const Message& message) {
                     body.value(QLatin1String("app")).toString().left(64),
                     key};
 
-    // The same peer back after a lost connection (PEERS.md §7.4): its key proves it.
+    // The same peer back after a lost connection (docs/PEERS.md §7.4): its key proves it.
     if (Member* previous = welcomedMember(member->peer.id); previous && previous != member &&
                                                             previous->peer.kind == Peer::Kind::Peer) {
         const qint64 resumeSeq = body.value(QLatin1String("resume")).toObject().value(QLatin1String("seq")).toInteger(-1);
@@ -1067,7 +1064,7 @@ void Room::Impl::admit(Member* member, Peer::Kind kind) {
         return;
     }
     if (kind == Peer::Kind::Guest) {
-        // A guest is known only while it is connected (PEERS.md §6.1).
+        // A guest is known only while it is connected (docs/PEERS.md §6.1).
         const QString given = member->auth.value(QLatin1String("name")).toString();
         member->peer = Peer{guestId(), cleanName(given, QStringLiteral("Guest")), Peer::Kind::Guest};
         member->guestKey = member->encrypted;
@@ -1186,8 +1183,7 @@ void Room::Impl::deny(Member* member, const QString& reason) {
     dropMember(member, reason, Drop::Close, QStringLiteral("denied"));
 }
 
-// ---------------------------------------------------------------------------------
-// The host: messages
+// --- The host: messages ----------------------------------------------------------
 
 void Room::Impl::onMemberControl(Member* member, const Message& message) {
     const QJsonObject& body = message.body;
@@ -1342,7 +1338,7 @@ void Room::Impl::setState(StateMap* map, const QString& key, const QJsonValue& v
 void Room::Impl::setPeerState(PeerState* peerState, const Peer& peer, const QJsonValue& value, const Member* sender) {
     peerState->apply(peer, value);
     if (welcomedMembers().size() > options.limits.maxPeerStateMembers) {
-        return;  // Members times members: too much for a large room (PEERS.md §7.5)
+        return;  // Members times members: too much for a large room (docs/PEERS.md §7.5)
     }
     QJsonObject body{{QStringLiteral("map"), peerState->name()}, {QStringLiteral("peer"), peer.id}};
     if (!value.isUndefined() && !value.isNull()) {
@@ -1506,8 +1502,7 @@ void Room::Impl::dropSlowMembers() {
     }
 }
 
-// ---------------------------------------------------------------------------------
-// The host: members leaving
+// --- The host: members leaving ---------------------------------------------------
 
 void Room::Impl::dropMember(Member* member, const QString& reason, Drop how, const QString& tellType) {
     if (member->gone) {
@@ -1608,7 +1603,7 @@ void Room::Impl::leave(Member* member, const QString& reason) {
     Q_EMIT q->peerLeft(peer, reason);
 }
 
-// A new room key for those still connected (PEERS.md §6): whoever left can't read
+// A new room key for those still connected (docs/PEERS.md §6): whoever left can't read
 // what follows. Each gets it on its own connection, before anything under it.
 void Room::Impl::rotateRoomKey() {
     if (closing) {
@@ -1697,8 +1692,7 @@ void Room::Impl::hostTick() {
     }
 }
 
-// ---------------------------------------------------------------------------------
-// A member that joined
+// --- A member that joined --------------------------------------------------------
 
 void Room::Impl::connectToHost() {
     if (state == State::Closed) {
@@ -2094,7 +2088,7 @@ void Room::Impl::onDisconnected() {
         finish(endReason.isEmpty() ? QStringLiteral("The connection to the host was lost") : endReason);
         return;
     }
-    // Lost the host: try again for a while (PEERS.md §7.4).
+    // Lost the host: try again for a while (docs/PEERS.md §7.4).
     if (state != State::Reconnecting) {
         lostSince.start();
         queue->setOpen(false);
@@ -2129,8 +2123,7 @@ void Room::Impl::joinerTick() {
     socket->ping();
 }
 
-// ---------------------------------------------------------------------------------
-// Both
+// --- Both ------------------------------------------------------------------------
 
 void Room::Impl::send(Channel* channel, const QString& messageType, const QJsonObject& body, const QByteArray& bytes,
                       const PeerId& to) {

@@ -44,7 +44,7 @@ struct RendererProfile {
     std::vector<std::string> hiddenNodes;     // identifiers, or with a "*" at the end, what they start with
     std::map<std::string, std::string> nodeGroups;  // identifier → group, for nodes that say none
     // Whether the renderer converts between value types where a connection needs it, as
-    // Cycles does (a float into a colour): the editor then connects bool, int, float,
+    // Cycles does (a float into a color): the editor then connects bool, int, float,
     // float2 and the three-float types to each other between this system's nodes
     // (shaderTypesConnect(), docs/CYCLES_NODES.md §4.3).
     bool convertsTypes = false;

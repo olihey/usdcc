@@ -117,7 +117,7 @@ USDCC_TEST(shade_connections_sources) {
     CHECK(s.ok("/Mat/Nodes.outputs:out", "/Mat/Nodes/Inner.outputs:result"), "a node graph's output <- a node inside it");
 }
 
-// Cycles converts between value types itself, so its nodes connect a float to a colour
+// Cycles converts between value types itself, so its nodes connect a float to a color
 // (docs/CYCLES_NODES.md §4.3); other systems' don't.
 USDCC_TEST(shade_connections_cycles_converts) {
     using usdcc::usd::shaderTypesConnect;

@@ -32,7 +32,7 @@ namespace usdcc::broadcast {
 
 class VideoEncoder;
 
-// What a broadcast shows (VIEWPORT_BROADCAST.md §8): a picture that changes now and then.
+// What a broadcast shows (docs/VIEWPORT_BROADCAST.md §8): a picture that changes now and then.
 class FrameSource : public QObject {
     Q_OBJECT
 
@@ -43,7 +43,7 @@ public:
     // What the page calls it: "Viewport 1 · shot.usda".
     virtual QString title() const = 0;
 
-    // A move from the watcher who navigates (VIEWPORT_BROADCAST.md §6): "orbit" and "pan"
+    // A move from the watcher who navigates (docs/VIEWPORT_BROADCAST.md §6): "orbit" and "pan"
     // by `x`, `y` as fractions of the picture's width and height, "zoom" by `x` wheel
     // notches (positive: closer), "fit". False when it isn't done now: the host's own hand
     // is on the camera, or the source can't move.

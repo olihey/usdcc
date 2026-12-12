@@ -101,7 +101,7 @@ struct Summary {
     bool different() const { return primsAdded + primsRemoved + primsChanged + propertiesChanged + stageChanged > 0; }
 };
 
-// Arrays of up to this many elements are written whole; longer ones are summarised.
+// Arrays of up to this many elements are written whole; longer ones are summarized.
 constexpr size_t kArrayValuesShown = 16;
 
 // Compares stage `a` with stage `b`, prims matched by path, in steps, so that a caller can

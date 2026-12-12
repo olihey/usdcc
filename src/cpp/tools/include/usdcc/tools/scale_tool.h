@@ -4,7 +4,7 @@
 
 namespace usdcc::tools {
 
-// Scale gizmo: three axis handles (per-axis scale) plus a center handle
+// Scale gizmo: three axis handles (per-axis scale) plus a centre handle
 // (uniform scale, driven by drag distance from the gizmo origin) — see
 // docs/PLAN.md milestone M5.
 //

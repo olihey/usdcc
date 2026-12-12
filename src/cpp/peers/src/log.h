@@ -2,5 +2,5 @@
 
 #include <QLoggingCategory>
 
-// usdcc.peers (PEERS.md §12). Secrets are never logged.
+// usdcc.peers (docs/PEERS.md §12). Secrets are never logged.
 Q_DECLARE_LOGGING_CATEGORY(lcPeers)

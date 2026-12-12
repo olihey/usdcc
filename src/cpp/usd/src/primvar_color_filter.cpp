@@ -24,7 +24,7 @@ namespace {
 
 using State = PrimvarColorSceneIndex::State;
 
-// The source primvar's values as colours, made when Hydra asks: its time samples and edits are
+// The source primvar's values as colors, made when Hydra asks: its time samples and edits are
 // the source's. A colorizer that can't read them gives grey, one for each value.
 class ColorDataSource : public HdSampledDataSource {
 public:
@@ -51,7 +51,7 @@ private:
 HdTokenDataSourceHandle colorRole() { return HdPrimvarSchema::BuildRoleDataSource(HdPrimvarSchemaTokens->color); }
 
 // displayColor from `source`, with its interpolation, and its indices with only the values they
-// point into turned into colours.
+// point into turned into colors.
 HdContainerDataSourceHandle colorsOf(const HdPrimvarSchema& source, const std::shared_ptr<const State>& state) {
     HdPrimvarSchema::Builder builder;
     const HdIntArrayDataSourceHandle indices = source.GetIndices();
@@ -114,7 +114,7 @@ void PrimvarColorSceneIndex::setState(std::shared_ptr<const State> state) {
         entries.reserve(m_geometry.size());
         for (const SdfPath& path : m_geometry) entries.emplace_back(path, colorLocators());
     }
-    // Every piece of geometry has other colours now, or its own again.
+    // Every piece of geometry has other colors now, or its own again.
     if (!entries.empty() && _IsObserved()) _SendPrimsDirtied(entries);
 }
 

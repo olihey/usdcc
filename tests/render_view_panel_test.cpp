@@ -373,7 +373,7 @@ USDCC_TEST(render_view_panel_image_shown) {
     CHECK(panel.currentImage().size() == QSize(64, 32) && panel.currentImage().pixelColor(3, 3) == QColor(Qt::darkGreen),
           "currentImage() isn't the picture shown");
 
-    // A renderer that presents on its own (RTX, VIEWPORT_BROADCAST.md §11.10): a presented
+    // A renderer that presents on its own (RTX, docs/VIEWPORT_BROADCAST.md §11.10): a presented
     // frame isn't a picture to give; one read back is, while someone reads.
     int readerChanges = 0;
     QObject::connect(&panel, &RenderViewPanel::imageReadersChanged, [&readerChanges] { ++readerChanges; });

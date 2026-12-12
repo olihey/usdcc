@@ -276,7 +276,7 @@ UsdaView::UsdaView(Host host, QWidget* parent) : QWidget(parent), m_host(std::mo
     toolbarLayout->addWidget(refreshButton);
 
     m_text = new usdcc::ui::LineView(this);
-    // Each line coloured on its own when it comes on screen, from the state
+    // Each line colored on its own when it comes on screen, from the state
     // the scan found for it.
     m_text->setLineFormatter([this](int line, const QString& text) {
         usda::State state = line < int(m_lineStates.size()) ? usda::State(m_lineStates[line]) : usda::Outside;
@@ -1500,7 +1500,7 @@ void UsdaView::populateLinkMenu(QMenu* menu, const usdcc::ui::LineView::Link& li
     addAssetPathActions(menu, context, this);
 }
 
-// ---- Editing (§7, phase 3) ----------------------------------------------------------------
+// --- Editing (§7, phase 3) -----------------------------------------------------------------
 
 PXR_NS::SdfLayerHandle UsdaView::shownLayer() const {
     switch (m_source.kind) {

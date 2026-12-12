@@ -1,4 +1,4 @@
-// mDNS and DNS-SD for rooms on this network (PEERS.md §5.2), with the `mdns` header.
+// mDNS and DNS-SD for rooms on this network (docs/PEERS.md §5.2), with the `mdns` header.
 // First in the file: on Windows it includes Winsock 2 before anything else can pull in
 // the old winsock.h.
 #include <mdns.h>

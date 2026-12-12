@@ -286,7 +286,7 @@ USDCC_TEST(rtx_native_panel_controller_without_sdk) {
 }
 
 namespace {
-// A frame that can be read back (VIEWPORT_BROADCAST.md §11.10): a plain colour, counted.
+// A frame that can be read back (docs/VIEWPORT_BROADCAST.md §11.10): a plain color, counted.
 struct ReadFrame : Frame {
     ReadFrame(QColor value, std::shared_ptr<std::atomic<int>> counter, bool failing = false)
         : color(value), reads(std::move(counter)), fails(failing) {}

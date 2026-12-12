@@ -67,7 +67,7 @@ public:
     void setFitAllViewsAction(QAction* action) { m_fitAllViewsAction = action; }
 
     // The title bar's button: the active workspace's name and a down arrow, on the
-    // accent colour, opening the workspace menu. The caller places it
+    // accent color, opening the workspace menu. The caller places it
     // (MainWindow::addTitleBarWidget()).
     QToolButton* createButton(QWidget* parent);
     // The workspace menu, filled each time it opens (populateMenu()): the title bar

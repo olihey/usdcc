@@ -68,10 +68,10 @@ public:
     // Whether the last frame is the finished one (a progressive renderer's last pass).
     virtual bool isConverged() const = 0;
 
-    // Storm renders to the framebuffer unless asked for the colour AOV, which Hydra's colour
+    // Storm renders to the framebuffer unless asked for the color AOV, which Hydra's color
     // correction needs (docs/COLOR_MANAGEMENT.md §4). Asked again after a renderer switch.
     virtual void requestColorAov() = 0;
-    // The colour AOV's format, HdFormatInvalid until there is one.
+    // The color AOV's format, HdFormatInvalid until there is one.
     virtual PXR_NS::HdFormat colorBufferFormat() const = 0;
 
     // The next frame's size, camera and lights.
@@ -115,15 +115,15 @@ public:
     virtual bool drawsOutline() const = 0;
     virtual void setOutline(const Outline& outline) = 0;
 
-    // Draws `root`'s stage below `root`, composited into the framebuffer bound now (colour and
+    // Draws `root`'s stage below `root`, composited into the framebuffer bound now (color and
     // depth, over what it holds). May throw, as Hydra may.
     virtual void render(const PXR_NS::UsdPrim& root, const PXR_NS::UsdImagingGLRenderParams& params) = 0;
 
-    // Color By (docs/PRIMVAR_VIEWER.md §5.2): the primvar shown as colour, or none. A viewport
+    // Color By (docs/PRIMVAR_VIEWER.md §5.2): the primvar shown as color, or none. A viewport
     // with one draws from a render index of its own (its filter is in the scene).
     virtual void setPrimvarColoring(std::shared_ptr<const PrimvarColorSceneIndex::State> state) = 0;
 
-    // What's selected, and the colour Hydra draws it in when params.highlight asks for it.
+    // What's selected, and the color Hydra draws it in when params.highlight asks for it.
     virtual void setSelectionColor(const PXR_NS::GfVec4f& color) = 0;
     virtual void setSelected(const PXR_NS::SdfPathVector& paths) = 0;
 

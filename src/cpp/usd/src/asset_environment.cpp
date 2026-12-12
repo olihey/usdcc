@@ -264,7 +264,7 @@ void AssetEnvironmentButton::refresh() {
     const std::string pending = stage ? stage->pendingAssetEnvironment() : std::string();
     setText(pending.empty() ? environmentText(actual)
                             : QStringLiteral("%1 \u2192 %2").arg(environmentText(actual), qs(pending)));
-    // Coloured by the theme (app.qss).
+    // Colored by the theme (app.qss).
     const bool attention = actual != fallback || !pending.empty();
     if (property("attention").toBool() != attention) {
         setProperty("attention", attention);

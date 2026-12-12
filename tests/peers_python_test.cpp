@@ -280,7 +280,7 @@ room.close()
 
 namespace {
 
-// The relay (PEERS.md §5.4), started for one test: python -m usdcc_peers.relay.
+// The relay (docs/PEERS.md §5.4), started for one test: python -m usdcc_peers.relay.
 struct PythonRelay {
     QTemporaryDir folder;
     QProcess process;
@@ -528,7 +528,7 @@ Checked checkRelay(const QString& relay, const QString& token, int timeoutMs = 1
 
 }  // namespace
 
-// The relay of the settings, asked when usdcc starts (PEERS.md §14.6): the log says that it
+// The relay of the settings, asked when usdcc starts (docs/PEERS.md §14.6): the log says that it
 // is there, or why a room couldn't be hosted through it.
 USDCC_TEST(peers_relay_check) {
     PythonRelay relay;
@@ -620,9 +620,9 @@ USDCC_TEST(peers_relay_check_tls) {
 
 namespace {
 
-// A web page's side of a room through a relay (PEERS.md §6.1, PEERS_PROTOCOL.md §3), as the
-// broadcast page does it with libsodium.js: written here with libsodium, apart from the
-// room's own code, so the two are checked against each other.
+// A web page's side of a room through a relay (docs/PEERS.md §6.1, docs/PEERS_PROTOCOL.md §3), as
+// the broadcast page does it with libsodium.js: written here with libsodium, apart from the room's
+// own code, so the two are checked against each other.
 struct EncryptedGuest {
     QWebSocket socket;
     QByteArray eph, ephSecret, tx, rx, hostKey;
@@ -777,7 +777,7 @@ private:
 
 }  // namespace
 
-// Phase 4b of VIEWPORT_BROADCAST.md: a room with guests through the relay. The relay serves
+// Phase 4b of docs/VIEWPORT_BROADCAST.md: a room with guests through the relay. The relay serves
 // the page the host sent it, pages connect at its /r/<id>/ws, a plain page is refused, an
 // encrypted one is let in, and what goes to every guest reaches the relay once, sealed: the
 // relay's log never has it.

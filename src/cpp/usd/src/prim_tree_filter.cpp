@@ -48,7 +48,7 @@ protected:
 
 constexpr auto kTypeProperty = "primType";
 
-// The icon in the accent colour: the menu draws an icon where a tick would go, so a ticked
+// The icon in the accent color: the menu draws an icon where a tick would go, so a ticked
 // type would otherwise look like any other.
 QIcon tinted(const QIcon& icon, const QColor& color) {
     QIcon result;
@@ -63,7 +63,7 @@ QIcon tinted(const QIcon& icon, const QColor& color) {
     return result;
 }
 
-// Ticked: bold, and the icon in the accent colour.
+// Ticked: bold, and the icon in the accent color.
 void showTicked(QAction* action, const QIcon& icon) {
     QFont font = action->font();
     font.setBold(action->isChecked());

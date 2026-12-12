@@ -5,7 +5,7 @@
 namespace usdcc::tools {
 
 // Translate gizmo: three axis arrows (X/Y/Z-constrained drag), three plane
-// handles between axis pairs (plane-constrained drag), and a center handle
+// handles between axis pairs (plane-constrained drag), and a centre handle
 // (free, screen-plane drag) — see docs/PLAN.md section 4's "translate
 // gizmo: axis/plane/free" note and milestone M5.
 //

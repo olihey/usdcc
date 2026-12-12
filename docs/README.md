@@ -146,6 +146,7 @@ Pages under [Planned](#planned) describe things that are **not built yet**.
 | [RELEASE.md](RELEASE.md) | Versions, releases, licences, pull requests and the changelog |
 | [ARM64_RELEASES.md](ARM64_RELEASES.md) | PySide6 on Linux, and the arm64 releases |
 | [CLANG_TIDY.md](CLANG_TIDY.md) | clang-tidy's checks |
+| [COMMENTS.md](COMMENTS.md) | How comments are written, and the check for their form |
 | [STABILITY.md](STABILITY.md) | Sanitizers, and the plan for a more stable app |
 | [CODE_ASSESSMENT.md](CODE_ASSESSMENT.md) | A review of the C++ code, December 2026 |
 | [PERFORMANCE_BASELINE.md](PERFORMANCE_BASELINE.md) | Where time goes on large stages |

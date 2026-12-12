@@ -132,7 +132,7 @@ USDCC_TEST(python_peers_rooms_from_a_script) {
           "a notification with an action not on the list was sent");
     CHECK(!python("room.notify('x', to='nobody')\n"), "a notification to nobody didn't raise");
 
-    // Files (PEERS.md §7.3), on a plugin's own channel: from the script to Ben, and back.
+    // Files (docs/PEERS.md §7.3), on a plugin's own channel: from the script to Ben, and back.
     QTemporaryDir files;
     {
         QFile out(files.filePath("notes.json"));

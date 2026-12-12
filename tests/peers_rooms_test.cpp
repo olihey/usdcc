@@ -397,7 +397,7 @@ USDCC_TEST(peers_room_key_changes_when_someone_leaves) {
     CHECK(waitUntil([&] { return aChat.messages.size() == 3; }), "A can't read the room after the key changed");
 }
 
-// Sealed messages between two people (PEERS.md §6.2): only the one it is for opens it;
+// Sealed messages between two people (docs/PEERS.md §6.2): only the one it is for opens it;
 // the host passes it on, and no one else in the room gets it.
 USDCC_TEST(peers_private_messages) {
     auto host = hostRoom();
@@ -489,7 +489,7 @@ USDCC_TEST(peers_send_to_many) {
           "it changed on the way");
 }
 
-// What connections not yet in the room may make the host hold (PEERS.md §7.4): how many
+// What connections not yet in the room may make the host hold (docs/PEERS.md §7.4): how many
 // (Limits::maxPendingMembers, maxPendingRequests), and how large a message Qt buffers
 // before the handshake. Each one over its limit goes; the room still takes members.
 USDCC_TEST(peers_pending_connections_limited) {
@@ -600,7 +600,7 @@ USDCC_TEST(peers_pending_connections_limited) {
     }
 }
 
-// What members may make the host hold in shared state (PEERS.md §7.2): maps they open, the
+// What members may make the host hold in shared state (docs/PEERS.md §7.2): maps they open, the
 // bytes of all maps, and per-peer values. Over a limit, the change is refused and the
 // rest of the room goes on.
 USDCC_TEST(peers_state_limits) {

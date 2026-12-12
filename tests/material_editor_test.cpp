@@ -161,7 +161,7 @@ void drag(QtNodes::GraphicsView* view, QPointF from, QPointF to) {
 // Its middle: not a dot, which are on its sides.
 QPointF grabPoint(QtNodes::NodeGraphicsObject* node) { return node->sceneBoundingRect().center(); }
 
-// Most of a node is its body's colour: the rest is its caption and port names.
+// Most of a node is its body's color: the rest is its caption and port names.
 bool drawnInTheme(QtNodes::GraphicsView* view, QtNodes::NodeGraphicsObject* node) {
     view->centerOn(node);
     const QImage shot = view->grab().toImage();

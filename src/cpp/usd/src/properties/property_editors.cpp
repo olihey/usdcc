@@ -53,7 +53,7 @@ namespace usdcc::usd::properties {
 
 using namespace PXR_NS;
 
-// ---- Hints / base ---------------------------------------------------------
+// --- Hints / base ----------------------------------------------------------
 
 namespace {
 std::optional<std::pair<double, double>> rangeOf(const UsdAttributeLimits& limits) {
@@ -161,7 +161,7 @@ void configureNumber(NumberField* field, const ValueTypeInfo& info, int decimals
     field->setStep(info.isInteger() ? 0.1 : 0.01);
 }
 
-// ---- Bool -----------------------------------------------------------------
+// --- Bool ------------------------------------------------------------------
 
 class BoolEditor : public PropertyEditor {
 public:
@@ -185,7 +185,7 @@ private:
     QCheckBox* m_check;
 };
 
-// ---- Numbers: scalars, vectors, quaternions, colors --------------------------
+// --- Numbers: scalars, vectors, quaternions, colors ---------------------------
 
 class NumericEditor : public PropertyEditor {
 public:
@@ -300,7 +300,7 @@ private:
     ColorSwatch* m_swatch = nullptr;
 };
 
-// ---- Matrices ---------------------------------------------------------------
+// --- Matrices ----------------------------------------------------------------
 
 class MatrixEditor : public PropertyEditor {
 public:
@@ -394,7 +394,7 @@ private:
     QWidget* m_grid;
 };
 
-// ---- Text: string, token, path expression ----------------------------------------
+// --- Text: string, token, path expression -----------------------------------------
 
 class TextEditor : public PropertyEditor {
 public:
@@ -543,7 +543,7 @@ private:
     QComboBox* m_combo;
 };
 
-// ---- Asset paths -----------------------------------------------------------------
+// --- Asset paths ------------------------------------------------------------------
 
 class AssetEditor : public PropertyEditor {
 public:
@@ -791,7 +791,7 @@ private:
     std::function<AssetPathContext()> m_pathContext;
 };
 
-// ---- Arrays ------------------------------------------------------------------------
+// --- Arrays -------------------------------------------------------------------------
 
 class ArrayEditor : public PropertyEditor {
 public:
@@ -859,7 +859,7 @@ private:
     QToolButton* m_edit;
 };
 
-// ---- Values that can't be edited ---------------------------------------------------
+// --- Values that can't be edited ----------------------------------------------------
 
 class ReadOnlyTextEditor : public PropertyEditor {
 public:

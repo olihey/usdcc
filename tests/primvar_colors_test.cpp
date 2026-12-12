@@ -1,5 +1,5 @@
 // Color By (docs/PRIMVAR_VIEWER.md §17): the colorizers, the stage's range and categories, and
-// the scene index filter that hands the colours to Hydra. Runs in usdcc_tests.
+// the scene index filter that hands the colors to Hydra. Runs in usdcc_tests.
 #include "test_harness.h"
 
 #include "usdcc/usd/primvar_colors.h"
@@ -166,7 +166,7 @@ USDCC_TEST(primvar_color_filter) {
     CHECK(!displayColor("/Box").IsEmpty(), "a cube too");
     CHECK(displayColor("/Look").IsEmpty(), "not a material");
 
-    // Its source's edits reach its colours.
+    // Its source's edits reach its colors.
     counter.dirtied = 0;
     input->DirtyPrims({{SdfPath("/Hot"), HdDataSourceLocatorSet{HdPrimvarsSchema::GetDefaultLocator().Append(TfToken("heat"))}}});
     CHECK(counter.dirtied == 1, "dirtied with the primvar");

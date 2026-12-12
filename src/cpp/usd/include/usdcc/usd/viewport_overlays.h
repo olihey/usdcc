@@ -64,7 +64,7 @@ private:
 };
 
 // The built-in overlay's id and what it draws: the stage's primvar elements (Stage::primvarElements())
-// in the selection colour and the one hovered in a light blue, as crosses at points and instances,
+// in the selection color and the one hovered in a light blue, as crosses at points and instances,
 // a face's outline and fill, a mark inside the face at a corner, a curve's line. At most
 // kMaxElements of each.
 inline constexpr const char* kPrimvarElementsOverlay = "usdcc.primvarElements";

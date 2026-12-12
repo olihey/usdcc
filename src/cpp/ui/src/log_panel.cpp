@@ -279,7 +279,7 @@ LogPanel::LogPanel(QWidget* parent, usdcc::core::LogHub& hub, const QString& set
         });
     }
 
-    // --- Behavior -------------------------------------------------------------
+    // --- Behaviour -------------------------------------------------------------
     connect(clearButton, &QToolButton::clicked, this, [this]() {
         m_model->clear();
         markSeen();

@@ -1,6 +1,6 @@
 #pragma once
 
-// A room hosted through a relay (PEERS.md §5.4, PEERS_PROTOCOL.md §11). The host connects
+// A room hosted through a relay (docs/PEERS.md §5.4, docs/PEERS_PROTOCOL.md §11). The host connects
 // out to the relay and gets a room id there; each member that connects to that room comes
 // in over the same connection. The bridge gives each such member a WebSocket of its own to
 // the room's port on the loopback, so the room takes it like any member, and passes the
@@ -15,10 +15,10 @@
 // A room that takes guests gives the bridge its page (setPageFiles()): the bridge sends
 // the files to the relay each time it has the room, and the relay serves them at
 // <relay>/r/<id>/. A page's WebSocket comes with its origin, which the bridge's loopback
-// connection carries on, so the room knows it for a page (PEERS_PROTOCOL.md §11).
+// connection carries on, so the room knows it for a page (docs/PEERS_PROTOCOL.md §11).
 //
 // If the connection to the relay is lost, the members' loopback connections end (they
-// reconnect through the relay and catch up, PEERS_PROTOCOL.md §6), and the bridge connects
+// reconnect through the relay and catch up, docs/PEERS_PROTOCOL.md §6), and the bridge connects
 // again, asking for the same room id.
 
 #include <QByteArray>

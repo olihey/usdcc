@@ -376,7 +376,7 @@ void removePart(Disk& disk) {
 }
 
 // The pieces of every transfer of one room share one budget (Options::messagesPerSecond),
-// so that together they stay under the room's rate limit (PEERS.md §7.4).
+// so that together they stay under the room's rate limit (docs/PEERS.md §7.4).
 struct Bucket {
     double tokens = 0;
     QElapsedTimer refill;
@@ -414,8 +414,7 @@ QString displayName(Room* room, const PeerId& id) {
 
 }  // namespace
 
-// ---------------------------------------------------------------------------------
-// Manifests
+// --- Manifests -------------------------------------------------------------------
 
 qint64 TransferManifest::totalBytes() const {
     qint64 total = 0;
@@ -661,8 +660,7 @@ bool isSafeTransferPath(const QString& path, QString* why) {
     return true;
 }
 
-// ---------------------------------------------------------------------------------
-// A transfer
+// --- A transfer ------------------------------------------------------------------
 
 struct Transfer::Impl {
     explicit Impl(Transfer* transfer) : q(transfer) {}
@@ -1304,8 +1302,7 @@ void Transfer::cancel(const QString& reason) {
     d->end(State::Cancelled, why);
 }
 
-// ---------------------------------------------------------------------------------
-// The inbox
+// --- The inbox -------------------------------------------------------------------
 
 TransferInbox::TransferInbox(Room* room, const QString& channel, Options options, QObject* parent)
     : QObject(parent), m_room(room), m_options(std::move(options)) {
@@ -1460,7 +1457,7 @@ void TransferInbox::onOffer(const Message& message) {
         return;
     }
     // Asked of someone, who may take a while: the sender hears "wait" meanwhile, and again
-    // each time it offers again, so it doesn't give up (PEERS_PROTOCOL.md §9). Asked even for
+    // each time it offers again, so it doesn't give up (docs/PEERS_PROTOCOL.md §9). Asked even for
     // a bundle that is here already: "have" would tell anyone who asks what this member has.
     if (m_options.ask) {
         Pending& pending = m_pending[id];

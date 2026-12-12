@@ -28,7 +28,7 @@ QString iconNameForType(const PXR_NS::TfToken& typeName);
 // The prim's icon name: a class's or a bare over's own icon, else its type's.
 QString iconName(const PXR_NS::UsdPrim& prim);
 
-// What a prim brings in, as a badge at the icon's lower left in the accent colour
+// What a prim brings in, as a badge at the icon's lower left in the accent color
 // (docs/PRIM_ICONS.md §4, §7): an instance (or a prim inside one), a payload, a reference.
 enum class Badge {
     None,

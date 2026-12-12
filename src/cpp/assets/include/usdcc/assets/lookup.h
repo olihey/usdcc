@@ -89,7 +89,7 @@ void setLookupLifetime(std::chrono::milliseconds lifetime);
 // Drops every remembered answer of the process, and what servers said you may do.
 void forgetLookups();
 
-// ---- Mirrors (§4) ----------------------------------------------------------------------
+// --- Mirrors (§4) -----------------------------------------------------------------------
 
 // A URL that didn't answer is tried after an endpoint's other URLs for half a minute,
 // so that not every request waits for its timeout before going to a mirror.

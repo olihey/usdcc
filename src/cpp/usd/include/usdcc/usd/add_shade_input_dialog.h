@@ -83,7 +83,7 @@ private:
     QPushButton* m_add = nullptr;
 };
 
-// Asks for a new input of `prim` and adds it, as one undo step. False if canceled or refused.
+// Asks for a new input of `prim` and adds it, as one undo step. False if cancelled or refused.
 USDCC_USD_UI_API bool addShadeInputInteractively(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& prim, QWidget* parent);
 
 }  // namespace usdcc::usd

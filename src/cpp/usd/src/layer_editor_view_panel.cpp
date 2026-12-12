@@ -315,7 +315,7 @@ LayerEditorViewPanel::LayerEditorViewPanel(StageManager* stageManager, StageRefP
     layout->addWidget(m_splitter, 1);
     setContentWidget(container);
 
-    // The edit target's name is drawn in the accent colour.
+    // The edit target's name is drawn in the accent color.
     usdcc::ui::theme::onChanged(this, [this]() { scheduleRefresh(); });
     connect(&AssetAnswers::instance(), &AssetAnswers::changed, this, [this]() { scheduleRefresh(); });
 

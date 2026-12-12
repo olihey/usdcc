@@ -1,4 +1,4 @@
-// The themes (docs/THEMES.md): the setting, the theme files, the colours and what follows them.
+// The themes (docs/THEMES.md): the setting, the theme files, the colors and what follows them.
 #include "test_harness.h"
 #include "test_settings.h"
 
@@ -44,7 +44,7 @@ QColor over(const QColor& top, const QColor& bottom) {
                             top.blueF() * a + bottom.blueF() * (1 - a));
 }
 
-// The one colour of a line icon.
+// The one color of a line icon.
 QColor iconColor(const QIcon& icon, QIcon::Mode mode = QIcon::Normal, QIcon::State state = QIcon::Off) {
     const QImage image = icon.pixmap(QSize(16, 16), 1.0, mode, state).toImage().convertToFormat(QImage::Format_ARGB32);
     for (int y = 0; y < image.height(); ++y) {

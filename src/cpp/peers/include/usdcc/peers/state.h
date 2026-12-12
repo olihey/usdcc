@@ -1,6 +1,6 @@
 #pragma once
 
-// Shared state (PEERS.md §7.2), from Room::state() and Room::peerState().
+// Shared state (docs/PEERS.md §7.2), from Room::state() and Room::peerState().
 
 #include "usdcc/peers/export.h"
 #include "usdcc/peers/types.h"
@@ -40,7 +40,7 @@ public:
     void set(const QString& key, const QJsonValue& value);
     void remove(const QString& key);
 
-    // The host's: who may write (PEERS.md §6).
+    // The host's: who may write (docs/PEERS.md §6).
     void setSenders(Senders senders) { m_senders = senders; }
     void setNamedSenders(const QList<PeerId>& peers);
     bool maySend(const Peer& peer) const;

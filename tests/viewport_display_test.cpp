@@ -711,8 +711,8 @@ USDCC_TEST(viewport_hvt_outline_option) {
     CHECK(!panel->hydraWindow()->displayOptions().hvtOutline, "and follows it");
 }
 
-// The lead's colour and the hover outline, with HVT's outline (docs/HYDRA_VIEWPORT_TOOLBOX.md
-// §6, phase 4): settings a viewport follows and a session can keep; the lead's colour has a row
+// The lead's color and the hover outline, with HVT's outline (docs/HYDRA_VIEWPORT_TOOLBOX.md
+// §6, phase 4): settings a viewport follows and a session can keep; the lead's color has a row
 // in the Display dialog, used only where HVT draws the outline. The frames are checked on a GPU.
 USDCC_TEST(viewport_hvt_lead_and_hover_options) {
     TestSettings testSettings;

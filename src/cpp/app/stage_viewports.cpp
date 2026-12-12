@@ -64,7 +64,7 @@ void openInitialStage(AppContext& ctx) {
                           positional.mid(1).join(QStringLiteral(", ")).toStdString());
     }
 
-    // The center dock area is established here (rather than by MainWindow)
+    // The centre dock area is established here (rather than by MainWindow)
     // since it's the first USD-dependent panel — see MainWindow's comment on
     // why it no longer seeds a stand-in there itself.
     auto* viewport =
@@ -107,7 +107,7 @@ void showStagesAsTheyOpen(AppContext& ctx) {
     // rebuild the dock area tree, and panels come and go.
     //
     // That viewport is focused and the stage made current (docs/
-    // CURRENT_STAGE.md), as the stage just opened is the one being looked at:
+    // docs/CURRENT_STAGE.md), as the stage just opened is the one being looked at:
     // bringing a tab to the front doesn't move ADS's focus, so the panel
     // focused before would otherwise keep its stage current.
     // Opens off the UI thread behind a progress dialog (the stage named on the

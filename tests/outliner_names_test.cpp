@@ -1,7 +1,7 @@
-// The Outliner's names, coloured and weighted as in usdview
+// The Outliner's names, colored and weighted as in usdview
 // (docs/OUTLINER_NAMES.md): instances, composition arcs, instance proxies,
 // specifiers and inactive prims, the tooltips, an instance's proxies loaded
-// on demand and read-only, and a coloured name keeping its colour on a
+// on demand and read-only, and a colored name keeping its color on a
 // selected row. Runs in usdcc_ui_tests (Qt's offscreen platform).
 #include "test_harness.h"
 

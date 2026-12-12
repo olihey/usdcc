@@ -32,7 +32,7 @@ USDCC_TEST(theme_css_matches_dark_qss) {
     CHECK(!qss.isEmpty() && !css.isEmpty(), "both files read");
     // The header of app.qss, where its tokens are listed.
     const QString header = qss.left(qss.indexOf(QStringLiteral("*/")));
-    // The colours, by name, are in theme.cpp's table.
+    // The colors, by name, are in theme.cpp's table.
     const QString table = readFile(QStringLiteral(USDCC_TEST_DATA_DIR "/../src/cpp/ui/src/theme.cpp"));
     const auto themeColor = [&table](const QString& token) {
         const QRegularExpression row(QStringLiteral("\"%1\", 0x([0-9a-f]{6}),").arg(token));

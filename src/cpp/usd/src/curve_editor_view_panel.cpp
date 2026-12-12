@@ -92,7 +92,7 @@ bool splits(const UsdAttribute& attribute) {
 }
 }  // namespace
 
-// ---- CurveView ------------------------------------------------------------------------------
+// --- CurveView -------------------------------------------------------------------------------
 
 CurveView::CurveView(CurveEditorViewPanel* panel, QWidget* parent) : QWidget(parent), m_panel(panel) {
     setObjectName(QStringLiteral("curveView"));
@@ -313,7 +313,7 @@ void CurveView::paintEvent(QPaintEvent*) {
     }
 
     // Knots and keys: squares; picked ones white, with their tangent handles. The theme's
-    // colours once, not per key: each look-up reads the settings.
+    // colors once, not per key: each look-up reads the settings.
     const double size = pixels(kKnotSize);
     const QColor accent = style::accent(), inset = style::inset(), muted = style::textMuted();
     for (int i = 0; i < int(curves.size()); ++i) {
@@ -521,7 +521,7 @@ void CurveView::keyPressEvent(QKeyEvent* event) {
     event->accept();
 }
 
-// ---- CurveEditorViewPanel -------------------------------------------------------------------
+// --- CurveEditorViewPanel --------------------------------------------------------------------
 
 CurveEditorViewPanel::CurveEditorViewPanel(StageManager* stageManager, StageRefPtr stage,
                                            std::shared_ptr<UndoManager> undoManager, const QString& title,

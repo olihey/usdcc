@@ -107,6 +107,9 @@ wants the clang-format the config is pinned to: `pip install clang-format==22.1.
 The one reformat is in `.git-blame-ignore-revs`; `git config blame.ignoreRevsFile
 .git-blame-ignore-revs` makes `git blame` skip it.
 
+`python tools/comments.py` checks the form of the comments on the lines a branch changes
+([COMMENTS.md](COMMENTS.md)), as CI does for a pull request. It needs only Python.
+
 ## 5. Python bindings (`usdcc.ui`)
 
 `SidePanel` is exposed to Python via Shiboken6, so scripts can add their own side

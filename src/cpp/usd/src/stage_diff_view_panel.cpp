@@ -50,7 +50,7 @@ using usdcc::core::qs;
 namespace {
 
 // Added, removed, changed: as the validation panel's severities, green for added. Every row
-// also has its +, - or ~, so colour isn't the only cue.
+// also has its +, - or ~, so color isn't the only cue.
 const QColor kKindColors[] = {QColor(0x5f, 0xd0, 0x68), QColor(0xff, 0x5f, 0x56), QColor(0xff, 0xbd, 0x2e)};
 const char kMarks[] = {'+', '-', '~'};
 

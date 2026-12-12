@@ -67,7 +67,7 @@ struct OrbitView {
 };
 PXR_NS::GfCamera cameraSeeingView(const PXR_NS::GfCamera& camera, const OrbitView& view, double aspect);
 
-// ---- The resolution gate and safe frames (docs/VIEWPORT_CAMERA.md §4, §6) ----------------
+// --- The resolution gate and safe frames (docs/VIEWPORT_CAMERA.md §4, §6) -----------------
 
 // An image size. A viewport only takes its shape from it: the gate is fitted in the window.
 struct Resolution {
