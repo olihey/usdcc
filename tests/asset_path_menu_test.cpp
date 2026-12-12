@@ -437,6 +437,59 @@ USDCC_TEST(asset_path_menu_asset_field) {
           qPrintable(texts(menu).join(", ")));
 }
 
+// The asset field's revision button (docs/ASSET_PATH_ACTIONS.md §4.2): its pin, a menu of the
+// others whose pick is the field's edit, and none for a path without revisions; and the summary
+// the field's second line, the Dependencies column and the Layer Editor's tooltip show.
+USDCC_TEST(asset_path_menu_asset_field_revision) {
+    Fixture f;
+    CHECK(f.stage, "the stage opened");
+    if (!f.stage) return;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       f.dir.filePath(QStringLiteral("ui.ini")));
+    AssetPathActions::instance().clear();
+    const auto versioning = std::make_shared<GatedVersioning>();
+    versioning->open = true;
+    usdcc::assets::registerVersioning("ver", versioning);
+
+    std::unique_ptr<properties::PropertyEditor> editor(properties::createPropertyEditor(
+        SdfValueTypeNames->Asset, properties::EditorHints::forAttribute(f.attribute("hero"))));
+    editor->setValue(VtValue(SdfAssetPath("ver://lib/chars@approved/hero.usda")));
+    QToolButton* button = nullptr;
+    for (QToolButton* candidate : editor->findChildren<QToolButton*>()) {
+        if (candidate->accessibleName() == QStringLiteral("Revision")) button = candidate;
+    }
+    CHECK(button && button->isVisibleTo(editor.get()) && button->text() == QStringLiteral("@approved") && button->menu(),
+          "a revision button, its pin on it: %s", button ? qPrintable(button->text()) : "none");
+    if (!button || !button->menu()) {
+        usdcc::assets::registerVersioning("ver", nullptr);
+        return;
+    }
+    QMenu* menu = button->menu();
+    Q_EMIT menu->aboutToShow();
+    CHECK(waitFor([menu]() { return menu->actions().size() > 2; }), "the revisions came: %s",
+          qPrintable(texts(menu).join(QLatin1Char('|'))));
+    std::string written;
+    QObject::connect(editor.get(), &properties::PropertyEditor::valueEdited, [&written](const VtValue& value) {
+        if (value.IsHolding<SdfAssetPath>()) written = value.UncheckedGet<SdfAssetPath>().GetAssetPath();
+    });
+    menu->actions()[0]->trigger();
+    CHECK(written == "ver://lib/chars/hero.usda", "Newest picked: the field's edit, %s", written.c_str());
+    CHECK(button->text() == QStringLiteral("Newest"), "and the button says so: %s", qPrintable(button->text()));
+
+    editor->setValue(VtValue(SdfAssetPath("./a.usda")));
+    CHECK(!button->isVisibleTo(editor.get()), "a path without revisions: no button");
+
+    const auto summary = [](const char* path) { return revisionSummary(pickedPathContext(path)); };
+    CHECK(summary("ver://lib/chars@approved/hero.usda") == QStringLiteral("@approved → 12 · newer: 14"),
+          "a label: what it is, and the newer one: %s", qPrintable(summary("ver://lib/chars@approved/hero.usda")));
+    CHECK(summary("ver://lib/chars@14/hero.usda") == QStringLiteral("@14"), "the newest, by its number: %s",
+          qPrintable(summary("ver://lib/chars@14/hero.usda")));
+    CHECK(summary("ver://lib/chars/hero.usda") == QStringLiteral("newest → 14"), "unpinned: %s",
+          qPrintable(summary("ver://lib/chars/hero.usda")));
+    CHECK(summary("./a.usda").isEmpty(), "none for a path without revisions");
+    usdcc::assets::registerVersioning("ver", nullptr);
+}
+
 USDCC_TEST(asset_path_menu_layer_editor) {
     Fixture f;
     CHECK(f.stage, "the stage opened");

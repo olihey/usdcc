@@ -460,7 +460,15 @@ void LayerEditorViewPanel::addItems(const LayerEntry& entry, QTreeWidgetItem* pa
     QStringList tip{qs(entry.identifier)};
     if (const QString path = realPath(entry); !path.isEmpty() && path != tip.front()) tip << usdcc::usd::displayPath(path);
     if (!entry.origin.empty()) tip << tr("From the server '%1'").arg(qs(entry.origin));
-    if (!entry.authoredPath.empty()) tip << tr("As authored: %1").arg(qs(entry.authoredPath));
+    if (!entry.authoredPath.empty()) {
+        tip << tr("As authored: %1").arg(qs(entry.authoredPath));
+        // Which revision, for a server's layer that has them (docs/ASSET_PATH_ACTIONS.md §4.2).
+        AssetPathContext pinned = pickedPathContext(entry.authoredPath);
+        pinned.resolvedPath = entry.identifier;
+        pinned.origin = entry.origin;
+        if (currentStage()) pinned.environment = stageAssetEnvironment(currentStage()->usdStage());
+        if (const QString revision = revisionSummary(pinned); !revision.isEmpty()) tip << tr("Revision: %1").arg(revision);
+    }
     if (entry.layer) tip << tr("Format: %1").arg(qs(entry.layer->GetFileFormat()->GetFormatId().GetString()));
     if (!entry.offset.IsIdentity()) {
         tip << tr("Time offset %1, scale %2").arg(entry.offset.GetOffset()).arg(entry.offset.GetScale());

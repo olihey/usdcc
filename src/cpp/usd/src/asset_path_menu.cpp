@@ -291,62 +291,25 @@ QString revisionLine(const usdcc::assets::Revision& revision) {
     return parts.join(QStringLiteral("  ·  "));
 }
 
-// The Revision menu of `context`'s path (§4.2): Newest, the labels, then the revisions with who,
-// when and the note, the one it's pinned to checked. "Loading…" until the server has said.
-void fillRevisionMenu(QMenu* menu, const AssetPathContext& context) {
-    menu->clear();
-    const std::string pin = context.pin().value_or("");
-    const auto add = [menu, &context, &pin](const QString& text, const std::string& to, const QString& what) {
-        QAction* action = menu->addAction(text);
-        action->setCheckable(true);
-        action->setChecked(to == pin);
-        QObject::connect(action, &QAction::triggered, menu, [context, to, what]() {
-            try {
-                rewriteTo(context, what, context.withPin(to));
-            } catch (const std::exception& error) {
-                reportFailure(what, std::string(error.what()));
-            }
-        });
-    };
-    add(QObject::tr("Newest"), {}, QObject::tr("Use Newest"));
-    std::vector<usdcc::assets::Revision> revisions;
-    QString problem;
-    try {
-        revisions = context.revisions();
-    } catch (const AskingServer&) {
-        problem = QObject::tr("Loading…");
-    } catch (const std::exception& error) {
-        problem = QString::fromStdString(error.what());
-    }
-    if (!problem.isEmpty()) {
-        menu->addAction(problem)->setEnabled(false);
-        return;
-    }
-    std::set<std::string> labels;
-    for (const usdcc::assets::Revision& revision : revisions) {
-        for (const std::string& label : revision.labels) {
-            if (!labels.insert(label).second) continue;
-            add(QStringLiteral("%1 → %2").arg(QString::fromStdString(label), QString::fromStdString(revision.id)), label,
-                QObject::tr("Pin to %1").arg(QString::fromStdString(label)));
-        }
-    }
-    if (!revisions.empty()) menu->addSeparator();
-    for (const usdcc::assets::Revision& revision : revisions) {
-        add(revisionLine(revision), revision.id, QObject::tr("Pin to Revision %1").arg(QString::fromStdString(revision.id)));
-    }
-}
-
-// The Revision entry `menu` has, made a submenu of `context`'s revisions, filled again each time
-// a server answers while the menu is there.
+// The Revision entry `menu` has, made a submenu of `context`'s revisions, each a rewrite of the
+// path where it's written.
 void attachRevisionMenu(QMenu* menu, const AssetPathContext& context) {
     for (QAction* entry : menu->actions()) {
         if (entry->objectName() != QLatin1String("usdcc.revision")) continue;
         auto* revisions = new QMenu(menu);
         revisions->setObjectName(QStringLiteral("usdcc.revision.menu"));
         entry->setMenu(revisions);
-        fillRevisionMenu(revisions, context);
-        QObject::connect(&AssetAnswers::instance(), &AssetAnswers::changed, revisions,
-                         [revisions, context]() { fillRevisionMenu(revisions, context); });
+        const auto pick = [context](const QString& what, const std::string& path) {
+            try {
+                rewriteTo(context, what, path);
+            } catch (const std::exception& error) {
+                reportFailure(what, std::string(error.what()));
+            }
+        };
+        fillRevisionMenu(revisions, context, pick);
+        // Opened again: what the server has said since.
+        QObject::connect(revisions, &QMenu::aboutToShow, revisions,
+                         [revisions, context, pick]() { fillRevisionMenu(revisions, context, pick); });
     }
 }
 
@@ -444,6 +407,76 @@ int addAssetPathActions(QMenu* menu, const std::vector<AssetPathContext>& contex
             });
             reportFailure(title, error);
         });
+}
+
+void fillRevisionMenu(QMenu* menu, const AssetPathContext& context,
+                      std::function<void(const QString& what, const std::string& path)> pick) {
+    if (!menu) return;
+    menu->clear();
+    const std::string pin = context.pin().value_or("");
+    const auto add = [menu, &context, &pin, &pick](const QString& text, const std::string& to, const QString& what) {
+        QAction* action = menu->addAction(text);
+        action->setCheckable(true);
+        action->setChecked(to == pin);
+        QObject::connect(action, &QAction::triggered, menu, [pick, path = context.withPin(to), what]() { pick(what, path); });
+    };
+    add(QObject::tr("Newest"), {}, QObject::tr("Use Newest"));
+    std::vector<usdcc::assets::Revision> revisions;
+    QString problem;
+    try {
+        revisions = context.revisions();
+    } catch (const AskingServer&) {
+        problem = QObject::tr("Loading…");
+        // Filled again as servers answer, until the menu closes; one watcher however often.
+        const QString watching = QStringLiteral("usdcc.revision.watcher");
+        if (!menu->findChild<QObject*>(watching, Qt::FindDirectChildrenOnly)) {
+            auto* watcher = new QObject(menu);
+            watcher->setObjectName(watching);
+            QObject::connect(&AssetAnswers::instance(), &AssetAnswers::changed, watcher,
+                             [menu, context, pick]() { fillRevisionMenu(menu, context, pick); });
+            QObject::connect(menu, &QMenu::aboutToHide, watcher, [watcher]() {
+                watcher->setObjectName(QString());  // not found if it opens again meanwhile
+                watcher->deleteLater();
+            });
+        }
+    } catch (const std::exception& error) {
+        problem = QString::fromStdString(error.what());
+    }
+    if (!problem.isEmpty()) {
+        menu->addAction(problem)->setEnabled(false);
+        return;
+    }
+    std::set<std::string> labels;
+    for (const usdcc::assets::Revision& revision : revisions) {
+        for (const std::string& label : revision.labels) {
+            if (!labels.insert(label).second) continue;
+            add(QStringLiteral("%1 → %2").arg(QString::fromStdString(label), QString::fromStdString(revision.id)), label,
+                QObject::tr("Pin to %1").arg(QString::fromStdString(label)));
+        }
+    }
+    if (!revisions.empty()) menu->addSeparator();
+    for (const usdcc::assets::Revision& revision : revisions) {
+        add(revisionLine(revision), revision.id, QObject::tr("Pin to Revision %1").arg(QString::fromStdString(revision.id)));
+    }
+}
+
+QString revisionSummary(const AssetPathContext& context) {
+    if (!context.versioning()) return {};
+    const std::string pin = context.pin().value_or("");
+    const QString pinned = pin.empty() ? QObject::tr("newest") : QStringLiteral("@") + QString::fromStdString(pin);
+    std::vector<usdcc::assets::Revision> revisions;
+    try {
+        revisions = context.revisions();
+    } catch (const std::exception&) {
+        return pinned;  // asked, or the server couldn't say
+    }
+    const usdcc::assets::Revision* now = usdcc::assets::revisionFor(revisions, pin);
+    if (!now) return pinned;
+    QString summary = now->id == pin ? pinned : QStringLiteral("%1 → %2").arg(pinned, QString::fromStdString(now->id));
+    if (!revisions.empty() && revisions.front().id != now->id) {
+        summary += QObject::tr(" · newer: %1").arg(QString::fromStdString(revisions.front().id));
+    }
+    return summary;
 }
 
 }  // namespace usdcc::usd
