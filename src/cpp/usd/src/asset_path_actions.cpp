@@ -247,7 +247,7 @@ AssetPathContext arcPathContext(const PXR_NS::UsdStageRefPtr& stage, const ArcIn
     }
     if (file && (arc.type == ArcInfo::Type::Reference || arc.type == ArcInfo::Type::Payload)) {
         context.sites.push_back(AssetPathSite{arc.type == ArcInfo::Type::Payload ? Kind::Payload : Kind::Reference,
-                                             arc.layerIdentifier, arc.specPath, arc.assetPath});
+                                              arc.layerIdentifier, arc.specPath, arc.assetPath});
     }
     finish(context);
     return context;

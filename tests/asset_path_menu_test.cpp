@@ -236,7 +236,7 @@ USDCC_TEST(asset_path_menu_asset_field) {
     QFile a(f.dir.filePath(QStringLiteral("a.usda")));
     CHECK(a.open(QIODevice::WriteOnly) && a.write("#usda 1.0\n") > 0, "a.usda written");
     a.close();
-    const QStringList block{"Browse...",  "-",         "Open as Stage", "Show USDA",
+    const QStringList block{"Browse...", "-", "Open as Stage", "Show USDA",
                             "Show Prims", usdcc::ui::showInFileManagerText(), "Copy Path", "Copy Resolved Path"};
 
     // Without a context (Add Input's field): only its own entries.
