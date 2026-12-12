@@ -43,4 +43,17 @@ std::string settingAttribute(const std::string& ns, const std::string& key) {
     return ns + ":" + key;
 }
 
+namespace roles {
+
+const std::vector<std::string>& all() {
+    static const std::vector<std::string> list{samples, noiseThreshold, maxBounces, timeLimit};
+    return list;
+}
+
+bool known(const std::string& role) { return std::find(all().begin(), all().end(), role) != all().end(); }
+
+std::string attribute(const std::string& role) { return "usdcc:render:" + role; }
+
+}  // namespace roles
+
 }  // namespace usdcc::render

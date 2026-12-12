@@ -61,6 +61,32 @@ in the renderer's namespace:
 - **A Hydra delegate starts from Settings > Renderers' values** ([VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md)
   §7), the same ones its viewports use.
 
+**Roles: settings that renderers share.** Some settings mean the same to every renderer that has
+them. A field can name one as its `role` (C++ `RenderSettingField::role`, Python
+`usdcc.render.setting(role=...)`, the list in `usdcc.render.ROLES`), and then:
+
+| Role | Means | Kept as | Taken by |
+|---|---|---|---|
+| `samples` | samples (paths) per pixel at most | `usdcc:render:samples`, int | V-Ray panel's Max samples, RTX panel's Path Tracing samples; a Hydra delegate's `…convergedSamplesPerPixel` / `…samplesToConvergence` |
+| `noiseThreshold` | stop refining a pixel below this noise | `usdcc:render:noiseThreshold`, float | V-Ray's Noise threshold (panel and final); a Hydra delegate's `…convergedVariance` |
+| `maxBounces` | ray depth at most | `usdcc:render:maxBounces`, int | a Hydra delegate's `…maxBounces` (Embree's `ty:maxBounces`) |
+| `timeLimit` | seconds at most, 0: none | `usdcc:render:timeLimit`, double: the job's time limit (§2.3) | V-Ray panel's Max time, in minutes (`role_scale=60`) |
+
+- **A renderer's own attribute comes first.** Where the prim doesn't set it, the role's
+  attribute is taken, converted to the field's units (divided by `roleScale`; an int is rounded)
+  and type. That holds for final renders (`rendererValues()`), a render view panel's Load from
+  Stage, and the Render Settings panel, which shows the role's value as the field's.
+- **Writing:** a render view panel's Save to Stage, and a change in the Render Settings panel,
+  write the role's attribute along with the renderer's own (times `roleScale`). ↺ in the Render
+  Settings panel clears both, so the field is back at its default.
+- **So a value carries over:** samples saved from the RTX panel are what the V-Ray panel loads,
+  and what an Embree or V-Ray final render takes, unless the prim sets their own.
+- **Only numbers have roles,** and a Hydra delegate's settings get theirs by name, as Hydra's
+  `HdRenderSettingsTokens` and the delegates usually call them.
+- **Not tagged:** RTX's final Samples / frames, which is frames in Real-Time and Minimal, so a
+  shared sample count would set a frame count there. V-Ray's GI depth and subdivs, which aren't
+  the same thing as a ray depth or a sample count.
+
 ### 2.3 usdcc's options
 
 These live on the same prim, as custom attributes:
@@ -543,6 +569,7 @@ panel.
 |---|---|
 | `final_render_tiles` | The tiles cover the image once; how overlaps grow and are clipped |
 | `final_render_spec` | Defaults without a prim; New's prims and metadata; resolution from the settings and from the product; namespace filtering; usdcc's options; values converted to the renderer's types; setting and clearing a field |
+| `final_render_roles` | Roles (§2.2): the list; writing a role in its type and the field's units (minutes as the job's seconds); reading it back in another field's type; a renderer's own attribute first; `rendererValues()` falling back to roles; clearing |
 | `final_render_output_names` | Patterns, tokens, frame numbers, PNG AOV names, `productName` |
 | `final_render_scheduler_tiles` | 3 frames × 6 tiles with a gradient renderer, stitched exactly; the snapshot isolated from later edits; the renderer's settings; the EXR files |
 | `final_render_scheduler_retry_and_fail` | Two failures, then success; failing after three tries; Retry; Cancel; Clear Ended |

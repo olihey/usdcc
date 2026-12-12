@@ -720,6 +720,8 @@ bool RenderViewPanel::saveSettingsToStage() {
         if (!prim) return false;
         for (const auto& [field, value] : values) {
             if (!usdcc::render::setFieldValue(prim, *field, value)) return false;
+            // A setting other renderers have too: for them, as its role (FINAL_RENDER.md §2.2).
+            if (!usdcc::render::setRoleValue(prim, *field, value)) return false;
         }
         return true;
     };
@@ -751,7 +753,8 @@ bool RenderViewPanel::loadSettingsFromStage(std::vector<std::string>* skipped) {
     }
     QStringList refused;
     for (const usdcc::render::RenderSettingField& field : m_settingFields) {
-        const PXR_NS::VtValue authored = usdcc::render::fieldValue(prim, field);
+        // The renderer's own attribute, else its role's, which another renderer may have saved.
+        const PXR_NS::VtValue authored = usdcc::render::fieldOrRoleValue(prim, field);
         if (authored.IsEmpty()) continue;
         if (std::optional<PXR_NS::VtValue> value = usdcc::render::fieldValueOf(field, authored)) {
             loaded[field.rendererKey] = *value;

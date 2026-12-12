@@ -208,6 +208,7 @@ A C++ plugin can subclass `RenderViewPanel` directly:
 | `python_render_view_panel` (usdcc_python_tests, [render_view_panel_python_test.cpp](../tests/render_view_panel_python_test.cpp)) | A Python renderer: 20 panels opened and deleted; its toolbar control; every hook; an image handed back; edits; a fatal error; a plugin reload's rebuild; settings from `settings_schema()`, `settings_changed()`, `save_settings_to_stage()` and its undo, `load_settings_from_stage()`, Duplicate and a session keeping them; and the instance letting go when closed |
 | `render_view_panel_settings` (usdcc_ui_tests) | Settings (§9): defaults; values converted to the field's type, and refused out of range, outside the choices or of another kind; `settingsChanged()` only for a change; a new default moving only values left at it; sessions, including a value that no longer fits; the form pinned beside the panel, its ↺ and Reset All; no form for a renderer without settings |
 | `render_view_panel_save_to_stage` (usdcc_ui_tests) | Save to Stage (§9): nothing set saves nothing; a prim made when there's none; the values set, of their USD types, and none of the defaults; one undo step, undone and redone; a prim's own values kept unless the panel sets them; the pinned menu's entry; without an undo manager |
+| `render_view_panel_roles` (usdcc_ui_tests) | Roles (§9): Save writes the role's attribute in its units (minutes as seconds), not for a field without one; another renderer's panel loads it; its own attribute first; a role value out of its range skipped and named |
 | `render_view_panel_load_from_stage` (usdcc_ui_tests) | Load from Stage (§9): none without a prim; values converted to the fields' types; fields the prim doesn't set back to their defaults; unlisted keys kept, other attributes not taken; one `settingsChanged()`; the stage and history unchanged; Save then Load giving the same values; a value out of range skipped and named; the pinned entry, and off without a prim |
 | `vray_render_plugin` (usdcc_python_tests) | The V-Ray plugin on the panel, with its fake renderer, the viewport's camera included (VRAY_RENDER.md §7) |
 
@@ -289,6 +290,9 @@ renderer:
 | V-Ray | Engine; noise threshold, max samples, max time; GI, GI depth ([VRAY_RENDER.md](VRAY_RENDER.md) §5.1) |
 | RTX | Mode; Real-Time / Minimal frames, Path Tracing samples; matching Storm's lights, its multiplier; RTX Tonemap ([RTX_RENDER.md](RTX_RENDER.md)) |
 
-**Next:** roles shared across renderers (samples, noise, time), so that a value can carry over
-from one renderer to another.
+- **Roles** ([FINAL_RENDER.md](FINAL_RENDER.md) §2.2): a field can say other renderers have it too
+  (samples, noise threshold, ray depth, time limit). Save to Stage then writes the role's
+  attribute as well (`usdcc:render:samples`), and Load from Stage takes it for a field whose own
+  attribute the prim doesn't set. So the samples saved from one renderer's panel are what
+  another's loads.
 
