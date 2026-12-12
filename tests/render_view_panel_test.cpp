@@ -701,3 +701,106 @@ USDCC_TEST(render_view_panel_save_to_stage) {
     plain->setSetting(PXR_NS::TfToken("test:samples"), PXR_NS::VtValue(5));
     CHECK(plain->saveSettingsToStage() && attribute(made, "test:samples") == PXR_NS::VtValue(5), "without undo too");
 }
+
+// Load from Stage (docs/RENDER_VIEW_PANEL.md §9): the panel's values become the stage's
+// RenderSettings prim's; the stage doesn't change.
+USDCC_TEST(render_view_panel_load_from_stage) {
+    TestSettings settings;
+    QTemporaryDir folder;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       folder.filePath(QStringLiteral("ui.ini")));
+    StageManager stages;
+    usdcc::usd::UndoManager undo;
+    const StageRefPtr stage = stages.createStage();
+    const PXR_NS::UsdStagePtr usd = stage->usdStage();
+    int closings = 0;
+    auto panel = std::make_unique<SettingsRenderPanel>(&stages, stage, &closings);
+    panel->setUndoManager(&undo);
+    const PXR_NS::TfToken samples("test:samples"), mode("test:mode"), denoise("test:denoise"),
+        exposure("test:exposure"), tint("test:tint");
+    const auto value = [&panel](const PXR_NS::TfToken& key) { return panel->settingValues().at(key); };
+
+    CHECK(!panel->loadSettingsFromStage(), "no RenderSettings prim: nothing to load");
+
+    const PXR_NS::SdfPath path = usdcc::render::createRenderSettings(usd);
+    const PXR_NS::UsdPrim prim = usd->GetPrimAtPath(path);
+    prim.CreateAttribute(samples, PXR_NS::SdfValueTypeNames->Int, true).Set(300);
+    prim.CreateAttribute(mode, PXR_NS::SdfValueTypeNames->Token, true).Set(PXR_NS::TfToken("Good"));
+    prim.CreateAttribute(exposure, PXR_NS::SdfValueTypeNames->Double, true).Set(1.5);  // another type than the field's
+    prim.CreateAttribute(PXR_NS::TfToken("other:samples"), PXR_NS::SdfValueTypeNames->Int, true).Set(9);
+
+    panel->setSetting(denoise, PXR_NS::VtValue(false));     // not on the prim: back to its default
+    panel->setSetting(samples, PXR_NS::VtValue(5));         // on the prim: replaced
+    panel->setSettingOverrides([&]() {                      // a key the renderer doesn't list: kept
+        auto values = panel->settingOverrides();
+        values[PXR_NS::TfToken("gone:key")] = PXR_NS::VtValue(1);
+        return values;
+    }());
+    const std::string layerBefore = [&]() { std::string text; usd->GetRootLayer()->ExportToString(&text); return text; }();
+    const int historyBefore = undo.stack(stage)->count();
+    panel->changes.clear();
+    std::vector<std::string> skipped;
+    CHECK(panel->loadSettingsFromStage(&skipped), "loaded");
+    CHECK(skipped.empty(), "nothing skipped");
+    CHECK(value(samples) == PXR_NS::VtValue(300), "an int from the prim");
+    CHECK(value(mode) == PXR_NS::VtValue(std::string("Good")), "a token as the choice's string");
+    CHECK(value(exposure) == PXR_NS::VtValue(1.5f), "a double as the field's float");
+    CHECK(value(denoise) == PXR_NS::VtValue(true) && panel->settingOverrides().count(denoise) == 0,
+          "a field the prim doesn't set goes back to its default");
+    CHECK(panel->settingOverrides().count(PXR_NS::TfToken("gone:key")) == 1, "an unlisted key the panel had is kept");
+    CHECK(panel->settingOverrides().count(PXR_NS::TfToken("other:samples")) == 0, "other attributes on the prim aren't taken");
+    CHECK(panel->changes.size() == 1 && joined(panel->changes.back()) == "test:denoise,test:exposure,test:mode,test:samples",
+          "one settingsChanged() for what changed: %s", panel->changes.empty() ? "none" : joined(panel->changes.back()).c_str());
+    const std::string layerAfter = [&]() { std::string text; usd->GetRootLayer()->ExportToString(&text); return text; }();
+    CHECK(layerAfter == layerBefore && undo.stack(stage)->count() == historyBefore, "the stage isn't changed, nor its history");
+
+    panel->changes.clear();
+    CHECK(panel->loadSettingsFromStage(), "loading again");
+    CHECK(panel->changes.empty(), "changes nothing, and says nothing");
+
+    // Save then load gives the same values back.
+    panel->setSetting(tint, PXR_NS::VtValue(PXR_NS::GfVec3f(0.5f, 0.25f, 1.0f)));
+    panel->setSetting(samples, PXR_NS::VtValue(42));
+    const auto saved = panel->settingValues();
+    CHECK(panel->saveSettingsToStage(), "saved");
+    panel->setSettingOverrides({});
+    CHECK(panel->loadSettingsFromStage() && panel->settingValues() == saved, "and loaded back the same");
+
+    // A value that doesn't fit is skipped and named.
+    prim.GetAttribute(samples).Set(5000);  // out of range
+    skipped.clear();
+    CHECK(panel->loadSettingsFromStage(&skipped), "loaded with one that doesn't fit");
+    CHECK(skipped == std::vector<std::string>{"test:samples"}, "named: %zu", skipped.size());
+    CHECK(value(samples) == PXR_NS::VtValue(64), "its field at the default");
+    CHECK(value(tint) == PXR_NS::VtValue(PXR_NS::GfVec3f(0.5f, 0.25f, 1.0f)), "the others still loaded");
+
+    // The menu entry, pinned beside the panel.
+    prim.GetAttribute(samples).Set(77);
+    panel->resize(640, 480);
+    panel->show();
+    panel->setOptionsPinned(true);
+    settle(50);
+    QPushButton* load = nullptr;
+    for (auto* entry : panel->pinnedMenu()->findChildren<QPushButton*>(QStringLiteral("optionsEntry")))
+        if (entry->text() == QStringLiteral("Load from Stage")) load = entry;
+    CHECK(load && load->isEnabled(), "Load from Stage in Render Settings");
+    if (load) {
+        load->click();
+        settle(20);
+        CHECK(value(samples) == PXR_NS::VtValue(77), "which loads");
+    }
+    panel->setOptionsPinned(false);
+
+    // A stage without a RenderSettings prim: the entry is off.
+    const StageRefPtr empty = stages.createStage();
+    auto other = std::make_unique<SettingsRenderPanel>(&stages, empty, &closings);
+    other->resize(640, 480);
+    other->show();
+    other->setOptionsPinned(true);
+    settle(50);
+    QPushButton* off = nullptr;
+    for (auto* entry : other->pinnedMenu()->findChildren<QPushButton*>(QStringLiteral("optionsEntry")))
+        if (entry->text() == QStringLiteral("Load from Stage")) off = entry;
+    CHECK(off && !off->isEnabled(), "no prim: Load from Stage is off");
+    other->setOptionsPinned(false);
+}

@@ -260,6 +260,16 @@ builtins.render_tuned = usdcc.app.open_view_panel("test.render-tuned", render_st
     CHECK(run("import usdcc.usd\nusdcc.usd.undo(render_stage)"), "undo");
     CHECK(evaluated("any(p.GetTypeName() == 'RenderSettings' for p in render_stage.Traverse())") == "False",
           "takes the prim away again");
+    // Load from Stage: the prim's values into the panel, the rest back to their defaults.
+    CHECK(evaluated("render_tuned.load_settings_from_stage()") == "None", "no prim: load_settings_from_stage() is None");
+    CHECK(evaluated("render_tuned.save_settings_to_stage()") == "True", "saved again");
+    CHECK(run("render_tuned.reset_setting('probe:samples')\nrender_tuned.reset_setting('probe:tint')\n"
+              "render_tuned.set_setting('probe:quality', 'Good')"),
+          "the panel changed meanwhile");
+    CHECK(evaluated("render_tuned.load_settings_from_stage()") == "[]", "loaded, nothing skipped");
+    CHECK(evaluated("render_tuned.settings()") == "{'probe:quality': 'Fast', 'probe:samples': 16, 'probe:tint': (0.5, 0.25, 1.0)}",
+          "the prim's values, and the default for what it doesn't set: %s", evaluated("render_tuned.settings()").c_str());
+    CHECK(run("import usdcc.usd\nusdcc.usd.undo(render_stage)"), "undoing the save");
     {
         ViewPanel* tuned = nullptr;
         for (ads::CDockWidget* dock : window.dockManager()->dockWidgetsMap())

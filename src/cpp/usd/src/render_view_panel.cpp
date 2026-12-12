@@ -684,10 +684,17 @@ void RenderViewPanel::addSettingsMenu(QMenu* menu) {
         }
         setSettingOverrides(kept);
     });
-    QAction* save = submenu->addAction(tr("Save to Stage"));
-    save->setObjectName(QStringLiteral("renderSettingsSaveToStage"));
     const StageRefPtr stage = currentStage();
     const PXR_NS::SdfPath target = stage ? usdcc::render::defaultRenderSettings(stage->usdStage()) : PXR_NS::SdfPath();
+    QAction* load = submenu->addAction(tr("Load from Stage"));
+    load->setObjectName(QStringLiteral("renderSettingsLoadFromStage"));
+    load->setToolTip(target.IsEmpty() ? tr("The stage has no RenderSettings prim to load from")
+                                      : tr("Takes the settings %1 has; the others go back to their defaults")
+                                            .arg(QString::fromStdString(target.GetString())));
+    load->setEnabled(!target.IsEmpty());
+    connect(load, &QAction::triggered, this, [this]() { loadSettingsFromStage(); });
+    QAction* save = submenu->addAction(tr("Save to Stage"));
+    save->setObjectName(QStringLiteral("renderSettingsSaveToStage"));
     save->setToolTip(target.IsEmpty() ? tr("Writes the settings set here onto a new RenderSettings prim, for final renders")
                                       : tr("Writes the settings set here onto %1, for final renders")
                                             .arg(QString::fromStdString(target.GetString())));
@@ -728,6 +735,40 @@ bool RenderViewPanel::saveSettingsToStage() {
         reportError(tr("Couldn't save the render settings to the stage"), false);
     }
     return saved;
+}
+
+bool RenderViewPanel::loadSettingsFromStage(std::vector<std::string>* skipped) {
+    if (skipped) skipped->clear();
+    const StageRefPtr stage = currentStage();
+    if (!stage) return false;
+    const PXR_NS::UsdStagePtr usdStage = stage->usdStage();
+    const PXR_NS::SdfPath path = usdcc::render::defaultRenderSettings(usdStage);
+    const PXR_NS::UsdPrim prim = path.IsEmpty() ? PXR_NS::UsdPrim() : usdStage->GetPrimAtPath(path);
+    if (!prim) return false;
+    SettingValues loaded;
+    for (const auto& [key, value] : m_settingOverrides) {
+        if (!settingField(key)) loaded[key] = value;  // a renderer that doesn't list it now: kept
+    }
+    QStringList refused;
+    for (const usdcc::render::RenderSettingField& field : m_settingFields) {
+        const PXR_NS::VtValue authored = usdcc::render::fieldValue(prim, field);
+        if (authored.IsEmpty()) continue;
+        if (std::optional<PXR_NS::VtValue> value = usdcc::render::fieldValueOf(field, authored)) {
+            loaded[field.rendererKey] = *value;
+        } else {
+            refused << QString::fromStdString(field.attribute);
+            if (skipped) skipped->push_back(field.attribute);
+        }
+    }
+    setSettingOverrides(loaded);
+    if (!refused.isEmpty()) {
+        USDCC_LOG_WARNING("usdcc.render", "Not loaded from {}, as they don't fit: {}", path.GetString(),
+                          refused.join(QStringLiteral(", ")).toStdString());
+        reportError(tr("Not loaded from %1, as they don't fit: %2")
+                        .arg(QString::fromStdString(path.GetString()), refused.join(QStringLiteral(", "))),
+                    false);
+    }
+    return true;
 }
 
 // --- The view panel's own calls.
