@@ -124,8 +124,9 @@ AppContextScope::~AppContextScope() {
     for (const std::string& id : scriptedPrimvarCommands()) usdcc::usd::PrimvarCommands::instance().remove(id);
     scriptedPrimvarCommands().clear();
 #if USDCC_HAS_PYTHON
-    // And the asset path commands Python added (usdcc.assets.add_path_action()).
+    // And the asset path commands and versionings Python added (usdcc.assets).
     usdcc::usd::python::removeScriptedAssetPathActions();
+    usdcc::usd::python::removeScriptedVersionings();
 #endif
     usdcc::usd::ViewportMenuEntries::instance().clear();
 #if USDCC_HAS_PYTHON

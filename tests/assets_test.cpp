@@ -19,6 +19,7 @@
 #include "usdcc/assets/sources.h"
 #include "usdcc/assets/transport.h"
 #include "usdcc/assets/uri.h"
+#include "usdcc/assets/versioning.h"
 
 #include <pxr/base/tf/getenv.h>
 #include <pxr/base/tf/setenv.h>
@@ -925,6 +926,108 @@ USDCC_TEST(assets_rights_are_asked_once_without_waiting) {
     forgetRights();
     CHECK(!knownRights(prod), "forgotten: unknown again");
     CHECK(waitFor(3), "and asked again");
+    setAnswerListener(nullptr);
+}
+
+namespace {
+
+// Revisions of fake:// files, pinned on their folder as the asset server's are: every file has
+// 14 (newest), 12 (approved) and 11.
+class FakeVersioning : public Versioning {
+public:
+    std::atomic<int> asked{0};
+    std::atomic<int> delayMs{0};
+    std::string lastPath, lastUrl;
+    std::mutex mutex;
+
+    Pin parse(const std::string& assetPath) const override { return parseFolderPin(assetPath); }
+    std::string withPin(const std::string& assetPath, const std::string& pin) const override {
+        return withFolderPin(assetPath, pin);
+    }
+    Result<std::vector<Revision>> revisions(const Endpoint& endpoint, const std::string& path, Cancel&) override {
+        if (delayMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delayMs.load()));
+        ++asked;
+        {
+            const std::lock_guard<std::mutex> lock(mutex);
+            lastPath = path;
+            lastUrl = endpoint.url;
+        }
+        return Result<std::vector<Revision>>::success(
+            {{"14", {}, 300, "ana", "rim light"}, {"12", {"approved"}, 200, "ben", "first look"}, {"11", {}, 100, "ana", ""}});
+    }
+};
+
+}  // namespace
+
+USDCC_TEST(assets_folder_pins) {
+    CHECK(parseFolderPin("fake://studio/chars@12/hero.usda").base == "fake://studio/chars/hero.usda" &&
+              parseFolderPin("fake://studio/chars@12/hero.usda").pin == "12",
+          "the pin on the folder");
+    CHECK(parseFolderPin("fake://studio/chars/hero.usda").pin.empty(), "none: the newest");
+    CHECK(parseFolderPin("fake://studio/hero.usda").pin.empty() && parseFolderPin("hero@3.usda").pin.empty(),
+          "the server's name and a file's own @ are no pin");
+    CHECK(withFolderPin("fake://studio/chars@12/hero.usda", "approved") == "fake://studio/chars@approved/hero.usda",
+          "pinned again");
+    CHECK(withFolderPin("fake://studio/chars@12/hero.usda", "") == "fake://studio/chars/hero.usda", "the newest");
+    CHECK(withFolderPin("fake://studio/hero.usda", "12") == "fake://studio/hero.usda", "no folder to pin");
+}
+
+USDCC_TEST(assets_revisions_are_asked_once_without_waiting) {
+    Fixture f;
+    transport();
+    const auto versioning = std::make_shared<FakeVersioning>();
+    registerVersioning("fake", versioning);
+    std::atomic<int> told{0};
+    setAnswerListener([&told]() { ++told; });
+    const auto waitFor = [&told](int count) {
+        for (int i = 0; i < 500 && told.load() < count; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return told.load() >= count;
+    };
+    CHECK(versioningOf("fake://studio/chars/hero.usda") == versioning && !versioningOf("./chars/hero.usda") &&
+              !versioningOf("webdav://x/a.usda"),
+          "a scheme's, and none for a relative path");
+
+    const Context test(f.config, "test");
+    versioning->delayMs = 100;
+    CHECK(!knownRevisions("fake://studio/chars@12/hero.usda", test, "") &&
+              !knownRevisions("fake://studio/chars/hero.usda", test, ""),
+          "unknown at first, whatever the pin: the menu doesn't wait");
+    CHECK(waitFor(1), "the listener is told when they come");
+    const auto known = knownRevisions("fake://studio/chars@approved/hero.usda", test, "");
+    CHECK(known && known->ok() && known->value.size() == 3 && known->value.front().id == "14", "then known, newest first");
+    CHECK(versioning->asked == 1, "asked once for the file: %d", versioning->asked.load());
+    {
+        const std::lock_guard<std::mutex> lock(versioning->mutex);
+        CHECK(versioning->lastPath == "/chars@12/hero.usda" && !versioning->lastUrl.empty(),
+              "the server's own path, pin and all: %s", versioning->lastPath.c_str());
+    }
+    versioning->delayMs = 0;
+
+    const std::vector<Revision>& revisions = known->value;
+    CHECK(revisionFor(revisions, "") == &revisions[0], "no pin: the newest");
+    CHECK(revisionFor(revisions, "approved") == &revisions[1] && revisionFor(revisions, "12") == &revisions[1],
+          "a label and an id");
+    CHECK(!revisionFor(revisions, "13"), "one the server doesn't have");
+
+    // A resolver of its own, with no server here: the whole URI.
+    registerVersioning("plain", versioning);
+    Cancel cancel;
+    const Revisions plain = askRevisions("plain://anywhere/set@3/a.usda", test, "", cancel);
+    {
+        const std::lock_guard<std::mutex> lock(versioning->mutex);
+        CHECK(plain.ok() && versioning->lastPath == "plain://anywhere/set@3/a.usda" && versioning->lastUrl.empty(),
+              "no server: the URI itself: %s", versioning->lastPath.c_str());
+    }
+    registerVersioning("plain", nullptr);
+    CHECK(knownRevisions("plain://anywhere/set/a.usda", test, "")->status == Status::NotSupported,
+          "a scheme without versioning: not supported");
+
+    // A label moved on the server: the file's list is asked again.
+    const int before = versioning->asked;
+    forgetUris({"fake://studio/chars/hero.usda"}, test);
+    CHECK(!knownRevisions("fake://studio/chars/hero.usda", test, "") && waitFor(3) && versioning->asked == before + 1,
+          "forgotten with the path, and asked again");
+    registerVersioning("fake", nullptr);
     setAnswerListener(nullptr);
 }
 

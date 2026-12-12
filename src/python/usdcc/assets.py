@@ -23,6 +23,8 @@ Commands on an asset path (docs/ASSET_PATH_ACTIONS.md section 5), in every menu 
     def activate(plugin):
         usdcc.assets.add_path_action(plugin.id + ".tracker", "Open in Tracker", open_in_tracker,
                                      schemes=["webdav"])
+
+A resolver's revisions (section 4) come from ``register_versioning()``.
 """
 
 from __future__ import annotations
@@ -148,6 +150,76 @@ def forget(paths: Iterable[str], environment: str | None = None) -> None:
     and the panels show the new answer when it comes. After a command changed them on the server
     (a label moved); a command's context has ``ctx.forget()`` for its own path."""
     _native.asset_forget([str(path) for path in paths], environment or "")
+
+
+# --- Revisions (docs/ASSET_PATH_ACTIONS.md section 4) -------------------------
+
+
+@dataclass(frozen=True)
+class Revision:
+    """A revision of a file on a server, as its protocol's versioning says."""
+
+    id: str  # what goes into a pin: "12"
+    labels: tuple[str, ...] = ()  # the labels on it: ("approved",)
+    time: float = 0.0  # seconds since the epoch; 0 when the server doesn't say
+    by: str = ""
+    note: str = ""
+
+
+def register_versioning(scheme: str, versioning: Any) -> None:
+    """Gives `scheme`'s paths revisions: the revision button and the Revision menu, Pin to This
+    Revision and Use Newest, for a resolver written in Python. `versioning` has three methods:
+
+    - ``parse(path)``: ``(base, pin)``, the path without its pin and the pin ("" for the newest);
+    - ``with_pin(path, pin)``: the path pinned to `pin`, or to the newest for "";
+    - ``revisions(path, server)``: the file's revisions, newest first, each a ``Revision`` or a
+      dict with its fields. `server` is the URL of the server usdcc found `path` on, or "" when
+      usdcc has no server for the scheme, and `path` then is the whole URI.
+
+    ``parse`` and ``with_pin`` are called while a menu is built: text only, no network.
+    ``revisions`` is called on another thread. None takes the scheme's versioning away; a
+    plugin's goes when it's reloaded. ``parse_folder_pin()`` and ``with_folder_pin()`` are the
+    asset server's way, a pin on the file's folder (``chars@12/hero.usda``)."""
+    _native.asset_versioning_register(scheme, versioning)
+    if versioning is not None:
+        _plugins.note("Revisions", scheme + "://")
+        _plugins.track(lambda: _native.asset_versioning_register(scheme, None))
+
+
+def parse_pin(path: str) -> tuple[str, str] | None:
+    """``(base, pin)`` for a path whose scheme has revisions, else None (a relative path never
+    has: it follows its layer)."""
+    parsed = _native.asset_versioning_parse(path)
+    return None if parsed is None else (parsed[0], parsed[1])
+
+
+def with_pin(path: str, pin: str) -> str | None:
+    """`path` pinned to `pin` ("12", "approved"), or to the newest for ""; None when its scheme
+    has no revisions."""
+    return _native.asset_versioning_with_pin(path, pin)
+
+
+def revisions(path: str, environment: str | None = None, origin: str | None = None) -> builtins.list[Revision] | None:
+    """The revisions of the file `path` names, newest first, asked of its server (of `origin`,
+    an endpoint's id, else its stack's first). None when its scheme has no revisions. Waits."""
+    status, result = _native.asset_revisions(path, environment or "", origin or "")
+    if status == "not supported":
+        return None
+    if status:
+        _fail(status, result, path)
+    return [Revision(id, tuple(labels), time, by, note) for id, labels, time, by, note in result]
+
+
+def parse_folder_pin(path: str) -> tuple[str, str]:
+    """``(base, pin)`` of a pin on the file's folder: ``chars@12/hero.usda`` is
+    ``("chars/hero.usda", "12")``. For a versioning to use."""
+    base, pin = _native.asset_parse_folder_pin(path)
+    return base, pin
+
+
+def with_folder_pin(path: str, pin: str) -> str:
+    """`path` with its folder pinned to `pin`, or without a pin for ""."""
+    return _native.asset_with_folder_pin(path, pin)
 
 
 _main_thread_caller = None

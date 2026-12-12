@@ -26,6 +26,7 @@ add_library(usdcc_assets SHARED
     include/usdcc/assets/studio_config.h
     include/usdcc/assets/transport.h
     include/usdcc/assets/uri.h
+    include/usdcc/assets/versioning.h
     src/activity.cpp
     src/caching_resolver.cpp
     src/config.cpp
@@ -35,6 +36,7 @@ add_library(usdcc_assets SHARED
     src/disk_cache.cpp
     src/hash.cpp
     src/http_client.cpp
+    src/kept_answers.h
     src/logins.cpp
     src/lookup.cpp
     src/no_wait.cpp
@@ -43,6 +45,7 @@ add_library(usdcc_assets SHARED
     src/studio_config.cpp
     src/transport.cpp
     src/uri.cpp
+    src/versioning.cpp
 )
 target_include_directories(usdcc_assets PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 # SYSTEM: OpenUSD's headers don't report usdcc's warnings (cmake/modules/UsdccWarnings.cmake).

@@ -7,6 +7,7 @@
 #include "usdcc/assets/context.h"
 #include "usdcc/assets/lookup.h"
 #include "usdcc/assets/server_calls.h"
+#include "usdcc/assets/versioning.h"
 #include "usdcc/usd/asset_servers.h"
 
 #include <pxr/external/boost/python/class.hpp>
@@ -15,8 +16,11 @@
 #include <pxr/external/boost/python/scope.hpp>
 #include <pxr/usd/ar/pyResolverContext.h>
 
+#include <map>
+#include <memory>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace py = pybind11;
@@ -65,7 +69,100 @@ py::tuple entryTuple(const assets::Entry& entry, const std::string& origin) {
     return py::make_tuple(entry.name, entry.isFolder, entry.size, entry.modified, entry.etag, origin);
 }
 
+// A versioning written in Python (usdcc.assets.register_versioning()): `parse(path)` gives
+// (base, pin), `with_pin(path, pin)` the path, `revisions(path, server)` the revisions newest
+// first, each with id, labels, time, by and note (a dict or an object). Called on any thread:
+// each call takes the GIL. A call that raises is an error for that call, logged by the caller.
+class PythonVersioning : public assets::Versioning {
+public:
+    explicit PythonVersioning(py::object object) : m_object(std::move(object)) {}
+    PythonVersioning(const PythonVersioning&) = delete;
+    PythonVersioning& operator=(const PythonVersioning&) = delete;
+    ~PythonVersioning() override {
+        // The last owner may be a worker that asked for revisions, without the GIL.
+        if (!Py_IsInitialized()) {
+            (void)m_object.release();  // Python is gone: nothing to give back
+            return;
+        }
+        const py::gil_scoped_acquire gil;
+        m_object = py::object();
+    }
+
+    assets::Pin parse(const std::string& assetPath) const override {
+        const py::gil_scoped_acquire gil;
+        try {
+            const auto [base, pin] = m_object.attr("parse")(assetPath).cast<std::pair<std::string, std::string>>();
+            return {base, pin};
+        } catch (const std::exception&) {
+            return {assetPath, {}};  // a pin it can't read: none
+        }
+    }
+
+    std::string withPin(const std::string& assetPath, const std::string& pin) const override {
+        const py::gil_scoped_acquire gil;
+        try {
+            return m_object.attr("with_pin")(assetPath, pin).cast<std::string>();
+        } catch (const std::exception&) {
+            return assetPath;
+        }
+    }
+
+    assets::Revisions revisions(const assets::Endpoint& endpoint, const std::string& path, assets::Cancel&) override {
+        const py::gil_scoped_acquire gil;
+        try {
+            std::vector<assets::Revision> made;
+            for (const py::handle item : m_object.attr("revisions")(path, endpoint.url)) {
+                made.push_back(revisionOf(item));
+            }
+            return assets::Revisions::success(std::move(made));
+        } catch (const std::exception& error) {
+            return assets::Revisions::failure(assets::Status::Error, error.what());
+        }
+    }
+
+private:
+    // A field of a dict or an attribute of an object; `fallback` when it has neither.
+    static py::object field(py::handle item, const char* name) {
+        if (py::isinstance<py::dict>(item)) {
+            const py::dict dict = py::reinterpret_borrow<py::dict>(item);
+            return dict.contains(name) ? py::reinterpret_borrow<py::object>(dict[name]) : py::none();
+        }
+        return py::getattr(item, name, py::none());
+    }
+
+    static assets::Revision revisionOf(py::handle item) {
+        assets::Revision revision;
+        revision.id = py::str(field(item, "id")).cast<std::string>();
+        const py::object labels = field(item, "labels");
+        if (!labels.is_none()) revision.labels = labels.cast<std::vector<std::string>>();
+        const py::object time = field(item, "time");
+        if (!time.is_none()) revision.time = time.cast<double>();
+        const py::object by = field(item, "by");
+        if (!by.is_none()) revision.by = by.cast<std::string>();
+        const py::object note = field(item, "note");
+        if (!note.is_none()) revision.note = note.cast<std::string>();
+        return revision;
+    }
+
+    py::object m_object;
+};
+
+// The schemes Python gave a versioning, taken out before Python ends.
+std::set<std::string>& scriptedVersionings() {
+    static std::set<std::string> schemes;
+    return schemes;
+}
+
+py::tuple revisionTuple(const assets::Revision& revision) {
+    return py::make_tuple(revision.id, revision.labels, revision.time, revision.by, revision.note);
+}
+
 }  // namespace
+
+void removeScriptedVersionings() {
+    for (const std::string& scheme : scriptedVersionings()) assets::registerVersioning(scheme, nullptr);
+    scriptedVersionings().clear();
+}
 
 void bindAssets(py::module_& m) {
     m.def("asset_environments", &assetEnvironments, py::call_guard<py::gil_scoped_release>());
@@ -174,6 +271,82 @@ void bindAssets(py::module_& m) {
             assets::forgetUris(uris, contextOf(environment));
         },
         py::arg("uris"), py::arg("environment"));
+
+    // Revisions (docs/ASSET_PATH_ACTIONS.md §4); usdcc/assets.py wraps these. None takes the
+    // scheme's versioning away.
+    m.def(
+        "asset_versioning_register",
+        [](const std::string& scheme, py::object versioning) {
+            if (versioning.is_none()) {
+                scriptedVersionings().erase(scheme);
+                const py::gil_scoped_release release;
+                assets::registerVersioning(scheme, nullptr);
+                return;
+            }
+            auto made = std::make_shared<PythonVersioning>(std::move(versioning));
+            scriptedVersionings().insert(scheme);
+            const py::gil_scoped_release release;
+            assets::registerVersioning(scheme, std::move(made));
+        },
+        py::arg("scheme"), py::arg("versioning"));
+    // (base, pin), or None when the path's scheme has no versioning (a relative path never has).
+    m.def(
+        "asset_versioning_parse",
+        [](const std::string& path) -> py::object {
+            std::shared_ptr<assets::Versioning> versioning;
+            assets::Pin pin;
+            {
+                const py::gil_scoped_release release;
+                assets::loadProtocolPlugins();
+                versioning = assets::versioningOf(path);
+                if (versioning) pin = versioning->parse(path);
+            }
+            if (!versioning) return py::none();
+            return py::make_tuple(pin.base, pin.pin);
+        },
+        py::arg("path"));
+    m.def(
+        "asset_versioning_with_pin",
+        [](const std::string& path, const std::string& pin) -> py::object {
+            std::shared_ptr<assets::Versioning> versioning;
+            std::string made;
+            {
+                const py::gil_scoped_release release;
+                assets::loadProtocolPlugins();
+                versioning = assets::versioningOf(path);
+                if (versioning) made = versioning->withPin(path, pin);
+            }
+            if (!versioning) return py::none();
+            return py::str(made);
+        },
+        py::arg("path"), py::arg("pin"));
+    // ("", [(id, labels, time, by, note)]) newest first, or (status, message).
+    m.def(
+        "asset_revisions",
+        [](const std::string& uri, const std::string& environment, const std::string& origin) -> py::tuple {
+            assets::Revisions revisions;
+            {
+                const py::gil_scoped_release release;
+                const Context context = contextOf(environment);
+                assets::loadProtocolPlugins();
+                assets::Cancel cancel;
+                revisions = assets::askRevisions(uri, context, origin, cancel);
+            }
+            if (!revisions.ok()) return py::make_tuple(assets::statusName(revisions.status), revisions.message);
+            py::list list;
+            for (const assets::Revision& revision : revisions.value) list.append(revisionTuple(revision));
+            return py::make_tuple("", list);
+        },
+        py::arg("uri"), py::arg("environment"), py::arg("origin"));
+    m.def(
+        "asset_parse_folder_pin",
+        [](const std::string& path) {
+            const assets::Pin pin = assets::parseFolderPin(path);
+            return py::make_tuple(pin.base, pin.pin);
+        },
+        py::arg("path"));
+    m.def("asset_with_folder_pin", &assets::withFolderPin, py::arg("path"), py::arg("pin"));
+    py::module_::import("atexit").attr("register")(py::cpp_function([]() { removeScriptedVersionings(); }));
 }
 
 }  // namespace usdcc::usd::python

@@ -36,12 +36,15 @@ Result<std::set<std::string>> askRights(const Endpoint& endpoint, Cancel& cancel
 // The endpoint whose rights count for `uri`: the one named `origin` (the server that answered
 // it), else the first of its stack. False when `uri` names no server.
 bool rightsEndpoint(const std::string& uri, const Context& context, const std::string& origin, Endpoint* endpoint);
+// The same, with the file's path on that server (as Transport::stat() gets it) in `path`.
+bool serverOf(const std::string& uri, const Context& context, const std::string& origin, Endpoint* endpoint,
+              std::string* path);
 // Every answer gone: after a login changed (forgetLookups() calls it).
 void forgetRights();
 
 // What servers answered about `uris`, and their folders, forgotten: the next resolve asks
 // again, and the panels, told now, show the new answer when it comes. After a command
-// changed them on the server (a label moved, a file approved).
+// changed them on the server (a label moved, a file approved). Their lists of revisions too.
 void forgetUris(const std::vector<std::string>& uris, const Context& context);
 
 }  // namespace usdcc::assets

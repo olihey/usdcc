@@ -282,6 +282,72 @@ assert a.remove_path_action("test.label")
           "the Python checks pass");
 }
 
+// A resolver's revisions from Python (docs/ASSET_PATH_ACTIONS.md §4): its versioning's three
+// calls, the list asked of the server the path is on, a failure an error.
+USDCC_TEST(python_assets_revisions) {
+    Servers servers;
+    CHECK(python(R"PY(
+import threading
+import usdcc.assets as a
+
+assert a.parse_folder_pin("fake://studio/chars@12/hero.usda") == ("fake://studio/chars/hero.usda", "12")
+assert a.with_folder_pin("fake://studio/chars/hero.usda", "approved") == "fake://studio/chars@approved/hero.usda"
+assert a.parse_pin("fake://studio/shot.usda") is None, "no versioning yet"
+assert a.revisions("fake://studio/shot.usda", environment="test") is None
+
+
+class Versions:
+    def __init__(self):
+        self.asked = []
+
+    def parse(self, path):
+        return a.parse_folder_pin(path)
+
+    def with_pin(self, path, pin):
+        return a.with_folder_pin(path, pin)
+
+    def revisions(self, path, server):
+        self.asked.append((path, server))
+        return [a.Revision("14", (), 300.0, "ana", "rim light"),
+                {"id": "12", "labels": ["approved"], "time": 200, "by": "ben"},
+                {"id": 11}]
+
+
+versions = Versions()
+a.register_versioning("fake", versions)
+try:
+    assert a.parse_pin("fake://studio/chars@approved/hero.usda") == ("fake://studio/chars/hero.usda", "approved")
+    assert a.parse_pin("./chars/hero.usda") is None, "a relative path has no pin of its own"
+    assert a.with_pin("fake://studio/chars/hero.usda", "12") == "fake://studio/chars@12/hero.usda"
+    got = a.revisions("fake://studio/shot.usda", environment="test")
+    assert [r.id for r in got] == ["14", "12", "11"], got
+    assert got[1] == a.Revision("12", ("approved",), 200.0, "ben", ""), got[1]
+    assert versions.asked[-1][0] == "/shot.usda" and versions.asked[-1][1], versions.asked
+
+    class Broken(Versions):
+        def revisions(self, path, server):
+            raise RuntimeError("the tracker is down")
+
+    a.register_versioning("fake", Broken())
+    try:
+        a.revisions("fake://studio/shot.usda", environment="test")
+    except OSError as error:
+        assert "the tracker is down" in str(error), error
+    else:
+        assert False, "raised"
+
+    # A resolver of its own, with no server here: the whole URI.
+    a.register_versioning("plain", versions)
+    assert [r.id for r in a.revisions("plain://tracker/set@3/a.usda")] == ["14", "12", "11"]
+    assert versions.asked[-1] == ("plain://tracker/set@3/a.usda", ""), versions.asked[-1]
+finally:
+    a.register_versioning("plain", None)
+    a.register_versioning("fake", None)
+assert a.parse_pin("fake://studio/shot.usda") is None, "taken away"
+)PY"),
+          "the Python checks pass");
+}
+
 USDCC_TEST(python_assets_path_actions) {
     CHECK(python(R"PY(
 import usdcc.assets as a
