@@ -6,7 +6,11 @@ revisions, a feed of changes, tasks that run when something changes, and assets 
 request from other data. In a studio it's two programs on one machine, the store and the server.
 In a cloud it's the same server on the cloud's store.
 
-**Status:** planned 2026-12-06, rewritten around an S3 store on 2026-12-08. Nothing is built.
+**Status:** planned 2026-12-06, rewritten around an S3 store on 2026-12-08. Being built as
+[ASSET_SERVER_IMPLEMENTATION.md](ASSET_SERVER_IMPLEMENTATION.md) says: so far the package, its
+signing, its side of the store, the server for reading, the `usdcc://` protocol in usdcc,
+reading (2026-12-11, §15.1), and of phase 2 the server's uploads, delete and move, and saving
+from usdcc.
 "Checked" below means read in this repository; "checked online" means read on the live page on
 the day §18 gives; "tried" means run against RustFS on 2026-12-08 (§2.2); everything else is an
 assumption until it's tried. §16 lists what isn't decided; where the text describes one of those,
@@ -90,7 +94,8 @@ All checked.
   have; CPU renderers work anywhere.
 - **Lookups and transports written in Python** ([PYTHON_RESOLVER.md](PYTHON_RESOLVER.md)) are
   planned, not built. A transport there is `stat`, `fetch`, and optionally `list` and `put`.
-- **`usdcc://` is taken** by Peers' invite links ([PEERS.md](PEERS.md) §5.3).
+- **`usdcc://` is Peers' invite links** ([PEERS.md](PEERS.md) §5.3), and only as
+  `usdcc://join/…` and `usdcc://join?…`: every other name after `usdcc://` is free.
 
 ### 2.2 Tried on RustFS
 
@@ -190,7 +195,9 @@ nothing of RustFS's own is in our code: a store that does this list can take its
 
 ## 5. The API
 
-JSON over HTTPS, under `/api/v1`. The paths below are a sketch that phase 1 fixes.
+JSON over HTTPS, under `/api/v1`. The paths below are a sketch. Those that are built are fixed:
+every call of a library is under `/api/v1/libraries/<name>`, and the package's README has them
+with their fields.
 
 | Call | What |
 |---|---|
@@ -483,7 +490,8 @@ class Products:
 - **It follows a redirect to another host,** which a protocol must ask for
   ([REMOTE_ASSETS.md](REMOTE_ASSETS.md) §8), and sends no login there.
 - **It hashes a file before it's saved:** one more read of it (§16 #9).
-- **Its scheme's name is open** (§16 #4): `usdcc://` is taken.
+- **Its scheme is `usdcc://`** (2026-12-11), shared with Peers' invite links: no library is
+  named `join` ([ASSET_SERVER_IMPLEMENTATION.md](ASSET_SERVER_IMPLEMENTATION.md) §3.1).
 - **More, as the phases come:**
   - **Revisions:** `@<n>` and `@<label>` kept in a path, which the server resolves (§6).
   - **The feed:** a listener per server; answers forgotten for what changed; the offer to reload.
@@ -585,8 +593,7 @@ src/usdcc_assetserver/
   container image.
 - **CI:** a job of its own that runs when this folder changes, against RustFS in a container; the
   client's protocol tests run against the real server and store.
-- **Few dependencies.** Which web framework, and an S3 library or the signing written here:
-  §16 #6.
+- **Few dependencies:** FastAPI for the API, and for S3 the signing written here (§16 #6).
 - **The worker** is in `src/cpp/node`; the protocol plugin in `src/plugins`.
 
 ## 15. Phases
@@ -604,6 +611,67 @@ src/usdcc_assetserver/
 
 Phases 1 and 2 are a library server already. Each later one adds to it without changing them.
 
+### 15.1 Phase 1 as built
+
+Written on 2026-12-11 in three pull requests
+([ASSET_SERVER_IMPLEMENTATION.md](ASSET_SERVER_IMPLEMENTATION.md) §5, which has what each one
+found). What there is:
+
+| Part | Where |
+|---|---|
+| The server: `setup`, `serve`, `scan`, `users` | [src/usdcc_assetserver](../src/usdcc_assetserver), with its own README |
+| Its tests, and the S3 store in memory they run on | `src/usdcc_assetserver/tests` |
+| The store and the server on one machine | `src/usdcc_assetserver/compose.yaml` |
+| The protocol in usdcc | [src/plugins/assetserver](../src/plugins/assetserver) |
+| Its tests, and the server made up for them | `tests/assets_net_test.cpp`, `tests/assets_test_server.cpp` |
+
+**In usdcc** a library is a server of the protocol `usdcc`, as a WebDAV share is one of `webdav`
+([REMOTE_ASSETS.md](REMOTE_ASSETS.md) §4):
+
+1. **Edit > Asset Servers > Add Server**, with the protocol `usdcc` and the library's URL, which
+   ends in the library's name: `https://assets.studio.local:8443/api/v1/libraries/show`.
+2. **A credential** for it, and under **Logins** the token `usdcc-assetserver users add` printed.
+   Every asset server needs one.
+3. **A name in an environment** that has the server in its stack. The name is what paths say:
+   `usdcc://show/Props/Crate/Crate.usd`.
+
+Or the same in the configuration:
+
+```json
+{
+  "environment": "prod",
+  "endpoints": {
+    "show": { "scheme": "usdcc", "url": "https://assets.studio.local:8443/api/v1/libraries/show", "credential": "assets" }
+  },
+  "environments": {
+    "prod": { "usdcc": { "show": ["show"] } }
+  }
+}
+```
+
+After that the Open dialog browses it, stages open from it, and the cache, offline mode and
+several servers behind one name work as for the other protocols: nothing of that is this
+plugin's.
+
+**What differs from the sections above:**
+
+- **Resolving lists a folder whole,** and asks file by file when the server says the folder has
+  too many (1,000 unless the server is told otherwise). The server answers `POST /urls` (§5.3,
+  §10), and usdcc doesn't ask it yet.
+- **`/tree` has no metadata and no thumbnails,** and there's no `/meta`, `/search` or
+  `library.json` yet.
+- **A file's bytes are checked by nothing but TLS:** the SHA-256 the server knows isn't compared
+  after a download.
+- **Not there yet:** writing (phase 2), revisions in a path, the feed, a studio's certificate
+  authority, and the Asset Browser's Add Server.
+- **`usdcc://join…`** is refused by the resolver with a sentence that names Peers, and no server
+  is asked.
+
+**What ran, and what didn't.** The server's tests run in CI against RustFS 1.0.7. The protocol's
+tests run against a server made up in the test program, and one of them against the real server:
+that passes against the server on RustFS in the Linux build of CI. An https server whose store
+is plain http is refused, which no test asks. The app's own dialogs weren't tried by hand.
+
 ## 16. Open questions
 
 1. **A revision for every change, or publishing as a deliberate step?** Every change, with labels
@@ -615,19 +683,21 @@ Phases 1 and 2 are a library server already. Each later one adds to it without c
 3. **Logins for drives and S3 tools** (§11): accounts the administrator makes in the store, or
    short-lived ones the server hands out for a token of its own? The first needs nothing from
    us. The second is one login for everything; whether RustFS can do it isn't tried.
-4. **Names:** the package (`usdcc_assets` is the C++ library the protocols are built on;
-   `usdcc_assetserver` here) and the scheme of its paths.
+4. **Names.** Decided 2026-12-11: the package is `usdcc_assetserver` (`usdcc_assets` is the C++
+   library the protocols are built on), and the scheme of its paths is `usdcc://`.
 5. **Which stores are promised:** RustFS, tried. A cloud's S3, by its documentation, and tried in
    phase 8. Any other only once it passes the package's test of a store (§14).
-6. **The web framework and the S3 library:** the hub uses no framework; server-sent events are
-   more than it does. For S3, the AWS SDK for Python, or the signing and the few calls written
-   here. To be chosen in phase 1, for few dependencies.
+6. **The web framework and the S3 library.** Decided 2026-12-11: FastAPI, and no S3 library.
+   The signing and the dozen calls are written here, and give the same URLs as the AWS SDK for
+   Python does ([ASSET_SERVER_IMPLEMENTATION.md](ASSET_SERVER_IMPLEMENTATION.md) §3.3, §3.4).
 7. **One address or two** (§4): the store on a port of its own, or one proxy in front of both.
    And whether a studio wants the store reachable from outside at all.
 8. **How fast listings are** (§5.3): the store's, of 100,000 keys, and `/tree`'s. To be measured
    in phase 1 before anything is built to help it.
-9. **Hashing before an upload:** usdcc reads a file once more to know its SHA-256. Measured in
-   phase 2; a file of some GB may want it done while it's written.
+9. **Hashing before an upload:** usdcc reads a file once more to know its SHA-256. Measured
+   (2026-12-11): 2.3 seconds for a file of 1 GB, 440 MB a second, with the plain SHA-256 of
+   `usdcc_assets` on one x64 desktop. A file of some GB may still want it done while it's
+   written, or with the processor's own SHA instructions, which are several times as fast.
 10. **How close to NVIDIA's Omniverse Storage APIs?** They split the same way (files with
     versions, notifications, permissions, thumbnails), are in beta, and have no tags or search
     (checked online). Read them before §5 is fixed; follow them where it costs nothing.

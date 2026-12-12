@@ -104,6 +104,7 @@ class VRayBackend:
         self.mode = "interactive"
         self.final = None  # the final render running: (width, height), or None
         self._final_serial = 0
+        self.settings = {}  # the panel's Render Settings (cmd_settings)
 
     def cmd_init(self, sdk, engine="cpu", update_ms=200, license_servers=""):
         sys.path.insert(0, os.path.join(sdk, "python"))
@@ -112,7 +113,7 @@ class VRayBackend:
         vray.setSDKLibraryPath(os.path.join(sdk, "bin"))
         self.vray = vray
         if license_servers:
-            vray.setLicenseServers(license_servers)
+            self._set_license_servers(license_servers)
         # No frame buffer window of V-Ray's own: the image goes to the panel.
         renderer = vray.VRayRenderer(enableFrameBuffer=False, showFrameBuffer=False, useVfbLog=False)
         renderer.setOnLogMessage(self._on_log)
@@ -126,6 +127,20 @@ class VRayBackend:
         self.mode = self.MODES.get(engine, "interactive")
         self.writer.event("ready", version=vray.getVRayVersion(), api=vray.getAPIVersion())
 
+    def _set_license_servers(self, text):
+        """Settings > V-Ray > License server, split into hosts and ports (protocol.py). A
+        setting that can't be read, or that V-Ray refuses, is reported; V-Ray then falls back
+        on its own setup (vrlclient.xml), and its license error follows if that fails too."""
+        try:
+            settings = protocol.license_server_settings(text)
+        except ValueError as error:
+            self.writer.event("error", msg="Settings > V-Ray > License server: %s" % error, fatal=False)
+            return
+        # 0 or True on success; a negative code otherwise (the App SDK's docstring).
+        result = self.vray.setLicenseServers(**settings)
+        if result is False or (not isinstance(result, bool) and result != 0):
+            self.writer.event("error", msg="V-Ray didn't take the license server %r (%s)" % (text, result), fatal=False)
+
     def cmd_load(self, path):
         renderer = self.renderer
         started = time.perf_counter()
@@ -135,6 +150,8 @@ class VRayBackend:
         renderer.load(path)
         self.view = None
         self.loaded = True
+        # Loading makes V-Ray's settings plugins afresh, from the file: the panel's go on them again.
+        interactive_settings(self.writer, renderer, self.settings)
         self._apply_camera()
         self._apply_size()
         self.writer.event("loaded", path=path, seconds=round(time.perf_counter() - started, 3))
@@ -156,6 +173,13 @@ class VRayBackend:
         if self.loaded and self.rendering:
             self.renderer.stop()
             self._start()
+
+    def cmd_settings(self, values):
+        """The panel's Render Settings (schema.interactive()): kept for each load, and applied now
+        to the scene loaded, which V-Ray's interactive mode takes as it renders."""
+        self.settings = dict(values or {})
+        if self.loaded:
+            interactive_settings(self.writer, self.renderer, self.settings)
 
     def cmd_start(self):
         self.rendering = True
@@ -290,10 +314,13 @@ class FakeBackend:
         self.path = None
         self.rendering = False
         self.change = 0
+        self.engine = "cpu"
+        self.settings = {}
         self._stop = threading.Event()
         self._thread = None
 
     def cmd_init(self, sdk, engine="cpu", update_ms=200, license_servers=""):
+        self.engine = engine
         self.writer.event("ready", version="fake", api=0)
 
     def cmd_final(self, path, width, height, region=None, engine="cpu", settings=None, time_limit=0.0):
@@ -329,6 +356,11 @@ class FakeBackend:
         self._restart()
 
     def cmd_engine(self, engine):
+        self.engine = engine
+        self._restart()
+
+    def cmd_settings(self, values):
+        self.settings = dict(values or {})
         self._restart()
 
     def cmd_start(self):
@@ -379,6 +411,28 @@ def _try(writer, what, call):
         call()
     except Exception as error:  # noqa: BLE001 - an older SDK; the render goes on without it
         writer.log("warning", "V-Ray couldn't set the %s: %s" % (what, error))
+
+
+def interactive_settings(writer, renderer, settings):
+    """The V-Ray Render panel's settings (schema.interactive()) on the settings plugins V-Ray's
+    interactive mode reads: SettingsRTEngine's noise threshold, paths per pixel, time limit (in
+    minutes) and GI depth, and global illumination on or off."""
+    if not settings:
+        return
+    classes = renderer.classes
+    names = {"vray:noiseThreshold": ("noise_threshold", float), "vray:maxSamples": ("max_sample_level", int),
+             "vray:maxTime": ("max_render_time", float), "vray:giDepth": ("gi_depth", int)}
+
+    def engine():
+        plugin = classes.SettingsRTEngine.getInstanceOrCreate()
+        for key, (attribute, kind) in names.items():
+            if key in settings:
+                setattr(plugin, attribute, kind(settings[key]))
+
+    _try(writer, "interactive sampling", engine)
+    if "vray:gi" in settings:
+        _try(writer, "global illumination",
+             lambda: setattr(classes.SettingsGI.getInstanceOrCreate(), "on", bool(settings["vray:gi"])))
 
 
 def final_settings(writer, renderer, settings, time_limit):

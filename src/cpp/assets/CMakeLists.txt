@@ -15,6 +15,7 @@ add_library(usdcc_assets SHARED
     include/usdcc/assets/context.h
     include/usdcc/assets/credentials.h
     include/usdcc/assets/disk_cache.h
+    include/usdcc/assets/hash.h
     include/usdcc/assets/http_client.h
     include/usdcc/assets/lookup.h
     include/usdcc/assets/no_wait.h
@@ -31,6 +32,7 @@ add_library(usdcc_assets SHARED
     src/context.cpp
     src/credentials.cpp
     src/disk_cache.cpp
+    src/hash.cpp
     src/http_client.cpp
     src/logins.cpp
     src/lookup.cpp

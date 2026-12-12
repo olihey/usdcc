@@ -14,7 +14,14 @@ camera, or a camera in the stage, and renders again after edits. It is a Python 
    SDK library (`VRaySDKLibrary.dll`) or a current Python module.
 2. **Set up a license.** The App SDK takes an App SDK license and a render license from
    the Chaos license server. *Settings > V-Ray > License server* overrides V-Ray's own
-   setup (`vrlclient.xml`).
+   setup (`vrlclient.xml`): `host` or `host:port` (30304 unless given), or up to three of
+   them separated by commas, tried in order. Without either, V-Ray only asks `localhost`.
+   - **A server on another machine** needs its firewall to let TCP 30304 in. A blocked
+     port times out rather than being refused, and V-Ray says "The Chaos License Server
+     could not be reached".
+   - **The App SDK takes a server's host and port apart** (`setLicenseServers(serverName=,
+     serverPort=)`). The helper splits the setting (`protocol.license_server_settings()`):
+     `"nas1:30304"` given whole is looked up as a host name and never reached.
 3. **The plugin ships with usdcc:** a deploy has it in `plugins\`, always looked in. From a
    build, run `usdcc --plugin-path src/plugins`, or add `src\plugins` in Edit > Settings >
    Plugins. A copy in `%LOCALAPPDATA%\usdcc_config\plugins` wins over the shipped one.
@@ -28,7 +35,7 @@ panel (RENDER_VIEW_PANEL.md §1). What V-Ray adds or decides:
 | Control | What it does |
 |---|---|
 | Render / Stop | The helper process starts with the first render and stays until the panel is deleted, so a second render starts at once. Stop only stops sampling |
-| Engine | In the options menu: CPU, CUDA or RTX (NVIDIA GPUs); added with `populate_options_menu()` |
+| Render Settings | In the options menu: the engine (CPU, CUDA or RTX, NVIDIA GPUs), sampling and GI (§5.1) |
 | Update on Edits | In the options menu: sends the whole stage again, *Re-render after edits* ms after the last edit (`set_edit_delay()`) |
 | Settings (⚙) | The V-Ray page of the Settings dialog |
 
@@ -129,7 +136,7 @@ OpenUSD, as V-Ray for Houdini ships it for Houdini's.
 
 | Direction | Format | Messages |
 |---|---|---|
-| Commands, to the helper's stdin | One JSON line each | `init {sdk, engine, update_ms, license_servers}`, `size {width, height}`, `camera {transform[12], fov, ortho, ortho_width}`, `load {path}`, `engine {engine}`, `start`, `stop`, `quit` |
+| Commands, to the helper's stdin | One JSON line each | `init {sdk, engine, update_ms, license_servers}`, `size {width, height}`, `camera {transform[12], fov, ortho, ortho_width}`, `load {path}`, `engine {engine}`, `settings {values}`, `start`, `stop`, `quit` |
 | Events, on its stdout | A JSON header line, then `size` bytes for an image | `ready {version, api}`, `loaded {path, seconds}`, `state {state}`, `image {w, h, change, format}` with linear float RGBA pixels (`format: "rgba32f"`, from `VRayImage.toIntList("rgba32")`, no sRGB or gamma), which the panel shows through the view transform ([COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md) §6); `"rgba8"` would be display colors, `log {level, msg}`, `error {msg, fatal}` |
 
 - **Before importing V-Ray,** the helper moves its event stream to a copy of stdout and
@@ -158,10 +165,45 @@ On the V-Ray page of the Settings dialog
 |---|---|---|
 | `VRayRender/appSdkFolder` | Folder | `VRAY_APPSDK`, the folder above `VRAY_APPSDK_BIN`, or the installer's folder if it exists |
 | `VRayRender/python` | String | empty: usdcc's own `python.exe` |
-| `VRayRender/licenseServers` | String | empty: V-Ray's own setup |
-| `VRayRender/engine` | Choice | CPU |
+| `VRayRender/licenseServers` | String: `host[:port]`, up to three, comma-separated | empty: V-Ray's own setup |
+| `VRayRender/engine` | Choice | CPU: the default of a panel's and a final render's Engine |
 | `VRayRender/updateInterval` | Int 30–5000 ms | 200 |
 | `VRayRender/editDelay` | Int 50–10000 ms | 500 |
+
+### 5.1 Render Settings
+
+The panel's options menu has Render Settings (RENDER_VIEW_PANEL.md §9), from
+[schema.py](../src/plugins/vray_render/python/usdcc_vray_render/schema.py). The defaults are
+V-Ray's own for interactive rendering. Each panel keeps its own values; sessions and Duplicate
+keep them.
+
+| Setting | Key | V-Ray | Default |
+|---|---|---|---|
+| Engine | `vray:engine` | The interactive render mode: the `engine` command restarts sampling | Settings' Engine |
+| Noise threshold | `vray:noiseThreshold` | `SettingsRTEngine.noise_threshold`; 0: never stops for noise | 0.001 |
+| Max samples | `vray:maxSamples` | `SettingsRTEngine.max_sample_level`, paths per pixel; 0: no limit | 10000 |
+| Max time (min) | `vray:maxTime` | `SettingsRTEngine.max_render_time`, in minutes; 0: no limit | 0 |
+| Global illumination | `vray:gi` | `SettingsGI.on` | on |
+| GI depth | `vray:giDepth` | `SettingsRTEngine.gi_depth`, bounces | 3 |
+
+- **No new export.** A change goes to the helper as the `settings` command, with all the values
+  but the engine. V-Ray's interactive mode takes them as it renders.
+- **Kept across loads.** Loading a file makes V-Ray's settings plugins afresh. The helper
+  applies the values again after each load.
+- **Final renders** have the same keys where they mean the same: Engine, Noise threshold and
+  GI (§10). Interactive mode reads `SettingsRTEngine`, and production reads the image sampler,
+  so the sampling settings differ.
+- **Checked with V-Ray 7 (CPU, 96 × 96, a GI scene, licensed from a license server):**
+
+  | Case | First Done |
+  |---|---|
+  | Defaults | 4.5 s, about 2.5 s of it starting and loading |
+  | Max samples 1, sent before the load | 2.8 s |
+  | Noise threshold 0.3 sent while rendering | Done again 0.12 s later |
+
+  So a setting survives the load and a change takes effect while it renders. A ray depth
+  (`SettingsOptions.mtl_maxDepth`) made no visible difference in interactive mode, so it isn't
+  offered.
 
 ## 6. Measured
 
@@ -187,7 +229,10 @@ renderer. It drives the app's panel through its controls' object names (`renderB
 - the render follows a viewport's camera and a camera prim;
 - an edit exports again;
 - Stop keeps the helper, and deleting the panel ends it and removes the files;
-- a missing App SDK is reported.
+- a missing App SDK is reported;
+- Render Settings (§5.1): the six with V-Ray's defaults; a change sent as `settings` (all but
+  the engine) or as `engine`, with no new export; an engine it doesn't have refused; the
+  defaults back after a reset, and still rendering.
 
 `vray_shader_nodes` ([vray_shader_nodes_test.cpp](../tests/vray_shader_nodes_test.cpp))
 generates definitions from plugininfo-like JSON written for it and loads them through the

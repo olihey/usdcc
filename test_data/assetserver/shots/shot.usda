@@ -1,0 +1,13 @@
+#usda 1.0
+(
+    defaultPrim = "Shot"
+)
+
+def Xform "Shot"
+{
+    def "Hero" (
+        references = @../chars/hero.usda@
+    )
+    {
+    }
+}

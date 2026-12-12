@@ -19,15 +19,18 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QJsonObject>
 
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <string>
 
 using usdcc::scripting::AppContextScope;
 using usdcc::scripting::ScriptedRenderViewPanel;
 using usdcc::test::pythonTestApp;
 using usdcc::ui::MainWindow;
+using usdcc::ui::ViewPanel;
 using usdcc::ui::ViewPanelRegistry;
 using usdcc::usd::StageRefPtr;
 
@@ -183,6 +186,10 @@ builtins.render_status = panel.widget.findChild(QtWidgets.QLabel, "renderStatus"
     CHECK(evaluated("render_button.isChecked()") == "False", "stops rendering");
     CHECK(evaluated("render_panel.calls[-1][0]") == "edited", "without calling stop()");
 
+    // Settings (docs/RENDER_VIEW_PANEL.md §9): none here.
+    CHECK(evaluated("render_panel.settings()") == "{}", "a renderer without settings has none");
+    CHECK(!run("render_panel.set_setting('probe:samples', 4)"), "and set_setting() raises");
+
     // Its plugin reloads (docs/PLUGIN_DEV.md): the open panel gets an instance of the
     // new class, and the old one is closed and let go.
     CHECK(run(R"(
@@ -209,6 +216,57 @@ usdcc.app.register_view_panel("test.render-probe", "Render Probe", Probe2)
                     "'renderResolution').count()") == "5",
           "the panel's own controls are still there");
 
+    // A class with settings: settings_schema() as final renderers have it, settings_changed()
+    // with the values, Duplicate and sessions keep them.
+    CHECK(run(R"(
+import builtins, usdcc.app, usdcc.render
+
+class Tuned(render_probe_class):
+    renderer_name = "Tuned"
+
+    def settings_schema(self):
+        return [usdcc.render.setting("probe:samples", "Samples", "int", 8, minimum=1, maximum=64),
+                usdcc.render.setting("probe:quality", "Quality", "choice", "Fast", choices=["Fast", "Good"]),
+                usdcc.render.setting("probe:tint", "Tint", "color", (1.0, 1.0, 1.0), group="Look")]
+
+    def settings_changed(self, values, changed):
+        self.calls.append(("settings", values, changed))
+
+usdcc.app.register_view_panel("test.render-tuned", "Render Tuned", Tuned)
+builtins.render_tuned = usdcc.app.open_view_panel("test.render-tuned", render_stage)
+)"),
+          "a class with settings");
+    CHECK(evaluated("render_tuned.settings()") == "{'probe:quality': 'Fast', 'probe:samples': 8, 'probe:tint': (1.0, 1.0, 1.0)}",
+          "each at its default: %s", evaluated("render_tuned.settings()").c_str());
+    CHECK(run("render_tuned.set_setting('probe:samples', 16)"), "setting one");
+    CHECK(evaluated("render_tuned.calls[-1]") ==
+              "('settings', {'probe:quality': 'Fast', 'probe:samples': 16, 'probe:tint': (1.0, 1.0, 1.0)}, ['probe:samples'])",
+          "settings_changed() hears of it: %s", evaluated("render_tuned.calls[-1]").c_str());
+    CHECK(!run("render_tuned.set_setting('probe:samples', 100)"), "out of range raises");
+    CHECK(!run("render_tuned.set_setting('probe:quality', 'Best')"), "so does a choice it doesn't have");
+    CHECK(run("render_tuned.set_setting('probe:tint', [0.5, 0.25, 1])"), "a color as a list");
+    CHECK(evaluated("render_tuned.settings()['probe:tint']") == "(0.5, 0.25, 1.0)", "kept as (r, g, b)");
+    CHECK(evaluated("sorted(render_tuned.overridden_settings())") == "['probe:samples', 'probe:tint']",
+          "overridden_settings()");
+    {
+        ViewPanel* tuned = nullptr;
+        for (ads::CDockWidget* dock : window.dockManager()->dockWidgetsMap())
+            if (auto* scripted = qobject_cast<ScriptedRenderViewPanel*>(dock); scripted && scripted->windowTitle().contains("Tuned"))
+                tuned = scripted;
+        CHECK(tuned, "the panel");
+        if (tuned) {
+            std::unique_ptr<ViewPanel> copy(tuned->duplicate(&window));
+            auto* render = qobject_cast<ScriptedRenderViewPanel*>(copy.get());
+            CHECK(render && render->settingOverrides() == qobject_cast<ScriptedRenderViewPanel*>(tuned)->settingOverrides(),
+                  "Duplicate keeps them");
+            const QJsonObject state = tuned->saveSessionState();
+            CHECK(state.value(QStringLiteral("renderSettings")).toObject().value(QStringLiteral("probe:samples")).toInt() == 16,
+                  "so does a session");
+        }
+    }
+    CHECK(run("render_tuned.reset_setting('probe:samples')\nrender_tuned.reset_setting('probe:tint')"), "resetting them");
+    CHECK(evaluated("render_tuned.overridden_settings()") == "[]", "back to the defaults");
+
     closeRenderPanels(window);
     CHECK(evaluated("render_rebuilt.calls.count('close')") == "1", "closing calls close() once");
     CHECK(evaluated("render_rebuilt.is_open()") == "False", "and the panel is gone");
@@ -216,6 +274,7 @@ usdcc.app.register_view_panel("test.render-probe", "Render Probe", Probe2)
     CHECK(evaluated("render_rebuilt.widget is None") == "True", "and it has no widget");
 
     CHECK(run("import builtins, usdcc.app\nusdcc.app.unregister_view_panel('test.render-probe')\n"
+              "usdcc.app.unregister_view_panel('test.render-tuned')\n"
               "for name in [n for n in dir(builtins) if n.startswith('render_')]: delattr(builtins, name)\n"),
           "cleaning up");
 }

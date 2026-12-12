@@ -1,0 +1,272 @@
+# The asset server (docs/ASSET_SERVER.md, src/usdcc_assetserver): Ruff, then its tests against
+# an S3 store in memory and against RustFS in a container, and the server run as a process and
+# asked with curl, to read and to save; its wheel, as a release builds it; and its compose file,
+# brought up. Not a required check, as it only runs when the package changes.
+name: Asset server
+
+on:
+  push:
+    branches: [master]
+    paths: [src/usdcc_assetserver/**, tools/ci/peers_wheel.py, .github/workflows/assetserver.yml]
+  pull_request:
+    paths: [src/usdcc_assetserver/**, tools/ci/peers_wheel.py, .github/workflows/assetserver.yml]
+  workflow_dispatch:
+    inputs:
+      time_keys:
+        description: Also time a folder of 100,000 files (docs/ASSET_SERVER.md §5.3). Some minutes
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: assetserver-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Of this run's store only, which goes with the job.
+  STORE_ACCESS_KEY: usdcc-ci-access
+  STORE_SECRET_KEY: usdcc-ci-secret-key
+  EVENTS_PORT: 8099
+
+jobs:
+  tests:
+    name: assetserver
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: src/usdcc_assetserver
+    services:
+      # The release the package is tried with (src/usdcc_assetserver/README.md). Its changes go
+      # to a port of the runner, where the tests listen: RustFS posts to no address of its own
+      # network unless RUSTFS_OUTBOUND_ALLOW_ORIGINS lists it.
+      store:
+        image: rustfs/rustfs:1.0.7
+        ports:
+          - 9000:9000
+        env:
+          RUSTFS_ACCESS_KEY: usdcc-ci-access
+          RUSTFS_SECRET_KEY: usdcc-ci-secret-key
+          RUSTFS_CONSOLE_ENABLE: "false"
+          RUSTFS_NOTIFY_ENABLE: "true"
+          RUSTFS_NOTIFY_WEBHOOK_ENABLE_PRIMARY: "on"
+          RUSTFS_NOTIFY_WEBHOOK_ENDPOINT_PRIMARY: http://host.docker.internal:8099/store-events
+          RUSTFS_NOTIFY_WEBHOOK_AUTH_TOKEN_PRIMARY: usdcc-ci-events
+          RUSTFS_OUTBOUND_ALLOW_ORIGINS: http://host.docker.internal:8099
+        options: >-
+          --add-host=host.docker.internal:host-gateway
+          --health-cmd "curl -fsS http://127.0.0.1:9000/health/ready"
+          --health-interval 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          # The oldest Python the package takes.
+          python-version: '3.13'
+
+      - name: Install the package's requirements, the tests' and Ruff
+        # Ruff at the release the Script Editor bundles (cmake/modules/UsdccRuff.cmake).
+        run: python -m pip install -r requirements.txt -r tests/requirements.txt ruff==0.17.1
+
+      - name: Ruff
+        run: |
+          ruff check .
+          ruff format --check .
+
+      # As release.yml's assetserver-wheel job, so a release isn't the first to find it broken.
+      - name: Build and check the wheel
+        run: python "$GITHUB_WORKSPACE/tools/ci/peers_wheel.py" --package usdcc_assetserver --version 0.0.0 --out "$RUNNER_TEMP/wheel"
+
+      - name: Tests, against the store in memory and against RustFS
+        env:
+          USDCC_ASSETSERVER_TEST_STORE: http://127.0.0.1:9000
+          USDCC_ASSETSERVER_TEST_STORE_ACCESS_KEY: ${{ env.STORE_ACCESS_KEY }}
+          USDCC_ASSETSERVER_TEST_STORE_SECRET_KEY: ${{ env.STORE_SECRET_KEY }}
+          USDCC_ASSETSERVER_TEST_EVENTS: arn:rustfs:sqs:us-east-1:primary:webhook
+          USDCC_ASSETSERVER_TEST_EVENTS_PORT: ${{ env.EVENTS_PORT }}
+          # What the store above was given as its webhook's token: the server checks it.
+          USDCC_ASSETSERVER_TEST_EVENTS_TOKEN: usdcc-ci-events
+        run: python -m unittest discover -s tests -v
+
+      - name: The command, against RustFS
+        env:
+          USDCC_ASSETSERVER_STORE_ACCESS_KEY: ${{ env.STORE_ACCESS_KEY }}
+          USDCC_ASSETSERVER_STORE_SECRET_KEY: ${{ env.STORE_SECRET_KEY }}
+        run: |
+          python -m pip install --no-deps .
+          usdcc-assetserver setup --store http://127.0.0.1:9000 --library ci-show --events arn:rustfs:sqs:us-east-1:primary:webhook
+          usdcc-assetserver setup --store http://127.0.0.1:9000 --library ci-show
+
+      - name: The server as a process, asked with curl
+        # What docs/ASSET_SERVER_IMPLEMENTATION.md §5.2 is done by: curl with a token lists a
+        # folder, follows /files to the store, and sees a file put there a second ago.
+        env:
+          USDCC_ASSETSERVER_STORE_ACCESS_KEY: ${{ env.STORE_ACCESS_KEY }}
+          USDCC_ASSETSERVER_STORE_SECRET_KEY: ${{ env.STORE_SECRET_KEY }}
+          USDCC_ASSETSERVER_EVENTS_TOKEN: usdcc-ci-events
+          AWS_ACCESS_KEY_ID: ${{ env.STORE_ACCESS_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.STORE_SECRET_KEY }}
+          # A plain upload, with no checksum trailing the body: this step is about the server.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+        run: |
+          state="$RUNNER_TEMP/assetserver-state"
+          server="http://127.0.0.1:$EVENTS_PORT"
+          library="$server/api/v1/libraries/ci-show"
+          token="$(usdcc-assetserver users add ci --state "$state" --library ci-show)"
+          echo "::add-mask::$token"
+          usdcc-assetserver serve --store http://127.0.0.1:9000 --library ci-show --state "$state" --port "$EVENTS_PORT" &
+          curl -fsS --retry 30 --retry-delay 1 --retry-connrefused "$server/" && echo
+
+          # An S3 tool that knows nothing of the server.
+          printf '#usda 1.0\n(a crate)\n' > Crate.usd
+          python -c "import boto3; boto3.client('s3', endpoint_url='http://127.0.0.1:9000', region_name='us-east-1').upload_file('Crate.usd', 'ci-show', 'Props/My Crate/Crate.usd')"
+
+          for _ in $(seq 50); do
+            curl -fsS --oauth2-bearer "$token" "$library/tree/Props/My%20Crate" | tee tree.json | grep -q '"Crate.usd"' && break
+            sleep 0.2
+          done
+          cat tree.json && echo
+          grep -q '"Crate.usd"' tree.json
+          curl -fsS --oauth2-bearer "$token" --head "$library/files/Props/My%20Crate/Crate.usd"
+          # -L goes on to the store. curl leaves the token behind, as usdcc does: another address.
+          curl -fsSL --oauth2-bearer "$token" "$library/files/Props/My%20Crate/Crate.usd" -o got.usd
+          cmp Crate.usd got.usd
+          # And without a token there's nothing.
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$library/tree")" = 401
+
+          # A save through the server (docs/ASSET_SERVER_IMPLEMENTATION.md §6.1): ask, then send
+          # the bytes to the store with the URL and the headers that were answered, and no login.
+          saver="$(usdcc-assetserver users add saver --state "$state" --library ci-show --may read,write)"
+          echo "::add-mask::$saver"
+          status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          # The index hears of a change from the store, some seconds after it.
+          until_it_is() {  # <status> <curl's arguments>
+            for _ in $(seq 150); do
+              if [ "$(status "${@:2}")" = "$1" ]; then return 0; fi
+              sleep 0.2
+            done
+            echo "::error::Not $1 after 30 seconds: ${*:2}"
+            return 1
+          }
+          ask() {  # <file> <path> <base>
+            curl -fsS --oauth2-bearer "$saver" "$library/uploads" --json \
+              "{\"files\":[{\"path\":\"$2\",\"size\":$(stat -c %s "$1"),\"sha256\":\"$(sha256sum "$1" | cut -d' ' -f1)\",\"base\":\"$3\"}]}" \
+              > upload.json
+            jq -r '.files[0].url' upload.json > url.txt
+            jq -r '.files[0].headers | to_entries[] | "\(.key): \(.value)"' upload.json > headers.txt
+          }
+          printf '#usda 1.0\n(saved through the server)\n' > Saved.usd
+          printf '#usda 1.0\n(not what was promised)\n' > Other.usd
+          ask Saved.usd Props/Saved.usd none
+          cat headers.txt
+          # Other content than was promised, then the content itself, then the same once more:
+          # refused, taken, and refused as there already.
+          test "$(status -T Other.usd -H @headers.txt "$(cat url.txt)")" = 400
+          test "$(status -T Saved.usd -H @headers.txt "$(cat url.txt)")" = 200
+          test "$(status -T Saved.usd -H @headers.txt "$(cat url.txt)")" = 412
+          curl -fsSL --oauth2-bearer "$token" "$library/files/Props/Saved.usd" -o saved-back.usd
+          cmp Saved.usd saved-back.usd
+          # Renamed and removed, by the server's own calls to the store.
+          curl -fsS --oauth2-bearer "$saver" "$library/move" --json '{"from":"Props/Saved.usd","to":"Props/Renamed.usd"}' && echo
+          test "$(status --oauth2-bearer "$token" --head "$library/files/Props/Renamed.usd")" = 200
+          until_it_is 404 --oauth2-bearer "$token" --head "$library/files/Props/Saved.usd"
+          curl -fsS --oauth2-bearer "$saver" -X DELETE "$library/files/Props/Renamed.usd" && echo
+          until_it_is 404 --oauth2-bearer "$token" --head "$library/files/Props/Renamed.usd"
+          # Who may only read is signed nothing.
+          test "$(status --oauth2-bearer "$token" "$library/uploads" --json '{"files":[]}')" = 403
+          kill %1
+
+      - name: The store's log, when something failed
+        if: failure()
+        run: docker logs "${{ job.services.store.id }}" 2>&1 | tail -200
+
+  # compose.yaml as its first lines say to use it: the store, a library, the server, a login.
+  compose:
+    name: The compose file
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: src/usdcc_assetserver
+    env:
+      STORE_EVENTS_TOKEN: usdcc-ci-events
+      # What the server writes into the URLs it signs: where this job reaches the store.
+      STORE_PUBLIC_URL: http://127.0.0.1:9000
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Up, a login, and a file put into the store
+        env:
+          AWS_ACCESS_KEY_ID: ${{ env.STORE_ACCESS_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.STORE_SECRET_KEY }}
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+        run: |
+          docker compose up --detach --build
+          curl -fsS --retry 60 --retry-delay 2 --retry-all-errors http://127.0.0.1:8443/ && echo
+          token="$(docker compose run --rm --no-deps -T server users add ci --state /state --library show)"
+          echo "::add-mask::$token"
+          library=http://127.0.0.1:8443/api/v1/libraries/show
+          curl -fsS --oauth2-bearer "$token" http://127.0.0.1:8443/api/v1 && echo
+
+          printf '#usda 1.0\n(a crate)\n' > Crate.usd
+          aws --endpoint-url http://127.0.0.1:9000 --region us-east-1 s3 cp Crate.usd "s3://show/Props/My Crate/Crate.usd"
+          # The store tells the server of the file, some seconds after it's there.
+          for _ in $(seq 60); do
+            if curl -fsS --oauth2-bearer "$token" "$library/tree/Props/My%20Crate" | grep -q '"Crate.usd"'; then break; fi
+            sleep 1
+          done
+          curl -fsS --oauth2-bearer "$token" "$library/tree/Props/My%20Crate"
+          echo
+          # The URL the server signs names the store as this machine reaches it.
+          curl -fsSL --oauth2-bearer "$token" "$library/files/Props/My%20Crate/Crate.usd" -o got.usd
+          cmp Crate.usd got.usd
+
+      - name: Down and up again, and the library and the login are still there
+        run: |
+          docker compose down
+          docker compose up --detach
+          curl -fsS --retry 60 --retry-delay 2 --retry-all-errors http://127.0.0.1:8443/ && echo
+          docker compose run --rm --no-deps -T server users list --state /state | grep '^ci '
+
+      - name: The logs, when something failed
+        if: failure()
+        run: docker compose logs --tail 200 || true
+
+  # Not a check: numbers for the design, asked for by hand.
+  timing:
+    name: 100,000 files, timed
+    if: github.event_name == 'workflow_dispatch' && inputs.time_keys
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: src/usdcc_assetserver
+    services:
+      store:
+        image: rustfs/rustfs:1.0.7
+        ports:
+          - 9000:9000
+        env:
+          RUSTFS_ACCESS_KEY: usdcc-ci-access
+          RUSTFS_SECRET_KEY: usdcc-ci-secret-key
+          RUSTFS_CONSOLE_ENABLE: "false"
+        options: >-
+          --health-cmd "curl -fsS http://127.0.0.1:9000/health/ready"
+          --health-interval 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements.txt
+      - name: Time them
+        env:
+          USDCC_ASSETSERVER_STORE_ACCESS_KEY: ${{ env.STORE_ACCESS_KEY }}
+          USDCC_ASSETSERVER_STORE_SECRET_KEY: ${{ env.STORE_SECRET_KEY }}
+        # The bucket goes with the container.
+        run: python tests/store/time_keys.py --store http://127.0.0.1:9000 --keep | tee -a "$GITHUB_STEP_SUMMARY"

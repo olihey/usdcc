@@ -131,6 +131,36 @@ USDCC_TEST(vray_render_plugin) {
     CHECK(registry.find(QString::fromStdString(id + ".view")), "its panel type");
     CHECK(evaluated("'VRayRender/appSdkFolder' in __import__('usdcc.settings').settings.keys('V-Ray')") == "True",
           "its settings");
+    // Settings > V-Ray > License server, as the App SDK's setLicenseServers() takes it: host and port apart.
+    CHECK(run(R"(
+import builtins
+from usdcc_vray_render.helper import protocol
+builtins.vray_licenses = [
+    protocol.license_server_settings(""),
+    protocol.license_server_settings("nas1"),
+    protocol.license_server_settings("nas1:30305"),
+    protocol.license_server_settings(" a:1 ; b , [fe80::1]:2"),
+    protocol.license_server_settings("fe80::1"),
+]
+builtins.vray_license_errors = []
+for bad in ["nas1:port", "nas1:0", ":30304", "a,b,c,d"]:
+    try:
+        protocol.license_server_settings(bad)
+    except ValueError:
+        builtins.vray_license_errors.append(bad)
+)"),
+          "reading license servers");
+    CHECK(evaluated("vray_licenses[0]") == "{}", "none");
+    CHECK(evaluated("vray_licenses[1]") == "{'serverName': 'nas1', 'serverPort': 30304}", "a host gets the default port");
+    CHECK(evaluated("vray_licenses[2]") == "{'serverName': 'nas1', 'serverPort': 30305}", "host:port is split: %s",
+          evaluated("vray_licenses[2]").c_str());
+    CHECK(evaluated("vray_licenses[3]") ==
+              "{'serverName': 'a', 'serverPort': 1, 'serverName1': 'b', 'serverPort1': 30304, 'serverName2': 'fe80::1', "
+              "'serverPort2': 2}",
+          "three servers, an IPv6 one in brackets: %s", evaluated("vray_licenses[3]").c_str());
+    CHECK(evaluated("vray_licenses[4]") == "{'serverName': 'fe80::1', 'serverPort': 30304}", "a bare IPv6 address");
+    CHECK(evaluated("len(vray_license_errors)") == "4", "bad ports, no host and a fourth server are refused: %s",
+          evaluated("vray_license_errors").c_str());
 
     CHECK(run(R"(
 import builtins, math, sys, usdcc.app, usdcc.settings, usdcc.usd
@@ -206,6 +236,47 @@ builtins.vray_exported = (exported.GetMetadata("renderSettingsPrimPath"),
     // The stage is held while its prim is asked about: a prim outliving its stage has expired.
     CHECK(evaluated("(lambda s: bool(s.GetPrimAtPath('/Added')))(vray_Usd.Stage.Open(vray_test.files._files[-1]))") == "True",
           "with the edit");
+
+    // Render Settings (docs/VRAY_RENDER.md §5.1): the panel's settings, in the options menu, sent
+    // to the helper as they change, with no new export.
+    CHECK(run(R"(
+import builtins
+builtins.vray_commands = []
+def send(name, original=vray_test.client.send, **fields):
+    builtins.vray_commands.append((name, fields))
+    original(name, **fields)
+vray_test.client.send = send
+builtins.vray_before = vray_test.files._files[-1]
+)"),
+          "recording what the panel sends");
+    CHECK(evaluated("sorted(vray_test.settings())") ==
+              "['vray:engine', 'vray:gi', 'vray:giDepth', 'vray:maxSamples', 'vray:maxTime', 'vray:noiseThreshold']",
+          "the panel's settings: %s", evaluated("sorted(vray_test.settings())").c_str());
+    CHECK(evaluated("vray_test.settings()['vray:maxSamples']") == "10000", "V-Ray's own defaults");
+    CHECK(run("vray_test.set_setting('vray:maxSamples', 16)\nvray_test.set_setting('vray:gi', False)"), "setting two");
+    CHECK(evaluated("[f['values']['vray:maxSamples'] for n, f in vray_commands if n == 'settings']") == "[16, 16]",
+          "each goes to the helper with all of them: %s", evaluated("vray_commands").c_str());
+    CHECK(evaluated("[f['values']['vray:gi'] for n, f in vray_commands if n == 'settings'][-1]") == "False", "GI off");
+    CHECK(evaluated("'vray:engine' in vray_commands[-1][1]['values']") == "False", "without the engine");
+    CHECK(run("vray_test.set_setting('vray:engine', 'CUDA')"), "the engine");
+    CHECK(evaluated("vray_commands[-1]") == "('engine', {'engine': 'cuda'})", "goes as the engine command: %s",
+          evaluated("vray_commands[-1]").c_str());
+    CHECK(evaluated("any(n == 'load' for n, f in vray_commands) or vray_test.files._files[-1] != vray_before") == "False",
+          "and nothing is exported again");
+    CHECK(run("import builtins\n"
+              "try:\n"
+              "    vray_test.set_setting('vray:engine', 'Vulkan')\n"
+              "    builtins.vray_refused = False\n"
+              "except ValueError:\n"
+              "    builtins.vray_refused = True\n"),
+          "an engine it doesn't have");
+    CHECK(evaluated("vray_refused") == "True", "is refused");
+    CHECK(evaluated("vray_test.engine") == "CUDA", "and the engine stays");
+    CHECK(run("vray_test.reset_setting('vray:engine')\nvray_test.reset_setting('vray:maxSamples')\nvray_test.reset_setting('vray:gi')"),
+          "resetting them");
+    CHECK(evaluated("vray_test.overridden_settings()") == "[]", "back to the defaults");
+    CHECK(waitFor("vray_status.text().startswith(('Done', 'Rendering'))", 10000), "and it still renders: %s",
+          evaluated("vray_status.text()").c_str());
 
     CHECK(run(R"(
 import builtins

@@ -116,6 +116,8 @@ release changed.
 - **[Remote assets](docs/REMOTE_ASSETS.md):** load assets through `https://`,
   [`webdav://`](docs/WEBDAV_RESOLVER.md) and [`s3://`](docs/S3_RESOLVER.md) paths, with a
   cache on disk. WebDAV can be written to as well.
+- **[Asset server](docs/ASSET_SERVER.md):** usdcc's own small server on an S3 store, read through
+  and saved to through `usdcc://` paths. Being built: metadata and search come next.
 - **[Asset picker](docs/ASSET_PICKER.md):** one dialog that browses local files and servers.
 
 ### The application

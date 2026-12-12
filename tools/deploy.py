@@ -137,11 +137,11 @@ BUILD_ONLY_FILES = ["*.pdb", "*.lib", "*.exp", "*.ilk"]
 PYSIDE_BUILD_ONLY = ["__pycache__", "include", "typesystems", "glue", "lib", "doc", "scripts"]
 # Built ones, from build/plugins: Jolt Physics, with Jolt's library and licence in its
 # folder (docs/PHYSICS.md section 4.1). MIT, so in every artifact. And the protocols of
-# remote assets, http, webdav and s3 (docs/REMOTE_ASSETS.md section 11): a usd/ folder each,
+# remote assets, http, webdav, s3 and assetserver (docs/REMOTE_ASSETS.md section 11): a usd/ folder each,
 # and fbx, the FBX file format with ufbx in it and ufbx's licence (docs/MESH_IMPORT.md 8.1),
 # on bin's usdcc_assets, libcurl, zlib and pugixml. Not beside the plugin: OpenUSD loads
 # a plugin's library with plain LoadLibraryW, which doesn't look there.
-SHIPPED_NATIVE_PLUGINS = ["physics_jolt", "http", "webdav", "s3", "fbx", "viewport_broadcast", "uv_view"]
+SHIPPED_NATIVE_PLUGINS = ["physics_jolt", "http", "webdav", "s3", "assetserver", "fbx", "viewport_broadcast", "uv_view"]
 
 # Qt modules offered only under GPL-3.0 or a commercial licence, with no LGPL option
 # (Qt's documentation of each module). The standard release is BSD-3-Clause and ships
@@ -874,7 +874,7 @@ def main(argv=None):
         "bin/usdcc_assets.dll", "bin/libcurl.dll", "licenses/vcpkg/curl.txt", "licenses/vcpkg/pugixml.txt",
         "bin/pugixml.dll",
         # The remote asset protocols this build has: a usd/ folder each.
-        *[f"plugins/{protocol}/usd/plugInfo.json" for protocol in _shipped(["http", "webdav", "s3", "fbx"])],
+        *[f"plugins/{protocol}/usd/plugInfo.json" for protocol in _shipped(["http", "webdav", "s3", "assetserver", "fbx"])],
         *(["plugins/fbx/licenses/ufbx/LICENSE"] if _shipped(["fbx"]) else []),
     ]
     if has_velopack:

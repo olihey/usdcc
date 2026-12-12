@@ -45,12 +45,12 @@ package directory, not bin. Example runtime.json:
 
 Open RTX Render from the stage view menu and press Render. Real-Time, Path Tracing
 and Minimal are available. Path Tracing starts with one sample and refines toward
-the sample budget in Settings > RTX; the other modes use a frame budget. Cold
+its sample budget; the other modes use a frame budget. Cold
 shader compilation can take minutes. Status and Log report progress while Qt
 continues processing events.
 
 With its own camera exposure, ovrtx renders lights about 1/1134 as bright as Storm.
-Settings > RTX > Lighting > **Match Storm light intensities** (on by default) gives the RTX
+**Match Storm light intensities** (on by default) gives the RTX
 camera unit exposure instead, with **Intensity multiplier** on top. Turn it off for scenes
 lit for Omniverse. Lights themselves aren't changed, so distant and normalized sphere
 lights still differ ([RTX_LIGHT_INTENSITY.md](RTX_LIGHT_INTENSITY.md)).
@@ -70,14 +70,26 @@ while it watches ([VIEWPORT_BROADCAST.md](VIEWPORT_BROADCAST.md) §11.10).
 | Camera | Options | Follow the viewport, choose a scene camera, or use a panel-local Free Camera |
 | Resolution | Options | Fit the panel or use a fixed output size |
 | Update on Edits | Options | Follow edits elsewhere; unsupported incremental edits reload the snapshot |
-| Mode | Options | Real-Time, Path Tracing or Minimal; a change reloads |
 | View Transform | Options | The OCIO view the linear `HdrColor` frame is shown with (the app's; [COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md) §5) |
-| RTX Tonemap | Options | Show ovrtx's own tonemapped `LdrColor` instead, as Omniverse does; a change reloads. Off by default |
+| Render Settings | Options | The panel's own Mode, budgets, light matching and RTX Tonemap (below); a change reloads |
 | Fit to View | Options, or the Fit to view shortcut (F) over the image | Frame the whole scene |
 | Reset Camera | Options, or Home over the image | Restore the default orbit pose |
 | Orbit | Left drag, or the navigation scheme's (Alt+left) | [NAVIGATION.md](NAVIGATION.md): Settings > Navigation's scheme, as in the viewport |
 | Pan | The scheme's (middle drag) | |
 | Zoom | Wheel, a pinch, or the scheme's (Alt+right drag) | |
+
+**Render Settings** ([RENDER_VIEW_PANEL.md](RENDER_VIEW_PANEL.md) §9) are each panel's own.
+Settings > RTX gives their defaults, and a value left at its default follows a change there.
+Sessions and Duplicate keep the values set.
+
+| Setting | Key | Default |
+|---|---|---|
+| Mode | `rtx:mode`: Real-Time, Path Tracing or Minimal | Settings > RTX > Mode |
+| Real-Time / Minimal frames | `rtx:frames`, 1–4096 | Settings > RTX's frame budget |
+| Path Tracing samples | `rtx:samples`, 1–4096 | Settings > RTX's sample budget |
+| Match Storm light intensities | `omni:rtx:usdcc:matchStormLights`, as final renders' | Settings > RTX > Lighting |
+| Intensity multiplier | `omni:rtx:usdcc:lightMultiplier`, as final renders' | Settings > RTX > Lighting |
+| RTX Tonemap | `rtx:tonemap`: ovrtx's own tonemapped `LdrColor`, as Omniverse shows it, instead of `HdrColor` through the view transform | Off |
 
 Navigation switches to Free Camera. It never edits authored cameras, moves the
 followed viewport, changes selection or creates undo entries. Duplicate panels
@@ -200,7 +212,9 @@ CUDA/Vulkan development tools. Disabled builds ignore stale RTX build artifacts.
 
 Plugin ID `org.usdcc.rtx-render` and panel ID `org.usdcc.rtx-render.view` are
 preserved for layout restoration. RtxRender/maxFrames seeds the new frame/sample
-budgets once; existing new values win. Mode/edit delay retain their keys. Retired
+budgets once; existing new values win. Mode/edit delay retain their keys. Mode, the budgets
+and light matching are now the defaults of each panel's Render Settings: a panel that leaves
+one at its default follows a change in Settings, where Mode used to be read once, by new panels. Retired
 Python copies with this plugin ID are ignored before duplicate resolution and
 package planning, including higher-priority user copies. Remove obsolete copies;
 they cannot serve as a fallback. Deploy replacement removes stale deploy files.

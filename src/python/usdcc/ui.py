@@ -267,11 +267,19 @@ class RenderViewPanel:
     - ``stage_changed(stage)``: the panel shows another stage (or None); a
       ``reload()`` follows when there is one.
     - ``populate_options_menu(menu)``: entries for the options menu.
+    - ``settings_schema()``: the renderer's settings, a list of ``usdcc.render.setting()``
+      dicts as a final renderer's ``settings_schema()`` has them. The panel shows them in its
+      options menu's Render Settings, keeps the values set there (sessions, Duplicate) and
+      hands them on with ``settings_changed()`` (docs/RENDER_VIEW_PANEL.md section 9). Asked
+      when the panel is made and when Settings change, so a default may come from Settings.
+    - ``settings_changed(values, changed)``: every setting's value by key, and the keys that
+      changed. Calls ``reload()`` here; a renderer that can take a value as it renders does
+      that instead.
     - ``close()``: the panel is going away; end what was started. Called once.
 
     It calls back with ``show_image()``, ``set_state()``, ``show_message()``,
     ``report_error()``, ``set_rendering()`` and ``set_edit_delay()``, and reads
-    ``camera()`` and ``render_size()``. ``self.stage`` is the stage shown,
+    ``camera()``, ``render_size()`` and ``settings()``. ``self.stage`` is the stage shown,
     ``self.widget`` the panel's content widget (the app's, so don't keep it past
     ``close()``). Exceptions raised from the hooks are logged (python.exception).
     """
@@ -328,6 +336,12 @@ class RenderViewPanel:
 
     def populate_options_menu(self, menu: _QtWidgets.QMenu) -> None:
         pass
+
+    def settings_schema(self) -> list[dict[str, Any]]:
+        return []
+
+    def settings_changed(self, values: dict[str, Any], changed: list[str]) -> None:
+        self._panel.default_settings_changed()
 
     def options_changed(self) -> None:
         """Says what the options show has changed: a pinned menu is built again."""
@@ -418,6 +432,27 @@ class RenderViewPanel:
     def stage_is_animated(self) -> bool:
         """Whether anything on the stage is animated."""
         return self._panel.stage_is_animated()
+
+    def settings(self) -> dict[str, Any]:
+        """Every setting ``settings_schema()`` lists, by key: the value set in this panel, else
+        its default."""
+        return dict(self._panel.settings())
+
+    def overridden_settings(self) -> list[str]:
+        """The keys of the settings set in this panel, not left at their default."""
+        return list(self._panel.overridden())
+
+    def set_setting(self, key: str, value: Any) -> None:
+        """Sets a setting as Render Settings does: converted to its type (a number for a number,
+        one of a choice's choices, an (r, g, b) tuple for a color). ``settings_changed()``
+        follows. Raises ValueError for a key it doesn't list or a value that doesn't fit."""
+        if not self._panel.set_setting(str(key), value):
+            raise ValueError("%r isn't a setting of this renderer, or %r doesn't fit it" % (key, value))
+
+    def reset_setting(self, key: str) -> None:
+        """Back to the default. Raises ValueError for a key it doesn't list."""
+        if not self._panel.reset_setting(str(key)):
+            raise ValueError("%r isn't a setting of this renderer" % (key,))
 
     def is_open(self) -> bool:
         """False once the panel is gone; the calls above then raise RuntimeError."""
@@ -586,6 +621,10 @@ def _render_camera(values):
     camera.ortho_width = ortho_width
     camera.prim = Sdf.Path(prim) if prim else None
     return camera
+
+
+def _render_settings_changed(panel, values, changed):
+    panel.settings_changed(dict(values), list(changed))
 
 
 def _render_stage_edited(panel, resynced, changed):

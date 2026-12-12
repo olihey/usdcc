@@ -156,6 +156,12 @@ be one pip reads (`-alpha.N`, `-beta.N`, `-rc.N`), or this job fails and the oth
 `build.yml`'s `linux` job runs the same script on every build. It hasn't run in a release yet
 (2026-12-01).
 
+The `assetserver-wheel` job attaches `usdcc_assetserver-<version>-py3-none-any.whl` the same
+way: the asset server ([ASSET_SERVER.md](ASSET_SERVER.md)), for the machine that serves a
+studio's libraries, on Python 3.13 or newer. The same script builds it, with
+`--package usdcc_assetserver`, and starts `usdcc-assetserver` for its help; the `Asset server`
+workflow runs it on every change of the package. It hasn't run in a release yet (2026-12-11).
+
 **The app is signed ad hoc, not by a Developer ID**, so macOS refuses a downloaded one at
 first. Say so in the release's section of the changelog: open it once, then System Settings >
 Privacy & Security > Open Anyway. With a Developer ID the secret `MACOS_SIGN_IDENTITY` names

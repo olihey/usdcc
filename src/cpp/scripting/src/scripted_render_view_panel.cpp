@@ -1,6 +1,7 @@
 // pybind11 (and with it Python.h) first: Python.h must precede the standard
 // headers.
 #include "python_object.h"
+#include "render_setting_python.h"
 
 #include "usdcc/scripting/scripted_render_view_panel.h"
 
@@ -106,7 +107,22 @@ void bindRenderViewPanelHandle(py::module_& m) {
         .def("render_size", [](const RenderViewPanelHandle& self) {
             const QSize size = self.get().renderSize();
             return py::make_tuple(size.width(), size.height()); })
-        .def("content_address", [](const RenderViewPanelHandle& self) { return reinterpret_cast<std::uintptr_t>(self.get().contentWidget()); });
+        .def("content_address", [](const RenderViewPanelHandle& self) { return reinterpret_cast<std::uintptr_t>(self.get().contentWidget()); })
+        // The renderer's settings (docs/RENDER_VIEW_PANEL.md §9).
+        .def("settings", [](const RenderViewPanelHandle& self) {
+            py::dict values;
+            for (const auto& [key, value] : self.get().settingValues()) values[py::str(key.GetString())] = pythonSettingValue(value);
+            return values; })
+        .def("overridden", [](const RenderViewPanelHandle& self) {
+            py::list keys;
+            for (const auto& [key, value] : self.get().settingOverrides()) keys.append(py::str(key.GetString()));
+            return keys; })
+        .def("set_setting", [](const RenderViewPanelHandle& self, const std::string& key, const py::object& value) {
+                const PXR_NS::VtValue converted = pythonValueAsIs(value);
+                if (converted.IsEmpty()) return false;
+                return self.get().setSetting(PXR_NS::TfToken(key), converted); }, py::arg("key"), py::arg("value"))
+        .def("reset_setting", [](const RenderViewPanelHandle& self, const std::string& key) { return self.get().resetSetting(PXR_NS::TfToken(key)); }, py::arg("key"))
+        .def("default_settings_changed", [](const RenderViewPanelHandle& self) { self.get().defaultSettingsChanged(); });
 }
 
 ScriptedRenderViewPanel::ScriptedRenderViewPanel(usdcc::usd::StageManager* stageManager, StageRefPtr stage,
@@ -182,6 +198,7 @@ void ScriptedRenderViewPanel::rebuild(std::shared_ptr<PythonObject> pythonClass)
 usdcc::ui::ViewPanel* ScriptedRenderViewPanel::duplicate(QWidget* parent) const {
     auto* copy = new ScriptedRenderViewPanel(stageManager(), currentStage(), windowTitle(), m_class, parent);
     copy->setColorView(colorView());
+    copy->setSettingOverrides(settingOverrides());
     return copy;
 }
 
@@ -255,6 +272,33 @@ void ScriptedRenderViewPanel::stageEdited(const usdcc::usd::StageChanges& change
     try {
         bridge("_render_stage_edited")(m_instance->object, pathStrings(changes.resyncedPaths),
                                        pathStrings(changes.changedInfoOnlyPaths));
+    } catch (std::exception& error) {
+        logPythonError(error);
+    }
+}
+
+std::vector<usdcc::render::RenderSettingField> ScriptedRenderViewPanel::settingsSchema() {
+    if (!m_instance) return {};
+    py::gil_scoped_acquire gil;
+    try {
+        return settingFieldsFromPython(m_instance->object.attr("settings_schema")());
+    } catch (py::error_already_set& error) {
+        logPythonError(error);
+    } catch (const std::exception& error) {
+        USDCC_LOG_ERROR("python.exception", "settings_schema(): {}", error.what());
+    }
+    return {};
+}
+
+void ScriptedRenderViewPanel::settingsChanged(const SettingValues& values, const std::vector<PXR_NS::TfToken>& changed) {
+    if (!m_instance) return;
+    py::gil_scoped_acquire gil;
+    try {
+        py::dict pythonValues;
+        for (const auto& [key, value] : values) pythonValues[py::str(key.GetString())] = pythonSettingValue(value);
+        py::list keys;
+        for (const PXR_NS::TfToken& key : changed) keys.append(py::str(key.GetString()));
+        bridge("_render_settings_changed")(m_instance->object, pythonValues, keys);
     } catch (std::exception& error) {
         logPythonError(error);
     }

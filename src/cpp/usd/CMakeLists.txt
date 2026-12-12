@@ -456,6 +456,8 @@ add_library(usdcc_usd_ui SHARED
     src/share/presence.cpp
     include/usdcc/usd/render/render_menu.h
     src/render/render_menu.cpp
+    include/usdcc/usd/render/render_settings_form.h
+    src/render/render_settings_form.cpp
     include/usdcc/usd/render/render_settings_view_panel.h
     src/render/render_settings_view_panel.cpp
     include/usdcc/usd/render/render_queue_panel.h

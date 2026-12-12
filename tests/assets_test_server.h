@@ -7,6 +7,7 @@
 // real servers do differently or wrong.
 
 #include <atomic>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -101,6 +102,49 @@ struct S3Server {
 };
 
 ServerResponse serveS3(S3Server& server, const ServerRequest& request);
+
+// A usdcc asset server over a folder (docs/ASSET_SERVER.md, src/usdcc_assetserver): the
+// folder is one library. It's two servers, as the real thing is: the API, which wants a
+// token and answers a file with a URL of the store's, and the store, which serves that
+// URL and wants no login. `storeUrl` is where the API's URLs point: the store's TestServer.
+//
+// A save is POST /uploads to the API, which signs a URL for that content (its SHA-256),
+// that condition (If-Match, If-None-Match) and that user, and a PUT of the bytes to the
+// store with the headers the API answered. The store refuses a PUT whose headers aren't
+// the ones signed (403), whose condition doesn't hold (412), and whose body isn't that
+// content (400).
+struct AssetServerFake {
+    std::filesystem::path root;
+    std::string library = "show";
+    std::string token = "uas_test-token";  // the bearer token the API wants
+    std::string user = "anna";             // whose it is: an upload's x-amz-meta-by
+    std::string storeUrl;
+    std::atomic<int> folderLimit{1000};    // the most entries of a folder in one answer
+    std::atomic<bool> down{false};         // 503 on everything, from both
+    std::atomic<int> runOut{0};            // the next so many URLs have run out when the store gets them
+    std::atomic<int> withLogin{0};         // requests the store refused for carrying an Authorization header
+    std::atomic<int> unsignedRequests{0};  // and for having no signature, or a wrong one
+    std::atomic<bool> mayWrite{true};      // off: the token may only read, and /uploads is refused
+    std::atomic<bool> hasUploads{true};    // off: a server from before it took saves
+    // The index a moment behind the store, as the real server's is until the store's event
+    // comes: while this is set, /tree and HEAD answer a file the store took as it was
+    // before, and don't know one that's new. heard() is the events arriving.
+    std::atomic<bool> indexBehind{false};
+    void heard();
+
+    struct Before {
+        bool there = false;
+        std::string etag;
+        uint64_t size = 0;
+    };
+    std::mutex mutex;
+    std::map<std::string, Before> before;  // by path in the library: what the index still has
+};
+
+// The API's answer: /api/v1/libraries/<library>/tree, /files and /uploads.
+ServerResponse serveAssetServerApi(AssetServerFake& server, const ServerRequest& request);
+// The store's: /<library>/<key>?…&X-Amz-Signature=<what the API signed>.
+ServerResponse serveAssetServerStore(AssetServerFake& server, const ServerRequest& request);
 
 // A port nothing listens on, for "connection refused".
 int unusedPort();

@@ -595,7 +595,7 @@ if(WIN32)
     # The test server's sockets.
     target_link_libraries(usdcc_assets_tests PRIVATE ws2_32)
 endif()
-# The http://, webdav:// and s3:// protocols, tested against a server inside the test program:
+# The http://, webdav://, s3:// and usdcc:// protocols, tested against a server inside the test program:
 # those the build has (docs/BUILD_OPTIONS.md); a protocol's tests need its directory defined.
 target_compile_definitions(usdcc_assets_tests PRIVATE USDCC_ASSETS_FAKE_PROTOCOL_DIR="${_usdcc_fake_protocol}")
 add_dependencies(usdcc_assets_tests usdccFakeProtocol)
@@ -610,6 +610,11 @@ endif()
 if(USDCC_BUILD_S3)
     target_compile_definitions(usdcc_assets_tests PRIVATE USDCC_ASSETS_S3_PROTOCOL_DIR="${CMAKE_BINARY_DIR}/plugins/s3/usd")
     add_dependencies(usdcc_assets_tests usdccS3Protocol)
+endif()
+if(USDCC_BUILD_ASSETSERVER)
+    target_compile_definitions(usdcc_assets_tests
+        PRIVATE USDCC_ASSETS_ASSETSERVER_PROTOCOL_DIR="${CMAKE_BINARY_DIR}/plugins/assetserver/usd")
+    add_dependencies(usdcc_assets_tests usdccAssetServerProtocol)
 endif()
 foreach(_assets_target usdccFakeProtocol usdcc_assets_tests)
     # USD's headers ask for the release Python import library in every configuration.
@@ -697,6 +702,33 @@ if(_usdcc_peers_uv AND USDCC_PYTHON_EXECUTABLE)
              COMMAND "${_usdcc_peers_python}" -m unittest discover -s "${CMAKE_CURRENT_SOURCE_DIR}/peers_python")
 else()
     message(STATUS "No uv: usdcc_peers' Python tests are left out")
+endif()
+
+# The asset server (docs/ASSET_SERVER.md, src/usdcc_assetserver), tested against an S3 store in
+# memory: its signing, its side of the store, its index, its API and its command. A virtual environment of its
+# own, build/assetserver-venv, as usdcc_peers has, from its pinned requirements.txt; it needs
+# Python 3.13, which OpenUSD's is. Against RustFS it's tested by .github/workflows/assetserver.yml.
+set(_usdcc_assetserver_dir "${CMAKE_SOURCE_DIR}/src/usdcc_assetserver")
+set(_usdcc_assetserver_venv "${CMAKE_BINARY_DIR}/assetserver-venv")
+if(WIN32)
+    set(_usdcc_assetserver_python "${_usdcc_assetserver_venv}/Scripts/python.exe")
+else()
+    set(_usdcc_assetserver_python "${_usdcc_assetserver_venv}/bin/python")
+endif()
+if(_usdcc_peers_uv AND USDCC_PYTHON_EXECUTABLE AND NOT USDCC_PYTHON_VERSION VERSION_LESS "3.13")
+    add_custom_command(
+        OUTPUT "${_usdcc_assetserver_venv}/requirements.stamp"
+        COMMAND "${_usdcc_peers_uv}" venv --quiet --allow-existing --python "${USDCC_PYTHON_EXECUTABLE}" "${_usdcc_assetserver_venv}"
+        COMMAND "${_usdcc_peers_uv}" pip install --quiet --python "${_usdcc_assetserver_python}" -r "${_usdcc_assetserver_dir}/requirements.txt"
+        COMMAND ${CMAKE_COMMAND} -E copy "${_usdcc_assetserver_dir}/requirements.txt" "${_usdcc_assetserver_venv}/requirements.stamp"
+        DEPENDS "${_usdcc_assetserver_dir}/requirements.txt"
+        COMMENT "Making build/assetserver-venv for usdcc_assetserver (FastAPI, uvicorn, httpx)"
+        VERBATIM)
+    add_custom_target(usdcc_assetserver_python_env ALL DEPENDS "${_usdcc_assetserver_venv}/requirements.stamp")
+    add_test(NAME usdcc_assetserver_python_tests
+             COMMAND "${_usdcc_assetserver_python}" -m unittest discover -s "${_usdcc_assetserver_dir}/tests")
+else()
+    message(STATUS "No uv, or a Python before 3.13: usdcc_assetserver's tests are left out")
 endif()
 if(WIN32)
     # usdcc_peers.dll beside the test program on every build, as for usdcc_assets_tests.

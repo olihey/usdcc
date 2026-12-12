@@ -1,0 +1,87 @@
+# The asset server of docs/ASSET_SERVER.md §4 on one machine: the store, a library in it, and
+# the server.
+#
+#   STORE_ACCESS_KEY=… STORE_SECRET_KEY=… STORE_EVENTS_TOKEN=… docker compose up
+#   docker compose run --rm server users add anna --state /state --library show
+#
+# RustFS at the release this package is tried with, its S3 side on port 9000; `setup` run once
+# for the library LIBRARY ("show" unless set); and the server on port 8443, plain HTTP. The
+# second line makes a login and prints its token.
+#
+# A signed URL names the store by STORE_PUBLIC_URL, which must be the address other machines
+# reach port 9000 at: http://localhost:9000 unless set, which is this machine only.
+#
+# Not run on the machine this was written on, which has no Docker: the workflow's "compose"
+# job runs it (.github/workflows/assetserver.yml).
+
+services:
+  store:
+    image: rustfs/rustfs:1.0.7
+    environment:
+      RUSTFS_ACCESS_KEY: ${STORE_ACCESS_KEY:?the store's access key}
+      RUSTFS_SECRET_KEY: ${STORE_SECRET_KEY:?the store's secret key}
+      # Its own web page: nothing here needs it.
+      RUSTFS_CONSOLE_ENABLE: "false"
+      # Every write and delete, posted to the server (docs/ASSET_SERVER.md §8.1).
+      RUSTFS_NOTIFY_ENABLE: "true"
+      RUSTFS_NOTIFY_WEBHOOK_ENABLE_PRIMARY: "on"
+      RUSTFS_NOTIFY_WEBHOOK_ENDPOINT_PRIMARY: http://server:8443/store-events
+      RUSTFS_NOTIFY_WEBHOOK_AUTH_TOKEN_PRIMARY: ${STORE_EVENTS_TOKEN:?a token for the store's posts to the server}
+      # RustFS posts to no address of its own network unless it's listed here.
+      RUSTFS_OUTBOUND_ALLOW_ORIGINS: http://server:8443
+    ports:
+      - "9000:9000"
+    volumes:
+      - store-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 5s
+      retries: 20
+
+  setup:
+    build: .
+    command:
+      - setup
+      - --store
+      - http://store:9000
+      - --library
+      - ${LIBRARY:-show}
+      - --events
+      - arn:rustfs:sqs:us-east-1:primary:webhook
+    environment:
+      USDCC_ASSETSERVER_STORE_ACCESS_KEY: ${STORE_ACCESS_KEY:?the store's access key}
+      USDCC_ASSETSERVER_STORE_SECRET_KEY: ${STORE_SECRET_KEY:?the store's secret key}
+    depends_on:
+      store:
+        condition: service_healthy
+    restart: "no"
+
+  server:
+    build: .
+    command:
+      - serve
+      - --store
+      - http://store:9000
+      - --store-public-url
+      - ${STORE_PUBLIC_URL:-http://localhost:9000}
+      - --library
+      - ${LIBRARY:-show}
+      - --state
+      - /state
+    environment:
+      USDCC_ASSETSERVER_STORE_ACCESS_KEY: ${STORE_ACCESS_KEY:?the store's access key}
+      USDCC_ASSETSERVER_STORE_SECRET_KEY: ${STORE_SECRET_KEY:?the store's secret key}
+      # What the store sends with its posts, above.
+      USDCC_ASSETSERVER_EVENTS_TOKEN: ${STORE_EVENTS_TOKEN:?a token for the store's posts to the server}
+    ports:
+      - "8443:8443"
+    volumes:
+      - server-state:/state
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  store-data:
+  server-state:

@@ -1,8 +1,13 @@
 #include "assets_test_server.h"
 
+#include "usdcc/assets/hash.h"
 #include "usdcc/assets/http_client.h"
 #include "usdcc/assets/paths.h"
 #include "usdcc/assets/uri.h"
+
+#include <pxr/pxr.h>
+#include <pxr/base/js/json.h>
+#include <pxr/base/js/value.h>
 
 #include <algorithm>
 #include <cctype>
@@ -95,6 +100,7 @@ const char* reasonOf(int code) {
         case 206: return "Partial Content";
         case 207: return "Multi-Status";
         case 302: return "Found";
+        case 307: return "Temporary Redirect";
         case 304: return "Not Modified";
         case 400: return "Bad Request";
         case 403: return "Forbidden";
@@ -610,6 +616,376 @@ ServerResponse serveS3(S3Server& server, const ServerRequest& request) {
         if (server.missingIs403) return s3Error(403, "AccessDenied", "Access Denied");
         return s3Error(404, "NoSuchKey", "The specified key does not exist.");
     }
+    ServerResponse response;
+    const std::string etag = etagOf(file);
+    response.headers.push_back({"ETag", etag});
+    response.headers.push_back({"Last-Modified", usdcc::assets::formatHttpDate(kModified)});
+    if (headerOf(request, "if-none-match") == etag) {
+        response.code = 304;
+        return response;
+    }
+    response.body = readFile(file);
+    return response;
+}
+
+namespace {
+
+std::string jsonText(const std::string& text) {
+    std::string out = "\"";
+    for (const char c : text) {
+        if (c == '"' || c == '\\') out += '\\';
+        out += c;
+    }
+    return out + "\"";
+}
+
+ServerResponse refusal(int code, const char* name, const std::string& message) {
+    ServerResponse response;
+    response.code = code;
+    response.headers.push_back({"Content-Type", "application/json"});
+    response.body = std::string("{\"code\": \"") + name + "\", \"message\": " + jsonText(message) + "}";
+    return response;
+}
+
+// What the fake's API signs a key with, and its store checks: nothing of SigV4 but that
+// the store takes only what the API made.
+std::string signatureOf(const AssetServerFake& server, const std::string& key) {
+    return usdcc::assets::stableHash(server.token + "|" + key, 32);
+}
+
+// And an upload to it: with the headers that must come with it, as they must be.
+std::string uploadSignatureOf(const AssetServerFake& server, const std::string& key, const std::string& checksum,
+                              const std::string& condition, const std::string& by) {
+    return usdcc::assets::stableHash(server.token + "|PUT|" + key + "|" + checksum + "|" + condition + "|" + by, 32);
+}
+
+// A SHA-256 as S3's x-amz-checksum-sha256 has it: its 32 bytes in base64.
+std::string checksumOf(const std::string& hex) {
+    static const char kBase64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string bytes;
+    for (size_t i = 0; i + 1 < hex.size(); i += 2) bytes += static_cast<char>(std::stoi(hex.substr(i, 2), nullptr, 16));
+    std::string out;
+    for (size_t i = 0; i < bytes.size(); i += 3) {
+        const unsigned a = static_cast<unsigned char>(bytes[i]);
+        const unsigned b = i + 1 < bytes.size() ? static_cast<unsigned char>(bytes[i + 1]) : 0;
+        const unsigned c = i + 2 < bytes.size() ? static_cast<unsigned char>(bytes[i + 2]) : 0;
+        out += kBase64[a >> 2];
+        out += kBase64[((a & 3) << 4) | (b >> 4)];
+        out += i + 1 < bytes.size() ? kBase64[((b & 15) << 2) | (c >> 6)] : '=';
+        out += i + 2 < bytes.size() ? kBase64[c & 63] : '=';
+    }
+    return out;
+}
+
+bool isHex64(const std::string& text) {
+    return text.size() == 64 && std::all_of(text.begin(), text.end(), [](unsigned char c) { return std::isxdigit(c) != 0; });
+}
+
+// A file as the API's index has it: as it is, or, with the index behind, as it was before
+// the store took a newer one. False when the index doesn't know it.
+bool indexed(AssetServerFake& server, const std::string& path, const fs::path& file, uint64_t* size, std::string* etag) {
+    {
+        const std::lock_guard<std::mutex> lock(server.mutex);
+        const auto was = server.before.find(path);
+        if (was != server.before.end()) {
+            *size = was->second.size;
+            *etag = was->second.etag;
+            return was->second.there;
+        }
+    }
+    std::error_code error;
+    *size = fs::file_size(file, error);
+    *etag = etagOf(file);
+    return true;
+}
+
+// And a folder: the index has one for as long as it has a file in it or below.
+bool indexedFolder(AssetServerFake& server, const std::string& path, const fs::path& folder) {
+    {
+        const std::lock_guard<std::mutex> lock(server.mutex);
+        if (server.before.empty()) return true;
+    }
+    std::error_code error;
+    for (const fs::directory_entry& each : fs::recursive_directory_iterator(folder, error)) {
+        if (!each.is_regular_file(error)) continue;
+        const std::string below = usdcc::assets::toUtf8(fs::relative(each.path(), folder, error).generic_string());
+        uint64_t size = 0;
+        std::string etag;
+        if (indexed(server, path.empty() ? below : path + "/" + below, each.path(), &size, &etag)) return true;
+    }
+    return false;
+}
+
+// POST /uploads: for each file, where it goes and with which headers, or that it's there.
+ServerResponse signUploads(AssetServerFake& server, const ServerRequest& request) {
+    PXR_NAMESPACE_USING_DIRECTIVE
+    if (!server.hasUploads) return refusal(404, "not_found", "Not found");
+    if (request.method != "POST") return refusal(405, "not_this_way", "POST");
+    if (!server.mayWrite) {
+        return refusal(403, "not_allowed", "'" + server.user + "' may not write to the library '" + server.library + "'");
+    }
+    const JsValue root = JsParseString(request.body);
+    const JsObject* asked = root.IsObject() ? &root.GetJsObject() : nullptr;
+    const auto files = asked ? asked->find("files") : JsObject::const_iterator();
+    if (!asked || files == asked->end() || !files->second.IsArray() || files->second.GetJsArray().empty()) {
+        return refusal(400, "bad_request", "'files': a list of the files to save");
+    }
+    const auto text = [](const JsObject& object, const char* key) {
+        const auto found = object.find(key);
+        return found != object.end() && found->second.IsString() ? found->second.GetString() : std::string();
+    };
+    std::string json = "{\"files\": [";
+    for (const JsValue& value : files->second.GetJsArray()) {
+        if (!value.IsObject()) return refusal(400, "bad_request", "'files': each one an object");
+        const JsObject& file = value.GetJsObject();
+        const std::string path = text(file, "path");
+        const std::string sha256 = text(file, "sha256");
+        const std::string base = file.count("base") ? text(file, "base") : std::string("any");
+        // A folder whose name begins with a dot is the server's own.
+        bool hidden = false;
+        for (size_t start = 0, slash = path.find('/'); slash != std::string::npos; start = slash + 1, slash = path.find('/', start)) {
+            hidden = hidden || path[start] == '.';
+        }
+        if (path.empty() || path.front() == '/' || path.back() == '/' || path.find('\\') != std::string::npos || hidden) {
+            return refusal(400, "bad_path", "'" + path + "' can't be saved to in a library");
+        }
+        if (!isHex64(sha256) || base.empty()) return refusal(400, "bad_request", "'sha256': 64 hex digits, and 'base': an ETag, none or any");
+        const fs::path target = server.root / usdcc::assets::fromUtf8(path);
+        std::error_code error;
+        if (fs::is_directory(target, error)) return refusal(400, "not_a_file", "'" + path + "' is a folder");
+        if (json.back() != '[') json += ", ";
+        json += "{\"path\": " + jsonText(path);
+        if (base != "none" && fs::is_regular_file(target, error) && usdcc::assets::sha256Hex(readFile(target)) == sha256) {
+            json += ", \"exists\": true, \"etag\": " + jsonText(etagOf(target)) + "}";
+            continue;
+        }
+        const std::string key = server.library + "/" + path;
+        const std::string checksum = checksumOf(sha256);
+        std::string condition;
+        std::string signedHeaders = "host";
+        std::string headers = "\"x-amz-checksum-sha256\": " + jsonText(checksum);
+        if (base == "none") {
+            condition = "if-none-match: *";
+            signedHeaders += ";if-none-match";
+            headers += ", \"if-none-match\": \"*\"";
+        } else if (base != "any") {
+            condition = "if-match: " + base;
+            signedHeaders += ";if-match";
+            headers += ", \"if-match\": " + jsonText(base);
+        }
+        headers += ", \"x-amz-meta-by\": " + jsonText(server.user);
+        std::string signature = uploadSignatureOf(server, key, checksum, condition, server.user);
+        if (server.runOut > 0) {
+            --server.runOut;
+            signature = "run-out";
+        }
+        json += ", \"url\": " +
+                jsonText(server.storeUrl + "/" + usdcc::assets::percentEncodeStrict(key, true) +
+                         "?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300&X-Amz-SignedHeaders=" +
+                         usdcc::assets::percentEncodeStrict(signedHeaders + ";x-amz-checksum-sha256;x-amz-meta-by", false) + "&X-Amz-Signature=" +
+                         signature) +
+                ", \"headers\": {" + headers + "}}";
+    }
+    ServerResponse response;
+    response.headers.push_back({"Content-Type", "application/json"});
+    response.body = json + "], \"expires\": 300}";
+    return response;
+}
+
+}  // namespace
+
+void AssetServerFake::heard() {
+    const std::lock_guard<std::mutex> lock(mutex);
+    before.clear();
+}
+
+ServerResponse serveAssetServerApi(AssetServerFake& server, const ServerRequest& request) {
+    if (server.down) {
+        ServerResponse response;
+        response.code = 503;
+        return response;
+    }
+    const std::string authorization = headerOf(request, "authorization");
+    if (authorization.empty()) {
+        ServerResponse response = refusal(401, "no_token", "This server needs a token: Authorization: Bearer <token>");
+        response.headers.push_back({"WWW-Authenticate", "Bearer"});
+        return response;
+    }
+    if (authorization != "Bearer " + server.token) {
+        ServerResponse response = refusal(401, "bad_token", "That token isn't one this server knows");
+        response.headers.push_back({"WWW-Authenticate", "Bearer"});
+        return response;
+    }
+    const std::string target = request.target.substr(0, request.target.find('?'));
+    const std::string base = "/api/v1/libraries/" + server.library;
+    if (target.rfind(base + "/", 0) != 0) return refusal(404, "no_library", "There's no such library");
+    const std::string call = target.substr(base.size());
+    if (call == "/uploads") return signUploads(server, request);
+    const bool isTree = call == "/tree" || call.rfind("/tree/", 0) == 0;
+    if (!isTree && call.rfind("/files/", 0) != 0) return refusal(404, "not_found", "Not found");
+
+    // As the server has paths: no slash at either end.
+    std::string path = usdcc::assets::percentDecode(call.substr(isTree ? 5 : 6));
+    while (!path.empty() && path.front() == '/') path.erase(0, 1);
+    while (!path.empty() && path.back() == '/') path.pop_back();
+    if (path.find('\\') != std::string::npos) return refusal(400, "bad_path", "'" + path + "' can't be a path in a library");
+    const fs::path file = server.root / usdcc::assets::fromUtf8(path);
+    std::error_code error;
+    // With the index behind, a folder is one the index has a file in.
+    const bool isFolder = fs::is_directory(file, error) && indexedFolder(server, path, file);
+    const bool isFile = fs::is_regular_file(file, error);
+    const std::map<std::string, std::string> query = queryOf(request.target);
+
+    if (isTree) {
+        if (request.method != "GET") return refusal(405, "not_this_way", "GET");
+        if (isFile) return refusal(400, "not_a_folder", "'" + path + "' is a file");
+        if (!isFolder) return refusal(404, "not_found", "The library '" + server.library + "' has no folder '" + path + "'");
+        // By name, folders whose name begins with a dot left out. A page is what's after a name.
+        std::vector<std::pair<std::string, bool>> names;
+        std::map<std::string, std::pair<uint64_t, std::string>> facts;
+        for (const fs::directory_entry& each : fs::directory_iterator(file, error)) {
+            const std::string name = usdcc::assets::toUtf8(each.path().filename());
+            const bool folder = each.is_directory(error);
+            if (folder && name.front() == '.') continue;
+            // As the index has it, which may be a moment behind.
+            const std::string below = path.empty() ? name : path + "/" + name;
+            if (folder && !indexedFolder(server, below, each.path())) continue;
+            if (!folder && !indexed(server, below, each.path(), &facts[name].first, &facts[name].second)) continue;
+            names.push_back({name, folder});
+        }
+        std::sort(names.begin(), names.end());
+        const bool whole = query.count("whole") != 0;
+        size_t limit = static_cast<size_t>(server.folderLimit.load());
+        if (!whole && query.count("limit")) limit = std::min(limit, static_cast<size_t>(std::stoul(query.at("limit"))));
+        size_t first = 0;
+        if (!whole && query.count("after")) {
+            const std::string& after = query.at("after");
+            if (after.empty() || (after.front() != '0' && after.front() != '1')) {
+                return refusal(400, "bad_request", "'after': that isn't a place in a listing");
+            }
+            while (first < names.size() && names[first].first <= after.substr(1)) ++first;
+        }
+        const size_t last = std::min(names.size(), first + limit);
+        if (whole && last < names.size()) {
+            return refusal(400, "too_many", "'" + path + "' has more than " + std::to_string(limit) + " entries, which is the most that are listed at once");
+        }
+        std::string json = "{\"folder\": " + jsonText(path) + ", \"entries\": [";
+        for (size_t i = first; i < last; ++i) {
+            if (i > first) json += ", ";
+            json += "{\"name\": " + jsonText(names[i].first) + ", \"folder\": " + (names[i].second ? "true" : "false");
+            if (!names[i].second) {
+                const std::pair<uint64_t, std::string>& listed = facts[names[i].first];
+                json += ", \"size\": " + std::to_string(listed.first) + ", \"time\": \"" + isoDate(kModified) + "\", \"etag\": " +
+                        jsonText(listed.second);
+            }
+            json += "}";
+        }
+        json += "]";
+        if (last < names.size()) json += ", \"next\": " + jsonText((names[last - 1].second ? "0" : "1") + names[last - 1].first);
+        json += "}";
+        ServerResponse response;
+        response.headers.push_back({"Content-Type", "application/json"});
+        response.body = std::move(json);
+        return response;
+    }
+
+    if (request.method == "HEAD") {
+        ServerResponse response;
+        if (isFolder) {
+            response.headers.push_back({"x-usdcc-kind", "folder"});
+            return response;
+        }
+        if (!isFile) return refusal(404, "not_found", "The library '" + server.library + "' has no file '" + path + "'");
+        // As the index has it. A file the index doesn't know is asked of the store, as it is.
+        uint64_t size = 0;
+        std::string etag;
+        if (!indexed(server, path, file, &size, &etag)) {
+            size = fs::file_size(file, error);
+            etag = etagOf(file);
+        }
+        response.headers.push_back({"x-usdcc-kind", "file"});
+        response.headers.push_back({"x-usdcc-size", std::to_string(size)});
+        response.headers.push_back({"ETag", etag});
+        response.headers.push_back({"Last-Modified", usdcc::assets::formatHttpDate(kModified)});
+        return response;
+    }
+    if (request.method != "GET") return refusal(405, "not_this_way", "GET or HEAD");
+    if (isFolder) return refusal(400, "not_a_file", "'" + path + "' is a folder");
+    if (!isFile) return refusal(404, "not_found", "The library '" + server.library + "' has no file '" + path + "'");
+    // A URL of the store's, for this one key.
+    const std::string key = server.library + "/" + path;
+    std::string signature = signatureOf(server, key);
+    if (server.runOut > 0) {
+        --server.runOut;
+        signature = "run-out";
+    }
+    ServerResponse response;
+    response.code = 307;
+    response.headers.push_back({"Location", server.storeUrl + "/" + usdcc::assets::percentEncodeStrict(key, true) +
+                                                "?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=" +
+                                                signature});
+    response.headers.push_back({"Cache-Control", "no-store"});
+    return response;
+}
+
+ServerResponse serveAssetServerStore(AssetServerFake& server, const ServerRequest& request) {
+    if (server.down) {
+        ServerResponse response;
+        response.code = 503;
+        return response;
+    }
+    // As S3: a request that's signed in its URL and carries a login too is refused.
+    if (request.headers.count("authorization")) {
+        ++server.withLogin;
+        return s3Error(400, "InvalidArgument", "Only one auth mechanism allowed");
+    }
+    const std::string key = usdcc::assets::percentDecode(request.target.substr(1, request.target.find('?') - 1));
+    const std::map<std::string, std::string> query = queryOf(request.target);
+    const auto signature = query.find("X-Amz-Signature");
+    const bool isPut = request.method == "PUT";
+    // A PUT's signature is over its headers too: one that's changed or left out isn't what was signed.
+    const std::string checksum = headerOf(request, "x-amz-checksum-sha256");
+    std::string condition;
+    if (request.headers.count("if-none-match")) condition = "if-none-match: " + headerOf(request, "if-none-match");
+    if (request.headers.count("if-match")) condition = "if-match: " + headerOf(request, "if-match");
+    const std::string expected =
+        isPut ? uploadSignatureOf(server, key, checksum, condition, headerOf(request, "x-amz-meta-by")) : signatureOf(server, key);
+    if (signature == query.end() || signature->second != expected) {
+        if (signature == query.end() || signature->second != "run-out") ++server.unsignedRequests;
+        return s3Error(403, signature == query.end() ? "AccessDenied" : "SignatureDoesNotMatch", "Access Denied");
+    }
+    if (!isPut && request.method != "GET" && request.method != "HEAD") return s3Error(405, "MethodNotAllowed", "Not allowed");
+    if (key.rfind(server.library + "/", 0) != 0) return s3Error(404, "NoSuchBucket", "No such bucket");
+    const std::string path = key.substr(server.library.size() + 1);
+    const fs::path file = server.root / usdcc::assets::fromUtf8(path);
+    std::error_code error;
+    if (isPut) {
+        if (!conditionsHold(request, file, true)) {
+            return s3Error(412, "PreconditionFailed", "At least one of the pre-conditions you specified did not hold");
+        }
+        if (checksumOf(usdcc::assets::sha256Hex(request.body)) != checksum) {
+            return s3Error(400, "BadDigest", "The SHA256 you specified did not match the calculated checksum.");
+        }
+        if (server.indexBehind) {
+            // What the index goes on answering until it hears.
+            const std::lock_guard<std::mutex> lock(server.mutex);
+            if (!server.before.count(path)) {
+                AssetServerFake::Before before;
+                before.there = fs::is_regular_file(file, error);
+                if (before.there) {
+                    before.size = fs::file_size(file, error);
+                    before.etag = etagOf(file);
+                }
+                server.before[path] = before;
+            }
+        }
+        fs::create_directories(file.parent_path(), error);
+        writeBody(file, request.body);
+        ServerResponse response;
+        response.headers.push_back({"ETag", etagOf(file)});
+        return response;
+    }
+    if (!fs::is_regular_file(file, error)) return s3Error(404, "NoSuchKey", "The specified key does not exist.");
     ServerResponse response;
     const std::string etag = etagOf(file);
     response.headers.push_back({"ETag", etag});
