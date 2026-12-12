@@ -427,6 +427,20 @@ its elements together.
     (`run_many`, a rewrite of two attributes, an error raised) passes in the plain-Python run;
     `asset_path_menu_several` (one undo step for two attributes, undone together) and the
     Dependencies panel's two-file menu are compiled, not run.
+- **An example plugin** (2026-12-12):
+  [src/plugins/versioned_files_example](../src/plugins/versioned_files_example), in Python, for
+  a studio's share where a file's versions sit side by side, numbered in their names
+  (`chair_v003.usda`). No server needed.
+  - **Commands:** Versions/Use Latest Version and Versions/Use Previous Version rewrite the
+    path where it's written, each place keeping its own spelling, greyed with why ("Already the
+    latest version (v004)", "No earlier version", or why it can't be rewritten). Copy as File URL
+    uses `run_many` for one line per file.
+  - **What it shows:** `schemes`, `applies`, `disabled`, `ctx.rewrite()` with the refused sites,
+    and `run_many`. Its `disabled` lists the file's folder, which is quick on a local disk.
+  - **Tests:** a plain-Python run of the plugin against the binding passes here: version
+    parsing, the greyed reasons, rewrites of two attributes, and the URLs copied. A check that
+    loads it in the app (`plugin_example` in `usdcc_python_tests`: the menu, one undo step, the
+    commands gone after deactivation) is compiled for syntax, not run.
 - **Not yet:** the context's `forget`, `can`, `pin` and `revision`
   (phases 2 and 3).
 
