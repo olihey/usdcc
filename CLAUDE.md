@@ -1,5 +1,16 @@
 # usdcc: notes for Claude
 
+## Comments
+
+`docs/COMMENTS.md` says how comments are written here: read it before writing or
+changing one. In short: `//` only, a sentence with a full stop on its own line, a short
+phrase without one after code, no Doxygen, no `TODO`, no em dash, wrapped at 100 columns,
+`docs/NAME.md §n` for a page, British spelling but `color`. A comment says what the code
+can't, in the present tense, and nothing about how the code got there.
+
+`python tools/comments.py` checks the form on the lines the branch changes; CI runs it
+for every pull request. Run it before pushing, with `tools/format.py`.
+
 ## Working from GitHub issues
 
 Tasks can live in GitHub issues on `olihey/usdcc` so that a session on any

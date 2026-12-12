@@ -240,7 +240,9 @@ pull requests merged in the meantime together.
    clang-format 22.1.8 (`tools/format.py --check`, every file when it changes
    `.clang-format`): a file that isn't formatted fails the job. Then it runs clang-tidy on
    them, with findings beside their lines; a finding doesn't fail the job yet
-   ([CLANG_TIDY.md](CLANG_TIDY.md) §4).
+   ([CLANG_TIDY.md](CLANG_TIDY.md) §4). Between the two, `tools/comments.py` checks the
+   form of the comments on the lines the pull request changes
+   ([COMMENTS.md](COMMENTS.md) §6): a finding shows beside its line and fails the job.
 7. Run the tests: `ctest --verbose --timeout 900`, so the log shows every test case and
    the check counts, and a crash waiting behind an error dialog ends after 15 minutes.
 8. Only on a push to `master`, on all four platforms: build again with every optional

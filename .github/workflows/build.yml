@@ -402,6 +402,15 @@ jobs:
           git fetch -q --no-tags --depth=1 origin "$base"
           python tools/format.py --check --base "$base"
 
+      # The form of the comments on the lines the pull request changes (docs/COMMENTS.md §6):
+      # findings show beside their lines, and fail the job. Python only, nothing to install.
+      - name: Comments
+        if: matrix.name == 'linux' && github.event_name == 'pull_request'
+        run: |
+          base='${{ github.event.pull_request.base.sha }}'
+          git fetch -q --no-tags --depth=1 origin "$base"
+          python tools/comments.py --base "$base" --github
+
       # clang-tidy on the files the pull request changes, all of them when it changes a
       # .clang-tidy (docs/CLANG_TIDY.md). Findings show beside their lines in the pull
       # request, and fail the job. x64 only.
