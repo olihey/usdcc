@@ -59,7 +59,9 @@ std::string utf8(const std::filesystem::path& path) {
     return std::string(text.begin(), text.end());
 }
 
+#if defined(ARCH_OS_WINDOWS)
 // `variable` with `folders` after what it has, those it has already left out.
+// Windows only: there the plugins' DLLs are found on PATH (enableRenderMan()).
 void appendFolders(const char* variable, const std::vector<std::filesystem::path>& folders) {
     std::string setting;
     for (std::filesystem::path folder : folders) {
@@ -72,6 +74,7 @@ void appendFolders(const char* variable, const std::vector<std::filesystem::path
     const std::string value = mergeSearchPaths(before, setting);
     if (value != before) setUsdEnvironmentVariable(variable, value, before.empty() ? "Settings" : "environment and Settings");
 }
+#endif
 
 }  // namespace
 
