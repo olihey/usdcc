@@ -315,6 +315,32 @@ Notes:
   - `preload` and `plugin_folders` in `check`: a library the check loads by its full
     path first (`{arnold}/bin/ai.dll`; `tools/ci/check_usd_plugin.py` takes `--sdk` too),
     and the pack's folders it registers, as usdcc does for a pack that is off by default.
+- What RenderMan's adds (`deps/usd-plugins/prman.json`):
+  - `project`: the CMake project to configure instead of the checkout's own
+    (`deps/usd-plugins/prman/`), which builds OpenUSD's `third_party/renderman` alone
+    against the OpenUSD install. It finds the checkout as `{source}`.
+  - `environment` in `check`: variables for the check (`RMANTREE`; on Windows RenderMan's
+    `bin` and `lib` on `PATH`), by platform.
+  - `preload` by platform: on macOS and Linux `{renderman}/lib/libprman`. There hdPrman
+    takes RenderMan's symbols from a `libprman` that is loaded already, and the shader
+    parser and `RtxHioImage` ask for it and `libpxrcore` by name, so without it they don't
+    load (macOS, 2026-12-12; Linux not tried). `enableRenderMan()` in usdcc loads it the
+    same way before it registers the plugins.
+  - The build needs these of a RenderMan Pro Server 28, and nothing else (macOS, 142 MB
+    of the install's 2.2 GB; 51 MB as a `.tgz`): `include/`, `lib/libprman`,
+    `lib/libpxrcore`, `lib/libstats`, `lib/libloadprman.a`, `lib/3rdparty/tbb-*/`,
+    `lib/osl/include/`, `lib/usd/schemas/`, `bin/oslc` and `bin/prman`. The check loads
+    the plugins with that too.
+  - The pack holds three files of RenderMan's as they are, the usdRiPxr schema
+    (`plugInfo.json`, `generatedSchema.usda`, `usdRiPxr/schema.usda` from its
+    `lib/usd/schemas`), which OpenUSD's build installs from it. Everything else in it is
+    built from OpenUSD's source.
+  - Its `render` needs a RenderMan licence: without one no delegate is made. On a machine
+    without, `tools/ci/check_usd_plugin.py --no-render` leaves the renders out and says so.
+- A pack names no folder of the machine it was built on. `check_usd_plugin.py` fails a text
+  file that names a `--forbid` folder (the build's) or the folder of an SDK given with
+  `--sdk`: RenderMan's `oslc` writes its own folder into each shader it compiles, which the
+  pack's project takes out again at install, as it does the build's.
 - `hook`: a Python file next to the JSON whose `build(ctx)` replaces the configure, build
   and install, for a build that isn't plain CMake (`cycles.py`, `moonray.py`; Aurora's
   pin would need one, for its externals script).
@@ -391,10 +417,14 @@ A pack marked `local` (§5) is never built by this workflow: its SDK isn't here.
 Arnold's is built in a private repository, `olihey/usdcc-arnold`, that holds the trimmed
 SDKs and runs the build with these tools and this repository's pin, so the public one never
 touches the SDK; its packs are release assets there, named as here
-([ARNOLD_CI.md](ARNOLD_CI.md)). A `local` pin with `"publish": true` (Arnold's, the only
-one) has its zip copied from there to the OpenUSD asset's release, where
-`tools/fetch_usd.py --optional` finds it as it finds the optional set's. For a `local` pin
-"publish" is false unless it says true.
+([ARNOLD_CI.md](ARNOLD_CI.md)). RenderMan's is built the same way in `olihey/usdcc-renderman`,
+which holds a trimmed RenderMan Pro Server: so far for macOS arm64 only, and without a render,
+since a runner has no RenderMan licence. A `local` pin with `"publish": true` (Arnold's and
+RenderMan's) has its zip copied from there to the OpenUSD asset's release by hand, where
+`tools/fetch_usd.py --optional` finds it as it finds the optional set's, and where a release
+of usdcc requires it. A pack's name carries a hash of the pin and of the build tools, so a
+change to either needs the private workflow run again and the new zips copied. For a `local`
+pin "publish" is false unless it says true.
 
 ### `build.yml`, `release.yml`, `tools/deploy.py`
 

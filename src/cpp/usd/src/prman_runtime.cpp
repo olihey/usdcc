@@ -12,6 +12,10 @@
 #include <pxr/base/plug/plugin.h>
 #include <pxr/base/plug/registry.h>
 
+#if !defined(ARCH_OS_WINDOWS)
+#include <dlfcn.h>
+#endif
+
 #include <cctype>
 #include <filesystem>
 #include <fstream>
@@ -142,6 +146,24 @@ RenderManStatus enableRenderMan(const std::string& rendermanFolder, const std::s
         status.version = 0;
         return status;
     }
+
+#if !defined(ARCH_OS_WINDOWS)
+    // libprman by its full path, and global, before the plugins are registered: hdPrman
+    // takes RenderMan's symbols from a libprman that is loaded already, and the shader
+    // parser (rmanOslParser) and RtxHioImage ask for it and for libpxrcore by name
+    // (@rpath/libprman.dylib), which is the install name of the ones loaded here.
+    // hdPrmanLoader loads it the same way, but only when a delegate is made, and the
+    // Material Editor asks for RenderMan's nodes before that. Its own libraries come
+    // from its folder through its own rpath. It stays loaded.
+    const std::filesystem::path library = folder / usdcc::core::utf8Path(libraryName);
+    if (!dlopen(utf8(library).c_str(), RTLD_NOW | RTLD_GLOBAL)) {
+        const char* error = dlerror();
+        status.message = "RenderMan's library, " + utf8(library) + ", didn't load (" + (error ? error : "unknown error") +
+                         "). RenderMan stays off";
+        status.version = 0;
+        return status;
+    }
+#endif
 
     // hdPrman finds RenderMan by RMANTREE when its delegate is created. The folder
     // the user named wins over one the environment had.

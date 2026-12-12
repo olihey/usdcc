@@ -7,7 +7,8 @@ OpenUSD install. This checks, first with the two still apart:
   - no file of the pack is already in the OpenUSD install, and no DLL (or .so)
     in it has the name of one there: two with one name can't both load in a
     process, and the first one wins;
-  - no text file in the pack names a --forbid folder (the build's);
+  - no text file in the pack names a --forbid folder (the build's), nor the
+    folder of an SDK given with --sdk: a pack says nothing of where it was built;
   - with the check's "libraries" (names without "lib", the extension or a
     version), every library the pack has outside plugin/ is one of them: only
     what the pin names ships, so nothing a build happens to install comes along.
@@ -25,7 +26,9 @@ this machine's environment, does what the pin's "check" asks:
   - "render": each file renders with that delegate, through UsdImaging without a
     GPU, into a picture whose mean (0 to 1) is at least "min_mean", and whose red is
     at least "min_red_over_green" times its green, if that's given. For a CPU
-    renderer, which a hosted runner can run.
+    renderer, which a hosted runner can run. --no-render leaves these out, and says
+    so: for a renderer that needs a licence to render at all (RenderMan), where
+    there is none.
 
 A pack that is off unless the user turns it on (Arnold's, in plugin/arnold)
 names its folder in "plugin_folders", which the check puts on
@@ -35,7 +38,8 @@ first, as usdcc does: "{arnold}" there is the folder given with --sdk
 arnold=<folder>. "environment" ({name: value}, or {platform: {name: value}})
 sets variables for the check, an SDK's folder allowed as in "preload"; a list
 of folders goes before what the variable has (PATH). RenderMan's plugins find
-RenderMan by RMANTREE, and on Windows need its DLLs on PATH.
+RenderMan by RMANTREE, and need its libprman: on Windows on PATH, elsewhere
+loaded first ("preload"), as its own loader plugin does before it loads hdPrman.
 
 --usd is changed by this (the pack is copied into it), so pass a throwaway copy
 of the OpenUSD asset.
@@ -225,8 +229,12 @@ def static_checks(pack, usd, pack_dir, forbidden):
 
     needles = []
     for folder in forbidden:
-        folder = str(Path(folder).resolve())
-        needles += [folder.replace("\\", "/").lower(), folder.replace("/", "\\").lower()]
+        # As it was given too: a build writes the folder it was given, which a link
+        # (macOS's /tmp) makes another than the resolved one.
+        for name in dict.fromkeys([str(Path(folder).resolve()), str(Path(folder).absolute())]):
+            for needle in (name.replace("\\", "/").lower(), name.replace("/", "\\").lower()):
+                if needle not in needles:
+                    needles.append(needle)
     for file in files if needles else []:
         data = (pack_dir / file).read_bytes()
         if b"\0" in data[:8192]:
@@ -234,7 +242,7 @@ def static_checks(pack, usd, pack_dir, forbidden):
         text = data.decode("utf-8", errors="replace").lower()
         for needle in needles:
             if needle in text:
-                problems.append(f"{file} names the build folder {needle}")
+                problems.append(f"{file} names the folder {needle}")
                 break
     return problems, manifest
 
@@ -277,14 +285,20 @@ def main(argv=None):
     parser.add_argument("--forbid", type=Path, action="append", default=[],
                         help="a folder no text file of the pack may name (the build's); repeatable")
     parser.add_argument("--sdk", action="append", default=[], metavar="NAME=FOLDER",
-                        help="an SDK the pin's \"sdks\" names, for the check's \"preload\"; repeatable")
+                        help="an SDK the pin's \"sdks\" names, for the check's \"preload\" and \"environment\"; "
+                             "no text file of the pack may name its folder either; repeatable")
+    parser.add_argument("--no-render", action="store_true",
+                        help="leave out the pin's \"render\" checks: for a renderer that needs a licence to render "
+                             "(RenderMan), on a machine without one")
     args = parser.parse_args(argv)
     sdks = {}
+    forbidden = list(args.forbid)
     for entry in args.sdk:
         name, separator, folder = entry.partition("=")
         if not separator or not name or not folder:
             fail(f"--sdk {entry}: give it as <name>=<folder>")
         sdks[name] = str(Path(folder).resolve())
+        forbidden.append(Path(folder))
 
     pack = args.pack
     spec = usd_plugin_asset.load(pack)
@@ -293,7 +307,7 @@ def main(argv=None):
         fail(f"No OpenUSD install at {usd} (no pxrConfig.cmake)")
 
     print(f"Checking the {pack} pack in {pack_dir} against {usd}", flush=True)
-    problems, manifest = static_checks(pack, usd, pack_dir, args.forbid)
+    problems, manifest = static_checks(pack, usd, pack_dir, forbidden)
     for problem in problems:
         print(f"  FAIL  {problem}")
     if problems:
@@ -305,6 +319,10 @@ def main(argv=None):
     check = dict(spec.get("check", {}))
     check["open"] = [{**entry, "file": str(REPO / entry["file"])} for entry in check.get("open", [])]
     check["render"] = [{**entry, "file": str(REPO / entry["file"])} for entry in check.get("render", [])]
+    if args.no_render:
+        for entry in check["render"]:
+            print(f"  skip  {Path(entry['file']).name} with {entry['renderer']} renders (--no-render)", flush=True)
+        check["render"] = []
     for entry in check["open"] + check["render"]:
         if not Path(entry["file"]).is_file():
             fail(f"deps/usd-plugins/{pack}.json: no such file {entry['file']}")
@@ -334,7 +352,7 @@ def main(argv=None):
                                 env=environment, cwd=empty)
     if result.returncode != 0:
         fail(f"The {pack} pack failed its check ({result.returncode})")
-    print(f"The {pack} pack works over {usd}.")
+    print(f"The {pack} pack works over {usd}{', its render not checked (--no-render)' if args.no_render else ''}.")
 
 
 if __name__ == "__main__":

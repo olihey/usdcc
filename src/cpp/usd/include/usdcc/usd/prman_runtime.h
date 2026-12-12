@@ -10,9 +10,11 @@
 //
 // With a folder set, enableRenderMan() checks that it is a RenderMan of the major
 // version the pack was built for, sets RMANTREE (hdPrman finds RenderMan by it),
-// puts on PATH, after what is there, the folders whose DLLs the plugins import
-// (Windows: RenderMan's bin and lib, and the pack's plugin/usd, where the XPU
-// loaders find hdPrmanLoader.dll), and registers the pack's plugins with OpenUSD.
+// makes libprman findable for the plugins, and registers the pack's plugins with
+// OpenUSD. On Windows the plugins import DLLs, found on PATH: RenderMan's bin and
+// lib, and the pack's plugin/usd, where the XPU loaders find hdPrmanLoader.dll, go
+// after what PATH has. On macOS and Linux libprman is loaded, globally: the plugins
+// take its symbols from the one already loaded.
 // applyUsdEnvironmentSettings() calls it at start-up, before anything makes a
 // stage or asks for a renderer. Qt-free.
 

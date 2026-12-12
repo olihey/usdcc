@@ -392,6 +392,16 @@ USDCC_TEST(prman_runtime) {
           "another RenderMan: %s", older.message.c_str());
     CHECK(PXR_NS::ArchGetEnv("RMANTREE") == tree, "RMANTREE untouched while RenderMan stays off");
 
+#if !defined(_WIN32)
+    // Off Windows libprman is loaded before the plugins are registered, which take its
+    // symbols from the loaded one: a file that isn't a library leaves RenderMan off.
+    std::ofstream(fake / "renderman" / "include" / "prmanapi.h") << "#define _PRMANAPI_VERSION_MAJOR_  28\n";
+    const RenderManStatus notALibrary = enableRenderMan(folder, fakeRoot);
+    CHECK(!notALibrary.enabled && notALibrary.version == 0 && notALibrary.message.find("didn't load") != std::string::npos,
+          "a libprman that doesn't load: %s", notALibrary.message.c_str());
+    CHECK(PXR_NS::ArchGetEnv("RMANTREE") == tree, "RMANTREE untouched when libprman doesn't load");
+#endif
+
     usdcc::core::Settings settings;
     defineUsdEnvironmentSettings(settings);
     CHECK(settings.definition(kUsdRenderManFolderKey) && settings.definition(kUsdRenderManFolderKey)->group == "RenderMan" &&

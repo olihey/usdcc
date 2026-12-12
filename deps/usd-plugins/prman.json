@@ -21,6 +21,7 @@
   "publish": true,
   "check": {
     "plugin_folders": ["plugin/prman"],
+    "preload": {"macos-arm64": ["{renderman}/lib/libprman.dylib"], "linux-x64": ["{renderman}/lib/libprman.so"]},
     "environment": {"win64": {"RMANTREE": "{renderman}", "PATH": ["{renderman}/bin", "{renderman}/lib"]},
                     "macos-arm64": {"RMANTREE": "{renderman}"},
                     "linux-x64": {"RMANTREE": "{renderman}"}},
