@@ -10,10 +10,13 @@
 #include "usdcc/ui/options_menu_view.h"
 #include "usdcc/ui/scale_controller.h"
 #include "usdcc/ui/view_panel_registry.h"
+#include "usdcc/usd/render/render_settings_form.h"
 #include "usdcc/usd/render_camera.h"
 #include "usdcc/usd/render_view_panel.h"
 #include "usdcc/usd/stage_manager.h"
 
+#include <pxr/base/gf/vec3d.h>
+#include <pxr/base/gf/vec3f.h>
 #include <pxr/usd/usd/stage.h>
 
 #include <DockManager.h>
@@ -22,9 +25,13 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QElapsedTimer>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QMenu>
 #include <QMainWindow>
+#include <QPushButton>
+#include <QSpinBox>
 #include <QTemporaryDir>
 #include <QToolButton>
 
@@ -439,4 +446,171 @@ USDCC_TEST(render_view_panel_time) {
     stage->setTime(8.0);
     settle(400);
     CHECK(count("reload") == 0, "a still stage isn't sent again for a new time");
+}
+
+namespace {
+// A renderer with settings (docs/RENDER_VIEW_PANEL.md §9): what settingsChanged() is told.
+class SettingsRenderPanel : public TestRenderPanel {
+public:
+    SettingsRenderPanel(StageManager* stages, StageRefPtr stage, int* closings, int samples = 64)
+        : TestRenderPanel(stages, std::move(stage), closings), defaultSamples(samples) {
+        refreshSettingFields();  // TestRenderPanel's finishSetup() asked before this class was made
+        changes.clear();
+    }
+    using Field = usdcc::render::RenderSettingField;
+    int defaultSamples;
+    std::vector<std::vector<std::string>> changes;
+
+protected:
+    std::vector<Field> settingsSchema() override {
+        const auto field = [](const char* key, Field::Type type, PXR_NS::VtValue value) {
+            Field made;
+            made.attribute = key;
+            made.rendererKey = PXR_NS::TfToken(key);
+            made.label = key;
+            made.type = type;
+            made.defaultValue = std::move(value);
+            return made;
+        };
+        Field samples = field("test:samples", Field::Type::Int, PXR_NS::VtValue(defaultSamples));
+        samples.hasRange = true;
+        samples.minimum = 1;
+        samples.maximum = 1000;
+        Field mode = field("test:mode", Field::Type::Choice, PXR_NS::VtValue(std::string("Fast")));
+        mode.choices = {"Fast", "Good"};
+        return {samples, mode, field("test:denoise", Field::Type::Bool, PXR_NS::VtValue(true)),
+                field("test:exposure", Field::Type::Float, PXR_NS::VtValue(0.0f)),
+                field("test:tint", Field::Type::Color, PXR_NS::VtValue(PXR_NS::GfVec3f(1, 1, 1)))};
+    }
+    void settingsChanged(const SettingValues& values, const std::vector<PXR_NS::TfToken>& changed) override {
+        std::vector<std::string> keys;
+        for (const PXR_NS::TfToken& key : changed) keys.push_back(key.GetString());
+        changes.push_back(keys);
+        RenderViewPanel::settingsChanged(values, changed);
+    }
+};
+
+std::string joined(const std::vector<std::string>& keys) {
+    std::string text;
+    for (const std::string& key : keys) text += (text.empty() ? "" : ",") + key;
+    return text;
+}
+}  // namespace
+
+USDCC_TEST(render_view_panel_settings) {
+    TestSettings settings;
+    QTemporaryDir folder;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       folder.filePath(QStringLiteral("ui.ini")));
+    StageManager stages;
+    const StageRefPtr stage = stages.createStage();
+    int closings = 0;
+    auto panel = std::make_unique<SettingsRenderPanel>(&stages, stage, &closings);
+    const PXR_NS::TfToken samples("test:samples"), mode("test:mode"), denoise("test:denoise"),
+        exposure("test:exposure"), tint("test:tint");
+    const auto value = [&panel](const PXR_NS::TfToken& key) { return panel->settingValues().at(key); };
+
+    CHECK(panel->settingFields().size() == 5, "the renderer's fields: %d", int(panel->settingFields().size()));
+    CHECK(value(samples) == PXR_NS::VtValue(64) && value(mode) == PXR_NS::VtValue(std::string("Fast")) &&
+              value(denoise) == PXR_NS::VtValue(true),
+          "each at its default");
+    CHECK(panel->changes.empty() && panel->settingOverrides().empty(), "and nothing set");
+
+    panel->calls.clear();
+    CHECK(panel->setSetting(samples, PXR_NS::VtValue(128.0)), "a whole number for an int field");
+    CHECK(value(samples) == PXR_NS::VtValue(128), "kept as an int");
+    CHECK(panel->changes.size() == 1 && joined(panel->changes.back()) == "test:samples", "settingsChanged() for it");
+    CHECK(std::count(panel->calls.begin(), panel->calls.end(), "reload") == 1, "which reloads, by default");
+    CHECK(panel->setSetting(samples, PXR_NS::VtValue(128)), "the same again");
+    CHECK(panel->changes.size() == 1, "changes nothing, and says nothing");
+    CHECK(!panel->setSetting(samples, PXR_NS::VtValue(5000)), "out of range: refused");
+    CHECK(!panel->setSetting(samples, PXR_NS::VtValue(2.5)), "not whole: refused");
+    CHECK(!panel->setSetting(mode, PXR_NS::VtValue(std::string("Best"))), "not a choice: refused");
+    CHECK(!panel->setSetting(denoise, PXR_NS::VtValue(1)), "a number for a bool: refused");
+    CHECK(!panel->setSetting(PXR_NS::TfToken("test:nothing"), PXR_NS::VtValue(1)), "a key it doesn't list: refused");
+    CHECK(value(samples) == PXR_NS::VtValue(128) && panel->changes.size() == 1, "and none of those changed it");
+    CHECK(panel->setSetting(exposure, PXR_NS::VtValue(1)), "an int for a float field");
+    CHECK(value(exposure) == PXR_NS::VtValue(1.0f), "as a float");
+    CHECK(panel->setSetting(tint, PXR_NS::VtValue(PXR_NS::GfVec3d(0.5, 0.25, 1.0))), "a color");
+    CHECK(panel->setSetting(mode, PXR_NS::VtValue(PXR_NS::TfToken("Good"))), "a token for a choice");
+    CHECK(value(mode) == PXR_NS::VtValue(std::string("Good")), "as the field's default has it");
+
+    // A new default (as Settings change): it moves a value left at its default only.
+    panel->changes.clear();
+    panel->defaultSamples = 32;
+    panel->refreshSettingFields();
+    CHECK(panel->changes.empty(), "a default of a value set: nothing changes");
+    CHECK(panel->resetSetting(samples), "back to the default");
+    CHECK(value(samples) == PXR_NS::VtValue(32), "the new one");
+    panel->changes.clear();
+    panel->defaultSamples = 16;
+    panel->refreshSettingFields();
+    CHECK(panel->changes.size() == 1 && joined(panel->changes.back()) == "test:samples", "now a new default changes it");
+
+    // Sessions and Duplicate.
+    const QJsonObject state = panel->saveSessionState();
+    CHECK(state.value(QStringLiteral("renderSettings")).toObject().size() == 3, "a session keeps the values set: %s",
+          QJsonDocument(state).toJson(QJsonDocument::Compact).constData());
+    auto restored = std::make_unique<SettingsRenderPanel>(&stages, stage, &closings);
+    restored->restoreSessionState(state);
+    CHECK(restored->settingOverrides() == panel->settingOverrides(), "and gives them back, of the same types");
+    CHECK(restored->changes.size() == 1 && joined(restored->changes.back()) == "test:exposure,test:mode,test:tint",
+          "in one settingsChanged(): %s", restored->changes.empty() ? "none" : joined(restored->changes.back()).c_str());
+    QJsonObject odd = state;
+    QJsonObject values = state.value(QStringLiteral("renderSettings")).toObject();
+    values.insert(QStringLiteral("test:samples"), QStringLiteral("many"));
+    values.insert(QStringLiteral("other:key"), 3);
+    odd.insert(QStringLiteral("renderSettings"), values);
+    restored->restoreSessionState(odd);
+    CHECK(restored->settingOverrides().count(samples) == 0 && restored->settingValues().at(samples) == PXR_NS::VtValue(64),
+          "a value that doesn't fit its field is dropped");
+    CHECK(restored->settingOverrides().count(PXR_NS::TfToken("other:key")) == 1 &&
+              restored->saveSessionState().value(QStringLiteral("renderSettings")).toObject().contains(QStringLiteral("other:key")),
+          "one of a key it doesn't list now is kept, for the next save");
+
+    // In the options: a form of them, here pinned beside the panel.
+    panel->resize(640, 480);
+    panel->show();
+    panel->setOptionsPinned(true);
+    settle(50);
+    auto* form = panel->pinnedMenu() ? panel->pinnedMenu()->findChild<usdcc::render::RenderSettingsForm*>(
+                                           QStringLiteral("renderSettingsForm"))
+                                     : nullptr;
+    CHECK(form, "Render Settings in the options");
+    if (form) {
+        auto* box = form->findChild<QWidget*>(QStringLiteral("renderSetting_test:samples"));
+        auto* spin = box ? box->findChild<QSpinBox*>() : nullptr;
+        auto* reset = box ? box->findChild<QToolButton*>() : nullptr;
+        CHECK(spin && spin->value() == 16 && reset && !reset->isEnabled(), "Samples at its default, nothing to reset");
+        if (spin && reset) {
+            panel->changes.clear();
+            spin->setValue(200);
+            Q_EMIT spin->editingFinished();
+            CHECK(value(samples) == PXR_NS::VtValue(200) && panel->changes.size() == 1, "an edit sets it");
+            CHECK(reset->isEnabled(), "which can be reset");
+            CHECK(panel->pinnedMenu()->findChild<usdcc::render::RenderSettingsForm*>(QStringLiteral("renderSettingsForm")) == form,
+                  "and the form isn't built again (it keeps its focus)");
+            reset->click();
+            CHECK(value(samples) == PXR_NS::VtValue(16) && spin->value() == 16 && !reset->isEnabled(), "↺ resets it");
+        }
+        QPushButton* all = nullptr;
+        for (auto* entry : panel->pinnedMenu()->findChildren<QPushButton*>(QStringLiteral("optionsEntry")))
+            if (entry->text() == QStringLiteral("Reset All")) all = entry;
+        CHECK(all, "Reset All");
+        if (all) {
+            all->click();
+            settle(20);
+            CHECK(panel->settingOverrides().empty(), "back to every default");
+        }
+    }
+    panel->setOptionsPinned(false);
+
+    // A renderer with none has no Render Settings.
+    auto plain = std::make_unique<TestRenderPanel>(&stages, stage, &closings);
+    plain->resize(640, 480);
+    plain->show();
+    plain->setOptionsPinned(true);
+    settle(20);
+    CHECK(plain->pinnedMenu() && !plain->pinnedMenu()->findChild<usdcc::render::RenderSettingsForm*>(),
+          "a renderer without settings: no form");
 }

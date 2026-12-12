@@ -45,7 +45,8 @@ Camera, Resolution and a renderer's own choices are drop-downs):
 | Camera | **Viewport Camera**: the viewport the user last clicked in, when it shows this panel's stage. Or one of the stage's `UsdGeom.Camera` prims; the list follows the stage |
 | Resolution | **Fit Panel** at full, ½ or ¼ of the image area (in device pixels), or 1280 × 720 or 1920 × 1080. The longest side is at most 8192 |
 | Update on Edits | Edits reach the renderer (`stage_edited()`), `edit_delay()` after the last one |
-| *(the renderer's own)* | What `populate_options_menu(menu)` adds (C++: `populateRendererOptions()`), such as V-Ray's Engine or RTX's Mode |
+| *(the renderer's own)* | What `populate_options_menu(menu)` adds (C++: `populateRendererOptions()`), such as RTX's Fit to View |
+| Render Settings | The renderer's settings, as a form, with ↺ back to the default on each and Reset All (§9). Only for a renderer that has some |
 | *Renderer* Settings… | As the ⚙ icon |
 
 A pinned options menu follows changes made elsewhere: a renderer that changes one of its
@@ -142,6 +143,8 @@ Each panel makes one instance of the class, without arguments.
 | `stage_edited(resynced, changed)` | Edits, as Sdf.Paths (§3) |
 | `stage_changed(stage)` | Another stage, or None. A `reload()` follows when there is one |
 | `populate_options_menu(menu)` | The options menu opens or a pinned one refreshes: the renderer's entries, after Update on Edits |
+| `settings_schema()` | The renderer's settings, a list of `usdcc.render.setting()` dicts (§9). Asked when the panel is made and when Settings change |
+| `settings_changed(values, changed)` | A setting changed: every value by key, and the keys that changed. By default `reload()` |
 | `close()` | The panel is going away. Called once |
 
 **Calls:**
@@ -155,6 +158,7 @@ Each panel makes one instance of the class, without arguments.
 | `set_rendering(on)`, `is_rendering()` | Check or uncheck Render without calling `start()`/`stop()`, for a renderer that stopped by itself |
 | `set_edit_delay(ms)`, `edit_delay()`, `updates_on_edits()` | §3 |
 | `camera()`, `render_size()` | What the image is seen through now, and its size |
+| `settings()`, `set_setting(key, value)`, `reset_setting(key)`, `overridden_settings()` | The settings' values by key; set one as Render Settings does (ValueError for one that doesn't fit); back to its default; the keys set in this panel (§9) |
 | `widget`, `stage`, `is_open()` | The panel's content widget, the stage shown, and whether the panel is still there |
 
 - **Exceptions** raised from a hook are logged (`python.exception`).
@@ -170,9 +174,11 @@ A C++ plugin can subclass `RenderViewPanel` directly:
    `cameraChanged()`, `sizeChanged()`, `stageEdited()` and `closing()`.
 2. Call `setRendererName()`, `setSettingsCategory()` and `setEditDelay()`, then end the
    constructor with `finishSetup()`.
-3. Start the destructor with `closePanel()`, which calls `closing()` while the subclass is
+3. For settings (§9), override `settingsSchema()` and, to take a change without a reload,
+   `settingsChanged()`; read the values with `settingValues()`.
+4. Start the destructor with `closePanel()`, which calls `closing()` while the subclass is
    still whole.
-4. Implement `duplicate()`.
+5. Implement `duplicate()`, copying `settingOverrides()` with `setSettingOverrides()`.
 
 ## 6. How it's built
 
@@ -199,7 +205,8 @@ A C++ plugin can subclass `RenderViewPanel` directly:
 | Test | What it covers |
 |---|---|
 | `render_view_panel` (usdcc_ui_tests, [render_view_panel_test.cpp](../tests/render_view_panel_test.cpp)) | A C++ renderer: 50 panels made and closed; 30 docked by the registry and deleted; sizes from the Resolution choice and resizes; the default camera; a camera prim's field of view and position; the camera list following the stage; edits coming together after the delay, and none with Update on Edits off; images and the status line; a fatal error; a setup problem; Duplicate; `closing()` once |
-| `python_render_view_panel` (usdcc_python_tests, [render_view_panel_python_test.cpp](../tests/render_view_panel_python_test.cpp)) | A Python renderer: 20 panels opened and deleted; its toolbar control; every hook; an image handed back; edits; a fatal error; a plugin reload's rebuild; and the instance letting go when closed |
+| `python_render_view_panel` (usdcc_python_tests, [render_view_panel_python_test.cpp](../tests/render_view_panel_python_test.cpp)) | A Python renderer: 20 panels opened and deleted; its toolbar control; every hook; an image handed back; edits; a fatal error; a plugin reload's rebuild; settings from `settings_schema()`, `settings_changed()`, Duplicate and a session keeping them; and the instance letting go when closed |
+| `render_view_panel_settings` (usdcc_ui_tests) | Settings (§9): defaults; values converted to the field's type, and refused out of range, outside the choices or of another kind; `settingsChanged()` only for a change; a new default moving only values left at it; sessions, including a value that no longer fits; the form pinned beside the panel, its ↺ and Reset All; no form for a renderer without settings |
 | `vray_render_plugin` (usdcc_python_tests) | The V-Ray plugin on the panel, with its fake renderer, the viewport's camera included (VRAY_RENDER.md §7) |
 
 - **Delete a docked panel the way File > Close Stage does: `deleteDockWidget()`.** A plain
@@ -216,3 +223,40 @@ A C++ plugin can subclass `RenderViewPanel` directly:
   exposure controls are the renderer's for now.
 - **Hiding the tab** stops rendering but keeps the renderer's process. Only deleting the panel
   calls `close()`.
+
+## 9. Render settings
+
+A renderer lists its settings the way final renderers do ([FINAL_RENDER.md](FINAL_RENDER.md)
+§6.1): Python returns `usdcc.render.setting()` dicts from `settings_schema()`, C++ returns
+`RenderSettingField`s from `settingsSchema()`. The panel then does the rest, the same for every
+renderer:
+
+- **The form.** The options menu's Render Settings shows a row for each, by group: a check box,
+  a number, a choice, a text or a color. A row set in this panel has a bold label and an
+  enabled ↺, which goes back to the default. Reset All resets them all. It is the same form as
+  the Render Settings panel's Renderer tab (`usdcc::render::RenderSettingsForm`).
+- **Values.** Keyed by the field's `key` (`rendererKey`; the attribute when there is none). A
+  value is the panel's own, else the field's default. A value is converted to the field's type,
+  and one that doesn't fit is refused: a fraction for an int, a number out of range, a choice
+  not listed, a number for a bool.
+- **Defaults from Settings.** The schema is asked again when Settings change. A renderer may
+  take a default from Settings (RTX does: Settings > RTX). A value left at its default moves
+  with it; a value set in the panel doesn't.
+- **Telling the renderer.** `settings_changed(values, changed)` (C++: `settingsChanged()`)
+  follows each change: all the values, and the keys that changed. It isn't called when nothing
+  changed. By default it calls `reload()`. A renderer that can take a value while it renders
+  (V-Ray) overrides it.
+- **Kept.** Sessions keep the values set, as `{"renderSettings": {key: value}}` in the panel's
+  state; a color is `[r, g, b]`. Duplicate copies them. A value of a key the renderer no longer
+  lists is kept for the next save. One that no longer fits its field is dropped.
+- **Per panel.** Two panels on one stage can differ. Nothing is written to the stage.
+
+| Renderer | Settings |
+|---|---|
+| V-Ray | Engine; noise threshold, max samples, max time; GI, GI depth ([VRAY_RENDER.md](VRAY_RENDER.md) §5.1) |
+| RTX | Mode; Real-Time / Minimal frames, Path Tracing samples; matching Storm's lights, its multiplier; RTX Tonemap ([RTX_RENDER.md](RTX_RENDER.md)) |
+
+**Next:** taking the values from the stage's RenderSettings prim, or saving them to it,
+which would need undo in the panel. Also roles shared across renderers (samples, noise, time),
+so that a value can carry over from one renderer to another.
+
