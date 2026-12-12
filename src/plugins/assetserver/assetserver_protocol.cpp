@@ -9,12 +9,19 @@
 // server with the login, one to the store with none. A save is the same the other way:
 // the server is told the file's hash and what the save is based on, and signs a URL the
 // store takes only that content through, and only if the file is still that version.
+//
+// An item (a folder) has revisions when someone publishes it, and a path pins one on the
+// item's folder: usdcc://show/Props/Crate@12/Crate.usd, or @approved for a label
+// (docs/ASSET_SERVER.md §6). The server reads a pinned path as any other; usdcc keeps the pin in
+// the path, and the Versioning here is what its revision menus are made from
+// (docs/ASSET_PATH_ACTIONS.md §4).
 #include "usdcc/assets/caching_resolver.h"
 #include "usdcc/assets/credentials.h"
 #include "usdcc/assets/hash.h"
 #include "usdcc/assets/http_client.h"
 #include "usdcc/assets/transport.h"
 #include "usdcc/assets/uri.h"
+#include "usdcc/assets/versioning.h"
 
 #include <pxr/pxr.h>
 #include <pxr/base/js/json.h>
@@ -31,6 +38,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -70,6 +78,48 @@ std::string originOf(const std::string& url) {
 }
 
 bool startsWith(const std::string& text, const std::string& prefix) { return text.rfind(prefix, 0) == 0; }
+
+// A pin as the server takes one: a revision's number, or a label.
+bool isPin(const std::string& pin) {
+    if (pin.empty()) return false;
+    if (pin.front() >= '1' && pin.front() <= '9') {
+        return pin.size() <= 9 && std::all_of(pin.begin(), pin.end(), [](char c) { return c >= '0' && c <= '9'; });
+    }
+    if (pin.front() < 'a' || pin.front() > 'z' || pin.size() > 64) return false;
+    return std::all_of(pin.begin(), pin.end(),
+                       [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_'; });
+}
+
+// Where a path's folders start: after usdcc://<server>/, or at once in a relative path.
+size_t foldersStart(const std::string& assetPath) {
+    const size_t scheme = assetPath.find("://");
+    if (scheme == std::string::npos) return 0;
+    const size_t host = assetPath.find('/', scheme + 3);
+    return host == std::string::npos ? assetPath.size() : host + 1;
+}
+
+// The pinned folder of a path, as the server finds it (split_pin() in revisions.py): the first
+// name `<item>@<pin>`, never the file's own (`wood@2.png` is a file).
+struct PinAt {
+    size_t at = std::string::npos;  // of the '@'
+    size_t end = 0;                 // of the pin
+};
+
+PinAt pinIn(const std::string& assetPath) {
+    for (size_t begin = foldersStart(assetPath); begin < assetPath.size();) {
+        size_t end = assetPath.find('/', begin);
+        const bool last = end == std::string::npos;
+        if (last) end = assetPath.size();
+        const size_t at = assetPath.rfind('@', end - 1);
+        if (at != std::string::npos && at > begin) {
+            const std::string pin = assetPath.substr(at + 1, end - at - 1);
+            if (isPin(pin) && !(last && pin.find('.') != std::string::npos)) return {at, end};
+        }
+        if (last) break;
+        begin = end + 1;
+    }
+    return {};
+}
 
 // "<Code>BadDigest</Code>" of an S3 error's body: what the store calls its refusal.
 std::string s3CodeOf(const std::string& body) {
@@ -387,7 +437,147 @@ public:
         }
     }
 
+    // The server's own operations (docs/ASSET_PATH_ACTIONS.md §6.1), on the item a path is in:
+    //
+    //   history       the item's revisions and labels, as GET revisions/<path> answers
+    //   publish       {"note": "…"}: its files as they are now become its next revision
+    //   move_label    {"label": "approved", "revision": 12}: the label put on that revision
+    //   remove_label  {"label": "approved"}
+    //
+    // The item is the server's to say: the one the path's pin names, the folder above it that
+    // has revisions, or else the folder it's in.
+    Result<std::string> call(const Endpoint& endpoint, const std::string& path, const std::string& operation,
+                             const std::string& json, Cancel& cancel) override {
+        using Called = Result<std::string>;
+        const JsValue asked = json.empty() ? JsValue(JsObject()) : JsParseString(json);
+        if (!asked.IsObject()) return Called::failure(Status::Error, "what's sent with '" + operation + "' isn't a JSON object");
+        const JsObject& with = asked.GetJsObject();
+        if (operation == "history") return send(endpoint, "GET", "/revisions" + libraryPath(path), std::string(), cancel);
+        if (operation != "publish" && operation != "move_label" && operation != "remove_label") {
+            return Called::failure(Status::NotSupported, "the asset server has no operation '" + operation + "'");
+        }
+        const Result<std::string> item = itemOf(endpoint, path, cancel);
+        if (!item.ok()) return Called::failure(item.status, item.message);
+        if (item.value.empty()) {
+            return Called::failure(Status::Error, "a file directly in the library is in no item: put it in a folder of its own to publish it");
+        }
+        const std::string at = "/" + percentEncodeStrict(item.value, true);
+        if (operation == "publish") {
+            JsObject body;
+            body["note"] = JsValue(textOf(with, "note"));
+            return send(endpoint, "POST", "/revisions" + at, JsWriteToString(JsValue(body)), cancel);
+        }
+        const std::string label = textOf(with, "label");
+        if (!isPin(label) || (label.front() >= '0' && label.front() <= '9')) {
+            return Called::failure(Status::Error, "'" + label + "' can't be a label: lowercase letters, digits, '-' and '_', beginning with a letter");
+        }
+        const std::string labelled = "/labels/" + label + at;
+        if (operation == "remove_label") return send(endpoint, "DELETE", labelled, std::string(), cancel);
+        const auto revision = with.find("revision");
+        int64_t number = 0;
+        if (revision != with.end() && revision->second.IsInt()) {
+            number = revision->second.GetInt64();
+        } else if (revision != with.end() && revision->second.IsString() && isPin(revision->second.GetString()) &&
+                   std::isdigit(static_cast<unsigned char>(revision->second.GetString().front()))) {
+            number = std::stoll(revision->second.GetString());
+        }
+        if (number < 1) return Called::failure(Status::Error, "move_label needs the revision to put the label on");
+        JsObject body;
+        body["revision"] = JsValue(number);
+        return send(endpoint, "PUT", labelled, JsWriteToString(JsValue(body)), cancel);
+    }
+
+    std::vector<std::string> operations() const override { return {"history", "move_label", "publish", "remove_label"}; }
+
+    // The user's rights in the endpoint's library, as GET /api/v1 lists them: "read",
+    // "write", "labels", "meta"; "admin" is all of them.
+    Result<std::set<std::string>> rights(const Endpoint& endpoint, Cancel& cancel) override {
+        using Rights = Result<std::set<std::string>>;
+        const size_t libraries = endpoint.url.rfind("/libraries/");
+        if (libraries == std::string::npos) return Rights::failure(Status::NotSupported);
+        Progress quiet;
+        HttpRequest request;
+        request.url = endpoint.url.substr(0, libraries);
+        request.credential = endpoint.credential;
+        request.credentialOverHttp = true;
+        const HttpResponse response = httpRequest(request, quiet, cancel);
+        const Refusal refusal = refusalOf(response);
+        if (const Status status = statusOf(response, refusal); status != Status::Ok) {
+            return Rights::failure(status, saidBy(endpoint, response, refusal));
+        }
+        const JsValue root = JsParseString(response.body);
+        const JsObject* info = root.IsObject() ? &root.GetJsObject() : nullptr;
+        const auto listed = info ? info->find("libraries") : JsObject::const_iterator();
+        if (!info || listed == info->end() || !listed->second.IsArray()) {
+            return Rights::failure(Status::NotSupported, "the server doesn't say what its users may do");
+        }
+        std::set<std::string> rights;
+        for (const JsValue& library : listed->second.GetJsArray()) {
+            if (!library.IsObject() || textOf(library.GetJsObject(), "url") != endpoint.url) continue;
+            const auto may = library.GetJsObject().find("rights");
+            if (may == library.GetJsObject().end() || !may->second.IsArray()) continue;
+            for (const JsValue& right : may->second.GetJsArray()) {
+                if (right.IsString()) rights.insert(right.GetString());
+            }
+        }
+        if (rights.count("admin")) rights.insert({"read", "write", "meta", "labels"});
+        return Rights::success(std::move(rights));
+    }
+
+    // The item `path` is in, with no slashes around it, and what the server said of it.
+    Result<std::string> itemOf(const Endpoint& endpoint, const std::string& path, Cancel& cancel, std::string* history = nullptr) {
+        using Item = Result<std::string>;
+        const Result<std::string> answer = send(endpoint, "GET", "/revisions" + libraryPath(path), std::string(), cancel);
+        if (!answer.ok()) return Item::failure(answer.status, answer.message);
+        const JsValue root = JsParseString(answer.value);
+        if (!root.IsObject() || root.GetJsObject().find("item") == root.GetJsObject().end()) {
+            return Item::failure(Status::Error, "its answer isn't an asset server's: is " + endpoint.url + " a library's URL?");
+        }
+        if (history) *history = answer.value;
+        return Item::success(textOf(root.GetJsObject(), "item"));
+    }
+
 private:
+    // `path` as the server's calls take it: escaped strictly, from the '/' it starts with.
+    static std::string libraryPath(const std::string& path) {
+        std::string plain = percentDecode(path);
+        if (plain.empty() || plain.front() != '/') plain.insert(plain.begin(), '/');
+        return percentEncodeStrict(plain, true);
+    }
+
+    // A call of the server's, with the login: its answer's body, or why it failed in the
+    // server's own sentence. `call` is under the library's URL, escaped already.
+    Result<std::string> send(const Endpoint& endpoint, const char* method, const std::string& call, const std::string& body,
+                             Cancel& cancel) {
+        using Sent = Result<std::string>;
+        Progress quiet;
+        HttpRequest request;
+        request.method = method;
+        request.url = endpoint.url + call;
+        request.credential = endpoint.credential;
+        request.credentialOverHttp = true;
+        if (!body.empty()) {
+            request.headers.push_back("Content-Type: application/json");
+            request.body = body;
+        }
+        const HttpResponse response = httpRequest(request, quiet, cancel);
+        const Refusal refusal = refusalOf(response);
+        if (response.status != Status::Ok) return Sent::failure(response.status, response.message);
+        if (response.code < 200 || response.code > 299) {
+            // No such call: a server from before it had revisions.
+            if ((response.code == 404 || response.code == 405) && refusal.code.empty()) {
+                return Sent::failure(Status::NotSupported, "the server has no revisions (HTTP " + std::to_string(response.code) +
+                                                               " for " + request.url + "): is it older than this usdcc?");
+            }
+            Status status = statusOfHttpCode(response.code);
+            if (status == Status::Ok || status == Status::NotModified) status = Status::Error;
+            // Refusals that say what's wrong with what was asked, not that it's missing.
+            if (refusal.code == "not_found" || refusal.code == "no_revision" || refusal.code == "not_a_folder") status = Status::Missing;
+            return Sent::failure(status, saidBy(endpoint, response, refusal));
+        }
+        return Sent::success(response.body.empty() ? std::string("{}") : response.body);
+    }
+
     // The server's answer to one file of POST /uploads.
     struct Upload {
         bool exists = false;
@@ -581,6 +771,104 @@ private:
     Saved m_saved;
 };
 
+// Revisions as usdcc's menus show them (docs/ASSET_PATH_ACTIONS.md §4): the pin on the item's
+// folder. Which folder is the item is the server's to say; the answer to revisions() is kept,
+// so that a path picked from its list is pinned where the server reads it. A path not asked
+// about is pinned on the folder it's in, as most items have their files.
+class AssetServerVersioning final : public Versioning {
+public:
+    explicit AssetServerVersioning(std::shared_ptr<AssetServerTransport> transport) : m_transport(std::move(transport)) {}
+
+    Pin parse(const std::string& assetPath) const override {
+        const PinAt pin = pinIn(assetPath);
+        if (pin.at == std::string::npos) return {assetPath, {}};
+        return {assetPath.substr(0, pin.at) + assetPath.substr(pin.end), assetPath.substr(pin.at + 1, pin.end - pin.at - 1)};
+    }
+
+    std::string withPin(const std::string& assetPath, const std::string& pin) const override {
+        const PinAt pinned = pinIn(assetPath);
+        if (pinned.at != std::string::npos) {
+            // Where it's pinned already, the item is.
+            return assetPath.substr(0, pinned.at) + (pin.empty() ? std::string() : "@" + pin) + assetPath.substr(pinned.end);
+        }
+        if (pin.empty()) return assetPath;
+        const size_t start = foldersStart(assetPath);
+        const std::string inLibrary = assetPath.substr(start);
+        const std::string item = knownItem(percentDecode(inLibrary));
+        if (!item.empty() && startsWith(inLibrary, item + "/")) {
+            const size_t end = start + item.size();
+            return assetPath.substr(0, end) + "@" + pin + assetPath.substr(end);
+        }
+        return withFolderPin(assetPath, pin);
+    }
+
+    Result<std::vector<Revision>> revisions(const Endpoint& endpoint, const std::string& path, Cancel& cancel) override {
+        using Listed = Result<std::vector<Revision>>;
+        std::string answer;
+        const Result<std::string> item = m_transport->itemOf(endpoint, path, cancel, &answer);
+        if (!item.ok()) {
+            // A file in no folder the server knows yet: nothing published.
+            if (item.status == Status::Missing) return Listed::success({});
+            return Listed::failure(item.status, item.message);
+        }
+        std::string file = percentDecode(path);
+        while (!file.empty() && file.front() == '/') file.erase(file.begin());
+        learn(parse(file).base, item.value);
+
+        const JsValue root = JsParseString(answer);
+        const auto listed = root.GetJsObject().find("revisions");
+        std::vector<Revision> revisions;
+        if (listed == root.GetJsObject().end() || !listed->second.IsArray()) return Listed::success(std::move(revisions));
+        for (const JsValue& value : listed->second.GetJsArray()) {
+            if (!value.IsObject()) continue;
+            const JsObject& one = value.GetJsObject();
+            const auto number = one.find("revision");
+            if (number == one.end() || !number->second.IsInt()) continue;
+            Revision revision;
+            revision.id = std::to_string(number->second.GetInt64());
+            revision.time = parseIsoDate(textOf(one, "time"));
+            revision.by = textOf(one, "by");
+            revision.note = textOf(one, "note");
+            const auto labels = one.find("labels");
+            if (labels != one.end() && labels->second.IsArray()) {
+                for (const JsValue& label : labels->second.GetJsArray()) {
+                    if (label.IsString()) revision.labels.push_back(label.GetString());
+                }
+            }
+            revisions.push_back(std::move(revision));
+        }
+        return Listed::success(std::move(revisions));
+    }
+
+private:
+    // The item the file `file` (in its library, no slash before it, no pin) was said to be in.
+    // Library paths only: the same path on two servers is taken to be the same item, which a
+    // studio's copies of a library are.
+    void learn(const std::string& file, const std::string& item) {
+        const std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_items.size() > 10000) m_items.clear();
+        m_items[file] = item;
+        if (!item.empty()) m_known.insert(item);
+    }
+
+    std::string knownItem(std::string file) const {
+        const std::lock_guard<std::mutex> lock(m_mutex);
+        if (const auto said = m_items.find(file); said != m_items.end()) return said->second;
+        // A file not asked about, in an item that is known: the nearest folder that's one.
+        while (true) {
+            const size_t slash = file.rfind('/');
+            if (slash == std::string::npos) return std::string();
+            file.resize(slash);
+            if (m_known.count(file)) return file;
+        }
+    }
+
+    std::shared_ptr<AssetServerTransport> m_transport;
+    mutable std::mutex m_mutex;
+    std::map<std::string, std::string> m_items;
+    std::set<std::string> m_known;
+};
+
 // usdcc://join/… and usdcc://join?… are Peers' invite links (docs/PEERS.md §5.3), under the same
 // scheme: no library is named "join" (the server's `setup` refuses it), and no server is asked.
 bool isInviteLink(const std::string& assetPath) {
@@ -596,7 +884,11 @@ bool isInviteLink(const std::string& assetPath) {
 
 // When the library loads.
 const struct RegisterTransport {
-    RegisterTransport() { registerTransport("usdcc", std::make_shared<AssetServerTransport>()); }
+    RegisterTransport() {
+        auto transport = std::make_shared<AssetServerTransport>();
+        registerTransport("usdcc", transport);
+        registerVersioning("usdcc", std::make_shared<AssetServerVersioning>(transport));
+    }
 } kRegisterTransport;
 
 }  // namespace

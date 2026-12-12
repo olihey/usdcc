@@ -70,14 +70,21 @@ async def publish(
 
 
 @router.get(
-    "/libraries/{library}/revisions/{item:path}",
-    summary="An item's revisions, the newest first, with their labels",
-    description="An item that was never published has none: `revisions` is empty.",
+    "/libraries/{library}/revisions/{path:path}",
+    summary="The revisions of the item a path is in, the newest first, with their labels",
+    description=(
+        "`path` is the item, or a file or folder in it, pinned or not: `item` says which item that is. A path "
+        "in no item is answered for its own folder, a file's for the folder it's in, with no revisions: what "
+        "publishing would make an item of. `item` is empty for a file directly in the library."
+    ),
     responses=_REFUSALS,
 )
-async def history(request: Request, library: Reader, item: str) -> models.History:
-    item = clean(item, "folder")
+async def history(request: Request, library: Reader, path: str) -> models.History:
+    path = clean(path, "folder")
     revisions = revisions_of(request)
+    item = await revisions.item_of(library, path)
+    if not item:
+        return models.History(item="", revisions=[], labels={})
     found = await revisions.history(library, item)
     labels = await revisions.labels(library, item)
     return models.History(

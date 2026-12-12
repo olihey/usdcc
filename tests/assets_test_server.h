@@ -139,9 +139,23 @@ struct AssetServerFake {
     };
     std::mutex mutex;
     std::map<std::string, Before> before;  // by path in the library: what the index still has
+
+    // Revisions (docs/ASSET_SERVER.md §6): POST /revisions/<item> copies the item's folder to
+    // `<item>@<n>`, and a label's folder `<item>@<label>` is a copy of the revision it's on, so
+    // a pinned path reads through /tree and /files as any other. Folders with a pin in their
+    // name aren't listed. GET /revisions/<path> answers as the server: the item `path` is in.
+    std::atomic<bool> mayLabel{true};  // off: the token may not move labels
+    struct Published {
+        int number = 0;
+        std::string by, note;
+        int files = 0;
+    };
+    std::map<std::string, std::vector<Published>> published;      // by item, the oldest first
+    std::map<std::string, std::map<std::string, int>> labels;      // by item: label, revision
 };
 
-// The API's answer: /api/v1/libraries/<library>/tree, /files and /uploads.
+// The API's answer: /api/v1 (what the user may do), and /api/v1/libraries/<library>/tree,
+// /files, /uploads, /revisions and /labels.
 ServerResponse serveAssetServerApi(AssetServerFake& server, const ServerRequest& request);
 // The store's: /<library>/<key>?…&X-Amz-Signature=<what the API signed>.
 ServerResponse serveAssetServerStore(AssetServerFake& server, const ServerRequest& request);

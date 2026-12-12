@@ -6,6 +6,10 @@
 // Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
 
+#include "usdcc/assets/config.h"
+#include "usdcc/assets/context.h"
+#include "usdcc/assets/lookup.h"
+#include "usdcc/assets/server_calls.h"
 #include "usdcc/assets/versioning.h"
 #include "usdcc/ui/file_manager.h"
 #include "usdcc/ui/scale_controller.h"
@@ -24,6 +28,13 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QClipboard>
+#include <QComboBox>
+#include <QDialog>
+#include <QFont>
+#include <QInputDialog>
+#include <QTimer>
+#include <QTreeWidget>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QFile>
@@ -36,6 +47,8 @@
 #include <atomic>
 #include <chrono>
 #include <memory>
+#include <mutex>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -354,6 +367,192 @@ USDCC_TEST(asset_path_menu_revisions) {
     addAssetPathActions(&several, {context, context}, f.undo.get(), f.stage);
     CHECK(!named(&several, "usdcc.revision") && named(&several, "usdcc.use_newest"), "several: no Revision submenu");
     usdcc::assets::registerVersioning("ver", nullptr);
+}
+
+namespace {
+
+// A ver:// server with the asset server's operations: it keeps what it's asked, and says the
+// user may read and write, and move labels while `labels` is set.
+class OperationsTransport : public usdcc::assets::Transport {
+public:
+    std::atomic<bool> labels{true};
+    std::mutex mutex;
+    std::vector<std::string> calls;  // "publish /chars@approved/hero.usda {"note":"…"}"
+
+    usdcc::assets::Result<usdcc::assets::Entry> stat(const usdcc::assets::Endpoint&, const std::string&, usdcc::assets::Cancel&) override {
+        return usdcc::assets::Result<usdcc::assets::Entry>::failure(usdcc::assets::Status::Missing);
+    }
+    usdcc::assets::Result<usdcc::assets::Entry> fetch(const usdcc::assets::Endpoint&, const std::string&, const std::filesystem::path&,
+                                                      const std::string&, usdcc::assets::Progress&, usdcc::assets::Cancel&) override {
+        return usdcc::assets::Result<usdcc::assets::Entry>::failure(usdcc::assets::Status::Missing);
+    }
+    usdcc::assets::Result<std::string> call(const usdcc::assets::Endpoint&, const std::string& path, const std::string& operation,
+                                            const std::string& json, usdcc::assets::Cancel&) override {
+        const std::lock_guard<std::mutex> lock(mutex);
+        calls.push_back(operation + " " + path + " " + json);
+        if (operation == "publish") return usdcc::assets::Result<std::string>::success("{\"revision\": 15}");
+        return usdcc::assets::Result<std::string>::success("{}");
+    }
+    std::vector<std::string> operations() const override { return {"move_label", "publish"}; }
+    usdcc::assets::Result<std::set<std::string>> rights(const usdcc::assets::Endpoint&, usdcc::assets::Cancel&) override {
+        std::set<std::string> may{"read", "write"};
+        if (labels) may.insert("labels");
+        return usdcc::assets::Result<std::set<std::string>>::success(may);
+    }
+    std::vector<std::string> asked() {
+        const std::lock_guard<std::mutex> lock(mutex);
+        return calls;
+    }
+};
+
+// ver://lib/… on that server, in the environment "prod", with GatedVersioning's revisions.
+struct VerServer {
+    std::shared_ptr<OperationsTransport> transport = std::make_shared<OperationsTransport>();
+    std::shared_ptr<GatedVersioning> versioning = std::make_shared<GatedVersioning>();
+    VerServer() {
+        usdcc::assets::registerTransport("ver", transport);
+        usdcc::assets::registerVersioning("ver", versioning);
+        usdcc::assets::Config config;
+        config.environment = "prod";
+        usdcc::assets::Endpoint& lib = config.endpoints["lib"];
+        lib.id = "lib";
+        lib.scheme = "ver";
+        lib.url = "ver-lib";
+        config.environments["prod"]["ver"]["lib"] = {"lib"};
+        usdcc::assets::setDefaultConfig(config);
+        usdcc::assets::forgetLookups();
+        versioning->open = true;
+    }
+    ~VerServer() {
+        usdcc::assets::registerVersioning("ver", nullptr);
+        usdcc::assets::registerTransport("ver", nullptr);
+        usdcc::assets::useDefaultConfigFile();
+        usdcc::assets::forgetLookups();
+    }
+};
+
+// Answers the dialog the next command opens, once it's open.
+void answerDialog(std::function<void(QWidget*)> answer) {
+    auto tries = std::make_shared<int>(0);
+    auto check = std::make_shared<std::function<void()>>();
+    *check = [answer, tries, check]() {
+        if (QWidget* open = QApplication::activeModalWidget()) {
+            answer(open);
+            return;
+        }
+        if (++*tries < 200) QTimer::singleShot(10, *check);
+    };
+    QTimer::singleShot(0, *check);
+}
+
+QWidget* topLevel(const char* name) {
+    for (QWidget* widget : QApplication::topLevelWidgets()) {
+        if (widget->objectName() == QLatin1String(name) && widget->isVisible()) return widget;
+    }
+    return nullptr;
+}
+
+}  // namespace
+
+// The server's revision commands (docs/ASSET_PATH_ACTIONS.md §5.5), for a protocol that has the
+// asset server's operations: Publish…, Approve This Revision, Move Label…, Show History… and
+// Copy Link to This Revision.
+USDCC_TEST(asset_path_menu_server_revisions) {
+    Fixture f;
+    CHECK(f.stage, "the stage opened");
+    if (!f.stage) return;
+    AssetPathActions::instance().clear();
+    VerServer server;
+    const AssetPathContext context = attributePathContext(f.attribute("hero"));
+    CHECK(context.offers("publish") && context.offers("move_label") && !context.offers("delete"), "the protocol's operations");
+
+    QMenu menu;
+    addAssetPathActions(&menu, context);
+    for (const char* id : {"usdcc.show_history", "usdcc.copy_revision_link", "usdcc.publish", "usdcc.approve", "usdcc.move_label"}) {
+        CHECK(named(&menu, id), "%s in the menu", id);
+    }
+    QAction* approve = named(&menu, "usdcc.approve");
+    QAction* move = named(&menu, "usdcc.move_label");
+    if (!approve || !move) return;
+    CHECK(waitFor([&]() {
+              Q_EMIT usdcc::usd::AssetAnswers::instance().changed();
+              return move->isEnabled();
+          }),
+          "Move Label… usable once the server said what the user may do: %s", qPrintable(move->toolTip()));
+    CHECK(!approve->isEnabled() && approve->toolTip() == QStringLiteral("It's approved already"),
+          "@approved is revision 12, approved already: %s", qPrintable(approve->toolTip()));
+
+    named(&menu, "usdcc.copy_revision_link")->trigger();
+    CHECK(QApplication::clipboard()->text() == QStringLiteral("ver://lib/chars@12/hero.usda"),
+          "the link is to its number: %s", qPrintable(QApplication::clipboard()->text()));
+
+    // Publish…: a note, then the call, off the UI thread.
+    answerDialog([](QWidget* open) {
+        auto* dialog = qobject_cast<QInputDialog*>(open);
+        if (!dialog) return;
+        dialog->setTextValue(QStringLiteral("a new \"lid\""));
+        dialog->accept();
+    });
+    named(&menu, "usdcc.publish")->trigger();
+    CHECK(waitFor([&]() { return server.transport->asked().size() == 1; }), "published");
+    if (server.transport->asked().size() == 1) {
+        CHECK(server.transport->asked()[0] == "publish /chars@approved/hero.usda {\"note\":\"a new \\\"lid\\\"\"}",
+              "with its note, from the path as it is: %s", server.transport->asked()[0].c_str());
+    }
+
+    // Move Label…: a new label on the newest.
+    answerDialog([](QWidget* open) {
+        auto* label = open->findChild<QComboBox*>(QStringLiteral("assetLabel"));
+        auto* revision = open->findChild<QComboBox*>(QStringLiteral("assetLabelRevision"));
+        if (!label || !revision) return;
+        label->setEditText(QStringLiteral("review"));
+        revision->setCurrentIndex(0);
+        qobject_cast<QDialog*>(open)->accept();
+    });
+    move->trigger();
+    CHECK(waitFor([&]() { return server.transport->asked().size() == 2; }), "a label moved");
+    if (server.transport->asked().size() == 2) {
+        CHECK(server.transport->asked()[1] == "move_label /chars@approved/hero.usda {\"label\":\"review\",\"revision\":14}",
+              "the label and the revision picked: %s", server.transport->asked()[1].c_str());
+    }
+
+    // Approve, on a path pinned to another revision.
+    f.attribute("hero").Set(SdfAssetPath("ver://lib/chars@14/hero.usda"));
+    const AssetPathContext fourteen = attributePathContext(f.attribute("hero"));
+    CHECK(waitFor([&]() { return !runAssetPathAction("usdcc.show_history", fourteen); }), "its revisions known");
+    CHECK(!runAssetPathAction("usdcc.approve", fourteen), "approving revision 14 runs");
+    CHECK(waitFor([&]() { return server.transport->asked().size() == 3; }) &&
+              server.transport->asked().back() == "move_label /chars@14/hero.usda {\"label\":\"approved\",\"revision\":14}",
+          "it puts 'approved' on 14");
+
+    // Show History…: every revision, the one the path is in bold.
+    QWidget* history = topLevel("usdcc.history.dialog");
+    auto* list = history ? history->findChild<QTreeWidget*>(QStringLiteral("revisionHistory")) : nullptr;
+    CHECK(list && list->topLevelItemCount() == 2 && list->topLevelItem(0)->text(0) == QStringLiteral("14") &&
+              list->topLevelItem(0)->font(0).bold() && !list->topLevelItem(1)->font(0).bold() &&
+              list->topLevelItem(1)->text(1) == QStringLiteral("approved") && list->topLevelItem(0)->text(4) == QStringLiteral("lighting"),
+          "the history, newest first, with labels and notes");
+    for (QWidget* widget : QApplication::topLevelWidgets()) {
+        if (widget->objectName() == QLatin1String("usdcc.history.dialog")) widget->close();
+    }
+
+    // Without the right to move labels.
+    server.transport->labels = false;
+    usdcc::assets::forgetRights();
+    QMenu refused;
+    addAssetPathActions(&refused, fourteen);
+    QAction* notAllowed = named(&refused, "usdcc.approve");
+    CHECK(notAllowed && waitFor([&]() {
+              Q_EMIT usdcc::usd::AssetAnswers::instance().changed();
+              return notAllowed->toolTip() == QStringLiteral("You may not move labels in this library");
+          }) &&
+              !notAllowed->isEnabled() && named(&refused, "usdcc.publish")->isEnabled(),
+          "Approve greyed with why, Publish still usable: %s", notAllowed ? qPrintable(notAllowed->toolTip()) : "");
+
+    // A local file: none of them.
+    QMenu local;
+    addAssetPathActions(&local, attributePathContext(f.tex()));
+    CHECK(!named(&local, "usdcc.publish") && !named(&local, "usdcc.show_history"), "a local file has none of them");
 }
 
 namespace {

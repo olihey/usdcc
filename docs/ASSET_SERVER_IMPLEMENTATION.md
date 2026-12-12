@@ -800,6 +800,10 @@ One or two pull requests each, planned in detail when the one before is merged.
   `/tree`, `HEAD` and `GET /files`, and `/urls` read the manifest for it (cached; a manifest
   doesn't change). Uploads, delete and move refuse one. Not yet: what's kept, and a revision
   strip on the page. Tests: `tests/test_api_revisions.py`, on the store in memory.
+- **usdcc's side** (#263's phase 4): `GET revisions/<path>` takes a file or folder anywhere in
+  an item, and answers which item it is, so the client pins where the server reads. The
+  protocol's `Versioning`, its calls and its rights, and the app's Publish, Approve, Move Label,
+  Show History and Copy Link: [ASSET_PATH_ACTIONS.md](ASSET_PATH_ACTIONS.md) §4.4.
 - **Phase 4's hooks and phase 5's jobs both wait for quiet.** The timer is built in phase 4, as
   phase 3 needed none.
 - **The page of §6.4 grows with each:** revisions and labels with 3, live with 4, jobs with 5.
