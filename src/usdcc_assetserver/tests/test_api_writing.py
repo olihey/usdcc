@@ -70,7 +70,7 @@ class Writer(Server):
 
 class Uploads(Writer):
     async def test_a_file_is_saved_through_the_store(self) -> None:
-        self.assertEqual((await self.wim.get("/api/v1")).json()["can"], ["read", "write"])
+        self.assertEqual((await self.wim.get("/api/v1")).json()["can"], ["read", "write", "revisions"])
         upload = await self.ask_one(KEY, ONE, base="none")
         self.assertEqual(sorted(upload), ["headers", "path", "url"])
         url = upload["url"]

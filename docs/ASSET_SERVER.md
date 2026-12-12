@@ -10,7 +10,8 @@ In a cloud it's the same server on the cloud's store.
 [ASSET_SERVER_IMPLEMENTATION.md](ASSET_SERVER_IMPLEMENTATION.md) says: so far the package, its
 signing, its side of the store, the server for reading, the `usdcc://` protocol in usdcc,
 reading (2026-12-11, §15.1), and of phase 2 the server's uploads, delete and move, and saving
-from usdcc.
+from usdcc. Of phase 3, the server's revisions: publishing, labels and pinned paths (§6, as
+built 2026-12-12).
 "Checked" below means read in this repository; "checked online" means read on the live page on
 the day §18 gives; "tried" means run against RustFS on 2026-12-08 (§2.2); everything else is an
 assumption until it's tried. §16 lists what isn't decided; where the text describes one of those,
@@ -284,27 +285,35 @@ with their fields.
 
 ## 6. Revisions
 
-Recommended; §16 #1 asks whether publishing should be a deliberate step.
+Decided 2026-12-12 (§16 #1): a revision is made when someone publishes.
 
 - **An item has revisions,** numbered from 1. An item is what
   [ASSET_BROWSER.md](ASSET_BROWSER.md) §8.2 says: an item folder with everything in it, or one
   loose file.
-- **Every change makes one.** Writes to one item within a few seconds are one revision, as are
-  files asked for in one `POST /uploads`.
+- **Publishing makes one:** `POST <library>/revisions/<item>`, with a note, by someone who may
+  write. A save changes the newest only, the plain keys. A write from an S3 tool or a drive
+  makes no revision either, until someone publishes.
+- **An item is a folder** that's published. One inside it can't be, nor one with items inside
+  (`409 in_an_item`, `409 has_items`). A loose file can't be published yet (`400 not_a_folder`).
 - **A revision is a manifest:** who, when, and every file of the item with its hash and its
-  version in the store.
+  version in the store. A file the store has no version of (`version` empty: a library made
+  before versioning was on) can't be published (`409 no_version`).
+- **Numbers are taken in turn:** the manifest is written only if its key isn't there
+  (`If-None-Match: *`), and the next number is tried when it is. Two who publish at once get two
+  numbers (tried, on the store in memory).
 
 ```json
 {
   "format": "usdcc-revision",
   "version": 1,
   "revision": 12,
+  "item": "Props/Crate",
   "time": "2026-12-06T14:03:11Z",
   "by": "anna",
   "note": "darker varnish",
   "files": {
-    "Crate.usd":          { "size": 48211,   "sha256": "9f2c...", "versionId": "23c2aa8b-..." },
-    "textures/wood.png":  { "size": 4194304, "sha256": "41ab...", "versionId": "b0683b8e-..." }
+    "Crate.usd":         { "size": 48211,   "sha256": "9f2c...", "etag": "\"...\"", "time": "...", "versionId": "23c2aa8b-..." },
+    "textures/wood.png": { "size": 4194304, "sha256": "41ab...", "etag": "\"...\"", "time": "...", "versionId": "b0683b8e-..." }
   }
 }
 ```
@@ -317,7 +326,13 @@ Recommended; §16 #1 asks whether publishing should be a deliberate step.
   (`textures/wood.png`) stay in revision 12, with nothing special in USD. `Props/Crate/` is always
   the newest.
 - **A label is a name for a revision that can move:** `Props/Crate@approved/`. Who may move one is
-  a permission (§12).
+  a permission (§12), `labels`: `PUT <library>/labels/<label>/<item>` with `{"revision": n}`,
+  `DELETE` to take it away. The item's labels are one file, `.asset_info/revisions/labels.json`,
+  written on its ETag. A label is a lowercase letter, then letters, digits, `_` and `-`.
+- **A pinned path is read only:** an upload, a delete or a move to or from one is refused
+  (`400 pinned`).
+- **`HEAD` says which revision a path is** (`x-usdcc-revision`). A number's never changes, and
+  says so (`Cache-Control: immutable`); a label's does.
 - **The server resolves `@12`:** it reads the manifest and signs a URL for that version of the
   file. usdcc only has to keep `@12` in the path. A pinned stage needs the server, or the cache
   (§7).
@@ -329,8 +344,8 @@ Recommended; §16 #1 asks whether publishing should be a deliberate step.
 - **The store's own rules for old versions stay off:** they'd remove what a manifest names.
 - **A delete leaves a marker in the store** and the versions under it (tried). The item's
   revisions stay, and taking the marker away brings it back.
-- **A write around the server** (§11) is a version in the store like any other, and its event
-  makes the revision. Nothing is lost; who it's by is the store's user.
+- **A write around the server** (§11) is a version in the store like any other. It's in the
+  next revision someone publishes; who it's by is the store's user.
 - **After a move** the older revisions' files are where they were, as versions under the old
   keys. A manifest names the key with the version where it isn't the item's own.
 
@@ -674,9 +689,9 @@ is plain http is refused, which no test asks. The app's own dialogs weren't trie
 
 ## 16. Open questions
 
-1. **A revision for every change, or publishing as a deliberate step?** Every change, with labels
-   for what's deliberate (§6): a write from an S3 tool or a mounted drive can't publish, and
-   would otherwise have no revision. Recommended.
+1. ~~**A revision for every change, or publishing as a deliberate step?**~~ Decided 2026-12-12:
+   publishing (§6). A save is the newest, and a revision is what someone says is one. A write
+   from an S3 tool or a drive has no revision of its own.
 2. **Who renders thumbnails on the server's side:** `usdcc_node` workers only, or also artists'
    usdcc that opt in, which have a GPU and are often idle? Workers first; the second is cheap to
    add, as a worker only needs to reach the server and the store.
