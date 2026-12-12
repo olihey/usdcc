@@ -2,6 +2,7 @@
 
 #include "usdcc/core/export.h"
 
+#include "usdcc/usd/asset_path_actions.h"
 #include "usdcc/usd/value_type_info.h"
 
 #include <pxr/base/tf/token.h>
@@ -42,6 +43,9 @@ struct EditorHints {
     // And resolved with this: the stage's, so a path on a server means the servers of
     // the stage's environment (docs/REMOTE_ASSETS.md §10). Empty: whatever is bound.
     PXR_NS::ArResolverContext resolverContext;
+    // Asset paths: makes the context of the path shown, for the field's ⋮ menu of commands
+    // (docs/ASSET_PATH_ACTIONS.md §5.4), each time it opens. None: only the built-in entries.
+    std::function<AssetPathContext()> assetPathContext;
     QString suffix;  // e.g. "°"
     // Text fields: shown while empty (e.g. "defaultPrim").
     QString placeholder;

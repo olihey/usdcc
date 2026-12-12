@@ -500,6 +500,10 @@ class Products:
   - **Delete and move.**
   - **A certificate authority of the studio's,** for the server and the store, in the settings
     and the studio config.
+- **In the panels that show a path** ([ASSET_PATH_ACTIONS.md](ASSET_PATH_ACTIONS.md)): the
+  protocol plugin says how `@<n>` and `@<label>` sit in a path, and usdcc builds the revision
+  button, column and menus from that; Approve, Move Label and Show History are its commands,
+  calling the server through the protocol so the token stays in C++.
 - **The Asset Browser** ([ASSET_BROWSER.md](ASSET_BROWSER.md)): a server is a library. Manage
   Libraries gets **Add Server**. Its tags are edited through `/meta` where the user may; search is
   the server's; thumbnails come with the listing. An item's revisions and labels are in its strip,

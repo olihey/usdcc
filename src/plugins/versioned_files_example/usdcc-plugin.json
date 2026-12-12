@@ -1,0 +1,8 @@
+{
+  "id": "org.usdcc.versioned-files-example",
+  "name": "Versioned Files Example",
+  "version": "1.0.0",
+  "description": "An example plugin: commands on asset paths for files versioned by name (chair_v003.usda), Use Latest Version, Use Previous Version and Copy as File URL.",
+  "api": 1,
+  "python": { "module": "usdcc_versioned_files" }
+}

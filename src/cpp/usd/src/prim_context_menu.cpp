@@ -2,6 +2,8 @@
 
 #include "usdcc/core/log.h"
 #include "usdcc/core/qt_text.h"
+#include "usdcc/usd/asset_path_menu.h"
+#include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/composition_arcs.h"
 #include "usdcc/usd/create_menu.h"
 #include "usdcc/usd/prim_actions.h"
@@ -79,7 +81,8 @@ QString arcEntry(const ArcInfo& arc) {
 }
 
 // The arc's details, as disabled lines, then what can be done with it.
-void populateArcMenu(QMenu* menu, const ArcInfo& arc, const PXR_NS::SdfPath& prim) {
+void populateArcMenu(QMenu* menu, const ArcInfo& arc, const PrimMenuContext& context) {
+    const PXR_NS::SdfPath& prim = context.clicked;
     auto line = [menu](const QString& label, const QString& value) {
         menu->addAction(QStringLiteral("%1:  %2").arg(label, value))->setEnabled(false);
     };
@@ -109,21 +112,16 @@ void populateArcMenu(QMenu* menu, const ArcInfo& arc, const PXR_NS::SdfPath& pri
     }
 
     menu->addSeparator();
-    if (asset) {
-        const QString file = qs(arc.resolvedPath);
-        QAction* open = menu->addAction(tr("Open as Stage"), menu, [file]() {
-            if (openStageHandler()) openStageHandler()(file);
-        });
-        open->setEnabled(openStageHandler() && !arc.assetPath.empty() && !arc.missing && !arc.resolving);
-        QAction* show = menu->addAction(tr("Show USDA"), menu,
-                                        [file]() { showUsdaPreview(file, QApplication::activeWindow()); });
-        show->setEnabled(!arc.assetPath.empty() && !arc.missing && !arc.resolving);
-        QAction* prims = menu->addAction(tr("Show Prims"), menu,
-                                         [file]() { showPrimTree(file, QApplication::activeWindow()); });
-        prims->setEnabled(show->isEnabled());
-        const QString path = arc.assetPath.empty() ? qs(arc.primPath.GetString()) : qs(arc.assetPath);
-        menu->addAction(tr("Copy Asset Path"), menu, [path]() { QApplication::clipboard()->setText(path); });
+    // A file's block and commands (docs/ASSET_PATH_ACTIONS.md §5.4), the arc's entry its site:
+    // a rewrite is one undo step on the layer it's in.
+    if (asset && !arc.assetPath.empty()) {
+        if (!context.stage) return;
+        AssetPathContext pathContext = arcPathContext(context.stage->usdStage(), arc);
+        pathContext.environment = stageAssetEnvironment(context.stage->usdStage());
+        if (context.undo) bindAssetPathUndo(pathContext, *context.undo, context.stage);
+        addAssetPathActions(menu, pathContext, context.dialogParent);
     } else if (arc.type != ArcInfo::Type::Variant) {
+        // An internal reference names no file: its prim, as an inherit's.
         const QString path = qs(arc.primPath.GetString());
         menu->addAction(tr("Copy Prim Path"), menu, [path]() { QApplication::clipboard()->setText(path); });
     }
@@ -283,7 +281,7 @@ void populatePrimMenu(QMenu* menu, const PrimMenuContext& context) {
         auto addEntry = [&](const ArcInfo& arc) {
             QMenu* entry = composition->addMenu(arcEntry(arc));
             entry->menuAction()->setToolTip(arc.missing ? tr("The file can't be found") : qs(arc.resolvedPath));
-            populateArcMenu(entry, arc, context.clicked);
+            populateArcMenu(entry, arc, context);
         };
         for (const ArcInfo& arc : arcs) {
             if (!arc.nested) addEntry(arc);

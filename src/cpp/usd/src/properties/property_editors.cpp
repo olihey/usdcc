@@ -6,6 +6,8 @@
 #include "usdcc/assets/no_wait.h"
 #include "usdcc/usd/asset_answers.h"
 #include "usdcc/usd/asset_servers.h"
+#include "usdcc/usd/asset_settings.h"
+#include "usdcc/usd/asset_path_menu.h"
 #include "usdcc/usd/asset_picker.h"
 #include "usdcc/usd/color_management.h"
 #include "usdcc/usd/properties/array_editor_dialog.h"
@@ -36,6 +38,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPushButton>
 #include <QStyle>
 #include <QToolButton>
@@ -547,7 +550,8 @@ public:
         : PropertyEditor(info, parent),
           m_anchor(hints.anchorLayer),
           m_editLayer(hints.editLayer ? hints.editLayer : hints.anchorLayer),
-          m_context(hints.resolverContext) {
+          m_context(hints.resolverContext),
+          m_pathContext(hints.assetPathContext) {
         auto* layout = new QVBoxLayout(this);
         layout->setContentsMargins(0, 0, 0, 0);
         usdcc::ui::scaled::spacing(layout, 2);
@@ -568,9 +572,19 @@ public:
         });
         m_browse = iconButton(QString(), tr("Browse for a file"), row);
         m_browse->setText(QString::fromUtf8("\xE2\x80\xA6"));
+        // The path's commands: the built-in ones and a resolver's (docs/ASSET_PATH_ACTIONS.md
+        // §5.4), made when it opens, so a plugin's and the path's sites are current.
+        m_more = iconButton(QString(), tr("More for this path: copy it, and what its server offers"), row);
+        m_more->setText(QString::fromUtf8("\xE2\x8B\xAE"));  // ⋮
+        m_more->setAccessibleName(tr("More for this path"));
+        m_more->setPopupMode(QToolButton::InstantPopup);
+        auto* moreMenu = new QMenu(m_more);
+        m_more->setMenu(moreMenu);
+        connect(moreMenu, &QMenu::aboutToShow, this, [this, moreMenu]() { fillMenu(moreMenu); });
         rowLay->addWidget(m_edit, 1);
         rowLay->addWidget(m_relative);
         rowLay->addWidget(m_browse);
+        rowLay->addWidget(m_more);
         layout->addWidget(row);
 
         m_resolved = valueLabel(this);
@@ -688,6 +702,31 @@ private:
         const QString path = pickAsset(this, options);
         if (!path.isEmpty()) commit(path);
     }
+    void fillMenu(QMenu* menu) {
+        menu->clear();
+        QAction* browseAction = menu->addAction(tr("Browse..."), this, [this]() { browse(); });
+        browseAction->setEnabled(!m_readOnly);
+        if (m_path.isEmpty()) return;
+        // The path's block and commands (docs/ASSET_PATH_ACTIONS.md §5.4). Its context is made
+        // now: the value may have changed since the field was, and a plugin may have added or
+        // removed a command. Where the file is, as this field shows it.
+        AssetPathContext context = m_pathContext ? m_pathContext() : pickedPathContext(m_path.toStdString());
+        context.place = AssetPathContext::Place::AssetField;
+        const LocatedAsset asset = located();
+        context.resolvedPath = asset.path;
+        // A relative path on a server takes the server's scheme.
+        if (const std::string scheme = assetPathScheme(asset.path); !scheme.empty()) context.scheme = scheme;
+        if (!asset.origin.empty()) context.origin = asset.origin;
+        context.state = !asset.path.empty() ? AssetPathContext::State::Found
+                        : asset.resolving   ? AssetPathContext::State::Resolving
+                                            : AssetPathContext::State::Missing;
+        // Add Input's field writes nothing yet: the app's own block alone (§5.4).
+        if (m_pathContext) {
+            addAssetPathActions(menu, context, this);
+        } else {
+            addBuiltInAssetPathActions(menu, context, this);
+        }
+    }
     void toggleRelative() {
         const QString dir = layerDir();
         const QString resolved = resolvedPath();
@@ -711,7 +750,9 @@ private:
     QLineEdit* m_edit;
     QToolButton* m_relative;
     QToolButton* m_browse;
+    QToolButton* m_more;
     QLabel* m_resolved;
+    std::function<AssetPathContext()> m_pathContext;
 };
 
 // ---- Arrays ------------------------------------------------------------------------

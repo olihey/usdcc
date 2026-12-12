@@ -9,6 +9,7 @@
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
 #include "usdcc/ui/theme.h"
+#include "usdcc/usd/asset_path_menu.h"
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/asset_servers_editor.h"
 #include "usdcc/usd/asset_settings.h"
@@ -1540,16 +1541,31 @@ void AssetPickerDialog::placesMenu(const QPoint& at) {
 }
 
 void AssetPickerDialog::entriesMenu(const QPoint& at) {
-    QTreeWidgetItem* item = m_entries->itemAt(at);
-    if (!item || item->data(0, kKindRole).toString().isEmpty() || item->data(0, kKindRole).toString() == kParent) return;
-    const QString path = item->data(0, kPathRole).toString();
     QMenu menu(this);
-    if (item->data(0, kKindRole).toString() == kFolder) {
-        QAction* add = menu.addAction(tr("Add to Favourites..."), this, [this, path]() { addFavoriteNamed(path); });
+    populateEntryMenu(&menu, m_entries->itemAt(at));
+    if (!menu.isEmpty()) menu.exec(m_entries->viewport()->mapToGlobal(at));
+}
+
+void AssetPickerDialog::populateEntryMenu(QMenu* menu, QTreeWidgetItem* item) {
+    if (!item || item->data(0, kKindRole).toString().isEmpty() || item->data(0, kKindRole).toString() == kParent) return;
+    const QString kind = item->data(0, kKindRole).toString();
+    const QString path = item->data(0, kPathRole).toString();
+    if (kind == kFolder) {
+        QAction* add = menu->addAction(tr("Add to Favourites..."), this, [this, path]() { addFavoriteNamed(path); });
         add->setEnabled(!path.isEmpty() && !isAssetFavorite(path));
     }
-    menu.addAction(tr("Copy Path"), this, [path]() { QApplication::clipboard()->setText(displayPath(path)); });
-    menu.exec(m_entries->viewport()->mapToGlobal(at));
+    if (kind != kFile || path.isEmpty()) {
+        // A folder's path; the block and commands are for a file's.
+        menu->addAction(tr("Copy Path"), this, [path]() { QApplication::clipboard()->setText(displayPath(path)); });
+        return;
+    }
+    // A file's block and commands (docs/ASSET_PATH_ACTIONS.md §5.4): a path listed here, so
+    // found, and nothing written, so no stage and nothing to rewrite.
+    AssetPathContext context = pickedPathContext(path.toStdString());
+    context.state = AssetPathContext::State::Found;
+    context.origin = item->text(3).toStdString();
+    context.environment = assetsContext(m_options.context).environment();
+    addAssetPathActions(menu, context, this);
 }
 
 }  // namespace usdcc::usd
