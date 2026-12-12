@@ -144,3 +144,36 @@ class Move(BaseModel):
     copied: int
     removed: int = Field(description="How many are at their new path only")
     failed: list[NotMoved] = Field(description="What isn't moved, with why; the first hundred")
+
+
+class PublishRequest(BaseModel):
+    note: str = Field(default="", max_length=2000, description="What changed, for the history")
+
+
+class Revision(BaseModel):
+    """One revision of an item, as its history lists it."""
+
+    revision: int
+    time: str
+    by: str
+    note: str
+    files: int = Field(description="How many files it has")
+    labels: list[str] = Field(description="The labels on it")
+
+
+class History(BaseModel):
+    item: str
+    revisions: list[Revision] = Field(description="The newest first")
+    labels: dict[str, int] = Field(description="Each label and the revision it's on")
+
+
+class LabelRequest(BaseModel):
+    revision: int = Field(ge=1, description="The revision the label goes on")
+
+
+class LabelSet(BaseModel):
+    item: str
+    label: str
+    revision: int
+    by: str
+    time: str

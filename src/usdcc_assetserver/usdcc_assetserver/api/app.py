@@ -1,9 +1,9 @@
 """The application: what every call goes through. The token check, and how a refusal is said.
 
 Every route names what it needs as a dependency: `caller` for a user's token, `reader` for a
-library the user may read, `writer` for one they may write to. A route that names none of
-them answers anyone, and there are four: "/", /docs, /openapi.json, and /store-events, which
-has the store's own token.
+library the user may read, `writer` for one they may write to, `labeller` for one they may
+move labels in. A route that names none of them answers anyone, and there are four: "/", /docs,
+/openapi.json, and /store-events, which has the store's own token.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from .. import __version__
 from ..auth import User, Users
 from ..library import Libraries
 from ..moves import Moves
+from ..revisions import RevisionRefused, Revisions
 from ..store import StoreError
 
 log = logging.getLogger("usdcc_assetserver")
@@ -98,18 +99,32 @@ def writer(library: str, request: Request, user: Annotated[User, Depends(caller)
     return library
 
 
+def labeller(library: str, request: Request, user: Annotated[User, Depends(caller)]) -> str:
+    """The library of the call's path, when the caller may move labels in it."""
+    if library not in libraries_of(request).names:
+        raise Refusal(404, "no_library", f"This server has no library '{library}'")
+    if not user.may(library, "labels"):
+        raise Refusal(403, "not_allowed", f"'{user.name}' may not move labels in the library '{library}'")
+    return library
+
+
 Caller = Annotated[User, Depends(caller)]
 Reader = Annotated[str, Depends(reader)]
 Writer = Annotated[str, Depends(writer)]
+Labeller = Annotated[str, Depends(labeller)]
 
 
 def moves_of(request: Request) -> Moves:
     return request.app.state.moves
 
 
+def revisions_of(request: Request) -> Revisions:
+    return request.app.state.revisions
+
+
 def create_app(libraries: Libraries, users: Users, settings: Settings | None = None) -> FastAPI:
     # Here and not at the top: the routes need what's above.
-    from . import files, store_events, uploads
+    from . import files, revisions, store_events, uploads
 
     moves = Moves(libraries.store)
 
@@ -132,10 +147,15 @@ def create_app(libraries: Libraries, users: Users, settings: Settings | None = N
     app.state.users = users
     app.state.settings = settings or Settings()
     app.state.moves = moves
+    app.state.revisions = Revisions(libraries.store, libraries.index, clock=libraries.clock)
 
     @app.exception_handler(Refusal)
     async def refused(_: Request, refusal: Refusal) -> JSONResponse:
         return problem(refusal.status, refusal.code, refusal.message, refusal.headers)
+
+    @app.exception_handler(RevisionRefused)
+    async def revision_refused(_: Request, refusal: RevisionRefused) -> JSONResponse:
+        return problem(refusal.status, refusal.code, refusal.message)
 
     @app.exception_handler(RequestValidationError)
     async def not_understood(_: Request, failure: RequestValidationError) -> JSONResponse:
@@ -170,5 +190,6 @@ def create_app(libraries: Libraries, users: Users, settings: Settings | None = N
 
     app.include_router(files.router, prefix="/api/v1")
     app.include_router(uploads.router, prefix="/api/v1")
+    app.include_router(revisions.router, prefix="/api/v1")
     app.include_router(store_events.router)
     return app

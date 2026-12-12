@@ -781,7 +781,7 @@ One or two pull requests each, planned in detail when the one before is merged.
 
 | Phase | Server | usdcc | Before it starts |
 |---|---|---|---|
-| **3. Revisions** | `revisions.py`: a manifest per quiet period of an item, in `.asset_info/revisions/`; labels; `@<n>` and `@<label>` resolved in `/files`, `/tree`, `/urls`; what's kept | `@<n>` kept in a path; a pinned file is never asked about again; an item's files fetched together with `POST /urls` | How `@` is written (below); #263's `Versioning`, which is where the plugin says how a pin sits in a path; the design's §16 #1 |
+| **3. Revisions** | `revisions.py`: a manifest per publish of an item, in `.asset_info/revisions/`; labels; `@<n>` and `@<label>` resolved in `/files`, `/tree`, `/urls`; what's kept. Written 2026-12-12 but for what's kept (below) | `@<n>` kept in a path; a pinned file is never asked about again; an item's files fetched together with `POST /urls` | How `@` is written (below); #263's `Versioning`, which is where the plugin says how a pin sits in a path; the design's §16 #1 |
 | **4. Events** | `events.py`: the log (not derived, so its own table), `/changes`, `/events`, rules, hooks, webhooks | A listener per server; answers forgotten from outside the resolver; the offer to reload; a studio's CA in settings and the studio config | Whether the listener is in `usdcc_assets` (no Qt) or in `usdcc_usd` |
 | **5. Tasks** | `queue/`: jobs in the SQLite file, leases, retries, a job's name (the design's §8.6) | `usdcc_node worker` in [src/cpp/node](../src/cpp/node): `hash` first (needs no USD), then `thumbnail`, `describe`, `convert` | The Asset Browser's thumbnail generator ([ASSET_BROWSER.md](ASSET_BROWSER.md) §4.2), which the worker shares; the design's §16 #2, #11 |
 | **6. Virtual assets** | `providers.py`, their bucket, made at the first `stat` | Nothing | [PYTHON_RESOLVER.md](PYTHON_RESOLVER.md) §4, for the shape both share |
@@ -792,8 +792,16 @@ One or two pull requests each, planned in detail when the one before is merged.
   `@` (an assumption from OpenUSD's file format, to be tried in a layer, a reference and a
   texture path). It's legal, but it's what every artist who opens the file in a text editor
   sees. Tried before the design's §6 is final.
-- **Phase 4's hooks and phase 5's jobs both wait for quiet.** The timer is built once, in
-  phase 3, where a revision needs it first.
+- **Phase 3 as written** (#250): publishing is deliberate (the design's §16 #1), so no timer.
+  `POST revisions/<item>` writes the manifest from the index's rows (each file's `versionId`,
+  `sha256` from a `HEAD` where the index has none); `GET revisions/<item>` lists them, newest
+  first, with the labels. `PUT`/`DELETE labels/<label>/<item>` need the `labels` right. A path
+  is pinned at its first segment `name@<n>` or `name@<label>` whose plain folder isn't there;
+  `/tree`, `HEAD` and `GET /files`, and `/urls` read the manifest for it (cached; a manifest
+  doesn't change). Uploads, delete and move refuse one. Not yet: what's kept, and a revision
+  strip on the page. Tests: `tests/test_api_revisions.py`, on the store in memory.
+- **Phase 4's hooks and phase 5's jobs both wait for quiet.** The timer is built in phase 4, as
+  phase 3 needed none.
 - **The page of §6.4 grows with each:** revisions and labels with 3, live with 4, jobs with 5.
 
 ## 8. Order and size
