@@ -123,10 +123,10 @@ void bindAssetPathUndo(AssetPathContext& context, UndoManager& undo, const Stage
     context.rewriter = [undo = &undo, weak = std::weak_ptr<Stage>(stage), sites = context.sites](
                            const std::string& what, const std::function<std::string(const std::string&)>& rewrite) {
         AssetPathRewrite result;
-        const StageRefPtr stage = weak.lock();
-        if (!stage) return result;
-        undo->applyAcrossLayers(stage, siteLayers(sites), QString::fromStdString(what), [&]() {
-            result = rewriteAssetPaths(stage->usdStage(), sites, rewrite);
+        const StageRefPtr locked = weak.lock();
+        if (!locked) return result;
+        undo->applyAcrossLayers(locked, siteLayers(sites), QString::fromStdString(what), [&]() {
+            result = rewriteAssetPaths(locked->usdStage(), sites, rewrite);
             return result.changed > 0;  // nothing written: no step
         });
         return result;
@@ -208,12 +208,12 @@ int addAssetPathActions(QMenu* menu, const std::vector<AssetPathContext>& contex
         [contexts, undo, weak, dialogParent](const std::string& id, const QString& title) {
             const AssetPathAction* command = AssetPathActions::instance().find(id);
             if (!command || !confirmed(confirmationText(*command, contexts), title, dialogParent)) return;
-            const StageRefPtr stage = weak.lock();
+            const StageRefPtr locked = weak.lock();
             // The app's own write nothing: no step to wrap them in.
             const std::vector<AssetPathAction>& builtIns = AssetPathActions::instance().builtIns();
             const bool builtIn = std::any_of(builtIns.begin(), builtIns.end(),
                                              [&id](const AssetPathAction& a) { return a.id == id; });
-            if (!undo || !stage || builtIn) {
+            if (!undo || !locked || builtIn) {
                 reportFailure(title, runAssetPathAction(id, contexts));
                 return;
             }
@@ -225,7 +225,7 @@ int addAssetPathActions(QMenu* menu, const std::vector<AssetPathContext>& contex
                 for (const PXR_NS::SdfLayerHandle& layer : siteLayers(context.sites)) {
                     if (std::find(layers.begin(), layers.end(), layer) == layers.end()) layers.push_back(layer);
                 }
-                context.rewriter = [usd = stage->usdStage(), sites = context.sites, changed](
+                context.rewriter = [usd = locked->usdStage(), sites = context.sites, changed](
                                        const std::string&, const std::function<std::string(const std::string&)>& rewrite) {
                     AssetPathRewrite result = rewriteAssetPaths(usd, sites, rewrite);
                     *changed += result.changed;
@@ -233,7 +233,7 @@ int addAssetPathActions(QMenu* menu, const std::vector<AssetPathContext>& contex
                 };
             }
             std::optional<std::string> error;
-            undo->applyAcrossLayers(stage, layers, title, [&]() {
+            undo->applyAcrossLayers(locked, layers, title, [&]() {
                 error = runAssetPathAction(id, batch);
                 return *changed > 0;  // nothing written: no step
             });
