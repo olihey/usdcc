@@ -421,9 +421,10 @@ jobs:
 
       # The asset server and its S3 store (src/usdcc_assetserver/compose.yaml: RustFS, and the
       # server built from this checkout), with test_data/assetserver put into its library by an
-      # S3 tool that knows nothing of the server. The usdcc:// protocol's test against the real
-      # thing runs when the two variables are set (tests/assets_net_test.cpp,
-      # assets_assetserver_against_a_real_server). x64 only.
+      # S3 tool that knows nothing of the server. The usdcc:// protocol's tests against the real
+      # thing run when the two variables are set (tests/assets_net_test.cpp,
+      # assets_assetserver_against_a_real_server and assets_assetserver_saves_to_a_real_server).
+      # x64 only.
       - name: Start an asset server
         if: matrix.name == 'linux'
         working-directory: src/usdcc_assetserver
@@ -440,7 +441,8 @@ jobs:
         run: |
           docker compose up --detach --build
           curl -fsS --retry 60 --retry-delay 2 --retry-all-errors http://127.0.0.1:8443/ && echo
-          token="$(docker compose run --rm --no-deps -T server users add ci --state /state --library show)"
+          # A login that may write too: the tests save to the library as well as read it.
+          token="$(docker compose run --rm --no-deps -T server users add ci --state /state --library show --may read,write)"
           echo "::add-mask::$token"
           library=http://127.0.0.1:8443/api/v1/libraries/show
 

@@ -6,9 +6,12 @@
 //
 // The server never passes a file. It answers a file with a URL of its S3 store, signed
 // for that one file and good for minutes, so a download is two requests: one to the
-// server with the login, one to the store with none.
+// server with the login, one to the store with none. A save is the same the other way:
+// the server is told the file's hash and what the save is based on, and signs a URL the
+// store takes only that content through, and only if the file is still that version.
 #include "usdcc/assets/caching_resolver.h"
 #include "usdcc/assets/credentials.h"
+#include "usdcc/assets/hash.h"
 #include "usdcc/assets/http_client.h"
 #include "usdcc/assets/transport.h"
 #include "usdcc/assets/uri.h"
@@ -18,12 +21,18 @@
 #include <pxr/base/js/value.h>
 #include <pxr/usd/ar/defineResolver.h>
 
+#include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <iterator>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <vector>
 
 namespace {
@@ -60,7 +69,166 @@ std::string originOf(const std::string& url) {
     return url.substr(0, url.find_first_of("/?#", start + 3));
 }
 
-bool startsWith(const std::string& text, const char* prefix) { return text.rfind(prefix, 0) == 0; }
+bool startsWith(const std::string& text, const std::string& prefix) { return text.rfind(prefix, 0) == 0; }
+
+// "<Code>BadDigest</Code>" of an S3 error's body: what the store calls its refusal.
+std::string s3CodeOf(const std::string& body) {
+    const size_t start = body.find("<Code>");
+    const size_t end = body.find("</Code>");
+    if (start == std::string::npos || end == std::string::npos || end < start + 6 || end - start > 80) return std::string();
+    return body.substr(start + 6, end - start - 6);
+}
+
+// What this process saved to a server, for as long as the server may not know of it.
+//
+// The server lists a library from its index, and the index learns of a save from the
+// store, a moment after the store took it (docs/ASSET_SERVER.md §5.2). Until then its
+// listing has the file as it was before, or not at all, and a stage saved and opened
+// again would open the version before. The store's own answer to the upload is the truth,
+// so what the server says of a file saved here is corrected with it:
+//
+//   - the ETag it had before, or no file where a new one was saved: the server hasn't
+//     heard, and the answer is what was saved;
+//   - the ETag that was saved: it has, and the save is forgotten;
+//   - anything else: someone saved after, and theirs is the answer.
+//
+// And not for longer than a minute: a store's event that never comes is repaired by the
+// server's own scan, and isn't something to cover up for ever.
+class Saved {
+public:
+    void saved(const Endpoint& endpoint, const std::string& path, const std::string& knownEtag, const Entry& entry) {
+        const std::lock_guard<std::mutex> lock(m_mutex);
+        const Clock::time_point now = Clock::now();
+        for (auto each = m_files.begin(); each != m_files.end();) each = now - each->second.when > kBehind ? m_files.erase(each) : std::next(each);
+        One one;
+        one.entry = entry;
+        one.when = now;
+        if (knownEtag.empty()) {
+            one.wasMissing = true;
+        } else if (knownEtag == "*") {
+            one.wasAnything = true;
+        } else {
+            one.before.push_back(knownEtag);
+        }
+        const std::string key = keyOf(endpoint, path);
+        const auto last = m_files.find(key);
+        if (last != m_files.end() && last->second.entry.etag == knownEtag) {
+            // Saved over this process's last save: what was there before that one is before this one too.
+            one.wasMissing = one.wasMissing || last->second.wasMissing;
+            one.wasAnything = one.wasAnything || last->second.wasAnything;
+            one.before.insert(one.before.end(), last->second.before.begin(), last->second.before.end());
+        }
+        m_files[key] = std::move(one);
+    }
+
+    // The server's word about one file, asked for by itself: whether it has it (`found`),
+    // and as what (`entry`). Whether there is one, with `entry` what was saved where the
+    // server hasn't heard.
+    bool file(const Endpoint& endpoint, const std::string& path, bool found, Entry* entry) {
+        const std::lock_guard<std::mutex> lock(m_mutex);
+        const auto at = m_files.find(keyOf(endpoint, path));
+        if (at == m_files.end()) return found;
+        // The version that was saved says nothing about the index: the server asks its store
+        // about a file its index doesn't know, and that is the store's answer. Only a listing
+        // with it in says the index has heard.
+        if (found && entry->etag == at->second.entry.etag) return true;
+        const Entry mine = at->second.entry;
+        if (!behind(at, found, found ? entry->etag : std::string())) return found;
+        *entry = mine;
+        return true;
+    }
+
+    // Whether a file saved here is in `folder` or below it: the folder is there then,
+    // whatever the server says.
+    bool hasBelow(const Endpoint& endpoint, const std::string& folder) {
+        const std::lock_guard<std::mutex> lock(m_mutex);
+        const std::string prefix = keyOf(endpoint, folder) + "/";
+        const auto at = m_files.lower_bound(prefix);
+        return at != m_files.end() && startsWith(at->first, prefix) && Clock::now() - at->second.when <= kBehind;
+    }
+
+    // A page of `folder` as the server listed it. A file it lists is corrected on any page.
+    // What it doesn't list is added only to a listing that is whole in one page: on one of
+    // several there's no telling which page a name belongs to, and a new file shows up in
+    // a folder that big when the server has heard of it.
+    void page(const Endpoint& endpoint, const std::string& folder, bool whole, EntryPage* listing) {
+        const std::lock_guard<std::mutex> lock(m_mutex);
+        const std::string prefix = keyOf(endpoint, folder) + "/";
+        for (auto at = m_files.lower_bound(prefix); at != m_files.end() && startsWith(at->first, prefix);) {
+            const auto next = std::next(at);
+            const std::string below = at->first.substr(prefix.size());
+            const size_t slash = below.find('/');
+            const std::string name = below.substr(0, slash);
+            const bool isFolder = slash != std::string::npos;
+            const auto listed = std::find_if(listing->entries.begin(), listing->entries.end(),
+                                             [&](const Entry& entry) { return entry.name == name && entry.isFolder == isFolder; });
+            const bool found = listed != listing->entries.end();
+            Entry mine = at->second.entry;
+            if (isFolder) {
+                // Saved into a folder below this one: that folder is there.
+                mine = Entry();
+                mine.name = name;
+                mine.isFolder = true;
+                if (!found && whole && Clock::now() - at->second.when <= kBehind) add(listing, std::move(mine));
+            } else if (found || whole) {
+                if (behind(at, found, found ? listed->etag : std::string())) {
+                    if (found) {
+                        *listed = std::move(mine);
+                    } else {
+                        add(listing, std::move(mine));
+                    }
+                }
+            }
+            at = next;
+        }
+    }
+
+private:
+    using Clock = std::chrono::steady_clock;
+    static constexpr std::chrono::seconds kBehind{60};
+
+    struct One {
+        Entry entry;
+        std::vector<std::string> before;  // the ETags it had before
+        bool wasMissing = false;          // it was saved as a new file
+        bool wasAnything = false;         // or over whatever was there
+        Clock::time_point when;
+    };
+    using Files = std::map<std::string, One>;
+
+    // A path as the server has it, under the library's URL: no escapes, no slash at the end.
+    static std::string keyOf(const Endpoint& endpoint, const std::string& path) {
+        std::string plain = percentDecode(path);
+        while (!plain.empty() && plain.back() == '/') plain.pop_back();
+        return endpoint.url + "\n" + plain;
+    }
+
+    // Whether the server's word about the file is from before it was saved. When it isn't,
+    // the save is forgotten: the server knows better from here on.
+    bool behind(Files::iterator at, bool found, const std::string& etag) {
+        const One& one = at->second;
+        bool is = false;
+        if (Clock::now() - one.when > kBehind) {
+            is = false;
+        } else if (!found) {
+            is = one.wasMissing || one.wasAnything;
+        } else if (etag != one.entry.etag) {
+            is = one.wasAnything || std::find(one.before.begin(), one.before.end(), etag) != one.before.end();
+        }
+        if (!is) m_files.erase(at);
+        return is;
+    }
+
+    // By name, as the server lists.
+    static void add(EntryPage* listing, Entry entry) {
+        const auto after =
+            std::find_if(listing->entries.begin(), listing->entries.end(), [&](const Entry& each) { return each.name > entry.name; });
+        listing->entries.insert(after, std::move(entry));
+    }
+
+    std::mutex m_mutex;
+    Files m_files;
+};
 
 class AssetServerTransport final : public Transport {
 public:
@@ -72,17 +240,24 @@ public:
         // A HEAD has no body, so no sentence of the server's and no code of its own. Its one
         // 400 for a path is "no library can hold a file of that name".
         if (response.status == Status::Ok && response.code == 400) return Result<Entry>::failure(Status::Missing);
-        if (const Status status = statusOf(response, Refusal()); status != Status::Ok) {
-            return Result<Entry>::failure(status, saidBy(endpoint, response, Refusal()));
-        }
         Entry entry;
         entry.name = nameOf(path);
+        if (const Status status = statusOf(response, Refusal()); status != Status::Ok) {
+            // Unless it was saved here a moment ago, and the server hasn't heard.
+            if (status == Status::Missing && m_saved.file(endpoint, path, false, &entry)) return Result<Entry>::success(std::move(entry));
+            if (status == Status::Missing && m_saved.hasBelow(endpoint, path)) {
+                entry.isFolder = true;
+                return Result<Entry>::success(std::move(entry));
+            }
+            return Result<Entry>::failure(status, saidBy(endpoint, response, Refusal()));
+        }
         entry.isFolder = response.header("x-usdcc-kind") == "folder";
         if (entry.isFolder) return Result<Entry>::success(std::move(entry));
         if (const std::optional<uint64_t> bytes = parseByteCount(response.header("x-usdcc-size"))) entry.size = *bytes;
         // As the store's header has it, quotes and all: the cache compares ETags as text.
         entry.etag = response.header("etag");
         entry.modified = parseHttpDate(response.header("last-modified"));
+        m_saved.file(endpoint, path, true, &entry);
         return Result<Entry>::success(std::move(entry));
     }
 
@@ -94,7 +269,7 @@ public:
     // (docs/ASSET_SERVER_IMPLEMENTATION.md §3.5).
     Result<std::vector<Entry>> list(const Endpoint& endpoint, const std::string& folder, Cancel& cancel) override {
         using Listed = Result<std::vector<Entry>>;
-        Result<EntryPage> page = tree(endpoint, folder, "?whole=1", cancel);
+        Result<EntryPage> page = tree(endpoint, folder, "?whole=1", true, cancel);
         if (!page.ok()) return Listed::failure(page.status, page.message);
         return Listed::success(std::move(page.value.entries));
     }
@@ -102,7 +277,7 @@ public:
     // For browsing: a page, from where the one before ended.
     Result<EntryPage> listPage(const Endpoint& endpoint, const std::string& folder, const std::string& from,
                                Cancel& cancel) override {
-        return tree(endpoint, folder, from.empty() ? std::string() : "?after=" + percentEncodeStrict(from, false), cancel);
+        return tree(endpoint, folder, from.empty() ? std::string() : "?after=" + percentEncodeStrict(from, false), from.empty(), cancel);
     }
 
     Result<Entry> fetch(const Endpoint& endpoint, const std::string& path, const std::filesystem::path& into,
@@ -143,7 +318,84 @@ public:
         }
     }
 
+    bool canPut() const override { return true; }
+
+    // A save (docs/ASSET_SERVER.md §5.2): the file is hashed, the server is told the hash
+    // and what the save is based on and answers with a URL of the store's and the headers
+    // that go with it, and the file goes to the store with those and no login. The store
+    // decides: it takes the file only if it's still the version `knownEtag` names, and
+    // only if its content is what was promised.
+    Result<Entry> put(const Endpoint& endpoint, const std::string& path, const std::filesystem::path& from,
+                      const std::string& knownEtag, Progress& progress, Cancel& cancel) override {
+        using Put = Result<Entry>;
+        std::error_code error;
+        const uintmax_t size = std::filesystem::file_size(from, error);
+        if (error) return Put::failure(Status::Error, "the file to save can't be read on this machine");
+        // One more read of the file (docs/ASSET_SERVER.md §16 #9).
+        const Result<std::string> hash = sha256HexOfFile(from, cancel);
+        if (!hash.ok()) return Put::failure(hash.status, hash.message);
+
+        JsObject file;
+        file["path"] = JsValue(percentDecode(path).substr(1));
+        file["size"] = JsValue(static_cast<uint64_t>(size));
+        file["sha256"] = JsValue(hash.value);
+        // "Only if it isn't there yet", "whichever version is there", or the version it must still be.
+        file["base"] = JsValue(knownEtag.empty() ? std::string("none") : knownEtag == "*" ? std::string("any")
+                                                                                          : knownEtag);
+        JsObject asked;
+        asked["files"] = JsValue(JsArray{JsValue(file)});
+        const std::string body = JsWriteToString(JsValue(asked));
+
+        Entry entry;
+        entry.name = nameOf(path);
+        entry.size = static_cast<uint64_t>(size);
+        // Twice at most, as a download: a URL that ran out on the way is asked for again, once.
+        for (int attempt = 0;; ++attempt) {
+            const Result<Upload> upload = signedUpload(endpoint, body, cancel);
+            if (!upload.ok()) return Put::failure(upload.status, upload.message);
+            if (upload.value.exists) {
+                // The store has that content at that path already, and nothing is sent.
+                entry.etag = upload.value.etag;
+                return Put::success(std::move(entry));
+            }
+            HttpRequest request;
+            request.method = "PUT";
+            request.url = upload.value.url;
+            request.uploadFrom = from;
+            // Every one, as answered: they're part of what was signed.
+            request.headers = upload.value.headers;
+            const HttpResponse response = httpRequest(request, progress, cancel);
+            const std::string store = "the store at " + originOf(upload.value.url);
+            if (response.status == Status::Cancelled) return Put::failure(response.status, response.message);
+            if (response.status != Status::Ok) return Put::failure(response.status, store + " didn't answer: " + response.message);
+            if (response.code == 403 && attempt == 0) continue;
+            const std::string code = s3CodeOf(response.body);
+            const std::string answered = "HTTP " + std::to_string(response.code) + (code.empty() ? "" : ", " + code);
+            const Status status = statusOfHttpCode(response.code);
+            if (status == Status::Conflict) return Put::failure(status, store + " answered " + answered);
+            if (response.code == 403) {
+                return Put::failure(Status::NotAllowed, store + " refused the URL the server signed for the upload, twice (" + answered + ")");
+            }
+            if (status != Status::Ok) return Put::failure(status, store + " refused the upload (" + answered + ")");
+            // The new version is the store's own answer, unchanged. The server learns of it a
+            // moment later, and until it has, this is what the file is.
+            entry.etag = response.header("etag");
+            entry.modified = parseHttpDate(response.header("last-modified"));
+            if (entry.modified == 0) entry.modified = parseHttpDate(response.header("date"));
+            if (!entry.etag.empty()) m_saved.saved(endpoint, path, knownEtag, entry);
+            return Put::success(std::move(entry));
+        }
+    }
+
 private:
+    // The server's answer to one file of POST /uploads.
+    struct Upload {
+        bool exists = false;
+        std::string etag;                  // of the file that's there already
+        std::string url;                   // or where the file goes,
+        std::vector<std::string> headers;  // with these: "if-none-match: *"
+    };
+
     static std::string nameOf(const std::string& path) { return percentDecode(path.substr(path.rfind('/') + 1)); }
 
     // `call` is "/tree" or "/files"; `path` starts with '/', so the library's own folder is
@@ -188,7 +440,9 @@ private:
         return said;
     }
 
-    Result<EntryPage> tree(const Endpoint& endpoint, const std::string& folder, const std::string& query, Cancel& cancel) {
+    // `fromStart`: the listing's first page, which is the whole of it when no other follows.
+    Result<EntryPage> tree(const Endpoint& endpoint, const std::string& folder, const std::string& query, bool fromStart,
+                           Cancel& cancel) {
         using Page = Result<EntryPage>;
         Progress quiet;
         HttpRequest request = requestFor(endpoint, "/tree", folder);
@@ -196,6 +450,12 @@ private:
         const HttpResponse response = httpRequest(request, quiet, cancel);
         const Refusal refusal = refusalOf(response);
         if (const Status status = statusOf(response, refusal); status != Status::Ok) {
+            // A folder the server hasn't heard of, that a file was saved into here a moment ago.
+            if (status == Status::Missing && fromStart && m_saved.hasBelow(endpoint, folder)) {
+                EntryPage saved;
+                m_saved.page(endpoint, folder, true, &saved);
+                return Page::success(std::move(saved));
+            }
             return Page::failure(status, saidBy(endpoint, response, refusal));
         }
         const JsValue root = JsParseString(response.body);
@@ -224,6 +484,7 @@ private:
             page.entries.push_back(std::move(entry));
         }
         page.next = textOf(*answer, "next");
+        m_saved.page(endpoint, folder, fromStart && page.next.empty(), &page);
         return Page::success(std::move(page));
     }
 
@@ -246,16 +507,78 @@ private:
             return Url::failure(status, saidBy(endpoint, response, refusal));
         }
         const std::string url = response.header("location");
-        const bool plain = startsWith(url, "http://");
-        if (!plain && !startsWith(url, "https://")) {
-            return Url::failure(Status::Error, "the server answered with no URL of its store's");
-        }
-        if (plain && startsWith(endpoint.url, "https://")) {
-            return Url::failure(Status::Error, "the server is asked over https and signs URLs for its store over plain http (" + originOf(url) +
-                                                   "), which usdcc doesn't follow: the server's --store-public-url has to be an https address");
-        }
+        if (const std::string why = whyNotTheStores(endpoint, url); !why.empty()) return Url::failure(Status::Error, why);
         return Url::success(url);
     }
+
+    // What's wrong with a URL the server answered as its store's; empty when nothing is.
+    static std::string whyNotTheStores(const Endpoint& endpoint, const std::string& url) {
+        const bool plain = startsWith(url, "http://");
+        if (!plain && !startsWith(url, "https://")) return "the server answered with no URL of its store's";
+        if (plain && startsWith(endpoint.url, "https://")) {
+            return "the server is asked over https and signs URLs for its store over plain http (" + originOf(url) +
+                   "), which usdcc doesn't follow: the server's --store-public-url has to be an https address";
+        }
+        return std::string();
+    }
+
+    // Where one file goes and with which headers: POST /uploads, with the login.
+    Result<Upload> signedUpload(const Endpoint& endpoint, const std::string& body, Cancel& cancel) {
+        using Signed = Result<Upload>;
+        Progress quiet;
+        HttpRequest request;
+        request.method = "POST";
+        request.url = endpoint.url + "/uploads";
+        request.credential = endpoint.credential;
+        request.credentialOverHttp = true;
+        request.headers.push_back("Content-Type: application/json");
+        request.body = body;
+        const HttpResponse response = httpRequest(request, quiet, cancel);
+        const Refusal refusal = refusalOf(response);
+        if (response.status != Status::Ok) return Signed::failure(response.status, response.message);
+        if (response.code < 200 || response.code > 299) {
+            // What can't be saved there, in the server's own sentence: a path in a folder
+            // of the server's own, a file where a folder is, a file too large for one upload.
+            static const char* const kNotSavable[] = {"bad_path", "not_a_file", "not_a_folder", "too_large", "too_many", "bad_request"};
+            for (const char* code : kNotSavable) {
+                if (refusal.code == code) return Signed::failure(Status::Error, refusal.message);
+            }
+            // No such call: a server from before it took saves, or not a library's URL.
+            if ((response.code == 404 && refusal.code != "no_library") || response.code == 405) {
+                return Signed::failure(Status::NotSupported, "it doesn't take saves (HTTP " + std::to_string(response.code) + " for " + request.url +
+                                                                 "): is the server older than this usdcc, or the URL not a library's?");
+            }
+            const Status status = statusOf(response, refusal);
+            return Signed::failure(status == Status::Ok ? Status::Error : status, saidBy(endpoint, response, refusal));
+        }
+        const std::string notOurs = "its answer isn't an asset server's: is " + endpoint.url + " a library's URL?";
+        const JsValue root = JsParseString(response.body);
+        if (!root.IsObject()) return Signed::failure(Status::Error, notOurs);
+        const auto files = root.GetJsObject().find("files");
+        if (files == root.GetJsObject().end() || !files->second.IsArray() || files->second.GetJsArray().size() != 1 ||
+            !files->second.GetJsArray().front().IsObject()) {
+            return Signed::failure(Status::Error, notOurs);
+        }
+        const JsObject& file = files->second.GetJsArray().front().GetJsObject();
+        Upload upload;
+        const auto exists = file.find("exists");
+        if (exists != file.end() && exists->second.IsBool() && exists->second.GetBool()) {
+            upload.exists = true;
+            upload.etag = textOf(file, "etag");
+            return Signed::success(std::move(upload));
+        }
+        upload.url = textOf(file, "url");
+        if (const std::string why = whyNotTheStores(endpoint, upload.url); !why.empty()) return Signed::failure(Status::Error, why);
+        const auto headers = file.find("headers");
+        if (headers != file.end() && headers->second.IsObject()) {
+            for (const auto& [name, value] : headers->second.GetJsObject()) {
+                if (value.IsString()) upload.headers.push_back(name + ": " + value.GetString());
+            }
+        }
+        return Signed::success(std::move(upload));
+    }
+
+    Saved m_saved;
 };
 
 // usdcc://join/… and usdcc://join?… are Peers' invite links (docs/PEERS.md §5.3), under the same

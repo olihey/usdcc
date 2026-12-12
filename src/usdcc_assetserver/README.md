@@ -9,8 +9,8 @@ it's built
 **So far it serves libraries for reading and for writing.** A client lists folders, asks about
 files, and is sent to the store for a file with a URL signed for that one file. A save is the
 same the other way: the server signs a URL for one file's content, and the client sends the
-bytes to the store. Metadata and search come next. usdcc reads a library through `usdcc://`
-paths (below) and doesn't save to one yet; `curl` and any HTTP library are clients too.
+bytes to the store. Metadata and search come next. usdcc reads a library and saves to it
+through `usdcc://` paths (below); `curl` and any HTTP library are clients too.
 
 Python 3.13 or newer. It depends on FastAPI, uvicorn and httpx, and no S3 library.
 
@@ -189,6 +189,20 @@ A library is a server of the protocol `usdcc` in **Edit > Asset Servers**:
 Then File > Open browses the library, and a stage opens from it and from usdcc's cache after
 that. A folder with more entries than `--folder-limit` still opens stages, with a question to
 the server for each file in it, where a smaller one takes one listing.
+
+Saving a layer that was opened from the library, and saving a stage or a layer to a new path
+in it, writes to the library when the login has `write`:
+
+- **A save replaces the version that was opened, and no other.** When someone saved the file in
+  between, usdcc says the file changed on the server and writes nothing: reload it, and make
+  the changes again. The store decides that, so two people saving at the same moment can't
+  both win.
+- **A login that may only read finds out when it saves:** the server's refusal is the message.
+- **What was saved opens at once,** though the server's listing has it a moment later: usdcc
+  goes by the store's own answer to the upload until the server has heard.
+- **A file is read twice to save it,** once for its SHA-256 and once to send it. The hash took
+  2.3 seconds for a file of 1 GB where it was measured.
+- **Delete and move** aren't in usdcc yet: the API has them (above).
 
 ## The store
 
