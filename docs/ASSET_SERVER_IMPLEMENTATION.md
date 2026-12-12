@@ -7,8 +7,8 @@ itself isn't repeated here; "the design's §n" is a section of that page.
 **Status:** written 2026-12-11, revised the same day after a first review. PR 1 is merged (§5.1,
 #266): the package, its signing and its side of the store, tested against a store in memory and,
 in CI, against RustFS 1.0.7. PR 2 is merged too (§5.2, #268): the index and the API for
-reading, tested against the store in memory and, in CI, against RustFS 1.0.7. PR 3 is written on
-top of that (§5.3): the `usdcc://` protocol in usdcc, tested against a server made up in the test
+reading, tested against the store in memory and, in CI, against RustFS 1.0.7. PR 3 is merged as
+well (§5.3, #270): the `usdcc://` protocol in usdcc, tested against a server made up in the test
 program and, in CI, against the real server on RustFS 1.0.7. PR 4 is written on top of that
 (§6.1): uploads, a delete and a move on the server, tested against the store in memory and, in
 CI, against RustFS 1.0.7. "Checked" means read in this repository on that day, "checked online"
@@ -509,8 +509,9 @@ the last two. The package's README has each with its fields.
 
 ### 5.3 PR 3: the protocol in usdcc
 
-Done when File > Open browses the server, a stage with textures opens from it, opens again from
-the cache with no download, and the same works against the real server and RustFS in CI.
+Written on 2026-12-11, on top of PR 2, and merged on 2026-12-12 (#270; its issue is #269). Done
+when File > Open browses the server, a stage with textures opens from it, opens again from the
+cache with no download, and the same works against the real server and RustFS in CI.
 
 - **`src/plugins/assetserver/`:** `CMakeLists.txt` with `usdcc_add_asset_protocol` and
   `SCHEMES usdcc`, and `assetserver_protocol.cpp`. Named servers only, no address form: every
