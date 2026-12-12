@@ -147,6 +147,23 @@ Found answerWithoutWaiting(const Stack& stack, const std::string& path) {
     return known->second.found;
 }
 
+void staleAnswer(const Stack& stack, const std::string& path) {
+    State& all = state();
+    const std::lock_guard<std::mutex> lock(all.mutex);
+    const auto known = all.answers.find(keyOf(stack, path));
+    if (known != all.answers.end()) known->second.when = Clock::time_point();
+}
+
+void tellAnswerListener() {
+    std::function<void()> listener;
+    {
+        State& all = state();
+        const std::lock_guard<std::mutex> lock(all.mutex);
+        if (!all.stopped) listener = all.listener;
+    }
+    if (listener) listener();
+}
+
 void warnNotAnswered(const Found& found, const std::string& display) {
     if (found.status == Status::NotAllowed) {
         const std::string& credential = found.endpoint.credential;

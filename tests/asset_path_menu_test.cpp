@@ -8,6 +8,7 @@
 
 #include "usdcc/ui/file_manager.h"
 #include "usdcc/ui/scale_controller.h"
+#include "usdcc/usd/asset_answers.h"
 #include "usdcc/usd/asset_path_menu.h"
 #include "usdcc/usd/layer_editor_view_panel.h"
 #include "usdcc/usd/properties/property_editor.h"
@@ -22,6 +23,8 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QCoreApplication>
+#include <QEvent>
 #include <QFile>
 #include <QMenu>
 #include <QStandardPaths>
@@ -199,6 +202,46 @@ USDCC_TEST(asset_path_menu_several) {
     QMenu one;
     CHECK(addAssetPathActions(&one, {contexts[0]}, f.undo.get(), f.stage) == 7 && named(&one, "test.only_a"),
           "one path: its own commands");
+}
+
+// A command that asks the server what the user may do (docs/ASSET_PATH_ACTIONS.md §6.2): greyed
+// "Asking the server…" until it says, then the open menu brought up to date.
+USDCC_TEST(asset_path_menu_updates_when_the_server_says) {
+    Fixture f;
+    AssetPathActions& actions = AssetPathActions::instance();
+    actions.clear();
+    auto known = std::make_shared<int>(0);  // 0 not yet, 1 allowed, 2 refused and not offered
+    AssetPathAction label = action("test.label", "Move Label", [](const AssetPathContext&) {});
+    label.disabled = [known](const AssetPathContext&) -> std::optional<std::string> {
+        if (*known == 0) throw AskingServer();
+        return std::nullopt;
+    };
+    actions.add(label);
+    AssetPathAction offered = action("test.offered", "Only If Allowed", [](const AssetPathContext&) {});
+    offered.applies = [known](const AssetPathContext&) {
+        if (*known == 0) throw AskingServer();
+        return *known == 1;
+    };
+    actions.add(offered);
+
+    QMenu menu;
+    addAssetPathActions(&menu, pickedPathContext("./a.usda"));
+    QAction* entry = named(&menu, "test.label");
+    CHECK(entry && !entry->isEnabled() && entry->toolTip() == QStringLiteral("Asking the server…"), "greyed, asking");
+    *known = 1;
+    Q_EMIT usdcc::usd::AssetAnswers::instance().changed();
+    CHECK(entry && entry->isEnabled() && entry->toolTip().isEmpty(), "the answer came: usable");
+    CHECK(named(&menu, "test.offered") && named(&menu, "test.offered")->isVisible() &&
+              named(&menu, "test.offered")->isEnabled(),
+          "and the other offered");
+    *known = 2;
+    Q_EMIT usdcc::usd::AssetAnswers::instance().changed();
+    CHECK(!named(&menu, "test.offered")->isVisible(), "one that no longer applies is hidden");
+    Q_EMIT menu.aboutToHide();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    *known = 1;
+    Q_EMIT usdcc::usd::AssetAnswers::instance().changed();
+    CHECK(!named(&menu, "test.offered")->isVisible(), "closed: no longer updated");
 }
 
 namespace {

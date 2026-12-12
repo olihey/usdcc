@@ -16,10 +16,18 @@
 
 #include <functional>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace usdcc::usd {
+
+// Thrown by AssetPathContext::can() while the server hasn't said yet. A command's `applies` or
+// `disabled` that asks is shown greyed, "Asking the server…", and the open menu updates when the
+// answer comes (docs/ASSET_PATH_ACTIONS.md §6.2).
+struct AskingServer : std::runtime_error {
+    AskingServer() : std::runtime_error("Asking the server…") {}
+};
 
 // What a command runs with: one path, where it's shown, and where it's written.
 struct AssetPathContext {
@@ -67,6 +75,18 @@ struct AssetPathContext {
     // Why nothing here can be rewritten, or nothing when a site can: "Not written in this
     // stage." in the Open dialog, else the first site's reason.
     std::optional<std::string> whyNotRewritable() const;
+
+    // The path a server knows it by: the resolved one where it has a scheme, else as written.
+    // Empty for a local file.
+    std::string serverPath() const;
+    // Whether the server lets the user do `right` ("move_labels"), as it last said (§6.2), on
+    // `origin`'s endpoint, else its stack's first. Never waits: throws AskingServer while it
+    // hasn't said, and asks it on another thread. True for a local file, and for a server
+    // that doesn't say or didn't answer: the call itself is refused then if it must be.
+    bool can(const std::string& right) const;
+    // What servers answered about this path forgotten, and the panels told: they show the new
+    // answer when it comes (§7). After a command changed it on the server. A local file: nothing.
+    void forget() const;
 };
 
 struct AssetPathAction {
@@ -93,6 +113,7 @@ struct ApplicableAssetPathAction {
     std::string id;
     std::string label;
     std::optional<std::string> disabled;
+    bool asking = false;   // greyed until the server says what the user may do (AskingServer)
     bool builtIn = false;  // the app's own: a block before the plugins' commands
 };
 

@@ -13,6 +13,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -105,6 +106,19 @@ public:
                               const std::string& knownEtag, Progress& progress, Cancel& cancel);
     // Whether put() writes: an endpoint of a protocol that can't is read-only, whatever it says.
     virtual bool canPut() const { return false; }
+
+    // A named operation of the server's own, JSON in and out (docs/ASSET_PATH_ACTIONS.md §6.1):
+    // "move_label" on "/Props/Crate@12/" with {"label": "approved"}. With the endpoint's login,
+    // which stays here: a script gets the answer, never the token. "Not supported" for an
+    // operation the protocol doesn't have, and unless overridden.
+    virtual Result<std::string> call(const Endpoint& endpoint, const std::string& path, const std::string& operation,
+                                     const std::string& json, Cancel& cancel);
+    // The operations call() has, for a script to ask; none unless overridden.
+    virtual std::vector<std::string> operations() const { return {}; }
+    // What the user may do on `endpoint`, as the server says ("read", "write", "move_labels",
+    // §6.2): asked of the server, so it waits; server_calls.h keeps the answer. "Not supported"
+    // for a protocol whose servers don't say, and unless overridden.
+    virtual Result<std::set<std::string>> rights(const Endpoint& endpoint, Cancel& cancel);
 };
 
 // One transport per scheme, for the whole process. A protocol's library registers its

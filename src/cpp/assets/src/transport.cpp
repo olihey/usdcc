@@ -86,6 +86,15 @@ Result<Entry> Transport::put(const Endpoint&, const std::string&, const std::fil
     return Result<Entry>::failure(Status::NotSupported, "this protocol can't write");
 }
 
+Result<std::string> Transport::call(const Endpoint&, const std::string&, const std::string& operation,
+                                    const std::string&, Cancel&) {
+    return Result<std::string>::failure(Status::NotSupported, "this protocol has no operation '" + operation + "'");
+}
+
+Result<std::set<std::string>> Transport::rights(const Endpoint&, Cancel&) {
+    return Result<std::set<std::string>>::failure(Status::NotSupported, "this protocol's servers don't say what you may do");
+}
+
 void registerTransport(const std::string& scheme, std::shared_ptr<Transport> transport) {
     Registry& all = registry();
     std::lock_guard<std::mutex> lock(all.mutex);

@@ -103,6 +103,19 @@ py::tuple rewriteResult(const AssetPathRewrite& result) {
     return py::make_tuple(result.changed, refused);
 }
 
+// usdcc.assets.AskingServer, which ctx.can() raises while the server hasn't said.
+PyObject*& askingServerType() {
+    static PyObject* type = nullptr;
+    return type;
+}
+
+// A Python exception as the C++ one the registry expects: AskingServer as itself (the command
+// greyed until the server says), anything else with its message.
+[[noreturn]] void rethrow(py::error_already_set& error) {
+    if (askingServerType() && error.matches(askingServerType())) throw AskingServer();
+    throw std::runtime_error(error.what());
+}
+
 // Calls `callable` with the context and makes a C++ value of its answer, both under the GIL. A
 // Python exception becomes a C++ one with its message, which the registry turns into the menu's
 // toast (run) or leaves the command out for (applies, disabled).
@@ -112,7 +125,7 @@ auto call(const Held& callable, const AssetPathContext& context, const std::stri
     try {
         return convert(callable.object(PathContext{context, stepOf(label)}));
     } catch (py::error_already_set& error) {
-        throw std::runtime_error(error.what());
+        rethrow(error);
     }
 }
 
@@ -124,7 +137,7 @@ void callMany(const Held& callable, const std::vector<AssetPathContext>& context
         for (const AssetPathContext& context : contexts) list.append(PathContext{context, stepOf(label)});
         callable.object(list);
     } catch (py::error_already_set& error) {
-        throw std::runtime_error(error.what());
+        rethrow(error);
     }
 }
 
@@ -137,6 +150,7 @@ std::vector<AssetPathContext> contextsOf(const std::vector<PathContext>& context
 }  // namespace
 
 void bindAssetPathActions(py::module_& m) {
+    askingServerType() = py::register_exception<AskingServer>(m, "AskingServer").ptr();
     py::class_<PathContext>(m, "AssetPathContext")
         .def_property_readonly("place", [](const PathContext& self) { return placeName(self.context.place); })
         .def_property_readonly("asset_path", [](const PathContext& self) { return self.context.assetPath; })
@@ -174,6 +188,10 @@ void bindAssetPathActions(py::module_& m) {
                                    return sites;
                                })
         .def("why_not_rewritable", [](const PathContext& self) { return self.context.whyNotRewritable(); })
+        // Never waits: AskingServer while the server hasn't said (docs/ASSET_PATH_ACTIONS.md §6.2).
+        .def("can", [](const PathContext& self, const std::string& right) { return self.context.can(right); },
+             py::arg("right"))
+        .def("forget", [](const PathContext& self) { self.context.forget(); })
         // Under the GIL throughout: `rewrite` is Python, and the undo step's notices may call
         // into Python too.
         .def(

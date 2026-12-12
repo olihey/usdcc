@@ -13,7 +13,9 @@
 #include "usdcc/assets/disk_cache.h"
 #include "usdcc/assets/hash.h"
 #include "usdcc/assets/lookup.h"
+#include "usdcc/assets/no_wait.h"
 #include "usdcc/assets/paths.h"
+#include "usdcc/assets/server_calls.h"
 #include "usdcc/assets/sources.h"
 #include "usdcc/assets/transport.h"
 #include "usdcc/assets/uri.h"
@@ -79,6 +81,10 @@ public:
     std::atomic<bool> canList{true};
     std::atomic<int> fetchDelayMs{0};
     std::atomic<int> listDelayMs{0};
+    // A server's own operations and what the user may do (docs/ASSET_PATH_ACTIONS.md §6).
+    std::atomic<int> rightsAsked{0};
+    std::atomic<int> rightsDelayMs{0};
+    std::string lastCall;  // "<endpoint id> <operation> <path> <json>"
 
     void setUnreachable(const std::string& endpointId, bool unreachable) {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -122,6 +128,32 @@ public:
         fs::copy_file(file, into, fs::copy_options::overwrite_existing, error);
         if (error) return Result<Entry>::failure(Status::Missing, error.message());
         return Result<Entry>::success(entryOf(file));
+    }
+
+    // "echo" answers with what it was given, "refuse" is NotAllowed.
+    Result<std::string> call(const Endpoint& endpoint, const std::string& path, const std::string& operation,
+                             const std::string& json, Cancel& cancel) override {
+        if (isUnreachable(endpoint)) return Result<std::string>::failure(Status::Unreachable, "the test says so");
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            lastCall = endpoint.id + " " + operation + " " + path + " " + json;
+        }
+        if (operation == "echo") return Result<std::string>::success("{\"got\": " + json + "}");
+        if (operation == "refuse") return Result<std::string>::failure(Status::NotAllowed, "you may not");
+        return Transport::call(endpoint, path, operation, json, cancel);
+    }
+    std::vector<std::string> operations() const override { return {"echo", "refuse"}; }
+    // PROD's users may read and move labels; TEST doesn't say.
+    Result<std::set<std::string>> rights(const Endpoint& endpoint, Cancel& cancel) override {
+        ++rightsAsked;
+        if (rightsDelayMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(rightsDelayMs.load()));
+        if (isUnreachable(endpoint)) return Result<std::set<std::string>>::failure(Status::Unreachable, "the test says so");
+        if (endpoint.id == "prod") return Result<std::set<std::string>>::success({"read", "move_labels"});
+        return Transport::rights(endpoint, cancel);
+    }
+    std::string called() {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return lastCall;
     }
 
 private:
@@ -829,6 +861,90 @@ USDCC_TEST(assets_stack_works_without_listings) {
 }
 
 // ---- The disk cache -------------------------------------------------------------------
+
+// ---- A server's own operations, rights, forgetting (docs/ASSET_PATH_ACTIONS.md §6, §7) ----
+
+USDCC_TEST(assets_call_goes_to_the_server_that_has_the_path) {
+    Fixture f;
+    FakeTransport& fake = transport();
+    const Context test(f.config, "test");  // TEST over PROD
+    Cancel cancel;
+    Result<std::string> answer = callUri("fake://studio/chars/geo.usda", test, "echo", "{\"label\": 1}", cancel);
+    CHECK(answer.ok() && answer.value == "{\"got\": {\"label\": 1}}", "answered: %s %s", statusName(answer.status),
+          answer.value.c_str());
+    CHECK(fake.called() == "prod echo /chars/geo.usda {\"label\": 1}", "on PROD, which has it: %s", fake.called().c_str());
+    CHECK(callUri("fake://studio/chars/hero.usda", test, "echo", "{}", cancel).ok() &&
+              fake.called().rfind("test echo", 0) == 0,
+          "on TEST, the upper, for a file both have: %s", fake.called().c_str());
+    CHECK(callUri("fake://studio/new/made.usda", test, "echo", "{}", cancel).ok() && fake.called().rfind("test ", 0) == 0,
+          "a path none has: the stack's first");
+    CHECK(callUri("fake://studio/chars/hero.usda", test, "refuse", "{}", cancel).status == Status::NotAllowed, "refused");
+    CHECK(callUri("fake://studio/chars/hero.usda", test, "nothing", "{}", cancel).status == Status::NotSupported,
+          "an operation the protocol hasn't");
+    CHECK(callUri("fake://nowhere/a.usda", test, "echo", "{}", cancel).status == Status::Error, "a name with no server");
+    fake.setUnreachable("test", true);
+    const Result<std::string> down = callUri("fake://studio/chars/hero.usda", test, "echo", "{}", cancel);
+    CHECK(down.status == Status::Unreachable && fake.called().rfind("test ", 0) == 0,
+          "TEST down: not sent to PROD instead: %s", statusName(down.status));
+    fake.setUnreachable("test", false);
+    CHECK((operationsOf("fake://studio/x.usda") == std::vector<std::string>{"echo", "refuse"}) &&
+              operationsOf("nope://x/y").empty() && operationsOf("/local/a.usda").empty(),
+          "the protocol's operations");
+}
+
+USDCC_TEST(assets_rights_are_asked_once_without_waiting) {
+    Fixture f;
+    FakeTransport& fake = transport();
+    forgetRights();
+    std::atomic<int> told{0};
+    setAnswerListener([&told]() { ++told; });
+    const auto waitFor = [&told](int count) {
+        for (int i = 0; i < 500 && told.load() < count; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return told.load() >= count;
+    };
+    const Endpoint prod = f.config.endpoints.at("prod");
+    const int asked = fake.rightsAsked;
+    fake.rightsDelayMs = 100;
+    CHECK(!knownRights(prod) && !knownRights(prod), "unknown at first, the menu doesn't wait");
+    CHECK(waitFor(1), "the listener is told when the answer comes");
+    const auto known = knownRights(prod);
+    CHECK(known && known->ok() && known->value == std::set<std::string>({"read", "move_labels"}), "then known");
+    CHECK(fake.rightsAsked == asked + 1, "asked once: %d", fake.rightsAsked.load() - asked);
+    fake.rightsDelayMs = 0;
+
+    const Endpoint test = f.config.endpoints.at("test");
+    CHECK(!knownRights(test) && waitFor(2) && knownRights(test)->status == Status::NotSupported,
+          "a server that doesn't say: NotSupported, kept");
+    Endpoint chosen;
+    CHECK(rightsEndpoint("fake://studio/chars/geo.usda", Context(f.config, "test"), "prod", &chosen) && chosen.id == "prod",
+          "the server that answered counts");
+    CHECK(rightsEndpoint("fake://studio/chars/geo.usda", Context(f.config, "test"), "", &chosen) && chosen.id == "test",
+          "else the stack's first");
+    Cancel cancel;
+    CHECK(askRights(prod, cancel).ok(), "asked and waited for, for a script");
+    forgetRights();
+    CHECK(!knownRights(prod), "forgotten: unknown again");
+    CHECK(waitFor(3), "and asked again");
+    setAnswerListener(nullptr);
+}
+
+USDCC_TEST(assets_forgetting_a_path_asks_again) {
+    Fixture f;
+    FakeTransport& fake = transport();
+    setLookupLifetime(std::chrono::seconds(60));
+    std::atomic<int> told{0};
+    setAnswerListener([&told]() { ++told; });
+    const Context test(f.config, "test");
+    const std::string uri = "fake://studio/chars/hero.usda";
+    CHECK(findUri(uri, test).status == Status::Ok, "found");
+    const int lists = fake.lists;
+    CHECK(findUri(uri, test).status == Status::Ok && fake.lists == lists, "remembered: no server asked");
+    forgetUris({uri, "fake://nowhere/x.usda"}, test);
+    CHECK(told.load() == 1, "the panels told once");
+    CHECK(findUri(uri, test).status == Status::Ok && fake.lists > lists, "forgotten: asked again");
+    setAnswerListener(nullptr);
+    setLookupLifetime(std::chrono::milliseconds(0));
+}
 
 USDCC_TEST(assets_cache_keeps_versions_side_by_side) {
     Fixture fixture;

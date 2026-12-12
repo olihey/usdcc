@@ -3,6 +3,7 @@
 #include "usdcc/assets/activity.h"
 #include "usdcc/assets/disk_cache.h"
 #include "usdcc/assets/no_wait.h"
+#include "usdcc/assets/server_calls.h"
 
 #include <pxr/base/tf/diagnostic.h>
 
@@ -205,7 +206,10 @@ Lookups& sharedLookups() {
 
 void setLookupLifetime(std::chrono::milliseconds lifetime) { lifetimeMs().store(lifetime.count()); }
 
-void forgetLookups() { sharedLookups().clear(); }
+void forgetLookups() {
+    sharedLookups().clear();
+    forgetRights();  // a login changed, or the servers did
+}
 
 bool isMarkedDown(const std::string& url) {
     DownMarks& marks = downMarks();
@@ -357,6 +361,10 @@ Result<std::vector<ListedEntry>> listUri(const std::string& uri, const Context& 
     const Result<bool> located = browsedStack(uri, context, &stack, &folder);
     if (!located.ok()) return Result<std::vector<ListedEntry>>::failure(located.status, located.message);
     return allPages(stack, folder);
+}
+
+Result<bool> locateUri(const std::string& uri, const Context& context, Stack* stack, std::string* path) {
+    return browsedStack(uri, context, stack, path);
 }
 
 Found findUri(const std::string& uri, const Context& context) {

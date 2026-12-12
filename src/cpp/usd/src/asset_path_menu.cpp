@@ -2,6 +2,7 @@
 
 #include "usdcc/core/log.h"
 #include "usdcc/ui/file_manager.h"
+#include "usdcc/usd/asset_answers.h"
 #include "usdcc/usd/asset_settings.h"
 #include "usdcc/usd/preview_stage.h"
 #include "usdcc/usd/prim_context_menu.h"
@@ -169,6 +170,32 @@ int addEntries(QMenu* menu, const std::vector<ApplicableAssetPathAction>& action
     return int(actions.size());
 }
 
+// The entries of registered commands in `menu` brought up to date with `now`, what applies
+// now: greyed or not, with the reason, or hidden when it doesn't apply any more.
+void updateEntries(QMenu* menu, const std::vector<ApplicableAssetPathAction>& now) {
+    for (QAction* action : menu->findChildren<QAction*>()) {
+        const std::string id = action->objectName().toStdString();
+        if (id.empty() || !AssetPathActions::instance().find(id)) continue;
+        const auto found = std::find_if(now.begin(), now.end(), [&id](const ApplicableAssetPathAction& a) { return a.id == id; });
+        action->setVisible(found != now.end());
+        if (found == now.end()) continue;
+        action->setEnabled(!found->disabled);
+        action->setToolTip(found->disabled ? QString::fromStdString(*found->disabled) : QString());
+    }
+}
+
+// While an entry waits for the server (AskingServer), the menu is brought up to date each time
+// servers answer, until it closes (§6.2). `applicable` says what applies now.
+void watchAsking(QMenu* menu, const std::vector<ApplicableAssetPathAction>& actions,
+                 std::function<std::vector<ApplicableAssetPathAction>()> applicable) {
+    if (std::none_of(actions.begin(), actions.end(), [](const ApplicableAssetPathAction& a) { return a.asking; })) return;
+    auto* watcher = new QObject(menu);
+    QObject::connect(&AssetAnswers::instance(), &AssetAnswers::changed, watcher,
+                     [menu, applicable = std::move(applicable)]() { updateEntries(menu, applicable()); });
+    // A menu filled each time it opens makes a new one then.
+    QObject::connect(menu, &QMenu::aboutToHide, watcher, &QObject::deleteLater);
+}
+
 // Asks `question`, if there is one: whether to go on.
 bool confirmed(const std::string& question, const QString& title, QWidget* dialogParent) {
     return question.empty() ||
@@ -184,7 +211,9 @@ void reportFailure(const QString& title, const std::optional<std::string>& error
 int addAssetPathActions(QMenu* menu, const AssetPathContext& context, QWidget* dialogParent) {
     if (!menu) return 0;
     ensureBuiltInAssetPathActions();
-    return addEntries(menu, AssetPathActions::instance().applicable(context),
+    const std::vector<ApplicableAssetPathAction> actions = AssetPathActions::instance().applicable(context);
+    watchAsking(menu, actions, [context]() { return AssetPathActions::instance().applicable(context); });
+    return addEntries(menu, actions,
                       [context, dialogParent](const std::string& id, const QString& title) {
                           // Found again: the menu may outlive a plugin's command.
                           const AssetPathAction* command = AssetPathActions::instance().find(id);
@@ -203,8 +232,10 @@ int addAssetPathActions(QMenu* menu, const std::vector<AssetPathContext>& contex
     }
     ensureBuiltInAssetPathActions();
     const std::weak_ptr<Stage> weak = stage;
+    const std::vector<ApplicableAssetPathAction> actions = AssetPathActions::instance().applicable(contexts);
+    watchAsking(menu, actions, [contexts]() { return AssetPathActions::instance().applicable(contexts); });
     return addEntries(
-        menu, AssetPathActions::instance().applicable(contexts),
+        menu, actions,
         [contexts, undo, weak, dialogParent](const std::string& id, const QString& title) {
             const AssetPathAction* command = AssetPathActions::instance().find(id);
             if (!command || !confirmed(confirmationText(*command, contexts), title, dialogParent)) return;

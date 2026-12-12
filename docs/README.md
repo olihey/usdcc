@@ -175,7 +175,7 @@ next to Houdini, Maya and Blender, in the order to add it.
 | [ASSET_BROWSER.md](ASSET_BROWSER.md) | A panel of models, materials, textures and HDRIs, with thumbnails and libraries |
 | [ASSET_SERVER.md](ASSET_SERVER.md) | A small server for those libraries |
 | [ASSET_SERVER_IMPLEMENTATION.md](ASSET_SERVER_IMPLEMENTATION.md) | How that server is built, pull request by pull request, and what's built so far |
-| [ASSET_PATH_ACTIONS.md](ASSET_PATH_ACTIONS.md) | A resolver's own actions on asset paths: picking a revision, approving one, its other commands (phase 1, commands in every menu of a path, is built) |
+| [ASSET_PATH_ACTIONS.md](ASSET_PATH_ACTIONS.md) | A resolver's own actions on asset paths: picking a revision, approving one, its other commands (phases 1 and 2 are built: commands in every menu of a path, and calling the server) |
 | [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) | Copy and paste of prims, Duplicate, Make Local, flattening |
 | [STAGE_PACKAGE.md](STAGE_PACKAGE.md) | File > Package Stage: a stage and all its files in one folder, zip or usdz |
 | [FILE_DROP.md](FILE_DROP.md) | Dropping files onto the viewport, the Outliner and other panels |
