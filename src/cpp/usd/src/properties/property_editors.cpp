@@ -599,6 +599,7 @@ public:
         rowLay->addWidget(m_revision);
         rowLay->addWidget(m_browse);
         rowLay->addWidget(m_more);
+        m_more->setVisible(hints.assetMoreButton);
         layout->addWidget(row);
 
         m_resolved = valueLabel(this);

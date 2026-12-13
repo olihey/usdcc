@@ -185,6 +185,12 @@ USDCC_TEST(composition_section_in_attribute_editor) {
                                   "Copy Path"}),
           "the arc's actions: [%s]",
           qPrintable(entries.join(", ")));
+    // The file field's own ⋮ would be a second menu of the same block: hidden.
+    QToolButton* fieldMore = nullptr;
+    for (QToolButton* button : panel.findChildren<QToolButton*>()) {
+        if (button->accessibleName() == "More for this path") fieldMore = button;
+    }
+    CHECK(fieldMore && fieldMore->isHidden(), "the file field has no ⋮ of its own");
 
     // The Prim field: "defaultPrim" while empty, and its own actions.
     bool placeholder = false;
