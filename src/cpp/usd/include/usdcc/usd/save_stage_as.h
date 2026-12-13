@@ -52,6 +52,11 @@ USDCC_USD_UI_API bool stageHasUnsavedLayers(const StageRefPtr& stage);
 // it failed, which a message box says).
 USDCC_USD_UI_API StageRefPtr saveStageAsInteractively(StageManager& stageManager, const StageRefPtr& stage,
                                                       QWidget* parent);
+// File > Create Stage > As File...: asks for a file in the asset picker's save mode
+// (pickSaveAsset()), on disk or on a server in the default environment, and creates a stage
+// there (StageManager::createStageFile()). Returns the new stage (null if cancelled or it
+// failed, which a message box says).
+USDCC_USD_UI_API StageRefPtr createStageAsFileInteractively(StageManager& stageManager, QWidget* parent);
 
 // The Save Stage key (docs/LAYER_EDITOR.md §5): a Shortcut setting, Ctrl+S by default.
 USDCC_USD_UI_API extern const char* const kSaveStageShortcutKey;

@@ -34,8 +34,6 @@
 #include <pxr/usd/usd/stage.h>
 
 #include <QAction>
-#include <QDir>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QMenu>
 #include <QMenuBar>
@@ -220,20 +218,12 @@ void buildFileMenu(AppContext& ctx) {
     QMenu* createStageMenu = new QMenu(QObject::tr("Create S&tage"), fileMenu);
     fileMenu->insertMenu(openStageAction, createStageMenu);
     createStageMenu->addAction(QObject::tr("In &Memory"), &window, [&stageManager]() { stageManager.createStage(); });
-    createStageMenu->addAction(QObject::tr("As &File..."), &window, [&stageManager, &window]() {
-        // Its own question before replacing a file, which USD then would without asking.
-        QString path = QFileDialog::getSaveFileName(
-            &window, QObject::tr("Create Stage"), QString(),
-            QObject::tr("USD Text (*.usda);;USD Binary (*.usdc);;USD (*.usd)"));
-        if (path.isEmpty()) return;
-        // USD needs an extension to know the format.
-        if (QFileInfo(path).suffix().isEmpty()) path += QStringLiteral(".usda");
-        std::string error;
-        if (!stageManager.createStageFile(path.toStdString(), &error)) {
-            QMessageBox::warning(&window, QObject::tr("Create Stage"),
-                                 QObject::tr("Could not create %1.\n\n%2").arg(QDir::toNativeSeparators(path), QString::fromStdString(error)));
-        }
-    });
+    // On disk or on a server, in the asset picker (docs/ASSET_PICKER.md §5).
+    QAction* createStageFileAction =
+        createStageMenu->addAction(QObject::tr("As &File..."), &window, [&stageManager, &window]() {
+            usdcc::usd::createStageAsFileInteractively(stageManager, &window);
+        });
+    createStageFileAction->setObjectName(QStringLiteral("createStageAsFile"));
 
     // File > Preview > Show USDA...: as text (docs/USDA_VIEW.md §10).
     QAction* showUsdaAction = previewMenu->addAction(QObject::tr("Show &USDA..."));

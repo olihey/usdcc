@@ -377,8 +377,9 @@ Built 2026-11-22, with phase 6 of [REMOTE_ASSETS.md](REMOTE_ASSETS.md) (§13.6).
   `AssetPickerOptions::save`: a **Save** button, **New Folder...**, and a question before a file is
   replaced. It returns a path on disk or a server's logical path, never made relative. With
   nothing to browse it is the system's save dialog, as `pickAsset()` is the system's open dialog.
-- **Used by** Save Stage As, New Layer File, Save Layer As and Flatten to File. File > Create Stage
-  > As File, scripts, session export and render images keep the system dialog: they are files on
+- **Used by** Save Stage As, File > Create Stage > As File, New Layer File, Save Layer As and
+  Flatten to File. Create Stage looks in the default environment, the one the stage is then
+  created in. Scripts, session export and render images keep the system dialog: they are files on
   disk.
 - **Where it goes.** In a server's folder a note under the list says **Saves to <server>**: the
   first server of the stack that isn't read-only. Where none can take it (every server read-only,
