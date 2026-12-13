@@ -18,7 +18,7 @@
   "platforms": ["win64", "macos-arm64", "linux-x64"],
   "license": "TOST-1.0",
   "set": "local",
-  "publish": true,
+  "publish": ["macos-arm64"],
   "check": {
     "plugin_folders": ["plugin/prman"],
     "preload": {"macos-arm64": ["{renderman}/lib/libprman.dylib"], "linux-x64": ["{renderman}/lib/libprman.so"]},

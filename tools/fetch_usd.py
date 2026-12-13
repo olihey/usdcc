@@ -18,7 +18,8 @@ that is out of date is refused, since nothing lists its files; pass a new folder
 a warning, as deps-usd-plugins.yml may still be building it, and an error with
 --require-packs. --optional also puts the published packs of the optional set
 over it, which release.yml ships as downloads of their own, and those of the local
-set whose pin says "publish": true (Arnold): built where their SDK is, not by
+set whose pin says "publish": true (Arnold) or lists this platform there (RenderMan,
+macOS arm64): built where their SDK is, not by
 deps-usd-plugins.yml, and attached to the same release from there
 (docs/ARNOLD_CI.md). --zips names a folder to look for the zips in before
 downloading, such as one a local tools/build_usd_plugin.py build was zipped into.
@@ -42,7 +43,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent / "ci"))
-from _common import ASSET_PLATFORM, REPO, WINDOWS, fail, run, warn  # noqa: E402
+from _common import ASSET_PLATFORM, REPO, WINDOWS, fail, pack_published, run, warn  # noqa: E402
 import usd_asset  # noqa: E402
 import usd_plugin_asset  # noqa: E402
 
@@ -52,13 +53,10 @@ MANIFEST_DIR = "usd-plugins"
 USD_MARKER = "usd-asset.txt"
 
 
-def published(spec):
-    """Whether the pin's pack is attached to the OpenUSD release. The optional set's is
-    unless its pin says no; the local set's only when its pin says yes: nothing of an SDK
-    is published by default."""
-    if spec["set"] == "local":
-        return spec.get("publish") is True
-    return bool(spec.get("publish", True))
+def published(spec, platform=ASSET_PLATFORM):
+    """Whether the pin's pack is attached to the OpenUSD release for `platform`
+    (_common.pack_published())."""
+    return pack_published(spec, platform)
 
 
 def standard_packs(optional=False):

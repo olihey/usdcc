@@ -304,7 +304,9 @@ Notes:
   - `targets`, `install_components` and `install_prefix`: what to build, which install
     components to take, and where in the pack they go (`plugin/usd`).
   - `licenses`: more licence files to ship, such as the downloaded SDK's.
-  - `publish`: `false` keeps the pack off the release (§5).
+  - `publish`: `false` keeps the pack off the release (§5). For a `local` pin it may be a
+    list of platforms instead of `true`: the pack is published, and required by a release,
+    on those only.
   - `renderers` in `check`: render delegates OpenUSD has to list.
 - What Arnold's adds (`deps/usd-plugins/arnold.json`):
   - `sdks`: an SDK that can't be downloaded, as the Arnold SDK needs a login. The pin
@@ -419,12 +421,16 @@ SDKs and runs the build with these tools and this repository's pin, so the publi
 touches the SDK; its packs are release assets there, named as here
 ([ARNOLD_CI.md](ARNOLD_CI.md)). RenderMan's is built the same way in `olihey/usdcc-renderman`,
 which holds a trimmed RenderMan Pro Server: so far for macOS arm64 only, and without a render,
-since a runner has no RenderMan licence. A `local` pin with `"publish": true` (Arnold's and
-RenderMan's) has its zip copied from there to the OpenUSD asset's release by hand, where
+since a runner has no RenderMan licence. A `local` pin with `"publish": true` (Arnold's)
+has its zip copied from there to the OpenUSD asset's release by hand, where
 `tools/fetch_usd.py --optional` finds it as it finds the optional set's, and where a release
 of usdcc requires it. A pack's name carries a hash of the pin and of the build tools, so a
 change to either needs the private workflow run again and the new zips copied. For a `local`
-pin "publish" is false unless it says true.
+pin "publish" is false unless it says true, or lists the platforms it is true for:
+RenderMan's says `["macos-arm64"]`, the one platform its private repository has an SDK for,
+so a release requires its pack on macOS only (`pack_published()` in `tools/_common.py`).
+Its `platforms` still lists Windows and Linux: there the pack is built on a machine that has
+RenderMan, as any `local` one is, and no release has it.
 
 ### `build.yml`, `release.yml`, `tools/deploy.py`
 
@@ -497,7 +503,7 @@ couldn't update itself.
 - On macOS `--optional-packs DIR` makes `DIR/<pack>/<deploy's name>/usdcc.app`, a copy of the
   deployed bundle with the pack in it, checked and signed as a whole, so each of the pack's
   binaries has its own signature. It isn't attached either: the pack is taken from it.
-| `local` | Built on a machine that has the SDK, or a private repository's CI (Arnold, [ARNOLD_CI.md](ARNOLD_CI.md)); never by this repository's. Not published, unless its pin says `"publish": true`: then the plugins, never the SDK, are a download usdcc installs itself (§10) and nothing else, as an optional pack is | `arnold` (published since 2026-11-28, Windows x64, Linux x64, macOS arm64), `usdfbx`, `usdsbsar` |
+| `local` | Built on a machine that has the SDK, or a private repository's CI (Arnold, [ARNOLD_CI.md](ARNOLD_CI.md)); never by this repository's. Not published, unless its pin says `"publish": true` or lists the platform there: then the plugins, never the SDK, are a download usdcc installs itself (§10) and nothing else, as an optional pack is | `arnold` (published since 2026-11-28, Windows x64, Linux x64, macOS arm64), `usdfbx`, `usdsbsar` |
 
 - **Gatling is GPL-3.0-or-later.** Loaded into usdcc's process it makes the whole a combined
   work, the question the Blender mesh tools already raised ([RELEASE.md](RELEASE.md) §6). It
