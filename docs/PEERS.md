@@ -1083,7 +1083,10 @@ Built 2026-11-26.
 - **The wheel** (2026-12-01): a release attaches `usdcc_peers-<version>-py3-none-any.whl`, at the
   release's version, so a server gets the relay or the hub with
   `pip install https://github.com/olihey/usdcc/releases/download/<tag>/usdcc_peers-<version>-py3-none-any.whl`
-  and no checkout ([RELEASE.md](RELEASE.md) §4, `tools/ci/peers_wheel.py`).
+  and no checkout ([RELEASE.md](RELEASE.md) §4, `tools/ci/peers_wheel.py`). With it goes
+  `usdcc_peers.txt`, a requirements file that names the wheel, so the newest release's is
+  `pip install -r https://github.com/olihey/usdcc/releases/latest/download/usdcc_peers.txt`
+  (2026-12-13).
 - **Links:** `usdcc://join?relay=<room's URL on the relay>#k=…&s=…`, made and read by
   `makeJoinLink()` and `parseJoinLink()` (and `usdcc_peers.make_link()`), whose `JoinLink` has a
   `relay` beside `address`. `Room::join()` takes a `ws://` or `wss://` URL as well as an address.

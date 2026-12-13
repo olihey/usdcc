@@ -162,6 +162,27 @@ studio's libraries, on Python 3.13 or newer. The same script builds it, with
 `--package usdcc_assetserver`, and starts `usdcc-assetserver` for its help; the `Asset server`
 workflow runs it on every change of the package. It hasn't run in a release yet (2026-12-11).
 
+**An address without the version.** A wheel's name has to say its version, so
+`releases/latest/download/` can't name a wheel. Each of the two jobs therefore also attaches a
+requirements file whose name stays the same, `usdcc_peers.txt` and `usdcc_assetserver.txt`:
+one line, the package from that release's wheel. pip reads it from the address and fetches the
+wheel it names:
+
+```
+pip install -r https://github.com/olihey/usdcc/releases/latest/download/usdcc_peers.txt
+pip install -r https://github.com/olihey/usdcc/releases/latest/download/usdcc_assetserver.txt
+```
+
+- **"Latest" is GitHub's:** the newest release that isn't a prerelease. A prerelease has the
+  file too, at its own tag: `releases/download/<tag>/usdcc_peers.txt`.
+- **`uv pip install -r <address>`** reads it as pip does.
+- **The job checks the address** once the files are attached: `pip download -r` of the file at
+  the release's tag, which fails the job when the wheel doesn't come.
+- **`tools/ci/peers_wheel.py`** writes the file beside the wheel (`--tag` for a tag that isn't
+  the version), and its check installs the wheel through a file of the same form.
+- It hasn't run in a release yet (2026-12-13): the addresses answer 404 until a release that
+  isn't a prerelease has been made with it.
+
 **The app is signed ad hoc, not by a Developer ID**, so macOS refuses a downloaded one at
 first. Say so in the release's section of the changelog: open it once, then System Settings >
 Privacy & Security > Open Anyway. With a Developer ID the secret `MACOS_SIGN_IDENTITY` names
