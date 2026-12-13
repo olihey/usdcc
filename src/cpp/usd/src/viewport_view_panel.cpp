@@ -24,6 +24,7 @@
 #include "usdcc/usd/undo_manager.h"
 #include "usdcc/usd/primvar_info.h"
 #include "usdcc/usd/viewport_overlays.h"
+#include "usdcc/usd/viewport_visualizers.h"
 #include "usdcc/usd/viewport_render_params.h"
 
 #include <pxr/base/gf/range1f.h>
@@ -54,6 +55,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QMenu>
 #include <QPainter>
 #include <QPixmap>
@@ -978,6 +980,7 @@ void ViewportViewPanel::onStageChanged(const StageRefPtr& stage) {
     // burst of notices into one frame.
     m_stageChangedConnection = stage->changed.connect([this](const StageChanges& changes) {
         if (m_viewport->primvarColoring().active()) m_coloringTimer->start();
+        m_viewport->refreshPrimvarVisualizations();
         m_viewport->scheduleFrame();
         // The camera orbits about the stage's up axis, which Layer Properties can change.
         m_viewport->stageUpAxisMayHaveChanged();
@@ -1435,6 +1438,7 @@ usdcc::ui::ViewPanel* ViewportViewPanel::duplicate(QWidget* parent) const {
     copy->setRendererOverrides(m_rendererOverrides);
     copy->m_viewport->setHiddenOverlays(m_viewport->hiddenOverlays());
     copy->setPrimvarColoring(primvarColoring());
+    copy->setPrimvarVisualizations(primvarVisualizations());
 
     // Renderer selection and camera state: the duplicate's HydraViewportWindow
     // has no GL context yet (it's created lazily on first expose), so it has
@@ -1464,6 +1468,126 @@ void ViewportViewPanel::setPrimvarColoring(const PrimvarColoring& coloring) {
 }
 
 const PrimvarColoring& ViewportViewPanel::primvarColoring() const { return m_viewport->primvarColoring(); }
+
+void ViewportViewPanel::setPrimvarVisualizations(const PrimvarVisualizations& visualizations) {
+    if (visualizations == m_viewport->primvarVisualizations()) return;
+    m_viewport->setPrimvarVisualizations(visualizations);
+    notifyOptionsChanged();
+}
+
+const PrimvarVisualizations& ViewportViewPanel::primvarVisualizations() const { return m_viewport->primvarVisualizations(); }
+
+void ViewportViewPanel::toggleVisualization(const std::string& subject, const std::string& visualizer, bool on) {
+    const StageRefPtr& stage = currentStage();
+    setPrimvarVisualizations(ViewportVisualizers::toggled(primvarVisualizations(), subject, visualizer, on,
+                                                          stage ? stage->usdStage() : PXR_NS::UsdStageRefPtr(),
+                                                          stage ? stageManager()->selectedPaths(stage) : std::vector<PXR_NS::SdfPath>(),
+                                                          stage ? stage->timeCode() : PXR_NS::UsdTimeCode::Default()));
+}
+
+void ViewportViewPanel::populateVisualizeMenu(QMenu* menu) {
+    menu->setObjectName(QStringLiteral("visualizeMenu"));
+    menu->setToolTipsVisible(true);
+    const PrimvarVisualizations current = primvarVisualizations();
+    // What the selected prims and those under them can draw: each subject with the visualizers
+    // its prim type has for it, the closest first; then what's shown that they don't have.
+    struct Entry {
+        std::string subject, visualizer;
+        QString label;
+    };
+    std::vector<Entry> entries;
+    std::set<std::pair<std::string, std::string>> listed;
+    const auto subjectLabel = [](const std::string& subject) {
+        return subject == kFaceNormalsSubject ? tr("face normals") : QString::fromStdString(subject);
+    };
+    if (const StageRefPtr& stage = currentStage()) {
+        const std::vector<PXR_NS::UsdPrim> prims =
+            ViewportVisualizers::primsFor(stage->usdStage(), stageManager()->selectedPaths(stage), false);
+        for (std::size_t i = 0; i < prims.size() && i < 200; ++i) {
+            for (const VisualizerSubject& subject : visualizerSubjects(prims[i])) {
+                for (const PrimvarVisualizer* visualizer : PrimvarVisualizers::instance().matching(prims[i], subject)) {
+                    if (!listed.insert({subject.name, visualizer->id}).second) continue;
+                    entries.push_back({subject.name, visualizer->id, QString::fromStdString(visualizer->label)});
+                }
+            }
+        }
+    }
+    for (const PrimvarVisualization& shown : current.shown) {
+        if (!listed.insert({shown.subject, shown.visualizer}).second) continue;
+        const PrimvarVisualizer* visualizer = PrimvarVisualizers::instance().find(shown.visualizer);
+        entries.push_back({shown.subject, shown.visualizer, QString::fromStdString(visualizer ? visualizer->label : shown.visualizer)});
+    }
+    std::stable_sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.subject < b.subject; });
+    for (const Entry& entry : entries) {
+        QAction* action = menu->addAction(QStringLiteral("%1: %2").arg(subjectLabel(entry.subject), entry.label));
+        action->setObjectName(QString::fromStdString("visualize:" + entry.subject + ":" + entry.visualizer));
+        action->setCheckable(true);
+        action->setChecked(std::any_of(current.shown.begin(), current.shown.end(), [&entry](const PrimvarVisualization& v) {
+            return v.subject == entry.subject && v.visualizer == entry.visualizer;
+        }));
+        connect(action, &QAction::toggled, this, [this, subject = entry.subject, visualizer = entry.visualizer](bool on) {
+            toggleVisualization(subject, visualizer, on);
+        });
+    }
+    if (entries.empty()) {
+        QAction* hint = menu->addAction(tr("Select a mesh to list what it can draw"));
+        hint->setEnabled(false);
+    }
+
+    // The options, for every visualization at once.
+    menu->addSeparator();
+    const PrimvarVisualizerOptions options = current.active() ? current.shown.front().options : PrimvarVisualizerOptions();
+    const auto setOptions = [this](const std::function<void(PrimvarVisualizerOptions&)>& change) {
+        PrimvarVisualizations changed = primvarVisualizations();
+        for (PrimvarVisualization& visualization : changed.shown) change(visualization.options);
+        setPrimvarVisualizations(changed);
+    };
+    QAction* length = menu->addAction(current.active() ? tr("Length: %1...").arg(QLocale().toString(options.length, 'g', 4)) : tr("Length..."));
+    length->setObjectName(QStringLiteral("visualizeLengthAction"));
+    length->setToolTip(tr("How long each line is, in scene units; with Scale by Value, what the value is multiplied by"));
+    length->setEnabled(current.active());
+    connect(length, &QAction::triggered, this, [this, options, setOptions]() {
+        bool ok = false;
+        const double value = QInputDialog::getDouble(this, tr("Visualization Length"), tr("Length, in scene units:"), options.length, 1e-9,
+                                                     1e12, 6, &ok);
+        if (ok) setOptions([value](PrimvarVisualizerOptions& o) { o.length = value; });
+    });
+    const auto addSwitch = [&](const QString& label, const char* name, const QString& tip, bool on,
+                               std::function<void(PrimvarVisualizerOptions&, bool)> apply) {
+        QAction* action = menu->addAction(label);
+        action->setObjectName(QString::fromLatin1(name));
+        action->setToolTip(tip);
+        action->setCheckable(true);
+        action->setChecked(on);
+        action->setEnabled(current.active());
+        connect(action, &QAction::triggered, this, [setOptions, apply](bool checked) {
+            setOptions([&apply, checked](PrimvarVisualizerOptions& o) { apply(o, checked); });
+        });
+    };
+    addSwitch(tr("Scale by Value"), "visualizeScaleAction", tr("Each line as long as its vector times the length"), options.scaleByValue,
+              [](PrimvarVisualizerOptions& o, bool on) { o.scaleByValue = on; });
+    addSwitch(tr("X-ray"), "visualizeXrayAction", tr("Draw the lines over everything, not only where nothing is in front"),
+              options.xray, [](PrimvarVisualizerOptions& o, bool on) { o.xray = on; });
+    addSwitch(tr("Mark Flipped Normals"), "visualizeFlippedAction", tr("Normals that point away from their face in red"),
+              options.markFlipped, [](PrimvarVisualizerOptions& o, bool on) { o.markFlipped = on; });
+    QAction* all = menu->addAction(tr("Every Prim, Not Only the Selected"));
+    all->setObjectName(QStringLiteral("visualizeAllPrimsAction"));
+    all->setCheckable(true);
+    all->setChecked(current.allPrims);
+    connect(all, &QAction::triggered, this, [this](bool on) {
+        PrimvarVisualizations changed = primvarVisualizations();
+        changed.allPrims = on;
+        setPrimvarVisualizations(changed);
+    });
+    QAction* clear = menu->addAction(tr("Clear"));
+    clear->setObjectName(QStringLiteral("visualizeClearAction"));
+    clear->setEnabled(current.active());
+    connect(clear, &QAction::triggered, this, [this]() {
+        PrimvarVisualizations changed = primvarVisualizations();
+        changed.shown.clear();
+        setPrimvarVisualizations(changed);
+    });
+}
 
 void ViewportViewPanel::populateColorByMenu(QMenu* menu) {
     menu->setObjectName(QStringLiteral("colorByMenu"));
@@ -1624,6 +1748,41 @@ static PrimvarColoring primvarColoringFromJson(const QJsonObject& json) {
     return coloring;
 }
 
+static QJsonObject primvarVisualizationsToJson(const PrimvarVisualizations& visualizations) {
+    QJsonArray shown;
+    for (const PrimvarVisualization& visualization : visualizations.shown) {
+        QJsonObject json;
+        json.insert(QStringLiteral("subject"), QString::fromStdString(visualization.subject));
+        json.insert(QStringLiteral("visualizer"), QString::fromStdString(visualization.visualizer));
+        json.insert(QStringLiteral("length"), visualization.options.length);
+        if (visualization.options.scaleByValue) json.insert(QStringLiteral("scaleByValue"), true);
+        if (visualization.options.xray) json.insert(QStringLiteral("xray"), true);
+        if (!visualization.options.markFlipped) json.insert(QStringLiteral("markFlipped"), false);
+        shown.append(json);
+    }
+    QJsonObject json;
+    json.insert(QStringLiteral("shown"), shown);
+    if (visualizations.allPrims) json.insert(QStringLiteral("allPrims"), true);
+    return json;
+}
+
+static PrimvarVisualizations primvarVisualizationsFromJson(const QJsonObject& json) {
+    PrimvarVisualizations visualizations;
+    visualizations.allPrims = json.value(QStringLiteral("allPrims")).toBool(false);
+    for (const QJsonValue& value : json.value(QStringLiteral("shown")).toArray()) {
+        const QJsonObject entry = value.toObject();
+        PrimvarVisualization visualization;
+        visualization.subject = entry.value(QStringLiteral("subject")).toString().toStdString();
+        visualization.visualizer = entry.value(QStringLiteral("visualizer")).toString().toStdString();
+        visualization.options.length = std::max(0.0, entry.value(QStringLiteral("length")).toDouble(0.0));
+        visualization.options.scaleByValue = entry.value(QStringLiteral("scaleByValue")).toBool(false);
+        visualization.options.xray = entry.value(QStringLiteral("xray")).toBool(false);
+        visualization.options.markFlipped = entry.value(QStringLiteral("markFlipped")).toBool(true);
+        if (!visualization.subject.empty() && !visualization.visualizer.empty()) visualizations.shown.push_back(std::move(visualization));
+    }
+    return visualizations;
+}
+
 QJsonObject ViewportViewPanel::saveSessionState() const {
     const HydraViewportWindow::CameraState camera = m_viewport->cameraState();
     QJsonObject orbit;
@@ -1667,6 +1826,9 @@ QJsonObject ViewportViewPanel::saveSessionState() const {
     for (const std::string& id : m_viewport->hiddenOverlays()) hidden.append(QString::fromStdString(id));
     if (!hidden.isEmpty()) state.insert(QStringLiteral("hiddenOverlays"), hidden);
     if (primvarColoring().active()) state.insert(QStringLiteral("colorBy"), primvarColoringToJson(primvarColoring()));
+    if (primvarVisualizations().active() || primvarVisualizations().allPrims) {
+        state.insert(QStringLiteral("visualize"), primvarVisualizationsToJson(primvarVisualizations()));
+    }
     return state;
 }
 
@@ -1697,6 +1859,7 @@ void ViewportViewPanel::restoreSessionState(const QJsonObject& state) {
     for (const QJsonValue& id : state.value(QStringLiteral("hiddenOverlays")).toArray()) hiddenOverlays.insert(id.toString().toStdString());
     m_viewport->setHiddenOverlays(std::move(hiddenOverlays));
     setPrimvarColoring(primvarColoringFromJson(state.value(QStringLiteral("colorBy")).toObject()));
+    setPrimvarVisualizations(primvarVisualizationsFromJson(state.value(QStringLiteral("visualize")).toObject()));
     HydraViewportWindow::CameraState camera = m_viewport->cameraState();
     const QJsonObject orbit = state.value(QStringLiteral("camera")).toObject();
     const QJsonArray target = orbit.value(QStringLiteral("target")).toArray();
@@ -2218,6 +2381,8 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
     // What's drawn over the render (viewport_overlays.h): each on unless switched off here.
     // Color By (docs/PRIMVAR_VIEWER.md §17): the geometry colored by a primvar.
     populateColorByMenu(menu->addMenu(tr("Color By")));
+    // Primvar visualizations (docs/PRIMVAR_VISUALIZERS.md): what the selection's prim types draw.
+    populateVisualizeMenu(menu->addMenu(tr("Visualize")));
     QMenu* overlays = menu->addMenu(tr("Overlays"));
     overlays->setObjectName(QStringLiteral("overlaysMenu"));
     for (const ViewportOverlay& overlay : ViewportOverlays::instance().overlays()) {

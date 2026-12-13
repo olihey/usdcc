@@ -70,6 +70,8 @@ struct HudLegend {
     std::vector<std::pair<QColor, QString>> categories;
     QString more;  // "and 12 more"
     QString note;  // "U red, V green"
+    // Under the rest: a row for each primvar visualization, with its lines' color.
+    std::vector<std::pair<QColor, QString>> visualizations;
     bool operator==(const HudLegend&) const = default;
 };
 

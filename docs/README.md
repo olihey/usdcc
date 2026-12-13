@@ -36,6 +36,7 @@ Pages under [Planned](#planned) describe things that are **not built yet**.
 | [RELATIONSHIPS.md](RELATIONSHIPS.md) | Relationship targets in the Attribute Editor |
 | [SCHEMAS.md](SCHEMAS.md) | The Schemas panel, the Schema Editor and Promote to Schema |
 | [PRIMVAR_VIEWER.md](PRIMVAR_VIEWER.md) | Primvars: values, overlays, Color By, the UV View, editing |
+| [PRIMVAR_VISUALIZERS.md](PRIMVAR_VISUALIZERS.md) | Primvars drawn as lines in the viewport, by prim type: normals and face normals |
 
 ### Viewport
 

@@ -42,6 +42,10 @@ public:
         std::function<void(const QString& viewId, const StageRefPtr& stage)> openView;
         // Colors the viewports on `stage` by `primvar` (docs/PRIMVAR_VIEWER.md §17); "" stops.
         std::function<void(const StageRefPtr& stage, const std::string& primvar)> colorViewports;
+        // Shows `primvar` drawn by `visualizer` in the viewports on `stage`, or takes it away
+        // (docs/PRIMVAR_VISUALIZERS.md); an empty `visualizer` taking away all of the primvar's.
+        std::function<void(const StageRefPtr& stage, const std::string& primvar, const std::string& visualizer, bool on)>
+            visualizeInViewports;
     };
     static void setHooks(Hooks hooks);
 
@@ -66,6 +70,8 @@ public:
     QString lastReport() const;
     // The row menu's entries for `primvar`, as right-clicking its row shows them.
     void fillRowMenu(QMenu* menu, QTreeWidgetItem* item);
+    // Show in Viewports: the visualizers the selected prims' types have for `primvar`.
+    void addVisualizeActions(QMenu* menu, const std::string& primvar);
 
 protected:
     void populateOptionsMenu(QMenu* menu) override;

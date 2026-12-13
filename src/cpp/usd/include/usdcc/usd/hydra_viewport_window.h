@@ -8,6 +8,7 @@
 #include "usdcc/usd/camera_framing.h"
 #include "usdcc/usd/orbit_camera.h"
 #include "usdcc/usd/primvar_colors.h"
+#include "usdcc/usd/primvar_visualizers.h"
 #include "usdcc/usd/renderer_settings.h"
 #include "usdcc/usd/share/presence.h"
 #include "usdcc/usd/stage.h"
@@ -59,6 +60,7 @@ class SelectionOverlay;
 class ViewportHydra;
 class ViewportOverlayRenderer;
 class PhysicsOverlay;
+class ViewportVisualizers;
 class LightGizmos;
 class CameraGizmos;
 struct PrimGizmo;
@@ -402,6 +404,14 @@ public:
     void refreshPrimvarColoring();
     // The engine has the coloring: for tests.
     bool isColoringGeometry() const;
+    // Primvar visualizations (docs/PRIMVAR_VISUALIZERS.md): lines drawn after Hydra has rendered,
+    // hidden behind the scene unless X-ray, for the selected prims or every prim. Built on a
+    // worker when the stage, the time, the selection or the visualizations change;
+    // refreshPrimvarVisualizations() is for edits, which the panel sees.
+    void setPrimvarVisualizations(const PrimvarVisualizations& visualizations);
+    const PrimvarVisualizations& primvarVisualizations() const;
+    void refreshPrimvarVisualizations();
+    const ViewportVisualizers& visualizers() const { return *m_visualizers; }
     // The overlays of ViewportOverlays it draws (docs/PRIMVAR_VIEWER.md §9.2): all but those
     // hidden, given `stage` for its per-stage state (the primvar elements). Redraws on a change.
     void setOverlayStage(const std::shared_ptr<const Stage>& stage);
@@ -656,6 +666,8 @@ private:
     // Hidden where the stage's geometry is in front, with a faint copy that shows through
     // it; the selected ones over everything, in the selection's color.
     void drawPrimGizmos(const PXR_NS::GfMatrix4d& viewMatrix, const PXR_NS::GfMatrix4d& projMatrix);
+    // The primvar visualizations' latest lines.
+    void drawVisualizations(const PXR_NS::GfMatrix4d& viewMatrix, const PXR_NS::GfMatrix4d& projMatrix);
     usdcc::tools::Tool* activeToolInstance() const;
 
     // The HUD (docs/VIEWPORT_HUD.md §4): laid out, painted into m_hudImage when the layout
@@ -705,7 +717,10 @@ private:
     // Hands the coloring to the engine, for its scene's filter.
     void applyPrimvarColoring();
     std::optional<HudLegend> primvarLegend() const;
+    // A row for each primvar visualization, on Color By's legend or one of its own.
+    void addVisualizationLegend(std::optional<HudLegend>& legend) const;
     std::set<std::string> m_hiddenOverlays;
+    ViewportVisualizers* m_visualizers = nullptr;  // a child
     // A shared stage's Follow (docs/SHARED_STAGE.md §8): the peer's view last taken.
     std::optional<usdcc::usd::share::PeerView> m_followed;
     void followPeer();

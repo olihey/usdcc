@@ -3,6 +3,7 @@
 #include "usdcc/core/qt_text.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
+#include "usdcc/usd/primvar_visualizers.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
 
@@ -516,6 +517,33 @@ void PrimvarsViewPanel::showRowMenu(const QPoint& pos) {
     menu.exec(m_list->viewport()->mapToGlobal(pos));
 }
 
+void PrimvarsViewPanel::addVisualizeActions(QMenu* menu, const std::string& primvar) {
+    const StageRefPtr& stage = currentStage();
+    if (!stage) return;
+    // Each visualizer once, from the first prim whose type has it, the closest first.
+    std::vector<const PrimvarVisualizer*> found;
+    for (const SdfPath& path : m_tracker->context().prims) {
+        const UsdPrim prim = stage->usdStage()->GetPrimAtPath(path);
+        for (const VisualizerSubject& subject : visualizerSubjects(prim)) {
+            if (subject.name != primvar || subject.source != VisualizerSource::Primvar) continue;
+            for (const PrimvarVisualizer* visualizer : PrimvarVisualizers::instance().matching(prim, subject)) {
+                if (std::find(found.begin(), found.end(), visualizer) == found.end()) found.push_back(visualizer);
+            }
+        }
+    }
+    if (found.empty()) return;
+    QMenu* show = menu->addMenu(tr("Show in Viewports"));
+    show->setObjectName(QStringLiteral("visualizeInViewportsMenu"));
+    for (const PrimvarVisualizer* visualizer : found) {
+        show->addAction(QString::fromStdString(visualizer->label), this, [this, primvar, id = visualizer->id]() {
+            ::usdcc::usd::hooks().visualizeInViewports(currentStage(), primvar, id, true);
+        });
+    }
+    menu->addAction(tr("Stop Showing in Viewports"), this,
+                    [this, primvar]() { ::usdcc::usd::hooks().visualizeInViewports(currentStage(), primvar, {}, false); });
+    menu->addSeparator();
+}
+
 void PrimvarsViewPanel::fillRowMenu(QMenu* menuPointer, QTreeWidgetItem* item) {
     QMenu& menu = *menuPointer;
     const QString name = item->data(Name, kNameRole).toString();
@@ -531,6 +559,7 @@ void PrimvarsViewPanel::fillRowMenu(QMenu* menuPointer, QTreeWidgetItem* item) {
             menu.addAction(tr("Stop Coloring Viewports"), this, [this]() { ::usdcc::usd::hooks().colorViewports(currentStage(), {}); });
             menu.addSeparator();
         }
+        if (::usdcc::usd::hooks().visualizeInViewports) addVisualizeActions(&menu, name.toStdString());
         menu.addAction(tr("Copy Name"), this, [name]() { QGuiApplication::clipboard()->setText(name); });
         menu.addAction(tr("Copy Property Name"), this,
                        [name]() { QGuiApplication::clipboard()->setText(QStringLiteral("primvars:") + name); });

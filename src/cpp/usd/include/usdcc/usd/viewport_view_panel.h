@@ -213,6 +213,12 @@ public:
     // and by Duplicate; the options menu's Color By sets it.
     void setPrimvarColoring(const PrimvarColoring& coloring);
     const PrimvarColoring& primvarColoring() const;
+    // Primvar visualizations (docs/PRIMVAR_VISUALIZERS.md): lines along normals and the like.
+    // Kept in sessions and by Duplicate; the options menu's Visualize sets them.
+    void setPrimvarVisualizations(const PrimvarVisualizations& visualizations);
+    const PrimvarVisualizations& primvarVisualizations() const;
+    // Adds `visualizer` of `subject`, or takes it away (ViewportVisualizers::toggled()).
+    void toggleVisualization(const std::string& subject, const std::string& visualizer, bool on);
     void setDisplayOverrides(const ViewportDisplayOverrides& overrides);
     // What it shows: the defaults with the overrides applied.
     HydraViewportWindow::DisplayOptions displayOptions() const;
@@ -349,6 +355,7 @@ private:
     // After edits: Color By's range and categories again (HydraViewportWindow::refreshPrimvarColoring()).
     QTimer* m_coloringTimer = nullptr;
     void populateColorByMenu(QMenu* menu);
+    void populateVisualizeMenu(QMenu* menu);
 
     QTimer* m_countTimer = nullptr;
     std::unique_ptr<SceneCountJob> m_stageCountJob;
