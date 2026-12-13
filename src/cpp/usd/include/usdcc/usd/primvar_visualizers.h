@@ -151,6 +151,10 @@ struct PrimvarVisualizer {
     std::function<bool(const PXR_NS::UsdPrim& prim, const VisualizerSubject& subject)> applies;
     // Lines for one prim. Called on a worker: it must only read `input`.
     std::function<void(const VisualizerInput& input, VisualizerOutput& output)> build;
+    // Instead of `build`, for code that has to run on the main thread, as Python does: called
+    // there with the prim and the time too, each time the lines are rebuilt, never per frame.
+    std::function<void(const PXR_NS::UsdPrim& prim, PXR_NS::UsdTimeCode time, const VisualizerInput& input, VisualizerOutput& output)>
+        buildOnMainThread;
     // The color of its lines, for the HUD.
     PXR_NS::GfVec4f color{1.0f, 1.0f, 1.0f, 1.0f};
 };

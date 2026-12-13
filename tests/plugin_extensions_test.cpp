@@ -18,6 +18,7 @@
 #include "usdcc/usd/asset_path_menu.h"
 #include "usdcc/usd/prim_context_menu.h"
 #include "usdcc/usd/primvar_views.h"
+#include "usdcc/usd/primvar_visualizers.h"
 #include "usdcc/usd/primvars_view_panel.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/tool_rail.h"
@@ -48,6 +49,7 @@
 #include <QTreeWidget>
 #include <QUndoStack>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -825,6 +827,44 @@ USDCC_TEST(plugin_example) {
         primvars->setPrimvarFocus("names");
         QCoreApplication::processEvents();
         CHECK(!tabs().contains("Histogram"), "none for strings");
+        app.stages.closeStage(primvars);
+    }
+
+    // The primvar spikes example (docs/PRIMVAR_VISUALIZERS.md §9): a visualizer from Python,
+    // built on the main thread.
+    {
+        const std::string spikes = "org.usdcc.primvar-spikes-example";
+        const auto* example = manager.find(spikes);
+        CHECK(example && example->state == PluginState::Active, "the spikes example loads: %s", example ? example->reason.c_str() : "not found");
+        const usdcc::usd::PrimvarVisualizer* visualizer = usdcc::usd::PrimvarVisualizers::instance().find(spikes + ".spikes");
+        CHECK(visualizer && visualizer->buildOnMainThread && !visualizer->build && visualizer->label == "Values as Spikes", "its visualizer");
+        const StageRefPtr primvars = app.stages.openStage(std::string(USDCC_TEST_DATA_DIR) + "/broken_primvars.usda");
+        const PXR_NS::UsdPrim good = primvars->usdStage()->GetPrimAtPath(PXR_NS::SdfPath("/World/Good"));
+        const std::vector<usdcc::usd::VisualizerSubject> subjects = usdcc::usd::visualizerSubjects(good);
+        const auto subjectNamed = [&subjects](const std::string& name) {
+            const auto it = std::find_if(subjects.begin(), subjects.end(), [&name](const usdcc::usd::VisualizerSubject& s) { return s.name == name; });
+            return it == subjects.end() ? nullptr : &*it;
+        };
+        const usdcc::usd::VisualizerSubject* dirt = subjectNamed("dirt");
+        const auto offered = [&good](const usdcc::usd::VisualizerSubject* subject) {
+            std::vector<std::string> ids;
+            if (subject) {
+                for (const auto* each : usdcc::usd::PrimvarVisualizers::instance().matching(good, *subject)) ids.push_back(each->id);
+            }
+            return ids;
+        };
+        CHECK(offered(dirt) == std::vector<std::string>{spikes + ".spikes"}, "offered for a float vertex primvar of a mesh");
+        CHECK(offered(subjectNamed("id")).empty(), "not for an int");
+        usdcc::usd::VisualizerInput input;
+        usdcc::usd::VisualizerOutput output;
+        if (visualizer && dirt && usdcc::usd::readVisualizerInput(good, *dirt, PXR_NS::UsdTimeCode::Default(), input)) {
+            input.options.length = 1.0;
+            visualizer->buildOnMainThread(good, PXR_NS::UsdTimeCode::Default(), input, output);
+        }
+        CHECK(output.problem.empty() && output.lines.size() == 5 && output.elements == 6, "a spike a point but the one at 0: %zu, %s",
+              output.lines.size(), output.problem.c_str());
+        CHECK(output.lines.size() == 5 && output.lines[4].a == PXR_NS::GfVec3d(2, 1, 0) && output.lines[4].b == PXR_NS::GfVec3d(2, 1, 1),
+              "the largest as long as the length, along the normal");
         app.stages.closeStage(primvars);
     }
 

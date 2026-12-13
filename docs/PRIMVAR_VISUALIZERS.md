@@ -1,9 +1,8 @@
 # Primvar Visualizers
 
-Status: **phases 1 to 3 are built** (the registry and matching: §2 and §3; the built-in
-visualizers: §4; the viewport: §5), and the C++ half of phase 4: plugins add visualizers with
-`Host::addPrimvarVisualizer()`, and an example plugin draws the normals of basis curves (§8).
-Python visualizers are left (§6).
+Status: **every phase is built** (§6): the registry and matching (§2, §3), the built-in
+visualizers (§4), the viewport (§5), and visualizers from plugins, in C++ with an example that
+draws the normals of basis curves (§8) and in Python with one that draws numbers as spikes (§9).
 
 A visualizer draws one primvar of one kind of prim in the viewport as lines. Which visualizers
 a primvar offers depends on the prim's type, the primvar's name or role, and its
@@ -164,8 +163,7 @@ Plugins build theirs from the same pieces (§8): `planVisualizerLines()` for the
 | 1. Registry | `primvar_visualizers.h`: subjects, the registry, matching and ranking, the input reader | Built |
 | 2. Mesh normals end to end | The two normals visualizers, the worker and budget, depth-tested drawing, Visualize, Show in Viewports, sessions, HUD | Built |
 | 3. More built-ins | Tangent frames (tangent red, bitangent green, normal blue), velocities and accelerations as arrows, rest offsets (`rest`, `Pref` to `points`), point widths (§4). Curve normals are the example plugin's (§8) | Built |
-| 4. Plugins and Python | `Host::addPrimvarVisualizer()` and the curve normals example (§8) | Built |
-| | `usdcc.primvars.register_visualizer()` whose `build` returns numpy arrays, run on the main thread when its input changes (never per frame or on Hydra's threads); `Viewport.primvar_visualizations()` and `set_primvar_visualizations()`; a Python example beside the histogram's | |
+| 4. Plugins and Python | `Host::addPrimvarVisualizer()` and the curve normals example (§8); `usdcc.primvars.register_visualizer()`, run on the main thread when its input changes (never per frame or on Hydra's threads), `Viewport.primvar_visualizations()` and `set_primvar_visualizations()`, and the spikes example (§9) | Built |
 | Later | A PointInstancer's orientations and scales as frames; skin weights per joint (a colorizer, §17 of the viewer); a vertex buffer kept between frames instead of the lines handed to the overlay renderer each frame | |
 
 ## 7. Checked
@@ -173,6 +171,8 @@ Plugins build theirs from the same pieces (§8): `planVisualizerLines()` for the
 `primvar_visualizer_subjects`, `primvar_visualizer_matching`, `primvar_visualizer_normal_lines`,
 `primvar_visualizer_default_length`, `primvar_visualizer_more_lines` (`tests/primvar_visualizers_test.cpp`),
 `curve_normals_example_matching`, `curve_normals_example_lines` (`tests/curve_normals_example_test.cpp`),
+`plugin_example` (`tests/plugin_extensions_test.cpp`: the spikes example loads, is offered for a
+float vertex primvar of a mesh and not for an int, and builds its lines through Python),
 `viewport_visualizers_prims`, `viewport_visualizers_toggled`, `viewport_visualizers_lines`
 (`tests/viewport_visualizers_test.cpp`) and `viewport_visualize` (`tests/primvars_panel_test.cpp`:
 the menu, Show in Viewports, the HUD, X-ray, sessions, Duplicate, Clear).
@@ -199,3 +199,48 @@ one visualizer, Curve Normals as Lines, and is the place to start. Its
 
 Keeping the visualizer out of `plugin.cpp` lets the tests build it without loading the plugin,
 as `tests/curve_normals_example_test.cpp` does.
+
+## 9. Writing one in Python
+
+[src/plugins/primvar_spikes_example](../src/plugins/primvar_spikes_example) draws a number on
+each point of a mesh as a spike along the point's normal, and is the place to start:
+
+```python
+import usdcc.primvars
+
+def build(given):                         # a usdcc.primvars.VisualizerInput
+    values, points = given.values(), given.points()
+    if len(values) != len(points):
+        return f"{len(values)} values for {len(points)} points."   # why nothing was drawn
+    stride = given.stride(len(points))    # keep to the line budget
+    anchors = points[::stride]
+    directions = [(0, value, 0) for value in values[::stride]]
+    return given.lines(anchors, directions, scaled=True)            # world space
+
+def activate(plugin):
+    usdcc.primvars.register_visualizer(plugin.id + ".up", "Values Upwards", build,
+                                       prim_types=["Mesh"], types=["float"], interpolations=["vertex"])
+```
+
+- **What it can draw** is data, as in C++ (§3): `prim_types` are schema names ("Mesh",
+  "BasisCurves", "PointBased"), `names` or `roles` ("Normal", "Vector", "Point", "Color"),
+  `types` ("float3" stands for "normal3f" and the arrays too), `interpolations`, `sources`
+  ("primvar", "attribute", "computed"), and `applies(prim, subject)` for the rest.
+- **`build(input)` runs on the main thread**, once for each prim each time the lines are rebuilt
+  (a change of the stage, the time, the selection or the visualization), never for each frame,
+  and not on a worker as C++ ones are: Python can't run beside the app's other threads without
+  the GIL. It may read the stage. Its `VisualizerInput` has the `prim`, the `subject` (a
+  `VisualizerSubject`: name, source, type, interpolation, element size), the `time`, `length`,
+  `scale_by_value` and `max_lines`, and `values()`, `points()`, `local_to_world()`,
+  `stride(elements)` and `lines(anchors, directions, normals=False, scaled=None)`, which does
+  what `addVisualizerLine()` does.
+- **It returns** the lines in world space: (start, end) pairs, a numpy array of shape (n, 2, 3),
+  or a `Lines` with colours too (one for all, or one for each line) and how many elements it
+  could have drawn; a str saying why it drew nothing; or None. An exception is logged, and the
+  HUD says the Python code failed.
+- **Viewports from scripts**: `Viewport.primvar_visualizations()` and
+  `set_primvar_visualizations([{"subject": "normals", "visualizer": "usdcc.normals"}])`, with
+  `length` (0 or left out picks one), `scale_by_value`, `xray` and `mark_flipped` in each, and
+  `all_prims`. `usdcc.primvars.visualizers()` lists the ids.
+
+A plugin's visualizer goes when the plugin reloads, and all of Python's when Python stops.

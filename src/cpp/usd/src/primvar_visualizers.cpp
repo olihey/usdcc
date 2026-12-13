@@ -376,7 +376,7 @@ std::vector<const PrimvarVisualizer*> PrimvarVisualizers::matching(const UsdPrim
     if (!prim) return {};
     const TfType primType = prim.GetPrimTypeInfo().GetSchemaType();
     for (const PrimvarVisualizer& visualizer : m_visualizers) {
-        if (!visualizer.build) continue;
+        if (!visualizer.build && !visualizer.buildOnMainThread) continue;
         const std::optional<int> score = visualizerMatch(visualizer, primType, subject);
         if (!score || (visualizer.applies && !visualizer.applies(prim, subject))) continue;
         scored.emplace_back(*score, &visualizer);

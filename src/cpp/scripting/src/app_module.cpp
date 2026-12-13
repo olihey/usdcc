@@ -42,6 +42,8 @@
 #include "usdcc/usd/primvar_commands.h"
 #include "usdcc/usd/undo_manager.h"
 #include "usdcc/usd/primvar_colors.h"
+#include "usdcc/usd/primvar_visualizers.h"
+#include "usdcc/usd/viewport_visualizers.h"
 #include "usdcc/usd/render_view_panel.h"
 #include "usdcc/usd/render/render_menu.h"
 #include "usdcc/usd/render/render_queue.h"
@@ -91,6 +93,9 @@ void bindFinalRenderers(pybind11::module_& m);
 void removeScriptedFinalRenderers();
 // Primvar views from Python (scripted_primvar_view.cpp).
 void bindPrimvarViews(pybind11::module_& m);
+// Primvar visualizers from Python (scripted_primvar_visualizer.cpp).
+void bindPrimvarVisualizers(pybind11::module_& m);
+void removeScriptedPrimvarVisualizers();
 // usdcc.peers (peers_module.cpp).
 void bindPeers(pybind11::module_& m);
 void endPeersConnections();
@@ -133,6 +138,7 @@ AppContextScope::~AppContextScope() {
     // They call into Python, which goes next.
     if (!m_outer) removeScriptedFinalRenderers();
     if (!m_outer) removeScriptedPrimvarViews();
+    if (!m_outer) removeScriptedPrimvarVisualizers();
 #endif
 }
 
@@ -624,6 +630,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
     bindRenderViewPanelHandle(m);
     bindFinalRenderers(m);
     bindPrimvarViews(m);
+    bindPrimvarVisualizers(m);
     bindPeers(m);
     m.def(
         "open_view_panel",
@@ -1108,6 +1115,62 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             viewportWithId(id).setPrimvarColoring(coloring);
         },
         py::arg("id"), py::arg("primvar"), py::arg("colorizer"), py::arg("range"), py::arg("component"), py::arg("lit"));
+    // What it visualizes (docs/PRIMVAR_VISUALIZERS.md §9), as a dict.
+    m.def(
+        "viewport_primvar_visualizations",
+        [](int id) {
+            const usdcc::usd::PrimvarVisualizations visualizations = viewportWithId(id).primvarVisualizations();
+            py::list shown;
+            for (const usdcc::usd::PrimvarVisualization& visualization : visualizations.shown) {
+                py::dict entry;
+                entry["subject"] = visualization.subject;
+                entry["visualizer"] = visualization.visualizer;
+                entry["length"] = visualization.options.length;
+                entry["scale_by_value"] = visualization.options.scaleByValue;
+                entry["xray"] = visualization.options.xray;
+                entry["mark_flipped"] = visualization.options.markFlipped;
+                shown.append(entry);
+            }
+            py::dict result;
+            result["shown"] = shown;
+            result["all_prims"] = visualizations.allPrims;
+            return result;
+        },
+        py::arg("id"));
+    // `shown` as (subject, visualizer, length, scale by value, X-ray, mark flipped); a length of 0
+    // is the first one a viewport picks.
+    m.def(
+        "set_viewport_primvar_visualizations",
+        [](int id, const std::vector<std::tuple<std::string, std::string, double, bool, bool, bool>>& shown, bool allPrims) {
+            ViewportViewPanel& viewport = viewportWithId(id);
+            usdcc::usd::PrimvarVisualizations visualizations;
+            visualizations.allPrims = allPrims;
+            for (const auto& [subject, visualizer, length, scaleByValue, xray, markFlipped] : shown) {
+                if (subject.empty()) throw py::value_error("a visualization has a subject");
+                if (!usdcc::usd::PrimvarVisualizers::instance().find(visualizer)) throw py::value_error("no visualizer '" + visualizer + "'");
+                if (!(length >= 0.0)) throw py::value_error("a length is 0 or more");
+                usdcc::usd::PrimvarVisualization visualization;
+                visualization.subject = subject.rfind("primvars:", 0) == 0 ? subject.substr(9) : subject;
+                visualization.visualizer = visualizer;
+                visualization.options = {length, scaleByValue, xray, markFlipped};
+                visualizations.shown.push_back(std::move(visualization));
+            }
+            const usdcc::usd::StageRefPtr stage = viewport.currentStage();
+            double first = 0.0;
+            for (usdcc::usd::PrimvarVisualization& visualization : visualizations.shown) {
+                if (visualization.options.length > 0.0) continue;
+                if (first <= 0.0) {
+                    first = stage ? usdcc::usd::defaultVisualizerLength(
+                                        usdcc::usd::ViewportVisualizers::primsFor(stage->usdStage(), viewport.stageManager()->selectedPaths(stage),
+                                                                                  allPrims),
+                                        stage->timeCode())
+                                  : 1.0;
+                }
+                visualization.options.length = first;
+            }
+            viewport.setPrimvarVisualizations(visualizations);
+        },
+        py::arg("id"), py::arg("shown"), py::arg("all_prims"));
     // Its display options' overrides (docs/VIEWPORT_DISPLAY.md), as the session's JSON: only the
     // values it overrides; what doesn't fit is ignored, as in a session.
     m.def(

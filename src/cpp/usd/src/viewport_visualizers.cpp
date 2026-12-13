@@ -27,6 +27,15 @@ struct Job {
     std::vector<VisualizerInput> inputs;
 };
 
+void collect(VisualizedLines& lines, const VisualizerInput& input, const VisualizerOutput& output) {
+    ++lines.prims;
+    lines.elements += output.elements;
+    lines.stride = std::max(lines.stride, output.stride);
+    lines.flipped += output.flipped;
+    if (!output.problem.empty()) lines.problems.push_back(input.prim.GetString() + ": " + output.problem);
+    lines.lines.insert(lines.lines.end(), output.lines.begin(), output.lines.end());
+}
+
 std::shared_ptr<const std::vector<VisualizedLines>> runJobs(const std::vector<Job>& jobs) {
     auto result = std::make_shared<std::vector<VisualizedLines>>();
     result->reserve(jobs.size());
@@ -35,12 +44,7 @@ std::shared_ptr<const std::vector<VisualizedLines>> runJobs(const std::vector<Jo
         for (const VisualizerInput& input : job.inputs) {
             VisualizerOutput output;
             if (job.build) job.build(input, output);
-            ++lines.prims;
-            lines.elements += output.elements;
-            lines.stride = std::max(lines.stride, output.stride);
-            lines.flipped += output.flipped;
-            if (!output.problem.empty()) lines.problems.push_back(input.prim.GetString() + ": " + output.problem);
-            lines.lines.insert(lines.lines.end(), output.lines.begin(), output.lines.end());
+            collect(lines, input, output);
         }
         result->push_back(std::move(lines));
     }
@@ -181,6 +185,19 @@ void ViewportVisualizers::build() {
     const std::size_t each = std::max<std::size_t>(1, kMaxLines / std::max<std::size_t>(1, inputs));
     for (Job& job : jobs) {
         for (VisualizerInput& input : job.inputs) input.maxLines = each;
+    }
+    // Those that build on the main thread do it now, and hand the worker what they made.
+    for (Job& job : jobs) {
+        const PrimvarVisualizer* visualizer = PrimvarVisualizers::instance().find(job.head.visualization.visualizer);
+        if (!visualizer || job.build || !visualizer->buildOnMainThread) continue;
+        // A copy: what it runs may change the visualizers.
+        const auto buildHere = visualizer->buildOnMainThread;
+        for (const VisualizerInput& input : job.inputs) {
+            VisualizerOutput output;
+            buildHere(m_stage->GetPrimAtPath(input.prim), m_time, input, output);
+            collect(job.head, input, output);
+        }
+        job.inputs.clear();
     }
 
     m_building = true;
