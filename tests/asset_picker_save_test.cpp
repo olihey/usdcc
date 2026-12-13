@@ -1,7 +1,7 @@
-// The asset picker's save mode (docs/ASSET_PICKER.md §5) and the layer saves that use it,
-// on disk and on WebDAV servers inside this program (assets_test_server.h): TEST over PROD,
-// where a save goes to TEST. Runs in usdcc_ui_tests (offscreen), which registers the WebDAV
-// plugin at start (ui_test_main.cpp).
+// The asset picker's save mode (docs/ASSET_PICKER.md §5) and the layer saves and Create Stage
+// that use it, on disk and on WebDAV servers inside this program (assets_test_server.h): TEST
+// over PROD, where a save goes to TEST. Runs in usdcc_ui_tests (offscreen), which registers the
+// WebDAV plugin at start (ui_test_main.cpp).
 #include "test_harness.h"
 
 #include "assets_test_server.h"
@@ -13,6 +13,8 @@
 #include "usdcc/assets/transport.h"
 #include "usdcc/usd/asset_picker.h"
 #include "usdcc/usd/layer_actions.h"
+#include "usdcc/usd/save_stage_as.h"
+#include "usdcc/usd/stage_manager.h"
 #include "usdcc/ui/scale_controller.h"
 #include "usdcc/usd/stage.h"
 
@@ -32,11 +34,13 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QToolButton>
 
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -282,4 +286,82 @@ USDCC_TEST(asset_picker_save_layers_to_a_server) {
         CHECK(!layer_actions::saveStageAs(other, "webdav://studio/shots/third.usda", &error) && !error.isEmpty(),
               "where every server is read-only, Save As fails with a reason: %s", error.toUtf8().constData());
     }
+}
+
+namespace {
+
+// Runs `answer` on the asset picker that opens next, as a user would choose in it.
+void answerNextPicker(std::function<void(AssetPickerDialog*)> answer, bool* shown) {
+    auto* poll = new QTimer(qApp);
+    poll->setInterval(5);
+    QObject::connect(poll, &QTimer::timeout, qApp, [poll, answer, shown]() {
+        auto* dialog = qobject_cast<AssetPickerDialog*>(QApplication::activeModalWidget());
+        if (!dialog) return;
+        poll->stop();
+        poll->deleteLater();
+        *shown = true;
+        waitForListing(*dialog);
+        answer(dialog);
+    });
+    poll->start();
+}
+
+}  // namespace
+
+USDCC_TEST(create_stage_as_file_in_the_asset_picker) {
+    ScopedScale scale;
+    if (!webdavAvailable()) {
+        CHECK(false, "the WebDAV protocol plugin isn't loaded");
+        return;
+    }
+    Servers servers;
+    // The default environment is the one Create Stage looks in and creates the stage in.
+    servers.config.environment = "test";
+    assets::setDefaultConfig(servers.config);
+    StageManager stages;
+
+    QTemporaryDir folder;
+    bool shown = false;
+    answerNextPicker(
+        [&folder](AssetPickerDialog* dialog) {
+            dialog->navigate(folder.path());
+            waitForListing(*dialog);
+            dialog->fileNameEdit()->setText(QStringLiteral("local"));
+            dialog->accept();
+        },
+        &shown);
+    const StageRefPtr local = createStageAsFileInteractively(stages, nullptr);
+    const QString localFile = folder.filePath(QStringLiteral("local.usda"));
+    CHECK(shown, "As File asks in the asset picker");
+    CHECK(local && QFile::exists(localFile), "a stage on disk, with its file written at once");
+    CHECK(stages.stages().size() == 1 && stages.currentStage() == local, "registered, and current as the first");
+
+    shown = false;
+    answerNextPicker(
+        [](AssetPickerDialog* dialog) {
+            dialog->navigate(QStringLiteral("webdav://studio/shots/"));
+            waitForListing(*dialog);
+            CHECK(dialog->saveNote() == QStringLiteral("Saves to test"), "in the default environment: %s",
+                  dialog->saveNote().toUtf8().constData());
+            dialog->fileNameEdit()->setText(QStringLiteral("new.usda"));
+            dialog->accept();
+        },
+        &shown);
+    const StageRefPtr remote = createStageAsFileInteractively(stages, nullptr);
+    CHECK(shown, "on a server too");
+    CHECK(remote && remote->usdStage()->GetRootLayer()->GetIdentifier() == "webdav://studio/shots/new.usda",
+          "a stage on the server, by its logical path");
+    CHECK(fs::exists(servers.testFolder.root / "shots/new.usda") && !fs::exists(servers.prodFolder.root / "shots/new.usda"),
+          "written to TEST, the server the save goes to");
+    if (remote) {
+        remote->usdStage()->DefinePrim(PXR_NS::SdfPath("/Made"));
+        CHECK(remote->usdStage()->GetRootLayer()->Save() &&
+                  readFile(servers.testFolder.root / "shots/new.usda").find("Made") != std::string::npos,
+              "and it saves there like any other");
+    }
+
+    shown = false;
+    answerNextPicker([](AssetPickerDialog* dialog) { dialog->reject(); }, &shown);
+    CHECK(!createStageAsFileInteractively(stages, nullptr) && shown && stages.stages().size() == 2, "Cancel creates nothing");
+    for (const StageRefPtr& stage : std::vector<StageRefPtr>(stages.stages())) stages.closeStage(stage);
 }

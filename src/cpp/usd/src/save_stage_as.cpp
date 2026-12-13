@@ -100,6 +100,27 @@ StageRefPtr saveStageAsInteractively(StageManager& stageManager, const StageRefP
     return saved;
 }
 
+StageRefPtr createStageAsFileInteractively(StageManager& stageManager, QWidget* parent) {
+    AssetPickerOptions options;
+    options.title = QObject::tr("Create Stage");
+    options.filters = {QObject::tr("USD Text (*.usda)"), QObject::tr("USD Binary (*.usdc)"), QObject::tr("USD (*.usd)")};
+    // The default environment: createStageFile()'s, unless the folder has one of its own.
+    options.context = stageResolverContext(std::string());
+    // It asks before replacing a file, which USD then would without asking.
+    QString path = pickSaveAsset(parent, options);
+    if (path.isEmpty()) return {};
+    // USD needs an extension to know the format.
+    if (QFileInfo(path).suffix().isEmpty()) path += QStringLiteral(".usda");
+    std::string error;
+    const StageRefPtr stage = stageManager.createStageFile(path.toStdString(), &error);
+    if (!stage) {
+        const QString shown = isLocalAssetPath(path.toStdString()) ? QDir::toNativeSeparators(path) : path;
+        QMessageBox::warning(parent, QObject::tr("Create Stage"),
+                             QObject::tr("Could not create %1.\n\n%2").arg(shown, QString::fromStdString(error)));
+    }
+    return stage;
+}
+
 StageRefPtr saveStageAsAndSwitch(StageManager& stageManager, const StageRefPtr& stage, const std::string& path,
                                  QString* error) {
     if (!stage) return {};
