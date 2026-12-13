@@ -1248,6 +1248,7 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
                     return arcPathContext(stage->usdStage(), arc);
                 });
             }
+            hints.assetMoreButton = false;  // the arc's actions button has its menu
             PropertyEditor* file = properties::createPropertyEditor(SdfValueTypeNames->Asset, hints);
             file->setValue(VtValue(SdfAssetPath(arc.assetPath)));
             connect(file, &PropertyEditor::valueEdited, this, [change, arc](const VtValue& v) {

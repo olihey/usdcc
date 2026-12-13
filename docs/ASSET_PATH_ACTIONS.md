@@ -325,7 +325,7 @@ host.addAssetPathAction(action);  // and AssetPathActions::instance().add() else
 | **The asset field** | A **⋮** button after Browse, its menu Browse..., then the block (*built*, §5.7). Browse and Rel/Abs stay buttons: a split button would be the app's first, and Rel/Abs is used often |
 | **Layer Editor** | A layer's menu: Copy Identifier, then the block (*built*, §5.7) |
 | **Dependencies** | A file's menu: Select Prims Using It, Re-import, Load/Unload Everywhere, then the block (*built*, §5.7, one file); with several files selected, the commands every one of them has |
-| **Composition arcs** | The Outliner's Composition submenu: a reference's or payload's entry, its details, then the block (*built*, §5.7); in the Attribute Editor, the arc row's actions button (Remove, Re-import, then the block) and its file field (the asset field) |
+| **Composition arcs** | The Outliner's Composition submenu: a reference's or payload's entry, its details, then the block (*built*, §5.7); in the Attribute Editor, the arc row's actions button (Remove, Re-import, then the block), its file field without a ⋮ of its own |
 | **The USDA view** | A file link's menu: Open Here, Open in New Panel, then the block (*built*, §5.7) |
 | **Open dialog** | A file's menu: the block, without Open as Stage (*built*, §5.7); `stage` empty, no `replace_path` |
 | **Asset Browser** | The strip's buttons and its menu ([ASSET_BROWSER.md](ASSET_BROWSER.md) §7.2) |
@@ -427,9 +427,10 @@ its elements together.
   whose menu pops up at once, as the Layer Editor's Add does. `EditorHints::assetPathContext`
   makes the context each time the menu opens; the Attribute Editor (and the Material Editor,
   the same sheet) sets it for an asset attribute that has a value, at the stage's time, and for
-  a reference's or payload's file. Add Input's field, which writes nothing yet, has the built-in
-  entries only. A rewrite is one undo step on the sheet's stage. Test: `asset_path_menu_asset_field`,
-  compiled here, not run.
+  a reference's or payload's file. A reference's or payload's field has no ⋮ of its own: the
+  arc row's actions button has the block (`EditorHints::assetMoreButton`). Add Input's field,
+  which writes nothing yet, has the built-in entries only. A rewrite is one undo step on the
+  sheet's stage. Test: `asset_path_menu_asset_field`, compiled here, not run.
 - **The Layer Editor** has it (2026-12-11): a layer's menu ends with the path's commands, after
   Show Prims. The context is built from the tree's own entry (its parent and the path as the
   parent writes it, `LayerEntry::authoredPath`) rather than by resolving the parent's sublayer

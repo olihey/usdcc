@@ -46,6 +46,9 @@ struct EditorHints {
     // Asset paths: makes the context of the path shown, for the field's ⋮ menu of commands
     // (docs/ASSET_PATH_ACTIONS.md §5.4), each time it opens. None: only the built-in entries.
     std::function<AssetPathContext()> assetPathContext;
+    // Asset paths: the field's own ⋮ button. Off where its row has one with the same block, as a
+    // reference's or payload's actions button.
+    bool assetMoreButton = true;
     QString suffix;  // e.g. "°"
     // Text fields: shown while empty (e.g. "defaultPrim").
     QString placeholder;
