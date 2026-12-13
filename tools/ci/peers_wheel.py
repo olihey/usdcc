@@ -2,7 +2,8 @@
 """Builds the wheel of one of usdcc's Python packages that a release attaches, and checks it.
 
   python tools/ci/peers_wheel.py --version 26.12.1 --out <folder>
-                                 [--package usdcc_peers|usdcc_assetserver] [--no-check] [--github-output]
+                                 [--package usdcc_peers|usdcc_assetserver] [--tag v26.12.1]
+                                 [--repository <owner>/<repo>] [--no-check] [--github-output]
 
 The packages:
 
@@ -18,15 +19,25 @@ with
 
   pip install https://github.com/<owner>/<repo>/releases/download/<tag>/<package>-<version>-py3-none-any.whl
 
-The check installs the wheel into a new environment, with what it needs from PyPI, and from
-outside the repo imports it, compares its version and starts its commands (`usdcc-relay` and
-`usdcc-hub`, or `usdcc-assetserver`) far enough to print their help. The repo's files aren't
-touched: the package is built from a copy.
+Beside it goes <package>.txt, a requirements file of one line: the package, from that URL. A
+wheel's name has to say its version, and this file's doesn't, so it gives the package an
+address that stays the same from release to release (docs/RELEASE.md section 4):
+
+  pip install -r https://github.com/<owner>/<repo>/releases/latest/download/<package>.txt
+
+`--tag` is the release's tag where it isn't the version (v26.12.1), and `--repository` is
+`GITHUB_REPOSITORY` unless given.
+
+The check installs the wheel into a new environment, through a requirements file of the same
+form, with what it needs from PyPI, and from outside the repo imports it, compares its version
+and starts its commands (`usdcc-relay` and `usdcc-hub`, or `usdcc-assetserver`) far enough to
+print their help. The repo's files aren't touched: the package is built from a copy.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -94,6 +105,19 @@ def build(package, version, out_dir):
     return wheel
 
 
+def _requirement(package, url):
+    """Returns the line of a requirements file that installs `package` from the wheel at `url`."""
+    return f"{package} @ {url}\n"
+
+
+def write_requirements(package, wheel, repository, tag):
+    """Writes <package>.txt beside `wheel`, naming it in the release `tag`, and returns its path."""
+    url = f"https://github.com/{repository}/releases/download/{tag}/{wheel.name}"
+    path = wheel.parent / f"{package}.txt"
+    path.write_text(_requirement(package, url), encoding="utf-8", newline="\n")
+    return path
+
+
 def check(package, wheel, version):
     """Installs `wheel` into a new environment and starts what it installs, away from the repo."""
     modules = ", ".join([package, *(f"{package}.{module}" for module in PACKAGES[package]["modules"])])
@@ -103,7 +127,10 @@ def check(package, wheel, version):
         run([sys.executable, "-m", "venv", venv])
         bin_dir = venv / ("Scripts" if WINDOWS else "bin")
         python = bin_dir / ("python.exe" if WINDOWS else "python")
-        run([python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", wheel])
+        # As a release's <package>.txt has it, with the wheel's place on this machine.
+        requirements = Path(temp) / f"{package}.txt"
+        requirements.write_text(_requirement(package, wheel.as_uri()), encoding="utf-8", newline="\n")
+        run([python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "-r", requirements])
         script = f"import {modules}\nprint({package}.__version__)\nprint({package}.__file__)\n"
         # -I: nothing from the folder it runs in or from PYTHONPATH.
         lines = subprocess.run([str(python), "-I", "-c", script], cwd=temp, check=True, text=True,
@@ -126,14 +153,19 @@ def main():
     parser.add_argument("--version", required=True, help="the release's version, such as 26.12.1")
     parser.add_argument("--out", required=True, type=Path, help="the folder the wheel goes into")
     parser.add_argument("--package", default="usdcc_peers", choices=sorted(PACKAGES), help="which one (usdcc_peers)")
+    parser.add_argument("--tag", help="the release's tag, where it isn't the version (v26.12.1)")
+    parser.add_argument("--repository", default=os.environ.get("GITHUB_REPOSITORY") or "olihey/usdcc",
+                        help="the repository the release is in, as owner/name (GITHUB_REPOSITORY)")
     parser.add_argument("--no-check", action="store_true", help="don't install the wheel to check it")
-    parser.add_argument("--github-output", action="store_true", help="give the wheel's path to the workflow")
+    parser.add_argument("--github-output", action="store_true", help="give the files' paths to the workflow")
     args = parser.parse_args()
 
     wheel = build(args.package, args.version, args.out.resolve())
+    requirements = write_requirements(args.package, wheel, args.repository, args.tag or args.version)
     if not args.no_check:
         check(args.package, wheel, args.version)
-    report({"wheel": wheel.as_posix(), "name": wheel.name}, github_output=args.github_output)
+    report({"wheel": wheel.as_posix(), "name": wheel.name, "requirements": requirements.as_posix(),
+            "requirements_name": requirements.name}, github_output=args.github_output)
 
 
 if __name__ == "__main__":

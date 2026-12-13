@@ -17,6 +17,15 @@ release's tag and version in it:
 pip install https://github.com/olihey/usdcc/releases/download/26.12.1/usdcc_peers-26.12.1-py3-none-any.whl
 ```
 
+The newest release's, without its version in the address, from the first release after 26.12.4
+that isn't a prerelease:
+
+```
+pip install -r https://github.com/olihey/usdcc/releases/latest/download/usdcc_peers.txt
+```
+
+`usdcc_peers.txt` is a requirements file of one line, which names that release's wheel.
+
 A prerelease's version is written as pip does in the file's name: the tag `26.12.1-beta.1` has
 `usdcc_peers-26.12.1b1-py3-none-any.whl`. From a checkout, or from `tools/usdcc_peers` of an
 installed usdcc, it is `pip install ./src/usdcc_peers`, whose version is the checkout's
