@@ -13,18 +13,21 @@ wrong::
     print(st.interpolation, st.element_count, "of", st.expected_count, st.expected_of)
 
 A view of primvars of your own is a ``usdcc.ui.PrimvarView`` registered with
-``register_view()``; it's told a ``ViewContext``.
+``register_view()``; it's told a ``ViewContext``. A way viewports draw a primvar as lines is
+registered with ``register_visualizer()`` (docs/PRIMVAR_VISUALIZERS.md §9).
 
 Provisional: these calls may still change, until the UV view has used them.
 """
 
 from __future__ import annotations
 
+import numbers
+from array import array
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from pxr import Sdf, Usd, UsdGeom, UsdShade
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade
 
 from usdcc import _plugins
 from usdcc import usd as _usd
@@ -490,3 +493,190 @@ def remove_menu_action(id: str) -> bool:
     """Removes an entry added with ``add_menu_action()``, by its id or label."""
     remove_action = getattr(_native, "remove_primvar_menu_action", None)
     return bool(remove_action(id)) if remove_action else False
+
+
+# --- Visualizers (docs/PRIMVAR_VISUALIZERS.md §9) --------------------------------------------
+#
+# A visualizer draws one primvar of some kinds of prim as lines in the viewport. One from Python
+# runs on the main thread, once for each prim each time the lines are rebuilt (a change of the
+# stage, the time, the selection or the visualization), never for each frame.
+
+
+@dataclass(frozen=True)
+class VisualizerSubject:
+    """What of a prim a visualizer draws: a primvar, a schema attribute (``normals``,
+    ``velocities``, ``accelerations``, ``widths``) or a computed one (``faceNormals``)."""
+
+    name: str  # without ``primvars:``
+    source: str  # "primvar", "attribute" or "computed"
+    type: str  # "normal3f[]"; "" for a computed one
+    interpolation: str
+    element_size: int
+    indexed: bool
+    time_varying: bool
+
+
+@dataclass(frozen=True)
+class VisualizerInput:
+    """One prim a visualizer draws, and how."""
+
+    prim: Usd.Prim
+    subject: VisualizerSubject
+    time: Usd.TimeCode
+    length: float  # in world units: how long a line is, or what a vector's length is multiplied by
+    scale_by_value: bool  # a vector's line is its own length times `length`
+    max_lines: int  # at most this many lines for this prim; draw every n-th element past it
+
+    def values(self) -> Any:
+        """The subject's values, flattened through their indices; None for a computed subject."""
+        if self.subject.source == "primvar":
+            return values(self.prim, self.subject.name, self.time, flattened=True)
+        if self.subject.source == "attribute":
+            return self.prim.GetAttribute(self.subject.name).Get(self.time)
+        return None
+
+    def points(self) -> Any:
+        """The prim's points (a Vt.Vec3fArray), or None for a prim without them."""
+        point_based = UsdGeom.PointBased(self.prim)
+        return point_based.GetPointsAttr().Get(self.time) if point_based else None
+
+    def local_to_world(self) -> Any:
+        """The prim's local-to-world matrix (a Gf.Matrix4d)."""
+        xformable = UsdGeom.Xformable(self.prim)
+        return xformable.ComputeLocalToWorldTransform(self.time) if xformable else Gf.Matrix4d(1.0)
+
+    def stride(self, elements: int) -> int:
+        """Every how many of `elements` to draw to stay at or under ``max_lines``."""
+        budget = max(int(self.max_lines), 1)
+        return -(-int(elements) // budget) if elements > budget else 1
+
+    def lines(self, anchors: Any, directions: Any, normals: bool = False, scaled: bool | None = None) -> list[tuple[Any, Any]]:
+        """World-space lines from `anchors`, points of the prim, along `directions`, vectors of
+        the prim, as long as the options say: ``length``, or the vector's own length times it
+        with ``scale_by_value``; `scaled` True or False says which instead. With `normals`,
+        directions go by the inverse transpose of the transform, as normals must. Directions of
+        no length are left out. Returns (start, end) pairs of Gf.Vec3d, which ``build`` can
+        return as they are."""
+        if scaled is None:
+            scaled = self.scale_by_value
+        matrix = self.local_to_world()
+        direction_matrix = matrix.GetInverse().GetTranspose() if normals else matrix
+        result = []
+        for anchor, direction in zip(anchors, directions):
+            world = direction_matrix.TransformDir(Gf.Vec3d(*direction))
+            size = world.GetLength()
+            if not size > 0.0:
+                continue
+            world = world * self.length if scaled else world * (self.length / size)
+            start = matrix.Transform(Gf.Vec3d(*anchor))
+            result.append((start, start + world))
+        return result
+
+
+@dataclass
+class Lines:
+    """What ``build`` may return beyond a plain list of lines: their colours (one (r, g, b, a)
+    for all, or one for each line), how many elements it could have drawn and every how many it
+    drew, or why it drew nothing."""
+
+    lines: Any = ()  # (start, end) pairs, or a numpy array of shape (n, 2, 3), in world space
+    colors: Any = None
+    problem: str = ""
+    elements: int = 0
+    stride: int = 1
+
+
+def _doubles(values: Any, width: int) -> bytes:
+    # Native doubles, `width` to an item, from a numpy array or nested sequences.
+    if values is None:
+        return b""
+    if hasattr(values, "astype") and hasattr(values, "tobytes"):
+        return values.astype("float64").reshape(-1).tobytes()
+    flat: list[float] = []
+
+    def add(item: Any) -> None:
+        if isinstance(item, numbers.Real):
+            flat.append(float(item))
+        else:
+            for each in item:
+                add(each)
+
+    add(values)
+    if len(flat) % width:
+        raise ValueError(f"{len(flat)} numbers aren't a whole number of {width}s")
+    return array("d", flat).tobytes()
+
+
+def _subject(args: tuple) -> VisualizerSubject:
+    return VisualizerSubject(*args)
+
+
+# The C++ side of a Python visualizer (scripted_primvar_visualizer.cpp) calls these.
+def _visualizer_build(build: Any, cache_id: int, path: str, time: float | None, subject: tuple, length: float,
+                      scale_by_value: bool, max_lines: int) -> tuple:
+    stage = _usd._stage(cache_id)
+    prim = stage.GetPrimAtPath(path) if stage else Usd.Prim()
+    if not prim:
+        return b"", b"", "The prim isn't on the stage.", 0, 1
+    given = VisualizerInput(prim, _subject(subject), Usd.TimeCode.Default() if time is None else Usd.TimeCode(time), float(length),
+                            bool(scale_by_value), int(max_lines))
+    answer = build(given)
+    if answer is None:
+        return b"", b"", "", 0, 1
+    if isinstance(answer, str):
+        return b"", b"", answer, 0, 1
+    if not isinstance(answer, Lines):
+        answer = Lines(answer)
+    colors = answer.colors
+    if colors is not None and len(colors) and isinstance(colors[0], numbers.Real):
+        colors = [colors]
+    if colors is not None:
+        colors = [tuple(color) + (1.0,) * (4 - len(color)) for color in colors]
+    return _doubles(answer.lines, 6), _doubles(colors, 4), str(answer.problem), int(answer.elements), int(answer.stride)
+
+
+def _visualizer_applies(applies: Any, cache_id: int, path: str, subject: tuple) -> bool:
+    stage = _usd._stage(cache_id)
+    prim = stage.GetPrimAtPath(path) if stage else Usd.Prim()
+    return bool(prim) and bool(applies(prim, _subject(subject)))
+
+
+def register_visualizer(id: str, label: str, build: Any, prim_types: Iterable[str] = (), names: Iterable[str] = (),
+                        roles: Iterable[str] = (), types: Iterable[str] = (), interpolations: Iterable[str] = (),
+                        sources: Iterable[str] = (), applies: Any = None, color: tuple[float, ...] = (1.0, 1.0, 1.0)) -> None:
+    """Adds a way viewports draw a primvar or schema attribute as lines, in their Visualize menu
+    and the Primvars panel's Show in Viewports. ``build(input)`` gets a ``VisualizerInput`` and
+    returns the prim's lines in world space: a list of (start, end) pairs, a numpy array of shape
+    (n, 2, 3), a ``Lines``, a str saying why it drew nothing, or None. It runs on the main
+    thread, once for each prim each time the lines are rebuilt.
+
+    What it can draw is said as data, as in C++ (docs/PRIMVAR_VISUALIZERS.md §3): `prim_types`
+    are schema names ("Mesh", "BasisCurves", "PointBased"), each with those derived from it;
+    `names` (without ``primvars:``) or `roles` ("Normal", "Vector", "Point", "Color"), one of
+    either; `types` ("float3" stands for "float3[]" and "normal3f" too); `interpolations`;
+    `sources` ("primvar", "attribute", "computed"). Empty means any, but a computed subject only
+    where asked for. ``applies(prim, subject)`` can turn a prim down. `color` is the HUD's, and
+    the lines' unless ``build`` gives its own. Registering an id again replaces it. A plugin's
+    goes when it reloads. Inside the app only."""
+    register = getattr(_native, "register_primvar_visualizer", None)
+    if register is None:
+        raise RuntimeError("primvar visualizers need the running usdcc app")
+    rgba = tuple(float(c) for c in color) + (1.0,) * (4 - len(tuple(color)))
+    register(id, label, build, [str(t) for t in prim_types], [str(n) for n in names], [str(r) for r in roles], [str(t) for t in types],
+             [str(i) for i in interpolations], [str(s) for s in sources], applies, rgba[:4])
+    _plugins.note("Primvar visualizer", label or id)
+    _plugins.track(lambda: unregister_visualizer(id))
+
+
+def unregister_visualizer(id: str) -> bool:
+    """Removes a visualizer registered from Python; False if there was none."""
+    unregister = getattr(_native, "unregister_primvar_visualizer", None)
+    return bool(unregister(id)) if unregister else False
+
+
+def visualizers() -> dict[str, str]:
+    """Every visualizer, as {id: label}: the built-in ones ("usdcc.normals", "usdcc.faceNormals",
+    "usdcc.vectors", "usdcc.restOffsets", "usdcc.tangentFrames", "usdcc.widths") and plugins'.
+    Inside the app only; empty outside it."""
+    listed = getattr(_native, "primvar_visualizers", None)
+    return dict(listed()) if listed else {}

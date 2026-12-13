@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 from usdcc import _plugins
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
     import os
     from _usdcc_app import StageManager, UndoManager
     from pxr import Gf, Sdf, Usd
@@ -463,6 +463,25 @@ class Viewport:
         primvar's type."""
         _app().set_viewport_primvar_coloring(self._id, primvar or "", colorizer, None if range is None else (float(range[0]), float(range[1])),
                                              int(component), bool(lit))
+
+    def primvar_visualizations(self) -> dict[str, Any]:
+        """What it draws as lines (docs/PRIMVAR_VISUALIZERS.md section 9): a dict of ``shown``, a
+        list of dicts with ``subject``, ``visualizer``, ``length``, ``scale_by_value``, ``xray``
+        and ``mark_flipped``, and ``all_prims`` (every prim that has the subject, rather than the
+        selected ones and those under them)."""
+        return dict(_app().viewport_primvar_visualizations(self._id))
+
+    def set_primvar_visualizations(self, shown: Iterable[dict[str, Any]], all_prims: bool = False) -> None:
+        """Replaces what it draws as lines, as its Visualize menu does: each a dict with
+        ``subject`` (a primvar's name, "normals", "faceNormals"), ``visualizer`` (one of
+        ``usdcc.primvars.visualizers()``' ids) and optionally ``length`` (0 or left out: 1.5% of
+        the size of what it's drawn on), ``scale_by_value``, ``xray`` and ``mark_flipped``. An
+        empty list draws nothing."""
+        _app().set_viewport_primvar_visualizations(
+            self._id,
+            [(str(each["subject"]), str(each["visualizer"]), float(each.get("length", 0.0)), bool(each.get("scale_by_value", False)),
+              bool(each.get("xray", False)), bool(each.get("mark_flipped", True))) for each in shown],
+            bool(all_prims))
 
     def display_overrides(self) -> dict[str, Any]:
         """Its display options that differ from Settings > Viewport's (docs/VIEWPORT_DISPLAY.md), as

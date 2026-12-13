@@ -1,0 +1,8 @@
+{
+  "id": "org.usdcc.primvar-spikes-example",
+  "name": "Primvar Spikes Example",
+  "version": "1.0.0",
+  "description": "An example plugin: viewports draw a number on each point of a mesh as a spike along its normal.",
+  "api": 1,
+  "python": { "module": "usdcc_primvar_spikes" }
+}
