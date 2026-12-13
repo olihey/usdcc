@@ -1,13 +1,14 @@
 # Primvar Visualizers
 
-Status: **phases 1 and 2 are built** (the registry and matching: §2 and §3; normals on a Mesh
-drawn in the viewport: §4 and §5). Phases 3 and 4 are §6.
+Status: **phases 1 to 3 are built** (the registry and matching: §2 and §3; the built-in
+visualizers: §4; the viewport: §5), and the C++ half of phase 4: plugins add visualizers with
+`Host::addPrimvarVisualizer()`, and an example plugin draws the normals of basis curves (§8).
+Python visualizers are left (§6).
 
 A visualizer draws one primvar of one kind of prim in the viewport as lines. Which visualizers
 a primvar offers depends on the prim's type, the primvar's name or role, and its
 interpolation: normals on a Mesh are lines from its points, face corners or face centres; the
-same normals on BasisCurves, once a visualizer for them is added, would be drawn at the curve
-vertices. It is the "vector lines" that [PRIMVAR_VIEWER.md](PRIMVAR_VIEWER.md) §11 left for
+same normals on BasisCurves are drawn at the curve vertices by the example plugin (§8). It is the "vector lines" that [PRIMVAR_VIEWER.md](PRIMVAR_VIEWER.md) §11 left for
 later, made general.
 
 It sits beside two things the Primvar Viewer built, and is neither:
@@ -25,7 +26,7 @@ Settled with the plan, on 2026-12-13:
 
 | Question | Decision |
 |---|---|
-| Primvars only, or schema attributes too? | Both. `normals`, `velocities` and `accelerations` of a PointBased prim are drawn as their primvars are |
+| Primvars only, or schema attributes too? | Both. `normals`, `velocities`, `accelerations` and `widths` of a PointBased prim are drawn as their primvars are |
 | Which prims? | The selected ones and those under them. An option draws every prim that has it |
 | Behind the scene? | Hidden where the scene is in front, with X-ray as an option |
 | Per viewport, or per stage? | Per viewport, as Color By is |
@@ -46,7 +47,7 @@ A **subject** is one thing on a prim that can be drawn (`visualizerSubjects()` i
 | Source | What | Interpolation |
 |---|---|---|
 | Primvar | Every `primvars:*` with a value on the prim itself | As authored |
-| Attribute | `normals`, `velocities`, `accelerations` of a PointBased prim, where authored and no primvar of that name hides it (`primvars:normals` wins over `normals`, as Hydra has it) | `normals`: `GetNormalsInterpolation()`; the others vertex |
+| Attribute | `normals`, `velocities`, `accelerations` and `widths` of a PointBased prim, where authored and no primvar of that name hides it (`primvars:normals` wins over `normals`, as Hydra has it) | Their `interpolation` metadata, as `GetNormalsInterpolation()` and `GetWidthsInterpolation()` read it; vertex without it |
 | Computed | `faceNormals` on every Mesh: a normal for each face from its points | uniform |
 
 Inherited constant primvars aren't subjects: they have nothing of the prim to be drawn on.
@@ -63,6 +64,7 @@ running it:
 | `types` | Value types, compared as their scalar's C++ type: `normal3f`, `vector3f` and `float3` are one |
 | `interpolations` | The ones it can place. Empty: any |
 | `sources` | Primvar, Attribute, Computed. Empty: a primvar or an attribute, never a computed subject |
+| `alsoReads` | Other primvars or attributes `build` needs beside the subject, read into `VisualizerInput::also` where the prim has them: Tangent Frames reads `normals` and `bitangents` |
 | `applies(prim, subject)` | A last check in code, on the main thread |
 | `build(input, output)` | The lines for one prim, on a worker: it must only read its input |
 
@@ -77,10 +79,14 @@ schema comes before the built-in one for Mesh, and one for any PointBased prim a
 |---|---|---|
 | `usdcc.normals` | Normals as Lines | A Mesh's `normals` or any normal-role subject of three numbers, any interpolation |
 | `usdcc.faceNormals` | Face Normals as Lines | A Mesh's computed `faceNormals` |
+| `usdcc.vectors` | Vectors as Arrows | A PointBased prim's `velocities`, `accelerations` or any vector-role subject of three numbers; vertex, varying or constant |
+| `usdcc.restOffsets` | Rest Offsets as Lines | A PointBased prim's `rest`, `Pref` or `pref`, one for each point |
+| `usdcc.tangentFrames` | Tangent Frames | A Mesh's `tangents` or `tangent`, any interpolation |
+| `usdcc.widths` | Widths as Crosses | A PointBased prim's `widths`; vertex, varying or constant |
 
-## 4. Normals
+## 4. The built-in visualizers
 
-`buildNormalLines()`:
+**Normals** (`buildNormalLines()`):
 
 - **Where each line starts**, by interpolation: vertex and varying at each point; faceVarying at
   each face corner, 15% of the way towards its face's centre so the corners of one point stay
@@ -99,6 +105,24 @@ schema comes before the built-in one for Mesh, and one for any PointBased prim a
 - **What can't be drawn says why**, a sentence each: a count that isn't the interpolation's
   ("5 normals for 6 face corners."), an element size other than 1, values that aren't three
   numbers, an interpolation it can't place.
+
+**The others** place their values as normals are, and say why in the same way when they can't:
+
+- **Vectors as Arrows** (`buildVectorArrows()`): a line from each point along its velocity or
+  acceleration with a head at its end, three lines an arrow. Directions go by the local-to-world
+  matrix itself, not its inverse transpose. With Scale by Value and a length of one frame's time
+  (1/24 at 24 frames a second), each arrow ends where its point would be a frame later.
+- **Rest Offsets as Lines** (`buildRestOffsets()`): a line from each point's rest position to
+  where it is now, for a point that moved. The length doesn't apply.
+- **Tangent Frames** (`buildTangentFrames()`): the tangent in red, and where the mesh has as
+  many normals and bitangents as tangents, the normal in blue and the bitangent in green. A
+  mesh without bitangents gets the normal crossed with the tangent.
+- **Widths as Crosses** (`buildWidthCrosses()`): three lines along the prim's own axes through
+  each point, each as long as its width.
+
+Plugins build theirs from the same pieces (§8): `planVisualizerLines()` for the budget,
+`addVisualizerLine()` for a line of the length the options say, `addVisualizerArrowhead()`, and
+`visualizerVectors()` to read any three-number type.
 
 ## 5. In the viewport
 
@@ -139,17 +163,39 @@ schema comes before the built-in one for Mesh, and one for any PointBased prim a
 |---|---|---|
 | 1. Registry | `primvar_visualizers.h`: subjects, the registry, matching and ranking, the input reader | Built |
 | 2. Mesh normals end to end | The two normals visualizers, the worker and budget, depth-tested drawing, Visualize, Show in Viewports, sessions, HUD | Built |
-| 3. More built-ins | Tangent frames (tangent red, bitangent green, normal blue), velocities and accelerations as arrows (a length per time code), rest offsets (`rest`, `Pref` to `points`), curve normals, point widths | |
-| 4. Plugins and Python | `Host::addPrimvarVisualizer()`; `usdcc.primvars.register_visualizer()` whose `build` returns numpy arrays, run on the main thread when its input changes (never per frame or on Hydra's threads); `Viewport.primvar_visualizations()` and `set_primvar_visualizations()`; an example beside the histogram's | |
+| 3. More built-ins | Tangent frames (tangent red, bitangent green, normal blue), velocities and accelerations as arrows, rest offsets (`rest`, `Pref` to `points`), point widths (§4). Curve normals are the example plugin's (§8) | Built |
+| 4. Plugins and Python | `Host::addPrimvarVisualizer()` and the curve normals example (§8) | Built |
+| | `usdcc.primvars.register_visualizer()` whose `build` returns numpy arrays, run on the main thread when its input changes (never per frame or on Hydra's threads); `Viewport.primvar_visualizations()` and `set_primvar_visualizations()`; a Python example beside the histogram's | |
 | Later | A PointInstancer's orientations and scales as frames; skin weights per joint (a colorizer, §17 of the viewer); a vertex buffer kept between frames instead of the lines handed to the overlay renderer each frame | |
 
 ## 7. Checked
 
 `primvar_visualizer_subjects`, `primvar_visualizer_matching`, `primvar_visualizer_normal_lines`,
-`primvar_visualizer_default_length` (`tests/primvar_visualizers_test.cpp`),
+`primvar_visualizer_default_length`, `primvar_visualizer_more_lines` (`tests/primvar_visualizers_test.cpp`),
+`curve_normals_example_matching`, `curve_normals_example_lines` (`tests/curve_normals_example_test.cpp`),
 `viewport_visualizers_prims`, `viewport_visualizers_toggled`, `viewport_visualizers_lines`
 (`tests/viewport_visualizers_test.cpp`) and `viewport_visualize` (`tests/primvars_panel_test.cpp`:
 the menu, Show in Viewports, the HUD, X-ray, sessions, Duplicate, Clear).
 
 **Not tried yet:** the lines in the app on Storm and Embree, a mesh of a million faces against
 the budget, native instances and point instancers, time samples while playing.
+
+## 8. Writing one in C++
+
+[src/plugins/curve_normals_example](../src/plugins/curve_normals_example) is a plugin that adds
+one visualizer, Curve Normals as Lines, and is the place to start. Its
+[README](../src/plugins/curve_normals_example/README.md) walks through it. In short:
+
+1. **Say what it's for**, as data: a `PrimvarVisualizer` with an id, a label, the prim types,
+   names or roles, value types and interpolations it can draw (§3). The menus read these
+   without running any of it, so a viewport only offers it where it fits.
+2. **Build the lines** in `build(input, output)`. It runs on a worker, so it reads only its
+   `VisualizerInput`: the subject's values flattened, the points, the topology, the transforms
+   and the options. `planVisualizerLines()` keeps to the budget, `addVisualizerLine()` takes a
+   line into world space at the length the options give, and `output.problem` says in a
+   sentence why nothing was drawn.
+3. **Register it** in `usdcc_plugin_activate()` with `host.addPrimvarVisualizer()`, and remove
+   it in `usdcc_plugin_deactivate()` with `PrimvarVisualizers::instance().remove(id)`.
+
+Keeping the visualizer out of `plugin.cpp` lets the tests build it without loading the plugin,
+as `tests/curve_normals_example_test.cpp` does.

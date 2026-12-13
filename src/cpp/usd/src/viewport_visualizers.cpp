@@ -170,7 +170,7 @@ void ViewportVisualizers::build() {
             const TfType primType = prims[i].GetPrimTypeInfo().GetSchemaType();
             if (!visualizerMatch(*visualizer, primType, *subject) || (visualizer->applies && !visualizer->applies(prims[i], *subject))) continue;
             VisualizerInput input;
-            if (!readVisualizerInput(prims[i], *subject, m_time, input)) continue;
+            if (!readVisualizerInput(prims[i], *subject, m_time, input, visualizer->alsoReads)) continue;
             input.options = visualization.options;
             job.inputs.push_back(std::move(input));
         }

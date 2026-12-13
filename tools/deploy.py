@@ -730,7 +730,7 @@ def main(argv=None):
                 copy_file(root / file, runtime_target)
     print("  Example plugins", flush=True)
     copy_tree(REPO / "src/plugins", deploy_dir / "examples/plugins",
-              exclude_dirs=["__pycache__", "cpp_example", "rtx_render", "rtx_render_native", "blender_mesh_tools"]
+              exclude_dirs=["__pycache__", "cpp_example", "curve_normals_example", "rtx_render", "rtx_render_native", "blender_mesh_tools"]
               + SHIPPED_PLUGINS + SHIPPED_NATIVE_PLUGINS)
     copy_tree(BUILD_DIR / "plugins", deploy_dir / "examples/plugins", exclude_files=BUILD_ONLY_FILES,
               exclude_dirs=["rtx_render", "rtx_render_native", "blender_mesh_tools"] + SHIPPED_PLUGINS + SHIPPED_NATIVE_PLUGINS)
@@ -768,6 +768,7 @@ def main(argv=None):
     for module in ("UsdccPlugin.cmake", "FindUSD.cmake"):
         copy_file(REPO / "cmake/modules" / module, sdk_dir / "cmake")
     copy_tree(REPO / "src/plugins/cpp_example", sdk_dir / "example")
+    copy_tree(REPO / "src/plugins/curve_normals_example", sdk_dir / "curve_normals_example")
 
     # --- licences (docs/RELEASE.md section 6) ---------------------------------
 
@@ -1271,7 +1272,7 @@ def deploy_linux(args):
         _copy_linux_tree(BUILD_DIR / "plugins" / plugin, deploy_dir / "plugins" / plugin,
                          exclude_files=LINUX_BUILD_ONLY_FILES, exclude_dirs=["CMakeFiles"])
     copy_tree(REPO / "src/plugins", deploy_dir / "examples/plugins",
-              exclude_dirs=["__pycache__", "cpp_example", "rtx_render", "rtx_render_native", "blender_mesh_tools"]
+              exclude_dirs=["__pycache__", "cpp_example", "curve_normals_example", "rtx_render", "rtx_render_native", "blender_mesh_tools"]
               + SHIPPED_PLUGINS + SHIPPED_NATIVE_PLUGINS)
     _copy_linux_tree(BUILD_DIR / "plugins", deploy_dir / "examples/plugins", exclude_files=LINUX_BUILD_ONLY_FILES,
                      exclude_dirs=["rtx_render", "rtx_render_native", "blender_mesh_tools", "CMakeFiles"]
@@ -1301,6 +1302,7 @@ def deploy_linux(args):
     for module in ("UsdccPlugin.cmake", "FindUSD.cmake"):
         copy_file(REPO / "cmake/modules" / module, sdk_dir / "cmake")
     copy_tree(REPO / "src/plugins/cpp_example", sdk_dir / "example")
+    copy_tree(REPO / "src/plugins/curve_normals_example", sdk_dir / "curve_normals_example")
 
     # --- RUNPATHs -------------------------------------------------------------
 
@@ -1744,7 +1746,7 @@ def deploy_macos(args):
         _copy_linux_tree(BUILD_DIR / "plugins" / plugin, root / "plugins" / plugin,
                          exclude_files=LINUX_BUILD_ONLY_FILES, exclude_dirs=["CMakeFiles"])
     copy_tree(REPO / "src/plugins", root / "examples/plugins",
-              exclude_dirs=["__pycache__", "cpp_example", "rtx_render", "rtx_render_native", "blender_mesh_tools"]
+              exclude_dirs=["__pycache__", "cpp_example", "curve_normals_example", "rtx_render", "rtx_render_native", "blender_mesh_tools"]
               + SHIPPED_PLUGINS + SHIPPED_NATIVE_PLUGINS, exclude_files=[".DS_Store"])
     _copy_linux_tree(BUILD_DIR / "plugins", root / "examples/plugins", exclude_files=LINUX_BUILD_ONLY_FILES,
                      exclude_dirs=["rtx_render", "rtx_render_native", "blender_mesh_tools", "CMakeFiles"]
@@ -1768,6 +1770,7 @@ def deploy_macos(args):
     for module in ("UsdccPlugin.cmake", "FindUSD.cmake"):
         copy_file(REPO / "cmake/modules" / module, sdk_dir / "cmake")
     copy_tree(REPO / "src/plugins/cpp_example", sdk_dir / "example", exclude_files=[".DS_Store"])
+    copy_tree(REPO / "src/plugins/curve_normals_example", sdk_dir / "curve_normals_example", exclude_files=[".DS_Store"])
 
     # --- licences (docs/RELEASE.md section 6) ---------------------------------
 

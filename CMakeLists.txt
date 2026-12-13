@@ -382,6 +382,8 @@ if(WIN32 AND USDCC_VELOPACK_FOUND)
     add_subdirectory(src/cpp/launcher)
 endif()
 add_subdirectory(src/plugins/cpp_example)
+# A primvar visualizer as a plugin (docs/PRIMVAR_VISUALIZERS.md §8).
+add_subdirectory(src/plugins/curve_normals_example)
 # The protocols of remote assets (docs/REMOTE_ASSETS.md §11): usdcc plugins with only
 # a usd/ part, each a resolver library on usdcc_assets. After the app, which they are
 # copied beside, as shipped plugins are.

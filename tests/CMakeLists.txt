@@ -64,6 +64,8 @@ add_executable(usdcc_tests
     primvar_edit_test.cpp
     primvar_info_test.cpp
     primvar_visualizers_test.cpp
+    curve_normals_example_test.cpp
+    ../src/plugins/curve_normals_example/curve_normals.cpp
     property_categorizer_test.cpp
     relationship_targets_test.cpp
     rotate_tool_test.cpp
@@ -99,6 +101,8 @@ add_executable(usdcc_tests
 target_link_libraries(usdcc_tests PRIVATE usdcc_tools usdcc_usd usdcc_usd_ui Qt6::Core)
 # The version check (docs/UPDATES.md §9), which is the app's.
 target_include_directories(usdcc_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/cpp/app")
+# The curve normals example plugin's visualizer (docs/PRIMVAR_VISUALIZERS.md §8).
+target_include_directories(usdcc_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/plugins/curve_normals_example")
 # usdcc_node (docs/RENDER_NODE.md): its arguments, trust and keys, and the program itself.
 target_link_libraries(usdcc_tests PRIVATE usdcc_node_core)
 target_compile_definitions(usdcc_tests PRIVATE USDCC_NODE_EXE="$<TARGET_FILE:usdcc_node>")

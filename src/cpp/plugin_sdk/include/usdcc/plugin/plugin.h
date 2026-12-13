@@ -24,6 +24,7 @@
 #include "usdcc/usd/primvar_commands.h"
 #include "usdcc/usd/undo_manager.h"
 #include "usdcc/usd/primvar_views.h"
+#include "usdcc/usd/primvar_visualizers.h"
 #include "usdcc/usd/render/final_renderer.h"
 #include "usdcc/usd/viewport_overlays.h"
 #include "usdcc/usd/viewport_view_panel.h"
@@ -248,6 +249,17 @@ struct Host {
         const std::string added = overlay.label.toStdString();
         usdcc::usd::ViewportOverlays::instance().add(std::move(overlay));
         noted("Viewport overlay", added);
+    }
+
+    // A way viewports draw a primvar or schema attribute of some prim types, in their Visualize
+    // menu (docs/PRIMVAR_VISUALIZERS.md §3): curves' normals as lines. `build` runs on a worker.
+    // One with the id of another replaces it. Remove it in usdcc_plugin_deactivate() with
+    // usdcc::usd::PrimvarVisualizers::instance().remove(id).
+    void addPrimvarVisualizer(usdcc::usd::PrimvarVisualizer visualizer) {
+        if (visualizer.id.empty() || !visualizer.build) throw std::invalid_argument("a primvar visualizer has an id and builds its lines");
+        const std::string added = visualizer.label.empty() ? visualizer.id : visualizer.label;
+        usdcc::usd::PrimvarVisualizers::instance().add(std::move(visualizer));
+        noted("Primvar visualizer", added);
     }
 
     // A key of the plugin's own in usdcc::ui::appSettings().
