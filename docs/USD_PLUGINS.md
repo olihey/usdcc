@@ -327,7 +327,10 @@ Notes:
     takes RenderMan's symbols from a `libprman` that is loaded already, and the shader
     parser and `RtxHioImage` ask for it and `libpxrcore` by name, so without it they don't
     load (macOS, 2026-12-12; Linux not tried). `enableRenderMan()` in usdcc loads it the
-    same way before it registers the plugins.
+    same way before it registers the plugins. On macOS the pin names `libpxrcore` too,
+    which `libprman` loads with it: `tools/deploy.py` takes from this list which libraries
+    the user's RenderMan brings, and fails a pack that links any other library the deploy
+    doesn't have (release 26.12.4's macOS job, 2026-12-13).
   - The build needs these of a RenderMan Pro Server 28, and nothing else (macOS, 142 MB
     of the install's 2.2 GB; 51 MB as a `.tgz`): `include/`, `lib/libprman`,
     `lib/libpxrcore`, `lib/libstats`, `lib/libloadprman.a`, `lib/3rdparty/tbb-*/`,

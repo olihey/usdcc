@@ -283,6 +283,9 @@ class LocalPackTests(unittest.TestCase):
         self.assertEqual(deploy._sdk_libraries("arnold", "linux-x64"), ["libai.so"])
         self.assertEqual(deploy._sdk_libraries("arnold", "win64"), ["ai.dll"])
         self.assertEqual(deploy._sdk_libraries("cycles", "macos-arm64"), [])
+        # RenderMan's shader parser and RtxHioImage link both by name, so the deploy's check
+        # of the pack has to know that both come with the user's RenderMan.
+        self.assertEqual(deploy._sdk_libraries("prman", "macos-arm64"), ["libprman.dylib", "libpxrcore.dylib"])
 
     def test_the_install_check_runs_inside_usdcc(self):
         compile("RESULT = 'r'\nPACKS = {}\n" + check_pack_install.CHECK, "check.py", "exec")
