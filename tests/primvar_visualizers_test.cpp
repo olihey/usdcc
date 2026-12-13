@@ -98,7 +98,7 @@ std::vector<std::string> idsOf(const std::vector<const PrimvarVisualizer*>& visu
     return ids;
 }
 
-bool near(const GfVec3d& a, const GfVec3d& b) { return (a - b).GetLength() < 1e-6; }
+bool closeTo(const GfVec3d& a, const GfVec3d& b) { return (a - b).GetLength() < 1e-6; }
 
 VisualizerOutput draw(const UsdStageRefPtr& stage, const char* path, const std::string& name, PrimvarVisualizerOptions options = {}) {
     const UsdPrim prim = stage->GetPrimAtPath(SdfPath(path));
@@ -211,7 +211,7 @@ USDCC_TEST(primvar_visualizer_normal_lines) {
     const VisualizerOutput vertex = draw(stage, "/World/Quad", "normals");
     CHECK(vertex.problem.empty() && vertex.lines.size() == 4 && vertex.elements == 4 && vertex.stride == 1, "a line per point: %zu",
           vertex.lines.size());
-    CHECK(vertex.lines.size() == 4 && near(vertex.lines[1].a, GfVec3d(2, 0, 0)) && near(vertex.lines[1].b, GfVec3d(2, 0, 0.5)),
+    CHECK(vertex.lines.size() == 4 && closeTo(vertex.lines[1].a, GfVec3d(2, 0, 0)) && closeTo(vertex.lines[1].b, GfVec3d(2, 0, 0.5)),
           "from the point, scaled into the world, the length in world units");
     CHECK(vertex.flipped == 1 && vertex.lines.size() == 4 && vertex.lines[3].color != vertex.lines[0].color, "the flipped one marked");
     PrimvarVisualizerOptions unmarked;
@@ -222,11 +222,11 @@ USDCC_TEST(primvar_visualizer_normal_lines) {
     const VisualizerOutput corners = draw(stage, "/World/Quad", "cornerN");
     CHECK(corners.lines.size() == 6 && corners.flipped == 1, "a line per face corner");
     const GfVec3d centre(2.0 * 2.0 / 3.0, 1.0 / 3.0, 0.0);  // the first face's, scaled
-    CHECK(corners.lines.size() == 6 && near(corners.lines[0].a, GfVec3d(0, 0, 0) + centre * 0.15), "a corner starts inside its face");
+    CHECK(corners.lines.size() == 6 && closeTo(corners.lines[0].a, GfVec3d(0, 0, 0) + centre * 0.15), "a corner starts inside its face");
 
     // Uniform through indices: one line a face, from its centre.
     const VisualizerOutput faces = draw(stage, "/World/Quad", "faceN");
-    CHECK(faces.lines.size() == 2 && near(faces.lines[0].a, centre), "a line per face, through the indices");
+    CHECK(faces.lines.size() == 2 && closeTo(faces.lines[0].a, centre), "a line per face, through the indices");
 
     // The length as the value's, times the length.
     PrimvarVisualizerOptions scaled;
