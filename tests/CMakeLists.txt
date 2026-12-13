@@ -53,6 +53,7 @@ add_executable(usdcc_tests
     validation_profile_test.cpp
     viewport_grid_test.cpp
     viewport_overlays_test.cpp
+    viewport_visualizers_test.cpp
     viewport_lights_test.cpp
     viewport_cameras_test.cpp
     prim_move_test.cpp
@@ -62,6 +63,7 @@ add_executable(usdcc_tests
     primvar_colors_test.cpp
     primvar_edit_test.cpp
     primvar_info_test.cpp
+    primvar_visualizers_test.cpp
     property_categorizer_test.cpp
     relationship_targets_test.cpp
     rotate_tool_test.cpp

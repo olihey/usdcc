@@ -480,7 +480,7 @@ A viewer is certain; an editor is realistic at levels 1 and 2, and level 3 is a 
 | **6. UV view plugin** — **done** | `src/plugins/uv_view`: layout, grid and UDIM tiles, checker and texture, flipped / degenerate / borders, hover linked to 3D through phase 4 | L | Tests of the layout and diagnostics; in the app, and without the plugin |
 | **7. Editing: structure** — **done** | `primvar_edit` and the commands of §7 level 1, through the command registry | M | Unit tests per command, across layers |
 | **8. Editing: values** — **done** | Cell edits and bulk operations | M | UI tests |
-| Later | Checker in the viewport, vector lines, face picking in the viewport, UV transforms, overlaps and stretch, Unwrap from Mesh Tools | | |
+| Later | Checker in the viewport, vector lines ([PRIMVAR_VISUALIZERS.md](PRIMVAR_VISUALIZERS.md): normals built), face picking in the viewport, UV transforms, overlaps and stretch, Unwrap from Mesh Tools | | |
 
 Phases 1 to 3 need nothing from Hydra and are useful alone. 5 is independent of 4 and 6; 6 needs 4 only
 for the linked hover.

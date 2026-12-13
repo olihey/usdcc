@@ -287,6 +287,8 @@ HudLayout buildViewportHud(const HudInput& input, const QFont& font) {
             contentWidth = std::max(contentWidth, textWidth(legend.note));
             rows += 1;
         }
+        for (const auto& [color, label] : legend.visualizations) contentWidth = std::max(contentWidth, swatch + 6.0 * s + textWidth(label));
+        rows += double(legend.visualizations.size());
         contentWidth = std::min(contentWidth, std::max(0.0, width - 2 * margin - 2 * platePadX));
         shown.content = QRectF(margin, top + platePadY, contentWidth, rows * lineHeight);
         shown.lineHeight = lineHeight;
@@ -501,6 +503,7 @@ void paintViewportHud(QPainter& painter, const HudLayout& layout, const QFont& f
             y += shown.lineHeight;
             line(legend.low, kPlateDim);
             line(legend.high, kPlateDim, 0.0, Qt::AlignRight);
+            y += shown.lineHeight;
         } else if (!legend.categories.empty()) {
             for (const auto& [color, label] : legend.categories) {
                 painter.setPen(Qt::NoPen);
@@ -510,9 +513,20 @@ void paintViewportHud(QPainter& painter, const HudLayout& layout, const QFont& f
                 line(label, kPlateInk, shown.swatch + 6.0 * s);
                 y += shown.lineHeight;
             }
-            if (!legend.more.isEmpty()) line(legend.more, kPlateDim);
+            if (!legend.more.isEmpty()) {
+                line(legend.more, kPlateDim);
+                y += shown.lineHeight;
+            }
         } else if (!legend.note.isEmpty()) {
             line(legend.note, kPlateDim);
+            y += shown.lineHeight;
+        }
+        for (const auto& [color, label] : legend.visualizations) {
+            const double middle = y + shown.lineHeight / 2.0;
+            painter.setPen(QPen(color, std::max(1.5, 2.0 * s)));
+            painter.drawLine(QPointF(shown.content.left(), middle), QPointF(shown.content.left() + shown.swatch, middle));
+            line(label, kPlateInk, shown.swatch + 6.0 * s);
+            y += shown.lineHeight;
         }
     }
 

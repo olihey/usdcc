@@ -183,6 +183,14 @@ void registerPanelTypes(AppContext& ctx) {
                 viewport->setPrimvarColoring(coloring);
             }
         };
+        // Every viewport on the stage, each adding it with its own options.
+        primvarHooks.visualizeInViewports = [&window](const usd::StageRefPtr& stage, const std::string& primvar,
+                                                      const std::string& visualizer, bool on) {
+            for (auto* viewport : window.findChildren<usd::ViewportViewPanel*>()) {
+                if (viewport->currentStage() != stage || viewport->isClosed()) continue;
+                viewport->toggleVisualization(primvar, visualizer, on);
+            }
+        };
         ctx.hooks.install(&usd::PrimvarsViewPanel::setHooks, std::move(primvarHooks));
         ctx.hooks.install(&usd::PropertySheet::setShowPrimvars,
                           [&ctx](const usd::StageRefPtr& stage, const std::string& primvar) {

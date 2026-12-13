@@ -16,6 +16,7 @@
 #include "usdcc/usd/undo_manager.h"
 #include "usdcc/usd/hydra_viewport_window.h"
 #include "usdcc/usd/viewport_view_panel.h"
+#include "usdcc/usd/viewport_visualizers.h"
 #include "usdcc/tools/tool_set.h"
 
 #include <pxr/usd/sdf/layer.h>
@@ -615,4 +616,79 @@ USDCC_TEST(viewport_color_by) {
     viewport.restoreSessionState(state);
     CHECK(viewport.primvarColoring() == fixed, "and gives it back");
     viewport.setPrimvarColoring({});
+}
+
+// Primvar visualizations (docs/PRIMVAR_VISUALIZERS.md): the options menu's Visualize, the
+// Primvars panel's Show in Viewports, the lines, the HUD's rows, sessions and Duplicate.
+USDCC_TEST(viewport_visualize) {
+    Fixture fixture;
+    if (!fixture.stage) return;
+    auto tools = std::make_shared<usdcc::tools::ToolSet>();
+    ViewportViewPanel viewport(&fixture.stages, fixture.stage, tools, fixture.undo);
+    HydraViewportWindow* window = viewport.hydraWindow();
+    fixture.select({SdfPath("/World/Good")});
+    struct Opener : ViewportViewPanel {
+        static void populate(ViewportViewPanel* p, QMenu* m) { (p->*(&Opener::populateOptionsMenu))(m); }
+    };
+    const auto built = [window](std::size_t count) {
+        return waitFor([window, count]() { return !window->visualizers().isBuilding() && window->visualizers().lines().size() == count; });
+    };
+
+    // A mesh without normals offers its face normals.
+    QMenu menu;
+    Opener::populate(&viewport, &menu);
+    QAction* faces = menu.findChild<QAction*>(QStringLiteral("visualize:faceNormals:usdcc.faceNormals"));
+    CHECK(faces && !menu.findChild<QAction*>(QStringLiteral("visualize:normals:usdcc.normals")), "Visualize lists the computed face normals");
+    if (!faces) return;
+    faces->trigger();
+    CHECK(viewport.primvarVisualizations().shown.size() == 1 && viewport.primvarVisualizations().shown[0].options.length > 0,
+          "turned on, with a length from the selection's bounds");
+    CHECK(built(1) && window->visualizers().lines()[0].lines.size() == 2, "a line for each face");
+    std::optional<HudLegend> legend = window->hudInput().legend;
+    CHECK(legend && legend->title == "Visualized" && legend->visualizations.size() == 1, "a row on the HUD");
+
+    // Normals authored, one flipped: the Primvars panel offers them to the viewports.
+    VtVec3fArray normals(8, GfVec3f(0, 0, 1));
+    normals[7] = GfVec3f(0, 0, -1);
+    UsdGeomPrimvarsAPI(fixture.stage->usdStage()->GetPrimAtPath(SdfPath("/World/Good")))
+        .CreatePrimvar(TfToken("normals"), SdfValueTypeNames->Normal3fArray, UsdGeomTokens->faceVarying)
+        .Set(normals);
+    PrimvarsViewPanel::Hooks hooks;
+    hooks.visualizeInViewports = [&viewport](const StageRefPtr&, const std::string& primvar, const std::string& visualizer, bool on) {
+        viewport.toggleVisualization(primvar, visualizer, on);
+    };
+    PrimvarsViewPanel::setHooks(hooks);
+    PrimvarsViewPanel panel(&fixture.stages, fixture.stage, fixture.undo);
+    CHECK(waitFor([&]() { return rowNamed(panel.list(), QStringLiteral("normals")) != nullptr; }), "the panel lists the normals");
+    if (QTreeWidgetItem* row = rowNamed(panel.list(), QStringLiteral("normals"))) {
+        QMenu rowMenu;
+        panel.fillRowMenu(&rowMenu, row);
+        QMenu* show = rowMenu.findChild<QMenu*>(QStringLiteral("visualizeInViewportsMenu"));
+        CHECK(show && show->actions().size() == 1, "Show in Viewports, with the mesh's visualizer for normals");
+        if (show && !show->actions().isEmpty()) show->actions().front()->trigger();
+    }
+    CHECK(viewport.primvarVisualizations().shown.size() == 2 &&
+              viewport.primvarVisualizations().shown[1].options == viewport.primvarVisualizations().shown[0].options,
+          "added beside the face normals, with their options");
+    CHECK(built(2) && window->visualizers().lines()[1].lines.size() == 8 && window->visualizers().lines()[1].flipped == 1,
+          "a line for each face corner, the flipped one marked");
+    QMenu again;
+    Opener::populate(&viewport, &again);
+    QAction* xray = again.findChild<QAction*>(QStringLiteral("visualizeXrayAction"));
+    if (xray) xray->trigger();
+    CHECK(viewport.primvarVisualizations().shown[0].options.xray && viewport.primvarVisualizations().shown[1].options.xray,
+          "X-ray, for all of them");
+
+    const QJsonObject state = viewport.saveSessionState();
+    CHECK(state.value("visualize").toObject().value("shown").toArray().size() == 2, "a session keeps them");
+    const PrimvarVisualizations kept = viewport.primvarVisualizations();
+    std::unique_ptr<usdcc::ui::ViewPanel> copy(viewport.duplicate());
+    CHECK(qobject_cast<ViewportViewPanel*>(copy.get())->primvarVisualizations() == kept, "and Duplicate");
+    QAction* clear = again.findChild<QAction*>(QStringLiteral("visualizeClearAction"));
+    if (clear) clear->trigger();
+    CHECK(!viewport.primvarVisualizations().active() && built(0), "Clear");
+    viewport.restoreSessionState(state);
+    CHECK(viewport.primvarVisualizations() == kept, "and gives them back");
+    viewport.setPrimvarVisualizations({});
+    PrimvarsViewPanel::setHooks({});
 }

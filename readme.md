@@ -62,7 +62,8 @@ release changed.
 - **[Schemas](docs/SCHEMAS.md):** browse every schema USD has registered, and write your own
   codeless schemas in the Schema Editor.
 - **[Primvars](docs/PRIMVAR_VIEWER.md):** view and edit their values, draw them over the
-  viewport, colour geometry by them, and see UVs in a UV view.
+  viewport, colour geometry by them, see UVs in a UV view, and
+  [draw normals as lines](docs/PRIMVAR_VISUALIZERS.md).
 
 ### Viewport
 

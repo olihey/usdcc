@@ -22,6 +22,7 @@
 #include "usdcc/usd/viewport_display.h"
 #include "usdcc/usd/viewport_grid.h"
 #include "usdcc/usd/viewport_overlays.h"
+#include "usdcc/usd/viewport_visualizers.h"
 #include "usdcc/usd/viewport_render_params.h"
 
 #include <QCursor>
@@ -279,6 +280,11 @@ HydraViewportWindow::HydraViewportWindow(QWindow* parent)
     // Overlays come and go, and say when what they draw changed.
     connect(&ViewportOverlays::instance(), &ViewportOverlays::changed, this, &HydraViewportWindow::scheduleFrame);
     connect(&ViewportOverlays::instance(), &ViewportOverlays::redrawRequested, this, &HydraViewportWindow::scheduleFrame);
+    m_visualizers = new ViewportVisualizers(this);
+    connect(m_visualizers, &ViewportVisualizers::linesChanged, this, [this]() {
+        m_hudTextureStale = true;
+        scheduleFrame();
+    });
     m_idleTimer = new QTimer(this);
     m_idleTimer->setSingleShot(true);
     m_idleTimer->setInterval(1500);
@@ -343,6 +349,7 @@ void HydraViewportWindow::setStage(const PXR_NS::UsdStageRefPtr& stage) {
         return;
     }
     m_stage = stage;
+    m_visualizers->setStage(stage);
     m_caches->watch(stage);  // what's cached from the stage is the other one's
     forgetStageOverlays();  // or they keep the last stage in memory, closed or not
     // Its cameras were the other stage's.
@@ -381,6 +388,7 @@ void HydraViewportWindow::forgetStageOverlays() {
 void HydraViewportWindow::setTime(PXR_NS::UsdTimeCode time) {
     if (time == m_time) return;
     m_time = time;
+    m_visualizers->setTime(time);
     // Not renderNow(): scrubbing and playback send these faster than frames draw.
     scheduleFrame();
     // A primvar with time samples has another range now.
@@ -743,6 +751,7 @@ HudInput HydraViewportWindow::hudInput() const {
     input.paused = m_paused;
     input.hover = m_hudHover;
     input.legend = primvarLegend();
+    addVisualizationLegend(input.legend);
     input.cursor = m_cursorPos;
 
     input.showCamera = m_display.hudCamera;
@@ -1356,6 +1365,7 @@ void HydraViewportWindow::setToolSet(std::shared_ptr<usdcc::tools::ToolSet> tool
 
 void HydraViewportWindow::setSelectedPaths(std::vector<PXR_NS::SdfPath> paths) {
     m_selectedPaths = std::move(paths);
+    m_visualizers->setSelection(m_selectedPaths);
     updateEngineSelection();
     scheduleFrame();
 }
@@ -1794,6 +1804,30 @@ void HydraViewportWindow::drawGizmo(const usdcc::tools::GizmoGeometry& geo, cons
     endOverlayBatch(projMatrix, kGizmoLineWidth, false);
 }
 
+void HydraViewportWindow::drawVisualizations(const PXR_NS::GfMatrix4d& viewMatrix, const PXR_NS::GfMatrix4d& projMatrix) {
+    if (!m_overlayRenderer || !m_framebuffer) return;
+    const float lineWidth = static_cast<float>(kPrimGizmoLineWidth * uiScale() * devicePixelRatio());
+    for (const VisualizedLines& drawn : m_visualizers->lines()) {
+        if (drawn.lines.empty()) continue;
+        m_overlayRenderer->begin(viewMatrix);
+        for (const VisualizerLine& line : drawn.lines) m_overlayRenderer->line(line.a, line.b, line.color);
+        endOverlayBatch(projMatrix, lineWidth, !drawn.visualization.options.xray);
+    }
+}
+
+// --- Primvar visualizations (docs/PRIMVAR_VISUALIZERS.md) ------------------------------
+
+void HydraViewportWindow::setPrimvarVisualizations(const PrimvarVisualizations& visualizations) {
+    if (visualizations == m_visualizers->visualizations()) return;
+    m_visualizers->setVisualizations(visualizations);
+    m_hudTextureStale = true;
+    scheduleFrame();
+}
+
+const PrimvarVisualizations& HydraViewportWindow::primvarVisualizations() const { return m_visualizers->visualizations(); }
+
+void HydraViewportWindow::refreshPrimvarVisualizations() { m_visualizers->refresh(); }
+
 void HydraViewportWindow::setOverlayStage(const std::shared_ptr<const Stage>& stage) {
     m_overlayStage = stage;
     scheduleFrame();
@@ -1859,6 +1893,33 @@ void HydraViewportWindow::applyPrimvarColoring() {
     state->input.range = coloring.range ? *coloring.range : m_colorBy->stats.range.value_or(PrimvarColorRange());
     state->input.component = coloring.component;
     m_engine->setPrimvarColoring(std::move(state));  // in its scene at its next frame
+}
+
+void HydraViewportWindow::addVisualizationLegend(std::optional<HudLegend>& legend) const {
+    const QLocale locale;
+    const QString dot = QStringLiteral(" ") + QChar(0x00B7) + QStringLiteral(" ");
+    for (const VisualizedLines& drawn : m_visualizers->lines()) {
+        if (!legend) legend = HudLegend{.title = QStringLiteral("Visualized")};
+        const std::string& subject = drawn.visualization.subject;
+        QString text = (subject == kFaceNormalsSubject ? QStringLiteral("face normals") : QString::fromStdString(subject)) + dot +
+                       QString::fromStdString(drawn.label);
+        if (drawn.prims == 0) {
+            if (!drawn.problems.empty()) {
+                text += dot + QString::fromStdString(drawn.problems.front());
+            } else if (m_visualizers->visualizations().allPrims) {
+                text += dot + QStringLiteral("nothing has it");
+            } else {
+                text += dot + QStringLiteral("nothing selected has it");
+            }
+        } else {
+            text += dot + QStringLiteral("%1 lines").arg(locale.toString(qulonglong(drawn.lines.size())));
+            if (drawn.stride > 1) text += QStringLiteral(" (1 in %1)").arg(drawn.stride);
+            if (drawn.flipped > 0) text += dot + QStringLiteral("%1 flipped").arg(locale.toString(qulonglong(drawn.flipped)));
+            if (!drawn.problems.empty()) text += dot + QStringLiteral("%1 not drawn").arg(drawn.problems.size());
+        }
+        const PXR_NS::GfVec4f& color = drawn.color;
+        legend->visualizations.emplace_back(QColor::fromRgbF(color[0], color[1], color[2]), text);
+    }
 }
 
 std::optional<HudLegend> HydraViewportWindow::primvarLegend() const {
@@ -2201,6 +2262,7 @@ void HydraViewportWindow::renderNow() {
                 if (!overlay.build || m_hiddenOverlays.count(overlay.id)) continue;
                 drawGizmo(overlay.build(overlayContext), toolCtx.viewMatrix, toolCtx.projMatrix);
             }
+            drawVisualizations(toolCtx.viewMatrix, toolCtx.projMatrix);
         }
         if (m_stage && usdcc::usd::share::liveLayerOf(m_stage)) {
             auto& presence = usdcc::usd::share::PresenceHub::instance();
