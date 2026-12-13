@@ -235,6 +235,19 @@ def short_hash(data, length):
     return hashlib.sha256(data).hexdigest()[: length * 2]
 
 
+def pack_published(spec, platform=ASSET_PLATFORM):
+    """Whether the pack a USD plugin pin describes (deps/usd-plugins/<pack>.json) is attached
+    to the OpenUSD release for `platform`, where a release of usdcc requires it. "publish" is
+    true, false or, for the local set, the platforms it holds for: a pack built where its SDK
+    is exists only for the platforms that place has an SDK for (RenderMan's: macOS arm64).
+    The optional set's is published unless its pin says no; the local set's only when its pin
+    says so: nothing of an SDK is published by default."""
+    publish = spec.get("publish", spec["set"] != "local")
+    if isinstance(publish, list):
+        return platform in publish
+    return publish is True if spec["set"] == "local" else bool(publish)
+
+
 def append_line(path, line):
     with open(path, "a", encoding="utf-8", newline="\n") as file:
         file.write(line + "\n")

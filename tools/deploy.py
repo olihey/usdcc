@@ -75,9 +75,10 @@ its own signature when --pack-folders takes them from it.
 
 --pack-folders DIR: each of those packs also as the folder usdcc installs when it
 downloads one, DIR/<pack>/ (docs/USD_PLUGINS.md section 10). And the packs of the local
-set whose pin says "publish": true (Arnold): plugins built against an SDK that isn't
-theirs to ship, which load only once the user names their own copy of it. Those too
-are a download in the app and nothing else, made as the optional set's are.
+set whose pin says "publish": true (Arnold) or lists this platform there (RenderMan):
+plugins built against an SDK that isn't theirs to ship, which load only once the user
+names their own copy of it. Those too are a download in the app and nothing else, made
+as the optional set's are.
 
     python tools/deploy.py                       into .\\deploy
     python tools/deploy.py D:\\dist\\usdcc --configuration Release
@@ -119,8 +120,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "ci"))
 import usd_licenses  # noqa: E402
 import build_vsix  # noqa: E402
 from _common import (  # noqa: E402
-    CONFIGURATIONS, MACOS, REPO, SHIPPED_PLUGINS, VS_ARCH, WINDOWS, cache_on, cache_value, copy_file, copy_tree, fail, remove_tree,
-    vcpkg_triplet, warn)
+    ASSET_PLATFORM, CONFIGURATIONS, MACOS, REPO, SHIPPED_PLUGINS, VS_ARCH, WINDOWS, cache_on, cache_value, copy_file, copy_tree,
+    fail, pack_published, remove_tree, vcpkg_triplet, warn)
 
 BUILD_DIR = REPO / "build"
 
@@ -317,12 +318,13 @@ def _pack_pin(pack):
     return json.loads(file.read_text(encoding="utf-8-sig")) if file.is_file() else {}
 
 
-def _app_only(pack, manifest):
+def _app_only(pack, manifest, platform=ASSET_PLATFORM):
     """Whether the pack is one of the local set that a release offers all the same: its pin
-    says "publish": true. Its plugins need an SDK usdcc can't ship (Arnold's core), so it is
-    built where that SDK is, never loads in a deploy by itself, and ships only as a download
-    in the app (docs/USD_PLUGINS.md sections 5 and 10)."""
-    return manifest.get("set") == "local" and _pack_pin(pack).get("publish") is True
+    says "publish": true, or lists `platform` there. Its plugins need an SDK usdcc can't ship
+    (Arnold's core), so it is built where that SDK is, never loads in a deploy by itself, and
+    ships only as a download in the app (docs/USD_PLUGINS.md sections 5 and 10)."""
+    pin = _pack_pin(pack)
+    return manifest.get("set") == "local" and bool(pin) and pack_published(pin, platform)
 
 
 def _download_packs(usd_packs, app_only):

@@ -56,13 +56,20 @@ pxr_toplevel_prologue()
 add_subdirectory("${USD_SOURCE}/third_party/renderman" renderman)
 
 # oslc writes the folders of the build into each shader it compiles (a comment,
-# and %filename hints for its debugger): the installed ones name neither.
+# and %filename hints for its debugger), and RenderMan's, whose lib/osl/include
+# has stdosl.h: the installed ones name none of them.
+file(TO_CMAKE_PATH "${RENDERMAN_LOCATION}" renderman_folder)
+string(REGEX REPLACE "/+$" "" renderman_folder "${renderman_folder}")
+if(NOT renderman_folder)
+    message(FATAL_ERROR "Pass -DRENDERMAN_LOCATION=<a RenderMan Pro Server install>")
+endif()
 install(CODE "
     file(GLOB_RECURSE shaders \"\${CMAKE_INSTALL_PREFIX}/*.oso\")
     foreach(shader \${shaders})
         file(READ \"\${shader}\" text)
         string(REPLACE \"${USD_SOURCE}/\" \"OpenUSD/\" text \"\${text}\")
         string(REPLACE \"${CMAKE_BINARY_DIR}/\" \"build/\" text \"\${text}\")
+        string(REPLACE \"${renderman_folder}/\" \"RenderMan/\" text \"\${text}\")
         file(WRITE \"\${shader}\" \"\${text}\")
     endforeach()
 ")

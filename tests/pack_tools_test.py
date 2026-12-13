@@ -243,6 +243,31 @@ class LocalPackTests(unittest.TestCase):
         self.assertTrue(fetch_usd.published({"set": "optional"}))
         self.assertFalse(fetch_usd.published({"set": "optional", "publish": False}))
 
+    def test_a_local_pin_can_be_published_for_some_of_its_platforms(self):
+        pin = {"set": "local", "publish": ["macos-arm64"]}
+        self.assertTrue(fetch_usd.published(pin, "macos-arm64"))
+        self.assertFalse(fetch_usd.published(pin, "win64"))
+        self.assertFalse(fetch_usd.published({"set": "local", "publish": []}, "macos-arm64"))
+        # RenderMan's: its private repository has an SDK for macOS arm64 only, so a release
+        # requires the pack there and nowhere else, while the pin still builds on all three.
+        spec = usd_plugin_asset.load("prman")
+        self.assertEqual(spec["set"], "local")
+        self.assertEqual([platform for platform in spec["platforms"] if fetch_usd.published(spec, platform)],
+                         ["macos-arm64"])
+        self.assertTrue(deploy._app_only("prman", {"set": "local"}, "macos-arm64"))
+        self.assertFalse(deploy._app_only("prman", {"set": "local"}, "linux-x64"))
+
+    def test_only_a_local_pin_lists_platforms_to_publish_for(self):
+        # usd_plugin_asset.py's "publish", which deps-usd-plugins.yml goes by, reads a list as
+        # true on every platform, and that workflow builds no local pack.
+        for file in sorted(usd_plugin_asset.PINS.glob("*.json")):
+            spec = usd_plugin_asset.load(file.stem)
+            if spec["set"] != "local":
+                self.assertIsInstance(spec.get("publish", True), bool, file.name)
+            else:
+                self.assertLessEqual(set(spec["publish"]) if isinstance(spec.get("publish"), list) else set(),
+                                     set(spec["platforms"]), file.name)
+
     def test_a_release_takes_it_as_a_download_in_the_app_only(self):
         packs = {"arnold": {"set": "local"}, "cycles": {"set": "optional"}, "adobe-fileformats": {"set": "standard"},
                  "usdfbx": {"set": "local"}}
