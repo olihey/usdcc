@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -104,6 +105,10 @@ struct VisualizerInput {
     PXR_NS::VtIntArray curveVertexCounts;  // curves'
     bool leftHanded = false;
     PXR_NS::GfMatrix4d localToWorld{1.0};
+    // The inverse transpose of localToWorld: what directions are taken into world space by.
+    PXR_NS::GfMatrix4d normalToWorld{1.0};
+    // The visualizer's alsoReads that the prim has, flattened, by name.
+    std::map<std::string, PXR_NS::VtValue> also;
     PrimvarVisualizerOptions options;
     // At most this many lines; past it, every n-th element is drawn.
     std::size_t maxLines = 250000;
@@ -139,6 +144,9 @@ struct PrimvarVisualizer {
     std::vector<PXR_NS::TfToken> interpolations;
     // Where the data may come from. Empty: a primvar or a schema attribute.
     std::vector<VisualizerSource> sources;
+    // Other primvars or schema attributes `build` reads beside the subject, where the prim has
+    // them (VisualizerInput::also): a tangent's normals.
+    std::vector<std::string> alsoReads;
     // A last check for what the fields can't say. Main thread.
     std::function<bool(const PXR_NS::UsdPrim& prim, const VisualizerSubject& subject)> applies;
     // Lines for one prim. Called on a worker: it must only read `input`.
@@ -147,7 +155,7 @@ struct PrimvarVisualizer {
     PXR_NS::GfVec4f color{1.0f, 1.0f, 1.0f, 1.0f};
 };
 
-// The visualizers: Normals as Lines and Face Normals built in, and plugins'. Changed on the
+// The visualizers: the built-in ones (docs/PRIMVAR_VISUALIZERS.md §4) and plugins'. Changed on the
 // main thread only, between frames.
 class PrimvarVisualizers {
 public:
@@ -179,8 +187,31 @@ std::optional<int> visualizerMatch(const PrimvarVisualizer& visualizer, const PX
 
 // `subject` of `prim` read for a visualizer: its values flattened, the topology, the transform.
 // Main thread, or wherever the stage may be read. False if the prim has no such subject.
+// `alsoReads` are read into VisualizerInput::also.
 bool readVisualizerInput(const PXR_NS::UsdPrim& prim, const VisualizerSubject& subject, PXR_NS::UsdTimeCode time,
-                         VisualizerInput& input);
+                         VisualizerInput& input, const std::vector<std::string>& alsoReads = {});
+
+// --- For writing a visualizer ---------------------------------------------------------
+
+// Every how many of `elements` is drawn to stay at or under `maxLines`: 1 when they fit. Sets
+// `output`'s elements and stride, and reserves its lines.
+std::size_t planVisualizerLines(std::size_t elements, std::size_t maxLines, VisualizerOutput& output);
+// How a direction is taken into world space.
+enum class VisualizerDirection {
+    Normal,  // by the inverse transpose (VisualizerInput::normalToWorld): normals
+    Vector,  // by localToWorld: velocities, tangents
+};
+// Adds a line from `anchor`, a point of the prim, along `direction`, a vector of the prim, both
+// taken into world space, as long as `input`'s options say: their length, or the vector's own
+// times it with scaleByValue. False, and nothing added, for a direction of no length or one that
+// isn't finite.
+bool addVisualizerLine(const VisualizerInput& input, const PXR_NS::GfVec3d& anchor, const PXR_NS::GfVec3d& direction,
+                       VisualizerDirection kind, const PXR_NS::GfVec4f& color, VisualizerOutput& output);
+// Adds two short lines at the end of `output`'s last line, back towards its start: an arrowhead.
+void addVisualizerArrowhead(VisualizerOutput& output);
+// The values of a subject as three numbers each (float3, double3 or half3, as an array or one
+// value); empty for any other type.
+std::vector<PXR_NS::GfVec3f> visualizerVectors(const PXR_NS::VtValue& values);
 
 // 1.5% of the diagonal of `prims`' world bounds at `time`: a first length for a visualization
 // that has none. 1 when they have no bounds.
@@ -192,7 +223,23 @@ double defaultVisualizerLength(const std::vector<PXR_NS::UsdPrim>& prims, PXR_NS
 // own normal for kFaceNormalsSubject.
 void buildNormalLines(const VisualizerInput& input, VisualizerOutput& output);
 
+// Velocities and accelerations of points, as arrows from their points: their direction as long
+// as the options say, or their own length times it with scaleByValue.
+void buildVectorArrows(const VisualizerInput& input, VisualizerOutput& output);
+// A line from each point's rest position (`rest`, `Pref`) to where it is now.
+void buildRestOffsets(const VisualizerInput& input, VisualizerOutput& output);
+// A mesh's tangents in red, with its bitangents in green and its normals in blue where it has as
+// many of them (VisualizerInput::also), from where their interpolation puts them. A bitangent
+// the mesh hasn't got is the normal crossed with the tangent.
+void buildTangentFrames(const VisualizerInput& input, VisualizerOutput& output);
+// A cross of three lines as long as each point's width, along the prim's own axes.
+void buildWidthCrosses(const VisualizerInput& input, VisualizerOutput& output);
+
 inline constexpr const char* kNormalsVisualizer = "usdcc.normals";
 inline constexpr const char* kFaceNormalsVisualizer = "usdcc.faceNormals";
+inline constexpr const char* kVectorsVisualizer = "usdcc.vectors";
+inline constexpr const char* kRestOffsetsVisualizer = "usdcc.restOffsets";
+inline constexpr const char* kTangentFramesVisualizer = "usdcc.tangentFrames";
+inline constexpr const char* kWidthsVisualizer = "usdcc.widths";
 
 }  // namespace usdcc::usd

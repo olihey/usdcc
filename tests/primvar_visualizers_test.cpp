@@ -152,7 +152,8 @@ USDCC_TEST(primvar_visualizer_matching) {
     CHECK(idsOf(registry.matching(quad, *subjectNamed(subjects, "cornerN"))) == std::vector<std::string>{kNormalsVisualizer},
           "another name, by its role");
     CHECK(registry.matching(quad, *subjectNamed(subjects, "dirt")).empty(), "a float: nothing");
-    CHECK(registry.matching(quad, *subjectNamed(subjects, "velocities")).empty(), "velocities: nothing built in yet");
+    CHECK(idsOf(registry.matching(quad, *subjectNamed(subjects, "velocities"))) == std::vector<std::string>{kVectorsVisualizer},
+          "velocities: Vectors as Arrows");
     CHECK(idsOf(registry.matching(quad, *subjectNamed(subjects, kFaceNormalsSubject))) == std::vector<std::string>{kFaceNormalsVisualizer},
           "computed face normals: Face Normals as Lines");
     const UsdPrim dots = stage->GetPrimAtPath(SdfPath("/World/Dots"));
@@ -173,8 +174,9 @@ USDCC_TEST(primvar_visualizer_matching) {
           "the closer prim type first");
     CHECK(idsOf(registry.matching(dots, *subjectNamed(visualizerSubjects(dots), "normals"))) == std::vector<std::string>{"test.vectors"},
           "points get the point-based one");
-    CHECK(idsOf(registry.matching(quad, *subjectNamed(subjects, "velocities"))) == std::vector<std::string>{"test.vectors"},
-          "velocities by their role");
+    CHECK(idsOf(registry.matching(quad, *subjectNamed(subjects, "velocities"))) ==
+              (std::vector<std::string>{kVectorsVisualizer, "test.vectors"}),
+          "velocities by their name before by their role");
 
     PrimvarVisualizer onlyCorners = anyVectors;
     onlyCorners.id = "test.corners";
@@ -201,7 +203,7 @@ USDCC_TEST(primvar_visualizer_matching) {
     CHECK(!visualizerMatch(typed, TfType::Find<UsdGeomMesh>(), *subjectNamed(subjects, kFaceNormalsSubject)),
           "a computed subject only where asked for");
     registry.reset();
-    CHECK(registry.visualizers().size() == 2 && registry.find(kNormalsVisualizer) && !registry.find("test.vectors"), "reset");
+    CHECK(registry.visualizers().size() == 6 && registry.find(kNormalsVisualizer) && !registry.find("test.vectors"), "reset");
 }
 
 USDCC_TEST(primvar_visualizer_normal_lines) {
@@ -268,4 +270,92 @@ USDCC_TEST(primvar_visualizer_default_length) {
     const double length = defaultVisualizerLength({stage->GetPrimAtPath(SdfPath("/World/Quad"))}, UsdTimeCode::Default());
     CHECK(std::abs(length - std::sqrt(5.0) * 0.015) < 1e-9, "1.5%% of the world bounds' diagonal: %g", length);
     CHECK(defaultVisualizerLength({}, UsdTimeCode::Default()) == 1.0, "no bounds: 1");
+}
+
+namespace {
+// Phase 3's subjects: a mesh's velocities, rest positions and tangents with normals, and points
+// with widths, under a translate of 10 in z.
+constexpr const char* kMoreStage = R"(#usda 1.0
+def Xform "World"
+{
+    double3 xformOp:translate = (0, 0, 10)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+
+    def Mesh "Quad"
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
+        vector3f[] velocities = [(2, 0, 0), (2, 0, 0), (0, 0, 0), (2, 0, 0)]
+        point3f[] primvars:rest = [(0, 0, -1), (1, 0, 0), (1, 1, 0), (0, 1, 0)] (
+            interpolation = "vertex"
+        )
+        vector3f[] primvars:tangents = [(1, 0, 0)] (
+            interpolation = "uniform"
+        )
+        normal3f[] primvars:normals = [(0, 0, 1)] (
+            interpolation = "uniform"
+        )
+        float3[] primvars:tangent = [(1, 0, 0), (1, 0, 0), (1, 0, 0)] (
+            interpolation = "faceVarying"
+        )
+    }
+
+    def Points "Dots"
+    {
+        point3f[] points = [(0, 0, 0), (5, 0, 0)]
+        float[] widths = [1, 2] (
+            interpolation = "vertex"
+        )
+    }
+}
+)";
+
+VisualizerOutput drawWith(const UsdStageRefPtr& stage, const char* path, const std::string& name, const char* visualizerId) {
+    const UsdPrim prim = stage->GetPrimAtPath(SdfPath(path));
+    const std::vector<VisualizerSubject> subjects = visualizerSubjects(prim);
+    const PrimvarVisualizer* visualizer = PrimvarVisualizers::instance().find(visualizerId);
+    const VisualizerSubject* subject = subjectNamed(subjects, name);
+    VisualizerOutput output;
+    VisualizerInput input;
+    if (!visualizer || !subject || !visualizerMatch(*visualizer, prim.GetPrimTypeInfo().GetSchemaType(), *subject) ||
+        !readVisualizerInput(prim, *subject, UsdTimeCode::Default(), input, visualizer->alsoReads)) {
+        output.problem = "no match";
+        return output;
+    }
+    input.options.length = 0.5;
+    visualizer->build(input, output);
+    return output;
+}
+}  // namespace
+
+USDCC_TEST(primvar_visualizer_more_lines) {
+    PrimvarVisualizers::instance().reset();
+    SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
+    layer->ImportFromString(kMoreStage);
+    const UsdStageRefPtr stage = UsdStage::Open(layer);
+
+    const VisualizerOutput arrows = drawWith(stage, "/World/Quad", "velocities", kVectorsVisualizer);
+    CHECK(arrows.problem.empty() && arrows.elements == 4 && arrows.lines.size() == 9, "three arrows of three lines, none for a zero: %zu",
+          arrows.lines.size());
+    CHECK(arrows.lines.size() == 9 && closeTo(arrows.lines[0].a, GfVec3d(0, 0, 10)) && closeTo(arrows.lines[0].b, GfVec3d(0.5, 0, 10)),
+          "from the point along the velocity, as long as asked");
+    CHECK(arrows.lines.size() == 9 && closeTo(arrows.lines[1].a, GfVec3d(0.5, 0, 10)) && arrows.lines[1].b[0] < 0.5, "a head at its end");
+
+    const VisualizerOutput rest = drawWith(stage, "/World/Quad", "rest", kRestOffsetsVisualizer);
+    CHECK(rest.problem.empty() && rest.lines.size() == 1, "only the point that moved: %zu", rest.lines.size());
+    CHECK(rest.lines.size() == 1 && closeTo(rest.lines[0].a, GfVec3d(0, 0, 9)) && closeTo(rest.lines[0].b, GfVec3d(0, 0, 10)),
+          "from rest to now, in world space");
+
+    const VisualizerOutput frames = drawWith(stage, "/World/Quad", "tangents", kTangentFramesVisualizer);
+    CHECK(frames.problem.empty() && frames.lines.size() == 3, "a tangent, a normal, a bitangent: %zu", frames.lines.size());
+    CHECK(frames.lines.size() == 3 && closeTo(frames.lines[0].a, GfVec3d(0.5, 0.5, 10)) && closeTo(frames.lines[2].b, GfVec3d(0.5, 1.0, 10)),
+          "at the face's centre, the bitangent the normal crossed with the tangent");
+    const VisualizerOutput corners = drawWith(stage, "/World/Quad", "tangent", kTangentFramesVisualizer);
+    CHECK(corners.lines.empty() && corners.problem == "3 tangents for 4 face corners.", "%s", corners.problem.c_str());
+
+    const VisualizerOutput crosses = drawWith(stage, "/World/Dots", "widths", kWidthsVisualizer);
+    CHECK(crosses.problem.empty() && crosses.lines.size() == 6, "a cross a point: %zu", crosses.lines.size());
+    CHECK(crosses.lines.size() == 6 && closeTo(crosses.lines[3].a, GfVec3d(4, 0, 10)) && closeTo(crosses.lines[3].b, GfVec3d(6, 0, 10)),
+          "as long as the width");
 }
