@@ -10,11 +10,10 @@
 // the server is told the file's hash and what the save is based on, and signs a URL the
 // store takes only that content through, and only if the file is still that version.
 //
-// An item (a folder) has revisions when someone publishes it, and a path pins one on the
-// item's folder: usdcc://show/Props/Crate@12/Crate.usd, or @approved for a label
-// (docs/ASSET_SERVER.md §6). The server reads a pinned path as any other; usdcc keeps the pin in
-// the path, and the Versioning here is what its revision menus are made from
-// (docs/ASSET_PATH_ACTIONS.md §4).
+// A file has revisions when someone publishes it, and a path pins one after the file's name:
+// usdcc://show/Props/Crate/Crate.usd@12, or @approved for a label (docs/FILE_REVISIONS.md). The
+// server reads a pinned path as any other; usdcc keeps the pin in the path, and the Versioning
+// here is what its revision menus are made from (docs/ASSET_PATH_ACTIONS.md §4).
 #include "usdcc/assets/caching_resolver.h"
 #include "usdcc/assets/credentials.h"
 #include "usdcc/assets/hash.h"
@@ -134,37 +133,6 @@ bool isPin(const std::string& pin) {
     if (pin.front() < 'a' || pin.front() > 'z' || pin.size() > 64) return false;
     return std::all_of(pin.begin(), pin.end(),
                        [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_'; });
-}
-
-// Where a path's folders start: after usdcc://<server>/, or at once in a relative path.
-size_t foldersStart(const std::string& assetPath) {
-    const size_t scheme = assetPath.find("://");
-    if (scheme == std::string::npos) return 0;
-    const size_t host = assetPath.find('/', scheme + 3);
-    return host == std::string::npos ? assetPath.size() : host + 1;
-}
-
-// The pinned folder of a path, as the server finds it (split_pin() in revisions.py): the first
-// name `<item>@<pin>`, never the file's own (`wood@2.png` is a file).
-struct PinAt {
-    size_t at = std::string::npos;  // of the '@'
-    size_t end = 0;                 // of the pin
-};
-
-PinAt pinIn(const std::string& assetPath) {
-    for (size_t begin = foldersStart(assetPath); begin < assetPath.size();) {
-        size_t end = assetPath.find('/', begin);
-        const bool last = end == std::string::npos;
-        if (last) end = assetPath.size();
-        const size_t at = assetPath.rfind('@', end - 1);
-        if (at != std::string::npos && at > begin) {
-            const std::string pin = assetPath.substr(at + 1, end - at - 1);
-            if (isPin(pin) && !(last && pin.find('.') != std::string::npos)) return {at, end};
-        }
-        if (last) break;
-        begin = end + 1;
-    }
-    return {};
 }
 
 // "<Code>BadDigest</Code>" of an S3 error's body: what the store calls its refusal.
@@ -483,41 +451,38 @@ public:
         }
     }
 
-    // The server's own operations (docs/ASSET_PATH_ACTIONS.md §6.1), on the item a path is in:
+    // The server's own operations (docs/ASSET_PATH_ACTIONS.md §6.1), on the file a path names,
+    // whatever its pin:
     //
-    //   history       the item's revisions and labels, as GET revisions/<path> answers
-    //   publish       {"note": "…"}: its files as they are now become its next revision
+    //   history       the file's revisions and labels, as GET revisions/<file> answers
+    //   publish       {"note": "…"}: the file as it is now becomes its next revision, unless it
+    //                 hasn't changed. On a folder, {"note", "files": ["a.usda", …]}: each file
+    //                 directly in it that changed, or those named
     //   move_label    {"label": "approved", "revision": 12}: the label put on that revision
     //   remove_label  {"label": "approved"}
-    //
-    // The item is the server's to say: the one the path's pin names, the folder above it that
-    // has revisions, or else the folder it's in.
     Result<std::string> call(const Endpoint& endpoint, const std::string& path, const std::string& operation,
                              const std::string& json, Cancel& cancel) override {
         using Called = Result<std::string>;
         const JsValue asked = json.empty() ? JsValue(JsObject()) : JsParseString(json);
         if (!asked.IsObject()) return Called::failure(Status::Error, "what's sent with '" + operation + "' isn't a JSON object");
         const JsObject& with = asked.GetJsObject();
-        if (operation == "history") return send(endpoint, "GET", "/revisions" + libraryPath(path), std::string(), cancel);
-        if (operation != "publish" && operation != "move_label" && operation != "remove_label") {
-            return Called::failure(Status::NotSupported, "the asset server has no operation '" + operation + "'");
-        }
-        const Result<std::string> item = itemOf(endpoint, path, cancel);
-        if (!item.ok()) return Called::failure(item.status, item.message);
-        if (item.value.empty()) {
-            return Called::failure(Status::Error, "a file directly in the library is in no item: put it in a folder of its own to publish it");
-        }
-        const std::string at = "/" + percentEncodeStrict(item.value, true);
+        const std::string file = libraryPath(parseFilePin(path).base);
+        if (operation == "history") return send(endpoint, "GET", "/revisions" + file, std::string(), cancel);
         if (operation == "publish") {
             JsObject body;
             body["note"] = JsValue(textOf(with, "note"));
-            return send(endpoint, "POST", "/revisions" + at, JsWriteToString(JsValue(body)), cancel);
+            const auto files = with.find("files");
+            if (files != with.end() && files->second.IsArray()) body["files"] = files->second;
+            return send(endpoint, "POST", "/revisions" + file, JsWriteToString(JsValue(body)), cancel);
+        }
+        if (operation != "move_label" && operation != "remove_label") {
+            return Called::failure(Status::NotSupported, "the asset server has no operation '" + operation + "'");
         }
         const std::string label = textOf(with, "label");
         if (!isPin(label) || (label.front() >= '0' && label.front() <= '9')) {
             return Called::failure(Status::Error, "'" + label + "' can't be a label: lowercase letters, digits, '-' and '_', beginning with a letter");
         }
-        const std::string labelled = "/labels/" + label + at;
+        const std::string labelled = "/labels/" + label + file;
         if (operation == "remove_label") return send(endpoint, "DELETE", labelled, std::string(), cancel);
         const auto revision = with.find("revision");
         int64_t number = 0;
@@ -631,17 +596,17 @@ public:
         return Found::failure(Status::Missing, "no asset server answers at " + asked + ": is '" + server.url + "' the server's address?");
     }
 
-    // The item `path` is in, with no slashes around it, and what the server said of it.
-    Result<std::string> itemOf(const Endpoint& endpoint, const std::string& path, Cancel& cancel, std::string* history = nullptr) {
-        using Item = Result<std::string>;
-        const Result<std::string> answer = send(endpoint, "GET", "/revisions" + libraryPath(path), std::string(), cancel);
-        if (!answer.ok()) return Item::failure(answer.status, answer.message);
+    // The server's answer to GET revisions/<file>: the file's revisions and labels.
+    Result<std::string> history(const Endpoint& endpoint, const std::string& path, Cancel& cancel) {
+        using History = Result<std::string>;
+        const Result<std::string> answer =
+            send(endpoint, "GET", "/revisions" + libraryPath(parseFilePin(path).base), std::string(), cancel);
+        if (!answer.ok()) return answer;
         const JsValue root = JsParseString(answer.value);
-        if (!root.IsObject() || root.GetJsObject().find("item") == root.GetJsObject().end()) {
-            return Item::failure(Status::Error, "its answer isn't an asset server's: is " + endpoint.url + " a library's URL?");
+        if (!root.IsObject() || root.GetJsObject().find("file") == root.GetJsObject().end()) {
+            return History::failure(Status::Error, "its answer isn't an asset server's: is " + endpoint.url + " a library's URL?");
         }
-        if (history) *history = answer.value;
-        return Item::success(textOf(root.GetJsObject(), "item"));
+        return answer;
     }
 
 private:
@@ -886,51 +851,27 @@ private:
     Saved m_saved;
 };
 
-// Revisions as usdcc's menus show them (docs/ASSET_PATH_ACTIONS.md §4): the pin on the item's
-// folder. Which folder is the item is the server's to say; the answer to revisions() is kept,
-// so that a path picked from its list is pinned where the server reads it. A path not asked
-// about is pinned on the folder it's in, as most items have their files.
+// Revisions as usdcc's menus show them (docs/ASSET_PATH_ACTIONS.md §4): a file's own, the pin
+// after its name.
 class AssetServerVersioning final : public Versioning {
 public:
     explicit AssetServerVersioning(std::shared_ptr<AssetServerTransport> transport) : m_transport(std::move(transport)) {}
 
-    Pin parse(const std::string& assetPath) const override {
-        const PinAt pin = pinIn(assetPath);
-        if (pin.at == std::string::npos) return {assetPath, {}};
-        return {assetPath.substr(0, pin.at) + assetPath.substr(pin.end), assetPath.substr(pin.at + 1, pin.end - pin.at - 1)};
-    }
+    Pin parse(const std::string& assetPath) const override { return parseFilePin(assetPath); }
 
     std::string withPin(const std::string& assetPath, const std::string& pin) const override {
-        const PinAt pinned = pinIn(assetPath);
-        if (pinned.at != std::string::npos) {
-            // Where it's pinned already, the item is.
-            return assetPath.substr(0, pinned.at) + (pin.empty() ? std::string() : "@" + pin) + assetPath.substr(pinned.end);
-        }
-        if (pin.empty()) return assetPath;
-        const size_t start = foldersStart(assetPath);
-        const std::string inLibrary = assetPath.substr(start);
-        const std::string item = knownItem(percentDecode(inLibrary));
-        if (!item.empty() && startsWith(inLibrary, item + "/")) {
-            const size_t end = start + item.size();
-            return assetPath.substr(0, end) + "@" + pin + assetPath.substr(end);
-        }
-        return withFolderPin(assetPath, pin);
+        return withFilePin(assetPath, pin);
     }
 
     Result<std::vector<Revision>> revisions(const Endpoint& endpoint, const std::string& path, Cancel& cancel) override {
         using Listed = Result<std::vector<Revision>>;
-        std::string answer;
-        const Result<std::string> item = m_transport->itemOf(endpoint, path, cancel, &answer);
-        if (!item.ok()) {
-            // A file in no folder the server knows yet: nothing published.
-            if (item.status == Status::Missing) return Listed::success({});
-            return Listed::failure(item.status, item.message);
+        const Result<std::string> answer = m_transport->history(endpoint, path, cancel);
+        if (!answer.ok()) {
+            // Nothing there yet, so nothing published.
+            if (answer.status == Status::Missing) return Listed::success({});
+            return Listed::failure(answer.status, answer.message);
         }
-        std::string file = percentDecode(path);
-        while (!file.empty() && file.front() == '/') file.erase(file.begin());
-        learn(parse(file).base, item.value);
-
-        const JsValue root = JsParseString(answer);
+        const JsValue root = JsParseString(answer.value);
         const auto listed = root.GetJsObject().find("revisions");
         std::vector<Revision> revisions;
         if (listed == root.GetJsObject().end() || !listed->second.IsArray()) return Listed::success(std::move(revisions));
@@ -956,32 +897,7 @@ public:
     }
 
 private:
-    // The item the file `file` (in its library, no slash before it, no pin) was said to be in.
-    // Library paths only: the same path on two servers is taken to be the same item, which a
-    // studio's copies of a library are.
-    void learn(const std::string& file, const std::string& item) {
-        const std::lock_guard<std::mutex> lock(m_mutex);
-        if (m_items.size() > 10000) m_items.clear();
-        m_items[file] = item;
-        if (!item.empty()) m_known.insert(item);
-    }
-
-    std::string knownItem(std::string file) const {
-        const std::lock_guard<std::mutex> lock(m_mutex);
-        if (const auto said = m_items.find(file); said != m_items.end()) return said->second;
-        // A file not asked about, in an item that is known: the nearest folder that's one.
-        while (true) {
-            const size_t slash = file.rfind('/');
-            if (slash == std::string::npos) return std::string();
-            file.resize(slash);
-            if (m_known.count(file)) return file;
-        }
-    }
-
     std::shared_ptr<AssetServerTransport> m_transport;
-    mutable std::mutex m_mutex;
-    std::map<std::string, std::string> m_items;
-    std::set<std::string> m_known;
 };
 
 // usdcc://join/… and usdcc://join?… are Peers' invite links (docs/PEERS.md §5.3), under the same

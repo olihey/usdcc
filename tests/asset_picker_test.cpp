@@ -653,9 +653,9 @@ namespace {
 // pickertest:// paths pinned on their folder, with two revisions and a label.
 class PickerVersioning : public usdcc::assets::Versioning {
 public:
-    usdcc::assets::Pin parse(const std::string& path) const override { return usdcc::assets::parseFolderPin(path); }
+    usdcc::assets::Pin parse(const std::string& path) const override { return usdcc::assets::parseFilePin(path); }
     std::string withPin(const std::string& path, const std::string& pin) const override {
-        return usdcc::assets::withFolderPin(path, pin);
+        return usdcc::assets::withFilePin(path, pin);
     }
     usdcc::assets::Revisions revisions(const usdcc::assets::Endpoint&, const std::string&, usdcc::assets::Cancel&) override {
         return usdcc::assets::Revisions::success({{"14", {}, 0, "ana", ""}, {"12", {"approved"}, 0, "ben", ""}});
@@ -697,7 +697,7 @@ USDCC_TEST(asset_picker_revision_choice) {
     revision->setCurrentIndex(approved);
     CHECK(revision->currentData().toString() == "approved", "kept as chosen while it's that file");
     dialog.accept();
-    CHECK(dialog.result() == "pickertest://alpha/chars@approved/hero.usd", "written with it: %s",
+    CHECK(dialog.result() == "pickertest://alpha/chars/hero.usd@approved", "written with it: %s",
           dialog.result().toStdString().c_str());
     usdcc::assets::registerVersioning("pickertest", nullptr);
 }

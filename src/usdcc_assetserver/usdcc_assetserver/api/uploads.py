@@ -19,9 +19,10 @@ from fastapi import APIRouter, Request, Response
 from .. import moves as jobs
 from ..index import Index
 from ..library import is_hidden
+from ..revisions import revisions_folder
 from ..store import ANY, MAX_UPLOAD_BYTES, NEW, URL_SECONDS, quoted
 from . import models
-from .app import Caller, Reader, Refusal, Writer, libraries_of, moves_of, settings_of
+from .app import Caller, Reader, Refusal, Writer, libraries_of, moves_of, revisions_of, settings_of
 from .files import clean
 from .revisions import refuse_pinned
 
@@ -108,7 +109,7 @@ async def uploads(request: Request, library: Writer, user: Caller, asked: models
                 f"'{path}' is {file.size:,} bytes. One upload takes up to {MAX_UPLOAD_BYTES:,}, and this server "
                 "signs no upload in parts yet",
             )
-        await refuse_pinned(request, library, path)
+        refuse_pinned(path)
         wanted.append((path, sha256, _base(file)))
     paths = {path for path, _, _ in wanted}
     if len(paths) != len(wanted):
@@ -158,7 +159,7 @@ async def uploads(request: Request, library: Writer, user: Caller, asked: models
 async def remove(request: Request, library: Writer, path: str) -> models.Removed:
     libraries = libraries_of(request)
     path = _writable(path, "file")
-    await refuse_pinned(request, library, path)
+    refuse_pinned(path)
     # By the store, not the index: a file written a moment ago can be removed too.
     if await libraries.store.head(library, path) is None:
         if await asyncio.to_thread(libraries.index.folder, library, path) is not None:
@@ -189,7 +190,9 @@ def _said(move: jobs.Move) -> models.Move:
         "A copy and a delete in the store for every file, started here: no bytes pass through the server. "
         "A file is moved before the answer, `200`. A folder's move is answered at once with `202` and its `id`, "
         "and `<library>/moves/<id>` says how far it is. `to` must be a path nothing has: `409 exists` otherwise. "
-        "Every file is copied before any is removed, so a move that fails leaves nothing in neither place."
+        "Every file is copied before any is removed, so a move that fails leaves nothing in neither place. A "
+        "file's revisions go with it, and are counted in `files`; `409 exists` when `to` has revisions already, "
+        "of a file that was there."
     ),
     responses={**_OR_TAKEN, 202: {"model": models.Move}},
 )
@@ -202,7 +205,7 @@ async def move(
     if source == target:
         raise Refusal(400, "bad_request", "`from` and `to` are the same path")
     for path in (source, target):
-        await refuse_pinned(request, library, path)
+        refuse_pinned(path)
     if target.startswith(source + "/") or source.startswith(target + "/"):
         raise Refusal(400, "bad_request", f"'{source}' and '{target}' are one inside the other")
     running = moving.busy(library, source, target)
@@ -225,11 +228,24 @@ async def move(
     if above:
         raise Refusal(400, "not_a_folder", f"'{target}' can't be written: '{above}' is a file, not a folder")
 
-    started = moving.start(library, source, target, by=user.name, folder=folder)
+    # A file's revisions go with it, but never among those a file once at `target` left there.
+    beside = ("", "")
+    if not folder:
+        beside = (revisions_folder(source) + "/", revisions_folder(target) + "/")
+        if not (await store.list_keys(library, prefix=beside[0], limit=1)).objects:
+            beside = ("", "")
+        elif (await store.list_keys(library, prefix=beside[1], limit=1)).objects:
+            raise Refusal(
+                409, "exists", f"'{target}' has revisions already, of a file of that name: they'd be mixed with these"
+            )
+
+    started = moving.start(library, source, target, by=user.name, folder=folder, beside=beside)
+    revisions_of(request).forget(library, source)
     if folder:
         response.status_code = 202
         return _said(started)
     done = await moving.wait(started)
+    revisions_of(request).forget(library, source)
     if done.state != jobs.DONE:
         why = done.failed[0][1] if done.failed else "the store refused it"
         raise Refusal(502, "store_refused", f"'{source}' isn't moved: {why}")

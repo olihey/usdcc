@@ -64,11 +64,14 @@ Revisions askRevisions(const std::string& uri, const Context& context, const std
 void forgetRevisions();
 void forgetRevisionsOf(const std::string& uri, const Context& context);
 
-// Pins written on the file's folder, as the asset server's are: `chars@12/hero.usda` is
-// `chars/hero.usda` pinned to 12, `chars@approved/hero.usda` to the label. Text only, for a
-// Versioning to use. A path without a folder has no pin.
-Pin parseFolderPin(const std::string& assetPath);
-std::string withFolderPin(const std::string& assetPath, const std::string& pin);
+// Pins written after the file's name, as the asset server's are (docs/FILE_REVISIONS.md §1):
+// `chars/hero.usda@12` is `chars/hero.usda` pinned to 12, `chars/hero.usda@approved` to the
+// label. Only a name with an extension takes one, so `me@studio.txt` and `v@2` are plain
+// names, and a folder's `@` is part of its name. Text only, for a Versioning to use.
+Pin parseFilePin(const std::string& assetPath);
+// `assetPath` pinned to `pin`, or to the newest for an empty one. A name without an extension
+// can't be pinned, and comes back as it is.
+std::string withFilePin(const std::string& assetPath, const std::string& pin);
 
 // The revision `pin` names in `revisions` (newest first): the one with that id or that label,
 // the newest for an empty pin, else null.

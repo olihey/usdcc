@@ -5,6 +5,7 @@
 #include "usdcc/assets/disk_cache.h"
 #include "usdcc/assets/no_wait.h"
 #include "usdcc/assets/paths.h"
+#include "usdcc/assets/versioning.h"
 
 #include <pxr/base/tf/diagnostic.h>
 #include <pxr/base/tf/pathUtils.h>
@@ -447,6 +448,11 @@ ArAssetInfo CachingResolver::_GetAssetInfo(const std::string&, const ArResolvedP
     // Which endpoint delivered it, for usdcc to show (§5).
     info.resolverInfo = VtValue(found.endpoint.id);
     return info;
+}
+
+std::string CachingResolver::_GetExtension(const std::string& assetPath) const {
+    const std::shared_ptr<Versioning> versioning = versioningFor(m_scheme);
+    return TfGetExtension(versioning ? versioning->parse(assetPath).base : assetPath);
 }
 
 bool CachingResolver::_IsContextDependentPath(const std::string& assetPath) const {

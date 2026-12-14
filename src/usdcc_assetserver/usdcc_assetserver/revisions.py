@@ -1,27 +1,31 @@
-"""Revisions: an item's files as someone published them, kept in the store (docs/ASSET_SERVER.md §6).
+"""Revisions: a file as someone published it, kept in the store (docs/FILE_REVISIONS.md §3).
 
-Publishing is a deliberate step (decided 2026-12-12, §16 #1): a save changes the newest, the
-plain keys, and nothing else. A revision is made when someone publishes an item, and is a
-manifest of its files as they were then, each with the store's version:
+Publishing is a deliberate step (decided 2026-12-12, docs/ASSET_SERVER.md §16 #1): a save
+changes the newest, the plain key, and nothing else. A revision is made when someone publishes a
+file, or a folder of files, and is a manifest of that one file as it was then, with the store's
+version. Each file has its own numbers from 1, its own labels and its own history, beside it:
 
-    Props/Crate/.asset_info/revisions/12.json
-    {"format": "usdcc-revision", "version": 1, "revision": 12, "item": "Props/Crate",
+    oli/test.usda
+    oli/.asset_info/revisions/test.usda/3.json
+    {"format": "usdcc-revision", "version": 2, "revision": 3, "file": "oli/test.usda",
      "time": "2026-12-12T14:03:11.000Z", "by": "anna", "note": "darker varnish",
-     "files": {"Crate.usd": {"size": 48211, "sha256": "9f2c…", "etag": "\\"…\\"",
-                             "time": "…", "versionId": "23c2aa8b-…"}}}
+     "publish": "Kd2…", "size": 48211, "sha256": "9f2c…", "etag": "\\"…\\"",
+     "versionId": "23c2aa8b-…"}
 
-The content is the store's own versions, which the bucket keeps: a texture that didn't change
-between two revisions is one version that both manifests name. A manifest says which item
-published it, so after a move its files are still found under the keys they were published at.
+The content is the store's own versions, which the bucket keeps. A manifest says where the file
+was published (`file`, or `key` when the version lives under another key), so after a move or a
+delete it's still found there. `publish` is shared by the files one publish made.
 
-Labels are names for a revision that can move (`approved`), in the item's
-`.asset_info/revisions/labels.json`, written only if it's still what was read.
+Labels are names for a revision that can move (`approved`), in the file's
+`labels.json` beside its manifests, written only if it's still what was read.
 
-A revision is a path: `Props/Crate@12/Crate.usd`, `Props/Crate@approved/Crate.usd`. The server
-resolves it, so a client keeps the pin in the path and nothing else.
+A revision is a path: `oli/test.usda@3`, `oli/test.usda@approved`. Only the file's own name is
+pinned; a folder with an `@` in its name is a folder of that name. The server resolves it, so a
+client keeps the pin in the path and nothing else.
 
 Everything here is in the store, which stays the only truth: the index has the manifests as it
-has any file, and a manifest is read once and kept, as it never changes.
+has any file, and a manifest is read once and kept, as it never changes. A manifest of another
+version than 2 isn't read: it's no revision.
 """
 
 from __future__ import annotations
@@ -29,17 +33,20 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from collections.abc import Callable, Mapping
+import secrets
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import NamedTuple
 
-from .index import File, Index
+from .index import Index
 from .library import is_path
-from .store import NEW, Conflict, Store
+from .store import NEW, Conflict, Store, Stored
 
 FORMAT = "usdcc-revision"
+VERSION = 2
 LABELS_FORMAT = "usdcc-labels"
-# Where an item keeps its revisions, inside it.
+# Where a folder keeps the revisions of its files, one folder for each file's name.
 FOLDER = ".asset_info/revisions"
 LABELS = "labels.json"
 
@@ -81,113 +88,116 @@ def iso(seconds: float) -> str:
     return datetime.fromtimestamp(seconds, UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
-def manifest_key(item: str, revision: int) -> str:
-    return f"{item}/{FOLDER}/{revision}.json"
+def revisions_folder(file: str) -> str:
+    """Where the revisions of `file` are kept: beside it, in its folder's `.asset_info`."""
+    folder, _, name = file.rpartition("/")
+    return f"{folder}/{FOLDER}/{name}" if folder else f"{FOLDER}/{name}"
 
 
-def labels_key(item: str) -> str:
-    return f"{item}/{FOLDER}/{LABELS}"
+def manifest_key(file: str, revision: int) -> str:
+    return f"{revisions_folder(file)}/{revision}.json"
 
 
-@dataclass(frozen=True)
-class Pinned:
-    """A path with a pin in it: `Props/Crate@12/textures/wood.png`."""
+def labels_key(file: str) -> str:
+    return f"{revisions_folder(file)}/{LABELS}"
 
-    item: str  # Props/Crate
-    pin: str  # 12, or approved
-    inside: str  # textures/wood.png; empty for the item's own folder
+
+class Pinned(NamedTuple):
+    """A path with a pin on its file's name: `oli/test.usda@3`."""
+
+    file: str  # oli/test.usda
+    pin: str  # 3, or approved
 
 
 def split_pin(path: str) -> Pinned | None:
-    """The item, pin and path inside it when a folder of `path` is pinned; None when none is.
+    """The file and the pin when the last name of `path` is pinned; None when it isn't.
 
-    The pin is on a folder, never on the file's own name, and is a number or a label. A name with
-    an `@` that isn't followed by one (`me@studio.txt`) is no pin.
+    A pin is a number or a label after the last `@`, and only when what's before it is a file's
+    name: one with a dot that isn't its last character. So `me@studio.txt`, `wood@2.png` and
+    `v@2` are plain names, and so is a folder's: `oli@3/x.usda` is a file in the folder `oli@3`.
     """
-    names = path.split("/")
-    for depth, name in enumerate(names):
-        base, at, pin = name.rpartition("@")
-        if not at or not base or not is_pin(pin):
-            continue
-        # A file's own name is never pinned: `wood@2.png` is a file.
-        if depth == len(names) - 1 and "." in pin:
-            continue
-        item = "/".join([*names[:depth], base])
-        return Pinned(item, pin, "/".join(names[depth + 1 :]))
-    return None
-
-
-@dataclass(frozen=True)
-class PublishedFile:
-    """One file of a revision, as the store had it when it was published."""
-
-    size: int
-    sha256: str
-    etag: str
-    time: str
-    version: str
-    key: str  # where the store keeps that version: the item's key when it was published
+    folder, slash, name = path.rpartition("/")
+    base, at, pin = name.rpartition("@")
+    if not at or not base or not is_pin(pin) or "." not in base[:-1]:
+        return None
+    return Pinned(f"{folder}{slash}{base}", pin)
 
 
 @dataclass(frozen=True)
 class Manifest:
+    """One revision of one file: the store's version of it, and who published it when."""
+
     revision: int
-    item: str  # where it was published
+    file: str  # where it was published
     time: str
     by: str
     note: str
-    files: Mapping[str, PublishedFile] = field(default_factory=dict)
+    publish: str  # shared by the files one publish made
+    size: int
+    sha256: str
+    etag: str
+    version: str
+    key: str = ""  # where the store keeps that version, when it isn't `file`
+
+    @property
+    def stored_at(self) -> str:
+        return self.key or self.file
 
     def as_json(self) -> bytes:
-        return json.dumps(
-            {
-                "format": FORMAT,
-                "version": 1,
-                "revision": self.revision,
-                "item": self.item,
-                "time": self.time,
-                "by": self.by,
-                "note": self.note,
-                "files": {
-                    path: {
-                        "size": file.size,
-                        "sha256": file.sha256,
-                        "etag": file.etag,
-                        "time": file.time,
-                        "versionId": file.version,
-                    }
-                    for path, file in sorted(self.files.items())
-                },
-            },
-            indent=1,
-            ensure_ascii=False,
-        ).encode()
+        found: dict[str, object] = {
+            "format": FORMAT,
+            "version": VERSION,
+            "revision": self.revision,
+            "file": self.file,
+            "time": self.time,
+            "by": self.by,
+            "note": self.note,
+            "publish": self.publish,
+            "size": self.size,
+            "sha256": self.sha256,
+            "etag": self.etag,
+            "versionId": self.version,
+        }
+        if self.key and self.key != self.file:
+            found["key"] = self.key
+        return json.dumps(found, indent=1, ensure_ascii=False).encode()
 
     @classmethod
     def of_json(cls, data: bytes, revision: int) -> Manifest:
-        """The manifest in `data`; ValueError when it isn't one, or not revision `revision`."""
+        """The manifest in `data`; ValueError when it isn't one of a file, or not revision `revision`."""
         try:
             found = json.loads(data)
         except (UnicodeDecodeError, json.JSONDecodeError) as failure:
             raise ValueError(f"revision {revision} isn't JSON") from failure
-        if not isinstance(found, dict) or found.get("format") != FORMAT or found.get("revision") != revision:
-            raise ValueError(f"revision {revision} isn't a manifest of that revision")
-        item = str(found.get("item", ""))
-        files: dict[str, PublishedFile] = {}
-        for path, file in (found.get("files") or {}).items():
-            if not isinstance(file, dict) or not is_path(path):
-                raise ValueError(f"revision {revision} names a file that can't be one: {path!r}")
-            files[path] = PublishedFile(
-                size=int(file.get("size", 0)),
-                sha256=str(file.get("sha256", "")),
-                etag=str(file.get("etag", "")),
-                time=str(file.get("time", "")),
-                version=str(file.get("versionId", "")),
-                key=str(file.get("key", "")) or f"{item}/{path}",
-            )
+        if (
+            not isinstance(found, dict)
+            or found.get("format") != FORMAT
+            or found.get("version") != VERSION
+            or found.get("revision") != revision
+        ):
+            raise ValueError(f"revision {revision} isn't a file's manifest of that revision")
+        file, key = str(found.get("file", "")), str(found.get("key", ""))
+        if not is_path(file) or (key and not is_path(key)):
+            raise ValueError(f"revision {revision} names a file that can't be one: {file!r}")
         return cls(
-            revision, item, str(found.get("time", "")), str(found.get("by", "")), str(found.get("note", "")), files
+            revision=revision,
+            file=file,
+            time=str(found.get("time", "")),
+            by=str(found.get("by", "")),
+            note=str(found.get("note", "")),
+            publish=str(found.get("publish", "")),
+            size=int(found.get("size", 0)),
+            sha256=str(found.get("sha256", "")),
+            etag=str(found.get("etag", "")),
+            version=str(found.get("versionId", "")),
+            key=key,
         )
+
+    def is_of(self, stored: Stored) -> bool:
+        """Whether `stored` is the content this revision has: by its SHA-256, or its ETag without one."""
+        if stored.sha256 and self.sha256:
+            return stored.sha256 == self.sha256
+        return stored.etag == self.etag
 
 
 @dataclass(frozen=True)
@@ -199,10 +209,10 @@ class Label:
 
 @dataclass(frozen=True)
 class Labels:
-    """An item's labels, and the ETag of the file they were read from: what a change is based on."""
+    """A file's labels, and the ETag of the file they were read from: what a change is based on."""
 
     labels: Mapping[str, Label] = field(default_factory=dict)
-    etag: str = ""  # empty when the item has no labels file yet
+    etag: str = ""  # empty when the file has no labels file yet
 
     def as_json(self) -> bytes:
         return json.dumps(
@@ -236,43 +246,35 @@ class Labels:
 
 @dataclass(frozen=True)
 class Summary:
-    """A revision as a list of them shows it."""
+    """A revision as a file's history shows it."""
 
     revision: int
     time: str
     by: str
     note: str
-    files: int
+    publish: str
     labels: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Published:
+    """What one publish did: the revisions it made, and the files that hadn't changed since their last."""
+
+    made: list[Manifest]
+    unchanged: list[str]
 
 
 @dataclass(frozen=True)
 class Resolved:
     """A pinned path, as the revision it names has it."""
 
-    item: str
+    file: str
     revision: int
-    inside: str
     manifest: Manifest
-
-    def file(self) -> PublishedFile | None:
-        return self.manifest.files.get(self.inside) if self.inside else None
-
-    def is_folder(self) -> bool:
-        """Whether the path is the item's own folder or a folder in the revision."""
-        if not self.inside:
-            return True
-        prefix = self.inside + "/"
-        return any(path.startswith(prefix) for path in self.manifest.files)
-
-    def below(self) -> list[tuple[str, PublishedFile]]:
-        """The files in the path's folder and under it, by path inside the item."""
-        prefix = self.inside + "/" if self.inside else ""
-        return sorted((path, file) for path, file in self.manifest.files.items() if path.startswith(prefix))
 
 
 class Revisions:
-    """Publishing an item, its revisions and labels, and what a pinned path is."""
+    """Publishing files, their revisions and labels, and what a pinned path is."""
 
     def __init__(self, store: Store, index: Index, *, clock: Callable[[], float]) -> None:
         self._store = store
@@ -281,163 +283,171 @@ class Revisions:
         self._manifests: dict[tuple[str, str, int], Manifest] = {}
         self._labels: dict[tuple[str, str], Labels] = {}
 
-    # What an item is.
-
-    async def _check_item(self, library: str, item: str) -> None:
-        """A refusal when `item` can't have revisions: no folder, the server's own, or in or around another."""
-        if not item or not is_path(item):
-            raise RevisionRefused(400, "bad_path", f"'{item}' can't be an item's path in a library")
-        if any(name.startswith(".") for name in item.split("/")):
-            raise RevisionRefused(400, "bad_path", f"'{item}' is in a folder the server keeps for itself")
-        if any("@" in name for name in item.split("/")):
-            raise RevisionRefused(
-                400, "bad_path", f"'{item}': an item's path has no '@', which is what pins a revision in a path"
-            )
-        index = self._index
-        if await asyncio.to_thread(index.folder, library, item) is None:
-            if await asyncio.to_thread(index.get, library, item) is not None:
-                raise RevisionRefused(
-                    400, "not_a_folder", f"'{item}' is a file: an item that has revisions is a folder"
-                )
-            raise RevisionRefused(404, "not_found", f"The library '{library}' has no folder '{item}'")
-        names = item.split("/")
-        for depth in range(1, len(names)):
-            above = "/".join(names[:depth])
-            if await self._has_revisions(library, above):
-                raise RevisionRefused(
-                    409, "in_an_item", f"'{item}' is inside '{above}', which has revisions: items don't nest"
-                )
-
-    async def _has_revisions(self, library: str, item: str) -> bool:
-        return await asyncio.to_thread(self._index.folder, library, f"{item}/{FOLDER}") is not None
+    def forget(self, library: str, path: str) -> None:
+        """Lets go of what's kept of the file `path`, or of every file under the folder `path`: it moved."""
+        under = path + "/"
+        for kept in (self._manifests, self._labels):
+            for key in [key for key in kept if key[0] == library and (key[1] == path or key[1].startswith(under))]:
+                del kept[key]
 
     # Publishing.
 
-    async def publish(self, library: str, item: str, *, by: str, note: str, most: int) -> Manifest:
-        """Makes the next revision of `item` from its files as the store has them now."""
-        item = item.strip("/")
-        await self._check_item(library, item)
-        below = await asyncio.to_thread(self._index.below, library, item, most=most)
-        if below is None:
-            raise RevisionRefused(
-                400, "too_many", f"'{item}' has more than {most:,} files, more than one revision takes"
-            )
-        inside = len(item) + 1
-        files: list[File] = []
-        for row in below:
-            relative = row.path[inside:]
-            # Its own .asset_info, and any other folder or file whose name begins with a dot, is
-            # the server's or the browser's: not content.
-            if not any(name.startswith(".") for name in relative.split("/")):
-                files.append(row)
-            elif f"/{FOLDER}/" in relative:
-                folder = relative[: relative.index(f"/{FOLDER}/")]
-                raise RevisionRefused(
-                    409, "has_items", f"'{item}' has '{item}/{folder}' in it, which has revisions: items don't nest"
-                )
-        if not files:
-            raise RevisionRefused(400, "empty", f"'{item}' has no files to publish")
+    async def publish(
+        self, library: str, path: str, *, by: str, note: str, names: Sequence[str] | None = None, most: int
+    ) -> Published:
+        """Makes the next revision of the file `path`, or of every file directly in the folder `path`
+        (those in `names` only, when given), that has changed since its last."""
+        path = path.strip("/")
+        if split_pin(path) is not None:
+            raise RevisionRefused(400, "pinned", f"'{path}' is a revision, which is published already")
+        if path and (not is_path(path) or any(name.startswith(".") for name in path.split("/"))):
+            raise RevisionRefused(400, "bad_path", f"'{path}' can't be published: it's no file of the library's")
+        index = self._index
+        is_folder = await asyncio.to_thread(index.folder, library, path) is not None
+        if not is_folder:
+            if names is not None:
+                raise RevisionRefused(400, "bad_request", f"'{path}' is a file: `files` names files of a folder")
+            files = [path]
+        elif names is not None:
+            files = self._named(path, names)
+        else:
+            files = await self._in_folder(library, path, most)
 
         # As the store has them, not as the index does: it may be a moment behind, and may not
         # know a file's version or hash.
         limit = asyncio.Semaphore(AT_ONCE)
 
-        async def stored(row: File) -> tuple[str, PublishedFile] | None:
+        async def stored(file: str) -> tuple[str, Stored | None, Manifest | None]:
             async with limit:
-                found = await self._store.head(library, row.path)
-            if found is None:
-                return None
-            return row.path[inside:], PublishedFile(
-                size=found.size,
-                sha256=found.sha256,
-                etag=found.etag,
-                time=iso(found.modified),
-                version=found.version,
-                key=row.path,
-            )
+                found = await self._store.head(library, file)
+                last = await self._last(library, file) if found is not None else 0
+                newest = await self.manifest(library, file, last) if last else None
+            return file, found, newest
 
-        published = dict(entry for entry in await asyncio.gather(*(stored(row) for row in files)) if entry)
-        if not published:
-            raise RevisionRefused(400, "empty", f"'{item}' has no files to publish")
-        unversioned = sorted(path for path, file in published.items() if not file.version)
-        if unversioned:
-            raise RevisionRefused(
-                409,
-                "no_version",
-                f"The store keeps no version of '{item}/{unversioned[0]}', so a revision couldn't name it",
-            )
+        looked = await asyncio.gather(*(stored(file) for file in files))
+        for file, found, _ in looked:
+            if found is None and (not is_folder or names is not None):
+                if await asyncio.to_thread(index.folder, library, file) is not None:
+                    raise RevisionRefused(400, "not_a_file", f"'{file}' is a folder: its files are published")
+                raise RevisionRefused(404, "not_found", f"The library '{library}' has no file '{file}'")
+            if found is not None and not found.version:
+                raise RevisionRefused(
+                    409, "no_version", f"The store keeps no version of '{file}', so a revision couldn't name it"
+                )
+        if is_folder and names is None and not any(found for _, found, _ in looked):
+            raise RevisionRefused(400, "empty", f"'{path}' has no files in it to publish")
 
-        number = await self._last(library, item) + 1
+        unchanged = sorted(file for file, found, newest in looked if found and newest and newest.is_of(found))
+        changed = [(file, found) for file, found, newest in looked if found and file not in unchanged]
+        publish, time = secrets.token_urlsafe(9), iso(self._clock())
+
+        async def make(file: str, found: Stored) -> Manifest:
+            async with limit:
+                return await self._make(library, file, found, by=by, note=note.strip(), publish=publish, time=time)
+
+        made = await asyncio.gather(*(make(file, found) for file, found in changed))
+        return Published(sorted(made, key=lambda manifest: manifest.file), unchanged)
+
+    @staticmethod
+    def _named(folder: str, names: Sequence[str]) -> list[str]:
+        if not names:
+            raise RevisionRefused(400, "bad_request", "`files` names no file")
+        files: list[str] = []
+        for name in names:
+            if "/" in name or not is_path(name) or name.startswith(".") or split_pin(name) is not None:
+                raise RevisionRefused(
+                    400, "bad_path", f"'{name}' can't be a file directly in '{folder}': `files` has names, not paths"
+                )
+            files.append(f"{folder}/{name}" if folder else name)
+        if len(set(files)) != len(files):
+            raise RevisionRefused(400, "bad_request", "A file is named twice")
+        return files
+
+    async def _in_folder(self, library: str, folder: str, most: int) -> list[str]:
+        """The files directly in `folder` that can be published: no name with a dot first, none pinned."""
+        files: list[str] = []
+        after = ""
+        while True:
+            entries, after = await asyncio.to_thread(self._index.page, library, folder, after=after, limit=most)
+            for entry in entries:
+                if entry.folder or entry.name.startswith(".") or split_pin(entry.name) is not None:
+                    continue
+                files.append(f"{folder}/{entry.name}" if folder else entry.name)
+            if len(files) > most:
+                raise RevisionRefused(
+                    400, "too_many", f"'{folder}' has more than {most:,} files, more than one publish takes"
+                )
+            if not after:
+                return files
+
+    async def _make(
+        self, library: str, file: str, found: Stored, *, by: str, note: str, publish: str, time: str
+    ) -> Manifest:
+        """Writes the file's next revision, at the next number nobody has taken."""
+        number = await self._last(library, file) + 1
         for _ in range(TRIES):
-            manifest = Manifest(number, item, iso(self._clock()), by, note.strip(), published)
+            manifest = Manifest(
+                number, file, time, by, note, publish, found.size, found.sha256, found.etag, found.version
+            )
             try:
                 await self._store.put_small(
-                    library, manifest_key(item, number), manifest.as_json(), base=NEW, content_type="application/json"
+                    library, manifest_key(file, number), manifest.as_json(), base=NEW, content_type="application/json"
                 )
             except Conflict:
                 # Another publish took this number between the reading and the writing.
                 number += 1
                 continue
-            self._keep(library, manifest)
+            self._keep(library, file, manifest)
             return manifest
-        raise RevisionRefused(409, "busy", f"'{item}' is being published by others at the same time; try again")
+        raise RevisionRefused(409, "busy", f"'{file}' is being published by others at the same time; try again")
 
-    async def _last(self, library: str, item: str) -> int:
-        """The newest revision's number, by the store's own listing."""
-        prefix = f"{item}/{FOLDER}/"
-        last, after = 0, ""
-        while True:
-            page = await self._store.list_keys(library, prefix=prefix, after=after)
-            for found in page.objects:
-                name = found.key[len(prefix) :]
-                if name.endswith(".json") and is_number(name[: -len(".json")]):
-                    last = max(last, int(name[: -len(".json")]))
-            if not page.next:
-                return last
-            after = page.next
+    async def _last(self, library: str, file: str) -> int:
+        numbers = await self.numbers(library, file)
+        return numbers[0] if numbers else 0
 
-    def _keep(self, library: str, manifest: Manifest) -> None:
+    def _keep(self, library: str, file: str, manifest: Manifest) -> None:
         if len(self._manifests) >= KEPT:
             self._manifests.clear()
-        self._manifests[(library, manifest.item, manifest.revision)] = manifest
+        self._manifests[(library, file, manifest.revision)] = manifest
 
     # Reading them.
 
-    async def manifest(self, library: str, item: str, revision: int) -> Manifest | None:
-        kept = self._manifests.get((library, item, revision))
+    async def manifest(self, library: str, file: str, revision: int) -> Manifest | None:
+        """Revision `revision` of the file at `file`. None when it has none, or one this server doesn't read."""
+        kept = self._manifests.get((library, file, revision))
         if kept is not None:
             return kept
-        found = await self._store.get_small(library, manifest_key(item, revision))
+        found = await self._store.get_small(library, manifest_key(file, revision))
         if found is None:
             return None
-        manifest = Manifest.of_json(found[0], revision)
-        # Moved since: kept under where it is now, its files where they were published.
-        if manifest.item != item:
-            manifest = Manifest(manifest.revision, item, manifest.time, manifest.by, manifest.note, manifest.files)
-        self._manifests[(library, item, revision)] = manifest
+        try:
+            manifest = Manifest.of_json(found[0], revision)
+        except ValueError:
+            return None
+        self._keep(library, file, manifest)
         return manifest
 
-    async def labels(self, library: str, item: str) -> Labels:
-        """The item's labels as the store has them now."""
-        found = await self._store.get_small(library, labels_key(item))
+    async def labels(self, library: str, file: str) -> Labels:
+        """The file's labels as the store has them now."""
+        found = await self._store.get_small(library, labels_key(file))
         if found is None:
             return Labels()
         data, stored = found
         labels = Labels.of_json(data, stored.etag)
-        self._labels[(library, item)] = labels
+        self._labels[(library, file)] = labels
         return labels
 
-    async def _labels_for_reading(self, library: str, item: str) -> Labels:
+    async def _labels_for_reading(self, library: str, file: str) -> Labels:
         """The labels, read again only when the index says the file has changed."""
-        row = await asyncio.to_thread(self._index.get, library, labels_key(item))
-        kept = self._labels.get((library, item))
+        row = await asyncio.to_thread(self._index.get, library, labels_key(file))
+        kept = self._labels.get((library, file))
         if kept is not None and row is not None and row.etag == kept.etag:
             return kept
-        return await self.labels(library, item)
+        return await self.labels(library, file)
 
-    async def numbers(self, library: str, item: str) -> list[int]:
-        """The item's revisions, the newest first."""
-        prefix = f"{item}/{FOLDER}/"
+    async def numbers(self, library: str, file: str) -> list[int]:
+        """The file's revisions, the newest first, by the store's own listing."""
+        prefix = revisions_folder(file) + "/"
         found: list[int] = []
         after = ""
         while True:
@@ -450,34 +460,28 @@ class Revisions:
                 return sorted(found, reverse=True)
             after = page.next
 
-    async def item_of(self, library: str, path: str) -> str:
-        """The item `path` is in, or is: the one its pin names, else the folder above it that has
-        revisions. One in no item is its own folder, a file's being the folder it's in: what would be
-        published. A refusal when there's nothing at `path`."""
+    async def file_of(self, library: str, path: str) -> str:
+        """The file whose revisions `path` asks for: the path, without its pin. A refusal for a folder."""
         path = path.strip("/")
         pinned = split_pin(path)
-        if pinned is not None:
-            return pinned.item
-        names = path.split("/") if path else []
-        for depth in range(1, len(names) + 1):
-            above = "/".join(names[:depth])
-            if await self._has_revisions(library, above):
-                return above
-        if not path or await asyncio.to_thread(self._index.folder, library, path) is not None:
-            return path
-        if await asyncio.to_thread(self._index.get, library, path) is not None:
-            return "/".join(names[:-1])
-        raise RevisionRefused(404, "not_found", f"The library '{library}' has nothing at '{path}'")
+        file = pinned.file if pinned is not None else path
+        if not file or not is_path(file):
+            raise RevisionRefused(400, "bad_path", f"'{path}' can't be a file's path in a library")
+        if await asyncio.to_thread(self._index.folder, library, file) is not None:
+            raise RevisionRefused(400, "not_a_file", f"'{file}' is a folder: revisions are a file's")
+        return file
 
-    async def history(self, library: str, item: str) -> list[Summary]:
-        """Every revision of the item, the newest first, with the labels on each."""
-        item = item.strip("/")
-        if not item or not is_path(item):
-            raise RevisionRefused(400, "bad_path", f"'{item}' can't be an item's path in a library")
-        numbers = await self.numbers(library, item)
-        if not numbers and await asyncio.to_thread(self._index.folder, library, item) is None:
-            raise RevisionRefused(404, "not_found", f"The library '{library}' has no folder '{item}'")
-        labels = await self.labels(library, item)
+    async def history(self, library: str, file: str) -> list[Summary]:
+        """Every revision of the file, the newest first, with the labels on each. A refusal when
+        there's no file at `file` and never was one with revisions."""
+        numbers = await self.numbers(library, file)
+        if (
+            not numbers
+            and await asyncio.to_thread(self._index.get, library, file) is None
+            and await self._store.head(library, file) is None
+        ):
+            raise RevisionRefused(404, "not_found", f"The library '{library}' has no file '{file}'")
+        labels = await self.labels(library, file)
         on: dict[int, list[str]] = {}
         for name, label in labels.labels.items():
             on.setdefault(label.revision, []).append(name)
@@ -485,35 +489,35 @@ class Revisions:
 
         async def one(number: int) -> Manifest | None:
             async with limit:
-                return await self.manifest(library, item, number)
+                return await self.manifest(library, file, number)
 
         manifests = await asyncio.gather(*(one(number) for number in numbers))
         return [
-            Summary(m.revision, m.time, m.by, m.note, len(m.files), tuple(sorted(on.get(m.revision, []))))
+            Summary(m.revision, m.time, m.by, m.note, m.publish, tuple(sorted(on.get(m.revision, []))))
             for m in manifests
             if m is not None
         ]
 
     # Labels.
 
-    async def set_label(self, library: str, item: str, name: str, revision: int, *, by: str) -> Label:
-        """Puts the label `name` on `revision`, wherever it was before."""
-        item = item.strip("/")
+    async def set_label(self, library: str, file: str, name: str, revision: int, *, by: str) -> Label:
+        """Puts the label `name` on `revision` of the file, wherever it was before."""
+        file = file.strip("/")
         if not is_label(name):
             raise RevisionRefused(
                 400,
                 "bad_label",
                 f"'{name}' can't be a label: lowercase letters, digits, '-' and '_', beginning with a letter",
             )
-        if await self.manifest(library, item, revision) is None:
-            raise RevisionRefused(404, "no_revision", f"'{item}' has no revision {revision}")
+        if await self.manifest(library, file, revision) is None:
+            raise RevisionRefused(404, "no_revision", f"'{file}' has no revision {revision}")
         label = Label(revision, by, iso(self._clock()))
-        await self._change_labels(library, item, lambda labels: {**labels, name: label})
+        await self._change_labels(library, file, lambda labels: {**labels, name: label})
         return label
 
-    async def remove_label(self, library: str, item: str, name: str) -> bool:
-        """Takes the label away. False when the item had none of that name."""
-        item = item.strip("/")
+    async def remove_label(self, library: str, file: str, name: str) -> bool:
+        """Takes the label away. False when the file had none of that name."""
+        file = file.strip("/")
         had = False
 
         def without(labels: Mapping[str, Label]) -> dict[str, Label]:
@@ -521,30 +525,30 @@ class Revisions:
             had = name in labels
             return {other: label for other, label in labels.items() if other != name}
 
-        await self._change_labels(library, item, without)
+        await self._change_labels(library, file, without)
         return had
 
     async def _change_labels(
-        self, library: str, item: str, change: Callable[[Mapping[str, Label]], Mapping[str, Label]]
+        self, library: str, file: str, change: Callable[[Mapping[str, Label]], Mapping[str, Label]]
     ) -> None:
         for _ in range(TRIES):
-            before = await self.labels(library, item)
+            before = await self.labels(library, file)
             after = Labels(dict(change(before.labels)))
             if after.labels == before.labels:
                 return
             try:
                 stored = await self._store.put_small(
                     library,
-                    labels_key(item),
+                    labels_key(file),
                     after.as_json(),
                     base=before.etag or NEW,
                     content_type="application/json",
                 )
             except Conflict:
                 continue  # someone else changed them: read again and do it on theirs
-            self._labels[(library, item)] = Labels(after.labels, stored.etag)
+            self._labels[(library, file)] = Labels(after.labels, stored.etag)
             return
-        raise RevisionRefused(409, "busy", f"The labels of '{item}' are being changed by others; try again")
+        raise RevisionRefused(409, "busy", f"The labels of '{file}' are being changed by others; try again")
 
     # Pinned paths.
 
@@ -556,12 +560,12 @@ class Revisions:
         if is_number(pinned.pin):
             revision = int(pinned.pin)
         else:
-            labels = await self._labels_for_reading(library, pinned.item)
+            labels = await self._labels_for_reading(library, pinned.file)
             label = labels.labels.get(pinned.pin)
             if label is None:
-                raise RevisionRefused(404, "no_revision", f"'{pinned.item}' has no label '{pinned.pin}'")
+                raise RevisionRefused(404, "no_revision", f"'{pinned.file}' has no label '{pinned.pin}'")
             revision = label.revision
-        manifest = await self.manifest(library, pinned.item, revision)
+        manifest = await self.manifest(library, pinned.file, revision)
         if manifest is None:
-            raise RevisionRefused(404, "no_revision", f"'{pinned.item}' has no revision {revision}")
-        return Resolved(pinned.item, revision, pinned.inside, manifest)
+            raise RevisionRefused(404, "no_revision", f"'{pinned.file}' has no revision {revision}")
+        return Resolved(pinned.file, revision, manifest)

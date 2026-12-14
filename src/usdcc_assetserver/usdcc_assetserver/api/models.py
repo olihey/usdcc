@@ -148,21 +148,34 @@ class Move(BaseModel):
 
 class PublishRequest(BaseModel):
     note: str = Field(default="", max_length=2000, description="What changed, for the history")
+    files: list[str] | None = Field(
+        default=None,
+        description="For a folder: the names of the files in it to publish, instead of every one that changed",
+    )
 
 
 class Revision(BaseModel):
-    """One revision of an item, as its history lists it."""
+    """One revision of a file, as its history lists it."""
 
     revision: int
     time: str
     by: str
     note: str
-    files: int = Field(description="How many files it has")
+    publish: str = Field(description="Shared by the revisions one publish made, of this file and others")
     labels: list[str] = Field(description="The labels on it")
 
 
+class PublishedRevision(Revision):
+    file: str = Field(description="The file it's a revision of")
+
+
+class Published(BaseModel):
+    published: list[PublishedRevision] = Field(description="The revisions made, one for each file, by path")
+    unchanged: list[str] = Field(description="The files that are as their last revision has them, so got none")
+
+
 class History(BaseModel):
-    item: str
+    file: str
     revisions: list[Revision] = Field(description="The newest first")
     labels: dict[str, int] = Field(description="Each label and the revision it's on")
 
@@ -172,7 +185,7 @@ class LabelRequest(BaseModel):
 
 
 class LabelSet(BaseModel):
-    item: str
+    file: str
     label: str
     revision: int
     by: str

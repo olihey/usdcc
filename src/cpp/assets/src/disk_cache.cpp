@@ -3,6 +3,7 @@
 #include "usdcc/assets/config.h"
 #include "usdcc/assets/paths.h"
 #include "usdcc/assets/uri.h"
+#include "usdcc/assets/versioning.h"
 
 #include <pxr/base/js/json.h>
 #include <pxr/base/js/value.h>
@@ -226,13 +227,24 @@ void DiskCache::setSharedRoot(const fs::path& root) {
     sharedCache()->m_configLimit = configLimit;
 }
 
+namespace {
+
+// `path` without a pin after its name, for a scheme with revisions: a copy of test.usda@3
+// keeps the extension .usda, for whatever opens the local file (docs/FILE_REVISIONS.md §4.2).
+std::string unpinned(const Endpoint& endpoint, const std::string& path) {
+    const std::shared_ptr<Versioning> versioning = versioningFor(endpoint.scheme);
+    return versioning ? versioning->parse(path).base : path;
+}
+
+}  // namespace
+
 fs::path DiskCache::fileFor(const Endpoint& endpoint, const std::string& path, const Entry& version) const {
     // "/chars/Hero.usd" -> v2/<endpoint>/3f/3f9a1c2e7b04d8aa@7c21aa04.usd: nothing of the
     // path but its extension, so no case, reserved name or length of a server's path
     // matters here. The record beside it says which path it is.
     const std::string key = pathKey(path);
     return m_root / kLayout / endpoint.cacheId() / key.substr(0, 2) /
-           (key + "@" + version.versionKey() + extensionOf(path));
+           (key + "@" + version.versionKey() + extensionOf(unpinned(endpoint, path)));
 }
 
 void DiskCache::handedOut(const fs::path& file) {

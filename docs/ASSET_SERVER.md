@@ -11,7 +11,7 @@ In a cloud it's the same server on the cloud's store.
 signing, its side of the store, the server for reading, the `usdcc://` protocol in usdcc,
 reading (2026-12-11, §15.1), and of phase 2 the server's uploads, delete and move, and saving
 from usdcc. Of phase 3, the server's revisions: publishing, labels and pinned paths (§6, as
-built 2026-12-12).
+built 2026-12-12, per file since 2026-12-14).
 Setting one up, step by step: [guides/ASSET_SERVER.md](guides/ASSET_SERVER.md).
 "Checked" below means read in this repository; "checked online" means read on the live page on
 the day §18 gives; "tried" means run against RustFS on 2026-12-08 (§2.2); everything else is an
@@ -213,9 +213,9 @@ with their fields.
 | `GET /meta/<path>` | The item's or folder's entry of `assets.json`, with the folder tags it has from above |
 | `PATCH /meta/<path>` | Changes it: a JSON Merge Patch (RFC 7386) |
 | `GET /search` | Items by text, tag, kind, folder |
-| `GET /revisions/<item>` | An item's revisions and labels (§6) |
-| `GET /revisions/<item>/<n>` | One revision's manifest |
-| `PUT /labels/<item>/<label>` | Moves a label to a revision |
+| `GET /revisions/<file>` | A file's revisions and labels (§6) |
+| `POST /revisions/<file or folder>` | Publishes a file, or the changed files of a folder (§6) |
+| `PUT /labels/<label>/<file>` | Moves a label to a revision |
 | `GET /changes?since=<n>` | What changed after sequence `n` (§7) |
 | `GET /events` | The same as it happens, as server-sent events |
 | `POST /jobs/lease`, `POST /jobs/<id>/done` | A worker's (§8.5) |
@@ -286,69 +286,67 @@ with their fields.
 
 ## 6. Revisions
 
-Decided 2026-12-12 (§16 #1): a revision is made when someone publishes.
+Decided 2026-12-12 (§16 #1): a revision is made when someone publishes. Decided 2026-12-14: a
+revision is a file's, not a folder's ([FILE_REVISIONS.md](FILE_REVISIONS.md), as built that day).
 
-- **An item has revisions,** numbered from 1. An item is what
-  [ASSET_BROWSER.md](ASSET_BROWSER.md) §8.2 says: an item folder with everything in it, or one
-  loose file.
-- **Publishing makes one:** `POST <library>/revisions/<item>`, with a note, by someone who may
-  write. A save changes the newest only, the plain keys. A write from an S3 tool or a drive
-  makes no revision either, until someone publishes.
-- **An item is a folder** that's published. One inside it can't be, nor one with items inside
-  (`409 in_an_item`, `409 has_items`). A loose file can't be published yet (`400 not_a_folder`).
-- **A revision is a manifest:** who, when, and every file of the item with its hash and its
-  version in the store. A file the store has no version of (`version` empty: a library made
-  before versioning was on) can't be published (`409 no_version`).
+- **A file has revisions,** numbered from 1, with its own labels and history. No folder has
+  revisions. Items stay what [ASSET_BROWSER.md](ASSET_BROWSER.md) §8.2 says, without revisions.
+- **Publishing makes one:** `POST <library>/revisions/<file>`, with a note, by someone who may
+  write: the file as it is now, unless it's what its last revision was (the same SHA-256). On a
+  folder, `{"note", "files"?}`: each file directly in it that changed, or those named. The answer
+  is `{"published": [...], "unchanged": [...]}`, `201` when a revision was made, `200` when none
+  was. A save changes the newest only. A write from an S3 tool or a drive makes no revision either,
+  until someone publishes. A file directly in the library is published as any other.
+- **A revision is a manifest** of that one file: who, when, the note, its hash and its version in
+  the store, and the id of the publish it was part of (`publish`), so a history can say what went
+  together. A file the store has no version of (`version` empty: a library made before versioning
+  was on) can't be published (`409 no_version`).
 - **Numbers are taken in turn:** the manifest is written only if its key isn't there
-  (`If-None-Match: *`), and the next number is tried when it is. Two who publish at once get two
-  numbers (tried, on the store in memory).
+  (`If-None-Match: *`), and the next number is tried when it is. Two who publish one file at once
+  get two numbers.
 
 ```json
 {
   "format": "usdcc-revision",
-  "version": 1,
+  "version": 2,
   "revision": 12,
-  "item": "Props/Crate",
-  "time": "2026-12-06T14:03:11Z",
+  "file": "Props/Crate/Crate.usd",
+  "time": "2026-12-14T14:03:11Z",
   "by": "anna",
   "note": "darker varnish",
-  "files": {
-    "Crate.usd":         { "size": 48211,   "sha256": "9f2c...", "etag": "\"...\"", "time": "...", "versionId": "23c2aa8b-..." },
-    "textures/wood.png": { "size": 4194304, "sha256": "41ab...", "etag": "\"...\"", "time": "...", "versionId": "b0683b8e-..." }
-  }
+  "publish": "6f1c...",
+  "size": 48211, "sha256": "9f2c...", "etag": "\"...\"", "versionId": "23c2aa8b-..."
 }
 ```
 
-- **Where they are:** the manifests in the item's `.asset_info/revisions/`, in the bucket,
-  written by the server. The content is the store's own versions. A texture that didn't change
-  between revisions has no new version, and both manifests name the same one.
-- **The newest revision is the plain keys,** as a library folder has them.
-- **A revision is a path:** `Props/Crate@12/Crate.usd`. Relative paths inside the item
-  (`textures/wood.png`) stay in revision 12, with nothing special in USD. `Props/Crate/` is always
-  the newest.
-- **A label is a name for a revision that can move:** `Props/Crate@approved/`. Who may move one is
-  a permission (§12), `labels`: `PUT <library>/labels/<label>/<item>` with `{"revision": n}`,
-  `DELETE` to take it away. The item's labels are one file, `.asset_info/revisions/labels.json`,
-  written on its ETag. A label is a lowercase letter, then letters, digits, `_` and `-`.
+- **Where they are:** beside the file, in its folder's `.asset_info/revisions/<file name>/`:
+  `<n>.json` and `labels.json`, written by the server. The content is the store's own versions.
+  Manifests of version 1 (an item's, before 2026-12-14) aren't read.
+- **The newest is the plain key,** as a library folder has it.
+- **A revision is a path:** `Props/Crate/Crate.usd@12`. Only the last name takes a pin, and only a
+  name with an extension: `me@studio.txt`, `wood@2.png` and a folder's `@` are plain names.
+  Relative paths in a pinned file get the newest of what they name, unless pinned themselves
+  (`./geo.usd@4`). `Props/Crate/Crate.usd` is always the newest.
+- **A label is a name for a revision that can move:** `Props/Crate/Crate.usd@approved`. Who may
+  move one is a permission (§12), `labels`: `PUT <library>/labels/<label>/<file>` with
+  `{"revision": n}`, `DELETE` to take it away. A label is a lowercase letter, then letters,
+  digits, `_` and `-`, written on the labels file's ETag.
 - **A pinned path is read only:** an upload, a delete or a move to or from one is refused
-  (`400 pinned`).
+  (`400 pinned`), whether or not there's a revision there, so no file can hide one.
 - **`HEAD` says which revision a path is** (`x-usdcc-revision`). A number's never changes, and
   says so (`Cache-Control: immutable`); a label's does.
 - **The server resolves `@12`:** it reads the manifest and signs a URL for that version of the
   file. usdcc only has to keep `@12` in the path. A pinned stage needs the server, or the cache
-  (§7).
-- **What a revision doesn't cover:** a reference that leaves the item (`../Shared/wood.mtlx`) gets
-  the newest of what it points at.
-- **Kept:** every revision by default; a library can keep the last N, or those newer than a
-  time. A labelled revision is always kept. Removing a revision removes the store's versions
-  that no other manifest names (one version removed: tried).
+  (§7). A folder's listing has the newest of each file, never its revisions.
+- **Kept:** every revision. A labelled one is always kept.
 - **The store's own rules for old versions stay off:** they'd remove what a manifest names.
-- **A delete leaves a marker in the store** and the versions under it (tried). The item's
-  revisions stay, and taking the marker away brings it back.
-- **A write around the server** (§11) is a version in the store like any other. It's in the
-  next revision someone publishes; who it's by is the store's user.
-- **After a move** the older revisions' files are where they were, as versions under the old
-  keys. A manifest names the key with the version where it isn't the item's own.
+- **A delete leaves a marker in the store** and the versions under it (tried). The file's
+  revisions stay, and its pinned paths still read. Publishing that name again goes on from its
+  last number.
+- **A move through the server** takes the file's `.asset_info/revisions/<name>/` with it; a
+  manifest still finds its version under the key it was published at. A move to a name that has
+  revisions of its own is refused (`409 exists`). A rename around the server leaves the revisions
+  under the old name.
 
 ## 7. Caching on the client
 

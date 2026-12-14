@@ -134,9 +134,9 @@ public:
     virtual bool canPut() const { return false; }
 
     // A named operation of the server's own, JSON in and out (docs/ASSET_PATH_ACTIONS.md §6.1):
-    // "move_label" on "/Props/Crate@12/" with {"label": "approved"}. With the endpoint's login,
-    // which stays here: a script gets the answer, never the token. "Not supported" for an
-    // operation the protocol doesn't have, and unless overridden.
+    // "move_label" on "/Props/Crate/Crate.usd" with {"label": "approved", "revision": 12}. With
+    // the endpoint's login, which stays here: a script gets the answer, never the token. "Not
+    // supported" for an operation the protocol doesn't have, and unless overridden.
     virtual Result<std::string> call(const Endpoint& endpoint, const std::string& path, const std::string& operation,
                                      const std::string& json, Cancel& cancel);
     // The operations call() has, for a script to ask; none unless overridden.

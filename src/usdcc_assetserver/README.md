@@ -115,10 +115,11 @@ the same, made from the code, with every field; `/openapi.json` is that for a pr
 | `DELETE <library>/files/<path>` | Removes a file. Its versions stay in the store, under a marker whose `version` is answered |
 | `POST <library>/move` | `{"from": "…", "to": "…"}`: renames or moves a file (`200`) or a folder (`202`, with an `id`) |
 | `GET <library>/moves/<id>` | How far a folder's move is: `state`, `files`, `copied`, `removed`, `failed` |
-| `POST <library>/revisions/<item>` | `{"note": "…"}`: publishes the item folder as its next revision (`201`): `revision`, `time`, `by`, `note`, `files` |
-| `GET <library>/revisions/<path>` | The revisions of the item `path` is in (the item, or a file or folder in it, pinned or not), newest first, each with its labels; `labels`, each label's revision; and `item`, which item that is. A path in no item is answered for its folder, with none |
-| `PUT <library>/labels/<label>/<item>` | `{"revision": n}`: sets or moves a label. Needs `labels` |
-| `DELETE <library>/labels/<label>/<item>` | Takes a label away (`204`) |
+| `POST <library>/revisions/<file>` | `{"note": "…"}`: publishes the file as its next revision, unless it's as its last one has it. Answers `published`, each revision made (`file`, `revision`, `time`, `by`, `note`, `publish`, `labels`), and `unchanged`, the files that got none: `201` when one was made, `200` when none was |
+| `POST <library>/revisions/<folder>` | `{"note": "…", "files": […]}`: publishes every file directly in the folder (not below it, not a name with a dot first) that changed, or only those `files` names. Each gets a revision of its own; they share `publish` |
+| `GET <library>/revisions/<file>` | The file's revisions (`file` pinned or not), newest first, each with its labels; `labels`, each label's revision; and `file`. None for a file never published; `400 not_a_file` for a folder |
+| `PUT <library>/labels/<label>/<file>` | `{"revision": n}`: sets or moves a label of the file. Needs `labels` |
+| `DELETE <library>/labels/<label>/<file>` | Takes a label away (`204`), or `404` when the file has none of that name |
 
 ```
 curl --oauth2-bearer "$TOKEN" https://assets.studio.local:8443/api/v1/libraries/show/tree/Props
@@ -128,14 +129,18 @@ curl --oauth2-bearer "$TOKEN" -L -O https://assets.studio.local:8443/api/v1/libr
 - **The store is asked with no login,** only the URL. `curl -L` leaves the token behind when it
   follows the redirect, as it should: the store refuses a signed URL that comes with one.
 - **A URL that has run out** is refused by the store with `403`. Ask the server again.
-- **A pinned path,** `Props/Crate@3/crate.usda` or `Props/Crate@approved/…`, reads that
-  revision in `tree`, `files` and `urls`. `HEAD` says which in `x-usdcc-revision`. It can't be
-  written: `400 pinned`.
+- **A revision is a file's,** with its own numbers from 1, its own labels and its own history,
+  kept beside it in `<folder>/.asset_info/revisions/<name>/`. Only publishing makes one: a save
+  changes the newest. A move through `move` takes a file's revisions along; a delete leaves them,
+  and publishing that name again goes on from the last number.
+- **A pinned path,** `Props/Crate/crate.usda@3` or `…/crate.usda@approved`, reads that revision
+  in `files` and `urls`. `HEAD` says which in `x-usdcc-revision`. Only the file's own name is
+  pinned, and only a name with a dot before the `@`: `oli@3/x.usda`, `me@studio.txt` and `v@2`
+  are plain paths. A pinned path is never written: `400 pinned`.
 - **A refusal** is the HTTP status and `{"code": "…", "message": "…"}`, the message a sentence
   for the user: `no_token`, `bad_token`, `not_allowed`, `no_library`, `not_found`, `too_many`,
   `bad_path`, `bad_request`, and for writing `not_a_file`, `not_a_folder`, `too_large`, `exists`,
-  `busy`, and for revisions `no_revision`, `pinned`, `bad_label`, `empty`, `in_an_item`,
-  `has_items`, `no_version`.
+  `busy`, and for revisions `no_revision`, `pinned`, `bad_label`, `empty`, `no_version`.
 - **Folders whose name begins with a dot,** as `.asset_info`, aren't listed. What's in them is
   there for who asks by path.
 - **The SHA-256 is left out while it isn't known:** a file that reached the store without one,

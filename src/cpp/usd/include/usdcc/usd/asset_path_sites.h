@@ -28,7 +28,7 @@ struct AssetPathSite {
     Kind kind = Kind::Value;
     std::string layer;      // the identifier of the layer it's written in
     PXR_NS::SdfPath path;   // the prim spec (possibly in a variant: /V{v=x}), the attribute spec; empty for a sublayer
-    std::string assetPath;  // as written: "../Crate@approved/Crate.usd"
+    std::string assetPath;  // as written: "../Crate/Crate.usd@approved"
 
     bool operator==(const AssetPathSite& other) const;
 };

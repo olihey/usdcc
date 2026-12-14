@@ -339,13 +339,13 @@ void bindAssets(py::module_& m) {
         },
         py::arg("uri"), py::arg("environment"), py::arg("origin"));
     m.def(
-        "asset_parse_folder_pin",
+        "asset_parse_file_pin",
         [](const std::string& path) {
-            const assets::Pin pin = assets::parseFolderPin(path);
+            const assets::Pin pin = assets::parseFilePin(path);
             return py::make_tuple(pin.base, pin.pin);
         },
         py::arg("path"));
-    m.def("asset_with_folder_pin", &assets::withFolderPin, py::arg("path"), py::arg("pin"));
+    m.def("asset_with_file_pin", &assets::withFilePin, py::arg("path"), py::arg("pin"));
     py::module_::import("atexit").attr("register")(py::cpp_function([]() { removeScriptedVersionings(); }));
 }
 

@@ -931,7 +931,7 @@ USDCC_TEST(assets_rights_are_asked_once_without_waiting) {
 
 namespace {
 
-// Revisions of fake:// files, pinned on their folder as the asset server's are: every file has
+// Revisions of fake:// files, pinned after their name as the asset server's are: every file has
 // 14 (newest), 12 (approved) and 11.
 class FakeVersioning : public Versioning {
 public:
@@ -940,9 +940,9 @@ public:
     std::string lastPath, lastUrl;
     std::mutex mutex;
 
-    Pin parse(const std::string& assetPath) const override { return parseFolderPin(assetPath); }
+    Pin parse(const std::string& assetPath) const override { return parseFilePin(assetPath); }
     std::string withPin(const std::string& assetPath, const std::string& pin) const override {
-        return withFolderPin(assetPath, pin);
+        return withFilePin(assetPath, pin);
     }
     Result<std::vector<Revision>> revisions(const Endpoint& endpoint, const std::string& path, Cancel&) override {
         if (delayMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delayMs.load()));
@@ -959,17 +959,24 @@ public:
 
 }  // namespace
 
-USDCC_TEST(assets_folder_pins) {
-    CHECK(parseFolderPin("fake://studio/chars@12/hero.usda").base == "fake://studio/chars/hero.usda" &&
-              parseFolderPin("fake://studio/chars@12/hero.usda").pin == "12",
-          "the pin on the folder");
-    CHECK(parseFolderPin("fake://studio/chars/hero.usda").pin.empty(), "none: the newest");
-    CHECK(parseFolderPin("fake://studio/hero.usda").pin.empty() && parseFolderPin("hero@3.usda").pin.empty(),
-          "the server's name and a file's own @ are no pin");
-    CHECK(withFolderPin("fake://studio/chars@12/hero.usda", "approved") == "fake://studio/chars@approved/hero.usda",
-          "pinned again");
-    CHECK(withFolderPin("fake://studio/chars@12/hero.usda", "") == "fake://studio/chars/hero.usda", "the newest");
-    CHECK(withFolderPin("fake://studio/hero.usda", "12") == "fake://studio/hero.usda", "no folder to pin");
+USDCC_TEST(assets_file_pins) {
+    CHECK(parseFilePin("fake://studio/chars/hero.usda@12").base == "fake://studio/chars/hero.usda" &&
+              parseFilePin("fake://studio/chars/hero.usda@12").pin == "12",
+          "the pin after the file's name");
+    CHECK(parseFilePin("fake://studio/chars/hero.usda@approved").pin == "approved" && parseFilePin("hero.usda@3").pin == "3",
+          "a label, and a relative path");
+    CHECK(parseFilePin("fake://studio/chars/hero.usda").pin.empty(), "none: the newest");
+    CHECK(parseFilePin("fake://studio/chars@12/hero.usda").pin.empty() && parseFilePin("hero@3.usda").pin.empty() &&
+              parseFilePin("fake://studio/me@studio.txt").pin.empty() && parseFilePin("fake://studio/v@2").pin.empty() &&
+              parseFilePin("fake://studio/a.usda@Big").pin.empty() && parseFilePin("fake://studio/a.usda@012").pin.empty(),
+          "a folder's '@', one inside the name, a name without an extension and what isn't a pin are no pin");
+    CHECK(parseFilePin("fake://studio/me@studio.txt@4").base == "fake://studio/me@studio.txt" &&
+              parseFilePin("fake://studio/me@studio.txt@4").pin == "4",
+          "a name with an '@' of its own, pinned");
+    CHECK(withFilePin("fake://studio/chars/hero.usda@12", "approved") == "fake://studio/chars/hero.usda@approved", "pinned again");
+    CHECK(withFilePin("fake://studio/chars/hero.usda@12", "") == "fake://studio/chars/hero.usda", "the newest");
+    CHECK(withFilePin("./hero.usda", "12") == "./hero.usda@12", "relative stays relative");
+    CHECK(withFilePin("fake://studio/chars/v", "12") == "fake://studio/chars/v", "a name without an extension can't be pinned");
 }
 
 USDCC_TEST(assets_revisions_are_asked_once_without_waiting) {
@@ -989,16 +996,16 @@ USDCC_TEST(assets_revisions_are_asked_once_without_waiting) {
 
     const Context test(f.config, "test");
     versioning->delayMs = 100;
-    CHECK(!knownRevisions("fake://studio/chars@12/hero.usda", test, "") &&
+    CHECK(!knownRevisions("fake://studio/chars/hero.usda@12", test, "") &&
               !knownRevisions("fake://studio/chars/hero.usda", test, ""),
           "unknown at first, whatever the pin: the menu doesn't wait");
     CHECK(waitFor(1), "the listener is told when they come");
-    const auto known = knownRevisions("fake://studio/chars@approved/hero.usda", test, "");
+    const auto known = knownRevisions("fake://studio/chars/hero.usda@approved", test, "");
     CHECK(known && known->ok() && known->value.size() == 3 && known->value.front().id == "14", "then known, newest first");
     CHECK(versioning->asked == 1, "asked once for the file: %d", versioning->asked.load());
     {
         const std::lock_guard<std::mutex> lock(versioning->mutex);
-        CHECK(versioning->lastPath == "/chars@12/hero.usda" && !versioning->lastUrl.empty(),
+        CHECK(versioning->lastPath == "/chars/hero.usda@12" && !versioning->lastUrl.empty(),
               "the server's own path, pin and all: %s", versioning->lastPath.c_str());
     }
     versioning->delayMs = 0;

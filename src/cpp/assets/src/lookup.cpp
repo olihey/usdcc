@@ -100,12 +100,20 @@ Lookups::SharedListing listingOf(Transport& transport, const Endpoint& endpoint,
     return shared;
 }
 
+// Whether `path` names a revision of a file: a listing has its newest, never the revision.
+bool isPinned(const Endpoint& endpoint, const std::string& path) {
+    const std::shared_ptr<Versioning> versioning = versioningFor(endpoint.scheme);
+    return versioning && !versioning->parse(path).pin.empty();
+}
+
 // What `endpoint` says about the file at `path`: from its folder's listing, or, for a
-// protocol that can't list, from a stat of the file itself.
+// protocol that can't list or a pinned path, from a stat of the file itself.
 Result<Entry> lookUp(Transport& transport, const Endpoint& endpoint, const Uri& uri, Lookups* scope) {
     Lookups& lookups = scope ? *scope : sharedLookups();
 
-    const Lookups::SharedListing listing = listingOf(transport, endpoint, uri.folder(), lookups);
+    const Lookups::SharedListing listing = isPinned(endpoint, uri.path)
+                                               ? std::make_shared<Lookups::Listing>(Lookups::Listing::failure(Status::NotSupported))
+                                               : listingOf(transport, endpoint, uri.folder(), lookups);
     if (listing->ok()) {
         // A listing has real names; the path may spell one with escapes.
         const auto found = listing->value.find(percentDecode(uri.fileName()));

@@ -1,18 +1,17 @@
-"""Revisions over the API: publishing an item, its history, and its labels (docs/ASSET_SERVER.md §6).
+"""Revisions over the API: publishing files, a file's history, and its labels
+(docs/FILE_REVISIONS.md §3.3).
 
-Reading a revision is reading a path with its pin, `Props/Crate@12/Crate.usd`, through the calls
-of files.py; this is what makes and names them.
+Reading a revision is reading a path with its pin, `oli/test.usda@3`, through the calls of
+files.py; this is what makes and names them.
 """
 
 from __future__ import annotations
-
-import asyncio
 
 from fastapi import APIRouter, Request, Response
 
 from ..revisions import is_label, split_pin
 from . import models
-from .app import Caller, Labeller, Reader, Refusal, Writer, libraries_of, revisions_of, settings_of
+from .app import Caller, Labeller, Reader, Refusal, Writer, revisions_of, settings_of
 from .files import clean
 
 router = APIRouter()
@@ -26,72 +25,88 @@ _REFUSALS = {
 }
 
 
-async def refuse_pinned(request: Request, library: str, path: str) -> None:
-    """A refusal when `path` writes into a revision: `Props/Crate@12/…` where `Props/Crate` is there.
+def refuse_pinned(path: str) -> None:
+    """A refusal when `path` is a revision: `oli/test.usda@3`, which is what was published, and stays so.
 
-    A revision is what was published, and stays so. A folder of another name with an `@`
-    (`me@studio/`) is written as any other.
+    A folder with an `@` in its name (`oli@3/`) and a file whose `@` is followed by no pin
+    (`me@studio.txt`) are written as any other.
     """
     pinned = split_pin(path)
-    if pinned is None:
-        return
-    index = libraries_of(request).index
-    if await asyncio.to_thread(index.folder, library, pinned.item) is not None:
+    if pinned is not None:
         raise Refusal(
             400,
             "pinned",
-            f"'{path}' is in revision '{pinned.pin}' of '{pinned.item}', which can't be changed: write to "
-            f"'{pinned.item}' and publish it",
+            f"'{path}' is revision '{pinned.pin}' of '{pinned.file}', which can't be changed: write to "
+            f"'{pinned.file}' and publish it",
         )
 
 
 @router.post(
-    "/libraries/{library}/revisions/{item:path}",
-    summary="Publishes an item: its files as they are now become its next revision",
+    "/libraries/{library}/revisions/{path:path}",
+    summary="Publishes a file, or the files of a folder: each as it is now becomes its next revision",
     description=(
-        "An item is a folder. Its files, but not what's in a folder of it whose name begins with a dot, are kept "
-        "as the revision with the store's version of each, and `<item>@<n>/…` reads them from then on. Saving "
-        "changes only the newest; nothing is a revision until it's published. Items don't nest, and an item's "
-        "path has no `@`."
+        "For a file, that file. For a folder, every file directly in it (not in a folder of it, and not one whose "
+        "name begins with a dot) that changed since its last revision, or only those `files` names. Each file "
+        "gets a revision of its own, numbered from 1, which `<file>@<n>` reads from then on; the revisions one "
+        "publish made share their `publish`. A file whose content is its last revision's gets none, and is in "
+        "`unchanged`. `201` when a revision was made, `200` when none was. Saving changes only the newest; "
+        "nothing is a revision until it's published."
     ),
     status_code=201,
-    responses=_REFUSALS,
+    responses={**_REFUSALS, 200: {"model": models.Published}},
 )
 async def publish(
-    request: Request, library: Writer, user: Caller, item: str, asked: models.PublishRequest
-) -> models.Revision:
-    item = clean(item, "folder")
-    made = await revisions_of(request).publish(
-        library, item, by=user.name, note=asked.note, most=settings_of(request).folder_limit
+    request: Request, response: Response, library: Writer, user: Caller, path: str, asked: models.PublishRequest
+) -> models.Published:
+    path = clean(path, "file")
+    refuse_pinned(path)
+    done = await revisions_of(request).publish(
+        library, path, by=user.name, note=asked.note, names=asked.files, most=settings_of(request).folder_limit
     )
-    return models.Revision(
-        revision=made.revision, time=made.time, by=made.by, note=made.note, files=len(made.files), labels=[]
+    if not done.made:
+        response.status_code = 200
+    return models.Published(
+        published=[
+            models.PublishedRevision(
+                file=made.file,
+                revision=made.revision,
+                time=made.time,
+                by=made.by,
+                note=made.note,
+                publish=made.publish,
+                labels=[],
+            )
+            for made in done.made
+        ],
+        unchanged=done.unchanged,
     )
 
 
 @router.get(
     "/libraries/{library}/revisions/{path:path}",
-    summary="The revisions of the item a path is in, the newest first, with their labels",
+    summary="The revisions of a file, the newest first, with their labels",
     description=(
-        "`path` is the item, or a file or folder in it, pinned or not: `item` says which item that is. A path "
-        "in no item is answered for its own folder, a file's for the folder it's in, with no revisions: what "
-        "publishing would make an item of. `item` is empty for a file directly in the library."
+        "`path` is a file, pinned or not: the answer is the same file's. A file that was never published has no "
+        "revisions; one that was deleted keeps them. A folder has none: `400 not_a_file`."
     ),
     responses=_REFUSALS,
 )
 async def history(request: Request, library: Reader, path: str) -> models.History:
-    path = clean(path, "folder")
+    path = clean(path, "file")
     revisions = revisions_of(request)
-    item = await revisions.item_of(library, path)
-    if not item:
-        return models.History(item="", revisions=[], labels={})
-    found = await revisions.history(library, item)
-    labels = await revisions.labels(library, item)
+    file = await revisions.file_of(library, path)
+    found = await revisions.history(library, file)
+    labels = await revisions.labels(library, file)
     return models.History(
-        item=item,
+        file=file,
         revisions=[
             models.Revision(
-                revision=one.revision, time=one.time, by=one.by, note=one.note, files=one.files, labels=list(one.labels)
+                revision=one.revision,
+                time=one.time,
+                by=one.by,
+                note=one.note,
+                publish=one.publish,
+                labels=list(one.labels),
             )
             for one in found
         ],
@@ -109,29 +124,38 @@ def _label(label: str) -> str:
     return label
 
 
+def _file(path: str) -> str:
+    path = clean(path, "file")
+    if not path:
+        raise Refusal(400, "bad_path", "A label is on a file's revision: name the file")
+    refuse_pinned(path)
+    return path
+
+
 @router.put(
-    "/libraries/{library}/labels/{label}/{item:path}",
-    summary="Puts a label on a revision, moving it from where it was",
-    description="`<item>@<label>/…` reads that revision from then on. Needs the right `labels`.",
+    "/libraries/{library}/labels/{label}/{file:path}",
+    summary="Puts a label on a revision of a file, moving it from where it was",
+    description="`<file>@<label>` reads that revision from then on. Needs the right `labels`.",
     responses=_REFUSALS,
 )
 async def set_label(
-    request: Request, library: Labeller, user: Caller, label: str, item: str, asked: models.LabelRequest
+    request: Request, library: Labeller, user: Caller, label: str, file: str, asked: models.LabelRequest
 ) -> models.LabelSet:
-    item, label = clean(item, "folder"), _label(label)
-    made = await revisions_of(request).set_label(library, item, label, asked.revision, by=user.name)
-    return models.LabelSet(item=item, label=label, revision=made.revision, by=made.by, time=made.time)
+    file, label = _file(file), _label(label)
+    made = await revisions_of(request).set_label(library, file, label, asked.revision, by=user.name)
+    return models.LabelSet(file=file, label=label, revision=made.revision, by=made.by, time=made.time)
 
 
 @router.delete(
-    "/libraries/{library}/labels/{label}/{item:path}",
-    summary="Takes a label off the item",
-    description="Paths pinned to it no longer read anything. Needs the right `labels`.",
+    "/libraries/{library}/labels/{label}/{file:path}",
+    summary="Takes a label off a file",
+    description="`<file>@<label>` no longer reads anything. `404` when the file has no such label. Needs the right "
+    "`labels`.",
     status_code=204,
     responses=_REFUSALS,
 )
-async def remove_label(request: Request, library: Labeller, label: str, item: str) -> Response:
-    item, label = clean(item, "folder"), _label(label)
-    if not await revisions_of(request).remove_label(library, item, label):
-        raise Refusal(404, "not_found", f"'{item}' has no label '{label}'")
+async def remove_label(request: Request, library: Labeller, label: str, file: str) -> Response:
+    file, label = _file(file), _label(label)
+    if not await revisions_of(request).remove_label(library, file, label):
+        raise Refusal(404, "not_found", f"'{file}' has no label '{label}'")
     return Response(status_code=204)

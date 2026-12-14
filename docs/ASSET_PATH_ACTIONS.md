@@ -69,7 +69,7 @@ What the asset server brings, and what the others are likely to:
 
 | What | Asset server | Other resolvers (assumptions) |
 |---|---|---|
-| A path pinned to one revision | `Props/Crate@12/Crate.usd` | AYON, ShotGrid: a version in the path or the query; Nucleus: `?checkpoint=`; S3: a version id |
+| A path pinned to one revision | `Props/Crate/Crate.usd@12` | AYON, ShotGrid: a version in the path or the query; Nucleus: `?checkpoint=`; S3: a version id |
 | A name for a revision that moves | `@approved` | AYON's "hero" version; a tracker's status |
 | The revisions of an item, with who, when and why | `GET /revisions/<item>` | Most |
 | Actions on the server | Move a label, show history | Approve, request a review, open the task, publish |
@@ -119,12 +119,12 @@ std::shared_ptr<Versioning> versioningFor(const std::string& scheme);
 - **In Python** the same three calls, with `usdcc.assets.register_versioning(scheme, obj)`.
 - **`parse` and `withPin` are text only,** so a menu and the asset field can call them on the
   main thread.
-- **An `@` in a path** (the asset server's `Crate@12/`) ends USDA's `@…@` quoting. OpenUSD
-  writes such a path as `@@@./Crate@12/Crate.usd@@@` and reads it back unchanged, in sublayers,
+- **An `@` in a path** (the asset server's `Crate.usd@12`) ends USDA's `@…@` quoting. OpenUSD
+  writes such a path as `@@@./Crate.usd@12@@@` and reads it back unchanged, in sublayers,
   references and values (checked on 26.11); USDA written by hand, and tests, must quote it so.
-- **Relative paths:** `parse` gets the path as written. A relative path inside a pinned item
-  (`textures/wood.png` in `Crate@12/`) has no pin of its own and isn't offered one; it follows
-  its layer ([ASSET_SERVER.md](ASSET_SERVER.md) §6).
+- **Relative paths:** `parse` gets the path as written. A relative path without a pin of its
+  own (`textures/wood.png` in `Crate.usd@12`) isn't offered one, and gets the newest
+  ([ASSET_SERVER.md](ASSET_SERVER.md) §6).
 
 ### 4.2 What usdcc builds from it
 
@@ -158,13 +158,14 @@ std::shared_ptr<Versioning> versioningFor(const std::string& scheme);
   - `forgetRevisionsOf()` runs on `forgetUris()`; `forgetLookups()` forgets them all.
   - **A scheme with no server in the configuration** (a Python resolver's) is asked with an
     empty endpoint, and the path is the whole URI.
-  - `parseFolderPin()`/`withFolderPin()`: the asset server's pin on the file's folder
-    (`chars@12/hero.usda`). The part after `//` is the host, never a folder.
+  - `parseFilePin()`/`withFilePin()`: the asset server's pin after the file's name
+    (`chars/hero.usda@12`), only on a name with an extension ([FILE_REVISIONS.md](FILE_REVISIONS.md)).
+    It was a pin on the folder until 2026-12-14.
   - `revisionFor(revisions, pin)`: the revision a pin names, by id then label; the newest for
     no pin.
 - **The context:** `versioning()`, `pin()`, `withPin(pin)` and `revisions()`. `revisions()`
   throws `AskingServer` until the server has said, and the server's message when it couldn't
-  list them. A relative path gets revisions only when it's pinned itself (`../props@12/crate.usda`).
+  list them. A relative path gets revisions only when it's pinned itself (`../props/crate.usda@12`).
 - **In every menu of one path** (the app's block, §5.7): **Revision ▸**, **Pin to This
   Revision** and **Use Newest**, greyed out with their reason. Not in the Open dialog, which
   has a choice of its own, and no Revision ▸ for several Dependencies rows. The submenu shows
@@ -182,8 +183,8 @@ std::shared_ptr<Versioning> versioningFor(const std::string& scheme);
 - **Python:** `usdcc.assets.register_versioning(scheme, obj)`, where `obj` has `parse`,
   `with_pin` and `revisions(path, server)`, returning `Revision`s or dicts. The Plugins panel
   lists it, and a reload takes it away. Also `parse_pin`, `with_pin`,
-  `revisions(path, environment=None, origin=None)` (it waits), `parse_folder_pin` and
-  `with_folder_pin`.
+  `revisions(path, environment=None, origin=None)` (it waits), `parse_file_pin` and
+  `with_file_pin`.
 - **Decided while building:**
   - The revision commands are part of the app's block, not a plugin's, so every menu of a path
     has them in the same place.
@@ -191,7 +192,7 @@ std::shared_ptr<Versioning> versioningFor(const std::string& scheme);
 - **Not built yet:** the Asset Browser's strip, and the change feed's "a new revision" (both
   wait for the asset server).
 - **Tests:**
-  - **Pass on Linux:** `assets_folder_pins` and `assets_revisions_are_asked_once_without_waiting`
+  - **Pass on Linux:** `assets_file_pins` (was `assets_folder_pins`) and `assets_revisions_are_asked_once_without_waiting`
     (fake protocol, against the real `usdcc_assets`); `asset_path_actions_revisions`; the Python
     side through the bindings in a harness module.
   - **Also passed here,** in a build of the menu, field and picker sources alone:
@@ -204,21 +205,23 @@ std::shared_ptr<Versioning> versioningFor(const std::string& scheme);
 ### 4.4 With the asset server, as built
 
 *Built 2026-12-12, phase 4, on the asset server's revisions
-([ASSET_SERVER.md](ASSET_SERVER.md) §6).*
+([ASSET_SERVER.md](ASSET_SERVER.md) §6); per file since 2026-12-14
+([FILE_REVISIONS.md](FILE_REVISIONS.md)).*
 
 - **Its `Versioning`,** in [assetserver_protocol.cpp](../src/plugins/assetserver/assetserver_protocol.cpp):
-  - **The pin is on the item's folder,** as the server reads it: the first folder named
-    `<name>@<n>` or `<name>@<label>`, never the file's own name (`wood@2.png` is a file). A
-    label is a lowercase letter, then letters, digits, `_` and `-`.
-  - **Which folder is the item is the server's to say:** `GET revisions/<path>` answers for a
-    file anywhere in an item, pinned or not, with the item it found. `revisions()` keeps that
-    answer, so `withPin()` pins `Props/Crate/tex/wood.png` as `Props/Crate@12/tex/wood.png` and
-    not on `tex`. A path nobody asked about yet is pinned on the folder it's in, where most
-    items have their files. The answers are kept by the path in the library, whatever the
-    server: two servers with the same library are taken to have the same items.
-- **Its `call()`:** `history`, `publish` (`{"note"}`), `move_label` (`{"label", "revision"}`)
-  and `remove_label` (`{"label"}`), on the item the path is in; the server's answer comes back as
-  it is. A file directly in the library is in no item, and publishing it says so.
+  - **The pin is after the file's name,** as the server reads it: `Crate.usd@12`,
+    `Crate.usd@approved`, by `parseFilePin()`. Text only: a file's path is its own key, so
+    nothing is learned from the server. A label is a lowercase letter, then letters, digits, `_`
+    and `-`.
+  - **`revisions()`** asks `GET revisions/<file>`, without the pin; a file with nothing there
+    has none.
+- **The extension of a pinned file** is its name's: `CachingResolver::_GetExtension()` takes the
+  pin off for a scheme with versioning, so Sdf and Hio choose the format of `Crate.usd@12` as
+  `usd`, and the disk cache's copy keeps `.usd`. A pinned path is looked up with a stat of its
+  own, not in its folder's listing, which has only the newest.
+- **Its `call()`:** `history`, `publish` (`{"note"}`, or on a folder `{"note", "files"}`),
+  `move_label` (`{"label", "revision"}`) and `remove_label` (`{"label"}`), on the file the path
+  names without its pin; the server's answer comes back as it is.
 - **Its `rights()`:** `GET /api/v1`'s rights for the endpoint's library: `read`, `write`,
   `labels`, `meta`; `admin` is all of them.
 - **The commands are the app's,** in the block every menu of a path has (§5.7), for any protocol
@@ -226,8 +229,9 @@ std::shared_ptr<Versioning> versioningFor(const std::string& scheme);
   library with no Qt and no `Host`, and the dialogs they need are the app's. Each is greyed out
   with why, and a call goes on a worker (`core::runOnWorker`); its failure is a toast in the
   server's words, and on success the path's answers are forgotten (§7) so the panels ask again.
-  - **Publish...** (`publish`, the right `write`): a note, then the item's files as they are now
-    become its next revision. From the Open dialog too.
+  - **Publish...** (`publish`, the right `write`): a note, then the file as it is now becomes
+    its next revision, unless it hasn't changed. With several Dependencies rows, one note for
+    all of them, a call each, and one toast for what came of it. From the Open dialog too.
   - **Approve This Revision** (`move_label`, the right `labels`): `approved` on the revision the
     path is pinned to, the newest without a pin. It asks first; greyed when it's approved
     already.
@@ -242,12 +246,12 @@ std::shared_ptr<Versioning> versioningFor(const std::string& scheme);
   - **Pass here:** `assets_assetserver_revisions_publish_pin_and_label` (the fake asset server of
     the test program, which has revisions now; 30 checks), `asset_path_menu_server_revisions`
     (the five commands on a server with those operations, dialogs answered; 20 checks), and
-    the server's `test_the_history_of_a_path_says_its_item`.
+    the server's `test_api_revisions.py`.
   - **Against the real server:** `assets_assetserver_revisions_on_a_real_server`, when
     `USDCC_ASSETSERVER_E2E` is set: publish, save, publish again, read revision 1 and open a
     stage at it, a label put on it and read, a revision that isn't there, a revision not saved
-    over. It passed here against the real server on the tests' S3 store in memory, its events a
-    second late. The CI login has `labels` now. **It hasn't run against RustFS.**
+    over. Rewritten for files on 2026-12-14 and not run here since: the Linux job of
+    `build.yml` runs it.
 
 ## 5. Commands
 
@@ -293,7 +297,7 @@ host.addAssetPathAction(action);  // and AssetPathActions::instance().add() else
 
 | Field | What |
 |---|---|
-| `asset_path` | As written: `../Crate@approved/Crate.usd` |
+| `asset_path` | As written: `../Crate/Crate.usd@approved` |
 | `resolved_path` | What it resolves to, as `displayAssetPath()` shows it, logical |
 | `scheme`, `environment`, `origin` | The scheme; the stage's environment; the endpoint that answered |
 | `pin`, `revision` | From `Versioning` (§4) when the scheme has one: the pin as written, and the revision it resolves to |
@@ -606,7 +610,7 @@ class Transport {
 ```
 
 ```python
-usdcc.assets.call("lib://show/Props/Crate@12/", "move_label", {"label": "approved"})
+usdcc.assets.call("lib://show/Props/Crate/Crate.usd@12", "move_label", {"label": "approved", "revision": 12})
 ```
 
 - **Credentials stay in C++,** in the protocol, as for every fetch and save.

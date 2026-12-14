@@ -277,9 +277,9 @@ namespace {
 class TestVersioning : public usdcc::assets::Versioning {
 public:
     std::atomic<int> asked{0};
-    usdcc::assets::Pin parse(const std::string& path) const override { return usdcc::assets::parseFolderPin(path); }
+    usdcc::assets::Pin parse(const std::string& path) const override { return usdcc::assets::parseFilePin(path); }
     std::string withPin(const std::string& path, const std::string& pin) const override {
-        return usdcc::assets::withFolderPin(path, pin);
+        return usdcc::assets::withFilePin(path, pin);
     }
     usdcc::assets::Revisions revisions(const usdcc::assets::Endpoint&, const std::string& path,
                                        usdcc::assets::Cancel&) override {
@@ -309,9 +309,9 @@ std::vector<usdcc::assets::Revision> revisionsOnceKnown(const AssetPathContext& 
 USDCC_TEST(asset_path_actions_revisions) {
     const auto versioning = std::make_shared<TestVersioning>();
     usdcc::assets::registerVersioning("ver", versioning);
-    const AssetPathContext pinned = usdcc::usd::pickedPathContext("ver://lib/chars@approved/hero.usda");
+    const AssetPathContext pinned = usdcc::usd::pickedPathContext("ver://lib/chars/hero.usda@approved");
     CHECK(pinned.versioning() == versioning && pinned.pin() == std::string("approved"), "its scheme's, and its pin");
-    CHECK(pinned.withPin("12") == "ver://lib/chars@12/hero.usda" && pinned.withPin({}) == "ver://lib/chars/hero.usda",
+    CHECK(pinned.withPin("12") == "ver://lib/chars/hero.usda@12" && pinned.withPin({}) == "ver://lib/chars/hero.usda",
           "pinned again, or to the newest");
     bool asking = false;
     try {
@@ -324,15 +324,15 @@ USDCC_TEST(asset_path_actions_revisions) {
     CHECK(revisions.size() == 2 && revisions[1].labels == std::vector<std::string>{"approved"}, "then known");
     CHECK(versioning->asked == 1, "asked once: %d", versioning->asked.load());
 
-    // A relative path inside a pinned item follows its layer; one that names a pinned item doesn't.
+    // A relative path without a pin follows its layer; one pinned itself has its own pin.
     AssetPathContext inside = usdcc::usd::pickedPathContext("./tex/wood.png");
-    inside.resolvedPath = "ver://lib/chars@12/tex/wood.png";
+    inside.resolvedPath = "ver://lib/chars/tex/wood.png@12";
     CHECK(!inside.versioning() && !inside.pin(), "a relative path without a pin: nothing offered");
-    AssetPathContext other = usdcc::usd::pickedPathContext("../props@approved/crate.usda");
-    other.resolvedPath = "ver://lib/props@approved/crate.usda";
+    AssetPathContext other = usdcc::usd::pickedPathContext("../props/crate.usda@approved");
+    other.resolvedPath = "ver://lib/props/crate.usda@approved";
     CHECK(other.versioning() == versioning && other.pin() == std::string("approved"),
           "a relative path pinned itself: its pin");
-    CHECK(other.withPin("12") == "../props@12/crate.usda", "pinned as written, relative still");
+    CHECK(other.withPin("12") == "../props/crate.usda@12", "pinned as written, relative still");
     CHECK(!usdcc::usd::pickedPathContext("lib://show/a.usd").versioning(), "a scheme without revisions");
 
     const AssetPathContext down = usdcc::usd::pickedPathContext("ver://lib/down/a.usda");

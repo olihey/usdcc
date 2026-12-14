@@ -78,7 +78,7 @@ struct Fixture {
         if (!weak.open(QIODevice::WriteOnly) || !root.open(QIODevice::WriteOnly)) return;
         weak.write(
             "#usda 1.0\ndef Xform \"T\" {\n    asset tex = @./a.usda@\n    asset other = @./b.usda@\n"
-            "    asset hero = @@@ver://lib/chars@approved/hero.usda@@@\n}\n");
+            "    asset hero = @@@ver://lib/chars/hero.usda@approved@@@\n}\n");
         weak.close();
         root.write("#usda 1.0\n(\n    subLayers = [@./weak.usda@]\n)\n");
         root.close();
@@ -272,9 +272,9 @@ namespace {
 class GatedVersioning : public usdcc::assets::Versioning {
 public:
     std::atomic<bool> open{false};
-    usdcc::assets::Pin parse(const std::string& path) const override { return usdcc::assets::parseFolderPin(path); }
+    usdcc::assets::Pin parse(const std::string& path) const override { return usdcc::assets::parseFilePin(path); }
     std::string withPin(const std::string& path, const std::string& pin) const override {
-        return usdcc::assets::withFolderPin(path, pin);
+        return usdcc::assets::withFilePin(path, pin);
     }
     usdcc::assets::Revisions revisions(const usdcc::assets::Endpoint&, const std::string&, usdcc::assets::Cancel&) override {
         for (int i = 0; i < 1000 && !open; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -342,13 +342,13 @@ USDCC_TEST(asset_path_menu_revisions) {
     QUndoStack* history = f.undo->stack(f.stage);
     const int steps = history->count();
     pin->trigger();
-    CHECK(f.value("hero") == "ver://lib/chars@12/hero.usda", "pinned to its number: %s", f.value("hero").c_str());
+    CHECK(f.value("hero") == "ver://lib/chars/hero.usda@12", "pinned to its number: %s", f.value("hero").c_str());
     CHECK(history->count() == steps + 1 && history->undoText() == QStringLiteral("Pin to Revision 12"), "one undo step");
     history->undo();
-    CHECK(f.value("hero") == "ver://lib/chars@approved/hero.usda", "undone");
+    CHECK(f.value("hero") == "ver://lib/chars/hero.usda@approved", "undone");
 
     revisions->actions()[3]->trigger();
-    CHECK(f.value("hero") == "ver://lib/chars@14/hero.usda" && history->undoText() == QStringLiteral("Pin to Revision 14"),
+    CHECK(f.value("hero") == "ver://lib/chars/hero.usda@14" && history->undoText() == QStringLiteral("Pin to Revision 14"),
           "a revision picked: %s", f.value("hero").c_str());
     history->undo();
     revisions->actions()[0]->trigger();
@@ -377,7 +377,7 @@ class OperationsTransport : public usdcc::assets::Transport {
 public:
     std::atomic<bool> labels{true};
     std::mutex mutex;
-    std::vector<std::string> calls;  // "publish /chars@approved/hero.usda {"note":"…"}"
+    std::vector<std::string> calls;  // "publish /chars/hero.usda@approved {"note":"…"}"
 
     usdcc::assets::Result<usdcc::assets::Entry> stat(const usdcc::assets::Endpoint&, const std::string&, usdcc::assets::Cancel&) override {
         return usdcc::assets::Result<usdcc::assets::Entry>::failure(usdcc::assets::Status::Missing);
@@ -483,7 +483,7 @@ USDCC_TEST(asset_path_menu_server_revisions) {
           "@approved is revision 12, approved already: %s", qPrintable(approve->toolTip()));
 
     named(&menu, "usdcc.copy_revision_link")->trigger();
-    CHECK(QApplication::clipboard()->text() == QStringLiteral("ver://lib/chars@12/hero.usda"),
+    CHECK(QApplication::clipboard()->text() == QStringLiteral("ver://lib/chars/hero.usda@12"),
           "the link is to its number: %s", qPrintable(QApplication::clipboard()->text()));
 
     // Publish…: a note, then the call, off the UI thread.
@@ -496,7 +496,7 @@ USDCC_TEST(asset_path_menu_server_revisions) {
     named(&menu, "usdcc.publish")->trigger();
     CHECK(waitFor([&]() { return server.transport->asked().size() == 1; }), "published");
     if (server.transport->asked().size() == 1) {
-        CHECK(server.transport->asked()[0] == "publish /chars@approved/hero.usda {\"note\":\"a new \\\"lid\\\"\"}",
+        CHECK(server.transport->asked()[0] == "publish /chars/hero.usda@approved {\"note\":\"a new \\\"lid\\\"\"}",
               "with its note, from the path as it is: %s", server.transport->asked()[0].c_str());
     }
 
@@ -512,17 +512,17 @@ USDCC_TEST(asset_path_menu_server_revisions) {
     move->trigger();
     CHECK(waitFor([&]() { return server.transport->asked().size() == 2; }), "a label moved");
     if (server.transport->asked().size() == 2) {
-        CHECK(server.transport->asked()[1] == "move_label /chars@approved/hero.usda {\"label\":\"review\",\"revision\":14}",
+        CHECK(server.transport->asked()[1] == "move_label /chars/hero.usda@approved {\"label\":\"review\",\"revision\":14}",
               "the label and the revision picked: %s", server.transport->asked()[1].c_str());
     }
 
     // Approve, on a path pinned to another revision.
-    f.attribute("hero").Set(SdfAssetPath("ver://lib/chars@14/hero.usda"));
+    f.attribute("hero").Set(SdfAssetPath("ver://lib/chars/hero.usda@14"));
     const AssetPathContext fourteen = attributePathContext(f.attribute("hero"));
     CHECK(waitFor([&]() { return !runAssetPathAction("usdcc.show_history", fourteen); }), "its revisions known");
     CHECK(!runAssetPathAction("usdcc.approve", fourteen), "approving revision 14 runs");
     CHECK(waitFor([&]() { return server.transport->asked().size() == 3; }) &&
-              server.transport->asked().back() == "move_label /chars@14/hero.usda {\"label\":\"approved\",\"revision\":14}",
+              server.transport->asked().back() == "move_label /chars/hero.usda@14 {\"label\":\"approved\",\"revision\":14}",
           "it puts 'approved' on 14");
 
     // Show History…: every revision, the one the path is in bold.
@@ -652,7 +652,7 @@ USDCC_TEST(asset_path_menu_asset_field_revision) {
 
     std::unique_ptr<properties::PropertyEditor> editor(properties::createPropertyEditor(
         SdfValueTypeNames->Asset, properties::EditorHints::forAttribute(f.attribute("hero"))));
-    editor->setValue(VtValue(SdfAssetPath("ver://lib/chars@approved/hero.usda")));
+    editor->setValue(VtValue(SdfAssetPath("ver://lib/chars/hero.usda@approved")));
     QToolButton* button = nullptr;
     for (QToolButton* candidate : editor->findChildren<QToolButton*>()) {
         if (candidate->accessibleName() == QStringLiteral("Revision")) button = candidate;
@@ -679,10 +679,10 @@ USDCC_TEST(asset_path_menu_asset_field_revision) {
     CHECK(!button->isVisibleTo(editor.get()), "a path without revisions: no button");
 
     const auto summary = [](const char* path) { return revisionSummary(pickedPathContext(path)); };
-    CHECK(summary("ver://lib/chars@approved/hero.usda") == QStringLiteral("@approved → 12 · newer: 14"),
-          "a label: what it is, and the newer one: %s", qPrintable(summary("ver://lib/chars@approved/hero.usda")));
-    CHECK(summary("ver://lib/chars@14/hero.usda") == QStringLiteral("@14"), "the newest, by its number: %s",
-          qPrintable(summary("ver://lib/chars@14/hero.usda")));
+    CHECK(summary("ver://lib/chars/hero.usda@approved") == QStringLiteral("@approved → 12 · newer: 14"),
+          "a label: what it is, and the newer one: %s", qPrintable(summary("ver://lib/chars/hero.usda@approved")));
+    CHECK(summary("ver://lib/chars/hero.usda@14") == QStringLiteral("@14"), "the newest, by its number: %s",
+          qPrintable(summary("ver://lib/chars/hero.usda@14")));
     CHECK(summary("ver://lib/chars/hero.usda") == QStringLiteral("newest → 14"), "unpinned: %s",
           qPrintable(summary("ver://lib/chars/hero.usda")));
     CHECK(summary("./a.usda").isEmpty(), "none for a path without revisions");

@@ -8,6 +8,9 @@ Every file is copied before any is deleted. A copy that fails stops the move wit
 as it was and the copies taken back, so nothing is ever in neither place. A delete that fails
 leaves that file in both.
 
+A file's move takes the folder of its revisions along (docs/FILE_REVISIONS.md §3.4): the keys
+under one prefix go to another, as part of the same move.
+
 The index hears of each copy and delete from the store, as of any other change. Jobs are kept
 in memory: a server stopped in the middle leaves the files it had copied in both places.
 """
@@ -47,6 +50,8 @@ class Move:
     target: str
     by: str
     folder: bool
+    # Keys that go with a file: those under the first prefix go under the second.
+    beside: tuple[str, str] = ("", "")
     state: str = RUNNING
     files: int = 0  # how many there are to move, once they're counted
     copied: int = 0
@@ -81,10 +86,12 @@ class Moves:
                 return move
         return None
 
-    def start(self, library: str, source: str, target: str, *, by: str, folder: bool) -> Move:
+    def start(
+        self, library: str, source: str, target: str, *, by: str, folder: bool, beside: tuple[str, str] = ("", "")
+    ) -> Move:
         """Starts the move and answers it at once. wait() is for who wants its end."""
         self._forget()
-        move = Move(secrets.token_urlsafe(9), library, source, target, by, folder, started=self._clock())
+        move = Move(secrets.token_urlsafe(9), library, source, target, by, folder, beside=beside, started=self._clock())
         self._moves[move.id] = move
         self._tasks[move.id] = asyncio.create_task(self._run(move))
         return move
@@ -141,8 +148,11 @@ class Moves:
         keys = await self._keys(move)
         move.files = len(keys)
         inside = len(move.source)
+        beside_from, beside_to = move.beside
 
         def target_of(key: str) -> str:
+            if beside_from and key.startswith(beside_from):
+                return beside_to + key[len(beside_from) :]
             return move.target + key[inside:]
 
         copied: list[str] = []
@@ -175,12 +185,16 @@ class Moves:
         move.state = FAILED if move.failed else DONE
 
     async def _keys(self, move: Move) -> list[str]:
-        if not move.folder:
-            return [move.source]
+        keys = [move.source] if not move.folder else await self._keys_under(move.library, move.source + "/")
+        if move.beside[0]:
+            keys += await self._keys_under(move.library, move.beside[0])
+        return keys
+
+    async def _keys_under(self, library: str, prefix: str) -> list[str]:
         keys: list[str] = []
         after = ""
         while True:
-            page = await self._store.list_keys(move.library, prefix=move.source + "/", after=after)
+            page = await self._store.list_keys(library, prefix=prefix, after=after)
             keys += [found.key for found in page.objects]
             if not page.next:
                 return keys

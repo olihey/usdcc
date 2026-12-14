@@ -120,31 +120,43 @@ void forgetRevisionsOf(const std::string& uri, const Context& context) {
 
 namespace {
 
-// Where the file's folder name is in `assetPath`: [begin, end), or begin == end when there is none.
-std::pair<size_t, size_t> folderOf(const std::string& assetPath) {
-    const size_t file = assetPath.find_last_of('/');
-    if (file == std::string::npos || file == 0) return {0, 0};
-    const size_t before = assetPath.find_last_of('/', file - 1);
-    const size_t begin = before == std::string::npos ? 0 : before + 1;
-    // In "fake://studio/a.usda" that's the server, not a folder.
-    if (begin >= 2 && assetPath.compare(begin - 2, 2, "//") == 0) return {0, 0};
-    return {begin, file};
+// A revision's number or a label, as the asset server takes them: 1 to 999999999, or a
+// lowercase letter, then up to 63 lowercase letters, digits, '_' and '-'.
+bool isPinText(const std::string& text) {
+    if (text.empty()) return false;
+    if (text.front() >= '1' && text.front() <= '9') {
+        return text.size() <= 9 && std::all_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; });
+    }
+    if (text.front() < 'a' || text.front() > 'z' || text.size() > 64) return false;
+    return std::all_of(text.begin(), text.end(), [](char c) {
+        return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
+    });
+}
+
+// Whether `name` can carry a pin: a name with an extension, "test.usda", not "v" or "a.".
+bool isPinnableName(const std::string& name) {
+    const size_t dot = name.rfind('.');
+    return dot != std::string::npos && dot + 1 < name.size();
 }
 
 }  // namespace
 
-Pin parseFolderPin(const std::string& assetPath) {
-    const auto [begin, end] = folderOf(assetPath);
-    const size_t at = begin == end ? std::string::npos : assetPath.rfind('@', end - 1);
-    if (at == std::string::npos || at < begin) return {assetPath, {}};
-    return {assetPath.substr(0, at) + assetPath.substr(end), assetPath.substr(at + 1, end - at - 1)};
+Pin parseFilePin(const std::string& assetPath) {
+    const size_t slash = assetPath.rfind('/');
+    const size_t start = slash == std::string::npos ? 0 : slash + 1;
+    const size_t at = assetPath.rfind('@');
+    if (at == std::string::npos || at <= start) return {assetPath, {}};
+    const std::string pin = assetPath.substr(at + 1);
+    if (!isPinText(pin) || !isPinnableName(assetPath.substr(start, at - start))) return {assetPath, {}};
+    return {assetPath.substr(0, at), pin};
 }
 
-std::string withFolderPin(const std::string& assetPath, const std::string& pin) {
-    const std::string base = parseFolderPin(assetPath).base;
-    const auto [begin, end] = folderOf(base);
-    if (begin == end || pin.empty()) return base;
-    return base.substr(0, end) + "@" + pin + base.substr(end);
+std::string withFilePin(const std::string& assetPath, const std::string& pin) {
+    const std::string base = parseFilePin(assetPath).base;
+    const size_t slash = base.rfind('/');
+    const std::string name = slash == std::string::npos ? base : base.substr(slash + 1);
+    if (pin.empty() || !isPinText(pin) || !isPinnableName(name)) return base;
+    return base + "@" + pin;
 }
 
 const Revision* revisionFor(const std::vector<Revision>& revisions, const std::string& pin) {
