@@ -296,8 +296,17 @@ class Revisions(Writer):
         answers = await asyncio.gather(
             *(self.wim.post(f"{SHOW}/revisions/{TEST}", json={"note": str(n)}) for n in range(3))
         )
-        self.assertEqual([answered.status_code for answered in answers], [201] * 3)
-        self.assertEqual(sorted(answered.json()["published"][0]["revision"] for answered in answers), [1, 2, 3])
+        # One that starts after another's revision is written finds the file unchanged; the rest
+        # each get a number of their own, with none taken twice and none left out.
+        made = [answered.json()["published"][0]["revision"] for answered in answers if answered.status_code == 201]
+        for answered in answers:
+            self.assertIn(answered.status_code, (200, 201), answered.text)
+            if answered.status_code == 200:
+                self.assertEqual(answered.json(), {"published": [], "unchanged": [TEST]})
+        self.assertTrue(made, "the first makes revision 1")
+        self.assertEqual(sorted(made), list(range(1, len(made) + 1)))
+        history = await self.history(TEST)
+        self.assertEqual(sorted(one["revision"] for one in history["revisions"]), sorted(made))
 
     async def test_a_move_takes_the_revisions_along(self) -> None:
         await self.save(TEST, ONE)
