@@ -358,6 +358,9 @@ std::shared_ptr<ArAsset> CachingResolver::_OpenAsset(const ArResolvedPath& resol
     if (found.status != Status::Ok) return nullptr;
     // Offline, it resolved to a version in the cache, and that is the one to open.
     if (!found.cachedFile.empty()) {
+        if (const std::shared_ptr<ActivityListener> listener = activityListener()) {
+            listener->fromCache(found.endpoint.url + location.path);
+        }
         return openRemembered(resolvedPath.GetPathString(), found.cachedFile, found.endpoint, found.entry);
     }
     const std::shared_ptr<Transport> transport = transportFor(location.stack->scheme);
@@ -365,8 +368,11 @@ std::shared_ptr<ArAsset> CachingResolver::_OpenAsset(const ArResolvedPath& resol
 
     const Endpoint& endpoint = found.endpoint;
     const std::string& path = location.path;
+    // Whether this thread downloaded it: one waiting for another's download didn't.
+    bool downloaded = false;
     const Result<std::filesystem::path> file = DiskCache::shared().ensure(
-        endpoint, path, found.entry, [&transport, &endpoint, &path](const std::filesystem::path& into) {
+        endpoint, path, found.entry, [&transport, &endpoint, &path, &downloaded](const std::filesystem::path& into) {
+            downloaded = true;
             Download download(endpoint.url + path);
             const Result<Entry> fetched = withMirrors(endpoint, [&](const Endpoint& at) {
                 return transport->fetch(at, path, into, std::string(), download, download.cancel);
@@ -378,6 +384,9 @@ std::shared_ptr<ArAsset> CachingResolver::_OpenAsset(const ArResolvedPath& resol
         TF_WARN("%s can't be opened: the server '%s' is %s%s%s", location.display.c_str(), endpoint.id.c_str(),
                 statusName(file.status), file.message.empty() ? "" : ": ", file.message.c_str());
         return nullptr;
+    }
+    if (!downloaded) {
+        if (const std::shared_ptr<ActivityListener> listener = activityListener()) listener->fromCache(endpoint.url + path);
     }
     return openRemembered(resolvedPath.GetPathString(), file.value, endpoint, found.entry);
 }

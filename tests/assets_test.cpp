@@ -5,6 +5,7 @@
 #include "test_harness.h"
 #include "assets_memory_store.h"
 
+#include "usdcc/assets/activity.h"
 #include "usdcc/assets/config.h"
 #include "usdcc/assets/config_editor.h"
 #include "usdcc/assets/context.h"
@@ -1406,6 +1407,42 @@ USDCC_TEST(assets_open_downloads_once_and_keeps_old_versions) {
     CHECK(contentOf(old) == "prod texture", "while an asset opened before keeps its bytes");
     CHECK(cachedVersions(fixture.root / "cache", "tex") == 2, "both versions are in the cache: %d",
           cachedVersions(fixture.root / "cache", "tex"));
+}
+
+// The activity listener hears of each file the resolver opens: a download, or a file
+// the cache already had.
+USDCC_TEST(assets_open_tells_downloads_and_cache_hits) {
+    struct Recorder : ActivityListener {
+        std::mutex mutex;
+        std::vector<std::string> downloads;
+        std::vector<std::string> hits;
+        void started(const std::string& url) override {
+            std::lock_guard<std::mutex> lock(mutex);
+            downloads.push_back(url);
+        }
+        void fromCache(const std::string& url) override {
+            std::lock_guard<std::mutex> lock(mutex);
+            hits.push_back(url);
+        }
+    };
+    Fixture fixture;
+    transport();
+    const auto recorder = std::make_shared<Recorder>();
+    setActivityListener(recorder);
+    ArResolverContextBinder binder(fixture.context("prod"));
+    ArResolver& resolver = ArGetResolver();
+    const ArResolvedPath resolved = resolver.Resolve("fake://studio/chars/tex.txt");
+    CHECK(!resolved.empty(), "the texture resolves");
+
+    CHECK(contentOf(resolver.OpenAsset(resolved)) == "prod texture", "the first open reads the server's file");
+    CHECK(recorder->downloads.size() == 1 && recorder->hits.empty(), "as a download: %zu started, %zu from the cache",
+          recorder->downloads.size(), recorder->hits.size());
+    CHECK(contentOf(resolver.OpenAsset(resolved)) == "prod texture", "the second open reads it too");
+    CHECK(recorder->downloads.size() == 1 && recorder->hits.size() == 1,
+          "from the cache: %zu started, %zu from the cache", recorder->downloads.size(), recorder->hits.size());
+    CHECK(!recorder->hits.empty() && recorder->hits.front() == recorder->downloads.front(),
+          "named by the same URL as its download: %s", recorder->hits.empty() ? "" : recorder->hits.front().c_str());
+    setActivityListener(nullptr);
 }
 
 USDCC_TEST(assets_timestamp_changes_with_the_winner) {

@@ -168,8 +168,9 @@ core::Signal<const std::string&>::Connection& settingsConnection() {
     return connection;
 }
 
-// What the window shows of downloads: one summary, refreshed a few times a second however
-// many files there are. The downloading threads only count; a timer of the UI's shows it.
+// What the window shows of downloads and of files opened from the cache: one summary,
+// refreshed a few times a second however many files there are. The resolving threads only
+// count; a timer of the UI's shows it.
 class StatusActivity : public usdcc::assets::ActivityListener, public std::enable_shared_from_this<StatusActivity> {
 public:
     // On the UI thread. The timer is the window's, so nothing is shown once that is gone.
@@ -183,22 +184,9 @@ public:
 
     void started(const std::string& url) override {
         std::lock_guard<std::mutex> lock(m_mutex);
+        beginBatch();
         m_running.emplace(url, Amount{});
         m_latest = url;
-        if (m_active) return;
-        // The first of a batch: the only one the UI thread hears of by itself.
-        m_active = true;
-        m_files = 0;
-        m_failed = 0;
-        m_bytes = 0;
-        if (!qApp) return;
-        QMetaObject::invokeMethod(
-            qApp,
-            [self = weak_from_this()]() {
-                const auto activity = self.lock();
-                if (activity && activity->m_timer) activity->m_timer->start();
-            },
-            Qt::QueuedConnection);
     }
     bool advanced(const std::string& url, uint64_t done, uint64_t total) override {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -219,6 +207,13 @@ public:
             ++m_failed;
             m_lastFailed = url;
         }
+        m_lastFinished = std::chrono::steady_clock::now();
+    }
+    void fromCache(const std::string& url) override {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        beginBatch();
+        ++m_cached;
+        m_lastCached = url;
         m_lastFinished = std::chrono::steady_clock::now();
     }
 
@@ -252,8 +247,36 @@ private:
         window->statusBar()->showMessage(text, timeout);
     }
 
-    // Both with m_mutex held.
+    // With m_mutex held. The first file of a batch is the only one the UI thread hears of
+    // by itself.
+    void beginBatch() {
+        if (m_active) return;
+        m_active = true;
+        m_files = 0;
+        m_failed = 0;
+        m_cached = 0;
+        m_bytes = 0;
+        m_latest.clear();
+        if (!qApp) return;
+        QMetaObject::invokeMethod(
+            qApp,
+            [self = weak_from_this()]() {
+                const auto activity = self.lock();
+                if (activity && activity->m_timer) activity->m_timer->start();
+            },
+            Qt::QueuedConnection);
+    }
+
+    // The rest with m_mutex held too.
+    QString cachedText() const {
+        return m_cached ? QObject::tr(", %1 from the cache").arg(QString::number(m_cached)) : QString();
+    }
     QString runningText() const {
+        if (m_latest.empty()) {
+            return QObject::tr("Opening from the cache: %1 %2, %3")
+                .arg(QString::number(m_cached), m_cached == 1 ? QObject::tr("file") : QObject::tr("files"),
+                     nameOf(m_lastCached));
+        }
         if (m_files + m_failed == 0 && m_running.size() == 1) {
             const auto& [url, amount] = *m_running.begin();
             QString text = QObject::tr("Downloading %1").arg(nameOf(url));
@@ -262,20 +285,27 @@ private:
             } else if (amount.done) {
                 text += QObject::tr(" (%1 MB)").arg(megabytes(amount.done));
             }
-            return text;
+            return text + cachedText();
         }
         uint64_t bytes = m_bytes;
         for (const auto& [url, amount] : m_running) bytes += amount.done;
         QString text = QObject::tr("Downloading: %1 files done, %2 running (%3 MB)")
                            .arg(QString::number(m_files), QString::number(m_running.size()), megabytes(bytes));
         if (m_failed) text += QObject::tr(", %1 failed").arg(m_failed);
-        return text + QStringLiteral(", ") + nameOf(m_latest);
+        return text + cachedText() + QStringLiteral(", ") + nameOf(m_latest);
     }
     QString endText() const {
-        if (m_failed == 1) return QObject::tr("Couldn't download %1").arg(nameOf(m_lastFailed));
-        if (m_failed) return QObject::tr("Couldn't download %1 files, the last %2").arg(QString::number(m_failed), nameOf(m_lastFailed));
-        if (m_files == 1) return QObject::tr("Downloaded %1").arg(nameOf(m_latest));
-        return QObject::tr("Downloaded %1 files (%2 MB)").arg(QString::number(m_files), megabytes(m_bytes));
+        if (m_failed == 1) return QObject::tr("Couldn't download %1").arg(nameOf(m_lastFailed)) + cachedText();
+        if (m_failed) {
+            return QObject::tr("Couldn't download %1 files, the last %2").arg(QString::number(m_failed), nameOf(m_lastFailed)) +
+                   cachedText();
+        }
+        if (m_latest.empty()) {
+            if (m_cached == 1) return QObject::tr("Opened %1 from the cache").arg(nameOf(m_lastCached));
+            return QObject::tr("Opened %1 files from the cache").arg(QString::number(m_cached));
+        }
+        if (m_files == 1) return QObject::tr("Downloaded %1").arg(nameOf(m_latest)) + cachedText();
+        return QObject::tr("Downloaded %1 files (%2 MB)").arg(QString::number(m_files), megabytes(m_bytes)) + cachedText();
     }
 
     QPointer<QTimer> m_timer;  // only the UI thread's
@@ -284,8 +314,10 @@ private:
     std::multimap<std::string, Amount> m_running;
     std::string m_latest;
     std::string m_lastFailed;
+    std::string m_lastCached;
     int m_files = 0;
     int m_failed = 0;
+    int m_cached = 0;  // opened from the cache, with no download
     uint64_t m_bytes = 0;
     std::chrono::steady_clock::time_point m_lastFinished;
 };
