@@ -443,6 +443,11 @@ Secrets are never logged, never in a context's hash or debug string, never in a 
   thread-safe.
 - **Progress.** A listener gets "download started, bytes so far, finished" for each file. usdcc
   shows it in the stage opener's progress dialog and the status bar ([PANEL_BUSY.md](PANEL_BUSY.md)).
+- **Files from the cache.** The listener also hears of each file opened from the cache with no
+  download (`fromCache()`). The status bar counts them in the same summary as the downloads:
+  "Downloading: 3 files done, 2 running (12.0 MB), 205 from the cache, Bowl.usd", and at the end
+  "Downloaded 12 files (63.0 MB), 205 from the cache", or "Opened 205 files from the cache" when
+  nothing was downloaded. A layer USD still holds isn't opened again, so isn't counted.
 - **Cancel.** Every transport call takes a token. Cancelling a stage open stops its downloads.
 - **Not on the UI thread.** See §10.
 

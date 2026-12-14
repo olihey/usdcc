@@ -1,5 +1,6 @@
-// What the status bar shows of downloads (docs/REMOTE_ASSETS.md §9): one summary, not a
-// message per file. Runs in usdcc_ui_tests (Qt's offscreen platform).
+// What the status bar shows of downloads and of files opened from the cache
+// (docs/REMOTE_ASSETS.md §9): one summary, not a message per file. Runs in usdcc_ui_tests
+// (Qt's offscreen platform).
 #include "test_harness.h"
 
 #include "usdcc/assets/activity.h"
@@ -84,4 +85,29 @@ USDCC_TEST(asset_activity_one_file_failure_and_next_batch) {
     listener->finished("http://host/b.usd", Status::Ok);
     runEvents(1500);
     CHECK(bar->currentMessage() == "Downloaded b.usd", "and ends with its name");
+}
+
+USDCC_TEST(asset_activity_counts_files_from_the_cache) {
+    Installed installed;
+    QStatusBar* bar = installed.window.statusBar();
+    const std::shared_ptr<ActivityListener> listener = activityListener();
+    for (int i = 0; i < 205; ++i) listener->fromCache("http://host/c" + std::to_string(i) + ".usd");
+    runEvents(500);
+    CHECK(bar->currentMessage() == "Opening from the cache: 205 files, c204.usd", "files from the cache alone: %s",
+          qPrintable(bar->currentMessage()));
+    runEvents(1500);
+    CHECK(bar->currentMessage() == "Opened 205 files from the cache", "and their total at the end: %s",
+          qPrintable(bar->currentMessage()));
+
+    listener->fromCache("http://host/a.usd");
+    listener->started("http://host/b.usd");
+    listener->advanced("http://host/b.usd", 1048576, 4194304);
+    runEvents(500);
+    CHECK(bar->currentMessage() == "Downloading b.usd (1.0 of 4.0 MB), 1 from the cache",
+          "beside a download, the count: %s", qPrintable(bar->currentMessage()));
+    listener->finished("http://host/b.usd", Status::Ok);
+    listener->fromCache("http://host/c.usd");
+    runEvents(1500);
+    CHECK(bar->currentMessage() == "Downloaded b.usd, 2 from the cache", "and at the end: %s",
+          qPrintable(bar->currentMessage()));
 }

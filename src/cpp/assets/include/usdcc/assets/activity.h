@@ -23,6 +23,8 @@ public:
     // server didn't say. False cancels this download.
     virtual bool advanced(const std::string& /*url*/, uint64_t /*done*/, uint64_t /*total*/) { return true; }
     virtual void finished(const std::string& /*url*/, Status /*status*/) {}
+    // A file opened from the disk cache, with no download: the cache had this version.
+    virtual void fromCache(const std::string& /*url*/) {}
 };
 
 void setActivityListener(std::shared_ptr<ActivityListener> listener);
