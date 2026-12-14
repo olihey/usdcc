@@ -5,6 +5,9 @@ store, read and written through URLs the server signs. The plan is
 [docs/ASSET_SERVER.md](https://github.com/olihey/usdcc/blob/master/docs/ASSET_SERVER.md), and how
 it's built
 [docs/ASSET_SERVER_IMPLEMENTATION.md](https://github.com/olihey/usdcc/blob/master/docs/ASSET_SERVER_IMPLEMENTATION.md).
+Setting one up from an empty machine, step by step:
+[docs/guides/ASSET_SERVER.md](https://github.com/olihey/usdcc/blob/master/docs/guides/ASSET_SERVER.md).
+This page is the reference.
 
 **So far it serves libraries for reading and for writing.** A client lists folders, asks about
 files, and is sent to the store for a file with a URL signed for that one file. A save is the
@@ -189,6 +192,8 @@ A library is a server of the protocol `usdcc` in **Edit > Asset Servers**:
 
 - **Its URL** is the server's address and the library:
   `https://assets.studio.local:8443/api/v1/libraries/show`.
+- **Add from Server** there takes the server's address alone, `https://assets.studio.local:8443`,
+  and adds every library the token may read, each under its name.
 - **Its credential** has the token `users add` printed, under **Logins**. usdcc sends it to the
   server only: the store gets the signed URL and no login.
 - **A name in an environment** with that server in its stack is what paths begin with:

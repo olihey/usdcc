@@ -95,6 +95,10 @@ Result<std::set<std::string>> Transport::rights(const Endpoint&, Cancel&) {
     return Result<std::set<std::string>>::failure(Status::NotSupported, "this protocol's servers don't say what you may do");
 }
 
+Result<std::vector<Endpoint>> Transport::endpointsOf(const Endpoint&, Cancel&) {
+    return Result<std::vector<Endpoint>>::failure(Status::NotSupported, "this protocol's servers each hold one thing: add it by its URL");
+}
+
 void registerTransport(const std::string& scheme, std::shared_ptr<Transport> transport) {
     Registry& all = registry();
     std::lock_guard<std::mutex> lock(all.mutex);

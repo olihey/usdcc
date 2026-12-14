@@ -18,6 +18,7 @@ struct KnownLogin {
     bool variables = false;  // in the environment variables, which a saved one wins over
     bool aws = false;        // from AWS's own files
     bool s3 = false;         // an S3 server uses it: an access key and its secret
+    bool token = false;      // an asset server (usdcc://) uses it: a token, never a user and password
     // What uses it: "server 'prod'", "web host assets.example.com".
     std::vector<std::string> uses;
 };

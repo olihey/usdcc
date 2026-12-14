@@ -463,16 +463,21 @@ bool showAssetLoginDialog(QWidget* parent, const QString& credential, const QStr
     std::set<std::string> ids;
     // An S3 server's: an access key ID and its secret, not a user and password.
     auto s3Ids = std::make_shared<std::set<std::string>>();
+    // An asset server's: a token. What a login not saved yet starts as, since a user and
+    // password there is refused.
+    auto tokenIds = std::make_shared<std::set<std::string>>();
     for (const usdcc::assets::KnownLogin& login :
          usdcc::assets::knownLogins(config ? *config : *usdcc::assets::defaultConfig())) {
         // AWS's own lookup (docs/S3_RESOLVER.md §4.2): nothing to save here.
         if (login.aws) continue;
         ids.insert(login.id);
         if (login.s3) s3Ids->insert(login.id);
+        if (login.token) tokenIds->insert(login.id);
     }
     if (!credential.isEmpty()) {
         ids.insert(credential.toStdString());
         if (scheme == QLatin1String("s3")) s3Ids->insert(credential.toStdString());
+        if (scheme == QLatin1String("usdcc")) tokenIds->insert(credential.toStdString());
     }
     for (const std::string& each : ids) id->addItem(QString::fromStdString(each));
     // Without one, a new login: the first of the list would be overwritten by accident.
@@ -481,6 +486,8 @@ bool showAssetLoginDialog(QWidget* parent, const QString& credential, const QStr
 
     auto* userMode = new QRadioButton(QObject::tr("User and password"), &dialog);
     auto* tokenMode = new QRadioButton(QObject::tr("Token"), &dialog);
+    userMode->setObjectName(QStringLiteral("credentialUserMode"));
+    tokenMode->setObjectName(QStringLiteral("credentialTokenMode"));
     userMode->setChecked(true);
     auto* user = new QLineEdit(&dialog);
     user->setObjectName(QStringLiteral("credentialUser"));
@@ -500,7 +507,7 @@ bool showAssetLoginDialog(QWidget* parent, const QString& credential, const QStr
     problem->hide();
     layout->addWidget(problem);
     QObject::connect(tokenMode, &QRadioButton::toggled, user, [user](bool token) { user->setEnabled(!token); });
-    const auto showStored = [id, user, secret, form, userMode, tokenMode, s3Ids]() {
+    const auto showStored = [id, user, secret, form, userMode, tokenMode, s3Ids, tokenIds]() {
         const std::string credentialId = id->currentText().trimmed().toStdString();
         const bool s3 = s3Ids->count(credentialId) > 0;
         if (auto* label = qobject_cast<QLabel*>(form->labelForField(user))) {
@@ -515,7 +522,8 @@ bool showAssetLoginDialog(QWidget* parent, const QString& credential, const QStr
         secret->clear();
         secret->setPlaceholderText(stored ? QObject::tr("saved; leave empty to keep it") : QString());
         user->setText(stored ? QString::fromStdString(stored->user) : QString());
-        (!s3 && stored && !stored->token.empty() ? tokenMode : userMode)->setChecked(true);
+        const bool token = stored ? !stored->token.empty() : tokenIds->count(credentialId) > 0;
+        (!s3 && token ? tokenMode : userMode)->setChecked(true);
     };
     QObject::connect(id, &QComboBox::currentTextChanged, &dialog, showStored);
     showStored();

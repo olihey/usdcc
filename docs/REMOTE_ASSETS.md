@@ -564,6 +564,12 @@ dialog builds its pages from typed values, and has no tables or buttons.
   or unreachable (and which of its URLs, mirrors included). Nothing is saved first: it tests what
   the table says.
 - **Login...** opens the login form on the row's credential id.
+- **Add from Server...** (*added 2026-12-13*) is for a server that holds several: an asset
+  server's libraries ([ASSET_SERVER.md](ASSET_SERVER.md) §10). It asks for the protocol, the
+  server's address and a credential, asks the server what it holds for that login
+  (`Transport::endpointsOf()`), and adds each as a server, under the server's name for it. A
+  server here already, under any id, is left as it is, and so is an id that names another: the
+  line beside **Test** says what became of each. Only there with a protocol whose servers say.
 - **An id that's in use** by an environment can't be removed without saying where; renaming one
   renames it in the stacks too.
 - **What a path names** is a line under the table (*added 2026-11-27*, §4.1): each server's own

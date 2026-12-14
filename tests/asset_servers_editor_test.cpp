@@ -100,6 +100,28 @@ public:
                 {"cached", "Cached", Type::Flag, "true", "Keep a copy", {}}};
     }
     std::string urlHint() const override { return "The URL is https://<host>/."; }
+    // A server that holds three: one new here, one whose id is taken, one that's here under
+    // another id (kConfig's "test").
+    bool hasEndpoints() const override { return true; }
+    std::string serverHint() const override { return "https://<host>"; }
+    assets::Result<std::vector<assets::Endpoint>> endpointsOf(const assets::Endpoint& server, assets::Cancel&) override {
+        using Found = assets::Result<std::vector<assets::Endpoint>>;
+        if (server.url == "https://locked.example") return Found::failure(assets::Status::NotAllowed, "401: no token");
+        if (server.url != "https://many.example") return Found::failure(assets::Status::Unreachable, "no such host");
+        std::vector<assets::Endpoint> held;
+        for (const auto& [id, url] : std::vector<std::pair<std::string, std::string>>{
+                 {"show", "https://many.example/libraries/show"},
+                 {"prod", "https://many.example/libraries/prod"},
+                 {"lib", "https://test.example"}}) {
+            assets::Endpoint endpoint;
+            endpoint.id = id;
+            endpoint.scheme = server.scheme;
+            endpoint.url = url;
+            endpoint.credential = server.credential;
+            held.push_back(std::move(endpoint));
+        }
+        return Found::success(std::move(held));
+    }
     assets::Result<assets::Entry> fetch(const assets::Endpoint&, const std::string&, const std::filesystem::path&,
                                         const std::string&, assets::Progress&, assets::Cancel&) override {
         return assets::Result<assets::Entry>::failure(assets::Status::Missing);
@@ -456,6 +478,116 @@ USDCC_TEST(asset_login_form_offers_saved_logins_and_keeps_passwords) {
               !store->logins.count("fresh"),
           "and isn't saved");
     assets::useDefaultConfigFile();
+}
+
+// An asset server's login is a token: what the form starts as for one not saved yet.
+USDCC_TEST(asset_login_form_starts_on_a_token_for_an_asset_server) {
+    ScopedMemoryStore store;
+    assets::setDefaultConfig(
+        assets::Config::parse(R"({"endpoints": {"show": {"scheme": "usdcc", "url": "https://a.example/api/v1/libraries/show",
+                                                           "credential": "assets"}}})")
+            .value);
+    store->logins["old"] = {"ada", "secret"};
+    const auto startsOnToken = [](const QString& credential, const QString& scheme) {
+        bool token = false;
+        withLoginForm(credential, scheme, [&token](QWidget* form) {
+            token = form->findChild<QRadioButton*>(QStringLiteral("credentialTokenMode"))->isChecked();
+        });
+        return token;
+    };
+    CHECK(startsOnToken(QStringLiteral("assets"), QString()), "the login an asset server names");
+    CHECK(startsOnToken(QStringLiteral("new"), QStringLiteral("usdcc")), "and a new one asked for such a server");
+    CHECK(!startsOnToken(QStringLiteral("new"), QStringLiteral("webdav")) && !startsOnToken(QStringLiteral("new"), QString()),
+          "any other starts on a user and password");
+    CHECK(!startsOnToken(QStringLiteral("old"), QStringLiteral("usdcc")), "a saved one shows as what it is");
+    assets::useDefaultConfigFile();
+}
+
+// Add from Server: a server's address, and what it holds becomes servers here.
+USDCC_TEST(asset_servers_editor_adds_what_a_server_holds) {
+    ScopedMemoryStore store;
+    assets::registerTransport("edittest", std::make_shared<EditTestTransport>());
+    QTemporaryDir folder;
+    const std::filesystem::path file = pathOf(folder.filePath(QStringLiteral("assets.json")));
+    writeFile(file, kConfig);
+    AssetServersDialog dialog(nullptr, file);
+    auto* button = dialog.findChild<QPushButton*>(QStringLiteral("assetServersAddFromServer"));
+    CHECK(button && !button->isHidden() && button->isEnabled(), "the button is there with a protocol whose servers say what they hold");
+    if (!button) return;
+
+    // The form starts from the selected server, and is asked with what it's left with.
+    QString scheme, url, credential;
+    dialog.askServerAddress = [&](QString* askedScheme, QString* askedUrl, QString* askedCredential) {
+        scheme = *askedScheme;
+        url = *askedUrl;
+        credential = *askedCredential;
+        *askedUrl = QStringLiteral("https://many.example");
+        return true;
+    };
+    dialog.selectServer(QStringLiteral("prod"));
+    button->click();
+    CHECK(scheme == QStringLiteral("edittest") && url == QStringLiteral("https://prod.example") && credential == QStringLiteral("studio"),
+          "the form starts from the selected server: %s %s %s", scheme.toUtf8().constData(), url.toUtf8().constData(),
+          credential.toUtf8().constData());
+    CHECK(waitFor([&dialog]() { return dialog.testResult().contains(QStringLiteral("Added from")); }), "the server answered: %s",
+          dialog.testResult().toUtf8().constData());
+    const std::map<std::string, assets::Endpoint>& servers = dialog.editor().config().endpoints;
+    const auto show = servers.find("show");
+    CHECK(show != servers.end() && show->second.url == "https://many.example/libraries/show" && show->second.scheme == "edittest" &&
+              show->second.credential == "studio",
+          "what it holds is a server here, under the server's name for it, with the login it was asked with");
+    CHECK(servers.at("prod").url == "https://prod.example" && !servers.count("lib") && servers.size() == 5,
+          "a server here keeps its id, and one that's here under another id isn't added again");
+    const QString said = dialog.testResult();
+    CHECK(said.contains(QStringLiteral("Added from https://many.example: show.")) &&
+              said.contains(QStringLiteral("Here already: lib (as test).")) && said.contains(QStringLiteral("another URL: prod.")),
+          "and what became of each is said: %s", said.toUtf8().constData());
+    CHECK(dialog.editor().modified() && dialog.problems().isEmpty() && dialog.findChild<QTableWidget*>(QStringLiteral("assetServersTable"))->rowCount() == 5,
+          "it's in the table, to save");
+
+    // Again: nothing is new. And a server that refuses, or isn't there, adds nothing.
+    int added = -1;
+    dialog.addFromServer(QStringLiteral("edittest"), QStringLiteral("https://many.example"), QStringLiteral("studio"),
+                         [&added](int count) { added = count; });
+    CHECK(waitFor([&added]() { return added >= 0; }) && added == 0 && dialog.testResult().contains(QStringLiteral("Here already: show, lib (as test).")),
+          "asked again, everything is here already: %s", dialog.testResult().toUtf8().constData());
+    added = -1;
+    dialog.addFromServer(QStringLiteral("edittest"), QStringLiteral("https://locked.example"), QStringLiteral("studio"),
+                         [&added](int count) { added = count; });
+    CHECK(waitFor([&added]() { return added >= 0; }) && added == 0 && dialog.testResult() == QStringLiteral("https://locked.example: 401: no token"),
+          "a refusal is said in the server's words: %s", dialog.testResult().toUtf8().constData());
+    added = -1;
+    dialog.addFromServer(QStringLiteral("nothing-such"), QStringLiteral("https://many.example"), QString(), [&added](int count) { added = count; });
+    CHECK(waitFor([&added]() { return added >= 0; }) && added == 0 && dialog.testResult().contains(QStringLiteral("no protocol plugin")) &&
+              servers.size() == 5,
+          "and a protocol that isn't loaded: %s", dialog.testResult().toUtf8().constData());
+
+    CHECK(dialog.save() && assets::Config::load(file).value.endpoints.count("show") == 1, "saved with the rest");
+
+    // The form itself: the protocols that can, the address's hint, and Add once there's an address.
+    AssetServersDialog fresh(nullptr, file);
+    bool filled = false;
+    QTimer::singleShot(0, [&filled]() {
+        QWidget* form = QApplication::activeModalWidget();
+        if (!form || form->objectName() != QStringLiteral("assetServersAddFromServerDialog")) return;
+        auto* protocol = form->findChild<QComboBox*>(QStringLiteral("addFromServerProtocol"));
+        auto* address = form->findChild<QLineEdit*>(QStringLiteral("addFromServerAddress"));
+        auto* login = form->findChild<QComboBox*>(QStringLiteral("addFromServerCredential"));
+        QPushButton* add = form->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+        CHECK(protocol->findText(QStringLiteral("edittest")) >= 0 && protocol->findText(QStringLiteral("s3")) < 0,
+              "the form offers the protocols whose servers say what they hold");
+        protocol->setCurrentText(QStringLiteral("edittest"));
+        CHECK(address->text().isEmpty() && address->placeholderText() == QStringLiteral("https://<host>") && !add->isEnabled(),
+              "with nothing selected it starts empty, the protocol's hint in the address");
+        CHECK(login->findText(QStringLiteral("studio")) >= 0, "and the known logins to pick from");
+        address->setText(QStringLiteral(" https://many.example "));
+        login->setCurrentText(QStringLiteral("studio"));
+        filled = add->isEnabled();
+        add->click();
+    });
+    fresh.findChild<QPushButton*>(QStringLiteral("assetServersAddFromServer"))->click();
+    CHECK(filled && waitFor([&fresh]() { return fresh.testResult().contains(QStringLiteral("Here already: show")); }),
+          "the form's address, trimmed, is what's asked: %s", fresh.testResult().toUtf8().constData());
 }
 
 USDCC_TEST(asset_servers_editor_lists_logins) {

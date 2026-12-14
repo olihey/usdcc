@@ -12,6 +12,7 @@ signing, its side of the store, the server for reading, the `usdcc://` protocol 
 reading (2026-12-11, §15.1), and of phase 2 the server's uploads, delete and move, and saving
 from usdcc. Of phase 3, the server's revisions: publishing, labels and pinned paths (§6, as
 built 2026-12-12).
+Setting one up, step by step: [guides/ASSET_SERVER.md](guides/ASSET_SERVER.md).
 "Checked" below means read in this repository; "checked online" means read on the live page on
 the day §18 gives; "tried" means run against RustFS on 2026-12-08 (§2.2); everything else is an
 assumption until it's tried. §16 lists what isn't decided; where the text describes one of those,
@@ -643,10 +644,13 @@ found). What there is:
 **In usdcc** a library is a server of the protocol `usdcc`, as a WebDAV share is one of `webdav`
 ([REMOTE_ASSETS.md](REMOTE_ASSETS.md) §4):
 
-1. **Edit > Asset Servers > Add Server**, with the protocol `usdcc` and the library's URL, which
-   ends in the library's name: `https://assets.studio.local:8443/api/v1/libraries/show`.
+1. **Edit > Asset Servers > Add from Server**, with the server's address
+   (`https://assets.studio.local:8443`) and a credential: the server is asked for the libraries
+   that login may read (`GET /api/v1`), and each becomes a server here, under its name. Or
+   **Add Server** for one library, with the protocol `usdcc` and the library's URL, which ends
+   in the library's name: `https://assets.studio.local:8443/api/v1/libraries/show`.
 2. **A credential** for it, and under **Logins** the token `usdcc-assetserver users add` printed.
-   Every asset server needs one.
+   Every asset server needs one, and a user and password isn't one: **Test** says so.
 3. **A name in an environment** that has the server in its stack. The name is what paths say:
    `usdcc://show/Props/Crate/Crate.usd`.
 

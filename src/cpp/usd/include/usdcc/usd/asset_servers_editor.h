@@ -65,6 +65,15 @@ public:
     bool saveCopyAsMine(const std::filesystem::path& file = {});
     // Tests the selected server (or `id`) on a worker thread; the result shows when it answers.
     void testServer(const QString& id = {});
+    // Asks the server at `url` (its own address, or anything on it) what it holds for the login
+    // saved as `credential`, on a worker, and adds each as a server here under the server's
+    // name for it: an asset server's libraries (Transport::endpointsOf). What's here already
+    // is left as it is. `finished` says, once it answered, how many were added.
+    void addFromServer(const QString& scheme, const QString& url, const QString& credential,
+                       std::function<void(int added)> finished = {});
+    // Asks for the protocol, address and credential of Add from Server, starting from what
+    // they hold; replaced by tests. False when cancelled.
+    std::function<bool(QString* scheme, QString* url, QString* credential)> askServerAddress;
     // The menu of server `id`'s row (docs/ASSET_PATH_ACTIONS.md §5.5): Test, then its protocol's
     // commands. The caller's to delete; null for no such server.
     QMenu* serverMenu(const QString& id);
@@ -194,6 +203,11 @@ private:
     QTableWidget* m_servers = nullptr;
     QLabel* m_ownNames = nullptr;
     QPushButton* m_addServer = nullptr;
+    QPushButton* m_addFromServer = nullptr;
+    // What Add from Server was last asked with.
+    QString m_fromScheme;
+    QString m_fromUrl;
+    QString m_fromCredential;
     QPushButton* m_removeServer = nullptr;
     QListWidget* m_mirrors = nullptr;
     QPushButton* m_addMirror = nullptr;

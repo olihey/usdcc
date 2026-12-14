@@ -126,6 +126,11 @@ struct AssetServerFake {
     std::atomic<int> unsignedRequests{0};  // and for having no signature, or a wrong one
     std::atomic<bool> mayWrite{true};      // off: the token may only read, and /uploads is refused
     std::atomic<bool> hasUploads{true};    // off: a server from before it took saves
+    // More libraries in what GET /api/v1 lists, each with the token's rights in it as JSON
+    // ("\"read\", \"write\""), and the address the server gives as its own in their URLs
+    // (its --public-url; empty: the one it was asked at). Set before it's asked.
+    std::map<std::string, std::string> alsoListed;
+    std::string publicUrl;
     // The index a moment behind the store, as the real server's is until the store's event
     // comes: while this is set, /tree and HEAD answer a file the store took as it was
     // before, and don't know one that's new. heard() is the events arriving.
