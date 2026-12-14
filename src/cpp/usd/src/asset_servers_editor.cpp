@@ -134,6 +134,88 @@ QStringList serverProtocols(const QString& current) {
 
 QTableWidgetItem* textItem(const QString& text) { return new QTableWidgetItem(text); }
 
+// The protocols whose servers say what they hold (Transport::endpointsOf), sorted.
+QStringList protocolsWithEndpoints() {
+    assets::loadProtocolPlugins();
+    QStringList schemes;
+    for (const std::string& scheme : assets::transportSchemes()) {
+        const std::shared_ptr<assets::Transport> transport = assets::transportFor(scheme);
+        if (transport && transport->hasEndpoints()) schemes << qs(scheme);
+    }
+    return schemes;
+}
+
+// Add from Server's form: the protocol, the server's address and the credential its login
+// is saved as, starting from what they hold. False when cancelled.
+bool askForServerAddress(QWidget* parent, const assets::Config& all, QString* scheme, QString* url, QString* credential) {
+    QDialog dialog(parent);
+    dialog.setWindowTitle(QObject::tr("Add from Server"));
+    dialog.setObjectName(QStringLiteral("assetServersAddFromServerDialog"));
+    dialog.setMinimumWidth(480);
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* intro = new QLabel(QObject::tr("Asks a server what it holds for your login, and adds each as a server of "
+                                         "its own here, under the server's name for it: an asset server's "
+                                         "libraries."),
+                             &dialog);
+    intro->setWordWrap(true);
+    layout->addWidget(intro);
+
+    auto* form = new QFormLayout();
+    auto* protocol = new QComboBox(&dialog);
+    protocol->setObjectName(QStringLiteral("addFromServerProtocol"));
+    protocol->addItems(protocolsWithEndpoints());
+    if (protocol->findText(*scheme) >= 0) protocol->setCurrentText(*scheme);
+    form->addRow(QObject::tr("Protocol:"), protocol);
+    auto* address = new QLineEdit(*url, &dialog);
+    address->setObjectName(QStringLiteral("addFromServerAddress"));
+    form->addRow(QObject::tr("Address:"), address);
+    auto* login = new QComboBox(&dialog);
+    login->setObjectName(QStringLiteral("addFromServerCredential"));
+    login->setEditable(true);
+    login->setInsertPolicy(QComboBox::NoInsert);
+    login->addItem(QString());
+    for (const assets::KnownLogin& known : assets::knownLogins(all)) {
+        if (!known.aws && !known.s3) login->addItem(qs(known.id));
+    }
+    login->setCurrentText(*credential);
+    auto* loginButton = new QPushButton(QObject::tr("Login..."), &dialog);
+    loginButton->setToolTip(QObject::tr("Saves the token, or the user and password, under this credential"));
+    auto* loginRow = new QHBoxLayout();
+    loginRow->addWidget(login, 1);
+    loginRow->addWidget(loginButton);
+    form->addRow(QObject::tr("Credential:"), loginRow);
+    layout->addLayout(form);
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    buttons->button(QDialogButtonBox::Ok)->setText(QObject::tr("Add"));
+    layout->addWidget(buttons);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    const auto showHint = [protocol, address]() {
+        const std::shared_ptr<assets::Transport> transport = assets::transportFor(protocol->currentText().toStdString());
+        address->setPlaceholderText(transport ? qs(transport->serverHint()) : QString());
+    };
+    QObject::connect(protocol, &QComboBox::currentTextChanged, &dialog, showHint);
+    showHint();
+    const auto enable = [buttons, protocol, address, login, loginButton]() {
+        buttons->button(QDialogButtonBox::Ok)->setEnabled(protocol->count() > 0 && !address->text().trimmed().isEmpty());
+        loginButton->setEnabled(assets::canStoreCredentials() && !login->currentText().trimmed().isEmpty());
+    };
+    QObject::connect(address, &QLineEdit::textChanged, &dialog, enable);
+    QObject::connect(login, &QComboBox::currentTextChanged, &dialog, enable);
+    enable();
+    QObject::connect(loginButton, &QPushButton::clicked, &dialog, [&dialog, &all, protocol, login]() {
+        showAssetLoginDialog(&dialog, login->currentText().trimmed(), protocol->currentText(), &all);
+    });
+
+    if (dialog.exec() != QDialog::Accepted) return false;
+    *scheme = protocol->currentText();
+    *url = address->text().trimmed();
+    *credential = login->currentText().trimmed();
+    return true;
+}
+
 QTableWidgetItem* fixedItem(const QString& text) {
     auto* item = new QTableWidgetItem(text);
     item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
@@ -228,6 +310,9 @@ AssetServersDialog::AssetServersDialog(QWidget* parent, const std::filesystem::p
     };
     confirm = [this](const QString& text) {
         return QMessageBox::question(this, windowTitle(), text) == QMessageBox::Yes;
+    };
+    askServerAddress = [this](QString* scheme, QString* url, QString* credential) {
+        return askForServerAddress(this, m_personal->merged(), scheme, url, credential);
     };
     build();
     refreshAll();
@@ -369,7 +454,15 @@ void AssetServersDialog::build() {
     auto* serverButtons = new QHBoxLayout();
     m_addServer = new QPushButton(tr("Add Server..."), serversPage);
     m_removeServer = new QPushButton(tr("Remove"), serversPage);
+    m_addFromServer = new QPushButton(tr("Add from Server..."), serversPage);
+    m_addFromServer->setObjectName(QStringLiteral("assetServersAddFromServer"));
+    m_addFromServer->setToolTip(tr(
+        "Asks a server what it holds for your login, and adds each as a server here: an "
+        "asset server's libraries, from the server's address alone"));
+    // Only with a protocol whose servers say.
+    m_addFromServer->setVisible(!protocolsWithEndpoints().isEmpty());
     serverButtons->addWidget(m_addServer);
+    serverButtons->addWidget(m_addFromServer);
     serverButtons->addWidget(m_removeServer);
     serverButtons->addStretch(1);
     m_test = new QPushButton(tr("Test"), serversPage);
@@ -449,6 +542,21 @@ void AssetServersDialog::build() {
         refreshServers();
         selectServer(id);
         refreshProblems();
+    });
+    connect(m_addFromServer, &QPushButton::clicked, this, [this]() {
+        // From the selected server when it's one of such a protocol: the row someone gave the
+        // server's address, or another library of the same server.
+        const auto selected = m_editor->config().endpoints.find(selectedServer().toStdString());
+        if (selected != m_editor->config().endpoints.end()) {
+            const std::shared_ptr<assets::Transport> transport = assets::transportFor(selected->second.scheme);
+            if (transport && transport->hasEndpoints()) {
+                m_fromScheme = qs(selected->second.scheme);
+                m_fromUrl = qs(selected->second.url);
+                m_fromCredential = qs(selected->second.credential);
+            }
+        }
+        if (!askServerAddress(&m_fromScheme, &m_fromUrl, &m_fromCredential)) return;
+        addFromServer(m_fromScheme, m_fromUrl, m_fromCredential);
     });
     connect(m_removeServer, &QPushButton::clicked, this, [this]() {
         const QString id = selectedServer();
@@ -971,7 +1079,7 @@ void AssetServersDialog::setEditable(bool editable) {
     m_servers->setEditTriggers(triggers);
     m_webHosts->setEditTriggers(triggers);
     for (QWidget* widget : std::initializer_list<QWidget*>{
-             m_addServer, m_removeServer, m_addMirror, m_removeMirror, m_optionForm, m_addOption, m_removeOption,
+             m_addServer, m_addFromServer, m_removeServer, m_addMirror, m_removeMirror, m_optionForm, m_addOption, m_removeOption,
              m_addEnvironment, m_duplicateEnvironment, m_renameEnvironment, m_removeEnvironment, m_addName,
              m_removeName, m_stackServer, m_addToStack, m_removeFromStack, m_addWebHost, m_removeWebHost, m_httpAllow,
              m_s3Allow, m_defaultEnvironment, m_extends, m_addExtends, m_removeExtends}) {
@@ -1621,6 +1729,69 @@ void AssetServersDialog::testServer(const QString& id) {
             if (test->status == assets::Status::NotAllowed) m_refused[endpoint.id] = endpoint.credential;
             if (test->status == assets::Status::Ok || test->status == assets::Status::NotModified) m_refused.erase(endpoint.id);
             refreshLogins();
+        });
+}
+
+void AssetServersDialog::addFromServer(const QString& scheme, const QString& url, const QString& credential,
+                                       std::function<void(int added)> finished) {
+    using Found = assets::Result<std::vector<assets::Endpoint>>;
+    assets::Endpoint server;
+    server.scheme = scheme.toStdString();
+    server.url = url.trimmed().toStdString();
+    server.credential = credential.trimmed().toStdString();
+    m_testResult->setText(tr("Asking %1 what it holds...").arg(qs(server.url)));
+    usdcc::core::runOnWorker(
+        this, {.category = "usdcc.assets", .what = "Asking the server what it holds"},
+        [server]() {
+            const std::shared_ptr<assets::Transport> transport = assets::transportFor(server.scheme);
+            if (!transport) return Found::failure(assets::Status::Error, "no protocol plugin is loaded for " + server.scheme + "://");
+            assets::Cancel cancel;
+            return transport->endpointsOf(server, cancel);
+        },
+        [this, server, finished = std::move(finished)](const std::optional<Found>& found) {
+            const QString where = qs(server.url);
+            if (!found || !found->ok()) {
+                const std::string why = !found                   ? std::string("asking failed (the log says why)")
+                                        : found->message.empty() ? assets::statusName(found->status)
+                                                                 : found->message;
+                m_testResult->setText(tr("%1: %2").arg(where, qs(why)));
+                if (finished) finished(0);
+                return;
+            }
+            // Into the personal file, whichever is shown. What's here already stays as it is:
+            // a server of the same URL under any id, and an id that names another.
+            std::map<std::string, assets::Endpoint>& servers = m_personal->config().endpoints;
+            QStringList added, here, taken;
+            for (const assets::Endpoint& endpoint : found->value) {
+                const auto same = std::find_if(servers.begin(), servers.end(), [&endpoint](const auto& each) {
+                    return each.second.scheme == endpoint.scheme && each.second.url == endpoint.url;
+                });
+                if (same != servers.end()) {
+                    here << (same->first == endpoint.id ? qs(endpoint.id) : tr("%1 (as %2)").arg(qs(endpoint.id), qs(same->first)));
+                } else if (servers.count(endpoint.id)) {
+                    taken << qs(endpoint.id);
+                } else if (const std::string why = m_personal->addServer(endpoint); !why.empty()) {
+                    taken << tr("%1 (%2)").arg(qs(endpoint.id), qs(why));
+                } else {
+                    added << qs(endpoint.id);
+                }
+            }
+            const QString comma = QStringLiteral(", ");
+            QStringList said;
+            if (found->value.empty()) said << tr("%1 holds nothing this login may read.").arg(where);
+            if (!added.isEmpty()) said << tr("Added from %1: %2.").arg(where, added.join(comma));
+            if (!here.isEmpty()) said << tr("Here already: %1.").arg(here.join(comma));
+            if (!taken.isEmpty()) {
+                said << tr("Not added, a server of that id is here with another URL: %1.").arg(taken.join(comma));
+            }
+            if (!added.isEmpty()) {
+                refreshServers();
+                if (m_editor == m_personal.get()) selectServer(added.front());
+                refreshLogins();
+                refreshProblems();
+            }
+            m_testResult->setText(said.join(QLatin1Char(' ')));
+            if (finished) finished(int(added.size()));
         });
 }
 

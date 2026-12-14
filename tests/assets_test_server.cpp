@@ -959,8 +959,14 @@ ServerResponse serveAssetServerApi(AssetServerFake& server, const ServerRequest&
         response.code = 503;
         return response;
     }
+    // Outside the API the server's router answers, and asks for no token: what it is at "/",
+    // and its framework's 404 everywhere else.
+    const std::string asked = request.target.substr(0, request.target.find('?'));
+    if (asked == "/") return jsonAnswer("{\"name\": \"usdcc-assetserver\", \"api\": \"/api/v1\"}");
+    if (asked != "/api/v1" && asked.rfind("/api/v1/", 0) != 0) return refusal(404, "not_found", "Not Found");
     const std::string authorization = headerOf(request, "authorization");
-    if (authorization.empty()) {
+    // A user and password (Basic) is no token to it.
+    if (authorization.rfind("Bearer ", 0) != 0) {
         ServerResponse response = refusal(401, "no_token", "This server needs a token: Authorization: Bearer <token>");
         response.headers.push_back({"WWW-Authenticate", "Bearer"});
         return response;
@@ -976,9 +982,14 @@ ServerResponse serveAssetServerApi(AssetServerFake& server, const ServerRequest&
         std::string rights = "\"read\"";
         if (server.mayWrite) rights += ", \"write\"";
         if (server.mayLabel) rights += ", \"labels\"";
-        return jsonAnswer("{\"name\": \"usdcc-assetserver\", \"user\": " + jsonText(server.user) + ", \"libraries\": [{\"name\": " +
-                          jsonText(server.library) + ", \"url\": " + jsonText("http://" + headerOf(request, "host") + base) +
-                          ", \"rights\": [" + rights + "]}]}");
+        const std::string address = server.publicUrl.empty() ? "http://" + headerOf(request, "host") : server.publicUrl;
+        std::string libraries = "{\"name\": " + jsonText(server.library) + ", \"url\": " + jsonText(address + base) + ", \"rights\": [" +
+                                rights + "]}";
+        for (const auto& [name, may] : server.alsoListed) {
+            libraries += ", {\"name\": " + jsonText(name) + ", \"url\": " + jsonText(address + "/api/v1/libraries/" + name) +
+                         ", \"rights\": [" + may + "]}";
+        }
+        return jsonAnswer("{\"name\": \"usdcc-assetserver\", \"user\": " + jsonText(server.user) + ", \"libraries\": [" + libraries + "]}");
     }
     if (target.rfind(base + "/", 0) != 0) return refusal(404, "no_library", "There's no such library");
     const std::string call = target.substr(base.size());

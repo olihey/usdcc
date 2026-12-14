@@ -18,6 +18,7 @@ std::vector<KnownLogin> knownLogins(const Config& config) {
         if (endpoint.credential.empty()) continue;
         KnownLogin& login = all[endpoint.credential];
         login.s3 = login.s3 || endpoint.scheme == "s3";
+        login.token = login.token || endpoint.scheme == "usdcc";
         login.uses.push_back("server '" + id + "'");
     }
     for (const auto& [host, entry] : config.httpHosts) {

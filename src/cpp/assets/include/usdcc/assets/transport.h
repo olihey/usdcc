@@ -145,6 +145,18 @@ public:
     // §6.2): asked of the server, so it waits; server_calls.h keeps the answer. "Not supported"
     // for a protocol whose servers don't say, and unless overridden.
     virtual Result<std::set<std::string>> rights(const Endpoint& endpoint, Cancel& cancel);
+
+    // The endpoints of a server that holds several (an asset server's libraries): those it
+    // lets `server`'s login use, each with the id the server names it by and its URL, and
+    // `server`'s scheme and credential. `server`'s URL is the server's own address, or one of
+    // its endpoints'. Asked of the server, so it waits: for the editor's Add from Server.
+    // "Not supported" unless overridden.
+    virtual Result<std::vector<Endpoint>> endpointsOf(const Endpoint& server, Cancel& cancel);
+    // Whether endpointsOf() answers: what puts a protocol in Add from Server.
+    virtual bool hasEndpoints() const { return false; }
+    // What such a server's address looks like, for the field it's typed in:
+    // "http://assets.studio.local:8443". Empty unless overridden.
+    virtual std::string serverHint() const { return {}; }
 };
 
 // One transport per scheme, for the whole process. A protocol's library registers its

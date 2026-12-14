@@ -1322,6 +1322,11 @@ USDCC_TEST(assets_assetserver_lists_stats_and_fetches) {
     const Result<std::vector<Entry>> unsaved = transport->list(endpoint, "/chars", cancel);
     CHECK(unsaved.status == Status::NotAllowed && unsaved.message.find("nothing is saved under credential 'nobody-saved-this'") != std::string::npos,
           "a credential nothing is saved under says so: %s", unsaved.message.c_str());
+    endpoint.credential = "a-password";
+    server.logins->logins["a-password"] = {"ada", "secret"};
+    const Result<std::vector<Entry>> password = transport->list(endpoint, "/chars", cancel);
+    CHECK(password.status == Status::NotAllowed && password.message.find("is a user and password, and an asset server takes a token") != std::string::npos,
+          "a login that's a user and password says a token is what's taken: %s", password.message.c_str());
     endpoint.credential.clear();
     const Result<std::vector<Entry>> none = transport->list(endpoint, "/chars", cancel);
     CHECK(none.status == Status::NotAllowed && none.message.find("every asset server needs a login") != std::string::npos,
@@ -1339,6 +1344,23 @@ USDCC_TEST(assets_assetserver_lists_stats_and_fetches) {
     const Result<EntryPage> page = transport->listPage(other, "/index.html", std::string(), cancel);
     CHECK(page.status == Status::Error && page.message.find("a library's URL") != std::string::npos,
           "a web server's page isn't a listing, and the URL is asked about: %s %s", statusName(page.status), page.message.c_str());
+    // The server's address with the library's name, and the address alone: not a library's
+    // URL, and the answer says which one is, where a missing folder would be said otherwise.
+    other.url = server.api.url() + "/show";
+    const Result<EntryPage> shortUrl = transport->listPage(other, "/", std::string(), cancel);
+    CHECK(shortUrl.status == Status::Error &&
+              shortUrl.message.find("is it " + server.api.url() + "/api/v1/libraries/show?") != std::string::npos,
+          "the server's address and the library's name: the library's URL is offered: %s %s", statusName(shortUrl.status),
+          shortUrl.message.c_str());
+    other.url = server.api.url() + "/";
+    const Result<EntryPage> serverUrl = transport->listPage(other, "/", std::string(), cancel);
+    CHECK(serverUrl.status == Status::Error && serverUrl.message.find("/api/v1/libraries/<name>") != std::string::npos &&
+              serverUrl.message.find("is it") == std::string::npos,
+          "the server's address alone: how a library's URL ends: %s %s", statusName(serverUrl.status), serverUrl.message.c_str());
+    other.url = server.api.url() + "/api/v1/libraries/nothing";
+    const Result<EntryPage> noLibrary = transport->listPage(other, "/", std::string(), cancel);
+    CHECK(noLibrary.status == Status::Missing && noLibrary.message.find("no such library") != std::string::npos,
+          "a library the server doesn't have is the server's to say: %s %s", statusName(noLibrary.status), noLibrary.message.c_str());
     server.fake.down = true;
     CHECK(transport->list(endpoint, "/chars", cancel).status == Status::Unreachable && transport->stat(endpoint, "/chars/tex.txt", cancel).status == Status::Unreachable,
           "a 503 is unreachable, not missing");
@@ -1598,6 +1620,68 @@ USDCC_TEST(assets_assetserver_editor_test_button) {
           "and names the credential a server refused: %s", refused.summary.c_str());
     const std::vector<std::string> schemes = transportSchemes();
     CHECK(std::find(schemes.begin(), schemes.end(), "usdcc") != schemes.end(), "the scheme is among those Asset Servers offers");
+}
+
+// Add from Server (docs/ASSET_SERVER.md §10): the server's address is enough, and its
+// libraries come back as servers, each with its own URL.
+USDCC_TEST(assets_assetserver_says_its_libraries) {
+    Net net;
+    AssetServer server(net.root / "show");
+    server.fake.alsoListed = {{"library", "\"read\", \"write\""}, {"labels-only", "\"labels\""}, {"mine", "\"admin\""}};
+    const std::shared_ptr<Transport> transport = transportFor("usdcc");
+    Cancel cancel;
+    CHECK(transport && transport->hasEndpoints() && !transport->serverHint().empty(), "the protocol's servers say what they hold");
+    if (!transport) return;
+
+    using Found = Result<std::vector<Endpoint>>;
+    Endpoint asked;
+    asked.scheme = "usdcc";
+    asked.credential = "assets";
+    const std::string api = server.api.url();
+    // The address, what someone types for it, and anything of the server's that names it.
+    for (const std::string& address : {api, api + "/", api + "/show", api + "/api/v1", api + "/api/v1/libraries",
+                                       api + "/api/v1/libraries/show", api + "/api/v1/libraries/show/"}) {
+        asked.url = address;
+        const Found found = transport->endpointsOf(asked, cancel);
+        CHECK(found.ok() && found.value.size() == 3, "%s: the libraries the login may read (%s %s, %d)", address.c_str(),
+              statusName(found.status), found.message.c_str(), int(found.value.size()));
+        if (!found.ok() || found.value.size() != 3) continue;
+        const Endpoint& show = found.value[0];
+        CHECK(show.id == "show" && show.url == api + "/api/v1/libraries/show" && show.scheme == "usdcc" && show.credential == "assets",
+              "each under the server's name for it, with its own URL and the login asked with: %s %s", show.id.c_str(), show.url.c_str());
+        CHECK(found.value[1].id == "library" && found.value[2].id == "mine" && found.value[2].url == api + "/api/v1/libraries/mine",
+              "one it administers too, and none it may only move labels in");
+    }
+    CHECK(server.loginsWentWhereTheyBelong(), "asked with the token");
+
+    // A server that names another address as its own: the login isn't taken there.
+    server.fake.publicUrl = "http://elsewhere.example:8443";
+    asked.url = api;
+    const Found elsewhere = transport->endpointsOf(asked, cancel);
+    CHECK(elsewhere.ok() && elsewhere.value.size() == 3 && elsewhere.value[0].url == api + "/api/v1/libraries/show",
+          "a library's URL stays on the server that was asked: %s", elsewhere.ok() ? elsewhere.value[0].url.c_str() : elsewhere.message.c_str());
+    server.fake.publicUrl.clear();
+
+    // What doesn't answer as one.
+    server.logins->logins["assets"].token = "uas_not-this-one";
+    const Found refused = transport->endpointsOf(asked, cancel);
+    CHECK(refused.status == Status::NotAllowed && refused.message.find("isn't one this server knows") != std::string::npos,
+          "a wrong token is refused, in the server's words: %s %s", statusName(refused.status), refused.message.c_str());
+    server.logins->logins["assets"].token = server.fake.token;
+    asked.url = "assets.studio.local:8443";
+    const Found noAddress = transport->endpointsOf(asked, cancel);
+    CHECK(noAddress.status == Status::Error && noAddress.message.find("isn't a server's address") != std::string::npos,
+          "what isn't an address: %s %s", statusName(noAddress.status), noAddress.message.c_str());
+    FolderServer folder;
+    folder.root = server.fake.root;
+    TestServer web([&folder](const ServerRequest& request) { return serveFolder(folder, request); });
+    asked.url = web.url() + "/files";
+    const Found other = transport->endpointsOf(asked, cancel);
+    CHECK(other.status == Status::Missing && other.message.find("no asset server answers at " + web.url() + "/files/api/v1 or " + web.url() + "/api/v1") != std::string::npos,
+          "another server's address, and where it was asked: %s %s", statusName(other.status), other.message.c_str());
+    server.fake.down = true;
+    asked.url = api;
+    CHECK(transport->endpointsOf(asked, cancel).status == Status::Unreachable, "and one that's down is unreachable");
 }
 
 // The same against the real server and its S3 store, when one is named. The Linux job of

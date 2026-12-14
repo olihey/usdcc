@@ -79,6 +79,52 @@ std::string originOf(const std::string& url) {
 
 bool startsWith(const std::string& text, const std::string& prefix) { return text.rfind(prefix, 0) == 0; }
 
+// What's wrong with an endpoint's URL that isn't a library's, as a sentence; empty for one
+// that is. A library is at <server>/api/v1/libraries/<name>, and the server's own address,
+// or <server>/<name>, is what's typed first: the server's router then answers every call
+// with a 404, which would read as a folder that isn't there.
+std::string whyNotALibrary(const std::string& url) {
+    static const std::string kLibraries = "/libraries/";
+    std::string plain = url.substr(0, url.find_first_of("?#"));
+    while (!plain.empty() && plain.back() == '/') plain.pop_back();
+    const size_t libraries = plain.rfind(kLibraries);
+    if (libraries != std::string::npos && plain.find('/', libraries + kLibraries.size()) == std::string::npos) return std::string();
+
+    // The library's name, when the URL has one folder that isn't part of the API's own path.
+    const std::string origin = originOf(plain);
+    std::vector<std::string> folders;
+    for (size_t start = origin.size(); start < plain.size();) {
+        const size_t end = std::min(plain.find('/', start + 1), plain.size());
+        const std::string folder = plain.substr(start + 1, end - start - 1);
+        if (folder != "api" && folder != "v1" && folder != "libraries") folders.push_back(folder);
+        start = end;
+    }
+    std::string why = plain + " isn't a library's URL, which ends in /api/v1/libraries/<name>";
+    if (!origin.empty() && folders.size() == 1) why += ": is it " + origin + "/api/v1/libraries/" + folders.front() + "?";
+    // The other way to it, for someone who has the server's address and not a library's.
+    return why + " (Edit > Asset Servers > Add from Server takes a server's address, and adds its libraries)";
+}
+
+// Where a server's API may be, from what was typed as its address, the likeliest first: a
+// library's URL names it, and so does one that ends in /api/v1. Otherwise under the address
+// as it is (a server behind a proxy's folder), then at the address's host: someone who
+// typed <server>/<library> meant that server. None for what isn't an http(s) address.
+std::vector<std::string> apisOf(const std::string& url) {
+    static const std::string kApi = "/api/v1";
+    std::string plain = url.substr(0, url.find_first_of("?#"));
+    while (!plain.empty() && plain.back() == '/') plain.pop_back();
+    if (!startsWith(plain, "http://") && !startsWith(plain, "https://")) return {};
+    const std::string origin = originOf(plain);
+    if (const size_t libraries = plain.rfind("/libraries"); libraries != std::string::npos && libraries >= origin.size()) {
+        const size_t after = libraries + std::string("/libraries").size();
+        if (after == plain.size() || plain[after] == '/') return {plain.substr(0, libraries)};
+    }
+    if (plain.size() >= origin.size() + kApi.size() && plain.compare(plain.size() - kApi.size(), kApi.size(), kApi) == 0) return {plain};
+    std::vector<std::string> apis{plain + kApi};
+    if (plain != origin) apis.push_back(origin + kApi);
+    return apis;
+}
+
 // A pin as the server takes one: a revision's number, or a label.
 bool isPin(const std::string& pin) {
     if (pin.empty()) return false;
@@ -524,6 +570,67 @@ public:
         return Rights::success(std::move(rights));
     }
 
+    bool hasEndpoints() const override { return true; }
+    std::string serverHint() const override { return "http://assets.studio.local:8443"; }
+
+    // The server's libraries, as GET /api/v1 lists them for the login: those it may read.
+    Result<std::vector<Endpoint>> endpointsOf(const Endpoint& server, Cancel& cancel) override {
+        using Found = Result<std::vector<Endpoint>>;
+        const std::vector<std::string> apis = apisOf(server.url);
+        if (apis.empty()) {
+            return Found::failure(Status::Error, "'" + server.url + "' isn't a server's address: one is as " + serverHint());
+        }
+        std::string asked;
+        for (const std::string& api : apis) {
+            asked += (asked.empty() ? "" : " or ") + api;
+            Progress quiet;
+            HttpRequest request;
+            request.url = api;
+            request.credential = server.credential;
+            request.credentialOverHttp = true;
+            const HttpResponse response = httpRequest(request, quiet, cancel);
+            const Refusal refusal = refusalOf(response);
+            const Status status = statusOf(response, refusal);
+            // Nothing there: the server's router, or another server. The next place is asked.
+            if (status == Status::Missing) continue;
+            if (status != Status::Ok) return Found::failure(status, saidBy(server, response, refusal));
+            const JsValue root = JsParseString(response.body);
+            const JsObject* info = root.IsObject() ? &root.GetJsObject() : nullptr;
+            const auto listed = info ? info->find("libraries") : JsObject::const_iterator();
+            // Something else answered there, such as a web server's page.
+            if (!info || listed == info->end() || !listed->second.IsArray()) continue;
+
+            std::vector<Endpoint> libraries;
+            for (const JsValue& value : listed->second.GetJsArray()) {
+                if (!value.IsObject()) continue;
+                const JsObject& library = value.GetJsObject();
+                const std::string name = textOf(library, "name");
+                if (name.empty()) continue;
+                // One the login may do something in, but not read, is no server to add. A
+                // server that doesn't say is taken at its word that it's the login's.
+                if (const auto may = library.find("rights"); may != library.end() && may->second.IsArray()) {
+                    const JsArray& rights = may->second.GetJsArray();
+                    const bool reads = std::any_of(rights.begin(), rights.end(), [](const JsValue& right) {
+                        return right.IsString() && (right.GetString() == "read" || right.GetString() == "admin");
+                    });
+                    if (!reads) continue;
+                }
+                Endpoint endpoint;
+                endpoint.id = name;
+                endpoint.scheme = server.scheme;
+                endpoint.credential = server.credential;
+                // The server's own URL of it, which rights() looks it up by, as long as that's
+                // on the server that was asked: the login goes with every call to it.
+                const std::string ours = api + "/libraries/" + percentEncodeStrict(name, false);
+                const std::string theirs = textOf(library, "url");
+                endpoint.url = originOf(theirs) == originOf(api) && whyNotALibrary(theirs).empty() ? theirs : ours;
+                libraries.push_back(std::move(endpoint));
+            }
+            return Found::success(std::move(libraries));
+        }
+        return Found::failure(Status::Missing, "no asset server answers at " + asked + ": is '" + server.url + "' the server's address?");
+    }
+
     // The item `path` is in, with no slashes around it, and what the server said of it.
     Result<std::string> itemOf(const Endpoint& endpoint, const std::string& path, Cancel& cancel, std::string* history = nullptr) {
         using Item = Result<std::string>;
@@ -623,8 +730,12 @@ private:
         if (response.code == 401) {
             if (endpoint.credential.empty()) {
                 said += " (the server has no credential in Edit > Asset Servers: every asset server needs a login)";
-            } else if (!credentialFor(endpoint.credential)) {
+            } else if (const std::optional<Credential> login = credentialFor(endpoint.credential); !login) {
                 said += " (nothing is saved under credential '" + endpoint.credential + "': Edit > Asset Servers > Logins takes the token)";
+            } else if (login->token.empty()) {
+                // Sent as a user and password, which the server doesn't read.
+                said += " (the login saved as '" + endpoint.credential +
+                        "' is a user and password, and an asset server takes a token: Edit > Asset Servers > Logins saves one, as Token)";
             }
         }
         return said;
@@ -645,6 +756,10 @@ private:
                 EntryPage saved;
                 m_saved.page(endpoint, folder, true, &saved);
                 return Page::success(std::move(saved));
+            }
+            // Not this server's sentence about a folder: its router's 404, or another server's.
+            if (response.code == 404 && (refusal.code.empty() || refusal.message == "Not Found")) {
+                if (const std::string why = whyNotALibrary(endpoint.url); !why.empty()) return Page::failure(Status::Error, why);
             }
             return Page::failure(status, saidBy(endpoint, response, refusal));
         }
