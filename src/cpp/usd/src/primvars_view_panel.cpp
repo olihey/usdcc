@@ -113,9 +113,6 @@ PrimvarsViewPanel::PrimvarsViewPanel(StageManager* stageManager, StageRefPtr sta
     toolbar->setAttribute(Qt::WA_StyledBackground);
     auto* toolbarLayout = new QHBoxLayout(toolbar);
     addPanelControls(toolbarLayout);
-    m_summary = new QLabel(toolbar);
-    m_summary->setObjectName(QStringLiteral("primvarsSummary"));
-    toolbarLayout->addWidget(m_summary, 1);
 
     m_showInherited = new QAction(tr("Inherited and Material Primvars"), this);
     m_showInherited->setToolTip(tr("Also list the primvars the prims get from their parents and their materials"));
@@ -420,33 +417,6 @@ void PrimvarsViewPanel::rebuildList() {
     }
     for (int column = 0; column < ReadBy; ++column) m_list->resizeColumnToContents(column);
     m_updatingList = false;
-
-    // The summary: how many, on what, and what's wrong.
-    std::size_t errors = 0, warnings = 0;
-    std::vector<PrimvarProblem> everything;
-    for (const auto& [name, entry] : entries) everything.insert(everything.end(), entry.problems.begin(), entry.problems.end());
-    for (const auto& [id, group] : groups) everything.insert(everything.end(), group.problems.begin(), group.problems.end());
-    for (const auto& [name, problems] : primProblems) everything.insert(everything.end(), problems.begin(), problems.end());
-    for (const PrimvarProblem& problem : everything) {
-        errors += problem.severity == PrimvarProblem::Severity::Error;
-        warnings += problem.severity == PrimvarProblem::Severity::Warning;
-    }
-    QString summary;
-    if (!currentStage()) {
-        summary = tr("No stage");
-    } else if (context.sets.empty()) {
-        summary = tr("Select a prim");
-    } else {
-        const QString on = several ? count(context.selected, tr("%1 prim"), tr("%1 prims"))
-                                   : qs(context.sets.front().prim.GetName());
-        summary = tr("%1 on %2").arg(count(entries.size(), tr("%1 primvar"), tr("%1 primvars")), on);
-        QStringList wrong;
-        if (errors) wrong << count(errors, tr("%1 error"), tr("%1 errors"));
-        if (warnings) wrong << count(warnings, tr("%1 warning"), tr("%1 warnings"));
-        if (!missing.empty()) wrong << count(missing.size(), tr("%1 missing"), tr("%1 missing"));
-        if (!wrong.isEmpty()) summary += QStringLiteral(", ") + wrong.join(QStringLiteral(", "));
-    }
-    m_summary->setText(summary);
 }
 
 void PrimvarsViewPanel::selectFocus() {

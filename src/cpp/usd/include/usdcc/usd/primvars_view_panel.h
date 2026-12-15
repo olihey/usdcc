@@ -88,7 +88,6 @@ private:
 
     std::shared_ptr<UndoManager> m_undoManager;
     PrimvarContextTracker* m_tracker;
-    QLabel* m_summary;
     QLabel* m_report;
     QAction* m_showInherited;
     QSplitter* m_splitter;
