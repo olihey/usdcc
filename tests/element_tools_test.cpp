@@ -9,6 +9,7 @@
 #include <pxr/base/gf/frustum.h>
 #include <pxr/base/gf/math.h>
 #include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/types.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/mesh.h>
 #include <pxr/usd/usdGeom/metrics.h>
@@ -110,7 +111,9 @@ void click(usdcc::tools::Tool& tool, Fixture& f, const GfVec3d& at, const ToolCo
     const GfVec2d ndc = f.ndc(at);
     const usdcc::tools::ToolResult result = tool.mousePress(ctx, ndc, Fixture::ray(ndc));
     if (result.newSelection) f.stages.setSelectedPaths(f.stage, *result.newSelection);
+    const auto selection = tool.clickSelection();
     tool.mouseRelease();
+    if (selection) f.stages.setSelectedPaths(f.stage, *selection);
 }
 }  // namespace
 
@@ -144,9 +147,11 @@ USDCC_TEST(element_tools_select) {
     tool.setOption("domain", std::string("points"));
     f.hit = SdfPath("/Grid");
 
-    // A click on an unselected prim selects it and picks the nearest point.
+    // A click on an unselected prim only selects it; the next picks on it.
     click(tool, f, GfVec3d(1.99, 0.01, 0), f.context({}));
     CHECK(f.stages.selectedPaths(f.stage) == std::vector<SdfPath>{SdfPath("/Grid")}, "the prim is selected");
+    CHECK(f.stage->primvarElements().empty(), "and none of its points");
+    click(tool, f, GfVec3d(1.99, 0.01, 0), f.context());
     CHECK(f.stage->primvarElements() == (PrimvarElements{SdfPath("/Grid"), "points", {2}}), "point 2 is picked");
     click(tool, f, GfVec3d(0.01, 0.99, 0), f.context({SdfPath("/Grid")}, true));
     CHECK(f.stage->primvarElements().indices == list({2, 3}), "Shift adds point 3");
@@ -178,6 +183,93 @@ USDCC_TEST(element_tools_select) {
     click(tool, f, GfVec3d(0.5, 0.5, 0), f.context());
     CHECK(f.stages.selectedPaths(f.stage) == std::vector<SdfPath>{SdfPath("/Empty")} && f.stage->primvarElements().empty(),
           "a prim without elements is selected as Select does");
+}
+
+USDCC_TEST(element_tools_select_other) {
+    Fixture f;
+    const SdfPath grid("/Grid"), empty("/Empty");
+    const auto selected = [&f]() { return f.stages.selectedPaths(f.stage); };
+    const PrimvarElements points{grid, "points", {0, 2}};
+    const auto reset = [&]() {
+        f.stages.setSelectedPaths(f.stage, {grid});
+        f.stage->setPrimvarElements(points);
+    };
+    SelectElementsTool tool(stageLookup(&f.stages));
+    tool.setOption("domain", std::string("points"));
+    const GfVec3d nowhere(1, 2.5, 0);
+
+    reset();
+    click(tool, f, nowhere, f.context());
+    CHECK(selected().empty() && f.stage->primvarElements().empty(), "a click on nothing deselects everything");
+    reset();
+    click(tool, f, nowhere, f.context({grid}, true));
+    CHECK(selected() == std::vector<SdfPath>{grid} && f.stage->primvarElements() == points, "with Shift it changes nothing");
+
+    // Another prim: it alone, or with Shift it too.
+    f.hit = empty;
+    reset();
+    click(tool, f, nowhere, f.context());
+    CHECK(selected() == std::vector<SdfPath>{empty} && f.stage->primvarElements().empty(), "the other prim alone");
+    reset();
+    click(tool, f, nowhere, f.context({grid}, true));
+    CHECK(selected() == (std::vector<SdfPath>{grid, empty}) && f.stage->primvarElements() == points, "Shift adds it");
+    reset();
+    click(tool, f, nowhere, f.context({grid}, false, true));
+    CHECK(selected() == std::vector<SdfPath>{grid} && f.stage->primvarElements() == points, "Ctrl has nothing to remove");
+    reset();
+    click(tool, f, GfVec3d(2.01, -0.01, 0), f.context());
+    CHECK(selected() == std::vector<SdfPath>{grid} && f.stage->primvarElements().indices == list({2}), "a point lit up beside the mesh is picked");
+    reset();
+    click(tool, f, GfVec3d(1.99, 0.01, 0), f.context());
+    CHECK(selected() == std::vector<SdfPath>{empty}, "not one the other prim hides");
+
+    // A drag from there is a marquee on the selected prim, which stays selected.
+    reset();
+    const GfVec2d from = f.ndc(GfVec3d(1.5, -0.5, 0)), to = f.ndc(GfVec3d(2.5, 1.5, 0));
+    CHECK(!tool.mousePress(f.context(), from, Fixture::ray(from)).newSelection, "not before the release");
+    tool.mouseMove(f.context(), to, Fixture::ray(to));
+    CHECK(!tool.clickSelection() && f.stage->primvarElements().indices == list({2, 5}), "a marquee isn't a click");
+    tool.mouseRelease();
+}
+
+USDCC_TEST(element_tools_paint_select) {
+    Fixture f;
+    const SdfPath grid("/Grid"), empty("/Empty");
+    f.stages.setSelectedPaths(f.stage, {grid});
+    f.stage->setPrimvarFocus("dirt");
+    PaintTool tool(stageLookup(&f.stages));
+    tool.setOption("falloff", std::string("constant"));
+    tool.setOption("radius", 0.35);
+    const auto press = [&](const GfVec3d& at, std::vector<SdfPath> selection) {
+        const GfVec2d ndc = f.ndc(at);
+        const ToolContext ctx = f.context(std::move(selection));
+        const usdcc::tools::ToolResult result = tool.mousePress(ctx, ndc, Fixture::ray(ndc));
+        tool.mouseRelease();
+        return result;
+    };
+    const GfVec3d onGrid(1.95, 0.05, 0), nowhere(1, 2.5, 0);
+    const VtFloatArray before = f.floats("dirt");
+
+    usdcc::tools::ToolResult result = press(nowhere, {grid});
+    CHECK(result.newSelection && result.newSelection->empty() && !result.startsEdit, "a click on nothing deselects");
+    f.hit = empty;
+    result = press(onGrid, {grid});
+    CHECK(result.newSelection == std::vector<SdfPath>{empty} && !result.startsEdit, "another prim is selected, alone");
+    f.hit = grid;
+    result = press(onGrid, {empty});
+    CHECK(result.newSelection == std::vector<SdfPath>{grid} && !result.startsEdit, "the one to paint is selected first");
+    CHECK(f.floats("dirt") == before, "and nothing painted by any of them");
+    result = press(onGrid, {empty, grid});
+    CHECK(!result.newSelection && result.startsEdit && f.floats("dirt") != before, "a selected one is painted, the first or not");
+
+    // Between two points that the brush is wide enough for, where Hydra finds nothing.
+    UsdGeomPoints cloud = UsdGeomPoints::Define(f.usd, SdfPath("/Points"));
+    cloud.CreatePointsAttr().Set(VtVec3fArray{GfVec3f(0.9f, 0.5f, 0), GfVec3f(1.1f, 0.5f, 0)});
+    UsdGeomPrimvarsAPI(cloud).CreatePrimvar(TfToken("dirt"), SdfValueTypeNames->FloatArray, UsdGeomTokens->vertex).Set(VtFloatArray{0, 0});
+    f.hit = SdfPath();
+    result = press(GfVec3d(1.0, 0.5, 0), {cloud.GetPath()});
+    CHECK(!result.newSelection && result.startsEdit, "points under the brush are painted");
+    CHECK(press(nowhere, {cloud.GetPath()}).newSelection.has_value(), "away from them is nothing");
 }
 
 USDCC_TEST(element_tools_show) {
@@ -281,6 +373,7 @@ USDCC_TEST(element_tools_paint_numbers) {
 USDCC_TEST(element_tools_paint) {
     Fixture f;
     f.stages.setSelectedPaths(f.stage, {SdfPath("/Grid")});
+    f.hit = SdfPath("/Grid");
     PaintTool tool(stageLookup(&f.stages));
     tool.setOption("value", 1.0);
     tool.setOption("strength", 1.0);

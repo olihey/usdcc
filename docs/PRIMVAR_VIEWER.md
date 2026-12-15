@@ -868,10 +868,12 @@ whole primvar is written), Linux.
 - **Select Elements** in the tool rail (`SelectElementsTool`, `element_tools.h`): **Pick** Auto (what the
   primvar in focus is over; points without one), Points, Edges, Faces or Corners; **Through Surface**. A
   click picks one, Shift adds, Ctrl removes, both toggle, as Select does prims; a drag from anywhere is a
-  marquee on the prim clicked, or from empty space on the selection's first prim with elements, and picks as
-  it goes. A click on another prim selects it, since the elements belong to a selected prim (§16); a click
-  on a prim without elements (a Cube, an Xform) selects it as Select does; a plain click on nothing drops
-  the elements. The HUD's readout counts them during a drag.
+  marquee on the selected prim it starts on, or from anywhere else on the selection's first prim with elements,
+  and picks as it goes. Elements are picked on prims that are selected already (§16): a click on another
+  prim deselects everything and selects that prim, none of its elements, and one on nothing deselects
+  everything. With Shift the other prim is added and the elements stay; on nothing, Shift and Ctrl change
+  nothing. Both wait for the release (`Tool::clickSelection()`), so a marquee can start beside the prim or
+  on a floor behind it. An element lit up just off a selected mesh's outline is still picked. The HUD's readout counts them during a drag.
 - **The element under the cursor lights up** before a click (`mouseHover()`): light blue, with thicker lines and
   bigger dots, on the selected prims only. It's the element a click there would pick, found on the CPU from
   the kept shapes, so Hydra isn't asked as the mouse moves; another prim in front isn't seen. It's the
@@ -897,10 +899,13 @@ element).
 ## 22. As built: painting
 
 - **Paint** in the tool rail (`PaintTool`, `element_tools.h`) paints the primvar in focus (the Primvars
-  panel's) on the selection's first prim with elements, over what its interpolation says: points for vertex
+  panel's) on the selected prim under the cursor, over what its interpolation says: points for vertex
   and varying, faces for uniform, corners for faceVarying, curves for a curve's uniform, instances on an
   instancer. Constant primvars, inherited ones and the material's aren't painted: the HUD says why, as it
   does for time samples and the other refusals of §20.
+- **Only a selected prim is painted.** A press on another prim deselects everything and selects that one to
+  paint next, and a press on nothing deselects everything: neither paints or makes an undo step. Points and
+  curves count as under the cursor when one of their points is in the brush.
 - **The brush**: **Radius** in stage units, named by the stage's `metersPerUnit` (cm, m; "units" when it isn't
   authored), so it covers as much of the surface from any distance. Until it's set it's a twentieth of the
   prim's bounds across. With **Screen Space** it's in pixels instead, as wide on screen at any distance; each

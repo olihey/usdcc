@@ -112,6 +112,7 @@ public:
     usdcc::tools::ToolResult mouseMove(const usdcc::tools::ToolContext& ctx, const PXR_NS::GfVec2d& ndcPos,
                                        const PXR_NS::GfRay& ray) override;
     void mouseRelease() override;
+    std::optional<std::vector<PXR_NS::SdfPath>> clickSelection() const override;
     bool mouseHover(const usdcc::tools::ToolContext& ctx, const PXR_NS::GfVec2d& ndcPos, const PXR_NS::GfRay& ray) override;
     bool mouseLeave() override;
     std::string readout() const override;
@@ -135,6 +136,8 @@ private:
     bool m_pressed = false;
     PXR_NS::GfVec2d m_pressNdc{0.0, 0.0};
     std::optional<PXR_NS::GfVec2d> m_marqueeTo;  // set once the drag is a marquee
+    // What's selected if the press turns out a click: it wasn't on a selected prim.
+    std::optional<std::vector<PXR_NS::SdfPath>> m_click;
     std::size_t m_count = 0;
 
     // The stage's hovered element as this tool set it, to take back only its own.
@@ -195,8 +198,12 @@ private:
         double pixels = 0.0;  // on screen
     };
 
-    // The prim painted on and its shape: the first of the selection with points.
-    const ElementShape* shapeFor(const usdcc::tools::ToolContext& ctx);
+    // The selected prim to paint on, with its shape: the one at `hit`, or with none given the mesh
+    // the ray meets first, else the first with elements.
+    const ElementShape* shapeFor(const usdcc::tools::ToolContext& ctx, const PXR_NS::GfRay& ray, const PXR_NS::SdfPath& hit = {});
+    // Whether the brush at `ndc` is over the shape: on a mesh's surface, or with a point or a
+    // curve in its circle.
+    bool reaches(const usdcc::tools::ToolContext& ctx, const ElementShape& shape, const PXR_NS::GfVec2d& ndc, const PXR_NS::GfRay& ray) const;
     // Another prim to paint on: the radius fits it until the user sets one.
     void setTarget(const PXR_NS::UsdPrim& prim, const ElementShape& shape);
     bool radiusInPixels() const { return m_screenSpace || !m_hasSurface; }

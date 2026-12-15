@@ -2563,7 +2563,10 @@ void HydraViewportWindow::mouseMoveEvent(QMouseEvent* event) {
 void HydraViewportWindow::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton && m_dragging) {
         if (usdcc::tools::Tool* tool = activeToolInstance()) {
+            usdcc::tools::ToolResult result;
+            result.newSelection = tool->clickSelection();
             tool->mouseRelease();
+            applyToolResult(result);
         }
         m_dragging = false;
         finishToolEdit();

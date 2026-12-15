@@ -226,6 +226,9 @@ public:
         return {};
     }
     virtual void mouseRelease() {}
+    // The selection a press made by being a click and not a drag, which only the release tells.
+    // The viewport asks before mouseRelease(); a drag that's cancelled isn't asked.
+    virtual std::optional<std::vector<PXR_NS::SdfPath>> clickSelection() const { return std::nullopt; }
 
     // The cursor moved over the viewport with no button held, or left it, as it does for a tool
     // that another takes over from. True to draw again: a brush's outline follows the cursor.

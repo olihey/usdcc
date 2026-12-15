@@ -33,7 +33,7 @@ using usdcc::tools::ToolResult;
 
 namespace {
 
-// How far a press moves, in pixels, before it's a marquee rather than a click.
+// How far a press moves, in UI pixels, before it's a marquee rather than a click.
 constexpr double kMarqueeStart = 4.0;
 // How near the cursor an element is picked and lit up, in UI pixels: a little more than its dot's
 // radius.
@@ -242,6 +242,20 @@ std::vector<UsdPrim> selectedPrims(const ToolContext& ctx) {
     }
     return prims;
 }
+
+// The mesh the ray meets first, or null.
+const ElementShape* frontMesh(const std::vector<const ElementShape*>& shapes, const GfRay& ray) {
+    const ElementShape* front = nullptr;
+    double nearest = std::numeric_limits<double>::max();
+    for (const ElementShape* shape : shapes) {
+        const std::optional<SurfaceHit> hit = shape->isMesh() ? hitSurface(*shape, ray) : std::nullopt;
+        if (hit && hit->distance < nearest) {
+            nearest = hit->distance;
+            front = shape;
+        }
+    }
+    return front;
+}
 }  // namespace
 
 // --- Select Elements --------------------------------------------------------------------------
@@ -270,6 +284,7 @@ ToolResult SelectElementsTool::mousePress(const ToolContext& ctx, const GfVec2d&
     m_pressed = true;
     m_pressNdc = ndcPos;
     m_marqueeTo.reset();
+    m_click.reset();
     m_shift = ctx.shift;
     m_control = ctx.control;
     m_shape.reset();
@@ -279,40 +294,40 @@ ToolResult SelectElementsTool::mousePress(const ToolContext& ctx, const GfVec2d&
     m_before = stage->primvarElements();
 
     const SdfPath hit = ctx.pickPrim ? ctx.pickPrim(ndcPos) : SdfPath();
-    const UsdPrim hitPrim = hit.IsEmpty() ? UsdPrim() : ctx.stage->GetPrimAtPath(hit);
-    std::optional<ElementShape> shape = hitPrim ? elementShape(hitPrim, ctx.time) : std::nullopt;
-    if (shape) {
-        m_shapeDomain = pickDomain(*shape, m_domain, hitPrim, stage->primvarFocus());
-        PrimvarElements picked{hit, m_shapeDomain, {}};
-        if (const auto element = pickElement(*shape, m_shapeDomain, elementView(ctx), ndcPos, ray, kPickTolerance * ctx.uiPixel)) {
-            picked.indices.push_back(*element);
-        }
-        // Elements belong to a selected prim: one picked on another selects it.
-        if (!isSelected(ctx, hit)) {
-            std::vector<SdfPath> selection = (m_shift || m_control) ? ctx.selection : std::vector<SdfPath>();
-            selection.push_back(hit);
-            result.newSelection = std::move(selection);
-        }
-        const PrimvarElements combined = combineElements(m_before, picked, m_shift, m_control);
-        m_count = combined.indices.size();
-        stage->setPrimvarElements(combined);
-        m_shape = std::move(shape);
-        return result;
+    const bool plain = !m_shift && !m_control;
+    SdfPath target = isSelected(ctx, hit) ? hit : SdfPath();
+    if (target.IsEmpty()) {
+        // An element lit up just off a selected prim's outline is picked too, but not one that
+        // another prim hides.
+        const SdfPath beside = elementUnder(ctx, *stage, ndcPos, ray).prim;
+        const std::optional<ElementShape> shape = beside.IsEmpty() ? std::nullopt : elementShape(ctx.stage->GetPrimAtPath(beside), ctx.time);
+        if (shape && (hit.IsEmpty() || (shape->isMesh() && !hitSurface(*shape, ray)))) target = beside;
     }
-    if (hitPrim) {
-        // A prim without elements: selected as Select does, its elements none.
-        std::vector<SdfPath> selection = (m_shift || m_control) ? ctx.selection : std::vector<SdfPath>();
-        if (!isSelected(ctx, hit)) selection.push_back(hit);
-        result.newSelection = std::move(selection);
-        if (!m_shift && !m_control) stage->setPrimvarElements({});
-        return result;
+    if (!target.IsEmpty()) {
+        const UsdPrim prim = ctx.stage->GetPrimAtPath(target);
+        if (std::optional<ElementShape> shape = prim ? elementShape(prim, ctx.time) : std::nullopt) {
+            m_shapeDomain = pickDomain(*shape, m_domain, prim, stage->primvarFocus());
+            PrimvarElements picked{target, m_shapeDomain, {}};
+            if (const auto element = pickElement(*shape, m_shapeDomain, elementView(ctx), ndcPos, ray, kPickTolerance * ctx.uiPixel)) {
+                picked.indices.push_back(*element);
+            }
+            const PrimvarElements combined = combineElements(m_before, picked, m_shift, m_control);
+            m_count = combined.indices.size();
+            stage->setPrimvarElements(combined);
+            m_shape = std::move(shape);
+            return result;
+        }
+    } else if (plain) {
+        m_click = hit.IsEmpty() ? std::vector<SdfPath>() : std::vector<SdfPath>{hit};
+    } else if (m_shift && !hit.IsEmpty()) {
+        m_click = ctx.selection;
+        m_click->push_back(hit);
     }
-    // Empty space: a plain click drops the elements; a marquee from here picks on the selection's
-    // first prim with elements.
-    if (!m_shift && !m_control) stage->setPrimvarElements({});
-    for (const SdfPath& path : ctx.selection) {
-        const UsdPrim prim = ctx.stage->GetPrimAtPath(path);
-        if (std::optional<ElementShape> selected = prim ? elementShape(prim, ctx.time) : std::nullopt) {
+    // Not on a selected prim's elements: a marquee from here picks on the selection's first prim
+    // with some.
+    if (plain) stage->setPrimvarElements({});
+    for (const UsdPrim& prim : selectedPrims(ctx)) {
+        if (std::optional<ElementShape> selected = elementShape(prim, ctx.time)) {
             m_shapeDomain = pickDomain(*selected, m_domain, prim, stage->primvarFocus());
             m_shape = std::move(selected);
             break;
@@ -321,11 +336,13 @@ ToolResult SelectElementsTool::mousePress(const ToolContext& ctx, const GfVec2d&
     return result;
 }
 
+std::optional<std::vector<SdfPath>> SelectElementsTool::clickSelection() const { return m_marqueeTo ? std::nullopt : m_click; }
+
 ToolResult SelectElementsTool::mouseMove(const ToolContext& ctx, const GfVec2d& ndcPos, const GfRay&) {
     ToolResult result;
     result.handled = true;
     if (!m_pressed || !m_shape) return result;
-    if (!m_marqueeTo && pixelDistance(ctx, ndcPos, m_pressNdc) < kMarqueeStart) return result;
+    if (!m_marqueeTo && pixelDistance(ctx, ndcPos, m_pressNdc) < kMarqueeStart * ctx.uiPixel) return result;
     m_marqueeTo = ndcPos;
     const StageRefPtr stage = m_lookup ? m_lookup(ctx.stage) : nullptr;
     if (!stage) return result;
@@ -341,23 +358,14 @@ ToolResult SelectElementsTool::mouseMove(const ToolContext& ctx, const GfVec2d& 
 void SelectElementsTool::mouseRelease() {
     m_pressed = false;
     m_marqueeTo.reset();
+    m_click.reset();
     m_shape.reset();
 }
 
 PrimvarElements SelectElementsTool::elementUnder(const ToolContext& ctx, const Stage& stage, const GfVec2d& ndc, const GfRay& ray) const {
     const std::vector<const ElementShape*> shapes = m_shown.shapes(selectedPrims(ctx), ctx.time);
-    const ElementShape* front = nullptr;
     // Which of several meshes is in front: one alone needs no look.
-    if (shapes.size() > 1) {
-        double nearest = std::numeric_limits<double>::max();
-        for (const ElementShape* shape : shapes) {
-            const std::optional<SurfaceHit> hit = shape->isMesh() ? hitSurface(*shape, ray) : std::nullopt;
-            if (hit && hit->distance < nearest) {
-                nearest = hit->distance;
-                front = shape;
-            }
-        }
-    }
+    const ElementShape* front = shapes.size() > 1 ? frontMesh(shapes, ray) : nullptr;
     for (const ElementShape* shape : shapes) {
         if (front && shape != front) continue;
         const std::string domain = pickDomain(*shape, m_domain, ctx.stage->GetPrimAtPath(shape->prim), stage.primvarFocus());
@@ -519,12 +527,29 @@ void PaintTool::paintNumbers(Mode mode, double weight, const std::vector<double>
     }
 }
 
-const ElementShape* PaintTool::shapeFor(const ToolContext& ctx) {
+const ElementShape* PaintTool::shapeFor(const ToolContext& ctx, const GfRay& ray, const SdfPath& hit) {
     if (!ctx.stage) return nullptr;
     const std::vector<const ElementShape*> shapes = m_shapes.shapes(selectedPrims(ctx), ctx.time);
-    if (shapes.empty()) return nullptr;
-    if (const UsdPrim prim = ctx.stage->GetPrimAtPath(shapes.front()->prim); prim != m_target) setTarget(prim, *shapes.front());
-    return shapes.front();
+    const ElementShape* shape = nullptr;
+    if (!hit.IsEmpty()) {
+        const auto at = std::find_if(shapes.begin(), shapes.end(), [&hit](const ElementShape* each) { return each->prim == hit; });
+        if (at != shapes.end()) shape = *at;
+    } else if (!shapes.empty()) {
+        shape = shapes.size() > 1 ? frontMesh(shapes, ray) : nullptr;
+        if (!shape) shape = shapes.front();
+    }
+    if (!shape) return nullptr;
+    if (const UsdPrim prim = ctx.stage->GetPrimAtPath(shape->prim); prim != m_target) setTarget(prim, *shape);
+    return shape;
+}
+
+bool PaintTool::reaches(const ToolContext& ctx, const ElementShape& shape, const GfVec2d& ndc, const GfRay& ray) const {
+    if (shape.isMesh()) return hitSurface(shape, ray).has_value();
+    const ElementView view = elementView(ctx);
+    return std::any_of(shape.points.begin(), shape.points.end(), [&](const GfVec3d& point) {
+        const std::optional<GfVec2d> at = view.project(point);
+        return at && pixelDistance(ctx, *at, ndc) <= m_pixelRadius;
+    });
 }
 
 void PaintTool::setTarget(const UsdPrim& prim, const ElementShape& shape) {
@@ -635,7 +660,17 @@ ToolResult PaintTool::mousePress(const ToolContext& ctx, const GfVec2d& ndcPos, 
     m_stroke.reset();
     m_message.clear();
     const StageRefPtr stage = m_lookup ? m_lookup(ctx.stage) : nullptr;
-    const ElementShape* shape = stage ? shapeFor(ctx) : nullptr;
+    const SdfPath hit = ctx.pickPrim ? ctx.pickPrim(ndcPos) : SdfPath();
+    const ElementShape* shape = stage && (hit.IsEmpty() || isSelected(ctx, hit)) ? shapeFor(ctx, ray, hit) : nullptr;
+    // Hydra finds nothing between points that the brush is wide enough for.
+    if (shape && hit.IsEmpty() && !reaches(ctx, *shape, ndcPos, ray)) shape = nullptr;
+    if (stage && !shape && !isSelected(ctx, hit) && !(hit.IsEmpty() && ctx.selection.empty())) {
+        // Not on a selected prim: this click selects what it's on, or nothing, and paints nothing.
+        stage->setPrimvarElements({});
+        m_cursor.reset();
+        result.newSelection = hit.IsEmpty() ? std::vector<SdfPath>() : std::vector<SdfPath>{hit};
+        return result;
+    }
     if (!shape) {
         m_message = "Select a mesh, points or curves to paint on.";
         return result;
@@ -680,7 +715,10 @@ ToolResult PaintTool::mousePress(const ToolContext& ctx, const GfVec2d& ndcPos, 
 ToolResult PaintTool::mouseMove(const ToolContext& ctx, const GfVec2d& ndcPos, const GfRay& ray) {
     ToolResult result;
     result.handled = true;
-    if (!m_stroke) return result;
+    if (!m_stroke) {
+        mouseHover(ctx, ndcPos, ray);
+        return result;
+    }
     m_cursor = m_stroke->shape.isMesh() ? cursorAt(ctx, m_stroke->shape, ray) : std::nullopt;
     const double radius = m_cursor ? m_cursor->pixels : m_pixelRadius;
     // Dabs a quarter of the brush apart, so a slow drag doesn't pile them up.
@@ -699,7 +737,7 @@ void PaintTool::mouseRelease() {
 
 bool PaintTool::mouseHover(const ToolContext& ctx, const GfVec2d&, const GfRay& ray) {
     const bool had = m_cursor.has_value();
-    const ElementShape* shape = shapeFor(ctx);
+    const ElementShape* shape = shapeFor(ctx, ray);
     m_cursor = shape && shape->isMesh() ? cursorAt(ctx, *shape, ray) : std::nullopt;
     return had || m_cursor.has_value();
 }
