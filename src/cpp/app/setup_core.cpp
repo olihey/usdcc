@@ -7,6 +7,7 @@
 
 #include "usdcc/scripting/session_controller.h"
 #include "usdcc/ui/navigation.h"
+#include "usdcc/ui/settings.h"
 #include "usdcc/ui/settings_dialog.h"
 #include "usdcc/ui/theme.h"
 #include "usdcc/usd/mdl_settings.h"
@@ -16,6 +17,7 @@
 #include "usdcc/usd/viewport_display.h"
 
 #include <QApplication>
+#include <QDir>
 
 namespace usdcc::app {
 
@@ -61,6 +63,9 @@ void loadPlugins(AppContext& ctx) {
     // Settings > Materials > MDL, and the MDL modules in its folders for the Material Editor
     // (docs/MATERIAL_EDITOR.md §3.5). After the scan, as Sdr is created by the first use.
     usd::defineMdlSettings();
+    // What each render delegate lists, kept from run to run (docs/VIEWPORT_DISPLAY.md §7):
+    // before the first thing that asks one.
+    usd::setRendererSettingsFile(QDir(ui::userCacheFolder()).filePath(QStringLiteral("renderer-settings.json")).toStdString());
     // Settings > Viewport > Renderer: its choices are the render delegates, the packs' too.
     usd::defineViewportRendererSetting();
     // Settings > Renderers: each render delegate's own settings, all of them listed only

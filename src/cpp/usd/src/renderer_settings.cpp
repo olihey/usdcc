@@ -1,8 +1,15 @@
 #include "usdcc/usd/renderer_settings.h"
 
 #include "usdcc/core/log.h"
+#include "usdcc/core/utf8_path.h"
+#include "usdcc/core/version.h"
 #include "usdcc/usd/exclusive_renderers.h"
 
+#include <pxr/base/js/json.h>
+#include <pxr/base/js/value.h>
+#include <pxr/base/plug/plugin.h>
+#include <pxr/base/plug/registry.h>
+#include <pxr/base/tf/type.h>
 #include <pxr/imaging/hd/renderDelegate.h>
 #include <pxr/imaging/hd/rendererPlugin.h>
 #include <pxr/imaging/hd/rendererPluginHandle.h>
@@ -14,8 +21,13 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <set>
+#include <sstream>
+#include <system_error>
 #include <utility>
 
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -42,17 +54,18 @@ struct DelegateInfo {
     std::vector<TfToken> aovs;
 };
 
-DelegateInfo readDelegate(const TfToken& pluginId) {
+// Nothing for an unknown plugin, or one whose delegate can't be made.
+std::optional<DelegateInfo> readDelegate(const TfToken& pluginId) {
     DelegateInfo info;
     std::vector<RendererSettingInfo>& settings = info.settings;
     // From the plugin itself, as renderDelegateShading() does: the registry's own
     // CreateRenderDelegate() first asks whether the plugin can render here, which takes
     // a GPU, and a list doesn't.
     HdRendererPluginHandle plugin = HdRendererPluginRegistry::GetInstance().GetOrCreateRendererPlugin(pluginId);
-    if (!plugin) return info;
+    if (!plugin) return std::nullopt;
     const auto started = std::chrono::steady_clock::now();
     HdRenderDelegate* delegate = plugin->CreateRenderDelegate();
-    if (!delegate) return info;
+    if (!delegate) return std::nullopt;
     // The AOVs as UsdImagingGLEngine::GetRendererAovs() has them, which is what a final
     // render keeps: color, and those of its candidates the delegate has a format for.
     // Only a delegate with render buffers has any.
@@ -87,26 +100,314 @@ std::map<TfToken, DelegateInfo>& delegateInfoCache() {
     return cache;
 }
 
-// Whether what a delegate says about itself can't be read now: not read yet, and one of its
-// renderer is in use, which a delegate made to ask would end (exclusive_renderers.h).
-bool unreadable(const TfToken& pluginId) {
-    return !delegateInfoCache().contains(pluginId) && exclusiveRendererInUse(pluginId);
+// --- What earlier runs read (docs/VIEWPORT_DISPLAY.md §7) ----------------------------
+
+constexpr int kStoreFormat = 1;
+
+// What a delegate listed, and what it was read under (stampOf()).
+struct StoredInfo {
+    std::string stamp;
+    bool failed = false;  // the delegate couldn't be made, and listed nothing
+    DelegateInfo info;
+};
+
+struct Store {
+    std::string file;  // nothing is kept between runs while it's empty
+    bool loaded = false;
+    std::map<std::string, StoredInfo> renderers;  // by plugin id
+    std::set<std::string> runtimes;               // noteRendererRuntime()'s lines
+};
+
+Store& store() {
+    static Store instance;
+    return instance;
 }
 
-const DelegateInfo& delegateInfo(const TfToken& pluginId) {
+// What a stored list of `pluginId` holds for: this usdcc, the plugin's library as it is on
+// disk, and the renderers the packs found. Empty for a plugin without a library to tell by,
+// whose list is never stored.
+std::string stampOf(const TfToken& pluginId) {
+    const TfType type = PlugRegistry::FindDerivedTypeByName<HdRendererPlugin>(pluginId.GetString());
+    if (type.IsUnknown()) return {};
+    const PlugPluginPtr plugin = PlugRegistry::GetInstance().GetPluginForType(type);
+    if (!plugin) return {};
+    const std::filesystem::path library = core::utf8Path(plugin->GetPath());
+    std::error_code error;
+    const std::uintmax_t size = std::filesystem::file_size(library, error);
+    if (error) return {};
+    const std::filesystem::file_time_type changed = std::filesystem::last_write_time(library, error);
+    if (error) return {};
+    // The clock's own count is wider than a long long where the clock counts in a 128-bit number.
+    const long long written = std::chrono::duration_cast<std::chrono::microseconds>(changed.time_since_epoch()).count();
+    std::string stamp = std::string("usdcc ") + core::version() + " | " + plugin->GetPath() + " | " + std::to_string(size) +
+                        " bytes | " + std::to_string(written);
+    for (const std::string& runtime : store().runtimes) stamp += " | " + runtime;
+    return stamp;
+}
+
+// A default with the delegate's type beside it, as JSON has one kind of number. False for
+// what JSON can't hold: a number that isn't finite.
+bool writeDefault(const VtValue& value, JsObject* setting) {
+    JsObject& out = *setting;
+    const auto put = [&out](const char* type, JsValue stored) {
+        out["type"] = JsValue(type);
+        out["default"] = std::move(stored);
+        return true;
+    };
+    if (value.IsHolding<bool>()) return put("bool", JsValue(value.UncheckedGet<bool>()));
+    if (value.IsHolding<int>()) return put("int", JsValue(value.UncheckedGet<int>()));
+    if (value.IsHolding<unsigned int>()) return put("uint", JsValue(std::uint64_t{value.UncheckedGet<unsigned int>()}));
+    if (value.IsHolding<float>()) {
+        const float number = value.UncheckedGet<float>();
+        return std::isfinite(number) && put("float", JsValue(double{number}));
+    }
+    if (value.IsHolding<double>()) {
+        const double number = value.UncheckedGet<double>();
+        return std::isfinite(number) && put("double", JsValue(number));
+    }
+    if (value.IsHolding<std::string>()) return put("string", JsValue(value.UncheckedGet<std::string>()));
+    if (value.IsHolding<TfToken>()) return put("token", JsValue(value.UncheckedGet<TfToken>().GetString()));
+    if (value.IsHolding<SdfAssetPath>()) {
+        const SdfAssetPath& asset = value.UncheckedGet<SdfAssetPath>();
+        if (!asset.GetResolvedPath().empty()) out["resolved"] = JsValue(asset.GetResolvedPath());
+        return put("asset", JsValue(asset.GetAssetPath()));
+    }
+    return false;
+}
+
+const JsValue* member(const JsObject& object, const char* key) {
+    const auto found = object.find(key);
+    return found == object.end() ? nullptr : &found->second;
+}
+
+std::optional<std::string> stringIn(const JsObject& object, const char* key) {
+    const JsValue* value = member(object, key);
+    if (!value || !value->IsString()) return std::nullopt;
+    return value->GetString();
+}
+
+// The default writeDefault() wrote; nothing if the two don't fit.
+std::optional<VtValue> readDefault(const JsObject& setting) {
+    const std::optional<std::string> type = stringIn(setting, "type");
+    const JsValue* stored = member(setting, "default");
+    if (!type || !stored) return std::nullopt;
+    if (*type == "bool") return stored->IsBool() ? std::optional(VtValue(stored->GetBool())) : std::nullopt;
+    if (*type == "int" || *type == "uint") {
+        if (!stored->IsInt()) return std::nullopt;
+        // Either way round: which of the two a small number is held as is the parser's choice.
+        if (stored->IsUInt64() && stored->GetUInt64() > std::uint64_t{std::numeric_limits<unsigned int>::max()}) return std::nullopt;
+        const std::int64_t number = stored->IsUInt64() ? static_cast<std::int64_t>(stored->GetUInt64()) : stored->GetInt64();
+        if (*type == "uint") {
+            if (number < 0 || number > std::int64_t{std::numeric_limits<unsigned int>::max()}) return std::nullopt;
+            return VtValue(static_cast<unsigned int>(number));
+        }
+        if (number < std::numeric_limits<int>::min() || number > std::numeric_limits<int>::max()) return std::nullopt;
+        return VtValue(static_cast<int>(number));
+    }
+    if (*type == "float" || *type == "double") {
+        // A whole number comes back as an int.
+        double number = 0.0;
+        if (stored->IsReal()) {
+            number = stored->GetReal();
+        } else if (stored->IsInt()) {
+            number = stored->IsUInt64() ? static_cast<double>(stored->GetUInt64()) : static_cast<double>(stored->GetInt64());
+        } else {
+            return std::nullopt;
+        }
+        return *type == "float" ? VtValue(static_cast<float>(number)) : VtValue(number);
+    }
+    if (!stored->IsString()) return std::nullopt;
+    if (*type == "string") return VtValue(stored->GetString());
+    if (*type == "token") return VtValue(TfToken(stored->GetString()));
+    if (*type == "asset") {
+        const std::optional<std::string> resolved = stringIn(setting, "resolved");
+        return VtValue(resolved ? SdfAssetPath(stored->GetString(), *resolved) : SdfAssetPath(stored->GetString()));
+    }
+    return std::nullopt;
+}
+
+// Nothing if one of its defaults can't be written.
+std::optional<JsObject> toJson(const StoredInfo& stored) {
+    if (stored.failed) return JsObject{{"stamp", JsValue(stored.stamp)}, {"failed", JsValue(true)}};
+    JsArray settings;
+    for (const RendererSettingInfo& setting : stored.info.settings) {
+        JsObject object;
+        object["key"] = JsValue(setting.key.GetString());
+        object["label"] = JsValue(setting.label);
+        if (!writeDefault(setting.defaultValue, &object)) return std::nullopt;
+        settings.emplace_back(std::move(object));
+    }
+    JsArray aovs;
+    for (const TfToken& aov : stored.info.aovs) aovs.emplace_back(aov.GetString());
+    JsObject object;
+    object["stamp"] = JsValue(stored.stamp);
+    object["settings"] = JsValue(std::move(settings));
+    object["aovs"] = JsValue(std::move(aovs));
+    return object;
+}
+
+// Nothing if any of it isn't what toJson() writes: a list is whole or not used.
+std::optional<StoredInfo> fromJson(const JsValue& value) {
+    if (!value.IsObject()) return std::nullopt;
+    const JsObject& object = value.GetJsObject();
+    const std::optional<std::string> stamp = stringIn(object, "stamp");
+    if (!stamp || stamp->empty()) return std::nullopt;
+    StoredInfo stored;
+    stored.stamp = *stamp;
+    if (const JsValue* failed = member(object, "failed")) {
+        if (!failed->IsBool() || !failed->GetBool()) return std::nullopt;
+        stored.failed = true;
+        return stored;
+    }
+    const JsValue* settings = member(object, "settings");
+    const JsValue* aovs = member(object, "aovs");
+    if (!settings || !settings->IsArray() || !aovs || !aovs->IsArray()) return std::nullopt;
+    for (const JsValue& each : settings->GetJsArray()) {
+        if (!each.IsObject()) return std::nullopt;
+        const JsObject& setting = each.GetJsObject();
+        const std::optional<std::string> key = stringIn(setting, "key");
+        const std::optional<std::string> label = stringIn(setting, "label");
+        const std::optional<VtValue> defaultValue = readDefault(setting);
+        if (!key || key->empty() || !label || !defaultValue) return std::nullopt;
+        const std::optional<core::SettingType> type = settingType(*defaultValue);
+        if (!type) return std::nullopt;
+        stored.info.settings.push_back({TfToken(*key), *label, *type, *defaultValue});
+    }
+    for (const JsValue& aov : aovs->GetJsArray()) {
+        if (!aov.IsString() || aov.GetString().empty()) return std::nullopt;
+        stored.info.aovs.emplace_back(aov.GetString());
+    }
+    return stored;
+}
+
+void loadStore(Store& all) {
+    if (all.loaded) return;
+    all.loaded = true;
+    if (all.file.empty()) return;
+    std::ifstream input(core::utf8Path(all.file), std::ios::binary);
+    if (!input) return;
+    std::ostringstream text;
+    text << input.rdbuf();
+    if (text.str().empty()) return;  // JsParseString() would call that a coding error
+    JsParseError problem;
+    const JsValue root = JsParseString(text.str(), &problem);
+    const JsValue* format = root.IsObject() ? member(root.GetJsObject(), "format") : nullptr;
+    const JsValue* renderers = root.IsObject() ? member(root.GetJsObject(), "renderers") : nullptr;
+    if (!format || !format->IsInt() || format->GetInt() != kStoreFormat || !renderers || !renderers->IsObject()) {
+        USDCC_LOG_DEBUG("usdcc.viewport", "{} isn't a list of renderer settings this usdcc reads: not used", all.file);
+        return;
+    }
+    for (const auto& [pluginId, value] : renderers->GetJsObject()) {
+        if (std::optional<StoredInfo> stored = fromJson(value)) all.renderers.emplace(pluginId, std::move(*stored));
+    }
+}
+
+// Through a file beside it, so that another usdcc never reads half of one.
+void saveStore(const Store& all) {
+    JsObject renderers;
+    for (const auto& [pluginId, stored] : all.renderers) {
+        if (std::optional<JsObject> object = toJson(stored)) renderers[pluginId] = JsValue(std::move(*object));
+    }
+    JsObject root;
+    root["format"] = JsValue(kStoreFormat);
+    root["renderers"] = JsValue(std::move(renderers));
+    const std::filesystem::path file = core::utf8Path(all.file);
+    std::filesystem::path partial = file;
+    partial += ".part";
+    std::error_code error;
+    std::filesystem::create_directories(file.parent_path(), error);
+    {
+        std::ofstream output(partial, std::ios::binary | std::ios::trunc);
+        JsWriter writer(output, JsWriter::Style::Pretty);
+        JsWriteValue(&writer, JsValue(std::move(root)));
+        output.flush();
+        if (!output) error = std::make_error_code(std::errc::io_error);
+    }
+    if (!error) std::filesystem::rename(partial, file, error);
+    if (error) {
+        USDCC_LOG_DEBUG("usdcc.viewport", "Renderer settings not kept in {}: {}", all.file, error.message());
+        std::filesystem::remove(partial, error);
+    }
+}
+
+// What is kept of `pluginId`, if it still holds. Null if nothing is, or it doesn't.
+const StoredInfo* storedInfo(const TfToken& pluginId) {
+    Store& all = store();
+    if (all.file.empty()) return nullptr;
+    loadStore(all);
+    const auto found = all.renderers.find(pluginId.GetString());
+    if (found == all.renderers.end() || found->second.stamp != stampOf(pluginId)) return nullptr;
+    return &found->second;
+}
+
+// Whether an earlier run couldn't make `pluginId`'s delegate, with nothing different since.
+bool failedBefore(const TfToken& pluginId) {
+    const StoredInfo* stored = storedInfo(pluginId);
+    return stored && stored->failed;
+}
+
+// Keeps what `pluginId`'s delegate listed, or with null that it couldn't be made.
+void keepInfo(const TfToken& pluginId, const DelegateInfo* info) {
+    Store& all = store();
+    if (all.file.empty()) return;
+    std::string stamp = stampOf(pluginId);
+    if (stamp.empty()) return;
+    loadStore(all);
+    all.renderers[pluginId.GetString()] = {std::move(stamp), !info, info ? *info : DelegateInfo()};
+    saveStore(all);
+}
+
+// What is known of `pluginId` without making a delegate: read by this process, or by an
+// earlier run. Null if neither.
+const DelegateInfo* knownInfo(const TfToken& pluginId) {
     std::map<TfToken, DelegateInfo>& cache = delegateInfoCache();
-    auto found = cache.find(pluginId);
-    if (found != cache.end()) return found->second;
-    if (unreadable(pluginId)) {
+    if (const auto found = cache.find(pluginId); found != cache.end()) return &found->second;
+    // Not a delegate that couldn't be made: asking for its list tries again.
+    const StoredInfo* stored = storedInfo(pluginId);
+    if (!stored || stored->failed) return nullptr;
+    USDCC_LOG_DEBUG("usdcc.viewport", "{} settings and {} AOVs of {} from {}", stored->info.settings.size(),
+                    stored->info.aovs.size(), pluginId.GetString(), store().file);
+    return &cache.emplace(pluginId, stored->info).first->second;
+}
+
+// The delegates whose settings are defined. Settings::instance() lasts as long as the
+// process, and so do its definitions.
+std::set<TfToken>& definedRenderers() {
+    static std::set<TfToken> defined;
+    return defined;
+}
+
+// Whether what a delegate says about itself can't be had now: not known, and one of its
+// renderer is in use, which a delegate made to ask would end (exclusive_renderers.h).
+bool unreadable(const TfToken& pluginId) { return !knownInfo(pluginId) && exclusiveRendererInUse(pluginId); }
+
+const DelegateInfo& delegateInfo(const TfToken& pluginId) {
+    if (const DelegateInfo* known = knownInfo(pluginId)) return *known;
+    if (exclusiveRendererInUse(pluginId)) {
         // Nothing, and not kept: read once the one in use is gone.
         USDCC_LOG_DEBUG("usdcc.viewport", "Settings and AOVs of {} not read: one of its renderer is in use",
                         pluginId.GetString());
         static const DelegateInfo none;
         return none;
     }
-    return cache.emplace(pluginId, readDelegate(pluginId)).first->second;
+    std::optional<DelegateInfo> read = readDelegate(pluginId);
+    keepInfo(pluginId, read ? &*read : nullptr);
+    return delegateInfoCache().emplace(pluginId, read ? std::move(*read) : DelegateInfo()).first->second;
 }
 }  // namespace
+
+void setRendererSettingsFile(const std::string& file) {
+    Store& all = store();
+    all.file = file;
+    all.loaded = false;
+    all.renderers.clear();
+    delegateInfoCache().clear();
+    definedRenderers().clear();
+}
+
+void noteRendererRuntime(const std::string& line) {
+    if (!line.empty()) store().runtimes.insert(line);
+}
 
 bool isAppOwnedRendererSetting(const TfToken& key) { return key == HdRenderSettingsTokens->domeLightCameraVisibility; }
 
@@ -132,10 +433,8 @@ bool isRendererSettingKey(const std::string& settingsKey) { return settingsKey.s
 
 void defineRendererSettings(const TfToken& pluginId) {
     core::Settings& registry = core::Settings::instance();
-    // Settings::instance() lasts as long as the process, and so do its definitions.
-    static std::set<TfToken> defined;
     // Defined later, when they can be read.
-    if (pluginId.IsEmpty() || unreadable(pluginId) || !defined.insert(pluginId).second) return;
+    if (pluginId.IsEmpty() || unreadable(pluginId) || !definedRenderers().insert(pluginId).second) return;
     HfPluginDesc plugin;
     if (!HdRendererPluginRegistry::GetInstance().GetPluginDesc(pluginId, &plugin)) return;
     for (const RendererSettingInfo& setting : rendererSettings(pluginId)) {
@@ -157,7 +456,16 @@ void defineRendererSettings(const TfToken& pluginId) {
 void defineRendererSettings() {
     HfPluginDescVector plugins;
     HdRendererPluginRegistry::GetInstance().GetPluginDescs(&plugins);
-    for (const HfPluginDesc& plugin : plugins) defineRendererSettings(TfToken(plugin.id));
+    for (const HfPluginDesc& plugin : plugins) {
+        const TfToken pluginId(plugin.id);
+        // Not asked again for a list nobody waits for: what uses the renderer asks.
+        if (failedBefore(pluginId)) {
+            USDCC_LOG_DEBUG("usdcc.viewport", "Settings of {} not read: its delegate couldn't be made before ({})",
+                            pluginId.GetString(), store().file);
+            continue;
+        }
+        defineRendererSettings(pluginId);
+    }
 }
 
 RendererSettingValues rendererSettingDefaults(const TfToken& pluginId) {

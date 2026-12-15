@@ -122,6 +122,8 @@ class Rooms(unittest.IsolatedAsyncioTestCase):
         anna = await self.join("Anna")
         toasts = []
         anna.channel("notify").on_message(lambda m: toasts.append((m.sender, m.body["title"])))
+        # Anna has joined once the host has welcomed her; Farm hears of her a message later.
+        self.assertTrue(await until(lambda: farm.find("anna")))
         self.assertEqual(farm.notify("Frames done", to="anna"), 1)
         self.assertTrue(await until(lambda: toasts))
         self.assertEqual(toasts, [(farm.me.id, "Frames done")])
