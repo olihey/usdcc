@@ -50,6 +50,27 @@ def Xform "Moved" (
     }
 }
 
+def Mesh "LeftHanded"
+{
+    uniform token orientation = "leftHanded"
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
+}
+
+def Xform "Mirrored"
+{
+    double3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:scale"]
+
+    def Mesh "Grid"
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
+    }
+}
+
 def BasisCurves "Curves"
 {
     uniform token type = "linear"
@@ -181,6 +202,15 @@ USDCC_TEST(element_picking_rect) {
     CHECK(elementsInRect(grid, kPointsDomain, back, everywhereLow, everywhereHigh, false).empty(), "and their points");
     CHECK(elementsInRect(grid, kFacesDomain, back, everywhereLow, everywhereHigh, true).size() == 2, "through the surface");
     CHECK(elementsInRect(grid, kEdgesDomain, back, everywhereLow, everywhereHigh, true).size() == 7, "every edge");
+
+    // A left-handed quad winding towards +z faces -z: seen from behind, not from in front.
+    const ElementShape left = shapeOf(stage, "/LeftHanded");
+    CHECK(elementsInRect(left, kFacesDomain, front, everywhereLow, everywhereHigh, false).empty(), "left-handed: turned away");
+    CHECK(elementsInRect(left, kFacesDomain, back, everywhereLow, everywhereHigh, false).size() == 1, "and facing from behind");
+    // Mirrored in z, its front turns to -z as well.
+    const ElementShape mirrored = shapeOf(stage, "/Mirrored/Grid");
+    CHECK(mirrored.flipped && elementsInRect(mirrored, kFacesDomain, back, everywhereLow, everywhereHigh, false).size() == 1,
+          "a negative scale flips it");
 }
 
 USDCC_TEST(element_picking_brush) {

@@ -42,7 +42,7 @@ GfVec3d faceNormal(const ElementShape& shape, std::size_t face) {
         normal[1] += (a[2] - b[2]) * (a[0] + b[0]);
         normal[2] += (a[0] - b[0]) * (a[1] + b[1]);
     }
-    return normal;
+    return shape.flipped ? -normal : normal;
 }
 
 // Whether each face faces the camera; all true when `throughSurface`.
@@ -205,6 +205,9 @@ std::optional<ElementShape> elementShape(const UsdPrim& prim, UsdTimeCode time) 
             shape.faceCounts.assign(counts.begin(), counts.end());
             shape.faceIndices.assign(indices.begin(), indices.end());
             shape.faceStarts = starts(counts);
+            TfToken orientation;
+            mesh.GetOrientationAttr().Get(&orientation);
+            shape.flipped = (orientation == UsdGeomTokens->leftHanded) != (toWorld.GetDeterminant() < 0.0);
             shape.faceValid.assign(counts.size(), false);
             shape.cornerEdges.assign(indices.size(), 0);
             std::map<std::pair<int, int>, std::size_t> edgeOf;

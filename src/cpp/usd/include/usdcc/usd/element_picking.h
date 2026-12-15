@@ -44,6 +44,9 @@ struct ElementShape {
     std::vector<int> faceIndices;
     std::vector<std::size_t> faceStarts;  // where each face's corners start in faceIndices
     std::vector<bool> faceValid;
+    // Whether the faces wind clockwise round their front: a left-handed mesh, or one mirrored by
+    // a transform with a negative determinant, but not both.
+    bool flipped = false;
     // A mesh's edges, each pair of points once (the lower first), in the order faces reach them;
     // the edge from each corner to the next one of its face.
     std::vector<std::pair<int, int>> edges;

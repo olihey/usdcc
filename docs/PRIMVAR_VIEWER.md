@@ -856,7 +856,7 @@ whole primvar is written), Linux.
   the cursor by a ray through its triangles, then that face's point, corner or edge nearest the hit; off the
   faces, or on points and curves, the nearest element within 8 pixels. A marquee picks the elements whose
   centres are inside it; without **Through Surface**, a mesh's only on faces that face the camera (a point
-  or an edge on one at least). Nothing reads the depth buffer, so a face behind another that faces the camera
+  or an edge on one at least; a left-handed mesh's front, or a mirrored one's, the other way). Nothing reads the depth buffer, so a face behind another that faces the camera
   is picked too, and every renderer picks the same. Faces with an index out of range are left out.
 - **Edges** are a domain of their own (`"edges"`): each pair of points once, in the order the faces reach
   them. No primvar is over edges: the Values table shows picked edges as the rows they cover, the two points,
