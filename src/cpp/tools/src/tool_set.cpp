@@ -45,7 +45,17 @@ std::vector<ToolSet::Entry>::const_iterator ToolSet::findEntry(const std::string
 
 bool ToolSet::hasTool(const std::string& id) const { return findEntry(id) != m_tools.end(); }
 
-bool ToolSet::isBuiltIn(const std::string& id) { return id == kSelectTool || isTransformTool(id); }
+bool ToolSet::isBuiltIn(const std::string& id) {
+    return id == kSelectTool || isTransformTool(id) || id == kSelectElementsTool || id == kPaintTool;
+}
+
+bool ToolSet::addBuiltInTool(const std::string& id, const std::string& label, const std::string& icon,
+                             std::unique_ptr<Tool> tool) {
+    if (!tool || (id != kSelectElementsTool && id != kPaintTool) || hasTool(id)) return false;
+    m_tools.push_back({id, label, icon, std::move(tool)});
+    toolsChanged();
+    return true;
+}
 
 bool ToolSet::addTool(const std::string& id, const std::string& label, const std::string& icon,
                       std::unique_ptr<Tool> tool) {
@@ -87,6 +97,7 @@ bool ToolSet::setActive(const std::string& id) {
     if (id == m_active) return true;
     if (!hasTool(id)) return false;
     activeTool().mouseRelease();
+    activeTool().mouseLeave();
     m_active = id;
     activeToolChanged();
     return true;
@@ -95,6 +106,11 @@ bool ToolSet::setActive(const std::string& id) {
 void ToolSet::setActiveOption(const std::string& id, const OptionValue& value) {
     activeTool().setOption(id, value);
     optionsChanged();
+    refreshOptions();
+}
+
+void ToolSet::refreshOptions() {
+    if (activeTool().takeOptionsChanged()) optionsReset();
 }
 
 }  // namespace usdcc::tools

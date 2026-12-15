@@ -115,6 +115,22 @@ PrimvarEdit changePrimvarValues(const PXR_NS::UsdPrim& prim, const std::string& 
 // How many numbers each element of a primvar has (as changePrimvarValues() counts them); 0 for one
 // without numbers (strings, tokens) or that can't be read.
 std::size_t primvarElementNumbers(const PXR_NS::UsdPrim& prim, const std::string& name);
+// A primvar's values as numbers, a row at a time, as changePrimvarValues() counts them: `perRow`
+// numbers for each of `rows` rows, read through its indices. Nothing, with `why`, for one that
+// readPrimvar() refuses or whose values aren't numbers.
+struct PrimvarRowNumbers {
+    std::size_t rows = 0;
+    std::size_t perRow = 0;
+    std::vector<double> numbers;
+};
+std::optional<PrimvarRowNumbers> primvarRowNumbers(const PXR_NS::UsdPrim& prim, const std::string& name, std::string* why = nullptr);
+// Sets each of `rows` to its own numbers (`perRow` each, in the order of `rows`) and writes the
+// whole primvar, after the same checks as the rest: what a brush stroke does
+// (docs/PRIMVAR_VIEWER.md §22). An indexed primvar's value changes in place when every row that
+// picks it is set to the same numbers; otherwise the rows get copies, one for each different set of
+// numbers.
+PrimvarEdit setPrimvarRows(const PXR_NS::UsdPrim& prim, const std::string& name, const std::vector<std::size_t>& rows,
+                           const std::vector<double>& numbers);
 // The numbers in a cell's text, separated by anything that isn't part of one: "(0.5, 1)", "[1 2 3]",
 // "-1e-3". Nothing if there's something else in it.
 std::optional<std::vector<double>> parseNumbers(const std::string& text);

@@ -85,6 +85,7 @@ private:
     QLabel* m_targetHint = nullptr;
     StageRefPtr m_watchedStage;
     usdcc::core::Signal<>::Connection m_activeToolConnection;
+    usdcc::core::Signal<>::Connection m_optionsResetConnection;
     usdcc::core::Signal<>::Connection m_toolsConnection;
     usdcc::core::Signal<StageRefPtr>::Connection m_currentStageConnection;
     usdcc::core::Signal<StageRefPtr, std::vector<PXR_NS::SdfPath>>::Connection m_selectionConnection;

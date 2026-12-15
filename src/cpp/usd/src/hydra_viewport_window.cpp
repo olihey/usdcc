@@ -78,6 +78,10 @@
 #include <cmath>
 #include <vector>
 
+#ifdef Q_OS_MACOS
+#include <objc/message.h>
+#endif
+
 namespace usdcc::usd {
 
 namespace {
@@ -664,6 +668,25 @@ void HydraViewportWindow::setPaused(bool paused) {
     scheduleFrame();
 }
 
+namespace {
+// On macOS Qt finds the window the mouse moves over through exposed windows only, and a native
+// parent shown again after a layout change can stay marked as not exposed: hovering then never
+// reaches the viewport, only drags do. Drawn again, the parent is exposed (docs/MACOS.md §3).
+void exposeParents(const QWindow& window) {
+#ifdef Q_OS_MACOS
+    if (QGuiApplication::platformName() != QLatin1String("cocoa")) return;
+    for (QWindow* parent = window.parent(); parent; parent = parent->parent()) {
+        if (!parent->handle() || !parent->isVisible() || parent->isExposed()) continue;
+        // An NSView, with Qt's cocoa platform.
+        const auto send = reinterpret_cast<void (*)(id, SEL, BOOL)>(&objc_msgSend);
+        send(reinterpret_cast<id>(parent->winId()), sel_registerName("setNeedsDisplay:"), YES);
+    }
+#else
+    (void)window;
+#endif
+}
+}  // namespace
+
 bool HydraViewportWindow::isOnScreen() const {
     if (!isExposed()) return false;
     const QWindow* top = this;
@@ -833,7 +856,7 @@ HudInput HydraViewportWindow::hudInput() const {
     input.converging = m_converging;
     input.percentDone = m_percentDone;
 
-    if (m_display.hudToolReadout && m_dragging) {
+    if (m_display.hudToolReadout) {
         if (const usdcc::tools::Tool* tool = activeToolInstance()) input.toolReadout = QString::fromStdString(tool->readout());
     }
     if (m_display.hudRollover) input.rollover = m_rollover;
@@ -1620,6 +1643,9 @@ usdcc::tools::ToolContext HydraViewportWindow::buildToolContext() {
     ctx.targetOpName = m_targetOp;
     ctx.time = m_time;
     ctx.autoKey = usdcc::usd::anim::autoKey();
+    const qreal pixelRatio = devicePixelRatio();
+    ctx.viewportPixels = PXR_NS::GfVec2d(std::max(1.0, width() * pixelRatio), std::max(1.0, height() * pixelRatio));
+    ctx.uiPixel = uiScale() * pixelRatio;
     return ctx;
 }
 
@@ -1791,16 +1817,19 @@ void HydraViewportWindow::drawPrimGizmos(const PXR_NS::GfMatrix4d& viewMatrix, c
 
 void HydraViewportWindow::drawGizmo(const usdcc::tools::GizmoGeometry& geo, const PXR_NS::GfMatrix4d& viewMatrix,
                                     const PXR_NS::GfMatrix4d& projMatrix) {
-    if (!m_overlayRenderer || !m_framebuffer || (geo.lines.empty() && geo.triangles.empty())) {
+    if (!m_overlayRenderer || !m_framebuffer || (geo.lines.empty() && geo.triangles.empty() && geo.points.empty())) {
         return;
     }
 
     m_overlayRenderer->begin(viewMatrix);
-    for (const auto& line : geo.lines) m_overlayRenderer->line(line.a, line.b, line.color);
+    for (const auto& line : geo.lines) m_overlayRenderer->line(line.a, line.b, line.color, line.width);
     for (const auto& tri : geo.triangles) m_overlayRenderer->triangle(tri.a, tri.b, tri.c, tri.color);
+    const float pixels = static_cast<float>(uiScale() * devicePixelRatio());
+    for (const auto& point : geo.points) m_overlayRenderer->point(point.at, point.color, point.size * pixels);
 
-    // Over everything, the scene's geometry included: the lines first, then the triangles.
-    // Blended as the grid is, for an overlay's see-through fills; the tools' colors are opaque.
+    // Over everything, the scene's geometry included: the lines first, then the triangles, then
+    // the dots. Blended as the grid is, for an overlay's see-through fills; the tools' colors are
+    // opaque.
     endOverlayBatch(projMatrix, kGizmoLineWidth, false);
 }
 
@@ -1985,6 +2014,7 @@ bool HydraViewportWindow::event(QEvent* ev) {
         }
     }
     if (ev->type() == QEvent::Leave) {
+        if (usdcc::tools::Tool* tool = activeToolInstance(); tool && tool->mouseLeave()) scheduleFrame();
         m_rolloverTimer->stop();
         clearHover();
         const bool shown = m_hudHover != HudItem::None || !m_rollover.isEmpty();
@@ -2046,6 +2076,7 @@ void HydraViewportWindow::renderNow() {
     } rendering{m_rendering};
     const FrameScope scope(*this);  // the gate, the frustum and the stage camera, once
 
+    exposeParents(*this);
     ensureEngine();
     if (!m_engine || !m_context->makeCurrent(this)) return;
     updateRendererActivity();  // resumed before it renders again, or paused with the viewport
@@ -2423,6 +2454,7 @@ void HydraViewportWindow::mousePressEvent(QMouseEvent* event) {
                 const usdcc::tools::ToolResult result = tool->mousePress(ctx, ndc, ray);
                 scope.reset();  // what follows may move the camera
                 applyToolResult(result);
+                m_toolSet->refreshOptions();
                 if (result.startsEdit && !m_toolEditActive) {
                     m_toolEditActive = true;
                     Q_EMIT toolEditStarted(QString::fromStdString(tool->name()));
@@ -2470,8 +2502,17 @@ void HydraViewportWindow::mouseMoveEvent(QMouseEvent* event) {
     m_cursorPos = event->position();
 
     if (event->buttons() == Qt::NoButton) {
-        // Hovering: the HUD's labels and axes light up, and once the cursor rests the
-        // prim under it shows.
+        // Hovering: the active tool follows the cursor (a brush's outline), the HUD's labels
+        // and axes light up, and once the cursor rests the prim under it shows.
+        if (usdcc::tools::Tool* tool = activeToolInstance(); tool && !m_previewMode && m_stage) {
+            std::optional<FrameScope> scope(std::in_place, *this);
+            const usdcc::tools::ToolContext ctx = buildToolContext();
+            const PXR_NS::GfVec2d ndc = ndcFromPixel(event->position());
+            const PXR_NS::GfRay ray = currentFrustum().ComputePickRay(ndc);
+            scope.reset();
+            if (tool->mouseHover(ctx, ndc, ray)) scheduleFrame();
+            m_toolSet->refreshOptions();
+        }
         updateHover(event->position());
         if (hoverOutlineActive()) m_hoverTimer->start();
         if (hudActive() && m_display.hudRollover && m_stage) {
@@ -2522,7 +2563,10 @@ void HydraViewportWindow::mouseMoveEvent(QMouseEvent* event) {
 void HydraViewportWindow::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton && m_dragging) {
         if (usdcc::tools::Tool* tool = activeToolInstance()) {
+            usdcc::tools::ToolResult result;
+            result.newSelection = tool->clickSelection();
             tool->mouseRelease();
+            applyToolResult(result);
         }
         m_dragging = false;
         finishToolEdit();

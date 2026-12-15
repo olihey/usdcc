@@ -8,6 +8,7 @@
 #include "usdcc/tools/tool_set.h"
 #include "usdcc/ui/log_panel.h"
 #include "usdcc/ui/workspace_applier.h"
+#include "usdcc/usd/element_tools.h"
 #include "usdcc/usd/playback_controller.h"
 #include "usdcc/usd/timeline_bar.h"
 #include "usdcc/usd/viewport_tool_bars.h"
@@ -31,6 +32,8 @@ void makeWindow(AppContext& ctx) {
     // driven by the tool rail / options bar in the main window's layout (the
     // toolbars are owned by `window`).
     ctx.toolSet = std::make_shared<tools::ToolSet>();
+    // Select Elements and Paint (docs/PRIMVAR_VIEWER.md §21, §22), after the transform tools.
+    usd::addElementTools(*ctx.toolSet, usd::stageLookup(&stageManager));
     new usd::ViewportToolBars(&window, ctx.toolSet, &stageManager);
     // The timeline (docs/ANIMATION.md §4.2, §4.3): one transport, on the current stage,
     // in a bar under the dock area. Both are the window's.

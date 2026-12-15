@@ -112,6 +112,10 @@ $PY tools/run.py --scene test_data/cube_and_sphere.usda
   `libjpeg.62.dylib` when the library calls itself `libjpeg.62.4.0.dylib`.
 - **An empty menu isn't in the menu bar.** Qt hides it, so a menu filled only as it opens
   (`aboutToShow`) never does: it needs an entry from the start (Stages, Create).
+- **Hovering over a viewport** needs every native window around it exposed: Qt looks for the window under
+  the mouse through exposed ones only. Opening another viewport, or a session with two, left some of them
+  shown but not exposed, and then only drags reached the viewport. Each frame has such a parent drawn again,
+  which exposes it (`exposeParents()`, `hydra_viewport_window.cpp`).
 - **Files** opened from Finder come as an event (`FileOpenEvents`), not an argument.
 
 ## 4. Found in the tests

@@ -47,19 +47,21 @@ USDCC_TEST(viewport_overlay_primvar_elements) {
         return buildPrimvarElementsOverlay(stage, {SdfPath(prim), domain, std::move(indices)}, {}, time);
     };
     const usdcc::tools::GizmoGeometry points = build("/Mesh", "points", {0, 5, 99});
-    CHECK(points.lines.size() == 6 && points.triangles.empty(), "a cross of three lines at each point, none beyond the points");
-    const GfVec3d middle = (points.lines[0].a + points.lines[0].b) / 2;
-    CHECK(GfIsClose(middle, GfVec3d(10, 0, 0), 1e-9), "in world space: the prim is moved 10 along x");
+    CHECK(points.points.size() == 2 && points.lines.empty() && points.triangles.empty(), "a dot at each point, none beyond the points");
+    CHECK(GfIsClose(points.points[0].at, GfVec3d(10, 0, 0), 1e-9), "in world space: the prim is moved 10 along x");
     const usdcc::tools::GizmoGeometry faces = build("/Mesh", "faces", {1});
     CHECK(faces.lines.size() == 4 && faces.triangles.size() == 2 && faces.triangles[0].color[3] < 1.0f, "a face's outline and fill");
-    CHECK(build("/Mesh", "face corners", {5}).lines.size() == 4, "a corner: a line into its face and a cross");
+    const usdcc::tools::GizmoGeometry corner = build("/Mesh", "face corners", {5});
+    CHECK(corner.lines.size() == 1 && corner.points.size() == 1, "a corner: a line into its face and a dot");
+    const usdcc::tools::GizmoGeometry edge = build("/Mesh", "edges", {0});
+    CHECK(edge.lines.size() == 1 && edge.points.size() == 1, "an edge: its line and a dot at its middle");
     CHECK(build("/Curve", "curves", {0}).lines.size() == 2, "a curve's line");
-    CHECK(build("/Instancer", "instances", {2}).lines.size() == 3, "an instance's cross");
-    CHECK(build("/Mesh", "segment ends", {0}).lines.empty() && build("/Gone", "points", {0}).lines.empty(), "what it can't draw");
+    CHECK(build("/Instancer", "instances", {2}).points.size() == 1, "an instance's dot");
+    CHECK(build("/Mesh", "segment ends", {0}).lines.empty() && build("/Gone", "points", {0}).points.empty(), "what it can't draw");
 
     const usdcc::tools::GizmoGeometry both =
         buildPrimvarElementsOverlay(stage, {SdfPath("/Mesh"), "points", {0}}, {SdfPath("/Mesh"), "points", {1}}, time);
-    CHECK(both.lines.size() == 6 && both.lines.front().color != both.lines.back().color, "the hovered one in another colour");
+    CHECK(both.points.size() == 2 && both.points.front().color != both.points.back().color && both.points.back().size > both.points.front().size, "the hovered one in another colour, and bigger");
 }
 
 USDCC_TEST(viewport_overlay_registry) {

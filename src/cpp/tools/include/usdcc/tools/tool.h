@@ -10,6 +10,7 @@
 #include <pxr/usd/usd/common.h>
 #include <pxr/usd/usd/timeCode.h>
 
+#include <array>
 #include <functional>
 #include <optional>
 #include <string>
@@ -18,9 +19,9 @@
 
 namespace usdcc::tools {
 
-// The value of one tool option: a bool (Toggle), a double (Number), or the id
-// of the selected entry (Choice).
-using OptionValue = std::variant<bool, double, std::string>;
+// The value of one tool option: a bool (Toggle), a double (Number), the id
+// of the selected entry (Choice), or red, green and blue from 0 to 1 (Color).
+using OptionValue = std::variant<bool, double, std::string, std::array<double, 3>>;
 
 // A user-adjustable setting a Tool exposes (e.g. "Snap", "Space"). Pure data —
 // the tool describes what it offers and the UI (the viewport's options bar)
@@ -31,6 +32,7 @@ struct ToolOption {
         Choice,  // pick one of `choices` — shown as a segmented control
         Toggle,  // on/off — a checkbox
         Number,  // a double within [min, max] — a spin box
+        Color,   // red, green and blue: a swatch that opens a color picker
     };
     struct Choice {
         std::string id;
@@ -88,6 +90,14 @@ struct ToolOption {
         o.enabledBy = std::move(enabledBy);
         return o;
     }
+    static ToolOption color(std::string id, std::string label, std::array<double, 3> rgb) {
+        ToolOption o;
+        o.type = Type::Color;
+        o.id = std::move(id);
+        o.label = std::move(label);
+        o.value = rgb;
+        return o;
+    }
 };
 
 // World-space gizmo geometry a Tool wants drawn. Kept free of any GL/Qt
@@ -96,9 +106,10 @@ struct ToolOption {
 // viewport, which owns the GL context, turns this into actual draw calls.
 struct GizmoGeometry {
     struct Line {
-        PXR_NS::GfVec3d a;
-        PXR_NS::GfVec3d b;
-        PXR_NS::GfVec4f color;
+        PXR_NS::GfVec3d a{0.0, 0.0, 0.0};
+        PXR_NS::GfVec3d b{0.0, 0.0, 0.0};
+        PXR_NS::GfVec4f color{1.0f, 1.0f, 1.0f, 1.0f};
+        float width = 1.0f;  // times the gizmos' usual width
     };
     struct Triangle {
         PXR_NS::GfVec3d a;
@@ -106,8 +117,15 @@ struct GizmoGeometry {
         PXR_NS::GfVec3d c;
         PXR_NS::GfVec4f color;
     };
+    // A round dot, as big on screen at any distance.
+    struct Point {
+        PXR_NS::GfVec3d at{0.0, 0.0, 0.0};
+        PXR_NS::GfVec4f color{1.0f, 1.0f, 1.0f, 1.0f};
+        float size = 6.0f;  // across, in UI pixels
+    };
     std::vector<Line> lines;
     std::vector<Triangle> triangles;
+    std::vector<Point> points;
 };
 
 // Everything a Tool needs to draw its gizmo and interpret a click/drag,
@@ -144,6 +162,12 @@ struct ToolContext {
     // prim to the selection, Ctrl removes it, both toggle it. Ctrl is Cmd on macOS.
     bool shift = false;
     bool control = false;
+
+    // The viewport's size in device pixels: how far apart on screen two points are, for a
+    // pick's tolerance or a brush's radius.
+    PXR_NS::GfVec2d viewportPixels{1.0, 1.0};
+    // Device pixels in a UI pixel: the screen's scale and the app's.
+    double uiPixel = 1.0;
 };
 
 // Outcome of a mouse event handled by a Tool.
@@ -202,10 +226,27 @@ public:
         return {};
     }
     virtual void mouseRelease() {}
+    // The selection a press made by being a click and not a drag, which only the release tells.
+    // The viewport asks before mouseRelease(); a drag that's cancelled isn't asked.
+    virtual std::optional<std::vector<PXR_NS::SdfPath>> clickSelection() const { return std::nullopt; }
+
+    // The cursor moved over the viewport with no button held, or left it, as it does for a tool
+    // that another takes over from. True to draw again: a brush's outline follows the cursor.
+    virtual bool mouseHover(const ToolContext& ctx, const PXR_NS::GfVec2d& ndcPos, const PXR_NS::GfRay& ray) {
+        (void)ctx;
+        (void)ndcPos;
+        (void)ray;
+        return false;
+    }
+    virtual bool mouseLeave() { return false; }
+
+    // Whether options() changed by itself since the last call, as a brush's size does with what
+    // it's over. The options bar then shows them again (ToolSet::refreshOptions()).
+    virtual bool takeOptionsChanged() { return false; }
 
     // What the drag under way has done so far, for the viewport HUD to show
-    // (docs/VIEWPORT_HUD.md §2.5), e.g. "Move  ΔX 1.25  ΔY 0  ΔZ 0". Empty when no
-    // drag is under way, or the tool has nothing to say about it. UTF-8.
+    // (docs/VIEWPORT_HUD.md §2.5), e.g. "Move  ΔX 1.25  ΔY 0  ΔZ 0". Empty when the
+    // tool has nothing to say, mostly because no drag is under way. UTF-8.
     virtual std::string readout() const { return {}; }
 };
 

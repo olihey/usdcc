@@ -41,6 +41,7 @@
 #include <cstdlib>
 #include <limits>
 #include <climits>
+#include <map>
 #include <cstring>
 #include <functional>
 #include <set>
@@ -914,6 +915,82 @@ bool withMutableArray(VtValue& value, Fn&& fn) {
     return done;
 }
 
+// Sets `rows` of `values` (`per` values a row) to `numbers`, `per * numbersIn<T>()` each, through
+// `indices` if there are any, which may grow `values` by copies. Why not, if it can't.
+template <typename T>
+std::optional<std::string> setRows(VtArray<T>& values, std::optional<VtIntArray>& indices, const std::vector<std::size_t>& rows, std::size_t per,
+                                   const std::vector<double>& numbers, std::size_t& split) {
+    constexpr int each = numbersIn<T>();
+    if constexpr (each == 0) {
+        return std::string("Its values aren't numbers.");
+    } else {
+        const std::size_t perRow = per * std::size_t(each);
+        if (numbers.size() != rows.size() * perRow) {
+            return "It takes " + std::to_string(perRow) + " numbers a row, " + std::to_string(rows.size() * perRow) + " in all, not " +
+                   std::to_string(numbers.size()) + ".";
+        }
+        const auto rowNumbers = [&](std::size_t i) {
+            return std::vector<double>(numbers.begin() + std::ptrdiff_t(i * perRow), numbers.begin() + std::ptrdiff_t((i + 1) * perRow));
+        };
+        const auto write = [&](std::size_t element, std::size_t i) {
+            for (std::size_t v = 0; v < per; ++v) {
+                for (int c = 0; c < each; ++c) setNumber(values[element * per + v], c, numbers[i * perRow + v * std::size_t(each) + std::size_t(c)]);
+            }
+        };
+        if (!indices) {
+            for (std::size_t i = 0; i < rows.size(); ++i) write(rows[i], i);
+            return std::nullopt;
+        }
+        const std::size_t elements = values.size() / per;
+        std::vector<std::size_t> uses(elements, 0);
+        for (const int index : *indices) {
+            if (index >= 0 && std::size_t(index) < elements) ++uses[std::size_t(index)];
+        }
+        // The rows set for each value, and whether they all get the same numbers.
+        std::map<std::size_t, std::vector<std::size_t>> byValue;
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            const int index = (*indices)[rows[i]];
+            if (index < 0 || std::size_t(index) >= elements) return "Row " + std::to_string(rows[i]) + "'s index is outside the values.";
+            byValue[std::size_t(index)].push_back(i);
+        }
+        for (const auto& [value, setters] : byValue) {
+            const std::vector<double> first = rowNumbers(setters.front());
+            const bool same = std::all_of(setters.begin(), setters.end(), [&](std::size_t i) { return rowNumbers(i) == first; });
+            if (same && setters.size() == uses[value]) {
+                write(value, setters.front());
+                continue;
+            }
+            std::map<std::vector<double>, std::size_t> copies;
+            for (const std::size_t i : setters) {
+                auto [it, made] = copies.try_emplace(rowNumbers(i), values.size() / per);
+                if (made) {
+                    for (std::size_t v = 0; v < per; ++v) values.push_back(T(values[value * per + v]));
+                    write(it->second, i);
+                    ++split;
+                }
+                (*indices)[rows[i]] = int(it->second);
+            }
+        }
+        // Values no row picks any more since this edit go, so that stroke after stroke on an
+        // indexed primvar doesn't grow it.
+        std::vector<std::size_t> after(values.size() / per, 0);
+        for (const int index : *indices) ++after[std::size_t(index)];
+        std::vector<int> moved(after.size(), -1);
+        VtArray<T> kept;
+        kept.reserve(values.size());
+        for (std::size_t value = 0; value < after.size(); ++value) {
+            if (after[value] == 0 && byValue.count(value)) continue;
+            moved[value] = int(kept.size() / per);
+            for (std::size_t v = 0; v < per; ++v) kept.push_back(values[value * per + v]);
+        }
+        if (kept.size() != values.size()) {
+            values = std::move(kept);
+            for (int& index : *indices) index = moved[std::size_t(index)];
+        }
+        return std::nullopt;
+    }
+}
+
 }  // namespace
 
 std::size_t primvarElementNumbers(const UsdPrim& prim, const std::string& name) {
@@ -1011,6 +1088,70 @@ PrimvarEdit changePrimvarValues(const UsdPrim& prim, const std::string& name, co
     std::optional<std::string> refusal;
     std::size_t split = 0;
     const bool typed = withMutableArray(data->values, [&](auto& array) { refusal = changeRows(array, data->indices, picked, per, change, split); });
+    if (!typed) return refused(name + "'s type can't be changed here.");
+    if (refusal) return refused(*refusal);
+    std::vector<std::string> notes;
+    if (split) {
+        notes.push_back(std::to_string(split) + (split == 1 ? " shared value was" : " shared values were") +
+                        " copied for the changed rows: other rows pick the old one.");
+    }
+    return authorChecked(prim, name, *data, std::move(notes));
+}
+
+std::optional<PrimvarRowNumbers> primvarRowNumbers(const UsdPrim& prim, const std::string& name, std::string* why) {
+    std::optional<PrimvarData> data = readPrimvar(prim, name, why);
+    if (!data) return std::nullopt;
+    const bool constant = data->interpolation.IsEmpty() || data->interpolation == UsdGeomTokens->constant;
+    const std::size_t total = valueCount(data->values);
+    const std::size_t per = !data->type.IsArray() ? 1 : constant ? std::max<std::size_t>(total, 1)
+                                                                 : std::size_t(data->elementSize);
+    PrimvarRowNumbers result;
+    bool numbers = false;
+    withArray(data->values, [&](const auto& array) {
+        using T = typename std::decay_t<decltype(array)>::value_type;
+        constexpr int each = numbersIn<T>();
+        if constexpr (each > 0) {
+            numbers = true;
+            result.perRow = per * std::size_t(each);
+            const std::size_t elements = per ? array.size() / per : 0;
+            result.rows = data->indices ? data->indices->size() : (constant ? 1 : elements);
+            result.numbers.reserve(result.rows * result.perRow);
+            for (std::size_t row = 0; row < result.rows; ++row) {
+                const int index = data->indices ? (*data->indices)[row] : int(row);
+                const bool inside = index >= 0 && std::size_t(index) < elements;
+                for (std::size_t v = 0; v < per; ++v) {
+                    for (int c = 0; c < each; ++c) result.numbers.push_back(inside ? numberOf(array[std::size_t(index) * per + v], c) : 0.0);
+                }
+            }
+        }
+    });
+    if (!numbers) {
+        if (why) *why = name + "'s values aren't numbers.";
+        return std::nullopt;
+    }
+    return result;
+}
+
+PrimvarEdit setPrimvarRows(const UsdPrim& prim, const std::string& name, const std::vector<std::size_t>& rows, const std::vector<double>& numbers) {
+    if (const auto why = primRefusal(prim)) return refused(*why);
+    std::string why;
+    std::optional<PrimvarData> data = readPrimvar(prim, name, &why);
+    if (!data) return refused(why);
+    if (rows.empty()) return refused("No elements are picked.");
+    const bool constant = data->interpolation.IsEmpty() || data->interpolation == UsdGeomTokens->constant;
+    const std::size_t total = valueCount(data->values);
+    const std::size_t per = !data->type.IsArray() ? 1 : constant ? std::max<std::size_t>(total, 1)
+                                                                 : std::size_t(data->elementSize);
+    const std::size_t count = data->indices ? data->indices->size() : (constant ? 1 : total / per);
+    std::vector<std::size_t> sorted(rows);
+    std::sort(sorted.begin(), sorted.end());
+    if (std::adjacent_find(sorted.begin(), sorted.end()) != sorted.end()) return refused("A row is given twice.");
+    if (sorted.back() >= count) {
+        return refused("Row " + std::to_string(sorted.back()) + " is past " + name + "'s " + std::to_string(count) + (count == 1 ? " element." : " elements."));
+    }
+    std::optional<std::string> refusal;
+    std::size_t split = 0;
+    const bool typed = withMutableArray(data->values, [&](auto& array) { refusal = setRows(array, data->indices, rows, per, numbers, split); });
     if (!typed) return refused(name + "'s type can't be changed here.");
     if (refusal) return refused(*refusal);
     std::vector<std::string> notes;

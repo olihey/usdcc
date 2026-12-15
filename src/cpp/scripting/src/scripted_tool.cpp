@@ -78,6 +78,9 @@ std::vector<ToolOption> ScriptedTool::options() const {
             const std::string label = option["label"].cast<std::string>();
             if (type == "toggle") {
                 options.push_back(ToolOption::toggle(id, label, option["value"].cast<bool>()));
+            } else if (type == "color") {
+                const py::sequence rgb = option["value"].cast<py::sequence>();
+                options.push_back(ToolOption::color(id, label, {rgb[0].cast<double>(), rgb[1].cast<double>(), rgb[2].cast<double>()}));
             } else if (type == "number") {
                 options.push_back(ToolOption::number(id, label, option["value"].cast<double>(),
                                                      option["min"].cast<double>(), option["max"].cast<double>(),

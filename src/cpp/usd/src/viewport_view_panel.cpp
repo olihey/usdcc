@@ -959,6 +959,9 @@ void ViewportViewPanel::onStageChanged(const StageRefPtr& stage) {
     m_viewport->setOverlayStage(stage);
     m_elementsConnection = stage ? stage->primvarElementsChanged.connect([this]() { m_viewport->scheduleFrame(); })
                                  : usdcc::core::Signal<>::Connection();
+    // What Select Elements shows with Pick on Auto is the focus's domain.
+    m_focusConnection = stage ? stage->primvarFocusChanged.connect([this](const std::string&) { m_viewport->scheduleFrame(); })
+                              : usdcc::core::Signal<const std::string&>::Connection();
     m_elementHoverConnection = stage ? stage->primvarElementHoverChanged.connect([this]() { m_viewport->scheduleFrame(); })
                                      : usdcc::core::Signal<>::Connection();
     m_viewport->setSelectedPaths(stageManager()->selectedPaths(stage));

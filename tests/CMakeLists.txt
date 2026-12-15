@@ -62,6 +62,8 @@ add_executable(usdcc_tests
     prim_text_test.cpp
     primvar_colors_test.cpp
     primvar_edit_test.cpp
+    element_picking_test.cpp
+    element_tools_test.cpp
     primvar_info_test.cpp
     primvar_visualizers_test.cpp
     curve_normals_example_test.cpp

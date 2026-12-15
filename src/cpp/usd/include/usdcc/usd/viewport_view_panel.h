@@ -351,6 +351,7 @@ private:
     usdcc::core::Signal<double>::Connection m_timeConnection;  // the stage's time, to the viewport
     // The stage's primvar elements, which the overlay of them draws.
     usdcc::core::Signal<>::Connection m_elementsConnection;
+    usdcc::core::Signal<const std::string&>::Connection m_focusConnection;
     usdcc::core::Signal<>::Connection m_elementHoverConnection;
     // After edits: Color By's range and categories again (HydraViewportWindow::refreshPrimvarColoring()).
     QTimer* m_coloringTimer = nullptr;

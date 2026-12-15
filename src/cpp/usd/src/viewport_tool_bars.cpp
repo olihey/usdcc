@@ -103,6 +103,9 @@ ViewportToolBars::ViewportToolBars(QMainWindow* window, std::shared_ptr<usdcc::t
     // Not only for our own clicks: if anything else switches the active tool,
     // the rail and options bar follow.
     m_activeToolConnection = m_toolSet->activeToolChanged.connect([this]() { syncToActiveTool(); });
+    // Later: it may come from one of the controls that are replaced.
+    m_optionsResetConnection = m_toolSet->optionsReset.connect(
+        [this]() { QMetaObject::invokeMethod(this, &ViewportToolBars::syncToActiveTool, Qt::QueuedConnection); });
     // A plugin added one, say.
     m_toolsConnection = m_toolSet->toolsChanged.connect([this]() {
         rebuildRail();

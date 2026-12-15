@@ -4,6 +4,8 @@
 
 #include <QButtonGroup>
 #include <QCheckBox>
+#include <QColor>
+#include <QColorDialog>
 #include <QDoubleSpinBox>
 #include <QHBoxLayout>
 #include <QHash>
@@ -90,6 +92,9 @@ void ToolOptionsBar::setTool(const QString& toolName, const std::vector<ToolOpti
             case ToolOption::Type::Number:
                 control = makeNumber(option);
                 break;
+            case ToolOption::Type::Color:
+                control = makeColor(option);
+                break;
         }
         m_layout->addWidget(control);
         if (!option.enabledBy.empty()) {
@@ -153,7 +158,8 @@ QWidget* ToolOptionsBar::makeNumber(const ToolOption& option) {
     spin->setSingleStep(option.step);
     spin->setSuffix(QString::fromUtf8(option.suffix.data(), static_cast<qsizetype>(option.suffix.size())));
     spin->setValue(std::get<double>(option.value));
-    usdcc::ui::scaled::fixedWidth(spin, kNumberWidth);
+    // A worded unit (" units") needs more room than a symbol.
+    usdcc::ui::scaled::fixedWidth(spin, option.suffix.size() > 4 ? kNumberWidth + 32 : kNumberWidth);
     spin->setButtonSymbols(QAbstractSpinBox::NoButtons);
     // Report the value once it's committed (Enter / focus out), not on every
     // keystroke — typing "0.25" must not pass through 0, 0.2 along the way.
@@ -161,6 +167,28 @@ QWidget* ToolOptionsBar::makeNumber(const ToolOption& option) {
     connect(spin, &QDoubleSpinBox::valueChanged, this,
             [this, id = option.id](double value) { Q_EMIT optionChanged(id, OptionValue(value)); });
     return labelled(QString::fromStdString(option.label), spin, this);
+}
+
+QWidget* ToolOptionsBar::makeColor(const ToolOption& option) {
+    auto* swatch = new QToolButton();
+    swatch->setObjectName(QStringLiteral("colorSwatch"));
+    swatch->setFocusPolicy(Qt::NoFocus);
+    usdcc::ui::scaled::fixedWidth(swatch, 36);
+    const auto show = [swatch](const QColor& color) {
+        swatch->setStyleSheet(QStringLiteral("QToolButton#colorSwatch { background: %1; }").arg(color.name()));
+        swatch->setToolTip(color.name());
+        swatch->setProperty("color", color);
+    };
+    const std::array<double, 3> rgb = std::get<std::array<double, 3>>(option.value);
+    show(QColor::fromRgbF(float(rgb[0]), float(rgb[1]), float(rgb[2])));
+    connect(swatch, &QToolButton::clicked, this, [this, swatch, show, id = option.id, label = option.label]() {
+        const QColor current = swatch->property("color").value<QColor>();
+        const QColor picked = QColorDialog::getColor(current, this, QString::fromStdString(label));
+        if (!picked.isValid()) return;
+        show(picked);
+        Q_EMIT optionChanged(id, OptionValue(std::array<double, 3>{picked.redF(), picked.greenF(), picked.blueF()}));
+    });
+    return labelled(QString::fromStdString(option.label), swatch, this);
 }
 
 }  // namespace usdcc::usd

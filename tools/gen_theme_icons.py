@@ -178,6 +178,25 @@ TOOL_GLYPHS = {
             [(8.5, 3.5), (12.5, 3.5), (12.5, 7.5)],
         ],
     ),
+    # Select Elements: four faces of a grid, one of them picked (filled by rings).
+    "tool-elements": (
+        1.2,
+        [
+            [(2.5, 2.5), (13.5, 2.5), (13.5, 13.5), (2.5, 13.5), (2.5, 2.5)],
+            [(8, 2.5), (8, 13.5)],
+            [(2.5, 8), (13.5, 8)],
+        ]
+        + [[(8 + i, 8 + i), (13.5 - i, 8 + i), (13.5 - i, 13.5 - i), (8 + i, 13.5 - i), (8 + i, 8 + i)] for i in (1.0, 2.0)],
+    ),
+    # Paint: a brush, its handle up to the right and its tip down to the left.
+    "tool-paint": (
+        1.2,
+        [
+            [(13.5, 2.5), (9.0, 7.0)],
+            [(10.2, 8.2), (7.8, 5.8)],
+            [(8.4, 6.4), (5.5, 7.5), (3.5, 10.5), (2.5, 13.5), (5.5, 12.5), (8.5, 10.5), (9.6, 7.6)],
+        ],
+    ),
 }
 # Drag-handle grips for movable toolbars: two columns of dots (for the handle
 # on a horizontal toolbar) and two rows (for a vertical one). A zero-length

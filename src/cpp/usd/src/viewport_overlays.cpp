@@ -1,7 +1,8 @@
 #include "usdcc/usd/viewport_overlays.h"
 
+#include "usdcc/usd/element_picking.h"
+
 #include <pxr/base/gf/matrix4d.h>
-#include <pxr/base/gf/range3d.h>
 #include <pxr/base/vt/array.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/stage.h>
@@ -23,26 +24,36 @@ namespace {
 const GfVec4f kSelectedColor(1.0f, 0.65f, 0.0f, 1.0f);  // the viewport's selection orange
 const GfVec4f kHoveredColor(0.35f, 0.85f, 1.0f, 1.0f);
 constexpr float kFillAlpha = 0.3f;
+// Dots, in UI pixels: at a point or an instance, and the smaller mark of a corner or an edge.
+constexpr float kPointSize = 10.0f;
+constexpr float kMarkSize = 7.0f;
+constexpr float kEdgeMarkSize = 4.0f;  // small, so a short edge's line shows beside it
+// The hovered element's dots and lines, times the picked ones'.
+constexpr float kHoverDotScale = 1.4f;
+constexpr float kHoverLineScale = 2.2f;
 
 // Draws one set of elements of one prim.
 class Drawer {
 public:
-    Drawer(GizmoGeometry& geometry, const UsdPrim& prim, UsdTimeCode time, GfVec4f color)
-        : m_geometry(geometry), m_prim(prim), m_time(time), m_color(color) {
+    Drawer(GizmoGeometry& geometry, const UsdPrim& prim, UsdTimeCode time, GfVec4f color, bool hovered)
+        : m_geometry(geometry), m_prim(prim), m_time(time), m_color(color), m_dotScale(hovered ? kHoverDotScale : 1.0f), m_lineScale(hovered ? kHoverLineScale : 1.0f) {
         m_toWorld = UsdGeomXformable(prim) ? UsdGeomXformable(prim).ComputeLocalToWorldTransform(time) : GfMatrix4d(1);
     }
 
     void draw(const PrimvarElements& elements) {
         if (elements.domain == "instances") {
             VtVec3fArray positions;
-            if (UsdGeomPointInstancer(m_prim).GetPositionsAttr().Get(&positions, m_time)) crosses(positions, elements.indices);
+            if (UsdGeomPointInstancer(m_prim).GetPositionsAttr().Get(&positions, m_time)) dots(positions, elements.indices);
+            return;
+        }
+        if (elements.domain == kEdgesDomain) {
+            edges(elements.indices);
             return;
         }
         VtVec3fArray points;
         if (!UsdGeomPointBased(m_prim).GetPointsAttr().Get(&points, m_time) || points.empty()) return;
-        sizeFrom(points);
         if (elements.domain == "points") {
-            crosses(points, elements.indices);
+            dots(points, elements.indices);
         } else if (elements.domain == "faces" || elements.domain == "face corners") {
             const UsdGeomMesh mesh(m_prim);
             VtIntArray counts, indices;
@@ -61,28 +72,15 @@ public:
 private:
     GfVec3d world(const GfVec3f& point) const { return m_toWorld.Transform(GfVec3d(point)); }
 
-    // Marks a hundredth of the prim's size across, so they read at any scale.
-    void sizeFrom(const VtVec3fArray& points) {
-        GfRange3d range;
-        for (const GfVec3f& point : points) range.UnionWith(GfVec3d(point));
-        m_mark = std::max(range.GetSize().GetLength() * 0.012, 1e-6);
-    }
+    void line(const GfVec3d& a, const GfVec3d& b) { m_geometry.lines.push_back({a, b, m_color, m_lineScale}); }
 
-    void line(const GfVec3d& a, const GfVec3d& b) { m_geometry.lines.push_back({a, b, m_color}); }
+    void dot(const GfVec3d& at, float size) { m_geometry.points.push_back({at, m_color, size * m_dotScale}); }
 
-    void cross(const GfVec3d& local) {
-        const double h = m_mark;
-        for (const GfVec3d& axis : {GfVec3d(h, 0, 0), GfVec3d(0, h, 0), GfVec3d(0, 0, h)}) {
-            line(m_toWorld.Transform(local - axis), m_toWorld.Transform(local + axis));
-        }
-    }
-
-    void crosses(const VtVec3fArray& points, const std::vector<std::size_t>& which) {
-        if (m_mark == 0) sizeFrom(points);
+    void dots(const VtVec3fArray& points, const std::vector<std::size_t>& which) {
         std::size_t drawn = 0;
         for (const std::size_t i : which) {
             if (i >= points.size()) continue;
-            cross(GfVec3d(points[i]));
+            dot(world(points[i]), kPointSize);
             if (++drawn == kMaxOverlayElements) break;
         }
     }
@@ -136,7 +134,22 @@ private:
             const GfVec3d point(points[indices[cornerIndex]]);
             const GfVec3d mark = point + (middle - point) * 0.25;
             line(m_toWorld.Transform(point), m_toWorld.Transform(mark));
-            cross(mark);
+            dot(m_toWorld.Transform(mark), kMarkSize);
+            if (++drawn == kMaxOverlayElements) break;
+        }
+    }
+
+    // An edge: its line, and a dot at its middle so that a short one still shows.
+    void edges(const std::vector<std::size_t>& which) {
+        const std::optional<ElementShape> shape = elementShape(m_prim, m_time);
+        if (!shape) return;
+        std::size_t drawn = 0;
+        for (const std::size_t edge : which) {
+            if (edge >= shape->edges.size()) continue;
+            const GfVec3d& a = shape->points[std::size_t(shape->edges[edge].first)];
+            const GfVec3d& b = shape->points[std::size_t(shape->edges[edge].second)];
+            line(a, b);
+            dot((a + b) * 0.5, kEdgeMarkSize);
             if (++drawn == kMaxOverlayElements) break;
         }
     }
@@ -155,24 +168,25 @@ private:
     UsdPrim m_prim;
     UsdTimeCode m_time;
     GfVec4f m_color;
+    float m_dotScale = 1.0f;
+    float m_lineScale = 1.0f;
     GfMatrix4d m_toWorld{};
-    double m_mark = 0;
 };
 
 void drawElements(GizmoGeometry& geometry, const UsdStageRefPtr& stage, const PrimvarElements& elements, UsdTimeCode time,
-                  GfVec4f color) {
+                  GfVec4f color, bool hovered) {
     if (elements.empty() || !stage) return;
     const UsdPrim prim = stage->GetPrimAtPath(elements.prim);
     if (!prim) return;
-    Drawer(geometry, prim, time, color).draw(elements);
+    Drawer(geometry, prim, time, color, hovered).draw(elements);
 }
 }  // namespace
 
 GizmoGeometry buildPrimvarElementsOverlay(const UsdStageRefPtr& stage, const PrimvarElements& selected,
                                           const PrimvarElements& hovered, UsdTimeCode time) {
     GizmoGeometry geometry;
-    drawElements(geometry, stage, selected, time, kSelectedColor);
-    drawElements(geometry, stage, hovered, time, kHoveredColor);
+    drawElements(geometry, stage, selected, time, kSelectedColor, false);
+    drawElements(geometry, stage, hovered, time, kHoveredColor, true);
     return geometry;
 }
 
