@@ -241,7 +241,23 @@ Display options' model: app-wide defaults with a viewport's own overrides.
   delegate's own default, so Reset gives its value back. Defined when needed, not at start: making a
   delegate to list them takes Gatling about 0.7 s (its MDL runtime), Storm and Embree about 10 ms.
   A viewport defines its renderer's as it starts using it (so the saved values apply), and all of them
-  are defined before the Settings dialog opens (`SettingsDialog::setBeforeShow()`, set in main.cpp).
+  are defined before the Settings dialog opens (`SettingsDialog::setBeforeShow()`, set in `setup_core.cpp`).
+- **Kept between runs:** what each delegate lists (settings and AOVs) is written to
+  `renderer-settings.json` in the cache folder (`ui::userCacheFolder()`), so a later run lists them
+  without making a delegate. Making one loads the renderer: here, with the Arnold, Cycles, MoonRay
+  and RenderMan packs, the first Settings dialog of a run took about 3 s for that and 0.3 s for the
+  dialog itself. A list holds for the usdcc version, the plugin library's path, size and time, and
+  the renderers the packs found (`noteRendererRuntime()`: the Arnold and RenderMan a folder in
+  Settings names); when one of them differs the delegate is asked again and its list replaced. So
+  the wait comes once after a pack or usdcc is installed or updated.
+  - **A delegate that can't be made** (RenderMan without a licence: four plugins, about 0.6 s each
+    to fail) is kept as that, for the same things. The pass before the Settings dialog leaves it
+    out; what uses the renderer (a viewport, a final render, `renderer_settings_info()`) asks again,
+    and a delegate that starts then has its list kept and its settings defined. So after a licence
+    is put right, the renderer's settings appear once it has been used.
+  - **A default that follows an environment variable** (`HDEMBREE_SAMPLES_TO_CONVERGENCE`) is the
+    one read when the list was written: delete the file to have it read again.
+  - Only the app sets the file (`setRendererSettingsFile()`); tests and other programs keep nothing.
 - **A viewport's overrides:** per renderer, kept for a renderer that isn't in use. The viewport hands
   the current renderer's values to `HydraViewportWindow::setRendererSettings()`, which sets those that
   differ from the delegate's, and again whenever the engine gets a new delegate (a new stage, a switch
@@ -276,6 +292,6 @@ Display options' model: app-wide defaults with a viewport's own overrides.
   and `UsdRenderSettings` prims and AOVs in viewports. Final renders read and write those
   ([FINAL_RENDER.md](FINAL_RENDER.md) §2), starting from these Settings > Renderers values.
 - **Tests:** `renderer_settings_test` (Embree's list and types, the conversions, the Settings
-  defaults, overrides through a duplicate and a session, the dialog) and
+  defaults, the file kept between runs, overrides through a duplicate and a session, the dialog) and
   `viewport_renderer_python_test` (the Python API, its errors, another renderer's overrides, a
   closed viewport, and the event: what calls it, what doesn't, and disconnecting). What reaches the engine is checked in the app.

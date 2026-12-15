@@ -28,7 +28,8 @@ struct RendererSettingInfo {
 using RendererSettingValues = std::map<PXR_NS::TfToken, PXR_NS::VtValue>;
 
 // The settings `pluginId` ("HdEmbreeRendererPlugin") lists, in its order. Read from a
-// delegate made for the purpose (no GPU or GL context needed) and kept for later calls.
+// delegate made for the purpose (no GPU or GL context needed) and kept for later calls,
+// and for later runs with setRendererSettingsFile().
 // Leaves out the settings of another type than a bool, a number or a string, and those
 // the app sets itself (isAppOwnedRendererSetting()), and those usdcc has no use for
 // (isUnusedRendererSetting()). Empty for an unknown plugin or one
@@ -39,6 +40,22 @@ const std::vector<RendererSettingInfo>& rendererSettings(const PXR_NS::TfToken& 
 // lists them (color, then primId, depth, normal, Neye and primvars:st where the delegate has a
 // format for them). Storm: color, primId, depth, Neye. Empty for a delegate without render buffers.
 const std::vector<PXR_NS::TfToken>& rendererAovs(const PXR_NS::TfToken& pluginId);
+
+// The file a delegate's settings and AOVs are kept in between runs (§7), so that listing
+// them makes no delegate, which takes loading the renderer: most of a second for some. A
+// list is used while this usdcc, the plugin's library and the renderers noted are what it
+// was read under; otherwise the delegate is asked and the list replaced. That a delegate
+// couldn't be made (RenderMan without a licence) is kept the same way: asking for its
+// list tries again, and defineRendererSettings() for all of them passes it over. Nothing
+// is kept while `file` is empty, as it is until this is called. Also forgets what this
+// process has read and defined, which ends the lists rendererSettings() and
+// rendererAovs() returned: called at start-up, and by tests.
+void setRendererSettingsFile(const std::string& file);
+
+// Notes a renderer a pack found, as the line the log has for it ("Arnold 7.5.4.2 from
+// ..."): its delegates list what that renderer has, so a kept list is used only by a run
+// that noted the same lines.
+void noteRendererRuntime(const std::string& line);
 
 // Settings the viewport sets from its own options, never shown as the delegate's:
 // domeLightCameraVisibility (the Display options' dome light textures).
@@ -58,7 +75,9 @@ bool isRendererSettingKey(const std::string& settingsKey);
 // delegate's settings makes one, which for some (Gatling, loading its MDL runtime) takes
 // most of a second. One delegate's: by rendererSettingDefaults(), so a viewport using it
 // starts from the saved values. All of them: before the Settings dialog opens (main.cpp).
-// Each is defined once; calling again does nothing.
+// Each is defined once; calling again does nothing. All of them leaves out a delegate
+// that an earlier run couldn't make (setRendererSettingsFile()), which costs as much as
+// making one: it is defined once something uses it.
 void defineRendererSettings(const PXR_NS::TfToken& pluginId);
 void defineRendererSettings();
 
