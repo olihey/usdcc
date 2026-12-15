@@ -1,9 +1,9 @@
 #pragma once
 
 // What viewports draw over the render besides the grid, the selection and the tools
-// (docs/PRIMVAR_VIEWER.md §9.2 point 7): world-space lines and triangles, each overlay switched
-// on or off per viewport in its options menu (Overlays). The app's first is the primvar elements
-// picked in the Primvars panel; plugins add theirs.
+// (docs/PRIMVAR_VIEWER.md §9.2 point 7): world-space lines, triangles and dots, each overlay
+// switched on or off per viewport in its options menu (Overlays). The app's first is the primvar
+// elements picked in the Primvars panel; plugins add theirs.
 
 #include "usdcc/core/export.h"
 
@@ -64,10 +64,9 @@ private:
 };
 
 // The built-in overlay's id and what it draws: the stage's primvar elements (Stage::primvarElements())
-// in the selection color and the one hovered in a light blue, as crosses at points and instances,
-// a face's outline and fill, a mark inside the face at a corner, an edge's line with a cross at
-// its middle, a curve's line. At most
-// kMaxElements of each.
+// in the selection color and the one hovered in a light blue and bigger, as dots at points and
+// instances, a face's outline and fill, a mark inside the face at a corner, an edge's line with a
+// dot at its middle, a curve's line. At most `kMaxOverlayElements` of each.
 inline constexpr const char* kPrimvarElementsOverlay = "usdcc.primvarElements";
 inline constexpr std::size_t kMaxOverlayElements = 20000;
 USDCC_USD_UI_API usdcc::tools::GizmoGeometry buildPrimvarElementsOverlay(const PXR_NS::UsdStageRefPtr& stage,

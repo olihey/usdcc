@@ -638,12 +638,12 @@ without numpy.
   stage's are picked there when they're its rows, whichever primvar over the same elements is in focus (a
   vertex one and a varying one share points). Picked elsewhere, the table scrolls to the first.
 - **Viewport overlays** (`ViewportOverlays`, `viewport_overlays.h`): an id, a label and a `build(context)`
-  run for each frame, given the viewport's `Stage`, time and selection, returning a gizmo's lines and
-  triangles. Each viewport's options menu has Overlays, every overlay on unless switched off there; sessions
+  run for each frame, given the viewport's `Stage`, time and selection, returning a gizmo's lines,
+  triangles and dots. Each viewport's options menu has Overlays, every overlay on unless switched off there; sessions
   and Duplicate keep what's off (`"hiddenOverlays"`). C++ plugins: `Host::addViewportOverlay()`. **Python
   overlays aren't there:** one would run under the GIL for every frame.
 - **Primvar Elements**, the first overlay: the picked elements in the selection's orange and the hovered one
-  in light blue: crosses at points and instances, a face's outline and a see-through fill, a mark a quarter
+  in light blue: dots at points and instances, a face's outline and a see-through fill, a mark a quarter
   of the way into the face at a corner, a curve's line; at most 20,000 of each. Like the tools' gizmos it's
   drawn over everything, so elements behind the mesh show too. Gizmos are now drawn blended, for the fills;
   the tools' colours are opaque, so they look as before.
@@ -861,7 +861,7 @@ whole primvar is written), Linux.
 - **Edges** are a domain of their own (`"edges"`): each pair of points once, in the order the faces reach
   them. No primvar is over edges: the Values table shows picked edges as the rows they cover, the two points,
   the faces' corners at either end, or the faces (`convertElements()`). The overlay draws an edge's line and
-  a cross at its middle. Any domain converts to any other the same way, so points picked while a
+  a dot at its middle. Any domain converts to any other the same way, so points picked while a
   faceVarying primvar is in focus pick the corners on them in its table.
 - **Select Elements** in the tool rail (`SelectElementsTool`, `element_tools.h`): **Pick** Auto (what the
   primvar in focus is over; points without one), Points, Edges, Faces or Corners; **Through Surface**. A
@@ -870,14 +870,26 @@ whole primvar is written), Linux.
   it goes. A click on another prim selects it, since the elements belong to a selected prim (§16); a click
   on a prim without elements (a Cube, an Xform) selects it as Select does; a plain click on nothing drops
   the elements. The HUD's readout counts them during a drag.
+- **The element under the cursor lights up** before a click (`mouseHover()`): light blue, with thicker lines and
+  bigger dots, on the selected prims only. It's the element a click there would pick, found on the CPU from
+  the kept shapes, so Hydra isn't asked as the mouse moves; another prim in front isn't seen. It's the
+  stage's hovered element (§16), so the Primvars panel's other views can show it, and it goes when the
+  cursor leaves, on a press, and with another Pick or tool.
+- **What there is to pick shows** while the tool is active, on every selected prim (`showElements()`): points
+  and instances as magenta dots, edges and curves as green lines, faces as a blue dot in the middle and a
+  faint outline, corners as yellow dots. The picked ones are the overlay's, orange and bigger. Like a
+  marquee, only on faces that face the camera unless **Through Surface**; drawn over everything, so what
+  another part of the mesh hides shows too. More than 50,000 in view aren't shown, and the HUD says to zoom
+  in. The shapes are kept between frames (`ElementShapeCache`) until the prim's points, topology or place change.
 - **Tools** have a hover (`Tool::mouseHover()`, `mouseLeave()`), and the viewport's size in pixels in
   `ToolContext::viewportPixels`. Python tools don't get the hover yet.
 
 **Checked:** `element_picking_*` (the shape of a mesh, curves and an instancer, a transformed prim and a
 broken face; a click on each domain and off the mesh; a marquee from in front and behind, with and without
 Through Surface; a brush's weights; neighbours; every conversion) and `element_tools_*` (clicks with each
-modifier, a marquee, its readout and rectangle, edges, a prim without elements, the domain Auto picks).
-**Not tried:** in the app; a mesh of a million faces (a click walks every triangle once, a marquee every
+modifier, a marquee, its readout and rectangle, what there is to pick in each domain, the hover, edges, a prim without elements, the domain Auto picks).
+In the app, on Storm, on a ball of 4,608 faces: what there is to pick in each domain, and picked points.
+**Not tried:** a mesh of a million faces (a click walks every triangle once, a marquee and each frame every
 element).
 
 ## 22. As built: painting

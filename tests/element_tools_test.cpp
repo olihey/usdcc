@@ -10,7 +10,9 @@
 #include <pxr/base/gf/math.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usdGeom/mesh.h>
 #include <pxr/usd/usdGeom/primvarsAPI.h>
+#include <pxr/usd/usdGeom/tokens.h>
 
 #include <string>
 #include <vector>
@@ -159,9 +161,9 @@ USDCC_TEST(element_tools_select) {
     tool.mouseMove(ctx, to, Fixture::ray(to));
     CHECK(f.stage->primvarElements() == (PrimvarElements{SdfPath("/Grid"), "faces", {1}}), "the marquee picks face 1");
     CHECK(tool.readout() == "Select Elements  1 face", "the HUD says so: %s", tool.readout().c_str());
-    CHECK(tool.buildGizmo(ctx).lines.size() == 4, "a rectangle is drawn");
+    const std::size_t withMarquee = tool.buildGizmo(ctx).lines.size();
     tool.mouseRelease();
-    CHECK(tool.buildGizmo(ctx).lines.empty() && tool.readout().empty(), "and gone after");
+    CHECK(withMarquee == tool.buildGizmo(ctx).lines.size() + 4 && tool.readout().empty(), "its rectangle is drawn, and gone after");
 
     // Edges, and a prim without elements.
     f.hit = SdfPath("/Grid");
@@ -174,6 +176,86 @@ USDCC_TEST(element_tools_select) {
     click(tool, f, GfVec3d(0.5, 0.5, 0), f.context());
     CHECK(f.stages.selectedPaths(f.stage) == std::vector<SdfPath>{SdfPath("/Empty")} && f.stage->primvarElements().empty(),
           "a prim without elements is selected as Select does");
+}
+
+USDCC_TEST(element_tools_show) {
+    Fixture f;
+    SelectElementsTool tool(stageLookup(&f.stages));
+    const auto shown = [&](const char* domain, std::vector<SdfPath> selection = {SdfPath("/Grid")}) {
+        tool.setOption("domain", std::string(domain));
+        return tool.buildGizmo(f.context(std::move(selection)));
+    };
+    // Before anything is picked: what there is to pick, each domain in a color of its own.
+    const auto points = shown("points"), edges = shown("edges"), faces = shown("faces"), corners = shown("face corners");
+    CHECK(points.points.size() == 6 && points.lines.empty(), "a dot at each point");
+    CHECK(edges.lines.size() == 7 && edges.points.empty(), "each edge once");
+    CHECK(faces.points.size() == 2 && faces.lines.size() == 7, "each face's middle and outline");
+    CHECK(corners.points.size() == 8, "each corner");
+    CHECK(points.points[0].color != edges.lines[0].color && points.points[0].color != faces.points[0].color &&
+              points.points[0].color != corners.points[0].color && faces.points[0].color != corners.points[0].color,
+          "in different colors");
+    CHECK(shown("points", {}).points.empty() && shown("points", {SdfPath("/Empty")}).points.empty(), "nothing selected, nothing shown");
+
+    // The picked ones are the overlay's to draw.
+    f.stages.setSelectedPaths(f.stage, {SdfPath("/Grid")});
+    f.stage->setPrimvarElements({SdfPath("/Grid"), "points", {0, 4}});
+    CHECK(shown("points").points.size() == 4 && shown("edges").lines.size() == 7, "picked points left out, other domains whole");
+    f.stage->setPrimvarElements({SdfPath("/Grid"), "faces", {1}});
+    CHECK(shown("faces").points.size() == 1 && shown("faces").lines.size() == 3, "nor a picked face's outline");
+
+    // The kept shape follows the points.
+    UsdGeomMesh(f.usd->GetPrimAtPath(SdfPath("/Grid"))).GetPointsAttr().Set(VtVec3fArray{{0, 0, 1}, {1, 0, 0}, {2, 0, 0}, {0, 1, 0}, {1, 1, 0}, {2, 1, 0}});
+    CHECK(GfIsClose(shown("points").points[0].at, GfVec3d(0, 0, 1), 1e-9), "a moved point is shown where it is");
+
+    // Turned away from the camera: only through the surface.
+    UsdGeomMesh(f.usd->GetPrimAtPath(SdfPath("/Grid"))).CreateOrientationAttr().Set(UsdGeomTokens->leftHanded);
+    CHECK(shown("faces").points.empty(), "a face turned away isn't shown");
+    tool.setOption("throughSurface", true);
+    CHECK(shown("faces").points.size() == 1, "through the surface it is");
+}
+
+USDCC_TEST(element_tools_hover) {
+    Fixture f;
+    f.stages.setSelectedPaths(f.stage, {SdfPath("/Grid")});
+    int picks = 0;
+    usdcc::tools::ToolSet tools;
+    addElementTools(tools, stageLookup(&f.stages));
+    tools.setActive(usdcc::tools::kSelectElementsTool);
+    tools.setActiveOption("domain", std::string("points"));
+    const auto hover = [&](const GfVec3d& at, std::vector<SdfPath> selection = {SdfPath("/Grid")}) {
+        ToolContext ctx = f.context(std::move(selection));
+        ctx.pickPrim = [&picks](const GfVec2d&) {
+            ++picks;
+            return SdfPath();
+        };
+        const GfVec2d ndc = f.ndc(at);
+        return tools.activeTool().mouseHover(ctx, ndc, Fixture::ray(ndc));
+    };
+    const auto hovered = [&]() -> const PrimvarElements& { return f.stage->primvarElementHover(); };
+    const SdfPath grid("/Grid");
+
+    CHECK(hover(GfVec3d(0.1, 0.1, 0)) && hovered() == (PrimvarElements{grid, "points", {0}}), "the point a click would pick");
+    CHECK(!hover(GfVec3d(0.15, 0.1, 0)) && hover(GfVec3d(1.9, 0.9, 0)) && hovered().indices == list({5}), "draws again only for another");
+    CHECK(picks == 0 && f.stage->primvarElements().empty(), "Hydra isn't asked, and nothing is picked");
+    CHECK(tools.activeTool().buildGizmo(f.context()).points.size() == 5, "the overlay draws the hovered one");
+    CHECK(hover(GfVec3d(1, 2.5, 0)) && hovered().empty(), "none off the mesh");
+    hover(GfVec3d(0.1, 0.1, 0));
+    CHECK(tools.activeTool().mouseLeave() && hovered().empty(), "none once the cursor leaves");
+    hover(GfVec3d(0.1, 0.1, 0));
+    tools.setActiveOption("domain", std::string("faces"));
+    CHECK(hovered().empty(), "none of the domain before");
+    CHECK(hover(GfVec3d(1.5, 0.5, 0)) && hovered() == (PrimvarElements{grid, "faces", {1}}), "a face");
+    f.hit = grid;
+    click(tools.activeTool(), f, GfVec3d(1.5, 0.5, 0), f.context());
+    CHECK(hovered().empty() && f.stage->primvarElements().indices == list({1}), "a click picks it, and it isn't hovered any more");
+    hover(GfVec3d(0.5, 0.5, 0));
+    tools.setActive(usdcc::tools::kSelectTool);
+    CHECK(hovered().empty(), "none with another tool");
+    tools.setActive(usdcc::tools::kSelectElementsTool);
+    CHECK(!hover(GfVec3d(0.5, 0.5, 0), {}) && hovered().empty(), "none without a selection");
+    // Another panel's hover isn't this tool's to clear.
+    f.stage->setPrimvarElementHover({grid, "points", {2}});
+    CHECK(!tools.activeTool().mouseLeave() && hovered().indices == list({2}), "the Values table's stays");
 }
 
 USDCC_TEST(element_tools_paint_numbers) {

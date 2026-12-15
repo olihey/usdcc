@@ -97,6 +97,7 @@ bool ToolSet::setActive(const std::string& id) {
     if (id == m_active) return true;
     if (!hasTool(id)) return false;
     activeTool().mouseRelease();
+    activeTool().mouseLeave();
     m_active = id;
     activeToolChanged();
     return true;

@@ -7,10 +7,16 @@
 #include <pxr/base/gf/math.h>
 #include <pxr/base/gf/vec4d.h>
 #include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usdGeom/curves.h>
+#include <pxr/usd/usdGeom/mesh.h>
+#include <pxr/usd/usdGeom/pointBased.h>
+#include <pxr/usd/usdGeom/pointInstancer.h>
 #include <pxr/usd/usdGeom/primvarsAPI.h>
+#include <pxr/usd/usdGeom/xformable.h>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace usdcc::usd {
@@ -30,6 +36,16 @@ constexpr double kMarqueeStart = 4.0;
 constexpr double kPickTolerance = 8.0;
 constexpr double kPi = 3.14159265358979323846;
 const GfVec4f kMarqueeColor(0.9f, 0.9f, 0.9f, 0.9f);
+// What there is to pick, a color for each domain: the picked elements are orange and the hovered
+// one light blue (viewport_overlays.cpp).
+const GfVec4f kPointsColor(0.95f, 0.35f, 0.85f, 1.0f);
+const GfVec4f kEdgesColor(0.35f, 0.9f, 0.4f, 1.0f);
+const GfVec4f kFacesColor(0.35f, 0.5f, 1.0f, 1.0f);
+const GfVec4f kCornersColor(0.95f, 0.95f, 0.35f, 1.0f);
+constexpr float kFaceOutlineAlpha = 0.35f;
+// Dots, in UI pixels: smaller than the picked elements'.
+constexpr float kShownPointSize = 6.0f;
+constexpr float kShownMarkSize = 4.0f;
 const GfVec4f kBrushColor(1.0f, 1.0f, 1.0f, 0.85f);
 const GfVec4f kBrushInnerColor(1.0f, 1.0f, 1.0f, 0.35f);
 
@@ -125,6 +141,105 @@ PrimvarElements combineElements(const PrimvarElements& before, const PrimvarElem
     return {picked.prim, picked.domain, std::move(result)};
 }
 
+// --- What there is to pick --------------------------------------------------------------------
+
+bool showElements(GizmoGeometry& geometry, const ElementShape& shape, const std::string& domain, const ElementView& view,
+                  const std::vector<std::size_t>& picked, bool throughSurface) {
+    const bool dots = domain == kPointsDomain || domain == kInstancesDomain || domain == kCornersDomain;
+    // An edge or a face reaches into the view from a middle outside it.
+    const double reach = dots ? 1.0 : 4.0;
+    const std::vector<std::size_t> shown = elementsInRect(shape, domain, view, GfVec2d(-reach), GfVec2d(reach), throughSurface);
+    if (shown.size() > kMaxShownElements) return false;
+    const auto isPicked = [&picked](std::size_t element) { return std::binary_search(picked.begin(), picked.end(), element); };
+    const auto edgeLine = [&](std::size_t edge, const GfVec4f& color) {
+        const auto& [a, b] = shape.edges[edge];
+        geometry.lines.push_back({shape.points[std::size_t(a)], shape.points[std::size_t(b)], color});
+    };
+
+    if (domain == kFacesDomain) {
+        // Each edge once, and none of a picked face's: its own outline is there.
+        std::vector<bool> done(shape.edges.size(), false);
+        const auto eachEdge = [&](std::size_t face, const auto& use) {
+            for (int i = 0; i < shape.faceCounts[face]; ++i) use(shape.cornerEdges[shape.faceStarts[face] + std::size_t(i)]);
+        };
+        for (const std::size_t face : picked) {
+            if (face < shape.faceCounts.size() && shape.faceValid[face]) eachEdge(face, [&](std::size_t edge) { done[edge] = true; });
+        }
+        const GfVec4f outline(kFacesColor[0], kFacesColor[1], kFacesColor[2], kFaceOutlineAlpha);
+        for (const std::size_t face : shown) {
+            if (isPicked(face)) continue;
+            eachEdge(face, [&](std::size_t edge) {
+                if (!done[edge]) edgeLine(edge, outline);
+                done[edge] = true;
+            });
+            if (const std::optional<GfVec3d> middle = shape.centre(domain, face)) geometry.points.push_back({*middle, kFacesColor, kShownMarkSize});
+        }
+        return true;
+    }
+    for (const std::size_t element : shown) {
+        if (isPicked(element)) continue;
+        if (domain == kEdgesDomain) {
+            edgeLine(element, kEdgesColor);
+        } else if (domain == kCurvesDomain) {
+            const std::size_t start = shape.curveStarts[element];
+            for (std::size_t i = 1; i < std::size_t(shape.curveCounts[element]); ++i) {
+                geometry.lines.push_back({shape.points[start + i - 1], shape.points[start + i], kEdgesColor});
+            }
+        } else if (const std::optional<GfVec3d> at = shape.centre(domain, element)) {
+            const bool corner = domain == kCornersDomain;
+            geometry.points.push_back({*at, corner ? kCornersColor : kPointsColor, corner ? kShownMarkSize : kShownPointSize});
+        }
+    }
+    return true;
+}
+
+ElementShapeCache::Source ElementShapeCache::sourceOf(const UsdPrim& prim, UsdTimeCode time) {
+    Source source;
+    source.prim = prim;
+    if (const UsdGeomPointInstancer instancer{prim}) {
+        instancer.GetPositionsAttr().Get(&source.points, time);
+    } else if (const UsdGeomPointBased pointBased{prim}) {
+        pointBased.GetPointsAttr().Get(&source.points, time);
+    }
+    if (const UsdGeomMesh mesh{prim}) {
+        mesh.GetFaceVertexCountsAttr().Get(&source.counts, time);
+        mesh.GetFaceVertexIndicesAttr().Get(&source.indices, time);
+        mesh.GetOrientationAttr().Get(&source.orientation);
+    } else if (const UsdGeomCurves curves{prim}) {
+        curves.GetCurveVertexCountsAttr().Get(&source.counts, time);
+    }
+    if (const UsdGeomXformable xformable{prim}) source.toWorld = xformable.ComputeLocalToWorldTransform(time);
+    return source;
+}
+
+std::vector<const ElementShape*> ElementShapeCache::shapes(const std::vector<UsdPrim>& prims, UsdTimeCode time) {
+    std::vector<std::unique_ptr<Entry>> entries;
+    std::vector<const ElementShape*> result;
+    for (const UsdPrim& prim : prims) {
+        Source source = sourceOf(prim, time);
+        if (source.points.empty()) continue;
+        const auto kept = std::find_if(m_entries.begin(), m_entries.end(), [&](const auto& entry) { return entry && entry->source == source; });
+        if (kept != m_entries.end()) {
+            entries.push_back(std::move(*kept));
+        } else {
+            entries.push_back(std::make_unique<Entry>(Entry{std::move(source), elementShape(prim, time)}));
+        }
+        if (entries.back()->shape) result.push_back(&*entries.back()->shape);
+    }
+    m_entries = std::move(entries);
+    return result;
+}
+
+namespace {
+std::vector<UsdPrim> selectedPrims(const ToolContext& ctx) {
+    std::vector<UsdPrim> prims;
+    for (const SdfPath& path : ctx.selection) {
+        if (const UsdPrim prim = ctx.stage->GetPrimAtPath(path)) prims.push_back(prim);
+    }
+    return prims;
+}
+}  // namespace
+
 // --- Select Elements --------------------------------------------------------------------------
 
 SelectElementsTool::SelectElementsTool(StageLookup lookup) : m_lookup(std::move(lookup)) {}
@@ -137,13 +252,17 @@ std::vector<ToolOption> SelectElementsTool::options() const {
 }
 
 void SelectElementsTool::setOption(const std::string& id, const OptionValue& value) {
-    if (id == "domain" && std::holds_alternative<std::string>(value)) m_domain = std::get<std::string>(value);
+    if (id == "domain" && std::holds_alternative<std::string>(value)) {
+        m_domain = std::get<std::string>(value);
+        mouseLeave();  // what's hovered is of the other domain
+    }
     if (id == "throughSurface" && std::holds_alternative<bool>(value)) m_throughSurface = std::get<bool>(value);
 }
 
 ToolResult SelectElementsTool::mousePress(const ToolContext& ctx, const GfVec2d& ndcPos, const GfRay& ray) {
     ToolResult result;
     result.handled = true;
+    mouseLeave();  // the pick shows instead
     m_pressed = true;
     m_pressNdc = ndcPos;
     m_marqueeTo.reset();
@@ -221,8 +340,69 @@ void SelectElementsTool::mouseRelease() {
     m_shape.reset();
 }
 
+PrimvarElements SelectElementsTool::elementUnder(const ToolContext& ctx, const Stage& stage, const GfVec2d& ndc, const GfRay& ray) const {
+    const std::vector<const ElementShape*> shapes = m_shown.shapes(selectedPrims(ctx), ctx.time);
+    const ElementShape* front = nullptr;
+    // Which of several meshes is in front: one alone needs no look.
+    if (shapes.size() > 1) {
+        double nearest = std::numeric_limits<double>::max();
+        for (const ElementShape* shape : shapes) {
+            const std::optional<SurfaceHit> hit = shape->isMesh() ? hitSurface(*shape, ray) : std::nullopt;
+            if (hit && hit->distance < nearest) {
+                nearest = hit->distance;
+                front = shape;
+            }
+        }
+    }
+    for (const ElementShape* shape : shapes) {
+        if (front && shape != front) continue;
+        const std::string domain = pickDomain(*shape, m_domain, ctx.stage->GetPrimAtPath(shape->prim), stage.primvarFocus());
+        if (const auto element = pickElement(*shape, domain, elementView(ctx), ndc, ray, kPickTolerance)) return {shape->prim, domain, {*element}};
+    }
+    return {};
+}
+
+bool SelectElementsTool::mouseHover(const ToolContext& ctx, const GfVec2d& ndcPos, const GfRay& ray) {
+    const StageRefPtr stage = m_lookup ? m_lookup(ctx.stage) : nullptr;
+    if (!stage || !ctx.stage) return mouseLeave();
+    PrimvarElements under = elementUnder(ctx, *stage, ndcPos, ray);
+    if (under.empty()) return mouseLeave();
+    if (m_hoverStage.lock() != stage) mouseLeave();
+    const bool changed = under != stage->primvarElementHover();
+    m_hoverStage = stage;
+    m_hover = under;
+    stage->setPrimvarElementHover(std::move(under));
+    return changed;
+}
+
+bool SelectElementsTool::mouseLeave() {
+    const StageRefPtr stage = m_hoverStage.lock();
+    const bool ours = stage && !m_hover.empty() && stage->primvarElementHover() == m_hover;
+    m_hoverStage.reset();
+    m_hover = {};
+    if (ours) stage->setPrimvarElementHover({});
+    return ours;
+}
+
 GizmoGeometry SelectElementsTool::buildGizmo(const ToolContext& ctx) const {
     GizmoGeometry geometry;
+    // The selected prims' elements, so it's plain what a click can pick.
+    m_tooMany.clear();
+    if (const StageRefPtr stage = m_lookup ? m_lookup(ctx.stage) : nullptr; stage && ctx.stage) {
+        for (const ElementShape* shape : m_shown.shapes(selectedPrims(ctx), ctx.time)) {
+            const std::string domain = pickDomain(*shape, m_domain, ctx.stage->GetPrimAtPath(shape->prim), stage->primvarFocus());
+            std::vector<std::size_t> drawn;  // by the overlay
+            for (const PrimvarElements* elements : {&stage->primvarElements(), &stage->primvarElementHover()}) {
+                if (elements->prim == shape->prim && elements->domain == domain) {
+                    drawn.insert(drawn.end(), elements->indices.begin(), elements->indices.end());
+                }
+            }
+            std::sort(drawn.begin(), drawn.end());
+            if (!showElements(geometry, *shape, domain, elementView(ctx), drawn, m_throughSurface)) {
+                m_tooMany = domain;
+            }
+        }
+    }
     if (!m_marqueeTo) return geometry;
     const GfVec2d& a = m_pressNdc;
     const GfVec2d& b = *m_marqueeTo;
@@ -232,6 +412,7 @@ GizmoGeometry SelectElementsTool::buildGizmo(const ToolContext& ctx) const {
 }
 
 std::string SelectElementsTool::readout() const {
+    if (!m_pressed && !m_tooMany.empty()) return "Select Elements  Too many " + m_tooMany + " to show: zoom in";
     if (!m_pressed || m_shapeDomain.empty()) return {};
     return "Select Elements  " + plural(m_count, m_shapeDomain);
 }

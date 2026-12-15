@@ -13,6 +13,10 @@
 #include "usdcc/usd/primvar_edit.h"
 #include "usdcc/usd/stage.h"
 
+#include <pxr/base/gf/matrix4d.h>
+#include <pxr/base/tf/token.h>
+#include <pxr/base/vt/array.h>
+#include <pxr/base/vt/types.h>
 #include <pxr/usd/usd/prim.h>
 
 #include <array>
@@ -48,6 +52,45 @@ USDCC_USD_UI_API std::string pickDomain(const ElementShape& shape, const std::st
 USDCC_USD_UI_API PrimvarElements combineElements(const PrimvarElements& before, const PrimvarElements& picked, bool shift,
                                                  bool control);
 
+// The most elements of a prim shown at once as what there is to pick.
+inline constexpr std::size_t kMaxShownElements = 50000;
+// Adds what there is to pick to `geometry`: the elements of `domain` in the view, in the domain's
+// own color, which is neither the picked elements' nor the hovered one's. Points, corners and
+// instances are dots, edges and curves their lines, faces a dot in the middle and a faint outline.
+// Those in `picked` (sorted: the picked and the hovered) are left out: the Primvar Elements overlay
+// draws them. Unless
+// `throughSurface`, only what a marquee would pick, on faces that face the camera. False, adding
+// nothing, for more than `kMaxShownElements` of them.
+USDCC_USD_UI_API bool showElements(usdcc::tools::GizmoGeometry& geometry, const ElementShape& shape, const std::string& domain,
+                                   const ElementView& view, const std::vector<std::size_t>& picked, bool throughSurface);
+
+// The shapes of a few prims kept between frames: one is made again only when the prim's points,
+// topology or place changed.
+class ElementShapeCache {
+public:
+    // The shapes of those of `prims` that have elements, in their order; the others' are dropped.
+    std::vector<const ElementShape*> shapes(const std::vector<PXR_NS::UsdPrim>& prims, PXR_NS::UsdTimeCode time);
+
+private:
+    // What a shape is made from. Arrays a stage hands out share their data, so comparing
+    // unchanged ones is quick.
+    struct Source {
+        PXR_NS::UsdPrim prim;
+        PXR_NS::VtVec3fArray points;
+        PXR_NS::VtIntArray counts;
+        PXR_NS::VtIntArray indices;
+        PXR_NS::TfToken orientation;
+        PXR_NS::GfMatrix4d toWorld{1.0};
+        bool operator==(const Source&) const = default;
+    };
+    struct Entry {
+        Source source;
+        std::optional<ElementShape> shape;
+    };
+    static Source sourceOf(const PXR_NS::UsdPrim& prim, PXR_NS::UsdTimeCode time);
+    std::vector<std::unique_ptr<Entry>> m_entries;
+};
+
 class USDCC_USD_UI_API SelectElementsTool : public usdcc::tools::Tool {
 public:
     explicit SelectElementsTool(StageLookup lookup);
@@ -61,9 +104,16 @@ public:
     usdcc::tools::ToolResult mouseMove(const usdcc::tools::ToolContext& ctx, const PXR_NS::GfVec2d& ndcPos,
                                        const PXR_NS::GfRay& ray) override;
     void mouseRelease() override;
+    bool mouseHover(const usdcc::tools::ToolContext& ctx, const PXR_NS::GfVec2d& ndcPos, const PXR_NS::GfRay& ray) override;
+    bool mouseLeave() override;
     std::string readout() const override;
 
 private:
+    // The element of the selected prims a click at `ndc` would pick, without asking Hydra what's
+    // there: on the mesh the ray meets first, else the first prim with one near the cursor.
+    PrimvarElements elementUnder(const usdcc::tools::ToolContext& ctx, const Stage& stage, const PXR_NS::GfVec2d& ndc,
+                                 const PXR_NS::GfRay& ray) const;
+
     StageLookup m_lookup;
     std::string m_domain = "auto";
     bool m_throughSurface = false;
@@ -78,6 +128,15 @@ private:
     PXR_NS::GfVec2d m_pressNdc{0.0, 0.0};
     std::optional<PXR_NS::GfVec2d> m_marqueeTo;  // set once the drag is a marquee
     std::size_t m_count = 0;
+
+    // The stage's hovered element as this tool set it, to take back only its own.
+    std::weak_ptr<Stage> m_hoverStage;
+    PrimvarElements m_hover;
+
+    // The selected prims' shapes, for drawing and hovering, and the domain with too many elements
+    // in view to show.
+    mutable ElementShapeCache m_shown;
+    mutable std::string m_tooMany;
 };
 
 class USDCC_USD_UI_API PaintTool : public usdcc::tools::Tool {

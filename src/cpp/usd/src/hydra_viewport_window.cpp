@@ -833,7 +833,7 @@ HudInput HydraViewportWindow::hudInput() const {
     input.converging = m_converging;
     input.percentDone = m_percentDone;
 
-    if (m_display.hudToolReadout && m_dragging) {
+    if (m_display.hudToolReadout) {
         if (const usdcc::tools::Tool* tool = activeToolInstance()) input.toolReadout = QString::fromStdString(tool->readout());
     }
     if (m_display.hudRollover) input.rollover = m_rollover;
@@ -1793,16 +1793,19 @@ void HydraViewportWindow::drawPrimGizmos(const PXR_NS::GfMatrix4d& viewMatrix, c
 
 void HydraViewportWindow::drawGizmo(const usdcc::tools::GizmoGeometry& geo, const PXR_NS::GfMatrix4d& viewMatrix,
                                     const PXR_NS::GfMatrix4d& projMatrix) {
-    if (!m_overlayRenderer || !m_framebuffer || (geo.lines.empty() && geo.triangles.empty())) {
+    if (!m_overlayRenderer || !m_framebuffer || (geo.lines.empty() && geo.triangles.empty() && geo.points.empty())) {
         return;
     }
 
     m_overlayRenderer->begin(viewMatrix);
-    for (const auto& line : geo.lines) m_overlayRenderer->line(line.a, line.b, line.color);
+    for (const auto& line : geo.lines) m_overlayRenderer->line(line.a, line.b, line.color, line.width);
     for (const auto& tri : geo.triangles) m_overlayRenderer->triangle(tri.a, tri.b, tri.c, tri.color);
+    const float pixels = static_cast<float>(uiScale() * devicePixelRatio());
+    for (const auto& point : geo.points) m_overlayRenderer->point(point.at, point.color, point.size * pixels);
 
-    // Over everything, the scene's geometry included: the lines first, then the triangles.
-    // Blended as the grid is, for an overlay's see-through fills; the tools' colors are opaque.
+    // Over everything, the scene's geometry included: the lines first, then the triangles, then
+    // the dots. Blended as the grid is, for an overlay's see-through fills; the tools' colors are
+    // opaque.
     endOverlayBatch(projMatrix, kGizmoLineWidth, false);
 }
 

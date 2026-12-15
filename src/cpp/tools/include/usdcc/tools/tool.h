@@ -109,6 +109,7 @@ struct GizmoGeometry {
         PXR_NS::GfVec3d a;
         PXR_NS::GfVec3d b;
         PXR_NS::GfVec4f color;
+        float width = 1.0f;  // times the gizmos' usual width
     };
     struct Triangle {
         PXR_NS::GfVec3d a;
@@ -116,8 +117,15 @@ struct GizmoGeometry {
         PXR_NS::GfVec3d c;
         PXR_NS::GfVec4f color;
     };
+    // A round dot, as big on screen at any distance.
+    struct Point {
+        PXR_NS::GfVec3d at;
+        PXR_NS::GfVec4f color;
+        float size = 6.0f;  // across, in UI pixels
+    };
     std::vector<Line> lines;
     std::vector<Triangle> triangles;
+    std::vector<Point> points;
 };
 
 // Everything a Tool needs to draw its gizmo and interpret a click/drag,
@@ -217,8 +225,8 @@ public:
     }
     virtual void mouseRelease() {}
 
-    // The cursor moved over the viewport with no button held, or left it. True to draw again: a
-    // brush's outline follows the cursor.
+    // The cursor moved over the viewport with no button held, or left it, as it does for a tool
+    // that another takes over from. True to draw again: a brush's outline follows the cursor.
     virtual bool mouseHover(const ToolContext& ctx, const PXR_NS::GfVec2d& ndcPos, const PXR_NS::GfRay& ray) {
         (void)ctx;
         (void)ndcPos;
@@ -228,8 +236,8 @@ public:
     virtual bool mouseLeave() { return false; }
 
     // What the drag under way has done so far, for the viewport HUD to show
-    // (docs/VIEWPORT_HUD.md §2.5), e.g. "Move  ΔX 1.25  ΔY 0  ΔZ 0". Empty when no
-    // drag is under way, or the tool has nothing to say about it. UTF-8.
+    // (docs/VIEWPORT_HUD.md §2.5), e.g. "Move  ΔX 1.25  ΔY 0  ΔZ 0". Empty when the
+    // tool has nothing to say, mostly because no drag is under way. UTF-8.
     virtual std::string readout() const { return {}; }
 };
 

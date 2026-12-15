@@ -9,6 +9,7 @@
 #include <QOpenGLVertexArrayObject>
 
 #include <cstddef>
+#include <utility>
 
 namespace usdcc::usd {
 
@@ -17,7 +18,8 @@ namespace {
 // Lines and triangles, already in view space. A line's corner knows the line's other
 // end, and moves half the width sideways from the line on the screen, so the two
 // triangles of a line make a quad that many pixels wide. A triangle's corner has
-// side 0 and stays where it is.
+// side 0 and stays where it is. A dot's corner has side 100 and moves half the dot's size
+// out on the screen; the fragment shader rounds the square.
 constexpr const char* kGeometryVertex = R"(#version 330 core
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aOther;
@@ -27,9 +29,16 @@ uniform mat4 uProjection;
 uniform vec2 uHalfViewport;  // in pixels
 uniform float uLineWidth;    // in pixels
 out vec4 vColor;
+out vec2 vCorner;  // across a dot, -1 to 1; 0 elsewhere
 void main() {
     vec4 here = uProjection * vec4(aPosition, 1.0);
     vColor = aColor;
+    vCorner = vec2(0.0);
+    if (aSide > 50.0) {
+        vCorner = aOther.xy;
+        gl_Position = vec4(here.xy + aOther.xy * aOther.z * 0.5 / uHalfViewport * here.w, here.z, here.w);
+        return;
+    }
     if (aSide == 0.0) {
         gl_Position = here;
         return;
@@ -53,9 +62,12 @@ void main() {
 
 constexpr const char* kGeometryFragment = R"(#version 330 core
 in vec4 vColor;
+in vec2 vCorner;
 out vec4 fragColor;
 void main() {
-    fragColor = vColor;
+    float radius = length(vCorner);
+    float inside = clamp((1.0 - radius) / max(fwidth(radius), 1e-6), 0.0, 1.0);
+    fragColor = vec4(vColor.rgb, vColor.a * inside);
 }
 )";
 
@@ -77,6 +89,9 @@ void main() {
     fragColor = texture(uImage, vUv);
 }
 )";
+
+// What a dot's corners have for a side, as the shader knows them: more than any line's width.
+constexpr float kDotSide = 100.0f;
 
 std::unique_ptr<QOpenGLShaderProgram> buildProgram(const char* vertex, const char* fragment) {
     auto program = std::make_unique<QOpenGLShaderProgram>();
@@ -135,6 +150,7 @@ void ViewportOverlayRenderer::begin(const PXR_NS::GfMatrix4d& viewMatrix) {
     m_viewMatrix = viewMatrix;
     m_lines.clear();
     m_triangles.clear();
+    m_points.clear();
 }
 
 void ViewportOverlayRenderer::push(std::vector<Vertex>& into, const PXR_NS::GfVec3d& position,
@@ -145,17 +161,18 @@ void ViewportOverlayRenderer::push(std::vector<Vertex>& into, const PXR_NS::GfVe
                     side});
 }
 
-void ViewportOverlayRenderer::line(const PXR_NS::GfVec3d& a, const PXR_NS::GfVec3d& b, const PXR_NS::GfVec4f& color) {
+void ViewportOverlayRenderer::line(const PXR_NS::GfVec3d& a, const PXR_NS::GfVec3d& b, const PXR_NS::GfVec4f& color,
+                                   float width) {
     const PXR_NS::GfVec3d viewA = m_viewMatrix.Transform(a);
     const PXR_NS::GfVec3d viewB = m_viewMatrix.Transform(b);
     // Seen from b, a's sideways points the other way: the signs there are swapped, so
     // that both ends' corners are on the same two sides of the line.
-    push(m_lines, viewA, viewB, color, -1.0f);
-    push(m_lines, viewA, viewB, color, 1.0f);
-    push(m_lines, viewB, viewA, color, 1.0f);
-    push(m_lines, viewB, viewA, color, 1.0f);
-    push(m_lines, viewA, viewB, color, 1.0f);
-    push(m_lines, viewB, viewA, color, -1.0f);
+    push(m_lines, viewA, viewB, color, -width);
+    push(m_lines, viewA, viewB, color, width);
+    push(m_lines, viewB, viewA, color, width);
+    push(m_lines, viewB, viewA, color, width);
+    push(m_lines, viewA, viewB, color, width);
+    push(m_lines, viewB, viewA, color, -width);
 }
 
 void ViewportOverlayRenderer::triangle(const PXR_NS::GfVec3d& a, const PXR_NS::GfVec3d& b, const PXR_NS::GfVec3d& c,
@@ -166,6 +183,14 @@ void ViewportOverlayRenderer::triangle(const PXR_NS::GfVec3d& a, const PXR_NS::G
     }
 }
 
+void ViewportOverlayRenderer::point(const PXR_NS::GfVec3d& at, const PXR_NS::GfVec4f& color, float size) {
+    const PXR_NS::GfVec3d view = m_viewMatrix.Transform(at);
+    for (const auto& [x, y] : {std::pair(-1.0, -1.0), std::pair(1.0, -1.0), std::pair(1.0, 1.0), std::pair(-1.0, -1.0),
+                               std::pair(1.0, 1.0), std::pair(-1.0, 1.0)}) {
+        push(m_points, view, PXR_NS::GfVec3d(x, y, size), color, kDotSide);
+    }
+}
+
 void ViewportOverlayRenderer::draw(const std::vector<Vertex>& vertices) {
     if (vertices.empty()) return;
     m_vertexBuffer->allocate(vertices.data(), static_cast<int>(vertices.size() * sizeof(Vertex)));
@@ -173,7 +198,7 @@ void ViewportOverlayRenderer::draw(const std::vector<Vertex>& vertices) {
 }
 
 void ViewportOverlayRenderer::end(const PXR_NS::GfMatrix4d& projMatrix, const QSize& viewport, float lineWidth) {
-    if ((m_lines.empty() && m_triangles.empty()) || viewport.isEmpty() || !ensurePrograms()) return;
+    if ((m_lines.empty() && m_triangles.empty() && m_points.empty()) || viewport.isEmpty() || !ensurePrograms()) return;
     auto* gl = QOpenGLContext::currentContext()->extraFunctions();
 
     // GfMatrix4d is row-major with row vectors (p' = p * M). Read as OpenGL's
@@ -196,12 +221,14 @@ void ViewportOverlayRenderer::end(const PXR_NS::GfMatrix4d& projMatrix, const QS
     draw(m_lines);
     if (culling) gl->glEnable(GL_CULL_FACE);
     draw(m_triangles);
+    draw(m_points);
 
     m_vertexBuffer->release();
     m_geometryVao->release();
     m_geometryProgram->release();
     m_lines.clear();
     m_triangles.clear();
+    m_points.clear();
 }
 
 void ViewportOverlayRenderer::drawImage(unsigned int texture) {
