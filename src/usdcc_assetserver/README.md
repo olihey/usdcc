@@ -63,9 +63,41 @@ usdcc-assetserver users remove anna --state /var/lib/assetserver
   `--state`, so the token can't be shown again: `add` once more makes another for the same user.
 - **`--may`** is what the user may do in `--library`, with commas: `read`, `write`, `meta`,
   `labels`, `admin` (which is all of them). `read` when it's left out. `--library '*'` is every
-  library. `read`, `write` and `labels` are asked for so far.
+  library. `read`, `write`, `labels` and `admin` are asked for so far: `admin` sets the list of a
+  library's labels, and each label says which of `write`, `labels` and `admin` it needs.
 - **`remove`** takes the user and every token of theirs.
 - **The server sees a change at once,** with no restart.
+
+## Labels
+
+```
+usdcc-assetserver labels list --store http://127.0.0.1:9000 --library show
+usdcc-assetserver labels add review --store http://127.0.0.1:9000 --library show \
+    --state /var/lib/assetserver --needs write --description "Ready for the lead to look at"
+usdcc-assetserver labels add approved --store … --library show --state … --unique --color green
+usdcc-assetserver labels retire client --store … --library show --state …
+usdcc-assetserver labels remove client --store … --library show --state …
+```
+
+A label is a name on a revision of a file: `Props/Crate/crate.usda@approved`. A library has a
+list of the labels it knows, and only those can be put on a revision.
+
+- **The list is in the store,** with the library: `.asset_info/labels.json` in its own folder.
+  A library that was given none has `approved`, unique.
+- **`add`** puts a label at the end of the list, or changes the one of that name in what's given
+  only. A retired one comes back.
+  - **`--unique`:** on one revision of a file at a time, so putting it on another moves it.
+    `--shared`, as a new one is: on as many as it's put on, and `<file>@<label>` reads the newest.
+    A label that's on two revisions of a file isn't made unique.
+  - **`--needs`:** the right to put it on and take it off: `write`, `labels` (when left out) or
+    `admin`. So anyone who saves may ask for a review, and a lead approves.
+  - **`--color`:** `green`, `amber`, `red`, `blue` or `grey`, or `none`.
+- **`retire`:** the label stays where it is and is read there, and can be taken off, but isn't
+  put on any more. Stages have `@client` in their paths, so a label leaves this way.
+- **`remove`** takes one off the list that no revision has. A name is never changed: another
+  name is another label.
+- **A change scans the store first,** so what it asks about the library's revisions is true
+  now. `PUT <library>/labels` does the same change over the API, by the server's index.
 
 ## The server
 
@@ -105,9 +137,10 @@ the same, made from the code, with every field; `/openapi.json` is that for a pr
 | Call | Answers |
 |---|---|
 | `GET /api/v1` | The server's name and version, and each library the caller may use, with its URL and their rights |
-| `GET <library>/tree/<folder>` | The folder's entries by name: `name`, `folder`, and for a file `size`, `time`, `etag`, `sha256`. `next` when there are more |
+| `GET <library>/tree/<folder>` | The folder's entries by name: `name`, `folder`, and for a file `size`, `time`, `etag`, `sha256`, and `labels` when its revisions have some: each label and the newest revision with it. `next` when there are more |
 | `…?after=<next>&limit=<n>` | The next page. A page is never more than the server's folder limit |
 | `…?whole=1` | Every entry at once, or `400 too_many` when the folder has more than the limit |
+| `…?label=<label>` | Only the files with that label on a revision. The folders are all listed |
 | `HEAD <library>/files/<path>` | `x-usdcc-kind` (`file` or `folder`), `x-usdcc-size`, `ETag`, `Last-Modified`, `x-usdcc-sha256` |
 | `GET <library>/files/<path>` | `307` to a URL of the store's that reads that one file, for five minutes |
 | `POST <library>/urls` | For `{"paths": […]}` or `{"folder": "…"}` (every file in it and below): each file's facts and such a URL |
@@ -117,9 +150,11 @@ the same, made from the code, with every field; `/openapi.json` is that for a pr
 | `GET <library>/moves/<id>` | How far a folder's move is: `state`, `files`, `copied`, `removed`, `failed` |
 | `POST <library>/revisions/<file>` | `{"note": "…"}`: publishes the file as its next revision, unless it's as its last one has it. Answers `published`, each revision made (`file`, `revision`, `time`, `by`, `note`, `publish`, `labels`), and `unchanged`, the files that got none: `201` when one was made, `200` when none was |
 | `POST <library>/revisions/<folder>` | `{"note": "…", "files": […]}`: publishes every file directly in the folder (not below it, not a name with a dot first) that changed, or only those `files` names. Each gets a revision of its own; they share `publish` |
-| `GET <library>/revisions/<file>` | The file's revisions (`file` pinned or not), newest first, each with its labels; `labels`, each label's revision; and `file`. None for a file never published; `400 not_a_file` for a folder |
-| `PUT <library>/labels/<label>/<file>` | `{"revision": n}`: sets or moves a label of the file. Needs `labels` |
-| `DELETE <library>/labels/<label>/<file>` | Takes a label away (`204`), or `404` when the file has none of that name |
+| `GET <library>/revisions/<file>` | The file's revisions (`file` pinned or not), newest first, each with its labels; `labels`, each label's revisions, newest first; and `file`. None for a file never published; `400 not_a_file` for a folder |
+| `PUT <library>/labels/<label>/<file>` | `{"revision": n}`: puts a label of the library's list on that revision. A unique one comes off the revision it was on, which `moved_from` says. Needs the right the label names |
+| `DELETE <library>/labels/<label>/<file>` | Takes a label off every revision of the file (`204`), or with `?revision=<n>` off that one. `404` when it wasn't there |
+| `GET <library>/labels` | The library's labels in the order they're shown: `name`, `description`, `unique`, `needs`, `color`, `retired`. `etag`, and `listed`, `false` while the library has no list of its own |
+| `PUT <library>/labels` | `{"labels": […]}`: the whole list, with `If-Match: <etag>` when there is one already. Needs `admin` |
 
 ```
 curl --oauth2-bearer "$TOKEN" https://assets.studio.local:8443/api/v1/libraries/show/tree/Props
@@ -136,11 +171,17 @@ curl --oauth2-bearer "$TOKEN" -L -O https://assets.studio.local:8443/api/v1/libr
 - **A pinned path,** `Props/Crate/crate.usda@3` or `…/crate.usda@approved`, reads that revision
   in `files` and `urls`. `HEAD` says which in `x-usdcc-revision`. Only the file's own name is
   pinned, and only a name with a dot before the `@`: `oli@3/x.usda`, `me@studio.txt` and `v@2`
-  are plain paths. A pinned path is never written: `400 pinned`.
+  are plain paths. A pinned path is never written: `400 pinned`. A label on several revisions
+  reads the newest of them.
+- **A file's labels** are `labels.json` beside its revisions, each label with the revisions that
+  have it, and `changed`: who wrote the file last, and when. The store keeps every version of
+  it, so those versions are the record of what was put on and taken off. A file with no label
+  left is written with none, not deleted.
 - **A refusal** is the HTTP status and `{"code": "…", "message": "…"}`, the message a sentence
   for the user: `no_token`, `bad_token`, `not_allowed`, `no_library`, `not_found`, `too_many`,
   `bad_path`, `bad_request`, and for writing `not_a_file`, `not_a_folder`, `too_large`, `exists`,
-  `busy`, and for revisions `no_revision`, `pinned`, `bad_label`, `empty`, `no_version`.
+  `busy`, for revisions `no_revision`, `pinned`, `bad_label`, `empty`, `no_version`, and for
+  labels `unknown_label`, `retired`, `bad_color`, `in_use`, `not_unique`, `changed` (`412`).
 - **Folders whose name begins with a dot,** as `.asset_info`, aren't listed. What's in them is
   there for who asks by path.
 - **The SHA-256 is left out while it isn't known:** a file that reached the store without one,

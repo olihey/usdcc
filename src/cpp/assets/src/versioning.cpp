@@ -15,6 +15,10 @@ namespace usdcc::assets {
 
 Versioning::~Versioning() = default;
 
+Result<std::vector<LabelKind>> Versioning::labels(const Endpoint&, Cancel&) {
+    return LabelKinds::failure(Status::NotSupported, "this protocol has no list of labels");
+}
+
 namespace {
 
 struct VersioningRegistry {
@@ -30,6 +34,11 @@ VersioningRegistry& versioningRegistry() {
 // Never destroyed: an asking thread may still be in it as the process ends.
 KeptAnswers<std::vector<Revision>>& keptRevisions() {
     static auto& instance = *new KeptAnswers<std::vector<Revision>>(std::chrono::minutes(10), std::chrono::seconds(30));
+    return instance;
+}
+
+KeptAnswers<std::vector<LabelKind>>& keptLabels() {
+    static auto& instance = *new KeptAnswers<std::vector<LabelKind>>(std::chrono::minutes(10), std::chrono::seconds(30));
     return instance;
 }
 
@@ -62,6 +71,12 @@ Result<Asking> asking(const std::string& uri, const Context& context, const std:
     return Result<Asking>::success(std::move(found));
 }
 
+LabelKinds askedLabels(const Asking& at, Cancel& cancel) {
+    if (isOffline()) return LabelKinds::failure(Status::Unreachable, "offline");
+    if (at.endpoint.url.empty()) return at.versioning->labels(at.endpoint, cancel);
+    return withMirrors(at.endpoint, [&](const Endpoint& mirror) { return at.versioning->labels(mirror, cancel); });
+}
+
 Revisions asked(const Asking& at, Cancel& cancel) {
     if (isOffline()) return Revisions::failure(Status::Unreachable, "offline");
     if (at.endpoint.url.empty()) return at.versioning->revisions(at.endpoint, at.path, cancel);
@@ -81,6 +96,7 @@ void registerVersioning(const std::string& scheme, std::shared_ptr<Versioning> v
         }
     }
     forgetRevisions();
+    forgetLabels();
 }
 
 std::shared_ptr<Versioning> versioningFor(const std::string& scheme) {
@@ -112,6 +128,26 @@ Revisions askRevisions(const std::string& uri, const Context& context, const std
 }
 
 void forgetRevisions() { keptRevisions().forget(); }
+
+std::optional<LabelKinds> knownLabels(const std::string& uri, const Context& context, const std::string& origin) {
+    Result<Asking> at = asking(uri, context, origin);
+    if (!at.ok()) return LabelKinds::failure(at.status, at.message);
+    const std::string key = at.value.endpoint.cacheId();
+    return keptLabels().known(key, [at = std::move(at.value)]() {
+        Cancel cancel;
+        return askedLabels(at, cancel);
+    });
+}
+
+LabelKinds askLabels(const std::string& uri, const Context& context, const std::string& origin, Cancel& cancel) {
+    const Result<Asking> at = asking(uri, context, origin);
+    if (!at.ok()) return LabelKinds::failure(at.status, at.message);
+    const LabelKinds labels = askedLabels(at.value, cancel);
+    keptLabels().keep(at.value.endpoint.cacheId(), labels);
+    return labels;
+}
+
+void forgetLabels() { keptLabels().forget(); }
 
 void forgetRevisionsOf(const std::string& uri, const Context& context) {
     const Result<Asking> at = asking(uri, context, {});

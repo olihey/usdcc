@@ -21,11 +21,12 @@ from fastapi.responses import RedirectResponse
 
 from .. import __version__
 from ..index import File
+from ..labels import is_label
 from ..library import Libraries, is_hidden, is_path
 from ..revisions import Manifest, Resolved, RevisionRefused, is_number, split_pin
 from ..store import URL_SECONDS
 from . import models
-from .app import NAME, Caller, Reader, Refusal, libraries_of, revisions_of, settings_of
+from .app import NAME, Caller, Reader, Refusal, label_lists_of, libraries_of, revisions_of, settings_of
 
 router = APIRouter()
 
@@ -57,7 +58,7 @@ async def info(request: Request, user: Caller) -> models.Info:
         name=NAME,
         version=__version__,
         user=user.name,
-        can=["read", "write", "revisions"],
+        can=["read", "write", "revisions", "labels"],
         folder_limit=settings.folder_limit,
         url_seconds=URL_SECONDS,
         libraries=[
@@ -90,9 +91,13 @@ def _signed(libraries: Libraries, library: str, resolved: Resolved) -> str:
     return libraries.store.sign_get(library, resolved.manifest.stored_at, version=resolved.manifest.version)
 
 
-async def _tree(request: Request, library: str, folder: str, after: str, limit: int, whole: bool) -> models.Tree:
+async def _tree(
+    request: Request, library: str, folder: str, after: str, limit: int, whole: bool, label: str
+) -> models.Tree:
     libraries, settings = libraries_of(request), settings_of(request)
     folder = clean(folder, "folder")
+    if label and not is_label(label):
+        raise Refusal(400, "bad_label", f"'label': '{label}' can't be a label")
     index = libraries.index
     most = settings.folder_limit
     if await asyncio.to_thread(index.folder, library, folder) is None:
@@ -101,7 +106,12 @@ async def _tree(request: Request, library: str, folder: str, after: str, limit: 
         raise Refusal(404, "not_found", f"The library '{library}' has no folder '{folder}'")
     try:
         entries, more = await asyncio.to_thread(
-            index.page, library, folder, after="" if whole else after, limit=most if whole else min(limit, most)
+            index.page,
+            library,
+            folder,
+            after="" if whole else after,
+            limit=most if whole else min(limit, most),
+            label=label,
         )
     except ValueError as failure:
         raise Refusal(400, "bad_request", f"'after': {failure}") from failure
@@ -112,10 +122,21 @@ async def _tree(request: Request, library: str, folder: str, after: str, limit: 
             f"'{folder}' has more than {most:,} entries, which is the most that are listed at once. "
             "It's listed in pages: `limit` and `after`",
         )
+    # The labels of the page's files, in one question, each file's in the order of the library's list.
+    names = [entry.name for entry in entries if entry.file]
+    labels = await asyncio.to_thread(index.labels_in, library, folder, names[0], names[-1]) if names else {}
+    order = (await label_lists_of(request).get(library)).ordered if labels else sorted
+
+    def labelled(name: str) -> dict[str, int] | None:
+        on = labels.get(name)
+        return {label: on[label] for label in order(list(on))} if on else None
+
     return models.Tree(
         folder=folder,
         entries=[
-            models.Entry.of_file(entry.name, entry.file) if entry.file else models.Entry(name=entry.name, folder=True)
+            models.Entry.of_file(entry.name, entry.file, labelled(entry.name))
+            if entry.file
+            else models.Entry(name=entry.name, folder=True)
             for entry in entries
         ],
         next=more or None,
@@ -125,6 +146,10 @@ async def _tree(request: Request, library: str, folder: str, after: str, limit: 
 _After = Annotated[str, Query(description="`next` of the page before")]
 _Limit = Annotated[int, Query(ge=1, description="The most entries wanted; never more than the server's folder_limit")]
 _Whole = Annotated[bool, Query(description="Every entry in one answer, or `too_many` when the folder has too many")]
+_Label = Annotated[
+    str,
+    Query(description="Only the files with this label on a revision. The folders are listed as without it"),
+]
 
 
 @router.get(
@@ -134,22 +159,36 @@ _Whole = Annotated[bool, Query(description="Every entry in one answer, or `too_m
     responses=_REFUSALS,
 )
 async def tree_of_library(
-    request: Request, library: Reader, after: _After = "", limit: _Limit = 1000, whole: _Whole = False
+    request: Request,
+    library: Reader,
+    after: _After = "",
+    limit: _Limit = 1000,
+    whole: _Whole = False,
+    label: _Label = "",
 ) -> models.Tree:
-    return await _tree(request, library, "", after, limit, whole)
+    return await _tree(request, library, "", after, limit, whole, label)
 
 
 @router.get(
     "/libraries/{library}/tree/{folder:path}",
     summary="What's in a folder, by name, in pages",
-    description="Folders whose name begins with a dot, as `.asset_info`, aren't listed.",
+    description=(
+        "Folders whose name begins with a dot, as `.asset_info`, aren't listed. A file with labels on its "
+        "revisions has them as `labels`."
+    ),
     response_model_exclude_none=True,
     responses=_REFUSALS,
 )
 async def tree(
-    request: Request, library: Reader, folder: str, after: _After = "", limit: _Limit = 1000, whole: _Whole = False
+    request: Request,
+    library: Reader,
+    folder: str,
+    after: _After = "",
+    limit: _Limit = 1000,
+    whole: _Whole = False,
+    label: _Label = "",
 ) -> models.Tree:
-    return await _tree(request, library, folder, after, limit, whole)
+    return await _tree(request, library, folder, after, limit, whole, label)
 
 
 async def _file(libraries: Libraries, library: str, path: str) -> File | None:

@@ -28,6 +28,17 @@ struct Revision {
     std::string by, note;
 };
 
+// One of the labels a server has for revisions (docs/REVISION_LABELS.md §3.1). Only those of
+// its list are put on a revision.
+struct LabelKind {
+    std::string name;         // "approved"
+    std::string description;  // what it means, for a tooltip
+    bool unique = false;      // on one revision of a file at a time: put on another, it moves
+    std::string needs;        // the right to put it on and take it off: "write", "labels", "admin"
+    std::string color;        // "green", "amber", "red", "blue" or "grey"; empty for none
+    bool retired = false;     // read where it is, and taken off, but not put on any more
+};
+
 class Versioning {
 public:
     virtual ~Versioning();
@@ -39,6 +50,9 @@ public:
     // From the server, on a worker, newest first. `path` is the file on `endpoint`, as
     // Transport::stat() gets it, with its pin.
     virtual Result<std::vector<Revision>> revisions(const Endpoint& endpoint, const std::string& path, Cancel& cancel) = 0;
+    // The labels `endpoint` has for its revisions, in the order they're shown. From the server,
+    // on a worker. NotSupported unless overridden: a protocol whose labels are any name.
+    virtual Result<std::vector<LabelKind>> labels(const Endpoint& endpoint, Cancel& cancel);
 };
 
 // Null takes the scheme's away.
@@ -64,6 +78,16 @@ Revisions askRevisions(const std::string& uri, const Context& context, const std
 void forgetRevisions();
 void forgetRevisionsOf(const std::string& uri, const Context& context);
 
+using LabelKinds = Result<std::vector<LabelKind>>;
+
+// The labels of the server `uri` is on, as it last said, for a menu: found, kept and asked as
+// knownRevisions() does, by the server alone. NotSupported for a protocol without a list.
+std::optional<LabelKinds> knownLabels(const std::string& uri, const Context& context, const std::string& origin);
+// The same, asked of the server and waited for, for a script.
+LabelKinds askLabels(const std::string& uri, const Context& context, const std::string& origin, Cancel& cancel);
+// Every list gone (forgetLookups() calls it): after one was changed.
+void forgetLabels();
+
 // Pins written after the file's name, as the asset server's are (docs/FILE_REVISIONS.md §1):
 // `chars/hero.usda@12` is `chars/hero.usda` pinned to 12, `chars/hero.usda@approved` to the
 // label. Only a name with an extension takes one, so `me@studio.txt` and `v@2` are plain
@@ -73,8 +97,8 @@ Pin parseFilePin(const std::string& assetPath);
 // can't be pinned, and comes back as it is.
 std::string withFilePin(const std::string& assetPath, const std::string& pin);
 
-// The revision `pin` names in `revisions` (newest first): the one with that id or that label,
-// the newest for an empty pin, else null.
+// The revision `pin` names in `revisions` (newest first): the one with that id, or the newest
+// with that label, the newest for an empty pin, else null.
 const Revision* revisionFor(const std::vector<Revision>& revisions, const std::string& pin);
 
 }  // namespace usdcc::assets

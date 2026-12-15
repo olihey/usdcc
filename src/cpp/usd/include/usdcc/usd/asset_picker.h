@@ -94,6 +94,9 @@ struct AssetPickerOptions {
     QPointer<AssetPickerOptionsPanel> optionsPanel;
     // The accept button's text in place of Open: "Import".
     QString acceptLabel;
+    // The label the list is filtered by at first, where the folder's server has it
+    // (docs/REVISION_LABELS.md §4.3); empty: Any Label. Not for a save.
+    QString label;
 };
 
 // --- Favourites (§3.1): folders, the user's own, in usdcc.ini -------------------------------
@@ -177,6 +180,9 @@ public:
     // Which revision the file is written with (docs/ASSET_PATH_ACTIONS.md §4.2); shown for one
     // file whose path has revisions.
     QComboBox* revisionBox() const { return m_revision; }
+    // The label filter (docs/REVISION_LABELS.md §4.3): Any Label, then the labels of the folder's
+    // server; shown where it has a list of them. Null in the save mode.
+    QComboBox* labelBox() const { return m_label; }
     QLabel* statusLabel() const { return m_status; }
     QPushButton* acceptButton() const { return m_accept; }
     // The Options section (AssetPickerOptions::optionsPanel); null without a panel.
@@ -233,6 +239,13 @@ private:
     void updateRevisionChoice();
     // `chosen` pinned to the revision picked, when one was offered.
     QString withChosenRevision(const QString& chosen) const;
+    // The label filter's entries, from what the server of the folder shown last said its labels
+    // are; as they were while it's asked.
+    void updateLabelFilter();
+    // The label the list is filtered by; empty for Any Label.
+    QString labelFilter() const;
+    // `file` pinned to the filter's label, when it's a file of the filtered list without a pin.
+    QString withFilterLabel(const QString& file) const;
     void updateOptionsTitle();
     // Tells the panel `files` are taken; false, with its reason in the status, when it refuses.
     bool optionsAllow(const QStringList& files);
@@ -269,6 +282,9 @@ private:
     QLabel* m_revisionLabel = nullptr;
     QComboBox* m_revision = nullptr;
     QString m_revisionOf;  // the file the choice is for; empty when none is offered
+    QComboBox* m_label = nullptr;
+    QString m_wantedLabel;     // AssetPickerOptions::label, until a server's list has been seen
+    QStringList m_labelOrder;  // the labels of the folder's server, in its order
     QLabel* m_status = nullptr;
     QLabel* m_saveNote = nullptr;
     QPushButton* m_accept = nullptr;

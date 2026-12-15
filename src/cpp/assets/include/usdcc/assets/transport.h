@@ -16,6 +16,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace usdcc::assets {
@@ -44,6 +45,10 @@ struct Entry {
     uint64_t size = 0;
     double modified = 0;  // seconds since the epoch; 0 when the server doesn't say
     std::string etag;     // or the nearest thing the server has; may be empty
+    // The labels on a file's revisions, each with the id of the revision a path pinned to it
+    // reads (docs/REVISION_LABELS.md §4.1), by name: whoever shows them orders them as the
+    // server's list does. Empty for a protocol without labels, and for a file with none.
+    std::vector<std::pair<std::string, std::string>> labels;
 
     // Tells two versions of one file apart: from the ETag, or else the time and size.
     std::string versionKey() const;
@@ -116,6 +121,11 @@ public:
     // whole of list() as one page. S3's are pages of ListObjectsV2 (docs/S3_RESOLVER.md §5).
     virtual Result<EntryPage> listPage(const Endpoint& endpoint, const std::string& folder, const std::string& from,
                                        Cancel& cancel);
+    // A page as listPage()'s, of the files with the label `label` on a revision; the folders
+    // are all there, to go on from. Unless overridden, listPage()'s page without the files
+    // that have no such label in Entry::labels.
+    virtual Result<EntryPage> listLabelled(const Endpoint& endpoint, const std::string& folder, const std::string& label,
+                                           const std::string& from, Cancel& cancel);
     // Whether listPage() lists: what makes a protocol's folders browsable in the asset picker.
     virtual bool canList() const { return false; }
 
@@ -134,7 +144,7 @@ public:
     virtual bool canPut() const { return false; }
 
     // A named operation of the server's own, JSON in and out (docs/ASSET_PATH_ACTIONS.md §6.1):
-    // "move_label" on "/Props/Crate/Crate.usd" with {"label": "approved", "revision": 12}. With
+    // "put_label" on "/Props/Crate/Crate.usd" with {"label": "approved", "revision": 12}. With
     // the endpoint's login, which stays here: a script gets the answer, never the token. "Not
     // supported" for an operation the protocol doesn't have, and unless overridden.
     virtual Result<std::string> call(const Endpoint& endpoint, const std::string& path, const std::string& operation,

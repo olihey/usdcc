@@ -92,7 +92,9 @@ oli/.asset_info/revisions/test.usda/labels.json
   store version at the top level, not in a `files` map. Who, when and the note as before.
 - **`publish` (optional):** an id shared by the files one Publish made, so a history can say
   "published together with geo.usdc@4". Not needed for anything else.
-- **Labels** are the file's `labels.json`, written on its ETag as now.
+- **Labels** are the file's `labels.json`, written on its ETag as now. Since
+  [REVISION_LABELS.md](REVISION_LABELS.md) it's version 2: each label with the list of the
+  revisions it's on, newest first, and who changed the file last. Version 1 is still read.
 - **Numbers** are taken in turn with `If-None-Match: *` as now, per file.
 - **Version 1 manifests** (an item's) are not read: §1, dropped.
 

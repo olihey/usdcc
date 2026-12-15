@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <set>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -149,13 +150,31 @@ struct AssetServerFake {
     // `<file>@<n>` unless it's what its last revision was, and a label's `<file>@<label>` is a
     // copy of the revision it's on, so a pinned path reads through /files as any other. Files
     // with a pin in their name aren't listed. POST /revisions/<folder> publishes each file in it.
-    std::atomic<bool> mayLabel{true};  // off: the token may not move labels
+    std::atomic<bool> mayLabel{true};  // off: the token hasn't the right "labels"
     struct Published {
         int number = 0;
         std::string by, note;
     };
-    std::map<std::string, std::vector<Published>> published;      // by file, the oldest first
-    std::map<std::string, std::map<std::string, int>> labels;      // by file: label, revision
+    std::map<std::string, std::vector<Published>> published;  // by file, the oldest first
+    // Labels (docs/REVISION_LABELS.md §3): only those of the library's list go on a revision, a
+    // unique one on one revision of a file at a time, and `<file>@<label>` is a copy of the
+    // newest revision with it. GET and PUT /labels are the list, /tree gives each file's labels
+    // and takes ?label=.
+    struct Kind {
+        std::string name, description;
+        bool unique = false;
+        std::string needs = "labels";  // "write", "labels" or "admin"
+        std::string color;
+        bool retired = false;
+    };
+    std::vector<Kind> kinds{{"approved", "", true}};  // the list, in its order
+    int listVersion = 1;                              // its ETag is "list-<n>"
+    std::atomic<bool> isAdmin{false};                 // on: the token has "admin", which writes the list
+    std::atomic<bool> hasLabelList{true};             // off: a server from before a library had a list
+    std::map<std::string, std::map<std::string, std::set<int>>> labels;  // by file: label, its revisions
+    // The label `label` on the revision `number` of `file`, as PUT /labels does it, whatever the
+    // token may do: for a test to set up with.
+    void label(const std::string& file, const std::string& label, int number);
 };
 
 // The API's answer: /api/v1 (what the user may do), and /api/v1/libraries/<library>/tree,

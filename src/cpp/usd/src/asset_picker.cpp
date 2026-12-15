@@ -110,8 +110,10 @@ public:
                 if (mine != theirs) return mine < theirs;
                 break;
             }
-            case 3: {
-                const int order = text(3).compare(other.text(3), Qt::CaseInsensitive);
+            case 3:
+            case 4: {
+                const int column = tree->sortColumn();
+                const int order = text(column).compare(other.text(column), Qt::CaseInsensitive);
                 if (order != 0) return order < 0;
                 break;
             }
@@ -486,6 +488,7 @@ struct AssetPickerDialog::Listed {
     double modified = 0;
     QString origin;
     QString path;  // set when the entry isn't simply the location's child: a drive, a root
+    std::vector<std::pair<QString, QString>> labels;  // each with the revision a pin to it reads
 };
 
 AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget* parent)
@@ -540,7 +543,10 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
     m_places->setContextMenuPolicy(Qt::CustomContextMenu);
     m_entries = new QTreeWidget(splitter);
     m_entries->setObjectName(QStringLiteral("assetEntries"));
-    m_entries->setHeaderLabels({tr("Name"), tr("Size"), tr("Modified"), tr("From")});
+    m_entries->setHeaderLabels({tr("Name"), tr("Size"), tr("Modified"), tr("From"), tr("Labels")});
+    // Labels are shown after Modified; From keeps its number.
+    m_entries->header()->moveSection(4, 3);
+    m_entries->setColumnHidden(4, true);
     m_entries->setRootIsDecorated(false);
     m_entries->setContextMenuPolicy(Qt::CustomContextMenu);
     if (m_options.multiple && !m_options.save) m_entries->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -549,7 +555,7 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
     // Sorted by the column clicked, as it was last time.
     {
         const QSettings settings = usdcc::ui::appSettings();
-        const int column = std::clamp(settings.value(kSortColumnKey, 0).toInt(), 0, 3);
+        const int column = std::clamp(settings.value(kSortColumnKey, 0).toInt(), 0, 4);
         const auto order = settings.value(kSortOrderKey, 0).toInt() == 1 ? Qt::DescendingOrder : Qt::AscendingOrder;
         m_entries->header()->setSortIndicator(column, order);
         m_entries->setSortingEnabled(true);
@@ -582,6 +588,17 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
     m_filter->setObjectName(QStringLiteral("assetFilter"));
     m_filter->addItems(withAllFiles(options.filters));
     nameRow->addWidget(m_filter);
+    // Only the files with a label on a revision (docs/REVISION_LABELS.md §4.3): shown where the
+    // folder's server has a list of labels.
+    if (!options.save) {
+        m_label = new QComboBox(this);
+        m_label->setObjectName(QStringLiteral("assetLabelFilter"));
+        m_label->setToolTip(tr("Lists only the files with this label on a revision; a file chosen is then written with it"));
+        m_label->addItem(tr("Any Label"), QString());
+        m_label->setVisible(false);
+        m_wantedLabel = options.label;
+        nameRow->addWidget(m_label);
+    }
     layout->addLayout(nameRow);
 
     // The caller's options for the file chosen (§3.3), closed unless they were left open.
@@ -646,6 +663,22 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
     connect(up, &QShortcut::activated, this, &AssetPickerDialog::goUp);
     connect(m_favorite, &QToolButton::clicked, this, &AssetPickerDialog::toggleFavorite);
     connect(m_filter, &QComboBox::currentIndexChanged, this, [this]() { navigate(m_location); });
+    if (m_label) {
+        connect(m_label, &QComboBox::currentIndexChanged, this, [this]() { navigate(m_location); });
+        // The server said what its labels are: listed again when that changes the filter.
+        connect(&AssetAnswers::instance(), &AssetAnswers::changed, this, [this]() {
+            const QString before = labelFilter();
+            const QStringList order = m_labelOrder;
+            updateLabelFilter();
+            if (labelFilter() != before) {
+                navigate(m_location);
+            } else if (m_labelOrder != order && !m_pages.empty() && !m_listing) {
+                // The Labels column in the server's order.
+                const std::vector<Listed> all = m_pages;
+                showEntries(all, {});
+            }
+        });
+    }
     connect(m_places, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item) {
         const QString path = item->data(0, kPathRole).toString();
         const QString kind = item->data(0, kKindRole).toString();
@@ -798,9 +831,11 @@ void AssetPickerDialog::updateRevisionChoice() {
         m_revisionOf.clear();
         return;
     }
-    // The one picked, while it's the same file; else the pin its path has, Newest by default.
+    // The one picked, while it's the same file; else the pin its path has, or for a file of a
+    // list filtered by a label that label; Newest by default.
     const QVariant picked = m_revisionOf == chosen.front() ? m_revision->currentData() : QVariant();
-    const QString keep = picked.isValid() ? picked.toString() : QString::fromStdString(context.pin().value_or(""));
+    const QString pinned = QString::fromStdString(pickedPathContext(withFilterLabel(chosen.front()).toStdString()).pin().value_or(""));
+    const QString keep = picked.isValid() ? picked.toString() : pinned;
     m_revisionOf = chosen.front();
     const QSignalBlocker blocker(m_revision);
     m_revision->clear();
@@ -855,9 +890,52 @@ QStringList AssetPickerDialog::results() const {
     if (m_chosenMany.isEmpty()) return m_chosen.isEmpty() ? QStringList() : QStringList{result()};
     QStringList written;
     for (const QString& chosen : m_chosenMany) {
-        written << assetPathForChoice(chosen, m_options.anchorLayer, m_relative && m_relative->isChecked());
+        // With the list filtered by a label, each is written with it: no revision is picked for
+        // several.
+        written << assetPathForChoice(withFilterLabel(chosen), m_options.anchorLayer, m_relative && m_relative->isChecked());
     }
     return written;
+}
+
+QString AssetPickerDialog::labelFilter() const { return m_label ? m_label->currentData().toString() : QString(); }
+
+QString AssetPickerDialog::withFilterLabel(const QString& file) const {
+    const QString label = labelFilter();
+    if (label.isEmpty() || !m_listedFiles.contains(file)) return file;
+    const std::shared_ptr<usdcc::assets::Versioning> versioning = usdcc::assets::versioningOf(file.toStdString());
+    if (!versioning || !versioning->parse(file.toStdString()).pin.empty()) return file;
+    return QString::fromStdString(versioning->withPin(file.toStdString(), label.toStdString()));
+}
+
+void AssetPickerDialog::updateLabelFilter() {
+    if (!m_label) return;
+    std::vector<usdcc::assets::LabelKind> kinds;
+    if (isRemote(m_location) && !restOf(m_location).isEmpty()) {
+        AssetPathContext context = pickedPathContext(m_location.toStdString());
+        context.environment = assetsContext(m_options.context).environment();
+        try {
+            if (context.versioning()) kinds = context.labelKinds();
+        } catch (const AskingServer&) {
+            return;  // as it is until the server has said
+        } catch (const std::exception&) {
+            // No list: no filter.
+        }
+    }
+    // The one chosen, while this server has it too.
+    const QString picked = m_wantedLabel.isEmpty() ? labelFilter() : m_wantedLabel;
+    if (!kinds.empty()) m_wantedLabel.clear();
+    const QSignalBlocker blocker(m_label);
+    m_label->clear();
+    m_label->addItem(tr("Any Label"), QString());
+    m_labelOrder.clear();
+    for (const usdcc::assets::LabelKind& kind : kinds) {
+        const QString name = QString::fromStdString(kind.name);
+        m_label->addItem(name, name);
+        m_label->setItemData(m_label->count() - 1, QString::fromStdString(kind.description), Qt::ToolTipRole);
+        m_labelOrder << name;
+    }
+    m_label->setCurrentIndex(std::max(0, m_label->findData(picked)));
+    m_label->setVisible(!kinds.empty());
 }
 
 QStringList AssetPickerDialog::patterns() const {
@@ -902,6 +980,7 @@ void AssetPickerDialog::navigate(const QString& target) {
     m_listingTicket = m_listings.next();
     m_listing = false;
     m_location = location;
+    updateLabelFilter();
     updateOptionFiles();
 
     m_scheme->setCurrentIndex(std::max(0, m_scheme->findData(scheme)));
@@ -913,9 +992,9 @@ void AssetPickerDialog::navigate(const QString& target) {
         // This PC: its drives, and the home folder.
         std::vector<Listed> entries;
         for (const QFileInfo& drive : QDir::drives()) {
-            entries.push_back({QDir::toNativeSeparators(drive.absoluteFilePath()), true, 0, 0, {}, drive.absoluteFilePath()});
+            entries.push_back({QDir::toNativeSeparators(drive.absoluteFilePath()), true, 0, 0, {}, drive.absoluteFilePath(), {}});
         }
-        entries.push_back({tr("Home"), true, 0, 0, {}, QDir::cleanPath(QDir::homePath())});
+        entries.push_back({tr("Home"), true, 0, 0, {}, QDir::cleanPath(QDir::homePath()), {}});
         m_pages.clear();
         m_next.clear();
         showEntries(entries, {});
@@ -927,7 +1006,7 @@ void AssetPickerDialog::navigate(const QString& target) {
         std::vector<Listed> entries;
         if (source) {
             for (const AssetRoot& each : source->roots(scheme.toStdString(), m_options.context)) {
-                entries.push_back({QString::fromStdString(each.label), true, 0, 0, {}, QString::fromStdString(each.uri)});
+                entries.push_back({QString::fromStdString(each.label), true, 0, 0, {}, QString::fromStdString(each.uri), {}});
             }
         }
         m_pages.clear();
@@ -997,6 +1076,7 @@ void AssetPickerDialog::listOnWorker(const QString& location, const std::string&
 
     const std::shared_ptr<usdcc::assets::Cancel> cancel = m_cancel;
     const PXR_NS::ArResolverContext context = m_options.context;
+    const std::string label = labelFilter().toStdString();
     struct Page {
         std::vector<Listed> entries;
         std::string next;
@@ -1008,7 +1088,7 @@ void AssetPickerDialog::listOnWorker(const QString& location, const std::string&
     // its closing, or the app's.
     usdcc::core::runOnWorker(
         this, {.category = "usdcc.assets", .what = "Listing a folder", .ticket = m_listingTicket, .ownThread = true},
-        [location, source, cancel, context, from]() {
+        [location, source, cancel, context, from, label]() {
             Page page;
             std::vector<Listed>& entries = page.entries;
             std::string& next = page.next;
@@ -1022,13 +1102,18 @@ void AssetPickerDialog::listOnWorker(const QString& location, const std::string&
                         error = tr("This folder isn't there");
                     } else {
                         for (const QFileInfo& info : folder.entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot)) {
-                            entries.push_back({info.fileName(), info.isDir(), quint64(info.size()), double(info.lastModified().toSecsSinceEpoch()), {}, {}});
+                            entries.push_back({info.fileName(), info.isDir(), quint64(info.size()), double(info.lastModified().toSecsSinceEpoch()), {}, {}, {}});
                         }
                     }
                 } else {
-                    const AssetListPage listed = source->listPage(location.toStdString(), context, *cancel, from);
+                    const AssetListPage listed = label.empty() ? source->listPage(location.toStdString(), context, *cancel, from)
+                                                               : source->listLabelled(location.toStdString(), context, *cancel, from, label);
                     for (const AssetListEntry& each : listed.entries) {
-                        entries.push_back({QString::fromStdString(each.name), each.isFolder, each.size, each.modified, QString::fromStdString(each.origin), {}});
+                        Listed entry{QString::fromStdString(each.name), each.isFolder, each.size, each.modified, QString::fromStdString(each.origin), {}, {}};
+                        for (const auto& [name, revision] : each.labels) {
+                            entry.labels.emplace_back(QString::fromStdString(name), QString::fromStdString(revision));
+                        }
+                        entries.push_back(std::move(entry));
                     }
                     next = listed.next;
                 }
@@ -1111,6 +1196,7 @@ void AssetPickerDialog::showEntries(const std::vector<Listed>& entries, const QS
     int folders = 0;
     int files = 0;
     bool origins = false;
+    bool labelled = false;
     for (const Listed& entry : entries) {
         if (!entry.folder &&
             !std::any_of(filters.begin(), filters.end(), [&entry](const QRegularExpression& re) { return re.match(entry.name).hasMatch(); })) {
@@ -1127,6 +1213,19 @@ void AssetPickerDialog::showEntries(const std::vector<Listed>& entries, const QS
             item->setText(2, QDateTime::fromSecsSinceEpoch(qint64(entry.modified)).toString(QStringLiteral("yyyy-MM-dd hh:mm")));
         }
         item->setText(3, entry.origin);
+        if (!entry.labels.empty()) {
+            // In the server's order, then what its list hasn't, by name.
+            std::vector<std::pair<QString, QString>> ordered = entry.labels;
+            std::stable_sort(ordered.begin(), ordered.end(), [this](const auto& a, const auto& b) {
+                const int first = m_labelOrder.indexOf(a.first), second = m_labelOrder.indexOf(b.first);
+                if (first != second) return second < 0 || (first >= 0 && first < second);
+                return a.first < b.first;
+            });
+            QStringList shown;
+            for (const auto& [name, revision] : ordered) shown << QStringLiteral("%1 → %2").arg(name, revision);
+            item->setText(4, shown.join(QStringLiteral(", ")));
+            labelled = true;
+        }
         item->setData(0, kSizeRole, entry.folder ? quint64(0) : quint64(entry.size));
         item->setData(0, kModifiedRole, entry.modified);
         item->setData(0, kPathRole, path);
@@ -1141,8 +1240,13 @@ void AssetPickerDialog::showEntries(const std::vector<Listed>& entries, const QS
         }
     }
     m_entries->setColumnHidden(3, !origins);
+    m_entries->setColumnHidden(4, !labelled);
     m_entries->setSortingEnabled(true);
-    if (folders + files == 0) {
+    const QString label = labelFilter();
+    if (!label.isEmpty() && isRemote(m_location) && m_next.empty()) {
+        setStatus(files == 0 && folders == 0 ? tr("No files with %1 here").arg(label)
+                                             : tr("%1 folders, %2 files with %3").arg(folders).arg(files).arg(label));
+    } else if (folders + files == 0) {
         setStatus(m_next.empty() ? tr("Nothing here") : tr("Nothing here yet: there's more"));
     } else if (m_next.empty()) {
         setStatus(tr("%1 folders, %2 files").arg(folders).arg(files));

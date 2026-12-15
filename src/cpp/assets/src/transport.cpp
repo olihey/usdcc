@@ -8,6 +8,7 @@
 #include <pxr/base/tf/type.h>
 #include <pxr/usd/ar/resolver.h>
 
+#include <algorithm>
 #include <charconv>
 #include <map>
 #include <mutex>
@@ -79,6 +80,21 @@ Result<EntryPage> Transport::listPage(const Endpoint& endpoint, const std::strin
     EntryPage page;
     page.entries = std::move(all.value);
     return Result<EntryPage>::success(std::move(page));
+}
+
+Result<EntryPage> Transport::listLabelled(const Endpoint& endpoint, const std::string& folder, const std::string& label,
+                                          const std::string& from, Cancel& cancel) {
+    Result<EntryPage> page = listPage(endpoint, folder, from, cancel);
+    if (!page.ok()) return page;
+    std::vector<Entry>& entries = page.value.entries;
+    entries.erase(std::remove_if(entries.begin(), entries.end(),
+                                 [&label](const Entry& entry) {
+                                     if (entry.isFolder) return false;
+                                     return std::none_of(entry.labels.begin(), entry.labels.end(),
+                                                         [&label](const auto& on) { return on.first == label; });
+                                 }),
+                  entries.end());
+    return page;
 }
 
 Result<Entry> Transport::put(const Endpoint&, const std::string&, const std::filesystem::path&, const std::string&,

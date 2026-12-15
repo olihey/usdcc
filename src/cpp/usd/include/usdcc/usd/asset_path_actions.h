@@ -105,8 +105,15 @@ struct AssetPathContext {
     // The revision its pin names now, the newest without one; nothing when the server has none
     // by that name. Throws as revisions() does.
     std::optional<usdcc::assets::Revision> revision() const;
+    // The labels its server has for revisions, in the order they're shown
+    // (docs/REVISION_LABELS.md §4.2). Never waits: throws AskingServer while they're asked, and
+    // std::runtime_error when the server couldn't say, or its protocol has no list.
+    std::vector<usdcc::assets::LabelKind> labelKinds() const;
+    // What tells its server from another, for a command on several paths at once: the same for
+    // two paths of one library. Empty for a local file.
+    std::string serverId() const;
 
-    // Whether its server has the operation `operation` ("publish", "move_label"): no server is
+    // Whether its server has the operation `operation` ("publish", "put_label"): no server is
     // asked, it's the protocol's list (§6.1). False for a local file.
     bool offers(const std::string& operation) const;
     // The operation on its server, JSON in and out (§6.1): waits, so a command sends it on a

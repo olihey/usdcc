@@ -2,7 +2,8 @@
 
 What a library can be called, which of the store's keys are files of it, and how the index is
 kept equal to the store: by the store's events as they come, and by a scan for what no event
-told of (§8.1).
+told of (§8.1). The labels on files' revisions follow the same way, read from each file's labels
+file when that has changed (docs/REVISION_LABELS.md §3.4).
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import time
 from collections.abc import Callable, Iterable, Sequence
 
 from .index import File, Index, Scanned
+from .labels import Labels, labelled_file, labels_key
 from .store import Store, StoreError, StoreEvent
 
 log = logging.getLogger("usdcc_assetserver")
@@ -28,6 +30,9 @@ RESERVED = frozenset({"join"})
 
 # What's remembered of an event, for one that comes again or late: a day.
 EVENT_MEMORY_SECONDS = 24 * 3600.0
+
+# Labels files read from the store at once, after a scan.
+AT_ONCE = 16
 
 
 def why_not_a_name(name: str) -> str:
@@ -139,6 +144,7 @@ class Libraries:
                     break
                 after = page.next
             removed = await asyncio.to_thread(self.index.end_scan, name, scan, self._clock())
+            await self._follow_labels(name)
         found = Scanned(files, added, changed, removed)
         log.info("Scanned '%s': %d files, %d new, %d changed, %d gone", name, files, added, changed, removed)
         return found
@@ -164,7 +170,39 @@ class Libraries:
                 # one may be the newest again. The event doesn't say which, the store does.
                 news = await self._as_the_store_has_it(event.bucket, event.key, event.sequencer, now)
             applied += news
+            file = labelled_file(event.key)
+            if file is not None:
+                await self._read_labels(event.bucket, file)
         return applied
+
+    async def _follow_labels(self, name: str) -> None:
+        """The labels of every file whose labels file is another than the index read, or gone."""
+        limit = asyncio.Semaphore(AT_ONCE)
+
+        async def one(file: str, etag: str) -> None:
+            async with limit:
+                if etag:
+                    await self._read_labels(name, file)
+                else:
+                    await asyncio.to_thread(self.index.set_labels, name, file, "", {})
+
+        await asyncio.gather(
+            *(one(file, etag) for file, etag in await asyncio.to_thread(self.index.stale_labels, name))
+        )
+
+    async def _read_labels(self, name: str, file: str) -> None:
+        """The file's labels into the index, as the store has them now."""
+        found = await self.store.get_small(name, labels_key(file))
+        if found is None:
+            await asyncio.to_thread(self.index.set_labels, name, file, "", {})
+            return
+        data, stored = found
+        try:
+            labels = Labels.of_json(data, stored.etag).revisions()
+        except ValueError:
+            # Not a labels file: nothing has a label by it, and it isn't read again until it changes.
+            labels = {}
+        await asyncio.to_thread(self.index.set_labels, name, file, stored.etag, labels)
 
     async def _as_the_store_has_it(self, name: str, path: str, sequencer: str, now: float) -> bool:
         found = await self.store.head(name, path)
