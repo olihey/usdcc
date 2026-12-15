@@ -143,12 +143,12 @@ USDCC_TEST(element_tools_select) {
     f.hit = SdfPath("/Grid");
 
     // A click on an unselected prim selects it and picks the nearest point.
-    click(tool, f, GfVec3d(1.9, 0.1, 0), f.context({}));
+    click(tool, f, GfVec3d(1.99, 0.01, 0), f.context({}));
     CHECK(f.stages.selectedPaths(f.stage) == std::vector<SdfPath>{SdfPath("/Grid")}, "the prim is selected");
     CHECK(f.stage->primvarElements() == (PrimvarElements{SdfPath("/Grid"), "points", {2}}), "point 2 is picked");
-    click(tool, f, GfVec3d(0.1, 0.9, 0), f.context({SdfPath("/Grid")}, true));
+    click(tool, f, GfVec3d(0.01, 0.99, 0), f.context({SdfPath("/Grid")}, true));
     CHECK(f.stage->primvarElements().indices == list({2, 3}), "Shift adds point 3");
-    click(tool, f, GfVec3d(1.9, 0.1, 0), f.context({SdfPath("/Grid")}, false, true));
+    click(tool, f, GfVec3d(1.99, 0.01, 0), f.context({SdfPath("/Grid")}, false, true));
     CHECK(f.stage->primvarElements().indices == list({3}), "Ctrl removes point 2");
 
     // A marquee around the right face, from empty space.
@@ -168,7 +168,7 @@ USDCC_TEST(element_tools_select) {
     // Edges, and a prim without elements.
     f.hit = SdfPath("/Grid");
     tool.setOption("domain", std::string("edges"));
-    click(tool, f, GfVec3d(0.95, 0.5, 0), f.context());
+    click(tool, f, GfVec3d(0.99, 0.5, 0), f.context());
     const ElementShape shape = *elementShape(f.usd->GetPrimAtPath(SdfPath("/Grid")), UsdTimeCode::Default());
     CHECK(f.stage->primvarElements().domain == "edges" && shape.edges[f.stage->primvarElements().indices.at(0)] == std::make_pair(1, 4),
           "the shared edge");
@@ -234,14 +234,22 @@ USDCC_TEST(element_tools_hover) {
     const auto hovered = [&]() -> const PrimvarElements& { return f.stage->primvarElementHover(); };
     const SdfPath grid("/Grid");
 
-    CHECK(hover(GfVec3d(0.1, 0.1, 0)) && hovered() == (PrimvarElements{grid, "points", {0}}), "the point a click would pick");
-    CHECK(!hover(GfVec3d(0.15, 0.1, 0)) && hover(GfVec3d(1.9, 0.9, 0)) && hovered().indices == list({5}), "draws again only for another");
+    CHECK(hover(GfVec3d(0.01, 0.01, 0)) && hovered() == (PrimvarElements{grid, "points", {0}}), "the point a click would pick");
+    CHECK(!hover(GfVec3d(0.015, 0.01, 0)) && hover(GfVec3d(1.99, 0.99, 0)) && hovered().indices == list({5}), "draws again only for another");
     CHECK(picks == 0 && f.stage->primvarElements().empty(), "Hydra isn't asked, and nothing is picked");
     CHECK(tools.activeTool().buildGizmo(f.context()).points.size() == 5, "the overlay draws the hovered one");
+    CHECK(hover(GfVec3d(1.5, 0.5, 0)) && hovered().empty(), "none from the middle of a face");
+    hover(GfVec3d(0.01, 0.01, 0));
     CHECK(hover(GfVec3d(1, 2.5, 0)) && hovered().empty(), "none off the mesh");
-    hover(GfVec3d(0.1, 0.1, 0));
+    // A click there picks none either, and drops what was picked.
+    f.hit = grid;
+    click(tools.activeTool(), f, GfVec3d(0.01, 0.01, 0), f.context());
+    CHECK(f.stage->primvarElements().indices == list({0}), "a click on a point");
+    click(tools.activeTool(), f, GfVec3d(0.5, 0.5, 0), f.context());
+    CHECK(f.stage->primvarElements().empty(), "a click on the surface between them");
+    hover(GfVec3d(0.01, 0.01, 0));
     CHECK(tools.activeTool().mouseLeave() && hovered().empty(), "none once the cursor leaves");
-    hover(GfVec3d(0.1, 0.1, 0));
+    hover(GfVec3d(0.01, 0.01, 0));
     tools.setActiveOption("domain", std::string("faces"));
     CHECK(hovered().empty(), "none of the domain before");
     CHECK(hover(GfVec3d(1.5, 0.5, 0)) && hovered() == (PrimvarElements{grid, "faces", {1}}), "a face");

@@ -852,9 +852,11 @@ whole primvar is written), Linux.
 ## 21. As built: picking elements in the viewport
 
 - **On the CPU** (`element_picking.h`): Hydra's pick names the prim, as before, and the prim's points, faces
-  and corners are read in world space at the stage's time (`elementShape()`). A click picks the face under
-  the cursor by a ray through its triangles, then that face's point, corner or edge nearest the hit; off the
-  faces, or on points and curves, the nearest element within 8 pixels. A marquee picks the elements whose
+  and corners are read in world space at the stage's time (`elementShape()`). A click picks what the
+  cursor is on: the face there, by a ray through the triangles, or the nearest of that face's points, corner
+  marks or edges within 5 UI pixels on screen. From the middle of a big face that's no point, corner or edge at
+  all, and the click drops what was picked. Just off the faces, or on points and curves, any element that near
+  (a curve by its line). A marquee picks the elements whose
   centres are inside it; without **Through Surface**, a mesh's only on faces that face the camera (a point
   or an edge on one at least; a left-handed mesh's front, or a mirrored one's, the other way). Nothing reads the depth buffer, so a face behind another that faces the camera
   is picked too, and every renderer picks the same. Faces with an index out of range are left out.

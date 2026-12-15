@@ -95,9 +95,9 @@ struct SurfaceHit {
 };
 std::optional<SurfaceHit> hitSurface(const ElementShape& shape, const PXR_NS::GfRay& ray);
 
-// The element of `domain` a click at `ndc` picks: on a mesh, the face under it, or that face's
-// point, corner or edge nearest the hit; elsewhere, the nearest element whose centre is within
-// `tolerance` pixels.
+// The element of `domain` under the cursor at `ndc`, which a click picks and hovering lights up:
+// the face there, or the nearest point, corner's mark, edge or curve that is within `tolerance`
+// pixels on screen. On a mesh's surface only those of the face there count. Nothing further away.
 std::optional<std::size_t> pickElement(const ElementShape& shape, const std::string& domain, const ElementView& view,
                                        const PXR_NS::GfVec2d& ndc, const PXR_NS::GfRay& ray, double tolerance);
 

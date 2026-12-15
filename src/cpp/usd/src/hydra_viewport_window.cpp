@@ -1622,6 +1622,7 @@ usdcc::tools::ToolContext HydraViewportWindow::buildToolContext() {
     ctx.autoKey = usdcc::usd::anim::autoKey();
     const qreal pixelRatio = devicePixelRatio();
     ctx.viewportPixels = PXR_NS::GfVec2d(std::max(1.0, width() * pixelRatio), std::max(1.0, height() * pixelRatio));
+    ctx.uiPixel = uiScale() * pixelRatio;
     return ctx;
 }
 

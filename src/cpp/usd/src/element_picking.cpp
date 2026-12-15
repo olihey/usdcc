@@ -285,55 +285,81 @@ std::optional<SurfaceHit> hitSurface(const ElementShape& shape, const GfRay& ray
     return best;
 }
 
+namespace {
+// How far on screen, in pixels, a line between two world points is from `ndc`: the part of it in
+// front of the camera. Nothing when none is.
+std::optional<double> pixelsToLine(const ElementView& view, const GfVec2d& ndc, const GfVec3d& a, const GfVec3d& b) {
+    constexpr double kInFront = 1e-9;
+    const GfMatrix4d toClip = view.view * view.projection;
+    GfVec4d from = GfVec4d(a[0], a[1], a[2], 1.0) * toClip;
+    GfVec4d to = GfVec4d(b[0], b[1], b[2], 1.0) * toClip;
+    if (from[3] < kInFront && to[3] < kInFront) return std::nullopt;
+    if (from[3] < kInFront) from += (to - from) * ((kInFront - from[3]) / (to[3] - from[3]));
+    if (to[3] < kInFront) to += (from - to) * ((kInFront - to[3]) / (from[3] - to[3]));
+    const auto pixels = [&view](double x, double y) { return GfVec3d(x * 0.5 * view.pixels[0], y * 0.5 * view.pixels[1], 0.0); };
+    return distanceToSegment(pixels(ndc[0], ndc[1]), pixels(from[0] / from[3], from[1] / from[3]), pixels(to[0] / to[3], to[1] / to[3]));
+}
+
+// How far on screen an element is from `ndc`, in pixels: an edge's or a curve's line, the middle
+// or mark of any other.
+std::optional<double> pixelsToElement(const ElementShape& shape, const std::string& domain, std::size_t element, const ElementView& view,
+                                      const GfVec2d& ndc) {
+    if (domain == kEdgesDomain) {
+        const auto& [a, b] = shape.edges[element];
+        return pixelsToLine(view, ndc, shape.points[std::size_t(a)], shape.points[std::size_t(b)]);
+    }
+    const std::optional<GfVec3d> centre = shape.centre(domain, element);
+    if (!centre) return std::nullopt;
+    if (domain == kCurvesDomain && shape.curveCounts[element] > 1) {
+        std::optional<double> nearest;
+        const std::size_t start = shape.curveStarts[element];
+        for (std::size_t i = 1; i < std::size_t(shape.curveCounts[element]); ++i) {
+            const std::optional<double> pixels = pixelsToLine(view, ndc, shape.points[start + i - 1], shape.points[start + i]);
+            if (pixels && (!nearest || *pixels < *nearest)) nearest = pixels;
+        }
+        return nearest;
+    }
+    return pixelsToLine(view, ndc, *centre, *centre);
+}
+}  // namespace
+
 std::optional<std::size_t> pickElement(const ElementShape& shape, const std::string& domain, const ElementView& view, const GfVec2d& ndc,
                                        const GfRay& ray, double tolerance) {
-    if (shape.count(domain) == 0) return std::nullopt;
+    const std::size_t count = shape.count(domain);
+    if (count == 0) return std::nullopt;
+    std::optional<std::size_t> best;
+    double nearest = tolerance;
+    const auto consider = [&](std::size_t element) {
+        const std::optional<double> pixels = pixelsToElement(shape, domain, element, view, ndc);
+        if (!pixels || *pixels > nearest) return;
+        nearest = *pixels;
+        best = element;
+    };
     if (shape.isMesh()) {
-        // A click picks what's on the face under it, whichever element is nearest the hit there.
+        // On the surface, only what's on the face under the cursor: nothing behind it.
         if (const std::optional<SurfaceHit> hit = hitSurface(shape, ray)) {
             if (domain == kFacesDomain) return hit->face;
-            const std::size_t start = shape.faceStarts[hit->face];
-            std::optional<std::size_t> best;
-            double nearest = std::numeric_limits<double>::max();
             for (int i = 0; i < shape.faceCounts[hit->face]; ++i) {
-                const std::size_t corner = start + std::size_t(i);
-                double distance = 0.0;
-                std::size_t element = corner;
-                if (domain == kEdgesDomain) {
-                    element = shape.cornerEdges[corner];
-                    const auto& [a, b] = shape.edges[element];
-                    distance = distanceToSegment(hit->point, shape.points[std::size_t(a)], shape.points[std::size_t(b)]);
-                } else {
-                    if (domain == kPointsDomain) element = std::size_t(shape.faceIndices[corner]);
-                    distance = (shape.points[std::size_t(shape.faceIndices[corner])] - hit->point).GetLength();
-                }
-                if (distance < nearest) {
-                    nearest = distance;
-                    best = element;
-                }
+                const std::size_t corner = shape.faceStarts[hit->face] + std::size_t(i);
+                consider(domain == kEdgesDomain    ? shape.cornerEdges[corner]
+                         : domain == kPointsDomain ? std::size_t(shape.faceIndices[corner])
+                                                   : corner);
             }
             return best;
         }
-        if (domain != kPointsDomain) return std::nullopt;
+        if (domain == kFacesDomain) return std::nullopt;
     }
-    // Off the faces, or with none: the element nearest the cursor on screen, in front of the
-    // camera.
-    std::optional<std::size_t> best;
-    double nearest = tolerance;
-    const std::size_t count = shape.count(domain);
+    for (std::size_t element = 0; element < count; ++element) consider(element);
+    if (!best || !shape.isMesh()) return best;
+    // Just off a mesh's outline: one on a face that faces the camera before one behind it.
+    const std::optional<std::size_t> any = best;
+    const std::vector<bool> visible = visibleElements(shape, domain, view, false);
+    best.reset();
+    nearest = tolerance;
     for (std::size_t element = 0; element < count; ++element) {
-        const std::optional<GfVec3d> centre = shape.centre(domain, element);
-        if (!centre) continue;
-        const std::optional<GfVec2d> at = view.project(*centre);
-        if (!at) continue;
-        const GfVec2d offset((*at)[0] - ndc[0], (*at)[1] - ndc[1]);
-        const double pixels = GfVec2d(offset[0] * 0.5 * view.pixels[0], offset[1] * 0.5 * view.pixels[1]).GetLength();
-        if (pixels <= nearest) {
-            nearest = pixels;
-            best = element;
-        }
+        if (visible[element]) consider(element);
     }
-    return best;
+    return best ? best : any;
 }
 
 std::vector<std::size_t> elementsInRect(const ElementShape& shape, const std::string& domain, const ElementView& view, const GfVec2d& ndcMin,

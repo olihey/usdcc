@@ -166,6 +166,8 @@ struct ToolContext {
     // The viewport's size in device pixels: how far apart on screen two points are, for a
     // pick's tolerance or a brush's radius.
     PXR_NS::GfVec2d viewportPixels{1.0, 1.0};
+    // Device pixels in a UI pixel: the screen's scale and the app's.
+    double uiPixel = 1.0;
 };
 
 // Outcome of a mouse event handled by a Tool.

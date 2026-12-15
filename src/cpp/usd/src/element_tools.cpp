@@ -32,8 +32,9 @@ namespace {
 
 // How far a press moves, in pixels, before it's a marquee rather than a click.
 constexpr double kMarqueeStart = 4.0;
-// How near a point must be on screen for a click off the surface to pick it.
-constexpr double kPickTolerance = 8.0;
+// How near the cursor an element is picked and lit up, in UI pixels: a little more than its dot's
+// radius.
+constexpr double kPickTolerance = 5.0;
 constexpr double kPi = 3.14159265358979323846;
 const GfVec4f kMarqueeColor(0.9f, 0.9f, 0.9f, 0.9f);
 // What there is to pick, a color for each domain: the picked elements are orange and the hovered
@@ -280,7 +281,7 @@ ToolResult SelectElementsTool::mousePress(const ToolContext& ctx, const GfVec2d&
     if (shape) {
         m_shapeDomain = pickDomain(*shape, m_domain, hitPrim, stage->primvarFocus());
         PrimvarElements picked{hit, m_shapeDomain, {}};
-        if (const auto element = pickElement(*shape, m_shapeDomain, elementView(ctx), ndcPos, ray, kPickTolerance)) {
+        if (const auto element = pickElement(*shape, m_shapeDomain, elementView(ctx), ndcPos, ray, kPickTolerance * ctx.uiPixel)) {
             picked.indices.push_back(*element);
         }
         // Elements belong to a selected prim: one picked on another selects it.
@@ -357,7 +358,7 @@ PrimvarElements SelectElementsTool::elementUnder(const ToolContext& ctx, const S
     for (const ElementShape* shape : shapes) {
         if (front && shape != front) continue;
         const std::string domain = pickDomain(*shape, m_domain, ctx.stage->GetPrimAtPath(shape->prim), stage.primvarFocus());
-        if (const auto element = pickElement(*shape, domain, elementView(ctx), ndc, ray, kPickTolerance)) return {shape->prim, domain, {*element}};
+        if (const auto element = pickElement(*shape, domain, elementView(ctx), ndc, ray, kPickTolerance * ctx.uiPixel)) return {shape->prim, domain, {*element}};
     }
     return {};
 }

@@ -164,10 +164,19 @@ USDCC_TEST(element_picking_click) {
     CHECK(hit && hit->face == 1, "the ray hits the right face");
     CHECK(hit && GfIsClose(hit->point, GfVec3d(1.9, 0.1, 0), 1e-6), "where the cursor is");
     CHECK(pickElement(grid, kFacesDomain, view, nearPoint2, ray, 8.0) == std::optional<std::size_t>(1), "face 1");
-    CHECK(pickElement(grid, kPointsDomain, view, nearPoint2, ray, 8.0) == std::optional<std::size_t>(2), "point 2");
-    CHECK(pickElement(grid, kCornersDomain, view, nearPoint2, ray, 8.0) == std::optional<std::size_t>(5), "corner 5, point 2's in face 1");
-    // Near the shared edge, from the left face.
-    const GfVec2d nearShared = ndcOf(view, GfVec3d(0.95, 0.5, 0));
+    // Only what the cursor is on: not the nearest of the face from anywhere on it.
+    const auto at = [&](const char* domain, const GfVec3d& point) {
+        const GfVec2d ndc = ndcOf(view, point);
+        return pickElement(grid, domain, view, ndc, rayThrough(ndc), 8.0);
+    };
+    CHECK(at(kPointsDomain, GfVec3d(1.99, 0.01, 0)) == std::optional<std::size_t>(2), "on point 2");
+    CHECK(at(kCornersDomain, GfVec3d(1.875, 0.125, 0)) == std::optional<std::size_t>(5), "on corner 5's mark, point 2's in face 1");
+    for (const char* domain : {kPointsDomain, kCornersDomain, kEdgesDomain}) {
+        CHECK(!at(domain, GfVec3d(1.5, 0.5, 0)), "none from the face's middle: %s", domain);
+    }
+    CHECK(at(kFacesDomain, GfVec3d(1.5, 0.5, 0)) == std::optional<std::size_t>(1), "but the face");
+    // On the shared edge away from its middle, from the left face.
+    const GfVec2d nearShared = ndcOf(view, GfVec3d(0.99, 0.8, 0));
     const std::optional<std::size_t> edge = pickElement(grid, kEdgesDomain, view, nearShared, rayThrough(nearShared), 8.0);
     CHECK(edge && grid.edges[*edge] == std::make_pair(1, 4), "the shared edge");
 
@@ -177,6 +186,7 @@ USDCC_TEST(element_picking_click) {
     CHECK(!hitSurface(grid, missing), "the ray misses");
     CHECK(pickElement(grid, kPointsDomain, view, outside, missing, 20.0) == std::optional<std::size_t>(5), "point 5 is near");
     CHECK(!pickElement(grid, kPointsDomain, view, outside, missing, 1.0), "not within a pixel");
+    CHECK(pickElement(grid, kEdgesDomain, view, outside, missing, 20.0).has_value(), "an edge too");
     CHECK(!pickElement(grid, kFacesDomain, view, outside, missing, 20.0), "no face off the mesh");
 
     const ElementShape curves = shapeOf(stage, "/Curves");
