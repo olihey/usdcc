@@ -28,7 +28,7 @@ std::uint8_t toByte(float value) {
 
 template <typename T>
 T read(const std::byte* from) {
-    T value;
+    T value{};
     std::memcpy(&value, from, sizeof(T));
     return value;
 }
