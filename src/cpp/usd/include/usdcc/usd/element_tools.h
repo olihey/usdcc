@@ -68,6 +68,14 @@ USDCC_USD_UI_API bool showElements(usdcc::tools::GizmoGeometry& geometry, const 
 // topology or place changed.
 class ElementShapeCache {
 public:
+    // Not copied: an exported tool holding one would otherwise have MSVC write a copy of the
+    // entries, which are unique.
+    ElementShapeCache() = default;
+    ElementShapeCache(const ElementShapeCache&) = delete;
+    ElementShapeCache& operator=(const ElementShapeCache&) = delete;
+    ElementShapeCache(ElementShapeCache&&) = default;
+    ElementShapeCache& operator=(ElementShapeCache&&) = default;
+
     // The shapes of those of `prims` that have elements, in their order; the others' are dropped.
     std::vector<const ElementShape*> shapes(const std::vector<PXR_NS::UsdPrim>& prims, PXR_NS::UsdTimeCode time);
 
