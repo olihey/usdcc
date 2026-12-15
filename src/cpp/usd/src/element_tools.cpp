@@ -3,12 +3,15 @@
 #include "usdcc/tools/tool_set.h"
 #include "usdcc/usd/primvar_info.h"
 #include "usdcc/usd/stage_manager.h"
+#include "usdcc/usd/viewport_hud.h"
 
 #include <pxr/base/gf/math.h>
+#include <pxr/base/gf/range3d.h>
 #include <pxr/base/gf/vec4d.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/curves.h>
 #include <pxr/usd/usdGeom/mesh.h>
+#include <pxr/usd/usdGeom/metrics.h>
 #include <pxr/usd/usdGeom/pointBased.h>
 #include <pxr/usd/usdGeom/pointInstancer.h>
 #include <pxr/usd/usdGeom/primvarsAPI.h>
@@ -420,6 +423,35 @@ std::string SelectElementsTool::readout() const {
 
 // --- Paint ------------------------------------------------------------------------------------
 
+namespace {
+// A brush a twentieth of the prim's size across its bounds, to two digits: 1 for one with none.
+double fittingRadius(const ElementShape& shape) {
+    GfRange3d bounds;
+    for (const GfVec3d& point : shape.points) bounds.UnionWith(point);
+    const double radius = bounds.IsEmpty() ? 0.0 : bounds.GetSize().GetLength() * 0.05;
+    if (!(radius > 0.0) || !std::isfinite(radius)) return 1.0;
+    const double digit = std::pow(10.0, std::floor(std::log10(radius)) - 1.0);
+    return std::round(radius / digit) * digit;
+}
+
+// What a length in the stage's units is in, as a suffix: " cm", or " units" for a stage that
+// doesn't say or has a unit with no name.
+std::string unitSuffix(const UsdStageRefPtr& stage) {
+    if (stage && UsdGeomStageHasAuthoredMetersPerUnit(stage)) {
+        const QString unit = formatMetersPerUnit(UsdGeomGetStageMetersPerUnit(stage));
+        if (unit.startsWith(QLatin1String("1 "))) return unit.mid(1).toStdString();
+    }
+    return " units";
+}
+
+// The radius in stage units as an option: steps and decimals for its size.
+ToolOption worldRadius(double radius, const std::string& unit) {
+    const int magnitude = static_cast<int>(std::floor(std::log10(radius)));
+    const int decimals = std::clamp(2 - magnitude, 2, 8);
+    return ToolOption::number("radius", "Radius", radius, std::pow(10.0, -decimals), 1e9, 5.0 * std::pow(10.0, magnitude - 1), decimals, unit);
+}
+}  // namespace
+
 PaintTool::PaintTool(StageLookup lookup) : m_lookup(std::move(lookup)) {}
 
 std::vector<ToolOption> PaintTool::options() const {
@@ -443,7 +475,8 @@ std::vector<ToolOption> PaintTool::options() const {
         ToolOption::choice("mode", "Mode", modeId(), {{"set", "Set"}, {"add", "Add"}, {"smooth", "Smooth"}}),
         ToolOption::number("value", "Value", m_value, -1e9, 1e9, 0.1, 3),
         ToolOption::color("color", "Color", m_color),
-        ToolOption::number("radius", "Radius", m_radius, 1.0, 1000.0, 5.0, 0, " px"),
+        radiusInPixels() ? ToolOption::number("radius", "Radius", m_pixelRadius, 1.0, 1000.0, 5.0, 0, " px") : worldRadius(m_radius, m_unit),
+        ToolOption::toggle("screenSpace", "Screen Space", m_screenSpace),
         ToolOption::number("strength", "Strength", m_strength, 0.01, 1.0, 0.05, 2),
         ToolOption::choice("falloff", "Falloff", falloffId(), {{"smooth", "Smooth"}, {"linear", "Linear"}, {"constant", "Constant"}}),
         ToolOption::toggle("throughSurface", "Through Surface", m_throughSurface),
@@ -458,10 +491,19 @@ void PaintTool::setOption(const std::string& id, const OptionValue& value) {
                                                                                                         : BrushFalloff::Smooth;
     } else if (const auto* number = std::get_if<double>(&value)) {
         if (id == "value") m_value = *number;
-        if (id == "radius") m_radius = std::clamp(*number, 1.0, 1000.0);
+        if (id == "radius" && radiusInPixels()) {
+            m_pixelRadius = std::clamp(*number, 1.0, 1000.0);
+        } else if (id == "radius") {
+            m_radius = std::clamp(*number, 1e-8, 1e9);
+            m_radiusSet = true;
+        }
         if (id == "strength") m_strength = std::clamp(*number, 0.01, 1.0);
     } else if (const auto* on = std::get_if<bool>(&value)) {
         if (id == "throughSurface") m_throughSurface = *on;
+        if (id == "screenSpace") {
+            m_screenSpace = *on;
+            m_optionsChanged = true;  // the radius is the other one
+        }
     } else if (const auto* rgb = std::get_if<std::array<double, 3>>(&value)) {
         if (id == "color") m_color = *rgb;
     }
@@ -479,18 +521,21 @@ void PaintTool::paintNumbers(Mode mode, double weight, const std::vector<double>
 
 const ElementShape* PaintTool::shapeFor(const ToolContext& ctx) {
     if (!ctx.stage) return nullptr;
-    for (const SdfPath& path : ctx.selection) {
-        if (m_hoverShape && m_hoverShape->prim == path && m_hoverTime == ctx.time) return &*m_hoverShape;
-        const UsdPrim prim = ctx.stage->GetPrimAtPath(path);
-        if (std::optional<ElementShape> shape = prim ? elementShape(prim, ctx.time) : std::nullopt) {
-            m_hoverShape = std::move(shape);
-            m_hoverTime = ctx.time;
-            return &*m_hoverShape;
-        }
-    }
-    m_hoverShape.reset();
-    return nullptr;
+    const std::vector<const ElementShape*> shapes = m_shapes.shapes(selectedPrims(ctx), ctx.time);
+    if (shapes.empty()) return nullptr;
+    if (const UsdPrim prim = ctx.stage->GetPrimAtPath(shapes.front()->prim); prim != m_target) setTarget(prim, *shapes.front());
+    return shapes.front();
 }
+
+void PaintTool::setTarget(const UsdPrim& prim, const ElementShape& shape) {
+    m_target = prim;
+    m_hasSurface = shape.isMesh();
+    m_unit = unitSuffix(prim.GetStage());
+    if (!m_radiusSet) m_radius = fittingRadius(shape);
+    m_optionsChanged = true;
+}
+
+bool PaintTool::takeOptionsChanged() { return std::exchange(m_optionsChanged, false); }
 
 std::optional<PaintTool::Cursor> PaintTool::cursorAt(const ToolContext& ctx, const ElementShape& shape, const GfRay& ray) const {
     const std::optional<SurfaceHit> hit = hitSurface(shape, ray);
@@ -504,7 +549,8 @@ std::optional<PaintTool::Cursor> PaintTool::cursorAt(const ToolContext& ctx, con
     const GfVec3d& c = shape.points[std::size_t(shape.faceIndices[start + 2])];
     GfVec3d normal = GfCross(b - a, c - a);
     if (normal.GetLength() < 1e-12) normal = -ray.GetDirection();
-    return Cursor{hit->point, normal.GetNormalized(), m_radius / perUnit};
+    const double radius = m_screenSpace ? m_pixelRadius / perUnit : m_radius;
+    return Cursor{hit->point, normal.GetNormalized(), radius, radius * perUnit};
 }
 
 std::vector<std::pair<std::size_t, double>> PaintTool::covered(const ToolContext& ctx, const GfVec2d& ndc, const GfRay& ray) const {
@@ -523,7 +569,7 @@ std::vector<std::pair<std::size_t, double>> PaintTool::covered(const ToolContext
         const std::optional<GfVec3d> centre = stroke.shape.centre(stroke.domain, element);
         const std::optional<GfVec2d> at = centre ? view.project(*centre) : std::nullopt;
         if (!at) continue;
-        const double weight = brushFalloff(m_falloff, pixelDistance(ctx, *at, ndc), m_radius);
+        const double weight = brushFalloff(m_falloff, pixelDistance(ctx, *at, ndc), m_pixelRadius);
         if (weight > 0.0) result.emplace_back(element, weight);
     }
     return result;
@@ -588,7 +634,6 @@ ToolResult PaintTool::mousePress(const ToolContext& ctx, const GfVec2d& ndcPos, 
     result.handled = true;  // a click that paints nothing still doesn't orbit
     m_stroke.reset();
     m_message.clear();
-    m_hoverShape.reset();  // read again: the points may have moved since
     const StageRefPtr stage = m_lookup ? m_lookup(ctx.stage) : nullptr;
     const ElementShape* shape = stage ? shapeFor(ctx) : nullptr;
     if (!shape) {
@@ -637,8 +682,9 @@ ToolResult PaintTool::mouseMove(const ToolContext& ctx, const GfVec2d& ndcPos, c
     result.handled = true;
     if (!m_stroke) return result;
     m_cursor = m_stroke->shape.isMesh() ? cursorAt(ctx, m_stroke->shape, ray) : std::nullopt;
+    const double radius = m_cursor ? m_cursor->pixels : m_pixelRadius;
     // Dabs a quarter of the brush apart, so a slow drag doesn't pile them up.
-    if (pixelDistance(ctx, ndcPos, m_stroke->last) < std::max(1.0, m_radius * 0.25)) return result;
+    if (pixelDistance(ctx, ndcPos, m_stroke->last) < std::max(1.0, radius * 0.25)) return result;
     dab(ctx, ndcPos, ray);
     return result;
 }

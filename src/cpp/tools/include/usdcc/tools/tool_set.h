@@ -82,11 +82,17 @@ public:
     // Forwards to the active tool's setOption() and notifies listeners.
     void setActiveOption(const std::string& id, const OptionValue& value);
 
+    // Fires optionsReset if the active tool's options changed by themselves.
+    void refreshOptions();
+
     // Fired after the active tool changes. The toolbars rebuild what they show.
     usdcc::core::Signal<> activeToolChanged;
     // Fired after an option of the active tool changes (it can alter the
     // gizmo, e.g. Move's Space). Viewports redraw.
     usdcc::core::Signal<> optionsChanged;
+    // Fired when the active tool's options are others than before, or have other values than
+    // the user set. The options bar shows them again.
+    usdcc::core::Signal<> optionsReset;
     // Fired after a tool is added, replaced or removed. The rail rebuilds.
     usdcc::core::Signal<> toolsChanged;
 

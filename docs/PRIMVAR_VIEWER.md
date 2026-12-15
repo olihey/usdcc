@@ -901,7 +901,11 @@ element).
   and varying, faces for uniform, corners for faceVarying, curves for a curve's uniform, instances on an
   instancer. Constant primvars, inherited ones and the material's aren't painted: the HUD says why, as it
   does for time samples and the other refusals of §20.
-- **The brush**: **Radius** in pixels, as wide on screen at any distance; **Strength** 0.01 to 1;
+- **The brush**: **Radius** in stage units, named by the stage's `metersPerUnit` (cm, m; "units" when it isn't
+  authored), so it covers as much of the surface from any distance. Until it's set it's a twentieth of the
+  prim's bounds across. With **Screen Space** it's in pixels instead, as wide on screen at any distance; each
+  keeps its own value. Points, curves and instances have no surface to measure on, so theirs is always in
+  pixels. **Strength** 0.01 to 1;
   **Falloff** Smooth (a smoothstep), Linear or Constant. On a mesh the brush is a sphere around the point
   under the cursor (the elements whose centres are in it, on faces facing the camera unless **Through
   Surface**), drawn as a ring on the face's plane, with an inner ring where the falloff is half; on points
@@ -923,7 +927,8 @@ element).
 **Checked:** `primvar_edit_rows` (rows read through indices; each row its own numbers; a shared value
 copied, a copy of its own changed in place, values no row picks removed; refusals), `element_tools_paint`
 (no primvar in focus, Set on a vertex float, a click with Add, Smooth, a uniform color, faceVarying
-corners, time samples and constant refused, the outline following the cursor) and
-`plugin_extensions` (a Python tool's color option). **Not tried:** in the app; a mesh of a million points
+corners, time samples and constant refused, the outline following the cursor and the points as they are
+now), `element_tools_paint_radius` and `element_tools_paint_radius_unit` and
+`plugin_extensions` (a Python tool's color option). **Not tried:** a mesh of a million points
 (each dab writes the whole primvar, as §7 expects). **Not built:** symmetry, flood fill, painting several
 prims at once, a brush that follows the surface's distance rather than a sphere's, Python brushes.

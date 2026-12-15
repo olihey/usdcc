@@ -158,7 +158,8 @@ QWidget* ToolOptionsBar::makeNumber(const ToolOption& option) {
     spin->setSingleStep(option.step);
     spin->setSuffix(QString::fromUtf8(option.suffix.data(), static_cast<qsizetype>(option.suffix.size())));
     spin->setValue(std::get<double>(option.value));
-    usdcc::ui::scaled::fixedWidth(spin, kNumberWidth);
+    // A worded unit (" units") needs more room than a symbol.
+    usdcc::ui::scaled::fixedWidth(spin, option.suffix.size() > 4 ? kNumberWidth + 32 : kNumberWidth);
     spin->setButtonSymbols(QAbstractSpinBox::NoButtons);
     // Report the value once it's committed (Enter / focus out), not on every
     // keystroke — typing "0.25" must not pass through 0, 0.2 along the way.

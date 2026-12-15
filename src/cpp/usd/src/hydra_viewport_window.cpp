@@ -78,6 +78,10 @@
 #include <cmath>
 #include <vector>
 
+#ifdef Q_OS_MACOS
+#include <objc/message.h>
+#endif
+
 namespace usdcc::usd {
 
 namespace {
@@ -663,6 +667,25 @@ void HydraViewportWindow::setPaused(bool paused) {
     m_paused = paused;
     scheduleFrame();
 }
+
+namespace {
+// On macOS Qt finds the window the mouse moves over through exposed windows only, and a native
+// parent shown again after a layout change can stay marked as not exposed: hovering then never
+// reaches the viewport, only drags do. Drawn again, the parent is exposed (docs/MACOS.md §3).
+void exposeParents(const QWindow& window) {
+#ifdef Q_OS_MACOS
+    if (QGuiApplication::platformName() != QLatin1String("cocoa")) return;
+    for (QWindow* parent = window.parent(); parent; parent = parent->parent()) {
+        if (!parent->handle() || !parent->isVisible() || parent->isExposed()) continue;
+        // An NSView, with Qt's cocoa platform.
+        const auto send = reinterpret_cast<void (*)(id, SEL, BOOL)>(&objc_msgSend);
+        send(reinterpret_cast<id>(parent->winId()), sel_registerName("setNeedsDisplay:"), YES);
+    }
+#else
+    (void)window;
+#endif
+}
+}  // namespace
 
 bool HydraViewportWindow::isOnScreen() const {
     if (!isExposed()) return false;
@@ -2053,6 +2076,7 @@ void HydraViewportWindow::renderNow() {
     } rendering{m_rendering};
     const FrameScope scope(*this);  // the gate, the frustum and the stage camera, once
 
+    exposeParents(*this);
     ensureEngine();
     if (!m_engine || !m_context->makeCurrent(this)) return;
     updateRendererActivity();  // resumed before it renders again, or paused with the viewport
@@ -2430,6 +2454,7 @@ void HydraViewportWindow::mousePressEvent(QMouseEvent* event) {
                 const usdcc::tools::ToolResult result = tool->mousePress(ctx, ndc, ray);
                 scope.reset();  // what follows may move the camera
                 applyToolResult(result);
+                m_toolSet->refreshOptions();
                 if (result.startsEdit && !m_toolEditActive) {
                     m_toolEditActive = true;
                     Q_EMIT toolEditStarted(QString::fromStdString(tool->name()));
@@ -2486,6 +2511,7 @@ void HydraViewportWindow::mouseMoveEvent(QMouseEvent* event) {
             const PXR_NS::GfRay ray = currentFrustum().ComputePickRay(ndc);
             scope.reset();
             if (tool->mouseHover(ctx, ndc, ray)) scheduleFrame();
+            m_toolSet->refreshOptions();
         }
         updateHover(event->position());
         if (hoverOutlineActive()) m_hoverTimer->start();

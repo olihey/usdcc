@@ -11,6 +11,8 @@
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/mesh.h>
+#include <pxr/usd/usdGeom/metrics.h>
+#include <pxr/usd/usdGeom/points.h>
 #include <pxr/usd/usdGeom/primvarsAPI.h>
 #include <pxr/usd/usdGeom/tokens.h>
 
@@ -283,7 +285,7 @@ USDCC_TEST(element_tools_paint) {
     tool.setOption("value", 1.0);
     tool.setOption("strength", 1.0);
     tool.setOption("falloff", std::string("constant"));
-    tool.setOption("radius", 60.0);  // about a third of a unit at this distance
+    tool.setOption("radius", 0.35);
     const ToolContext ctx = f.context();
     const GfVec2d at = f.ndc(GfVec3d(2.0, 0.0, 0));
     const GfVec2d nearCorner = f.ndc(GfVec3d(1.95, 0.05, 0));
@@ -350,4 +352,64 @@ USDCC_TEST(element_tools_paint) {
     // The brush's outline follows the cursor over the surface and goes when it leaves.
     CHECK(tool.mouseHover(ctx, middle, Fixture::ray(middle)) && !tool.buildGizmo(ctx).lines.empty(), "an outline under the cursor");
     CHECK(tool.mouseLeave() && tool.buildGizmo(ctx).lines.empty(), "none once it leaves");
+    // It's over the surface as it is now, not as it was before an edit.
+    f.usd->GetPrimAtPath(SdfPath("/Grid")).GetAttribute(TfToken("points")).Set(VtVec3fArray(6, GfVec3f(50, 50, 0)));
+    CHECK(!tool.mouseHover(ctx, middle, Fixture::ray(middle)) && tool.buildGizmo(ctx).lines.empty(), "none where the mesh was");
+}
+
+USDCC_TEST(element_tools_paint_radius) {
+    Fixture f;
+    PaintTool tool(stageLookup(&f.stages));
+    const auto radius = [&tool]() {
+        for (const usdcc::tools::ToolOption& option : tool.options()) {
+            if (option.id == "radius") return option;
+        }
+        return usdcc::tools::ToolOption();
+    };
+    const auto value = [&radius]() { return std::get<double>(radius().value); };
+    // The brush drawn: from its middle to the first point of its ring.
+    const GfVec2d middle = f.ndc(GfVec3d(1.5, 0.5, 0));
+    const auto drawn = [&](const ToolContext& ctx) {
+        tool.mouseHover(ctx, middle, Fixture::ray(middle));
+        const usdcc::tools::GizmoGeometry ring = tool.buildGizmo(ctx);
+        return ring.lines.empty() ? 0.0 : (ring.lines.front().a - ring.lines.back().a).GetLength();
+    };
+
+    // A twentieth of the grid's 2 by 1, in the stage's units.
+    const ToolContext ctx = f.context();
+    CHECK(GfIsClose(drawn(ctx), 0.11, 1e-6) && GfIsClose(value(), 0.11, 1e-6), "fits the prim, got %g", value());
+    CHECK(tool.takeOptionsChanged() && !tool.takeOptionsChanged(), "the options bar is told once");
+    CHECK(radius().suffix == " units", "no unit authored: '%s'", radius().suffix.c_str());
+
+    // As big from further away, where one in pixels covers more.
+    ToolContext narrow = ctx;
+    narrow.viewportPixels = GfVec2d(500.0, 500.0);
+    tool.setOption("radius", 0.25);
+    CHECK(GfIsClose(drawn(ctx), 0.25, 1e-6) && GfIsClose(drawn(narrow), 0.25, 1e-6), "the same in any view");
+    tool.setOption("screenSpace", true);
+    CHECK(tool.takeOptionsChanged() && radius().suffix == " px" && value() == 40.0, "in pixels");
+    const double full = drawn(ctx);
+    CHECK(full > 0.0 && GfIsClose(drawn(narrow), 2.0 * full, 1e-6), "twice as big at half the pixels");
+    tool.setOption("radius", 10.0);
+    tool.setOption("screenSpace", false);
+    CHECK(value() == 0.25, "each keeps its own");
+}
+
+USDCC_TEST(element_tools_paint_radius_unit) {
+    Fixture f;
+    UsdGeomSetStageMetersPerUnit(f.usd, 0.01);
+    UsdGeomPoints points = UsdGeomPoints::Define(f.usd, SdfPath("/Points"));
+    points.CreatePointsAttr().Set(VtVec3fArray{GfVec3f(0, 0, 0), GfVec3f(2, 1, 0)});
+    PaintTool tool(stageLookup(&f.stages));
+    const auto suffix = [&tool]() {
+        for (const usdcc::tools::ToolOption& option : tool.options()) {
+            if (option.id == "radius") return option.suffix;
+        }
+        return std::string();
+    };
+    const GfVec2d middle = f.ndc(GfVec3d(1.5, 0.5, 0));
+    tool.mouseHover(f.context(), middle, Fixture::ray(middle));
+    CHECK(suffix() == " cm", "the stage's unit: '%s'", suffix().c_str());
+    tool.mouseHover(f.context({SdfPath("/Points")}), middle, Fixture::ray(middle));
+    CHECK(suffix() == " px", "points have no surface: '%s'", suffix().c_str());
 }

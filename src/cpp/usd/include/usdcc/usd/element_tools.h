@@ -162,6 +162,7 @@ public:
     void mouseRelease() override;
     bool mouseHover(const usdcc::tools::ToolContext& ctx, const PXR_NS::GfVec2d& ndcPos, const PXR_NS::GfRay& ray) override;
     bool mouseLeave() override;
+    bool takeOptionsChanged() override;
     std::string readout() const override;
 
     enum class Mode {
@@ -190,11 +191,15 @@ private:
     struct Cursor {
         PXR_NS::GfVec3d centre;
         PXR_NS::GfVec3d normal;
-        double radius = 0.0;
+        double radius = 0.0;  // in the world, as everything the brush covers is
+        double pixels = 0.0;  // on screen
     };
 
     // The prim painted on and its shape: the first of the selection with points.
     const ElementShape* shapeFor(const usdcc::tools::ToolContext& ctx);
+    // Another prim to paint on: the radius fits it until the user sets one.
+    void setTarget(const PXR_NS::UsdPrim& prim, const ElementShape& shape);
+    bool radiusInPixels() const { return m_screenSpace || !m_hasSurface; }
     std::optional<Cursor> cursorAt(const usdcc::tools::ToolContext& ctx, const ElementShape& shape, const PXR_NS::GfRay& ray) const;
     // The elements under the brush at `ndc`, each with its weight before strength.
     std::vector<std::pair<std::size_t, double>> covered(const usdcc::tools::ToolContext& ctx, const PXR_NS::GfVec2d& ndc,
@@ -206,7 +211,11 @@ private:
     Mode m_mode = Mode::Set;
     double m_value = 1.0;
     std::array<double, 3> m_color{1.0, 0.0, 0.0};
-    double m_radius = 40.0;  // pixels
+    // In stage units, unless m_screenSpace is on or there's no surface: then m_pixelRadius.
+    double m_radius = 1.0;
+    bool m_radiusSet = false;  // by the user: no longer from the prim's size
+    double m_pixelRadius = 40.0;
+    bool m_screenSpace = false;
     double m_strength = 0.5;
     BrushFalloff m_falloff = BrushFalloff::Smooth;
     bool m_throughSurface = false;
@@ -220,8 +229,12 @@ private:
     std::optional<Press> m_press;
     std::optional<Stroke> m_stroke;
     std::string m_message;  // why a stroke didn't start or stopped
-    std::optional<ElementShape> m_hoverShape;
-    PXR_NS::UsdTimeCode m_hoverTime = PXR_NS::UsdTimeCode::Default();
+    ElementShapeCache m_shapes;
+    // The prim m_radius, m_unit and m_hasSurface are for.
+    PXR_NS::UsdPrim m_target;
+    std::string m_unit = " units";
+    bool m_hasSurface = true;
+    bool m_optionsChanged = false;
     std::optional<Cursor> m_cursor;
 };
 

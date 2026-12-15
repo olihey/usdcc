@@ -106,6 +106,11 @@ bool ToolSet::setActive(const std::string& id) {
 void ToolSet::setActiveOption(const std::string& id, const OptionValue& value) {
     activeTool().setOption(id, value);
     optionsChanged();
+    refreshOptions();
+}
+
+void ToolSet::refreshOptions() {
+    if (activeTool().takeOptionsChanged()) optionsReset();
 }
 
 }  // namespace usdcc::tools

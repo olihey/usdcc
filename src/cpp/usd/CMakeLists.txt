@@ -491,6 +491,9 @@ target_link_libraries(usdcc_usd_ui PUBLIC usdcc_usd usdcc_render usdcc_ui usdcc_
 target_link_libraries(usdcc_usd_ui PRIVATE QtNodes::QtNodes)
 # Autodesk's Hydra Viewport Toolbox, static and private: the viewport's alone (docs/HYDRA_VIEWPORT_TOOLBOX.md).
 target_link_libraries(usdcc_usd_ui PRIVATE hvt)
+if(APPLE)
+    target_link_libraries(usdcc_usd_ui PRIVATE objc)  # the viewport's native parents (docs/MACOS.md §3)
+endif()
 target_compile_definitions(usdcc_usd_ui PRIVATE USDCC_USD_UI_BUILD
     # The Material Editor preview's shapes and HDRIs, for a build that isn't deployed
     # (deployed, they're in resources/preview next to bin/; tools/deploy.py).

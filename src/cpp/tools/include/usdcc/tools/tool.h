@@ -237,6 +237,10 @@ public:
     }
     virtual bool mouseLeave() { return false; }
 
+    // Whether options() changed by itself since the last call, as a brush's size does with what
+    // it's over. The options bar then shows them again (ToolSet::refreshOptions()).
+    virtual bool takeOptionsChanged() { return false; }
+
     // What the drag under way has done so far, for the viewport HUD to show
     // (docs/VIEWPORT_HUD.md §2.5), e.g. "Move  ΔX 1.25  ΔY 0  ΔZ 0". Empty when the
     // tool has nothing to say, mostly because no drag is under way. UTF-8.
