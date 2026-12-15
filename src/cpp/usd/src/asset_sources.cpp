@@ -53,7 +53,14 @@ public:
 
     AssetListPage listPage(const std::string& uri, const PXR_NS::ArResolverContext& context, usdcc::assets::Cancel& cancel,
                            const std::string& from) override {
-        const usdcc::assets::Result<usdcc::assets::ListedPage> listed = usdcc::assets::listUriPage(uri, contextOf(context), from);
+        return listLabelled(uri, context, cancel, from, std::string());
+    }
+
+    // The server's own filter, where its protocol has one (Transport::listLabelled()).
+    AssetListPage listLabelled(const std::string& uri, const PXR_NS::ArResolverContext& context, usdcc::assets::Cancel& cancel,
+                               const std::string& from, const std::string& label) override {
+        const usdcc::assets::Result<usdcc::assets::ListedPage> listed =
+            usdcc::assets::listUriPage(uri, contextOf(context), from, label);
         if (cancel.cancelled()) return {};
         if (!listed.ok()) throwFailure(uri, context, listed.status, listed.message);
         AssetListPage page;
@@ -88,6 +95,7 @@ private:
             entry.size = each.entry.size;
             entry.modified = each.entry.modified;
             if (origins.size() > 1) entry.origin = each.origin;
+            entry.labels = each.entry.labels;
             entries.push_back(std::move(entry));
         }
         return entries;
@@ -131,6 +139,19 @@ private:
 }  // namespace
 
 AssetSource::~AssetSource() = default;
+
+AssetListPage AssetSource::listLabelled(const std::string& uri, const PXR_NS::ArResolverContext& context,
+                                        usdcc::assets::Cancel& cancel, const std::string& from, const std::string& label) {
+    AssetListPage page = listPage(uri, context, cancel, from);
+    page.entries.erase(std::remove_if(page.entries.begin(), page.entries.end(),
+                                      [&label](const AssetListEntry& entry) {
+                                          if (entry.isFolder) return false;
+                                          return std::none_of(entry.labels.begin(), entry.labels.end(),
+                                                              [&label](const auto& on) { return on.first == label; });
+                                      }),
+                       page.entries.end());
+    return page;
+}
 
 AssetSourceRegistry& AssetSourceRegistry::instance() {
     static AssetSourceRegistry* registry = []() {

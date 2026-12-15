@@ -68,6 +68,13 @@ public:
                     {"chars", true, 0, 0, {}}};
         }
         if (uri == "pickertest://alpha/chars/") return {{"hero.usd", false, 1, 0, {}}};
+        // Files with labels on their revisions (docs/REVISION_LABELS.md §4.3).
+        if (uri == "pickertest://alpha/props/") {
+            return {{"crate.usd", false, 1, 0, {}, {{"review", "9"}, {"approved", "7"}}},
+                    {"lamp.usd", false, 1, 0, {}, {{"review", "2"}}},
+                    {"plain.usd", false, 1, 0, {}, {}},
+                    {"tex", true, 0, 0, {}, {}}};
+        }
         if (uri == "pickertest://locked/") throw AssetLoginNeeded("not allowed: HTTP 401", "locked-login", "pickertest");
         if (uri == "pickertest://slow/") {
             for (int i = 0; i < 40 && !cancel.cancelled(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -662,7 +669,126 @@ public:
     }
 };
 
+// A server with a list of labels: `approved`, then `review`.
+class LabelledVersioning final : public usdcc::assets::Versioning {
+public:
+    usdcc::assets::Pin parse(const std::string& path) const override { return usdcc::assets::parseFilePin(path); }
+    std::string withPin(const std::string& path, const std::string& pin) const override {
+        return usdcc::assets::withFilePin(path, pin);
+    }
+    usdcc::assets::Revisions revisions(const usdcc::assets::Endpoint&, const std::string&, usdcc::assets::Cancel&) override {
+        return usdcc::assets::Revisions::success({{"9", {"review"}, 0, "ana", ""}, {"7", {"approved"}, 0, "ben", ""}});
+    }
+    usdcc::assets::LabelKinds labels(const usdcc::assets::Endpoint&, usdcc::assets::Cancel&) override {
+        return usdcc::assets::LabelKinds::success(
+            {{"approved", "Signed off", true, "labels", "green", false}, {"review", "", false, "write", "", false}});
+    }
+};
+
+template <class Done>
+bool waitUntil(Done done) {
+    QElapsedTimer timer;
+    timer.start();
+    while (!done() && timer.elapsed() < 5000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return done();
+}
+
 }  // namespace
+
+// Labels in the Open dialog (docs/REVISION_LABELS.md §4.3): a column of each file's labels, a
+// filter by one of the server's, and a file chosen from a filtered list written with that label.
+USDCC_TEST(asset_picker_labels) {
+    TestSettings settings;
+    ScopedScale scale;
+    fakeSource();
+    AssetPickerOptions options;
+    options.filters = {"USD Files (*.usd *.usda *.usdc *.usdz)"};
+    options.start = "pickertest://alpha/chars/";
+    options.multiple = true;
+    {
+        // A server without labels: no column, no filter.
+        AssetPickerDialog plain(options);
+        waitForListing(plain);
+        CHECK(plain.labelBox() && !plain.labelBox()->isVisibleTo(&plain) && plain.entriesView()->isColumnHidden(4),
+              "no labels: no filter, and no column");
+        AssetPickerOptions saving = options;
+        saving.save = true;
+        saving.multiple = false;
+        AssetPickerDialog save(saving);
+        CHECK(!save.labelBox(), "the save mode has no filter");
+    }
+
+    usdcc::assets::registerVersioning("pickertest", std::make_shared<LabelledVersioning>());
+    usdcc::assets::forgetLabels();
+    options.start = "pickertest://alpha/props/";
+    AssetPickerDialog dialog(options);
+    QComboBox* filter = dialog.labelBox();
+    QTreeWidget* view = dialog.entriesView();
+    CHECK(waitUntil([&]() { return filter->count() == 3 && !dialog.listing(); }) && filter->isVisibleTo(&dialog),
+          "the server's labels in the filter: %d", filter->count());
+    CHECK(filter->itemText(0) == "Any Label" && filter->itemText(1) == "approved" && filter->itemText(2) == "review" &&
+              filter->currentIndex() == 0 && filter->itemData(1, Qt::ToolTipRole).toString() == "Signed off",
+          "Any Label first, which it opens with, then the list in its order");
+    CHECK(names(view) == QStringList({"tex", "crate.usd", "lamp.usd", "plain.usd"}), "everything listed: %s",
+          names(view).join(',').toStdString().c_str());
+    CHECK(!view->isColumnHidden(4) && view->header()->visualIndex(4) == 3 &&
+              findTop(view, "crate.usd")->text(4) == QString::fromUtf8("approved → 7, review → 9") &&
+              findTop(view, "lamp.usd")->text(4) == QString::fromUtf8("review → 2") && findTop(view, "plain.usd")->text(4).isEmpty(),
+          "a Labels column after Modified, in the list's order: %s", findTop(view, "crate.usd")->text(4).toStdString().c_str());
+
+    // Filtered: the files with the label, and the folders to go on from.
+    filter->setCurrentIndex(2);
+    waitForListing(dialog);
+    CHECK(names(view) == QStringList({"tex", "crate.usd", "lamp.usd"}), "the files with 'review': %s",
+          names(view).join(',').toStdString().c_str());
+    CHECK(dialog.statusLabel()->text() == "1 folders, 2 files with review", "the status says so: %s",
+          dialog.statusLabel()->text().toStdString().c_str());
+    filter->setCurrentIndex(1);
+    waitForListing(dialog);
+    CHECK(names(view) == QStringList({"tex", "crate.usd"}), "and with 'approved': %s", names(view).join(',').toStdString().c_str());
+
+    // A file of the filtered list is written with the label, unless another revision is picked.
+    view->setCurrentItem(findTop(view, "crate.usd"));
+    QComboBox* revision = dialog.revisionBox();
+    CHECK(revision->isVisibleTo(&dialog) && revision->currentData().toString() == "approved", "the Revision choice starts at the label: %s",
+          revision->currentText().toStdString().c_str());
+    CHECK(waitUntil([&]() { return revision->findData(QStringLiteral("9")) >= 0; }) && revision->currentData().toString() == "approved",
+          "and stays there when the revisions come");
+    dialog.fileNameEdit()->setText("typed.usd");
+    CHECK(revision->currentData().toString().isEmpty(), "a name typed, which isn't of the list: Newest");
+    dialog.fileNameEdit()->setText("crate.usd");
+    dialog.accept();
+    CHECK(dialog.results() == QStringList({"pickertest://alpha/props/crate.usd@approved"}), "written with it: %s",
+          dialog.results().join(',').toStdString().c_str());
+
+    // Several chosen at once: each with the label.
+    AssetPickerDialog several(options);
+    waitUntil([&]() { return several.labelBox()->count() == 3 && !several.listing(); });
+    several.labelBox()->setCurrentIndex(2);
+    waitForListing(several);
+    findTop(several.entriesView(), "crate.usd")->setSelected(true);
+    findTop(several.entriesView(), "lamp.usd")->setSelected(true);
+    several.accept();
+    CHECK(several.results() == QStringList({"pickertest://alpha/props/crate.usd@review", "pickertest://alpha/props/lamp.usd@review"}),
+          "several, each with the label: %s", several.results().join(',').toStdString().c_str());
+
+    // Opened with a filter, and a folder whose server hasn't that label.
+    options.label = "review";
+    AssetPickerDialog opened(options);
+    CHECK(waitUntil([&]() { return opened.labelBox()->currentData().toString() == "review" && !opened.listing(); }) &&
+              names(opened.entriesView()) == QStringList({"tex", "crate.usd", "lamp.usd"}),
+          "opened with a filter: %s", names(opened.entriesView()).join(',').toStdString().c_str());
+    usdcc::assets::registerVersioning("pickertest", nullptr);
+    usdcc::assets::forgetLabels();
+    opened.navigate("pickertest://alpha/chars/");
+    waitForListing(opened);
+    CHECK(waitUntil([&]() { return !opened.labelBox()->isVisibleTo(&opened); }) && opened.labelBox()->currentData().toString().isEmpty() &&
+              names(opened.entriesView()) == QStringList({"hero.usd"}),
+          "a server without labels: no filter, everything listed");
+}
 
 // Which revision a picked file is written with (docs/ASSET_PATH_ACTIONS.md §4.2): Newest unless
 // another is chosen, offered only for a file whose path has revisions.

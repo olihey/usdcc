@@ -49,7 +49,7 @@ class Pins(unittest.TestCase):
             self.assertIsNone(split_pin(plain), plain)
 
 
-class Revisions(Writer):
+class Publisher(Writer):
     """wim may write in "show", lea may move labels too; anna may only read it."""
 
     def setUp(self) -> None:
@@ -81,6 +81,10 @@ class Revisions(Writer):
         answered = await self.api.get(f"{SHOW}/revisions/{path}")
         self.assertEqual(answered.status_code, 200, answered.text)
         return answered.json()
+
+
+class Revisions(Publisher):
+    """The library has no list of labels, and so `approved`, unique (test_api_labels.py has the rest)."""
 
     async def test_a_file_is_published_and_read_pinned(self) -> None:
         await self.save(TEST, ONE)
@@ -213,7 +217,7 @@ class Revisions(Writer):
         said = answered.json()
         self.assertEqual((said["file"], said["label"], said["revision"], said["by"]), (TEST, "approved", 1, "lea"))
         await self.deliver()
-        self.assertEqual((await self.history(TEST))["labels"], {"approved": 1})
+        self.assertEqual((await self.history(TEST))["labels"], {"approved": [1]})
         # Another file's labels are its own.
         self.assertEqual((await self.history(GEO))["labels"], {})
         self.refused(await self.api.get(f"{SHOW}/files/{GEO}@approved"), 404, "no_revision")
@@ -223,7 +227,7 @@ class Revisions(Writer):
         await self.deliver()
         self.assertEqual((await self.head(f"{TEST}@approved")).headers["x-usdcc-revision"], "2")
         history = await self.history(TEST)
-        self.assertEqual(history["labels"], {"approved": 2})
+        self.assertEqual(history["labels"], {"approved": [2]})
         self.assertEqual([revision["labels"] for revision in history["revisions"]], [["approved"], []])
 
         self.refused(await self.lea.put(f"{SHOW}/labels/approved/{TEST}", json={"revision": 7}), 404, "no_revision")
@@ -325,7 +329,7 @@ class Revisions(Writer):
         # Its revisions, labels and all, found under its new name; the old name has nothing.
         history = await self.history("sets/renamed.usda")
         self.assertEqual(
-            ([one["revision"] for one in history["revisions"]], history["labels"]), ([2, 1], {"approved": 1})
+            ([one["revision"] for one in history["revisions"]], history["labels"]), ([2, 1], {"approved": [1]})
         )
         self.assertEqual(await self.read("sets/renamed.usda@1"), ONE)
         self.assertEqual(await self.read("sets/renamed.usda@approved"), ONE)

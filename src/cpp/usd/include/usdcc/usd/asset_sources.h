@@ -33,6 +33,9 @@ struct AssetListEntry {
     uint64_t size = 0;
     double modified = 0;  // seconds since the epoch; 0 when not known
     std::string origin;   // the server it came from ("test"); empty when there is only one
+    // The labels on a file's revisions, each with the id of the revision a path pinned to it
+    // reads (docs/REVISION_LABELS.md §4.3). Empty where files have none.
+    std::vector<std::pair<std::string, std::string>> labels;
 };
 
 // A page of a folder's entries, and where the next starts: empty when that was all.
@@ -80,6 +83,11 @@ public:
         if (from.empty()) page.entries = list(uri, context, cancel);
         return page;
     }
+    // A page as listPage()'s, of the files with the label `label` on a revision, and every
+    // folder: what the picker asks with its label filter on. Unless overridden, listPage()'s
+    // page without the files that haven't it in AssetListEntry::labels.
+    virtual AssetListPage listLabelled(const std::string& uri, const PXR_NS::ArResolverContext& context,
+                                       usdcc::assets::Cancel& cancel, const std::string& from, const std::string& label);
 };
 
 class AssetSourceRegistry {

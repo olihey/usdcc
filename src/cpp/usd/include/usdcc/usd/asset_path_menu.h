@@ -35,7 +35,8 @@ USDCC_USD_UI_API void bindAssetPathUndo(AssetPathContext& context, UndoManager& 
 // added.
 USDCC_USD_UI_API int addAssetPathActions(QMenu* menu, const AssetPathContext& context, QWidget* dialogParent = nullptr);
 
-// The server commands that apply to `context` (§5.5, server_actions.h), at the end of `menu`,
+// The server commands that apply to `context` (§5.5, server_actions.h), the app's own among them
+// (manage_labels_dialog.h), at the end of `menu`,
 // after a separator when it has entries already; "Group/Name" in a submenu. One that fails says
 // so in a toast. How many were added. The status bar's environment menu and the Asset Servers
 // editor's row menu.
@@ -58,9 +59,34 @@ USDCC_USD_UI_API int addAssetPathActions(QMenu* menu, const std::vector<AssetPat
 // Show in the file manager, Copy Path (as written) and Copy Resolved Path (when it differs);
 // for a path with revisions (§4.2), Revision ▸, Pin to This Revision, Use Newest, Show History...
 // and Copy Link to This Revision; and where the path's server has the asset server's operations
-// (§4.4), Publish..., Approve This Revision and Move Label..., each sent on a worker. Added once;
-// addAssetPathActions() makes sure of it.
+// (§4.4), Publish... and Label ▸ (fillLabelMenu()), each sent on a worker. A server whose labels
+// are any name ("move_label" and no "put_label") has Approve This Revision and Move Label...
+// instead. Added once; addAssetPathActions() makes sure of it.
 USDCC_USD_UI_API void ensureBuiltInAssetPathActions();
+
+// The labels of a server as `menu`'s entries (docs/REVISION_LABELS.md §4.2), for the files of
+// `contexts`, which are on one server: its list in order, each checked when the revision of
+// every file has it, with its description as the tooltip. A retired one is there only where a
+// revision has it. Picking one that isn't checked puts it on each file's revision that hasn't
+// it, a checked one takes it off them, after a question that says what paths pinned to it read
+// then, one call a file on a worker, and one toast. A retired one only comes off. Greyed with
+// why for a label the user hasn't the right for. `revision` is the revision of the
+// one file the labels are for (a row of its history); empty: each path's own, its pin's or the
+// newest. "Loading…" until the server has said, as fillRevisionMenu().
+USDCC_USD_UI_API void fillLabelMenu(QMenu* menu, const std::vector<AssetPathContext>& contexts,
+                                    const std::string& revision = {}, QWidget* dialogParent = nullptr);
+
+// One file's part in a label put on or taken off, for the question.
+struct LabelChange {
+    std::string name;       // the file's: "Crate.usd"
+    std::string revision;   // the revision the label goes on or comes off
+    std::string before;     // what a path pinned to the label reads now; empty for nothing
+    std::string after;      // and what it reads then
+    std::string movedFrom;  // a unique label: the revision it comes off; empty when it's on no other
+};
+// What's asked before `label` is put on (`put`) or taken off the revisions of `files`: what
+// happens, and what paths pinned to it read from then on.
+USDCC_USD_UI_API QString labelQuestion(const std::string& label, bool put, const std::vector<LabelChange>& files);
 
 // The revisions of `context`'s path as `menu`'s entries (§4.2): Newest, the labels, then the
 // revisions with who, when and the note, the one it's pinned to checked. "Loading…" until the

@@ -1424,7 +1424,8 @@ USDCC_TEST(assets_assetserver_revisions_publish_pin_and_label) {
     Cancel cancel;
     Progress progress;
     const auto ops = transport->operations();
-    CHECK(ops == std::vector<std::string>({"history", "move_label", "publish", "remove_label"}), "its operations: %d", int(ops.size()));
+    CHECK(ops == std::vector<std::string>({"history", "labels", "move_label", "publish", "put_label", "remove_label", "set_labels"}),
+          "its operations: %d", int(ops.size()));
 
     // Text only.
     Pin pin = versioning->parse("usdcc://show/props/crate/crate.usda@12");
@@ -1515,8 +1516,106 @@ USDCC_TEST(assets_assetserver_revisions_publish_pin_and_label) {
     rights = transport->rights(endpoint, cancel);
     CHECK(rights.ok() && !rights.value.count("labels"), "without the right to move labels");
     called = transport->call(endpoint, "/props/crate/crate.usda", "move_label", "{\"label\": \"approved\", \"revision\": 1}", cancel);
-    CHECK(called.status == Status::NotAllowed && called.message.find("may not move labels") != std::string::npos,
+    CHECK(called.status == Status::NotAllowed && called.message.find("may not put 'approved' on") != std::string::npos,
           "and moving one is refused, in the server's words: %s", called.message.c_str());
+    server.fake.mayLabel = true;
+
+    // The library's list (docs/REVISION_LABELS.md §3): only its labels, a shared one on several
+    // revisions, a unique one that moves.
+    {
+        const std::lock_guard<std::mutex> lock(server.fake.mutex);
+        server.fake.kinds.push_back({"review", "Ready for dailies", false, "write", "blue"});
+        server.fake.kinds.push_back({"old", "", false, "labels", "", true});
+    }
+    Result<std::vector<LabelKind>> kinds = versioning->labels(endpoint, cancel);
+    CHECK(kinds.ok() && kinds.value.size() == 3 && kinds.value[0].name == "approved" && kinds.value[0].unique && kinds.value[0].needs == "labels" &&
+              kinds.value[1].name == "review" && !kinds.value[1].unique && kinds.value[1].needs == "write" && kinds.value[1].color == "blue" &&
+              kinds.value[1].description == "Ready for dailies" && !kinds.value[1].retired && kinds.value[2].retired,
+          "the library's labels, in its order, with what each is: %s %d", kinds.message.c_str(), int(kinds.value.size()));
+    const std::string file = "/props/crate/crate.usda";
+    CHECK(transport->call(endpoint, file, "put_label", "{\"label\": \"review\", \"revision\": 1}", cancel).ok() &&
+              transport->call(endpoint, file, "put_label", "{\"label\": \"review\", \"revision\": 2}", cancel).ok(),
+          "a shared label put on two revisions");
+    listed = versioning->revisions(endpoint, file, cancel);
+    CHECK(listed.ok() && listed.value.size() == 2 && listed.value[0].labels == std::vector<std::string>{"review"} &&
+              listed.value[1].labels == std::vector<std::string>{"review"},
+          "and both have it");
+    CHECK(transport->fetch(endpoint, file + "@review", into, std::string(), progress, cancel).ok() && readFile(into).find("two") != std::string::npos,
+          "a path pinned to it reads the newest of them");
+    CHECK(transport->call(endpoint, file, "remove_label", "{\"label\": \"review\", \"revision\": 2}", cancel).ok() &&
+              transport->fetch(endpoint, file + "@review", into, std::string(), progress, cancel).ok() && readFile(into) == one,
+          "taken off that one, it reads the other");
+    called = transport->call(endpoint, file, "put_label", "{\"label\": \"approved\", \"revision\": 1}", cancel);
+    CHECK(called.ok() && called.value.find("moved_from") == std::string::npos, "a unique label put on: %s", called.message.c_str());
+    called = transport->call(endpoint, file, "put_label", "{\"label\": \"approved\", \"revision\": 2}", cancel);
+    CHECK(called.ok() && called.value.find("\"moved_from\": 1") != std::string::npos, "and on another, it says where it moved from: %s",
+          (called.ok() ? called.value : called.message).c_str());
+    listed = versioning->revisions(endpoint, file, cancel);
+    CHECK(listed.ok() && listed.value.size() == 2 && listed.value[0].labels == std::vector<std::string>{"approved"} &&
+              listed.value[1].labels == std::vector<std::string>{"review"},
+          "it's on one revision only");
+    called = transport->call(endpoint, file, "put_label", "{\"label\": \"final\", \"revision\": 1}", cancel);
+    CHECK(!called.ok() && called.message.find("has no label 'final'") != std::string::npos, "a label the list hasn't is refused: %s",
+          called.message.c_str());
+    called = transport->call(endpoint, file, "put_label", "{\"label\": \"old\", \"revision\": 1}", cancel);
+    CHECK(!called.ok() && called.message.find("retired") != std::string::npos, "and a retired one: %s", called.message.c_str());
+    server.fake.mayWrite = false;
+    called = transport->call(endpoint, file, "put_label", "{\"label\": \"review\", \"revision\": 2}", cancel);
+    CHECK(called.status == Status::NotAllowed, "a label needs the right its list says: %s", called.message.c_str());
+    server.fake.mayWrite = true;
+
+    // A folder's listing has each file's labels, and lists the files with one.
+    Result<EntryPage> page = transport->listPage(endpoint, "/props/crate", std::string(), cancel);
+    const auto entryOf = [&page](const std::string& name) -> const Entry* {
+        for (const Entry& entry : page.value.entries) {
+            if (entry.name == name) return &entry;
+        }
+        return nullptr;
+    };
+    using Labelled = std::vector<std::pair<std::string, std::string>>;
+    CHECK(page.ok() && entryOf("crate.usda") && entryOf("crate.usda")->labels == Labelled({{"approved", "2"}, {"review", "1"}}) &&
+              entryOf("geo.usda") && entryOf("geo.usda")->labels.empty(),
+          "each file's labels, with the revision a pin to it reads");
+    page = transport->listLabelled(endpoint, "/props/crate", "review", std::string(), cancel);
+    CHECK(page.ok() && page.value.entries.size() == 2 && entryOf("crate.usda") && entryOf("tex") && entryOf("tex")->isFolder,
+          "the files with a label, and every folder: %s %d", page.message.c_str(), int(page.value.entries.size()));
+    CHECK(server.asked("GET", "/tree/props/crate?label=review") == 1, "the server filters them");
+    page = transport->listLabelled(endpoint, "/", "review", std::string(), cancel);
+    CHECK(page.ok() && page.value.entries.size() == 1 && entryOf("props"), "a folder above has its folders to go on from: %d",
+          int(page.value.entries.size()));
+    const Result<ListedPage> browsed = listUriPage("usdcc://show/props/crate/", Context(server.config, "prod"), std::string(), "approved");
+    CHECK(browsed.ok() && browsed.value.entries.size() == 2 && browsed.value.entries[0].entry.name == "crate.usda",
+          "and so does what the Open dialog lists with: %s", browsed.message.c_str());
+    const LabelKinds known = askLabels("usdcc://show/props/crate/crate.usda", Context(server.config, "prod"), std::string(), cancel);
+    CHECK(known.ok() && known.value.size() == 3, "the menus' list of labels: %s", known.message.c_str());
+
+    // A server from before a library had a list: `approved`, which moves, and no filter of its own.
+    server.fake.hasLabelList = false;
+    kinds = versioning->labels(endpoint, cancel);
+    CHECK(kinds.ok() && kinds.value.size() == 1 && kinds.value[0].name == "approved" && kinds.value[0].unique && kinds.value[0].needs == "labels",
+          "an older server's labels are 'approved': %s", kinds.message.c_str());
+    page = transport->listLabelled(endpoint, "/props/crate", "review", std::string(), cancel);
+    CHECK(page.ok() && page.value.entries.size() == 1 && entryOf("tex"), "and with a filter its files, which say no label, aren't listed: %d",
+          int(page.value.entries.size()));
+    server.fake.hasLabelList = true;
+    CHECK(transport->call(endpoint, file, "remove_label", "{\"label\": \"approved\"}", cancel).ok() &&
+              transport->call(endpoint, file, "remove_label", "{\"label\": \"review\"}", cancel).ok(),
+          "the labels taken off again");
+
+    // The list written: by an admin, and only over the one that was read.
+    called = transport->call(endpoint, "/", "labels", std::string(), cancel);
+    CHECK(called.ok() && called.value.find("\"etag\": \"list-1\"") != std::string::npos, "the list as the server answers it: %s",
+          (called.ok() ? called.value : called.message).c_str());
+    const std::string written = "{\"labels\": [{\"name\": \"approved\", \"unique\": true}, {\"name\": \"final\", \"needs\": \"admin\"}], \"etag\": \"list-1\"}";
+    CHECK(transport->call(endpoint, "/", "set_labels", written, cancel).status == Status::NotAllowed, "writing it needs admin");
+    server.fake.isAdmin = true;
+    called = transport->call(endpoint, "/", "set_labels", written, cancel);
+    CHECK(called.ok() && called.value.find("\"final\"") != std::string::npos && called.value.find("list-2") != std::string::npos,
+          "an admin writes it: %s", (called.ok() ? called.value : called.message).c_str());
+    called = transport->call(endpoint, "/", "set_labels", written, cancel);
+    CHECK(!called.ok() && called.message.find("changed meanwhile") != std::string::npos, "but not over one changed since it was read: %s",
+          called.message.c_str());
+    server.fake.isAdmin = false;
 
     // Through usdcc_assets, as the menus ask, and a stage opened at a revision.
     const Context context(server.config, "prod");
@@ -2715,6 +2814,26 @@ USDCC_TEST(assets_assetserver_revisions_on_a_real_server) {
     CHECK(listed.ok() && listed.value.size() == 2 && listed.value[1].labels == std::vector<std::string>{"approved"}, "the list says so");
     called = callUri(crate, context, "move_label", "{\"label\": \"approved\", \"revision\": 7}", cancel);
     CHECK(called.status == Status::Missing, "a revision that isn't there: %s", called.message.c_str());
+    // A library without a list of its own (docs/REVISION_LABELS.md §3.1).
+    const Result<std::vector<LabelKind>> kinds = versioning->labels(endpoint, cancel);
+    CHECK(kinds.ok() && kinds.value.size() == 1 && kinds.value[0].name == "approved" && kinds.value[0].unique,
+          "its labels are 'approved', unique: %s %d", kinds.message.c_str(), int(kinds.value.size()));
+    called = callUri(crate, context, "put_label", "{\"label\": \"approved\", \"revision\": 2}", cancel);
+    CHECK(called.ok() && called.value.find("\"moved_from\":1") != std::string::npos, "put on revision 2, it moves: %s",
+          (called.ok() ? called.value : called.message).c_str());
+    called = callUri(crate, context, "put_label", "{\"label\": \"final\", \"revision\": 2}", cancel);
+    CHECK(!called.ok(), "a label the list hasn't is refused: %s", called.message.c_str());
+    const Result<EntryPage> labelled = transport->listLabelled(endpoint, "/" + folder, "approved", std::string(), cancel);
+    bool found = false;
+    bool others = false;
+    for (const Entry& entry : labelled.value.entries) {
+        if (entry.name == "crate.usda") {
+            found = entry.labels == std::vector<std::pair<std::string, std::string>>({{"approved", "2"}});
+        } else if (!entry.isFolder) {
+            others = true;
+        }
+    }
+    CHECK(labelled.ok() && found && !others, "the folder's listing has the label, and lists the files with it: %s", labelled.message.c_str());
     TfErrorMark writing;
     CHECK(!writeAsset(crate + "@1", "no"), "a revision can't be saved over");
     writing.Clear();

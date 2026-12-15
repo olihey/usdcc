@@ -9,7 +9,7 @@ Its calls block, on a disk: the server makes them on a thread.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -69,12 +69,13 @@ class Index(Protocol):
         """The folder, or None when no file is under it. The library's own folder always is."""
 
     def page(
-        self, library: str, folder: str, *, after: str = "", limit: int = 1000, hidden: bool = False
+        self, library: str, folder: str, *, after: str = "", limit: int = 1000, hidden: bool = False, label: str = ""
     ) -> tuple[list[Entry], str]:
         """The entries after the token `after`, by name, and the token for the next page.
 
         The token is empty when this was the last. A folder whose name begins with a dot is
-        left out unless `hidden`. ValueError for a token that isn't one.
+        left out unless `hidden`. With `label`, only the files a revision of which has it; the
+        folders are all there. ValueError for a token that isn't one.
         """
 
     def below(self, library: str, folder: str, *, most: int) -> list[File] | None:
@@ -92,6 +93,25 @@ class Index(Protocol):
 
     def fill_sha256(self, library: str, path: str, etag: str, sha256: str) -> None:
         """The hash of the file, learned after the fact; kept if the file is still that ETag."""
+
+    def set_labels(self, library: str, file: str, etag: str, labels: Mapping[str, Sequence[int]]) -> None:
+        """The labels on the revisions of `file`, as its labels file of that ETag has them.
+
+        An empty ETag is a labels file that's gone, and the file's labels with it.
+        """
+
+    def labels_in(self, library: str, folder: str, first: str, last: str) -> dict[str, dict[str, int]]:
+        """For the files of `folder` named `first` to `last`: each label and the newest revision with it."""
+
+    def stale_labels(self, library: str) -> list[tuple[str, str]]:
+        """The files whose labels aren't those of their labels file as the index has it now: each
+        with that file's ETag, empty when it's gone."""
+
+    def label_used(self, library: str, label: str) -> bool:
+        """Whether a revision of any file of the library has the label."""
+
+    def label_shared(self, library: str, label: str) -> str:
+        """A file with the label on more than one revision, the first by path; empty when there's none."""
 
     def begin_scan(self, library: str, now: float) -> int:
         """Starts a scan and answers its number, which the next two calls are given."""

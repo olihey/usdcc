@@ -128,6 +128,22 @@ std::optional<usdcc::assets::Revision> AssetPathContext::revision() const {
     return *found;
 }
 
+std::vector<usdcc::assets::LabelKind> AssetPathContext::labelKinds() const {
+    const std::string path = serverPath();
+    if (path.empty()) throw std::runtime_error("A file on this computer has no labels.");
+    const auto known = usdcc::assets::knownLabels(path, assetsContextOf(environment), origin);
+    if (!known) throw AskingServer();
+    if (!known->ok()) throw std::runtime_error(known->message.empty() ? "The server didn't list its labels." : known->message);
+    return known->value;
+}
+
+std::string AssetPathContext::serverId() const {
+    const std::string path = serverPath();
+    usdcc::assets::Endpoint endpoint;
+    if (path.empty() || !usdcc::assets::rightsEndpoint(path, assetsContextOf(environment), origin, &endpoint)) return {};
+    return endpoint.cacheId();
+}
+
 bool AssetPathContext::offers(const std::string& operation) const {
     const std::string path = serverPath();
     if (path.empty()) return false;

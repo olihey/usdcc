@@ -100,7 +100,17 @@ Who registers one:
   finds it, which is how a resolver without a source is still usable, and how an `https://` URL is
   opened ([HTTP_RESOLVER.md](HTTP_RESOLVER.md)). Recent keeps the URLs used.
 - **From** shows which endpoint delivered an entry, when a name has more than one.
+- **Labels** shows the labels on a file's revisions, each with the revision a path pinned to it
+  reads (`approved → 7, review → 9`), in the order of the server's list; after Modified, and
+  there when a file of the folder has one ([REVISION_LABELS.md](REVISION_LABELS.md) §4.3).
 - **Filters** by extension, as today's dialogs have.
+- **A label filter** beside it, where the folder's server has a list of labels: **Any Label**,
+  which the dialog opens with (or `AssetPickerOptions::label`), then the list. With a label
+  chosen the folder is listed again with only the files that have it, and every folder, to go on
+  from; the status says "1 folders, 2 files with review". A file chosen from such a list is
+  written with that label: the Revision choice starts at it, and several chosen at once are each
+  pinned to it. Not in the save mode. A source gives a file's labels in `AssetListEntry::labels`
+  and may filter itself in `AssetSource::listLabelled()`, as the asset server does.
 - **Relative or Absolute** is shown when the result goes into a layer (§4).
 - **Options** is there when the caller has some for the file chosen: Open Stage and Import (§3.3).
 - **System dialog…** opens the OS file dialog, for network drives, shell extensions and habits. Its

@@ -264,6 +264,7 @@ add_library(usdcc_usd_ui SHARED
     include/usdcc/usd/primvar_values_view.h
     include/usdcc/usd/primvar_commands.h
     include/usdcc/usd/asset_path_menu.h
+    include/usdcc/usd/manage_labels_dialog.h
     include/usdcc/usd/primvar_views.h
     include/usdcc/usd/viewport_overlays.h
     include/usdcc/usd/element_tools.h
@@ -375,6 +376,7 @@ add_library(usdcc_usd_ui SHARED
     src/primvar_values_view.cpp
     src/primvar_commands.cpp
     src/asset_path_menu.cpp
+    src/manage_labels_dialog.cpp
     src/primvar_views.cpp
     src/viewport_overlays.cpp
     src/element_tools.cpp

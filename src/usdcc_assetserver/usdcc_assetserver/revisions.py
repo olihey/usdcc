@@ -16,8 +16,9 @@ The content is the store's own versions, which the bucket keeps. A manifest says
 was published (`file`, or `key` when the version lives under another key), so after a move or a
 delete it's still found there. `publish` is shared by the files one publish made.
 
-Labels are names for a revision that can move (`approved`), in the file's
-`labels.json` beside its manifests, written only if it's still what was read.
+Labels are names for revisions (`approved`), in the file's `labels.json` beside its manifests
+(labels.py). A unique one is on one revision at a time and moves; another is on as many as it's
+put on, and a path pinned to it reads the newest of them.
 
 A revision is a path: `oli/test.usda@3`, `oli/test.usda@approved`. Only the file's own name is
 pinned; a folder with an `@` in its name is a folder of that name. The server resolves it, so a
@@ -35,24 +36,20 @@ import json
 import re
 import secrets
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import NamedTuple
 
 from .index import Index
+from .labels import Label, Labels, is_label, labels_key, ordered, remember, revisions_folder
 from .library import is_path
 from .store import NEW, Conflict, Store, Stored
 
 FORMAT = "usdcc-revision"
 VERSION = 2
-LABELS_FORMAT = "usdcc-labels"
-# Where a folder keeps the revisions of its files, one folder for each file's name.
-FOLDER = ".asset_info/revisions"
-LABELS = "labels.json"
 
-# A revision's number, and a label: a label begins with a letter, so it's never a number.
+# A revision's number. A label begins with a letter, so it's never one.
 _NUMBER = re.compile(r"[1-9][0-9]{0,8}")
-_LABEL = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 
 # Requests to the store at once, for one publish.
 AT_ONCE = 16
@@ -76,10 +73,6 @@ def is_number(pin: str) -> bool:
     return bool(_NUMBER.fullmatch(pin))
 
 
-def is_label(name: str) -> bool:
-    return bool(_LABEL.fullmatch(name))
-
-
 def is_pin(pin: str) -> bool:
     return is_number(pin) or is_label(pin)
 
@@ -88,18 +81,8 @@ def iso(seconds: float) -> str:
     return datetime.fromtimestamp(seconds, UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
-def revisions_folder(file: str) -> str:
-    """Where the revisions of `file` are kept: beside it, in its folder's `.asset_info`."""
-    folder, _, name = file.rpartition("/")
-    return f"{folder}/{FOLDER}/{name}" if folder else f"{FOLDER}/{name}"
-
-
 def manifest_key(file: str, revision: int) -> str:
     return f"{revisions_folder(file)}/{revision}.json"
-
-
-def labels_key(file: str) -> str:
-    return f"{revisions_folder(file)}/{LABELS}"
 
 
 class Pinned(NamedTuple):
@@ -198,50 +181,6 @@ class Manifest:
         if stored.sha256 and self.sha256:
             return stored.sha256 == self.sha256
         return stored.etag == self.etag
-
-
-@dataclass(frozen=True)
-class Label:
-    revision: int
-    by: str
-    time: str
-
-
-@dataclass(frozen=True)
-class Labels:
-    """A file's labels, and the ETag of the file they were read from: what a change is based on."""
-
-    labels: Mapping[str, Label] = field(default_factory=dict)
-    etag: str = ""  # empty when the file has no labels file yet
-
-    def as_json(self) -> bytes:
-        return json.dumps(
-            {
-                "format": LABELS_FORMAT,
-                "version": 1,
-                "labels": {
-                    name: {"revision": label.revision, "by": label.by, "time": label.time}
-                    for name, label in sorted(self.labels.items())
-                },
-            },
-            indent=1,
-            ensure_ascii=False,
-        ).encode()
-
-    @classmethod
-    def of_json(cls, data: bytes, etag: str) -> Labels:
-        try:
-            found = json.loads(data)
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            found = None
-        if not isinstance(found, dict) or found.get("format") != LABELS_FORMAT:
-            raise ValueError("the labels file isn't one")
-        labels = {
-            str(name): Label(int(label.get("revision", 0)), str(label.get("by", "")), str(label.get("time", "")))
-            for name, label in (found.get("labels") or {}).items()
-            if isinstance(label, dict) and is_label(str(name))
-        }
-        return cls(labels, etag)
 
 
 @dataclass(frozen=True)
@@ -483,8 +422,9 @@ class Revisions:
             raise RevisionRefused(404, "not_found", f"The library '{library}' has no file '{file}'")
         labels = await self.labels(library, file)
         on: dict[int, list[str]] = {}
-        for name, label in labels.labels.items():
-            on.setdefault(label.revision, []).append(name)
+        for name, holders in labels.labels.items():
+            for label in holders:
+                on.setdefault(label.revision, []).append(name)
         limit = asyncio.Semaphore(AT_ONCE)
 
         async def one(number: int) -> Manifest | None:
@@ -500,43 +440,63 @@ class Revisions:
 
     # Labels.
 
-    async def set_label(self, library: str, file: str, name: str, revision: int, *, by: str) -> Label:
-        """Puts the label `name` on `revision` of the file, wherever it was before."""
+    async def put_label(
+        self, library: str, file: str, name: str, revision: int, *, by: str, unique: bool
+    ) -> tuple[Label, int]:
+        """Puts the label `name` on `revision` of the file. A unique one comes off the revision it
+        was on, which is answered with the label as it's there now; 0 when it was on none other."""
         file = file.strip("/")
-        if not is_label(name):
-            raise RevisionRefused(
-                400,
-                "bad_label",
-                f"'{name}' can't be a label: lowercase letters, digits, '-' and '_', beginning with a letter",
-            )
         if await self.manifest(library, file, revision) is None:
             raise RevisionRefused(404, "no_revision", f"'{file}' has no revision {revision}")
-        label = Label(revision, by, iso(self._clock()))
-        await self._change_labels(library, file, lambda labels: {**labels, name: label})
-        return label
+        made = Label(revision, by, iso(self._clock()))
+        moved_from = 0
 
-    async def remove_label(self, library: str, file: str, name: str) -> bool:
-        """Takes the label away. False when the file had none of that name."""
+        def put(labels: Mapping[str, tuple[Label, ...]]) -> dict[str, tuple[Label, ...]]:
+            nonlocal made, moved_from
+            on = labels.get(name, ())
+            there = next((label for label in on if label.revision == revision), None)
+            others = [label for label in on if label.revision != revision]
+            moved_from = others[0].revision if unique and others else 0
+            if there is not None:
+                # On it already: who put it there stays.
+                made = there
+            return {**labels, name: ordered([made] if unique else [made, *others])}
+
+        await self._change_labels(library, file, put, by=by)
+        return made, moved_from
+
+    async def remove_label(self, library: str, file: str, name: str, *, by: str, revision: int = 0) -> bool:
+        """Takes the label off `revision` of the file, or off every revision of it without one.
+        False when it wasn't there."""
         file = file.strip("/")
         had = False
 
-        def without(labels: Mapping[str, Label]) -> dict[str, Label]:
+        def without(labels: Mapping[str, tuple[Label, ...]]) -> dict[str, tuple[Label, ...]]:
             nonlocal had
-            had = name in labels
-            return {other: label for other, label in labels.items() if other != name}
+            on = labels.get(name, ())
+            left = tuple(label for label in on if revision and label.revision != revision)
+            had = len(left) != len(on)
+            rest = {other: holders for other, holders in labels.items() if other != name}
+            return {**rest, name: left} if left else rest
 
-        await self._change_labels(library, file, without)
+        await self._change_labels(library, file, without, by=by)
         return had
 
     async def _change_labels(
-        self, library: str, file: str, change: Callable[[Mapping[str, Label]], Mapping[str, Label]]
+        self,
+        library: str,
+        file: str,
+        change: Callable[[Mapping[str, tuple[Label, ...]]], Mapping[str, tuple[Label, ...]]],
+        *,
+        by: str,
     ) -> None:
         for _ in range(TRIES):
             before = await self.labels(library, file)
-            after = Labels(dict(change(before.labels)))
+            after = Labels(dict(change(before.labels)), by=by, time=iso(self._clock()))
             if after.labels == before.labels:
                 return
             try:
+                # With no label left the file stays, written with none: it says who took the last off.
                 stored = await self._store.put_small(
                     library,
                     labels_key(file),
@@ -546,9 +506,16 @@ class Revisions:
                 )
             except Conflict:
                 continue  # someone else changed them: read again and do it on theirs
-            self._labels[(library, file)] = Labels(after.labels, stored.etag)
+            kept = Labels(after.labels, stored.etag, after.by, after.time)
+            self._labels[(library, file)] = kept
+            await asyncio.to_thread(self._indexed, library, file, stored, kept)
             return
         raise RevisionRefused(409, "busy", f"The labels of '{file}' are being changed by others; try again")
+
+    def _indexed(self, library: str, file: str, stored: Stored, labels: Labels) -> None:
+        """What the server wrote, into the index at once: a folder's listing has the labels of its files."""
+        remember(self._index, library, stored)
+        self._index.set_labels(library, file, stored.etag, labels.revisions())
 
     # Pinned paths.
 
@@ -561,10 +528,10 @@ class Revisions:
             revision = int(pinned.pin)
         else:
             labels = await self._labels_for_reading(library, pinned.file)
-            label = labels.labels.get(pinned.pin)
-            if label is None:
+            # A label on several revisions reads the newest of them.
+            revision = labels.newest(pinned.pin)
+            if not revision:
                 raise RevisionRefused(404, "no_revision", f"'{pinned.file}' has no label '{pinned.pin}'")
-            revision = label.revision
         manifest = await self.manifest(library, pinned.file, revision)
         if manifest is None:
             raise RevisionRefused(404, "no_revision", f"'{pinned.file}' has no revision {revision}")

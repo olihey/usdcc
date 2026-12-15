@@ -26,7 +26,8 @@ class Reading(Server):
         self.assertEqual(answered.status_code, 200, answered.text)
         info = answered.json()
         self.assertEqual(
-            (info["name"], info["user"], info["can"]), ("usdcc-assetserver", "anna", ["read", "write", "revisions"])
+            (info["name"], info["user"], info["can"]),
+            ("usdcc-assetserver", "anna", ["read", "write", "revisions", "labels"]),
         )
         self.assertEqual((info["folder_limit"], info["url_seconds"]), (1000, 300))
         # The libraries anna may do something in, each with where its calls are.
@@ -187,7 +188,9 @@ class Reading(Server):
         described = (await self.nobody.get("/openapi.json")).json()
         self.assertEqual(described["info"]["title"], "usdcc asset server")
         tree = described["paths"]["/api/v1/libraries/{library}/tree/{folder}"]["get"]
-        self.assertEqual({p["name"] for p in tree["parameters"]}, {"library", "folder", "after", "limit", "whole"})
+        self.assertEqual(
+            {p["name"] for p in tree["parameters"]}, {"library", "folder", "after", "limit", "whole", "label"}
+        )
         self.assertIn("307", described["paths"]["/api/v1/libraries/{library}/files/{path}"]["get"]["responses"])
         self.assertIn("Problem", json.dumps(tree["responses"]["404"]))
 

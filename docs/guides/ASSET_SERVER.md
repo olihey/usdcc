@@ -570,8 +570,12 @@ record of one file as it is now. Every file has its own revisions and labels.
 
 - **A revision is a path:** `usdcc://show/Props/Crate/Crate.usd@3` is revision 3 of
   `Crate.usd`. `Props/Crate/Crate.usd` is always the newest.
-- **A label is a name for a revision that can move:** `Props/Crate/Crate.usd@approved`. A shot
-  that references the approved crate gets the new one when the label moves.
+- **A label is a name on a revision:** `Props/Crate/Crate.usd@approved`. A shot that references
+  the approved crate gets the new one when the label moves.
+- **A library has a list of its labels,** and only those can be put on a revision. Each is
+  **unique**, on one revision of a file at a time, or **shared** between as many as it's put on,
+  and a path pinned to a shared one reads the newest of them. A new library has `approved`,
+  unique.
 - **References in a pinned file get the newest** of what they name, unless they're pinned
   themselves: `./textures/wood.png@2`.
 - **Publishing a folder** publishes each file directly in it that changed since its last
@@ -583,13 +587,30 @@ In usdcc these are in the menu of any path into the library, the Open dialog's t
 | Command | Needs | Does |
 |---|---|---|
 | **Publish…** | `write` | Asks for a note, and makes the file's next revision, unless it hasn't changed |
-| **Approve This Revision** | `labels` | Puts `approved` on the revision the path is at |
-| **Move Label…** | `labels` | Puts a label, one there is or a new one, on a revision |
-| **Show History…** | `read` | The file's revisions and labels |
+| **Label ▸** | what the label says | The library's labels, the ones the path's revision has checked. Picking one puts it on or takes it off, after saying what paths pinned to it read from then on. For several files at once too |
+| **Show History…** | `read` | The file's revisions and labels. A row's menu has **Label ▸** for that revision |
 | **Copy Link to This Revision** | `read` | The path, pinned to its number |
 
 - **A file written around the server,** with an S3 tool, is in the next revision someone
   publishes.
+- **In the Open dialog** a Labels column shows each file's labels, and a filter beside the file
+  types lists only the files with one. A file chosen from such a list is written with that label.
+
+**Setting up a show's labels** is an administrator's. In usdcc: **Manage Labels…** in the menu
+of the library's row in Edit > Asset Servers, or in the status bar's environment menu. On the
+server's machine:
+
+```sh
+usdcc-assetserver labels add review --store http://127.0.0.1:9000 --library show \
+    --state /var/lib/usdcc-assetserver --shared --needs write --description "Ready for dailies"
+usdcc-assetserver labels list --store http://127.0.0.1:9000 --library show
+```
+
+- **`--needs`** is the right that puts the label on and takes it off: `write`, `labels` or
+  `admin`.
+- **A label that's on a revision can't be removed,** only retired: it's read where it is and
+  can be taken off, but isn't put on any more.
+- **A shared label can be made unique** only while no file has it on two revisions.
 
 ## 9. Looking after it
 

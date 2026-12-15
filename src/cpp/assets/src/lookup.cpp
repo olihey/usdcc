@@ -218,6 +218,7 @@ void setLookupLifetime(std::chrono::milliseconds lifetime) { lifetimeMs().store(
 void forgetLookups() {
     sharedLookups().clear();
     forgetRevisions();
+    forgetLabels();
     forgetRights();  // a login changed, or the servers did
 }
 
@@ -390,19 +391,21 @@ Found findUri(const std::string& uri, const Context& context) {
     return found;
 }
 
-Result<ListedPage> listUriPage(const std::string& uri, const Context& context, const std::string& from) {
+Result<ListedPage> listUriPage(const std::string& uri, const Context& context, const std::string& from,
+                               const std::string& label) {
     Stack stack;
     std::string folder;
     const Result<bool> located = browsedStack(uri, context, &stack, &folder);
     if (!located.ok()) return Result<ListedPage>::failure(located.status, located.message);
-    return listFolderPage(stack, folder, from);
+    return listFolderPage(stack, folder, from, label);
 }
 
 Result<std::vector<ListedEntry>> listFolder(const Stack& stack, const std::string& folder, Lookups*) {
     return allPages(stack, folder);
 }
 
-Result<ListedPage> listFolderPage(const Stack& stack, const std::string& folder, const std::string& from) {
+Result<ListedPage> listFolderPage(const Stack& stack, const std::string& folder, const std::string& from,
+                                  const std::string& label) {
     using Paged = Result<ListedPage>;
     const std::shared_ptr<Transport> transport = transportFor(stack.scheme);
     if (!transport) return Paged::failure(Status::Error, "no protocol plugin is loaded for " + stack.scheme + "://");
@@ -425,9 +428,10 @@ Result<ListedPage> listFolderPage(const Stack& stack, const std::string& folder,
         const Endpoint& endpoint = stack.endpoints[i];
         if (!start && !resume.count(i)) continue;
         const std::string token = start ? std::string() : resume[i];
-        const Result<EntryPage> page = withMirrors(endpoint, [&transport, &folder, &token](const Endpoint& at) {
+        const Result<EntryPage> page = withMirrors(endpoint, [&transport, &folder, &token, &label](const Endpoint& at) {
             Cancel cancel;
-            return transport->listPage(at, folder, token, cancel);
+            return label.empty() ? transport->listPage(at, folder, token, cancel)
+                                 : transport->listLabelled(at, folder, label, token, cancel);
         });
         if (page.status == Status::Missing) continue;
         if (!page.ok()) {

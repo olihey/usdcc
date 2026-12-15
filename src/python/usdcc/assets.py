@@ -117,7 +117,7 @@ AskingServer = getattr(_native, "AskingServer", RuntimeError)
 
 
 def call(path: str, operation: str, data: Any = None, environment: str | None = None) -> Any:
-    """Runs the operation `operation` of the server `path` is on ("move_label"), sending `data` as
+    """Runs the operation `operation` of the server `path` is on ("put_label"), sending `data` as
     JSON, and returns the server's answer, parsed (None for none). The server is the one of the
     stack that has `path`, as for ``stat()``; the login stays in usdcc, which no script sees.
     NotImplementedError for an operation the protocol hasn't (``operations()`` lists them),
@@ -179,8 +179,12 @@ def register_versioning(scheme: str, versioning: Any) -> None:
       dict with its fields. `server` is the URL of the server usdcc found `path` on, or "" when
       usdcc has no server for the scheme, and `path` then is the whole URI.
 
+    One with a fourth, ``labels(server)``, has a list of the labels its revisions can have, each
+    a ``LabelKind`` or a dict with its fields: the Label menu is made from it, and puts one on
+    with the server's operation ``put_label`` and takes it off with ``remove_label``.
+
     ``parse`` and ``with_pin`` are called while a menu is built: text only, no network.
-    ``revisions`` is called on another thread. None takes the scheme's versioning away; a
+    ``revisions`` and ``labels`` are called on another thread. None takes the scheme's versioning away; a
     plugin's goes when it's reloaded. ``parse_file_pin()`` and ``with_file_pin()`` are the
     asset server's way, a pin after the file's name (``chars/hero.usda@12``)."""
     _native.asset_versioning_register(scheme, versioning)
@@ -211,6 +215,31 @@ def revisions(path: str, environment: str | None = None, origin: str | None = No
     if status:
         _fail(status, result, path)
     return [Revision(id, tuple(labels), time, by, note) for id, labels, time, by, note in result]
+
+
+@dataclass(frozen=True)
+class LabelKind:
+    """One of the labels a server has for its revisions (docs/REVISION_LABELS.md section 3.1)."""
+
+    name: str  # "approved"
+    description: str = ""
+    unique: bool = False  # on one revision of a file at a time: put on another, it moves
+    needs: str = "labels"  # the right to put it on and take it off
+    color: str = ""  # "green", "amber", "red", "blue" or "grey"; "" for none
+    retired: bool = False  # read where it is, and taken off, but not put on any more
+
+
+def labels(path: str, environment: str | None = None, origin: str | None = None) -> builtins.list[LabelKind] | None:
+    """The labels the server `path` is on has for its revisions, in the order it shows them:
+    only these go on a revision, with ``call(path, "put_label", {"label": "approved",
+    "revision": 12})``, and come off with ``"remove_label"``. None when its protocol has no list.
+    Waits."""
+    status, result = _native.asset_labels(path, environment or "", origin or "")
+    if status == "not supported":
+        return None
+    if status:
+        _fail(status, result, path)
+    return [LabelKind(*kind) for kind in result]
 
 
 def parse_file_pin(path: str) -> tuple[str, str]:

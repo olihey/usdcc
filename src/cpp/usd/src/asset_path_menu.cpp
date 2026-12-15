@@ -5,6 +5,7 @@
 #include "usdcc/ui/file_manager.h"
 #include "usdcc/usd/asset_answers.h"
 #include "usdcc/usd/asset_settings.h"
+#include "usdcc/usd/manage_labels_dialog.h"
 #include "usdcc/usd/preview_stage.h"
 #include "usdcc/usd/prim_context_menu.h"
 #include "usdcc/usd/prim_tree_dialog.h"
@@ -272,7 +273,9 @@ std::optional<std::pair<std::string, std::string>> askLabelMove(const AssetPathC
     return std::make_pair(name, revision->currentData().toString().toStdString());
 }
 
-// Show History…: the revisions, newest first, in a window of their own.
+// Show History…: the revisions, newest first, in a window of their own. A row's menu has the
+// labels, for that revision (docs/REVISION_LABELS.md §4.2): how one goes on a revision the path
+// isn't at. The rows follow what the server says after a change.
 void showHistory(const AssetPathContext& context, const std::vector<usdcc::assets::Revision>& revisions) {
     auto* dialog = new QDialog(QApplication::activeWindow());
     dialog->setObjectName(QStringLiteral("usdcc.history.dialog"));
@@ -282,21 +285,55 @@ void showHistory(const AssetPathContext& context, const std::vector<usdcc::asset
     list->setObjectName(QStringLiteral("revisionHistory"));
     list->setRootIsDecorated(false);
     list->setHeaderLabels({QObject::tr("Revision"), QObject::tr("Labels"), QObject::tr("When"), QObject::tr("By"), QObject::tr("Note")});
-    const std::string pin = context.pin().value_or("");
-    const usdcc::assets::Revision* now = usdcc::assets::revisionFor(revisions, pin);
-    for (const usdcc::assets::Revision& revision : revisions) {
-        QStringList labels;
-        for (const std::string& name : revision.labels) labels << QString::fromStdString(name);
-        auto* row = new QTreeWidgetItem(list, {QString::fromStdString(revision.id), labels.join(QStringLiteral(", ")),
-                                               revision.time > 0 ? QDateTime::fromSecsSinceEpoch(static_cast<qint64>(revision.time)).toString(QStringLiteral("d MMM yyyy hh:mm")) : QString(),
-                                               QString::fromStdString(revision.by), QString::fromStdString(revision.note)});
-        if (now && now->id == revision.id) {
-            QFont bold = row->font(0);
-            bold.setBold(true);
-            for (int column = 0; column < 5; ++column) row->setFont(column, bold);
+    // Only when they're others than the rows show: servers answer about many things.
+    const auto shown = std::make_shared<std::string>();
+    const auto fill = [list, context, shown](const std::vector<usdcc::assets::Revision>& all) {
+        std::string showing;
+        for (const usdcc::assets::Revision& revision : all) {
+            showing += revision.id + "\n";
+            for (const std::string& name : revision.labels) showing += name + "\n";
         }
-    }
+        if (list->topLevelItemCount() > 0 && showing == *shown) return;
+        *shown = showing;
+        const QString chosen = list->currentItem() ? list->currentItem()->text(0) : QString();
+        list->clear();
+        const usdcc::assets::Revision* now = usdcc::assets::revisionFor(all, context.pin().value_or(""));
+        for (const usdcc::assets::Revision& revision : all) {
+            QStringList labels;
+            for (const std::string& name : revision.labels) labels << QString::fromStdString(name);
+            auto* row = new QTreeWidgetItem(list, {QString::fromStdString(revision.id), labels.join(QStringLiteral(", ")),
+                                                   revision.time > 0 ? QDateTime::fromSecsSinceEpoch(static_cast<qint64>(revision.time)).toString(QStringLiteral("d MMM yyyy hh:mm")) : QString(),
+                                                   QString::fromStdString(revision.by), QString::fromStdString(revision.note)});
+            if (now && now->id == revision.id) {
+                QFont bold = row->font(0);
+                bold.setBold(true);
+                for (int column = 0; column < 5; ++column) row->setFont(column, bold);
+            }
+            if (row->text(0) == chosen) list->setCurrentItem(row);
+        }
+    };
+    fill(revisions);
     list->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    // What the server said since: after a label went on or came off here, or anywhere.
+    QObject::connect(&AssetAnswers::instance(), &AssetAnswers::changed, list, [fill, context]() {
+        try {
+            fill(context.revisions());
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): asked, or it couldn't say; the rows stay
+        }
+    });
+    if (context.offers("put_label")) {
+        list->setContextMenuPolicy(Qt::CustomContextMenu);
+        QObject::connect(list, &QTreeWidget::customContextMenuRequested, list, [list, context, dialog](const QPoint& at) {
+            QTreeWidgetItem* row = list->itemAt(at);
+            if (!row) return;
+            QMenu menu(list);
+            menu.setObjectName(QStringLiteral("usdcc.history.menu"));
+            QMenu* labels = menu.addMenu(QObject::tr("Label"));
+            labels->setObjectName(QStringLiteral("usdcc.label.menu"));
+            fillLabelMenu(labels, {context}, row->text(0).toStdString(), dialog);
+            menu.exec(list->viewport()->mapToGlobal(at));
+        });
+    }
     auto* layout = new QVBoxLayout(dialog);
     layout->addWidget(new QLabel(QString::fromStdString(context.serverPath().empty() ? context.assetPath : context.serverPath()), dialog));
     layout->addWidget(list);
@@ -446,6 +483,16 @@ void ensureBuiltInAssetPathActions() {
         if (const std::optional<QString> note = askPublishNote(what)) publishFiles(contexts, *note);
     };
     actions.addBuiltIn(std::move(publish));
+    // The labels of the server's list (docs/REVISION_LABELS.md §4.2). Its entries are a submenu,
+    // filled when the menu is (attachLabelMenu()).
+    actions.addBuiltIn(builtIn(
+        "usdcc.label", QObject::tr("Label"), [](const AssetPathContext&) {}, whyNoRevision,
+        [](const AssetPathContext& c) { return c.versioning() != nullptr && c.offers("put_label"); }));
+    // A server whose labels are any name, with no list of them: one command for `approved`,
+    // and a dialog for the rest.
+    static bool (*const typedLabels)(const AssetPathContext&) = [](const AssetPathContext& c) {
+        return c.versioning() != nullptr && c.offers("move_label") && !c.offers("put_label");
+    };
     AssetPathAction approve = builtIn(
         "usdcc.approve", QObject::tr("Approve This Revision"),
         [](const AssetPathContext& c) {
@@ -466,7 +513,7 @@ void ensureBuiltInAssetPathActions() {
             }
             return std::nullopt;
         },
-        [](const AssetPathContext& c) { return c.versioning() != nullptr && c.offers("move_label"); });
+        typedLabels);
     approve.confirm = QObject::tr("Approve this revision of {name}? Paths pinned to @approved read it from now on.").toStdString();
     actions.addBuiltIn(std::move(approve));
     actions.addBuiltIn(builtIn(
@@ -487,7 +534,7 @@ void ensureBuiltInAssetPathActions() {
             if (std::optional<std::string> why = whyNotOnServer(c, "labels")) return why;
             return whyNoRevisions(c);
         },
-        [](const AssetPathContext& c) { return c.versioning() != nullptr && c.offers("move_label"); }));
+        typedLabels));
 }
 
 void bindAssetPathUndo(AssetPathContext& context, UndoManager& undo, const StageRefPtr& stage) {
@@ -602,6 +649,20 @@ void attachRevisionMenu(QMenu* menu, const AssetPathContext& context) {
     }
 }
 
+// The Label entry `menu` has, made a submenu of the labels of the files' server.
+void attachLabelMenu(QMenu* menu, const std::vector<AssetPathContext>& contexts, QWidget* dialogParent) {
+    for (QAction* entry : menu->actions()) {
+        if (entry->objectName() != QLatin1String("usdcc.label")) continue;
+        auto* labels = new QMenu(menu);
+        labels->setObjectName(QStringLiteral("usdcc.label.menu"));
+        entry->setMenu(labels);
+        fillLabelMenu(labels, contexts, {}, dialogParent);
+        // Opened again: what the server has said since.
+        QObject::connect(labels, &QMenu::aboutToShow, labels,
+                         [labels, contexts, dialogParent]() { fillLabelMenu(labels, contexts, {}, dialogParent); });
+    }
+}
+
 // Runs the command `id` on `context` from a menu entry.
 std::function<void(const std::string&, const QString&)> runner(const AssetPathContext& context, QWidget* dialogParent) {
     return [context, dialogParent](const std::string& id, const QString& title) {
@@ -621,13 +682,21 @@ int addAssetPathActions(QMenu* menu, const AssetPathContext& context, QWidget* d
     watchAsking(menu, actions, [context]() { return AssetPathActions::instance().applicable(context); });
     const int added = addEntries(menu, actions, runner(context, dialogParent));
     attachRevisionMenu(menu, context);
+    attachLabelMenu(menu, {context}, dialogParent);
     return added;
 }
 
 int addServerActions(QMenu* menu, const ServerActionContext& context) {
     const std::vector<const ServerAction*> actions = ServerActions::instance().applicable(context);
-    if (actions.empty()) return 0;
+    const bool labels = offersManageLabels(context);
+    if (actions.empty() && !labels) return 0;
     if (!menu->actions().isEmpty() && !menu->actions().back()->isSeparator()) menu->addSeparator();
+    // The app's own, before the plugins': not in their registry.
+    if (labels) {
+        QAction* manage = menu->addAction(QObject::tr("Manage Labels..."));
+        manage->setObjectName(QStringLiteral("usdcc.manage_labels"));
+        QObject::connect(manage, &QAction::triggered, menu, [context]() { showManageLabels(context); });
+    }
     for (const ServerAction* found : actions) {
         QMenu* parent = menu;
         const QStringList parts = QString::fromStdString(found->label).split(QLatin1Char('/'));
@@ -646,7 +715,7 @@ int addServerActions(QMenu* menu, const ServerActionContext& context) {
             reportFailure(title, runServerAction(id, context));
         });
     }
-    return int(actions.size());
+    return int(actions.size()) + (labels ? 1 : 0);
 }
 
 int addBuiltInAssetPathActions(QMenu* menu, const AssetPathContext& context, QWidget* dialogParent) {
@@ -662,6 +731,7 @@ int addBuiltInAssetPathActions(QMenu* menu, const AssetPathContext& context, QWi
     watchAsking(menu, actions, builtIns);
     const int added = addEntries(menu, actions, runner(context, dialogParent));
     attachRevisionMenu(menu, context);
+    attachLabelMenu(menu, {context}, dialogParent);
     return added;
 }
 
@@ -675,17 +745,24 @@ int addAssetPathActions(QMenu* menu, const std::vector<AssetPathContext>& contex
     }
     ensureBuiltInAssetPathActions();
     const std::weak_ptr<Stage> weak = stage;
-    // A submenu of revisions is one file's: none for several.
-    const auto applicable = [contexts]() {
+    // A submenu of revisions is one file's: none for several. Labels are a server's: for several
+    // files of one, which then have one list.
+    const std::string server = contexts.front().serverId();
+    const bool oneServer = !server.empty() && std::all_of(contexts.begin(), contexts.end(), [&server](const AssetPathContext& c) {
+        return c.serverId() == server;
+    });
+    const auto applicable = [contexts, oneServer]() {
         std::vector<ApplicableAssetPathAction> actions = AssetPathActions::instance().applicable(contexts);
         actions.erase(std::remove_if(actions.begin(), actions.end(),
-                                     [](const ApplicableAssetPathAction& a) { return a.id == "usdcc.revision"; }),
+                                     [oneServer](const ApplicableAssetPathAction& a) {
+                                         return a.id == "usdcc.revision" || (a.id == "usdcc.label" && !oneServer);
+                                     }),
                       actions.end());
         return actions;
     };
     const std::vector<ApplicableAssetPathAction> actions = applicable();
     watchAsking(menu, actions, applicable);
-    return addEntries(
+    const int added = addEntries(
         menu, actions,
         [contexts, undo, weak, dialogParent](const std::string& id, const QString& title) {
             const AssetPathAction* command = AssetPathActions::instance().find(id);
@@ -721,6 +798,8 @@ int addAssetPathActions(QMenu* menu, const std::vector<AssetPathContext>& contex
             });
             reportFailure(title, error);
         });
+    attachLabelMenu(menu, contexts, dialogParent);
+    return added;
 }
 
 void fillRevisionMenu(QMenu* menu, const AssetPathContext& context,
@@ -772,6 +851,258 @@ void fillRevisionMenu(QMenu* menu, const AssetPathContext& context,
     for (const usdcc::assets::Revision& revision : revisions) {
         add(revisionLine(revision), revision.id, QObject::tr("Pin to Revision %1").arg(QString::fromStdString(revision.id)));
     }
+}
+
+namespace {
+
+// A file a label is put on or taken off: where, which revision of it, and what the question
+// says of it.
+struct LabelTarget {
+    AssetPathContext context;
+    LabelChange change;
+    bool has = false;  // the revision has the label now
+};
+
+// A revision's id as a server's operation takes it: a number where it is one.
+QJsonValue revisionValue(const std::string& id) {
+    bool number = false;
+    const int value = QString::fromStdString(id).toInt(&number);
+    return number ? QJsonValue(value) : QJsonValue(QString::fromStdString(id));
+}
+
+// The first of `ids` in the order of `revisions` (newest first): what a pin to a label reads.
+std::string newestOf(const std::vector<usdcc::assets::Revision>& revisions, const std::set<std::string>& ids) {
+    for (const usdcc::assets::Revision& revision : revisions) {
+        if (ids.count(revision.id)) return revision.id;
+    }
+    return {};
+}
+
+// What putting `kind` on the revision of `context`'s file (`put`), or taking it off, changes.
+// Throws as AssetPathContext::revisions() does, and when the file has no such revision.
+LabelTarget labelTarget(const AssetPathContext& context, const std::string& revision, const usdcc::assets::LabelKind& kind) {
+    const std::vector<usdcc::assets::Revision> revisions = context.revisions();
+    const usdcc::assets::Revision* at = usdcc::assets::revisionFor(revisions, revision.empty() ? context.pin().value_or("") : revision);
+    if (!at) throw std::runtime_error(QObject::tr("Nothing is published yet").toStdString());
+    LabelTarget target{context, {}, false};
+    // Its name without the pin: the label is the file's, whatever this path reads.
+    const auto versioning = context.versioning();
+    target.change.name = versioning ? versioning->parse(context.name()).base : context.name();
+    target.change.revision = at->id;
+    std::set<std::string> holders;
+    for (const usdcc::assets::Revision& each : revisions) {
+        if (std::find(each.labels.begin(), each.labels.end(), kind.name) != each.labels.end()) holders.insert(each.id);
+    }
+    target.has = holders.count(at->id) > 0;
+    target.change.before = newestOf(revisions, holders);
+    if (target.has) {
+        holders.erase(at->id);
+    } else {
+        if (kind.unique) {
+            target.change.movedFrom = target.change.before;
+            holders.clear();
+        }
+        holders.insert(at->id);
+    }
+    target.change.after = newestOf(revisions, holders);
+    return target;
+}
+
+// Puts `label` on the revisions of `targets` (`put`), or takes it off them, on a worker, one call
+// a file: not all or nothing. One toast says what came of it, and one for each file refused.
+void changeLabel(const std::vector<LabelTarget>& targets, const std::string& label, bool put) {
+    struct Outcome {
+        int done = 0;
+        std::vector<std::string> failed;  // "name: why"
+    };
+    usdcc::core::runOnWorker(
+        QCoreApplication::instance(), {.category = "usdcc.assets", .what = "Label"},
+        [targets, label, put]() {
+            Outcome outcome;
+            for (const LabelTarget& target : targets) {
+                const QJsonObject with{{QStringLiteral("label"), QString::fromStdString(label)},
+                                       {QStringLiteral("revision"), revisionValue(target.change.revision)}};
+                usdcc::assets::Cancel cancel;
+                const usdcc::assets::Result<std::string> answer = target.context.call(
+                    put ? "put_label" : "remove_label", QJsonDocument(with).toJson(QJsonDocument::Compact).toStdString(), cancel);
+                if (answer.ok()) {
+                    ++outcome.done;
+                } else {
+                    outcome.failed.push_back(target.change.name + ": " +
+                                             (answer.message.empty() ? std::string(usdcc::assets::statusName(answer.status))
+                                                                     : answer.message));
+                }
+            }
+            return outcome;
+        },
+        [targets, label, put](std::optional<Outcome> outcome) {
+            if (!outcome) return;  // threw: logged
+            for (const LabelTarget& target : targets) target.context.forget();
+            for (const std::string& failure : outcome->failed) {
+                USDCC_LOG_TOAST(usdcc::core::LogLevel::Error, "usdcc.assets", "Label failed: {}", failure);
+            }
+            if (targets.size() == 1) {
+                if (outcome->done == 1) {
+                    USDCC_LOG_TOAST(usdcc::core::LogLevel::Info, "usdcc.assets", "{} is {} revision {} of {}", label, put ? "on" : "off",
+                                    targets.front().change.revision, targets.front().change.name);
+                }
+            } else {
+                USDCC_LOG_TOAST(usdcc::core::LogLevel::Info, "usdcc.assets", "{} is {} {} of {} files", label, put ? "on" : "off",
+                                outcome->done, targets.size());
+            }
+        });
+}
+
+}  // namespace
+
+QString labelQuestion(const std::string& label, bool put, const std::vector<LabelChange>& files) {
+    const QString name = QString::fromStdString(label);
+    if (files.empty()) return {};
+    if (files.size() == 1) {
+        const LabelChange& file = files.front();
+        const QString revision = QString::fromStdString(file.revision), of = QString::fromStdString(file.name);
+        const QString after = QString::fromStdString(file.after);
+        if (put) {
+            QString what;
+            if (!file.movedFrom.empty()) {
+                what = QObject::tr("%1 moves from revision %2 to %3 of %4.").arg(name, QString::fromStdString(file.movedFrom), revision, of);
+            } else if (file.before.empty()) {
+                what = QObject::tr("%1 goes on revision %2 of %3.").arg(name, revision, of);
+            } else {
+                what = QObject::tr("%1 goes on revision %2 of %3 too.").arg(name, revision, of);
+            }
+            const QString reads = file.after == file.before ? QObject::tr("Paths pinned to @%1 still read %2.").arg(name, after)
+                                                            : QObject::tr("Paths pinned to @%1 read %2 from now on.").arg(name, after);
+            return what + QLatin1Char(' ') + reads;
+        }
+        const QString what = QObject::tr("%1 comes off revision %2 of %3.").arg(name, revision, of);
+        QString reads;
+        if (file.after.empty()) {
+            reads = QObject::tr("Paths pinned to @%1 will stop reading.").arg(name);
+        } else if (file.after == file.before) {
+            reads = QObject::tr("Paths pinned to @%1 still read revision %2.").arg(name, after);
+        } else {
+            reads = QObject::tr("Paths pinned to @%1 will read revision %2 instead.").arg(name, after);
+        }
+        return what + QLatin1Char(' ') + reads;
+    }
+    const int count = int(files.size());
+    if (put) {
+        const int moved = int(std::count_if(files.begin(), files.end(), [](const LabelChange& file) { return !file.movedFrom.empty(); }));
+        QString text = QObject::tr("%1 goes on the revisions of %2 files.").arg(name).arg(count);
+        if (moved > 0) text += QLatin1Char(' ') + QObject::tr("On %1 of them it moves from another revision.").arg(moved);
+        return text + QLatin1Char(' ') + QObject::tr("Paths pinned to @%1 read what it's on from now on.").arg(name);
+    }
+    const int stopped = int(std::count_if(files.begin(), files.end(), [](const LabelChange& file) { return file.after.empty(); }));
+    const int older = int(std::count_if(files.begin(), files.end(), [](const LabelChange& file) {
+        return !file.after.empty() && file.after != file.before;
+    }));
+    QString text = QObject::tr("%1 comes off the revisions of %2 files.").arg(name).arg(count);
+    if (stopped > 0) text += QLatin1Char(' ') + QObject::tr("Paths pinned to @%1 will stop reading on %2 of them.").arg(name).arg(stopped);
+    if (older > 0) text += QLatin1Char(' ') + QObject::tr("On %1 they will read an older revision instead.").arg(older);
+    return text;
+}
+
+void fillLabelMenu(QMenu* menu, const std::vector<AssetPathContext>& contexts, const std::string& revision, QWidget* dialogParent) {
+    if (!menu || contexts.empty()) return;
+    menu->clear();
+    menu->setToolTipsVisible(true);
+    // The server's list, then for each file what each label of it would change.
+    std::vector<usdcc::assets::LabelKind> kinds;
+    std::vector<std::vector<LabelTarget>> targets;  // by label, then by file
+    QString problem;
+    // Filled again as servers answer, until the menu closes; one watcher however often.
+    const auto watch = [menu, contexts, revision, dialogParent]() {
+        const QString watching = QStringLiteral("usdcc.label.watcher");
+        if (menu->findChild<QObject*>(watching, Qt::FindDirectChildrenOnly)) return;
+        auto* watcher = new QObject(menu);
+        watcher->setObjectName(watching);
+        QObject::connect(&AssetAnswers::instance(), &AssetAnswers::changed, watcher,
+                         [menu, contexts, revision, dialogParent]() { fillLabelMenu(menu, contexts, revision, dialogParent); });
+        QObject::connect(menu, &QMenu::aboutToHide, watcher, [watcher]() {
+            watcher->setObjectName(QString());  // not found if it opens again meanwhile
+            watcher->deleteLater();
+        });
+    };
+    try {
+        kinds = contexts.front().labelKinds();
+        // Labels typed before the server had a list, where a revision has one: taken off as any.
+        for (const AssetPathContext& context : contexts) {
+            for (const usdcc::assets::Revision& each : context.revisions()) {
+                for (const std::string& name : each.labels) {
+                    const bool listed = std::any_of(kinds.begin(), kinds.end(), [&name](const usdcc::assets::LabelKind& kind) { return kind.name == name; });
+                    if (!listed) kinds.push_back(usdcc::assets::LabelKind{name, {}, false, "labels", {}, true});
+                }
+            }
+        }
+        for (const usdcc::assets::LabelKind& kind : kinds) {
+            std::vector<LabelTarget> of;
+            for (const AssetPathContext& context : contexts) {
+                try {
+                    of.push_back(labelTarget(context, revision, kind));
+                } catch (const AskingServer&) {
+                    throw;
+                } catch (const std::exception& error) {
+                    // Of several, which one it is.
+                    if (contexts.size() == 1) throw;
+                    throw std::runtime_error(context.name() + ": " + error.what());
+                }
+            }
+            targets.push_back(std::move(of));
+        }
+    } catch (const AskingServer&) {
+        problem = QObject::tr("Loading…");
+        watch();
+    } catch (const std::exception& error) {
+        problem = QString::fromStdString(error.what());
+    }
+    if (!problem.isEmpty()) {
+        menu->addAction(problem)->setEnabled(false);
+        return;
+    }
+    for (std::size_t i = 0; i < kinds.size(); ++i) {
+        const usdcc::assets::LabelKind& kind = kinds[i];
+        const std::vector<LabelTarget>& of = targets[i];
+        const bool any = std::any_of(of.begin(), of.end(), [](const LabelTarget& target) { return target.has; });
+        const bool all = std::all_of(of.begin(), of.end(), [](const LabelTarget& target) { return target.has; });
+        // A retired one is there to be seen and taken off, where a revision has it.
+        if (kind.retired && !any) continue;
+        QAction* action = menu->addAction(QString::fromStdString(kind.name));
+        action->setObjectName(QStringLiteral("usdcc.label.") + QString::fromStdString(kind.name));
+        action->setCheckable(true);
+        action->setChecked(all);
+        action->setToolTip(QString::fromStdString(kind.description));
+        QString why;
+        try {
+            if (!contexts.front().can(kind.needs)) {
+                why = QObject::tr("You need the right '%1' in this library").arg(QString::fromStdString(kind.needs));
+            }
+        } catch (const AskingServer& asking) {
+            why = QString::fromUtf8(asking.what());
+            watch();
+        }
+        if (!why.isEmpty()) {
+            action->setEnabled(false);
+            action->setToolTip(why);
+            continue;
+        }
+        // Checked: off every file's revision. Else: on those that haven't it, but a retired one,
+        // which isn't put on any more, off those that have it.
+        const bool put = !all && !kind.retired;
+        if (kind.retired) action->setToolTip(QObject::tr("Retired: it isn't put on any more, only taken off"));
+        std::vector<LabelTarget> changed;
+        for (const LabelTarget& target : of) {
+            if (target.has != put) changed.push_back(target);
+        }
+        QObject::connect(action, &QAction::triggered, menu, [changed, name = kind.name, put, dialogParent]() {
+            std::vector<LabelChange> changes;
+            for (const LabelTarget& target : changed) changes.push_back(target.change);
+            QWidget* parent = dialogParent ? dialogParent : QApplication::activeWindow();
+            if (QMessageBox::question(parent, QObject::tr("Label"), labelQuestion(name, put, changes)) != QMessageBox::Yes) return;
+            changeLabel(changed, name, put);
+        });
+    }
+    if (menu->isEmpty()) menu->addAction(QObject::tr("The server has no labels"))->setEnabled(false);
 }
 
 QString revisionSummary(const AssetPathContext& context) {

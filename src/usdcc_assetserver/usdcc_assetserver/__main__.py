@@ -7,10 +7,13 @@
                             [--port 8443] [--store-public-url https://store.studio.local]
                             [--events-token-file token.txt] [--certfile cert.pem --keyfile key.pem]
     usdcc-assetserver scan  --store http://127.0.0.1:9000 --library show --state /var/lib/assetserver
+    usdcc-assetserver labels add review --store http://127.0.0.1:9000 --library show
+                            --state /var/lib/assetserver [--unique] [--needs write] [--color amber]
 
 `setup` makes a library: its bucket in the store, with its versions kept and, with --events, its
 changes reported. `users` keeps the logins. `serve` is the server. `scan` makes the server's
-index equal to the store now, which the server also does by itself every night.
+index equal to the store now, which the server also does by itself every night. `labels` keeps
+the list of the labels a library has for its revisions (docs/REVISION_LABELS.md §3.1).
 
 The store's keys are read from --store-keys, a JSON file with "access_key" and "secret_key" that
 only the server's user can read, or from USDCC_ASSETSERVER_STORE_ACCESS_KEY and
@@ -35,6 +38,7 @@ import httpx
 
 from . import __version__
 from .auth import RIGHTS, BadUsers, Users
+from .labels import COLORS, NEEDS, Kind, LabelList, LabelLists, LabelRefused
 from .library import Libraries, NoLibrary, why_not_a_name
 from .sigv4 import Keys
 from .store import Store, StoreError
@@ -227,6 +231,93 @@ async def serve(
         await store.close()
 
 
+def _said(labels: LabelList, library: str) -> str:
+    """The list as lines, one for a label."""
+    if not labels.kinds:
+        return f"The library '{library}' has no labels."
+    wide = max(len(kind.name) for kind in labels.kinds)
+    lines = [
+        "  ".join(
+            part
+            for part in (
+                kind.name.ljust(wide),
+                "unique" if kind.unique else "shared",
+                f"needs {kind.needs}".ljust(len("needs labels")),
+                kind.color,
+                "retired" if kind.retired else "",
+                kind.description,
+            )
+            if part
+        )
+        for kind in labels.kinds
+    ]
+    if not labels.etag:
+        lines.insert(0, f"The library '{library}' has no list of its own, and so:")
+    return "\n".join(lines)
+
+
+def _changed(kinds: list[Kind], arguments: argparse.Namespace) -> tuple[list[Kind], str]:
+    """The list after `labels add|retire|remove`, and what to say when it's written."""
+    name = arguments.name
+    at = next((place for place, kind in enumerate(kinds) if kind.name == name), None)
+    if arguments.labels_command == "add":
+        was = kinds[at] if at is not None else Kind(name)
+        now = Kind(
+            name,
+            was.description if arguments.description is None else arguments.description.strip(),
+            was.unique if arguments.unique is None else arguments.unique,
+            arguments.needs or was.needs,
+            was.color if arguments.color is None else ("" if arguments.color == "none" else arguments.color),
+            retired=False,
+        )
+        if at is None:
+            return [*kinds, now], f"'{name}' is a label of '{arguments.library}' now."
+        return [*kinds[:at], now, *kinds[at + 1 :]], f"'{name}' is changed."
+    if at is None:
+        raise Refused(f"'{name}' isn't a label of the library '{arguments.library}'")
+    if arguments.labels_command == "retire":
+        was = kinds[at]
+        retired = Kind(was.name, was.description, was.unique, was.needs, was.color, retired=True)
+        return [*kinds[:at], retired, *kinds[at + 1 :]], (
+            f"'{name}' is retired: it stays where it is, and isn't put on any more."
+        )
+    return [*kinds[:at], *kinds[at + 1 :]], f"'{name}' is off the list."
+
+
+async def labels(arguments: argparse.Namespace, client: httpx.AsyncClient | None = None) -> str:
+    """The list of a library's labels: what it is, a label more or changed, one retired, one less."""
+    from .index.sqlite import SqliteIndex
+
+    name = arguments.library
+    refusal = why_not_a_name(name)
+    if refusal:
+        raise Refused(refusal)
+    listing = arguments.labels_command == "list"
+    # A change asks the server's index what the library's revisions have, after a scan, so it's
+    # asked of what the store has now. A listing asks nothing of it.
+    store = _store(arguments, client)
+    index = SqliteIndex(":memory:" if listing else _state(arguments) / INDEX_FILE)
+    try:
+        libraries = Libraries(store, index, [name], scan_hours=0)
+        await _checked(libraries)
+        lists = LabelLists(store, index)
+        try:
+            found = await lists.read(name)
+            if listing:
+                return _said(found, name)
+            kinds, said = _changed(list(found.kinds), arguments)
+            await libraries.scan(name)
+            await lists.write(name, kinds, base=found.etag)
+        except LabelRefused as refused:
+            raise Refused(refused.message) from refused
+        except StoreError as failure:
+            raise Refused(failure.message if failure.status == 0 else f"The store refused: {failure}") from failure
+        return said
+    finally:
+        index.close()
+        await store.close()
+
+
 def users(arguments: argparse.Namespace) -> str:
     """The logins: a user and a token more, who there is, a user less."""
     known = Users(_state(arguments) / USERS_FILE)
@@ -341,6 +432,48 @@ def parser() -> argparse.ArgumentParser:
     removed = which.add_parser("remove", help="a user and their tokens, gone")
     removed.add_argument("name")
     of_the_state(removed)
+
+    listed = commands.add_parser(
+        "labels",
+        help="the labels a library has",
+        description="The list of the labels a library has for its revisions. Only these can be put on one.",
+    )
+    what = listed.add_subparsers(dest="labels_command", required=True, metavar="<list|add|retire|remove>")
+
+    def of_a_library(command: argparse.ArgumentParser, changes: bool) -> None:
+        of_the_store(command)
+        command.add_argument("--library", required=True, metavar="NAME", help="the library")
+        if changes:
+            of_the_state(command)
+
+    of_a_library(what.add_parser("list", help="the labels, in the order they're shown"), False)
+    more = what.add_parser(
+        "add",
+        help="a label more; one that's there is changed, and a retired one comes back",
+        description="Adds a label to the end of the list, or changes the one of that name: only what's given.",
+    )
+    more.add_argument("name")
+    of_a_library(more, True)
+    kinds = more.add_mutually_exclusive_group()
+    kinds.add_argument(
+        "--unique", dest="unique", action="store_true", default=None, help="on one revision of a file at a time"
+    )
+    kinds.add_argument(
+        "--shared",
+        dest="unique",
+        action="store_false",
+        default=None,
+        help="on as many as it's put on (as a new one is)",
+    )
+    more.add_argument("--needs", choices=NEEDS, default=None, help="the right to put it on and take it off (labels)")
+    more.add_argument("--description", default=None, metavar="TEXT", help="what it means, for a tooltip")
+    more.add_argument("--color", choices=(*COLORS, "none"), default=None, help="the color it's drawn in")
+    retired = what.add_parser("retire", help="a label that stays where it is, and isn't put on any more")
+    retired.add_argument("name")
+    of_a_library(retired, True)
+    less = what.add_parser("remove", help="a label off the list, when no revision has it")
+    less.add_argument("name")
+    of_a_library(less, True)
     return top
 
 
@@ -349,6 +482,8 @@ async def run(arguments: argparse.Namespace, client: httpx.AsyncClient | None = 
         return await serve(arguments, client)
     if arguments.command == "scan":
         return await scan(arguments, client)
+    if arguments.command == "labels":
+        return await labels(arguments, client)
     # The name first: it needs neither the keys nor the store to be wrong.
     refusal = why_not_a_name(arguments.library)
     if refusal:

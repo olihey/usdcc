@@ -20,8 +20,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fake_store import FakeS3
 
 from usdcc_assetserver import __main__ as command
+from usdcc_assetserver.labels import LIST_KEY, labels_key
 from usdcc_assetserver.library import why_not_a_name
 from usdcc_assetserver.sigv4 import Keys
+from usdcc_assetserver.store import Store
 
 KEYS = Keys("access", "secret")
 ARN = "arn:rustfs:sqs:us-east-1:primary:webhook"
@@ -38,7 +40,9 @@ class Names(unittest.TestCase):
         self.assertIn("invite link of Peers", why_not_a_name("join"))
 
 
-class Setup(unittest.IsolatedAsyncioTestCase):
+class Commands(unittest.IsolatedAsyncioTestCase):
+    """A store in memory, and its keys in the environment."""
+
     async def asyncSetUp(self) -> None:
         self.fake = FakeS3(KEYS)
         self.client = httpx.AsyncClient(transport=self.fake.transport())
@@ -55,6 +59,8 @@ class Setup(unittest.IsolatedAsyncioTestCase):
         parsed = command.parser().parse_args(["setup", "--store", "http://127.0.0.1:9000", *arguments])
         return await command.run(parsed, self.client)
 
+
+class Setup(Commands):
     async def test_a_library_is_made_and_made_again(self) -> None:
         said = await self.run_setup("--library", "show", "--events", ARN)
         self.assertIn("'show' is there", said)
@@ -93,6 +99,77 @@ class Setup(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(command.Refused) as raised:
             await command.run(parsed, self.client)
         self.assertIn("no path", str(raised.exception))
+
+
+class Labels(Commands):
+    """`labels`: the list of a library's labels, kept in the store (docs/REVISION_LABELS.md §3.1)."""
+
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        await self.run_setup("--library", "show")
+        state = tempfile.TemporaryDirectory()
+        self.addCleanup(state.cleanup)
+        self.state = state.name
+
+    async def labels(self, *arguments: str) -> str:
+        where = ["--store", "http://127.0.0.1:9000", "--library", "show"]
+        if arguments[0] != "list":
+            where += ["--state", self.state]
+        return await command.run(command.parser().parse_args(["labels", *arguments, *where]), self.client)
+
+    async def test_a_list_is_made_changed_and_said(self) -> None:
+        said = await self.labels("list")
+        self.assertIn("no list of its own", said)
+        self.assertIn("approved  unique  needs labels", said)
+        self.assertIn(
+            "is a label", await self.labels("add", "review", "--needs", "write", "--description", "For the lead")
+        )
+        self.assertIn("is a label", await self.labels("add", "client", "--color", "blue"))
+        # What the library had without a list is on it, first.
+        self.assertEqual(
+            (await self.labels("list")).splitlines(),
+            [
+                "approved  unique  needs labels",
+                "review    shared  needs write   For the lead",
+                "client    shared  needs labels  blue",
+            ],
+        )
+        stored = json.loads(self.fake.buckets["show"].keys[LIST_KEY][-1].data)
+        self.assertEqual([kind["name"] for kind in stored["labels"]], ["approved", "review", "client"])
+        # One that's there is changed, in what's given only.
+        self.assertIn("is changed", await self.labels("add", "review", "--unique", "--color", "amber"))
+        self.assertIn("review    unique  needs write   amber  For the lead", await self.labels("list"))
+        self.assertIn("is changed", await self.labels("add", "review", "--shared", "--color", "none"))
+        self.assertIn("review    shared  needs write   For the lead", await self.labels("list"))
+        self.assertIn("is retired", await self.labels("retire", "client"))
+        self.assertIn("client    shared  needs labels  blue  retired", await self.labels("list"))
+        # Added again, a retired one comes back.
+        await self.labels("add", "client")
+        self.assertNotIn("retired", await self.labels("list"))
+        self.assertIn("off the list", await self.labels("remove", "client"))
+        self.assertNotIn("client", await self.labels("list"))
+
+    async def test_what_it_refuses(self) -> None:
+        for name in ("Review", "newest"):
+            with self.assertRaises(command.Refused) as raised:
+                await self.labels("add", name)
+            self.assertIn("can't be a label", str(raised.exception))
+        for what in ("retire", "remove"):
+            with self.assertRaises(command.Refused) as raised:
+                await self.labels(what, "nothing")
+            self.assertIn("isn't a label", str(raised.exception))
+        # A label that's on a revision stays on the list: the store is scanned for it, each time.
+        store = Store("http://127.0.0.1:9000", KEYS, client=self.client)
+        on = {"format": "usdcc-labels", "version": 2, "labels": {"approved": [{"revision": 2}, {"revision": 1}]}}
+        await store.put_small("show", labels_key("oli/test.usda"), json.dumps(on).encode())
+        with self.assertRaises(command.Refused) as raised:
+            await self.labels("remove", "approved")
+        self.assertIn("retire it instead", str(raised.exception))
+        await self.labels("add", "approved", "--shared")
+        with self.assertRaises(command.Refused) as raised:
+            await self.labels("add", "approved", "--unique")
+        self.assertIn("more than one revision of 'oli/test.usda'", str(raised.exception))
+        self.assertIn("is retired", await self.labels("retire", "approved"))
 
 
 class StoreKeys(unittest.TestCase):

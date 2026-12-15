@@ -828,13 +828,56 @@ ServerResponse jsonAnswer(std::string body, int code = 200) {
     return response;
 }
 
+// The labels of a file in the order of the library's list, then those it hasn't by name.
+std::vector<std::string> labelOrder(const AssetServerFake& server, const std::map<std::string, std::set<int>>& labels) {
+    std::vector<std::string> order;
+    for (const AssetServerFake::Kind& kind : server.kinds) {
+        if (labels.count(kind.name) && !labels.at(kind.name).empty()) order.push_back(kind.name);
+    }
+    for (const auto& [name, revisions] : labels) {
+        if (!revisions.empty() && std::find(order.begin(), order.end(), name) == order.end()) order.push_back(name);
+    }
+    return order;
+}
+
+const AssetServerFake::Kind* kindOf(const AssetServerFake& server, const std::string& name) {
+    for (const AssetServerFake::Kind& kind : server.kinds) {
+        if (kind.name == name) return &kind;
+    }
+    return nullptr;
+}
+
+bool hasRight(const AssetServerFake& server, const std::string& right) {
+    if (server.isAdmin) return true;
+    return right == "write" ? server.mayWrite.load() : right == "labels" ? server.mayLabel.load()
+                                                                         : false;
+}
+
+std::string kindJson(const AssetServerFake::Kind& kind) {
+    std::string json = "{\"name\": " + jsonText(kind.name) + ", \"description\": " + jsonText(kind.description) +
+                       ", \"unique\": " + (kind.unique ? "true" : "false") + ", \"needs\": " + jsonText(kind.needs);
+    if (!kind.color.empty()) json += ", \"color\": " + jsonText(kind.color);
+    return json + ", \"retired\": " + (kind.retired ? "true" : "false") + "}";
+}
+
+// {"approved": 7, "review": 9}: each label of the file with the newest revision that has it.
+std::string labelsJson(const AssetServerFake& server, const std::string& file) {
+    std::string json = "{";
+    if (const auto labels = server.labels.find(file); labels != server.labels.end()) {
+        for (const std::string& label : labelOrder(server, labels->second)) {
+            json += (json.size() > 1 ? ", " : "") + jsonText(label) + ": " + std::to_string(*labels->second.at(label).rbegin());
+        }
+    }
+    return json + "}";
+}
+
 std::string revisionJson(const AssetServerFake& server, const std::string& file, const AssetServerFake::Published& one) {
     std::string json = "{\"revision\": " + std::to_string(one.number) + ", \"time\": \"" + isoDate(kModified + one.number) +
                        "\", \"by\": " + jsonText(one.by) + ", \"note\": " + jsonText(one.note) + ", \"labels\": [";
     bool first = true;
     if (const auto labels = server.labels.find(file); labels != server.labels.end()) {
-        for (const auto& [label, number] : labels->second) {
-            if (number != one.number) continue;
+        for (const std::string& label : labelOrder(server, labels->second)) {
+            if (!labels->second.at(label).count(one.number)) continue;
             json += (first ? "" : ", ") + jsonText(label);
             first = false;
         }
@@ -872,6 +915,19 @@ std::optional<AssetServerFake::Published> publishFile(AssetServerFake& server, c
     return one;
 }
 
+// `<file>@<label>` made what a path pinned to the label reads: the newest revision with it, or
+// nothing when none has it.
+void copyLabelled(AssetServerFake& server, const std::string& path, const std::string& label) {
+    const fs::path labelled = server.root / usdcc::assets::fromUtf8(path + "@" + label);
+    const std::set<int>& on = server.labels[path][label];
+    std::error_code error;
+    if (on.empty()) {
+        fs::remove(labelled, error);
+    } else {
+        copyFile(server.root / usdcc::assets::fromUtf8(path + "@" + std::to_string(*on.rbegin())), labelled);
+    }
+}
+
 // /revisions/<file> and /labels/<label>/<file> (docs/FILE_REVISIONS.md §3.3).
 ServerResponse serveRevisions(AssetServerFake& server, const ServerRequest& request, const std::string& call) {
     const bool isLabels = call.rfind("/labels/", 0) == 0;
@@ -897,8 +953,11 @@ ServerResponse serveRevisions(AssetServerFake& server, const ServerRequest& requ
         for (auto one = all.rbegin(); one != all.rend(); ++one) json += (one == all.rbegin() ? "" : ", ") + revisionJson(server, path, *one);
         json += "], \"labels\": {";
         bool first = true;
-        for (const auto& [name, number] : server.labels[path]) {
-            json += (first ? "" : ", ") + jsonText(name) + ": " + std::to_string(number);
+        for (const std::string& name : labelOrder(server, server.labels[path])) {
+            json += (first ? "" : ", ") + jsonText(name) + ": [";
+            const std::set<int>& on = server.labels[path][name];
+            for (auto number = on.rbegin(); number != on.rend(); ++number) json += (number == on.rbegin() ? "" : ", ") + std::to_string(*number);
+            json += "]";
             first = false;
         }
         return jsonAnswer(json + "}}");
@@ -946,17 +1005,34 @@ ServerResponse serveRevisions(AssetServerFake& server, const ServerRequest& requ
         return jsonAnswer("{\"published\": [" + published + "], \"unchanged\": [" + unchanged + "]}", published.empty() ? 200 : 201);
     }
     if (!isLabels) return refusal(405, "not_this_way", "GET or POST");
-    if (!server.mayLabel) return refusal(403, "not_allowed", "'" + server.user + "' may not move labels in the library '" + server.library + "'");
     if (!isPinText(label) || std::isdigit(static_cast<unsigned char>(label.front()))) return refusal(400, "bad_label", "'" + label + "' can't be a label");
-    const fs::path labelled = server.root / usdcc::assets::fromUtf8(path + "@" + label);
+    // A server from before a library had a list: any name is a label, on one revision.
+    const AssetServerFake::Kind any{label, "", true};
+    const AssetServerFake::Kind* kind = server.hasLabelList ? kindOf(server, label) : &any;
+    const std::map<std::string, std::string> query = queryOf(request.target);
     if (request.method == "DELETE") {
-        if (!server.labels[path].erase(label)) return refusal(404, "not_found", "'" + path + "' has no label '" + label + "'");
-        fs::remove(labelled, error);
+        if (!hasRight(server, kind ? kind->needs : "labels")) {
+            return refusal(403, "not_allowed", "'" + server.user + "' may not take '" + label + "' off in the library '" + server.library + "'");
+        }
+        std::set<int>& on = server.labels[path][label];
+        const int number = query.count("revision") ? std::stoi(query.at("revision")) : 0;
+        if (on.empty() || (number && !on.count(number))) return refusal(404, "not_found", "'" + path + "' has no label '" + label + "'");
+        if (number) {
+            on.erase(number);
+        } else {
+            on.clear();
+        }
+        copyLabelled(server, path, label);
         ServerResponse response;
         response.code = 204;
         return response;
     }
     if (request.method != "PUT") return refusal(405, "not_this_way", "PUT or DELETE");
+    if (!kind) return refusal(400, "unknown_label", "The library '" + server.library + "' has no label '" + label + "'");
+    if (!hasRight(server, kind->needs)) {
+        return refusal(403, "not_allowed", "'" + server.user + "' may not put '" + label + "' on in the library '" + server.library + "'");
+    }
+    if (kind->retired) return refusal(409, "retired", "'" + label + "' is retired: it isn't put on a revision any more");
     const PXR_NS::JsValue asked = PXR_NS::JsParseString(request.body);
     const int number = asked.IsObject() && asked.GetJsObject().count("revision") && asked.GetJsObject().at("revision").IsInt()
                            ? asked.GetJsObject().at("revision").GetInt()
@@ -964,10 +1040,71 @@ ServerResponse serveRevisions(AssetServerFake& server, const ServerRequest& requ
     if (number < 1 || number > int(server.published[path].size())) {
         return refusal(404, "no_revision", "'" + path + "' has no revision " + std::to_string(number));
     }
-    server.labels[path][label] = number;
-    copyFile(server.root / usdcc::assets::fromUtf8(path + "@" + std::to_string(number)), labelled);
+    std::set<int>& on = server.labels[path][label];
+    std::string moved;
+    if (kind->unique) {
+        if (!on.empty() && !on.count(number)) moved = ", \"moved_from\": " + std::to_string(*on.begin());
+        on.clear();
+    }
+    on.insert(number);
+    copyLabelled(server, path, label);
     return jsonAnswer("{\"file\": " + jsonText(path) + ", \"label\": " + jsonText(label) + ", \"revision\": " + std::to_string(number) +
-                      ", \"by\": " + jsonText(server.user) + ", \"time\": \"" + isoDate(kModified) + "\"}");
+                      ", \"by\": " + jsonText(server.user) + ", \"time\": \"" + isoDate(kModified) + "\"" + moved + "}");
+}
+
+// GET and PUT /labels: the library's list (docs/REVISION_LABELS.md §3.2).
+ServerResponse serveLabelList(AssetServerFake& server, const ServerRequest& request) {
+    const std::lock_guard<std::mutex> lock(server.mutex);
+    const auto answer = [&server]() {
+        std::string json = "{\"labels\": [";
+        for (size_t i = 0; i < server.kinds.size(); ++i) json += (i ? ", " : "") + kindJson(server.kinds[i]);
+        ServerResponse response = jsonAnswer(json + "], \"etag\": \"list-" + std::to_string(server.listVersion) + "\", \"listed\": true}");
+        response.headers.push_back({"ETag", "list-" + std::to_string(server.listVersion)});
+        return response;
+    };
+    if (request.method == "GET") return answer();
+    if (request.method != "PUT") return refusal(405, "not_this_way", "GET or PUT");
+    if (!server.isAdmin) return refusal(403, "not_allowed", "'" + server.user + "' may not change the labels of the library '" + server.library + "'");
+    const std::string base = headerOf(request, "if-match");
+    if (!base.empty() && base != "list-" + std::to_string(server.listVersion)) {
+        return refusal(412, "changed", "The labels of '" + server.library + "' were changed meanwhile");
+    }
+    const PXR_NS::JsValue asked = PXR_NS::JsParseString(request.body);
+    if (!asked.IsObject() || !asked.GetJsObject().count("labels") || !asked.GetJsObject().at("labels").IsArray()) {
+        return refusal(400, "bad_request", "'labels': a list");
+    }
+    std::vector<AssetServerFake::Kind> kinds;
+    for (const PXR_NS::JsValue& value : asked.GetJsObject().at("labels").GetJsArray()) {
+        if (!value.IsObject()) continue;
+        const PXR_NS::JsObject& one = value.GetJsObject();
+        const auto text = [&one](const char* key, const char* fallback) {
+            return one.count(key) && one.at(key).IsString() ? one.at(key).GetString() : std::string(fallback);
+        };
+        const auto flag = [&one](const char* key) { return one.count(key) && one.at(key).IsBool() && one.at(key).GetBool(); };
+        AssetServerFake::Kind kind{text("name", ""), text("description", ""), flag("unique"), text("needs", "labels"), text("color", ""),
+                                   flag("retired")};
+        if (!isPinText(kind.name) || std::isdigit(static_cast<unsigned char>(kind.name.front())) || kind.name == "newest" ||
+            kind.name == "latest") {
+            return refusal(400, "bad_label", "'" + kind.name + "' can't be a label");
+        }
+        kinds.push_back(std::move(kind));
+    }
+    // One that's gone and still on a revision, and one made unique that's on several of a file.
+    for (const auto& [file, labels] : server.labels) {
+        for (const auto& [name, on] : labels) {
+            if (on.empty()) continue;
+            const auto kept = std::find_if(kinds.begin(), kinds.end(), [&name](const AssetServerFake::Kind& kind) { return kind.name == name; });
+            if (kept == kinds.end() && kindOf(server, name)) {
+                return refusal(409, "in_use", "'" + name + "' is on a revision of '" + file + "': retire it instead");
+            }
+            if (kept != kinds.end() && kept->unique && on.size() > 1) {
+                return refusal(409, "not_unique", "'" + name + "' is on " + std::to_string(on.size()) + " revisions of '" + file + "'");
+            }
+        }
+    }
+    server.kinds = std::move(kinds);
+    ++server.listVersion;
+    return answer();
 }
 
 }  // namespace
@@ -975,6 +1112,15 @@ ServerResponse serveRevisions(AssetServerFake& server, const ServerRequest& requ
 void AssetServerFake::heard() {
     const std::lock_guard<std::mutex> lock(mutex);
     before.clear();
+}
+
+void AssetServerFake::label(const std::string& file, const std::string& label, int number) {
+    const std::lock_guard<std::mutex> lock(mutex);
+    const Kind* kind = kindOf(*this, label);
+    std::set<int>& on = labels[file][label];
+    if (kind && kind->unique) on.clear();
+    on.insert(number);
+    copyLabelled(*this, file, label);
 }
 
 ServerResponse serveAssetServerApi(AssetServerFake& server, const ServerRequest& request) {
@@ -1006,6 +1152,7 @@ ServerResponse serveAssetServerApi(AssetServerFake& server, const ServerRequest&
         std::string rights = "\"read\"";
         if (server.mayWrite) rights += ", \"write\"";
         if (server.mayLabel) rights += ", \"labels\"";
+        if (server.isAdmin) rights += ", \"admin\"";
         const std::string address = server.publicUrl.empty() ? "http://" + headerOf(request, "host") : server.publicUrl;
         std::string libraries = "{\"name\": " + jsonText(server.library) + ", \"url\": " + jsonText(address + base) + ", \"rights\": [" +
                                 rights + "]}";
@@ -1018,6 +1165,11 @@ ServerResponse serveAssetServerApi(AssetServerFake& server, const ServerRequest&
     if (target.rfind(base + "/", 0) != 0) return refusal(404, "no_library", "There's no such library");
     const std::string call = target.substr(base.size());
     if (call == "/uploads") return signUploads(server, request);
+    if (call == "/labels") {
+        // A server from before the list has no such call: its router's answer.
+        if (!server.hasLabelList) return jsonAnswer("{\"detail\": \"Not Found\"}", 404);
+        return serveLabelList(server, request);
+    }
     if (call.rfind("/revisions/", 0) == 0 || call.rfind("/labels/", 0) == 0) return serveRevisions(server, request, call);
     const bool isTree = call == "/tree" || call.rfind("/tree/", 0) == 0;
     if (!isTree && call.rfind("/files/", 0) != 0) return refusal(404, "not_found", "Not found");
@@ -1049,6 +1201,14 @@ ServerResponse serveAssetServerApi(AssetServerFake& server, const ServerRequest&
             const std::string below = path.empty() ? name : path + "/" + name;
             if (folder && !indexedFolder(server, below, each.path())) continue;
             if (!folder && !indexed(server, below, each.path(), &facts[name].first, &facts[name].second)) continue;
+            // ?label=: the files with it on a revision, and every folder.
+            if (!folder && server.hasLabelList && query.count("label")) {
+                const std::lock_guard<std::mutex> lock(server.mutex);
+                const auto labels = server.labels.find(below);
+                if (labels == server.labels.end() || !labels->second.count(query.at("label")) || labels->second.at(query.at("label")).empty()) {
+                    continue;
+                }
+            }
             names.push_back({name, folder});
         }
         std::sort(names.begin(), names.end());
@@ -1075,6 +1235,11 @@ ServerResponse serveAssetServerApi(AssetServerFake& server, const ServerRequest&
                 const std::pair<uint64_t, std::string>& listed = facts[names[i].first];
                 json += ", \"size\": " + std::to_string(listed.first) + ", \"time\": \"" + isoDate(kModified) + "\", \"etag\": " +
                         jsonText(listed.second);
+                if (server.hasLabelList) {
+                    const std::lock_guard<std::mutex> lock(server.mutex);
+                    const std::string labels = labelsJson(server, path.empty() ? names[i].first : path + "/" + names[i].first);
+                    if (labels.size() > 2) json += ", \"labels\": " + labels;
+                }
             }
             json += "}";
         }

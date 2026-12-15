@@ -106,6 +106,9 @@ public:
     // From the server, on a worker, newest first.
     virtual Result<std::vector<Revision>> revisions(const Endpoint& endpoint, const std::string& path,
                                                     Cancel& cancel) = 0;
+    // The labels the server has for its revisions, in its order (REVISION_LABELS.md §4.1).
+    // Not supported unless overridden: a protocol whose labels are any name.
+    virtual Result<std::vector<LabelKind>> labels(const Endpoint& endpoint, Cancel& cancel);
 };
 
 void registerVersioning(const std::string& scheme, std::shared_ptr<Versioning> versioning);
@@ -116,7 +119,11 @@ std::shared_ptr<Versioning> versioningFor(const std::string& scheme);
 
 - **Optional, beside the transport.** A protocol without one has no revision UI, and its
   commands (§5) still work.
-- **In Python** the same three calls, with `usdcc.assets.register_versioning(scheme, obj)`.
+- **In Python** the same three calls, with `usdcc.assets.register_versioning(scheme, obj)`, and
+  `labels(server)` for one with a list of labels.
+- **A list of labels** (`LabelKind`: name, description, unique, the right it needs, color,
+  retired) is what the Label menu is made from ([REVISION_LABELS.md](REVISION_LABELS.md) §4.2);
+  kept as revisions are, by server.
 - **`parse` and `withPin` are text only,** so a menu and the asset field can call them on the
   main thread.
 - **An `@` in a path** (the asset server's `Crate.usd@12`) ends USDA's `@…@` quoting. OpenUSD
@@ -220,8 +227,12 @@ std::shared_ptr<Versioning> versioningFor(const std::string& scheme);
   `usd`, and the disk cache's copy keeps `.usd`. A pinned path is looked up with a stat of its
   own, not in its folder's listing, which has only the newest.
 - **Its `call()`:** `history`, `publish` (`{"note"}`, or on a folder `{"note", "files"}`),
-  `move_label` (`{"label", "revision"}`) and `remove_label` (`{"label"}`), on the file the path
-  names without its pin; the server's answer comes back as it is.
+  `put_label` (`{"label", "revision"}`; `move_label` is its older name) and `remove_label`
+  (`{"label"}`, with `"revision"` off that one only), on the file the path names without its
+  pin; `labels` and `set_labels` (`{"labels", "etag"}`) for the library's list. The server's
+  answer comes back as it is.
+- **Its `labels()`:** `GET labels`, the library's list; from a server older than the list,
+  `approved`, unique.
 - **Its `rights()`:** `GET /api/v1`'s rights for the endpoint's library: `read`, `write`,
   `labels`, `meta`; `admin` is all of them.
 - **The commands are the app's,** in the block every menu of a path has (§5.7), for any protocol
@@ -232,16 +243,23 @@ std::shared_ptr<Versioning> versioningFor(const std::string& scheme);
   - **Publish...** (`publish`, the right `write`): a note, then the file as it is now becomes
     its next revision, unless it hasn't changed. With several Dependencies rows, one note for
     all of them, a call each, and one toast for what came of it. From the Open dialog too.
-  - **Approve This Revision** (`move_label`, the right `labels`): `approved` on the revision the
-    path is pinned to, the newest without a pin. It asks first; greyed when it's approved
-    already.
-  - **Move Label...** (`move_label`, `labels`): a label, one there is or a new name, and the
-    revision to put it on.
+  - **Label ▸** (`put_label` and `remove_label`; [REVISION_LABELS.md](REVISION_LABELS.md)
+    §4.2): the labels of the server's list, the ones the path's revision has checked. Picking
+    one puts it on or takes it off, after a question that says what paths pinned to it read
+    from then on; one the user hasn't the right for is greyed with why. For several files of
+    one server too, a call each, and in the menu of a row of Show History..., for that revision.
+  - **Approve This Revision** and **Move Label...** (`move_label`, the right `labels`) are what a
+    protocol has instead whose labels are any name: one with `move_label` and no `put_label`.
+    `approved` on the revision the path is pinned to; and a label, one there is or a new name,
+    with the revision to put it on.
   - **Show History...** and **Copy Link to This Revision**, for any protocol with versioning:
     the revisions in a window of their own, the path's in bold; the path absolute and pinned to
     the number its pin names now.
-- **Not built yet:** taking a label away from the menus (the call is there, for a script); the
-  other paths pinned to a label that moved are seen to move at their next resolve, not at once.
+- **Manage Labels...** is among a server's commands (§5.5), the app's own and not in the
+  plugins' registry: the library's list in a dialog, for an administrator to add to, retire
+  from and put in order.
+- **Not built yet:** the other paths pinned to a label that moved are seen to move at their next
+  resolve, not at once.
 - **Tests:**
   - **Pass here:** `assets_assetserver_revisions_publish_pin_and_label` (the fake asset server of
     the test program, which has revisions now; 30 checks), `asset_path_menu_server_revisions`
@@ -261,7 +279,7 @@ std::shared_ptr<Versioning> versioningFor(const std::string& scheme);
 import usdcc.assets
 
 def approve(ctx):
-    usdcc.assets.call(ctx.resolved_path, "move_label", {"label": "approved", "revision": ctx.revision})
+    usdcc.assets.call(ctx.resolved_path, "put_label", {"label": "approved", "revision": ctx.revision})
     ctx.forget()
 
 def activate(plugin):
@@ -610,7 +628,7 @@ class Transport {
 ```
 
 ```python
-usdcc.assets.call("lib://show/Props/Crate/Crate.usd@12", "move_label", {"label": "approved", "revision": 12})
+usdcc.assets.call("lib://show/Props/Crate/Crate.usd@12", "put_label", {"label": "approved", "revision": 12})
 ```
 
 - **Credentials stay in C++,** in the protocol, as for every fetch and save.

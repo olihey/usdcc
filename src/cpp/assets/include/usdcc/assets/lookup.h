@@ -150,8 +150,12 @@ struct ListedPage {
     std::string next;  // `from` for the next page; empty when that was all
 };
 // One page from each endpoint of the stack that has more, merged as listFolder() merges.
-// An entry an upper endpoint has on a later page than a lower one's may come twice.
-Result<ListedPage> listFolderPage(const Stack& stack, const std::string& folder, const std::string& from = {});
-Result<ListedPage> listUriPage(const std::string& uri, const Context& context, const std::string& from = {});
+// An entry an upper endpoint has on a later page than a lower one's may come twice. With
+// `label`, only the files with that label on a revision, and every folder
+// (Transport::listLabelled()).
+Result<ListedPage> listFolderPage(const Stack& stack, const std::string& folder, const std::string& from = {},
+                                  const std::string& label = {});
+Result<ListedPage> listUriPage(const std::string& uri, const Context& context, const std::string& from = {},
+                               const std::string& label = {});
 
 }  // namespace usdcc::assets

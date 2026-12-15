@@ -323,6 +323,22 @@ try:
     assert [r.id for r in got] == ["14", "12", "11"], got
     assert got[1] == a.Revision("12", ("approved",), 200.0, "ben", ""), got[1]
     assert versions.asked[-1][0] == "/shot.usda" and versions.asked[-1][1], versions.asked
+    assert a.labels("fake://studio/shot.usda", environment="test") is None, "a versioning without a list of labels"
+
+    # The labels its server has (docs/REVISION_LABELS.md section 4.4).
+    class Listed(Versions):
+        def labels(self, server):
+            self.asked.append(("labels", server))
+            return [a.LabelKind("approved", "Signed off", True, "labels", "green"), {"name": "review", "needs": "write"},
+                    {"name": "old", "retired": True}]
+
+    listed = Listed()
+    a.register_versioning("fake", listed)
+    kinds = a.labels("fake://studio/shot.usda", environment="test")
+    assert [kind.name for kind in kinds] == ["approved", "review", "old"], kinds
+    assert kinds[0] == a.LabelKind("approved", "Signed off", True, "labels", "green", False), kinds[0]
+    assert kinds[1] == a.LabelKind("review", "", False, "write", "", False) and kinds[2].retired, kinds
+    assert listed.asked[-1][0] == "labels" and listed.asked[-1][1], listed.asked
 
     class Broken(Versions):
         def revisions(self, path, server):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -44,11 +45,24 @@ class Entry(BaseModel):
     time: str | None = None
     etag: str | None = Field(default=None, description="The store's, with its quotes")
     sha256: str | None = Field(default=None, description="64 hex digits; left out while it isn't known")
+    labels: dict[str, int] | None = Field(
+        default=None,
+        description=(
+            "Each label on the file's revisions and the newest revision that has it, which `<file>@<label>` reads; "
+            "in the order of the library's list. Left out for a file with none"
+        ),
+    )
 
     @classmethod
-    def of_file(cls, name: str, file: File) -> Entry:
+    def of_file(cls, name: str, file: File, labels: dict[str, int] | None = None) -> Entry:
         return cls(
-            name=name, folder=False, size=file.size, time=iso(file.time), etag=file.etag, sha256=file.sha256 or None
+            name=name,
+            folder=False,
+            size=file.size,
+            time=iso(file.time),
+            etag=file.etag,
+            sha256=file.sha256 or None,
+            labels=labels or None,
         )
 
 
@@ -177,7 +191,9 @@ class Published(BaseModel):
 class History(BaseModel):
     file: str
     revisions: list[Revision] = Field(description="The newest first")
-    labels: dict[str, int] = Field(description="Each label and the revision it's on")
+    labels: dict[str, list[int]] = Field(
+        description="Each label and the revisions it's on, the newest first: the one `<file>@<label>` reads"
+    )
 
 
 class LabelRequest(BaseModel):
@@ -188,5 +204,37 @@ class LabelSet(BaseModel):
     file: str
     label: str
     revision: int
-    by: str
+    by: str = Field(description="Who put it on that revision")
     time: str
+    moved_from: int | None = Field(
+        default=None, description="For a unique label: the revision it came off, when it was on another"
+    )
+
+
+class LabelKind(BaseModel):
+    """One label of a library's list."""
+
+    name: str = Field(description="Lowercase letters, digits, '-' and '_', beginning with a letter")
+    description: str = Field(default="", max_length=200, description="What it means, for a tooltip")
+    unique: bool = Field(
+        default=False,
+        description="On one revision of a file at a time: put on another, it moves. Otherwise on as many as it's "
+        "put on, and `<file>@<label>` reads the newest",
+    )
+    needs: Literal["write", "labels", "admin"] = Field(
+        default="labels", description="The right to put it on a revision and to take it off"
+    )
+    color: str = Field(default="", description="green, amber, red, blue or grey; empty for none")
+    retired: bool = Field(
+        default=False, description="Still read where it is, and can be taken off, but isn't put on any more"
+    )
+
+
+class LabelListRequest(BaseModel):
+    labels: list[LabelKind] = Field(description="The whole list, in the order it's shown")
+
+
+class LabelList(BaseModel):
+    labels: list[LabelKind] = Field(description="The library's labels, in the order they're shown")
+    etag: str = Field(description="What `If-Match` is for a change of the list; empty while the library has none")
+    listed: bool = Field(description="`false` while the library has no list of its own, and so `approved` alone")

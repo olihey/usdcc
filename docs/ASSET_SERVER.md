@@ -215,7 +215,9 @@ with their fields.
 | `GET /search` | Items by text, tag, kind, folder |
 | `GET /revisions/<file>` | A file's revisions and labels (§6) |
 | `POST /revisions/<file or folder>` | Publishes a file, or the changed files of a folder (§6) |
-| `PUT /labels/<label>/<file>` | Moves a label to a revision |
+| `PUT /labels/<label>/<file>` | Puts a label of the library's list on a revision; a unique one moves (§6) |
+| `DELETE /labels/<label>/<file>` | Takes a label off every revision of the file, or with `?revision=<n>` off that one |
+| `GET /labels`, `PUT /labels` | The library's list of labels; writing it needs `admin` ([REVISION_LABELS.md](REVISION_LABELS.md) §3.2) |
 | `GET /changes?since=<n>` | What changed after sequence `n` (§7) |
 | `GET /events` | The same as it happens, as server-sent events |
 | `POST /jobs/lease`, `POST /jobs/<id>/done` | A worker's (§8.5) |
@@ -327,10 +329,16 @@ revision is a file's, not a folder's ([FILE_REVISIONS.md](FILE_REVISIONS.md), as
   name with an extension: `me@studio.txt`, `wood@2.png` and a folder's `@` are plain names.
   Relative paths in a pinned file get the newest of what they name, unless pinned themselves
   (`./geo.usd@4`). `Props/Crate/Crate.usd` is always the newest.
-- **A label is a name for a revision that can move:** `Props/Crate/Crate.usd@approved`. Who may
-  move one is a permission (§12), `labels`: `PUT <library>/labels/<label>/<file>` with
-  `{"revision": n}`, `DELETE` to take it away. A label is a lowercase letter, then letters,
-  digits, `_` and `-`, written on the labels file's ETag.
+- **A label is a name on a revision:** `Props/Crate/Crate.usd@approved`.
+  `PUT <library>/labels/<label>/<file>` with `{"revision": n}` puts one on, `DELETE` takes it
+  away. A label is a lowercase letter, then letters, digits, `_` and `-`, written on the labels
+  file's ETag.
+- **A library has a list of its labels** ([REVISION_LABELS.md](REVISION_LABELS.md) §3), and only
+  those are put on a revision. Each is **unique** (on one revision of a file at a time: put on
+  another, it moves) or **shared** (on as many as it's put on; `@label` reads the newest of
+  them), and says which right puts it on and takes it off: `write`, `labels` or `admin` (§12).
+  A library without a list has `approved`, unique. A folder's listing has each file's labels,
+  and `?label=` lists the files with one.
 - **A pinned path is read only:** an upload, a delete or a move to or from one is refused
   (`400 pinned`), whether or not there's a revision there, so no file can hide one.
 - **`HEAD` says which revision a path is** (`x-usdcc-revision`). A number's never changes, and
@@ -550,7 +558,9 @@ class Products:
 
 - **A file of users,** each with tokens that can be taken back. A token is what usdcc keeps in
   the OS's store.
-- **Per library, a user may:** read; write; edit metadata; move labels; administer.
+- **Per library, a user may:** read; write; edit metadata; move labels; administer. Which of
+  them a label needs is the label's own, in the library's list (§6); an administrator writes
+  the list.
 - **Permissions are in what the server signs:** a URL is good for one file, one action and some
   minutes. Nothing else reaches the store through the server.
 - **The store's keys:** one account for the server, allowed the libraries' buckets and nothing

@@ -16,6 +16,7 @@
 #include "usdcc/usd/asset_answers.h"
 #include "usdcc/usd/asset_path_menu.h"
 #include "usdcc/usd/layer_editor_view_panel.h"
+#include "usdcc/usd/manage_labels_dialog.h"
 #include "usdcc/usd/properties/property_editor.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
@@ -31,14 +32,22 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QDialog>
+#include <QCheckBox>
 #include <QFont>
 #include <QInputDialog>
+#include <QLabel>
+#include <QLineEdit>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QFile>
 #include <QMenu>
+#include <QMessageBox>
+#include <QPushButton>
 #include <QStandardPaths>
 #include <QToolButton>
 #include <QTemporaryDir>
@@ -46,6 +55,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -553,6 +563,481 @@ USDCC_TEST(asset_path_menu_server_revisions) {
     QMenu local;
     addAssetPathActions(&local, attributePathContext(f.tex()));
     CHECK(!named(&local, "usdcc.publish") && !named(&local, "usdcc.show_history"), "a local file has none of them");
+}
+
+namespace {
+
+// A ver:// server with a list of labels (docs/REVISION_LABELS.md §3): what it's asked to put on
+// a revision and take off is what its revisions then have.
+struct LabelState {
+    std::mutex mutex;
+    std::map<std::string, std::vector<usdcc::assets::Revision>> files;  // by path: newest first
+    std::vector<usdcc::assets::LabelKind> kinds;
+    std::set<std::string> may{"read", "write", "labels"};
+    std::set<std::string> refused;   // the paths it refuses a label on
+    std::vector<std::string> calls;  // "put_label /chars/hero.usda@approved {…}"
+    int listVersion = 1;             // the list's ETag is "v<n>"
+};
+
+class LabelTransport : public usdcc::assets::Transport {
+public:
+    explicit LabelTransport(std::shared_ptr<LabelState> state) : m_state(std::move(state)) {}
+    usdcc::assets::Result<usdcc::assets::Entry> stat(const usdcc::assets::Endpoint&, const std::string&, usdcc::assets::Cancel&) override {
+        return usdcc::assets::Result<usdcc::assets::Entry>::failure(usdcc::assets::Status::Missing);
+    }
+    usdcc::assets::Result<usdcc::assets::Entry> fetch(const usdcc::assets::Endpoint&, const std::string&, const std::filesystem::path&,
+                                                      const std::string&, usdcc::assets::Progress&, usdcc::assets::Cancel&) override {
+        return usdcc::assets::Result<usdcc::assets::Entry>::failure(usdcc::assets::Status::Missing);
+    }
+    usdcc::assets::Result<std::string> call(const usdcc::assets::Endpoint&, const std::string& path, const std::string& operation,
+                                            const std::string& json, usdcc::assets::Cancel&) override {
+        using Called = usdcc::assets::Result<std::string>;
+        const std::lock_guard<std::mutex> lock(m_state->mutex);
+        m_state->calls.push_back(operation + " " + path + " " + json);
+        if (operation == "labels" || operation == "set_labels") return labelList(operation == "set_labels" ? json : std::string());
+        const std::string file = usdcc::assets::parseFilePin(path).base;
+        if (m_state->refused.count(file)) return Called::failure(usdcc::assets::Status::NotAllowed, "the server says no");
+        const QJsonObject with = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+        const std::string label = with.value(QStringLiteral("label")).toString().toStdString();
+        const std::string revision = std::to_string(with.value(QStringLiteral("revision")).toInt());
+        const auto kind = std::find_if(m_state->kinds.begin(), m_state->kinds.end(),
+                                       [&label](const usdcc::assets::LabelKind& each) { return each.name == label; });
+        for (usdcc::assets::Revision& each : m_state->files[file]) {
+            const auto has = std::find(each.labels.begin(), each.labels.end(), label);
+            const bool it = each.id == revision;
+            if (operation == "put_label" && it && has == each.labels.end()) {
+                each.labels.push_back(label);
+            } else if (has != each.labels.end() && ((operation == "remove_label" && it) ||
+                                                    (operation == "put_label" && !it && kind != m_state->kinds.end() && kind->unique))) {
+                each.labels.erase(has);
+            }
+        }
+        return Called::success("{}");
+    }
+    std::vector<std::string> operations() const override {
+        return {"labels", "publish", "put_label", "remove_label", "set_labels"};
+    }
+    usdcc::assets::Result<std::set<std::string>> rights(const usdcc::assets::Endpoint&, usdcc::assets::Cancel&) override {
+        const std::lock_guard<std::mutex> lock(m_state->mutex);
+        return usdcc::assets::Result<std::set<std::string>>::success(m_state->may);
+    }
+
+private:
+    // The list as the asset server answers it; with `written`, written first, as it takes one:
+    // from an admin, over the list that was read, and without a label that's on a revision gone.
+    usdcc::assets::Result<std::string> labelList(const std::string& written) {
+        using Called = usdcc::assets::Result<std::string>;
+        if (!written.empty()) {
+            if (!m_state->may.count("admin")) return Called::failure(usdcc::assets::Status::NotAllowed, "only an admin changes the labels");
+            const QJsonObject with = QJsonDocument::fromJson(QByteArray::fromStdString(written)).object();
+            if (with.value(QStringLiteral("etag")).toString().toStdString() != "v" + std::to_string(m_state->listVersion)) {
+                return Called::failure(usdcc::assets::Status::Conflict, "the labels were changed meanwhile");
+            }
+            std::vector<usdcc::assets::LabelKind> kinds;
+            for (const QJsonValue& value : with.value(QStringLiteral("labels")).toArray()) {
+                const QJsonObject one = value.toObject();
+                kinds.push_back({one.value(QStringLiteral("name")).toString().toStdString(),
+                                 one.value(QStringLiteral("description")).toString().toStdString(), one.value(QStringLiteral("unique")).toBool(),
+                                 one.value(QStringLiteral("needs")).toString().toStdString(),
+                                 one.value(QStringLiteral("color")).toString().toStdString(), one.value(QStringLiteral("retired")).toBool()});
+            }
+            for (const auto& [file, revisions] : m_state->files) {
+                for (const usdcc::assets::Revision& revision : revisions) {
+                    for (const std::string& label : revision.labels) {
+                        const bool kept = std::any_of(kinds.begin(), kinds.end(), [&label](const usdcc::assets::LabelKind& kind) { return kind.name == label; });
+                        if (!kept) return Called::failure(usdcc::assets::Status::Conflict, "'" + label + "' is on a revision: retire it instead");
+                    }
+                }
+            }
+            m_state->kinds = std::move(kinds);
+            ++m_state->listVersion;
+        }
+        QJsonArray labels;
+        for (const usdcc::assets::LabelKind& kind : m_state->kinds) {
+            labels.append(QJsonObject{{QStringLiteral("name"), QString::fromStdString(kind.name)},
+                                      {QStringLiteral("description"), QString::fromStdString(kind.description)},
+                                      {QStringLiteral("unique"), kind.unique},
+                                      {QStringLiteral("needs"), QString::fromStdString(kind.needs)},
+                                      {QStringLiteral("color"), QString::fromStdString(kind.color)},
+                                      {QStringLiteral("retired"), kind.retired}});
+        }
+        const QJsonObject answer{{QStringLiteral("labels"), labels},
+                                 {QStringLiteral("etag"), QStringLiteral("v%1").arg(m_state->listVersion)},
+                                 {QStringLiteral("listed"), true}};
+        return Called::success(QJsonDocument(answer).toJson(QJsonDocument::Compact).toStdString());
+    }
+
+    std::shared_ptr<LabelState> m_state;
+};
+
+class LabelVersioning : public usdcc::assets::Versioning {
+public:
+    explicit LabelVersioning(std::shared_ptr<LabelState> state) : m_state(std::move(state)) {}
+    usdcc::assets::Pin parse(const std::string& path) const override { return usdcc::assets::parseFilePin(path); }
+    std::string withPin(const std::string& path, const std::string& pin) const override {
+        return usdcc::assets::withFilePin(path, pin);
+    }
+    usdcc::assets::Revisions revisions(const usdcc::assets::Endpoint&, const std::string& path, usdcc::assets::Cancel&) override {
+        const std::lock_guard<std::mutex> lock(m_state->mutex);
+        return usdcc::assets::Revisions::success(m_state->files[usdcc::assets::parseFilePin(path).base]);
+    }
+    usdcc::assets::LabelKinds labels(const usdcc::assets::Endpoint&, usdcc::assets::Cancel&) override {
+        const std::lock_guard<std::mutex> lock(m_state->mutex);
+        return usdcc::assets::LabelKinds::success(m_state->kinds);
+    }
+
+private:
+    std::shared_ptr<LabelState> m_state;
+};
+
+// ver://lib/… on that server, in the environment "prod".
+struct LabelServer {
+    std::shared_ptr<LabelState> state = std::make_shared<LabelState>();
+    LabelServer() {
+        state->kinds = {{"approved", "", true, "labels", "green", false},
+                        {"review", "Ready for dailies", false, "write", "", false},
+                        {"final", "", true, "admin", "", false},
+                        {"old", "", false, "labels", "", true}};
+        state->files["/chars/hero.usda"] = {{"14", {}, 0, "ana", "lighting"}, {"12", {"approved"}, 0, "ben", ""}};
+        state->files["/chars/prop.usda"] = {{"3", {}, 0, "ana", ""}, {"2", {}, 0, "ana", ""}, {"1", {"approved"}, 0, "ben", ""}};
+        usdcc::assets::registerTransport("ver", std::make_shared<LabelTransport>(state));
+        usdcc::assets::registerVersioning("ver", std::make_shared<LabelVersioning>(state));
+        usdcc::assets::Config config;
+        config.environment = "prod";
+        usdcc::assets::Endpoint& lib = config.endpoints["lib"];
+        lib.id = "lib";
+        lib.scheme = "ver";
+        lib.url = "ver-lib";
+        config.environments["prod"]["ver"]["lib"] = {"lib"};
+        usdcc::assets::setDefaultConfig(config);
+        usdcc::assets::forgetLookups();
+    }
+    ~LabelServer() {
+        usdcc::assets::registerVersioning("ver", nullptr);
+        usdcc::assets::registerTransport("ver", nullptr);
+        usdcc::assets::useDefaultConfigFile();
+        usdcc::assets::forgetLookups();
+    }
+    std::vector<std::string> asked() const {
+        const std::lock_guard<std::mutex> lock(state->mutex);
+        return state->calls;
+    }
+    std::vector<std::string> labelsOf(const std::string& file, const std::string& revision) const {
+        const std::lock_guard<std::mutex> lock(state->mutex);
+        for (const usdcc::assets::Revision& each : state->files[file]) {
+            if (each.id == revision) return each.labels;
+        }
+        return {};
+    }
+};
+
+// The Label submenu of `contexts`, once the server has said everything it's made from.
+QMenu* labelMenu(QMenu* menu, const std::vector<AssetPathContext>& contexts, const std::string& revision = {}) {
+    fillLabelMenu(menu, contexts, revision);
+    waitFor([&]() {
+        Q_EMIT usdcc::usd::AssetAnswers::instance().changed();
+        const QList<QAction*> entries = menu->actions();
+        return !entries.isEmpty() && std::none_of(entries.begin(), entries.end(), [](QAction* entry) {
+            return entry->text() == QStringLiteral("Loading…") || entry->toolTip() == QStringLiteral("Asking the server…");
+        });
+    });
+    return menu;
+}
+
+// Picks `entry`, and answers the question it asks with `yes`. What was asked.
+QString pickLabel(QAction* entry, bool yes) {
+    auto asked = std::make_shared<QString>();
+    answerDialog([asked, yes](QWidget* open) {
+        auto* box = qobject_cast<QMessageBox*>(open);
+        if (!box) return;
+        *asked = box->text();
+        box->button(yes ? QMessageBox::Yes : QMessageBox::No)->click();
+    });
+    entry->trigger();
+    return *asked;
+}
+
+}  // namespace
+
+// Label ▸ (docs/REVISION_LABELS.md §4.2): the server's list, checked where the revision has the
+// label, a question that says what paths pinned to it read afterwards, and the call.
+USDCC_TEST(asset_path_menu_labels) {
+    Fixture f;
+    CHECK(f.stage, "the stage opened");
+    if (!f.stage) return;
+    AssetPathActions::instance().clear();
+    LabelServer server;
+    const AssetPathContext context = attributePathContext(f.attribute("hero"));  // @approved, which is revision 12
+
+    QMenu menu;
+    addAssetPathActions(&menu, context);
+    QAction* entry = named(&menu, "usdcc.label");
+    CHECK(entry && entry->menu() && entry->menu()->objectName() == QStringLiteral("usdcc.label.menu"), "a Label submenu");
+    CHECK(!named(&menu, "usdcc.approve") && !named(&menu, "usdcc.move_label"), "and no Approve or Move Label… beside it");
+    if (!entry || !entry->menu()) return;
+
+    QMenu* labels = labelMenu(entry->menu(), {context});
+    CHECK(texts(labels) == QStringList({QStringLiteral("approved"), QStringLiteral("review"), QStringLiteral("final")}),
+          "the server's labels in its order, without a retired one no revision has: %s", qPrintable(texts(labels).join(QLatin1Char('|'))));
+    QAction* approved = named(labels, "usdcc.label.approved");
+    QAction* review = named(labels, "usdcc.label.review");
+    QAction* final = named(labels, "usdcc.label.final");
+    if (!approved || !review || !final) return;
+    CHECK(approved->isChecked() && !review->isChecked() && review->isEnabled(), "the one the revision has is checked");
+    CHECK(review->toolTip() == QStringLiteral("Ready for dailies"), "its description is its tooltip: %s", qPrintable(review->toolTip()));
+    CHECK(!final->isEnabled() && final->toolTip() == QStringLiteral("You need the right 'admin' in this library"),
+          "one the user hasn't the right for is greyed with why: %s", qPrintable(final->toolTip()));
+
+    // A shared label on a first revision. Said no to, nothing is asked of the server.
+    QString asked = pickLabel(review, false);
+    CHECK(asked == QStringLiteral("review goes on revision 12 of hero.usda. Paths pinned to @review read 12 from now on."),
+          "the question: %s", qPrintable(asked));
+    QCoreApplication::processEvents();
+    CHECK(server.asked().empty(), "no: nothing done");
+    pickLabel(named(labelMenu(labels, {context}), "usdcc.label.review"), true);
+    CHECK(waitFor([&]() { return server.asked().size() == 1; }) &&
+              server.asked()[0] == "put_label /chars/hero.usda@approved {\"label\":\"review\",\"revision\":12}",
+          "yes: the label put on the revision the path reads: %s", server.asked().empty() ? "" : server.asked()[0].c_str());
+    CHECK(waitFor([&]() {
+              QAction* now = named(labelMenu(labels, {context}), "usdcc.label.review");
+              return now && now->isChecked();
+          }),
+          "and the menu has it checked once the server said");
+
+    // On a second revision too, and a unique one that moves.
+    f.attribute("hero").Set(SdfAssetPath("ver://lib/chars/hero.usda@14"));
+    const AssetPathContext fourteen = attributePathContext(f.attribute("hero"));
+    QMenu other;
+    labelMenu(&other, {fourteen});
+    CHECK(named(&other, "usdcc.label.approved") && !named(&other, "usdcc.label.approved")->isChecked(), "revision 14 hasn't 'approved'");
+    asked = pickLabel(named(&other, "usdcc.label.review"), true);
+    CHECK(asked == QStringLiteral("review goes on revision 14 of hero.usda too. Paths pinned to @review read 14 from now on."),
+          "a shared label on another revision: %s", qPrintable(asked));
+    CHECK(waitFor([&]() { return server.asked().size() == 2; }), "put on");
+    asked = pickLabel(named(labelMenu(&other, {fourteen}), "usdcc.label.approved"), true);
+    CHECK(asked == QStringLiteral("approved moves from revision 12 to 14 of hero.usda. Paths pinned to @approved read 14 from now on."),
+          "a unique label moves: %s", qPrintable(asked));
+    CHECK(waitFor([&]() { return server.asked().size() == 3; }) &&
+              server.labelsOf("/chars/hero.usda", "12") == std::vector<std::string>{"review"} &&
+              server.labelsOf("/chars/hero.usda", "14") == std::vector<std::string>({"review", "approved"}),
+          "and it's on 14 only");
+
+    // Taken off: a path pinned to it reads an older revision, the same one, or nothing.
+    CHECK(waitFor([&]() {
+              QAction* now = named(labelMenu(&other, {fourteen}), "usdcc.label.approved");
+              return now && now->isChecked();
+          }),
+          "checked on 14 now");
+    asked = pickLabel(named(&other, "usdcc.label.review"), true);
+    CHECK(asked == QStringLiteral("review comes off revision 14 of hero.usda. Paths pinned to @review will read revision 12 instead."),
+          "off the newest with it: %s", qPrintable(asked));
+    CHECK(waitFor([&]() { return server.asked().size() == 4; }) &&
+              server.asked()[3] == "remove_label /chars/hero.usda@14 {\"label\":\"review\",\"revision\":14}",
+          "off that revision only: %s", server.asked().back().c_str());
+    asked = pickLabel(named(labelMenu(&other, {fourteen}), "usdcc.label.approved"), false);
+    CHECK(asked == QStringLiteral("approved comes off revision 14 of hero.usda. Paths pinned to @approved will stop reading."),
+          "off the only one with it: %s", qPrintable(asked));
+
+    // A row of the history: the labels of that revision, whatever the path reads.
+    QMenu row;
+    labelMenu(&row, {fourteen}, "12");
+    CHECK(named(&row, "usdcc.label.review") && named(&row, "usdcc.label.review")->isChecked() &&
+              !named(&row, "usdcc.label.approved")->isChecked(),
+          "revision 12's labels for its row");
+    asked = pickLabel(named(&row, "usdcc.label.approved"), false);
+    CHECK(asked == QStringLiteral("approved moves from revision 14 to 12 of hero.usda. Paths pinned to @approved read 12 from now on."),
+          "put on from there: %s", qPrintable(asked));
+    CHECK(!runAssetPathAction("usdcc.show_history", fourteen), "Show History… opens");
+    QWidget* history = topLevel("usdcc.history.dialog");
+    auto* list = history ? history->findChild<QTreeWidget*>(QStringLiteral("revisionHistory")) : nullptr;
+    CHECK(list && list->contextMenuPolicy() == Qt::CustomContextMenu && list->topLevelItemCount() == 2 &&
+              list->topLevelItem(0)->text(1) == QStringLiteral("approved") && list->topLevelItem(1)->text(1) == QStringLiteral("review"),
+          "its rows have a menu, and each revision's labels");
+    for (QWidget* widget : QApplication::topLevelWidgets()) {
+        if (widget->objectName() == QLatin1String("usdcc.history.dialog")) widget->close();
+    }
+
+    // A retired label: there where a revision has it, to be taken off.
+    {
+        const std::lock_guard<std::mutex> lock(server.state->mutex);
+        server.state->files["/chars/hero.usda"][0].labels.push_back("old");
+        server.state->files["/chars/hero.usda"][0].labels.push_back("typed");
+    }
+    fourteen.forget();
+    QMenu retired;
+    labelMenu(&retired, {fourteen});
+    CHECK(texts(&retired) == QStringList({QStringLiteral("approved"), QStringLiteral("review"), QStringLiteral("final"), QStringLiteral("old"),
+                                          QStringLiteral("typed")}) &&
+              named(&retired, "usdcc.label.old")->isChecked() && named(&retired, "usdcc.label.old")->isEnabled() &&
+              named(&retired, "usdcc.label.typed")->isChecked(),
+          "a retired label and one from before the list, where the revision has them: %s", qPrintable(texts(&retired).join(QLatin1Char('|'))));
+
+    // Several files of one server: one question, a call each, and one refused doesn't stop the
+    // rest.
+    f.attribute("other").Set(SdfAssetPath("ver://lib/chars/prop.usda"));
+    const AssetPathContext prop = attributePathContext(f.attribute("other"));
+    QMenu several;
+    addAssetPathActions(&several, {fourteen, prop}, f.undo.get(), f.stage);
+    QAction* both = named(&several, "usdcc.label");
+    CHECK(both && both->menu(), "Label for several files of one server");
+    QMenu mixed;
+    addAssetPathActions(&mixed, {fourteen, attributePathContext(f.tex())}, f.undo.get(), f.stage);
+    CHECK(!named(&mixed, "usdcc.label"), "but not with a file that's on none");
+    if (!both || !both->menu()) return;
+    labelMenu(both->menu(), {fourteen, prop});
+    CHECK(named(both->menu(), "usdcc.label.approved") && !named(both->menu(), "usdcc.label.approved")->isChecked(),
+          "checked only when every file's revision has it");
+    asked = pickLabel(named(both->menu(), "usdcc.label.old"), false);
+    CHECK(asked == QStringLiteral("old comes off revision 14 of hero.usda. Paths pinned to @old will stop reading."),
+          "a retired one only some have comes off those: %s", qPrintable(asked));
+    asked = pickLabel(named(both->menu(), "usdcc.label.approved"), false);
+    CHECK(asked == QStringLiteral("approved moves from revision 1 to 3 of prop.usda. Paths pinned to @approved read 3 from now on."),
+          "put on the one that hasn't it: %s", qPrintable(asked));
+    {
+        const std::lock_guard<std::mutex> lock(server.state->mutex);
+        server.state->refused.insert("/chars/hero.usda");
+    }
+    const size_t before = server.asked().size();
+    asked = pickLabel(named(both->menu(), "usdcc.label.review"), true);
+    CHECK(asked == QStringLiteral("review goes on the revisions of 2 files. Paths pinned to @review read what it's on from now on."),
+          "one question for both: %s", qPrintable(asked));
+    CHECK(waitFor([&]() { return server.asked().size() == before + 2; }) &&
+              server.labelsOf("/chars/prop.usda", "3") == std::vector<std::string>{"review"},
+          "a call each, and the one the server took is done");
+
+    // The words for several files.
+    CHECK(labelQuestion("approved", true, {{"a.usd", "3", "1", "3", "1"}, {"b.usd", "2", "", "2", ""}}) ==
+              QStringLiteral("approved goes on the revisions of 2 files. On 1 of them it moves from another revision. Paths pinned to "
+                             "@approved read what it's on from now on."),
+          "put on several: %s", qPrintable(labelQuestion("approved", true, {{"a.usd", "3", "1", "3", "1"}, {"b.usd", "2", "", "2", ""}})));
+    CHECK(labelQuestion("review", false, {{"a.usd", "3", "3", "", ""}, {"b.usd", "2", "2", "1", ""}, {"c.usd", "1", "4", "4", ""}}) ==
+              QStringLiteral("review comes off the revisions of 3 files. Paths pinned to @review will stop reading on 1 of them. On 1 "
+                             "they will read an older revision instead."),
+          "taken off several");
+}
+
+// Manage Labels... (docs/REVISION_LABELS.md §4.5): a server command for a server that keeps a
+// list of labels, and its dialog: the list read, changed by an admin, and written.
+USDCC_TEST(manage_labels_dialog) {
+    Fixture f;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()), f.dir.filePath(QStringLiteral("ui.ini")));
+    LabelServer server;
+    const usdcc::assets::Endpoint lib = usdcc::assets::defaultConfig()->endpoints.at("lib");
+    QMenu row;
+    addServerActions(&row, serverRowContext(lib));
+    CHECK(named(&row, "usdcc.manage_labels"), "Manage Labels… for a server that keeps a list");
+    usdcc::assets::Endpoint other = lib;
+    other.scheme = "file";
+    QMenu none;
+    addServerActions(&none, serverRowContext(other));
+    CHECK(!named(&none, "usdcc.manage_labels"), "and for no other");
+
+    // Without the right: the list, to be read.
+    {
+        ManageLabelsDialog reading({lib});
+        CHECK(waitFor([&]() { return !reading.busy(); }) && reading.listView()->topLevelItemCount() == 4, "the server's list: %d",
+              reading.listView()->topLevelItemCount());
+        CHECK(!reading.saveButton()->isEnabled() && !reading.descriptionEdit()->isEnabled() && !reading.addLabel("wip") &&
+                  reading.statusLabel()->text() == QStringLiteral("You need the right 'admin' in this library to change its labels."),
+              "read only, with why: %s", qPrintable(reading.statusLabel()->text()));
+        CHECK(!reading.libraryBox()->isVisibleTo(&reading) && reading.windowTitle() == QStringLiteral("Labels of lib"),
+              "one library: named in the title");
+    }
+
+    {
+        const std::lock_guard<std::mutex> lock(server.state->mutex);
+        server.state->may.insert("admin");
+    }
+    usdcc::assets::forgetRights();
+    ManageLabelsDialog dialog({lib});
+    CHECK(waitFor([&]() { return !dialog.busy(); }) && dialog.saveButton()->isEnabled(), "an admin may change it");
+    QTreeWidget* list = dialog.listView();
+    CHECK(list->topLevelItem(0)->text(0) == QStringLiteral("approved") && list->topLevelItem(0)->text(1) == QStringLiteral("one revision") &&
+              !list->topLevelItem(0)->icon(0).isNull() && list->topLevelItem(1)->text(1) == QStringLiteral("any revisions") &&
+              list->topLevelItem(1)->text(2) == QStringLiteral("write") && list->topLevelItem(1)->text(3) == QStringLiteral("Ready for dailies") &&
+              list->topLevelItem(3)->text(1) == QStringLiteral("retired"),
+          "each label with what it is");
+    CHECK(dialog.uniqueBox()->isChecked() && dialog.colorBox()->currentData().toString() == QStringLiteral("green") &&
+              dialog.needsBox()->currentData().toString() == QStringLiteral("labels") && !dialog.upButton()->isEnabled() &&
+              dialog.downButton()->isEnabled(),
+          "the first one's fields under the list");
+
+    // A label added, described, and moved up.
+    CHECK(!dialog.addLabel("Final!") && dialog.statusLabel()->text().contains(QStringLiteral("can't be a label")) &&
+              !dialog.addLabel("newest") && !dialog.addLabel("review") &&
+              dialog.statusLabel()->text() == QStringLiteral("The list has 'review' already."),
+          "a name that can't be a label, and one the list has, aren't added: %s", qPrintable(dialog.statusLabel()->text()));
+    CHECK(dialog.addLabel("client") && dialog.kinds().size() == 5 && list->currentItem()->text(0) == QStringLiteral("client"), "one added");
+    dialog.descriptionEdit()->setText(QStringLiteral("Shown to the client"));
+    Q_EMIT dialog.descriptionEdit()->textEdited(dialog.descriptionEdit()->text());
+    dialog.uniqueBox()->setChecked(true);
+    dialog.colorBox()->setCurrentIndex(dialog.colorBox()->findData(QStringLiteral("blue")));
+    dialog.needsBox()->setCurrentIndex(dialog.needsBox()->findData(QStringLiteral("admin")));
+    dialog.upButton()->click();
+    CHECK(dialog.kinds()[3].name == "client" && dialog.kinds()[3].unique && dialog.kinds()[3].color == "blue" &&
+              dialog.kinds()[3].needs == "admin" && dialog.kinds()[3].description == "Shown to the client" && dialog.kinds()[4].name == "old",
+          "its fields taken, and moved above the retired one");
+
+    // One that's on a revision can't go: the server says so, and it's retired instead.
+    list->setCurrentItem(list->topLevelItem(0));
+    dialog.removeButton()->click();
+    CHECK(dialog.kinds().size() == 4 && dialog.kinds()[0].name == "review", "'approved' taken out here");
+    dialog.accept();
+    CHECK(waitFor([&]() { return !dialog.busy(); }) &&
+              dialog.statusLabel()->text() == QStringLiteral("The labels weren't saved: 'approved' is on a revision: retire it instead") &&
+              dialog.result() != QDialog::Accepted,
+          "the server's refusal, and the dialog stays: %s", qPrintable(dialog.statusLabel()->text()));
+    {
+        const std::lock_guard<std::mutex> lock(server.state->mutex);
+        CHECK(server.state->kinds.size() == 4 && server.state->kinds[0].name == "approved", "nothing written");
+    }
+
+    // Read again, retired, and saved.
+    ManageLabelsDialog again({lib});
+    waitFor([&]() { return !again.busy(); });
+    CHECK(again.addLabel("client"), "added again");
+    again.listView()->setCurrentItem(again.listView()->topLevelItem(1));
+    again.retiredBox()->setChecked(true);
+    usdcc::assets::Cancel cancel;
+    CHECK(usdcc::assets::askLabels("ver://lib/chars/hero.usda", usdcc::assets::Context(*usdcc::assets::defaultConfig(), "prod"), {}, cancel).value.size() == 4,
+          "the menus know four");
+    again.accept();
+    CHECK(waitFor([&]() { return again.result() == QDialog::Accepted; }), "saved, and closed: %s", qPrintable(again.statusLabel()->text()));
+    {
+        const std::lock_guard<std::mutex> lock(server.state->mutex);
+        CHECK(server.state->kinds.size() == 5 && server.state->kinds[1].name == "review" && server.state->kinds[1].retired &&
+                  server.state->kinds[4].name == "client" && server.state->listVersion == 2,
+              "the server has the list as it was made");
+    }
+    const AssetPathContext context = attributePathContext(f.attribute("hero"));
+    CHECK(waitFor([&]() {
+              try {
+                  return context.labelKinds().size() == 5;
+              } catch (const std::exception&) {
+                  return false;
+              }
+          }),
+          "and the menus ask again");
+
+    // Saved over a list someone else changed since it was read.
+    ManageLabelsDialog stale({lib});
+    waitFor([&]() { return !stale.busy(); });
+    {
+        const std::lock_guard<std::mutex> lock(server.state->mutex);
+        ++server.state->listVersion;
+    }
+    stale.addLabel("late");
+    stale.accept();
+    CHECK(waitFor([&]() { return !stale.busy(); }) && stale.statusLabel()->text().contains(QStringLiteral("changed meanwhile")) &&
+              stale.result() != QDialog::Accepted,
+          "refused: %s", qPrintable(stale.statusLabel()->text()));
+
+    // Several libraries: one is chosen.
+    usdcc::assets::Endpoint second = lib;
+    second.id = "lib2";
+    ManageLabelsDialog two({lib, second});
+    CHECK(two.libraryBox()->count() == 2 && two.windowTitle() == QStringLiteral("Manage Labels"), "several libraries to choose from");
+    waitFor([&]() { return !two.busy(); });
 }
 
 namespace {

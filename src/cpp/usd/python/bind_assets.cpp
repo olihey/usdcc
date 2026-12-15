@@ -71,8 +71,10 @@ py::tuple entryTuple(const assets::Entry& entry, const std::string& origin) {
 
 // A versioning written in Python (usdcc.assets.register_versioning()): `parse(path)` gives
 // (base, pin), `with_pin(path, pin)` the path, `revisions(path, server)` the revisions newest
-// first, each with id, labels, time, by and note (a dict or an object). Called on any thread:
-// each call takes the GIL. A call that raises is an error for that call, logged by the caller.
+// first, each with id, labels, time, by and note (a dict or an object). One that has
+// `labels(server)` gives the labels its server has for revisions, each with name, description,
+// unique, needs, color and retired. Called on any thread: each call takes the GIL. A call that
+// raises is an error for that call, logged by the caller.
 class PythonVersioning : public assets::Versioning {
 public:
     explicit PythonVersioning(py::object object) : m_object(std::move(object)) {}
@@ -120,8 +122,30 @@ public:
         }
     }
 
+    assets::LabelKinds labels(const assets::Endpoint& endpoint, assets::Cancel& cancel) override {
+        const py::gil_scoped_acquire gil;
+        if (!py::hasattr(m_object, "labels")) return assets::Versioning::labels(endpoint, cancel);
+        try {
+            std::vector<assets::LabelKind> made;
+            for (const py::handle item : m_object.attr("labels")(endpoint.url)) {
+                assets::LabelKind kind;
+                kind.name = py::str(field(item, "name")).cast<std::string>();
+                if (const py::object value = field(item, "description"); !value.is_none()) kind.description = value.cast<std::string>();
+                if (const py::object value = field(item, "unique"); !value.is_none()) kind.unique = value.cast<bool>();
+                const py::object needs = field(item, "needs");
+                kind.needs = needs.is_none() ? std::string("labels") : needs.cast<std::string>();
+                if (const py::object value = field(item, "color"); !value.is_none()) kind.color = value.cast<std::string>();
+                if (const py::object value = field(item, "retired"); !value.is_none()) kind.retired = value.cast<bool>();
+                made.push_back(std::move(kind));
+            }
+            return assets::LabelKinds::success(std::move(made));
+        } catch (const std::exception& error) {
+            return assets::LabelKinds::failure(assets::Status::Error, error.what());
+        }
+    }
+
 private:
-    // A field of a dict or an attribute of an object; `fallback` when it has neither.
+    // A field of a dict or an attribute of an object; none when it has neither.
     static py::object field(py::handle item, const char* name) {
         if (py::isinstance<py::dict>(item)) {
             const py::dict dict = py::reinterpret_borrow<py::dict>(item);
@@ -335,6 +359,27 @@ void bindAssets(py::module_& m) {
             if (!revisions.ok()) return py::make_tuple(assets::statusName(revisions.status), revisions.message);
             py::list list;
             for (const assets::Revision& revision : revisions.value) list.append(revisionTuple(revision));
+            return py::make_tuple("", list);
+        },
+        py::arg("uri"), py::arg("environment"), py::arg("origin"));
+    // ("", [(name, description, unique, needs, color, retired)]) in the server's order, or
+    // (status, message): "not supported" for a protocol without a list of labels.
+    m.def(
+        "asset_labels",
+        [](const std::string& uri, const std::string& environment, const std::string& origin) -> py::tuple {
+            assets::LabelKinds labels;
+            {
+                const py::gil_scoped_release release;
+                const Context context = contextOf(environment);
+                assets::loadProtocolPlugins();
+                assets::Cancel cancel;
+                labels = assets::askLabels(uri, context, origin, cancel);
+            }
+            if (!labels.ok()) return py::make_tuple(assets::statusName(labels.status), labels.message);
+            py::list list;
+            for (const assets::LabelKind& kind : labels.value) {
+                list.append(py::make_tuple(kind.name, kind.description, kind.unique, kind.needs, kind.color, kind.retired));
+            }
             return py::make_tuple("", list);
         },
         py::arg("uri"), py::arg("environment"), py::arg("origin"));

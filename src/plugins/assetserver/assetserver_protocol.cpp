@@ -13,7 +13,9 @@
 // A file has revisions when someone publishes it, and a path pins one after the file's name:
 // usdcc://show/Props/Crate/Crate.usd@12, or @approved for a label (docs/FILE_REVISIONS.md). The
 // server reads a pinned path as any other; usdcc keeps the pin in the path, and the Versioning
-// here is what its revision menus are made from (docs/ASSET_PATH_ACTIONS.md §4).
+// here is what its revision menus are made from (docs/ASSET_PATH_ACTIONS.md §4). A library has a
+// list of the labels its revisions can have, which the Versioning answers too
+// (docs/REVISION_LABELS.md).
 #include "usdcc/assets/caching_resolver.h"
 #include "usdcc/assets/credentials.h"
 #include "usdcc/assets/hash.h"
@@ -344,6 +346,26 @@ public:
         return tree(endpoint, folder, from.empty() ? std::string() : "?after=" + percentEncodeStrict(from, false), from.empty(), cancel);
     }
 
+    // The same, of the files with a label: the server's own filter. A server from before it had
+    // one takes no notice of `label`, and answers no labels either, so its page is filtered here.
+    Result<EntryPage> listLabelled(const Endpoint& endpoint, const std::string& folder, const std::string& label,
+                                   const std::string& from, Cancel& cancel) override {
+        std::string query = "?label=" + percentEncodeStrict(label, false);
+        if (!from.empty()) query += "&after=" + percentEncodeStrict(from, false);
+        // A file saved here a moment ago, which a page may have from this side, has no label yet.
+        Result<EntryPage> page = tree(endpoint, folder, query, false, cancel);
+        if (!page.ok()) return page;
+        std::vector<Entry>& entries = page.value.entries;
+        entries.erase(std::remove_if(entries.begin(), entries.end(),
+                                     [&label](const Entry& entry) {
+                                         if (entry.isFolder) return false;
+                                         return std::none_of(entry.labels.begin(), entry.labels.end(),
+                                                             [&label](const auto& on) { return on.first == label; });
+                                     }),
+                      entries.end());
+        return page;
+    }
+
     Result<Entry> fetch(const Endpoint& endpoint, const std::string& path, const std::filesystem::path& into,
                         const std::string& knownEtag, Progress& progress, Cancel& cancel) override {
         // Twice at most: a URL is good for minutes, and one that ran out on the way to the
@@ -458,8 +480,13 @@ public:
     //   publish       {"note": "…"}: the file as it is now becomes its next revision, unless it
     //                 hasn't changed. On a folder, {"note", "files": ["a.usda", …]}: each file
     //                 directly in it that changed, or those named
-    //   move_label    {"label": "approved", "revision": 12}: the label put on that revision
-    //   remove_label  {"label": "approved"}
+    //   put_label     {"label": "approved", "revision": 12}: the label put on that revision. A
+    //                 unique one comes off the revision it was on, which "moved_from" answers.
+    //                 "move_label" is its name from before labels were shared
+    //   remove_label  {"label": "approved"}: off every revision of the file, or with
+    //                 "revision" off that one
+    //   labels        the library's list of labels, as GET labels answers; the path isn't used
+    //   set_labels    {"labels": […], "etag": "…"}: the list written, if it's still the one read
     Result<std::string> call(const Endpoint& endpoint, const std::string& path, const std::string& operation,
                              const std::string& json, Cancel& cancel) override {
         using Called = Result<std::string>;
@@ -475,7 +502,16 @@ public:
             if (files != with.end() && files->second.IsArray()) body["files"] = files->second;
             return send(endpoint, "POST", "/revisions" + file, JsWriteToString(JsValue(body)), cancel);
         }
-        if (operation != "move_label" && operation != "remove_label") {
+        if (operation == "labels") return labelList(endpoint, cancel);
+        if (operation == "set_labels") {
+            JsObject body;
+            const auto labels = with.find("labels");
+            body["labels"] = labels != with.end() && labels->second.IsArray() ? labels->second : JsValue(JsArray());
+            std::vector<std::string> headers;
+            if (const std::string etag = textOf(with, "etag"); !etag.empty()) headers.push_back("If-Match: " + etag);
+            return send(endpoint, "PUT", "/labels", JsWriteToString(JsValue(body)), cancel, headers);
+        }
+        if (operation != "put_label" && operation != "move_label" && operation != "remove_label") {
             return Called::failure(Status::NotSupported, "the asset server has no operation '" + operation + "'");
         }
         const std::string label = textOf(with, "label");
@@ -483,7 +519,6 @@ public:
             return Called::failure(Status::Error, "'" + label + "' can't be a label: lowercase letters, digits, '-' and '_', beginning with a letter");
         }
         const std::string labelled = "/labels/" + label + file;
-        if (operation == "remove_label") return send(endpoint, "DELETE", labelled, std::string(), cancel);
         const auto revision = with.find("revision");
         int64_t number = 0;
         if (revision != with.end() && revision->second.IsInt()) {
@@ -492,13 +527,19 @@ public:
                    std::isdigit(static_cast<unsigned char>(revision->second.GetString().front()))) {
             number = std::stoll(revision->second.GetString());
         }
-        if (number < 1) return Called::failure(Status::Error, "move_label needs the revision to put the label on");
+        if (operation == "remove_label") {
+            return send(endpoint, "DELETE", labelled + (number > 0 ? "?revision=" + std::to_string(number) : std::string()),
+                        std::string(), cancel);
+        }
+        if (number < 1) return Called::failure(Status::Error, operation + " needs the revision to put the label on");
         JsObject body;
         body["revision"] = JsValue(number);
         return send(endpoint, "PUT", labelled, JsWriteToString(JsValue(body)), cancel);
     }
 
-    std::vector<std::string> operations() const override { return {"history", "move_label", "publish", "remove_label"}; }
+    std::vector<std::string> operations() const override {
+        return {"history", "labels", "move_label", "publish", "put_label", "remove_label", "set_labels"};
+    }
 
     // The user's rights in the endpoint's library, as GET /api/v1 lists them: "read",
     // "write", "labels", "meta"; "admin" is all of them.
@@ -609,6 +650,12 @@ public:
         return answer;
     }
 
+    // The server's answer to GET labels: the library's list. NotSupported from a server from
+    // before libraries had one, as send() says of a call a server hasn't.
+    Result<std::string> labelList(const Endpoint& endpoint, Cancel& cancel) {
+        return send(endpoint, "GET", "/labels", std::string(), cancel);
+    }
+
 private:
     // `path` as the server's calls take it: escaped strictly, from the '/' it starts with.
     static std::string libraryPath(const std::string& path) {
@@ -620,7 +667,7 @@ private:
     // A call of the server's, with the login: its answer's body, or why it failed in the
     // server's own sentence. `call` is under the library's URL, escaped already.
     Result<std::string> send(const Endpoint& endpoint, const char* method, const std::string& call, const std::string& body,
-                             Cancel& cancel) {
+                             Cancel& cancel, const std::vector<std::string>& headers = {}) {
         using Sent = Result<std::string>;
         Progress quiet;
         HttpRequest request;
@@ -628,6 +675,7 @@ private:
         request.url = endpoint.url + call;
         request.credential = endpoint.credential;
         request.credentialOverHttp = true;
+        request.headers = headers;
         if (!body.empty()) {
             request.headers.push_back("Content-Type: application/json");
             request.body = body;
@@ -751,6 +799,11 @@ private:
             }
             entry.etag = textOf(listed, "etag");
             entry.modified = parseIsoDate(textOf(listed, "time"));
+            if (const auto labels = listed.find("labels"); labels != listed.end() && labels->second.IsObject()) {
+                for (const auto& [label, on] : labels->second.GetJsObject()) {
+                    if (on.IsInt()) entry.labels.emplace_back(label, std::to_string(on.GetInt64()));
+                }
+            }
             page.entries.push_back(std::move(entry));
         }
         page.next = textOf(*answer, "next");
@@ -894,6 +947,41 @@ public:
             revisions.push_back(std::move(revision));
         }
         return Listed::success(std::move(revisions));
+    }
+
+    // The library's list (docs/REVISION_LABELS.md §3.1). A server from before libraries had one
+    // takes `approved` and moves it, which is what a library without a list has.
+    Result<std::vector<LabelKind>> labels(const Endpoint& endpoint, Cancel& cancel) override {
+        using Listed = Result<std::vector<LabelKind>>;
+        const Result<std::string> answer = m_transport->labelList(endpoint, cancel);
+        if (answer.status == Status::NotSupported) return Listed::success({LabelKind{"approved", {}, true, "labels", {}, false}});
+        if (!answer.ok()) return Listed::failure(answer.status, answer.message);
+        const JsValue root = JsParseString(answer.value);
+        const JsObject* said = root.IsObject() ? &root.GetJsObject() : nullptr;
+        const auto listed = said ? said->find("labels") : JsObject::const_iterator();
+        if (!said || listed == said->end() || !listed->second.IsArray()) {
+            return Listed::failure(Status::Error, "its answer isn't an asset server's list of labels: is " + endpoint.url + " a library's URL?");
+        }
+        const auto flag = [](const JsObject& one, const char* key) {
+            const auto found = one.find(key);
+            return found != one.end() && found->second.IsBool() && found->second.GetBool();
+        };
+        std::vector<LabelKind> kinds;
+        for (const JsValue& value : listed->second.GetJsArray()) {
+            if (!value.IsObject()) continue;
+            const JsObject& one = value.GetJsObject();
+            LabelKind kind;
+            kind.name = textOf(one, "name");
+            if (kind.name.empty()) continue;
+            kind.description = textOf(one, "description");
+            kind.unique = flag(one, "unique");
+            kind.needs = textOf(one, "needs");
+            if (kind.needs.empty()) kind.needs = "labels";
+            kind.color = textOf(one, "color");
+            kind.retired = flag(one, "retired");
+            kinds.push_back(std::move(kind));
+        }
+        return Listed::success(std::move(kinds));
     }
 
 private:
