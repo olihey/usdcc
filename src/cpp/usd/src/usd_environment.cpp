@@ -3,6 +3,7 @@
 #include "usdcc/core/log.h"
 #include "usdcc/usd/arnold_runtime.h"
 #include "usdcc/usd/prman_runtime.h"
+#include "usdcc/usd/renderer_settings.h"
 
 #include <pxr/base/arch/defines.h>
 #include <pxr/base/arch/env.h>
@@ -67,6 +68,7 @@ void keepWaiting(WaitingPack& slot, const std::string& folder, const Status& sta
     slot.noFolder = folder.empty();
     if (status.enabled) {
         USDCC_LOG_INFO("usdcc.usd", "{}", status.message);
+        noteRendererRuntime(status.message);
     } else if (status.noPlugins) {
         // Not said yet: a pack usdcc downloaded may have them.
         slot = {folder, status.message, false};
@@ -107,6 +109,7 @@ bool enableWaitingPack(WaitingPack& slot, const std::string& packFolder, bool tu
     const auto status = enable(waiting.folder, packFolder);
     if (status.enabled) {
         USDCC_LOG_INFO("usdcc.usd", "{}", status.message);
+        noteRendererRuntime(status.message);
     } else if (!status.message.empty()) {
         USDCC_LOG_WARNING("usdcc.usd", "{}", status.message);
     }
