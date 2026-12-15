@@ -566,28 +566,28 @@ aws --endpoint-url http://127.0.0.1:9000 --region us-east-1 s3 cp --recursive /s
 ### 8.3 Revisions and labels
 
 A save changes the newest files only. **A revision is made when someone publishes:** a numbered
-record of every file of an item as it is now.
+record of one file as it is now. Every file has its own revisions and labels.
 
-- **An item is a folder,** such as `Props/Crate`. Not a folder inside an item, and not one with
-  items inside. A single loose file can't be published yet.
-- **A revision is a path:** `usdcc://show/Props/Crate@3/Crate.usd` is revision 3, and relative
-  paths inside the item stay in it. `Props/Crate/` is always the newest.
-- **A label is a name for a revision that can move:** `Props/Crate@approved/Crate.usd`. A shot
+- **A revision is a path:** `usdcc://show/Props/Crate/Crate.usd@3` is revision 3 of
+  `Crate.usd`. `Props/Crate/Crate.usd` is always the newest.
+- **A label is a name for a revision that can move:** `Props/Crate/Crate.usd@approved`. A shot
   that references the approved crate gets the new one when the label moves.
+- **References in a pinned file get the newest** of what they name, unless they're pinned
+  themselves: `./textures/wood.png@2`.
+- **Publishing a folder** publishes each file directly in it that changed since its last
+  revision.
 - **A pinned path is read only.**
 
 In usdcc these are in the menu of any path into the library, the Open dialog's too:
 
 | Command | Needs | Does |
 |---|---|---|
-| **Publish…** | `write` | Asks for a note, and makes the item's next revision |
+| **Publish…** | `write` | Asks for a note, and makes the file's next revision, unless it hasn't changed |
 | **Approve This Revision** | `labels` | Puts `approved` on the revision the path is at |
 | **Move Label…** | `labels` | Puts a label, one there is or a new one, on a revision |
-| **Show History…** | `read` | The item's revisions and labels |
+| **Show History…** | `read` | The file's revisions and labels |
 | **Copy Link to This Revision** | `read` | The path, pinned to its number |
 
-- **What a revision doesn't cover:** a reference that leaves the item
-  (`../Shared/wood.mtlx`) gets the newest of what it points at.
 - **A file written around the server,** with an S3 tool, is in the next revision someone
   publishes.
 
@@ -652,7 +652,7 @@ In usdcc each library is a server of its own in Asset Servers, with the same cre
   library's does. Any S3 tool that lists versions can fetch one.
 - **A deleted file** has a marker over its versions. Removing that marker in the store brings
   the file back.
-- **A published revision** is read through its path, `Props/Crate@3/…`, and copied from there.
+- **A published revision** is read through its path, `Props/Crate/Crate.usd@3`, and copied from there.
 
 ### 9.6 A newer server
 
@@ -698,10 +698,10 @@ curl --oauth2-bearer "$TOKEN" -L -O $S/files/Props/Crate/Crate.usd
 curl --oauth2-bearer "$TOKEN" $S/move --json '{"from": "Props/Crate", "to": "Props/OldCrate"}'
 curl --oauth2-bearer "$TOKEN" -X DELETE $S/files/Props/OldCrate/Crate.usd
 
-# A revision, a label on it, and the item's history.
-curl --oauth2-bearer "$TOKEN" $S/revisions/Props/Crate --json '{"note": "darker varnish"}'
-curl --oauth2-bearer "$TOKEN" -X PUT $S/labels/approved/Props/Crate --json '{"revision": 1}'
-curl --oauth2-bearer "$TOKEN" $S/revisions/Props/Crate
+# A revision of a file, a label on it, and the file's history.
+curl --oauth2-bearer "$TOKEN" $S/revisions/Props/Crate/Crate.usd --json '{"note": "darker varnish"}'
+curl --oauth2-bearer "$TOKEN" -X PUT $S/labels/approved/Props/Crate/Crate.usd --json '{"revision": 1}'
+curl --oauth2-bearer "$TOKEN" $S/revisions/Props/Crate/Crate.usd
 ```
 
 **A save is two steps:** ask the server where the file goes, then send the bytes to the store

@@ -181,8 +181,8 @@ def register_versioning(scheme: str, versioning: Any) -> None:
 
     ``parse`` and ``with_pin`` are called while a menu is built: text only, no network.
     ``revisions`` is called on another thread. None takes the scheme's versioning away; a
-    plugin's goes when it's reloaded. ``parse_folder_pin()`` and ``with_folder_pin()`` are the
-    asset server's way, a pin on the file's folder (``chars@12/hero.usda``)."""
+    plugin's goes when it's reloaded. ``parse_file_pin()`` and ``with_file_pin()`` are the
+    asset server's way, a pin after the file's name (``chars/hero.usda@12``)."""
     _native.asset_versioning_register(scheme, versioning)
     if versioning is not None:
         _plugins.note("Revisions", scheme + "://")
@@ -213,16 +213,18 @@ def revisions(path: str, environment: str | None = None, origin: str | None = No
     return [Revision(id, tuple(labels), time, by, note) for id, labels, time, by, note in result]
 
 
-def parse_folder_pin(path: str) -> tuple[str, str]:
-    """``(base, pin)`` of a pin on the file's folder: ``chars@12/hero.usda`` is
-    ``("chars/hero.usda", "12")``. For a versioning to use."""
-    base, pin = _native.asset_parse_folder_pin(path)
+def parse_file_pin(path: str) -> tuple[str, str]:
+    """``(base, pin)`` of a pin after the file's name: ``chars/hero.usda@12`` is
+    ``("chars/hero.usda", "12")``. Only a name with an extension takes one: ``me@studio.txt``
+    is a plain name. For a versioning to use."""
+    base, pin = _native.asset_parse_file_pin(path)
     return base, pin
 
 
-def with_folder_pin(path: str, pin: str) -> str:
-    """`path` with its folder pinned to `pin`, or without a pin for ""."""
-    return _native.asset_with_folder_pin(path, pin)
+def with_file_pin(path: str, pin: str) -> str:
+    """`path` pinned to `pin` after its name, or without a pin for "". A name without an
+    extension can't be pinned, and comes back as it is."""
+    return _native.asset_with_file_pin(path, pin)
 
 
 _main_thread_caller = None

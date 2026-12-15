@@ -22,6 +22,7 @@
 #include <QFormLayout>
 #include <QHeaderView>
 #include <QInputDialog>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
@@ -128,6 +129,70 @@ void callServer(const AssetPathContext& context, const std::string& operation, c
             context.forget();
             if (done) done(QJsonDocument::fromJson(QByteArray::fromStdString(answer->value)).object());
         });
+}
+
+// Publishes the files of `contexts` with one note, on a worker, one call per file: each that
+// changed becomes its next revision (docs/FILE_REVISIONS.md §4.3). One toast says what came of it.
+void publishFiles(const std::vector<AssetPathContext>& contexts, const QString& note) {
+    struct Outcome {
+        std::vector<std::pair<std::string, int>> published;  // name, revision
+        std::vector<std::string> unchanged;
+        std::vector<std::string> failed;  // "name: why"
+    };
+    const std::string json =
+        QJsonDocument(QJsonObject{{QStringLiteral("note"), note}}).toJson(QJsonDocument::Compact).toStdString();
+    usdcc::core::runOnWorker(
+        QCoreApplication::instance(), {.category = "usdcc.assets", .what = "Publish"},
+        [contexts, json]() {
+            Outcome outcome;
+            for (const AssetPathContext& context : contexts) {
+                usdcc::assets::Cancel cancel;
+                const usdcc::assets::Result<std::string> answer = context.call("publish", json, cancel);
+                if (!answer.ok()) {
+                    outcome.failed.push_back(context.name() + ": " +
+                                             (answer.message.empty() ? std::string(usdcc::assets::statusName(answer.status))
+                                                                     : answer.message));
+                    continue;
+                }
+                const QJsonObject made = QJsonDocument::fromJson(QByteArray::fromStdString(answer.value)).object();
+                const QJsonArray published = made.value(QStringLiteral("published")).toArray();
+                if (published.isEmpty()) {
+                    outcome.unchanged.push_back(context.name());
+                } else {
+                    outcome.published.emplace_back(context.name(), published.first().toObject().value(QStringLiteral("revision")).toInt());
+                }
+            }
+            return outcome;
+        },
+        [contexts](std::optional<Outcome> outcome) {
+            if (!outcome) return;  // threw: logged
+            for (const AssetPathContext& context : contexts) context.forget();
+            for (const std::string& failure : outcome->failed) {
+                USDCC_LOG_TOAST(usdcc::core::LogLevel::Error, "usdcc.assets", "Publish failed: {}", failure);
+            }
+            if (outcome->published.size() == 1 && outcome->unchanged.empty()) {
+                USDCC_LOG_TOAST(usdcc::core::LogLevel::Info, "usdcc.assets", "Published {} as revision {}",
+                                outcome->published.front().first, outcome->published.front().second);
+            } else if (outcome->published.empty() && outcome->unchanged.size() == 1) {
+                USDCC_LOG_TOAST(usdcc::core::LogLevel::Info, "usdcc.assets",
+                                "{} hasn't changed since its last revision: nothing published", outcome->unchanged.front());
+            } else if (!outcome->published.empty() || !outcome->unchanged.empty()) {
+                USDCC_LOG_TOAST(usdcc::core::LogLevel::Info, "usdcc.assets", "Published {} {}; {} hadn't changed",
+                                outcome->published.size(), outcome->published.size() == 1 ? "file" : "files",
+                                outcome->unchanged.size());
+            }
+        });
+}
+
+// The note for a publish of `what`, or nothing when it's cancelled.
+std::optional<QString> askPublishNote(const QString& what) {
+    bool ok = false;
+    const QString note = QInputDialog::getMultiLineText(
+        QApplication::activeWindow(), QObject::tr("Publish"),
+        QObject::tr("%1, as it is now, becomes its next revision, unless it hasn't changed. A note for its history:").arg(what),
+        QString(), &ok);
+    if (!ok) return std::nullopt;
+    return note;
 }
 
 // What a command of the server's needs first: that the protocol has it, and the right.
@@ -367,23 +432,20 @@ void ensureBuiltInAssetPathActions() {
 
     // Changes on the server, for a protocol that has them (the asset server's): no undo, so each
     // asks or says what it does first (§5.3).
-    actions.addBuiltIn(builtIn(
+    AssetPathAction publish = builtIn(
         "usdcc.publish", QObject::tr("Publish..."),
         [](const AssetPathContext& c) {
-            bool ok = false;
-            const QString note = QInputDialog::getMultiLineText(
-                QApplication::activeWindow(), QObject::tr("Publish"),
-                QObject::tr("The item %1 is in, as it is now, becomes its next revision. A note for its history:")
-                    .arg(QString::fromStdString(c.name())),
-                QString(), &ok);
-            if (!ok) return;
-            callServer(c, "publish", QJsonObject{{QStringLiteral("note"), note}}, QObject::tr("Publish"), [](const QJsonObject& made) {
-                USDCC_LOG_TOAST(usdcc::core::LogLevel::Info, "usdcc.assets", "Published as revision {}",
-                                made.value(QStringLiteral("revision")).toInt());
-            });
+            if (const std::optional<QString> note = askPublishNote(QString::fromStdString(c.name()))) publishFiles({c}, *note);
         },
         [](const AssetPathContext& c) { return whyNotOnServer(c, "write"); },
-        [](const AssetPathContext& c) { return c.versioning() != nullptr && c.offers("publish"); }));
+        [](const AssetPathContext& c) { return c.versioning() != nullptr && c.offers("publish"); });
+    publish.runMany = [](const std::vector<AssetPathContext>& contexts) {
+        if (contexts.empty()) return;
+        const QString what = contexts.size() == 1 ? QString::fromStdString(contexts.front().name())
+                                                  : QObject::tr("Each of the %1 files").arg(contexts.size());
+        if (const std::optional<QString> note = askPublishNote(what)) publishFiles(contexts, *note);
+    };
+    actions.addBuiltIn(std::move(publish));
     AssetPathAction approve = builtIn(
         "usdcc.approve", QObject::tr("Approve This Revision"),
         [](const AssetPathContext& c) {

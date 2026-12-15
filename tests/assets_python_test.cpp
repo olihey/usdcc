@@ -290,8 +290,8 @@ USDCC_TEST(python_assets_revisions) {
 import threading
 import usdcc.assets as a
 
-assert a.parse_folder_pin("fake://studio/chars@12/hero.usda") == ("fake://studio/chars/hero.usda", "12")
-assert a.with_folder_pin("fake://studio/chars/hero.usda", "approved") == "fake://studio/chars@approved/hero.usda"
+assert a.parse_file_pin("fake://studio/chars/hero.usda@12") == ("fake://studio/chars/hero.usda", "12")
+assert a.with_file_pin("fake://studio/chars/hero.usda", "approved") == "fake://studio/chars/hero.usda@approved"
 assert a.parse_pin("fake://studio/shot.usda") is None, "no versioning yet"
 assert a.revisions("fake://studio/shot.usda", environment="test") is None
 
@@ -301,10 +301,10 @@ class Versions:
         self.asked = []
 
     def parse(self, path):
-        return a.parse_folder_pin(path)
+        return a.parse_file_pin(path)
 
     def with_pin(self, path, pin):
-        return a.with_folder_pin(path, pin)
+        return a.with_file_pin(path, pin)
 
     def revisions(self, path, server):
         self.asked.append((path, server))
@@ -316,9 +316,9 @@ class Versions:
 versions = Versions()
 a.register_versioning("fake", versions)
 try:
-    assert a.parse_pin("fake://studio/chars@approved/hero.usda") == ("fake://studio/chars/hero.usda", "approved")
+    assert a.parse_pin("fake://studio/chars/hero.usda@approved") == ("fake://studio/chars/hero.usda", "approved")
     assert a.parse_pin("./chars/hero.usda") is None, "a relative path has no pin of its own"
-    assert a.with_pin("fake://studio/chars/hero.usda", "12") == "fake://studio/chars@12/hero.usda"
+    assert a.with_pin("fake://studio/chars/hero.usda", "12") == "fake://studio/chars/hero.usda@12"
     got = a.revisions("fake://studio/shot.usda", environment="test")
     assert [r.id for r in got] == ["14", "12", "11"], got
     assert got[1] == a.Revision("12", ("approved",), 200.0, "ben", ""), got[1]

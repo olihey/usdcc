@@ -53,7 +53,7 @@ struct AssetPathContext {
     };
     State state = State::Unknown;
 
-    std::string assetPath;     // as written: "../Crate@approved/Crate.usd"
+    std::string assetPath;     // as written: "../Crate/Crate.usd@approved"
     std::string resolvedPath;  // what it resolves to, as shown (logical, without a stack id); empty if unknown
     std::string scheme;        // "webdav", "lib"; empty for a local file (assetPathScheme())
     std::string origin;        // the endpoint that answered; empty for a local file
@@ -91,9 +91,9 @@ struct AssetPathContext {
     void forget() const;
 
     // Revisions (§4). The versioning of the scheme the path resolves to, when the path is offered
-    // revisions: written with that scheme, or relative but pinned itself ("../Crate@approved/
-    // Crate.usd"). Null for a relative path without a pin of its own, which follows its layer
-    // (§4.1), and for a scheme without revisions.
+    // revisions: written with that scheme, or relative but pinned itself
+    // ("../Crate/Crate.usd@approved"). Null for a relative path without a pin of its own, which
+    // follows its layer (§4.1), and for a scheme without revisions.
     std::shared_ptr<usdcc::assets::Versioning> versioning() const;
     // Its pin as written: "12", "approved", empty for the newest; nothing without versioning().
     std::optional<std::string> pin() const;

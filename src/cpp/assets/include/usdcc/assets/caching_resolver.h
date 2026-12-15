@@ -65,6 +65,9 @@ protected:
     PXR_NS::ArAssetInfo _GetAssetInfo(const std::string& assetPath,
                                       const PXR_NS::ArResolvedPath& resolvedPath) const override;
     bool _IsContextDependentPath(const std::string& assetPath) const override;
+    // The extension of the file without its pin, for a scheme with revisions: "usda" for
+    // test.usda@3, which is how Sdf and Hio choose a file format (docs/FILE_REVISIONS.md §4.2).
+    std::string _GetExtension(const std::string& assetPath) const override;
 
     PXR_NS::ArResolverContext _CreateDefaultContext() const override;
     PXR_NS::ArResolverContext _CreateDefaultContextForAsset(const std::string& assetPath) const override;
