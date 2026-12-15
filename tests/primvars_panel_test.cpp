@@ -508,10 +508,13 @@ USDCC_TEST(primvars_values_element_selection) {
     };
     CHECK((selectedRows() == std::set<int>{0, 4, 5}), "and the stage's are picked here (%zu)", selectedRows().size());
 
-    // Another primvar over the same points keeps them; another domain doesn't show them.
+    // Another domain shows the rows they cover (docs/PRIMVAR_VIEWER.md §21): the corners on points
+    // 0, 4 and 5. The stage's elements stay points.
     fixture.stage->setPrimvarFocus("st");
     settle();
-    CHECK(selectedRows().empty() && fixture.stage->primvarElements().indices.size() == 3, "face corners aren't points, and nothing's lost");
+    CHECK((selectedRows() == std::set<int>{0, 2, 6, 7}) && fixture.stage->primvarElements().domain == "points" &&
+              fixture.stage->primvarElements().indices.size() == 3,
+          "the corners on the points, and nothing's lost (%zu)", selectedRows().size());
     fixture.stage->setPrimvarFocus("dirt");
     settle();
     CHECK((selectedRows() == std::set<int>{0, 4, 5}), "back on points");
