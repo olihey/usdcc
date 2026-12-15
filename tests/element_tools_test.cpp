@@ -196,7 +196,7 @@ USDCC_TEST(element_tools_paint) {
     tool.setOption("radius", 60.0);  // about a third of a unit at this distance
     const ToolContext ctx = f.context();
     const GfVec2d at = f.ndc(GfVec3d(2.0, 0.0, 0));
-    const GfVec2d near = f.ndc(GfVec3d(1.95, 0.05, 0));
+    const GfVec2d nearCorner = f.ndc(GfVec3d(1.95, 0.05, 0));
 
     // Nothing to paint without a primvar in focus.
     usdcc::tools::ToolResult result = tool.mousePress(ctx, at, Fixture::ray(at));
@@ -208,7 +208,7 @@ USDCC_TEST(element_tools_paint) {
     f.stage->setPrimvarFocus("dirt");
     result = tool.mousePress(ctx, at, Fixture::ray(at));
     CHECK(result.startsEdit && f.floats("dirt")[2] == 0.0f, "a stroke starts, writing nothing yet");
-    tool.mouseMove(ctx, near, Fixture::ray(near));
+    tool.mouseMove(ctx, nearCorner, Fixture::ray(nearCorner));
     CHECK(f.floats("dirt") == VtFloatArray({0, 0, 1, 0, 0, 0}), "point 2 painted");
     CHECK(tool.readout() == "Paint  dirt  Set  1 point", "the HUD: %s", tool.readout().c_str());
     tool.mouseRelease();
@@ -224,7 +224,7 @@ USDCC_TEST(element_tools_paint) {
     // Smooth: point 2 at 1 between neighbours at 0 comes down to their mean.
     tool.setOption("mode", std::string("smooth"));
     tool.setOption("strength", 1.0);
-    tool.mousePress(ctx, near, Fixture::ray(near));
+    tool.mousePress(ctx, nearCorner, Fixture::ray(nearCorner));
     tool.mouseRelease();
     CHECK(f.floats("dirt")[2] == 0.0f, "point 2 smoothed to its neighbours' mean, got %g", f.floats("dirt")[2]);
 
