@@ -917,8 +917,7 @@ void AssetPickerDialog::updateLabelFilter() {
             if (context.versioning()) kinds = context.labelKinds();
         } catch (const AskingServer&) {
             return;  // as it is until the server has said
-        } catch (const std::exception&) {
-            // No list: no filter.
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): no list, so no filter
         }
     }
     // The one chosen, while this server has it too.

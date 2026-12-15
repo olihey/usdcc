@@ -318,8 +318,7 @@ void showHistory(const AssetPathContext& context, const std::vector<usdcc::asset
     QObject::connect(&AssetAnswers::instance(), &AssetAnswers::changed, list, [fill, context]() {
         try {
             fill(context.revisions());
-        } catch (const std::exception&) {
-            // Asked, or it couldn't say: the rows stay until it has.
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): asked, or it couldn't say; the rows stay
         }
     });
     if (context.offers("put_label")) {
