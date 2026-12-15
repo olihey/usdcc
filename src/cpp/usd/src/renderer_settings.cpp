@@ -66,17 +66,7 @@ std::optional<DelegateInfo> readDelegate(const TfToken& pluginId) {
     const auto started = std::chrono::steady_clock::now();
     HdRenderDelegate* delegate = plugin->CreateRenderDelegate();
     if (!delegate) return std::nullopt;
-    // The AOVs as UsdImagingGLEngine::GetRendererAovs() has them, which is what a final
-    // render keeps: color, and those of its candidates the delegate has a format for.
-    // Only a delegate with render buffers has any.
-    const TfTokenVector bprims = delegate->GetSupportedBprimTypes();
-    if (std::find(bprims.begin(), bprims.end(), HdPrimTypeTokens->renderBuffer) != bprims.end()) {
-        info.aovs.push_back(HdAovTokens->color);
-        for (const TfToken& aov : {HdAovTokens->primId, HdAovTokens->depth, HdAovTokens->normal, HdAovTokens->Neye,
-                                   HdAovTokensMakePrimvar(TfToken("st"))}) {
-            if (delegate->GetDefaultAovDescriptor(aov).format != HdFormatInvalid) info.aovs.push_back(aov);
-        }
-    }
+    info.aovs = delegateAovs(*delegate);
     for (const HdRenderSettingDescriptor& descriptor : delegate->GetRenderSettingDescriptors()) {
         if (isAppOwnedRendererSetting(descriptor.key) || isUnusedRendererSetting(pluginId, descriptor.key)) continue;
         const std::optional<core::SettingType> type = settingType(descriptor.defaultValue);
@@ -424,6 +414,21 @@ bool isUnusedRendererSetting(const TfToken& pluginId, const TfToken& key) {
 const std::vector<RendererSettingInfo>& rendererSettings(const TfToken& pluginId) { return delegateInfo(pluginId).settings; }
 
 const std::vector<TfToken>& rendererAovs(const TfToken& pluginId) { return delegateInfo(pluginId).aovs; }
+
+std::vector<TfToken> delegateAovs(const HdRenderDelegate& delegate) {
+    // As UsdImagingGLEngine::GetRendererAovs() has them, which is what a final render keeps:
+    // color, and those of its candidates the delegate has a format for. Only a delegate with
+    // render buffers has any.
+    std::vector<TfToken> aovs;
+    const TfTokenVector bprims = delegate.GetSupportedBprimTypes();
+    if (std::find(bprims.begin(), bprims.end(), HdPrimTypeTokens->renderBuffer) == bprims.end()) return aovs;
+    aovs.push_back(HdAovTokens->color);
+    for (const TfToken& aov : {HdAovTokens->primId, HdAovTokens->depth, HdAovTokens->normal, HdAovTokens->Neye,
+                               HdAovTokensMakePrimvar(TfToken("st"))}) {
+        if (delegate.GetDefaultAovDescriptor(aov).format != HdFormatInvalid) aovs.push_back(aov);
+    }
+    return aovs;
+}
 
 std::string rendererSettingKey(const TfToken& pluginId, const TfToken& key) {
     return kKeyPrefix + pluginId.GetString() + "/" + key.GetString();

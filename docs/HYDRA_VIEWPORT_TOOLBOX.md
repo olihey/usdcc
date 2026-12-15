@@ -138,7 +138,7 @@ Not legal advice: the reading is ours, from the texts.
 | **Scene index filters**: bounding box, wireframe, display style override | Shading modes through `drawMode` | Heavy prims as boxes; wireframe for the selection only. Scene indices need no frame pass, but our engine has no hook to append one |
 | **Tiled rendering** (`TileIterator`) with margins for screen effects | Nothing | Storm images larger than a render buffer, for playblasts |
 | **Matcap** shader and image | Nothing | A possible shading mode. Only the resources were seen; how it is switched on was not checked |
-| **AOV visualisation** (`VisualizeAovTask`) | The colour AOV only | Depth, normals and IDs in the viewport. Hydra's own task does most of this |
+| **AOV visualisation** (`VisualizeAovTask`) | The options menu's AOV ([VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §8) | Depth, normals and IDs in the viewport. Not used: our own `AovPictureTask` draws them, §8 there says why |
 | **Pageable buffers** | Nothing | Paging geometry to disk. Not needed now |
 | **Gizmo and grid helpers** (`CreateGrid`, `CreateAxisTripod`, manipulator files) | Our own | Not needed: ours are further along |
 | **Flash picking and outline tags** | — | For Autodesk's own delegate. Not for us |

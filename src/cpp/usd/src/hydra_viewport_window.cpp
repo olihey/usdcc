@@ -19,6 +19,7 @@
 #include "usdcc/usd/prim_selection.h"
 #include "usdcc/usd/scene_bounds.h"
 #include "usdcc/usd/stage_camera.h"
+#include "usdcc/usd/renderer_settings.h"
 #include "usdcc/usd/viewport_display.h"
 #include "usdcc/usd/viewport_grid.h"
 #include "usdcc/usd/viewport_overlays.h"
@@ -823,7 +824,8 @@ HudInput HydraViewportWindow::hudInput() const {
 
     const PXR_NS::TfToken renderer = currentRendererPlugin();
     input.renderer = rendererDisplayName(renderer);
-    input.shading = shadingModeLabel(effectiveShading(m_display, renderer));
+    input.shading = shadingModeLabel(shownShading());
+    if (const PXR_NS::TfToken aov = shownAov(); aov != PXR_NS::HdAovTokens->color) input.aov = aovLabel(aov.GetString());
     input.shadingAvailable = renderer.IsEmpty() || rendererDrawsShadingModes(renderer);
 
     input.showAxes = m_display.hudAxes;
@@ -1054,6 +1056,25 @@ QString HydraViewportWindow::rendererDisplayName(const PXR_NS::TfToken& pluginId
 
 PXR_NS::TfToken HydraViewportWindow::currentRendererPlugin() const {
     return m_engine ? m_engine->rendererId() : m_rendererPluginId;
+}
+
+std::vector<PXR_NS::TfToken> HydraViewportWindow::rendererAovs() const {
+    if (m_engine) return m_engine->aovs();
+    return m_rendererPluginId.IsEmpty() ? std::vector<PXR_NS::TfToken>{} : usdcc::usd::rendererAovs(m_rendererPluginId);
+}
+
+PXR_NS::TfToken HydraViewportWindow::shownAov() const {
+    const PXR_NS::TfToken& color = PXR_NS::HdAovTokens->color;
+    if (m_display.aov == color) return color;
+    const PXR_NS::TfToken wanted(m_display.aov);
+    const std::vector<PXR_NS::TfToken> aovs = rendererAovs();
+    return std::find(aovs.begin(), aovs.end(), wanted) != aovs.end() ? wanted : color;
+}
+
+ShadingMode HydraViewportWindow::shownShading() const {
+    const ShadingMode shading = effectiveShading(m_display, currentRendererPlugin());
+    if (shading == ShadingMode::FlatShaded || shownAov() == PXR_NS::HdAovTokens->color) return shading;
+    return ShadingMode::SmoothShaded;
 }
 
 void HydraViewportWindow::setDefaultRendererPlugin(const PXR_NS::TfToken& pluginId) {
@@ -1593,7 +1614,7 @@ PXR_NS::SdfPath HydraViewportWindow::pickPrim(const PXR_NS::GfVec2d& ndcPos) {
 
     // What the frame draws, so what's picked is what's shown (purposes, culling,
     // refinement). Hidden Line picks its surfaces, which hide what's behind them.
-    const ShadingMode shading = effectiveShading(m_display, currentRendererPlugin());
+    const ShadingMode shading = shownShading();
     PXR_NS::UsdImagingGLRenderParams params = renderParams(shading);
     params.frame = m_time;
     if (shading == ShadingMode::HiddenLine) params.drawMode = PXR_NS::UsdImagingGLDrawMode::DRAW_GEOM_ONLY;
@@ -2146,7 +2167,9 @@ void HydraViewportWindow::renderNow() {
     m_engine->setCameraState(toolCtx.viewMatrix, toolCtx.projMatrix);
 
     // The shading this renderer draws: Storm draws them all, any other Smooth Shaded only.
-    const ShadingMode shading = effectiveShading(m_display, m_engine->rendererId());
+    const ShadingMode shading = shownShading();
+    const PXR_NS::TfToken aov = shownAov();
+    m_engine->setAov(aov);
 
     // The default lights, in every mode: Storm shades a wire as it would the surface, so
     // without them the line modes' wires are near black (usdview leaves them out there).
@@ -2203,9 +2226,9 @@ void HydraViewportWindow::renderNow() {
     // The Outline style drawn by HVT inside the frame (docs/HYDRA_VIEWPORT_TOOLBOX.md §6,
     // phase 3), where the setting asks for it and the renderer has it; else SelectionOverlay
     // draws it after the grid, as before. The width as the overlay's, in Hydra's pixels (render
-    // scale).
+    // scale). Over an AOV other than color it's SelectionOverlay's.
     m_outlineInFrame = !m_previewMode && m_display.hvtOutline && m_display.selectionStyle == SelectionStyle::Outline &&
-                       m_engine->drawsOutline();
+                       aov == PXR_NS::HdAovTokens->color && m_engine->drawsOutline();
     ViewportHydra::Outline outline;
     auto opaque = [](const QColor& color) {
         return PXR_NS::GfVec4f(static_cast<float>(color.redF()), static_cast<float>(color.greenF()),

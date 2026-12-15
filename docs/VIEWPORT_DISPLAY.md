@@ -289,9 +289,46 @@ Display options' model: app-wide defaults with a viewport's own overrides.
   viewport.reset_renderer_setting("ty:maxBounces")         # back to Settings > Renderers' value
   ```
 - **Not done:** ranges and choices (delegates don't publish them), argument dialogs for commands,
-  and `UsdRenderSettings` prims and AOVs in viewports. Final renders read and write those
+  and `UsdRenderSettings` prims in viewports. Final renders read and write those
   ([FINAL_RENDER.md](FINAL_RENDER.md) §2), starting from these Settings > Renderers values.
 - **Tests:** `renderer_settings_test` (Embree's list and types, the conversions, the Settings
   defaults, the file kept between runs, overrides through a duplicate and a session, the dialog) and
   `viewport_renderer_python_test` (the Python API, its errors, another renderer's overrides, a
   closed viewport, and the event: what calls it, what doesn't, and disconnecting). What reaches the engine is checked in the app.
+
+## 8. AOVs
+
+The options menu's **AOV** submenu picks which of the renderer's AOVs the viewport shows, in
+place of color. While it isn't color, the HUD has a label for it beside the shading's, which
+opens the same menu.
+
+- **What's listed:** the AOVs the delegate has a format for among `color`, `primId`, `depth`,
+  `normal`, `Neye` and `primvars:st` (`delegateAovs()`), the list final renders use
+  ([FINAL_RENDER.md](FINAL_RENDER.md) §3). Storm has Color, Prim ID, Depth and Eye Normal. A
+  renderer's own AOVs (light groups, cryptomattes) aren't listed.
+- **Per viewport:** a display option without a Settings default, as Shading is: an override
+  (`"aov": "depth"`) kept in sessions, copied by Duplicate, dropped by Use Settings Defaults, and
+  set from Python with `Viewport.set_display_overrides()`.
+- **A renderer without the picked AOV** shows color, and the menu says so. The pick stays for
+  when the viewport is back on a renderer that has it (`HydraViewportWindow::shownAov()`).
+- **How it's drawn:** the frame renders the AOV beside the color, and `AovPictureTask` puts its
+  picture (`aovPicture()`, [aov_picture.h](../src/cpp/usd/include/usdcc/usd/aov_picture.h)) in the
+  color's place just before the present. Depth goes from black at the nearest surface to white at
+  the farthest, an id is a color of its own, a normal's -1..1 is 0..1, and the UVs are red and green.
+  Where nothing was hit, the viewport's background shows. Storm keeps `Neye` in an unsigned
+  format, so its negative components are 0. Embree leaves old depths and normals where a ray hits
+  nothing, so its are masked by its prim ids.
+- **Cost:** the buffer is read back and converted on the CPU, for each frame drawn. Picking an AOV, or
+  color again, starts a progressive renderer over: the buffers are made anew, with one sample a
+  pixel for an AOV, as an average of two ids or depths is neither.
+- **Not HVT's `visualizeAOV`:** it presents no depth, so the grid and the gizmos would show through
+  the scene; leaves a renderer other than Storm without the ids a click is looked up in; and got
+  four pictures wrong on macOS (Storm's ids were garbage, Embree's three component normals were
+  skewed, its prim 1 had the background's color, and its depth, 0 where nothing was hit, was flat white).
+- **It's data, so the picture's options leave it alone:** no view transform, ambient occlusion
+  or FXAA. The Solid selection style fills the color AOV only, so it doesn't show; Outline and
+  Wireframe do, drawn by `SelectionOverlay`.
+- **The line modes** draw it Smooth Shaded: an AOV is of surfaces.
+- **Tests:** `aov_picture_test` (the pictures), `viewport_aov_option` (the menu, the fallback, the HUD,
+  sessions), and `tests/aov_viewport_check.py`, run by hand on a screen, for the frames and for
+  clicks in them.

@@ -32,6 +32,7 @@ enum class HudItem {
     Camera,      // top left: the camera's name; a menu
     Renderer,    // the renderer; the Renderer menu
     Shading,     // the shading mode; the Shading menu
+    Aov,         // the AOV shown, when it isn't color; the AOV menu
     EditTarget,  // bottom left, when it isn't the root layer; the stage's layers
     AxisPosX,    // the axis triad's ends: the view from that side
     AxisNegX,
@@ -89,6 +90,7 @@ struct HudInput {
     QString camera;
     QString renderer;
     QString shading;
+    QString aov;                   // its label; empty for color
     bool shadingAvailable = true;  // greyed when the renderer draws Smooth Shaded only
 
     // Top right: the axis triad, turning with the camera.

@@ -159,6 +159,16 @@ std::optional<ShadingMode> shadingModeFromName(const QString& name) {
     return fromName(name, kShadingModes, &shadingModeName, &shadingModeLabel);
 }
 
+QString aovLabel(const std::string& aov) {
+    if (aov == "color") return QStringLiteral("Color");
+    if (aov == "depth") return QStringLiteral("Depth");
+    if (aov == "normal") return QStringLiteral("Normal");
+    if (aov == "Neye") return QStringLiteral("Eye Normal");
+    if (aov == "primId") return QStringLiteral("Prim ID");
+    if (aov == "primvars:st") return QStringLiteral("UV (st)");
+    return QString::fromStdString(aov);
+}
+
 const char* complexityName(Complexity complexity) {
     switch (complexity) {
         case Complexity::Medium: return "medium";
@@ -754,6 +764,7 @@ HydraViewportWindow::DisplayOptions ViewportDisplayOverrides::applyTo(HydraViewp
     if (selectionWidth) defaults.selectionWidth = *selectionWidth;
     if (leadColor) defaults.leadColor = *leadColor;
     if (shading) defaults.shading = *shading;
+    if (aov) defaults.aov = *aov;
     if (complexity) defaults.complexity = *complexity;
     if (lightGizmos) defaults.lightGizmos = *lightGizmos;
     if (cameraGizmos) defaults.cameraGizmos = *cameraGizmos;
@@ -781,6 +792,7 @@ QJsonObject ViewportDisplayOverrides::toJson() const {
     if (selectionWidth) json.insert(QStringLiteral("selectionWidth"), *selectionWidth);
     if (leadColor) json.insert(QStringLiteral("leadColor"), leadColor->name());
     if (shading) json.insert(QStringLiteral("shading"), QLatin1String(shadingModeName(*shading)));
+    if (aov) json.insert(QStringLiteral("aov"), QString::fromStdString(*aov));
     if (complexity) json.insert(QStringLiteral("complexity"), QLatin1String(complexityName(*complexity)));
     if (lightGizmos) json.insert(QStringLiteral("lightGizmos"), QLatin1String(gizmoDisplayName(*lightGizmos)));
     if (cameraGizmos) json.insert(QStringLiteral("cameraGizmos"), QLatin1String(gizmoDisplayName(*cameraGizmos)));
@@ -829,6 +841,10 @@ ViewportDisplayOverrides ViewportDisplayOverrides::fromJson(const QJsonObject& j
     }
     if (const QJsonValue v = json.value(QStringLiteral("shading")); v.isString()) {
         overrides.shading = shadingModeFromName(v.toString());
+    }
+    if (const QJsonValue v = json.value(QStringLiteral("aov")); v.isString()) {
+        const std::string name = v.toString().toStdString();
+        if (!name.empty() && name != "color") overrides.aov = name;
     }
     if (const QJsonValue v = json.value(QStringLiteral("complexity")); v.isString()) {
         overrides.complexity = complexityFromName(v.toString());

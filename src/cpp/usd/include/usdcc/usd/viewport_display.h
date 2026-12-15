@@ -90,6 +90,9 @@ inline constexpr ShadingMode kShadingModes[] = {ShadingMode::SmoothShaded, Shadi
 const char* shadingModeName(ShadingMode shading);
 std::optional<ShadingMode> shadingModeFromName(const QString& name);
 QString shadingModeLabel(ShadingMode shading);
+// What an AOV is called in the app: "Depth" for "depth", "Eye Normal" for "Neye"; its name if
+// it has no label.
+QString aovLabel(const std::string& aov);
 
 // And the complexities: "low", "medium", "high", "veryHigh"; "Low", "Medium", "High",
 // "Very High" (also the Settings choice's values).
@@ -135,9 +138,11 @@ struct ViewportDisplayOverrides {
     std::optional<bool> hvtOutline;
     std::optional<QColor> leadColor;
     std::optional<bool> hoverHighlight;
-    // Shading, scene materials and dome light textures have no Settings default: without an
-    // override a viewport shows the built-in one (Smooth Shaded, materials and maps on).
+    // Shading, the AOV, scene materials and dome light textures have no Settings default:
+    // without an override a viewport shows the built-in one (Smooth Shaded, color, materials
+    // and maps on).
     std::optional<ShadingMode> shading;
+    std::optional<std::string> aov;  // never "" or "color": that is no override
     std::optional<Complexity> complexity;
     std::optional<bool> showGuides;
     std::optional<bool> showProxy;
@@ -181,8 +186,9 @@ struct ViewportDisplayOverrides {
     // For a session (docs/SESSIONS.md §2.4): only the values that are set, as
     // {"showGrid": bool, "gridSize": number, "gridStep": number, "background": "#rrggbb",
     //  "selectionStyle": "outline", "selectionColor": "#rrggbb", "selectionWidth": int,
-    //  "leadColor": "#rrggbb", "shading": "hiddenLine", "complexity": "high", and the switches
-    //  as bools: "hvtOutline", "hoverHighlight", "showGuides", "showProxy", "showRender", "sceneMaterials", "cullBackfaces",
+    //  "leadColor": "#rrggbb", "shading": "hiddenLine", "aov": "depth",
+    //  "complexity": "high", and the switches as bools: "hvtOutline", "hoverHighlight",
+    //  "showGuides", "showProxy", "showRender", "sceneMaterials", "cullBackfaces",
     //  "domeLightTextures", "ambientOcclusion", "fxaa", "sceneLights", "cameraLight", "domeLight", "hud", "hudCamera",
     //  "hudAxes", "hudStats", "hudPerformance", "hudToolReadout", "hudRollover", "showColliders",
     //  "lightGizmos", "cameraGizmos": "off", "selected" or "on",
@@ -193,8 +199,9 @@ struct ViewportDisplayOverrides {
     QJsonObject toJson() const;
     // Ignores what doesn't fit: a size or step that isn't positive, a color that isn't one,
     // a style, shading or complexity that isn't one, a width outside 1-8, a switch that
-    // isn't a bool, a color view that isn't a non-empty string. A view the config doesn't
-    // have is kept: the viewport shows Settings' view until a config has it.
+    // isn't a bool, a color view or an AOV that isn't a non-empty string. A view the config
+    // doesn't have is kept: the viewport shows Settings' view until a config has it. So is an
+    // AOV the renderer doesn't have: the viewport shows color.
     static ViewportDisplayOverrides fromJson(const QJsonObject& json);
 };
 
