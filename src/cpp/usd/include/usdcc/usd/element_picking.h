@@ -90,7 +90,7 @@ struct ElementView {
 // Where a ray first meets a mesh's faces.
 struct SurfaceHit {
     std::size_t face = 0;
-    PXR_NS::GfVec3d point;
+    PXR_NS::GfVec3d point{0.0, 0.0, 0.0};
     double distance = 0.0;
 };
 std::optional<SurfaceHit> hitSurface(const ElementShape& shape, const PXR_NS::GfRay& ray);

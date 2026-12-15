@@ -326,6 +326,7 @@ std::optional<PaintTool::Cursor> PaintTool::cursorAt(const ToolContext& ctx, con
 }
 
 std::vector<std::pair<std::size_t, double>> PaintTool::covered(const ToolContext& ctx, const GfVec2d& ndc, const GfRay& ray) const {
+    if (!m_stroke) return {};
     const Stroke& stroke = *m_stroke;
     const ElementView view = elementView(ctx);
     if (stroke.shape.isMesh()) {
@@ -347,6 +348,7 @@ std::vector<std::pair<std::size_t, double>> PaintTool::covered(const ToolContext
 }
 
 std::vector<double> PaintTool::targetFor(std::size_t row) const {
+    if (!m_stroke) return {};
     const PrimvarRowNumbers& rows = m_stroke->rows;
     const std::size_t per = rows.perRow;
     if (m_mode == Mode::Smooth) {
@@ -369,6 +371,7 @@ std::vector<double> PaintTool::targetFor(std::size_t row) const {
 }
 
 void PaintTool::dab(const ToolContext& ctx, const GfVec2d& ndc, const GfRay& ray) {
+    if (!m_stroke) return;
     Stroke& stroke = *m_stroke;
     stroke.last = ndc;
     const std::vector<std::pair<std::size_t, double>> under = covered(ctx, ndc, ray);
