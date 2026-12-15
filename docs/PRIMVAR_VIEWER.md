@@ -563,7 +563,6 @@ without the scan. **Not tried:** Linux, a production stage, value clips.
   Columns: name, type, interpolation, elements ("24 of 24, indexed into 14"), source ("here", "from World",
   "material Red") and the materials that read it. A dot in the problem's colour, the messages as its
   tooltip; inherited and the material's in italics; a row for what a material reads and the prim lacks.
-  The toolbar says how many, on what, and what's wrong ("3 primvars on SkinningValues, 1 error, 1 warning").
 - **Several prims:** the union by name, each row saying on how many ("(on 2 of 3)"), each problem which
   prim it's on. At most 100 prims are read (`PrimvarViewContext::kMaxPrims`).
 - **Following:** the selection at once; edits and the time after 100 ms, coalesced

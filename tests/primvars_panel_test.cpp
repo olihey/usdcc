@@ -86,11 +86,6 @@ QStringList tabNames(QTabWidget* tabs) {
     return names;
 }
 
-QString summaryOf(QWidget& panel) {
-    const auto* label = panel.findChild<QLabel*>(QStringLiteral("primvarsSummary"));
-    return label ? label->text() : QString();
-}
-
 struct Fixture {
     QTemporaryDir settings;
     usdcc::ui::UiScaleController scale{*static_cast<QApplication*>(QCoreApplication::instance()),
@@ -134,12 +129,11 @@ USDCC_TEST(primvars_panel_list) {
     PrimvarsViewPanel panel(&fixture.stages, fixture.stage, fixture.undo);
     panel.setShowInherited(true);
     QTreeWidget* list = panel.list();
-    CHECK(list->topLevelItemCount() == 0 && summaryOf(panel) == "Select a prim", "nothing selected: %s", qPrintable(summaryOf(panel)));
+    CHECK(list->topLevelItemCount() == 0, "nothing selected");
 
     fixture.select({SdfPath("/World/Good")});
     CHECK((topLevel(list) == QStringList{"dirt", "displayColor", "id", "names", "st", "wetness"}), "a row each: %s",
           qPrintable(topLevel(list).join(',')));
-    CHECK(summaryOf(panel) == "6 primvars on Good", "the summary: %s", qPrintable(summaryOf(panel)));
     QTreeWidgetItem* st = rowNamed(list, "st");
     CHECK(st && st->text(1) == "texCoord2f[]" && st->text(2) == "faceVarying" && st->text(3) == "8 of 8, indexed into 4" &&
               st->text(4) == "here" && st->icon(0).isNull(),
@@ -154,7 +148,6 @@ USDCC_TEST(primvars_panel_list) {
     QTreeWidgetItem* dirt = rowNamed(list, "dirt");
     CHECK(dirt && !dirt->icon(0).isNull() && dirt->toolTip(0).contains("vertex needs 6 values") && dirt->text(3) == "8 of 6",
           "a problem shows on its row");
-    CHECK(summaryOf(panel) == "2 primvars on ElementCount, 1 error", "and in the summary: %s", qPrintable(summaryOf(panel)));
 
     fixture.select({SdfPath("/World/SkinningValues")});
     QTreeWidgetItem* skinning = rowNamed(list, "Skinning");
@@ -168,8 +161,8 @@ USDCC_TEST(primvars_panel_list) {
     dirt = rowNamed(list, "dirt");
     CHECK(dirt && dirt->text(3).endsWith("(on 2 of 2)") && dirt->toolTip(0).startsWith("ElementCount: "),
           "several prims: %s / %s", dirt ? qPrintable(dirt->text(3)) : "", dirt ? qPrintable(dirt->toolTip(0)) : "");
-    CHECK(rowNamed(list, "st") && rowNamed(list, "st")->text(3).endsWith("(on 1 of 2)") && summaryOf(panel).startsWith("6 primvars on 2 prims"),
-          "the union: %s", qPrintable(summaryOf(panel)));
+    CHECK(rowNamed(list, "st") && rowNamed(list, "st")->text(3).endsWith("(on 1 of 2)") && topLevel(list).size() == 6, "the union: %s",
+          qPrintable(topLevel(list).join(',')));
 
     // An edit is read again, a moment later.
     fixture.select({SdfPath("/World/ElementCount")});
@@ -209,7 +202,6 @@ def Material "Material" {
     settle();
     QTreeWidgetItem* dirt = rowNamed(panel.list(), "dirt");
     CHECK(dirt && dirt->text(3) == "missing" && dirt->text(5) == "Material" && !dirt->icon(0).isNull(), "what the material reads and isn't there");
-    CHECK(summaryOf(panel) == "0 primvars on Mesh, 1 missing", "%s", qPrintable(summaryOf(panel)));
     stage->setPrimvarFocus("dirt");
     settle();
     auto* info = qobject_cast<PrimvarInfoView*>(panel.view("info"));
