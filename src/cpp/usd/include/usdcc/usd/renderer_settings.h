@@ -14,6 +14,10 @@
 #include <string>
 #include <vector>
 
+PXR_NAMESPACE_OPEN_SCOPE
+class HdRenderDelegate;
+PXR_NAMESPACE_CLOSE_SCOPE
+
 namespace usdcc::usd {
 
 // One setting of a render delegate.
@@ -40,6 +44,8 @@ const std::vector<RendererSettingInfo>& rendererSettings(const PXR_NS::TfToken& 
 // lists them (color, then primId, depth, normal, Neye and primvars:st where the delegate has a
 // format for them). Storm: color, primId, depth, Neye. Empty for a delegate without render buffers.
 const std::vector<PXR_NS::TfToken>& rendererAovs(const PXR_NS::TfToken& pluginId);
+// The same list, asked of a delegate there is already.
+std::vector<PXR_NS::TfToken> delegateAovs(const PXR_NS::HdRenderDelegate& delegate);
 
 // The file a delegate's settings and AOVs are kept in between runs (§7), so that listing
 // them makes no delegate, which takes loading the renderer: most of a second for some. A

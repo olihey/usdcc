@@ -300,8 +300,9 @@ private:
     // Hands the current renderer's rendererSettingValues() to the viewport and tells
     // rendererSettingsChanged().
     void applyRendererSettings();
-    // The Renderer, Shading and Camera entries, for the options menu and the HUD's.
+    // The Renderer, AOV, Shading and Camera entries, for the options menu and the HUD's.
     void addRendererEntries(QMenu* menu);
+    void addAovEntries(QMenu* menu);
     void addShadingEntries(QMenu* menu);
     void addCameraEntries(QMenu* menu);
     // The workspace camera's "path" (docs/WORKSPACES.md §3.5.5): looks through it, once the

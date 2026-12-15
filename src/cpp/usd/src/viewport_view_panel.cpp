@@ -27,6 +27,7 @@
 #include "usdcc/usd/viewport_visualizers.h"
 #include "usdcc/usd/viewport_render_params.h"
 
+#include <pxr/imaging/hd/tokens.h>
 #include <pxr/base/gf/range1f.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/stage.h>
@@ -2001,6 +2002,35 @@ void ViewportViewPanel::addRendererEntries(QMenu* menu) {
     }
 }
 
+void ViewportViewPanel::addAovEntries(QMenu* menu) {
+    const std::vector<PXR_NS::TfToken> aovs = m_viewport->rendererAovs();
+    menu->setEnabled(aovs.size() > 1);
+    const PXR_NS::TfToken shown = m_viewport->shownAov();
+    auto* group = new QActionGroup(menu);
+    for (const PXR_NS::TfToken& aov : aovs) {
+        const std::string name = aov.GetString();
+        QAction* action = menu->addAction(aovLabel(name));
+        action->setObjectName(QStringLiteral("aov_%1").arg(QString::fromStdString(name)));
+        action->setCheckable(true);
+        action->setChecked(aov == shown);
+        group->addAction(action);
+        connect(action, &QAction::triggered, this, [this, name]() {
+            editOverrides([&name](ViewportDisplayOverrides& o) {
+                if (name == PXR_NS::HdAovTokens->color)
+                    o.aov.reset();
+                else
+                    o.aov = name;
+            });
+        });
+    }
+    // One picked with another renderer: it shows again when the viewport is back on that.
+    const std::string wanted = displayOptions().aov;
+    if (wanted != shown && !aovs.empty()) {
+        menu->addSeparator();
+        menu->addAction(tr("This renderer has no %1 AOV").arg(aovLabel(wanted)))->setEnabled(false);
+    }
+}
+
 void ViewportViewPanel::addShadingEntries(QMenu* menu) {
     // Only Storm draws the modes; for any other renderer they are greyed.
     const bool drawsShading = HydraViewportWindow::rendererDrawsShadingModes(m_viewport->currentRendererPlugin());
@@ -2118,6 +2148,9 @@ void ViewportViewPanel::populateHudMenu(QMenu* menu, HudItem item) {
         case HudItem::Renderer:
             addRendererEntries(menu);
             break;
+        case HudItem::Aov:
+            addAovEntries(menu);
+            break;
         case HudItem::Shading: {
             addShadingEntries(menu);
             if (!HydraViewportWindow::rendererDrawsShadingModes(m_viewport->currentRendererPlugin())) {
@@ -2158,6 +2191,9 @@ void ViewportViewPanel::populateHudMenu(QMenu* menu, HudItem item) {
 void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
     QMenu* renderers = menu->addMenu(tr("Renderer"));
     addRendererEntries(renderers);
+    QMenu* aovMenu = menu->addMenu(tr("AOV"));
+    aovMenu->setObjectName(QStringLiteral("aovMenu"));
+    addAovEntries(aovMenu);
     // What the HUD's camera label opens (docs/VIEWPORT_CAMERA.md §3).
     QMenu* cameraMenu = menu->addMenu(tr("Camera"));
     cameraMenu->setObjectName(QStringLiteral("cameraMenu"));

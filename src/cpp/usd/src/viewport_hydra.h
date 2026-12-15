@@ -36,6 +36,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace usdcc::usd {
 
@@ -73,6 +74,12 @@ public:
     virtual void requestColorAov() = 0;
     // The color AOV's format, HdFormatInvalid until there is one.
     virtual PXR_NS::HdFormat colorBufferFormat() const = 0;
+
+    // The AOVs the renderer has (delegateAovs()), and the one the next frames show: color at
+    // first. The caller asks only for one it has. Another than color is shown as data: as
+    // aovPicture() makes it, without the view transform, the effects or the outline.
+    virtual std::vector<PXR_NS::TfToken> aovs() const = 0;
+    virtual void setAov(const PXR_NS::TfToken& aov) = 0;
 
     // The next frame's size, camera and lights.
     virtual void setRenderBufferSize(const PXR_NS::GfVec2i& size) = 0;

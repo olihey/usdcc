@@ -39,6 +39,8 @@ Persp ▾   Storm ▾   Smooth Shaded ▾
 - **Renderer**: the display name. Clicking opens the Renderer menu.
 - **Shading**: clicking opens the Shading menu. Greyed with "(Storm only)" when the renderer
   can't draw it, as the menu does.
+- **AOV**, only while it isn't color ([VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §8): clicking opens
+  the AOV menu.
 
 These duplicate the options menu on purpose: the menu hides them, the HUD shows the state.
 
@@ -131,6 +133,7 @@ Yes, but little, and only where the HUD shows state the user wants to change on 
 | Camera label | Camera menu | highlight |
 | Renderer label | Renderer menu | highlight |
 | Shading label | Shading menu | highlight |
+| AOV label | AOV menu | highlight |
 | Axis triad | snap the view; centre resets | highlight, side name |
 | Edit target | opens the Layer Editor on that layer | highlight |
 | Everything else | nothing: clicks go through to tools and camera | — |

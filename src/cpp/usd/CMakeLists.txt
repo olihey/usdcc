@@ -259,6 +259,10 @@ add_library(usdcc_usd_ui SHARED
     include/usdcc/usd/apply_schema_ui.h
     include/usdcc/usd/schema_generator.h
     include/usdcc/usd/hydra_viewport_window.h
+    include/usdcc/usd/aov_picture.h
+    src/aov_picture.cpp
+    src/aov_picture_task.h
+    src/aov_picture_task.cpp
     include/usdcc/usd/hvt_resources.h
     src/hvt_resources.cpp
     include/usdcc/usd/primvar_values_view.h

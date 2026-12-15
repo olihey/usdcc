@@ -174,6 +174,12 @@ public:
     // frame. One that can't run gives Storm.
     void setDefaultRendererPlugin(const PXR_NS::TfToken& pluginId);
 
+    // The AOVs the renderer has (renderer_settings.h), color first; none before the first
+    // frame unless setRendererPlugin() named a renderer.
+    std::vector<PXR_NS::TfToken> rendererAovs() const;
+    // The one the viewport shows: the display options', or color if the renderer doesn't have it.
+    PXR_NS::TfToken shownAov() const;
+
     // The render delegate's own settings (renderer_settings.h), for `pluginId`'s
     // delegate: handed to the engine while it's that renderer, and again whenever it
     // gets a new delegate of it (a new engine, a switch back), which starts from its
@@ -300,6 +306,9 @@ public:
         // How Hydra draws the stage (docs/VIEWPORT_DISPLAY.md): shading, refinement, which
         // purposes show, the stage's materials, culling, and the dome light's map behind.
         ShadingMode shading = ShadingMode::SmoothShaded;
+        // The AOV shown, by name (docs/VIEWPORT_DISPLAY.md §8): "color", or "depth", "normal" and
+        // the like. One the renderer doesn't have shows color (shownAov()).
+        std::string aov = "color";
         Complexity complexity = Complexity::Low;
         bool showGuides = false;
         bool showProxy = true;
@@ -571,6 +580,10 @@ private:
     // change while it is.
     class FrameScope;
     // viewportRenderParams() for this viewport, with the color view's part from the cache.
+    // The shading the frame is drawn with: the display options', where the renderer draws it
+    // (effectiveShading()). An AOV other than color is of surfaces: the line modes draw it
+    // Smooth Shaded.
+    ShadingMode shownShading() const;
     PXR_NS::UsdImagingGLRenderParams renderParams(ShadingMode shading) const;
     // Bumped by every change to m_stage (UsdNotice::ObjectsChanged), and when it's replaced.
     std::uint64_t stageSerial() const;

@@ -679,6 +679,90 @@ USDCC_TEST(viewport_effects_options) {
     dialog->close();
 }
 
+// The AOV a viewport shows (docs/VIEWPORT_DISPLAY.md §8): the menu, the fallback to color for
+// a renderer without it, the HUD's label, Duplicate and sessions. The frames themselves are
+// checked on a GPU by tests/aov_viewport_check.py: this suite has no GL.
+USDCC_TEST(viewport_aov_option) {
+    TestSettings testSettings;
+    usdcc::usd::defineViewportDisplaySettings();
+    CHECK(usdcc::usd::defaultViewportDisplay().aov == "color", "color unless another is picked");
+    ViewportDisplayOverrides overrides;
+    overrides.aov = "normal";
+    const QJsonObject json = overrides.toJson();
+    CHECK(json.size() == 1 && json.value("aov").toString() == "normal", "saved by name");
+    CHECK(ViewportDisplayOverrides::fromJson(json) == overrides, "round trip");
+    CHECK(ViewportDisplayOverrides::fromJson(QJsonObject{{"aov", "color"}}).isEmpty() &&
+              ViewportDisplayOverrides::fromJson(QJsonObject{{"aov", ""}}).isEmpty() &&
+              ViewportDisplayOverrides::fromJson(QJsonObject{{"aov", 1}}).isEmpty(),
+          "color, nothing and a number are no override");
+    CHECK(usdcc::usd::aovLabel("Neye") == "Eye Normal" && usdcc::usd::aovLabel("custom") == "custom",
+          "a label, else the name");
+
+    QTemporaryDir dir;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       dir.filePath(QStringLiteral("ui.ini")));
+    usdcc::usd::StageManager stages;
+    auto toolSet = std::make_shared<usdcc::tools::ToolSet>();
+    auto panel = std::make_unique<ViewportViewPanel>(&stages, nullptr, toolSet, nullptr);
+    auto* window = panel->hydraWindow();
+    struct Opener : ViewportViewPanel {
+        static void populate(ViewportViewPanel* p, QMenu* m) { (p->*(&Opener::populateOptionsMenu))(m); }
+    };
+    {
+        QMenu menu;
+        Opener::populate(panel.get(), &menu);
+        QMenu* aovs = menu.findChild<QMenu*>("aovMenu");
+        CHECK(aovs && !aovs->isEnabled(), "nothing to pick before there is a renderer");
+    }
+
+    window->setRendererPlugin(PXR_NS::TfToken("HdEmbreeRendererPlugin"));
+    {
+        QMenu menu;
+        Opener::populate(panel.get(), &menu);
+        QMenu* aovs = menu.findChild<QMenu*>("aovMenu");
+        QAction* color = aovs ? menuAction(*aovs, "aov_color") : nullptr;
+        QAction* normal = aovs ? menuAction(*aovs, "aov_normal") : nullptr;
+        CHECK(aovs && aovs->isEnabled() && color && color->isChecked() && normal && !normal->isChecked(),
+              "Embree's AOVs, color shown");
+        CHECK(window->hudInput().aov.isEmpty(), "the HUD doesn't say color");
+        if (normal) normal->trigger();
+    }
+    CHECK(panel->displayOverrides().aov == "normal" && window->shownAov() == "normal", "the normals shown");
+    CHECK(window->hudInput().aov == "Normal", "and the HUD says so");
+
+    // Storm has no `normal`: color, with the pick kept for when it's back on Embree.
+    window->setRendererPlugin(PXR_NS::TfToken("HdStormRendererPlugin"));
+    CHECK(window->shownAov() == "color" && window->hudInput().aov.isEmpty(), "color where the renderer hasn't it");
+    {
+        QMenu menu;
+        panel->populateHudMenu(&menu, usdcc::usd::HudItem::Aov);
+        QAction* color = menuAction(menu, "aov_color");
+        CHECK(color && color->isChecked() && !menuAction(menu, "aov_normal") && menuAction(menu, "aov_depth"),
+              "Storm's AOVs, color checked");
+    }
+    window->setRendererPlugin(PXR_NS::TfToken("HdEmbreeRendererPlugin"));
+    CHECK(window->shownAov() == "normal", "back with the renderer");
+
+    std::unique_ptr<usdcc::ui::ViewPanel> copy(panel->duplicate());
+    CHECK(static_cast<ViewportViewPanel*>(copy.get())->displayOverrides().aov == "normal", "the duplicate has it");
+    auto restored = std::make_unique<ViewportViewPanel>(&stages, nullptr, toolSet, nullptr);
+    restored->restoreSessionState(panel->saveSessionState());
+    CHECK(restored->displayOverrides().aov == "normal", "and a restored session");
+
+    // The line modes have no surfaces to show an AOV of.
+    window->setRendererPlugin(PXR_NS::TfToken("HdStormRendererPlugin"));
+    overrides.aov = "depth";
+    overrides.shading = usdcc::usd::ShadingMode::HiddenLine;
+    panel->setDisplayOverrides(overrides);
+    CHECK(window->shownAov() == "depth" && window->hudInput().shading == "Smooth Shaded", "depth of the surfaces");
+    {
+        QMenu menu;
+        panel->populateHudMenu(&menu, usdcc::usd::HudItem::Aov);
+        if (QAction* color = menuAction(menu, "aov_color")) color->trigger();
+    }
+    CHECK(!panel->displayOverrides().aov && window->hudInput().shading == "Hidden Line", "Color takes the override away");
+}
+
 // HVT's outline in place of SelectionOverlay (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 3): a
 // setting, off by default, that a viewport follows and a session can keep. Its frames are
 // checked on a GPU by tools/hvt_frames (outline_check.py).

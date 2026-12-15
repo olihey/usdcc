@@ -1,10 +1,12 @@
 #include "viewport_hydra.h"
 
+#include "aov_picture_task.h"
 #include "fixed_data_sources.h"
 
 #include "usdcc/core/log.h"
 #include "usdcc/usd/exclusive_renderers.h"
 #include "usdcc/usd/hvt_resources.h"
+#include "usdcc/usd/renderer_settings.h"
 #include "viewport_gl_arena.h"
 
 #include <hvt/engine/framePass.h>
@@ -14,6 +16,7 @@
 #include <hvt/engine/taskManager.h>
 #include <hvt/engine/taskUtils.h>
 #include <hvt/engine/viewportEngine.h>
+#include <hvt/tasks/aovInputTask.h>
 #include <hvt/tasks/fxaaTask.h>
 #include <hvt/tasks/outline/outlineManager.h>
 #include <hvt/tasks/outline/outlineTarget.h>
@@ -75,6 +78,8 @@ public:
 };
 
 const PXR_NS::TfToken kColorCorrectionTask("colorCorrectionTask");
+const PXR_NS::TfToken kAovInputTask("aovInputTask");
+const PXR_NS::TfToken kAovPictureTask("usdccAovPictureTask");
 
 // Ambient occlusion's look: how dark, how far it looks for occluders (a share of the frame's
 // width) and with how many samples (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 2).
@@ -550,6 +555,12 @@ public:
         return buffer ? buffer->GetFormat() : PXR_NS::HdFormatInvalid;
     }
 
+    std::vector<PXR_NS::TfToken> aovs() const override {
+        const PXR_NS::HdRenderDelegate* d = delegate();
+        return d ? delegateAovs(*d) : std::vector<PXR_NS::TfToken>{};
+    }
+    void setAov(const PXR_NS::TfToken& aov) override { m_aov = aov; }
+
     void setRenderBufferSize(const PXR_NS::GfVec2i& size) override { m_bufferSize = size; }
     void setRenderViewport(const PXR_NS::GfVec4d& viewport) override { m_viewport = viewport; }
     void setCameraState(const PXR_NS::GfMatrix4d& view, const PXR_NS::GfMatrix4d& projection) override {
@@ -593,7 +604,9 @@ public:
         }
         m_framePass->GetRenderBufferManager()->SetPresentationOutput(PXR_NS::HgiTokens->OpenGL,
                                                                      PXR_NS::VtValue(static_cast<uint32_t>(framebuffer)));
-        m_framePass->Render();
+        const PXR_NS::HdTaskSharedPtrVector tasks = m_framePass->GetRenderTasks();
+        if (!showsColor()) dropNeyeInput();
+        m_framePass->Render(tasks);
     }
 
     void setSelectionColor(const PXR_NS::GfVec4f& color) override { m_selectionColor = color; }
@@ -633,6 +646,8 @@ public:
 private:
     PXR_NS::HdRenderDelegate* delegate() const { return m_scene ? m_scene->delegate() : nullptr; }
 
+    bool showsColor() const { return m_aov == PXR_NS::HdAovTokens->color; }
+
     // The frame pass and what is in it go before the render index they draw from.
     void releasePass() {
         m_outline.reset();  // before its frame pass, which it points to
@@ -646,6 +661,7 @@ private:
         }
         m_aoTask = PXR_NS::SdfPath();
         m_fxaaTask = PXR_NS::SdfPath();
+        m_aovTask = PXR_NS::SdfPath();
         if (m_scene && !m_passUid.IsEmpty()) m_scene->removePass(m_passUid);
         m_passUid = PXR_NS::SdfPath();
     }
@@ -743,7 +759,7 @@ private:
     void applyOutline() {
         if (!m_outline) return;
         m_outline->SetStyle(outlineStyle(m_outlineWanted));
-        if (!m_outlineWanted.enabled) {
+        if (!m_outlineWanted.enabled || !showsColor()) {
             m_outline->SetInputs({});  // its tasks then skip their work
             return;
         }
@@ -876,23 +892,80 @@ private:
             m_fxaaTask = manager->AddTask<hvt::FXAATask>(hvt::FXAATask::GetToken(), hvt::FXAATaskParams(), commitFxaa,
                                                          present, hvt::TaskManager::InsertionOrder::insertBefore);
         }
-        if (!m_aoTask.IsEmpty()) manager->EnableTask(m_aoTask, m_effects.ambientOcclusion);
-        if (!m_fxaaTask.IsEmpty()) manager->EnableTask(m_fxaaTask, m_effects.fxaa);
-        m_aoEnabled = m_effects.ambientOcclusion;
-        m_fxaaEnabled = m_effects.fxaa;
+        if (!present.IsEmpty()) {
+            auto commitAov = [this, passPtr](hvt::TaskManager::GetTaskValueFn const&,
+                                             hvt::TaskManager::SetTaskValueFn const& setValue) {
+                const auto pathOf = [passPtr](const PXR_NS::TfToken& aov) {
+                    const PXR_NS::HdRenderBuffer* buffer = passPtr->GetRenderBuffer(aov);
+                    return buffer ? buffer->GetId() : PXR_NS::SdfPath();
+                };
+                AovPictureTaskParams params{m_aov, pathOf(m_aov), {}};
+                // Embree writes an id for a miss but no depth or normal: those keep what its
+                // coarse preview, or the last camera, left there.
+                if (rendererId() == "HdEmbreeRendererPlugin") params.primIds = pathOf(PXR_NS::HdAovTokens->primId);
+                setValue(PXR_NS::HdTokens->params, PXR_NS::VtValue(params));
+            };
+            m_aovTask = manager->AddTask<AovPictureTask>(kAovPictureTask, AovPictureTaskParams(), commitAov, present,
+                                                         hvt::TaskManager::InsertionOrder::insertBefore);
+            manager->EnableTask(m_aovTask, !showsColor());
+        }
+        const Effects effects = shownEffects();
+        if (!m_aoTask.IsEmpty()) manager->EnableTask(m_aoTask, effects.ambientOcclusion);
+        if (!m_fxaaTask.IsEmpty()) manager->EnableTask(m_fxaaTask, effects.fxaa);
+        m_aoEnabled = effects.ambientOcclusion;
+        m_fxaaEnabled = effects.fxaa;
     }
 
-    // The effects setEffects() asks for, on the tasks, when they changed.
+    // The AOV shown is rendered beside the color and the depth, and AovPictureTask puts its
+    // picture in the color's place before the present. HVT's own way (`visualizeAOV`) isn't
+    // used: it presents no depth, so the grid would show through the scene, leaves a renderer
+    // other than Storm without the ids a click is looked up in, and gets the pictures of some
+    // formats wrong (docs/VIEWPORT_DISPLAY.md §8).
+    void applyAov(hvt::FramePassParams& pass) {
+        pass.renderOutputs.clear();  // HVT's defaults
+        // One sample a pixel: an average of two ids, depths or normals is neither, and Metal
+        // leaves garbage for ids.
+        pass.enableMultisampling = showsColor();
+        if (!m_aovTask.IsEmpty()) m_framePass->GetTaskManager()->EnableTask(m_aovTask, !showsColor());
+        if (showsColor()) return;
+        PXR_NS::TfTokenVector outputs = m_framePass->GetDefaultAOVs();
+        if (std::find(outputs.begin(), outputs.end(), m_aov) != outputs.end()) return;
+        outputs.push_back(m_aov);
+        pass.renderOutputs = std::move(outputs);
+    }
+
+    // HVT uploads the `Neye` buffer, when it's rendered, for the ambient occlusion, which is off
+    // here. Metal has no texture format for a three component one, and says so as an error.
+    // After GetRenderTasks(), which sets the task's params each frame.
+    void dropNeyeInput() {
+        const hvt::TaskManagerPtr& manager = m_framePass->GetTaskManager();
+        const PXR_NS::SdfPath task = manager->GetTaskPath(kAovInputTask);
+        if (task.IsEmpty()) return;
+        const PXR_NS::VtValue value = manager->GetTaskValue(task, PXR_NS::HdTokens->params);
+        if (!value.IsHolding<hvt::AovInputTaskParams>()) return;
+        hvt::AovInputTaskParams params = value.UncheckedGet<hvt::AovInputTaskParams>();
+        if (!params.neyeBuffer) return;
+        params.neyeBufferPath = PXR_NS::SdfPath();
+        params.neyeBuffer = nullptr;
+        manager->SetTaskValue(task, PXR_NS::HdTokens->params, PXR_NS::VtValue(params));
+    }
+
+    // What setEffects() asks for while the color shows: the effects work on a picture, and
+    // would change another AOV's data.
+    Effects shownEffects() const { return showsColor() ? m_effects : Effects{}; }
+
+    // shownEffects() on the tasks, when they changed.
     void applyEffects() {
         if (!m_framePass) return;
         const hvt::TaskManagerPtr& manager = m_framePass->GetTaskManager();
-        if (!m_aoTask.IsEmpty() && m_aoEnabled != m_effects.ambientOcclusion) {
-            manager->EnableTask(m_aoTask, m_effects.ambientOcclusion);
-            m_aoEnabled = m_effects.ambientOcclusion;
+        const Effects effects = shownEffects();
+        if (!m_aoTask.IsEmpty() && m_aoEnabled != effects.ambientOcclusion) {
+            manager->EnableTask(m_aoTask, effects.ambientOcclusion);
+            m_aoEnabled = effects.ambientOcclusion;
         }
-        if (!m_fxaaTask.IsEmpty() && m_fxaaEnabled != m_effects.fxaa) {
-            manager->EnableTask(m_fxaaTask, m_effects.fxaa);
-            m_fxaaEnabled = m_effects.fxaa;
+        if (!m_fxaaTask.IsEmpty() && m_fxaaEnabled != effects.fxaa) {
+            manager->EnableTask(m_fxaaTask, effects.fxaa);
+            m_fxaaEnabled = effects.fxaa;
         }
     }
 
@@ -912,6 +985,7 @@ private:
         m_scene->setTime(params.frame);
 
         hvt::FramePassParams& pass = m_framePass->params();
+        applyAov(pass);
         const int width = std::max(1, m_bufferSize[0]);
         const int height = std::max(1, m_bufferSize[1]);
         pass.renderBufferSize = PXR_NS::GfVec2i(width, height);
@@ -964,7 +1038,9 @@ private:
     // The mode in the pass's params; OCIO's display, view and color space in the task's,
     // which HVT leaves empty (OCIO's defaults) and keeps as they are set.
     void applyColorCorrection(const PXR_NS::UsdImagingGLRenderParams& params) {
-        m_framePass->params().colorspace = params.colorCorrectionMode;
+        m_framePass->params().colorspace =
+            showsColor() ? params.colorCorrectionMode : PXR_NS::HdxColorCorrectionTokens->disabled;
+        if (!showsColor()) return;
         const hvt::TaskManagerPtr& manager = m_framePass->GetTaskManager();
         const PXR_NS::SdfPath& task = manager->GetTaskPath(kColorCorrectionTask);
         if (task.IsEmpty()) return;
@@ -992,8 +1068,10 @@ private:
     std::shared_ptr<const PrimvarColorSceneIndex::State> m_colorBy;
     std::map<PXR_NS::TfToken, PXR_NS::VtValue> m_settings;  // set on the delegate, not at their defaults
     Effects m_effects;
+    PXR_NS::TfToken m_aov = PXR_NS::HdAovTokens->color;  // the one shown
     PXR_NS::SdfPath m_aoTask;    // in m_framePass; empty without one
     PXR_NS::SdfPath m_fxaaTask;
+    PXR_NS::SdfPath m_aovTask;
     bool m_aoEnabled = false;    // what the tasks are set to
     bool m_fxaaEnabled = false;
     // HVT's outline (phase 3): in m_framePass on Storm; destroyed before it.
