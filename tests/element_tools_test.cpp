@@ -1,0 +1,263 @@
+// Select Elements and Paint (docs/PRIMVAR_VIEWER.md §21, §22), driven as the viewport drives them:
+// clicks with each modifier, a marquee, the domain Auto picks, and brush strokes on a vertex, a
+// uniform and a faceVarying primvar, with what refuses one. Runs in usdcc_tests.
+#include "test_harness.h"
+
+#include "usdcc/usd/element_tools.h"
+#include "usdcc/usd/stage_manager.h"
+
+#include <pxr/base/gf/frustum.h>
+#include <pxr/base/gf/math.h>
+#include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usdGeom/primvarsAPI.h>
+
+#include <string>
+#include <vector>
+
+PXR_NAMESPACE_USING_DIRECTIVE
+using namespace usdcc::usd;
+using usdcc::tools::ToolContext;
+
+namespace {
+// A 2 by 1 grid of quads in z = 0 facing +z, with a primvar of each kind.
+const char* const kStage = R"(#usda 1.0
+def Mesh "Grid"
+{
+    int[] faceVertexCounts = [4, 4]
+    int[] faceVertexIndices = [0, 1, 4, 3, 1, 2, 5, 4]
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (2, 0, 0), (0, 1, 0), (1, 1, 0), (2, 1, 0)]
+    float[] primvars:dirt = [0, 0, 0, 0, 0, 0] (
+        interpolation = "vertex"
+    )
+    color3f[] primvars:tint = [(0, 0, 0), (0, 0, 0)] (
+        interpolation = "uniform"
+    )
+    float[] primvars:seam = [0, 0, 0, 0, 0, 0, 0, 0] (
+        interpolation = "faceVarying"
+    )
+    float[] primvars:timed (
+        interpolation = "vertex"
+    )
+    float[] primvars:timed.timeSamples = {
+        1: [0, 0, 0, 0, 0, 0],
+    }
+    float primvars:whole = 0 (
+        interpolation = "constant"
+    )
+}
+
+def Xform "Empty"
+{
+}
+)";
+
+// A camera at (1, 0.5, 5) looking down -z at the grid, 1000 pixels square.
+GfFrustum camera() {
+    GfFrustum frustum;
+    frustum.SetPerspective(60.0, 1.0, 0.1, 100.0);
+    frustum.SetPosition(GfVec3d(1.0, 0.5, 5.0));
+    return frustum;
+}
+
+struct Fixture {
+    StageManager stages;
+    StageRefPtr stage;
+    UsdStageRefPtr usd;
+    SdfPath hit;  // what the viewport's pick answers
+    Fixture() {
+        SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
+        layer->ImportFromString(kStage);
+        usd = UsdStage::Open(layer);
+        stage = stages.adoptStage(usd);
+    }
+    ToolContext context(std::vector<SdfPath> selection = {SdfPath("/Grid")}, bool shift = false, bool control = false) {
+        ToolContext ctx;
+        ctx.stage = usd;
+        ctx.selection = std::move(selection);
+        const GfFrustum frustum = camera();
+        ctx.viewMatrix = frustum.ComputeViewMatrix();
+        ctx.projMatrix = frustum.ComputeProjectionMatrix();
+        ctx.cameraPos = frustum.GetPosition();
+        ctx.viewportPixels = GfVec2d(1000.0, 1000.0);
+        ctx.pickPrim = [this](const GfVec2d&) { return hit; };
+        ctx.shift = shift;
+        ctx.control = control;
+        return ctx;
+    }
+    GfVec2d ndc(const GfVec3d& world) const {
+        const GfFrustum frustum = camera();
+        ElementView view;
+        view.view = frustum.ComputeViewMatrix();
+        view.projection = frustum.ComputeProjectionMatrix();
+        return *view.project(world);
+    }
+    static GfRay ray(const GfVec2d& ndc) { return camera().ComputePickRay(ndc); }
+    VtFloatArray floats(const char* name) const {
+        VtFloatArray values;
+        UsdGeomPrimvarsAPI(usd->GetPrimAtPath(SdfPath("/Grid"))).GetPrimvar(TfToken(name)).ComputeFlattened(&values);
+        return values;
+    }
+};
+
+std::vector<std::size_t> list(std::initializer_list<std::size_t> items) { return items; }
+
+void click(usdcc::tools::Tool& tool, Fixture& f, const GfVec3d& at, const ToolContext& ctx) {
+    const GfVec2d ndc = f.ndc(at);
+    const usdcc::tools::ToolResult result = tool.mousePress(ctx, ndc, Fixture::ray(ndc));
+    if (result.newSelection) f.stages.setSelectedPaths(f.stage, *result.newSelection);
+    tool.mouseRelease();
+}
+}  // namespace
+
+USDCC_TEST(element_tools_combine) {
+    const SdfPath grid("/Grid");
+    const PrimvarElements before{grid, "points", {1, 3}};
+    const PrimvarElements picked{grid, "points", {3, 4}};
+    CHECK(combineElements(before, picked, false, false).indices == list({3, 4}), "a plain click replaces");
+    CHECK(combineElements(before, picked, true, false).indices == list({1, 3, 4}), "Shift adds");
+    CHECK(combineElements(before, picked, false, true).indices == list({1}), "Ctrl removes");
+    CHECK(combineElements(before, picked, true, true).indices == list({1, 4}), "both toggle");
+    const PrimvarElements faces{grid, "faces", {0}};
+    CHECK(combineElements(before, faces, true, false).indices == list({0}), "another domain starts afresh");
+}
+
+USDCC_TEST(element_tools_domain) {
+    Fixture f;
+    const UsdPrim grid = f.usd->GetPrimAtPath(SdfPath("/Grid"));
+    const ElementShape shape = *elementShape(grid, UsdTimeCode::Default());
+    CHECK(pickDomain(shape, "faces", grid, "seam") == "faces", "a domain chosen is kept");
+    CHECK(pickDomain(shape, "auto", grid, "seam") == "face corners", "Auto: the focus primvar's, corners for faceVarying");
+    CHECK(pickDomain(shape, "auto", grid, "tint") == "faces", "faces for uniform");
+    CHECK(pickDomain(shape, "auto", grid, "whole") == "points", "points for a constant one");
+    CHECK(pickDomain(shape, "auto", grid, "") == "points", "points without a focus");
+    CHECK(pickDomain(shape, "curves", grid, "") == "points", "a domain the prim hasn't falls back");
+}
+
+USDCC_TEST(element_tools_select) {
+    Fixture f;
+    SelectElementsTool tool(stageLookup(&f.stages));
+    tool.setOption("domain", std::string("points"));
+    f.hit = SdfPath("/Grid");
+
+    // A click on an unselected prim selects it and picks the nearest point.
+    click(tool, f, GfVec3d(1.9, 0.1, 0), f.context({}));
+    CHECK(f.stages.selectedPaths(f.stage) == std::vector<SdfPath>{SdfPath("/Grid")}, "the prim is selected");
+    CHECK(f.stage->primvarElements() == (PrimvarElements{SdfPath("/Grid"), "points", {2}}), "point 2 is picked");
+    click(tool, f, GfVec3d(0.1, 0.9, 0), f.context({SdfPath("/Grid")}, true));
+    CHECK(f.stage->primvarElements().indices == list({2, 3}), "Shift adds point 3");
+    click(tool, f, GfVec3d(1.9, 0.1, 0), f.context({SdfPath("/Grid")}, false, true));
+    CHECK(f.stage->primvarElements().indices == list({3}), "Ctrl removes point 2");
+
+    // A marquee around the right face, from empty space.
+    f.hit = SdfPath();
+    tool.setOption("domain", std::string("faces"));
+    const ToolContext ctx = f.context();
+    const GfVec2d from = f.ndc(GfVec3d(1.05, -0.1, 0)), to = f.ndc(GfVec3d(2.1, 1.1, 0));
+    tool.mousePress(ctx, from, Fixture::ray(from));
+    CHECK(f.stage->primvarElements().empty(), "a plain click on nothing drops them");
+    tool.mouseMove(ctx, to, Fixture::ray(to));
+    CHECK(f.stage->primvarElements() == (PrimvarElements{SdfPath("/Grid"), "faces", {1}}), "the marquee picks face 1");
+    CHECK(tool.readout() == "Select Elements  1 face", "the HUD says so: %s", tool.readout().c_str());
+    CHECK(tool.buildGizmo(ctx).lines.size() == 4, "a rectangle is drawn");
+    tool.mouseRelease();
+    CHECK(tool.buildGizmo(ctx).lines.empty() && tool.readout().empty(), "and gone after");
+
+    // Edges, and a prim without elements.
+    f.hit = SdfPath("/Grid");
+    tool.setOption("domain", std::string("edges"));
+    click(tool, f, GfVec3d(0.95, 0.5, 0), f.context());
+    const ElementShape shape = *elementShape(f.usd->GetPrimAtPath(SdfPath("/Grid")), UsdTimeCode::Default());
+    CHECK(f.stage->primvarElements().domain == "edges" && shape.edges[f.stage->primvarElements().indices.at(0)] == std::make_pair(1, 4),
+          "the shared edge");
+    f.hit = SdfPath("/Empty");
+    click(tool, f, GfVec3d(0.5, 0.5, 0), f.context());
+    CHECK(f.stages.selectedPaths(f.stage) == std::vector<SdfPath>{SdfPath("/Empty")} && f.stage->primvarElements().empty(),
+          "a prim without elements is selected as Select does");
+}
+
+USDCC_TEST(element_tools_paint_numbers) {
+    double numbers[3] = {0.0, 0.5, 1.0};
+    PaintTool::paintNumbers(PaintTool::Mode::Set, 0.5, {1.0, 1.0, 1.0}, numbers, 3);
+    CHECK(numbers[0] == 0.5 && numbers[1] == 0.75 && numbers[2] == 1.0, "Set goes half way at half weight");
+    PaintTool::paintNumbers(PaintTool::Mode::Add, 0.5, {1.0, 0.0, -2.0}, numbers, 3);
+    CHECK(numbers[0] == 1.0 && numbers[1] == 0.75 && numbers[2] == 0.0, "Add adds the weighted value");
+    PaintTool::paintNumbers(PaintTool::Mode::Smooth, 1.0, {0.25, 0.25, 0.25}, numbers, 3);
+    CHECK(numbers[0] == 0.25 && numbers[2] == 0.25, "Smooth at full weight is the mean");
+}
+
+USDCC_TEST(element_tools_paint) {
+    Fixture f;
+    f.stages.setSelectedPaths(f.stage, {SdfPath("/Grid")});
+    PaintTool tool(stageLookup(&f.stages));
+    tool.setOption("value", 1.0);
+    tool.setOption("strength", 1.0);
+    tool.setOption("falloff", std::string("constant"));
+    tool.setOption("radius", 60.0);  // about a third of a unit at this distance
+    const ToolContext ctx = f.context();
+    const GfVec2d at = f.ndc(GfVec3d(2.0, 0.0, 0));
+    const GfVec2d near = f.ndc(GfVec3d(1.95, 0.05, 0));
+
+    // Nothing to paint without a primvar in focus.
+    usdcc::tools::ToolResult result = tool.mousePress(ctx, at, Fixture::ray(at));
+    CHECK(result.handled && !result.startsEdit, "no stroke");
+    CHECK(tool.readout().find("Pick a primvar") != std::string::npos, "and the HUD says why: %s", tool.readout().c_str());
+    tool.mouseRelease();
+
+    // A vertex float: the point under the brush becomes 1, the rest stay.
+    f.stage->setPrimvarFocus("dirt");
+    result = tool.mousePress(ctx, at, Fixture::ray(at));
+    CHECK(result.startsEdit && f.floats("dirt")[2] == 0.0f, "a stroke starts, writing nothing yet");
+    tool.mouseMove(ctx, near, Fixture::ray(near));
+    CHECK(f.floats("dirt") == VtFloatArray({0, 0, 1, 0, 0, 0}), "point 2 painted");
+    CHECK(tool.readout() == "Paint  dirt  Set  1 point", "the HUD: %s", tool.readout().c_str());
+    tool.mouseRelease();
+
+    // A click that doesn't move paints once, at half strength, Add.
+    tool.setOption("mode", std::string("add"));
+    tool.setOption("strength", 0.5);
+    const GfVec2d left = f.ndc(GfVec3d(0.02, 0.02, 0));
+    tool.mousePress(ctx, left, Fixture::ray(left));
+    tool.mouseRelease();
+    CHECK(f.floats("dirt") == VtFloatArray({0.5f, 0, 1, 0, 0, 0}), "point 0 gets half of 1 added");
+
+    // Smooth: point 2 at 1 between neighbours at 0 comes down to their mean.
+    tool.setOption("mode", std::string("smooth"));
+    tool.setOption("strength", 1.0);
+    tool.mousePress(ctx, near, Fixture::ray(near));
+    tool.mouseRelease();
+    CHECK(f.floats("dirt")[2] == 0.0f, "point 2 smoothed to its neighbours' mean, got %g", f.floats("dirt")[2]);
+
+    // A uniform color: the face under the brush, with the tool's color.
+    tool.setOption("mode", std::string("set"));
+    tool.setOption("color", std::array<double, 3>{0.0, 1.0, 0.0});
+    f.stage->setPrimvarFocus("tint");
+    const GfVec2d middle = f.ndc(GfVec3d(1.5, 0.5, 0));
+    tool.mousePress(ctx, middle, Fixture::ray(middle));
+    tool.mouseRelease();
+    VtVec3fArray tint;
+    UsdGeomPrimvarsAPI(f.usd->GetPrimAtPath(SdfPath("/Grid"))).GetPrimvar(TfToken("tint")).Get(&tint);
+    CHECK(tint.size() == 2 && tint[1] == GfVec3f(0, 1, 0) && tint[0] == GfVec3f(0, 0, 0), "face 1 is green");
+
+    // FaceVarying: the corners near the brush on both faces.
+    f.stage->setPrimvarFocus("seam");
+    const GfVec2d shared = f.ndc(GfVec3d(1.0, 0.05, 0));
+    tool.mousePress(ctx, shared, Fixture::ray(shared));
+    tool.mouseRelease();
+    const VtFloatArray seam = f.floats("seam");
+    CHECK(seam.size() == 8 && seam[4] == 1.0f && seam[0] == 0.0f, "corner 4, point 1's in face 1, is painted");
+
+    // Refused: time samples and constant primvars, with the reason in the HUD.
+    f.stage->setPrimvarFocus("timed");
+    result = tool.mousePress(ctx, at, Fixture::ray(at));
+    CHECK(!result.startsEdit && !tool.readout().empty(), "time samples: %s", tool.readout().c_str());
+    tool.mouseRelease();
+    f.stage->setPrimvarFocus("whole");
+    result = tool.mousePress(ctx, at, Fixture::ray(at));
+    CHECK(!result.startsEdit && tool.readout().find("constant") != std::string::npos, "a constant one: %s", tool.readout().c_str());
+    tool.mouseRelease();
+
+    // The brush's outline follows the cursor over the surface and goes when it leaves.
+    CHECK(tool.mouseHover(ctx, middle, Fixture::ray(middle)) && !tool.buildGizmo(ctx).lines.empty(), "an outline under the cursor");
+    CHECK(tool.mouseLeave() && tool.buildGizmo(ctx).lines.empty(), "none once it leaves");
+}

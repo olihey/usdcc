@@ -27,6 +27,7 @@ add_library(usdcc_usd SHARED
     include/usdcc/usd/stage.h
     include/usdcc/usd/prim_creation_catalog.h
     include/usdcc/usd/primvar_colors.h
+    include/usdcc/usd/element_picking.h
     include/usdcc/usd/primvar_edit.h
     include/usdcc/usd/primvar_info.h
     include/usdcc/usd/primvar_visualizers.h
@@ -112,6 +113,7 @@ add_library(usdcc_usd SHARED
     src/prim_creation_catalog.cpp
     src/prim_selection.cpp
     src/primvar_colors.cpp
+    src/element_picking.cpp
     src/primvar_edit.cpp
     src/primvar_info.cpp
     src/primvar_visualizers.cpp
@@ -264,6 +266,7 @@ add_library(usdcc_usd_ui SHARED
     include/usdcc/usd/asset_path_menu.h
     include/usdcc/usd/primvar_views.h
     include/usdcc/usd/viewport_overlays.h
+    include/usdcc/usd/element_tools.h
     include/usdcc/usd/viewport_visualizers.h
     include/usdcc/usd/primvars_view_panel.h
     include/usdcc/usd/layer_actions.h
@@ -374,6 +377,7 @@ add_library(usdcc_usd_ui SHARED
     src/asset_path_menu.cpp
     src/primvar_views.cpp
     src/viewport_overlays.cpp
+    src/element_tools.cpp
     src/viewport_visualizers.cpp
     src/primvars_view_panel.cpp
     src/selection_overlay.cpp

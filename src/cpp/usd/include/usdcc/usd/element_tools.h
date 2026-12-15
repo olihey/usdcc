@@ -1,0 +1,161 @@
+#pragma once
+
+// The viewport tools that work on a prim's elements (docs/PRIMVAR_VIEWER.md §21, §22): Select
+// Elements picks points, edges, faces or face corners into the stage's primvar elements, by a click
+// or a marquee; Paint brushes values onto the primvar in focus. Both pick on the CPU through
+// element_picking.h, so they work with every renderer.
+
+#include "usdcc/core/export.h"
+
+#include "usdcc/tools/tool.h"
+#include "usdcc/tools/tool_set.h"
+#include "usdcc/usd/element_picking.h"
+#include "usdcc/usd/primvar_edit.h"
+#include "usdcc/usd/stage.h"
+
+#include <pxr/usd/usd/prim.h>
+
+#include <array>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace usdcc::usd {
+
+class StageManager;
+
+// The app's Stage of a USD stage, for its primvar focus and elements; null for none.
+using StageLookup = std::function<StageRefPtr(const PXR_NS::UsdStageRefPtr&)>;
+USDCC_USD_UI_API StageLookup stageLookup(const StageManager* manager);
+
+// Adds Select Elements and Paint to the tool rail, after the transform tools.
+USDCC_USD_UI_API void addElementTools(usdcc::tools::ToolSet& tools, StageLookup lookup);
+
+// What the viewport passes to a tool as the camera's view, for element_picking.h.
+USDCC_USD_UI_API ElementView elementView(const usdcc::tools::ToolContext& ctx);
+
+// The domain an element tool picks on `prim`: `choice` ("points", "edges", "faces", "face
+// corners") where the prim has it, else the one the primvar in focus is over, else the prim's
+// first (points, or an instancer's instances).
+USDCC_USD_UI_API std::string pickDomain(const ElementShape& shape, const std::string& choice, const PXR_NS::UsdPrim& prim,
+                                        const std::string& focus);
+
+// Picked elements and new ones together as a click's modifier keys say, as SelectTool does prims:
+// none replaces, Shift adds, Ctrl removes, both toggle. `before` counts only on the same prim and
+// domain.
+USDCC_USD_UI_API PrimvarElements combineElements(const PrimvarElements& before, const PrimvarElements& picked, bool shift,
+                                                 bool control);
+
+class USDCC_USD_UI_API SelectElementsTool : public usdcc::tools::Tool {
+public:
+    explicit SelectElementsTool(StageLookup lookup);
+
+    std::string name() const override { return "Select Elements"; }
+    std::vector<usdcc::tools::ToolOption> options() const override;
+    void setOption(const std::string& id, const usdcc::tools::OptionValue& value) override;
+    usdcc::tools::GizmoGeometry buildGizmo(const usdcc::tools::ToolContext& ctx) const override;
+    usdcc::tools::ToolResult mousePress(const usdcc::tools::ToolContext& ctx, const PXR_NS::GfVec2d& ndcPos,
+                                        const PXR_NS::GfRay& ray) override;
+    usdcc::tools::ToolResult mouseMove(const usdcc::tools::ToolContext& ctx, const PXR_NS::GfVec2d& ndcPos,
+                                       const PXR_NS::GfRay& ray) override;
+    void mouseRelease() override;
+    std::string readout() const override;
+
+private:
+    StageLookup m_lookup;
+    std::string m_domain = "auto";
+    bool m_throughSurface = false;
+
+    // The press under way: the elements before it, and the prim a marquee picks on.
+    PrimvarElements m_before;
+    std::optional<ElementShape> m_shape;
+    std::string m_shapeDomain;
+    bool m_shift = false;
+    bool m_control = false;
+    bool m_pressed = false;
+    PXR_NS::GfVec2d m_pressNdc{0.0, 0.0};
+    std::optional<PXR_NS::GfVec2d> m_marqueeTo;  // set once the drag is a marquee
+    std::size_t m_count = 0;
+};
+
+class USDCC_USD_UI_API PaintTool : public usdcc::tools::Tool {
+public:
+    explicit PaintTool(StageLookup lookup);
+
+    std::string name() const override { return "Paint"; }
+    std::vector<usdcc::tools::ToolOption> options() const override;
+    void setOption(const std::string& id, const usdcc::tools::OptionValue& value) override;
+    usdcc::tools::GizmoGeometry buildGizmo(const usdcc::tools::ToolContext& ctx) const override;
+    usdcc::tools::ToolResult mousePress(const usdcc::tools::ToolContext& ctx, const PXR_NS::GfVec2d& ndcPos,
+                                        const PXR_NS::GfRay& ray) override;
+    usdcc::tools::ToolResult mouseMove(const usdcc::tools::ToolContext& ctx, const PXR_NS::GfVec2d& ndcPos,
+                                       const PXR_NS::GfRay& ray) override;
+    void mouseRelease() override;
+    bool mouseHover(const usdcc::tools::ToolContext& ctx, const PXR_NS::GfVec2d& ndcPos, const PXR_NS::GfRay& ray) override;
+    bool mouseLeave() override;
+    std::string readout() const override;
+
+    enum class Mode {
+        Set,     // towards the value or color
+        Add,     // the value or color added, a dab at a time
+        Smooth,  // towards the neighbours' mean
+    };
+
+    // What one dab does to an element's numbers, `weight` in (0, 1]: `target` for Set and Add,
+    // the neighbours' mean for Smooth. Its size is the element's.
+    static void paintNumbers(Mode mode, double weight, const std::vector<double>& target, double* numbers, std::size_t count);
+
+private:
+    struct Stroke {
+        PXR_NS::UsdPrim prim;
+        std::string primvar;
+        ElementShape shape;
+        std::string domain;
+        PrimvarRowNumbers rows;
+        std::vector<std::vector<std::size_t>> neighbours;  // Smooth's
+        PXR_NS::GfVec2d last{0.0, 0.0};
+        std::size_t dabs = 0;
+        std::size_t touched = 0;
+    };
+    // Where the brush is drawn: on the surface, across the face's plane.
+    struct Cursor {
+        PXR_NS::GfVec3d centre;
+        PXR_NS::GfVec3d normal;
+        double radius = 0.0;
+    };
+
+    // The prim painted on and its shape: the first of the selection with points.
+    const ElementShape* shapeFor(const usdcc::tools::ToolContext& ctx);
+    std::optional<Cursor> cursorAt(const usdcc::tools::ToolContext& ctx, const ElementShape& shape, const PXR_NS::GfRay& ray) const;
+    // The elements under the brush at `ndc`, each with its weight before strength.
+    std::vector<std::pair<std::size_t, double>> covered(const usdcc::tools::ToolContext& ctx, const PXR_NS::GfVec2d& ndc,
+                                                        const PXR_NS::GfRay& ray) const;
+    void dab(const usdcc::tools::ToolContext& ctx, const PXR_NS::GfVec2d& ndc, const PXR_NS::GfRay& ray);
+    std::vector<double> targetFor(std::size_t row) const;
+
+    StageLookup m_lookup;
+    Mode m_mode = Mode::Set;
+    double m_value = 1.0;
+    std::array<double, 3> m_color{1.0, 0.0, 0.0};
+    double m_radius = 40.0;  // pixels
+    double m_strength = 0.5;
+    BrushFalloff m_falloff = BrushFalloff::Smooth;
+    bool m_throughSurface = false;
+
+    // The press that began the stroke, for a click that never moves.
+    struct Press {
+        usdcc::tools::ToolContext ctx;
+        PXR_NS::GfVec2d ndc;
+        PXR_NS::GfRay ray;
+    };
+    std::optional<Press> m_press;
+    std::optional<Stroke> m_stroke;
+    std::string m_message;  // why a stroke didn't start or stopped
+    std::optional<ElementShape> m_hoverShape;
+    PXR_NS::UsdTimeCode m_hoverTime = PXR_NS::UsdTimeCode::Default();
+    std::optional<Cursor> m_cursor;
+};
+
+}  // namespace usdcc::usd

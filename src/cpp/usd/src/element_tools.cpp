@@ -1,0 +1,517 @@
+#include "usdcc/usd/element_tools.h"
+
+#include "usdcc/tools/tool_set.h"
+#include "usdcc/usd/primvar_info.h"
+#include "usdcc/usd/stage_manager.h"
+
+#include <pxr/base/gf/math.h>
+#include <pxr/base/gf/vec4d.h>
+#include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usdGeom/primvarsAPI.h>
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace usdcc::usd {
+
+using namespace PXR_NS;
+using usdcc::tools::GizmoGeometry;
+using usdcc::tools::OptionValue;
+using usdcc::tools::ToolContext;
+using usdcc::tools::ToolOption;
+using usdcc::tools::ToolResult;
+
+namespace {
+
+// How far a press moves, in pixels, before it's a marquee rather than a click.
+constexpr double kMarqueeStart = 4.0;
+// How near a point must be on screen for a click off the surface to pick it.
+constexpr double kPickTolerance = 8.0;
+constexpr double kPi = 3.14159265358979323846;
+const GfVec4f kMarqueeColor(0.9f, 0.9f, 0.9f, 0.9f);
+const GfVec4f kBrushColor(1.0f, 1.0f, 1.0f, 0.85f);
+const GfVec4f kBrushInnerColor(1.0f, 1.0f, 1.0f, 0.35f);
+
+double pixelDistance(const ToolContext& ctx, const GfVec2d& a, const GfVec2d& b) {
+    return GfVec2d((a[0] - b[0]) * 0.5 * ctx.viewportPixels[0], (a[1] - b[1]) * 0.5 * ctx.viewportPixels[1]).GetLength();
+}
+
+// A point at normalized device coordinates, half way into the view's depth.
+GfVec3d unproject(const ToolContext& ctx, const GfVec2d& ndc) {
+    const GfMatrix4d toWorld = (ctx.viewMatrix * ctx.projMatrix).GetInverse();
+    const GfVec4d world = GfVec4d(ndc[0], ndc[1], 0.0, 1.0) * toWorld;
+    return world[3] != 0.0 ? GfVec3d(world[0], world[1], world[2]) / world[3] : GfVec3d(world[0], world[1], world[2]);
+}
+
+bool isSelected(const ToolContext& ctx, const SdfPath& path) {
+    return std::find(ctx.selection.begin(), ctx.selection.end(), path) != ctx.selection.end();
+}
+
+std::string plural(std::size_t count, const std::string& domain) {
+    // "face corners" and the rest are plural already: one is the singular.
+    std::string one = domain;
+    if (count == 1 && !one.empty() && one.back() == 's') one.pop_back();
+    return std::to_string(count) + " " + one;
+}
+
+const std::vector<ToolOption::Choice> kDomainChoices = {
+    {"auto", "Auto"},
+    {kPointsDomain, "Points"},
+    {kEdgesDomain, "Edges"},
+    {kFacesDomain, "Faces"},
+    {kCornersDomain, "Corners"},
+};
+
+}  // namespace
+
+// --- Shared -----------------------------------------------------------------------------------
+
+StageLookup stageLookup(const StageManager* manager) {
+    return [manager](const UsdStageRefPtr& usdStage) -> StageRefPtr {
+        if (!manager || !usdStage) return nullptr;
+        for (const StageRefPtr& stage : manager->stages()) {
+            if (stage && stage->usdStage() == usdStage) return stage;
+        }
+        return nullptr;
+    };
+}
+
+void addElementTools(usdcc::tools::ToolSet& tools, StageLookup lookup) {
+    tools.addBuiltInTool(usdcc::tools::kSelectElementsTool, "Select Elements", "tool-elements", std::make_unique<SelectElementsTool>(lookup));
+    tools.addBuiltInTool(usdcc::tools::kPaintTool, "Paint", "tool-paint", std::make_unique<PaintTool>(std::move(lookup)));
+}
+
+ElementView elementView(const ToolContext& ctx) {
+    ElementView view;
+    view.view = ctx.viewMatrix;
+    view.projection = ctx.projMatrix;
+    view.pixels = ctx.viewportPixels;
+    return view;
+}
+
+std::string pickDomain(const ElementShape& shape, const std::string& choice, const UsdPrim& prim, const std::string& focus) {
+    const std::vector<std::string> domains = shape.domains();
+    if (std::find(domains.begin(), domains.end(), choice) != domains.end()) return choice;
+    if (!focus.empty() && prim) {
+        if (const UsdGeomPrimvar primvar = UsdGeomPrimvarsAPI(prim).FindPrimvarWithInheritance(TfToken(focus))) {
+            const std::string domain = domainOfInterpolation(shape, primvar.GetInterpolation());
+            if (!domain.empty()) return domain;
+        }
+    }
+    return domains.front();
+}
+
+PrimvarElements combineElements(const PrimvarElements& before, const PrimvarElements& picked, bool shift, bool control) {
+    const bool same = before.prim == picked.prim && before.domain == picked.domain;
+    if (!shift && !control) return picked;
+    std::vector<std::size_t> result = same ? before.indices : std::vector<std::size_t>();
+    std::sort(result.begin(), result.end());
+    for (const std::size_t index : picked.indices) {
+        const auto at = std::lower_bound(result.begin(), result.end(), index);
+        const bool there = at != result.end() && *at == index;
+        if (shift && control) {
+            if (there) {
+                result.erase(at);
+            } else {
+                result.insert(at, index);
+            }
+        } else if (shift) {
+            if (!there) result.insert(at, index);
+        } else if (there) {
+            result.erase(at);
+        }
+    }
+    return {picked.prim, picked.domain, std::move(result)};
+}
+
+// --- Select Elements --------------------------------------------------------------------------
+
+SelectElementsTool::SelectElementsTool(StageLookup lookup) : m_lookup(std::move(lookup)) {}
+
+std::vector<ToolOption> SelectElementsTool::options() const {
+    return {
+        ToolOption::choice("domain", "Pick", m_domain, kDomainChoices),
+        ToolOption::toggle("throughSurface", "Through Surface", m_throughSurface),
+    };
+}
+
+void SelectElementsTool::setOption(const std::string& id, const OptionValue& value) {
+    if (id == "domain" && std::holds_alternative<std::string>(value)) m_domain = std::get<std::string>(value);
+    if (id == "throughSurface" && std::holds_alternative<bool>(value)) m_throughSurface = std::get<bool>(value);
+}
+
+ToolResult SelectElementsTool::mousePress(const ToolContext& ctx, const GfVec2d& ndcPos, const GfRay& ray) {
+    ToolResult result;
+    result.handled = true;
+    m_pressed = true;
+    m_pressNdc = ndcPos;
+    m_marqueeTo.reset();
+    m_shift = ctx.shift;
+    m_control = ctx.control;
+    m_shape.reset();
+    m_count = 0;
+    const StageRefPtr stage = m_lookup ? m_lookup(ctx.stage) : nullptr;
+    if (!stage || !ctx.stage) return result;
+    m_before = stage->primvarElements();
+
+    const SdfPath hit = ctx.pickPrim ? ctx.pickPrim(ndcPos) : SdfPath();
+    const UsdPrim hitPrim = hit.IsEmpty() ? UsdPrim() : ctx.stage->GetPrimAtPath(hit);
+    std::optional<ElementShape> shape = hitPrim ? elementShape(hitPrim, ctx.time) : std::nullopt;
+    if (shape) {
+        m_shapeDomain = pickDomain(*shape, m_domain, hitPrim, stage->primvarFocus());
+        PrimvarElements picked{hit, m_shapeDomain, {}};
+        if (const auto element = pickElement(*shape, m_shapeDomain, elementView(ctx), ndcPos, ray, kPickTolerance)) {
+            picked.indices.push_back(*element);
+        }
+        // Elements belong to a selected prim: one picked on another selects it.
+        if (!isSelected(ctx, hit)) {
+            std::vector<SdfPath> selection = (m_shift || m_control) ? ctx.selection : std::vector<SdfPath>();
+            selection.push_back(hit);
+            result.newSelection = std::move(selection);
+        }
+        const PrimvarElements combined = combineElements(m_before, picked, m_shift, m_control);
+        m_count = combined.indices.size();
+        stage->setPrimvarElements(combined);
+        m_shape = std::move(shape);
+        return result;
+    }
+    if (hitPrim) {
+        // A prim without elements: selected as Select does, its elements none.
+        std::vector<SdfPath> selection = (m_shift || m_control) ? ctx.selection : std::vector<SdfPath>();
+        if (!isSelected(ctx, hit)) selection.push_back(hit);
+        result.newSelection = std::move(selection);
+        if (!m_shift && !m_control) stage->setPrimvarElements({});
+        return result;
+    }
+    // Empty space: a plain click drops the elements; a marquee from here picks on the selection's
+    // first prim with elements.
+    if (!m_shift && !m_control) stage->setPrimvarElements({});
+    for (const SdfPath& path : ctx.selection) {
+        const UsdPrim prim = ctx.stage->GetPrimAtPath(path);
+        if (std::optional<ElementShape> selected = prim ? elementShape(prim, ctx.time) : std::nullopt) {
+            m_shapeDomain = pickDomain(*selected, m_domain, prim, stage->primvarFocus());
+            m_shape = std::move(selected);
+            break;
+        }
+    }
+    return result;
+}
+
+ToolResult SelectElementsTool::mouseMove(const ToolContext& ctx, const GfVec2d& ndcPos, const GfRay&) {
+    ToolResult result;
+    result.handled = true;
+    if (!m_pressed || !m_shape) return result;
+    if (!m_marqueeTo && pixelDistance(ctx, ndcPos, m_pressNdc) < kMarqueeStart) return result;
+    m_marqueeTo = ndcPos;
+    const StageRefPtr stage = m_lookup ? m_lookup(ctx.stage) : nullptr;
+    if (!stage) return result;
+    const GfVec2d low(std::min(ndcPos[0], m_pressNdc[0]), std::min(ndcPos[1], m_pressNdc[1]));
+    const GfVec2d high(std::max(ndcPos[0], m_pressNdc[0]), std::max(ndcPos[1], m_pressNdc[1]));
+    const PrimvarElements inside{m_shape->prim, m_shapeDomain, elementsInRect(*m_shape, m_shapeDomain, elementView(ctx), low, high, m_throughSurface)};
+    const PrimvarElements combined = combineElements(m_before, inside, m_shift, m_control);
+    m_count = combined.indices.size();
+    stage->setPrimvarElements(combined);
+    return result;
+}
+
+void SelectElementsTool::mouseRelease() {
+    m_pressed = false;
+    m_marqueeTo.reset();
+    m_shape.reset();
+}
+
+GizmoGeometry SelectElementsTool::buildGizmo(const ToolContext& ctx) const {
+    GizmoGeometry geometry;
+    if (!m_marqueeTo) return geometry;
+    const GfVec2d& a = m_pressNdc;
+    const GfVec2d& b = *m_marqueeTo;
+    const GfVec3d corners[4] = {unproject(ctx, a), unproject(ctx, GfVec2d(b[0], a[1])), unproject(ctx, b), unproject(ctx, GfVec2d(a[0], b[1]))};
+    for (int i = 0; i < 4; ++i) geometry.lines.push_back({corners[i], corners[(i + 1) % 4], kMarqueeColor});
+    return geometry;
+}
+
+std::string SelectElementsTool::readout() const {
+    if (!m_pressed || m_shapeDomain.empty()) return {};
+    return "Select Elements  " + plural(m_count, m_shapeDomain);
+}
+
+// --- Paint ------------------------------------------------------------------------------------
+
+PaintTool::PaintTool(StageLookup lookup) : m_lookup(std::move(lookup)) {}
+
+std::vector<ToolOption> PaintTool::options() const {
+    const auto modeId = [this]() -> std::string {
+        switch (m_mode) {
+            case Mode::Set: return "set";
+            case Mode::Add: return "add";
+            case Mode::Smooth: return "smooth";
+        }
+        return "set";
+    };
+    const auto falloffId = [this]() -> std::string {
+        switch (m_falloff) {
+            case BrushFalloff::Smooth: return "smooth";
+            case BrushFalloff::Linear: return "linear";
+            case BrushFalloff::Constant: return "constant";
+        }
+        return "smooth";
+    };
+    return {
+        ToolOption::choice("mode", "Mode", modeId(), {{"set", "Set"}, {"add", "Add"}, {"smooth", "Smooth"}}),
+        ToolOption::number("value", "Value", m_value, -1e9, 1e9, 0.1, 3),
+        ToolOption::color("color", "Color", m_color),
+        ToolOption::number("radius", "Radius", m_radius, 1.0, 1000.0, 5.0, 0, " px"),
+        ToolOption::number("strength", "Strength", m_strength, 0.01, 1.0, 0.05, 2),
+        ToolOption::choice("falloff", "Falloff", falloffId(), {{"smooth", "Smooth"}, {"linear", "Linear"}, {"constant", "Constant"}}),
+        ToolOption::toggle("throughSurface", "Through Surface", m_throughSurface),
+    };
+}
+
+void PaintTool::setOption(const std::string& id, const OptionValue& value) {
+    if (const auto* text = std::get_if<std::string>(&value)) {
+        if (id == "mode") m_mode = *text == "add" ? Mode::Add : *text == "smooth" ? Mode::Smooth
+                                                                                  : Mode::Set;
+        if (id == "falloff") m_falloff = *text == "linear" ? BrushFalloff::Linear : *text == "constant" ? BrushFalloff::Constant
+                                                                                                        : BrushFalloff::Smooth;
+    } else if (const auto* number = std::get_if<double>(&value)) {
+        if (id == "value") m_value = *number;
+        if (id == "radius") m_radius = std::clamp(*number, 1.0, 1000.0);
+        if (id == "strength") m_strength = std::clamp(*number, 0.01, 1.0);
+    } else if (const auto* on = std::get_if<bool>(&value)) {
+        if (id == "throughSurface") m_throughSurface = *on;
+    } else if (const auto* rgb = std::get_if<std::array<double, 3>>(&value)) {
+        if (id == "color") m_color = *rgb;
+    }
+}
+
+void PaintTool::paintNumbers(Mode mode, double weight, const std::vector<double>& target, double* numbers, std::size_t count) {
+    for (std::size_t i = 0; i < count && i < target.size(); ++i) {
+        if (mode == Mode::Add) {
+            numbers[i] += target[i] * weight;
+        } else {
+            numbers[i] += (target[i] - numbers[i]) * weight;
+        }
+    }
+}
+
+const ElementShape* PaintTool::shapeFor(const ToolContext& ctx) {
+    if (!ctx.stage) return nullptr;
+    for (const SdfPath& path : ctx.selection) {
+        if (m_hoverShape && m_hoverShape->prim == path && m_hoverTime == ctx.time) return &*m_hoverShape;
+        const UsdPrim prim = ctx.stage->GetPrimAtPath(path);
+        if (std::optional<ElementShape> shape = prim ? elementShape(prim, ctx.time) : std::nullopt) {
+            m_hoverShape = std::move(shape);
+            m_hoverTime = ctx.time;
+            return &*m_hoverShape;
+        }
+    }
+    m_hoverShape.reset();
+    return nullptr;
+}
+
+std::optional<PaintTool::Cursor> PaintTool::cursorAt(const ToolContext& ctx, const ElementShape& shape, const GfRay& ray) const {
+    const std::optional<SurfaceHit> hit = hitSurface(shape, ray);
+    if (!hit) return std::nullopt;
+    const double perUnit = elementView(ctx).pixelsPerUnit(hit->point);
+    if (perUnit <= 0.0) return std::nullopt;
+    // The face's normal: its first three points'.
+    const std::size_t start = shape.faceStarts[hit->face];
+    const GfVec3d& a = shape.points[std::size_t(shape.faceIndices[start])];
+    const GfVec3d& b = shape.points[std::size_t(shape.faceIndices[start + 1])];
+    const GfVec3d& c = shape.points[std::size_t(shape.faceIndices[start + 2])];
+    GfVec3d normal = GfCross(b - a, c - a);
+    if (normal.GetLength() < 1e-12) normal = -ray.GetDirection();
+    return Cursor{hit->point, normal.GetNormalized(), m_radius / perUnit};
+}
+
+std::vector<std::pair<std::size_t, double>> PaintTool::covered(const ToolContext& ctx, const GfVec2d& ndc, const GfRay& ray) const {
+    const Stroke& stroke = *m_stroke;
+    const ElementView view = elementView(ctx);
+    if (stroke.shape.isMesh()) {
+        const std::optional<Cursor> cursor = cursorAt(ctx, stroke.shape, ray);
+        if (!cursor) return {};
+        return brushElements(stroke.shape, stroke.domain, view, cursor->centre, cursor->radius, m_falloff, m_throughSurface);
+    }
+    // Points and curves have no surface: the brush is a circle on screen.
+    std::vector<std::pair<std::size_t, double>> result;
+    const std::size_t count = stroke.shape.count(stroke.domain);
+    for (std::size_t element = 0; element < count; ++element) {
+        const std::optional<GfVec3d> centre = stroke.shape.centre(stroke.domain, element);
+        const std::optional<GfVec2d> at = centre ? view.project(*centre) : std::nullopt;
+        if (!at) continue;
+        const double weight = brushFalloff(m_falloff, pixelDistance(ctx, *at, ndc), m_radius);
+        if (weight > 0.0) result.emplace_back(element, weight);
+    }
+    return result;
+}
+
+std::vector<double> PaintTool::targetFor(std::size_t row) const {
+    const PrimvarRowNumbers& rows = m_stroke->rows;
+    const std::size_t per = rows.perRow;
+    if (m_mode == Mode::Smooth) {
+        std::vector<double> mean(per, 0.0);
+        const std::vector<std::size_t>& around = m_stroke->neighbours[row];
+        if (around.empty()) return std::vector<double>(rows.numbers.begin() + std::ptrdiff_t(row * per), rows.numbers.begin() + std::ptrdiff_t((row + 1) * per));
+        for (const std::size_t other : around) {
+            for (std::size_t i = 0; i < per; ++i) mean[i] += rows.numbers[other * per + i];
+        }
+        for (double& each : mean) each /= double(around.size());
+        return mean;
+    }
+    // A color for three or four numbers (a fourth, alpha, is left), the value for each otherwise.
+    if (per == 3 || per == 4) {
+        std::vector<double> target(m_color.begin(), m_color.end());
+        if (per == 4) target.push_back(m_mode == Mode::Add ? 0.0 : rows.numbers[row * per + 3]);
+        return target;
+    }
+    return std::vector<double>(per, m_value);
+}
+
+void PaintTool::dab(const ToolContext& ctx, const GfVec2d& ndc, const GfRay& ray) {
+    Stroke& stroke = *m_stroke;
+    stroke.last = ndc;
+    const std::vector<std::pair<std::size_t, double>> under = covered(ctx, ndc, ray);
+    if (under.empty()) return;
+    // Smooth reads the numbers as they were before this dab, so the order doesn't matter.
+    std::vector<std::vector<double>> targets;
+    targets.reserve(under.size());
+    for (const auto& [row, weight] : under) targets.push_back(targetFor(row));
+    std::vector<std::size_t> rows;
+    std::vector<double> numbers;
+    rows.reserve(under.size());
+    numbers.reserve(under.size() * stroke.rows.perRow);
+    for (std::size_t i = 0; i < under.size(); ++i) {
+        const std::size_t row = under[i].first;
+        double* values = stroke.rows.numbers.data() + row * stroke.rows.perRow;
+        paintNumbers(m_mode, under[i].second * m_strength, targets[i], values, stroke.rows.perRow);
+        rows.push_back(row);
+        numbers.insert(numbers.end(), values, values + stroke.rows.perRow);
+    }
+    const PrimvarEdit edit = setPrimvarRows(stroke.prim, stroke.primvar, rows, numbers);
+    if (!edit) {
+        m_message = edit.error;
+        m_stroke.reset();
+        return;
+    }
+    ++stroke.dabs;
+    stroke.touched = std::max(stroke.touched, rows.size());
+}
+
+ToolResult PaintTool::mousePress(const ToolContext& ctx, const GfVec2d& ndcPos, const GfRay& ray) {
+    ToolResult result;
+    result.handled = true;  // a click that paints nothing still doesn't orbit
+    m_stroke.reset();
+    m_message.clear();
+    m_hoverShape.reset();  // read again: the points may have moved since
+    const StageRefPtr stage = m_lookup ? m_lookup(ctx.stage) : nullptr;
+    const ElementShape* shape = stage ? shapeFor(ctx) : nullptr;
+    if (!shape) {
+        m_message = "Select a mesh, points or curves to paint on.";
+        return result;
+    }
+    const std::string primvar = stage->primvarFocus();
+    if (primvar.empty()) {
+        m_message = "Pick a primvar to paint in the Primvars panel.";
+        return result;
+    }
+    const UsdPrim prim = ctx.stage->GetPrimAtPath(shape->prim);
+    const UsdGeomPrimvar found = UsdGeomPrimvarsAPI(prim).GetPrimvar(TfToken(primvar));
+    if (!found.HasAuthoredValue()) {
+        m_message = prim.GetName().GetString() + " has no " + primvar + " of its own to paint.";
+        return result;
+    }
+    const std::string domain = domainOfInterpolation(*shape, found.GetInterpolation());
+    if (domain.empty()) {
+        m_message = primvar + " is " + found.GetInterpolation().GetString() + ": there are no elements to paint.";
+        return result;
+    }
+    std::string why;
+    std::optional<PrimvarRowNumbers> rows = primvarRowNumbers(prim, primvar, &why);
+    if (!rows) {
+        m_message = why;
+        return result;
+    }
+    if (rows->rows != shape->count(domain)) {
+        m_message = primvar + " has " + std::to_string(rows->rows) + " elements for " + plural(shape->count(domain), domain) + ".";
+        return result;
+    }
+    Stroke stroke{prim, primvar, *shape, domain, std::move(*rows), {}, ndcPos, 0, 0};
+    if (m_mode == Mode::Smooth) stroke.neighbours = elementNeighbours(stroke.shape, domain);
+    m_stroke = std::move(stroke);
+    result.startsEdit = true;
+    // The dab itself is in mouseMove(): a press must not edit before the undo step opens.
+    m_stroke->last = GfVec2d(1e9, 1e9);
+    m_press = Press{ctx, ndcPos, ray};
+    m_cursor = cursorAt(ctx, m_stroke->shape, ray);
+    return result;
+}
+
+ToolResult PaintTool::mouseMove(const ToolContext& ctx, const GfVec2d& ndcPos, const GfRay& ray) {
+    ToolResult result;
+    result.handled = true;
+    if (!m_stroke) return result;
+    m_cursor = m_stroke->shape.isMesh() ? cursorAt(ctx, m_stroke->shape, ray) : std::nullopt;
+    // Dabs a quarter of the brush apart, so a slow drag doesn't pile them up.
+    if (pixelDistance(ctx, ndcPos, m_stroke->last) < std::max(1.0, m_radius * 0.25)) return result;
+    dab(ctx, ndcPos, ray);
+    return result;
+}
+
+void PaintTool::mouseRelease() {
+    // A click that didn't move paints once where it was, inside the stroke's undo step still.
+    if (m_stroke && m_stroke->dabs == 0 && m_press) dab(m_press->ctx, m_press->ndc, m_press->ray);
+    m_press.reset();
+    m_stroke.reset();
+    m_message.clear();
+}
+
+bool PaintTool::mouseHover(const ToolContext& ctx, const GfVec2d&, const GfRay& ray) {
+    const bool had = m_cursor.has_value();
+    const ElementShape* shape = shapeFor(ctx);
+    m_cursor = shape && shape->isMesh() ? cursorAt(ctx, *shape, ray) : std::nullopt;
+    return had || m_cursor.has_value();
+}
+
+bool PaintTool::mouseLeave() {
+    const bool had = m_cursor.has_value();
+    m_cursor.reset();
+    return had;
+}
+
+GizmoGeometry PaintTool::buildGizmo(const ToolContext&) const {
+    GizmoGeometry geometry;
+    if (!m_cursor) return geometry;
+    // Two directions across the face's plane.
+    const GfVec3d& n = m_cursor->normal;
+    const GfVec3d other = std::abs(n[0]) < 0.9 ? GfVec3d(1, 0, 0) : GfVec3d(0, 1, 0);
+    const GfVec3d u = GfCross(n, other).GetNormalized();
+    const GfVec3d v = GfCross(n, u);
+    constexpr int kSegments = 48;
+    const auto ring = [&](double radius, const GfVec4f& color) {
+        for (int i = 0; i < kSegments; ++i) {
+            const double a0 = 2.0 * kPi * i / kSegments, a1 = 2.0 * kPi * (i + 1) / kSegments;
+            geometry.lines.push_back({m_cursor->centre + (u * std::cos(a0) + v * std::sin(a0)) * radius,
+                                      m_cursor->centre + (u * std::cos(a1) + v * std::sin(a1)) * radius, color});
+        }
+    };
+    ring(m_cursor->radius, kBrushColor);
+    // Where the falloff is half: an inner ring for Smooth and Linear.
+    if (m_falloff != BrushFalloff::Constant) ring(m_cursor->radius * 0.5, kBrushInnerColor);
+    geometry.lines.push_back({m_cursor->centre, m_cursor->centre + n * m_cursor->radius * 0.25, kBrushColor});
+    return geometry;
+}
+
+std::string PaintTool::readout() const {
+    if (!m_message.empty()) return "Paint  " + m_message;
+    if (!m_stroke) return {};
+    std::string what;
+    switch (m_mode) {
+        case Mode::Set: what = "Set"; break;
+        case Mode::Add: what = "Add"; break;
+        case Mode::Smooth: what = "Smooth"; break;
+    }
+    return "Paint  " + m_stroke->primvar + "  " + what + "  " + plural(m_stroke->touched, m_stroke->domain);
+}
+
+}  // namespace usdcc::usd

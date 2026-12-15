@@ -1620,6 +1620,8 @@ usdcc::tools::ToolContext HydraViewportWindow::buildToolContext() {
     ctx.targetOpName = m_targetOp;
     ctx.time = m_time;
     ctx.autoKey = usdcc::usd::anim::autoKey();
+    const qreal pixelRatio = devicePixelRatio();
+    ctx.viewportPixels = PXR_NS::GfVec2d(std::max(1.0, width() * pixelRatio), std::max(1.0, height() * pixelRatio));
     return ctx;
 }
 
@@ -1985,6 +1987,7 @@ bool HydraViewportWindow::event(QEvent* ev) {
         }
     }
     if (ev->type() == QEvent::Leave) {
+        if (usdcc::tools::Tool* tool = activeToolInstance(); tool && tool->mouseLeave()) scheduleFrame();
         m_rolloverTimer->stop();
         clearHover();
         const bool shown = m_hudHover != HudItem::None || !m_rollover.isEmpty();
@@ -2470,8 +2473,16 @@ void HydraViewportWindow::mouseMoveEvent(QMouseEvent* event) {
     m_cursorPos = event->position();
 
     if (event->buttons() == Qt::NoButton) {
-        // Hovering: the HUD's labels and axes light up, and once the cursor rests the
-        // prim under it shows.
+        // Hovering: the active tool follows the cursor (a brush's outline), the HUD's labels
+        // and axes light up, and once the cursor rests the prim under it shows.
+        if (usdcc::tools::Tool* tool = activeToolInstance(); tool && !m_previewMode && m_stage) {
+            std::optional<FrameScope> scope(std::in_place, *this);
+            const usdcc::tools::ToolContext ctx = buildToolContext();
+            const PXR_NS::GfVec2d ndc = ndcFromPixel(event->position());
+            const PXR_NS::GfRay ray = currentFrustum().ComputePickRay(ndc);
+            scope.reset();
+            if (tool->mouseHover(ctx, ndc, ray)) scheduleFrame();
+        }
         updateHover(event->position());
         if (hoverOutlineActive()) m_hoverTimer->start();
         if (hudActive() && m_display.hudRollover && m_stage) {

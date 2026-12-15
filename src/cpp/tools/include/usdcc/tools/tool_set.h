@@ -16,6 +16,10 @@ inline constexpr const char* kSelectTool = "select";
 inline constexpr const char* kMoveTool = "move";
 inline constexpr const char* kRotateTool = "rotate";
 inline constexpr const char* kScaleTool = "scale";
+// Select Elements and Paint, which need the app's stages: usdcc_usd adds them
+// (addElementTools()), through addBuiltInTool().
+inline constexpr const char* kSelectElementsTool = "elements";
+inline constexpr const char* kPaintTool = "paint";
 
 // Which transform tool can act on an op type (docs/ATTRIBUTE_EDITOR.md §7.2):
 // Move drives translate ops, Rotate any rotate op or orient, Scale scale ops,
@@ -59,6 +63,9 @@ public:
     // the script that registers it picks up changes). False, doing nothing, for
     // a built-in id or an empty one.
     bool addTool(const std::string& id, const std::string& label, const std::string& icon, std::unique_ptr<Tool> tool);
+    // Adds one of the built-in tools made outside this library (Select Elements,
+    // Paint) after the others. False for another id, or one that's there.
+    bool addBuiltInTool(const std::string& id, const std::string& label, const std::string& icon, std::unique_ptr<Tool> tool);
     // False for a built-in or unknown one. Select becomes active if this was.
     bool removeTool(const std::string& id);
 

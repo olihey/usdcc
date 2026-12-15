@@ -1,5 +1,7 @@
 #include "usdcc/usd/viewport_overlays.h"
 
+#include "usdcc/usd/element_picking.h"
+
 #include <pxr/base/gf/matrix4d.h>
 #include <pxr/base/gf/range3d.h>
 #include <pxr/base/vt/array.h>
@@ -36,6 +38,10 @@ public:
         if (elements.domain == "instances") {
             VtVec3fArray positions;
             if (UsdGeomPointInstancer(m_prim).GetPositionsAttr().Get(&positions, m_time)) crosses(positions, elements.indices);
+            return;
+        }
+        if (elements.domain == kEdgesDomain) {
+            edges(elements.indices);
             return;
         }
         VtVec3fArray points;
@@ -137,6 +143,25 @@ private:
             const GfVec3d mark = point + (middle - point) * 0.25;
             line(m_toWorld.Transform(point), m_toWorld.Transform(mark));
             cross(mark);
+            if (++drawn == kMaxOverlayElements) break;
+        }
+    }
+
+    // An edge: its line, and a cross at its middle so that a short one still shows.
+    void edges(const std::vector<std::size_t>& which) {
+        const std::optional<ElementShape> shape = elementShape(m_prim, m_time);
+        if (!shape) return;
+        const GfMatrix4d toLocal = m_toWorld.GetInverse();
+        GfRange3d range;
+        for (const GfVec3d& point : shape->points) range.UnionWith(toLocal.Transform(point));
+        m_mark = std::max(range.GetSize().GetLength() * 0.012, 1e-6);
+        std::size_t drawn = 0;
+        for (const std::size_t edge : which) {
+            if (edge >= shape->edges.size()) continue;
+            const GfVec3d& a = shape->points[std::size_t(shape->edges[edge].first)];
+            const GfVec3d& b = shape->points[std::size_t(shape->edges[edge].second)];
+            line(a, b);
+            cross(toLocal.Transform((a + b) * 0.5));
             if (++drawn == kMaxOverlayElements) break;
         }
     }

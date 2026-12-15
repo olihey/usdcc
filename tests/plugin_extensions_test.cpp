@@ -50,6 +50,7 @@
 #include <QUndoStack>
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -382,11 +383,13 @@ class Lift(usdcc.tools.Tool):
         self.height = 2.0
         self.smooth = True
         self.mode = "up"
+        self.tint = (1.0, 0.5, 0.0)
         self.pressed = None
     def options(self):
         return [usdcc.tools.number("height", "Height", self.height, 0, 10, 0.5, 1, " m"),
                 usdcc.tools.toggle("smooth", "Smooth", self.smooth),
-                usdcc.tools.choice("mode", "Mode", self.mode, [("up", "Up"), ("down", "Down")])]
+                usdcc.tools.choice("mode", "Mode", self.mode, [("up", "Up"), ("down", "Down")]),
+                usdcc.tools.color("tint", "Tint", self.tint)]
     def set_option(self, id, value):
         setattr(self, id, value)
     def build_gizmo(self, ctx):
@@ -428,15 +431,18 @@ usdcc.tools.register_tool("test.wrong", "Wrong", WrongResult)
     usdcc::tools::Tool& tool = tools->activeTool();
     CHECK(tool.name() == "Lift", "named by its label");
     auto options = tool.options();
-    CHECK(options.size() == 3 && options[0].type == usdcc::tools::ToolOption::Type::Number && options[0].suffix == " m" &&
+    CHECK(options.size() == 4 && options[0].type == usdcc::tools::ToolOption::Type::Number && options[0].suffix == " m" &&
               options[1].type == usdcc::tools::ToolOption::Type::Toggle &&
-              options[2].type == usdcc::tools::ToolOption::Type::Choice && options[2].choices.size() == 2,
+              options[2].type == usdcc::tools::ToolOption::Type::Choice && options[2].choices.size() == 2 &&
+              options[3].type == usdcc::tools::ToolOption::Type::Color,
           "its options reach the options bar");
     tools->setActiveOption("height", 5.0);
     tools->setActiveOption("smooth", false);
     tools->setActiveOption("mode", std::string("down"));
+    tools->setActiveOption("tint", std::array<double, 3>{0.0, 0.25, 1.0});
     options = tool.options();
-    CHECK(std::get<double>(options[0].value) == 5.0 && !std::get<bool>(options[1].value) && std::get<std::string>(options[2].value) == "down",
+    CHECK(std::get<double>(options[0].value) == 5.0 && !std::get<bool>(options[1].value) && std::get<std::string>(options[2].value) == "down" &&
+              (std::get<std::array<double, 3>>(options[3].value) == std::array<double, 3>{0.0, 0.25, 1.0}),
           "and come back set");
 
     usdcc::tools::ToolContext ctx;

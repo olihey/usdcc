@@ -387,3 +387,48 @@ USDCC_TEST(primvar_edit_values) {
               (parseNumbers("-1e-3") == std::vector<double>{-1e-3}) && (parseNumbers("true") == std::vector<double>{1}) && !parseNumbers("abc"),
           "numbers in text");
 }
+
+USDCC_TEST(primvar_edit_rows) {
+    Fixture f;
+    if (!f.grid) return;
+    const std::optional<PrimvarRowNumbers> dirt = primvarRowNumbers(f.grid, "dirt");
+    CHECK(dirt && dirt->rows == 6 && dirt->perRow == 1 && dirt->numbers[5] == 5.0, "a vertex float's rows");
+    const std::optional<PrimvarRowNumbers> st = primvarRowNumbers(f.grid, "st");
+    CHECK(st && st->rows == 8 && st->perRow == 2 && st->numbers[4 * 2] == 0.5 && st->numbers[2 * 2 + 1] == 1.0, "an indexed UV's rows, through its indices");
+    const std::optional<PrimvarRowNumbers> tint = primvarRowNumbers(f.grid, "tint");
+    CHECK(tint && tint->rows == 1 && tint->perRow == 3 && tint->numbers[0] == 1.0, "a constant colour is one row of three");
+    std::string why;
+    CHECK(!primvarRowNumbers(f.grid, "timed", &why) && !why.empty(), "time samples are refused");
+
+    PrimvarEdit edit = setPrimvarRows(f.grid, "dirt", {5, 0}, {50.0, 10.0});
+    CHECK(edit && f.flat<float>("dirt") == VtFloatArray({10, 1, 2, 3, 4, 50}), "each row its own number, in the order given: %s", edit.error.c_str());
+
+    // Rows 1 and 4 pick value 1: set apart, row 1 gets a copy and row 4 keeps it.
+    edit = setPrimvarRows(f.grid, "st", {1}, {0.9, 0.9});
+    VtVec2fArray values;
+    f.primvar("st").Get(&values);
+    CHECK(edit && values.size() == 7 && f.flat<GfVec2f>("st")[1] == GfVec2f(0.9f, 0.9f) && f.flat<GfVec2f>("st")[4] == GfVec2f(0.5f, 0.0f),
+          "a shared value copied: %s", edit.error.c_str());
+    CHECK(anyNote(edit, "copied"), "and noted");
+    // The copy is row 1's alone now: set again, in place.
+    edit = setPrimvarRows(f.grid, "st", {1}, {0.8, 0.8});
+    f.primvar("st").Get(&values);
+    CHECK(edit && values.size() == 7 && f.flat<GfVec2f>("st")[1] == GfVec2f(0.8f, 0.8f), "a value of its own changed in place");
+    // Rows 2 and 7 pick value 4, set to different numbers: two copies, and value 4 goes.
+    edit = setPrimvarRows(f.grid, "st", {2, 7}, {0.1, 0.2, 0.3, 0.4});
+    f.primvar("st").Get(&values);
+    const VtVec2fArray flat = f.flat<GfVec2f>("st");
+    CHECK(edit && values.size() == 8 && flat[2] == GfVec2f(0.1f, 0.2f) && flat[7] == GfVec2f(0.3f, 0.4f) && flat[0] == GfVec2f(0.0f, 0.0f) &&
+              flat[3] == GfVec2f(0.0f, 1.0f),
+          "values no row picks go, the rest stay: %zu values", values.size());
+    // Rows 5 and 6 pick values 2 and 5 alone: set alike, both in place.
+    edit = setPrimvarRows(f.grid, "st", {5, 6}, {0.7, 0.7, 0.7, 0.7});
+    f.primvar("st").Get(&values);
+    CHECK(edit && values.size() == 8, "no copies when nothing else picks them");
+
+    CHECK(contains(setPrimvarRows(f.grid, "dirt", {0, 1}, {1.0}).error, "takes 1 numbers a row"), "too few numbers");
+    CHECK(contains(setPrimvarRows(f.grid, "dirt", {1, 1}, {1.0, 2.0}).error, "twice"), "a row twice");
+    CHECK(contains(setPrimvarRows(f.grid, "dirt", {6}, {1.0}).error, "past"), "a row too far");
+    CHECK(!setPrimvarRows(f.grid, "timed", {0}, {1.0}), "time samples");
+    CHECK(setPrimvarRows(f.grid, "faceId", {1}, {3.6}) && f.flat<int>("faceId") == VtIntArray({7, 4}), "integers rounded");
+}

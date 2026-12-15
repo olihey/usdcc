@@ -19,7 +19,8 @@ namespace usdcc::usd {
 // its controls from the tool's own description of its options
 // (usdcc::tools::Tool::options()), and changing a control just reports
 // optionChanged() for the caller to forward to the tool. A Choice becomes a
-// segmented control, a Toggle a checkbox, a Number a spin box; options marked
+// segmented control, a Toggle a checkbox, a Number a spin box, a Color a swatch
+// that opens a color picker; options marked
 // enabledBy follow their toggle's state.
 class USDCC_USD_UI_API ToolOptionsBar : public QFrame {
     Q_OBJECT
@@ -40,6 +41,7 @@ private:
     QWidget* makeChoice(const usdcc::tools::ToolOption& option);
     QWidget* makeToggle(const usdcc::tools::ToolOption& option);
     QWidget* makeNumber(const usdcc::tools::ToolOption& option);
+    QWidget* makeColor(const usdcc::tools::ToolOption& option);
 
     QHBoxLayout* m_layout;
 };

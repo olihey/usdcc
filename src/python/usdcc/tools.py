@@ -112,8 +112,8 @@ class Tool:
     viewport. Like the built-in tools it holds only the state of a drag. Exceptions
     are logged, and the tool then does nothing until it's registered again.
 
-    - ``options()`` lists the options bar's settings: ``toggle()``, ``number()``
-      and ``choice()``, with their current values.
+    - ``options()`` lists the options bar's settings: ``toggle()``, ``number()``,
+      ``choice()`` and ``color()``, with their current values.
     - ``set_option(id, value)`` applies a new one.
     - ``build_gizmo(ctx)`` returns a ``Gizmo`` or None. Called on every frame, so
       keep it quick.
@@ -155,6 +155,11 @@ def number(id: str, label: str, value: float, min: float = 0.0, max: float = 1.0
 def choice(id: str, label: str, value: str, choices: Iterable[tuple[str, str]]) -> dict[str, Any]:
     """One of `choices`, a list of (id, label) pairs. `value` is the chosen id."""
     return {"type": "choice", "id": id, "label": label, "value": value, "choices": list(choices)}
+
+
+def color(id: str, label: str, value: Sequence[float]) -> dict[str, Any]:
+    """A color option: red, green and blue from 0 to 1. ``set_option()`` gets a tuple of three."""
+    return {"type": "color", "id": id, "label": label, "value": tuple(float(v) for v in value)[:3]}
 
 
 def register_tool(id: str, label: str, cls: type[Tool], icon: str = "") -> None:

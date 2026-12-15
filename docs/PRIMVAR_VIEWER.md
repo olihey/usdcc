@@ -3,7 +3,8 @@
 Status: **phases 1 to 8 are built** (the model, its Python calls and the validation rules: §13; the panel:
 §14; the Values view, Python views and the histogram example: §15; element selection and viewport overlays:
 §16; Color By: §17; the UV View plugin: §18; editing a primvar's structure: §19; editing its values: §20),
-after the phase 0 spike (§5.2.1). What's left is the Later row of §11; §12 has the questions.
+after the phase 0 spike (§5.2.1). Picking elements in the viewport (§21) and painting them (§22) came after.
+What's left is the Later row of §11; §12 has the questions.
 
 A primvar is any attribute named `primvars:*`: data a renderer interpolates over a prim's surface, curve
 or volume and hands to shaders. That covers UV sets, vertex colors, skin weights, per-face ids and
@@ -321,7 +322,7 @@ That's fine for commands and for a drag that ends in one write, and it rules not
 | **2. Values in the table** | Edit a cell; fill, add, multiply, clamp, remap the selected rows | **Do**, after the read-only table. The per-type cell editors exist |
 | **3. UV transforms** | Move, rotate, scale, flip selected UVs or shells in the UV view; fit to 0–1; move to a UDIM tile | **Later.** Needs selection and tools in the 2D view; worth it once the view is used |
 | **4. Unwrap, relax, pack** | New UVs from the geometry | **Not here.** Mesh Tools is where Blender's algorithms are ([BLENDER_MESH_TOOLS.md](BLENDER_MESH_TOOLS.md) lists UV unwrapping as later work) |
-| **5. Painting** | Colors or weights with a brush in the viewport | **No.** A DCC feature: brushes, falloff, symmetry, component picking |
+| **5. Painting** | Colors or weights with a brush in the viewport | **Done** (§22), after picking in the viewport (§21): a brush with falloff, Set, Add and Smooth. Symmetry and flood fill are later |
 
 Rules for all of them:
 
@@ -480,7 +481,8 @@ A viewer is certain; an editor is realistic at levels 1 and 2, and level 3 is a 
 | **6. UV view plugin** — **done** | `src/plugins/uv_view`: layout, grid and UDIM tiles, checker and texture, flipped / degenerate / borders, hover linked to 3D through phase 4 | L | Tests of the layout and diagnostics; in the app, and without the plugin |
 | **7. Editing: structure** — **done** | `primvar_edit` and the commands of §7 level 1, through the command registry | M | Unit tests per command, across layers |
 | **8. Editing: values** — **done** | Cell edits and bulk operations | M | UI tests |
-| Later | Checker in the viewport, vector lines ([PRIMVAR_VISUALIZERS.md](PRIMVAR_VISUALIZERS.md): normals built), face picking in the viewport, UV transforms, overlaps and stretch, Unwrap from Mesh Tools | | |
+| **9. Picking and painting** — **done** | Select Elements and Paint in the tool rail (§21, §22) | M–L | Unit tests of the picking, the tools and the writes |
+| Later | Checker in the viewport, vector lines ([PRIMVAR_VISUALIZERS.md](PRIMVAR_VISUALIZERS.md): normals built), UV transforms, overlaps and stretch, Unwrap from Mesh Tools, symmetry and flood fill for Paint, creases from picked edges | | |
 
 Phases 1 to 3 need nothing from Hydra and are useful alone. 5 is independent of 4 and 6; 6 needs 4 only
 for the linked hover.
@@ -650,7 +652,7 @@ without numpy.
 the stage's elements and their dropping), `primvars_values_element_selection` (both ways, other domains,
 hover), `viewport_overlays_menu` (the menu, sessions, Duplicate) and `python_primvars_element_selection`. In
 the app on Storm, on the shader ball: 3,336 face corners, every third point and every fourth face. **Not
-tried:** Linux, other renderers, picking elements in the viewport (still later).
+tried:** Linux, other renderers, picking elements in the viewport (built since, §21).
 
 ## 17. As built: phase 5
 
@@ -846,3 +848,68 @@ dialog, and both undone. **Not built:** pasting rows from the clipboard; editing
 editing time samples; a drag that edits as it goes (each change is one write of the whole primvar, which
 §7 expects). **Not tried:** a mesh of millions of rows changed at once (one pass over the values, but the
 whole primvar is written), Linux.
+
+## 21. As built: picking elements in the viewport
+
+- **On the CPU** (`element_picking.h`): Hydra's pick names the prim, as before, and the prim's points, faces
+  and corners are read in world space at the stage's time (`elementShape()`). A click picks the face under
+  the cursor by a ray through its triangles, then that face's point, corner or edge nearest the hit; off the
+  faces, or on points and curves, the nearest element within 8 pixels. A marquee picks the elements whose
+  centres are inside it; without **Through Surface**, a mesh's only on faces that face the camera (a point
+  or an edge on one at least). Nothing reads the depth buffer, so a face behind another that faces the camera
+  is picked too, and every renderer picks the same. Faces with an index out of range are left out.
+- **Edges** are a domain of their own (`"edges"`): each pair of points once, in the order the faces reach
+  them. No primvar is over edges: the Values table shows picked edges as the rows they cover, the two points,
+  the faces' corners at either end, or the faces (`convertElements()`). The overlay draws an edge's line and
+  a cross at its middle. Any domain converts to any other the same way, so points picked while a
+  faceVarying primvar is in focus pick the corners on them in its table.
+- **Select Elements** in the tool rail (`SelectElementsTool`, `element_tools.h`): **Pick** Auto (what the
+  primvar in focus is over; points without one), Points, Edges, Faces or Corners; **Through Surface**. A
+  click picks one, Shift adds, Ctrl removes, both toggle, as Select does prims; a drag from anywhere is a
+  marquee on the prim clicked, or from empty space on the selection's first prim with elements, and picks as
+  it goes. A click on another prim selects it, since the elements belong to a selected prim (§16); a click
+  on a prim without elements (a Cube, an Xform) selects it as Select does; a plain click on nothing drops
+  the elements. The HUD's readout counts them during a drag.
+- **Tools** have a hover (`Tool::mouseHover()`, `mouseLeave()`), and the viewport's size in pixels in
+  `ToolContext::viewportPixels`. Python tools don't get the hover yet.
+
+**Checked:** `element_picking_*` (the shape of a mesh, curves and an instancer, a transformed prim and a
+broken face; a click on each domain and off the mesh; a marquee from in front and behind, with and without
+Through Surface; a brush's weights; neighbours; every conversion) and `element_tools_*` (clicks with each
+modifier, a marquee, its readout and rectangle, edges, a prim without elements, the domain Auto picks).
+**Not tried:** in the app; a mesh of a million faces (a click walks every triangle once, a marquee every
+element).
+
+## 22. As built: painting
+
+- **Paint** in the tool rail (`PaintTool`, `element_tools.h`) paints the primvar in focus (the Primvars
+  panel's) on the selection's first prim with elements, over what its interpolation says: points for vertex
+  and varying, faces for uniform, corners for faceVarying, curves for a curve's uniform, instances on an
+  instancer. Constant primvars, inherited ones and the material's aren't painted: the HUD says why, as it
+  does for time samples and the other refusals of §20.
+- **The brush**: **Radius** in pixels, as wide on screen at any distance; **Strength** 0.01 to 1;
+  **Falloff** Smooth (a smoothstep), Linear or Constant. On a mesh the brush is a sphere around the point
+  under the cursor (the elements whose centres are in it, on faces facing the camera unless **Through
+  Surface**), drawn as a ring on the face's plane, with an inner ring where the falloff is half; on points
+  and curves it's a circle on screen.
+- **Modes**: **Set** moves each element towards the value by its weight; **Add** adds the value times the
+  weight, a dab at a time; **Smooth** moves it towards the mean of its neighbours (points along edges,
+  faces across them, corners on the same point and beside them in their face). **Value** is for one
+  number, or every number of an element; **Color** is for an element of three or four numbers (a color3f,
+  a color4f, whose alpha is kept, and any float3 or vector).
+- **A stroke is one undo step**: the viewport's tool edit, as a gizmo drag is. Dabs are a quarter of the
+  brush apart; each writes the rows it changed through `setPrimvarRows()`, which sets each row to its own
+  numbers with the checks of §19. A click that doesn't move paints once. An indexed primvar's value changes
+  in place while every row that picks it gets the same numbers; otherwise the rows get copies, and values
+  no row picks any more go, so stroke after stroke doesn't grow it.
+- **Options bar**: tools have a **Color** option (`ToolOption::color()`, a swatch that opens a color
+  picker); Python's is `usdcc.tools.color(id, label, (r, g, b))`.
+- **Seeing it**: Color By (§17) on the primvar shows the stroke as it goes, each dab being a write.
+
+**Checked:** `primvar_edit_rows` (rows read through indices; each row its own numbers; a shared value
+copied, a copy of its own changed in place, values no row picks removed; refusals), `element_tools_paint`
+(no primvar in focus, Set on a vertex float, a click with Add, Smooth, a uniform color, faceVarying
+corners, time samples and constant refused, the outline following the cursor) and
+`plugin_extensions` (a Python tool's color option). **Not tried:** in the app; a mesh of a million points
+(each dab writes the whole primvar, as §7 expects). **Not built:** symmetry, flood fill, painting several
+prims at once, a brush that follows the surface's distance rather than a sphere's, Python brushes.

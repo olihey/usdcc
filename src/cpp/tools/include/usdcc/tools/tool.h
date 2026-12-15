@@ -10,6 +10,7 @@
 #include <pxr/usd/usd/common.h>
 #include <pxr/usd/usd/timeCode.h>
 
+#include <array>
 #include <functional>
 #include <optional>
 #include <string>
@@ -18,9 +19,9 @@
 
 namespace usdcc::tools {
 
-// The value of one tool option: a bool (Toggle), a double (Number), or the id
-// of the selected entry (Choice).
-using OptionValue = std::variant<bool, double, std::string>;
+// The value of one tool option: a bool (Toggle), a double (Number), the id
+// of the selected entry (Choice), or red, green and blue from 0 to 1 (Color).
+using OptionValue = std::variant<bool, double, std::string, std::array<double, 3>>;
 
 // A user-adjustable setting a Tool exposes (e.g. "Snap", "Space"). Pure data —
 // the tool describes what it offers and the UI (the viewport's options bar)
@@ -31,6 +32,7 @@ struct ToolOption {
         Choice,  // pick one of `choices` — shown as a segmented control
         Toggle,  // on/off — a checkbox
         Number,  // a double within [min, max] — a spin box
+        Color,   // red, green and blue: a swatch that opens a color picker
     };
     struct Choice {
         std::string id;
@@ -86,6 +88,14 @@ struct ToolOption {
         o.decimals = decimals;
         o.suffix = std::move(suffix);
         o.enabledBy = std::move(enabledBy);
+        return o;
+    }
+    static ToolOption color(std::string id, std::string label, std::array<double, 3> rgb) {
+        ToolOption o;
+        o.type = Type::Color;
+        o.id = std::move(id);
+        o.label = std::move(label);
+        o.value = rgb;
         return o;
     }
 };
@@ -144,6 +154,10 @@ struct ToolContext {
     // prim to the selection, Ctrl removes it, both toggle it. Ctrl is Cmd on macOS.
     bool shift = false;
     bool control = false;
+
+    // The viewport's size in device pixels: how far apart on screen two points are, for a
+    // pick's tolerance or a brush's radius.
+    PXR_NS::GfVec2d viewportPixels{1.0, 1.0};
 };
 
 // Outcome of a mouse event handled by a Tool.
@@ -202,6 +216,16 @@ public:
         return {};
     }
     virtual void mouseRelease() {}
+
+    // The cursor moved over the viewport with no button held, or left it. True to draw again: a
+    // brush's outline follows the cursor.
+    virtual bool mouseHover(const ToolContext& ctx, const PXR_NS::GfVec2d& ndcPos, const PXR_NS::GfRay& ray) {
+        (void)ctx;
+        (void)ndcPos;
+        (void)ray;
+        return false;
+    }
+    virtual bool mouseLeave() { return false; }
 
     // What the drag under way has done so far, for the viewport HUD to show
     // (docs/VIEWPORT_HUD.md §2.5), e.g. "Move  ΔX 1.25  ΔY 0  ΔZ 0". Empty when no

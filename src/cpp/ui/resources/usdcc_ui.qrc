@@ -94,6 +94,14 @@
         <file alias="win-close@2x.png">theme/win-close@2x.png</file>
         <file alias="win-close-hover.png">theme/win-close-hover.png</file>
         <file alias="win-close-hover@2x.png">theme/win-close-hover@2x.png</file>
+        <file alias="tool-elements.png">theme/tool-elements.png</file>
+        <file alias="tool-elements@2x.png">theme/tool-elements@2x.png</file>
+        <file alias="tool-elements-active.png">theme/tool-elements-active.png</file>
+        <file alias="tool-elements-active@2x.png">theme/tool-elements-active@2x.png</file>
+        <file alias="tool-paint.png">theme/tool-paint.png</file>
+        <file alias="tool-paint@2x.png">theme/tool-paint@2x.png</file>
+        <file alias="tool-paint-active.png">theme/tool-paint-active.png</file>
+        <file alias="tool-paint-active@2x.png">theme/tool-paint-active@2x.png</file>
         <file alias="tool-select.png">theme/tool-select.png</file>
         <file alias="tool-select@2x.png">theme/tool-select@2x.png</file>
         <file alias="tool-select-active.png">theme/tool-select-active.png</file>

@@ -2,6 +2,7 @@
 
 #include "usdcc/core/qt_text.h"
 #include "usdcc/ui/theme.h"
+#include "usdcc/usd/element_picking.h"
 #include "usdcc/usd/primvar_commands.h"
 #include "usdcc/usd/value_type_info.h"
 
@@ -599,7 +600,16 @@ void PrimvarValuesView::rowsPicked() {
 
 void PrimvarValuesView::showStageElements() {
     if (m_syncing || !m_stage) return;
-    const PrimvarElements& elements = m_stage->primvarElements();
+    PrimvarElements elements = m_stage->primvarElements();
+    // Picked in the viewport over other elements (points while these rows are corners, or edges):
+    // the rows they cover.
+    if (!elements.empty() && elements.prim == m_model->prim() && !m_model->elementDomain().empty() &&
+        elements.domain != m_model->elementDomain()) {
+        const PXR_NS::UsdPrim prim = m_stage->usdStage()->GetPrimAtPath(elements.prim);
+        if (const std::optional<ElementShape> shape = elementShape(prim, m_stage->timeCode())) {
+            elements = convertElements(*shape, elements, m_model->elementDomain());
+        }
+    }
     const bool ours = !elements.empty() && elements.prim == m_model->prim() && elements.domain == m_model->elementDomain();
     m_syncing = true;
     QItemSelection selection;
