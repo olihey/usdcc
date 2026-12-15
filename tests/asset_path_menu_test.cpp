@@ -594,7 +594,7 @@ public:
         using Called = usdcc::assets::Result<std::string>;
         const std::lock_guard<std::mutex> lock(m_state->mutex);
         m_state->calls.push_back(operation + " " + path + " " + json);
-        if (operation == "labels" || operation == "set_labels") return list(operation == "set_labels" ? json : std::string());
+        if (operation == "labels" || operation == "set_labels") return labelList(operation == "set_labels" ? json : std::string());
         const std::string file = usdcc::assets::parseFilePin(path).base;
         if (m_state->refused.count(file)) return Called::failure(usdcc::assets::Status::NotAllowed, "the server says no");
         const QJsonObject with = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
@@ -625,7 +625,7 @@ public:
 private:
     // The list as the asset server answers it; with `written`, written first, as it takes one:
     // from an admin, over the list that was read, and without a label that's on a revision gone.
-    usdcc::assets::Result<std::string> list(const std::string& written) {
+    usdcc::assets::Result<std::string> labelList(const std::string& written) {
         using Called = usdcc::assets::Result<std::string>;
         if (!written.empty()) {
             if (!m_state->may.count("admin")) return Called::failure(usdcc::assets::Status::NotAllowed, "only an admin changes the labels");
