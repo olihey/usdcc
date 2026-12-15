@@ -228,7 +228,7 @@ std::vector<const ElementShape*> ElementShapeCache::shapes(const std::vector<Usd
         } else {
             entries.push_back(std::make_unique<Entry>(Entry{std::move(source), elementShape(prim, time)}));
         }
-        if (entries.back()->shape) result.push_back(&*entries.back()->shape);
+        if (const std::optional<ElementShape>& shape = entries.back()->shape) result.push_back(&*shape);
     }
     m_entries = std::move(entries);
     return result;

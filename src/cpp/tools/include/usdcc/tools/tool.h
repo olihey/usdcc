@@ -106,9 +106,9 @@ struct ToolOption {
 // viewport, which owns the GL context, turns this into actual draw calls.
 struct GizmoGeometry {
     struct Line {
-        PXR_NS::GfVec3d a;
-        PXR_NS::GfVec3d b;
-        PXR_NS::GfVec4f color;
+        PXR_NS::GfVec3d a{0.0, 0.0, 0.0};
+        PXR_NS::GfVec3d b{0.0, 0.0, 0.0};
+        PXR_NS::GfVec4f color{1.0f, 1.0f, 1.0f, 1.0f};
         float width = 1.0f;  // times the gizmos' usual width
     };
     struct Triangle {
@@ -119,8 +119,8 @@ struct GizmoGeometry {
     };
     // A round dot, as big on screen at any distance.
     struct Point {
-        PXR_NS::GfVec3d at;
-        PXR_NS::GfVec4f color;
+        PXR_NS::GfVec3d at{0.0, 0.0, 0.0};
+        PXR_NS::GfVec4f color{1.0f, 1.0f, 1.0f, 1.0f};
         float size = 6.0f;  // across, in UI pixels
     };
     std::vector<Line> lines;
