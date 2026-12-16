@@ -185,6 +185,7 @@ next to Houdini, Maya and Blender, in the order to add it.
 | [ASSET_BROWSER.md](ASSET_BROWSER.md) | A panel of models, materials, textures and HDRIs, with thumbnails and libraries |
 | [ASSET_SERVER.md](ASSET_SERVER.md) | A small server for those libraries |
 | [ASSET_SERVER_IMPLEMENTATION.md](ASSET_SERVER_IMPLEMENTATION.md) | How that server is built, pull request by pull request, and what's built so far |
+| [ASSET_SERVER_WEB.md](ASSET_SERVER_WEB.md) | A web page the asset server serves: libraries, labels, uploads, and managing users and libraries |
 | [ASSET_PATH_ACTIONS.md](ASSET_PATH_ACTIONS.md) | A resolver's own actions on asset paths: picking a revision, approving one, its other commands (phases 1 and 2 are built: commands in every menu of a path, and calling the server) |
 | [FILE_REVISIONS.md](FILE_REVISIONS.md) | Revisions per file on the asset server, `test.usda@3` instead of a pinned folder (planned, not built) |
 | [REVISION_LABELS.md](REVISION_LABELS.md) | A list of labels per library on the asset server, unique and shared ones, and labels in the Open dialog with a filter (built) |

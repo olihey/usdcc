@@ -11,7 +11,8 @@ In a cloud it's the same server on the cloud's store.
 signing, its side of the store, the server for reading, the `usdcc://` protocol in usdcc,
 reading (2026-12-11, §15.1), and of phase 2 the server's uploads, delete and move, and saving
 from usdcc. Of phase 3, the server's revisions: publishing, labels and pinned paths (§6, as
-built 2026-12-12, per file since 2026-12-14).
+built 2026-12-12, per file since 2026-12-14). And a page the server serves, with its users and
+libraries managed there ([ASSET_SERVER_WEB.md](ASSET_SERVER_WEB.md), 2026-12-16).
 Setting one up, step by step: [guides/ASSET_SERVER.md](guides/ASSET_SERVER.md).
 "Checked" below means read in this repository; "checked online" means read on the live page on
 the day §18 gives; "tried" means run against RustFS on 2026-12-08 (§2.2); everything else is an

@@ -58,7 +58,8 @@ async def info(request: Request, user: Caller) -> models.Info:
         name=NAME,
         version=__version__,
         user=user.name,
-        can=["read", "write", "revisions", "labels"],
+        admin=user.runs_the_server,
+        can=["read", "write", "revisions", "labels", "remove", "users", "libraries"],
         folder_limit=settings.folder_limit,
         url_seconds=URL_SECONDS,
         libraries=[
@@ -86,9 +87,18 @@ def _seconds(iso: str) -> float:
         return 0.0
 
 
-def _signed(libraries: Libraries, library: str, resolved: Resolved) -> str:
+def _signed(libraries: Libraries, library: str, resolved: Resolved, download: str = "") -> str:
     """A URL of the store's for the version a revision names, under the key it was published at."""
-    return libraries.store.sign_get(library, resolved.manifest.stored_at, version=resolved.manifest.version)
+    manifest = resolved.manifest
+    return libraries.store.sign_get(library, manifest.stored_at, version=manifest.version, download=download)
+
+
+def _saved_as(path: str, asked: models.UrlsRequest) -> str:
+    """The name a browser saves the file under: without the pin, which would hide what kind it is."""
+    if not asked.download:
+        return ""
+    pinned = split_pin(path)
+    return (pinned.file if pinned is not None else path).rsplit("/", 1)[-1]
 
 
 async def _tree(
@@ -316,7 +326,8 @@ async def urls(request: Request, library: Reader, asked: models.UrlsRequest) -> 
         files = []
         for path, row in zip(paths, found, strict=True):
             if row is not None:
-                files.append((row, libraries.store.sign_get(library, row.path)))
+                name = path.rsplit("/", 1)[-1] if asked.download else ""
+                files.append((row, libraries.store.sign_get(library, row.path, download=name)))
                 continue
             # A file of a revision: by its manifest. One that names nothing is missing as any.
             try:
@@ -326,12 +337,15 @@ async def urls(request: Request, library: Reader, asked: models.UrlsRequest) -> 
             if resolved is None:
                 missing.append(path)
                 continue
-            files.append((_published(path, resolved.manifest), _signed(libraries, library, resolved)))
+            signed = _signed(libraries, library, resolved, _saved_as(path, asked))
+            files.append((_published(path, resolved.manifest), signed))
     else:
         folder = clean(asked.folder or "", "folder")
         if await asyncio.to_thread(index.folder, library, folder) is None:
             raise Refusal(404, "not_found", f"The library '{library}' has no folder '{folder}'")
         below = await asyncio.to_thread(index.below, library, folder, most=most)
+        if asked.download:
+            raise Refusal(400, "bad_request", "`download` goes with `paths`")
         if below is None:
             raise Refusal(400, "too_many", f"'{folder}' has more than {most:,} files in and below it")
         inside = len(folder) + 1 if folder else 0

@@ -1,5 +1,6 @@
 // usdcc.css (the web pages' theme, docs/RENDER_NODE.md §4.5) has the tokens listed at the top
-// of app.qss (the app's), in usdcc Dark: the same surfaces, hairlines, text, radii and type.
+// of app.qss (the app's), in usdcc Dark: the same surfaces, hairlines, text, radii and type. The
+// asset server's page has a copy of it, and the labels' colors (docs/ASSET_SERVER_WEB.md §4).
 #include "test_harness.h"
 
 #include <QFile>
@@ -67,4 +68,23 @@ USDCC_TEST(theme_css_matches_dark_qss) {
     CHECK(qss.contains(QStringLiteral("font-family: \"Inter\", \"Segoe UI\"")) &&
               cssValue(css, QStringLiteral("--font")).startsWith(QStringLiteral("\"Inter\",\"SegoeUI\"")),
           "the same font");
+}
+
+USDCC_TEST(theme_css_is_the_asset_servers_too) {
+    const QString source = QStringLiteral(USDCC_TEST_DATA_DIR "/../src/");
+    const QString web = source + QStringLiteral("usdcc_assetserver/usdcc_assetserver/web/");
+    const QString css = readFile(source + QStringLiteral("cpp/ui/resources/theme/usdcc.css"));
+    CHECK(!css.isEmpty() && readFile(web + QStringLiteral("usdcc.css")) == css,
+          "the page's usdcc.css is the app's: copy src/cpp/ui/resources/theme/usdcc.css to %s", qPrintable(web));
+    const QString page = readFile(web + QStringLiteral("app.css"));
+    const QString dialog = readFile(source + QStringLiteral("cpp/usd/src/manage_labels_dialog.cpp"));
+    for (const char* name : {"green", "amber", "red", "blue", "grey"}) {
+        const QString color = QString::fromLatin1(name);
+        const QRegularExpression row(
+            QStringLiteral("name == \"%1\"\\) return QColor\\(0x(..), 0x(..), 0x(..)\\)").arg(color));
+        const QRegularExpressionMatch match = row.match(dialog);
+        const QString expected = QStringLiteral("#") + match.captured(1) + match.captured(2) + match.captured(3);
+        CHECK(match.hasMatch() && cssValue(page, QStringLiteral("--label-") + color) == expected,
+              "--label-%s is the app's %s", name, qPrintable(expected));
+    }
 }

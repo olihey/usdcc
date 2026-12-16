@@ -130,7 +130,7 @@ class Moves:
         except StoreError as failure:
             log.warning("The move of '%s' in '%s' stopped: %s", move.source, move.library, failure)
             move.state = FAILED
-            self._failed(move, move.source, _why(failure))
+            self._failed(move, move.source, why(failure))
         except Exception:
             log.exception("The move of '%s' in '%s' broke", move.source, move.library)
             move.state = FAILED
@@ -162,7 +162,7 @@ class Moves:
             copied.append(key)
             move.copied += 1
 
-        refused = await self._each(keys, copy)
+        refused = await each(keys, copy)
         if refused:
             # Back to how it was: the source untouched, the target without what got there.
             for key, why in refused:
@@ -171,7 +171,7 @@ class Moves:
             async def take_back(key: str) -> None:
                 await self._store.delete(move.library, target_of(key))
 
-            await self._each(copied, take_back)
+            await each(copied, take_back)
             move.copied = 0
             move.state = FAILED
             return
@@ -180,44 +180,47 @@ class Moves:
             await self._store.delete(move.library, key)
             move.removed += 1
 
-        for key, why in await self._each(keys, remove):
+        for key, why in await each(keys, remove):
             self._failed(move, key, f"it's at '{target_of(key)}' too: {why}")
         move.state = FAILED if move.failed else DONE
 
     async def _keys(self, move: Move) -> list[str]:
-        keys = [move.source] if not move.folder else await self._keys_under(move.library, move.source + "/")
+        keys = [move.source] if not move.folder else await keys_under(self._store, move.library, move.source + "/")
         if move.beside[0]:
-            keys += await self._keys_under(move.library, move.beside[0])
+            keys += await keys_under(self._store, move.library, move.beside[0])
         return keys
 
-    async def _keys_under(self, library: str, prefix: str) -> list[str]:
-        keys: list[str] = []
-        after = ""
-        while True:
-            page = await self._store.list_keys(library, prefix=prefix, after=after)
-            keys += [found.key for found in page.objects]
-            if not page.next:
-                return keys
-            after = page.next
 
-    @staticmethod
-    async def _each(keys: list[str], call: Callable[[str], Awaitable[None]]) -> list[tuple[str, str]]:
-        """Calls `call` for every key, some at once. Answers the keys the store refused, with why."""
-        refused: list[tuple[str, str]] = []
-        waiting = iter(keys)
-
-        async def worker() -> None:
-            for key in waiting:
-                try:
-                    await call(key)
-                except StoreError as failure:
-                    log.warning("The store, about '%s': %s", key, failure)
-                    refused.append((key, _why(failure)))
-
-        await asyncio.gather(*(worker() for _ in range(min(AT_ONCE, len(keys)))))
-        return refused
+async def keys_under(store: Store, library: str, prefix: str) -> list[str]:
+    """Every key of the library that begins with `prefix`, as the store has them."""
+    keys: list[str] = []
+    after = ""
+    while True:
+        page = await store.list_keys(library, prefix=prefix, after=after)
+        keys += [found.key for found in page.objects]
+        if not page.next:
+            return keys
+        after = page.next
 
 
-def _why(failure: StoreError) -> str:
+async def each(keys: list[str], call: Callable[[str], Awaitable[None]]) -> list[tuple[str, str]]:
+    """Calls `call` for every key, some at once. Answers the keys the store refused, with why."""
+    refused: list[tuple[str, str]] = []
+    waiting = iter(keys)
+
+    async def worker() -> None:
+        for key in waiting:
+            try:
+                await call(key)
+            except StoreError as failure:
+                log.warning("The store, about '%s': %s", key, failure)
+                refused.append((key, why(failure)))
+
+    await asyncio.gather(*(worker() for _ in range(min(AT_ONCE, len(keys)))))
+    return refused
+
+
+def why(failure: StoreError) -> str:
+    """Why the store didn't do something, for the user."""
     # Not the store's own words, which may name what's its own: they're in the log.
     return "the store didn't answer" if failure.status == 0 else f"the store refused it ({failure.code})"

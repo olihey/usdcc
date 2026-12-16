@@ -369,12 +369,48 @@ def write_png(path, size, raw):
     path.write_bytes(png)
 
 
+# The asset server's page (docs/ASSET_SERVER_WEB.md §4) has some of them as SVG, in its own
+# package. It colors them itself, so they're drawn in one color.
+WEB_DIR = OUT_DIR.parents[3] / "usdcc_assetserver" / "usdcc_assetserver" / "web" / "icons"
+WEB_ICONS = ("check", "chevron-down", "close", "download", "folder", "link", "more", "plus", "trash")
+# What only the page has drawn here: an arrow round, one out of a tray, a file, a library.
+WEB_ONLY = {
+    "reload": (1.3, [_arc(8, 8, 5, 0, 300, 24), [(7.9, 4.1), (10.5, 3.67), (9.6, 1.2)]]),
+    "upload": (1.3, [[(8, 10), (8, 2.5)], [(4.8, 5.7), (8, 2.5), (11.2, 5.7)], [(2.5, 10), (2.5, 13.5), (13.5, 13.5), (13.5, 10)]]),
+    "file": (1.3, [[(4, 2.5), (9.5, 2.5), (12, 5), (12, 13.5), (4, 13.5), (4, 2.5)], [(9.5, 2.5), (9.5, 5), (12, 5)]]),
+    "library": (1.3, [[(8, 2.5), (13.5, 5.5), (8, 8.5), (2.5, 5.5), (8, 2.5)], [(2.5, 8), (8, 11), (13.5, 8)], [(2.5, 10.5), (8, 13.5), (13.5, 10.5)]]),
+}
+
+
+def write_svg(path, width, polylines):
+    lines = "".join(
+        "M" + "L".join(f"{round(x, 2):g} {round(y, 2):g}" for x, y in line) for line in polylines
+    )
+    path.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">'
+        f'<path d="{lines}" fill="none" stroke="#000" stroke-width="{width:g}" stroke-linecap="round" '
+        'stroke-linejoin="round"/></svg>\n',
+        encoding="utf-8",
+        newline="\n",
+    )
+
+
+def write_web_icons():
+    WEB_DIR.mkdir(parents=True, exist_ok=True)
+    for name in WEB_ICONS:
+        write_svg(WEB_DIR / f"{name}.svg", ICONS[name][0], ICONS[name][2])
+    for name, (width, polylines) in WEB_ONLY.items():
+        write_svg(WEB_DIR / f"{name}.svg", width, polylines)
+    print("wrote", WEB_DIR)
+
+
 def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     for name, (width, rgb, polylines) in ICONS.items():
         write_png(OUT_DIR / f"{name}.png", 16, render(16, width, rgb, polylines))
         write_png(OUT_DIR / f"{name}@2x.png", 32, render(32, width, rgb, polylines))
         print("wrote", name)
+    write_web_icons()
 
 
 if __name__ == "__main__":

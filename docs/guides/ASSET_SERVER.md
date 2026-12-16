@@ -6,8 +6,8 @@ artists opening and saving stages through `usdcc://` paths, and what to do after
 - **The design** is [ASSET_SERVER.md](../ASSET_SERVER.md), and every command, option and API call
   is in the package's [README](../../src/usdcc_assetserver/README.md). This page is the order to
   do things in, and why.
-- **It's being built.** Reading, saving, revisions and labels work. Metadata, search, a web page
-  and the change feed come later ([ASSET_SERVER.md](../ASSET_SERVER.md) §15).
+- **It's being built.** Reading, saving, revisions, labels and the server's web page work.
+  Metadata, search and the change feed come later ([ASSET_SERVER.md](../ASSET_SERVER.md) §15).
 - **What was run for this guide, and what wasn't,** is in [§12](#12-what-was-tried).
 
 Contents:
@@ -88,6 +88,7 @@ STORE_ACCESS_KEY=<a random string>
 STORE_SECRET_KEY=<another>
 STORE_EVENTS_TOKEN=<a third>
 STORE_PUBLIC_URL=http://assets.studio.local:9000
+PAGE_ORIGIN=http://assets.studio.local:8443
 LIBRARY=show
 END
 chmod 600 ~/.config/usdcc-assetserver/compose.env
@@ -96,6 +97,8 @@ chmod 600 ~/.config/usdcc-assetserver/compose.env
 - **`STORE_PUBLIC_URL`** is the store's address as the *artists' machines* reach it. It's
   written into every signed URL. Left out, it's `http://localhost:9000`, which only works on
   the machine itself.
+- **`PAGE_ORIGIN`** is the server's address as the artists type it into a browser. The store takes
+  uploads from the server's page at that address only. `http://localhost:8443` when it's left out.
 - **`LIBRARY`** is 3 to 63 lowercase letters, digits and `-`. `show` when it's left out.
 
 **2. Get the compose file, and start it.** It's in the repository, beside the source its image
@@ -114,16 +117,19 @@ starts on port 8443. Then:
 curl http://127.0.0.1:8443/
 ```
 
-answers `{"name":"usdcc-assetserver","api":"/api/v1"}`.
+answers `{"name":"usdcc-assetserver","api":"/api/v1","page":"/ui/"}`.
 
-**3. Make a login.** The token is printed once and can't be shown again.
+**3. Make a login for yourself,** as who runs the server. The token is printed once and can't be
+shown again.
 
 ```
 docker compose --env-file ~/.config/usdcc-assetserver/compose.env run --rm --no-deps -T \
-    server users add anna --state /state --library show --may read,write
+    server users add oli --state /state --library '*' --may admin
 ```
 
-Every `docker compose` command for this setup takes the same `--env-file`.
+Every `docker compose` command for this setup takes the same `--env-file`. With that token, open
+`http://<this machine>:8443/` in a browser: **Admin > Users** makes everybody else's login
+([§6](#6-logins)), and more libraries are made there too.
 
 **4. Ask the server something with it.**
 
@@ -131,7 +137,7 @@ Every `docker compose` command for this setup takes the same `--env-file`.
 curl --oauth2-bearer "<the token>" http://127.0.0.1:8443/api/v1
 ```
 
-answers with the server's version and the libraries `anna` may use, each with its URL. That URL,
+answers with the server's version and the libraries you may use, each with its URL. That URL,
 `http://<this machine>:8443/api/v1/libraries/show`, is what usdcc is given in
 [§7](#7-connecting-usdcc).
 
@@ -139,7 +145,7 @@ answers with the server's version and the libraries `anna` may use, each with it
 again. The library and the logins are in two volumes (`store-data`, `server-state`) and are
 still there. `down --volumes` removes them: don't, unless you mean to lose the library.
 
-What this setup doesn't have: HTTPS, more than one library, and a store on another machine. For
+What this setup doesn't have: HTTPS, and a store on another machine. For
 those, [§4](#4-a-studio-setup-step-by-step) and [§5](#5-addresses-and-https), or a copy of
 `compose.yaml` changed to suit.
 
@@ -282,14 +288,18 @@ sudo chmod 600 /etc/usdcc-assetserver/events-token
 sudo -u assets /opt/usdcc-assetserver/bin/usdcc-assetserver setup \
     --store http://127.0.0.1:9000 --library show \
     --store-keys /etc/usdcc-assetserver/keys.json \
-    --events arn:rustfs:sqs:us-east-1:primary:webhook
+    --events arn:rustfs:sqs:us-east-1:primary:webhook \
+    --origin http://assets.studio.local:8443
 ```
 
 It answers what the store has now:
 
 ```
-The library 'show' is there: a bucket with its versions kept, and its changes reported to arn:rustfs:sqs:us-east-1:primary:webhook.
+The library 'show' is there: a bucket with its versions kept, and its changes reported to arn:rustfs:sqs:us-east-1:primary:webhook. The server's page may upload to it from http://assets.studio.local:8443.
 ```
+
+- **`--origin`** is the server as a browser reaches it, for uploads from the server's page. Left
+  out, the page can do everything but upload, until somebody allows it there ([§6.1](#61-the-servers-page)).
 
 - **`--store`** is the store as *this machine* reaches it: a scheme, a host and maybe a port,
   with no path.
@@ -303,12 +313,13 @@ The library 'show' is there: a bucket with its versions kept, and its changes re
 ### 4.5 Make a first login
 
 ```
-sudo -u assets /opt/usdcc-assetserver/bin/usdcc-assetserver users add anna \
+sudo -u assets /opt/usdcc-assetserver/bin/usdcc-assetserver users add oli \
     --state /var/lib/usdcc-assetserver \
-    --library show --may read,write
+    --library '*' --may admin
 ```
 
-The token is the one line on the output. More in [§6](#6-logins).
+That's yours, as who runs the server: with it the server's page makes the others. The token is the
+one line on the output. More in [§6](#6-logins).
 
 ### 4.6 Start the server
 
@@ -318,13 +329,17 @@ sudo -u assets /opt/usdcc-assetserver/bin/usdcc-assetserver serve \
     --store-public-url http://assets.studio.local:9000 \
     --store-keys /etc/usdcc-assetserver/keys.json \
     --events-token-file /etc/usdcc-assetserver/events-token \
+    --events arn:rustfs:sqs:us-east-1:primary:webhook \
     --library show --state /var/lib/usdcc-assetserver
 ```
 
 - **`--store-public-url`** is the store as the *artists' machines* reach it, when that isn't
   `--store`. It's what signed URLs name, so a wrong one fails only when a file is fetched.
-- **`--library`** once for each library to serve.
-- **`--state`** is a folder for the index (`index.sqlite`) and the logins (`users.json`).
+- **`--library`** once for each library to serve. Those made on the server's page are served
+  without being named here.
+- **`--events`**, as for `setup`, makes a library that's made on the page report its changes.
+- **`--state`** is a folder for the index (`index.sqlite`), the logins (`users.json`) and the
+  libraries added on the page (`libraries.json`).
 - **It listens on every address, port 8443.** `--host` and `--port` change that.
 - **It checks the store as it starts:** a library with no bucket, or wrong keys, stops it with a
   sentence that says which.
@@ -355,6 +370,7 @@ ExecStart=/opt/usdcc-assetserver/bin/usdcc-assetserver serve \
     --store-public-url http://assets.studio.local:9000 \
     --store-keys /etc/usdcc-assetserver/keys.json \
     --events-token-file /etc/usdcc-assetserver/events-token \
+    --events arn:rustfs:sqs:us-east-1:primary:webhook \
     --library show --state /var/lib/usdcc-assetserver
 Restart=on-failure
 
@@ -470,16 +486,42 @@ usdcc-assetserver users remove anna --state /var/lib/usdcc-assetserver
 - **`add` prints a token, once.** The server keeps only its SHA-256. The token alone is on the
   standard output, so a script can take it: `TOKEN="$(usdcc-assetserver users add …)"`.
 - **`--library '*'`** is every library the server has.
-- **To change what a user may do,** `add` again with the new `--may`. It replaces what they
+- **To change what a user may do** from the command line, `add` again with the new `--may`. It replaces what they
   had in that library, and it also makes one more token: the tokens they have keep working, with
   the new rights.
-- **A lost or leaked token:** `remove` the user, which takes every token of theirs, then `add`
-  them again and hand out the new one.
+- **A lost or leaked token** is taken back on the server's page, and the user's others go on
+  working. From the command line: `remove` the user, which takes every token of theirs, then
+  `add` them again and hand out the new one.
 - **`list`** shows each user, how many tokens they have, and their rights. Never a token.
 - **A user for each person,** not one for the studio: who saved and who published is recorded
   with every change.
 - **The server's permissions hold for what the server signs.** Someone with keys of the store
   itself can still write to the bucket with any S3 tool. Give those to administrators only.
+
+### 6.1 The server's page
+
+`http://assets.studio.local:8443/` in a browser, with a token. Everybody can browse there what
+their token may read, and upload, remove, publish and label where it may. With `admin`
+in every library (`--library '*' --may admin`) there's also:
+
+- **Admin > Users:** **Add User…** takes a name and a table of rights, and shows the new token
+  once. **Rights…** changes them and leaves the tokens as they are. The button with the number of
+  tokens lists them, each with what it's for, to make another or take one back.
+- **Admin > Libraries:** **New Library…**, **Add Existing…** for a bucket the store has, and for each
+  library its labels, a scan, and taking it off the server. That last one leaves the bucket and
+  everything in it.
+
+Good to know:
+
+- **The last user who runs the server** can't be removed, and can't give that up.
+- **Changes are seen at once,** in the page and on the command line: both write `users.json`.
+- **Uploads blocked?** The page says the store didn't take the file. **Admin > Libraries** shows it
+  under **Uploads here**, and **Allow Uploads From This Page** in the row's menu sets it. It's for
+  the address the page is open at: `http://assets:8443` is another than
+  `http://assets.studio.local:8443`.
+- **A store whose key may not set that** has a setting of its own. RustFS:
+  `RUSTFS_CORS_ALLOWED_ORIGINS=http://assets.studio.local:8443`, for every bucket.
+- **The token is kept until the tab is closed,** and no longer.
 
 ## 7. Connecting usdcc
 
@@ -560,7 +602,8 @@ aws --endpoint-url http://127.0.0.1:9000 --region us-east-1 s3 cp --recursive /s
   between, usdcc says the file changed on the server and writes nothing: reload, and make the
   changes again. The store decides, so two people saving at the same moment can't both win.
 - **A login that may only read** finds out when it saves: the server's refusal is the message.
-- **Delete and move aren't in usdcc yet.** The API has them
+- **Delete and move aren't in usdcc yet.** Files and folders are removed on the server's page
+  ([§6.1](#61-the-servers-page)), and the API has both
   ([§10](#10-without-usdcc-curl-and-scripts)).
 
 ### 8.3 Revisions and labels
@@ -620,6 +663,7 @@ usdcc-assetserver labels list --store http://127.0.0.1:9000 --library show
 |---|---|---|
 | The library: files, their versions, revisions and labels | The store's data (`library-data`, or `store-data` with the compose file) | It's gone |
 | The logins | `users.json` in `--state` (the volume `server-state`) | Every user needs a new token |
+| The libraries added on the page | `libraries.json` in `--state` | Add them again, with Add Existing |
 | The index | `index.sqlite` in `--state` | Nothing: the server scans the store when it starts |
 | The store's keys, the events token | `/etc/usdcc-assetserver` | Set new ones in the store and the server |
 
@@ -658,6 +702,9 @@ the index equal to the store whatever was reported.
   `--log-level debug` says more.
 
 ### 9.4 More libraries
+
+**New Library…** on the server's page ([§6.1](#61-the-servers-page)), with no restart. Or on the
+command line:
 
 ```
 usdcc-assetserver setup --store … --library characters --store-keys … --events …
@@ -763,6 +810,7 @@ curl -T Crate.usd -H "<each of the headers answered>" "<the url answered>"
 | usdcc: the file changed on the server | Someone saved it since it was opened | Reload, and make the changes again |
 | usdcc can't reach an https server that a browser shows | A certificate from the studio's own CA | [§5](#5-addresses-and-https): one the system trusts |
 | `'join' can't be a library's name` | It's taken by Peers' invite links | Another name |
+| The page: the store didn't take an upload | The store doesn't allow the page's address, or isn't reachable from the browser | [§6.1](#61-the-servers-page), and `--store-public-url` |
 | A move's `failed` names files | A delete failed after the copy | Those files are in both places. Remove the old ones, or ask again |
 
 **When the store's reports don't arrive,** in this order:
@@ -808,3 +856,8 @@ On 2026-12-13, for this guide:
   unit, the nginx sketch, HTTPS of any kind, a copy out of the bucket, `python3 -m venv` with
   `pip` for the wheel, a newer wheel over an older one, anything as another user with `sudo`, and usdcc's dialogs by hand against a
   real server.
+
+On 2026-12-16, for the server's page ([§6.1](#61-the-servers-page)): `setup --origin`, `serve
+--events`, and everything that section names, on macOS against RustFS 1.0.7 with its reports, in a
+browser built on Chromium. Not run: the page over https, behind a proxy, in Firefox or Safari, the
+compose file with `PAGE_ORIGIN`.

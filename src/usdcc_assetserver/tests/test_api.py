@@ -27,7 +27,7 @@ class Reading(Server):
         info = answered.json()
         self.assertEqual(
             (info["name"], info["user"], info["can"]),
-            ("usdcc-assetserver", "anna", ["read", "write", "revisions", "labels"]),
+            ("usdcc-assetserver", "anna", ["read", "write", "revisions", "labels", "remove", "users", "libraries"]),
         )
         self.assertEqual((info["folder_limit"], info["url_seconds"]), (1000, 300))
         # The libraries anna may do something in, each with where its calls are.
@@ -298,7 +298,9 @@ class Logins(Server):
                 self.assertEqual(answered.status_code, 401, (method, path))
                 self.assertTrue(path.startswith("/api/v1"), path)
         # What anyone is told: that a server is here, and how its API is called.
-        self.assertEqual((await self.nobody.get("/")).json(), {"name": "usdcc-assetserver", "api": "/api/v1"})
+        self.assertEqual(
+            (await self.nobody.get("/")).json(), {"name": "usdcc-assetserver", "api": "/api/v1", "page": "/ui/"}
+        )
         self.assertEqual((await self.nobody.head("/")).status_code, 200)
         self.assertEqual((await self.nobody.get("/docs")).status_code, 200)
 

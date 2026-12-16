@@ -13,7 +13,8 @@ This page is the reference.
 files, and is sent to the store for a file with a URL signed for that one file. A save is the
 same the other way: the server signs a URL for one file's content, and the client sends the
 bytes to the store. Metadata and search come next. usdcc reads a library and saves to it
-through `usdcc://` paths (below); `curl` and any HTTP library are clients too.
+through `usdcc://` paths (below); `curl` and any HTTP library are clients too. In a browser the
+server shows a page of its own (below), with the same files and the server's administration.
 
 Python 3.13 or newer. It depends on FastAPI, uvicorn and httpx, and no S3 library.
 
@@ -47,6 +48,9 @@ usdcc-assetserver setup --store http://127.0.0.1:9000 --library show \
   an argument.
 - **`--events`** is the store's own name for where it posts changes. Without it a new bucket
   reports nothing.
+- **`--origin`** is the server's address as a browser has it, `https://assets.studio.local:8443`:
+  the store then takes uploads from the server's page there. Once for each address it's opened
+  at. The rules the bucket has already stay.
 - Doing it again changes nothing: a library made before keeps where it reports to when
   `--events` is left out. What `setup` says at the end is what the store answers, not what was
   asked of it.
@@ -65,6 +69,8 @@ usdcc-assetserver users remove anna --state /var/lib/assetserver
   `labels`, `admin` (which is all of them). `read` when it's left out. `--library '*'` is every
   library. `read`, `write`, `labels` and `admin` are asked for so far: `admin` sets the list of a
   library's labels, and each label says which of `write`, `labels` and `admin` it needs.
+- **`admin` in every library** (`--library '*' --may admin`) is running the server: that user
+  manages users and libraries on the server's page. The first one is made here.
 - **`remove`** takes the user and every token of theirs.
 - **The server sees a change at once,** with no restart.
 
@@ -107,8 +113,9 @@ usdcc-assetserver serve --store http://127.0.0.1:9000 --library show --state /va
 
 | Option | |
 |---|---|
-| `--library` | A library to serve. Once for each |
-| `--state` | A folder for the index (`index.sqlite`) and the logins (`users.json`) |
+| `--library` | A library to serve. Once for each. Those added on the page are served too, and it may be left out |
+| `--state` | A folder for the index (`index.sqlite`), the logins (`users.json`) and the libraries added on the page (`libraries.json`) |
+| `--events` | As for `setup`: where a library made on the page reports its changes |
 | `--port`, `--host` | `8443`, and every address |
 | `--store-public-url` | The store's address as artists' machines reach it, when it isn't `--store`. It's what signed URLs name |
 | `--public-url` | The server's own address as clients reach it, when a proxy is in front |
@@ -129,6 +136,24 @@ usdcc-assetserver serve --store http://127.0.0.1:9000 --library show --state /va
 - **A key that isn't a path** (`a//b`, `folder/`, a name with a backslash) is no file of the
   library: it's in the store, and the server doesn't list it.
 
+## The page
+
+`http://<the server>:8443/` in a browser, or `/ui/`
+([docs/ASSET_SERVER_WEB.md](https://github.com/olihey/usdcc/blob/master/docs/ASSET_SERVER_WEB.md)).
+It asks for a token, and keeps it until the tab is closed.
+
+- **Libraries:** folders, files and their revisions; download, upload, remove, publish, and labels,
+  each where the token may.
+- **Admin > Users:** rights and tokens, for who has `admin` in every library.
+- **Admin > Libraries:** new ones, those the store has, scans, and each one's labels. Who has
+  `admin` in one library has that one's labels and scan.
+- **Uploads go from the browser to the store,** which must allow the page's address: `setup
+  --origin`, or **Allow Uploads From This Page** in the menu of a library's row. The store's key must
+  be one that may set that on a bucket. With RustFS, `RUSTFS_CORS_ALLOWED_ORIGINS` with the
+  page's address is the other way, for every bucket.
+- **It's plain files** in `usdcc_assetserver/web`, with nothing to build and nothing loaded from
+  another site.
+
 ## The API
 
 Under `/api/v1`, with `Authorization: Bearer <token>` on every call. `/docs` on the server is
@@ -143,9 +168,11 @@ the same, made from the code, with every field; `/openapi.json` is that for a pr
 | `…?label=<label>` | Only the files with that label on a revision. The folders are all listed |
 | `HEAD <library>/files/<path>` | `x-usdcc-kind` (`file` or `folder`), `x-usdcc-size`, `ETag`, `Last-Modified`, `x-usdcc-sha256` |
 | `GET <library>/files/<path>` | `307` to a URL of the store's that reads that one file, for five minutes |
-| `POST <library>/urls` | For `{"paths": […]}` or `{"folder": "…"}` (every file in it and below): each file's facts and such a URL |
+| `POST <library>/urls` | For `{"paths": […]}` or `{"folder": "…"}` (every file in it and below): each file's facts and such a URL. With `"download": true` a browser saves the file under its name |
 | `POST <library>/uploads` | For `{"files": [{"path", "size", "sha256", "base"}]}`: for each a `url` and `headers` to `PUT` the bytes to the store with, or `exists` when the file is that content already |
 | `DELETE <library>/files/<path>` | Removes a file. Its versions stay in the store, under a marker whose `version` is answered |
+| `POST <library>/remove` | `{"paths": […]}`, files and folders: removes them (`202`, with an `id`). A folder's revisions stay, and pinned paths go on reading |
+| `GET <library>/removes/<id>` | How far that is: `state`, `files`, `removed`, `failed` |
 | `POST <library>/move` | `{"from": "…", "to": "…"}`: renames or moves a file (`200`) or a folder (`202`, with an `id`) |
 | `GET <library>/moves/<id>` | How far a folder's move is: `state`, `files`, `copied`, `removed`, `failed` |
 | `POST <library>/revisions/<file>` | `{"note": "…"}`: publishes the file as its next revision, unless it's as its last one has it. Answers `published`, each revision made (`file`, `revision`, `time`, `by`, `note`, `publish`, `labels`), and `unchanged`, the files that got none: `201` when one was made, `200` when none was |
@@ -155,6 +182,25 @@ the same, made from the code, with every field; `/openapi.json` is that for a pr
 | `DELETE <library>/labels/<label>/<file>` | Takes a label off every revision of the file (`204`), or with `?revision=<n>` off that one. `404` when it wasn't there |
 | `GET <library>/labels` | The library's labels in the order they're shown: `name`, `description`, `unique`, `needs`, `color`, `retired`. `etag`, and `listed`, `false` while the library has no list of its own |
 | `PUT <library>/labels` | `{"labels": […]}`: the whole list, with `If-Match: <etag>` when there is one already. Needs `admin` |
+| `POST <library>/scan` | Starts a scan. Needs `admin` |
+
+And for who runs the server, with `admin` in every library:
+
+| Call | Answers |
+|---|---|
+| `GET /api/v1/users` | Each user's rights and tokens: `id`, `note`, `made`. Never a token |
+| `POST /api/v1/users` | `{"name", "libraries": {"show": ["read"]}, "note"}`: a new user, and their `token`, this once |
+| `PUT …/users/<name>/libraries` | `{"libraries": {…}}`: all they may do |
+| `POST …/users/<name>/tokens` | `{"note"}`: one more `token`, this once |
+| `DELETE …/users/<name>/tokens/<id>` | Takes that one back |
+| `DELETE …/users/<name>` | Removes the user and every token of theirs |
+| `GET /api/v1/libraries` | Each library's files, last scan, and whether the store reports its changes. With `?origin=<address>`, also whether a page there may upload |
+| `POST /api/v1/libraries` | `{"name", "existing", "origin"}`: makes a library, or with `existing` takes a bucket the store has |
+| `DELETE <library>` | Takes it off the server. Its bucket stays as it is |
+| `POST <library>/allow-uploads` | `{"origin"}`: has the store take uploads from a page at that address |
+
+The last user with `admin` in every library can't be removed or lose it: `409 last_admin`. A
+library named with `--library` is taken off there: `409 fixed`.
 
 ```
 curl --oauth2-bearer "$TOKEN" https://assets.studio.local:8443/api/v1/libraries/show/tree/Props
@@ -312,6 +358,9 @@ python -m unittest discover -s tests
 - **usdcc's side** is tested in usdcc's own test program (`tests/assets_net_test.cpp` in the
   repository), against a server made up there and, where `USDCC_ASSETSERVER_E2E` and
   `USDCC_ASSETSERVER_E2E_TOKEN` name a library's URL and a token, against this one.
+
+- **The page** is tried in Chrome, with Playwright, against a running server and a store:
+  `tests/page/try_page.py` says how.
 
 `ruff check` and `ruff format --check` in this folder, with the settings in `pyproject.toml`.
 

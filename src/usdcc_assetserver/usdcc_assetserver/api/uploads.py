@@ -19,10 +19,11 @@ from fastapi import APIRouter, Request, Response
 from .. import moves as jobs
 from ..index import Index
 from ..library import is_hidden
+from ..removes import Remove
 from ..revisions import revisions_folder
 from ..store import ANY, MAX_UPLOAD_BYTES, NEW, URL_SECONDS, quoted
 from . import models
-from .app import Caller, Reader, Refusal, Writer, libraries_of, moves_of, revisions_of, settings_of
+from .app import Caller, Reader, Refusal, Writer, libraries_of, moves_of, removes_of, revisions_of, settings_of
 from .files import clean
 from .revisions import refuse_pinned
 
@@ -169,6 +170,84 @@ async def remove(request: Request, library: Writer, path: str) -> models.Removed
     return models.Removed(path=path, marker=removed.marker, version=removed.version)
 
 
+def _removed(remove: Remove) -> models.Remove:
+    return models.Remove(
+        id=remove.id,
+        state=remove.state,
+        files=remove.count,
+        removed=remove.removed,
+        failed=[models.NotRemoved(path=path, why=why) for path, why in remove.failed],
+    )
+
+
+def _refuse_busy(request: Request, library: str, paths: list[str]) -> None:
+    """A refusal when one of `paths` is being moved or removed."""
+    moving = moves_of(request).busy(library, *paths)
+    if moving is not None:
+        raise Refusal(409, "busy", f"'{moving.source}' is being moved to '{moving.target}': after that")
+    removing = removes_of(request).busy(library, *paths)
+    if removing is not None:
+        raise Refusal(409, "busy", f"'{(*removing.files, *removing.folders)[0]}' is being removed: after that")
+
+
+@router.post(
+    "/libraries/{library}/remove",
+    summary="Removes files and folders",
+    description=(
+        "Answered at once with `202` and an `id`, and `<library>/removes/<id>` says how far it is. A folder is every "
+        "file in and below it. The store leaves a marker over each file, whose versions all stay, and the files' "
+        "revisions go on being read by their number and label. Nothing is removed when one of `paths` isn't there."
+    ),
+    status_code=202,
+    responses=_OR_TAKEN,
+)
+async def remove_many(request: Request, library: Writer, user: Caller, asked: models.RemoveRequest) -> models.Remove:
+    store, most = libraries_of(request).store, settings_of(request).folder_limit
+    if not asked.paths:
+        raise Refusal(400, "bad_request", "`paths` names nothing")
+    if len(asked.paths) > most:
+        raise Refusal(400, "too_many", f"That's {len(asked.paths):,} paths; one call takes up to {most:,}")
+    paths = list(dict.fromkeys(_writable(path, "file") for path in asked.paths))
+    for path in paths:
+        refuse_pinned(path)
+        if path.rsplit("/", 1)[-1].startswith(".") and await store.head(library, path) is None:
+            raise Refusal(400, "bad_path", "A folder whose name begins with a dot is the server's own")
+    limit = asyncio.Semaphore(jobs.AT_ONCE)
+
+    # By the store, not the index: what was written a moment ago can be removed too.
+    async def kind(path: str) -> str:
+        async with limit:
+            if await store.head(library, path) is not None:
+                return "file"
+            return "folder" if (await store.list_keys(library, prefix=path + "/", limit=1)).objects else ""
+
+    kinds = dict(zip(paths, await asyncio.gather(*(kind(path) for path in paths)), strict=True))
+    for path, found in kinds.items():
+        if not found:
+            raise Refusal(404, "not_found", f"The library '{library}' has no '{path}'")
+    _refuse_busy(request, library, paths)
+    started = removes_of(request).start(
+        library,
+        [path for path in paths if kinds[path] == "file"],
+        [path for path in paths if kinds[path] == "folder"],
+        by=user.name,
+    )
+    return _removed(started)
+
+
+@router.get(
+    "/libraries/{library}/removes/{remove}",
+    summary="How far a remove is",
+    description="Kept for an hour after it ended, and not across a restart of the server.",
+    responses=_REFUSALS,
+)
+async def how_far_removed(request: Request, library: Reader, remove: str) -> models.Remove:
+    found = removes_of(request).get(remove)
+    if found is None or found.library != library:
+        raise Refusal(404, "not_found", f"The library '{library}' has no remove '{remove}', or not any more")
+    return _removed(found)
+
+
 def _said(move: jobs.Move) -> models.Move:
     return models.Move(
         id=move.id,
@@ -208,9 +287,7 @@ async def move(
         refuse_pinned(path)
     if target.startswith(source + "/") or source.startswith(target + "/"):
         raise Refusal(400, "bad_request", f"'{source}' and '{target}' are one inside the other")
-    running = moving.busy(library, source, target)
-    if running is not None:
-        raise Refusal(409, "busy", f"'{running.source}' is being moved to '{running.target}': after that")
+    _refuse_busy(request, library, [source, target])
 
     # What's there by the store itself, which the index is a moment behind.
     folder = False

@@ -2,6 +2,7 @@
 
     usdcc-assetserver setup --store http://127.0.0.1:9000 --library show
                             [--store-keys keys.json] [--events <the store's name for its webhook>]
+                            [--origin <the server's address in a browser>]
     usdcc-assetserver users add anna --state /var/lib/assetserver --library show --may read
     usdcc-assetserver serve --store http://127.0.0.1:9000 --library show --state /var/lib/assetserver
                             [--port 8443] [--store-public-url https://store.studio.local]
@@ -37,6 +38,7 @@ from pathlib import Path
 import httpx
 
 from . import __version__
+from .added import Added, BadAdded, why_not_an_origin
 from .auth import RIGHTS, BadUsers, Users
 from .labels import COLORS, NEEDS, Kind, LabelList, LabelLists, LabelRefused
 from .library import Libraries, NoLibrary, why_not_a_name
@@ -50,6 +52,7 @@ EVENTS_TOKEN_VARIABLE = "USDCC_ASSETSERVER_EVENTS_TOKEN"  # noqa: S105
 
 INDEX_FILE = "index.sqlite"
 USERS_FILE = "users.json"
+LIBRARIES_FILE = "libraries.json"
 
 
 class Refused(Exception):
@@ -83,10 +86,12 @@ def read_keys(path: str, region: str) -> Keys:
     return Keys(access, secret, region)
 
 
-async def setup(store: Store, library: str, events: str) -> str:
+async def setup(store: Store, library: str, events: str, origin: str = "") -> str:
     """Makes the library, and says what's there now."""
     try:
         await store.make_library(library, events=events)
+        if origin:
+            await store.allow_uploads(library, origin)
         versions = await store.keeps_versions(library)
         # Asked of the store, not taken from --events: a library made before keeps what it had.
         reports = await store.reports_to(library)
@@ -100,7 +105,8 @@ async def setup(store: Store, library: str, events: str) -> str:
     reported = f"its changes reported to {reports}"
     if not reports:
         reported = "its changes not reported (no --events): only a scan sees them"
-    return f"The library '{library}' is there: a bucket with its versions kept, and {reported}."
+    from_page = f" The server's page may upload to it from {origin}." if origin else ""
+    return f"The library '{library}' is there: a bucket with its versions kept, and {reported}.{from_page}"
 
 
 def read_events_token(path: str) -> str:
@@ -117,7 +123,7 @@ def read_events_token(path: str) -> str:
 
 
 def _libraries(arguments: argparse.Namespace) -> list[str]:
-    names = list(dict.fromkeys(arguments.library))
+    names = list(dict.fromkeys(arguments.library or ()))
     for name in names:
         refusal = why_not_a_name(name)
         if refusal:
@@ -198,17 +204,34 @@ async def serve(
     store = _store(arguments, client, arguments.store_public_url)
     index = SqliteIndex(state / INDEX_FILE)
     try:
+        log = logging.getLogger("usdcc_assetserver")
         libraries = Libraries(store, index, names, scan_hours=arguments.scan_hours)
         await _checked(libraries)
-        log = logging.getLogger("usdcc_assetserver")
+        # Those added over the API. One that's gone from the store keeps no other from being served.
+        added = Added(state / LIBRARIES_FILE, fixed=names)
+        try:
+            for name in added.names():
+                try:
+                    await Libraries(store, index, [name]).check()
+                except (NoLibrary, StoreError) as failure:
+                    log.warning("The library '%s' isn't served: %s", name, failure)
+                    continue
+                libraries.add(name)
+        except BadAdded as failure:
+            raise Refused(str(failure)) from failure
+        if not libraries.names:
+            log.warning("No library is served yet: --library <name>, or add one on the server's page")
         if not token:
             log.warning("No token for the store's events is set: the index only follows the store by scans")
         if not Users(state / USERS_FILE).all():
             log.warning("No user has a token yet: `usdcc-assetserver users add <name> --state %s`", state)
         settings = Settings(
-            events_token=token, folder_limit=arguments.folder_limit, public_url=arguments.public_url.rstrip("/")
+            events_token=token,
+            folder_limit=arguments.folder_limit,
+            public_url=arguments.public_url.rstrip("/"),
+            events=arguments.events,
         )
-        app = create_app(libraries, Users(state / USERS_FILE), settings)
+        app = create_app(libraries, Users(state / USERS_FILE), settings, added)
         server = uvicorn.Server(
             uvicorn.Config(
                 app,
@@ -377,12 +400,24 @@ def parser() -> argparse.ArgumentParser:
         metavar="ARN",
         help="the store's name for the webhook its changes go to: arn:rustfs:sqs:us-east-1:primary:webhook",
     )
+    made.add_argument(
+        "--origin",
+        default="",
+        metavar="URL",
+        help="the server's address in a browser, whose page may then upload: https://assets.studio.local:8443",
+    )
 
     served = commands.add_parser("serve", help="run the server", description="Runs the server until it's stopped.")
     of_the_store(served)
     of_the_state(served)
     served.add_argument(
-        "--library", required=True, action="append", metavar="NAME", help="a library to serve; once for each"
+        "--library",
+        action="append",
+        metavar="NAME",
+        help="a library to serve; once for each. Those added on the server's page are served too",
+    )
+    served.add_argument(
+        "--events", default="", metavar="ARN", help="as for setup, for the libraries made on the server's page"
     )
     served.add_argument("--host", default="0.0.0.0", help="the address to listen on (every one)")  # noqa: S104
     served.add_argument("--port", type=int, default=8443, help="the port to listen on (8443)")
@@ -485,12 +520,13 @@ async def run(arguments: argparse.Namespace, client: httpx.AsyncClient | None = 
     if arguments.command == "labels":
         return await labels(arguments, client)
     # The name first: it needs neither the keys nor the store to be wrong.
-    refusal = why_not_a_name(arguments.library)
+    origin = arguments.origin.rstrip("/")
+    refusal = why_not_a_name(arguments.library) or (why_not_an_origin(origin) if origin else "")
     if refusal:
         raise Refused(refusal)
     store = _store(arguments, client)
     try:
-        return await setup(store, arguments.library, arguments.events)
+        return await setup(store, arguments.library, arguments.events, origin)
     finally:
         await store.close()
 

@@ -47,6 +47,7 @@ class Version:
 class Bucket:
     versioning: bool = False
     events: str = ""  # where its changes are reported to; empty for nowhere
+    cors: bytes = b""  # the document of what pages may send to it; empty for none
     keys: dict[str, list[Version]] = field(default_factory=dict)  # each key's versions, the newest last
 
 
@@ -102,6 +103,8 @@ class FakeS3:
             return _error(500, "InternalError", "We encountered an internal error, please try again.")
         raw_path, _, raw_query = request.url.raw_path.decode().partition("?")
         path = unquote(raw_path)
+        if request.method == "OPTIONS":
+            return self._preflight(request, path)
         query = parse_qsl(raw_query, keep_blank_values=True)
         refused = self._refused(request, path, query)
         if refused is not None:
@@ -124,6 +127,26 @@ class FakeS3:
         if request.method == "DELETE":
             return self._delete(bucket_name, bucket, key, params)
         return _error(501, "NotImplemented", request.method)
+
+    def _preflight(self, request: httpx.Request, path: str) -> httpx.Response:
+        """What a browser asks before it sends a page's upload, with no login."""
+        bucket = self.buckets.get(path.lstrip("/").partition("/")[0])
+        if bucket is None or not bucket.cors:
+            # As RustFS 1.0.7: an answer that allows nothing.
+            return httpx.Response(200)
+        wanted = {name.strip() for name in request.headers["access-control-request-headers"].split(",")}
+        root = ElementTree.fromstring(bucket.cors)  # noqa: S314
+        for rule in root:
+            said: dict[str, set[str]] = {}
+            for part in rule:
+                said.setdefault(part.tag.rsplit("}", 1)[-1], set()).add(part.text or "")
+            if (
+                request.headers["origin"] in said.get("AllowedOrigin", ())
+                and request.headers["access-control-request-method"] in said.get("AllowedMethod", ())
+                and wanted <= said.get("AllowedHeader", set())
+            ):
+                return httpx.Response(200, headers={"access-control-allow-origin": request.headers["origin"]})
+        return _error(403, "AccessForbidden")
 
     # Who's asking.
 
@@ -198,6 +221,16 @@ class FakeS3:
                 return httpx.Response(200)
             status = "<Status>Enabled</Status>" if bucket.versioning else ""
             return _xml(f"<VersioningConfiguration {XMLNS}>{status}</VersioningConfiguration>")
+        if "cors" in params:
+            if request.method == "PUT":
+                digest = base64.b64encode(hashlib.md5(request.content, usedforsecurity=False).digest()).decode()
+                if request.headers.get("content-md5") != digest:
+                    return _error(400, "InvalidDigest")
+                bucket.cors = request.content
+                return httpx.Response(200)
+            if not bucket.cors:
+                return _error(404, "NoSuchCORSConfiguration", name)
+            return httpx.Response(200, headers={"content-type": "application/xml"}, content=bucket.cors)
         if "notification" in params and request.method == "PUT":
             # The store's own answers and requests in a test, nothing from outside.
             root = ElementTree.fromstring(request.content)  # noqa: S314
@@ -314,6 +347,8 @@ class FakeS3:
             "accept-ranges": "bytes",
             **{META + name: value for name, value in version.metadata.items()},
         }
+        if "response-content-disposition" in params:
+            headers["content-disposition"] = params["response-content-disposition"]
         if bucket.versioning:
             headers["x-amz-version-id"] = version.id
         if version.sha256 and request.headers.get("x-amz-checksum-mode", "").upper() == "ENABLED":

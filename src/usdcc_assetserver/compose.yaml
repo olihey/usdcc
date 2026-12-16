@@ -2,14 +2,17 @@
 # the server.
 #
 #   STORE_ACCESS_KEY=… STORE_SECRET_KEY=… STORE_EVENTS_TOKEN=… docker compose up
-#   docker compose run --rm server users add anna --state /state --library show
+#   docker compose run --rm server users add anna --state /state --library '*' --may admin
 #
 # RustFS at the release this package is tried with, its S3 side on port 9000; `setup` run once
 # for the library LIBRARY ("show" unless set); and the server on port 8443, plain HTTP. The
-# second line makes a login and prints its token.
+# second line makes the login of who runs the server and prints its token: the server's page,
+# http://localhost:8443, takes it and makes the others.
 #
 # A signed URL names the store by STORE_PUBLIC_URL, which must be the address other machines
-# reach port 9000 at: http://localhost:9000 unless set, which is this machine only.
+# reach port 9000 at: http://localhost:9000 unless set, which is this machine only. PAGE_ORIGIN
+# is the server's page as they open it, which the store lets upload: http://localhost:8443
+# unless set.
 #
 # Not run on the machine this was written on, which has no Docker: the workflow's "compose"
 # job runs it (.github/workflows/assetserver.yml).
@@ -48,6 +51,8 @@ services:
       - ${LIBRARY:-show}
       - --events
       - arn:rustfs:sqs:us-east-1:primary:webhook
+      - --origin
+      - ${PAGE_ORIGIN:-http://localhost:8443}
     environment:
       USDCC_ASSETSERVER_STORE_ACCESS_KEY: ${STORE_ACCESS_KEY:?the store's access key}
       USDCC_ASSETSERVER_STORE_SECRET_KEY: ${STORE_SECRET_KEY:?the store's secret key}
@@ -68,6 +73,9 @@ services:
       - ${LIBRARY:-show}
       - --state
       - /state
+      # For a library made from the page.
+      - --events
+      - arn:rustfs:sqs:us-east-1:primary:webhook
     environment:
       USDCC_ASSETSERVER_STORE_ACCESS_KEY: ${STORE_ACCESS_KEY:?the store's access key}
       USDCC_ASSETSERVER_STORE_SECRET_KEY: ${STORE_SECRET_KEY:?the store's secret key}

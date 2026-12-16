@@ -50,7 +50,7 @@ and keep their number.
 | 3 | **S3 library** (the design's §16 #6) | Decided: none. The signing and the dozen calls are written here | §3.4 |
 | 4 | **Resolving in a small folder** | One listing when the folder holds up to 1,000 files, a question per file when it holds more | §3.5 |
 | 5 | **One address or two** (the design's §16 #7) | Two ports in the README and the compose file; two host names behind the studio's proxy as the other way. Nothing in the code depends on it | §3.6 |
-| 6 | **A page in the browser, or a tray tool** | Decided: a page the server serves itself, after phase 2. No tray tool | §3.8 |
+| 6 | **A page in the browser, or a tray tool** | Decided: a page the server serves itself, after phase 2. No tray tool. Built 2026-12-16, before it ([ASSET_SERVER_WEB.md](ASSET_SERVER_WEB.md)) | §3.8 |
 | 7 | **`library.json`, and kind, tags and thumbnail in `/tree`** | Phase 2, with `/meta`, not phase 1 | Nothing of the Asset Browser is built (checked: no code reads `.asset_info`), so in phase 1 nothing would ask for them |
 | 8 | **Issues and branches** | #250 stays the list of phases; each pull request below gets an issue of its own | A pull request says `Closes #<n>`, and one branch per issue is the rule of [CLAUDE.md](../CLAUDE.md). Phase 1 alone is three pull requests |
 | 9 | **The trial's scripts** (the design's §2.2) | Done: written again from that section's table, as the store's tests of PR 1 | They aren't in the repository (checked), and the design calls them the start of the store's test |
@@ -234,7 +234,9 @@ Location: https://assets.studio.local:9000/show/Props/Crate/Crate.usd
 
 ### 3.8 A page in the browser, or a tray tool
 
-Recommended: a page, and no tray tool.
+Recommended: a page, and no tray tool. The page is built as
+[ASSET_SERVER_WEB.md](ASSET_SERVER_WEB.md) says, with uploads and administration, and before
+phase 2's metadata: where this section differs, that page holds.
 
 - **Who it's for:** people without usdcc open. A supervisor who wants to see what's in the
   library, a pipeline developer checking what a script did, the administrator.
@@ -761,7 +763,9 @@ Written on 2026-12-11, on top of PR 3, and merged on 2026-12-12 (#273; its issue
 
 ### 6.4 PR 7: the page
 
-If §3.8 is confirmed.
+Built before PR 6 and larger than this, by [ASSET_SERVER_WEB.md](ASSET_SERVER_WEB.md): a list in
+place of thumbnails, no tags and no search until PR 6 has them, and uploads, labels and
+administration. What was planned here:
 
 - **`usdcc_assetserver/web/index.html`,** one file: its script and styles inside it, nothing
   loaded from another site. Served at `/`, and in the wheel.
@@ -818,7 +822,7 @@ One or two pull requests each, planned in detail when the one before is merged.
 | 4 | Uploads, delete, move | Medium | Written (§6.1) |
 | 5 | Saving from usdcc | Small | Written (§6.2) |
 | 6 | Metadata, search, `library.json` | Medium | PR 2 |
-| 7 | The page | Small | PR 6; §2 #6 |
+| 7 | The page | Large | Written ([ASSET_SERVER_WEB.md](ASSET_SERVER_WEB.md)) |
 
 PRs 3 and 4 don't touch the same files and can be worked on at the same time, as can 5 and 6.
 
