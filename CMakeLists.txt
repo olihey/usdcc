@@ -61,6 +61,12 @@ if(MSVC)
     # (value_type_info.cpp) has more sections than an object file allows by
     # default (C1128).
     add_compile_options(/bigobj)
+    # Leaves an inline function out of an object file that needs no copy of it. An export
+    # list (WINDOWS_EXPORT_ALL_SYMBOLS, usdcc_export_library()) names every function of every
+    # object file, so without this usdcc_usd_ui has more exports than the 65,535 a DLL can
+    # hold (LNK1189). A Visual Studio project from CMake 3.31 gets the option as MSBuild's
+    # default. One from CMake 4.5 doesn't, and Ninja never does.
+    add_compile_options(/Zc:inline)
     # PDBs for Release too, so a crash dump of it names usdcc's own frames
     # (tools/analyze_crash.py). They don't change the code: /OPT:REF and
     # /OPT:ICF restore what /DEBUG turns off by default.
