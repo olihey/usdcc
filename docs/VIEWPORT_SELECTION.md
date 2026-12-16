@@ -116,6 +116,28 @@ renderNow()
   instance. Which instances are selected is then told apart by the engine's own selection
   (`SetSelected()`, resolved per instance by Hydra's selection scene index), which is why
   the mask is drawn black with the selection white rather than everything white.
+- **The scene.** The render roots limit what Storm draws, not what it holds: it syncs every
+  piece of geometry in its render index and uploads it to the GPU, whatever collection a
+  render is limited to (`HdDirtyList` gathers prims by render tag and repr, not by the
+  collection's paths). So the overlay engine's scene has a filter, `SelectionSceneFilter`
+  (`src/cpp/usd/src/selection_scene_filter.h`), that leaves geometry out, by emptying its
+  prim type as Hydra's own pruning scene indices do, unless the mask draws it.
+  - **What it keeps**, `SelectionOverlay::maskScope()`: the geometry under the selected
+    paths, and, for a selection that is, holds or sits inside a native instance, the
+    propagated copies of those instances' prototypes only. For an instance in an instance
+    that is the outermost one's prototype: Hydra puts the copies of the nested ones under
+    it. So under `/UsdNiPropagatedPrototypes` the mask draws fewer prims than before the
+    filter, which drew every prototype of the stage there.
+  - **A selection change** gives the filter its scope before `PrepareBatch()`. It tells
+    Hydra of the geometry that comes and goes, and walks only the prims under the paths
+    that changed, not the stage.
+  - **How it gets there.** `UsdImagingGLEngine` takes no scene index from its owner. The
+    one way in is `HdSceneIndexPluginRegistry`, which every Storm render index asks, the
+    viewports' own too: the filter is registered there once, and goes only to the engine
+    `SelectionOverlay::makeEngine()` is making at that moment. Any other render index gets
+    its scene back as it is. Should Hydra make the engine without asking, the overlay logs
+    a warning once and draws as before, holding the whole stage.
+  - **Select All** still holds all of it: the mask draws every prim then.
 - **The paths Hydra gets.** Not the selection itself but
   `prim_selection::highlightCover()` of it, for the render roots and for `SetSelected()`,
   the overlay engine's and the main one's alike: the fewest paths Hydra highlights the
@@ -136,7 +158,14 @@ renderNow()
 - **What it costs.**
   - The overlay engine populates its own scene index and render index from the stage.
     The scene index reads the stage lazily, and Storm syncs, and builds GPU buffers for,
-    only the prims in the collection.
+    the geometry the scene's filter keeps ("The scene" above): the selection's, so a second
+    copy of what is selected and no more.
+  - Measured in December 2026 on an RTX 4090 with a stage of 1,994 parts (1.05 million
+    prims, none instanced, 8 GB on the GPU), selecting one mesh: a stall of 0.19 s for the
+    first selection and under 0.1 s for each after it, and about 40 MB more on the GPU.
+    Before the filter the first selection stalled for 3.3 to 4.3 s and took 14 GB more, 7 GB
+    of it kept while the overlay engine lived. Selecting the root prim still does that (3.9 s,
+    14 GB more), and the memory is back once less is selected.
   - A frame does one extra render, of the roots only, when the mask has changed, and two
     full-screen passes, each reading 2 × (radius + 1) + 1 pixels per pixel, every time. The
     mask is kept until the stage (any edit, counted from `UsdNotice::ObjectsChanged`), the

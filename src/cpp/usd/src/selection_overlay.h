@@ -5,6 +5,7 @@
 // shader passes turn that into lines over the viewport's frame. Private to
 // HydraViewportWindow, which owns one per window while a line style is in use.
 
+#include "selection_scene_filter.h"
 #include "usdcc/usd/hydra_viewport_window.h"
 
 #include <pxr/base/gf/matrix4d.h>
@@ -68,9 +69,15 @@ public:
     // against this frame's depth.
     void draw(const Frame& frame);
 
-    // The collection the overlay engine renders for `selection`: the selected paths, and
-    // the native instances' propagated prototypes when the selection is, holds or sits
-    // inside a native instance (their geometry lives there, not under the instance).
+    // The geometry the overlay engine's scene keeps for `selection`: what is under the
+    // selected paths, and, where the selection is, holds or sits inside a native instance,
+    // the propagated copies of those instances' prototypes (their geometry lives there, not
+    // under the instance). Of an instance in an instance, the outermost one's prototype: its
+    // copy holds the nested ones.
+    static SelectionSceneFilter::Scope maskScope(const PXR_NS::UsdStageRefPtr& stage,
+                                                 const std::vector<PXR_NS::SdfPath>& selection);
+    // The collection the overlay engine renders for `selection`: maskScope()'s roots, and
+    // the propagated prototypes when it has any.
     static std::vector<PXR_NS::SdfPath> renderRoots(const PXR_NS::UsdStageRefPtr& stage,
                                                     const std::vector<PXR_NS::SdfPath>& selection);
 
@@ -97,14 +104,19 @@ private:
     };
     static MaskKey maskKey(const Frame& frame);
     std::optional<MaskKey> m_maskKey;
-    // The selection's prim_selection::highlightCover() and renderRoots() for it, and the
-    // namespace serial and selection they were worked out for: renderRoots() walks every
-    // prototype's instances.
+    // The selection's prim_selection::highlightCover(), with maskScope() and renderRoots()
+    // for it, and the namespace serial and selection they were worked out for: maskScope()
+    // walks every prototype's instances.
     std::optional<std::pair<std::uint64_t, std::vector<PXR_NS::SdfPath>>> m_coverFor;
     std::vector<PXR_NS::SdfPath> m_cover;
+    SelectionSceneFilter::Scope m_scope;
     std::vector<PXR_NS::SdfPath> m_roots;
 
+    void makeEngine();
     std::unique_ptr<PXR_NS::UsdImagingGLEngine> m_engine;
+    // In m_engine's scene, given m_scope before each frame. Null if Hydra made the engine
+    // without asking for one: the engine then holds the whole stage.
+    SelectionSceneFilter::RefPtr m_filter;
     PXR_NS::UsdStageRefPtr m_stage;  // the one m_engine populated from
     std::vector<PXR_NS::SdfPath> m_selection;  // the cover m_engine has
     int m_failures = 0;  // draws in a row in which Hydra threw
