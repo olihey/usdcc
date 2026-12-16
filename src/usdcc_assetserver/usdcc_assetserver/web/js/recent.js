@@ -70,9 +70,15 @@ export function merged(library, folder, listed, label = "") {
     }
     const now = here.get("f" + name);
     if (!entry) here.delete("f" + name);
-    else if (now || !label) here.set("f" + name, { ...entry, labels: now?.labels });
+    else if (now || !label) here.set("f" + name, { ...entry, labels: now ? now.labels : entry.labels });
   }
   return [...here.values()].sort(inOrder);
+}
+
+// What labels a file has that the listing may not have at all yet, each with its newest revision.
+export function labelled(library, path, labels) {
+  const entry = files.get(library)?.get(path)?.entry;
+  if (entry) entry.labels = Object.keys(labels).length ? labels : undefined;
 }
 
 // The file as this page wrote it last, if the listing hasn't caught up.

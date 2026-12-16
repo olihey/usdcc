@@ -140,6 +140,13 @@ class Reading(Removing):
         refused = await self.api.post(f"{SHOW}/urls", json={"folder": "Props", "download": True})
         self.refused(refused, 400, "bad_request")
 
+    async def test_a_file_the_index_hasnt_heard_of_is_downloaded(self) -> None:
+        await self.write("Props/New.usd")
+        paths = ["Props/New.usd", "Props/None.usd"]
+        got = (await self.api.post(f"{SHOW}/urls", json={"paths": paths, "download": True})).json()
+        self.assertEqual(([file["path"] for file in got["files"]], got["missing"]), (paths[:1], paths[1:]))
+        self.assertEqual((await self.plain.get(got["files"][0]["url"])).status_code, 200)
+
     async def test_files_in_a_folder_the_index_hasnt_heard_of_are_published_together(self) -> None:
         await self.write("Props/Lamp/Lamp.usd")
         await self.write("Props/Lamp/glass.png")

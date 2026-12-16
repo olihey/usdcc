@@ -335,7 +335,14 @@ async def urls(request: Request, library: Reader, asked: models.UrlsRequest) -> 
             except RevisionRefused:
                 resolved = None
             if resolved is None:
-                missing.append(path)
+                # A browser saving a file it has just uploaded. A client that asks about many goes
+                # by the index alone: each of these is a question to the store.
+                unheard = await _file(libraries, library, path) if asked.download else None
+                if unheard is None:
+                    missing.append(path)
+                else:
+                    signed = libraries.store.sign_get(library, path, download=path.rsplit("/", 1)[-1])
+                    files.append((unheard, signed))
                 continue
             signed = _signed(libraries, library, resolved, _saved_as(path, asked))
             files.append((_published(path, resolved.manifest), signed))

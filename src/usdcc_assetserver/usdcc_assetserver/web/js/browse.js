@@ -3,7 +3,7 @@
 
 import * as api from "./api.js";
 import { button, count, el, fill, folderOf, icon, join, nameOf, size, when } from "./dom.js";
-import { labelMenu, labelMenuForMany, publishFiles } from "./labels.js";
+import { atMost, labelMenu, labelMenuForMany, publishFiles } from "./labels.js";
 import * as recent from "./recent.js";
 import { kindOf, libraryInfo, may, readable, readLabels, state } from "./state.js";
 import { ask, chip, copy, failed, menu, toast } from "./ui.js";
@@ -417,7 +417,19 @@ async function publish(files) {
 
 const labelChosen = (at) => labelMenuForMany(at, view.library, chosenFiles(), changedLabels);
 
+// The server lists a file's new labels at once, but not for a file it hasn't heard of.
 async function changedLabels() {
+  const { library, folder } = view;
+  const unheard = chosenFiles().filter((path) => recent.entryOf(library, path)?.entry);
+  try {
+    await atMost(8, unheard, async (path) => {
+      const { labels } = await api.history(library, path);
+      recent.labelled(library, path, Object.fromEntries(Object.entries(labels).map(([name, on]) => [name, on[0]])));
+    });
+  } catch (failure) {
+    failed(failure);
+  }
+  if (library !== view.library || folder !== view.folder) return;
   await list();
   drawDetails();
 }

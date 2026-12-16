@@ -168,7 +168,7 @@ the same, made from the code, with every field; `/openapi.json` is that for a pr
 | `…?label=<label>` | Only the files with that label on a revision. The folders are all listed |
 | `HEAD <library>/files/<path>` | `x-usdcc-kind` (`file` or `folder`), `x-usdcc-size`, `ETag`, `Last-Modified`, `x-usdcc-sha256` |
 | `GET <library>/files/<path>` | `307` to a URL of the store's that reads that one file, for five minutes |
-| `POST <library>/urls` | For `{"paths": […]}` or `{"folder": "…"}` (every file in it and below): each file's facts and such a URL. With `"download": true` a browser saves the file under its name |
+| `POST <library>/urls` | For `{"paths": […]}` or `{"folder": "…"}` (every file in it and below): each file's facts and such a URL. With `"download": true`, which goes with `paths`, a browser saves the file under its name, also one the index hasn't heard of yet |
 | `POST <library>/uploads` | For `{"files": [{"path", "size", "sha256", "base"}]}`: for each a `url` and `headers` to `PUT` the bytes to the store with, or `exists` when the file is that content already |
 | `DELETE <library>/files/<path>` | Removes a file. Its versions stay in the store, under a marker whose `version` is answered |
 | `POST <library>/remove` | `{"paths": […]}`, files and folders: removes them (`202`, with an `id`). A folder's revisions stay, and pinned paths go on reading |

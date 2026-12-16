@@ -57,6 +57,16 @@ def row(page: Page, name: str):
     return page.locator(".list-pane tr.selectable").filter(has=page.get_by_title(name, exact=True))
 
 
+def until_listed(page: Page, name: str) -> None:
+    """Waits for the server's listing to have the file: the store reports it some seconds later."""
+    for _ in range(60):
+        page.get_by_role("button", name="Reload").click()
+        page.wait_for_timeout(500)
+        if row(page, name).count():
+            return
+    raise AssertionError(f"{name} isn't listed after 30 seconds")
+
+
 def try_page(page: Page, server: str, library: str, token: str, folder: Path) -> None:
     page.goto(f"{server}/")
     expect(page).to_have_url(re.compile("/ui/$"))
@@ -92,6 +102,7 @@ def try_page(page: Page, server: str, library: str, token: str, folder: Path) ->
     other = page.context.browser.new_context().new_page()
     other.goto(f"{server}/ui/#/{library}")
     log_in(other, token)
+    until_listed(other, "Crate.usda")
     crate.write_text("#usda 1.0\n# mine\n")
     choose_files(page, crate)
     theirs = folder / "theirs"
@@ -127,7 +138,7 @@ def try_page(page: Page, server: str, library: str, token: str, folder: Path) ->
     other.get_by_role("button", name="Log Out").click()
     log_in(other, made)
     other.goto(f"{server}/ui/#/{library}")
-    expect(row(other, "Crate.usda")).to_be_visible()
+    until_listed(other, "Crate.usda")
     expect(other.get_by_role("button", name="Upload…")).to_have_count(0)
     expect(other.get_by_role("link", name="Admin")).to_have_count(0)
 
