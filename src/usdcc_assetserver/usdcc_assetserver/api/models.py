@@ -32,6 +32,7 @@ class Info(BaseModel):
     name: str
     version: str
     user: str = Field(description="Whose token the call came with")
+    admin: bool = Field(description="Whether they run the server: its users and its libraries")
     can: list[str] = Field(description="What this server does: read, and more as it's built")
     folder_limit: int = Field(description="The most entries a folder is listed with in one answer")
     url_seconds: int = Field(description="How long a signed URL is good for")
@@ -77,6 +78,9 @@ class UrlsRequest(BaseModel):
 
     paths: list[str] | None = None
     folder: str | None = None
+    download: bool = Field(
+        default=False, description="With `paths`: URLs a browser saves as a file of that name, and doesn't show"
+    )
 
 
 class FileUrl(BaseModel):
@@ -132,6 +136,23 @@ class Removed(BaseModel):
     path: str
     marker: bool = Field(description="The store left a marker over the file's versions, which are all still there")
     version: str = Field(description="The marker's version in the store. Removing it there brings the file back")
+
+
+class RemoveRequest(BaseModel):
+    paths: list[str] = Field(description="Files, and folders for every file in and below them")
+
+
+class NotRemoved(BaseModel):
+    path: str
+    why: str
+
+
+class Remove(BaseModel):
+    id: str = Field(description="What `<library>/removes/<id>` is asked with while it runs")
+    state: str = Field(description="`running`, `done` or `failed`")
+    files: int = Field(description="How many files there are to remove; 0 until they're counted")
+    removed: int
+    failed: list[NotRemoved] = Field(description="What's still there, with why; the first hundred")
 
 
 class MoveRequest(BaseModel):
@@ -238,3 +259,72 @@ class LabelList(BaseModel):
     labels: list[LabelKind] = Field(description="The library's labels, in the order they're shown")
     etag: str = Field(description="What `If-Match` is for a change of the list; empty while the library has none")
     listed: bool = Field(description="`false` while the library has no list of its own, and so `approved` alone")
+
+
+class TokenInfo(BaseModel):
+    """A token as it's listed: it was shown once, when it was made."""
+
+    id: str
+    made: str
+    note: str
+
+
+class UserInfo(BaseModel):
+    name: str
+    libraries: dict[str, list[str]] = Field(
+        description="What they may do in each library, by its name; `*` is every library"
+    )
+    tokens: list[TokenInfo]
+
+
+class UserList(BaseModel):
+    users: list[UserInfo] = Field(description="By name")
+
+
+class NewUser(BaseModel):
+    name: str
+    libraries: dict[str, list[str]] = Field(default_factory=dict)
+    note: str = Field(default="", max_length=200, description="What their first token is for")
+
+
+class RightsRequest(BaseModel):
+    libraries: dict[str, list[str]] = Field(description="All of it: a library that isn't named, they may do nothing in")
+
+
+class TokenRequest(BaseModel):
+    note: str = Field(default="", max_length=200, description="What it's for")
+
+
+class NewToken(BaseModel):
+    user: str
+    token: str = Field(description="Shown this once: the server keeps only its hash")
+
+
+class ManagedLibrary(BaseModel):
+    name: str
+    state: str = Field(description="`served`, or `missing` when it was added and its bucket isn't to be had")
+    fixed: bool = Field(description="Given on the server's command line, so it can't be taken off over the API")
+    files: int = Field(description="How many files it has, without those the server keeps for itself")
+    scanned: str | None = Field(description="When the last scan of it ended; none before the first has")
+    scanning: bool
+    reports: bool | None = Field(description="Whether the store posts its changes; `null` when the store didn't say")
+    uploads: bool | None = Field(
+        description="Whether a browser may upload from `origin`; `null` without one, or when the store didn't say"
+    )
+
+
+class ManagedLibraries(BaseModel):
+    libraries: list[ManagedLibrary]
+
+
+class NewLibrary(BaseModel):
+    name: str
+    existing: bool = Field(
+        default=False,
+        description="Take the bucket that's there. Without it, one that's there is refused: `409 exists`",
+    )
+    origin: str = Field(default="", description="The address of a page that may upload to it: https://assets.studio")
+
+
+class OriginRequest(BaseModel):
+    origin: str = Field(description="The address of the page, as a browser says it: https://assets.studio.local")

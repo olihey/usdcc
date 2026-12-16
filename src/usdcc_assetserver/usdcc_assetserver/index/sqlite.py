@@ -24,7 +24,7 @@ from pathlib import Path
 from ..labels import LABELS, REVISIONS_FOLDER, labelled_file
 from . import Entry, File, Folder, split
 
-SCHEMA = "2"
+SCHEMA = "3"
 
 _TABLES = """
 CREATE TABLE state (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
@@ -36,7 +36,7 @@ CREATE TABLE files (
 CREATE INDEX files_in_folder ON files (library, folder, name);
 CREATE TABLE folders (
     library TEXT NOT NULL, path TEXT NOT NULL, parent TEXT, name TEXT NOT NULL,
-    direct INTEGER NOT NULL, under INTEGER NOT NULL,
+    direct INTEGER NOT NULL, under INTEGER NOT NULL, shown INTEGER NOT NULL,
     PRIMARY KEY (library, path)) WITHOUT ROWID;
 CREATE INDEX folders_in_folder ON folders (library, parent, name);
 CREATE TABLE seen_events (
@@ -134,10 +134,10 @@ class SqliteIndex:
     def folder(self, library: str, path: str) -> Folder | None:
         with self._lock:
             row = self._db.execute(
-                "SELECT direct, under FROM folders WHERE library = ? AND path = ?", (library, path)
+                "SELECT direct, under, shown FROM folders WHERE library = ? AND path = ?", (library, path)
             ).fetchone()
         if row and (row[1] > 0 or not path):
-            return Folder(library, path, row[0], row[1])
+            return Folder(library, path, *row)
         return None if path else Folder(library, "", 0, 0)
 
     def page(
@@ -150,7 +150,8 @@ class SqliteIndex:
             if after[0] not in "01":
                 raise ValueError("That isn't a place in a listing")
             name, was_folder = after[1:], after[0] == "0"
-        shown = "" if hidden else " AND substr(name, 1, 1) != '.'"
+        # A folder that only has the revisions of files that are gone isn't there to see.
+        shown = "" if hidden else " AND substr(name, 1, 1) != '.' AND shown > 0"
         # A file may have the name of the folder just listed; a folder of that name is behind us.
         files_from = "name >= ?" if after and was_folder else "name > ?"
         asked: tuple[object, ...] = (library, folder, name)
@@ -328,20 +329,26 @@ class SqliteIndex:
 
     def _counted(self, library: str, folder: str, by: int) -> None:
         """One file more or less in `folder`: its count, and that of every folder above it."""
+        seen = by
         for path, parent, name in _chain(folder):
             direct = by if path == folder else 0
             if by > 0:
                 self._db.execute(
-                    "INSERT INTO folders (library, path, parent, name, direct, under) VALUES (?, ?, ?, ?, ?, ?)"
+                    "INSERT INTO folders (library, path, parent, name, direct, under, shown)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?)"
                     " ON CONFLICT (library, path) DO UPDATE SET direct = direct + excluded.direct,"
-                    " under = under + excluded.under",
-                    (library, path, parent, name, direct, by),
+                    " under = under + excluded.under, shown = shown + excluded.shown",
+                    (library, path, parent, name, direct, by, seen),
                 )
             else:
                 self._db.execute(
-                    "UPDATE folders SET direct = direct + ?, under = under + ? WHERE library = ? AND path = ?",
-                    (direct, by, library, path),
+                    "UPDATE folders SET direct = direct + ?, under = under + ?, shown = shown + ?"
+                    " WHERE library = ? AND path = ?",
+                    (direct, by, seen, library, path),
                 )
+            if name.startswith("."):
+                # To the folders above, what's in this one is hidden.
+                seen = 0
         if by < 0:
             self._db.execute("DELETE FROM folders WHERE library = ? AND under <= 0", (library,))
 

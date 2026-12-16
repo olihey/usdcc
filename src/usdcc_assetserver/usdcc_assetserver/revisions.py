@@ -243,6 +243,9 @@ class Revisions:
             raise RevisionRefused(400, "bad_path", f"'{path}' can't be published: it's no file of the library's")
         index = self._index
         is_folder = await asyncio.to_thread(index.folder, library, path) is not None
+        if not is_folder and names is not None:
+            # Files just written into a new folder, which the index hasn't heard of yet.
+            is_folder = await self._store.head(library, path) is None
         if not is_folder:
             if names is not None:
                 raise RevisionRefused(400, "bad_request", f"'{path}' is a file: `files` names files of a folder")

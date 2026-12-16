@@ -48,8 +48,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from _common import REPO, WINDOWS, copy_file, copy_tree, fail, report, run  # noqa: E402
 
-# Each package: the modules its wheel must have and import, and its commands, each with a
-# word its help has to say.
+# Each package: the modules its wheel must have and import, its commands, each with a word its
+# help has to say, and a folder of files that aren't modules, which the wheel must have whole.
 PACKAGES = {
     "usdcc_peers": {
         "modules": ("relay", "hub"),
@@ -58,6 +58,7 @@ PACKAGES = {
     "usdcc_assetserver": {
         "modules": ("api.app", "index.sqlite", "store"),
         "scripts": {"usdcc-assetserver": "serve"},
+        "data": "web",
     },
 }
 _VERSION_LINE = re.compile(r'^__version__ = "[^"\n]*"$', re.MULTILINE)
@@ -100,6 +101,13 @@ def build(package, version, out_dir):
     for needed in (f"{package}/__init__.py", *(f"{package}/{module.replace('.', '/')}.py" for module in modules)):
         if needed not in names:
             fail(f"{wheel.name} has no {needed}")
+    if data := PACKAGES[package].get("data"):
+        source = REPO / "src" / package
+        files = [path.relative_to(source).as_posix() for path in (source / package / data).rglob("*")
+                 if path.is_file() and not path.name.startswith(".")]
+        missing = sorted(set(files) - set(names))
+        if missing or not files:
+            fail(f"{wheel.name} has no {', '.join(missing) or data}")
     if not any(name.endswith(".dist-info/licenses/LICENSE") for name in names):
         fail(f"{wheel.name} has no licence")
     return wheel

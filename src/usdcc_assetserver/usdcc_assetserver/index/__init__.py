@@ -35,6 +35,7 @@ class Folder:
     path: str
     direct: int  # files directly in it
     under: int  # files in it and in every folder below
+    shown: int = 0  # those of them in no folder whose name begins with a dot
 
 
 @dataclass(frozen=True)
@@ -73,9 +74,10 @@ class Index(Protocol):
     ) -> tuple[list[Entry], str]:
         """The entries after the token `after`, by name, and the token for the next page.
 
-        The token is empty when this was the last. A folder whose name begins with a dot is
-        left out unless `hidden`. With `label`, only the files a revision of which has it; the
-        folders are all there. ValueError for a token that isn't one.
+        The token is empty when this was the last. A folder whose name begins with a dot is left
+        out unless `hidden`, and so is one with nothing under it but such folders. With `label`,
+        only the files a revision of which has it; the folders are all there. ValueError for a
+        token that isn't one.
         """
 
     def below(self, library: str, folder: str, *, most: int) -> list[File] | None:

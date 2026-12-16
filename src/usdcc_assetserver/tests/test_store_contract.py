@@ -255,6 +255,27 @@ class Contract:
         taken = await self.plain.put(upload.url, headers=dict(upload.headers), content=data)
         self.assertEqual(taken.status_code, 200)
 
+    async def test_a_page_may_upload_once_its_allowed(self) -> None:
+        """docs/ASSET_SERVER_WEB.md §5.2. What the browser does with the answer is the page's own test."""
+        self.assertTrue(await self.store.has_bucket(self.bucket))
+        self.assertFalse(await self.store.has_bucket(self.bucket + "-no"))
+        page, other = "https://assets.studio.test:8443", "https://other.test"
+        self.assertFalse(await self.store.takes_uploads_from(self.bucket, page))
+        await self.store.allow_uploads(self.bucket, page)
+        await self.store.allow_uploads(self.bucket, page)
+        self.assertTrue(await self.store.takes_uploads_from(self.bucket, page))
+        self.assertFalse(await self.store.takes_uploads_from(self.bucket, other))
+        # A second page beside the first.
+        await self.store.allow_uploads(self.bucket, other)
+        for origin in (page, other):
+            self.assertTrue(await self.store.takes_uploads_from(self.bucket, origin), origin)
+
+    async def test_a_download_is_saved_under_its_name(self) -> None:
+        await self.store.put_small(self.bucket, "a/b.usda", b"#usda 1.0\n")
+        got = await self.plain.get(self.store.sign_get(self.bucket, "a/b.usda", download="My é.usda"))
+        self.assertEqual((got.status_code, got.content), (200, b"#usda 1.0\n"))
+        self.assertEqual(got.headers["content-disposition"], "attachment; filename*=UTF-8''My%20%C3%A9.usda")
+
     async def test_sixteen_uploads_on_one_base_and_one_wins(self) -> None:
         first = await self.store.put_small(self.bucket, KEY, b"base")
         contents = [f"writer {i}".encode() for i in range(16)]

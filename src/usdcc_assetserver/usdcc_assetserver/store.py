@@ -39,6 +39,9 @@ MAX_UPLOAD_BYTES = 5 * 1024**3
 # The most of a file get_small() reads: what the server reads itself is small.
 SMALL_BYTES = 16 * 1024 * 1024
 
+# What a browser sends with an upload that sign_put() signed, which the store must let it.
+UPLOAD_HEADERS = ("content-type", "if-match", "if-none-match", "x-amz-checksum-sha256", "x-amz-meta-by")
+
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _META = "x-amz-meta-"
 
@@ -254,9 +257,16 @@ class Store:
 
     # Signed URLs. No request is made.
 
-    def sign_get(self, bucket: str, key: str, *, version: str = "", expires: int = URL_SECONDS) -> str:
-        """A URL that reads `key`, or that version of it. A Range goes with the request, unsigned."""
-        query = [("versionId", version)] if version else []
+    def sign_get(
+        self, bucket: str, key: str, *, version: str = "", download: str = "", expires: int = URL_SECONDS
+    ) -> str:
+        """A URL that reads `key`, or that version of it. A Range goes with the request, unsigned.
+
+        With `download`, a browser saves what it reads under that name and doesn't show it.
+        """
+        query = _version_query(version)
+        if download:
+            query.append(("response-content-disposition", f"attachment; filename*=UTF-8''{quote(download, safe='')}"))
         return sigv4.presign(
             self._keys, "GET", self._public, f"/{bucket}/{key}", expires=expires, now=self._clock(), query=query
         )
@@ -446,6 +456,10 @@ class Store:
             # refuses the next call.
             if error.code not in ("BucketAlreadyOwnedByYou", "BucketAlreadyExists"):
                 raise error
+        await self.prepare_library(bucket, events=events)
+
+    async def prepare_library(self, bucket: str, *, events: str = "") -> None:
+        """What make_library() does to a bucket that's there: its versions kept, its changes reported."""
         await self._expect_ok(
             "PUT",
             f"/{bucket}",
@@ -467,6 +481,73 @@ class Store:
                     "</QueueConfiguration></NotificationConfiguration>"
                 ).encode(),
             )
+
+    async def has_bucket(self, bucket: str) -> bool:
+        """Whether the store has the bucket. StoreError for one that's someone else's."""
+        response = await self._request("HEAD", f"/{bucket}")
+        if response.status_code == 404:
+            return False
+        if response.status_code != 200:
+            raise _error(response)
+        return True
+
+    async def takes_uploads_from(self, bucket: str, origin: str) -> bool:
+        """Whether a browser may send a file to the bucket from a page of `origin`.
+
+        Asked as a browser asks, with no login, so it's true however the store was told: by
+        allow_uploads(), or by a setting of its own (docs/ASSET_SERVER_WEB.md §5.2).
+        """
+        try:
+            response = await self._client.request(
+                "OPTIONS",
+                f"{self._endpoint}/{bucket}/page",
+                headers={
+                    "origin": origin,
+                    "access-control-request-method": "PUT",
+                    "access-control-request-headers": ",".join(UPLOAD_HEADERS),
+                },
+            )
+        except httpx.HTTPError as failure:
+            raise StoreError(0, "Unreachable", f"The store at {self._endpoint} didn't answer: {failure}") from failure
+        allowed = response.headers.get("access-control-allow-origin", "")
+        return response.status_code in (200, 204) and allowed in (origin, "*")
+
+    async def allow_uploads(self, bucket: str, origin: str) -> None:
+        """Lets pages of `origin` send files to the bucket and read what it answers.
+
+        S3 has one document of such rules for a bucket: the ones that are there are kept.
+        """
+        found = await self._request("GET", f"/{bucket}", query=[("cors", "")])
+        rules = []
+        if found.status_code == 200:
+            root = _xml(found.content)
+            for node in root if root is not None else ():
+                if _local(node.tag) == "CORSRule":
+                    rules.append([(_local(part.tag), part.text or "") for part in node])
+        elif found.status_code != 404:
+            raise _error(found)
+        ours = [
+            ("AllowedOrigin", origin),
+            ("AllowedMethod", "PUT"),
+            *(("AllowedHeader", header) for header in UPLOAD_HEADERS),
+            ("ExposeHeader", "ETag"),
+        ]
+        if any(sorted(rule) == sorted(ours) for rule in rules):
+            return
+        body = "".join(
+            "<CORSRule>" + "".join(f"<{name}>{_escape(value)}</{name}>" for name, value in rule) + "</CORSRule>"
+            for rule in [*rules, ours]
+        )
+        content = (
+            f'<CORSConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">{body}</CORSConfiguration>'
+        ).encode()
+        # S3 wants this call's content hashed in a header of its own. Not for security.
+        digest = base64.b64encode(hashlib.md5(content, usedforsecurity=False).digest()).decode()
+        response = await self._request(
+            "PUT", f"/{bucket}", query=[("cors", "")], headers={"content-md5": digest}, content=content
+        )
+        if response.status_code not in (200, 204):
+            raise _error(response)
 
     async def keeps_versions(self, bucket: str) -> bool:
         root = await self._xml_of("GET", f"/{bucket}", query=[("versioning", "")])

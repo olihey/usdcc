@@ -85,11 +85,12 @@ class Libraries:
     ) -> None:
         self.store = store
         self.index = index
-        self.names = tuple(names)
+        self.names = tuple(dict.fromkeys(names))
         self._clock = clock
         self._scan_hours = scan_hours
         self._scanning = {name: asyncio.Lock() for name in self.names}
         self._nightly: asyncio.Task[None] | None = None
+        self._soon: dict[str, asyncio.Task[None]] = {}
 
     @property
     def clock(self) -> Callable[[], float]:
@@ -110,6 +111,46 @@ class Libraries:
             if not kept:
                 raise NoLibrary(f"The bucket '{name}' keeps no versions: `usdcc-assetserver setup` turns that on")
 
+    def add(self, name: str) -> None:
+        """Serves one library more from here on. What's in it is known once it's scanned."""
+        if name not in self.names:
+            self._scanning.setdefault(name, asyncio.Lock())
+            self.names = (*self.names, name)
+
+    def drop(self, name: str) -> None:
+        """Serves a library no more. Its bucket and what the index has of it stay."""
+        self.names = tuple(other for other in self.names if other != name)
+        task = self._soon.pop(name, None)
+        if task is not None:
+            task.cancel()
+
+    def scan_soon(self, name: str) -> None:
+        """Starts a scan and doesn't wait for it. One that's started already is enough."""
+        if name in self._soon:
+            return
+
+        async def run() -> None:
+            try:
+                await self.scan(name)
+            except StoreError as failure:
+                log.warning("The scan of '%s' stopped: %s", name, failure)
+            except Exception:
+                log.exception("The scan of '%s' broke", name)
+            finally:
+                if self._soon.get(name) is asyncio.current_task():
+                    del self._soon[name]
+
+        self._soon[name] = asyncio.create_task(run())
+
+    def scanning(self, name: str) -> bool:
+        return name in self._soon or (name in self._scanning and self._scanning[name].locked())
+
+    async def scanned(self, name: str) -> None:
+        """Waits for the scan that scan_soon() started, if one is running."""
+        task = self._soon.get(name)
+        if task is not None:
+            await asyncio.wait([task])
+
     async def start(self) -> None:
         """Scans the libraries the index knows nothing of yet, and from then on now and then."""
         for name in self.names:
@@ -124,6 +165,12 @@ class Libraries:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._nightly
             self._nightly = None
+        soon = list(self._soon.values())
+        for task in soon:
+            task.cancel()
+        for task in soon:
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
 
     async def scan(self, name: str) -> Scanned:
         """Pages through the library's bucket and makes the index equal to it."""
