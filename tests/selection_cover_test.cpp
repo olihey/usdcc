@@ -2,14 +2,18 @@
 // the fewest paths Hydra highlights the same, checked against Hydra's own selection (the
 // rprims, and which of their instances) and the selection outline's render roots, for
 // instances, their proxies, nested instances, a point instancer and partial selections.
+// And what the outline's engine holds of the stage for it (SelectionSceneFilter,
+// docs/VIEWPORT_SELECTION.md §3): the geometry its mask draws, and no other.
 #include "test_harness.h"
 
 #include "usdcc/usd/prim_selection.h"
 
 #include "../src/cpp/usd/src/selection_overlay.h"
+#include "../src/cpp/usd/src/selection_scene_filter.h"
 
 #include <pxr/base/gf/vec3f.h>
 #include <pxr/base/vt/types.h>
+#include <pxr/imaging/hd/sceneIndexObserver.h>
 #include <pxr/imaging/hd/sceneIndexPrimView.h>
 #include <pxr/imaging/hd/tokens.h>
 #include <pxr/imaging/hd/selection.h>
@@ -37,6 +41,7 @@
 
 namespace prim_selection = usdcc::usd::prim_selection;
 using usdcc::usd::SelectionOverlay;
+using usdcc::usd::SelectionSceneFilter;
 PXR_NAMESPACE_USING_DIRECTIVE
 
 namespace {
@@ -173,6 +178,34 @@ struct Imaging {
     UsdImagingSceneIndices indices;
 };
 
+// The geometry a scene has for Hydra to draw.
+std::set<SdfPath> geometry(const HdSceneIndexBaseRefPtr& sceneIndex) {
+    std::set<SdfPath> result;
+    for (const SdfPath& path : HdSceneIndexPrimView(sceneIndex)) {
+        if (SelectionSceneFilter::isGeometry(sceneIndex->GetPrim(path).primType)) result.insert(path);
+    }
+    return result;
+}
+
+// What a scene tells Hydra to add: the prims that come, and those that go (added with no type).
+struct Added : HdSceneIndexObserver {
+    void PrimsAdded(const HdSceneIndexBase&, const AddedPrimEntries& entries) override {
+        for (const AddedPrimEntry& entry : entries) (entry.primType.IsEmpty() ? gone : come).insert(entry.primPath);
+    }
+    void PrimsRemoved(const HdSceneIndexBase&, const RemovedPrimEntries&) override {}
+    void PrimsDirtied(const HdSceneIndexBase&, const DirtiedPrimEntries&) override {}
+    void PrimsRenamed(const HdSceneIndexBase&, const RenamedPrimEntries&) override {}
+    void clear() {
+        come.clear();
+        gone.clear();
+    }
+    std::set<SdfPath> come, gone;
+};
+
+bool anyEndsWith(const std::set<SdfPath>& set, const char* name) {
+    return std::any_of(set.begin(), set.end(), [name](const SdfPath& path) { return path.GetName() == name; });
+}
+
 }  // namespace
 
 // The rules, path by path: an ancestor stands in for what's under it, a parent for all of
@@ -264,4 +297,102 @@ USDCC_TEST(selection_cover_highlights_the_same) {
                   imaging.drawn(SelectionOverlay::renderRoots(stage, each.selection)),
               "%s: the outline's mask draws the same", label.c_str());
     }
+}
+
+// The outline's engine holds, of the stage's geometry, what Hydra highlights for the selection
+// and nothing its mask doesn't draw: not a second copy of the stage.
+USDCC_TEST(selection_scene_filter_keeps_the_masks_geometry) {
+    const UsdStageRefPtr stage = scene();
+    const Imaging imaging(stage);
+    const HdSceneIndexBaseRefPtr input = imaging.indices.finalSceneIndex;
+    const SelectionSceneFilter::RefPtr filter = SelectionSceneFilter::New(input);
+    const std::set<SdfPath> all = geometry(input);
+    CHECK(all.size() > 10 && geometry(filter).empty(), "before a selection: none of the stage's %zu pieces", all.size());
+
+    const auto kept = [&](const std::vector<SdfPath>& selection) {
+        filter->setScope(SelectionOverlay::maskScope(stage, prim_selection::highlightCover(stage, selection)));
+        return geometry(filter);
+    };
+    CHECK(kept(paths({"/World/Other/one"})) == std::set<SdfPath>{SdfPath("/World/Other/one")}, "a prim: its geometry alone");
+    const std::set<SdfPath> scatter = kept(paths({"/World/Scatter"}));
+    CHECK(scatter.size() == 2 &&
+              std::all_of(scatter.begin(), scatter.end(), [](const SdfPath& path) { return path.HasPrefix(SdfPath("/World/Scatter/Protos")); }),
+          "a point instancer: its two prototypes");
+    CHECK(kept(primsWhere(stage, [](const UsdPrim&) { return true; })) == all, "Select All: all of it");
+
+    const std::set<SdfPath> prop = kept(paths({"/World/Props/prop1"}));
+    CHECK(anyEndsWith(prop, "a") && anyEndsWith(prop, "e") && !anyEndsWith(prop, "own") && !anyEndsWith(prop, "one") &&
+              std::all_of(prop.begin(), prop.end(),
+                          [](const SdfPath& path) { return path.HasPrefix(SelectionSceneFilter::propagatedPrototypes()); }),
+          "an instance: its prototype's copies, not another prototype's Cube");
+    const std::set<SdfPath> outer = kept(paths({"/World/Outers/outer1/in0/a"}));
+    CHECK(anyEndsWith(outer, "a") && anyEndsWith(outer, "own") && !anyEndsWith(outer, "one") && outer.size() < all.size(),
+          "a proxy in an instance in an instance: the outermost one's prototype, with the nested one in it");
+    CHECK(kept(paths({"/World/Props"})) == prop, "a prim with instances under it: their prototype");
+
+    const std::vector<std::vector<SdfPath>> selections = {
+        primsWhere(stage, [](const UsdPrim& prim) { return prim.IsInstanceProxy(); }),
+        primsWhere(stage, [](const UsdPrim& prim) { return prim.IsInstance(); }),
+        primsWhere(stage, [](const UsdPrim& prim) { return prim.IsA<UsdGeomGprim>(); }),
+        paths({"/World/Props/prop4/a", "/World/Props/prop4/Group/e"}),
+        paths({"/World/Outers/outer2/in1"}),
+        paths({"/World/Outers/outer0/in0", "/World/Outers/outer1/in1/b", "/World/Other"}),
+        paths({"/World/Other", "/World/Props/prop3/c"}),
+        paths({"/World/Scatter/Protos/ball"}),
+        paths({"/World/Card", "/World/Shape"}),
+        paths({"/World"}),
+    };
+    for (const std::vector<SdfPath>& selection : selections) {
+        const std::vector<SdfPath> cover = prim_selection::highlightCover(stage, selection);
+        const std::string label = joined(cover);
+        const std::set<SdfPath> held = kept(selection);
+        std::size_t highlighted = 0, missing = 0;
+        for (const auto& [path, state] : imaging.highlight(cover)) {
+            if (!all.count(path)) continue;  // a prim that isn't drawn
+            ++highlighted;
+            if (!held.count(path)) ++missing;
+        }
+        CHECK(highlighted > 0 && missing == 0, "%s: all %zu pieces Hydra highlights (%zu missing)", label.c_str(), highlighted, missing);
+        const std::vector<SdfPath> roots = SelectionOverlay::renderRoots(stage, cover);
+        CHECK(std::all_of(held.begin(), held.end(),
+                          [&roots](const SdfPath& path) {
+                              return std::any_of(roots.begin(), roots.end(), [&path](const SdfPath& root) { return path.HasPrefix(root); });
+                          }),
+              "%s: nothing the mask doesn't draw", label.c_str());
+    }
+}
+
+// A selection change tells Hydra of the geometry that comes and goes, and of no other.
+USDCC_TEST(selection_scene_filter_tells_hydra_what_changed) {
+    const UsdStageRefPtr stage = scene();
+    const Imaging imaging(stage);
+    const SelectionSceneFilter::RefPtr filter = SelectionSceneFilter::New(imaging.indices.finalSceneIndex);
+    Added added;
+    filter->AddObserver(HdSceneIndexObserverPtr(&added));
+    const auto select = [&](std::initializer_list<const char*> selection) {
+        added.clear();
+        filter->setScope(SelectionOverlay::maskScope(stage, paths(selection)));
+    };
+    const auto set = [](std::initializer_list<const char*> list) {
+        std::set<SdfPath> result;
+        for (const char* text : list) result.emplace(text);
+        return result;
+    };
+
+    select({"/World/Other"});
+    CHECK(added.come == set({"/World/Other/one", "/World/Other/two"}) && added.gone.empty(), "the first: its geometry comes");
+    select({"/World/Other/two", "/World/Shape"});
+    CHECK(added.come == set({"/World/Shape"}) && added.gone == set({"/World/Other/one"}),
+          "another: what it adds comes, what it drops goes, what stays isn't told again");
+    select({"/World/Other/two", "/World/Shape"});
+    CHECK(added.come.empty() && added.gone.empty(), "the same again: nothing");
+    select({"/World/Props/prop0"});
+    CHECK(!added.come.empty() && added.gone == set({"/World/Other/two", "/World/Shape"}) &&
+              std::all_of(added.come.begin(), added.come.end(),
+                          [](const SdfPath& path) { return path.HasPrefix(SelectionSceneFilter::propagatedPrototypes()); }),
+          "an instance: its prototype's copies come");
+    const std::set<SdfPath> copies = added.come;
+    select({});
+    CHECK(added.come.empty() && added.gone == copies, "nothing selected: they go");
+    filter->RemoveObserver(HdSceneIndexObserverPtr(&added));
 }

@@ -8,11 +8,13 @@
 #include <pxr/base/gf/vec4f.h>
 #include <pxr/imaging/glf/simpleLight.h>
 #include <pxr/imaging/glf/simpleMaterial.h>
+#include <pxr/imaging/hd/rendererPluginRegistry.h>
+#include <pxr/imaging/hd/sceneIndexPluginRegistry.h>
 #include <pxr/imaging/hd/tokens.h>
+#include <pxr/imaging/hf/pluginDesc.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usd/timeCode.h>
-#include <pxr/usdImaging/usdImaging/tokens.h>
 #include <pxr/usdImaging/usdImagingGL/engine.h>
 #include <pxr/usdImaging/usdImagingGL/renderParams.h>
 
@@ -23,6 +25,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
+#include <utility>
 
 namespace usdcc::usd {
 
@@ -41,6 +45,10 @@ constexpr float kDepthTolerance = 0.003f;
 const PXR_NS::GfVec4f kMaskWireColor(0.0f, 0.0f, 0.0f, 0.5f);
 
 QOpenGLExtraFunctions* gl() { return QOpenGLContext::currentContext()->extraFunctions(); }
+
+// Where the overlay making its engine wants the scene's filter (SelectionOverlay::makeEngine()),
+// null at any other time. Main thread only.
+SelectionSceneFilter::RefPtr* s_filterFor = nullptr;
 
 // One triangle that covers the viewport, made from gl_VertexID: no vertex buffer.
 constexpr const char* kFullScreenVertex = R"(#version 330 core
@@ -181,42 +189,52 @@ SelectionOverlay::SelectionOverlay() = default;
 
 SelectionOverlay::~SelectionOverlay() {
     m_engine.reset();
+    m_filter = nullptr;
     releaseTargets();
     m_rowsProgram.reset();
     m_compositeProgram.reset();
     m_vao.reset();
 }
 
-std::vector<PXR_NS::SdfPath> SelectionOverlay::renderRoots(const PXR_NS::UsdStageRefPtr& stage,
-                                                           const std::vector<PXR_NS::SdfPath>& selection) {
-    std::vector<PXR_NS::SdfPath> roots;
-    if (!stage) return roots;
-    bool instanced = false;
+SelectionSceneFilter::Scope SelectionOverlay::maskScope(const PXR_NS::UsdStageRefPtr& stage,
+                                                        const std::vector<PXR_NS::SdfPath>& selection) {
+    SelectionSceneFilter::Scope scope;
+    if (!stage) return scope;
     for (const PXR_NS::SdfPath& path : selection) {
         const PXR_NS::UsdPrim prim = stage->GetPrimAtPath(path);
         if (!prim) continue;
-        if (prim.IsInstance() || prim.IsInstanceProxy()) {
-            instanced = true;  // its geometry is its prototype's, propagated (below)
-        } else {
-            roots.push_back(path);
+        if (!prim.IsInstance() && !prim.IsInstanceProxy()) {
+            scope.roots.insert(path);
+            continue;
         }
+        // Its geometry is its prototype's, propagated: the outermost instance it is or is in.
+        PXR_NS::UsdPrim outermost;
+        for (PXR_NS::UsdPrim at = prim; at && !at.IsPseudoRoot(); at = at.GetParent()) {
+            if (at.IsInstance()) outermost = at;
+        }
+        if (outermost) scope.prototypes.insert(outermost.GetPrototype().GetName());
     }
     // A selected prim with native instances under it.
-    for (const PXR_NS::UsdPrim& prototype : stage->GetPrototypes()) {
-        if (instanced) break;
-        for (const PXR_NS::UsdPrim& instance : prototype.GetInstances()) {
-            const PXR_NS::SdfPath& at = instance.GetPath();
-            if (std::any_of(roots.begin(), roots.end(), [&at](const PXR_NS::SdfPath& root) { return at.HasPrefix(root); })) {
-                instanced = true;
-                break;
+    if (!scope.roots.empty()) {
+        for (const PXR_NS::UsdPrim& prototype : stage->GetPrototypes()) {
+            for (const PXR_NS::UsdPrim& instance : prototype.GetInstances()) {
+                if (PXR_NS::SdfPathFindLongestPrefix(scope.roots, instance.GetPath()) != scope.roots.end()) {
+                    scope.prototypes.insert(prototype.GetName());
+                    break;
+                }
             }
         }
     }
-    // All of them: which instance is selected is told apart by the selection itself,
-    // which the engine resolves per instance (renderMask()).
-    if (instanced) {
-        roots.push_back(PXR_NS::SdfPath::AbsoluteRootPath().AppendChild(PXR_NS::UsdImagingTokens->niPropagatedPrototypesScope));
-    }
+    return scope;
+}
+
+std::vector<PXR_NS::SdfPath> SelectionOverlay::renderRoots(const PXR_NS::UsdStageRefPtr& stage,
+                                                           const std::vector<PXR_NS::SdfPath>& selection) {
+    const SelectionSceneFilter::Scope scope = maskScope(stage, selection);
+    std::vector<PXR_NS::SdfPath> roots(scope.roots.begin(), scope.roots.end());
+    // All that the scene keeps of them: which instance is selected is told apart by the
+    // selection itself, which the engine resolves per instance (renderMask()).
+    if (!scope.prototypes.empty()) roots.push_back(SelectionSceneFilter::propagatedPrototypes());
     return roots;
 }
 
@@ -272,18 +290,59 @@ bool SelectionOverlay::ensurePrograms() {
     return true;
 }
 
+void SelectionOverlay::makeEngine() {
+    // The one before first: its copy of the selection's geometry is freed before the next is made.
+    m_engine.reset();
+    m_filter = nullptr;
+
+    // Hydra offers no way to put a scene index into a UsdImagingGLEngine's scene but the
+    // registry every Storm render index asks, the viewports' too: the filter goes to the
+    // engine made here, and to no other.
+    static const PXR_NS::TfToken storm("HdStormRendererPlugin");
+    static bool registered = false;
+    if (!registered) {
+        registered = true;
+        PXR_NS::HfPluginDesc plugin;
+        if (PXR_NS::HdRendererPluginRegistry::GetInstance().GetPluginDesc(storm, &plugin)) {
+            PXR_NS::HdSceneIndexPluginRegistry::GetInstance().RegisterSceneIndexForRenderer(
+                plugin.displayName,
+                [](const std::string&, const PXR_NS::HdSceneIndexBaseRefPtr& input,
+                   const PXR_NS::HdContainerDataSourceHandle&) -> PXR_NS::HdSceneIndexBaseRefPtr {
+                    if (!s_filterFor) return input;
+                    *s_filterFor = SelectionSceneFilter::New(input);
+                    return *s_filterFor;
+                },
+                nullptr, 0, PXR_NS::HdSceneIndexPluginRegistry::InsertionOrderAtStart);
+        }
+    }
+    struct Asking {
+        explicit Asking(SelectionSceneFilter::RefPtr* filter) { s_filterFor = filter; }
+        ~Asking() { s_filterFor = nullptr; }
+    } asking(&m_filter);
+
+    m_engine = std::make_unique<PXR_NS::UsdImagingGLEngine>();
+    m_engine->SetRendererPlugin(storm);
+#ifdef __APPLE__
+    // Without an AOV Storm draws straight to the framebuffer, which Metal can't do with
+    // OpenGL's: with one, Hydra composites its color and depth into it (docs/MACOS.md).
+    m_engine->SetRendererAov(PXR_NS::HdAovTokens->color);
+#endif
+    // Selected white, over everything else drawn black (renderParams.overrideColor).
+    m_engine->SetSelectionColor(PXR_NS::GfVec4f(1.0f, 1.0f, 1.0f, 1.0f));
+    if (!m_filter) {
+        static bool warned = false;
+        if (!std::exchange(warned, true)) {
+            USDCC_LOG_WARNING("usdcc.viewport",
+                              "Selection overlay: Hydra made its scene without the selection's filter. It holds the "
+                              "whole stage: selecting is slow and takes GPU memory on a large one.");
+        }
+    }
+}
+
 void SelectionOverlay::renderMask(const Frame& frame) {
     if (!m_engine || frame.stage != m_stage) {
         // A new stage needs a new engine: it populates from one stage only.
-        m_engine = std::make_unique<PXR_NS::UsdImagingGLEngine>();
-        m_engine->SetRendererPlugin(PXR_NS::TfToken("HdStormRendererPlugin"));
-#ifdef __APPLE__
-        // Without an AOV Storm draws straight to the framebuffer, which Metal can't do with
-        // OpenGL's: with one, Hydra composites its color and depth into it (docs/MACOS.md).
-        m_engine->SetRendererAov(PXR_NS::HdAovTokens->color);
-#endif
-        // Selected white, over everything else drawn black (renderParams.overrideColor).
-        m_engine->SetSelectionColor(PXR_NS::GfVec4f(1.0f, 1.0f, 1.0f, 1.0f));
+        makeEngine();
         m_stage = frame.stage;
         m_selection.clear();
         m_coverFor.reset();
@@ -326,10 +385,14 @@ void SelectionOverlay::renderMask(const Frame& frame) {
     // takes minutes over every proxy of thousands of instances (#212).
     if (!m_coverFor || m_coverFor->first != frame.namespaceSerial || m_coverFor->second != frame.selection) {
         m_cover = prim_selection::highlightCover(frame.stage, frame.selection);
-        m_roots = renderRoots(frame.stage, m_cover);
+        m_scope = maskScope(frame.stage, m_cover);
+        m_roots.assign(m_scope.roots.begin(), m_scope.roots.end());
+        if (!m_scope.prototypes.empty()) m_roots.push_back(SelectionSceneFilter::propagatedPrototypes());
         m_coverFor.emplace(frame.namespaceSerial, frame.selection);
     }
     const std::vector<PXR_NS::SdfPath>& roots = m_roots;
+    // Before PrepareBatch(): the engine then takes in only the geometry the mask draws.
+    if (m_filter) m_filter->setScope(m_scope);
     m_engine->PrepareBatch(frame.stage->GetPseudoRoot(), params);
     // After PrepareBatch(): a selection set before the engine has populated from the stage
     // is lost, and the first frames would show none.
@@ -450,6 +513,7 @@ void SelectionOverlay::draw(const Frame& frame) {
                                   error.what());
             }
             m_engine.reset();
+            m_filter = nullptr;
             m_stage.Reset();
             m_maskKey.reset();
             m_coverFor.reset();

@@ -388,6 +388,8 @@ add_library(usdcc_usd_ui SHARED
     src/primvars_view_panel.cpp
     src/selection_overlay.cpp
     src/selection_overlay.h
+    src/selection_scene_filter.cpp
+    src/selection_scene_filter.h
     src/primvar_color_filter.cpp
     src/primvar_color_filter.h
     src/viewport_overlay_renderer.cpp
