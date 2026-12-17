@@ -8,6 +8,7 @@
 #include "usdcc/ui/app_settings.h"
 #include "usdcc/ui/navigation.h"
 #include "usdcc/ui/scale_controller.h"
+#include "usdcc/ui/theme.h"
 #include "usdcc/usd/color_management.h"
 #include "usdcc/usd/exclusive_renderers.h"
 #include "usdcc/usd/share/live_layers.h"
@@ -871,7 +872,7 @@ void HydraViewportWindow::drawHud(int width, int height) {
         return;
     }
     const HudInput input = hudInput();
-    const QFont font = hudFont(QGuiApplication::font(), input.scale);
+    const QFont font = hudFont(usdcc::ui::theme::font(), input.scale);
     HudLayout layout = buildViewportHud(input, font);
     if (layout != m_hudLayout || m_hudImage.size() != QSize(width, height)) {
         m_hudLayout = std::move(layout);

@@ -677,6 +677,14 @@ QIcon appIcon() {
     return icon;
 }
 
+QFont font() {
+    // As the QWidget rule at the top of app.qss has it.
+    QFont font;
+    font.setFamilies({QStringLiteral("Inter"), QStringLiteral("Segoe UI"), QStringLiteral("Helvetica Neue"), QStringLiteral("sans-serif")});
+    font.setPixelSize(11);
+    return font;
+}
+
 void apply(QApplication& app) {
     initThemeResources();
     app.setWindowIcon(appIcon());

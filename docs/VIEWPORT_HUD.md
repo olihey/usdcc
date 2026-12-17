@@ -280,3 +280,5 @@ Where it differs from the plan:
   paddings, the triad, line widths and hit areas, and `hudFont()` its font, so the HUD grows and
   shrinks with the panels around it. `HydraViewportWindow` redraws it on
   `UiScaleController::scaleChanged`, at once.
+- **Its font is the panels' own**: `theme::font()`, the family and 11 px size `app.qss` gives
+  every widget, not Qt's application font, which is the system's and larger on macOS.
