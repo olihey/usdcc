@@ -14,8 +14,9 @@
 //                   ended {id, job, title, status, error, files}   frames {id, hash, folder}
 //                   tasks {id, tasks}   denied {id, action, reason}
 // Scenes go to the queue, and frames back, as transfers on org.usdcc.render/queue-files.
-// The queue says it is one in the per-peer state org.usdcc.render/queuer {name, root}; its
-// jobs are in the map org.usdcc.render/queue, a key "<queue peer id>|<job id>" each.
+// The queue says it is one in the per-peer state org.usdcc.render/queuer {name, root,
+// renders}; its jobs are in the map org.usdcc.render/queue, a key "<queue peer id>|<job id>"
+// each.
 
 #include "usdcc/core/export.h"
 #include "usdcc/peers/types.h"
@@ -194,6 +195,9 @@ struct USDCC_RENDER_API RenderQueueInfo {
     usdcc::peers::Peer peer;
     QString name;
     bool outputRoot = false;  // writes to a shared path; else the frames come back here
+    // Whether its own machine renders its jobs too, beside the nodes in its rooms. Nothing
+    // from a queue that doesn't say.
+    std::optional<bool> renders;
 };
 
 // A job this instance sent to a queue, by the id it had here (RenderJob::id, what

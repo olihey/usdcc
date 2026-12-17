@@ -140,6 +140,7 @@ void setUpRenderNetwork(AppContext& ctx) {
                      });
     // Render > Swarm: the render queue rooms and who is in them.
     auto* swarmPanel = new usdcc::render::SwarmSidePanel(renderNetwork, peersController);
+    swarmPanel->setQueues(renderQueues);
     window.addSidePanel(swarmPanel, Qt::RightDockWidgetArea);
     swarmPanel->hide();
     ctx.hooks.install(&usdcc::render::setShowSwarm, [swarmPanel]() {

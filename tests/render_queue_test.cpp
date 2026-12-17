@@ -2,7 +2,7 @@
 // render queue room, a render node and artists in it, with a test renderer. Submitting and
 // refusing, the frames under the output root, a restart that keeps what was done, frames
 // fetched by the artist, the jobs in the Render Queue panel with who may cancel them, the
-// queue's web page and its token, and the wire formats.
+// queue's row in the Swarm panel, the queue's web page and its token, and the wire formats.
 #include "test_harness.h"
 #include "test_settings.h"
 
@@ -19,6 +19,7 @@
 #include "usdcc/usd/render/render_queue_panel.h"
 #include "usdcc/usd/render/render_scheduler.h"
 #include "usdcc/usd/render/render_spec.h"
+#include "usdcc/usd/render/swarm_panel.h"
 #include "usdcc/usd/render_view_panel.h"
 
 #include <pxr/usd/usd/stage.h>
@@ -133,6 +134,7 @@ struct Queue {
     std::unique_ptr<RenderNetwork> network;
     std::unique_ptr<RenderQueueServer> server;
     QTemporaryDir networkFolder;
+    std::string distribute = "peers";  // "both": as usdcc_node queue --render
 
     void start(const QString& state, const QString& root, const QStringList& accepted, const QStringList& admins = {}) {
         usdcc::peers::HostOptions host;
@@ -153,6 +155,7 @@ struct Queue {
         queue.stateFolder = state;
         queue.outputRoot = root;
         queue.scheduler = scheduler.get();
+        queue.distribute = distribute;
         queue.accepts = [accepted](const Peer& p) { return accepted.contains(p.fingerprint); };
         queue.isAdmin = [admins](const Peer& p) { return admins.contains(p.fingerprint); };
         server = std::make_unique<RenderQueueServer>(std::move(queue));
@@ -328,6 +331,7 @@ USDCC_TEST(render_queue_submit) {
     if (artist->client->queues().empty()) return;
     CHECK(artist->client->queues().front().name == QStringLiteral("Farm queue") && artist->client->queues().front().outputRoot,
           "by its name, writing to a shared path");
+    CHECK(artist->client->queues().front().renders == std::optional<bool>(false), "and not rendering itself");
 
     RenderJobPtr job = shotJob(QStringLiteral("shots/<stage>"));
     if (!job) return;
@@ -868,4 +872,57 @@ USDCC_TEST(render_queue_panel_aovs) {
     CHECK(waitUntil([&] { return shownError != QStringLiteral("none yet"); }, 10000) && shownError.isEmpty() &&
               aov->currentText() == QStringLiteral("depth"),
           "double-clicked: still depth (%s)", qPrintable(shownError));
+}
+
+// The Swarm panel shows a queue server as a queue, not as an instance that takes no jobs,
+// and says whether its own machine renders (usdcc_node queue --render).
+USDCC_TEST(render_queue_swarm_panel) {
+    Registered registered;
+    enum {
+        Name,
+        Takes,
+        Renderers,
+        Status
+    };
+    for (const bool renders : {false, true}) {
+        QTemporaryDir state;
+        Queue queue;
+        queue.distribute = renders ? "both" : "peers";
+        queue.start(state.path(), {}, {});
+        if (!queue.room) return;
+        Artist artist(*queue.room, QStringLiteral("Anna"));
+        RenderScheduler scheduler;
+        QTemporaryDir folder;
+        RenderNetworkOptions options;
+        options.folder = folder.path();
+        options.scheduler = &scheduler;
+        options.isNode = [] { return false; };
+        RenderNetwork network(std::move(options));
+        network.addRoom(artist.room.get());
+
+        SwarmSidePanel panel(&network, nullptr);
+        const auto row = [&panel]() -> QTreeWidgetItem* {
+            QTreeWidgetItem* room = panel.tree()->topLevelItem(0);
+            for (int i = 0; room && i < room->childCount(); ++i) {
+                if (room->child(i)->text(Name) == QStringLiteral("Farm queue")) return room->child(i);
+            }
+            return nullptr;
+        };
+        CHECK(waitUntil([&] { return row() && row()->text(Renderers) != QStringLiteral("None"); }, 10000),
+              "the queue is a member with renderers");
+        if (!row()) return;
+        CHECK(row()->text(Takes) == QStringLiteral("No"), "without the queues, it reads as any instance: %s",
+              qPrintable(row()->text(Takes)));
+
+        panel.setQueues(artist.client.get());
+        CHECK(waitUntil([&] { return row() && row()->text(Takes) == QStringLiteral("Queue"); }, 10000), "with them, it is a queue");
+        CHECK(waitUntil([&] { return !artist.client->queues().empty() && artist.client->queues().front().renders == renders; }, 10000),
+              "that says whether it renders");
+        CHECK(waitUntil([&] { return row() && row()->text(Status).contains(renders ? QStringLiteral("renders its jobs itself") : QStringLiteral("hands its jobs")); }, 10000),
+              "the status says so: %s", qPrintable(row() ? row()->text(Status) : QString()));
+        CHECK((row()->text(Renderers) == QStringLiteral("None")) == !renders, "renderers only for one that renders: %s",
+              qPrintable(row()->text(Renderers)));
+        CHECK(row()->toolTip(Takes).contains(QStringLiteral("Queue: Farm queue")), "the tooltip names where to pick it: %s",
+              qPrintable(row()->toolTip(Takes)));
+    }
 }
