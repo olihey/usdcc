@@ -85,14 +85,13 @@
 namespace usdcc::usd {
 
 namespace {
-// Every open viewport, oldest first, and the one clicked last (see activeViewport()).
+// Every viewport, closed ones too, oldest first.
 std::vector<ViewportViewPanel*>& viewportList() {
     static std::vector<ViewportViewPanel*> viewports;
     return viewports;
 }
-ViewportViewPanel* s_clickedViewport = nullptr;
 int s_lastViewportId = 0;  // ViewportViewPanel::id()
-// Every open viewport, the one clicked last at the back (see rendererFor()).
+// Those clicked, the last one at the back (see activeViewport() and rendererFor()).
 std::vector<ViewportViewPanel*>& clickOrder() {
     static std::vector<ViewportViewPanel*> viewports;
     return viewports;
@@ -711,8 +710,14 @@ bool ViewportViewPanel::canClose() {
 }
 
 ViewportViewPanel* ViewportViewPanel::activeViewport() {
-    if (s_clickedViewport) return s_clickedViewport;
-    return viewportList().empty() ? nullptr : viewportList().front();
+    const std::vector<ViewportViewPanel*>& clicked = clickOrder();
+    for (auto it = clicked.rbegin(); it != clicked.rend(); ++it) {
+        if (!(*it)->isClosed()) return *it;
+    }
+    for (ViewportViewPanel* viewport : viewportList()) {
+        if (!viewport->isClosed()) return viewport;
+    }
+    return nullptr;
 }
 
 std::vector<ViewportViewPanel*> ViewportViewPanel::openViewports() { return viewportList(); }
@@ -750,23 +755,18 @@ ViewportViewPanel::~ViewportViewPanel() {
     const bool wasActive = activeViewport() == this;
     std::erase(viewportList(), this);
     std::erase(clickOrder(), this);
-    if (s_clickedViewport == this) s_clickedViewport = nullptr;
     if (wasActive) activeViewportChanged()();
     viewportsChanged()();
 }
 
 void ViewportViewPanel::makeActive() {
+    const bool wasActive = activeViewport() == this;
     if (clickOrder().empty() || clickOrder().back() != this) {
         std::erase(clickOrder(), this);
         clickOrder().push_back(this);
         viewportsChanged()();
     }
-    if (activeViewport() == this) {
-        s_clickedViewport = this;
-        return;
-    }
-    s_clickedViewport = this;
-    activeViewportChanged()();
+    if (!wasActive) activeViewportChanged()();
 }
 
 ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr stage,
@@ -822,6 +822,8 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
     connect(this, &ads::CDockWidget::closeRequested, this, [this]() {
         if (canClose()) toggleView(false);
     });
+    // Closed or reopened, by any route: another viewport may be the active one.
+    connect(this, &ads::CDockWidget::viewToggled, this, []() { activeViewportChanged()(); });
 
     connect(m_viewport, &HydraViewportWindow::selectionRequested, this, &ViewportViewPanel::onSelectionRequested);
     // The options list the renderers, and tick the one in use, which a script can switch.

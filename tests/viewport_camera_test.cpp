@@ -22,6 +22,8 @@
 #include <pxr/usd/usdGeom/camera.h>
 #include <pxr/usd/usdGeom/xformable.h>
 
+#include <DockManager.h>
+
 #include <QAction>
 #include <QCoreApplication>
 #include <QJsonObject>
@@ -262,6 +264,41 @@ USDCC_TEST(fit_to_view) {
 
     usdcc::core::LogHub::instance().removeSink(sink.get());
     viewport.reset();
+}
+
+// The app's first viewport closed and without a stage, as a workspace can leave it, and the
+// stage in a second one that hasn't been clicked: F is for the one that's open.
+USDCC_TEST(fit_to_view_skips_closed_viewports) {
+    auto& app = pythonTestApp();
+    OpenStage open("fit_closed", kFitScene);
+    app.stages.setSelectedPaths(open.stage, {PXR_NS::SdfPath("/Box")});
+    ads::CDockManager docks;
+    auto* closed = makeViewport(nullptr).release();
+    docks.addDockWidget(ads::CenterDockWidgetArea, closed);
+    auto* shown = makeViewport(open.stage).release();
+    shown->setObjectName(QStringLiteral("shownViewport"));
+    docks.addDockWidget(ads::RightDockWidgetArea, shown);
+    CHECK(ViewportViewPanel::activeViewport() == closed, "both open, none clicked: the oldest");
+
+    int told = 0;
+    const auto connection = ViewportViewPanel::activeViewportChanged().connect([&told]() { ++told; });
+    closed->toggleView(false);
+    CHECK(closed->isClosed() && !shown->isClosed(), "the first one is closed");
+    CHECK(ViewportViewPanel::activeViewport() == shown, "a closed viewport isn't the active one");
+    CHECK(told > 0, "which tells");
+
+    QWidget mainWindow;
+    QAction* action = ViewportViewPanel::addFitToViewAction(&mainWindow);
+    action->trigger();
+    CHECK(closeTo(shown->hydraWindow()->cameraState().target, PXR_NS::GfVec3d(10, 0, 0)), "F fits the open one");
+
+    closed->toggleView(true);
+    Q_EMIT closed->hydraWindow()->pressed();
+    CHECK(ViewportViewPanel::activeViewport() == closed, "clicked, it's the active one");
+    closed->toggleView(false);
+    CHECK(ViewportViewPanel::activeViewport() == shown, "closed after a click, it hands over too");
+    shown->toggleView(false);
+    CHECK(ViewportViewPanel::activeViewport() == nullptr, "all closed: none");
 }
 
 namespace {
