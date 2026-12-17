@@ -3,6 +3,7 @@
 #include "usdcc/core/toast.h"
 
 #include <QColor>
+#include <QFont>
 #include <QIcon>
 #include <QString>
 #include <QStringList>
@@ -100,6 +101,10 @@ QColor color(Token token, int alpha = 255);
 
 // The name a stylesheet or a theme file uses: "surface-panel".
 QString tokenName(Token token);
+
+// The font app.qss gives every widget, at 100% UI scale: for text drawn where no widget
+// and so no stylesheet is, such as the viewport's HUD.
+QFont font();
 
 // The themes to choose from: System, the built-in ones and the user's own
 // (*.json in userThemesFolder()).

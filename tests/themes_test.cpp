@@ -15,6 +15,7 @@
 #include <QPixmap>
 #include <QRegularExpression>
 #include <QTemporaryDir>
+#include <QWidget>
 
 #include <algorithm>
 #include <cmath>
@@ -113,6 +114,16 @@ USDCC_TEST(themes_switch) {
     CHECK(theme::color(Token::OnAccent).lightness() < 60, "text on a bright accent is dark");
     settings.reset(theme::accentColorKey);
     CHECK(themedApplication().styleSheet() == darkSheet, "back to the same stylesheet");
+}
+
+USDCC_TEST(themes_font) {
+    // What draws text without a widget (the viewport's HUD) has the font widgets have.
+    Applied applied;
+    QWidget widget;
+    widget.ensurePolished();
+    const QFont font = theme::font();
+    CHECK(widget.font().pixelSize() == font.pixelSize(), "app.qss's size: %d, %d", widget.font().pixelSize(), font.pixelSize());
+    CHECK(widget.font().families() == font.families(), "and its families: %s", qPrintable(widget.font().families().join(QLatin1Char(','))));
 }
 
 USDCC_TEST(themes_all_resolve_and_read) {

@@ -25,6 +25,7 @@
  * letter-spaced uppercase section labels aren't reproduced.
  */
 
+/* theme::font() in theme.cpp says the same, for text drawn without a widget. */
 QWidget {
     font-family: "Inter", "Segoe UI", "Helvetica Neue", sans-serif;
     font-size: 11px;
