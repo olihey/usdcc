@@ -179,11 +179,12 @@ public:
     // edit target checked). The caller shows it.
     void populateHudMenu(QMenu* menu, HudItem item);
 
-    // The viewport the user last worked in: the last one clicked, or until then
-    // the oldest one open. Null when no viewport is open. What follows "the
-    // viewport camera" uses it (usdcc.app.active_viewport_camera()).
+    // The viewport the user last worked in: of those open, the last one clicked, or until
+    // then the oldest. Null when no viewport is open: a closed one still exists, to be
+    // reopened, but is never the active one. What follows "the viewport camera" uses it
+    // (usdcc.app.active_viewport_camera()).
     static ViewportViewPanel* activeViewport();
-    // Every open viewport, oldest first.
+    // Every viewport, closed ones too, oldest first.
     static std::vector<ViewportViewPanel*> openViewports();
     // A number for this viewport, never given to another in this run: how a script refers
     // to it (usdcc.app.Viewport). withId() finds it, or null once it's closed.
