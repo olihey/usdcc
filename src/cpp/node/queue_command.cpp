@@ -1,7 +1,8 @@
 // usdcc_node queue (docs/RENDER_NODE.md §4.4, §4.5): a render queue server. It hosts a
-// render queue room or joins one, takes artists' jobs (RenderQueueServer), hands their tasks
-// to the render nodes there through its own RenderNetwork, writes the frames, keeps what it
-// has in --state so that it goes on after a restart, and serves a web page with --web.
+// render queue room, through a relay with --relay, or joins one, takes artists' jobs
+// (RenderQueueServer), hands their tasks to the render nodes there through its own
+// RenderNetwork, writes the frames, keeps what it has in --state so that it goes on after a
+// restart, and serves a web page with --web.
 
 #include "node.h"
 #include "queue_web.h"
@@ -21,11 +22,15 @@
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
+#include <QFileInfo>
 #include <QHash>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSaveFile>
 #include <QSet>
 #include <QStandardPaths>
 #include <QTimer>
+#include <QUrl>
 
 namespace usdcc::node {
 
@@ -47,6 +52,35 @@ bool readList(const QCommandLineParser& parser, const QString& option, const QSt
     list->setFileText(QString::fromUtf8(file.readAll()));
     return true;
 }
+
+// What makes a hosted room's link, kept in --state as room.json so that the link is the
+// same after a restart: the nodes' --join and the artists' rooms joined at start go on
+// working. A room hosted directly needs --port for that too: the port is part of its link.
+struct SavedRoom {
+    QString secret;
+    QString relayRoom;  // its id on the relay
+
+    bool operator==(const SavedRoom&) const = default;
+};
+
+SavedRoom readRoom(const QString& path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    const QJsonObject object = QJsonDocument::fromJson(file.readAll()).object();
+    return {object.value(QLatin1String("secret")).toString(), object.value(QLatin1String("relayRoom")).toString()};
+}
+
+// Readable by its owner only: the secret is the invitation.
+void writeRoom(const QString& path, const SavedRoom& room) {
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile file(path);
+    const QByteArray json =
+        QJsonDocument(QJsonObject{{QStringLiteral("secret"), room.secret}, {QStringLiteral("relayRoom"), room.relayRoom}}).toJson();
+    if (!file.open(QIODevice::WriteOnly) || !file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner) ||
+        file.write(json) != json.size() || !file.commit()) {
+        USDCC_LOG_WARNING("usdcc.queue", "Can't write {}: the room's link changes at the next start", path.toStdString());
+    }
+}
 }  // namespace
 
 int runQueue(const QCommandLineParser& parser) {
@@ -55,6 +89,32 @@ int runQueue(const QCommandLineParser& parser) {
     if (hosting == !links.isEmpty()) {
         printError(QStringLiteral("queue: --host-room <name> or --join <link>, one of them (--help)."));
         return kExitUsage;
+    }
+    // Through a relay: its URL, and the token it asks of a host.
+    QUrl relay;
+    QString relayToken;
+    if (parser.isSet(QStringLiteral("relay"))) {
+        relay = QUrl(parser.value(QStringLiteral("relay")), QUrl::StrictMode);
+        if (!hosting) {
+            printError(QStringLiteral("queue: --relay goes with --host-room; a joined room is where its host put it."));
+            return kExitUsage;
+        }
+        if (!relay.isValid() || relay.host().isEmpty() || (relay.scheme() != u"wss" && relay.scheme() != u"ws")) {
+            printError(QStringLiteral("queue: --relay takes a relay's URL, wss://relay.example or ws://host:port."));
+            return kExitUsage;
+        }
+    }
+    if (parser.isSet(QStringLiteral("relay-token-file"))) {
+        if (relay.isEmpty()) {
+            printError(QStringLiteral("queue: --relay-token-file goes with --relay."));
+            return kExitUsage;
+        }
+        QFile file(parser.value(QStringLiteral("relay-token-file")));
+        if (file.open(QIODevice::ReadOnly | QIODevice::Text)) relayToken = QString::fromUtf8(file.readAll()).trimmed();
+        if (relayToken.isEmpty()) {
+            printError(QStringLiteral("queue: --relay-token-file: can't read a token from %1.").arg(file.fileName()));
+            return kExitUsage;
+        }
     }
 
     // Whose jobs it takes, and who may change anyone's.
@@ -158,13 +218,37 @@ int runQueue(const QCommandLineParser& parser) {
         host.address = local ? QHostAddress(QHostAddress::LocalHost) : QHostAddress(QHostAddress::Any);
         host.port = static_cast<quint16>(parser.value(QStringLiteral("port")).toUInt());
         if (parser.isSet(QStringLiteral("public"))) host.admission = usdcc::peers::Admission::Open;
+        const QString roomFile = QDir(stateFolder).filePath(QStringLiteral("room.json"));
+        SavedRoom saved = readRoom(roomFile);
+        host.secret = saved.secret;
+        if (!relay.isEmpty()) {
+            host.relay = relay;
+            host.relayToken = relayToken;
+            host.relayRoom = saved.relayRoom;
+        }
         Room* room = peers.host(host, &error);
         if (!room) {
             printError(QStringLiteral("queue: couldn't host the room: %1.").arg(error));
             return kExitFailed;
         }
-        // For the nodes and artists: their --join, and Peers > Join.
-        printLine(QStringLiteral("link %1").arg(room->link(local ? QStringLiteral("127.0.0.1") : QString())));
+        // The link is for the nodes and artists: their --join, and Peers > Join.
+        if (room->isRelayed()) {
+            // It names the room's id on the relay, so it is there once the relay has the room,
+            // and again each time the relay has it back after losing it.
+            QObject::connect(room, &Room::relayReady, &server, [room, roomFile, saved, link = QString()]() mutable {
+                const SavedRoom now{room->secret(), room->relayRoom()};
+                if (now != saved) writeRoom(roomFile, now);
+                saved = now;
+                if (room->link() != link) printLine(QStringLiteral("link %1").arg(room->link()));
+                link = room->link();
+            });
+            QObject::connect(room, &Room::relayFailed, &server, [](const QString& reason) {
+                printError(QStringLiteral("queue: the relay: %1. Trying again.").arg(reason));
+            });
+        } else {
+            if (room->secret() != saved.secret) writeRoom(roomFile, {room->secret(), saved.relayRoom});
+            printLine(QStringLiteral("link %1").arg(room->link(local ? QStringLiteral("127.0.0.1") : QString())));
+        }
     } else {
         const auto join = [&peers, &linkOf](const QString& link) -> QString {
             QString why;
