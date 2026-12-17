@@ -117,7 +117,7 @@ no settings.
 | Setting | Default | |
 |---|---|---|
 | Check for updates when usdcc starts | on | |
-| Include prereleases | off | Also offer betas (`26.12.1-beta.1`) |
+| Include prereleases | off | Also offer the releases GitHub marks as prereleases, betas (`26.12.1-beta.1`) or not |
 | Keep installed packs up to date | on | The optional packs chosen in View > Side Panels > Plugins > Packs are fetched again for a new version ([USD_PLUGINS.md](USD_PLUGINS.md) §10.5) |
 
 usdcc logs each step under `usdcc.updates`, and what Velopack's library reports in the app
@@ -131,7 +131,7 @@ After the 7z is attached, `release.yml`'s Windows job:
 1. Installs `vpk`, the version `UsdccVelopack.cmake` pins, with the runner's .NET SDK.
 2. `vpk download github`: the latest earlier release's full package (a prerelease's when
    this one is a prerelease), to make a delta from. The first release with packages has
-   none, which is fine.
+   none, which is fine. "Which base" below says why.
 3. `vpk pack --packId usdcc --mainExe usdcc.exe --runtime win-x64 --noPortable` on the deploy folder.
 4. `vpk upload github --tag <tag> --merge`, which attaches to the release:
    `usdcc-win-Setup.exe`, `usdcc-<version>-full.nupkg`, the delta when there is
@@ -146,6 +146,29 @@ channel, `win`, which installs made before arm64 read.
 An install asks GitHub for the releases (prereleases only with the setting) and reads the
 `releases.win.json` of each, so a delta chain can span several releases. The `deps/...`
 prereleases have no feed and are skipped.
+
+### Which base a delta has
+
+A delta only applies to the package it was made from, and nothing in it or in the feed says
+which that is: an install applies every delta between its version and the new one, in order,
+to the package it has. So the base has to be the release an install updates from.
+
+- **A prerelease is what GitHub marks as one** ("Set as a pre-release"), with or without a
+  suffix in its version: that mark is what **Include prereleases** goes by, and so does the
+  workflow (`vpk download --pre`). `26.12.7` marked as a prerelease is one.
+- **A prerelease's delta is from the release before it**, of either kind, which is what an
+  install with Include prereleases has.
+- **Any other release's delta is from the last release that isn't a prerelease**, which is
+  what an install without the setting has.
+- **Where the two meet, the delta doesn't fit:** an install on a prerelease that updates to
+  the next release that isn't one. Velopack's updater says so in the log ("Restored data
+  doesn't match checksum"), and usdcc downloads the full package instead.
+- **vpk looks at GitHub's ten newest releases only**, the `deps/...` ones included. With the
+  base further back there is no delta, and installs download the full package.
+
+`26.12.2` to `26.12.7` were marked as prereleases, and the workflow went by the suffix they
+don't have: each has a delta from `26.12.1`, so an install of one of them downloads the full
+package of the next.
 
 ### Version numbers
 
