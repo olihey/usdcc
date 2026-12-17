@@ -214,12 +214,15 @@ jobs:
             exit 1
           }
           $version = $Matches[1]
-          gh release view $env:TAG --repo $env:GITHUB_REPOSITORY --json tagName | Out-Null
+          $prerelease = gh release view $env:TAG --repo $env:GITHUB_REPOSITORY --json isPrerelease --jq .isPrerelease
           if ($LASTEXITCODE) {
             Write-Host "::error::There's no release with the tag $env:TAG to attach the archives to."
             exit 1
           }
           "version=$version" >> $env:GITHUB_OUTPUT
+          # "Set as a pre-release" on GitHub, whatever the version: which release the update
+          # packages' delta is made from (docs/UPDATES.md §5).
+          "prerelease=$prerelease" >> $env:GITHUB_OUTPUT
           "name=usdcc-$version" >> $env:GITHUB_OUTPUT
           "archive=usdcc-$version-windows-${{ matrix.arch }}.7z" >> $env:GITHUB_OUTPUT
           "symbols=usdcc-$version-windows-${{ matrix.arch }}-symbols.7z" >> $env:GITHUB_OUTPUT
@@ -453,8 +456,10 @@ jobs:
           $repo = "https://github.com/$env:GITHUB_REPOSITORY"
           $releases = "$env:RUNNER_TEMP\velopack"
           New-Item -ItemType Directory -Force $releases | Out-Null
-          # A prerelease (26.12.1-beta.1) updates from, and is offered to, prereleases too.
-          $pre = if ('${{ steps.tag.outputs.version }}' -match '-') { @('--pre') } else { @() }
+          # A prerelease updates from, and is offered to, prereleases too. GitHub's mark makes it
+          # one, not a suffix of the version: an install is shown a release by the mark, so the
+          # delta has to be from the release such an install has.
+          $pre = if ('${{ steps.tag.outputs.prerelease }}' -eq 'true') { @('--pre') } else { @() }
           $channel = if ('${{ matrix.channel }}') { @('--channel', '${{ matrix.channel }}') } else { @() }
           vpk download github --repoUrl $repo --token $env:GH_TOKEN --outputDir $releases @pre @channel
           if ($LASTEXITCODE) { Write-Host "::notice::No earlier release with update packages, so no delta this time." }
@@ -509,11 +514,14 @@ jobs:
             exit 1
           fi
           version="${BASH_REMATCH[1]}"
-          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName > /dev/null; then
+          if ! prerelease=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease); then
             echo "::error::There's no release with the tag $TAG to attach the archives to."
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          # "Set as a pre-release" on GitHub, whatever the version: which release the update
+          # packages' delta is made from (docs/UPDATES.md section 5).
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
           echo "name=usdcc-$version" >> "$GITHUB_OUTPUT"
           echo "tarball=usdcc-$version-linux-${{ matrix.arch }}.tar.xz" >> "$GITHUB_OUTPUT"
           echo "symbols=usdcc-$version-linux-${{ matrix.arch }}-symbols.tar.xz" >> "$GITHUB_OUTPUT"
@@ -703,7 +711,7 @@ jobs:
           releases="$RUNNER_TEMP/velopack"
           mkdir -p "$releases"
           pre=()
-          if [[ '${{ steps.tag.outputs.version }}' == *-* ]]; then pre=(--pre); fi
+          if [[ '${{ steps.tag.outputs.prerelease }}' == true ]]; then pre=(--pre); fi
           channel='linux-${{ matrix.arch }}'
           "$RUNNER_TEMP/vpk/vpk" download github --repoUrl "$repo" --token "$GH_TOKEN" --outputDir "$releases" --channel "$channel" "${pre[@]}" \
             || echo "::notice::No earlier release with update packages, so no delta this time."
@@ -734,7 +742,7 @@ jobs:
         if: ${{ !inputs.dry_run }}
         run: |
           pre=()
-          if [[ '${{ steps.tag.outputs.version }}' == *-* ]]; then pre=(--pre); fi
+          if [[ '${{ steps.tag.outputs.prerelease }}' == true ]]; then pre=(--pre); fi
           "$RUNNER_TEMP/vpk/vpk" upload github --repoUrl "https://github.com/$GITHUB_REPOSITORY" --token "$GH_TOKEN" \
             --outputDir "$RUNNER_TEMP/velopack" --tag "$TAG" --merge --channel 'linux-${{ matrix.arch }}' "${pre[@]}"
 
@@ -763,11 +771,14 @@ jobs:
             exit 1
           fi
           version="${BASH_REMATCH[1]}"
-          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName > /dev/null; then
+          if ! prerelease=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease); then
             echo "::error::There's no release with the tag $TAG to attach the archives to."
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          # "Set as a pre-release" on GitHub, whatever the version: which release the update
+          # packages' delta is made from (docs/UPDATES.md section 5).
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
           echo "name=usdcc-$version" >> "$GITHUB_OUTPUT"
           echo "dmg=usdcc-$version-macos-arm64.dmg" >> "$GITHUB_OUTPUT"
           echo "symbols=usdcc-$version-macos-arm64-symbols.tar.xz" >> "$GITHUB_OUTPUT"
@@ -883,7 +894,7 @@ jobs:
           releases="$RUNNER_TEMP/velopack"
           mkdir -p "$releases"
           pre=()
-          if [[ '${{ steps.tag.outputs.version }}' == *-* ]]; then pre=(--pre); fi
+          if [[ '${{ steps.tag.outputs.prerelease }}' == true ]]; then pre=(--pre); fi
           "$RUNNER_TEMP/vpk/vpk" download github --repoUrl "$repo" --token "$GH_TOKEN" --outputDir "$releases" --channel osx-arm64 ${pre[@]+"${pre[@]}"} \
             || echo "::notice::No earlier release with update packages, so no delta this time."
           # vpk takes only this extension.
@@ -965,5 +976,5 @@ jobs:
             "$RUNNER_TEMP/${{ steps.tag.outputs.symbols }}" \
             "$RUNNER_TEMP"/pack-archives/* --clobber --repo "$GITHUB_REPOSITORY"
           pre=()
-          if [[ '${{ steps.tag.outputs.version }}' == *-* ]]; then pre=(--pre); fi
+          if [[ '${{ steps.tag.outputs.prerelease }}' == true ]]; then pre=(--pre); fi
           "$RUNNER_TEMP/vpk/vpk" upload github --repoUrl "https://github.com/$GITHUB_REPOSITORY" --token "$GH_TOKEN"             --outputDir "$RUNNER_TEMP/velopack" --tag "$TAG" --merge --channel osx-arm64 ${pre[@]+"${pre[@]}"}
