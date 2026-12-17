@@ -291,7 +291,7 @@ Room* Room::host(const HostOptions& options, QObject* parent, QString* error) {
     d.name = options.name;
     d.type = options.type;
     d.profile = completed(options.profile, QStringLiteral("Host"));
-    d.secret = randomSecret();
+    d.secret = options.secret.isEmpty() ? randomSecret() : options.secret;
     d.guestSecret = options.guests ? randomSecret() : QString();
     d.me = peerOf(d.profile, Peer::Kind::Host);
     d.host = d.me;
@@ -312,6 +312,7 @@ Room* Room::host(const HostOptions& options, QObject* parent, QString* error) {
     }
     if (options.relay.isValid()) {
         d.relay = new RelayBridge(options.relay, options.relayToken, d.tcp->serverPort(), room);
+        d.relay->setRoomId(options.relayRoom);
         if (options.guests && !options.pageDirectory.isEmpty()) {
             // The relay serves the guests' page (docs/PEERS.md §6.1). Only a feature's own page:
             // through a relay a page has to encrypt, and the built-in one doesn't.
@@ -591,6 +592,10 @@ bool Room::isRelayed() const {
 
 bool Room::isOnRelay() const {
     return d->relay && d->relay->isReady();
+}
+
+QString Room::relayRoom() const {
+    return isOnRelay() ? d->relay->roomId() : QString();
 }
 
 QString Room::link(const QString& address) const {

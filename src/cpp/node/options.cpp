@@ -111,6 +111,12 @@ void Options::add(QCommandLineParser& parser) {
     parser.addOption({QStringLiteral("port"), QStringLiteral("queue: the hosted room's port (default: any free one)."),
                       QStringLiteral("port")});
     parser.addOption({QStringLiteral("local"), QStringLiteral("queue: the hosted room on this machine only (127.0.0.1).")});
+    parser.addOption({QStringLiteral("relay"),
+                      QStringLiteral("queue: host the room through this relay (wss://relay.example), for nodes and artists on "
+                                     "other networks."),
+                      QStringLiteral("url")});
+    parser.addOption({QStringLiteral("relay-token-file"), QStringLiteral("queue: a file holding the token the relay asks of a host."),
+                      QStringLiteral("file")});
     parser.addOption({QStringLiteral("accept"), QStringLiteral("queue: an artist's fingerprint (or abcd-efgh) to take jobs from. "
                                                                "Repeatable."),
                       QStringLiteral("fingerprint")});

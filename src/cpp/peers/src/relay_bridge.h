@@ -47,7 +47,10 @@ public:
     ~RelayBridge() override;
 
     void start();
-    // The room id the relay gave, once it has (ready()); empty before.
+    // The room id to ask the relay for, one it gave before: before start(). The relay gives
+    // it again unless another room has it.
+    void setRoomId(const QString& id) { m_roomId = id; }
+    // The room id the relay gave, once it has (ready()); before, the one asked for.
     QString roomId() const { return m_roomId; }
     // <relay>/r/<room id>: where members connect.
     QString roomUrl() const;

@@ -202,6 +202,7 @@ usdcc_node serve --join "usdcc://join/...#k=...&s=..." [--join ...]
 
 ```
 usdcc_node queue [--host-room "Render" --port 47900 | --join "usdcc://join/..."]
+                 [--relay wss://relay.example --relay-token-file relay.token]
                  [--accept abcd-efgh]... [--accept-file submitters.txt] [--admin abcd-efgh]...
                  [--key-file queue.key]
                  [--state D:/usdcc-queue] [--output-root //server/renders]
@@ -222,6 +223,11 @@ What it adds to FINAL_RENDER.md §7 is that a job outlives the instance that sub
 **The room.** `--host-room` hosts one (by invite link, or public on this network), so the queue
 is what's always there. `--join` puts it in a room someone else hosts, such as a hub's. Nodes
 (`serve`) and artists join the same room.
+
+**Through a relay.** With `--relay`, the hosted room is on a relay ([PEERS.md](PEERS.md) §5.4):
+the queue connects out to it, listens on 127.0.0.1 only, and its link names the relay. For a
+queue on a server whose nodes and artists are on other networks, or one that should open no
+port of its own. `--relay-token-file` holds the token the relay asks of a host.
 
 **Submitting.** In Render Settings > Output, **Render on** gets a fourth choice: *Queue*, with
 the queues in the room listed, as the nodes are now.
@@ -320,6 +326,19 @@ finished.
   to anyone on this network, announced), on `--port` or any free one, and prints its link.
   `--join` puts it in another room, joined again when lost. `--render` adds this machine as a
   worker. The queue prints its fingerprint, for the nodes' `--trust`.
+- **`--relay <url>`** (2026-12-17) hosts that room through a relay (`HostOptions::relay`), with
+  the token read from `--relay-token-file`. The link is printed once the relay has the room,
+  and again if it ever changes. While the relay can't be reached or turns the token down, the
+  queue says why on standard error and goes on trying. Refused at start: `--relay` with
+  `--join`, a URL that isn't `ws://` or `wss://`, a token file that can't be read.
+- **The link stays the same** from one run to the next: `room.json` in `--state`, readable by
+  its owner only, keeps the room's secret and its id on the relay (`HostOptions::secret`,
+  `relayRoom`), and the queue hosts with them again. So the nodes' `--join` and the artists'
+  rooms joined at start lead to the queue after a restart. Through a relay that is the whole
+  link, unless another room took the id meanwhile; hosted directly, it also takes `--port`.
+  Checked by `node_process_queue_relay` (a queue through the Python relay, an artist joining
+  by its link, the same link after the queue is killed and started again, a wrong token, the
+  refused arguments) and `peers_relay_room_keeps_its_link`.
 
 ### 4.5 The queue's web page
 

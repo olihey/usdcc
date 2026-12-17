@@ -178,7 +178,10 @@ usdcc whose port is on the loopback only, with a bridge (`relay_bridge.cpp`, and
 `usdcc_peers.relay_bridge` for a Python host or the hub's `--relay`) that gives each member coming
 through the relay a connection of its own to that port. Settings > Peers holds the relays, each
 with a name, its URL and its token, and Host Room then offers **Through the relay**, with a choice
-of relay when there are several (§14.6). Since 2026-11-30 the relay serves the
+of relay when there are several (§14.6). A host that gives the secret and the relay's room id
+it had before (`HostOptions::secret`, `relayRoom`) has the same link again, as the hub's rooms
+do: `usdcc_node queue --relay` keeps them ([RENDER_NODE.md](RENDER_NODE.md) §4.4). Since
+2026-11-30 the relay serves the
 guests' page of a room that has one, and its guests come encrypted (§6.1;
 [VIEWPORT_BROADCAST.md](VIEWPORT_BROADCAST.md) §11.8).
 
@@ -1143,6 +1146,7 @@ Built 2026-11-26.
 |---|---|
 | A Python host through the relay with three members, and one copy sent for all; a wrong token; a room that isn't there; the relay restarting, the room getting its id back and a member catching up; `wss://` with a test CA, and refused without it; the hub through the relay, keeping its id | `tests/peers_python/test_usdcc_peers.py` (`RelayTests`) |
 | A C++ host through the Python relay, two C++ members and a Python one; a wrong token; the link made and read; nothing said in the relay's log; the relay restarting on its port, the room on it again with the same URL, and the members back | `peers_relay_with_cpp_and_python` (`tests/peers_python_test.cpp`) |
+| A C++ host on the relay, hosted again with its secret and room id: the same link, which lets a member in; another id while the first room still has it | `peers_relay_room_keeps_its_link` (`tests/peers_python_test.cpp`) |
 | The relay asked whether it takes a host: one that does, and no room left on it; a wrong token and none; a URL that isn't one; nothing listening; something that says nothing; `ws://` to a relay with TLS; a certificate that isn't trusted, and the same once it is; what the log has each time, and never the token | `peers_relay_check`, `peers_relay_check_tls` (`tests/peers_python_test.cpp`) |
 | Test Relays in the settings, with the one relay of the old two settings: under Edit Relays...; no relay, a URL that isn't one, nothing listening, two tests at once, and its status gone with the relay or the controller | `peers_test_relay_setting` (`tests/peers_panel_test.cpp`) |
 | The relays as a list: what `Peers/relays` takes; the old two settings' relay as the first, named after its host; more after it, by name; names that differ; the first removed; and a studio's: a locked URL with the user's token, a locked list, a default | `peers_relays_list`, `peers_relays_of_a_studio` |

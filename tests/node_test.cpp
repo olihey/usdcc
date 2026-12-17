@@ -617,7 +617,7 @@ struct QueueArtist {
         options.type = usdcc::peers::RoomType::RenderQueue;
         options.secret = parsed->secret;
         options.expectedFingerprint = parsed->fingerprint;
-        room.reset(usdcc::peers::Room::join(parsed->address, options));
+        room.reset(usdcc::peers::Room::join(parsed->target(), options));
         client = std::make_unique<RenderQueueClient>(RenderQueueClient::Options{folder.path()});
         client->addRoom(room.get());
         QObject::connect(client.get(), &RenderQueueClient::queued, client.get(),
@@ -807,12 +807,135 @@ USDCC_TEST(node_process_queue_restart) {
     CHECK(waitFor([&] { return !printed(*queue, QStringLiteral("link ")).isEmpty(); }, 90000), "the queue starts again");
     CHECK(queue->output.contains(QStringLiteral("restored 1 job(s)")), "with the job: %s", qPrintable(queue->output.left(400)));
     link = printed(*queue, QStringLiteral("link "));
+    // The room's invitation is the one it had: with --port, the whole link would be.
+    const std::optional<usdcc::peers::JoinLink> after = usdcc::peers::parseJoinLink(link);
+    CHECK(after && after->secret == parsed->secret && after->fingerprint == parsed->fingerprint,
+          "the link's secret changed with the restart");
     node = serveQueue(dir, link, trusted, 1);
     CHECK(waitFor([&] { return queue->output.contains(QStringLiteral(" done: 3 file(s)")); }, 120000), "the job finishes: %s",
           qPrintable(queue->output.right(400)));
     CHECK(QFileInfo(frame1).lastModified() == written, "frame 1 wasn't rendered again");
     CHECK(QFileInfo::exists(dir.filePath(jobRoot + QStringLiteral("shot.0003.exr"))), "frame 3 is there");
 }
+
+#ifdef USDCC_PEERS_PYTHON
+namespace {
+
+// The relay of docs/PEERS.md §5.4 for one test: python -m usdcc_peers.relay on a free port
+// of this machine, with a token.
+struct RelayProcess {
+    QTemporaryDir folder;
+    QProcess process;
+    int port = 0;
+
+    QString tokenFile() const { return folder.filePath(QStringLiteral("relay.token")); }
+    QString url() const { return QStringLiteral("ws://127.0.0.1:%1").arg(port); }
+
+    bool start() {
+        QFile token(tokenFile());
+        if (!token.open(QIODevice::WriteOnly)) return false;
+        token.write("relay-test-token\n");
+        token.close();
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(QStringLiteral("PYTHONPATH"), QStringLiteral(USDCC_PEERS_PACKAGE_DIR));
+        environment.insert(QStringLiteral("PYTHONUNBUFFERED"), QStringLiteral("1"));
+        process.setProcessEnvironment(environment);
+        process.setStandardErrorFile(QProcess::nullDevice());
+        process.start(QStringLiteral(USDCC_PEERS_PYTHON),
+                      {QStringLiteral("-m"), QStringLiteral("usdcc_peers.relay"), QStringLiteral("--address"), QStringLiteral("127.0.0.1"),
+                       QStringLiteral("--port"), QStringLiteral("0"), QStringLiteral("--token-file"), tokenFile(),
+                       QStringLiteral("--print-port"), QStringLiteral("--stop-on-eof")});
+        waitFor([this] { return process.canReadLine() || process.state() == QProcess::NotRunning; }, 20000);
+        if (!process.canReadLine()) return false;
+        port = QJsonDocument::fromJson(process.readLine()).object().value(QLatin1String("port")).toInt();
+        return port > 0;
+    }
+    ~RelayProcess() {
+        process.closeWriteChannel();
+        if (!process.waitForFinished(5000)) {
+            process.kill();
+            process.waitForFinished(2000);
+        }
+    }
+};
+
+}  // namespace
+
+// A queue hosted through a relay (docs/RENDER_NODE.md §4.4): its link names the relay, an
+// artist who joins by it sees the queue, and the queue started again from the same --state
+// has the same link. A wrong token is said, and the arguments that don't go together are
+// refused.
+USDCC_TEST(node_process_queue_relay) {
+    RelayProcess relay;
+    CHECK(relay.start(), "the relay starts");
+    if (relay.port <= 0) return;
+    QTemporaryDir dir;
+    const usdcc::peers::Identity anna = usdcc::peers::Identity::generate();
+    QStringList hosted = queueArguments(dir, anna.fingerprint());
+    hosted.removeAll(QStringLiteral("--local"));
+    const QStringList arguments =
+        hosted + QStringList{QStringLiteral("--relay"), relay.url(), QStringLiteral("--relay-token-file"), relay.tokenFile()};
+
+    auto queue = std::make_unique<NodeProcess>(arguments, false);
+    CHECK(waitFor([&] { return !printed(*queue, QStringLiteral("link ")).isEmpty(); }, 90000), "the queue prints its link: %s",
+          qPrintable(queue->errors()));
+    const QString link = printed(*queue, QStringLiteral("link "));
+    const std::optional<usdcc::peers::JoinLink> parsed = usdcc::peers::parseJoinLink(link);
+    CHECK(parsed && parsed->address.isEmpty() && parsed->relay.startsWith(relay.url() + QStringLiteral("/r/")),
+          "the link names the relay: %s", qPrintable(link));
+    if (!parsed) return;
+    {
+        QueueArtist annaSeat(link, QStringLiteral("Anna"), anna);
+        CHECK(waitFor([&] { return annaSeat.client->queues().size() == 1; }, 30000), "Anna sees the queue through the relay");
+    }
+    // What makes the link is kept, for its owner only.
+    const QFileInfo roomFile(dir.filePath(QStringLiteral("state/room.json")));
+    CHECK(roomFile.exists(), "the room's secret and id are kept in --state");
+#ifndef Q_OS_WIN
+    CHECK(!(roomFile.permissions() & (QFile::ReadGroup | QFile::WriteGroup | QFile::ReadOther | QFile::WriteOther)),
+          "room.json is readable by others");
+#endif
+
+    // Killed and started again: the nodes' --join and the artists' links still lead to it.
+    queue->process.kill();
+    queue->process.waitForFinished(10000);
+    queue = std::make_unique<NodeProcess>(arguments, false);
+    CHECK(waitFor([&] { return !printed(*queue, QStringLiteral("link ")).isEmpty(); }, 90000), "the queue starts again: %s",
+          qPrintable(queue->errors()));
+    CHECK(printed(*queue, QStringLiteral("link ")) == link, "the link after a restart is %s, not %s",
+          qPrintable(printed(*queue, QStringLiteral("link "))), qPrintable(link));
+    queue.reset();
+
+    // A token the relay doesn't take: the queue says so, and goes on trying.
+    QTemporaryDir other;
+    QFile wrongToken(other.filePath(QStringLiteral("wrong.token")));
+    CHECK(wrongToken.open(QIODevice::WriteOnly) && wrongToken.write("not-the-token") > 0, "a token file");
+    wrongToken.close();
+    QStringList wrong = queueArguments(other, anna.fingerprint());
+    wrong << QStringLiteral("--relay") << relay.url() << QStringLiteral("--relay-token-file") << wrongToken.fileName();
+    {
+        NodeProcess refused(wrong, false);
+        QString said;
+        CHECK(waitFor([&] { return (said += refused.errors()).contains(QStringLiteral("queue: the relay: ")); }, 90000) &&
+                  said.contains(QStringLiteral("token")) && refused.process.state() == QProcess::Running &&
+                  printed(refused, QStringLiteral("link ")).isEmpty(),
+              "a queue with the wrong token says: %s", qPrintable(said));
+    }
+
+    // Arguments that don't go together, each refused before anything starts.
+    const QStringList joining{QStringLiteral("queue"), QStringLiteral("--no-plugins"), QStringLiteral("--join"), link,
+                              QStringLiteral("--relay"), relay.url()};
+    CHECK(NodeProcess(joining).exitCode() == kExitUsage, "--relay with --join");
+    CHECK(NodeProcess(hosted + QStringList{QStringLiteral("--relay"), QStringLiteral("relay.example")}).exitCode() == kExitUsage,
+          "--relay without ws:// or wss://");
+    CHECK(NodeProcess(hosted + QStringList{QStringLiteral("--relay-token-file"), relay.tokenFile()}).exitCode() == kExitUsage,
+          "--relay-token-file without --relay");
+    CHECK(NodeProcess(hosted + QStringList{QStringLiteral("--relay"), relay.url(), QStringLiteral("--relay-token-file"),
+                                           dir.filePath(QStringLiteral("none.token"))})
+                  .exitCode() == kExitUsage,
+          "a token file that isn't there");
+}
+#endif
 
 // usdcc_node validate (docs/VALIDATION.md §9): findings, exit codes, JSON, profiles and rules.
 USDCC_TEST(node_validate) {

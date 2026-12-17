@@ -713,6 +713,10 @@ if(_usdcc_peers_uv AND USDCC_PYTHON_EXECUTABLE)
     target_sources(usdcc_peers_tests PRIVATE peers_python_test.cpp)
     target_compile_definitions(usdcc_peers_tests PRIVATE USDCC_PEERS_PYTHON="${_usdcc_peers_python}"
                                                          USDCC_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+    # usdcc_node queue --relay (node_test.cpp) hosts through the package's relay.
+    add_dependencies(usdcc_tests usdcc_peers_python_env)
+    target_compile_definitions(usdcc_tests PRIVATE USDCC_PEERS_PYTHON="${_usdcc_peers_python}"
+                                                   USDCC_PEERS_PACKAGE_DIR="${CMAKE_SOURCE_DIR}/src/usdcc_peers")
     add_test(NAME usdcc_peers_python_tests
              COMMAND "${_usdcc_peers_python}" -m unittest discover -s "${CMAKE_CURRENT_SOURCE_DIR}/peers_python")
 else()

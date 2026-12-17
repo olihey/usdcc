@@ -439,6 +439,55 @@ room.close()
     CHECK(waitUntil([&] { return benChat.messages.size() == 3; }), "Ben didn't hear Anna after the relay came back");
 }
 
+// A room hosted again with the secret and the relay's room id it had (HostOptions::secret,
+// relayRoom) has the link it had, as a service's room does after a restart. While another
+// room has the id, the relay gives a different one.
+USDCC_TEST(peers_relay_room_keeps_its_link) {
+    PythonRelay relay;
+    if (!relay.start()) {
+        CHECK(false, "the Python relay didn't start");
+        return;
+    }
+    HostOptions options;
+    options.name = QStringLiteral("Always There");
+    options.profile.name = QStringLiteral("Hosting Hilda");
+    options.profile.identity = Identity::generate();
+    options.relay = QUrl(QStringLiteral("ws://127.0.0.1:%1").arg(relay.port));
+    options.relayToken = relay.token;
+    auto first = hostRoom(options);
+    CHECK(first && first->relayRoom().isEmpty(), "a room has an id on the relay before the relay gave one");
+    if (!first || !waitUntil([&] { return first->isOnRelay(); }, 15000)) {
+        CHECK(false, "the host didn't get a room on the relay: %s", relay.log.constData());
+        return;
+    }
+    const QString link = first->link();
+    const std::optional<JoinLink> parsed = parseJoinLink(link);
+    CHECK(parsed && !first->relayRoom().isEmpty() && parsed->relay.endsWith("/r/" + first->relayRoom()) &&
+              parsed->secret == first->secret(),
+          "the link %s doesn't end in the room's id %s", qPrintable(link), qPrintable(first->relayRoom()));
+
+    options.secret = first->secret();
+    options.relayRoom = first->relayRoom();
+    {
+        auto second = hostRoom(options);
+        CHECK(second && waitUntil([&] { return second->isOnRelay(); }, 15000) && second->secret() == first->secret() &&
+                  second->relayRoom() != first->relayRoom(),
+              "a second room got the id the first still has");
+    }
+    first.reset();
+    waitUntil([] { return false; }, 500);  // the relay lets the id go
+    auto again = hostRoom(options);
+    CHECK(again && waitUntil([&] { return again->isOnRelay(); }, 15000) && again->link() == link,
+          "hosted again, the link is %s, not %s", again ? qPrintable(again->link()) : "", qPrintable(link));
+    // And it is a link that works.
+    JoinOptions join;
+    join.profile.name = QStringLiteral("Ben");
+    join.secret = parsed->secret;
+    join.expectedFingerprint = parsed->fingerprint;
+    std::unique_ptr<Room> ben(Room::join(parsed->target(), join));
+    CHECK(waitUntil([&] { return ben->state() == Room::State::Open; }, 15000), "the link it had before doesn't let a member in");
+}
+
 USDCC_TEST(peers_relay_wss) {
     // The test CA, trusted by this process only (test_data/peers/README.md).
     QSslConfiguration tls = QSslConfiguration::defaultConfiguration();

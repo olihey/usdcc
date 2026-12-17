@@ -92,6 +92,9 @@ struct USDCC_PEERS_API HostOptions {
     // Who may join without the secret: found on this machine or network.
     Admission admission = Admission::Invited;
     QString password;                         // Asked of those without the secret; empty: none
+    // The secret of the room's links; empty: a random one. A service gives the one it had
+    // before, so that its link stays the same from one run to the next.
+    QString secret;
     bool askBeforeLinkJoin = false;           // Ask even when someone has the secret
     QStringList trustedFingerprints;          // "Always allow": never asked about
     bool guests = false;                      // Whether web pages may join (docs/PEERS.md §6.1)
@@ -104,6 +107,9 @@ struct USDCC_PEERS_API HostOptions {
     // a pageDirectory, the relay serves the page too, and guests come encrypted (§6.1).
     QUrl relay;
     QString relayToken;                       // What the relay asks of a host, if anything
+    // The room id to ask the relay for, one it gave before (Room::relayRoom()), which it
+    // gives again unless another room has it; empty: any.
+    QString relayRoom;
     Limits limits;
 };
 
@@ -216,6 +222,8 @@ public:
     // Hosted through a relay (HostOptions::relay), and whether the relay has it now.
     bool isRelayed() const;
     bool isOnRelay() const;
+    // The room's id on the relay, the last part of its link; empty until relayReady().
+    QString relayRoom() const;
     // Through a relay: https://<relay>/r/<id>/#s=<guest secret>&k=<fingerprint>, empty until
     // relayReady(), and without a pageDirectory (the built-in page can't encrypt).
     QUrl guestLink(const QString& address = {}) const;
