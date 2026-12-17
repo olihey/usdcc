@@ -546,6 +546,11 @@ panel.
   - the renderers it has (▦: renders tiles), and whether it takes jobs there;
   - Idle, or what it renders: the scene, frame, renderer and for whom, a progress bar, and the
     time it has been at it.
+  - a **queue server** (RENDER_NODE.md §4.4) reads *Queue* under Takes jobs: jobs are submitted
+    to it with Render on, it never takes a peer's job. Its status says whether its own machine
+    renders its jobs too (`usdcc_node queue --render`) or only the nodes in the room do, and one
+    that only hands jobs out lists no renderers. A queue that doesn't say reads *Queue* alone
+    (`RenderQueueInfo::renders`, `SwarmSidePanel::setQueues()`; `render_queue_swarm_panel`).
 - **Found:** render queues on this machine and network that this instance isn't in;
   double-click one to join. While the panel shows, usdcc looks for them on the network, as the
   Peers panel does.

@@ -459,7 +459,7 @@ void RenderQueueServer::addRoom(Room* room) {
         if (!l->room || l->room->state() != Room::State::Open) return;
         // Only the queue writes its jobs, where it hosts the room.
         if (l->room->isHost()) l->map->setNamedSenders({l->room->me().id});
-        l->state->set(QJsonObject{{"name", m_options.name}, {"root", !m_options.outputRoot.isEmpty()}});
+        l->state->set(QJsonObject{{"name", m_options.name}, {"root", !m_options.outputRoot.isEmpty()}, {"renders", m_options.distribute == "both"}});
         publish();
         deliverFrames();
     };
@@ -1006,8 +1006,10 @@ std::vector<RenderQueueInfo> RenderQueueClient::queues() const {
             RenderQueueInfo info;
             info.room = l->room;
             info.peer = peer;
-            info.name = it.value().toObject()["name"].toString(peer.name);
-            info.outputRoot = it.value().toObject()["root"].toBool();
+            const QJsonObject said = it.value().toObject();
+            info.name = said["name"].toString(peer.name);
+            info.outputRoot = said["root"].toBool();
+            if (const QJsonValue renders = said["renders"]; renders.isBool()) info.renders = renders.toBool();
             result.push_back(info);
         }
     }

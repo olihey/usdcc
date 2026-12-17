@@ -6,6 +6,7 @@
 #include "usdcc/ui/peers_side_panel.h"
 #include "usdcc/usd/render/render_job.h"
 #include "usdcc/usd/render/render_network.h"
+#include "usdcc/usd/render/render_queue.h"
 #include "usdcc/ui/scaled_metrics.h"
 
 #include <QApplication>
@@ -180,6 +181,14 @@ SwarmSidePanel::SwarmSidePanel(RenderNetwork* network, usdcc::ui::PeersControlle
 
 SwarmSidePanel::~SwarmSidePanel() = default;
 
+void SwarmSidePanel::setQueues(RenderQueueClient* queues) {
+    if (m_queues == queues) return;
+    if (m_queues) disconnect(m_queues, nullptr, this, nullptr);
+    m_queues = queues;
+    if (m_queues) connect(m_queues, &RenderQueueClient::queuesChanged, this, &SwarmSidePanel::refresh);
+    refresh();
+}
+
 void SwarmSidePanel::showEvent(QShowEvent* event) {
     usdcc::ui::SidePanel::showEvent(event);
     if (m_controller) m_controller->setSwarmShown(true);
@@ -218,16 +227,24 @@ QTreeWidgetItem* SwarmSidePanel::itemFor(const QString& key, QTreeWidgetItem* pa
     return item;
 }
 
-void SwarmSidePanel::fillNode(QTreeWidgetItem* item, const RenderNode& node, bool self) {
+void SwarmSidePanel::fillNode(QTreeWidgetItem* item, const RenderNode& node, bool self, const RenderQueueInfo* queue) {
     item->setText(NameColumn, self ? tr("%1 (this instance)").arg(node.peer.name) : node.peer.name);
     item->setToolTip(NameColumn, node.peer.app);
-    item->setText(TakesColumn, node.node ? tr("Yes") : tr("No"));
+    // A queue server never takes a peer's job directly: jobs are submitted to it.
+    item->setText(TakesColumn, queue ? tr("Queue") : node.node ? tr("Yes")
+                                                               : tr("No"));
+    item->setToolTip(TakesColumn, queue ? tr("A render queue: jobs are sent to it with Render Settings > Render on > Queue: %1").arg(queue->name)
+                                        : QString());
+    // A queue that only hands its jobs out renders with none of the renderers it has.
+    const bool handsOutOnly = queue && queue->renders.has_value() && !*queue->renders;
     QStringList renderers;
-    for (const RenderNode::Renderer& r : node.renderers) {
-        renderers.append(QString::fromStdString(r.name) + (r.tiles ? QStringLiteral(" ▦") : QString()));
+    if (!handsOutOnly) {
+        for (const RenderNode::Renderer& r : node.renderers) {
+            renderers.append(QString::fromStdString(r.name) + (r.tiles ? QStringLiteral(" ▦") : QString()));
+        }
     }
     item->setText(RenderersColumn, renderers.isEmpty() ? tr("None") : renderers.join(QStringLiteral(", ")));
-    item->setToolTip(RenderersColumn, tr("▦: renders tiles"));
+    item->setToolTip(RenderersColumn, handsOutOnly ? tr("This queue doesn't render: the nodes in its rooms do") : tr("▦: renders tiles"));
     if (node.current) {
         const RenderNode::Current& c = *node.current;
         QString what = c.scene.isEmpty() ? c.title : c.scene;
@@ -239,8 +256,16 @@ void SwarmSidePanel::fillNode(QTreeWidgetItem* item, const RenderNode& node, boo
         item->setData(ProgressColumn, kFractionRole, c.fraction >= 0 ? c.fraction : -2.0);
         item->setData(TimeColumn, kStartedRole, c.startedMs);
     } else {
-        item->setText(StatusColumn, node.busy ? tr("Busy") : node.node ? tr("Idle")
-                                                                       : tr("Idle · not taking jobs"));
+        QString status;
+        if (queue) {
+            status = !queue->renders.has_value() ? tr("Queue")
+                     : *queue->renders           ? tr("Queue · renders its jobs itself, and on the nodes here")
+                                                 : tr("Queue · hands its jobs to the nodes here");
+        } else {
+            status = node.busy ? tr("Busy") : node.node ? tr("Idle")
+                                                        : tr("Idle · not taking jobs");
+        }
+        item->setText(StatusColumn, status);
         item->setToolTip(StatusColumn, {});
         item->setData(ProgressColumn, kFractionRole, -1.0);
         item->setData(TimeColumn, kStartedRole, qint64(0));
@@ -254,6 +279,13 @@ void SwarmSidePanel::refresh() {
     QSet<QString> seen;
     int top = 0;
     const std::vector<RenderNode> nodes = m_network->nodes();
+    const std::vector<RenderQueueInfo> queues = m_queues ? m_queues->queues() : std::vector<RenderQueueInfo>();
+    const auto queueOf = [&queues](const RenderNode& node) -> const RenderQueueInfo* {
+        for (const RenderQueueInfo& queue : queues) {
+            if (queue.room == node.room && queue.peer.id == node.peer.id) return &queue;
+        }
+        return nullptr;
+    };
     for (Room* room : m_network->rooms()) {
         const QString key = roomKeyOf(room);
         seen.insert(key);
@@ -277,12 +309,12 @@ void SwarmSidePanel::refresh() {
         int child = 0;
         const QString selfKey = key + QStringLiteral("|self");
         seen.insert(selfKey);
-        fillNode(itemFor(selfKey, item, child++), m_network->self(room), true);
+        fillNode(itemFor(selfKey, item, child++), m_network->self(room), true, nullptr);
         for (const RenderNode& node : nodes) {
             if (node.room != room) continue;
             const QString nodeKey = key + u'|' + node.peer.id;
             seen.insert(nodeKey);
-            fillNode(itemFor(nodeKey, item, child++), node, false);
+            fillNode(itemFor(nodeKey, item, child++), node, false, queueOf(node));
         }
         // Members that say nothing (not usdcc, or an older one).
         for (const usdcc::peers::Peer& peer : room->peers()) {

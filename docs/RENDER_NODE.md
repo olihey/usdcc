@@ -300,8 +300,10 @@ finished.
   the scenes and fetched frames on `org.usdcc.render/queue-files`, not on
   `org.usdcc.render/jobs`, so a queue and the peers of FINAL_RENDER.md §7 don't read each
   other's messages. A queue says it is one in the per-peer state `org.usdcc.render/queuer`
-  (`{name, root}`), which goes when it leaves; its jobs are in the map `org.usdcc.render/queue`,
-  a key `<queue peer id>|<job id>` each, written only by the queue where it hosts the room.
+  (`{name, root, renders}`; `renders`: its own machine renders too, `--render`, which the Swarm
+  panel shows, FINAL_RENDER.md §7.5), which goes when it leaves; its jobs are in the map
+  `org.usdcc.render/queue`, a key `<queue peer id>|<job id>` each, written only by the queue
+  where it hosts the room.
 - **A job travels whole:** `jobToJson()` with its spec and tasks, and the scene as a packaged
   bundle. The queue gives it an id of its own (`q…`), keeps the scene in `--state`, and sends
   `queued` once it has both; `refused` when the artist isn't accepted, the job has no frames, or
