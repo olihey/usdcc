@@ -246,6 +246,11 @@ pull requests merged in the meantime together.
    ([COMMENTS.md](COMMENTS.md) §6): a finding shows beside its line and fails the job.
 7. Run the tests: `ctest --verbose --timeout 900`, so the log shows every test case and
    the check counts, and a crash waiting behind an error dialog ends after 15 minutes.
+   With `--parallel` at the runner's core count. `usdcc_ui_tests`, the longest program, is
+   registered as four tests, `usdcc_ui_tests_1` to `_4`, each running every fourth of its
+   tests (`--shard=I/N`, `tests/test_harness.cpp`), so that they run at once. The other
+   tests take resource locks (end of `tests/CMakeLists.txt`): `usdcc_tests` and
+   `usdcc_schema_info` never together, the rest one at a time, beside the shards.
 8. Only on a push to `master`, on all four platforms: build again with every optional
    feature left out, and check it ([BUILD_OPTIONS.md](BUILD_OPTIONS.md) §8). Pull requests
    don't wait for it, so a failure shows on `master` after the merge.
