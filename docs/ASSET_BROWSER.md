@@ -10,7 +10,9 @@ Open Asset / Stage dialog an icons mode. A "material library" is this panel filt
 `.asset_info` folder (§8.2). Revised 2026-12-18, with the asset server
 ([ASSET_SERVER.md](ASSET_SERVER.md)) running: the browser stands on what every source has, and a
 server's own abilities are extras (§3.1, §8.8); a library is a folder at any address (§8.1); and
-item folders follow rules that can be set (§8.7). Nothing is built. "Checked" below means read in
+item folders follow rules that can be set (§8.7). The same day: thumbnails are made on request and
+kept on the user's machine unless a setting or the library says otherwise (§4.6). Nothing is
+built. "Checked" below means read in
 this repository; "checked online" means read on the live site or API on 2026-12-06; everything else
 is an assumption until it's tried.
 
@@ -41,8 +43,13 @@ is an assumption until it's tried.
   no metadata names is still an item.
 - **Outside libraries nothing is written beside the files.** Generated thumbnails of any other
   folder go in a local cache with the same layout (§4.3).
-- **Files on servers show only thumbnails that come with them,** and are rendered on request
-  (§4.5).
+- **Thumbnails are made on request, and kept on the user's machine** (§4.6). Two settings
+  change that: when usdcc makes them (never, on request, by itself for local files, by itself
+  everywhere) and whether they're stored in libraries. A library says both for itself in its
+  root's `assets.json`, on any source and without a studio config, so one whose thumbnails are
+  made another way has usdcc make and store none.
+- **Files on servers show only thumbnails that come with them,** whatever is set for local
+  files, until the setting says everywhere (§4.5).
 - **Renderer variants are the file's business** (§9.1): one `UsdShadeMaterial` with an output per
   render context. The browser reads which contexts an item has, and shows and filters by them.
 - **Adding to a stage** (§7.3): a reference for an item every machine reads by the same path (a
@@ -152,8 +159,9 @@ In this order, the first that exists:
    guidelines, Houdini); `.thumbs/256x256/<file name>.png` beside the file (Omniverse); a
    `*thumb*.png` or `preview.png` in an item folder; `<name>.png` beside `<name>.<ext>`.
 4. **The local cache** (§4.3).
-5. **A generator** (§4.2). Its result goes into the library's `.asset_info` when the library can
-   be written, else into the local cache.
+5. **A generator** (§4.2), when it's asked for or allowed to run by itself (§4.6). Its result
+   goes into the library's `.asset_info` when the library stores them and can be written, else
+   into the local cache.
 
 ### 4.2 Generators
 
@@ -184,7 +192,8 @@ In this order, the first that exists:
 
 | Folder | Where |
 |---|---|
-| A library the user can write to, on disk or on a server | Its `.asset_info` (§8.2), written through the resolver |
+| A library the user can write to, on disk or on a server, that stores them (§4.6) | Its `.asset_info` (§8.2), written through the resolver |
+| A library that doesn't store them | The local cache |
 | A library that's read-only | Its `.asset_info`, filled by whoever may write: the studio's command when it publishes (§8.2), or a colleague's usdcc. What's missing there goes to the local cache |
 | Any other folder, on disk or on a server | The local cache |
 
@@ -200,6 +209,8 @@ In this order, the first that exists:
 
 ### 4.4 The queue
 
+For thumbnails usdcc makes by itself (§4.6). One that's asked for goes first.
+
 - **What's visible first,** then what's near. Scrolling away drops what hasn't started.
 - **On workers.** The view shows a placeholder and gets the image when it's there.
 - **A failure is remembered** for that version of the file, so a broken file isn't tried on
@@ -212,10 +223,71 @@ Rendering a USD file from WebDAV or S3 means downloading it and what it referenc
 - **By default only what comes with the file:** one in `.asset_info` or the index (§8.2,
   §8.6), one another tool left beside it (one small request), or one already in the local cache.
 - **Render Thumbnail,** for the selection or the folder, does the rest on request.
-- **In a library that can be written, what it renders is saved into `.asset_info`,** so one
-  person's rendering is everyone's thumbnail. No server has to make them; one that does is an
-  extra (§8.8).
+- **In a library that stores them and can be written, what it renders is saved into
+  `.asset_info`,** so one person's rendering is everyone's thumbnail. No server has to make
+  them; one that does is an extra (§8.8), and says that usdcc makes none (§4.6).
 - **Textures under a size limit** are fetched and scaled, as that's one file.
+
+### 4.6 When they're made, and where they're kept
+
+Two settings:
+
+| Setting | Values | Default |
+|---|---|---|
+| `Thumbnails/create` | `never`, `request`, `local`, `always` | `request` |
+| `Thumbnails/storeInLibraries` | on, off | off |
+
+- **`never`:** usdcc makes none, with any generator of §4.2, and Render Thumbnail is disabled.
+  What's there already is still shown: the first four of §4.1.
+- **`request`:** only when asked. That's Render Thumbnail, for the selection or the folder, and
+  the box in Save to Library (§8.3).
+- **`local`:** as `request`, and by itself for what's on screen (§4.4) when the file is on this
+  machine or a share.
+- **`always`:** by itself for files on servers too, which downloads each one and what it
+  references (§4.5).
+- **Stored in libraries, off:** everything usdcc makes is kept in the local cache (§4.3), and
+  nothing of it is written into a library. **On:** into the `.asset_info` of a library that can
+  be written.
+- **Converted files go where thumbnails go** (§8.2): one rule for everything usdcc generates.
+- **A studio** locks either, or gives it another default, as it does any setting
+  ([STUDIO_CONFIG.md](STUDIO_CONFIG.md) §5).
+
+**A library says both for itself,** in the `assets.json` of its root (§8.2):
+
+```json
+{
+  "format": "usdcc-assetinfo",
+  "version": 1,
+  "thumbnails": { "create": "never", "store": false }
+}
+```
+
+- **For the whole library.** A folder below the root can't set its own.
+- **Either key can be left out,** and the settings hold for it.
+- **`"create": "never"`** is for a library whose thumbnails are made another way, by its server
+  or by a job on the farm: usdcc makes none there and shows what it's given, an icon otherwise.
+- **`"store": true`** is for a team's library that wants to collect them: the first person to
+  render one has rendered it for everyone.
+- **Written by whoever may write to the library,** in Manage Libraries (§8.3). It needs no
+  studio config and no code, and holds on a disk, WebDAV, S3 and a server alike.
+
+**Who says it,** the first that says anything:
+
+| Where | For |
+|---|---|
+| The source's protocol (§8.8) | Its libraries: a server that makes thumbnails itself |
+| `"thumbnails"` in the root's `assets.json` | That library, on any source |
+| The library's entry in a studio config (§8.5) | A library the studio can't write to |
+| The two settings, locked or defaulted by a studio or neither | A library that says nothing, and every other folder |
+
+- **`store` is the first one found.** A library turns it on for a user who left it off, and off
+  for one who turned it on. Outside libraries nothing is stored beside the files, whatever is
+  set (§4.3).
+- **`create` is the lowest of all that say it,** in the order `never`, `request`, `local`,
+  `always`. A library can hold usdcc back and can't make a user's machine render: a user's
+  `never` holds everywhere, and so does a library's.
+- **It's a rule usdcc keeps,** not one a source can count on from other tools. A server that
+  wants no thumbnail but its own refuses the write.
 
 ## 5. The view
 
@@ -446,6 +518,8 @@ and in an item folder:
 ```
 
 - **A folder's tags apply to everything below it;** an item's own tags add to them.
+- **The root's `assets.json` has what's for the whole library:** `"thumbnails"` (§4.6), and the
+  item rules every folder below starts from (§8.7).
 - **Unknown keys are ignored.**
 - **An entry whose file is gone** is ignored and listed among the library's problems, not deleted:
   a share half synced or a checkout in progress may bring the file back. **Clean Up** removes such
@@ -467,8 +541,9 @@ and in an item folder:
 
 - **Save to Library...** on a Material prim (the Outliner, the Material Editor), on a prim with
   a model under it, on a file in Places: asks for the library, the category, the name and tags;
-  copies the files; writes its `assets.json`; renders the thumbnail into `.asset_info` on a
-  worker, with a placeholder until it's there.
+  copies the files; writes its `assets.json`. **Render Thumbnail** is a box in the dialog, on
+  unless thumbnails are never made there (§4.6): rendered on a worker, with a placeholder until
+  it's there, and kept where that library's thumbnails are kept.
 - **In a library of the user's:** rename, move to another category, edit tags, Render Thumbnail,
   remove (to the trash). Renaming and moving take the item's entry and generated files along.
 - **Writing `assets.json`** reads it fresh, applies only this change (one tag added to one item),
@@ -484,8 +559,10 @@ and in an item folder:
 - **In any other:** **Copy to Mine**.
 - **Manage Libraries,** as the Asset Servers dialog is built: the list on the left with what
   each is (personal, folder, server, studio, link), Add Folder, Add Address (with the Open
-  dialog to choose the folder, on a server too), Add Link, New Library, Remove, Reload, and the
-  library's item rules. A studio's can't be removed and says which config it's from.
+  dialog to choose the folder, on a server too), Add Link, New Library, Remove, Reload, the
+  library's item rules, and its thumbnails: when they're made and whether they're stored in it
+  (§4.6), with who said so when it isn't the library. A studio's can't be removed and says which
+  config it's from.
 
 ### 8.4 Categories and tags
 
@@ -520,7 +597,11 @@ A new section, beside `workspaces` and `validation` ([STUDIO_CONFIG.md](STUDIO_C
 
 ```json
 "libraries": {
-  "folders": ["//nas/library/show", "../libraries/shared", "usdcc://show/Library"],
+  "folders": [
+    "//nas/library/show",
+    "../libraries/shared",
+    { "path": "usdcc://vendor/Library", "thumbnails": { "create": "never" } }
+  ],
   "links": [{ "name": "vendor", "url": "https://assets.example.com/vendor/library.json" }],
   "itemRules": [{ "file": "{folder}.usd*" }, { "file": "asset.usd*" }],
   "online": false
@@ -530,6 +611,10 @@ A new section, beside `workspaces` and `validation` ([STUDIO_CONFIG.md](STUDIO_C
 - **`folders`** as the other sections' are: relative to the config's file, and none relative in
   a config that came from a URL. An address (`usdcc://`, `webdav://`, `s3://`) is taken as it is,
   and means the server the stage's environment has under that name.
+- **An entry of `folders` can be an object,** with `path` and `thumbnails`: what §4.6 has a
+  library say for itself, for one the studio can't write to.
+- **The two thumbnail settings** are locked or defaulted as any setting is, in the config's
+  `settings` and `defaults`, and aren't repeated here.
 - **`itemRules`** are the rules for every library that sets none (§8.7).
 - **`links`** as an asset source's URL.
 - **`online: false`** turns the online sources (§10) off and hides them.
@@ -618,7 +703,7 @@ the browser does without where it has nothing.
 | **Metadata in a listing:** kind, name, tags, thumbnail, what's an item | `assets.json` and a listing more per folder | None more |
 | **Changing metadata by a call** | `assets.json` written as §8.3 says | The source merges it |
 | **A feed of changes** | Reload | What's shown follows |
-| **Thumbnails, conversions and descriptions made by the source** | Made by usdcc (§4) | There already |
+| **Thumbnails, conversions and descriptions made by the source** | Made by usdcc when asked or set to (§4.6) | There already, and the source says that usdcc makes and stores none |
 | **Revisions and labels** (`Versioning`, built) | Not shown | In the item's strip, and in Add to Stage (§7.3) |
 
 - **The asset server is the first that would have them** ([ASSET_SERVER.md](ASSET_SERVER.md)
@@ -675,8 +760,8 @@ What users have on disk, and what every online source delivers.
 
 ### 9.4 Thumbnails
 
-§4.2: the shader ball, one HDRI, Storm, 512 px. On Save to Library, into the library's
-`.asset_info`, and for a library that has none.
+§4.2: the shader ball, one HDRI, Storm, 512 px. From Save to Library when its box is on (§8.3),
+and from Render Thumbnail for a library that has none. Kept where §4.6 says.
 
 ## 10. Online sources
 
@@ -733,11 +818,11 @@ Checked online on 2026-12-06 unless it says otherwise.
 
 | Phase | Work | Tests |
 |---|---|---|
-| **1. Thumbnails of images** | The service, its local cache and queue (§4.3, §4.4); reading `.asset_info`'s, other tools' and `AssetPreviewsAPI` thumbnails through the resolver; the texture generator with EXR and HDR | A cache hit and a miss; a changed file renders again; a failure isn't retried; the order of the queue; nothing written beside a folder that isn't a library; a thumbnail read from a test server's `.asset_info` and from `.thumbs` |
+| **1. Thumbnails of images** | The service, its local cache and queue (§4.3, §4.4); the two settings (§4.6); reading `.asset_info`'s, other tools' and `AssetPreviewsAPI` thumbnails through the resolver; the texture generator with EXR and HDR | A cache hit and a miss; a changed file renders again; a failure isn't retried; the order of the queue; nothing written beside a folder that isn't a library; a thumbnail read from a test server's `.asset_info` and from `.thumbs` |
 | **2. The view in the Open dialog** | `AssetEntryModel` in place of the `QTreeWidget`; `AssetBrowserView` with details and icons (§5, §6) | The dialog's tests on the model; switching modes keeps the selection and the order; nothing fetched for a server's folder |
-| **3. Thumbnails of USD files** | The model and material generators with Storm (§4.2); glTF, FBX and OBJ through the mesh import; Render Thumbnail, saved into `.asset_info` where the folder is a library that can be written, on a server too; the limits | A cube's thumbnail isn't empty; a material's differs from the plain ball's; a final render goes first; a rendered thumbnail is on the test server afterwards |
+| **3. Thumbnails of USD files** | The model and material generators with Storm (§4.2); glTF, FBX and OBJ through the mesh import; Render Thumbnail, saved into `.asset_info` where the folder is a library that stores them and can be written, on a server too; the limits | A cube's thumbnail isn't empty; a material's differs from the plain ball's; a final render goes first; a rendered thumbnail is on the test server afterwards |
 | **4. The panel over folders** | §7.1 with Places only; kinds; the actions of §7.2 by button and menu; Assign Material and Add as Reference as commands; `Host::addAssetSource()` and Python's `register_asset_source()`, so a plugin's resolver is browsed | Each action and its undo; a mixed selection; a source registered from Python is listed |
-| **5. Libraries** | §8: a library at an address; `.asset_info` and `assets.json` through the resolver; item folders and their rules (§8.7); the local index and search (§8.4); Mine, tags and the user's own, Save to Library, Manage Libraries, Copy to Mine, Clean Up and Clear Generated Files, converted files kept, the studio config's section, the Python command | The same tests on a folder on disk and on a test server: a file without an entry is listed; an item folder's files aren't; each shipped rule, a folder's own list, an empty one, and an explicit entry over a rule; a missing file's entry is kept; two writers to one `assets.json`, on disk and with a conditional save; read-only refused; a studio's can't be removed; reference or copy by library (§7.3), never into `.asset_info` |
+| **5. Libraries** | §8: a library at an address; `.asset_info` and `assets.json` through the resolver; item folders and their rules (§8.7); the local index and search (§8.4); Mine, tags and the user's own, Save to Library, Manage Libraries, a library's own `thumbnails` (§4.6), Copy to Mine, Clean Up and Clear Generated Files, converted files kept, the studio config's section, the Python command | The same tests on a folder on disk and on a test server: a file without an entry is listed; an item folder's files aren't; each shipped rule, a folder's own list, an empty one, and an explicit entry over a rule; a missing file's entry is kept; two writers to one `assets.json`, on disk and with a conditional save; read-only refused; a studio's can't be removed; reference or copy by library (§7.3), never into `.asset_info` |
 | **6. What a source can add** | §8.8's interfaces; revisions and labels in the strip and in Add to Stage, from `Versioning`; the others used where a protocol has them | A source with none behaves as phase 5 left it; one made up for the test is asked for its search and its listing's metadata |
 | **7. Materials** | §9.3's texture sets; the context badges and filter; the UsdPreviewSurface offered on saving | Each naming convention builds the same material; a packed map |
 | **8. Linked and online** | §8.6; Poly Haven and ambientCG; the shipped libraries; `online: false` | On a local test server: a listing, a fetch checked by hash, a failure showing the cache; nothing requested when off |
@@ -792,6 +877,13 @@ phase 1 gives the panel its drags whenever it comes.
 16. **A resolver that isn't one of usdcc's protocols** has no conditional save (§8.3): two people
     tagging in the same second can lose one change. Accepted, and said in the plugin
     documentation, unless such a resolver turns up with a way to ask.
+17. **Images under `request`** (§4.6): scaling a local image is cheap and writes nothing but the
+    cache, and with the default the Open dialog's icons show file icons for a folder of textures
+    until Render Thumbnail is asked for. Let `request` still scale local images by itself, and
+    keep it to what's rendered with Storm? Recommended, to be decided before phase 1.
+18. **A library that asks for `"store": true` on a user who'd rather write nothing anywhere**
+    (§4.6): the library wins as planned. A third value of the setting, "never, whatever a
+    library says", if someone needs it.
 
 ## 15. Not planned
 
