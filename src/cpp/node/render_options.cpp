@@ -100,7 +100,7 @@ QString readRenderArguments(const QCommandLineParser& parser, const QString& wor
     }
     for (const QString& set : parser.values(QStringLiteral("set"))) {
         const qsizetype equals = set.indexOf(QLatin1Char('='));
-        if (equals <= 0) return QStringLiteral("--set %1: give attribute=value, embree:ty:maxBounces=8.").arg(set);
+        if (equals <= 0) return QStringLiteral("--set %1: give attribute=value, embree:convergedSamplesPerPixel=64.").arg(set);
         a.set.emplace_back(set.left(equals).trimmed().toStdString(), set.mid(equals + 1).toStdString());
     }
     return {};

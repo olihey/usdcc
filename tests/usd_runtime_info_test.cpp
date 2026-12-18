@@ -348,7 +348,7 @@ USDCC_TEST(prman_runtime) {
     CHECK(renderManVersionFromHeader("#if _PRMANAPI_VERSION_MAJOR_ >= 27\n#define _PRMANAPI_VERSION_MAJOR_ 29\n") == 29,
           "from its #define, not a use of it");
     CHECK(renderManVersionFromHeader("int x;\n") == 0, "none: 0");
-    CHECK(renderManVersionFromPack("OpenUSD 26.08 for RenderMan 28") == 28, "the pack's, from its version");
+    CHECK(renderManVersionFromPack("OpenUSD 26.11 for RenderMan 28") == 28, "the pack's, from its version");
     CHECK(renderManVersionFromPack("7.5.4.2") == 0, "none: 0");
 
     const std::string tree = PXR_NS::ArchGetEnv("RMANTREE");
@@ -372,7 +372,7 @@ USDCC_TEST(prman_runtime) {
     CHECK(!noVersion.enabled && !noVersion.noPlugins && noVersion.message.find("don't say which RenderMan") != std::string::npos,
           "a pack that doesn't say its RenderMan: %s", noVersion.message.c_str());
 
-    std::ofstream(fake / "usd" / "usd-plugins" / "prman.json") << R"({"pack": "prman", "version": "OpenUSD 26.08 for RenderMan 28"})";
+    std::ofstream(fake / "usd" / "usd-plugins" / "prman.json") << R"({"pack": "prman", "version": "OpenUSD 26.11 for RenderMan 28"})";
 #if defined(_WIN32)
     const char* const library = "lib/libprman.dll";
 #elif defined(__APPLE__)

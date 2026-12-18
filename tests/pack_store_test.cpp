@@ -476,7 +476,7 @@ USDCC_TEST(pack_renderman_follows_its_plugins_checkbox) {
     Store sandbox("prman");
     const std::filesystem::path pack = sandbox.pack("prman");
     sandbox.write(pack / "plugin/prman/plugInfo.json", R"({"Includes": ["plugin/usd/*/resources/"]})");
-    sandbox.write(pack / "usd-plugins/prman.json", R"({"pack": "prman", "version": "OpenUSD 26.08 for RenderMan 28"})");
+    sandbox.write(pack / "usd-plugins/prman.json", R"({"pack": "prman", "version": "OpenUSD 26.11 for RenderMan 28"})");
     const std::string id = "org.usdcc.pack.prman";
     std::filesystem::create_directories(sandbox.top / "renderman");
     usdcc::core::Settings settings;

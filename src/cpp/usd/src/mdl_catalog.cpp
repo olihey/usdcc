@@ -30,7 +30,7 @@ namespace fs = std::filesystem;
 
 namespace {
 // Changes when what's generated does, so old caches are written again.
-constexpr int kGeneratorVersion = 3;
+constexpr int kGeneratorVersion = 4;
 
 const TfToken& mdlToken() {
     static const TfToken token("mdl");
@@ -246,7 +246,7 @@ std::string MdlCatalog::writeDefinitions(const Entry& entry) {
         SdfPrimSpecHandle prim = SdfPrimSpec::New(layer->GetPseudoRoot(), name, SdfSpecifierDef, "Shader");
         if (!prim) continue;
         VtDictionary metadata;
-        metadata["context"] = std::string(definition.isMaterial ? "surface" : "pattern");
+        metadata["usdccContext"] = std::string(definition.isMaterial ? "surface" : "pattern");
         if (!definition.label.empty()) metadata["label"] = definition.label;
         if (!definition.help.empty()) metadata["help"] = definition.help;
         metadata["role"] = role;

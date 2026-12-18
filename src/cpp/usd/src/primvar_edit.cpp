@@ -130,7 +130,11 @@ bool gathered(VtValue& values, const VtIntArray& indices, int size) {
     if (!values.IsArrayValued()) values = repeated(values, 1);
     VtValue flat;
     std::string error;
-    if (!UsdGeomPrimvar::ComputeFlattened(&flat, values, indices, std::max(size, 1), &error)) return false;
+    // Indices outside the values give true, with no value and an error.
+    if (!UsdGeomPrimvar::ComputeFlattened(&flat, values, indices, std::max(size, 1), &error) || !error.empty() ||
+        flat.IsEmpty()) {
+        return false;
+    }
     values = std::move(flat);
     return true;
 }

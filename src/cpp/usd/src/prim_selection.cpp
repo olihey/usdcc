@@ -5,7 +5,9 @@
 #include <pxr/usd/usd/primRange.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/boundable.h>
+#include <pxr/usd/usdGeom/mesh.h>
 #include <pxr/usd/usdGeom/modelAPI.h>
+#include <pxr/usd/usdGeom/subset.h>
 #include <pxr/usd/usdGeom/tokens.h>
 
 #include <algorithm>
@@ -148,6 +150,31 @@ std::vector<PXR_NS::SdfPath> highlightCover(const PXR_NS::UsdStageRefPtr& stage,
     if (!levels.empty()) cover.insert(cover.end(), levels[0].begin(), levels[0].end());
     std::sort(cover.begin(), cover.end());
     return cover;
+}
+
+std::map<PXR_NS::SdfPath, PXR_NS::VtIntArray> subsetFaces(const PXR_NS::UsdStageRefPtr& stage,
+                                                          const std::vector<PXR_NS::SdfPath>& selection,
+                                                          PXR_NS::UsdTimeCode time) {
+    std::map<PXR_NS::SdfPath, std::set<int>> faces;
+    if (!stage) return {};
+    for (const PXR_NS::SdfPath& path : selection) {
+        const PXR_NS::UsdGeomSubset subset(stage->GetPrimAtPath(path));
+        if (!subset || subset.GetPrim().IsInstanceProxy()) continue;
+        PXR_NS::TfToken elementType;
+        if (!subset.GetElementTypeAttr().Get(&elementType) || elementType != PXR_NS::UsdGeomTokens->face) continue;
+        const PXR_NS::UsdGeomMesh mesh(subset.GetPrim().GetParent());
+        PXR_NS::VtIntArray indices;
+        if (!mesh || !subset.GetIndicesAttr().Get(&indices, time)) continue;
+        std::set<int>& kept = faces[mesh.GetPath()];
+        for (const int index : indices) {
+            if (index >= 0) kept.insert(index);
+        }
+    }
+    std::map<PXR_NS::SdfPath, PXR_NS::VtIntArray> result;
+    for (const auto& [mesh, kept] : faces) {
+        if (!kept.empty()) result[mesh] = PXR_NS::VtIntArray(kept.begin(), kept.end());
+    }
+    return result;
 }
 
 }  // namespace usdcc::usd::prim_selection

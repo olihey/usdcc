@@ -315,7 +315,7 @@ C++ and Python examples. **This caught a real bug:** at first it failed to load,
 - **Render delegates and file formats from a plugin folder:** only a schema was tried (§3.1).
 - **Compiled packages bringing their own USD libraries or Qt,** which the block list only stops by name (§3.10).
 - **The Python tests in Debug: the hang seen here no longer reproduces.** When this was written, two of the 42 Python tests hung in Debug (`python_exit_criterion`, `python_app_api`):
-  a binding taking a list, such as `usdcc.usd.select()`, hung in pybind11 before reaching the binding's code. Retried on 2026-11-05 against the `usd_typhoon` OpenUSD build,
+  a binding taking a list, such as `usdcc.usd.select()`, hung in pybind11 before reaching the binding's code. Retried on 2026-11-05 against the OpenUSD 26.08 build,
   after the merge with the settings and toast work: all three suites pass in Debug (the Python one 45 tests), also with Debug tests loading Release-built `_ui.pyd`/`_usd.pyd`
   from the shared `build/python/usdcc`. That clone's OpenUSD wasn't available to compare, so the cause wasn't found. Two Debug build problems were fixed on the way: `/bigobj`
   for `value_type_info.cpp` (C1128 unoptimised), and TBB's debug mode against the release TBB (FindUSD.cmake). If it comes back, `tools/native_stacks.py <pid>` (dbghelp

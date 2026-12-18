@@ -89,7 +89,7 @@ became the default renderer of a fresh profile.
 | Embree | 4.3.3: ray masks on, AVX-512 on, ISPC support off | 4.2.0 with ISPC support, ignore-invalid-rays, AVX-512 | **The asset's, no rebuild** (§7.1): it has the ISPC headers, and exports `rtcIntersect4/8/16`, all that MoonRay's own ISPC code calls |
 | OpenImageIO, OpenEXR, OpenColorIO | 2.5, 3.1, 2.2 | 2.4.8, 3.1.8, 2.2.1 | The asset's |
 | OpenSubdiv | 3.6.1 | 3.5.0 | The asset's |
-| Boost | 1.80, without program_options | program_options too | The asset's, and `libboost_program_options` 1.80 in the pack |
+| Boost | 1.80, only atomic, regex and iostreams | program_options, filesystem, system, thread, chrono, date_time too | The asset's, and those six libraries at 1.80 in the pack |
 | Lua, JsonCpp, log4cplus, Random123 | none | needed | Upstream's `building/` scripts, static where possible |
 | OpenVDB | 10.1 | 9.1 on Rocky 9 | The asset's, blosc included |
 | Open Image Denoise | none | 2.3.3 | Needed to build. Only `libdenoiser.so` and the `denoise` tool link it; the renderer didn't load it. Whether hdMoonray or Arras needs `libdenoiser` is phase 2 and 3 |
@@ -129,7 +129,7 @@ hook and a patch, below; the first pack published (from PR #85) predates that.
 | `openssl` | Apache-2.0 | OpenSSL 3, static, for libcurl |
 | `curl` | curl licence (MIT-style) | libcurl |
 | `oidn` | Apache-2.0, the same text as its weights' | Open Image Denoise, CPU only, and its weights |
-| `boost` | Boost Software License 1.0 | Boost.ProgramOptions |
+| `boost` | Boost Software License 1.0 | Boost.ProgramOptions, Filesystem, System, Thread, Chrono, DateTime |
 
 Fixed (the first pack published lacks these):
 
@@ -159,7 +159,9 @@ Settled:
   it, and nothing in a local session loads that. The hook ships only what the plugins, `execComp`,
   the shaders and the sessions' computations load, which also leaves out the library linked with CppUnit
   and Arras's test computations (8 of MoonRay's 72 libraries, and the 13 `Test*` shaders).
-- **From the system, not shipped:** libuuid, libatomic and the GCC runtime, zlib; libfreetype (§7.5).
+- **From the system, not shipped:** libuuid, libatomic and the GCC runtime, zlib. FreeType is built, static and
+  without PNG: the system's loads the system's libpng16.so.16, older than the OpenUSD asset's, and OpenImageIO
+  then misses `png_get_cICP`.
   libatomic isn't on every install.
 - **Apache-2.0 §4(b)**, changed files marked: the pack's `SOURCES.txt` names each patch and where it
   applies. Of the files the patches change only `MathUtil.h`
@@ -389,7 +391,7 @@ archives with their SHA-256. `"set": "optional"`, `"publish": false`, `linux-x64
 **Layout,** found by OpenUSD with nothing set:
 
 - `plugin/usd/moonray/`: `bin/execComp`, `lib/` (MoonRay, Arras, and JsonCpp, log4cplus, libcurl,
-  Open Image Denoise, Boost.ProgramOptions), `rdl2dso/` (the shaders, without their `.proxy` files), `sessions/`
+  Open Image Denoise, the six Boost libraries of §2), `rdl2dso/` (the shaders, without their `.proxy` files), `sessions/`
   and `plugin/` (the three plugin libraries).
 - `plugin/usd/hd_moonray`, `hd_moonray_debug` and `hdMoonrayAdapters`: a `resources/plugInfo.json` each.
   One file with all three registered only the first.
@@ -412,7 +414,7 @@ renders with each, through Arras in 1.1 s. No `execComp` was left.
 Arras client only (§2.1).
 
 **In CI:** the USD plugins workflow (`deps-usd-plugins.yml`) builds and checks the pack on `ubuntu-24.04`
-like the other packs, with `uuid-dev`, `libfreetype-dev`, `bison` and `flex` installed for it, and
+like the other packs, with `uuid-dev`, `bison` and `flex` installed for it, and
 publishes it beside the OpenUSD asset (`"publish": true`). A run started by hand can name one pack
 (`gh workflow run deps-usd-plugins.yml --ref <branch> -f pack=moonray`), to try it on a branch
 without building the others.
@@ -495,7 +497,7 @@ It was 371 MB here, and 160 MB without; the pack is 291 MB installed, 224 MB zip
 **The first start** of a newly installed MoonRay can take several seconds (5 to 17 s seen), while macOS
 checks its libraries, and blocks the UI. Later ones take 0.3 s.
 
-**Licences** beyond Linux's: FreeType's (FTL), and sse2neon's MIT notice, whose header is compiled in.
+**Licences** beyond Linux's (which has FreeType's FTL too): sse2neon's MIT notice, whose header is compiled in.
 
 **Not done:**
 

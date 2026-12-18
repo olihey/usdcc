@@ -1815,7 +1815,7 @@ QJsonObject ViewportViewPanel::saveSessionState() const {
     const PXR_NS::TfToken renderer = m_viewport->currentRendererPlugin();
     if (!renderer.IsEmpty()) state.insert(QStringLiteral("renderer"), QString::fromStdString(renderer.GetString()));
     if (!m_displayOverrides.isEmpty()) state.insert(QStringLiteral("display"), m_displayOverrides.toJson());
-    // {"HdEmbreeRendererPlugin": {"ty:maxBounces": 8}}: only what's overridden.
+    // {"HdEmbreeRendererPlugin": {"ambientOcclusionSamples": 8}}: only what's overridden.
     QJsonObject renderers;
     for (const auto& [pluginId, values] : m_rendererOverrides) {
         QJsonObject settings;

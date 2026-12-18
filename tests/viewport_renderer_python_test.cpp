@@ -78,30 +78,30 @@ USDCC_TEST(python_viewport_renderer_settings) {
     // What Embree offers, and its app-wide defaults through usdcc.settings.
     CHECK(run("import builtins\nbuiltins.info = {s.key: s for s in app.renderer_settings_info('HdEmbreeRendererPlugin')}\n"),
           "Embree's settings");
-    CHECK(evaluated("(info['ty:maxBounces'].type, info['ty:maxBounces'].label, info['ty:maxBounces'].settings_key)") ==
-              "('int', 'Max Bounces', 'Renderers/HdEmbreeRendererPlugin/ty:maxBounces')",
-          "Max Bounces: %s", evaluated("info['ty:maxBounces']").c_str());
-    CHECK(evaluated("usdcc.settings.get(info['ty:maxBounces'].settings_key) == info['ty:maxBounces'].default") == "True",
+    CHECK(evaluated("(info['ambientOcclusionSamples'].type, info['ambientOcclusionSamples'].label, info['ambientOcclusionSamples'].settings_key)") ==
+              "('int', 'Ambient Occlusion Samples', 'Renderers/HdEmbreeRendererPlugin/ambientOcclusionSamples')",
+          "Ambient Occlusion Samples: %s", evaluated("info['ambientOcclusionSamples']").c_str());
+    CHECK(evaluated("usdcc.settings.get(info['ambientOcclusionSamples'].settings_key) == info['ambientOcclusionSamples'].default") == "True",
           "its default is in usdcc.settings");
-    CHECK(run("usdcc.settings.set('Renderers/HdEmbreeRendererPlugin/ty:maxBounces', 9)\n"), "a new default");
-    CHECK(evaluated("v.renderer_setting('ty:maxBounces')") == "9", "which the viewport uses");
+    CHECK(run("usdcc.settings.set('Renderers/HdEmbreeRendererPlugin/ambientOcclusionSamples', 9)\n"), "a new default");
+    CHECK(evaluated("v.renderer_setting('ambientOcclusionSamples')") == "9", "which the viewport uses");
 
     // Overrides.
-    CHECK(run("v.set_renderer_setting('ty:maxBounces', 3)\nv.set_renderer_setting('ty:adaptiveThreshold', 1)\n"
-              "v.set_renderer_setting('ty:enableCaustics', True)\n"),
-          "three overrides");
-    CHECK(first->rendererSettingValues(kEmbree).at(PXR_NS::TfToken("ty:maxBounces")) == PXR_NS::VtValue(3),
+    CHECK(run("v.set_renderer_setting('ambientOcclusionSamples', 3)\nv.set_renderer_setting('enableLighting', True)\n"),
+          "two overrides");
+    CHECK(first->rendererSettingValues(kEmbree).at(PXR_NS::TfToken("ambientOcclusionSamples")) == PXR_NS::VtValue(3),
           "reach the viewport");
-    CHECK(first->rendererSettingValues(kEmbree).at(PXR_NS::TfToken("ty:adaptiveThreshold")) == PXR_NS::VtValue(1.0f),
-          "an int for a float, as the delegate's float");
     CHECK(evaluated("sorted(v.renderer_setting_overrides().items())") ==
-              "[('ty:adaptiveThreshold', 1.0), ('ty:enableCaustics', True), ('ty:maxBounces', 3)]",
+              "[('ambientOcclusionSamples', 3), ('enableLighting', True)]",
           "listed: %s", evaluated("sorted(v.renderer_setting_overrides().items())").c_str());
-    CHECK(run("usdcc.settings.set('Renderers/HdEmbreeRendererPlugin/ty:maxBounces', 12)\n") &&
-              evaluated("v.renderer_setting('ty:maxBounces')") == "3",
+    CHECK(run("v.set_renderer_setting('volumeRaymarchingStepSize', 1, renderer='HdStormRendererPlugin')\n") &&
+              first->rendererOverrides().at(kStorm).at(PXR_NS::TfToken("volumeRaymarchingStepSize")) == PXR_NS::VtValue(1.0f),
+          "an int for a float, as the delegate's float");
+    CHECK(run("usdcc.settings.set('Renderers/HdEmbreeRendererPlugin/ambientOcclusionSamples', 12)\n") &&
+              evaluated("v.renderer_setting('ambientOcclusionSamples')") == "3",
           "an override stays when the default changes");
-    CHECK(raises("v.set_renderer_setting('ty:maxBounces', 'many')", "TypeError"), "a str for an int");
-    CHECK(raises("v.set_renderer_setting('ty:maxBounces', 2.5)", "TypeError"), "a fraction for an int");
+    CHECK(raises("v.set_renderer_setting('ambientOcclusionSamples', 'many')", "TypeError"), "a str for an int");
+    CHECK(raises("v.set_renderer_setting('ambientOcclusionSamples', 2.5)", "TypeError"), "a fraction for an int");
     CHECK(raises("v.set_renderer_setting('noSuchSetting', 1)", "KeyError"), "a setting Embree hasn't");
     CHECK(raises("v.renderer_setting('noSuchSetting')", "KeyError"), "nor can be read");
 
@@ -111,7 +111,7 @@ USDCC_TEST(python_viewport_renderer_settings) {
     CHECK(evaluated("v.renderer_settings(renderer='HdStormRendererPlugin')['maxLights']") == "4", "and read back");
     CHECK(evaluated("'maxLights' in v.renderer_settings()") == "False", "not in Embree's");
 
-    CHECK(run("v.reset_renderer_setting('ty:maxBounces')\n") && evaluated("v.renderer_setting('ty:maxBounces')") == "12",
+    CHECK(run("v.reset_renderer_setting('ambientOcclusionSamples')\n") && evaluated("v.renderer_setting('ambientOcclusionSamples')") == "12",
           "a reset follows the default again");
     CHECK(run("v.reset_renderer_setting()\n") && evaluated("v.renderer_setting_overrides()") == "{}" &&
               first->rendererOverrides().contains(kStorm),
@@ -126,7 +126,7 @@ USDCC_TEST(python_viewport_renderer_settings) {
     CHECK(evaluated("usdcc_test_viewport.is_open()") == "False", "it says it's closed");
     CHECK(raises("usdcc_test_viewport.renderer()", "ValueError"), "and its calls raise");
     CHECK(evaluated("app.active_viewport().id") == std::to_string(second->id()), "the other is the active one now");
-    usdcc::core::Settings::instance().reset("Renderers/HdEmbreeRendererPlugin/ty:maxBounces");
+    usdcc::core::Settings::instance().reset("Renderers/HdEmbreeRendererPlugin/ambientOcclusionSamples");
 }
 
 USDCC_TEST(python_viewport_renderer_settings_event) {
@@ -150,13 +150,13 @@ builtins.v, builtins.w = usdcc.app.viewports()
 
     CHECK(run("v.set_renderer('HdEmbreeRendererPlugin')\n") && events() == "[" + a + "]", "a renderer set tells: %s",
           events().c_str());
-    CHECK(run("v.set_renderer_setting('ty:maxBounces', 3)\n") && events() == "[" + a + ", " + a + "]", "an override tells");
-    CHECK(run("v.set_renderer_setting('ty:maxBounces', 3)\n") && events() == "[" + a + ", " + a + "]",
+    CHECK(run("v.set_renderer_setting('ambientOcclusionSamples', 3)\n") && events() == "[" + a + ", " + a + "]", "an override tells");
+    CHECK(run("v.set_renderer_setting('ambientOcclusionSamples', 3)\n") && events() == "[" + a + ", " + a + "]",
           "the same value again doesn't");
-    CHECK(run("usdcc.settings.set('Renderers/HdEmbreeRendererPlugin/ty:maxBounces', 9)\n") &&
+    CHECK(run("usdcc.settings.set('Renderers/HdEmbreeRendererPlugin/ambientOcclusionSamples', 9)\n") &&
               events() == "[" + a + ", " + a + "]",
           "nor does a default it overrides");
-    CHECK(run("k = 'Renderers/HdEmbreeRendererPlugin/ty:tileSize'\nusdcc.settings.set(k, usdcc.settings.get(k) + 1)\n") &&
+    CHECK(run("k = 'Renderers/HdEmbreeRendererPlugin/randomNumberSeed'\nusdcc.settings.set(k, usdcc.settings.get(k) + 1)\n") &&
               events() == "[" + a + ", " + a + ", " + a + "]",
           "a default it follows does, for that viewport only (the other has no renderer): %s", events().c_str());
     CHECK(run("w.set_renderer_setting('maxLights', 2, renderer='HdStormRendererPlugin')\n") &&
@@ -165,12 +165,12 @@ builtins.v, builtins.w = usdcc.app.viewports()
     CHECK(run("v.reset_renderer_setting()\n") && evaluated("usdcc_test_events[-1]") == a && evaluated("len(usdcc_test_events)") == "5",
           "and a reset");
 
-    CHECK(run("usdcc_test_events_connection.disconnect()\nv.set_renderer_setting('ty:maxBounces', 5)\n") &&
+    CHECK(run("usdcc_test_events_connection.disconnect()\nv.set_renderer_setting('ambientOcclusionSamples', 5)\n") &&
               evaluated("len(usdcc_test_events)") == "5",
           "disconnecting ends the calls");
     usdcc::core::Settings& settings = usdcc::core::Settings::instance();
-    settings.reset("Renderers/HdEmbreeRendererPlugin/ty:maxBounces");
-    settings.reset("Renderers/HdEmbreeRendererPlugin/ty:tileSize");
+    settings.reset("Renderers/HdEmbreeRendererPlugin/ambientOcclusionSamples");
+    settings.reset("Renderers/HdEmbreeRendererPlugin/randomNumberSeed");
 }
 
 USDCC_TEST(python_viewport_display_overrides) {

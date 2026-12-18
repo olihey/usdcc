@@ -6,6 +6,7 @@
 #include "usdcc/core/log.h"
 #include "usdcc/usd/exclusive_renderers.h"
 #include "usdcc/usd/hvt_resources.h"
+#include "usdcc/usd/prim_selection.h"
 #include "usdcc/usd/renderer_settings.h"
 #include "viewport_gl_arena.h"
 
@@ -613,6 +614,7 @@ public:
     void setSelected(const PXR_NS::SdfPathVector& paths) override {
         m_selected = paths;
         if (m_scene) m_scene->setSelected(paths);
+        m_subsetFacesWanted = true;
         // The prims may have changed since the lead and hover were worked out (a selection
         // follows namespace edits): work them out again.
         m_leadTargets = {};
@@ -969,6 +971,25 @@ private:
         }
     }
 
+    // The faces of the selected GeomSubsets (prim_selection::subsetFaces()) as the frame pass's
+    // own selection, which Storm highlights together with the scene's. Worked out again when the
+    // selection, the time or the frame pass changes, and given to the pass only when they differ.
+    void applySubsetSelection(const PXR_NS::UsdStageRefPtr& stage, PXR_NS::UsdTimeCode time) {
+        if (!m_subsetFacesWanted && m_subsetFacesPass == m_framePass.get() && m_subsetFacesTime == time) return;
+        if (m_subsetFacesPass != m_framePass.get()) m_subsetFaces.clear();
+        m_subsetFacesWanted = false;
+        m_subsetFacesPass = m_framePass.get();
+        m_subsetFacesTime = time;
+        std::map<PXR_NS::SdfPath, PXR_NS::VtIntArray> faces = prim_selection::subsetFaces(stage, m_selected, time);
+        if (faces == m_subsetFaces) return;
+        m_subsetFaces = std::move(faces);
+        auto selection = std::make_shared<PXR_NS::HdSelection>();
+        for (const auto& [mesh, indices] : m_subsetFaces) {
+            selection->AddElements(PXR_NS::HdSelection::HighlightModeSelect, mesh, indices);
+        }
+        m_framePass->SetSelection(selection);
+    }
+
     // The stage's scene and the frame pass, made at the first frame of a stage (or joined:
     // useScene()), then the params for this frame. Another stage than the last frame's (the
     // window's setStage()) gets a scene of its own; the render delegate stays, with what it has
@@ -983,6 +1004,7 @@ private:
         applyEffects();
         applyOutline();
         m_scene->setTime(params.frame);
+        applySubsetSelection(root.GetStage(), params.frame);
 
         hvt::FramePassParams& pass = m_framePass->params();
         applyAov(pass);
@@ -1092,6 +1114,11 @@ private:
     PXR_NS::GfVec4f m_ambient{0.0f, 0.0f, 0.0f, 1.0f};
     PXR_NS::GfVec4f m_selectionColor{1.0f, 1.0f, 0.0f, 1.0f};
     PXR_NS::SdfPathVector m_selected;  // as setSelected() gave it, for a scene made by this one
+    // applySubsetSelection()'s faces, and the selection, time and frame pass they are for.
+    std::map<PXR_NS::SdfPath, PXR_NS::VtIntArray> m_subsetFaces;
+    bool m_subsetFacesWanted = true;
+    const hvt::FramePass* m_subsetFacesPass = nullptr;
+    PXR_NS::UsdTimeCode m_subsetFacesTime;
 };
 
 }  // namespace

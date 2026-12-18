@@ -23,7 +23,7 @@ world and light shaders, and a ramp or curve widget.
 | Identifier | `cycles:<node type>`, e.g. `cycles:principled_bsdf`. hdCycles takes `cycles:` and `cycles_` (checked) |
 | Material terminals | `outputs:cycles:surface`, `:displacement`, `:volume` (checked: hdCycles prefers the `cycles` network and falls back to the universal one) |
 | Property names | Inputs and plain outputs by the socket's `name`; closure outputs by its UI name (§2) |
-| Groups, labels, contexts | Written into the file by the generator: groups and labels from a table that follows Blender's Add menu, so the profile needs no group table; each node's context as `sdrMetadata`, which `shaderContextOf()` reads (§3.3) |
+| Groups, labels, contexts | Written into the file by the generator: groups and labels from a table that follows Blender's Add menu, so the profile needs no group table; each node's context as `sdrMetadata`'s `usdccContext`, which `shaderContextOf()` reads (§3.3) |
 | Cycles' implicit conversions | A profile flag lets the editor connect a float to a colour, as Cycles does (§4.3) |
 | Texture-mapping sockets (`tex_mapping.*`) | Left out: their names aren't USD names. Use a Mapping node (§3.2) |
 
@@ -142,11 +142,12 @@ the table holds only names, written for us.
 - **`role`:** Shader, Volume, Input, Texture, Color, Vector, Converter, Output, as Blender's menu
   has them (the displacement nodes are in Vector there). A node missing from the table goes to
   "Other", and the hook lists it, so a Cycles update shows what's new. At the pin, none is.
-- **`context`:** `surface` for a node with a closure output, `volume` for one of those in the
-  Volume group, `displacement` for `displacement` and `vector_displacement`, else `pattern`.
+- **`usdccContext`:** `surface` for a node with a closure output, `volume` for one of those in
+  the Volume group, `displacement` for `displacement` and `vector_displacement`, else `pattern`.
   The palette sorts by context first, as it does MaterialX's, and colours nodes by it. Sdr's
-  parser gives every `.usda` node the context `usda`, so it goes in `sdrMetadata`, which
-  `shaderContextOf()` now reads.
+  parser gives every `.usda` node the context `usda`, and from OpenUSD 26.11 writes it over a
+  `context` in `sdrMetadata` too, so it goes in `sdrMetadata` under a key of usdcc's own, which
+  `shaderContextOf()` reads.
 - **`label`:** Blender's name, where `shaderDisplayName()` wouldn't produce it: `mix_closure`
   is "Mix Shader", `add_closure` "Add Shader", `rgb_ramp` "Color Ramp", `hsv`
   "Hue/Saturation/Value", `rgb_to_bw` "RGB to BW", `color` "RGB", `uvmap` "UV Map".

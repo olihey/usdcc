@@ -315,12 +315,12 @@ def active_viewport_camera() -> ViewportCamera | None:
 class RendererSetting:
     """One of a render delegate's own settings, as ``renderer_settings_info()`` lists them.
 
-    - ``key``: what the delegate takes it by ("ty:maxBounces")
-    - ``label``: what it calls it ("Max Bounces")
+    - ``key``: what the delegate takes it by ("ambientOcclusionSamples")
+    - ``label``: what it calls it ("Ambient Occlusion Samples")
     - ``type``: "bool", "int", "float" or "string"
     - ``default``: the delegate's own default
     - ``settings_key``: its app-wide default's key in ``usdcc.settings``
-      ("Renderers/HdEmbreeRendererPlugin/ty:maxBounces")
+      ("Renderers/HdEmbreeRendererPlugin/ambientOcclusionSamples")
     """
 
     __slots__ = ("key", "label", "type", "default", "settings_key")

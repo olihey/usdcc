@@ -68,7 +68,7 @@ void Options::add(QCommandLineParser& parser) {
     parser.addOption({QStringLiteral("time-limit"), QStringLiteral("render: seconds per task; 0 until done."),
                       QStringLiteral("seconds")});
     parser.addOption({QStringLiteral("set"),
-                      QStringLiteral("render: a renderer's setting, as on the RenderSettings prim (embree:ty:maxBounces=8). "
+                      QStringLiteral("render: a renderer's setting, as on the RenderSettings prim (embree:convergedSamplesPerPixel=64). "
                                      "Repeatable."),
                       QStringLiteral("attribute=value")});
     // validate. (--profile is the program's own.)

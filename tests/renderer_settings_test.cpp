@@ -43,8 +43,8 @@ using usdcc::usd::ViewportViewPanel;
 namespace {
 const TfToken kEmbree("HdEmbreeRendererPlugin");
 const TfToken kStorm("HdStormRendererPlugin");
-const TfToken kBounces("ty:maxBounces");
-const std::string kBouncesKey = "Renderers/HdEmbreeRendererPlugin/ty:maxBounces";
+const TfToken kAoSamples("ambientOcclusionSamples");
+const std::string kAoSamplesKey = "Renderers/HdEmbreeRendererPlugin/ambientOcclusionSamples";
 
 const RendererSettingInfo* find(const std::vector<RendererSettingInfo>& settings, const TfToken& key) {
     const auto found = std::find_if(settings.begin(), settings.end(), [&key](const RendererSettingInfo& s) { return s.key == key; });
@@ -78,14 +78,14 @@ QJsonObject withEmbree(QJsonObject root, Change change) {
     return root;
 }
 
-// What it keeps of Embree with Max Bounces called `label`: a list no delegate gives, which
-// shows where one came from.
-QJsonObject withBouncesLabel(const QJsonObject& root, const QString& label) {
+// What it keeps of Embree with Ambient Occlusion Samples called `label`: a list no delegate
+// gives, which shows where one came from.
+QJsonObject withAoSamplesLabel(const QJsonObject& root, const QString& label) {
     return withEmbree(root, [&label](QJsonObject& embree) {
         QJsonArray settings = embree.value("settings").toArray();
         for (int i = 0; i < settings.size(); ++i) {
             QJsonObject setting = settings.at(i).toObject();
-            if (setting.value("key").toString() != QLatin1String(kBounces.GetText())) continue;
+            if (setting.value("key").toString() != QLatin1String(kAoSamples.GetText())) continue;
             setting.insert("label", label);
             setting.insert("default", 99);
             settings.replace(i, setting);
@@ -94,18 +94,18 @@ QJsonObject withBouncesLabel(const QJsonObject& root, const QString& label) {
     });
 }
 
-std::string bouncesLabel() {
-    const RendererSettingInfo* bounces = find(usdcc::usd::rendererSettings(kEmbree), kBounces);
-    return bounces ? bounces->label : std::string();
+std::string aoSamplesLabel() {
+    const RendererSettingInfo* aoSamples = find(usdcc::usd::rendererSettings(kEmbree), kAoSamples);
+    return aoSamples ? aoSamples->label : std::string();
 }
 }  // namespace
 
 USDCC_TEST(renderer_settings_of_a_delegate) {
     const std::vector<RendererSettingInfo>& embree = usdcc::usd::rendererSettings(kEmbree);
     CHECK(!embree.empty(), "Embree lists settings");
-    const RendererSettingInfo* bounces = find(embree, kBounces);
-    CHECK(bounces && bounces->type == SettingType::Int && bounces->defaultValue.IsHolding<int>() && bounces->label == "Max Bounces",
-          "its Max Bounces, an int with its label");
+    const RendererSettingInfo* aoSamples = find(embree, kAoSamples);
+    CHECK(aoSamples && aoSamples->type == SettingType::Int && aoSamples->defaultValue.IsHolding<int>() && aoSamples->label == "Ambient Occlusion Samples",
+          "its Ambient Occlusion Samples, an int with its label");
     const RendererSettingInfo* cubemap = find(usdcc::usd::rendererSettings(kStorm), TfToken("domeLightCubemapTargetMemory"));
     CHECK(cubemap && cubemap->type == SettingType::Int && cubemap->defaultValue.IsHolding<unsigned int>(),
           "Storm's unsigned cubemap memory, as an int");
@@ -136,20 +136,20 @@ USDCC_TEST(renderer_settings_defaults) {
     TestSettings testSettings;
     Settings& settings = Settings::instance();
     usdcc::usd::rendererSettingDefaults(kEmbree);  // what a viewport of it asks: defines them
-    const usdcc::core::SettingDefinition* definition = settings.definition(kBouncesKey);
+    const usdcc::core::SettingDefinition* definition = settings.definition(kAoSamplesKey);
     CHECK(definition && definition->category == "Renderers" && !definition->group.empty() && definition->type == SettingType::Int,
-          "Embree's Max Bounces on the Renderers page, in its renderer's group");
+          "Embree's Ambient Occlusion Samples on the Renderers page, in its renderer's group");
     usdcc::usd::defineRendererSettings();  // what the Settings dialog has done first
     CHECK(settings.contains("Renderers/HdStormRendererPlugin/maxLights"), "and every renderer's");
-    CHECK(usdcc::usd::isRendererSettingKey(kBouncesKey) && !usdcc::usd::isRendererSettingKey("Viewport/showGrid"),
+    CHECK(usdcc::usd::isRendererSettingKey(kAoSamplesKey) && !usdcc::usd::isRendererSettingKey("Viewport/showGrid"),
           "its key is a renderer's");
-    const RendererSettingInfo* bounces = find(usdcc::usd::rendererSettings(kEmbree), kBounces);
-    if (!bounces) return;  // said by renderer_settings_of_a_delegate
-    const VtValue builtIn = bounces->defaultValue;
-    CHECK(usdcc::usd::rendererSettingDefaults(kEmbree).at(kBounces) == builtIn, "the delegate's own default");
-    CHECK(settings.setValue(kBouncesKey, 7), "a value");
-    CHECK(usdcc::usd::rendererSettingDefaults(kEmbree).at(kBounces) == VtValue(7), "the default follows it");
-    settings.reset(kBouncesKey);
+    const RendererSettingInfo* aoSamples = find(usdcc::usd::rendererSettings(kEmbree), kAoSamples);
+    if (!aoSamples) return;  // said by renderer_settings_of_a_delegate
+    const VtValue builtIn = aoSamples->defaultValue;
+    CHECK(usdcc::usd::rendererSettingDefaults(kEmbree).at(kAoSamples) == builtIn, "the delegate's own default");
+    CHECK(settings.setValue(kAoSamplesKey, 7), "a value");
+    CHECK(usdcc::usd::rendererSettingDefaults(kEmbree).at(kAoSamples) == VtValue(7), "the default follows it");
+    settings.reset(kAoSamplesKey);
 }
 
 USDCC_TEST(renderer_settings_kept_between_runs) {
@@ -186,10 +186,10 @@ USDCC_TEST(renderer_settings_kept_between_runs) {
     CHECK(same(usdcc::usd::rendererSettings(kStorm), storm), "Storm's, with its unsigned");
 
     // The file's list is the one used, without a delegate.
-    writeKept(file, withBouncesLabel(written, QStringLiteral("From the file")));
+    writeKept(file, withAoSamplesLabel(written, QStringLiteral("From the file")));
     usdcc::usd::setRendererSettingsFile(path);
-    const RendererSettingInfo* bounces = find(usdcc::usd::rendererSettings(kEmbree), kBounces);
-    CHECK(bounces && bounces->label == "From the file" && bounces->defaultValue == VtValue(99), "the list comes from the file");
+    const RendererSettingInfo* aoSamples = find(usdcc::usd::rendererSettings(kEmbree), kAoSamples);
+    CHECK(aoSamples && aoSamples->label == "From the file" && aoSamples->defaultValue == VtValue(99), "the list comes from the file");
 
     // Every type a default has.
     writeKept(file, withEmbree(written, [](QJsonObject& kept) {
@@ -224,10 +224,10 @@ USDCC_TEST(renderer_settings_kept_between_runs) {
     CHECK(usdcc::usd::rendererAovs(kEmbree) == std::vector<TfToken>({TfToken("color"), TfToken("depth")}), "and the AOVs");
 
     // Read under something else (another library, usdcc or renderer): the delegate is asked.
-    const QJsonObject changed = withBouncesLabel(written, QStringLiteral("From the file"));
+    const QJsonObject changed = withAoSamplesLabel(written, QStringLiteral("From the file"));
     writeKept(file, withEmbree(changed, [](QJsonObject& kept) { kept.insert("stamp", "another usdcc"); }));
     usdcc::usd::setRendererSettingsFile(path);
-    CHECK(bouncesLabel() == "Max Bounces", "a list read under something else isn't used");
+    CHECK(aoSamplesLabel() == "Ambient Occlusion Samples", "a list read under something else isn't used");
     CHECK(readKept(file) == written, "and is replaced");
 
     // What isn't a whole list isn't used either.
@@ -237,13 +237,13 @@ USDCC_TEST(renderer_settings_kept_between_runs) {
                   kept.insert("settings", settings);
               }));
     usdcc::usd::setRendererSettingsFile(path);
-    CHECK(bouncesLabel() == "Max Bounces", "not a list with a setting it can't read");
+    CHECK(aoSamplesLabel() == "Ambient Occlusion Samples", "not a list with a setting it can't read");
     {
         QFile broken(file);
         if (broken.open(QIODevice::WriteOnly | QIODevice::Truncate)) broken.write("{ not JSON");
     }
     usdcc::usd::setRendererSettingsFile(path);
-    CHECK(bouncesLabel() == "Max Bounces", "not a file that isn't one");
+    CHECK(aoSamplesLabel() == "Ambient Occlusion Samples", "not a file that isn't one");
     CHECK(readKept(file).value("renderers").toObject().contains(kEmbree.GetText()), "which is written again");
 
     // A delegate an earlier run couldn't make: the pass before the Settings dialog doesn't
@@ -257,17 +257,17 @@ USDCC_TEST(renderer_settings_kept_between_runs) {
         CHECK(keptOfEmbree().value("failed").toBool(), "a delegate that failed before isn't asked for the dialog");
         CHECK(!usdcc::usd::rendererSettingDefaults(kEmbree).empty(), "it is by what uses it");
         CHECK(!keptOfEmbree().contains("failed") && !keptOfEmbree().value("settings").toArray().isEmpty(), "and its list kept then");
-        CHECK(Settings::instance().contains(kBouncesKey), "with its settings defined");
+        CHECK(Settings::instance().contains(kAoSamplesKey), "with its settings defined");
     }
 
     // A pack that finds another Arnold or RenderMan: every list is read again. Last, as the
     // note stays for the rest of the process.
     writeKept(file, changed);
     usdcc::usd::setRendererSettingsFile(path);
-    CHECK(bouncesLabel() == "From the file", "used as it is");
+    CHECK(aoSamplesLabel() == "From the file", "used as it is");
     usdcc::usd::noteRendererRuntime("Arnold 0.0.0.0 from a test");
     usdcc::usd::setRendererSettingsFile(path);
-    CHECK(bouncesLabel() == "Max Bounces", "not once a pack found another renderer");
+    CHECK(aoSamplesLabel() == "Ambient Occlusion Samples", "not once a pack found another renderer");
     const QString stamp = readKept(file).value("renderers").toObject().value(kEmbree.GetText()).toObject().value("stamp").toString();
     CHECK(stamp.contains(QStringLiteral("Arnold 0.0.0.0 from a test")), "which the list written then says");
 }
@@ -278,51 +278,51 @@ USDCC_TEST(renderer_settings_overrides) {
     usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()), dir.filePath(QStringLiteral("ui.ini")));
     usdcc::usd::defineRendererSettings();
     Settings& settings = Settings::instance();
-    settings.setValue(kBouncesKey, 9);
+    settings.setValue(kAoSamplesKey, 9);
 
     usdcc::usd::StageManager stages;
     auto toolSet = std::make_shared<usdcc::tools::ToolSet>();
     auto panel = std::make_unique<ViewportViewPanel>(&stages, nullptr, toolSet, nullptr);
     panel->hydraWindow()->setRendererPlugin(kEmbree);  // what it starts with; no engine here
     CHECK(panel->rendererOverrides().empty(), "a new viewport overrides nothing");
-    CHECK(panel->rendererSettingValues(kEmbree).at(kBounces) == VtValue(9), "and uses Settings > Renderers");
+    CHECK(panel->rendererSettingValues(kEmbree).at(kAoSamples) == VtValue(9), "and uses Settings > Renderers");
 
     int changes = 0;
     QObject::connect(panel.get(), &ViewportViewPanel::rendererSettingsChanged, [&changes]() { ++changes; });
-    panel->setRendererOverride(kEmbree, kBounces, VtValue(32));
+    panel->setRendererOverride(kEmbree, kAoSamples, VtValue(32));
     CHECK(changes == 1, "rendererSettingsChanged() fired: %d", changes);
-    settings.setValue(kBouncesKey, 4);
-    CHECK(panel->rendererSettingValues(kEmbree).at(kBounces) == VtValue(32), "an override stays when the setting changes");
+    settings.setValue(kAoSamplesKey, 4);
+    CHECK(panel->rendererSettingValues(kEmbree).at(kAoSamples) == VtValue(32), "an override stays when the setting changes");
 
     // Duplicated, and through a session, with a renderer this installation hasn't.
     std::unique_ptr<usdcc::ui::ViewPanel> copy(panel->duplicate());
     CHECK(static_cast<ViewportViewPanel*>(copy.get())->rendererOverrides() == panel->rendererOverrides(), "a duplicate has them");
     QJsonObject state = panel->saveSessionState();
     const QJsonObject saved = state.value(QStringLiteral("rendererSettings")).toObject();
-    CHECK(saved.value(QString::fromStdString(kEmbree.GetString())).toObject().value(QStringLiteral("ty:maxBounces")).toInt() == 32,
+    CHECK(saved.value(QString::fromStdString(kEmbree.GetString())).toObject().value(QStringLiteral("ambientOcclusionSamples")).toInt() == 32,
           "a session has the override");
     QJsonObject renderers = saved;
     renderers.insert(QStringLiteral("HdElsewhereRendererPlugin"), QJsonObject{{QStringLiteral("quality"), 3}});
     state.insert(QStringLiteral("rendererSettings"), renderers);
     auto restored = std::make_unique<ViewportViewPanel>(&stages, nullptr, toolSet, nullptr);
     restored->restoreSessionState(state);
-    CHECK(restored->rendererOverrides().at(kEmbree).at(kBounces) == VtValue(32), "restored as the delegate's int");
+    CHECK(restored->rendererOverrides().at(kEmbree).at(kAoSamples) == VtValue(32), "restored as the delegate's int");
     CHECK(restored->saveSessionState().value(QStringLiteral("rendererSettings")).toObject().contains(QStringLiteral("HdElsewhereRendererPlugin")),
           "an unknown renderer's are kept");
 
     // The dialog: the value shown, an edit overrides it, Default drops it.
     auto* dialog = panel->showRendererSettingsDialog();
-    auto* spin = dialog->findChild<QSpinBox*>(QStringLiteral("rendererSetting_ty:maxBounces"));
-    auto* reset = dialog->findChild<QToolButton*>(QStringLiteral("rendererSetting_ty:maxBounces_default"));
-    CHECK(spin && reset, "a row for Max Bounces");
+    auto* spin = dialog->findChild<QSpinBox*>(QStringLiteral("rendererSetting_ambientOcclusionSamples"));
+    auto* reset = dialog->findChild<QToolButton*>(QStringLiteral("rendererSetting_ambientOcclusionSamples_default"));
+    CHECK(spin && reset, "a row for Ambient Occlusion Samples");
     if (!spin || !reset) return;
     CHECK(spin->value() == 32 && reset->isEnabled(), "shows the override, with its Reset button enabled");
     reset->click();
-    CHECK(!overridden(*panel, kEmbree, kBounces) && spin->value() == 4 && !reset->isEnabled(),
+    CHECK(!overridden(*panel, kEmbree, kAoSamples) && spin->value() == 4 && !reset->isEnabled(),
           "Default drops it and shows the setting's 4 (%d)", spin->value());
     spin->setValue(16);
-    CHECK(panel->rendererSettingValues(kEmbree).at(kBounces) == VtValue(16) && reset->isEnabled(), "an edit overrides it");
+    CHECK(panel->rendererSettingValues(kEmbree).at(kAoSamples) == VtValue(16) && reset->isEnabled(), "an edit overrides it");
     CHECK(panel->showRendererSettingsDialog() == dialog, "one dialog at a time");
     dialog->close();
-    settings.reset(kBouncesKey);
+    settings.reset(kAoSamplesKey);
 }

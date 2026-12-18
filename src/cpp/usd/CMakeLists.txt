@@ -159,8 +159,10 @@ else()
     message(STATUS "OpenColorIO for color management: none in the OpenUSD install; viewports show sRGB")
 endif()
 # OpenEXR, also from the OpenUSD install: Save Image's linear EXR (docs/COLOR_MANAGEMENT.md §6).
-find_library(USDCC_OPENEXR_LIBRARY NAMES OpenEXR-3_1 OpenEXR HINTS "${USD_INSTALL}/lib" "${pxr_DIR}/lib" NO_DEFAULT_PATH)
-find_library(USDCC_IEX_LIBRARY NAMES Iex-3_1 Iex HINTS "${USD_INSTALL}/lib" "${pxr_DIR}/lib" NO_DEFAULT_PATH)
+# Windows has only the versioned names; the asset has OpenEXR 3.3 and Imath 3.1.
+find_library(USDCC_OPENEXR_LIBRARY NAMES OpenEXR-3_3 OpenEXR-3_1 OpenEXR HINTS "${USD_INSTALL}/lib" "${pxr_DIR}/lib"
+             NO_DEFAULT_PATH)
+find_library(USDCC_IEX_LIBRARY NAMES Iex-3_3 Iex-3_1 Iex HINTS "${USD_INSTALL}/lib" "${pxr_DIR}/lib" NO_DEFAULT_PATH)
 find_library(USDCC_IMATH_LIBRARY NAMES Imath-3_1 Imath HINTS "${USD_INSTALL}/lib" "${pxr_DIR}/lib" NO_DEFAULT_PATH)
 find_path(USDCC_OPENEXR_INCLUDE_DIR OpenEXR/ImfOutputFile.h HINTS "${USD_INSTALL}/include" "${pxr_DIR}/include"
           NO_DEFAULT_PATH)

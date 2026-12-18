@@ -6,7 +6,7 @@ setup behind all three: a config, a working color space, and a display and view 
 every image goes through on its way to the screen.
 
 Status: all five phases are built (2026-11-16).
-Checked on 2026-11-16 against OpenUSD 0.26.08 (`usd_typhoon`, built with `--opencolorio`),
+Checked on 2026-11-16 against OpenUSD 0.26.08 (built with `--opencolorio`),
 ovrtx 0.6.0 and the V-Ray App SDK 7. §1 describes usdcc before phase 1.
 
 ## 1. What happens today

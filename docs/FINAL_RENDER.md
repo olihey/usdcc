@@ -51,7 +51,7 @@ in the renderer's namespace:
 
 | Renderer | Namespace | Example |
 |---|---|---|
-| A Hydra delegate | Its plugin id without `Hd` and `RendererPlugin` | `embree:ty:maxBounces`, `storm:maxLights`, `arnold:AA_samples` |
+| A Hydra delegate | Its plugin id without `Hd` and `RendererPlugin` | `embree:convergedSamplesPerPixel`, `storm:maxLights`, `arnold:AA_samples` |
 | V-Ray | `vray` | `vray:noiseThreshold`, `vray:engine` |
 | RTX | `omni` | `omni:rtx:rendermode` (ovrtx's own), `omni:rtx:usdcc:samples` |
 
@@ -69,7 +69,7 @@ them. A field can name one as its `role` (C++ `RenderSettingField::role`, Python
 |---|---|---|---|
 | `samples` | samples (paths) per pixel at most | `usdcc:render:samples`, int | V-Ray panel's Max samples, RTX panel's Path Tracing samples; a Hydra delegate's `…convergedSamplesPerPixel` / `…samplesToConvergence` |
 | `noiseThreshold` | stop refining a pixel below this noise | `usdcc:render:noiseThreshold`, float | V-Ray's Noise threshold (panel and final); a Hydra delegate's `…convergedVariance` |
-| `maxBounces` | ray depth at most | `usdcc:render:maxBounces`, int | a Hydra delegate's `…maxBounces` (Embree's `ty:maxBounces`) |
+| `maxBounces` | ray depth at most | `usdcc:render:maxBounces`, int | a Hydra delegate's `…maxBounces` (Embree has none) |
 | `timeLimit` | seconds at most, 0: none | `usdcc:render:timeLimit`, double: the job's time limit (§2.3) | V-Ray panel's Max time, in minutes (`role_scale=60`) |
 
 - **A renderer's own attribute comes first.** Where the prim doesn't set it, the role's

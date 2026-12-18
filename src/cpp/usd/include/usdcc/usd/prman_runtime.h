@@ -37,7 +37,7 @@ struct RenderManStatus {
 // (_PRMANAPI_VERSION_MAJOR_), 0 if it says none.
 int renderManVersionFromHeader(std::string_view header);
 
-// The RenderMan major version a pack's "version" names ("OpenUSD 26.08 for
+// The RenderMan major version a pack's "version" names ("OpenUSD 26.11 for
 // RenderMan 28"), 0 if it names none.
 int renderManVersionFromPack(std::string_view packVersion);
 

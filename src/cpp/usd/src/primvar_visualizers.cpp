@@ -81,7 +81,11 @@ bool faceFrame(const VtVec3fArray& points, const VtIntArray& indices, std::size_
 // A primvar's values flattened, or else a schema attribute's of that name. False for neither.
 bool readNamed(const UsdPrim& prim, const std::string& name, UsdTimeCode time, VtValue& values) {
     const UsdGeomPrimvar primvar = UsdGeomPrimvarsAPI(prim).GetPrimvar(TfToken(name));
-    if (primvar && primvar.HasValue()) return primvar.ComputeFlattened(&values, time);
+    if (primvar && primvar.HasValue()) {
+        // Indices outside the values give true, with no value.
+        values = VtValue();
+        return primvar.ComputeFlattened(&values, time) && !values.IsEmpty();
+    }
     const UsdAttribute attribute = prim.GetAttribute(TfToken(name));
     return attribute && attribute.HasAuthoredValue() && attribute.Get(&values, time);
 }

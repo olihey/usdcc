@@ -5,9 +5,9 @@
 
 def Shader "background_shader" (
     sdrMetadata = {
-        string context = "surface"
         string label = "Background"
         string role = "Shader"
+        string usdccContext = "surface"
     }
 )
 {
@@ -29,9 +29,9 @@ def Shader "background_shader" (
 
 def Shader "checker_texture" (
     sdrMetadata = {
-        string context = "pattern"
         string label = "Checker Texture"
         string role = "Texture"
+        string usdccContext = "pattern"
     }
 )
 {
@@ -65,9 +65,9 @@ def Shader "checker_texture" (
 
 def Shader "displacement" (
     sdrMetadata = {
-        string context = "displacement"
         string label = "Displacement"
         string role = "Vector"
+        string usdccContext = "displacement"
     }
 )
 {
@@ -107,9 +107,9 @@ def Shader "displacement" (
 
 def Shader "emission" (
     sdrMetadata = {
-        string context = "surface"
         string label = "Emission"
         string role = "Shader"
+        string usdccContext = "surface"
     }
 )
 {
@@ -131,9 +131,9 @@ def Shader "emission" (
 
 def Shader "image_texture" (
     sdrMetadata = {
-        string context = "pattern"
         string label = "Image Texture"
         string role = "Texture"
+        string usdccContext = "pattern"
     }
 )
 {
@@ -220,9 +220,9 @@ def Shader "image_texture" (
 
 def Shader "math" (
     sdrMetadata = {
-        string context = "pattern"
         string label = "Math"
         string role = "Converter"
+        string usdccContext = "pattern"
     }
 )
 {
@@ -262,9 +262,9 @@ def Shader "math" (
 
 def Shader "mix" (
     sdrMetadata = {
-        string context = "pattern"
         string label = "Mix (Legacy)"
         string role = "Color"
+        string usdccContext = "pattern"
     }
 )
 {
@@ -304,9 +304,9 @@ def Shader "mix" (
 
 def Shader "mix_closure" (
     sdrMetadata = {
-        string context = "surface"
         string label = "Mix Shader"
         string role = "Shader"
+        string usdccContext = "surface"
     }
 )
 {
@@ -333,9 +333,9 @@ def Shader "mix_closure" (
 
 def Shader "mix_color" (
     sdrMetadata = {
-        string context = "pattern"
         string label = "Mix Color"
         string role = "Color"
+        string usdccContext = "pattern"
     }
 )
 {
@@ -381,9 +381,9 @@ def Shader "mix_color" (
 
 def Shader "noise_texture" (
     sdrMetadata = {
-        string context = "pattern"
         string label = "Noise Texture"
         string role = "Texture"
+        string usdccContext = "pattern"
     }
 )
 {
@@ -462,9 +462,9 @@ def Shader "noise_texture" (
 
 def Shader "principled_bsdf" (
     sdrMetadata = {
-        string context = "surface"
         string label = "Principled BSDF"
         string role = "Shader"
+        string usdccContext = "surface"
     }
 )
 {

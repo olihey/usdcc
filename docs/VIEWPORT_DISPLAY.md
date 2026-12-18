@@ -236,7 +236,7 @@ Display options' model: app-wide defaults with a viewport's own overrides.
   delegate made for the purpose, as `renderDelegateShading()` does (no GPU or GL context), and keeps
   them. Bools, numbers and strings are shown (an unsigned as an Int, a token or asset path as a
   String); other types are left out, as is `domeLightCameraVisibility`, which Display's Dome Light
-  Textures sets. Here: Storm 7, Embree 20 (its path tracer's `ty:` settings), Gatling 15.
+  Textures sets. Here: Storm 7, Embree 6, Gatling 15.
 - **Settings > Renderers:** a group per delegate, keyed `Renderers/<pluginId>/<key>`, defaulting to the
   delegate's own default, so Reset gives its value back. Defined when needed, not at start: making a
   delegate to list them takes Gatling about 0.7 s (its MDL runtime), Storm and Embree about 10 ms.
@@ -266,7 +266,7 @@ Display options' model: app-wide defaults with a viewport's own overrides.
   of the current renderer, with a Reset button, enabled while it's overridden; rebuilt for another renderer.
 - **Commands** (`GetRendererCommandDescriptors()`): listed under it in the Renderer menu, run with their
   arguments' defaults. Here only Gatling has one: Print Licenses.
-- **Sessions** keep the overrides as `"rendererSettings": {"HdEmbreeRendererPlugin": {"ty:maxBounces": 8}}`;
+- **Sessions** keep the overrides as `"rendererSettings": {"HdEmbreeRendererPlugin": {"ambientOcclusionSamples": 8}}`;
   a renderer this installation hasn't keeps its values for the next save. Duplicate copies them.
 - **Python** (`usdcc.app`, [SCRIPTING.md](SCRIPTING.md) §4.1): `viewports()` and `active_viewport()` give
   `Viewport` handles, by `ViewportViewPanel::id()`. A `Viewport` reads and switches its renderer and
@@ -284,9 +284,9 @@ Display options' model: app-wide defaults with a viewport's own overrides.
   import usdcc.app
   viewport = usdcc.app.active_viewport()
   viewport.set_renderer("HdEmbreeRendererPlugin")
-  viewport.set_renderer_setting("ty:maxBounces", 4)
-  viewport.renderer_settings()["ty:maxBounces"]            # 4
-  viewport.reset_renderer_setting("ty:maxBounces")         # back to Settings > Renderers' value
+  viewport.set_renderer_setting("ambientOcclusionSamples", 4)
+  viewport.renderer_settings()["ambientOcclusionSamples"]  # 4
+  viewport.reset_renderer_setting("ambientOcclusionSamples")  # back to Settings > Renderers' value
   ```
 - **Not done:** ranges and choices (delegates don't publish them), argument dialogs for commands,
   and `UsdRenderSettings` prims in viewports. Final renders read and write those

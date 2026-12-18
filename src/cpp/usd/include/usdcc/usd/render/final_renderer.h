@@ -34,9 +34,10 @@ struct USDCC_RENDER_API RenderSettingField {
         Color
     };
 
-    // The attribute on the RenderSettings prim: "arnold:AA_samples", "embree:ty:maxBounces".
+    // The attribute on the RenderSettings prim: "arnold:AA_samples",
+    // "embree:convergedSamplesPerPixel".
     std::string attribute;
-    // What the renderer takes it as: a Hydra delegate's setting key ("samplesToConvergence").
+    // What the renderer takes it as: a Hydra delegate's setting key ("convergedSamplesPerPixel").
     PXR_NS::TfToken rendererKey;
     std::string label;
     std::string group;  // empty: the renderer's general group
@@ -227,7 +228,7 @@ private:
 };
 
 // A setting's attribute on a RenderSettings prim: `key` as it is when it's in the namespace
-// already ("arnold:AA_samples"), else `ns:key` ("embree:ty:maxBounces").
+// already ("arnold:AA_samples"), else `ns:key` ("embree:convergedSamplesPerPixel").
 USDCC_RENDER_API std::string settingAttribute(const std::string& ns, const std::string& key);
 
 }  // namespace usdcc::render

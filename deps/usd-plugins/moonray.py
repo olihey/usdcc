@@ -8,8 +8,8 @@ the pin's downloads are unpacked.
 1. The dependencies the OpenUSD asset doesn't have, from the downloads, into
    <work>/deps: JsonCpp, log4cplus, Lua, Random123, ISPC, OpenSSL (static),
    CppUnit (only because scene_rdl2's CMake asks for it), Open Image Denoise,
-   libcurl, FreeType (static, on macOS alone), libmicrohttpd (only to build arras4_core; the one library that links
-   it, its HTTP server, is left out of the pack) and Boost.ProgramOptions, which the asset's Boost lacks. Everything the asset
+   libcurl, FreeType (static, without PNG), libmicrohttpd (only to build arras4_core; the one library that links
+   it, its HTTP server, is left out of the pack) and the Boost libraries the asset's Boost lacks (BOOST_LIBRARIES). Everything the asset
    has (TBB, Embree, OpenImageIO, OpenEXR, OpenVDB, OpenSubdiv, Boost) is the
    asset's.
 2. MoonRay's own projects, one after the other, into <work>/install.
@@ -47,6 +47,9 @@ PROJECTS = [
     ("moonray/hydra/hdMoonray", ["-DHDMOONRAY_ARRAS=ON", "-DHDMOONRAY_TOOLS=OFF"]),
     ("moonray/hydra/moonray_sdr_plugins", []),
 ]
+# The Boost libraries MoonRay's projects link that OpenUSD's build of Boost leaves out: it builds
+# only atomic, regex and iostreams.
+BOOST_LIBRARIES = ["program_options", "filesystem", "system", "thread", "chrono", "date_time"]
 # The dependencies whose code is in the pack, as a library or linked in.
 SHIPPED = ["jsoncpp", "log4cplus", "lua", "random123", "openssl", "oidn", "curl", "boost"]
 # The classes a material is made of, for the Material Editor. Not MoonRay's own copies of USD's
@@ -153,8 +156,9 @@ def build(ctx):
               "-DCURL_USE_LIBSSH2=OFF", "-DUSE_LIBIDN2=OFF", "-DCURL_BROTLI=OFF", "-DCURL_ZSTD=OFF",
               "-DUSE_NGHTTP2=OFF", "-DBUILD_LIBCURL_DOCS=OFF", "-DBUILD_MISC_DOCS=OFF", "-DENABLE_CURL_MANUAL=OFF")
         mark("curl")
-    if MACOS and not done("freetype"):
-        # Not the system's, as on Linux. Static: usdcc's Qt has a libfreetype of its own.
+    if not done("freetype"):
+        # Static: usdcc's Qt has a libfreetype of its own. Without PNG: the system's FreeType
+        # loads the system's libpng16.so.16, older than the asset's, which OpenImageIO needs.
         cmake("freetype", places["freetype"], prefix, "-DBUILD_SHARED_LIBS=OFF", "-DFT_DISABLE_ZLIB=ON",
               "-DFT_DISABLE_BZIP2=ON", "-DFT_DISABLE_PNG=ON", "-DFT_DISABLE_HARFBUZZ=ON", "-DFT_DISABLE_BROTLI=ON")
         mark("freetype")
@@ -165,8 +169,8 @@ def build(ctx):
         mark("microhttpd")
     boost = Path(places["boost"])
     if not done("boost"):
-        # The asset's Boost (1.80, on macOS 1.82) without ProgramOptions, which scene_rdl2 links.
-        run(["./bootstrap.sh", "--with-libraries=program_options"], cwd=boost, env=env)
+        # The asset's Boost version (1.80, on macOS 1.82), with the libraries it lacks.
+        run(["./bootstrap.sh", "--with-libraries=" + ",".join(BOOST_LIBRARIES)], cwd=boost, env=env)
         run(["./b2", f"-j{jobs}", "link=shared", "variant=release", "threading=multi",
              # Room for the rpath it gets below.
              *(["linkflags=-Wl,-headerpad_max_install_names"] if MACOS else []),
@@ -234,7 +238,8 @@ def build(ctx):
     for folder in ("bin", "lib", "rdl2dso", "sessions", "plugin", "coredata"):
         (root / folder).mkdir(parents=True, exist_ok=True)
     shutil.copy2(install / "bin" / "execComp", root / "bin")
-    for name in ("libjsoncpp", "liblog4cplus", "libOpenImageDenoise", "libcurl", "libboost_program_options"):
+    boost_names = tuple("libboost_" + name for name in BOOST_LIBRARIES)
+    for name in ("libjsoncpp", "liblog4cplus", "libOpenImageDenoise", "libcurl", *boost_names):
         for file in sorted((deps / "lib").glob(name + ("*.dylib" if MACOS else "*.so*"))):
             target = root / "lib" / file.name
             if file.is_symlink():
@@ -348,8 +353,8 @@ def build(ctx):
         if not found:
             raise SystemExit(f"no notice at the top of {sse2neon}")
         (notices / "moonray" / "LICENSE-sse2neon").write_text(re.sub(r"(?m)^(//| ?/\*| \*/?) ?", "", found.group(0)))
-        (notices / "freetype").mkdir(parents=True, exist_ok=True)
-        shutil.copy2(Path(places["freetype"]) / "docs" / "FTL.TXT", notices / "freetype" / "LICENSE-FTL.TXT")
-        licences["freetype"] = notices / "freetype"
+    (notices / "freetype").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(Path(places["freetype"]) / "docs" / "FTL.TXT", notices / "freetype" / "LICENSE-FTL.TXT")
+    licences["freetype"] = notices / "freetype"
     licences["moonray"] = notices / "moonray"
     return licences
