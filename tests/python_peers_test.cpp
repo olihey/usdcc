@@ -88,7 +88,12 @@ USDCC_TEST(python_peers_rooms_from_a_script) {
     CHECK(pythonUntil("came == ['Ben'] and [p.name for p in room.peers()] == ['Anna', 'Ben']"),
           "the script doesn't see Ben");
 
-    // Ben, in C++, to the script.
+    // Ben, in C++, to the script. Ben listens first: his own message comes back to him, and may
+    // do so while the checks below wait for the script.
+    QList<Message> benMessages;
+    QObject context;
+    QObject::connect(benRoom->channel("notes.ping"), &Channel::received, &context,
+                     [&](const Message& m) { benMessages.append(m); });
     benRoom->channel("notes.ping")->send("added", {{"text", "New note on /World/hero"}}, QByteArray("\x01\x02", 2));
     benRoom->state("notes.items")->set("/World/hero", QJsonObject{{"text", "too shiny"}});
     benRoom->peerState("notes.where")->set("/World/hero");
@@ -101,10 +106,6 @@ USDCC_TEST(python_peers_rooms_from_a_script) {
           "reading the maps from the script");
 
     // The script to Ben: a message, a map, a private message and a notification.
-    QList<Message> benMessages;
-    QObject context;
-    QObject::connect(benRoom->channel("notes.ping"), &Channel::received, &context,
-                     [&](const Message& m) { benMessages.append(m); });
     CHECK(python("chat.send('reply', {'n': 1})\n"
                  "room.state('notes.items').set('/World/lamp', [1, 'two', None])\n"
                  "room.state('notes.items').remove('/World/hero')\n"
