@@ -43,7 +43,8 @@ is an assumption until it's tried.
   no metadata names is still an item.
 - **Outside libraries nothing is written beside the files.** Generated thumbnails of any other
   folder go in a local cache with the same layout (§4.3).
-- **Thumbnails are made on request, and kept on the user's machine** (§4.6). Two settings
+- **Thumbnails are made on request, and kept on the user's machine** (§4.6). Only an image on
+  this machine or a share is scaled down without asking, as that renders nothing. Two settings
   change that: when usdcc makes them (never, on request, by itself for local files, by itself
   everywhere) and whether they're stored in libraries. A library says both for itself in its
   root's `assets.json`, on any source and without a studio config, so one whose thumbnails are
@@ -226,7 +227,8 @@ Rendering a USD file from WebDAV or S3 means downloading it and what it referenc
 - **In a library that stores them and can be written, what it renders is saved into
   `.asset_info`,** so one person's rendering is everyone's thumbnail. No server has to make
   them; one that does is an extra (§8.8), and says that usdcc makes none (§4.6).
-- **Textures under a size limit** are fetched and scaled, as that's one file.
+- **An image on a server is fetched and scaled by itself only under `always`** (§4.6), and
+  then only under a size limit, as that's one file. A larger one waits for Render Thumbnail.
 
 ### 4.6 When they're made, and where they're kept
 
@@ -239,8 +241,12 @@ Two settings:
 
 - **`never`:** usdcc makes none, with any generator of §4.2, and Render Thumbnail is disabled.
   What's there already is still shown: the first four of §4.1.
-- **`request`:** only when asked. That's Render Thumbnail, for the selection or the folder, and
-  the box in Save to Library (§8.3).
+- **`request`:** what has to be rendered, a model or a material, only when asked. That's
+  Render Thumbnail, for the selection or the folder, and the box in Save to Library (§8.3).
+- **An image on this machine or a share is scaled by itself under `request` too,** for what's
+  on screen (§4.4): it's a picture already, nothing is rendered or downloaded for it, and a
+  folder of textures shows as pictures as it does in a file manager. One on a server waits to
+  be asked for, as a model does. `never` stops this as well, in the settings and in a library.
 - **`local`:** as `request`, and by itself for what's on screen (§4.4) when the file is on this
   machine or a share.
 - **`always`:** by itself for files on servers too, which downloads each one and what it
@@ -877,11 +883,7 @@ phase 1 gives the panel its drags whenever it comes.
 16. **A resolver that isn't one of usdcc's protocols** has no conditional save (§8.3): two people
     tagging in the same second can lose one change. Accepted, and said in the plugin
     documentation, unless such a resolver turns up with a way to ask.
-17. **Images under `request`** (§4.6): scaling a local image is cheap and writes nothing but the
-    cache, and with the default the Open dialog's icons show file icons for a folder of textures
-    until Render Thumbnail is asked for. Let `request` still scale local images by itself, and
-    keep it to what's rendered with Storm? Recommended, to be decided before phase 1.
-18. **A library that asks for `"store": true` on a user who'd rather write nothing anywhere**
+17. **A library that asks for `"store": true` on a user who'd rather write nothing anywhere**
     (§4.6): the library wins as planned. A third value of the setting, "never, whatever a
     library says", if someone needs it.
 
