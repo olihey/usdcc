@@ -97,30 +97,30 @@ USDCC_TEST(render_settings_panel) {
     auto* page = panel->findChild<QWidget*>(QStringLiteral("renderSettingsRendererPage"));
     auto* form = page ? qobject_cast<QFormLayout*>(page->layout()) : nullptr;
     CHECK(form && form->rowCount() > 3, "the Renderer tab has Embree's settings: %d rows", form ? form->rowCount() : 0);
-    // Max Bounces, an int: the spin box in its row.
-    QSpinBox* bounces = nullptr;
+    // Ambient Occlusion Samples, an int: the spin box in its row.
+    QSpinBox* samples = nullptr;
     QToolButton* reset = nullptr;
     for (int row = 0; form && row < form->rowCount(); ++row) {
         auto* label = form->itemAt(row, QFormLayout::LabelRole) ? qobject_cast<QLabel*>(form->itemAt(row, QFormLayout::LabelRole)->widget()) : nullptr;
-        if (!label || label->text() != QStringLiteral("Max Bounces")) continue;
+        if (!label || label->text() != QStringLiteral("Ambient Occlusion Samples")) continue;
         QWidget* field = form->itemAt(row, QFormLayout::FieldRole)->widget();
-        bounces = field->findChild<QSpinBox*>();
+        samples = field->findChild<QSpinBox*>();
         reset = field->findChild<QToolButton*>();
     }
-    CHECK(bounces && reset, "Max Bounces with its reset");
-    if (!bounces || !reset) return;
+    CHECK(samples && reset, "Ambient Occlusion Samples with its reset");
+    if (!samples || !reset) return;
     CHECK(!reset->isEnabled(), "not authored: nothing to reset");
-    bounces->setValue(3);
-    Q_EMIT bounces->editingFinished();
+    samples->setValue(3);
+    Q_EMIT samples->editingFinished();
     QApplication::processEvents();
-    const UsdAttribute attr = stage->usdStage()->GetPrimAtPath(panel->settingsPath()).GetAttribute(TfToken("embree:ty:maxBounces"));
+    const UsdAttribute attr = stage->usdStage()->GetPrimAtPath(panel->settingsPath()).GetAttribute(TfToken("embree:ambientOcclusionSamples"));
     int value = 0;
-    CHECK(attr && attr.Get(&value) && value == 3, "written as embree:ty:maxBounces");
+    CHECK(attr && attr.Get(&value) && value == 3, "written as embree:ambientOcclusionSamples");
     // The panel refreshes on a timer.
     (void)QTest::qWaitFor([reset]() { return reset->isEnabled(); }, 2000);
     CHECK(reset->isEnabled(), "authored: reset is on");
     reset->click();
-    CHECK(!stage->usdStage()->GetPrimAtPath(panel->settingsPath()).GetAttribute(TfToken("embree:ty:maxBounces")),
+    CHECK(!stage->usdStage()->GetPrimAtPath(panel->settingsPath()).GetAttribute(TfToken("embree:ambientOcclusionSamples")),
           "reset clears it");
 
     // AOVs: Add offers Storm's, and a RenderVar it can't render is flagged.

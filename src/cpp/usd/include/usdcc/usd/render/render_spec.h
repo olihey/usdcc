@@ -3,7 +3,7 @@
 // A stage's UsdRender prims, as final rendering reads and writes them (docs/FINAL_RENDER.md
 // §2). A RenderSettings prim holds:
 // - UsdRender's own attributes: camera, resolution, pixel aspect, products and their vars;
-// - each renderer's settings, namespaced ("arnold:AA_samples", "embree:samplesToConvergence");
+// - each renderer's settings, namespaced ("arnold:AA_samples", "embree:convergedSamplesPerPixel");
 // - usdcc's job options, under usdcc:render: (renderer, frames, output, tiles, ...).
 // What isn't authored comes from Settings > Final Render. Qt-free apart from that lookup.
 

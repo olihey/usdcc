@@ -1051,7 +1051,7 @@ Found and fixed on 2026-12-10, on Windows. In the 26.12.3 release.
 ### Phase 0 results (macOS)
 
 Run on 2026-12-03 on Apple silicon, macOS, OpenGL 4.1 Core through Qt, Storm on Metal,
-against our OpenUSD install (NVIDIA's fork at 26.08), with HVT at `87dde8a`. 30 checks, all
+against our OpenUSD install (26.08 then), with HVT at `87dde8a`. 30 checks, all
 pass; clean under Guard Malloc. How to build and run it is at the top of
 `tools/hvt_spike/CMakeLists.txt`.
 
@@ -1218,10 +1218,10 @@ And without a menu entry: several viewports of one stage sharing one population 
 
 ## 8. Risks and open questions
 
-1. **Does it build against our OpenUSD?** Ours is NVIDIA's fork at 26.08
-   (`deps/usd.json`). HVT pins stock 26.8. **macOS: yes**, with no errors and no compiler
-   warnings (§6 "Phase 0 results"). **Windows: yes**, the same. **Linux (WSL): yes**; one
-   warning from an OpenUSD header.
+1. **Does it build against our OpenUSD?** Ours is Pixar's 26.11.1 (`deps/usd.json`); it was
+   26.08 when these were checked. HVT pins stock 26.8. **macOS: yes**, with no errors and no
+   compiler warnings (§6 "Phase 0 results"), and again with 26.11 on 2026-12-18. **Windows:
+   yes**, the same. **Linux (WSL): yes**; one warning from an OpenUSD header.
 2. **Do an engine's textures work as a frame pass's inputs?** The binding takes a texture
    handle, a render buffer and a renderer name. Whether a handle alone is enough, and
    whether the engine's colour is before or after its colour correction, is to try.

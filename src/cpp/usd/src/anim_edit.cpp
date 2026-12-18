@@ -586,6 +586,15 @@ bool setExtrapolation(const UsdAttribute& attribute, bool after, const TsExtrapo
     return attribute.SetSpline(spline);
 }
 
+// OpenUSD 26.11 deprecates a spline's inner loops and means to remove them; until then the Curve
+// Editor's Inner Loop uses them, and OpenUSD warns at run time when one is set.
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma warning(push)
+#pragma warning(disable : 4996)
+#else
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
 bool setInnerLoop(const UsdAttribute& attribute, double from, double to, int before, int after) {
     if (!hasCurve(attribute)) return false;
     localizeAnimation(attribute);
@@ -600,6 +609,11 @@ bool setInnerLoop(const UsdAttribute& attribute, double from, double to, int bef
     spline.SetInnerLoopParams(loop);
     return attribute.SetSpline(spline);
 }
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma warning(pop)
+#else
+#pragma GCC diagnostic pop
+#endif
 
 TsSpline movedKnots(const TsSpline& spline, const std::vector<double>& times, double offset, double delta) {
     TsSpline moved = spline;

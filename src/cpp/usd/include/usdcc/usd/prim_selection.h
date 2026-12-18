@@ -3,9 +3,11 @@
 // What Edit > Selection selects (docs/SELECTION_MENU.md): prims of the stage picked by
 // type, applied schema or a test of your own. Qt-free; the menu is selection_menu.h.
 
+#include <pxr/base/vt/array.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/common.h>
 #include <pxr/usd/usd/prim.h>
+#include <pxr/usd/usd/timeCode.h>
 
 #include <cstddef>
 #include <functional>
@@ -55,5 +57,14 @@ Counts count(const PXR_NS::UsdStageRefPtr& stage);
 // Sorted. Depends on the stage's namespace: work it out again when that changes.
 std::vector<PXR_NS::SdfPath> highlightCover(const PXR_NS::UsdStageRefPtr& stage,
                                             const std::vector<PXR_NS::SdfPath>& selection);
+
+// The faces that the selected face GeomSubsets of `selection` name, by their mesh's path, sorted
+// and once each: what a viewport highlights for a subset. Hydra's selection scene index marks
+// only gprims, so a subset selected on its own is highlighted through these faces, as part of
+// its mesh. A subset in a native instance (an instance proxy) is left out: its mesh in Hydra is
+// the prototype's, shared by every instance.
+std::map<PXR_NS::SdfPath, PXR_NS::VtIntArray> subsetFaces(const PXR_NS::UsdStageRefPtr& stage,
+                                                          const std::vector<PXR_NS::SdfPath>& selection,
+                                                          PXR_NS::UsdTimeCode time);
 
 }  // namespace usdcc::usd::prim_selection

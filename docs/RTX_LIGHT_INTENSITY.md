@@ -6,8 +6,8 @@ measures the difference and adds an option that makes RTX Render show a stage at
 brightness, with a multiplier on top.
 
 Status: phase 1 (the camera) is built. Phase 2 (scaling lights) waits until phase 1's
-effect has been tried on real scenes. Measured on 2026-11-12 with OpenUSD 0.26.08
-(`usd_typhoon`), ovrtx 0.6.0 / ovstage 0.3.0 as pinned in
+effect has been tried on real scenes. Measured on 2026-11-12 with OpenUSD 0.26.08,
+ovrtx 0.6.0 / ovstage 0.3.0 as pinned in
 [deps/rtx-native.json](../deps/rtx-native.json), an RTX 4090.
 
 ## 1. What RTX does today

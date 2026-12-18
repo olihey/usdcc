@@ -473,9 +473,12 @@ USDCC_TEST(final_render_embree) {
     CHECK(!rendersRegions(TfToken("HdMoonrayRendererPlugin")) && !rendersRegions(TfToken("HdMoonrayRendererDebugPlugin")),
           "MoonRay doesn't: it renders the whole view at a tile's size");
     const std::vector<RenderSettingField> schema = renderer->settingsSchema();
-    const auto bounces = std::find_if(schema.begin(), schema.end(), [](const RenderSettingField& f) { return f.rendererKey == TfToken("ty:maxBounces"); });
-    CHECK(bounces != schema.end() && bounces->attribute == "embree:ty:maxBounces", "Max Bounces as embree:ty:maxBounces");
-    CHECK(bounces != schema.end() && bounces->role == roles::maxBounces, "with the maxBounces role (FINAL_RENDER.md §2.2)");
+    const auto converged = std::find_if(schema.begin(), schema.end(), [](const RenderSettingField& f) {
+        return f.rendererKey == TfToken("convergedSamplesPerPixel");
+    });
+    CHECK(converged != schema.end() && converged->attribute == "embree:convergedSamplesPerPixel",
+          "Samples To Convergence as embree:convergedSamplesPerPixel");
+    CHECK(converged != schema.end() && converged->role == roles::samples, "with the samples role (FINAL_RENDER.md §2.2)");
     // The AOVs the panel offers: what the engine would keep, color first.
     const std::vector<std::string> aovs = renderer->aovNames();
     const auto has = [](const std::vector<std::string>& list, const char* name) {
@@ -496,10 +499,7 @@ USDCC_TEST(final_render_embree) {
     setJobOption(prim, jobattr::renderer, VtValue(std::string("HdEmbreeRendererPlugin")));
     setJobOption(prim, jobattr::output, VtValue((dir.path() + "/<stage>_<settings>").toStdString()));
     setJobOption(prim, jobattr::timeLimit, VtValue(30.0));
-    const auto samples = std::find_if(schema.begin(), schema.end(), [](const RenderSettingField& f) {
-        return f.rendererKey == TfToken("samplesToConvergence");
-    });
-    if (samples != schema.end()) setFieldValue(prim, *samples, VtValue(8));
+    if (converged != schema.end()) setFieldValue(prim, *converged, VtValue(8));
     // A depth AOV, first, so it's the one the queue previews: where the sphere is.
     SdfPathVector products;
     UsdRenderSettings(prim).GetProductsRel().GetForwardedTargets(&products);

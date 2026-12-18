@@ -28,7 +28,7 @@ there; no pin yet (§7 phase 6). Optional packs are installed in the app, and up
   `C:\Users\olive\DEV\git\USD`, whose `tools/build.ps1` is a list of commented-out commands
   with machine paths. Its submodules are OpenUSD, Aurora, Cycles, Gatling, Adobe's
   USD-Fileformat-plugins and usdtweak.
-- **Only Gatling is built against the OpenUSD usdcc uses** (`build/usd_typhoon`, since
+- **Only Gatling is built against the OpenUSD usdcc uses** (26.08, since
   2026-11-11). The Cycles and Adobe builds there are configured against the older
   `build/usd`, and Aurora and Arnold aren't built.
 - So a CI build or a release has Storm and Embree only, and a local build has whatever
@@ -63,7 +63,7 @@ there; no pin yet (§7 phase 6). Optional packs are installed in the app, and up
 
 ## 3. The plugins
 
-| Pack | Source and licence | Needs | Against our OpenUSD (26.08, `typhoon/main`) |
+| Pack | Source and licence | Needs | Against our OpenUSD (26.08, before 26.11 from Pixar) |
 |---|---|---|---|
 | `adobe-fileformats` | `adobe/USD-Fileformat-plugins` 2026.07, Apache-2.0 | Fetches its own small dependencies (TinyGLTF, fmt, Happly, spz, ...). FBX needs Autodesk's FBX SDK, SBSAR needs Adobe's Substance SDK | **Proven:** builds unpatched against the published asset and passes the pack check, on Windows (§7 phase 1) and on Linux (phase 8), though its README only names USD 23.08–25.11 |
 | `gatling` | `pablode/gatling`, **GPL-3.0** | NVIDIA's MDL SDK binaries; many submodules. A Vulkan ray tracing GPU to run | **Proven:** commit `945f47d` with MDL SDK 2026.0.2 builds unpatched against the published asset and renders (§7 phase 3). 110 MB installed, 109 of them `libmdl_sdk.dll`; 58 MB zipped |
@@ -1011,14 +1011,14 @@ through hdCycles on macOS, [CYCLES_NODES.md](CYCLES_NODES.md) §8), volumes, Lin
 
 | # | Question | Assumption until decided |
 |---|---|---|
-| 1 | Do the plugins build against 26.08 from `typhoon/main` at all? Gatling and Adobe's are proven; arnold-usd names 25.11 as its newest | Try each locally before its phase; carry small fixes as patches in `deps/usd-plugins/` |
+| 1 | Do the plugins build against 26.08 at all? Gatling and Adobe's are proven; arnold-usd names 25.11 as its newest | Try each locally before its phase; carry small fixes as patches in `deps/usd-plugins/` |
 | 2 | May usdcc publish a GPL-3.0 Gatling pack as a separate download? | **Reviewed (2026-11-27, §5):** not for the standard release, which ships the RTX and V-Ray integrations and not the combination's source. Yes as part of the GPL-3.0 configuration (Blender's), whose tools and source lock now include it; that configuration's renewed review for the current OpenUSD pin is still to do |
 | 3 | May a `usdfbx` or hdArnold built against the vendor's SDK be published without the SDK? | `usdfbx`: no, `local` only; the FBX SDK's licence is still to read. For Arnold, read on 2026-11-26 ([ARNOLD_CI.md](ARNOLD_CI.md) §6): its EULA and Autodesk's Terms of Use don't forbid the plugins without the core, Gaffer publishes its own so, and only the Terms' §13(b) is worth Autodesk's written word. **Published 2026-11-28 without that word yet** (§5), the maintainer's decision; the question still goes to Autodesk |
 | 4 | Does hdAurora build against a stock OpenUSD? | **Yes** (2026-11-23), with a three-change patch (§7 phase 6). Whether it renders in usdcc is still open |
 | 5 | Switch OpenUSD to oneTBB? | **Yes** (2026-11-23): usdcc built against it and all its tests pass (§7 phase 4) |
 | 6 | Are the Releases page's `deps/...` entries getting too many (RELEASE.md §7 item 2)? | Packs add assets to existing releases, not new releases, so no |
 | 7 | Should usdcc set `USD_FILEFORMATS_WRITE_USDPREVIEWSURFACE=0`? It ends the warning at the first file read, but then an imported material is only an OpenPBR MaterialX network, which a delegate without MaterialX can't show | No: keep Adobe's default and the one warning in the log. A setting in Settings > USD when someone wants it |
-| 8 | Does HdMoonRay build against 26.08 from `typhoon/main`, with the asset's Boost, TBB, Embree and OpenImageIO? | MoonRay itself does, oneTBB, OpenVDB and Embree included ([MOONRAY.md](MOONRAY.md) §7.1); HdMoonRay too, with a patch (§7.2) |
+| 8 | Does HdMoonRay build against 26.08, with the asset's Boost, TBB, Embree and OpenImageIO? | MoonRay itself does, oneTBB, OpenVDB and Embree included ([MOONRAY.md](MOONRAY.md) §7.1); HdMoonRay too, with a patch (§7.2) |
 | 9 | Does HdMoonRay render in-process without Arras? | Yes by its source: `hd_moonray_debug` does, `hd_moonray` doesn't. Both render in usdcc's viewport; Arras is the safer one ([MOONRAY.md](MOONRAY.md) §7.2, §7.3) |
 | 10 | MoonRay on macOS before usdcc runs there? | No: phase 10 follows the macOS build, not the other way round |
 

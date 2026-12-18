@@ -120,7 +120,7 @@ USDCC_TEST(node_render_arguments) {
 
     Parsed good({QStringLiteral("render"), QStringLiteral("shot.usda"), QStringLiteral("--frames"), QStringLiteral("1-3"),
                  QStringLiteral("--output"), QStringLiteral("out/<stage>.####.exr"), QStringLiteral("--tiles"),
-                 QStringLiteral("2x2"), QStringLiteral("--set"), QStringLiteral("embree:ty:maxBounces=8")});
+                 QStringLiteral("2x2"), QStringLiteral("--set"), QStringLiteral("embree:ambientOcclusionSamples=8")});
     RenderArguments arguments;
     // An absolute folder on every platform: C:/farm/job on Windows, /farm/job elsewhere.
     const QString farm = QDir::rootPath() + QStringLiteral("farm/job");
@@ -129,7 +129,7 @@ USDCC_TEST(node_render_arguments) {
     CHECK(arguments.output == (farm + QStringLiteral("/out/<stage>.####.exr")).toStdString(),
           "a relative output is under the working folder: %s",
           arguments.output.c_str());
-    CHECK(arguments.tiles == GfVec2i(2, 2) && arguments.set.size() == 1 && arguments.set.front().first == "embree:ty:maxBounces",
+    CHECK(arguments.tiles == GfVec2i(2, 2) && arguments.set.size() == 1 && arguments.set.front().first == "embree:ambientOcclusionSamples",
           "tiles and a setting");
     for (const QStringList& bad : {QStringList{QStringLiteral("--frames"), QStringLiteral("x")},
                                    QStringList{QStringLiteral("--resolution"), QStringLiteral("big")},

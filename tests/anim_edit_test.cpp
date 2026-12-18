@@ -347,8 +347,21 @@ USDCC_TEST(anim_edit_curve_settings) {
               std::abs(at(size, 25.0) - (at(size, 5.0) + 1.0)) < 1e-9,
           "after the last knot it repeats, offset so the ends meet: %g", at(size, 25.0));
     CHECK(anim::setExtrapolation(size, false, TsExtrapolation(TsExtrapHeld)) && isClose(at(size, -5.0), 1.0), "held before");
+    // OpenUSD 26.11 deprecates inner loops (anim_edit.cpp's setInnerLoop()).
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma warning(push)
+#pragma warning(disable : 4996)
+#else
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
     CHECK(anim::setInnerLoop(size, 0.0, 10.0, 0, 1) && size.GetSpline().HasInnerLoops(), "an inner loop");
     CHECK(anim::setInnerLoop(size, 0.0, 0.0, 0, 0) && !size.GetSpline().HasInnerLoops(), "and none");
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma warning(pop)
+#else
+#pragma GCC diagnostic pop
+#endif
 
     const TsSpline moved = anim::movedKnots(size.GetSpline(), {10.0}, 2.0, 0.5);
     TsKnot shifted;

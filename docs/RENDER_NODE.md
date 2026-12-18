@@ -142,7 +142,7 @@ usdcc_node render shot.usda [--settings /Render/Settings] [--frames 1-24[x2]]
                             [--renderer HdEmbreeRendererPlugin] [--camera /cams/main]
                             [--resolution 1920x1080] [--output "renders/<stage>.####.exr"]
                             [--format exr|png] [--tiles 2x2] [--time-limit 600]
-                            [--set embree:ty:maxBounces=8]... [--asset-env prod]
+                            [--set embree:convergedSamplesPerPixel=64]... [--asset-env prod]
 ```
 
 - **The stage opens from its file,** with its resolver context. No session layer, no unsaved

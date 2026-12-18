@@ -23,14 +23,14 @@ self-hosted runners come later (§7).
 
 ## 2. The OpenUSD build
 
-The same build as the local one (`C:\Users\olive\DEV\git\USD\build\usd_typhoon`), with
-one difference: `--no-usdview`.
+Pixar's OpenUSD release, built with `build_usd.py` as `tools/build_usd.py` builds it locally,
+with `--no-usdview`.
 
 | | |
 |---|---|
-| Source | `https://github.com/NVIDIA-Omniverse/OpenUSD`, commit `70c45e83b08a7b45588cd6cdbd2ae67f5147befb` (branch `typhoon/main`; reports itself as 26.08) |
-| Patches | `deps/patches/build_usd-glm.patch`: adds GLM to `build_usd.py`, which `--embree` needs. Taken from the local checkout's uncommitted change. `deps/patches/build_usd-boost-vs2026.patch`: Visual Studio 2026 gets Boost 1.91, the first whose bootstrap and `b2` know its toolset (`build_usd.py` asks for 1.90, which doesn't, and an `if` that should be an `elif` gave it 1.86 anyway; both still so on OpenUSD's `dev`), and no `--with-system` from Boost 1.89, which has no Boost.System library to build. `deps/patches/build_usd-embree-windows-arm64.patch`: Embree 4.5.0 on Windows ARM64, the first that builds there with MSVC (4.3.3 includes x86 intrinsics headers); elsewhere it stays 4.3.3. Both only matter on Windows ARM64 (see **arm64** below) |
-| Flags | `--no-examples --no-tutorials --no-usdview --materialx --openimageio --opencolorio --embree --build-variant=release --generator="Visual Studio 17 2022"` |
+| Source | `https://github.com/PixarAnimationStudios/OpenUSD`, tag `v26.11.1`, commit `96c1989167d2aaab5bd34627f32a321a6b79866b` (reports itself as 26.11) |
+| Patches | `deps/patches/build_usd-boost-vs2026.patch`: Visual Studio 2026 gets Boost 1.91, the first whose bootstrap and `b2` know its toolset (`build_usd.py` asks for 1.90, which doesn't, and an `if` that should be an `elif` gave it 1.86 anyway; both still so in 26.11). `deps/patches/build_usd-embree-windows-arm64.patch`: Embree 4.5.0 on Windows ARM64, the first that builds there with MSVC (4.3.3 includes x86 intrinsics headers); elsewhere it stays 4.3.3. Both only matter on Windows ARM64 (see **arm64** below). macOS has its own in `deps/patches/macos` ([MACOS.md](MACOS.md)) |
+| Flags | `--no-examples --no-tutorials --no-usdview --materialx --openimageio --opencolorio --embree --onetbb --openvdb --alembic --draco --build-variant=release --generator="Visual Studio 17 2022"` |
 | Python | 3.13.12 x64 from `actions/setup-python`. 3.13 is the VFX Reference Platform's Python for CY2026 and CY2027; it was 3.12.10 until 2026-11-17 (§2.1) |
 | Compiler | MSVC from Visual Studio 2022, like usdcc (`tools/build.py` uses the `Visual Studio 17 2022` generator), on the `windows-2022` runner image. Never `windows-latest`: `windows-2025` moved to Visual Studio 2026 in June 2026 |
 | Install path | `C:\deps\usd` on CI. The asset itself works from any folder |
@@ -135,12 +135,12 @@ One file pins the build:
 
 ```json
 {
-  "repository": "https://github.com/NVIDIA-Omniverse/OpenUSD",
-  "commit": "70c45e83b08a7b45588cd6cdbd2ae67f5147befb",
-  "patches": ["patches/build_usd-glm.patch", "patches/build_usd-boost-vs2026.patch",
-              "patches/build_usd-embree-windows-arm64.patch"],
+  "repository": "https://github.com/PixarAnimationStudios/OpenUSD",
+  "commit": "96c1989167d2aaab5bd34627f32a321a6b79866b",
+  "patches": ["patches/build_usd-boost-vs2026.patch", "patches/build_usd-embree-windows-arm64.patch"],
   "flags": ["--no-examples", "--no-tutorials", "--no-usdview", "--materialx",
-            "--openimageio", "--opencolorio", "--embree", "--build-variant=release",
+            "--openimageio", "--opencolorio", "--embree", "--onetbb", "--openvdb",
+            "--alembic", "--draco", "--build-variant=release",
             "--generator=Visual Studio 17 2022"],
   "python": "3.13.12",
   "platform": "win64"
@@ -371,8 +371,8 @@ GPU tests are explicitly opt-in and are not counted as passing in hosted CI.
 
 | # | Question | Assumption until decided |
 |---|---|---|
-| 1 | Pin NVIDIA's `typhoon/main` or a Pixar release tag? `typhoon/main`'s latest commit is "add on-hold banner", which suggests that branch may be paused | Pin the commit the local build uses, so CI matches it; revisit when bumping USD |
-| 2 | PLAN §5 item 2 says OpenUSD 26.11 is in use, but the local build reports 26.08 | Treat 26.08 (the commit above) as the truth and correct PLAN §5 when the pin is settled |
+| 1 | **Decided 2026-12-18:** Pixar's release tags, not a fork. OpenUSD 26.11.1 (§2) | |
+| 2 | **Settled 2026-12-18:** PLAN §5 item 2 said 26.11 while the build was 26.08; the pin is 26.11 now | |
 | 3 | Is a symbols build of OpenUSD (§2, "Debug symbols") worth its own asset? | Not until someone needs to step into OpenUSD |
 
 ## 7. Later

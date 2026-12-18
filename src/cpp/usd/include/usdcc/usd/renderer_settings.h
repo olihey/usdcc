@@ -22,7 +22,7 @@ namespace usdcc::usd {
 
 // One setting of a render delegate.
 struct RendererSettingInfo {
-    PXR_NS::TfToken key;           // what the delegate takes it by: "ty:maxBounces"
+    PXR_NS::TfToken key;           // what the delegate takes it by: "ambientOcclusionSamples"
     std::string label;             // what it calls it: "Max Bounces"
     core::SettingType type;        // Bool, Int, Float or String
     PXR_NS::VtValue defaultValue;  // in the delegate's own type (int, float, TfToken, ...)

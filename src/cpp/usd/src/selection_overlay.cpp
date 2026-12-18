@@ -9,12 +9,16 @@
 #include <pxr/imaging/glf/simpleLight.h>
 #include <pxr/imaging/glf/simpleMaterial.h>
 #include <pxr/imaging/hd/rendererPluginRegistry.h>
+#include <pxr/imaging/hd/selection.h>
 #include <pxr/imaging/hd/sceneIndexPluginRegistry.h>
 #include <pxr/imaging/hd/tokens.h>
 #include <pxr/imaging/hf/pluginDesc.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usd/timeCode.h>
+#include <pxr/usd/usdGeom/mesh.h>
+#include <pxr/usd/usdGeom/subset.h>
+#include <pxr/usd/usdGeom/tokens.h>
 #include <pxr/usdImaging/usdImagingGL/engine.h>
 #include <pxr/usdImaging/usdImagingGL/renderParams.h>
 
@@ -25,12 +29,36 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <memory>
 #include <string>
 #include <utility>
 
 namespace usdcc::usd {
 
 namespace {
+// The overlay's engine, with its selection tracker's own selection reachable: the faces of
+// the selected GeomSubsets, which the tracker draws together with the scene's selection
+// (prim_selection::subsetFaces()).
+class MaskEngine final : public PXR_NS::UsdImagingGLEngine {
+public:
+    void setFaces(const std::map<PXR_NS::SdfPath, PXR_NS::VtIntArray>& faces) {
+        auto selection = std::make_shared<PXR_NS::HdSelection>();
+        for (const auto& [mesh, indices] : faces) {
+            selection->AddElements(PXR_NS::HdSelection::HighlightModeSelect, mesh, indices);
+        }
+        _selTracker->SetSelection(selection);
+    }
+};
+
+// Whether `prim` is a GeomSubset of a mesh's faces: the mask draws the mesh for it.
+bool isFaceSubset(const PXR_NS::UsdPrim& prim) {
+    const PXR_NS::UsdGeomSubset subset(prim);
+    PXR_NS::TfToken elementType;
+    return subset && subset.GetElementTypeAttr().Get(&elementType) && elementType == PXR_NS::UsdGeomTokens->face &&
+           PXR_NS::UsdGeomMesh(prim.GetParent());
+}
+
 // An outline where the selection is hidden behind other geometry: faint, not left out
 // (docs/VIEWPORT_SELECTION.md decision 3).
 constexpr float kHiddenOpacity = 0.35f;
@@ -204,7 +232,7 @@ SelectionSceneFilter::Scope SelectionOverlay::maskScope(const PXR_NS::UsdStageRe
         const PXR_NS::UsdPrim prim = stage->GetPrimAtPath(path);
         if (!prim) continue;
         if (!prim.IsInstance() && !prim.IsInstanceProxy()) {
-            scope.roots.insert(path);
+            scope.roots.insert(isFaceSubset(prim) ? path.GetParentPath() : path);
             continue;
         }
         // Its geometry is its prototype's, propagated: the outermost instance it is or is in.
@@ -320,7 +348,7 @@ void SelectionOverlay::makeEngine() {
         ~Asking() { s_filterFor = nullptr; }
     } asking(&m_filter);
 
-    m_engine = std::make_unique<PXR_NS::UsdImagingGLEngine>();
+    m_engine = std::make_unique<MaskEngine>();
     m_engine->SetRendererPlugin(storm);
 #ifdef __APPLE__
     // Without an AOV Storm draws straight to the framebuffer, which Metal can't do with
@@ -345,6 +373,7 @@ void SelectionOverlay::renderMask(const Frame& frame) {
         makeEngine();
         m_stage = frame.stage;
         m_selection.clear();
+        m_faces.clear();
         m_coverFor.reset();
     }
 
@@ -399,6 +428,12 @@ void SelectionOverlay::renderMask(const Frame& frame) {
     if (m_cover != m_selection) {
         m_selection = m_cover;
         m_engine->SetSelected(PXR_NS::SdfPathVector(m_selection.begin(), m_selection.end()));
+    }
+    // A subset's faces, which the scene's selection doesn't mark: set only when they change.
+    std::map<PXR_NS::SdfPath, PXR_NS::VtIntArray> faces = prim_selection::subsetFaces(frame.stage, m_cover, params.frame);
+    if (faces != m_faces) {
+        m_faces = std::move(faces);
+        static_cast<MaskEngine&>(*m_engine).setFaces(m_faces);
     }
     if (!roots.empty()) m_engine->RenderBatch(PXR_NS::SdfPathVector(roots.begin(), roots.end()), params);
 }
