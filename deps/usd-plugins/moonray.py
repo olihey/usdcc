@@ -9,8 +9,8 @@ the pin's downloads are unpacked.
    <work>/deps: JsonCpp, log4cplus, Lua, Random123, ISPC, OpenSSL (static),
    CppUnit (only because scene_rdl2's CMake asks for it), Open Image Denoise,
    libcurl, FreeType (static, on macOS alone), libmicrohttpd (only to build arras4_core; the one library that links
-   it, its HTTP server, is left out of the pack) and Boost, which Pixar's OpenUSD build no longer has. Everything the asset
-   has (TBB, Embree, OpenImageIO, OpenEXR, OpenVDB, OpenSubdiv) is the
+   it, its HTTP server, is left out of the pack) and Boost.ProgramOptions, which the asset's Boost lacks. Everything the asset
+   has (TBB, Embree, OpenImageIO, OpenEXR, OpenVDB, OpenSubdiv, Boost) is the
    asset's.
 2. MoonRay's own projects, one after the other, into <work>/install.
 3. What runs, into the pack: plugin/usd/moonray/{bin,lib,rdl2dso,sessions,plugin,coredata},
@@ -47,8 +47,6 @@ PROJECTS = [
     ("moonray/hydra/hdMoonray", ["-DHDMOONRAY_ARRAS=ON", "-DHDMOONRAY_TOOLS=OFF"]),
     ("moonray/hydra/moonray_sdr_plugins", []),
 ]
-# The Boost libraries MoonRay's projects ask CMake for, all in the pack.
-BOOST = ["chrono", "date_time", "filesystem", "program_options", "regex", "system", "thread"]
 # The dependencies whose code is in the pack, as a library or linked in.
 SHIPPED = ["jsoncpp", "log4cplus", "lua", "random123", "openssl", "oidn", "curl", "boost"]
 # The classes a material is made of, for the Material Editor. Not MoonRay's own copies of USD's
@@ -167,8 +165,8 @@ def build(ctx):
         mark("microhttpd")
     boost = Path(places["boost"])
     if not done("boost"):
-        # The version NVIDIA's OpenUSD build had (1.80, on macOS 1.82), which MoonRay was tried with.
-        run(["./bootstrap.sh", "--with-libraries=" + ",".join(BOOST)], cwd=boost, env=env)
+        # The asset's Boost (1.80, on macOS 1.82) without ProgramOptions, which scene_rdl2 links.
+        run(["./bootstrap.sh", "--with-libraries=program_options"], cwd=boost, env=env)
         run(["./b2", f"-j{jobs}", "link=shared", "variant=release", "threading=multi",
              # Room for the rpath it gets below.
              *(["linkflags=-Wl,-headerpad_max_install_names"] if MACOS else []),
@@ -179,7 +177,7 @@ def build(ctx):
     flags = " ".join([
         # Headers GCC 13 no longer includes on the way (docs/MOONRAY.md section 7.1).
         "-include functional", "-include cstdint", "-include memory", "-include string",
-        # Boost's headers, from its download and its install.
+        # Boost headers the asset leaves out (boost/algorithm), after its own.
         f"-idirafter {boost}", f"-idirafter {deps / 'include'}"])
     if MACOS:
         sdk = Path(subprocess.run(["xcrun", "--show-sdk-path"], capture_output=True, text=True, check=True).stdout.strip())
@@ -236,7 +234,7 @@ def build(ctx):
     for folder in ("bin", "lib", "rdl2dso", "sessions", "plugin", "coredata"):
         (root / folder).mkdir(parents=True, exist_ok=True)
     shutil.copy2(install / "bin" / "execComp", root / "bin")
-    for name in ("libjsoncpp", "liblog4cplus", "libOpenImageDenoise", "libcurl", "libboost_"):
+    for name in ("libjsoncpp", "liblog4cplus", "libOpenImageDenoise", "libcurl", "libboost_program_options"):
         for file in sorted((deps / "lib").glob(name + ("*.dylib" if MACOS else "*.so*"))):
             target = root / "lib" / file.name
             if file.is_symlink():

@@ -89,7 +89,7 @@ became the default renderer of a fresh profile.
 | Embree | 4.3.3: ray masks on, AVX-512 on, ISPC support off | 4.2.0 with ISPC support, ignore-invalid-rays, AVX-512 | **The asset's, no rebuild** (§7.1): it has the ISPC headers, and exports `rtcIntersect4/8/16`, all that MoonRay's own ISPC code calls |
 | OpenImageIO, OpenEXR, OpenColorIO | 2.5, 3.1, 2.2 | 2.4.8, 3.1.8, 2.2.1 | The asset's |
 | OpenSubdiv | 3.6.1 | 3.5.0 | The asset's |
-| Boost | none since Pixar's 26.11 (NVIDIA's 26.08 had 1.80, without program_options) | chrono, date_time, filesystem, program_options, regex, system, thread | 1.80 (1.82 on macOS), built from its download, in the pack |
+| Boost | 1.80, without program_options | program_options too | The asset's, and `libboost_program_options` 1.80 in the pack |
 | Lua, JsonCpp, log4cplus, Random123 | none | needed | Upstream's `building/` scripts, static where possible |
 | OpenVDB | 10.1 | 9.1 on Rocky 9 | The asset's, blosc included |
 | Open Image Denoise | none | 2.3.3 | Needed to build. Only `libdenoiser.so` and the `denoise` tool link it; the renderer didn't load it. Whether hdMoonray or Arras needs `libdenoiser` is phase 2 and 3 |
@@ -129,7 +129,7 @@ hook and a patch, below; the first pack published (from PR #85) predates that.
 | `openssl` | Apache-2.0 | OpenSSL 3, static, for libcurl |
 | `curl` | curl licence (MIT-style) | libcurl |
 | `oidn` | Apache-2.0, the same text as its weights' | Open Image Denoise, CPU only, and its weights |
-| `boost` | Boost Software License 1.0 | Boost's chrono, date_time, filesystem, program_options, regex, system and thread |
+| `boost` | Boost Software License 1.0 | Boost.ProgramOptions |
 
 Fixed (the first pack published lacks these):
 
@@ -389,7 +389,7 @@ archives with their SHA-256. `"set": "optional"`, `"publish": false`, `linux-x64
 **Layout,** found by OpenUSD with nothing set:
 
 - `plugin/usd/moonray/`: `bin/execComp`, `lib/` (MoonRay, Arras, and JsonCpp, log4cplus, libcurl,
-  Open Image Denoise, Boost), `rdl2dso/` (the shaders, without their `.proxy` files), `sessions/`
+  Open Image Denoise, Boost.ProgramOptions), `rdl2dso/` (the shaders, without their `.proxy` files), `sessions/`
   and `plugin/` (the three plugin libraries).
 - `plugin/usd/hd_moonray`, `hd_moonray_debug` and `hdMoonrayAdapters`: a `resources/plugInfo.json` each.
   One file with all three registered only the first.
