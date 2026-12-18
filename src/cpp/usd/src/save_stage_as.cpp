@@ -84,7 +84,9 @@ StageRefPtr saveStageAsInteractively(StageManager& stageManager, const StageRefP
     options.start = real.empty()             ? QString()
                     : isLocalAssetPath(real) ? QFileInfo(QString::fromStdString(real)).absolutePath()
                                              : QString::fromStdString(displayAssetPath(real));
-    options.context = stage->usdStage()->GetPathResolverContext();
+    // The servers of today, not those the stage was opened with: what it's saved as opens as a
+    // stage of its own (saveStageAsAndSwitch()), which a server added since is there for.
+    options.context = reopenedResolverContext(stage->usdStage());
     if (!validation::confirmValidated(stage, validation::Gate::Save, parent)) return {};
     QString path = pickSaveAsset(parent, options);
     if (path.isEmpty()) return {};
@@ -130,7 +132,8 @@ StageRefPtr saveStageAsAndSwitch(StageManager& stageManager, const StageRefPtr& 
     QJsonObject state = session_stages::capture(stageManager, stage);
     state.remove(QStringLiteral("pendingAssetEnvironment"));
     const std::string pending = stage->pendingAssetEnvironment();
-    if (!layer_actions::saveStageAs(stage, path, error)) return {};
+    // Written through the servers the file then opens with, below.
+    if (!layer_actions::saveStageAs(stage, path, error, reopenedResolverContext(stage->usdStage(), path))) return {};
     if (ownFile) return stage;
 
     state.remove(QStringLiteral("inMemory"));

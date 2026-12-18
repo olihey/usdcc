@@ -3,6 +3,8 @@
 #include "usdcc/usd/layer_stack.h"
 #include "usdcc/usd/stage.h"
 
+#include <pxr/usd/ar/resolverContext.h>
+
 #include <QString>
 
 #include <functional>
@@ -116,7 +118,10 @@ std::string saveLayerAs(UndoManager& undo, const StageRefPtr& stage, const std::
 // asset paths in it (sublayers, references, payloads, asset values) are rewritten
 // to still find the same files from `path`'s folder. Its sublayers' own unsaved
 // edits stay where they are. False, with `error` set, if it can't.
-bool saveStageAs(const StageRefPtr& stage, const std::string& path, QString* error);
+// A `path` on a server means the servers of `context`, or the stage's own when it's empty.
+// The stage's own file is a plain save, to the servers it was opened with.
+bool saveStageAs(const StageRefPtr& stage, const std::string& path, QString* error,
+                 const PXR_NS::ArResolverContext& context = {});
 
 // What the Edit Layer Properties dialog changes (§6): the layer's metadata,
 // each empty optional unset (USD's fallback), and for a sublayer its time

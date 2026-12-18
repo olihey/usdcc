@@ -614,7 +614,8 @@ std::string saveLayerAs(UndoManager& undo, const StageRefPtr& stage, const std::
     return PXR_NS::SdfComputeAssetPathRelativeToLayer(parentLayer, authored);
 }
 
-bool saveStageAs(const StageRefPtr& stage, const std::string& path, QString* error) {
+bool saveStageAs(const StageRefPtr& stage, const std::string& path, QString* error,
+                 const PXR_NS::ArResolverContext& context) {
     if (!stage) return false;
     const PXR_NS::SdfLayerHandle root = stage->usdStage()->GetRootLayer();
     const QString file = QString::fromStdString(path);
@@ -623,7 +624,9 @@ bool saveStageAs(const StageRefPtr& stage, const std::string& path, QString* err
         if (error) *error = tr("%1 is open as another layer.").arg(QFileInfo(file).fileName());
         return false;
     }
-    const PXR_NS::ArResolverContextBinder binder(stage->usdStage()->GetPathResolverContext());
+    // Its own file is on the servers it was opened with, whatever `context` has.
+    const bool own = existing == root || context.IsEmpty();
+    const PXR_NS::ArResolverContextBinder binder(own ? stage->usdStage()->GetPathResolverContext() : context);
     PXR_NS::TfErrorMark mark;
     if (existing == root) {  // its own file: a plain save
         if (root->Save()) {
