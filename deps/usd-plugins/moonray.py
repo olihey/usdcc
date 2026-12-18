@@ -8,7 +8,7 @@ the pin's downloads are unpacked.
 1. The dependencies the OpenUSD asset doesn't have, from the downloads, into
    <work>/deps: JsonCpp, log4cplus, Lua, Random123, ISPC, OpenSSL (static),
    CppUnit (only because scene_rdl2's CMake asks for it), Open Image Denoise,
-   libcurl, FreeType (static, on macOS alone), libmicrohttpd (only to build arras4_core; the one library that links
+   libcurl, FreeType (static, without PNG), libmicrohttpd (only to build arras4_core; the one library that links
    it, its HTTP server, is left out of the pack) and the Boost libraries the asset's Boost lacks (BOOST_LIBRARIES). Everything the asset
    has (TBB, Embree, OpenImageIO, OpenEXR, OpenVDB, OpenSubdiv, Boost) is the
    asset's.
@@ -156,8 +156,9 @@ def build(ctx):
               "-DCURL_USE_LIBSSH2=OFF", "-DUSE_LIBIDN2=OFF", "-DCURL_BROTLI=OFF", "-DCURL_ZSTD=OFF",
               "-DUSE_NGHTTP2=OFF", "-DBUILD_LIBCURL_DOCS=OFF", "-DBUILD_MISC_DOCS=OFF", "-DENABLE_CURL_MANUAL=OFF")
         mark("curl")
-    if MACOS and not done("freetype"):
-        # Not the system's, as on Linux. Static: usdcc's Qt has a libfreetype of its own.
+    if not done("freetype"):
+        # Static: usdcc's Qt has a libfreetype of its own. Without PNG: the system's FreeType
+        # loads the system's libpng16.so.16, older than the asset's, which OpenImageIO needs.
         cmake("freetype", places["freetype"], prefix, "-DBUILD_SHARED_LIBS=OFF", "-DFT_DISABLE_ZLIB=ON",
               "-DFT_DISABLE_BZIP2=ON", "-DFT_DISABLE_PNG=ON", "-DFT_DISABLE_HARFBUZZ=ON", "-DFT_DISABLE_BROTLI=ON")
         mark("freetype")
@@ -352,8 +353,8 @@ def build(ctx):
         if not found:
             raise SystemExit(f"no notice at the top of {sse2neon}")
         (notices / "moonray" / "LICENSE-sse2neon").write_text(re.sub(r"(?m)^(//| ?/\*| \*/?) ?", "", found.group(0)))
-        (notices / "freetype").mkdir(parents=True, exist_ok=True)
-        shutil.copy2(Path(places["freetype"]) / "docs" / "FTL.TXT", notices / "freetype" / "LICENSE-FTL.TXT")
-        licences["freetype"] = notices / "freetype"
+    (notices / "freetype").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(Path(places["freetype"]) / "docs" / "FTL.TXT", notices / "freetype" / "LICENSE-FTL.TXT")
+    licences["freetype"] = notices / "freetype"
     licences["moonray"] = notices / "moonray"
     return licences

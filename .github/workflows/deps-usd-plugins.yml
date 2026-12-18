@@ -276,11 +276,11 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends cmake ninja-build nasm patchelf zip unzip             libgl-dev libegl-dev libglu1-mesa-dev libx11-dev libxt-dev libxrandr-dev libxcursor-dev libxinerama-dev libxi-dev zlib1g-dev
 
-      # MoonRay's build (docs/MOONRAY.md section 7.4) uses the system's libuuid and
-      # FreeType, and bison and flex for its expression parsers.
+      # MoonRay's build (docs/MOONRAY.md section 7.4) uses the system's libuuid, and bison and
+      # flex for its expression parsers. Not the system's FreeType: moonray.py builds one.
       - name: Install MoonRay's packages
         if: steps.published.outputs.found != 'true' && matrix.pack == 'moonray'
-        run: sudo apt-get install -y -q --no-install-recommends uuid-dev libfreetype-dev bison flex
+        run: sudo apt-get install -y -q --no-install-recommends uuid-dev bison flex
 
       # Cycles is C++20, and OpenUSD's headers have a constructor GCC 13 refuses there
       # (HdRetainedTypedSampledDataSource<bool>(...)); GCC 14 warns. deps/usd-plugins/cycles.py

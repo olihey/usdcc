@@ -159,7 +159,9 @@ Settled:
   it, and nothing in a local session loads that. The hook ships only what the plugins, `execComp`,
   the shaders and the sessions' computations load, which also leaves out the library linked with CppUnit
   and Arras's test computations (8 of MoonRay's 72 libraries, and the 13 `Test*` shaders).
-- **From the system, not shipped:** libuuid, libatomic and the GCC runtime, zlib; libfreetype (§7.5).
+- **From the system, not shipped:** libuuid, libatomic and the GCC runtime, zlib. FreeType is built, static and
+  without PNG: the system's loads the system's libpng16.so.16, older than the OpenUSD asset's, and OpenImageIO
+  then misses `png_get_cICP`.
   libatomic isn't on every install.
 - **Apache-2.0 §4(b)**, changed files marked: the pack's `SOURCES.txt` names each patch and where it
   applies. Of the files the patches change only `MathUtil.h`
@@ -412,7 +414,7 @@ renders with each, through Arras in 1.1 s. No `execComp` was left.
 Arras client only (§2.1).
 
 **In CI:** the USD plugins workflow (`deps-usd-plugins.yml`) builds and checks the pack on `ubuntu-24.04`
-like the other packs, with `uuid-dev`, `libfreetype-dev`, `bison` and `flex` installed for it, and
+like the other packs, with `uuid-dev`, `bison` and `flex` installed for it, and
 publishes it beside the OpenUSD asset (`"publish": true`). A run started by hand can name one pack
 (`gh workflow run deps-usd-plugins.yml --ref <branch> -f pack=moonray`), to try it on a branch
 without building the others.
@@ -495,7 +497,7 @@ It was 371 MB here, and 160 MB without; the pack is 291 MB installed, 224 MB zip
 **The first start** of a newly installed MoonRay can take several seconds (5 to 17 s seen), while macOS
 checks its libraries, and blocks the UI. Later ones take 0.3 s.
 
-**Licences** beyond Linux's: FreeType's (FTL), and sse2neon's MIT notice, whose header is compiled in.
+**Licences** beyond Linux's (which has FreeType's FTL too): sse2neon's MIT notice, whose header is compiled in.
 
 **Not done:**
 
