@@ -664,11 +664,12 @@ jobs:
           python tools/build.py --usd-install "$USD_INSTALL" --without-rtx --without all --warnings-as-errors
           python tools/ci/check_features_left_out.py --usd-install "$USD_INSTALL"
 
-      # Not from a pull request, as the vcpkg cache. Without the entries this run didn't use: a
-      # hit renews an entry's time, so those older than the run are what master no longer compiles.
+      # Not from a pull request, as the vcpkg cache, and also when a test failed. Without the
+      # entries this run didn't use: a hit renews an entry's time, so those older than the run are
+      # what master no longer compiles.
       - name: Prune ccache
         id: ccache-prune
-        if: github.event_name != 'pull_request'
+        if: always() && github.event_name != 'pull_request' && steps.build.outcome == 'success'
         run: |
           ccache --evict-older-than "$(( $(date +%s) - CCACHE_STARTED ))s"
           ccache --show-stats
@@ -856,11 +857,12 @@ jobs:
           python tools/build.py --usd-install "$USD_INSTALL" --without-rtx --without all --warnings-as-errors
           python tools/ci/check_features_left_out.py --usd-install "$USD_INSTALL"
 
-      # Not from a pull request, as the vcpkg cache. Without the entries this run didn't use: a
-      # hit renews an entry's time, so those older than the run are what master no longer compiles.
+      # Not from a pull request, as the vcpkg cache, and also when a test failed. Without the
+      # entries this run didn't use: a hit renews an entry's time, so those older than the run are
+      # what master no longer compiles.
       - name: Prune ccache
         id: ccache-prune
-        if: github.event_name != 'pull_request'
+        if: always() && github.event_name != 'pull_request' && steps.build.outcome == 'success'
         run: |
           ccache --evict-older-than "$(( $(date +%s) - CCACHE_STARTED ))s"
           ccache --show-stats

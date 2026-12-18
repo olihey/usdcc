@@ -246,7 +246,8 @@ pull requests merged in the meantime together.
    only), so a pull request compiles only the files its change reaches. The cache is
    `$RUNNER_TEMP/ccache`, saved with `actions/cache` under `ccache-<job>@<run>-<attempt>`
    and restored by the prefix `ccache-<job>@`: the newest. As the vcpkg cache, only a run
-   that isn't a pull request's saves it, and first evicts every entry the run didn't use (a
+   that isn't a pull request's saves it, after a successful build even if a test failed, and
+   first evicts every entry the run didn't use (a
    hit renews an entry's time), so it holds what `master` compiles, the build with every
    optional feature left out included, and doesn't grow from run to run.
    `CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime`, as
