@@ -1,5 +1,5 @@
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index 422aed75..c14d99ab 100644
+index 422aed7..c14d99a 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
 @@ -283,7 +283,8 @@ if(WITH_CYCLES_DEVICE_ONEAPI)
@@ -26,8 +26,32 @@ index 422aed75..c14d99ab 100644
  
  # Warnings
  if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_C_COMPILER_ID MATCHES "Clang")
+diff --git a/src/cmake/Modules/FindUSDPixar.cmake b/src/cmake/Modules/FindUSDPixar.cmake
+index ebe8a6f..7248159 100644
+--- a/src/cmake/Modules/FindUSDPixar.cmake
++++ b/src/cmake/Modules/FindUSDPixar.cmake
+@@ -61,11 +61,14 @@ if(pxr_FOUND)
+   # OpenColorIO
+   find_library(_opencolorio_library_pxr NAMES OpenColorIO PATHS ${_pxr_library_dir} NO_DEFAULT_PATH)
+   if(_opencolorio_library_pxr)
+-    add_library(OpenColorIO::OpenColorIO UNKNOWN IMPORTED)
+-    set_target_properties(OpenColorIO::OpenColorIO PROPERTIES
+-      IMPORTED_LOCATION "${_opencolorio_library_pxr}"
+-      INTERFACE_INCLUDE_DIRECTORIES "${PXR_INCLUDE_DIRS}"
+-    )
++    # Pixar's pxrConfig.cmake finds OpenColorIO's own package, which has the target already.
++    if(NOT TARGET OpenColorIO::OpenColorIO)
++      add_library(OpenColorIO::OpenColorIO UNKNOWN IMPORTED)
++      set_target_properties(OpenColorIO::OpenColorIO PROPERTIES
++        IMPORTED_LOCATION "${_opencolorio_library_pxr}"
++        INTERFACE_INCLUDE_DIRECTORIES "${PXR_INCLUDE_DIRS}"
++      )
++    endif()
+     set(USD_OVERRIDE_OPENCOLORIO ON)
+   endif()
+   unset(_opencolorio_library_pxr CACHE)
 diff --git a/src/cmake/external_libs.cmake b/src/cmake/external_libs.cmake
-index 684cbf5e..4b7bd550 100644
+index 684cbf5..4b7bd55 100644
 --- a/src/cmake/external_libs.cmake
 +++ b/src/cmake/external_libs.cmake
 @@ -465,7 +465,8 @@ endif()
@@ -52,7 +76,7 @@ index 684cbf5e..4b7bd550 100644
    else()
      add_bundled_libraries(embree/lib)
 diff --git a/src/hydra/CMakeLists.txt b/src/hydra/CMakeLists.txt
-index f1af78c9..12854d2f 100644
+index f1af78c..12854d2 100644
 --- a/src/hydra/CMakeLists.txt
 +++ b/src/hydra/CMakeLists.txt
 @@ -112,6 +112,8 @@ target_link_libraries(cycles_hydra
@@ -66,7 +90,7 @@ index f1af78c9..12854d2f 100644
    )
 diff --git a/src/hydra/implicit_surfaces.cpp b/src/hydra/implicit_surfaces.cpp
 new file mode 100644
-index 00000000..bb8b4890
+index 0000000..bb8b489
 --- /dev/null
 +++ b/src/hydra/implicit_surfaces.cpp
 @@ -0,0 +1,56 @@
@@ -128,7 +152,7 @@ index 00000000..bb8b4890
 +PXR_NAMESPACE_CLOSE_SCOPE
 diff --git a/src/hydra/implicit_surfaces.h b/src/hydra/implicit_surfaces.h
 new file mode 100644
-index 00000000..b14b443d
+index 0000000..b14b443
 --- /dev/null
 +++ b/src/hydra/implicit_surfaces.h
 @@ -0,0 +1,27 @@
@@ -160,7 +184,7 @@ index 00000000..b14b443d
 +
 +PXR_NAMESPACE_CLOSE_SCOPE
 diff --git a/src/hydra/light.cpp b/src/hydra/light.cpp
-index 1457e775..32f7f687 100644
+index 1457e77..32f7f68 100644
 --- a/src/hydra/light.cpp
 +++ b/src/hydra/light.cpp
 @@ -1,7 +1,10 @@
@@ -188,7 +212,7 @@ index 1457e775..32f7f687 100644
      }
  
 diff --git a/src/hydra/resources/plugInfo.json b/src/hydra/resources/plugInfo.json
-index 94fe778e..52426bb0 100644
+index 94fe778..52426bb 100644
 --- a/src/hydra/resources/plugInfo.json
 +++ b/src/hydra/resources/plugInfo.json
 @@ -9,6 +9,14 @@
@@ -207,7 +231,7 @@ index 94fe778e..52426bb0 100644
                  }
              },
 diff --git a/src/util/atomic.h b/src/util/atomic.h
-index 697df947..736b924e 100644
+index 697df94..736b924 100644
 --- a/src/util/atomic.h
 +++ b/src/util/atomic.h
 @@ -1,13 +1,187 @@
