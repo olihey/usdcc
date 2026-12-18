@@ -3,7 +3,8 @@
 S3 removes one key at a time, so a folder is a job that's answered at once and asked about
 while it runs, as a move is. The store leaves a marker over each file and keeps its versions.
 
-The revisions of the files are left where they are: a stage pinned to one goes on reading.
+The revisions of the files are left where they are: a stage pinned to one goes on reading. So
+is the library's list of labels, when the folder is the `.asset_info` it's in.
 Nothing is taken back when the store refuses a file. The others are gone, and that one is named.
 """
 
@@ -17,7 +18,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
-from .labels import REVISIONS_FOLDER
+from .labels import is_own
 from .moves import DONE, FAILED, FAILED_NAMED, KEPT, KEPT_SECONDS, RUNNING, each, keys_under, why
 from .store import Store, StoreError
 
@@ -101,7 +102,7 @@ class Removes:
             keys = set(remove.files)
             for folder in remove.folders:
                 keys.update(
-                    key for key in await keys_under(self._store, remove.library, folder + "/") if not _is_revision(key)
+                    key for key in await keys_under(self._store, remove.library, folder + "/") if not is_own(key)
                 )
             remove.count = len(keys)
 
@@ -126,7 +127,3 @@ class Removes:
             remove.ended = self._clock()
             remove.state = state
             self._tasks.pop(remove.id, None)
-
-
-def _is_revision(key: str) -> bool:
-    return f"/{REVISIONS_FOLDER}/" in "/" + key

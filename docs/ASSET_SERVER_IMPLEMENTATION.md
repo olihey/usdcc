@@ -645,8 +645,13 @@ Written on 2026-12-11, on top of PR 3, and merged on 2026-12-12 (#273; its issue
   that's all: the hash already holds the client to the content.
 - **A file where a folder is, or under a file,** is refused (`not_a_file`, `not_a_folder`), by
   the index. S3 would take both keys, and a library is laid out like a folder.
-- **A folder whose name begins with a dot is the server's own:** no upload, delete or move by a
-  client into, out of or of one. Inside a folder that's moved, it moves with it.
+- **The server's own in a `.asset_info`** is the folder `revisions` and, in the library's own
+  folder, `labels.json`: no upload, delete or move by a client into, out of or of those
+  (`labels.is_own`). The rest of a `.asset_info`, and any other folder whose name begins with a
+  dot, is written as any folder is (2026-12-18; until then all of them were the server's). A
+  `.asset_info` isn't moved by itself and nothing is moved to that name, or a move would make
+  revisions; inside a folder that's moved, it moves with it. A remove of one leaves what's the
+  server's.
 - **`DELETE` is for a file,** asked of the store and not the index, and answers the marker's
   version. A folder isn't removed by one call: nothing in usdcc asks for that yet, and it's a
   job as a move is.
