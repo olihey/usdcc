@@ -9,9 +9,8 @@ namespace usdcc::ui {
 
 CurrentStageTracker::CurrentStageTracker(ads::CDockManager* dockManager, usdcc::usd::StageManager* stageManager,
                                          QObject* parent)
-    : QObject(parent), m_stageManager(stageManager) {
-    connect(dockManager, &ads::CDockManager::focusedDockWidgetChanged, this,
-            [this](ads::CDockWidget*, ads::CDockWidget* now) { follow(now); });
+    : QObject(parent), m_dockManager(dockManager), m_stageManager(stageManager) {
+    connect(dockManager, &ads::CDockManager::focusedDockWidgetChanged, this, &CurrentStageTracker::onFocusChanged);
     // Runs before StageManager's own fallback to the first open stage, which
     // it then skips, since the closed stage is no longer current.
     m_stageClosedConnection = stageManager->stageClosed.connect([this](const usdcc::usd::StageRefPtr& closed) {
@@ -19,11 +18,30 @@ CurrentStageTracker::CurrentStageTracker(ads::CDockManager* dockManager, usdcc::
         const usdcc::usd::StageRefPtr& focusedStage = m_focused->currentStage();
         if (focusedStage && focusedStage != closed) m_stageManager->setCurrentStage(focusedStage);
     });
-    follow(dockManager->focusedDockWidget());
+    follow(qobject_cast<ViewPanel*>(dockManager->focusedDockWidget()));
 }
 
-void CurrentStageTracker::follow(ads::CDockWidget* focused) {
-    auto* panel = qobject_cast<ViewPanel*>(focused);
+void CurrentStageTracker::onFocusChanged(ads::CDockWidget* old, ads::CDockWidget* now) {
+    auto* panel = qobject_cast<ViewPanel*>(now);
+    if (!panel || panel == m_focused) return;
+    // The keyboard focus moved into the panel's Stage dropdown, which ADS takes for the
+    // panel's. Following it here would make the panel's stage current before an entry is
+    // picked, and Follow Current Stage would then follow the panel's own stage. So ADS's
+    // focus goes back to where it was, and the panel is followed once an entry is picked.
+    // Anything else done in the panel moves ADS's focus to it again, as ever.
+    if (old && old != now && panel->stageDropdownTakingFocus()) {
+        disconnect(m_pickedConnection);
+        m_pickedConnection = connect(panel, &ViewPanel::stagePicked, this, [this, panel]() {
+            follow(panel);
+            m_dockManager->setDockWidgetFocused(panel);
+        });
+        m_dockManager->setDockWidgetFocused(old);
+        return;
+    }
+    follow(panel);
+}
+
+void CurrentStageTracker::follow(ViewPanel* panel) {
     if (!panel || panel == m_focused) return;
     disconnect(m_focusedStageConnection);
     m_focused = panel;

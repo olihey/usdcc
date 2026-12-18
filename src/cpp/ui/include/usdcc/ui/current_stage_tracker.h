@@ -24,6 +24,11 @@ class ViewPanel;
 // current stage. When the current stage is closed, the focused panel's stage
 // (if it has another) takes over before StageManager falls back to the first
 // open one.
+//
+// A panel's Stage dropdown is the exception: opening it moves the keyboard focus into the
+// panel, but the panel counts as focused only once an entry is picked. Until then the
+// focus stays with the panel that had it, so Follow Current Stage, picked in a panel that
+// shows another stage, switches it to the stage that was current.
 class USDCC_UI_API CurrentStageTracker : public QObject {
     Q_OBJECT
 
@@ -34,12 +39,16 @@ public:
     ViewPanel* focusedPanel() const { return m_focused; }
 
 private:
-    void follow(ads::CDockWidget* focused);
+    void onFocusChanged(ads::CDockWidget* old, ads::CDockWidget* now);
+    void follow(ViewPanel* panel);
     void makeCurrent(const usdcc::usd::StageRefPtr& stage);
 
+    ads::CDockManager* m_dockManager;
     usdcc::usd::StageManager* m_stageManager;
     QPointer<ViewPanel> m_focused;
     QMetaObject::Connection m_focusedStageConnection;
+    // To the panel whose Stage dropdown last took the focus without the panel being followed.
+    QMetaObject::Connection m_pickedConnection;
     usdcc::core::Signal<usdcc::usd::StageRefPtr>::Connection m_stageClosedConnection;
 };
 

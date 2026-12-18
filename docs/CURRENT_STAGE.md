@@ -34,6 +34,12 @@ panel's stage.
   current. ADS already tracks this: `CDockManager::focusedDockWidgetChanged(old, now)`, with
   `FocusHighlighting` on (`MainWindow`).
 - The focused panel switches its Stage dropdown: the new stage becomes current.
+- Opening the Stage dropdown of a panel that isn't focused doesn't focus it, though the keyboard
+  focus is in its list: the current stage stays until an entry is picked. Picking one focuses the
+  panel and makes the stage it then shows current, also when that is the stage it showed before.
+  So Follow Current Stage, picked in a panel set to another stage, switches the panel to the stage
+  that was current ([WORKSPACES.md](WORKSPACES.md) §3.5.4), and not to its own
+  (`ViewPanel::stageDropdownTakingFocus()`, `ViewPanel::stagePicked`).
 - Focus moves to anything else (the Script Editor, the Log, a dialog, a toolbar): the current stage
   stays, so a script run from the Script Editor acts on the stage you were just looking at.
 - A panel with no stage gains focus: the current stage stays.

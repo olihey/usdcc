@@ -31,9 +31,11 @@
 #include <DockManager.h>
 #include <DockWidgetTab.h>
 
+#include <QAbstractItemView>
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
+#include <QComboBox>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -111,6 +113,79 @@ USDCC_TEST(current_stage_follows_focus) {
     stages.setCurrentStage(two);
     stages.closeStage(two);
     CHECK(stages.currentStage() == three, "closed: the focused panel's stage takes over, not the first one");
+}
+
+USDCC_TEST(current_stage_stays_while_a_stage_dropdown_is_open) {
+    TestMode testMode;
+    QTemporaryDir settings;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       settings.filePath(QStringLiteral("ui.ini")));
+    StageManager stages;
+    auto undo = std::make_shared<UndoManager>();
+    const StageRefPtr one = stages.createStage();
+    const StageRefPtr two = stages.createStage();
+
+    MainWindow window;
+    ads::CDockManager* docks = window.dockManager();
+    auto* a = new OutlinerViewPanel(&stages, one, undo, QStringLiteral("A"), &window);
+    auto* b = new OutlinerViewPanel(&stages, two, undo, QStringLiteral("B"), &window);
+    docks->addDockWidget(ads::LeftDockWidgetArea, a);
+    docks->addDockWidget(ads::CenterDockWidgetArea, b);
+    window.resize(900, 500);
+    window.show();
+    QApplication::processEvents();
+    CurrentStageTracker tracker(docks, &stages);
+    docks->setDockWidgetFocused(a);
+    CHECK(stages.currentStage() == one && tracker.focusedPanel() == a, "setup: A, showing one, is focused");
+
+    QComboBox* combo = nullptr;
+    for (QComboBox* candidate : b->findChildren<QComboBox*>()) {
+        if (candidate->findData(static_cast<qlonglong>(two->cacheId())) >= 0) combo = candidate;
+    }
+    CHECK(combo != nullptr, "B's stage dropdown");
+    if (!combo) return;
+    const int indexOfTwo = combo->findData(static_cast<qlonglong>(two->cacheId()));
+    // Opens B's dropdown and picks `row` with the keyboard, as a click on it does.
+    const auto open = [&]() {
+        combo->showPopup();
+        QApplication::processEvents();
+    };
+    const auto pick = [&](int row) {
+        combo->view()->setCurrentIndex(combo->model()->index(row, 0));
+        QTest::keyClick(combo->view(), Qt::Key_Return);
+        QApplication::processEvents();
+    };
+
+    open();
+    CHECK(QApplication::focusWidget() == combo->view(), "setup: the open list has the focus");
+    CHECK(stages.currentStage() == one && tracker.focusedPanel() == a && docks->focusedDockWidget() == a,
+          "opening B's dropdown leaves A focused and its stage current");
+    pick(0);
+    CHECK(b->followsCurrentStage() && b->currentStage() == one,
+          "Follow Current Stage switches B to the stage that was current");
+    CHECK(stages.currentStage() == one && tracker.focusedPanel() == b && docks->focusedDockWidget() == b,
+          "and B, picked in, is the focused one");
+
+    docks->setDockWidgetFocused(a);
+    open();
+    pick(indexOfTwo);
+    CHECK(b->currentStage() == two && !b->followsCurrentStage() && stages.currentStage() == two &&
+              tracker.focusedPanel() == b,
+          "a stage picked in an unfocused panel's dropdown becomes current");
+
+    docks->setDockWidgetFocused(a);
+    CHECK(stages.currentStage() == one, "setup: A focused again");
+    open();
+    pick(indexOfTwo);
+    CHECK(stages.currentStage() == two && tracker.focusedPanel() == b, "so does the stage it already showed");
+
+    docks->setDockWidgetFocused(a);
+    open();
+    QTest::keyClick(combo->view(), Qt::Key_Escape);
+    QApplication::processEvents();
+    CHECK(stages.currentStage() == one && tracker.focusedPanel() == a, "closed without a pick: nothing changes");
+    docks->setDockWidgetFocused(b);
+    CHECK(stages.currentStage() == two && tracker.focusedPanel() == b, "and a click in B still focuses it");
 }
 
 USDCC_TEST(current_stage_undo_and_title) {
