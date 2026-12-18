@@ -34,6 +34,7 @@
 #include <QJsonObject>
 #include <QPushButton>
 #include <QLineEdit>
+#include <QLockFile>
 #include <QMenu>
 #include <QPointer>
 #include <QProgressBar>
@@ -865,8 +866,19 @@ USDCC_TEST(usda_view_converts_in_the_background) {
         layer->ImportFromString(bigLayer(60000));
         layer->Export(binary);
     }
+    // This process's, by the lock beside each: the other shards of usdcc_ui_tests convert in the
+    // same temporary folder at the same time.
     const auto conversions = []() {
-        return QDir::temp().entryList({QStringLiteral("usdcc-usda-*.usda")}, QDir::Files).size();
+        const QDir temp = QDir::temp();
+        qsizetype mine = 0;
+        for (const QString& name : temp.entryList({QStringLiteral("usdcc-usda-*.usda")}, QDir::Files)) {
+            qint64 pid = 0;
+            QString host;
+            QString application;
+            const QLockFile lock(temp.filePath(name + QStringLiteral(".lock")));
+            if (lock.getLockInfo(&pid, &host, &application) && pid == QCoreApplication::applicationPid()) ++mine;
+        }
+        return mine;
     };
     const auto before = conversions();
 
