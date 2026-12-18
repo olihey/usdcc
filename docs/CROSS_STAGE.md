@@ -8,9 +8,10 @@ This page plans what is particular to two stages. The copy itself and its fix-up
 [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) §3, and where a drop goes and what its modifiers mean
 follow [FILE_DROP.md](FILE_DROP.md) §2 to §5.
 
-**Status:** planned 2026-12-18 ([#314](https://github.com/olihey/usdcc/issues/314)). Nothing is
-built. "Checked" below means read in this repository; everything else is an assumption until
-it's tried.
+**Status:** planned 2026-12-18 ([#314](https://github.com/olihey/usdcc/issues/314)). Built:
+phase 1, the copy with its fix-ups and Copy, Cut, Paste and Duplicate on it (§11.1), which
+already work between two stages. Nothing else is built. "Checked" below means read in this
+repository; everything else is an assumption until it's tried.
 
 ## 1. Decisions
 
@@ -431,6 +432,76 @@ Phases 1 and 2 are [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md)'s own; they come f
 The tests go through `canDropMimeData()` and `dropMimeData()`, as
 [OUTLINER_REPARENT.md](OUTLINER_REPARENT.md) §4's do: Qt's drag runs a loop of its own. The keys
 are an argument of what the drop calls, so a test gives them without pressing any.
+
+### 11.1 What phase 1 has
+
+`usdcc/usd/prim_copy.h` (in `usdcc_usd_ui`, tests in `tests/prim_copy_test.cpp`) has the two
+calls everything else is built on:
+
+```cpp
+Snapshot copySnapshot(stage, paths, Form::Authored | Form::Flattened);
+Copied   copyPrims(undo, stage, snapshot, parent, options);   // one undo step
+std::string snapshotText(snapshot);   Snapshot snapshotFromText(text);
+```
+
+A snapshot is a layer of its own with everything a later copy needs, so the source can change or
+close meanwhile, and its USDA text is the whole of it: what §3 puts on the clipboard.
+
+What it does, as the plan says: the session layer left out of both forms; references, payloads
+and variant sets kept as authored, and gone when flattened; names made free under the parent
+(`Chair1`); paths between the copied prims following them; asset paths anchored to the layer
+they were written in and written for the edit target's layer; time samples, splines and the
+offsets of references scaled between the two frame rates; units and up axis corrected; the
+three placements of §8.1, with the op ahead and a note for an animated prim or parent; the
+edit target mapping the paths, and its time offset taken out of the samples; a reference the
+target can't find refused.
+
+What building it settled:
+
+- **A prop inside a referenced set** has no arc of its own to keep. What reaches a prim through
+  an arc *above* it is merged into the copy, with that arc's time offset, as nothing above comes
+  along. An arc written on the prim or below it stays an arc.
+- **What the arcs of a prim point at inside its stage** (a class it inherits, the target of an
+  internal reference) comes along, beside the prims. So does a material they're bound to, unless
+  `copyMaterials` is off.
+- **A copy back into the stage it was taken from** leaves those where they are and points at
+  them: a duplicate shares its prototype and its material.
+- **A path to a prim that isn't copied** stays the source's path (`Outside::Keep`, the default)
+  or is removed (`Outside::Clear`). The copy returns the ones it kept, for a note to list.
+- **A reference the source itself can't find** is copied as it is. Only one the source finds and
+  the target doesn't is refused.
+- **Units and up axis** go into the prim's own transform with the placement, not into an op of
+  their own as [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) §3.2 has it: one matrix instead of two
+  ops. A prim with no transform of its own (a Scope) can't take either, and the copy says so.
+
+Not exact yet: the frame-rate scaling of a reference's offset when the edit target's layer has
+a `timeCodesPerSecond` of its own that differs from the stage's.
+
+**The commands** are `usdcc/usd/prim_clipboard.h` (tests in `tests/prim_clipboard_test.cpp`):
+Cut, Copy, Paste and Duplicate in the Edit menu, in the prim menu, and Paste in the menu of the
+Outliner's empty space.
+
+- **The clipboard** holds the snapshot's USDA text under `application/x-usdcc-usda` and as
+  plain text. A USDA file copied as text in an editor pastes too. Copy and Paste therefore work
+  between two stages, and after the source closed, without anything of phase 2.
+- **Paste** goes under the one selected prim, else under the default prim, else to the root,
+  where the prim stood (§8.1). It leaves the selection alone: a second paste lands beside the
+  first, and the Outliner shows what came.
+- **Cut** is a copy and then a delete as the Delete key does it, with its question: the undo
+  step is the delete's.
+- **Duplicate** (Ctrl+D) puts each prim beside itself, whatever their parents, as one step, and
+  selects the copies. It doesn't use the clipboard.
+- **The keys** are the Outliner tree's and the viewport's, as Delete's are, not the window's:
+  the Dope Sheet, the Material Editor, the log and every text field use the same keys for their
+  own content. The menus show them. In the Edit menu on macOS they show none, as a key shown in
+  the menu bar there is a key of the whole window.
+
+Left from [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) phase 2:
+
+- **`primsAsUsda()` and `pasteUsda()`** (File > Send To) keep their own text. What they send
+  puts a prim back under the same parent path on another machine, which may run an older usdcc;
+  moving them onto the snapshot changes both.
+- **Paste Flattened** comes with Paste Special in phase 4.
 
 ## 12. Open questions
 

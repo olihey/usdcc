@@ -60,6 +60,7 @@ add_executable(usdcc_tests
     prim_delete_test.cpp
     batch_edits_test.cpp
     prim_text_test.cpp
+    prim_copy_test.cpp
     primvar_colors_test.cpp
     primvar_edit_test.cpp
     element_picking_test.cpp
@@ -171,6 +172,7 @@ add_executable(usdcc_ui_tests
     log_panel_test.cpp
     outliner_icons_test.cpp
     outliner_context_menu_test.cpp
+    prim_clipboard_test.cpp
     outliner_drag_test.cpp
     outliner_names_test.cpp
     outliner_single_root_test.cpp

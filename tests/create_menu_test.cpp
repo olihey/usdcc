@@ -349,7 +349,8 @@ USDCC_TEST(create_on_the_outliners_empty_space) {
     {   // At the root, though something is selected, which the menu bar's would go under.
         QMenu menu;
         usdcc::usd::populateEmptySpaceMenu(&menu, &s.manager, stage, s.undo.get());
-        CHECK(menu.actions().size() == 1, "only Create: %d", int(menu.actions().size()));
+        CHECK(menu.actions().size() == 3 && menu.actions().at(1)->isSeparator() && menu.actions().at(2)->objectName() == "primPaste",
+              "Create, and Paste: %d", int(menu.actions().size()));
         QAction* create = entry(&menu, QStringLiteral("Create"));
         CHECK(create && create->menu() && create->isEnabled(), "a Create submenu");
         if (!create) return;
@@ -420,7 +421,8 @@ USDCC_TEST(create_on_the_outliners_empty_space) {
     s.manager.setSelectedPaths(stage, {world});
     settle();
     rightClickAt(emptySpace);
-    CHECK(entries == QStringList{QStringLiteral("Create")}, "empty space: only Create: [%s]", qPrintable(entries.join(u',')));
+    CHECK(entries == QStringList({QStringLiteral("Create"), QString(), QStringLiteral("&Paste")}),
+          "empty space: Create and Paste: [%s]", qPrintable(entries.join(u',')));
     CHECK(s.manager.selectedPaths(stage) == std::vector<SdfPath>{world}, "and the selection stays");
     const QPoint onRow = tree->visualRect(tree->model()->index(0, 0)).center();
     rightClickAt(onRow);

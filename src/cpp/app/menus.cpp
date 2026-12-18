@@ -12,6 +12,7 @@
 #include "usdcc/usd/create_menu.h"
 #include "usdcc/usd/current_stage_ui.h"
 #include "usdcc/usd/physics_menu.h"
+#include "usdcc/usd/prim_clipboard.h"
 #include "usdcc/usd/render/render_menu.h"
 #include "usdcc/usd/selection_menu.h"
 #include "usdcc/usd/stages_menu.h"
@@ -64,6 +65,12 @@ void buildMenus(AppContext& ctx) {
     QAction* redoAction = undoGroup->createRedoAction(&window, QObject::tr("&Redo"));
     redoAction->setShortcut(QKeySequence::Redo);
     editMenu->addAction(redoAction);
+    editMenu->addSeparator();
+    // Cut, Copy, Paste and Duplicate, on the current stage's selection
+    // (docs/COPY_AND_FLATTEN.md §4).
+    usdcc::usd::prim_clipboard::addMenuEntries(
+        editMenu, undoManager.get(), &stageManager, [&stageManager]() { return stageManager.currentStage(); }, &window,
+        usdcc::usd::prim_clipboard::Where::MenuBar);
     editMenu->addSeparator();
     // Edit > Selection: None, All, Invert, By Type, By Schema, By Name (docs/SELECTION_MENU.md).
     editMenu->addMenu(new usdcc::usd::SelectionMenu(&stageManager, &window));

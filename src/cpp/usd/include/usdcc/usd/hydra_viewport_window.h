@@ -56,6 +56,10 @@ PXR_NAMESPACE_CLOSE_SCOPE
 
 namespace usdcc::usd {
 
+namespace prim_clipboard {
+enum class Command;
+}  // namespace prim_clipboard
+
 class SelectionOverlay;
 class ViewportHydra;
 class ViewportOverlayRenderer;
@@ -486,6 +490,8 @@ Q_SIGNALS:
     // Delete was pressed with the viewport focused, and no drag going on: the selection
     // should go (docs/PRIM_DELETE.md). The native window gets the key, not its panel.
     void deleteRequested();
+    // Likewise for the keys of Cut, Copy, Paste and Duplicate (docs/COPY_AND_FLATTEN.md §4).
+    void clipboardRequested(usdcc::usd::prim_clipboard::Command command);
 
     // Emitted once per stage, after its first frame has been rendered. That
     // first Render() is when Hydra populates its scene from the stage, so it is

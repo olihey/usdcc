@@ -7,6 +7,7 @@
 #include "usdcc/usd/outliner_item_delegate.h"
 #include "usdcc/usd/prim_tree_filter.h"
 #include "usdcc/usd/prim_actions.h"
+#include "usdcc/usd/prim_clipboard.h"
 #include "usdcc/usd/prim_context_menu.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/usd_prim_tree_model.h"
@@ -243,6 +244,17 @@ OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr sta
     // Delete, on the selection (docs/PRIM_DELETE.md). Not while renaming: the editor has the focus then.
     auto* deleteShortcut = new QShortcut(QKeySequence::Delete, m_treeView, nullptr, nullptr, Qt::WidgetShortcut);
     connect(deleteShortcut, &QShortcut::activated, this, &OutlinerViewPanel::deleteSelected);
+    // Cut, Copy, Paste and Duplicate, on the selection (docs/COPY_AND_FLATTEN.md §4): the
+    // tree's keys, as Delete is.
+    for (const prim_clipboard::Command command : {prim_clipboard::Command::Cut, prim_clipboard::Command::Copy,
+                                                  prim_clipboard::Command::Paste, prim_clipboard::Command::Duplicate}) {
+        auto* key = new QShortcut(prim_clipboard::shortcut(command), m_treeView, nullptr, nullptr, Qt::WidgetShortcut);
+        connect(key, &QShortcut::activated, this, [this, command]() {
+            const StageRefPtr stage = currentStage();
+            // this->: the constructor parameter `stageManager` shadows the accessor here.
+            if (stage && m_undoManager) prim_clipboard::run(command, *m_undoManager, this->stageManager(), stage, this);
+        });
+    }
     connect(m_model, &QAbstractItemModel::modelAboutToBeReset, this, &OutlinerViewPanel::saveViewState);
     connect(m_model, &QAbstractItemModel::modelReset, this, &OutlinerViewPanel::restoreViewState);
     connect(m_expandToSelection, &QAction::toggled, this, [this](bool on) {

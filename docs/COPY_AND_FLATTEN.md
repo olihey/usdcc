@@ -5,8 +5,11 @@ stage or between stages (and between usdcc windows), Duplicate, Make Local, Extr
 four ways of making a stage self-contained, one of which keeps variant sets switchable. They
 share a few building blocks (§3), so they're planned together.
 
-**Status:** planned 2026-11-30. Nothing is built. "Checked" below means read in this repository or
-in OpenUSD 26.08's headers; everything else is an assumption until it's tried.
+**Status:** planned 2026-11-30. Built: the snapshot, the copy and the fix-ups of §3
+(`usdcc/usd/prim_copy.h`), and §4's Copy, Cut, Paste and Duplicate
+(`usdcc/usd/prim_clipboard.h`). [CROSS_STAGE.md](CROSS_STAGE.md) §11.1 says what they do and
+where they differ from this page. "Checked" below means read in this repository
+or in OpenUSD 26.08's headers; everything else is an assumption until it's tried.
 
 ## 1. Decisions
 
@@ -48,9 +51,10 @@ in OpenUSD 26.08's headers; everything else is an assumption until it's tried.
 - **Not there:** prim Duplicate, Copy and Paste in the Outliner, Make Local, Extract to File,
   Flatten Layer Stack and Collect Files as commands.
 
-*Not checked yet:* whether `UsdStage::Flatten()` anchors relative asset paths (the snapshot must
-have them absolute, §3.1); how `primsAsUsda()` handles a prim inside an instance, and a binding
-to a material outside the copied prims.
+*Checked since:* `UsdStage::Flatten()` anchors relative asset paths to the layer they were
+written in (`prim_copy_rewrites_asset_paths` in `tests/prim_copy_test.cpp`). *Not checked yet:*
+how `primsAsUsda()` handles a prim inside an instance, and a binding to a material outside the
+copied prims.
 
 ## 3. The building blocks
 
