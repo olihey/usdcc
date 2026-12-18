@@ -21,10 +21,15 @@ Taken 2026-12-18:
   works, from an unsaved stage too, and never makes one file depend on another unasked. A plain
   *file* drop still adds a reference ([FILE_DROP.md](FILE_DROP.md) §1): a file can only be
   referenced or imported, a prim of an open stage can also be copied.
+- **The system's link drag references.** Ctrl+Shift, or ⌥⌘ on macOS, held at the drop adds a
+  reference without the menu (§6.2). It is the key the system itself uses for "link" beside
+  "move" and "copy", and Shift alone stays the payload of a file drop.
 - **Cut in one stage and Paste in another is allowed,** as two undo steps, one on each stage's
   stack. The notification says so ("Moved Chair to shot_020.usda. Undo in each stage.").
 - **A reference to a source that isn't saved shows a warning to save it first** (§5.2). It is the
   one dialog a drop can raise, and only when the reference can't be made as asked.
+- **Between two usdcc processes only the clipboard works.** A drag from another usdcc is refused,
+  with a note that says to copy and paste (§3).
 
 Following from the pages this builds on:
 
@@ -83,22 +88,22 @@ The drag's data gains its source, in a new format beside the paths:
 
 | Field | For |
 |---|---|
-| The process id | Telling this usdcc from another one running |
+| The process id | Telling this usdcc from another one running, whose drag is refused |
 | The stage's `cacheId()` | `StageManager::findByCacheId()` finds the source stage in this process |
-| The root layer's identifier, and whether it's a saved file | A reference from another process; the warning of §5.2 |
+| The root layer's identifier, and whether it's a saved file | Paste as Reference from another process's clipboard; the warning of §5.2 |
 | The prim paths | As now |
 
 - **The same stage:** a move, as today ([OUTLINER_REPARENT.md](OUTLINER_REPARENT.md)).
 - **Another stage of this process:** the drop takes what it needs from the source stage itself.
-- **Another usdcc process:** the data also offers the snapshot as `application/x-usdcc-usda`
-  ([COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) §3.1), made only when the target asks for it. It
-  can be copied, and referenced when the source is a saved file.
+- **Another usdcc process:** refused, the drop note saying "Copy and paste to bring prims from
+  another usdcc". Without the process id its paths would be taken for the target's own.
 - **The tree** moves to `DragDrop`, as [FILE_DROP.md](FILE_DROP.md) §6 needs too, and the model
-  accepts `Qt::CopyAction` beside the move. A drag from another stage is taken as a copy whatever
-  action was offered.
+  accepts `Qt::CopyAction` and `Qt::LinkAction` beside the move. A drag from another stage is a
+  reference when the link drag is held (§6.2), and a copy whatever else was offered.
 
-The clipboard carries the same fields with the snapshot, so Paste Special (§6.1) can offer a
-reference.
+The clipboard carries the same fields with the snapshot as `application/x-usdcc-usda`
+([COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) §3.1). So another usdcc process can paste what was
+copied, and Paste Special (§6.1) can offer a reference there when the source is a saved file.
 
 ## 4. What a transfer can make
 
@@ -187,12 +192,29 @@ else the default prim, of the stage in the focused panel. **Edit > Paste Special
 | A relationship's row, a material binding | For a Material: §7.4 | none |
 | A stage's tab, or a viewport with no stage | Refused, with a note (later: §7.2's New Stage from Selection) | none |
 
+What is held at the drop:
+
+| Held | Result |
+|---|---|
+| Nothing | Copy |
+| **Ctrl+Shift**, **⌥⌘** on macOS (the system's link drag) | Reference (§5), with its warning when the source isn't saved |
+| **⌥ / Alt** | The drop menu (§6.3), which also has the payload |
+
+- **The link drag is read from the drop's action** (`Qt::LinkAction`), not from the keys, so it
+  is whatever the system's own link drag is. *To check first in phase 4* on all three systems
+  that Qt reports it for a drag between two of the app's own trees and into the viewport's
+  native window.
+- **On macOS ⌥ is in both:** ⌥ alone is the menu, ⌥⌘ the link. The action is looked at first,
+  and the menu opens only when it isn't a link.
+- **Onto the Composition section** a plain drop already adds a reference, so the link drag
+  changes nothing there.
+
 The drop note and the viewport's overlay say what the drop will do:
 
 ```
 Copy "Chair" from set.usda → /World/Props
 Copy 3 prims from set.usda → /World/Props  (2 materials they use come along)
-Reference "Chair" as saved in set.usda → /World/Props        (from the menu)
+Reference "Chair" as saved in set.usda → /World/Props        (link drag held)
 Can't drop here: set.usda already uses shot_020.usda
 ```
 
@@ -222,7 +244,7 @@ a prim. An entry that can't apply is disabled, with why as its tooltip.
 
 The same words mean the same there. A plain drag moves, as now. The menu adds **Duplicate here**
 (a copy, [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) Duplicate) and **Reference here** (an
-internal reference to the dragged prim).
+internal reference to the dragged prim), which the link drag also gives.
 
 ### 6.5 Other things to drag from
 
@@ -325,8 +347,8 @@ Phases 1 and 2 are [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md)'s own; they come f
 |---|---|---|
 | **1. The copy and its fix-ups** | [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) phases 1 and 2, with §8's session layer, frame rate and place | A hidden-in-session prim arrives visible; a 24 fps animation in a 30 fps stage; a prop under a moved parent keeps its place |
 | **2. The clipboard between stages** | Copy and Paste across two stages; Cut as two steps with its notification | Paste after the source closed; Cut and Paste, then Undo in each stage |
-| **3. Dragging between Outliners** | §3's drag data, the tree in `DragDrop`, the plain copy and its drop note; §5.1's live check | A drag onto a row, between rows, the empty space; a drag inside one stage still moves; another stage's paths never move the target's own prims |
-| **4. Reference and the menu** | §5 with its warning, refusals and the same-reference entry; §6.3; Paste Special | An anonymous source asks to save and goes on with the saved stage; a cycle is refused; a default prim gets no prim path; a relative asset path |
+| **3. Dragging between Outliners** | §3's drag data, the tree in `DragDrop`, the plain copy and its drop note; §5.1's live check | A drag onto a row, between rows, the empty space; a drag inside one stage still moves; another stage's paths never move the target's own prims; data with another process id is refused |
+| **4. Reference, the link drag and the menu** | The link drag checked on all three systems first (§6.2); §5 with its warning, refusals and the same-reference entry; §6.3; Paste Special | A drop with `Qt::LinkAction` references and a plain one copies; an anonymous source asks to save and goes on with the saved stage; a cycle is refused; a default prim gets no prim path; a relative asset path |
 | **5. The viewport and the Attribute Editor** | With [FILE_DROP.md](FILE_DROP.md) phase 1's drag events and pick point; the Composition section's drop | A drop at a hit and at a miss; an arc added to the shown prim |
 | **6. Scripting** | §10, and MCP when it's there | The three calls between two stages and inside one |
 | **7. Extract, overrides, materials** | §7.2 to §7.4 | Extracted prims come back at the same paths; overrides land on the same asset and skip a missing path; a Material is bound and not copied twice |
@@ -341,15 +363,13 @@ The tests go through `canDropMimeData()` and `dropMimeData()`, as
    reference?** [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) §8 #2 recommends as composed between
    stages. Recommended here: **the same reference** when the target can resolve its file, as
    flattening a set's props into a shot's layer is rarely wanted, with the drop note saying which.
-2. **A modifier that references without the menu?** Shift is the payload of a file drop.
-   Recommended: **the system's link drag** (Ctrl+Shift, ⌥⌘ on macOS), if Qt reports it as
-   `Qt::LinkAction` on all three systems; else none.
-3. **Place on an Outliner drop:** the source's world position (§8), or its local transform?
+2. **Place on an Outliner drop:** the source's world position (§8), or its local transform?
    Recommended: **the world position,** as a drag inside one stage keeps it
    ([OUTLINER_REPARENT.md](OUTLINER_REPARENT.md) §6).
-4. **Unsaved changes in the source** (§5.2): is Reference Anyway offered? Recommended: **yes**,
+3. **Unsaved changes in the source** (§5.2): is Reference Anyway offered? Recommended: **yes**,
    as the reference works in this session and the user may not be ready to save.
-5. **Two usdcc processes:** a drag between them, or only the clipboard? Recommended: **the
-   clipboard first**; a drag when §3's data is there anyway.
-6. **Prims of several stages in one drag** can't happen, as a drag starts in one tree. Pasting
+4. **Prims of several stages in one drag** can't happen, as a drag starts in one tree. Pasting
    twice is the answer.
+5. **If Qt doesn't report the link drag** on one of the systems (§6.2): read the keys there
+   instead, or leave that system with the menu? Recommended: **read the keys**, so the gesture is
+   the same everywhere.
