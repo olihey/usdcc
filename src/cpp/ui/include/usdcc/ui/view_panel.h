@@ -77,6 +77,12 @@ public:
     bool followsCurrentStage() const { return m_followsCurrentStage; }
     void setFollowsCurrentStage(bool follows);
 
+    // True while Qt reports the keyboard focus moving into the Stage dropdown or its open
+    // list (QApplication::focusChanged(), and ADS's focusedDockWidgetChanged() with it), and
+    // not after. Opening the list moves the focus there, which says nothing yet about the
+    // panel being worked in (CurrentStageTracker).
+    bool stageDropdownTakingFocus() const { return m_stageDropdownTakingFocus; }
+
     // A workspace's "camera" for the panel (§3.5.1); only viewports have one.
     virtual void applyWorkspaceCamera(const QJsonObject& camera) { Q_UNUSED(camera); }
     // What the panel looks at, to match it to a workspace entry's camera ("persp",
@@ -95,6 +101,9 @@ Q_SIGNALS:
     // After the panel switched to another stage (or to none): setStage() or
     // the stage dropdown. CurrentStageTracker follows it for the focused panel.
     void stageChanged(const usdcc::usd::StageRefPtr& stage);
+    // After the user picked an entry of the Stage dropdown, the one it already showed
+    // included; the panel has switched by then. Not emitted for a change made in code.
+    void stagePicked();
 
 protected:
     // Extends the context menu shown when right-clicking this panel's tab —
@@ -182,6 +191,7 @@ private:
     usdcc::usd::StageManager* m_stageManager;
     usdcc::usd::StageRefPtr m_stage;
     bool m_followsCurrentStage = false;
+    bool m_stageDropdownTakingFocus = false;
     QComboBox* m_stageCombo;
     DeferredRefresh* deferredRefresh();
     DeferredRefresh* m_deferredRefresh = nullptr;  // made on first use

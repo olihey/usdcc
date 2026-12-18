@@ -14,6 +14,7 @@
 
 #include <DockManager.h>
 
+#include <QAbstractItemView>
 #include <QBoxLayout>
 #include <QComboBox>
 #include <QEvent>
@@ -21,9 +22,28 @@
 #include <QSignalBlocker>
 
 #include <algorithm>
+#include <functional>
 #include <utility>
 
 namespace usdcc::ui {
+
+namespace {
+// Calls `onFocusIn` when a widget it filters gets the keyboard focus. An object of its own:
+// a panel type's eventFilter() needn't know of it.
+class FocusInWatcher : public QObject {
+public:
+    FocusInWatcher(QObject* parent, std::function<void()> onFocusIn)
+        : QObject(parent), m_onFocusIn(std::move(onFocusIn)) {}
+
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (event->type() == QEvent::FocusIn) m_onFocusIn();
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    std::function<void()> m_onFocusIn;
+};
+}  // namespace
 
 ViewPanel::ViewPanel(usdcc::usd::StageManager* stageManager, usdcc::usd::StageRefPtr stage, const QString& title,
                      QWidget* parent)
@@ -36,6 +56,16 @@ ViewPanel::ViewPanel(usdcc::usd::StageManager* stageManager, usdcc::usd::StageRe
     // it its room; a long name is elided.
     m_stageCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     connect(m_stageCombo, qOverload<int>(&QComboBox::currentIndexChanged), this, &ViewPanel::onStageComboChanged);
+    // QComboBox::activated() comes after currentIndexChanged(), and for the same entry too.
+    connect(m_stageCombo, &QComboBox::activated, this, &ViewPanel::stagePicked);
+    // stageDropdownTakingFocus(): Qt sends FocusIn, then emits QApplication::focusChanged(),
+    // before it returns to the event loop.
+    auto* focusWatcher = new FocusInWatcher(this, [this]() {
+        m_stageDropdownTakingFocus = true;
+        QMetaObject::invokeMethod(this, [this]() { m_stageDropdownTakingFocus = false; }, Qt::QueuedConnection);
+    });
+    m_stageCombo->installEventFilter(focusWatcher);
+    m_stageCombo->view()->installEventFilter(focusWatcher);
 
     m_stageOpenedConnection = m_stageManager->stageOpened.connect([this](usdcc::usd::StageRefPtr opened) {
         refreshStageCombo();

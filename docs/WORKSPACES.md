@@ -270,6 +270,8 @@ per stage. So the extra views are `"stage": "current"` viewports:
 - **Follow Current Stage**, the first entry of every view panel's Stage dropdown, starts it; picking a
   stage there stops it (`ViewPanel::setFollowsCurrentStage()`). Any view panel can follow, not only
   viewports. While following, the entry names the stage it shows: *Follow Current Stage (shot.usda)*.
+  Opening the dropdown doesn't make the panel's own stage current ([CURRENT_STAGE.md](CURRENT_STAGE.md)
+  §2), so a panel set to another stage switches to the current one when the entry is picked.
 - Settings > Appearance > **Follow Current Stage** has a check box per panel type
   (`Appearance/followCurrentStage.<id>`, defined by `ViewPanelRegistry::add()`). On, every panel of the
   type follows: each one made from then on, and all open ones at once; off stops them all. A stage's own
