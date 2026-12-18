@@ -195,6 +195,7 @@ next to Houdini, Maya and Blender, in the order to add it.
 | [BLENDER_IMPORT.md](BLENDER_IMPORT.md) | Importing `.blend` files |
 | [PYTHON_RESOLVER.md](PYTHON_RESOLVER.md) | Answering asset paths from a studio's own system, in Python |
 | [ACCOUNTS.md](ACCOUNTS.md) | One sign-in per studio for its servers |
+| [DIRECTORY.md](DIRECTORY.md) | The asset server's users as the studio's list of who may submit to a queue, join a hub room or use the relay |
 | [MCP.md](MCP.md) | An MCP server, so an AI client can see and drive the app |
 | [STAGE_WEB_VIEWER.md](STAGE_WEB_VIEWER.md) | A web link that shows a stage in 3D |
 | [REMOTE_SUPPORT.md](REMOTE_SUPPORT.md) | Letting a colleague see and work in your usdcc |

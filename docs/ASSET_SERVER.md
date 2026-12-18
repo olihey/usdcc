@@ -592,6 +592,8 @@ class Products:
 - **A worker has a token of its own,** which may write generated files and `derived`, nothing
   else.
 - **Single sign-on** when [ACCOUNTS.md](ACCOUNTS.md) is built, not before.
+- **The same users for the render queue, the hub and the relay,** with peer keys tied to users:
+  planned in [DIRECTORY.md](DIRECTORY.md).
 - **What's logged:** who changed what is in every event (§8.2).
 
 ## 13. In a cloud
