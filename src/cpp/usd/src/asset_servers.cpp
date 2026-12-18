@@ -204,6 +204,13 @@ std::string stageAssetEnvironment(const PXR_NS::UsdStageRefPtr& stage) {
     return context ? context->environment() : std::string();
 }
 
+PXR_NS::ArResolverContext reopenedResolverContext(const PXR_NS::UsdStageRefPtr& stage, const std::string& identifier) {
+    // As session_stages::open() chooses for a stage it puts back.
+    std::string environment = stageAssetEnvironment(stage);
+    if (!hasAssetEnvironment(environment)) environment.clear();
+    return stageResolverContext(identifier, environment);
+}
+
 bool isLocalAssetPath(const std::string& path) {
     const size_t scheme = path.find("://");
     if (scheme == std::string::npos) return true;

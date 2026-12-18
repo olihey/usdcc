@@ -51,6 +51,11 @@ PXR_NS::ArResolverContext stageResolverContext(const std::string& identifier, co
 // opened elsewhere without usdcc's context).
 std::string stageAssetEnvironment(const PXR_NS::UsdStageRefPtr& stage);
 
+// The context `stage` would get were it opened today from `identifier` (empty: no file yet):
+// its environment where the configuration still has it, with the servers of today. A stage's own
+// context keeps the servers it was opened with, so one added since is in this one only.
+PXR_NS::ArResolverContext reopenedResolverContext(const PXR_NS::UsdStageRefPtr& stage, const std::string& identifier = {});
+
 // A path on disk, or anything else that isn't a URI ("webdav://", "https://"). A path
 // inside a package ("a.usdz[tex.png]") counts as local.
 bool isLocalAssetPath(const std::string& path);

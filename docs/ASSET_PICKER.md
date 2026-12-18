@@ -391,6 +391,11 @@ Built 2026-11-22, with phase 6 of [REMOTE_ASSETS.md](REMOTE_ASSETS.md) (§13.6).
   Flatten to File. Create Stage looks in the default environment, the one the stage is then
   created in. Scripts, session export and render images keep the system dialog: they are files on
   disk.
+- **Which servers.** The stage's, as it was opened with them: a path picked for one of its layers
+  has to resolve in it. Save Stage As is the exception, as what it writes opens as a stage of its
+  own: it lists, and writes through, the servers the configuration has when it's asked
+  (`reopenedResolverContext()`), in the stage's environment. So a server added in Edit > Asset
+  Servers while the stage is open is there to save to.
 - **Where it goes.** In a server's folder a note under the list says **Saves to <server>**: the
   first server of the stack that isn't read-only. Where none can take it (every server read-only,
   offline, or a protocol that can't write) the note says **Can't save here** with the resolver's

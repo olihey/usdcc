@@ -608,7 +608,8 @@ configuration's, which tools outside usdcc read too.
 - **Applies at once,** as `RefreshContext` does: the configuration is read again and what servers
   answered is forgotten. **Open stages keep the servers they were opened with** (their context
   holds the stacks); the dialog says how many are open in an environment that changed, and
-  reopening them uses the new servers.
+  reopening them uses the new servers. Save Stage As goes by the new ones already, as the file it
+  writes opens as a stage of its own ([ASSET_PICKER.md](ASSET_PICKER.md) §9.1).
 - **No secrets** are ever in the file or the dialog's tables: a credential is an id, and its
   password lives in the system's store (§8).
 
