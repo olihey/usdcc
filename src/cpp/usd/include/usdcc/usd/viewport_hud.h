@@ -127,6 +127,7 @@ struct HudInput {
     std::optional<double> fps;
     bool converging = false;
     std::optional<double> percentDone;  // 0-100, from the renderer when it says
+    QString progressText;               // the renderer's own words ("95/256"), shown before the percentage
 
     // Transient.
     QString toolReadout;  // bottom centre, during a gizmo drag

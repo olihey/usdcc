@@ -103,9 +103,11 @@ Converging 43%
 
 - **Frame time**: `QElapsedTimer` around the work in `renderNow()`. It only means something
   while the view is moving: shown while frames keep coming, faded out after a second idle.
-- **Convergence** for progressive renderers (Embree, path tracers): `IsConverged()`, and a
-  percentage where the delegate reports one (`GetRenderStats()`, `percentDone`, delegate
-  dependent).
+- **Convergence** for progressive renderers (Embree, path tracers): `IsConverged()`, and the
+  delegate's own progress text where it gives one (`GetRenderStats()`, `progressText`, a string
+  shown as it is: `Converging 95/256` for usdcc Render's samples), else a percentage where it
+  reports one (`percentDone`, delegate dependent). Final renders show the same text after
+  "Rendering".
 - **GPU memory** (`GetResourceAllocation()`): off by default, behind its own toggle.
 - **Time code / frame**: `Frame 24`, the stage's time ([ANIMATION.md](ANIMATION.md) §6.1), the
   bottom line of this corner. Shown with the HUD itself; no switch of its own.
