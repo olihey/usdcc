@@ -107,7 +107,7 @@ or beside `mesh_import`'s), each tested on its own:
 | **Copy, Cut, Paste** | Edit menu and the Outliner's menu, Ctrl/Cmd+C/X/V; Paste under the one selected prim, else the default prim | selection → snapshot → `copyPrims` | §3.1, §3.2 |
 | **Paste as Authored** | Edit > Paste Special | the snapshot's "as authored" form | §3.1 |
 | **Duplicate** | Outliner, Ctrl/Cmd+D | the prims → their parent, renamed | `copyPrims` from the edit target, or as composed when they're from elsewhere |
-| **Drag prims between Outliners** | Two stages' Outliners ([FILE_DROP.md](FILE_DROP.md) §9 #3) | as Paste | §3.1, §3.2 |
+| **Drag prims between Outliners** | Two stages' Outliners ([CROSS_STAGE.md](CROSS_STAGE.md) §6.2) | as Paste | §3.1, §3.2 |
 | **Copy into stage** | File > Import's third mode ([MESH_IMPORT.md](MESH_IMPORT.md)) | a plugin's layer → the edit target; textures still written out, as only a `.usdz` holds images | §3.2, §3.3 |
 | **Make Local** | A reference's or payload's ⋮ menu, the Outliner (§5.1) | the arc's contents → the prim, the arc removed | §3.2, §6 for variants |
 | **Extract to File** | Outliner (§5.2) | prims → a new layer, referenced back | §3.1 in reverse |
@@ -198,8 +198,10 @@ way to drop LODs or looks a delivery doesn't need.
 
 1. **Cut across stages:** a Cut in one stage and a Paste in another is a move between files. Allowed,
    as two undo steps (one per stage)? Recommended: **yes**, and say so in the notification.
+   *Decided 2026-12-18: yes* ([CROSS_STAGE.md](CROSS_STAGE.md) §1).
 2. **Paste as composed or as authored by default?** Recommended: **as composed** between stages,
-   **as authored** within one stage (where the arcs still resolve).
+   **as authored** within one stage (where the arcs still resolve). For a prim that is a
+   reference in its source, [CROSS_STAGE.md](CROSS_STAGE.md) §12 #1 asks again.
 3. **Where `/__Flattened` lives** (§6.2): a hidden root scope, or under each prim? Recommended: one
    root scope, as prototypes are kept.
 4. **Peers:** Send To > Selected Prims and a shared stage's paste ([SHARED_STAGE.md](SHARED_STAGE.md))

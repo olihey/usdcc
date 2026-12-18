@@ -198,6 +198,7 @@ step.
    target, and it becomes the current stage ([CURRENT_STAGE.md](CURRENT_STAGE.md)). Recommended.
 2. **Dragging out:** an Outliner row or a Dependencies row dragged into Finder, as a file. Later.
 3. **Dropping between usdcc windows or stages:** a prim dragged from one stage's Outliner into
-   another's. That's copying prims: [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) (phase 3).
+   another's. Planned in [CROSS_STAGE.md](CROSS_STAGE.md): a plain drop copies, and the drop menu
+   of §5 offers the reference.
 4. **Scripts:** a `.py` onto the Script Editor opens it, or runs it with ⌥? Later, with the
    Script Editor's own owners.
