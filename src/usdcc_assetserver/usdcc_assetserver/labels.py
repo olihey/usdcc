@@ -35,15 +35,19 @@ from dataclasses import dataclass, field
 from .index import File, Index
 from .store import NEW, Conflict, Store, Stored
 
+# What a folder keeps beside its files: metadata, thumbnails and converted files, which a
+# client writes, and the revisions of its files, which only the server does.
+INFO_FOLDER = ".asset_info"
+
 LIST_FORMAT = "usdcc-label-list"
 LIST_VERSION = 1
 # The list of a library's labels, in the library's own folder.
-LIST_KEY = ".asset_info/labels.json"
+LIST_KEY = f"{INFO_FOLDER}/labels.json"
 
 LABELS_FORMAT = "usdcc-labels"
 LABELS_VERSION = 2
 # Where a folder keeps the revisions of its files, one folder for each file's name.
-REVISIONS_FOLDER = ".asset_info/revisions"
+REVISIONS_FOLDER = f"{INFO_FOLDER}/revisions"
 LABELS = "labels.json"
 
 # A label begins with a letter, so it's never a revision's number.
@@ -80,6 +84,15 @@ def why_not_a_label(name: str) -> str:
     if name in RESERVED:
         return f"'{name}' can't be a label: a path pinned to it would read as the newest"
     return ""
+
+
+def is_own(path: str) -> bool:
+    """A path the server keeps for itself: the library's list of labels, and the revisions of files.
+
+    The folder of the revisions is one, and so is everything under it. Nothing else in a
+    `.asset_info` is: docs/ASSET_SERVER.md §5.2.
+    """
+    return path == LIST_KEY or f"/{REVISIONS_FOLDER}/" in f"/{path}/"
 
 
 def revisions_folder(file: str) -> str:

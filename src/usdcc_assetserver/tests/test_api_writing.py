@@ -67,6 +67,9 @@ class Writer(Server):
         found = await self.store.get_small("show", path)
         return found[0] if found else None
 
+    async def move(self, source: str, target: str) -> httpx.Response:
+        return await self.wim.post(f"{SHOW}/move", json={"from": source, "to": target})
+
 
 class Uploads(Writer):
     async def test_a_file_is_saved_through_the_store(self) -> None:
@@ -210,9 +213,17 @@ class Uploads(Writer):
         self.assertIn("5,368,709,120", await refused(400, "too_large", {**good, "size": MAX_UPLOAD_BYTES + 1}))
         await refused(400, "bad_path", {**good, "path": ""})
         await refused(400, "bad_path", {**good, "path": "Props/../a.usd"})
-        # The server's own folders aren't a client's to write.
-        self.assertIn("keeps for itself", await refused(400, "bad_path", {**good, "path": ".asset_info/assets.json"}))
-        await refused(400, "bad_path", {**good, "path": "Props/Crate/.asset_info/thumb.png"})
+        # What the server keeps for itself isn't a client's to write: the list of labels and the revisions.
+        self.assertIn("server's own", await refused(400, "bad_path", {**good, "path": ".asset_info/labels.json"}))
+        for own in (
+            ".asset_info/revisions",
+            ".asset_info/revisions/a.usd/1.json",
+            "Props/Crate/.asset_info/revisions/Crate.usd/labels.json",
+            "Props/Crate/.asset_info/revisions/Crate.usd/tex/x.png",
+        ):
+            await refused(400, "bad_path", {**good, "path": own})
+        # Nor is a file where a folder's `.asset_info` would be.
+        self.assertIn("a folder's name", await refused(400, "bad_path", {**good, "path": "Props/.asset_info"}))
         # A file where a folder is, and a folder where a file is.
         self.assertIn("it's a folder", await refused(400, "not_a_file", {**good, "path": "Props/Crate"}))
         said = await refused(400, "not_a_folder", {**good, "path": "Props/Crate/Crate.usd/x.usd"})
@@ -220,6 +231,37 @@ class Uploads(Writer):
         await refused(400, "not_a_folder", good, {**good, "path": "Props/a.usd/b.usd"})
         # Nothing was signed for any of it. A file whose name begins with a dot is a file.
         self.assertIn("url", (await self.ask({**good, "path": "Props/.keep"}))[0])
+
+    async def test_a_folders_asset_info_is_a_clients_to_write(self) -> None:
+        await self.save("Props/Crate/Crate.usd", ONE)
+        tags, thumbnail = "Props/Crate/.asset_info/assets.json", "Props/Crate/.asset_info/Crate.usd.png"
+        opened_at = await self.save(tags, b'{"tags": ["wood"]}', base="none")
+        await self.save(thumbnail, b"png", base="none")
+        # Two who tag at once: the store takes the first, and the second hears that it changed.
+        mine = await self.ask_one(tags, b'{"tags": ["wood", "old"]}', base=opened_at)
+        theirs = await self.ask_one(tags, b'{"tags": ["wood", "red"]}', base=opened_at)
+        self.assertEqual((await self.send(mine, b'{"tags": ["wood", "old"]}')).status_code, 200)
+        self.assertEqual((await self.send(theirs, b'{"tags": ["wood", "red"]}')).status_code, 412)
+        await self.deliver()
+        self.assertEqual(await self.content(tags), b'{"tags": ["wood", "old"]}')
+        # It isn't among its folder's entries, and it's listed by its own path.
+        self.assertEqual(await self.names("Props/Crate"), ["Crate.usd"])
+        self.assertEqual(await self.names("Props/Crate/.asset_info"), ["Crate.usd.png", "assets.json"])
+        # The library's own folder has one too, and what isn't the server's has any name there.
+        for path in (
+            ".asset_info/assets.json",
+            ".asset_info/revisions.json",
+            "Props/.asset_info/labels.json",
+            "Props/.asset_info/Crate.gltf.textures/wood.png",
+            "Props/.thumbs/256x256/Crate.usd.png",
+        ):
+            await self.save(path, b"{}", base="none")
+        # A thumbnail is renamed with its file, and removed.
+        renamed = "Props/Crate/.asset_info/Box.usd.png"
+        self.assertEqual((await self.move(thumbnail, renamed)).status_code, 200)
+        self.assertEqual((await self.content(thumbnail), await self.content(renamed)), (None, b"png"))
+        self.assertEqual((await self.wim.delete(f"{SHOW}/files/{renamed}")).status_code, 200)
+        self.assertIsNone(await self.content(renamed))
 
 
 class FewAtOnce(Writer):
@@ -262,7 +304,13 @@ class Removing(Writer):
         self.assertIn(
             "is a folder", self.refused(await self.wim.delete(f"{SHOW}/files/Props/Crate"), 400, "not_a_file")
         )
-        self.refused(await self.wim.delete(f"{SHOW}/files/.asset_info/assets.json"), 400, "bad_path")
+        self.refused(await self.wim.delete(f"{SHOW}/files/.asset_info/assets.json"), 404, "not_found")
+        # The server's own aren't a client's to remove, there or not.
+        self.refused(await self.wim.delete(f"{SHOW}/files/.asset_info/labels.json"), 400, "bad_path")
+        own = "Props/Crate/.asset_info/revisions/Crate.usd/1.json"
+        await self.write(own, b"{}")
+        self.refused(await self.wim.delete(f"{SHOW}/files/{own}"), 400, "bad_path")
+        self.assertEqual(await self.content(own), b"{}")
         self.refused(await self.wim.delete(f"{SHOW}/files/"), 400, "bad_path")
         # Removed once, it isn't there to remove again.
         self.assertEqual((await self.wim.delete(f"{SHOW}/files/Props/Crate/Crate.usd")).status_code, 200)
@@ -275,9 +323,6 @@ class Removing(Writer):
 
 
 class Moving(Writer):
-    async def move(self, source: str, target: str) -> httpx.Response:
-        return await self.wim.post(f"{SHOW}/move", json={"from": source, "to": target})
-
     async def ended(self, move: str) -> dict:
         """The move, once it's through."""
         await self.app.state.moves.wait(self.app.state.moves.get(move))
@@ -316,8 +361,18 @@ class Moving(Writer):
         self.refused(await self.move("Props/Crate", "Props/Crate/Inside"), 400, "bad_request")
         self.refused(await self.move("Props/Crate/Inside", "Props/Crate"), 400, "bad_request")
         self.refused(await self.move("Props/a.usd", "Props/b.usd/a.usd"), 400, "not_a_folder")
-        self.refused(await self.move("Props/a.usd", ".asset_info/a.usd"), 400, "bad_path")
-        self.refused(await self.move("Props/Crate", "Props/.hidden"), 400, "bad_path")
+        # Nothing is moved onto what the server keeps for itself, or out of it.
+        self.refused(await self.move("Props/a.usd", ".asset_info/labels.json"), 400, "bad_path")
+        self.refused(await self.move("Props/a.usd", "Props/.asset_info/revisions/a.usd/9.json"), 400, "bad_path")
+        self.refused(await self.move("Props/Crate", "Props/.asset_info/revisions"), 400, "bad_path")
+        await self.write("Props/.asset_info/revisions/a.usd/labels.json", b"{}")
+        self.refused(await self.move("Props/.asset_info/revisions/a.usd/labels.json", "Props/c.json"), 400, "bad_path")
+        self.refused(await self.move("Props/.asset_info/revisions", "Props/Mine"), 400, "bad_path")
+        # A folder's `.asset_info` goes with the folder only: a move neither takes it nor makes one.
+        self.assertIn("goes with its folder", self.refused(await self.move("Props/.asset_info", "X"), 400, "bad_path"))
+        self.refused(await self.move("Props/Crate", "Props/.asset_info"), 400, "bad_path")
+        self.refused(await self.move("Props/Crate", ".asset_info"), 400, "bad_path")
+        self.refused(await self.move("Props/a.usd", "Props/Crate/.asset_info"), 400, "bad_path")
         self.refused(await self.move("", "Props/c.usd"), 400, "bad_path")
         self.refused(await self.wim.post(f"{SHOW}/move", json={"from": "Props/a.usd"}), 400, "bad_request")
         # Nothing moved.

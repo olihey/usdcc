@@ -78,6 +78,29 @@ class Removing(Server):
         await self.deliver()
         self.assertEqual(await self.names("Props"), ["Crates.usd"])
 
+    async def test_an_asset_info_is_removed_but_for_what_the_server_keeps_there(self) -> None:
+        published = await self.wim.post(f"{SHOW}/revisions/Props/Crates.usd", json={})
+        self.assertEqual(published.status_code, 201, published.text)
+        root = self.a_client(self.users.add("root", "show", ["admin"]))
+        listed = await root.put(f"{SHOW}/labels", json={"labels": [{"name": "approved", "color": "green"}]})
+        await root.aclose()
+        self.assertEqual(listed.status_code, 200, listed.text)
+        for path in ("Props/.asset_info/assets.json", "Props/.asset_info/Crates.usd.png", ".asset_info/assets.json"):
+            await self.write(path, b"{}")
+        await self.deliver()
+        self.assertEqual(await self.names("Props/.asset_info"), ["Crates.usd.png", "assets.json", "revisions/"])
+
+        done = await self.remove("Props/.asset_info", ".asset_info")
+        self.assertEqual((done["state"], done["files"], done["removed"], done["failed"]), ("done", 3, 3, []))
+        await self.deliver()
+        # The revision is read still, and the library has its labels.
+        self.assertEqual(await self.names("Props/.asset_info"), ["revisions/"])
+        self.assertEqual(await self.names(".asset_info"), ["labels.json"])
+        pinned = await self.api.get(f"{SHOW}/files/Props/Crates.usd@1")
+        self.assertEqual((await self.plain.get(pinned.headers["location"])).status_code, 200)
+        kept = (await self.api.get(f"{SHOW}/labels")).json()["labels"]
+        self.assertEqual([label["name"] for label in kept], ["approved"])
+
     async def test_revisions_are_read_still_and_the_folder_isnt_listed(self) -> None:
         published = await self.wim.post(f"{SHOW}/revisions/Props/Crate/Crate.usd", json={})
         self.assertEqual(published.status_code, 201, published.text)
@@ -103,8 +126,10 @@ class Removing(Server):
         self.refused(await self.api.post(url, json={"paths": ["Props"]}), 403, "not_allowed")
         self.refused(await self.wim.post(url, json={"paths": []}), 400, "bad_request")
         self.refused(await self.wim.post(url, json={"paths": [""]}), 400, "bad_path")
-        self.refused(await self.wim.post(url, json={"paths": [".asset_info"]}), 400, "bad_path")
+        # What the server keeps for itself, and a folder's `.asset_info` that isn't there.
+        self.refused(await self.wim.post(url, json={"paths": [".asset_info/labels.json"]}), 400, "bad_path")
         self.refused(await self.wim.post(url, json={"paths": ["Props/.asset_info/revisions"]}), 400, "bad_path")
+        self.refused(await self.wim.post(url, json={"paths": ["Props/.asset_info"]}), 404, "not_found")
         self.refused(await self.wim.post(url, json={"paths": ["Props/Crates.usd@1"]}), 400, "pinned")
         # One that isn't there, and nothing is removed.
         self.refused(await self.wim.post(url, json={"paths": ["Props/Crate", "Props/No.usd"]}), 404, "not_found")

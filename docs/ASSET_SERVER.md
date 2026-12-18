@@ -285,13 +285,11 @@ with their fields.
 - **What the server keeps for itself in `.asset_info`** is its revisions and labels only:
   `.asset_info/revisions/` and `.asset_info/labels.json` (§6). A client writes, removes and moves
   nothing there.
-- **Not so as built:** the server refuses every write, remove and move in a folder whose name
-  begins with a dot, `.asset_info` whole, and lists none of them; a file in one is read by its
-  path. Until that's narrowed to the two names above, a library on a server is one the browser
-  can't write its metadata or thumbnails to, and it keeps them on the user's machine as it does
-  for any read-only library ([ASSET_BROWSER.md](ASSET_BROWSER.md) §4.3, §8.4). Whether a
-  `.asset_info` folder should be listed when it's asked for by name, so a folder's thumbnails
-  are known in one call: to be decided with that change.
+- **Built so** (2026-12-18; until then every folder whose name begins with a dot was the
+  server's). A `.asset_info` isn't moved by itself and nothing is moved to that name, so no move
+  makes a revision; removed as a folder, it keeps what's the server's.
+- **A `.asset_info` isn't among its folder's entries,** and it's listed when it's asked for by
+  its own path: a folder's thumbnails are known in one call.
 - **A move is a copy and a delete in the store,** file by file, started by the server: S3 has no
   rename. No bytes pass through the server. A folder of 100,000 files is 100,000 of each.
 
