@@ -398,11 +398,22 @@ foreach(_usdcc_test usdcc_tests usdcc_ui_tests usdcc_python_tests)
     usdcc_deploy_core_library(${_usdcc_test} usdcc_usd usdcc_tools usdcc_ui usdcc_peers usdcc_render usdcc_usd_ui)
     # OpenUSD's Python DLL rather than vcpkg's (see UsdccPython.cmake).
     usdcc_deploy_python(${_usdcc_test})
-    add_test(NAME ${_usdcc_test} COMMAND ${_usdcc_test})
+    if(NOT _usdcc_test STREQUAL "usdcc_ui_tests")
+        add_test(NAME ${_usdcc_test} COMMAND ${_usdcc_test})
+    endif()
+endforeach()
+
+# usdcc_ui_tests, the longest of the tests, in shards that ctest -j runs at once: each takes every
+# Nth test (test_harness.cpp) and has a settings folder of its own (ui_test_main.cpp).
+set(USDCC_UI_TEST_SHARDS 4 CACHE STRING "how many ctest tests usdcc_ui_tests is split into")
+set(_usdcc_ui_test_shards "")
+foreach(_shard RANGE 1 ${USDCC_UI_TEST_SHARDS})
+    add_test(NAME usdcc_ui_tests_${_shard} COMMAND usdcc_ui_tests --shard=${_shard}/${USDCC_UI_TEST_SHARDS})
+    list(APPEND _usdcc_ui_test_shards usdcc_ui_tests_${_shard})
 endforeach()
 
 # No window ever appears; the widgets still lay out and paint.
-set_tests_properties(usdcc_ui_tests usdcc_python_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+set_tests_properties(${_usdcc_ui_test_shards} usdcc_python_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 if(WIN32)
     # USD's DLLs and plugins aren't next to the executables; Qt's are (vcpkg's
@@ -424,7 +435,7 @@ if(WIN32)
              "QT_PLUGIN_PATH=set:${_usdcc_vcpkg_dir}/Qt6/plugins")
     endif()
     set_tests_properties(usdcc_tests PROPERTIES ENVIRONMENT_MODIFICATION "${_usdcc_test_env}")
-    set_tests_properties(usdcc_ui_tests usdcc_python_tests PROPERTIES ENVIRONMENT_MODIFICATION "${_usdcc_ui_test_env}")
+    set_tests_properties(${_usdcc_ui_test_shards} usdcc_python_tests PROPERTIES ENVIRONMENT_MODIFICATION "${_usdcc_ui_test_env}")
     set_target_properties(
         usdcc_tests usdcc_ui_tests usdcc_python_tests
         PROPERTIES
@@ -439,7 +450,7 @@ else()
     if(NOT APPLE)
         list(APPEND _usdcc_test_env "LD_LIBRARY_PATH=path_list_prepend:${USD_INSTALL}/lib")
     endif()
-    set_tests_properties(usdcc_tests usdcc_ui_tests usdcc_python_tests
+    set_tests_properties(usdcc_tests ${_usdcc_ui_test_shards} usdcc_python_tests
                          PROPERTIES ENVIRONMENT_MODIFICATION "${_usdcc_test_env}")
 endif()
 
@@ -452,7 +463,7 @@ set_tests_properties(usdcc_schema_info PROPERTIES ENVIRONMENT_MODIFICATION
     "${_usdcc_schema_info_env};PXR_PLUGINPATH_NAME=path_list_append:${CMAKE_SOURCE_DIR}/test_data/schemas/usdccTestSchemas")
 # And the Schemas panel's Apply to Them, which needs a codeless API registered.
 add_test(NAME usdcc_ui_schema_adopt COMMAND usdcc_ui_tests schema_explorer_adopt)
-get_test_property(usdcc_ui_tests ENVIRONMENT_MODIFICATION _usdcc_ui_schema_env)
+get_test_property(usdcc_ui_tests_1 ENVIRONMENT_MODIFICATION _usdcc_ui_schema_env)
 set_tests_properties(usdcc_ui_schema_adopt PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" ENVIRONMENT_MODIFICATION
     "${_usdcc_ui_schema_env};PXR_PLUGINPATH_NAME=path_list_append:${CMAKE_SOURCE_DIR}/test_data/schemas/usdccTestSchemas")
 # And what the panel says of a schema its library no longer has, and Delete Library:
@@ -536,7 +547,7 @@ if(USDCC_PYTHON_EXECUTABLE AND TARGET usdcc_ui_python)
     add_test(NAME usdcc_app_smoke
         COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/app_smoke_test.py"
                 --app "$<TARGET_FILE:usdcc>" --data "${CMAKE_SOURCE_DIR}/test_data")
-    get_test_property(usdcc_ui_tests ENVIRONMENT_MODIFICATION _usdcc_app_smoke_environment)
+    get_test_property(usdcc_ui_tests_1 ENVIRONMENT_MODIFICATION _usdcc_app_smoke_environment)
     set_tests_properties(usdcc_app_smoke PROPERTIES TIMEOUT 900)
     if(_usdcc_app_smoke_environment)
         set_tests_properties(usdcc_app_smoke PROPERTIES ENVIRONMENT_MODIFICATION "${_usdcc_app_smoke_environment}")
@@ -784,5 +795,20 @@ foreach(_usdcc_test_program usdcc_tests usdcc_ui_tests usdcc_python_tests usdcc_
                             usdcc_harness_crash_check)
     if(TARGET ${_usdcc_test_program})
         usdcc_sanitizer_options(${_usdcc_test_program})
+    endif()
+endforeach()
+
+# What ctest -j runs at once. The shards of usdcc_ui_tests with anything. usdcc_tests and
+# usdcc_schema_info, the same program with the same settings folder, never together. The other
+# tests one at a time: some share fixed temporary files, and some run single tests of a program
+# that also runs whole.
+get_property(_usdcc_all_tests DIRECTORY PROPERTY TESTS)
+foreach(_usdcc_test ${_usdcc_all_tests})
+    if(_usdcc_test IN_LIST _usdcc_ui_test_shards)
+        continue()
+    elseif(_usdcc_test STREQUAL "usdcc_tests" OR _usdcc_test STREQUAL "usdcc_schema_info")
+        set_property(TEST ${_usdcc_test} APPEND PROPERTY RESOURCE_LOCK usdcc_tests_program)
+    else()
+        set_property(TEST ${_usdcc_test} APPEND PROPERTY RESOURCE_LOCK usdcc_one_at_a_time)
     endif()
 endforeach()

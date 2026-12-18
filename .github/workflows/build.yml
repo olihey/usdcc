@@ -282,10 +282,11 @@ jobs:
 
       # A crash on a hosted runner can sit behind an error dialog nobody closes,
       # so every test executable gets a timeout. Verbose, so the log shows each
-      # test case and the check counts, not just three "Passed".
+      # test case and the check counts, not just three "Passed". As many tests at once as the
+      # runner has cores: the shards of usdcc_ui_tests run together (tests/CMakeLists.txt).
       - name: Test
         run: |
-          ctest --test-dir build -C RelWithDebInfo --verbose --timeout 900
+          ctest --test-dir build -C RelWithDebInfo --verbose --timeout 900 --parallel $env:NUMBER_OF_PROCESSORS
           if ($LASTEXITCODE) { throw 'tests failed' }
 
       # x64 only, as on Linux.
@@ -574,7 +575,7 @@ jobs:
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
           USDCC_SMOKE_RENDER: ${{ matrix.name == 'linux' && 'xcb' || '' }}
-        run: xvfb-run -a -s '-screen 0 1920x1080x24' ctest --test-dir build --verbose --timeout 900
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' ctest --test-dir build --verbose --timeout 900 --parallel "$(nproc)"
 
       # As release.yml's peers-wheel job, so a release isn't the first to find it broken:
       # the wheel of usdcc_peers, built and installed into a new environment.
@@ -739,7 +740,7 @@ jobs:
         run: python tools/build.py --usd-install "$USD_INSTALL" --without-rtx --warnings-as-errors
 
       - name: Test
-        run: ctest --test-dir build --verbose --timeout 900
+        run: ctest --test-dir build --verbose --timeout 900 --parallel "$(sysctl -n hw.ncpu)"
 
       # The logins' store, in a keychain made for it and nothing else (docs/ASSET_SOURCES.md §10.6).
       - name: Test the Keychain
