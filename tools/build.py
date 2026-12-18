@@ -82,6 +82,9 @@ def parser(description=None):
                         help="a compiler warning in usdcc's own code fails the build, as in CI "
                              "(docs/BUILD_OPTIONS.md §13). The next build without this option is "
                              "without it again")
+    result.add_argument("--compiler-launcher", metavar="PROGRAM",
+                        help="run each compile of usdcc's own code through this, such as ccache (vcpkg's "
+                             "packages build without it). Later builds keep it; an empty value removes it")
     result.add_argument("--clean", action="store_true", help="remove the build directory before configuring")
     result.add_argument("--run", action="store_true", help="launch usdcc after a successful build")
     # Visual Studio compiles each project's files in parallel by itself, so few projects at
@@ -250,6 +253,10 @@ def main(argv=None, description=None):
     # Every time too: a build without --sanitize is a normal one again.
     configure.append(f"-DUSDCC_SANITIZE={args.sanitize.replace(',', ';')}")
     configure.append(f"-DUSDCC_WARNINGS_AS_ERRORS={'ON' if args.warnings_as_errors else 'OFF'}")
+    # A -D, not CMake's environment variable of the same name, which vcpkg's port builds
+    # would inherit on Linux and macOS.
+    if args.compiler_launcher is not None:
+        configure += [f"-DCMAKE_{language}_COMPILER_LAUNCHER={args.compiler_launcher}" for language in ("C", "CXX")]
     if rtx_options:
         configure.append("-DUSDCC_BUILD_RTX_RENDER=ON")
     if args.without_rtx:

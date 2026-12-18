@@ -91,7 +91,9 @@ Both accept `--configuration`, `--generator`, `--arch`, `--usd-install`, `--scen
 `--usd-install` only needs to be passed once — it's cached by CMake and reused by
 later `--run`/`run.py` invocations automatically. See each script's help
 (`python tools/build.py --help`) for details. `--without <feature>` leaves a feature out of
-the build ([BUILD_OPTIONS.md](BUILD_OPTIONS.md)).
+the build ([BUILD_OPTIONS.md](BUILD_OPTIONS.md)). `--compiler-launcher ccache` compiles usdcc's
+own code through ccache, as CI does on Linux and macOS ([CI.md](CI.md) §4, step 6); later
+builds of the folder keep it, and `--compiler-launcher ""` takes it away.
 
 The scripts in `tools/` are Python (3.9 or later, standard library only), so they
 aren't tied to Windows. `build.py` and `run.py` pick Ninja and vcpkg's dynamic

@@ -299,6 +299,11 @@ option(USDCC_USE_PCH "Precompile the OpenUSD/Qt headers of the main libraries an
 function(usdcc_precompile_headers target header)
     if(USDCC_USE_PCH)
         target_precompile_headers(${target} PRIVATE "${CMAKE_SOURCE_DIR}/cmake/pch/${header}")
+        # ccache hands back a precompiled header made by an earlier build, and Clang would
+        # refuse it, as the headers it records are older than the checked-out ones.
+        if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND CMAKE_CXX_COMPILER_LAUNCHER MATCHES "ccache")
+            target_compile_options(${target} PRIVATE "SHELL:-Xclang -fno-pch-timestamp")
+        endif()
     endif()
 endfunction()
 

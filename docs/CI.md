@@ -235,8 +235,26 @@ pull requests merged in the meantime together.
      (about 35 minutes), and Windows rebuilt the backend's eigen3, fmt and pthreads.
    - Only from pushes, not pull requests: a pull request's caches would crowd `master`'s
      out of the repository's 10 GB, and pull requests can restore `master`'s.
+   - After a push to `master`, the `prune-caches` job deletes the caches that the ones its
+     build saved replace (`tools/ci/prune_caches.py`): of `master`'s, it keeps the newest
+     vcpkg cache of each triplet and runner image, and the newest ccache of each job (step
+     6). The older ones are never restored again, and GitHub evicts the least recently used
+     cache first once the 10 GB are full, which can be one still in use.
 6. Configure and build with `tools/build.py --usd-install C:\deps\usd`, in
    `RelWithDebInfo` like local builds.
+   On Linux and macOS through ccache (`--compiler-launcher ccache`, for usdcc's own code
+   only), so a pull request compiles only the files its change reaches. The cache is
+   `$RUNNER_TEMP/ccache`, saved with `actions/cache` under `ccache-<job>@<run>-<attempt>`
+   and restored by the prefix `ccache-<job>@`: the newest. As the vcpkg cache, only a run
+   that isn't a pull request's saves it, and first evicts every entry the run didn't use (a
+   hit renews an entry's time), so it holds what `master` compiles, the build with every
+   optional feature left out included, and doesn't grow from run to run.
+   `CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime`, as
+   ccache's manual asks for precompiled headers. With ccache, Clang's precompiled headers
+   get `-Xclang -fno-pch-timestamp` (top-level `CMakeLists.txt`): a header ccache hands back
+   from an earlier run records the headers' times from that run's checkout, and Clang would
+   refuse it. The `ccache statistics` step shows the hits. Windows builds with the Visual
+   Studio generator and `/Zi`, which ccache doesn't support, so it compiles everything.
    For a pull request, the `linux` job (x64) then runs clang-tidy on the C++ files it
    changes, with findings beside their lines; a finding doesn't fail the job yet
    ([CLANG_TIDY.md](CLANG_TIDY.md) §4).
