@@ -270,9 +270,28 @@ with their fields.
   - The **SHA-256** is fixed at the upload and kept by the server. It's what says two files are
     the same, in a revision, in a job's name, and across stores.
   - A file that arrived around the API without one (§11) gets it from a job (§8.5).
-- **The server is the one writer of `assets.json`,** and writes it with `If-Match` itself, so two
-  people tagging at once don't lose each other's change
-  ([ASSET_BROWSER.md](ASSET_BROWSER.md) §8.3).
+- **`assets.json` is a file like any other, and the server isn't its only writer** (2026-12-18).
+  usdcc's Asset Browser needs no server of this kind
+  ([ASSET_BROWSER.md](ASSET_BROWSER.md) §3.1), so it writes `assets.json`, thumbnails and
+  converted files into `.asset_info` as files, on a disk and on any protocol alike. Here that's
+  `/uploads`, whose condition ("only if it's still the version I read") is what keeps two people
+  tagging at once from losing each other's change
+  ([ASSET_BROWSER.md](ASSET_BROWSER.md) §8.3). An S3 tool or a drive can write them too (§11).
+  The server hears of each as of any write (§8.1) and reads an `assets.json` into its index.
+- **`PATCH /meta` is the same change made by the server,** for a script or a page that would
+  rather send one tag than a file. It reads the file, applies the patch and writes with `If-Match`
+  itself, again when it's refused. To the browser it's an extra
+  ([ASSET_BROWSER.md](ASSET_BROWSER.md) §8.8), not the way.
+- **What the server keeps for itself in `.asset_info`** is its revisions and labels only:
+  `.asset_info/revisions/` and `.asset_info/labels.json` (§6). A client writes, removes and moves
+  nothing there.
+- **Not so as built:** the server refuses every write, remove and move in a folder whose name
+  begins with a dot, `.asset_info` whole, and lists none of them; a file in one is read by its
+  path. Until that's narrowed to the two names above, a library on a server is one the browser
+  can't write its metadata or thumbnails to, and it keeps them on the user's machine as it does
+  for any read-only library ([ASSET_BROWSER.md](ASSET_BROWSER.md) §4.3, §8.4). Whether a
+  `.asset_info` folder should be listed when it's asked for by name, so a folder's thumbnails
+  are known in one call: to be decided with that change.
 - **A move is a copy and a delete in the store,** file by file, started by the server: S3 has no
   rename. No bytes pass through the server. A folder of 100,000 files is 100,000 of each.
 
@@ -527,10 +546,14 @@ class Products:
   protocol plugin says how `@<n>` and `@<label>` sit in a path, and usdcc builds the revision
   button, column and menus from that; Approve, Move Label and Show History are its commands,
   calling the server through the protocol so the token stays in C++.
-- **The Asset Browser** ([ASSET_BROWSER.md](ASSET_BROWSER.md)): a server is a library. Manage
-  Libraries gets **Add Server**. Its tags are edited through `/meta` where the user may; search is
-  the server's; thumbnails come with the listing. An item's revisions and labels are in its strip,
-  and Add to Stage offers the newest or the revision shown.
+- **The Asset Browser** ([ASSET_BROWSER.md](ASSET_BROWSER.md)) asks nothing of this server that
+  it doesn't ask of a folder on a disk: a library is a folder at an address, here
+  `usdcc://show/Library`, listed, read and written through this protocol as through any other
+  (§5.2). What the server has beyond that, the browser uses where it's there
+  ([ASSET_BROWSER.md](ASSET_BROWSER.md) §8.8): its search in place of the browser's own index,
+  kind, tags and thumbnail in a listing, `/meta`, the feed, thumbnails a worker made (§8.5), and
+  an item's revisions and labels in its strip, where Add to Stage offers the newest or the
+  revision shown.
 
 ## 11. Without usdcc
 
