@@ -63,6 +63,45 @@ jobs:
             echo "docs_only=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # The checks of a pull request's lines that need no build: clang-format and the form of
+  # the comments. A job of their own, so their findings show within a minute, not after the
+  # linux job's build. Not a required check of master's protection until it is added there.
+  lint:
+    name: lint
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: clang-format
+        run: |
+          echo 'clang-format==22.1.8 --hash=sha256:b00cff6bfd1f1686f073a4fdf1cb937dbd58bf7510c659477805c03afdea0816' \
+            > "$RUNNER_TEMP/clang-format.txt"
+          python -m pip install -q --only-binary=:all: --require-hashes -r "$RUNNER_TEMP/clang-format.txt"
+          export CLANG_FORMAT="$(python -c "import sysconfig; print(sysconfig.get_path('scripts'))")/clang-format"
+          base='${{ github.event.pull_request.base.sha }}'
+          git fetch -q --no-tags --depth=1 origin "$base"
+          python tools/format.py --check --base "$base"
+
+      # The form of the comments on the lines the pull request changes (docs/COMMENTS.md §6):
+      # findings show beside their lines, and fail the job. Python only, nothing to install.
+      # Also after clang-format failed, so one run reports both.
+      - name: Comments
+        if: ${{ !cancelled() }}
+        run: |
+          base='${{ github.event.pull_request.base.sha }}'
+          git fetch -q --no-tags --depth=1 origin "$base"
+          python tools/comments.py --base "$base" --github
+
   # The five required checks of a pull request that changes only docs/, passed without a
   # build. The build's jobs can't report them by being skipped: a job skipped before its
   # matrix is read has none of the matrix's names, so windows-arm64 and linux-arm64 would
@@ -368,10 +407,15 @@ jobs:
       - name: Fetch vcpkg's full history
         run: git -C external/vcpkg fetch --unshallow --no-tags origin
 
-      # Qt's sources and build in vcpkg's buildtrees need the room.
+      # Qt's sources and build in vcpkg's buildtrees need the room. The image's SDKs are
+      # removed only when less than 50 GB is free: removing them takes over 2 minutes on x64.
       - name: Free disk space
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          free=$(df --output=avail -BG / | tail -1 | tr -dc 0-9)
+          echo "${free} GB free"
+          if [ "$free" -lt 50 ]; then
+            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          fi
           df -h /
 
       # What vcpkg's Qt needs from the system (X11, xcb, GL, Wayland), Ninja,
@@ -452,26 +496,6 @@ jobs:
       # clang-format on the C++ files the pull request changes, all of them when it changes
       # .clang-format or .clang-format-ignore (#234): it fails the job if one isn't formatted.
       # clang-format 22.1.8, which .clang-format is pinned to, from PyPI's wheel at its SHA-256.
-      - name: clang-format
-        if: matrix.name == 'linux' && github.event_name == 'pull_request'
-        run: |
-          echo 'clang-format==22.1.8 --hash=sha256:b00cff6bfd1f1686f073a4fdf1cb937dbd58bf7510c659477805c03afdea0816' \
-            > "$RUNNER_TEMP/clang-format.txt"
-          python -m pip install -q --only-binary=:all: --require-hashes -r "$RUNNER_TEMP/clang-format.txt"
-          export CLANG_FORMAT="$(python -c "import sysconfig; print(sysconfig.get_path('scripts'))")/clang-format"
-          base='${{ github.event.pull_request.base.sha }}'
-          git fetch -q --no-tags --depth=1 origin "$base"
-          python tools/format.py --check --base "$base"
-
-      # The form of the comments on the lines the pull request changes (docs/COMMENTS.md §6):
-      # findings show beside their lines, and fail the job. Python only, nothing to install.
-      - name: Comments
-        if: matrix.name == 'linux' && github.event_name == 'pull_request'
-        run: |
-          base='${{ github.event.pull_request.base.sha }}'
-          git fetch -q --no-tags --depth=1 origin "$base"
-          python tools/comments.py --base "$base" --github
-
       # clang-tidy on the files the pull request changes, all of them when it changes a
       # .clang-tidy (docs/CLANG_TIDY.md). Findings show beside their lines in the pull
       # request, and fail the job. x64 only.

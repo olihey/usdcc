@@ -237,18 +237,23 @@ pull requests merged in the meantime together.
      out of the repository's 10 GB, and pull requests can restore `master`'s.
 6. Configure and build with `tools/build.py --usd-install C:\deps\usd`, in
    `RelWithDebInfo` like local builds.
-   For a pull request, the `linux` job (x64) then checks the C++ files it changes with
-   clang-format 22.1.8 (`tools/format.py --check`, every file when it changes
-   `.clang-format`): a file that isn't formatted fails the job. Then it runs clang-tidy on
-   them, with findings beside their lines; a finding doesn't fail the job yet
-   ([CLANG_TIDY.md](CLANG_TIDY.md) §4). Between the two, `tools/comments.py` checks the
-   form of the comments on the lines the pull request changes
-   ([COMMENTS.md](COMMENTS.md) §6): a finding shows beside its line and fails the job.
+   For a pull request, the `linux` job (x64) then runs clang-tidy on the C++ files it
+   changes, with findings beside their lines; a finding doesn't fail the job yet
+   ([CLANG_TIDY.md](CLANG_TIDY.md) §4).
 7. Run the tests: `ctest --verbose --timeout 900`, so the log shows every test case and
    the check counts, and a crash waiting behind an error dialog ends after 15 minutes.
 8. Only on a push to `master`, on all four platforms: build again with every optional
    feature left out, and check it ([BUILD_OPTIONS.md](BUILD_OPTIONS.md) §8). Pull requests
    don't wait for it, so a failure shows on `master` after the merge.
+
+The checks that need no build are a job of their own, `lint`, run for each pull request
+beside the build, so they report in about a minute. It checks the C++ files the pull request
+changes with clang-format 22.1.8 (`tools/format.py --check`, every file when it changes
+`.clang-format`): a file that isn't formatted fails the job. Then `tools/comments.py`
+checks the form of the comments on the lines the pull request changes
+([COMMENTS.md](COMMENTS.md) §6), also when clang-format failed: a finding shows beside its
+line and fails the job. `lint` is not one of master's required checks yet: until it is
+added to the protection, a pull request it fails can still be merged.
 
 A new push to a pull request cancels its running build. On `master` the running build
 finishes, and the newest of the pushes made meanwhile is built next.
@@ -440,7 +445,8 @@ keep the names `linux` and `windows`. All four are among master's required check
   A missing pack or PySide6 is a warning, as on x64.
 
 The hosted runner has 4 cores: OpenUSD takes hours, Qt's first build in vcpkg one or two.
-Each job first deletes the image's unused SDKs for disk space.
+Each job first deletes the image's unused SDKs for disk space, when less than 50 GB is
+free: on x64 that takes over 2 minutes.
 
 ## 9. macOS
 
