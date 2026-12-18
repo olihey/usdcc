@@ -858,6 +858,7 @@ HudInput HydraViewportWindow::hudInput() const {
     input.fps = m_shownFps;
     input.converging = m_converging;
     input.percentDone = m_percentDone;
+    input.progressText = m_progressText;
 
     if (m_display.hudToolReadout) {
         if (const usdcc::tools::Tool* tool = activeToolInstance()) input.toolReadout = QString::fromStdString(tool->readout());
@@ -2338,8 +2339,12 @@ void HydraViewportWindow::renderNow() {
     m_converging = m_stage && !m_engine->isConverged();
     if (m_stage) m_renderedTime = m_time;
     m_percentDone.reset();
+    m_progressText.clear();
     if (m_converging && m_display.hudPerformance) {
         const PXR_NS::VtDictionary stats = m_engine->renderStats();
+        // The renderer's own progress text ("95/256"), shown as it is.
+        if (const auto it = stats.find("progressText"); it != stats.end() && it->second.IsHolding<std::string>())
+            m_progressText = QString::fromStdString(it->second.UncheckedGet<std::string>());
         if (const auto it = stats.find("percentDone"); it != stats.end()) {
             const PXR_NS::VtValue& value = it->second;
             if (value.IsHolding<double>())

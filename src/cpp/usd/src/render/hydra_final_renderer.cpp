@@ -290,7 +290,12 @@ private:
                 if (asDouble.IsHolding<double>()) fraction = asDouble.UncheckedGet<double>() / 100.0;
             }
             if (fraction < 0 && m_task.timeLimit > 0) fraction = seconds / m_task.timeLimit;
-            m_callbacks.progress(fraction, "Rendering");
+            // The renderer's own progress text ("95/256") after the state, where it gives one.
+            std::string state = "Rendering";
+            const auto text = stats.find("progressText");
+            if (text != stats.end() && text->second.IsHolding<std::string>() && !text->second.UncheckedGet<std::string>().empty())
+                state += " " + text->second.UncheckedGet<std::string>();
+            m_callbacks.progress(fraction, state);
         }
         m_timer.start(storm() ? 0 : kPollMs);
     }

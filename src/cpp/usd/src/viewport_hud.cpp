@@ -310,8 +310,9 @@ HudLayout buildViewportHud(const HudInput& input, const QFont& font) {
             rightLines << line;
         }
         if (input.converging) {
-            rightLines << (input.percentDone ? QStringLiteral("Converging %1%").arg(QString::number(*input.percentDone, 'f', 0))
-                                             : QStringLiteral("Converging…"));
+            rightLines << (!input.progressText.isEmpty() ? QStringLiteral("Converging %1").arg(input.progressText)
+                           : input.percentDone           ? QStringLiteral("Converging %1%").arg(QString::number(*input.percentDone, 'f', 0))
+                                                         : QStringLiteral("Converging…"));
         }
     }
     double rightWidth = 0;

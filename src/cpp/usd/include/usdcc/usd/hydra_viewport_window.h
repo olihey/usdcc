@@ -819,6 +819,7 @@ private:
     qint64 m_shownAt = 0;
     bool m_converging = false;
     std::optional<double> m_percentDone;
+    QString m_progressText;
 };
 
 }  // namespace usdcc::usd
