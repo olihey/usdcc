@@ -26,6 +26,7 @@ class QLabel;
 class QLineEdit;
 class QPushButton;
 class QTreeWidget;
+class QTreeWidgetItem;
 
 namespace usdcc::usd {
 
@@ -72,6 +73,8 @@ private:
     void load();
     // The rows from m_kinds, the one at `select` selected.
     void showKinds(int select);
+    // Fills one row of `m_list` from `kind`.
+    void fillRow(QTreeWidgetItem* row, const usdcc::assets::LabelKind& kind) const;
     // The fields under the list from the row selected, and what can be done with it.
     void showSelected();
     // The fields written to the row selected.
