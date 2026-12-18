@@ -182,7 +182,8 @@ the whole job 2 h 3 min, inside the 6-hour job limit. The runner started with 79
 
 ## 4. Workflow `build.yml`
 
-Runs on pull requests and on pushes to `master`. Its five checks, `windows`,
+Runs on pull requests and on pushes to `master`, except for a change of `docs/` alone
+(below). Its five checks, `windows`,
 `windows-arm64`, `linux`, `linux-arm64` and `macos`, are `master`'s required checks: a
 pull request is merged once all of them pass, and stays open when one fails
 ([RELEASE.md](RELEASE.md) §8). What a pull request builds is its branch merged
@@ -252,6 +253,30 @@ pull requests merged in the meantime together.
 A new push to a pull request cancels its running build. On `master` the running build
 finishes, and the newest of the pushes made meanwhile is built next.
 
+**A change of `docs/` alone builds nothing.** Nothing of the build or the tests reads the
+pages, and `tools/comments.py` only reads their names, for the C++ lines a pull request
+changes.
+
+- A push to `master` doesn't start the workflow: `paths-ignore: [docs/**]`.
+- A pull request can't have that filter. A workflow that doesn't start reports none of the
+  required checks, and the pull request would wait for them for ever. So the workflow
+  starts, and its `changes` job lists the files that differ between the merge commit and
+  its first parent, `master`: `git diff --name-only --no-renames HEAD^1 HEAD`, on a sparse
+  checkout two commits deep. Without renames, so a file moved into `docs/` counts where it
+  came from too.
+- When every one of them is under `docs/`, the three build jobs are skipped and the
+  `docs-only` job passes in their place, once for each of the five names, on
+  `ubuntu-24.04` with nothing to do: the pull request is merged within a minute or so.
+  The stand-in is needed for the matrix jobs: one skipped before its matrix is read
+  reports a single check without the matrix's names, so `windows-arm64` and `linux-arm64`
+  would never come.
+- The build jobs run unless `changes` said `docs_only=true`: also when it failed, and for
+  a push or a run by hand, where it's skipped.
+
+Only `docs/` counts, not every Markdown file: `CHANGELOG.md` is what
+`tools/release_notes.py` reads, and the READMEs of `resources/` and the plugins sit among
+files that ship.
+
 ### 4.1 Workflow `deps-pyside.yml`
 
 PySide6 and shiboken6 can't come from pip: their Qt is a different build from vcpkg's, and
@@ -289,7 +314,8 @@ and check the picture it draws (§4.2 there).
 
 The linux job's steps on `ubuntu-24.04` x64, with `tools/build.py --sanitize` and the tests
 under AddressSanitizer and UndefinedBehaviorSanitizer ([STABILITY.md](STABILITY.md) §2.1).
-For each push to `master`, by hand, and for a pull request that changes the sanitizer setup
+For each push to `master` that changes more than `docs/`, by hand, and for a pull request
+that changes the sanitizer setup
 (the workflow, `UsdccSanitizers.cmake`, `tests/test_harness.cpp`). It reads the linux job's
 vcpkg cache and saves none. Not one of `master`'s required checks.
 

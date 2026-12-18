@@ -1,6 +1,7 @@
 # Builds usdcc on Windows and Linux, x64 and arm64, and macOS on Apple Silicon, against the prebuilt OpenUSD that
 # deps-usd.yml publishes, and runs the tests (docs/CI.md §4): for a pull
-# request, whose merge it gates, and for each push to master. vcpkg's packages
+# request, whose merge it gates, and for each push to master. Not when only files
+# of docs/ change: nothing of the build or the tests reads them. vcpkg's packages
 # (Qt above all) are kept between runs in vcpkg's files binary cache, saved with
 # actions/cache, one per platform.
 name: Build
@@ -8,6 +9,9 @@ name: Build
 on:
   push:
     branches: [master]
+    paths-ignore: [docs/**]
+  # No paths-ignore here: a pull request whose workflow doesn't start never reports the
+  # required checks, and waits for them for ever. The changes job decides instead.
   pull_request:
   workflow_dispatch:
     inputs:
@@ -26,6 +30,55 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Whether a pull request changes only files of docs/. What it builds is its branch
+  # merged into master, a commit whose first parent is master: the files that differ
+  # between the two are what the pull request changes, as master is now. Without
+  # renames, so a file moved into docs/ counts where it came from too.
+  changes:
+    name: changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      docs_only: ${{ steps.files.outputs.docs_only }}
+    steps:
+      # The names come from the commits' trees: no file is needed but the few of a
+      # sparse checkout.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          sparse-checkout: .github
+      - name: List the changed files
+        id: files
+        run: |
+          files="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+          echo "$files"
+          if [ -n "$files" ] && ! grep -qv '^docs/' <<<"$files"; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Only files of docs/ changed: nothing is built."
+          else
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The five required checks of a pull request that changes only docs/, passed without a
+  # build. The build's jobs can't report them by being skipped: a job skipped before its
+  # matrix is read has none of the matrix's names, so windows-arm64 and linux-arm64 would
+  # be waited for.
+  docs-only:
+    name: ${{ matrix.name }}
+    needs: changes
+    if: needs.changes.outputs.docs_only == 'true'
+    strategy:
+      matrix:
+        name: [windows, windows-arm64, linux, linux-arm64, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "Only files of docs/ changed, nothing to build."
+
   # All five checks are master's required checks: windows, windows-arm64, linux,
   # linux-arm64 and macos. A pull request is merged, by GitHub's auto-merge, once
   # all of them pass, and stays open when one fails (docs/RELEASE.md §8).
@@ -38,6 +91,10 @@ jobs:
   windows:
     # Visual Studio 2022, as for the OpenUSD asset (see deps-usd.yml).
     name: ${{ matrix.name }}
+    needs: changes
+    # Unless the pull request changes only docs/. Not skipped with the changes job, which
+    # a push doesn't run, nor when it failed: then the build runs as if it weren't there.
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -282,6 +339,10 @@ jobs:
   # tools/_common.py picks the vcpkg triplet and the OpenUSD asset by the machine.
   linux:
     name: ${{ matrix.name }}
+    needs: changes
+    # Unless the pull request changes only docs/. Not skipped with the changes job, which
+    # a push doesn't run, nor when it failed: then the build runs as if it weren't there.
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -566,6 +627,10 @@ jobs:
   # The same on macOS on Apple Silicon (docs/MACOS.md). The tests run on Qt's offscreen
   # platform where they have windows.
   macos:
+    needs: changes
+    # Unless the pull request changes only docs/. Not skipped with the changes job, which
+    # a push doesn't run, nor when it failed: then the build runs as if it weren't there.
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: macos-15
     timeout-minutes: 300
     defaults:

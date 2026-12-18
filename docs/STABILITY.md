@@ -76,7 +76,7 @@ ctest --test-dir out/sanitize --output-on-failure
 - One test is skipped in such a build, and says so: `python_standalone_module` loads
   usdcc's module into a plain python, which has no sanitizer runtime.
 - CI: the workflow `sanitize.yml`, on `ubuntu-24.04` x64 with GCC: for each push to
-  master, by hand, and for a pull request that changes the sanitizer setup. Not a
+  master that changes more than `docs/`, by hand, and for a pull request that changes the sanitizer setup. Not a
   required check until it has stayed green for a while. Its first run built and ran
   the tests, and stopped at the OpenImageIO report above and at the harness's own crash
   check, which UBSan reported before the harness could; both are dealt with. Its second

@@ -404,7 +404,8 @@ notes.
 3. `gh pr merge <number> --squash --auto`, right after creating it. Opening the pull
    request starts `build.yml` ([CI.md](CI.md) §4), and GitHub merges it when all five
    checks have passed, an hour or so later: one commit on `master` per pull request, with the
-   pull request's number in its subject. The repository deletes the branch once it's
+   pull request's number in its subject. A pull request that changes only `docs/` passes
+   them without a build, in a minute or so ([CI.md](CI.md) §4). The repository deletes the branch once it's
    merged.
 4. **When the Build fails, nothing happens:** the pull request stays open and `master` is
    as it was. A push to the branch that fixes it starts the Build again, and the merge
