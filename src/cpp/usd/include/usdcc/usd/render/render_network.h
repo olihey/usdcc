@@ -234,7 +234,8 @@ private:
     usdcc::peers::Peer m_peer;
 };
 
-// A task as it travels, and back; images as they travel (qCompress of width, height and floats).
+// A task as it travels, and back; images as they travel (qCompress of width, height and
+// floats, then their metadata as JSON, if they have any).
 USDCC_RENDER_API QJsonObject taskToJson(const RenderTask& task);
 USDCC_RENDER_API RenderTask taskFromJson(const QJsonObject& json, const PXR_NS::UsdStageRefPtr& stage);
 USDCC_RENDER_API QByteArray packImage(const FloatImage& image);

@@ -32,6 +32,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <tuple>
 #include <set>
 
@@ -347,6 +349,80 @@ USDCC_TEST(final_render_scheduler_tiles) {
         CHECK(job->files.size() == 3, "a file a frame: %zu", job->files.size());
         CHECK(QFileInfo::exists(dir.path() + "/frames/shot.0002.exr"), "named with its frame");
     }
+}
+
+USDCC_TEST(final_render_exr_parts) {
+    if (!usdcc::usd::linearExrAvailable()) return;
+    UsdStageRefPtr stage = testStage();
+    const SdfPath path = createRenderSettings(stage);
+    const UsdPrim prim = stage->GetPrimAtPath(path);
+    SdfPathVector products;
+    UsdRenderSettings(prim).GetProductsRel().GetForwardedTargets(&products);
+    const UsdRenderProduct product(stage->GetPrimAtPath(products.front()));
+    const auto addVar = [&](const char* name, const char* source, const char* dataType, const TfToken& type) {
+        UsdRenderVar var = UsdRenderVar::Define(stage, products.front().AppendChild(TfToken(name)));
+        var.CreateSourceNameAttr().Set(std::string(source));
+        var.CreateDataTypeAttr().Set(TfToken(dataType));
+        if (!type.IsEmpty()) var.CreateSourceTypeAttr().Set(type);
+        product.GetOrderedVarsRel().AddTarget(var.GetPath());
+    };
+    addVar("direct", "C<RD>L", "color3f", UsdRenderTokens->lpe);
+    addVar("uv", "st", "color3f", UsdRenderTokens->primvar);
+    addVar("z", "depth", "float", TfToken());
+    addVar("objects", "cryptoObject", "color4f", TfToken());
+
+    const ResolvedSpec spec = resolveRenderSpec(stage, path, nullptr);
+    std::vector<std::string> names, sources;
+    for (const RenderAov& aov : spec.products.front().aovs) {
+        names.push_back(aov.name);
+        sources.push_back(aov.sourceName);
+    }
+    CHECK(names == std::vector<std::string>({"color", "direct", "uv", "z", "cryptoObject00", "cryptoObject01", "cryptoObject02"}),
+          "a Cryptomatte var stands for its ranks");
+    CHECK(sources.size() == 7 && sources[1] == "lpe:C<RD>L" && sources[2] == "primvars:st" && sources[3] == "depth",
+          "light path expressions and primvars under Hydra's names");
+    CHECK(cryptomatteLayer("cryptoMaterial01") == "cryptoMaterial" && cryptomatteLayer("cryptoMaterialX").empty() &&
+              cryptomatteLayer("color").empty(),
+          "what is a Cryptomatte AOV");
+
+    RenderJob job;
+    job.frames = {1};
+    job.spec = spec;
+    job.spec.resolution = GfVec2i(4, 3);
+    QTemporaryDir dir;
+    job.spec.options.output = (dir.path() + "/parts").toStdString();
+    std::map<std::string, FloatImage> images;
+    // An id whose float has bits no calculation may touch.
+    const uint32_t id = 0x50903e7a;
+    for (const RenderAov& aov : spec.products.front().aovs) {
+        FloatImage image(4, 3);
+        for (size_t i = 0; i < image.rgba.size(); ++i) image.rgba[i] = float(i) + float(images.size()) * 100.0f;
+        if (!cryptomatteLayer(aov.sourceName).empty()) {
+            std::memcpy(image.rgba.data(), &id, sizeof(id));
+            image.metadata["cryptomatte/1a4aca8/name"] = "cryptoObject";
+        }
+        images[aov.name] = std::move(image);
+    }
+    std::string error;
+    const std::vector<std::string> files = writeFrameFiles(job, 0, images, &error);
+    CHECK(files.size() == 1, "one file: %s", error.c_str());
+    if (files.empty()) return;
+    for (const auto& [name, image] : images) {
+        std::vector<float> rgba;
+        int width = 0, height = 0;
+        const bool read = usdcc::usd::readLinearExr(files.front(), rgba, width, height, &error, name == "color" ? "" : name);
+        CHECK(read && width == 4 && height == 3, "%s is read back: %s", name.c_str(), error.c_str());
+        if (!read) continue;
+        bool same = true;
+        for (size_t i = 0; i < rgba.size(); ++i) {
+            if (name == "z" && i % 4 != 0) continue;
+            same = same && std::memcmp(&rgba[i], &image.rgba[i], sizeof(float)) == 0;
+        }
+        CHECK(same, "%s as it was, bit for bit", name.c_str());
+    }
+    std::vector<float> rgba;
+    int width = 0, height = 0;
+    CHECK(!usdcc::usd::readLinearExr(files.front(), rgba, width, height, &error, "nothing"), "a layer it hasn't isn't read");
 }
 
 USDCC_TEST(final_render_scheduler_retry_and_fail) {

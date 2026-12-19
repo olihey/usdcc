@@ -124,6 +124,11 @@ USDCC_RENDER_API std::vector<PXR_NS::TfToken> displayPurposes(const RenderDispla
 USDCC_RENDER_API QJsonObject displayToJson(const RenderDisplay& display);
 USDCC_RENDER_API RenderDisplay displayFromJson(const QJsonObject& json);
 
+// The Cryptomatte layer an AOV is of ("cryptoObject" for "cryptoObject01", as usdcc Render
+// names them), or empty. A RenderVar of the layer's own name stands for its ranks:
+// three AOVs, "cryptoObject00" to "cryptoObject02".
+USDCC_RENDER_API std::string cryptomatteLayer(const std::string& aovName);
+
 struct USDCC_RENDER_API ProductSpec {
     PXR_NS::SdfPath path;  // empty for the default product of settings without one
     std::string name;      // the prim's name

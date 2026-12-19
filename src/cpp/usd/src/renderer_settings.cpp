@@ -52,6 +52,7 @@ std::optional<core::SettingType> settingType(const VtValue& value) {
 struct DelegateInfo {
     std::vector<RendererSettingInfo> settings;
     std::vector<TfToken> aovs;
+    std::vector<TfToken> finalAovs;  // those and more (rendererFinalAovs())
 };
 
 // Nothing for an unknown plugin, or one whose delegate can't be made.
@@ -67,6 +68,16 @@ std::optional<DelegateInfo> readDelegate(const TfToken& pluginId) {
     HdRenderDelegate* delegate = plugin->CreateRenderDelegate();
     if (!delegate) return std::nullopt;
     info.aovs = delegateAovs(*delegate);
+    info.finalAovs = info.aovs;
+    if (!info.aovs.empty()) {
+        // A Cryptomatte layer is asked for by its first rank (docs/FINAL_RENDER.md §4.3).
+        for (const auto& [name, probe] : {std::pair("cameraDepth", "cameraDepth"), std::pair("albedo", "albedo"),
+                                          std::pair("cryptoObject", "cryptoObject00"),
+                                          std::pair("cryptoMaterial", "cryptoMaterial00"),
+                                          std::pair("cryptoAsset", "cryptoAsset00")}) {
+            if (delegate->GetDefaultAovDescriptor(TfToken(probe)).format != HdFormatInvalid) info.finalAovs.emplace_back(name);
+        }
+    }
     for (const HdRenderSettingDescriptor& descriptor : delegate->GetRenderSettingDescriptors()) {
         if (isAppOwnedRendererSetting(descriptor.key) || isUnusedRendererSetting(pluginId, descriptor.key)) continue;
         const std::optional<core::SettingType> type = settingType(descriptor.defaultValue);
@@ -92,7 +103,7 @@ std::map<TfToken, DelegateInfo>& delegateInfoCache() {
 
 // --- What earlier runs read (docs/VIEWPORT_DISPLAY.md §7) ----------------------------
 
-constexpr int kStoreFormat = 1;
+constexpr int kStoreFormat = 2;
 
 // What a delegate listed, and what it was read under (stampOf()).
 struct StoredInfo {
@@ -229,10 +240,13 @@ std::optional<JsObject> toJson(const StoredInfo& stored) {
     }
     JsArray aovs;
     for (const TfToken& aov : stored.info.aovs) aovs.emplace_back(aov.GetString());
+    JsArray finalAovs;
+    for (const TfToken& aov : stored.info.finalAovs) finalAovs.emplace_back(aov.GetString());
     JsObject object;
     object["stamp"] = JsValue(stored.stamp);
     object["settings"] = JsValue(std::move(settings));
     object["aovs"] = JsValue(std::move(aovs));
+    object["finalAovs"] = JsValue(std::move(finalAovs));
     return object;
 }
 
@@ -251,7 +265,10 @@ std::optional<StoredInfo> fromJson(const JsValue& value) {
     }
     const JsValue* settings = member(object, "settings");
     const JsValue* aovs = member(object, "aovs");
-    if (!settings || !settings->IsArray() || !aovs || !aovs->IsArray()) return std::nullopt;
+    const JsValue* finalAovs = member(object, "finalAovs");
+    if (!settings || !settings->IsArray() || !aovs || !aovs->IsArray() || !finalAovs || !finalAovs->IsArray()) {
+        return std::nullopt;
+    }
     for (const JsValue& each : settings->GetJsArray()) {
         if (!each.IsObject()) return std::nullopt;
         const JsObject& setting = each.GetJsObject();
@@ -263,9 +280,11 @@ std::optional<StoredInfo> fromJson(const JsValue& value) {
         if (!type) return std::nullopt;
         stored.info.settings.push_back({TfToken(*key), *label, *type, *defaultValue});
     }
-    for (const JsValue& aov : aovs->GetJsArray()) {
-        if (!aov.IsString() || aov.GetString().empty()) return std::nullopt;
-        stored.info.aovs.emplace_back(aov.GetString());
+    for (const auto& [from, to] : {std::pair(aovs, &stored.info.aovs), std::pair(finalAovs, &stored.info.finalAovs)}) {
+        for (const JsValue& aov : from->GetJsArray()) {
+            if (!aov.IsString() || aov.GetString().empty()) return std::nullopt;
+            to->emplace_back(aov.GetString());
+        }
     }
     return stored;
 }
@@ -415,10 +434,11 @@ const std::vector<RendererSettingInfo>& rendererSettings(const TfToken& pluginId
 
 const std::vector<TfToken>& rendererAovs(const TfToken& pluginId) { return delegateInfo(pluginId).aovs; }
 
+const std::vector<TfToken>& rendererFinalAovs(const TfToken& pluginId) { return delegateInfo(pluginId).finalAovs; }
+
 std::vector<TfToken> delegateAovs(const HdRenderDelegate& delegate) {
-    // As UsdImagingGLEngine::GetRendererAovs() has them, which is what a final render keeps:
-    // color, and those of its candidates the delegate has a format for. Only a delegate with
-    // render buffers has any.
+    // As UsdImagingGLEngine::GetRendererAovs() has them: color, and those of its candidates the
+    // delegate has a format for. Only a delegate with render buffers has any.
     std::vector<TfToken> aovs;
     const TfTokenVector bprims = delegate.GetSupportedBprimTypes();
     if (std::find(bprims.begin(), bprims.end(), HdPrimTypeTokens->renderBuffer) == bprims.end()) return aovs;
