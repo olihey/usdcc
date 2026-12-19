@@ -416,7 +416,10 @@ USDCC_TEST(final_render_exr_parts) {
         bool same = true;
         for (size_t i = 0; i < rgba.size(); ++i) {
             if (name == "z" && i % 4 != 0) continue;
-            same = same && std::memcmp(&rgba[i], &image.rgba[i], sizeof(float)) == 0;
+            uint32_t read32 = 0, written32 = 0;  // the bits: ids in floats may be NaNs
+            std::memcpy(&read32, &rgba[i], sizeof(read32));
+            std::memcpy(&written32, &image.rgba[i], sizeof(written32));
+            same = same && read32 == written32;
         }
         CHECK(same, "%s as it was, bit for bit", name.c_str());
     }

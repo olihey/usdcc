@@ -163,7 +163,7 @@ RenderTask taskFromJson(const QJsonObject& json, const UsdStageRefPtr& stage) {
 }
 
 QByteArray packImage(const FloatImage& image) {
-    const qsizetype pixels = qsizetype(image.rgba.size() * sizeof(float));
+    const qsizetype pixels = qsizetype(image.rgba.size()) * qsizetype(sizeof(float));
     QByteArray raw(8 + pixels, Qt::Uninitialized);
     qToLittleEndian<qint32>(image.width, raw.data());
     qToLittleEndian<qint32>(image.height, raw.data() + 4);
