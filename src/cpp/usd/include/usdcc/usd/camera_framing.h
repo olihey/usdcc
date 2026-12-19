@@ -27,6 +27,17 @@ PXR_NS::GfVec3d stageCameraScale(const PXR_NS::GfCamera& camera);
 // The camera's focus distance in the world (along its view), or nothing when it has none.
 std::optional<double> stageCameraFocusDistance(const PXR_NS::GfCamera& camera);
 
+// What blurs a camera's view away from its focus: the radius of its lens (half its focal
+// length over its f-stop) and the focus distance, both in the world.
+struct CameraLens {
+    double radius = 0.0;
+    double focusDistance = 0.0;
+    bool operator==(const CameraLens&) const = default;
+};
+// The camera's lens, or nothing for a pinhole: without an f-stop or a focus distance, or
+// orthographic.
+std::optional<CameraLens> stageCameraLens(const PXR_NS::GfCamera& camera);
+
 // What a viewport `aspect` wide (width over height) sees through `camera`: its frustum,
 // with the aperture fitted inside the window (CameraUtilFit) so the whole frame shows,
 // and more beside it or above and below it where the shapes differ. Its clipping range

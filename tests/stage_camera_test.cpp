@@ -3,6 +3,8 @@
 // from the view (Copy View to Camera, New Camera from View).
 #include "test_harness.h"
 
+#include "../src/cpp/usd/src/camera_lens_overlay.h"
+#include "../src/cpp/usd/src/fixed_data_sources.h"
 #include "usdcc/usd/camera_framing.h"
 #include "usdcc/usd/orbit_camera.h"
 #include "usdcc/usd/stage_camera.h"
@@ -13,6 +15,10 @@
 #include <pxr/base/gf/ray.h>
 #include <pxr/base/gf/matrix4d.h>
 #include <pxr/base/gf/vec3f.h>
+#include <pxr/imaging/hd/cameraSchema.h>
+#include <pxr/imaging/hd/mergingSceneIndex.h>
+#include <pxr/imaging/hd/retainedSceneIndex.h>
+#include <pxr/imaging/hd/tokens.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/editTarget.h>
 #include <pxr/usd/usd/stage.h>
@@ -183,6 +189,72 @@ def Xform "cameras"
     GfCamera none;
     none.SetFocusDistance(0.0f);
     CHECK(!stageCameraFocusDistance(none), "no focus distance, none");
+}
+
+// Depth of field: the lens a renderer gets, its lengths in the world too.
+USDCC_TEST(stage_camera_lens) {
+    GfCamera camera;
+    camera.SetFocalLength(50.0f);  // tenths of a unit
+    camera.SetFocusDistance(8.0f);
+    CHECK(!stageCameraLens(camera), "no f-stop: a pinhole");
+    camera.SetFStop(2.0f);
+    const std::optional<CameraLens> lens = stageCameraLens(camera);
+    CHECK(lens && closeTo(lens->radius, 1.25, 1e-6) && closeTo(lens->focusDistance, 8.0, 1e-6), "a 5 unit lens at f/2: %f at %f",
+          lens ? lens->radius : -1.0, lens ? lens->focusDistance : -1.0);
+
+    GfCamera scaled = camera;
+    scaled.SetTransform(GfMatrix4d(1.0).SetScale(0.1));
+    const std::optional<CameraLens> small = stageCameraLens(scaled);
+    CHECK(small && closeTo(small->radius, 0.125, 1e-6) && closeTo(small->focusDistance, 0.8, 1e-6), "scaled with its rig");
+
+    GfCamera unfocused = camera;
+    unfocused.SetFocusDistance(0.0f);
+    CHECK(!stageCameraLens(unfocused), "no focus distance: a pinhole");
+    camera.SetProjection(GfCamera::Orthographic);
+    CHECK(!stageCameraLens(camera), "an orthographic camera has none");
+}
+
+// The lens over a camera made from matrices, as HVT makes the viewport's, merged as a render
+// index merges the scene indices inserted into it.
+USDCC_TEST(camera_lens_lies_over_the_frames_camera) {
+    const PXR_NS::SdfPath path("/frame/camera"), other("/next/camera");
+    const auto made = PXR_NS::HdRetainedSceneIndex::New();
+    for (const PXR_NS::SdfPath& camera : {path, other}) {
+        made->AddPrims({{camera, PXR_NS::HdPrimTypeTokens->camera,
+                         hd::FixedContainerDataSource::New(hd::FixedContainerDataSource::Children{
+                             {PXR_NS::HdCameraSchemaTokens->camera,
+                              hd::FixedContainerDataSource::New(hd::FixedContainerDataSource::Children{
+                                  {PXR_NS::HdCameraSchemaTokens->focalLength, hd::FixedTypedDataSource<float>::New(5.0f)}})}})}});
+    }
+    CameraLensOverlay overlay;
+    const auto merged = PXR_NS::HdMergingSceneIndex::New();
+    merged->AddInputScene(made, PXR_NS::SdfPath::AbsoluteRootPath());
+    merged->AddInputScene(overlay.sceneIndex(), PXR_NS::SdfPath::AbsoluteRootPath());
+    struct Seen {
+        float focalLength, fStop, focusDistance;
+    };
+    const auto at = [&merged](const PXR_NS::SdfPath& camera) {
+        const auto value = [](const PXR_NS::HdFloatDataSourceHandle& source) { return source ? source->GetTypedValue(0.0f) : -1.0f; };
+        const auto schema = PXR_NS::HdCameraSchema::GetFromParent(merged->GetPrim(camera).dataSource);
+        return Seen{value(schema.GetFocalLength()), value(schema.GetFStop()), value(schema.GetFocusDistance())};
+    };
+
+    overlay.set(path, 5.0, std::nullopt);
+    CHECK(at(path).fStop == -1.0f && overlay.sceneIndex()->GetChildPrimPaths(PXR_NS::SdfPath::AbsoluteRootPath()).empty(),
+          "no lens adds nothing");
+    overlay.set(path, 5.0, CameraLens{0.5, 8.0});
+    Seen seen = at(path);
+    CHECK(seen.fStop == 5.0f && seen.focusDistance == 8.0f, "the lens: f/%f at %f", seen.fStop, seen.focusDistance);
+    CHECK(seen.focalLength == 5.0f, "the camera's own focal length stays: %f", seen.focalLength);
+    CHECK(merged->GetPrim(path).primType == PXR_NS::HdPrimTypeTokens->camera, "and it's still a camera");
+    // Another focal length, the same lens: its radius is what counts.
+    overlay.set(path, 10.0, CameraLens{0.5, 8.0});
+    CHECK(at(path).fStop == 10.0f, "the f-stop for the prim's focal length: %f", at(path).fStop);
+    overlay.set(path, 5.0, std::nullopt);
+    CHECK(at(path).fStop == 0.0f && at(path).focalLength == 5.0f, "back to a pinhole");
+    overlay.set(path, 5.0, CameraLens{0.5, 8.0});
+    overlay.set(other, 5.0, CameraLens{0.25, 3.0});
+    CHECK(at(path).fStop == -1.0f && at(other).fStop == 10.0f, "another frame's camera: only that one has it");
 }
 
 USDCC_TEST(scaled_orthographic_camera_sees_the_view) {

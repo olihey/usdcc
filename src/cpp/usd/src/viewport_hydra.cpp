@@ -1,6 +1,7 @@
 #include "viewport_hydra.h"
 
 #include "aov_picture_task.h"
+#include "camera_lens_overlay.h"
 #include "fixed_data_sources.h"
 
 #include "usdcc/core/log.h"
@@ -26,6 +27,7 @@
 #include <pxr/base/gf/frustum.h>
 #include <pxr/base/tf/diagnosticMgr.h>
 #include <pxr/base/tf/errorMark.h>
+#include <pxr/imaging/hd/cameraSchema.h>
 #include <pxr/imaging/hd/driver.h>
 #include <pxr/imaging/hd/renderBuffer.h>
 #include <pxr/imaging/hd/renderDelegate.h>
@@ -568,6 +570,7 @@ public:
         m_view = view;
         m_projection = projection;
     }
+    void setCameraLens(const std::optional<CameraLens>& lens) override { m_lens = lens; }
     void setLightingState(const PXR_NS::GlfSimpleLightVector& lights, const PXR_NS::GlfSimpleMaterial& material,
                           const PXR_NS::GfVec4f& sceneAmbient) override {
         m_lights = lights;
@@ -607,6 +610,7 @@ public:
                                                                      PXR_NS::VtValue(static_cast<uint32_t>(framebuffer)));
         const PXR_NS::HdTaskSharedPtrVector tasks = m_framePass->GetRenderTasks();
         if (!showsColor()) dropNeyeInput();
+        applyLens();
         m_framePass->Render(tasks);
     }
 
@@ -652,6 +656,10 @@ private:
 
     // The frame pass and what is in it go before the render index they draw from.
     void releasePass() {
+        if (m_lensOverlay) {
+            if (m_scene && m_scene->renderIndex()) m_scene->renderIndex()->RemoveSceneIndex(m_lensOverlay->sceneIndex());
+            m_lensOverlay.reset();
+        }
         m_outline.reset();  // before its frame pass, which it points to
         m_outlineSelection.reset();
         m_outlineInputs.reset();
@@ -666,6 +674,22 @@ private:
         m_aovTask = PXR_NS::SdfPath();
         if (m_scene && !m_passUid.IsEmpty()) m_scene->removePass(m_passUid);
         m_passUid = PXR_NS::SdfPath();
+    }
+
+    // Gives the frame pass's camera, which its render tasks have put in the render index, the
+    // lens setCameraLens() asks for. Nothing is added to the scene until there is one.
+    void applyLens() {
+        PXR_NS::HdRenderIndex* const index = m_scene->renderIndex();
+        if (!m_lensOverlay) {
+            if (!m_lens) return;
+            m_lensOverlay = std::make_unique<CameraLensOverlay>();
+            index->InsertSceneIndex(m_lensOverlay->sceneIndex(), PXR_NS::SdfPath::AbsoluteRootPath());
+        }
+        const PXR_NS::SdfPath& camera = m_framePass->params().renderParams.camera;
+        const PXR_NS::HdSceneIndexBaseRefPtr terminal = index->GetTerminalSceneIndex();
+        const PXR_NS::HdFloatDataSourceHandle focalLength =
+            terminal ? PXR_NS::HdCameraSchema::GetFromParent(terminal->GetPrim(camera).dataSource).GetFocalLength() : nullptr;
+        m_lensOverlay->set(camera, focalLength ? focalLength->GetTypedValue(0.0f) : 0.0, m_lens);
     }
 
     // A render index of its own, with the same renderer, in place of a shared one (null if the
@@ -1109,6 +1133,8 @@ private:
     PXR_NS::GfVec4d m_viewport{0.0, 0.0, 0.0, 0.0};
     PXR_NS::GfMatrix4d m_view{1.0};
     PXR_NS::GfMatrix4d m_projection{1.0};
+    std::optional<CameraLens> m_lens;
+    std::unique_ptr<CameraLensOverlay> m_lensOverlay;  // in m_scene's render index, once there's a lens
     PXR_NS::GlfSimpleLightVector m_lights;
     PXR_NS::GlfSimpleMaterial m_material;
     PXR_NS::GfVec4f m_ambient{0.0f, 0.0f, 0.0f, 1.0f};
