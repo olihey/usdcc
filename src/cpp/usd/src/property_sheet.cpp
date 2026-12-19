@@ -83,6 +83,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QTextDocument>
+#include <QPointer>
 #include <QPushButton>
 #include <QMessageBox>
 #include <QScrollArea>
@@ -657,6 +658,11 @@ void PropertySheet::rebuild() {
         if (category.key == "transform" && xformable) buildBoundsSection(layout);
     }
     if (shader && !pagesBuilt) buildShaderPages(prim, layout);
+    std::set<std::string> linked;
+    for (const AppliedSchema& schema : schemas) {
+        if (sectionOfSchema(schema.name)) linked.insert(schema.name);
+    }
+    m_header.schemas->setLinked(linked);
     layout->addStretch(1);
     m_scroll->setWidget(m_content);
 
@@ -970,6 +976,8 @@ void PropertySheet::buildPrimSection(const UsdPrim& prim, QVBoxLayout* layout) {
         // Queued: removing rebuilds this panel, the pill included.
         QMetaObject::invokeMethod(this, [this, schema]() { removeSchemaInteractively(schema); }, Qt::QueuedConnection);
     });
+    connect(m_header.schemas, &properties::SchemaPillsEditor::showRequested, this,
+            [this](const QString& schema) { showSection(sectionOfSchema(schema.toStdString())); });
     auto* schemaMenu = new QMenu(m_header.schemas->addButton());
     schemaMenu->setToolTipsVisible(true);
     connect(schemaMenu, &QMenu::aboutToShow, this, [this, schemaMenu]() {
@@ -1488,6 +1496,36 @@ void PropertySheet::applySchemaInteractively(const QString& schema, bool multipl
     const UsdPrim prim = currentPrim();
     if (!prim) return;
     askAndApplySchema(this, *m_undoManager, m_stage, {prim.GetPath()}, schema, multipleApply);
+}
+
+CategorySection* PropertySheet::sectionOfSchema(const std::string& schema) const {
+    // MaterialBindingAPI defines no properties: the Material section is there for it.
+    const QString key = schema == kMaterialBindingApi ? QStringLiteral("ns:material") : QStringLiteral("api:") + qs(schema);
+    for (CategorySection* section : m_sections) {
+        if (section->key() == key) return section;
+    }
+    // Another schema's section can have them: MeshLightAPI's has those of the LightAPI it
+    // brings. A display group takes them too.
+    const std::vector<std::string> names = schemaPropertyNames(schema);
+    for (const Row& row : m_rows) {
+        if (row.property && std::find(names.begin(), names.end(), row.property.GetName().GetString()) != names.end()) {
+            return row.section;
+        }
+    }
+    return nullptr;
+}
+
+void PropertySheet::showSection(CategorySection* section) {
+    if (!section) return;
+    if (section->isCollapsed()) {
+        section->setCollapsed(false);
+        Q_EMIT section->collapsedChanged(false);  // remembered, as when its header is clicked
+    }
+    // The scroll range is only known once an opened section has been laid out.
+    QTimer::singleShot(0, this, [this, section = QPointer<CategorySection>(section)]() {
+        if (!section || !m_content || !m_content->isAncestorOf(section)) return;
+        m_scroll->verticalScrollBar()->setValue(section->mapTo(m_content, QPoint(0, 0)).y());
+    });
 }
 
 void PropertySheet::removeSchemaInteractively(const QString& schema) {

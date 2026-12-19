@@ -72,6 +72,12 @@ void SchemaPillsEditor::setSchemas(const std::vector<AppliedSchema>& schemas) {
     rebuild();
 }
 
+void SchemaPillsEditor::setLinked(const std::set<std::string>& schemas) {
+    if (schemas == m_linked) return;
+    m_linked = schemas;
+    rebuild();
+}
+
 void SchemaPillsEditor::setReadOnly(bool readOnly) {
     if (readOnly == isReadOnly()) return;
     PropertyEditor::setReadOnly(readOnly);
@@ -102,7 +108,18 @@ void SchemaPillsEditor::rebuild() {
         auto* row = new QHBoxLayout(pill);
         usdcc::ui::scaled::margins(row, 8, 0, 4, 0);
         usdcc::ui::scaled::spacing(row, 4);
-        auto* label = new QLabel(qs(schema.name), pill);
+        const QString name = qs(schema.name);
+        QWidget* label = nullptr;
+        if (m_linked.count(schema.name)) {
+            auto* link = new QToolButton(pill);
+            link->setObjectName(QStringLiteral("pillLink"));
+            link->setText(name);
+            link->setCursor(Qt::PointingHandCursor);
+            connect(link, &QToolButton::clicked, this, [this, name]() { Q_EMIT showRequested(name); });
+            label = link;
+        } else {
+            label = new QLabel(name, pill);
+        }
         label->setMinimumWidth(1);  // cut short in a narrow panel, the × still showing
         row->addWidget(label, 1);
         if (schema.state != AppliedSchema::State::BuiltIn && !isReadOnly()) {
@@ -110,8 +127,7 @@ void SchemaPillsEditor::rebuild() {
             remove->setObjectName(QStringLiteral("schemaPillRemove"));
             remove->setIcon(usdcc::ui::theme::icon(QStringLiteral(":/usdcc/theme/close.png")));
             usdcc::ui::scaled::iconSize(remove, 10, 10);
-            remove->setToolTip(tr("Remove %1").arg(qs(schema.name)));
-            const QString name = qs(schema.name);
+            remove->setToolTip(tr("Remove %1").arg(name));
             connect(remove, &QToolButton::clicked, this, [this, name]() { Q_EMIT removeRequested(name); });
             row->addWidget(remove);
         }

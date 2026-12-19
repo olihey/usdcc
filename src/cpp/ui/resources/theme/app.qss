@@ -1135,7 +1135,8 @@ QFrame#schemaPill[state="unregistered"] QLabel {
     color: @warning;
 }
 
-/* A relationship target's path, in a pill: it selects the prim. */
+/* A relationship target's path, in a pill: it selects the prim. Or an applied schema's
+   name: it scrolls to its attributes. */
 QToolButton#pillLink {
     background: transparent;
     border: none;
@@ -1144,6 +1145,14 @@ QToolButton#pillLink {
 }
 
 QToolButton#pillLink:hover {
+    color: @accent-text;
+}
+
+QFrame#schemaPill[state="builtIn"] QToolButton#pillLink {
+    color: rgba(@ink-rgb, 50%);
+}
+
+QFrame#schemaPill[state="builtIn"] QToolButton#pillLink:hover {
     color: @accent-text;
 }
 

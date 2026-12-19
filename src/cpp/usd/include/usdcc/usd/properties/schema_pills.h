@@ -5,6 +5,8 @@
 #include "usdcc/usd/applied_schemas.h"
 #include "usdcc/usd/properties/property_editor.h"
 
+#include <set>
+#include <string>
 #include <vector>
 
 class QToolButton;
@@ -22,6 +24,8 @@ public:
     explicit SchemaPillsEditor(QWidget* parent = nullptr);
 
     void setSchemas(const std::vector<AppliedSchema>& schemas);
+    // The schemas, by name, whose pill is a link to their properties: showRequested().
+    void setLinked(const std::set<std::string>& schemas);
     QToolButton* addButton() const { return m_add; }
 
     // Not a value's editor: the prim's schemas come through setSchemas().
@@ -32,6 +36,7 @@ public:
 
 Q_SIGNALS:
     void removeRequested(const QString& schema);
+    void showRequested(const QString& schema);
 
 protected:
     void resizeEvent(QResizeEvent* event) override;
@@ -42,6 +47,7 @@ private:
     void updateHeight();
 
     std::vector<AppliedSchema> m_schemas;
+    std::set<std::string> m_linked;
     QToolButton* m_add;
 };
 

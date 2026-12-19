@@ -50,6 +50,11 @@ An instance proxy is read-only: no × and no +.
 - Pills wrap to more lines when they don't fit (a small `FlowLayout` in usdcc_ui; Qt has none), with
   the + staying at the row's right edge.
 - A pill's tooltip also lists the properties the schema defines.
+- Clicking a pill's name scrolls the panel to the section with the schema's properties, opening it
+  if it's collapsed. That is the schema's own section, the Material section for
+  MaterialBindingAPI, or another schema's when that one has them (a LightAPI that came with
+  MeshLightAPI). A schema with nothing shown (unregistered, no properties, or all of them
+  filtered out by Authored Only) has a plain name.
 
 ## 4. Adding: the + menu
 

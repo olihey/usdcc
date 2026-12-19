@@ -220,6 +220,11 @@ private:
     // schema asks for an instance name, then whether to add its attributes.
     void removeSchemaInteractively(const QString& schema);
     void applySchemaInteractively(const QString& schema, bool multipleApply);
+    // The section with an applied schema's properties (docs/APPLIED_SCHEMAS.md §3), its own
+    // or the one that has them instead; null if none are shown.
+    properties::CategorySection* sectionOfSchema(const std::string& schema) const;
+    // Opens `section` if it's collapsed, and scrolls it to the top.
+    void showSection(properties::CategorySection* section);
     // A relationship's row (docs/RELATIONSHIPS.md): its targets as pills that
     // select them, and a dialog of the stage's prims to add one.
     void buildRelationshipEditor(Row& row, const PXR_NS::TfToken& name, const QString& label);
