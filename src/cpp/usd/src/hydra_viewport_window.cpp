@@ -2167,6 +2167,8 @@ void HydraViewportWindow::renderNow() {
     m_engine->setRenderBufferSize(PXR_NS::GfVec2i(hw, hh));
     m_engine->setRenderViewport(PXR_NS::GfVec4d(0, 0, hw, hh));
     m_engine->setCameraState(toolCtx.viewMatrix, toolCtx.projMatrix);
+    const std::optional<PXR_NS::GfCamera> stageCamera = stageCameraNow();
+    m_engine->setCameraLens(stageCamera ? stageCameraLens(*stageCamera) : std::nullopt);
 
     // The shading this renderer draws: Storm draws them all, any other Smooth Shaded only.
     const ShadingMode shading = shownShading();

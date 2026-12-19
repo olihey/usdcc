@@ -34,6 +34,15 @@ std::optional<double> stageCameraFocusDistance(const GfCamera& camera) {
     return distance;
 }
 
+std::optional<CameraLens> stageCameraLens(const GfCamera& camera) {
+    const std::optional<double> focus = stageCameraFocusDistance(camera);
+    if (!focus || camera.GetProjection() != GfCamera::Perspective || !(camera.GetFStop() > 0.0f)) return std::nullopt;
+    const double radius =
+        camera.GetFocalLength() * GfCamera::FOCAL_LENGTH_UNIT / (2.0 * camera.GetFStop()) * stageCameraScale(camera)[0];
+    if (!(radius > 0.0) || !std::isfinite(radius)) return std::nullopt;
+    return CameraLens{radius, *focus};
+}
+
 GfFrustum stageCameraFrustum(const GfCamera& camera, double aspect) {
     // GetFrustum() takes the transform's rotation and position only.
     GfFrustum frustum = camera.GetFrustum();

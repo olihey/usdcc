@@ -4,6 +4,8 @@ add_library(usdcc_usd SHARED
     src/orbit_camera.cpp
     include/usdcc/usd/camera_framing.h
     src/camera_framing.cpp
+    src/camera_lens_overlay.h
+    src/camera_lens_overlay.cpp
     include/usdcc/usd/stage_camera.h
     src/stage_camera.cpp
     include/usdcc/usd/viewport_grid.h
