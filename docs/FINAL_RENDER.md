@@ -146,11 +146,11 @@ A renderer has:
 - its namespaces and `settingsSchema()`;
 - `aovNames()`: the AOVs it renders, by RenderVar source name, which the Render Settings panel
   offers (§5.1). Empty means it doesn't say, and any name may be asked for. By default it's
-  `color` alone for a renderer without the `aovs` capability. A Hydra delegate's are what
-  `UsdImagingGLEngine::GetRendererAovs()` would list, read from a delegate made for the purpose
-  with its settings (`rendererAovs()`, [renderer_settings.h](../src/cpp/usd/include/usdcc/usd/renderer_settings.h)):
-  `color`, then `primId`, `depth`, `normal`, `Neye` and `primvars:st` where the delegate has a
-  format for them. Storm has `color`, `primId`, `depth` and `Neye`, not `normal`;
+  `color` alone for a renderer without the `aovs` capability. A Hydra delegate's are read from a
+  delegate made for the purpose with its settings (`rendererFinalAovs()`,
+  [renderer_settings.h](../src/cpp/usd/include/usdcc/usd/renderer_settings.h)): `color`, then
+  `primId`, `depth`, `normal`, `Neye`, `primvars:st`, `cameraDepth`, `albedo` and the Cryptomatte
+  layers (§4.3) where the delegate has a format for them. Storm has `color`, `primId`, `depth` and `Neye`, not `normal`;
 - `start(task, callbacks)`, which reports progress, then images for each AOV the size of the
   task's region, or a failure.
 
@@ -173,8 +173,9 @@ A plugin adds one with `Host::addFinalRenderer()` and removes it when it's turne
   - the camera is the job's camera prim (`SetCameraPath`);
   - the render buffer is the whole image, and the framing's data window is the task's region,
     so a tile renders only its pixels;
-  - AOVs: `SetRendererAovs`, with color first; an AOV the delegate doesn't have is left out,
-    with a warning;
+  - AOVs: `SetRendererAovs` with all that were asked for, color first. The delegate is asked for
+    each by name, so light path expressions and any primvar work where it knows them. One it has
+    no format for is left out, with a warning;
   - color correction is off, so the images are linear;
   - the task's display (§2.4): draw mode (Storm), complexity, purposes, materials, scene lights,
     cull style (`CULL_STYLE_BACK_UNLESS_DOUBLE_SIDED` when it culls), and the camera light and
@@ -259,9 +260,19 @@ Plugins don't share code with each other, so what RTX and V-Ray both need is her
   instead. An absolute pattern isn't changed. A render queue server puts it under its output
   root the same way; a folder name from a job that isn't one plain name is dropped.
   `FinalRender/jobFolders` off: everything straight in the output folder, as before.
-- **OpenEXR:** a file for each product, with every AOV as a layer. The first layer has the plain
-  R, G, B and A channels, and the others are `<aov>.R`, ... (`<aov>.Y` for one channel). Values
+- **RenderVars:** a var's `sourceType` gives its AOV's Hydra name: `lpe` is `lpe:<sourceName>`
+  and `primvar` is `primvars:<sourceName>`.
+- **OpenEXR:** a file for each product, with a part for each AOV, named after it. A product with
+  one AOV is an ordinary one-part file. The first part has the plain R, G, B and A channels, and
+  the others are `<aov>.R`, ... (`<aov>.Y` for one channel). A program that reads only a file's
+  first part sees the first AOV. Values
   are linear, with Rec.709/D65 chromaticities (`writeLinearExrLayers()`, [linear_exr.h](../src/cpp/usd/include/usdcc/usd/linear_exr.h)).
+- **Cryptomatte:** a RenderVar whose source is `cryptoObject`, `cryptoMaterial` or `cryptoAsset`
+  becomes three AOVs, `cryptoObject00` to `cryptoObject02`: six ids a pixel, with how much of it
+  each covers. They are in one part named after the layer, and their values are written as they
+  are, since an id is a float's bits. The names behind the ids, which a renderer gives in its
+  render stats (`aovMetadata`, as usdcc Render does), are in that part's header and the first
+  part's (`FloatImage::metadata`). Use them with OpenEXR: PNG's 8 bits lose the ids.
 - **PNG:** a file for each AOV. The first goes through the view transform
   ([COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md)); the others are saved as they are, with
   `_<aov>` added to their names.
@@ -307,8 +318,9 @@ is a view panel, opened from the Render or Stages menu.
     common ones and takes any name. **Remove** (or Delete in the list) takes the selected ones
     away, as one undo step; it's off while none is selected. Right-click: **Add AOV** with the
     renderer's AOVs, and **Remove**; a right-click on an AOV that isn't selected selects it
-    alone. Selecting a row does nothing else. A RenderVar the renderer can't render is shown in the warning color, as its
-    renders leave it out. The AOVs are the final render's only: the viewport always shows color.
+    alone. Selecting a row does nothing else. A RenderVar the renderer can't render is shown in the
+    warning color, as its renders leave it out. Light path expressions and primvars are never
+    marked: no renderer lists those. The AOVs are the final render's only: the viewport always shows color.
 - **Edits:** each one is an undo step on the stage's edit target.
 - **Render** box, at the bottom: where jobs go, for every stage. It is app state
   (`RenderNetwork::dispatch()`, kept in usdcc.ini as `FinalRender/distribute`, `delivery` and
@@ -494,7 +506,8 @@ transfers ([PEERS_PROTOCOL.md](PEERS_PROTOCOL.md) §9) on `org.usdcc.render/file
 - **Declining:** a declined task goes back to the queue without counting as a try
   (`TaskCallbacks::declined`). That node doesn't get the job again.
 - **What travels:** a task's settings travel typed (bool, int, float, string, token, color).
-  The images come back as one `.rawz` file per AOV: zlib of width, height and float RGBA.
+  The images come back as one `.rawz` file per AOV: zlib of width, height and float RGBA,
+  then the image's metadata as JSON when it has any.
 - **A node that leaves:** its running task goes back to the queue, for another worker. So do
   the tasks that went through a room it left, or that closed, even while it is still a worker
   through another room.
@@ -576,6 +589,7 @@ panel.
 | `final_render_spec` | Defaults without a prim; New's prims and metadata; resolution from the settings and from the product; namespace filtering; usdcc's options; values converted to the renderer's types; setting and clearing a field |
 | `final_render_roles` | Roles (§2.2): the list; writing a role in its type and the field's units (minutes as the job's seconds); reading it back in another field's type; a renderer's own attribute first; `rendererValues()` falling back to roles; clearing |
 | `final_render_output_names` | Patterns, tokens, frame numbers, PNG AOV names, `productName` |
+| `final_render_exr_parts` | RenderVars' `sourceType` as Hydra's names; a Cryptomatte var as its ranks; a part per AOV, read back bit for bit |
 | `final_render_scheduler_tiles` | 3 frames × 6 tiles with a gradient renderer, stitched exactly; the snapshot isolated from later edits; the renderer's settings; the EXR files |
 | `final_render_scheduler_retry_and_fail` | Two failures, then success; failing after three tries; Retry; Cancel; Clear Ended |
 | `final_render_job_errors` | An unknown renderer; no camera; the viewport's camera added to the snapshot only; the viewport's display in every task, but the render purpose, not its purposes; the prim's display options and `includedPurposes` over it; a renderer without tiles |

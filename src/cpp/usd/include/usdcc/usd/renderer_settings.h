@@ -44,7 +44,10 @@ const std::vector<RendererSettingInfo>& rendererSettings(const PXR_NS::TfToken& 
 // lists them (color, then primId, depth, normal, Neye and primvars:st where the delegate has a
 // format for them). Storm: color, primId, depth, Neye. Empty for a delegate without render buffers.
 const std::vector<PXR_NS::TfToken>& rendererAovs(const PXR_NS::TfToken& pluginId);
-// The same list, asked of a delegate there is already.
+// Those and the ones only final renders are for, where it has them: cameraDepth, albedo and
+// the Cryptomatte layers.
+const std::vector<PXR_NS::TfToken>& rendererFinalAovs(const PXR_NS::TfToken& pluginId);
+// rendererAovs()' list, asked of a delegate there is already.
 std::vector<PXR_NS::TfToken> delegateAovs(const PXR_NS::HdRenderDelegate& delegate);
 
 // The file a delegate's settings and AOVs are kept in between runs (§7), so that listing

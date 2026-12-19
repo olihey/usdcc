@@ -258,6 +258,10 @@ USDCC_TEST(render_network_wire_formats) {
     for (size_t i = 0; i < image.rgba.size(); ++i) image.rgba[i] = float(i) * 0.5f;
     const std::optional<FloatImage> unpacked = unpackImage(packImage(image));
     CHECK(unpacked && unpacked->width == 3 && unpacked->height == 2 && unpacked->rgba == image.rgba, "an image there and back");
+    CHECK(unpacked && unpacked->metadata.empty(), "without metadata, as it had none");
+    image.metadata = {{"cryptomatte/1a4aca8/manifest", "{\"/World/Bär\":\"0123abcd\"}"}};
+    const std::optional<FloatImage> described = unpackImage(packImage(image));
+    CHECK(described && described->rgba == image.rgba && described->metadata == image.metadata, "and with its metadata");
     CHECK(!unpackImage(QByteArray("rubbish")), "rubbish isn't an image");
 }
 

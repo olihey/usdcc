@@ -303,7 +303,7 @@ place of color. While it isn't color, the HUD has a label for it beside the shad
 opens the same menu.
 
 - **What's listed:** the AOVs the delegate has a format for among `color`, `primId`, `depth`,
-  `normal`, `Neye` and `primvars:st` (`delegateAovs()`), the list final renders use
+  `normal`, `Neye` and `primvars:st` (`delegateAovs()`). Final renders offer more
   ([FINAL_RENDER.md](FINAL_RENDER.md) §3). Storm has Color, Prim ID, Depth and Eye Normal. A
   renderer's own AOVs (light groups, cryptomattes) aren't listed.
 - **Per viewport:** a display option without a Settings default, as Shading is: an override

@@ -82,7 +82,12 @@ std::vector<std::string> writeFrameFiles(const RenderJob& job, int frameIndex, c
         for (const RenderAov& aov : product.aovs) {
             const auto image = aovs.find(aov.name);
             if (image == aovs.end() || image->second.width != width || image->second.height != height) continue;
-            layers.push_back({layers.empty() ? std::string() : aov.name, image->second.rgba.data(), scalarType(aov.dataType) ? 1 : 4});
+            // A Cryptomatte layer's ranks are in one part, under their own names even when first.
+            const std::string crypto = cryptomatteLayer(aov.sourceName);
+            const bool plain = layers.empty() && crypto.empty();
+            layers.push_back({plain ? std::string() : aov.name, image->second.rgba.data(),
+                              scalarType(aov.dataType) ? 1 : 4, crypto.empty() ? aov.name : crypto,
+                              image->second.metadata});
         }
         if (layers.empty()) continue;
         const std::string path = outputPath(job, product, std::string(), frame);
@@ -393,6 +398,7 @@ void RenderScheduler::addTaskImages(const RenderJobPtr& job, int taskIndex, std:
         }
         FloatImage& whole = frame.aovs[name];
         if (whole.width != width || whole.height != height) whole = FloatImage(width, height);
+        whole.metadata.merge(image.metadata);
         for (int y = 0; y < core.height; ++y) {
             const float* from = image.row(core.y - region.y + y) + static_cast<size_t>(core.x - region.x) * 4;
             float* to = whole.row(core.y + y) + static_cast<size_t>(core.x) * 4;
