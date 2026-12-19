@@ -1,5 +1,8 @@
 #include "selection_scene_filter.h"
 
+#include <pxr/imaging/hd/dataSource.h>
+#include <pxr/imaging/hd/primvarSchema.h>
+#include <pxr/imaging/hd/primvarsSchema.h>
 #include <pxr/imaging/hd/sceneIndexPrimView.h>
 #include <pxr/imaging/hd/tokens.h>
 #include <pxr/usdImaging/usdImaging/tokens.h>
@@ -11,6 +14,55 @@
 PXR_NAMESPACE_USING_DIRECTIVE
 
 namespace usdcc::usd {
+
+namespace {
+// A mesh's primvars without those the mask has no use for.
+class MaskPrimvars final : public HdContainerDataSource {
+public:
+    HD_DECLARE_DATASOURCE(MaskPrimvars);
+
+    TfTokenVector GetNames() override {
+        TfTokenVector names = m_input->GetNames();
+        names.erase(std::remove_if(names.begin(), names.end(), [this](const TfToken& name) { return leftOut(name); }), names.end());
+        return names;
+    }
+    HdDataSourceBaseHandle Get(const TfToken& name) override { return leftOut(name) ? nullptr : m_input->Get(name); }
+
+private:
+    explicit MaskPrimvars(HdContainerDataSourceHandle input) : m_input(std::move(input)) {}
+
+    // The mask is flat and unlit: no normals, and nothing per face corner but the opacity.
+    // Storm keeps a copy of those for each mesh, also where it shares the points of equal ones.
+    bool leftOut(const TfToken& name) const {
+        if (name == HdTokens->normals) return true;
+        if (name == HdTokens->points || name == HdTokens->displayOpacity) return false;
+        const HdPrimvarSchema primvar(HdContainerDataSource::Cast(m_input->Get(name)));
+        const HdTokenDataSourceHandle interpolation = primvar ? primvar.GetInterpolation() : nullptr;
+        return interpolation && interpolation->GetTypedValue(0.0f) == HdPrimvarSchemaTokens->faceVarying;
+    }
+
+    HdContainerDataSourceHandle m_input;
+};
+
+// A mesh with MaskPrimvars for its primvars.
+class MaskMesh final : public HdContainerDataSource {
+public:
+    HD_DECLARE_DATASOURCE(MaskMesh);
+
+    TfTokenVector GetNames() override { return m_input->GetNames(); }
+    HdDataSourceBaseHandle Get(const TfToken& name) override {
+        HdDataSourceBaseHandle source = m_input->Get(name);
+        if (name != HdPrimvarsSchemaTokens->primvars) return source;
+        const HdContainerDataSourceHandle primvars = HdContainerDataSource::Cast(source);
+        return primvars ? MaskPrimvars::New(primvars) : source;
+    }
+
+private:
+    explicit MaskMesh(HdContainerDataSourceHandle input) : m_input(std::move(input)) {}
+
+    HdContainerDataSourceHandle m_input;
+};
+}  // namespace
 
 bool SelectionSceneFilter::isGeometry(const TfToken& primType) {
     return HdPrimTypeIsGprim(primType) || primType == HdPrimTypeTokens->cube || primType == HdPrimTypeTokens->sphere ||
@@ -74,6 +126,7 @@ void SelectionSceneFilter::setScope(Scope scope) {
 HdSceneIndexPrim SelectionSceneFilter::GetPrim(const SdfPath& primPath) const {
     HdSceneIndexPrim prim = _GetInputSceneIndex()->GetPrim(primPath);
     if (isGeometry(prim.primType) && !m_scope.holds(primPath)) return {TfToken(), nullptr};
+    if (prim.primType == HdPrimTypeTokens->mesh && prim.dataSource) prim.dataSource = MaskMesh::New(prim.dataSource);
     return prim;
 }
 

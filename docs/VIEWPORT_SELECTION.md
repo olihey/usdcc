@@ -136,6 +136,11 @@ renderNow()
     that is the outermost one's prototype: Hydra puts the copies of the nested ones under
     it. So under `/UsdNiPropagatedPrototypes` the mask draws fewer prims than before the
     filter, which drew every prototype of the stage there.
+  - **What it leaves out of the meshes it keeps:** their normals and face-varying primvars
+    (but an opacity). The mask is flat and unlit, and Storm uploads both for every mesh, also
+    where it shares the points of equal ones. With all 9,729 meshes of a LEGO model selected
+    (206 million triangles, 258 distinct meshes, 2 to 6 sets of texture coordinates) they
+    were most of the 16 GB an outline took.
   - **A selection change** gives the filter its scope before `PrepareBatch()`. It tells
     Hydra of the geometry that comes and goes, and walks only the prims under the paths
     that changed, not the stage.

@@ -13,6 +13,7 @@
 
 #include <pxr/base/gf/vec3f.h>
 #include <pxr/base/vt/types.h>
+#include <pxr/imaging/hd/primvarsSchema.h>
 #include <pxr/imaging/hd/sceneIndexObserver.h>
 #include <pxr/imaging/hd/sceneIndexPrimView.h>
 #include <pxr/imaging/hd/tokens.h>
@@ -20,12 +21,15 @@
 #include <pxr/imaging/hdx/selectionSceneIndexObserver.h>
 #include <pxr/usd/kind/registry.h>
 #include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/types.h>
 #include <pxr/usd/usd/modelAPI.h>
 #include <pxr/usd/usd/primRange.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/gprim.h>
 #include <pxr/usd/usdGeom/modelAPI.h>
+#include <pxr/usd/usdGeom/mesh.h>
 #include <pxr/usd/usdGeom/pointInstancer.h>
+#include <pxr/usd/usdGeom/primvarsAPI.h>
 #include <pxr/usd/usdGeom/subset.h>
 #include <pxr/usd/usdGeom/tokens.h>
 #include <pxr/usdImaging/usdImaging/sceneIndices.h>
@@ -368,6 +372,41 @@ USDCC_TEST(selection_scene_filter_keeps_the_masks_geometry) {
                           }),
               "%s: nothing the mask doesn't draw", label.c_str());
     }
+}
+
+// The meshes it keeps are without what the mask doesn't read and Storm would upload for each:
+// their normals and what they have per face corner.
+USDCC_TEST(selection_scene_filter_leaves_out_primvars) {
+    const UsdStageRefPtr stage = UsdStage::CreateInMemory();
+    const UsdGeomMesh mesh = UsdGeomMesh::Define(stage, SdfPath("/Mesh"));
+    mesh.CreatePointsAttr(VtValue(VtVec3fArray{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}}));
+    mesh.CreateFaceVertexCountsAttr(VtValue(VtIntArray{3}));
+    mesh.CreateFaceVertexIndicesAttr(VtValue(VtIntArray{0, 1, 2}));
+    mesh.CreateNormalsAttr(VtValue(VtVec3fArray(3, GfVec3f(0, 0, 1))));
+    const UsdGeomPrimvarsAPI primvars(mesh);
+    const auto author = [&primvars](const char* name, const TfToken& interpolation, std::size_t count) {
+        primvars.CreatePrimvar(TfToken(name), SdfValueTypeNames->FloatArray, interpolation).Set(VtFloatArray(count, 0.5f));
+    };
+    author("corner", UsdGeomTokens->faceVarying, 3);
+    author("point", UsdGeomTokens->vertex, 3);
+    author("displayOpacity", UsdGeomTokens->faceVarying, 3);
+
+    const Imaging imaging(stage);
+    const HdSceneIndexBaseRefPtr input = imaging.indices.finalSceneIndex;
+    const SelectionSceneFilter::RefPtr filter = SelectionSceneFilter::New(input);
+    filter->setScope(SelectionOverlay::maskScope(stage, paths({"/Mesh"})));
+    const auto names = [](const HdSceneIndexBaseRefPtr& sceneIndex) {
+        const TfTokenVector list = HdPrimvarsSchema::GetFromParent(sceneIndex->GetPrim(SdfPath("/Mesh")).dataSource).GetPrimvarNames();
+        return std::set<TfToken>(list.begin(), list.end());
+    };
+    std::set<TfToken> expected = names(input);
+    CHECK(expected.erase(HdTokens->normals) == 1 && expected.erase(TfToken("corner")) == 1, "the stage's mesh has both");
+    CHECK(expected.count(HdTokens->points) && expected.count(TfToken("point")) && expected.count(HdTokens->displayOpacity),
+          "and the points, a primvar per point and an opacity per corner");
+    CHECK(names(filter) == expected, "the mask's: all but the normals and the primvar per corner");
+    const HdPrimvarsSchema kept = HdPrimvarsSchema::GetFromParent(filter->GetPrim(SdfPath("/Mesh")).dataSource);
+    CHECK(!kept.GetPrimvar(HdTokens->normals) && !kept.GetPrimvar(TfToken("corner")) && kept.GetPrimvar(HdTokens->points),
+          "asked for by name too");
 }
 
 // A selection change tells Hydra of the geometry that comes and goes, and of no other.
