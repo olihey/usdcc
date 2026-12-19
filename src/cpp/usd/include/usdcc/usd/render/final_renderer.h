@@ -94,6 +94,9 @@ struct USDCC_RENDER_API FloatImage {
     int width = 0;
     int height = 0;
     std::vector<float> rgba;
+    // What belongs in a file's header with it, strings by attribute name: the names behind a
+    // Cryptomatte layer's ids (docs/FINAL_RENDER.md §4.3).
+    std::map<std::string, std::string> metadata;
 
     FloatImage() = default;
     FloatImage(int w, int h) : width(w), height(h), rgba(static_cast<size_t>(w) * static_cast<size_t>(h) * 4, 0.0f) {}
@@ -105,7 +108,8 @@ struct USDCC_RENDER_API FloatImage {
 // One AOV a task renders: a RenderVar of the job's settings.
 struct USDCC_RENDER_API RenderAov {
     std::string name;          // the RenderVar prim's name: "color", "depth"
-    std::string sourceName;    // what the renderer produces: Hydra's AOV name ("color", "depth", "primvars:st")
+    // What the renderer produces: Hydra's AOV name ("color", "depth", "primvars:st", "lpe:CD.*L").
+    std::string sourceName;
     PXR_NS::TfToken dataType;  // a USD type name: color3f, float, ...
 };
 

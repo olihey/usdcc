@@ -17,6 +17,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QMetaObject>
 #include <QUuid>
 #include <QtEndian>
@@ -162,10 +163,16 @@ RenderTask taskFromJson(const QJsonObject& json, const UsdStageRefPtr& stage) {
 }
 
 QByteArray packImage(const FloatImage& image) {
-    QByteArray raw(8 + int(image.rgba.size() * sizeof(float)), Qt::Uninitialized);
+    const qsizetype pixels = qsizetype(image.rgba.size()) * qsizetype(sizeof(float));
+    QByteArray raw(8 + pixels, Qt::Uninitialized);
     qToLittleEndian<qint32>(image.width, raw.data());
     qToLittleEndian<qint32>(image.height, raw.data() + 4);
-    std::memcpy(raw.data() + 8, image.rgba.data(), image.rgba.size() * sizeof(float));
+    std::memcpy(raw.data() + 8, image.rgba.data(), size_t(pixels));
+    if (!image.metadata.empty()) {
+        QJsonObject metadata;
+        for (const auto& [name, value] : image.metadata) metadata[qs(name)] = qs(value);
+        raw += QJsonDocument(metadata).toJson(QJsonDocument::Compact);
+    }
     return qCompress(raw, 6);
 }
 
@@ -174,8 +181,17 @@ std::optional<FloatImage> unpackImage(const QByteArray& bytes) {
     if (raw.size() < 8) return std::nullopt;
     const int width = qFromLittleEndian<qint32>(raw.constData());
     const int height = qFromLittleEndian<qint32>(raw.constData() + 4);
-    if (width <= 0 || height <= 0 || qint64(raw.size()) != 8 + qint64(width) * height * 4 * qint64(sizeof(float))) return std::nullopt;
+    const qint64 end = 8 + qint64(width) * height * 4 * qint64(sizeof(float));
+    if (width <= 0 || height <= 0 || qint64(raw.size()) < end) return std::nullopt;
+    std::map<std::string, std::string> metadata;
+    if (qint64(raw.size()) > end) {
+        const QJsonDocument json = QJsonDocument::fromJson(raw.sliced(end));
+        if (!json.isObject()) return std::nullopt;
+        const QJsonObject object = json.object();
+        for (auto it = object.begin(); it != object.end(); ++it) metadata[s(it.key())] = s(it.value().toString());
+    }
     FloatImage image(width, height);
+    image.metadata = std::move(metadata);
     std::memcpy(image.rgba.data(), raw.constData() + 8, image.rgba.size() * sizeof(float));
     return image;
 }

@@ -19,6 +19,7 @@
 #include <pxr/usd/sdf/types.h>
 #include <pxr/usd/usdRender/product.h>
 #include <pxr/usd/usdRender/settings.h>
+#include <pxr/usd/usdRender/tokens.h>
 #include <pxr/usd/usdRender/var.h>
 
 #include <QAction>
@@ -61,8 +62,8 @@ QString text(const std::string& s) { return QString::fromStdString(s); }
 
 // The USD type a new RenderVar of a Hydra AOV gets.
 TfToken aovDataType(const std::string& source) {
-    if (source == "color") return SdfValueTypeNames->Color4f.GetAsToken();
-    if (source == "depth" || source.rfind("lpe", 0) == 0) return SdfValueTypeNames->Float.GetAsToken();
+    if (source == "color" || !cryptomatteLayer(source).empty()) return SdfValueTypeNames->Color4f.GetAsToken();
+    if (source == "depth" || source == "cameraDepth") return SdfValueTypeNames->Float.GetAsToken();
     if (source == "normal" || source == "Neye") return SdfValueTypeNames->Normal3f.GetAsToken();
     if (source == "primId" || source == "instanceId" || source == "elementId") return SdfValueTypeNames->Int.GetAsToken();
     return SdfValueTypeNames->Color3f.GetAsToken();
@@ -1252,7 +1253,12 @@ void RenderSettingsViewPanel::fillAovs() {
             item->setData(Qt::UserRole, text(v.GetString()));
             if (std::find(wasSelected.begin(), wasSelected.end(), v) != wasSelected.end()) item->setSelected(true);
             const std::string& renders = source.empty() ? v.GetName() : source;
-            if (!anyName && std::find(available.begin(), available.end(), renders) == available.end()) {
+            // Light path expressions and primvars have no list to be missing from.
+            TfToken sourceType;
+            if (var) var.GetSourceTypeAttr().Get(&sourceType);
+            const bool listed = sourceType != UsdRenderTokens->lpe && sourceType != UsdRenderTokens->primvar &&
+                                renders.rfind("lpe:", 0) != 0 && renders.rfind("primvars:", 0) != 0;
+            if (!anyName && listed && std::find(available.begin(), available.end(), renders) == available.end()) {
                 item->setText(tr("%1  — %2 can't render it").arg(item->text(), rendererName));
                 item->setToolTip(tr("%1 has no '%2' AOV: its renders leave it out. It renders %3.")
                                      .arg(rendererName, text(renders), offered.join(QStringLiteral(", "))));

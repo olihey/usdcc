@@ -5,6 +5,7 @@
 // transform. OpenEXR comes from the OpenUSD install, as OpenColorIO does; built without it,
 // linearExrAvailable() is false and nothing is written. Qt-free.
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -27,17 +28,24 @@ struct LinearExrLayer {
     std::string name;
     const float* rgba = nullptr;
     int channels = 4;
+    // The part it goes in, with the other layers of that name; "" for one of its own name.
+    std::string part;
+    // String attributes for its part's header, such as Cryptomatte's manifest. They go in the
+    // first part's too, the only one some programs read them from.
+    std::map<std::string, std::string> metadata;
 };
 
 // Several layers of one image size in one file (final renders' AOVs, docs/FINAL_RENDER.md
-// §4.3). False, with `error` saying why, when it can't.
+// §4.3): a file of several parts, so that a program reads only those it needs, or an ordinary
+// one when all are in the same part. False, with `error` saying why, when it can't.
 bool writeLinearExrLayers(const std::string& path, const std::vector<LinearExrLayer>& layers, int width, int height,
                           std::string* error = nullptr);
 
 // An EXR's plain R, G, B and A channels (a missing one: 0, A: 1) as float RGBA, top row
 // first, into `rgba` (width x height x 4 floats). A file without plain channels gives its
-// first layer's. `layer`, when given, reads that layer's ("<layer>.R"..., or "<layer>.Y" into R, G
-// and B) instead, failing when the file has none. False, with `error` saying why, when it can't be read.
+// first layer's. Of a file of several parts, the first has those. `layer`, when given, reads that
+// layer's ("<layer>.R"..., or "<layer>.Y" into R, G and B) instead, in whichever part it is,
+// failing when the file has none. False, with `error` saying why, when it can't be read.
 bool readLinearExr(const std::string& path, std::vector<float>& rgba, int& width, int& height,
                    std::string* error = nullptr, const std::string& layer = std::string());
 

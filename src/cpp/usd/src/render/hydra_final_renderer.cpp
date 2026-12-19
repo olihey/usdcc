@@ -2,6 +2,7 @@
 
 #include "usdcc/core/log.h"
 #include "usdcc/usd/exclusive_renderers.h"
+#include "usdcc/usd/render/render_spec.h"
 #include "usdcc/usd/renderer_settings.h"
 
 #include <pxr/base/gf/half.h>
@@ -115,6 +116,22 @@ float componentAt(const unsigned char* data, HdFormat component, size_t index) {
     }
 }
 
+// Of a renderer's Cryptomatte attributes, "cryptomatte/<id>/name" and so on, those of `layer`.
+std::map<std::string, std::string> cryptomatteMetadata(const VtDictionary& all, const std::string& layer) {
+    std::map<std::string, std::string> result;
+    if (layer.empty()) return result;
+    const auto textOf = [](const VtValue& value) {
+        return value.IsHolding<std::string>() ? value.UncheckedGet<std::string>() : std::string();
+    };
+    for (const auto& [key, value] : all) {
+        const size_t slash = key.rfind('/');
+        if (slash == std::string::npos) continue;
+        const auto name = all.find(key.substr(0, slash) + "/name");
+        if (name != all.end() && textOf(name->second) == layer) result[key] = textOf(value);
+    }
+    return result;
+}
+
 // One task: an engine, a timer, and what it reports.
 class HydraTask : public QObject, public RenderTaskHandle {
 public:
@@ -181,19 +198,13 @@ private:
             m_engine->SetActiveRenderSettingsPrimPath(m_task.renderSettings);
         }
 
-        // The AOVs it has; one it hasn't is left out of the result.
-        const TfTokenVector supported = m_engine->GetRendererAovs();
+        // All of them: the engine asks the delegate for each, and makes no buffer for one it
+        // hasn't (checkAovs()). GetRendererAovs() knows only Hydra's usual names.
         TfTokenVector aovs;
         for (const RenderAov& aov : m_task.aovs) {
             const TfToken source(aov.sourceName);
-            if (std::find(supported.begin(), supported.end(), source) == supported.end()) {
-                USDCC_LOG_WARNING("usdcc.render", "{} has no AOV '{}': {} is left out", m_engine->GetRendererDisplayName(m_pluginId),
-                                  aov.sourceName, aov.name);
-                continue;
-            }
             if (std::find(aovs.begin(), aovs.end(), source) == aovs.end()) aovs.push_back(source);
         }
-        if (aovs.empty()) throw std::runtime_error("the renderer has none of the AOVs asked for");
         // Color first: what the engine treats as the main one.
         const auto color = std::find(aovs.begin(), aovs.end(), HdAovTokens->color);
         if (color != aovs.end()) std::rotate(aovs.begin(), color, color + 1);
@@ -257,6 +268,20 @@ private:
         m_clock.start();
     }
 
+    // An AOV the renderer hasn't is left out of the result.
+    void checkAovs() {
+        bool any = false;
+        for (const RenderAov& aov : m_task.aovs) {
+            if (m_engine->GetAovRenderBuffer(TfToken(aov.sourceName))) {
+                any = true;
+                continue;
+            }
+            USDCC_LOG_WARNING("usdcc.render", "{} has no AOV '{}': {} is left out",
+                              UsdImagingGLEngine::GetRendererDisplayName(m_pluginId), aov.sourceName, aov.name);
+        }
+        if (!any) throw std::runtime_error("the renderer has none of the AOVs asked for");
+    }
+
     void step() {
         if (m_ended) return;
         try {
@@ -266,7 +291,7 @@ private:
             }
             if (!current()) throw std::runtime_error("lost the OpenGL context");
             m_engine->Render(m_task.stage->GetPseudoRoot(), m_params);
-            ++m_renders;
+            if (++m_renders == 1) checkAovs();
         } catch (const std::exception& error) {
             fail(std::string("Hydra failed: ") + error.what());
             return;
@@ -305,12 +330,19 @@ private:
         std::string error;
         try {
             current();
+            // "aovMetadata": what usdcc Render says belongs in a file's header with its AOVs.
+            const VtDictionary stats = m_engine->GetRenderStats();
+            const auto metadata = stats.find("aovMetadata");
             for (const RenderAov& aov : m_task.aovs) {
                 HdRenderBuffer* buffer = m_engine->GetAovRenderBuffer(TfToken(aov.sourceName));
                 if (!buffer) continue;
                 buffer->Resolve();
                 FloatImage image;
                 if (readRenderBuffer(*buffer, m_task.region, &image)) {
+                    if (metadata != stats.end() && metadata->second.IsHolding<VtDictionary>()) {
+                        image.metadata = cryptomatteMetadata(metadata->second.UncheckedGet<VtDictionary>(),
+                                                             cryptomatteLayer(aov.sourceName));
+                    }
                     images[aov.name] = std::move(image);
                 } else {
                     USDCC_LOG_WARNING("usdcc.render", "Couldn't read the AOV '{}' back (format {})", aov.sourceName,
@@ -408,7 +440,7 @@ std::vector<RenderSettingField> HydraFinalRenderer::settingsSchema() const {
 
 std::vector<std::string> HydraFinalRenderer::aovNames() const {
     std::vector<std::string> names;
-    for (const TfToken& aov : usdcc::usd::rendererAovs(m_pluginId)) names.push_back(aov.GetString());
+    for (const TfToken& aov : usdcc::usd::rendererFinalAovs(m_pluginId)) names.push_back(aov.GetString());
     return names;
 }
 

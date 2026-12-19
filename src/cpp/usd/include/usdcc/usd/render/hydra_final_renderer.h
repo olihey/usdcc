@@ -34,8 +34,9 @@ public:
     std::vector<std::string> namespaces() const override;
     // The delegate's settings (renderer_settings.h), defaulting to Settings > Renderers' values.
     std::vector<RenderSettingField> settingsSchema() const override;
-    // What UsdImagingGLEngine::GetRendererAovs() would give, read without an engine
-    // (rendererAovs(), renderer_settings.h): Storm's color, primId, depth and Neye.
+    // The delegate's, read without an engine (rendererFinalAovs(), renderer_settings.h):
+    // Storm's color, primId, depth and Neye. It may render others: light path expressions and
+    // primvars have no list.
     std::vector<std::string> aovNames() const override;
     std::unique_ptr<RenderTaskHandle> start(const RenderTask& task, TaskCallbacks callbacks) override;
 
