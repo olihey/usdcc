@@ -459,10 +459,16 @@ jobs:
           # A prerelease updates from, and is offered to, prereleases too. GitHub's mark makes it
           # one, not a suffix of the version: an install is shown a release by the mark, so the
           # delta has to be from the release such an install has.
-          $pre = if ('${{ steps.tag.outputs.prerelease }}' -eq 'true') { @('--pre') } else { @() }
+          # The @() is around the if: an array of one that comes out of an if is a plain string,
+          # which @pre passes a character at a time.
+          $pre = @(if ('${{ steps.tag.outputs.prerelease }}' -eq 'true') { '--pre' })
           $channel = if ('${{ matrix.channel }}') { @('--channel', '${{ matrix.channel }}') } else { @() }
-          vpk download github --repoUrl $repo --token $env:GH_TOKEN --outputDir $releases @pre @channel
-          if ($LASTEXITCODE) { Write-Host "::notice::No earlier release with update packages, so no delta this time." }
+          vpk download github --repoUrl $repo --token $env:GH_TOKEN --outputDir $releases @pre @channel 2>&1 |
+            Tee-Object -Variable download
+          $failed = $LASTEXITCODE
+          # A dry run stops before the upload, so arguments vpk doesn't take have to fail here.
+          if ($failed -and $download -match 'Unrecognized command or argument') { throw 'vpk download was given arguments it does not take' }
+          if ($failed) { Write-Host "::notice::No earlier release with update packages, so no delta this time." }
           vpk pack --packId usdcc --packVersion '${{ steps.tag.outputs.version }}' --packTitle usdcc --packAuthors usdcc `
             --packDir "$env:RUNNER_TEMP\${{ steps.tag.outputs.name }}" --mainExe usdcc.exe `
             --runtime win-${{ matrix.arch }} --icon src/cpp/app/resources/usdcc.ico --noPortable --outputDir $releases @channel
