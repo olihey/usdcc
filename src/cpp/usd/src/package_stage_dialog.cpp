@@ -259,9 +259,9 @@ void PackageStageDialog::showPlan() {
         }
         // By default beside the package root, which can't hold the package itself.
         if (!m_destinationEdited && m_destination->text().isEmpty() && !m_plan.stage.isEmpty()) {
-            const QString near = m_plan.packageRoot.isEmpty() ? QDir::homePath() : QFileInfo(m_plan.packageRoot).path();
+            const QString parent = m_plan.packageRoot.isEmpty() ? QDir::homePath() : QFileInfo(m_plan.packageRoot).path();
             const QString name = QFileInfo(QString::fromStdString(m_stage->GetRootLayer()->GetRealPath())).completeBaseName();
-            m_destination->setText(QDir::toNativeSeparators(near + QLatin1Char('/') + name + QStringLiteral("_package")));
+            m_destination->setText(QDir::toNativeSeparators(parent + QLatin1Char('/') + name + QStringLiteral("_package")));
         }
         m_files->clear();
         QList<QTreeWidgetItem*> items;
