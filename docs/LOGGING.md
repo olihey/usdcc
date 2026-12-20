@@ -498,7 +498,8 @@ error count. The viewport's GL errors (PLAN.md §6 item 12) did not appear in an
   posted when capture ends, 64 KB at most per record), from threads named "stdout capture" and
   "stderr capture". On shutdown a reader that hasn't seen end-of-file within a second has its
   read cancelled (`CancelSynchronousIo`; POSIX readers poll a stop flag). One capture at a
-  time; `USDCC_NO_STREAM_CAPTURE` turns it off.
+  time; `USDCC_NO_STREAM_CAPTURE` turns it off. For `--help` and wrong arguments, `main()`
+  ends the capture before Qt prints, so the text reaches the terminal.
 - **`writeToOriginalStderr()`**, used by `ConsoleLogSink` and the hub's sink-exception note.
 - **Debug > Emit Test Log Messages** also writes with `printf`, `fprintf(stderr)` and
   `std::cout`, and from a worker thread.

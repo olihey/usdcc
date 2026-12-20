@@ -379,6 +379,33 @@ class AppSmokeTest(unittest.TestCase):
         self.assertEqual(code, 0, "the app's exit code; the end of its output:\n" + said["output"])
         self.assertIn("version", said, "the script never ran; the end of the app's output:\n" + said["output"])
 
+    def run_and_read(self, *arguments):
+        """Starts the app with `arguments` alone; returns its exit code, stdout and stderr."""
+        environment = dict(os.environ, QT_QPA_PLATFORM="offscreen", USDCC_TEST_PROFILE=self.profile())
+        # Both would put other text on the streams, or hide that the capture keeps this text.
+        environment.pop("USDCC_LOG_STDERR", None)
+        environment.pop("USDCC_NO_STREAM_CAPTURE", None)
+        done = subprocess.run([str(APP), *arguments], env=environment, stdin=subprocess.DEVNULL, capture_output=True,
+                              timeout=TIMEOUT_SECONDS)
+        return done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
+
+    def test_help_is_printed(self):
+        for option in ("--help", "--help-all"):
+            with self.subTest(option):
+                code, out, err = self.run_and_read(option)
+                self.assertEqual(code, 0, err)
+                self.assertIn("--no-startup-scripts", out)
+                self.assertNotIn("--no-startup-scripts", err)
+
+    def test_wrong_arguments_are_named(self):
+        for arguments, message in ((["--nonsense"], "Unknown option 'nonsense'"),
+                                   (["--script"], "Missing value after '--script'")):
+            with self.subTest(arguments[0]):
+                code, out, err = self.run_and_read(*arguments)
+                self.assertEqual(code, 1, err)
+                self.assertIn(message, err)
+                self.assertNotIn(message, out)
+
     def test_opens_a_stage_edits_undoes_and_quits(self):
         code, said = self.launch(OPEN_EDIT_UNDO, [self.scene])
         self.assertRan(code, said)

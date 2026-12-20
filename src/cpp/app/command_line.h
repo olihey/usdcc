@@ -14,9 +14,18 @@ namespace usdcc::app {
 
 class CommandLine {
 public:
-    // Reads the arguments. Shows a message box and exits for --help and unknown options.
+    // Reads the arguments, and prints nothing: see endsWithMessage().
     // Qt's own options (-platform, ...) are already gone from the arguments here.
-    explicit CommandLine(QCoreApplication& app);
+    explicit CommandLine(const QCoreApplication& app);
+
+    // Whether the arguments ask for the help, or can't be read (an unknown option, a missing
+    // value): the app then only says so.
+    bool endsWithMessage() const { return m_endsWithMessage; }
+
+    // Prints the help on stdout and exits with 0, or what is wrong on stderr and exits with 1.
+    // On Windows, without a console or a redirected stream, Qt shows a message box instead.
+    // Only for endsWithMessage(), and once nothing captures the two streams.
+    [[noreturn]] void showMessageAndExit(const QCoreApplication& app);
 
     QCommandLineParser parser;
     const QCommandLineOption script;
@@ -44,6 +53,9 @@ public:
 
     // What the app was started with that still applies when it starts again (a restart).
     QStringList restartArguments() const;
+
+private:
+    bool m_endsWithMessage = false;
 };
 
 }  // namespace usdcc::app

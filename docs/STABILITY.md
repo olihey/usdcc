@@ -145,7 +145,9 @@ what it saw and quits, and wants an exit code of 0. About 30 seconds for nine st
   the app starts with no stage, and the call raises;
 - "On start: Last session" brings the stage back at the next start;
 - a Last session that is cut off, isn't JSON, names a stage that is gone, or has the wrong
-  kinds of value: the app still starts.
+  kinds of value: the app still starts;
+- `--help` and wrong arguments, without a script: the text is on stdout or stderr, with the
+  exit code 0 or 1.
 
 This is not `tools/ci/smoke_test.py`, as first planned: that one checks a deploy, and what
 it checks (nothing loaded from outside the deploy) has no meaning for a build folder.

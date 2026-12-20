@@ -566,10 +566,11 @@ running app. The app does start cleanly with it (no warnings or errors in the lo
   counting the ones that failed.
 - **`PythonRuntime::addToPath()`** appends a folder to `sys.path`.
 - **The command line** in `main()` now goes through `QCommandLineParser`: `--script <file>`
-  (repeatable), `--no-startup-scripts`, `--help`, and the stage as before. An unknown option
-  shows Qt's error box and exits. Extra positional arguments are logged and ignored. The
-  startup scripts and `--script`s run from a zero-length timer after `window.show()`, so the
-  window and the command-line stage exist.
+  (repeatable), `--no-startup-scripts`, `--help`, and the stage as before. The help goes to
+  stdout (exit code 0), an unknown option is named on stderr (exit code 1); on Windows,
+  without a console or a redirected stream, Qt shows a box instead. Extra positional
+  arguments are logged and ignored. The startup scripts and `--script`s run from a
+  zero-length timer after `window.show()`, so the window and the command-line stage exist.
 - **Tests** ([startup_scripts_test.cpp](../tests/startup_scripts_test.cpp)): three scripts run
   in name order past a failing one, its exception and the others' output are in the log, with
   a summary; a shared module next to `startup/` imports; the folder doesn't shadow `usdcc`;
