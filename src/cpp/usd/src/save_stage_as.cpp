@@ -28,6 +28,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QMessageBox>
+#include <QPointer>
 #include <QPushButton>
 #include <QScopedValueRollback>
 #include <QShortcut>
@@ -159,9 +160,14 @@ StageRefPtr replaceStage(StageManager& stageManager, const StageRefPtr& stage, c
     const StageRefPtr replacement = stageManager.adoptStage(usdStage);
     session_stages::apply(stageManager, replacement, state);
 
-    // Closed (hidden) panels too: they still hold the stage.
+    // Closed (hidden) panels too: they still hold the stage. Collected before any switches:
+    // a panel may delete widgets as it does, which allWidgets() would still list.
+    std::vector<QPointer<usdcc::ui::ViewPanel>> panels;
     for (QWidget* widget : QApplication::allWidgets()) {
         auto* panel = qobject_cast<usdcc::ui::ViewPanel*>(widget);
+        if (panel && panel->currentStage() == stage) panels.emplace_back(panel);
+    }
+    for (const QPointer<usdcc::ui::ViewPanel>& panel : panels) {
         if (!panel || panel->currentStage() != stage) continue;
         const QJsonObject panelState = panel->saveSessionState();
         panel->setStage(replacement);
