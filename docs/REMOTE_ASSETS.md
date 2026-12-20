@@ -524,6 +524,8 @@ Built in phase 4 (§13.4) but for what is marked *not built*.
   Hydra's own threads with no context bound: a quad textured from TEST in the test environment,
   from PROD in prod (§13.4). *Not checked:* the RTX and V-Ray plugins, and Alembic, which don't
   read through `ArAsset`. `usdcc::assets::localFile()` is there for them.
+  Arnold doesn't either: its pack is patched to open the cached copy
+  ([USD_PLUGINS.md](USD_PLUGINS.md) §3).
 - **Python** *(built 2026-11-25):* `usdcc.assets`, in the app and in a plain python.
   `context(environment)` is the context for `Usd.Stage.Open` (`ArWrapResolverContextForPython`),
   `environments()` and `default_environment()` name them, `list(path)` and `stat(path)` ask the
