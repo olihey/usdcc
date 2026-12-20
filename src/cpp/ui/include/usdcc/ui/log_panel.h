@@ -36,8 +36,9 @@ class PanelMenuButton;
 //   behind the same three-lines button ViewPanels have, and search (plain or
 //   regular expression, either case) over message, category, source and
 //   details. The filters can be pinned in a column on the table's left, as a
-//   ViewPanel's options can (the menu's Pin to Side; the button, or the
-//   column's Unpin, puts them back), and stay pinned across a restart.
+//   ViewPanel's options can (the menu's Pin to Side; the button is hidden
+//   then, and the column's Unpin puts them back), and stay pinned across a
+//   restart.
 //   Toggling a level or source leaves the menu open; Ctrl+click on a level,
 //   source or category shows only it (a category with what lies under it).
 // - The table follows new messages while scrolled to the bottom and stays

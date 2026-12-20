@@ -67,12 +67,8 @@ PanelMenuButton* DockPanel::optionsButton() {
         menu->addSeparator();
         populateOptionsMenu(menu);
     });
-    // Pinned, the button unpins. With an options panel, it opens that, not the menu.
+    // With an options panel, the button opens that, not the menu.
     m_optionsButton->setClickHandler([this]() {
-        if (m_pinned) {
-            setOptionsPinned(false);
-            return true;
-        }
         if (!hasOptionsPanel()) return false;
         showOptionsPopup();
         return true;
@@ -322,9 +318,8 @@ void DockPanel::setOptionsPinned(bool pinned) {
             m_menuView = nullptr;
         }
     }
-    m_optionsButton->setCheckable(true);
-    m_optionsButton->setChecked(pinned);
-    m_optionsButton->setToolTip(pinned ? tr("Unpin the options") : tr("Panel options"));
+    // The column has its own Unpin, and the toolbar beside it is short of room.
+    m_optionsButton->setVisible(!pinned);
     QSettings settings = appSettings();
     settings.setValue(QStringLiteral("ViewPanel/optionsPinned/") + objectName(), pinned);
 }

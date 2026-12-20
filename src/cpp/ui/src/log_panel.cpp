@@ -178,12 +178,6 @@ LogPanel::LogPanel(QWidget* parent, usdcc::core::LogHub& hub, const QString& set
         menu->addAction(tr("Pin to Side"), this, [this]() { setFiltersPinned(true); });
         menu->addSeparator();
         populateFilterMenu(menu); }, toolbar);
-    // Pinned, the button unpins.
-    m_filterButton->setClickHandler([this]() {
-        if (!m_pinned) return false;
-        setFiltersPinned(false);
-        return true;
-    });
     toolbarLayout->addWidget(m_filterButton);
 
     m_search = new QLineEdit(toolbar);
@@ -389,9 +383,8 @@ void LogPanel::setFiltersPinned(bool pinned) {
         m_pinnedView->deleteLater();
         m_pinnedView = nullptr;
     }
-    m_filterButton->setCheckable(true);
-    m_filterButton->setChecked(pinned);
-    m_filterButton->setToolTip(pinned ? tr("Unpin the filters") : tr("Filter: levels, sources and categories"));
+    // The column has its own Unpin, as a ViewPanel's options have.
+    m_filterButton->setVisible(!pinned);
     m_settings->setValue(kPinnedKey, pinned);
 }
 
