@@ -407,6 +407,14 @@ foreach(_usdcc_test usdcc_tests usdcc_ui_tests usdcc_python_tests)
     endif()
 endforeach()
 
+# Logging while the process ends (log_exit_test.cpp): a program of its own, as it's the static
+# destructors after main() that it tests.
+add_executable(usdcc_log_exit_test log_exit_test.cpp)
+target_link_libraries(usdcc_log_exit_test PRIVATE usdcc_core)
+usdcc_deploy_core_library(usdcc_log_exit_test)
+add_test(NAME usdcc_log_exit_test COMMAND usdcc_log_exit_test)
+set_tests_properties(usdcc_log_exit_test PROPERTIES TIMEOUT 60)
+
 # usdcc_ui_tests, the longest of the tests, in shards that ctest -j runs at once: each takes every
 # Nth test (test_harness.cpp) and has a settings folder of its own (ui_test_main.cpp).
 set(USDCC_UI_TEST_SHARDS 4 CACHE STRING "how many ctest tests usdcc_ui_tests is split into")
@@ -794,9 +802,9 @@ add_test(NAME usdcc_harness_crash_check
          COMMAND "${CMAKE_COMMAND}" "-DPROGRAM=$<TARGET_FILE:usdcc_harness_crash_check>"
                  -P "${CMAKE_CURRENT_SOURCE_DIR}/harness_crash_check.cmake")
 
-# The sanitizers' options, in every program here that uses the harness (a sanitizer build only).
+# The sanitizers' options, in every test program here (a sanitizer build only).
 foreach(_usdcc_test_program usdcc_tests usdcc_ui_tests usdcc_python_tests usdcc_assets_tests usdcc_peers_tests
-                            usdcc_harness_crash_check)
+                            usdcc_harness_crash_check usdcc_log_exit_test)
     if(TARGET ${_usdcc_test_program})
         usdcc_sanitizer_options(${_usdcc_test_program})
     endif()

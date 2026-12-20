@@ -64,7 +64,11 @@ bool disabledByEnvironment() {
 #endif
 
 // The stderr writeToOriginalStderr() writes to while capturing, else -1.
-std::mutex g_originalMutex;
+// The mutex is never destroyed, as a thread may log through it while the process ends.
+std::mutex& originalMutex() {
+    static std::mutex* const mutex = new std::mutex;
+    return *mutex;
+}
 int g_originalStderr = -1;
 // Only one capture at a time.
 std::atomic<bool> g_captureActive{false};
@@ -79,7 +83,7 @@ void writeAll(int fd, std::string_view text) {
 }  // namespace
 
 void writeToOriginalStderr(std::string_view text) {
-    std::lock_guard lock(g_originalMutex);
+    std::lock_guard lock(originalMutex());
     if (g_originalStderr >= 0) {
         writeAll(g_originalStderr, text);
     } else {
@@ -245,7 +249,7 @@ NativeStreamCapture::NativeStreamCapture() : m_impl(std::make_unique<Impl>()) {
         return;
     }
     {
-        std::lock_guard lock(g_originalMutex);
+        std::lock_guard lock(originalMutex());
         g_originalStderr = m_impl->err.savedFd;
     }
     m_impl->active = true;
@@ -257,7 +261,7 @@ NativeStreamCapture::~NativeStreamCapture() {
     m_impl->restore(m_impl->err);
     {
         // From here on stderr is the original again.
-        std::lock_guard lock(g_originalMutex);
+        std::lock_guard lock(originalMutex());
         g_originalStderr = -1;
     }
     m_impl->finish(m_impl->out);

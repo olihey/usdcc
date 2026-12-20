@@ -102,6 +102,11 @@ link it, so they share one hub. The rest of the C++ tree stays static. The alter
 the hub living only in the exe and everything else reaching it through a function pointer
 handed over at startup — works but makes every new module a special case; see §10 #2.
 
+The hub is never destroyed. `exit()` runs the static destructors while other threads go on:
+the stream capture's readers, when the command line's `--help` ends the process, or an
+update's download. What they post then still reaches the ring buffer and the sinks left. The
+file sink belongs to `main()`, which flushes it by destroying it, not to the hub's end.
+
 ### 2.3 Repeat collapsing
 
 A record identical to the **previous** one from the same source (same level, category,
