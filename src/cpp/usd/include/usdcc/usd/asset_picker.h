@@ -25,6 +25,7 @@
 
 class QComboBox;
 class QLabel;
+class QKeyEvent;
 class QLineEdit;
 class QMenu;
 class QPushButton;
@@ -214,6 +215,11 @@ public:
     // have no stage to write in here. Nothing for the ".." row.
     void populateEntryMenu(QMenu* menu, QTreeWidgetItem* item);
 
+protected:
+    // Enter goes through the accept button, which does nothing while it's disabled: the path
+    // bar and the list's folders still take it then.
+    void keyPressEvent(QKeyEvent* event) override;
+
 private:
     struct Listed;
     void buildPlaces();
@@ -252,6 +258,9 @@ private:
     bool acceptCandidate(const QString& candidate, bool listed);
     bool acceptSave(const QString& candidate);
     void updateSaveNote();
+    // Save is off where the folder shown can't take a file, unless a whole path is typed: that
+    // one is checked when it's saved.
+    void updateSaveButton();
     QString withDefaultSuffix(const QString& file) const;
     QString childOf(const QString& name) const;
     QStringList patterns() const;
@@ -287,6 +296,7 @@ private:
     QStringList m_labelOrder;  // the labels of the folder's server, in its order
     QLabel* m_status = nullptr;
     QLabel* m_saveNote = nullptr;
+    bool m_canSave = true;  // whether the folder shown takes files
     QPushButton* m_accept = nullptr;
     usdcc::ui::CategorySection* m_optionsSection = nullptr;
     int m_optionsHeight = 0;  // the section's, as the dialog's height last accounted for it

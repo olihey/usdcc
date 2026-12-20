@@ -30,6 +30,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -201,6 +202,9 @@ USDCC_TEST(asset_picker_save_on_a_server) {
     {
         AssetPickerDialog dialog(options);
         waitForListing(dialog);
+        auto* newFolder = dialog.findChild<QToolButton*>(QStringLiteral("assetNewFolder"));
+        CHECK(newFolder && newFolder->isEnabled() && dialog.acceptButton()->isEnabled(),
+              "New Folder and Save are on where a server takes files");
         CHECK(dialog.saveNote() == QStringLiteral("Saves to test"), "the note names the server a save goes to: %s",
               dialog.saveNote().toUtf8().constData());
         int asked = 0;
@@ -242,6 +246,41 @@ USDCC_TEST(asset_picker_save_on_a_server) {
         waitForListing(dialog);
         CHECK(dialog.saveNote().startsWith(QStringLiteral("Can't save here")),
               "where every server is read-only, the note says so: %s", dialog.saveNote().toUtf8().constData());
+        auto* newFolder = dialog.findChild<QToolButton*>(QStringLiteral("assetNewFolder"));
+        CHECK(newFolder && !newFolder->isEnabled() && newFolder->toolTip() == dialog.saveNote(),
+              "New Folder is greyed out, its tooltip saying why");
+        auto* note = dialog.findChild<QLabel*>(QStringLiteral("assetSaveNote"));
+        CHECK(note && note->property("severity").toString() == QStringLiteral("warning"), "the note is drawn as a warning");
+        dialog.fileNameEdit()->setText(QStringLiteral("other"));
+        CHECK(!dialog.acceptButton()->isEnabled() && dialog.acceptButton()->toolTip() == dialog.saveNote(),
+              "so is Save, with a name typed too");
+        QTemporaryDir disk;
+        dialog.navigate(disk.path());
+        waitForListing(dialog);
+        CHECK(newFolder && newFolder->isEnabled() && dialog.acceptButton()->isEnabled() &&
+                  note && note->property("severity").toString().isEmpty(),
+              "and both are back on in a folder on disk, without the warning");
+        dialog.navigate(QStringLiteral("webdav://studio/shots/"));
+        waitForListing(dialog);
+        dialog.fileNameEdit()->setText(disk.filePath(QStringLiteral("other.usda")));
+        CHECK(dialog.acceptButton()->isEnabled(), "a whole path typed there can be saved");
+        dialog.fileNameEdit()->clear();
+
+        // Enter in the path bar still goes there, with Save off.
+        dialog.show();
+        dialog.activateWindow();
+        dialog.pathEdit()->setFocus();
+        QCoreApplication::processEvents();
+        CHECK(dialog.pathEdit()->hasFocus() && !dialog.acceptButton()->isEnabled(), "in the path bar, with Save off");
+        dialog.pathEdit()->setText(QStringLiteral("webdav://studio/"));
+        QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+        QCoreApplication::sendEvent(dialog.pathEdit(), &enter);
+        waitForListing(dialog);
+        CHECK(dialog.location() == QStringLiteral("webdav://studio/"), "Enter goes to the folder typed: %s",
+              dialog.location().toUtf8().constData());
+        dialog.entriesView()->setFocus();
+        dialog.navigate(QStringLiteral("webdav://studio/shots/"));
+        waitForListing(dialog);
         dialog.fileNameEdit()->setText(QStringLiteral("other.usda"));
         dialog.accept();
         CHECK(dialog.QDialog::result() != QDialog::Accepted && dialog.statusLabel()->text().startsWith(QStringLiteral("Can't save here")),
