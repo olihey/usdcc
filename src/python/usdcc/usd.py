@@ -196,6 +196,45 @@ def import_asset(
     )
 
 
+def package_stage(
+    destination: str | os.PathLike[str],
+    stage: Usd.Stage | None = None,
+    *,
+    layout: str = "stage_on_top",
+    name_it_stage: bool = False,
+    hide_original_paths: bool = False,
+    stop_on_missing: bool = False,
+    package_root: str | os.PathLike[str] | None = None,
+    overwrite: bool = False,
+) -> dict[str, Any]:
+    """Writes `stage` (default: the current stage) and every file it uses into the folder
+    `destination`, on disk or on a server ("webdav://nas/deliveries/sh010"), like
+    File > Package Stage... (docs/STAGE_PACKAGE.md). Unsaved edits are packaged as they
+    are in memory.
+
+    `layout` is "stage_on_top" (the root layer on top, everything else under
+    resources/) or "project" (every file where it is below the package root).
+    `name_it_stage` names the root layer stage.usd; `hide_original_paths` puts files
+    from outside the package root into _external/0/, _external/1/... instead of
+    folders named after where they were. A missing file is listed and skipped unless
+    `stop_on_missing`. `package_root` is a folder above the one found; `destination`
+    is replaced only when `overwrite`.
+
+    Returns {"folder", "stage", "files", "bytes", "missing", "warnings", "problems"},
+    where "problems" is what doesn't resolve when the package is opened from inside
+    itself (empty when all does); raises ValueError with the reason when it can't."""
+    return _app().package_stage(
+        stage_id(_resolve(stage)),
+        str(destination),
+        layout,
+        name_it_stage,
+        hide_original_paths,
+        stop_on_missing,
+        str(package_root) if package_root is not None else "",
+        overwrite,
+    )
+
+
 def current_time(stage: Usd.Stage | None = None) -> float:
     """The time code `stage` (default: the current stage) is shown at: where the
     timeline's playhead is, and what the viewport and the panels read values at.

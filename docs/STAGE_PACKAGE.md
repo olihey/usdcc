@@ -4,8 +4,8 @@
 `.usdz` that opens on another machine with nothing else. It is the *Collect Files / Package* row
 of [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) §4 (phase 4 there), planned here in detail.
 
-**Status:** planned 2026-12-04. Nothing is built. "Checked" means read in this repository or in
-OpenUSD 26.08's sources; everything else is an assumption until it's tried.
+**Status:** planned 2026-12-04; phases 1 and 2 built 2026-12-18 (§10). "Checked" means read in this
+repository or in OpenUSD 26.08's sources; everything else is an assumption until it's tried.
 
 ## 1. Decisions
 
@@ -200,3 +200,46 @@ MCP take the same options, for deliveries nobody watches.
 1. **Default layout:** *Stage on top*, with the last choice remembered? Recommended: **yes**.
 2. **Repeated deliveries:** skip files whose hash in an existing `package.json` is the same?
    Recommended: **later**, after phase 3.
+
+## 10. What is built
+
+Phases 1 and 2, with `#228`:
+
+- **`usdcc/usd/stage_package.h`**: `scanPackage()` (writes nothing), `writePackage()` (into a
+  temporary sibling, renamed when done) and `checkPackage()` (the package opened with an empty
+  `ArDefaultResolverContext`; what resolves outside it, or not at all, but for the missing files
+  `package.json` lists). Tests: `stage_package_test.cpp`, every §8 phase 1 case but two files
+  whose names differ only in case, which a Mac's disk can't hold.
+- **File > Package Stage...** (`package_stage_dialog.h`): modal, so that the scan and the
+  writing can read the layers on a worker while nothing edits them. The layout, *Name it
+  stage.usd* and *Hide original paths* are remembered. When done, the dialog itself shows what
+  was written and what `checkPackage()` found, with *Reveal* and *Open Package*: it is the
+  report, and no notification is needed.
+- **A package on a server:** the destination may be a folder on any server usdcc can write to
+  (`usdcc://`, `webdav://`, `s3://`), chosen with the asset picker or typed. The package is
+  written on disk first and then uploaded through the resolvers, `package.json` last. A server
+  has no rename, so an upload that stops halfway leaves files without `package.json`, which
+  marks it incomplete; replacing a package there overwrites its files and leaves any others.
+  `checkPackage()` opens it with the server's own context. Test: `package_stage_server_test.cpp`,
+  against a WebDAV server inside the test program, both ways.
+- **File > Package Stage...** sits below Save Stage As.
+- **`usdcc.usd.package_stage()`**, in the app only (its packager is in `usdcc_usd_ui`, which a
+  plain python's `_usd` module doesn't link).
+
+Decided while building:
+
+- **The package root found is never too high.** The closest folder holding every file is
+  refused when it is a drive, a folder right below one (`/Users`, `/Volumes`, `C:/Users`) or the
+  home folder or above it. Then the closest folder holding every layer is tried, then the root
+  layer's folder; files outside it go into `_external/`.
+- **A file is cloned (APFS) or copied, never hard-linked:** a hard link would let an edit in the
+  package change the project's file.
+- **A layer is copied byte for byte** when none of its paths change and it has no unsaved edits;
+  otherwise it is exported from a copy whose paths `UsdUtilsModifyAssetPaths` rewrote. A `.usd`
+  keeps its underlying format (usda or usdc). A path that already finds its file from the layer's
+  new place is left as authored.
+- **A layer in a format OpenUSD can't write** (FBX, MaterialX) is copied as it is, with a warning
+  when a path in it would have changed.
+- **A variable expression is written as it evaluates** with the layer's own variables, and the
+  scan warns about it.
+
