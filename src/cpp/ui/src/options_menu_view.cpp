@@ -99,7 +99,7 @@ void OptionsMenuView::rebuild() {
     auto* contentLayout = new QVBoxLayout(content);
     usdcc::ui::scaled::margins(contentLayout, 8, 6, 8, 6);
     usdcc::ui::scaled::spacing(contentLayout, 2);
-    addEntries(m_menu, contentLayout, 0);
+    addEntries(m_menu->actions(), contentLayout);
     // The drop-downs line up: their titles take the widest one's width.
     const QList<QLabel*> titles = content->findChildren<QLabel*>(QStringLiteral("optionsChoiceTitle"));
     int titleWidth = 0;
@@ -109,8 +109,8 @@ void OptionsMenuView::rebuild() {
     layout->addWidget(content);
 }
 
-void OptionsMenuView::addEntries(QMenu* menu, QVBoxLayout* layout, int depth) {
-    for (QAction* action : menu->actions()) {
+void OptionsMenuView::addEntries(const QList<QAction*>& actions, QVBoxLayout* layout) {
+    for (QAction* action : actions) {
         // What the panel changes on its own, such as a setting another panel shares.
         connect(action, &QAction::changed, this, &OptionsMenuView::scheduleRebuild, Qt::UniqueConnection);
         if (!action->isVisible()) continue;
@@ -137,14 +137,19 @@ void OptionsMenuView::addEntries(QMenu* menu, QVBoxLayout* layout, int depth) {
             continue;
         }
         if (QMenu* submenu = action->menu()) {
-            if (addChoice(action, layout)) continue;
-            // A group under its title, indented.
-            layout->addWidget(groupTitle(plainText(action), layout->parentWidget()));
+            // A drop-down for its choice and the rest below it, or a group under its title:
+            // either way indented.
+            QList<QAction*> entries = submenu->actions();
+            if (!addChoice(action, &entries, layout)) {
+                layout->addWidget(groupTitle(plainText(action), layout->parentWidget()));
+            } else if (entries.isEmpty()) {
+                continue;
+            }
             auto* group = new QWidget(layout->parentWidget());
             auto* groupLayout = new QVBoxLayout(group);
             usdcc::ui::scaled::margins(groupLayout, 10, 0, 0, 4);
             usdcc::ui::scaled::spacing(groupLayout, 2);
-            addEntries(submenu, groupLayout, depth + 1);
+            addEntries(entries, groupLayout);
             layout->addWidget(group);
             continue;
         }
@@ -177,21 +182,46 @@ void OptionsMenuView::addEntries(QMenu* menu, QVBoxLayout* layout, int depth) {
     }
 }
 
-bool OptionsMenuView::addChoice(QAction* submenuAction, QVBoxLayout* layout) {
-    // One choice: every entry checkable and in the same exclusive group.
+bool OptionsMenuView::addChoice(QAction* submenuAction, QList<QAction*>* entries, QVBoxLayout* layout) {
+    // One choice: the checkable entries of one exclusive group. With two groups the title
+    // would be neither's.
     QActionGroup* group = nullptr;
-    std::vector<QPointer<QAction>> choices;
-    for (QAction* action : submenuAction->menu()->actions()) {
+    const auto isChoice = [](const QAction* action) {
+        return !action->isSeparator() && !action->menu() && action->isCheckable() && action->actionGroup() &&
+               action->actionGroup()->isExclusive();
+    };
+    for (QAction* action : std::as_const(*entries)) {
         connect(action, &QAction::changed, this, &OptionsMenuView::scheduleRebuild, Qt::UniqueConnection);
-        if (!action->isVisible()) continue;
-        if (action->isSeparator() || action->menu() || !action->isCheckable() || !action->actionGroup() ||
-            !action->actionGroup()->isExclusive() || (group && action->actionGroup() != group)) {
-            return false;
-        }
+        if (!action->isVisible() || !isChoice(action)) continue;
+        if (group && action->actionGroup() != group) return false;
         group = action->actionGroup();
-        choices.emplace_back(action);
     }
-    if (choices.empty()) return false;
+    if (!group) return false;
+
+    // The drop-down's items, null for a separator between two choices. The other entries stay
+    // in `entries`, with the separators between them.
+    std::vector<QPointer<QAction>> choices;
+    QList<QAction*> others;
+    QAction* separator = nullptr;
+    bool afterChoice = false;
+    for (QAction* action : std::as_const(*entries)) {
+        if (!action->isVisible()) continue;
+        if (action->isSeparator()) {
+            separator = action;
+            continue;
+        }
+        const bool isOne = isChoice(action);
+        if (separator && isOne && afterChoice) choices.emplace_back();
+        if (separator && !isOne && !others.isEmpty()) others.append(separator);
+        if (isOne) {
+            choices.emplace_back(action);
+        } else {
+            others.append(action);
+        }
+        separator = nullptr;
+        afterChoice = isOne;
+    }
+    *entries = others;
 
     auto* row = new QWidget(layout->parentWidget());
     row->setObjectName(QStringLiteral("optionsChoiceRow"));
@@ -213,6 +243,10 @@ bool OptionsMenuView::addChoice(QAction* submenuAction, QVBoxLayout* layout) {
     int current = -1;
     for (int i = 0; i < int(choices.size()); ++i) {
         QAction* action = choices[size_t(i)];
+        if (!action) {
+            combo->insertSeparator(i);
+            continue;
+        }
         combo->addItem(action->icon(), plainText(action));
         if (action->toolTip() != plainText(action)) combo->setItemData(i, action->toolTip(), Qt::ToolTipRole);
         if (model && !action->isEnabled()) model->item(i)->setEnabled(false);

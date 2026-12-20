@@ -504,7 +504,7 @@ USDCC_TEST(log_side_panel_pinned_filters) {
         settle();
         CHECK(panel.isFiltersPinned() && panel.pinnedFilters() && panel.pinnedFilters()->isVisible(),
               "pinned, the filters show beside the table");
-        CHECK(button && button->isChecked(), "and the filter button stays down");
+        CHECK(button && !button->isVisible(), "and the filter button is hidden");
         if (!panel.pinnedFilters()) return;
         CHECK(panel.pinnedFilters()->mapTo(&panel, QPoint(0, 0)).x() < panel.view()->mapTo(&panel, QPoint(0, 0)).x(),
               "on the table's left");
@@ -542,11 +542,10 @@ USDCC_TEST(log_side_panel_pinned_filters) {
         CHECK(checkBox(panel, "Errors") && checkBox(panel, "Errors")->text() == "Errors (2)", "counts follow: %s",
               checkBox(panel, "Errors") ? qPrintable(checkBox(panel, "Errors")->text()) : "missing");
 
-        // The filter button unpins.
-        if (button) button->click();  // a menu would block here, until closed
+        panel.setFiltersPinned(false);
         settle();
-        CHECK(!panel.isFiltersPinned() && !panel.pinnedFilters() && button && !button->isChecked(),
-              "the filter button unpins them");
+        CHECK(!panel.isFiltersPinned() && !panel.pinnedFilters() && button && button->isVisible(),
+              "unpinned, the filter button is back");
         panel.setFiltersPinned(true);
     }
     {
@@ -556,11 +555,13 @@ USDCC_TEST(log_side_panel_pinned_filters) {
         settle();
         CHECK(panel.isFiltersPinned() && panel.pinnedFilters() && panel.pinnedFilters()->isVisible(),
               "pinned again after a restart");
+        auto* button = panel.findChild<usdcc::ui::PanelMenuButton*>();
+        CHECK(button && !button->isVisible(), "without the filter button");
         auto* unpin = panel.findChild<QToolButton*>(QStringLiteral("unpinFilters"));
         CHECK(unpin && unpin->isVisible(), "with a way to unpin them in the column");
         if (unpin) unpin->click();
         settle();
-        CHECK(!panel.isFiltersPinned(), "which does");
+        CHECK(!panel.isFiltersPinned() && button && button->isVisible(), "which does, and brings the filter button back");
     }
     {
         LogPanel panel(nullptr, hub, settings.path);

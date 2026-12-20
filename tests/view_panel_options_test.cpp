@@ -20,6 +20,7 @@
 #include <QMainWindow>
 #include <QMenu>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QTemporaryDir>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -60,7 +61,9 @@ public:
     QLabel* options = nullptr;
     QAction* flag = nullptr;
     QString renderer = QStringLiteral("Storm");
+    QString camera = QStringLiteral("Persp");
     int refreshes = 0;
+    int newCameras = 0;
 
 protected:
     void populateOptionsMenu(QMenu* menu) override {
@@ -73,6 +76,26 @@ protected:
             action->setChecked(name == renderer);
             group->addAction(action);
             connect(action, &QAction::triggered, this, [this, name]() { renderer = name; });
+        }
+        // A choice with a separator in it, then entries that aren't part of it.
+        QMenu* cameras = menu->addMenu(QStringLiteral("Camera"));
+        auto* cameraGroup = new QActionGroup(cameras);
+        for (const QString& name : {QStringLiteral("Persp"), QStringLiteral("Top"), QStringLiteral("shotCam")}) {
+            if (name == "shotCam") cameras->addSeparator();
+            QAction* action = cameras->addAction(name);
+            action->setCheckable(true);
+            action->setChecked(name == camera);
+            cameraGroup->addAction(action);
+            connect(action, &QAction::triggered, this, [this, name]() { camera = name; });
+        }
+        cameras->addSeparator();
+        cameras->addAction(QStringLiteral("New Camera"), this, [this]() { ++newCameras; });
+        // Two choices in one submenu: neither is the submenu's.
+        QMenu* two = menu->addMenu(QStringLiteral("Two"));
+        for (const QString& name : {QStringLiteral("First"), QStringLiteral("Second")}) {
+            QAction* action = two->addAction(name);
+            action->setCheckable(true);
+            (new QActionGroup(two))->addAction(action);
         }
         menu->addSeparator();
         menu->addAction(QStringLiteral("Refresh"), this, [this]() { ++refreshes; });
@@ -152,7 +175,7 @@ USDCC_TEST(view_panel_pinned_menu) {
         panel->setOptionsPinned(true);
         settle();
         CHECK(panel->isOptionsPinned() && panel->pinnedMenu() && panel->pinnedMenu()->isVisible(), "pinned, the menu shows beside the panel");
-        CHECK(panel->optionsButton()->isChecked(), "and the options button stays down");
+        CHECK(!panel->optionsButton()->isVisible(), "and the options button is hidden");
         CHECK(panel->pinnedMenu()->mapTo(panel, QPoint(0, 0)).x() < panel->content->mapTo(panel, QPoint(0, 0)).x(), "on the left");
 
         QCheckBox* hidden = entry<QCheckBox>(panel, "Show Hidden");
@@ -184,6 +207,25 @@ USDCC_TEST(view_panel_pinned_menu) {
         settle();
         CHECK(panel->refreshes == 1, "a button runs its action");
 
+        // A submenu with a choice and more: a drop-down, the rest below it.
+        QComboBox* cameras = choice(panel, "Camera");
+        QPushButton* newCamera = entry<QPushButton>(panel, "New Camera");
+        CHECK(cameras && cameras->count() == 4 && cameras->currentText() == "Persp" && cameras->itemText(3) == "shotCam",
+              "a submenu's choice is a drop-down beside its other entries, with its separator");
+        CHECK(!entry<QRadioButton>(panel, "Persp"), "not radio buttons too");
+        CHECK(newCamera && cameras && newCamera->mapTo(panel, QPoint(0, 0)).y() > cameras->mapTo(panel, QPoint(0, 0)).y(),
+              "and the others are below it");
+        CHECK(!choice(panel, "Two") && entry<QRadioButton>(panel, "First") && entry<QRadioButton>(panel, "Second"),
+              "a submenu of two choices stays a group");
+        if (!cameras || !newCamera) return;
+        choose(cameras, "shotCam");
+        settle();
+        CHECK(panel->camera == "shotCam" && chosen(panel, "Camera") == "shotCam", "one after the separator is chosen: %s", qPrintable(panel->camera));
+        newCamera = entry<QPushButton>(panel, "New Camera");
+        if (newCamera) newCamera->click();
+        settle();
+        CHECK(panel->newCameras == 1, "and the button below runs its action");
+
         // Changes from elsewhere.
         panel->flag->setChecked(false);
         settle();
@@ -199,20 +241,20 @@ USDCC_TEST(view_panel_pinned_menu) {
         CHECK(chosen(panel, "Renderer") == "Storm", "and then does: %s", qPrintable(chosen(panel, "Renderer")));
         CHECK(panel->pinnedMenu()->rebuildCount() == before + 1, "built once for both: %d", panel->pinnedMenu()->rebuildCount() - before);
 
-        // The button unpins.
-        panel->optionsButton()->click();  // a menu would block here, until closed
+        panel->setOptionsPinned(false);
         settle();
-        CHECK(!panel->isOptionsPinned() && !panel->pinnedMenu() && !panel->optionsButton()->isChecked(), "the options button unpins it");
+        CHECK(!panel->isOptionsPinned() && !panel->pinnedMenu() && panel->optionsButton()->isVisible(), "unpinned, the options button is back");
         panel->setOptionsPinned(true);
     }
     {
         Window w(&stages, false);
         CHECK(w.panel->isOptionsPinned() && w.panel->pinnedMenu() && w.panel->pinnedMenu()->isVisible(), "pinned again after a restart");
+        CHECK(!w.panel->optionsButton()->isVisible(), "without the options button");
         auto* unpin = w.panel->findChild<QToolButton*>(QStringLiteral("unpinOptions"));
         CHECK(unpin && unpin->isVisible(), "with a way to unpin it in the column");
         if (unpin) unpin->click();
         settle();
-        CHECK(!w.panel->isOptionsPinned(), "which does");
+        CHECK(!w.panel->isOptionsPinned() && w.panel->optionsButton()->isVisible(), "which does, and brings the options button back");
     }
     {
         Window w(&stages, false);
@@ -246,9 +288,14 @@ USDCC_TEST(view_panel_options_panel) {
         CHECK(!panel->pinnedMenu(), "itself, not the menu");
         CHECK(panel->options->mapTo(panel, QPoint(0, 0)).x() < panel->content->mapTo(panel, QPoint(0, 0)).x(), "on the left");
 
-        panel->optionsButton()->click();
+        CHECK(!panel->optionsButton()->isVisible(), "with the options button hidden");
+
+        auto* unpin = panel->findChild<QToolButton*>(QStringLiteral("unpinOptions"));
+        CHECK(unpin && unpin->isVisible(), "the column can unpin it");
+        if (!unpin) return;
+        unpin->click();
         settle();
-        CHECK(!panel->isOptionsPinned() && !panel->options->isVisible(), "the button unpins it");
+        CHECK(!panel->isOptionsPinned() && !panel->options->isVisible() && panel->optionsButton()->isVisible(), "and does, with the options button back");
         panel->optionsButton()->click();
         settle();
         CHECK(panel->optionsPopup()->isVisible() && panel->options->isVisible(), "and then opens the popup again");
