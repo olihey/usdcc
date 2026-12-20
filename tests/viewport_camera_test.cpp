@@ -730,6 +730,19 @@ USDCC_TEST(viewport_drives_and_locks_a_stage_camera) {
     wheel(1);
     CHECK(window->stageCamera() == shot && closeMatrix(shotWorld(open.stage), before) && refusals.size() == 1,
           "Locked: the camera stays, still looked through, and the viewport says it's locked");
+    viewport->resetCamera();
+    CHECK(window->stageCamera() == shot && closeMatrix(shotWorld(open.stage), before) && refusals.size() == 2,
+          "Locked: Reset Camera leaves the view too, and says so");
+    window->snapToAxis(usdcc::usd::HudItem::AxisPosX);
+    window->snapToAxis(usdcc::usd::HudItem::AxisCenter);
+    window->setOrthographic(true);
+    CHECK(window->stageCamera() == shot && !window->isOrthographic() && refusals.size() == 5,
+          "Locked: so do the axis triad and Orthographic");
+    window->orbitBy(10, -4);
+    window->panBy(40, 0);
+    window->zoomBy(1);
+    CHECK(window->stageCamera() == shot && closeMatrix(shotWorld(open.stage), before) && refusals.size() == 5,
+          "Locked: a broadcast's watcher doesn't move it, and the host isn't told of each move");
 
     // Drive: the camera moves toward what it looks at, one undo step; the parent stays.
     viewport->setCameraNavigation("drive");

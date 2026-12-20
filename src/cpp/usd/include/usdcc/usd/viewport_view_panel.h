@@ -126,7 +126,7 @@ public:
 
     // Reset Camera: the default perspective view; an axis view stays that view, at the
     // origin. Detached from a stage camera, it looks through that camera again first
-    // (docs/VIEWPORT_CAMERA.md §2.1).
+    // (docs/VIEWPORT_CAMERA.md §2.1). Through a stage camera that's Locked, it does nothing.
     void resetCamera();
 
     // Looking through the stage's cameras (docs/VIEWPORT_CAMERA.md). `path`: one of the

@@ -228,6 +228,10 @@ public:
     // where it is, seeing the same. A drag, the wheel, Fit to View and the axis triad do
     // this first. The stage camera isn't touched.
     void detachFromStageCamera();
+    // Whether the view is a stage camera's that's Locked (§2), which is to stay.
+    bool isCameraLocked() const;
+    // The same, and says so (navigationRefused()) when it is.
+    bool refusedByLock();
     // The stage camera the orbit camera last left by Detach, until another view is put on
     // (a named view, a camera, a reset): Back to Camera's. Empty otherwise.
     const PXR_NS::SdfPath& detachedFrom() const { return m_detachedFrom; }
@@ -243,6 +247,7 @@ public:
     CameraView view() const { return m_view; }
     bool isOrthographic() const { return m_orthographic; }
     // Switches the projection, keeping the view, its angles and what's seen at the target.
+    // Through a Locked stage camera, it does nothing (refusedByLock()).
     void setOrthographic(bool orthographic);
     // Whether the stage shown is Z-up (else Y-up). The camera orbits about that axis, so
     // the stage stands upright and its ground lies flat (orbitCameraAxes()).
@@ -259,7 +264,9 @@ public:
     // the mouse does it, so a Z-up stage, an upside-down orbit and an orthographic view
     // behave the same. Distances are in this window's pixels; `steps` are wheel notches,
     // positive towards the scene. A stage camera is left for the orbit camera first, as a
-    // drag does; an orthographic axis view doesn't orbit. Each says cameraChanged().
+    // drag does; an orthographic axis view doesn't orbit. Each says cameraChanged(). Through a
+    // Locked stage camera they do nothing, without navigationRefused(): a watcher's drag is
+    // many moves a second.
     void orbitBy(double dx, double dy);
     void panBy(double dx, double dy);
     void zoomBy(double steps);
@@ -454,7 +461,8 @@ public:
     // Draws the last frame again with the HUD as it is now: for what changes only the HUD.
     void refreshHud();
     // Clicking an axis end of the triad: looks along that axis (keeping target and
-    // distance), or for its centre, takes the default yaw and pitch.
+    // distance), or for its centre, takes the default yaw and pitch. Through a Locked stage
+    // camera, it does nothing (refusedByLock()).
     void snapToAxis(HudItem item);
 
 Q_SIGNALS:
