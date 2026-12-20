@@ -26,6 +26,7 @@ on:
       - tools/ci/check_usd_plugin.py
       - test_data/moonray/**
       - test_data/cycles/**
+      - test_data/usdcc-render/**
       - .github/workflows/deps-usd-plugins.yml
   # A new OpenUSD asset gives every pack a new name: build them against it.
   workflow_run:
@@ -349,7 +350,9 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.packs.outputs.macos) }}
     name: ${{ matrix.pack }} (${{ matrix.platform }})
-    runs-on: ${{ matrix.runner }}
+    # usdcc-render uses Metal 4 (Xcode 26 / macOS 26 SDK) while still targeting macOS 14.0
+    # with @available(macOS 26.0, *) guards; overriding here keeps other packs' hashes unchanged.
+    runs-on: ${{ matrix.pack == 'usdcc-render' && 'macos-26' || matrix.runner }}
     timeout-minutes: 360
     concurrency:
       group: deps-usd-plugins-${{ matrix.pack }}-${{ matrix.platform }}

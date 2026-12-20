@@ -28,5 +28,11 @@
     "description": "A GPU path tracer with MDL materials. Needs a GPU with Vulkan ray tracing.",
     "homepage": "https://github.com/pablode/gatling",
     "renderers": ["Gatling"]
+  },
+  "usdcc-render": {
+    "title": "usdcc Render",
+    "description": "usdcc's own path tracer on Metal 4 (macOS 26+) and CPU (Embree), with Open Image Denoise, for the viewport and final renders.",
+    "homepage": "https://github.com/olihey/usdcc-render",
+    "renderers": ["usdcc Render"]
   }
 }

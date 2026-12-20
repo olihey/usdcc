@@ -1,0 +1,74 @@
+#usda 1.0
+(
+    doc = "The usdcc-render pack's check renders this (deps/usd-plugins/usdcc-render.json): a mesh, an implicit sphere with a red UsdPreviewSurface, a dome and a distant light, and RenderSettings requesting OIDN denoising so both tracing and the bundled denoiser are exercised."
+    defaultPrim = "World"
+    upAxis = "Y"
+    renderSettingsPrimPath = "/Render/Settings"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "Settings"
+    {
+        int ucr:maxSamples = 32
+        string ucr:denoise = "color"
+    }
+}
+
+def Xform "World"
+{
+    def Camera "camera"
+    {
+        float focalLength = 35
+        float horizontalAperture = 36
+        float verticalAperture = 24
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 0.4, 5.0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def DomeLight "dome"
+    {
+        float inputs:intensity = 0.5
+    }
+
+    def DistantLight "sun"
+    {
+        float inputs:intensity = 2.5
+        float3 xformOp:rotateXYZ = (-40, 30, 0)
+        uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+    }
+
+    def Mesh "ground"
+    {
+        uniform token subdivisionScheme = "none"
+        float3[] extent = [(-5, -1, -5), (5, -1, 5)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-5, -1, 5), (5, -1, 5), (5, -1, -5), (-5, -1, -5)]
+        color3f[] primvars:displayColor = [(0.35, 0.35, 0.35)]
+    }
+
+    def Sphere "sphere" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 1.4
+        rel material:binding = </World/red>
+        double3 xformOp:translate = (0, 0.4, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Material "red"
+    {
+        token outputs:surface.connect = </World/red/surface.outputs:surface>
+
+        def Shader "surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.85, 0.08, 0.08)
+            float inputs:roughness = 0.4
+            token outputs:surface
+        }
+    }
+}
