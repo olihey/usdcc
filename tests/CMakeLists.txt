@@ -22,6 +22,7 @@ add_executable(usdcc_tests
     create_stage_test.cpp
     damaged_files_test.cpp
     dependencies_test.cpp
+    stage_package_test.cpp
     asset_path_sites_test.cpp
     asset_path_actions_test.cpp
     dependency_files.h
@@ -221,6 +222,7 @@ add_executable(usdcc_ui_tests
     panel_maximizer_test.cpp
     peers_panel_test.cpp
     shared_stages_test.cpp
+    package_stage_dialog_test.cpp
     render_queue_test.cpp
     workspace_test.cpp
 )
@@ -246,7 +248,8 @@ target_compile_definitions(usdcc_ui_tests PRIVATE USDCC_SOURCE_DIR="${CMAKE_SOUR
 # (asset_picker_save_test.cpp), and sharing a stage on one (shared_stages_server_test.cpp): the protocol plugin, registered at start, and the server's sockets.
 # Only with WebDAV in the build (docs/BUILD_OPTIONS.md).
 if(USDCC_BUILD_WEBDAV)
-    target_sources(usdcc_ui_tests PRIVATE asset_answers_test.cpp asset_picker_save_test.cpp shared_stages_server_test.cpp)
+    target_sources(usdcc_ui_tests PRIVATE asset_answers_test.cpp asset_picker_save_test.cpp shared_stages_server_test.cpp
+                                          package_stage_server_test.cpp)
     target_compile_definitions(usdcc_ui_tests PRIVATE USDCC_UI_TESTS_WEBDAV_PROTOCOL_DIR="${CMAKE_BINARY_DIR}/plugins/webdav/usd")
     add_dependencies(usdcc_ui_tests usdccWebDavProtocol)
 endif()
@@ -283,6 +286,7 @@ add_executable(usdcc_python_tests
     startup_scripts_test.cpp
     validation_python_test.cpp
     stage_diff_python_test.cpp
+    stage_package_python_test.cpp
     viewport_camera_test.cpp
     viewport_renderer_python_test.cpp
     mdl_python_test.cpp
