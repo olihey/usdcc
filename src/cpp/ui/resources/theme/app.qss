@@ -949,6 +949,16 @@ QLabel#propertyNote[severity="warning"] {
     color: @warning;
 }
 
+/* The asset picker's "Can't save here". */
+QLabel#assetSaveNote[severity="warning"] {
+    color: @warning;
+    background-color: rgba(@warning-rgb, 15%);
+    border: 1px solid rgba(@warning-rgb, 60%);
+    border-radius: 3px;
+    padding: 6px 8px;
+    font-weight: bold;
+}
+
 /* How the Primvars panel's last command went (docs/PRIMVAR_VIEWER.md §19). */
 QLabel#primvarsReport[severity="error"] {
     color: @error;

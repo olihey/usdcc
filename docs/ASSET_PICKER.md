@@ -399,8 +399,11 @@ Built 2026-11-22, with phase 6 of [REMOTE_ASSETS.md](REMOTE_ASSETS.md) (§13.6).
 - **Where it goes.** In a server's folder a note under the list says **Saves to <server>**: the
   first server of the stack that isn't read-only. Where none can take it (every server read-only,
   offline, or a protocol that can't write) the note says **Can't save here** with the resolver's
-  reason, and Save refuses with the same words. Nothing is greyed out: the plan had only writable
-  locations shown, but a read-only folder is still where a user browses to a writable one.
+  reason, in a box in the warning color. **Save** and **New Folder...** are greyed out there, with
+  the reason as their tooltip. A whole path typed as the name, on disk or on another server, turns
+  Save on again: it is checked when it's saved, and refused with the same words. Enter still goes
+  to the folder in the path bar or chosen in the list. The folders themselves aren't: the plan had only writable locations
+  shown, but a read-only folder is still where a user browses to a writable one.
 - **Replacing.** On a server a file is asked about only when it is on the server the save goes
   to. One only PROD has, saved in the test environment, is a new file on TEST, so there is no
   question.
@@ -423,7 +426,8 @@ Built 2026-11-22, with phase 6 of [REMOTE_ASSETS.md](REMOTE_ASSETS.md) (§13.6).
   - on disk: the Save button, the suggested name, the default extension, the question before
     replacing, and New Folder;
   - on TEST over PROD: the note, no question for a file only PROD has, a question for one TEST
-    has, New Folder on a server, and a refusal where every server is read-only;
+    has, New Folder on a server, and a refusal, with Save and New Folder greyed out, where every
+    server is read-only;
   - `layer_actions::saveStageAs` writing to TEST with PROD untouched, a new file, a conflict named
     in the error, and a read-only stack refusing.
 - **Not checked:** the dialog clicked through by hand in the app.
