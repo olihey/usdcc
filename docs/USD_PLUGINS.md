@@ -212,10 +212,18 @@ Notes:
     `dlopen` (or Arnold in its licensing) for an answer that may never be seen. Put the
     SDK elsewhere, as `~/deps/Arnold-7.5.4.2-darwin`. Arnold's sign-in licensing logs that
     it can't find Autodesk Identity Manager, and renders with the watermark.
-  - **The patch.** `arnold-usd-26.08.patch`: OpenUSD 26.08 (`HD_API_VERSION` 99) removed
+  - **The patches.** `arnold-usd-26.08.patch`: OpenUSD 26.08 (`HD_API_VERSION` 99) removed
     `HdRenderIndex::IsSceneIndexEmulationEnabled()`, which the render delegate calls in
     two places. With 26.08 the render index always takes scene indices, so the patch
-    answers `true` from that version on. The other three plugins build unpatched.
+    answers `true` from that version on. The other three plugins build without it.
+    `arnold-local-files.patch`: Arnold opens textures, volumes and IES profiles itself, by
+    path, not through `ArAsset`, so a path on a server (`usdcc://`, `https://`) gave "No such
+    file or directory" and the red of a missing texture. The plugins now open such an asset
+    through the resolver, which downloads it, and give Arnold the path of the file it is read
+    from: the copy in usdcc's cache ([REMOTE_ASSETS.md](REMOTE_ASSETS.md) §7). They know
+    nothing of usdcc, so any resolver whose asset is a file works. Arnold writes its `.tx`
+    beside the copy, where the cache counts and trims it. Not covered: a `<UDIM>` texture on a
+    server, and one inside a `.usdz`, whose paths go to Arnold as they are.
   - **Not right yet.** Known issues, each tracked on GitHub with the `known-issue` label
     ([RELEASE.md](RELEASE.md) §9):
     [#7](https://github.com/olihey/usdcc/issues/7) the stretched orthographic view,
