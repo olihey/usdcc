@@ -33,22 +33,22 @@ bool arrivesSoon(const std::string& message) {
     return true;
 }
 
-// Made before the hub, so destroyed after everything that was made with it or later.
-struct LogsAfterTheHub {
-    ~LogsAfterTheHub() {
-        std::thread([] { LogHub::instance().log(LogLevel::Info, "usdcc", "usdcc.test", "late post"); }).join();
-        std::printf("late line\n");
-        const bool posted = arrived("late post");
-        const bool captured = arrivesSoon("late line");
-        if (!posted) usdcc::core::writeToOriginalStderr("FAILED: the post from a thread is missing\n");
-        if (!captured) usdcc::core::writeToOriginalStderr("FAILED: the captured line is missing\n");
-        std::_Exit(posted && captured ? 0 : 1);
-    }
-};
+// Ends the process itself, as a handler of exit() has no other say in the exit code.
+void logAfterTheHub() {
+    std::thread([] { LogHub::instance().log(LogLevel::Info, "usdcc", "usdcc.test", "late post"); }).join();
+    std::printf("late line\n");
+    const bool posted = arrived("late post");
+    const bool captured = arrivesSoon("late line");
+    if (!posted) usdcc::core::writeToOriginalStderr("FAILED: the post from a thread is missing\n");
+    if (!captured) usdcc::core::writeToOriginalStderr("FAILED: the captured line is missing\n");
+    std::_Exit(posted && captured ? 0 : 1);
+}
 }  // namespace
 
 int main() {
-    static const LogsAfterTheHub last;
+    // Registered before the hub is made, so it runs after the destructor of a static made
+    // with the hub or later.
+    if (std::atexit(logAfterTheHub) != 0) return 1;
     LogHub::instance().addSink(std::make_shared<usdcc::core::ConsoleLogSink>(), false);
     // On the stack of a main() that exit() doesn't unwind, as in the app: never destroyed.
     const usdcc::core::NativeStreamCapture capture;
@@ -56,5 +56,5 @@ int main() {
         usdcc::core::writeToOriginalStderr("FAILED: stdout isn't captured\n");
         std::_Exit(1);
     }
-    std::exit(1);  // the destructor above has the say
+    std::exit(1);  // logAfterTheHub() has the say
 }
