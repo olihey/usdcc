@@ -13,6 +13,7 @@
 #include "usdcc/ui/main_window.h"
 #include "usdcc/ui/scale_controller.h"
 #include "usdcc/ui/side_panel.h"
+#include "usdcc/ui/view_panel.h"
 #include "usdcc/ui/view_panel_registry.h"
 #include "usdcc/usd/current_stage_ui.h"
 #include "usdcc/usd/outliner_view_panel.h"
@@ -63,6 +64,31 @@ namespace {
 struct TestMode {
     TestMode() { QStandardPaths::setTestModeEnabled(true); }
     ~TestMode() { QStandardPaths::setTestModeEnabled(false); }
+};
+
+// A panel that builds its rows afresh for another stage, deleting the old ones at once.
+class RebuildingPanel : public usdcc::ui::ViewPanel {
+public:
+    RebuildingPanel(StageManager* stages, const StageRefPtr& stage, QWidget* parent)
+        : ViewPanel(stages, stage, QStringLiteral("Rebuilding"), parent) {
+        rebuild();
+        refreshStageCombo();
+    }
+    ViewPanel* duplicate(QWidget* parent) const override {
+        return new RebuildingPanel(stageManager(), currentStage(), parent);
+    }
+
+protected:
+    void populateOptionsMenu(QMenu* /*menu*/) override {}
+    void onStageChanged(const StageRefPtr& /*stage*/) override { rebuild(); }
+
+private:
+    void rebuild() {
+        qDeleteAll(m_rows);
+        m_rows.clear();
+        for (int i = 0; i < 100; ++i) m_rows.append(new QWidget(this));
+    }
+    QList<QWidget*> m_rows;
 };
 }  // namespace
 
@@ -673,6 +699,29 @@ USDCC_TEST(save_stage_as_switches_to_the_file) {
     CHECK(usdcc::usd::saveStageAsAndSwitch(stages, saved, path.toStdString(), &error) == saved &&
               !saved->usdStage()->GetRootLayer()->IsDirty(),
           "its own file: saved in place");
+}
+
+// Panels that delete widgets of theirs as they switch: Save Stage As goes on to the next
+// panel without touching those. Reading a deleted widget crashes for certain only under a
+// checking allocator (Guard Malloc, AddressSanitizer).
+USDCC_TEST(save_stage_as_with_panels_that_delete_widgets) {
+    TestMode testMode;
+    QTemporaryDir settings;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       settings.filePath(QStringLiteral("ui.ini")));
+    QTemporaryDir dir;
+    StageManager stages;
+    const StageRefPtr stage = stages.createStage();
+    QWidget window;
+    QList<RebuildingPanel*> panels;
+    for (int i = 0; i < 4; ++i) panels.append(new RebuildingPanel(&stages, stage, &window));
+
+    QString error;
+    const StageRefPtr saved =
+        usdcc::usd::saveStageAsAndSwitch(stages, stage, dir.filePath(QStringLiteral("shot.usda")).toStdString(), &error);
+    CHECK(saved && saved != stage, "a new stage: %s", qPrintable(error));
+    CHECK(std::all_of(panels.begin(), panels.end(), [&](const auto* panel) { return panel->currentStage() == saved; }),
+          "every panel shows it");
 }
 
 USDCC_TEST(asset_environment_switches_by_reopening) {
