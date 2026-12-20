@@ -161,8 +161,10 @@ struct LogHub::Impl {
 };
 
 LogHub& LogHub::instance() {
-    static LogHub hub;
-    return hub;
+    // Never destroyed: threads still running while exit() runs the static destructors post
+    // here (the stream capture's readers, an update's download).
+    static LogHub* const hub = new LogHub;
+    return *hub;
 }
 
 LogHub::LogHub() : m_impl(std::make_unique<Impl>()) {}
