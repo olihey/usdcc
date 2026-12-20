@@ -1,0 +1,49 @@
+{
+  "repository": "https://github.com/olihey/usdcc-render",
+  "commit": "841279b26d1b791bed8fa46caaf52da5b898afe3",
+  "version": "0.1.0 (841279b)",
+  "hook": "usdcc-render.py",
+  "downloads": {
+    "oidn": {
+      "macos-arm64": {
+        "url": "https://github.com/RenderKit/oidn/releases/download/v2.5.1/oidn-2.5.1.arm64.macos.tar.gz",
+        "sha256": "98e0aca8e7ab69e9f4f0191582a500fd8b0d9085d68662f18ab6469e934a6efd"
+      }
+    }
+  },
+  "licenses": {
+    "openpbr": ["{source}/src/third_party/openpbr/LICENSE"],
+    "oqmc": [
+      "{source}/src/third_party/oqmc/LICENSE",
+      "{source}/src/third_party/oqmc/LICENSE-NVIDIA"
+    ],
+    "oidn": [
+      "{oidn}/doc/LICENSE.txt",
+      "{oidn}/doc/third-party-programs.txt",
+      "{oidn}/doc/third-party-programs-oneTBB.txt"
+    ]
+  },
+  "platforms": ["macos-arm64"],
+  "license": "BSD-3-Clause",
+  "set": "optional",
+  "publish": true,
+  "check": {
+    "plugins": ["hdUcr"],
+    "renderers": ["HdUcrRendererPlugin"],
+    "libraries": [],
+    "environment": {
+      "macos-arm64": {
+        "UCR_BACKEND": "cpu",
+        "UCR_VIEWPORT_DENOISE": "0"
+      }
+    },
+    "render": [
+      {
+        "file": "test_data/usdcc-render/check.usda",
+        "renderer": "HdUcrRendererPlugin",
+        "min_mean": 0.05,
+        "min_red_over_green": 1.1
+      }
+    ]
+  }
+}
