@@ -41,7 +41,7 @@ navigation has three modes, per viewport, and **Detach** is the default.
 |---|---|---|
 | **Detach** (default) | Switches to the free orbit camera, starting exactly where the stage camera is; the stage camera is not touched | §2.1 |
 | **Drive** | Moves the stage camera: one undo step per drag, at the edit target | §2.2 |
-| **Locked** | Does nothing; the HUD flashes "Camera locked" | For reviews and broadcasts ([VIEWPORT_BROADCAST.md](VIEWPORT_BROADCAST.md)) |
+| **Locked** | Does nothing, and neither do Reset Camera, the axis triad and Orthographic; the HUD flashes "Camera locked". A broadcast's watcher can't move it either, without the flash for orbit, pan and zoom | For reviews and broadcasts ([VIEWPORT_BROADCAST.md](VIEWPORT_BROADCAST.md)) |
 
 The mode is in the Camera menu (HUD label and options menu), kept in sessions and copied by
 Duplicate. Selecting and gizmo drags work the same in all three: only the camera drags differ.

@@ -1028,6 +1028,7 @@ void ViewportViewPanel::onStageChanged(const StageRefPtr& stage) {
 void ViewportViewPanel::resetCamera() {
     // Detached from a stage camera: back to it first (docs/VIEWPORT_CAMERA.md §2.1).
     if (backToCamera()) return;
+    if (m_viewport->refusedByLock()) return;
     const CameraView view = m_viewport->isLookingThroughStageCamera() ? CameraView::Persp : m_viewport->view();
     const bool orthographic = !m_viewport->isLookingThroughStageCamera() && m_viewport->isOrthographic();
     m_viewport->setCameraState({});

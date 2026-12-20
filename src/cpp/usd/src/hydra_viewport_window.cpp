@@ -974,6 +974,7 @@ void HydraViewportWindow::recordFrame(double milliseconds) {
 }
 
 void HydraViewportWindow::snapToAxis(HudItem item) {
+    if (refusedByLock()) return;
     // From where it looks now: a stage camera is left, keeping its target.
     detachFromStageCamera();
     if (item == HudItem::AxisCenter) {
@@ -1233,14 +1234,21 @@ PXR_NS::GfCamera HydraViewportWindow::orbitViewAsCamera(const PXR_NS::GfCamera& 
     return cameraSeeingView(like, view, gate().aspect());
 }
 
+bool HydraViewportWindow::isCameraLocked() const {
+    return isLookingThroughStageCamera() && m_display.cameraNavigation == "locked";
+}
+
+bool HydraViewportWindow::refusedByLock() {
+    if (!isCameraLocked()) return false;
+    Q_EMIT navigationRefused(tr("%1 is locked: the view stays").arg(QString::fromStdString(m_stageCamera.GetName())), true);
+    return true;
+}
+
 bool HydraViewportWindow::startNavigation() {
+    if (refusedByLock()) return false;
     if (!isLookingThroughStageCamera() || m_display.cameraNavigation == "detach") {
         detachFromStageCamera();
         return true;
-    }
-    if (m_display.cameraNavigation == "locked") {
-        Q_EMIT navigationRefused(tr("%1 is locked: the view stays").arg(QString::fromStdString(m_stageCamera.GetName())), true);
-        return false;
     }
     if (m_driving) return true;
     // Drive (docs/VIEWPORT_CAMERA.md §2.2): refused as Copy View to Camera is.
@@ -1333,6 +1341,7 @@ void HydraViewportWindow::setView(CameraView view, std::optional<bool> orthograp
 }
 
 void HydraViewportWindow::setOrthographic(bool orthographic) {
+    if (refusedByLock()) return;
     // Only the projection changes: the view keeps looking the way it did (setView() would
     // put a turned Persp view back on its default angles). From a stage camera, from where
     // it looks.
@@ -2695,6 +2704,7 @@ void HydraViewportWindow::zoomStepAt(double steps, const QPointF& position) {
 }
 
 void HydraViewportWindow::orbitBy(double dx, double dy) {
+    if (isCameraLocked()) return;
     detachFromStageCamera();
     if (!cameraViewTumbles(m_view, m_orthographic)) return;  // a Top view stays a Top view
     orbitStep(dx, dy, orbitIsUpsideDown(m_pitch));
@@ -2702,6 +2712,7 @@ void HydraViewportWindow::orbitBy(double dx, double dy) {
 }
 
 void HydraViewportWindow::panBy(double dx, double dy) {
+    if (isCameraLocked()) return;
     // What is in the middle of the view follows, as what is under the cursor does in a drag.
     const QPointF middle(width() / 2.0, height() / 2.0);
     const std::optional<double> drawn = m_orthographic ? std::nullopt : drawnDepthAt(middle);
@@ -2716,6 +2727,7 @@ void HydraViewportWindow::panBy(double dx, double dy) {
 }
 
 void HydraViewportWindow::zoomBy(double steps) {
+    if (isCameraLocked()) return;
     detachFromStageCamera();
     zoomStep(steps);
     cameraMoved();
