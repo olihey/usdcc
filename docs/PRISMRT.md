@@ -9,7 +9,7 @@ PrismRT renders through OpenUSD and in usdcc's viewport (§8). The pin, its hook
 scene are written, and the pack they build passes its check, rendering included, on one
 machine here and on CI (§9). The pin says `"publish": true`: the pack is a download of the next
 usdcc release for Windows x64 (§10). Since phase 3 the pack has the Vulkan device, DXC and both
-denoisers, tried on one machine with an RTX 4090 and not yet on CI (§11). usdcc names
+denoisers, tried on one machine with an RTX 4090; CI builds and checks it on the CPU (§11). usdcc names
 MaterialX's libraries and vk_oidn's networks for PrismRT at start-up (§4.1) and knows nothing
 else of it. What is marked *read, not tried* comes from PrismRT's documentation and source at
 `v1.0.1`.
@@ -362,7 +362,7 @@ for Cycles and MoonRay:
 | 4 | Does usdcc's grid draw correctly over PrismRT's picture? Arnold's depth didn't fit (#8) | **Yes** (§8.4): shapes hide the grid as with Storm. Over a floor in the grid's own plane the grid shows, which it doesn't with Storm |
 | 5 | The cache: budgets as settings, and does usdcc's own cache size count it? | usdcc's folder, PrismRT's default budgets |
 | 6 | Open Image Denoise beside the Cycles pack (§2.4) | **Under a name of its own** (§2.4), so the two never meet |
-| 7 | How long does the MDL SDK take to build on a hosted runner, on every rebuild of the pack? | **The whole pack builds in 45 minutes** on `windows-2022`, the MDL SDK most of it, and the job takes 55 (§9). On every change of the pin or the hook. As an asset of its own, built once per version, it would be minutes |
+| 7 | How long does the MDL SDK take to build on a hosted runner, on every rebuild of the pack? | **The whole pack builds in 45 minutes** on `windows-2022`, the MDL SDK most of it, and the job takes 55 (§9); 59 and 69 since Vulkan and the denoisers (§11). On every change of the pin or the hook. As an asset of its own, built once per version, it would be minutes |
 | 8 | The MDL SDK twice in one process, with Gatling (§2.4) | Not a release's problem today |
 | 9 | Upstream is new and moves fast. Does a bump break the hook often? | Pin tags only, and bump on purpose |
 | 10 | Without the MDL SDK PrismRT still renders, every material magenta, and the frame recorder reports success (§8.2). How does the pack check tell? | **By color** (§5): `min_green_over_red` on a scene with a green material |
@@ -515,7 +515,7 @@ the app (USD_PLUGINS.md §10). What that took, beyond the flag:
   a release makes; a machine without an NVIDIA driver, beyond CI's runner.
 
 The order that a release depends on: this change on `master` starts `deps-usd-plugins.yml`,
-which builds the pack (45 minutes) and attaches it to the OpenUSD asset's release, as it does
+which builds the pack (an hour) and attaches it to the OpenUSD asset's release, as it does
 only from `master` for a published pack. `release.yml` asks for every published optional pack
 (`fetch_usd.py --require-packs --optional`) and fails without it, so a release is tagged after
 that run has passed.
@@ -576,5 +576,11 @@ machine: the import library for `vulkan-1.dll` is made from that list.
   too), so the pack check's picture isn't denoised, and what the denoisers do is seen in the
   viewport only.
 
-**Not tried:** a CI run of the new hook; a machine without a Vulkan driver, beyond what CI's
-runner shows of the CPU; a GPU without ray queries.
+**On CI** (`deps-usd-plugins.yml`, started by hand for this pack on its branch, runner image
+`windows-2022`, no GPU): the job passes in 69 minutes. The build takes 59, 14 more than §9's,
+and finds the Vulkan headers and the import library the hook makes. The check passes as here:
+38 files, no DLL name twice, the delegate loads without a Vulkan driver, and the frame renders
+on the CPU in 482 s on 4 threads, with the same mean and green over red. The zip is 142 MB and
+kept with the run.
+
+**Not tried:** a GPU without ray queries; the Vulkan device anywhere but on this machine.
