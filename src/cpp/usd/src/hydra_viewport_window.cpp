@@ -368,18 +368,11 @@ void HydraViewportWindow::setStage(const PXR_NS::UsdStageRefPtr& stage) {
     }
     m_firstFrameRendered = false;  // firstFrameRendered() is per stage
     m_engineFailures = 0;
-    // On Storm, Hydra stays and makes the scene for the new stage at its next frame
-    // (viewport_hydra.cpp), keeping what Storm has loaded. The last stage's scene goes now: it
-    // holds that stage, and with no stage (closed) no frame would come to replace it. Its GPU
-    // objects are freed with it: the context current.
-    // Another renderer starts afresh at the next frame, with the same renderer. Kept, it can
-    // show the last stage's picture until it has prepared the new one, which PrismRT does
-    // (docs/PRISMRT.md §13), and it keeps that stage's scene in memory meanwhile.
-    if (m_engine && m_engine->rendererId() != PXR_NS::TfToken("HdStormRendererPlugin")) {
-        releaseEngine();
-    } else if (m_engine && m_context && m_context->makeCurrent(this)) {
-        m_engine->releaseStage();
-    }
+    // Hydra stays, renderer and all, and makes the scene for the new stage at its next frame
+    // (viewport_hydra.cpp). UsdImagingGLEngine populated once, so it had to be made anew here.
+    // The last stage's scene goes now: it holds that stage, and with no stage (closed) no
+    // frame would come to replace it. Its GPU objects are freed with it: the context current.
+    if (m_engine && m_context && m_context->makeCurrent(this)) m_engine->releaseStage();
     scheduleFrame();
     // A stage with the other up axis turns the camera: frustum() is another one.
     if (const bool zUp = cameraZUp(); zUp != m_cameraWasZUp) {
