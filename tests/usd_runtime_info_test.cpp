@@ -7,6 +7,7 @@
 #include "usdcc/core/settings.h"
 #include "usdcc/core/utf8_path.h"
 #include "usdcc/usd/arnold_runtime.h"
+#include "usdcc/usd/prismrt_runtime.h"
 #include "usdcc/usd/prman_runtime.h"
 #include "usdcc/usd/usd_environment.h"
 #include "usdcc/usd/usd_runtime_info.h"
@@ -407,5 +408,49 @@ USDCC_TEST(prman_runtime) {
     CHECK(settings.definition(kUsdRenderManFolderKey) && settings.definition(kUsdRenderManFolderKey)->group == "RenderMan" &&
               settings.definition(kUsdRenderManFolderKey)->category == "Renderers",
           "Settings > Renderers > RenderMan");
+    std::filesystem::remove_all(fake);
+}
+
+USDCC_TEST(prismrt_runtime) {
+    const std::filesystem::path fake = std::filesystem::temp_directory_path() / "usdcc_prismrt_runtime_test";
+    std::filesystem::remove_all(fake);
+    // MaterialX's libraries without the MDL modules, as an OpenUSD built without the MDL
+    // generator has them, and with them.
+    std::filesystem::create_directories(fake / "plain" / "stdlib");
+    std::ofstream(fake / "plain" / "stdlib" / "stdlib_defs.mtlx") << "<materialx/>";
+    std::filesystem::create_directories(fake / "with-mdl" / "stdlib");
+    std::filesystem::create_directories(fake / "with-mdl" / "mdl");
+    std::ofstream(fake / "with-mdl" / "stdlib" / "stdlib_defs.mtlx") << "<materialx/>";
+    const std::string missing = (fake / "missing").generic_string();
+    const std::string plain = (fake / "plain").generic_string();
+    const std::string withMdl = (fake / "with-mdl").generic_string();
+
+    CHECK(prismRtMaterialXLibraries({}).empty(), "no folder, none found");
+    CHECK(prismRtMaterialXLibraries({missing, plain}).empty(), "not a folder without the MDL modules");
+    CHECK(prismRtMaterialXLibraries({missing, plain, withMdl}) == withMdl, "the first folder PrismRT can use");
+
+    // The denoiser's networks: all four in the resources' vk_oidn folder, or nothing.
+    const std::filesystem::path resources = fake / "resources";
+    std::filesystem::create_directories(resources / "vk_oidn");
+    CHECK(prismRtDenoiserWeights("").empty(), "no plugin, no folder");
+    for (const char* model : {"rt_alb", "rt_alb_large", "rt_nrm"}) {
+        std::ofstream(resources / "vk_oidn" / (std::string(model) + ".vkoidnw")) << "weights";
+    }
+    CHECK(prismRtDenoiserWeights(resources.generic_string()).empty(), "not with a network missing");
+    std::ofstream(resources / "vk_oidn" / "rt_nrm_large.vkoidnw") << "weights";
+    CHECK(prismRtDenoiserWeights(resources.generic_string()) == (resources / "vk_oidn").generic_string(),
+          "the folder with all four: %s", prismRtDenoiserWeights(resources.generic_string()).c_str());
+
+    // The environment's own values win, whatever they are.
+    const std::string before = PXR_NS::ArchGetEnv(kPrismRtMaterialXVariable);
+    const std::string weightsBefore = PXR_NS::ArchGetEnv(kPrismRtWeightsVariable);
+    setUsdEnvironmentVariable(kPrismRtMaterialXVariable, plain, "test");
+    setUsdEnvironmentVariable(kPrismRtWeightsVariable, missing, "test");
+    const PrismRtEnvironment set = applyPrismRtEnvironment();
+    CHECK(set.materialX.empty() && set.weights.empty(), "nothing set over the environment's values");
+    CHECK(PXR_NS::ArchGetEnv(kPrismRtMaterialXVariable) == plain && PXR_NS::ArchGetEnv(kPrismRtWeightsVariable) == missing,
+          "which stay");
+    setUsdEnvironmentVariable(kPrismRtMaterialXVariable, before, "test");
+    setUsdEnvironmentVariable(kPrismRtWeightsVariable, weightsBefore, "test");
     std::filesystem::remove_all(fake);
 }

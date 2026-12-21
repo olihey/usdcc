@@ -1,0 +1,29 @@
+diff --git a/cmake/PrismCore.cmake b/cmake/PrismCore.cmake
+index 0ed1cdc..85f6cf2 100644
+--- a/cmake/PrismCore.cmake
++++ b/cmake/PrismCore.cmake
+@@ -435,6 +435,8 @@ if(MSVC)
+         if(_prism_oidn_location)
+             get_filename_component(_prism_oidn_name "${_prism_oidn_location}" NAME)
+             list(APPEND _prism_delay_loaded "${_prism_oidn_name}")
++            # usdcc: the code loads it by this name too (src/device/denoiser.cpp).
++            target_compile_definitions(prism PRIVATE PRISM_OIDN_LIBRARY="${_prism_oidn_name}")
+         endif()
+     endif()
+     if(_prism_delay_loaded)
+diff --git a/src/device/denoiser.cpp b/src/device/denoiser.cpp
+index 5a6b2d3..36f8456 100644
+--- a/src/device/denoiser.cpp
++++ b/src/device/denoiser.cpp
+@@ -145,7 +145,10 @@ private:
+ namespace {
+ 
+ // OIDN's library as the platform names it, for the error of a missing one.
+-#if defined(_WIN32)
++#if defined(_WIN32) && defined(PRISM_OIDN_LIBRARY)
++// usdcc: the name the build gave it (OIDN_LIBRARY_NAME), from cmake/PrismCore.cmake.
++constexpr char kOidnLibrary[] = PRISM_OIDN_LIBRARY;
++#elif defined(_WIN32)
+ constexpr char kOidnLibrary[] = "OpenImageDenoise.dll";
+ #elif defined(__APPLE__)
+ constexpr char kOidnLibrary[] = "libOpenImageDenoise.2.dylib";
