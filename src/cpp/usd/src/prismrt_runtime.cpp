@@ -48,6 +48,18 @@ std::string prismRtDenoiserWeights(const std::string& resources) {
     return utf8(folder);
 }
 
+std::string prismRtDxc(const std::string& resources) {
+    if (resources.empty()) return {};
+#if defined(_WIN32)
+    constexpr const char* kProgram = "dxc.exe";
+#else
+    constexpr const char* kProgram = "dxc";
+#endif
+    const std::filesystem::path program = core::utf8Path(resources).parent_path() / "bin" / kProgram;
+    std::error_code error;
+    return std::filesystem::is_regular_file(program, error) ? utf8(program) : std::string();
+}
+
 PrismRtEnvironment applyPrismRtEnvironment() {
     PrismRtEnvironment set;
     if (PXR_NS::ArchGetEnv(kPrismRtMaterialXVariable).empty()) {
@@ -59,13 +71,21 @@ PrismRtEnvironment applyPrismRtEnvironment() {
             USDCC_LOG_DEBUG("usdcc.usd", "{}={} (for the PrismRT pack)", kPrismRtMaterialXVariable, set.materialX);
         }
     }
+    // Asked of the registry, not of the plugin: nothing of PrismRT is loaded for it.
+    const PXR_NS::PlugPluginPtr plugin = PXR_NS::PlugRegistry::GetInstance().GetPluginWithName("hdPrism");
+    const std::string resources = plugin ? plugin->GetResourcePath() : std::string();
     if (PXR_NS::ArchGetEnv(kPrismRtWeightsVariable).empty()) {
-        // Asked of the registry, not of the plugin: nothing of PrismRT is loaded for it.
-        const PXR_NS::PlugPluginPtr plugin = PXR_NS::PlugRegistry::GetInstance().GetPluginWithName("hdPrism");
-        set.weights = plugin ? prismRtDenoiserWeights(plugin->GetResourcePath()) : std::string();
+        set.weights = prismRtDenoiserWeights(resources);
         if (!set.weights.empty()) {
             setUsdEnvironmentVariable(kPrismRtWeightsVariable, set.weights, "usdcc");
             USDCC_LOG_DEBUG("usdcc.usd", "{}={} (for the PrismRT pack)", kPrismRtWeightsVariable, set.weights);
+        }
+    }
+    if (PXR_NS::ArchGetEnv(kPrismRtDxcVariable).empty()) {
+        set.dxc = prismRtDxc(resources);
+        if (!set.dxc.empty()) {
+            setUsdEnvironmentVariable(kPrismRtDxcVariable, set.dxc, "usdcc");
+            USDCC_LOG_DEBUG("usdcc.usd", "{}={} (for the PrismRT pack)", kPrismRtDxcVariable, set.dxc);
         }
     }
     return set;

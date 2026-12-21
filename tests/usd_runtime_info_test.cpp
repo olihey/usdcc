@@ -441,16 +441,33 @@ USDCC_TEST(prismrt_runtime) {
     CHECK(prismRtDenoiserWeights(resources.generic_string()) == (resources / "vk_oidn").generic_string(),
           "the folder with all four: %s", prismRtDenoiserWeights(resources.generic_string()).c_str());
 
+    // DXC: in the bin folder beside the resources, or nothing.
+#if defined(_WIN32)
+    const char* program = "dxc.exe";
+#else
+    const char* program = "dxc";
+#endif
+    CHECK(prismRtDxc("").empty(), "no plugin, no DXC");
+    CHECK(prismRtDxc(resources.generic_string()).empty(), "no DXC beside the resources");
+    std::filesystem::create_directories(fake / "bin");
+    std::ofstream(fake / "bin" / program) << "dxc";
+    CHECK(prismRtDxc(resources.generic_string()) == (fake / "bin" / program).generic_string(), "the plugin's DXC: %s",
+          prismRtDxc(resources.generic_string()).c_str());
+
     // The environment's own values win, whatever they are.
     const std::string before = PXR_NS::ArchGetEnv(kPrismRtMaterialXVariable);
     const std::string weightsBefore = PXR_NS::ArchGetEnv(kPrismRtWeightsVariable);
+    const std::string dxcBefore = PXR_NS::ArchGetEnv(kPrismRtDxcVariable);
     setUsdEnvironmentVariable(kPrismRtMaterialXVariable, plain, "test");
     setUsdEnvironmentVariable(kPrismRtWeightsVariable, missing, "test");
+    setUsdEnvironmentVariable(kPrismRtDxcVariable, missing, "test");
     const PrismRtEnvironment set = applyPrismRtEnvironment();
-    CHECK(set.materialX.empty() && set.weights.empty(), "nothing set over the environment's values");
-    CHECK(PXR_NS::ArchGetEnv(kPrismRtMaterialXVariable) == plain && PXR_NS::ArchGetEnv(kPrismRtWeightsVariable) == missing,
+    CHECK(set.materialX.empty() && set.weights.empty() && set.dxc.empty(), "nothing set over the environment's values");
+    CHECK(PXR_NS::ArchGetEnv(kPrismRtMaterialXVariable) == plain && PXR_NS::ArchGetEnv(kPrismRtWeightsVariable) == missing &&
+              PXR_NS::ArchGetEnv(kPrismRtDxcVariable) == missing,
           "which stay");
     setUsdEnvironmentVariable(kPrismRtMaterialXVariable, before, "test");
     setUsdEnvironmentVariable(kPrismRtWeightsVariable, weightsBefore, "test");
+    setUsdEnvironmentVariable(kPrismRtDxcVariable, dxcBefore, "test");
     std::filesystem::remove_all(fake);
 }
