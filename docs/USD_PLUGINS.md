@@ -495,7 +495,7 @@ Three sets, decided by licence:
 | Set | Where it goes | Packs |
 |---|---|---|
 | `standard` | In the usdcc zip | `adobe-fileformats` (glTF, OBJ, PLY, STL, SPZ), `aurora` (no pin: its renderer doesn't start yet, §7 phase 6) |
-| `optional` | A download usdcc installs itself (§10), `usdcc-<version>-<platform>-pack-<name>` on the usdcc release | `moonray` (Linux x64, macOS), `cycles` (published since 2026-11-27; Windows x64, Linux x64, macOS), `gatling` (unpublished), `prismrt` (published since 2026-12-21; Windows x64) |
+| `optional` | A download usdcc installs itself (§10), `usdcc-<version>-<platform>-pack-<name>` on the usdcc release | `moonray` (Linux x64, macOS), `cycles` (published since 2026-11-27; Windows x64, Linux x64, macOS), `gatling` (unpublished), `prismrt` (published since 2026-12-21; Windows x64, and macOS arm64 since its pack, [PRISMRT.md](PRISMRT.md) §12) |
 
 How an optional pack ships: on every platform as a download usdcc installs itself (§10, on
 Windows the first being Cycles), and in no other way. Until 2026-11-28 a release had each a

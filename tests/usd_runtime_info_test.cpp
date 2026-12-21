@@ -441,16 +441,50 @@ USDCC_TEST(prismrt_runtime) {
     CHECK(prismRtDenoiserWeights(resources.generic_string()) == (resources / "vk_oidn").generic_string(),
           "the folder with all four: %s", prismRtDenoiserWeights(resources.generic_string()).c_str());
 
+    // The MDL SDK's library in the lib folder beside the resources, outside Windows.
+    CHECK(prismRtMdlLibrary("").empty(), "no plugin, no library");
+    CHECK(prismRtMdlLibrary(resources.generic_string()).empty(), "no library in the plugin's lib folder");
+    std::filesystem::create_directories(fake / "lib");
+#if defined(_WIN32)
+    std::ofstream(fake / "lib" / "libmdl_sdk.dll") << "library";
+    CHECK(prismRtMdlLibrary(resources.generic_string()).empty(), "none on Windows, where bin is on PATH");
+#else
+    const std::filesystem::path mdl = fake / "lib" / "libmdl_sdk.so";
+    std::ofstream(mdl) << "library";
+    CHECK(prismRtMdlLibrary(resources.generic_string()) == mdl.generic_string(), "the library beside the resources: %s",
+          prismRtMdlLibrary(resources.generic_string()).c_str());
+#endif
+
+    // DXC in the bin folder beside the resources, outside Windows.
+    CHECK(prismRtDxc("").empty(), "no plugin, no DXC");
+    CHECK(prismRtDxc(resources.generic_string()).empty(), "no dxc in the plugin's bin folder");
+    std::filesystem::create_directories(fake / "bin");
+    std::ofstream(fake / "bin" / "dxc") << "program";
+#if defined(_WIN32)
+    CHECK(prismRtDxc(resources.generic_string()).empty(), "none on Windows, where bin is on PATH");
+#else
+    CHECK(prismRtDxc(resources.generic_string()) == (fake / "bin" / "dxc").generic_string(), "dxc beside the resources: %s",
+          prismRtDxc(resources.generic_string()).c_str());
+#endif
+
     // The environment's own values win, whatever they are.
     const std::string before = PXR_NS::ArchGetEnv(kPrismRtMaterialXVariable);
     const std::string weightsBefore = PXR_NS::ArchGetEnv(kPrismRtWeightsVariable);
+    const std::string mdlBefore = PXR_NS::ArchGetEnv(kPrismRtMdlVariable);
+    const std::string dxcBefore = PXR_NS::ArchGetEnv(kPrismRtDxcVariable);
     setUsdEnvironmentVariable(kPrismRtMaterialXVariable, plain, "test");
     setUsdEnvironmentVariable(kPrismRtWeightsVariable, missing, "test");
+    setUsdEnvironmentVariable(kPrismRtMdlVariable, missing, "test");
+    setUsdEnvironmentVariable(kPrismRtDxcVariable, missing, "test");
     const PrismRtEnvironment set = applyPrismRtEnvironment();
-    CHECK(set.materialX.empty() && set.weights.empty(), "nothing set over the environment's values");
-    CHECK(PXR_NS::ArchGetEnv(kPrismRtMaterialXVariable) == plain && PXR_NS::ArchGetEnv(kPrismRtWeightsVariable) == missing,
+    CHECK(set.materialX.empty() && set.weights.empty() && set.mdl.empty() && set.dxc.empty(),
+          "nothing set over the environment's values");
+    CHECK(PXR_NS::ArchGetEnv(kPrismRtMaterialXVariable) == plain && PXR_NS::ArchGetEnv(kPrismRtWeightsVariable) == missing &&
+              PXR_NS::ArchGetEnv(kPrismRtMdlVariable) == missing && PXR_NS::ArchGetEnv(kPrismRtDxcVariable) == missing,
           "which stay");
     setUsdEnvironmentVariable(kPrismRtMaterialXVariable, before, "test");
     setUsdEnvironmentVariable(kPrismRtWeightsVariable, weightsBefore, "test");
+    setUsdEnvironmentVariable(kPrismRtMdlVariable, mdlBefore, "test");
+    setUsdEnvironmentVariable(kPrismRtDxcVariable, dxcBefore, "test");
     std::filesystem::remove_all(fake);
 }

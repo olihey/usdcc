@@ -48,6 +48,31 @@ std::string prismRtDenoiserWeights(const std::string& resources) {
     return utf8(folder);
 }
 
+std::string prismRtMdlLibrary(const std::string& resources) {
+#if defined(_WIN32)
+    (void)resources;
+    return {};
+#else
+    if (resources.empty()) return {};
+    // The SDK's own name on macOS too, which PrismRT asks for (src/material/mdl/loader.h).
+    const std::filesystem::path library = (core::utf8Path(resources) / ".." / "lib" / "libmdl_sdk.so").lexically_normal();
+    std::error_code error;
+    return std::filesystem::is_regular_file(library, error) ? utf8(library) : std::string();
+#endif
+}
+
+std::string prismRtDxc(const std::string& resources) {
+#if defined(_WIN32)
+    (void)resources;
+    return {};
+#else
+    if (resources.empty()) return {};
+    const std::filesystem::path program = (core::utf8Path(resources) / ".." / "bin" / "dxc").lexically_normal();
+    std::error_code error;
+    return std::filesystem::is_regular_file(program, error) ? utf8(program) : std::string();
+#endif
+}
+
 PrismRtEnvironment applyPrismRtEnvironment() {
     PrismRtEnvironment set;
     if (PXR_NS::ArchGetEnv(kPrismRtMaterialXVariable).empty()) {
@@ -59,13 +84,28 @@ PrismRtEnvironment applyPrismRtEnvironment() {
             USDCC_LOG_DEBUG("usdcc.usd", "{}={} (for the PrismRT pack)", kPrismRtMaterialXVariable, set.materialX);
         }
     }
+    // Asked of the registry, not of the plugin: nothing of PrismRT is loaded for it.
+    const PXR_NS::PlugPluginPtr plugin = PXR_NS::PlugRegistry::GetInstance().GetPluginWithName("hdPrism");
+    const std::string resources = plugin ? plugin->GetResourcePath() : std::string();
     if (PXR_NS::ArchGetEnv(kPrismRtWeightsVariable).empty()) {
-        // Asked of the registry, not of the plugin: nothing of PrismRT is loaded for it.
-        const PXR_NS::PlugPluginPtr plugin = PXR_NS::PlugRegistry::GetInstance().GetPluginWithName("hdPrism");
-        set.weights = plugin ? prismRtDenoiserWeights(plugin->GetResourcePath()) : std::string();
+        set.weights = prismRtDenoiserWeights(resources);
         if (!set.weights.empty()) {
             setUsdEnvironmentVariable(kPrismRtWeightsVariable, set.weights, "usdcc");
             USDCC_LOG_DEBUG("usdcc.usd", "{}={} (for the PrismRT pack)", kPrismRtWeightsVariable, set.weights);
+        }
+    }
+    if (PXR_NS::ArchGetEnv(kPrismRtMdlVariable).empty()) {
+        set.mdl = prismRtMdlLibrary(resources);
+        if (!set.mdl.empty()) {
+            setUsdEnvironmentVariable(kPrismRtMdlVariable, set.mdl, "usdcc");
+            USDCC_LOG_DEBUG("usdcc.usd", "{}={} (for the PrismRT pack)", kPrismRtMdlVariable, set.mdl);
+        }
+    }
+    if (PXR_NS::ArchGetEnv(kPrismRtDxcVariable).empty()) {
+        set.dxc = prismRtDxc(resources);
+        if (!set.dxc.empty()) {
+            setUsdEnvironmentVariable(kPrismRtDxcVariable, set.dxc, "usdcc");
+            USDCC_LOG_DEBUG("usdcc.usd", "{}={} (for the PrismRT pack)", kPrismRtDxcVariable, set.dxc);
         }
     }
     return set;

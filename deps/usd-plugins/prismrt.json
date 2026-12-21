@@ -10,22 +10,35 @@
       "win64": {
         "url": "https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz",
         "sha256": "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"
+      },
+      "macos-arm64": {
+        "url": "https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz",
+        "sha256": "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"
       }
     },
     "boost": {
       "win64": {
         "url": "https://github.com/boostorg/boost/releases/download/boost-1.91.0-1/boost-1.91.0-1-cmake.zip",
         "sha256": "a241ac18fd2718e0055f5825ecd39f407c8d489f511c1b8b3d21dc0f4f380032"
+      },
+      "macos-arm64": {
+        "url": "https://github.com/boostorg/boost/releases/download/boost-1.91.0-1/boost-1.91.0-1-cmake.tar.xz",
+        "sha256": "cc5dc5006ecbdf0051f90979be31b4eee5987d9ae14ae9fb9c03cfa43fa3cdad"
       }
     },
     "dxc": {
       "win64": {
         "url": "https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.8.2505.1/dxc_2025_07_14.zip",
         "sha256": "9ad895a6b039e3a8f8c22a1009f866800b840a74b50db9218d13319e215ea8a4"
-      }
+      },
+      "macos-arm64": null
     },
     "oidn": {
       "win64": {
+        "url": "https://github.com/RenderKit/oidn/releases/download/v2.5.1/oidn-2.5.1.src.tar.gz",
+        "sha256": "e71fd043a70f1cc80e301d1b90df6c1f536098c4dd94baa612742f6db3369c36"
+      },
+      "macos-arm64": {
         "url": "https://github.com/RenderKit/oidn/releases/download/v2.5.1/oidn-2.5.1.src.tar.gz",
         "sha256": "e71fd043a70f1cc80e301d1b90df6c1f536098c4dd94baa612742f6db3369c36"
       }
@@ -34,16 +47,28 @@
       "win64": {
         "url": "https://github.com/ispc/ispc/releases/download/v1.30.0/ispc-v1.30.0-windows.zip",
         "sha256": "e126a78fd15f12475bac6204f2536b3986e07973127e4f8e7336c3d304c4a69f"
+      },
+      "macos-arm64": {
+        "url": "https://github.com/ispc/ispc/releases/download/v1.30.0/ispc-v1.30.0-macOS.universal.tar.gz",
+        "sha256": "4a45b95d9cd590acbdcd158d287f9398d4a1961461e9456bda09181e7b34912e"
+      }
+    },
+    "spirv_cross": {
+      "win64": null,
+      "macos-arm64": {
+        "url": "https://github.com/KhronosGroup/SPIRV-Cross/archive/refs/tags/vulkan-sdk-1.4.321.0.tar.gz",
+        "sha256": "6037555620c27105bf1d4068a6eeb4b0d7953630d556a1ca9799dfe06fd2fb68"
       }
     },
     "vk_oidn": {
       "win64": {
         "url": "https://github.com/nvpro-samples/vk_oidn/releases/download/v0.2.0/vk_oidn-0.2.0-windows-x64.zip",
         "sha256": "5077a0fce672f0e4933b5bf2241a4e31192401c996a9a803f3b012a75836f0c7"
-      }
+      },
+      "macos-arm64": null
     }
   },
-  "platforms": ["win64"],
+  "platforms": ["win64", "macos-arm64"],
   "license": "Apache-2.0",
   "set": "optional",
   "publish": true,
@@ -52,7 +77,9 @@
     "renderers": ["HdPrismRendererPlugin"],
     "libraries": ["prism", "prism_usd", "libmdl_sdk", "nv_openimageio", "dxcompiler", "prismrt_OpenImageDenoise", "prismrt_OpenImageDenoise_core", "prismrt_OpenImageDenoise_device_cpu"],
     "environment": {
-      "win64": {"PRISM_DEVICE": "cpu", "PRISM_CACHE": "off", "PRISM_MATERIALX_LIBRARY_PATH": "{usd}/libraries"}
+      "win64": {"PRISM_DEVICE": "cpu", "PRISM_CACHE": "off", "PRISM_MATERIALX_LIBRARY_PATH": "{usd}/libraries"},
+      "macos-arm64": {"PRISM_DEVICE": "cpu", "PRISM_CACHE": "off", "PRISM_MATERIALX_LIBRARY_PATH": "{usd}/libraries",
+                      "PRISM_MDL_SDK_LIBRARY": "{usd}/plugin/usd/hdPrism/lib/libmdl_sdk.so"}
     },
     "render": [
       {"file": "test_data/prismrt/check.usda", "renderer": "HdPrismRendererPlugin", "min_mean": 0.05, "min_green_over_red": 1.5}
