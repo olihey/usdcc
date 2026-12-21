@@ -83,7 +83,7 @@ Step by step, in [guides](guides/README.md):
 | [RENDER_VIEW_PANEL.md](RENDER_VIEW_PANEL.md) | The panel a renderer that isn't a Hydra delegate draws into |
 | [USD_PLUGINS.md](USD_PLUGINS.md) | Renderer and file format packs: Arnold, Cycles, MoonRay, Gatling, Adobe's file formats |
 | [MOONRAY.md](MOONRAY.md) | The MoonRay pack |
-| [PRISMRT.md](PRISMRT.md) | The PrismRT pack (plan) |
+| [PRISMRT.md](PRISMRT.md) | The PrismRT pack |
 | [ARNOLD_CI.md](ARNOLD_CI.md) | How the Arnold pack is built |
 | [VRAY_RENDER.md](VRAY_RENDER.md) | The V-Ray Render plugin |
 | [RTX_RENDER.md](RTX_RENDER.md) | The optional RTX Render plugin, which the release downloads don't have |

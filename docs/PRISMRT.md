@@ -1,21 +1,18 @@
-# PrismRT (plan)
+# PrismRT
 
 Building [PrismRT](https://github.com/joaovbs96/prism-rt), a path tracer for OpenUSD with
 MaterialX materials on the CPU and the GPU, as a USD plugin pack. The pack framework is
 [USD_PLUGINS.md](USD_PLUGINS.md).
 
-**Status (2026-12-21):** phases 1 to 3 of §6 are done, for Windows x64, and Linux x64 builds
-and passes its check on CI (§12). Built by hand,
-PrismRT renders through OpenUSD and in usdcc's viewport (§8). The pin, its hook and the check
-scene are written, and the pack they build passes its check, rendering included, on one
-machine here and on CI (§9). The pin says `"publish": true`: the pack is a download of the next
-usdcc release for Windows x64 (§10) and Linux x64 (§12). Since phase 3 the pack has the Vulkan device, DXC and both
-denoisers, tried on one machine with an RTX 4090; CI builds and checks it on the CPU (§11). usdcc names
-MaterialX's libraries, vk_oidn's networks and DXC for PrismRT at start-up (§4.1) and knows
-nothing else of it. Since phase 5 there is a pack for macOS arm64 too, with the CPU and the Metal
-device and Open Image Denoise's CPU and Metal devices; usdcc names its MDL SDK for PrismRT there
-too (§13, §14). What is marked *read, not tried* comes from PrismRT's documentation and source
-at `v1.0.1`.
+**Status (2026-12-21):** the pack builds and passes its check on CI, a frame rendered on the
+CPU included, for Windows x64 (§9, §11), Linux x64 (§12) and macOS arm64 (§13). The pin says
+`"publish": true`: it is a download of the next usdcc release on all three (§10). On Windows
+and Linux it has the CPU and the Vulkan device, on macOS the CPU and the Metal device. Vulkan is
+tried on one Windows machine with an RTX 4090 (§11) and Metal on one Mac (§14), through OpenUSD
+and in usdcc's viewport; Vulkan on Linux isn't tried. usdcc names MaterialX's libraries,
+vk_oidn's networks, DXC and the MDL SDK for PrismRT at start-up (§4.1) and knows nothing else of
+it. Still to do of §6: PrismRT's cache folder in usdcc. What is marked *read, not tried* comes
+from PrismRT's documentation and source at `v1.0.1`.
 
 ## 1. Short answers
 
@@ -26,10 +23,10 @@ at `v1.0.1`.
 | Platforms | Upstream builds Windows x64, Linux x64 and macOS arm64. Here all three: Windows x64 (§6), Linux x64 (§12) and macOS arm64 (§13) |
 | Devices | CPU (Embree), Vulkan (ray queries), Metal. The Windows and Linux packs have the CPU and Vulkan (§11, §12), the macOS pack the CPU and Metal (§13, §14); a hosted runner checks the CPU |
 | Does it build against our OpenUSD? | Yes, on Windows: against the asset, with MSVC and Python 3.13, in about 2 minutes (§8.1). On Linux with GCC 14 (§12), on macOS with Apple clang (§13) |
-| Does it render here? | Yes, on the CPU and on Vulkan: UsdPreviewSurface and a MaterialX `standard_surface`, through OpenUSD and in usdcc's viewport (§8.2, §8.4, §11), and the viewport denoised on Vulkan |
+| Does it render here? | Yes, on the CPU, on Vulkan and on Metal: UsdPreviewSurface and a MaterialX `standard_surface`, through OpenUSD and in usdcc's viewport (§8.2, §8.4, §11, §14), and the viewport denoised on both GPU devices |
 | Patches | Two: a configure check that fails on an install like our asset, and Open Image Denoise loaded by the name its build gave it (§2.3, §2.4). hdPrism needs no patched OpenUSD and brings its own scene index for implicit shapes |
 | Nodes in the Material Editor | Nothing to add: it renders MaterialX (`mtlx`) and UsdPreviewSurface, which the editor has |
-| Size | Windows: 143 MB zipped, 222 MB installed: `libmdl_sdk.dll` 108 MB, Open Image Denoise 46 MB, vk_oidn's networks 19 MB, DXC 18 MB (§11). Linux: 126 MB zipped, 231 MB installed, `libmdl_sdk.so` 138 MB of it (§12) |
+| Size | Windows: 143 MB zipped, 222 MB installed: `libmdl_sdk.dll` 108 MB, Open Image Denoise 46 MB, vk_oidn's networks 19 MB, DXC 18 MB (§11). Linux: 126 MB zipped, 231 MB installed, `libmdl_sdk.so` 138 MB of it (§12). macOS: 113 MB zipped, 200 MB installed, `libmdl_sdk.so` 113 MB of it (§14) |
 
 ## 2. The build
 
@@ -73,11 +70,11 @@ What PrismRT needs and the asset doesn't have:
 |---|---|---|
 | NVIDIA's MDL SDK 2026.0.2 | Every material, on the CPU too | Built from source without CUDA, as upstream does (below) |
 | zstd | Its texture files; a CMake package, which the asset has none of | Static, built by the hook |
-| DXC | The GPU devices compile their kernels with it when a scene is prepared, as a program of its own | **In the pack** (§11): Microsoft's release `v1.8.2505.1`, `dxc.exe` and `dxcompiler.dll` in `bin`. Not needed for the CPU |
+| DXC | The GPU devices compile their kernels with it when a scene is prepared, as a program of its own | **In the pack** (§11): Microsoft's release `v1.8.2505.1`, `dxc.exe` and `dxcompiler.dll` in `bin`. On macOS built from source (§14). Not needed for the CPU |
 | Vulkan headers | The Vulkan device. PrismRT loads the system's Vulkan itself | **Build only** (§11): the headers and an import library made from the loader's list of its functions, both at the tag of Vulkan SDK 1.4.321.0. The pack brings no loader |
-| Open Image Denoise | The denoiser of the CPU device, and the Vulkan device's when it can't use its own | **In the pack** (§11): 2.5.1, its CPU device only, built against the asset's oneTBB under a name of its own (§2.4) |
+| Open Image Denoise | The denoiser of the CPU device and of the Metal device, and the Vulkan device's when it can't use its own | **In the pack** (§11): 2.5.1, its CPU device only and on macOS its Metal device too (§13), built against the asset's oneTBB under a name of its own (§2.4) |
 | vk_oidn | Denoising on Vulkan; a prebuilt static library, Windows only | **Compiled in** (§11): NVIDIA's package `v0.2.0`, with Open Image Denoise's prefilter networks packed beside the delegate |
-| SPIRV-Cross | The Metal device, linked statically | macOS, phase 5 |
+| SPIRV-Cross | The Metal device, linked statically | **Compiled in**, macOS only (§14): static, built by the hook |
 | libktx | KTX2 textures in glTF | Left out (`-DPRISM_ENABLE_KTX=OFF`): part of it has no open-source licence unless built without ETC unpacking |
 
 **The MDL SDK.** The same version and build that Gatling's pin downloads from NVIDIA

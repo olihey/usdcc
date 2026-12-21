@@ -25,7 +25,7 @@
   },
   "prismrt": {
     "title": "PrismRT",
-    "description": "A path tracer with MaterialX materials, on the CPU or on a GPU with Vulkan ray tracing, denoised, as a renderer for the viewport and for final renders.",
+    "description": "A path tracer with MaterialX materials, on the CPU, on a GPU with Vulkan ray tracing or on Apple silicon with Metal, denoised, as a renderer for the viewport and for final renders.",
     "homepage": "https://github.com/joaovbs96/prism-rt",
     "renderers": ["PrismRT"]
   },
