@@ -324,8 +324,11 @@ def _dxc_macos(ctx):
         env = dict(os.environ)
         # No folder of this build in the binaries (__FILE__). And Apple clang 21 refuses the
         # specialisations of std::is_nothrow_constructible in this LLVM's StringRef.h, a
-        # warning it makes an error unless told otherwise.
-        env["CCC_OVERRIDE_OPTIONS"] = f"+-ffile-prefix-map={folder.as_posix()}=. +-Wno-invalid-specialization"
+        # warning it makes an error unless told otherwise. Older clang, such as Xcode 16's on
+        # the CI runner, doesn't know that warning, and SPIRV-Tools' -Werror makes an unknown
+        # one an error too.
+        env["CCC_OVERRIDE_OPTIONS"] = (f"+-ffile-prefix-map={folder.as_posix()}=. +-Wno-unknown-warning-option"
+                                       " +-Wno-invalid-specialization")
         for place in (build, install):
             if place.exists():
                 remove_tree(place)
