@@ -642,8 +642,9 @@ zipped; `libmdl_sdk.so` is 138 MB of it, and the binaries have no debug sections
 
 **The licence list read,** on the pack from CI: as on Windows (§3) without vk_oidn's and DXC's
 MIT text, which the Linux release doesn't have. Open Image Denoise's lists of third-party
-programs were missing on both platforms; the hook adds them since (§3). Then
-`"publish": true` again, for both platforms.
+programs were missing on both platforms; the hook adds them since (§3), and the next run's
+packs have them: 41 files on Windows, 35 on Linux, both checks passing. Then `"publish": true`
+again, for both platforms.
 
 The same run built the Windows pack with the hook as changed for Linux: 38 files, and its
 check passes as in §11.
