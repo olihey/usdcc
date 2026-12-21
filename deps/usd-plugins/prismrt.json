@@ -60,7 +60,8 @@
       "win64": {
         "url": "https://github.com/nvpro-samples/vk_oidn/releases/download/v0.2.0/vk_oidn-0.2.0-windows-x64.zip",
         "sha256": "5077a0fce672f0e4933b5bf2241a4e31192401c996a9a803f3b012a75836f0c7"
-      }
+      },
+      "linux-x64": null
     }
   },
   "platforms": ["win64", "linux-x64"],
