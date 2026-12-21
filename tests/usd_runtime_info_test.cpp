@@ -455,17 +455,18 @@ USDCC_TEST(prismrt_runtime) {
           prismRtMdlLibrary(resources.generic_string()).c_str());
 #endif
 
-    // DXC in the bin folder beside the resources, outside Windows.
-    CHECK(prismRtDxc("").empty(), "no plugin, no DXC");
-    CHECK(prismRtDxc(resources.generic_string()).empty(), "no dxc in the plugin's bin folder");
-    std::filesystem::create_directories(fake / "bin");
-    std::ofstream(fake / "bin" / "dxc") << "program";
+    // DXC: in the bin folder beside the resources, or nothing.
 #if defined(_WIN32)
-    CHECK(prismRtDxc(resources.generic_string()).empty(), "none on Windows, where bin is on PATH");
+    const char* program = "dxc.exe";
 #else
-    CHECK(prismRtDxc(resources.generic_string()) == (fake / "bin" / "dxc").generic_string(), "dxc beside the resources: %s",
-          prismRtDxc(resources.generic_string()).c_str());
+    const char* program = "dxc";
 #endif
+    CHECK(prismRtDxc("").empty(), "no plugin, no DXC");
+    CHECK(prismRtDxc(resources.generic_string()).empty(), "no DXC beside the resources");
+    std::filesystem::create_directories(fake / "bin");
+    std::ofstream(fake / "bin" / program) << "dxc";
+    CHECK(prismRtDxc(resources.generic_string()) == (fake / "bin" / program).generic_string(), "the plugin's DXC: %s",
+          prismRtDxc(resources.generic_string()).c_str());
 
     // The environment's own values win, whatever they are.
     const std::string before = PXR_NS::ArchGetEnv(kPrismRtMaterialXVariable);
@@ -477,8 +478,7 @@ USDCC_TEST(prismrt_runtime) {
     setUsdEnvironmentVariable(kPrismRtMdlVariable, missing, "test");
     setUsdEnvironmentVariable(kPrismRtDxcVariable, missing, "test");
     const PrismRtEnvironment set = applyPrismRtEnvironment();
-    CHECK(set.materialX.empty() && set.weights.empty() && set.mdl.empty() && set.dxc.empty(),
-          "nothing set over the environment's values");
+    CHECK(set.materialX.empty() && set.weights.empty() && set.mdl.empty() && set.dxc.empty(), "nothing set over the environment's values");
     CHECK(PXR_NS::ArchGetEnv(kPrismRtMaterialXVariable) == plain && PXR_NS::ArchGetEnv(kPrismRtWeightsVariable) == missing &&
               PXR_NS::ArchGetEnv(kPrismRtMdlVariable) == missing && PXR_NS::ArchGetEnv(kPrismRtDxcVariable) == missing,
           "which stay");

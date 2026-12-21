@@ -62,15 +62,15 @@ std::string prismRtMdlLibrary(const std::string& resources) {
 }
 
 std::string prismRtDxc(const std::string& resources) {
-#if defined(_WIN32)
-    (void)resources;
-    return {};
-#else
     if (resources.empty()) return {};
-    const std::filesystem::path program = (core::utf8Path(resources) / ".." / "bin" / "dxc").lexically_normal();
+#if defined(_WIN32)
+    constexpr const char* kProgram = "dxc.exe";
+#else
+    constexpr const char* kProgram = "dxc";
+#endif
+    const std::filesystem::path program = core::utf8Path(resources).parent_path() / "bin" / kProgram;
     std::error_code error;
     return std::filesystem::is_regular_file(program, error) ? utf8(program) : std::string();
-#endif
 }
 
 PrismRtEnvironment applyPrismRtEnvironment() {

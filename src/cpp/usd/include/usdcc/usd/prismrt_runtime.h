@@ -2,7 +2,7 @@
 
 // PrismRT in usdcc (docs/PRISMRT.md §4.1). The pack (deps/usd-plugins/prismrt.json) has the
 // render delegate, the MDL SDK, DXC and the denoisers, and compiles its materials from the
-// MaterialX libraries OpenUSD has. Four things PrismRT reads from variables only:
+// MaterialX libraries OpenUSD has. Four things PrismRT reads from variables:
 //
 // - PRISM_MATERIALX_LIBRARY_PATH, where MaterialX's libraries are: without it every picture
 //   is its magenta error material.
@@ -12,10 +12,9 @@
 // - PRISM_MDL_SDK_LIBRARY, the MDL SDK's library, which PrismRT opens by its name alone. On
 //   Windows the pack's bin is on PATH, where it is found. On macOS the pack keeps it in the
 //   delegate's lib folder, where dlopen() doesn't look: without it every material is magenta.
-// - PRISM_DXC, the HLSL compiler the GPU devices compile their kernels with, which PrismRT
-//   looks for on PATH without it. On Windows the pack's bin is there. On macOS the pack keeps
-//   it in the delegate's bin folder: without it the Metal device isn't used, and PrismRT
-//   renders on the CPU.
+// - PRISM_DXC, the DXC program, which it looks for on PATH without it. On Windows a pack's bin
+//   is on PATH; elsewhere the pack has DXC in the delegate's own bin, which no PATH names.
+//   Without it the GPU devices aren't used, and PrismRT renders on the CPU.
 //
 // Qt-free.
 
@@ -42,8 +41,8 @@ std::string prismRtDenoiserWeights(const std::string& resources);
 // where the pack has it in bin.
 std::string prismRtMdlLibrary(const std::string& resources);
 
-// The program dxc in the bin folder beside the resource folder `resources` of an hdPrism
-// plugin, if it is there. "" if not, and always on Windows, where the pack's bin is on PATH.
+// The DXC program of an hdPrism plugin whose resource folder is `resources`: bin/dxc (dxc.exe
+// on Windows) beside that folder, if it is there. "" if not.
 std::string prismRtDxc(const std::string& resources);
 
 // What applyPrismRtEnvironment() set: each "" when it set nothing.
@@ -55,11 +54,11 @@ struct PrismRtEnvironment {
 };
 
 // Sets PRISM_MATERIALX_LIBRARY_PATH to OpenUSD's MaterialX libraries, and
-// PRISM_VK_OIDN_WEIGHTS, PRISM_MDL_SDK_LIBRARY and PRISM_DXC to the files of the hdPrism
-// plugin OpenUSD has registered, each unless the environment has it already, which wins.
-// Called at start-up after the plugins are registered, a downloaded pack's too, and before a
-// renderer is asked for: PrismRT reads them when its delegate is made, a GPU device starts,
-// or it first denoises. With no PrismRT pack the variables do nothing.
+// PRISM_VK_OIDN_WEIGHTS, PRISM_MDL_SDK_LIBRARY and PRISM_DXC to the networks, the MDL SDK and
+// the DXC of the hdPrism plugin OpenUSD has registered, each unless the environment has it
+// already, which wins. Called at start-up after the plugins are registered, a downloaded pack's
+// too, and before a renderer is asked for: PrismRT reads them when its delegate is made, a
+// device starts, or it first denoises. With no PrismRT pack the variables do nothing.
 PrismRtEnvironment applyPrismRtEnvironment();
 
 }  // namespace usdcc::usd

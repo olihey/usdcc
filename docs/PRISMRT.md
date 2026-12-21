@@ -4,17 +4,18 @@ Building [PrismRT](https://github.com/joaovbs96/prism-rt), a path tracer for Ope
 MaterialX materials on the CPU and the GPU, as a USD plugin pack. The pack framework is
 [USD_PLUGINS.md](USD_PLUGINS.md).
 
-**Status (2026-12-21):** phases 1 to 3 of §6 are done, for Windows x64. Built by hand,
+**Status (2026-12-21):** phases 1 to 3 of §6 are done, for Windows x64, and Linux x64 builds
+and passes its check on CI (§12). Built by hand,
 PrismRT renders through OpenUSD and in usdcc's viewport (§8). The pin, its hook and the check
 scene are written, and the pack they build passes its check, rendering included, on one
 machine here and on CI (§9). The pin says `"publish": true`: the pack is a download of the next
-usdcc release for Windows x64 (§10). Since phase 3 the pack has the Vulkan device, DXC and both
+usdcc release for Windows x64 (§10) and Linux x64 (§12). Since phase 3 the pack has the Vulkan device, DXC and both
 denoisers, tried on one machine with an RTX 4090; CI builds and checks it on the CPU (§11). usdcc names
-MaterialX's libraries and vk_oidn's networks for PrismRT at start-up (§4.1) and knows nothing
-else of it. Since phase 5 there is a pack for macOS arm64 too, with the CPU and the Metal
-device and Open Image Denoise's CPU and Metal devices; usdcc names its MDL SDK and DXC for
-PrismRT there (§12, §13). What is marked
-*read, not tried* comes from PrismRT's documentation and source at `v1.0.1`.
+MaterialX's libraries, vk_oidn's networks and DXC for PrismRT at start-up (§4.1) and knows
+nothing else of it. Since phase 5 there is a pack for macOS arm64 too, with the CPU and the Metal
+device and Open Image Denoise's CPU and Metal devices; usdcc names its MDL SDK for PrismRT there
+too (§13, §14). What is marked *read, not tried* comes from PrismRT's documentation and source
+at `v1.0.1`.
 
 ## 1. Short answers
 
@@ -22,13 +23,13 @@ PrismRT there (§12, §13). What is marked
 |---|---|
 | Can a release have it? | Yes by licence. As a **separate download** (`optional` set), as Cycles is |
 | Licence | Apache-2.0, with a `NOTICE`. usdcc stays BSD-3-Clause (§3) |
-| Platforms | Upstream builds Windows x64, Linux x64 and macOS arm64. Here Windows x64 (§6) and macOS arm64 (§12) |
-| Devices | CPU (Embree), Vulkan (ray queries), Metal. The Windows pack has the CPU and Vulkan (§11), the macOS pack the CPU and Metal (§12, §13); a hosted runner checks the CPU |
-| Does it build against our OpenUSD? | Yes, on Windows: against the asset, with MSVC and Python 3.13, in about 2 minutes (§8.1) |
+| Platforms | Upstream builds Windows x64, Linux x64 and macOS arm64. Here all three: Windows x64 (§6), Linux x64 (§12) and macOS arm64 (§13) |
+| Devices | CPU (Embree), Vulkan (ray queries), Metal. The Windows and Linux packs have the CPU and Vulkan (§11, §12), the macOS pack the CPU and Metal (§13, §14); a hosted runner checks the CPU |
+| Does it build against our OpenUSD? | Yes, on Windows: against the asset, with MSVC and Python 3.13, in about 2 minutes (§8.1). On Linux with GCC 14 (§12), on macOS with Apple clang (§13) |
 | Does it render here? | Yes, on the CPU and on Vulkan: UsdPreviewSurface and a MaterialX `standard_surface`, through OpenUSD and in usdcc's viewport (§8.2, §8.4, §11), and the viewport denoised on Vulkan |
 | Patches | Two: a configure check that fails on an install like our asset, and Open Image Denoise loaded by the name its build gave it (§2.3, §2.4). hdPrism needs no patched OpenUSD and brings its own scene index for implicit shapes |
 | Nodes in the Material Editor | Nothing to add: it renders MaterialX (`mtlx`) and UsdPreviewSurface, which the editor has |
-| Size | 143 MB zipped, 222 MB installed: `libmdl_sdk.dll` 108 MB, Open Image Denoise 46 MB, vk_oidn's networks 19 MB, DXC 18 MB (§11) |
+| Size | Windows: 143 MB zipped, 222 MB installed: `libmdl_sdk.dll` 108 MB, Open Image Denoise 46 MB, vk_oidn's networks 19 MB, DXC 18 MB (§11). Linux: 126 MB zipped, 231 MB installed, `libmdl_sdk.so` 138 MB of it (§12) |
 
 ## 2. The build
 
@@ -89,11 +90,11 @@ image plugin links the asset's OpenImageIO. The pack takes the two files PrismRT
 
 ### 2.3 The pin and the hook
 
-`deps/usd-plugins/prismrt.json` (`win64`, `optional`, `"publish": true`) with
+`deps/usd-plugins/prismrt.json` (`win64` and `linux-x64`, `optional`, `"publish": true`) with
 `"hook": "prismrt.py"`, since the build isn't one CMake project. The pin names the two
 submodules PrismRT's core compiles in (`external/tinygltf`, `external/tinyobj`), two patches, and
-zstd, Boost, DXC, Open Image Denoise's source, ISPC and vk_oidn's package as downloads. The
-hook:
+zstd, Boost, DXC, Open Image Denoise's source, ISPC and vk_oidn's package as downloads, each per
+platform; vk_oidn's is `null` on Linux. The hook, on Windows (Linux in §12):
 
 1. Builds zstd, static.
 2. Builds the MDL SDK (§2.2). A build that is there already is kept: it depends on nothing of
@@ -125,8 +126,9 @@ hook:
                                                 _device_cpu
    ```
 
-   Not DXC's `dxil.dll`, which signs DXIL: SPIR-V has no use for it. On Linux and macOS the
-   libraries go in `plugin/usd/hdPrism/lib`, never in `lib/` (USD_PLUGINS.md §10.3).
+   Not DXC's `dxil.dll`, which signs DXIL: SPIR-V has no use for it. On Linux the libraries go
+   in `plugin/usd/hdPrism/lib`, never in `lib/` (USD_PLUGINS.md §10.3), and `dxc` in
+   `plugin/usd/hdPrism/bin` (§12).
 
 **The networks** are where PrismRT doesn't look without help: it reads them from `vk_oidn/`
 beside `prism.dll`, and a deploy has no place for a folder in a pack's `bin`. So they are with
@@ -208,8 +210,10 @@ The gate is the same as for every pack: nothing is published until the collected
 - What the pack ships: the MDL SDK (BSD-3-Clause, with Boost headers compiled in, BSL-1.0),
   zstd (BSD-3-Clause; dual-licensed with GPL-2.0, the BSD option taken, as for Cycles), DXC
   (`LICENSE-LLVM.txt`, the University of Illinois/NCSA licence with LLVM's exceptions, and
-  `LICENSE-MIT.txt`; not `LICENSE-MS.txt`, which is `dxil.dll`'s, left out), Open Image Denoise
-  (Apache-2.0, with its list of third-party programs), vk_oidn (Apache-2.0 with a `NOTICE`) and
+  on Windows `LICENSE-MIT.txt`, which the Linux release doesn't have; not `LICENSE-MS.txt`,
+  which is `dxil`'s, left out), Open Image Denoise (Apache-2.0, with its lists of third-party
+  programs, which the hook names `LICENSE-third-party-programs*.txt`: the pack's licence
+  collector takes only files named as licences, and dropped them under their own names), vk_oidn (Apache-2.0 with a `NOTICE`) and
   the networks, Open Image Denoise's (Apache-2.0).
 - Build only: the Vulkan headers (Apache-2.0 or MIT; both texts go along, as the headers are
   compiled in), the loader's list of functions, ISPC.
@@ -235,14 +239,16 @@ OpenUSD's own usdMtlx reads (`UsdMtlxStandardLibraryPaths()`), the first with th
 With the pack built here and none of PrismRT's variables set by hand, usdcc's viewport shows
 the check scene's materials; with the variable naming a folder that isn't there, which wins,
 the same scene is magenta. **Built too: `PRISM_VK_OIDN_WEIGHTS`**, after the plugin scan, from
-the registered hdPrism plugin (§11). The other rows are the plan:
+the registered hdPrism plugin (§11), **`PRISM_DXC`**, the same way (§12, §14), and on macOS
+**`PRISM_MDL_SDK_LIBRARY`** (§13). The other rows
+are the plan:
 
 | Variable | Set to |
 |---|---|
 | `PRISM_MATERIALX_LIBRARY_PATH` | MaterialX's `libraries` in the deploy: `usd/usdMtlx/resources/libraries` beside OpenUSD's libraries. Its `mdl` subfolder is found from there. **Needed:** PrismRT looks nowhere else, and without it draws every picture magenta (§9) |
 | `MDL_SDK_ROOT` | Nothing: the MDL SDK is in the pack's `bin`, and found on `PATH` (§9). `PRISM_MDL_SDK_ROOT` wouldn't do it (§8.2) |
-| `PRISM_MDL_SDK_LIBRARY` | **Built, macOS:** `libmdl_sdk.so` in the `lib` folder beside the registered hdPrism plugin's resources, which `dlopen()` doesn't search (§12). Nothing on Windows |
-| `PRISM_DXC` | Windows: nothing, PrismRT finds `dxc` on `PATH`, where the pack's `bin` is (§11). **Built, macOS:** `dxc` in the `bin` folder beside the registered hdPrism plugin's resources (§13) |
+| `PRISM_MDL_SDK_LIBRARY` | **Built, macOS:** `libmdl_sdk.so` in the `lib` folder beside the registered hdPrism plugin's resources, which `dlopen()` doesn't search (§13). Linux finds it through `libprism.so`'s RUNPATH (§12), and the variable names the same file there. Nothing on Windows |
+| `PRISM_DXC` | **Built:** `bin/dxc` beside the registered hdPrism plugin's resources, if it is there: the Linux and macOS packs' (§12, §14). On Windows nothing: `dxc.exe` is in the pack's `bin`, on `PATH` (§11) |
 | `PRISM_VK_OIDN_WEIGHTS` | **Built:** the `vk_oidn` folder in the registered hdPrism plugin's resources (`PlugPlugin::GetResourcePath()`), if it has all four networks (§2.3) |
 | `PRISM_CACHE_DIR` | A folder in usdcc's own cache (§4.3) |
 | `PRISM_DEVICE` | Nothing: the device is one of the delegate's own settings (§4.2) |
@@ -346,15 +352,12 @@ for Cycles and MoonRay:
 4. **usdcc:** `prismrt_runtime` and the pack's entry in `deps/packs.json` (**done**, §4.1 and
    §10); no Device setting is needed (§4.2); the cache folder, and this page rewritten from
    plan to what was built.
-5. **Linux x64, then macOS arm64.** Linux probably needs `g++-14`, as Cycles does, since PrismRT
-   is C++20; DXC there is Microsoft's Linux release, if it runs on the runner's glibc, or built
-   from source as upstream does. macOS starts CPU only;
-   Metal needs DXC, which Microsoft doesn't publish for macOS (the Vulkan SDK for macOS has it),
-   and SPIRV-Cross. Upstream targets macOS 14. **macOS arm64: done, on the CPU (§12) and Metal
-   (§13).** Linux is still to do.
+5. **Linux x64: done, §12,** with `g++-14` and Microsoft's Linux DXC, checked on the CPU on CI.
+   **macOS arm64: done, on the CPU (§13) and Metal (§14),** with DXC built from source, which
+   Microsoft doesn't publish for macOS, and SPIRV-Cross. Upstream targets macOS 14.
 6. **The licence list read** on the built packs (§3), then `"publish": true`. **Done for
-   Windows x64, ahead of phases 3 and 5: §10.** Each further platform's pack is read as it is
-   built.
+   Windows x64, ahead of phases 3 and 5: §10; for Linux x64: §12.** Each further platform's
+   pack is read as it is built.
 
 ## 7. Open questions
 
@@ -589,7 +592,70 @@ kept with the run.
 
 **Not tried:** a GPU without ray queries; the Vulkan device anywhere but on this machine.
 
-## 12. macOS arm64 (2026-12-21)
+## 12. Linux x64 (2026-12-21)
+
+Phase 5 of §6, for Linux. Built and checked on CI only (`deps-usd-plugins.yml`, runner image
+`ubuntu-24.04`, no GPU); this machine has no Linux to build on.
+
+**What the hook does differently** (`deps/usd-plugins/prismrt.py`):
+
+- **GCC 14 and Ninja,** as for Cycles: PrismRT is C++20, and GCC 13 refuses a constructor in
+  OpenUSD's headers there. The workflow installs `g++-14` for both packs. Every build has
+  `-ffile-prefix-map` for the work folder, so no path of the runner's is in the binaries.
+- **clang 12.0.1 for the MDL SDK** from LLVM's archive, by the SHA-512 PrismRT's
+  `tools/deps.json` gives for it, only `clang-12` and its headers unpacked. It links
+  `libtinfo.so.5`, which Ubuntu 24.04 doesn't have: the hook takes it from Ubuntu 22.04's
+  `libtinfo5` package, by its hash, unpacks it beside clang without installing it, and gives
+  clang a RUNPATH to it. Build only.
+- **DXC** is Microsoft's Linux release: it needs glibc 2.29, and the runner has 2.39. Upstream
+  builds DXC from source only because its own build image is older.
+- **The Vulkan device without a loader to link:** off Windows PrismRT opens `libvulkan.so.1`
+  itself and links only the headers. CMake's FindVulkan wants a library all the same, and gets
+  an empty file, which nothing links.
+- **No vk_oidn**, which is for Windows only: on Linux the Vulkan device denoises with Open Image
+  Denoise on the CPU.
+- **Open Image Denoise under its own name still:** the Cycles pack for Linux has
+  `libOpenImageDenoise.so.2` too (§2.4). On Linux PrismRT links it by its soname, so the second
+  patch (§2.3) changes nothing there.
+- **usdcc sets `PRISM_DXC`** (§4.1): on Linux a pack's `bin` isn't on `PATH`, and PrismRT
+  otherwise looks for `dxc` only there.
+
+**The layout:** on Linux an installed pack's `lib` is a link to usdcc's own libraries
+(USD_PLUGINS.md §10.3), so everything is in the delegate's folder:
+
+```text
+plugin/usd/hdPrism/resources/plugInfo.json   as on Windows, LibraryPath "plugin/hdPrism.so"
+plugin/usd/hdPrism/plugin/hdPrism.so         RUNPATH $ORIGIN/../lib and OpenUSD's lib
+plugin/usd/hdPrism/lib/                      libprism.so, libprism_usd.so, libmdl_sdk.so,
+                                             nv_openimageio.so, libdxcompiler.so,
+                                             libprismrt_OpenImageDenoise.so.2.5.1 with its
+                                             links, its _core and _device_cpu
+plugin/usd/hdPrism/bin/dxc                   RUNPATH $ORIGIN/../lib
+```
+
+The libraries' RUNPATH is `$ORIGIN` and OpenUSD's `lib`, four folders up. PrismRT finds
+`libmdl_sdk.so` by its plain name, through `libprism.so`'s RUNPATH, and the MDL SDK's image
+plugin beside it.
+
+**On CI** the pack builds at the second try: the first stopped before compiling, as the pin had
+no Linux entry for vk_oidn's download. The build takes 44 minutes and the check 7. The check
+passes as on Windows: 32 files, the delegate loads with no Vulkan driver, and the frame renders
+on the CPU in 394 s on 4 threads, mean 0.457 and green over red 4.66. 231 MB installed, 126 MB
+zipped; `libmdl_sdk.so` is 138 MB of it, and the binaries have no debug sections.
+
+**The licence list read,** on the pack from CI: as on Windows (§3) without vk_oidn's and DXC's
+MIT text, which the Linux release doesn't have. Open Image Denoise's lists of third-party
+programs were missing on both platforms; the hook adds them since (§3), and the next run's
+packs have them: 41 files on Windows, 35 on Linux, both checks passing. Then `"publish": true`
+again, for both platforms.
+
+The same run built the Windows pack with the hook as changed for Linux: 38 files, and its
+check passes as in §11.
+
+**Not tried:** the Vulkan device on Linux, which needs a machine with a ray tracing GPU; the pack installed on Linux from a release by
+`usdcc --install-packs`.
+
+## 13. macOS arm64 (2026-12-21)
 
 Phase 5 of §6, for macOS: one machine with Apple silicon, Xcode 26 with its Metal toolchain,
 Rosetta 2, and the current OpenUSD asset for `macos-arm64` (26.11).
@@ -606,7 +672,7 @@ DXC and no vk_oidn there (`null`). The hook, on macOS:
 - **Open Image Denoise** with its CPU and Metal devices, as `prismrt_OpenImageDenoise` against
   the asset's oneTBB: the Metal device needs Xcode's Metal toolchain, which the hook asks for.
 - **hdPrism** with Open Image Denoise and no Vulkan device: no Mac driver has the ray queries
-  it needs. The Metal device: §13. `-DFMT_CONSTEVAL=`, as for Cycles: Apple clang 21 refuses a
+  it needs. The Metal device: §14. `-DFMT_CONSTEVAL=`, as for Cycles: Apple clang 21 refuses a
   `consteval` call of the `fmt` in OpenImageIO's headers.
 - **The layout:** the libraries in `plugin/usd/hdPrism/lib`, not in a `bin` (USD_PLUGINS.md
   §10.3), with `hdPrism.dylib` given an rpath to it; `tools/build_usd_plugin.py` adds the ones
@@ -647,11 +713,11 @@ Windows (§7 item 11).
 
 **Not tried:** a release's deploy and `--install-packs` on macOS.
 
-**Not done:** a CI run on `macos-15`, whose runner needs Rosetta 2 for clang 12; Linux.
+**Not done:** a CI run on `macos-15`, whose runner needs Rosetta 2 for clang 12.
 
-## 13. Metal (2026-12-21)
+## 14. Metal (2026-12-21)
 
-The macOS pack of §12 with PrismRT's Metal device, on the same machine (an Apple M5 Pro).
+The macOS pack of §13 with PrismRT's Metal device, on the same machine (an Apple M5 Pro).
 
 PrismRT's Metal device compiles its kernel when a scene is prepared: its HLSL, compiled into
 `libprism.dylib`, goes through DXC to SPIR-V, and SPIRV-Cross translates that into Metal's
@@ -683,18 +749,22 @@ of the pack is on `PATH`. usdcc sets `PRISM_DXC` to the registered plugin's `bin
 unless the environment has it. Without it PrismRT says that no GPU device is available and
 renders on the CPU.
 
-**The pack:** 31 files, 200 MB installed, 113 MB zipped: §12's, `libdxcompiler.dylib` 26 MB,
-`dxc` 0.5 MB, and `libprism.dylib` 9.4 MB with the Metal device.
+**The pack:** 39 files, 200 MB installed, 113 MB zipped: §13's, `libdxcompiler.dylib` 26 MB,
+`dxc` 0.5 MB, `libprism.dylib` 9.4 MB with the Metal device, and the licences: DXC's, those of
+what is compiled into it (named `LICENSE-<submodule>-…`, as `tools/build_usd_plugin.py` takes
+only licence names), SPIRV-Cross's, and Open Image Denoise's lists of third-party programs
+(§12). Built again after the Linux pack was merged in, it passes the check as below and renders
+on Metal.
 
 **Tried:**
 
-- `check_usd_plugin.py` passes as in §12, on the CPU as the pin asks, and lists the devices
+- `check_usd_plugin.py` passes as in §13, on the CPU as the pin asks, and lists the devices
   as "cpu, metal".
 - Through OpenUSD's frame recorder with `PRISM_DEVICE=metal`: "rendering on metal device:
   Apple M5 Pro". The kernel compiles in about 2 s with DXC and 0.1 s with SPIRV-Cross, and
   the pipeline in 2.6 s, once per set of materials; the frame takes 30 s in all, against 56 s
   on the CPU. The picture is the CPU's: the grey sphere before the green wall and ground.
-- In usdcc's viewport as in §12, with no `PRISM_DEVICE` and no `PRISM_DXC` set:
+- In usdcc's viewport as in §13, with no `PRISM_DEVICE` and no `PRISM_DXC` set:
   `tests/renderer_viewport_check.py` passes all six steps. PrismRT takes the Metal device by
   itself, runs the pack's `dxc` from the path usdcc names, and denoises "on the GPU with OIDN
   2.5.1 Metal". One step converged, in 54 s; the others not in 90 s, at the default 2048
