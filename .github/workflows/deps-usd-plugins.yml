@@ -26,6 +26,7 @@ on:
       - tools/ci/check_usd_plugin.py
       - test_data/moonray/**
       - test_data/cycles/**
+      - test_data/prismrt/**
       - test_data/usdcc-render/**
       - .github/workflows/deps-usd-plugins.yml
   # A new OpenUSD asset gives every pack a new name: build them against it.
@@ -283,11 +284,11 @@ jobs:
         if: steps.published.outputs.found != 'true' && matrix.pack == 'moonray'
         run: sudo apt-get install -y -q --no-install-recommends uuid-dev bison flex
 
-      # Cycles is C++20, and OpenUSD's headers have a constructor GCC 13 refuses there
-      # (HdRetainedTypedSampledDataSource<bool>(...)); GCC 14 warns. deps/usd-plugins/cycles.py
-      # uses g++-14 when it's there.
-      - name: Install Cycles' compiler
-        if: steps.published.outputs.found != 'true' && matrix.pack == 'cycles'
+      # Cycles and PrismRT are C++20, and OpenUSD's headers have a constructor GCC 13 refuses
+      # there (HdRetainedTypedSampledDataSource<bool>(...)); GCC 14 warns. cycles.py and
+      # prismrt.py in deps/usd-plugins use g++-14 when it's there.
+      - name: Install the C++20 packs' compiler
+        if: steps.published.outputs.found != 'true' && (matrix.pack == 'cycles' || matrix.pack == 'prismrt')
         run: sudo apt-get install -y -q --no-install-recommends g++-14
 
       - name: Set up Python

@@ -23,6 +23,12 @@
     "homepage": "https://renderman.pixar.com",
     "renderers": ["RenderMan RIS"]
   },
+  "prismrt": {
+    "title": "PrismRT",
+    "description": "A path tracer with MaterialX materials, on the CPU, on a GPU with Vulkan ray tracing or on Apple silicon with Metal, denoised, as a renderer for the viewport and for final renders.",
+    "homepage": "https://github.com/joaovbs96/prism-rt",
+    "renderers": ["PrismRT"]
+  },
   "gatling": {
     "title": "Gatling",
     "description": "A GPU path tracer with MDL materials. Needs a GPU with Vulkan ray tracing.",

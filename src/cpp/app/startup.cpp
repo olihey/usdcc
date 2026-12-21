@@ -20,6 +20,7 @@
 #include "usdcc/usd/render/render_spec.h"
 #include "usdcc/usd/schema_libraries.h"
 #include "usdcc/usd/shader_node_catalog.h"
+#include "usdcc/usd/prismrt_runtime.h"
 #include "usdcc/usd/usd_environment.h"
 
 #include <QCoreApplication>
@@ -265,6 +266,9 @@ void configurePluginUsd(const usdcc::scripting::PluginManager& plugins) {
     // scan, which registers a downloaded pack's plugins.
     usdcc::usd::enableCycles();
     usdcc::usd::enableMoonray();
+    // PrismRT's variables (prismrt_runtime.h): one of them names a folder of the registered
+    // hdPrism plugin's.
+    usdcc::usd::applyPrismRtEnvironment();
 }
 
 void registerRenderers() {
