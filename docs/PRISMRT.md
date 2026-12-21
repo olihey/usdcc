@@ -700,5 +700,13 @@ renders on the CPU.
   2.5.1 Metal". One step converged, in 54 s; the others not in 90 s, at the default 2048
   samples.
 
+**A stage switched under PrismRT.** PrismRT prepares a changed scene in the background and
+shows its last finished frame until the new one is ready. usdcc kept the render delegate over a
+stage switch (Storm keeps what it has loaded), so a stage that took a while to prepare showed
+the last stage's picture in the meantime, and the last stage stayed in PrismRT's memory. The
+viewport now starts any renderer other than Storm afresh when its stage changes
+(`HydraViewportWindow::setStage()`): checked with a scene of 6.75 million quads after
+`check.usda`, whose green stayed on screen before the change and is gone after it.
+
 **Not tried:** a Mac without Apple silicon's GPU, which the pack doesn't target; how much
 faster than the CPU on a converged frame, beyond the one above.
