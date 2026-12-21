@@ -67,7 +67,7 @@
   "platforms": ["win64", "linux-x64"],
   "license": "Apache-2.0",
   "set": "optional",
-  "publish": ["win64"],
+  "publish": true,
   "check": {
     "plugins": ["hdPrism"],
     "renderers": ["HdPrismRendererPlugin"],

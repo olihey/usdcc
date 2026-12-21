@@ -570,8 +570,10 @@ def build(ctx):
         if folder.exists():
             remove_tree(folder)
         folder.mkdir(parents=True)
-    for file in [ctx.places["oidn"] / "LICENSE.txt", *ctx.places["oidn"].glob("third-party-programs*.txt")]:
-        copy_file(file, oidn_licence)
+    copy_file(ctx.places["oidn"] / "LICENSE.txt", oidn_licence)
+    # Renamed as licences, which is what tools/build_usd_plugin.py takes from the folder.
+    for file in ctx.places["oidn"].glob("third-party-programs*.txt"):
+        shutil.copyfile(file, oidn_licence / f"LICENSE-{file.name}")
     licences = {"mdl-sdk": mdl, "boost": boost, "zstd": zstd_licence, "dxc": dxc_licence,
                 "vulkan-headers": vulkan_licence, "oidn": oidn_licence}
     if WINDOWS:
