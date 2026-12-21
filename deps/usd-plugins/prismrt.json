@@ -1,0 +1,37 @@
+{
+  "repository": "https://github.com/joaovbs96/prism-rt",
+  "commit": "a108569c790650233f6c319c6c339e66107c72de",
+  "version": "1.0.1 (a108569)",
+  "submodules": ["external/tinygltf", "external/tinyobj"],
+  "patches": ["patches/prismrt-shared-include-folder.patch"],
+  "hook": "prismrt.py",
+  "downloads": {
+    "zstd": {
+      "win64": {
+        "url": "https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz",
+        "sha256": "37d7284556b20954e56e1ca85b80226768902e2edabd3b649e9e72c0c9012ee3"
+      }
+    },
+    "boost": {
+      "win64": {
+        "url": "https://github.com/boostorg/boost/releases/download/boost-1.91.0-1/boost-1.91.0-1-cmake.zip",
+        "sha256": "a241ac18fd2718e0055f5825ecd39f407c8d489f511c1b8b3d21dc0f4f380032"
+      }
+    }
+  },
+  "platforms": ["win64"],
+  "license": "Apache-2.0",
+  "set": "optional",
+  "publish": false,
+  "check": {
+    "plugins": ["hdPrism"],
+    "renderers": ["HdPrismRendererPlugin"],
+    "libraries": ["prism", "prism_usd", "libmdl_sdk", "nv_openimageio"],
+    "environment": {
+      "win64": {"PRISM_DEVICE": "cpu", "PRISM_CACHE": "off", "PRISM_MATERIALX_LIBRARY_PATH": "{usd}/libraries"}
+    },
+    "render": [
+      {"file": "test_data/prismrt/check.usda", "renderer": "HdPrismRendererPlugin", "min_mean": 0.05, "min_green_over_red": 1.5}
+    ]
+  }
+}

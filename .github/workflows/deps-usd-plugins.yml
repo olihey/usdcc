@@ -26,6 +26,7 @@ on:
       - tools/ci/check_usd_plugin.py
       - test_data/moonray/**
       - test_data/cycles/**
+      - test_data/prismrt/**
       - test_data/usdcc-render/**
       - .github/workflows/deps-usd-plugins.yml
   # A new OpenUSD asset gives every pack a new name: build them against it.
