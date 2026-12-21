@@ -713,7 +713,13 @@ Windows (§7 item 11).
 
 **Not tried:** a release's deploy and `--install-packs` on macOS.
 
-**Not done:** a CI run on `macos-15`, whose runner needs Rosetta 2 for clang 12.
+**On CI** (`deps-usd-plugins.yml`, runner image `macos-15`, Xcode 16.4, no GPU): the first run
+stopped in DXC's build (§14). AppleClang 17 doesn't know `-Wno-invalid-specialization`, and
+SPIRV-Tools' `-Werror` made the unknown option an error; with `-Wno-unknown-warning-option`
+beside it the second run passes. The build takes about 45 minutes and the check 13: 39 files,
+the frame on the CPU in 756 s on 3 threads, mean 0.457 and green over red 4.66. The zip is
+112 MB. clang 12 runs under the runner's Rosetta 2. The same run passes on Windows (41 files)
+and Linux (35).
 
 ## 14. Metal (2026-12-21)
 
@@ -732,7 +738,8 @@ has; it can't be redistributed, and its packages are built without it, as this o
   (`cmake/caches/PredefinedParams.cmake`, no LLVM tools): Microsoft publishes no DXC for
   macOS, and the Vulkan SDK's installer has no part that can be taken alone. `dxc` and
   `libdxcompiler.dylib` only. Apple clang 21 refuses a specialisation in this LLVM's
-  `StringRef.h` unless `-Wno-invalid-specialization` says otherwise. About 70 s and
+  `StringRef.h` unless `-Wno-invalid-specialization` says otherwise, and older clang, such as
+  CI's (§13), needs `-Wno-unknown-warning-option` beside it. About 70 s and
   450 MB of work folder here; a build of the same commit is kept.
 - **SPIRV-Cross**, static, from the archive of its tag `vulkan-sdk-1.4.321.0` (the pin's
   download, its SHA-256 taken after its SHA-512 matched PrismRT's), with the parts upstream

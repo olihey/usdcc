@@ -1041,8 +1041,9 @@ through hdCycles on macOS, [CYCLES_NODES.md](CYCLES_NODES.md) §8), volumes, Lin
 - **Optional packs downloaded in the app:** built, §10. It began here as a decision of
   2026-11-26, with the trials that section now has.
 - **PrismRT** (`joaovbs96/prism-rt`, Apache-2.0), a path tracer with MaterialX materials: pinned
-  for Windows x64 and Linux x64 with its CPU and Vulkan devices and its denoisers, and
-  published there. Its Metal device, macOS and its cache folder in usdcc are still to come,
+  for Windows x64 and Linux x64 with its CPU and Vulkan devices and its denoisers, and for
+  macOS arm64 with its CPU and Metal devices, and published there. Its cache folder in usdcc
+  is still to come,
   [PRISMRT.md](PRISMRT.md) §6.
 - **More render delegates.** AMD's Radeon ProRender (`hdRpr`) and Intel's OSPRay
   (`hdOSPRay`, a CPU renderer, so testable on hosted runners) are open source. Whether
