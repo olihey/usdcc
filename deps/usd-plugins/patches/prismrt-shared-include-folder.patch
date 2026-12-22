@@ -1,0 +1,15 @@
+diff --git a/cmake/PrismModules.cmake b/cmake/PrismModules.cmake
+index b5c7c2e..012720e 100644
+--- a/cmake/PrismModules.cmake
++++ b/cmake/PrismModules.cmake
+@@ -104,7 +104,9 @@ add_custom_target(prism_default_dome_resources
+ add_dependencies(prism prism_default_dome_resources)
+ 
+ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PrismCoreWithoutUsd.cmake")
+-prism_check_core_without_usd(prism)
++# usdcc: not checked. The OpenUSD install this is built against has OpenUSD's headers and
++# those of oneTBB, OpenImageIO and MaterialX in one include folder, which the check refuses.
++# prism_check_core_without_usd(prism)
+ 
+ # Everything the front ends and tests use: the core and its modules. The
+ # glTF and OBJ modules link first: MaterialXRender (reached through USD)

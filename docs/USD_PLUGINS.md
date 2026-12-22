@@ -68,10 +68,11 @@ there; no pin yet (§7 phase 6). Optional packs are installed in the app, and up
 | `adobe-fileformats` | `adobe/USD-Fileformat-plugins` 2026.07, Apache-2.0 | Fetches its own small dependencies (TinyGLTF, fmt, Happly, spz, ...). FBX needs Autodesk's FBX SDK, SBSAR needs Adobe's Substance SDK | **Proven:** builds unpatched against the published asset and passes the pack check, on Windows (§7 phase 1) and on Linux (phase 8), though its README only names USD 23.08–25.11 |
 | `gatling` | `pablode/gatling`, **GPL-3.0** | NVIDIA's MDL SDK binaries; many submodules. A Vulkan ray tracing GPU to run | **Proven:** commit `945f47d` with MDL SDK 2026.0.2 builds unpatched against the published asset and renders (§7 phase 3). 110 MB installed, 109 of them `libmdl_sdk.dll`; 58 MB zipped |
 | `cycles` | `blender/cycles`, Apache-2.0 | Blender's precompiled libraries (Git LFS, several GB; the pack takes six folders of them). `-DPXR_ROOT=<usd>`; USD 25.11 or newer. With an external USD it builds without OSL and NanoVDB | **Proven:** `deps/usd-plugins/cycles.json` (commit `3eb35f8`, `cycles-usdcc.patch`) builds on CI for Windows x64, Linux x64 and macOS arm64, CPU only, and each pack passes its check, rendering included; about 45 MB zipped. Renders in usdcc's viewport on Windows (§7.1). Not published yet (§5) |
+| `prismrt` | `joaovbs96/prism-rt` 1.0.1, Apache-2.0 | NVIDIA's MDL SDK, built from source without its GPU baker (clang 12.0.1, Boost's headers, 7-Zip on Windows); zstd; the Vulkan headers, DXC, Open Image Denoise built with ISPC against the asset's oneTBB under a name of its own, vk_oidn. MaterialX's MDL generator, which the asset has | **Proven, Windows x64, CPU and Vulkan:** `deps/usd-plugins/prismrt.json` with two patches builds on CI in an hour, most of it the MDL SDK, and passes the pack check, rendering included on the CPU; the Vulkan device and both denoisers are tried on one machine with a GPU ([PRISMRT.md](PRISMRT.md) §11). 222 MB installed, 143 MB zipped. Published since 2026-12-21 ([PRISMRT.md](PRISMRT.md) §10). **Linux x64 too**, with GCC 14, checked on the CPU on CI; no vk_oidn there ([PRISMRT.md](PRISMRT.md) §12). **macOS arm64 too**, with its Metal device instead of Vulkan, checked on the CPU on CI and tried on Metal on one Mac; DXC is built from source there ([PRISMRT.md](PRISMRT.md) §13, §14) |
 | `aurora` | `Autodesk/Aurora` v25.08-beta, Apache-2.0 | Its `installExternals.py` builds its own USD, an Autodesk fork (`autodesk-forks/USD`, tag `v25.08-Aurora-v25.08`); Slang, the DirectX shader compiler. A DXR GPU to run | **Builds** against our OpenUSD with `aurora-openusd-26.08.patch`, its externals script told not to build what OpenUSD has (`aurora-externals-from-usd.patch`). **Doesn't render yet:** creating the renderer fails in usdcc (§7 phase 6) |
 | `arnold` | `Autodesk/arnold-usd`, Apache-2.0 | The Arnold SDK, which is proprietary and behind an Autodesk Account login. Its docs name USD 20.08–25.11 and the dev branch | **Proven:** tag `Arnold-7.5.4.0` with the Arnold SDK 7.5.4.0 builds against our OpenUSD with one patch, in about a minute, and renders in usdcc's viewport (§7 phase 7). 13 files, 5.6 MB; the Arnold core (`ai.dll`, 174 MB) isn't in the pack. Since 2026-11-26 built with the 7.5.4.2 SDKs in `olihey/usdcc-arnold`'s private CI for Windows x64, macOS arm64 and Linux x64, each passing the pack check, which renders a frame with Arnold (`test_data/arnold/check.usda`, the same mean 0.495 on all three); the macOS and Linux packs render in usdcc ([ARNOLD_CI.md](ARNOLD_CI.md)) |
 | `moonray` | `OpenMoonRay/openmoonray` (DreamWorks' MoonRay, an ASWF project since May 2026), Apache-2.0 | Linux x64 and macOS on Apple silicon; **no Windows** ([MOONRAY.md](MOONRAY.md)). ISPC, OpenVDB, Lua, JsonCpp, log4cplus, libunwind, Open Image Denoise, and the libraries OpenUSD has too (Boost, TBB, Embree 4, OpenImageIO, OpenEXR, OpenColorIO, OpenSubdiv, MaterialX). OptiX 7.6 headers and CUDA only for its GPU mode | **Proven** on Ubuntu 24.04: `deps/usd-plugins/moonray.json` builds a pack against the published asset that passes its check, rendering included, and renders in usdcc's viewport ([MOONRAY.md](MOONRAY.md) §7.4); CI hasn't built it ([MOONRAY.md](MOONRAY.md) §7.1) |
-| `usdcc-render` | `olihey/usdcc-render` (usdcc Render, `hdUcr`), BSD-3-Clause | Open Image Denoise 2.5.1's release archives. On Windows also CUDA 12.8.1's NVRTC, headers and import libraries (NVIDIA's redistributable archives) and the OptiX 9.1 headers (`NVIDIA/optix-dev`, fetched by commit in the hook), which build its OptiX kernels and don't ship. Metal on macOS, OptiX on Windows (an NVIDIA RTX GPU, driver R590 or newer), the CPU (Embree) elsewhere | **Proven:** macOS arm64 since 26.12; Windows x64 built locally (2026-12-21) at usdcc-render `1b09e6b` (a runner needs `4c3245d` or later, which loads NVRTC's builtins library where CUDA is not on PATH) with `tools/build_usd_plugin.py` against the published asset (Visual Studio 2022): 16 files, 76 MB unzipped, the pack check passed with the render, and `check.usda` also renders on OptiX through the pack. OIDN's CPU and CUDA devices in `plugin/usd/hdUcr/lib`; where the Cycles pack's OIDN (`bin/`) is loaded already, hdUcr uses that one |
+| `usdcc-render` | `olihey/usdcc-render` (usdcc Render, `hdUcr`), BSD-3-Clause | Open Image Denoise 2.5.1's release archives. On Windows also CUDA 12.8.1's NVRTC, headers and import libraries (NVIDIA's redistributable archives) and the OptiX 9.1 headers (`NVIDIA/optix-dev`, fetched by commit in the hook), which build its OptiX kernels and don't ship. Metal on macOS, OptiX on Windows (an NVIDIA RTX GPU, driver R590 or newer), the CPU (Embree) elsewhere | **Proven:** macOS arm64 since 26.12; Windows x64 built locally (2026-12-21) at usdcc-render `1b09e6b` (26.12.3, the pin, is the first release with Windows support; it also loads NVRTC's builtins library where CUDA is not on PATH, as on a runner) with `tools/build_usd_plugin.py` against the published asset (Visual Studio 2022): 16 files, 76 MB unzipped, the pack check passed with the render, and `check.usda` also renders on OptiX through the pack. OIDN's CPU and CUDA devices in `plugin/usd/hdUcr/lib`; where the Cycles pack's OIDN (`bin/`) is loaded already, hdUcr uses that one |
 
 Notes:
 
@@ -351,12 +352,17 @@ Notes:
     built from OpenUSD's source.
   - Its `render` needs a RenderMan licence: without one no delegate is made. On a machine
     without, `tools/ci/check_usd_plugin.py --no-render` leaves the renders out and says so.
+- What PrismRT's adds (`deps/usd-plugins/prismrt.json`), both in `check`:
+  - `{usd}` in `environment`: the OpenUSD install the pack is copied into. PrismRT reads where
+    MaterialX's libraries are from a variable only.
+  - `min_green_over_red` in a `render` entry, beside `min_red_over_green`: PrismRT's picture
+    without its materials is magenta, which is as red as any red.
 - A pack names no folder of the machine it was built on. `check_usd_plugin.py` fails a text
   file that names a `--forbid` folder (the build's) or the folder of an SDK given with
   `--sdk`: RenderMan's `oslc` writes its own folder into each shader it compiles, which the
   pack's project takes out again at install, as it does the build's.
 - `hook`: a Python file next to the JSON whose `build(ctx)` replaces the configure, build
-  and install, for a build that isn't plain CMake (`cycles.py`, `moonray.py`; Aurora's
+  and install, for a build that isn't plain CMake (`cycles.py`, `moonray.py`, `prismrt.py`; Aurora's
   pin would need one, for its externals script).
 
 ### `tools/build_usd_plugin.py`
@@ -490,7 +496,7 @@ Three sets, decided by licence:
 | Set | Where it goes | Packs |
 |---|---|---|
 | `standard` | In the usdcc zip | `adobe-fileformats` (glTF, OBJ, PLY, STL, SPZ), `aurora` (no pin: its renderer doesn't start yet, §7 phase 6) |
-| `optional` | A download usdcc installs itself (§10), `usdcc-<version>-<platform>-pack-<name>` on the usdcc release | `moonray` (Linux x64, macOS), `usdcc-render` (macOS, Windows x64), `cycles` (published since 2026-11-27; Windows x64, Linux x64, macOS), `gatling` (unpublished) |
+| `optional` | A download usdcc installs itself (§10), `usdcc-<version>-<platform>-pack-<name>` on the usdcc release | `moonray` (Linux x64, macOS), `usdcc-render` (macOS, Windows x64), `cycles` (published since 2026-11-27; Windows x64, Linux x64, macOS), `gatling` (unpublished), `prismrt` (published since 2026-12-21; Windows x64, Linux x64, macOS arm64) |
 
 How an optional pack ships: on every platform as a download usdcc installs itself (§10, on
 Windows the first being Cycles), and in no other way. Until 2026-11-28 a release had each a
@@ -1035,6 +1041,10 @@ through hdCycles on macOS, [CYCLES_NODES.md](CYCLES_NODES.md) §8), volumes, Lin
 
 - **Optional packs downloaded in the app:** built, §10. It began here as a decision of
   2026-11-26, with the trials that section now has.
+- **PrismRT** (`joaovbs96/prism-rt`, Apache-2.0), a path tracer with MaterialX materials: pinned
+  for Windows x64 and Linux x64 with its CPU and Vulkan devices and its denoisers, and for
+  macOS arm64 with its CPU and Metal devices, and published there. Its cache folder in usdcc
+  is still to come, [PRISMRT.md](PRISMRT.md) §6.
 - **More render delegates.** AMD's Radeon ProRender (`hdRpr`) and Intel's OSPRay
   (`hdOSPRay`, a CPU renderer, so testable on hosted runners) are open source. Whether
   either still follows current OpenUSD has to be checked first. MoonRay, which doesn't
