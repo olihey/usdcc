@@ -351,8 +351,8 @@ jobs:
         include: ${{ fromJSON(needs.packs.outputs.macos) }}
     name: ${{ matrix.pack }} (${{ matrix.platform }})
     # usdcc-render uses Metal 4 (Xcode 26 / macOS 26 SDK) while still targeting macOS 14.0
-    # with @available(macOS 26.0, *) guards; overriding here keeps other packs' hashes unchanged.
-    runs-on: ${{ matrix.pack == 'usdcc-render' && 'macos-26' || matrix.runner }}
+    # with @available(macOS 26.0, *) guards, as the other packs do.
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 360
     concurrency:
       group: deps-usd-plugins-${{ matrix.pack }}-${{ matrix.platform }}

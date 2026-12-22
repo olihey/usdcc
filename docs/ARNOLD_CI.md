@@ -98,7 +98,7 @@ tried by the workflow's own run.
 
 `arnold.yml`, started by hand (`workflow_dispatch`) with two inputs: the `olihey/usdcc` ref
 (default `master`) and `replace` (build again over a pack already there). One job per platform,
-`windows-2022`, `macos-15` and `ubuntu-24.04`, as `deps-usd-plugins.yml`'s, whose steps it copies
+`windows-2022`, `macos-26` and `ubuntu-24.04`, as `deps-usd-plugins.yml`'s, whose steps it copies
 (on Ubuntu its packages too, `patchelf` among them for the `$ORIGIN` RUNPATHs):
 
 1. **Check out** `olihey/usdcc` at the ref, into the workspace (public: no token).

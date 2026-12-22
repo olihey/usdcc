@@ -501,7 +501,7 @@ checks its libraries, and blocks the UI. Later ones take 0.3 s.
 
 **Not done:**
 
-- CI hasn't built it: Xcode 16 on `macos-15` is untried.
+- CI hasn't built it: Xcode 26 on `macos-26` is untried.
 - The published macOS OpenUSD asset links Homebrew libraries of the machine it was built on, so MoonRay doesn't load over
   it. Tested over a locally built OpenUSD instead. It needs the asset's fix (pull request 87).
 - The crash scenes of §7.3, light linking, VDB, and real scenes haven't been tried here. No Metal XPU mode.

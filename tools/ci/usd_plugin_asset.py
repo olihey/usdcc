@@ -48,7 +48,7 @@ CI_PLATFORMS = {
     "win-arm64": ("windows", "arm64", "windows-11-arm"),
     "linux-x64": ("linux", "x64", "ubuntu-24.04"),
     "linux-arm64": ("linux", "arm64", "ubuntu-24.04-arm"),
-    "macos-arm64": ("macos", "arm64", "macos-15"),
+    "macos-arm64": ("macos", "arm64", "macos-26"),
 }
 SETS = ("standard", "optional", "local")
 _KEYS = {"repository", "commit", "version", "submodules", "patches", "downloads", "sdks", "cmake", "targets",
