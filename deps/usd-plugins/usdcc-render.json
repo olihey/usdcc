@@ -1,7 +1,7 @@
 {
   "repository": "https://github.com/olihey/usdcc-render",
-  "commit": "68ace6abd7980a00153d7db156d34cc8a931204c",
-  "version": "26.12.3",
+  "commit": "c7c98e983a70d6bafb43de20ccabc89d253f0d45",
+  "version": "26.12.3 (c7c98e9)",
   "hook": "usdcc-render.py",
   "downloads": {
     "oidn": {
@@ -12,6 +12,31 @@
       "win64": {
         "url": "https://github.com/RenderKit/oidn/releases/download/v2.5.1/oidn-2.5.1.x64.windows.zip",
         "sha256": "f11f91bc072a5e3a564515724cb72ab8fcfbc445c84a84c197ff9b16cc01396f"
+      },
+      "win-arm64": {
+        "url": "https://github.com/RenderKit/oidn/releases/download/v2.5.1/oidn-2.5.1.src.tar.gz",
+        "sha256": "e71fd043a70f1cc80e301d1b90df6c1f536098c4dd94baa612742f6db3369c36"
+      },
+      "linux-x64": {
+        "url": "https://github.com/RenderKit/oidn/releases/download/v2.5.1/oidn-2.5.1.x86_64.linux.tar.gz",
+        "sha256": "743c3e2aff8c220d5d70fe6cb970fb3d36f2702d2693c61d1d148e404cf37cd6"
+      },
+      "linux-arm64": {
+        "url": "https://github.com/RenderKit/oidn/releases/download/v2.5.1/oidn-2.5.1.src.tar.gz",
+        "sha256": "e71fd043a70f1cc80e301d1b90df6c1f536098c4dd94baa612742f6db3369c36"
+      }
+    },
+    "ispc": {
+      "macos-arm64": null,
+      "win64": null,
+      "win-arm64": {
+        "url": "https://github.com/ispc/ispc/releases/download/v1.30.0/ispc-v1.30.0-windows.zip",
+        "sha256": "e126a78fd15f12475bac6204f2536b3986e07973127e4f8e7336c3d304c4a69f"
+      },
+      "linux-x64": null,
+      "linux-arm64": {
+        "url": "https://github.com/ispc/ispc/releases/download/v1.30.0/ispc-v1.30.0-linux.aarch64.tar.gz",
+        "sha256": "509399c399ec162d746889458a10cc13797a1aed1c0164b2bd3faddf7d023f13"
       }
     },
     "cuda_nvcc": {
@@ -19,28 +44,74 @@
       "win64": {
         "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvcc/windows-x86_64/cuda_nvcc-windows-x86_64-12.8.93-archive.zip",
         "sha256": "9fdc70b4271ed9aad4d64cd7076a7d96ec36512d074b9995fe638de669197391"
-      }
+      },
+      "win-arm64": {
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvcc/windows-x86_64/cuda_nvcc-windows-x86_64-12.8.93-archive.zip",
+        "sha256": "9fdc70b4271ed9aad4d64cd7076a7d96ec36512d074b9995fe638de669197391"
+      },
+      "linux-x64": {
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvcc/linux-x86_64/cuda_nvcc-linux-x86_64-12.8.93-archive.tar.xz",
+        "sha256": "9961b3484b6b71314063709a4f9529654f96782ad39e72bf1e00f070db8210d3"
+      },
+      "linux-arm64": null
     },
     "cuda_cudart": {
       "macos-arm64": null,
       "win64": {
         "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-12.8.90-archive.zip",
         "sha256": "4a39058fd8519444a81cfc7ae055d136f48d1a31ffa41ae255b35b2edd61e13b"
-      }
+      },
+      "win-arm64": {
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-12.8.90-archive.zip",
+        "sha256": "4a39058fd8519444a81cfc7ae055d136f48d1a31ffa41ae255b35b2edd61e13b"
+      },
+      "linux-x64": {
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cudart/linux-x86_64/cuda_cudart-linux-x86_64-12.8.90-archive.tar.xz",
+        "sha256": "8d566b5fe745c46842dc16945cf36686227536decd2302c372be86da37faca68"
+      },
+      "linux-arm64": null
     },
     "cuda_nvrtc": {
       "macos-arm64": null,
       "win64": {
         "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvrtc/windows-x86_64/cuda_nvrtc-windows-x86_64-12.8.93-archive.zip",
         "sha256": "a63302a077f0248a743a1a7caa7dbd80d0fac56c6cfa9c41fa05fac9b7e5eda5"
-      }
+      },
+      "win-arm64": {
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvrtc/windows-x86_64/cuda_nvrtc-windows-x86_64-12.8.93-archive.zip",
+        "sha256": "a63302a077f0248a743a1a7caa7dbd80d0fac56c6cfa9c41fa05fac9b7e5eda5"
+      },
+      "linux-x64": {
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvrtc/linux-x86_64/cuda_nvrtc-linux-x86_64-12.8.93-archive.tar.xz",
+        "sha256": "992f5e4d95cb499f41e442245efa877dbd60c711451afe680a26700d61eb3843"
+      },
+      "linux-arm64": null
     },
     "cuda_cccl": {
       "macos-arm64": null,
       "win64": {
         "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cccl/windows-x86_64/cuda_cccl-windows-x86_64-12.8.90-archive.zip",
         "sha256": "bd8548fa1ae82f92910bebc3079e14bd58c5a92aa64596d46bd610a478cb39d7"
-      }
+      },
+      "win-arm64": {
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cccl/windows-x86_64/cuda_cccl-windows-x86_64-12.8.90-archive.zip",
+        "sha256": "bd8548fa1ae82f92910bebc3079e14bd58c5a92aa64596d46bd610a478cb39d7"
+      },
+      "linux-x64": {
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cccl/linux-x86_64/cuda_cccl-linux-x86_64-12.8.90-archive.tar.xz",
+        "sha256": "0740e9e01e4f15e17c5ab8d68bba4f8ec0eb6b84edccba4ac45112d2d2174e4b"
+      },
+      "linux-arm64": null
+    },
+    "python_x64": {
+      "macos-arm64": null,
+      "win64": null,
+      "win-arm64": {
+        "url": "https://www.python.org/ftp/python/3.13.12/python-3.13.12-embed-amd64.zip",
+        "sha256": "76f238f606250c87c6beac75dccd35ee99070a13490555936abb6cb64ecce3d0"
+      },
+      "linux-x64": null,
+      "linux-arm64": null
     }
   },
   "licenses": {
@@ -48,14 +119,9 @@
     "oqmc": [
       "{source}/src/third_party/oqmc/LICENSE",
       "{source}/src/third_party/oqmc/LICENSE-NVIDIA"
-    ],
-    "oidn": [
-      "{oidn}/doc/LICENSE.txt",
-      "{oidn}/doc/third-party-programs.txt",
-      "{oidn}/doc/third-party-programs-oneTBB.txt"
     ]
   },
-  "platforms": ["macos-arm64", "win64"],
+  "platforms": ["macos-arm64", "win64", "win-arm64", "linux-x64", "linux-arm64"],
   "license": "BSD-3-Clause",
   "set": "optional",
   "publish": true,
@@ -64,14 +130,8 @@
     "renderers": ["HdUcrRendererPlugin"],
     "libraries": [],
     "environment": {
-      "macos-arm64": {
-        "UCR_BACKEND": "cpu",
-        "UCR_VIEWPORT_DENOISE": "0"
-      },
-      "win64": {
-        "UCR_BACKEND": "cpu",
-        "UCR_VIEWPORT_DENOISE": "0"
-      }
+      "UCR_BACKEND": "cpu",
+      "UCR_VIEWPORT_DENOISE": "0"
     },
     "render": [
       {

@@ -37,7 +37,7 @@
   },
   "usdcc-render": {
     "title": "usdcc Render",
-    "description": "usdcc's own path tracer on Metal 4 (macOS 26+) and CPU (Embree), with Open Image Denoise, for the viewport and final renders.",
+    "description": "usdcc's own path tracer on Metal 4 (macOS 26+), OptiX (NVIDIA RTX GPUs) and CPU (Embree), with Open Image Denoise, for the viewport and final renders.",
     "homepage": "https://github.com/olihey/usdcc-render",
     "renderers": ["usdcc Render"]
   }
