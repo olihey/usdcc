@@ -8,6 +8,38 @@
       "macos-arm64": {
         "url": "https://github.com/RenderKit/oidn/releases/download/v2.5.1/oidn-2.5.1.arm64.macos.tar.gz",
         "sha256": "98e0aca8e7ab69e9f4f0191582a500fd8b0d9085d68662f18ab6469e934a6efd"
+      },
+      "win64": {
+        "url": "https://github.com/RenderKit/oidn/releases/download/v2.5.1/oidn-2.5.1.x64.windows.zip",
+        "sha256": "f11f91bc072a5e3a564515724cb72ab8fcfbc445c84a84c197ff9b16cc01396f"
+      }
+    },
+    "cuda_nvcc": {
+      "macos-arm64": null,
+      "win64": {
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvcc/windows-x86_64/cuda_nvcc-windows-x86_64-12.8.93-archive.zip",
+        "sha256": "9fdc70b4271ed9aad4d64cd7076a7d96ec36512d074b9995fe638de669197391"
+      }
+    },
+    "cuda_cudart": {
+      "macos-arm64": null,
+      "win64": {
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-12.8.90-archive.zip",
+        "sha256": "4a39058fd8519444a81cfc7ae055d136f48d1a31ffa41ae255b35b2edd61e13b"
+      }
+    },
+    "cuda_nvrtc": {
+      "macos-arm64": null,
+      "win64": {
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvrtc/windows-x86_64/cuda_nvrtc-windows-x86_64-12.8.93-archive.zip",
+        "sha256": "a63302a077f0248a743a1a7caa7dbd80d0fac56c6cfa9c41fa05fac9b7e5eda5"
+      }
+    },
+    "cuda_cccl": {
+      "macos-arm64": null,
+      "win64": {
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cccl/windows-x86_64/cuda_cccl-windows-x86_64-12.8.90-archive.zip",
+        "sha256": "bd8548fa1ae82f92910bebc3079e14bd58c5a92aa64596d46bd610a478cb39d7"
       }
     }
   },
@@ -23,7 +55,7 @@
       "{oidn}/doc/third-party-programs-oneTBB.txt"
     ]
   },
-  "platforms": ["macos-arm64"],
+  "platforms": ["macos-arm64", "win64"],
   "license": "BSD-3-Clause",
   "set": "optional",
   "publish": true,
@@ -33,6 +65,10 @@
     "libraries": [],
     "environment": {
       "macos-arm64": {
+        "UCR_BACKEND": "cpu",
+        "UCR_VIEWPORT_DENOISE": "0"
+      },
+      "win64": {
         "UCR_BACKEND": "cpu",
         "UCR_VIEWPORT_DENOISE": "0"
       }
