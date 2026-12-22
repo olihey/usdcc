@@ -324,7 +324,7 @@ jobs:
 
   # The same on macOS (docs/MACOS.md); the asset has no Qt either, as Linux's.
   macos:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 360
     defaults:
       run:

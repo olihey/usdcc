@@ -249,7 +249,7 @@ jobs:
           - ``win-arm64``: Python $($spec.python) arm64 (python.org's NuGet package), Visual Studio 2026, with ``--onetbb``, in an ARM64 developer shell, with Boost 1.91 and Embree 4.5.0 (runner image ``windows-11-arm``)
           - ``linux-x64``: Python $($spec.python) from actions/setup-python, GCC 13 (runner image ``ubuntu-24.04``)
           - ``linux-arm64``: the same on aarch64 (runner image ``ubuntu-24.04-arm``)
-          - ``macos-arm64``: Python $($spec.python) from uv, Apple Clang, for macOS 14 or later, with the patches in ``deps/patches/macos`` too, whose hash is in its name (runner image ``macos-15``)
+          - ``macos-arm64``: Python $($spec.python) from uv, Apple Clang, for macOS 14 or later, with the patches in ``deps/patches/macos`` too, whose hash is in its name (runner image ``macos-26``)
           - Built by $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID from ``$env:GITHUB_SHA``
 
           Includes the licences of OpenUSD's dependencies in ``licenses/``.
@@ -402,7 +402,7 @@ jobs:
   # The same for macOS on Apple Silicon (docs/MACOS.md), with tools/build_usd.py and
   # deps/patches/macos, whose hash is in the asset's name.
   macos:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 360
     defaults:
       run:

@@ -455,7 +455,7 @@ free: on x64 that takes over 2 minutes.
 
 ## 9. macOS
 
-The `macos` jobs mirror the `linux` ones on `macos-15` (Apple Silicon;
+The `macos` jobs mirror the `linux` ones on `macos-26` (Apple Silicon;
 [MACOS.md](MACOS.md) has how macOS was brought up).
 `release.yml`'s has only been run dry.
 
