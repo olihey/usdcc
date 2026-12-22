@@ -999,6 +999,12 @@ def _velopack_licence(licenses_dir, sources):
 # libstdc++, X11, xcb, GL, fontconfig, ...). Anything else comes from the deploy.
 SYSTEM_LIBRARY_FOLDERS = ("/lib/", "/lib64/", "/usr/lib/", "/usr/lib64/")
 
+# Libraries a graphics driver installs, which a machine that builds a release is without:
+# a deploy may link these and not find them. libcuda.so.1 is NVIDIA's, linked by Open Image
+# Denoise's CUDA device in the usdcc-render pack: without the driver that device doesn't
+# load, and Open Image Denoise takes its CPU one.
+DRIVER_LIBRARIES = ("libcuda.so.1",)
+
 # What only a build needs, among Linux libraries.
 LINUX_BUILD_ONLY_FILES = ["*.a", "*.la", "*.prl", "*.pc", "*.cmake"]
 
@@ -1051,6 +1057,20 @@ def _ldd(path, environment=None):
         if match:
             found[match.group(1)] = match.group(3)
     return found
+
+
+def linux_load_problems(deploy_dir, file, loaded):
+    """What is wrong with the libraries `file` of the deploy loads, `loaded` as _ldd() gives
+    them: one that isn't found, unless a driver installs it (DRIVER_LIBRARIES), and one
+    that comes from neither the deploy nor the system."""
+    problems = []
+    for name, path in loaded.items():
+        if path is None:
+            if name not in DRIVER_LIBRARIES:
+                problems.append(f"{file.relative_to(deploy_dir)}: {name} not found")
+        elif not path.startswith(str(deploy_dir) + "/") and not path.startswith(SYSTEM_LIBRARY_FOLDERS):
+            problems.append(f"{file.relative_to(deploy_dir)}: {name} from {path}")
+    return problems
 
 
 def _python_layout(python_exe):
@@ -1414,11 +1434,7 @@ def deploy_linux(args):
     clean = {"PATH": "/usr/bin:/bin"}
     problems = []
     for file in elves:
-        for name, path in _ldd(file, clean).items():
-            if path is None:
-                problems.append(f"{file.relative_to(deploy_dir)}: {name} not found")
-            elif not path.startswith(str(deploy_dir) + "/") and not path.startswith(SYSTEM_LIBRARY_FOLDERS):
-                problems.append(f"{file.relative_to(deploy_dir)}: {name} from {path}")
+        problems += linux_load_problems(deploy_dir, file, _ldd(file, clean))
     if problems:
         fail("Libraries the deploy doesn't load from itself or the system:\n  " + "\n  ".join(sorted(set(problems))[:40]))
 
