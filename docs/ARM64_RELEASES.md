@@ -137,6 +137,7 @@ who has the SDK.
 | Pack | Verdict | Platforms | Why |
 |---|---|---|---|
 | Adobe file formats (glTF, OBJ, PLY, STL, SPZ) | **Ships** | All four | Apache-2.0, under 3 MB, self-contained. arm64 built on the Arm runners since 2026-11-23 |
+| usdcc Render (`usdcc-render`) | **Optional** | All, once its pin's first Arm builds pass | BSD-3-Clause. The first optional pack with arm64 builds: its CPU backend (Embree), with Open Image Denoise built from source ([USD_PLUGINS.md](USD_PLUGINS.md) §3). Its CPU tests pass on both Arm runners |
 | Embree render delegate | **Ships** | All four | In the OpenUSD asset. Apache-2.0. The one CPU path tracer that every package has today |
 | Cycles | **Should ship next, not ready** | x64 and macOS arm64; not Windows arm64 for now; not Linux arm64 | Apache-2.0. The pack builds for Windows x64, Linux x64 and macOS arm64 ([USD_PLUGINS.md](USD_PLUGINS.md) §7 phase 5). Windows arm64: Cycles' `half.h` doesn't compile with MSVC for ARM64 (Blender uses clang-cl there). Linux arm64: Blender has no prebuilt libraries for it |
 | MoonRay | **Later, Linux only** | Linux x64 | Apache-2.0, but no Windows build. Not proven against our OpenUSD, and its libraries' licences are unread. Upstream supports Linux x64 and macOS arm64, not Linux arm64 |
