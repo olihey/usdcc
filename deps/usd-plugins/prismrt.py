@@ -781,8 +781,8 @@ def _linux_layout(build_dir, delegate, mdl_files, dxc_files, oidn_files):
 
 def _macos_layout(build_dir, delegate, mdl_files, dxc_files, oidn_files):
     """macOS: the files of _linux_layout(), in the same places, with hdPrism.dylib's and dxc's
-    rpath to the delegate's lib. tools/build_usd_plugin.py then gives each the rpaths to the
-    OpenUSD install's lib."""
+    rpath to the delegate's lib, and libdxcompiler.dylib's to its own folder.
+    tools/build_usd_plugin.py then gives each the rpaths to the OpenUSD install's lib."""
     from _macho import edit, rpaths
     libraries, programs = delegate / "lib", delegate / "bin"
     for name in ("libprism.dylib", "libprism_usd.dylib"):
@@ -799,5 +799,10 @@ def _macos_layout(build_dir, delegate, mdl_files, dxc_files, oidn_files):
     copy_file(dxc_files[0], programs)
     # dxc finds its compiler in the delegate's lib, and nothing else.
     edit(programs / dxc_files[0].name, new_rpaths=["@loader_path/../lib"])
+    # The compiler has the rpath DXC's build gives everything, @executable_path/../lib: a
+    # folder beside whichever program loads it, which a deploy refuses (tools/deploy.py).
+    # Its own folder takes that one's place.
+    for file in dxc_files[1:]:
+        edit(libraries / file.name, new_rpaths=["@loader_path"])
     plugin = delegate / "plugin" / "hdPrism.dylib"
     edit(plugin, new_rpaths=[*rpaths(plugin), "@loader_path/../lib"])

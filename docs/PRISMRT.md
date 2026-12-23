@@ -745,7 +745,9 @@ has; it can't be redistributed, and its packages are built without it, as this o
 - **The licences:** DXC's (LLVM's), those of SPIRV-Tools, SPIRV-Headers and DirectX-Headers,
   which are compiled into it, and SPIRV-Cross's.
 - **The layout:** `libdxcompiler.dylib` in `plugin/usd/hdPrism/lib` and `dxc` in
-  `plugin/usd/hdPrism/bin`, with the one rpath `@loader_path/../lib`. A release ships a macOS
+  `plugin/usd/hdPrism/bin`, with the one rpath `@loader_path/../lib`. The library's own is
+  `@loader_path`, in place of the `@executable_path/../lib` DXC's build gives it, which names
+  a folder outside the app and stops a deploy's check. A release ships a macOS
   pack as a `.tar.xz`, which keeps its executable bit (USD_PLUGINS.md §10.2).
 
 **Finding DXC.** PrismRT runs `dxc` from `PRISM_DXC`, else from `PATH`, and on macOS no folder
