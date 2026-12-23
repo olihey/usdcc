@@ -353,7 +353,9 @@ jobs:
     name: ${{ matrix.pack }} (${{ matrix.platform }})
     # usdcc-render uses Metal 4 (Xcode 26 / macOS 26 SDK) while still targeting macOS 14.0
     # with @available(macOS 26.0, *) guards, as the other packs do.
-    runs-on: ${{ matrix.runner }}
+    # The repository variable MACOS_RUNNER, while it's set, is the label of the runner to use,
+    # as in build.yml (docs/CI.md §9). No pull request starts this workflow.
+    runs-on: ${{ vars.MACOS_RUNNER || matrix.runner }}
     timeout-minutes: 360
     concurrency:
       group: deps-usd-plugins-${{ matrix.pack }}-${{ matrix.platform }}
