@@ -510,7 +510,9 @@ couldn't update itself.
   says `"publish": true`.
 - `release.yml`'s Linux job fetches it too (`tools/fetch_usd.py --optional`, required as the
   standard ones are), and `tools/deploy.py --optional-packs DIR` deploys it with the rest,
-  checks it with them (every library loads from the deploy or the system), then moves its
+  checks it with them (every library loads from the deploy or the system, but for what a
+  graphics driver installs: `DRIVER_LIBRARIES` there names `libcuda.so.1`, which a runner
+  doesn't have and usdcc-render's denoiser links), then moves its
   files out to `DIR/<pack>/<deploy's name>/`, laid out as the deploy is. Its files under
   `plugin/` keep the RUNPATHs the pack's build gave them, which are relative to an OpenUSD
   install, laid out as the deploy is. The deploy's `licenses/SOURCES.txt` doesn't name it; the

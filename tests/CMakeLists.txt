@@ -549,6 +549,8 @@ endif()
 # check tools/deploy.py runs on each deploy.
 if(USDCC_PYTHON_EXECUTABLE)
     add_test(NAME usdcc_deploy_gpl_qt COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/deploy_gpl_qt_test.py")
+    # A Linux deploy's libraries come from itself or the system, but for a graphics driver's.
+    add_test(NAME usdcc_deploy_linux_libraries COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/deploy_linux_libraries_test.py")
 endif()
 
 # The app itself, started and told to quit (docs/STABILITY.md §4): what no test program
