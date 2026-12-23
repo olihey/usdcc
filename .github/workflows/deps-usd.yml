@@ -402,7 +402,9 @@ jobs:
   # The same for macOS on Apple Silicon (docs/MACOS.md), with tools/build_usd.py and
   # deps/patches/macos, whose hash is in the asset's name.
   macos:
-    runs-on: macos-26
+    # The repository variable MACOS_RUNNER, while it's set, is the label of the runner to use,
+    # as in build.yml (docs/CI.md §9). No pull request starts this workflow.
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
     timeout-minutes: 360
     defaults:
       run:
