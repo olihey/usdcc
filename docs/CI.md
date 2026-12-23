@@ -10,7 +10,8 @@ self-hosted runners come later (§7).
 - **GitHub-hosted runners.** `olihey/usdcc` is public, so hosted minutes are free and
   unlimited. A hosted runner starts clean every time, which is what M0's exit criterion
   ("a fresh clone builds") needs. Self-hosted runners on a public repo would run fork PRs'
-  code on our own machines, so they wait (§7).
+  code on our own machines, so they wait (§7), but for `build.yml`'s `macos` job, which can
+  be sent to one (§9).
 - **Everything lives in this repo.** No OpenUSD fork: the OpenUSD pin, its patches and
   the build flags sit in `deps/`, next to the code that depends on them, so a USD bump
   and the usdcc fixes it needs land in one commit.
@@ -475,5 +476,11 @@ The `macos` jobs mirror the `linux` ones on `macos-26` (Apple Silicon;
   Adobe's file formats' pin only.
 - **`build.yml`**'s check is `macos`, one of master's required checks. It fails when
   there is no OpenUSD asset for macOS; a missing pack or PySide6 is a warning.
+  It runs on `macos-26` unless the repository variable `MACOS_RUNNER` is set: then on the
+  runner with that label, which can be a self-hosted Mac when GitHub's are short. A pull
+  request from a fork always gets `macos-26`. That keeps an ordinary one off our machine,
+  not a hostile one, which can change `runs-on` in its own copy of the workflow: the
+  repository must require approval for every external contributor's runs. Nothing falls back
+  to `macos-26` while the self-hosted Mac is off; deleting the variable does it for new runs.
 - **`release.yml`** makes a disk image of `usdcc.app` ([RELEASE.md](RELEASE.md) §4).
 - **vcpkg's host tools** are built static, for the triplet `arm64-osx`: [MACOS.md](MACOS.md) §2.

@@ -656,7 +656,9 @@ jobs:
     # Unless the pull request changes only docs/. Not skipped with the changes job, which
     # a push doesn't run, nor when it failed: then the build runs as if it weren't there.
     if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
-    runs-on: macos-26
+    # The repository variable MACOS_RUNNER, while it's set, is the label of the runner to use,
+    # such as a self-hosted Mac's. Never for a pull request from a fork (docs/CI.md §9).
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'macos-26' || vars.MACOS_RUNNER || 'macos-26' }}
     timeout-minutes: 300
     defaults:
       run:
