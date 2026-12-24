@@ -209,6 +209,7 @@ bool parseDouble(std::string_view token, double& out) {
     if (!token.empty() && token.front() == '+') token.remove_prefix(1);
     if (token.empty()) return false;
     const char* end = token.data() + token.size();
+    // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): it stops at `end`, the view's own
     const std::from_chars_result result = realFromChars(token.data(), end, out);
     if (result.ptr != end) return false;
     if (result.ec == std::errc::result_out_of_range) {
@@ -227,6 +228,7 @@ bool parseNumber(std::string_view token, T& out) {
         const char* end = digits.data() + digits.size();
         if constexpr (std::is_signed_v<T>) {
             int64_t whole = 0;
+            // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): it stops at `end`, the view's own
             const std::from_chars_result result = std::from_chars(digits.data(), end, whole);
             if (result.ec == std::errc() && result.ptr == end && !digits.empty()) {
                 if (whole < static_cast<int64_t>(std::numeric_limits<T>::lowest()) ||
@@ -238,6 +240,7 @@ bool parseNumber(std::string_view token, T& out) {
             }
         } else {
             uint64_t whole = 0;
+            // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): it stops at `end`, the view's own
             const std::from_chars_result result = std::from_chars(digits.data(), end, whole);
             if (result.ec == std::errc() && result.ptr == end && !digits.empty()) {
                 if (whole > static_cast<uint64_t>(std::numeric_limits<T>::max())) return false;
@@ -264,6 +267,7 @@ bool parseNumber(std::string_view token, T& out) {
             if (digits.front() == '+') digits.remove_prefix(1);
             float single = 0.0f;
             const char* end = digits.data() + digits.size();
+            // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): it stops at `end`, the view's own
             const std::from_chars_result result = realFromChars(digits.data(), end, single);
             if (result.ec == std::errc() && result.ptr == end) {
                 out = T(single);
@@ -467,7 +471,7 @@ struct Canon {
     };
     Kind kind = Kind::Numbers;
     int count = 0;
-    double n[kMaxNumbers];  // a quaternion real part first, a matrix row by row
+    double n[kMaxNumbers] = {};  // a quaternion real part first, a matrix row by row
     // A single integer, exactly: a double has no room for every int64 past 2^53.
     Exact exact = Exact::No;
     int64_t si = 0;
@@ -964,7 +968,7 @@ bool applyRule(const Rule& rule, Canon& c, Outcome& outcome) {
             break;
         }
         case Op::MatrixToQuat: {
-            GfMatrix3d rotation;
+            GfMatrix3d rotation(1.0);
             if (c.count == 16) {
                 rotation.Set(c.n[0], c.n[1], c.n[2], c.n[4], c.n[5], c.n[6], c.n[8], c.n[9], c.n[10]);
                 // What a quaternion has no place for: a translation, a projection.
