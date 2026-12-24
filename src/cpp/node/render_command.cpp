@@ -66,43 +66,19 @@ int usage(const QString& why) {
     printError(why);
     return kExitUsage;
 }
-}  // namespace
 
-int runRender(const QCommandLineParser& parser) {
-    const QString stagePath = parser.positionalArguments().value(1);
-    if (stagePath.isEmpty()) return usage(QStringLiteral("render: which stage? usdcc_node render <stage> (--help)."));
-    if (parser.positionalArguments().size() > 2) return usage(QStringLiteral("render: one stage at a time."));
-
-    RenderArguments arguments;
-    if (const QString error = readRenderArguments(parser, QDir::currentPath(), &arguments); !error.isEmpty()) {
-        return usage(QStringLiteral("render: ") + error);
-    }
-
-    // The stage from its file, with its resolver context: what's on disk is what renders.
-    const std::string assetEnvironment = parser.value(QStringLiteral("asset-env")).toStdString();
-    if (parser.isSet(QStringLiteral("asset-env")) && !usdcc::usd::hasAssetEnvironment(assetEnvironment)) {
-        return usage(QStringLiteral("render: the configuration has no asset environment '%1'.").arg(qs(assetEnvironment)));
-    }
-    const std::string identifier = QFileInfo(stagePath).exists() ? QFileInfo(stagePath).absoluteFilePath().toStdString()
-                                                                 : stagePath.toStdString();
-    const UsdStageRefPtr stage = UsdStage::Open(identifier, usdcc::usd::stageResolverContext(identifier, assetEnvironment));
-    if (!stage) return usage(QStringLiteral("render: couldn't open the stage %1.").arg(stagePath));
-
-    std::string error;
-    const std::optional<JobRequest> request = prepareRenderRequest(stage, arguments, &error);
-    if (!request) return usage(QStringLiteral("render: ") + qs(error));
-    const RenderJobPtr job = makeRenderJob(*request, &error);
-    if (!job) return usage(QStringLiteral("render: ") + qs(error));
-
-    const bool asJson = parser.isSet(QStringLiteral("json"));
+// Renders `job` and prints how it goes; the exit code it alone would give.
+int renderJob(RenderScheduler& scheduler, const RenderJobPtr& job, bool asJson) {
     const int taskCount = static_cast<int>(job->tasks.size());
     if (asJson) {
-        printLine(json({{"event", "job"},
-                        {"title", qs(job->title)},
-                        {"renderer", qs(job->rendererId)},
-                        {"frames", static_cast<int>(job->frames.size())},
-                        {"tasks", taskCount},
-                        {"output", qs(RenderScheduler::outputFolder(*job))}}));
+        QJsonObject line{{"event", "job"},
+                         {"title", qs(job->title)},
+                         {"renderer", qs(job->rendererId)},
+                         {"frames", static_cast<int>(job->frames.size())},
+                         {"tasks", taskCount},
+                         {"output", qs(RenderScheduler::outputFolder(*job))}};
+        if (!job->spec.pass.IsEmpty()) line["pass"] = qs(job->spec.pass.GetString());
+        printLine(json(line));
     } else {
         printLine(QStringLiteral("%1: %2 frame(s), %3 task(s) with %4, to %5")
                       .arg(qs(job->title))
@@ -111,9 +87,6 @@ int runRender(const QCommandLineParser& parser) {
                       .arg(qs(job->rendererName), QDir::toNativeSeparators(qs(RenderScheduler::outputFolder(*job)))));
     }
 
-    // The app's queue, with this machine as its only worker.
-    RenderScheduler scheduler;
-    scheduler.addWorker(std::make_shared<LocalWorker>());
     QEventLoop loop;
     std::map<int, JobTask::Status> printed;
     size_t filesPrinted = 0;
@@ -144,17 +117,10 @@ int runRender(const QCommandLineParser& parser) {
         }
     };
     QObject::connect(&scheduler, &RenderScheduler::jobChanged, &loop, [&](const QString&) { report(); });
-    QObject::connect(&scheduler, &RenderScheduler::jobEnded, &loop, [&](const QString&) {
+    QObject::connect(&scheduler, &RenderScheduler::jobEnded, &loop, [&](const QString& id) {
         report();
-        loop.quit();
+        if (id == qs(job->id)) loop.quit();
     });
-    bool cancelled = false;
-    installStopHandler([&]() {
-        cancelled = true;
-        printError(QStringLiteral("Cancelling..."));
-        scheduler.cancel(job->id);
-    });
-
     scheduler.submit(job);
     if (job->status != RenderJob::Status::Done && job->status != RenderJob::Status::Failed &&
         job->status != RenderJob::Status::Cancelled) {
@@ -169,13 +135,65 @@ int runRender(const QCommandLineParser& parser) {
         if (!job->error.empty()) line["error"] = qs(job->error);
         printLine(json(line));
     }
-    if (cancelled || job->status == RenderJob::Status::Cancelled) return kExitCancelled;
+    if (job->status == RenderJob::Status::Cancelled) return kExitCancelled;
     if (job->status != RenderJob::Status::Done) {
         printError(QStringLiteral("render: failed: %1").arg(job->error.empty() ? QStringLiteral("a task failed") : qs(job->error)));
         return kExitFailed;
     }
     if (!asJson) printLine(QStringLiteral("done: %1 file(s)").arg(job->files.size()));
     return kExitDone;
+}
+}  // namespace
+
+int runRender(const QCommandLineParser& parser) {
+    const QString stagePath = parser.positionalArguments().value(1);
+    if (stagePath.isEmpty()) return usage(QStringLiteral("render: which stage? usdcc_node render <stage> (--help)."));
+    if (parser.positionalArguments().size() > 2) return usage(QStringLiteral("render: one stage at a time."));
+
+    RenderArguments arguments;
+    if (const QString error = readRenderArguments(parser, QDir::currentPath(), &arguments); !error.isEmpty()) {
+        return usage(QStringLiteral("render: ") + error);
+    }
+
+    // The stage from its file, with its resolver context: what's on disk is what renders.
+    const std::string assetEnvironment = parser.value(QStringLiteral("asset-env")).toStdString();
+    if (parser.isSet(QStringLiteral("asset-env")) && !usdcc::usd::hasAssetEnvironment(assetEnvironment)) {
+        return usage(QStringLiteral("render: the configuration has no asset environment '%1'.").arg(qs(assetEnvironment)));
+    }
+    const std::string identifier = QFileInfo(stagePath).exists() ? QFileInfo(stagePath).absoluteFilePath().toStdString()
+                                                                 : stagePath.toStdString();
+    const UsdStageRefPtr stage = UsdStage::Open(identifier, usdcc::usd::stageResolverContext(identifier, assetEnvironment));
+    if (!stage) return usage(QStringLiteral("render: couldn't open the stage %1.").arg(stagePath));
+
+    std::string error;
+    const std::vector<JobRequest> requests = prepareRenderRequests(stage, arguments, &error);
+    if (requests.empty()) return usage(QStringLiteral("render: ") + qs(error));
+    // Every job before the first renders: a pass that can't be rendered is said at once.
+    std::vector<RenderJobPtr> jobs;
+    for (const JobRequest& request : requests) {
+        jobs.push_back(makeRenderJob(request, &error));
+        if (!jobs.back()) return usage(QStringLiteral("render: ") + qs(error));
+    }
+
+    // The app's queue, with this machine as its only worker.
+    RenderScheduler scheduler;
+    scheduler.addWorker(std::make_shared<LocalWorker>());
+    RenderJobPtr current;
+    bool cancelled = false;
+    installStopHandler([&]() {
+        cancelled = true;
+        printError(QStringLiteral("Cancelling..."));
+        if (current) scheduler.cancel(current->id);
+    });
+    // One after the other. A pass that fails doesn't keep the others from rendering.
+    int exitCode = kExitDone;
+    for (RenderJobPtr& job : jobs) {
+        current = std::move(job);
+        const int code = renderJob(scheduler, current, parser.isSet(QStringLiteral("json")));
+        if (cancelled || code == kExitCancelled) return kExitCancelled;
+        if (code != kExitDone) exitCode = code;
+    }
+    return exitCode;
 }
 
 int runRenderers(const QCommandLineParser& parser) {

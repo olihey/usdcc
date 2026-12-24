@@ -139,6 +139,7 @@ struct USDCC_RENDER_API ProductSpec {
 // What a RenderSettings prim, or its absence, says to render.
 struct USDCC_RENDER_API ResolvedSpec {
     PXR_NS::SdfPath settings;  // empty: none, all defaults
+    PXR_NS::SdfPath pass;      // the RenderPass a job renders; empty: none (makeRenderJob() sets it)
     PXR_NS::SdfPath camera;    // empty: none authored (the job uses the viewport's)
     PXR_NS::GfVec2i resolution{1920, 1080};
     float pixelAspect = 1.0f;

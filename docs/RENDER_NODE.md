@@ -139,6 +139,7 @@ updates and the viewports' settings stay in `main.cpp`: the node has none of the
 
 ```
 usdcc_node render shot.usda [--settings /Render/Settings] [--frames 1-24[x2]]
+                            [--pass /Render/characters | --all-passes]
                             [--renderer HdEmbreeRendererPlugin] [--camera /cams/main]
                             [--resolution 1920x1080] [--output "renders/<stage>.####.exr"]
                             [--format exr|png] [--tiles 2x2] [--time-limit 600]
@@ -150,6 +151,9 @@ usdcc_node render shot.usda [--settings /Render/Settings] [--frames 1-24[x2]]
   `USDCC_ASSET_ENV`, else the configuration's ([REMOTE_ASSETS.md](REMOTE_ASSETS.md) §4).
 - **The settings** are the stage's RenderSettings prim, as in the app (FINAL_RENDER.md §2.1).
   Each argument overrides its attribute on the job's snapshot only, never in the file.
+- **A render pass** ([RENDER_PASSES.md](RENDER_PASSES.md)) is `--pass`, with its own settings unless
+  `--settings` names others. `--all-passes` renders each of the stage's, one after the other. A `--json`
+  line has the pass it is about as `pass`.
 - **No camera anywhere** is an error: there's no viewport to borrow one from.
 - **The job goes to a `RenderScheduler` with only the local worker.** The same tiles, retries,
   output names and files as the app.

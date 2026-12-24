@@ -1291,18 +1291,20 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
     });
     m.def(
         "submit_render",
-        [](long cacheId, const std::string& settings, bool animation, const std::string& renderer) {
+        [](long cacheId, const std::string& settings, bool animation, const std::string& renderer, const std::string& pass) {
             if (!settings.empty() && !PXR_NS::SdfPath::IsValidPathString(settings)) {
                 throw py::value_error("not a prim path: " + settings);
             }
+            if (!pass.empty() && !PXR_NS::SdfPath::IsValidPathString(pass)) throw py::value_error("not a prim path: " + pass);
             std::string error;
             const usdcc::render::RenderJobPtr job =
                 usdcc::render::submitRender(stageFor(cacheId), settings.empty() ? PXR_NS::SdfPath() : PXR_NS::SdfPath(settings),
-                                            animation, nullptr, &error, renderer);
+                                            animation, nullptr, &error, renderer,
+                                            pass.empty() ? PXR_NS::SdfPath() : PXR_NS::SdfPath(pass));
             if (!job) throw std::runtime_error(error);
             return job->id;
         },
-        py::arg("stage"), py::arg("settings"), py::arg("animation"), py::arg("renderer"));
+        py::arg("stage"), py::arg("settings"), py::arg("animation"), py::arg("renderer"), py::arg("render_pass") = "");
     m.def("render_jobs", []() {
         py::list result;
         for (const usdcc::render::RenderJobPtr& job : usdcc::render::RenderScheduler::instance().jobs()) {

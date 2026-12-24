@@ -148,7 +148,10 @@ struct USDCC_RENDER_API RenderTask {
     // of the job (render_job.h).
     PXR_NS::UsdStageRefPtr stage;
     PXR_NS::SdfPath renderSettings;  // in the snapshot; may be empty
-    PXR_NS::SdfPath camera;          // in the snapshot
+    // In the snapshot: the RenderPass prim rendered; empty for none. What it hides is the
+    // renderer's to leave out, as far as it supports passes (docs/RENDER_PASSES.md §4.4).
+    PXR_NS::SdfPath renderPass;
+    PXR_NS::SdfPath camera;  // in the snapshot
     PXR_NS::GfVec2i resolution{1920, 1080};
     float pixelAspect = 1.0f;
     std::vector<RenderAov> aovs;

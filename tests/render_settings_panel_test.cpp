@@ -6,19 +6,25 @@
 
 #include "usdcc/ui/scale_controller.h"
 #include "usdcc/usd/render/hydra_final_renderer.h"
+#include "usdcc/usd/prim_path_list.h"
 #include "usdcc/usd/render/render_menu.h"
+#include "usdcc/usd/render/render_pass.h"
+#include "usdcc/usd/render/render_pass_tab.h"
 #include "usdcc/usd/render/render_queue_panel.h"
 #include "usdcc/usd/render/render_scheduler.h"
 #include "usdcc/usd/render/render_settings_view_panel.h"
 #include "usdcc/usd/render/render_spec.h"
 #include "usdcc/usd/stage_manager.h"
+#include "usdcc/usd/usd_prim_tree_model.h"
 #include "usdcc/usd/viewport_display.h"
+#include "usdcc/usd/viewport_view_panel.h"
 #include "usdcc/usd/undo_manager.h"
 
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/camera.h>
 #include <pxr/usd/usdGeom/mesh.h>
 #include <pxr/usd/usdGeom/xformCommonAPI.h>
+#include <pxr/usd/usdLux/distantLight.h>
 #include <pxr/usd/usdRender/product.h>
 #include <pxr/usd/usdRender/settings.h>
 #include <pxr/usd/usdRender/var.h>
@@ -27,11 +33,16 @@
 #include <QImage>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QFormLayout>
+#include <QJsonObject>
 #include <QLabel>
 #include <QListWidget>
 #include <QMenu>
+#include <QMimeData>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QTemporaryDir>
@@ -359,4 +370,179 @@ USDCC_TEST(render_settings_cull_backfaces_storm) {
     CHECK(culled >= 0.0f && culled < 0.5f, "gone with Cull Backfaces (alpha %.2f)", culled);
     CHECK(twoSided > 0.5f, "doubleSided, it stays (alpha %.2f)", twoSided);
     CHECK(front > 0.5f, "facing the camera, it stays (alpha %.2f)", front);
+}
+
+// A characters-only pass made in the panel, without the Attribute Editor, and undone
+// (docs/RENDER_PASSES.md §5): the Pass row, the Pass tab's lists and notes, the settings and
+// renderer a pass has for itself, and what the session keeps.
+USDCC_TEST(render_settings_panel_pass) {
+    TestSettings testSettings;
+    QTemporaryDir dir;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()), dir.filePath(QStringLiteral("ui.ini")));
+    registerHydraFinalRenderers();
+    usdcc::usd::StageManager stages;
+    const usdcc::usd::StageRefPtr stage = stages.createStage();
+    const UsdStageRefPtr usd = stage->usdStage();
+    const SdfPath hero("/World/Hero");
+    const SdfPath set("/World/Set");
+    const SdfPath sun("/World/Sun");
+    UsdGeomMesh::Define(usd, hero.AppendChild(TfToken("Body")));
+    UsdGeomMesh::Define(usd, set);
+    UsdLuxDistantLight::Define(usd, sun);
+    UsdGeomCamera::Define(usd, SdfPath("/World/Cam"));
+    auto undo = std::make_shared<usdcc::usd::UndoManager>();
+    RenderSettingsViewPanel panel(&stages, stage, undo, QStringLiteral("Render Settings"));
+    panel.show();
+    std::string before;
+    usd->GetRootLayer()->ExportToString(&before);
+    QUndoStack* history = undo->stack(stage);
+
+    auto* passes = panel.findChild<QComboBox*>(QStringLiteral("renderPass"));
+    auto* tabs = panel.findChild<QTabWidget*>(QStringLiteral("renderSettingsTabs"));
+    auto* pages = panel.findChild<QStackedWidget*>();
+    auto* all = panel.findChild<QPushButton*>(QStringLiteral("renderSettingsRenderAllPasses"));
+    RenderPassTab* tab = panel.passTab();
+    CHECK(passes && tabs && pages && all && tab, "the Pass row, the tabs, Render All Passes");
+    if (!passes || !tabs || !pages || !all || !tab) return;
+    CHECK(passes->count() == 1 && passes->currentText() == QStringLiteral("None") && !all->isEnabled(), "no pass: None");
+    CHECK(tabs->indexOf(tab) < 0 && pages->currentIndex() == 0, "and no Pass tab");
+
+    // A pass before any RenderSettings prim: its tab, with the others off.
+    panel.createPass(QStringLiteral("characters"));
+    const SdfPath path("/Render/characters");
+    const UsdPrim pass = usd->GetPrimAtPath(path);
+    CHECK(pass && panel.passPath() == path && passes->currentText() == QStringLiteral("characters"), "made and shown");
+    CHECK(pages->currentIndex() == 1 && tabs->currentWidget() == tab && !tabs->isTabEnabled(1), "in its tab, the only one on");
+    CHECK(all->isEnabled(), "Render All Passes is on");
+    if (auto* create = panel.findChild<QPushButton*>(QStringLiteral("renderSettingsCreate"))) create->click();
+    CHECK(tabs->isTabEnabled(1) && panel.settingsPath() == SdfPath("/Render/Settings"), "New makes settings to go with it");
+
+    // Only the hero, and the lights with the button.
+    auto* only = tab->findChild<QRadioButton*>(QStringLiteral("passOnly"));
+    auto* except = tab->findChild<QRadioButton*>(QStringLiteral("passExcept"));
+    auto* everything = tab->findChild<QRadioButton*>(QStringLiteral("passEverything"));
+    auto* add = tab->findChild<QPushButton*>(QStringLiteral("passAddObjects"));
+    auto* lights = tab->findChild<QPushButton*>(QStringLiteral("passAddLights"));
+    CHECK(only && except && everything && add && lights, "the choices and buttons");
+    if (!only || !except || !everything || !add || !lights) return;
+    CHECK(everything->isChecked() && tab->list(PassList::Objects)->isHidden(), "Everything has no list");
+    only->click();
+    CHECK(passObjects(pass) == PassObjects::Only && !tab->list(PassList::Objects)->isHidden(), "Only These");
+    stages.setSelectedPaths(stage, {hero});
+    add->click();
+    CHECK(passList(pass, PassList::Objects).paths == std::vector<SdfPath>{hero}, "Add Selected");
+    QTreeWidget* rows = tab->list(PassList::Objects)->tree();
+    CHECK(rows->topLevelItemCount() == 1 && rows->topLevelItem(0)->text(1).startsWith(QStringLiteral("2 ")), "with its two prims: %s",
+          rows->topLevelItemCount() ? qPrintable(rows->topLevelItem(0)->text(1)) : "");
+    CHECK(tab->note(PassList::Objects).contains(QStringLiteral("every light")), "the note: no light: %s", qPrintable(tab->note(PassList::Objects)));
+    lights->click();
+    CHECK(passList(pass, PassList::Objects).paths == (std::vector<SdfPath>{hero, sun}) && tab->note(PassList::Objects).isEmpty(),
+          "Add All Lights adds the sun, and the note goes");
+    stages.setSelectedPaths(stage, {});
+    tab->selectMembers(PassList::Objects);
+    CHECK(stage->selectedPaths() == (std::vector<SdfPath>{hero, sun}), "Select Members");
+
+    // The other lists: a drop from the Outliner, and notes that show while folded.
+    {
+        QMimeData dragged;
+        dragged.setData(QString::fromLatin1(usdcc::usd::kPrimPathsMimeType), "/World/Set\n/World/Cam\n/World/Set");
+        QWidget* target = tab->list(PassList::Removed)->tree()->viewport();
+        QDragEnterEvent enter(QPoint(2, 2), Qt::MoveAction, &dragged, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(target, &enter);
+        QDropEvent drop(QPointF(2, 2), Qt::MoveAction, &dragged, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(target, &drop);
+        CHECK(enter.isAccepted() && passList(pass, PassList::Removed).paths == (std::vector<SdfPath>{set, SdfPath("/World/Cam")}),
+              "dropped on Remove from Scene, once each");
+    }
+    CHECK(tab->note(PassList::Removed).contains(QStringLiteral("/World/Cam")), "the note: it removes the camera: %s",
+          qPrintable(tab->note(PassList::Removed)));
+    tab->removePaths(PassList::Removed, {SdfPath("/World/Cam")});
+    CHECK(tab->note(PassList::Removed).isEmpty(), "and without it none");
+    tab->addPaths(PassList::Holdout, {SdfPath("/World/Gone")});
+    CHECK(!tab->note(PassList::Holdout).isEmpty(), "a prim that isn't there is said");
+    tab->removePaths(PassList::Holdout, {SdfPath("/World/Gone")});
+
+    // An expression, then a list of what it chose.
+    CHECK(!tab->setExpression(PassList::Objects, "/World/{") && tab->list(PassList::Objects)->isList(), "one USD can't read changes nothing");
+    CHECK(tab->setExpression(PassList::Objects, "/World/Hero//") && !tab->list(PassList::Objects)->isList(), "an expression shows as text");
+    tab->addPaths(PassList::Objects, {set});
+    CHECK(passList(pass, PassList::Objects).form == PassListState::Form::Expression, "which nothing is added to");
+    if (auto* toList = tab->findChild<QPushButton*>(QStringLiteral("passToListObjects"))) toList->click();
+    CHECK(passList(pass, PassList::Objects).paths == std::vector<SdfPath>{hero} && tab->list(PassList::Objects)->isList(), "Make a List");
+
+    // Everything Except stays chosen with nothing listed, though the prim has no way to say so.
+    everything->click();
+    except->click();
+    CHECK(except->isChecked() && passObjects(pass) == PassObjects::Everything && !tab->list(PassList::Objects)->isHidden(), "Everything Except, empty");
+    tab->addPaths(PassList::Objects, {set});
+    CHECK(passObjects(pass) == PassObjects::Except, "written with the first prim");
+    tab->removePaths(PassList::Objects, {set});
+    CHECK(except->isChecked(), "and still chosen without it");
+
+    // Its own renderer, and settings of its own once another pass shares them.
+    auto* renderer = panel.findChild<QComboBox*>(QStringLiteral("renderSettingsRenderer"));
+    renderer->setCurrentIndex(renderer->findData(QStringLiteral("HdEmbreeRendererPlugin")));
+    CHECK(passRenderer(pass) == "HdEmbreeRendererPlugin" && panel.rendererId() == "HdEmbreeRendererPlugin", "the pass's renderer");
+    std::string onSettings;
+    const UsdAttribute settingsRenderer = usd->GetPrimAtPath(panel.settingsPath()).GetAttribute(TfToken(jobattr::renderer));
+    CHECK(!settingsRenderer || !settingsRenderer.Get(&onSettings), "not the settings'");
+    auto* shared = panel.findChild<QLabel*>(QStringLiteral("renderPassShared"));
+    CHECK(shared && shared->parentWidget()->isHidden(), "settings of one pass");
+    if (auto* duplicate = panel.findChild<QToolButton*>(QStringLiteral("renderPassDuplicate"))) duplicate->click();
+    const SdfPath second("/Render/characters2");
+    CHECK(panel.passPath() == second && panel.rendererId() == "HdEmbreeRendererPlugin", "Duplicate, shown");
+    CHECK(shared && !shared->parentWidget()->isHidden() && shared->text().contains(QLatin1Char('2')), "now of two: %s",
+          shared ? qPrintable(shared->text()) : "");
+    if (auto* copy = panel.findChild<QPushButton*>(QStringLiteral("renderPassCopySettings"))) copy->click();
+    CHECK(passSettings(usd->GetPrimAtPath(second)) == SdfPath("/Render/Settings2") && panel.settingsPath() == SdfPath("/Render/Settings2"),
+          "Make a Copy for This Pass");
+    CHECK(shared && shared->parentWidget()->isHidden(), "and no longer shared");
+    auto* settings = panel.findChild<QComboBox*>(QStringLiteral("renderSettingsPrim"));
+    settings->setCurrentIndex(0);
+    CHECK(passSettings(usd->GetPrimAtPath(second)).IsEmpty() && panel.settingsPath() == SdfPath("/Render/Settings"), "the stage's default again");
+
+    // Show in Viewport: the stage's viewport clicked last, and off again; its session and copy
+    // keep the pass, and one that went leaves the full scene.
+    auto* show = tab->findChild<QPushButton*>(QStringLiteral("passShowInViewport"));
+    CHECK(show && !show->isEnabled(), "off without a viewport of the stage");
+    {
+        auto toolSet = std::make_shared<usdcc::tools::ToolSet>();
+        usdcc::usd::ViewportViewPanel viewport(&stages, stage, toolSet, undo);
+        CHECK(show && show->isEnabled() && !show->isChecked(), "on with one");
+        if (show) show->click();
+        CHECK(viewport.renderPass() == second && viewport.hydraWindow()->shownRenderPass() == second, "the viewport shows the pass");
+        QMenu menu;
+        viewport.populateHudMenu(&menu, usdcc::usd::HudItem::RenderPass);
+        CHECK(menu.actions().size() == 3 && menu.actions().at(2)->isChecked(), "its menu: None and two passes, this one checked");
+        const QJsonObject saved = viewport.saveSessionState();
+        menu.actions().at(1)->trigger();
+        CHECK(viewport.renderPass() == path && show && !show->isChecked(), "another picked in the menu: the button is up");
+        usdcc::usd::ViewportViewPanel other(&stages, stage, toolSet, undo);
+        other.restoreSessionState(saved);
+        CHECK(other.renderPass() == second && viewport.renderPass() == path, "two viewports, two passes, one from a session");
+        const std::unique_ptr<usdcc::ui::ViewPanel> copy(other.duplicate(nullptr));
+        CHECK(static_cast<usdcc::usd::ViewportViewPanel*>(copy.get())->renderPass() == second, "Duplicate keeps it");
+        usd->GetPrimAtPath(second).SetActive(false);
+        CHECK(other.hydraWindow()->shownRenderPass().IsEmpty() && other.renderPass() == second, "a pass that went: the full scene");
+        usd->GetPrimAtPath(second).ClearActive();
+        CHECK(other.hydraWindow()->shownRenderPass() == second, "and it again once it's back");
+        other.setStage(stages.createStage());
+        CHECK(other.renderPass().IsEmpty(), "another stage has none of them");
+        stages.setCurrentStage(stage);
+    }
+
+    // The session keeps the pass.
+    const QJsonObject state = panel.saveSessionState();
+    if (auto* remove = panel.findChild<QToolButton*>(QStringLiteral("renderPassDelete"))) remove->click();
+    CHECK(!usd->GetPrimAtPath(second) && panel.passPath().IsEmpty() && tabs->indexOf(tab) < 0, "Delete: gone, and None shown");
+    history->undo();
+    panel.restoreSessionState(state);
+    CHECK(panel.passPath() == second, "restored");
+
+    // Undone, all of it.
+    while (history->canUndo()) history->undo();
+    std::string after;
+    usd->GetRootLayer()->ExportToString(&after);
+    CHECK(after == before, "undo takes every step back:\n%s", after.c_str());
+    CHECK(QTest::qWaitFor([&] { return panel.passPath().IsEmpty() && passes->count() == 1; }, 2000), "and the panel follows");
 }

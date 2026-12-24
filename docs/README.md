@@ -191,6 +191,7 @@ next to Houdini, Maya and Blender, in the order to add it.
 | [FILE_REVISIONS.md](FILE_REVISIONS.md) | Revisions per file on the asset server, `test.usda@3` instead of a pinned folder (planned, not built) |
 | [REVISION_LABELS.md](REVISION_LABELS.md) | A list of labels per library on the asset server, unique and shared ones, and labels in the Open dialog with a filter (built) |
 | [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) | Copy and paste of prims, Duplicate, Make Local, flattening |
+| [RENDER_PASSES.md](RENDER_PASSES.md) | Render passes: choosing which objects each render has, in the Render Settings panel, final renders and the viewport |
 | [STAGE_PACKAGE.md](STAGE_PACKAGE.md) | File > Package Stage: a stage and all its files in one folder, zip or usdz |
 | [FILE_DROP.md](FILE_DROP.md) | Dropping files onto the viewport, the Outliner and other panels |
 | [BLENDER_IMPORT.md](BLENDER_IMPORT.md) | Importing `.blend` files |

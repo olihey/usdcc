@@ -20,16 +20,12 @@
 
 namespace usdcc::usd {
 
-namespace {
-constexpr auto kPrimPathsMimeType = "application/x-usdcc-prim-paths";
-
-std::vector<PXR_NS::SdfPath> draggedPaths(const QMimeData* data) {
+std::vector<PXR_NS::SdfPath> draggedPrimPaths(const QMimeData* data) {
     std::vector<PXR_NS::SdfPath> paths;
     const QString text = QString::fromUtf8(data->data(QString::fromLatin1(kPrimPathsMimeType)));
     for (const QString& path : text.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) paths.emplace_back(path.toStdString());
     return paths;
 }
-}  // namespace
 
 namespace {
 // Ancestors of the selection: the selection's own color (app.qss, QTreeView
@@ -609,14 +605,14 @@ Qt::DropActions UsdPrimTreeModel::supportedDropActions() const { return Qt::Move
 
 bool UsdPrimTreeModel::canDropMimeData(const QMimeData* data, Qt::DropAction action, int, int, const QModelIndex& parent) const {
     if (!m_stage || m_readOnly || action != Qt::MoveAction || !data || !data->hasFormat(QString::fromLatin1(kPrimPathsMimeType))) return false;
-    const QString why = prim_actions::whyNotDrop(m_stage, draggedPaths(data), parent.isValid() ? pathForIndex(parent) : PXR_NS::SdfPath::AbsoluteRootPath());
+    const QString why = prim_actions::whyNotDrop(m_stage, draggedPrimPaths(data), parent.isValid() ? pathForIndex(parent) : PXR_NS::SdfPath::AbsoluteRootPath());
     Q_EMIT dropHint(why);
     return why.isEmpty();
 }
 
 bool UsdPrimTreeModel::dropMimeData(const QMimeData* data, Qt::DropAction action, int row, int column, const QModelIndex& parent) {
     if (!canDropMimeData(data, action, row, column, parent)) return false;
-    Q_EMIT dropRequested(draggedPaths(data), parent.isValid() ? pathForIndex(parent) : PXR_NS::SdfPath::AbsoluteRootPath(), row);
+    Q_EMIT dropRequested(draggedPrimPaths(data), parent.isValid() ? pathForIndex(parent) : PXR_NS::SdfPath::AbsoluteRootPath(), row);
     return true;
 }
 

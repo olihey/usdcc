@@ -26,7 +26,9 @@ struct FrameRange {
 };
 
 struct RenderArguments {
-    std::string settings;  // a RenderSettings prim's path; empty: the stage's
+    std::string settings;  // a RenderSettings prim's path; empty: the pass's, else the stage's
+    std::string pass;      // a RenderPass prim's path; empty: none
+    bool allPasses = false;  // a job for each pass (prepareRenderRequests())
     std::optional<FrameRange> frames;
     std::string renderer;
     std::string camera;
@@ -55,5 +57,10 @@ QString readRenderArguments(const QCommandLineParser& parser, const QString& wor
 // the camera can't be used: no camera anywhere is one, as there's no viewport to borrow from.
 std::optional<usdcc::render::JobRequest> prepareRenderRequest(const PXR_NS::UsdStageRefPtr& stage,
                                                               const RenderArguments& arguments, std::string* error);
+
+// The same for each job the arguments ask for: one, or one for each pass with allPasses.
+// Empty, with `error`, when one of them can't be made or the stage has no pass to render.
+std::vector<usdcc::render::JobRequest> prepareRenderRequests(const PXR_NS::UsdStageRefPtr& stage,
+                                                             const RenderArguments& arguments, std::string* error);
 
 }  // namespace usdcc::node

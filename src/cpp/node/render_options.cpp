@@ -1,6 +1,7 @@
 #include "render_options.h"
 
 #include "usdcc/usd/render/final_renderer.h"
+#include "usdcc/usd/render/render_pass.h"
 #include "usdcc/usd/render/render_spec.h"
 
 #include <pxr/usd/sdf/layer.h>
@@ -65,6 +66,9 @@ VtValue parseValue(const std::string& text) {
 QString readRenderArguments(const QCommandLineParser& parser, const QString& workingFolder, RenderArguments* arguments) {
     RenderArguments& a = *arguments;
     a.settings = parser.value(QStringLiteral("settings")).toStdString();
+    a.pass = parser.value(QStringLiteral("pass")).toStdString();
+    a.allPasses = parser.isSet(QStringLiteral("all-passes"));
+    if (a.allPasses && !a.pass.empty()) return QStringLiteral("--pass or --all-passes, not both.");
     if (parser.isSet(QStringLiteral("frames"))) {
         a.frames = parseFrames(parser.value(QStringLiteral("frames")));
         if (!a.frames) return QStringLiteral("--frames %1: give 12, 1-24 or 1-24x2.").arg(parser.value(QStringLiteral("frames")));
@@ -118,6 +122,14 @@ std::optional<JobRequest> prepareRenderRequest(const UsdStageRefPtr& stage, cons
     // and nothing saves.
     const UsdEditContext session(stage, stage->GetSessionLayer());
 
+    RenderPassInfo pass;
+    if (!arguments.pass.empty()) {
+        if (!SdfPath::IsValidPathString(arguments.pass)) return fail("--pass " + arguments.pass + " isn't a prim path.");
+        const std::optional<RenderPassInfo> read = readRenderPass(stage, SdfPath(arguments.pass), error);
+        if (!read) return std::nullopt;
+        pass = *read;
+    }
+
     SdfPath settingsPath;
     if (!arguments.settings.empty()) {
         if (!SdfPath::IsValidPathString(arguments.settings)) return fail("--settings " + arguments.settings + " isn't a prim path.");
@@ -126,7 +138,7 @@ std::optional<JobRequest> prepareRenderRequest(const UsdStageRefPtr& stage, cons
             return fail("The stage has no RenderSettings prim " + arguments.settings + ".");
         }
     } else {
-        settingsPath = defaultRenderSettings(stage);
+        settingsPath = pass.settings.IsEmpty() ? defaultRenderSettings(stage) : pass.settings;
         // None: one with the defaults, aimed at the stage's first camera.
         if (settingsPath.IsEmpty()) settingsPath = createRenderSettings(stage);
         if (settingsPath.IsEmpty()) return fail("Couldn't make render settings for the stage.");
@@ -135,8 +147,8 @@ std::optional<JobRequest> prepareRenderRequest(const UsdStageRefPtr& stage, cons
     const UsdPrim prim = settings.GetPrim();
 
     // The renderer first: its schema types the --set values.
-    const std::string rendererId =
-        arguments.renderer.empty() ? resolvedRendererId(resolveRenderSpec(stage, settingsPath, nullptr)) : arguments.renderer;
+    std::string rendererId = arguments.renderer.empty() ? pass.renderer : arguments.renderer;
+    if (rendererId.empty()) rendererId = resolvedRendererId(resolveRenderSpec(stage, settingsPath, nullptr));
     const std::shared_ptr<FinalRenderer> renderer = FinalRenderers::instance().find(rendererId);
     if (!renderer) {
         return fail(rendererId.empty() ? "There is no renderer." : "There is no renderer '" + rendererId + "' (usdcc_node renderers lists them).");
@@ -190,11 +202,32 @@ std::optional<JobRequest> prepareRenderRequest(const UsdStageRefPtr& stage, cons
     JobRequest request;
     request.stage = stage;
     request.settings = settingsPath;
+    request.pass = pass.path;
     request.frames = JobRequest::Frames::Range;
     request.rendererOverride = arguments.renderer;
     // Only here, whatever the profile's Render on says.
     request.dispatch = PeerDispatch{};
     return request;
+}
+
+std::vector<JobRequest> prepareRenderRequests(const UsdStageRefPtr& stage, const RenderArguments& arguments,
+                                              std::string* error) {
+    std::vector<JobRequest> requests;
+    std::vector<RenderArguments> each{arguments};
+    if (arguments.allPasses) {
+        each.clear();
+        for (const SdfPath& pass : passesToRender(stage)) {
+            each.push_back(arguments);
+            each.back().pass = pass.GetString();
+        }
+        if (each.empty() && error) *error = "--all-passes: the stage has no RenderPass prim to render.";
+    }
+    for (const RenderArguments& one : each) {
+        const std::optional<JobRequest> request = prepareRenderRequest(stage, one, error);
+        if (!request) return {};
+        requests.push_back(*request);
+    }
+    return requests;
 }
 
 }  // namespace usdcc::node

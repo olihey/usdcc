@@ -203,6 +203,7 @@ void bindFinalRenderers(py::module_& m) {
                                    return py::make_tuple(r.x, r.y, r.width, r.height);
                                })
         .def_property_readonly("camera", [](const PythonTask& t) { return t.state()->task.camera.GetString(); })
+        .def_property_readonly("render_pass", [](const PythonTask& t) { return t.state()->task.renderPass.GetString(); })
         .def_property_readonly("render_settings", [](const PythonTask& t) { return t.state()->task.renderSettings.GetString(); })
         .def_property_readonly("time_limit", [](const PythonTask& t) { return t.state()->task.timeLimit; })
         .def_property_readonly("aovs",

@@ -54,6 +54,10 @@ void Options::add(QCommandLineParser& parser) {
     // render.
     parser.addOption({QStringLiteral("settings"), QStringLiteral("render: the RenderSettings prim (default: the stage's)."),
                       QStringLiteral("path")});
+    parser.addOption({QStringLiteral("pass"), QStringLiteral("render: the RenderPass prim (default: none, the full scene)."),
+                      QStringLiteral("path")});
+    parser.addOption({QStringLiteral("all-passes"),
+                      QStringLiteral("render: each of the stage's RenderPass prims, one after the other.")});
     parser.addOption({QStringLiteral("frames"), QStringLiteral("render: 12, 1-24 or 1-24x2 (default: the settings' range)."),
                       QStringLiteral("range")});
     parser.addOption({QStringLiteral("renderer"), QStringLiteral("render: a renderer id (usdcc_node renderers)."),
