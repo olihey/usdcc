@@ -54,9 +54,11 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 namespace {
 void settle() {
+    // A few passes however long one takes: a dialog runs inside a pass, which can outlast
+    // the 60 ms, and the rows it changes are rebuilt in the next one.
     QElapsedTimer timer;
     timer.start();
-    while (timer.elapsed() < 60) QApplication::processEvents();
+    for (int passes = 0; passes < 3 || timer.elapsed() < 60; ++passes) QApplication::processEvents();
 }
 
 QModelIndex findRow(QAbstractItemModel* model, const QString& name, const QModelIndex& parent = QModelIndex()) {
