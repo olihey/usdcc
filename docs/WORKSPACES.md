@@ -271,7 +271,10 @@ per stage. So the extra views are `"stage": "current"` viewports:
   stage there stops it (`ViewPanel::setFollowsCurrentStage()`). Any view panel can follow, not only
   viewports. While following, the entry names the stage it shows: *Follow Current Stage (shot.usda)*.
   Opening the dropdown doesn't make the panel's own stage current ([CURRENT_STAGE.md](CURRENT_STAGE.md)
-  §2), so a panel set to another stage switches to the current one when the entry is picked.
+  §2), so a panel set to another stage switches to the current one when the entry is picked. In the
+  panel worked in, whose own stage is the current one, it goes back to the stage current before.
+- File > Close Stage doesn't ask about following panels and never closes them: they show the stage
+  that's current next. Its list of what to switch the other panels to has Follow Current Stage too.
 - Settings > Appearance > **Follow Current Stage** has a check box per panel type
   (`Appearance/followCurrentStage.<id>`, defined by `ViewPanelRegistry::add()`). On, every panel of the
   type follows: each one made from then on, and all open ones at once; off stops them all. A stage's own

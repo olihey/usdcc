@@ -38,13 +38,17 @@ QString displayName(StageManager* stageManager, const StageRefPtr& stage) {
     return QString::fromStdString(stage->usdStage()->GetRootLayer()->GetDisplayName());
 }
 
-// Every panel showing `stage`, including ones closed (hidden) in the dock
-// manager: they still hold the stage.
-std::vector<usdcc::ui::ViewPanel*> panelsShowing(const StageRefPtr& stage) {
+// The switch list's first entry; the stages follow a separator.
+constexpr int kFollowIndex = 0;
+
+// Every panel set to `stage`, including ones closed (hidden) in the dock
+// manager: they still hold the stage. Not one that follows the current stage: it
+// switches by itself once `stage` is closed.
+std::vector<usdcc::ui::ViewPanel*> panelsSetTo(const StageRefPtr& stage) {
     std::vector<usdcc::ui::ViewPanel*> panels;
     for (QWidget* widget : QApplication::allWidgets()) {
         auto* panel = qobject_cast<usdcc::ui::ViewPanel*>(widget);
-        if (panel && panel->currentStage() == stage) {
+        if (panel && panel->currentStage() == stage && !panel->followsCurrentStage()) {
             panels.push_back(panel);
         }
     }
@@ -72,7 +76,7 @@ bool closeStagesInteractively(StageManager* stageManager, const std::vector<Stag
     }
     std::vector<usdcc::ui::ViewPanel*> panels;
     for (const StageRefPtr& stage : closing) {
-        for (usdcc::ui::ViewPanel* panel : panelsShowing(stage)) panels.push_back(panel);
+        for (usdcc::ui::ViewPanel* panel : panelsSetTo(stage)) panels.push_back(panel);
     }
     // Only panels the user can see are worth asking about; hidden ones just
     // follow the answer (or, with no question asked, are left empty).
@@ -92,6 +96,8 @@ bool closeStagesInteractively(StageManager* stageManager, const std::vector<Stag
         for (usdcc::ui::ViewPanel* panel : panels) {
             if (dialog.closePanels()) {
                 panel->deleteDockWidget();  // removes it from the dock manager, then deleteLater()
+            } else if (dialog.followCurrentStage()) {
+                panel->setFollowsCurrentStage(true);
             } else {
                 panel->setStage(replacement);
             }
@@ -184,6 +190,10 @@ CloseStageDialog::CloseStageDialog(StageManager* stageManager, const std::vector
     m_switchButton = new QRadioButton(tr("&Switch them to:"), this);
     m_replacementCombo = new QComboBox(this);
     m_replacementCombo->setObjectName(QStringLiteral("closeStageReplacement"));
+    m_replacementCombo->addItem(tr("Follow Current Stage"));
+    m_replacementCombo->setItemData(kFollowIndex, tr("Show whichever stage is current, and switch with it"), Qt::ToolTipRole);
+    m_replacementCombo->insertSeparator(m_replacementCombo->count());
+    const int first = m_replacementCombo->count();
     // Only stages staying open: with every stage closing, just "No stage".
     for (const StageRefPtr& other : stageManager->stages()) {
         if (std::find(closing.begin(), closing.end(), other) == closing.end()) {
@@ -194,6 +204,7 @@ CloseStageDialog::CloseStageDialog(StageManager* stageManager, const std::vector
         }
     }
     m_replacementCombo->addItem(tr("No stage"));  // no data: leaves the panels empty
+    m_replacementCombo->setCurrentIndex(first);
     choices->addWidget(m_closeButton, 0, 0, 1, 2);
     choices->addWidget(m_switchButton, 1, 0);
     choices->addWidget(m_replacementCombo, 1, 1);
@@ -212,6 +223,10 @@ CloseStageDialog::CloseStageDialog(StageManager* stageManager, const std::vector
 }
 
 bool CloseStageDialog::closePanels() const { return m_closeButton->isChecked(); }
+
+bool CloseStageDialog::followCurrentStage() const {
+    return !closePanels() && m_replacementCombo->currentIndex() == kFollowIndex;
+}
 
 StageRefPtr CloseStageDialog::replacement() const {
     const QVariant cacheId = m_replacementCombo->currentData();

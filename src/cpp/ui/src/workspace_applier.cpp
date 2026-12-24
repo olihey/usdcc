@@ -568,9 +568,13 @@ ApplyResult apply(const Definition& definition, const ApplyContext& context) {
     // put both back now, and again once what the moves queued has run.
     usdcc::usd::StageManager* stagesOf = &stageManager;
     auto keepCurrent = [stagesOf](ads::CDockManager* manager, ViewPanel* viewport, const usdcc::usd::StageRefPtr& stage) {
-        if (viewport) manager->setDockWidgetFocused(viewport);
         const auto& open = stagesOf->stages();
-        if (stage && std::find(open.begin(), open.end(), stage) != open.end()) stagesOf->setCurrentStage(stage);
+        const bool isOpen = stage && std::find(open.begin(), open.end(), stage) != open.end();
+        // Before the focus too, so that it takes over from no other stage
+        // (ViewPanel::displacedStage()).
+        if (isOpen) stagesOf->setCurrentStage(stage);
+        if (viewport) manager->setDockWidgetFocused(viewport);
+        if (isOpen) stagesOf->setCurrentStage(stage);
     };
     keepCurrent(docks, currentViewport, current);
     QPointer<ViewPanel> focusLater(currentViewport);

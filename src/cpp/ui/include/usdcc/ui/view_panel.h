@@ -77,6 +77,13 @@ public:
     bool followsCurrentStage() const { return m_followsCurrentStage; }
     void setFollowsCurrentStage(bool follows);
 
+    // The stage that was current before this panel, by being worked in, made its own the
+    // current one; null for none (CurrentStageTracker, docs/CURRENT_STAGE.md §2). Follow
+    // Current Stage, picked in the panel, makes it current again and shows it: the current
+    // stage is the panel's own then, and following that would change nothing.
+    usdcc::usd::StageRefPtr displacedStage() const;
+    void setDisplacedStage(const usdcc::usd::StageRefPtr& stage);
+
     // True while Qt reports the keyboard focus moving into the Stage dropdown or its open
     // list (QApplication::focusChanged(), and ADS's focusedDockWidgetChanged() with it), and
     // not after. Opening the list moves the focus there, which says nothing yet about the
@@ -183,13 +190,15 @@ private Q_SLOTS:
     void onStageComboChanged(int index);
 
 private:
-    // The dropdown's selection, and its Follow Current Stage entry naming the current stage.
+    // The dropdown's selection, and its Follow Current Stage entry naming the stage it shows
+    // or, picked, would show.
     void syncStageCombo();
     // The setting for this panel's type, if it has one: on starts following, off stops it.
     void applyFollowSetting(bool stopIfOff);
 
     usdcc::usd::StageManager* m_stageManager;
     usdcc::usd::StageRefPtr m_stage;
+    std::weak_ptr<usdcc::usd::Stage> m_displacedStage;
     bool m_followsCurrentStage = false;
     bool m_stageDropdownTakingFocus = false;
     QComboBox* m_stageCombo;

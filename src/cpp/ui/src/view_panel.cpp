@@ -104,6 +104,18 @@ void ViewPanel::setFollowsCurrentStage(bool follows) {
     syncStageCombo();
 }
 
+usdcc::usd::StageRefPtr ViewPanel::displacedStage() const {
+    usdcc::usd::StageRefPtr stage = m_displacedStage.lock();
+    const auto& open = m_stageManager->stages();
+    if (std::find(open.begin(), open.end(), stage) == open.end()) return nullptr;  // closed since
+    return stage;
+}
+
+void ViewPanel::setDisplacedStage(const usdcc::usd::StageRefPtr& stage) {
+    m_displacedStage = stage;
+    syncStageCombo();
+}
+
 void ViewPanel::applyFollowSetting(bool stopIfOff) {
     const QString type = property(ViewPanelRegistry::kTypeProperty).toString();
     if (type.isEmpty()) return;
@@ -167,8 +179,8 @@ void ViewPanel::refreshStageCombo() {
 void ViewPanel::syncStageCombo() {
     if (m_stageCombo->count() == 0) return;  // not filled yet (refreshStageCombo())
     const QSignalBlocker blocker(m_stageCombo);
-    // While following it says which stage that is now.
-    const usdcc::usd::StageRefPtr current = m_stageManager->currentStage();
+    const usdcc::usd::StageRefPtr displaced = m_followsCurrentStage ? nullptr : displacedStage();
+    const usdcc::usd::StageRefPtr current = displaced ? displaced : m_stageManager->currentStage();
     const int currentIndex = current ? m_stageCombo->findData(static_cast<qlonglong>(current->cacheId())) : -1;
     m_stageCombo->setItemText(kFollowIndex, currentIndex > kFollowIndex
                                                 ? tr("Follow Current Stage (%1)").arg(m_stageCombo->itemText(currentIndex))
@@ -184,7 +196,9 @@ void ViewPanel::onStageComboChanged(int index) {
         return;
     }
     if (index == kFollowIndex) {
+        const usdcc::usd::StageRefPtr displaced = displacedStage();
         setFollowsCurrentStage(true);
+        if (displaced) m_stageManager->setCurrentStage(displaced);
         return;
     }
     const auto cacheId = static_cast<long>(m_stageCombo->itemData(index).toLongLong());

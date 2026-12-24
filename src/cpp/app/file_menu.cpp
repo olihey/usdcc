@@ -364,8 +364,8 @@ void buildFileMenu(AppContext& ctx) {
         closeStageMenu->menuAction()->setVisible(count > 1);
     });
     // With more than one stage, Close All under the stages, past a separator: one
-    // question about unsaved layers and one about the panels, whose only stage to
-    // switch them to is "No stage".
+    // question about unsaved layers and one about the panels, with no stage to switch
+    // them to.
     QObject::connect(closeStageMenu, &QMenu::aboutToShow, &window,
                      [&stageManager, &window, fillStageMenu, closeStageMenu, closeStage]() {
                          fillStageMenu(closeStageMenu, false, closeStage);

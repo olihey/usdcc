@@ -157,13 +157,15 @@ void StagesMenu::makeCurrentEverywhere(const StageRefPtr& stage) {
 }
 
 void makeCurrentEverywhere(StageManager* stageManager, ads::CDockManager* dockManager, const StageRefPtr& stage) {
+    // Current before the panels show it: the focused one would otherwise count as having
+    // made it current (ViewPanel::displacedStage()).
+    stageManager->setCurrentStage(stage);
     // The panels on screen: open, and the tab in front (a tab behind another,
     // or a closed panel, isn't visible).
     for (ads::CDockWidget* dockWidget : dockManager->dockWidgetsMap()) {
         auto* panel = qobject_cast<usdcc::ui::ViewPanel*>(dockWidget);
         if (panel && !panel->isClosed() && panel->isVisible()) panel->setStage(stage);
     }
-    stageManager->setCurrentStage(stage);
 }
 
 }  // namespace usdcc::usd

@@ -249,7 +249,7 @@ Phase 3 as built:
     Stage's), Save Stage's entries greyed for stages with nothing unsaved. Greyed with none open.
     File > Close Stage works the same way. Its submenu ends, past a separator, with **Close All**:
     one question about unsaved layers for all of them, and one about the panels still showing
-    any, whose only stage to switch them to is "No stage" (`closeStagesInteractively()`).
+    any, with no stage to switch them to (`closeStagesInteractively()`).
   - **Stages > a stage > Save Stage** saves every unsaved file layer of that stage
     (`saveStageInteractively()`), greyed while it has none. So does **Save Stage** on a view
     panel's tab menu, for the stage the panel shows (`ViewPanel::setTabMenuExtension()`, set in

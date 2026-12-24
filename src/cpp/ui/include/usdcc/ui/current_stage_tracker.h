@@ -29,6 +29,10 @@ class ViewPanel;
 // panel, but the panel counts as focused only once an entry is picked. Until then the
 // focus stays with the panel that had it, so Follow Current Stage, picked in a panel that
 // shows another stage, switches it to the stage that was current.
+//
+// The focused panel is told which stage its own took over from
+// (ViewPanel::setDisplacedStage()), until the focus moves to another panel or something
+// else changes the current stage.
 class USDCC_UI_API CurrentStageTracker : public QObject {
     Q_OBJECT
 
@@ -41,15 +45,18 @@ public:
 private:
     void onFocusChanged(ads::CDockWidget* old, ads::CDockWidget* now);
     void follow(ViewPanel* panel);
+    // Makes the focused panel's `stage` current.
     void makeCurrent(const usdcc::usd::StageRefPtr& stage);
 
     ads::CDockManager* m_dockManager;
     usdcc::usd::StageManager* m_stageManager;
     QPointer<ViewPanel> m_focused;
+    bool m_makingCurrent = false;  // the current stage changes because of the focused panel
     QMetaObject::Connection m_focusedStageConnection;
     // To the panel whose Stage dropdown last took the focus without the panel being followed.
     QMetaObject::Connection m_pickedConnection;
     usdcc::core::Signal<usdcc::usd::StageRefPtr>::Connection m_stageClosedConnection;
+    usdcc::core::Signal<usdcc::usd::StageRefPtr>::Connection m_currentStageConnection;
 };
 
 }  // namespace usdcc::ui

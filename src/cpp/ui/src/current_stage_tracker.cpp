@@ -5,6 +5,8 @@
 #include <DockManager.h>
 #include <DockWidget.h>
 
+#include <QScopedValueRollback>
+
 namespace usdcc::ui {
 
 CurrentStageTracker::CurrentStageTracker(ads::CDockManager* dockManager, usdcc::usd::StageManager* stageManager,
@@ -17,6 +19,9 @@ CurrentStageTracker::CurrentStageTracker(ads::CDockManager* dockManager, usdcc::
         if (m_stageManager->currentStage() != closed || !m_focused) return;
         const usdcc::usd::StageRefPtr& focusedStage = m_focused->currentStage();
         if (focusedStage && focusedStage != closed) m_stageManager->setCurrentStage(focusedStage);
+    });
+    m_currentStageConnection = stageManager->currentStageChanged.connect([this](const usdcc::usd::StageRefPtr&) {
+        if (m_focused && !m_makingCurrent) m_focused->setDisplacedStage(nullptr);
     });
     follow(qobject_cast<ViewPanel*>(dockManager->focusedDockWidget()));
 }
@@ -44,13 +49,27 @@ void CurrentStageTracker::onFocusChanged(ads::CDockWidget* old, ads::CDockWidget
 void CurrentStageTracker::follow(ViewPanel* panel) {
     if (!panel || panel == m_focused) return;
     disconnect(m_focusedStageConnection);
+    if (m_focused) m_focused->setDisplacedStage(nullptr);
     m_focused = panel;
     m_focusedStageConnection = connect(panel, &ViewPanel::stageChanged, this, &CurrentStageTracker::makeCurrent);
     makeCurrent(panel->currentStage());
 }
 
 void CurrentStageTracker::makeCurrent(const usdcc::usd::StageRefPtr& stage) {
-    if (stage) m_stageManager->setCurrentStage(stage);  // a panel with no stage keeps the current one
+    const usdcc::usd::StageRefPtr before = m_stageManager->currentStage();
+    if (!stage || stage == before) return;  // a panel with no stage keeps the current one
+    {
+        const QScopedValueRollback making(m_makingCurrent, true);
+        m_stageManager->setCurrentStage(stage);
+    }
+    if (!m_focused) return;
+    // A panel switched from stage to stage took over from the one current before the first.
+    const usdcc::usd::StageRefPtr displaced = m_focused->displacedStage();
+    if (!displaced) {
+        m_focused->setDisplacedStage(before);
+    } else if (displaced == stage) {
+        m_focused->setDisplacedStage(nullptr);
+    }
 }
 
 }  // namespace usdcc::ui

@@ -214,6 +214,97 @@ USDCC_TEST(current_stage_stays_while_a_stage_dropdown_is_open) {
     CHECK(stages.currentStage() == two && tracker.focusedPanel() == b, "and a click in B still focuses it");
 }
 
+// The panel worked in has made its own stage current, so following the current stage means
+// the one it took over from.
+USDCC_TEST(current_stage_follow_picked_in_the_focused_panel) {
+    TestMode testMode;
+    QTemporaryDir settings;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       settings.filePath(QStringLiteral("ui.ini")));
+    StageManager stages;
+    auto undo = std::make_shared<UndoManager>();
+    const StageRefPtr one = stages.createStage();
+    const StageRefPtr two = stages.createStage();
+    const StageRefPtr three = stages.createStage();
+
+    MainWindow window;
+    ads::CDockManager* docks = window.dockManager();
+    auto* a = new OutlinerViewPanel(&stages, one, undo, QStringLiteral("A"), &window);
+    auto* b = new OutlinerViewPanel(&stages, two, undo, QStringLiteral("B"), &window);
+    ads::CDockAreaWidget* area = docks->addDockWidget(ads::CenterDockWidgetArea, a);
+    docks->addDockWidgetTabToArea(b, area);
+    window.resize(900, 500);
+    window.show();
+    a->setAsCurrentTab();
+    QApplication::processEvents();
+    CurrentStageTracker tracker(docks, &stages);
+    docks->setDockWidgetFocused(a);
+    CHECK(stages.currentStage() == one && tracker.focusedPanel() == a, "setup: A, showing one, is focused");
+
+    QComboBox* combo = nullptr;
+    for (QComboBox* candidate : b->findChildren<QComboBox*>()) {
+        if (candidate->findData(static_cast<qlonglong>(two->cacheId())) >= 0) combo = candidate;
+    }
+    CHECK(combo != nullptr, "B's stage dropdown");
+    if (!combo) return;
+    const auto rowOf = [&](const StageRefPtr& stage) { return combo->findData(static_cast<qlonglong>(stage->cacheId())); };
+    const auto entryNames = [&](const StageRefPtr& stage) {
+        return combo->itemText(0) == QStringLiteral("Follow Current Stage (%1)").arg(combo->itemText(rowOf(stage)));
+    };
+    const auto pick = [&](int row) {
+        combo->showPopup();
+        QApplication::processEvents();
+        combo->view()->setCurrentIndex(combo->model()->index(row, 0));
+        QTest::keyClick(combo->view(), Qt::Key_Return);
+        QApplication::processEvents();
+    };
+
+    // B is behind A: its tab has to be clicked first.
+    QTest::mouseClick(b->tabWidget(), Qt::LeftButton);
+    QApplication::processEvents();
+    CHECK(tracker.focusedPanel() == b && stages.currentStage() == two, "B's tab clicked: its stage is current");
+    CHECK(b->displacedStage() == one && entryNames(one), "the entry names the stage B took over from: %s",
+          qPrintable(combo->itemText(0)));
+    pick(0);
+    CHECK(b->followsCurrentStage() && b->currentStage() == one && stages.currentStage() == one,
+          "Follow Current Stage goes back to it");
+    CHECK(!b->displacedStage() && entryNames(one), "and nothing is displaced: %s", qPrintable(combo->itemText(0)));
+
+    pick(rowOf(two));
+    pick(rowOf(three));
+    CHECK(stages.currentStage() == three && b->displacedStage() == one, "from stage to stage: still the first one");
+    pick(0);
+    CHECK(b->currentStage() == one && stages.currentStage() == one, "and back to it");
+
+    // Made current some other way, a stage was chosen: it's the one to follow.
+    pick(rowOf(two));
+    CHECK(b->displacedStage() == one, "setup: B took over from one");
+    stages.setCurrentStage(three);
+    CHECK(!b->displacedStage() && entryNames(three), "a script's choice counts: %s", qPrintable(combo->itemText(0)));
+    pick(0);
+    CHECK(b->currentStage() == three && stages.currentStage() == three, "and is followed");
+
+    pick(rowOf(two));
+    usdcc::usd::makeCurrentEverywhere(&stages, docks, one);
+    CHECK(!b->displacedStage() && b->currentStage() == one, "so does Make Current");
+
+    // The stage it took over from closed since.
+    pick(rowOf(two));
+    CHECK(b->displacedStage() == one, "setup: B took over from one again");
+    stages.closeStage(one);
+    CHECK(!b->displacedStage() && entryNames(two), "closed: B's own is all there is: %s", qPrintable(combo->itemText(0)));
+    pick(0);
+    CHECK(b->followsCurrentStage() && b->currentStage() == two && stages.currentStage() == two, "and it stays on it");
+
+    // Another panel focused: nothing is kept for later.
+    pick(rowOf(three));
+    CHECK(b->displacedStage() == two, "setup: B took over from two");
+    a->setStage(two);
+    a->setAsCurrentTab();
+    docks->setDockWidgetFocused(a);
+    CHECK(!b->displacedStage() && a->displacedStage() == three, "each focused panel its own");
+}
+
 USDCC_TEST(current_stage_undo_and_title) {
     StageManager stages;
     UndoManager undo;
