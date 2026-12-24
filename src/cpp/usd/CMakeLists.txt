@@ -104,6 +104,7 @@ add_library(usdcc_usd SHARED
     src/linear_exr.cpp
     include/usdcc/usd/usd_runtime_info.h
     src/usd_runtime_info.cpp
+    include/usdcc/usd/value_convert.h
     include/usdcc/usd/value_type_info.h
     include/usdcc/usd/xform_math.h
     include/usdcc/usd/xform_stack.h
@@ -132,6 +133,8 @@ add_library(usdcc_usd SHARED
     src/asset_sources.cpp
     src/stage_names.cpp
     src/tf_diagnostic_bridge.cpp
+    src/value_convert.cpp
+    src/value_type_dispatch.h
     src/value_type_info.cpp
     src/xform_math.cpp
     src/xform_stack.cpp

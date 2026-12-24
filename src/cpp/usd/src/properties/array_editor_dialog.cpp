@@ -1,6 +1,7 @@
 #include "usdcc/usd/properties/array_editor_dialog.h"
 
 #include "usdcc/ui/scaled_metrics.h"
+#include "usdcc/usd/value_convert.h"
 
 #include <QAbstractTableModel>
 #include <QApplication>
@@ -12,7 +13,6 @@
 #include <QItemSelectionModel>
 #include <QLabel>
 #include <QPushButton>
-#include <QRegularExpression>
 #include <QStyledItemDelegate>
 #include <QTableView>
 #include <QVBoxLayout>
@@ -112,34 +112,6 @@ public:
 private:
     EditorHints m_hints;
 };
-
-// Parses one pasted line into an element, or returns an empty value.
-VtValue parseElement(const QString& line, const SdfValueTypeName& elementType) {
-    const ValueTypeInfo info = ValueTypeInfo::classify(elementType);
-    const QString trimmed = line.trimmed();
-    if (info.isNumeric() || info.shape == ValueShape::Matrix) {
-        std::vector<double> numbers;
-        static const QRegularExpression separators(QStringLiteral("[\\s,;()\\[\\]]+"));
-        for (const QString& part : trimmed.split(separators, Qt::SkipEmptyParts)) {
-            bool ok = false;
-            numbers.push_back(part.toDouble(&ok));
-            if (!ok) return {};
-        }
-        return makeNumericValue(elementType, numbers);
-    }
-    switch (info.scalarKind) {
-        case ScalarKind::Bool:
-            return VtValue(trimmed == QLatin1String("1") || trimmed.compare(QLatin1String("true"), Qt::CaseInsensitive) == 0);
-        case ScalarKind::String:
-            return VtValue(trimmed.toStdString());
-        case ScalarKind::Token:
-            return VtValue(TfToken(trimmed.toStdString()));
-        case ScalarKind::Asset:
-            return VtValue(SdfAssetPath(trimmed.toStdString()));
-        default:
-            return {};
-    }
-}
 
 }  // namespace
 
@@ -245,7 +217,7 @@ void ArrayEditorDialog::paste() {
     const QStringList lines = QApplication::clipboard()->text().split(QLatin1Char('\n'), Qt::SkipEmptyParts);
     VtValue result = emptyArray(m_arrayType);
     for (const QString& line : lines) {
-        const VtValue element = parseElement(line, m_arrayType.GetScalarType());
+        const VtValue element = valueFromText(line.trimmed().toStdString(), m_arrayType.GetScalarType());
         if (element.IsEmpty() || !insertArrayElement(result, arraySize(result), element)) {
             m_countLabel->setText(tr("Could not parse \"%1\"").arg(line.left(40)));
             return;

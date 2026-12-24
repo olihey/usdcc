@@ -90,6 +90,7 @@ add_executable(usdcc_tests
     stage_sync_test.cpp
     undo_manager_test.cpp
     usda_syntax_test.cpp
+    value_convert_test.cpp
     value_type_info_test.cpp
     variant_actions_test.cpp
     version_test.cpp

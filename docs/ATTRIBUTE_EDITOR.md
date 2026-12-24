@@ -203,7 +203,8 @@ elements.
     selects the source prim. There is no badge for it. See §4.3.
   - locked by a stronger layer: an edit would be overridden
 - **Context menu:** Copy value, Paste value, Reset to default (`attr.Clear()` in the
-  edit target), Copy property path, Show in USDA panel (once M8 exists).
+  edit target), Copy property path, Show in USDA panel (once M8 exists). Paste value isn't
+  built: [VALUE_CLIPBOARD.md](VALUE_CLIPBOARD.md) plans it, with a conversion between types.
 
 ### 4.2 The widget kit (matching the mockup)
 

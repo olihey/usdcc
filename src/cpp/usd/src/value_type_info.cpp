@@ -1,34 +1,7 @@
 #include "usdcc/usd/value_type_info.h"
 
-// GfDuration (the "duration" value type) isn't in every OpenUSD build usdcc
-// is built against; without it, that type is simply not there.
-#if __has_include(<pxr/base/gf/duration.h>)
-#include <pxr/base/gf/duration.h>
-#define USDCC_HAS_GF_DURATION 1
-#else
-#define USDCC_HAS_GF_DURATION 0
-#endif
-#include <pxr/base/gf/half.h>
-#include <pxr/base/gf/matrix2d.h>
-#include <pxr/base/gf/matrix3d.h>
-#include <pxr/base/gf/matrix4d.h>
-#include <pxr/base/gf/quatd.h>
-#include <pxr/base/gf/quatf.h>
-#include <pxr/base/gf/quath.h>
-#include <pxr/base/gf/timeCode.h>
-#include <pxr/base/gf/traits.h>
-#include <pxr/base/gf/vec2d.h>
-#include <pxr/base/gf/vec2f.h>
-#include <pxr/base/gf/vec2h.h>
-#include <pxr/base/gf/vec2i.h>
-#include <pxr/base/gf/vec3d.h>
-#include <pxr/base/gf/vec3f.h>
-#include <pxr/base/gf/vec3h.h>
-#include <pxr/base/gf/vec3i.h>
-#include <pxr/base/gf/vec4d.h>
-#include <pxr/base/gf/vec4f.h>
-#include <pxr/base/gf/vec4h.h>
-#include <pxr/base/gf/vec4i.h>
+#include "value_type_dispatch.h"
+
 #include <pxr/base/tf/type.h>
 #include <pxr/base/vt/array.h>
 #include <pxr/usd/sdf/assetPath.h>
@@ -48,81 +21,9 @@
 namespace usdcc::usd {
 
 using namespace PXR_NS;
+using namespace detail;
 
 namespace {
-
-// Every element type a value (or array element) can have, for the
-// type-dispatching helpers below. SdfOpaqueValue (opaque/group) is left out
-// on purpose: no value of it can be authored.
-template <class... Ts>
-struct TypeList {};
-#if USDCC_HAS_GF_DURATION
-using ElementTypes =
-    TypeList<bool, unsigned char, int, unsigned int, int64_t, uint64_t, GfHalf, float, double, GfTimeCode, GfDuration,
-             std::string, TfToken, SdfAssetPath, SdfPathExpression, GfVec2i, GfVec3i, GfVec4i, GfVec2h, GfVec3h,
-             GfVec4h, GfVec2f, GfVec3f, GfVec4f, GfVec2d, GfVec3d, GfVec4d, GfQuath, GfQuatf, GfQuatd, GfMatrix2d,
-             GfMatrix3d, GfMatrix4d>;
-template <class T>
-constexpr bool kIsDuration = std::is_same_v<T, GfDuration>;
-#else
-using ElementTypes =
-    TypeList<bool, unsigned char, int, unsigned int, int64_t, uint64_t, GfHalf, float, double, GfTimeCode,
-             std::string, TfToken, SdfAssetPath, SdfPathExpression, GfVec2i, GfVec3i, GfVec4i, GfVec2h, GfVec3h,
-             GfVec4h, GfVec2f, GfVec3f, GfVec4f, GfVec2d, GfVec3d, GfVec4d, GfQuath, GfQuatf, GfQuatd, GfMatrix2d,
-             GfMatrix3d, GfMatrix4d>;
-template <class T>
-constexpr bool kIsDuration = false;
-#endif
-
-// Calls f.template operator()<T>() for the T whose TfType is `type`.
-template <class F, class... Ts>
-bool visitType(const TfType& type, F&& f, TypeList<Ts...>) {
-    return ((type == TfType::Find<Ts>() ? (f.template operator()<Ts>(), true) : false) || ...);
-}
-template <class F>
-bool visitType(const TfType& type, F&& f) {
-    return visitType(type, std::forward<F>(f), ElementTypes{});
-}
-
-// Calls f.template operator()<T>() for the T such that `value` holds a VtArray<T>.
-template <class F, class... Ts>
-bool visitArray(const VtValue& value, F&& f, TypeList<Ts...>) {
-    return ((value.IsHolding<VtArray<Ts>>() ? (f.template operator()<Ts>(), true) : false) || ...);
-}
-template <class F>
-bool visitArray(const VtValue& value, F&& f) {
-    return visitArray(value, std::forward<F>(f), ElementTypes{});
-}
-
-template <class T>
-constexpr bool kIsNumber = (std::is_arithmetic_v<T> && !std::is_same_v<T, bool>) || std::is_same_v<T, GfHalf> ||
-                           std::is_same_v<T, GfTimeCode> || kIsDuration<T>;
-
-template <class T>
-double toDouble(const T& v) {
-    if constexpr (std::is_same_v<T, GfHalf>) {
-        return static_cast<float>(v);
-    } else if constexpr (std::is_same_v<T, GfTimeCode> || kIsDuration<T>) {
-        return v.GetValue();
-    } else {
-        return static_cast<double>(v);
-    }
-}
-
-template <class T>
-T fromDouble(double d) {
-    if constexpr (std::is_same_v<T, GfHalf>) {
-        return GfHalf(static_cast<float>(d));
-    } else if constexpr (std::is_same_v<T, GfTimeCode> || kIsDuration<T>) {
-        return T(d);
-    } else if constexpr (std::is_integral_v<T>) {
-        const double lo = static_cast<double>(std::numeric_limits<T>::lowest());
-        const double hi = static_cast<double>(std::numeric_limits<T>::max());
-        return static_cast<T>(std::clamp(std::round(d), lo, hi));
-    } else {
-        return static_cast<T>(d);
-    }
-}
 
 template <class T>
 std::vector<double> componentsOf(const T& v) {
