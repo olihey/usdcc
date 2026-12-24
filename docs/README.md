@@ -42,6 +42,7 @@ Step by step, in [guides](guides/README.md):
 | [ATTRIBUTE_EDITOR.md](ATTRIBUTE_EDITOR.md) | The Attribute Editor |
 | [APPLIED_SCHEMAS.md](APPLIED_SCHEMAS.md) | Applying and removing API schemas on a prim |
 | [RELATIONSHIPS.md](RELATIONSHIPS.md) | Relationship targets in the Attribute Editor |
+| [VALUE_CLIPBOARD.md](VALUE_CLIPBOARD.md) | Copy and paste of attribute values in every editor, converted when the types differ; animation, connections and relationship targets too |
 | [SCHEMAS.md](SCHEMAS.md) | The Schemas panel, the Schema Editor and Promote to Schema |
 | [PRIMVAR_VIEWER.md](PRIMVAR_VIEWER.md) | Primvars: values, overlays, Color By, the UV View, editing |
 | [PRIMVAR_VISUALIZERS.md](PRIMVAR_VISUALIZERS.md) | Primvars drawn as lines in the viewport, by prim type: normals and face normals |
@@ -192,7 +193,6 @@ next to Houdini, Maya and Blender, in the order to add it.
 | [REVISION_LABELS.md](REVISION_LABELS.md) | A list of labels per library on the asset server, unique and shared ones, and labels in the Open dialog with a filter (built) |
 | [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) | Copy and paste of prims, Duplicate, Make Local, flattening |
 | [RENDER_PASSES.md](RENDER_PASSES.md) | Render passes: choosing which objects each render has, in the Render Settings panel, final renders and the viewport |
-| [VALUE_CLIPBOARD.md](VALUE_CLIPBOARD.md) | Copy and paste of attribute values in every editor, converted when the types differ; animation, connections and relationship targets too |
 | [STAGE_PACKAGE.md](STAGE_PACKAGE.md) | File > Package Stage: a stage and all its files in one folder, zip or usdz |
 | [FILE_DROP.md](FILE_DROP.md) | Dropping files onto the viewport, the Outliner and other panels |
 | [BLENDER_IMPORT.md](BLENDER_IMPORT.md) | Importing `.blend` files |

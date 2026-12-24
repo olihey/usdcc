@@ -1,17 +1,22 @@
 #include "usdcc/usd/properties/array_editor_dialog.h"
 
 #include "usdcc/ui/scaled_metrics.h"
+#include "usdcc/usd/properties/value_clipboard.h"
+#include "usdcc/usd/properties/value_menu.h"
 #include "usdcc/usd/value_convert.h"
 
 #include <QAbstractTableModel>
 #include <QApplication>
 #include <QClipboard>
+#include <QCursor>
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QItemSelectionModel>
 #include <QLabel>
+#include <QMenu>
+#include <QMimeData>
 #include <QPushButton>
 #include <QStyledItemDelegate>
 #include <QTableView>
@@ -117,7 +122,7 @@ private:
 
 ArrayEditorDialog::ArrayEditorDialog(const VtValue& array, const SdfValueTypeName& arrayType, EditorHints hints,
                                      const QString& title, QWidget* parent)
-    : QDialog(parent), m_arrayType(arrayType) {
+    : QDialog(parent), m_arrayType(arrayType), m_hints(hints) {
     setWindowTitle(tr("Edit %1").arg(title));
     resize(520, 480);
 
@@ -137,8 +142,14 @@ ArrayEditorDialog::ArrayEditorDialog(const VtValue& array, const SdfValueTypeNam
     auto* insert = new QPushButton(tr("Insert"), this);
     auto* remove = new QPushButton(tr("Remove"), this);
     auto* resizeButton = new QPushButton(tr("Resize\xE2\x80\xA6"), this);
-    auto* pasteButton = new QPushButton(tr("Paste Lines"), this);
-    pasteButton->setToolTip(tr("Replace the array with the clipboard's lines, one element per line"));
+    auto* copyButton = new QPushButton(tr("Copy"), this);
+    copyButton->setObjectName(QStringLiteral("copyButton"));
+    copyButton->setToolTip(tr("Copy the selected elements, or all of them without a selection"));
+    auto* pasteButton = new QPushButton(tr("Paste"), this);
+    pasteButton->setObjectName(QStringLiteral("pasteButton"));
+    pasteButton->setToolTip(tr(
+        "A copied array replaces the elements, a copied value is added as one more,\n"
+        "and text replaces them with one element per line"));
     m_countLabel = new QLabel(this);
 
     auto* tools = new QHBoxLayout;
@@ -146,6 +157,7 @@ ArrayEditorDialog::ArrayEditorDialog(const VtValue& array, const SdfValueTypeNam
     tools->addWidget(insert);
     tools->addWidget(remove);
     tools->addWidget(resizeButton);
+    tools->addWidget(copyButton);
     tools->addWidget(pasteButton);
     tools->addStretch(1);
     tools->addWidget(m_countLabel);
@@ -163,6 +175,7 @@ ArrayEditorDialog::ArrayEditorDialog(const VtValue& array, const SdfValueTypeNam
     connect(insert, &QPushButton::clicked, this, &ArrayEditorDialog::insertElement);
     connect(remove, &QPushButton::clicked, this, &ArrayEditorDialog::removeElements);
     connect(resizeButton, &QPushButton::clicked, this, &ArrayEditorDialog::resizeElements);
+    connect(copyButton, &QPushButton::clicked, this, &ArrayEditorDialog::copy);
     connect(pasteButton, &QPushButton::clicked, this, &ArrayEditorDialog::paste);
     updateCount();
 }
@@ -213,7 +226,57 @@ void ArrayEditorDialog::resizeElements() {
     }
 }
 
+void ArrayEditorDialog::copy() {
+    std::vector<std::size_t> rows;
+    for (const QModelIndex& index : m_view->selectionModel()->selectedRows()) rows.push_back(static_cast<std::size_t>(index.row()));
+    std::sort(rows.begin(), rows.end());
+    CopiedProperty copied;
+    copied.type = m_arrayType;
+    // All of them share the array's data: nothing is copied until it is pasted somewhere else.
+    copied.value = rows.empty() ? m_model->array() : arrayElements(m_model->array(), rows);
+    copied.colorSpace = m_hints.colorSpace;
+    copied.anchor = layerFolder(m_hints.anchorLayer).toStdString();
+    copyProperty(copied);
+    m_countLabel->setText(tr("%n element(s) copied", nullptr, static_cast<int>(arraySize(copied.value))));
+}
+
+void ArrayEditorDialog::pasteCopied(const CopiedProperty& copied) {
+    const bool whole = copied.hasValue() ? copied.type.IsArray() : copied.targets.size() > 1;
+    const PasteOffer offer = pasteOffer(copied, whole ? m_arrayType : m_arrayType.GetScalarType(), m_hints);
+    if (offer.choices.empty()) {
+        m_countLabel->setText(offer.reason);
+        return;
+    }
+    const PasteChoice* choice = &offer.choices.front();
+    if (!offer.direct()) {
+        // Something is lost, or there is a choice: each way shows the value it gives.
+        QMenu menu(this);
+        for (std::size_t i = 0; i < offer.choices.size(); ++i) {
+            const PasteChoice& way = offer.choices[i];
+            menu.addAction(swatchIcon(way.value, m_arrayType, m_hints.colorSpace), pasteChoiceText(way))->setData(static_cast<int>(i));
+        }
+        const QAction* picked = menu.exec(QCursor::pos());
+        if (!picked) return;
+        choice = &offer.choices[static_cast<std::size_t>(picked->data().toInt())];
+    }
+    if (whole) {
+        m_model->reset(choice->value);
+    } else {
+        const int rows = m_model->rowCount();
+        m_model->insertAt(rows, choice->value);
+        m_view->selectRow(rows);
+        m_view->scrollToBottom();
+    }
+    updateCount();
+}
+
 void ArrayEditorDialog::paste() {
+    // A value copied in usdcc, here or in another window. Text from anywhere else is lines.
+    const QMimeData* data = QApplication::clipboard()->mimeData();
+    if (data && data->hasFormat(QLatin1String(kValueMimeType))) {
+        const std::optional<CopiedProperty> copied = propertyFromMimeData(data);
+        if (copied && (copied->hasValue() || !copied->targets.empty())) return pasteCopied(*copied);
+    }
     const QStringList lines = QApplication::clipboard()->text().split(QLatin1Char('\n'), Qt::SkipEmptyParts);
     VtValue result = emptyArray(m_arrayType);
     for (const QString& line : lines) {

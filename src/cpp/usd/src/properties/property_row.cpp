@@ -4,6 +4,7 @@
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/usd/properties/property_editor.h"
 #include "usdcc/usd/properties/property_style.h"
+#include "usdcc/usd/properties/value_menu.h"
 
 #include <QApplication>
 
@@ -297,9 +298,22 @@ void PropertyRow::updateBadge() {
 
 void PropertyRow::contextMenuEvent(QContextMenuEvent* event) {
     QMenu menu(this);
-    menu.addAction(tr("Copy Value"), this, [this]() {
-        QApplication::clipboard()->setText(QString::fromStdString(formatValue(m_editor->value(), 6, 64)));
-    });
+    populateMenu(&menu);
+    menu.exec(event->globalPos());
+}
+
+void PropertyRow::populateMenu(QMenu* menuToFill) {
+    QMenu& menu = *menuToFill;
+    if (m_valueEntries != ValueEntries::None) {
+        ValueMenuOptions options;
+        options.from = m_propertyPath;
+        options.details = m_copyDetails;
+        options.paste = m_valueEntries == ValueEntries::CopyAndPaste;
+        // Its value has no effect while it is connected.
+        if (!m_connectedSource.isEmpty()) options.whyNotPaste = tr("The value comes from %1").arg(m_connectedSource);
+        addValueActions(&menu, m_editor, options);
+    }
+    if (m_clipboardMenu) m_clipboardMenu(&menu);
     QAction* copyPath = menu.addAction(tr("Copy Property Path"), this,
                                        [this]() { QApplication::clipboard()->setText(m_propertyPath); });
     copyPath->setEnabled(!m_propertyPath.isEmpty());
@@ -321,7 +335,6 @@ void PropertyRow::contextMenuEvent(QContextMenuEvent* event) {
         menu.addSeparator();
         m_extraMenu(&menu);
     }
-    menu.exec(event->globalPos());
 }
 
 }  // namespace usdcc::usd::properties

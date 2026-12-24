@@ -30,6 +30,13 @@ struct ValueLimits {
     std::vector<int> intOptions;                 // an int is one of these
     // A number, and each component of a vector, is clamped to it.
     std::optional<std::pair<double, double>> hardRange;
+    // Colors (docs/VALUE_CLIPBOARD.md §5.1): the OpenUSD color space the value is in, and the
+    // one the attribute it is converted for is in; empty for the working space. When a color
+    // goes from one to another, conversions() gives it both ways: converted, labelled
+    // "Converted to lin_rec709_scene", and its numbers as they are, labelled
+    // "Numbers as They Are (lin_ap1_scene)".
+    PXR_NS::TfToken sourceColorSpace;
+    PXR_NS::TfToken targetColorSpace;
 };
 
 // One way a value can become a value of another type.

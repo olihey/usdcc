@@ -361,6 +361,20 @@ bool insertArrayElement(VtValue& array, std::size_t index, const VtValue& elemen
     return ok;
 }
 
+VtValue arrayElements(const VtValue& array, const std::vector<std::size_t>& indices) {
+    VtValue picked;
+    visitArray(array, [&]<class T>() {
+        const VtArray<T>& all = array.UncheckedGet<VtArray<T>>();
+        VtArray<T> some;
+        some.reserve(indices.size());
+        for (const std::size_t index : indices) {
+            if (index < all.size()) some.push_back(all[index]);
+        }
+        picked = VtValue(std::move(some));
+    });
+    return picked;
+}
+
 bool removeArrayElement(VtValue& array, std::size_t index) {
     bool ok = false;
     visitArray(array, [&]<class T>() {

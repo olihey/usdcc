@@ -642,6 +642,190 @@ CopiedKeys& keyClipboard() {
     return clipboard;
 }
 
+// --- One attribute's animation onto any other (docs/VALUE_CLIPBOARD.md §7.3) -------------------
+
+namespace {
+
+// `knot` moved by `offset` and holding values of `type`: its interpolation and tangents kept.
+TsKnot knotAs(const TsKnot& knot, const TfType& type, double offset) {
+    if (knot.GetValueType() == type) {
+        TsKnot moved = knot;
+        moved.SetTime(knot.GetTime() + offset);
+        return moved;
+    }
+    TsKnot cast(type);
+    cast.SetTime(knot.GetTime() + offset);
+    cast.SetNextInterpolation(knot.GetNextInterpolation());
+    VtValue value;
+    knot.GetValue(&value);
+    cast.SetValue(asType(asDouble(value), type));
+    if (knot.IsDualValued()) {
+        VtValue pre;
+        knot.GetPreValue(&pre);
+        cast.SetPreValue(asType(asDouble(pre), type));
+    }
+    VtValue slope;
+    cast.SetPreTanWidth(knot.GetPreTanWidth());
+    if (knot.GetPreTanSlope(&slope)) cast.SetPreTanSlope(asType(asDouble(slope), type));
+    cast.SetPreTanAlgorithm(knot.GetPreTanAlgorithm());
+    cast.SetPostTanWidth(knot.GetPostTanWidth());
+    if (knot.GetPostTanSlope(&slope)) cast.SetPostTanSlope(asType(asDouble(slope), type));
+    cast.SetPostTanAlgorithm(knot.GetPostTanAlgorithm());
+    cast.SetCustomData(knot.GetCustomData());
+    return cast;
+}
+
+// The whole curve moved by `offset`, as a spline of `type`. An inner loop isn't kept: OpenUSD
+// 26.11 deprecates them, and the knots it repeats are.
+TsSpline splineAs(const TsSpline& spline, const TfType& type, double offset) {
+    TsSpline cast(type);
+    cast.SetCurveType(spline.GetCurveType());
+    cast.SetPreExtrapolation(spline.GetPreExtrapolation());
+    cast.SetPostExtrapolation(spline.GetPostExtrapolation());
+    for (const TsKnot& knot : knotsOf(spline)) cast.SetKnot(knotAs(knot, type, offset));
+    return cast;
+}
+
+// The samples bakeToSamples() gives for a curve: one at every whole frame from its first knot
+// to its last, and one at each knot.
+std::vector<std::pair<double, VtValue>> bakedSamples(const TsSpline& spline) {
+    std::vector<std::pair<double, VtValue>> samples;
+    const std::vector<TsKnot> knots = knotsOf(spline);
+    if (knots.empty()) return samples;
+    std::vector<double> times;
+    for (double frame = std::ceil(knots.front().GetTime()); frame <= std::floor(knots.back().GetTime()) + 1e-9; frame += 1.0) {
+        times.push_back(frame);
+    }
+    for (const TsKnot& knot : knots) times.push_back(knot.GetTime());
+    std::sort(times.begin(), times.end());
+    times.erase(std::unique(times.begin(), times.end(), sameTime), times.end());
+    for (const double time : times) {
+        VtValue value;
+        if (spline.Eval(time, &value) && !value.IsEmpty()) samples.emplace_back(time, value);
+    }
+    return samples;
+}
+
+}  // namespace
+
+std::vector<double> CopiedAnimation::times() const {
+    std::vector<double> times;
+    if (!spline.IsEmpty()) {
+        for (const TsKnot& knot : knotsOf(spline)) times.push_back(knot.GetTime());
+    } else {
+        for (const auto& [time, value] : samples) times.push_back(time);
+    }
+    std::sort(times.begin(), times.end());
+    return times;
+}
+
+VtValue CopiedAnimation::firstValue() const {
+    VtValue value;
+    if (!spline.IsEmpty()) {
+        const std::vector<TsKnot> knots = knotsOf(spline);
+        if (!knots.empty()) knots.front().GetValue(&value);
+        return value;
+    }
+    const auto earliest = std::min_element(samples.begin(), samples.end(),
+                                           [](const auto& a, const auto& b) { return a.first < b.first; });
+    return earliest == samples.end() ? value : earliest->second;
+}
+
+CopiedAnimation copyAnimation(const UsdAttribute& attribute) {
+    CopiedAnimation copied;
+    if (!attribute) return copied;
+    copied.type = attribute.GetTypeName();
+    if (const UsdStagePtr stage = attribute.GetStage()) copied.timeCodesPerSecond = stage->GetTimeCodesPerSecond();
+    if (splineDriven(attribute)) {
+        copied.spline = attribute.GetSpline();
+        return copied;
+    }
+    std::vector<double> times;
+    attribute.GetTimeSamples(&times);
+    for (const double time : times) {
+        VtValue value;
+        if (attribute.Get(&value, time) && !value.IsEmpty()) copied.samples.emplace_back(time, value);
+    }
+    return copied;
+}
+
+std::optional<PastedAnimation> pasteAnimation(const CopiedAnimation& copied, const UsdAttribute& attribute, PasteWay way,
+                                              double currentTime, std::size_t choice, const ValueLimits& limits, std::string* why) {
+    const auto refuse = [why](const std::string& reason) {
+        if (why) *why = reason;
+        return std::optional<PastedAnimation>();
+    };
+    if (!attribute) return refuse("There is no such attribute");
+    const std::vector<double> copiedTimes = copied.times();
+    if (copiedTimes.empty()) return refuse("There is no animation to paste");
+    const bool replace = way == PasteWay::Replace || way == PasteWay::ReplaceFromCurrentFrame;
+    const bool fromFrame = way == PasteWay::ReplaceFromCurrentFrame || way == PasteWay::MergeFromCurrentFrame;
+    const double offset = fromFrame ? currentTime - copiedTimes.front() : 0.0;
+    PastedAnimation pasted;
+
+    // A curve stays one where the attribute can have it.
+    if (!copied.spline.IsEmpty() && canHaveCurve(attribute) && (replace || hasCurve(attribute))) {
+        const TfType type = scalarType(attribute);
+        TsSpline spline;
+        if (replace) {
+            if (const SdfAttributeSpecHandle spec = editTargetSpec(attribute)) {
+                spec->ClearInfo(SdfFieldKeys->TimeSamples);
+                spec->ClearInfo(SdfFieldKeys->Spline);
+            }
+            spline = splineAs(copied.spline, type, offset);
+        } else {
+            localizeAnimation(attribute);
+            spline = attribute.GetSpline();
+            for (const TsKnot& knot : knotsOf(copied.spline)) spline.SetKnot(knotAs(knot, type, offset));
+        }
+        if (!attribute.SetSpline(spline)) return refuse("USD refused the curve");
+        pasted.keys = static_cast<int>(copiedTimes.size());
+        pasted.first = copiedTimes.front() + offset;
+        pasted.last = copiedTimes.back() + offset;
+        pasted.curve = true;
+        return pasted;
+    }
+
+    const std::vector<std::pair<double, VtValue>> keys = copied.spline.IsEmpty() ? copied.samples : bakedSamples(copied.spline);
+    const SdfValueTypeName target = attribute.GetTypeName();
+    std::vector<double> times;
+    std::vector<VtValue> values;
+    for (const auto& [time, value] : keys) {
+        const std::vector<Conversion> ways = conversions(value, copied.type, target, limits);
+        const Conversion& taken = choice < ways.size() ? ways[choice] : ways.front();
+        if (taken.fidelity == Fidelity::Impossible) return refuse(taken.reason);
+        times.push_back(time + offset);
+        values.push_back(taken.value);
+    }
+    if (times.empty()) return refuse("There is no animation to paste");
+    if (replace) {
+        if (!setSamples(attribute, times, values)) return refuse("USD refused a key");
+    } else {
+        for (std::size_t i = 0; i < times.size(); ++i) {
+            if (!setValue(attribute, values[i], UsdTimeCode(times[i]), /*autoKey=*/true)) return refuse("USD refused a key");
+        }
+    }
+    pasted.keys = static_cast<int>(times.size());
+    pasted.first = *std::min_element(times.begin(), times.end());
+    pasted.last = *std::max_element(times.begin(), times.end());
+    return pasted;
+}
+
+bool growTimeRange(const UsdStagePtr& stage, double first, double last) {
+    if (!stage || !stage->HasAuthoredTimeCodeRange()) return false;
+    const SdfLayerHandle root = stage->GetRootLayer();
+    bool grown = false;
+    if (first < stage->GetStartTimeCode()) {
+        root->SetStartTimeCode(first);
+        grown = true;
+    }
+    if (last > stage->GetEndTimeCode()) {
+        root->SetEndTimeCode(last);
+        grown = true;
+    }
+    return grown;
+}
+
 namespace {
 std::atomic<bool> g_autoKey{false};
 }

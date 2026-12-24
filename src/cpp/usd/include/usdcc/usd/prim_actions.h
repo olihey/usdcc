@@ -1,5 +1,6 @@
 #pragma once
 
+#include "usdcc/usd/anim_edit.h"
 #include "usdcc/usd/composition_arcs.h"
 #include "usdcc/usd/stage.h"
 
@@ -187,6 +188,21 @@ bool addRelationshipTarget(UndoManager& undo, const StageRefPtr& stage, const PX
                            const PXR_NS::TfToken& relationship, const PXR_NS::SdfPath& target, bool replace);
 bool removeRelationshipTarget(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& path,
                               const PXR_NS::TfToken& relationship, const PXR_NS::SdfPath& target);
+
+// Makes `targets` the relationship's targets, or with `add` appends those of them it
+// doesn't have (docs/VALUE_CLIPBOARD.md §7.2). One undo step; the relationship is created
+// if needed. False when that changes nothing.
+bool setRelationshipTargets(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& path,
+                            const PXR_NS::TfToken& relationship, const PXR_NS::SdfPathVector& targets, bool add);
+
+// anim::pasteAnimation() onto the attribute at `attribute`, at the stage's time, as one undo
+// step named after the way ("Replace Animation of %1"). Keys that land outside the stage's
+// range widen it (docs/VALUE_CLIPBOARD.md decision 9): its authored range in the root layer,
+// in the same step, and a playback range set in the app. Nothing, with `why`, when the paste
+// is refused; nothing is changed then.
+std::optional<anim::PastedAnimation> pasteAnimation(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& attribute,
+                                                    const anim::CopiedAnimation& copied, anim::PasteWay way, std::size_t choice = 0,
+                                                    const ValueLimits& limits = {}, QString* why = nullptr);
 
 // UsdShade connections (shade_connections.h), in the stage's edit target, one undo
 // step each. `receiver` and `source` are attribute paths. Connecting replaces the

@@ -606,6 +606,8 @@ its notes in the Attribute Editor. **Not tried:** Linux, a big selection's speed
 - **Virtual:** only the rows on screen are formatted. A 1000×1000 grid (a million points) was read in 2 ms
   and shown in 7 ms, in `primvars_values_million_points`.
 - **Copy** (Ctrl+C, or the menu): the selected cells, tab-separated, under a line of their columns' names.
+  And, for usdcc itself, the rows of the first selected column that holds values as an array of its type,
+  which pastes onto an attribute ([VALUE_CLIPBOARD.md](VALUE_CLIPBOARD.md) §6).
   Select Column too. Not done: sorting, filtering, editing (phase 8).
 - **Python views:** `usdcc.ui.PrimvarView` (`create_widget()`, `context_changed(context, focus_only)`,
   `save_state()`, `restore_state()`), registered with `usdcc.primvars.register_view(id, label, cls,

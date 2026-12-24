@@ -42,6 +42,9 @@
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/properties/property_row.h"
 #include "usdcc/usd/properties/transform_stack_editor.h"
+#include "usdcc/usd/properties/value_clipboard.h"
+#include "usdcc/usd/properties/value_menu.h"
+#include "usdcc/usd/value_convert.h"
 #include "usdcc/usd/primvar_info.h"
 #include "usdcc/usd/primvar_views.h"
 #include "usdcc/usd/property_categorizer.h"
@@ -70,6 +73,7 @@
 
 #include <QAbstractSpinBox>
 #include <QAction>
+#include <QActionGroup>
 #include <QApplication>
 #include <QComboBox>
 #include <QDir>
@@ -86,6 +90,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QTimer>
@@ -647,6 +652,7 @@ void PropertySheet::rebuild() {
             Row row;
             row.searchText = QStringLiteral("binding material:binding");
             buildRelationshipEditor(row, kMaterialBinding, tr("Binding"));
+            wireClipboard(row);
             row.row->setLabelWidth(kLabelWidth);
             row.section = section;
             updateRowState(row);
@@ -887,6 +893,7 @@ PropertySheet::Row PropertySheet::buildShaderInputRow(const UsdPrim& prim, const
     row.row->setPropertyPath(qs(prim.GetPath().AppendProperty(input.attribute).GetString()));
     row.row->setObjectName(QStringLiteral("shaderInput"));
     row.row->setProperty("attribute", name);
+    wireClipboard(row, !exists && UsdShadeConnectableAPI(prim) ? prim.GetPath().AppendProperty(input.attribute) : SdfPath());
     updateRowState(row);
     return row;
 }
@@ -910,6 +917,7 @@ void PropertySheet::buildTransformStack(const UsdPrim& prim, CategorySection* se
         if (row.binding) {
             connect(row.binding, &AttributeBinding::editCommitted, this, [this]() { queueProcessPendingChanges(); });
         }
+        wireClipboard(row);
         m_rows.push_back(row);
         inStack.insert(opRow.attrName);
     }
@@ -952,9 +960,11 @@ void PropertySheet::setUpUnusedOp(const Row& row) {
 
 void PropertySheet::buildPrimSection(const UsdPrim& prim, QVBoxLayout* layout) {
     m_primSection = makeSection(QStringLiteral("prim"), tr("Prim"));
-    auto addRow = [this](const QString& label, PropertyEditor* editor) {
+    auto addRow = [this](const QString& label, PropertyEditor* editor,
+                         PropertyRow::ValueEntries entries = PropertyRow::ValueEntries::CopyAndPaste) {
         auto* row = new PropertyRow(label, editor);
         row->setLabelWidth(kLabelWidth);
+        row->setValueEntries(entries);
         m_primSection->addRow(row);
         return editor;
     };
@@ -971,7 +981,7 @@ void PropertySheet::buildPrimSection(const UsdPrim& prim, QVBoxLayout* layout) {
     m_header.active = addRow(tr("Active"), properties::createPropertyEditor(SdfValueTypeNames->Bool));
     m_header.instanceable = addRow(tr("Instanceable"), properties::createPropertyEditor(SdfValueTypeNames->Bool));
     m_header.schemas = new properties::SchemaPillsEditor();
-    addRow(tr("Applied Schemas"), m_header.schemas);
+    addRow(tr("Applied Schemas"), m_header.schemas, PropertyRow::ValueEntries::None);  // pills, not a value
     connect(m_header.schemas, &properties::SchemaPillsEditor::removeRequested, this, [this](const QString& schema) {
         // Queued: removing rebuilds this panel, the pill included.
         QMetaObject::invokeMethod(this, [this, schema]() { removeSchemaInteractively(schema); }, Qt::QueuedConnection);
@@ -1623,6 +1633,7 @@ PropertySheet::Row PropertySheet::buildRow(const UsdProperty& property, const Pr
     row.row->setLabelWidth(kLabelWidth);
     row.row->setLabelToolTip(tooltip);
     row.row->setPropertyPath(qs(property.GetPath().GetString()));
+    wireClipboard(row);
     updateRowState(row);
     return row;
 }
@@ -1919,6 +1930,281 @@ void PropertySheet::wireKeys(Row& row) {
     connect(row.row, &PropertyRow::removeKeyRequested, this, [act]() { act(tr("Remove Key"), &anim::removeKey); });
     connect(row.row, &PropertyRow::removeAnimationRequested, this,
             [act]() { act(tr("Remove Animation"), &anim::removeAnimation); });
+}
+
+// --- The clipboard (docs/VALUE_CLIPBOARD.md §7) ------------------------------------------------
+
+namespace {
+
+// What a copied path belongs to: the identifier of the stage's root layer.
+std::string stageKey(const StageRefPtr& stage) {
+    return stage ? stage->usdStage()->GetRootLayer()->GetIdentifier() : std::string();
+}
+
+// An entry that can't be used, which says why in its tooltip.
+void addGreyed(QMenu* menu, const QString& text, const QString& why, const QString& name) {
+    QAction* action = menu->addAction(text);
+    action->setObjectName(name);
+    action->setEnabled(false);
+    action->setToolTip(why);
+}
+
+// A menu whose checkable entries are ticked without closing it: Paste Animation's conversions.
+class ChoiceMenu : public QMenu {
+public:
+    using QMenu::QMenu;
+
+protected:
+    void mouseReleaseEvent(QMouseEvent* event) override {
+        QAction* action = actionAt(event->pos());
+        if (action && action->isCheckable() && action->isEnabled()) {
+            action->trigger();
+            return;
+        }
+        QMenu::mouseReleaseEvent(event);
+    }
+};
+
+}  // namespace
+
+void PropertySheet::wireClipboard(Row& row, const SdfPath& pendingInput) {
+    if (!row.row || !row.editor) return;
+    if (!row.relationship.IsEmpty()) {
+        row.row->setValueEntries(PropertyRow::ValueEntries::None);  // targets, not a value
+        row.row->setClipboardMenu([this, name = row.relationship](QMenu* menu) { addTargetEntries(menu, name); });
+        return;
+    }
+    const UsdAttribute attr = row.property.As<UsdAttribute>();
+    const SdfPath path = attr ? attr.GetPath() : pendingInput;
+    if (path.IsEmpty()) return;
+    if (row.shaderOutput) {
+        // An output has no value to paste, and is copied for its path: what Paste Connection
+        // connects an input to.
+        row.row->setValueEntries(PropertyRow::ValueEntries::CopyOnly);
+        row.row->setCopyDetails([this, path](properties::CopiedProperty& copy) {
+            const UsdAttribute output = m_stage ? m_stage->usdStage()->GetAttributeAtPath(path) : UsdAttribute();
+            copy.type = output ? output.GetTypeName() : SdfValueTypeName();
+            copy.value = VtValue();
+            copy.connection = path;
+            copy.stage = stageKey(m_stage);
+        });
+        return;
+    }
+    row.row->setCopyDetails([this, path](properties::CopiedProperty& copy) {
+        copy.stage = stageKey(m_stage);
+        if (!m_stage) return;
+        if (const UsdAttribute attribute = m_stage->usdStage()->GetAttributeAtPath(path)) copy.connection = connectedSource(attribute);
+    });
+    const bool animatable = attr.IsValid();
+    const bool receiver = attr ? isReceiver(attr) : true;
+    row.row->setClipboardMenu([this, path, animatable, receiver, editor = QPointer<PropertyEditor>(row.editor)](QMenu* menu) {
+        if (!editor) return;
+        if (animatable) addAnimationEntries(menu, path, editor);
+        if (receiver) addConnectionEntry(menu, path, editor);
+    });
+}
+
+void PropertySheet::addAnimationEntries(QMenu* menu, const SdfPath& path, PropertyEditor* editor) {
+    if (!m_stage || !m_undoManager) return;
+    const UsdAttribute attribute = m_stage->usdStage()->GetAttributeAtPath(path);
+    if (!attribute) return;
+    menu->setToolTipsVisible(true);
+    QAction* copy = menu->addAction(tr("Copy Animation"), this, [this, path, colorSpace = editor->hints().colorSpace]() {
+        if (!m_stage) return;
+        const anim::CopiedAnimation animation = anim::copyAnimation(m_stage->usdStage()->GetAttributeAtPath(path));
+        if (animation.empty()) return;
+        properties::CopiedProperty copied;
+        copied.type = animation.type;
+        copied.from = path.GetString();
+        copied.stage = stageKey(m_stage);
+        copied.colorSpace = colorSpace;
+        copied.samples = animation.samples;
+        copied.spline = animation.spline;
+        copied.timeCodesPerSecond = animation.timeCodesPerSecond;
+        properties::copyProperty(copied);
+    });
+    copy->setObjectName(QStringLiteral("copyAnimation"));
+    if (!anim::isAnimated(attribute)) {
+        copy->setEnabled(false);
+        copy->setToolTip(tr("This attribute is not animated"));
+    }
+
+    const QString name = QStringLiteral("pasteAnimation");
+    const std::optional<properties::CopiedProperty> copied = properties::copiedProperty();
+    if (editor->isReadOnly() || !prim_actions::isEditable(attribute.GetPrim())) {
+        return addGreyed(menu, tr("Paste Animation"), tr("This value is read-only"), name);
+    }
+    if (!copied || !copied->hasAnimation()) return addGreyed(menu, tr("Paste Animation"), tr("No animation to paste"), name);
+    anim::CopiedAnimation animation;
+    animation.type = copied->type;
+    animation.samples = copied->samples;
+    animation.spline = copied->spline;
+    animation.timeCodesPerSecond = copied->timeCodesPerSecond;
+    // Judged from the first key, and a choice among conversions is made once for every key.
+    ValueLimits limits = properties::valueLimits(editor->hints());
+    limits.sourceColorSpace = copied->colorSpace;
+    const SdfValueTypeName type = attribute.GetTypeName();
+    const std::vector<Conversion> conversionsOfFirst = conversions(animation.firstValue(), animation.type, type, limits);
+    if (conversionsOfFirst.front().fidelity == Fidelity::Impossible) {
+        return addGreyed(menu, tr("Paste Animation"), qs(conversionsOfFirst.front().reason), name);
+    }
+    auto* ways = new ChoiceMenu(tr("Paste Animation"), menu);
+    ways->setObjectName(name);
+    ways->setToolTipsVisible(true);
+    menu->addMenu(ways);
+    auto* choices = new QActionGroup(ways);
+    if (conversionsOfFirst.size() > 1) {
+        for (std::size_t i = 0; i < conversionsOfFirst.size(); ++i) {
+            const Conversion& conversion = conversionsOfFirst[i];
+            const properties::PasteChoice choice{qs(conversion.label), conversion.value, conversion.fidelity};
+            QAction* action = ways->addAction(properties::swatchIcon(conversion.value, type, editor->hints().colorSpace),
+                                              properties::pasteChoiceText(choice));
+            action->setCheckable(true);
+            action->setChecked(i == 0);
+            action->setData(static_cast<int>(i));
+            action->setToolTip(tr("How every key is converted: the value shown is the first key's"));
+            choices->addAction(action);
+        }
+        ways->addSeparator();
+    }
+    const auto add = [&](const QString& text, anim::PasteWay way, const QString& objectName) {
+        QAction* action = ways->addAction(text, this, [this, path, animation, way, limits, choices = QPointer<QActionGroup>(choices)]() {
+            const QAction* picked = choices ? choices->checkedAction() : nullptr;
+            const std::size_t choice = picked ? static_cast<std::size_t>(picked->data().toInt()) : 0;
+            // Queued: an edit can rebuild this panel, the row the menu is on included.
+            QMetaObject::invokeMethod(
+                this,
+                [this, path, animation, way, limits, choice]() {
+                    if (!m_stage) return;
+                    QString why;
+                    if (!prim_actions::pasteAnimation(*m_undoManager, m_stage, path, animation, way, choice, limits, &why)) {
+                        USDCC_LOG_WARNING("usdcc.anim", "{}: the animation wasn't pasted: {}", path.GetString(), why.toStdString());
+                        return;
+                    }
+                    for (Row& each : m_rows) {
+                        if (each.keyable && each.property.GetPath() == path) {
+                            if (each.binding) each.binding->refresh();
+                            updateRowState(each);
+                        }
+                    }
+                },
+                Qt::QueuedConnection);
+        });
+        action->setObjectName(objectName);
+    };
+    add(tr("Replace"), anim::PasteWay::Replace, QStringLiteral("replaceAnimation"));
+    add(tr("Replace from Current Frame"), anim::PasteWay::ReplaceFromCurrentFrame, QStringLiteral("replaceAnimationFromFrame"));
+    add(tr("Merge"), anim::PasteWay::Merge, QStringLiteral("mergeAnimation"));
+    add(tr("Merge from Current Frame"), anim::PasteWay::MergeFromCurrentFrame, QStringLiteral("mergeAnimationFromFrame"));
+}
+
+void PropertySheet::addConnectionEntry(QMenu* menu, const SdfPath& path, PropertyEditor* editor) {
+    if (!m_stage || !m_undoManager) return;
+    const UsdStageRefPtr usd = m_stage->usdStage();
+    const UsdPrim prim = usd->GetPrimAtPath(path.GetPrimPath());
+    if (!prim) return;
+    menu->setToolTipsVisible(true);
+    const QString name = QStringLiteral("pasteConnection");
+    const auto greyed = [&](const QString& why) { addGreyed(menu, tr("Paste Connection"), why, name); };
+    const std::optional<properties::CopiedProperty> copied = properties::copiedProperty();
+    if (!copied || copied->connection.IsEmpty()) return greyed(tr("No connection to paste"));
+    // A source is a path into the stage it was copied in (decision 6).
+    if (copied->stage != stageKey(m_stage)) return greyed(tr("The connection was copied in another stage"));
+    if (!prim_actions::isEditable(prim)) return greyed(tr("This prim can't be edited"));
+    const UsdAttribute source = usd->GetAttributeAtPath(copied->connection);
+    if (!source) return greyed(tr("%1 is not in this stage").arg(qs(copied->connection.GetString())));
+    const UsdAttribute attribute = usd->GetAttributeAtPath(path);
+    // An input not authored yet has the type of its row's editor.
+    const SdfValueTypeName pendingType = attribute ? SdfValueTypeName() : editor->typeInfo().typeName;
+    const ConnectionEnd end = attribute ? ConnectionEnd(attribute) : ConnectionEnd(prim, path.GetNameToken(), pendingType);
+    if (const std::optional<std::string> why = whyNotSource(end, source)) return greyed(qs(*why));
+    const QString label = qs(relativeLabel(source.GetPath(), connectionScope(prim)));
+    QAction* paste = menu->addAction(tr("Paste Connection (%1)").arg(label), this, [this, path, pendingType, sourcePath = source.GetPath()]() {
+        // Queued: connecting rebuilds this panel.
+        QMetaObject::invokeMethod(
+            this,
+            [this, path, pendingType, sourcePath]() {
+                if (!m_stage) return;
+                const UsdAttribute source = m_stage->usdStage()->GetAttributeAtPath(sourcePath);
+                if (!source) return;
+                if (m_stage->usdStage()->GetAttributeAtPath(path)) {
+                    prim_actions::connectSource(*m_undoManager, m_stage, path, sourcePath);
+                } else if (pendingType) {
+                    // Created and connected in one undo step, as the connect button does.
+                    shade_actions::connect(*m_undoManager, m_stage,
+                                           {path.GetPrimPath(), path.GetNameToken(), pendingType.GetAsToken().GetString()},
+                                           {source.GetPrim().GetPath(), source.GetName(), source.GetTypeName().GetAsToken().GetString()});
+                }
+            },
+            Qt::QueuedConnection);
+    });
+    paste->setObjectName(name);
+}
+
+void PropertySheet::addTargetEntries(QMenu* menu, const TfToken& relationship) {
+    const UsdPrim prim = currentPrim();
+    if (!prim || !m_stage || !m_undoManager) return;
+    const UsdStageRefPtr usd = m_stage->usdStage();
+    menu->setToolTipsVisible(true);
+    SdfPathVector current;
+    if (const UsdRelationship rel = prim.GetRelationship(relationship)) rel.GetTargets(&current);
+    const SdfPath primPath = prim.GetPath();
+    QAction* copy = menu->addAction(tr("Copy Targets"), this, [this, current, from = primPath.AppendProperty(relationship)]() {
+        properties::CopiedProperty copied;
+        copied.relationship = true;
+        copied.targets = current;
+        copied.from = from.GetString();
+        copied.stage = stageKey(m_stage);
+        properties::copyProperty(copied);
+    });
+    copy->setObjectName(QStringLiteral("copyTargets"));
+    if (current.empty()) {
+        copy->setEnabled(false);
+        copy->setToolTip(tr("This relationship has no targets"));
+    }
+
+    const std::optional<RelationshipTargetRule> rule = RelationshipTargetRules::instance().find(relationship.GetString());
+    const bool single = rule && rule->single;
+    const QString name = QStringLiteral("pasteTargets");
+    const QString text = single ? tr("Paste Target") : tr("Paste Targets");
+    const auto greyed = [&](const QString& why) { addGreyed(menu, text, why, name); };
+    if (!prim_actions::isEditable(prim)) return greyed(tr("This prim can't be edited"));
+    const std::optional<properties::CopiedProperty> copied = properties::copiedProperty();
+    // Copied targets, or text that is prim paths: the Outliner's Copy Prim Path.
+    SdfPathVector paths;
+    bool copiedTargets = false;
+    if (copied && !copied->targets.empty()) {
+        paths = copied->targets;
+        copiedTargets = true;
+    } else if (copied && copied->value.IsHolding<std::string>()) {
+        paths = properties::pathsFromText(qs(copied->value.UncheckedGet<std::string>()));
+    }
+    if (paths.empty()) return greyed(tr("No prim paths to paste"));
+    // Targets are paths into the stage they were copied in (decision 6).
+    if (copiedTargets && copied->stage != stageKey(m_stage)) return greyed(tr("The targets were copied in another stage"));
+    for (const SdfPath& path : paths) {
+        if (!path.IsAbsoluteRootOrPrimPath() || !usd->GetPrimAtPath(path)) {
+            return greyed(tr("%1 is not a prim of this stage").arg(qs(path.GetString())));
+        }
+    }
+    if (single && paths.size() != 1) return greyed(tr("This relationship takes one target"));
+    const auto paste = [this, primPath, relationship, paths](bool add) {
+        // Queued: the edit rebuilds this panel, the row the menu is on included.
+        QMetaObject::invokeMethod(
+            this,
+            [this, primPath, relationship, paths, add]() {
+                if (m_stage) prim_actions::setRelationshipTargets(*m_undoManager, m_stage, primPath, relationship, paths, add);
+            },
+            Qt::QueuedConnection);
+    };
+    if (single) {
+        menu->addAction(text, this, [paste]() { paste(false); })->setObjectName(name);
+        return;
+    }
+    QMenu* ways = menu->addMenu(text);
+    ways->setObjectName(name);
+    ways->addAction(tr("Replace"), this, [paste]() { paste(false); })->setObjectName(QStringLiteral("replaceTargets"));
+    ways->addAction(tr("Add"), this, [paste]() { paste(true); })->setObjectName(QStringLiteral("addTargets"));
 }
 
 void PropertySheet::updateKeyState(Row& row) {

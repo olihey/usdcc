@@ -11,6 +11,8 @@
 #include "usdcc/usd/primvar_views.h"
 #include "usdcc/usd/primvars_view_panel.h"
 #include "usdcc/usd/properties/property_row.h"
+#include "usdcc/usd/properties/value_clipboard.h"
+#include "usdcc/usd/value_type_info.h"
 #include "usdcc/usd/property_sheet.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
@@ -402,6 +404,12 @@ USDCC_TEST(primvars_values_view) {
     CHECK(view->selectedText() == "dirt\tpoints\n1.0\t(1.0, 0.0, 0.0)\n2.0\t(2.0, 0.0, 0.0)", "copied: %s", qPrintable(view->selectedText()));
     view->copy();
     CHECK(QApplication::clipboard()->text() == view->selectedText(), "to the clipboard");
+    // And as a value that pastes onto an attribute (docs/VALUE_CLIPBOARD.md §6): the rows of the
+    // first column that holds values, as an array.
+    const std::optional<usdcc::usd::properties::CopiedProperty> copiedRows = usdcc::usd::properties::copiedProperty();
+    CHECK(copiedRows && copiedRows->type.IsArray() && usdcc::usd::arraySize(copiedRows->value) == 2 &&
+              usdcc::usd::formatValue(copiedRows->value, 4, 16) == "[2] 1.0, 2.0",
+          "and as an array of the rows: %s", copiedRows ? usdcc::usd::formatValue(copiedRows->value, 4, 16).c_str() : "none");
 
     fixture.select({SdfPath("/World/IndexRange")});
     fixture.stage->setPrimvarFocus("st");

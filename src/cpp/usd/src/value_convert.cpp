@@ -3,6 +3,8 @@
 #include "usdcc/usd/value_type_info.h"
 #include "value_type_dispatch.h"
 
+#include <pxr/base/gf/color.h>
+#include <pxr/base/gf/colorSpace.h>
 #include <pxr/base/gf/rotation.h>
 #include <pxr/base/tf/errorMark.h>
 #include <pxr/usd/sdf/types.h>
@@ -14,6 +16,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
+#include <optional>
 #include <string_view>
 #include <system_error>
 
@@ -645,6 +648,9 @@ struct Rule {
     bool alphaOne = false;  // the target is a color4, whose alpha isn't 0 when it has to be made up
     Fidelity fidelity = Fidelity::Lossless;  // when nothing more is lost on the way
     std::string label;
+    // A color is taken from one color space to another first: both, or neither.
+    std::optional<GfColorSpace> colorFrom;
+    std::optional<GfColorSpace> colorTo;
 };
 
 Rule makeRule(Op op, Fidelity fidelity, std::string label = {}) {
@@ -765,6 +771,45 @@ std::vector<Rule> elementRules(const ValueTypeInfo& source, const ValueTypeInfo&
     }
     reason = sourceName + " doesn't convert to " + targetName;
     return {};
+}
+
+// The OpenUSD color space a name stands for when a color is converted: the working space,
+// linear Rec. 709, for none. Nothing for one that isn't a color's (data, raw, identity,
+// unknown) or that OpenUSD doesn't know.
+std::optional<TfToken> convertibleColorSpace(const TfToken& name) {
+    if (name.IsEmpty()) return GfColorSpaceNames->LinearRec709;
+    for (const TfToken& none :
+         {GfColorSpaceNames->Data, GfColorSpaceNames->Raw, GfColorSpaceNames->Identity, GfColorSpaceNames->Unknown}) {
+        if (name == none) return std::nullopt;
+    }
+    if (!GfColorSpace::IsValid(name)) return std::nullopt;
+    return name;
+}
+
+// Each rule twice when a color goes from one color space to another: converted, and its
+// numbers as they are (docs/VALUE_CLIPBOARD.md §5.1).
+std::vector<Rule> withColorSpaces(const std::vector<Rule>& rules, const ValueTypeInfo& source, const ValueTypeInfo& target,
+                                  const ValueLimits& limits) {
+    const bool colors = source.role == SdfValueRoleNames->Color && target.role == SdfValueRoleNames->Color &&
+                        source.components >= 3 && target.components >= 3;
+    if (!colors) return rules;
+    const std::optional<TfToken> from = convertibleColorSpace(limits.sourceColorSpace);
+    const std::optional<TfToken> to = convertibleColorSpace(limits.targetColorSpace);
+    if (!from || !to || *from == *to) return rules;
+    std::vector<Rule> both;
+    for (const Rule& rule : rules) {
+        const std::string prefix = rule.label.empty() ? std::string() : rule.label + ": ";
+        Rule converted = rule;
+        converted.colorFrom = GfColorSpace(*from);
+        converted.colorTo = GfColorSpace(*to);
+        converted.fidelity = std::max(rule.fidelity, Fidelity::Lossless);
+        converted.label = prefix + "Converted to " + to->GetString();
+        both.push_back(converted);
+        Rule asIs = rule;
+        asIs.label = prefix + "Numbers as They Are (" + from->GetString() + ")";
+        both.push_back(asIs);
+    }
+    return both;
 }
 
 // Whether a 3x3 matrix only rotates: no scale, no shear, no mirror.
@@ -1030,6 +1075,12 @@ VtValue convertTo(const Source& source, size_t count, const Rule& rule, const Ac
             c.resolved.clear();
         } else {
             source.read(element, c);
+            if (rule.colorFrom && c.kind == Canon::Kind::Numbers && c.count >= 3) {
+                // The alpha, a fourth number, is no part of the color.
+                const GfVec3f rgb(static_cast<float>(c.n[0]), static_cast<float>(c.n[1]), static_cast<float>(c.n[2]));
+                const GfVec3f moved = GfColor(GfColor(rgb, *rule.colorFrom), *rule.colorTo).GetRGB();
+                for (int k = 0; k < 3; ++k) c.n[k] = moved[k];
+            }
             if (!applyRule(rule, c, outcome)) return {};
         }
         if (limits.any() && !applyLimits(limits, c, outcome)) return {};
@@ -1081,7 +1132,7 @@ std::vector<Conversion> conversions(const VtValue& value, const SdfValueTypeName
         firstResolved = !first.resolved.empty();
     }
     std::string reason;
-    const std::vector<Rule> rules = elementRules(from, to, firstResolved, reason);
+    const std::vector<Rule> rules = withColorSpaces(elementRules(from, to, firstResolved, reason), from, to, limits);
     if (rules.empty()) return impossible(reason);
 
     const ActiveLimits active = limitsFor(limits, to);

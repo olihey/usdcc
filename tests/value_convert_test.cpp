@@ -1,11 +1,14 @@
 // conversions(), valueFromText() and valueAsText() (docs/VALUE_CLIPBOARD.md §3): every value
 // type onto every other gives a value of the target's C++ type or says why not, each rule of
-// §3.1 does what the page says, limits are kept, and a value's text reads back as the value.
+// §3.1 does what the page says, limits are kept, a value's text reads back as the value, and
+// a color goes from one color space to another both ways (§5.1).
 #include "test_harness.h"
 
 #include "usdcc/usd/value_convert.h"
 #include "usdcc/usd/value_type_info.h"
 
+#include <pxr/base/gf/color.h>
+#include <pxr/base/gf/colorSpace.h>
 #include <pxr/base/gf/matrix3d.h>
 #include <pxr/base/gf/matrix4d.h>
 #include <pxr/base/gf/quatd.h>
@@ -463,4 +466,60 @@ USDCC_TEST(value_convert_limits) {
     CHECK(impossible(only(VtValue(std::string("None")), names.String, names.Token, tokens)), "a string that isn't");
     CHECK(impossible(only(VtValue(VtArray<TfToken>{TfToken("none"), TfToken("x")}), names.TokenArray, names.TokenArray, tokens)),
           "an array with one that isn't");
+}
+
+// Colors of two color spaces (docs/VALUE_CLIPBOARD.md §5.1): both ways, the converted one first.
+USDCC_TEST(value_convert_color_spaces) {
+    const auto& names = *SdfValueTypeNames;
+    const GfVec3f copied(0.5f, 0.3f, 0.1f);
+    const GfColorSpace ap1(GfColorSpaceNames->LinearAP1);
+    const GfColorSpace rec709(GfColorSpaceNames->LinearRec709);
+    const GfVec3f converted = GfColor(GfColor(copied, ap1), rec709).GetRGB();
+
+    ValueLimits spaces;
+    spaces.sourceColorSpace = GfColorSpaceNames->LinearAP1;  // and no target: the working space
+    std::vector<Conversion> ways = conversions(VtValue(copied), names.Color3f, names.Color3f, spaces);
+    CHECK(ways.size() == 2, "two ways for two spaces: %zu", ways.size());
+    if (ways.size() == 2) {
+        CHECK(ways[0].label == "Converted to lin_rec709_scene" && ways[0].fidelity == Fidelity::Lossless, "the converted one first: '%s' %s",
+              ways[0].label.c_str(), fidelityName(ways[0].fidelity));
+        CHECK(ways[0].value.IsHolding<GfVec3f>() && GfIsClose(ways[0].value.Get<GfVec3f>(), converted, 1e-5),
+              "the same color in the target's space");
+        CHECK(!GfIsClose(converted, copied, 1e-3), "which is other numbers");
+        CHECK(ways[1].label == "Numbers as They Are (lin_ap1_scene)" && ways[1].fidelity == Fidelity::Same, "then the numbers: '%s' %s",
+              ways[1].label.c_str(), fidelityName(ways[1].fidelity));
+        CHECK(ways[1].value.IsHolding<GfVec3f>() && ways[1].value.Get<GfVec3f>() == copied, "as they are");
+    }
+
+    // One way when there is nothing to convert between.
+    ValueLimits same;
+    same.sourceColorSpace = GfColorSpaceNames->LinearRec709;
+    CHECK(gives(only(VtValue(copied), names.Color3f, names.Color3f, same), Fidelity::Same, copied), "the working space named: the same space");
+    ValueLimits raw = spaces;
+    raw.targetColorSpace = GfColorSpaceNames->Raw;
+    CHECK(gives(only(VtValue(copied), names.Color3f, names.Color3f, raw), Fidelity::Same, copied), "raw is no color space to convert to");
+    ValueLimits unknown = spaces;
+    unknown.sourceColorSpace = TfToken("my_studio_space");
+    CHECK(gives(only(VtValue(copied), names.Color3f, names.Color3f, unknown), Fidelity::Same, copied), "nor is a name OpenUSD doesn't know");
+    CHECK(gives(only(VtValue(copied), names.Float3, names.Color3f, spaces), Fidelity::Same, copied), "a float3 has no space to convert from");
+
+    // With another conversion: both ways converted that way too, the alpha left alone.
+    ways = conversions(VtValue(copied), names.Color3f, names.Color4f, spaces);
+    CHECK(ways.size() == 2 && ways[0].value.IsHolding<GfVec4f>() && ways[1].value.IsHolding<GfVec4f>(), "a color3f onto a color4f: %zu ways",
+          ways.size());
+    if (ways.size() == 2 && ways[0].value.IsHolding<GfVec4f>() && ways[1].value.IsHolding<GfVec4f>()) {
+        const GfVec4f first = ways[0].value.Get<GfVec4f>();
+        CHECK(GfIsClose(GfVec3f(first[0], first[1], first[2]), converted, 1e-5) && first[3] == 1.0f, "converted, alpha 1");
+        CHECK(ways[1].value.Get<GfVec4f>() == GfVec4f(copied[0], copied[1], copied[2], 1.0f), "and the numbers, alpha 1");
+    }
+
+    // An array: each color.
+    const VtArray<GfVec3f> colors{copied, GfVec3f(1, 1, 1)};
+    ways = conversions(VtValue(colors), names.Color3fArray, names.Color3fArray, spaces);
+    CHECK(ways.size() == 2 && ways[0].value.IsHolding<VtArray<GfVec3f>>(), "an array has both ways too");
+    if (ways.size() == 2 && ways[0].value.IsHolding<VtArray<GfVec3f>>()) {
+        const VtArray<GfVec3f> first = ways[0].value.Get<VtArray<GfVec3f>>();
+        CHECK(first.size() == 2 && GfIsClose(first[0], converted, 1e-5), "each element converted");
+        CHECK(ways[1].value.Get<VtArray<GfVec3f>>() == colors, "or left as it is");
+    }
 }

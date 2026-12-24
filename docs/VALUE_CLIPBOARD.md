@@ -1,4 +1,4 @@
-# Copying and Pasting Attribute Values (plan)
+# Copying and Pasting Attribute Values
 
 Copy the value of an attribute in any editor and paste it onto another one. When both have the
 same type the value is pasted as it is. When they don't, the paste offers a conversion: at once
@@ -7,9 +7,9 @@ where nothing is lost, as a choice where something is.
 A row has more than a value: an attribute's animation, a shader input's connection and a
 relationship's targets are copied and pasted too, each by its own menu entry (§7).
 
-**Status:** planned 2026-12-24. Phase 1 of §9 is built: the conversions of §3, with
-`value_convert_test`. Nothing of the clipboard or the menus is. "Checked" below means read in
-this repository; outside §3 nothing was run.
+**Status:** planned and built on 2026-12-24: every phase of §9, with the tests of §8. §1 to §10
+are the plan; §11 says what was built and where it differs. Not tried by hand: the menus on
+screen, and a paste between two usdcc windows (the tests run offscreen, in one process).
 
 ## 1. Decisions
 
@@ -218,7 +218,7 @@ What the text functions take and give:
   |---|---|
   | **Copy Value** | Always, read-only and connected rows included |
   | **Paste Value** | The clipboard's value is Same |
-  | **Paste Value (`float3` → `color3f`)** | Lossless, and one way to do it |
+  | **Paste Value (`int` → `double`)** | Lossless, and one way to do it |
   | **Paste Converted ▸** `X: 0.5`, `Average: 0.4`, `Luminance: 0.42` | Lossy, or a choice |
   | **Paste Value**, greyed, the reason in its tooltip | Impossible, read-only, connected, nothing to paste |
 
@@ -340,11 +340,10 @@ Greyed with the reason in the tooltip otherwise, as Paste Value is.
   and the first key, not from every key.
 - **A curve stays a curve** with Replace, when the target can have one (`canHaveCurve()`: a
   `float`, `double` or `half`), its knots and tangents kept and moved in time, the values cast.
-  Whether `TsSpline` can be given another value type without rebuilding its knots has to be
-  tried.
-- **A curve merged into a curve** adds its knots to the target's spline. Whether their tangents
-  can be kept among the target's knots has to be tried too; without that they are set as
-  `anim::setValue()` sets a knot.
+  A `TsSpline` can't be given another value type, so one of the target's type is built and each
+  knot copied into it with its interpolation, tangents and custom data (tried: §11).
+- **A curve merged into a curve** adds its knots to the target's spline, with their tangents
+  (tried: §11).
 - **A curve onto anything else,** and a curve merged into time samples, is pasted as the
   samples `bakeToSamples()` would give: one at every whole frame and at each knot, then
   converted.
@@ -383,7 +382,7 @@ Greyed with the reason in the tooltip otherwise, as Paste Value is.
   - `valueFromText(valueAsText(v))` is `v` for every type.
 - **`value_clipboard_test.cpp`** in `usdcc_ui_tests`: the USDA text and back for every type, an
   array of a million points copied without its text being made, and plain text from elsewhere.
-- **`property_row_test.cpp`**, more cases:
+- **`value_paste_test.cpp`** in `usdcc_ui_tests`, on the rows of an Attribute Editor:
   - Copy on one row and paste on another of the same type: the attribute has the value, in one
     undo step, and undo takes it back.
   - A Lossless paste, and a Lossy one through the submenu's entry.
@@ -395,10 +394,11 @@ Greyed with the reason in the tooltip otherwise, as Paste Value is.
 - **Targets,** in `relationship_editor_test.cpp`: Replace and Add, each one undo step; a
   relationship that takes one target; a prim path as plain text; a path that isn't a prim of
   the stage is refused; off in another stage.
-- **Connections,** in `material_editor_test.cpp`: an input's source pasted onto another input;
+- **Connections,** in `value_paste_test.cpp`: an input's source pasted onto another input;
   a shader output copied and pasted onto an input; an input not authored yet is created;
   refused for a type that doesn't match and for a loop, with `whyNotSource()`'s reason.
-- **Animation,** beside the `anim_edit` tests:
+- **Animation,** in `anim_paste_test.cpp` beside the `anim_edit` tests, and the menu in
+  `value_paste_test.cpp`:
   - Samples onto an attribute of the same type, and of another: every key converted.
   - Each of the four ways, one undo step each: Replace leaves only the copied keys; Merge
     keeps the keys between them and replaces one at a copied key's time; from the current
@@ -415,15 +415,16 @@ Greyed with the reason in the tooltip otherwise, as Paste Value is.
 | Phase | What | Done when |
 |---|---|---|
 | **1. Conversions** (built) | §3, the Array Editor's paste moved onto it | `value_convert_test` passes |
-| **2. Copy and paste in the row** | §4; §5 for Same and Lossless | The Attribute Editor, the Material Editor's Parameters, the transform stack and the gallery copy and paste; `value_clipboard_test` and the row's tests pass |
-| **3. Conversions that lose something** | The submenu; quaternions and matrices; a vector to a number; colors of two spaces and the swatches (§5.1) | Each choice shows the value it gives |
-| **4. The other editors** | §6: the Array Editor, the Add Input dialog, `RenderSettingsForm`, the Primvars panel | Each one's test |
-| **5. Pages** | [ATTRIBUTE_EDITOR.md](ATTRIBUTE_EDITOR.md) §4.1, [MATERIAL_EDITOR.md](MATERIAL_EDITOR.md) §7.1, [COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md) §7, `CHANGELOG.md` | |
-| **6. Targets and connections** | §7.1, §7.2, §7.4; [RELATIONSHIPS.md](RELATIONSHIPS.md), [ATTRIBUTE_EDITOR.md](ATTRIBUTE_EDITOR.md) §4.3 | Their tests pass; both are off in another stage |
-| **7. Animation** | §7.3; [ANIMATION.md](ANIMATION.md) | Its tests pass; whether a curve keeps its tangents in another type is known |
+| **2. Copy and paste in the row** (built) | §4; §5 for Same and Lossless | The Attribute Editor, the Material Editor's Parameters, the transform stack and the gallery copy and paste; `value_clipboard_test` and the row's tests pass |
+| **3. Conversions that lose something** (built) | The submenu; quaternions and matrices; a vector to a number; colors of two spaces and the swatches (§5.1) | Each choice shows the value it gives |
+| **4. The other editors** (built) | §6: the Array Editor, the Add Input dialog, `RenderSettingsForm`, the Primvars panel | Each one's test |
+| **5. Pages** (written) | [ATTRIBUTE_EDITOR.md](ATTRIBUTE_EDITOR.md) §4.1, [MATERIAL_EDITOR.md](MATERIAL_EDITOR.md) §7.1, [COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md) §7. `CHANGELOG.md` is written when a version is released | |
+| **6. Targets and connections** (built) | §7.1, §7.2, §7.4; [RELATIONSHIPS.md](RELATIONSHIPS.md), [ATTRIBUTE_EDITOR.md](ATTRIBUTE_EDITOR.md) §4.3 | Their tests pass; both are off in another stage |
+| **7. Animation** (built) | §7.3; [ANIMATION.md](ANIMATION.md) | Its tests pass; whether a curve keeps its tangents in another type is known |
 
-Each phase is a pull request that leaves the app working. Phases 6 and 7 need phase 2, and
-phase 7's conversions need phase 3.
+Each phase was meant as a pull request that leaves the app working. Phase 1 is a commit of its
+own; phases 2 to 7 were built in one go. Phases 6 and 7 need phase 2, and phase 7's conversions
+need phase 3.
 
 ## 10. Not in this plan
 
@@ -432,3 +433,60 @@ phase 7's conversions need phase 3.
 - **A node put in between** to connect two types that don't match.
 - **One key clipboard:** the timeline's and the Dope Sheet's stay their own.
 - **Keyboard shortcuts** (decision 2).
+
+## 11. What was built
+
+**Try it:** select a prim, right-click an attribute's row in the Attribute Editor and pick
+**Copy Value**; right-click another row and pick **Paste Value**. Debug > USD Data Types has a
+row of every type to try the conversions on.
+
+| Piece | Where | Notes |
+|---|---|---|
+| Conversions | [value_convert.h](../src/cpp/usd/include/usdcc/usd/value_convert.h), `usdcc_usd`, Qt-free | §3. `ValueLimits::sourceColorSpace` and `targetColorSpace` give a color both ways (§5.1) |
+| The clipboard | [value_clipboard.h](../src/cpp/usd/include/usdcc/usd/properties/value_clipboard.h), `usdcc_usd_ui` | `CopiedProperty`, `copyProperty()`, `copiedProperty()`; the USDA layer of §4 with `propertyAsUsda()` and `propertyFromUsda()`; `pathsFromText()` |
+| The entries | [value_menu.h](../src/cpp/usd/include/usdcc/usd/properties/value_menu.h) | `pasteOffer()` is what a paste offers, without a widget. `addValueActions()` is Copy Value and Paste Value for a `PropertyEditor`, `addPasteActions()` for anything else that takes a value. `swatchOf()` and `swatchIcon()` |
+| The row | `PropertyRow::populateMenu()`, `setValueEntries()`, `setCopyDetails()`, `setClipboardMenu()` | The value's entries first, then what the row's owner adds, then Copy Property Path. `PropertyEditor::applyValue()` is the paste; the binding names its undo step from `editDescription()` |
+| Animation | `anim::copyAnimation()`, `anim::pasteAnimation()`, `anim::growTimeRange()` in [anim_edit.h](../src/cpp/usd/include/usdcc/usd/anim_edit.h); `prim_actions::pasteAnimation()` | The first three are Qt-free. The last is the undo step, the stage's range and the log line about two frame rates |
+| Targets | `prim_actions::setRelationshipTargets()` | Replace or Add, one undo step |
+| The Attribute Editor's entries | `PropertySheet::wireClipboard()` | Copy Animation, Paste Animation, Paste Connection, Copy Targets, Paste Targets. The Material Editor's Parameters are the same sheet |
+
+**What the two open questions of §7.3 came to:**
+
+- **A curve in another value type keeps its shape.** `anim_paste_curves` pastes a `double`
+  curve onto a `float`: a spline of floats with the same knots, tangent widths and slopes, and
+  the same value between two knots. From the current frame the knots move and the shape stays.
+- **A curve merged into a curve keeps the pasted knots' tangents** among the target's knots.
+
+**Where it differs from the plan:**
+
+- **Copy Animation copies the animation alone,** not the value at the stage's time with it, so
+  Paste Value has nothing to paste after it. What a paste writes is then always what the entry
+  says.
+- **A spline's inner loop isn't pasted.** OpenUSD 26.11 deprecates inner loops; the knots are
+  pasted, and the loop over them is not.
+- **Which rows have which entries:** Copy Animation and Paste Animation on an attribute's row,
+  Paste Connection on a receiver's (an input, or a container's output), Copy Targets and Paste
+  Targets on a relationship's. A row that could never use an entry doesn't show it greyed.
+- **A shader output's row has Copy Value alone,** which copies the output's path. Applied
+  Schemas has none of the entries: its pills are no value.
+- **Copy Value's plain text for animation is empty:** another program gets nothing from a copy
+  of keys. The USDA layer has them.
+- **The Array Editor's button is Paste,** not Paste Lines, and there is a **Copy** beside it.
+  Where a paste gives a choice (a `float3[]` onto a `float[]`), a menu at the pointer asks which.
+- **The render settings form converts to the type of the field's widget** (a bool, an int, a
+  double, a token for a choice, a `color3f`), then `fieldValueOf()` makes it the field's own. A
+  value past the field's range is a Paste Converted entry that shows the clamped value.
+- **The Primvars panel's Copy** puts the rows of the first selected column that holds values on
+  the clipboard as an array of that primvar's type, beside the cells' text it always copied.
+- **The tests of §8 are in other files than first planned:** `value_paste_test.cpp` has the
+  rows, colors, connections, the animation menu, the Array Editor, the Add Input dialog and the
+  render settings form; `anim_paste_test.cpp` the animation without a widget;
+  `relationship_editor_test.cpp` the targets; `primvars_panel_test.cpp` the table's copy.
+
+**Not covered:**
+
+- **Two usdcc windows.** A copy read by another process is tested from its USDA text, as the
+  other window gets it; the system clipboard between two processes was not run.
+- **A render view panel's settings:** whether a paste there can be undone is its owner's
+  `edited()`, as for a value typed.
+- **OpenUSD 26.08:** built and tested with 26.11 only.

@@ -21,6 +21,11 @@ that C++ and Python can change at runtime. Adding `MaterialBindingAPI` picks its
   authored and this row is how one gets set.
 - **The Material section** comes right after Transform, not with the namespaced sections at the end.
 - **Instance proxies** are read-only: no × and no add button.
+- **Copy Targets and Paste Targets** in the row's menu ([VALUE_CLIPBOARD.md](VALUE_CLIPBOARD.md) §7.2):
+  **Replace** makes the copied paths the targets, **Add** appends the ones the relationship doesn't have, each
+  one undo step (`prim_actions::setRelationshipTargets()`). A relationship holding one target has **Paste
+  Target**, for one path. Prim paths copied as text, such as the Outliner's Copy Prim Path, paste too. Every
+  path must be a prim of the stage, and targets copied in another stage aren't pasted.
 
 ## 2. The target dialog
 

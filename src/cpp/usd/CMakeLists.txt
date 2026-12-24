@@ -320,6 +320,8 @@ add_library(usdcc_usd_ui SHARED
     include/usdcc/usd/properties/relationship_targets_editor.h
     include/usdcc/usd/properties/schema_pills.h
     include/usdcc/usd/properties/transform_stack_editor.h
+    include/usdcc/usd/properties/value_clipboard.h
+    include/usdcc/usd/properties/value_menu.h
     include/usdcc/usd/close_stage_dialog.h
     include/usdcc/usd/save_stage_as.h
     include/usdcc/usd/create_menu.h
@@ -444,6 +446,8 @@ add_library(usdcc_usd_ui SHARED
     src/properties/relationship_targets_editor.cpp
     src/properties/schema_pills.cpp
     src/properties/transform_stack_editor.cpp
+    src/properties/value_clipboard.cpp
+    src/properties/value_menu.cpp
     src/close_stage_dialog.cpp
     src/save_stage_as.cpp
     src/create_menu.cpp
