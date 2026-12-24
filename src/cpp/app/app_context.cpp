@@ -55,8 +55,8 @@ void bringStageForward(AppContext& ctx, const usd::StageRefPtr& stage) {
     } else {
         shown = ctx.panelTypes.open(QStringLiteral("viewport"), stage, window.dockManager(), &window);
     }
-    if (shown) window.dockManager()->setDockWidgetFocused(shown);
     ctx.stageManager->setCurrentStage(stage);
+    if (shown) window.dockManager()->setDockWidgetFocused(shown);
 }
 
 }  // namespace usdcc::app
