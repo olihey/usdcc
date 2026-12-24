@@ -409,6 +409,12 @@ public:
     // Whether a dome light's map is drawn behind the scene, for renderers that can: the
     // display options' domeLightTextures.
     void setDomeLightVisible(bool visible);
+    // The RenderPass prim the stage is drawn as, or empty for the full scene
+    // (docs/RENDER_PASSES.md §6). Another stage forgets it. One the stage doesn't have (deleted,
+    // until undo brings it back) draws the full scene: shownRenderPass() is empty then.
+    void setRenderPass(const PXR_NS::SdfPath& pass);
+    const PXR_NS::SdfPath& renderPass() const { return m_renderPass; }
+    PXR_NS::SdfPath shownRenderPass() const;
     // Color By (docs/PRIMVAR_VIEWER.md §17): the geometry colored by a primvar, through a scene
     // index filter in this viewport's scene (one of its own then, not shared), every renderer that draws displayColor alike. Its
     // range and categories are the stage's (primvarColorStats()), worked out again by
@@ -769,6 +775,7 @@ private:
     CameraView m_view = CameraView::Persp;
     double m_roll = 0.0;
     bool m_cameraWasZUp = false;  // cameraZUp() as cameraChanged() last told of it
+    PXR_NS::SdfPath m_renderPass;    // as asked for: shownRenderPass() has the one drawn
     PXR_NS::SdfPath m_stageCamera;   // looked through; empty: the orbit camera
     PXR_NS::SdfPath m_detachedFrom;  // detachedFrom()
     // The stage camera's frustum as last drawn: where the orbit camera goes on from if

@@ -2,6 +2,7 @@
 
 #include "usdcc/core/log.h"
 #include "usdcc/usd/exclusive_renderers.h"
+#include "usdcc/usd/render/render_pass.h"
 #include "usdcc/usd/render/render_spec.h"
 #include "usdcc/usd/renderer_settings.h"
 
@@ -97,11 +98,14 @@ float complexityFor(const std::string& complexity) {
     return 1.0f;
 }
 
-bool stageHasLights(const UsdStageRefPtr& stage) {
-    for (const UsdPrim& prim : stage->Traverse()) {
-        if (prim.IsA<UsdLuxBoundableLightBase>() || prim.IsA<UsdLuxNonboundableLightBase>()) return true;
-    }
-    return false;
+// Whether a light of the stage is in the pass (the full scene for an empty one). Only light
+// prims: a mesh with a LightAPI lights nothing in some renderers.
+bool hasLights(const UsdStageRefPtr& stage, const SdfPath& pass) {
+    const std::vector<SdfPath> lights = passLights(stage, pass);
+    return std::any_of(lights.begin(), lights.end(), [&stage](const SdfPath& path) {
+        const UsdPrim prim = stage->GetPrimAtPath(path);
+        return prim.IsA<UsdLuxBoundableLightBase>() || prim.IsA<UsdLuxNonboundableLightBase>();
+    });
 }
 
 float componentAt(const unsigned char* data, HdFormat component, size_t index) {
@@ -197,6 +201,8 @@ private:
         if (!storm() && !m_task.renderSettings.IsEmpty()) {
             m_engine->SetActiveRenderSettingsPrimPath(m_task.renderSettings);
         }
+        // Storm too: its own scene indices apply the pass (docs/RENDER_PASSES.md §3.1).
+        if (!m_task.renderPass.IsEmpty()) m_engine->SetActiveRenderPassPrimPath(m_task.renderPass);
 
         // All of them: the engine asks the delegate for each, and makes no buffer for one it
         // hasn't (checkAovs()). GetRendererAovs() knows only Hydra's usual names.
@@ -219,7 +225,8 @@ private:
         m_engine->SetCameraPath(m_task.camera);
 
         // The viewport's lights: one at the camera, Hydra's dome. A frame nothing would light
-        // (no scene lights shown or none in the stage, and neither of those) gets the dome.
+        // (no scene lights shown or none in the stage or the pass, and neither of those) gets
+        // the dome.
         const RenderDisplay& display = m_task.display;
         GlfSimpleLightVector lights;
         if (display.cameraLight) {
@@ -229,7 +236,7 @@ private:
             light.SetPosition(GfVec4f(float(at[0]), float(at[1]), float(at[2]), 1.0f));
             lights.push_back(light);
         }
-        const bool unlit = !display.cameraLight && !display.domeLight && (!display.sceneLights || !stageHasLights(m_task.stage));
+        const bool unlit = !display.cameraLight && !display.domeLight && (!display.sceneLights || !hasLights(m_task.stage, m_task.renderPass));
         if (display.domeLight || unlit) {
             GlfSimpleLight dome;
             dome.SetIsDomeLight(true);

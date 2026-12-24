@@ -2,6 +2,7 @@
 
 #include "usdcc/ui/view_panel_registry.h"
 #include "usdcc/usd/render/render_network.h"
+#include "usdcc/usd/render/render_pass.h"
 #include "usdcc/usd/render/render_queue.h"
 #include "usdcc/usd/render/render_scheduler.h"
 #include "usdcc/usd/render_view_panel.h"
@@ -50,7 +51,8 @@ RenderDisplay viewportRenderDisplay(const usdcc::usd::StageRefPtr& stage) {
 }
 
 RenderJobPtr submitRender(const usdcc::usd::StageRefPtr& stage, const PXR_NS::SdfPath& settings, bool animation,
-                          QWidget* parent, std::string* error, const std::string& rendererOverride) {
+                          QWidget* parent, std::string* error, const std::string& rendererOverride,
+                          const PXR_NS::SdfPath& pass) {
     // Validation/beforeRender (docs/VALIDATION.md §3.3): only where there's someone to ask.
     if (parent && !usdcc::usd::validation::confirmValidated(stage, usdcc::usd::validation::Gate::Render, parent)) {
         if (error) *error = "Not rendered, for the stage's validation errors.";
@@ -64,6 +66,7 @@ RenderJobPtr submitRender(const usdcc::usd::StageRefPtr& stage, const PXR_NS::Sd
         JobRequest request;
         request.stage = stage->usdStage();
         request.settings = settings;
+        request.pass = pass;
         request.frames = animation ? JobRequest::Frames::Range : JobRequest::Frames::Current;
         request.currentTime = stage->time();
         request.rendererOverride = rendererOverride;
@@ -99,6 +102,23 @@ RenderJobPtr submitRender(const usdcc::usd::StageRefPtr& stage, const PXR_NS::Sd
     return job;
 }
 
+std::vector<RenderJobPtr> submitAllPasses(const usdcc::usd::StageRefPtr& stage, bool animation, QWidget* parent) {
+    std::vector<RenderJobPtr> jobs;
+    if (!stage) return jobs;
+    if (parent && !usdcc::usd::validation::confirmValidated(stage, usdcc::usd::validation::Gate::Render, parent)) return jobs;
+    QStringList problems;
+    for (const PXR_NS::SdfPath& pass : passesToRender(stage->usdStage())) {
+        std::string error;
+        if (RenderJobPtr job = submitRender(stage, {}, animation, nullptr, &error, {}, pass)) {
+            jobs.push_back(std::move(job));
+        } else {
+            problems << QStringLiteral("%1: %2").arg(QString::fromStdString(pass.GetName()), QString::fromStdString(error));
+        }
+    }
+    if (parent && !problems.isEmpty()) QMessageBox::warning(parent, QObject::tr("Render All Passes"), problems.join(QLatin1Char('\n')));
+    return jobs;
+}
+
 QMenu* createRenderMenu(usdcc::usd::StageManager* stageManager, usdcc::ui::ViewPanelRegistry* panelTypes,
                         ads::CDockManager* dockManager, QWidget* parent) {
     auto* menu = new QMenu(QObject::tr("&Render"), parent);
@@ -112,6 +132,11 @@ QMenu* createRenderMenu(usdcc::usd::StageManager* stageManager, usdcc::ui::ViewP
     });
     animation->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_F12));
     animation->setToolTip(QObject::tr("Render the render settings' frame range, or the stage's"));
+    QAction* passes = menu->addAction(QObject::tr("Render All &Passes"), parent, [stageManager, parent]() {
+        submitAllPasses(stageManager->currentStage(), true, parent);
+    });
+    passes->setObjectName(QStringLiteral("renderAllPasses"));
+    passes->setToolTip(QObject::tr("Render the frame range of each of the stage's render passes, a job for each"));
     menu->addSeparator();
     menu->addAction(QObject::tr("Render &Settings"), parent, [stageManager, panelTypes, dockManager, parent]() {
         panelTypes->open(QStringLiteral("renderSettings"), stageManager->currentStage(), dockManager, parent);
@@ -124,8 +149,10 @@ QMenu* createRenderMenu(usdcc::usd::StageManager* stageManager, usdcc::ui::ViewP
     });
     swarm->setToolTip(QObject::tr("The render queue rooms, who is in them, what they render with and what they are rendering"));
     // Nothing to render without a stage.
-    QObject::connect(menu, &QMenu::aboutToShow, menu, [stageManager, frame, animation]() {
-        const bool any = stageManager->currentStage() != nullptr;
+    QObject::connect(menu, &QMenu::aboutToShow, menu, [stageManager, frame, animation, passes]() {
+        const usdcc::usd::StageRefPtr stage = stageManager->currentStage();
+        const bool any = stage != nullptr;
+        passes->setEnabled(any && !passesToRender(stage->usdStage()).empty());
         frame->setEnabled(any);
         animation->setEnabled(any);
     });

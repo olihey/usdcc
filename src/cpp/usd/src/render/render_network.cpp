@@ -114,6 +114,7 @@ QJsonObject taskToJson(const RenderTask& task) {
     json["pixelAspect"] = double(task.pixelAspect);
     json["camera"] = qs(task.camera.GetString());
     json["settings"] = qs(task.renderSettings.GetString());
+    if (!task.renderPass.IsEmpty()) json["pass"] = qs(task.renderPass.GetString());
     json["region"] = QJsonArray{task.region.x, task.region.y, task.region.width, task.region.height};
     QJsonArray aovs;
     for (const RenderAov& aov : task.aovs) aovs.append(QJsonArray{qs(aov.name), qs(aov.sourceName), qs(aov.dataType.GetString())});
@@ -145,6 +146,8 @@ RenderTask taskFromJson(const QJsonObject& json, const UsdStageRefPtr& stage) {
     if (SdfPath::IsValidPathString(camera)) task.camera = SdfPath(camera);
     const std::string settings = s(json["settings"].toString());
     if (!settings.empty() && SdfPath::IsValidPathString(settings)) task.renderSettings = SdfPath(settings);
+    const std::string pass = s(json["pass"].toString());
+    if (!pass.empty() && SdfPath::IsValidPathString(pass)) task.renderPass = SdfPath(pass);
     const QJsonArray region = json["region"].toArray();
     task.region = {region.at(0).toInt(), region.at(1).toInt(), region.at(2).toInt(), region.at(3).toInt()};
     for (const QJsonValue& a : json["aovs"].toArray()) {
@@ -196,8 +199,8 @@ std::optional<FloatImage> unpackImage(const QByteArray& bytes) {
     return image;
 }
 
-bool RenderNode::canRender(const std::string& rendererId, bool tiles) const {
-    if (!node) return false;
+bool RenderNode::canRender(const std::string& rendererId, bool tiles, bool pass) const {
+    if (!node || (pass && !passes)) return false;
     for (const Renderer& r : renderers) {
         if (r.id == rendererId) return !tiles || r.tiles;
     }
@@ -210,6 +213,7 @@ RenderNode RenderNode::fromJson(Room* room, const Peer& peer, const QJsonObject&
     node.peer = peer;
     node.node = json["node"].toBool();
     node.busy = json["busy"].toBool();
+    node.passes = json["passes"].toBool();
     for (const QJsonValue& r : json["renderers"].toArray()) {
         const QJsonObject o = r.toObject();
         node.renderers.push_back({s(o["id"].toString()), s(o["name"].toString()), o["tiles"].toBool()});
@@ -499,7 +503,7 @@ QJsonObject RenderNetwork::advertisement(const RoomLink& link) const {
     QJsonArray schemes;
     for (const std::string& scheme : ArGetRegisteredURISchemes()) schemes.append(qs(scheme));
     const std::optional<RenderNode::Current> current = currentTask();
-    QJsonObject value{{"renderers", renderers}, {"node", link.takesJobs}, {"busy", current.has_value()}, {"schemes", schemes}};
+    QJsonObject value{{"renderers", renderers}, {"node", link.takesJobs}, {"busy", current.has_value()}, {"passes", true}, {"schemes", schemes}};
     if (current) {
         value["current"] = QJsonObject{{"title", current->title}, {"scene", current->scene}, {"renderer", current->renderer}, {"from", current->from}, {"frame", current->frame}, {"fraction", current->fraction}, {"startedMs", current->startedMs}, {"forPeer", current->forPeer}};
     }
@@ -542,11 +546,11 @@ std::vector<RenderNode> RenderNetwork::nodes() const {
 }
 
 std::vector<RenderNode> RenderNetwork::nodesFor(const std::string& rendererId, bool tiles,
-                                                const std::vector<std::string>& rooms) const {
+                                                const std::vector<std::string>& rooms, bool pass) const {
     std::vector<RenderNode> result;
     for (RenderNode& node : nodes()) {
         const bool inRooms = rooms.empty() || std::find(rooms.begin(), rooms.end(), roomKey(node.room)) != rooms.end();
-        if (inRooms && node.canRender(rendererId, tiles)) result.push_back(std::move(node));
+        if (inRooms && node.canRender(rendererId, tiles, pass)) result.push_back(std::move(node));
     }
     return result;
 }
@@ -696,7 +700,7 @@ Room* RenderNetwork::roomFor(const QString& peer, const RenderJob& job) const {
     for (const auto& [room, l] : m_rooms) {
         if (!l->room || !job.spec.options.allowsRoom(roomKey(l->room))) continue;
         const RenderNode node = RenderNode::fromJson(l->room, l->room->peer(peer), l->state->value(peer).toObject());
-        if (node.peer.isValid() && node.canRender(job.rendererId, job.tilesPerFrame() > 1)) return l->room;
+        if (node.peer.isValid() && node.canRender(job.rendererId, job.tilesPerFrame() > 1, !job.spec.pass.IsEmpty())) return l->room;
     }
     return nullptr;
 }

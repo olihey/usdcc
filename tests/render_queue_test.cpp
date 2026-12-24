@@ -13,6 +13,7 @@
 #include "usdcc/peers/room.h"
 #include "usdcc/ui/file_manager.h"
 #include "usdcc/usd/linear_exr.h"
+#include "usdcc/peers/state.h"
 #include "usdcc/usd/render/render_job.h"
 #include "usdcc/usd/render/render_network.h"
 #include "usdcc/usd/render/render_queue.h"
@@ -272,6 +273,18 @@ USDCC_TEST(render_queue_wire_formats) {
           "the spec");
     CHECK(back->spec.display == job->spec.display && back->tasks[3].task.display == job->spec.display, "the display, the spec's and its tasks'");
 
+    CHECK(back->spec.pass.IsEmpty() && !jobToJson(*job, true)["spec"].toObject().contains("pass"), "no pass, and none said");
+    {
+        RenderJob characters = *job;
+        characters.spec.pass = SdfPath("/Render/characters");
+        for (JobTask& t : characters.tasks) t.task.renderPass = characters.spec.pass;
+        const RenderJobPtr read = jobFromJson(jobToJson(characters, true), job->tasks.front().task.stage);
+        CHECK(read && read->spec.pass == characters.spec.pass && read->tasks[3].task.renderPass == characters.spec.pass, "a pass travels");
+        characters.spec.options.output.clear();
+        const auto named = queueOutputPattern(characters, QDir::rootPath() + QStringLiteral("farm"), {}, nullptr);
+        CHECK(named && named->find("<pass>") != std::string::npos, "and names the files: %s", named ? named->c_str() : "");
+    }
+
     std::string error;
     // Absolute on every platform (C:/ isn't on Linux).
     const QString root = QDir::rootPath() + QStringLiteral("farm/renders");
@@ -336,6 +349,23 @@ USDCC_TEST(render_queue_submit) {
     RenderJobPtr job = shotJob(QStringLiteral("shots/<stage>"));
     if (!job) return;
     QString error;
+    {
+        // A queue from before passes doesn't say it takes them (docs/RENDER_PASSES.md §4.5).
+        CHECK(artist->client->queues().front().passes, "this one takes render passes");
+        usdcc::peers::PeerState* said = queue.room->peerState(QString::fromLatin1(kQueueState));
+        const QJsonObject today = said->value(queue.room->me().id).toObject();
+        QJsonObject old = today;
+        old.remove("passes");
+        said->set(old);
+        CHECK(waitUntil([&] { return !artist->client->queues().front().passes; }, 10000), "an older one says nothing of it");
+        auto characters = std::make_shared<RenderJob>(*job);
+        characters->spec.pass = SdfPath("/Render/characters");
+        CHECK(!artist->client->submit(characters, QStringLiteral("Farm queue"), &error) && error.contains("render pass"),
+              "and isn't sent a job with one: %s", qPrintable(error));
+        said->set(today);
+        CHECK(waitUntil([&] { return artist->client->queues().front().passes; }, 10000), "as before");
+        error.clear();
+    }
     CHECK(artist->client->submit(job, QStringLiteral("Farm queue"), &error), "sent: %s", qPrintable(error));
     CHECK(waitUntil([&] { return !queued.isEmpty(); }, 15000), "queued");
     if (queued.isEmpty()) return;

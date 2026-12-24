@@ -150,14 +150,16 @@ QJsonObject specToJson(const ResolvedSpec& spec) {
     QJsonObject options{{"renderer", qs(o.renderer)}, {"frameStep", o.frameStep}, {"output", qs(o.output)}, {"format", qs(o.format)}, {"tiles", QJsonArray{o.tilesX, o.tilesY}}, {"timeLimit", o.timeLimit}, {"distribute", qs(o.distribute)}, {"delivery", qs(o.delivery)}};
     if (o.frameStart) options["frameStart"] = *o.frameStart;
     if (o.frameEnd) options["frameEnd"] = *o.frameEnd;
-    return QJsonObject{{"settings", qs(spec.settings.GetString())},
-                       {"camera", qs(spec.camera.GetString())},
-                       {"resolution", QJsonArray{spec.resolution[0], spec.resolution[1]}},
-                       {"pixelAspect", double(spec.pixelAspect)},
-                       {"products", products},
-                       {"purposes", purposes},
-                       {"display", displayToJson(spec.display)},
-                       {"options", options}};
+    QJsonObject json{{"settings", qs(spec.settings.GetString())},
+                     {"camera", qs(spec.camera.GetString())},
+                     {"resolution", QJsonArray{spec.resolution[0], spec.resolution[1]}},
+                     {"pixelAspect", double(spec.pixelAspect)},
+                     {"products", products},
+                     {"purposes", purposes},
+                     {"display", displayToJson(spec.display)},
+                     {"options", options}};
+    if (!spec.pass.IsEmpty()) json["pass"] = qs(spec.pass.GetString());
+    return json;
 }
 
 ResolvedSpec specFromJson(const QJsonObject& json) {
@@ -167,6 +169,7 @@ ResolvedSpec specFromJson(const QJsonObject& json) {
         return !text.empty() && SdfPath::IsValidPathString(text) ? SdfPath(text) : SdfPath();
     };
     spec.settings = path(json["settings"]);
+    spec.pass = path(json["pass"]);
     spec.camera = path(json["camera"]);
     const QJsonArray resolution = json["resolution"].toArray();
     spec.resolution = GfVec2i(std::max(1, resolution.at(0).toInt(1)), std::max(1, resolution.at(1).toInt(1)));
@@ -287,7 +290,7 @@ std::optional<std::string> queueOutputPattern(const RenderJob& job, const QStrin
         if (job.spec.products.size() == 1 && !job.spec.products.front().productName.empty()) {
             pattern = job.spec.products.front().productName;
         } else {
-            pattern = job.spec.products.size() > 1 ? "<stage>_<settings>_<product>" : "<stage>_<settings>";
+            pattern = defaultOutputPattern(job.spec);
         }
     }
     const QString text = QDir::fromNativeSeparators(qs(pattern));
@@ -459,7 +462,7 @@ void RenderQueueServer::addRoom(Room* room) {
         if (!l->room || l->room->state() != Room::State::Open) return;
         // Only the queue writes its jobs, where it hosts the room.
         if (l->room->isHost()) l->map->setNamedSenders({l->room->me().id});
-        l->state->set(QJsonObject{{"name", m_options.name}, {"root", !m_options.outputRoot.isEmpty()}, {"renders", m_options.distribute == "both"}});
+        l->state->set(QJsonObject{{"name", m_options.name}, {"root", !m_options.outputRoot.isEmpty()}, {"renders", m_options.distribute == "both"}, {"passes", true}});
         publish();
         deliverFrames();
     };
@@ -1009,6 +1012,7 @@ std::vector<RenderQueueInfo> RenderQueueClient::queues() const {
             const QJsonObject said = it.value().toObject();
             info.name = said["name"].toString(peer.name);
             info.outputRoot = said["root"].toBool();
+            info.passes = said["passes"].toBool();
             if (const QJsonValue renders = said["renders"]; renders.isBool()) info.renders = renders.toBool();
             result.push_back(info);
         }
@@ -1068,6 +1072,9 @@ bool RenderQueueClient::submit(const RenderJobPtr& job, const QString& queueName
     RoomLink* l = queue ? link(queue->room) : nullptr;
     if (!queue || !l || !l->room) return fail(queueName.isEmpty() ? QStringLiteral("there's no render queue in your rooms")
                                                                   : QStringLiteral("the queue %1 isn't in your rooms").arg(queueName));
+    if (!job->spec.pass.IsEmpty() && !queue->passes) {
+        return fail(QStringLiteral("the queue %1 runs an older usdcc, which can't render a render pass").arg(queue->name));
+    }
     // The scene: the job's snapshot, packaged.
     const QString bundle = QDir(m_options.folder).filePath(QStringLiteral("bundles/") + qs(job->id) + QLatin1Char('-') + QUuid::createUuid().toString(QUuid::Id128).left(8));
     QString why;

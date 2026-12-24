@@ -27,6 +27,7 @@ add_executable(usdcc_tests
     asset_path_actions_test.cpp
     dependency_files.h
     final_render_test.cpp
+    render_pass_test.cpp
     render_network_test.cpp
     node_test.cpp
     theme_css_test.cpp

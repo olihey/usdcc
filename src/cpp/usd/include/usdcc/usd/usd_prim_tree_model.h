@@ -19,6 +19,10 @@
 
 namespace usdcc::usd {
 
+// What a drag from a prim tree carries, and the prims in it.
+inline constexpr const char* kPrimPathsMimeType = "application/x-usdcc-prim-paths";
+USDCC_USD_UI_API std::vector<PXR_NS::SdfPath> draggedPrimPaths(const QMimeData* data);
+
 // Qt tree model over a UsdStage's prim hierarchy — includes inactive prims
 // (shown visually dimmed, via a checkbox reflecting active state) rather
 // than hiding them, since "disable" (deactivate) needs to stay visible and

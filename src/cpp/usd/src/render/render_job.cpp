@@ -2,6 +2,7 @@
 
 #include "usdcc/core/settings.h"
 #include "usdcc/usd/render/render_network.h"
+#include "usdcc/usd/render/render_pass.h"
 
 #include "usdcc/usd/time_range.h"
 
@@ -92,6 +93,19 @@ std::string insertBeforeExtension(const std::string& pattern, const std::string&
     return pattern.substr(0, dot) + part + pattern.substr(dot);
 }
 
+// `pattern` with _<pass> after the file's name, before its frame: "beauty.<frame>.exr" becomes
+// "beauty_<pass>.<frame>.exr".
+std::string insertPass(const std::string& pattern) {
+    const size_t slash = pattern.find_last_of("/\\");
+    const size_t name = slash == std::string::npos ? 0 : slash + 1;
+    size_t frame = std::string::npos;
+    for (const char* token : {"<frame>", "####", "$F"}) frame = std::min(frame, pattern.find(token, name));
+    if (frame == std::string::npos) return insertBeforeExtension(pattern, "_<pass>");
+    if (frame == name) return pattern.substr(0, name) + "<pass>." + pattern.substr(name);
+    const size_t at = std::string("._-").find(pattern[frame - 1]) == std::string::npos ? frame : frame - 1;
+    return pattern.substr(0, at) + "_<pass>" + pattern.substr(at);
+}
+
 }  // namespace
 
 int RenderJob::doneTasks() const {
@@ -147,6 +161,13 @@ std::string frameText(double frame) {
     return buffer;
 }
 
+std::string defaultOutputPattern(const ResolvedSpec& spec) {
+    std::string pattern = "<stage>_<settings>";
+    if (!spec.pass.IsEmpty()) pattern += "_<pass>";
+    if (spec.products.size() > 1) pattern += "_<product>";
+    return pattern;
+}
+
 std::string outputPath(const RenderJob& job, const ProductSpec& product, const std::string& aov, double frame) {
     const bool png = job.spec.options.format == "png";
     const std::string extension = png ? ".png" : ".exr";
@@ -160,7 +181,7 @@ std::string outputPath(const RenderJob& job, const ProductSpec& product, const s
     } else if (!product.productName.empty()) {
         pattern = product.productName;  // UsdRender's own: the product's file
     } else {
-        pattern = job.spec.products.size() > 1 ? "<stage>_<settings>_<product>" : "<stage>_<settings>";
+        pattern = defaultOutputPattern(job.spec);
     }
     // The extension the format says, unless the pattern has the format's own.
     const QString suffix = QFileInfo(QString::fromStdString(pattern)).suffix().toLower();
@@ -183,9 +204,17 @@ std::string outputPath(const RenderJob& job, const ProductSpec& product, const s
         pattern = "<job>/" + pattern;
     }
 
+    // Each pass its own files: by the job's folder, which has the pass in its name, else by theirs.
+    const std::string pass = job.passName();
+    if (!pass.empty() && pattern.find("<pass>") == std::string::npos && pattern.find("<job>") == std::string::npos) {
+        pattern = insertPass(pattern);
+    }
+
     const std::string frameString = frameText(frame);
     std::string path = pattern;
-    path = replaceAll(path, "<job>", job.folderName.empty() ? job.stageName + "_" + job.settingsName : job.folderName);
+    const std::string noFolder = job.stageName + "_" + job.settingsName + (pass.empty() ? "" : "_" + pass);
+    path = replaceAll(path, "<job>", job.folderName.empty() ? noFolder : job.folderName);
+    path = replaceAll(path, "<pass>", pass);
     path = replaceAll(path, "<stage>", job.stageName);
     path = replaceAll(path, "<settings>", job.settingsName);
     path = replaceAll(path, "<product>", product.name);
@@ -234,17 +263,26 @@ RenderJobPtr makeRenderJob(const JobRequest& request, std::string* error) {
         return nullptr;
     };
     if (!request.stage) return fail("No stage to render.");
-    const SdfPath settingsPath = request.settings.IsEmpty() ? defaultRenderSettings(request.stage) : request.settings;
+    RenderPassInfo pass;
+    if (!request.pass.IsEmpty()) {
+        const std::optional<RenderPassInfo> read = readRenderPass(request.stage, request.pass, error);
+        if (!read) return nullptr;
+        pass = *read;
+    }
+    SdfPath settingsPath = request.settings.IsEmpty() ? pass.settings : request.settings;
+    if (settingsPath.IsEmpty()) settingsPath = defaultRenderSettings(request.stage);
 
     // The renderer first, as its namespaces pick the settings.
     ResolvedSpec spec = resolveRenderSpec(request.stage, settingsPath, nullptr);
-    const std::string rendererId = request.rendererOverride.empty() ? resolvedRendererId(spec) : request.rendererOverride;
+    std::string rendererId = request.rendererOverride.empty() ? pass.renderer : request.rendererOverride;
+    if (rendererId.empty()) rendererId = resolvedRendererId(spec);
     const std::shared_ptr<FinalRenderer> renderer = FinalRenderers::instance().find(rendererId);
     if (!renderer) return fail(rendererId.empty() ? "There is no renderer." : "There is no renderer '" + rendererId + "'.");
     if (const std::string problem = renderer->setupProblem(); !problem.empty()) {
         return fail(renderer->name() + " can't render here: " + problem);
     }
     spec = resolveRenderSpec(request.stage, settingsPath, renderer.get());
+    spec.pass = pass.path;
     if (!renderer->capabilities().tiles) {
         spec.options.tilesX = 1;
         spec.options.tilesY = 1;
@@ -259,7 +297,8 @@ RenderJobPtr makeRenderJob(const JobRequest& request, std::string* error) {
     job->settingsName = settingsPath.IsEmpty() ? "default" : settingsPath.GetName();
     if (usdcc::core::Settings::instance().get<bool>("FinalRender/jobFolders", true)) {
         const QDir output(QString::fromStdString(defaultOutputFolder()));
-        job->folderName = newJobFolderName(job->stageName, job->settingsName, [&output](const std::string& name) {
+        const std::string named = pass.name.empty() ? job->settingsName : job->settingsName + "_" + pass.name;
+        job->folderName = newJobFolderName(job->stageName, named, [&output](const std::string& name) {
             return output.exists(QString::fromStdString(name));
         });
     }
@@ -301,6 +340,9 @@ RenderJobPtr makeRenderJob(const JobRequest& request, std::string* error) {
         if (!request.viewportCamera) return fail("No camera: pick one in Render Settings, or click in a viewport of the stage.");
         camera = addCamera(snapshot, *request.viewportCamera, aspect);
     }
+    if (passPrunes(snapshot, pass.path, camera)) {
+        return fail("The render pass " + pass.path.GetString() + " removes the camera " + camera.GetString() + " from the scene.");
+    }
     spec.camera = camera;
     // Purposes are the prim's includedPurposes, else UsdRender's default (default and render),
     // whatever the viewport shows.
@@ -312,6 +354,7 @@ RenderJobPtr makeRenderJob(const JobRequest& request, std::string* error) {
     spec.includedPurposes = displayPurposes(spec.display);
 
     job->title = job->stageName + " · " + job->settingsName;
+    if (!pass.name.empty()) job->title += " · " + pass.name;
     if (request.dispatch) {
         request.dispatch->applyTo(spec.options);
     } else if (RenderNetwork* network = RenderNetwork::instance()) {
@@ -344,6 +387,7 @@ RenderJobPtr makeRenderJob(const JobRequest& request, std::string* error) {
             r.frame = job->frames[f];
             r.stage = snapshot;
             r.renderSettings = spec.settings;
+            r.renderPass = spec.pass;
             r.camera = camera;
             r.resolution = spec.resolution;
             r.pixelAspect = spec.pixelAspect;

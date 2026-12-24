@@ -5,6 +5,8 @@
     job = render.render_animation(stage, settings="/Render/Settings")
     for j in render.jobs():
         print(j.id, j.status, f"{j.progress:.0%}", j.files)
+    for path in render.render_passes(stage):            # a job for each render pass
+        render.render_animation(stage, render_pass=path)
 
 A render takes its settings from the stage's RenderSettings prim (the one named by the
 stage's renderSettingsPrimPath metadata, else the first, else Settings > Final Render's
@@ -101,27 +103,54 @@ def renderers() -> list[Renderer]:
     return result
 
 
-def _submit(stage, settings, animation, renderer):
+def _submit(stage, settings, animation, renderer, render_pass):
     from usdcc import usd
 
     if stage is None:
         stage = usd.current_stage()
         if stage is None:
             raise RuntimeError("no stage is open to render")
-    return _app().submit_render(usd.stage_id(stage), str(settings or ""), animation, renderer or "")
+    return _app().submit_render(usd.stage_id(stage), str(settings or ""), animation, renderer or "", str(render_pass or ""))
 
 
-def render_frame(stage: Usd.Stage | None = None, settings: Sdf.Path | str | None = None, renderer: str | None = None) -> str:
+def render_passes(stage: Usd.Stage | None = None) -> list[Sdf.Path]:
+    """The paths of the ``RenderPass`` prims of ``stage`` (the current one by default) that this
+    stage renders: not those with a ``fileName``, which another program does."""
+    from pxr import UsdRender
+
+    from usdcc import usd
+
+    if stage is None:
+        stage = usd.current_stage()
+        if stage is None:
+            raise RuntimeError("no stage is open")
+    passes = (UsdRender.Pass(prim) for prim in stage.Traverse() if prim.IsA(UsdRender.Pass))
+    return [p.GetPath() for p in passes if not (p.GetFileNameAttr().Get() or "")]
+
+
+def render_frame(
+    stage: Usd.Stage | None = None,
+    settings: Sdf.Path | str | None = None,
+    renderer: str | None = None,
+    render_pass: Sdf.Path | str | None = None,
+) -> str:
     """Queues the frame ``stage`` (a ``Usd.Stage`` open in the app; the current one by default)
     shows, with its RenderSettings prim ``settings`` (a path; its default by default), and
-    returns the job's id. ``renderer`` renders with another renderer than the prim's. Raises
-    RuntimeError, saying why, when it can't (no camera, the renderer can't render here)."""
-    return _submit(stage, settings, False, renderer)
+    returns the job's id. ``renderer`` renders with another renderer than the prim's.
+    ``render_pass`` renders a RenderPass prim (a path), with its own settings and renderer unless
+    they are given here; what a renderer doesn't support of it is ignored. Raises RuntimeError,
+    saying why, when it can't (no camera, the renderer can't render here, no such pass)."""
+    return _submit(stage, settings, False, renderer, render_pass)
 
 
-def render_animation(stage: Usd.Stage | None = None, settings: Sdf.Path | str | None = None, renderer: str | None = None) -> str:
+def render_animation(
+    stage: Usd.Stage | None = None,
+    settings: Sdf.Path | str | None = None,
+    renderer: str | None = None,
+    render_pass: Sdf.Path | str | None = None,
+) -> str:
     """As ``render_frame()``, for the render settings' frame range (the stage's without one)."""
-    return _submit(stage, settings, True, renderer)
+    return _submit(stage, settings, True, renderer, render_pass)
 
 
 def jobs() -> list[Job]:
@@ -197,6 +226,7 @@ class Task:
     - ``region``: (x, y, width, height) of the image to render, in pixels from the top left; the
       whole image unless the job has tiles;
     - ``camera`` and ``render_settings``: prim paths;
+    - ``render_pass``: the path of the RenderPass prim to render, "" for none;
     - ``aovs``: (name, source name, USD type) of each RenderVar;
     - ``settings``: the renderer's settings that are authored, by key;
     - ``time_limit``: seconds, 0 for until it's done.
@@ -210,6 +240,7 @@ class Task:
     region: tuple[int, int, int, int]
     camera: str
     render_settings: str
+    render_pass: str
     aovs: list[tuple[str, str, str]]
     settings: dict[str, Any]
     time_limit: float

@@ -42,6 +42,7 @@
 #include <pxr/imaging/hdsi/domeLightCameraVisibilitySceneIndex.h>
 #include <pxr/imaging/hdsi/legacyDisplayStyleOverrideSceneIndex.h>
 #include <pxr/imaging/hdsi/primTypeAndPathPruningSceneIndex.h>
+#include <pxr/imaging/hdsi/sceneGlobalsSceneIndex.h>
 #include <pxr/imaging/hdsi/sceneMaterialPruningSceneIndex.h>
 #include <pxr/imaging/hdx/colorCorrectionTask.h>
 #include <pxr/imaging/hdx/pickTask.h>
@@ -170,15 +171,16 @@ std::shared_ptr<Gpu> sharedGpu() {
 }
 
 // What a stage's scene is made with besides the stage, and may differ from viewport to viewport:
-// the engine's display style (complexity, culling), scene materials and lights, Color By, and
-// the delegate's settings the viewport set (its renderer setting overrides, and the dome light's
-// camera visibility, a display option Storm reads as a setting). The delegate is the render
-// index's, so viewports whose settings differ can't share one either.
+// the engine's display style (complexity, culling), scene materials and lights, the render pass,
+// Color By, and the delegate's settings the viewport set (its renderer setting overrides, and the
+// dome light's camera visibility, a display option Storm reads as a setting). The delegate is the
+// render index's, so viewports whose settings differ can't share one either.
 struct SceneOptions {
     int refineLevel = 0;
     PXR_NS::TfToken cullStyle;
     bool sceneMaterials = true;
     bool sceneLights = true;
+    PXR_NS::SdfPath renderPass;  // empty: the full scene
     std::shared_ptr<const PrimvarColorSceneIndex::State> colorBy;
     std::map<PXR_NS::TfToken, PXR_NS::VtValue> settings;  // only those not at the delegate's default
 
@@ -186,7 +188,7 @@ struct SceneOptions {
     // so only whether there is one counts.
     bool sameScene(const SceneOptions& other) const {
         return refineLevel == other.refineLevel && cullStyle == other.cullStyle &&
-               sceneMaterials == other.sceneMaterials && sceneLights == other.sceneLights &&
+               sceneMaterials == other.sceneMaterials && sceneLights == other.sceneLights && renderPass == other.renderPass &&
                static_cast<bool>(colorBy) == static_cast<bool>(other.colorBy) && settings == other.settings;
     }
 };
@@ -282,11 +284,12 @@ public:
     // HVT's CreateUSDSceneIndex, which has no display style and shows unloaded prims as
     // boxes: UsdImaging's chain with scene lights prunable after the stage, then the display
     // style (complexity, culling), then what the engine adds as app scene indices: the dome
-    // light's camera visibility and the scene materials' pruning; last Color By's filter, before
-    // a delegate's own scene indices, which may turn implicit surfaces into meshes and must see
-    // its colors. Left out: the engine's prefix-path pruning (no excluded paths), root
-    // overrides (no root transform), legacy render settings and scene globals (no render
-    // settings prim, the camera is the window's).
+    // light's camera visibility, the scene materials' pruning and the scene globals, which name
+    // the render pass (a delegate's own scene indices apply it, Storm's say); last Color By's
+    // filter, before a delegate's own scene indices, which may turn implicit surfaces into
+    // meshes and must see its colors. Left out: the engine's prefix-path pruning (no excluded
+    // paths), root overrides (no root transform) and legacy render settings (no render settings
+    // prim, the camera is the window's).
     void createScene(const PXR_NS::UsdStageRefPtr& stage, const SceneOptions& options,
                      const PXR_NS::SdfPathVector& selected) {
         releaseScene();
@@ -310,7 +313,8 @@ public:
         m_domeVisibility = PXR_NS::HdsiDomeLightCameraVisibilitySceneIndex::New(m_displayStyle);
         m_domeCameraVisible = true;
         m_materialPruning = PXR_NS::HdsiSceneMaterialPruningSceneIndex::New(m_domeVisibility);
-        m_colorByFilter = PrimvarColorSceneIndex::New(m_materialPruning);
+        m_sceneGlobals = PXR_NS::HdsiSceneGlobalsSceneIndex::New(m_materialPruning);
+        m_colorByFilter = PrimvarColorSceneIndex::New(m_sceneGlobals);
         m_sceneIndex = m_colorByFilter;
         m_stage = stage;
         m_options = options;
@@ -331,14 +335,15 @@ public:
         m_displayStyle = nullptr;
         m_domeVisibility = nullptr;
         m_materialPruning = nullptr;
+        m_sceneGlobals = nullptr;
         m_colorByFilter = nullptr;
         m_options = SceneOptions{};
     }
 
     // What the engine sets on its scene indices before a frame: the refine level, cull style,
-    // scene materials and lights, the dome light's camera visibility from the delegate's
-    // render setting (Storm reads the setting, other delegates the scene index); and Color By's
-    // state. Each only when it changed.
+    // scene materials and lights, the render pass, the dome light's camera visibility from the
+    // delegate's render setting (Storm reads the setting, other delegates the scene index); and
+    // Color By's state. Each only when it changed.
     void applyOptions(const SceneOptions& options) {
         if (!m_sceneIndex) return;
         m_displayStyle->SetRefineLevelFallback(options.refineLevel);
@@ -350,6 +355,7 @@ public:
                                                  : [](const PXR_NS::SdfPath&) { return true; });
             m_sceneLights = options.sceneLights;
         }
+        m_sceneGlobals->SetActiveRenderPassPrimPath(options.renderPass);
         if (m_colorByFilter->state() != options.colorBy) m_colorByFilter->setState(options.colorBy);
         applySettings(options.settings);
         const PXR_NS::HdRenderDelegate* d = delegate();
@@ -447,6 +453,7 @@ private:
     PXR_NS::HdsiLegacyDisplayStyleOverrideSceneIndexRefPtr m_displayStyle;
     PXR_NS::HdsiDomeLightCameraVisibilitySceneIndexRefPtr m_domeVisibility;
     PXR_NS::HdsiSceneMaterialPruningSceneIndexRefPtr m_materialPruning;
+    PXR_NS::HdsiSceneGlobalsSceneIndexRefPtr m_sceneGlobals;
     PrimvarColorSceneIndex::RefPtr m_colorByFilter;
     SceneOptions m_options;
     bool m_sceneLights = true;
@@ -598,6 +605,8 @@ public:
         m_colorBy = std::move(state);
     }
 
+    void setRenderPass(const PXR_NS::SdfPath& pass) override { m_renderPass = pass; }
+
     void render(const PXR_NS::UsdPrim& root, const PXR_NS::UsdImagingGLRenderParams& params) override {
         const GlArena::Use arena(m_arena.get());
         if (!preparePass(root, params)) return;
@@ -715,6 +724,7 @@ private:
         options.cullStyle = cullStyleToken(params.cullStyle);
         options.sceneMaterials = params.enableSceneMaterials;
         options.sceneLights = params.enableSceneLights;
+        options.renderPass = m_renderPass;
         options.colorBy = m_colorBy;
         options.settings = m_settings;
         return options;
@@ -1112,6 +1122,7 @@ private:
     PXR_NS::SdfPath m_passUid;             // m_framePass's in it
     hvt::FramePassPtr m_framePass;
     std::shared_ptr<const PrimvarColorSceneIndex::State> m_colorBy;
+    PXR_NS::SdfPath m_renderPass;
     std::map<PXR_NS::TfToken, PXR_NS::VtValue> m_settings;  // set on the delegate, not at their defaults
     Effects m_effects;
     PXR_NS::TfToken m_aov = PXR_NS::HdAovTokens->color;  // the one shown

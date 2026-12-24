@@ -134,6 +134,10 @@ public:
     // with one draws from a render index of its own (its filter is in the scene).
     virtual void setPrimvarColoring(std::shared_ptr<const PrimvarColorSceneIndex::State> state) = 0;
 
+    // The RenderPass prim the scene is drawn as (docs/RENDER_PASSES.md §6), or empty for the full
+    // scene. Viewports that show different passes don't share a render index.
+    virtual void setRenderPass(const PXR_NS::SdfPath& pass) = 0;
+
     // What's selected, and the color Hydra draws it in when params.highlight asks for it.
     virtual void setSelectionColor(const PXR_NS::GfVec4f& color) = 0;
     virtual void setSelected(const PXR_NS::SdfPathVector& paths) = 0;

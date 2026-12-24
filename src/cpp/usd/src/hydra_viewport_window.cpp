@@ -60,6 +60,7 @@
 #include <pxr/usd/usdGeom/camera.h>
 #include <pxr/usd/usdGeom/metrics.h>
 #include <pxr/usd/usdGeom/tokens.h>
+#include <pxr/usd/usdRender/pass.h>
 #include <pxr/usdImaging/usdImagingGL/renderParams.h>
 
 #include <QExposeEvent>
@@ -358,8 +359,9 @@ void HydraViewportWindow::setStage(const PXR_NS::UsdStageRefPtr& stage) {
     m_visualizers->setStage(stage);
     m_caches->watch(stage);  // what's cached from the stage is the other one's
     forgetStageOverlays();  // or they keep the last stage in memory, closed or not
-    // Its cameras were the other stage's.
+    // Its cameras and passes were the other stage's.
     forgetStageCamera();
+    m_renderPass = {};
     // Color By keeps its primvar, with the new stage's range and categories.
     if (m_colorBy->coloring.active()) {
         const PrimvarColoring& coloring = m_colorBy->coloring;
@@ -827,6 +829,7 @@ HudInput HydraViewportWindow::hudInput() const {
     input.renderer = rendererDisplayName(renderer);
     input.shading = shadingModeLabel(shownShading());
     if (const PXR_NS::TfToken aov = shownAov(); aov != PXR_NS::HdAovTokens->color) input.aov = aovLabel(aov.GetString());
+    if (const PXR_NS::SdfPath pass = shownRenderPass(); !pass.IsEmpty()) input.renderPass = QStringLiteral("Pass: %1").arg(QString::fromStdString(pass.GetName()));
     input.shadingAvailable = renderer.IsEmpty() || rendererDrawsShadingModes(renderer);
 
     input.showAxes = m_display.hudAxes;
@@ -1900,6 +1903,19 @@ void HydraViewportWindow::setHiddenOverlays(std::set<std::string> ids) {
     scheduleFrame();
 }
 
+void HydraViewportWindow::setRenderPass(const PXR_NS::SdfPath& pass) {
+    if (pass == m_renderPass) return;
+    m_renderPass = pass;
+    refreshHud();
+    scheduleFrame();
+}
+
+PXR_NS::SdfPath HydraViewportWindow::shownRenderPass() const {
+    if (!m_stage || m_renderPass.IsEmpty()) return {};
+    const PXR_NS::UsdPrim prim = m_stage->GetPrimAtPath(m_renderPass);
+    return prim && prim.IsActive() && prim.IsA<PXR_NS::UsdRenderPass>() ? m_renderPass : PXR_NS::SdfPath();
+}
+
 // --- Color By (docs/PRIMVAR_VIEWER.md §17) ---------------------------------------------
 
 void HydraViewportWindow::setPrimvarColoring(const PrimvarColoring& coloring) {
@@ -2211,6 +2227,7 @@ void HydraViewportWindow::renderNow() {
     const PXR_NS::GfVec4f sceneAmbient = m_previewMode ? PXR_NS::GfVec4f(0.0f, 0.0f, 0.0f, 1.0f)
                                                        : PXR_NS::GfVec4f(0.15f, 0.15f, 0.15f, 1.0f);
     m_engine->setLightingState(lights, material, sceneAmbient);
+    m_engine->setRenderPass(shownRenderPass());
 
     PXR_NS::UsdImagingGLRenderParams params = renderParams(shading);
     params.frame = m_time;

@@ -7,6 +7,7 @@
 #include "usdcc/usd/render/final_renderer.h"
 #include "usdcc/usd/render/hydra_final_renderer.h"
 #include "usdcc/usd/render/render_job.h"
+#include "usdcc/usd/render/render_pass.h"
 #include "usdcc/usd/render/render_scheduler.h"
 #include "usdcc/usd/render/render_spec.h"
 #include "usdcc/usd/render/scene_file_renderer.h"
@@ -33,6 +34,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <tuple>
 #include <set>
@@ -845,4 +847,145 @@ USDCC_TEST(final_render_scene_file_renderer) {
                        [](const std::string& f) { return QFileInfo::exists(QString::fromStdString(f)); }),
           "the scene files go with their tasks");
     FinalRenderers::instance().remove("test.file");
+}
+
+// A job with a RenderPass (docs/RENDER_PASSES.md §4): whose settings and renderer it takes, its
+// names, what is refused, and that the scene it renders is the one a job without a pass has.
+USDCC_TEST(final_render_pass_job) {
+    Registered registered;
+    QTemporaryDir dir;
+    UsdStageRefPtr stage = testStage();
+    const SdfPath fallback = createRenderSettings(stage);
+    const SdfPath own = duplicateRenderSettings(stage->GetPrimAtPath(fallback));
+    UsdRenderSettings(stage->GetPrimAtPath(own)).GetResolutionAttr().Set(GfVec2i(40, 30));
+    for (const SdfPath& path : {fallback, own}) {
+        setJobOption(stage->GetPrimAtPath(path), jobattr::renderer, VtValue(std::string("test.gradient")));
+    }
+    const SdfPath passPath = createRenderPass(stage, "characters", own);
+    const UsdPrim pass = stage->GetPrimAtPath(passPath);
+    setPassPaths(pass, PassList::Removed, {SdfPath("/World/Ball")});
+
+    std::string error;
+    JobRequest request;
+    request.stage = stage;
+    request.currentTime = 1;
+    const RenderJobPtr plain = makeRenderJob(request, &error);
+    request.pass = passPath;
+    const RenderJobPtr job = makeRenderJob(request, &error);
+    CHECK(plain && job, "jobs with and without: %s", error.c_str());
+    if (!plain || !job) return;
+    CHECK(plain->spec.settings == fallback && plain->spec.pass.IsEmpty() && plain->tasks.front().task.renderPass.IsEmpty(), "none by default");
+    CHECK(plain->title == "shot · Settings" && plain->folderName.rfind("shot_Settings_2", 0) == 0, "whose names have no pass: %s",
+          plain->folderName.c_str());
+    CHECK(job->spec.settings == own && job->spec.resolution == GfVec2i(40, 30), "the pass's renderSource");
+    CHECK(job->tasks.front().task.renderPass == passPath, "in its tasks");
+    CHECK(job->title == "shot · Settings2 · characters" && job->folderName.rfind("shot_Settings2_characters_", 0) == 0, "and names: %s",
+          job->folderName.c_str());
+    std::string a;
+    std::string b;
+    plain->tasks.front().task.stage->GetRootLayer()->ExportToString(&a);
+    job->tasks.front().task.stage->GetRootLayer()->ExportToString(&b);
+    CHECK(a == b && !a.empty(), "the snapshot is the same with a pass as without");
+
+    // The caller's settings before the pass's; its renderer before the settings'.
+    request.settings = fallback;
+    CHECK(makeRenderJob(request, &error)->spec.settings == fallback, "the settings asked for win");
+    request.settings = SdfPath();
+    setPassRenderer(pass, "HdEmbreeRendererPlugin");
+    registerHydraFinalRenderers();
+    RenderJobPtr other = makeRenderJob(request, &error);
+    CHECK(other && other->rendererId == "HdEmbreeRendererPlugin", "the pass's renderer before the settings'");
+    request.rendererOverride = "test.gradient";
+    other = makeRenderJob(request, &error);
+    CHECK(other && other->rendererId == "test.gradient", "the one asked for before both");
+    request.rendererOverride.clear();
+    setPassRenderer(pass, "");
+
+    // Its files, apart from other passes' whatever the pattern.
+    const auto fileFor = [&](const std::string& output, bool folder) {
+        RenderJob copy = *job;
+        copy.spec.options.output = output;
+        copy.frames = {1, 2};
+        if (!folder) copy.folderName.clear();
+        return QString::fromStdString(outputPath(copy, copy.spec.products.front(), "", 2));
+    };
+    const std::string base = dir.path().toStdString();
+    CHECK(fileFor("", true).endsWith("/" + QString::fromStdString(job->folderName) + "/shot_Settings2_characters.0002.exr"), "by default: %s",
+          qPrintable(fileFor("", true)));
+    CHECK(fileFor(base + "/<pass>/x.####", true) == dir.path() + "/characters/x.0002.exr", "<pass> says where");
+    CHECK(fileFor(base + "/beauty.<frame>.exr", true) == dir.path() + "/beauty_characters.0002.exr", "absolute: before the frame");
+    CHECK(fileFor(base + "/beauty", true) == dir.path() + "/beauty_characters.0002.exr", "and where the frame is added");
+    CHECK(fileFor(base + "/$F4.exr", true) == dir.path() + "/characters.0002.exr", "and with nothing but the frame");
+    CHECK(fileFor("beauty", false).endsWith("/beauty_characters.0002.exr"), "relative without a job folder");
+    CHECK(QString::fromStdString(outputPath(*plain, plain->spec.products.front(), "", 1)).endsWith("/shot_Settings.exr"),
+          "without a pass, as before");
+
+    // Refused.
+    request.pass = SdfPath("/Render/none");
+    CHECK(!makeRenderJob(request, &error) && error.find("/Render/none") != std::string::npos, "no such pass: %s", error.c_str());
+    request.pass = passPath;
+    setPassPaths(pass, PassList::Removed, {SdfPath("/World")});
+    CHECK(!makeRenderJob(request, &error) && error.find("/World/Cam") != std::string::npos, "one that removes the camera: %s", error.c_str());
+}
+
+// Embree applies `prune` only (docs/RENDER_PASSES.md §3.2), which is enough to see that the
+// pass reaches a renderer.
+USDCC_TEST(final_render_pass_embree) {
+    registerHydraFinalRenderers();
+    UsdStageRefPtr stage = testStage();
+    UsdGeomSphere low = UsdGeomSphere::Define(stage, SdfPath("/World/Low"));
+    UsdGeomXformCommonAPI(low).SetTranslate(GfVec3d(0, -1.2, 0));
+    const UsdPrim settings = stage->GetPrimAtPath(createRenderSettings(stage));
+    UsdRenderSettings(settings).GetResolutionAttr().Set(GfVec2i(32, 24));
+    setJobOption(settings, jobattr::renderer, VtValue(std::string("HdEmbreeRendererPlugin")));
+    setJobOption(settings, jobattr::timeLimit, VtValue(20.0));
+    setFieldValue(settings, [] {
+        for (const RenderSettingField& f : FinalRenderers::instance().find("HdEmbreeRendererPlugin")->settingsSchema()) {
+            if (f.rendererKey == TfToken("convergedSamplesPerPixel")) return f;
+        }
+        return RenderSettingField{}; }(), VtValue(4));
+    const SdfPath pass = createRenderPass(stage, "upper", settings.GetPath());
+    setPassPaths(stage->GetPrimAtPath(pass), PassList::Removed, {SdfPath("/World/Low")});
+
+    // How many pixels the halves have something in, top first.
+    struct Halves {
+        int covered[2] = {0, 0};
+    };
+    const std::shared_ptr<FinalRenderer> embree = FinalRenderers::instance().find("HdEmbreeRendererPlugin");
+    const auto render = [&](const SdfPath& passPath) {
+        JobRequest request;
+        request.stage = stage;
+        request.currentTime = 1;
+        request.pass = passPath;
+        std::string error;
+        const RenderJobPtr job = makeRenderJob(request, &error);
+        CHECK(job != nullptr, "a job: %s", error.c_str());
+        Halves result;
+        if (!job) return result;
+        bool done = false;
+        TaskCallbacks callbacks;
+        callbacks.progress = [](double, const std::string&) {};
+        callbacks.failed = [&](const std::string& why) {
+            CHECK(false, "Embree failed: %s", why.c_str());
+            done = true;
+        };
+        callbacks.finished = [&](std::map<std::string, FloatImage> images) {
+            const FloatImage& image = images["color"];
+            for (int y = 0; y < image.height; ++y) {
+                for (int x = 0; x < image.width; ++x) {
+                    result.covered[y < image.height / 2 ? 0 : 1] += image.row(y)[x * 4 + 3] > 0.5f ? 1 : 0;
+                }
+            }
+            done = true;
+        };
+        const std::unique_ptr<RenderTaskHandle> handle = embree->start(job->tasks.front().task, std::move(callbacks));
+        CHECK(waitFor([&done] { return done; }, 60000), "Embree renders");
+        return result;
+    };
+    const Halves full = render(SdfPath());
+    const Halves upper = render(pass);
+    CHECK(full.covered[0] > 10 && full.covered[1] > 10, "two spheres without a pass: %d, %d", full.covered[0], full.covered[1]);
+    // Its edge pixels are sampled at random.
+    CHECK(std::abs(upper.covered[0] - full.covered[0]) <= 8 && upper.covered[1] == 0, "the pass has the upper one only: %d of %d, %d",
+          upper.covered[0], full.covered[0], upper.covered[1]);
 }

@@ -127,7 +127,7 @@ UsdRender's default, `default` and `render`, whatever the viewport shows. The Re
 | View transform | `usdcc:render:display:colorView`, string | the view PNGs go through; EXRs stay linear |
 
 - **A frame nothing would light** (no camera light, no dome, and no scene lights shown or none in
-  the stage) gets Hydra's dome, as final renders always had.
+  the stage, or in the render pass, [RENDER_PASSES.md](RENDER_PASSES.md) §4.3) gets Hydra's dome, as final renders always had.
 - **The viewport's only things** (the HUD, grid, gizmos, selection, colliders, background, the
   resolution gate) aren't part of a frame.
 - **Without a viewport or Settings** (`usdcc_node`'s `render`, a job made in Python with
@@ -247,8 +247,9 @@ Plugins don't share code with each other, so what RTX and V-Ray both need is her
 
 `outputPath()` builds each file's name from a pattern:
 - **Where the pattern comes from:** `usdcc:render:output`, else the product's `productName`,
-  else `<stage>_<settings>` (`_<product>` added when there are several products).
-- **Tokens:** `<stage>` (the root layer's name), `<settings>`, `<product>`, `<aov>`,
+  else `<stage>_<settings>` (`_<pass>` added with a render pass, `_<product>` when there are
+  several products).
+- **Tokens:** `<stage>` (the root layer's name), `<settings>`, `<pass>` (empty without one), `<product>`, `<aov>`,
   `<renderer>`, `<job>` (the job's own folder name, below), and `<frame>`, `####`, `$F4` or `$F` for the frame. Frames have 4 digits; a
   fractional one is written `0012.500`.
 - **A range without a frame token** gets `.<frame>` before the extension.
@@ -299,9 +300,10 @@ Plugins don't share code with each other, so what RTX and V-Ray both need is her
 [render_settings_view_panel.h](../src/cpp/usd/include/usdcc/usd/render/render_settings_view_panel.h)
 is a view panel, opened from the Render or Stages menu.
 
-- **Toolbar:** the RenderSettings prim and **New**; below it, the renderer. A renderer that
-  can't render here shows why.
+- **At the top:** the render pass, None at first ([RENDER_PASSES.md](RENDER_PASSES.md) §5); the
+  RenderSettings prim and **New**; the renderer. A renderer that can't render here shows why.
 - **Tabs:**
+  - **Pass:** which objects it renders, only while a pass is shown (RENDER_PASSES.md §5.2).
   - **Image:** the camera (or the active viewport's), the resolution with common sizes, and the
     pixel aspect. The resolution and camera are written to the first product when it has its
     own, else to the settings.
@@ -328,8 +330,9 @@ is a view panel, opened from the Render or Stages menu.
   - **Render on:** this instance, this instance and peers, or peers only.
   - **Scene:** how peers get it, packaged or shared (§7.3).
   - **Rooms:** the render queue rooms whose instances may take the job: all of them, or some.
-  - Who can take a share now, and the **Render Frame** and **Render Animation** buttons.
-- **Sessions** keep which prim the panel shows.
+  - Who can take a share now, and the **Render Frame** and **Render Animation** buttons, for the pass
+    shown; above them **Render All Passes**, when the stage has any.
+- **Sessions** keep which prim and which pass the panel shows.
 
 ### 5.2 Render Queue
 
@@ -374,6 +377,7 @@ path. Each receiver accepts or declines before anything is downloaded.
 |---|---|
 | Render Frame (F12) | The current stage's default settings, at the frame the timeline shows |
 | Render Animation (Ctrl+F12) | The same, for the frame range |
+| Render All Passes | The frame range of each of the stage's render passes, a job for each |
 | Render Settings | Opens a Render Settings panel for the current stage |
 | Render Queue | Shows the Render Queue |
 | Swarm | Shows the Swarm panel (§7.5) |
@@ -400,6 +404,8 @@ import usdcc.render as render
 render.renderers()                    # [Renderer('HdStormRendererPlugin', 'GL'), ...]
 job_id = render.render_frame()        # the current stage, the frame shown
 render.render_animation(stage, settings="/Render/Settings", renderer="HdEmbreeRendererPlugin")
+render.render_passes()                # [Sdf.Path('/Render/characters'), ...]
+render.render_frame(render_pass="/Render/characters")
 render.job(job_id).status             # "queued", "running", "done", "failed", "cancelled"
 render.cancel(job_id)
 ```
@@ -441,6 +447,7 @@ render.register_renderer(MyRenderer())        # unregister_renderer(id) in deact
   - `region` (x, y, width, height from the top left);
   - `camera`, `render_settings`, `aovs`, `time_limit`;
   - `settings` (the authored ones, by key);
+  - `render_pass`, the pass's path, empty without one;
   - `progress(fraction, state)`;
   - `active`, False once it has ended or been cancelled.
 - **Images:** a whole-frame image for a tile is cut to the tile.
@@ -470,7 +477,8 @@ broadcast rooms). An instance may be in several render queues at once.
 
 - **Advertising:** each instance says in each room what it can do and is doing, in the PeerState
   `org.usdcc.render/node`:
-  `{renderers: [{id, name, tiles}], node, busy, schemes, current?}`.
+  `{renderers: [{id, name, tiles}], node, busy, schemes, passes, current?}`.
+  - `passes`: it knows render passes. An older one doesn't say so, and would render the full scene.
   - `node`: whether it takes jobs in that room (its switch there).
   - `current`: `{title, scene, renderer, from, frame, fraction, startedMs, forPeer}`, the task it
     renders, a peer's (`forPeer`, `from` its name) or one of its own jobs; `busy` is whether it
@@ -482,7 +490,8 @@ broadcast rooms). An instance may be in several render queues at once.
 - **Which tasks a node gets:** `canRun()` gives it a job's tasks only when:
   - the job may use peers;
   - in one of the job's rooms (`JobOptions::rooms`; none named: all), the node takes jobs, has
-    the job's renderer and renders tiles, when the job has them; the tasks go through that room;
+    the job's renderer and renders tiles, when the job has them, and says `passes`, when the job
+    has a render pass; the tasks go through that room;
   - it hasn't declined the job.
 - **Peers only:** the queue gives this instance (`LocalWorker`) none of the job's tasks, so the
   user keeps working. Such a job waits while no node can take it.
@@ -496,7 +505,7 @@ transfers ([PEERS_PROTOCOL.md](PEERS_PROTOCOL.md) §9) on `org.usdcc.render/file
 |---|---|
 | `offer {job, renderer, title, scene, frames, shared?}`: before a job's first task | `accept {job, delivery, problems?}` or `decline {job, reason}` |
 | `bundle {job, hash}`, then the bundle's transfer (packaged) | `progress {job, index, fraction, state}`, at most 4 a second |
-| `task {job, index, frame, resolution, region, camera, settings, aovs, values, purposes, timeLimit, display}` | `result {job, index, hash}`, then the images' transfer |
+| `task {job, index, frame, resolution, region, camera, settings, aovs, values, purposes, timeLimit, display, pass?}` | `result {job, index, hash}`, then the images' transfer |
 | `cancel {job, index?}`, `end {job}` | `failed {job, index, error}` |
 
 - **Trust:** a node takes an offer without asking when it takes jobs in that room and the
@@ -593,6 +602,8 @@ panel.
 | `final_render_scheduler_tiles` | 3 frames × 6 tiles with a gradient renderer, stitched exactly; the snapshot isolated from later edits; the renderer's settings; the EXR files |
 | `final_render_scheduler_retry_and_fail` | Two failures, then success; failing after three tries; Retry; Cancel; Clear Ended |
 | `final_render_job_errors` | An unknown renderer; no camera; the viewport's camera added to the snapshot only; the viewport's display in every task, but the render purpose, not its purposes; the prim's display options and `includedPurposes` over it; a renderer without tiles |
+| `final_render_pass_job` | A job with a render pass: its settings, renderer, names and files; the errors; the snapshot and the exported file the same as without |
+| `final_render_pass_embree` | Embree leaves out what a pass removes, lit though it removes every light |
 | `final_render_embree` | Embree renders a frame (with a depth AOV) without a GPU, the right way up; the same frame in 2 × 2 tiles matches it |
 | `final_render_scene_export` | The stage's RenderSettings kept and named; its renderer settings; the product's size, camera and tile as `dataWindowNDC`; the frame as the time range; the renderer's touches; the snapshot left alone; settings, product and var made when there are none |
 | `final_render_scene_file_renderer` | A renderer that renders whole frames from the file, in 2 × 2 tiles: cut, stitched exactly, at the frame's time; the files removed with their tasks |
@@ -601,6 +612,8 @@ Also:
 - **`render_settings_panel`** (usdcc_ui_tests, [render_settings_panel_test.cpp](../tests/render_settings_panel_test.cpp)):
   New as one undo step; the width written; Embree's settings tab written and reset; undo;
   the Render Queue listing a job and its cancelling.
+- **`render_settings_panel_pass`** (usdcc_ui_tests): a characters-only pass made, listed, given its own
+  renderer and settings, shown in two viewports, and undone.
 - **`render_settings_panel_display`** (usdcc_ui_tests): the Display tab shows Settings >
   Viewport's values without a viewport, and the render purpose; a change is written to the
   prim, purposes as `includedPurposes`; ↺ and Follow Viewport for All clear them.
@@ -633,6 +646,7 @@ Also:
 | `render_network_bundle_and_shared` | A bundle with the scene and the texture it uses; a saved stage captured with its dependencies; a different file, a missing one and an unknown scheme found; an unsaved new stage refused; the stage opened from its paths; an unsaved layer travelling as text, and not overwritten where it's open |
 | `render_network_packaged` | The node becomes a worker; 2 frames × 4 tiles, peers only, all rendered by the node from the bundle with the prim's settings, stitched exactly; no question for a trusted peer |
 | `render_network_shared` | Shared: rendered with no bundle sent; with an unsaved edit, the fallback to packaged, the edit in the scene |
+| `render_network_passes` | A job with a render pass goes to a node that says `passes`, and never to one that leaves it out |
 | `render_network_trust_and_leaving` | An untrusted peer asks, and declined, the task waits without a try; asked and accepted, it renders; a peer that stops rendering for others leaves the queue and comes back; a node that leaves mid-task: the task goes back to the queue |
 
 Two machines haven't been tried: the tests' instances share one process, its layers and its

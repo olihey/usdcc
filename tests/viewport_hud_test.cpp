@@ -233,6 +233,14 @@ USDCC_TEST(viewport_hud_layout) {
     CHECK(findText(layout, "Top") != nullptr, "the view an axis end gives, while hovered");
     input.hover = HudItem::None;
 
+    // A render pass, named after the others while one is shown (docs/RENDER_PASSES.md §6).
+    input.renderPass = QStringLiteral("Pass: characters");
+    layout = buildViewportHud(input, font);
+    const HudText* pass = findText(layout, "Pass: characters");
+    CHECK(pass && pass->item == HudItem::RenderPass && pass->rect.left() > findText(layout, "Smooth Shaded")->rect.right(),
+          "the pass's label, last in the row");
+    input.renderPass.clear();
+
     // Everything on, wide: the offscreen platform's font has no glyphs, only wide boxes.
     input.size = QSizeF(1600, 500);
     input.editTarget = QStringLiteral("anim.usda");

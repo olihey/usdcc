@@ -6,6 +6,7 @@
 #include "usdcc/ui/panel_icon_button.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
+#include "usdcc/usd/render/render_pass.h"
 #include "usdcc/usd/playblast.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/ui/app_settings.h"
@@ -1444,6 +1445,7 @@ usdcc::ui::ViewPanel* ViewportViewPanel::duplicate(QWidget* parent) const {
     copy->setDisplayOverrides(m_displayOverrides);
     copy->setRendererOverrides(m_rendererOverrides);
     copy->m_viewport->setHiddenOverlays(m_viewport->hiddenOverlays());
+    copy->setRenderPass(renderPass());
     copy->setPrimvarColoring(primvarColoring());
     copy->setPrimvarVisualizations(primvarVisualizations());
 
@@ -1466,6 +1468,33 @@ usdcc::ui::ViewPanel* ViewportViewPanel::duplicate(QWidget* parent) const {
                 if (!stageCamera.IsEmpty()) copy->m_viewport->setStageCamera(stageCamera); }, Qt::SingleShotConnection);
 
     return copy;
+}
+
+void ViewportViewPanel::setRenderPass(const PXR_NS::SdfPath& pass) {
+    if (pass == renderPass()) return;
+    m_viewport->setRenderPass(pass);
+    notifyOptionsChanged();
+    viewportsChanged()();
+}
+
+const PXR_NS::SdfPath& ViewportViewPanel::renderPass() const { return m_viewport->renderPass(); }
+
+void ViewportViewPanel::addRenderPassEntries(QMenu* menu) {
+    const PXR_NS::SdfPath shown = m_viewport->shownRenderPass();
+    const std::vector<PXR_NS::SdfPath> passes =
+        currentStage() ? usdcc::render::renderPassPrims(currentStage()->usdStage()) : std::vector<PXR_NS::SdfPath>();
+    menu->setEnabled(!passes.empty());
+    auto* group = new QActionGroup(menu);
+    const auto add = [&](const QString& label, const PXR_NS::SdfPath& path) {
+        QAction* action = menu->addAction(label);
+        action->setObjectName(QStringLiteral("renderPass:") + QString::fromStdString(path.GetString()));
+        action->setCheckable(true);
+        action->setChecked(path == shown);
+        group->addAction(action);
+        connect(action, &QAction::triggered, this, [this, path]() { setRenderPass(path); });
+    };
+    add(tr("None"), PXR_NS::SdfPath());
+    for (const PXR_NS::SdfPath& path : passes) add(QString::fromStdString(path.GetName()).replace(QLatin1Char('&'), QStringLiteral("&&")), path);
 }
 
 void ViewportViewPanel::setPrimvarColoring(const PrimvarColoring& coloring) {
@@ -1832,6 +1861,7 @@ QJsonObject ViewportViewPanel::saveSessionState() const {
     QJsonArray hidden;
     for (const std::string& id : m_viewport->hiddenOverlays()) hidden.append(QString::fromStdString(id));
     if (!hidden.isEmpty()) state.insert(QStringLiteral("hiddenOverlays"), hidden);
+    if (!renderPass().IsEmpty()) state.insert(QStringLiteral("renderPass"), QString::fromStdString(renderPass().GetString()));
     if (primvarColoring().active()) state.insert(QStringLiteral("colorBy"), primvarColoringToJson(primvarColoring()));
     if (primvarVisualizations().active() || primvarVisualizations().allPrims) {
         state.insert(QStringLiteral("visualize"), primvarVisualizationsToJson(primvarVisualizations()));
@@ -1865,6 +1895,8 @@ void ViewportViewPanel::restoreSessionState(const QJsonObject& state) {
     std::set<std::string> hiddenOverlays;
     for (const QJsonValue& id : state.value(QStringLiteral("hiddenOverlays")).toArray()) hiddenOverlays.insert(id.toString().toStdString());
     m_viewport->setHiddenOverlays(std::move(hiddenOverlays));
+    const std::string pass = state.value(QStringLiteral("renderPass")).toString().toStdString();
+    setRenderPass(PXR_NS::SdfPath::IsValidPathString(pass) ? PXR_NS::SdfPath(pass) : PXR_NS::SdfPath());
     setPrimvarColoring(primvarColoringFromJson(state.value(QStringLiteral("colorBy")).toObject()));
     setPrimvarVisualizations(primvarVisualizationsFromJson(state.value(QStringLiteral("visualize")).toObject()));
     HydraViewportWindow::CameraState camera = m_viewport->cameraState();
@@ -2154,6 +2186,9 @@ void ViewportViewPanel::populateHudMenu(QMenu* menu, HudItem item) {
         case HudItem::Aov:
             addAovEntries(menu);
             break;
+        case HudItem::RenderPass:
+            addRenderPassEntries(menu);
+            break;
         case HudItem::Shading: {
             addShadingEntries(menu);
             if (!HydraViewportWindow::rendererDrawsShadingModes(m_viewport->currentRendererPlugin())) {
@@ -2197,6 +2232,9 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
     QMenu* aovMenu = menu->addMenu(tr("AOV"));
     aovMenu->setObjectName(QStringLiteral("aovMenu"));
     addAovEntries(aovMenu);
+    QMenu* passMenu = menu->addMenu(tr("Render Pass"));
+    passMenu->setObjectName(QStringLiteral("renderPassMenu"));
+    addRenderPassEntries(passMenu);
     // What the HUD's camera label opens (docs/VIEWPORT_CAMERA.md §3).
     QMenu* cameraMenu = menu->addMenu(tr("Camera"));
     cameraMenu->setObjectName(QStringLiteral("cameraMenu"));

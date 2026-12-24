@@ -196,6 +196,8 @@ add_library(usdcc_render SHARED
     src/render/final_renderer.cpp
     include/usdcc/usd/render/render_spec.h
     src/render/render_spec.cpp
+    include/usdcc/usd/render/render_pass.h
+    src/render/render_pass.cpp
     include/usdcc/usd/render/render_job.h
     src/render/render_job.cpp
     include/usdcc/usd/render/hydra_final_renderer.h
@@ -494,6 +496,10 @@ add_library(usdcc_usd_ui SHARED
     src/render/render_menu.cpp
     include/usdcc/usd/render/render_settings_form.h
     src/render/render_settings_form.cpp
+    include/usdcc/usd/prim_path_list.h
+    src/prim_path_list.cpp
+    include/usdcc/usd/render/render_pass_tab.h
+    src/render/render_pass_tab.cpp
     include/usdcc/usd/render/render_settings_view_panel.h
     src/render/render_settings_view_panel.cpp
     include/usdcc/usd/render/render_queue_panel.h

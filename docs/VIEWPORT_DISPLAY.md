@@ -113,6 +113,8 @@ blank `UsdImagingGLRenderParams`, and Fit to View's bounds hard-coded default + 
 6. **Cull Backfaces.** `CULL_STYLE_BACK_UNLESS_DOUBLE_SIDED`. Finds flipped normals.
    **Color By** (added with [PRIMVAR_VIEWER.md](PRIMVAR_VIEWER.md) §17) colours the geometry by a primvar, with
    a legend in the HUD.
+   **Render Pass** (added with [RENDER_PASSES.md](RENDER_PASSES.md) §6) draws the stage as one of its
+   render passes, with the pass's name in the HUD.
    **Overlays** (added with [PRIMVAR_VIEWER.md](PRIMVAR_VIEWER.md) §16) switches each registered overlay,
    such as Primvar Elements, on or off for the viewport.
    **Show Colliders** (added with [PHYSICS.md](PHYSICS.md) phase 4) draws the stage's physics
