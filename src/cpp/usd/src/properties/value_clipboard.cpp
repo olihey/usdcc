@@ -17,6 +17,9 @@
 #include <QStringList>
 
 #include <atomic>
+#include <optional>
+#include <string>
+#include <utility>
 
 namespace usdcc::usd::properties {
 

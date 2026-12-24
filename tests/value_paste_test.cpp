@@ -43,7 +43,9 @@
 #include <cstdlib>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
 using usdcc::usd::AttributesViewPanel;
 using usdcc::usd::StageManager;

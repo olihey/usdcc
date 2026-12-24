@@ -10,6 +10,7 @@
 
 #include <QString>
 
+#include <optional>
 #include <utility>
 #include <vector>
 

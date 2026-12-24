@@ -20,6 +20,9 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
+#include <string>
+#include <vector>
 
 namespace usdcc::usd::properties {
 

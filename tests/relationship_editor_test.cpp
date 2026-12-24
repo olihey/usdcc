@@ -42,6 +42,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 
 using usdcc::usd::AttributesViewPanel;
 using usdcc::usd::PrimTreeWidget;

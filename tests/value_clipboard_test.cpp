@@ -29,6 +29,7 @@
 #include <QTemporaryDir>
 
 #include <memory>
+#include <optional>
 #include <string>
 
 using namespace PXR_NS;

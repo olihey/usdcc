@@ -11,14 +11,21 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <system_error>
+#include <type_traits>
+
+#ifdef __APPLE__
+#include <xlocale.h>
+#endif
 
 namespace usdcc::usd {
 
@@ -146,11 +153,63 @@ std::string elementText(const T& value, bool inArray) {
     }
 }
 
+#ifdef __APPLE__
+// Whether `token` is a number as std::from_chars() takes one: no space, no sign but a minus,
+// no hexadecimal.
+bool isRealText(std::string_view token) {
+    if (!token.empty() && token.front() == '-') token.remove_prefix(1);
+    std::string lower(token);
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (lower == "inf" || lower == "infinity" || lower == "nan") return true;
+    const auto isDigit = [&](std::size_t at) { return at < lower.size() && lower[at] >= '0' && lower[at] <= '9'; };
+    std::size_t at = 0;
+    std::size_t digits = 0;
+    for (; isDigit(at); ++at) ++digits;
+    if (at < lower.size() && lower[at] == '.') {
+        for (++at; isDigit(at); ++at) ++digits;
+    }
+    if (digits == 0) return false;
+    if (at < lower.size() && lower[at] == 'e') {
+        ++at;
+        if (at < lower.size() && (lower[at] == '+' || lower[at] == '-')) ++at;
+        if (!isDigit(at)) return false;
+        while (isDigit(at)) ++at;
+    }
+    return at == lower.size();
+}
+
+// std::from_chars() for a float or a double, which libc++ has from macOS 26 on: strtod_l()
+// in the C locale, whatever the program's locale is.
+template <class T>
+std::from_chars_result realFromChars(const char* first, const char* last, T& value) {
+    if (!isRealText(std::string_view(first, static_cast<std::size_t>(last - first)))) return {first, std::errc::invalid_argument};
+    static const locale_t classic = newlocale(LC_ALL_MASK, "C", nullptr);
+    const std::string text(first, last);
+    char* end = nullptr;
+    errno = 0;
+    T parsed{};
+    if constexpr (std::is_same_v<T, float>) {
+        parsed = strtof_l(text.c_str(), &end, classic);
+    } else {
+        parsed = strtod_l(text.c_str(), &end, classic);
+    }
+    if (end != text.c_str() + text.size()) return {first, std::errc::invalid_argument};
+    if (errno == ERANGE) return {last, std::errc::result_out_of_range};
+    value = parsed;
+    return {last, std::errc()};
+}
+#else
+template <class T>
+std::from_chars_result realFromChars(const char* first, const char* last, T& value) {
+    return std::from_chars(first, last, value);
+}
+#endif
+
 bool parseDouble(std::string_view token, double& out) {
     if (!token.empty() && token.front() == '+') token.remove_prefix(1);
     if (token.empty()) return false;
     const char* end = token.data() + token.size();
-    const std::from_chars_result result = std::from_chars(token.data(), end, out);
+    const std::from_chars_result result = realFromChars(token.data(), end, out);
     if (result.ptr != end) return false;
     if (result.ec == std::errc::result_out_of_range) {
         // Too large or too small for a double: infinity, or 0.
@@ -205,7 +264,7 @@ bool parseNumber(std::string_view token, T& out) {
             if (digits.front() == '+') digits.remove_prefix(1);
             float single = 0.0f;
             const char* end = digits.data() + digits.size();
-            const std::from_chars_result result = std::from_chars(digits.data(), end, single);
+            const std::from_chars_result result = realFromChars(digits.data(), end, single);
             if (result.ec == std::errc() && result.ptr == end) {
                 out = T(single);
                 return true;

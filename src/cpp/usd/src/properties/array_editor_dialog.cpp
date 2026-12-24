@@ -23,6 +23,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <optional>
 #include <set>
 
 namespace usdcc::usd::properties {
@@ -272,9 +273,9 @@ void ArrayEditorDialog::pasteCopied(const CopiedProperty& copied) {
 
 void ArrayEditorDialog::paste() {
     // A value copied in usdcc, here or in another window. Text from anywhere else is lines.
-    const QMimeData* data = QApplication::clipboard()->mimeData();
-    if (data && data->hasFormat(QLatin1String(kValueMimeType))) {
-        const std::optional<CopiedProperty> copied = propertyFromMimeData(data);
+    const QMimeData* mime = QApplication::clipboard()->mimeData();
+    if (mime && mime->hasFormat(QLatin1String(kValueMimeType))) {
+        const std::optional<CopiedProperty> copied = propertyFromMimeData(mime);
         if (copied && (copied->hasValue() || !copied->targets.empty())) return pasteCopied(*copied);
     }
     const QStringList lines = QApplication::clipboard()->text().split(QLatin1Char('\n'), Qt::SkipEmptyParts);

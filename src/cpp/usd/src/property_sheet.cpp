@@ -2068,8 +2068,8 @@ void PropertySheet::addAnimationEntries(QMenu* menu, const SdfPath& path, Proper
         ways->addSeparator();
     }
     const auto add = [&](const QString& text, anim::PasteWay way, const QString& objectName) {
-        QAction* action = ways->addAction(text, this, [this, path, animation, way, limits, choices = QPointer<QActionGroup>(choices)]() {
-            const QAction* picked = choices ? choices->checkedAction() : nullptr;
+        QAction* action = ways->addAction(text, this, [this, path, animation, way, limits, group = QPointer<QActionGroup>(choices)]() {
+            const QAction* picked = group ? group->checkedAction() : nullptr;
             const std::size_t choice = picked ? static_cast<std::size_t>(picked->data().toInt()) : 0;
             // Queued: an edit can rebuild this panel, the row the menu is on included.
             QMetaObject::invokeMethod(
@@ -2125,15 +2125,15 @@ void PropertySheet::addConnectionEntry(QMenu* menu, const SdfPath& path, Propert
             this,
             [this, path, pendingType, sourcePath]() {
                 if (!m_stage) return;
-                const UsdAttribute source = m_stage->usdStage()->GetAttributeAtPath(sourcePath);
-                if (!source) return;
+                const UsdAttribute from = m_stage->usdStage()->GetAttributeAtPath(sourcePath);
+                if (!from) return;
                 if (m_stage->usdStage()->GetAttributeAtPath(path)) {
                     prim_actions::connectSource(*m_undoManager, m_stage, path, sourcePath);
                 } else if (pendingType) {
                     // Created and connected in one undo step, as the connect button does.
                     shade_actions::connect(*m_undoManager, m_stage,
                                            {path.GetPrimPath(), path.GetNameToken(), pendingType.GetAsToken().GetString()},
-                                           {source.GetPrim().GetPath(), source.GetName(), source.GetTypeName().GetAsToken().GetString()});
+                                           {from.GetPrim().GetPath(), from.GetName(), from.GetTypeName().GetAsToken().GetString()});
                 }
             },
             Qt::QueuedConnection);
