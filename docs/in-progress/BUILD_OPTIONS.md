@@ -102,7 +102,7 @@ was built with.
 | RTX Render | `USDCC_BUILD_RTX_RENDER` | Plugin | Off (as today) | | Rename with an alias |
 | Blender mesh tools | `USDCC_BUILD_BLENDER_MESH_TOOLS` | Plugin | On | GPL | Small: stop forcing it |
 | Updates | `USDCC_BUILD_UPDATES` | In the app (`app_updates.cpp`) | On (without Velopack it only says that there is a newer release) | The studio deploys versions itself, and nothing should ask the internet | Medium: compile definition in `usdcc_app` |
-| Packs | `USDCC_BUILD_PACKS` | In the app (`app_packs.cpp`) | On | Nothing should be downloaded into a studio's seats, or it copies packs there itself. A pack that is in the store is still loaded ([USD_PLUGINS.md](USD_PLUGINS.md) §10) | Done: sources and `#if USDCC_FEATURE_PACKS` in the app's startup steps (`src/cpp/app/app_setup.h`) and `app_updates.cpp` |
+| Packs | `USDCC_BUILD_PACKS` | In the app (`app_packs.cpp`) | On | Nothing should be downloaded into a studio's seats, or it copies packs there itself. A pack that is in the store is still loaded ([USD_PLUGINS.md](USD_PLUGINS.md) §10) | Done: sources and `#if USDCC_FEATURE_PACKS` in the app's startup steps (`src/cpp/app/src/app_setup.h`) and `app_updates.cpp` |
 | Peers | `USDCC_BUILD_PEERS` | A library (`usdcc_peers`), linked by `usdcc_usd`, `usdcc_ui`, `usdcc_app` and `usdcc_node` (*checked*) | On | A build that never opens a connection | **Large:** the shared stage, rendering with peers, the render queue and the Peers panel all build on it. Its own plan when it's wanted |
 | Editor link | `USDCC_BUILD_EDITOR_LINK` | In a library (`usdcc_scripting_app`) | On | Other programs running scripts in the app ([VSCODE.md](../done/VSCODE.md)) | Done with its first phase |
 | MCP | to come with it | | | | Has an option from its first phase |
@@ -146,7 +146,7 @@ them.
 | What the build knows | `usdcc::core::buildFeatures()`, `featureOfPlugin()`, `buildFeaturesText()` ([build_features.h](../../src/cpp/core/include/usdcc/core/build_features.h)) | From `build/generated/build_features.cpp`, which the configure writes. `USDCC_FEATURE_<NAME>=0/1` is a public compile definition of `usdcc_core` |
 | The refusal | `PluginManager::readManifests()` | A plugin whose id belongs to a feature that's off is `Refused`, "Left out of this build.", before its USD folders are registered or its code runs. What requires it is refused as any dependent is. `whyNotReloadable()` says the same |
 | About usdcc | [about_dialog.cpp](../../src/cpp/ui/src/about_dialog.cpp) | A Features heading under the components, "Included" or "Left out of this build" per feature; Copy has them as `Features:` lines |
-| `usdcc_node --version` | [node/main.cpp](../../src/cpp/node/main.cpp) | The version and one line per feature, then exits |
+| `usdcc_node --version` | [node/main.cpp](../../src/cpp/node/src/main.cpp) | The version and one line per feature, then exits |
 | Python | `usdcc.app.build_features()` | `(name, label, included, plugin ids)` per feature |
 | `build/features.json` | The configure | Name, label, included, plugin ids and folders per feature |
 | Deploy | [tools/deploy.py](../../tools/deploy.py) | `SHIPPED_PLUGINS` and `SHIPPED_NATIVE_PLUGINS` stay as the candidates; those whose feature is off aren't copied or required, on Windows, Linux and macOS. They're still kept out of `examples/`, so a left-out plugin doesn't come back as an example. RTX follows its feature, and `--omit-rtx` still leaves it out |
@@ -167,7 +167,7 @@ plugin: it's in the app.
 | Off means | Where |
 |---|---|
 | `app_updates.cpp` isn't compiled and usdcc doesn't link Velopack's DLL | [src/cpp/app/CMakeLists.txt](../../src/cpp/app/CMakeLists.txt) |
-| No Help > Check for Updates, no check a few seconds after the start, no "Updated to" note, no Settings > Updates | `#if USDCC_FEATURE_UPDATES` in [main.cpp](../../src/cpp/app/main.cpp) and the startup steps it calls ([app_setup.h](../../src/cpp/app/app_setup.h)) |
+| No Help > Check for Updates, no check a few seconds after the start, no "Updated to" note, no Settings > Updates | `#if USDCC_FEATURE_UPDATES` in [main.cpp](../../src/cpp/app/src/main.cpp) and the startup steps it calls ([app_setup.h](../../src/cpp/app/src/app_setup.h)) |
 | `deploy.py` doesn't copy or require `bin/velopack_libc.dll` (not even one an earlier build left in the build folder) | [tools/deploy.py](../../tools/deploy.py) |
 | About usdcc and `usdcc_node --version` say "Updates: Left out of this build" | §10's mechanism |
 

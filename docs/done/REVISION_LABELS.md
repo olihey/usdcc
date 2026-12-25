@@ -286,7 +286,7 @@ In [asset_picker.cpp](../../src/cpp/usd/src/asset_picker.cpp):
   The picker has no Python of its own yet.
 - **A versioning written in Python** may have `labels(server)`, and then has the Label menu.
 - The stubs, [assets.py](../../src/python/usdcc/assets.py) and
-  [bind_assets.cpp](../../src/cpp/usd/python/bind_assets.cpp).
+  [bind_assets.cpp](../../src/cpp/usd/python/src/bind_assets.cpp).
 
 ### 4.5 Managing the list
 

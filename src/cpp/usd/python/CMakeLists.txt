@@ -20,7 +20,8 @@ endif()
 
 find_package(pybind11 REQUIRED)
 
-add_library(usdcc_usd_bindings STATIC include/usdcc/usd/python/bind_usd.h bind_asset_path_actions.cpp bind_assets.cpp bind_primvars.cpp bind_usd.cpp)
+add_library(usdcc_usd_bindings STATIC include/usdcc/usd/python/bind_usd.h src/bind_asset_path_actions.cpp src/bind_assets.cpp
+                                      src/bind_primvars.cpp src/bind_usd.cpp)
 target_include_directories(usdcc_usd_bindings PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_include_directories(usdcc_usd_bindings SYSTEM PUBLIC "${USDCC_PYTHON_INCLUDE_DIR}")
 target_link_libraries(usdcc_usd_bindings PUBLIC usdcc_usd pybind11::headers)
@@ -31,7 +32,7 @@ set(_python_package_dir "${CMAKE_BINARY_DIR}/python/usdcc")
 # Before M7 this module was usdcc/usd.pyd; a stale copy would shadow usd.py.
 file(REMOVE "${_python_package_dir}/usd.pyd" "${_python_package_dir}/usd.pdb")
 
-add_library(usdcc_usd_python MODULE bindings.cpp)
+add_library(usdcc_usd_python MODULE src/bindings.cpp)
 target_link_libraries(usdcc_usd_python PRIVATE usdcc_usd_bindings "${USDCC_PYTHON_LIBRARY}")
 usdcc_deploy_core_library(usdcc_usd_python usdcc_usd)
 # vcpkg's applocal-deps step (VCPKG_APPLOCAL_DEPS, on by default in this

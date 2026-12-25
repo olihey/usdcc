@@ -283,7 +283,7 @@ locked settings, plugins, asset servers and variables.
 | Part | Where |
 |---|---|
 | Reading, finding, merging, the process-wide result | `usdcc/assets/studio_config.h`: `StudioConfig::parse()`, `loadStudioConfigs()`, `Studio::merge()`, `studio()`. In `usdcc_assets`, which has the JSON reader and the HTTP client and needs neither Qt nor `usdcc_core` |
-| The start | `loadStudio()` and `logStudioSettingProblems()` in `src/cpp/app/startup.cpp`, called by `main.cpp` and `usdcc_node` |
+| The start | `loadStudio()` and `logStudioSettingProblems()` in `src/cpp/app/src/startup.cpp`, called by `main.cpp` and `usdcc_node` |
 | Locks and defaults | `Settings::setManaged()`, `isLocked()`, `lockedBy()`, `defaultBy()`, `managedProblems()` |
 | The dialog's rows | `SettingsDialog::buildPage()`, object name `settingLocked` |
 | Python | `settings_set`, `settings_info` in `app_module.cpp` |

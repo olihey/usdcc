@@ -98,7 +98,7 @@ add_executable(usdcc_tests
     version_test.cpp
     install_paths_test.cpp
     release_check_test.cpp
-    ${CMAKE_SOURCE_DIR}/src/cpp/app/release_check.cpp
+    ${CMAKE_SOURCE_DIR}/src/cpp/app/src/release_check.cpp
     view_panel_registry_test.cpp
     xform_math_test.cpp
     xform_stack_test.cpp
@@ -108,7 +108,7 @@ add_executable(usdcc_tests
 )
 target_link_libraries(usdcc_tests PRIVATE usdcc_tools usdcc_usd usdcc_usd_ui Qt6::Core)
 # The version check (docs/done/UPDATES.md §9), which is the app's.
-target_include_directories(usdcc_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/cpp/app")
+target_include_directories(usdcc_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/cpp/app/include")
 # The curve normals example plugin's visualizer (docs/done/PRIMVAR_VISUALIZERS.md §8).
 target_include_directories(usdcc_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/plugins/curve_normals_example")
 # usdcc_node (docs/in-progress/RENDER_NODE.md): its arguments, trust and keys, and the program
@@ -121,7 +121,7 @@ add_dependencies(usdcc_tests usdcc_node)
 # A feature left out of the build (docs/in-progress/BUILD_OPTIONS.md) takes its tests with it.
 # The index of optional packs (docs/in-progress/USD_PLUGINS.md §10), the app's too.
 if(USDCC_BUILD_PACKS)
-    target_sources(usdcc_tests PRIVATE pack_index_test.cpp ${CMAKE_SOURCE_DIR}/src/cpp/app/pack_index.cpp)
+    target_sources(usdcc_tests PRIVATE pack_index_test.cpp ${CMAKE_SOURCE_DIR}/src/cpp/app/src/pack_index.cpp)
 endif()
 if(USDCC_BUILD_UV_VIEW)
     target_sources(usdcc_tests PRIVATE uv_layout_test.cpp)
@@ -311,10 +311,10 @@ target_compile_definitions(usdcc_python_tests PRIVATE USDCC_TEST_DATA_DIR="${CMA
 # because it unpacks with usdcc's Python.
 if(USDCC_BUILD_PACKS)
     target_sources(usdcc_python_tests PRIVATE pack_installer_test.cpp app_packs_test.cpp
-        ${CMAKE_SOURCE_DIR}/src/cpp/app/app_packs.cpp
-        ${CMAKE_SOURCE_DIR}/src/cpp/app/pack_installer.cpp ${CMAKE_SOURCE_DIR}/src/cpp/app/pack_installer.h
-        ${CMAKE_SOURCE_DIR}/src/cpp/app/pack_index.cpp)
-    target_include_directories(usdcc_python_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/cpp/app")
+        ${CMAKE_SOURCE_DIR}/src/cpp/app/src/app_packs.cpp
+        ${CMAKE_SOURCE_DIR}/src/cpp/app/src/pack_installer.cpp ${CMAKE_SOURCE_DIR}/src/cpp/app/include/usdcc/app/pack_installer.h
+        ${CMAKE_SOURCE_DIR}/src/cpp/app/src/pack_index.cpp)
+    target_include_directories(usdcc_python_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/cpp/app/include")
     target_link_libraries(usdcc_python_tests PRIVATE Qt6::Network)
 endif()
 

@@ -61,7 +61,7 @@ Checked 2026-12-14.
   Show History..., Copy Link to This Revision, and Revision ▸ / Pin to This Revision / Use Newest,
   all through `Versioning` and `call()`.
 - **usdcc, Python:** `usdcc.assets.parse_folder_pin()`/`with_folder_pin()`
-  ([assets.py](../../src/python/usdcc/assets.py), [bind_assets.cpp](../../src/cpp/usd/python/bind_assets.cpp),
+  ([assets.py](../../src/python/usdcc/assets.py), [bind_assets.cpp](../../src/cpp/usd/python/src/bind_assets.cpp),
   the stubs).
 - **usdcc, extensions:** the resolver has no `_GetExtension()`, so OpenUSD takes the extension
   from the path's text. `DiskCache`'s `extensionOf()` does the same for the cached copy's name.
@@ -191,7 +191,7 @@ The one piece the folder pin avoided:
 ### 4.4 Python
 
 `usdcc.assets.parse_file_pin()`/`with_file_pin()` replace `parse_folder_pin()`/`with_folder_pin()`,
-in [assets.py](../../src/python/usdcc/assets.py), [bind_assets.cpp](../../src/cpp/usd/python/bind_assets.cpp)
+in [assets.py](../../src/python/usdcc/assets.py), [bind_assets.cpp](../../src/cpp/usd/python/src/bind_assets.cpp)
 and the stubs. `revisions()` and `call()` are unchanged in form. No deprecation shim: §1 drops
 the folder form.
 

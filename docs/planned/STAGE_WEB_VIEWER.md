@@ -73,7 +73,7 @@ around a model or a layout while it's being worked on.
 | Part | Where | Use here |
 |---|---|---|
 | A room that serves a page and a WebSocket on one port, with guests | `usdcc_peers`: `Room`, `PageServer` (`page_server.cpp`) | A view's room. `PageServer` needs changes, and several rooms must share a port (§10.1) |
-| A page of the node's, in its own guests-only room | `QueueWeb` (`src/cpp/node/queue_web.h`), `src/cpp/node/web/` | The pattern: `HostOptions::guests`, `pageDirectory`, a channel open to guests with a snapshot provider |
+| A page of the node's, in its own guests-only room | `QueueWeb` (`src/cpp/node/include/usdcc/node/queue_web.h`), `src/cpp/node/web/` | The pattern: `HostOptions::guests`, `pageDirectory`, a channel open to guests with a snapshot provider |
 | A node that offers something in a room, and the app listing it | The queue server: the per-peer state `org.usdcc.render/queuer`, a direct channel for requests and answers, *Queue: <name>* in Render on (RENDER_NODE.md §4.4) | The same for a web view host (§8.3) |
 | A node's room, key and trust | `usdcc_node queue --host-room`, `--join`, `--key-file`, `--trust`, `--trust-file` | The host's room, and whom it publishes for |
 | Files sent to one peer, addressed by content, resumed | `Transfer`, `TransferInbox` ([PEERS.md](../done/PEERS.md) §7.3) | Buffers and textures to the node: one it has isn't sent again |
@@ -534,7 +534,7 @@ usdcc_node view shot.usda [more.usda]... --web 8080 [--no-materials]
 | `WebPublisher` | `usdcc/usd/share/web_publisher.h`, in `usdcc_usd_ui` beside `SharedStages` | `usdcc_usd`, `usdcc_web` |
 | Share Web View, the Web Views section | `usdcc_usd_ui` | |
 | Rooms behind one port, `PageServer`'s changes | `usdcc_peers` | |
-| The `view` command | `src/cpp/node/view_command.cpp` | `usdcc_web`; `usdcc_usd` for a stage file |
+| The `view` command | `src/cpp/node/src/view_command.cpp` | `usdcc_web`; `usdcc_usd` for a stage file |
 | The page, three.js | `src/cpp/node/web/view/`, copied to `node-web/view/` | |
 
 The scene file is written with Qt's JSON, the buffers by hand: no glTF library is needed to write

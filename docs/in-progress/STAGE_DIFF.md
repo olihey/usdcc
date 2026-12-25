@@ -40,11 +40,11 @@ it's tried.
   file by file. It passes the diff program's exit code through. Without `-n` it lets you edit
   the files and writes the edits back. A text diff, nothing more: no summaries, and every
   float format or reordered spec is a difference.
-- **`usdcc_node validate`** ([RENDER_NODE.md](RENDER_NODE.md), `src/cpp/node/validate_command.cpp`):
+- **`usdcc_node validate`** ([RENDER_NODE.md](RENDER_NODE.md), `src/cpp/node/src/validate_command.cpp`):
   opens the stage with `stageResolverContext()` and `--asset-env`, prints
   `severity: place: message [rule]` lines or `{"event":"finding",…}` JSON Lines, then one summary
   line or `{"event":"done",…}`. `printLine()` writes UTF-8 to stdout. Exit codes 0, 1, 2.
-- **View panels** are registered in `registerPanelTypes()` (`src/cpp/app/panel_types.cpp`) with a
+- **View panels** are registered in `registerPanelTypes()` (`src/cpp/app/src/panel_types.cpp`) with a
   stage each. **Busy panels** ([PANEL_BUSY.md](../done/PANEL_BUSY.md)) dim a panel and show progress and
   Cancel while it works off the UI thread.
 - **The Stages menu** (`stages_menu.cpp`) has a submenu per open stage (Make Current, Save, Save
@@ -324,7 +324,7 @@ OpenUSD built from the pinned commit (no imaging, no Python). usdcc itself wasn'
 `usdcc_node diff` and the CMake changes are not compiled yet.
 
 - **Code:** `include/usdcc/usd/stage_diff.h`, `src/stage_diff.cpp` (the diff, `usdaText()`, the
-  text and JSON lines); `src/cpp/node/diff_command.cpp`; tests in `tests/stage_diff_test.cpp` and
+  text and JSON lines); `src/cpp/node/src/diff_command.cpp`; tests in `tests/stage_diff_test.cpp` and
   a line in `node_test.cpp`.
 - **Where it differs from the plan above:**
   - **Composition arcs** are written by what they target, not as authored: `</Models/Small>` for

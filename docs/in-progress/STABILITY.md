@@ -20,7 +20,7 @@ headers are included by a test. What is missing is everything around the tests.
 - **Three paths never run on a PR:**
   - the viewport rendering: its GL context and Hydra engine are not created on Qt's
     `offscreen` platform;
-  - the real app's startup and shutdown: `src/cpp/app/main.cpp` (1,986 lines) has no
+  - the real app's startup and shutdown: `src/cpp/app/src/main.cpp` (1,986 lines) has no
     tests, and `tools/ci/smoke_test.py` runs only in `release.yml`;
   - malformed input files.
 - **Four bugs**, found by reading the code. Phase 1 fixed them (§2.2); three were
@@ -67,7 +67,7 @@ ctest --test-dir out/sanitize --output-on-failure
   OpenUSD's and Qt's classes aren't instrumented). A finding ends the program
   (`-fno-sanitize-recover`), so a test can't print one and pass.
 - Every program the tests run (the test programs, `usdcc` and `usdcc_node`) sets the
-  sanitizers' options itself (`src/cpp/app/sanitizer_options.cpp`), so running one by
+  sanitizers' options itself (`src/cpp/app/src/sanitizer_options.cpp`), so running one by
   hand is the same as under CTest:
   `detect_container_overflow=0` (a `std::vector` that OpenUSD or Qt filled has none of
   the marks instrumented code expects), `new_delete_type_mismatch=0` (it fires inside

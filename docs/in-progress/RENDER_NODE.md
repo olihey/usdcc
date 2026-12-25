@@ -413,7 +413,7 @@ so the page reads as part of usdcc and not as a separate tool.
 step, like the broadcast's page. Served by the queue's room, as `usdcc_peers` serves guests'
 pages (`HostOptions::pageDirectory`, [PEERS.md](../done/PEERS.md) §6.1).
 
-**As built** (`src/cpp/node/queue_web.h`, `src/cpp/node/web/index.html`):
+**As built** (`src/cpp/node/include/usdcc/node/queue_web.h`, `src/cpp/node/web/index.html`):
 
 - **A room of its own** on the `--web` port, that only guests use, so the page works whether the
   queue hosts its render queue room or joins someone else's. It serves `node-web/` beside

@@ -6,15 +6,17 @@
 #                    render arguments and their overrides, the trust list, the key file, the
 #                    queue's web page (the tests')
 #   usdcc_node       the program
-add_library(usdcc_node_core STATIC node.h options.cpp render_options.cpp render_options.h serve_support.cpp serve_support.h
-                                   queue_web.cpp queue_web.h)
-target_include_directories(usdcc_node_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+add_library(usdcc_node_core STATIC include/usdcc/node/node.h src/options.cpp src/render_options.cpp
+                                   include/usdcc/node/render_options.h src/serve_support.cpp include/usdcc/node/serve_support.h
+                                   src/queue_web.cpp include/usdcc/node/queue_web.h)
+target_include_directories(usdcc_node_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(usdcc_node_core PUBLIC usdcc_render usdcc_peers Qt6::Core Qt6::Gui)
 if(Python3_LIBRARY AND EXISTS "${Python3_LIBRARY}")
     target_link_libraries(usdcc_node_core PUBLIC "${Python3_LIBRARY}")
 endif()
 
-add_executable(usdcc_node main.cpp node.h render_command.cpp serve_command.cpp queue_command.cpp validate_command.cpp diff_command.cpp)
+add_executable(usdcc_node src/main.cpp src/render_command.cpp src/serve_command.cpp src/queue_command.cpp
+                          src/validate_command.cpp src/diff_command.cpp)
 # usdcc_scripting comes with usdcc_scripting_app (named before it, it was linked twice).
 target_link_libraries(usdcc_node PRIVATE usdcc_node_core usdcc_app_core usdcc_scripting_app Qt6::Gui)
 usdcc_sanitizer_options(usdcc_node)
