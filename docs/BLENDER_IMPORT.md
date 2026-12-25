@@ -11,9 +11,9 @@ was read at the mesh tools' pin (5.2.4, `cd5dc428`): `source/blender/io/usd/`,
 `source/blender/editors/io/io_usd.cc`, `intern/cycles/blender/shader.cpp`. "Measured" means tried in
 the spike; "checked" means read in that source or this repository.
 
-**Depends on** the Cycles shader definitions ([CYCLES_NODES.md](CYCLES_NODES.md)), which are on the
-`claude/cycles-shading-nodes-material` branch and not on master yet, and on a Cycles pack built with
-them for each platform. Everything up to phase 4 (§10) works without them.
+**Depends on** the Cycles shader definitions ([CYCLES_NODES.md](CYCLES_NODES.md)), which are on
+`master` since #152, and on a Cycles pack built with them for each platform.
+Everything up to phase 4 (§10) works without them.
 
 **Not in scope:** exporting to `.blend`, opening a `.blend` as a stage, live references to a
 `.blend`, animation (phase 6 at the earliest), Grease Pencil, and Blender's world and light node

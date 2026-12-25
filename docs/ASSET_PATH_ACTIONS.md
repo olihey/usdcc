@@ -606,8 +606,9 @@ its elements together.
 - **Tests:** `asset_path_menu_server_actions` (the contexts, the menus, running one, one that
   fails) and the row menu in `asset_servers_editor_edits_and_saves`, in `usdcc_ui_tests`;
   `python_assets_server_actions` in `usdcc_python_tests`.
-- **None built in yet:** "Open the Server's Web Page" and "Manage Labels…" are the asset server
-  plugin's to add once its web pages exist ([ASSET_SERVER.md](ASSET_SERVER.md)).
+- **Built in:** "Manage Labels…" (§4.4, [REVISION_LABELS.md](REVISION_LABELS.md) §4.5).
+  **Not yet:** "Open the Server's Web Page", which is the asset server plugin's to add. The page
+  it would open exists since 2026-12-16 ([ASSET_SERVER_WEB.md](ASSET_SERVER_WEB.md)).
 
 ## 6. Calling the server
 

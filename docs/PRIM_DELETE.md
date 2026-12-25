@@ -181,6 +181,6 @@ keyboard is unchecked), the dialog's look, and a delete during variant edit mode
 ## 7. Not done
 
 - **Cut** (copy and delete) needs copying prims in the Outliner first.
-- **Speed on a large stage:** cleaning up pointers walks the whole stage once per delete. Not measured.
+- **Speed on a large stage:** cleaning up pointers walks the whole stage once per delete. Not measured then; measured since at about 1% of a large delete ([PERFORMANCE_BASELINE.md](PERFORMANCE_BASELINE.md) §5).
 - **Prototypes:** pointers inside an instance's prototype aren't visited, as the walk doesn't enter instances. They can't be edited
   from here anyway.

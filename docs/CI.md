@@ -2,8 +2,8 @@
 
 usdcc's continuous integration on GitHub Actions. Part of M0 (docs/PLAN.md §6 item 2,
 §8). **Windows, Linux and macOS.** Each workflow has a `windows` job, a `linux` job
-(`ubuntu-24.04`, GCC 13): §8, and a `macos` job: §9. USD plugins (file formats, render delegates) and
-self-hosted runners come later (§7).
+(`ubuntu-24.04`, GCC 13): §8, and a `macos` job: §9. USD plugins (file formats, render delegates)
+came later ([USD_PLUGINS.md](USD_PLUGINS.md)), and a macOS job can run on a self-hosted Mac (§9).
 
 ## 1. Decisions
 
@@ -239,7 +239,7 @@ pull requests merged in the meantime together.
 6. Configure and build with `tools/build.py --usd-install C:\deps\usd`, in
    `RelWithDebInfo` like local builds.
    For a pull request, the `linux` job (x64) then runs clang-tidy on the C++ files it
-   changes, with findings beside their lines; a finding doesn't fail the job yet
+   changes, with findings beside their lines; a finding fails the job
    ([CLANG_TIDY.md](CLANG_TIDY.md) §4).
 7. Run the tests: `ctest --verbose --timeout 900`, so the log shows every test case and
    the check counts, and a crash waiting behind an error dialog ends after 15 minutes.
@@ -391,7 +391,8 @@ GPU tests are explicitly opt-in and are not counted as passing in hosted CI.
 - **USD plugins.** A second layer on top of the OpenUSD asset (file format plugins,
   render delegates), built against it and unzipped over it, so `tools/deploy.py` picks
   them up from `plugin/usd`. Autodesk's FBX SDK can't be republished in a public release.
-  Planned in [USD_PLUGINS.md](USD_PLUGINS.md).
+  Planned in [USD_PLUGINS.md](USD_PLUGINS.md), and built since: the packs of
+  `deps/usd-plugins`.
 - **Deploy artifact.** Upload `tools/deploy.py`'s output once M11 lands. Releases are
   planned in [RELEASE.md](RELEASE.md): a GitHub release gets its Windows 7z from
   `release.yml`.
@@ -458,7 +459,7 @@ free: on x64 that takes over 2 minutes.
 
 The `macos` jobs mirror the `linux` ones on `macos-26` (Apple Silicon;
 [MACOS.md](MACOS.md) has how macOS was brought up).
-`release.yml`'s has only been run dry.
+`release.yml`'s attaches the disk image to the releases since 26.12.1.
 
 - **Python** is uv's, at the same path in every workflow: `actions/setup-python`'s is a
   framework build on macOS, which usdcc doesn't embed.

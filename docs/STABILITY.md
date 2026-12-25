@@ -200,16 +200,17 @@ not planned here.
   `ui/peers_controller.cpp`, `app_updates.cpp`, `mdns_discovery.cpp`.
 - The tests themselves:
   - one shared `waitFor` (21 private copies today, with timeouts from 2 to 60 s);
-  - no fixed `QTest::qWait` delays (16 files);
+  - no fixed `QTest::qWait` delays (16 files then, 23 on 2026-12-25);
   - tests that skip themselves say so in a summary;
   - a nightly `ctest --repeat until-fail:5` to find flaky ones.
 - Warnings: `-Wall -Wextra` and `/W4` on usdcc's targets, cleaned module by module,
   then as errors. The warning set is built and its findings fixed
-  ([BUILD_OPTIONS.md](BUILD_OPTIONS.md) §13); `-Wconversion` and errors in CI are next.
+  ([BUILD_OPTIONS.md](BUILD_OPTIONS.md) §13), and CI builds with warnings as errors;
+  `-Wconversion` is next.
 - clang-tidy, with only the bug checks the code has no findings of, each an error:
   `bugprone-use-after-move` and `bugprone-dangling-handle` first. The config,
-  `tools/tidy.py`, ten checks and a step in the linux job (not failing it yet) are
-  built ([CLANG_TIDY.md](CLANG_TIDY.md)).
+  `tools/tidy.py`, its checks and a step in the linux job, which a finding fails, are
+  built ([CLANG_TIDY.md](CLANG_TIDY.md) §4).
 
 ## 6. Phase 5: structure
 

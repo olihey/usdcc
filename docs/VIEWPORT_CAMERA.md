@@ -207,7 +207,8 @@ size, pose ↔ camera from §2.3), and the panel's Resolution choice moves onto 
 3. **Roll.** Proposed: add it to the orbit camera (§2.3) rather than levelling on detach.
 4. **`SetCameraPath()` for delegates with physical cameras.** Not needed for
    depth of field, which has the lens passed on (§3); motion blur would need the shutter too.
-5. **Drive on animated cameras.** Proposed: refused until auto-key exists (§2.2).
+5. **Drive on animated cameras.** Proposed: refused until auto-key exists (§2.2). Auto-key
+   exists since ([ANIMATION.md](ANIMATION.md) §4.5); Drive still refuses an animated camera.
 
 ## 9. Phases
 

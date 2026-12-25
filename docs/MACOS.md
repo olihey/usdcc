@@ -4,7 +4,8 @@ Building and running usdcc on macOS, on Apple Silicon. Intel Macs aren't built o
 
 **Status (2026-11-23): builds, runs and passes its 13 test programs**, with PySide6, the
 Blender mesh tools and the USD plugin pack of file formats (glTF, OBJ, PLY, STL, SPZ). CI's
-macOS job ([CI.md](CI.md) §9) builds and tests it. The release job hasn't run.
+macOS job ([CI.md](CI.md) §9) builds and tests it. The release job attaches a disk image
+since 26.12.1.
 
 ## 1. The machine
 
@@ -130,10 +131,10 @@ $PY tools/run.py --scene test_data/cube_and_sphere.usda
 
 ## 5. Not done
 
-- The release job hasn't run; a Developer ID and notarization. The
+- A Developer ID and notarization. The
   deploy leaves Blender mesh tools out, as the other releases do. The Gatling pack (no MDL SDK download).
   Arnold builds and renders ([USD_PLUGINS.md](USD_PLUGINS.md) §3, Arnold); this repository's CI
-  doesn't build it, a private repository's does ([ARNOLD_CI.md](ARNOLD_CI.md)). MoonRay builds and renders ([MOONRAY.md](MOONRAY.md) §7.6); CI hasn't built it.
+  doesn't build it, a private repository's does ([ARNOLD_CI.md](ARNOLD_CI.md)). MoonRay builds and renders ([MOONRAY.md](MOONRAY.md) §7.6), and CI builds its pack.
 - Checked in the running app by script: a Python panel, Mesh > Triangulate and its undo, a glTF
   file, Storm and Embree in the viewport, the Outline and Wireframe selection, full screen and
   back, quitting. Seen only in frames the app saved, not on the screen, so without the HUD.

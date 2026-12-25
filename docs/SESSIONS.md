@@ -488,7 +488,8 @@ Phases 0 and 1 are useful alone. 2 and 3 are independent of each other; 4 and 5 
   - `--open-session`, not `--session` (§4.5).
   - The preview is always drawn from the widgets and the viewports' frames (§6.2).
   - Locate asks about one missing file at a time (§5.1), not a list.
-  - The Layer Editor and Dependencies panels keep nothing yet (§2.4).
+  - The Dependencies panel keeps nothing yet (§2.4). The Layer Editor keeps its splitter and
+    whether its properties are folded, since then.
   - There's no File > Save Session item: the dialog saves, and "Last session" is saved on close.
   - Loading also says, before it replaces them, which untitled Script Editor tabs with text aren't in the
     session ("The Script Editor's Untitled 2 is replaced by the session's tabs").

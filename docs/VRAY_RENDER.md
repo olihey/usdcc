@@ -371,8 +371,9 @@ V-Ray made of the files was read from its scene dumps.
   `GeomStaticMesh`, lights), so an edited transform could update its `Node` in place
   instead. V-Ray's Hydra delegate, which would sync only what changed, can't be driven from
   outside V-Ray (§4).
-- **Time:** the stage is rendered at frame 0 (V-Ray's `Using frame: 0`), not at the time the
-  timeline shows ([ANIMATION.md](ANIMATION.md) phase 5).
+- **Time:** no longer a limit. V-Ray still renders frame 0 (`Using frame: 0`), but the export
+  pins the file's start and end time code to the panel's time, so that is the time the timeline
+  shows ([ANIMATION.md](ANIMATION.md) §6.6).
 - **Dome lights** are invisible to the camera in V-Ray's import, where `vray.exe` shows
   them. The background is then black, unless the scene has V-Ray's own settings for it.
 - **The panel's export replaces the stage's own render settings.** Final renders keep them.
