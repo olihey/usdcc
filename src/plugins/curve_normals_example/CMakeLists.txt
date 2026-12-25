@@ -16,4 +16,4 @@ usdcc_add_plugin(curve_normals_example
     NAME "Curve Normals Example"
     VERSION 1.0.0
     DESCRIPTION "An example C++ plugin: viewports draw the normals of basis curves as lines."
-    SOURCES plugin.cpp curve_normals.cpp)
+    SOURCES src/plugin.cpp src/curve_normals.cpp)

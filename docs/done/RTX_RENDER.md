@@ -109,7 +109,7 @@ the frame shown is saved with its outlines).
 ## Final renders
 
 The plugin also adds RTX as a final renderer ([FINAL_RENDER.md](FINAL_RENDER.md) §3.2), in
-[rtx_final.cpp](../../src/plugins/rtx_render_native/rtx_final.cpp). It's a `SceneFileRenderer`:
+[rtx_final.cpp](../../src/plugins/rtx_render_native/src/rtx_final.cpp). It's a `SceneFileRenderer`:
 the app writes each task's scene, and RTX adds its own touches:
 - **Light matching:** emission is scaled, as the panel does.
 - **The camera:** a private camera at `/__usdccRtxFinal/Camera`, from the task's camera prim at
@@ -119,7 +119,7 @@ the app writes each task's scene, and RTX adds its own touches:
 
 **The engine:**
 - **Each task gets a `RtxEngine` of its own** on the shared native worker.
-- **No window:** its bridge is CUDA only ([headless_bridge.cpp](../../src/plugins/rtx_render_native/headless_bridge.cpp)).
+- **No window:** its bridge is CUDA only ([headless_bridge.cpp](../../src/plugins/rtx_render_native/src/headless_bridge.cpp)).
   It copies each frame from the GPU to the CPU, where the task reads it as linear floats
   (`GpuFrame::readLinear()`).
 - **When it's done:** at the budget, as the panel's Done (path tracing's samples, or the other

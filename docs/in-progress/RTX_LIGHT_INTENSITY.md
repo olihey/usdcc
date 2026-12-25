@@ -16,7 +16,7 @@ ovrtx 0.6.0 / ovstage 0.3.0 as pinned in
 
 - **RTX isn't a Hydra render delegate.** [RTX_RENDER.md](../done/RTX_RENDER.md): the plugin
   flattens the stage into a snapshot, adds a private camera and RenderProduct
-  (`makeSnapshot()`, [stage_bridge.cpp](../../src/plugins/rtx_render_native/stage_bridge.cpp)),
+  (`makeSnapshot()`, [stage_bridge.cpp](../../src/plugins/rtx_render_native/src/stage_bridge.cpp)),
   and ovrtx reads UsdLux from that file itself. usdcc has no light code for RTX.
 - **The private camera has no exposure attributes,** so ovrtx uses its own camera
   defaults (§2.2). A scene camera's exposure isn't copied either.
@@ -152,7 +152,7 @@ matching, which lifts everything by 1/k, makes UsdPreviewSurface emission 1134×
 and MaterialX emission right.
 
 **The fix, in the snapshot only:** with matching on, `scaleEmission()`
-([stage_bridge.cpp](../../src/plugins/rtx_render_native/stage_bridge.cpp)) scales every
+([stage_bridge.cpp](../../src/plugins/rtx_render_native/src/stage_bridge.cpp)) scales every
 UsdPreviewSurface's `emissiveColor` by k (`kRtxDefaultExposure` = 0.02 / 25 × 1.1025 =
 8.82e-4): its value and time samples and, through its connections, a material's interface
 input or a `UsdUVTexture`'s `scale` and `bias`, when nothing else uses them. It works on the

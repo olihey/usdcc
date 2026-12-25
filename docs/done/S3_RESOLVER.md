@@ -295,8 +295,8 @@ temporary ones.
 
 ### 8.2 S3.1 to S3.4 as built
 
-**Where:** [s3_protocol.cpp](../../src/plugins/s3/s3_protocol.cpp) (the transport, the resolver,
-a bucket by itself), [aws_credentials.cpp](../../src/plugins/s3/aws_credentials.cpp) (§4.2),
+**Where:** [s3_protocol.cpp](../../src/plugins/s3/src/s3_protocol.cpp) (the transport, the resolver,
+a bucket by itself), [aws_credentials.cpp](../../src/plugins/s3/src/aws_credentials.cpp) (§4.2),
 and the shared library's part (§6).
 
 **What the shared library gained** (§6, as planned, and):

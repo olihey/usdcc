@@ -6,5 +6,5 @@ usdcc_add_asset_protocol(usdccHttpProtocol
     DESCRIPTION "Loads USD assets from http:// and https:// URLs, read-only, through the asset cache."
     RESOLVER UsdccHttpResolver
     SCHEMES http https
-    SOURCES http_protocol.cpp
+    SOURCES src/http_protocol.cpp
     OUTPUT_DIR "${CMAKE_BINARY_DIR}/plugins/http")

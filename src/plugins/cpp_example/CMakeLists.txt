@@ -16,4 +16,4 @@ usdcc_add_plugin(cpp_example
     NAME "C++ Example"
     VERSION 1.0.0
     DESCRIPTION "An example C++ plugin: a Prim Count panel, a Drop Locator tool and a menu action."
-    SOURCES cpp_example.cpp)
+    SOURCES src/cpp_example.cpp)

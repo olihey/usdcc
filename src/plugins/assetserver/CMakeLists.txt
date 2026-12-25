@@ -7,5 +7,5 @@ usdcc_add_asset_protocol(usdccAssetServerProtocol
     DESCRIPTION "Loads USD assets from the libraries of a usdcc asset server through usdcc:// paths, with named servers and environments."
     RESOLVER UsdccAssetServerResolver
     SCHEMES usdcc
-    SOURCES assetserver_protocol.cpp
+    SOURCES src/assetserver_protocol.cpp
     OUTPUT_DIR "${CMAKE_BINARY_DIR}/plugins/assetserver")

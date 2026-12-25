@@ -51,7 +51,7 @@ Checked 2026-12-14.
   six cases, all about items.
 - **usdcc, the pin:** [versioning.h](../../src/cpp/assets/include/usdcc/assets/versioning.h) has
   `parseFolderPin()`/`withFolderPin()`; `Versioning::parse()`/`withPin()` are per protocol.
-- **usdcc, the protocol:** [assetserver_protocol.cpp](../../src/plugins/assetserver/assetserver_protocol.cpp).
+- **usdcc, the protocol:** [assetserver_protocol.cpp](../../src/plugins/assetserver/src/assetserver_protocol.cpp).
   `AssetServerVersioning` learns which folder is the item from the server's answers
   (`learn()`, `knownItem()`) to pin `Props/Crate/tex/wood.png` on `Crate`; `call()` sends
   `publish`, `move_label` and `remove_label` to the item `itemOf()` finds, and refuses a file

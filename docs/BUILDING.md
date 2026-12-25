@@ -270,3 +270,6 @@ Each folder of `src/cpp` has its sources in `src/` and, when other folders or th
 any of its headers, those in `include/usdcc/<folder>/`, included as `"usdcc/<folder>/name.h"`. A
 header private to the folder can stay in `src/`, beside its sources. What isn't C++ has a folder of
 its own beside them: `resources/`, `web/`, `python/`.
+
+A C++ plugin in `src/plugins` has its sources and its headers in `src/`. It has no `include/`, as
+nothing builds against a plugin: only the tests include some of its headers, from there.
