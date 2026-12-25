@@ -45,6 +45,8 @@ add_library(usdcc_usd SHARED
     src/mdl_catalog.cpp
     include/usdcc/usd/renderer_settings.h
     src/renderer_settings.cpp
+    include/usdcc/usd/renderer_hints.h
+    src/renderer_hints.cpp
     include/usdcc/usd/exclusive_renderers.h
     src/exclusive_renderers.cpp
     include/usdcc/usd/layered_layout.h
@@ -503,6 +505,8 @@ add_library(usdcc_usd_ui SHARED
     src/render/render_menu.cpp
     include/usdcc/usd/render/render_settings_form.h
     src/render/render_settings_form.cpp
+    src/render/setting_sections.h
+    src/render/setting_sections.cpp
     include/usdcc/usd/prim_path_list.h
     src/prim_path_list.cpp
     include/usdcc/usd/render/render_pass_tab.h

@@ -579,6 +579,8 @@ No `execComp` was left after the app quit.
   - fixed: Decode Normals read `HDMOONRAY_DOUBLESIDED`; labels ("RDLA Output", "Double Sided",
     "Arras Log Level (1-5)", ...).
   All of it is in the hdMoonray patch, but the hidden ones (`isUnusedRendererSetting()`).
+  The pack carries hints that show them in groups, the sampling and execution modes as
+  lists to pick from ([RENDERER_HINTS.md](RENDERER_HINTS.md) §9).
 
 **Not tried:** the panels by hand, a real scene, denoising (Open Image Denoise is in the pack), macOS, and
 whether the in-process renderer takes the sample counts.

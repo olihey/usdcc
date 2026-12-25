@@ -426,6 +426,11 @@ def _pack_folder(pack, source_root, names, target, version, windows):
                 "description": shown.get("description", ""), "api": 1, "usd": usd_folders}
     if deferred:
         manifest["usd_deferred"] = deferred
+    # How a delegate's settings are laid out (docs/RENDERER_HINTS.md section 3): a file of
+    # this name in a pack is one usdcc reads.
+    hints = sorted(name for name in names if name.startswith("plugin/") and name.endswith("/rendererHints.json"))
+    if hints:
+        manifest["renderer_hints"] = hints
     (target / "usdcc-plugin.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     size = sum(file.stat().st_size for file in target.rglob("*") if file.is_file() and not file.is_symlink())
     print(f"  {pack}: {target} ({size / 2**20:,.0f} MB), as usdcc installs it")

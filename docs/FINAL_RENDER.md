@@ -314,7 +314,12 @@ is a view panel, opened from the Render or Stages menu.
     Viewport for All** clears them all. It follows the active viewport as it changes. Purposes
     show the render purpose until set, and their ↺ goes back to it.
   - **Renderer:** the renderer's settings, made from its list. Authored values are bold, and ↺
-    clears one back to its default.
+    clears one back to its default. A renderer with hints ([RENDERER_HINTS.md](RENDERER_HINTS.md)),
+    as Cycles, has them in collapsible sections, one for each group, and **Show in groups**
+    above them, which gives the plain list back (Settings > Renderers > Group settings).
+    An option from a schema the hints name, as RenderMan's, is saved as the attribute of its
+    own name (`ri:hider:minsamples`), not in the renderer's namespace, and is the renderer's
+    own while it isn't authored (RENDERER_HINTS.md §7).
   - **AOVs:** the products' RenderVars. **Add** makes one under the first product from an AOV
     the renderer has (`aovNames()`, §3); for a renderer that doesn't say, it offers Hydra's
     common ones and takes any name. **Remove** (or Delete in the list) takes the selected ones

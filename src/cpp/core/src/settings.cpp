@@ -351,6 +351,23 @@ bool Settings::define(SettingDefinition definition) {
     return true;
 }
 
+void Settings::reorder(const std::vector<std::string>& keys) {
+    std::vector<std::size_t> places;
+    for (std::size_t place = 0; place < m_entries.size(); ++place) {
+        if (std::find(keys.begin(), keys.end(), m_entries[place]->definition.key) != keys.end()) places.push_back(place);
+    }
+    // Taken out in the order asked for: a key named twice finds its entry gone.
+    std::vector<std::unique_ptr<Entry>> ordered;
+    for (const std::string& key : keys) {
+        for (const std::size_t place : places) {
+            if (!m_entries[place] || m_entries[place]->definition.key != key) continue;
+            ordered.push_back(std::move(m_entries[place]));
+            break;
+        }
+    }
+    for (std::size_t i = 0; i < places.size(); ++i) m_entries[places[i]] = std::move(ordered[i]);
+}
+
 bool Settings::contains(std::string_view key) const { return find(key) != nullptr; }
 
 const SettingDefinition* Settings::definition(std::string_view key) const {

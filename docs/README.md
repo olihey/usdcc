@@ -85,6 +85,7 @@ Step by step, in [guides](guides/README.md):
 | [RENDER_PASSES.md](RENDER_PASSES.md) | Render passes: choosing which objects each render has, in the Render Settings panel, final renders and the viewport |
 | [RENDER_NODE.md](RENDER_NODE.md) | `usdcc_node`: rendering and validating without a window, and its queue |
 | [RENDER_VIEW_PANEL.md](RENDER_VIEW_PANEL.md) | The panel a renderer that isn't a Hydra delegate draws into |
+| [RENDERER_HINTS.md](RENDERER_HINTS.md) | A render delegate's settings in groups: the hints file, where it comes from, Cycles' from Blender, Arnold's by hand, RenderMan's options from its schema, PrismRT's from its labels, MoonRay's and Gatling's by hand |
 | [USD_PLUGINS.md](USD_PLUGINS.md) | Renderer and file format packs: Arnold, Cycles, MoonRay, Gatling, Adobe's file formats |
 | [MOONRAY.md](MOONRAY.md) | The MoonRay pack |
 | [PRISMRT.md](PRISMRT.md) | The PrismRT pack |

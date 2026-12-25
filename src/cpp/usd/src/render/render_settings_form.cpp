@@ -1,5 +1,7 @@
 #include "usdcc/usd/render/render_settings_form.h"
 
+#include "setting_sections.h"
+#include "usdcc/ui/category_section.h"
 #include "usdcc/usd/properties/property_editor.h"
 #include "usdcc/usd/properties/value_clipboard.h"
 #include "usdcc/usd/properties/value_menu.h"
@@ -13,6 +15,7 @@
 #include <QColorDialog>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QFontMetrics>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -20,11 +23,14 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QStyle>
 #include <QToolButton>
+#include <QVBoxLayout>
 
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <set>
 #include <string>
 
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -142,7 +148,31 @@ std::optional<VtValue> fieldValueOf(const RenderSettingField& field, const VtVal
     }
 }
 
-RenderSettingsForm::RenderSettingsForm(QWidget* parent) : QWidget(parent), m_form(new QFormLayout(this)) {
+RenderSettingsForm::RenderSettingsForm(QWidget* parent) : QWidget(parent), m_layout(new QVBoxLayout(this)) {
+    m_layout->setContentsMargins(0, 0, 0, 0);
+    m_layout->setSpacing(0);
+    // In a row of its own with the margins the rows have. Hidden, the row takes no room.
+    m_groupSwitch = new QCheckBox(tr("Show in groups"), this);
+    m_groupSwitch->setObjectName(QStringLiteral("renderSettingsGrouped"));
+    m_groupSwitch->setToolTip(tr("Off: the settings as the renderer lists them. The same switch as Settings > Renderers > Group settings."));
+    m_groupSwitch->hide();
+    connect(m_groupSwitch, &QCheckBox::clicked, this, [this](bool grouped) {
+        if (m_groupedClicked) m_groupedClicked(grouped);
+    });
+    auto* switchRow = new QHBoxLayout;
+    switchRow->setContentsMargins(style()->pixelMetric(QStyle::PM_LayoutLeftMargin), style()->pixelMetric(QStyle::PM_LayoutTopMargin),
+                                  style()->pixelMetric(QStyle::PM_LayoutRightMargin), 0);
+    switchRow->addWidget(m_groupSwitch);
+    switchRow->addStretch(1);
+    m_layout->addLayout(switchRow);
+    auto* plain = new QWidget(this);
+    m_form = new QFormLayout(plain);
+    m_layout->addWidget(plain);
+    m_sectionLayout = new QVBoxLayout;
+    m_sectionLayout->setContentsMargins(0, 0, 0, 0);
+    m_sectionLayout->setSpacing(0);
+    m_layout->addLayout(m_sectionLayout);
+    m_layout->addStretch(1);
     m_resetTip = tr("Back to the default");
 }
 
@@ -179,16 +209,57 @@ void RenderSettingsForm::populateFieldMenu(QMenu* menu, const RenderSettingField
     });
 }
 
+RenderSettingsForm::~RenderSettingsForm() = default;
+
+void RenderSettingsForm::setGroupSwitch(bool shown, bool grouped) {
+    m_groupSwitch->setVisible(shown);
+    m_groupSwitch->setChecked(grouped);
+}
+
+void RenderSettingsForm::setGroupedClicked(std::function<void(bool)> clicked) { m_groupedClicked = std::move(clicked); }
+
+void RenderSettingsForm::setSections(const QString& stateKey, std::vector<std::string> folded) {
+    m_useSections = true;
+    m_stateKey = stateKey;
+    m_folded = std::move(folded);
+}
+
 void RenderSettingsForm::clearRows() {
     m_refreshers.clear();
     m_rows.clear();
     while (m_form->rowCount() > 0) m_form->removeRow(0);
+    m_groupRows.clear();
+    m_sections.reset();
+    // A section takes the sections inside it, and their rows, with it.
+    while (QLayoutItem* item = m_sectionLayout->takeAt(0)) {
+        delete item->widget();
+        delete item;
+    }
+}
+
+QFormLayout* RenderSettingsForm::rowsOf(const std::string& group) {
+    if (!m_useSections || group.empty()) return m_form;
+    for (const auto& [name, rows] : m_groupRows) {
+        if (name == group) return rows;
+    }
+    if (!m_sections) {
+        m_sections = std::make_unique<SettingSections>(m_sectionLayout, this, m_stateKey);
+        m_sections->setFoldedByDefault(std::set<std::string>(m_folded.begin(), m_folded.end()));
+    }
+    ui::CategorySection* section = m_sections->section(group);
+    auto* holder = new QWidget(section);
+    auto* rows = new QFormLayout(holder);
+    rows->setContentsMargins(0, 0, 0, 0);
+    section->addRow(holder);
+    m_groupRows.emplace_back(group, rows);
+    return rows;
 }
 
 void RenderSettingsForm::setMessage(const QString& message) {
     clearRows();
     m_fields.clear();
-    m_form->addRow(new QLabel(message, this));
+    m_form->addRow(new QLabel(message, m_form->parentWidget()));
+    m_form->parentWidget()->setVisible(true);
 }
 
 void RenderSettingsForm::setRowsEnabled(bool enabled) {
@@ -204,16 +275,23 @@ void RenderSettingsForm::setFields(std::vector<RenderSettingField> fields, const
     clearRows();
     m_fields = std::move(fields);
     if (m_fields.empty()) {
-        if (!empty.isEmpty()) m_form->addRow(new QLabel(empty, this));
+        if (!empty.isEmpty()) m_form->addRow(new QLabel(empty, m_form->parentWidget()));
+        m_form->parentWidget()->setVisible(m_form->rowCount() > 0);
         return;
     }
     std::string group;
+    std::vector<QLabel*> labels;
     for (const RenderSettingField& field : m_fields) {
-        if (field.group != group) {
+        QFormLayout* rows = rowsOf(field.group);
+        QWidget* holder = rows->parentWidget();
+        if (!m_useSections && field.group != group) {
             group = field.group;
-            m_form->addRow(new QLabel(QStringLiteral("<b>%1</b>").arg(text(group).toHtmlEscaped()), this));
+            // A group inside another, as "Light Paths / Max Bounces".
+            const QString heading = text(group).replace(QLatin1Char(':'), QStringLiteral(" / "));
+            rows->addRow(new QLabel(QStringLiteral("<b>%1</b>").arg(heading.toHtmlEscaped()), holder));
         }
-        auto* label = new QLabel(text(field.label), this);
+        auto* label = new QLabel(text(field.label), holder);
+        labels.push_back(label);
         const QString tip = text(field.attribute) + (field.help.empty() ? QString() : QStringLiteral("\n") + text(field.help));
         label->setToolTip(tip);
         label->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -222,7 +300,7 @@ void RenderSettingsForm::setFields(std::vector<RenderSettingField> fields, const
             populateFieldMenu(&menu, field);
             menu.exec(label->mapToGlobal(pos));
         });
-        auto* row = new QWidget(this);
+        auto* row = new QWidget(holder);
         row->setObjectName(QStringLiteral("renderSetting_%1").arg(text(field.attribute)));
         auto* rowLayout = new QHBoxLayout(row);
         rowLayout->setContentsMargins(0, 0, 0, 0);
@@ -312,7 +390,7 @@ void RenderSettingsForm::setFields(std::vector<RenderSettingField> fields, const
         });
         row->setToolTip(tip);
         row->setEnabled(m_rowsEnabled);
-        m_form->addRow(label, row);
+        rows->addRow(label, row);
         m_rows.push_back(row);
         m_refreshers.push_back([this, field, show, label, reset]() {
             const auto [isSet, value] = m_current ? m_current(field) : std::make_pair(false, field.defaultValue);
@@ -326,6 +404,19 @@ void RenderSettingsForm::setFields(std::vector<RenderSettingField> fields, const
             reset->setEnabled(isSet);
         });
     }
+    if (m_useSections) {
+        // One width for every label, the one of the widest when it is bold (a set field's is), so
+        // that the editors of one section start where the next one's do.
+        int labelWidth = 0;
+        for (const QLabel* label : labels) {
+            QFont bold = label->font();
+            bold.setBold(true);
+            labelWidth = std::max(labelWidth, QFontMetrics(bold).horizontalAdvance(label->text()));
+        }
+        for (QLabel* label : labels) label->setMinimumWidth(labelWidth);
+    }
+    // Without a row of no group, its margins would be a gap above the first section.
+    m_form->parentWidget()->setVisible(m_form->rowCount() > 0);
     refresh();
 }
 

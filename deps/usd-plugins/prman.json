@@ -15,6 +15,7 @@
   },
   "cmake": ["-Wno-dev", "-DUSD_SOURCE={source}", "-DRENDERMAN_LOCATION={renderman}"],
   "install_prefix": "plugin/prman",
+  "renderer_hints": {"HdPrmanLoaderRendererPlugin.json": "plugin/prman/plugin/usd/hdPrmanLoader/resources"},
   "platforms": ["win64", "macos-arm64", "linux-x64"],
   "license": "TOST-1.0",
   "set": "local",

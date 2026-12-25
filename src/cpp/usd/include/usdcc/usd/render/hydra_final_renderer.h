@@ -34,6 +34,8 @@ public:
     std::vector<std::string> namespaces() const override;
     // The delegate's settings (renderer_settings.h), defaulting to Settings > Renderers' values.
     std::vector<RenderSettingField> settingsSchema() const override;
+    std::vector<std::string> foldedSettingGroups() const override;
+    bool hasSettingGroups() const override;
     // The delegate's, read without an engine (rendererFinalAovs(), renderer_settings.h):
     // Storm's color, primId, depth and Neye. It may render others: light path expressions and
     // primvars have no list.

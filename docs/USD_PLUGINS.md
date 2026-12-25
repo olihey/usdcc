@@ -144,6 +144,12 @@ Notes:
     Cycles' build, which writes Cycles' shader nodes as JSON, and `tools/cycles_shaders.py`
     turns that into the file ([CYCLES_NODES.md](CYCLES_NODES.md)). usdcc registers it when it
     finds hdCycles. An older pack without it renders as before, with no Cycles nodes.
+  - **Render settings in groups.** The pack carries `hdCycles/resources/rendererHints.json`,
+    which lays the delegate's settings out as Blender's Render properties are
+    ([RENDERER_HINTS.md](RENDERER_HINTS.md) §5). The pin's `renderer_hints` copies it from
+    `deps/usd-plugins/hints/`, and the hook prints what it and the pack's own Cycles don't
+    agree on; `tools/deploy.py` names it in the pack's manifest. An older pack without it lists the
+    settings as the delegate gives them.
 - **Aurora.** hdAurora's DirectX backend builds against a stock OpenUSD, not only
   Autodesk's fork, with a small patch (§7 phase 6, §8). Whether this pack exists now depends
   on whether its renderer starts in usdcc, which it doesn't yet.
@@ -164,7 +170,8 @@ Notes:
   - **Turning it on.** Settings > Renderers > Arnold > Arnold folder (`USD/arnoldFolder`),
     from the next start: an Arnold SDK or install, the folder with `bin/ai.dll`
     (`bin/libai.dylib` on macOS, `bin/libai.so` on Linux). Once
-    Arnold is on, its 54 render settings join it in that group.
+    Arnold is on, its render settings join it in that group, laid out by the hints the
+    pack carries ([RENDERER_HINTS.md](RENDERER_HINTS.md) §6).
     `usdcc::usd::enableArnold()` (`arnold_runtime.h`), from
     `applyUsdEnvironmentSettings()`, then:
     1. finds the pack in `plugin/arnold` next to the folder OpenUSD's libraries were
@@ -318,6 +325,8 @@ Notes:
     (`-DMDL_ROOT={mdl-sdk}`).
   - `targets`, `install_components` and `install_prefix`: what to build, which install
     components to take, and where in the pack they go (`plugin/usd`).
+  - `renderer_hints`: the hints that lay hdGatling's settings out in groups
+    ([RENDERER_HINTS.md](RENDERER_HINTS.md) §10).
   - `licenses`: more licence files to ship, such as the downloaded SDK's.
   - `publish`: `false` keeps the pack off the release (§5). For a `local` pin it may be a
     list of platforms instead of `true`: the pack is published, and required by a release,
@@ -357,15 +366,24 @@ Notes:
     built from OpenUSD's source.
   - Its `render` needs a RenderMan licence: without one no delegate is made. On a machine
     without, `tools/ci/check_usd_plugin.py --no-render` leaves the renders out and says so.
+  - `renderer_hints`: the pack carries the hints for hdPrman's four delegates, which name
+    that schema, so RenderMan's options are shown beside the three settings the delegate
+    lists ([RENDERER_HINTS.md](RENDERER_HINTS.md) §7).
 - What PrismRT's adds (`deps/usd-plugins/prismrt.json`), both in `check`:
   - `{usd}` in `environment`: the OpenUSD install the pack is copied into. PrismRT reads where
     MaterialX's libraries are from a variable only.
   - `min_green_over_red` in a `render` entry, beside `min_red_over_green`: PrismRT's picture
     without its materials is magenta, which is as red as any red.
+  Its `renderer_hints` puts the hints for hdPrism into the pack, which lay its 82 settings
+  out in groups ([RENDERER_HINTS.md](RENDERER_HINTS.md) §8).
 - A pack names no folder of the machine it was built on. `check_usd_plugin.py` fails a text
   file that names a `--forbid` folder (the build's) or the folder of an SDK given with
   `--sdk`: RenderMan's `oslc` writes its own folder into each shader it compiles, which the
   pack's project takes out again at install, as it does the build's.
+- `renderer_hints`: `{file: folder}`, a file of `deps/usd-plugins/hints/` that lays out a
+  render delegate's settings in groups ([RENDERER_HINTS.md](RENDERER_HINTS.md) §3), copied
+  into that folder of the pack as `rendererHints.json`. The file is part of the pack's name,
+  as a patch is.
 - `hook`: a Python file next to the JSON whose `build(ctx)` replaces the configure, build
   and install, for a build that isn't plain CMake (`cycles.py`, `moonray.py`, `prismrt.py`; Aurora's
   pin would need one, for its externals script).

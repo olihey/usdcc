@@ -1268,8 +1268,9 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             return viewport.hydraWindow()->currentRendererPlugin().GetString() == renderer;
         },
         py::arg("id"), py::arg("renderer"));
-    // A renderer's settings: (key, label, type name, default, Settings key) each. Defines
-    // their Settings > Renderers defaults, so usdcc.settings has them.
+    // A renderer's settings: (key, label, type name, default, Settings key, group, help,
+    // choices, whether it is an option of the hints' schema) each.
+    // Defines their Settings > Renderers defaults, so usdcc.settings has them.
     m.def(
         "renderer_settings_info",
         [](const std::string& renderer) {
@@ -1282,7 +1283,8 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
                 result.append(py::make_tuple(setting.key.GetString(), setting.label,
                                              std::string(usdcc::core::settingTypeName(setting.type)),
                                              defaultValue ? pythonValue(*defaultValue) : py::none(),
-                                             usdcc::usd::rendererSettingKey(pluginId, setting.key)));
+                                             usdcc::usd::rendererSettingKey(pluginId, setting.key), setting.group, setting.help,
+                                             setting.choices, setting.option));
             }
             return result;
         },

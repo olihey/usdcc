@@ -43,6 +43,10 @@ What a pin can say beyond the repository and commit (docs/USD_PLUGINS.md section
   install_prefix      where in the pack the install goes (default: its root)
   install_components  the install components to take (default: all of it)
   licenses            {name: [files]}: more licence files, {<download name>} and {<sdk name>} allowed
+  renderer_hints      {file: folder}: a file of deps/usd-plugins/hints, which lays out a render
+                      delegate's settings in groups (docs/RENDERER_HINTS.md), copied into that
+                      folder of the pack as rendererHints.json, where tools/deploy.py finds it.
+                      A hook copies its own (Cycles)
   preloaded           {platform: [library names]}, Linux: libraries the app loads by full path
                       and globally before the pack's plugins (Arnold's core), taken out of
                       the plugins' NEEDED. Such a library without a SONAME, as libai.so,
@@ -425,11 +429,33 @@ def _cmake_build(spec, pack, source, build, prefix, places, jobs):
              *(["--component", component] if component else [])])
 
 
+def add_renderer_hints(spec, pack_dir, hints=None):
+    """Copies the pin's renderer hints (docs/RENDERER_HINTS.md section 3) into the pack, each
+    as rendererHints.json in the folder the pin names for it. Returns the files it wrote."""
+    hints = hints or usd_plugin_asset.PINS / "hints"
+    written = []
+    for name, folder in spec.get("renderer_hints", {}).items():
+        source = hints / name
+        try:
+            renderer = json.loads(source.read_text(encoding="utf-8"))["renderer"]
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            fail(f"{source} isn't a renderer hints file: {error}")
+        if isinstance(renderer, list):  # one file for several delegates
+            renderer = ", ".join(renderer)
+        target = Path(pack_dir) / folder / "rendererHints.json"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+        written.append(target)
+        print(f"Renderer hints for {renderer}: {target}", flush=True)
+    return written
+
+
 def _finish(spec, pack, args, usd, work, pack_dir, source, build, submodules, places, downloads, hook_licences):
     """Prunes the pack, makes it relocatable, collects its licences and writes its record."""
     _prune(pack_dir, spec.get("install_prefix", ""))
     if not pack_files(pack_dir):
         fail(f"The {pack} build installed nothing that runs into {pack_dir}")
+    add_renderer_hints(spec, pack_dir)
     if MACOS:
         print(f"rpaths relative to @loader_path: {', '.join(_relative_rpaths(pack_dir, usd)) or 'none to change'}", flush=True)
     if LINUX and not spec.get("hook"):  # a hook sets its binaries' own

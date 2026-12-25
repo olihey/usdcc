@@ -180,6 +180,8 @@ void defineUsdEnvironmentSettings(core::Settings& settings) {
                      .minimum = -256,
                      .maximum = 1024,
                      .appliesAtNextStart = true});
+    // First on the Renderers page, above the renderers' own sections.
+    defineRendererSettingsGrouping(settings);
     // On the Renderers page, where Arnold's own settings join it once it's on
     // (renderer_settings.cpp groups them by the delegate's name, "Arnold").
     settings.define({.key = kUsdArnoldFolderKey,
