@@ -250,9 +250,9 @@ OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr sta
                                                   prim_clipboard::Command::Paste, prim_clipboard::Command::Duplicate}) {
         auto* key = new QShortcut(prim_clipboard::shortcut(command), m_treeView, nullptr, nullptr, Qt::WidgetShortcut);
         connect(key, &QShortcut::activated, this, [this, command]() {
-            const StageRefPtr stage = currentStage();
+            const StageRefPtr current = currentStage();
             // this->: the constructor parameter `stageManager` shadows the accessor here.
-            if (stage && m_undoManager) prim_clipboard::run(command, *m_undoManager, this->stageManager(), stage, this);
+            if (current && m_undoManager) prim_clipboard::run(command, *m_undoManager, this->stageManager(), current, this);
         });
     }
     connect(m_model, &QAbstractItemModel::modelAboutToBeReset, this, &OutlinerViewPanel::saveViewState);
