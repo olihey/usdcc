@@ -12,6 +12,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -45,13 +46,20 @@ ImportOptionsPanel::ImportOptionsPanel(const StageRefPtr& stage, const Options& 
         "Writes .usdc and its textures beside the stage, and references that. USD files are "
         "referenced either way"));
     m_reference->setToolTip(tr("References the file itself, through its plugin"));
+    m_copy = new QRadioButton(tr("Copy into the stage"), modes);
+    m_copy->setObjectName(QStringLiteral("importCopy"));
+    m_copy->setToolTip(tr(
+        "Builds its meshes and materials in the layer being edited, with no .usdc: only its "
+        "textures are written, to the folder below. It can't be imported again"));
     auto* group = new QButtonGroup(modes);
     group->addButton(m_convert);
     group->addButton(m_reference);
+    group->addButton(m_copy);
     modeRow->addWidget(m_convert);
     modeRow->addWidget(m_reference);
+    modeRow->addWidget(m_copy);
     modeRow->addStretch();
-    (defaults.mode == Mode::Reference ? m_reference : m_convert)->setChecked(true);
+    buttonFor(defaults.mode)->setChecked(true);
     m_form->addRow(tr("Mode"), modes);
 
     // One file: the folder it goes to. Several: the folder each gets a folder of its own in.
@@ -127,11 +135,12 @@ ImportOptionsPanel::ImportOptionsPanel(const StageRefPtr& stage, const Options& 
     // clicked: by the user, rather than by setFiles() following the files.
     const auto picked = [this]() {
         m_modePicked = true;
-        m_wanted = m_convert->isChecked() ? Mode::Convert : Mode::Reference;
+        m_wanted = checkedMode();
         update();
     };
     connect(m_convert, &QRadioButton::clicked, this, picked);
     connect(m_reference, &QRadioButton::clicked, this, picked);
+    connect(m_copy, &QRadioButton::clicked, this, picked);
     connect(m_folder, &QLineEdit::textChanged, this, &ImportOptionsPanel::changed);
     connect(m_materials, &QComboBox::currentIndexChanged, this, &ImportOptionsPanel::changed);
     connect(m_emissionPhysical, &QRadioButton::toggled, this, &ImportOptionsPanel::changed);
@@ -141,9 +150,21 @@ ImportOptionsPanel::ImportOptionsPanel(const StageRefPtr& stage, const Options& 
     setFiles({});
 }
 
+Mode ImportOptionsPanel::checkedMode() const {
+    return m_reference->isChecked() ? Mode::Reference : m_copy->isChecked() ? Mode::Copy
+                                                                            : Mode::Convert;
+}
+
+QRadioButton* ImportOptionsPanel::buttonFor(Mode mode) const {
+    return mode == Mode::Reference ? m_reference : mode == Mode::Copy ? m_copy
+                                                                      : m_convert;
+}
+
 bool ImportOptionsPanel::converting() const {
-    return m_convert->isChecked() &&
-           !std::all_of(m_files.begin(), m_files.end(), [](const std::string& file) { return isUsdFile(file); });
+    // With no file yet, as the mode says.
+    return !m_reference->isChecked() &&
+           (m_files.empty() ||
+            !std::all_of(m_files.begin(), m_files.end(), [](const std::string& file) { return isUsdFile(file); }));
 }
 
 QString ImportOptionsPanel::folderForFiles() const {
@@ -188,7 +209,8 @@ void ImportOptionsPanel::setFiles(const QStringList& files) {
                                              : referenced     ? Mode::Reference
                                                               : m_defaults.mode;
     m_convert->setEnabled(!allUsd);
-    (mode == Mode::Reference ? m_reference : m_convert)->setChecked(true);
+    m_copy->setEnabled(!allUsd);
+    buttonFor(mode)->setChecked(true);
 
     m_emissionShown = m_files.empty() ||
                       std::any_of(m_files.begin(), m_files.end(), [](const std::string& file) { return hasAdobeEmission(file); });
@@ -197,31 +219,66 @@ void ImportOptionsPanel::setFiles(const QStringList& files) {
 }
 
 void ImportOptionsPanel::update() {
-    // What only a conversion uses. With no file yet, as the mode says.
-    const bool convert = m_files.empty() ? m_convert->isChecked() : converting();
+    // What only a conversion or a copy uses, and what only an arc has.
+    const bool convert = converting();
     m_folderRow->setEnabled(convert);
     m_materials->setEnabled(convert);
     m_emissionRow->setEnabled(convert);
+    m_payload->setEnabled(!m_copy->isChecked());
     Q_EMIT changed();
 }
 
+bool ImportOptionsPanel::hasTextures(const std::string& file) const {
+    if (const auto known = m_hasTextures.find(file); known != m_hasTextures.end()) return known->second;
+    // The file is read to find out, here on the UI thread: the picker is waiting for the answer.
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    bool has = false;
+    try {
+        has = hasTexturesToWrite(file);
+    } catch (...) {
+        // A file its plugin can't read: the conversion says so.
+    }
+    QGuiApplication::restoreOverrideCursor();
+    m_hasTextures[file] = has;
+    return has;
+}
+
 QString ImportOptionsPanel::problem() const {
-    if (converting() && m_folder->text().trimmed().isEmpty()) {
+    if (m_copy->isChecked() && converting() && m_folder->text().trimmed().isEmpty()) {
+        // A copy needs a folder only for the textures, if the files have any: read them to see.
+        for (const std::string& file : m_files) {
+            if (!isUsdFile(file)) hasTextures(file);
+        }
+    }
+    return blocker();
+}
+
+QString ImportOptionsPanel::blocker() const {
+    if (!converting() || m_files.empty() || !m_folder->text().trimmed().isEmpty()) return {};
+    if (m_convert->isChecked()) {
         return tr("The stage isn't saved yet, so there's no folder beside it: choose one under Options, or reference the file");
     }
-    return {};
+    QStringList textured;
+    for (const std::string& file : m_files) {
+        const auto known = m_hasTextures.find(file);
+        if (known != m_hasTextures.end() && known->second) textured << QFileInfo(qs(file)).fileName();
+    }
+    if (textured.isEmpty()) return {};
+    return tr("The stage isn't saved yet, so there's no folder for the textures of %1: choose one under Options")
+        .arg(textured.join(QStringLiteral(", ")));
 }
 
 QString ImportOptionsPanel::summary() const {
     QStringList parts;
-    const bool convert = m_files.empty() ? m_convert->isChecked() : converting();
-    if (convert) {
+    const bool copy = m_copy->isChecked();
+    if (converting()) {
+        if (copy) parts << tr("copied into the stage");
         // Where it goes, from the stage's folder when it's inside it ("imported/Helmet").
         const QString folder = QDir::fromNativeSeparators(m_folder->text().trimmed());
         if (!folder.isEmpty()) {
             const QString beside = m_layer && !m_layer->IsAnonymous() ? QFileInfo(qs(m_layer->GetRealPath())).absolutePath() : QString();
             const QString relative = beside.isEmpty() ? QString() : QDir(beside).relativeFilePath(folder);
-            parts << tr("saved to %1")
+            parts << (copy ? tr("textures saved to %1") : tr("saved to %1"))
                          .arg(relative.isEmpty() || relative.startsWith(QStringLiteral("..")) ? QDir::toNativeSeparators(folder)
                                                                                               : relative);
         }
@@ -231,18 +288,18 @@ QString ImportOptionsPanel::summary() const {
         parts << tr("referenced as it is");
     }
     if (!m_fixUnits->isChecked()) parts << tr("units and axis as they are");
-    if (m_payload->isChecked()) parts << tr("as a payload");
+    if (m_payload->isChecked() && m_payload->isEnabled()) parts << tr("as a payload");
     return parts.join(QStringLiteral(", "));
 }
 
 Options ImportOptionsPanel::options() const {
     Options options;
-    options.mode = m_convert->isChecked() ? Mode::Convert : Mode::Reference;
+    options.mode = checkedMode();
     options.folder = QDir::fromNativeSeparators(m_folder->text().trimmed()).toStdString();
     options.materials = Materials(m_materials->currentData().toInt());
     options.emission = m_emissionShown && m_emissionPhysical->isChecked() ? Emission::Physical : Emission::AsFile;
     options.fixUnits = m_fixUnits->isChecked();
-    options.payload = m_payload->isChecked();
+    options.payload = m_payload->isChecked() && m_payload->isEnabled();
     return options;
 }
 

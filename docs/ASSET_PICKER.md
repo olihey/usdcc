@@ -230,8 +230,11 @@ options can follow the file while it is being chosen.
   the list shorter.
 - **Closed, the header says what is set:** "Options: payloads off", "Options: saved to
   imported/Helmet". The values themselves start from their defaults each time.
-- **A refusal** is said in the status line with the section opened, and nothing is taken: a
-  conversion with no folder to go to.
+- **A refusal** is said in a warning box above the buttons with the section opened, and nothing
+  is taken: a conversion with no folder to go to. What the panel knows without work
+  (`blocker()`) shows there as the files are chosen and turns the accept button off, its
+  tooltip saying why, until an option puts it right. What it has to find out (`problem()`,
+  as Import reading a file for its textures) is asked when the button is pressed.
 - **The picker is always shown** for these two, also with no server configured. The system dialog
   can't hold the options: Qt doesn't expose the native dialogs' own extension points.
 - **System dialog…** with the section open brings its file back into the picker, chosen, so the

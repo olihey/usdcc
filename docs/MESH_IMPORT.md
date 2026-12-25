@@ -9,7 +9,8 @@ planned separately in [FILE_DROP.md](FILE_DROP.md), which calls the import descr
 **Status:** phases 0–5 built, 2026-11-29 and -30 (§11): File > Import... converts or references
 one file or several, with their textures, the units/axis correction and Settings > Import;
 `usdcc.usd.import_asset()` does the same from Python; re-import; Draco-compressed glTF and
-Alembic; FBX through usdcc's own plugin with ufbx. Not built: the MCP tool (there's no MCP server
+Alembic; FBX through usdcc's own plugin with ufbx. Phase 6, 2026-12-25: Copy into the stage,
+which builds the file's prims in the stage itself (§3.1). Not built: the MCP tool (there's no MCP server
 yet). "Checked" below means read in this repository or a dependency's source, "measured" means
 tried on macOS arm64 with OpenUSD 26.08 and Adobe's 2026.07 pack.
 
@@ -18,10 +19,12 @@ tried on macOS arm64 with OpenUSD 26.08 and Adobe's 2026.07 pack.
 - **The readers are OpenUSD file format plugins.** Adobe's pack reads glTF, OBJ, PLY and STL,
   OpenUSD's `usdAbc` reads Alembic (§2). usdcc adds no parser for a format they cover; FBX is
   the one it adds (§8.1).
-- **Two modes, Import (convert) by default:**
+- **Three modes, Import (convert) by default:**
   - **Import:** the file is converted to `.usdc` in the project, its textures are written out as
     files, and the stage references the converted file.
   - **Reference:** the stage references the source file itself, through the plugin.
+  - **Copy into the stage:** the file's meshes and materials are built in the layer being
+    edited, with no `.usdc`; only its textures are written out as files (§3.1).
 - **The stage's units and axis are fixed on the prim holding the reference,** never inside the
   converted file. That file stays a faithful copy of the source.
 - **One undo step per import,** however many files it brings in.
@@ -70,7 +73,7 @@ tried on macOS arm64 with OpenUSD 26.08 and Adobe's 2026.07 pack.
   `FindOrOpen()` and a format argument of its own, which the plugins ignore, so a file read
   before is read again.
 
-## 3. The two modes
+## 3. The modes
 
 | | Import (convert), the default | Reference (live) |
 |---|---|---|
@@ -84,8 +87,51 @@ Import is the default because a stage that references a `.glb` breaks wherever t
 installed, and that's most places outside usdcc. The mode is a setting (§9), and the import
 dialog and the drop menu ([FILE_DROP.md](FILE_DROP.md)) can choose the other one each time.
 
-A USD file is never converted. Importing a `.usd` just adds a reference to it, so both modes do
-the same thing.
+A USD file is never converted. Importing a `.usd` just adds a reference to it, so every mode
+does the same thing.
+
+### 3.1 Copy into the stage
+
+The third mode has no file between the source and the stage: what a reference to the converted
+`.usdc` would bring in is written into the edit target instead.
+
+| | Copy into the stage |
+|---|---|
+| What the stage gets | The meshes and materials themselves, as specs of the layer being edited |
+| Textures | Files in `imported/Helmet/textures/`, as an image can't live in a layer |
+| Readers that need the plugin | Only usdcc, once, at import |
+| When the source changes | Import it again: there's no link back, so no Re-import (§7) |
+| Good for | A mesh to edit in place, a stage that should be one file, a stage not saved yet |
+
+- **Converting** is §4's steps 1 to 6, without the provenance: `convert()` with `Mode::Copy`
+  reads the file, writes the textures, keeps the networks the options name, and hands the
+  layer back in memory (`Conversion::layer`) rather than saving it.
+- **Placing** (`authorCopy()`): the layer's default prim is copied with `SdfCopySpec` onto the
+  new prim, which is then what §5 says: an Xform (the file's own type, when that can take a
+  transform), `kind = component`, the correction first in `xformOpOrder`. Material bindings,
+  connections and other paths inside the copy point at the copy. It's one undo step, and
+  Undo leaves the textures, as it leaves a conversion's files.
+- **Textures** are named as the edit target's layer names a file: relative to it when it's
+  saved (`./imported/Helmet/textures/base.png`), else absolute. A texture that can't be written
+  out (a UDIM set, one that can't be read) is named by its absolute path, since the copy isn't
+  beside the source.
+- **The folder** is the one a conversion would use, and only `textures/` in it is written.
+  Replace replaces `textures/` and leaves what else is there, such as an earlier conversion's
+  `.usdc`. A file with no textures writes nothing, so a PLY or an STL goes into a stage never
+  saved; one with textures is refused there until a folder is chosen. The picker finds out
+  as Import is pressed (`hasTexturesToWrite()`, which reads the file through its plugin, so
+  it takes a moment for a big one) and stays open, saying which files need the folder.
+- **What a reference does and a copy doesn't:**
+  - Root prims beside the default prim aren't copied. A reference wouldn't show them
+    either, but an internal reference to one would have worked. The notification says so.
+  - Time samples are copied frame for frame. When the file's `timeCodesPerSecond` differs
+    from the stage's, the notification says so.
+  - There's no payload to unload: **As a payload** is off for a copy.
+- **Size.** The geometry is in the layer being edited. In a `.usda` that is text: a big mesh
+  makes a big, slow file, where a conversion's `.usdc` stays small. Not checked for yet.
+- **A USD file and Alembic.** A USD file is referenced in this mode too: copying one, with its
+  own arcs and relative paths, is `copyPrims()`'s job ([COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md)
+  §3.2). An Alembic file still starts on Reference (§8).
 
 ## 4. Converting
 
@@ -292,7 +338,7 @@ for every platform, as the pin changed.
 
   ```
   ▼ Options
-    Mode        (•) Import (convert)  ( ) Reference the file
+    Mode        (•) Import (convert)  ( ) Reference the file  ( ) Copy into the stage
     Save to     [/show/shot/imported/Helmet          ][…]
     Materials   [Both ▾]
     Emission    (•) As the file shows it  ( ) Physical (1000 nits)
@@ -305,23 +351,26 @@ for every platform, as the pin changed.
   follow the files as they are chosen (`ImportOptionsPanel`):
   - **Emission** shows for glTF, GLB and OBJ only (§6), and while nothing is chosen.
   - **Mode:** a USD file has only Reference, and an Alembic file starts on it. A mode the user
-    picked stands for whatever is chosen next, where it can.
+    picked stands for whatever is chosen next, where it can. With **Copy into the stage**
+    (§3.1), Save to is where the textures go and As a payload is off.
   - **Save to** is the chosen file's folder, `imported/Helmet`. A folder typed for one file stays
     while that file is chosen, and another file gets its own again. One chosen with **…** is where
     every import then goes, each in a folder of its own.
-  - **A stage never saved** has no folder beside it: Import says so and opens the section, until
-    a folder is chosen or the file is referenced.
+  - **A stage never saved** has no folder beside it: a warning above the buttons says so and
+    Import is off, until a folder is chosen or the file is referenced. A copy needs one only
+    for a file with textures: Import reads the files to see, then warns, naming those that
+    have them, and is off until there's a folder ([ASSET_PICKER.md](ASSET_PICKER.md) §3.3).
 
-  When Save to holds files already, it asks **Keep Both**, **Replace** or **Cancel**, after the
-  picker has closed.
+  When Save to holds files already (for a copy, its `textures/`), it asks **Keep Both**,
+  **Replace** or **Cancel**, after the picker has closed.
 - **Several files at once:** the picker takes several (`pickAssets()`, Shift and Ctrl/Cmd in its
   list). The options are for all of them, Save each in naming the
   folder each gets a folder of its own in; USD files among them are referenced. They're
   converted one after another on one worker thread, then placed as one undo step ("Import 3
   Files", `placeAll()`), selected, with one notification; a file that fails is listed in it,
   and the others still go in.
-- **Settings > Import:** `Import/mode`, `Import/folderName`, `Import/materials`,
-  `Import/emission` and `Import/fixUnits` ([SETTINGS.md](SETTINGS.md) §4). A studio config can set and lock each one.
+- **Settings > Import:** `Import/mode` (any of the three), `Import/folderName`,
+  `Import/materials`, `Import/emission` and `Import/fixUnits` ([SETTINGS.md](SETTINGS.md) §4). A studio config can set and lock each one.
 - **Drops** use the settings' defaults without a dialog ([FILE_DROP.md](FILE_DROP.md)).
 - **File > Open Stage** lists the formats too. It opens a `.glb` as a stage through the plugin,
   read-only in effect: saving would need writing glTF, which is the export's job, not this one's.
@@ -341,6 +390,9 @@ result["prim"]        # "/World/Helmet"; also asset_path, layer, textures, corre
                       # emission_scaled, warnings
 ```
 
+`mode` is `"convert"`, `"reference"` or `"copy"` (§3.1); a copy's `asset_path` and `layer` are
+empty, and it needs `folder` only when the stage isn't saved and the file has textures.
+
 `usdcc.usd.import_asset()` raises `ValueError` with the reason when it can't, and is one undo
 step, the same code path as the dialog (`UndoManager.import_asset` in the app module). Without
 `parent` it goes where File > Import... would; the options left out come from Settings > Import.
@@ -359,6 +411,7 @@ it will call this.
 | **3. Re-import** *(done)* | §7: `provenance()`, `sourceState()`, `reimport()`, `reloadConverted()`; Re-import in the arc's ⋮ menu and the Dependencies panel; "source changed" | `mesh_import_reimport`: a changed source seen, converted again over the same file, the stage shows it, its own edit stays, a missing source refused |
 | **4. Draco and Alembic** *(done)* | §8.2: Draco on in Adobe's pin with the patch; OpenUSD already had `--draco --alembic`. Alembic referenced by default (`suggestedMode()`) | `mesh_import_draco_and_alembic`: the Draco cube decodes (skipped with a line where the plugin can't); an animated `.abc` converts with its animation |
 | **5. FBX** *(done, static meshes)* | §8.1: `usdccFbx` with ufbx | `mesh_import_fbx`: axes, units, the node's move, UVs and normals, a subset per material, both textures written out |
+| **6. Copy into the stage** *(done)* | §3.1: `Mode::Copy` in `convert()`, `authorCopy()`, the third Mode in the picker and in Settings > Import, `mode="copy"` in Python | `mesh_import_copies_into_the_stage`: no `.usdc`, the mesh in the stage's layer, textures relative to it, the binding inside the copy, one undo step, Keep Both / Replace / Fail on `textures/`. `mesh_import_copies_into_an_unsaved_stage`: a PLY with no folder, a textured `.glb` refused without one (by the panel while the picker is open, and by `convert()`) and absolute with one. The panel and Python tests |
 
 The test files, all made for these tests, so no sample asset's licence needs reading:
 `textured_cube.glb` and `checker.png` (`make_textured_cube.py`), `textured_triangle.obj` with its
@@ -378,8 +431,9 @@ the MCP tool (§10).
    only when asked), and leave `instanceable` to the user.
 3. **Texture formats:** keep the source's (PNG, JPEG, KTX2), or convert KTX2, which Storm can't
    read? Recommended: **keep them**, and warn about KTX2 until Storm reads it.
-4. **Copy into stage,** a third mode with no `.usdc`: the meshes and materials copied into the
-   edit target, the textures still written out. Planned with the other copy tools in
-   [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) (phase 3).
+4. **Copy into the stage** was this question: built as §3.1, with `SdfCopySpec` rather than
+   [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md)'s `copyPrims()`, which isn't there yet. Still open:
+   should a big copy into a `.usda` layer warn, or suggest a `.usdc` edit target, as Make Local
+   plans to (§5.1 there)?
 5. **Exporting** to glTF is the other direction. [STAGE_WEB_VIEWER.md](STAGE_WEB_VIEWER.md)
    already exports through the same plugin. A File > Export… for one prim is a plan of its own.

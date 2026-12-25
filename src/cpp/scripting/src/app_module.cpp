@@ -439,7 +439,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
                 if (mode.empty()) {
                     options.mode = mi::suggestedMode(source, options.mode);
                 } else if (!mi::parseMode(mode, &options.mode)) {
-                    throw py::value_error("mode is 'convert' or 'reference', not '" + mode + "'");
+                    throw py::value_error("mode is 'convert', 'reference' or 'copy', not '" + mode + "'");
                 }
                 if (!materials.empty() && !mi::parseMaterials(materials, &options.materials)) {
                     throw py::value_error("materials is 'both', 'preview' or 'materialx', not '" + materials + "'");

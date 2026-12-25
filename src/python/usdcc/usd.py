@@ -168,12 +168,15 @@ def import_asset(
 
     `parent` is where the new prim goes; by default the one selected prim, else the
     stage's default prim, else the root. `mode` is "convert" (write .usdc and its
-    textures beside the stage, and reference that) or "reference" (the file itself);
+    textures beside the stage, and reference that), "reference" (the file itself) or
+    "copy" (build its meshes and materials in the layer being edited, with no .usdc:
+    only its textures are written, and "asset_path" and "layer" come back empty);
     `materials` is "both", "preview" or "materialx"; `emission`, for glTF and OBJ, is
     "file" (Adobe's 1000 nits divided back to 1, as the file shows it) or "physical";
     all three default to Settings > Import. `folder` is where a conversion goes (default: imported/<name>/ beside the
     layer being edited); `existing` says what to do when it's there already:
-    "keep_both", "replace" or "fail". A USD file is always just referenced.
+    "keep_both", "replace" or "fail". A copy needs `folder` only for a file with
+    textures. A USD file is always just referenced.
 
     Returns {"prim", "asset_path", "layer", "textures", "correction", "emission_scaled",
     "warnings"};

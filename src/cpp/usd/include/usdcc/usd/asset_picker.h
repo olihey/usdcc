@@ -64,8 +64,13 @@ public:
     // What the closed section's header says: the options that aren't at their defaults
     // ("payloads off"). Empty when all are.
     virtual QString summary() const { return {}; }
-    // Why the files chosen can't be taken with these options; empty when they can.
+    // Why the files chosen can't be taken with these options; empty when they can. Asked as
+    // they're taken, so it may take a moment to find out.
     virtual QString problem() const { return {}; }
+    // What of problem() is known at once, for the files chosen so far: while it's not empty
+    // the picker shows it as a warning above its buttons and the accept button is off. Asked
+    // on every change, so it does no work.
+    virtual QString blocker() const { return {}; }
 
 Q_SIGNALS:
     // An option changed: the header's summary is read again.
@@ -185,6 +190,9 @@ public:
     // server; shown where it has a list of them. Null in the save mode.
     QComboBox* labelBox() const { return m_label; }
     QLabel* statusLabel() const { return m_status; }
+    // The warning above the buttons: why the options panel doesn't take the files chosen.
+    // Null without a panel.
+    QLabel* optionsNoteLabel() const { return m_optionsNote; }
     QPushButton* acceptButton() const { return m_accept; }
     // The Options section (AssetPickerOptions::optionsPanel); null without a panel.
     usdcc::ui::CategorySection* optionsSection() const { return m_optionsSection; }
@@ -253,7 +261,11 @@ private:
     // `file` pinned to the filter's label, when it's a file of the filtered list without a pin.
     QString withFilterLabel(const QString& file) const;
     void updateOptionsTitle();
-    // Tells the panel `files` are taken; false, with its reason in the status, when it refuses.
+    // Shows the panel's blocker(), else `refused`, as the warning above the buttons, and
+    // has the accept button off while there's a blocker.
+    void updateOptionsNote(const QString& refused = {});
+    // Tells the panel `files` are taken; false, with its reason in that warning, when it
+    // refuses.
     bool optionsAllow(const QStringList& files);
     bool acceptCandidate(const QString& candidate, bool listed);
     bool acceptSave(const QString& candidate);
@@ -299,6 +311,7 @@ private:
     bool m_canSave = true;  // whether the folder shown takes files
     QPushButton* m_accept = nullptr;
     usdcc::ui::CategorySection* m_optionsSection = nullptr;
+    QLabel* m_optionsNote = nullptr;
     int m_optionsHeight = 0;  // the section's, as the dialog's height last accounted for it
     std::function<QString()> m_chooseWithSystem;
     QToolButton* m_newFolder = nullptr;

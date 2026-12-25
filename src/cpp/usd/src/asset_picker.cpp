@@ -613,6 +613,14 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
         connect(m_optionsSection, &usdcc::ui::CategorySection::collapsedChanged, this,
                 [this](bool collapsed) { setOptionsOpen(!collapsed); });
         connect(panel, &AssetPickerOptionsPanel::changed, this, &AssetPickerDialog::updateOptionsTitle);
+        // Why the panel doesn't take what's chosen, where it can't be missed: a box in the
+        // warning color, by the button it turns off.
+        m_optionsNote = new QLabel(this);
+        m_optionsNote->setObjectName(QStringLiteral("assetOptionsNote"));
+        m_optionsNote->setWordWrap(true);
+        m_optionsNote->setVisible(false);
+        layout->addWidget(m_optionsNote);
+        connect(panel, &AssetPickerOptionsPanel::changed, this, [this]() { updateOptionsNote(); });
     }
 
     auto* buttonsRow = new QHBoxLayout();
@@ -802,16 +810,28 @@ QStringList AssetPickerDialog::chosenSoFar() const {
 }
 
 void AssetPickerDialog::updateOptionFiles() {
-    if (m_optionsSection && m_options.optionsPanel) m_options.optionsPanel->setFiles(chosenSoFar());
+    if (!m_optionsSection || !m_options.optionsPanel) return;
+    m_options.optionsPanel->setFiles(chosenSoFar());
+    updateOptionsNote();
+}
+
+void AssetPickerDialog::updateOptionsNote(const QString& refused) {
+    if (!m_optionsNote || !m_options.optionsPanel) return;
+    const QString blocker = m_options.optionsPanel->blocker();
+    const QString text = blocker.isEmpty() ? refused : blocker;
+    m_optionsNote->setText(text);
+    m_optionsNote->setVisible(!text.isEmpty());
+    m_accept->setEnabled(blocker.isEmpty());
+    m_accept->setToolTip(blocker);
 }
 
 bool AssetPickerDialog::optionsAllow(const QStringList& files) {
     if (!m_optionsSection || !m_options.optionsPanel) return true;
     m_options.optionsPanel->setFiles(files);
     const QString problem = m_options.optionsPanel->problem();
+    updateOptionsNote(problem);
     if (problem.isEmpty()) return true;
     // Shown where it can be put right, without that becoming the section's remembered state.
-    setStatus(problem);
     if (m_optionsSection->isCollapsed()) setOptionsOpen(true, false);
     return false;
 }

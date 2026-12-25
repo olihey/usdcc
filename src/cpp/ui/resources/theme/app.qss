@@ -949,8 +949,9 @@ QLabel#propertyNote[severity="warning"] {
     color: @warning;
 }
 
-/* The asset picker's "Can't save here". */
-QLabel#assetSaveNote[severity="warning"] {
+/* The asset picker's "Can't save here", and why its options don't take the files chosen. */
+QLabel#assetSaveNote[severity="warning"],
+QLabel#assetOptionsNote {
     color: @warning;
     background-color: rgba(@warning-rgb, 15%);
     border: 1px solid rgba(@warning-rgb, 60%);
