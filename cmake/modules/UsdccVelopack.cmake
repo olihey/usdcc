@@ -30,6 +30,8 @@
 #                          libraries it needs, for a program on the static runtime
 #   USDCC_VELOPACK_DLL     the DLL, to copy beside the program that links it
 
+include(UsdccDownload)
+
 option(USDCC_VELOPACK "Download Velopack's library, for the installer and updates" ON)
 
 set(USDCC_VELOPACK_VERSION "1.2.161")
@@ -61,20 +63,18 @@ if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND USDCC_VELOPACK)
     endif()
     if(NOT _usdcc_velopack_have STREQUAL USDCC_VELOPACK_VERSION OR NOT EXISTS "${_usdcc_velopack_lib}"
        OR NOT EXISTS "${_usdcc_velopack_implib}" OR NOT EXISTS "${_usdcc_velopack_dll}")
-        message(STATUS "Downloading Velopack ${USDCC_VELOPACK_VERSION}")
         file(REMOVE_RECURSE "${_usdcc_velopack_dir}")
         set(_usdcc_velopack_archive "${CMAKE_BINARY_DIR}/velopack_libc_${USDCC_VELOPACK_VERSION}.zip")
-        file(DOWNLOAD "${USDCC_VELOPACK_URL}" "${_usdcc_velopack_archive}"
-             EXPECTED_HASH SHA256=${USDCC_VELOPACK_SHA256}
-             STATUS _usdcc_velopack_status TLS_VERIFY ON)
-        list(GET _usdcc_velopack_status 0 _usdcc_velopack_code)
-        if(_usdcc_velopack_code EQUAL 0)
-            file(DOWNLOAD "${USDCC_VELOPACK_LICENSE_URL}" "${_usdcc_velopack_dir}/LICENSE"
-                 EXPECTED_HASH SHA256=${USDCC_VELOPACK_LICENSE_SHA256}
-                 STATUS _usdcc_velopack_status TLS_VERIFY ON)
-            list(GET _usdcc_velopack_status 0 _usdcc_velopack_code)
+        usdcc_download(_usdcc_velopack_downloaded NAME "Velopack ${USDCC_VELOPACK_VERSION}"
+            URL "${USDCC_VELOPACK_URL}" FILE "${_usdcc_velopack_archive}" SHA256 ${USDCC_VELOPACK_SHA256}
+            WITHOUT "building without the launcher and updates.")
+        if(_usdcc_velopack_downloaded)
+            usdcc_download(_usdcc_velopack_downloaded NAME "Velopack ${USDCC_VELOPACK_VERSION}'s licence"
+                URL "${USDCC_VELOPACK_LICENSE_URL}" FILE "${_usdcc_velopack_dir}/LICENSE"
+                SHA256 ${USDCC_VELOPACK_LICENSE_SHA256}
+                WITHOUT "building without the launcher and updates.")
         endif()
-        if(_usdcc_velopack_code EQUAL 0)
+        if(_usdcc_velopack_downloaded)
             set(_usdcc_velopack_unpacked "${CMAKE_BINARY_DIR}/velopack-unpacked")
             file(REMOVE_RECURSE "${_usdcc_velopack_unpacked}")
             file(ARCHIVE_EXTRACT INPUT "${_usdcc_velopack_archive}" DESTINATION "${_usdcc_velopack_unpacked}"
@@ -88,9 +88,6 @@ if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND USDCC_VELOPACK)
             file(WRITE "${_usdcc_velopack_stamp}" "${USDCC_VELOPACK_VERSION}\n")
             file(REMOVE_RECURSE "${_usdcc_velopack_unpacked}")
         else()
-            list(GET _usdcc_velopack_status 1 _usdcc_velopack_error)
-            message(WARNING "Couldn't download Velopack ${USDCC_VELOPACK_VERSION} (${_usdcc_velopack_error}); "
-                            "building without the launcher and updates.")
             file(REMOVE_RECURSE "${_usdcc_velopack_dir}")
         endif()
         file(REMOVE "${_usdcc_velopack_archive}")
@@ -143,25 +140,22 @@ if(NOT WIN32 AND USDCC_VELOPACK)
         string(STRIP "${_usdcc_velopack_have}" _usdcc_velopack_have)
     endif()
     if(_usdcc_velopack_arch AND (NOT _usdcc_velopack_have STREQUAL USDCC_VELOPACK_VERSION OR NOT EXISTS "${_usdcc_velopack_lib}"))
-        message(STATUS "Downloading Velopack ${USDCC_VELOPACK_VERSION}")
         file(REMOVE_RECURSE "${_usdcc_velopack_dir}")
         set(_usdcc_velopack_archive "${CMAKE_BINARY_DIR}/velopack_libc_${USDCC_VELOPACK_VERSION}.zip")
-        file(DOWNLOAD "${USDCC_VELOPACK_URL}" "${_usdcc_velopack_archive}"
-             EXPECTED_HASH SHA256=${USDCC_VELOPACK_SHA256} STATUS _usdcc_velopack_status TLS_VERIFY ON)
-        list(GET _usdcc_velopack_status 0 _usdcc_velopack_code)
-        if(_usdcc_velopack_code EQUAL 0)
-            file(DOWNLOAD "${USDCC_VELOPACK_LICENSE_URL}" "${_usdcc_velopack_dir}/LICENSE"
-                 EXPECTED_HASH SHA256=${USDCC_VELOPACK_LICENSE_SHA256} STATUS _usdcc_velopack_status TLS_VERIFY ON)
-            list(GET _usdcc_velopack_status 0 _usdcc_velopack_code)
+        usdcc_download(_usdcc_velopack_downloaded NAME "Velopack ${USDCC_VELOPACK_VERSION}"
+            URL "${USDCC_VELOPACK_URL}" FILE "${_usdcc_velopack_archive}" SHA256 ${USDCC_VELOPACK_SHA256}
+            WITHOUT "building without updates in the app.")
+        if(_usdcc_velopack_downloaded)
+            usdcc_download(_usdcc_velopack_downloaded NAME "Velopack ${USDCC_VELOPACK_VERSION}'s licence"
+                URL "${USDCC_VELOPACK_LICENSE_URL}" FILE "${_usdcc_velopack_dir}/LICENSE"
+                SHA256 ${USDCC_VELOPACK_LICENSE_SHA256}
+                WITHOUT "building without updates in the app.")
         endif()
-        if(_usdcc_velopack_code EQUAL 0)
+        if(_usdcc_velopack_downloaded)
             file(ARCHIVE_EXTRACT INPUT "${_usdcc_velopack_archive}" DESTINATION "${_usdcc_velopack_dir}"
                  PATTERNS "include/*" "lib-static/${_usdcc_velopack_name}")
             file(WRITE "${_usdcc_velopack_stamp}" "${USDCC_VELOPACK_VERSION}\n")
         else()
-            list(GET _usdcc_velopack_status 1 _usdcc_velopack_error)
-            message(WARNING "Couldn't download Velopack ${USDCC_VELOPACK_VERSION} (${_usdcc_velopack_error}); "
-                            "building without updates in the app.")
             file(REMOVE_RECURSE "${_usdcc_velopack_dir}")
         endif()
         file(REMOVE "${_usdcc_velopack_archive}")

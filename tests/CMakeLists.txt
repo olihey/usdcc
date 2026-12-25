@@ -555,6 +555,8 @@ if(USDCC_PYTHON_EXECUTABLE)
     add_test(NAME usdcc_cycles_renderer_hints COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/cycles_renderer_hints_test.py")
     # The check of the comments' form (docs/COMMENTS.md §6), tools/comments.py.
     add_test(NAME usdcc_comment_check COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/comment_check_test.py")
+    # What the configure downloads, when it works and when it doesn't (cmake/modules/UsdccDownload.cmake).
+    add_test(NAME usdcc_download COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/download_test.py")
 endif()
 
 # No Qt module that is GPL-3.0 only in the standard release (docs/RELEASE.md §6): the
