@@ -29,7 +29,10 @@
 #include "usdcc/usd/viewport_render_params.h"
 
 #include <QCursor>
+#include <QDragMoveEvent>
+#include <QDropEvent>
 #include <QGuiApplication>
+#include <QMimeData>
 #include <QOpenGLExtraFunctions>
 #include <QPainter>
 #include <QRect>
@@ -868,11 +871,24 @@ HudInput HydraViewportWindow::hudInput() const {
         if (const usdcc::tools::Tool* tool = activeToolInstance()) input.toolReadout = QString::fromStdString(tool->readout());
     }
     if (m_display.hudRollover) input.rollover = m_rollover;
+    // A drag's note shows whatever the HUD's options are: it says what a drop will do.
+    if (m_dropShown) {
+        input.dropNote = m_dropHint.note;
+        input.dropRefused = m_dropHint.refused;
+        if (m_dropHint.point) {
+            const PXR_NS::GfFrustum frustum = currentFrustum();
+            const PXR_NS::GfVec3d eye = frustum.ComputeViewMatrix().Transform(*m_dropHint.point);
+            if (eye[2] < 0.0 || frustum.GetProjectionType() == PXR_NS::GfFrustum::Orthographic) {
+                const PXR_NS::GfVec3d ndc = frustum.ComputeProjectionMatrix().Transform(eye);
+                input.dropMarker = QPointF((ndc[0] + 1.0) * 0.5 * width(), (1.0 - ndc[1]) * 0.5 * height());
+            }
+        }
+    }
     return input;
 }
 
 void HydraViewportWindow::drawHud(int width, int height) {
-    if ((!hudActive() && !gateOverlaysActive()) || !m_overlayRenderer) {
+    if ((!hudActive() && !gateOverlaysActive() && !m_dropShown) || !m_overlayRenderer) {
         m_hudLayout = {};
         return;
     }
@@ -1616,9 +1632,10 @@ PXR_NS::GfVec2d HydraViewportWindow::ndcFromPixel(const QPointF& pixelPos) const
     return PXR_NS::GfVec2d(x, y);
 }
 
-PXR_NS::SdfPath HydraViewportWindow::pickPrim(const PXR_NS::GfVec2d& ndcPos) {
+std::optional<HydraViewportWindow::SurfaceHit> HydraViewportWindow::pickSurface(const PXR_NS::GfVec2d& ndcPos, bool* picked) {
+    if (picked) *picked = false;
     if (!m_engine || !m_stage || !m_context->makeCurrent(this)) {
-        return {};
+        return std::nullopt;
     }
 
     const qreal pixelRatio = devicePixelRatio();
@@ -1642,10 +1659,20 @@ PXR_NS::SdfPath HydraViewportWindow::pickPrim(const PXR_NS::GfVec2d& ndcPos) {
     } catch (const std::exception& error) {
         QOpenGLFramebufferObject::bindDefault();
         recoverFromEngineError("picking", error);  // nothing picked: the next click works
-        return {};
+        return std::nullopt;
     }
     QOpenGLFramebufferObject::bindDefault();
+    if (picked) *picked = true;
+    if (!hit) return std::nullopt;
+    return SurfaceHit{hit->prim, hit->point};
+}
+
+PXR_NS::SdfPath HydraViewportWindow::pickPrim(const PXR_NS::GfVec2d& ndcPos) {
+    bool picked = false;
+    const std::optional<SurfaceHit> hit = pickSurface(ndcPos, &picked);
+    if (!picked) return {};
     const bool hitGeometry = hit.has_value();
+    const qreal pixelRatio = devicePixelRatio();
 
     // A light or a camera has no geometry for Hydra to hit: its lines are what a click is
     // on (docs/VIEWPORT_LIGHTS.md). Geometry in front of them wins, as it hides them.
@@ -1663,6 +1690,67 @@ PXR_NS::SdfPath HydraViewportWindow::pickPrim(const PXR_NS::GfVec2d& ndcPos) {
         return {};
     }
     return hit->prim;
+}
+
+HydraViewportWindow::DropPlace HydraViewportWindow::dropPlaceAt(const QPointF& position) {
+    DropPlace place;
+    const PXR_NS::GfVec2d ndc = ndcFromPixel(position);
+    const PXR_NS::GfFrustum frustum = currentFrustum();
+    place.ray = frustum.ComputePickRay(ndc);
+    place.right = frustum.ComputeViewInverse().TransformDir(PXR_NS::GfVec3d(1.0, 0.0, 0.0)).GetNormalized();
+    if (const std::optional<SurfaceHit> hit = pickSurface(ndc)) {
+        place.hit = hit->point;
+        place.prim = hit->prim;
+    }
+    return place;
+}
+
+void HydraViewportWindow::dragMoved(QDragMoveEvent* event) {
+    if (!m_dropHandler.takes || !m_dropHandler.hint || !m_dropHandler.takes(event->mimeData())) {
+        event->ignore();
+        return;
+    }
+    m_cursorPos = event->position();
+    // The pick is a draw of its own: not on every event (docs/FILE_DROP.md §3.3).
+    if (!m_dropPlace || !m_dropPlaceAge.isValid() || m_dropPlaceAge.elapsed() >= 50) {
+        m_dropPlace = dropPlaceAt(event->position());
+        m_dropPlaceAge.restart();
+    }
+    m_dropHint = m_dropHandler.hint(event->mimeData(), *m_dropPlace, event->modifiers());
+    m_dropShown = true;
+    if (m_dropHint.refused) {
+        event->ignore();
+    } else {
+        // A copy, whatever the source offers: a move would delete the dragged file (§6).
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+    }
+    // A full frame: the pick drew with the frame's framebuffer bound.
+    scheduleFrame();
+}
+
+void HydraViewportWindow::dropped(QDropEvent* event) {
+    if (!m_dropHandler.takes || !m_dropHandler.hint || !m_dropHandler.drop || !m_dropHandler.takes(event->mimeData())) {
+        event->ignore();
+        clearDrop();
+        return;
+    }
+    const DropPlace place = dropPlaceAt(event->position());  // where it is now, not 50 ms ago
+    if (m_dropHandler.hint(event->mimeData(), place, event->modifiers()).refused) {
+        event->ignore();
+    } else {
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+        m_dropHandler.drop(event->mimeData(), place, event->modifiers());
+    }
+    clearDrop();
+}
+
+void HydraViewportWindow::clearDrop() {
+    m_dropPlace.reset();
+    m_dropPlaceAge.invalidate();
+    m_dropHint = {};
+    if (std::exchange(m_dropShown, false)) scheduleFrame();
 }
 
 usdcc::tools::ToolContext HydraViewportWindow::buildToolContext() {
@@ -2061,6 +2149,22 @@ bool HydraViewportWindow::event(QEvent* ev) {
             navigateOnce(step);
             return true;
         }
+    }
+    // A drag from outside: a QWindow has no setAcceptDrops(), it answers the events
+    // (docs/FILE_DROP.md §3.4). A QDragEnterEvent is a QDragMoveEvent.
+    switch (ev->type()) {
+        case QEvent::DragEnter:
+        case QEvent::DragMove:
+            dragMoved(static_cast<QDragMoveEvent*>(ev));
+            return true;
+        case QEvent::DragLeave:
+            clearDrop();
+            return true;
+        case QEvent::Drop:
+            dropped(static_cast<QDropEvent*>(ev));
+            return true;
+        default:
+            break;
     }
     if (ev->type() == QEvent::Leave) {
         if (usdcc::tools::Tool* tool = activeToolInstance(); tool && tool->mouseLeave()) scheduleFrame();

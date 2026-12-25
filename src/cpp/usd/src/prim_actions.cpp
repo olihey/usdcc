@@ -250,6 +250,20 @@ std::vector<PXR_NS::TfToken> childNames(const PXR_NS::UsdStageRefPtr& usdStage, 
     return names;
 }
 
+// `before`, a parent's children, with `names` taken out and put back together ahead of the
+// child that was at `row`.
+std::vector<PXR_NS::TfToken> orderWith(const std::vector<PXR_NS::TfToken>& before, const std::vector<PXR_NS::TfToken>& names, int row) {
+    std::vector<PXR_NS::TfToken> staying;
+    std::size_t insertAt = 0;
+    for (std::size_t i = 0; i < before.size(); ++i) {
+        if (std::find(names.begin(), names.end(), before[i]) != names.end()) continue;
+        staying.push_back(before[i]);
+        if (int(i) < row) insertAt = staying.size();
+    }
+    staying.insert(staying.begin() + std::ptrdiff_t(insertAt), names.begin(), names.end());
+    return staying;
+}
+
 // The namespace edits, in one undo step, with whatever else goes in it, and what
 // follows the prims announced now and on undo and redo. An editor holds one edit: with
 // two moves declared it applies only the last, and says it applied them.
@@ -620,6 +634,14 @@ MoveNotes moveNotes(const PXR_NS::UsdStageRefPtr& usdStage, const std::vector<PX
     return notes;
 }
 
+bool orderChildren(const PXR_NS::UsdStageRefPtr& stage, const PXR_NS::SdfPath& parent,
+                   const std::vector<PXR_NS::TfToken>& names, int row) {
+    if (!stage || row < 0 || names.empty()) return true;
+    const std::vector<PXR_NS::TfToken> before = childNames(stage, parent);
+    const std::vector<PXR_NS::TfToken> order = orderWith(before, names, row);
+    return order == before || writeChildOrder(stage, parent, order);
+}
+
 QString movePrims(UndoManager& undo, const StageRefPtr& stage, const std::vector<PXR_NS::SdfPath>& paths,
                   const PXR_NS::SdfPath& newParent, const MoveOptions& options) {
     const PXR_NS::UsdStageRefPtr& usdStage = stage->usdStage();
@@ -636,17 +658,7 @@ QString movePrims(UndoManager& undo, const StageRefPtr& stage, const std::vector
     // The order to write: the children staying, with these at the row asked for.
     const std::vector<PXR_NS::TfToken> before = childNames(usdStage, newParent);
     std::vector<PXR_NS::TfToken> order;
-    if (options.row >= 0) {
-        std::vector<PXR_NS::TfToken> staying;
-        std::size_t insertAt = 0;
-        for (std::size_t i = 0; i < before.size(); ++i) {
-            if (std::find(movedNames.begin(), movedNames.end(), before[i]) != movedNames.end()) continue;
-            staying.push_back(before[i]);
-            if (int(i) < options.row) insertAt = staying.size();
-        }
-        order = staying;
-        order.insert(order.begin() + std::ptrdiff_t(insertAt), movedNames.begin(), movedNames.end());
-    }
+    if (options.row >= 0) order = orderWith(before, movedNames, options.row);
     const QString verb = moves.empty() ? tr("Reorder") : tr("Move");
     if (moves.empty()) {
         if (order.empty() || order == before) return {};  // it's where it was dropped

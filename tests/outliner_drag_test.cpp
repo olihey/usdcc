@@ -8,6 +8,7 @@
 #include "usdcc/ui/scale_controller.h"
 #include "usdcc/ui/settings.h"
 #include "usdcc/usd/outliner_view_panel.h"
+#include "usdcc/usd/prim_clipboard.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
 #include "usdcc/usd/usd_prim_tree_model.h"
@@ -18,6 +19,9 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
 #include <QElapsedTimer>
 #include <QLabel>
 #include <QMessageBox>
@@ -31,7 +35,9 @@
 #include <QSortFilterProxyModel>
 #include <QTreeView>
 #include <QUndoStack>
+#include <QUrl>
 
+#include <fstream>
 #include <memory>
 
 using usdcc::usd::OutlinerViewPanel;
@@ -109,7 +115,10 @@ USDCC_TEST(outliner_drag_model) {
     CHECK(model.flags(a) & Qt::ItemIsDragEnabled, "a row can be dragged");
     CHECK(model.flags(a) & Qt::ItemIsDropEnabled, "and dropped on");
     CHECK(model.flags(QModelIndex()) & Qt::ItemIsDropEnabled, "the empty space is the root");
-    CHECK(model.supportedDropActions() == Qt::MoveAction, "moving, never copying");
+    CHECK(model.supportedDragActions() == Qt::MoveAction, "its rows move, and are never copied");
+    CHECK(model.supportedDropActions() == (Qt::MoveAction | Qt::CopyAction), "a copy is what dropped files are taken as");
+    std::unique_ptr<QMimeData> row(model.mimeData({a}));
+    CHECK(!model.canDropMimeData(row.get(), Qt::CopyAction, -1, 0, model.fetchPath(SdfPath("/B"))), "a row can't be copied by a drop");
 
     QString hint = QStringLiteral("unset");
     QObject::connect(&model, &UsdPrimTreeModel::dropHint, &model, [&](const QString& why) { hint = why; });
@@ -140,7 +149,8 @@ USDCC_TEST(outliner_drag_reparents_and_reorders) {
     auto* proxy = static_cast<QSortFilterProxyModel*>(tree->model());  // the search and type filter
     auto* model = static_cast<UsdPrimTreeModel*>(proxy->sourceModel());
     [[maybe_unused]] const auto view = [proxy](const QModelIndex& index) { return proxy->mapFromSource(index); };
-    CHECK(tree->dragEnabled() && tree->acceptDrops() && tree->dragDropMode() == QAbstractItemView::InternalMove, "the tree drags");
+    CHECK(tree->dragEnabled() && tree->acceptDrops() && tree->dragDropMode() == QAbstractItemView::DragDrop, "the tree drags");
+    CHECK(tree->defaultDropAction() == Qt::MoveAction, "and a drag of its rows starts as a move");
 
     s.manager.setSelectedPaths(s.stage, {SdfPath("/A/Kid")});
     tree->expand(view(model->fetchPath(SdfPath("/A/Kid"))));
@@ -337,4 +347,150 @@ USDCC_TEST(outliner_shift_ctrl_click_expands_subtree) {
     clickArrow(tree, view("/A"), Qt::NoModifier);
     settle();
     CHECK(tree->isExpanded(view("/A")) && !tree->isExpanded(view("/A/Kid")), "a plain click opens one level, as before");
+}
+
+// Files from the file manager (docs/FILE_DROP.md §2, §6): the tree takes them beside its
+// own rows, as a copy whatever the drag offers, and says what the drop will do.
+USDCC_TEST(outliner_takes_dropped_files) {
+    Scene s;
+    for (const char* path : {"/A", "/A/Kid", "/B", "/Off"}) s.define(path);
+    s.usd()->GetPrimAtPath(SdfPath("/Off")).SetActive(false);
+    QTemporaryDir files;
+    const QString chair = files.filePath(QStringLiteral("chair.usda"));
+    {
+        std::ofstream out(chair.toStdString());
+        out << "#usda 1.0\n(\n    defaultPrim = \"Chair\"\n)\n\ndef Xform \"Chair\"\n{\n    def Cube \"Seat\"\n    {\n    }\n}\n";
+    }
+    OutlinerViewPanel panel(&s.manager, s.stage, s.undo, QStringLiteral("Outliner"));
+    panel.resize(400, 400);
+    panel.show();
+    settle();
+    auto* tree = panel.findChild<QTreeView*>();
+    auto* proxy = static_cast<QSortFilterProxyModel*>(tree->model());
+    auto* model = static_cast<UsdPrimTreeModel*>(proxy->sourceModel());
+    QLabel* note = nullptr;
+    for (auto* label : panel.findChildren<QLabel*>(QStringLiteral("propertyNote"))) note = label;
+    if (!note) return;
+
+    CHECK(tree->dragDropMode() == QAbstractItemView::DragDrop, "the tree takes drops from outside");
+    CHECK(model->supportedDragActions() == Qt::MoveAction, "its own rows are only moved");
+    CHECK(model->mimeTypes().contains(QStringLiteral("text/uri-list")), "and files are among what it takes");
+
+    QMimeData data;
+    data.setUrls({QUrl::fromLocalFile(chair)});
+    const QModelIndex a = model->fetchPath(SdfPath("/A"));
+    const QModelIndex off = model->fetchPath(SdfPath("/Off"));
+
+    // Through the model, as the view asks it: whatever the action.
+    CHECK(model->canDropMimeData(&data, Qt::CopyAction, -1, 0, a), "files can be dropped on a row");
+    CHECK(note->isVisible() && note->text() == QStringLiteral("Reference \"chair.usda\" → /A"), "and the note says what it does: %s",
+          qPrintable(note->text()));
+    CHECK(model->canDropMimeData(&data, Qt::MoveAction, -1, 0, a), "as a move too: it's taken as a copy");
+    model->setDropModifiers(Qt::ShiftModifier);
+    model->canDropMimeData(&data, Qt::CopyAction, -1, 0, a);
+    CHECK(note->text() == QStringLiteral("Payload \"chair.usda\" → /A"), "Shift is a payload: %s", qPrintable(note->text()));
+    model->setDropModifiers(Qt::NoModifier);
+    CHECK(!model->canDropMimeData(&data, Qt::CopyAction, -1, 0, off), "not into an inactive prim");
+    CHECK(note->isVisible() && note->text().contains(QStringLiteral("inactive")), "and the note says why: %s", qPrintable(note->text()));
+    model->canDropMimeData(&data, Qt::CopyAction, -1, 0, QModelIndex());
+    CHECK(note->text() == QStringLiteral("Reference \"chair.usda\" → the root"), "the empty space is the root: %s",
+          qPrintable(note->text()));
+
+    // A drop between rows: before row 1 of the root, so between A and B.
+    CHECK(model->dropMimeData(&data, Qt::MoveAction, 1, 0, QModelIndex()), "the drop's accepted");
+    CHECK(!s.has("/chair"), "and nothing's changed yet, inside the view's drop");
+    settle();
+    CHECK(s.has("/chair/Seat"), "then the file is referenced");
+    std::vector<std::string> names;
+    for (const UsdPrim& child : s.usd()->GetPseudoRoot().GetAllChildren()) names.push_back(child.GetName());
+    CHECK(names == std::vector<std::string>({"A", "chair", "B", "Off"}), "at the position dropped on");
+    CHECK(s.manager.selectedPaths(s.stage) == std::vector<SdfPath>{SdfPath("/chair")}, "and selected");
+    CHECK(s.undo->stack(s.stage)->undoText() == QStringLiteral("Reference chair"), "%s", qPrintable(s.undo->stack(s.stage)->undoText()));
+    s.undo->stack(s.stage)->undo();
+    settle();
+    CHECK(!s.has("/chair"), "one undo takes it away");
+
+    // Through the view's own events: a drag that offers a move, as Explorer's does with
+    // Shift held, is answered with a copy, so the file isn't deleted.
+    const QPoint onA = tree->visualRect(proxy->mapFromSource(a)).center();
+    const Qt::DropActions offered = Qt::CopyAction | Qt::MoveAction;
+    QDragEnterEvent enter(onA, offered, &data, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(tree->viewport(), &enter);
+    CHECK(enter.isAccepted() && enter.dropAction() == Qt::CopyAction, "entering is accepted as a copy");
+    QDragMoveEvent over(onA, offered, &data, Qt::LeftButton, Qt::ShiftModifier);
+    QApplication::sendEvent(tree->viewport(), &over);
+    CHECK(over.isAccepted() && over.dropAction() == Qt::CopyAction, "hovering a row too");
+    CHECK(note->isVisible() && note->text() == QStringLiteral("Payload \"chair.usda\" → /A"), "with the keys of the event: %s",
+          qPrintable(note->text()));
+    QDropEvent dropEvent(onA, offered, &data, Qt::LeftButton, Qt::ShiftModifier);
+    QApplication::sendEvent(tree->viewport(), &dropEvent);
+    CHECK(dropEvent.isAccepted() && dropEvent.dropAction() == Qt::CopyAction, "the drop is a copy");
+    CHECK(!note->isVisible(), "and the note goes");
+    settle();
+    const UsdPrim dropped = s.usd()->GetPrimAtPath(SdfPath("/A/chair"));
+    CHECK(dropped && dropped.HasAuthoredPayloads(), "a payload under the row, with Shift held at the drop");
+
+    // Its own rows still move, through the same events.
+    std::unique_ptr<QMimeData> rows(model->mimeData({model->fetchPath(SdfPath("/A/Kid"))}));
+    const QPoint onB = tree->visualRect(proxy->mapFromSource(model->fetchPath(SdfPath("/B")))).center();
+    // Qt sends a move and a drop to whoever accepted the enter.
+    QDragEnterEvent enterRows(onB, Qt::MoveAction, rows.get(), Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(tree->viewport(), &enterRows);
+    QDragMoveEvent overB(onB, Qt::MoveAction, rows.get(), Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(tree->viewport(), &overB);
+    CHECK(overB.isAccepted() && overB.dropAction() == Qt::MoveAction, "a row over a row is a move");
+    CHECK(!note->isVisible(), "with nothing to say");
+    QDropEvent dropRows(onB, Qt::MoveAction, rows.get(), Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(tree->viewport(), &dropRows);
+    settle();
+    CHECK(s.has("/B/Kid") && !s.has("/A/Kid"), "and moves the prim");
+    CHECK(!s.has("/B/chair"), "nothing else came along");
+}
+
+// A drag says which stage its rows are of (docs/CROSS_STAGE.md §3). Another stage's tree,
+// which takes drops from outside now, must not move its own prims of the same paths.
+USDCC_TEST(outliner_drag_is_of_its_own_stage) {
+    Scene s;
+    for (const char* path : {"/A", "/A/Kid", "/B"}) s.define(path);
+    const StageRefPtr second = s.manager.createStage();
+    for (const char* path : {"/A", "/A/Kid", "/B"}) second->usdStage()->DefinePrim(SdfPath(path), TfToken("Xform"));
+    UsdPrimTreeModel model;
+    model.setStage(s.usd());
+    UsdPrimTreeModel other;
+    other.setStage(second->usdStage());
+    QString hint = QStringLiteral("unset");
+    QObject::connect(&model, &UsdPrimTreeModel::dropHint, &model, [&](const QString& why) { hint = why; });
+    bool requested = false;
+    QObject::connect(&model, &UsdPrimTreeModel::dropRequested, &model, [&]() { requested = true; });
+    const QModelIndex b = model.fetchPath(SdfPath("/B"));
+    const QString originType = QString::fromLatin1(usdcc::usd::prim_clipboard::kOriginMimeType);
+
+    // Its own rows carry the stage they are of, and move.
+    std::unique_ptr<QMimeData> own(model.mimeData({model.fetchPath(SdfPath("/A/Kid"))}));
+    const usdcc::usd::prim_clipboard::Origin origin = usdcc::usd::prim_clipboard::originFromData(own->data(originType));
+    CHECK(origin.fromThisProcess() && origin.stage == s.stage->cacheId() && origin.isStage(s.usd()) && !origin.isStage(second->usdStage()),
+          "the drag names its stage");
+    CHECK(origin.paths == std::vector<SdfPath>{SdfPath("/A/Kid")}, "and its prims");
+    CHECK(model.canDropMimeData(own.get(), Qt::MoveAction, -1, 0, b) && hint.isEmpty(), "its own rows can be dropped");
+
+    // The same paths from the other stage's tree: refused, and nothing asked for.
+    std::unique_ptr<QMimeData> foreign(other.mimeData({other.fetchPath(SdfPath("/A/Kid"))}));
+    CHECK(!model.canDropMimeData(foreign.get(), Qt::MoveAction, -1, 0, b), "another stage's rows aren't taken for its own");
+    CHECK(hint == QStringLiteral("Copy and paste to bring prims from another stage"), "%s", qPrintable(hint));
+    CHECK(!model.dropMimeData(foreign.get(), Qt::MoveAction, -1, 0, b) && !requested, "and their drop moves nothing");
+    CHECK(!model.canDropMimeData(foreign.get(), Qt::CopyAction, -1, 0, b), "as a copy neither");
+
+    // Another usdcc's rows, whose stage number means nothing here.
+    usdcc::usd::prim_clipboard::Origin elsewhere = origin;
+    elsewhere.process += 1;
+    QMimeData remote;
+    remote.setData(QString::fromLatin1(usdcc::usd::kPrimPathsMimeType), QByteArrayLiteral("/A/Kid"));
+    remote.setData(originType, usdcc::usd::prim_clipboard::originData(elsewhere));
+    CHECK(!model.canDropMimeData(&remote, Qt::MoveAction, -1, 0, b), "another usdcc's rows are refused");
+    CHECK(hint == QStringLiteral("Copy and paste to bring prims from another usdcc"), "%s", qPrintable(hint));
+
+    // Paths that say nothing of where they are from.
+    QMimeData bare;
+    bare.setData(QString::fromLatin1(usdcc::usd::kPrimPathsMimeType), QByteArrayLiteral("/A/Kid"));
+    CHECK(!model.canDropMimeData(&bare, Qt::MoveAction, -1, 0, b) && !requested, "paths alone are refused too");
 }

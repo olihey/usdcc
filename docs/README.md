@@ -101,6 +101,7 @@ Step by step, in [guides](guides/README.md):
 | Page | What it covers |
 |---|---|
 | [MESH_IMPORT.md](MESH_IMPORT.md) | File > Import for glTF, OBJ, PLY, STL, FBX and Alembic |
+| [FILE_DROP.md](FILE_DROP.md) | Dropping files onto a viewport or the Outliner: a reference, or an import; the drop menu and the other panels are planned |
 | [BLENDER_MESH_TOOLS.md](BLENDER_MESH_TOOLS.md) | The Mesh menu, in builds from source |
 
 ### Assets on servers
@@ -196,7 +197,6 @@ next to Houdini, Maya and Blender, in the order to add it.
 | Page | What it plans |
 |---|---|
 | [ASSET_BROWSER.md](ASSET_BROWSER.md) | A panel of models, materials, textures and HDRIs, with thumbnails and libraries |
-| [FILE_DROP.md](FILE_DROP.md) | Dropping files onto the viewport, the Outliner and other panels |
 | [BLENDER_IMPORT.md](BLENDER_IMPORT.md) | Importing `.blend` files |
 | [PYTHON_RESOLVER.md](PYTHON_RESOLVER.md) | Answering asset paths from a studio's own system, in Python |
 | [ACCOUNTS.md](ACCOUNTS.md) | One sign-in per studio for its servers |

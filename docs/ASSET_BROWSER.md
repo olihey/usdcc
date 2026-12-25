@@ -113,7 +113,7 @@ All checked.
   ([ASSET_PICKER.md](ASSET_PICKER.md) §9).
 - **What a browser needs and isn't there:** a New Material or Assign Material command (a binding
   is only a relationship row in the Attribute Editor), and drops onto the viewport and the
-  Outliner ([FILE_DROP.md](FILE_DROP.md), planned).
+  Outliner ([FILE_DROP.md](FILE_DROP.md): built since for files dragged from the file manager).
 
 ## 3. The layers
 

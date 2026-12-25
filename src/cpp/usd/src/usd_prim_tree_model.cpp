@@ -1,6 +1,7 @@
 #include "usdcc/usd/usd_prim_tree_model.h"
 
 #include "usdcc/usd/prim_actions.h"
+#include "usdcc/usd/prim_clipboard.h"
 #include "usdcc/usd/prim_icons.h"
 
 #include "usdcc/ui/theme.h"
@@ -588,7 +589,7 @@ Qt::ItemFlags UsdPrimTreeModel::flags(const QModelIndex& index) const {
     return flags;
 }
 
-QStringList UsdPrimTreeModel::mimeTypes() const { return {QString::fromLatin1(kPrimPathsMimeType)}; }
+QStringList UsdPrimTreeModel::mimeTypes() const { return QStringList{QString::fromLatin1(kPrimPathsMimeType)} + m_foreignTypes; }
 
 QMimeData* UsdPrimTreeModel::mimeData(const QModelIndexList& indexes) const {
     QStringList paths;
@@ -598,22 +599,61 @@ QMimeData* UsdPrimTreeModel::mimeData(const QModelIndexList& indexes) const {
     }
     auto* data = new QMimeData;
     data->setData(QString::fromLatin1(kPrimPathsMimeType), paths.join(QLatin1Char('\n')).toUtf8());
+    // Which stage they are of (docs/CROSS_STAGE.md §3): the paths alone would mean another
+    // stage's own prims to its tree.
+    if (m_stage) {
+        data->setData(QString::fromLatin1(prim_clipboard::kOriginMimeType),
+                      prim_clipboard::originData(prim_clipboard::originFor(m_stage, draggedPrimPaths(data))));
+    }
     return data;
 }
 
-Qt::DropActions UsdPrimTreeModel::supportedDropActions() const { return Qt::MoveAction; }
+void UsdPrimTreeModel::setForeignDrop(const QStringList& mimeTypes, ForeignDropFunction drop) {
+    m_foreignTypes = mimeTypes;
+    m_foreignDrop = std::move(drop);
+}
 
-bool UsdPrimTreeModel::canDropMimeData(const QMimeData* data, Qt::DropAction action, int, int, const QModelIndex& parent) const {
-    if (!m_stage || m_readOnly || action != Qt::MoveAction || !data || !data->hasFormat(QString::fromLatin1(kPrimPathsMimeType))) return false;
-    const QString why = prim_actions::whyNotDrop(m_stage, draggedPrimPaths(data), parent.isValid() ? pathForIndex(parent) : PXR_NS::SdfPath::AbsoluteRootPath());
-    Q_EMIT dropHint(why);
-    return why.isEmpty();
+// Its own rows are only ever moved.
+Qt::DropActions UsdPrimTreeModel::supportedDragActions() const { return Qt::MoveAction; }
+
+// A copy as well: what a drop of files is accepted as (docs/FILE_DROP.md §6).
+Qt::DropActions UsdPrimTreeModel::supportedDropActions() const { return Qt::MoveAction | Qt::CopyAction; }
+
+bool UsdPrimTreeModel::canDropMimeData(const QMimeData* data, Qt::DropAction action, int row, int, const QModelIndex& parent) const {
+    if (!m_stage || m_readOnly || !data) return false;
+    const PXR_NS::SdfPath parentPath = parent.isValid() ? pathForIndex(parent) : PXR_NS::SdfPath::AbsoluteRootPath();
+    if (data->hasFormat(QString::fromLatin1(kPrimPathsMimeType))) {
+        // Only this stage's own rows: a drag that doesn't say it is of this stage isn't moved.
+        const prim_clipboard::Origin from =
+            prim_clipboard::originFromData(data->data(QString::fromLatin1(prim_clipboard::kOriginMimeType)));
+        if (!from.isStage(m_stage)) {
+            Q_EMIT dropHint(from.known() && !from.fromThisProcess() ? tr("Copy and paste to bring prims from another usdcc")
+                                                                    : tr("Copy and paste to bring prims from another stage"));
+            return false;
+        }
+        if (action != Qt::MoveAction) return false;
+        const QString why = prim_actions::whyNotDrop(m_stage, draggedPrimPaths(data), parentPath);
+        Q_EMIT dropHint(why);
+        return why.isEmpty();
+    }
+    if (!m_foreignDrop) return false;
+    QString note;
+    const bool can = m_foreignDrop({data, parentPath, row, m_dropModifiers, false}, &note);
+    Q_EMIT dropHint(note);
+    return can;
 }
 
 bool UsdPrimTreeModel::dropMimeData(const QMimeData* data, Qt::DropAction action, int row, int column, const QModelIndex& parent) {
     if (!canDropMimeData(data, action, row, column, parent)) return false;
-    Q_EMIT dropRequested(draggedPrimPaths(data), parent.isValid() ? pathForIndex(parent) : PXR_NS::SdfPath::AbsoluteRootPath(), row);
-    return true;
+    const PXR_NS::SdfPath parentPath = parent.isValid() ? pathForIndex(parent) : PXR_NS::SdfPath::AbsoluteRootPath();
+    if (data->hasFormat(QString::fromLatin1(kPrimPathsMimeType))) {
+        Q_EMIT dropRequested(draggedPrimPaths(data), parentPath, row);
+        return true;
+    }
+    QString note;
+    const bool done = m_foreignDrop({data, parentPath, row, m_dropModifiers, true}, &note);
+    Q_EMIT dropHint(QString());  // the hover is over
+    return done;
 }
 
 QVariant UsdPrimTreeModel::headerData(int section, Qt::Orientation orientation, int role) const {

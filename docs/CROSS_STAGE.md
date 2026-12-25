@@ -60,11 +60,15 @@ Following from the pages this builds on:
   ([CURRENT_STAGE.md](CURRENT_STAGE.md)).
 - **A drag between two Outliners is refused.** The tree is `InternalMove`
   (`outliner_view_panel.cpp:186`), which takes drops only from itself, and
-  `UsdPrimTreeModel::canDropMimeData()` accepts only `Qt::MoveAction`.
+  `UsdPrimTreeModel::canDropMimeData()` accepts only `Qt::MoveAction`. Since
+  [FILE_DROP.md](FILE_DROP.md) phase 1 the tree is `DragDrop`, for files, and it is the model
+  that refuses rows of another stage, with a note to copy and paste.
 - **The drag doesn't say which stage it is from.** `UsdPrimTreeModel::mimeData()` writes prim
   paths, one a line, as `application/x-usdcc-prim-paths`. Taken by another stage's tree as it is,
-  it would move that stage's own prims of the same paths.
+  it would move that stage's own prims of the same paths. Since then it says: §3's fields are
+  written beside the paths (`prim_clipboard::originFor()`), which is what the model refuses by.
 - **The viewport takes no drags.** `HydraViewportWindow::event()` handles no drag or drop event.
+  Since [FILE_DROP.md](FILE_DROP.md) phase 1 it takes files, through a handler its panel sets.
 - **Prims as text.** `share::primsAsUsda()` and `share::pasteUsda()` (`share/prim_text.cpp`), for
   Send To > Selected Prims. The first flattens the whole stage and copies the prims out with
   `SdfCopySpec`; the second pastes at the same paths, the next free name on a clash. Neither

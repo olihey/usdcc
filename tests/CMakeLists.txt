@@ -82,6 +82,7 @@ add_executable(usdcc_tests
     usd_runtime_info_test.cpp
     usd_file_formats_test.cpp
     mesh_import_test.cpp
+    file_drop_test.cpp
     color_management_test.cpp
     shade_connections_test.cpp
     stage_changes_test.cpp
@@ -179,6 +180,7 @@ add_executable(usdcc_ui_tests
     outliner_context_menu_test.cpp
     prim_clipboard_test.cpp
     outliner_drag_test.cpp
+    viewport_file_drop_test.cpp
     outliner_names_test.cpp
     outliner_single_root_test.cpp
     outliner_scale_test.cpp

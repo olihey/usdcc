@@ -8,6 +8,9 @@
 
 #include <QString>
 
+#include <functional>
+#include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -66,6 +69,28 @@ std::vector<Imported> placeAll(UndoManager& undo, const StageRefPtr& stage, cons
 
 // What the notification says (§9): "Helmet.glb → /World/Helmet: 3 textures, Y-up, 1 m → Z-up, 1 cm".
 QString summary(const std::string& source, const Imported& imported);
+
+// One file of several converted together.
+struct ConvertJob {
+    std::string source;
+    bool converted = false;  // false: it's referenced as it is, and nothing is converted
+    std::string folder;      // where its files go
+    Options options;         // with its own mode
+};
+using Conversions = std::vector<std::shared_ptr<Conversion>>;
+// The conversions of `jobs`, in order: null for a job that converts nothing. It touches no
+// open stage, so it can run off the UI thread. What a plugin throws is that job's failed
+// conversion.
+Conversions convertAll(const std::vector<ConvertJob>& jobs);
+// convertAll() off the UI thread, behind a progress dialog that shows only when it takes a
+// while, then `done` on the UI thread: with nothing when it failed. False, with nothing
+// started, while another import runs: one at a time, as Open Stage does.
+bool convertInBackground(const std::vector<ConvertJob>& jobs, QWidget* parent,
+                         std::function<void(const std::optional<Conversions>&)> done);
+// One notification for the files placed (`results[i]` is `sources[i]`'s), titled `title`,
+// and the new prims selected.
+void report(StageManager& stageManager, const StageRefPtr& stage, const std::vector<std::string>& sources,
+            const std::vector<Imported>& results, const std::string& title = "Imported");
 
 // File > Import... (§9): one or more files, the options dialog, the conversion off the UI thread, then
 // the prim, selected, and a notification. Imports into `stageManager`'s current stage.
