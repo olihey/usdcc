@@ -293,7 +293,8 @@ author, and no helper is planned.
 | **6. C++ plugins** | Loading, the `built_for` check, `usdcc::plugin::Host`, `usdcc_add_plugin()`, SDK in the deploy, example with a panel and tool, [PLUGIN_SDK.md](PLUGIN_SDK.md) | **Done** |
 
 **Later:** plugin-provided attribute editors (`createPropertyEditor()` needs a registry first), plugin icons for prim types, Reload, an Install button
-for Python modules (§3.10).
+for Python modules (§3.10). Reload ([PLUGIN_DEV.md](PLUGIN_DEV.md)) and the Plugins panel's Install Packages
+([PYTHON_PACKAGES.md](PYTHON_PACKAGES.md)) are built since; the other two aren't.
 
 ## 5. Tested, and not
 
@@ -324,7 +325,7 @@ C++ and Python examples. **This caught a real bug:** at first it failed to load,
 - **A real mouse drag with a C++ tool,** as for Python's above. The example's Drop Locator tool has been loaded and selected but never driven. The test plugin's tool, much like it, was driven through the `Tool` methods.
 - **A C++ plugin with Python or USD parts too.** The code activates the library, then the Python, but no test has both.
 - **`inline` state across DLLs:** a search of the headers found no function-local statics or mutable globals, but it was a text search.
-- **Linux and macOS:** only Windows has been run.
+- **Linux and macOS:** only Windows had been run then. CI's Linux and macOS jobs run the tests since; the checks "in the app" of this page were made on Windows.
 
 ## 6. Decisions
 

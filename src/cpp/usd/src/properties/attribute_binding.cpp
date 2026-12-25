@@ -185,7 +185,9 @@ void AttributeBinding::onEditStarted() {
     m_startAuthored = existed && m_attribute.HasAuthoredValue();
     const std::string name = existed ? m_attribute.GetName().GetString() : m_name.GetString();
     if (m_undoManager && m_stage) {
-        m_undoManager->beginEdit(m_stage, tr("Edit %1").arg(QString::fromStdString(name)));
+        // A paste names its own step (PropertyEditor::applyValue()).
+        const QString& described = m_editor->editDescription();
+        m_undoManager->beginEdit(m_stage, (described.isEmpty() ? tr("Edit %1") : described).arg(QString::fromStdString(name)));
     }
     // Inside the session, so that undoing the edit removes it again.
     if (!existed) ensureAttribute();

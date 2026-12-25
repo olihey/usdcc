@@ -109,7 +109,9 @@ desktop's portal or GTK dialog). That dialog is a window the OS draws, not a `QW
   of that, and still couldn't control it.
 
 *Checked:* 17 calls use the native file dialog today (`QFileDialog::getOpenFileName` 7,
-`getSaveFileName` 8, `getExistingDirectory` 2, in 14 files). Message boxes (`QMessageBox`) and the
+`getSaveFileName` 8, `getExistingDirectory` 2, in 14 files). On 2026-12-25 it is 24 in 13 files
+(`getOpenFileName` 10, `getOpenFileNames` 1, `getSaveFileName` 7, `getExistingDirectory` 6).
+Message boxes (`QMessageBox`) and the
 color pickers already used (`QColorDialog` with `DontUseNativeDialog`) are drawn by Qt and are fine.
 
 **Decided 2026-11-22: not handled.** The helper asks the user, in the chat or on a call, to operate
@@ -155,8 +157,9 @@ Defined by the plugin, so a build without it (§6) has none of them. Settings > 
 **What exists today.** Since 2026-11-22 a build can leave features out with
 `USDCC_BUILD_<FEATURE>` ([BUILD_OPTIONS.md](BUILD_OPTIONS.md) §10): the plugins are optional
 (Viewport Broadcast, the asset protocols, Jolt, V-Ray, Blender mesh tools, RTX), and Remote
-Support gets its option the same way. Peers is still always built. There is no studio-wide
-setting that a user can't change (§9).
+Support gets its option the same way. Peers is still always built. There was no studio-wide
+setting that a user can't change (§9); since 2026-11-29 a studio config locks settings
+([STUDIO_CONFIG.md](STUDIO_CONFIG.md)).
 
 **For Remote Support:** a CMake option, `USDCC_BUILD_REMOTE_SUPPORT`.
 
@@ -202,7 +205,9 @@ This follows the convention planned in [BUILD_OPTIONS.md](BUILD_OPTIONS.md), and
 
 **Set aside:** a studio policy that forces or locks settings without a build of its own (a file next
 to `usdcc.exe`, or a machine-wide `usdcc.ini` the user's can't override). A larger topic;
-[SETTINGS.md](SETTINGS.md) has no such layer today. Set aside 2026-11-22.
+[SETTINGS.md](SETTINGS.md) has no such layer today. Set aside 2026-11-22. Built a week later as
+the studio config ([STUDIO_CONFIG.md](STUDIO_CONFIG.md)), so a studio can lock this plugin's
+settings once it has some.
 
 **Decided 2026-11-22:** one helper at a time (§1); OS dialogs are operated by the user, not the
 helper (§3.3); the build option on by default (§6); the build

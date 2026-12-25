@@ -194,6 +194,10 @@ configured). A build without it is CI's, as for §10.
 publicly by `usdcc_render`, `usdcc_ui`, `usdcc_app_core` and `usdcc_node_core`, so everything
 above them sees its headers.
 
+Checked on 2026-11-23. More rests on it since that the table doesn't have: Send To
+(`usdcc_send_to`, [PEERS.md](PEERS.md) §14.7), the relays (§14.6 there) and a shared stage on a
+server. The table has to be made again before step 4b.
+
 | Where | What uses it | Without peers |
 |---|---|---|
 | `usdcc_usd` `share/` | Shared stages, `stage_sync`, presence, the Shared Stages section ([SHARED_STAGE.md](SHARED_STAGE.md)) | Gone: a stage is only ever local |

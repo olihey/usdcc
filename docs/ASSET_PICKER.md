@@ -144,7 +144,7 @@ was used last; favourites are what the user chose to keep, in the order they cho
 - **[\*]** in the path bar, for the folder shown. A square button.
 - **Add to Favourites...** in a folder's context menu in the list. A file's menu has no such entry.
 - **Dragging** a folder from the list, or a folder's path from outside the app, onto Favourites. A
-  file dropped there is refused.
+  file dropped there is refused. *Not built* (§9).
 
 Either asks for the new favourite's name, offering the folder's; a second one of the same name is
 offered its parent's too (`Hero (chars)`). An emptied name is the one offered; Cancel adds none. Adding a folder that is a favourite already selects the one there.
@@ -197,7 +197,7 @@ resolver for, and **file://** for the disk. The field beside it holds the rest.
 - **The scheme of what's shown follows navigation:** clicking a WebDAV root in Places or a
   favourite on a server sets the dropdown to `webdav://`, This PC sets it to `file://`.
 - **The rest of the path** is completed from the folder's listing, where there is one, as the
-  system dialog completes a local path.
+  system dialog completes a local path. *Not built* (§9).
 
 ```cpp
 // Empty when cancelled. An asset path as it should be written: relative to `anchor` when asked for.
@@ -286,6 +286,8 @@ files.
 
 ## 6. Python
 
+*Not built* (§9): none of these calls exists yet.
+
 `usdcc.usd.pick_asset(title, filters, stage=None, anchor_layer=None)` returns the asset path or
 `None`, and `usdcc.usd.register_asset_source(source)` takes an object with `id`, `label`, `roots()`
 and `list()` ([SCRIPTING.md](SCRIPTING.md)).
@@ -302,8 +304,8 @@ Favourites: `usdcc.usd.asset_favorites()` lists the user's as `(label, path)`, a
 - **The scheme dropdown:** file:// first, the fake protocol's scheme and the real ones as
   registered, browsable ones before the others; a pasted URI moving its scheme there, one with no
   resolver refused, `file:///C:/a.usd` taken as a path; navigating setting the scheme.
-- **Favourites** (`tests/asset_favorites_test.cpp`): adding from the path bar, a folder's context
-  menu and a drop; a file refused in each; a second of the same name labelled with its parent; adding
+- **Favourites** (`asset_picker_favourites` in `tests/asset_picker_test.cpp`): adding from the
+  path bar and a folder's context menu (a drop isn't built, §9); a file refused in each; a second of the same name labelled with its parent; adding
   one that's there already; renaming, reordering and removing, kept in usdcc.ini across a restart of
   the model; a server's favourite stored as its logical path even when added from a resolved one;
   one whose server name the environment lacks greyed with no request made; one on a dead server

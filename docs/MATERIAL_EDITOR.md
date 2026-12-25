@@ -7,8 +7,12 @@ keep working without changes.
 
 Status: **phases 0 to 4 done** (§5.1): the panel draws a material's network, follows the selection and edits
 it. The parameters pane and the material preview beside the graph are done too (§7, results in §7.8). MDL
-in the editor (phase 5, milestone A) is done, results in §3.5; rendering it in the RTX panel (milestone B) isn't yet.
-The other renderers (phase 6) are still a plan, apart from Cycles' nodes ([CYCLES_NODES.md](CYCLES_NODES.md)). §2 and §3 were researched in November 2026 against the
+in the editor (phase 5, milestone A) is done, results in §3.5; rendering it in the RTX panel (milestone B) is
+built and tested on macOS against fakes, and not yet checked on Windows with an RTX GPU (§3.5).
+The other renderers' nodes (phase 6) are in the editor: Arnold's and RenderMan's with their packs, V-Ray's
+([VRAY_RENDER.md](VRAY_RENDER.md) §8), MoonRay's ([MOONRAY.md](MOONRAY.md) §7.7) and Cycles'
+([CYCLES_NODES.md](CYCLES_NODES.md)). What phase 6 asks for at its end, an Arnold and a V-Ray material built in
+the editor rendering in their panels, isn't recorded as tried. §2 and §3 were researched in November 2026 against the
 local USD build (`USD_INSTALL`, `pxr.h` 0.26.8) and the upstream repos named in each section. §3.5 was
 tested on 2026-11-06 against that build, and against the files in the ovrtx 0.6 wheel and the MDL SDK
 2026.0.2 package.
@@ -633,7 +637,7 @@ Find... in the ... menu or a right-click on empty space, shows a bar under the t
 | **3. Editing** | Create (palette and tab search), connect, disconnect, delete, rename, duplicate, copy/paste, Material terminals, live refresh; the Attribute Editor listing a definition's unauthored inputs | Every edit is one undo step; a Python edit shows at once; Storm renders a network built only in the editor |
 | **4. Organisation** | Group into a NodeGraph and promote its interface, ungroup, backdrops, our layered auto-layout, shake to disconnect | Group/ungroup round-trips without changing the render; layout saved and reloaded |
 | **5. MDL** (A done: the editor; B built, RTX check on Windows pending; §3.5) | The parser, including `(*)` presets and enums across modules; generated definitions and their cache; `Materials/mdlSearchPaths`; MDL in `definitionOf()`, palette and "New Material"; MDL's own connection types | Parses all 89 files in the ovrtx wheel with nothing missed (a local check, as they aren't ours to commit; tests use small `.mdl` files written for them). BuiltInMaterials.usda and `omniverse_preview.usda` draw with their real labels and pages. **An OmniPBR material built in the editor renders in the RTX panel**, and a missing module draws with a warning |
-| **6. Other renderers** | Arnold plugin build; Cycles definition generator (done, [CYCLES_NODES.md](CYCLES_NODES.md)); V-Ray definition export in the helper; per-renderer "New Material" | Palettes for all six systems; an Arnold and a V-Ray material built in the editor render in their panels |
+| **6. Other renderers** (the nodes are in; the exit criterion isn't recorded as tried) | Arnold plugin build; Cycles definition generator (done, [CYCLES_NODES.md](CYCLES_NODES.md)); V-Ray definition export in the helper; per-renderer "New Material" | Palettes for all six systems; an Arnold and a V-Ray material built in the editor render in their panels |
 
 Phases 1 and 0 can run in parallel. Phases 5 and 6 only depend on phase 1 for their definitions, and on phase 3 to author anything, and either can go first.
 
@@ -738,6 +742,9 @@ like `OmniSurface` has 156 inputs.
   - Nothing selected, or the Material or NodeGraph itself: the level's interface inputs, the material's
     public parameters.
 - **Edits** go to the main stage, through its `UndoManager` and edit target, never to the preview stage.
+- **Copy and paste:** a row's menu has Copy Value, Paste Value and Paste Connection, as in the Attribute
+  Editor ([VALUE_CLIPBOARD.md](VALUE_CLIPBOARD.md)); pasting onto an input that isn't authored creates it.
+  `Ctrl+C` and `Ctrl+V` in the graph stay the nodes'.
 
 ### 7.2 The preview stage
 

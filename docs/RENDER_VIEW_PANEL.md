@@ -74,7 +74,7 @@ A `RenderCamera` is the camera at the image's aspect ratio:
 Which camera it is:
 - **The viewport's:** its vertical field of view (45°) is kept, so a wider image shows more
   at the sides.
-- **A camera prim's:** `UsdGeom.Camera.GetCamera()` at the default time. Its horizontal
+- **A camera prim's:** `UsdGeom.Camera.GetCamera()` at the panel's time (§8). Its horizontal
   field of view is kept, as its aperture frames it. An orthographic one's `ortho_width` is
   its horizontal aperture in scene units.
 - **No viewport on the stage:** the last camera sent. Before any, 10 units back from the
@@ -220,8 +220,9 @@ A C++ plugin can subclass `RenderViewPanel` directly:
 
 ## 8. Limits
 
-- **Time:** cameras and edits are at the default time, not the timeline's, until the renderers
-  draw the time it shows ([ANIMATION.md](ANIMATION.md) phase 5).
+- **Time:** no longer a limit. Cameras and edits were at the default time until
+  [ANIMATION.md](ANIMATION.md) phase 5; since then they are at the stage's time
+  (`renderTime()`), which the panel hands its renderer (§6.6 there).
 - **One image:** the panel shows one RGBA image. AOVs, tiles in progress, and HDR or
   exposure controls are the renderer's for now.
 - **Hiding the tab** stops rendering but keeps the renderer's process. Only deleting the panel
@@ -237,7 +238,9 @@ renderer:
 - **The form.** The options menu's Render Settings shows a row for each, by group: a check box,
   a number, a choice, a text or a color. A row set in this panel has a bold label and an
   enabled ↺, which goes back to the default. Reset All resets them all. It is the same form as
-  the Render Settings panel's Renderer tab (`usdcc::render::RenderSettingsForm`).
+  the Render Settings panel's Renderer tab (`usdcc::render::RenderSettingsForm`). A row's label
+  has a menu with Copy Value and Paste Value, which converts what was copied to the field's
+  type, within its range and choices ([VALUE_CLIPBOARD.md](VALUE_CLIPBOARD.md) §6).
 - **Values.** Keyed by the field's `key` (`rendererKey`; the attribute when there is none). A
   value is the panel's own, else the field's default. A value is converted to the field's type,
   and one that doesn't fit is refused: a fraction for an int, a number out of range, a choice

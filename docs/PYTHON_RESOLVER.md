@@ -125,7 +125,9 @@ The C++ resolver keeps answers in memory, keyed by the environment and the ident
   makes each of a stage's hundreds of resolves wait for its own timeout (§9.1: 818 Python calls
   for a 401-prim stage).
 - **Forgotten** by `RefreshContext`, by `usdcc.assets.forget(scheme)` from the plugin, and when
-  the plugin is reloaded. usdcc's Reload doesn't call `RefreshContext` today; P1 makes it, so
+  the plugin is reloaded. That name is taken since this was written: `usdcc.assets.forget(paths,
+  environment=None)` forgets what servers answered about paths
+  ([ASSET_PATH_ACTIONS.md](ASSET_PATH_ACTIONS.md) §7.1), so P2 needs another name or argument. usdcc's Reload doesn't call `RefreshContext` today; P1 makes it, so
   `version=latest` is asked again on Reload.
 - **Not on disk.** Answers can change at any time, and a lookup costs one query. Offline mode
   without the database is §11 question 2.

@@ -181,9 +181,11 @@ hard-coded list. A type that a future USD version adds shows up in the gallery a
 | any `T[]` | `ArraySummaryField`: `[N] v0, v1, v2…` plus **Edit** | Opens `ArrayEditorDialog` (below) |
 
 **`ArrayEditorDialog`:** a virtualized `QTableView` with one row per element, edited with
-that element type's editor. It supports add, insert, remove and resize, plus paste from
-the clipboard (one element per line). It edits a copy and applies it as one undoable
-edit on OK. It is virtualized because mesh `points` arrays can hold millions of
+that element type's editor. It supports add, insert, remove and resize, plus **Copy** (the
+selected rows, or all) and **Paste**: a copied array replaces the elements, converted when its
+element type is another, a copied value is added as one more, and text replaces them with one
+element per line ([VALUE_CLIPBOARD.md](VALUE_CLIPBOARD.md) §6). It edits a copy and applies it
+as one undoable edit on OK. It is virtualized because mesh `points` arrays can hold millions of
 elements.
 
 ### 4.1 Row features shared by all types
@@ -202,8 +204,17 @@ elements.
     as a link under the value, relative to the material (`Tex.outputs:rgb`), which
     selects the source prim. There is no badge for it. See §4.3.
   - locked by a stronger layer: an edit would be overridden
-- **Context menu:** Copy value, Paste value, Reset to default (`attr.Clear()` in the
-  edit target), Copy property path, Show in USDA panel (once M8 exists).
+- **Context menu:** Copy Value, Paste Value, Copy Property Path, Reset to Default
+  (`attr.Clear()` in the edit target), Show in USDA panel (once M8 exists).
+  - **Paste Value** takes a value of the same type as it is, and one of another type
+    converted: at once where nothing is lost (**Paste Value (`int` → `double`)**), from a
+    **Paste Converted** submenu that shows each way's result where something is. It is one
+    undo step, "Paste size". Greyed, with the reason in its tooltip, on a read-only or
+    connected row and for a value that doesn't convert.
+  - **An attribute's row** also has **Copy Animation** and **Paste Animation**, a receiver's
+    **Paste Connection** (§4.3), and a relationship's **Copy Targets** and **Paste Targets**
+    ([RELATIONSHIPS.md](RELATIONSHIPS.md) §1).
+  - All of it is [VALUE_CLIPBOARD.md](VALUE_CLIPBOARD.md).
 
 ### 4.2 The widget kit (matching the mockup)
 
@@ -270,6 +281,12 @@ The rules are Qt-free, in `shade_connections.h` (`usdcc_usd`). The edits are
   pills list inputs on *other* prims, so while one is shown the panel also refreshes for
   changes anywhere under its connection scope.
 - **Plain attribute connections** (not UsdShade) show the link too, but have no buttons.
+- **Copying a connection:** **Copy Value** on a connected row records its source besides the
+  value, and on a shader output's row the output itself. **Paste Connection
+  (`Tex.outputs:rgb`)** in a receiver's menu then connects it, one undo step, creating an input
+  that isn't authored yet. It is offered when `whyNotSource()` has nothing to say, and greyed
+  with that reason otherwise; a source copied in another stage isn't pasted
+  ([VALUE_CLIPBOARD.md](VALUE_CLIPBOARD.md) §7.4).
 
 ### 4.4 Tab between fields
 
@@ -859,3 +876,7 @@ decompose/recompose step, so nothing the user didn't touch can drift.
   values, edited only through its Edit button) and `#propertyMatrixSummary` (a matrix, such as
   a Transform op's, edited in the grid it opens) in app.qss, and `style::readOnlyFill()` for
   the self-painted number fields.
+- **Copy and paste of values** ([VALUE_CLIPBOARD.md](VALUE_CLIPBOARD.md)): a row's menu
+  copies its value and pastes one of any type that converts, and has an attribute's animation,
+  a connection and a relationship's targets beside it (§4.1). The Array Editor's Paste Lines
+  became Paste, with a Copy.

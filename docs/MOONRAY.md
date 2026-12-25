@@ -6,9 +6,14 @@ Material Editor. The pack framework is [USD_PLUGINS.md](USD_PLUGINS.md).
 **Status (2026-11-24):** phases 1 to 4 passed (§7.1 to §7.4): MoonRay and both of its render delegates,
 in-process and through a local Arras session, build against the published OpenUSD asset as a pack,
 `deps/usd-plugins/moonray.json`, which passes its check and renders in usdcc's viewport on Ubuntu 24.04 in WSL.
-Its licences are read (§3.1), and a Linux release attaches it as a download of its own (§7.5), once CI
-has published the pack. The pack builds on macOS (Apple silicon) too and renders there in usdcc (§7.6); CI
-hasn't built that one. Its nodes are in the Material Editor (§7.7), and final renders are checked (§7.8). **Linux x64 and macOS: no Windows, by decision.**
+Its licences are read (§3.1), and the Linux release attaches it as a download of its own (§7.5).
+The pack builds on macOS (Apple silicon) too and renders there in usdcc (§7.6). Its nodes are in
+the Material Editor (§7.7), and final renders are checked (§7.8). **Linux x64 and macOS: no
+Windows, by decision.**
+
+**Since then:** CI builds the pack for both platforms (`deps/usd-plugins/moonray.json`), and the
+releases attach both; 26.12.10 has it for Linux x64 and macOS arm64. On the CPU only: the GPU
+modes aren't built ([USD_PLUGINS.md](USD_PLUGINS.md) §7, phases 10 and 11).
 
 ## 1. Short answers
 
@@ -453,6 +458,9 @@ without building the others.
 - Boost's headers came from the Boost download's install, not the asset's (same version, 1.80).
 - Install notes for users beyond the release notes, and a way to get the pack from inside usdcc.
 
+Done since: the pack is published, the releases attach it, and usdcc installs it itself
+([USD_PLUGINS.md](USD_PLUGINS.md) §10).
+
 ### 7.6 macOS, Apple silicon (2026-11-24)
 
 The same pin, hook and check (`"platforms": ["linux-x64", "macos-arm64"]`), CPU only
@@ -501,7 +509,8 @@ checks its libraries, and blocks the UI. Later ones take 0.3 s.
 
 **Not done:**
 
-- CI hasn't built it: Xcode 26 on `macos-26` is untried.
+- CI hasn't built it: Xcode 26 on `macos-26` is untried. Done since: CI builds the macOS pack,
+  and the releases attach it.
 - The published macOS OpenUSD asset links Homebrew libraries of the machine it was built on, so MoonRay doesn't load over
   it. Tested over a locally built OpenUSD instead. It needs the asset's fix (pull request 87).
 - The crash scenes of §7.3, light linking, VDB, and real scenes haven't been tried here. No Metal XPU mode.

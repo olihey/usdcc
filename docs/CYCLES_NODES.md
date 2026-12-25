@@ -9,7 +9,10 @@ so that a material built there renders with Cycles. This is the Cycles part of
 same day. Cycles' source was read at the pack's pin, `blender/cycles` `3eb35f8`
 (`src/hydra/material.cpp`, `src/hydra/node_util.cpp`, `src/graph/node_type.*`,
 `src/scene/shader_nodes.cpp`, `src/scene/shader_graph.cpp`), and usdcc's on master at `b41f4da`.
-"Checked" means read in one of those. Windows and Linux packs, and CI, haven't built it yet.
+"Checked" means read in one of those. Windows and Linux packs, and CI, hadn't built it then.
+Since then the pack's build writes the definitions on all three platforms, and its check renders
+`test_data/cycles/nodes.usda` on each (`deps/usd-plugins/cycles.json`). In the app it is still
+checked on macOS only.
 
 **Not in scope:** standalone Cycles and its XML scenes, OSL nodes (the pack is built without OSL),
 world and light shaders, and a ramp or curve widget.
@@ -255,7 +258,8 @@ release is made, so phase 4 left it alone.
 3. **Colour space** on `image_texture` is a free string. Should its options come from the
    OCIO config usdcc uses ([COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md))?
 4. **New Material:** `RendererProfile::defaultSurfaceNode` is stored, but nothing in usdcc's C++
-   reads it yet. Per-renderer "New Material" is still MATERIAL_EDITOR.md phase 6 for every
+   read it then. `defaultSurfaceIdentifier()` reads it since (`shader_node_catalog.cpp`).
+   Per-renderer "New Material" is still MATERIAL_EDITOR.md phase 6 for every
    renderer, so Cycles gets it when the others do.
 5. **Storm and Cycles in one material:** a material with only a `cycles` network is plain in
    Storm. Should the editor offer to add a UsdPreviewSurface fallback on the universal terminal?

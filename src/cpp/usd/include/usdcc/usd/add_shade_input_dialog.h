@@ -53,6 +53,9 @@ public:
     QCheckBox* arrayCheck() const;
     QCheckBox* setDefaultCheck() const { return m_setDefault; }
     properties::PropertyEditor* valueEditor() const { return m_value; }
+    // Copy Value and Paste Value for the default (docs/VALUE_CLIPBOARD.md §6): the menu of its
+    // label and of the field's own background.
+    void populateValueMenu(QMenu* menu);
     QLineEdit* allowedTokensField() const { return m_allowedTokens; }
     QComboBox* connectabilityCombo() const { return m_connectability; }
     QLineEdit* displayNameField() const { return m_displayName; }

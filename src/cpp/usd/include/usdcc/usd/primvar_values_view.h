@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <functional>
 #include <optional>
+#include <utility>
 #include <vector>
 
 class QLabel;
@@ -43,6 +44,7 @@ public:
         };
         Kind kind = Kind::Primvar;
         QString name;
+        PXR_NS::SdfValueTypeName type;  // of `values`
         PXR_NS::VtValue values;
         PXR_NS::VtIntArray indices;
         bool indexed = false;
@@ -65,6 +67,10 @@ public:
     const std::string& elementDomain() const { return m_elementDomain; }
     // The rows' text, tab-separated, with a line of column names first: for Copy.
     QString text(const QModelIndexList& indexes) const;
+    // The same cells as a value for the clipboard (docs/VALUE_CLIPBOARD.md §6): those of the
+    // first column that holds values, an element a row, as an array of that column's type. A
+    // constant primvar's is its whole value. No type when no such column is among them.
+    std::pair<PXR_NS::SdfValueTypeName, PXR_NS::VtValue> values(const QModelIndexList& indexes) const;
     // What an edited cell becomes: the view's, which writes it and says whether it could.
     void setCellEditor(std::function<bool(int column, std::size_t row, const QString& text)> editor) { m_editor = std::move(editor); }
     Qt::ItemFlags flags(const QModelIndex& index) const override;
@@ -118,7 +124,8 @@ public:
     void setAskChange(AskChange ask) { m_askChange = std::move(ask); }
     // The Change submenu for `column`'s primvar, as the table's menu has it.
     void addChangeMenu(QMenu* menu, int column);
-    // The selected cells as copy() puts them on the clipboard.
+    // The selected cells as copy() puts them on the clipboard: as text, and as a value that
+    // pastes onto an attribute (PrimvarValuesModel::values()).
     QString selectedText() const;
     void copy() const;
 

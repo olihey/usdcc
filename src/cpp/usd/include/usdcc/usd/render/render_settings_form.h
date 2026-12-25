@@ -22,6 +22,7 @@
 
 class QFormLayout;
 class QLabel;
+class QMenu;
 
 namespace usdcc::render {
 
@@ -54,6 +55,11 @@ public:
     void setRowsEnabled(bool enabled);
 
     QFormLayout* formLayout() const { return m_form; }
+
+    // Copy Value and Paste Value for `field` (docs/VALUE_CLIPBOARD.md §6): the menu of its
+    // label. A paste is converted to the field's type, within its range and choices, and goes
+    // through edited() as a value typed does.
+    void populateFieldMenu(QMenu* menu, const RenderSettingField& field);
 
 private:
     void clearRows();

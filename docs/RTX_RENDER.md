@@ -168,7 +168,7 @@ snapshot, finds the geometry that can be highlighted, and writes the file. A rel
 asked for meanwhile drops the snapshot being made; camera moves and live edits made
 meanwhile are given again once it is there. Camera, size, transforms and the values
 of lights' numeric inputs (intensity, color…, when only the value changed:
-`liveEdits()`) update in place; other edits or failed writes replace the snapshot. Rendering uses USD default time, not the timeline's (ANIMATION.md phase 5).
+`liveEdits()`) update in place; other edits or failed writes replace the snapshot. Rendering uses the panel's time, which follows the timeline ([ANIMATION.md](ANIMATION.md) §6.6).
 
 ```text
 ovrtx CUDA output -> shared Vulkan buffer -> Vulkan image/blit -> Qt QWindow
