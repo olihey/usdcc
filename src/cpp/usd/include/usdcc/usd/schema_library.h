@@ -9,7 +9,7 @@
 
 namespace usdcc::usd {
 
-// A codeless schema library (docs/SCHEMAS.md §5): its schema.usda as the
+// A codeless schema library (docs/done/SCHEMAS.md §5): its schema.usda as the
 // Schema Editor sees it, read and written through Sdf, and the checks it makes
 // before generating. Qt-free. Generating is schema_generator.h's.
 //
@@ -75,7 +75,7 @@ bool parseFallback(const std::string& typeName, const std::string& text, PXR_NS:
 // false, arrays of them too.
 std::string usdaValueText(const PXR_NS::VtValue& value);
 
-// What's wrong with a library before generating it (docs/SCHEMAS.md §5.4). An
+// What's wrong with a library before generating it (docs/done/SCHEMAS.md §5.4). An
 // error stops Generate; a warning is said and can be ignored.
 struct SchemaIssue {
     enum class Severity {
@@ -104,7 +104,7 @@ bool findSchemaLibrary(const std::string& usdFolder, SchemaLibraryDef* library, 
 std::string libraryTypePrefix(const SchemaLibraryDef& library);
 
 // Fills in the three @PLUG_INFO_...@ placeholders usdGenSchema leaves in a
-// plugInfo.json for OpenUSD's CMake (docs/SCHEMAS.md §2, trap 2): no library,
+// plugInfo.json for OpenUSD's CMake (docs/done/SCHEMAS.md §2, trap 2): no library,
 // resources and root here. False, with `error`, if it can't be read or written.
 bool fillPlugInfoPlaceholders(const std::string& path, std::string* error);
 

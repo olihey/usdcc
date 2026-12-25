@@ -1,6 +1,6 @@
 #pragma once
 
-// What a viewport's display options (docs/VIEWPORT_DISPLAY.md) mean to Hydra: one place
+// What a viewport's display options (docs/done/VIEWPORT_DISPLAY.md) mean to Hydra: one place
 // that turns them into render params, so the frame, picking (TestIntersection()), the
 // selection overlay and Fit to View all agree on what's drawn.
 
@@ -40,7 +40,7 @@ USDCC_USD_UI_API PXR_NS::UsdImagingGLRenderParams viewportRenderParams(const Hyd
 USDCC_USD_UI_API PXR_NS::UsdImagingGLRenderParams viewportGeometryParams(const HydraViewportWindow::DisplayOptions& display,
                                                                          ShadingMode shading);
 
-// The color correction Hydra applies (docs/COLOR_MANAGEMENT.md §4): OCIO with Settings'
+// The color correction Hydra applies (docs/done/COLOR_MANAGEMENT.md §4): OCIO with Settings'
 // display and view (or `viewOverride`, a viewport's own) and the working space; Hydra's
 // sRGB encode without a config; none for the Raw view. viewportRenderParams() calls it.
 USDCC_USD_UI_API void applyColorView(PXR_NS::UsdImagingGLRenderParams& params, const std::string& viewOverride);

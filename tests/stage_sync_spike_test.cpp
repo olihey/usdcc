@@ -1,4 +1,4 @@
-// Phase 0 of docs/SHARED_STAGE.md: a spike, not the design. A layer's state delegate
+// Phase 0 of docs/done/SHARED_STAGE.md: a spike, not the design. A layer's state delegate
 // records every primitive change as an op (§4), the ops are replayed onto a second
 // layer that started equal, and the two must end identical. The ops' values travel
 // through a scratch layer in USDA or USDC, the plan's idea for serializing them; the

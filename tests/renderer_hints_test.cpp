@@ -1,4 +1,4 @@
-// Renderer hints (docs/RENDERER_HINTS.md): what a key pattern names, reading a hints
+// Renderer hints (docs/done/RENDERER_HINTS.md): what a key pattern names, reading a hints
 // file, laying out a delegate's settings by it, the options of a schema it names, what a
 // file and a list of keys don't agree on, and the hints the packs ship against the keys
 // they were made for.

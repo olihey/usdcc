@@ -1,5 +1,5 @@
-"""The V-Ray Render view panel (docs/VRAY_RENDER.md section 2): the app's render view
-panel (usdcc.ui.RenderViewPanel, docs/RENDER_VIEW_PANEL.md) with V-Ray in a helper
+"""The V-Ray Render view panel (docs/done/VRAY_RENDER.md section 2): the app's render view
+panel (usdcc.ui.RenderViewPanel, docs/done/RENDER_VIEW_PANEL.md) with V-Ray in a helper
 process behind it. The app's panel does the toolbar, the image and following the
 camera, the size and edits; this starts the helper and talks to it."""
 

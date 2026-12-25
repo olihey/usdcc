@@ -12,7 +12,7 @@ namespace usdcc::app {
 
 struct AppContext;
 
-// Preferences (docs/SETTINGS.md) and every setting defined before the plugins load
+// Preferences (docs/done/SETTINGS.md) and every setting defined before the plugins load
 // (setup_core.cpp).
 void defineAppSettings(QApplication& app);
 

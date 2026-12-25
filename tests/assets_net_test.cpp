@@ -1,6 +1,6 @@
-// The protocols of remote assets over a real socket (docs/HTTP_RESOLVER.md,
-// docs/WEBDAV_RESOLVER.md), and what phase 3 added to the shared library
-// (docs/REMOTE_ASSETS.md §13): mirrors, offline mode, the cache's limit and download
+// The protocols of remote assets over a real socket (docs/done/HTTP_RESOLVER.md,
+// docs/done/WEBDAV_RESOLVER.md), and what phase 3 added to the shared library
+// (docs/in-progress/REMOTE_ASSETS.md §13): mirrors, offline mode, the cache's limit and download
 // lock, RefreshContext, progress and cancel; and phase 6's writing. The servers are in this program
 // (assets_test_server.h), on 127.0.0.1; nothing leaves the machine. Runs in
 // usdcc_assets_tests.
@@ -69,7 +69,7 @@ namespace {
 namespace fs = std::filesystem;
 
 // The helpers marked [[maybe_unused]] are used only by the tests of some protocol
-// plugins, so a build without those plugins (docs/BUILD_OPTIONS.md) would warn.
+// plugins, so a build without those plugins (docs/in-progress/BUILD_OPTIONS.md) would warn.
 
 [[maybe_unused]] std::string readFile(const fs::path& file) {
     std::ifstream input(file, std::ios::binary);
@@ -215,7 +215,7 @@ std::string contentOf(const std::shared_ptr<ArAsset>& asset) {
 
 }  // namespace
 
-// Each protocol's tests are built only with its plugin (docs/BUILD_OPTIONS.md).
+// Each protocol's tests are built only with its plugin (docs/in-progress/BUILD_OPTIONS.md).
 #ifdef USDCC_ASSETS_HTTP_PROTOCOL_DIR
 // --- http:// ----------------------------------------------------------------------------
 
@@ -830,7 +830,7 @@ USDCC_TEST(assets_downloads_report_progress_and_can_be_cancelled) {
 #endif  // USDCC_ASSETS_WEBDAV_PROTOCOL_DIR
 
 #ifdef USDCC_ASSETS_S3_PROTOCOL_DIR
-// --- s3:// (docs/S3_RESOLVER.md §10) -----------------------------------------------------
+// --- s3:// (docs/done/S3_RESOLVER.md §10) ------------------------------------------------
 
 namespace {
 
@@ -872,7 +872,8 @@ struct EnvVar {
 
 }  // namespace
 
-// docs/ASSET_PATH_ACTIONS.md §8: S3 describes its options, for the Asset Servers editor's fields.
+// docs/done/ASSET_PATH_ACTIONS.md §8: S3 describes its options, for the Asset Servers editor's
+// fields.
 USDCC_TEST(assets_s3_describes_its_options) {
     Net net;
     const std::shared_ptr<Transport> transport = transportFor("s3");
@@ -1070,7 +1071,7 @@ USDCC_TEST(assets_s3_aws_credentials) {
     CHECK(transport->stat(endpoint, "/a.txt", cancel).ok(), "\"aws\" takes the environment's keys first");
 }
 
-// An S3 server by its address (docs/S3_RESOLVER.md §3.3), as a NAS on the network: https://
+// An S3 server by its address (docs/done/S3_RESOLVER.md §3.3), as a NAS on the network: https://
 // only. The test server has no TLS, as most NAS
 // servers haven't: it is refused, saying so, and never asked over plain http:// instead.
 // Named in the configuration with an http:// URL, the same server is asked as it says:
@@ -1164,7 +1165,7 @@ USDCC_TEST(assets_s3_bucket_by_itself) {
 #endif  // USDCC_ASSETS_S3_PROTOCOL_DIR
 
 #ifdef USDCC_ASSETS_ASSETSERVER_PROTOCOL_DIR
-// --- usdcc:// (docs/ASSET_SERVER.md §10, docs/ASSET_SERVER_IMPLEMENTATION.md §5.3) --------
+// --- usdcc:// (docs/in-progress/ASSET_SERVER.md §10, docs/in-progress/ASSET_SERVER_IMPLEMENTATION.md §5.3) ---
 
 namespace {
 
@@ -1406,8 +1407,9 @@ USDCC_TEST(assets_assetserver_stage_opens_and_opens_again_from_the_cache) {
           "a file that changed on the server is downloaded again, alone: %d", server.store.count("GET"));
 }
 
-// Revisions (docs/FILE_REVISIONS.md, docs/ASSET_PATH_ACTIONS.md §4): the protocol's versioning,
-// its calls and what the user may do, against the fake's revisions, which are a file's own.
+// Revisions (docs/done/FILE_REVISIONS.md, docs/done/ASSET_PATH_ACTIONS.md §4): the protocol's
+// versioning, its calls and what the user may do, against the fake's revisions, which are a file's
+// own.
 USDCC_TEST(assets_assetserver_revisions_publish_pin_and_label) {
     Net net;
     AssetServer server(net.root / "show");
@@ -1520,8 +1522,8 @@ USDCC_TEST(assets_assetserver_revisions_publish_pin_and_label) {
           "and moving one is refused, in the server's words: %s", called.message.c_str());
     server.fake.mayLabel = true;
 
-    // The library's list (docs/REVISION_LABELS.md §3): only its labels, a shared one on several
-    // revisions, a unique one that moves.
+    // The library's list (docs/done/REVISION_LABELS.md §3): only its labels, a shared one on
+    // several revisions, a unique one that moves.
     {
         const std::lock_guard<std::mutex> lock(server.fake.mutex);
         server.fake.kinds.push_back({"review", "Ready for dailies", false, "write", "blue"});
@@ -1635,8 +1637,8 @@ USDCC_TEST(assets_assetserver_revisions_publish_pin_and_label) {
     CHECK(server.loginsWentWhereTheyBelong(), "and the token went to the server only");
 }
 
-// docs/ASSET_SERVER_IMPLEMENTATION.md §3.5: one listing for a small folder, a question per
-// file for one the server won't list at once.
+// docs/in-progress/ASSET_SERVER_IMPLEMENTATION.md §3.5: one listing for a small folder, a question
+// per file for one the server won't list at once.
 USDCC_TEST(assets_assetserver_resolves_by_listing_or_by_file) {
     Net net;
     AssetServer server(net.root / "show");
@@ -1708,7 +1710,7 @@ USDCC_TEST(assets_assetserver_asks_again_for_a_url_that_ran_out) {
           server.store.count("GET"));
 }
 
-// usdcc://join/… is Peers' invite link (docs/PEERS.md §5.3), under the same scheme.
+// usdcc://join/… is Peers' invite link (docs/done/PEERS.md §5.3), under the same scheme.
 USDCC_TEST(assets_assetserver_leaves_invite_links_alone) {
     Net net;
     AssetServer server(net.root / "show");
@@ -1745,7 +1747,7 @@ USDCC_TEST(assets_assetserver_editor_test_button) {
     CHECK(std::find(schemes.begin(), schemes.end(), "usdcc") != schemes.end(), "the scheme is among those Asset Servers offers");
 }
 
-// Add from Server (docs/ASSET_SERVER.md §10): the server's address is enough, and its
+// Add from Server (docs/in-progress/ASSET_SERVER.md §10): the server's address is enough, and its
 // libraries come back as servers, each with its own URL.
 USDCC_TEST(assets_assetserver_says_its_libraries) {
     Net net;
@@ -1916,7 +1918,7 @@ USDCC_TEST(assets_assetserver_against_a_real_server) {
 }
 #endif  // USDCC_ASSETS_ASSETSERVER_PROTOCOL_DIR
 
-// --- The Asset Servers editor's Test button (docs/REMOTE_ASSETS.md §10.1) -----------------
+// --- The Asset Servers editor's Test button (docs/in-progress/REMOTE_ASSETS.md §10.1) -----
 
 USDCC_TEST(assets_editor_test_button_asks_a_server) {
     Net net;
@@ -1960,7 +1962,7 @@ USDCC_TEST(assets_editor_test_button_asks_a_server) {
           "its mirror is tried next, as resolving does: %s", mirrored.summary.c_str());
 }
 
-// --- Writing (docs/REMOTE_ASSETS.md §6, phase 6) ------------------------------------------
+// --- Writing (docs/in-progress/REMOTE_ASSETS.md §6, phase 6) ------------------------------
 // The helpers both writing protocols share.
 #if defined(USDCC_ASSETS_WEBDAV_PROTOCOL_DIR) || defined(USDCC_ASSETS_S3_PROTOCOL_DIR) || defined(USDCC_ASSETS_ASSETSERVER_PROTOCOL_DIR)
 
@@ -2274,7 +2276,7 @@ USDCC_TEST(assets_s3_writes) {
 
 #ifdef USDCC_ASSETS_ASSETSERVER_PROTOCOL_DIR
 // --- Saving to an asset server ------------------------------------------------------------
-// docs/ASSET_SERVER.md §5.2, docs/ASSET_SERVER_IMPLEMENTATION.md §6.2.
+// docs/in-progress/ASSET_SERVER.md §5.2, docs/in-progress/ASSET_SERVER_IMPLEMENTATION.md §6.2.
 
 namespace {
 
@@ -2534,8 +2536,8 @@ USDCC_TEST(assets_assetserver_writes) {
           "naming the server, and why in the server's words: %s", errors.c_str());
 }
 
-// docs/ASSET_SERVER.md §5.2: the server's index learns of a save from the store, a moment
-// after. What was saved here is what the file is until then.
+// docs/in-progress/ASSET_SERVER.md §5.2: the server's index learns of a save from the store, a
+// moment after. What was saved here is what the file is until then.
 USDCC_TEST(assets_assetserver_saves_while_the_server_hasnt_heard) {
     Net net;
     AssetServer server(net.root / "show");
@@ -2719,7 +2721,7 @@ USDCC_TEST(assets_assetserver_saves_to_a_real_server) {
     const SdfLayerRefPtr check = SdfLayer::OpenAsAnonymous(layerPath);
     CHECK(check && check->GetComment() == "saved to a real server", "with what was changed");
 }
-// --- Revisions on a real asset server (docs/FILE_REVISIONS.md) ---------------------------
+// --- Revisions on a real asset server (docs/done/FILE_REVISIONS.md) ----------------------
 // Publish, read a revision, label it.
 
 namespace {
@@ -2814,7 +2816,7 @@ USDCC_TEST(assets_assetserver_revisions_on_a_real_server) {
     CHECK(listed.ok() && listed.value.size() == 2 && listed.value[1].labels == std::vector<std::string>{"approved"}, "the list says so");
     called = callUri(crate, context, "move_label", "{\"label\": \"approved\", \"revision\": 7}", cancel);
     CHECK(called.status == Status::Missing, "a revision that isn't there: %s", called.message.c_str());
-    // A library without a list of its own (docs/REVISION_LABELS.md §3.1).
+    // A library without a list of its own (docs/done/REVISION_LABELS.md §3.1).
     const Result<std::vector<LabelKind>> kinds = versioning->labels(endpoint, cancel);
     CHECK(kinds.ok() && kinds.value.size() == 1 && kinds.value[0].name == "approved" && kinds.value[0].unique,
           "its labels are 'approved', unique: %s %d", kinds.message.c_str(), int(kinds.value.size()));
@@ -2874,7 +2876,7 @@ USDCC_TEST(assets_http_refuses_to_write) {
 }
 #endif  // USDCC_ASSETS_HTTP_PROTOCOL_DIR
 
-// --- Configurations from a URL (docs/ASSET_SOURCES.md §7) ---------------------------------
+// --- Configurations from a URL (docs/in-progress/ASSET_SOURCES.md §7) ---------------------
 
 namespace {
 

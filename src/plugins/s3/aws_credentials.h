@@ -1,6 +1,6 @@
 #pragma once
 
-// AWS's own credential lookup (docs/S3_RESOLVER.md §4.2), for the credential ids "aws"
+// AWS's own credential lookup (docs/done/S3_RESOLVER.md §4.2), for the credential ids "aws"
 // and "aws:<profile>", and for a bucket named by itself: the places AWS's own tools
 // look, in their order, so a machine set up for the AWS command line needs nothing
 // more. Only the S3 plugin knows of AWS; usdcc_assets doesn't.

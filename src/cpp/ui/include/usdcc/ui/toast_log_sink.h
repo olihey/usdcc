@@ -11,7 +11,7 @@ namespace usdcc::ui {
 class ToastManager;
 
 // Shows the log records marked as toasts (LogRecord::toast, USDCC_LOG_TOAST,
-// usdcc.core.log(..., toast=True)) with a ToastManager (docs/NOTIFICATIONS.md).
+// usdcc.core.log(..., toast=True)) with a ToastManager (docs/done/NOTIFICATIONS.md).
 // Records arrive on any thread, with the hub's lock held: they are only
 // queued here (ToastManager::post()) and shown on the UI thread. A repeated
 // record counts on the toast that is up ("×2").

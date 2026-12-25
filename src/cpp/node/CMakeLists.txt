@@ -1,5 +1,5 @@
-# usdcc_node — usdcc on a machine with nobody at it (docs/RENDER_NODE.md): one render from
-# the command line, or a render node for peers' rooms. A console program beside usdcc.exe,
+# usdcc_node — usdcc on a machine with nobody at it (docs/in-progress/RENDER_NODE.md): one render
+# from the command line, or a render node for peers' rooms. A console program beside usdcc.exe,
 # with its DLLs, plugins and Python.
 #
 #   usdcc_node_core  what its commands decide, without a room or a window: the options, the
@@ -30,8 +30,8 @@ if(WIN32)
             "PATH=${USD_INSTALL}/bin;${USD_INSTALL}/lib;%PATH%\nPXR_PLUGINPATH_NAME=${USD_INSTALL}/plugin/usd")
 endif()
 
-# The queue's web page (docs/RENDER_NODE.md §4.5), beside the program: web/ and the app's
-# theme as CSS, which the page shares with the broadcast's.
+# The queue's web page (docs/in-progress/RENDER_NODE.md §4.5), beside the program: web/ and the
+# app's theme as CSS, which the page shares with the broadcast's.
 add_custom_command(TARGET usdcc_node POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "${USDCC_APP_PROGRAM_DATA_DIR}/node-web"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/web" "${USDCC_APP_PROGRAM_DATA_DIR}/node-web"

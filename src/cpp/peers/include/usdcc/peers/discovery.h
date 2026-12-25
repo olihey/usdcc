@@ -1,6 +1,6 @@
 #pragma once
 
-// Finding rooms (docs/PEERS.md §5): on this machine through a folder of small files (§5.1),
+// Finding rooms (docs/done/PEERS.md §5): on this machine through a folder of small files (§5.1),
 // on this network through mDNS (§5.2). Only rooms that take members without an
 // invitation (Admission::Ask, Admission::Open) are found; an invited room is reached
 // by its link.
@@ -52,7 +52,7 @@ struct USDCC_PEERS_API FoundRoom {
     bool operator==(const FoundRoom&) const;
 };
 
-// The network half, behind an interface: multicast isn't dependable in CI (docs/PEERS.md
+// The network half, behind an interface: multicast isn't dependable in CI (docs/done/PEERS.md
 // §15), so tests use a fake.
 class USDCC_PEERS_API NetworkDiscovery : public QObject {
     Q_OBJECT
@@ -64,7 +64,7 @@ public:
     virtual void announce(const Announcement& announcement) = 0;
     virtual void withdraw(const QString& roomId) = 0;
     // Asks the network now and then, while true. Only a host answers; a member that
-    // is looking only asks (docs/PEERS.md §5.2).
+    // is looking only asks (docs/done/PEERS.md §5.2).
     virtual void setLooking(bool looking) = 0;
     // Why it doesn't work, if it doesn't (no network, the port refused); empty if fine.
     virtual QString problem() const { return {}; }
@@ -75,7 +75,7 @@ Q_SIGNALS:
     void problemChanged();
 };
 
-// mDNS and DNS-SD, service type `_usdcc._tcp` (docs/PEERS.md §5.2), with the public-domain
+// mDNS and DNS-SD, service type `_usdcc._tcp` (docs/done/PEERS.md §5.2), with the public-domain
 // `mdns` library. A host answers on port 5353 beside the system's own responder; a
 // member that looks asks from a port of its own and gets answers sent to it. Both use
 // every network adapter, not only the one the system picks for multicast.
@@ -102,7 +102,7 @@ private:
     bool m_looking = false;
 };
 
-// This machine's rooms (docs/PEERS.md §5.1): a hosting instance writes
+// This machine's rooms (docs/done/PEERS.md §5.1): a hosting instance writes
 // `<folder>/<instance>.json` and removes it when the room ends; the others watch the
 // folder. A file whose port doesn't answer is stale and is removed.
 class USDCC_PEERS_API RoomDirectory : public QObject {

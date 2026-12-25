@@ -2,9 +2,9 @@
 
 The asset server of [usdcc](https://github.com/olihey/usdcc): libraries of assets kept in an S3
 store, read and written through URLs the server signs. The plan is
-[docs/ASSET_SERVER.md](https://github.com/olihey/usdcc/blob/master/docs/ASSET_SERVER.md), and how
+[docs/in-progress/ASSET_SERVER.md](https://github.com/olihey/usdcc/blob/master/docs/in-progress/ASSET_SERVER.md), and how
 it's built
-[docs/ASSET_SERVER_IMPLEMENTATION.md](https://github.com/olihey/usdcc/blob/master/docs/ASSET_SERVER_IMPLEMENTATION.md).
+[docs/in-progress/ASSET_SERVER_IMPLEMENTATION.md](https://github.com/olihey/usdcc/blob/master/docs/in-progress/ASSET_SERVER_IMPLEMENTATION.md).
 Setting one up from an empty machine, step by step:
 [docs/guides/ASSET_SERVER.md](https://github.com/olihey/usdcc/blob/master/docs/guides/ASSET_SERVER.md).
 This page is the reference.
@@ -139,7 +139,7 @@ usdcc-assetserver serve --store http://127.0.0.1:9000 --library show --state /va
 ## The page
 
 `http://<the server>:8443/` in a browser, or `/ui/`
-([docs/ASSET_SERVER_WEB.md](https://github.com/olihey/usdcc/blob/master/docs/ASSET_SERVER_WEB.md)).
+([docs/done/ASSET_SERVER_WEB.md](https://github.com/olihey/usdcc/blob/master/docs/done/ASSET_SERVER_WEB.md)).
 It asks for a token, and keeps it until the tab is closed.
 
 - **Libraries:** folders, files and their revisions; download, upload, remove, publish, and labels,
@@ -317,7 +317,7 @@ in it, writes to the library when the login has `write`:
 ## The store
 
 Any S3 store that does what
-[docs/ASSET_SERVER.md §4.1](https://github.com/olihey/usdcc/blob/master/docs/ASSET_SERVER.md)
+[docs/in-progress/ASSET_SERVER.md §4.1](https://github.com/olihey/usdcc/blob/master/docs/in-progress/ASSET_SERVER.md)
 lists. [RustFS](https://github.com/rustfs/rustfs) 1.0.7 is the one this is tried with, and
 `compose.yaml` here starts it. Nothing of RustFS's own is in the code.
 

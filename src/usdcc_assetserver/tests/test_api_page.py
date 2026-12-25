@@ -1,4 +1,4 @@
-"""What the server's page needs of the API (docs/ASSET_SERVER_WEB.md): the page itself and its headers,
+"""What the server's page needs of the API (docs/done/ASSET_SERVER_WEB.md): the page itself and its headers,
 many files removed at once, downloads under a file's name, and files published into a new folder."""
 
 from __future__ import annotations

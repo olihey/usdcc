@@ -1,4 +1,4 @@
-# build/stubs: types of pxr, PySide6 and _usdcc_app for editors (docs/VSCODE.md §4), made by
+# build/stubs: types of pxr, PySide6 and _usdcc_app for editors (docs/done/VSCODE.md §4), made by
 # tools/build_stubs.py with OpenUSD's Python as usdcc is built. pxr's start from types-usd
 # (https://github.com/LumaPictures/cg-stubs), pinned: downloaded once at configure time from
 # PyPI, checked against its SHA-256, and unpacked into build/types-usd. Without it (offline, or

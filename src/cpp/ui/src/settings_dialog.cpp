@@ -117,7 +117,7 @@ std::vector<const SettingDefinition*> shownDefinitions(const Settings& settings,
 
 }  // namespace
 
-// What a locked setting's row says (docs/STUDIO_CONFIG.md §5): whose it is, and that config's
+// What a locked setting's row says (docs/done/STUDIO_CONFIG.md §5): whose it is, and that config's
 // own line and support link, if it has them. The config's text is shown as plain text.
 QString SettingsDialog::lockedText(const QString& source) {
     QString text = QObject::tr("Set by %1, and can't be changed here.").arg(source.toHtmlEscaped());
@@ -245,7 +245,7 @@ private:
 // A group's section on a page, by the group's name.
 const char* const kGroupProperty = "settingsGroup";
 
-// Where a group's folded state is remembered (UI state, docs/SETTINGS.md).
+// Where a group's folded state is remembered (UI state, docs/done/SETTINGS.md).
 QString collapsedKey(const QString& category, const QString& group) {
     return QStringLiteral("SettingsDialog/collapsed/%1/%2").arg(category, group);
 }
@@ -1069,7 +1069,7 @@ QWidget* SettingsDialog::buildPage(const std::string& category, QStringList& gro
             reset->setObjectName(QStringLiteral("settingReset"));
             reset->setText(tr("Reset"));
             reset->setProperty("settingKey", qs(key));
-            // A studio config's default says whose it is (docs/STUDIO_CONFIG.md §5).
+            // A studio config's default says whose it is (docs/done/STUDIO_CONFIG.md §5).
             const QString defaultBy = qs(m_settings.defaultBy(key));
             reset->setToolTip(defaultBy.isEmpty()
                                   ? tr("Back to the default: %1").arg(valueText(definition->defaultValue))

@@ -164,8 +164,8 @@ BakeResult bakeFromCache(const UsdStageRefPtr& stage, const PhysicsSession& sess
             result.baked.push_back(path);
         }
     }
-    // Then the frames, through the keying code (anim::setSamples(), docs/ANIMATION.md §6.3) and
-    // so UsdAttribute: the edit target's time offset applies, so a bake into a sublayer that
+    // Then the frames, through the keying code (anim::setSamples(), docs/done/ANIMATION.md §6.3)
+    // and so UsdAttribute: the edit target's time offset applies, so a bake into a sublayer that
     // starts later still lands on the frames that were simulated.
     {
         SdfChangeBlock block;

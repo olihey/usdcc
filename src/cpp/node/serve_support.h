@@ -1,7 +1,7 @@
 #pragma once
 
-// What usdcc_node serve decides with (docs/RENDER_NODE.md §4.2), without a room: whom it
-// renders for, and who it is.
+// What usdcc_node serve decides with (docs/in-progress/RENDER_NODE.md §4.2), without a room: whom
+// it renders for, and who it is.
 
 #include "usdcc/peers/discovery.h"
 #include "usdcc/peers/identity.h"

@@ -92,7 +92,8 @@ void StagesMenu::rebuild() {
         copyPath->setEnabled(!path.isEmpty());
         connect(copyPath, &QAction::triggered, this, [path]() { QApplication::clipboard()->setText(path); });
 
-        // The Stage Diff panel (docs/STAGE_DIFF.md §6.1): with another open stage, or a file.
+        // The Stage Diff panel (docs/in-progress/STAGE_DIFF.md §6.1): with another open stage, or a
+        // file.
         if (StageDiffViewPanel::canShow()) {
             QMenu* compare = stageMenu->addMenu(tr("Compare &With"));
             compare->setObjectName(QStringLiteral("compareWith"));

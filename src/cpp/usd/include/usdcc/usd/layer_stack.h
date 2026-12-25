@@ -10,7 +10,7 @@
 namespace usdcc::usd {
 
 // One layer of a stage's layer stack, as the Layer Editor shows it
-// (docs/LAYER_EDITOR.md §2).
+// (docs/done/LAYER_EDITOR.md §2).
 struct LayerEntry {
     // What UsdStage::MuteLayer() and SdfLayer::Find() take: the sublayer
     // path anchored to its parent, or an anonymous layer's identifier.
@@ -32,7 +32,7 @@ struct LayerEntry {
     bool resolving = false;  // not known yet: its server hasn't answered
     std::string origin;      // the server it comes from; empty for a local file
     bool editTarget = false;
-    // The simulation cache (docs/PHYSICS.md §5.5): it can be muted, nothing else.
+    // The simulation cache (docs/done/PHYSICS.md §5.5): it can be muted, nothing else.
     bool simulationCache = false;
 
     // Its sublayers, strongest first; a muted or missing layer has none.

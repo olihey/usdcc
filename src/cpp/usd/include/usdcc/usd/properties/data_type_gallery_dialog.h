@@ -14,7 +14,7 @@ class QStackedWidget;
 
 namespace usdcc::usd::properties {
 
-// Debug > USD Data Types (docs/ATTRIBUTE_EDITOR.md §8): every value type this
+// Debug > USD Data Types (docs/done/ATTRIBUTE_EDITOR.md §8): every value type this
 // USD build registers, each shown as a real PropertyRow bound to an attribute
 // on a private in-memory stage, so all editors can be tried and compared in
 // one place. Toggles preview the row states (read-only, unauthored, animated,

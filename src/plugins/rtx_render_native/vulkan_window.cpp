@@ -119,7 +119,7 @@ struct Device {
     CUdevice cudaDevice = -1;
     CUcontext context{};
     std::mutex queueMutex;
-    // Read-back for a broadcast (docs/VIEWPORT_BROADCAST.md §11.10): a stream of its own, so
+    // Read-back for a broadcast (docs/done/VIEWPORT_BROADCAST.md §11.10): a stream of its own, so
     // it doesn't wait behind RTX's copies, and page-locked host memory, which the GPU copies
     // into directly (and faster). Made on first use, kept, one read at a time.
     std::mutex readBackMutex;
@@ -285,7 +285,7 @@ struct Frame final : GpuFrame {
         if (exr && componentBytes == 1)
             throw std::runtime_error("No linear image to save as EXR: turn RTX Tonemap off");
         if (exr) {
-            // The linear values themselves, no view transform (docs/COLOR_MANAGEMENT.md §5).
+            // The linear values themselves, no view transform (docs/done/COLOR_MANAGEMENT.md §5).
             const QImage image = linearImage(pixels.data());
             std::string error;
             if (!usdcc::usd::writeLinearExr(file.toStdString(), reinterpret_cast<const float*>(image.constBits()),

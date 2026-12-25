@@ -1,4 +1,4 @@
-"""usdcc.assets: USD assets on servers (docs/REMOTE_ASSETS.md section 10).
+"""usdcc.assets: USD assets on servers (docs/in-progress/REMOTE_ASSETS.md section 10).
 
     import usdcc.assets
     from pxr import Usd
@@ -15,7 +15,7 @@ here gives out a password or a token.
 To open a stage in the app, ``usdcc.usd.open_stage()`` chooses the environment as File > Open
 Stage does.
 
-Commands on an asset path (docs/ASSET_PATH_ACTIONS.md section 5), in every menu that shows one:
+Commands on an asset path (docs/done/ASSET_PATH_ACTIONS.md section 5), in every menu that shows one:
 
     def open_in_tracker(ctx):
         webbrowser.open("https://tracker.studio/find?path=" + ctx.resolved_path)
@@ -108,7 +108,7 @@ def stat(path: str, environment: str | None = None) -> Entry | None:
     return Entry(*result)
 
 
-# A server's own operations (docs/ASSET_PATH_ACTIONS.md section 6).
+# A server's own operations (docs/done/ASSET_PATH_ACTIONS.md section 6).
 
 #: Raised by a command context's ``can()`` while the server hasn't said what the user may do. A
 #: command's ``applies`` or ``disabled`` that lets it through is shown greyed, "Asking the
@@ -155,7 +155,7 @@ def forget(paths: Iterable[str], environment: str | None = None) -> None:
     _native.asset_forget([str(path) for path in paths], environment or "")
 
 
-# --- Revisions (docs/ASSET_PATH_ACTIONS.md section 4) -------------------------
+# --- Revisions (docs/done/ASSET_PATH_ACTIONS.md section 4) --------------------
 
 
 @dataclass(frozen=True)
@@ -219,7 +219,8 @@ def revisions(path: str, environment: str | None = None, origin: str | None = No
 
 @dataclass(frozen=True)
 class LabelKind:
-    """One of the labels a server has for its revisions (docs/REVISION_LABELS.md section 3.1)."""
+    """One of the labels a server has for its revisions (docs/done/REVISION_LABELS.md section
+    3.1)."""
 
     name: str  # "approved"
     description: str = ""
@@ -305,7 +306,7 @@ def in_background(work: Callable[[], Any], done: Callable[[Any], object] | None 
     return thread
 
 
-# Commands on an asset path (docs/ASSET_PATH_ACTIONS.md section 5).
+# Commands on an asset path (docs/done/ASSET_PATH_ACTIONS.md section 5).
 
 #: What a command gets. Its properties: ``place`` (where it's shown: "asset_field", "layer",
 #: "dependency", "arc", "picker" (the Open dialog) or "text" (the USDA view)), ``asset_path`` (as
@@ -370,11 +371,11 @@ def path_actions() -> builtins.list[PathAction]:
             for id, label, schemes, confirm in _native.asset_path_actions()]
 
 
-#: What a server command gets (docs/ASSET_PATH_ACTIONS.md section 5.5): ``place`` ("environment"
-#: from the status bar's environment menu, "server" from a row of the Asset Servers editor),
-#: ``environment`` (empty for a row) and ``servers``, the environment's servers in the order its
-#: stacks name them, or the row's one. A server (``AssetServer``) has ``id``, ``scheme``, ``url``,
-#: ``mirrors``, ``credential`` (an id, never a secret), ``read_only``, ``optional`` and
+#: What a server command gets (docs/done/ASSET_PATH_ACTIONS.md section 5.5): ``place``
+#("environment" : from the status bar's environment menu, "server" from a row of the Asset Servers
+#editor), : ``environment`` (empty for a row) and ``servers``, the environment's servers in the
+#order its : stacks name them, or the row's one. A server (``AssetServer``) has ``id``, ``scheme``,
+#``url``, : ``mirrors``, ``credential`` (an id, never a secret), ``read_only``, ``optional`` and
 #: ``options``. ``server(id)`` is the one with that id, or None; ``servers_of(scheme)`` those of
 #: one protocol.
 ServerContext = getattr(_native, "AssetServerContext", None)

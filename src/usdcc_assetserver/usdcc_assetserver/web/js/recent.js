@@ -1,6 +1,6 @@
 // What this page wrote and removed, until the server's listing has it. The server hears of a change
 // from the store, some seconds later, or only at the next scan when the store posts nothing
-// (docs/ASSET_SERVER_WEB.md §2).
+// (docs/done/ASSET_SERVER_WEB.md §2).
 
 import { folderOf, nameOf } from "./dom.js";
 

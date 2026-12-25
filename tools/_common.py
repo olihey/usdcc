@@ -65,7 +65,7 @@ else:
 CONFIGURATIONS = ("Debug", "RelWithDebInfo", "Release", "MinSizeRel")
 
 # The Python plugins in src/plugins that usdcc ships: a deploy puts them in plugins\,
-# where the app always looks (docs/PLUGINS.md), and tools/run.py loads them from the
+# where the app always looks (docs/done/PLUGINS.md), and tools/run.py loads them from the
 # source tree. The other folders there are examples, which don't load unless asked:
 # usdcc.cmd --plugin-path examples\plugins, or Settings > Plugins.
 SHIPPED_PLUGINS = ["vray_render", "sketchfab_fix"]

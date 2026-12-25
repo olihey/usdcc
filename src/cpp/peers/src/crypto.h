@@ -1,6 +1,6 @@
 #pragma once
 
-// libsodium, as the protocol uses it (docs/PEERS.md §6, docs/PEERS_PROTOCOL.md):
+// libsodium, as the protocol uses it (docs/done/PEERS.md §6, docs/PEERS_PROTOCOL.md):
 //
 // - The handshake: X25519 keys made for the one connection (crypto_kx), each side's
 //   half signed with its identity's Ed25519 key, giving a key each way.

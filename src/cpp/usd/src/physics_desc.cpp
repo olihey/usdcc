@@ -70,7 +70,7 @@ void append(std::vector<T>& out, TfSpan<const UsdPhysicsObjectDesc> descs) {
 
 // Collision groups member by member, and not invertFilteredGroups: OpenUSD leaves it unset
 // (parse() below gives it its value), and copying a bool that holds neither 0 nor 1 is
-// undefined behaviour, which UBSan reports (docs/STABILITY.md §2.1).
+// undefined behaviour, which UBSan reports (docs/in-progress/STABILITY.md §2.1).
 void appendCollisionGroups(std::vector<UsdPhysicsCollisionGroupDesc>& out, TfSpan<const UsdPhysicsObjectDesc> descs) {
     const auto* first = static_cast<const UsdPhysicsCollisionGroupDesc*>(descs.data());
     out.reserve(out.size() + descs.size());

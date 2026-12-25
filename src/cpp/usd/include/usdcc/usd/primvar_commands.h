@@ -1,8 +1,8 @@
 #pragma once
 
-// What the Primvars panel's menus can do to primvars (docs/PRIMVAR_VIEWER.md §9.2 point 4, §19): a
-// registry of commands, the built-in editing ones first (primvar_edit.h), which a plugin adds to.
-// Each runs as one undo step and reports what it did, or why it didn't.
+// What the Primvars panel's menus can do to primvars (docs/done/PRIMVAR_VIEWER.md §9.2 point
+// 4, §19): a registry of commands, the built-in editing ones first (primvar_edit.h), which a plugin
+// adds to. Each runs as one undo step and reports what it did, or why it didn't.
 
 #include "usdcc/core/export.h"
 

@@ -1,8 +1,9 @@
 #pragma once
 
-// A renderer's settings between Python and C++ (docs/FINAL_RENDER.md §6.1, docs/RENDER_VIEW_PANEL.md
-// §9): usdcc.render.setting() dicts as RenderSettingFields, and their values both ways. For the
-// final renderers and the render view panels written in Python. Include after python_object.h.
+// A renderer's settings between Python and C++ (docs/done/FINAL_RENDER.md §6.1,
+// docs/done/RENDER_VIEW_PANEL.md §9): usdcc.render.setting() dicts as RenderSettingFields, and
+// their values both ways. For the final renderers and the render view panels written in Python.
+// Include after python_object.h.
 
 #include "python_object.h"
 

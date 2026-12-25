@@ -1,4 +1,4 @@
-// Peers (docs/PEERS.md): the controller, Send to, the Peers panel, the Log panel's Share,
+// Peers (docs/done/PEERS.md): the controller, Send to, the Peers panel, the Log panel's Share,
 // and shared stages.
 
 #include "app_context.h"
@@ -46,7 +46,7 @@ void setUpPeers(AppContext& ctx) {
     QMenu* sendToMenu = ctx.sendToMenu;
     QMenu* debugMenu = ctx.debugMenu;
 
-    // Peers (docs/PEERS.md): rooms with other usdcc instances, found on this machine and
+    // Peers (docs/done/PEERS.md): rooms with other usdcc instances, found on this machine and
     // network, with the people in them and their chat. Nothing opens a port or goes on
     // the network until a room is hosted or joined, or the panel looks for rooms (§12).
     usdcc::peers::Peers::Options peersOptions = usdcc::app::peersOptions();
@@ -62,7 +62,7 @@ void setUpPeers(AppContext& ctx) {
             window.statusBar()->showMessage(QObject::tr("The current stage has no prim %1").arg(path), 5000);
         }
     };
-    // A notification's actions (docs/PEERS.md §10.2), each only on a click.
+    // A notification's actions (docs/done/PEERS.md §10.2), each only on a click.
     peersHooks.selectPrims = [&stageManager, &window](const QStringList& paths) {
         const usdcc::usd::StageRefPtr stage = stageManager.currentStage();
         std::vector<PXR_NS::SdfPath> found;
@@ -93,7 +93,7 @@ void setUpPeers(AppContext& ctx) {
     };
     auto* peersController = ctx.peersController = new usdcc::ui::PeersController(
         std::make_unique<usdcc::peers::Peers>(std::move(peersOptions)), &window, std::move(peersHooks), &window);
-    ctx.hooks.install(&usdcc::scripting::setPeersController, peersController);  // usdcc.peers (docs/PEERS.md §8.2)
+    ctx.hooks.install(&usdcc::scripting::setPeersController, peersController);  // usdcc.peers (docs/done/PEERS.md §8.2)
     usdcc::app::setUpSendTo({peersController, &window, &stageManager, undoManager.get(), &sessions, scriptEditor},
                             sendToMenu);
     auto* peersPanel = new usdcc::ui::PeersSidePanel(peersController);
@@ -115,7 +115,7 @@ void setUpPeers(AppContext& ctx) {
             }
             peersController->fillShareMenu(menu, shared);
         });
-    // Shared stages (docs/SHARED_STAGE.md): a section of the Peers panel's room view.
+    // Shared stages (docs/done/SHARED_STAGE.md): a section of the Peers panel's room view.
     usdcc::usd::share::SharedStages::Hooks shareHooks;
     shareHooks.ask = [&window](const QString& title, const QString& text, const QStringList& buttons) {
         QMessageBox box(QMessageBox::Question, title, text, QMessageBox::NoButton, &window);
@@ -141,8 +141,9 @@ void setUpPeers(AppContext& ctx) {
         for (const auto& [label, run] : actions) toastActions.append({label, run});
         if (window.toasts()) window.toasts()->show(request, toastActions);
     };
-    // Who gets a shared stage's files without the host being asked (docs/SHARED_STAGE.md §13.8):
-    // the peers trusted to send render jobs (Settings > Final Render), one list for both.
+    // Who gets a shared stage's files without the host being asked
+    // (docs/done/SHARED_STAGE.md §13.8): the peers trusted to send render jobs (Settings > Final
+    // Render), one list for both.
     const auto trustedPeers = []() {
         const QString text = QString::fromStdString(usdcc::core::Settings::instance().get<std::string>("FinalRender/trusted"));
         return text.split(QRegularExpression(QStringLiteral("[\\s,;]+")), Qt::SkipEmptyParts);

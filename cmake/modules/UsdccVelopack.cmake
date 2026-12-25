@@ -1,5 +1,5 @@
 # Velopack (https://velopack.io), which installs usdcc on Windows and updates it on all platforms
-# from the GitHub releases (docs/UPDATES.md). Its C/C++ library, pinned:
+# from the GitHub releases (docs/done/UPDATES.md). Its C/C++ library, pinned:
 # downloaded once at configure time from Velopack's GitHub release, checked
 # against its SHA-256, and the header and the Windows x64 libraries unpacked
 # into build/velopack, with Velopack's MIT LICENSE beside them; tools/deploy.py

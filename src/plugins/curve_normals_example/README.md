@@ -3,7 +3,7 @@
 A C++ plugin that adds one primvar visualizer: **Curve Normals as Lines**, which draws the
 normals of `BasisCurves` prims in the viewport. The app's own visualizers only draw normals on
 meshes, so this one fills a real gap, and it is small enough to read in one sitting.
-[docs/PRIMVAR_VISUALIZERS.md](../../../docs/PRIMVAR_VISUALIZERS.md) explains visualizers in
+[docs/done/PRIMVAR_VISUALIZERS.md](../../../docs/done/PRIMVAR_VISUALIZERS.md) explains visualizers in
 general, and [docs/PLUGIN_SDK.md](../../../docs/PLUGIN_SDK.md) explains C++ plugins.
 
 ## Trying it

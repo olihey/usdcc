@@ -155,7 +155,7 @@ struct Runtime {
         ovrtx_get_version(&major, &minor, &patch);
         if (major != 0 || minor != 6 || patch != 0) throw std::runtime_error("Native RTX requires ovrtx 0.6.0");
         // ovrtx has no setting for MDL search folders: usdcc's, for the imports of the modules
-        // snapshots name by file (docs/MATERIAL_EDITOR.md §3.5, milestone B). Unverified that
+        // snapshots name by file (docs/done/MATERIAL_EDITOR.md §3.5, milestone B). Unverified that
         // ovrtx 0.6 reads it; it's read, if at all, when it starts.
         qputenv("MDL_USER_PATH", mdlUserPathFor(state.mdlFolders, qEnvironmentVariable("MDL_USER_PATH")).toLocal8Bit());
         auto gpu = QByteArray::number(state.bridge->deviceId());

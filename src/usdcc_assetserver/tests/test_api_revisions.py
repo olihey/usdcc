@@ -1,5 +1,5 @@
 """Revisions of a file: publishing a file or a folder's files, a file's history, labels, and
-reading a pinned path (docs/FILE_REVISIONS.md §3)."""
+reading a pinned path (docs/done/FILE_REVISIONS.md §3)."""
 
 from __future__ import annotations
 

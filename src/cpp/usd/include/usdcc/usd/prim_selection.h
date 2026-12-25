@@ -1,6 +1,6 @@
 #pragma once
 
-// What Edit > Selection selects (docs/SELECTION_MENU.md): prims of the stage picked by
+// What Edit > Selection selects (docs/done/SELECTION_MENU.md): prims of the stage picked by
 // type, applied schema or a test of your own. Qt-free; the menu is selection_menu.h.
 
 #include <pxr/base/vt/array.h>

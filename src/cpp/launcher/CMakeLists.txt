@@ -1,5 +1,5 @@
 # usdcc.exe at the top of a deploy, which starts bin\usdcc.exe (launcher.cpp,
-# docs/UPDATES.md §3). Windows only, and only with Velopack: it's what the
+# docs/done/UPDATES.md §3). Windows only, and only with Velopack: it's what the
 # installer's shortcuts start and what Velopack runs for its hooks.
 #
 # Its own folder in the build, as it has the app's name; tools/deploy.py copies

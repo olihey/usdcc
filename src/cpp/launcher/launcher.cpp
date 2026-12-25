@@ -1,5 +1,5 @@
 // usdcc.exe at the top of a deploy: what the installer's shortcuts start, and
-// what Velopack runs for its install and update hooks (docs/UPDATES.md §3).
+// what Velopack runs for its install and update hooks (docs/done/UPDATES.md §3).
 //
 // Velopack wants the program it starts at the top of the package, and usdcc's
 // is bin\usdcc.exe, beside its DLLs. So this small one goes on top: it lets
@@ -61,7 +61,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // First, as Velopack asks: with one of its hook arguments it runs the hook
     // and exits here; with an update downloaded and not yet applied, it applies
     // it and starts this program again. Not while another usdcc or a render node runs from
-    // the install: Velopack's updater would stop it, unsaved work or not (docs/UPDATES.md §9).
+    // the install: Velopack's updater would stop it, unsaved work or not (docs/done/UPDATES.md §9).
     try {
         const std::filesystem::path programs = ownFolder() + L"bin";
         const bool inUse = !usdcc::app::runningPrograms(programs, "usdcc").empty() || !usdcc::app::runningPrograms(programs, "usdcc_node").empty();
@@ -77,7 +77,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         return 1;
     }
 
-    // The app shows "Updated to <version>" when this is set (docs/UPDATES.md §4).
+    // The app shows "Updated to <version>" when this is set (docs/done/UPDATES.md §4).
     if (g_restartedAfterUpdate) SetEnvironmentVariableW(L"USDCC_UPDATED", L"1");
 
     std::wstring commandLine = L"\"" + app + L"\"";

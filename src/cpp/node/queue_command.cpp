@@ -1,4 +1,4 @@
-// usdcc_node queue (docs/RENDER_NODE.md §4.4, §4.5): a render queue server. It hosts a
+// usdcc_node queue (docs/in-progress/RENDER_NODE.md §4.4, §4.5): a render queue server. It hosts a
 // render queue room, through a relay with --relay, or joins one, takes artists' jobs
 // (RenderQueueServer), hands their tasks to the render nodes there through its own
 // RenderNetwork, writes the frames, keeps what it has in --state so that it goes on after a

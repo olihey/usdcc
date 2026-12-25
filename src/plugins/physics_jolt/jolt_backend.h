@@ -1,6 +1,6 @@
 #pragma once
 
-// Jolt Physics behind usdcc's backend interface (docs/PHYSICS.md §5.3). A static library,
+// Jolt Physics behind usdcc's backend interface (docs/done/PHYSICS.md §5.3). A static library,
 // so the plugin and the tests share it.
 
 #include "usdcc/usd/physics_backend.h"

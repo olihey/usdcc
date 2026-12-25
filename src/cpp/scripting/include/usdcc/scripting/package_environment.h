@@ -50,7 +50,7 @@ struct EnvironmentRecord {
     std::vector<LeftOutPackages> leftOut;
 };
 
-// The shared folder Python packages are installed in (docs/PYTHON_PACKAGES.md):
+// The shared folder Python packages are installed in (docs/done/PYTHON_PACKAGES.md):
 //
 //   <root>/current-cp312.txt     names the environment this Python uses
 //   <root>/cp312-1a2b3c4d5e6f/   an environment: packages, requirements.lock,

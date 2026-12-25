@@ -1,4 +1,4 @@
-"""The AOVs of a renderer in usdcc's viewport, checked from its pictures (docs/VIEWPORT_DISPLAY.md
+"""The AOVs of a renderer in usdcc's viewport, checked from its pictures (docs/done/VIEWPORT_DISPLAY.md
 section 8), run by hand on a screen:
 
     AOV_OUT=<folder> AOV_RENDERER=HdStormRendererPlugin usdcc --no-startup-scripts --script tests/aov_viewport_check.py

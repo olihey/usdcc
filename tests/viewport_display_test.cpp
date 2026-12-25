@@ -1,5 +1,5 @@
-// The viewport's grid and background (docs/VIEWPORT_GRID.md) and selection style
-// (docs/VIEWPORT_SELECTION.md): the Settings > Viewport defaults, a viewport's own
+// The viewport's grid and background (docs/done/VIEWPORT_GRID.md) and selection style
+// (docs/done/VIEWPORT_SELECTION.md): the Settings > Viewport defaults, a viewport's own
 // overrides of them (kept when a default changes, followed otherwise), the options menu
 // and the Display dialog, and the overrides
 // carried by a duplicate and a session. The viewports are never shown, so nothing here
@@ -307,7 +307,7 @@ USDCC_TEST(viewport_display_panel) {
     dialog->close();
 }
 
-// How Hydra draws the stage (docs/VIEWPORT_DISPLAY.md): shading, complexity, purposes,
+// How Hydra draws the stage (docs/done/VIEWPORT_DISPLAY.md): shading, complexity, purposes,
 // materials, culling, dome light textures and lights.
 USDCC_TEST(viewport_draw_settings) {
     TestSettings testSettings;
@@ -571,7 +571,7 @@ USDCC_TEST(viewport_draw_panel) {
         CHECK(!render->isChecked() && !resetRender->isEnabled(), "the dialog follows a change made elsewhere");
     }
 
-    // The view transform row (docs/COLOR_MANAGEMENT.md §3.3).
+    // The view transform row (docs/done/COLOR_MANAGEMENT.md §3.3).
     auto* views = dialog->findChild<QComboBox*>("displayColorView");
     auto* resetView = dialog->findChild<QToolButton*>("resetColorView");
     CHECK(views && resetView, "the view transform row");
@@ -604,8 +604,8 @@ USDCC_TEST(viewport_draw_panel) {
     dialog->close();
 }
 
-// Ambient occlusion and FXAA (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 2): Settings defaults,
-// overrides from the menu and the dialog, sessions. Their frames are checked on a GPU by
+// Ambient occlusion and FXAA (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 2): Settings
+// defaults, overrides from the menu and the dialog, sessions. Their frames are checked on a GPU by
 // tools/hvt_frames (effects_check.py): this suite has no GL.
 USDCC_TEST(viewport_effects_options) {
     TestSettings testSettings;
@@ -679,7 +679,7 @@ USDCC_TEST(viewport_effects_options) {
     dialog->close();
 }
 
-// The AOV a viewport shows (docs/VIEWPORT_DISPLAY.md §8): the menu, the fallback to color for
+// The AOV a viewport shows (docs/done/VIEWPORT_DISPLAY.md §8): the menu, the fallback to color for
 // a renderer without it, the HUD's label, Duplicate and sessions. The frames themselves are
 // checked on a GPU by tests/aov_viewport_check.py: this suite has no GL.
 USDCC_TEST(viewport_aov_option) {
@@ -763,8 +763,8 @@ USDCC_TEST(viewport_aov_option) {
     CHECK(!panel->displayOverrides().aov && window->hudInput().shading == "Hidden Line", "Color takes the override away");
 }
 
-// HVT's outline in place of SelectionOverlay (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 3): a
-// setting, off by default, that a viewport follows and a session can keep. Its frames are
+// HVT's outline in place of SelectionOverlay (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6, phase
+// 3): a setting, off by default, that a viewport follows and a session can keep. Its frames are
 // checked on a GPU by tools/hvt_frames (outline_check.py).
 USDCC_TEST(viewport_hvt_outline_option) {
     TestSettings testSettings;
@@ -795,9 +795,10 @@ USDCC_TEST(viewport_hvt_outline_option) {
     CHECK(!panel->hydraWindow()->displayOptions().hvtOutline, "and follows it");
 }
 
-// The lead's color and the hover outline, with HVT's outline (docs/HYDRA_VIEWPORT_TOOLBOX.md
-// §6, phase 4): settings a viewport follows and a session can keep; the lead's color has a row
-// in the Display dialog, used only where HVT draws the outline. The frames are checked on a GPU.
+// The lead's color and the hover outline, with HVT's outline
+// (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 4): settings a viewport follows and a
+// session can keep; the lead's color has a row in the Display dialog, used only where HVT draws the
+// outline. The frames are checked on a GPU.
 USDCC_TEST(viewport_hvt_lead_and_hover_options) {
     TestSettings testSettings;
     usdcc::usd::defineViewportDisplaySettings();
@@ -859,7 +860,7 @@ USDCC_TEST(viewport_hvt_lead_and_hover_options) {
     if (dialog) dialog->close();
 }
 
-// The resolution gate and safe frames as overrides (docs/VIEWPORT_CAMERA.md §7).
+// The resolution gate and safe frames as overrides (docs/done/VIEWPORT_CAMERA.md §7).
 USDCC_TEST(viewport_gate_overrides) {
     ViewportDisplayOverrides overrides;
     overrides.resolution = "1920x1080";
@@ -891,7 +892,7 @@ USDCC_TEST(viewport_gate_overrides) {
 }
 
 // Held down in a viewport, Shortcuts/viewport.showAllGizmos shows every light and camera gizmo
-// in every viewport (docs/VIEWPORT_LIGHTS.md §5): from its press to its release, not its
+// in every viewport (docs/done/VIEWPORT_LIGHTS.md §5): from its press to its release, not its
 // repeats, and not past the viewport holding it losing the keyboard or closing.
 USDCC_TEST(viewport_show_all_gizmos_key) {
     TestSettings testSettings;

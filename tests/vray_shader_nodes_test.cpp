@@ -1,5 +1,5 @@
 // V-Ray's shader nodes for the Material Editor (src/plugins/vray_render/.../shaders.py,
-// docs/VRAY_RENDER.md section 8): definitions generated from plugininfo's JSON, here a
+// docs/done/VRAY_RENDER.md section 8): definitions generated from plugininfo's JSON, here a
 // few plugins written for the test, registered with Sdr through the plugin's cache, and
 // the list counts the V-Ray export fills in. Needs no V-Ray: plugininfo itself isn't
 // run. Needs PySide6, like the other plugin tests; without it this file isn't built.

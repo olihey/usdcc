@@ -1,4 +1,4 @@
-// Starting usdcc, to connect to (docs/VSCODE.md §6.2). Nothing of VS Code here.
+// Starting usdcc, to connect to (docs/done/VSCODE.md §6.2). Nothing of VS Code here.
 import { ChildProcess, spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';

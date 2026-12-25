@@ -1,4 +1,4 @@
-// The asset picker (docs/ASSET_PICKER.md): browsing a source and the disk, filters, the
+// The asset picker (docs/in-progress/ASSET_PICKER.md): browsing a source and the disk, filters, the
 // scheme rules, favourites, recent folders and relative paths, an item's menu with its path's
 // commands, on a fake source registered here. Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
@@ -68,7 +68,7 @@ public:
                     {"chars", true, 0, 0, {}}};
         }
         if (uri == "pickertest://alpha/chars/") return {{"hero.usd", false, 1, 0, {}}};
-        // Files with labels on their revisions (docs/REVISION_LABELS.md §4.3).
+        // Files with labels on their revisions (docs/done/REVISION_LABELS.md §4.3).
         if (uri == "pickertest://alpha/props/") {
             return {{"crate.usd", false, 1, 0, {}, {{"review", "9"}, {"approved", "7"}}},
                     {"lamp.usd", false, 1, 0, {}, {{"review", "2"}}},
@@ -289,7 +289,7 @@ USDCC_TEST(asset_picker_browses_a_source) {
     CHECK(recentAssetFolders().value(0) == "pickertest://alpha/chars/", "and its folder is recent");
 }
 
-// A folder too big for one page shows its first and offers the next (docs/S3_RESOLVER.md §5).
+// A folder too big for one page shows its first and offers the next (docs/done/S3_RESOLVER.md §5).
 USDCC_TEST(asset_picker_shows_more) {
     TestSettings settings;
     ScopedScale scale;
@@ -393,7 +393,7 @@ USDCC_TEST(asset_picker_disk_and_relative_paths) {
     CHECK(second.location().isEmpty() && names(second.entriesView()).contains("Home"), "This PC: the drives and home");
 }
 
-// Settings > Assets > Allowed buckets (docs/S3_RESOLVER.md §3.2, §7) reaches the
+// Settings > Assets > Allowed buckets (docs/done/S3_RESOLVER.md §3.2, §7) reaches the
 // library's bucket list, and a refused bucket is told once to the window's note.
 USDCC_TEST(asset_settings_allowed_buckets) {
     usdcc::core::Settings settings;
@@ -414,7 +414,8 @@ USDCC_TEST(asset_settings_allowed_buckets) {
     CHECK(!usdcc::assets::bucketAllowed("studio-assets"), "and emptied, none are");
 }
 
-// Several files at once (AssetPickerOptions::multiple), for File > Import (docs/MESH_IMPORT.md §9).
+// Several files at once (AssetPickerOptions::multiple), for File > Import
+// (docs/in-progress/MESH_IMPORT.md §9).
 USDCC_TEST(asset_picker_several_files) {
     TestSettings settings;
     ScopedScale scale;
@@ -451,8 +452,8 @@ USDCC_TEST(asset_picker_several_files) {
     CHECK(single.entriesView()->selectionMode() != QAbstractItemView::ExtendedSelection, "and not without the option");
 }
 
-// The Options section (docs/ASSET_PICKER.md §3.3): a caller's panel under the list, told what
-// is chosen, asked before it's taken, and given back when the dialog closes.
+// The Options section (docs/in-progress/ASSET_PICKER.md §3.3): a caller's panel under the list,
+// told what is chosen, asked before it's taken, and given back when the dialog closes.
 USDCC_TEST(asset_picker_options_section) {
     TestSettings settings;
     ScopedScale scale;
@@ -712,7 +713,7 @@ bool waitUntil(Done done) {
 
 }  // namespace
 
-// Labels in the Open dialog (docs/REVISION_LABELS.md §4.3): a column of each file's labels, a
+// Labels in the Open dialog (docs/done/REVISION_LABELS.md §4.3): a column of each file's labels, a
 // filter by one of the server's, and a file chosen from a filtered list written with that label.
 USDCC_TEST(asset_picker_labels) {
     TestSettings settings;
@@ -804,8 +805,8 @@ USDCC_TEST(asset_picker_labels) {
           "a server without labels: no filter, everything listed");
 }
 
-// Which revision a picked file is written with (docs/ASSET_PATH_ACTIONS.md §4.2): Newest unless
-// another is chosen, offered only for a file whose path has revisions.
+// Which revision a picked file is written with (docs/done/ASSET_PATH_ACTIONS.md §4.2): Newest
+// unless another is chosen, offered only for a file whose path has revisions.
 USDCC_TEST(asset_picker_revision_choice) {
     TestSettings settings;
     ScopedScale scale;

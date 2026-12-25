@@ -1,5 +1,5 @@
 // Libraries and their folders: the tree, the listing with the Open dialog's columns and words
-// (docs/ASSET_PICKER.md), and the details of what's chosen.
+// (docs/in-progress/ASSET_PICKER.md), and the details of what's chosen.
 
 import * as api from "./api.js";
 import { button, count, el, fill, folderOf, icon, join, nameOf, size, when } from "./dom.js";

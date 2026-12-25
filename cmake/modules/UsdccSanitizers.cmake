@@ -1,4 +1,4 @@
-# Sanitizers for usdcc's own code (docs/STABILITY.md §2.1).
+# Sanitizers for usdcc's own code (docs/in-progress/STABILITY.md §2.1).
 #
 #   -DUSDCC_SANITIZE=address;undefined      (tools/build.py --sanitize)
 #
@@ -12,7 +12,7 @@
 # A sanitizer build is for running the tests, not for shipping: about twice as slow, and
 # the binaries need the compiler's runtime library. Give it a build folder of its own.
 set(USDCC_SANITIZE "" CACHE STRING
-    "Sanitizers to build usdcc with: empty for none, or a list such as address;undefined (docs/STABILITY.md)")
+    "Sanitizers to build usdcc with: empty for none, or a list such as address;undefined (docs/in-progress/STABILITY.md)")
 
 if(USDCC_SANITIZE)
     if(MSVC)

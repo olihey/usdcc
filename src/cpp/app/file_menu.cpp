@@ -63,11 +63,12 @@ void buildFileMenu(AppContext& ctx) {
                      [openStageAction](bool busy) { openStageAction->setEnabled(!busy); });
     QObject::connect(stageOpener, &usdcc::usd::StageOpener::showLogRequested, window.logPanel(),
                      &usdcc::ui::LogPanel::showLatest);
-    // The asset picker (docs/ASSET_PICKER.md): a stage on disk or on a server.
+    // The asset picker (docs/in-progress/ASSET_PICKER.md): a stage on disk or on a server.
     const auto pickStage = [&window](const QString& title) {
         usdcc::usd::AssetPickerOptions options;
         options.title = title;
-        // Every format a plugin reads (docs/MESH_IMPORT.md §9): a .glb opens as a stage too.
+        // Every format a plugin reads (docs/in-progress/MESH_IMPORT.md §9): a .glb opens as a stage
+        // too.
         options.filters = usdcc::usd::mesh_import::fileFilters();
         options.context = usdcc::usd::stageResolverContext(std::string());
         return usdcc::usd::pickAsset(&window, options);
@@ -76,8 +77,8 @@ void buildFileMenu(AppContext& ctx) {
     openStageAction->setStatusTip(QObject::tr(
         "Open a stage; the picker's Options choose whether it becomes current, a workspace, and whether its payloads load"));
     QObject::connect(openStageAction, &QAction::triggered, &window, [stageOpener, &window, &workspaceLibrary]() {
-        // How it opens is in the picker's Options section (docs/WORKSPACES.md §8,
-        // docs/ASSET_PICKER.md §3.3): left as they are, as Open Stage always did.
+        // How it opens is in the picker's Options section (docs/done/WORKSPACES.md §8,
+        // docs/in-progress/ASSET_PICKER.md §3.3): left as they are, as Open Stage always did.
         usdcc::usd::OpenStageOptionsPanel panel(&workspaceLibrary);
         usdcc::usd::AssetPickerOptions options;
         options.title = QObject::tr("Open USD Stage");
@@ -87,7 +88,7 @@ void buildFileMenu(AppContext& ctx) {
         const QString path = usdcc::usd::pickAsset(&window, options);
         if (!path.isEmpty()) stageOpener->open(path, panel.options());
     });
-    // File > Open Stage from URL...: a stage on a server (docs/REMOTE_ASSETS.md §10).
+    // File > Open Stage from URL...: a stage on a server (docs/in-progress/REMOTE_ASSETS.md §10).
     QAction* openUrlAction = fileMenu->addAction(QObject::tr("Open Stage from &URL..."));
     openUrlAction->setObjectName(QStringLiteral("openStageFromUrl"));
     openUrlAction->setStatusTip(QObject::tr("Open a stage on a server: a webdav://, http:// or https:// path"));
@@ -147,7 +148,7 @@ void buildFileMenu(AppContext& ctx) {
         usdcc::usd::populateRecentFilesMenu(recentMenu, [](const QString& path) { usdcc::usd::openStageFile(path); });
     });
 
-    // File > Sessions > the newest five, then Manage... (docs/SESSIONS.md §6).
+    // File > Sessions > the newest five, then Manage... (docs/done/SESSIONS.md §6).
     // Manage... lives on the window too, so Ctrl+Alt+S works with the menu shut;
     // the window owns it, so the menu's clear() below leaves it alone.
     QAction* manageSessionsAction = new QAction(QObject::tr("&Manage..."), &window);
@@ -191,7 +192,7 @@ void buildFileMenu(AppContext& ctx) {
 
     // Saving a stage is per stage: File > Save Stage / Save Stage As (below), Stages > a stage
     // > Save Stage / Save Stage As..., and a panel tab's Save Stage for the stage it shows
-    // (docs/LAYER_EDITOR.md §5).
+    // (docs/done/LAYER_EDITOR.md §5).
     ctx.hooks.install(&usdcc::ui::ViewPanel::setTabMenuExtension, [&window](usdcc::ui::ViewPanel* panel, QMenu* menu) {
         const usdcc::usd::StageRefPtr stage = panel->currentStage();
         menu->addSeparator();
@@ -219,20 +220,20 @@ void buildFileMenu(AppContext& ctx) {
     QMenu* createStageMenu = new QMenu(QObject::tr("Create S&tage"), fileMenu);
     fileMenu->insertMenu(openStageAction, createStageMenu);
     createStageMenu->addAction(QObject::tr("In &Memory"), &window, [&stageManager]() { stageManager.createStage(); });
-    // On disk or on a server, in the asset picker (docs/ASSET_PICKER.md §5).
+    // On disk or on a server, in the asset picker (docs/in-progress/ASSET_PICKER.md §5).
     QAction* createStageFileAction =
         createStageMenu->addAction(QObject::tr("As &File..."), &window, [&stageManager, &window]() {
             usdcc::usd::createStageAsFileInteractively(stageManager, &window);
         });
     createStageFileAction->setObjectName(QStringLiteral("createStageAsFile"));
 
-    // File > Preview > Show USDA...: as text (docs/USDA_VIEW.md §10).
+    // File > Preview > Show USDA...: as text (docs/in-progress/USDA_VIEW.md §10).
     QAction* showUsdaAction = previewMenu->addAction(QObject::tr("Show &USDA..."));
     QObject::connect(showUsdaAction, &QAction::triggered, &window, [&window, pickStage]() {
         const QString path = pickStage(QObject::tr("Show USDA"));
         if (!path.isEmpty()) usdcc::usd::showUsdaPreview(path, &window);
     });
-    // File > Preview > Show Prims...: as a tree of its prims (docs/SHOW_PRIMS.md).
+    // File > Preview > Show Prims...: as a tree of its prims (docs/done/SHOW_PRIMS.md).
     QAction* showPrimsAction = previewMenu->addAction(QObject::tr("Show &Prims..."));
     QObject::connect(showPrimsAction, &QAction::triggered, &window, [&window, pickStage]() {
         const QString path = pickStage(QObject::tr("Show Prims"));
@@ -383,7 +384,8 @@ void buildFileMenu(AppContext& ctx) {
                                  Qt::QueuedConnection);
                          });
                      });
-    // File > Import... (docs/MESH_IMPORT.md §9): glTF, OBJ and the rest, into the current stage.
+    // File > Import... (docs/in-progress/MESH_IMPORT.md §9): glTF, OBJ and the rest, into the
+    // current stage.
     fileMenu->addSeparator();
     QAction* importAction = fileMenu->addAction(QObject::tr("&Import..."));
     importAction->setObjectName(QStringLiteral("fileImport"));
@@ -391,8 +393,8 @@ void buildFileMenu(AppContext& ctx) {
     QObject::connect(importAction, &QAction::triggered, &window, [&stageManager, undoManager, &window]() {
         usdcc::usd::mesh_import::importInteractively(stageManager, *undoManager, &window);
     });
-    // File > Package Stage... (docs/STAGE_PACKAGE.md): the current stage and every file it
-    // uses, into a folder or a .usdz that opens anywhere. Below Save Stage As, before Close
+    // File > Package Stage... (docs/in-progress/STAGE_PACKAGE.md): the current stage and every file
+    // it uses, into a folder or a .usdz that opens anywhere. Below Save Stage As, before Close
     // Stage.
     auto* packageAction = new QAction(QObject::tr("&Package Stage..."), fileMenu);
     fileMenu->insertAction(closeStageAction, packageAction);
@@ -410,7 +412,7 @@ void buildFileMenu(AppContext& ctx) {
     });
     // File > Exit, last: closing the window, which asks about unsaved layers.
     fileMenu->addSeparator();
-    // Send to… (docs/PEERS.md §10.3), filled once the Peers controller is there.
+    // Send to… (docs/done/PEERS.md §10.3), filled once the Peers controller is there.
     ctx.sendToMenu = fileMenu->addMenu(QObject::tr("Send &To"));
     ctx.sendToMenu->setObjectName(QStringLiteral("sendToMenu"));
     fileMenu->addSeparator();

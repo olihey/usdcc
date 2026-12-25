@@ -1,6 +1,6 @@
 #pragma once
 
-// The frame on the wire (docs/PEERS.md §7.1), for whoever speaks the protocol without a
+// The frame on the wire (docs/done/PEERS.md §7.1), for whoever speaks the protocol without a
 // Room: a test's raw WebSocket, a guest page's script.
 //
 // One WebSocket binary message is

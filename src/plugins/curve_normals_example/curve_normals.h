@@ -1,4 +1,4 @@
-// A primvar visualizer for the normals of basis curves (docs/PRIMVAR_VISUALIZERS.md §8). Apart
+// A primvar visualizer for the normals of basis curves (docs/done/PRIMVAR_VISUALIZERS.md §8). Apart
 // from the plugin's entry points, so the tests can build it too.
 #pragma once
 

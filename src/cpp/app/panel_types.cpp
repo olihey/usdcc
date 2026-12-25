@@ -86,19 +86,19 @@ void registerPanelTypes(AppContext& ctx) {
                                                 QWidget* parent) -> ui::ViewPanel* {
                        return new usd::DependenciesViewPanel(&stageManager, stage, undoManager, title, parent);
                    });
-    // The keys of animated prims, to move, scale, copy and delete (docs/ANIMATION.md phase 3).
+    // The keys of animated prims, to move, scale, copy and delete (docs/done/ANIMATION.md phase 3).
     panelTypes.add(QStringLiteral("dopeSheet"), QObject::tr("Dope Sheet"),
                    [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,
                                                 QWidget* parent) -> ui::ViewPanel* {
                        return new usd::DopeSheetViewPanel(&stageManager, stage, undoManager, title, parent);
                    });
-    // Animated values as curves, with splines to shape them (docs/ANIMATION.md phase 4).
+    // Animated values as curves, with splines to shape them (docs/done/ANIMATION.md phase 4).
     panelTypes.add(QStringLiteral("curveEditor"), QObject::tr("Curve Editor"),
                    [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,
                                                 QWidget* parent) -> ui::ViewPanel* {
                        return new usd::CurveEditorViewPanel(&stageManager, stage, undoManager, title, parent);
                    });
-    // Validation profiles (docs/VALIDATION.md §6), before a panel shows them.
+    // Validation profiles (docs/in-progress/VALIDATION.md §6), before a panel shows them.
     {
         std::vector<std::filesystem::path> folders = scripting::ValidationRuleFiles::defaultFolders();
         const std::filesystem::path user = folders.front();
@@ -108,7 +108,7 @@ void registerPanelTypes(AppContext& ctx) {
         }
         usd::validation::ProfileLibrary::instance().setFolders(user, std::move(folders));
     }
-    // What OpenUSD's validators say about the stage (docs/VALIDATION.md).
+    // What OpenUSD's validators say about the stage (docs/in-progress/VALIDATION.md).
     panelTypes.add(QStringLiteral("validation"), QObject::tr("Validation"),
                    [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,
                                                 QWidget* parent) -> ui::ViewPanel* {
@@ -123,7 +123,7 @@ void registerPanelTypes(AppContext& ctx) {
                                           },
                                           nullptr});
     ctx.hooks.onClear([]() { usd::PrimMenuEntries::instance().remove("usdcc.validate"); });
-    // What is different between two stages (docs/STAGE_DIFF.md §6).
+    // What is different between two stages (docs/in-progress/STAGE_DIFF.md §6).
     panelTypes.add(QStringLiteral("stageDiff"), QObject::tr("Stage Diff"),
                    [&stageManager](const usd::StageRefPtr& stage, const QString& title, QWidget* parent) -> ui::ViewPanel* {
                        return new usd::StageDiffViewPanel(&stageManager, stage, title, parent);
@@ -142,7 +142,7 @@ void registerPanelTypes(AppContext& ctx) {
         usd::PrimMenuEntries::instance().remove("usdcc.compare");
         usd::StageDiffViewPanel::setShowHook(nullptr);
     });
-    // A prim's primvars, and views of the one picked (docs/PRIMVAR_VIEWER.md §8).
+    // A prim's primvars, and views of the one picked (docs/done/PRIMVAR_VIEWER.md §8).
     panelTypes.add(QStringLiteral("primvars"), QObject::tr("Primvars"),
                    [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,
                                                 QWidget* parent) -> ui::ViewPanel* {
@@ -200,7 +200,7 @@ void registerPanelTypes(AppContext& ctx) {
                               if (panel) bringForward(panel);
                           });
     }
-    // The schemas USD has registered (docs/SCHEMAS.md §4).
+    // The schemas USD has registered (docs/done/SCHEMAS.md §4).
     panelTypes.add(QStringLiteral("schemas"), QObject::tr("Schemas"),
                    [&stageManager, undoManager](const usd::StageRefPtr& stage, const QString& title,
                                                 QWidget* parent) -> ui::ViewPanel* {

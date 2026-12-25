@@ -74,7 +74,7 @@ OpenStageOptionsPanel::OpenStageOptionsPanel(const usdcc::ui::WorkspaceLibrary* 
     grid->addWidget(new QLabel(tr("Workspace:"), this), 2, 0);
     grid->addWidget(m_workspace, 2, 1);
 
-    // Which servers a webdav:// path means (docs/REMOTE_ASSETS.md §4); only asked when
+    // Which servers a webdav:// path means (docs/in-progress/REMOTE_ASSETS.md §4); only asked when
     // there is a choice.
     const std::vector<std::string> environments = assetEnvironments();
     if (environments.size() > 1) {

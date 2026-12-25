@@ -1,4 +1,4 @@
-// A copied property on the clipboard (docs/VALUE_CLIPBOARD.md §4, §7.1): its USDA text and
+// A copied property on the clipboard (docs/done/VALUE_CLIPBOARD.md §4, §7.1): its USDA text and
 // back for every value type, animation, a connection and targets; a copy inside one usdcc that
 // writes no text and shares an array's data; text from anywhere as a string to convert; and
 // what a paste offers: a relative asset path rewritten, targets as paths, a color's swatch.

@@ -1,5 +1,5 @@
 """The API's reading calls and its logins, on the S3 store in memory
-(docs/ASSET_SERVER_IMPLEMENTATION.md §5.2)."""
+(docs/in-progress/ASSET_SERVER_IMPLEMENTATION.md §5.2)."""
 
 from __future__ import annotations
 

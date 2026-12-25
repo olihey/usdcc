@@ -25,12 +25,13 @@ public:
         QString name;
         QString version;
     };
-    // A feature the build may leave out (docs/BUILD_OPTIONS.md §5).
+    // A feature the build may leave out (docs/in-progress/BUILD_OPTIONS.md §5).
     struct Feature {
         QString label;
         bool included = true;
     };
-    // A studio config (docs/STUDIO_CONFIG.md §10): where it comes from and whether it's in use.
+    // A studio config (docs/done/STUDIO_CONFIG.md §10): where it comes from and whether it's in
+    // use.
     struct StudioConfig {
         QString name;      // as shown: its label, or its name
         QString location;  // its file or URL

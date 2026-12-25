@@ -1,7 +1,7 @@
 #pragma once
 
-// What usdcc.exe and usdcc_node.exe both do to start (docs/RENDER_NODE.md §3.1), before the
-// app makes its window: logging, the profile, settings, USD's environment, color
+// What usdcc.exe and usdcc_node.exe both do to start (docs/in-progress/RENDER_NODE.md §3.1), before
+// the app makes its window: logging, the profile, settings, USD's environment, color
 // management, the plugins' manifests, the renderers and the peers' options. One function a
 // step, called in this order, so the two programs can't drift apart on any of them.
 
@@ -25,7 +25,7 @@ class PackStore;
 namespace usdcc::app {
 
 // First thing: the main thread's name, and the levels USDCC_LOG asks for
-// ("debug", "info,usdcc.viewport=debug,usd=warning"; docs/LOGGING.md §3.1).
+// ("debug", "info,usdcc.viewport=debug,usd=warning"; docs/done/LOGGING.md §3.1).
 void configureLogLevels(const char* source);
 
 // Before the application object: the OpenGL context Storm and the viewports want, a
@@ -57,7 +57,7 @@ private:
 // the program and build that write it. `path`: the file, empty when it couldn't be made.
 std::unique_ptr<ScopedLogSink> openLogFile(const char* source, const char* program, QString* path);
 
-// The studio configs (docs/STUDIO_CONFIG.md): found, read and merged; their environment
+// The studio configs (docs/done/STUDIO_CONFIG.md): found, read and merged; their environment
 // variables set; their locked settings and defaults given to the registry. Before
 // installSettings(), so every setting starts with them, and before anything reads the folders
 // they add. `commandLine` are --studio-config's values. `testProfile`: the machine's folder
@@ -70,7 +70,7 @@ bool loadStudio(const char* source, const QStringList& commandLine, bool testPro
 // in the render node, which defines none of the UI's settings: only the values that don't fit.
 void logStudioSettingProblems(const char* source, bool unknownKeys = true);
 
-// usdcc.ini (docs/SETTINGS.md), then what must be set before anything uses USD's plugin
+// usdcc.ini (docs/done/SETTINGS.md), then what must be set before anything uses USD's plugin
 // registry, resolvers or Hydra: Settings > USD's environment, the OCIO config. Then the
 // Python and plugins settings the plugin manager reads.
 void installSettings();
@@ -80,8 +80,8 @@ std::vector<std::filesystem::path> pluginFolders(const QStringList& values);
 
 // What the plugin manager is made with: PluginManager::defaultOptions() with the
 // --plugin-path folders first, and the downloaded packs of this version
-// (docs/USD_PLUGINS.md §10) made loadable by `packs` before anything is scanned. `packs`
-// holds them in use from here on, so it is declared before the plugin manager. Not
+// (docs/in-progress/USD_PLUGINS.md §10) made loadable by `packs` before anything is scanned.
+// `packs` holds them in use from here on, so it is declared before the plugin manager. Not
 // `enabled` (--no-plugins): no pack is touched or loaded either. Also turns Arnold on
 // from its pack, where Settings names an Arnold folder (usd::enableArnoldPack()) and the
 // pack isn't turned off in View > Side Panels > Plugins.
@@ -89,14 +89,15 @@ usdcc::scripting::PluginManager::Options pluginOptions(const QStringList& plugin
                                                        usdcc::scripting::PackStore& packs);
 
 // After PluginManager::scan(): the codeless schema libraries in the plugins' USD folders
-// (docs/SCHEMAS.md §5.1), and Settings > Assets' servers (docs/REMOTE_ASSETS.md §10).
+// (docs/done/SCHEMAS.md §5.1), and Settings > Assets' servers
+// (docs/in-progress/REMOTE_ASSETS.md §10).
 void configurePluginUsd(const usdcc::scripting::PluginManager& plugins);
 
-// Final renders (docs/FINAL_RENDER.md): Settings > Final Render, and every Hydra render
+// Final renders (docs/done/FINAL_RENDER.md): Settings > Final Render, and every Hydra render
 // delegate as a renderer. Plugins add theirs when they're activated.
 void registerRenderers();
 
-// The Peers object's options for this profile (docs/PEERS.md): its name and key, this
+// The Peers object's options for this profile (docs/done/PEERS.md): its name and key, this
 // machine's rooms, and this network's when `network`.
 usdcc::peers::Peers::Options peersOptions(bool network = true);
 

@@ -1,5 +1,5 @@
-// The packs usdcc downloads (docs/USD_PLUGINS.md §10): the store in the user's data folder,
-// what a start does to it, and a pack found as a plugin. No network and no archive here:
+// The packs usdcc downloads (docs/in-progress/USD_PLUGINS.md §10): the store in the user's data
+// folder, what a start does to it, and a pack found as a plugin. No network and no archive here:
 // each test lays its packs out by hand.
 #include "test_harness.h"
 
@@ -400,11 +400,11 @@ USDCC_TEST(pack_turned_off_is_known_before_the_scan) {
     CHECK(!PluginManager::turnedOff(options, sandbox.top / "nowhere"), "a folder with no manifest is no plugin that is off");
 }
 
-// The Arnold pack keeps its USD plugins in plugin/arnold, which the scan doesn't register:
-// the start does (pluginOptions(), src/cpp/app/startup.h), where Settings > Renderers names
-// an Arnold folder, and only while the pack's row in View > Side Panels > Plugins is ticked.
-// With a pack of no libraries and an Arnold folder with no Arnold in it: a pack that is
-// tried shows as the warning that the folder has no Arnold core.
+// The Arnold pack keeps its USD plugins in plugin/arnold, which the scan doesn't register: the
+// start does (pluginOptions(), src/cpp/app/startup.h), where Settings > Renderers
+// names an Arnold folder, and only while the pack's row in View > Side Panels > Plugins is ticked.
+// With a pack of no libraries and an Arnold folder with no Arnold in it: a pack that is tried shows
+// as the warning that the folder has no Arnold core.
 USDCC_TEST(pack_arnold_follows_its_plugins_checkbox) {
     Store sandbox("arnold");
     const std::filesystem::path pack = sandbox.pack("arnold");

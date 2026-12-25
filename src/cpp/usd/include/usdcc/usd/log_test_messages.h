@@ -2,7 +2,7 @@
 
 namespace usdcc::usd {
 
-// Debug > Emit Test Log Messages (docs/LOGGING.md §7): one message of every
+// Debug > Emit Test Log Messages (docs/done/LOGGING.md §7): one message of every
 // level from every source the log has a bridge for — usdcc (USDCC_LOG_*),
 // Qt (qDebug ... qCritical), OpenUSD (TF_STATUS ... TF_RUNTIME_ERROR), native
 // stdout/stderr (printf, fprintf, std::cout), the same from a worker thread,

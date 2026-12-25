@@ -33,7 +33,7 @@ class StageManager;
 class HydraViewportWindow;
 class ViewportViewPanel;
 
-// An entry added to every viewport's menus, by a plugin say (docs/PLUGINS.md): at the end
+// An entry added to every viewport's menus, by a plugin say (docs/done/PLUGINS.md): at the end
 // of its options menu and of its tab's menu, in the order added.
 struct ViewportMenuEntry {
     std::string id;  // adding one again replaces it
@@ -63,7 +63,7 @@ private:
 
 // The Shortcut setting for Fit to View (F by default).
 inline constexpr const char* kFitToViewShortcutKey = "Shortcuts/viewport.fitToView";
-// The Shortcut setting for Fit All Views (Shift+F by default, docs/WORKSPACES.md §3.5.7).
+// The Shortcut setting for Fit All Views (Shift+F by default, docs/done/WORKSPACES.md §3.5.7).
 inline constexpr const char* kFitAllViewsShortcutKey = "Shortcuts/viewport.fitAllViews";
 // The Shortcut setting for Toggle HUD (none by default).
 inline constexpr const char* kToggleHudShortcutKey = "Shortcuts/viewport.toggleHud";
@@ -97,15 +97,15 @@ public:
     ~ViewportViewPanel() override;
 
     HydraViewportWindow* hydraWindow() const { return m_viewport; }
-    // Through a stage camera, what a drag does (docs/VIEWPORT_CAMERA.md §2): "detach", "drive"
+    // Through a stage camera, what a drag does (docs/done/VIEWPORT_CAMERA.md §2): "detach", "drive"
     // or "locked". This viewport's own choice, over Settings' default.
     void setCameraNavigation(const std::string& mode);
-    // Playblast... (docs/ANIMATION.md phase 5): asks for the frames and the file, then
+    // Playblast... (docs/done/ANIMATION.md phase 5): asks for the frames and the file, then
     // writes the viewport's picture at each frame, with a progress dialog to cancel it.
     void playblastInteractively();
 
     // A border in `color` around the 3D view, to set this viewport apart: a broadcast
-    // marks the one it sends (docs/VIEWPORT_BROADCAST.md §2.1). The view shrinks by the
+    // marks the one it sends (docs/done/VIEWPORT_BROADCAST.md §2.1). The view shrinks by the
     // border while it's shown. An invalid color (the default) is none.
     void setBorderColor(const QColor& color);
     QColor borderColor() const;
@@ -116,7 +116,7 @@ public:
     // so and the camera stays. Returns whether it moved the camera.
     bool fitToView();
 
-    // Fit All Views (docs/WORKSPACES.md §3.5.7): fits every viewport on screen (open, its
+    // Fit All Views (docs/done/WORKSPACES.md §3.5.7): fits every viewport on screen (open, its
     // tab in front), each keeping its view. `what`: "selection" (else the whole stage),
     // or "stage".
     static void fitAllViews(const QString& what = QStringLiteral("selection"));
@@ -126,10 +126,10 @@ public:
 
     // Reset Camera: the default perspective view; an axis view stays that view, at the
     // origin. Detached from a stage camera, it looks through that camera again first
-    // (docs/VIEWPORT_CAMERA.md §2.1). Through a stage camera that's Locked, it does nothing.
+    // (docs/done/VIEWPORT_CAMERA.md §2.1). Through a stage camera that's Locked, it does nothing.
     void resetCamera();
 
-    // Looking through the stage's cameras (docs/VIEWPORT_CAMERA.md). `path`: one of the
+    // Looking through the stage's cameras (docs/done/VIEWPORT_CAMERA.md). `path`: one of the
     // stage's UsdGeomCamera prims, or empty for the orbit camera, where it was. False for a
     // path that isn't a camera of the stage.
     bool lookThrough(const PXR_NS::SdfPath& path);
@@ -148,7 +148,7 @@ public:
     // when it shows the stage, else the oldest open one that does. Null for none.
     static ViewportViewPanel* viewportFor(const StageRefPtr& stage);
 
-    // Workspaces (docs/WORKSPACES.md §3.5): a workspace entry's camera, the view as a
+    // Workspaces (docs/done/WORKSPACES.md §3.5): a workspace entry's camera, the view as a
     // workspace names it, and fitting without a toast. A fit asked for before the
     // viewport has a size happens once it has one.
     void applyWorkspaceCamera(const QJsonObject& camera) override;
@@ -162,7 +162,7 @@ public:
     bool canClose() override;
     // Something a plugin keeps going in a viewport, which closing would end: the guard
     // says whether `viewport` may close, and may ask the user (a broadcast does,
-    // docs/VIEWPORT_BROADCAST.md §2.1). An id for removeCloseGuard(). Main thread only.
+    // docs/done/VIEWPORT_BROADCAST.md §2.1). An id for removeCloseGuard(). Main thread only.
     using CloseGuard = std::function<bool(ViewportViewPanel* viewport)>;
     static int addCloseGuard(CloseGuard guard);
     static void removeCloseGuard(int id);
@@ -174,7 +174,7 @@ public:
     // override), with its key from kToggleHudShortcutKey.
     static QAction* addToggleHudAction(QWidget* window);
 
-    // The menu a HUD label opens (docs/VIEWPORT_HUD.md §3), filled in: Camera (Persp, Fit
+    // The menu a HUD label opens (docs/done/VIEWPORT_HUD.md §3), filled in: Camera (Persp, Fit
     // to View, Reset Camera), Renderer, Shading, or EditTarget (the stage's layers, the
     // edit target checked). The caller shows it.
     void populateHudMenu(QMenu* menu, HudItem item);
@@ -195,7 +195,7 @@ public:
     static usdcc::core::Signal<>& activeViewportChanged();
     // The renderer of the viewport showing `stage`: the one clicked last, else the oldest.
     // Empty when no viewport shows it. The Material Editor's preview follows it
-    // (docs/MATERIAL_EDITOR.md §7.5).
+    // (docs/done/MATERIAL_EDITOR.md §7.5).
     static PXR_NS::TfToken rendererFor(const StageRefPtr& stage);
     // Fired when a viewport opens or closes, is clicked, or switches stage, renderer or render
     // pass: when rendererFor() or viewportFor() may say something else. Main thread only.
@@ -206,19 +206,19 @@ public:
     // the "viewport_renderer_settings_changed" Python event.
     static usdcc::core::Signal<ViewportViewPanel*>& anyRendererSettingsChanged();
 
-    // The grid and background (docs/VIEWPORT_GRID.md). A viewport shows the Settings >
+    // The grid and background (docs/done/VIEWPORT_GRID.md). A viewport shows the Settings >
     // Viewport defaults, except for what it overrides; a value it doesn't override
     // follows its setting when that changes.
     ViewportDisplayOverrides displayOverrides() const { return m_displayOverrides; }
-    // The RenderPass prim shown (docs/RENDER_PASSES.md §6), or empty for the full scene. Kept in
-    // sessions and by Duplicate; the options menu's Render Pass sets it.
+    // The RenderPass prim shown (docs/in-progress/RENDER_PASSES.md §6), or empty for the full
+    // scene. Kept in sessions and by Duplicate; the options menu's Render Pass sets it.
     void setRenderPass(const PXR_NS::SdfPath& pass);
     const PXR_NS::SdfPath& renderPass() const;
-    // Color By (docs/PRIMVAR_VIEWER.md §17): what the geometry is colored by. Kept in sessions
+    // Color By (docs/done/PRIMVAR_VIEWER.md §17): what the geometry is colored by. Kept in sessions
     // and by Duplicate; the options menu's Color By sets it.
     void setPrimvarColoring(const PrimvarColoring& coloring);
     const PrimvarColoring& primvarColoring() const;
-    // Primvar visualizations (docs/PRIMVAR_VISUALIZERS.md): lines along normals and the like.
+    // Primvar visualizations (docs/done/PRIMVAR_VISUALIZERS.md): lines along normals and the like.
     // Kept in sessions and by Duplicate; the options menu's Visualize sets them.
     void setPrimvarVisualizations(const PrimvarVisualizations& visualizations);
     const PrimvarVisualizations& primvarVisualizations() const;
@@ -231,7 +231,7 @@ public:
     // at a time, raised if it's already open.
     QDialog* showDisplayDialog();
 
-    // The render delegates' own settings (docs/VIEWPORT_DISPLAY.md §7): a viewport uses
+    // The render delegates' own settings (docs/done/VIEWPORT_DISPLAY.md §7): a viewport uses
     // Settings > Renderers' values, except for what it overrides, per renderer. Overrides
     // of a renderer that isn't in use are kept for when it is.
     using RendererOverrides = std::map<PXR_NS::TfToken, RendererSettingValues>;  // by plugin
@@ -256,11 +256,11 @@ public:
     // The duplicate shares this panel's ToolSet.
     ViewPanel* duplicate(QWidget* parent = nullptr) const override;
     // The camera, the renderer, and the display and renderer settings overrides
-    // (docs/SESSIONS.md §2.4).
+    // (docs/done/SESSIONS.md §2.4).
     QJsonObject saveSessionState() const override;
     void restoreSessionState(const QJsonObject& state) override;
 
-    // While busy (docs/PANEL_BUSY.md §4): the viewport's last frame, which it has even when
+    // While busy (docs/done/PANEL_BUSY.md §4): the viewport's last frame, which it has even when
     // covered, in place of a screen grab.
     QImage busySnapshot(QWidget* container) override;
 
@@ -310,13 +310,13 @@ private:
     void addAovEntries(QMenu* menu);
     void addShadingEntries(QMenu* menu);
     void addCameraEntries(QMenu* menu);
-    // The workspace camera's "path" (docs/WORKSPACES.md §3.5.5): looks through it, once the
+    // The workspace camera's "path" (docs/done/WORKSPACES.md §3.5.5): looks through it, once the
     // stage has it. Whether it does.
     bool lookThroughSpecCamera();
     // The orbit camera's view as `like` would see it (its aperture's shape, its clipping).
     PXR_NS::GfCamera viewAsCamera(const PXR_NS::GfCamera& like) const;
 
-    // The HUD's counts (docs/VIEWPORT_HUD.md §2.3), a slice at a time on the main thread,
+    // The HUD's counts (docs/done/VIEWPORT_HUD.md §2.3), a slice at a time on the main thread,
     // as the stage is edited there. `reset` drops the numbers shown until new ones come.
     bool countsWanted() const;
     void recountStage(bool reset);

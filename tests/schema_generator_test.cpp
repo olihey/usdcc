@@ -1,4 +1,4 @@
-// Generating a codeless schema library (docs/SCHEMAS.md §5.3) with the app's
+// Generating a codeless schema library (docs/done/SCHEMAS.md §5.3) with the app's
 // own Python and OpenUSD's usdGenSchema: a library, one that builds on it,
 // the checks stopping one before usdGenSchema runs, usdGenSchema's own failure
 // leaving the old files, and the trial that loads the result in a process of

@@ -4,7 +4,7 @@
 #   usdcc_usd_python    usdcc/_usd.pyd, usdcc.usd's native part in a plain python
 #   (the app's own embedded module, _usdcc_app, is in src/cpp/scripting)
 # usdcc/usd.py (src/python) picks whichever of the two is there
-# (docs/SCRIPTING.md §4.1).
+# (docs/done/SCRIPTING.md §4.1).
 #
 # Deliberately does NOT use pybind11_add_module()/the pybind11 target: those
 # are tied to whichever Python pybind11 finds by itself, which is why its search
@@ -12,7 +12,7 @@
 # into the SAME Python that OpenUSD's own pxr_boost::python bindings were
 # built against: USDCC_PYTHON_* (cmake/modules/UsdccPython.cmake). An earlier
 # version found "the first python on PATH" instead, and so could end up built
-# for a different Python than pxr (docs/SCRIPTING.md §1).
+# for a different Python than pxr (docs/done/SCRIPTING.md §1).
 if(NOT USDCC_PYTHON_FOUND)
     message(STATUS "usdcc.usd Python bindings: OpenUSD's Python not found; skipping.")
     return()

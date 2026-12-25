@@ -1,6 +1,6 @@
 #pragma once
 
-// A stage's UsdRender prims, as final rendering reads and writes them (docs/FINAL_RENDER.md
+// A stage's UsdRender prims, as final rendering reads and writes them (docs/done/FINAL_RENDER.md
 // §2). A RenderSettings prim holds:
 // - UsdRender's own attributes: camera, resolution, pixel aspect, products and their vars;
 // - each renderer's settings, namespaced ("arnold:AA_samples", "embree:convergedSamplesPerPixel");
@@ -39,7 +39,7 @@ struct USDCC_RENDER_API JobOptions {
     int tilesY = 1;
     double timeLimit = 0.0;                // usdcc:render:timeLimit, seconds per task; 0: until done
     // Not on the prim: where the job goes is the app's choice when it is submitted (PeerDispatch,
-    // the bottom of the Render Settings panel; docs/FINAL_RENDER.md §7).
+    // the bottom of the Render Settings panel; docs/done/FINAL_RENDER.md §7).
     // Who renders: "local" (this instance), "both" (this instance and peers that are render
     // nodes), "peers" (only them) or "queue" (a render queue server's, RenderQueueClient).
     std::string distribute = "local";
@@ -84,8 +84,8 @@ inline constexpr const char* tiles = "usdcc:render:tiles";
 inline constexpr const char* timeLimit = "usdcc:render:timeLimit";
 }  // namespace jobattr
 
-// The viewport display options a RenderSettings prim sets for itself (docs/FINAL_RENDER.md §2.4).
-// Purposes aren't here: they're UsdRender's includedPurposes.
+// The viewport display options a RenderSettings prim sets for itself
+// (docs/done/FINAL_RENDER.md §2.4). Purposes aren't here: they're UsdRender's includedPurposes.
 namespace displayattr {
 inline constexpr const char* shading = "usdcc:render:display:shading";        // token
 inline constexpr const char* complexity = "usdcc:render:display:complexity";  // token
@@ -188,9 +188,9 @@ USDCC_RENDER_API bool setFieldValue(const PXR_NS::UsdPrim& settings, const Rende
 // The authored value of `field`, or empty.
 USDCC_RENDER_API PXR_NS::VtValue fieldValue(const PXR_NS::UsdPrim& settings, const RenderSettingField& field);
 
-// Roles (docs/FINAL_RENDER.md §2.2). The value of `field`'s role on `settings`, in the field's units
-// (divided by roleScale, an int rounded) and its default's type. Empty when the field has no role,
-// the role's attribute isn't authored, or it isn't a number.
+// Roles (docs/done/FINAL_RENDER.md §2.2). The value of `field`'s role on `settings`, in the field's
+// units (divided by roleScale, an int rounded) and its default's type. Empty when the field has no
+// role, the role's attribute isn't authored, or it isn't a number.
 USDCC_RENDER_API PXR_NS::VtValue roleValue(const PXR_NS::UsdPrim& settings, const RenderSettingField& field);
 // fieldValue(), else roleValue(): what a renderer with `field` takes from `settings`.
 USDCC_RENDER_API PXR_NS::VtValue fieldOrRoleValue(const PXR_NS::UsdPrim& settings, const RenderSettingField& field);
@@ -212,7 +212,8 @@ USDCC_RENDER_API bool setJobOption(const PXR_NS::UsdPrim& settings, const char* 
 // edit target). In the stage's edit target.
 USDCC_RENDER_API PXR_NS::SdfPath createRenderSettings(const PXR_NS::UsdStagePtr& stage);
 
-// Settings > Final Render (docs/FINAL_RENDER.md §5.4): the defaults for what a prim doesn't say.
+// Settings > Final Render (docs/done/FINAL_RENDER.md §5.4): the defaults for what a prim doesn't
+// say.
 USDCC_RENDER_API void defineFinalRenderSettings();
 USDCC_RENDER_API std::string defaultOutputFolder();
 

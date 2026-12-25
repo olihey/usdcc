@@ -72,7 +72,7 @@ private:
 };
 
 // A view panel that shows its stage rendered by a renderer that isn't Hydra's,
-// such as native RTX or V-Ray in a helper process (docs/RENDER_VIEW_PANEL.md). This
+// such as native RTX or V-Ray in a helper process (docs/done/RENDER_VIEW_PANEL.md). This
 // class is the renderer-independent part: the toolbar's icons (Render/Stop, Refresh,
 // Save Image, Settings), the options menu (Camera, Resolution, Update on Edits, then
 // the renderer's own options), the image, the status line, and following the camera,
@@ -105,7 +105,7 @@ public:
     void showImage(const QImage& image);
     // Shows a rendered image in the working space's linear values: a float format
     // (Format_RGBA32FPx4, RGBA16FPx4, ...). The panel keeps it and shows it through
-    // the view transform (docs/COLOR_MANAGEMENT.md §6), on a worker thread; image()
+    // the view transform (docs/done/COLOR_MANAGEMENT.md §6), on a worker thread; image()
     // is the result, once it's there. A newer image replaces one still waiting.
     void showLinearImage(const QImage& image);
     const QImage& image() const;
@@ -113,7 +113,7 @@ public:
     const QImage& linearImage() const { return m_linearImage; }
 
     // The OCIO view this panel shows with: "" for Settings > Color Management's
-    // (docs/COLOR_MANAGEMENT.md §3.3). In its options menu, View Transform; kept in
+    // (docs/done/COLOR_MANAGEMENT.md §3.3). In its options menu, View Transform; kept in
     // sessions. colorTransformChanged() follows it, and the settings.
     const std::string& colorView() const { return m_colorView; }
     void setColorView(const std::string& view);
@@ -146,7 +146,7 @@ public:
     // What the image is seen through now, at renderSize()'s aspect ratio. A camera prim is
     // read at renderTime().
     RenderCamera currentCamera() const;
-    // The time it renders (docs/ANIMATION.md phase 5): the stage's, as the timeline shows
+    // The time it renders (docs/done/ANIMATION.md phase 5): the stage's, as the timeline shows
     // it. A renderer renders the stage as it is then.
     double renderTime() const;
     // Whether anything on the stage is animated: when nothing is, a new time changes
@@ -170,7 +170,7 @@ public:
     // Whether this renders again after edits (the Update on Edits check box).
     bool updatesOnEdits() const;
 
-    // --- The renderer's settings (docs/RENDER_VIEW_PANEL.md §9) ------------------------------
+    // --- The renderer's settings (docs/done/RENDER_VIEW_PANEL.md §9) -------------------------
     // What settingsSchema() lists, in final renders' shape, each with this panel's own value or
     // else its default. Shown in the options menu's Render Settings, kept in sessions; Duplicate
     // copies them (setSettingOverrides()). Keyed by RenderSettingField::rendererKey.
@@ -214,7 +214,7 @@ public:
     bool loadSettingsFromStage(std::vector<std::string>* skipped = nullptr);
 
     // The picture shown now, in display colors, for those who send it elsewhere (a viewport
-    // broadcast, docs/VIEWPORT_BROADCAST.md phase 5). image(); for a renderer that presents
+    // broadcast, docs/done/VIEWPORT_BROADCAST.md phase 5). image(); for a renderer that presents
     // on its own (RTX), what it read back last, or a null image.
     virtual QImage currentImage() const { return m_readBack.isNull() ? image() : m_readBack; }
 

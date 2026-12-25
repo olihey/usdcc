@@ -1,6 +1,6 @@
 #usda 1.0
 (
-    doc = """Rigid-body test scene for usdcc's physics simulation (docs/PHYSICS.md).
+    doc = """Rigid-body test scene for usdcc's physics simulation (docs/done/PHYSICS.md).
 Only UsdPhysics schemas, no PhysxSchema. Metres, kilograms, Y up, 24 fps, 10 seconds.
 
 What each group checks:

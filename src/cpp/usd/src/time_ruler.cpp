@@ -174,7 +174,7 @@ void TimeRuler::paintEvent(QPaintEvent*) {
         p.fillRect(QRectF(from, bottom - height, std::max(to - from, 2.0), height), band);
     }
 
-    // The selection's keys (docs/ANIMATION.md phase 2): a diamond each, along the bottom.
+    // The selection's keys (docs/done/ANIMATION.md phase 2): a diamond each, along the bottom.
     if (!m_keys.empty()) {
         const double size = pixels(4);
         p.setPen(Qt::NoPen);

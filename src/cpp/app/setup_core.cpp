@@ -22,23 +22,23 @@
 namespace usdcc::app {
 
 void defineAppSettings(QApplication& app) {
-    // Preferences (docs/SETTINGS.md) from usdcc.ini, USD's environment, the OCIO config, and
+    // Preferences (docs/done/SETTINGS.md) from usdcc.ini, USD's environment, the OCIO config, and
     // the Python and plugins settings (shared with usdcc_node, startup.h).
     installSettings();
     ui::theme::apply(app);
     scripting::SessionController::defineSettings();
 #if USDCC_FEATURE_UPDATES
-    // Settings > Updates (docs/UPDATES.md §4).
+    // Settings > Updates (docs/done/UPDATES.md §4).
     AppUpdates::defineSettings();
 #endif
 #if USDCC_FEATURE_PACKS
-    // Settings > Updates > Packs (docs/USD_PLUGINS.md §10).
+    // Settings > Updates > Packs (docs/in-progress/USD_PLUGINS.md §10).
     AppPacks::defineSettings();
 #endif
     // Settings > Viewport's grid and background, there before any viewport opens.
     usd::defineViewportDisplaySettings();
     usd::defineMaterialPreviewSettings();
-    // Settings > Navigation: the mouse scheme every view goes by (docs/NAVIGATION.md).
+    // Settings > Navigation: the mouse scheme every view goes by (docs/done/NAVIGATION.md).
     ui::defineNavigationSettings();
 }
 
@@ -46,9 +46,9 @@ void loadPlugins(AppContext& ctx) {
     const CommandLine& commandLine = ctx.commandLine;
     // Reads the plugins' manifests and registers their USD files, running none
     // of their code. Before anything can make a stage: USD's schema registry
-    // doesn't take in a plugin's schemas once it exists (docs/PLUGINS.md §3.1).
-    // The packs usdcc downloaded (docs/USD_PLUGINS.md §10) are plugins too, made loadable
-    // first; `packs` holds them in use for as long as the app runs.
+    // doesn't take in a plugin's schemas once it exists (docs/done/PLUGINS.md §3.1).
+    // The packs usdcc downloaded (docs/in-progress/USD_PLUGINS.md §10) are plugins too, made
+    // loadable first; `packs` holds them in use for as long as the app runs.
     make(ctx.packs, scripting::PackStore::defaultOptions());
     bool load = !commandLine.isSet(commandLine.noPlugins);
 #if USDCC_FEATURE_PACKS
@@ -61,16 +61,16 @@ void loadPlugins(AppContext& ctx) {
     // The schema libraries in the plugins' USD folders, and Settings > Assets.
     configurePluginUsd(*ctx.plugins);
     // Settings > Materials > MDL, and the MDL modules in its folders for the Material Editor
-    // (docs/MATERIAL_EDITOR.md §3.5). After the scan, as Sdr is created by the first use.
+    // (docs/done/MATERIAL_EDITOR.md §3.5). After the scan, as Sdr is created by the first use.
     usd::defineMdlSettings();
-    // What each render delegate lists, kept from run to run (docs/VIEWPORT_DISPLAY.md §7):
+    // What each render delegate lists, kept from run to run (docs/done/VIEWPORT_DISPLAY.md §7):
     // before the first thing that asks one.
     usd::setRendererSettingsFile(QDir(ui::userCacheFolder()).filePath(QStringLiteral("renderer-settings.json")).toStdString());
     // Settings > Viewport > Renderer: its choices are the render delegates, the packs' too.
     usd::defineViewportRendererSetting();
     // Settings > Renderers: each render delegate's own settings, all of them listed only
     // when the dialog opens, as some take a while (a viewport defines its renderer's itself).
-    // Final renders (docs/FINAL_RENDER.md): Settings > Final Render, and every Hydra render
+    // Final renders (docs/done/FINAL_RENDER.md): Settings > Final Render, and every Hydra render
     // delegate as a renderer (Arnold's too, set up above). Plugins add theirs when they start.
     registerRenderers();
     ctx.hooks.install(&ui::SettingsDialog::setBeforeShow, []() {

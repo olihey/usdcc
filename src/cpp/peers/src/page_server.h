@@ -16,7 +16,7 @@ class QWebSocketServer;
 
 namespace usdcc::peers {
 
-// The room's HTTP side (docs/PEERS.md §6.1): the guests' page on `/`, and the WebSocket
+// The room's HTTP side (docs/done/PEERS.md §6.1): the guests' page on `/`, and the WebSocket
 // upgrade on `/ws`, both on the room's one port. An upgrade from a page (it has an
 // `Origin`) is accepted only from the room's own page or an origin the host allowed,
 // so another site open in a guest's browser can't connect; the secret in the first

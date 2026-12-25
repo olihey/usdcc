@@ -1,5 +1,5 @@
 """The API's writing calls, on the S3 store in memory: uploads, a delete, a move
-(docs/ASSET_SERVER_IMPLEMENTATION.md §6.1)."""
+(docs/in-progress/ASSET_SERVER_IMPLEMENTATION.md §6.1)."""
 
 from __future__ import annotations
 

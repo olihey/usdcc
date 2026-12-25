@@ -1,6 +1,6 @@
 #pragma once
 
-// Linear images to and from OpenEXR (docs/COLOR_MANAGEMENT.md §6): what a render view panel's
+// Linear images to and from OpenEXR (docs/done/COLOR_MANAGEMENT.md §6): what a render view panel's
 // Save Image writes for "OpenEXR, linear", the renderer's working-space values with no view
 // transform. OpenEXR comes from the OpenUSD install, as OpenColorIO does; built without it,
 // linearExrAvailable() is false and nothing is written. Qt-free.
@@ -35,7 +35,7 @@ struct LinearExrLayer {
     std::map<std::string, std::string> metadata;
 };
 
-// Several layers of one image size in one file (final renders' AOVs, docs/FINAL_RENDER.md
+// Several layers of one image size in one file (final renders' AOVs, docs/done/FINAL_RENDER.md
 // §4.3): a file of several parts, so that a program reads only those it needs, or an ordinary
 // one when all are in the same part. False, with `error` saying why, when it can't.
 bool writeLinearExrLayers(const std::string& path, const std::vector<LinearExrLayer>& layers, int width, int height,

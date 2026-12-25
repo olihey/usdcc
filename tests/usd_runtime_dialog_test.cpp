@@ -1,4 +1,4 @@
-// Help > USD Runtime (docs/USD_RUNTIME.md §2): the tabs show what was
+// Help > USD Runtime (docs/done/USD_RUNTIME.md §2): the tabs show what was
 // collected, the filters hide rows, a Debug Flags checkbox turns its TF_DEBUG
 // flag on at once, and Copy puts the text on the clipboard. Runs in
 // usdcc_ui_tests (offscreen).

@@ -63,7 +63,7 @@ USDCC_TEST(about_dialog) {
         CHECK(copy, "and says so");
     }
 
-    // The studio configs (docs/STUDIO_CONFIG.md §10): each with where it's from and its state.
+    // The studio configs (docs/done/STUDIO_CONFIG.md §10): each with where it's from and its state.
     {
         AboutDialog::Info withStudio = info;
         withStudio.studioConfigs = {
@@ -90,8 +90,8 @@ USDCC_TEST(about_dialog) {
     CHECK(release.text().startsWith("usdcc 0.2.0\nBuilt: "), "nor does its text, and no commit without one: %s",
           qPrintable(release.text()));
 
-    // The features the build has (docs/BUILD_OPTIONS.md §5): rows under the components, and
-    // in the text.
+    // The features the build has (docs/in-progress/BUILD_OPTIONS.md §5): rows under the components,
+    // and in the text.
     CHECK(current.features.size() == int(usdcc::core::buildFeatures().size()) && !current.features.isEmpty(),
           "the build's features: %d", int(current.features.size()));
     info.features = {{QStringLiteral("Viewport Broadcast"), true}, {QStringLiteral("Remote support"), false}};

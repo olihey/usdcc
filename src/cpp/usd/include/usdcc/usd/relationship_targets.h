@@ -8,7 +8,7 @@
 
 namespace usdcc::usd {
 
-// What a relationship expects to target (docs/RELATIONSHIPS.md). USD's schemas
+// What a relationship expects to target (docs/done/RELATIONSHIPS.md). USD's schemas
 // don't record it, and USD lets a relationship target anything, so this is ours:
 // a runtime registry, from C++ and from Python (usdcc.usd), that the app fills
 // with the same calls a plugin uses.

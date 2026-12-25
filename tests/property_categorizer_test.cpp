@@ -1,5 +1,5 @@
 // PropertyCategorizer: sections, their order and labels for representative
-// prims (docs/ATTRIBUTE_EDITOR.md §5), plus the label helpers.
+// prims (docs/done/ATTRIBUTE_EDITOR.md §5), plus the label helpers.
 #include "test_harness.h"
 
 #include "usdcc/usd/property_categorizer.h"

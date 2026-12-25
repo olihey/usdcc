@@ -1,4 +1,4 @@
-# The plain http:// and https:// protocol of remote assets (docs/HTTP_RESOLVER.md).
+# The plain http:// and https:// protocol of remote assets (docs/done/HTTP_RESOLVER.md).
 usdcc_add_asset_protocol(usdccHttpProtocol
     ID org.usdcc.http-assets
     NAME "HTTP Assets"

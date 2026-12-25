@@ -1,6 +1,6 @@
 #pragma once
 
-// Asset paths of a named protocol (docs/REMOTE_ASSETS.md §3):
+// Asset paths of a named protocol (docs/in-progress/REMOTE_ASSETS.md §3):
 //
 //     webdav://studio/chars/hero.usd          logical: what layers hold
 //     webdav://studio~7c21/chars/hero.usd     resolved: names the stack it was found through (§5)
@@ -45,7 +45,7 @@ std::string percentDecode(const std::string& text);
 std::string percentEncodePath(const std::string& path);
 // Every byte but A-Z a-z 0-9 - . _ ~ escaped, and '/' too unless `keepSlash`: what an
 // S3 key and a query value must be, as their signatures are made of them as escaped
-// (docs/S3_RESOLVER.md §8.1).
+// (docs/done/S3_RESOLVER.md §8.1).
 std::string percentEncodeStrict(const std::string& text, bool keepSlash);
 
 // A short, stable hash as lowercase hex: the same in every process and build, as it

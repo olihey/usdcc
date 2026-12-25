@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/olihey/usdcc/resources/workspaces/workspace.schema.json",
   "title": "usdcc workspace",
-  "description": "A predefined layout of usdcc's view panels (docs/WORKSPACES.md section 3). The app doesn't need this file to read workspaces; it's for editors.",
+  "description": "A predefined layout of usdcc's view panels (docs/done/WORKSPACES.md section 3). The app doesn't need this file to read workspaces; it's for editors.",
   "type": "object",
   "required": ["format", "version", "name", "layout"],
   "properties": {

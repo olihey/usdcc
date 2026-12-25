@@ -1,4 +1,4 @@
-# The relay of docs/PEERS.md §5.4, or the hub of §9, in a container.
+# The relay of docs/done/PEERS.md §5.4, or the hub of §9, in a container.
 #
 #   docker build -t usdcc-peers src/usdcc_peers
 #   docker run -d -p 8443:8443 -v /srv/relay:/data usdcc-peers \

@@ -1,5 +1,5 @@
-# FBX as a USD file format, through ufbx (docs/MESH_IMPORT.md §8.1): a usdcc plugin with only
-# a usd/ part, as the remote asset protocols are. ufbx (external/ufbx, v0.23.1, MIT or public
+# FBX as a USD file format, through ufbx (docs/in-progress/MESH_IMPORT.md §8.1): a usdcc plugin with
+# only a usd/ part, as the remote asset protocols are. ufbx (external/ufbx, v0.23.1, MIT or public
 # domain) is compiled into it, so it needs no SDK and ships in the standard package, where
 # Adobe's usdfbx can't (it links Autodesk's FBX SDK).
 set(_ufbx "${PROJECT_SOURCE_DIR}/external/ufbx")

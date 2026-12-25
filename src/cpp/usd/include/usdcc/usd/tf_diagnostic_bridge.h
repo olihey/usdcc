@@ -6,7 +6,7 @@
 
 namespace usdcc::usd {
 
-// Routes OpenUSD's diagnostics into the usdcc log (docs/LOGGING.md §3.3):
+// Routes OpenUSD's diagnostics into the usdcc log (docs/done/LOGGING.md §3.3):
 // every TF_STATUS, TF_WARN, TF_CODING_ERROR, TF_RUNTIME_ERROR, TF_ERROR and
 // TF_FATAL_ERROR, from C++ and from pxr Python, becomes a record with source
 // "usd", the diagnostic code as its category (TF_DIAGNOSTIC_WARNING_TYPE,

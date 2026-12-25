@@ -1,6 +1,6 @@
 #pragma once
 
-// The Broadcast side panel (docs/VIEWPORT_BROADCAST.md §2.1, phase 2): the link, the
+// The Broadcast side panel (docs/done/VIEWPORT_BROADCAST.md §2.1, phase 2): the link, the
 // watchers by name, the broadcast's chat, and Stop. Per watcher: Allow navigating (phase
 // 3) and Remove; Take back ends a watcher's navigating. With no broadcast it says how to
 // start one.

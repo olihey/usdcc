@@ -1,4 +1,4 @@
-// docs/SHARED_STAGE.md §11: peers in one process, their live layers joined by a pipe
+// docs/done/SHARED_STAGE.md §11: peers in one process, their live layers joined by a pipe
 // that orders like a room's host and delays at random. Random edits from every side
 // must end in identical layers; and the snapshot, undo, a deleted spec, a view-only
 // member, a drag, large batches and the check.

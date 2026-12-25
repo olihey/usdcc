@@ -1,4 +1,4 @@
-// What plugins add to the app (docs/PLUGINS.md phases 2 to 4): menu actions, prim
+// What plugins add to the app (docs/done/PLUGINS.md phases 2 to 4): menu actions, prim
 // menu entries, events, tools, panels that come back, the Plugin Manager, and the
 // example plugin. Needs PySide6 for the panels; without it this file isn't built.
 #include "python_test_app.h"
@@ -474,7 +474,7 @@ usdcc.tools.register_tool("test.wrong", "Wrong", WrongResult)
     app.undo.stack(open.stage)->undo();
     CHECK(!ctx.stage->GetPrimAtPath(PXR_NS::SdfPath("/A")).HasCustomDataKey(PXR_NS::TfToken("lift")), "undo takes it back");
 
-    // What a tool made in Python costs per mouse move (docs/PLUGINS.md §3.8).
+    // What a tool made in Python costs per mouse move (docs/done/PLUGINS.md §3.8).
     QElapsedTimer timer;
     timer.start();
     constexpr int kMoves = 2000;
@@ -808,7 +808,8 @@ USDCC_TEST(plugin_example) {
     CHECK(tool.buildGizmo(ctx).lines.empty(), "gone at the end of the drag");
     tools->setActive(usdcc::tools::kSelectTool);
 
-    // The primvar histogram example (docs/PRIMVAR_VIEWER.md §15): its view in the Primvars panel.
+    // The primvar histogram example (docs/done/PRIMVAR_VIEWER.md §15): its view in the Primvars
+    // panel.
     {
         const std::string histogram = "org.usdcc.primvar-histogram-example";
         const auto* example = manager.find(histogram);
@@ -836,7 +837,7 @@ USDCC_TEST(plugin_example) {
         app.stages.closeStage(primvars);
     }
 
-    // The primvar spikes example (docs/PRIMVAR_VISUALIZERS.md §9): a visualizer from Python,
+    // The primvar spikes example (docs/done/PRIMVAR_VISUALIZERS.md §9): a visualizer from Python,
     // built on the main thread.
     {
         const std::string spikes = "org.usdcc.primvar-spikes-example";
@@ -874,7 +875,7 @@ USDCC_TEST(plugin_example) {
         app.stages.closeStage(primvars);
     }
 
-    // The versioned files example (docs/ASSET_PATH_ACTIONS.md §5): commands on an asset path.
+    // The versioned files example (docs/done/ASSET_PATH_ACTIONS.md §5): commands on an asset path.
     const std::string versioned = "org.usdcc.versioned-files-example";
     {
         const auto* example = manager.find(versioned);
@@ -916,7 +917,7 @@ USDCC_TEST(plugin_example) {
 }
 #endif
 
-// A view of primvars made in Python (docs/PRIMVAR_VIEWER.md §9.2). plugin_example checks the
+// A view of primvars made in Python (docs/done/PRIMVAR_VIEWER.md §9.2). plugin_example checks the
 // histogram example, as it activates every example plugin.
 USDCC_TEST(plugin_primvar_views) {
     TestSettings settings;

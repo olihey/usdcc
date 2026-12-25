@@ -1,9 +1,9 @@
 #pragma once
 
-// A release's index of optional packs (docs/USD_PLUGINS.md §10), which tools/ci/pack_index.py
-// writes and the release attaches beside the packs' archives: what usdcc lists in View >
-// Plugins > Packs, and what it checks a download against. Only names, URLs and parsing
-// here, without the network, which AppPacks does.
+// A release's index of optional packs (docs/in-progress/USD_PLUGINS.md §10), which
+// tools/ci/pack_index.py writes and the release attaches beside the packs' archives: what usdcc
+// lists in View > Plugins > Packs, and what it checks a download against. Only names, URLs and
+// parsing here, without the network, which AppPacks does.
 
 #include <QByteArray>
 #include <QString>

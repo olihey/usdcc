@@ -1,6 +1,6 @@
 #pragma once
 
-// Qt glue for usdcc::core::Settings (docs/SETTINGS.md): the backend that
+// Qt glue for usdcc::core::Settings (docs/done/SETTINGS.md): the backend that
 // stores preferences in usdcc.ini, and helpers that hand a setting's value to
 // Qt as a QColor/QKeySequence and keep Qt objects in step with it.
 

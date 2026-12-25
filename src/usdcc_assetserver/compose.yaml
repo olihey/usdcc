@@ -1,5 +1,5 @@
-# The asset server of docs/ASSET_SERVER.md §4 on one machine: the store, a library in it, and
-# the server.
+# The asset server of docs/in-progress/ASSET_SERVER.md §4 on one machine: the store, a library in
+# it, and the server.
 #
 #   STORE_ACCESS_KEY=… STORE_SECRET_KEY=… STORE_EVENTS_TOKEN=… docker compose up
 #   docker compose run --rm server users add anna --state /state --library '*' --may admin
@@ -25,7 +25,7 @@ services:
       RUSTFS_SECRET_KEY: ${STORE_SECRET_KEY:?the store's secret key}
       # Its own web page: nothing here needs it.
       RUSTFS_CONSOLE_ENABLE: "false"
-      # Every write and delete, posted to the server (docs/ASSET_SERVER.md §8.1).
+      # Every write and delete, posted to the server (docs/in-progress/ASSET_SERVER.md §8.1).
       RUSTFS_NOTIFY_ENABLE: "true"
       RUSTFS_NOTIFY_WEBHOOK_ENABLE_PRIMARY: "on"
       RUSTFS_NOTIFY_WEBHOOK_ENDPOINT_PRIMARY: http://server:8443/store-events

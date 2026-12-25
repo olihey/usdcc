@@ -1,6 +1,6 @@
 #pragma once
 
-// The Dope Sheet (docs/ANIMATION.md phase 3): the keys of animated prims, a row per prim and,
+// The Dope Sheet (docs/done/ANIMATION.md phase 3): the keys of animated prims, a row per prim and,
 // under it, a row per animated attribute, against one time axis with the timeline's ruler
 // over it. Keys are picked by clicking or by a box, moved by dragging, scaled by the handles at
 // the ends of the picked keys' span, and deleted, copied and pasted with the usual keys. Every
@@ -76,7 +76,7 @@ private:
         Box,
         Navigate
     };
-    // A pan or zoom from the mouse (docs/NAVIGATION.md), of the time: the rows scroll
+    // A pan or zoom from the mouse (docs/done/NAVIGATION.md), of the time: the rows scroll
     // with the tree.
     void navigate(const usdcc::ui::NavigationStep& step);
     // A key's time as drawn while a move or scale is being dragged.

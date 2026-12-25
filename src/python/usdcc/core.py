@@ -1,4 +1,4 @@
-"""usdcc.core: the usdcc log from Python (docs/LOGGING.md, docs/SCRIPTING.md section 4.1).
+"""usdcc.core: the usdcc log from Python (docs/done/LOGGING.md, docs/done/SCRIPTING.md section 4.1).
 
 Python's own logging module already reaches the log inside the app (see
 usdcc.log); this is for posting with an explicit category and level, and for
@@ -26,7 +26,7 @@ def log(level: int, category: str, message: str, details: str = "", toast: bool 
     """Posts a record (source "python") to the log. No-op outside the app.
 
     `toast` True (or "sticky", to stay until dismissed) also shows it as a
-    toast notification (docs/NOTIFICATIONS.md), whatever levels the log keeps:
+    toast notification (docs/done/NOTIFICATIONS.md), whatever levels the log keeps:
     titled `title` (else the level's name), of `kind` ("info", "success",
     "warning", "error"; else the level's), the message (and details) as its
     body.

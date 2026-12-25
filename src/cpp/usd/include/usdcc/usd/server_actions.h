@@ -1,7 +1,7 @@
 #pragma once
 
-// Commands on asset servers (docs/ASSET_PATH_ACTIONS.md §5.5): what a protocol's plugin adds to
-// the status bar's environment menu and the Asset Servers editor's row menu, such as "Open the
+// Commands on asset servers (docs/done/ASSET_PATH_ACTIONS.md §5.5): what a protocol's plugin adds
+// to the status bar's environment menu and the Asset Servers editor's row menu, such as "Open the
 // Server's Web Page" or "Manage Labels...". A registry, and the context a command runs with: an
 // environment and its servers. No Qt, so that a plain Python has the same commands. Main thread
 // only, as menus are.
@@ -68,7 +68,8 @@ private:
 std::optional<std::string> runServerAction(const std::string& id, const ServerActionContext& context);
 
 // The context of `environment` in `config`: its servers, and those of the environments it
-// extends (docs/ASSET_SOURCES.md §4). An environment the configuration doesn't have: none.
+// extends (docs/in-progress/ASSET_SOURCES.md §4). An environment the configuration doesn't have:
+// none.
 ServerActionContext environmentServerContext(const usdcc::assets::Config& config, const std::string& environment);
 // The context of one server, as the editor's row has it.
 ServerActionContext serverRowContext(const usdcc::assets::Endpoint& endpoint);

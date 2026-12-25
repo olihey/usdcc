@@ -1,4 +1,4 @@
-// Jolt Physics, usdcc's physics backend (docs/PHYSICS.md §4.1): a bundled plugin, built
+// Jolt Physics, usdcc's physics backend (docs/done/PHYSICS.md §4.1): a bundled plugin, built
 // and enabled in every build. All it does is register the backend; the timeline and the
 // Physics menu drive it.
 #include "jolt_backend.h"

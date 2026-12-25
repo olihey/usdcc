@@ -1,4 +1,4 @@
-// The Dependencies panel (docs/COMPOSITION_ARCS.md §7): a row per file,
+// The Dependencies panel (docs/in-progress/COMPOSITION_ARCS.md §7): a row per file,
 // missing ones red and first, the prims under each; selecting the prims
 // using a file; unloading and loading a payload everywhere as undo steps;
 // and following the stage's changes; a row's asset path commands, which rewrite every place that

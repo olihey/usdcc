@@ -1,6 +1,6 @@
 #pragma once
 
-// Answers of servers a menu reads without waiting (docs/ASSET_PATH_ACTIONS.md §7): what the
+// Answers of servers a menu reads without waiting (docs/done/ASSET_PATH_ACTIONS.md §7): what the
 // user may do, the revisions of a path. One not known yet is asked on another thread, once
 // however often it's read, and the answer listener (no_wait.h) told when it comes. A good
 // answer, or a server's "not supported", is kept for `keep`; a failure for `retry`, so a

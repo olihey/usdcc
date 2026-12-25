@@ -76,14 +76,14 @@ class CameraGizmos;
 struct PrimGizmo;
 struct GizmoView;
 
-// How the viewport draws what's selected (docs/VIEWPORT_SELECTION.md).
+// How the viewport draws what's selected (docs/done/VIEWPORT_SELECTION.md).
 enum class SelectionStyle {
     Solid,      // filled with the selection color
     Outline,    // a line around the selection's silhouette
     Wireframe,  // the selection's edges
 };
 
-// How the viewport shades the stage (docs/VIEWPORT_DISPLAY.md §3.1). Only Storm draws
+// How the viewport shades the stage (docs/done/VIEWPORT_DISPLAY.md §3.1). Only Storm draws
 // them; any other renderer is always Smooth Shaded.
 enum class ShadingMode {
     SmoothShaded,       // DRAW_SHADED_SMOOTH
@@ -101,7 +101,7 @@ enum class Complexity {
     VeryHigh
 };
 
-// Which of the stage's lights or cameras are drawn as gizmos (docs/VIEWPORT_LIGHTS.md §5):
+// Which of the stage's lights or cameras are drawn as gizmos (docs/done/VIEWPORT_LIGHTS.md §5):
 // none, only those that are selected (or under a selected prim), or all of them.
 enum class GizmoDisplay {
     Off,
@@ -135,17 +135,17 @@ public:
     void setStage(const PXR_NS::UsdStageRefPtr& stage);
 
     // The time the stage is drawn, picked and its gizmos placed at: its panel hands on
-    // Stage::timeCode() (docs/ANIMATION.md §4.1). Default until then, as for a preview,
+    // Stage::timeCode() (docs/done/ANIMATION.md §4.1). Default until then, as for a preview,
     // whose stage has no timeline. Draws a new frame when it changed.
     void setTime(PXR_NS::UsdTimeCode time);
     PXR_NS::UsdTimeCode time() const { return m_time; }
     // The time of the last frame drawn with a stage: what grabFrame() shows (a playblast
-    // waits for it, docs/ANIMATION.md phase 5).
+    // waits for it, docs/done/ANIMATION.md phase 5).
     PXR_NS::UsdTimeCode renderedTime() const { return m_renderedTime; }
     // Whether the last frame was the renderer's last word: a progressive one has more to do
     // until it's converged. Not while a change waits for its frame.
     bool isConverged() const { return !m_converging && !m_frameDue; }
-    // The resolution gate (docs/VIEWPORT_CAMERA.md §4): the image's size, nothing for Fill
+    // The resolution gate (docs/done/VIEWPORT_CAMERA.md §4): the image's size, nothing for Fill
     // Viewport (or Render Settings on a stage without them); and where the gate is in the
     // window, in logical pixels: the whole window without a resolution.
     std::optional<Resolution> gateResolution() const;
@@ -159,7 +159,7 @@ public:
     // Whether firstFrameRendered() has already fired for the current stage.
     bool hasRenderedFirstFrame() const { return m_firstFrameRendered; }
     // The last frame drawn, at the window's size in pixels; null before the first. For a
-    // session's preview where the screen can't be captured (docs/SESSIONS.md §6.2). A
+    // session's preview where the screen can't be captured (docs/done/SESSIONS.md §6.2). A
     // change still waiting for its frame (setSelectedPaths(), setDisplayOptions(), a camera
     // move) is drawn first, so the picture is the viewport's as it is now.
     QImage grabFrame();
@@ -211,13 +211,13 @@ public:
         double yaw = kDefaultOrbitYaw;
         double pitch = kDefaultOrbitPitch;  // above the ground, looking down
         // Orthographic: the view's height in scene units, instead of the distance
-        // (docs/WORKSPACES.md §3.5.3).
+        // (docs/done/WORKSPACES.md §3.5.3).
         bool orthographic = false;
         double orthoSize = kDefaultOrbitDistance;
         // The named view it was put on (Top, Front, ...); Persp once orbited.
         CameraView view = CameraView::Persp;
         // Turned about the way it looks, in degrees (orbitCameraAxes()): what a stage
-        // camera it left had (docs/VIEWPORT_CAMERA.md §2.3).
+        // camera it left had (docs/done/VIEWPORT_CAMERA.md §2.3).
         double roll = 0.0;
     };
     CameraState cameraState() const;
@@ -225,7 +225,7 @@ public:
     void setCameraState(const CameraState& state);
 
     // Looking through one of the stage's UsdGeomCamera prims instead of the orbit camera
-    // (docs/VIEWPORT_CAMERA.md §3), as it is at the viewport's time. An empty path looks
+    // (docs/done/VIEWPORT_CAMERA.md §3), as it is at the viewport's time. An empty path looks
     // through the orbit camera again, where it was: its state is kept meanwhile. False,
     // changing nothing, for a path that isn't a camera of the stage.
     bool setStageCamera(const PXR_NS::SdfPath& path);
@@ -250,7 +250,7 @@ public:
     // it was and stageCameraLost() says so. Its panel calls this on the stage's notices.
     void stageCameraEdited();
 
-    // Looks from a named view (docs/WORKSPACES.md §3.5.2), keeping the target, on the
+    // Looks from a named view (docs/done/WORKSPACES.md §3.5.2), keeping the target, on the
     // stage's up axis. `orthographic` unset: orthographic for the axis views,
     // perspective for Persp. Persp takes the default yaw and pitch.
     void setView(CameraView view, std::optional<bool> orthographic = std::nullopt);
@@ -270,7 +270,7 @@ public:
     // space) fills the view. See frameOrbitCamera().
     void frameBox(const PXR_NS::GfRange3d& box);
 
-    // Navigating from elsewhere (a broadcast's watcher, docs/VIEWPORT_BROADCAST.md §6) as
+    // Navigating from elsewhere (a broadcast's watcher, docs/done/VIEWPORT_BROADCAST.md §6) as
     // the mouse does it, so a Z-up stage, an upside-down orbit and an orthographic view
     // behave the same. Distances are in this window's pixels; `steps` are wheel notches,
     // positive towards the scene. A stage camera is left for the orbit camera first, as a
@@ -288,7 +288,7 @@ public:
     // orientation (ComputeViewInverse() is the camera-to-world matrix), the
     // vertical field of view, the window's aspect ratio and the clipping range.
     // What an external renderer needs to frame the same view (usdcc.app's
-    // active_viewport_camera(), docs/VRAY_RENDER.md).
+    // active_viewport_camera(), docs/done/VRAY_RENDER.md).
     PXR_NS::GfFrustum frustum() const { return currentFrustum(); }
     // The vertical field of view a viewport starts with, in degrees.
     static double verticalFieldOfView();
@@ -298,8 +298,9 @@ public:
     void setFieldOfView(double degrees);
 
     // What the viewport draws besides the stage: the ground grid and the background
-    // color (docs/VIEWPORT_GRID.md), and how the selection looks (docs/VIEWPORT_SELECTION.md). ViewportViewPanel sets them from the Settings
-    // defaults and the panel's own overrides; this window just draws what it's given.
+    // color (docs/done/VIEWPORT_GRID.md), and how the selection looks
+    // (docs/done/VIEWPORT_SELECTION.md). ViewportViewPanel sets them from the Settings defaults and
+    // the panel's own overrides; this window just draws what it's given.
     struct DisplayOptions {
         bool showGrid = true;
         double gridSize = 20.0;  // the grid's width, in scene units, centred on the origin
@@ -307,24 +308,25 @@ public:
         // The dark theme's panel surface, #1c1c1e (see ui/resources/theme/app.qss): the
         // design's viewports sit on the same color as the panels around them.
         QColor background = QColor(0x1c, 0x1c, 0x1e);
-        // How the selection is drawn (docs/VIEWPORT_SELECTION.md): the style, its color
+        // How the selection is drawn (docs/done/VIEWPORT_SELECTION.md): the style, its color
         // (opaque), and the width of the line styles' lines, in UI pixels (1-8).
         SelectionStyle selectionStyle = SelectionStyle::Outline;
         QColor selectionColor = QColor(0xff, 0xa6, 0x00);
         int selectionWidth = 2;
         // Outline drawn by HVT's OutlineManager inside the frame, not by SelectionOverlay
-        // (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 3): Storm only, the Outline style only.
+        // (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 3): Storm only, the Outline style
+        // only.
         bool hvtOutline = false;
         // With HVT's outline only (phase 4): the lead, the last of two or more selected prims,
         // in a color of its own (opaque; by default the selection color halfway to white),
         // and the prim under the resting cursor outlined (hover, off by default).
         QColor leadColor = QColor(0xff, 0xd3, 0x80);
         bool hoverHighlight = false;
-        // How Hydra draws the stage (docs/VIEWPORT_DISPLAY.md): shading, refinement, which
+        // How Hydra draws the stage (docs/done/VIEWPORT_DISPLAY.md): shading, refinement, which
         // purposes show, the stage's materials, culling, and the dome light's map behind.
         ShadingMode shading = ShadingMode::SmoothShaded;
-        // The AOV shown, by name (docs/VIEWPORT_DISPLAY.md §8): "color", or "depth", "normal" and
-        // the like. One the renderer doesn't have shows color (shownAov()).
+        // The AOV shown, by name (docs/done/VIEWPORT_DISPLAY.md §8): "color", or "depth", "normal"
+        // and the like. One the renderer doesn't have shows color (shownAov()).
         std::string aov = "color";
         Complexity complexity = Complexity::Low;
         bool showGuides = false;
@@ -333,11 +335,11 @@ public:
         bool sceneMaterials = true;
         bool cullBackfaces = false;
         bool domeLightTextures = true;
-        // Effects on Hydra's frame (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 2): ambient
-        // occlusion darkens where surfaces meet, in the shaded modes; FXAA smooths edges.
+        // Effects on Hydra's frame (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 2):
+        // ambient occlusion darkens where surfaces meet, in the shaded modes; FXAA smooths edges.
         bool ambientOcclusion = false;
         bool fxaa = false;
-        // The OCIO view the stage is shown with (docs/COLOR_MANAGEMENT.md §3.3): "" for
+        // The OCIO view the stage is shown with (docs/done/COLOR_MANAGEMENT.md §3.3): "" for
         // Settings > Color Management's, else one of the display's views, or "Raw".
         std::string colorView;
         // The lights: the stage's own, a light at the camera, and Hydra's default dome.
@@ -345,7 +347,7 @@ public:
         bool sceneLights = true;
         bool cameraLight = true;
         bool domeLight = false;
-        // The heads-up display (docs/VIEWPORT_HUD.md): on at all, and each of its parts.
+        // The heads-up display (docs/done/VIEWPORT_HUD.md): on at all, and each of its parts.
         // Units, edit target, Paused and the empty-viewport hint come with `hud` itself.
         bool hud = true;
         bool hudCamera = true;       // top left: camera, renderer, shading
@@ -354,14 +356,15 @@ public:
         bool hudPerformance = false; // bottom right: frame time, convergence
         bool hudToolReadout = true;  // what a gizmo drag is doing
         bool hudRollover = false;    // the prim under the cursor
-        // Wireframes of the stage's physics colliders and joint frames (docs/PHYSICS.md §5.1).
+        // Wireframes of the stage's physics colliders and joint frames (docs/done/PHYSICS.md §5.1).
         bool showColliders = false;
         // The stage's lights as wireframes built from their attributes, which a click can
-        // hit (docs/VIEWPORT_LIGHTS.md), and its cameras the same way: a body and the
-        // frustum each sees through (docs/VIEWPORT_CAMERA.md §11). All, the selected ones, or none.
+        // hit (docs/done/VIEWPORT_LIGHTS.md), and its cameras the same way: a body and the
+        // frustum each sees through (docs/done/VIEWPORT_CAMERA.md §11). All, the selected ones, or
+        // none.
         GizmoDisplay lightGizmos = GizmoDisplay::On;
         GizmoDisplay cameraGizmos = GizmoDisplay::On;
-        // The resolution gate (docs/VIEWPORT_CAMERA.md §4): "fill", "renderSettings" or
+        // The resolution gate (docs/done/VIEWPORT_CAMERA.md §4): "fill", "renderSettings" or
         // "<width>x<height>"; and how dark the mask outside it is (0-1).
         std::string resolution = "fill";
         double gateMaskOpacity = 0.7;
@@ -386,7 +389,7 @@ public:
     DisplayOptions displayOptions() const { return m_display; }
     // Whether kShowAllGizmosShortcutKey's key is held down in a viewport now, this one or
     // another: every light and camera gizmo shows in every viewport, whatever
-    // displayOptions() says (docs/VIEWPORT_LIGHTS.md §5).
+    // displayOptions() says (docs/done/VIEWPORT_LIGHTS.md §5).
     bool showsAllGizmos() const;
     // Redraws when anything changed.
     void setDisplayOptions(const DisplayOptions& options);
@@ -408,43 +411,43 @@ public:
     // Auto); passed to them as ToolContext::targetOpName. See Stage::targetXformOp().
     void setTargetXformOp(const PXR_NS::TfToken& opName);
 
-    // The Material Editor's preview (docs/MATERIAL_EDITOR.md §7.5): no tools, gizmos, grid
+    // The Material Editor's preview (docs/done/MATERIAL_EDITOR.md §7.5): no tools, gizmos, grid
     // or highlight, the left button orbits, and only the stage's own lights, as it brings
     // them. Set before the first frame.
     void setPreviewMode(bool preview);
     bool isPreviewMode() const { return m_previewMode; }
     // Whether a preview orbits about its stage's up axis, as it does on a prim of the scene
-    // (docs/MATERIAL_EDITOR.md §7.10), rather than Y, which its shapes are turned to.
+    // (docs/done/MATERIAL_EDITOR.md §7.10), rather than Y, which its shapes are turned to.
     void setPreviewUsesStageUpAxis(bool uses);
     // Whether a dome light's map is drawn behind the scene, for renderers that can: the
     // display options' domeLightTextures.
     void setDomeLightVisible(bool visible);
     // The RenderPass prim the stage is drawn as, or empty for the full scene
-    // (docs/RENDER_PASSES.md §6). Another stage forgets it. One the stage doesn't have (deleted,
-    // until undo brings it back) draws the full scene: shownRenderPass() is empty then.
+    // (docs/in-progress/RENDER_PASSES.md §6). Another stage forgets it. One the stage doesn't have
+    // (deleted, until undo brings it back) draws the full scene: shownRenderPass() is empty then.
     void setRenderPass(const PXR_NS::SdfPath& pass);
     const PXR_NS::SdfPath& renderPass() const { return m_renderPass; }
     PXR_NS::SdfPath shownRenderPass() const;
-    // Color By (docs/PRIMVAR_VIEWER.md §17): the geometry colored by a primvar, through a scene
-    // index filter in this viewport's scene (one of its own then, not shared), every renderer that draws displayColor alike. Its
-    // range and categories are the stage's (primvarColorStats()), worked out again by
-    // refreshPrimvarColoring(), which the panel calls after edits; the time changes them only
-    // for a primvar with time samples.
+    // Color By (docs/done/PRIMVAR_VIEWER.md §17): the geometry colored by a primvar, through a
+    // scene index filter in this viewport's scene (one of its own then, not shared), every renderer
+    // that draws displayColor alike. Its range and categories are the stage's
+    // (primvarColorStats()), worked out again by refreshPrimvarColoring(), which the panel calls
+    // after edits; the time changes them only for a primvar with time samples.
     void setPrimvarColoring(const PrimvarColoring& coloring);
     const PrimvarColoring& primvarColoring() const;
     const PrimvarColorStats& primvarColorStats() const;
     void refreshPrimvarColoring();
     // The engine has the coloring: for tests.
     bool isColoringGeometry() const;
-    // Primvar visualizations (docs/PRIMVAR_VISUALIZERS.md): lines drawn after Hydra has rendered,
-    // hidden behind the scene unless X-ray, for the selected prims or every prim. Built on a
-    // worker when the stage, the time, the selection or the visualizations change;
+    // Primvar visualizations (docs/done/PRIMVAR_VISUALIZERS.md): lines drawn after Hydra has
+    // rendered, hidden behind the scene unless X-ray, for the selected prims or every prim. Built
+    // on a worker when the stage, the time, the selection or the visualizations change;
     // refreshPrimvarVisualizations() is for edits, which the panel sees.
     void setPrimvarVisualizations(const PrimvarVisualizations& visualizations);
     const PrimvarVisualizations& primvarVisualizations() const;
     void refreshPrimvarVisualizations();
     const ViewportVisualizers& visualizers() const { return *m_visualizers; }
-    // The overlays of ViewportOverlays it draws (docs/PRIMVAR_VIEWER.md §9.2): all but those
+    // The overlays of ViewportOverlays it draws (docs/done/PRIMVAR_VIEWER.md §9.2): all but those
     // hidden, given `stage` for its per-stage state (the primvar elements). Redraws on a change.
     void setOverlayStage(const std::shared_ptr<const Stage>& stage);
     void setHiddenOverlays(std::set<std::string> ids);
@@ -460,7 +463,7 @@ public:
     // screen, it renders at once with whatever changed meanwhile.
     bool isOnScreen() const;
 
-    // The heads-up display (docs/VIEWPORT_HUD.md), drawn over the frame while the display
+    // The heads-up display (docs/done/VIEWPORT_HUD.md), drawn over the frame while the display
     // options' `hud` is on. Not in grabFrame(): a session's preview shows the scene only.
     //
     // The counts it shows (displayOptions().hudStats): ViewportViewPanel counts them, as it
@@ -481,8 +484,8 @@ public:
     // camera, it does nothing (refusedByLock()).
     void snapToAxis(HudItem item);
 
-    // A drag over the viewport (docs/FILE_DROP.md §3). The window says where it is in the
-    // scene; what the dragged data means there is the handler's, which the panel sets.
+    // A drag over the viewport (docs/in-progress/FILE_DROP.md §3). The window says where it is in
+    // the scene; what the dragged data means there is the handler's, which the panel sets.
     struct DropPlace {
         std::optional<PXR_NS::GfVec3d> hit;      // the surface under the cursor, in the world
         PXR_NS::SdfPath prim;                    // whose surface
@@ -507,7 +510,7 @@ public:
     DropPlace dropPlaceAt(const QPointF& position);
 
 Q_SIGNALS:
-    // Drive (docs/VIEWPORT_CAMERA.md §2.2): a drag through a stage camera began; the orbit
+    // Drive (docs/done/VIEWPORT_CAMERA.md §2.2): a drag through a stage camera began; the orbit
     // camera moved, so the stage camera is to be set to it (orbitViewAsCamera()); the drag
     // ended. The panel makes them one undo step.
     void driveStarted();
@@ -533,9 +536,10 @@ Q_SIGNALS:
     void contextMenuRequested(QPoint globalPos);
 
     // Delete was pressed with the viewport focused, and no drag going on: the selection
-    // should go (docs/PRIM_DELETE.md). The native window gets the key, not its panel.
+    // should go (docs/done/PRIM_DELETE.md). The native window gets the key, not its panel.
     void deleteRequested();
-    // Likewise for the keys of Cut, Copy, Paste and Duplicate (docs/COPY_AND_FLATTEN.md §4).
+    // Likewise for the keys of Cut, Copy, Paste and Duplicate
+    // (docs/in-progress/COPY_AND_FLATTEN.md §4).
     void clipboardRequested(usdcc::usd::prim_clipboard::Command command);
 
     // Emitted once per stage, after its first frame has been rendered. That
@@ -546,7 +550,7 @@ Q_SIGNALS:
     // A new frame was drawn and grabFrame() now returns it: after every frame that
     // reached the screen, a progressive renderer's passes included. Not for a frame the
     // engine failed to draw. For watching the picture without polling it, as a viewport
-    // broadcast does (docs/VIEWPORT_BROADCAST.md §8).
+    // broadcast does (docs/done/VIEWPORT_BROADCAST.md §8).
     void frameRendered();
 
     // Emitted when a tool (currently just SelectTool) changes the selection
@@ -600,7 +604,7 @@ private:
     // Asks the engine for the color AOV, which Hydra's color correction works on.
     void requestColorAov();
     // After a frame: whether the renderer's color AOV is 8-bit, so already display colors
-    // that a view transform would apply to twice (docs/COLOR_MANAGEMENT.md §4). Checked
+    // that a view transform would apply to twice (docs/done/COLOR_MANAGEMENT.md §4). Checked
     // once per renderer; redraws when it changes the answer.
     void checkColorBuffer();
     // After the engine threw while drawing or picking: logs it and starts the engine afresh,
@@ -657,7 +661,7 @@ private:
     void zoomStep(double steps);
     // The zoom towards what is at `position` (Settings > Navigation > Zoom to cursor).
     void zoomStepAt(double steps, const QPointF& position);
-    // The mouse's navigation (docs/NAVIGATION.md): what a drag of `action` beginning at
+    // The mouse's navigation (docs/done/NAVIGATION.md): what a drag of `action` beginning at
     // `position` goes by, a step of it carried out, and a step that is no drag (the
     // wheel, a pinch, a trackpad's scroll) from startNavigation() to finishNavigation().
     // `drawnDepth` is drawnDepthAt(position), read before the stage camera was left.
@@ -667,7 +671,7 @@ private:
     void navigateOnce(const usdcc::ui::NavigationStep& step);
     PXR_NS::GfVec3d cameraPosition() const;
     // The up axis the camera orbits about: the stage's. A preview's stays Y, as its
-    // shapes are turned to (docs/MATERIAL_EDITOR.md §7.3), but on a prim of the scene.
+    // shapes are turned to (docs/done/MATERIAL_EDITOR.md §7.3), but on a prim of the scene.
     bool cameraZUp() const { return (!m_previewMode || m_previewUsesStageUpAxis) && stageIsZUp(); }
     // The frustum drawn with, once per FrameScope (computeFrustum() works it out).
     PXR_NS::GfFrustum currentFrustum() const;
@@ -723,7 +727,7 @@ private:
     void updateEngineSelection();
     // The same, only if the stage's namespace changed since and with it the cover.
     void syncEngineSelection();
-    // Outline and Wireframe (docs/VIEWPORT_SELECTION.md): the selection's lines over the
+    // Outline and Wireframe (docs/done/VIEWPORT_SELECTION.md): the selection's lines over the
     // frame, from a second engine (SelectionOverlay). Nothing for Solid, which Hydra draws.
     void drawSelectionOverlay(const usdcc::tools::ToolContext& ctx, int width, int height);
     // The ground grid, depth-tested against what Hydra drew.
@@ -733,10 +737,10 @@ private:
     // Draws the overlay renderer's batch, blended: behind the stage's geometry when
     // `depthTested`, over everything otherwise. `lineWidth` in device pixels.
     void endOverlayBatch(const PXR_NS::GfMatrix4d& projMatrix, float lineWidth, bool depthTested);
-    // The stage's lights (docs/VIEWPORT_LIGHTS.md) and cameras (docs/VIEWPORT_CAMERA.md §11)
-    // as they'd be drawn through `viewMatrix` and `projMatrix` now, and what they're seen
-    // with in `view`. Each kind only while it's on, and only the selected ones of a kind
-    // set to Selected Only; not the camera looked through.
+    // The stage's lights (docs/done/VIEWPORT_LIGHTS.md) and cameras
+    // (docs/done/VIEWPORT_CAMERA.md §11) as they'd be drawn through `viewMatrix` and `projMatrix`
+    // now, and what they're seen with in `view`. Each kind only while it's on, and only the
+    // selected ones of a kind set to Selected Only; not the camera looked through.
     std::vector<PrimGizmo> primGizmos(const PXR_NS::GfMatrix4d& viewMatrix, const PXR_NS::GfMatrix4d& projMatrix,
                                       GizmoView& view);
     // Hidden where the stage's geometry is in front, with a faint copy that shows through
@@ -746,7 +750,7 @@ private:
     void drawVisualizations(const PXR_NS::GfMatrix4d& viewMatrix, const PXR_NS::GfMatrix4d& projMatrix);
     usdcc::tools::Tool* activeToolInstance() const;
 
-    // The HUD (docs/VIEWPORT_HUD.md §4): laid out, painted into m_hudImage when the layout
+    // The HUD (docs/done/VIEWPORT_HUD.md §4): laid out, painted into m_hudImage when the layout
     // changed, and drawn as one textured quad over the default framebuffer.
     bool hudActive() const { return m_display.hud && !m_previewMode; }
     // Where a tumble, pan, dolly or Fit to View starts (§2): false when it's to do nothing
@@ -757,7 +761,7 @@ private:
     void finishNavigation();
     bool m_driving = false;
     bool m_navigationBlocked = false;  // a drag Locked refused: its moves do nothing
-    // The gate's mask or a safe frame is drawn (docs/VIEWPORT_CAMERA.md §4, §6): the HUD's
+    // The gate's mask or a safe frame is drawn (docs/done/VIEWPORT_CAMERA.md §4, §6): the HUD's
     // pass runs for them even with the HUD off.
     bool gateOverlaysActive() const;
     void drawHud(int width, int height);
@@ -797,7 +801,7 @@ private:
     void addVisualizationLegend(std::optional<HudLegend>& legend) const;
     std::set<std::string> m_hiddenOverlays;
     ViewportVisualizers* m_visualizers = nullptr;  // a child
-    // A shared stage's Follow (docs/SHARED_STAGE.md §8): the peer's view last taken.
+    // A shared stage's Follow (docs/done/SHARED_STAGE.md §8): the peer's view last taken.
     std::optional<usdcc::usd::share::PeerView> m_followed;
     void followPeer();
     PXR_NS::TfToken m_rendererPluginId;  // kept across releaseEngine()

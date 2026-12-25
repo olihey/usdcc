@@ -1,4 +1,4 @@
-// Workspaces (docs/WORKSPACES.md): the file format and its rules, the folders and
+// Workspaces (docs/done/WORKSPACES.md): the file format and its rules, the folders and
 // which file wins, switching the window to one (reusing panels, one viewport per
 // stage, views that follow the current stage), reading a layout back as one, the
 // controller behind the title bar's button, and File > Open Stage's options.
@@ -931,7 +931,8 @@ def Xform "World"
     write(shipped.filePath("default.json"), workspaceText("default", "Default", "Scene", 10));
     write(shipped.filePath("three.json"), kThreeColumns);
     WorkspaceLibrary library({user.path(), shipped.path(), false});
-    // Open Stage's options, in the picker's Options section (docs/ASSET_PICKER.md §3.3).
+    // Open Stage's options, in the picker's Options section
+    // (docs/in-progress/ASSET_PICKER.md §3.3).
     using MakeCurrent = usdcc::usd::StageOpener::Options::MakeCurrent;
     usdcc::usd::OpenStageOptionsPanel panel(&library);
     panel.setFiles({files.filePath("main.usda")});
@@ -1013,7 +1014,7 @@ USDCC_TEST(workspace_brings_a_closed_viewport_back_with_its_tab) {
     CHECK(viewport->toggleViewAction()->isChecked(), "its View menu entry still says it's closed");
 }
 
-// The workspaces usdcc ships, each applied twice over the others (docs/WORKSPACES.md §3.2):
+// The workspaces usdcc ships, each applied twice over the others (docs/done/WORKSPACES.md §3.2):
 // the side panels where it says, and the layout's tree as the file has it, whatever docked
 // side panels surround it.
 USDCC_TEST(workspace_shipped_files_place_the_side_panels) {

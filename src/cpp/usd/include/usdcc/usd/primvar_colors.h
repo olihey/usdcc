@@ -1,6 +1,6 @@
 #pragma once
 
-// Showing a primvar as color (docs/PRIMVAR_VIEWER.md §5): what a viewport colors by, the
+// Showing a primvar as color (docs/done/PRIMVAR_VIEWER.md §5): what a viewport colors by, the
 // colorizers that turn values into colors, and what the stage has of a primvar, for a range and a
 // legend that are the same on every prim. Qt-free.
 

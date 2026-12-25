@@ -1,6 +1,6 @@
-"""The signed URLs against the AWS SDK's, with no store (docs/ASSET_SERVER_IMPLEMENTATION.md §3.4).
+"""The signed URLs against the AWS SDK's, with no store (docs/in-progress/ASSET_SERVER_IMPLEMENTATION.md §3.4).
 
-The trial of docs/ASSET_SERVER.md §2.2 was made with boto3. For the same key, date and headers,
+The trial of docs/in-progress/ASSET_SERVER.md §2.2 was made with boto3. For the same key, date and headers,
 this package's URL has to carry the same signature as boto3's: then what was tried there holds
 for what's sent from here. boto3 isn't installed with the server; without it these are skipped.
 """

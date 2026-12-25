@@ -1,6 +1,6 @@
 #pragma once
 
-// Updates for an installed usdcc (docs/UPDATES.md §4): Velopack asks the GitHub
+// Updates for an installed usdcc (docs/done/UPDATES.md §4): Velopack asks the GitHub
 // releases for a newer version, downloads it in the background, and replaces
 // the install when usdcc restarts. Help > Check for Updates, a check a few
 // seconds after the start (Settings > Updates), and the notifications that go
@@ -9,7 +9,7 @@
 // An install is what usdcc's installer made on Windows, usdcc.app on macOS, or the
 // AppImage (InstallLocation). Anything else (the 7z, the tar.xz, a build without
 // Velopack) can't update itself: for it the same check asks GitHub's list of releases,
-// and points to the newest one's page (docs/UPDATES.md §9).
+// and points to the newest one's page (docs/done/UPDATES.md §9).
 
 #include <QByteArray>
 #include <QObject>
@@ -57,8 +57,8 @@ public:
     // Restart to Update to <version>. `action` outlives the AppUpdates.
     void setMenuAction(QAction* action);
 
-    // The optional packs (docs/USD_PLUGINS.md §10), which an update takes along: before the
-    // new version is downloaded, the packs the user chose are fetched for it, and a pack
+    // The optional packs (docs/in-progress/USD_PLUGINS.md §10), which an update takes along: before
+    // the new version is downloaded, the packs the user chose are fetched for it, and a pack
     // it doesn't have is asked about. `packs` outlives this, or is set to null first.
     // Without one (a build without the Packs feature) an update is the app's alone.
     void setPacks(AppPacks* packs) { m_packs = packs; }

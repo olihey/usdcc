@@ -1,4 +1,4 @@
-// Panels made in Python (docs/SCRIPTING.md §8). Side panels (phase 5): a
+// Panels made in Python (docs/done/SCRIPTING.md §8). Side panels (phase 5): a
 // usdcc.ui.SidePanel subclass docked with usdcc.app.add_side_panel() is in the
 // window and its View menu, belongs to the window, and goes back where the
 // saved layout had it when a later session adds it again. View panels (M1): a
@@ -221,7 +221,7 @@ builtins.usdcc_test_prim_count = panel
               copy ? qPrintable(labelText(copy.get())) : "?");
         copy.reset();
 
-        // Busy (docs/PANEL_BUSY.md §6): on the UI thread it shows at once; Cancel reaches
+        // Busy (docs/done/PANEL_BUSY.md §6): on the UI thread it shows at once; Cancel reaches
         // Python; from a thread it updates and ends on its own.
         CHECK(app.python.runString("import builtins\n"
                                    "busy = builtins.usdcc_test_prim_count.busy('Counting', cancellable=True)\n"
@@ -346,7 +346,7 @@ usdcc.app.open_view_panel("broken", [s for s in usdcc.usd.stages() if usdcc.usd.
     std::filesystem::remove(file);
 }
 
-// usdcc.ui.set_prim_icon() and prim_icon() (docs/PRIM_ICONS.md phase 2). Here, as usdcc.ui
+// usdcc.ui.set_prim_icon() and prim_icon() (docs/done/PRIM_ICONS.md phase 2). Here, as usdcc.ui
 // needs PySide6.
 USDCC_TEST(python_prim_icons) {
     auto& app = pythonTestApp();

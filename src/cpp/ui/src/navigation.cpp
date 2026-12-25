@@ -58,7 +58,7 @@ struct Preset {
     const char* zoom2d;
 };
 
-// docs/NAVIGATION.md §3. usdcc's is first: the default.
+// docs/done/NAVIGATION.md §3. usdcc's is first: the default.
 constexpr std::array<Preset, 4> kPresets = {{
     {"usdcc", "Alt+Left", "Middle", "Alt+Right", "Middle", "Alt+Right"},
     {"Maya", "Alt+Left", "Alt+Middle", "Alt+Right", "Alt+Middle", "Alt+Right"},

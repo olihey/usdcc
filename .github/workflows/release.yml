@@ -5,11 +5,11 @@
 # usdcc-<version>-windows-<arch>.7z, usdcc-<version>-linux-<arch>.tar.xz and
 # usdcc-<version>-macos-arm64.dmg, each with its symbols, and on Windows the installer (usdcc-win-Setup.exe for x64,
 # usdcc-win-arm64-Setup.exe) and the packages installs update from
-# (docs/UPDATES.md). And usdcc_peers-<version>-py3-none-any.whl, the Peers package
+# (docs/done/UPDATES.md). And usdcc_peers-<version>-py3-none-any.whl, the Peers package
 # for other programs with the hub and the relay, which pip installs from the
 # release's URL (docs/RELEASE.md §4). Run it by hand with the tag to rebuild a release whose run
 # failed, or with dry_run to try the branch it's run on: built and packed as for
-# that tag's version, but nothing attached (docs/ARM64_RELEASES.md).
+# that tag's version, but nothing attached (docs/done/ARM64_RELEASES.md).
 name: Release
 
 on:
@@ -35,7 +35,7 @@ concurrency:
 
 jobs:
   # The wheel of usdcc_peers (src/usdcc_peers: the Peers protocol for other programs,
-  # the hub and the relay, docs/PEERS.md §9), at the release's version. Pure Python,
+  # the hub and the relay, docs/done/PEERS.md §9), at the release's version. Pure Python,
   # so one for every platform, and a job of its own: a relay's or a farm's machine
   # gets it with pip from the release's URL, whatever becomes of the app's builds.
   # tools/ci/peers_wheel.py builds it and checks it installed into a new environment.
@@ -107,7 +107,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   # The wheel of usdcc_assetserver (src/usdcc_assetserver: the asset server,
-  # docs/ASSET_SERVER.md), as peers-wheel above and by the same script: the machine
+  # docs/in-progress/ASSET_SERVER.md), as peers-wheel above and by the same script: the machine
   # that serves a studio's libraries gets it with pip from the release's URL, or from
   # usdcc_assetserver.txt for the newest release's.
   assetserver-wheel:
@@ -207,7 +207,7 @@ jobs:
       - name: Check the tag
         id: tag
         run: |
-          # YY.MM.N (docs/UPDATES.md §5). A year in full, 2026.12.1, would be higher
+          # YY.MM.N (docs/done/UPDATES.md §5). A year in full, 2026.12.1, would be higher
           # than every YY.MM.N there will be, to each install.
           if ($env:TAG -notmatch '^v?(\d\d\.([1-9]|1[0-2])\.[1-9]\d*(-[0-9A-Za-z.-]+)?)$') {
             Write-Host "::error::The tag '$env:TAG' isn't a version (YY.MM.N), such as 26.12.1, v26.12.1 or 26.12.1-beta.1."
@@ -221,7 +221,7 @@ jobs:
           }
           "version=$version" >> $env:GITHUB_OUTPUT
           # "Set as a pre-release" on GitHub, whatever the version: which release the update
-          # packages' delta is made from (docs/UPDATES.md §5).
+          # packages' delta is made from (docs/done/UPDATES.md §5).
           "prerelease=$prerelease" >> $env:GITHUB_OUTPUT
           "name=usdcc-$version" >> $env:GITHUB_OUTPUT
           "archive=usdcc-$version-windows-${{ matrix.arch }}.7z" >> $env:GITHUB_OUTPUT
@@ -299,7 +299,7 @@ jobs:
       # Required here, unlike in build.yml: a release has every USD plugin pack
       # of the standard set, and the published ones of the optional set, which the
       # deploy below turns into downloads usdcc installs itself (Cycles on x64;
-      # docs/USD_PLUGINS.md sections 5 and 10).
+      # docs/in-progress/USD_PLUGINS.md sections 5 and 10).
       - name: Download the USD plugin packs
         run: |
           python tools/fetch_usd.py $env:USD_INSTALL --packs-only --require-packs --optional
@@ -341,7 +341,7 @@ jobs:
           ctest --test-dir build -C RelWithDebInfo --output-on-failure --timeout 900
           if ($LASTEXITCODE) { throw 'tests failed' }
 
-      # For the VS Code extension, which the deploy has (docs/VSCODE.md).
+      # For the VS Code extension, which the deploy has (docs/done/VSCODE.md).
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
@@ -368,8 +368,8 @@ jobs:
             --expect-version ${{ steps.tag.outputs.version }} --expect-standard-usd-packs `
             --platform-plugins build\vcpkg_installed\${{ matrix.triplet }}\Qt6\plugins\platforms
 
-      # The optional packs usdcc downloads itself (docs/USD_PLUGINS.md section 10): an archive
-      # each, and the index an install of this version reads; a platform without packs gets
+      # The optional packs usdcc downloads itself (docs/in-progress/USD_PLUGINS.md section 10): an
+      # archive each, and the index an install of this version reads; a platform without packs gets
       # an empty index, so usdcc knows there are none. Then each is installed the way a
       # user's usdcc does it, into a test profile, loaded from there and removed again.
       - name: Pack and check the optional packs
@@ -404,7 +404,8 @@ jobs:
           foreach ($binary in Get-ChildItem $deploy -Recurse -Include *.exe, *.dll, *.pyd) {
             # OpenUSD's pxr has an _usd.pyd too; of the Python packages, only usdcc's are ours.
             if ($binary.FullName -match '\\site-packages\\' -and $binary.FullName -notmatch '\\site-packages\\usdcc\\') { continue }
-            # The launcher at the top has the app's name and a PDB of its own (docs/UPDATES.md §3).
+            # The launcher at the top has the app's name and a PDB of its own
+            # (docs/done/UPDATES.md §3).
             $name = if ($binary.DirectoryName -eq $deploy -and $binary.Name -eq 'usdcc.exe') { 'usdcc_launcher' } else { $binary.BaseName }
             $pdb = $pdbs | Where-Object { $_.BaseName -eq $name } | Select-Object -First 1
             if (-not $pdb) { continue }
@@ -434,7 +435,7 @@ jobs:
             "$env:RUNNER_TEMP\${{ steps.tag.outputs.symbols }}" @packs --clobber --repo $env:GITHUB_REPOSITORY
           if ($LASTEXITCODE) { throw 'attaching the archives failed' }
 
-      # The installer and the update packages (docs/UPDATES.md §5), from the same
+      # The installer and the update packages (docs/done/UPDATES.md §5), from the same
       # deploy, with Velopack's vpk at the version cmake/modules/UsdccVelopack.cmake
       # pins (the runner's .NET SDK installs it). The latest earlier release's full
       # package comes down first, so vpk can make a delta from it: what an install of
@@ -526,7 +527,7 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           # "Set as a pre-release" on GitHub, whatever the version: which release the update
-          # packages' delta is made from (docs/UPDATES.md section 5).
+          # packages' delta is made from (docs/done/UPDATES.md section 5).
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
           echo "name=usdcc-$version" >> "$GITHUB_OUTPUT"
           echo "tarball=usdcc-$version-linux-${{ matrix.arch }}.tar.xz" >> "$GITHUB_OUTPUT"
@@ -579,7 +580,7 @@ jobs:
           echo "USD_INSTALL=$RUNNER_TEMP/deps/usd" >> "$GITHUB_ENV"
 
       # Required, as in the windows job: a release has every USD plugin pack of
-      # the standard set for its platform (docs/USD_PLUGINS.md section 5), and the
+      # the standard set for its platform (docs/in-progress/USD_PLUGINS.md section 5), and the
       # published ones of the optional set (MoonRay), each a download of its own.
       - name: Download the USD plugin packs
         run: python tools/fetch_usd.py "$RUNNER_TEMP/deps/usd" --packs-only --require-packs --optional
@@ -621,7 +622,7 @@ jobs:
       # The deploy checks itself: every library loads from it or the system,
       # and its Python imports pxr and usdcc from it. Then usdcc's own debug
       # info goes into the symbols folder, laid out as the deploy is.
-      # For the VS Code extension, which the deploy has (docs/VSCODE.md).
+      # For the VS Code extension, which the deploy has (docs/done/VSCODE.md).
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
@@ -633,7 +634,8 @@ jobs:
         run: |
           deploy="$RUNNER_TEMP/${{ steps.tag.outputs.name }}"
           # The optional packs go to optional/<pack>/<deploy's name>/, out of the deploy, and
-          # to packs/<pack>/ as usdcc installs one it downloads (docs/USD_PLUGINS.md section 10).
+          # to packs/<pack>/ as usdcc installs one it downloads
+          # (docs/in-progress/USD_PLUGINS.md section 10).
           python tools/deploy.py "$deploy" --require-vsix --optional-packs "$RUNNER_TEMP/optional" --pack-folders "$RUNNER_TEMP/packs"
           # A release has to ship every licence (docs/RELEASE.md section 6).
           for folder in OpenUSD-dependencies PySide6 vcpkg Python; do
@@ -648,8 +650,8 @@ jobs:
           python tools/ci/smoke_test.py --deploy "$RUNNER_TEMP/${{ steps.tag.outputs.name }}" \
             --expect-version ${{ steps.tag.outputs.version }} --expect-standard-usd-packs
 
-      # The optional packs usdcc downloads itself (docs/USD_PLUGINS.md section 10): an archive
-      # each, and the index an install of this version reads; a platform without packs gets
+      # The optional packs usdcc downloads itself (docs/in-progress/USD_PLUGINS.md section 10): an
+      # archive each, and the index an install of this version reads; a platform without packs gets
       # an empty index, so usdcc knows there are none. Then each is installed the way a
       # user's usdcc does it, into a test profile, loaded from there and removed again.
       # These archives are the only way a pack ships: none is unpacked over the deploy.
@@ -696,7 +698,7 @@ jobs:
             "$RUNNER_TEMP/${{ steps.tag.outputs.symbols }}" \
             "$RUNNER_TEMP"/pack-archives/* --clobber --repo "$GITHUB_REPOSITORY"
 
-      # The AppImage, which updates itself (docs/UPDATES.md section 9), from the deploy that
+      # The AppImage, which updates itself (docs/done/UPDATES.md section 9), from the deploy that
       # is packed by now. vpk names the file usdcc-linux-<arch>.AppImage, and the packages
       # and the feed by the channel.
       # .NET was removed above, for the space.
@@ -785,7 +787,7 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           # "Set as a pre-release" on GitHub, whatever the version: which release the update
-          # packages' delta is made from (docs/UPDATES.md section 5).
+          # packages' delta is made from (docs/done/UPDATES.md section 5).
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
           echo "name=usdcc-$version" >> "$GITHUB_OUTPUT"
           echo "dmg=usdcc-$version-macos-arm64.dmg" >> "$GITHUB_OUTPUT"
@@ -859,7 +861,7 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure --timeout 900
 
-      # For the VS Code extension, which the deploy has (docs/VSCODE.md).
+      # For the VS Code extension, which the deploy has (docs/done/VSCODE.md).
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
@@ -872,7 +874,7 @@ jobs:
       - name: Deploy
         run: |
           deploy="$RUNNER_TEMP/${{ steps.tag.outputs.name }}"
-          # packs/<pack>/: each optional pack as usdcc installs one it downloads (docs/USD_PLUGINS.md
+          # packs/<pack>/: each optional pack as usdcc installs one it downloads (docs/in-progress/USD_PLUGINS.md
           # section 10), its binaries signed; then an archive each and the index usdcc reads.
           # optional/ has a usdcc.app with each pack, which the pack is checked and signed in
           # and taken from; it isn't shipped.
@@ -887,8 +889,8 @@ jobs:
           done
           python tools/ci/split_dsym.py --deploy "$deploy" --symbols "$RUNNER_TEMP/symbols/${{ steps.tag.outputs.name }}" --sign "$SIGN"
 
-      # The update packages (docs/UPDATES.md section 9). vpk puts its updater into usdcc.app and
-      # signs the bundle again, so the app in the disk image is the one it puts out.
+      # The update packages (docs/done/UPDATES.md section 9). vpk puts its updater into usdcc.app
+      # and signs the bundle again, so the app in the disk image is the one it puts out.
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
         with:
@@ -933,7 +935,8 @@ jobs:
           rm "$releases/usdcc-osx-arm64-Portable.zip"
 
       # One disk image, the plain usdcc: the optional packs are downloads usdcc installs
-      # itself (docs/USD_PLUGINS.md section 10), not a second image of usdcc with one in it.
+      # itself (docs/in-progress/USD_PLUGINS.md section 10), not a second image of usdcc with one in
+      # it.
       - name: Make the disk image
         run: |
           mkdir "$RUNNER_TEMP/image"
@@ -960,8 +963,8 @@ jobs:
           hdiutil detach "$RUNNER_TEMP/mounted"
           python tools/ci/smoke_test.py --deploy "$RUNNER_TEMP/installed" \
             --expect-version ${{ steps.tag.outputs.version }} --expect-standard-usd-packs
-          # It installs the optional packs itself (docs/USD_PLUGINS.md section 10), into a test
-          # profile; they load from there, are removed again, and the bundle stays whole.
+          # It installs the optional packs itself (docs/in-progress/USD_PLUGINS.md section 10), into
+          # a test profile; they load from there, are removed again, and the bundle stays whole.
           python tools/ci/check_pack_install.py --deploy "$RUNNER_TEMP/installed" --packs "$RUNNER_TEMP/pack-archives"
           codesign --verify --deep --strict "$RUNNER_TEMP/installed/usdcc.app"
 

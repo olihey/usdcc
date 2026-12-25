@@ -485,7 +485,7 @@ public:
         });
     }
     void setValue(const VtValue& value) override {
-        // A string input with options (docs/MATERIAL_EDITOR.md §7.1) is a combo too.
+        // A string input with options (docs/done/MATERIAL_EDITOR.md §7.1) is a combo too.
         const QString text = value.IsHolding<TfToken>()       ? QString::fromStdString(value.UncheckedGet<TfToken>().GetString())
                              : value.IsHolding<std::string>() ? QString::fromStdString(value.UncheckedGet<std::string>())
                                                               : QString();
@@ -580,7 +580,7 @@ public:
             const int text = std::max(metrics.horizontalAdvance(tr("Rel")), metrics.horizontalAdvance(tr("Abs")));
             button->setFixedWidth(std::max(text + usdcc::ui::scaled::pixels(10), usdcc::ui::scaled::pixels(style::kFieldHeight)));
         });
-        // Which revision, for a path that has them (docs/ASSET_PATH_ACTIONS.md §4.2): its pin,
+        // Which revision, for a path that has them (docs/done/ASSET_PATH_ACTIONS.md §4.2): its pin,
         // and a menu of the others, filled when it opens.
         m_revision = iconButton(QString(), tr("Which revision of the file this path uses"), row);
         m_revision->setObjectName(QStringLiteral("propertyTextIconButton"));
@@ -594,7 +594,7 @@ public:
         });
         m_browse = iconButton(QString(), tr("Browse for a file"), row);
         m_browse->setText(QString::fromUtf8("\xE2\x80\xA6"));
-        // The path's commands: the built-in ones and a resolver's (docs/ASSET_PATH_ACTIONS.md
+        // The path's commands: the built-in ones and a resolver's (docs/done/ASSET_PATH_ACTIONS.md
         // §5.4), made when it opens, so a plugin's and the path's sites are current.
         m_more = iconButton(QString(), tr("More for this path: copy it, and what its server offers"), row);
         m_more->setText(QString::fromUtf8("\xE2\x8B\xAE"));  // ⋮
@@ -652,7 +652,8 @@ private:
         return m_anchor ? SdfComputeAssetPathRelativeToLayer(m_anchor, m_path.toStdString()) : m_path.toStdString();
     }
     // With the stage's context, so a server's path means its environment's servers. Asked on
-    // every refresh, on the UI thread: it doesn't wait for one (docs/REMOTE_ASSETS.md §10).
+    // every refresh, on the UI thread: it doesn't wait for one
+    // (docs/in-progress/REMOTE_ASSETS.md §10).
     LocatedAsset located() const {
         if (m_path.isEmpty()) return {};
         const usdcc::assets::NoWait noWait;
@@ -694,7 +695,8 @@ private:
         m_resolved->setVisible(true);
         m_resolved->setProperty("unresolved", resolved.isEmpty() && !asset.resolving);
         // A server's file says which server delivered it ("test", "prod"): with an
-        // overlay, that's what tells two of the same path apart (docs/REMOTE_ASSETS.md §5).
+        // overlay, that's what tells two of the same path apart
+        // (docs/in-progress/REMOTE_ASSETS.md §5).
         const QString origin = QString::fromStdString(asset.origin);
         // "@approved → 12 · newer: 14" before where it's from.
         const QString where = revision.isEmpty() ? origin : origin.isEmpty() ? revision
@@ -762,7 +764,7 @@ private:
         QAction* browseAction = menu->addAction(tr("Browse..."), this, [this]() { browse(); });
         browseAction->setEnabled(!m_readOnly);
         if (m_path.isEmpty()) return;
-        // The path's block and commands (docs/ASSET_PATH_ACTIONS.md §5.4); a plugin may have
+        // The path's block and commands (docs/done/ASSET_PATH_ACTIONS.md §5.4); a plugin may have
         // added or removed one since the field was made.
         const AssetPathContext context = pathContext(located());
         // Add Input's field writes nothing yet: the app's own block alone (§5.4).

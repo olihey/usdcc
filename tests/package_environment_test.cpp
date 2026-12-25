@@ -1,4 +1,4 @@
-// The shared packages folder (docs/PYTHON_PACKAGES.md), with the real uv and wheels
+// The shared packages folder (docs/done/PYTHON_PACKAGES.md), with the real uv and wheels
 // the tests make, so no network. Each test uses package names of its own, as a folder
 // put on sys.path stays there for the whole run.
 #include "python_test_app.h"

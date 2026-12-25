@@ -1,4 +1,4 @@
-# Phase 0 of docs/HYDRA_VIEWPORT_TOOLBOX.md (issue #187): does Autodesk's Hydra Viewport
+# Phase 0 of docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md (issue #187): does Autodesk's Hydra Viewport
 # Toolbox (HVT) draw a stage into the viewport's kind of framebuffer, with depth, pick, and
 # layer a Storm pass over another renderer, against our OpenUSD? A standalone project, not
 # part of usdcc's build, so CI and releases don't change:

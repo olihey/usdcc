@@ -100,7 +100,7 @@ target_include_directories(usdcc_ui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
 # unconditionally — see docs/PLAN.md §6 "ViewPanel: mandatory Stage
 # association" for why usdcc_ui is no longer USD-agnostic.
 # QWindowKit is static, and private so that this DLL holds the only copy.
-# usdcc_peers: the Peers panel and its rooms (docs/PEERS.md §10.1).
+# usdcc_peers: the Peers panel and its rooms (docs/done/PEERS.md §10.1).
 target_link_libraries(usdcc_ui PUBLIC usdcc_core usdcc_usd usdcc_peers Qt6::Widgets ads::qtadvanceddocking-qt6
                                PRIVATE QWindowKit::Widgets usdcc_ui_resources)
 if(WIN32)
@@ -109,7 +109,7 @@ if(WIN32)
 endif()
 target_compile_definitions(usdcc_ui PRIVATE USDCC_UI_BUILD
     # The shipped workspaces, for a build that isn't deployed (deployed, they're in
-    # resources/workspaces next to bin/; tools/deploy.py). docs/WORKSPACES.md §5.
+    # resources/workspaces next to bin/; tools/deploy.py). docs/done/WORKSPACES.md §5.
     USDCC_WORKSPACES_DIR="${CMAKE_SOURCE_DIR}/resources/workspaces")
 usdcc_export_library(usdcc_ui)
 usdcc_precompile_headers(usdcc_ui ui_pch.h)

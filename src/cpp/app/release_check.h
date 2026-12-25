@@ -1,6 +1,6 @@
 #pragma once
 
-// The version check of a usdcc that can't update itself (docs/UPDATES.md §9): what
+// The version check of a usdcc that can't update itself (docs/done/UPDATES.md §9): what
 // GitHub's list of releases says, without Velopack and without the network, which
 // AppUpdates does.
 

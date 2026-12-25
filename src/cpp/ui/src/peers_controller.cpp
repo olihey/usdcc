@@ -41,7 +41,7 @@ using core::SettingType;
 
 namespace {
 
-constexpr int kHistoryLines = 1000;   // Kept per room, in memory (docs/PEERS.md §10.1)
+constexpr int kHistoryLines = 1000;   // Kept per room, in memory (docs/done/PEERS.md §10.1)
 constexpr int kSnapshotLines = 200;   // Given to a joiner
 constexpr int kToastTextLength = 300;
 const QString kChat = QStringLiteral("chat");
@@ -51,7 +51,7 @@ const QString kNotify = QStringLiteral("notify");
 const QString kSend = QStringLiteral("send");             // Send to…'s items, Direct
 const QString kSendFiles = QStringLiteral("send-files");  // ... and their files
 constexpr int kItemDataBytes = 256 * 1024;                // An item's own values, in its message
-constexpr int kNotificationsKept = 50;       // Per room, in its chat (docs/PEERS.md §10.2)
+constexpr int kNotificationsKept = 50;       // Per room, in its chat (docs/done/PEERS.md §10.2)
 constexpr int kNotificationTitle = 200;
 constexpr int kNotificationBody = 2000;
 constexpr int kNotificationActions = 3;
@@ -66,7 +66,8 @@ constexpr int kSharedBytes = 64 * 1024;  // All of one share, as JSON
 const QString kMutedRoomsKey = QStringLiteral("Peers/mutedRooms");
 const QString kMutedPeersKey = QStringLiteral("Peers/mutedPeers");
 const QString kTrustedKey = QStringLiteral("Peers/trusted");
-// Shared images' files (docs/PEERS.md §10.1): a bundle of one file each, fetched from the sender.
+// Shared images' files (docs/done/PEERS.md §10.1): a bundle of one file each, fetched from the
+// sender.
 const QString kChatFiles = QStringLiteral("chat-files");
 constexpr qint64 kMaxPreviewBytes = 32 * 1024 * 1024;
 constexpr int kImagesPerMinute = 10;  // from one sender; more are left out
@@ -303,7 +304,7 @@ void PeersController::defineSettings() {
                      .defaultValue = std::string()});
     // The relays (peer_relays.h): hidden, since Edit Relays... edits them. The first is
     // kept in the two settings there were for the one relay, which a studio config sets or
-    // locks by these keys (docs/STUDIO_CONFIG.md §5).
+    // locks by these keys (docs/done/STUDIO_CONFIG.md §5).
     settings.define({.key = relayUrlKey,
                      .category = "Peers",
                      .group = "Rooms",
@@ -805,7 +806,7 @@ void PeersController::adopt(Room* room) {
     m_chat.insert(room, {});
     openImageInbox(room);
     if (room->isHost()) {
-        // A joiner gets the recent chat first (docs/PEERS.md §10.1).
+        // A joiner gets the recent chat first (docs/done/PEERS.md §10.1).
         chat->setSnapshotProvider([this, room] {
             QJsonArray lines;
             const QList<ChatLine> history = m_chat.value(room);
@@ -827,11 +828,11 @@ void PeersController::adopt(Room* room) {
     connect(chat, &Channel::received, this, [this, room](const Message& message) { onChat(room, message); });
     connect(room->channel(kTyping, Delivery::LatestOnly), &Channel::received, this,
             [this, room](const Message& message) { onTyping(room, message); });
-    // Notifications (docs/PEERS.md §10.2). In a room this instance hosts, anyone in it may send
-    // them, as they may chat; a hub lets only itself and named services.
+    // Notifications (docs/done/PEERS.md §10.2). In a room this instance hosts, anyone in it may
+    // send them, as they may chat; a hub lets only itself and named services.
     connect(room->channel(kNotify), &Channel::received, this,
             [this, room](const Message& message) { onNotify(room, message); });
-    // Send to… (docs/PEERS.md §10.3).
+    // Send to… (docs/done/PEERS.md §10.3).
     connect(room->channel(kSend, Delivery::Direct), &Channel::received, this,
             [this, room](const Message& message) { onItem(room, message); });
     openSendInbox(room);
@@ -1226,7 +1227,7 @@ void PeersController::markRead(Room* room, const PeerId& with) {
     }
 }
 
-// --- Shared images (docs/PEERS.md §10.1) -----------------------------------------
+// --- Shared images (docs/done/PEERS.md §10.1) ------------------------------------
 
 void PeersController::openImageInbox(Room* room) {
     TransferInbox::Options options;
@@ -1784,7 +1785,7 @@ void PeersController::storeList(const QString& key, const QStringList& list) con
     settings.setValue(key, list);
 }
 
-// --- Notifications (docs/PEERS.md §10.2) -----------------------------------------
+// --- Notifications (docs/done/PEERS.md §10.2) ------------------------------------
 
 namespace {
 
@@ -2004,7 +2005,7 @@ void PeersController::runAction(const NotificationAction& action) {
     }
 }
 
-// --- Rooms joined at start (docs/PEERS.md §5.3) ----------------------------------
+// --- Rooms joined at start (docs/done/PEERS.md §5.3) -----------------------------
 
 QStringList PeersController::startLinks() const {
     static const QRegularExpression space(QStringLiteral("\\s+"));
@@ -2091,7 +2092,7 @@ void PeersController::setJoinsAtStart(Room* room, bool on) {
     core::Settings::instance().setValue(startRoomsKey, links.join(u' ').toStdString());
 }
 
-// --- Send to… (docs/PEERS.md §10.3) ----------------------------------------------
+// --- Send to… (docs/done/PEERS.md §10.3) -----------------------------------------
 
 namespace {
 

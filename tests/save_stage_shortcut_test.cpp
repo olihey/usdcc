@@ -1,4 +1,4 @@
-// The Save Stage key (save_stage_as.h, docs/LAYER_EDITOR.md §5): with one stage open
+// The Save Stage key (save_stage_as.h, docs/done/LAYER_EDITOR.md §5): with one stage open
 // Ctrl+S saves it, with more it asks which (SaveStageDialog, the current stage picked
 // first), and it steps aside where a panel has its own Ctrl+S. Runs in usdcc_ui_tests
 // (Qt's offscreen platform).

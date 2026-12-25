@@ -1,7 +1,7 @@
 #pragma once
 
-// The asset picker (docs/ASSET_PICKER.md): one dialog for choosing a file on disk or on a
-// server that can be browsed, in place of the system file dialog where usdcc asks for a USD
+// The asset picker (docs/in-progress/ASSET_PICKER.md): one dialog for choosing a file on disk or on
+// a server that can be browsed, in place of the system file dialog where usdcc asks for a USD
 // file or an asset path. Places (favourites, this PC, recent folders, each protocol's
 // roots), a scheme dropdown with the path, and the folder's entries, listed on a worker
 // thread.
@@ -44,10 +44,10 @@ class CategorySection;
 
 namespace usdcc::usd {
 
-// A section of options under the picker's list (docs/ASSET_PICKER.md §3.3): how the file chosen
-// is opened or imported. The caller makes one and keeps it: the picker shows it in a section
-// that opens and closes, tells it what is chosen, asks it before the choice is taken, and gives
-// it back when it closes.
+// A section of options under the picker's list (docs/in-progress/ASSET_PICKER.md §3.3): how the
+// file chosen is opened or imported. The caller makes one and keeps it: the picker shows it in
+// a section that opens and closes, tells it what is chosen, asks it before the choice is taken, and
+// gives it back when it closes.
 class USDCC_USD_UI_API AssetPickerOptionsPanel : public QWidget {
     Q_OBJECT
 
@@ -87,9 +87,9 @@ struct AssetPickerOptions {
     PXR_NS::ArResolverContext context;
     // When the result goes into a layer: offers Relative and Absolute, relative to it.
     PXR_NS::SdfLayerHandle anchorLayer;
-    // A file to save to rather than one to open (docs/ASSET_PICKER.md §5): a Save button, New
-    // Folder, a question before replacing a file, and only places that can be written. On a
-    // server the file goes to the first server of the stack that isn't read-only, which the
+    // A file to save to rather than one to open (docs/in-progress/ASSET_PICKER.md §5): a Save
+    // button, New Folder, a question before replacing a file, and only places that can be written.
+    // On a server the file goes to the first server of the stack that isn't read-only, which the
     // dialog names. A name without an extension gets the filter's first.
     bool save = false;
     // Several files may be chosen at once (pickAssets()): Shift and Ctrl/Cmd in the list.
@@ -101,7 +101,7 @@ struct AssetPickerOptions {
     // The accept button's text in place of Open: "Import".
     QString acceptLabel;
     // The label the list is filtered by at first, where the folder's server has it
-    // (docs/REVISION_LABELS.md §4.3); empty: Any Label. Not for a save.
+    // (docs/done/REVISION_LABELS.md §4.3); empty: Any Label. Not for a save.
     QString label;
 };
 
@@ -183,11 +183,11 @@ public:
     QLineEdit* fileNameEdit() const { return m_fileName; }
     QComboBox* filterBox() const { return m_filter; }
     QRadioButton* relativeButton() const { return m_relative; }
-    // Which revision the file is written with (docs/ASSET_PATH_ACTIONS.md §4.2); shown for one
+    // Which revision the file is written with (docs/done/ASSET_PATH_ACTIONS.md §4.2); shown for one
     // file whose path has revisions.
     QComboBox* revisionBox() const { return m_revision; }
-    // The label filter (docs/REVISION_LABELS.md §4.3): Any Label, then the labels of the folder's
-    // server; shown where it has a list of them. Null in the save mode.
+    // The label filter (docs/done/REVISION_LABELS.md §4.3): Any Label, then the labels of the
+    // folder's server; shown where it has a list of them. Null in the save mode.
     QComboBox* labelBox() const { return m_label; }
     QLabel* statusLabel() const { return m_status; }
     // The warning above the buttons: why the options panel doesn't take the files chosen.
@@ -219,7 +219,7 @@ public:
     // The folder above the one shown, which the list's ".." row goes to; null when there is none.
     QString parentLocation() const;
     // The right-click menu of an item of the list: Add to Favourites and Copy Path for a folder;
-    // for a file the block and commands of its path (docs/ASSET_PATH_ACTIONS.md §5.4), which
+    // for a file the block and commands of its path (docs/done/ASSET_PATH_ACTIONS.md §5.4), which
     // have no stage to write in here. Nothing for the ".." row.
     void populateEntryMenu(QMenu* menu, QTreeWidgetItem* item);
 

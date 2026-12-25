@@ -120,8 +120,8 @@ Context::Context(const Config& config, std::string environment) : m_environment(
             }
         }
     }
-    // Each server is a name by itself too, its id (docs/REMOTE_ASSETS.md §4.1), where the
-    // environment gives that name no stack of its own.
+    // Each server is a name by itself too, its id (docs/in-progress/REMOTE_ASSETS.md §4.1), where
+    // the environment gives that name no stack of its own.
     for (const auto& [id, endpoint] : config.endpoints) {
         const std::string name = ownName(id, m_environment);
         if (name.empty() || given.count({endpoint.scheme, name})) continue;

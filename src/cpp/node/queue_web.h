@@ -1,7 +1,7 @@
 #pragma once
 
-// The render queue's web page (docs/RENDER_NODE.md §4.5): a room of its own on the --web
-// port that only guests join, serving web/ (index.html, usdcc.css). On the channel
+// The render queue's web page (docs/in-progress/RENDER_NODE.md §4.5): a room of its own on the
+// --web port that only guests join, serving web/ (index.html, usdcc.css). On the channel
 // org.usdcc.render/queue-web, open to guests:
 //   to the page:   snapshot / state {queue, accent, accentHover, actions, jobs[{..., tasks}], nodes}
 //                  preview {id, frame} + PNG bytes      result {id, action, ok, reason}

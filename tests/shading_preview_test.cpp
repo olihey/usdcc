@@ -1,4 +1,4 @@
-// The Material Editor's preview stage (docs/MATERIAL_EDITOR.md §7.2–§7.6).
+// The Material Editor's preview stage (docs/done/MATERIAL_EDITOR.md §7.2–§7.6).
 #include "test_harness.h"
 
 #include "usdcc/usd/shader_node_catalog.h"
@@ -472,7 +472,7 @@ USDCC_TEST(shading_preview_shows_one_output) {
     CHECK(session.find("__usdcc") == std::string::npos, "and so is its session layer");
 }
 
-// Cycles' nodes (docs/CYCLES_NODES.md §4.4): a closure straight to outputs:cycles:surface,
+// Cycles' nodes (docs/done/CYCLES_NODES.md §4.4): a closure straight to outputs:cycles:surface,
 // anything else as the color of an emission.
 USDCC_TEST(shading_preview_shows_a_cycles_output) {
     usdcc::usd::enableCyclesNodes(std::string(USDCC_TEST_DATA_DIR) + "/cycles/cycles_shaders.usda");

@@ -42,12 +42,12 @@ struct StageChanges {
     bool valueOnly(const PXR_NS::SdfPath& path) const;
 };
 
-// Prims that changed path, old then new (docs/OUTLINER_REPARENT.md §3.8).
+// Prims that changed path, old then new (docs/done/OUTLINER_REPARENT.md §3.8).
 using PrimMoves = std::vector<std::pair<PXR_NS::SdfPath, PXR_NS::SdfPath>>;
 // `path` after those moves: itself, or under a moved prim's new path.
 PXR_NS::SdfPath pathAfterMoves(const PXR_NS::SdfPath& path, const PrimMoves& moves);
 
-// Which variant edits are going into (docs/VARIANT_EDITOR.md §5).
+// Which variant edits are going into (docs/done/VARIANT_EDITOR.md §5).
 struct VariantEdit {
     PXR_NS::SdfPath prim;
     std::string set;
@@ -56,7 +56,7 @@ struct VariantEdit {
 
 // Whether the stage's edit target can author on `prim`. Always, unless it's a variant
 // edit target and the prim is outside the variant's prim: USD would then write to the
-// plain layer and report success (docs/VARIANT_EDITOR.md §2).
+// plain layer and report success (docs/done/VARIANT_EDITOR.md §2).
 bool editTargetReaches(const PXR_NS::UsdPrim& prim);
 
 // Removes the prim spec at `specPath` from `layer` if it's a plain `over` that says
@@ -64,8 +64,8 @@ bool editTargetReaches(const PXR_NS::UsdPrim& prim);
 // at a variant, whose emptiness means something, and at anything with content.
 void removeEmptyOvers(const PXR_NS::SdfLayerHandle& layer, PXR_NS::SdfPath specPath);
 
-// Elements of one prim that a primvar is over (docs/PRIMVAR_VIEWER.md §9.2): some of its points,
-// faces, face corners, curves or instances, by index.
+// Elements of one prim that a primvar is over (docs/done/PRIMVAR_VIEWER.md §9.2): some of its
+// points, faces, face corners, curves or instances, by index.
 struct PrimvarElements {
     PXR_NS::SdfPath prim;
     // What they are, as PrimvarElementCounts names them: "points", "faces", "face corners",
@@ -118,7 +118,7 @@ public:
     const std::vector<PXR_NS::SdfPath>& selectedPaths() const { return m_selectedPaths; }
     void setSelectedPaths(std::vector<PXR_NS::SdfPath> paths) { m_selectedPaths = std::move(paths); }
 
-    // The transform op the Move/Rotate/Scale tools act on (docs/ATTRIBUTE_EDITOR.md
+    // The transform op the Move/Rotate/Scale tools act on (docs/done/ATTRIBUTE_EDITOR.md
     // §7.1): an op name on a prim, e.g. xformOp:scale:second on /World/Box.
     // Empty means Auto — each tool picks the first op of its own type. It is
     // cleared automatically when the op leaves the prim's xformOpOrder (or the
@@ -132,18 +132,18 @@ public:
     void clearTargetXformOp() { setTargetXformOp(PXR_NS::SdfPath(), PXR_NS::TfToken()); }
     usdcc::core::Signal<> targetXformOpChanged;
 
-    // The layer edits go to: UsdStage's edit target (docs/LAYER_EDITOR.md §3),
+    // The layer edits go to: UsdStage's edit target (docs/done/LAYER_EDITOR.md §3),
     // the root layer until something changes it.
     PXR_NS::SdfLayerHandle editTargetLayer() const;
     // Makes `layer` the edit target. False, and nothing changed, for a layer
     // that isn't in the stage's layer stack (session layers included), is
-    // muted, or is the simulation cache (docs/PHYSICS.md §5.5).
+    // muted, or is the simulation cache (docs/done/PHYSICS.md §5.5).
     bool setEditTargetLayer(const PXR_NS::SdfLayerHandle& layer);
     // After the edit target changed, however it was changed (this, or
     // UsdStage::SetEditTarget() from a script).
     usdcc::core::Signal<> editTargetChanged;
 
-    // Variant edit mode (docs/VARIANT_EDITOR.md §5): edits go into a variant, in the
+    // Variant edit mode (docs/done/VARIANT_EDITOR.md §5): edits go into a variant, in the
     // layer that was the edit target, through the tools that always edit. The variant
     // is selected in the session layer, so the mode itself leaves the files alone.
     // Entering another variant of the same set switches to it; another set while in
@@ -157,7 +157,7 @@ public:
     // After the mode was entered or left, or moved to another variant.
     usdcc::core::Signal<> variantEditChanged;
 
-    // The time the stage is shown at, in time codes (docs/ANIMATION.md §4.1): what
+    // The time the stage is shown at, in time codes (docs/done/ANIMATION.md §4.1): what
     // every panel on the stage reads values at and the viewport draws. It starts at the
     // stage's startTimeCode (0 without one). View state: not an edit, not undoable, never
     // written to a layer.
@@ -178,15 +178,15 @@ public:
     void clearPlaybackRange();
     usdcc::core::Signal<> playbackRangeChanged;
 
-    // The primvar the Primvars panel and its views look at (docs/PRIMVAR_VIEWER.md §9.2), by name
-    // without "primvars:"; empty for none. Shared by every panel on the stage, and kept when the
-    // selection changes, so the next prim shows the same one. View state, as the time is.
+    // The primvar the Primvars panel and its views look at (docs/done/PRIMVAR_VIEWER.md §9.2), by
+    // name without "primvars:"; empty for none. Shared by every panel on the stage, and kept when
+    // the selection changes, so the next prim shows the same one. View state, as the time is.
     const std::string& primvarFocus() const { return m_primvarFocus; }
     void setPrimvarFocus(const std::string& name);
     usdcc::core::Signal<const std::string&> primvarFocusChanged;
 
     // The elements picked in a primvar view (the Values table's rows), and the one under the
-    // cursor there, which the viewport outlines (docs/PRIMVAR_VIEWER.md §9.2). View state, not
+    // cursor there, which the viewport outlines (docs/done/PRIMVAR_VIEWER.md §9.2). View state, not
     // undoable; both are dropped when the prim selection leaves their prim. Indices are put in
     // order and made unique.
     const PrimvarElements& primvarElements() const { return m_primvarElements; }
@@ -205,8 +205,9 @@ public:
     // their unsaved-changes marks change without a change notice.
     usdcc::core::Signal<> layersSaved;
 
-    // The asset environment the stage is to be in once it's reopened (docs/ASSET_SOURCES.md
-    // §9): picked with Later. Empty for none; until then it stays in the one it has.
+    // The asset environment the stage is to be in once it's reopened
+    // (docs/in-progress/ASSET_SOURCES.md §9): picked with Later. Empty for none; until then it
+    // stays in the one it has.
     const std::string& pendingAssetEnvironment() const { return m_pendingAssetEnvironment; }
     void setPendingAssetEnvironment(const std::string& environment) {
         if (environment == m_pendingAssetEnvironment) return;
@@ -215,7 +216,7 @@ public:
     }
     usdcc::core::Signal<> assetEnvironmentChanged;
 
-    // The stage's simulation (docs/PHYSICS.md §5.1), made on first use.
+    // The stage's simulation (docs/done/PHYSICS.md §5.1), made on first use.
     physics::PhysicsSession& physics();
     // Null until physics() was asked for.
     physics::PhysicsSession* physicsIfStarted() const { return m_physics.get(); }

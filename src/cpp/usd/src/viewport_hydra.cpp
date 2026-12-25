@@ -86,7 +86,7 @@ const PXR_NS::TfToken kAovInputTask("aovInputTask");
 const PXR_NS::TfToken kAovPictureTask("usdccAovPictureTask");
 
 // Ambient occlusion's look: how dark, how far it looks for occluders (a share of the frame's
-// width) and with how many samples (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 2).
+// width) and with how many samples (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 2).
 constexpr float kAoAmount = 1.0f;
 constexpr float kAoScreenRadius = 0.05f;
 constexpr int kAoSamples = 16;
@@ -471,12 +471,12 @@ private:
 // it, shared with other viewports where it can be (SharedScene, phase 5), that presents into the
 // framebuffer bound at render().
 //
-// It does what UsdImagingGLEngine did for the viewport (docs/HYDRA_VIEWPORT_TOOLBOX.md §6,
-// phase 1): drawing as the engine's params say, with the engine's scene index chain
-// (complexity, culling, scene lights and materials, dome light visibility), camera, lights,
-// background, color correction (sRGB and OCIO), renderer switching, settings, commands,
-// pause, stats, selection and picking, instances included. Color By's filter is in its scene
-// (SharedScene), so a viewport with Color By has a render index of its own. Before the
+// It does what UsdImagingGLEngine did for the viewport
+// (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 1): drawing as the engine's params say,
+// with the engine's scene index chain (complexity, culling, scene lights and materials, dome light
+// visibility), camera, lights, background, color correction (sRGB and OCIO), renderer switching,
+// settings, commands, pause, stats, selection and picking, instances included. Color By's filter is
+// in its scene (SharedScene), so a viewport with Color By has a render index of its own. Before the
 // engine went, Storm's frames matched the engine's byte for byte in every shading mode,
 // display option and view transform (tools/hvt_frames).
 class HvtHydra final : public ViewportHydra {
@@ -818,9 +818,9 @@ private:
     // one, on the prototype's prims with the instancers and instances it selects. Read back as
     // outline targets: a prim selected whole without instance levels; an instance restricted
     // to the instances it selects, so one instance is outlined, not every instance of its
-    // prototype (docs/VIEWPORT_SELECTION.md §7). Its instance indices are the instancer-wide ones
-    // OutlineTarget asks for. The observer is made on first use: it walks the scene once to find
-    // what is selected.
+    // prototype (docs/done/VIEWPORT_SELECTION.md §7). Its instance indices are the instancer-wide
+    // ones OutlineTarget asks for. The observer is made on first use: it walks the scene once to
+    // find what is selected.
     hvt::Outline::OutlineTargets markedTargets() {
         PXR_NS::HdSceneIndexBaseRefPtr terminal = m_scene->renderIndex()->GetTerminalSceneIndex();
         if (!m_outlineSelection) {
@@ -958,7 +958,7 @@ private:
     // picture in the color's place before the present. HVT's own way (`visualizeAOV`) isn't
     // used: it presents no depth, so the grid would show through the scene, leaves a renderer
     // other than Storm without the ids a click is looked up in, and gets the pictures of some
-    // formats wrong (docs/VIEWPORT_DISPLAY.md §8).
+    // formats wrong (docs/done/VIEWPORT_DISPLAY.md §8).
     void applyAov(hvt::FramePassParams& pass) {
         pass.renderOutputs.clear();  // HVT's defaults
         // One sample a pixel: an average of two ids, depths or normals is neither, and Metal

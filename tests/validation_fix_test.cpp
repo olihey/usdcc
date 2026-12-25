@@ -1,5 +1,5 @@
-// Fixing findings (docs/VALIDATION.md §7) with OpenUSD's own fixer, and the checks before saving
-// and rendering (§3.3). Runs in usdcc_ui_tests.
+// Fixing findings (docs/in-progress/VALIDATION.md §7) with OpenUSD's own fixer, and the checks
+// before saving and rendering (§3.3). Runs in usdcc_ui_tests.
 #include "test_harness.h"
 
 #include "usdcc/core/settings.h"

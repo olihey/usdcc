@@ -1,6 +1,6 @@
 #pragma once
 
-// A camera as a renderer is given it (docs/RENDER_VIEW_PANEL.md §3), without widgets: the
+// A camera as a renderer is given it (docs/done/RENDER_VIEW_PANEL.md §3), without widgets: the
 // final renders' jobs (usdcc_render) and the Render View panel (usdcc_usd_ui) share it.
 
 #include "usdcc/core/export.h"

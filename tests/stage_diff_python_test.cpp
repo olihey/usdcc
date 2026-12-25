@@ -1,5 +1,5 @@
-// usdcc.usd.diff_stages (docs/STAGE_DIFF.md §8): two in-memory stages, a change of each kind,
-// layers mode and a root. Runs in usdcc_python_tests.
+// usdcc.usd.diff_stages (docs/in-progress/STAGE_DIFF.md §8): two in-memory stages, a change of each
+// kind, layers mode and a root. Runs in usdcc_python_tests.
 #include "python_test_app.h"
 #include "test_harness.h"
 

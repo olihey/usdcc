@@ -1,4 +1,4 @@
-"""The stub of _usdcc_app, the module compiled into the app (docs/VSCODE.md section 4), from the
+"""The stub of _usdcc_app, the module compiled into the app (docs/done/VSCODE.md section 4), from the
 signatures pybind11 writes into its docstrings. Only the app, and usdcc_python_tests, have the
 module, so the test app_stub_is_current runs this, and compares it with src/python/stubs/_usdcc_app.pyi.
 To write that again after changing the bindings, run the test with USDCC_UPDATE_STUBS=1:

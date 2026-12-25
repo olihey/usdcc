@@ -1,6 +1,6 @@
 #pragma once
 
-// One stage's simulation (docs/PHYSICS.md §4.3, §4.4, §5.1): the backend's world, the
+// One stage's simulation (docs/done/PHYSICS.md §4.3, §4.4, §5.1): the backend's world, the
 // cache, where it started and whether the stage has changed since. Stage::physics() makes
 // it on first use. It knows no timeline: the PlaybackController (or a script) asks it for
 // frames.
@@ -56,7 +56,7 @@ public:
     const SimCache& cache() const { return m_cache; }
     const PhysicsSceneDesc& scene() const { return m_scene; }
 
-    // Steps each frame is cut into (docs/PHYSICS.md §4.3); 4 unless set.
+    // Steps each frame is cut into (docs/done/PHYSICS.md §4.3); 4 unless set.
     int substeps() const { return m_substeps; }
     void setSubsteps(int substeps);
 

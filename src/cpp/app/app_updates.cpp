@@ -62,7 +62,7 @@ constexpr qint64 kReleaseCheckIntervalSecs = 24 * 60 * 60;
 constexpr int kRequestTimeoutMs = 30000;
 
 // The list of releases. Another one (a file: or http: URL) for testing, in
-// USDCC_RELEASES_URL (docs/UPDATES.md §6).
+// USDCC_RELEASES_URL (docs/done/UPDATES.md §6).
 QUrl releaseListUrl() {
     const QString custom = qEnvironmentVariable("USDCC_RELEASES_URL");
     if (!custom.isEmpty()) return QUrl(custom);
@@ -155,7 +155,7 @@ void AppUpdates::runStartup() {
     if (!installLocation(executable, qEnvironmentVariable("APPIMAGE")).canUpdate()) return;
     bool inUse = false;
     try {
-        // macOS: another usdcc or a render node would lose its files (docs/UPDATES.md §9).
+        // macOS: another usdcc or a render node would lose its files (docs/done/UPDATES.md §9).
         const auto folder = std::filesystem::path(executable.toStdString()).parent_path();
         inUse = !runningPrograms(folder, "usdcc").empty() || !runningPrograms(folder, "usdcc_node").empty();
         Velopack::VelopackApp::Build()
@@ -307,7 +307,7 @@ void AppUpdates::check(bool interactive) {
 
     // A new manager each time, so a change to Include prereleases counts. A
     // custom feed (a folder or a URL of vpk's output) for testing, in
-    // USDCC_UPDATE_SOURCE (docs/UPDATES.md §6).
+    // USDCC_UPDATE_SOURCE (docs/done/UPDATES.md §6).
     std::shared_ptr<Velopack::UpdateManager> manager;
     try {
         const QString custom = qEnvironmentVariable("USDCC_UPDATE_SOURCE");
@@ -501,8 +501,8 @@ void AppUpdates::download() {
     updateMenuAction();
     m_packsFetched.clear();
 #if USDCC_FEATURE_PACKS
-    // The packs first (docs/USD_PLUGINS.md §10): a downloaded update installs itself at the
-    // next start, with nobody asked, so what there is to ask about them is asked before.
+    // The packs first (docs/in-progress/USD_PLUGINS.md §10): a downloaded update installs itself at
+    // the next start, with nobody asked, so what there is to ask about them is asked before.
     if (m_packs && m_packs->keepsPacks()) {
         fetchPacksThenDownload();
         return;
@@ -657,7 +657,7 @@ void AppUpdates::showReady() {
 #endif
 }
 
-// Installing stops what runs from the install, or takes its files away (docs/UPDATES.md §9).
+// Installing stops what runs from the install, or takes its files away (docs/done/UPDATES.md §9).
 // Never another usdcc, which may have unsaved work; a render node when the user says so.
 bool AppUpdates::mayRestartForUpdate() {
     const auto folder = ownFolder();

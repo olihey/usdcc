@@ -1,5 +1,5 @@
-// usdcc_node (docs/RENDER_NODE.md): renders usdcc's stages with nobody at the machine. A
-// console program beside usdcc.exe, with its DLLs, plugins and Python:
+// usdcc_node (docs/in-progress/RENDER_NODE.md): renders usdcc's stages with nobody at the machine.
+// A console program beside usdcc.exe, with its DLLs, plugins and Python:
 //
 //   usdcc_node render shot.usda [--frames 1-24] [--renderer ...] ...   one render, then exit
 //   usdcc_node renderers [--json]                                      what renders here
@@ -157,7 +157,7 @@ int main(int argc, char** argv) {
         printLine(parser.helpText());
         return kExitDone;
     }
-    // The version, and what was left out of this build (docs/BUILD_OPTIONS.md §5).
+    // The version, and what was left out of this build (docs/in-progress/BUILD_OPTIONS.md §5).
     if (parser.isSet(QStringLiteral("version"))) {
         printLine(QStringLiteral("usdcc_node %1").arg(QString::fromUtf8(usdcc::core::version())));
         printLine(QString::fromStdString(usdcc::core::buildFeaturesText()).trimmed());
@@ -174,14 +174,14 @@ int main(int argc, char** argv) {
     }
 
     // Its own profile, so a node on an artist's machine doesn't share the app's settings,
-    // sessions or key (docs/RENDER_NODE.md §4.3).
+    // sessions or key (docs/in-progress/RENDER_NODE.md §4.3).
     const QString profile = parser.value(QStringLiteral("profile")).isEmpty() ? QStringLiteral("usdcc-node")
                                                                               : parser.value(QStringLiteral("profile"));
     app->setApplicationName(profile);
     const bool testProfile = usdcc::app::applyTestProfile(*app, profile);
     QString logFilePath;
     const auto fileLog = usdcc::app::openLogFile("usdcc.node", "usdcc_node", &logFilePath);
-    // The studio's configs, as the app reads them (docs/STUDIO_CONFIG.md §9): a node renders
+    // The studio's configs, as the app reads them (docs/done/STUDIO_CONFIG.md §9): a node renders
     // with the same settings, plugins and asset servers.
     if (QString problem; !usdcc::app::loadStudio("usdcc.node", parser.values(QStringLiteral("studio-config")), testProfile, &problem)) {
         USDCC_LOG_ERROR("usdcc.node", "{}", problem.toStdString());
@@ -191,7 +191,8 @@ int main(int argc, char** argv) {
     usdcc::app::installSettings();
 
     // The plugins' manifests and USD files before any stage, then the renderers.
-    // With the packs the app downloaded (docs/USD_PLUGINS.md §10): a node renders with them too.
+    // With the packs the app downloaded (docs/in-progress/USD_PLUGINS.md §10): a node renders with
+    // them too.
     usdcc::scripting::PackStore packs(usdcc::scripting::PackStore::defaultOptions());
     usdcc::scripting::PluginManager plugins(usdcc::app::pluginOptions(parser.values(QStringLiteral("plugin-path")),
                                                                       !parser.isSet(QStringLiteral("no-plugins")), packs));
@@ -199,7 +200,7 @@ int main(int argc, char** argv) {
     usdcc::app::configurePluginUsd(plugins);
     usdcc::app::registerRenderers();
 
-    // Storm only where it can render (docs/RENDER_NODE.md §5).
+    // Storm only where it can render (docs/in-progress/RENDER_NODE.md §5).
     if (noGpu) {
         usdcc::render::setStormProblem("started with --no-gpu");
     } else {
@@ -227,8 +228,8 @@ int main(int argc, char** argv) {
         context.plugins = &plugins;
         const usdcc::scripting::AppContextScope scriptingContext(context);
         plugins.activate(python);
-        // What the studio configs ask for and didn't get (docs/STUDIO_CONFIG.md §9): a required
-        // plugin that isn't running, which here may only be one that needs a window, and a
+        // What the studio configs ask for and didn't get (docs/done/STUDIO_CONFIG.md §9): a
+        // required plugin that isn't running, which here may only be one that needs a window, and a
         // value a setting doesn't take. A key no setting has is nothing to say here: a node
         // defines none of the app's own settings, which a studio locks all the same.
         for (const std::string& problem : plugins.requiredProblems()) USDCC_LOG_WARNING("usdcc.node", "{}", problem);

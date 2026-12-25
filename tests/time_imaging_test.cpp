@@ -1,4 +1,4 @@
-// What a viewport draws at a time (docs/ANIMATION.md phase 1): UsdImaging's scene indices
+// What a viewport draws at a time (docs/done/ANIMATION.md phase 1): UsdImaging's scene indices
 // at one time and then another, pulled the way a render syncs a prim. Time samples and a
 // spline both move the prim; a prim with neither stays where it is.
 #include "test_harness.h"
@@ -62,7 +62,7 @@ USDCC_TEST(time_imaging_time_samples) {
           "a prim with only a default is there at every time");
 }
 
-// docs/ANIMATION.md §7.1: a spline-driven attribute reaches Hydra as time-varying.
+// docs/done/ANIMATION.md §7.1: a spline-driven attribute reaches Hydra as time-varying.
 USDCC_TEST(time_imaging_spline) {
     Scene scene;
     const UsdGeomXformOp translateX = UsdGeomXform::Define(scene.stage, SdfPath("/Curve")).AddTranslateXOp();

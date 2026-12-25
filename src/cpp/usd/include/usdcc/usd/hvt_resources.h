@@ -1,9 +1,9 @@
 #pragma once
 
 // The files Autodesk's Hydra Viewport Toolbox (HVT) reads at run time: its shaders and gizmo
-// files (docs/HYDRA_VIEWPORT_TOOLBOX.md §6 "How it is built"). HVT looks for them beside the
-// running program unless told otherwise, and its tasks keep the paths they first get, so the
-// folder is set before the first HVT task is made.
+// files (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6 "How it is built"). HVT looks for them
+// beside the running program unless told otherwise, and its tasks keep the paths they first get, so
+// the folder is set before the first HVT task is made.
 
 #include "usdcc/core/export.h"
 

@@ -52,11 +52,11 @@ void buildDebugMenu(AppContext& ctx) {
     QObject::connect(dataTypesAction, &QAction::triggered, &window,
                      singleDialog<usdcc::usd::properties::DataTypeGalleryDialog>(
                          [&window]() { return new usdcc::usd::properties::DataTypeGalleryDialog(&window); }));
-    // The Material Editor's catalog (docs/MATERIAL_EDITOR.md §3).
+    // The Material Editor's catalog (docs/done/MATERIAL_EDITOR.md §3).
     QAction* shaderNodesAction = debugMenu->addAction(QObject::tr("&Shader Nodes..."));
     QObject::connect(shaderNodesAction, &QAction::triggered, &window,
                      singleDialog<usdcc::usd::ShaderNodesDialog>([&window]() { return new usdcc::usd::ShaderNodesDialog(&window); }));
-    // Checks for the Log panel (docs/LOGGING.md §7): one message of every
+    // Checks for the Log panel (docs/done/LOGGING.md §7): one message of every
     // level from every source, and a large burst.
     debugMenu->addSeparator();
     QAction* testMessagesAction = debugMenu->addAction(QObject::tr("Emit &Test Log Messages"));
@@ -64,7 +64,7 @@ void buildDebugMenu(AppContext& ctx) {
     QAction* burstAction = debugMenu->addAction(QObject::tr("Emit 10 000 Log &Messages"));
     QObject::connect(burstAction, &QAction::triggered, &window, []() { usdcc::usd::emitLogBurst(10000); });
     // One toast of every kind, a long one, a sticky one and one from the log
-    // (docs/NOTIFICATIONS.md).
+    // (docs/done/NOTIFICATIONS.md).
     QAction* testToastsAction = debugMenu->addAction(QObject::tr("Show Test T&oasts"));
     QObject::connect(testToastsAction, &QAction::triggered, &window, [&window]() {
         using usdcc::core::ToastKind;
@@ -110,7 +110,7 @@ void connectDevTools(AppContext& ctx) {
     usdcc::scripting::ScriptEditorSidePanel* scriptEditor = ctx.scriptEditor;
     usdcc::scripting::PluginManagerSidePanel* pluginPanel = ctx.pluginPanel;
 
-    // Set Up VS Code... (docs/VSCODE.md §4), from the Script Editor and the Plugins panel.
+    // Set Up VS Code... (docs/done/VSCODE.md §4), from the Script Editor and the Plugins panel.
     const auto setUpVsCode = [&window, &python, &plugins](const QString& folder) {
         namespace setup = usdcc::scripting::editor_setup;
         QString error;
@@ -151,7 +151,7 @@ void connectDevTools(AppContext& ctx) {
     QObject::connect(pluginPanel, &usdcc::scripting::PluginManagerSidePanel::setUpVsCodeRequested, &window, setUpVsCode);
     // Those set up before: up to date with this usdcc, once it's up.
     QTimer::singleShot(3000, &window, [&python]() { usdcc::scripting::editor_setup::refreshTypes(python); });
-    // Developing a plugin from inside the app (docs/PLUGIN_DEV.md).
+    // Developing a plugin from inside the app (docs/done/PLUGIN_DEV.md).
     scriptEditor->setPluginHooks({[&plugins](const std::string& id) { return plugins.whyNotReloadable(id); },
                                   [&plugins, &python](const std::string& id) { return plugins.reload(id, python); }});
     QObject::connect(pluginPanel, &usdcc::scripting::PluginManagerSidePanel::editPluginRequested, scriptEditor,
@@ -159,7 +159,7 @@ void connectDevTools(AppContext& ctx) {
                          scriptEditor->reveal();
                          scriptEditor->openPlugin(id, name, folder, mainFile);
                      });
-    // The Schema Editor (docs/SCHEMAS.md §5): usdGenSchema with the app's own Python;
+    // The Schema Editor (docs/done/SCHEMAS.md §5): usdGenSchema with the app's own Python;
     // Restart as Restart and Load does, back to the Last session; Edit as Text in a
     // USDA panel; and the Schemas panel for Promote to Schema.
     {
@@ -171,8 +171,8 @@ void connectDevTools(AppContext& ctx) {
         // A deploy's OpenUSD libraries are beside the executable.
         schemaHooks.python.dllFolders = {usdcc::core::toPath(QCoreApplication::applicationDirPath())};
         schemaHooks.restart = [&ctx]() { return ctx.restartWithLastSession(); };
-        // Edit as Text in a USDA panel (docs/USDA_VIEW.md §11.3): one already on the file,
-        // raised, else a new one as a tab next to the Schemas panel; editing, at the class.
+        // Edit as Text in a USDA panel (docs/in-progress/USDA_VIEW.md §11.3): one already on the
+        // file, raised, else a new one as a tab next to the Schemas panel; editing, at the class.
         schemaHooks.editText = [&window, &panelTypes, &stageManager, scriptEditor](const QString& path,
                                                                                    const QString& className) {
             const QString wanted = QFileInfo(path).canonicalFilePath();

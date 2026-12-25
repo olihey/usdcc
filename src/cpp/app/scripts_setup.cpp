@@ -44,8 +44,8 @@ void prepareScripts(AppContext& ctx) {
     // one undo step like Debug > Run Python File. Their output goes to the log.
     const QStringList scripts = commandLine.values(commandLine.script);
     const bool runStartup = !commandLine.isSet(commandLine.noStartupScripts);
-    // Validation rules in Python files (docs/VALIDATION.md §5.2), before the scripts, which may
-    // run them. --no-plugins leaves them out too: they're the user's code just the same.
+    // Validation rules in Python files (docs/in-progress/VALIDATION.md §5.2), before the scripts,
+    // which may run them. --no-plugins leaves them out too: they're the user's code just the same.
     usdcc::scripting::ValidationRuleFiles& ruleFiles =
         make(ctx.ruleFiles, python, usdcc::scripting::ValidationRuleFiles::defaultFolders());
     const bool loadRules = !commandLine.isSet(commandLine.noPlugins);
@@ -99,7 +99,7 @@ void prepareScripts(AppContext& ctx) {
 #endif
     QObject::connect(&window, &usdcc::ui::MainWindow::layoutSettled, &window, [&python, &scriptRunner, &ruleFiles, loadRules, scripts, runStartup]() {
         if (loadRules) ruleFiles.sync();
-        // The studio's first (docs/STUDIO_CONFIG.md §7), then the user's own.
+        // The studio's first (docs/done/STUDIO_CONFIG.md §7), then the user's own.
         std::vector<std::filesystem::path> studioScripts;
         for (const usdcc::assets::StudioFolder& folder : usdcc::assets::studio().startupScriptFolders) {
             studioScripts.push_back(folder.folder);
@@ -116,7 +116,8 @@ void prepareScripts(AppContext& ctx) {
             scriptRunner.runFile(usdcc::core::toPath(script));
         } }, Qt::SingleShotConnection);
 
-    // A crashed instance's USDA conversions left their temporary files (docs/PANEL_BUSY.md §5.3).
+    // A crashed instance's USDA conversions left their temporary files
+    // (docs/done/PANEL_BUSY.md §5.3).
     usdcc::usd::UsdaView::removeLeftoverConversions();
 }
 

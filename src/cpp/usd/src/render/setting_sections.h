@@ -16,7 +16,7 @@ class CategorySection;
 
 namespace usdcc::render {
 
-// The collapsible sections a renderer's settings are shown in (docs/RENDERER_HINTS.md §4):
+// The collapsible sections a renderer's settings are shown in (docs/done/RENDERER_HINTS.md §4):
 // one for each group, and a group named "Light Paths:Max Bounces" inside the section of
 // "Light Paths". The Render Settings panel's Renderer tab and a viewport's Renderer
 // Settings dialog make their rows and put them in section().

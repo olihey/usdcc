@@ -18,7 +18,7 @@
 
 namespace usdcc::ui {
 
-// The log as a table (docs/LOGGING.md §4): one row per LogRecord a LogHub
+// The log as a table (docs/done/LOGGING.md §4): one row per LogRecord a LogHub
 // delivers, starting with the hub's backlog. Records arrive on any thread;
 // the model only queues them there and takes them in on the UI thread, at
 // most every 50 ms and all at once, so a burst of thousands of messages is a

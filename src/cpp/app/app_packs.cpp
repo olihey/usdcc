@@ -35,7 +35,8 @@ using core::ToastRequest;
 using scripting::InstalledPack;
 using scripting::PackListing;
 
-// A folder or a URL of one to read packs from instead of the releases (docs/USD_PLUGINS.md §10).
+// A folder or a URL of one to read packs from instead of the releases
+// (docs/in-progress/USD_PLUGINS.md §10).
 QString customSource() { return qEnvironmentVariable("USDCC_PACKS_URL"); }
 
 // "A", "A and B", "A, B and C".

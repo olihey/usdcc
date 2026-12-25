@@ -16,7 +16,7 @@ how sure it is:
   certain; whether a user can reach it is said where it isn't obvious.
 - **Reported**: found by one of the reviews by reading, not read again.
 
-[STABILITY.md](STABILITY.md) is the plan this adds to. Two facts from it change how
+[STABILITY.md](in-progress/STABILITY.md) is the plan this adds to. Two facts from it change how
 severe a defect is: `Application::notify` (`src/cpp/app/main.cpp:184`, STABILITY.md
 §2.3) catches an exception that leaves an event handler or a slot, so in the UI an
 exception leaves work half done and shows a toast rather than ending the app; and an

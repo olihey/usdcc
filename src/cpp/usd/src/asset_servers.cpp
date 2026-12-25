@@ -190,7 +190,7 @@ PXR_NS::ArResolverContext stageResolverContext(const std::string& identifier, co
     std::vector<PXR_NS::ArResolverContext> contexts;
     contexts.emplace_back(usdcc::assets::Context(*usdcc::assets::defaultConfig(), chosen));
     // A plugin's schema.usda sublayers others by plugin (@usdGeom/schema.usda@),
-    // which usdGenSchema finds in the plugins' resources (docs/SCHEMAS.md §4).
+    // which usdGenSchema finds in the plugins' resources (docs/done/SCHEMAS.md §4).
     if (const std::vector<std::string> schemaPaths = schemaSourceSearchPaths(identifier); !schemaPaths.empty()) {
         contexts.emplace_back(PXR_NS::ArDefaultResolverContext(schemaPaths));
     }

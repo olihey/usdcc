@@ -42,7 +42,7 @@ constexpr qreal kBadgeCenterY = 17.5;
 constexpr qreal kBadgeRadius = 6.75;
 
 // Concrete prim types by their schema type name; each light and each
-// primitive shape has its own (docs/PRIM_ICONS.md §3).
+// primitive shape has its own (docs/done/PRIM_ICONS.md §3).
 const std::unordered_map<std::string, const char*>& typeIcons() {
     static const std::unordered_map<std::string, const char*> icons = {
         // Structure
@@ -120,7 +120,7 @@ const std::unordered_map<std::string, const char*>& typeIcons() {
 }
 
 // Abstract base types by their C++ name, for types without an icon of their
-// own (docs/PRIM_ICONS.md §5).
+// own (docs/done/PRIM_ICONS.md §5).
 const std::unordered_map<std::string, const char*>& baseIcons() {
     static const std::unordered_map<std::string, const char*> icons = {
         {"UsdLuxBoundableLightBase", "bulb"},

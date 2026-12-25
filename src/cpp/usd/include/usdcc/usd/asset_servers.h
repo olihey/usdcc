@@ -1,6 +1,6 @@
 #pragma once
 
-// Remote assets in the app (docs/REMOTE_ASSETS.md §10): the resolver context each
+// Remote assets in the app (docs/in-progress/REMOTE_ASSETS.md §10): the resolver context each
 // stage is opened with, and what the UI shows of a path on a server. Qt-free, like the
 // rest of usdcc_usd. The library underneath is usdcc_assets.
 
@@ -15,7 +15,7 @@
 
 namespace usdcc::usd {
 
-// The environments the asset configuration names (docs/REMOTE_ASSETS.md §4), sorted.
+// The environments the asset configuration names (docs/in-progress/REMOTE_ASSETS.md §4), sorted.
 std::vector<std::string> assetEnvironments();
 
 // Whether the configuration has it.
@@ -26,13 +26,13 @@ usdcc::core::Signal<>& assetConfigChanged();
 // The environment a stage opens in when none is asked for: Settings > Assets' when the
 // configuration has it, else the configuration's own choice (USDCC_ASSET_ENV, or its
 // "environment"). Empty when there is none: each server is then a name by itself
-// (docs/REMOTE_ASSETS.md §4.1).
+// (docs/in-progress/REMOTE_ASSETS.md §4.1).
 std::string defaultAssetEnvironment();
 // Settings > Assets' choice; empty for the configuration's. Set by the app from its setting.
 void setPreferredAssetEnvironment(const std::string& environment);
 
-// The environment chosen for a folder's stages (docs/ASSET_SOURCES.md §4), kept in `file`
-// (JSON). Without a file, as in tools and tests, nothing is remembered.
+// The environment chosen for a folder's stages (docs/in-progress/ASSET_SOURCES.md §4), kept in
+// `file` (JSON). Without a file, as in tools and tests, nothing is remembered.
 void setAssetFolderFile(const std::string& file);
 void rememberFolderEnvironment(const std::string& folder, const std::string& environment);
 // The one remembered for the folder of `identifier`, else for the nearest above it; empty for
@@ -68,7 +68,7 @@ std::string displayAssetPath(const std::string& resolvedPath);
 // path or resolved path): "../chars/hero.usd" from webdav://studio/shots/s.usd to
 // webdav://studio/chars/hero.usd. Empty when there is none: different schemes or servers,
 // either isn't on a server, or the layer is a package or in one (.usdz), where a relative path
-// is anchored inside it (docs/ASSET_PICKER.md §4).
+// is anchored inside it (docs/in-progress/ASSET_PICKER.md §4).
 std::string relativeAssetPath(const std::string& target, const std::string& anchor);
 
 // Where an anchored asset path points, without waiting for a server (usdcc/assets/no_wait.h),

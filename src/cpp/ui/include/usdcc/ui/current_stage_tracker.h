@@ -18,7 +18,7 @@ namespace usdcc::ui {
 class ViewPanel;
 
 // Makes StageManager's current stage the stage of the view panel that last
-// had focus (docs/CURRENT_STAGE.md §2): a panel gaining focus (ADS's
+// had focus (docs/done/CURRENT_STAGE.md §2): a panel gaining focus (ADS's
 // focusedDockWidgetChanged) or the focused panel switching stages makes its
 // stage current. Focus anywhere else, or on a panel with no stage, keeps the
 // current stage. When the current stage is closed, the focused panel's stage

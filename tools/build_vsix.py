@@ -1,4 +1,4 @@
-"""Makes build/vscode/usdcc.vsix, the VS Code extension (editors/vscode, docs/VSCODE.md). Needs
+"""Makes build/vscode/usdcc.vsix, the VS Code extension (editors/vscode, docs/done/VSCODE.md). Needs
 Node and npm; tools/deploy.py runs it, and copies the result into the deploy's tools/vscode.
 
     python tools/build_vsix.py

@@ -32,24 +32,24 @@ void makeWindow(AppContext& ctx) {
     // driven by the tool rail / options bar in the main window's layout (the
     // toolbars are owned by `window`).
     ctx.toolSet = std::make_shared<tools::ToolSet>();
-    // Select Elements and Paint (docs/PRIMVAR_VIEWER.md §21, §22), after the transform tools.
+    // Select Elements and Paint (docs/done/PRIMVAR_VIEWER.md §21, §22), after the transform tools.
     usd::addElementTools(*ctx.toolSet, usd::stageLookup(&stageManager));
     new usd::ViewportToolBars(&window, ctx.toolSet, &stageManager);
-    // The timeline (docs/ANIMATION.md §4.2, §4.3): one transport, on the current stage,
+    // The timeline (docs/done/ANIMATION.md §4.2, §4.3): one transport, on the current stage,
     // in a bar under the dock area. Both are the window's.
     ctx.playback = new usd::PlaybackController(&stageManager, &window);
     ctx.playback->addActions(&window);
     auto* timelineBar = new usd::TimelineBar(ctx.playback, ctx.undoManager, &window);
-    timelineBar->addActions(&window);  // Set Key, Next Key, Previous Key (docs/ANIMATION.md phase 2)
+    timelineBar->addActions(&window);  // Set Key, Next Key, Previous Key (docs/done/ANIMATION.md phase 2)
     window.setBottomBar(timelineBar, QObject::tr("Timeline"));
     // F: fit the active viewport to the selection, or to the whole stage.
     usd::ViewportViewPanel::addFitToViewAction(&window);
     // The active viewport's HUD on or off (no key until one is set).
     usd::ViewportViewPanel::addToggleHudAction(&window);
-    // Shift+F: fit every viewport on screen (docs/WORKSPACES.md §3.5.7).
+    // Shift+F: fit every viewport on screen (docs/done/WORKSPACES.md §3.5.7).
     ctx.fitAllViewsAction = usd::ViewportViewPanel::addFitAllViewsAction(&window);
 
-    // Workspaces (docs/WORKSPACES.md): predefined layouts of the view panels, from JSON
+    // Workspaces (docs/done/WORKSPACES.md): predefined layouts of the view panels, from JSON
     // files in folders; the title bar's button switches between them. The app's three
     // fixed panels are only ever closed, never deleted (sessions count on them).
     ui::WorkspaceLibrary& workspaceLibrary = make(ctx.workspaceLibrary);
@@ -69,11 +69,11 @@ void makeSessions(AppContext& ctx) {
 
     // Scripts reach the app's stages, undo history, tools, window and view
     // panel types through these (usdcc.usd / usdcc.app / usdcc.tools,
-    // docs/SCRIPTING.md §4, §8) until this goes out of scope, before the tool
+    // docs/done/SCRIPTING.md §4, §8) until this goes out of scope, before the tool
     // set does. ScriptRunner makes each run one undo step per stage it
     // changes. Python view panel types registered in panelTypes outlive the
     // interpreter; they let go of their Python class without it.
-    // Sessions (docs/SESSIONS.md). While one loads, a stage opened doesn't get a
+    // Sessions (docs/done/SESSIONS.md). While one loads, a stage opened doesn't get a
     // viewport of its own (showStagesAsTheyOpen()): the session says which panels there are.
     scripting::SessionController::Context sessionContext;
     sessionContext.stageManager = &stageManager;
@@ -106,11 +106,13 @@ void makeSessions(AppContext& ctx) {
 void showWindow(AppContext& ctx) {
     ctx.window->show();
 #if USDCC_FEATURE_UPDATES
-    // "Updated to ..." after an update, and the check a few seconds later (docs/UPDATES.md §4).
+    // "Updated to ..." after an update, and the check a few seconds later
+    // (docs/done/UPDATES.md §4).
     ctx.updates->start();
 #endif
 #if USDCC_FEATURE_PACKS
-    // The packs the user chose that this version lacks, a few seconds later (docs/USD_PLUGINS.md §10).
+    // The packs the user chose that this version lacks, a few seconds later
+    // (docs/in-progress/USD_PLUGINS.md §10).
     ctx.appPacks->start();
 #endif
 }

@@ -1,11 +1,11 @@
 #pragma once
 
-// The render queue (docs/FINAL_RENDER.md §4): jobs in the order they came, and the workers
+// The render queue (docs/done/FINAL_RENDER.md §4): jobs in the order they came, and the workers
 // that render their tasks, one task per worker at a time. A finished task's images go into
 // its frame; once every tile of a frame is in, the frame is written to its files. A task that
 // fails is tried again, twice, possibly by another worker.
 //
-// This instance is one worker (LocalWorker). Peers will be others (docs/FINAL_RENDER.md §7).
+// This instance is one worker (LocalWorker). Peers will be others (docs/done/FINAL_RENDER.md §7).
 
 #include "usdcc/core/export.h"
 #include "usdcc/usd/render/render_job.h"
@@ -61,7 +61,8 @@ public:
     // Queues a job; it starts when a worker is free.
     void submit(RenderJobPtr job);
     // Adds a job as it is, with its tasks' and its own status: one a queue saved before it
-    // stopped (docs/RENDER_NODE.md §4.4). Running tasks wait again; an ended job stays ended.
+    // stopped (docs/in-progress/RENDER_NODE.md §4.4). Running tasks wait again; an ended job stays
+    // ended.
     void adopt(RenderJobPtr job);
     // A tile of `job` done before a restart, with its images: into its frame, as a task that
     // just finished, and the frame is written once every tile is in.

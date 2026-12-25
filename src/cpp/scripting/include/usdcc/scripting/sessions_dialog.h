@@ -15,7 +15,7 @@ namespace usdcc::scripting {
 
 class SessionController;
 
-// File > Sessions... (docs/SESSIONS.md §6): the saved sessions with a preview each,
+// File > Sessions... (docs/done/SESSIONS.md §6): the saved sessions with a preview each,
 // newest first, and Load, Save, Rename, Delete, Import, Export and Open Folder.
 class SessionsDialog : public QDialog {
     Q_OBJECT

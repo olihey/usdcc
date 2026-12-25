@@ -1,6 +1,6 @@
 #pragma once
 
-// Send to… in the app (docs/PEERS.md §10.3): File > Send To, and what this usdcc does with
+// Send to… in the app (docs/done/PEERS.md §10.3): File > Send To, and what this usdcc does with
 // each kind it receives.
 
 class QMenu;

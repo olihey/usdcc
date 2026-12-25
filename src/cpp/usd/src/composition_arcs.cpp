@@ -82,7 +82,7 @@ std::vector<ArcInfo> compositionArcs(const PXR_NS::UsdPrim& prim) {
     const usdcc::assets::NoWait noWait;
     const PXR_NS::UsdStageRefPtr stage = prim.GetStage();
     // Resolved as the stage resolves them: a path on a server means its environment's
-    // servers (docs/REMOTE_ASSETS.md §10).
+    // servers (docs/in-progress/REMOTE_ASSETS.md §10).
     const PXR_NS::ArResolverContextBinder binder(stage->GetPathResolverContext());
     const PXR_NS::SdfLayerHandleVector stageLayers = stage->GetLayerStack(true);
     const PXR_NS::UsdEditTarget editTarget = stage->GetEditTarget();

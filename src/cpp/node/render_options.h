@@ -1,7 +1,7 @@
 #pragma once
 
-// What usdcc_node's arguments ask of a render (docs/RENDER_NODE.md §4.1), and how they reach
-// the job: each overrides its attribute in the stage's session layer, never in the file, so
+// What usdcc_node's arguments ask of a render (docs/in-progress/RENDER_NODE.md §4.1), and how they
+// reach the job: each overrides its attribute in the stage's session layer, never in the file, so
 // the job's snapshot has it and nothing is saved. Without widgets or a window, for the tests.
 
 #include "usdcc/usd/render/render_job.h"

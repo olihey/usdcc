@@ -351,7 +351,8 @@ void AssetServersDialog::build() {
     layout->addWidget(m_asking);
     connect(cancelAsking, &QPushButton::clicked, this, &AssetServersDialog::cancelAsking);
 
-    // The configurations (docs/ASSET_SOURCES.md §10): the personal file, then its sources.
+    // The configurations (docs/in-progress/ASSET_SOURCES.md §10): the personal file, then its
+    // sources.
     auto* body = new QHBoxLayout();
     // One widget, to be turned off while a server is asked about one of them.
     m_sourcesPanel = new QWidget(this);
@@ -495,8 +496,8 @@ void AssetServersDialog::build() {
     mirrorsBox->addLayout(mirrorButtons);
     details->addLayout(mirrorsBox, 2);
 
-    // The server's options (docs/ASSET_PATH_ACTIONS.md §8): its protocol's fields, built for the
-    // selected server, and a list of the keys no field names, kept as they are.
+    // The server's options (docs/done/ASSET_PATH_ACTIONS.md §8): its protocol's fields, built for
+    // the selected server, and a list of the keys no field names, kept as they are.
     m_optionFields = new QWidget(serversPage);
     m_optionFields->setObjectName(QStringLiteral("assetServersOptions"));
     auto* optionsBox = new QVBoxLayout(m_optionFields);
@@ -641,7 +642,8 @@ void AssetServersDialog::build() {
     environmentButtons->addWidget(m_renameEnvironment);
     environmentButtons->addWidget(m_removeEnvironment);
     left->addLayout(environmentButtons);
-    // A mixed environment (docs/ASSET_SOURCES.md §4): the names of sources' environments too.
+    // A mixed environment (docs/in-progress/ASSET_SOURCES.md §4): the names of sources'
+    // environments too.
     left->addWidget(new QLabel(tr("Also has the names of:"), environmentsPage));
     m_extends = new QListWidget(environmentsPage);
     m_extends->setObjectName(QStringLiteral("assetServersExtends"));
@@ -1914,7 +1916,7 @@ void AssetServersDialog::refreshSources() {
     for (int row = 0; row < m_sources->count(); ++row) {
         if (m_sources->item(row)->data(Qt::UserRole).toString() == m_viewedAlias) m_sources->setCurrentRow(row);
     }
-    // A studio config's source isn't the user's to remove (docs/STUDIO_CONFIG.md §7).
+    // A studio config's source isn't the user's to remove (docs/done/STUDIO_CONFIG.md §7).
     const QListWidgetItem* viewed = m_sources->currentItem();
     const bool fromStudioConfig = viewed && viewed->data(Qt::UserRole + 1).toBool();
     m_removeSource->setEnabled(!m_viewedAlias.isEmpty() && m_personal->writable() && !fromStudioConfig);
@@ -1965,7 +1967,7 @@ QString AssetServersDialog::freeAlias(const QString& wanted) {
 }
 
 bool AssetServersDialog::confirmSource(const assets::Config& theirs, const QString& alias, const QString& where) {
-    // What it brings, before it's trusted with its logins (docs/ASSET_SOURCES.md §5).
+    // What it brings, before it's trusted with its logins (docs/in-progress/ASSET_SOURCES.md §5).
     QStringList said;
     said << tr("Add %1 as the source %2? Its %n server(s) and environments are named %2/... where you use them, "
                "and it's read-only here.",

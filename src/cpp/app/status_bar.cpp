@@ -39,11 +39,11 @@ void setUpStatusBar(AppContext& ctx) {
     updateTitle(nullptr);
 
     // The status bar says which layer of the current stage edits go to
-    // (docs/LAYER_EDITOR.md §3), following both the current stage and its
+    // (docs/done/LAYER_EDITOR.md §3), following both the current stage and its
     // edit target.
     auto* editingLabel = new QLabel(&window);
     window.statusBar()->addPermanentWidget(editingLabel);
-    // And which asset environment it's in (docs/ASSET_SOURCES.md §9).
+    // And which asset environment it's in (docs/in-progress/ASSET_SOURCES.md §9).
     window.statusBar()->addPermanentWidget(new usdcc::usd::AssetEnvironmentButton(&stageManager, &window));
     usdcc::core::Signal<>::Connection& editTargetOfCurrent = ctx.editTargetOfCurrent;
     std::function<void()>& updateEditing = ctx.updateEditing;

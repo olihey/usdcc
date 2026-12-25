@@ -135,7 +135,7 @@ struct Collector {
 std::vector<Dependency> stageDependencies(const PXR_NS::UsdStageRefPtr& stage, bool assetAttributes) {
     if (!stage) return {};
     const usdcc::assets::NoWait noWait;
-    // Resolved as the stage resolves them (docs/REMOTE_ASSETS.md §10).
+    // Resolved as the stage resolves them (docs/in-progress/REMOTE_ASSETS.md §10).
     const PXR_NS::ArResolverContextBinder binder(stage->GetPathResolverContext());
     Collector collector;
 

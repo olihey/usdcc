@@ -1,4 +1,4 @@
-// The Peers side panel and its controller (docs/PEERS.md §10.1, §15 "UI"): two
+// The Peers side panel and its controller (docs/done/PEERS.md §10.1, §15 "UI"): two
 // instances' managers in one process, on 127.0.0.1, finding each other through a shared
 // folder and a fake network; rooms, people and chat as the panel shows them. Runs in
 // usdcc_ui_tests.
@@ -231,7 +231,7 @@ USDCC_TEST(peers_panel_rooms_people_and_chat) {
     CHECK(QTest::qWaitFor([&] { return ben->peers()->rooms().isEmpty(); }), "Ben still has the room");
 }
 
-// The emoji button (docs/PEERS.md §10.1): it puts one where the cursor is, and remembers
+// The emoji button (docs/done/PEERS.md §10.1): it puts one where the cursor is, and remembers
 // the last ones first.
 USDCC_TEST(peers_panel_emoji) {
     TestSettings settings;
@@ -401,7 +401,7 @@ bool hasText(const QList<PeersController::ChatLine>& lines, const QString& text)
 
 }  // namespace
 
-// Private chats (docs/PEERS.md §10.1): a tab each, sealed so only the two can read them.
+// Private chats (docs/done/PEERS.md §10.1): a tab each, sealed so only the two can read them.
 USDCC_TEST(peers_private_chat) {
     TestSettings settings;
     PeersController::defineSettings();
@@ -493,7 +493,7 @@ USDCC_TEST(peers_private_chat) {
     CHECK(carlPanel.currentConversation().isEmpty() && carlTabs->isHidden(), "closing the tab didn't go back to the room");
 }
 
-// Log messages shared from the Log panel (docs/PEERS.md §10.1): to everyone, or privately.
+// Log messages shared from the Log panel (docs/done/PEERS.md §10.1): to everyone, or privately.
 USDCC_TEST(peers_share_log) {
     TestSettings settings;
     PeersController::defineSettings();
@@ -568,7 +568,7 @@ USDCC_TEST(peers_share_log) {
     CHECK(empty.actions().size() == 1 && !empty.actions()[0]->isEnabled(), "with no room, the menu offers something");
 }
 
-// Presence (docs/PEERS.md §10.1): active, away, do not disturb, and who is typing.
+// Presence (docs/done/PEERS.md §10.1): active, away, do not disturb, and who is typing.
 USDCC_TEST(peers_presence_and_typing) {
     TestSettings settings;
     PeersController::defineSettings();
@@ -629,7 +629,7 @@ USDCC_TEST(peers_presence_and_typing) {
           "Ben's private typing showed elsewhere");
 }
 
-// Shared images (docs/PEERS.md §10.1): nothing comes before the receiver accepts; a declined
+// Shared images (docs/done/PEERS.md §10.1): nothing comes before the receiver accepts; a declined
 // one never comes; a file that isn't the image its name says is removed; an image no
 // longer shared can't be fetched; "never" turns them off.
 USDCC_TEST(peers_shared_images_ask_first) {
@@ -759,7 +759,7 @@ USDCC_TEST(peers_shared_images_ask_first) {
     ben->clearReceivedImages();
 }
 
-// Notifications (docs/PEERS.md §10.2): a toast naming the room and the sender, the same id
+// Notifications (docs/done/PEERS.md §10.2): a toast naming the room and the sender, the same id
 // replacing the one that is up, actions from a fixed list, and a line in the room's chat.
 USDCC_TEST(peers_notifications) {
     TestSettings settings;
@@ -848,7 +848,7 @@ USDCC_TEST(peers_notifications) {
     CHECK(benToasts().isEmpty(), "a muted room showed a toast");
 }
 
-// Rooms joined at start (docs/PEERS.md §5.3): joined from the setting, joined again when
+// Rooms joined at start (docs/done/PEERS.md §5.3): joined from the setting, joined again when
 // lost, and not when the user left.
 USDCC_TEST(peers_rooms_joined_at_start) {
     TestSettings settings;
@@ -924,8 +924,8 @@ USDCC_TEST(peers_controller_destroyed_with_rooms_open) {
     anna.reset();
 }
 
-// Send to… (docs/PEERS.md §10.3): the receiver is offered an item, and nothing comes before its
-// yes; files nobody announced are turned down; to everyone, each gets their own.
+// Send to… (docs/done/PEERS.md §10.3): the receiver is offered an item, and nothing comes before
+// its yes; files nobody announced are turned down; to everyone, each gets their own.
 USDCC_TEST(peers_send_to) {
     TestSettings settings;
     PeersController::defineSettings();
@@ -1026,7 +1026,7 @@ USDCC_TEST(peers_send_to) {
     }
 }
 
-// Settings > Peers > Test Relays (docs/PEERS.md §14.6), with the one relay of the two settings
+// Settings > Peers > Test Relays (docs/done/PEERS.md §14.6), with the one relay of the two settings
 // there were for it: asks it, and its status says what came of it. The relay itself is
 // peers_relay_check's (peers_python_test.cpp); here, what needs none.
 USDCC_TEST(peers_test_relay_setting) {
@@ -1167,8 +1167,8 @@ void onNextDialog(std::function<void(QDialog*)> drive) {
 
 }  // namespace
 
-// The relays of Settings > Peers (docs/PEERS.md §14.6, peer_relays.h): the one of the two settings
-// there were, which is the first without anything being done, and the list after it.
+// The relays of Settings > Peers (docs/done/PEERS.md §14.6, peer_relays.h): the one of the two
+// settings there were, which is the first without anything being done, and the list after it.
 USDCC_TEST(peers_relays_list) {
     TestSettings settings;
     PeersController::defineSettings();
@@ -1257,7 +1257,8 @@ USDCC_TEST(peers_relays_list) {
 }
 
 // A studio config sets or locks the relay by the two settings it always had
-// (docs/STUDIO_CONFIG.md §5): it is the first, under the studio's name, next to the user's own.
+// (docs/done/STUDIO_CONFIG.md §5): it is the first, under the studio's name, next to the user's
+// own.
 USDCC_TEST(peers_relays_of_a_studio) {
     TestSettings settings;
     PeersController::defineSettings();
@@ -1473,8 +1474,8 @@ USDCC_TEST(peers_relays_editor) {
     CHECK(opened, "the editor didn't open");
 }
 
-// Host Room with relays (docs/PEERS.md §5.4): none, nothing; one, a check box; several, a choice
-// that starts on the one used last. The room goes through the one picked, with its token.
+// Host Room with relays (docs/done/PEERS.md §5.4): none, nothing; one, a check box; several, a
+// choice that starts on the one used last. The room goes through the one picked, with its token.
 USDCC_TEST(peers_host_room_picks_a_relay) {
     TestSettings settings;
     PeersController::defineSettings();

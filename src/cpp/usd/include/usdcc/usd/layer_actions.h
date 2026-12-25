@@ -16,7 +16,7 @@ namespace usdcc::usd {
 
 class UndoManager;
 
-// Layer Editor actions (docs/LAYER_EDITOR.md §3, §4), each one undo step on
+// Layer Editor actions (docs/done/LAYER_EDITOR.md §3, §4), each one undo step on
 // the stage's stack unless said otherwise.
 namespace layer_actions {
 

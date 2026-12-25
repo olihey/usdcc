@@ -1,4 +1,4 @@
-// The Schemas panel (docs/SCHEMAS.md §4): categories, typed schemas nested by
+// The Schemas panel (docs/done/SCHEMAS.md §4): categories, typed schemas nested by
 // inheritance, the details and properties of the chosen one, links between
 // schemas, the filter and Show, Show Source, and its session state. Runs in
 // usdcc_ui_tests (offscreen).
@@ -252,7 +252,7 @@ USDCC_TEST(schema_explorer_panel) {
     CHECK(!panel.showSource(QStringLiteral("NotASchema")), "nothing for an unknown one");
 }
 
-// This stage (docs/SCHEMAS.md §4): its counts follow edits, its unregistered
+// This stage (docs/done/SCHEMAS.md §4): its counts follow edits, its unregistered
 // names, Select, Create where the Create menu would, and Apply to Selection with
 // the Attribute Editor's questions, each one undo step.
 USDCC_TEST(schema_explorer_stage) {
@@ -378,7 +378,7 @@ USDCC_TEST(schema_explorer_stage) {
 }
 
 // Prims that author a codeless API's properties without having it (Promote to
-// Schema's second step, docs/SCHEMAS.md §6): the details count them, and Apply
+// Schema's second step, docs/done/SCHEMAS.md §6): the details count them, and Apply
 // to Them gives them it in one undo step, their values kept. Needs
 // test_data/schemas/usdccTestSchemas registered at startup, which the
 // usdcc_ui_schema_adopt test does.
@@ -426,7 +426,7 @@ USDCC_TEST(schema_explorer_adopt) {
 }
 
 // What the panel says of a codeless schema its library's files no longer have,
-// and Delete Library (docs/SCHEMAS.md §5.6). It registers a copy of
+// and Delete Library (docs/done/SCHEMAS.md §5.6). It registers a copy of
 // test_data/schemas/usdccTestSchemas before anything has asked USD for a
 // schema, then rewrites and deletes the copy's files: so it runs alone, as the
 // ctest usdcc_ui_schema_removed, which sets USDCC_TEST_SCHEMA_REMOVED.

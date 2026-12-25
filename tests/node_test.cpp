@@ -1,6 +1,6 @@
-// usdcc_node (docs/RENDER_NODE.md): its arguments and their overrides, the trust list, the key
-// file and the Storm check without a process; then the program itself, as a farm manager and
-// an artist's instance would use it: one render whose EXRs match the app's, its exit codes,
+// usdcc_node (docs/in-progress/RENDER_NODE.md): its arguments and their overrides, the trust list,
+// the key file and the Storm check without a process; then the program itself, as a farm manager
+// and an artist's instance would use it: one render whose EXRs match the app's, its exit codes,
 // and a node serving a room, declining a peer it doesn't trust and giving a task back when
 // it's killed.
 #include "test_harness.h"
@@ -208,7 +208,7 @@ USDCC_TEST(node_render_overrides) {
     CHECK(!prepareRenderRequest(shotStage(), badCamera, &error), "a camera that isn't one");
 }
 
-// --pass and --all-passes (docs/RENDER_PASSES.md §4.6).
+// --pass and --all-passes (docs/in-progress/RENDER_PASSES.md §4.6).
 USDCC_TEST(node_render_passes) {
     registerHydraFinalRenderers();
     UsdStageRefPtr stage = shotStage();
@@ -277,7 +277,8 @@ USDCC_TEST(node_trust_and_keys) {
 }
 
 // A window system only when a command may render with Storm, and on a Linux machine with no
-// display Qt's offscreen platform rather than xcb, which aborts there (docs/RENDER_NODE.md §5).
+// display Qt's offscreen platform rather than xcb, which aborts there
+// (docs/in-progress/RENDER_NODE.md §5).
 USDCC_TEST(node_starts_without_a_display) {
     const auto gui = [](const QStringList& arguments) { return startsWithGui(QStringList{QStringLiteral("usdcc_node")} + arguments); };
     CHECK(gui({QStringLiteral("render"), QStringLiteral("shot.usda")}) && gui({QStringLiteral("renderers")}) &&
@@ -306,7 +307,7 @@ USDCC_TEST(node_starts_without_a_display) {
           "a platform that's named stays");
 }
 
-// Storm only where it can render (docs/RENDER_NODE.md §5).
+// Storm only where it can render (docs/in-progress/RENDER_NODE.md §5).
 USDCC_TEST(node_storm_opengl_check) {
     OpenGlInfo none;
     none.why = "started without the GPU";
@@ -408,8 +409,8 @@ std::vector<float> readExr(const QString& path, int* width, int* height) {
 
 }  // namespace
 
-// Phase 2 (docs/RENDER_NODE.md §7): 3 frames in 2 × 2 tiles with Embree, the same files as the
-// app's queue writes for the same settings; and the exit codes.
+// Phase 2 (docs/in-progress/RENDER_NODE.md §7): 3 frames in 2 × 2 tiles with Embree, the same files
+// as the app's queue writes for the same settings; and the exit codes.
 USDCC_TEST(node_process_render) {
     registerHydraFinalRenderers();
     if (!FinalRenderers::instance().find("HdEmbreeRendererPlugin")) {
@@ -719,9 +720,9 @@ double meanDifference(const QString& a, const QString& b) {
 
 }  // namespace
 
-// Phase 6 (docs/RENDER_NODE.md §7): an artist submits 3 frames in 2 × 2 tiles to a queue
-// process and leaves; two node processes render them; the EXRs under the root match the app's.
-// An artist the queue doesn't accept is refused.
+// Phase 6 (docs/in-progress/RENDER_NODE.md §7): an artist submits 3 frames in 2 × 2 tiles to a
+// queue process and leaves; two node processes render them; the EXRs under the root match the
+// app's. An artist the queue doesn't accept is refused.
 USDCC_TEST(node_process_queue) {
     registerHydraFinalRenderers();
     if (!FinalRenderers::instance().find("HdEmbreeRendererPlugin") || !usdcc::usd::linearExrAvailable()) return;
@@ -854,7 +855,7 @@ USDCC_TEST(node_process_queue_restart) {
 #ifdef USDCC_PEERS_PYTHON
 namespace {
 
-// The relay of docs/PEERS.md §5.4 for one test: python -m usdcc_peers.relay on a free port
+// The relay of docs/done/PEERS.md §5.4 for one test: python -m usdcc_peers.relay on a free port
 // of this machine, with a token.
 struct RelayProcess {
     QTemporaryDir folder;
@@ -894,8 +895,8 @@ struct RelayProcess {
 
 }  // namespace
 
-// A queue hosted through a relay (docs/RENDER_NODE.md §4.4): its link names the relay, an
-// artist who joins by it sees the queue, and the queue started again from the same --state
+// A queue hosted through a relay (docs/in-progress/RENDER_NODE.md §4.4): its link names the relay,
+// an artist who joins by it sees the queue, and the queue started again from the same --state
 // has the same link. A wrong token is said, and the arguments that don't go together are
 // refused.
 USDCC_TEST(node_process_queue_relay) {
@@ -970,7 +971,8 @@ USDCC_TEST(node_process_queue_relay) {
 }
 #endif
 
-// usdcc_node validate (docs/VALIDATION.md §9): findings, exit codes, JSON, profiles and rules.
+// usdcc_node validate (docs/in-progress/VALIDATION.md §9): findings, exit codes, JSON, profiles and
+// rules.
 USDCC_TEST(node_validate) {
     QTemporaryDir dir;
     const QString stage = dir.filePath(QStringLiteral("s.usda"));

@@ -40,7 +40,7 @@ class TextView;
 
 namespace usdcc::usd {
 
-// A stage as USDA text (docs/USDA_VIEW.md), shared by the USDA view panel and
+// A stage as USDA text (docs/in-progress/USDA_VIEW.md), shared by the USDA view panel and
 // the Show USDA dialog, which differ only in what Host says. Show picks a layer
 // of its layer stack, the flattened layer stack or the flattened stage. A saved
 // text layer is read from its file as it is; anything else is what
@@ -78,7 +78,7 @@ namespace usdcc::usd {
 // edited as it is on disk and Save writes it, as typed, after a parse check. The
 // file is watched while shown: a change on disk refreshes the text, or is said
 // while it's being edited. While editing, completion offers what fits where the
-// cursor is (usda::completions(), docs/USDA_VIEW.md §11.4).
+// cursor is (usda::completions(), docs/in-progress/USDA_VIEW.md §11.4).
 class USDCC_USD_UI_API UsdaView : public QWidget {
     Q_OBJECT
 
@@ -118,7 +118,7 @@ public:
         // A prim path of the stage was clicked. Without one, a click goes to
         // the prim's definition in the text.
         std::function<void(const PXR_NS::SdfPath& path)> selectPrim;
-        // The panel says it's busy while a big conversion runs (docs/PANEL_BUSY.md §5): its
+        // The panel says it's busy while a big conversion runs (docs/done/PANEL_BUSY.md §5): its
         // ViewPanel::beginBusy(). None: the status line says so instead.
         std::function<std::shared_ptr<usdcc::ui::Busy>(const QString& text, usdcc::ui::BusyOptions options)> beginBusy;
         // Editing (§7, phase 3): whether the view offers it, and how an Apply is made one
@@ -131,7 +131,7 @@ public:
     explicit UsdaView(Host host, QWidget* parent = nullptr);
     ~UsdaView() override;
 
-    // Conversions in the background (docs/PANEL_BUSY.md §5): those still running in this
+    // Conversions in the background (docs/done/PANEL_BUSY.md §5): those still running in this
     // process, including ones whose view gave up on them (USD can't stop an export).
     static int runningConversions();
     // Waits up to `ms` for them all to end; false if some still run.
@@ -189,7 +189,7 @@ public:
     // How much on disk makes it ask; kAskBeforeExportBytes unless a test sets less.
     void setAskBeforeExportBytes(std::size_t bytes) { m_askBytes = bytes; }
     // Converts what's shown even though it's big, as the bar's Convert does: in the
-    // background, the panel busy meanwhile (docs/PANEL_BUSY.md §5).
+    // background, the panel busy meanwhile (docs/done/PANEL_BUSY.md §5).
     void convert();
     // A conversion in the background is running for what's shown.
     bool isConverting() const { return bool(m_conversion); }
@@ -245,7 +245,7 @@ public:
     bool closeFind();
 
     // How long the last refresh took, in milliseconds, for the performance
-    // test (docs/USDA_VIEW.md §5).
+    // test (docs/in-progress/USDA_VIEW.md §5).
     struct Timings {
         qint64 exportMs = 0;    // reading the file, or ExportToString() (with flattening)
         qint64 scanMs = 0;      // usda::lineStates()
@@ -279,7 +279,7 @@ private:
     // What converting the source would start from, on disk, when it has to be
     // converted rather than read as text: 0 when it's read, or unknown (anonymous).
     std::size_t exportSourceBytes() const;
-    // The background conversion (docs/PANEL_BUSY.md §5): started by refresh() for a source
+    // The background conversion (docs/done/PANEL_BUSY.md §5): started by refresh() for a source
     // Convert was clicked for; shows the result when it ends.
     void startConversion(std::size_t sourceBytes);
     void finishConversion();

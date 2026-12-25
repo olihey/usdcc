@@ -159,7 +159,7 @@ void defineFinalRenderSettings() {
         d.label = "Render for peers";
         d.description =
             "Whether this instance takes jobs in a render queue room it joins: peers there may send it "
-            "frames and tiles of their final renders (docs/FINAL_RENDER.md section 7). Each room has its "
+            "frames and tiles of their final renders (docs/done/FINAL_RENDER.md section 7). Each room has its "
             "own switch in the Swarm panel. Trusted peers' jobs start at once; others ask first.";
         d.type = SettingType::Bool;
         d.defaultValue = false;
