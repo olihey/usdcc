@@ -1,7 +1,7 @@
 // Relationships in the Attribute Editor (docs/RELATIONSHIPS.md): targets as pills
 // that select them and an × that removes them, the target dialog with its filter
-// and greyed rows, and adding MaterialBindingAPI with its material. Runs in
-// usdcc_ui_tests (offscreen).
+// and greyed rows, adding MaterialBindingAPI with its material, and copying and pasting
+// targets (docs/VALUE_CLIPBOARD.md §7.2). Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
 
 #include "usdcc/ui/scale_controller.h"
@@ -12,6 +12,7 @@
 #include "usdcc/usd/properties/property_row.h"
 #include "usdcc/usd/properties/relationship_targets_editor.h"
 #include "usdcc/usd/properties/schema_pills.h"
+#include "usdcc/usd/properties/value_clipboard.h"
 #include "usdcc/usd/relationship_target_dialog.h"
 #include "usdcc/usd/relationship_targets.h"
 #include "usdcc/usd/stage_manager.h"
@@ -26,6 +27,7 @@
 #include <QAbstractItemModel>
 #include <QAction>
 #include <QApplication>
+#include <QClipboard>
 #include <QElapsedTimer>
 #include <QFrame>
 #include <QLabel>
@@ -40,6 +42,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 
 using usdcc::usd::AttributesViewPanel;
 using usdcc::usd::PrimTreeWidget;
@@ -385,4 +388,168 @@ USDCC_TEST(relationship_unset_binding_row) {
     settle();
     CHECK(!bindingRowOf(panel), "without MaterialBindingAPI there's no row to bind with");
     QStandardPaths::setTestModeEnabled(false);
+}
+
+// Copy Targets and Paste Targets in a relationship row's menu (docs/VALUE_CLIPBOARD.md §7.2).
+USDCC_TEST(relationship_copy_and_paste_targets) {
+    using usdcc::usd::properties::CopiedProperty;
+    using usdcc::usd::properties::copiedProperty;
+    using usdcc::usd::properties::copyProperty;
+    using usdcc::usd::properties::PropertyRow;
+    QStandardPaths::setTestModeEnabled(true);
+    QTemporaryDir settings;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       settings.filePath(QStringLiteral("ui.ini")));
+    StageManager stages;
+    auto undo = std::make_shared<UndoManager>();
+    const StageRefPtr stage = stages.createStage();
+    const UsdStageRefPtr& s = stage->usdStage();
+    const std::string key = s->GetRootLayer()->GetIdentifier();
+    const UsdPrim wood = s->DefinePrim(SdfPath("/Wood"), TfToken("Material"));
+    const UsdPrim steel = s->DefinePrim(SdfPath("/Steel"), TfToken("Material"));
+    s->DefinePrim(SdfPath("/A"), TfToken("Xform"));
+    s->DefinePrim(SdfPath("/B"), TfToken("Xform"));
+    const UsdPrim box = s->DefinePrim(SdfPath("/Box"), TfToken("Mesh"));
+    const UsdRelationship many = box.CreateRelationship(TfToken("myStudio:many"), true);
+    many.SetTargets({SdfPath("/A")});
+    const UsdRelationship other = box.CreateRelationship(TfToken("myStudio:other"), true);
+    UsdShadeMaterialBindingAPI::Apply(box).Bind(UsdShadeMaterial(wood));
+    QUndoStack* stack = undo->stack(stage);
+    QApplication::clipboard()->clear();
+
+    AttributesViewPanel panel(&stages, stage, undo, QStringLiteral("Attributes"));
+    panel.resize(600, 900);
+    panel.show();
+    stages.setSelectedPaths(stage, {box.GetPath()});
+    settle();
+
+    const auto rowFor = [&panel](const char* path) -> PropertyRow* {
+        for (auto* row : panel.findChildren<PropertyRow*>()) {
+            if (row->propertyPath() == QLatin1String(path) && row->isVisibleTo(&panel)) return row;
+        }
+        return nullptr;
+    };
+    const auto menuOf = [&rowFor](const char* path) {
+        auto menu = std::make_unique<QMenu>();
+        if (PropertyRow* row = rowFor(path)) row->populateMenu(menu.get());
+        return menu;
+    };
+    // Picks the entry of that name; false if it isn't there or is greyed.
+    const auto pick = [&menuOf](const char* path, const char* name) {
+        const std::unique_ptr<QMenu> menu = menuOf(path);
+        QAction* action = menu->findChild<QAction*>(QLatin1String(name));
+        if (!action || !action->isEnabled()) return false;
+        action->trigger();
+        settle();
+        return true;
+    };
+    // Why Paste Targets is greyed; "(enabled)" when it isn't.
+    const auto whyNot = [&menuOf](const char* path) {
+        const std::unique_ptr<QMenu> menu = menuOf(path);
+        if (menu->findChild<QMenu*>(QStringLiteral("pasteTargets"))) return QStringLiteral("(enabled)");
+        const QAction* action = menu->findChild<QAction*>(QStringLiteral("pasteTargets"));
+        return !action ? QStringLiteral("(missing)") : action->isEnabled() ? QStringLiteral("(enabled)")
+                                                                           : action->toolTip();
+    };
+    const auto targetsOf = [](const UsdRelationship& rel) {
+        SdfPathVector targets;
+        rel.GetTargets(&targets);
+        return targets;
+    };
+    const char* manyPath = "/Box.myStudio:many";
+    const char* otherPath = "/Box.myStudio:other";
+    const char* bindingPath = "/Box.material:binding";
+    CHECK(rowFor(manyPath) && rowFor(otherPath) && rowFor(bindingPath), "the relationships' rows");
+    if (!rowFor(manyPath) || !rowFor(otherPath) || !rowFor(bindingPath)) return;
+
+    // A relationship's row has its targets' entries and no value's.
+    {
+        const std::unique_ptr<QMenu> menu = menuOf(otherPath);
+        const QAction* copy = menu->findChild<QAction*>(QStringLiteral("copyTargets"));
+        CHECK(copy && !copy->isEnabled() && !menu->findChild<QAction*>(QStringLiteral("copyValue")) &&
+                  !menu->findChild<QAction*>(QStringLiteral("pasteValue")),
+              "Copy Targets, greyed without targets, and no Copy Value");
+    }
+    CHECK(whyNot(otherPath) == "No prim paths to paste", "nothing to paste: [%s]", qPrintable(whyNot(otherPath)));
+
+    CHECK(pick(manyPath, "copyTargets"), "Copy Targets");
+    const std::optional<CopiedProperty> copied = copiedProperty();
+    CHECK(copied && copied->relationship && copied->targets == SdfPathVector({SdfPath("/A")}) && copied->stage == key &&
+              copied->from == "/Box.myStudio:many" && !copied->hasValue(),
+          "the paths, and the stage they belong to");
+    CHECK(QApplication::clipboard()->text() == "/A", "as text, a path a line");
+
+    // Replace, one undo step.
+    CopiedProperty two;
+    two.relationship = true;
+    two.targets = {SdfPath("/B"), SdfPath("/Wood")};
+    two.stage = key;
+    copyProperty(two);
+    {
+        const std::unique_ptr<QMenu> menu = menuOf(manyPath);
+        QMenu* ways = menu->findChild<QMenu*>(QStringLiteral("pasteTargets"));
+        CHECK(ways && ways->title() == "Paste Targets" && ways->actions().size() == 2 && ways->actions()[0]->text() == "Replace" &&
+                  ways->actions()[1]->text() == "Add",
+              "Paste Targets: Replace and Add");
+    }
+    const int before = stack->count();
+    CHECK(pick(manyPath, "replaceTargets"), "Replace");
+    CHECK(targetsOf(many) == two.targets && stack->count() == before + 1 && stack->undoText().startsWith("Set Targets of myStudio:many"),
+          "they are its targets, one step: [%s]", qPrintable(stack->undoText()));
+    stack->undo();
+    settle();
+    CHECK(targetsOf(many) == SdfPathVector({SdfPath("/A")}), "undone");
+
+    // Add appends the ones it doesn't have.
+    two.targets = {SdfPath("/A"), SdfPath("/B")};
+    copyProperty(two);
+    CHECK(pick(manyPath, "addTargets"), "Add");
+    CHECK(targetsOf(many) == SdfPathVector({SdfPath("/A"), SdfPath("/B")}) && stack->count() == before + 1 &&
+              stack->undoText().startsWith("Add Targets to myStudio:many"),
+          "one more, one step: [%s]", qPrintable(stack->undoText()));
+    // Onto a relationship without any.
+    CHECK(pick(otherPath, "replaceTargets") && targetsOf(other) == two.targets, "a relationship with none takes them");
+
+    // Prim paths as text, such as the Outliner's Copy Prim Path.
+    QApplication::clipboard()->setText(QStringLiteral("/Wood\n/Steel\n"));
+    CHECK(pick(manyPath, "addTargets") && targetsOf(many).size() == 4 && targetsOf(many).back() == SdfPath("/Steel"),
+          "text that is prim paths pastes too: %zu targets", targetsOf(many).size());
+    QApplication::clipboard()->setText(QStringLiteral("not a path"));
+    CHECK(whyNot(manyPath) == "No prim paths to paste", "other text doesn't: [%s]", qPrintable(whyNot(manyPath)));
+
+    // Every path must be a prim of this stage, and the copy must be from it (decision 6).
+    two.targets = {SdfPath("/A"), SdfPath("/Nowhere")};
+    copyProperty(two);
+    CHECK(whyNot(manyPath) == "/Nowhere is not a prim of this stage", "a path that isn't a prim here: [%s]", qPrintable(whyNot(manyPath)));
+    two.targets = {SdfPath("/A")};
+    two.stage = "another.usda";
+    copyProperty(two);
+    CHECK(whyNot(manyPath) == "The targets were copied in another stage", "another stage's: [%s]", qPrintable(whyNot(manyPath)));
+
+    // A relationship that takes one target has Paste Target, for one path.
+    two.stage = key;
+    two.targets = {steel.GetPath()};
+    copyProperty(two);
+    {
+        const std::unique_ptr<QMenu> menu = menuOf(bindingPath);
+        const QAction* paste = menu->findChild<QAction*>(QStringLiteral("pasteTargets"));
+        CHECK(paste && paste->isEnabled() && paste->text() == "Paste Target" && !menu->findChild<QMenu*>(QStringLiteral("pasteTargets")),
+              "one target: Paste Target, no submenu");
+    }
+    CHECK(pick(bindingPath, "pasteTargets"), "Paste Target");
+    CHECK(targetsOf(box.GetRelationship(TfToken("material:binding"))) == SdfPathVector({steel.GetPath()}), "the binding is the other material");
+    two.targets = {wood.GetPath(), steel.GetPath()};
+    copyProperty(two);
+    CHECK(whyNot(bindingPath) == "This relationship takes one target", "two paths: [%s]", qPrintable(whyNot(bindingPath)));
+
+    // Targets paste onto a string as the path.
+    const UsdAttribute note = box.CreateAttribute(TfToken("note"), SdfValueTypeNames->String);
+    note.Set(std::string());
+    settle();
+    two.targets = {wood.GetPath()};
+    copyProperty(two);
+    CHECK(pick("/Box.note", "pasteValue"), "Paste Value on a string's row");
+    std::string written;
+    note.Get(&written);
+    CHECK(written == "/Wood", "the path: '%s'", written.c_str());
 }

@@ -742,6 +742,9 @@ like `OmniSurface` has 156 inputs.
   - Nothing selected, or the Material or NodeGraph itself: the level's interface inputs, the material's
     public parameters.
 - **Edits** go to the main stage, through its `UndoManager` and edit target, never to the preview stage.
+- **Copy and paste:** a row's menu has Copy Value, Paste Value and Paste Connection, as in the Attribute
+  Editor ([VALUE_CLIPBOARD.md](VALUE_CLIPBOARD.md)); pasting onto an input that isn't authored creates it.
+  `Ctrl+C` and `Ctrl+V` in the graph stay the nodes'.
 
 ### 7.2 The preview stage
 

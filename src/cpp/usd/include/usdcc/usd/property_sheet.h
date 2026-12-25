@@ -190,6 +190,13 @@ private:
     // The key button and the menu's key entries of an attribute's row, each one undo step.
     void wireKeys(Row& row);
     void updateKeyState(Row& row);
+    // What a row's menu has for the clipboard besides its value (docs/VALUE_CLIPBOARD.md §7):
+    // an attribute's animation and connection, a relationship's targets. `pendingInput`: the
+    // path of an input that isn't authored yet, which a pasted connection creates.
+    void wireClipboard(Row& row, const PXR_NS::SdfPath& pendingInput = {});
+    void addAnimationEntries(QMenu* menu, const PXR_NS::SdfPath& attribute, properties::PropertyEditor* editor);
+    void addConnectionEntry(QMenu* menu, const PXR_NS::SdfPath& receiver, properties::PropertyEditor* editor);
+    void addTargetEntries(QMenu* menu, const PXR_NS::TfToken& relationship);
     void applyFilter();
     void buildPrimSection(const PXR_NS::UsdPrim& prim, QVBoxLayout* layout);
     // Shading mode's first line: the prim's name and what it is.

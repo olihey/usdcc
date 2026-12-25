@@ -1,5 +1,9 @@
 #include "usdcc/usd/render/render_settings_form.h"
 
+#include "usdcc/usd/properties/property_editor.h"
+#include "usdcc/usd/properties/value_clipboard.h"
+#include "usdcc/usd/properties/value_menu.h"
+
 #include <pxr/base/gf/vec3d.h>
 #include <pxr/base/gf/vec3f.h>
 #include <pxr/base/tf/token.h>
@@ -13,6 +17,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QToolButton>
@@ -56,6 +61,37 @@ double asDouble(const VtValue& value, double fallback = 0.0) {
 }
 
 std::string asString(const VtValue& value) { return textOf(value).value_or(std::string()); }
+
+// The USD type a field's value has on the clipboard.
+SdfValueTypeName clipboardType(const RenderSettingField& field) {
+    using Type = RenderSettingField::Type;
+    switch (field.type) {
+        case Type::Bool: return SdfValueTypeNames->Bool;
+        case Type::Int: return SdfValueTypeNames->Int;
+        case Type::Float: return SdfValueTypeNames->Double;
+        case Type::Color: return SdfValueTypeNames->Color3f;
+        case Type::Choice: return SdfValueTypeNames->Token;
+        case Type::String:
+        default: return SdfValueTypeNames->String;
+    }
+}
+
+// `value` as that type.
+VtValue clipboardValue(const RenderSettingField& field, const VtValue& value) {
+    using Type = RenderSettingField::Type;
+    switch (field.type) {
+        case Type::Bool: return VtValue(asDouble(value) != 0.0);
+        case Type::Int: return VtValue(static_cast<int>(std::lround(asDouble(value))));
+        case Type::Float: return VtValue(asDouble(value));
+        case Type::Color: {
+            const VtValue cast = VtValue::Cast<GfVec3f>(value);
+            return cast.IsHolding<GfVec3f>() ? cast : VtValue();
+        }
+        case Type::Choice: return VtValue(TfToken(asString(value)));
+        case Type::String:
+        default: return VtValue(asString(value));
+    }
+}
 
 }  // namespace
 
@@ -110,6 +146,39 @@ RenderSettingsForm::RenderSettingsForm(QWidget* parent) : QWidget(parent), m_for
     m_resetTip = tr("Back to the default");
 }
 
+void RenderSettingsForm::populateFieldMenu(QMenu* menu, const RenderSettingField& field) {
+    using namespace usdcc::usd::properties;
+    const SdfValueTypeName type = clipboardType(field);
+    menu->setToolTipsVisible(true);
+    QAction* copy = menu->addAction(tr("Copy Value"), this, [this, field, type]() {
+        const VtValue shown = m_current ? m_current(field).second : VtValue();
+        CopiedProperty copied;
+        copied.type = type;
+        copied.value = clipboardValue(field, shown.IsEmpty() ? field.defaultValue : shown);
+        copied.from = field.attribute;
+        if (copied.hasValue()) copyProperty(copied);
+    });
+    copy->setObjectName(QStringLiteral("copyValue"));
+
+    if (!m_rowsEnabled || !m_edited) return addNoPaste(menu, tr("This value is read-only"));
+    const std::optional<CopiedProperty> copied = copiedProperty();
+    if (!copied || !copied->hasValue()) return addNoPaste(menu, tr("Nothing to paste"));
+    EditorHints hints;
+    if (field.hasRange) hints.hardRange = std::make_pair(field.minimum, field.maximum);
+    if (field.type == RenderSettingField::Type::Choice) {
+        for (const std::string& choice : field.choices) hints.allowedTokens.emplace_back(choice);
+    }
+    PasteOffer offer = pasteOffer(*copied, type, hints);
+    // What the field itself won't take is no way to paste.
+    std::erase_if(offer.choices, [&field](const PasteChoice& choice) { return !fieldValueOf(field, choice.value); });
+    if (offer.choices.empty() && offer.reason.isEmpty()) offer.reason = tr("This setting can't take the value");
+    addPasteActions(menu, offer, copied->type, type, TfToken(), [this, field](const VtValue& value) {
+        // A choice is text in its widget, and so for edited().
+        m_edited(field, value.IsHolding<TfToken>() ? VtValue(value.UncheckedGet<TfToken>().GetString()) : value);
+        refresh();
+    });
+}
+
 void RenderSettingsForm::clearRows() {
     m_refreshers.clear();
     m_rows.clear();
@@ -147,6 +216,12 @@ void RenderSettingsForm::setFields(std::vector<RenderSettingField> fields, const
         auto* label = new QLabel(text(field.label), this);
         const QString tip = text(field.attribute) + (field.help.empty() ? QString() : QStringLiteral("\n") + text(field.help));
         label->setToolTip(tip);
+        label->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(label, &QLabel::customContextMenuRequested, this, [this, field, label](const QPoint& pos) {
+            QMenu menu(this);
+            populateFieldMenu(&menu, field);
+            menu.exec(label->mapToGlobal(pos));
+        });
         auto* row = new QWidget(this);
         row->setObjectName(QStringLiteral("renderSetting_%1").arg(text(field.attribute)));
         auto* rowLayout = new QHBoxLayout(row);

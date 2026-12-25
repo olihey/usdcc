@@ -3,6 +3,7 @@
 #include "usdcc/core/qt_text.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/usd/properties/property_editor.h"
+#include "usdcc/usd/properties/value_menu.h"
 #include "usdcc/usd/value_type_info.h"
 #include "usdcc/usd/value_type_picker.h"
 
@@ -112,6 +113,14 @@ AddShadeInputDialog::AddShadeInputDialog(const UsdPrim& prim, QWidget* parent) :
     m_form->addRow(tr("Type"), m_type);
     m_form->addRow(tr("Allowed tokens"), m_allowedTokens);
     m_form->addRow(tr("Default value"), m_valueHolder);
+    for (QWidget* widget : {m_valueHolder, m_form->labelForField(m_valueHolder)}) {
+        widget->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(widget, &QWidget::customContextMenuRequested, this, [this, widget](const QPoint& pos) {
+            QMenu menu(this);
+            populateValueMenu(&menu);
+            if (!menu.isEmpty()) menu.exec(widget->mapToGlobal(pos));
+        });
+    }
     m_form->addRow(tr("Connectability"), m_connectability);
     m_form->addRow(tr("Display name"), m_displayName);
     m_form->addRow(tr("Display group"), m_displayGroup);
@@ -198,6 +207,13 @@ void AddShadeInputDialog::rebuildValueEditor() {
     m_setDefault->setEnabled(valued);
     if (!valued) m_setDefault->setChecked(false);
     updateState();
+}
+
+void AddShadeInputDialog::populateValueMenu(QMenu* menu) {
+    if (!m_value) return;
+    properties::ValueMenuOptions options;
+    if (!m_setDefault->isChecked()) options.whyNotPaste = tr("The input gets no default value");
+    properties::addValueActions(menu, m_value, options);
 }
 
 void AddShadeInputDialog::updateState() {
