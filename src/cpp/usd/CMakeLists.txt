@@ -298,6 +298,7 @@ add_library(usdcc_usd_ui SHARED
     include/usdcc/usd/prim_clipboard.h
     include/usdcc/usd/mesh_import.h
     include/usdcc/usd/mesh_import_actions.h
+    include/usdcc/usd/file_drop.h
     include/usdcc/usd/import_options_panel.h
     include/usdcc/usd/prim_context_menu.h
     include/usdcc/usd/prim_icons.h
@@ -429,6 +430,7 @@ add_library(usdcc_usd_ui SHARED
     src/prim_clipboard.cpp
     src/mesh_import.cpp
     src/mesh_import_actions.cpp
+    src/file_drop.cpp
     src/import_options_panel.cpp
     src/prim_context_menu.cpp
     src/prim_icons.cpp

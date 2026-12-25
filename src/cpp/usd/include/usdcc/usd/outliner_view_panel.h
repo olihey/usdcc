@@ -116,7 +116,7 @@ private:
     UsdPrimTreeModel* m_model;
     PrimTreeFilterProxy* m_proxy = nullptr;
     PrimTreeFilterBar* m_filterBar = nullptr;
-    QLabel* m_dropNote;  // why a drop is refused, while hovering it
+    QLabel* m_dropNote;  // while hovering a drop: why it's refused, or what dropped files will do
     QAction* m_expandToSelection;
     bool m_updatingSelection = false;
     bool m_filterChanging = false;  // the filter hides rows: the stage's selection stays

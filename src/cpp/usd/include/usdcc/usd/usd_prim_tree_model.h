@@ -113,15 +113,34 @@ public:
     // as a rename does, and the stage's change notice rebuilds it.
     QStringList mimeTypes() const override;
     QMimeData* mimeData(const QModelIndexList& indexes) const override;
+    Qt::DropActions supportedDragActions() const override;
     Qt::DropActions supportedDropActions() const override;
     bool canDropMimeData(const QMimeData* data, Qt::DropAction action, int row, int column, const QModelIndex& parent) const override;
     bool dropMimeData(const QMimeData* data, Qt::DropAction action, int row, int column, const QModelIndex& parent) override;
 
+    // A drop of something other than this tree's rows: files (docs/in-progress/FILE_DROP.md §6).
+    // The model doesn't know what they mean, so it asks: while hovering with `perform` false,
+    // for whether it can be dropped and a note saying what it would do or why not, and at
+    // the drop with `perform` true, to do it.
+    struct ForeignDrop {
+        const QMimeData* data = nullptr;
+        PXR_NS::SdfPath parent;  // the prim dropped on, or whose child it becomes
+        int row = -1;            // where among its children, or -1 for on it
+        Qt::KeyboardModifiers modifiers;
+        bool perform = false;
+    };
+    using ForeignDropFunction = std::function<bool(const ForeignDrop& drop, QString* note)>;
+    // `mimeTypes` are the formats it takes ("text/uri-list").
+    void setForeignDrop(const QStringList& mimeTypes, ForeignDropFunction drop);
+    // The keys held, as the view's drag events have them. A drop is given them and doesn't
+    // read the keyboard, so a test gives them without pressing any.
+    void setDropModifiers(Qt::KeyboardModifiers modifiers) { m_dropModifiers = modifiers; }
+
 Q_SIGNALS:
     // `row` is where among `parent`'s children, or -1 for on it.
     void dropRequested(const std::vector<PXR_NS::SdfPath>& paths, const PXR_NS::SdfPath& parent, int row);
-    // While hovering: why this drop can't happen, or empty when it can.
-    void dropHint(const QString& why) const;
+    // While hovering: why this drop can't happen, what a drop of files will do, or empty.
+    void dropHint(const QString& note) const;
     // The row's checkbox and its name editor ask for these rather than editing
     // the stage, so the panel can make each an undo step (prim_actions.h).
     void activeChangeRequested(const PXR_NS::SdfPath& path, bool active);
@@ -173,6 +192,9 @@ private:
     bool m_quiet = false;
     std::vector<std::unique_ptr<Node>> m_removedQuietly;
     bool m_readOnly = false;
+    QStringList m_foreignTypes;
+    ForeignDropFunction m_foreignDrop;
+    Qt::KeyboardModifiers m_dropModifiers;
     RowStatusFunction m_rowStatus;
 };
 
