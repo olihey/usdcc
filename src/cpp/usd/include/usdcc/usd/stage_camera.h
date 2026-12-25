@@ -13,7 +13,7 @@
 namespace usdcc::usd {
 
 // A stage's UsdGeomCamera prims, as a viewport looks through them and sets them from its
-// view (docs/VIEWPORT_CAMERA.md §2.1, §3). Qt-free and undo-agnostic: callers wrap the
+// view (docs/done/VIEWPORT_CAMERA.md §2.1, §3). Qt-free and undo-agnostic: callers wrap the
 // edits in an UndoManager step.
 
 // `prim`'s camera at `time`: its world transform and lens. Nothing for a prim that isn't

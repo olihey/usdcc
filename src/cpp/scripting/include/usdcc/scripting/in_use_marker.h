@@ -11,8 +11,8 @@ namespace usdcc::scripting {
 // won't stop that happening: a loaded library's file can be deleted. So each app
 // holds the folder's .in-use file open for as long as it uses the folder, and
 // whoever wants to remove the folder asks first (releaseInUseMarker()). Used for
-// the Python package environments (docs/PYTHON_PACKAGES.md §3) and the packs
-// (docs/USD_PLUGINS.md §10).
+// the Python package environments (docs/done/PYTHON_PACKAGES.md §3) and the packs
+// (docs/in-progress/USD_PLUGINS.md §10).
 class InUseMarker {
 public:
     // Holds `folder`'s marker until this is destroyed. Several apps can hold one.

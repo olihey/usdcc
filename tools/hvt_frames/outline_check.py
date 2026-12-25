@@ -1,6 +1,6 @@
-# Checks phase 3's outline frames of one frame_check.py run (docs/HYDRA_VIEWPORT_TOOLBOX.md §6,
-# phase 3): for each selection, HVT's outline (Viewport/hvtOutline) against SelectionOverlay's.
-# Usage: python outline_check.py <dir>
+# Checks phase 3's outline frames of one frame_check.py run
+# (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 3): for each selection, HVT's outline
+# (Viewport/hvtOutline) against SelectionOverlay's. Usage: python outline_check.py <dir>
 # Needs Pillow and NumPy. Exit 0 if every check passes, 1 if one fails, 2 if the run has no
 # outline frames (a build before phase 3).
 #

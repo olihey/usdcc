@@ -164,7 +164,7 @@ OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr sta
     // Every row is one line with a 16 px icon (the delegate doesn't size rows), so the
     // view needn't ask each of 100k+ rows for its height.
     m_treeView->setUniformRowHeights(true);
-    // Who else has a prim selected, on a shared stage (docs/SHARED_STAGE.md §8).
+    // Who else has a prim selected, on a shared stage (docs/done/SHARED_STAGE.md §8).
     delegate->setPeerMarks([this](const QModelIndex& index) {
         const StageRefPtr& current = currentStage();
         if (!current) return std::vector<QColor>();
@@ -241,11 +241,12 @@ OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr sta
             });
     m_treeView->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_treeView, &QTreeView::customContextMenuRequested, this, &OutlinerViewPanel::showPrimMenu);
-    // Delete, on the selection (docs/PRIM_DELETE.md). Not while renaming: the editor has the focus then.
+    // Delete, on the selection (docs/done/PRIM_DELETE.md). Not while renaming: the editor has the
+    // focus then.
     auto* deleteShortcut = new QShortcut(QKeySequence::Delete, m_treeView, nullptr, nullptr, Qt::WidgetShortcut);
     connect(deleteShortcut, &QShortcut::activated, this, &OutlinerViewPanel::deleteSelected);
-    // Cut, Copy, Paste and Duplicate, on the selection (docs/COPY_AND_FLATTEN.md §4): the
-    // tree's keys, as Delete is.
+    // Cut, Copy, Paste and Duplicate, on the selection (docs/in-progress/COPY_AND_FLATTEN.md §4):
+    // the tree's keys, as Delete is.
     for (const prim_clipboard::Command command : {prim_clipboard::Command::Cut, prim_clipboard::Command::Copy,
                                                   prim_clipboard::Command::Paste, prim_clipboard::Command::Duplicate}) {
         auto* key = new QShortcut(prim_clipboard::shortcut(command), m_treeView, nullptr, nullptr, Qt::WidgetShortcut);

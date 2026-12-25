@@ -18,8 +18,8 @@ namespace usdcc::usd {
 class StageManager;
 class UndoManager;
 
-// Importing a file onto a stage as one undo step (docs/MESH_IMPORT.md §4–§5), and File >
-// Import... (§9). mesh_import.h does the converting.
+// Importing a file onto a stage as one undo step (docs/in-progress/MESH_IMPORT.md §4–§5), and File
+// > Import... (§9). mesh_import.h does the converting.
 namespace mesh_import {
 
 // Settings > Import (§9): the default mode, materials, emission, units fix and folder name.

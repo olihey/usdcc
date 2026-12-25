@@ -19,7 +19,7 @@ namespace usdcc::ui {
 
 class WorkspaceLibrary;
 
-// The active workspace (docs/WORKSPACES.md §6, §7): switches between the
+// The active workspace (docs/done/WORKSPACES.md §6, §7): switches between the
 // library's workspaces, always laying one out as its file says, saves the window's
 // layout as a new one, and drives the title bar's workspace button and its menu.
 class USDCC_UI_API WorkspaceController : public QObject {

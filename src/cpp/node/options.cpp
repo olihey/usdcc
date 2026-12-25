@@ -1,4 +1,4 @@
-// usdcc_node's options (docs/RENDER_NODE.md §4), every command's, in one parser.
+// usdcc_node's options (docs/in-progress/RENDER_NODE.md §4), every command's, in one parser.
 
 #include "node.h"
 
@@ -23,7 +23,7 @@ QByteArray platformWithoutDisplay(const QByteArray& qtQpaPlatform, const QByteAr
 
 void Options::add(QCommandLineParser& parser) {
     parser.setApplicationDescription(QStringLiteral(
-        "usdcc_node renders usdcc's stages on a machine with nobody at it (docs/RENDER_NODE.md).\n\n"
+        "usdcc_node renders usdcc's stages on a machine with nobody at it (docs/in-progress/RENDER_NODE.md).\n\n"
         "Commands:\n"
         "  render <stage>   render a stage's frames, then exit (0 done, 1 failed, 2 bad arguments, 130 cancelled)\n"
         "  renderers        list the renderers, and why one can't render here\n"

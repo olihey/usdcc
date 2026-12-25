@@ -1,8 +1,8 @@
 #pragma once
 
-// usdcc's command line (docs/SCRIPTING.md §6, docs/PLUGINS.md §2):
-// usdcc [--script file.py]... [--no-startup-scripts] [--no-plugins] [--open-session name]
-// [--plugin-path folder]... [stage]
+// usdcc's command line (docs/done/SCRIPTING.md §6, docs/done/PLUGINS.md §2):
+//   usdcc [--script file.py]... [--no-startup-scripts] [--no-plugins] [--open-session name]
+//         [--plugin-path folder]... [stage]
 
 #include <QCommandLineOption>
 #include <QCommandLineParser>

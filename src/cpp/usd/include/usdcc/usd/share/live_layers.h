@@ -1,6 +1,6 @@
 #pragma once
 
-// The stages being shared and their live layers (docs/SHARED_STAGE.md §2), for the
+// The stages being shared and their live layers (docs/done/SHARED_STAGE.md §2), for the
 // rules sharing brings to code that knows nothing else of it: the move tools ask
 // whether a prim may be renamed or reparented.
 

@@ -1,6 +1,6 @@
-// usdcc_node serve (docs/RENDER_NODE.md §4.2): a render node in render queue rooms, rendering
-// the tasks artists' instances hand out, for trusted fingerprints only, until stopped. It
-// speaks docs/FINAL_RENDER.md §7.2 as an app instance with Render for peers on does: the
+// usdcc_node serve (docs/in-progress/RENDER_NODE.md §4.2): a render node in render queue rooms,
+// rendering the tasks artists' instances hand out, for trusted fingerprints only, until stopped. It
+// speaks docs/done/FINAL_RENDER.md §7.2 as an app instance with Render for peers on does: the
 // RenderNetwork is the app's, with nobody to ask.
 
 #include "node.h"
@@ -188,7 +188,7 @@ int runServe(const QCommandLineParser& parser) {
     }
 
     // Ctrl+C or the console closing: leaving the rooms tells the submitters, which put this
-    // node's tasks back in their queues (docs/FINAL_RENDER.md §7.1); then exit.
+    // node's tasks back in their queues (docs/done/FINAL_RENDER.md §7.1); then exit.
     QEventLoop loop;
     installStopHandler([&]() {
         stopping = true;

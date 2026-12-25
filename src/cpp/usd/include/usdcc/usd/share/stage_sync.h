@@ -1,6 +1,6 @@
 #pragma once
 
-// Keeps one live layer equal on every peer of a shared stage (docs/SHARED_STAGE.md
+// Keeps one live layer equal on every peer of a shared stage (docs/done/SHARED_STAGE.md
 // §4–§7). Knows nothing of rooms: it is given functions that send, and is handed what
 // arrives, so a test can join two of them with a pipe. SharedStage connects it to a
 // room's channel.

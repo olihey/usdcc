@@ -1,5 +1,5 @@
 # The usdcc:// protocol of remote assets: a library on a usdcc asset server
-# (docs/ASSET_SERVER.md, src/usdcc_assetserver).
+# (docs/in-progress/ASSET_SERVER.md, src/usdcc_assetserver).
 usdcc_add_asset_protocol(usdccAssetServerProtocol
     ID org.usdcc.assetserver
     NAME "Asset Server"

@@ -1,4 +1,4 @@
-// usdcc.assets' asset path commands (docs/ASSET_PATH_ACTIONS.md §5): add_path_action() and the
+// usdcc.assets' asset path commands (docs/done/ASSET_PATH_ACTIONS.md §5): add_path_action() and the
 // context a command gets. The registry is usdcc_usd's (asset_path_actions.h), so a plain Python
 // sees the same commands as the app; usdcc/assets.py is the API, this its native part.
 #include "usdcc/usd/python/bind_usd.h"
@@ -207,7 +207,8 @@ void bindAssetPathActions(py::module_& m) {
                                    return sites;
                                })
         .def("why_not_rewritable", [](const PathContext& self) { return self.context.whyNotRewritable(); })
-        // Never waits: AskingServer while the server hasn't said (docs/ASSET_PATH_ACTIONS.md §6.2).
+        // Never waits: AskingServer while the server hasn't said
+        // (docs/done/ASSET_PATH_ACTIONS.md §6.2).
         .def(
             "can", [](const PathContext& self, const std::string& right) { return self.context.can(right); },
             py::arg("right"))
@@ -343,8 +344,8 @@ void bindAssetPathActions(py::module_& m) {
             return PathContext{attributePathContext(attribute, at), {}};
         },
         py::arg("stage"), py::arg("path"), py::arg("time") = py::none());
-    // Server commands (docs/ASSET_PATH_ACTIONS.md §5.5): a server as a command sees it, never a
-    // secret (a credential is an id), and the context of the environment menu or a server's row.
+    // Server commands (docs/done/ASSET_PATH_ACTIONS.md §5.5): a server as a command sees it, never
+    // a secret (a credential is an id), and the context of the environment menu or a server's row.
     py::class_<usdcc::assets::Endpoint>(m, "AssetServer")
         .def_readonly("id", &usdcc::assets::Endpoint::id)
         .def_readonly("scheme", &usdcc::assets::Endpoint::scheme)

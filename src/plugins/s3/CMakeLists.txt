@@ -1,4 +1,4 @@
-# The s3:// protocol of remote assets (docs/S3_RESOLVER.md).
+# The s3:// protocol of remote assets (docs/done/S3_RESOLVER.md).
 usdcc_add_asset_protocol(usdccS3Protocol
     ID org.usdcc.s3-assets
     NAME "S3 Assets"

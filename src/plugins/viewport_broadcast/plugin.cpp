@@ -1,4 +1,4 @@
-// Viewport Broadcast (docs/VIEWPORT_BROADCAST.md): Broadcast in a viewport's menus hosts
+// Viewport Broadcast (docs/done/VIEWPORT_BROADCAST.md): Broadcast in a viewport's menus hosts
 // a room of usdcc_peers that serves a web page, copies the page's link, and sends the
 // viewport's picture to everyone who opens it, whenever it changes. The Broadcast panel
 // (phase 2) has the link, the watchers and their chat.
@@ -63,8 +63,8 @@ public:
 
     bool canNavigate() const override { return true; }
 
-    // A watcher's move (docs/VIEWPORT_BROADCAST.md §6), in this viewport's pixels. Not while the
-    // host's own mouse is on the camera: the host always wins (§2.1).
+    // A watcher's move (docs/done/VIEWPORT_BROADCAST.md §6), in this viewport's pixels. Not while
+    // the host's own mouse is on the camera: the host always wins (§2.1).
     bool navigate(const QString& move, double x, double y) override {
         if (!m_panel) return false;
         usdcc::usd::HydraViewportWindow* window = m_panel->hydraWindow();

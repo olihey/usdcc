@@ -1,4 +1,4 @@
-// The resolver and transport for s3:// (docs/S3_RESOLVER.md). A named protocol, as
+// The resolver and transport for s3:// (docs/done/S3_RESOLVER.md). A named protocol, as
 // WebDAV: s3://<name>/<path>, the name's stack of S3 endpoints coming from the context.
 // When the name isn't one, s3://<bucket>/<key> is that bucket on AWS (§3.2), if the
 // bucket is allowed. Requests are signed by libcurl (§2); keys are escaped strictly
@@ -297,7 +297,7 @@ public:
         if (!listed.ok()) return withBucketHint(Paged::failure(listed.status, listed.message), endpoint);
         // S3 has no folders, only keys, so a folder with none in it and one that isn't there
         // are the same: empty. Some servers list a folder that has none, too: one that keeps
-        // objects as files lists an empty directory (docs/S3_RESOLVER.md §8.2).
+        // objects as files lists an empty directory (docs/done/S3_RESOLVER.md §8.2).
         return Paged::success(std::move(page));
     }
 
@@ -319,8 +319,8 @@ public:
 
     bool canPut() const override { return true; }
 
-    // docs/S3_RESOLVER.md §6. "address" and "byBucket" are the address parser's own, for a server
-    // named by its address in a path, and never written by hand.
+    // docs/done/S3_RESOLVER.md §6. "address" and "byBucket" are the address parser's own, for a
+    // server named by its address in a path, and never written by hand.
     std::vector<OptionField> optionFields() const override {
         OptionField region;
         region.key = "region";
@@ -340,7 +340,7 @@ public:
     }
 
     // A signed PUT of the key, only if the object is the version `knownEtag` names, or
-    // isn't there at all: S3's conditional writes (docs/S3_RESOLVER.md §5). S3 has no
+    // isn't there at all: S3's conditional writes (docs/done/S3_RESOLVER.md §5). S3 has no
     // folders to make.
     Result<Entry> put(const Endpoint& endpoint, const std::string& path, const std::filesystem::path& from,
                       const std::string& knownEtag, Progress& progress, Cancel& cancel) override {
@@ -539,7 +539,7 @@ private:
 
 // --- A server by its address (§3.3) ----------------------------------------------------
 
-// s3://<host>[:<port>]/<bucket>/<key>, as WebDAV's addresses (docs/WEBDAV_RESOLVER.md §2.1).
+// s3://<host>[:<port>]/<bucket>/<key>, as WebDAV's addresses (docs/done/WEBDAV_RESOLVER.md §2.1).
 struct AddressUrl {
     std::string host;  // lowercase, without the port
     std::string port;  // empty for none
@@ -633,7 +633,7 @@ bool bucketEndpoint(const std::string& uri, Endpoint* endpoint, std::string* pat
 
 // Whether `name` is a server name of s3:// in any environment of the default
 // configuration, or the id of an S3 server, which is a name by itself
-// (docs/REMOTE_ASSETS.md §4.1): such a name is never taken for a bucket.
+// (docs/in-progress/REMOTE_ASSETS.md §4.1): such a name is never taken for a bucket.
 bool isConfiguredName(const std::string& name) {
     const std::shared_ptr<const Config> held = defaultConfig();
     const Config& config = *held;
@@ -677,7 +677,7 @@ protected:
         std::string normalized;
         AddressUrl address;
         if (parseAddress(assetPath, &address)) {
-            // A stage can name any address, as with plain HTTP (docs/HTTP_RESOLVER.md §4).
+            // A stage can name any address, as with plain HTTP (docs/done/HTTP_RESOLVER.md §4).
             if (!usdcc::assets::hostAllowed(address.host)) {
                 *why = "the host '" + address.host +
                        "' isn't one this stage may contact (Settings > Assets > Allowed hosts, the configuration's \"http\" "
@@ -696,7 +696,7 @@ protected:
             return true;
         }
         if (!bucketEndpoint(assetPath, &endpoint, &path, &normalized) || isConfiguredName(endpoint.id)) return false;
-        // A signed request tells the bucket's owner who sent it (docs/S3_RESOLVER.md §3.2).
+        // A signed request tells the bucket's owner who sent it (docs/done/S3_RESOLVER.md §3.2).
         if (!usdcc::assets::bucketAllowed(endpoint.id)) {
             *why = "the bucket '" + endpoint.id +
                    "' isn't one a stage may name by itself (Settings > Assets > Allowed buckets, the configuration's "

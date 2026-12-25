@@ -25,7 +25,7 @@ namespace usdcc::usd::properties {
 
 class PropertyEditor;
 
-// Connects one PropertyEditor to one UsdAttribute (docs/ATTRIBUTE_EDITOR.md
+// Connects one PropertyEditor to one UsdAttribute (docs/done/ATTRIBUTE_EDITOR.md
 // §2.1): an edit gesture opens an undo session, every live value is written
 // with UsdAttribute::Set() so the viewport follows, and the gesture's end
 // commits the session (one undo step) or, on cancel, rolls it back.
@@ -35,7 +35,7 @@ class PropertyEditor;
 //
 // refresh() pulls the attribute's value at the stage's time into the editor; it is
 // skipped while a gesture is in progress so live notices can't fight the user.
-// Edits go through usdcc::usd::anim::setValue() (docs/ANIMATION.md §4.5): the default, or a
+// Edits go through usdcc::usd::anim::setValue() (docs/done/ANIMATION.md §4.5): the default, or a
 // key at the stage's time when the attribute is animated or auto-key is on.
 class USDCC_USD_UI_API AttributeBinding : public QObject {
     Q_OBJECT
@@ -44,7 +44,7 @@ public:
     AttributeBinding(PXR_NS::UsdAttribute attribute, PropertyEditor* editor, StageRefPtr stage,
                      UndoManager* undoManager, QObject* parent = nullptr);
     // For an attribute that may not exist yet, such as a shader input its definition
-    // describes (docs/MATERIAL_EDITOR.md §7.1): until it does, the editor shows `fallback`,
+    // describes (docs/done/MATERIAL_EDITOR.md §7.1): until it does, the editor shows `fallback`,
     // and the first edit creates it as `type`, in the same undo step.
     AttributeBinding(const PXR_NS::UsdPrim& prim, const PXR_NS::TfToken& name, const PXR_NS::SdfValueTypeName& type,
                      PXR_NS::VtValue fallback, PropertyEditor* editor, StageRefPtr stage, UndoManager* undoManager,

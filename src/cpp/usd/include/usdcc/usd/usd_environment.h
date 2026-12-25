@@ -1,6 +1,6 @@
 #pragma once
 
-// Settings > USD (docs/USD_RUNTIME.md §3): the few things OpenUSD only takes
+// Settings > USD (docs/done/USD_RUNTIME.md §3): the few things OpenUSD only takes
 // from environment variables, as preferences. Each applies from the next
 // start, since OpenUSD reads them once: applyUsdEnvironmentSettings() sets
 // them early in main(), before anything uses OpenUSD's plugin registry, asset
@@ -25,7 +25,7 @@ inline constexpr const char* kUsdArnoldFolderKey = "USD/arnoldFolder";          
 inline constexpr const char* kUsdRenderManFolderKey = "USD/rendermanFolder";    // enableRenderMan() (prman_runtime.h)
 // CYCLES_DEVICE, which the Cycles pack's render delegate reads when it's created:
 // "CPU" (the default) or "GPU" (Metal). macOS only, the one platform whose pack has a GPU device
-// (docs/USD_PLUGINS.md section 7 phase 5).
+// (docs/in-progress/USD_PLUGINS.md section 7 phase 5).
 inline constexpr const char* kUsdCyclesDeviceKey = "USD/cyclesDevice";
 
 void defineUsdEnvironmentSettings(core::Settings& settings = core::Settings::instance());
@@ -37,7 +37,7 @@ void defineUsdEnvironmentSettings(core::Settings& settings = core::Settings::ins
 // Once, at start-up, after defineUsdEnvironmentSettings().
 void applyUsdEnvironmentSettings(const core::Settings& settings = core::Settings::instance());
 
-// Arnold from the pack usdcc downloaded (docs/USD_PLUGINS.md §10), whose folder is
+// Arnold from the pack usdcc downloaded (docs/in-progress/USD_PLUGINS.md §10), whose folder is
 // `packFolder`: used when Settings > Renderers names an Arnold folder and
 // applyUsdEnvironmentSettings() found no Arnold plugins beside OpenUSD's own. Called
 // once at start-up after it, when the downloaded packs are made loadable and before

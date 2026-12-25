@@ -8,8 +8,9 @@
 The packages:
 
   usdcc_peers        src/usdcc_peers: the Peers protocol for other programs, the hub and the
-                     relay (docs/PEERS.md section 9). The one built when none is named.
-  usdcc_assetserver  src/usdcc_assetserver: the asset server (docs/ASSET_SERVER.md). Python 3.13
+                     relay (docs/done/PEERS.md section 9). The one built when none is named.
+  usdcc_assetserver  src/usdcc_assetserver: the asset server (docs/in-progress/ASSET_SERVER.md).
+  Python 3.13
                      and up, so this script has to be run with one.
 
 Into `--out` goes <package>-<version>-py3-none-any.whl, pure Python, so one for every

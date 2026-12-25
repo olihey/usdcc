@@ -1,6 +1,6 @@
 #pragma once
 
-// The Curve Editor (docs/ANIMATION.md phase 4): the animated scalar attributes of the selected
+// The Curve Editor (docs/done/ANIMATION.md phase 4): the animated scalar attributes of the selected
 // prims as curves, value over time, against the timeline's ruler. A spline-driven attribute
 // shows its knots, and the picked knots their tangent handles; an attribute with time samples
 // shows them joined as the stage interpolates, and Convert to Curve makes a spline of them.
@@ -90,7 +90,7 @@ private:
         Box,
         Navigate
     };
-    // A pan or zoom from the mouse (docs/NAVIGATION.md): sideways it's the time's, up
+    // A pan or zoom from the mouse (docs/done/NAVIGATION.md): sideways it's the time's, up
     // and down the values'.
     void navigate(const usdcc::ui::NavigationStep& step);
     // The spline drawn for a curve while a drag is previewed.

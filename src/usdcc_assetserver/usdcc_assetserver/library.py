@@ -1,9 +1,9 @@
-"""A library: one bucket of the store, laid out like a library folder (docs/ASSET_SERVER.md §1).
+"""A library: one bucket of the store, laid out like a library folder (docs/in-progress/ASSET_SERVER.md §1).
 
 What a library can be called, which of the store's keys are files of it, and how the index is
 kept equal to the store: by the store's events as they come, and by a scan for what no event
 told of (§8.1). The labels on files' revisions follow the same way, read from each file's labels
-file when that has changed (docs/REVISION_LABELS.md §3.4).
+file when that has changed (docs/done/REVISION_LABELS.md §3.4).
 """
 
 from __future__ import annotations
@@ -25,7 +25,8 @@ log = logging.getLogger("usdcc_assetserver")
 # What both allow: lowercase letters, digits and '-', 3 to 63 of them, not '-' at either end.
 _NAME = re.compile(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]")
 
-# usdcc://join/... is an invite link of Peers (docs/ASSET_SERVER_IMPLEMENTATION.md §3.1).
+# usdcc://join/... is an invite link of Peers
+# (docs/in-progress/ASSET_SERVER_IMPLEMENTATION.md §3.1).
 RESERVED = frozenset({"join"})
 
 # What's remembered of an event, for one that comes again or late: a day.

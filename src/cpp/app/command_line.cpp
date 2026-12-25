@@ -15,16 +15,17 @@ CommandLine::CommandLine(const QCoreApplication& app)
       pluginPath(QStringLiteral("plugin-path"), QObject::tr("Also look for plugins in the folders inside <folder>. Repeatable."),
                  QObject::tr("folder")),
       studioConfig(QStringLiteral("studio-config"),
-                   QObject::tr("Also use the studio config at <file>, a path or an https:// URL (docs/STUDIO_CONFIG.md). Repeatable."),
+                   QObject::tr("Also use the studio config at <file>, a path or an https:// URL (docs/done/STUDIO_CONFIG.md). Repeatable."),
                    QObject::tr("file")),
       openSession(QStringLiteral("open-session"),
-                  QObject::tr("Start with a session: its name, or a session file's path (docs/SESSIONS.md)."), QObject::tr("name")),
+                  QObject::tr("Start with a session: its name, or a session file's path (docs/done/SESSIONS.md)."), QObject::tr("name")),
       installPackages(
           QStringLiteral("install-plugin-packages"),
           QObject::tr("Install the Python packages the plugins ask for, and exit. Exit code: 0 done, 2 some left out, 1 failed."))
 #if USDCC_FEATURE_PACKS
       ,
-      // For farm machines too (docs/USD_PLUGINS.md §10): a render node loads the packs the app installed.
+      // For farm machines too (docs/in-progress/USD_PLUGINS.md §10): a render node loads the packs
+      // the app installed.
       installPacks(QStringLiteral("install-packs"),
                    QObject::tr("Install optional packs for this version of usdcc, and exit: their names, separated by commas, or "
                                "\"chosen\" for those chosen in View > Side Panels > Plugins. Exit code: 0 done, 2 some aren't offered, 1 failed."),
@@ -34,7 +35,7 @@ CommandLine::CommandLine(const QCoreApplication& app)
 #endif
 #if USDCC_FEATURE_EDITOR_LINK
       ,
-      noEditorLink(QStringLiteral("no-editor-link"), QObject::tr("Don't let editors connect this time (docs/VSCODE.md)."))
+      noEditorLink(QStringLiteral("no-editor-link"), QObject::tr("Don't let editors connect this time (docs/done/VSCODE.md)."))
 #endif
 {
     parser.setApplicationDescription(QObject::tr("usdcc, a USD editor"));

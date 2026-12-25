@@ -1,5 +1,5 @@
 packaging 24.2, copied unchanged from pip 25.0.1's vendored copy, for reading
-plugins' requirements (docs/PLUGINS.md section 3.10). It is dual licensed under
+plugins' requirements (docs/done/PLUGINS.md section 3.10). It is dual licensed under
 the Apache License, Version 2.0, and the BSD License; usdcc uses it under the
 BSD License below.
 

@@ -22,8 +22,8 @@ void shutDown(AppContext& ctx, int result) {
 #if USDCC_FEATURE_EDITOR_LINK
     ctx.editorLink->close();  // before what it works on goes
 #endif
-    // A USDA conversion still running (docs/PANEL_BUSY.md §5.3): USD can't stop it, and a thread
-    // inside USD as the process ends can crash it. Up to 10 s, then out without static
+    // A USDA conversion still running (docs/done/PANEL_BUSY.md §5.3): USD can't stop it, and a
+    // thread inside USD as the process ends can crash it. Up to 10 s, then out without static
     // destructors.
     if (usdcc::usd::UsdaView::runningConversions() > 0) {
         USDCC_LOG_INFO("usdcc.app", "Finishing a USDA conversion...");

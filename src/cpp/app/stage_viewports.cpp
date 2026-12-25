@@ -37,18 +37,19 @@ void openInitialStage(AppContext& ctx) {
     // failed to open) the app starts with no stage: the panels below are
     // empty, with their Stage dropdowns disabled, until one is opened.
     const QStringList positional = commandLine.positionalArguments();
-    // A session to start with (docs/SESSIONS.md §4.5): --open-session, or the Last session
+    // A session to start with (docs/done/SESSIONS.md §4.5): --open-session, or the Last session
     // when Settings > Files > Sessions > On start says so. A stage named too opens after it.
     ctx.startSession = commandLine.value(commandLine.openSession);
     if (ctx.startSession.isEmpty() && scripting::SessionController::loadsLastSessionAtStart() &&
         ui::SessionStore().contains(QLatin1String(ui::session::kLastSessionName))) {
         ctx.startSession = QLatin1String(ui::session::kLastSessionName);
     }
-    // Configurations from a URL are fetched in the background (docs/ASSET_SOURCES.md §7).
+    // Configurations from a URL are fetched in the background
+    // (docs/in-progress/ASSET_SOURCES.md §7).
     assets::setFetchSourcesAtLoad(false);
     // Before the stage named on the command line opens: a server its environment doesn't
-    // have, which another has, is offered (docs/ASSET_SOURCES.md §4), and the environment
-    // remembered for its folder is used. Per folder in this profile's data.
+    // have, which another has, is offered (docs/in-progress/ASSET_SOURCES.md §4), and the
+    // environment remembered for its folder is used. Per folder in this profile's data.
     usd::installAssetEnvironmentOffer(&window, &stageManager);
     usd::setAssetFolderFile(QDir(ui::userDataFolder()).filePath(QStringLiteral("asset-folders.json")).toStdString());
     // Held only while the startup panels are made: once the stage closes, nothing keeps it
@@ -107,13 +108,13 @@ void showStagesAsTheyOpen(AppContext& ctx) {
     // rebuild the dock area tree, and panels come and go.
     //
     // That viewport is focused and the stage made current (docs/
-    // docs/CURRENT_STAGE.md), as the stage just opened is the one being looked at:
+    // docs/done/CURRENT_STAGE.md), as the stage just opened is the one being looked at:
     // bringing a tab to the front doesn't move ADS's focus, so the panel
     // focused before would otherwise keep its stage current.
     // Opens off the UI thread behind a progress dialog (the stage named on the
     // command line, in openInitialStage(), deliberately just blocks instead: there is
     // no window yet). Owned by `window`. Made before the handler below, which asks it how
-    // a stage is being opened (Open Stage's options, docs/WORKSPACES.md §8).
+    // a stage is being opened (Open Stage's options, docs/done/WORKSPACES.md §8).
     auto* stageOpener = new usd::StageOpener(&stageManager, &window);
     ctx.stageOpener = stageOpener;
     ctx.viewportOnStageOpened = stageManager.stageOpened.connect(
@@ -122,7 +123,7 @@ void showStagesAsTheyOpen(AppContext& ctx) {
             // it opens gets no viewport of its own.
             if (sessionLoading || usd::isSwitchingStage()) return;
             // Open Stage's options, Make current off: its viewport goes behind, and
-            // the current stage stays (docs/WORKSPACES.md §8.2).
+            // the current stage stays (docs/done/WORKSPACES.md §8.2).
             const usd::StageOpener::Options* opening = stageOpener->adopting();
             const bool behind = opening && opening->makeCurrent == usd::StageOpener::Options::MakeCurrent::No;
             auto focus = [&](ui::ViewPanel* panel) {

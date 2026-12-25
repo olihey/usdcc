@@ -1,4 +1,4 @@
-"""The plugin's settings (Edit > Settings... > V-Ray, docs/VRAY_RENDER.md section 6)."""
+"""The plugin's settings (Edit > Settings... > V-Ray, docs/done/VRAY_RENDER.md section 6)."""
 
 import os
 

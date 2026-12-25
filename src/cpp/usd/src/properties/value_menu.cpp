@@ -32,7 +32,7 @@ using usdcc::core::qs;
 namespace {
 USDCC_DECLARE_TR_FUNCTION("usdcc::usd::properties::ValueMenu")
 
-// A path relative to the folder `from`, written for a layer in `to` (docs/VALUE_CLIPBOARD.md
+// A path relative to the folder `from`, written for a layer in `to` (docs/done/VALUE_CLIPBOARD.md
 // decision 3). Any other path stays as it is written.
 SdfAssetPath reanchored(const SdfAssetPath& path, const QString& from, const QString& to) {
     const QString written = qs(path.GetAssetPath());

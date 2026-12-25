@@ -1,5 +1,5 @@
-// usdcc_node validate (docs/VALIDATION.md §9): checks a stage with a validation profile, then
-// exits: 0 nothing found, 1 something was, 2 it couldn't run.
+// usdcc_node validate (docs/in-progress/VALIDATION.md §9): checks a stage with a validation
+// profile, then exits: 0 nothing found, 1 something was, 2 it couldn't run.
 
 #include "node.h"
 

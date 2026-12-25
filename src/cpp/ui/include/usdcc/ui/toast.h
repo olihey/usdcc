@@ -25,7 +25,7 @@ struct ToastAction {
     std::function<void()> run;
 };
 
-// One toast notification (docs/NOTIFICATIONS.md): a card with a stripe and an
+// One toast notification (docs/done/NOTIFICATIONS.md): a card with a stripe and an
 // icon in its kind's color, a bold title, a word-wrapped body, a close button,
 // optional action buttons, an "×N" badge for repeats and, while it is timed,
 // a bar counting down the time left. Its text decides its size, between

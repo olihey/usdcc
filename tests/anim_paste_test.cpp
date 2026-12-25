@@ -1,4 +1,4 @@
-// One attribute's animation pasted onto any other (docs/VALUE_CLIPBOARD.md §7.3):
+// One attribute's animation pasted onto any other (docs/done/VALUE_CLIPBOARD.md §7.3):
 // anim::copyAnimation() and anim::pasteAnimation() with its four ways, keys converted to
 // another type, a curve that stays one or becomes samples, and prim_actions::pasteAnimation(),
 // which is one undo step and widens the stage's range.

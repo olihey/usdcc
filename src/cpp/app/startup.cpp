@@ -171,15 +171,15 @@ void logStudioSettingProblems(const char* source, bool unknownKeys) {
 }
 
 void installSettings() {
-    // Preferences (docs/SETTINGS.md) load from usdcc.ini from here on; every setting
+    // Preferences (docs/done/SETTINGS.md) load from usdcc.ini from here on; every setting
     // defined later starts from its saved value.
     usdcc::ui::installAppSettings();
     // Settings > USD: environment variables OpenUSD reads once, so set before anything
-    // uses its plugin registry or asset resolver (docs/USD_RUNTIME.md §3).
+    // uses its plugin registry or asset resolver (docs/done/USD_RUNTIME.md §3).
     usdcc::usd::defineUsdEnvironmentSettings();
     usdcc::usd::applyUsdEnvironmentSettings();
     // The OCIO config, and OCIO for Hydra's color correction, before anything renders
-    // (docs/COLOR_MANAGEMENT.md).
+    // (docs/done/COLOR_MANAGEMENT.md).
     usdcc::usd::defineColorManagementSettings();
     usdcc::usd::applyColorManagementSettings();
     // Read by the plugin manager and Python.
@@ -230,8 +230,8 @@ usdcc::scripting::PluginManager::Options pluginOptions(const QStringList& plugin
     // OpenUSD when it scans. The Arnold pack keeps them in plugin/arnold, which it doesn't:
     // the first use of OpenUSD's shader registry would start Arnold's core through them, and
     // a user without an Arnold would get errors. So they are registered here instead, and
-    // only when Settings > Renderers names an Arnold folder (docs/USD_PLUGINS.md §3) and
-    // the pack isn't turned off in the Plugins panel, which the scan would have seen to
+    // only when Settings > Renderers names an Arnold folder (docs/in-progress/USD_PLUGINS.md §3)
+    // and the pack isn't turned off in the Plugins panel, which the scan would have seen to
     // for plugin/usd.
     //
     // Called even when no Arnold pack is installed (arnoldPack is ""): if Settings names an
@@ -245,7 +245,7 @@ usdcc::scripting::PluginManager::Options pluginOptions(const QStringList& plugin
 }
 
 void configurePluginUsd(const usdcc::scripting::PluginManager& plugins) {
-    // The codeless schema libraries the Schemas panel can edit (docs/SCHEMAS.md §5.1): in
+    // The codeless schema libraries the Schemas panel can edit (docs/done/SCHEMAS.md §5.1): in
     // every plugin's usd folders, enabled or not; a new one in the user's plugins folder.
     std::vector<std::string> usdFolders;
     for (const usdcc::scripting::PluginInfo& plugin : plugins.plugins()) {
@@ -257,7 +257,7 @@ void configurePluginUsd(const usdcc::scripting::PluginManager& plugins) {
     const std::u8string user = usdcc::scripting::PluginManager::userFolder().u8string();
     usdcc::usd::SchemaLibraries::instance().configure(std::move(usdFolders), std::string(user.begin(), user.end()),
                                                       usdcc::scripting::kPluginApiVersion);
-    // How the plugins' render delegates lay out their settings (docs/RENDERER_HINTS.md §3),
+    // How the plugins' render delegates lay out their settings (docs/done/RENDERER_HINTS.md §3),
     // before anything lists a delegate's. A file outside its plugin's folder isn't read.
     for (const usdcc::scripting::PluginInfo& plugin : plugins.plugins()) {
         for (const std::string& hints : plugin.manifest.rendererHints) {
@@ -270,15 +270,15 @@ void configurePluginUsd(const usdcc::scripting::PluginManager& plugins) {
             usdcc::usd::addRendererHintsFile(std::string(file.begin(), file.end()));
         }
     }
-    // Settings > Assets (docs/REMOTE_ASSETS.md §10): which servers a webdav:// path means,
-    // before a stage can open one. After the scan, which registers the protocols.
+    // Settings > Assets (docs/in-progress/REMOTE_ASSETS.md §10): which servers a webdav:// path
+    // means, before a stage can open one. After the scan, which registers the protocols.
     usdcc::usd::defineAssetSettings();
-    // Settings > Import (docs/MESH_IMPORT.md §9).
+    // Settings > Import (docs/in-progress/MESH_IMPORT.md §9).
     usdcc::usd::mesh_import::defineImportSettings();
     // The Material Editor's Cycles and MoonRay nodes, which their packs carry beside their
-    // delegates (docs/CYCLES_NODES.md §4.1, docs/MOONRAY.md §5): with them the profiles, whose
-    // terminals a Material offers (outputs:cycles:surface, outputs:moonray:surface). After the
-    // scan, which registers a downloaded pack's plugins.
+    // delegates (docs/done/CYCLES_NODES.md §4.1, docs/done/MOONRAY.md §5): with them the profiles,
+    // whose terminals a Material offers (outputs:cycles:surface, outputs:moonray:surface). After
+    // the scan, which registers a downloaded pack's plugins.
     usdcc::usd::enableCycles();
     usdcc::usd::enableMoonray();
     // PrismRT's variables (prismrt_runtime.h): one of them names a folder of the registered

@@ -16,22 +16,22 @@
     "qtsvg",
     {
       "name": "qtwebsockets",
-      "$comment": "Rooms of usdcc_peers (docs/PEERS.md §13)"
+      "$comment": "Rooms of usdcc_peers (docs/done/PEERS.md §13)"
     },
     {
       "name": "libsodium",
-      "$comment": "Peers' identities, handshake and encryption (docs/PEERS.md §6). ISC"
+      "$comment": "Peers' identities, handshake and encryption (docs/done/PEERS.md §6). ISC"
     },
     {
       "name": "mdns",
-      "$comment": "Finding rooms on this network (docs/PEERS.md §5.2). One header, Unlicense"
+      "$comment": "Finding rooms on this network (docs/done/PEERS.md §5.2). One header, Unlicense"
     },
     "qt-advanced-docking-system",
     "qtnodes",
     "pybind11",
     {
       "name": "curl",
-      "$comment": "HTTP for remote assets (docs/REMOTE_ASSETS.md §8). Without the default features: no FTP, SMTP and the rest. ssl is Windows' own TLS (Schannel) there, so no second OpenSSL beside PySide6's, and OpenSSL elsewhere",
+      "$comment": "HTTP for remote assets (docs/in-progress/REMOTE_ASSETS.md §8). Without the default features: no FTP, SMTP and the rest. ssl is Windows' own TLS (Schannel) there, so no second OpenSSL beside PySide6's, and OpenSSL elsewhere",
       "default-features": false,
       "features": [
         "ssl"
@@ -39,11 +39,11 @@
     },
     {
       "name": "pugixml",
-      "$comment": "The XML that WebDAV listings come in (docs/WEBDAV_RESOLVER.md §3)"
+      "$comment": "The XML that WebDAV listings come in (docs/done/WEBDAV_RESOLVER.md §3)"
     },
     {
       "name": "joltphysics",
-      "$comment": "Jolt Physics, the first physics backend (docs/PHYSICS.md). rtti: the backend subclasses JPH::GroupFilter, and GCC only emits a class's typeinfo with its key function, inside a Jolt built without RTTI by default",
+      "$comment": "Jolt Physics, the first physics backend (docs/done/PHYSICS.md). rtti: the backend subclasses JPH::GroupFilter, and GCC only emits a class's typeinfo with its key function, inside a Jolt built without RTTI by default",
       "features": ["rtti"]
     }
   ]

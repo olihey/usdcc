@@ -1,7 +1,7 @@
 #pragma once
 
 // The usdcc and usdcc_node programs running from an install: installing an update stops
-// them (Windows) or takes their files away (macOS), docs/UPDATES.md §9. Without Qt, for the
+// them (Windows) or takes their files away (macOS), docs/done/UPDATES.md §9. Without Qt, for the
 // launcher too. An AppImage's programs keep the old file until they exit.
 
 #include <filesystem>

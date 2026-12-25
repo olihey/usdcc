@@ -1,6 +1,6 @@
 #pragma once
 
-// The overlay DockPanel::beginBusy() shows (docs/PANEL_BUSY.md §3, §4). Private to usdcc_ui.
+// The overlay DockPanel::beginBusy() shows (docs/done/PANEL_BUSY.md §3, §4). Private to usdcc_ui.
 
 #include "usdcc/ui/busy.h"
 

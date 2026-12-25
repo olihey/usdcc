@@ -110,7 +110,7 @@ TimelineBar::TimelineBar(PlaybackController* playback, std::shared_ptr<UndoManag
     m_simulate->setCheckable(true);
     layout->addWidget(m_simulate);
 
-    // Keys (docs/ANIMATION.md phase 2): the selection's previous and next, and auto-key.
+    // Keys (docs/done/ANIMATION.md phase 2): the selection's previous and next, and auto-key.
     // Squares like the transport's, each with an icon.
     auto* previousKey = transportButton("key-previous", tr("The selection's previous key"), this);
     previousKey->setObjectName(QStringLiteral("timelinePreviousKey"));
@@ -471,7 +471,7 @@ void TimelineBar::populateMenu(QMenu* menu) {
     simulate->setObjectName(QStringLiteral("timelineSimulate"));
     simulate->setCheckable(true);
     simulate->setChecked(m_playback->simulates());
-    simulate->setStatusTip(tr("Playing solves the stage's physics, frame by frame (docs/PHYSICS.md)"));
+    simulate->setStatusTip(tr("Playing solves the stage's physics, frame by frame (docs/done/PHYSICS.md)"));
     connect(simulate, &QAction::triggered, m_playback, &PlaybackController::setSimulates);
     QAction* resetSimulation = menu->addAction(tr("Reset Simulation"));
     resetSimulation->setObjectName(QStringLiteral("timelineResetSimulation"));

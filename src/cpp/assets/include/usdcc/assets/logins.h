@@ -1,6 +1,6 @@
 #pragma once
 
-// The logins there are, and what uses them (docs/ASSET_SOURCES.md §10): the saved ones,
+// The logins there are, and what uses them (docs/in-progress/ASSET_SOURCES.md §10): the saved ones,
 // and the credential ids a configuration names, saved or not.
 
 #include "usdcc/assets/config.h"

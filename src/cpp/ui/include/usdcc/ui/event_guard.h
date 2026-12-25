@@ -12,8 +12,8 @@ namespace usdcc::ui {
 // screen). Thread-safe: an event is delivered on its receiver's thread.
 void reportEventException(QEvent::Type type, const std::exception_ptr& exception);
 
-// The last net under everything the event loop runs (docs/STABILITY.md §2.3): delivers an
-// event with `deliver` (QApplication::notify's own part) and catches what comes out of it.
+// The last net under everything the event loop runs (docs/in-progress/STABILITY.md §2.3): delivers
+// an event with `deliver` (QApplication::notify's own part) and catches what comes out of it.
 //
 // Qt can't carry an exception through its event loop: one that leaves a handler or a slot
 // ends the app (std::terminate). Code that calls out, into Python or a plugin, catches at

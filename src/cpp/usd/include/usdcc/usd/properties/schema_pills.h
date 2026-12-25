@@ -13,7 +13,7 @@ class QToolButton;
 
 namespace usdcc::usd::properties {
 
-// The Attribute Editor's Applied Schemas row (docs/APPLIED_SCHEMAS.md §3): a
+// The Attribute Editor's Applied Schemas row (docs/done/APPLIED_SCHEMAS.md §3): a
 // pill for each schema, wrapping to more lines, with an × on those that can be
 // removed. A built-in one is dimmed, an unregistered one amber. Its + (the
 // row's last control, rowButton()) is for its owner to give a menu.

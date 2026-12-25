@@ -1,4 +1,4 @@
-// The S3 spike (docs/S3_RESOLVER.md §8, phase S3.0): signed HEAD, GET and
+// The S3 spike (docs/done/S3_RESOLVER.md §8, phase S3.0): signed HEAD, GET and
 // ListObjectsV2 through usdcc_assets' httpRequest, against a real S3 or one that
 // speaks it. Not a test: it prints what each request got, for the plan's findings.
 //

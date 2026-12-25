@@ -1,6 +1,6 @@
 #pragma once
 
-// FBX into USD with ufbx (docs/MESH_IMPORT.md §8.1): what UsdccFbxFileFormat reads and
+// FBX into USD with ufbx (docs/in-progress/MESH_IMPORT.md §8.1): what UsdccFbxFileFormat reads and
 // UsdccFbxPackageResolver serves the embedded images of.
 
 #include <pxr/usd/sdf/layer.h>

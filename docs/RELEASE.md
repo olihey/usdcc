@@ -2,7 +2,7 @@
 
 Hosted release builds explicitly omit the optional native RTX target. To make an
 RTX-enabled package locally, build with the pinned native SDKs and use the
-deployment/clean-package checks in [RTX_RENDER.md](RTX_RENDER.md). Runtime DLLs
+deployment/clean-package checks in [RTX_RENDER.md](done/RTX_RENDER.md). Runtime DLLs
 are external by default; `--bundle-rtx-runtime` is explicit and includes the SDK's
 licenses. The retired Python RTX plugin is never copied into a release.
 
@@ -33,7 +33,7 @@ same tag (Actions > Release > Run workflow).
   zero, and a counter that starts at 1 each month and goes up by one with every release.
   `26.12.2` is December 2026's second release, whether that is the same day as the first
   or two weeks later. It stays three numbers that only go up, because an install is only
-  offered a higher version: [UPDATES.md](UPDATES.md) §5, "Version numbers", says why a
+  offered a higher version: [UPDATES.md](done/UPDATES.md) §5, "Version numbers", says why a
   fourth number or a suffix doesn't do, how to find the next number, and what the change
   from four-digit years means for the installs of `2026.11.18` to `2026.11.20`. Those
   releases, and `0.0.1` to `0.0.3` before them, are deleted from GitHub, tags and all.
@@ -92,7 +92,7 @@ tags, so they're `0.0.0+<commit>`.
 ## 3. The About dialog
 
 **Help > About usdcc**, in a Help menu just before Debug at the end of the menu bar. The same menu has
-USD Runtime and Project Home (docs/USD_RUNTIME.md).
+USD Runtime and Project Home (docs/done/USD_RUNTIME.md).
 
 - The app icon, "usdcc", the version in large type, and "Development build" under it when
   it isn't a release.
@@ -121,24 +121,24 @@ unpacked (`./usdcc`), and `usdcc-<version>-linux-x64-symbols.tar.xz`, the `.debu
 usdcc's own binaries: unpacked in the same place, each lands next to its binary, where gdb
 finds it ([CI.md](CI.md) §8). On x64 it also attaches each USD plugin pack of the optional
 set as `usdcc-<version>-linux-x64-pack-<pack>.tar.xz` (MoonRay's, about 200 MB), which usdcc
-downloads and installs itself ([USD_PLUGINS.md](USD_PLUGINS.md) §10); the archive to unpack
+downloads and installs itself ([USD_PLUGINS.md](in-progress/USD_PLUGINS.md) §10); the archive to unpack
 over the usdcc folder by hand is gone since 2026-11-28 (§5 there). Each job runs twice, x64 and arm64 (`windows-arm64` on
 `windows-11-arm`, `linux-arm64` on `ubuntu-24.04-arm`), and `arm64` takes `x64`'s place in
-the arm64 files' names ([ARM64_RELEASES.md](ARM64_RELEASES.md)).
+the arm64 files' names ([ARM64_RELEASES.md](done/ARM64_RELEASES.md)).
 
 The `linux` jobs also attach `usdcc-linux-<arch>.AppImage`, and they and the `macos` job the packages
-that installs update from ([UPDATES.md](UPDATES.md) §9). The releases have them since 26.12.1.
+that installs update from ([UPDATES.md](done/UPDATES.md) §9). The releases have them since 26.12.1.
 
 The `macos` job attaches `usdcc-<version>-macos-arm64.dmg`, with `usdcc.app` and a link to
 Applications, and the dSYMs of usdcc's own binaries. And
 `usdcc-<version>-macos-arm64-pack-<pack>.tar.xz` for each optional USD plugin pack, which usdcc
-installs itself ([USD_PLUGINS.md](USD_PLUGINS.md) §10); the second disk image, usdcc with the
+installs itself ([USD_PLUGINS.md](in-progress/USD_PLUGINS.md) §10); the second disk image, usdcc with the
 pack, is gone since 2026-11-28 (§5 there). The releases have it since 26.12.1.
 `tools/deploy.py` makes the bundle and checks it, `tools/ci/split_dsym.py` takes the symbols
 out, and the smoke test runs a copy from the disk image.
 
 The `peers-wheel` job attaches `usdcc_peers-<version>-py3-none-any.whl`: the Peers package for
-other programs, with the hub and the relay ([PEERS.md](PEERS.md) §9, §5.4). Pure Python, so one
+other programs, with the hub and the relay ([PEERS.md](done/PEERS.md) §9, §5.4). Pure Python, so one
 wheel for every platform, and a job of its own on `ubuntu-24.04` that takes a minute and
 doesn't wait for the app's builds. A relay's or a farm's machine installs it from the release's
 URL:
@@ -157,7 +157,7 @@ be one pip reads (`-alpha.N`, `-beta.N`, `-rc.N`), or this job fails and the oth
 since 26.12.1.
 
 The `assetserver-wheel` job attaches `usdcc_assetserver-<version>-py3-none-any.whl` the same
-way: the asset server ([ASSET_SERVER.md](ASSET_SERVER.md)), for the machine that serves a
+way: the asset server ([ASSET_SERVER.md](in-progress/ASSET_SERVER.md)), for the machine that serves a
 studio's libraries, on Python 3.13 or newer. The same script builds it, with
 `--package usdcc_assetserver`, and starts `usdcc-assetserver` for its help; the `Asset server`
 workflow runs it on every change of the package. The prereleases have the wheel since 26.12.4;
@@ -195,13 +195,13 @@ signature: the smoke test passes.
 **Trigger:** `release: published`, when you publish a release (or prerelease) on GitHub.
 Drafts don't trigger it, so you can prepare one first. It also runs by hand
 (`workflow_dispatch`) with a tag, to rebuild a release whose run failed, or with `dry_run`
-to try the branch it's run on without attaching anything ([ARM64_RELEASES.md](ARM64_RELEASES.md) §4).
+to try the branch it's run on without attaching anything ([ARM64_RELEASES.md](done/ARM64_RELEASES.md) §4).
 
 1. **Check the tag.** It has to be a version (`26.12.1`, `v26.12.1`,
    `26.12.1-beta.1`): a two-digit year, a month from 1 to 12, a counter from 1, none
    with a leading zero, and nothing after them but a prerelease's suffix. So a tag with
    the year in full (`2026.12.1`), which every install would take for the newest release
-   from then on ([UPDATES.md](UPDATES.md) §5), is turned down.
+   from then on ([UPDATES.md](done/UPDATES.md) §5), is turned down.
    The first version of this workflow only took a tag with the `v`, and turned down the
    first release, `0.0.1`.
    Otherwise the run fails before building anything.
@@ -209,7 +209,7 @@ to try the branch it's run on without attaching anything ([ARM64_RELEASES.md](AR
 3. **The same steps as `build.yml`:** OpenUSD and PySide6 from their release assets, Qt
    from the vcpkg cache. PySide6 is required here, not optional: a release without
    scripting panels would be broken. So are the USD plugin packs of the standard set
-   (`tools/fetch_usd.py --packs-only --require-packs`, [USD_PLUGINS.md](USD_PLUGINS.md) §5);
+   (`tools/fetch_usd.py --packs-only --require-packs`, [USD_PLUGINS.md](in-progress/USD_PLUGINS.md) §5);
    the smoke test in step 7 checks the deploy has them and that their file formats read
    a sample each (`--expect-standard-usd-packs`).
 4. **Build** with `tools/build.py --usdcc-version <version>` (a new parameter that passes
@@ -240,7 +240,7 @@ to try the branch it's run on without attaching anything ([ARM64_RELEASES.md](AR
 9. **Attach** both to the release with `gh release upload`.
 10. **The installer and the update packages**, made from the same deploy with Velopack's
     `vpk` and attached with it: `usdcc-win-Setup.exe`, the packages and the feed
-    installs update from ([UPDATES.md](UPDATES.md) §5).
+    installs update from ([UPDATES.md](done/UPDATES.md) §5).
 
 It uses `build.yml`'s vcpkg cache, read-only.
 
@@ -282,7 +282,7 @@ the GPL. The planned optional Blender configuration is covered separately below:
 - **Permissive:** OpenUSD (TOST, based on Apache 2.0), TBB, Embree, MaterialX, OpenSSL,
   QWindowKit (Apache 2.0); QtNodes, OpenColorIO, pybind11, zstd, libjpeg-turbo (BSD); Jolt
   Physics (MIT), in `plugins/physics_jolt` with its licence in that folder's `licenses/`
-  (docs/PHYSICS.md); and MIT, zlib, ICU, PostgreSQL, Python (PSF) and public-domain licences
+  (docs/done/PHYSICS.md); and MIT, zlib, ICU, PostgreSQL, Python (PSF) and public-domain licences
   for the rest.
 - **LGPL:** Qt and PySide6 (LGPL v3), Qt Advanced Docking System (LGPL v2.1). Allowed
   because they stay separate DLLs the user can replace, as they already are.
@@ -298,7 +298,7 @@ the GPL. The planned optional Blender configuration is covered separately below:
   configuration below may.
   **26.11.1 to 26.11.11 shipped one:** `Qt6HttpServer` (with `Qt6Concurrent`, which only it
   needed), linked by `usdcc_peers` for the page a room serves to guests. From the next release
-  the room serves that page with Qt Network and Qt WebSockets alone ([PEERS.md](PEERS.md) §6.1),
+  the room serves that page with Qt Network and Qt WebSockets alone ([PEERS.md](done/PEERS.md) §6.1),
   and the library is no longer built or deployed.
 
 What the release has to do, whatever usdcc's own licence:
@@ -318,7 +318,7 @@ What the release has to do, whatever usdcc's own licence:
     `deploy.py` runs it for a local install that still has them.
   - `OpenUSD-plugins/<pack>/<library>/`: for each USD plugin pack in the deploy, the
     licences of the plugins and of the libraries built into them, which
-    `tools/build_usd_plugin.py` collects into the pack ([USD_PLUGINS.md](USD_PLUGINS.md)).
+    `tools/build_usd_plugin.py` collects into the pack ([USD_PLUGINS.md](in-progress/USD_PLUGINS.md)).
     `SOURCES.txt` names each pack's version, repository and commit.
   - `PySide6/`: pyside-setup's `LICENSES`, which `tools/build_pyside.py` copies into its
     install.
@@ -333,9 +333,9 @@ folder.
 
 ### Optional Blender mesh tools distribution
 
-The [Blender mesh tools plan](BLENDER_MESH_TOOLS.md) adds an optional native plugin.
+The [Blender mesh tools plan](done/BLENDER_MESH_TOOLS.md) adds an optional native plugin.
 Its six editing commands, jobs and conversion are implemented and built with every
-app (`USDCC_BUILD_BLENDER_MESH_TOOLS`, on by default; [BUILD_OPTIONS.md](BUILD_OPTIONS.md)).
+app (`USDCC_BUILD_BLENDER_MESH_TOOLS`, on by default; [BUILD_OPTIONS.md](in-progress/BUILD_OPTIONS.md)).
 Standard deploy explicitly excludes its source and any stale built
 plugin from the examples folders on Windows and Linux.
 `--with-blender-mesh-tools` creates a separate combined candidate, excludes RTX/V-Ray
@@ -371,7 +371,7 @@ and 31 Ubuntu source packages. The Windows receipt cannot approve Linux.
 |---|---|---|
 | 1 | Should `build.yml` keep the deploy zip of every `master` build as a workflow artifact too (CI.md §7, "Deploy artifact")? | Yes, once phase 2 works: the same steps 6–8, kept for a few days, for testing a build before releasing it |
 | 2 | The repository's Releases page also lists the `deps/…` prereleases (OpenUSD, PySide6) | Fine for now: they're prereleases, so they never become "Latest". Move them to a separate repository if they crowd the page |
-| 3 | An installer (MSI or similar) rather than a zip? | Done, beside the 7z: Velopack's, which also updates an install ([UPDATES.md](UPDATES.md)). A browser's download mark on the 7z made Defender scan each of its unsigned DLLs at the first start |
+| 3 | An installer (MSI or similar) rather than a zip? | Done, beside the 7z: Velopack's, which also updates an install ([UPDATES.md](done/UPDATES.md)). A browser's download mark on the 7z made Defender scan each of its unsigned DLLs at the first start |
 
 ## 8. Pull requests, the changelog and release notes
 
@@ -471,7 +471,7 @@ it, the pull requests merged since the last release, grouped by label, and a lin
 full comparison. Publishing the release starts `release.yml` (§4), as it does from the
 website.
 
-The releases up to `2026.11.20` (since deleted, [UPDATES.md](UPDATES.md) §5) were made
+The releases up to `2026.11.20` (since deleted, [UPDATES.md](done/UPDATES.md) §5) were made
 before this: their commits went straight to
 `master`, so their generated notes are only the comparison link, and their sections in
 the changelog were written afterwards from the commits.

@@ -1,4 +1,4 @@
-// The resolver and transport for webdav:// (docs/WEBDAV_RESOLVER.md). A named
+// The resolver and transport for webdav:// (docs/done/WEBDAV_RESOLVER.md). A named
 // protocol: webdav://<name>/<path>, with the name's stack of servers coming from the
 // context, so the resolver adds nothing to CachingResolver but its scheme. The
 // transport is PROPFIND for listings and GET for files.
@@ -140,7 +140,7 @@ public:
     bool canPut() const override { return true; }
 
     // MKCOL for each folder it's in that isn't there, then a PUT only if the file is the
-    // version `knownEtag` names, or isn't there at all (docs/WEBDAV_RESOLVER.md §5).
+    // version `knownEtag` names, or isn't there at all (docs/done/WEBDAV_RESOLVER.md §5).
     Result<Entry> put(const Endpoint& endpoint, const std::string& path, const std::filesystem::path& from,
                       const std::string& knownEtag, Progress& progress, Cancel& cancel) override {
         std::string condition;
@@ -223,7 +223,7 @@ private:
         HttpRequest request;
         request.url = endpoint.url + percentEncodePath(path);
         request.credential = endpoint.credential;
-        // Allowed, with a warning in the log (docs/WEBDAV_RESOLVER.md §7).
+        // Allowed, with a warning in the log (docs/done/WEBDAV_RESOLVER.md §7).
         request.credentialOverHttp = true;
         return request;
     }
@@ -254,7 +254,7 @@ private:
     }
 };
 
-// A server by its address (docs/WEBDAV_RESOLVER.md §2.1): webdav://192.168.1.5:5000/a.usd is
+// A server by its address (docs/done/WEBDAV_RESOLVER.md §2.1): webdav://192.168.1.5:5000/a.usd is
 // http://192.168.1.5:5000/a.usd, webdavs:// the same over https.
 struct DirectUrl {
     std::string scheme;  // "webdav" or "webdavs"
@@ -301,7 +301,7 @@ bool looksLikeAddress(const DirectUrl& url) {
            (!url.host.empty() && url.host.front() == '[');
 }
 
-// What an address means (docs/WEBDAV_RESOLVER.md §2.1): one endpoint, its credential
+// What an address means (docs/done/WEBDAV_RESOLVER.md §2.1): one endpoint, its credential
 // named after the address unless the configuration names one. False for anything else.
 bool addressEndpoint(const std::string& uri, Endpoint* endpoint, std::string* path, std::string* normalized) {
     DirectUrl url;
@@ -354,7 +354,7 @@ protected:
         DirectUrl url;
         parseDirect(normalized, &url);
         const std::string& hostOnly = url.host;
-        // A stage can name any address, as with plain HTTP (docs/HTTP_RESOLVER.md §4).
+        // A stage can name any address, as with plain HTTP (docs/done/HTTP_RESOLVER.md §4).
         if (!usdcc::assets::hostAllowed(hostOnly)) {
             *why = "the host '" + hostOnly +
                    "' isn't one this stage may contact (Settings > Assets > Allowed hosts, the configuration's \"http\" "

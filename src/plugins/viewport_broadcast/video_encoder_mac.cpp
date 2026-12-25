@@ -1,5 +1,5 @@
 // H.264 on macOS: VideoToolbox, on the GPU's media engine where there is one
-// (docs/VIEWPORT_BROADCAST.md §11.9). A system framework: nothing to ship.
+// (docs/done/VIEWPORT_BROADCAST.md §11.9). A system framework: nothing to ship.
 #include "video_encoder.h"
 
 #include <CoreFoundation/CoreFoundation.h>

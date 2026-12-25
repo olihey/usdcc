@@ -1,6 +1,6 @@
 #pragma once
 
-// What a validation run finds (docs/VALIDATION.md). Qt-free.
+// What a validation run finds (docs/in-progress/VALIDATION.md). Qt-free.
 
 #include "usdcc/usd/validation_rules.h"
 

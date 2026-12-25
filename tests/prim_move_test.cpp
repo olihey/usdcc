@@ -1,4 +1,4 @@
-// Reordering and reparenting (docs/OUTLINER_REPARENT.md): undo across layers, what
+// Reordering and reparenting (docs/done/OUTLINER_REPARENT.md): undo across layers, what
 // follows a moved prim, what's refused and why, order, and the world position. Runs in
 // usdcc_tests.
 #include "test_harness.h"
@@ -358,8 +358,8 @@ USDCC_TEST(prim_move_keeps_the_world_position) {
     CHECK(s.move("/Pa/Local", "/Pb").isEmpty(), "moves");
     CHECK(GfIsClose(world("/Pb/Local"), GfVec3d(2, 5, 0), 1e-9), "so it changes place");
 
-    // Under an animated parent (docs/ANIMATION.md phase 2): it keeps its own ops and values, and a
-    // transform op ahead of them keeps it where it was at the frame shown (0 here).
+    // Under an animated parent (docs/done/ANIMATION.md phase 2): it keeps its own ops and values,
+    // and a transform op ahead of them keeps it where it was at the frame shown (0 here).
     translated("/Anim", GfVec3d(0, 0, 0));
     UsdGeomXformOp animated = UsdGeomXformable(s.usd->GetPrimAtPath(SdfPath("/Anim"))).GetOrderedXformOps(&resets).front();
     animated.Set(GfVec3d(1, 1, 1), 1.0);

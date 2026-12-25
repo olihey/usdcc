@@ -1,4 +1,4 @@
-# Viewport Broadcast (docs/VIEWPORT_BROADCAST.md): a bundled plugin, built and enabled in
+# Viewport Broadcast (docs/done/VIEWPORT_BROADCAST.md): a bundled plugin, built and enabled in
 # every build, that streams a viewport to web pages through a room of usdcc_peers.
 #
 #   usdcc_viewport_broadcast_core  the broadcast (Qt, usdcc_peers, and usdcc_core for its
@@ -39,7 +39,8 @@ target_link_libraries(viewport_broadcast PRIVATE usdcc_viewport_broadcast_ui)
 set(_folder "${CMAKE_BINARY_DIR}/plugins/viewport_broadcast")
 add_custom_command(TARGET viewport_broadcast POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/web" "${_folder}/web"
-    # The app's theme as CSS, which every page usdcc serves shares (docs/RENDER_NODE.md §4.5).
+    # The app's theme as CSS, which every page usdcc serves shares
+    # (docs/in-progress/RENDER_NODE.md §4.5).
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/src/cpp/ui/resources/theme/usdcc.css"
             "${_folder}/web/usdcc.css"
     # libsodium.js, for the page's encryption through a relay (VIEWPORT_BROADCAST.md §11.8),

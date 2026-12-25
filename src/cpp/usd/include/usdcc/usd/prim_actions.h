@@ -18,14 +18,14 @@ namespace usdcc::usd {
 
 class UndoManager;
 
-// The Outliner's prim edits (docs/OUTLINER_CONTEXT_MENU.md §3), each one undo
+// The Outliner's prim edits (docs/done/OUTLINER_CONTEXT_MENU.md §3), each one undo
 // step on `undo` for all of `paths`, named for what it did ("Deactivate 3
 // Prims"). They return whether they changed anything. Instance proxies are
 // skipped: they can't be edited (isEditable()).
 namespace prim_actions {
 
 // False for an instance proxy, and for a prim a variant edit target doesn't reach:
-// USD would write its edits to the plain layer, silently (docs/VARIANT_EDITOR.md §2).
+// USD would write its edits to the plain layer, silently (docs/done/VARIANT_EDITOR.md §2).
 bool isEditable(const PXR_NS::UsdPrim& prim);
 // UsdNamespaceEditor refuses an edit target that maps paths, so rename doesn't work
 // inside a variant.
@@ -58,7 +58,7 @@ bool clearVariant(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::Sdf
 bool rename(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& path, const std::string& name,
             const std::vector<StageRefPtr>& openStages = {});
 
-// Moving prims (docs/OUTLINER_REPARENT.md). Empty if `path` can be moved under
+// Moving prims (docs/done/OUTLINER_REPARENT.md). Empty if `path` can be moved under
 // `newParent`, else why not. Quick enough to ask during a drag's hover.
 QString whyNotMove(const PXR_NS::UsdStageRefPtr& stage, const PXR_NS::SdfPath& path, const PXR_NS::SdfPath& newParent);
 // The same for several dragged together: under their own parent it's a reorder, and a
@@ -80,7 +80,7 @@ struct MoveOptions {
     // Changes the local transform so a prim stays where it is in the world. An animated one
     // (or under an animated parent) keeps its ops and gets a transform op ahead of them,
     // "xformOp:transform:reparent", so it stays where it is at the frame shown
-    // (docs/ANIMATION.md phase 2); that is logged.
+    // (docs/done/ANIMATION.md phase 2); that is logged.
     bool keepWorldPosition = false;
     std::vector<StageRefPtr> openStages;  // as for rename()
 };
@@ -89,7 +89,7 @@ struct MoveOptions {
 QString movePrims(UndoManager& undo, const StageRefPtr& stage, const std::vector<PXR_NS::SdfPath>& paths,
                   const PXR_NS::SdfPath& newParent, const MoveOptions& options = {});
 
-// Deleting prims (docs/PRIM_DELETE.md). What the edit target can do with each
+// Deleting prims (docs/done/PRIM_DELETE.md). What the edit target can do with each
 // prim, from its prim stack, changing nothing.
 struct DeletePlan {
     struct Prim {
@@ -133,7 +133,7 @@ QString deletePrims(UndoManager& undo, const StageRefPtr& stage, const std::vect
 // it's gone or inactive.
 bool deleteInEditTarget(const PXR_NS::UsdStageRefPtr& stage, const PXR_NS::SdfPath& path);
 
-// Creating a prim (docs/CREATE_MENU.md §3). The target is where a new prim goes for
+// Creating a prim (docs/done/CREATE_MENU.md §3). The target is where a new prim goes for
 // this selection: under the one selected prim, else at the root. During variant edit
 // mode, a selection the variant doesn't reach means the prim whose variant it is.
 // `problem` says why not, when it can't go there; then createPrim() refuses it too.
@@ -160,7 +160,7 @@ bool canUnload(const StageRefPtr& stage, const PXR_NS::SdfPath& path);
 bool load(UndoManager& undo, const StageRefPtr& stage, const std::vector<PXR_NS::SdfPath>& paths);
 bool unload(UndoManager& undo, const StageRefPtr& stage, const std::vector<PXR_NS::SdfPath>& paths);
 
-// Applied API schemas (docs/APPLIED_SCHEMAS.md), in the stage's edit target.
+// Applied API schemas (docs/done/APPLIED_SCHEMAS.md), in the stage's edit target.
 // `schema` is a name like "PhysicsMassAPI" or "CollectionAPI:ferns". Removing
 // refuses a built-in one, where USD would report success and change nothing.
 // With `cleanUp` it also removes, in the same undo step, the properties
@@ -183,7 +183,7 @@ bool applySchemaWithTarget(UndoManager& undo, const StageRefPtr& stage, const PX
 bool applySchemaWithTarget(UndoManager& undo, const StageRefPtr& stage, const std::vector<PXR_NS::SdfPath>& paths,
                            const std::string& schema, const PXR_NS::TfToken& relationship, const PXR_NS::SdfPath& target);
 
-// Relationship targets (docs/RELATIONSHIPS.md), in the stage's edit target. Adding
+// Relationship targets (docs/done/RELATIONSHIPS.md), in the stage's edit target. Adding
 // creates the relationship if needed; with `replace` the target becomes its only
 // one. Removing the last one removes the relationship's spec too, when the edit
 // target holds its only opinion, rather than leaving an empty delete list behind.
@@ -193,14 +193,14 @@ bool removeRelationshipTarget(UndoManager& undo, const StageRefPtr& stage, const
                               const PXR_NS::TfToken& relationship, const PXR_NS::SdfPath& target);
 
 // Makes `targets` the relationship's targets, or with `add` appends those of them it
-// doesn't have (docs/VALUE_CLIPBOARD.md §7.2). One undo step; the relationship is created
+// doesn't have (docs/done/VALUE_CLIPBOARD.md §7.2). One undo step; the relationship is created
 // if needed. False when that changes nothing.
 bool setRelationshipTargets(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& path,
                             const PXR_NS::TfToken& relationship, const PXR_NS::SdfPathVector& targets, bool add);
 
 // anim::pasteAnimation() onto the attribute at `attribute`, at the stage's time, as one undo
 // step named after the way ("Replace Animation of %1"). Keys that land outside the stage's
-// range widen it (docs/VALUE_CLIPBOARD.md decision 9): its authored range in the root layer,
+// range widen it (docs/done/VALUE_CLIPBOARD.md decision 9): its authored range in the root layer,
 // in the same step, and a playback range set in the app. Nothing, with `why`, when the paste
 // is refused; nothing is changed then.
 std::optional<anim::PastedAnimation> pasteAnimation(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& attribute,
@@ -216,7 +216,7 @@ bool connectSource(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::Sd
                    const PXR_NS::SdfPath& source);
 bool disconnectSource(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& receiver);
 
-// Composition arcs (docs/COMPOSITION_ARCS.md §4), in the stage's edit target.
+// Composition arcs (docs/in-progress/COMPOSITION_ARCS.md §4), in the stage's edit target.
 // Add puts a reference or payload (`assetPath`, `target` empty = the default
 // prim; an empty `assetPath` with a `target` is an internal one), an inherit
 // or a specialize (`target`) at the front of the prepend list, as USD does.

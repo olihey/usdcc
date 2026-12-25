@@ -1,4 +1,4 @@
-# Jolt Physics, the first physics backend (docs/PHYSICS.md §4.1): a bundled plugin, built
+# Jolt Physics, the first physics backend (docs/done/PHYSICS.md §4.1): a bundled plugin, built
 # and enabled in every build, as the mesh tools are. Jolt is MIT-licensed, so unlike those
 # it ships in the standard artifact.
 #

@@ -5,11 +5,17 @@
 `docs/COMMENTS.md` says how comments are written here: read it before writing or
 changing one. In short: `//` only, a sentence with a full stop on its own line, a short
 phrase without one after code, no Doxygen, no `TODO`, no em dash, wrapped at 100 columns,
-`docs/NAME.md §n` for a page, British spelling but `color`. A comment says what the code
-can't, in the present tense, and nothing about how the code got there.
+`docs/done/NAME.md §n` for a page (with the folder it is in), British spelling but `color`.
+A comment says what the code can't, in the present tense, and nothing about how the code
+got there.
 
 `python tools/comments.py` checks the form on the lines the branch changes; CI runs it
 for every pull request. Run it before pushing, with `tools/format.py`.
+
+## Plans in docs/
+
+A plan is in `docs/planned`, `docs/in-progress` or `docs/done`, by how much of it is built
+(`docs/README.md`, "Where a page is"). The change that starts or finishes one also moves it.
 
 ## Working from GitHub issues
 

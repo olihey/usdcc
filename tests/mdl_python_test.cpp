@@ -1,4 +1,4 @@
-// usdcc.shading's MDL search folders (docs/MATERIAL_EDITOR.md §3.5): set from Python,
+// usdcc.shading's MDL search folders (docs/done/MATERIAL_EDITOR.md §3.5): set from Python,
 // their modules' materials are in the catalog at once.
 #include "python_test_app.h"
 #include "test_harness.h"

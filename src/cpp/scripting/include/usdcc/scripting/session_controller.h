@@ -31,7 +31,7 @@ class PluginManager;
 class PythonRuntime;
 class ScriptEditorSidePanel;
 
-// Saves the app as a session and loads one back (docs/SESSIONS.md): the stages, the
+// Saves the app as a session and loads one back (docs/done/SESSIONS.md): the stages, the
 // plugins, the panels and the layout, the Script Editor's tabs and the plugins' own
 // data. The questions it asks go through prompts(), which tests replace.
 class SessionController : public QObject, public SessionHost {
@@ -53,7 +53,7 @@ public:
         // Quits and starts the app again with `arguments`; false if the window didn't
         // close (the user cancelled a question). Null: no restarts (§4.3).
         std::function<bool(const QStringList& arguments)> restart;
-        // The active workspace's id, kept in the session's layout (docs/WORKSPACES.md
+        // The active workspace's id, kept in the session's layout (docs/done/WORKSPACES.md
         // §6.3), and given back on loading. Null: none kept.
         std::function<QString()> workspace;
         std::function<void(const QString& id)> setWorkspace;

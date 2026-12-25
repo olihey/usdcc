@@ -85,7 +85,7 @@ void setUpSendTo(const SendToContext& c, QMenu* menu) {
     };
     peers->registerReceiver(QStringLiteral("file"), QObject::tr("Open"), openFile);
     peers->registerReceiver(QStringLiteral("stage"), QObject::tr("Open"), openFile);
-    // A stage on a server: both resolve it themselves (docs/REMOTE_ASSETS.md).
+    // A stage on a server: both resolve it themselves (docs/in-progress/REMOTE_ASSETS.md).
     peers->registerReceiver(QStringLiteral("url"), QObject::tr("Open"), [](const PeersController::ReceivedItem& item) {
         usdcc::usd::openStageFile(item.data.value("url").toString());
     });
@@ -128,7 +128,7 @@ void setUpSendTo(const SendToContext& c, QMenu* menu) {
                                         }
                                     });
                             });
-    // A script is text in a tab: it is never run (docs/PEERS.md §12).
+    // A script is text in a tab: it is never run (docs/done/PEERS.md §12).
     peers->registerReceiver(QStringLiteral("script"), QObject::tr("Open in Script Editor"),
                             [c](const PeersController::ReceivedItem& item) {
                                 QFile file(QDir(item.directory).filePath(QStringLiteral("script.py")));
@@ -191,7 +191,7 @@ void setUpSendTo(const SendToContext& c, QMenu* menu) {
         const QString name = QString::fromStdString(root->GetDisplayName());
         const QString identifier = QString::fromStdString(root->GetIdentifier());
         if (identifier.contains(QStringLiteral("://"))) {
-            // On a server: the link is enough (docs/PEERS.md §10.3).
+            // On a server: the link is enough (docs/done/PEERS.md §10.3).
             return PeersController::SendItem{QStringLiteral("url"), name, {{"url", identifier}}, {}, {}};
         }
         const QFileInfo file(QString::fromStdString(root->GetRealPath()));
@@ -210,7 +210,8 @@ void setUpSendTo(const SendToContext& c, QMenu* menu) {
         if (!stage) {
             return std::nullopt;
         }
-        // Flattened, with its assets beside it, as a render job is (docs/FINAL_RENDER.md §7.3).
+        // Flattened, with its assets beside it, as a render job is
+        // (docs/done/FINAL_RENDER.md §7.3).
         const QString folder = PeersController::newOutboxFolder();
         const PXR_NS::UsdStageRefPtr snapshot = PXR_NS::UsdStage::Open(stage->usdStage()->Flatten());
         if (!snapshot || !usdcc::render::writeSceneBundle(snapshot, folder, error)) {
@@ -250,7 +251,8 @@ void setUpSendTo(const SendToContext& c, QMenu* menu) {
         return PeersController::SendItem{QStringLiteral("prims"), title, {}, folder, {QStringLiteral("prims.usda")}};
     });
     sub(QObject::tr("This Session"), [c](QString* error) -> std::optional<PeersController::SendItem> {
-        // As the app is now (docs/SESSIONS.md §5.1); paths it can't find, the receiver locates.
+        // As the app is now (docs/done/SESSIONS.md §5.1); paths it can't find, the receiver
+        // locates.
         const QString name = QObject::tr("%1's session").arg(c.peers->peers()->profile().name);
         const QJsonObject session = c.sessions->capture(name, c.sessions->takePreview());
         const QString folder = PeersController::newOutboxFolder();

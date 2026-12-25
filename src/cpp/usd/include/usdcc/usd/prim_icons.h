@@ -12,7 +12,7 @@
 
 namespace usdcc::usd {
 
-// The Outliner's prim icons (docs/PRIM_ICONS.md): Tabler Icons and a few of
+// The Outliner's prim icons (docs/done/PRIM_ICONS.md): Tabler Icons and a few of
 // ours, as SVGs in resources/prim-icons, drawn in the theme's icon grey,
 // white on a selected row (QIcon::Selected) and faded for an inactive prim.
 // They are rendered with QSvgRenderer at whatever size and device pixel ratio
@@ -29,7 +29,7 @@ QString iconNameForType(const PXR_NS::TfToken& typeName);
 QString iconName(const PXR_NS::UsdPrim& prim);
 
 // What a prim brings in, as a badge at the icon's lower left in the accent color
-// (docs/PRIM_ICONS.md §4, §7): an instance (or a prim inside one), a payload, a reference.
+// (docs/done/PRIM_ICONS.md §4, §7): an instance (or a prim inside one), a payload, a reference.
 enum class Badge {
     None,
     Reference,

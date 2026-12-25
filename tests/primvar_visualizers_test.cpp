@@ -1,4 +1,4 @@
-// Primvar visualizers (docs/PRIMVAR_VISUALIZERS.md): what of a prim can be drawn, which
+// Primvar visualizers (docs/done/PRIMVAR_VISUALIZERS.md): what of a prim can be drawn, which
 // visualizers match it by prim type, name, role and interpolation, and the lines the normals
 // visualizers make. Runs in usdcc_tests.
 #include "test_harness.h"

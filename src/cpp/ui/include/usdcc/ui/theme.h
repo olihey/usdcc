@@ -18,7 +18,7 @@ namespace ads {
 class CDockManager;
 }
 
-// The application's themes (docs/THEMES.md): named colors ("tokens") that the
+// The application's themes (docs/done/THEMES.md): named colors ("tokens") that the
 // stylesheets, the QPalette and custom painting all take from here.
 namespace usdcc::ui::theme {
 
@@ -141,7 +141,7 @@ void defineSettings();
 // The current accent color (the theme's unless the setting says otherwise).
 QColor accent();
 
-// A toast notification's color (docs/NOTIFICATIONS.md): Info the accent,
+// A toast notification's color (docs/done/NOTIFICATIONS.md): Info the accent,
 // Success green, Warning amber, Error red.
 QColor toastColor(core::ToastKind kind);
 
@@ -150,7 +150,7 @@ QColor toastColor(core::ToastKind kind);
 // rgba(@accent-rgb, 25%)). @accent-hover is the accent, a little lighter.
 QString resolveTokens(const QString& sheet, const QColor& accentColor);
 
-// The application's theme (see docs/THEMES.md): the Fusion style with the
+// The application's theme (see docs/done/THEMES.md): the Fusion style with the
 // theme's palette, plus the app-wide stylesheet from
 // resources/theme/app.qss. Call once, right after constructing the
 // QApplication and before creating any widgets. Follows UI scale, theme and

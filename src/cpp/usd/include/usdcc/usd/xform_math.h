@@ -11,7 +11,7 @@
 namespace usdcc::usd {
 
 // Rotation and op-stack maths shared by the transform-stack editor and the
-// gizmo tools (docs/ATTRIBUTE_EDITOR.md §6, §7.3). Qt-free.
+// gizmo tools (docs/done/ATTRIBUTE_EDITOR.md §6, §7.3). Qt-free.
 //
 // Conventions (USD's): row vectors, so a point is transformed as p * M, and an
 // xformOpOrder [op0, op1, …, opN-1] composes to M(opN-1) · … · M(op1) · M(op0)

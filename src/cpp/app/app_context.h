@@ -124,7 +124,7 @@ struct AppContext {
     // The ViewPanel types the Stages menu (and the viewport for a newly opened stage) can
     // create. Before `window` so it outlives the menu that reads it.
     ui::ViewPanelRegistry panelTypes;
-    // The embedded Python (docs/SCRIPTING.md §3). After the stage manager and before the
+    // The embedded Python (docs/done/SCRIPTING.md §3). After the stage manager and before the
     // window, so it is finalized after the panels are gone but while the stages Python may
     // still reference exist.
     std::unique_ptr<scripting::PythonRuntime> python;
@@ -186,7 +186,7 @@ struct AppContext {
     // Closes the window, asking what closing asks, and once the app has quit starts it again
     // with `arguments` (shutDown()). False when closing was cancelled.
     bool restart(const QStringList& arguments);
-    // The same, back to the Last session (docs/SESSIONS.md §4.5).
+    // The same, back to the Last session (docs/done/SESSIONS.md §4.5).
     bool restartWithLastSession();
 };
 

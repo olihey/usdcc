@@ -41,8 +41,9 @@ NAME = "usdcc-assetserver"
 class Settings:
     # The token the store sends with its events. Without one, none are taken.
     events_token: str = ""
-    # The most entries a folder is answered with whole (docs/ASSET_SERVER_IMPLEMENTATION.md §3.5),
-    # and the most of a page, and of the files of one /urls.
+    # The most entries a folder is answered with whole
+    # (docs/in-progress/ASSET_SERVER_IMPLEMENTATION.md §3.5), and the most of a page, and of the
+    # files of one /urls.
     folder_limit: int = 1000
     # The server's own address as clients reach it, when a proxy in front makes it another.
     public_url: str = ""
@@ -240,7 +241,7 @@ def create_app(
     @app.head("/", include_in_schema=False, response_model=None)
     @app.get("/", summary="That a server is here. A browser is sent to its page", response_model=None)
     async def here(request: Request) -> dict[str, str] | RedirectResponse:
-        # The store asks HEAD / before it posts its events (docs/ASSET_SERVER.md §8.1).
+        # The store asks HEAD / before it posts its events (docs/in-progress/ASSET_SERVER.md §8.1).
         if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
             # Relative, for a proxy that has the server under a path.
             return RedirectResponse("ui/", status_code=302, headers={"Vary": "Accept"})

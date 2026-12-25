@@ -1,5 +1,5 @@
 // The launcher's icon and version, the app's own (src/cpp/app/resources/usdcc.rc),
-// as it is what the installer's shortcuts and Explorer show (docs/UPDATES.md §3).
+// as it is what the installer's shortcuts and Explorer show (docs/done/UPDATES.md §3).
 #include <winver.h>
 #include "usdcc_version.h"
 

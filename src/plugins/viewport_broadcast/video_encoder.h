@@ -1,6 +1,6 @@
 #pragma once
 
-// H.264 for a viewport broadcast (docs/VIEWPORT_BROADCAST.md §4.2, §11.9): the machine's own
+// H.264 for a viewport broadcast (docs/done/VIEWPORT_BROADCAST.md §4.2, §11.9): the machine's own
 // encoder, no library of ours. VideoToolbox on macOS, Media Foundation on Windows; none
 // elsewhere, where watchers keep JPEG.
 //

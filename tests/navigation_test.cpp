@@ -1,4 +1,4 @@
-// Navigation (docs/NAVIGATION.md): the schemes and what a press does in them, the
+// Navigation (docs/done/NAVIGATION.md): the schemes and what a press does in them, the
 // Navigation settings keeping the scheme's name and its bindings in step, the steps
 // NavigationInput makes of drags, the wheel, a trackpad and a pinch, the dialog's editor for
 // a mouse binding, and the curve editor and dope sheet going by all of it. Runs in

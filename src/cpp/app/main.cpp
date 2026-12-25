@@ -28,7 +28,7 @@
 using usdcc::app::ScopedLogSink;
 
 namespace {
-// QApplication with a net under every event it delivers (docs/STABILITY.md §2.3): an
+// QApplication with a net under every event it delivers (docs/in-progress/STABILITY.md §2.3): an
 // exception that an event handler or a slot lets out is logged and shown as a toast, and the
 // app goes on. Without it, Qt has no way to carry the exception, and the app ends.
 class Application : public QApplication {
@@ -49,11 +49,11 @@ int main(int argc, char** argv) {
     // Logging comes first, so nothing logged during start-up is lost: records
     // wait in the hub's ring buffer until the log file (below) attaches and
     // replays them. USDCC_LOG sets levels, e.g. "debug" or
-    // "info,usdcc.viewport=debug,usd=warning" (docs/LOGGING.md §3.1).
+    // "info,usdcc.viewport=debug,usd=warning" (docs/done/LOGGING.md §3.1).
     usdcc::app::configureLogLevels("usdcc.app");
     // Then everything that would otherwise only reach stdout/stderr: the C
     // level streams themselves (TF_DEBUG, printf from libraries), OpenUSD's
-    // diagnostics and Qt's messages (docs/LOGGING.md §6). All three outlive
+    // diagnostics and Qt's messages (docs/done/LOGGING.md §6). All three outlive
     // everything below; the capture is restored last.
     std::optional<usdcc::core::NativeStreamCapture> nativeStreams(std::in_place);
     usdcc::usd::TfDiagnosticBridge usdDiagnostics;
@@ -97,7 +97,7 @@ int main(int argc, char** argv) {
     QString logFilePath;
     const auto fileLog = usdcc::app::openLogFile("usdcc.app", "usdcc", &logFilePath);
 
-    // The studio's configs (docs/STUDIO_CONFIG.md), before the settings and everything else
+    // The studio's configs (docs/done/STUDIO_CONFIG.md), before the settings and everything else
     // they have a say in. One that is required and can't be read keeps usdcc from starting.
     if (QString problem; !usdcc::app::loadStudio("usdcc.app", commandLine.values(commandLine.studioConfig), testProfile, &problem)) {
         USDCC_LOG_ERROR("usdcc.app", "{}", problem.toStdString());

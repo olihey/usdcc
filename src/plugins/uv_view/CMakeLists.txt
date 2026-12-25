@@ -1,4 +1,4 @@
-# UV View (docs/PRIMVAR_VIEWER.md §18): a bundled plugin, built and enabled in every build,
+# UV View (docs/done/PRIMVAR_VIEWER.md §18): a bundled plugin, built and enabled in every build,
 # that adds a UV tab to the Primvars panel.
 #
 #   usdcc_uv_view_core  the layout and its problems (USD only, no Qt), a static library the

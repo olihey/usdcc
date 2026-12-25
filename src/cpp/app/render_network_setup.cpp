@@ -1,4 +1,4 @@
-// Final renders beyond this instance (docs/FINAL_RENDER.md §5.2, §7): the Render Queue
+// Final renders beyond this instance (docs/done/FINAL_RENDER.md §5.2, §7): the Render Queue
 // panel, the render network in the peers' rooms, render queue servers, and the Swarm.
 
 #include "app_context.h"
@@ -34,10 +34,10 @@ void setUpRenderNetwork(AppContext& ctx) {
     usdcc::usd::StageManager& stageManager = *ctx.stageManager;
     usdcc::ui::PeersController* peersController = ctx.peersController;
 
-    // The Render Queue (docs/FINAL_RENDER.md §5.2): off until a render is queued or the user
+    // The Render Queue (docs/done/FINAL_RENDER.md §5.2): off until a render is queued or the user
     // opens it. Rendering stops when the app quits.
     auto* renderQueuePanel = new usdcc::render::RenderQueueSidePanel(&usdcc::render::RenderScheduler::instance());
-    // A frame's Share sends it to a chat room (docs/PEERS.md §10.1).
+    // A frame's Share sends it to a chat room (docs/done/PEERS.md §10.1).
     renderQueuePanel->setPeers(peersController);
     window.addSidePanel(renderQueuePanel, Qt::RightDockWidgetArea);
     renderQueuePanel->hide();
@@ -49,7 +49,7 @@ void setUpRenderNetwork(AppContext& ctx) {
         for (const usdcc::render::RenderJobPtr& job : scheduler.jobs()) scheduler.cancel(job->id);
     });
 
-    // Distributed final renders (docs/FINAL_RENDER.md §7): in every room, this instance says
+    // Distributed final renders (docs/done/FINAL_RENDER.md §7): in every room, this instance says
     // what it renders; render nodes there become workers of the render queue, and with Render
     // for peers on, it renders theirs.
     const auto trustedFingerprints = []() {
@@ -90,8 +90,8 @@ void setUpRenderNetwork(AppContext& ctx) {
     };
     auto* renderNetwork = new usdcc::render::RenderNetwork(std::move(renderNetworkOptions), &window);
     usdcc::render::RenderNetwork::setInstance(renderNetwork);
-    // Render queue servers in those rooms (docs/RENDER_NODE.md §4.4): Render on > Queue sends
-    // jobs to them, and the Render Queue panel lists theirs.
+    // Render queue servers in those rooms (docs/in-progress/RENDER_NODE.md §4.4): Render on > Queue
+    // sends jobs to them, and the Render Queue panel lists theirs.
     usdcc::render::RenderQueueClient::Options renderQueueOptions;
     renderQueueOptions.folder = QDir(usdcc::ui::userDataFolder()).filePath(QStringLiteral("render-queue"));
     auto* renderQueues = new usdcc::render::RenderQueueClient(std::move(renderQueueOptions), &window);

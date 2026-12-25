@@ -1,4 +1,4 @@
-"""V-Ray's settings as usdcc offers them (docs/VRAY_RENDER.md section 5.1): the V-Ray Render
+"""V-Ray's settings as usdcc offers them (docs/done/VRAY_RENDER.md section 5.1): the V-Ray Render
 panel's (interactive) and final renders' (production), as usdcc.render.setting() dicts. A setting
 both have is the same attribute with the same meaning, so a value means the same in either.
 

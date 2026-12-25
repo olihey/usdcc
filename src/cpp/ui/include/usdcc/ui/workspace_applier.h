@@ -21,7 +21,7 @@ class MainWindow;
 class ViewPanel;
 class ViewPanelRegistry;
 
-// Puts a workspace on screen (docs/WORKSPACES.md §7), and reads the window's
+// Puts a workspace on screen (docs/done/WORKSPACES.md §7), and reads the window's
 // arrangement back as one (for Save Current Layout as Workspace).
 namespace workspace {
 

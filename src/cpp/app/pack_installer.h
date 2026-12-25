@@ -1,6 +1,6 @@
 #pragma once
 
-// Installs one optional pack into the store (docs/USD_PLUGINS.md §10): downloads its
+// Installs one optional pack into the store (docs/in-progress/USD_PLUGINS.md §10): downloads its
 // archive, checks it against the index, unpacks it in a process of usdcc's own Python,
 // and only then moves the finished folder into place. A pack another version has with
 // the same content is copied instead. Cancelled or failed, the store is as it was.

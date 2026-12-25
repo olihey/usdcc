@@ -1,4 +1,4 @@
-"""The libraries added while the server runs, on its page or over the API (docs/ASSET_SERVER_WEB.md §5.5).
+"""The libraries added while the server runs, on its page or over the API (docs/done/ASSET_SERVER_WEB.md §5.5).
 
     libraries.json, in the server's --state:
     {"format": "usdcc-assetserver-libraries", "version": 1, "libraries": ["matlib"]}

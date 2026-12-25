@@ -1,7 +1,7 @@
 #pragma once
 
-// usdcc_node (docs/RENDER_NODE.md): usdcc on a machine with nobody at it. The commands, each
-// run once main() has done what usdcc does to start (startup.h).
+// usdcc_node (docs/in-progress/RENDER_NODE.md): usdcc on a machine with nobody at it. The commands,
+// each run once main() has done what usdcc does to start (startup.h).
 
 #include <QByteArray>
 #include <QCommandLineParser>
@@ -18,7 +18,7 @@ class PythonRuntime;
 
 namespace usdcc::node {
 
-// Exit codes (docs/RENDER_NODE.md §4.1).
+// Exit codes (docs/in-progress/RENDER_NODE.md §4.1).
 inline constexpr int kExitDone = 0;
 inline constexpr int kExitFailed = 1;
 inline constexpr int kExitUsage = 2;
@@ -41,10 +41,11 @@ int runRenderers(const QCommandLineParser& parser);
 int runServe(const QCommandLineParser& parser);
 // usdcc_node queue [...]: a render queue server, until stopped (§4.4, §4.5).
 int runQueue(const QCommandLineParser& parser);
-// Checks a stage with a validation profile (docs/VALIDATION.md §9).
+// Checks a stage with a validation profile (docs/in-progress/VALIDATION.md §9).
 int runValidate(const QCommandLineParser& parser, const usdcc::scripting::PluginManager& plugins,
                 usdcc::scripting::PythonRuntime& python);
-// usdcc_node diff <a> <b> [...]: what is different between two stages (docs/STAGE_DIFF.md §5).
+// usdcc_node diff <a> <b> [...]: what is different between two stages
+// (docs/in-progress/STAGE_DIFF.md §5).
 int runDiff(const QCommandLineParser& parser);
 
 // The options of every command, added to `parser` (main.cpp), so each command reads its own.

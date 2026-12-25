@@ -1,5 +1,5 @@
-// usdcc.assets' native part (docs/REMOTE_ASSETS.md §10): the resolver context, and listing
-// and looking up files on servers.
+// usdcc.assets' native part (docs/in-progress/REMOTE_ASSETS.md §10): the resolver context, and
+// listing and looking up files on servers.
 #include "usdcc/usd/python/bind_usd.h"
 
 #include <pybind11/stl.h>
@@ -240,7 +240,7 @@ void bindAssets(py::module_& m) {
         py::arg("uri"), py::arg("environment"));
 
     // A server's own operations, what the user may do, and forgetting what servers answered
-    // (docs/ASSET_PATH_ACTIONS.md §6, §7). Each waits without the GIL; no token comes back.
+    // (docs/done/ASSET_PATH_ACTIONS.md §6, §7). Each waits without the GIL; no token comes back.
     // ("", answer's JSON), or (status, message).
     m.def(
         "asset_call",
@@ -296,7 +296,7 @@ void bindAssets(py::module_& m) {
         },
         py::arg("uris"), py::arg("environment"));
 
-    // Revisions (docs/ASSET_PATH_ACTIONS.md §4); usdcc/assets.py wraps these. None takes the
+    // Revisions (docs/done/ASSET_PATH_ACTIONS.md §4); usdcc/assets.py wraps these. None takes the
     // scheme's versioning away.
     m.def(
         "asset_versioning_register",

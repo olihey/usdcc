@@ -1,6 +1,6 @@
-// Checking a stage with OpenUSD's validators (docs/VALIDATION.md §3): the rules known, what a
-// run finds and where, a selection's scope, instances, merging, stopping, and that it runs in
-// steps. Runs in usdcc_tests.
+// Checking a stage with OpenUSD's validators (docs/in-progress/VALIDATION.md §3): the rules known,
+// what a run finds and where, a selection's scope, instances, merging, stopping, and that it runs
+// in steps. Runs in usdcc_tests.
 #include "test_harness.h"
 
 #include "usdcc/usd/validation_run.h"

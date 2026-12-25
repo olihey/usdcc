@@ -33,7 +33,7 @@ private:
 
 // Input in logical coordinates normalized by the displayed image's height.
 // Letterbox clicks do nothing; no gesture picks or changes scene selection.
-// Which drag orbits, pans and zooms is Settings > Navigation's (docs/NAVIGATION.md); a
+// Which drag orbits, pans and zooms is Settings > Navigation's (docs/done/NAVIGATION.md); a
 // left drag orbits whatever the scheme, as this view has no tools.
 class NavigationInput final : public QObject {
 public:

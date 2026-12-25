@@ -3,7 +3,7 @@
 usdcc's continuous integration on GitHub Actions. Part of M0 (docs/PLAN.md §6 item 2,
 §8). **Windows, Linux and macOS.** Each workflow has a `windows` job, a `linux` job
 (`ubuntu-24.04`, GCC 13): §8, and a `macos` job: §9. USD plugins (file formats, render delegates)
-came later ([USD_PLUGINS.md](USD_PLUGINS.md)), and a macOS job can run on a self-hosted Mac (§9).
+came later ([USD_PLUGINS.md](in-progress/USD_PLUGINS.md)), and a macOS job can run on a self-hosted Mac (§9).
 
 ## 1. Decisions
 
@@ -20,7 +20,7 @@ came later ([USD_PLUGINS.md](USD_PLUGINS.md)), and a macOS job can run on a self
   asset instead of building USD.
 - **Pure OpenUSD only.** No file format plugins or extra render delegates yet, and no
   PySide6 until phase 4. *Since then: PySide6 (§4.1), and file format plugins as packs
-  over the asset ([USD_PLUGINS.md](USD_PLUGINS.md)).*
+  over the asset ([USD_PLUGINS.md](in-progress/USD_PLUGINS.md)).*
 
 ## 2. The OpenUSD build
 
@@ -204,7 +204,7 @@ pull requests merged in the meantime together.
    with `gh release download`, and unzip it to `C:\deps\usd`. If it's missing, fail with
    a message saying to run `deps-usd.yml`.
    Then `tools/fetch_usd.py --packs-only` unzips the USD plugin packs of the standard set
-   over it ([USD_PLUGINS.md](USD_PLUGINS.md) §4). One that isn't published is a warning,
+   over it ([USD_PLUGINS.md](in-progress/USD_PLUGINS.md) §4). One that isn't published is a warning,
    and the build goes on without it: `deps-usd-plugins.yml` may still be building it.
    Windows only, as the packs are.
 4. The same for PySide6 (§4.1), unzipped into `external/`, where the CMake configure
@@ -249,7 +249,7 @@ pull requests merged in the meantime together.
    tests take resource locks (end of `tests/CMakeLists.txt`): `usdcc_tests` and
    `usdcc_schema_info` never together, the rest one at a time, beside the shards.
 8. Only on a push to `master`, on all four platforms: build again with every optional
-   feature left out, and check it ([BUILD_OPTIONS.md](BUILD_OPTIONS.md) §8). Pull requests
+   feature left out, and check it ([BUILD_OPTIONS.md](in-progress/BUILD_OPTIONS.md) §8). Pull requests
    don't wait for it, so a failure shows on `master` after the merge.
 
 The checks that need no build are a job of their own, `lint`, run for each pull request
@@ -317,14 +317,14 @@ published like OpenUSD.
   information; it runs from its own folder.
 
 The tests include `usdcc_app_smoke`, which starts the built app itself
-([STABILITY.md](STABILITY.md) §4.1). On the linux x64 job `USDCC_SMOKE_RENDER=xcb` has it
+([STABILITY.md](in-progress/STABILITY.md) §4.1). On the linux x64 job `USDCC_SMOKE_RENDER=xcb` has it
 start the app once more on xcb, where Xvfb and llvmpipe give the viewport an OpenGL context,
 and check the picture it draws (§4.2 there).
 
 ### 4.2 Workflow `sanitize.yml`
 
 The linux job's steps on `ubuntu-24.04` x64, with `tools/build.py --sanitize` and the tests
-under AddressSanitizer and UndefinedBehaviorSanitizer ([STABILITY.md](STABILITY.md) §2.1).
+under AddressSanitizer and UndefinedBehaviorSanitizer ([STABILITY.md](in-progress/STABILITY.md) §2.1).
 For each push to `master` that changes more than `docs/`, by hand, and for a pull request
 that changes the sanitizer setup
 (the workflow, `UsdccSanitizers.cmake`, `tests/test_harness.cpp`). It reads the linux job's
@@ -375,7 +375,7 @@ engine and presentation, included in normal CI with `--without-rtx`. V-Ray keeps
 its helper tests. `rtx-gpu.yml` is a manually dispatched workflow on a prepared
 self-hosted Windows RTX runner: it builds pinned native SDKs, runs the labeled
 GPU tests in all three modes and CUDA/Vulkan interop, and validates a packaged
-application with isolated PATH/profile. See [RTX_RENDER.md](RTX_RENDER.md).
+application with isolated PATH/profile. See [RTX_RENDER.md](done/RTX_RENDER.md).
 GPU tests are explicitly opt-in and are not counted as passing in hosted CI.
 
 ## 6. Open questions
@@ -391,7 +391,7 @@ GPU tests are explicitly opt-in and are not counted as passing in hosted CI.
 - **USD plugins.** A second layer on top of the OpenUSD asset (file format plugins,
   render delegates), built against it and unzipped over it, so `tools/deploy.py` picks
   them up from `plugin/usd`. Autodesk's FBX SDK can't be republished in a public release.
-  Planned in [USD_PLUGINS.md](USD_PLUGINS.md), and built since: the packs of
+  Planned in [USD_PLUGINS.md](in-progress/USD_PLUGINS.md), and built since: the packs of
   `deps/usd-plugins`.
 - **Deploy artifact.** Upload `tools/deploy.py`'s output once M11 lands. Releases are
   planned in [RELEASE.md](RELEASE.md): a GitHub release gets its Windows 7z from
@@ -414,7 +414,7 @@ has how Linux was brought up, in WSL 2):
   release; the other adds its zip, and the `windows` job writes the notes.
 - **`build.yml`** builds against it with the same CPython at the same path (pxrConfig.cmake
   names it), with the standard USD plugin packs for Linux unzipped over it
-  ([USD_PLUGINS.md](USD_PLUGINS.md) §4), and runs the tests under `xvfb-run` with llvmpipe. vcpkg's cache is the
+  ([USD_PLUGINS.md](in-progress/USD_PLUGINS.md) §4), and runs the tests under `xvfb-run` with llvmpipe. vcpkg's cache is the
   `windows` job's scheme with the Linux triplet in its keys.
 - **`release.yml`** deploys with `tools/deploy.py`'s Linux layout (a prefix of its own,
   RUNPATHs relative to `$ORIGIN`, the CPython bundled, the standard USD plugin packs,
@@ -444,9 +444,9 @@ keep the names `linux` and `windows`. All four are among master's required check
   (`tools/_common.py`'s `VS_GENERATOR`); x64 stays on 2022. Its pinned Python comes from
   python.org's `pythonarm64` NuGet package: setup-python can't install an older 3.13
   beside the newer one the image ships.
-- `release.yml` builds and attaches the arm64 packages too ([ARM64_RELEASES.md](ARM64_RELEASES.md)).
+- `release.yml` builds and attaches the arm64 packages too ([ARM64_RELEASES.md](done/ARM64_RELEASES.md)).
 - USD plugin packs whose pins list `win-arm64` or `linux-arm64` are built on the Arm
-  runners too; Adobe's file formats do ([USD_PLUGINS.md](USD_PLUGINS.md) §4).
+  runners too; Adobe's file formats do ([USD_PLUGINS.md](in-progress/USD_PLUGINS.md) §4).
 - Not yet for arm64: Gatling's pack (no MDL SDK for Windows arm64; its Linux one is
   untried) and the Blender distribution checks.
   A missing pack or PySide6 is a warning, as on x64.

@@ -55,7 +55,7 @@ void buildMenus(AppContext& ctx) {
         [undoManager](const usdcc::usd::StageRefPtr& stage) { undoManager->removeStage(stage); });
 
     // Undo and Redo act on the current stage: the stage of the view panel
-    // last focused (CurrentStageTracker below, docs/CURRENT_STAGE.md). They
+    // last focused (CurrentStageTracker below, docs/done/CURRENT_STAGE.md). They
     // name the step and grey out when there is none.
     QMenu* editMenu = window.mainMenuBar()->addMenu(QObject::tr("&Edit"));
     auto* undoGroup = new usdcc::usd::CurrentStageUndoGroup(*undoManager, stageManager, &window);
@@ -67,15 +67,17 @@ void buildMenus(AppContext& ctx) {
     editMenu->addAction(redoAction);
     editMenu->addSeparator();
     // Cut, Copy, Paste and Duplicate, on the current stage's selection
-    // (docs/COPY_AND_FLATTEN.md §4).
+    // (docs/in-progress/COPY_AND_FLATTEN.md §4).
     usdcc::usd::prim_clipboard::addMenuEntries(
         editMenu, undoManager.get(), &stageManager, [&stageManager]() { return stageManager.currentStage(); }, &window,
         usdcc::usd::prim_clipboard::Where::MenuBar);
     editMenu->addSeparator();
-    // Edit > Selection: None, All, Invert, By Type, By Schema, By Name (docs/SELECTION_MENU.md).
+    // Edit > Selection: None, All, Invert, By Type, By Schema, By Name
+    // (docs/done/SELECTION_MENU.md).
     editMenu->addMenu(new usdcc::usd::SelectionMenu(&stageManager, &window));
     editMenu->addSeparator();
-    // The servers, environments, web hosts and logins of the asset configuration (docs/REMOTE_ASSETS.md §10.1).
+    // The servers, environments, web hosts and logins of the asset configuration
+    // (docs/in-progress/REMOTE_ASSETS.md §10.1).
     ctx.hooks.install(&usdcc::usd::AssetServersDialog::setStageManager, &stageManager);
     editMenu->addAction(QObject::tr("Asset Ser&vers..."), &window,
                         [&window]() { usdcc::usd::showAssetServersEditor(&window); });
@@ -88,7 +90,7 @@ void buildMenus(AppContext& ctx) {
     // Physics, Stages, Help, Debug: QMenuBar orders entries by insertion, and
     // addMainMenuAction puts a plugin's new menu in after Create.
     window.buildViewMenu();
-    // View > Workspace, first: the title bar button's menu (docs/WORKSPACES.md §6.2).
+    // View > Workspace, first: the title bar button's menu (docs/done/WORKSPACES.md §6.2).
     if (QMenu* viewMenu = window.viewMenu()) {
         QAction* first = viewMenu->actions().value(0);
         QMenu* workspaceMenu = workspaces.createMenu(QObject::tr("&Workspace"), viewMenu);
@@ -103,12 +105,14 @@ void buildMenus(AppContext& ctx) {
         &usdcc::ui::ViewPanel::setTabWorkspaceMenu,
         [&workspaces](QWidget* parent) { return workspaces.createMenu(QObject::tr("&Workspace"), parent); });
 
-    // Create > a prim of any type, in the current stage (docs/CREATE_MENU.md).
+    // Create > a prim of any type, in the current stage (docs/done/CREATE_MENU.md).
     window.mainMenuBar()->addMenu(new usdcc::usd::PrimCreateMenu(&stageManager, undoManager, &window));
-    // Physics > rigid bodies, colliders, a ground and a scene; Simulate (docs/PHYSICS.md §5.4).
+    // Physics > rigid bodies, colliders, a ground and a scene; Simulate
+    // (docs/done/PHYSICS.md §5.4).
     window.mainMenuBar()->addMenu(new usdcc::usd::PhysicsMenu(&stageManager, undoManager, playback, &window));
 
-    // Render > Render Frame, Render Animation, Render Settings, Render Queue (docs/FINAL_RENDER.md §5).
+    // Render > Render Frame, Render Animation, Render Settings, Render Queue
+    // (docs/done/FINAL_RENDER.md §5).
     window.mainMenuBar()->addMenu(
         usdcc::render::createRenderMenu(&stageManager, &panelTypes, window.dockManager(), &window));
 
@@ -130,7 +134,7 @@ void buildHelpMenu(AppContext& ctx) {
     usdcc::scripting::PythonRuntime& python = *ctx.python;
     QMenu* helpMenu = ctx.helpMenu;
 
-    // Help > docs/USD_RUNTIME.md §1.
+    // Help > docs/done/USD_RUNTIME.md §1.
     QAction* usdRuntimeAction = helpMenu->addAction(QObject::tr("&USD Runtime..."));
     usdRuntimeAction->setStatusTip(QObject::tr(
         "The OpenUSD usdcc runs with: its plugins, file formats, render delegates, "
@@ -139,9 +143,10 @@ void buildHelpMenu(AppContext& ctx) {
                      [&window]() { usdcc::usd::UsdRuntimeDialog::showDialog(&window); });
     helpMenu->addSeparator();
 #if USDCC_FEATURE_UPDATES
-    // Help > Check for Updates (docs/UPDATES.md §4): an installed usdcc updates itself from the
-    // GitHub releases; any other copy is pointed to them. Closing for Restart Now asks what
-    // File > Exit asks. Not in a build without the Updates feature (docs/BUILD_OPTIONS.md).
+    // Help > Check for Updates (docs/done/UPDATES.md §4): an installed usdcc updates itself from
+    // the GitHub releases; any other copy is pointed to them. Closing for Restart Now asks what
+    // File > Exit asks. Not in a build without the Updates feature
+    // (docs/in-progress/BUILD_OPTIONS.md).
     usdcc::app::AppUpdates& updates = make(ctx.updates, &window, [&window]() {
         window.close();
         return !window.isVisible();
@@ -192,9 +197,10 @@ void addPluginsPanel(AppContext& ctx) {
     window.addSidePanel(pluginPanel, Qt::RightDockWidgetArea);
     pluginPanel->hide();
 #if USDCC_FEATURE_PACKS
-    // The packs usdcc can download, under the plugins and managed there alone (docs/USD_PLUGINS.md
-    // §10): a pack is plugins of any kind. Restart Now closes the window as File > Exit does and
-    // comes back with the last session, as a restart for a schema does.
+    // The packs usdcc can download, under the plugins and managed there alone
+    // (docs/in-progress/USD_PLUGINS.md §10): a pack is plugins of any kind. Restart Now closes the
+    // window as File > Exit does and comes back with the last session, as a restart for a schema
+    // does.
     usdcc::app::AppPacks& appPacks =
         make(ctx.appPacks, usdcc::app::AppPacks::Options{.store = ctx.packs.get(),
                                                          .python = python.isAvailable() ? python.executable() : std::filesystem::path(),

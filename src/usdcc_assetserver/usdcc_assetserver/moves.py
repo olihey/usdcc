@@ -1,4 +1,4 @@
-"""Moves: a file or a folder under another path of its library (docs/ASSET_SERVER.md §5.2).
+"""Moves: a file or a folder under another path of its library (docs/in-progress/ASSET_SERVER.md §5.2).
 
 S3 has no rename. A move is a copy inside the store and then a delete, file by file, started
 by the server; no file's bytes pass through it. A folder of 100,000 files is 100,000 of each,
@@ -8,7 +8,7 @@ Every file is copied before any is deleted. A copy that fails stops the move wit
 as it was and the copies taken back, so nothing is ever in neither place. A delete that fails
 leaves that file in both.
 
-A file's move takes the folder of its revisions along (docs/FILE_REVISIONS.md §3.4): the keys
+A file's move takes the folder of its revisions along (docs/done/FILE_REVISIONS.md §3.4): the keys
 under one prefix go to another, as part of the same move.
 
 The index hears of each copy and delete from the store, as of any other change. Jobs are kept

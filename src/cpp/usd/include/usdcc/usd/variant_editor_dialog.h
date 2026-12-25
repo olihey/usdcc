@@ -31,7 +31,7 @@ class StageManager;
 class UndoManager;
 
 // The amber line that says edits are going into a variant, with a way out
-// (docs/VARIANT_EDITOR.md §5). Hidden the rest of the time. It follows its stage.
+// (docs/done/VARIANT_EDITOR.md §5). Hidden the rest of the time. It follows its stage.
 class USDCC_USD_UI_API VariantEditBanner : public QFrame {
     Q_OBJECT
 
@@ -56,7 +56,7 @@ private:
 // "Editing look=red on /Chair", for the banner and the status bar. Empty out of the mode.
 QString variantEditText(const Stage& stage);
 
-// The Variant Editor (docs/VARIANT_EDITOR.md §4): one set's variants on one prim, and
+// The Variant Editor (docs/done/VARIANT_EDITOR.md §4): one set's variants on one prim, and
 // what the selected one changes. Non-modal, so the rest of the app stays usable while
 // it's in variant edit mode, which closing it leaves.
 class USDCC_USD_UI_API VariantEditorDialog : public QDialog {

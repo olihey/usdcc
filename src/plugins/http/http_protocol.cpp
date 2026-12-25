@@ -1,4 +1,4 @@
-// The resolver and transport for plain http:// and https:// (docs/HTTP_RESOLVER.md).
+// The resolver and transport for plain http:// and https:// (docs/done/HTTP_RESOLVER.md).
 // A direct protocol: the URL is the real address, so there are no names, environments
 // or stacks, and the resolved path is the identifier. Read-only, and it can't list.
 #include "usdcc/assets/activity.h"
@@ -153,7 +153,7 @@ protected:
     bool _Locate(const std::string& assetPath, Location* location, std::string* why) const override {
         HttpUrl url;
         if (!parseHttpUrl(assetPath, &url, why)) return false;
-        // A stage from elsewhere can name any address (docs/HTTP_RESOLVER.md §4).
+        // A stage from elsewhere can name any address (docs/done/HTTP_RESOLVER.md §4).
         if (!hostAllowed(url.host)) {
             *why = "the host '" + url.host + "' isn't one this stage may contact (the \"http\" \"allow\" list, or USDCC_HTTP_ALLOW)";
             return false;

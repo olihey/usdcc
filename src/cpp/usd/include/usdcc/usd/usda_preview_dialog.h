@@ -11,7 +11,7 @@
 
 namespace usdcc::usd {
 
-// Show USDA (docs/USDA_VIEW.md §10): a quick look at a file as USDA text, in a
+// Show USDA (docs/in-progress/USDA_VIEW.md §10): a quick look at a file as USDA text, in a
 // non-modal dialog with everything the USDA panel has (a UsdaView). It has a
 // stage of its own, which StageManager never hears of: not in the Stages menu,
 // not current, no undo, gone when the dialog closes. Layers are shared, as USD

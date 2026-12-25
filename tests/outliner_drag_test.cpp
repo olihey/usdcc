@@ -1,4 +1,4 @@
-// Dragging prims in the Outliner (docs/OUTLINER_REPARENT.md §3.9): what can be dropped
+// Dragging prims in the Outliner (docs/done/OUTLINER_REPARENT.md §3.9): what can be dropped
 // where and why not, the request a drop makes, the question before changing other layers,
 // and the selection and expanded rows following. Runs in usdcc_ui_tests (offscreen). A
 // real mouse drag can't run here: Qt's drag has its own blocking loop, so these go in

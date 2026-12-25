@@ -1,6 +1,6 @@
 #pragma once
 
-// A viewport's primvar visualizations made into lines (docs/PRIMVAR_VISUALIZERS.md §5): the
+// A viewport's primvar visualizations made into lines (docs/done/PRIMVAR_VISUALIZERS.md §5): the
 // prims' data read on the main thread, the lines built on a worker, the last ones kept for each
 // frame until newer ones are ready. Only the latest request's answer is kept.
 

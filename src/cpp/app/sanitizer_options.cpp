@@ -1,4 +1,5 @@
-// The sanitizers' options, in a sanitizer build (USDCC_SANITIZE, docs/STABILITY.md §2.1).
+// The sanitizers' options, in a sanitizer build (USDCC_SANITIZE,
+// docs/in-progress/STABILITY.md §2.1).
 //
 // Built into every program the tests run: the test programs, usdcc and usdcc_node
 // (usdcc_sanitizer_options() in cmake/modules/UsdccSanitizers.cmake). A source of each

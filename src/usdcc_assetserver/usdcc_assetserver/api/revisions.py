@@ -1,5 +1,5 @@
 """Revisions over the API: publishing files, a file's history, its labels, and the list of the
-labels a library has (docs/FILE_REVISIONS.md §3.3, docs/REVISION_LABELS.md §3).
+labels a library has (docs/done/FILE_REVISIONS.md §3.3, docs/done/REVISION_LABELS.md §3).
 
 Reading a revision is reading a path with its pin, `oli/test.usda@3`, through the calls of
 files.py; this is what makes and names them.

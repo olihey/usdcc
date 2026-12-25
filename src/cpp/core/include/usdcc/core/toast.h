@@ -1,6 +1,6 @@
 #pragma once
 
-// What a toast notification shows (docs/NOTIFICATIONS.md): a small card in a
+// What a toast notification shows (docs/done/NOTIFICATIONS.md): a small card in a
 // corner of the main window, stacked with others, that disappears after a
 // while or stays until dismissed. Qt-free, so non-UI code can ask for one by
 // marking a log record (LogRecord::toast, USDCC_LOG_TOAST); the UI

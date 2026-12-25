@@ -1,4 +1,4 @@
-"""usdcc_peers: the Peers protocol for programs that aren't usdcc (docs/PEERS.md §9).
+"""usdcc_peers: the Peers protocol for programs that aren't usdcc (docs/done/PEERS.md §9).
 
 A render farm, an asset tracker, a CI job or a studio's own tool joins a room the way a
 usdcc instance does, and sends it notifications, messages and shared state:

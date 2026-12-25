@@ -69,7 +69,7 @@ public:
     // The Log side panel; always exists.
     LogPanel* logPanel() const;
 
-    // The window's toast notifications (docs/NOTIFICATIONS.md). Log records
+    // The window's toast notifications (docs/done/NOTIFICATIONS.md). Log records
     // marked as toasts (USDCC_LOG_TOAST) show here too, from the moment the
     // window exists; warnings and errors with a Show Log button.
     ToastManager* toasts() const;
@@ -95,7 +95,7 @@ public:
     void addTitleBarWidget(QWidget* widget);
 
     // Puts `bar` under the dock area, above the bottom side panels, as wide as the dock
-    // area: the timeline (docs/ANIMATION.md §4.3). The window takes ownership. The View
+    // area: the timeline (docs/done/ANIMATION.md §4.3). The window takes ownership. The View
     // menu gets an entry named `name` that shows and hides it, which the saved layout
     // remembers; so call this before buildViewMenu() and restoreLayout(). One bar only.
     void setBottomBar(QWidget* bar, const QString& name);
@@ -115,7 +115,7 @@ Q_SIGNALS:
     void layoutSettled();
     // While the window closes, once every close check has agreed and while it's
     // still on screen, before its layout is saved: the last chance to look at it
-    // (the Last session is saved from here, docs/SESSIONS.md §4.5).
+    // (the Last session is saved from here, docs/done/SESSIONS.md §4.5).
     void closing();
 
 public:
@@ -130,7 +130,7 @@ public:
     // milestone M3 for how this was diagnosed.
     void restoreLayout();
 
-    // The same layout as a session holds it (docs/SESSIONS.md §2.3): geometry and
+    // The same layout as a session holds it (docs/done/SESSIONS.md §2.3): geometry and
     // window state as base64, the dock layout as XML, and the side panels' places.
     QJsonObject layoutState() const;
     // Restores one from layoutState(), the panels having been made first (as for
@@ -172,7 +172,7 @@ public:
 
     // Asked, in the order added, before the window closes (after the side
     // panels' canClose()); one returning false keeps it open. main.cpp adds
-    // the unsaved-layers question (docs/LAYER_EDITOR.md §5).
+    // the unsaved-layers question (docs/done/LAYER_EDITOR.md §5).
     void addCloseCheck(std::function<bool()> check) { m_closeChecks.push_back(std::move(check)); }
 
 protected:

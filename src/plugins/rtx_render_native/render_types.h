@@ -26,8 +26,8 @@ struct Camera {
     bool orthographic = false;
     bool operator==(const Camera&) const = default;
 };
-// Match Storm light intensities (docs/RTX_LIGHT_INTENSITY.md §4). On, the private camera
-// gets unit exposure with `multiplier` as its responsivity; off, it gets none and ovrtx
+// Match Storm light intensities (docs/in-progress/RTX_LIGHT_INTENSITY.md §4). On, the private
+// camera gets unit exposure with `multiplier` as its responsivity; off, it gets none and ovrtx
 // uses its own camera defaults (about 1/1134).
 struct LightMatch {
     bool on = false;
@@ -65,14 +65,14 @@ struct Snapshot {
     Mode mode = Mode::RealTime;
     LightMatch light;
     // The RenderVar shown: HdrColor (linear, through usdcc's view transform) or, with
-    // RTX Tonemap, LdrColor (ovrtx's own tonemap, docs/COLOR_MANAGEMENT.md §5).
+    // RTX Tonemap, LdrColor (ovrtx's own tonemap, docs/done/COLOR_MANAGEMENT.md §5).
     QString colorVar = QStringLiteral("HdrColor");
     bool geometryKnown = false;
     std::set<QString> geometry;
-    // With light matching, docs/RTX_LIGHT_INTENSITY.md §2.6.
+    // With light matching, docs/in-progress/RTX_LIGHT_INTENSITY.md §2.6.
     EmissionScaling emission;
     // MDL modules named by a bare path that usdcc's search folders don't have: ovrtx finds
-    // them only in its own library (docs/MATERIAL_EDITOR.md §3.5, milestone B).
+    // them only in its own library (docs/done/MATERIAL_EDITOR.md §3.5, milestone B).
     std::vector<std::string> missingMdl;
 };
 struct Request {

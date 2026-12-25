@@ -3,7 +3,7 @@
 Compares the viewport's frames drawn by `UsdImagingGLEngine` with those drawn through the
 Hydra Viewport Toolbox (HVT), for each shading mode, display option and view transform, and
 what a grid of clicks picks. It is the image check of route B's phase 1, steps 3 to 6
-([HYDRA_VIEWPORT_TOOLBOX.md](../../docs/HYDRA_VIEWPORT_TOOLBOX.md) §6).
+([HYDRA_VIEWPORT_TOOLBOX.md](../../docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md) §6).
 
 **Since step 7 the viewport has only HVT.** Two runs of today's build draw the same way, so
 they only show that a frame is repeatable. To compare with the engine, run the engine path

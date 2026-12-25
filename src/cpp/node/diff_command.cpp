@@ -1,5 +1,5 @@
-// usdcc_node diff (docs/STAGE_DIFF.md §5): what is different between two stages, then exits:
-// 0 the same, 1 different, 2 it couldn't run.
+// usdcc_node diff (docs/in-progress/STAGE_DIFF.md §5): what is different between two stages, then
+// exits: 0 the same, 1 different, 2 it couldn't run.
 
 #include "node.h"
 

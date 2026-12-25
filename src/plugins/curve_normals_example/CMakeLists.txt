@@ -1,4 +1,4 @@
-# An example C++ plugin that adds a primvar visualizer (docs/PRIMVAR_VISUALIZERS.md §8). Inside
+# An example C++ plugin that adds a primvar visualizer (docs/done/PRIMVAR_VISUALIZERS.md §8). Inside
 # the app's build, the targets and variables are already there. To build it on its own, against a
 # deployed app's SDK, as for the C++ example (docs/PLUGIN_SDK.md §2):
 #     cmake -DUsdccPlugin_DIR=<deploy>/sdk -DUSD_INSTALL=<path>

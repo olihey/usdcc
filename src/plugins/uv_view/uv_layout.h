@@ -1,6 +1,6 @@
 #pragma once
 
-// A UV set's layout and what's wrong with it (docs/PRIMVAR_VIEWER.md §6, §18): each face's
+// A UV set's layout and what's wrong with it (docs/done/PRIMVAR_VIEWER.md §6, §18): each face's
 // corners in UV space, from a mesh's topology and the primvar's values; faces that are flipped,
 // degenerate or outside 0-1, the seams, the UDIM tiles it uses; and a grid to find the face under
 // a point. Read on the main thread (readUvSource()), worked out on any (computeUvLayout()).

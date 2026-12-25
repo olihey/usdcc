@@ -1,6 +1,6 @@
 #pragma once
 
-// The simulation cache (docs/PHYSICS.md §4.2, §4.6): an anonymous sublayer of the session
+// The simulation cache (docs/done/PHYSICS.md §4.2, §4.6): an anonymous sublayer of the session
 // layer that holds the solver's poses as time samples. The user's layers are never
 // touched; muting it shows the scene as authored; it is never saved.
 //

@@ -1,6 +1,6 @@
 // The curve normals example plugin's visualizer (src/plugins/curve_normals_example,
-// docs/PRIMVAR_VISUALIZERS.md §8): what it matches and the lines it makes. Runs in usdcc_tests,
-// which builds curve_normals.cpp.
+// docs/done/PRIMVAR_VISUALIZERS.md §8): what it matches and the lines it makes. Runs in
+// usdcc_tests, which builds curve_normals.cpp.
 #include "test_harness.h"
 
 #include "curve_normals.h"

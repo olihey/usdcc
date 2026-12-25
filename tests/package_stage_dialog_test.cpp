@@ -1,4 +1,4 @@
-// File > Package Stage... (docs/STAGE_PACKAGE.md §6): the scan shown before anything is
+// File > Package Stage... (docs/in-progress/STAGE_PACKAGE.md §6): the scan shown before anything is
 // written, a layout that changes where the files go, and the Package button writing a
 // package that resolves inside itself; and the same as a .usdz, which fixes the layout
 // and names a file. Runs in usdcc_ui_tests.

@@ -51,8 +51,8 @@ void bindStageManager(py::module_& m) {
     bindAssets(m);
     bindPrimvars(m);
     bindAssetPathActions(m);
-    // Auto-key (docs/ANIMATION.md phase 2): app-wide, off at start.
-    // usdcc/validation.py's rules (docs/VALIDATION.md section 5).
+    // Auto-key (docs/done/ANIMATION.md phase 2): app-wide, off at start.
+    // usdcc/validation.py's rules (docs/in-progress/VALIDATION.md section 5).
     m.def(
         "validation_set_rule",
         [](const std::string& id, const std::string& registered, const std::string& label, const std::string& doc,
@@ -136,8 +136,8 @@ void bindStageManager(py::module_& m) {
             return findings;
         },
         py::arg("stage"), py::arg("paths"), py::arg("profile"));
-    // usdcc.usd.diff_stages() (docs/STAGE_DIFF.md §8): any two stages, as the JSON lines
-    // usdcc_node diff writes, `done` last, which usd.py reads.
+    // usdcc.usd.diff_stages() (docs/in-progress/STAGE_DIFF.md §8): any two stages, as the JSON
+    // lines usdcc_node diff writes, `done` last, which usd.py reads.
     m.def(
         "stage_diff",
         [](py::object pythonA, py::object pythonB, bool layers, double tolerance, bool instances, const std::string& root) {
@@ -259,14 +259,14 @@ void bindStageManager(py::module_& m) {
                 self.setSelectedPaths(stage, std::move(sdfPaths));
             },
             py::arg("cache_id"), py::arg("paths"), "Selects these prims (absolute paths) on the stage.")
-        // The time a stage is shown at and the range it plays (docs/ANIMATION.md §4.1).
+        // The time a stage is shown at and the range it plays (docs/done/ANIMATION.md §4.1).
         .def(
             "time", [](const StageManager& self, long cacheId) { return openStageWithId(self, cacheId)->time(); },
             py::arg("cache_id"), "The time code the stage is shown at.")
         .def(
             "set_time", [](StageManager& self, long cacheId, double time) { openStageWithId(self, cacheId)->setTime(time); },
             py::arg("cache_id"), py::arg("time"))
-        // The primvar the Primvars panel looks at (docs/PRIMVAR_VIEWER.md §9.2).
+        // The primvar the Primvars panel looks at (docs/done/PRIMVAR_VIEWER.md §9.2).
         .def(
             "primvar_focus", [](const StageManager& self, long cacheId) { return openStageWithId(self, cacheId)->primvarFocus(); },
             py::arg("cache_id"))
@@ -277,7 +277,7 @@ void bindStageManager(py::module_& m) {
                 openStageWithId(self, cacheId)->setPrimvarFocus(bare);
             },
             py::arg("cache_id"), py::arg("name"))
-        // The primvar elements picked in the Primvars panel (docs/PRIMVAR_VIEWER.md §9.2).
+        // The primvar elements picked in the Primvars panel (docs/done/PRIMVAR_VIEWER.md §9.2).
         .def(
             "primvar_elements",
             [](const StageManager& self, long cacheId) {
@@ -292,7 +292,8 @@ void bindStageManager(py::module_& m) {
                 openStageWithId(self, cacheId)->setPrimvarElements({prim.empty() ? PXR_NS::SdfPath() : PXR_NS::SdfPath(prim), domain, std::move(indices)});
             },
             py::arg("cache_id"), py::arg("prim"), py::arg("domain"), py::arg("indices"))
-        // Keys (docs/ANIMATION.md phase 2), by attribute path; a script's run is one undo step.
+        // Keys (docs/done/ANIMATION.md phase 2), by attribute path; a script's run is one undo
+        // step.
         .def(
             "set_key",
             [](const StageManager& self, long cacheId, const std::string& path, double time) {
@@ -359,7 +360,7 @@ void bindStageManager(py::module_& m) {
             "clear_playback_range",
             [](StageManager& self, long cacheId) { openStageWithId(self, cacheId)->clearPlaybackRange(); },
             py::arg("cache_id"), "Back to the stage's own range.")
-        // The stage's simulation (docs/PHYSICS.md §5.4).
+        // The stage's simulation (docs/done/PHYSICS.md §5.4).
         .def(
             "physics_simulate",
             [](StageManager& self, long cacheId, double start, double end) {
@@ -425,7 +426,7 @@ void bindStageManager(py::module_& m) {
             },
             py::arg("cache_id"));
 
-    // What relationships expect to target (docs/RELATIONSHIPS.md).
+    // What relationships expect to target (docs/done/RELATIONSHIPS.md).
     m.def(
         "set_relationship_targets",
         [](const std::string& relationship, const std::vector<std::string>& types,
@@ -471,7 +472,7 @@ void bindStageManager(py::module_& m) {
         },
         py::arg("relationship"));
 
-    // What the Create menu offers (docs/CREATE_MENU.md §4).
+    // What the Create menu offers (docs/done/CREATE_MENU.md §4).
     m.def(
         "set_create_entry",
         [](const std::string& type, const std::string& category, int group, int order) {
@@ -480,7 +481,7 @@ void bindStageManager(py::module_& m) {
         },
         py::arg("type"), py::arg("category") = std::string(PrimCreationCatalog::kPlugins), py::arg("group") = 0,
         py::arg("order") = PrimCreationCatalog::kLastInGroup);
-    // usdcc.shading (docs/MATERIAL_EDITOR.md §4).
+    // usdcc.shading (docs/done/MATERIAL_EDITOR.md §4).
     m.def("shader_nodes", []() {
         py::list nodes;
         for (const usdcc::usd::ShaderNodeInfo& node : usdcc::usd::ShaderNodeCatalog::instance().nodes()) {
@@ -515,7 +516,7 @@ void bindStageManager(py::module_& m) {
         "remove_renderer_profile",
         [](const std::string& system) { return usdcc::usd::ShaderNodeCatalog::instance().removeProfile(system); }, py::arg("shading_system"));
     m.def("shader_nodes_changed", []() { usdcc::usd::ShaderNodeCatalog::instance().notifyChanged(); });
-    // MDL's modules (docs/MATERIAL_EDITOR.md §3.5).
+    // MDL's modules (docs/done/MATERIAL_EDITOR.md §3.5).
     m.def("mdl_search_paths", []() { return usdcc::usd::MdlCatalog::instance().searchPaths(); });
     m.def(
         "set_mdl_search_paths",
@@ -545,7 +546,7 @@ void bindStageManager(py::module_& m) {
         return entries;
     });
 
-    // The Schema Explorer's data (docs/SCHEMAS.md §4).
+    // The Schema Explorer's data (docs/done/SCHEMAS.md §4).
     auto schemaDict = [](const SchemaInfo& info) {
         py::dict d;
         d["name"] = info.name;

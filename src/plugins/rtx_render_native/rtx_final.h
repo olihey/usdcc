@@ -1,5 +1,5 @@
 #pragma once
-// RTX for final renders (docs/RTX_RENDER.md, Final renders; docs/FINAL_RENDER.md §3.2). A
+// RTX for final renders (docs/done/RTX_RENDER.md, Final renders; docs/done/FINAL_RENDER.md §3.2). A
 // SceneFileRenderer: the app writes each task's scene, this adds what ovrtx needs (its private
 // camera, the product's render mode and HdrColor var, light matching), renders it with an
 // engine of its own until the sample or frame budget is reached, and reads the frame back to

@@ -1,4 +1,4 @@
-"""usdcc.tools: the viewport tools (docs/SCRIPTING.md section 4.1, docs/PLUGINS.md).
+"""usdcc.tools: the viewport tools (docs/done/SCRIPTING.md section 4.1, docs/done/PLUGINS.md).
 
     import usdcc.tools
     usdcc.tools.set_active_tool("move")   # the tool rail follows

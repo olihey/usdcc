@@ -1,5 +1,5 @@
 """Cycles' shader nodes as USD shader definitions, for the Material Editor
-(docs/CYCLES_NODES.md section 3).
+(docs/done/CYCLES_NODES.md section 3).
 
 deps/usd-plugins/cycles.py builds usdcc_cycles_nodes inside Cycles' own build
 (deps/usd-plugins/cycles/), which writes every ccl::NodeType of kind SHADER as JSON.

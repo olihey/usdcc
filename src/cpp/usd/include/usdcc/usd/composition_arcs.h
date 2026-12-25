@@ -9,7 +9,7 @@
 
 namespace usdcc::usd {
 
-// One composition arc of a prim, as authored (docs/COMPOSITION_ARCS.md §2).
+// One composition arc of a prim, as authored (docs/in-progress/COMPOSITION_ARCS.md §2).
 struct ArcInfo {
     enum class Type {
         Reference,
@@ -23,7 +23,7 @@ struct ArcInfo {
     // References and payloads: the asset as authored ("./chair.usd"); empty
     // for an internal one (this file). Resolved against the layer that adds
     // it; empty when the file can't be found (missing), or a server hasn't
-    // answered yet (resolving; docs/REMOTE_ASSETS.md §10).
+    // answered yet (resolving; docs/in-progress/REMOTE_ASSETS.md §10).
     std::string assetPath;
     std::string resolvedPath;
     std::string origin;  // the server it comes from; empty for a local file

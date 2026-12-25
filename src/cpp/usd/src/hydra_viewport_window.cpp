@@ -96,7 +96,7 @@ constexpr double kMinDistance = 0.01;
 constexpr double kHiddenLineDepthBias = 0.0005;
 // The gizmos' lines, in device pixels.
 constexpr float kGizmoLineWidth = 2.5f;
-// The lights and cameras (docs/VIEWPORT_LIGHTS.md), in UI pixels: their lines, half a
+// The lights and cameras (docs/done/VIEWPORT_LIGHTS.md), in UI pixels: their lines, half a
 // symbol, and how near a line a click still hits it. And how much of one shows through
 // what hides it.
 constexpr double kPrimGizmoLineWidth = 1.5;
@@ -157,11 +157,11 @@ std::vector<HydraViewportWindow*>& viewportWindows() {
     return windows;
 }
 // The viewport kShowAllGizmosShortcutKey's key is held down in, if any: one hold shows every
-// gizmo in every viewport (docs/VIEWPORT_LIGHTS.md §5).
+// gizmo in every viewport (docs/done/VIEWPORT_LIGHTS.md §5).
 const HydraViewportWindow* g_showAllGizmosHolder = nullptr;
 }  // namespace
 
-// Color By's state (docs/PRIMVAR_VIEWER.md §17).
+// Color By's state (docs/done/PRIMVAR_VIEWER.md §17).
 struct HydraViewportWindow::ColorBy {
     bool applied = false;  // the engine has it (applyPrimvarColoring())
     PrimvarColoring coloring;
@@ -261,7 +261,7 @@ HydraViewportWindow::HydraViewportWindow(QWindow* parent)
     setToolSet(std::make_shared<usdcc::tools::ToolSet>());
 
     m_clock.start();
-    // Peers on a shared stage: drawn, and followed (docs/SHARED_STAGE.md §8).
+    // Peers on a shared stage: drawn, and followed (docs/done/SHARED_STAGE.md §8).
     auto& presence = usdcc::usd::share::PresenceHub::instance();
     connect(&presence, &usdcc::usd::share::PresenceHub::peersChanged, this, [this](const PXR_NS::UsdStage* stage) {
         if (stage != get_pointer(m_stage)) return;
@@ -274,7 +274,7 @@ HydraViewportWindow::HydraViewportWindow(QWindow* parent)
         followPeer();
         scheduleFrame();
     });
-    // The HUD's prim under the cursor, once it has rested there (docs/VIEWPORT_HUD.md §2.5).
+    // The HUD's prim under the cursor, once it has rested there (docs/done/VIEWPORT_HUD.md §2.5).
     m_rolloverTimer = new QTimer(this);
     m_rolloverTimer->setSingleShot(true);
     m_rolloverTimer->setInterval(400);
@@ -308,7 +308,7 @@ HydraViewportWindow::HydraViewportWindow(QWindow* parent)
     if (usdcc::ui::UiScaleController* controller = uiScaleController()) {
         connect(controller, &usdcc::ui::UiScaleController::scaleChanged, this, &HydraViewportWindow::refreshHud);
     }
-    // Settings > Color Management's display and view apply at once (docs/COLOR_MANAGEMENT.md).
+    // Settings > Color Management's display and view apply at once (docs/done/COLOR_MANAGEMENT.md).
     usdcc::ui::onSettingsChanged(this, [this](const std::string& key) {
         if (!isColorManagementKey(key)) return;
         m_caches->colorView.reset();
@@ -428,7 +428,7 @@ void HydraViewportWindow::rebuildEngine() {
 void HydraViewportWindow::requestColorAov() {
     // Storm draws straight to the framebuffer unless asked for an AOV (as usdview asks),
     // and Hydra's color correction only works on the color AOV: without it no view
-    // transform applies (docs/COLOR_MANAGEMENT.md §4). Other delegates have it already.
+    // transform applies (docs/done/COLOR_MANAGEMENT.md §4). Other delegates have it already.
     m_engine->requestColorAov();
 }
 
@@ -784,7 +784,7 @@ HudInput HydraViewportWindow::hudInput() const {
 
     input.showCamera = m_display.hudCamera;
     // The stage camera's name, or the orbit camera's view, and the camera it left
-    // (docs/VIEWPORT_CAMERA.md §2.1): "Persp ← shotCam".
+    // (docs/done/VIEWPORT_CAMERA.md §2.1): "Persp ← shotCam".
     if (isLookingThroughStageCamera()) {
         input.camera = QString::fromStdString(m_stageCamera.GetName());
     } else {
@@ -1255,7 +1255,7 @@ bool HydraViewportWindow::startNavigation() {
         return true;
     }
     if (m_driving) return true;
-    // Drive (docs/VIEWPORT_CAMERA.md §2.2): refused as Copy View to Camera is.
+    // Drive (docs/done/VIEWPORT_CAMERA.md §2.2): refused as Copy View to Camera is.
     const PXR_NS::UsdPrim prim = m_stage ? m_stage->GetPrimAtPath(m_stageCamera) : PXR_NS::UsdPrim();
     const std::string why = prim ? whyNotSetCamera(prim) : std::string("It's no longer on the stage.");
     const std::optional<PXR_NS::GfCamera> camera = stageCameraNow();
@@ -1279,7 +1279,7 @@ void HydraViewportWindow::finishNavigation() {
 }
 
 void HydraViewportWindow::detachFromStageCamera() {
-    // Moving the view stops following a peer (docs/SHARED_STAGE.md §8): a drag, the
+    // Moving the view stops following a peer (docs/done/SHARED_STAGE.md §8): a drag, the
     // wheel, Fit to View and the axis triad all come here first.
     if (m_stage && !usdcc::usd::share::PresenceHub::instance().following(get_pointer(m_stage)).isEmpty()) {
         m_followed.reset();
@@ -1366,7 +1366,7 @@ void HydraViewportWindow::frameBox(const PXR_NS::GfRange3d& box) {
         HydraViewportWindow* window;
         ~EndDrive() { window->finishNavigation(); }
     } endDrive{this};
-    // Fits the gate (docs/VIEWPORT_CAMERA.md §4), which is the whole window without one.
+    // Fits the gate (docs/done/VIEWPORT_CAMERA.md §4), which is the whole window without one.
     const double aspect = gate().aspect();
     if (m_orthographic) {
         const OrthographicFraming framing = frameOrthographic(box, orbitAxes(m_distance), aspect, m_orthoSize);
@@ -1549,7 +1549,7 @@ PXR_NS::GfFrustum HydraViewportWindow::currentFrustum() const {
 }
 
 PXR_NS::GfFrustum HydraViewportWindow::computeFrustum() const {
-    // The camera sees the gate (docs/VIEWPORT_CAMERA.md §4), and the window around it more
+    // The camera sees the gate (docs/done/VIEWPORT_CAMERA.md §4), and the window around it more
     // (overscan). Everything that draws, picks or places goes by this, so it all agrees
     // with what Hydra draws.
     const ViewRect frame = gate();
@@ -1648,7 +1648,7 @@ PXR_NS::SdfPath HydraViewportWindow::pickPrim(const PXR_NS::GfVec2d& ndcPos) {
     const bool hitGeometry = hit.has_value();
 
     // A light or a camera has no geometry for Hydra to hit: its lines are what a click is
-    // on (docs/VIEWPORT_LIGHTS.md). Geometry in front of them wins, as it hides them.
+    // on (docs/done/VIEWPORT_LIGHTS.md). Geometry in front of them wins, as it hides them.
     const PXR_NS::GfFrustum frustum = currentFrustum();
     const PXR_NS::GfMatrix4d viewMatrix = frustum.ComputeViewMatrix();
     GizmoView view;
@@ -1880,7 +1880,7 @@ void HydraViewportWindow::drawVisualizations(const PXR_NS::GfMatrix4d& viewMatri
     }
 }
 
-// --- Primvar visualizations (docs/PRIMVAR_VISUALIZERS.md) ------------------------------
+// --- Primvar visualizations (docs/done/PRIMVAR_VISUALIZERS.md) -------------------------
 
 void HydraViewportWindow::setPrimvarVisualizations(const PrimvarVisualizations& visualizations) {
     if (visualizations == m_visualizers->visualizations()) return;
@@ -1917,7 +1917,7 @@ PXR_NS::SdfPath HydraViewportWindow::shownRenderPass() const {
     return prim && prim.IsActive() && prim.IsA<PXR_NS::UsdRenderPass>() ? m_renderPass : PXR_NS::SdfPath();
 }
 
-// --- Color By (docs/PRIMVAR_VIEWER.md §17) ---------------------------------------------
+// --- Color By (docs/done/PRIMVAR_VIEWER.md §17) ----------------------------------------
 
 void HydraViewportWindow::setPrimvarColoring(const PrimvarColoring& coloring) {
     if (coloring == m_colorBy->coloring) return;
@@ -2146,7 +2146,7 @@ void HydraViewportWindow::renderNow() {
     // which is GL_INVALID_ENUM on the default framebuffer. Hydra then reports
     // that leftover error from unrelated places. Copied to the window below.
     bindFramebuffer(w, h);
-    // Render scale (docs/VIEWPORT_CAMERA.md §5): Hydra renders into a smaller framebuffer,
+    // Render scale (docs/done/VIEWPORT_CAMERA.md §5): Hydra renders into a smaller framebuffer,
     // scaled up into ours below; the overlays then draw into ours at full size.
     const int scale = m_previewMode ? 100 : m_display.renderScale;
     const auto [hw, hh] = scaledBufferSize(w, h, scale);
@@ -2254,10 +2254,11 @@ void HydraViewportWindow::renderNow() {
                         shading == ShadingMode::WireframeOnShaded;
     const ViewportHydra::Effects effects{m_display.ambientOcclusion && shaded, m_display.fxaa};
 
-    // The Outline style drawn by HVT inside the frame (docs/HYDRA_VIEWPORT_TOOLBOX.md §6,
-    // phase 3), where the setting asks for it and the renderer has it; else SelectionOverlay
-    // draws it after the grid, as before. The width as the overlay's, in Hydra's pixels (render
-    // scale). Over an AOV other than color it's SelectionOverlay's.
+    // The Outline style drawn by HVT inside the frame
+    // (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 3), where the setting asks for it and
+    // the renderer has it; else SelectionOverlay draws it after the grid, as before. The width as
+    // the overlay's, in Hydra's pixels (render scale). Over an AOV other than color it's
+    // SelectionOverlay's.
     m_outlineInFrame = !m_previewMode && m_display.hvtOutline && m_display.selectionStyle == SelectionStyle::Outline &&
                        aov == PXR_NS::HdAovTokens->color && m_engine->drawsOutline();
     ViewportHydra::Outline outline;
@@ -2484,7 +2485,7 @@ void HydraViewportWindow::mousePressEvent(QMouseEvent* event) {
         refreshHud();
     }
 
-    // The HUD gets first refusal (docs/VIEWPORT_HUD.md §4): a click on one of its labels or
+    // The HUD gets first refusal (docs/done/VIEWPORT_HUD.md §4): a click on one of its labels or
     // on the axis triad goes nowhere else.
     if (event->button() == Qt::LeftButton && hudActive()) {
         const HudItem item = hudItemAt(m_hudLayout, event->position());
@@ -2502,7 +2503,7 @@ void HydraViewportWindow::mousePressEvent(QMouseEvent* event) {
     // One drag at a time: another button during it isn't another.
     if (m_dragging || m_navigation.dragging() != NavigationAction::None) return;
 
-    // What the navigation scheme binds (docs/NAVIGATION.md §3) comes before the active
+    // What the navigation scheme binds (docs/done/NAVIGATION.md §3) comes before the active
     // tool: it must always move the camera, never reach the tool. A tool's mousePress()
     // would always claim the click (SelectTool reports handled=true even on empty space,
     // since a click always resolves to "select this" or "select nothing", and
@@ -2545,7 +2546,7 @@ void HydraViewportWindow::mousePressEvent(QMouseEvent* event) {
     const std::optional<double> drawn =
         action == NavigationAction::Pan ? drawnDepthAt(event->position()) : std::nullopt;
     // Through a stage camera, the drag goes on with the orbit camera from there, or
-    // drives the camera, or (Locked) does nothing (docs/VIEWPORT_CAMERA.md §2).
+    // drives the camera, or (Locked) does nothing (docs/done/VIEWPORT_CAMERA.md §2).
     if (!startNavigation()) {
         m_navigationBlocked = true;
         return;

@@ -84,8 +84,8 @@ private:
 USDCC_PLUGIN_EXPORT void usdcc_plugin_activate(usdcc::plugin::Host& host) {
     usdcc::rtx::defineRtxSettings();
     // The runtime's own MDL library, for the Material Editor's MDL nodes (OmniPBR and the
-    // others it has; docs/MATERIAL_EDITOR.md §3.5, milestone B). Read where the user installed
-    // it, never shipped (docs/RTX_RENDER.md, Licensing).
+    // others it has; docs/done/MATERIAL_EDITOR.md §3.5, milestone B). Read where the user installed
+    // it, never shipped (docs/done/RTX_RENDER.md, Licensing).
     {
         std::vector<std::string> folders;
         for (const QString& folder : usdcc::rtx::runtimeMdlFolders(usdcc::rtx::runtimeRoots(host.folder))) {
@@ -98,8 +98,8 @@ USDCC_PLUGIN_EXPORT void usdcc_plugin_activate(usdcc::plugin::Host& host) {
                       [&host](const auto& stage, const auto& title, auto* parent) -> usdcc::ui::ViewPanel* {
                           return usdcc::rtx::createRtxPanel(host, stage, title, parent, [](QString rtx, QString ovstage, auto bridge) -> std::unique_ptr<usdcc::rtx::Engine> { return std::make_unique<usdcc::rtx::RtxEngine>(std::move(rtx), std::move(ovstage), std::move(bridge)); }, usdcc::rtx::createVulkanPresentation);
                       });
-    // Final renders (docs/RTX_RENDER.md, Final renders): an engine of their own per task, with a
-    // CUDA-only bridge that reads frames back, and no window.
+    // Final renders (docs/done/RTX_RENDER.md, Final renders): an engine of their own per task, with
+    // a CUDA-only bridge that reads frames back, and no window.
     const std::filesystem::path folder = host.folder;
     host.addFinalRenderer(usdcc::rtx::createRtxFinalRenderer(
         [folder]() -> std::unique_ptr<usdcc::rtx::Engine> {

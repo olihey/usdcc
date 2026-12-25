@@ -3,7 +3,7 @@
 // rprims, and which of their instances) and the selection outline's render roots, for
 // instances, their proxies, nested instances, a point instancer and partial selections.
 // And what the outline's engine holds of the stage for it (SelectionSceneFilter,
-// docs/VIEWPORT_SELECTION.md §3): the geometry its mask draws, and no other.
+// docs/done/VIEWPORT_SELECTION.md §3): the geometry its mask draws, and no other.
 #include "test_harness.h"
 
 #include "usdcc/usd/prim_selection.h"

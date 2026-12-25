@@ -256,7 +256,7 @@ std::vector<PXR_NS::TfToken> childNames(const PXR_NS::UsdStageRefPtr& usdStage, 
 bool applyMoves(UndoManager& undo, const StageRefPtr& stage, const PrimMoves& moves, const QString& description,
                 const std::vector<StageRefPtr>& openStages, const std::function<bool()>& also, QString* why) {
     const PXR_NS::UsdStageRefPtr& usdStage = stage->usdStage();
-    // A shared stage moves only what its live layer made (docs/SHARED_STAGE.md §2).
+    // A shared stage moves only what its live layer made (docs/done/SHARED_STAGE.md §2).
     if (QString refused; !share::movesAllowed(usdStage, moves, &refused)) {
         if (why) {
             *why = refused;
@@ -663,7 +663,7 @@ QString movePrims(UndoManager& undo, const StageRefPtr& stage, const std::vector
         PXR_NS::GfMatrix4d oldParent;
         bool animated = false;
     };
-    // At the frame shown (docs/ANIMATION.md phase 2).
+    // At the frame shown (docs/done/ANIMATION.md phase 2).
     const PXR_NS::UsdTimeCode time = stage->timeCode();
     std::vector<Keep> keep;
     if (options.keepWorldPosition) {

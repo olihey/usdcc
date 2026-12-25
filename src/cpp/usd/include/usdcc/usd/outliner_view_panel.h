@@ -30,14 +30,14 @@ class UndoManager;
 // ViewPanel subclass showing a USD stage's prim hierarchy as a tree: rename
 // (double-click/F2), toggle active/inactive ("disable" — the row's
 // checkbox), select — see docs/PLAN.md milestone M4 — and a right-click menu
-// on the rows (prim_context_menu.h, docs/OUTLINER_CONTEXT_MENU.md): Active,
+// on the rows (prim_context_menu.h, docs/done/OUTLINER_CONTEXT_MENU.md): Active,
 // Visibility, Load/Unload Payload, Variants, Move Up/Down, Copy Path, Prim
-// Info. Dragging rows reorders and reparents them (docs/OUTLINER_REPARENT.md). Every edit, the checkbox and rename included, is an undo step. Selection is written to
-// StageManager::setSelectedPaths() so other panels showing the same stage
-// (e.g. AttributesViewPanel) stay in sync. The selected prims' ancestors are
-// tinted, and with "Expand to Selection" (in the options menu; on by default,
-// saved in the settings) a selection made anywhere, e.g. by picking in the viewport,
-// expands the tree down to it and scrolls it into view.
+// Info. Dragging rows reorders and reparents them (docs/done/OUTLINER_REPARENT.md). Every edit, the
+// checkbox and rename included, is an undo step. Selection is written to
+// StageManager::setSelectedPaths() so other panels showing the same stage (e.g.
+// AttributesViewPanel) stay in sync. The selected prims' ancestors are tinted, and with "Expand to
+// Selection" (in the options menu; on by default, saved in the settings) a selection made anywhere,
+// e.g. by picking in the viewport, expands the tree down to it and scrolls it into view.
 class USDCC_USD_UI_API OutlinerViewPanel : public usdcc::ui::ViewPanel {
     Q_OBJECT
 
@@ -46,19 +46,20 @@ public:
                                const QString& title = QStringLiteral("Outliner"), QWidget* parent = nullptr);
 
     ViewPanel* duplicate(QWidget* parent = nullptr) const override;
-    // Expanded prims, the search and type filter, and the scroll position (docs/SESSIONS.md §2.4).
+    // Expanded prims, the search and type filter, and the scroll position
+    // (docs/done/SESSIONS.md §2.4).
     QJsonObject saveSessionState() const override;
     void restoreSessionState(const QJsonObject& state) override;
 
     // What a drop does, once it's allowed: asks first if it changes other layers
-    // (docs/OUTLINER_REPARENT.md §6). `keepWorldPosition` unless Alt was held.
+    // (docs/done/OUTLINER_REPARENT.md §6). `keepWorldPosition` unless Alt was held.
     void performDrop(const std::vector<PXR_NS::SdfPath>& paths, const PXR_NS::SdfPath& parent, int row, bool keepWorldPosition);
 
     // Expands, or collapses, `index` (a tree view index) and every prim below
     // it. Shift / Ctrl clicking a row's expand arrow does this.
     void setSubtreeExpanded(const QModelIndex& index, bool expanded);
 
-    // What the Delete key does: the selection, asking first if need be (docs/PRIM_DELETE.md).
+    // What the Delete key does: the selection, asking first if need be (docs/done/PRIM_DELETE.md).
     void deleteSelected();
 
     // Expands down to the prims and scrolls to the first.

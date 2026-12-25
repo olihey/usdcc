@@ -1,4 +1,4 @@
-// usdcc_peers, finding rooms (docs/PEERS.md §5): this machine's folder of room files,
+// usdcc_peers, finding rooms (docs/done/PEERS.md §5): this machine's folder of room files,
 // and the network through a fake that stands for it (multicast isn't dependable in CI,
 // §15). The real mDNS runs only when USDCC_PEERS_MDNS_TEST=1, as it sends on the
 // machine's network. Runs in usdcc_peers_tests.

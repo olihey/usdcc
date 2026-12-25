@@ -1,4 +1,4 @@
-"""The pipes between usdcc and the V-Ray helper process (docs/VRAY_RENDER.md section 4).
+"""The pipes between usdcc and the V-Ray helper process (docs/done/VRAY_RENDER.md section 4).
 
 Commands go to the helper's stdin, one JSON object per line: {"cmd": name, ...}.
 

@@ -1,4 +1,4 @@
-// The Applied Schemas row (docs/APPLIED_SCHEMAS.md): a pill per schema with an ×
+// The Applied Schemas row (docs/done/APPLIED_SCHEMAS.md): a pill per schema with an ×
 // only where removing works, wrapping, removing with and without the cleanup
 // question and its undo, the + menu by category with greyed entries, a pill's name
 // scrolling to its schema's section, and an instance proxy read-only. Runs in

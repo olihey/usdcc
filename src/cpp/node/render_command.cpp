@@ -1,5 +1,5 @@
-// usdcc_node render and renderers (docs/RENDER_NODE.md §4.1): one stage, its frames, the
-// app's queue with only this machine as its worker, then exit.
+// usdcc_node render and renderers (docs/in-progress/RENDER_NODE.md §4.1): one stage, its frames,
+// the app's queue with only this machine as its worker, then exit.
 
 #include "node.h"
 #include "render_options.h"

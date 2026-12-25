@@ -62,7 +62,7 @@ void StageOpener::open(const QString& path, const Options& options) {
         return;
     }
     // A stage the user opens: a server it names by address may be contacted, for this
-    // session (docs/HTTP_RESOLVER.md §4). What the stage itself names still has to be allowed.
+    // session (docs/done/HTTP_RESOLVER.md §4). What the stage itself names still has to be allowed.
     usdcc::assets::allowHostOfUrl(path.toStdString());
     setBusy(true);
     m_path = path;

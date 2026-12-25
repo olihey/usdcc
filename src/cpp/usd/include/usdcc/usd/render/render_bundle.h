@@ -1,6 +1,6 @@
 #pragma once
 
-// How a job's scene reaches a peer (docs/FINAL_RENDER.md §7.3):
+// How a job's scene reaches a peer (docs/done/FINAL_RENDER.md §7.3):
 // - Packaged: the job's flattened snapshot and every asset it uses, in a folder with paths
 //   relative to it (UsdUtilsLocalizeAsset), sent as a peers transfer. Works anywhere.
 // - Shared: the stage as it is, references and all, opened on the peer from the same paths,

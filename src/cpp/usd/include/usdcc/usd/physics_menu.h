@@ -19,7 +19,7 @@ class PlaybackController;
 class StageManager;
 class UndoManager;
 
-// What the Physics menu does to a stage (docs/PHYSICS.md §5.4), each one undo step in the
+// What the Physics menu does to a stage (docs/done/PHYSICS.md §5.4), each one undo step in the
 // edit target, through UsdPhysics' own Apply().
 namespace physics_actions {
 
@@ -34,7 +34,7 @@ PXR_NS::SdfPath addGroundPlane(UndoManager& undo, const StageRefPtr& stage);
 // A PhysicsScene: Earth's gravity down the up axis. Its path; empty if refused.
 PXR_NS::SdfPath addPhysicsScene(UndoManager& undo, const StageRefPtr& stage);
 
-// Bake Simulation (docs/PHYSICS.md §4.5), over the stage's playback range: solves what the
+// Bake Simulation (docs/done/PHYSICS.md §4.5), over the stage's playback range: solves what the
 // cache lacks first (anew if it's stale), with `progress(done, total)` after each frame,
 // which cancels by returning false; then writes the chosen bodies' frames into the edit
 // target as one undo step, and clears the cache. Nothing is written when cancelled.
@@ -43,7 +43,7 @@ physics::BakeResult bakeSimulation(UndoManager& undo, const StageRefPtr& stage, 
 
 }  // namespace physics_actions
 
-// The menu bar's Physics menu (docs/PHYSICS.md §5.4): making bodies and colliders, a
+// The menu bar's Physics menu (docs/done/PHYSICS.md §5.4): making bodies and colliders, a
 // ground plane and a scene, on the current stage and its selection; then Simulate and
 // Reset Simulation, which are the timeline's. Its entries' states are worked out each
 // time it opens.

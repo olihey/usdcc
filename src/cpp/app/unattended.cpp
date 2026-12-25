@@ -15,7 +15,7 @@ namespace usdcc::app {
 
 std::optional<int> runUnattended(AppContext& ctx) {
     const CommandLine& commandLine = ctx.commandLine;
-    // The plugins' Python packages (docs/PYTHON_PACKAGES.md).
+    // The plugins' Python packages (docs/done/PYTHON_PACKAGES.md).
     if (commandLine.isSet(commandLine.installPackages)) {
         const auto report = [](const std::string& line) {
             USDCC_LOG_INFO("usdcc.packages", "{}", line);
@@ -25,7 +25,8 @@ std::optional<int> runUnattended(AppContext& ctx) {
         return ctx.plugins->installPackages(*ctx.python, report);
     }
 #if USDCC_FEATURE_PACKS
-    // The same for the optional packs (docs/USD_PLUGINS.md §10): removed first, then installed.
+    // The same for the optional packs (docs/in-progress/USD_PLUGINS.md §10): removed first, then
+    // installed.
     if (commandLine.isSet(commandLine.installPacks) || commandLine.isSet(commandLine.removePacks)) {
         const auto report = [](const QString& line) {
             USDCC_LOG_INFO("usdcc.packs", "{}", line.toStdString());

@@ -1,4 +1,4 @@
-// The resolver and transport for usdcc:// (docs/ASSET_SERVER.md §10): a library on a
+// The resolver and transport for usdcc:// (docs/in-progress/ASSET_SERVER.md §10): a library on a
 // usdcc asset server (src/usdcc_assetserver). A named protocol: usdcc://<name>/<path>,
 // where an endpoint is one library, its URL the library's own on the server:
 //
@@ -11,11 +11,11 @@
 // store takes only that content through, and only if the file is still that version.
 //
 // A file has revisions when someone publishes it, and a path pins one after the file's name:
-// usdcc://show/Props/Crate/Crate.usd@12, or @approved for a label (docs/FILE_REVISIONS.md). The
-// server reads a pinned path as any other; usdcc keeps the pin in the path, and the Versioning
-// here is what its revision menus are made from (docs/ASSET_PATH_ACTIONS.md §4). A library has a
-// list of the labels its revisions can have, which the Versioning answers too
-// (docs/REVISION_LABELS.md).
+// usdcc://show/Props/Crate/Crate.usd@12, or @approved for a label (docs/done/FILE_REVISIONS.md).
+// The server reads a pinned path as any other; usdcc keeps the pin in the path, and the Versioning
+// here is what its revision menus are made from (docs/done/ASSET_PATH_ACTIONS.md §4). A library has
+// a list of the labels its revisions can have, which the Versioning answers too
+// (docs/done/REVISION_LABELS.md).
 #include "usdcc/assets/caching_resolver.h"
 #include "usdcc/assets/credentials.h"
 #include "usdcc/assets/hash.h"
@@ -148,7 +148,7 @@ std::string s3CodeOf(const std::string& body) {
 // What this process saved to a server, for as long as the server may not know of it.
 //
 // The server lists a library from its index, and the index learns of a save from the
-// store, a moment after the store took it (docs/ASSET_SERVER.md §5.2). Until then its
+// store, a moment after the store took it (docs/in-progress/ASSET_SERVER.md §5.2). Until then its
 // listing has the file as it was before, or not at all, and a stage saved and opened
 // again would open the version before. The store's own answer to the upload is the truth,
 // so what the server says of a file saved here is corrected with it:
@@ -332,7 +332,7 @@ public:
     // For resolving: the whole folder in one answer when it's small. The server refuses a
     // folder with more entries than it lists at once ("too_many"), and resolving then asks
     // about each file it needs by itself: one request, not a hundred pages for one file
-    // (docs/ASSET_SERVER_IMPLEMENTATION.md §3.5).
+    // (docs/in-progress/ASSET_SERVER_IMPLEMENTATION.md §3.5).
     Result<std::vector<Entry>> list(const Endpoint& endpoint, const std::string& folder, Cancel& cancel) override {
         using Listed = Result<std::vector<Entry>>;
         Result<EntryPage> page = tree(endpoint, folder, "?whole=1", true, cancel);
@@ -406,8 +406,8 @@ public:
 
     bool canPut() const override { return true; }
 
-    // A save (docs/ASSET_SERVER.md §5.2): the file is hashed, the server is told the hash
-    // and what the save is based on and answers with a URL of the store's and the headers
+    // A save (docs/in-progress/ASSET_SERVER.md §5.2): the file is hashed, the server is told the
+    // hash and what the save is based on and answers with a URL of the store's and the headers
     // that go with it, and the file goes to the store with those and no login. The store
     // decides: it takes the file only if it's still the version `knownEtag` names, and
     // only if its content is what was promised.
@@ -417,7 +417,7 @@ public:
         std::error_code error;
         const uintmax_t size = std::filesystem::file_size(from, error);
         if (error) return Put::failure(Status::Error, "the file to save can't be read on this machine");
-        // One more read of the file (docs/ASSET_SERVER.md §16 #9).
+        // One more read of the file (docs/in-progress/ASSET_SERVER.md §16 #9).
         const Result<std::string> hash = sha256HexOfFile(from, cancel);
         if (!hash.ok()) return Put::failure(hash.status, hash.message);
 
@@ -473,7 +473,7 @@ public:
         }
     }
 
-    // The server's own operations (docs/ASSET_PATH_ACTIONS.md §6.1), on the file a path names,
+    // The server's own operations (docs/done/ASSET_PATH_ACTIONS.md §6.1), on the file a path names,
     // whatever its pin:
     //
     //   history       the file's revisions and labels, as GET revisions/<file> answers
@@ -904,7 +904,7 @@ private:
     Saved m_saved;
 };
 
-// Revisions as usdcc's menus show them (docs/ASSET_PATH_ACTIONS.md §4): a file's own, the pin
+// Revisions as usdcc's menus show them (docs/done/ASSET_PATH_ACTIONS.md §4): a file's own, the pin
 // after its name.
 class AssetServerVersioning final : public Versioning {
 public:
@@ -949,8 +949,8 @@ public:
         return Listed::success(std::move(revisions));
     }
 
-    // The library's list (docs/REVISION_LABELS.md §3.1). A server from before libraries had one
-    // takes `approved` and moves it, which is what a library without a list has.
+    // The library's list (docs/done/REVISION_LABELS.md §3.1). A server from before libraries had
+    // one takes `approved` and moves it, which is what a library without a list has.
     Result<std::vector<LabelKind>> labels(const Endpoint& endpoint, Cancel& cancel) override {
         using Listed = Result<std::vector<LabelKind>>;
         const Result<std::string> answer = m_transport->labelList(endpoint, cancel);
@@ -988,8 +988,9 @@ private:
     std::shared_ptr<AssetServerTransport> m_transport;
 };
 
-// usdcc://join/… and usdcc://join?… are Peers' invite links (docs/PEERS.md §5.3), under the same
-// scheme: no library is named "join" (the server's `setup` refuses it), and no server is asked.
+// usdcc://join/… and usdcc://join?… are Peers' invite links (docs/done/PEERS.md §5.3), under the
+// same scheme: no library is named "join" (the server's `setup` refuses it), and no server is
+// asked.
 bool isInviteLink(const std::string& assetPath) {
     static const std::string kJoin = "usdcc://join";
     if (assetPath.size() < kJoin.size()) return false;

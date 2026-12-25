@@ -1,8 +1,8 @@
 #pragma once
 
 // What the library is doing on the network, for the host to show and to stop
-// (docs/REMOTE_ASSETS.md §9), and the switches the host has: offline mode, and which
-// HTTP hosts a stage may contact (docs/HTTP_RESOLVER.md §4).
+// (docs/in-progress/REMOTE_ASSETS.md §9), and the switches the host has: offline mode, and which
+// HTTP hosts a stage may contact (docs/done/HTTP_RESOLVER.md §4).
 
 #include "usdcc/assets/result.h"
 
@@ -72,7 +72,7 @@ void allowHostOfUrl(const std::string& url);
 // usdcc's own setting.
 void setExtraAllowedHosts(std::vector<std::string> patterns);
 
-// --- S3 buckets (docs/S3_RESOLVER.md §3.2) --------------------------------------------
+// --- S3 buckets (docs/done/S3_RESOLVER.md §3.2) ---------------------------------------
 
 // Whether a stage may name `bucket` by itself (s3://<bucket>/...): on the default
 // configuration's "s3" "allow" list, USDCC_S3_ALLOW, the host's own list, or opened by
@@ -87,7 +87,7 @@ bool bucketMatches(const std::string& pattern, const std::string& bucket);
 void setExtraAllowedBuckets(std::vector<std::string> patterns);
 
 // Told when a path names a server the environment it's resolved in doesn't have
-// (docs/ASSET_SOURCES.md §4), from whichever thread resolves: don't ask there.
+// (docs/in-progress/ASSET_SOURCES.md §4), from whichever thread resolves: don't ask there.
 using UnknownNameCallback =
     std::function<void(const std::string& scheme, const std::string& name, const std::string& environment)>;
 void setUnknownNameCallback(UnknownNameCallback callback);

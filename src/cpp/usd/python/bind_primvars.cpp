@@ -1,5 +1,5 @@
-// usdcc.primvars' native part (docs/PRIMVAR_VIEWER.md §9.2): what a prim's primvars are, and the
-// relations between them. usdcc/primvars.py makes its classes of these dicts.
+// usdcc.primvars' native part (docs/done/PRIMVAR_VIEWER.md §9.2): what a prim's primvars are, and
+// the relations between them. usdcc/primvars.py makes its classes of these dicts.
 #include "usdcc/usd/python/bind_usd.h"
 
 #include <pybind11/stl.h>
@@ -174,8 +174,8 @@ void bindPrimvars(py::module_& m) {
     m.def(
         "remove_primvar_relation", [](const std::string& id) { return PrimvarRelations::instance().remove(id); },
         py::arg("id"));
-    // Editing (docs/PRIMVAR_VIEWER.md §19): (ok, error, notes). usdcc/primvars.py makes each one
-    // undo step and raises on a refusal.
+    // Editing (docs/done/PRIMVAR_VIEWER.md §19): (ok, error, notes). usdcc/primvars.py makes each
+    // one undo step and raises on a refusal.
     m.def(
         "primvar_edit",
         [](const std::string& command, py::object stage, const std::string& path, const std::string& name, py::dict args) {

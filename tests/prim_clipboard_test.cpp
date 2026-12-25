@@ -1,7 +1,7 @@
-// Copy, Cut, Paste and Duplicate for prims (docs/COPY_AND_FLATTEN.md §4), and the clipboard
-// between two stages (docs/CROSS_STAGE.md §6.1): what goes on the clipboard, where a paste
-// lands, and the menu entries. Runs in usdcc_ui_tests (Qt's offscreen platform), as the
-// clipboard is the application's.
+// Copy, Cut, Paste and Duplicate for prims (docs/in-progress/COPY_AND_FLATTEN.md §4), and the
+// clipboard between two stages (docs/in-progress/CROSS_STAGE.md §6.1): what goes on the clipboard,
+// where a paste lands, and the menu entries. Runs in usdcc_ui_tests (Qt's offscreen platform), as
+// the clipboard is the application's.
 #include "test_harness.h"
 
 #include "usdcc/core/log.h"

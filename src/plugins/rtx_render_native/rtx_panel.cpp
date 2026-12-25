@@ -111,7 +111,7 @@ public:
             setProperty("nativeRtxImageSize", size);
             readBack();
         };
-        // A broadcast of this view (docs/VIEWPORT_BROADCAST.md §11.10): the frame shown now
+        // A broadcast of this view (docs/done/VIEWPORT_BROADCAST.md §11.10): the frame shown now
         // at once, then each one presented, while it watches.
         connect(this, &RenderViewPanel::imageReadersChanged, this, [this] { readBack(); });
         m_readBackPace.setSingleShot(true);
@@ -171,7 +171,8 @@ protected:
         reset->setToolTip("Reset this RTX camera (Home over the image)");
     }
     std::optional<QString> setupProblem() override { return runtimeProblem(runtimeRoots(m_host.folder)); }
-    // docs/RTX_RENDER.md: the defaults are Settings > RTX's, which only new panels used to read.
+    // docs/done/RTX_RENDER.md: the defaults are Settings > RTX's, which only new panels used to
+    // read.
     std::vector<usdcc::render::RenderSettingField> settingsSchema() override {
         using Field = usdcc::render::RenderSettingField;
         auto& settings = usdcc::core::Settings::instance();
@@ -205,7 +206,7 @@ protected:
         samples.minimum = 1;
         samples.maximum = 4096;
         samples.help = "Samples per pixel Path Tracing refines toward";
-        samples.role = usdcc::render::roles::samples;  // shared with other renderers (docs/FINAL_RENDER.md §2.2)
+        samples.role = usdcc::render::roles::samples;  // shared with other renderers (docs/done/FINAL_RENDER.md §2.2)
         fields.push_back(samples);
         Field match = field(kRtxMatchLightsAttribute, "Match Storm light intensities", Field::Type::Bool,
                             PXR_NS::VtValue(settings.get<bool>(kMatchStormLightsKey, true)));

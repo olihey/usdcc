@@ -198,7 +198,7 @@ bool readTheme(const QString& path, Theme* theme, QString* error) {
     return true;
 }
 
-// The built-in themes that are files, then the studio configs' (docs/STUDIO_CONFIG.md §7),
+// The built-in themes that are files, then the studio configs' (docs/done/STUDIO_CONFIG.md §7),
 // then the user's: of two with one name the first is used, so a setting a studio locks to
 // one of its themes means that theme.
 std::vector<Theme> fileThemes() {

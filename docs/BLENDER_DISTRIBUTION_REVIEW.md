@@ -62,7 +62,7 @@ render delegate (GPL-3.0-or-later) may be included as the USD plugin pack review
 
 The configuration may ship one USD plugin pack, Gatling, in exactly the build
 `usdplugin-gatling-945f47d69-546ef27c-win64-py313` (`deps/blender-distribution.json`,
-`usd_plugin_packs`). Its licences were read in [USD_PLUGINS.md](USD_PLUGINS.md) §5:
+`usd_plugin_packs`). Its licences were read in [USD_PLUGINS.md](in-progress/USD_PLUGINS.md) §5:
 Gatling is GPL-3.0-or-later; its 24 submodules, the nested googletest and the libdeflate
 OpenEXR fetches are permissive (glslang's Bison output carries the Bison exception);
 NVIDIA's MDL SDK 2026.0.2 and its MDL files are BSD-3-Clause, with a permissive

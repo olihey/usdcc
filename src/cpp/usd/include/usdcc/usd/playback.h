@@ -1,6 +1,6 @@
 #pragma once
 
-// Where playback goes next (docs/ANIMATION.md §4.7), as plain arithmetic on time codes:
+// Where playback goes next (docs/done/ANIMATION.md §4.7), as plain arithmetic on time codes:
 // PlaybackController supplies the clock and the stage. Playback shows whole frames, the
 // ones inside the range. Qt-free.
 

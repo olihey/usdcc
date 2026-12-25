@@ -12,12 +12,12 @@
 
 namespace usdcc::ui {
 
-// The workspaces the app knows (docs/WORKSPACES.md §5): the JSON files in its
+// The workspaces the app knows (docs/done/WORKSPACES.md §5): the JSON files in its
 // folders, looked in from the top, the first file holding an id winning:
 //
 //   1. your workspaces (<AppLocalData>/workspaces), where saving writes;
 //   2. Settings > Files > Workspaces > Workspace folders, in order;
-//   3. the studio configs' folders (docs/STUDIO_CONFIG.md §7);
+//   3. the studio configs' folders (docs/done/STUDIO_CONFIG.md §7);
 //   4. USDCC_WORKSPACE_PATH;
 //   5. plugins' workspaces/ folders (setPluginFolders());
 //   6. the ones shipped with usdcc.

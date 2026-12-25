@@ -269,7 +269,7 @@ HudLayout buildViewportHud(const HudInput& input, const QFont& font) {
         addPlate(topLeftText);
     }
 
-    // Under the top left's labels: what Color By shows (docs/PRIMVAR_VIEWER.md §17).
+    // Under the top left's labels: what Color By shows (docs/done/PRIMVAR_VIEWER.md §17).
     if (input.legend) {
         const HudLegend& legend = *input.legend;
         const double swatch = lineHeight * 0.8;

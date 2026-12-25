@@ -34,7 +34,7 @@ namespace usdcc::assets {
 namespace {
 
 // A number that differs whenever the winning endpoint or the file's version does
-// (docs/REMOTE_ASSETS.md §5): SdfLayer::Reload only asks whether it changed. The
+// (docs/in-progress/REMOTE_ASSETS.md §5): SdfLayer::Reload only asks whether it changed. The
 // file's own time in whole seconds, with the endpoint and version in the fraction, so
 // that a file appearing in TEST with PROD's time is still noticed.
 double timestampOf(const Found& found) {

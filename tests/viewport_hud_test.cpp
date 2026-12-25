@@ -1,4 +1,4 @@
-// The viewport's heads-up display (docs/VIEWPORT_HUD.md): what goes where, what can be
+// The viewport's heads-up display (docs/done/VIEWPORT_HUD.md): what goes where, what can be
 // clicked, the settings and per-viewport switches, the menus its labels open, and the
 // counts the panel feeds it. The viewports are never shown, so nothing here needs GL.
 // Runs in usdcc_ui_tests (offscreen).
@@ -233,7 +233,8 @@ USDCC_TEST(viewport_hud_layout) {
     CHECK(findText(layout, "Top") != nullptr, "the view an axis end gives, while hovered");
     input.hover = HudItem::None;
 
-    // A render pass, named after the others while one is shown (docs/RENDER_PASSES.md §6).
+    // A render pass, named after the others while one is shown
+    // (docs/in-progress/RENDER_PASSES.md §6).
     input.renderPass = QStringLiteral("Pass: characters");
     layout = buildViewportHud(input, font);
     const HudText* pass = findText(layout, "Pass: characters");

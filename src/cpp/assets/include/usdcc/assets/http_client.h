@@ -1,6 +1,6 @@
 #pragma once
 
-// HTTP for the protocols that speak it (docs/REMOTE_ASSETS.md §8): libcurl, with
+// HTTP for the protocols that speak it (docs/in-progress/REMOTE_ASSETS.md §8): libcurl, with
 // Windows' own TLS there and OpenSSL elsewhere. One call, from any thread; a
 // thread keeps its connections between calls.
 
@@ -23,9 +23,10 @@ struct HttpRequest {
     std::string url;                   // complete, already percent-encoded
     std::vector<std::string> headers;  // "Depth: 1"
     std::string body;
-    // The body read from this file instead, for a PUT (docs/REMOTE_ASSETS.md §6, phase 6):
-    // streamed, with its size sent ahead, and progress counting what went up. Signed with
-    // SigV4, its hash isn't: "x-amz-content-sha256: UNSIGNED-PAYLOAD" (docs/S3_RESOLVER.md §2).
+    // The body read from this file instead, for a PUT (docs/in-progress/REMOTE_ASSETS.md §6, phase
+    // 6): streamed, with its size sent ahead, and progress counting what went up. Signed with
+    // SigV4, its hash isn't: "x-amz-content-sha256: UNSIGNED-PAYLOAD"
+    // (docs/done/S3_RESOLVER.md §2).
     std::filesystem::path uploadFrom;
     // A credential id (credentials.h), or empty for anonymous. Sent to this URL's host
     // only: a redirect to another host goes without it.
@@ -36,7 +37,7 @@ struct HttpRequest {
     // Over plain http:// a credential is only sent when this is set.
     bool credentialOverHttp = false;
     // Signs the request with AWS Signature Version 4 instead of sending Basic or a bearer
-    // token: "aws:amz:<region>:s3" (docs/S3_RESOLVER.md §2). The credential's user is the
+    // token: "aws:amz:<region>:s3" (docs/done/S3_RESOLVER.md §2). The credential's user is the
     // access key ID, its password the secret, and its token a session token.
     std::string awsSigV4;
     // The body is written here; left empty, it is kept in HttpResponse::body.
@@ -44,7 +45,7 @@ struct HttpRequest {
     // Up to five, to other hosts too, and never from https to http. Off, a 3xx is the answer.
     bool followRedirects = false;
     // In place of setHttpTimeouts()' connect timeout when set: EC2's metadata service,
-    // which off EC2 never answers (docs/S3_RESOLVER.md §4.2).
+    // which off EC2 never answers (docs/done/S3_RESOLVER.md §4.2).
     std::chrono::milliseconds connectTimeout{0};
     // For the whole request, and for the size of its body; none when 0.
     std::chrono::milliseconds totalTimeout{0};

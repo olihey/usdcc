@@ -454,7 +454,7 @@ def main():
             )
         package.add(prefix / "build-info.json", "inventory/blender-build-info.json")
         package.add(build / "CMakeCache.txt", "inventory/app-CMakeCache.txt")
-        package.add(REPO / "docs/BLENDER_MESH_TOOLS.md", "BUILD-AND-LICENSE-POLICY.md")
+        package.add(REPO / "docs/done/BLENDER_MESH_TOOLS.md", "BUILD-AND-LICENSE-POLICY.md")
         package.add(
             REPO / "docs/BLENDER_DISTRIBUTION_REVIEW.md", "DISTRIBUTION-REVIEW.md"
         )

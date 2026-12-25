@@ -1,7 +1,7 @@
 #pragma once
 
-// The UV view (docs/PRIMVAR_VIEWER.md §6, §18): the focused UV set of the first selected mesh that
-// has it, laid out flat: the 0-1 square and the UDIM tiles it uses, a checker or a texture the
+// The UV view (docs/done/PRIMVAR_VIEWER.md §6, §18): the focused UV set of the first selected mesh
+// that has it, laid out flat: the 0-1 square and the UDIM tiles it uses, a checker or a texture the
 // bound material reads with it behind, its faces' edges and seams, flipped faces in red and
 // degenerate ones marked. The face under the cursor is the stage's element hover and a click picks
 // faces (Stage::primvarElements()), so the viewport's overlay shows them on the mesh; the stage's
@@ -76,7 +76,7 @@ protected:
     bool event(QEvent* event) override;
 
 private:
-    // A pan or zoom from the mouse (docs/NAVIGATION.md).
+    // A pan or zoom from the mouse (docs/done/NAVIGATION.md).
     void navigate(const usdcc::ui::NavigationStep& step);
     void drawGrid(QPainter& painter);
     void drawBackground(QPainter& painter);

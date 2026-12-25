@@ -138,7 +138,7 @@ void shift(const UsdPrim& prim, const GfVec2f& offset) {
 }
 
 // Deactivated when the edit target can't remove all of it, keeping its overrides
-// (docs/PRIM_DELETE.md §3.1).
+// (docs/done/PRIM_DELETE.md §3.1).
 void removeOrDeactivate(const UsdStageRefPtr& stage, const SdfPath& path) { prim_actions::deleteInEditTarget(stage, path); }
 
 // Replaces a connection's sources, saying "none" if a weaker layer still has some.
@@ -182,7 +182,7 @@ struct MdlSource {
     std::string subIdentifier;
 };
 
-// What a new MDL shader names (docs/MATERIAL_EDITOR.md §3.5): its module as a renderer finds
+// What a new MDL shader names (docs/done/MATERIAL_EDITOR.md §3.5): its module as a renderer finds
 // it in its search paths ("OmniSurface/OmniImage.mdl") where one of ours has it, else the
 // file relative to the layer it's authored in. None for a node that isn't from MdlCatalog.
 std::optional<MdlSource> mdlSourceOf(const SdrShaderNode& definition, const UsdStageRefPtr& usd) {
@@ -235,7 +235,7 @@ ShaderPlan planShader(const UsdStageRefPtr& usd, const SdfPath& parent, const st
         if (name.empty()) name = plan.definition->GetName();
     }
     // An MDL node names its module and definition, and has no info:id, which is what a
-    // renderer would read instead (docs/MATERIAL_EDITOR.md §3.5).
+    // renderer would read instead (docs/done/MATERIAL_EDITOR.md §3.5).
     plan.mdl = plan.definition ? mdlSourceOf(*plan.definition, usd) : std::nullopt;
     if (plan.mdl) name = TfMakeValidIdentifier(plan.mdl->subIdentifier.substr(0, plan.mdl->subIdentifier.find('(')));
     plan.path = parent.AppendChild(TfToken(uniqueChildName(usd, parent, name)));

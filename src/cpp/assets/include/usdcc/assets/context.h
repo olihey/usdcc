@@ -1,6 +1,6 @@
 #pragma once
 
-// The resolver context of every protocol (docs/REMOTE_ASSETS.md §4): an environment,
+// The resolver context of every protocol (docs/in-progress/REMOTE_ASSETS.md §4): an environment,
 // and through it the stack of endpoints behind each name, with each server under its own
 // id beside them. It holds credential ids,
 // never secrets, as contexts are hashed, compared, printed and saved.
@@ -37,8 +37,8 @@ public:
     Context() = default;
     // The stacks of `environment` in `config`, and each server by itself under its id
     // (ownName()) where the environment gives that name no stack: a server needs no
-    // environment to be reached (docs/REMOTE_ASSETS.md §4.1). With no environment (an empty
-    // one), the servers alone. An environment the configuration doesn't have gives a
+    // environment to be reached (docs/in-progress/REMOTE_ASSETS.md §4.1). With no environment (an
+    // empty one), the servers alone. An environment the configuration doesn't have gives a
     // context with no names.
     Context(const Config& config, std::string environment);
 

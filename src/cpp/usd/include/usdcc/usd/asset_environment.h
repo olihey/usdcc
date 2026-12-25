@@ -1,6 +1,6 @@
 #pragma once
 
-// The asset environment of a stage, shown and switched (docs/ASSET_SOURCES.md §9).
+// The asset environment of a stage, shown and switched (docs/in-progress/ASSET_SOURCES.md §9).
 
 #include "usdcc/core/export.h"
 #include "usdcc/core/signal.h"
@@ -40,8 +40,8 @@ USDCC_USD_UI_API void setReopenGuard(std::function<QString(const StageRefPtr&)> 
 // The environment a stage is in, or is to be in once reopened.
 USDCC_USD_UI_API std::string wantedEnvironment(const StageRefPtr& stage);
 
-// When a stage names a server its environment doesn't have (docs/ASSET_SOURCES.md §4): a toast
-// in `window` offering the environments that have it, or the Asset Servers editor. Once per
+// When a stage names a server its environment doesn't have (docs/in-progress/ASSET_SOURCES.md §4):
+// a toast in `window` offering the environments that have it, or the Asset Servers editor. Once per
 // name and environment. A choice is remembered for the stage's folder.
 USDCC_USD_UI_API void installAssetEnvironmentOffer(usdcc::ui::MainWindow* window, StageManager* stageManager);
 

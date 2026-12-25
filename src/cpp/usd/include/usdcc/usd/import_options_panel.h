@@ -23,10 +23,10 @@ class QRadioButton;
 
 namespace usdcc::usd::mesh_import {
 
-// File > Import's options (docs/MESH_IMPORT.md §9), in the asset picker's Options section
-// (docs/ASSET_PICKER.md §3.3). They follow the files chosen: Emission shows for glTF, GLB and
-// OBJ, a USD file has only Reference, an Alembic file starts on it, and Save to names the
-// folder the file chosen is converted into, or a copy's textures go to.
+// File > Import's options (docs/in-progress/MESH_IMPORT.md §9), in the asset picker's
+// Options section (docs/in-progress/ASSET_PICKER.md §3.3). They follow the files chosen: Emission
+// shows for glTF, GLB and OBJ, a USD file has only Reference, an Alembic file starts on it, and
+// Save to names the folder the file chosen is converted into, or a copy's textures go to.
 class USDCC_USD_UI_API ImportOptionsPanel : public AssetPickerOptionsPanel {
     Q_OBJECT
 

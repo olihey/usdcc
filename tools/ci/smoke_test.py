@@ -12,7 +12,7 @@ file formats (Alembic, Draco), imports those formats' pxr modules, and asks for 
 plugins of each USD plugin pack the deploy has (its usd-plugins/*.json), and does
 what the pack's pin asks under "check": the plugins load from the deploy, the
 extensions have file formats, the render delegates are listed, the sample files open
-(docs/USD_PLUGINS.md). --expect-standard-usd-packs fails a deploy that lacks a
+(docs/in-progress/USD_PLUGINS.md). --expect-standard-usd-packs fails a deploy that lacks a
 pack of the standard set, which a release has to have.
 
 The deploy's render node, usdcc_node, has to start too, say the same version, and list
@@ -92,7 +92,7 @@ if sys.platform == "linux":
         result["qt"] = sorted({line.split(None, 5)[5].strip() for line in maps if "libQt6Core.so" in line})
 
 # OpenUSD's plugins: its own render delegates, and what each USD plugin pack in
-# the deploy is checked for (its pin's "check", docs/USD_PLUGINS.md).
+# the deploy is checked for (its pin's "check", docs/in-progress/USD_PLUGINS.md).
 from pxr import Plug, Sdf, Tf
 
 # Before anything loads the plugins: on Windows a loaded one hides that its module can't find it.
@@ -231,7 +231,7 @@ def main(argv=None):
             environment["USDCC_TEST_PROFILE"] = os.environ["USDCC_TEST_PROFILE"]
     environment["QT_QPA_PLATFORM"] = "offscreen"
 
-    # The render node (docs/RENDER_NODE.md), which the app never starts itself.
+    # The render node (docs/in-progress/RENDER_NODE.md), which the app never starts itself.
     node = os.path.join(bin_dir, "usdcc_node.exe" if WINDOWS else "usdcc_node")
     if not os.path.isfile(node):
         problems.append(f"the deploy has no {os.path.basename(node)}")
@@ -255,7 +255,7 @@ def main(argv=None):
                 print("  usdcc_node renderers: Embree among them")
             # As on a server: no display, no platform named for Qt and no --no-gpu. Qt's own
             # choice, xcb, aborts there; the node takes the offscreen platform itself, and
-            # --help needs no window system at all (docs/RENDER_NODE.md section 5).
+            # --help needs no window system at all (docs/in-progress/RENDER_NODE.md section 5).
             if sys.platform == "linux":
                 bare = {name: value for name, value in environment.items()
                         if name not in ("QT_QPA_PLATFORM", "DISPLAY", "WAYLAND_DISPLAY")}

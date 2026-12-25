@@ -1,6 +1,6 @@
 #pragma once
 
-// Manage Labels... (docs/REVISION_LABELS.md §4.5): the labels a library has for its revisions,
+// Manage Labels... (docs/done/REVISION_LABELS.md §4.5): the labels a library has for its revisions,
 // in a dialog: add one, retire one, put them in order, and say what each is. The app's own
 // command among a server's (addServerActions() in asset_path_menu.h), for a protocol whose
 // servers keep such a list: "labels" and "set_labels" among its operations. Anyone who reads the

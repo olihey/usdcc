@@ -13,8 +13,8 @@ class QWidget;
 
 namespace usdcc::usd {
 
-// What the preview dialogs (Show USDA, docs/USDA_VIEW.md §10, and Show Prims,
-// docs/SHOW_PRIMS.md) share.
+// What the preview dialogs (Show USDA, docs/in-progress/USDA_VIEW.md §10, and Show Prims,
+// docs/done/SHOW_PRIMS.md) share.
 
 // Whether a preview can show `path`: an open layer, or a file USD has a format
 // for (not a texture). A missing file is for its caller to check.

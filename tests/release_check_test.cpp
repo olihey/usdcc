@@ -1,5 +1,5 @@
-// The version check of a copy that can't update itself (src/cpp/app/release_check.h,
-// docs/UPDATES.md §9). Runs in usdcc_tests.
+// The version check of a copy that can't update itself
+// (src/cpp/app/release_check.h, docs/done/UPDATES.md §9). Runs in usdcc_tests.
 #include "test_harness.h"
 
 #include "release_check.h"

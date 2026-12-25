@@ -1,5 +1,5 @@
 # usdcc.peers — rooms of usdcc instances, programs and browsers that share data over
-# WebSocket (docs/PEERS.md): identities, hosting and joining with an encrypted
+# WebSocket (docs/done/PEERS.md): identities, hosting and joining with an encrypted
 # handshake, channels with their three kinds of delivery, shared state, transfers, reconnecting,
 # guests with the page the room serves them, and finding rooms on this machine and
 # network.

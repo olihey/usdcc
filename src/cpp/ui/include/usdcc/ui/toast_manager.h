@@ -16,7 +16,7 @@ class QWidget;
 
 namespace usdcc::ui {
 
-// The toast notifications of one window (docs/NOTIFICATIONS.md): shows them
+// The toast notifications of one window (docs/done/NOTIFICATIONS.md): shows them
 // stacked in a corner of `window` (the Notifications/position setting), the
 // newest nearest the corner, and keeps them there while the window moves,
 // resizes or changes its toolbars.

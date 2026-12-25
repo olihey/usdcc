@@ -1,5 +1,5 @@
 """Generates the shapes the Material Editor's preview ships with
-(docs/MATERIAL_EDITOR.md §7.3), into resources/preview/shapes.
+(docs/done/MATERIAL_EDITOR.md §7.3), into resources/preview/shapes.
 
 Made here rather than downloaded, so they carry no licence of their own and stay
 small. The HDRIs aren't made here any more: resources/preview/hdri holds Poly

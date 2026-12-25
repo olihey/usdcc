@@ -1,5 +1,5 @@
 """Cycles' render settings laid out as Blender's Render properties are, as a renderer
-hints file (docs/RENDERER_HINTS.md section 5).
+hints file (docs/done/RENDERER_HINTS.md section 5).
 
 hdCycles lists three settings of its own and every input of Cycles' integrator, as
 cycles:integrator:<socket>, with no groups. Blender has the same settings in panels.

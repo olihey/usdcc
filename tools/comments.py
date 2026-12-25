@@ -47,7 +47,7 @@ RULES = {
     "a sentence goes on its own line above",
     "dash": "no em dash: a colon, a comma or two sentences",
     "encoding": "mis-encoded text: the file went through the wrong encoding once",
-    "doc-ref": "a page of docs/ is named with its folder: docs/NAME.md",
+    "doc-ref": "a page of docs/ is named with the folder it is in",
     "banner": "a section banner is `// --- Title ---`, the dashes as long as you like",
     "width": f"a comment on its own line wraps at {WIDTH} columns",
     "spelling": "British spelling with -ize, and `color` as USD has it",
@@ -72,6 +72,8 @@ MARKER = re.compile(r"\b(TODO|FIXME|HACK|XXX)\b")
 EM_DASH = "\u2014"
 MIS_ENCODED = re.compile("\u00c3[^\\sA-Za-z]|\u00c2[^\\sA-Za-z]|\u00e2\u20ac|\ufffd")
 DOC_NAME = re.compile(r"(?<![\w/.-])([A-Z][A-Z0-9_]*\.md)\b")
+DOC_PATH = re.compile(r"(?<![\w/.-])(docs/(?:[a-z-]+/)*)([A-Z][A-Z0-9_]*\.md)\b")
+DOC_GUIDES = "docs/guides/"
 SENTENCE_END = re.compile(r"[.?!][)\"'`\]]*$")
 # A line of a comment that is an example, a table or a drawing, not prose.
 LAID_OUT = re.compile(r"\s{3,}\S|\t|.*\S\s{3,}\S")
@@ -226,9 +228,10 @@ def groups_of(comments):
 # --- The rules ------------------------------------------------------------------------
 
 
-def check(text, doc_names=frozenset()):
-    """The findings in C++ source `text`, by line. `doc_names` are the pages of docs/, for
-    the doc-ref rule."""
+def check(text, doc_paths=None):
+    """The findings in C++ source `text`, by line. `doc_paths` has the pages of docs/ for the
+    doc-ref rule: each one's path, by its name."""
+    doc_paths = doc_paths or {}
     lines = text.split("\n")
     comments = _switched_on(comments_of(text))
     findings = []
@@ -273,8 +276,12 @@ def check(text, doc_names=frozenset()):
         elif EM_DASH in body:
             find(comment, "dash", 2 + body.index(EM_DASH))
         for match in DOC_NAME.finditer(body):
-            if match.group(1) in doc_names:
-                find(comment, "doc-ref", 2 + match.start(), match.group(1))
+            if match.group(1) in doc_paths:
+                find(comment, "doc-ref", 2 + match.start(), doc_paths[match.group(1)])
+        for match in DOC_PATH.finditer(body):
+            page = doc_paths.get(match.group(2))
+            if page and page != match.group(0) and match.group(1) != DOC_GUIDES:
+                find(comment, "doc-ref", 2 + match.start(), page)
         if not comment.is_block and BANNER_START.match(body) and not BANNER.match(body):
             find(comment, "banner")
         for offset, word, better in misspelled(body):
@@ -419,8 +426,15 @@ def changed_lines(base):
     return changed
 
 
-def doc_names():
-    return frozenset(page.name for page in (REPO / "docs").glob("*.md")) - {"README.md"}
+def doc_paths():
+    """The path of each page of docs/, by its name. A guide can have the name of the page it
+    goes with, so the guides aren't in it."""
+    pages = (page.relative_to(REPO).as_posix() for page in (REPO / "docs").rglob("*.md"))
+    return {
+        page.rsplit("/", 1)[1]: page
+        for page in pages
+        if not page.startswith(DOC_GUIDES) and not page.endswith("/README.md")
+    }
 
 
 # --- Reporting ------------------------------------------------------------------------
@@ -457,7 +471,7 @@ def main(argv=None):
         print("No C++ file to check.")
         return 0
 
-    pages = doc_names()
+    pages = doc_paths()
     rules = set(args.rule or RULES)
     counts, annotations, files_with = collections.Counter(), [], 0
     for path, lines in files.items():

@@ -33,15 +33,16 @@ void activatePlugins(AppContext& ctx) {
 
     // The plugins' code, with the menus and registries they add to in place,
     // and before the layout is restored, so their panels come back like the
-    // built-in ones (docs/PLUGINS.md §3.3).
+    // built-in ones (docs/done/PLUGINS.md §3.3).
     plugins.setPeers(peersController);
     plugins.activate(python);
     pluginPanel->refresh();
-    // What a studio config requires and isn't running (docs/STUDIO_CONFIG.md §7): said until dismissed.
+    // What a studio config requires and isn't running (docs/done/STUDIO_CONFIG.md §7): said until
+    // dismissed.
     for (const std::string& problem : plugins.requiredProblems()) {
         USDCC_LOG_TOAST_STICKY(usdcc::core::LogLevel::Error, "usdcc.plugins", "{}", problem);
     }
-    // A plugin's workspaces/ folder, looked in after the settings' (docs/WORKSPACES.md §5).
+    // A plugin's workspaces/ folder, looked in after the settings' (docs/done/WORKSPACES.md §5).
     {
         QList<usdcc::ui::WorkspaceLibrary::Folder> folders;
         for (const usdcc::scripting::PluginInfo& plugin : plugins.plugins()) {
@@ -89,7 +90,7 @@ void restoreSession(AppContext& ctx) {
         return usdcc::usd::StageRefPtr();
     });
     // A first start has no layout saved: it gets the default workspace once the
-    // window has settled (docs/WORKSPACES.md §6.3).
+    // window has settled (docs/done/WORKSPACES.md §6.3).
     const bool hadLayout = usdcc::ui::appSettings().contains(QStringLiteral("MainWindow/dockLayout"));
     window.restoreLayout();
     if (!hadLayout && ctx.startSession.isEmpty()) {

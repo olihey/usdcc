@@ -50,8 +50,8 @@ class SchemaPillsEditor;
 class TransformStackEditor;
 }  // namespace properties
 
-// The rows that show and edit one prim's properties (docs/ATTRIBUTE_EDITOR.md, and
-// docs/MATERIAL_EDITOR.md §7.1). The Attribute Editor hosts one in Full mode; the
+// The rows that show and edit one prim's properties (docs/done/ATTRIBUTE_EDITOR.md, and
+// docs/done/MATERIAL_EDITOR.md §7.1). The Attribute Editor hosts one in Full mode; the
 // Material Editor's Parameters pane hosts one in Shading mode.
 //
 // Full: a "Prim" header (name, which renames the prim, type, kind, specifier, active,
@@ -99,7 +99,7 @@ public:
     // What's said when there's no prim to show; a default when empty.
     void setEmptyText(const QString& text);
 
-    // The Applied Schemas row's + menu (docs/APPLIED_SCHEMAS.md §4): the
+    // The Applied Schemas row's + menu (docs/done/APPLIED_SCHEMAS.md §4): the
     // registered schemas by category, greyed with the reason when unavailable.
     void populateSchemaMenu(QMenu* menu);
 
@@ -107,8 +107,8 @@ public:
     QScrollArea* scrollArea() const { return m_scroll; }
 
     // Shows the Primvars panel on `stage`, with `primvar` in focus (empty: as it was): the
-    // Primvars section's button and a primvar row's menu (docs/PRIMVAR_VIEWER.md §8). Set by the
-    // app; neither is there without it.
+    // Primvars section's button and a primvar row's menu (docs/done/PRIMVAR_VIEWER.md §8). Set by
+    // the app; neither is there without it.
     using ShowPrimvars = std::function<void(const StageRefPtr& stage, const std::string& primvar)>;
     static void setShowPrimvars(ShowPrimvars show);
 
@@ -119,7 +119,7 @@ Q_SIGNALS:
     void valuesRefreshed(int rows);
 
 protected:
-    // Tab and Shift+Tab in the rows (docs/ATTRIBUTE_EDITOR.md §4.4): commit the field
+    // Tab and Shift+Tab in the rows (docs/done/ATTRIBUTE_EDITOR.md §4.4): commit the field
     // and start typing in the next one to the right, else the first one on a line
     // below, wrapping round at the end. Fields are number and text fields that can be
     // typed in now (not read-only, not in a collapsed section).
@@ -145,7 +145,7 @@ private:
         bool shaderOutput = false;
         // Its value changes with time (updateRowState()): read again as the time moves.
         bool timeVarying = false;
-        // It has a key button (docs/ANIMATION.md phase 2): an attribute that exists.
+        // It has a key button (docs/done/ANIMATION.md phase 2): an attribute that exists.
         bool keyable = false;
     };
     struct PrimHeader {
@@ -166,7 +166,7 @@ private:
         properties::PropertyEditor* units = nullptr;
     };
 
-    // World space, in stage units (docs/ATTRIBUTE_EDITOR.md §5). Made for every prim, and
+    // World space, in stage units (docs/done/ATTRIBUTE_EDITOR.md §5). Made for every prim, and
     // shown while the prim has bounds.
     void buildBoundsSection(QVBoxLayout* layout);
     void updateBounds();
@@ -190,7 +190,7 @@ private:
     // The key button and the menu's key entries of an attribute's row, each one undo step.
     void wireKeys(Row& row);
     void updateKeyState(Row& row);
-    // What a row's menu has for the clipboard besides its value (docs/VALUE_CLIPBOARD.md §7):
+    // What a row's menu has for the clipboard besides its value (docs/done/VALUE_CLIPBOARD.md §7):
     // an attribute's animation and connection, a relationship's targets. `pendingInput`: the
     // path of an input that isn't authored yet, which a pasted connection creates.
     void wireClipboard(Row& row, const PXR_NS::SdfPath& pendingInput = {});
@@ -222,21 +222,21 @@ private:
     void addArcInteractively(int type);
     // A set's row in the Composition section: its pencil and its actions.
     void addVariantSetRowActions(properties::PropertyRow* row, const std::string& set);
-    // The pills' × and + (docs/APPLIED_SCHEMAS.md §4, §5): removing asks about
+    // The pills' × and + (docs/done/APPLIED_SCHEMAS.md §4, §5): removing asks about
     // the authored properties it would leave behind; applying, a multiple-apply
     // schema asks for an instance name, then whether to add its attributes.
     void removeSchemaInteractively(const QString& schema);
     void applySchemaInteractively(const QString& schema, bool multipleApply);
-    // The section with an applied schema's properties (docs/APPLIED_SCHEMAS.md §3), its own
+    // The section with an applied schema's properties (docs/done/APPLIED_SCHEMAS.md §3), its own
     // or the one that has them instead; null if none are shown.
     properties::CategorySection* sectionOfSchema(const std::string& schema) const;
     // Opens `section` if it's collapsed, and scrolls it to the top.
     void showSection(properties::CategorySection* section);
-    // A relationship's row (docs/RELATIONSHIPS.md): its targets as pills that
+    // A relationship's row (docs/done/RELATIONSHIPS.md): its targets as pills that
     // select them, and a dialog of the stage's prims to add one.
     void buildRelationshipEditor(Row& row, const PXR_NS::TfToken& name, const QString& label);
     void addRelationshipTargetInteractively(const PXR_NS::TfToken& name);
-    // UsdShade connections (docs/ATTRIBUTE_EDITOR.md §4.3): a receiver's
+    // UsdShade connections (docs/done/ATTRIBUTE_EDITOR.md §4.3): a receiver's
     // connect/disconnect button, and a shader output's pills of the inputs it feeds.
     // `pendingType` for a definition's input that isn't authored yet: connecting creates it.
     void addConnectionButton(Row& row, const PXR_NS::SdfPath& attribute, const PXR_NS::SdfValueTypeName& pendingType = {});
@@ -304,7 +304,7 @@ private:
     // The shown stage's change notices (re-made whenever the stage changes).
     usdcc::core::Signal<const StageChanges&>::Connection m_stageChangedConnection;
     usdcc::core::Signal<>::Connection m_editTargetConnection;
-    // The stage's time (docs/ANIMATION.md §5.4): the rows whose values change with it
+    // The stage's time (docs/done/ANIMATION.md §5.4): the rows whose values change with it
     // are read again a moment after it moves, so not once a frame while playing.
     usdcc::core::Signal<double>::Connection m_timeConnection;
     QTimer* m_timeRefreshTimer = nullptr;

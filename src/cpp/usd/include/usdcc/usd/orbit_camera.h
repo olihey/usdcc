@@ -54,7 +54,7 @@ OrbitClipping orbitClipping(double distance);
 //
 // `rollDegrees` turns the camera about the way it looks: positive turns its up towards
 // its right, so the picture turns the other way. A stage camera's pose can have it
-// (docs/VIEWPORT_CAMERA.md §2.3); the orbit camera's own drags leave it as it is.
+// (docs/done/VIEWPORT_CAMERA.md §2.3); the orbit camera's own drags leave it as it is.
 OrbitCameraAxes orbitCameraAxes(const PXR_NS::GfVec3d& target, double distance, double yawDegrees, double pitchDegrees,
                                 bool zUp = false, double rollDegrees = 0.0);
 
@@ -62,14 +62,14 @@ OrbitCameraAxes orbitCameraAxes(const PXR_NS::GfVec3d& target, double distance, 
 // the target (any length but zero), looking back at it: (1, 0, 0) looks along -X from +X.
 // Straight up or down (a pole) keeps `currentYaw`, as any yaw looks the same way there.
 // For the camera orbitCameraAxes() makes with the same `zUp`.
-// The viewport HUD's axis triad snaps the camera with it (docs/VIEWPORT_HUD.md §2.2).
+// The viewport HUD's axis triad snaps the camera with it (docs/done/VIEWPORT_HUD.md §2.2).
 struct OrbitAngles {
     double yaw = kDefaultOrbitYaw;
     double pitch = kDefaultOrbitPitch;
 };
 OrbitAngles orbitAnglesLookingFrom(const PXR_NS::GfVec3d& direction, double currentYaw, bool zUp = false);
 
-// The named views a viewport can look from (docs/WORKSPACES.md §3.5.2), as in Maya
+// The named views a viewport can look from (docs/done/WORKSPACES.md §3.5.2), as in Maya
 // by where the eye is. Persp is the free orbit camera.
 enum class CameraView {
     Persp,
@@ -95,7 +95,7 @@ PXR_NS::GfVec3d cameraViewEyeDirection(CameraView view, bool zUp);
 OrbitAngles orbitAnglesForView(CameraView view, bool zUp);
 // The axis view whose eye direction is `direction` (a HUD axis), if one is.
 std::optional<CameraView> cameraViewLookingFrom(const PXR_NS::GfVec3d& direction, bool zUp);
-// Whether the orbit drag tumbles the view (docs/WORKSPACES.md §3.5.3): an orthographic
+// Whether the orbit drag tumbles the view (docs/done/WORKSPACES.md §3.5.3): an orthographic
 // axis view stays on its axis; a perspective view, or an orthographic one that isn't on
 // an axis ("Ortho"), turns.
 bool cameraViewTumbles(CameraView view, bool orthographic);

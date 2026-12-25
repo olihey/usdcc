@@ -1,4 +1,4 @@
-// An example C++ plugin (docs/PRIMVAR_VISUALIZERS.md §8): viewports draw the normals of basis
+// An example C++ plugin (docs/done/PRIMVAR_VISUALIZERS.md §8): viewports draw the normals of basis
 // curves as lines. The visualizer itself is in curve_normals.cpp.
 #include "curve_normals.h"
 

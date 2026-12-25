@@ -1,4 +1,4 @@
-// The viewport's Delete key (docs/PRIM_DELETE.md): the native window gets the key, and
+// The viewport's Delete key (docs/done/PRIM_DELETE.md): the native window gets the key, and
 // its panel deletes the stage's selection as the Outliner does. Runs in usdcc_ui_tests.
 #include "test_harness.h"
 

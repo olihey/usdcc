@@ -1,7 +1,7 @@
 # The one Python usdcc uses: the interpreter OpenUSD itself was built with
 # (Python3_EXECUTABLE/_LIBRARY/_INCLUDE_DIR, which find_package(USD) takes
 # from pxrConfig.cmake). The app embeds it, usdcc's Python modules are built
-# for it, and OpenUSD's own pxr modules need it — see docs/SCRIPTING.md §3.1.
+# for it, and OpenUSD's own pxr modules need it — see docs/done/SCRIPTING.md §3.1.
 #
 # vcpkg installs no python3 for usdcc (cmake/ports/pybind11): its CMake wrapper
 # would force its own version on OpenUSD's Python lookup, and vcpkg's deploy
