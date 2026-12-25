@@ -2,7 +2,8 @@
 
 // File > Package Stage... (docs/STAGE_PACKAGE.md §6): the scan, shown before anything is
 // written; the options, each of which scans again; then the writing, with progress and
-// Cancel; and at the end what was written, with Reveal and Open Package.
+// Cancel; and at the end what was written, with Reveal and Open Package. The package is a
+// folder or a .usdz, which has the stage on top whatever the layout chosen for folders.
 //
 // The dialog is modal: the scan and the writing read the stage's layers on a worker, and
 // nothing in the app edits them meanwhile.
@@ -42,7 +43,8 @@ public:
     const PackagePlan& plan() const { return m_plan; }
     bool isWorking() const { return m_scanning || m_writing; }
     QString destination() const;
-    void setDestination(const QString& folder);
+    // A folder, or a file for a .usdz: its name isn't changed to fit the container.
+    void setDestination(const QString& package);
     PackageOptions options() const;
     // The result once written; its `folder` is empty before.
     const PackageResult& result() const { return m_result; }
@@ -57,6 +59,10 @@ private:
     void updateButtons();
     void browseDestination();
     void browsePackageRoot();
+    void containerChanged();
+    bool isUsdz() const;
+    // Where the package goes when nothing was typed: beside the package root.
+    QString defaultDestination() const;
 
     PXR_NS::UsdStageRefPtr m_stage;
     std::function<void(const QString&)> m_openStage;
@@ -75,7 +81,9 @@ private:
     std::shared_ptr<Progress> m_progress;
 
     QLineEdit* m_destination = nullptr;
+    QComboBox* m_container = nullptr;
     QComboBox* m_layout = nullptr;
+    int m_folderLayout = 0;  // the layout chosen for a folder, shown again when a .usdz isn't
     QCheckBox* m_nameItStage = nullptr;
     QCheckBox* m_hidePaths = nullptr;
     QCheckBox* m_stopOnMissing = nullptr;

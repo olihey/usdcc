@@ -496,8 +496,13 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
     m.def(
         "package_stage",
         [](long cacheId, const std::string& destination, const std::string& layout, bool nameItStage, bool hideOriginalPaths,
-           bool stopOnMissing, const std::string& packageRoot, bool overwrite) {
+           bool stopOnMissing, const std::string& packageRoot, bool overwrite, const std::string& container) {
             usdcc::usd::PackageOptions options;
+            if (container == "usdz") {
+                options.container = usdcc::usd::PackageOptions::Container::Usdz;
+            } else if (container != "folder") {
+                throw py::value_error("container is 'folder' or 'usdz', not '" + container + "'");
+            }
             if (layout == "project") {
                 options.layout = usdcc::usd::PackageOptions::Layout::KeepProject;
             } else if (layout != "stage_on_top") {
@@ -513,7 +518,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             if (!result.ok) throw py::value_error(result.error.toStdString());
             py::dict info;
             info["folder"] = result.folder.toStdString();
-            info["stage"] = (result.folder + QLatin1Char('/') + plan.stage).toStdString();
+            info["stage"] = result.stage.toStdString();
             info["files"] = result.files;
             info["bytes"] = result.bytes;
             std::vector<std::string> missing;
@@ -523,13 +528,15 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             for (const QString& warning : result.warnings) warnings.push_back(warning.toStdString());
             info["warnings"] = warnings;
             std::vector<std::string> problems;
-            for (const QString& problem : usdcc::usd::checkPackage(result.folder)) problems.push_back(problem.toStdString());
+            for (const QString& problem : usdcc::usd::checkPackage(result.folder, plan.missingDests())) {
+                problems.push_back(problem.toStdString());
+            }
             info["problems"] = problems;
             return info;
         },
         py::arg("cache_id"), py::arg("destination"), py::arg("layout") = std::string("stage_on_top"),
         py::arg("name_it_stage") = false, py::arg("hide_original_paths") = false, py::arg("stop_on_missing") = false,
-        py::arg("package_root") = std::string(), py::arg("overwrite") = false);
+        py::arg("package_root") = std::string(), py::arg("overwrite") = false, py::arg("container") = std::string("folder"));
 
     m.def("is_available", []() { return s_context != nullptr; });
     m.def("version", []() { return std::string(usdcc::core::version()); }, "usdcc's version (docs/RELEASE.md).");

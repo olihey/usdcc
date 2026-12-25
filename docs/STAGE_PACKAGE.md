@@ -4,8 +4,9 @@
 `.usdz` that opens on another machine with nothing else. It is the *Collect Files / Package* row
 of [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) §4 (phase 4 there), planned here in detail.
 
-**Status:** planned 2026-12-04; phases 1 and 2 built 2026-12-18 (§10). "Checked" means read in this
-repository or in OpenUSD 26.08's sources; everything else is an assumption until it's tried.
+**Status:** planned 2026-12-04; phases 1 and 2 built 2026-12-18, the `.usdz` of phase 3 on
+2026-12-25 (§10). "Checked" means read in this repository or in OpenUSD's sources (26.08, and
+26.11 for `.usdz`); everything else is an assumption until it's tried.
 
 ## 1. Decisions
 
@@ -178,7 +179,8 @@ MCP take the same options, for deliveries nobody watches.
   `####` or `$F` sequences. Copied, but what they use is missed: listed in the report for now,
   scanned later (phase 5).
 - **`.usdz`** takes usd/usda/usdc, png, jpg, exr, avif and audio only; `.tx`, `.tif`, `.hdr`,
-  `.ktx` and `.vdb` are flagged. It isn't compressed: as big as the folder.
+  `.ktx` and `.vdb` are flagged. It isn't compressed: as big as the folder. And it is 4 GB at
+  most, one file in it too: OpenUSD writes Zip32 (§10).
 - **Size and servers:** packages of gigabytes, slow downloads, a login that's missing (a warning
   for that file, not a failure). A destination inside a folder being packaged is refused;
   overwriting a package asks first.
@@ -191,7 +193,7 @@ MCP take the same options, for deliveries nobody watches.
 |---|---|---|
 | **1. Folder, as authored** | The packager (§1), both layouts (§4), `_external/`, file names (§5), `package.json` | A shot using `../../assets` in each layout; a texture on another drive; `Wood.png` for `wood.png`; `Tex.png` and `tex.png`; a reference back to the root layer; every package opened with no search paths |
 | **2. The dialog** | §6 | Options change the destinations; cancel leaves nothing |
-| **3. `.zip`, `.usdz`** | Zipping the folder; `UsdUtilsCreateNewUsdzPackage` on it | A `.usdz` that opens in usdview; a `.tif` flagged |
+| **3. `.zip`, `.usdz`** | Zipping the folder; `.usdz` with `SdfZipFileWriter` (§10) | A `.usdz` that opens in usdview; a `.tif` flagged |
 | **4. Flattened** | `writeSceneBundle()` in the *Stage on top* layout | Same picture as the stage |
 | **5. Deeper discovery** | MaterialX documents, `string` attributes | A MaterialX texture packaged |
 
@@ -243,3 +245,40 @@ Decided while building:
 - **A variable expression is written as it evaluates** with the layer's own variables, and the
   scan warns about it.
 
+### The `.usdz` of phase 3
+
+*Written as:* **Folder** or **USDZ file**, in the dialog; `PackageOptions::Container` in
+`stage_package.h`. The `.zip` isn't built.
+
+- **Our packager, not `UsdUtilsCreateNewUsdzPackage`:** that one places files as
+  `UsdUtilsLocalizeAsset` does (§2), with no scan and no cancel. The scan, the destinations and
+  the rewritten layers are the folder's; only the writing differs.
+- **Written with `SdfZipFileWriter`,** the root layer first, which makes it the stage. Layers and
+  files from servers are written into a temporary sibling folder; a file on disk goes into the
+  archive from where it is, so the package isn't copied twice. The writer makes the archive
+  beside the destination and puts it there when saved: a cancel leaves what was there.
+- **Always *Stage on top*** (§4.3): the layout option is disabled and shows it, and the one
+  chosen for folders comes back with *Folder*.
+- **No `package.json`:** OpenUSD's `FileExtensionValidator`, which `usdchecker` runs, takes a
+  `.json` in a package for an error. So `checkPackage()` is told the missing files
+  (`PackagePlan::missingDests()`) where a folder's `package.json` lists them, and the renames
+  and warnings are in the dialog and in what `package_stage()` returns only.
+- **Types a `.usdz` isn't meant to hold** (anything but usd, usda, usdc, usdz, png, jpg, jpeg,
+  exr, avif, m4a, mp3, wav: that validator's list) are flagged in the scan's State column and
+  in one warning, and written all the same: usdcc and usdview read them, a reader that keeps
+  to the format may not.
+- **4 GB at most:** `SdfZipFileWriter` writes Zip32, `UINT32_MAX` bytes for one file and for
+  the archive. The scan refuses a bigger package; one whose size it can't know (files on a
+  server) fails when written, with OpenUSD's reason.
+- **The root layer must be `.usd`, `.usda` or `.usdc`:** a stage that is a `.usdz` itself, or
+  one in a format of a plugin, is refused for a `.usdz` and packaged into a folder as before.
+- **On a server** the `.usdz` is one upload, so there is no half package to mark.
+- **`usdcc.usd.package_stage()`** writes a `.usdz` when the destination ends in `.usdz`, or
+  with `container="usdz"`.
+- Tests: `stage_package_test.cpp` (`stage_package_usdz`: stored, aligned to 64 bytes, the root
+  layer first, opened from inside itself, a `.tif` flagged, a missing file, a cancel),
+  `package_stage_dialog_test.cpp`, `stage_package_python_test.cpp`,
+  `package_stage_server_test.cpp`.
+- *Not checked:* UDIM textures drawn from inside a `.usdz`; a package near 4 GB; Windows.
+- *Left for later:* the Apple (AR Quick Look) kind of `.usdz`, which is one flattened `.usdc`
+  and comes with phase 4; saving a `.usdz` that was opened and edited (`#227`).

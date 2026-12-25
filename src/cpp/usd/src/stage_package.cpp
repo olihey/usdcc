@@ -14,6 +14,7 @@
 #include <pxr/usd/sdf/fileFormat.h>
 #include <pxr/usd/sdf/layerUtils.h>
 #include <pxr/usd/sdf/usdFileFormat.h>
+#include <pxr/usd/sdf/zipFile.h>
 #include <pxr/usd/usdUtils/dependencies.h>
 
 #include <QDateTime>
@@ -25,12 +26,15 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocale>
 #include <QRandomGenerator>
 #include <QSaveFile>
 #include <QSet>
 #include <QTemporaryDir>
 
 #include <algorithm>
+#include <cstdint>
+#include <limits>
 
 #if defined(__APPLE__)
 #include <fcntl.h>
@@ -53,6 +57,10 @@ const QString kPackageJson = QStringLiteral("package.json");
 const QString kResources = QStringLiteral("resources/");
 const QString kExternal = QStringLiteral("_external/");
 const QString kUdim = QStringLiteral("<UDIM>");
+// What OpenUSD's zip writer takes: the size of one file, and of the whole archive (Zip32).
+constexpr qint64 kUsdzLimit = std::numeric_limits<std::uint32_t>::max();
+
+bool isUsdzName(const QString& path) { return path.endsWith(QLatin1String(".usdz"), Qt::CaseInsensitive); }
 
 bool isRemote(const std::string& path) {
     const size_t colon = path.find("://");
@@ -351,6 +359,15 @@ QString safePackageName(const QString& name) {
     return safe.replace(token, kUdim);
 }
 
+bool allowedInUsdz(const QString& name) {
+    // The list of OpenUSD's FileExtensionValidator, which usdchecker runs on a package.
+    static const QSet<QString> allowed = {
+        QStringLiteral("usd"), QStringLiteral("usda"), QStringLiteral("usdc"), QStringLiteral("usdz"),
+        QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("exr"),
+        QStringLiteral("avif"), QStringLiteral("m4a"), QStringLiteral("mp3"), QStringLiteral("wav")};
+    return allowed.contains(QFileInfo(name).suffix().toLower());
+}
+
 int PackagePlan::fileCount() const {
     return int(std::count_if(files.begin(), files.end(), [](const PackageFile& f) { return f.kind != PackageFile::Kind::Missing; }));
 }
@@ -371,9 +388,21 @@ QStringList PackagePlan::missing() const {
     return paths;
 }
 
-PackagePlan scanPackage(const UsdStageRefPtr& stage, const PackageOptions& options) {
+QStringList PackagePlan::missingDests() const {
+    QStringList dests;
+    for (const PackageFile& file : files) {
+        if (file.kind == PackageFile::Kind::Missing) dests << file.dest;
+    }
+    return dests;
+}
+
+PackagePlan scanPackage(const UsdStageRefPtr& stage, const PackageOptions& asked) {
     PackagePlan plan;
-    plan.options = options;
+    plan.options = asked;
+    // A .usdz opens as one file, its root layer first: the stage is on top (§4.3).
+    const bool usdz = asked.container == PackageOptions::Container::Usdz;
+    if (usdz) plan.options.layout = PackageOptions::Layout::StageOnTop;
+    const PackageOptions& options = plan.options;
     if (!stage) {
         plan.error = QObject::tr("There is no stage");
         return plan;
@@ -552,7 +581,36 @@ PackagePlan scanPackage(const UsdStageRefPtr& stage, const PackageOptions& optio
         plan.destOfAnchored[anchored] = folder + QLatin1Char('/') + safePackageName(place.second);
     }
 
-    if (options.stopOnMissing && !plan.missing().isEmpty()) {
+    if (usdz) {
+        // --- What a .usdz can't take (§7) ---
+        QStringList types;
+        int flagged = 0;
+        for (PackageFile& file : plan.files) {
+            if (file.kind == PackageFile::Kind::Missing) continue;
+            const QString suffix = QFileInfo(file.dest).suffix().toLower();
+            if (file.isRoot && suffix != QLatin1String("usd") && suffix != QLatin1String("usda") && suffix != QLatin1String("usdc")) {
+                plan.error = QObject::tr("A .usdz starts with a USD layer (.usd, .usda or .usdc), which %1 isn't").arg(file.dest);
+            }
+            if (allowedInUsdz(file.dest)) continue;
+            file.notForUsdz = true;
+            ++flagged;
+            const QString type = suffix.isEmpty() ? QObject::tr("no extension") : suffix;
+            if (!types.contains(type)) types << type;
+        }
+        if (flagged) {
+            types.sort();
+            plan.warnings << QObject::tr(
+                                 "%n file(s) are of a type a .usdz isn't meant to hold (%1): they are written, "
+                                 "but a reader that keeps to the format may skip them",
+                                 nullptr, flagged)
+                                 .arg(types.join(QStringLiteral(", ")));
+        }
+        if (plan.error.isEmpty() && plan.bytes() >= kUsdzLimit) {
+            plan.error = QObject::tr("A .usdz holds 4 GB at most, and this package is %1")
+                             .arg(QLocale().formattedDataSize(plan.bytes(), 1, QLocale::DataSizeTraditionalFormat));
+        }
+    }
+    if (plan.error.isEmpty() && options.stopOnMissing && !plan.missing().isEmpty()) {
         plan.error = QObject::tr("%n file(s) the stage uses can't be found", nullptr, int(plan.missing().size()));
     }
     return plan;
@@ -726,6 +784,116 @@ PackageResult writeToFolder(const PackagePlan& plan, const QString& destination,
     cleanup.path = old;
     result.ok = true;
     result.folder = folder;
+    result.stage = folder + QLatin1Char('/') + plan.stage;
+    return result;
+}
+
+// What OpenUSD said since `mark` was set, and the mark cleared; `fallback` when it said
+// nothing.
+QString saidSince(TfErrorMark& mark, const QString& fallback) {
+    QStringList errors;
+    for (auto it = mark.GetBegin(); it != mark.GetEnd(); ++it) errors << qs(it->GetCommentary());
+    mark.Clear();
+    return errors.isEmpty() ? fallback : errors.join(QStringLiteral("; "));
+}
+
+// writePackage() into a .usdz on disk. The layers and the files from servers are written
+// into a temporary sibling folder first; a file on disk goes into the archive from where
+// it is. OpenUSD's writer makes the archive beside `destination` and puts it there when it
+// is saved, so a cancel or a failure leaves what was there.
+PackageResult writeToUsdz(const PackagePlan& plan, const QString& destination, bool overwrite, const PackageProgress& progress) {
+    PackageResult result;
+    result.warnings = plan.warnings;
+    const auto fail = [&result](const QString& why) {
+        result.error = why;
+        return result;
+    };
+    if (!plan.ok()) return fail(plan.error);
+    if (plan.stage.isEmpty()) return fail(QObject::tr("The package has no stage"));
+    const QString archive = QDir::cleanPath(QFileInfo(destination).absoluteFilePath());
+    const QString shown = QDir::toNativeSeparators(archive);
+    if (!isUsdzName(archive)) return fail(QObject::tr("%1 doesn't end in .usdz").arg(shown));
+    if (QFileInfo(archive).isDir()) return fail(QObject::tr("%1 is a folder").arg(shown));
+    const bool existed = QFileInfo::exists(archive);
+    if (existed) {
+        if (!overwrite) return fail(QObject::tr("%1 exists").arg(shown));
+        // The archive may be one of the files it is made from: a .usdz the stage references.
+        const QString onDisk = onDiskPath(archive);
+        for (const auto& [dest, resolved] : plan.resolved) {
+            if (!isRemote(resolved) && onDiskPath(qs(resolved)) == onDisk) {
+                return fail(QObject::tr("%1 is one of the files the stage uses").arg(shown));
+            }
+        }
+    }
+    const QDir parent = QFileInfo(archive).dir();
+    if (!QDir().mkpath(parent.path())) return fail(QObject::tr("Couldn't make %1").arg(QDir::toNativeSeparators(parent.path())));
+    const QString temporary =
+        QStringLiteral("%1.partial-%2").arg(archive).arg(QRandomGenerator::global()->generate(), 8, 16, QLatin1Char('0'));
+    if (!QDir().mkdir(temporary)) return fail(QObject::tr("Couldn't make %1").arg(QDir::toNativeSeparators(temporary)));
+    struct Cleanup {
+        QString path;
+        ~Cleanup() { QDir(path).removeRecursively(); }
+    } cleanup{temporary};
+
+    TfErrorMark mark;
+    SdfZipFileWriter writer = SdfZipFileWriter::CreateNew(shown.toStdString());
+    if (!writer) return fail(QObject::tr("Couldn't write %1: %2").arg(shown, saidSince(mark, QObject::tr("it can't be made there"))));
+    // A writer that is let go saves what it has: one that didn't get every file is discarded.
+    struct Discard {
+        SdfZipFileWriter& writer;
+        ~Discard() {
+            if (writer) writer.Discard();
+        }
+    } discard{writer};
+
+    // The root layer first, which is what makes it the stage of the .usdz.
+    QList<const PackageFile*> files;
+    for (const PackageFile& file : plan.files) {
+        if (file.kind == PackageFile::Kind::Missing) continue;
+        if (file.isRoot) {
+            files.prepend(&file);
+        } else {
+            files.append(&file);
+        }
+    }
+    const qint64 total = plan.bytes();
+    const ArResolverContextBinder binder(plan.context);
+    for (const PackageFile* file : std::as_const(files)) {
+        if (progress && !progress(result.bytes, total, file->dest)) {
+            result.cancelled = true;
+            return fail(QObject::tr("Cancelled"));
+        }
+        const auto resolved = plan.resolved.find(file->dest);
+        QString source;
+        if (file->kind == PackageFile::Kind::Layer || file->remote) {
+            source = temporary + QLatin1Char('/') + file->dest;
+            if (!QDir().mkpath(parentOf(source))) return fail(QObject::tr("Couldn't make the folder of %1").arg(file->dest));
+            const bool written = file->kind == PackageFile::Kind::Layer
+                                     ? writeLayer(plan, *file, source, &result.warnings)
+                                     : resolved != plan.resolved.end() && copyFile(resolved->second, true, source) >= 0;
+            if (!written) return fail(QObject::tr("Couldn't write %1 from %2").arg(file->dest, file->source));
+        } else if (resolved != plan.resolved.end()) {
+            source = qs(resolved->second);
+        }
+        mark.SetMark();
+        if (source.isEmpty() || writer.AddFile(QDir::toNativeSeparators(source).toStdString(), file->dest.toStdString()).empty()) {
+            return fail(QObject::tr("Couldn't add %1 to the .usdz: %2")
+                            .arg(file->dest, saidSince(mark, QObject::tr("%1 can't be read").arg(file->source))));
+        }
+        ++result.files;
+        result.bytes += QFileInfo(source).size();
+    }
+    mark.SetMark();
+    if (!writer.Save()) {
+        // OpenUSD closes the file it was writing where it stopped: that is no package.
+        if (!existed) QFile::remove(archive);
+        return fail(QObject::tr("Couldn't write %1: %2").arg(shown, saidSince(mark, QObject::tr("saving it failed"))));
+    }
+    mark.Clear();
+    if (progress) progress(total, total, QString());
+    result.ok = true;
+    result.folder = archive;
+    result.stage = archive;
     return result;
 }
 
@@ -773,19 +941,27 @@ bool upload(const QString& file, const std::string& url, QString* error) {
     return true;
 }
 
-// writePackage() to a folder on a server: written to a folder on disk first, then uploaded
-// file by file, package.json last, so that a package without it is known to be incomplete.
+// writePackage() to a server: written on disk first, then uploaded. A folder goes file by
+// file, package.json last, so that a package without it is known to be incomplete; a .usdz
+// is one file.
 PackageResult writeToServer(const PackagePlan& plan, const QString& destination, bool overwrite, const PackageProgress& progress) {
     QString url = destination.trimmed();
     while (url.endsWith(QLatin1Char('/'))) url.chop(1);
+    const bool usdz = plan.options.container == PackageOptions::Container::Usdz;
     const auto at = [&url](const QString& rel) { return (url + QLatin1Char('/') + rel).toStdString(); };
-    const ArResolverContext context = stageResolverContext(at(kPackageJson));
+    // What says that a package is there: its package.json, or the .usdz itself.
+    const std::string marker = usdz ? url.toStdString() : at(kPackageJson);
+    const ArResolverContext context = stageResolverContext(marker);
     PackageResult result;
     result.warnings = plan.warnings;
+    if (usdz && !isUsdzName(url)) {
+        result.error = QObject::tr("%1 doesn't end in .usdz").arg(url);
+        return result;
+    }
     {
         const ArResolverContextBinder binder(context);
-        if (!overwrite && !ArGetResolver().Resolve(at(kPackageJson)).empty()) {
-            result.error = QObject::tr("%1 holds a package already").arg(url);
+        if (!overwrite && !ArGetResolver().Resolve(marker).empty()) {
+            result.error = usdz ? QObject::tr("%1 exists").arg(url) : QObject::tr("%1 holds a package already").arg(url);
             return result;
         }
     }
@@ -796,42 +972,59 @@ PackageResult writeToServer(const PackagePlan& plan, const QString& destination,
     }
     // Writing it here is the first half of the progress, uploading it the second.
     const qint64 bytes = std::max<qint64>(plan.bytes(), 1);
-    const PackageResult local = writeToFolder(plan, staging.filePath(QStringLiteral("package")), false,
-                                              [&progress, bytes](qint64 done, qint64, const QString& dest) {
-                                                  return !progress || progress(done, 2 * bytes, dest);
-                                              });
+    const PackageProgress firstHalf = [&progress, bytes](qint64 done, qint64, const QString& dest) {
+        return !progress || progress(done, 2 * bytes, dest);
+    };
+    const PackageResult local = usdz ? writeToUsdz(plan, staging.filePath(QStringLiteral("package.usdz")), false, firstHalf)
+                                     : writeToFolder(plan, staging.filePath(QStringLiteral("package")), false, firstHalf);
     if (!local.ok) return local;
     result = local;
     result.ok = false;
     result.folder.clear();
+    result.stage.clear();
 
-    QStringList rels;
-    QDirIterator it(local.folder, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
-    while (it.hasNext()) rels << QDir(local.folder).relativeFilePath(it.next());
-    rels.sort();
-    rels.removeOne(kPackageJson);
-    rels.append(kPackageJson);
+    // What is uploaded: the file on disk, where it goes, and its name for the progress.
+    struct Upload {
+        QString file;
+        std::string url;
+        QString name;
+    };
+    QList<Upload> uploads;
+    if (usdz) {
+        uploads << Upload{local.folder, url.toStdString(), nameOf(url)};
+    } else {
+        QStringList rels;
+        QDirIterator it(local.folder, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+        while (it.hasNext()) rels << QDir(local.folder).relativeFilePath(it.next());
+        rels.sort();
+        rels.removeOne(kPackageJson);
+        rels.append(kPackageJson);
+        for (const QString& rel : std::as_const(rels)) uploads << Upload{local.folder + QLatin1Char('/') + rel, at(rel), rel};
+    }
     const ArResolverContextBinder binder(context);
     qint64 uploaded = 0;
-    for (const QString& rel : std::as_const(rels)) {
-        if (progress && !progress(bytes + uploaded * bytes / std::max<qint64>(local.bytes, 1), 2 * bytes, rel)) {
+    for (qsizetype i = 0; i < uploads.size(); ++i) {
+        const Upload& one = uploads[i];
+        if (progress && !progress(bytes + uploaded * bytes / std::max<qint64>(local.bytes, 1), 2 * bytes, one.name)) {
             result.cancelled = true;
-            result.error = QObject::tr(
-                "Cancelled: %n file(s) of the package are on the server already, without its "
-                "package.json",
-                nullptr, int(rels.indexOf(rel)));
+            result.error = usdz ? QObject::tr("Cancelled")
+                                : QObject::tr(
+                                      "Cancelled: %n file(s) of the package are on the server already, without its "
+                                      "package.json",
+                                      nullptr, int(i));
             return result;
         }
         QString why;
-        if (!upload(local.folder + QLatin1Char('/') + rel, at(rel), &why)) {
-            result.error = QObject::tr("Couldn't upload %1: %2").arg(rel, why);
+        if (!upload(one.file, one.url, &why)) {
+            result.error = QObject::tr("Couldn't upload %1: %2").arg(one.name, why);
             return result;
         }
-        uploaded += QFileInfo(local.folder + QLatin1Char('/') + rel).size();
+        uploaded += QFileInfo(one.file).size();
     }
     if (progress) progress(2 * bytes, 2 * bytes, QString());
     result.ok = true;
     result.folder = url;
+    result.stage = usdz ? url : url + QLatin1Char('/') + plan.stage;
     return result;
 }
 
@@ -839,52 +1032,75 @@ PackageResult writeToServer(const PackagePlan& plan, const QString& destination,
 
 PackageResult writePackage(const PackagePlan& plan, const QString& destination, bool overwrite, const PackageProgress& progress) {
     if (isRemote(destination.trimmed().toStdString())) return writeToServer(plan, destination, overwrite, progress);
+    if (plan.options.container == PackageOptions::Container::Usdz) return writeToUsdz(plan, destination, overwrite, progress);
     return writeToFolder(plan, destination, overwrite, progress);
 }
 
-QStringList checkPackage(const QString& folder) {
-    const bool remote = isRemote(folder.trimmed().toStdString());
-    QString base = folder.trimmed();
+QStringList checkPackage(const QString& package, const QStringList& knownMissing) {
+    const bool remote = isRemote(package.trimmed().toStdString());
+    QString base = package.trimmed();
     while (remote && base.endsWith(QLatin1Char('/'))) base.chop(1);
-    if (!remote) base = onDiskPath(QDir::cleanPath(QFileInfo(folder).absoluteFilePath()));
+    if (!remote) base = onDiskPath(QDir::cleanPath(QFileInfo(package).absoluteFilePath()));
+    const bool usdz = isUsdzName(base) && (remote || !QFileInfo(base).isDir());
     const QString jsonPath = base + QLatin1Char('/') + kPackageJson;
     // On disk: no search paths and none of usdcc's environments, only what is in the
     // package. On a server: the server's own context, as the package would be opened.
-    const ArResolverContext context = remote ? stageResolverContext(jsonPath.toStdString())
+    const ArResolverContext context = remote ? stageResolverContext((usdz ? base : jsonPath).toStdString())
                                              : ArResolverContext(ArDefaultResolverContext());
     const ArResolverContextBinder binder(context);
 
-    QByteArray jsonBytes;
-    if (remote) {
-        const ArResolvedPath resolved = ArGetResolver().Resolve(jsonPath.toStdString());
-        const std::shared_ptr<ArAsset> asset = resolved.empty() ? nullptr : ArGetResolver().OpenAsset(resolved);
-        if (asset && asset->GetBuffer()) jsonBytes = QByteArray(asset->GetBuffer().get(), qsizetype(asset->GetSize()));
-    } else {
-        QFile file(jsonPath);
-        if (file.open(QIODevice::ReadOnly)) jsonBytes = file.readAll();
+    QSet<QString> missing(knownMissing.begin(), knownMissing.end());
+    // A .usdz is its own stage, and has no package.json.
+    QString stagePath = base;
+    if (!usdz) {
+        QByteArray jsonBytes;
+        if (remote) {
+            const ArResolvedPath resolved = ArGetResolver().Resolve(jsonPath.toStdString());
+            const std::shared_ptr<ArAsset> asset = resolved.empty() ? nullptr : ArGetResolver().OpenAsset(resolved);
+            if (asset && asset->GetBuffer()) jsonBytes = QByteArray(asset->GetBuffer().get(), qsizetype(asset->GetSize()));
+        } else {
+            QFile file(jsonPath);
+            if (file.open(QIODevice::ReadOnly)) jsonBytes = file.readAll();
+        }
+        if (jsonBytes.isEmpty()) return {QObject::tr("%1 has no %2").arg(QDir::toNativeSeparators(package), kPackageJson)};
+        const QJsonObject json = QJsonDocument::fromJson(jsonBytes).object();
+        const QString stage = json.value(QLatin1String("stage")).toString();
+        if (stage.isEmpty()) return {QObject::tr("%1 names no stage").arg(kPackageJson)};
+        for (const QJsonValue& value : json.value(QLatin1String("missing")).toArray()) {
+            missing.insert(value.toObject().value(QLatin1String("path")).toString());
+        }
+        stagePath = base + QLatin1Char('/') + stage;
     }
-    if (jsonBytes.isEmpty()) return {QObject::tr("%1 has no %2").arg(QDir::toNativeSeparators(folder), kPackageJson)};
-    const QJsonObject json = QJsonDocument::fromJson(jsonBytes).object();
-    const QString stage = json.value(QLatin1String("stage")).toString();
-    if (stage.isEmpty()) return {QObject::tr("%1 names no stage").arg(kPackageJson)};
-    QSet<QString> missing;
-    for (const QJsonValue& value : json.value(QLatin1String("missing")).toArray()) {
-        missing.insert(value.toObject().value(QLatin1String("path")).toString());
-    }
-    const QString stagePath = base + QLatin1Char('/') + stage;
     if (remote ? ArGetResolver().Resolve(stagePath.toStdString()).empty() : !QFileInfo::exists(stagePath)) {
-        return {QObject::tr("The stage %1 isn't in the package").arg(stage)};
+        return {usdz ? QObject::tr("%1 isn't there").arg(QDir::toNativeSeparators(package))
+                     : QObject::tr("The stage %1 isn't in the package").arg(stagePath.mid(base.size() + 1))};
     }
-    // A path's place in the package; empty when it isn't in it.
+    // Whether `path` is the .usdz itself.
+    const auto isPackage = [&](const std::string& path) {
+        if (remote) return isRemote(path) && qs(displayAssetPath(path)) == base;
+        return !isRemote(path) && onDiskPath(qs(path)) == base;
+    };
+    // A path's place in the package; empty when it isn't in it. In a .usdz, the path
+    // between its brackets.
     const auto relOf = [&](const std::string& path) {
+        if (usdz) {
+            if (!ArIsPackageRelativePath(path)) return QString();
+            const std::pair<std::string, std::string> split = ArSplitPackageRelativePathOuter(path);
+            return isPackage(split.first) ? qs(split.second) : QString();
+        }
         if (remote) return isRemote(path) ? relativeTo(base, qs(displayAssetPath(path))) : QString();
         return isRemote(path) ? QString() : relativeTo(base, onDiskPath(qs(path)));
     };
 
     QStringList problems;
     const auto inside = [&](std::string path, const QString& what) {
-        if (ArIsPackageRelativePath(path)) path = ArSplitPackageRelativePathOuter(path).first;
-        if (relOf(path).isEmpty()) problems << QObject::tr("%1 is outside the package: %2").arg(what, qs(displayAssetPath(path)));
+        if (usdz) {
+            if (isPackage(path) || !relOf(path).isEmpty()) return;
+        } else {
+            if (ArIsPackageRelativePath(path)) path = ArSplitPackageRelativePathOuter(path).first;
+            if (!relOf(path).isEmpty()) return;
+        }
+        problems << QObject::tr("%1 is outside the package: %2").arg(what, qs(displayAssetPath(path)));
     };
     std::vector<SdfLayerRefPtr> layers;
     std::vector<std::string> assets;

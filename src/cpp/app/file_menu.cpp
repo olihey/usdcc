@@ -392,11 +392,12 @@ void buildFileMenu(AppContext& ctx) {
         usdcc::usd::mesh_import::importInteractively(stageManager, *undoManager, &window);
     });
     // File > Package Stage... (docs/STAGE_PACKAGE.md): the current stage and every file it
-    // uses, into a folder that opens anywhere. Below Save Stage As, before Close Stage.
+    // uses, into a folder or a .usdz that opens anywhere. Below Save Stage As, before Close
+    // Stage.
     auto* packageAction = new QAction(QObject::tr("&Package Stage..."), fileMenu);
     fileMenu->insertAction(closeStageAction, packageAction);
     packageAction->setObjectName(QStringLiteral("filePackageStage"));
-    packageAction->setStatusTip(QObject::tr("Write the current stage and every file it uses into a folder"));
+    packageAction->setStatusTip(QObject::tr("Write the current stage and every file it uses into a folder or a .usdz"));
     QObject::connect(packageAction, &QAction::triggered, &window, [&stageManager, stageOpener, &window]() {
         const usdcc::usd::StageRefPtr stage = stageManager.currentStage();
         if (!stage) return;

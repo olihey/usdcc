@@ -1,13 +1,16 @@
 #pragma once
 
 // File > Package Stage... (docs/STAGE_PACKAGE.md): a stage and every file it uses, written
-// into a folder, on disk or on a server, that opens on another machine with nothing else.
+// into a folder or a .usdz, on disk or on a server, that opens on another machine with
+// nothing else.
 //
 // - scanPackage() finds the files and where each goes, and writes nothing (§6.1).
 // - writePackage() writes them into a temporary sibling of the destination and renames it
 //   when done, so that a cancel or a failure leaves no half package.
 // - checkPackage() opens a package with no search paths and says what doesn't resolve
 //   inside it.
+//
+// A .usdz (§3, §7) always has the stage on top, holds no package.json, and is 4 GB at most.
 
 #include "usdcc/core/export.h"
 
@@ -33,6 +36,11 @@ struct USDCC_USD_UI_API PackageOptions {
         KeepProject,  // every file where it is below the package root (§4.2)
     };
     Layout layout = Layout::StageOnTop;
+    enum class Container {
+        Folder,  // a folder with package.json in it
+        Usdz,    // one .usdz file: Stage on top whatever `layout` says, no package.json (§4.3)
+    };
+    Container container = Container::Folder;
     bool nameItStage = false;        // the root layer as stage.usd; Stage on top only
     bool hideOriginalPaths = false;  // _external/0/, _external/1/... (§4.3)
     bool stopOnMissing = false;      // false: a missing file is listed and skipped
@@ -55,6 +63,7 @@ struct USDCC_USD_UI_API PackageFile {
     bool outside = false;    // outside the package root: under _external/
     QString renamed;         // why its name in the package isn't its own; empty: it is
     bool isRoot = false;     // the stage's root layer
+    bool notForUsdz = false;  // of a type a .usdz may not hold (§7); set for that container only
 };
 
 // What scanPackage() found. The layers are held, so that unsaved edits are written as
@@ -80,6 +89,7 @@ struct USDCC_USD_UI_API PackagePlan {
     int fileCount() const;  // what will be written, missing files left out
     qint64 bytes() const;   // of the files whose size is known
     QStringList missing() const;
+    QStringList missingDests() const;  // where in the package the missing files would be
 };
 
 // Finds what `stage` uses (UsdUtilsComputeAllDependencies, under the stage's resolver
@@ -95,7 +105,8 @@ struct USDCC_USD_UI_API PackageResult {
     bool ok = false;
     bool cancelled = false;
     QString error;
-    QString folder;      // the package
+    QString folder;      // the package: its folder, or the .usdz
+    QString stage;       // what opens it: the root layer in the folder, or the .usdz
     int files = 0;       // written
     qint64 bytes = 0;    // written
     QStringList warnings;
@@ -106,14 +117,22 @@ struct USDCC_USD_UI_API PackageResult {
 // server (webdav://, usdcc://, s3://) it is made on disk and then uploaded through the
 // resolvers, package.json last: one that stops halfway leaves files without it. There,
 // `overwrite` replaces the files of the same names and leaves the others.
+//
+// For a .usdz, `destination` is the file, its name ending in .usdz. The root layer is its
+// first file, and nothing in it is compressed. On a server it is one upload.
 USDCC_USD_UI_API PackageResult writePackage(const PackagePlan& plan, const QString& destination, bool overwrite = false,
                                             const PackageProgress& progress = {});
 
-// What of the package at `folder` doesn't open from inside it: its stage opened with no
-// search paths (on a server, with the server's own context), every file it uses resolved,
-// each one found outside the folder or not at all named. The missing files that
-// package.json lists are left out. Empty: none.
-USDCC_USD_UI_API QStringList checkPackage(const QString& folder);
+// What of the package at `package` (a folder, or a .usdz) doesn't open from inside it: its
+// stage opened with no search paths (on a server, with the server's own context), every
+// file it uses resolved, each one found outside the package or not at all named. The
+// missing files that package.json lists are left out, and those of `missing`
+// (PackagePlan::missingDests()), for a .usdz, which has no package.json. Empty: none.
+USDCC_USD_UI_API QStringList checkPackage(const QString& package, const QStringList& missing = {});
+
+// Whether a .usdz may hold a file of this name (§7): a USD layer, png, jpg, exr, avif or
+// audio, as OpenUSD's own check of a package has it.
+USDCC_USD_UI_API bool allowedInUsdz(const QString& name);
 
 // A file name that is safe on every target (docs/STAGE_PACKAGE.md §5): NFC, no character
 // or name that Windows refuses, no trailing dot or space. `<UDIM>` is kept.
