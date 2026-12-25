@@ -5,11 +5,13 @@ stage or between stages (and between usdcc windows), Duplicate, Make Local, Extr
 four ways of making a stage self-contained, one of which keeps variant sets switchable. They
 share a few building blocks (§3), so they're planned together.
 
-**Status:** planned 2026-11-30. Of the plan, only import's Copy into the stage is built,
-2026-12-25, on its own code ([MESH_IMPORT.md](MESH_IMPORT.md) §3.1), to move onto `copyPrims()`
-when that exists; §2 says what was built apart from the plan. "Checked" below means read in
-this repository or in OpenUSD 26.08's headers; everything else is an assumption until it's
-tried.
+**Status:** planned 2026-11-30. Built: the snapshot, the copy and the fix-ups of §3
+(`usdcc/usd/prim_copy.h`), and §4's Copy, Cut, Paste and Duplicate
+(`usdcc/usd/prim_clipboard.h`). [CROSS_STAGE.md](CROSS_STAGE.md) §11.1 says what they do and
+where they differ from this page. Import's Copy into the stage is built too, 2026-12-25, on
+its own code ([MESH_IMPORT.md](MESH_IMPORT.md) §3.1), still to move onto `copyPrims()`; §2
+says what was built apart from the plan. "Checked" below means read in this repository or in
+OpenUSD 26.08's headers; everything else is an assumption until it's tried.
 
 ## 1. Decisions
 
@@ -19,8 +21,9 @@ tried.
 - **Copy takes a snapshot at once** (§3.1): the prims go into an anonymous clipboard layer, their
   asset paths made absolute. A paste after the source stage has changed or closed still pastes
   what was copied.
-- **Two kinds of copy:** *as composed* (the prim as shown, flattened; the default between
-  stages) and *as authored* (the stage's own layers merged, references to other files kept).
+- **Two kinds of copy:** *as authored* (the stage's own layers merged, references to other
+  files kept; the default, within a stage and between two) and *as composed* (the prim as shown,
+  flattened; only when asked for). *Decided 2026-12-18,* [CROSS_STAGE.md](CROSS_STAGE.md) §4.1.
 - **Only the target changes,** as one undo step in its edit target. A source is never edited,
   except by Extract to File and Make Local, whose source is the target.
 - **What OpenUSD has is used as it is:** `UsdUtilsFlattenLayerStack`, `UsdUtilsLocalizeAsset`,
@@ -47,15 +50,16 @@ tried.
 - **OpenUSD 26.08** has `UsdUtilsFlattenLayerStack()` (with a callback for asset paths,
   `UsdUtilsFlattenLayerStackResolveAssetPath`), `UsdUtilsLocalizeAsset()`,
   `UsdUtilsComputeAllDependencies()` and `UsdUtilsCreateNewUsdzPackage()`.
-- **Not there:** prim Duplicate, Copy and Paste in the Outliner, Make Local, Extract to File,
-  Flatten Layer Stack and Collect Files as commands.
+- **Not there:** Make Local and Extract to File. Duplicate, Copy, Cut and Paste are built
+  (the status above).
 - **Built since, apart from this plan:** the Layers panel's Flatten Sublayers and Flatten to
   File..., on `UsdUtilsFlattenLayerStack`, and File > Package Stage..., which collects a stage's
   files into a folder ([STAGE_PACKAGE.md](STAGE_PACKAGE.md) §10).
 
-*Not checked yet:* whether `UsdStage::Flatten()` anchors relative asset paths (the snapshot must
-have them absolute, §3.1); how `primsAsUsda()` handles a prim inside an instance, and a binding
-to a material outside the copied prims.
+*Checked since:* `UsdStage::Flatten()` anchors relative asset paths to the layer they were
+written in (`prim_copy_rewrites_asset_paths` in `tests/prim_copy_test.cpp`). *Not checked yet:*
+how `primsAsUsda()` handles a prim inside an instance, and a binding to a material outside the
+copied prims.
 
 ## 3. The building blocks
 
@@ -111,9 +115,9 @@ or beside `mesh_import`'s), each tested on its own:
 | Tool | Where | Source → target | Built on |
 |---|---|---|---|
 | **Copy, Cut, Paste** | Edit menu and the Outliner's menu, Ctrl/Cmd+C/X/V; Paste under the one selected prim, else the default prim | selection → snapshot → `copyPrims` | §3.1, §3.2 |
-| **Paste as Authored** | Edit > Paste Special | the snapshot's "as authored" form | §3.1 |
+| **Paste Flattened** | Edit > Paste Special | the snapshot's "as composed" form | §3.1 |
 | **Duplicate** | Outliner, Ctrl/Cmd+D | the prims → their parent, renamed | `copyPrims` from the edit target, or as composed when they're from elsewhere |
-| **Drag prims between Outliners** | Two stages' Outliners ([FILE_DROP.md](FILE_DROP.md) §9 #3) | as Paste | §3.1, §3.2 |
+| **Drag prims between Outliners** | Two stages' Outliners ([CROSS_STAGE.md](CROSS_STAGE.md) §6.2) | as Paste | §3.1, §3.2 |
 | **Copy into the stage** *(built)* | File > Import's third mode ([MESH_IMPORT.md](MESH_IMPORT.md) §3.1) | a plugin's layer → the edit target; textures still written out, as only a `.usdz` holds images | `mesh_import::authorCopy()` for now; §3.2, §3.3 |
 | **Make Local** | A reference's or payload's ⋮ menu, the Outliner (§5.1) | the arc's contents → the prim, the arc removed | §3.2, §6 for variants |
 | **Extract to File** | Outliner (§5.2) | prims → a new layer, referenced back | §3.1 in reverse |
@@ -204,8 +208,10 @@ way to drop LODs or looks a delivery doesn't need.
 
 1. **Cut across stages:** a Cut in one stage and a Paste in another is a move between files. Allowed,
    as two undo steps (one per stage)? Recommended: **yes**, and say so in the notification.
+   *Decided 2026-12-18: yes* ([CROSS_STAGE.md](CROSS_STAGE.md) §1).
 2. **Paste as composed or as authored by default?** Recommended: **as composed** between stages,
-   **as authored** within one stage (where the arcs still resolve).
+   **as authored** within one stage (where the arcs still resolve). *Decided 2026-12-18: as
+   authored everywhere,* flattened only when asked for ([CROSS_STAGE.md](CROSS_STAGE.md) §4.1).
 3. **Where `/__Flattened` lives** (§6.2): a hidden root scope, or under each prim? Recommended: one
    root scope, as prototypes are kept.
 4. **Peers:** Send To > Selected Prims and a shared stage's paste ([SHARED_STAGE.md](SHARED_STAGE.md))

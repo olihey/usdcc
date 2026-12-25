@@ -27,6 +27,8 @@ Step by step, in [guides](guides/README.md):
 | [USDA_VIEW.md](USDA_VIEW.md) | A layer or the flattened stage as USDA text, to read and to edit |
 | [SHOW_PRIMS.md](SHOW_PRIMS.md) | A look into a file's prims without opening it as a stage |
 | [VALIDATION.md](VALIDATION.md) | Checking a stage with OpenUSD's validators and rules written in Python |
+| [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) | Copy, Cut, Paste and Duplicate of prims; Make Local, Extract to File and flattening are planned |
+| [CROSS_STAGE.md](CROSS_STAGE.md) | Prims between two open stages: the clipboard works, and a Cut pasted elsewhere is a move; dragging and referencing are planned |
 | [STAGE_DIFF.md](STAGE_DIFF.md) | What differs between two stages or two layers: the Stage Diff panel, `usdcc_node diff` and Python |
 | [STAGE_PACKAGE.md](STAGE_PACKAGE.md) | File > Package Stage: a stage and all its files in one folder; a zip, a usdz and a flattened package are planned |
 
@@ -194,7 +196,6 @@ next to Houdini, Maya and Blender, in the order to add it.
 | Page | What it plans |
 |---|---|
 | [ASSET_BROWSER.md](ASSET_BROWSER.md) | A panel of models, materials, textures and HDRIs, with thumbnails and libraries |
-| [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) | Copy and paste of prims, Duplicate, Make Local, flattening |
 | [FILE_DROP.md](FILE_DROP.md) | Dropping files onto the viewport, the Outliner and other panels |
 | [BLENDER_IMPORT.md](BLENDER_IMPORT.md) | Importing `.blend` files |
 | [PYTHON_RESOLVER.md](PYTHON_RESOLVER.md) | Answering asset paths from a studio's own system, in Python |

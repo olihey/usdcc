@@ -57,7 +57,8 @@ PXR_NS::SdfPath pathAfterMoves(const PXR_NS::SdfPath& path, const PrimMoves& mov
 bool editTargetReaches(const PXR_NS::UsdPrim& prim) {
     if (!prim) return false;
     const PXR_NS::UsdEditTarget target = prim.GetStage()->GetEditTarget();
-    return target.GetMapFunction().IsIdentity() || target.MapToSpecPath(prim.GetPath()).ContainsPrimVariantSelection();
+    // Its paths alone: a sublayer with a time offset still holds every prim at its own path.
+    return target.GetMapFunction().IsIdentityPathMapping() || target.MapToSpecPath(prim.GetPath()).ContainsPrimVariantSelection();
 }
 
 void removeEmptyOvers(const PXR_NS::SdfLayerHandle& layer, PXR_NS::SdfPath specPath) {

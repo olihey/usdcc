@@ -17,6 +17,7 @@
 #include "usdcc/usd/layer_stack.h"
 #include "usdcc/usd/light_gizmos.h"
 #include "usdcc/usd/prim_actions.h"
+#include "usdcc/usd/prim_clipboard.h"
 #include "usdcc/usd/prim_context_menu.h"
 #include "usdcc/usd/renderer_settings.h"
 #include "render/setting_sections.h"
@@ -943,6 +944,11 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
         // this->: the constructor parameter `stageManager` shadows the accessor here.
         StageManager* stages = this->stageManager();
         deletePrimsAsking(*m_undoManager, stages, currentStageNow, stages->selectedPaths(currentStageNow), this);
+    });
+    connect(m_viewport, &HydraViewportWindow::clipboardRequested, this, [this](prim_clipboard::Command command) {
+        const StageRefPtr currentStageNow = currentStage();
+        if (!m_undoManager || !currentStageNow) return;
+        prim_clipboard::run(command, *m_undoManager, this->stageManager(), currentStageNow, this);
     });
     connect(m_viewport, &HydraViewportWindow::cameraChanged, this, [this]() {
         if (activeViewport() == this) activeViewportChanged()();

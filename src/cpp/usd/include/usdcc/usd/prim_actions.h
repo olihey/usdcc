@@ -122,9 +122,11 @@ enum class DeleteMode {
 // One undo step for all of them. Removed prims take with them, in the edit target,
 // relationship targets and connections pointing into them, the root layer's
 // defaultPrim when it's one of them, and their names in child order lists.
-// Empty if done (or nothing to do), else why not, with nothing changed.
+// Empty if done (or nothing to do), else why not, with nothing changed. `description` is
+// the undo step's text, for a caller whose step isn't a delete to its user (Cut); empty
+// means "Delete Chair" or "Deactivate Chair".
 QString deletePrims(UndoManager& undo, const StageRefPtr& stage, const std::vector<PXR_NS::SdfPath>& paths,
-                    DeleteMode mode = DeleteMode::Deactivate);
+                    DeleteMode mode = DeleteMode::Deactivate, const QString& description = {});
 
 // Inside an undo step: removes the prim when the edit target holds all of it, else
 // deactivates it, leaving the edit target's overrides as they are. Returns whether

@@ -82,9 +82,9 @@ void populatePrimMenu(QMenu* menu, const PrimMenuContext& context);
 QString deleteQuestion(const prim_actions::DeletePlan& plan, const std::string& editTargetName);
 // What the Delete key and menu entry do: asks deleteQuestion() if there is one, deletes,
 // then drops the deleted prims from `stageManager`'s selection (it may be null). False
-// when cancelled or refused.
+// when cancelled or refused. `description` is prim_actions::deletePrims()'s.
 bool deletePrimsAsking(UndoManager& undo, StageManager* stageManager, const StageRefPtr& stage,
-                       const std::vector<PXR_NS::SdfPath>& paths, QWidget* dialogParent);
+                       const std::vector<PXR_NS::SdfPath>& paths, QWidget* dialogParent, const QString& description = {});
 
 // A non-modal dialog with prim_actions::info(), and a Copy button.
 QWidget* showPrimInfo(const PXR_NS::UsdPrim& prim, QWidget* parent);

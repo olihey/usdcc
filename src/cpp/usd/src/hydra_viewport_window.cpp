@@ -17,6 +17,7 @@
 #include "usdcc/usd/camera_gizmos.h"
 #include "usdcc/usd/light_gizmos.h"
 #include "usdcc/usd/physics_overlay.h"
+#include "usdcc/usd/prim_clipboard.h"
 #include "usdcc/usd/prim_selection.h"
 #include "usdcc/usd/scene_bounds.h"
 #include "usdcc/usd/stage_camera.h"
@@ -2423,6 +2424,15 @@ void HydraViewportWindow::keyPressEvent(QKeyEvent* event) {
         Q_EMIT deleteRequested();
         event->accept();
         return;
+    }
+    if (!m_dragging) {
+        for (const prim_clipboard::Command command : {prim_clipboard::Command::Cut, prim_clipboard::Command::Copy,
+                                                      prim_clipboard::Command::Paste, prim_clipboard::Command::Duplicate}) {
+            if (!prim_clipboard::matches(*event, command)) continue;
+            Q_EMIT clipboardRequested(command);
+            event->accept();
+            return;
+        }
     }
     const QKeyCombination hold = showAllGizmosKey();
     const Qt::KeyboardModifiers modifiers =

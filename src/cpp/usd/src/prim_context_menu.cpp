@@ -1,5 +1,7 @@
 #include "usdcc/usd/prim_context_menu.h"
 
+#include "usdcc/usd/prim_clipboard.h"
+
 #include "usdcc/core/log.h"
 #include "usdcc/core/qt_text.h"
 #include "usdcc/usd/asset_path_menu.h"
@@ -310,6 +312,12 @@ void populatePrimMenu(QMenu* menu, const PrimMenuContext& context) {
         }
     }
 
+    // Cut, Copy, Paste and Duplicate, on the selection (docs/COPY_AND_FLATTEN.md §4).
+    if (context.stageManager) {
+        menu->addSeparator();
+        prim_clipboard::addMenuEntries(menu, &undo, context.stageManager, [stage]() { return stage; }, context.dialogParent);
+    }
+
     menu->addSeparator();
     QAction* remove = menu->addAction(tr("Delete"), menu, [&undo, stageManager = context.stageManager, stage, paths, parent = context.dialogParent]() {
         deletePrimsAsking(undo, stageManager, stage, paths, parent);
@@ -357,6 +365,12 @@ void populateEmptySpaceMenu(QMenu* menu, StageManager* stageManager, const Stage
     addCreateEntries(create, stageManager, stage, undo, {PXR_NS::SdfPath::AbsoluteRootPath(), why});
     create->menuAction()->setEnabled(why.isEmpty());
     create->menuAction()->setToolTip(why);
+    // Paste, as with nothing selected: under the default prim, or at the root.
+    if (stage && undo) {
+        menu->addSeparator();
+        prim_clipboard::addMenuEntries(
+            menu, undo, stageManager, [stage]() { return stage; }, menu->parentWidget(), prim_clipboard::Where::EmptySpace);
+    }
 }
 
 PrimMenuEntries& PrimMenuEntries::instance() {
@@ -428,7 +442,7 @@ QString deleteQuestion(const prim_actions::DeletePlan& plan, const std::string& 
 }
 
 bool deletePrimsAsking(UndoManager& undo, StageManager* stageManager, const StageRefPtr& stage,
-                       const std::vector<PXR_NS::SdfPath>& paths, QWidget* dialogParent) {
+                       const std::vector<PXR_NS::SdfPath>& paths, QWidget* dialogParent, const QString& description) {
     if (!stage || paths.empty()) return false;
     const prim_actions::DeletePlan plan = prim_actions::planDelete(stage->usdStage(), paths);
     prim_actions::DeleteMode mode = prim_actions::DeleteMode::Deactivate;
@@ -467,7 +481,7 @@ bool deletePrimsAsking(UndoManager& undo, StageManager* stageManager, const Stag
         }
     }
     const UndoManager::SelectionScope selection(undo, stage);  // undo brings the selection back with the prims
-    const QString why = prim_actions::deletePrims(undo, stage, paths, mode);
+    const QString why = prim_actions::deletePrims(undo, stage, paths, mode, description);
     if (!why.isEmpty()) USDCC_LOG_WARNING("usdcc.stage", "{}", why.toStdString());
     if (stageManager) {
         std::vector<PXR_NS::SdfPath> selected = stageManager->selectedPaths(stage);
