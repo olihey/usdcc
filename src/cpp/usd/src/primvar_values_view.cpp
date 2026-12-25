@@ -543,7 +543,7 @@ PrimvarValuesView::PrimvarValuesView(QWidget* parent)
     m_table->addAction(copyAction);
     m_table->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_table, &QTableView::customContextMenuRequested, this, [this, copyAction](const QPoint& pos) {
-        QMenu menu(this);
+        QMenu menu(window());
         menu.addAction(copyAction);
         const int column = m_table->columnAt(pos.x());
         if (column >= 0) {

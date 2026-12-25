@@ -155,7 +155,7 @@ PrimvarsViewPanel::PrimvarsViewPanel(StageManager* stageManager, StageRefPtr sta
     connect(m_tabs->tabBar(), &QTabBar::customContextMenuRequested, this, [this](const QPoint& pos) {
         const int index = m_tabs->tabBar()->tabAt(pos);
         if (index < 0 || !::usdcc::usd::hooks().openView) return;
-        QMenu menu(this);
+        QMenu menu(window());
         menu.addAction(tr("Open in Own Panel"), this, [this, index]() { openTab(index); });
         menu.exec(m_tabs->tabBar()->mapToGlobal(pos));
     });
@@ -481,7 +481,7 @@ void PrimvarsViewPanel::selectSourceOf(QTreeWidgetItem* item) {
 void PrimvarsViewPanel::showRowMenu(const QPoint& pos) {
     QTreeWidgetItem* item = m_list->itemAt(pos);
     if (!item) return;
-    QMenu menu(this);
+    QMenu menu(window());
     fillRowMenu(&menu, item);
     if (menu.isEmpty()) return;
     menu.exec(m_list->viewport()->mapToGlobal(pos));

@@ -568,7 +568,7 @@ CurveEditorViewPanel::CurveEditorViewPanel(StageManager* stageManager, StageRefP
         if (const std::optional<std::pair<int, double>> key = m_view->keyAt(position)) {
             if (!isPicked(key->first, key->second)) pickKey(key->first, key->second, false);
         }
-        QMenu menu(this);
+        QMenu menu(window());
         populateKeyMenu(&menu);
         menu.exec(m_view->mapToGlobal(position));
     });
@@ -652,7 +652,7 @@ void CurveEditorViewPanel::showTreeMenu(const QPoint& position) {
     const StageRefPtr stage = currentStage();
     const UsdAttribute attribute = stage ? stage->usdStage()->GetAttributeAtPath(SdfPath(path)) : UsdAttribute();
     if (!attribute) return;
-    QMenu menu(this);
+    QMenu menu(window());
     menu.setToolTipsVisible(true);
     menu.addAction(tr("Convert to Curve"), this, [this, path]() { convertToCurve(path); })
         ->setEnabled(anim::canHaveCurve(attribute) && attribute.GetNumTimeSamples() > 0);

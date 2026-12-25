@@ -80,7 +80,7 @@ protected:
             QLabel::contextMenuEvent(event);
             return;
         }
-        QMenu menu(this);
+        QMenu menu(window());
         const QString path = m_path;
         menu.addAction(AttributesViewPanel::tr("Copy Path"),
                        [path]() { QGuiApplication::clipboard()->setText(path); });

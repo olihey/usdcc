@@ -374,7 +374,7 @@ void OutlinerViewPanel::showPrimMenu(const QPoint& pos) {
     const QModelIndex index = m_treeView->indexAt(pos);
     if (!index.isValid()) {
         // Empty space: creating at the root. The selection stays as it is.
-        QMenu menu(this);
+        QMenu menu(window());
         populateEmptySpaceMenu(&menu, stageManager(), currentStage(), m_undoManager.get());
         menu.exec(m_treeView->viewport()->mapToGlobal(pos));
         return;
@@ -394,7 +394,7 @@ void OutlinerViewPanel::showPrimMenu(const QPoint& pos) {
     context.dialogParent = this;
     context.move = [this](int direction) { moveSelectedPrim(direction); };
     context.loadChanged = [this]() { dropMissingSelection(); };
-    QMenu menu(this);
+    QMenu menu(window());
     populatePrimMenu(&menu, context);
     menu.exec(m_treeView->viewport()->mapToGlobal(pos));
 }

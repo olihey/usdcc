@@ -296,7 +296,7 @@ void PropertyRow::updateBadge() {
 }
 
 void PropertyRow::contextMenuEvent(QContextMenuEvent* event) {
-    QMenu menu(this);
+    QMenu menu(window());
     menu.addAction(tr("Copy Value"), this, [this]() {
         QApplication::clipboard()->setText(QString::fromStdString(formatValue(m_editor->value(), 6, 64)));
     });

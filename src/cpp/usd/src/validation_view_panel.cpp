@@ -979,7 +979,7 @@ void ValidationViewPanel::showMenu(const QPoint& pos) {
     const QModelIndex clicked = m_tree->indexAt(pos);
     const Finding* found = m_model->finding(clicked);
     const validation::Rule* rule = m_model->ruleOf(clicked);
-    QMenu menu(this);
+    QMenu menu(window());
     QAction* copy = menu.addAction(tr("Copy"), this, [lines]() { QApplication::clipboard()->setText(lines.join(QLatin1Char('\n'))); });
     copy->setEnabled(!lines.isEmpty());
     menu.addAction(tr("Copy All Findings"), this, [this]() {
