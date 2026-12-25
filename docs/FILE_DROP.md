@@ -1,14 +1,14 @@
-# Dropping Files into usdcc (plan)
+# Dropping Files into usdcc
 
 Drag a file from Finder or Explorer onto a viewport, the Outliner, the Attribute Editor, the
-Layer Editor or the tab bar. What happens depends on where it lands, never on a dialog. A USD file
+Layer Editor or the window. What happens depends on where it lands, never on a dialog. A USD file
 gets a reference. Any other format goes through the import in [MESH_IMPORT.md](MESH_IMPORT.md)
 first.
 
-**Status:** planned 2026-11-29. Built: phase 1, USD files onto the Outliner and a viewport, and
-phase 2, other formats through the import (§8.1). The drop menu and the other targets
-(phases 3 and 4) aren't built. "Checked" below means read in this repository; everything else
-is an assumption until it's tried.
+**Status:** planned 2026-11-29, all four phases built: USD files onto the Outliner and a
+viewport, other formats through the import (§8.1), the drop menu and the other targets
+(§8.2). §8.1 and §8.2 say what the code does where it differs from the plan above them. A
+real drag from the file manager hasn't been tried: every test sends the drag's events.
 
 ## 1. Decisions
 
@@ -37,7 +37,7 @@ is an assumption until it's tried.
 | The Composition section of the Attribute Editor | Adds the arc **to the prim being shown**, no new prim |
 | An asset field (a texture, a reference's file) | Sets that path |
 | The Layer Editor | Adds the file as a **sublayer**, at the drop indicator's position |
-| The tab bar, or a viewport with no stage | **Opens** the file as a stage, as File > Open Stage does |
+| The window where no panel takes it, or a viewport with no stage | **Opens** the file as a stage, as File > Open Stage does |
 
 The rows that make a new prim follow the Outliner's drag-to-move rules
 ([OUTLINER_REPARENT.md](OUTLINER_REPARENT.md) §1): onto a row, between rows, onto the empty space.
@@ -153,8 +153,8 @@ Drop "chair_model.usd" on /World/Chair
 - **Clashing types:** if `/World/Chair` is a `Mesh` and the file's root is an `Xform`, the
   stronger opinion wins without a word. The menu entry gets a ⚠ and the tooltip says which type
   will win.
-- **The edit target** gets the arc, through `prim_actions::addArc()` (`prim_actions.cpp:1169`),
-  at the front of the prepend list, as the Composition section's + does.
+- **The edit target** gets the arc, through `prim_actions::addArc()`, after the prepended
+  entries there are, as the Composition section's + does.
 
 ## 6. Accepting a drop
 
@@ -193,7 +193,7 @@ step.
 | **1. Viewport and Outliner, USD files** | §3 and §6 for `.usd*`: the viewport's drag events (§3.4, checked first), `pickPoint`, the overlay; the Outliner's `DragDrop`; reference and Shift for payload; names, undo, selection | Drops onto a row, between rows, onto empty space; the viewport's parent and position on a hit, on a miss, at the horizon; Shift; a refused target; undo |
 | **2. Other formats** | Non-USD files through `importAsset()` ([MESH_IMPORT.md](MESH_IMPORT.md) phase 2), with the settings' defaults | A `.glb` dropped onto a row converts and references |
 | **3. The drop menu** | §5 with §5.1's checks | Each entry; the missing defaultPrim and the clashing type |
-| **4. The other targets** | The Attribute Editor's Composition section and asset fields, the Layer Editor, the tab bar | A sublayer at the indicator's position; an asset field set; a stage opened |
+| **4. The other targets** | The Attribute Editor's Composition section and asset fields, the Layer Editor, the window | A sublayer at the indicator's position; an asset field set; a stage opened |
 
 ### 8.1 What phases 1 and 2 have
 
@@ -251,7 +251,7 @@ events through a `DropHandler` its panel sets, and finds the place
 - **The note and the marker** are the HUD's (`HudInput::dropNote`, `dropMarker`): the note in
   place of the rollover beside the cursor, shown with the HUD's text off too, and a ring
   where the prim will land. A refusal is in another color.
-- **A viewport with no stage** refuses the drop until phase 4 opens the file there.
+- **A viewport with no stage** opens the file (§8.2).
 
 Not built, or not as planned:
 
@@ -261,6 +261,69 @@ Not built, or not as planned:
 - **A pick while dragging** hasn't run in a test: there's no Hydra offscreen, so every
   tested drop lands on the ground plane.
 - **A real drag from the file manager** hasn't been tried on any of the three systems.
+
+### 8.2 What phases 3 and 4 have
+
+**The drop menu** (§5; `tests/file_drop_test.cpp`, `tests/outliner_drag_test.cpp`). With
+⌥ / Alt held the hover's note is "Choose what to do with "chair.usd" → /World/Chair", and the
+drop opens the menu where the files were let go. `file_drop::choices()` is the menu as data,
+`choose()` does an entry, `populateMenu()` and `showMenu()` are the popup.
+
+- **The prim dropped on** is the Outliner's row, or in a viewport the prim under the cursor.
+  Between rows and on the empty space there is none, and the "to Chair" pair isn't offered.
+- **The first entries name where the new prim goes:** "as child" under the row, "under World"
+  in a viewport, where the parent is the default prim and not the prim under the cursor, and
+  "at the root".
+- **Other formats** get "Import" and "Reference live". Whichever Settings > Import makes the
+  plain drop is the bold one. "Import" converts even where the setting is to reference, and
+  is disabled in a stage that isn't saved, which has no folder to convert into.
+- **USD files and other formats together** get "Reference or import" and "Payload" for the
+  children, and no "Add as sublayer".
+- **"Add reference to Chair"** takes any file a plugin reads, as the Composition section's +
+  does: another format is referenced as it is, and not opened to look for its prims.
+- **"Add as sublayer"** is the root layer's strongest sublayer, as the Layer Editor's + adds
+  one. Several files keep their order. A file in the layer stack already disables the entry.
+- **A clashing type** (§5.1) is told from the prim's strongest opinion on its type. One of
+  the stage's own layers beats any arc, and the tooltip says the prim stays what it is.
+  Where the type comes from another arc the tooltip says only that the stronger arc decides,
+  as the new arc's strength against it isn't worked out.
+- **Several files onto one prim** are one undo step, "Add 3 References to Chair". The entry
+  carries no "(as /First)" and no ⚠ then: the notification names each file that was added
+  by its first prim.
+
+**The Attribute Editor** (`tests/file_drop_targets_test.cpp`). The Composition section takes
+files anywhere on it: a reference on the prim shown, a payload with Shift, through
+`file_drop::addArcs()`. A file field takes one file and writes its path as Browse does,
+relative to the layer where it can be, on the reference's and the payload's file too. Two
+files, or a field that can't be edited, are refused with the reason as a tooltip.
+
+**The Layer Editor.** The tree is `DragDrop` now, and its own rows still only move. Files
+become sublayers through `LayerEditorViewPanel::addLayerFiles()`:
+
+| Dropped | Where the sublayer goes |
+|---|---|
+| On a layer | Its strongest sublayer |
+| Above or below a sublayer | That position in its parent |
+| On the empty space | The root layer's weakest |
+| Above or below the root or the session layer | Refused: there's no list they're in |
+
+Each file is its own undo step, "Add anim.usda", as from the + menu. A file that can't be a
+sublayer (in the stack already, not a layer) is named in a notification, and the others go
+in.
+
+**Opening.** There's no tab bar to drop on: stages switch through the Stages menu. A
+viewport with no stage opens the file, with "Open "chair.usd" as a stage" beside the cursor,
+and so does the main window wherever no panel takes the drop. Both go through
+`openStageFile()`, so a file that is open already comes forward.
+
+`file_drop::acceptFiles()` is what the section, the field and the window share: an event
+filter that answers a drag of files as a copy, shows a refusal as a tooltip, and leaves any
+other drag to the widget.
+
+Not checked:
+
+- **The main window's drop** has no test: the tests build panels, not the application.
+- **The menu's place on screen** and a second drop while it's open.
 
 ## 9. Open questions
 

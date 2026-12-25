@@ -14,13 +14,17 @@
 #include <pxr/base/tf/token.h>
 #include <pxr/usd/sdf/path.h>
 
+#include <QPoint>
 #include <QString>
+#include <QStringList>
 #include <qnamespace.h>
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
 
+class QMenu;
 class QMimeData;
 class QWidget;
 
@@ -70,11 +74,19 @@ struct Plan {
     bool ok() const { return refusal.isEmpty(); }
 };
 
+// How a file other than a USD file comes in.
+enum class Way {
+    Settings,  // as Settings > Import says, live where there's no folder to convert into
+    Import,    // converted, or copied in when the settings say so
+    Live,      // referenced as it is, through its plugin
+};
+
 // Reads nothing but the stage and the file names, so it's quick enough for a drag's hover.
-// Shift makes each arc a payload (§4). A file other than a USD file follows the import
-// settings' mode, and is referenced live when the stage has no folder to convert into.
+// Shift makes each arc a payload (§4). A file other than a USD file follows `way`. With
+// Alt held the drop opens the menu (§5): the note says so, and only files that nothing
+// reads are refused, as each of the menu's entries says for itself why it can't apply.
 USDCC_USD_UI_API Plan plan(const StageRefPtr& stage, const std::vector<std::string>& files, const Target& target,
-                           Qt::KeyboardModifiers modifiers);
+                           Qt::KeyboardModifiers modifiers, Way way = Way::Settings);
 
 // The viewport's parent (§3.1): the stage's default prim, else the root. In variant edit
 // mode the default prim when the variant reaches it, else the prim whose variant it is.
@@ -102,13 +114,98 @@ struct Dropped {
 // can't be read is a failed result, and the others still go in.
 USDCC_USD_UI_API Dropped drop(StageManager& stageManager, UndoManager& undo, const StageRefPtr& stage,
                               const std::vector<std::string>& files, const Target& target,
-                              Qt::KeyboardModifiers modifiers);
+                              Qt::KeyboardModifiers modifiers, Way way = Way::Settings);
 
 // The same with the conversions off the UI thread, and a notification that says what came
 // in and what didn't. Does nothing for a refused drop, or while an import runs.
 USDCC_USD_UI_API void dropInteractively(StageManager& stageManager, UndoManager& undo, const StageRefPtr& stage,
                                         const std::vector<std::string>& files, const Target& target,
-                                        Qt::KeyboardModifiers modifiers, QWidget* parent);
+                                        Qt::KeyboardModifiers modifiers, QWidget* parent, Way way = Way::Settings);
+
+// Arcs to dropped files on a prim that exists (§5.1): what the menu's "to Chair" entries
+// and a drop onto the Attribute Editor's Composition section do.
+//
+// What a file's arc points at. A USD file is opened to see: its default prim, else its
+// first root prim, which the arc then names. Another format isn't opened, and is taken to
+// have a default prim, as the plugins give one.
+struct ArcSource {
+    std::string file;
+    PXR_NS::SdfPath prim;    // empty: the file's default prim
+    PXR_NS::TfToken type;    // the type of the prim the arc points at, when the file was opened
+    QString problem;         // why no arc can point into it
+};
+USDCC_USD_UI_API ArcSource arcSource(const std::string& file);
+// Why no arc to `files` can be added to the prim at `onto`, empty when one can.
+USDCC_USD_UI_API QString whyNotAddArcs(const StageRefPtr& stage, const PXR_NS::SdfPath& onto,
+                                       const std::vector<std::string>& files);
+// What a reference would do to the prim's type, when the file's prim has another one: which
+// of the two wins. Empty when they agree, or one has none.
+USDCC_USD_UI_API QString typeClash(const StageRefPtr& stage, const PXR_NS::SdfPath& onto, const ArcSource& source);
+// Adds a reference to each file, or a payload, among the prim's prepended entries, as the
+// Composition section's + does: one undo step, "Add Reference to Chair". The path
+// is relative to the edit target's layer where it can be. Returns how many were added;
+// `notes` gets a line for each file that says more ("chair.usda: as /First").
+USDCC_USD_UI_API int addArcs(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& onto,
+                             const std::vector<std::string>& files, bool payload, QStringList* notes = nullptr);
+
+// The drop menu (§5): every way the dropped files can come in.
+struct Choice {
+    enum class Kind {
+        ReferenceChild,  // the plain drop
+        PayloadChild,    // the drop with Shift
+        ImportChild,     // another format, converted
+        LiveChild,       // another format, referenced as it is
+        ReferenceOnto,   // an arc on the prim dropped onto
+        PayloadOnto,
+        Sublayer,        // of the root layer, as its strongest
+        Open,            // as a stage of its own
+    };
+    Kind kind = Kind::ReferenceChild;
+    QString label;
+    QString tip;           // why it can't apply, or what it warns of
+    bool enabled = true;
+    bool plain = false;    // what the drop does without the key: shown bold
+    bool separated = false;  // a separator comes before it
+};
+struct Choices {
+    QString title;  // Drop "chair.usd" on /World/Chair
+    std::vector<Choice> entries;
+};
+// `onto` is the prim the files were dropped on, empty for a drop between rows, on the
+// empty space, or in a viewport with nothing under the cursor.
+USDCC_USD_UI_API Choices choices(const StageRefPtr& stage, const std::vector<std::string>& files, const Target& target,
+                                 const PXR_NS::SdfPath& onto);
+// Does what the entry of `kind` says. Conversions run off the UI thread, and a
+// notification says what came of it.
+USDCC_USD_UI_API void choose(StageManager& stageManager, UndoManager& undo, const StageRefPtr& stage,
+                             const std::vector<std::string>& files, const Target& target, const PXR_NS::SdfPath& onto,
+                             Choice::Kind kind, QWidget* parent);
+// Fills `menu` with choices(): the title as a line that can't be chosen, then the entries.
+USDCC_USD_UI_API void populateMenu(QMenu* menu, StageManager& stageManager, UndoManager& undo, const StageRefPtr& stage,
+                                   const std::vector<std::string>& files, const Target& target, const PXR_NS::SdfPath& onto,
+                                   QWidget* parent);
+// The menu as a popup at `globalPos`. One click and it's gone; Esc does nothing.
+USDCC_USD_UI_API void showMenu(StageManager& stageManager, UndoManager& undo, const StageRefPtr& stage,
+                               const std::vector<std::string>& files, const Target& target, const PXR_NS::SdfPath& onto,
+                               const QPoint& globalPos, QWidget* parent);
+
+// Dropped files opened as stages, as File > Open Stage does (§2): what a viewport with no
+// stage and the main window do with them. Why none of `files` can be opened, empty when one
+// can; what the drop will do, for a note; and the opening itself, which returns how many
+// it asked for.
+USDCC_USD_UI_API QString whyNotOpen(const std::vector<std::string>& files);
+USDCC_USD_UI_API QString openNote(const std::vector<std::string>& files);
+USDCC_USD_UI_API int openFiles(const std::vector<std::string>& files);
+
+// Makes `widget` take files dragged onto it, as a copy, whatever the drag offers (§6).
+// `whyNot` says why these files can't be dropped there with these keys, which shows as a
+// tooltip at the cursor, or nothing when they can; `dropped` is the drop. A drag that
+// carries no files is left to the widget. The filter is the widget's child.
+struct WidgetDrop {
+    std::function<QString(const std::vector<std::string>& files, Qt::KeyboardModifiers modifiers)> whyNot;
+    std::function<void(const std::vector<std::string>& files, Qt::KeyboardModifiers modifiers)> dropped;
+};
+USDCC_USD_UI_API void acceptFiles(QWidget* widget, WidgetDrop handler);
 
 }  // namespace file_drop
 }  // namespace usdcc::usd

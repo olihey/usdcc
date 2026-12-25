@@ -24,6 +24,7 @@
 #include <QJsonArray>
 #include <QAction>
 #include <QApplication>
+#include <QCursor>
 #include <QCheckBox>
 #include <QDropEvent>
 #include <QEvent>
@@ -288,10 +289,17 @@ OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr sta
         if (!plan.ok() || !drop.perform) return plan.ok();
         // Queued: it rebuilds the tree, from inside the view's drop.
         const Qt::KeyboardModifiers modifiers = drop.modifiers;
+        // A drop on a row is on that prim, for the menu's "to Chair" entries.
+        const PXR_NS::SdfPath onto = drop.row < 0 && !drop.parent.IsAbsoluteRootPath() ? drop.parent : PXR_NS::SdfPath();
         QMetaObject::invokeMethod(
             this,
-            [this, current, files, target, modifiers]() {
+            [this, current, files, target, modifiers, onto]() {
                 // this->: the constructor parameter `stageManager` shadows the accessor here.
+                if (modifiers.testFlag(Qt::AltModifier)) {
+                    // The drop menu (docs/FILE_DROP.md §5), where the files were let go.
+                    file_drop::showMenu(*this->stageManager(), *m_undoManager, current, files, target, onto, QCursor::pos(), this);
+                    return;
+                }
                 file_drop::dropInteractively(*this->stageManager(), *m_undoManager, current, files, target, modifiers, this);
             },
             Qt::QueuedConnection);

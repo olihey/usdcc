@@ -1,11 +1,14 @@
 // Dropping files onto a stage (docs/FILE_DROP.md): what a drop would do and why not, a
 // reference under a row, between rows and at the root, Shift for a payload, the viewport's
 // parent and point on a hit, on a miss and at the horizon, several files stepping aside,
-// another format converted first, and that it is one undo step. Runs in usdcc_tests: the
-// Outliner's and the viewport's own events are in outliner_drag_test.cpp.
+// another format converted first, and that it is one undo step; the drop menu's entries
+// (§5) and arcs onto a prim that exists (§5.1). Runs in usdcc_tests: the Outliner's and the
+// viewport's own events are in outliner_drag_test.cpp and viewport_file_drop_test.cpp, the
+// other panels' in file_drop_targets_test.cpp.
 #include "test_harness.h"
 
 #include "usdcc/usd/file_drop.h"
+#include "usdcc/usd/prim_context_menu.h"
 #include "usdcc/usd/stage.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
@@ -400,4 +403,215 @@ USDCC_TEST(file_drop_converts_another_format) {
     CHECK(alembic.note == QStringLiteral("Reference live \"animated_cube.abc\" → /World"), "%s", qPrintable(alembic.note));
     const file_drop::Dropped dropped = file_drop::drop(s.manager, s.undo, s.stage, {formats("animated_cube.abc")}, onto("/World"), {});
     CHECK(dropped.prims == std::vector<SdfPath>{SdfPath("/World/animated_cube")} && s.has("/World/animated_cube"), "the .abc is in");
+}
+
+namespace {
+std::string labels(const file_drop::Choices& choices) {
+    std::string text;
+    for (const file_drop::Choice& choice : choices.entries) {
+        if (!text.empty()) text += choice.separated ? " | " : ", ";
+        text += std::string(choice.plain ? "*" : "") + (choice.enabled ? "" : "(") + choice.label.toStdString() + (choice.enabled ? "" : ")");
+    }
+    return text;
+}
+
+const file_drop::Choice* entryOf(const file_drop::Choices& choices, file_drop::Choice::Kind kind) {
+    for (const file_drop::Choice& choice : choices.entries) {
+        if (choice.kind == kind) return &choice;
+    }
+    return nullptr;
+}
+
+void writeText(const std::string& file, const char* text) {
+    std::ofstream out(file);
+    out << text;
+}
+
+std::string referencesOf(const UsdStageRefPtr& stage, const char* prim) {
+    std::string text;
+    const SdfPrimSpecHandle spec = stage->GetEditTarget().GetPrimSpecForScenePath(SdfPath(prim));
+    if (!spec) return text;
+    for (const SdfReference& reference : spec->GetReferenceList().GetPrependedItems()) {
+        text += (text.empty() ? "" : " ") + reference.GetAssetPath() + (reference.GetPrimPath().IsEmpty() ? "" : "<" + reference.GetPrimPath().GetString() + ">");
+    }
+    return text;
+}
+}  // namespace
+
+// The drop menu (§5): which entries a drop has, which of them is the plain drop, and what
+// each says when it can't apply.
+USDCC_TEST(file_drop_menu_choices) {
+    using Kind = file_drop::Choice::Kind;
+    Scene s;
+    s.define("/World/Chair");
+    const std::string chair = s.cubeFile("chair.usda");
+
+    // On a row: the children, the prim itself, the stage.
+    file_drop::Choices menu = file_drop::choices(s.stage, {chair}, onto("/World/Chair"), SdfPath("/World/Chair"));
+    CHECK(menu.title == "Drop \"chair.usda\" on /World/Chair", "%s", qPrintable(menu.title));
+    CHECK(labels(menu) == "*Reference as child, Payload as child | Add reference to Chair, Add payload to Chair | Add as sublayer, Open as stage",
+          "%s", labels(menu).c_str());
+
+    // Between rows and on the empty space there's no prim to add to.
+    menu = file_drop::choices(s.stage, {chair}, onto("/World", 0), SdfPath());
+    CHECK(menu.title == "Drop \"chair.usda\" in /World" && labels(menu) == "*Reference as child, Payload as child | Add as sublayer, Open as stage",
+          "%s: %s", qPrintable(menu.title), labels(menu).c_str());
+    menu = file_drop::choices(s.stage, {chair}, onto("/"), SdfPath());
+    CHECK(menu.title == "Drop \"chair.usda\" in the root" && entryOf(menu, Kind::ReferenceChild)->label == "Reference at the root", "%s",
+          labels(menu).c_str());
+
+    // In a viewport the new prim goes under the default prim, and the arcs onto the prim
+    // under the cursor.
+    menu = file_drop::choices(s.stage, {chair}, onto("/World"), SdfPath("/World/Chair"));
+    CHECK(entryOf(menu, Kind::ReferenceChild)->label == "Reference under World" && entryOf(menu, Kind::ReferenceOnto)->label == "Add reference to Chair",
+          "%s", labels(menu).c_str());
+
+    // No defaultPrim: the arc names the first root prim, and says so. Its type isn't the
+    // prim's, which the entry warns of.
+    const std::string loose = s.path("loose.usda");
+    writeText(loose, "#usda 1.0\n\ndef Mesh \"First\"\n{\n}\n\ndef Xform \"Second\"\n{\n}\n");
+    menu = file_drop::choices(s.stage, {loose}, onto("/World/Chair"), SdfPath("/World/Chair"));
+    const file_drop::Choice* reference = entryOf(menu, Kind::ReferenceOnto);
+    CHECK(reference && reference->enabled && reference->label == QString::fromUtf8("\xE2\x9A\xA0 Add reference to Chair (as /First)"), "%s",
+          reference ? qPrintable(reference->label) : "none");
+    CHECK(reference && reference->tip == "Chair stays a Xform: the type written here is stronger than the file's Mesh", "%s",
+          reference ? qPrintable(reference->tip) : "none");
+    const file_drop::ArcSource source = file_drop::arcSource(loose);
+    CHECK(source.problem.isEmpty() && source.prim == SdfPath("/First") && source.type == TfToken("Mesh"), "the first root prim");
+    CHECK(file_drop::arcSource(chair).prim.IsEmpty() && file_drop::arcSource(chair).type == TfToken("Xform"), "the default prim");
+    // The same type: nothing to warn of.
+    s.define("/World/Shape", "Mesh");
+    CHECK(file_drop::typeClash(s.stage, SdfPath("/World/Shape"), source).isEmpty(), "types that agree");
+
+    // A file with no prim at all has nothing an arc could point at.
+    const std::string empty = s.path("empty.usda");
+    writeText(empty, "#usda 1.0\n");
+    menu = file_drop::choices(s.stage, {empty}, onto("/World/Chair"), SdfPath("/World/Chair"));
+    reference = entryOf(menu, Kind::ReferenceOnto);
+    CHECK(reference && !reference->enabled && reference->tip.contains("no default prim and no root prim"), "%s",
+          reference ? qPrintable(reference->tip) : "none");
+    CHECK(entryOf(menu, Kind::ReferenceChild)->enabled, "it can still be a child");
+
+    // Entries that can't apply say why: a layer in the stack already, an instance's prim.
+    const SdfLayerRefPtr sub = SdfLayer::CreateNew(s.path("sub.usda"));
+    s.usd()->GetRootLayer()->InsertSubLayerPath("./sub.usda");
+    menu = file_drop::choices(s.stage, {s.path("sub.usda")}, onto("/World"), SdfPath());
+    const file_drop::Choice* sublayer = entryOf(menu, Kind::Sublayer);
+    CHECK(sublayer && !sublayer->enabled && sublayer->tip == "sub.usda is in the layer stack already", "%s",
+          sublayer ? qPrintable(sublayer->tip) : "none");
+    s.define("/World/Inactive");
+    s.usd()->GetPrimAtPath(SdfPath("/World/Inactive")).SetActive(false);
+    menu = file_drop::choices(s.stage, {chair}, onto("/World/Inactive"), SdfPath("/World/Inactive"));
+    CHECK(!entryOf(menu, Kind::ReferenceChild)->enabled && !entryOf(menu, Kind::ReferenceChild)->tip.isEmpty(), "no child under an inactive prim: %s",
+          qPrintable(entryOf(menu, Kind::ReferenceChild)->tip));
+    CHECK(entryOf(menu, Kind::Open)->enabled, "it can still be opened");
+
+    // Several files.
+    menu = file_drop::choices(s.stage, {chair, loose}, onto("/World/Chair"), SdfPath("/World/Chair"));
+    CHECK(menu.title == "Drop 2 files on /World/Chair" && entryOf(menu, Kind::Open)->label == "Open as stages" &&
+              entryOf(menu, Kind::ReferenceOnto)->label == "Add reference to Chair",
+          "%s: %s", qPrintable(menu.title), labels(menu).c_str());
+
+    // What nothing reads has no entries.
+    menu = file_drop::choices(s.stage, {s.path("wood.png")}, onto("/World"), SdfPath());
+    CHECK(menu.entries.empty(), "nothing for an image");
+
+    // Held at a drag, Alt says the menu comes, and refuses only what nothing reads: the
+    // entries say the rest.
+    file_drop::Plan plan = file_drop::plan(s.stage, {chair}, onto("/World/Inactive"), Qt::AltModifier);
+    CHECK(plan.ok() && plan.note == QString::fromUtf8("Choose what to do with \"chair.usda\" \xE2\x86\x92 /World/Inactive"), "%s",
+          qPrintable(plan.ok() ? plan.note : plan.refusal));
+    plan = file_drop::plan(s.stage, {s.path("wood.png")}, onto("/World"), Qt::AltModifier);
+    CHECK(!plan.ok(), "an image is refused with Alt too");
+
+    // Another format: Import and Reference live, the settings' one the plain drop; no sublayer.
+    if (hasPlugin("fbx")) {
+        const std::string fbx = formats("two_materials.fbx");
+        menu = file_drop::choices(s.stage, {fbx}, onto("/World/Chair"), SdfPath("/World/Chair"));
+        CHECK(labels(menu) == "*Import as child, Reference live as child | Add reference to Chair, Add payload to Chair | Open as stage", "%s",
+              labels(menu).c_str());
+        CHECK(file_drop::plan(s.stage, {fbx}, onto("/World"), {}, file_drop::Way::Live).files[0].kind == file_drop::File::Kind::Live,
+              "Reference live doesn't convert");
+        // A stage that isn't saved can't import, and its plain drop is the live reference.
+        const StageRefPtr unsaved = s.manager.createStage();
+        menu = file_drop::choices(unsaved, {fbx}, onto("/"), SdfPath());
+        CHECK(labels(menu) == "(Import at the root), *Reference live at the root | Open as stage", "%s", labels(menu).c_str());
+        CHECK(entryOf(menu, Kind::ImportChild)->tip.contains("isn't saved"), "%s", qPrintable(entryOf(menu, Kind::ImportChild)->tip));
+        // With a USD file among them the first entry is the plain drop for both.
+        menu = file_drop::choices(s.stage, {chair, fbx}, onto("/World"), SdfPath());
+        CHECK(labels(menu) == "*Reference or import as child, Payload as child | Open as stages", "%s", labels(menu).c_str());
+    }
+}
+
+// Arcs onto a prim that exists (§5.1), and what the menu's entries do.
+USDCC_TEST(file_drop_adds_arcs_and_does_the_menus_entries) {
+    using Kind = file_drop::Choice::Kind;
+    Scene s;
+    s.define("/World/Chair");
+    const SdfPath chairPrim("/World/Chair");
+    const std::string chair = s.cubeFile("chair.usda");
+    const std::string table = s.cubeFile("table.usda");
+    const std::string loose = s.path("loose.usda");
+    writeText(loose, "#usda 1.0\n\ndef Xform \"First\"\n{\n    def Cube \"Geo\"\n    {\n    }\n}\n");
+    QUndoStack* stack = s.undo.stack(s.stage);
+
+    // One reference: relative to the saved layer, at the front, one step.
+    CHECK(file_drop::whyNotAddArcs(s.stage, chairPrim, {chair}).isEmpty(), "an editable prim takes an arc");
+    QStringList notes;
+    CHECK(file_drop::addArcs(s.undo, s.stage, chairPrim, {chair}, false, &notes) == 1 && notes.isEmpty(), "one reference");
+    CHECK(referencesOf(s.usd(), "/World/Chair") == "./chair.usda", "%s", referencesOf(s.usd(), "/World/Chair").c_str());
+    CHECK(s.has("/World/Chair/Geo"), "its contents are on the prim");
+    CHECK(stack->undoText() == "Add Reference to Chair", "[%s]", qPrintable(stack->undoText()));
+    stack->undo();
+    CHECK(referencesOf(s.usd(), "/World/Chair").empty(), "undone");
+
+    // Several: one step, in the files' order, the one without a default prim by its first prim.
+    const int before = stack->index();
+    CHECK(file_drop::addArcs(s.undo, s.stage, chairPrim, {table, loose, s.path("wood.png")}, false, &notes) == 2, "two of three");
+    CHECK(referencesOf(s.usd(), "/World/Chair") == "./table.usda ./loose.usda</First>", "%s", referencesOf(s.usd(), "/World/Chair").c_str());
+    CHECK(notes.size() == 2 && notes.join("|").contains("wood.png") && notes.join("|").contains("loose.usda: as /First"), "%s",
+          qPrintable(notes.join("|")));
+    CHECK(stack->index() == before + 1 && stack->undoText() == "Add 2 References to Chair", "one step: [%s]", qPrintable(stack->undoText()));
+    stack->undo();
+
+    // A payload.
+    CHECK(file_drop::addArcs(s.undo, s.stage, chairPrim, {chair}, true) == 1 && s.usd()->GetPrimAtPath(chairPrim).HasAuthoredPayloads() &&
+              stack->undoText() == "Add Payload to Chair",
+          "a payload: [%s]", qPrintable(stack->undoText()));
+    stack->undo();
+
+    // Where no arc can go.
+    CHECK(!file_drop::whyNotAddArcs(s.stage, SdfPath("/Nowhere"), {chair}).isEmpty(), "no prim");
+    CHECK(!file_drop::whyNotAddArcs(s.stage, SdfPath::AbsoluteRootPath(), {chair}).isEmpty(), "not the root");
+    CHECK(file_drop::whyNotAddArcs(s.stage, chairPrim, {s.path("wood.png")}).contains("wood.png"), "an image");
+    CHECK(file_drop::addArcs(s.undo, s.stage, SdfPath("/Nowhere"), {chair}, false) == 0, "and nothing is added");
+
+    // The entries. "Add reference to Chair" is an arc on the prim.
+    const file_drop::Target target = onto("/World/Chair");
+    file_drop::choose(s.manager, s.undo, s.stage, {chair}, target, chairPrim, Kind::ReferenceOnto, nullptr);
+    CHECK(referencesOf(s.usd(), "/World/Chair") == "./chair.usda" && !s.has("/World/Chair/chair"), "an arc on the prim, no new prim");
+    stack->undo();
+    // "Payload as child" is a new prim under it.
+    file_drop::choose(s.manager, s.undo, s.stage, {chair}, target, chairPrim, Kind::PayloadChild, nullptr);
+    CHECK(s.has("/World/Chair/chair") && s.usd()->GetPrimAtPath(SdfPath("/World/Chair/chair")).HasAuthoredPayloads(), "a child with a payload");
+    stack->undo();
+    // "Add as sublayer": the root layer's strongest, the files in their order.
+    const std::string over = s.path("over.usda");
+    const std::string under = s.path("under.usda");
+    writeText(over, "#usda 1.0\n");
+    writeText(under, "#usda 1.0\n");
+    file_drop::choose(s.manager, s.undo, s.stage, {over, under}, target, chairPrim, Kind::Sublayer, nullptr);
+    const SdfSubLayerProxy sublayers = s.usd()->GetRootLayer()->GetSubLayerPaths();
+    CHECK(sublayers.size() == 2 && std::string(sublayers[0]) == "./over.usda" && std::string(sublayers[1]) == "./under.usda", "%zu sublayers",
+          sublayers.size());
+    // "Open as stage": what File > Open Stage is given.
+    std::vector<std::string> opened;
+    usdcc::usd::setOpenStageHandler([&opened](const QString& path) { opened.push_back(path.toStdString()); });
+    file_drop::choose(s.manager, s.undo, s.stage, {chair, s.path("wood.png"), table}, target, chairPrim, Kind::Open, nullptr);
+    CHECK(opened == std::vector<std::string>({chair, table}), "the files a stage can be: %zu", opened.size());
+    CHECK(file_drop::whyNotOpen({chair, s.path("wood.png")}).isEmpty() && file_drop::whyNotOpen({s.path("wood.png")}).contains("wood.png"),
+          "an image alone can't be opened");
+    CHECK(file_drop::openNote({chair}) == "Open \"chair.usda\" as a stage" && file_drop::openNote({chair, table}) == "Open 2 files as stages",
+          "%s", qPrintable(file_drop::openNote({chair})));
+    usdcc::usd::setOpenStageHandler({});
 }

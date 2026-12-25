@@ -11,6 +11,7 @@
 #include "usdcc/usd/asset_path_menu.h"
 #include "usdcc/usd/asset_picker.h"
 #include "usdcc/usd/color_management.h"
+#include "usdcc/usd/file_drop.h"
 #include "usdcc/usd/properties/array_editor_dialog.h"
 #include "usdcc/usd/properties/color_swatch.h"
 #include "usdcc/usd/properties/number_field.h"
@@ -623,6 +624,20 @@ public:
             // Not a path being typed.
             if (!m_path.isEmpty() && !m_edit->hasFocus()) updateDisplay();
         });
+        // A file dropped on the field sets the path (docs/FILE_DROP.md §2), written as
+        // Browse writes it. On the line edit too, which would take the drop as text.
+        file_drop::WidgetDrop fileDrop;
+        fileDrop.whyNot = [this](const std::vector<std::string>& files, Qt::KeyboardModifiers) {
+            if (m_readOnly) return tr("This path can't be edited here");
+            return files.size() == 1 ? QString() : tr("One file at a time: the field holds one path");
+        };
+        fileDrop.dropped = [this](const std::vector<std::string>& files, Qt::KeyboardModifiers) {
+            const QString path = assetPathForFile(QString::fromStdString(files.front()), layerDir());
+            // Queued: the edit can rebuild the panel this field is in.
+            QMetaObject::invokeMethod(this, [this, path]() { commit(path); }, Qt::QueuedConnection);
+        };
+        file_drop::acceptFiles(m_edit, fileDrop);
+        file_drop::acceptFiles(this, fileDrop);
         updateDisplay();
     }
 

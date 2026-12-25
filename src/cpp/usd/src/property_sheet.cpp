@@ -12,6 +12,7 @@
 #include "usdcc/usd/arc_convert.h"
 #include "usdcc/usd/anim_edit.h"
 #include "usdcc/usd/composition_arcs.h"
+#include "usdcc/usd/file_drop.h"
 #include "usdcc/usd/applied_schemas.h"
 #include "usdcc/usd/apply_schema_ui.h"
 #include "usdcc/usd/mesh_import.h"
@@ -1102,6 +1103,27 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
     CategorySection* section = m_compositionSection;
     const SdfPath path = prim.GetPath();
     const SdfLayerHandle editTarget = m_stage->usdStage()->GetEditTarget().GetLayer();
+
+    // A file dropped on the section is an arc on this prim (docs/FILE_DROP.md §2): a
+    // reference, a payload with Shift. A file field inside it takes its own drops.
+    file_drop::WidgetDrop arcDrop;
+    arcDrop.whyNot = [this, path](const std::vector<std::string>& files, Qt::KeyboardModifiers) {
+        return file_drop::whyNotAddArcs(m_stage, path, files);
+    };
+    arcDrop.dropped = [this, path](const std::vector<std::string>& files, Qt::KeyboardModifiers modifiers) {
+        const bool payload = modifiers.testFlag(Qt::ShiftModifier);
+        // Queued: adding rebuilds this panel, the section dropped on included.
+        QMetaObject::invokeMethod(
+            this,
+            [this, path, files, payload]() {
+                if (!m_stage || !m_undoManager) return;
+                QStringList notes;
+                file_drop::addArcs(*m_undoManager, m_stage, path, files, payload, &notes);
+                if (!notes.isEmpty()) USDCC_LOG_WARNING("usdcc.stage", "{}", notes.join(QLatin1Char('\n')).toStdString());
+            },
+            Qt::QueuedConnection);
+    };
+    file_drop::acceptFiles(section, std::move(arcDrop));
 
     if (editablePrim) {
         QToolButton* add = properties::iconButton(QStringLiteral(":/usdcc/theme/plus.png"), tr("Add a composition arc"));

@@ -101,7 +101,7 @@ Step by step, in [guides](guides/README.md):
 | Page | What it covers |
 |---|---|
 | [MESH_IMPORT.md](MESH_IMPORT.md) | File > Import for glTF, OBJ, PLY, STL, FBX and Alembic |
-| [FILE_DROP.md](FILE_DROP.md) | Dropping files onto a viewport or the Outliner: a reference, or an import; the drop menu and the other panels are planned |
+| [FILE_DROP.md](FILE_DROP.md) | Dropping files onto a viewport, the Outliner, the Attribute Editor or the Layer Editor: a reference, an import, an arc, a path, a sublayer; the ⌥ drop menu |
 | [BLENDER_MESH_TOOLS.md](BLENDER_MESH_TOOLS.md) | The Mesh menu, in builds from source |
 
 ### Assets on servers

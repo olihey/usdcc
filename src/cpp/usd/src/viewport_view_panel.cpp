@@ -46,6 +46,7 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QActionGroup>
+#include <QCursor>
 #include <QInputDialog>
 #include <QRegularExpression>
 #include <QCheckBox>
@@ -947,6 +948,14 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
     dropHandler.hint = [this](const QMimeData* mime, const HydraViewportWindow::DropPlace& place, Qt::KeyboardModifiers modifiers) {
         HydraViewportWindow::DropHint hint;
         const StageRefPtr dropStage = currentStage();
+        const std::vector<std::string> files = file_drop::droppedFiles(mime);
+        if (!dropStage) {
+            // A viewport with no stage opens the file, as File > Open Stage does (§2).
+            const QString why = file_drop::whyNotOpen(files);
+            hint.note = why.isEmpty() ? file_drop::openNote(files) : why;
+            hint.refused = !why.isEmpty();
+            return hint;
+        }
         QString problem;
         const file_drop::Target target = file_drop::viewportTarget(dropStage, place.hit, place.ray, place.right, &problem);
         if (!problem.isEmpty()) {
@@ -954,7 +963,7 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
             hint.refused = true;
             return hint;
         }
-        const file_drop::Plan plan = file_drop::plan(dropStage, file_drop::droppedFiles(mime), target, modifiers);
+        const file_drop::Plan plan = file_drop::plan(dropStage, files, target, modifiers);
         hint.note = plan.ok() ? plan.note : plan.refusal;
         hint.refused = !plan.ok();
         if (plan.ok()) hint.point = target.point;
@@ -962,17 +971,28 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
     };
     dropHandler.drop = [this](const QMimeData* mime, const HydraViewportWindow::DropPlace& place, Qt::KeyboardModifiers modifiers) {
         const StageRefPtr dropStage = currentStage();
-        if (!dropStage || !m_undoManager) return;
         const std::vector<std::string> files = file_drop::droppedFiles(mime);
+        if (!dropStage) {
+            // Queued: out of the window's drop event, which the source's drag is waiting on.
+            QMetaObject::invokeMethod(this, [files]() { file_drop::openFiles(files); }, Qt::QueuedConnection);
+            return;
+        }
+        if (!m_undoManager) return;
         const file_drop::Target target = file_drop::viewportTarget(dropStage, place.hit, place.ray, place.right);
-        // Queued: out of the window's drop event, which the source's drag is waiting on.
+        // The prim under the cursor, for the menu's "to Chair" entries.
+        const PXR_NS::SdfPath onto = place.prim;
         QMetaObject::invokeMethod(
             this,
-            [this, dropStage, files, target, modifiers]() {
+            [this, dropStage, files, target, modifiers, onto]() {
                 // The panel dropped on is the one worked in now, as after a click in it.
                 makeActive();
                 if (dockManager()) dockManager()->setDockWidgetFocused(this);
                 // this->: the constructor parameter `stageManager` shadows the accessor here.
+                if (modifiers.testFlag(Qt::AltModifier)) {
+                    // The drop menu (docs/FILE_DROP.md §5), where the files were let go.
+                    file_drop::showMenu(*this->stageManager(), *m_undoManager, dropStage, files, target, onto, QCursor::pos(), this);
+                    return;
+                }
                 file_drop::dropInteractively(*this->stageManager(), *m_undoManager, dropStage, files, target, modifiers, this);
             },
             Qt::QueuedConnection);
