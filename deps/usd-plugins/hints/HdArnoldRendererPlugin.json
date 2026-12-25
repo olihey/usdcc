@@ -1,0 +1,254 @@
+{
+  "renderer": "HdArnoldRendererPlugin",
+  "source": "Written by hand for usdcc, for hdArnold of arnold-usd 7.5.4.2 (docs/RENDERER_HINTS.md section 6)",
+  "groups": [
+    {
+      "name": "Sampling",
+      "keys": [
+        "AA_samples",
+        "GI_diffuse_samples",
+        "GI_specular_samples",
+        "GI_transmission_samples",
+        "GI_sss_samples",
+        "GI_volume_samples"
+      ]
+    },
+    {
+      "name": "Sampling:Adaptive",
+      "keys": [
+        "enable_adaptive_sampling",
+        "AA_samples_max"
+      ]
+    },
+    {
+      "name": "Ray Depth",
+      "keys": [
+        "GI_total_depth",
+        "GI_diffuse_depth",
+        "GI_specular_depth",
+        "GI_transmission_depth",
+        "GI_volume_depth",
+        "auto_transparency_depth"
+      ]
+    },
+    {
+      "name": "Interactive",
+      "keys": [
+        "enable_progressive_render",
+        "progressive_min_AA_samples",
+        "interactive_target_fps",
+        "interactive_target_fps_min",
+        "interactive_fps_min"
+      ]
+    },
+    {
+      "name": "Subdivision",
+      "keys": [
+        "subdiv_dicing_camera",
+        "subdiv_frustum_culling",
+        "subdiv_frustum_padding"
+      ]
+    },
+    {
+      "name": "Textures",
+      "keys": [
+        "texture_auto_generate_tx"
+      ]
+    },
+    {
+      "name": "Node Graphs",
+      "keys": [
+        "background",
+        "atmosphere",
+        "aov_shaders",
+        "imager",
+        "shader_override"
+      ]
+    },
+    {
+      "name": "System",
+      "keys": [
+        "threads"
+      ]
+    },
+    {
+      "name": "System:Search Paths",
+      "keys": [
+        "plugin_searchpath",
+        "asset_searchpath",
+        "osl_includepath"
+      ],
+      "expanded": false
+    },
+    {
+      "name": "Diagnostics",
+      "keys": [
+        "log:verbosity",
+        "log:file",
+        "abort_on_error",
+        "report:file",
+        "stats:file",
+        "profile:file"
+      ]
+    },
+    {
+      "name": "Diagnostics:Ignore",
+      "keys": [
+        "ignore_*"
+      ],
+      "expanded": false
+    }
+  ],
+  "settings": {
+    "AA_samples": {
+      "label": "Camera (AA) Samples",
+      "help": "Camera rays for a pixel: this number squared. Zero and less renders fewer than one a pixel."
+    },
+    "GI_diffuse_samples": {
+      "help": "Diffuse rays for a camera sample: this number squared.",
+      "min": 0
+    },
+    "GI_specular_samples": {
+      "help": "Specular rays for a camera sample: this number squared.",
+      "min": 0
+    },
+    "GI_transmission_samples": {
+      "help": "Transmission rays for a camera sample: this number squared.",
+      "min": 0
+    },
+    "GI_sss_samples": {
+      "label": "Subsurface Scattering Samples",
+      "help": "Subsurface scattering rays for a camera sample: this number squared.",
+      "min": 0
+    },
+    "GI_volume_samples": {
+      "help": "Volume rays for a camera sample: this number squared.",
+      "min": 0
+    },
+    "enable_adaptive_sampling": {
+      "label": "Adaptive Sampling",
+      "help": "Gives the pixels that are still noisy more camera samples, up to Max Camera (AA) Samples."
+    },
+    "AA_samples_max": {
+      "label": "Max Camera (AA) Samples",
+      "help": "The most camera samples a pixel gets with adaptive sampling."
+    },
+    "GI_total_depth": {
+      "label": "Total",
+      "help": "The most bounces of any kind a ray makes.",
+      "min": 0
+    },
+    "GI_diffuse_depth": {
+      "label": "Diffuse",
+      "help": "The most diffuse bounces a ray makes.",
+      "min": 0
+    },
+    "GI_specular_depth": {
+      "label": "Specular",
+      "help": "The most specular bounces a ray makes.",
+      "min": 0
+    },
+    "GI_transmission_depth": {
+      "label": "Transmission",
+      "help": "The most transmission bounces a ray makes.",
+      "min": 0
+    },
+    "GI_volume_depth": {
+      "label": "Volume",
+      "help": "The most bounces a ray makes inside volumes.",
+      "min": 0
+    },
+    "auto_transparency_depth": {
+      "label": "Transparency",
+      "help": "How many transparent surfaces a ray passes through before the next is taken as opaque.",
+      "min": 0
+    },
+    "enable_progressive_render": {
+      "label": "Progressive Render",
+      "help": "Renders coarse passes first and refines them, so a picture shows at once."
+    },
+    "progressive_min_AA_samples": {
+      "label": "First Pass Camera (AA) Samples",
+      "help": "The camera samples the first, coarse pass starts at. Below zero: fewer than one a pixel."
+    },
+    "interactive_target_fps": {
+      "label": "Target FPS"
+    },
+    "interactive_target_fps_min": {
+      "label": "Minimum Target FPS"
+    },
+    "interactive_fps_min": {
+      "label": "Minimum FPS"
+    },
+    "subdiv_dicing_camera": {
+      "label": "Dicing Camera",
+      "help": "The camera adaptive subdivision goes by, where that isn't the one rendering."
+    },
+    "subdiv_frustum_culling": {
+      "label": "Frustum Culling",
+      "help": "Doesn't subdivide what the dicing camera doesn't see."
+    },
+    "subdiv_frustum_padding": {
+      "label": "Frustum Padding",
+      "help": "How far outside the camera's view, in scene units, things are still subdivided."
+    },
+    "texture_auto_generate_tx": {
+      "label": "Auto-generate TX",
+      "help": "Makes a .tx file of a texture when the render first uses it."
+    },
+    "background": {
+      "label": "Background",
+      "help": "The path of the node graph that shades the background."
+    },
+    "atmosphere": {
+      "label": "Atmosphere",
+      "help": "The path of the atmosphere's node graph."
+    },
+    "aov_shaders": {
+      "label": "AOV Shaders",
+      "help": "The path of the AOV shaders' node graph."
+    },
+    "imager": {
+      "label": "Imagers",
+      "help": "The path of the imagers' node graph."
+    },
+    "shader_override": {
+      "label": "Shader Override",
+      "help": "The path of a node graph that shades everything in place of its own material."
+    },
+    "threads": {
+      "label": "Threads",
+      "help": "Render threads. 0: one for each core. Below zero: that many cores are left free."
+    },
+    "plugin_searchpath": {
+      "label": "Plugins"
+    },
+    "asset_searchpath": {
+      "label": "Assets"
+    },
+    "osl_includepath": {
+      "label": "OSL Includes"
+    },
+    "log:verbosity": {
+      "label": "Log Verbosity",
+      "help": "From 0, nothing, to 5, everything.",
+      "min": 0,
+      "max": 5
+    },
+    "log:file": {
+      "label": "Log File"
+    },
+    "abort_on_error": {
+      "help": "Stops the render at its first error."
+    },
+    "report:file": {
+      "label": "HTML Report"
+    },
+    "stats:file": {
+      "label": "Statistics File"
+    },
+    "profile:file": {
+      "label": "Profile File"
+    }
+  }
+}

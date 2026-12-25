@@ -207,6 +207,13 @@ public:
     virtual std::vector<std::string> namespaces() const = 0;
     // Its settings, for the Render Settings panel. May take a while the first time.
     virtual std::vector<RenderSettingField> settingsSchema() const = 0;
+    // The groups of those settings that the Render Settings panel shows folded until the
+    // user opens them, by RenderSettingField::group.
+    virtual std::vector<std::string> foldedSettingGroups() const { return {}; }
+    // Whether settingsSchema() gives its settings in groups or as a plain list by
+    // Settings > Renderers' "Group settings" (renderer_settings.h): the panel then has the
+    // switch for it.
+    virtual bool hasSettingGroups() const { return false; }
     // The AOVs it renders, by RenderVar sourceName ("color", "depth"), for the Render Settings
     // panel to offer; a RenderVar of another is left out of its renders. Empty: it doesn't say,
     // and any name may be asked for. By default "color" alone without capabilities().aovs, else

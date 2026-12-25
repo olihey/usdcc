@@ -239,7 +239,16 @@ Display options' model: app-wide defaults with a viewport's own overrides.
   them. Bools, numbers and strings are shown (an unsigned as an Int, a token or asset path as a
   String); other types are left out, as is `domeLightCameraVisibility`, which Display's Dome Light
   Textures sets. Here: Storm 7, Embree 6, Gatling 15.
-- **Settings > Renderers:** a group per delegate, keyed `Renderers/<pluginId>/<key>`, defaulting to the
+- **Groups** ([RENDERER_HINTS.md](RENDERER_HINTS.md)): a delegate gives a flat list. Where a plugin
+  carries a hints file for the renderer, as the Cycles pack does, the list comes group by group, with
+  a description and a range for a setting, and the three places below show the groups. Without one
+  they show the plain list, as they do for every renderer while **Group settings**, first on
+  Settings > Renderers, is off; the dialog and the Renderer tab have the same switch as
+  **Show in groups**. Hints can also name a schema with the renderer's options, as RenderMan's
+  do: those join the list, and the delegate is handed one only once it isn't at its default
+  (RENDERER_HINTS.md §7).
+- **Settings > Renderers:** a group per delegate, and with hints one for each of its groups
+  (`Cycles / Light Paths / Max Bounces`), keyed `Renderers/<pluginId>/<key>`, defaulting to the
   delegate's own default, so Reset gives its value back. Defined when needed, not at start: making a
   delegate to list them takes Gatling about 0.7 s (its MDL runtime), Storm and Embree about 10 ms.
   A viewport defines its renderer's as it starts using it (so the saved values apply), and all of them
@@ -266,6 +275,7 @@ Display options' model: app-wide defaults with a viewport's own overrides.
   of renderer), which starts from its defaults. A value it doesn't override follows its setting.
 - **Renderer > Renderer Settings...** (the options menu and the HUD's Renderer label): a row per setting
   of the current renderer, with a Reset button, enabled while it's overridden; rebuilt for another renderer.
+  With hints the rows are in collapsible sections, one for each group.
 - **Commands** (`GetRendererCommandDescriptors()`): listed under it in the Renderer menu, run with their
   arguments' defaults. Here only Gatling has one: Print Licenses.
 - **Sessions** keep the overrides as `"rendererSettings": {"HdEmbreeRendererPlugin": {"ambientOcclusionSamples": 8}}`;

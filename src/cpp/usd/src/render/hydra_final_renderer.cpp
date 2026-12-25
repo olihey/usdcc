@@ -194,7 +194,11 @@ private:
         m_engine->SetEnablePresentation(false);
 
         // Settings > Renderers' values, then the RenderSettings prim's.
-        for (const auto& [key, value] : defaults) m_engine->SetRendererSetting(key, value);
+        // An option the delegate doesn't list is its own until it is changed.
+        for (const auto& [key, value] : defaults) {
+            const std::optional<VtValue> option = usdcc::usd::rendererOptionDefault(m_pluginId, key);
+            if (!option || *option != value) m_engine->SetRendererSetting(key, value);
+        }
         // The viewport's dome light map setting, under what the prim says.
         m_engine->SetRendererSetting(HdRenderSettingsTokens->domeLightCameraVisibility, VtValue(m_task.display.domeLightTextures));
         for (const auto& [key, value] : m_task.settings) m_engine->SetRendererSetting(key, value);
@@ -429,14 +433,24 @@ std::vector<RenderSettingField> HydraFinalRenderer::settingsSchema() const {
     for (const usdcc::usd::RendererSettingInfo& info : usdcc::usd::rendererSettings(m_pluginId)) {
         RenderSettingField field;
         field.rendererKey = info.key;
-        field.attribute = settingAttribute(ns, info.key.GetString());
+        // An option is the attribute of its name, as the renderer's schema has it.
+        field.attribute = info.option ? info.key.GetString() : settingAttribute(ns, info.key.GetString());
         field.label = info.label;
+        field.group = info.group;
+        field.help = info.help;
+        field.hasRange = info.hasRange;
+        field.minimum = info.minimum;
+        field.maximum = info.maximum;
         const auto preset = defaults.find(info.key);
         field.defaultValue = preset != defaults.end() ? preset->second : info.defaultValue;
         switch (info.type) {
             case usdcc::core::SettingType::Bool: field.type = RenderSettingField::Type::Bool; break;
             case usdcc::core::SettingType::Int: field.type = RenderSettingField::Type::Int; break;
             case usdcc::core::SettingType::Float: field.type = RenderSettingField::Type::Float; break;
+            case usdcc::core::SettingType::Choice:
+                field.type = RenderSettingField::Type::Choice;
+                field.choices = info.choices;
+                break;
             default: field.type = RenderSettingField::Type::String; break;
         }
         field.role = hydraSettingRole(info.key.GetString(), field.type);
@@ -444,6 +458,16 @@ std::vector<RenderSettingField> HydraFinalRenderer::settingsSchema() const {
     }
     return fields;
 }
+
+std::vector<std::string> HydraFinalRenderer::foldedSettingGroups() const {
+    std::vector<std::string> folded;
+    for (const usdcc::usd::RendererSettingGroup& group : usdcc::usd::rendererSettingGroups(m_pluginId)) {
+        if (!group.expanded) folded.push_back(group.name);
+    }
+    return folded;
+}
+
+bool HydraFinalRenderer::hasSettingGroups() const { return usdcc::usd::hasRendererSettingGroups(m_pluginId); }
 
 std::vector<std::string> HydraFinalRenderer::aovNames() const {
     std::vector<std::string> names;

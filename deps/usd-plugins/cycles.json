@@ -4,6 +4,7 @@
   "version": "5.3 (3eb35f8)",
   "patches": ["patches/cycles-usdcc.patch"],
   "hook": "cycles.py",
+  "renderer_hints": {"HdCyclesPlugin.json": "plugin/usd/hdCycles/resources"},
   "platforms": ["win64", "linux-x64", "macos-arm64"],
   "license": "Apache-2.0",
   "set": "optional",

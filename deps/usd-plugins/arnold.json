@@ -20,6 +20,7 @@
             "-DBUILD_TESTSUITE=OFF", "-DBUILD_DOCS=OFF", "-DPREFIX_PLUGINS=.",
             {"linux-x64": ["-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--no-as-needed", "-DCMAKE_MODULE_LINKER_FLAGS=-Wl,--no-as-needed"]}],
   "install_prefix": "plugin/arnold",
+  "renderer_hints": {"HdArnoldRendererPlugin.json": "plugin/arnold/hdArnold/resources"},
   "preloaded": {"linux-x64": ["libai.so"]},
   "platforms": ["win64", "macos-arm64", "linux-x64"],
   "license": "Apache-2.0",

@@ -1,0 +1,314 @@
+{
+  "renderer": "HdCyclesPlugin",
+  "source": "tools/cycles_renderer_hints.py, from Blender 5.2.4's Render properties",
+  "groups": [
+    {
+      "name": "Sampling",
+      "keys": [
+        "cycles:samples",
+        "cycles:time_limit",
+        "cycles:integrator:use_adaptive_sampling",
+        "cycles:integrator:adaptive_threshold",
+        "cycles:integrator:adaptive_min_samples"
+      ]
+    },
+    {
+      "name": "Sampling:Denoise",
+      "keys": [
+        "cycles:integrator:use_denoise",
+        "cycles:integrator:denoiser_type",
+        "cycles:integrator:denoise_start_sample",
+        "cycles:integrator:denoiser_passes",
+        "cycles:integrator:denoiser_prefilter",
+        "cycles:integrator:denoiser_quality",
+        "cycles:integrator:denoise_use_gpu",
+        "cycles:integrator:denoiser_upscale_factor"
+      ],
+      "expanded": false
+    },
+    {
+      "name": "Sampling:Path Guiding",
+      "keys": [
+        "cycles:integrator:use_guiding",
+        "cycles:integrator:guiding_training_samples",
+        "cycles:integrator:use_surface_guiding",
+        "cycles:integrator:use_volume_guiding"
+      ],
+      "expanded": false
+    },
+    {
+      "name": "Sampling:Path Guiding:Debug",
+      "keys": [
+        "cycles:integrator:guiding_distribution_type",
+        "cycles:integrator:guiding_roughness_threshold",
+        "cycles:integrator:guiding_directional_sampling_type",
+        "cycles:integrator:surface_guiding_probability",
+        "cycles:integrator:volume_guiding_probability",
+        "cycles:integrator:deterministic_guiding",
+        "cycles:integrator:use_guiding_direct_light",
+        "cycles:integrator:use_guiding_mis_weights"
+      ],
+      "expanded": false
+    },
+    {
+      "name": "Sampling:Advanced",
+      "keys": [
+        "cycles:integrator:sampling_pattern",
+        "cycles:integrator:seed",
+        "cycles:integrator:use_pixel_jitter",
+        "cycles:integrator:scrambling_distance",
+        "cycles:integrator:min_bounce",
+        "cycles:integrator:transparent_min_bounce",
+        "cycles:integrator:aa_samples",
+        "cycles:integrator:use_custom_pixel_jitter_sample"
+      ],
+      "expanded": false
+    },
+    {
+      "name": "Sampling:Advanced:Sample Subset",
+      "keys": [
+        "cycles:sample_offset",
+        "cycles:integrator:use_sample_subset",
+        "cycles:integrator:sample_subset_length",
+        "cycles:integrator:sample_subset_offset"
+      ],
+      "expanded": false
+    },
+    {
+      "name": "Sampling:Lights",
+      "keys": [
+        "cycles:integrator:use_light_tree",
+        "cycles:integrator:light_sampling_threshold"
+      ],
+      "expanded": false
+    },
+    {
+      "name": "Volumes",
+      "keys": [
+        "cycles:integrator:volume_ray_marching",
+        "cycles:integrator:volume_step_rate",
+        "cycles:integrator:volume_max_steps"
+      ]
+    },
+    {
+      "name": "Light Paths:Max Bounces",
+      "keys": [
+        "cycles:integrator:max_bounce",
+        "cycles:integrator:max_diffuse_bounce",
+        "cycles:integrator:max_glossy_bounce",
+        "cycles:integrator:max_transmission_bounce",
+        "cycles:integrator:max_volume_bounce",
+        "cycles:integrator:transparent_max_bounce"
+      ]
+    },
+    {
+      "name": "Light Paths:Clamping",
+      "keys": [
+        "cycles:integrator:sample_clamp_direct",
+        "cycles:integrator:sample_clamp_indirect"
+      ]
+    },
+    {
+      "name": "Light Paths:Caustics",
+      "keys": [
+        "cycles:integrator:filter_glossy",
+        "cycles:integrator:caustics_reflective",
+        "cycles:integrator:caustics_refractive"
+      ]
+    },
+    {
+      "name": "Light Paths:Fast GI Approximation",
+      "keys": [
+        "cycles:integrator:ao_bounces",
+        "cycles:integrator:ao_factor",
+        "cycles:integrator:ao_distance",
+        "cycles:integrator:ao_additive_factor"
+      ],
+      "expanded": false
+    },
+    {
+      "name": "Motion Blur",
+      "keys": [
+        "cycles:integrator:motion_blur"
+      ]
+    },
+    {
+      "name": "Debug",
+      "keys": [
+        "cycles:integrator:direct_light_sampling_type"
+      ]
+    },
+    {
+      "name": "Contributions",
+      "keys": [
+        "cycles:integrator:use_direct_light",
+        "cycles:integrator:use_indirect_light",
+        "cycles:integrator:use_diffuse",
+        "cycles:integrator:use_glossy",
+        "cycles:integrator:use_transmission",
+        "cycles:integrator:use_emission"
+      ]
+    }
+  ],
+  "settings": {
+    "cycles:integrator:adaptive_min_samples": {
+      "help": "Minimum AA samples for adaptive sampling, to discover noisy features before stopping sampling. Zero for automatic setting based on noise threshold",
+      "min": 0,
+      "max": 4096
+    },
+    "cycles:integrator:adaptive_threshold": {
+      "help": "Noise level step to stop sampling at, lower values reduce noise at the cost of render time. Zero for automatic setting based on number of AA samples",
+      "min": 0.0,
+      "max": 1.0
+    },
+    "cycles:integrator:ao_bounces": {
+      "help": "After this number of light bounces, use approximate global illumination. 0 disables this feature",
+      "min": 0,
+      "max": 1024
+    },
+    "cycles:integrator:caustics_reflective": {
+      "help": "Use reflective caustics, resulting in a brighter image (more noise but added realism)"
+    },
+    "cycles:integrator:caustics_refractive": {
+      "help": "Use refractive caustics, resulting in a brighter image (more noise but added realism)"
+    },
+    "cycles:integrator:deterministic_guiding": {
+      "help": "Makes path guiding deterministic which means renderings will be reproducible with the same pixel values every time. This feature slows down training"
+    },
+    "cycles:integrator:direct_light_sampling_type": {
+      "help": "The type of strategy used for sampling direct light contributions"
+    },
+    "cycles:integrator:filter_glossy": {
+      "help": "Adaptively blur glossy shaders and image textures after blurry bounces, to reduce noise and improve texture cache efficiency at the cost of accuracy. Lower this value to render caustics",
+      "min": 0.0,
+      "max": 10.0
+    },
+    "cycles:integrator:guiding_directional_sampling_type": {
+      "help": "Type of the directional sampling used for guiding"
+    },
+    "cycles:integrator:guiding_distribution_type": {
+      "help": "Type of representation for the guiding distribution"
+    },
+    "cycles:integrator:guiding_roughness_threshold": {
+      "help": "The minimal roughness value of a material to apply guiding",
+      "min": 0.0,
+      "max": 1.0
+    },
+    "cycles:integrator:guiding_training_samples": {
+      "help": "The maximum number of samples used for training path guiding. Higher samples lead to more accurate guiding, however may also unnecessarily slow down rendering once guiding is accurate enough. A value of 0 will continue training until the last sample",
+      "min": 0
+    },
+    "cycles:integrator:light_sampling_threshold": {
+      "help": "Probabilistically terminate light samples when the light contribution is below this threshold (more noise but faster rendering). Zero disables the test and never ignores lights",
+      "min": 0.0,
+      "max": 1.0
+    },
+    "cycles:integrator:max_bounce": {
+      "help": "Total maximum number of bounces",
+      "min": 0,
+      "max": 1024
+    },
+    "cycles:integrator:max_diffuse_bounce": {
+      "help": "Maximum number of diffuse reflection bounces, bounded by total maximum",
+      "min": 0,
+      "max": 1024
+    },
+    "cycles:integrator:max_glossy_bounce": {
+      "help": "Maximum number of glossy reflection bounces, bounded by total maximum",
+      "min": 0,
+      "max": 1024
+    },
+    "cycles:integrator:max_transmission_bounce": {
+      "help": "Maximum number of transmission bounces, bounded by total maximum",
+      "min": 0,
+      "max": 1024
+    },
+    "cycles:integrator:max_volume_bounce": {
+      "help": "Maximum number of volumetric scattering events",
+      "min": 0,
+      "max": 1024
+    },
+    "cycles:integrator:min_bounce": {
+      "help": "Minimum number of light bounces. Setting this higher reduces noise in the first bounces, but can also be less efficient for more complex geometry like curves and volumes",
+      "min": 0,
+      "max": 1024
+    },
+    "cycles:integrator:sample_clamp_direct": {
+      "help": "If non-zero, the maximum value for a direct sample, higher values will be scaled down to avoid too much noise and slow convergence at the cost of accuracy",
+      "min": 0.0,
+      "max": 100000000.0
+    },
+    "cycles:integrator:sample_clamp_indirect": {
+      "help": "If non-zero, the maximum value for an indirect sample, higher values will be scaled down to avoid too much noise and slow convergence at the cost of accuracy",
+      "min": 0.0,
+      "max": 100000000.0
+    },
+    "cycles:integrator:sample_subset_length": {
+      "help": "The number of samples to render in this subset"
+    },
+    "cycles:integrator:sampling_pattern": {
+      "help": "Random sampling pattern used by the integrator"
+    },
+    "cycles:integrator:scrambling_distance": {
+      "help": "Reduce randomization between pixels to improve GPU rendering performance, at the cost of possible rendering artifacts if set too low"
+    },
+    "cycles:integrator:seed": {
+      "help": "Seed value for integrator to get different noise patterns"
+    },
+    "cycles:integrator:surface_guiding_probability": {
+      "help": "The probability of guiding a direction on a surface",
+      "min": 0.0,
+      "max": 1.0
+    },
+    "cycles:integrator:transparent_max_bounce": {
+      "help": "Maximum number of transparent bounces. This is independent of maximum number of other bounces",
+      "min": 0,
+      "max": 1024
+    },
+    "cycles:integrator:transparent_min_bounce": {
+      "help": "Minimum number of transparent bounces. Setting this higher reduces noise in the first bounces, but can also be less efficient for more complex geometry like curves and volumes",
+      "min": 0,
+      "max": 1024
+    },
+    "cycles:integrator:use_adaptive_sampling": {
+      "help": "Automatically reduce the number of samples per pixel based on estimated noise level"
+    },
+    "cycles:integrator:use_guiding": {
+      "help": "Use path guiding for sampling paths. Path guiding incrementally learns the light distribution of the scene and guides path into directions with high direct and indirect light contributions"
+    },
+    "cycles:integrator:use_guiding_direct_light": {
+      "help": "Consider the contribution of directly visible light sources during guiding"
+    },
+    "cycles:integrator:use_guiding_mis_weights": {
+      "help": "Use the MIS weight to weight the contribution of directly visible light sources during guiding"
+    },
+    "cycles:integrator:use_light_tree": {
+      "help": "Sample multiple lights more efficiently based on estimated contribution at every shading point"
+    },
+    "cycles:integrator:use_sample_subset": {
+      "help": "Render a subset of the specified max samples. Typically used for distributed rendering across multiple devices"
+    },
+    "cycles:integrator:use_surface_guiding": {
+      "help": "Use guiding when sampling directions on a surface"
+    },
+    "cycles:integrator:use_volume_guiding": {
+      "help": "Use guiding when sampling directions inside a volume"
+    },
+    "cycles:integrator:volume_guiding_probability": {
+      "help": "The probability of guiding a direction inside a volume",
+      "min": 0.0,
+      "max": 1.0
+    },
+    "cycles:integrator:volume_max_steps": {
+      "help": "Maximum number of steps through the volume before giving up, to avoid extremely long render times with big objects or small step sizes",
+      "min": 2,
+      "max": 65536
+    },
+    "cycles:integrator:volume_ray_marching": {
+      "help": "Default volume rendering uses null scattering, which is unbiased and has less artifacts, but could be noisier. Biased option uses ray marching, with controls for steps size and max steps"
+    },
+    "cycles:integrator:volume_step_rate": {
+      "help": "Globally adjust detail for volume rendering, on top of automatically estimated step size. Higher values reduce render time, lower values render with more detail"
+    }
+  }
+}

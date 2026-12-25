@@ -71,6 +71,7 @@ add_executable(usdcc_tests
     curve_normals_example_test.cpp
     ../src/plugins/curve_normals_example/curve_normals.cpp
     property_categorizer_test.cpp
+    renderer_hints_test.cpp
     relationship_targets_test.cpp
     rotate_tool_test.cpp
     scene_bounds_test.cpp
@@ -542,6 +543,8 @@ if(USDCC_PYTHON_EXECUTABLE)
     add_test(NAME usdcc_pack_tools COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/pack_tools_test.py")
     # Cycles' shader nodes as USD definitions (docs/CYCLES_NODES.md §3), as the cycles pack writes them.
     add_test(NAME usdcc_cycles_shaders COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/cycles_shaders_test.py")
+    # Cycles' render settings laid out as Blender's are (docs/RENDERER_HINTS.md §5), tools/cycles_renderer_hints.py.
+    add_test(NAME usdcc_cycles_renderer_hints COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/cycles_renderer_hints_test.py")
     # The check of the comments' form (docs/COMMENTS.md §6), tools/comments.py.
     add_test(NAME usdcc_comment_check COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/comment_check_test.py")
 endif()

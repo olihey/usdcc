@@ -388,6 +388,8 @@ public:
                 if (setting.key == key) return setting.defaultValue;
             }
         }
+        // An option the delegate takes without listing it (RendererSettingInfo::option).
+        if (const std::optional<PXR_NS::VtValue> option = rendererOptionDefault(m_rendererId, key)) return *option;
         return PXR_NS::VtValue();
     }
 

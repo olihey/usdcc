@@ -1,0 +1,175 @@
+{
+  "renderer": [
+    "HdMoonrayRendererPlugin",
+    "HdMoonrayRendererDebugPlugin"
+  ],
+  "source": "Written by hand for usdcc, for hdMoonray of MoonRay 2026.29.1 with usdcc's patch (docs/RENDERER_HINTS.md section 9)",
+  "groups": [
+    {
+      "name": "Sampling",
+      "keys": [
+        "moonray:sceneVariable:sampling_mode",
+        "moonray:sceneVariable:pixel_samples",
+        "moonray:sceneVariable:light_samples",
+        "moonray:sceneVariable:bsdf_samples"
+      ]
+    },
+    {
+      "name": "Sampling:Adaptive",
+      "keys": [
+        "moonray:sceneVariable:min_adaptive_samples",
+        "moonray:sceneVariable:max_adaptive_samples",
+        "moonray:sceneVariable:target_adaptive_error"
+      ]
+    },
+    {
+      "name": "Ray Depth",
+      "keys": [
+        "moonray:sceneVariable:max_depth",
+        "moonray:sceneVariable:max_diffuse_depth",
+        "moonray:sceneVariable:max_glossy_depth",
+        "moonray:sceneVariable:max_mirror_depth"
+      ]
+    },
+    {
+      "name": "Denoise",
+      "keys": [
+        "enableDenoise",
+        "enableOIDN",
+        "denoiseAlbedoGuiding",
+        "denoiseNormalGuiding"
+      ]
+    },
+    {
+      "name": "Scene",
+      "keys": [
+        "disableLighting",
+        "enableMotionBlur",
+        "doubleSided",
+        "decodeNormals",
+        "forcePolygon"
+      ]
+    },
+    {
+      "name": "Scene:Prune",
+      "keys": [
+        "prune*"
+      ],
+      "expanded": false
+    },
+    {
+      "name": "System",
+      "keys": [
+        "executionMode",
+        "localReservedCores",
+        "maxFps"
+      ]
+    },
+    {
+      "name": "Diagnostics",
+      "keys": [
+        "info",
+        "debug",
+        "logLevel",
+        "rdlOutput"
+      ]
+    },
+    {
+      "name": "Scene Variables",
+      "keys": [
+        "moonray:sceneVariable:*"
+      ]
+    }
+  ],
+  "settings": {
+    "moonray:sceneVariable:sampling_mode": {
+      "label": "Mode",
+      "choices": [
+        "uniform",
+        "adaptive"
+      ],
+      "help": "Uniform takes the same samples for every pixel. Adaptive goes on where a pixel is still noisy."
+    },
+    "moonray:sceneVariable:pixel_samples": {
+      "help": "Camera samples for a pixel in uniform mode: this number squared.",
+      "min": 0
+    },
+    "moonray:sceneVariable:light_samples": {
+      "help": "Samples for each light where a camera ray hits: this number squared.",
+      "min": 0
+    },
+    "moonray:sceneVariable:bsdf_samples": {
+      "label": "BSDF Samples",
+      "help": "Samples for a surface's reflection lobes where a camera ray hits: this number squared.",
+      "min": 0
+    },
+    "moonray:sceneVariable:min_adaptive_samples": {
+      "label": "Min Samples",
+      "help": "The samples a pixel gets before adaptive sampling looks at its noise.",
+      "min": 0
+    },
+    "moonray:sceneVariable:max_adaptive_samples": {
+      "label": "Max Samples",
+      "help": "The most samples a pixel gets with adaptive sampling.",
+      "min": 0
+    },
+    "moonray:sceneVariable:target_adaptive_error": {
+      "label": "Target Error",
+      "help": "The noise adaptive sampling stops at. Lower is cleaner and slower.",
+      "min": 0
+    },
+    "moonray:sceneVariable:max_depth": {
+      "label": "Total",
+      "help": "The most bounces a ray makes, whatever their kind.",
+      "min": 0
+    },
+    "moonray:sceneVariable:max_diffuse_depth": {
+      "label": "Diffuse",
+      "help": "The most diffuse bounces, within the total.",
+      "min": 0
+    },
+    "moonray:sceneVariable:max_glossy_depth": {
+      "label": "Glossy",
+      "help": "The most glossy bounces, within the total.",
+      "min": 0
+    },
+    "moonray:sceneVariable:max_mirror_depth": {
+      "label": "Mirror",
+      "help": "The most mirror bounces, within the total.",
+      "min": 0
+    },
+    "pruneWillow": {
+      "label": "Willow"
+    },
+    "pruneFurDeform": {
+      "label": "Fur Deform"
+    },
+    "pruneVolume": {
+      "label": "Volumes"
+    },
+    "pruneWrapDeform": {
+      "label": "Wrap Deform"
+    },
+    "pruneCurveDeform": {
+      "label": "Curve Deform"
+    },
+    "executionMode": {
+      "choices": [
+        "auto",
+        "vector",
+        "scalar",
+        "xpu"
+      ],
+      "help": "Auto tries XPU, then vector, then scalar."
+    },
+    "logLevel": {
+      "label": "Arras Log Level",
+      "help": "From 1 to 5.",
+      "min": 1,
+      "max": 5
+    },
+    "rdlOutput": {
+      "help": "A file the scene is written to as MoonRay's own RDLA."
+    }
+  }
+}

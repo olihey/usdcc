@@ -4,6 +4,7 @@
 #include "test_harness.h"
 #include "test_settings.h"
 
+#include "usdcc/ui/category_section.h"
 #include "usdcc/ui/scale_controller.h"
 #include "usdcc/usd/render/hydra_final_renderer.h"
 #include "usdcc/usd/prim_path_list.h"
@@ -14,6 +15,8 @@
 #include "usdcc/usd/render/render_scheduler.h"
 #include "usdcc/usd/render/render_settings_view_panel.h"
 #include "usdcc/usd/render/render_spec.h"
+#include "usdcc/usd/renderer_hints.h"
+#include "usdcc/usd/renderer_settings.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/usd_prim_tree_model.h"
 #include "usdcc/usd/viewport_display.h"
@@ -35,6 +38,7 @@
 #include <QComboBox>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <QFile>
 #include <QFormLayout>
 #include <QJsonObject>
 #include <QLabel>
@@ -106,7 +110,8 @@ USDCC_TEST(render_settings_panel) {
     UsdAttribute rendererAttr = stage->usdStage()->GetPrimAtPath(panel->settingsPath()).GetAttribute(TfToken(jobattr::renderer));
     CHECK(rendererAttr && rendererAttr.Get(&authored) && authored == "HdEmbreeRendererPlugin", "and written as usdcc:render:renderer");
     auto* page = panel->findChild<QWidget*>(QStringLiteral("renderSettingsRendererPage"));
-    auto* form = page ? qobject_cast<QFormLayout*>(page->layout()) : nullptr;
+    // Embree has no groups here: every row is in the page's one form.
+    auto* form = page ? page->findChild<QFormLayout*>() : nullptr;
     CHECK(form && form->rowCount() > 3, "the Renderer tab has Embree's settings: %d rows", form ? form->rowCount() : 0);
     // Ambient Occlusion Samples, an int: the spin box in its row.
     QSpinBox* samples = nullptr;
@@ -133,6 +138,30 @@ USDCC_TEST(render_settings_panel) {
     reset->click();
     CHECK(!stage->usdStage()->GetPrimAtPath(panel->settingsPath()).GetAttribute(TfToken("embree:ambientOcclusionSamples")),
           "reset clears it");
+
+    // Hints for Embree (docs/RENDERER_HINTS.md §4): the tab has the switch, which shows the
+    // groups as sections or the list as before. The form is built again for each state.
+    {
+        auto* groupSwitch = page->findChild<QCheckBox*>(QStringLiteral("renderSettingsGrouped"));
+        CHECK(groupSwitch && groupSwitch->isHidden(), "no switch for a renderer without hints");
+        const QString hintsFile = dir.filePath(QStringLiteral("embree-hints.json"));
+        QFile output(hintsFile);
+        if (output.open(QIODevice::WriteOnly)) {
+            output.write(R"({"renderer": "HdEmbreeRendererPlugin", "groups": [{"name": "Quality", "keys": ["*Samples*"]}]})");
+            output.close();
+        }
+        CHECK(usdcc::usd::addRendererHintsFile(hintsFile.toStdString()), "hints for Embree");
+        usdcc::core::Settings::instance().setValue(usdcc::usd::kRendererSettingsGroupedKey, false);
+        CHECK(groupSwitch && !groupSwitch->isHidden() && !groupSwitch->isChecked() &&
+                  !page->findChild<usdcc::ui::CategorySection*>() && page->findChild<QFormLayout*>()->rowCount() > 3,
+              "with hints and Group settings off: the switch, unchecked, and the list as before");
+        if (groupSwitch) groupSwitch->click();
+        CHECK(usdcc::usd::rendererSettingsGrouped() && groupSwitch && groupSwitch->isChecked() &&
+                  page->findChild<usdcc::ui::CategorySection*>(QStringLiteral("settingSection_Quality")) &&
+                  page->findChild<usdcc::ui::CategorySection*>(QStringLiteral("settingSection_Other")),
+              "a click on it: the groups as sections, and the setting is on");
+        usdcc::usd::clearRendererHints();
+    }
 
     // AOVs: Add offers Storm's, and a RenderVar it can't render is flagged.
     auto* aovName = panel->findChild<QComboBox*>(QStringLiteral("renderSettingsAovName"));

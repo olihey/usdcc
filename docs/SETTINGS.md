@@ -52,6 +52,9 @@ and lives in its shared library, so the exe and the Python modules see one insta
 - `reset()` restores the default and removes the key from the file, so a later change of
   the default in code applies.
 - Defining a key again replaces its description and keeps its value.
+- `reorder(keys)` puts settings that are defined in another order among themselves, which is the
+  order the dialog shows them in: a renderer's, when Group settings changes
+  ([RENDERER_HINTS.md](RENDERER_HINTS.md) §4).
 - `defined(key)` fires for every definition, which is how the dialog picks up a plugin's
   settings while it is open.
 - **A studio config's values** ([STUDIO_CONFIG.md](STUDIO_CONFIG.md) §5) come in through

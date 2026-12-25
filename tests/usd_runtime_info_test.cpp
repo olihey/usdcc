@@ -9,6 +9,7 @@
 #include "usdcc/usd/arnold_runtime.h"
 #include "usdcc/usd/prismrt_runtime.h"
 #include "usdcc/usd/prman_runtime.h"
+#include "usdcc/usd/renderer_settings.h"
 #include "usdcc/usd/usd_environment.h"
 #include "usdcc/usd/usd_runtime_info.h"
 
@@ -145,8 +146,10 @@ USDCC_TEST(usd_environment_settings) {
     CHECK((pages == std::vector<std::string>{"Renderers", "USD"}), "on the USD page, and the Arnold folder on Renderers");
     CHECK(settings.definition(kUsdArnoldFolderKey) && settings.definition(kUsdArnoldFolderKey)->group == "Arnold",
           "in the Arnold group, where Arnold's own settings go");
+    // All but the switch for the renderers' settings in groups, which regroups them at once.
     for (const auto* definition : settings.definitions()) {
-        CHECK(definition->appliesAtNextStart, "%s applies at the next start", definition->key.c_str());
+        CHECK(definition->appliesAtNextStart == (definition->key != usdcc::usd::kRendererSettingsGroupedKey), "%s applies at the next start",
+              definition->key.c_str());
     }
 
     // The MaterialX one, put back afterwards: nothing else here reads it.

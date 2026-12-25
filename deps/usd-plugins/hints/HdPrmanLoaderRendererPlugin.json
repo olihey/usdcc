@@ -1,0 +1,85 @@
+{
+  "renderer": [
+    "HdPrmanLoaderRendererPlugin",
+    "HdPrmanXpuLoaderRendererPlugin",
+    "HdPrmanXpuCpuLoaderRendererPlugin",
+    "HdPrmanXpuGpuLoaderRendererPlugin"
+  ],
+  "source": "Written by hand for usdcc, for hdPrman of OpenUSD 26.11 with RenderMan 28: the options are read from RenderMan's PxrOptionsAPI schema (docs/RENDERER_HINTS.md section 7)",
+  "schema": {
+    "name": "PxrOptionsAPI",
+    "except": [
+      "ri:hider:maxsamples",
+      "ri:Ri:PixelVariance"
+    ]
+  },
+  "groups": [
+    {
+      "name": "Sampling",
+      "keys": [
+        "convergedSamplesPerPixel",
+        "convergedVariance",
+        "disableMotionBlur"
+      ]
+    },
+    {
+      "name": "Integrator",
+      "keys": [
+        "ri:integrator:name",
+        "interactiveIntegrator",
+        "interactiveIntegratorTimeout"
+      ]
+    },
+    {
+      "name": "Shading"
+    },
+    {
+      "name": "Shading:Trace",
+      "expanded": false
+    },
+    {
+      "name": "Dicing"
+    },
+    {
+      "name": "Render:Limits"
+    },
+    {
+      "name": "Render:Checkpoint Render",
+      "expanded": false
+    },
+    {
+      "name": "Render:Baking",
+      "expanded": false
+    },
+    {
+      "name": "Statistics"
+    },
+    {
+      "name": "Advanced:Display",
+      "expanded": false
+    },
+    {
+      "name": "Advanced:OSL",
+      "expanded": false
+    },
+    {
+      "name": "Advanced:Deep Output",
+      "expanded": false
+    },
+    {
+      "name": "Advanced:Volumes",
+      "expanded": false
+    }
+  ],
+  "settings": {
+    "convergedSamplesPerPixel": {
+      "help": "The most samples a pixel gets: RenderMan's hider:maxsamples option."
+    },
+    "convergedVariance": {
+      "help": "The noise a pixel may be left with: RenderMan's Ri:PixelVariance option."
+    },
+    "disableMotionBlur": {
+      "help": "Renders without motion blur, whatever the scene and the camera say."
+    }
+  }
+}

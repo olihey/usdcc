@@ -1,4 +1,5 @@
 #include "usdcc/usd/render/render_settings_view_panel.h"
+#include "usdcc/ui/app_settings.h"
 #include "usdcc/ui/panel_icon_button.h"
 #include "usdcc/ui/theme.h"
 
@@ -11,6 +12,7 @@
 #include "usdcc/usd/render/render_queue.h"
 #include "usdcc/usd/render/render_spec.h"
 #include "usdcc/usd/render_view_panel.h"
+#include "usdcc/usd/renderer_settings.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/color_management.h"
 #include "usdcc/usd/time_range.h"
@@ -337,6 +339,12 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
                 const UsdPrim prim = settingsPrim();
                 return setFieldValue(prim, field, VtValue()) && setRoleValue(prim, field, VtValue());
             });
+        });
+        m_rendererPage->setGroupedClicked([](bool grouped) { usdcc::usd::setRendererSettingsGrouped(grouped); });
+        // Whoever switches: this panel, another, a viewport's dialog or Settings > Renderers.
+        usdcc::ui::onSettingChanged(this, usdcc::usd::kRendererSettingsGroupedKey, [this]() {
+            buildRendererForm();
+            m_rendererPage->setRowsEnabled(settingsPrim().IsValid());
         });
         scroll->setWidget(m_rendererPage);
         m_tabs->addTab(scroll, tr("Renderer"));
@@ -1529,12 +1537,14 @@ void RenderSettingsViewPanel::buildRendererForm() {
     m_formRenderer = rendererId();
     m_fields.clear();
     const std::shared_ptr<FinalRenderer> renderer = FinalRenderers::instance().find(m_formRenderer);
+    m_rendererPage->setGroupSwitch(renderer && renderer->hasSettingGroups(), usdcc::usd::rendererSettingsGrouped());
     if (!renderer) {
         m_rendererPage->setMessage(tr("No renderer."));
         return;
     }
     QApplication::setOverrideCursor(Qt::WaitCursor);
     m_fields = renderer->settingsSchema();
+    m_rendererPage->setSections(text(m_formRenderer), renderer->foldedSettingGroups());
     QApplication::restoreOverrideCursor();
     m_rendererPage->setFields(m_fields, tr("%1 has no settings of its own.").arg(text(renderer->name())));
 }

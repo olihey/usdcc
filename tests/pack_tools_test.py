@@ -150,6 +150,39 @@ class PackFolderTests(unittest.TestCase):
             write(Path(root) / name)
         return names
 
+    def test_renderer_hints_are_named_in_the_manifest(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            names = self.deployed(Path(temporary) / "from", "bin") + ["plugin/usd/hdThing/resources/rendererHints.json"]
+            write(Path(temporary) / "from" / names[-1])
+            target = quiet(deploy._pack_folder, "cycles", Path(temporary) / "from", names, Path(temporary) / "to/cycles", "5.3", True)
+            manifest = json.loads((target / "usdcc-plugin.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["renderer_hints"], ["plugin/usd/hdThing/resources/rendererHints.json"])
+            self.assertTrue((target / names[-1]).is_file())
+
+    def test_a_pin_names_the_renderer_hints_its_pack_carries(self):
+        import build_usd_plugin
+        with tempfile.TemporaryDirectory() as temporary:
+            hints = Path(temporary) / "hints"
+            write(hints / "HdThingPlugin.json", json.dumps({"renderer": "HdThingPlugin", "groups": []}))
+            spec = {"renderer_hints": {"HdThingPlugin.json": "plugin/thing/hdThing/resources"}}
+            written = quiet(build_usd_plugin.add_renderer_hints, spec, Path(temporary) / "pack", hints)
+            file = Path(temporary) / "pack/plugin/thing/hdThing/resources/rendererHints.json"
+            self.assertEqual(written, [file])
+            self.assertEqual(json.loads(file.read_text(encoding="utf-8"))["renderer"], "HdThingPlugin")
+            self.assertEqual(quiet(build_usd_plugin.add_renderer_hints, {}, Path(temporary) / "pack", hints), [])
+            write(hints / "broken.json", "[]")
+            with self.assertRaises(SystemExit):
+                quiet(build_usd_plugin.add_renderer_hints, {"renderer_hints": {"broken.json": "plugin"}}, Path(temporary) / "pack", hints)
+        # The pins as they are: each file is there, for a renderer the pin's check expects,
+        # in a folder tools/deploy.py looks in.
+        for pin in sorted(usd_plugin_asset.PINS.glob("*.json")):
+            spec = json.loads(pin.read_text(encoding="utf-8"))
+            for name, folder in spec.get("renderer_hints", {}).items():
+                renderer = json.loads((usd_plugin_asset.PINS / "hints" / name).read_text(encoding="utf-8"))["renderer"]
+                renderers = renderer if isinstance(renderer, list) else [renderer]
+                self.assertTrue(set(renderers) & set(spec["check"]["renderers"]), pin.name)
+                self.assertTrue(folder.startswith("plugin/"), pin.name)
+
     def test_on_windows_its_dlls_stay_in_its_bin(self):
         with tempfile.TemporaryDirectory() as temporary:
             names = self.deployed(Path(temporary) / "from", "bin")
@@ -161,6 +194,7 @@ class PackFolderTests(unittest.TestCase):
             self.assertEqual((manifest["id"], manifest["version"], manifest["api"], manifest["usd"]),
                              ("org.usdcc.pack.cycles", "5.3", 1, ["plugin/usd"]))
             self.assertNotIn("usd_deferred", manifest)
+            self.assertNotIn("renderer_hints", manifest)
             self.assertEqual(manifest["name"], "Cycles")  # deps/packs.json
             # What tools/ci/pack_index.py goes by.
             self.assertEqual(json.loads((target / "usdcc-plugin.json").read_text(encoding="utf-8"))["name"],

@@ -30,7 +30,7 @@ notes/
 }
 ```
 
-Everything but `id`, `name`, `version` and `api` is optional, so a schema-only plugin has no code at all ([SCHEMAS.md](SCHEMAS.md) plans an explorer and an editor for those). `usd_deferred` lists USD folders as `usd` does, but ones usdcc doesn't register at its start: something else does when it can, as the app does for the Arnold pack once Settings names an Arnold ([USD_PLUGINS.md](USD_PLUGINS.md) §3). The plugin is shown as a USD one either way, and the Plugins panel lists what was registered from such a folder by the scan, or the folder as not in use. `python.requires` are packages the app installs when asked, and `python.indexes` extra https package indexes they come from, shown before installing ([PYTHON_PACKAGES.md](PYTHON_PACKAGES.md) §4).
+Everything but `id`, `name`, `version` and `api` is optional, so a schema-only plugin has no code at all ([SCHEMAS.md](SCHEMAS.md) plans an explorer and an editor for those). `usd_deferred` lists USD folders as `usd` does, but ones usdcc doesn't register at its start: something else does when it can, as the app does for the Arnold pack once Settings names an Arnold ([USD_PLUGINS.md](USD_PLUGINS.md) §3). The plugin is shown as a USD one either way, and the Plugins panel lists what was registered from such a folder by the scan, or the folder as not in use. `renderer_hints` lists JSON files, relative to the plugin's folder, that lay out a render delegate's settings in groups ([RENDERER_HINTS.md](RENDERER_HINTS.md) §3). `python.requires` are packages the app installs when asked, and `python.indexes` extra https package indexes they come from, shown before installing ([PYTHON_PACKAGES.md](PYTHON_PACKAGES.md) §4).
 
 ```python
 # python/notes/__init__.py
@@ -88,6 +88,7 @@ A plugin in your own folder wins over a shipped one with the same id; the other 
 | Views of primvars | `usdcc.primvars.register_view(id, label, cls, applies=None)` with a `usdcc.ui.PrimvarView` subclass: a tab of the Primvars panel and a panel type of its own ([PRIMVAR_VIEWER.md](PRIMVAR_VIEWER.md) §15); [src/plugins/primvar_histogram_example](../src/plugins/primvar_histogram_example) is an example |
 | Primvars drawn in viewports | `usdcc.primvars.register_visualizer(id, label, build, prim_types=..., names=..., ...)`: lines in the viewports' Visualize menu, built on the main thread ([PRIMVAR_VISUALIZERS.md](PRIMVAR_VISUALIZERS.md) §9); [src/plugins/primvar_spikes_example](../src/plugins/primvar_spikes_example) is an example |
 | Schemas, render delegates | A folder named in the manifest's `"usd"`, or in `"usd_deferred"` when something else registers it |
+| A render delegate's settings in groups | A hints file named in the manifest's `"renderer_hints"` ([RENDERER_HINTS.md](RENDERER_HINTS.md)) |
 | Settings | `plugin.settings.value(key, default)`, `set_value(key, value)`, JSON values, one group per plugin in `usdcc.ini` |
 | Logging | `plugin.log`, a logger with the source `plugin:<id>` in the Log panel |
 

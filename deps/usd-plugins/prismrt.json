@@ -5,6 +5,7 @@
   "submodules": ["external/tinygltf", "external/tinyobj"],
   "patches": ["patches/prismrt-shared-include-folder.patch", "patches/prismrt-oidn-library-name.patch"],
   "hook": "prismrt.py",
+  "renderer_hints": {"HdPrismRendererPlugin.json": "plugin/usd/hdPrism/resources"},
   "downloads": {
     "zstd": {
       "win64": {
