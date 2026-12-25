@@ -7,6 +7,7 @@
 #include "usdcc/usd/mesh_import.h"
 #include "usdcc/usd/stage.h"
 
+#include <pxr/usd/sdf/fileFormat.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/stage.h>
 
@@ -18,6 +19,7 @@
 #include <QRadioButton>
 #include <QTemporaryDir>
 
+#include <cstdio>
 #include <memory>
 
 namespace mesh_import = usdcc::usd::mesh_import;
@@ -96,6 +98,22 @@ USDCC_TEST(import_options_follow_the_files) {
     panel.setFiles({"/caches/sim.abc"});
     CHECK(panel.convertButton()->isChecked(), "as does Import, even for Alembic");
 
+    // Copy into the stage: the textures still go to the folder, and there's no arc to make a
+    // payload.
+    panel.setFiles({"/models/Helmet.glb"});
+    panel.copyButton()->click();
+    CHECK(panel.options().mode == mesh_import::Mode::Copy && panel.folderEdit()->isEnabled() &&
+              panel.materialsBox()->isEnabled() && !panel.payloadBox()->isEnabled(),
+          "a copy keeps the folder and the materials, and has no payload");
+    CHECK(panel.summary() == "copied into the stage, textures saved to library/Helmet", "and says so: %s",
+          qPrintable(panel.summary()));
+    panel.setFiles({"/assets/chair.usda"});
+    CHECK(panel.referenceButton()->isChecked() && !panel.copyButton()->isEnabled(), "a USD file isn't copied either");
+    panel.setFiles({"/models/scan.ply"});
+    CHECK(panel.copyButton()->isChecked(), "Copy, picked, stays for the next file");
+    panel.convertButton()->click();
+    CHECK(panel.payloadBox()->isEnabled(), "back on Import, a payload can be asked for");
+
     panel.materialsBox()->setCurrentIndex(panel.materialsBox()->findData(int(mesh_import::Materials::MaterialX)));
     panel.fixUnitsBox()->setChecked(false);
     panel.payloadBox()->setChecked(true);
@@ -124,7 +142,8 @@ USDCC_TEST(import_options_need_a_folder) {
     panel.setFiles({"/models/Helmet.glb"});
     CHECK(panel.folderEdit()->text().isEmpty() && panel.problem().isEmpty(), "referenced, it needs no folder");
     panel.convertButton()->click();
-    CHECK(!panel.problem().isEmpty(), "converted, it does: %s", qPrintable(panel.problem()));
+    CHECK(!panel.problem().isEmpty() && panel.blocker() == panel.problem(), "converted, it does, known at once: %s",
+          qPrintable(panel.problem()));
     QTemporaryDir temp;
     panel.setBaseFolder(temp.path());
     CHECK(panel.problem().isEmpty() && panel.options().folder == QDir::cleanPath(temp.filePath("Helmet")).toStdString(),
@@ -132,4 +151,29 @@ USDCC_TEST(import_options_need_a_folder) {
     panel.setFiles({"/assets/chair.usda"});
     panel.folderEdit()->clear();
     CHECK(panel.problem().isEmpty(), "a USD file is referenced whatever the mode");
+    panel.setFiles({"/models/scan.ply"});
+    panel.folderEdit()->clear();
+    CHECK(!panel.problem().isEmpty(), "a conversion with no folder is still refused");
+    panel.copyButton()->click();
+    CHECK(panel.problem().isEmpty() && panel.options().folder.empty() &&
+              panel.summary() == "copied into the stage, Preview surface",
+          "a copy isn't: it needs one only for textures: %s", qPrintable(panel.summary()));
+
+    // A file with textures is refused while the picker is open, by name; one without isn't.
+    if (!SdfFileFormat::FindByExtension("glb") || !SdfFileFormat::FindByExtension("ply")) {
+        std::printf("  skipped: this OpenUSD install has no file format for .glb or .ply\n");
+        return;
+    }
+    const QString formats = QStringLiteral(USDCC_TEST_DATA_DIR) + "/formats/";
+    panel.setFiles({formats + "triangle.ply"});
+    panel.folderEdit()->clear();
+    CHECK(panel.problem().isEmpty(), "a PLY has no textures, so a copy needs no folder: %s", qPrintable(panel.problem()));
+    panel.setFiles({formats + "triangle.ply", formats + "textured_cube.glb"});
+    panel.folderEdit()->clear();
+    CHECK(panel.blocker().isEmpty(), "nothing is known of the cube before it's read");
+    CHECK(panel.problem().contains("textured_cube.glb") && !panel.problem().contains("triangle.ply"),
+          "the cube's textures need one: %s", qPrintable(panel.problem()));
+    CHECK(panel.blocker() == panel.problem(), "which is then known at once, for the picker's button");
+    panel.setBaseFolder(temp.path());
+    CHECK(panel.problem().isEmpty() && panel.blocker().isEmpty(), "and one chosen will do");
 }

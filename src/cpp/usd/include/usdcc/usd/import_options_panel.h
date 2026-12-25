@@ -10,6 +10,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -25,7 +26,7 @@ namespace usdcc::usd::mesh_import {
 // File > Import's options (docs/MESH_IMPORT.md §9), in the asset picker's Options section
 // (docs/ASSET_PICKER.md §3.3). They follow the files chosen: Emission shows for glTF, GLB and
 // OBJ, a USD file has only Reference, an Alembic file starts on it, and Save to names the
-// folder the file chosen is converted into.
+// folder the file chosen is converted into, or a copy's textures go to.
 class USDCC_USD_UI_API ImportOptionsPanel : public AssetPickerOptionsPanel {
     Q_OBJECT
 
@@ -43,11 +44,17 @@ public:
     void setFiles(const QStringList& files) override;
     QString summary() const override;
     // A conversion with nowhere to go: the stage was never saved, and no folder is chosen.
+    // A copy needs a folder only for textures, so its files are read here to see whether
+    // they have any.
     QString problem() const override;
+    // The same, from what's known without reading a file: a conversion with no folder, and
+    // a copy of a file problem() has found textures in.
+    QString blocker() const override;
 
     // For tests.
     QRadioButton* convertButton() const { return m_convert; }
     QRadioButton* referenceButton() const { return m_reference; }
+    QRadioButton* copyButton() const { return m_copy; }
     QLineEdit* folderEdit() const { return m_folder; }
     QLabel* folderLabel() const { return m_folderLabel; }
     QComboBox* materialsBox() const { return m_materials; }
@@ -59,7 +66,12 @@ public:
     void setBaseFolder(const QString& folder);
 
 private:
+    Mode checkedMode() const;
+    QRadioButton* buttonFor(Mode mode) const;
+    // The files are read and written out, as a .usdc or into the stage: not all referenced.
     bool converting() const;
+    // hasTexturesToWrite(), read once per file.
+    bool hasTextures(const std::string& file) const;
     // The folder for the files chosen, when the user hasn't typed one for them.
     QString folderForFiles() const;
     void update();
@@ -73,10 +85,12 @@ private:
     bool m_modePicked = false;
     Mode m_wanted = Mode::Convert;
     bool m_emissionShown = true;
+    mutable std::map<std::string, bool> m_hasTextures;
 
     QFormLayout* m_form = nullptr;
     QRadioButton* m_convert = nullptr;
     QRadioButton* m_reference = nullptr;
+    QRadioButton* m_copy = nullptr;
     QWidget* m_folderRow = nullptr;
     QLabel* m_folderLabel = nullptr;
     QLineEdit* m_folder = nullptr;

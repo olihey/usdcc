@@ -15,8 +15,12 @@
 #include <pxr/usd/kind/registry.h>
 #include <pxr/usd/sdf/assetPath.h>
 #include <pxr/usd/sdf/attributeSpec.h>
+#include <pxr/usd/sdf/copyUtils.h>
 #include <pxr/usd/sdf/fileFormat.h>
 #include <pxr/usd/sdf/primSpec.h>
+#include <pxr/usd/sdf/types.h>
+#include <pxr/usd/sdf/valueTypeName.h>
+#include <pxr/usd/usd/editTarget.h>
 #include <pxr/usd/usd/modelAPI.h>
 #include <pxr/usd/usd/payloads.h>
 #include <pxr/usd/usd/prim.h>
@@ -168,8 +172,11 @@ std::vector<PXR_NS::SdfPath> attributePaths(const PXR_NS::SdfLayerHandle& layer)
 class TextureWriter {
 public:
     // `source`: the file read, absolute, which a relative asset path is relative to.
-    TextureWriter(const std::string& source, const fs::path& folder, Conversion* result)
-        : m_source(source), m_folder(folder), m_result(result) {}
+    // `folder`: where the textures go; empty when there's nowhere, and needsFolder() then
+    // says whether one was wanted. `anchorKept`: a value that stays as it is names its file
+    // by an absolute path, for a layer that won't be beside `source`.
+    TextureWriter(const std::string& source, const fs::path& folder, bool anchorKept, Conversion* result)
+        : m_source(source), m_folder(folder), m_anchorKept(anchorKept), m_result(result) {}
 
     // A rewritten value, or the same one when it isn't an asset path or couldn't be written.
     PXR_NS::VtValue rewrite(const PXR_NS::VtValue& value) {
@@ -193,18 +200,23 @@ private:
         const std::string& path = asset.GetAssetPath();
         if (path.empty()) return asset;
         if (auto done = m_written.find(path); done != m_written.end()) return PXR_NS::SdfAssetPath(done->second);
-        if (path.find("<UDIM>") != std::string::npos) {
-            m_result->warnings.push_back(tr("%1: a UDIM set is left where it is").arg(qs(path)));
-            return asset;
-        }
         PXR_NS::ArResolver& resolver = PXR_NS::ArGetResolver();
         const std::string anchored = resolver.CreateIdentifier(path, PXR_NS::ArResolvedPath(m_source));
+        const PXR_NS::SdfAssetPath kept = m_anchorKept ? PXR_NS::SdfAssetPath(anchored) : asset;
+        if (path.find("<UDIM>") != std::string::npos) {
+            m_result->warnings.push_back(tr("%1: a UDIM set is left where it is").arg(qs(path)));
+            return kept;
+        }
+        if (m_folder.empty()) {
+            m_needsFolder = true;
+            return kept;
+        }
         const PXR_NS::ArResolvedPath resolved = resolver.Resolve(anchored);
         std::shared_ptr<PXR_NS::ArAsset> in = resolved ? resolver.OpenAsset(resolved) : nullptr;
         std::shared_ptr<const char> bytes = in ? in->GetBuffer() : nullptr;
         if (!bytes) {
             m_result->warnings.push_back(tr("%1: couldn't read it, so it stays as it is").arg(qs(path)));
-            return asset;
+            return kept;
         }
         std::string name = assetFileName(path);
         // Two textures of one name from different places: base.png, base_1.png.
@@ -217,7 +229,7 @@ private:
         out.write(bytes.get(), std::streamsize(in->GetSize()));
         if (!out) {
             m_result->warnings.push_back(tr("%1: couldn't write %2").arg(qs(path), qs(file.string())));
-            return asset;
+            return kept;
         }
         m_taken.insert(lower(name));
         m_files.push_back(name);
@@ -228,10 +240,14 @@ private:
 
 public:
     const std::vector<std::string>& files() const { return m_files; }
+    // A texture was to be written, and there was no folder for it.
+    bool needsFolder() const { return m_needsFolder; }
 
 private:
     std::string m_source;
     fs::path m_folder;
+    bool m_anchorKept = false;
+    bool m_needsFolder = false;
     Conversion* m_result;
     std::map<std::string, std::string> m_written;  // asset path -> "./textures/<name>"
     std::set<std::string> m_taken;
@@ -320,6 +336,65 @@ fs::path freeFolder(const fs::path& folder) {
     }
 }
 
+// Moves `from` to `to`, over what's there. The old files go only once the new ones are in:
+// they're moved to `aside` first, not removed, as removing them and then failing to move
+// the new ones in would lose both, and a removal can stop halfway (a file open elsewhere,
+// on Windows). Returns why it couldn't, with the old ones back, or nothing.
+QString moveIntoPlace(const fs::path& from, const fs::path& to, const fs::path& aside) {
+    std::error_code error;
+    const bool replacing = fs::exists(to, error);
+    if (replacing) {
+        fs::rename(to, aside, error);
+        if (error) return tr("Couldn't replace %1: %2").arg(qs(to.generic_string()), qs(error.message()));
+    }
+    fs::rename(from, to, error);
+    if (error) {
+        const QString why = tr("Couldn't move the files to %1: %2").arg(qs(to.generic_string()), qs(error.message()));
+        std::error_code ignored;
+        if (replacing) fs::rename(aside, to, ignored);
+        return why;
+    }
+    if (replacing) {
+        std::error_code ignored;
+        fs::remove_all(aside, ignored);
+    }
+    return {};
+}
+
+const char* const kTexturesPrefix = "./textures/";
+
+// An asset value of a Mode::Copy layer, for the edit target's layer: "./textures/<name>"
+// names the file in `folder`. Any other value is returned as it is.
+PXR_NS::VtValue retargeted(const PXR_NS::VtValue& value, const PXR_NS::SdfLayerHandle& layer, const std::string& folder) {
+    const auto one = [&](const PXR_NS::SdfAssetPath& asset) {
+        const std::string& path = asset.GetAssetPath();
+        if (!TfStringStartsWith(path, kTexturesPrefix)) return asset;
+        return PXR_NS::SdfAssetPath(assetPathFor(layer, (fs::path(folder) / path.substr(2)).generic_string()));
+    };
+    if (value.IsHolding<PXR_NS::SdfAssetPath>()) return PXR_NS::VtValue(one(value.UncheckedGet<PXR_NS::SdfAssetPath>()));
+    if (value.IsHolding<PXR_NS::VtArray<PXR_NS::SdfAssetPath>>()) {
+        PXR_NS::VtArray<PXR_NS::SdfAssetPath> array = value.UncheckedGet<PXR_NS::VtArray<PXR_NS::SdfAssetPath>>();
+        for (PXR_NS::SdfAssetPath& item : array) item = one(item);
+        return PXR_NS::VtValue(array);
+    }
+    return value;
+}
+
+// Puts `matrix` on `prim` as xformOp:transform:importCorrection, unless it's the identity.
+bool addCorrection(const PXR_NS::UsdPrim& prim, const PXR_NS::GfMatrix4d& matrix) {
+    if (PXR_NS::GfIsClose(matrix, PXR_NS::GfMatrix4d(1.0), 1e-12)) return true;
+    PXR_NS::UsdGeomXformable xformable(prim);
+    bool resets = false;
+    // The file's own ops, if its root prim has any, are after it: the correction is the
+    // outermost, applied to the file's whole contents (§5).
+    std::vector<PXR_NS::UsdGeomXformOp> ops = xformable.GetOrderedXformOps(&resets);
+    PXR_NS::UsdGeomXformOp op =
+        xformable.AddTransformOp(PXR_NS::UsdGeomXformOp::PrecisionDouble, PXR_NS::TfToken(kCorrectionSuffix));
+    if (!op || !op.Set(matrix)) return false;
+    ops.insert(ops.begin(), op);
+    return xformable.SetXformOpOrder(ops, resets);
+}
+
 }  // namespace
 
 // --- File formats ------------------------------------------------------------------------------
@@ -401,7 +476,14 @@ QStringList fileFilters(bool usdOnly) {
 
 // --- Options -----------------------------------------------------------------------------------
 
-const char* modeKey(Mode mode) { return mode == Mode::Reference ? "reference" : "convert"; }
+const char* modeKey(Mode mode) {
+    switch (mode) {
+        case Mode::Reference: return "reference";
+        case Mode::Copy: return "copy";
+        case Mode::Convert: break;
+    }
+    return "convert";
+}
 
 const char* materialsKey(Materials materials) {
     switch (materials) {
@@ -429,6 +511,8 @@ bool parseMode(const std::string& key, Mode* mode) {
         *mode = Mode::Convert;
     else if (key == "reference")
         *mode = Mode::Reference;
+    else if (key == "copy")
+        *mode = Mode::Copy;
     else
         return false;
     return true;
@@ -484,7 +568,8 @@ Conversion convert(const std::string& source, const std::string& folder, const O
         result.error = tr("No plugin reads .%1 files").arg(qs(extensionOf(source)));
         return result;
     }
-    if (folder.empty()) {
+    const bool copying = options.mode == Mode::Copy;
+    if (folder.empty() && !copying) {
         result.error = tr("There's no folder to write it to: save the stage first, or choose one");
         return result;
     }
@@ -501,25 +586,32 @@ Conversion convert(const std::string& source, const std::string& folder, const O
         return result;
     }
 
-    // Where it goes, and a temporary folder beside it to write into first.
-    fs::path target = fs::path(folder).lexically_normal();
-    const bool exists = fs::exists(target, error) && !fs::is_empty(target, error);
-    if (exists && options.existing == Existing::Fail) {
-        result.error = tr("%1 is there already").arg(qs(target.generic_string()));
-        return result;
-    }
-    if (exists && options.existing == Existing::KeepBoth) target = freeFolder(target);
-    fs::create_directories(target.parent_path(), error);
-    const fs::path temp = target.parent_path() / ("." + target.filename().string() + ".importing-" +
-                                                  QUuid::createUuid().toString(QUuid::Id128).left(8).toStdString());
-    fs::create_directories(temp / "textures", error);
-    if (error) {
-        result.error = tr("Couldn't make %1: %2").arg(qs(temp.generic_string()), qs(error.message()));
-        return result;
+    // Where it goes, and a temporary folder beside it to write into first. A copy with no
+    // folder has neither, and can only be a file without textures.
+    fs::path target;
+    fs::path temp;
+    if (!folder.empty()) {
+        target = fs::path(folder).lexically_normal();
+        // A copy writes only textures/, so only that can be there already.
+        const fs::path taken = copying ? target / "textures" : target;
+        const bool exists = fs::exists(taken, error) && !fs::is_empty(taken, error);
+        if (exists && options.existing == Existing::Fail) {
+            result.error = tr("%1 is there already").arg(qs(taken.generic_string()));
+            return result;
+        }
+        if (exists && options.existing == Existing::KeepBoth) target = freeFolder(target);
+        fs::create_directories(target.parent_path(), error);
+        temp = target.parent_path() / ("." + target.filename().string() + ".importing-" +
+                                       QUuid::createUuid().toString(QUuid::Id128).left(8).toStdString());
+        fs::create_directories(temp / "textures", error);
+        if (error) {
+            result.error = tr("Couldn't make %1: %2").arg(qs(temp.generic_string()), qs(error.message()));
+            return result;
+        }
     }
     const auto fail = [&](const QString& why) {
         std::error_code ignored;
-        fs::remove_all(temp, ignored);
+        if (!temp.empty()) fs::remove_all(temp, ignored);
         result.error = why;
         return result;
     };
@@ -528,7 +620,8 @@ Conversion convert(const std::string& source, const std::string& folder, const O
     copy->TransferContent(read);
 
     // Textures out of the source, values pointed at them.
-    TextureWriter writer(fs::absolute(source, error).lexically_normal().generic_string(), temp / "textures", &result);
+    TextureWriter writer(fs::absolute(source, error).lexically_normal().generic_string(),
+                         temp.empty() ? fs::path() : temp / "textures", /*anchorKept=*/copying, &result);
     for (const PXR_NS::SdfPath& path : attributePaths(copy)) {
         PXR_NS::SdfAttributeSpecHandle attribute = copy->GetAttributeAtPath(path);
         if (attribute->HasDefaultValue()) {
@@ -542,7 +635,11 @@ Conversion convert(const std::string& source, const std::string& folder, const O
             }
         }
     }
-    if (writer.files().empty()) fs::remove(temp / "textures", error);
+    if (writer.needsFolder()) {
+        return fail(tr("%1 has textures, and there's no folder to write them to: save the stage first, or choose one")
+                        .arg(qs(fs::path(source).filename().string())));
+    }
+    if (writer.files().empty() && !temp.empty()) fs::remove(temp / "textures", error);
 
     pruneMaterials(copy, options.materials);
     if (options.emission == Emission::AsFile && hasAdobeEmission(source)) result.emissionScaled = scaleAdobeEmission(copy);
@@ -555,6 +652,28 @@ Conversion convert(const std::string& source, const std::string& folder, const O
     if (copy->GetDefaultPrim().IsEmpty() && !copy->GetRootPrims().empty()) {
         copy->SetDefaultPrim(copy->GetRootPrims().front()->GetNameToken());
     }
+    if (copying) {
+        // No .usdc, and so nothing to import again: the layer goes to authorCopy() as it is.
+        result.layer = copy;
+        if (writer.files().empty()) {
+            if (!temp.empty()) fs::remove_all(temp, error);
+            return result;
+        }
+        fs::create_directories(target, error);
+        const QString why = moveIntoPlace(temp / "textures", target / "textures",
+                                          target / (temp.filename().string() + ".old"));
+        if (!why.isEmpty()) {
+            result.layer = nullptr;
+            return fail(why);
+        }
+        fs::remove_all(temp, error);
+        result.folder = target.generic_string();
+        for (const std::string& name : writer.files()) {
+            result.textures.push_back((target / "textures" / name).generic_string());
+        }
+        return result;
+    }
+
     PXR_NS::VtDictionary provenance;
     provenance["source"] = PXR_NS::VtValue(fs::absolute(source, error).generic_string());
     provenance["size"] = PXR_NS::VtValue(int64_t(fs::file_size(source, error)));
@@ -573,31 +692,49 @@ Conversion convert(const std::string& source, const std::string& folder, const O
         return fail(tr("Couldn't write %1.usdc").arg(qs(stem)));
     }
 
-    // Into place: the old files go only once the new ones are in. Moved aside first, not
-    // removed: removing them and then failing to move the new ones in lost both, and a
-    // removal can stop halfway (a file open elsewhere, on Windows).
-    fs::path aside;
-    if (fs::exists(target, error)) {
-        aside = target.parent_path() / (temp.filename().string() + ".old");  // hidden, as temp is
-        fs::rename(target, aside, error);
-        if (error) return fail(tr("Couldn't replace %1: %2").arg(qs(target.generic_string()), qs(error.message())));
-    }
-    fs::rename(temp, target, error);
-    if (error) {
-        const QString why = tr("Couldn't move the files to %1: %2").arg(qs(target.generic_string()), qs(error.message()));
-        std::error_code ignored;
-        if (!aside.empty()) fs::rename(aside, target, ignored);  // the old ones back
+    // Into place, the old files hidden beside it meanwhile, as temp is.
+    if (const QString why = moveIntoPlace(temp, target, target.parent_path() / (temp.filename().string() + ".old"));
+        !why.isEmpty()) {
         return fail(why);
-    }
-    if (!aside.empty()) {
-        std::error_code ignored;
-        fs::remove_all(aside, ignored);
     }
 
     result.folder = target.generic_string();
     result.layerPath = (target / (stem + ".usdc")).generic_string();
     for (const std::string& name : writer.files()) result.textures.push_back((target / "textures" / name).generic_string());
     return result;
+}
+
+bool hasTexturesToWrite(const std::string& source) {
+    if (!canImport(source)) return false;
+    // A fresh read, as convert() makes it, so both see the same file.
+    const PXR_NS::SdfLayer::FileFormatArguments arguments = {
+        {"usdcc:import", QUuid::createUuid().toString(QUuid::Id128).toStdString()}};
+    const PXR_NS::SdfLayerRefPtr read = PXR_NS::SdfLayer::FindOrOpen(source, arguments);
+    if (!read) return false;
+    // What TextureWriter writes: any asset path but an empty one or a UDIM set.
+    const auto written = [](const PXR_NS::VtValue& value) {
+        const auto one = [](const PXR_NS::SdfAssetPath& asset) {
+            const std::string& path = asset.GetAssetPath();
+            return !path.empty() && path.find("<UDIM>") == std::string::npos;
+        };
+        if (value.IsHolding<PXR_NS::SdfAssetPath>()) return one(value.UncheckedGet<PXR_NS::SdfAssetPath>());
+        if (value.IsHolding<PXR_NS::VtArray<PXR_NS::SdfAssetPath>>()) {
+            const auto& array = value.UncheckedGet<PXR_NS::VtArray<PXR_NS::SdfAssetPath>>();
+            return std::any_of(array.begin(), array.end(), one);
+        }
+        return false;
+    };
+    for (const PXR_NS::SdfPath& path : attributePaths(read)) {
+        const PXR_NS::SdfAttributeSpecHandle attribute = read->GetAttributeAtPath(path);
+        const PXR_NS::SdfValueTypeName type = attribute->GetTypeName();
+        if (type != PXR_NS::SdfValueTypeNames->Asset && type != PXR_NS::SdfValueTypeNames->AssetArray) continue;
+        if (attribute->HasDefaultValue() && written(attribute->GetDefaultValue())) return true;
+        for (double time : read->ListTimeSamplesForPath(path)) {
+            PXR_NS::VtValue value;
+            if (read->QueryTimeSample(path, time, &value) && written(value)) return true;
+        }
+    }
+    return false;
 }
 
 // --- Re-import ---------------------------------------------------------------------------------
@@ -745,19 +882,51 @@ PXR_NS::SdfPath author(const PXR_NS::UsdStageRefPtr& stage, const PXR_NS::SdfPat
     PXR_NS::UsdModelAPI(prim).SetKind(PXR_NS::KindTokens->component);
     const bool added = payload ? prim.GetPayloads().AddPayload(assetPath) : prim.GetReferences().AddReference(assetPath);
     if (!added) return {};
-    if (!PXR_NS::GfIsClose(matrix, PXR_NS::GfMatrix4d(1.0), 1e-12)) {
-        PXR_NS::UsdGeomXformable xformable(prim);
-        bool resets = false;
-        // The file's own ops, if its root prim has any, are after it: the correction is the
-        // outermost, applied to the file's whole contents (§5).
-        std::vector<PXR_NS::UsdGeomXformOp> ops = xformable.GetOrderedXformOps(&resets);
-        PXR_NS::UsdGeomXformOp op =
-            xformable.AddTransformOp(PXR_NS::UsdGeomXformOp::PrecisionDouble, PXR_NS::TfToken(kCorrectionSuffix));
-        if (!op || !op.Set(matrix)) return {};
-        ops.insert(ops.begin(), op);
-        xformable.SetXformOpOrder(ops, resets);
+    return addCorrection(prim, matrix) ? path : PXR_NS::SdfPath();
+}
+
+PXR_NS::SdfPath authorCopy(const PXR_NS::UsdStageRefPtr& stage, const PXR_NS::SdfPath& parent,
+                           const PXR_NS::TfToken& name, const PXR_NS::SdfLayerHandle& source, const std::string& folder,
+                           const PXR_NS::GfMatrix4d& matrix) {
+    if (!stage || name.IsEmpty() || !source) return {};
+    // What a reference to the layer would bring in: its default prim and what's under it.
+    const PXR_NS::SdfPath from = source->GetDefaultPrimAsPath();
+    if (from.IsEmpty() || !source->GetPrimAtPath(from)) return {};
+    const PXR_NS::SdfPath path = parent.AppendChild(name);
+    // Through the stage first, so the edit target has the specs above it, wherever it maps
+    // the path to (a variant, in variant edit mode).
+    if (!stage->DefinePrim(path, PXR_NS::TfToken("Xform"))) return {};
+    const PXR_NS::UsdEditTarget target = stage->GetEditTarget();
+    const PXR_NS::SdfLayerHandle layer = target.GetLayer();
+    const PXR_NS::SdfPath spec = target.MapToSpecPath(path);
+    if (!layer || spec.IsEmpty() || !PXR_NS::SdfCopySpec(source, from, layer, spec)) return {};
+
+    // The textures: the copy named them as a layer in `folder` would.
+    std::vector<PXR_NS::SdfPath> attributes;
+    layer->Traverse(spec, [&](const PXR_NS::SdfPath& item) {
+        if (item.IsPropertyPath() && layer->GetAttributeAtPath(item)) attributes.push_back(item);
+    });
+    for (const PXR_NS::SdfPath& item : attributes) {
+        const PXR_NS::SdfAttributeSpecHandle attribute = layer->GetAttributeAtPath(item);
+        const PXR_NS::SdfValueTypeName type = attribute->GetTypeName();
+        if (type != PXR_NS::SdfValueTypeNames->Asset && type != PXR_NS::SdfValueTypeNames->AssetArray) continue;
+        if (attribute->HasDefaultValue()) {
+            attribute->SetDefaultValue(retargeted(attribute->GetDefaultValue(), layer, folder));
+        }
+        for (double time : layer->ListTimeSamplesForPath(item)) {
+            PXR_NS::VtValue value;
+            if (layer->QueryTimeSample(item, time, &value)) layer->SetTimeSample(item, time, retargeted(value, layer, folder));
+        }
     }
-    return path;
+
+    // The prim a reference would be on: defined, a component, and something to put the
+    // correction on, whatever the file's root is.
+    PXR_NS::UsdPrim prim = stage->GetPrimAtPath(path);
+    if (!prim) return {};
+    prim.SetSpecifier(PXR_NS::SdfSpecifierDef);
+    if (!prim.IsA<PXR_NS::UsdGeomXformable>()) prim.SetTypeName(PXR_NS::TfToken("Xform"));
+    PXR_NS::UsdModelAPI(prim).SetKind(PXR_NS::KindTokens->component);
+    return addCorrection(prim, matrix) ? path : PXR_NS::SdfPath();
 }
 
 }  // namespace usdcc::usd::mesh_import

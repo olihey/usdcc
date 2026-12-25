@@ -38,6 +38,7 @@ QStringList fileFilters(bool usdOnly = false);
 enum class Mode {
     Convert,    // write .usdc and textures into the project, reference that (the default)
     Reference,  // reference the source itself, through its plugin
+    Copy,       // build its prims in the stage's edit target, with no .usdc: only textures are written
 };
 enum class Materials {
     Both,            // UsdPreviewSurface and OpenPBR MaterialX, as the plugins write them
@@ -64,14 +65,14 @@ struct Options {
     // Put a correction on the new prim when the file's upAxis or metersPerUnit differs
     // from the stage's (§5).
     bool fixUnits = true;
-    // Add a payload rather than a reference.
+    // Add a payload rather than a reference. Mode::Copy has neither.
     bool payload = false;
     // Where the converted files go. Empty: defaultFolder().
     std::string folder;
     Existing existing = Existing::KeepBoth;
 };
 
-const char* modeKey(Mode mode);            // "convert", "reference"
+const char* modeKey(Mode mode);            // "convert", "reference", "copy"
 const char* materialsKey(Materials m);     // "both", "preview", "materialx"
 const char* emissionKey(Emission e);       // "file", "physical"
 bool parseMode(const std::string& key, Mode* mode);
@@ -98,8 +99,13 @@ std::string defaultFolder(const PXR_NS::SdfLayerHandle& layer, const std::string
 
 struct Conversion {
     QString error;              // empty when it worked
-    std::string layerPath;      // the written .usdc, absolute
-    std::string folder;         // the folder it's in (after Existing::KeepBoth picked one)
+    std::string layerPath;      // the written .usdc, absolute; empty for Mode::Copy
+    // Mode::Copy: what the plugin read, in memory, its textures' paths "./textures/<name>",
+    // for authorCopy().
+    PXR_NS::SdfLayerRefPtr layer;
+    // The folder the files are in (after Existing::KeepBoth picked one). Empty for a
+    // Mode::Copy that wrote no textures.
+    std::string folder;
     std::vector<std::string> textures;  // the written texture files, absolute
     std::vector<QString> warnings;      // one line each: a texture it couldn't read, ...
     int emissionScaled = 0;             // luminances Emission::AsFile divided by 1000
@@ -115,7 +121,17 @@ struct Conversion {
 // kept, and where it came from in customLayerData["usdcc:import"] (§7). Writes into a
 // temporary folder beside it and moves that into place at the end, so a failure leaves
 // nothing behind. Safe to call off the UI thread: it touches no open stage.
+//
+// With Mode::Copy it writes no .usdc: the layer stays in memory, in Conversion::layer, and
+// only `<folder>/textures/` is written, which is then all Existing is about. `folder` may be
+// empty for a file with no textures; one with textures fails without it. A texture that
+// can't be written out is named by its absolute path, as the copy isn't beside the source.
 Conversion convert(const std::string& source, const std::string& folder, const Options& options);
+
+// Whether a conversion of `source` has textures to write out, and so needs a folder even
+// with Mode::Copy (§3.1). It reads the file through its plugin to find out, which takes as
+// long as the file is big. False for a file no plugin reads.
+bool hasTexturesToWrite(const std::string& source);
 
 // --- Re-import (§7) --------------------------------------------------------------------------
 
@@ -182,6 +198,16 @@ std::string assetPathFor(const PXR_NS::SdfLayerHandle& layer, const std::string&
 // the identity, xformOp:transform:importCorrection. Returns the new prim's path, or empty.
 PXR_NS::SdfPath author(const PXR_NS::UsdStageRefPtr& stage, const PXR_NS::SdfPath& parent, const PXR_NS::TfToken& name,
                        const std::string& assetPath, bool payload, const PXR_NS::GfMatrix4d& matrix);
+
+// The same prim built in the edit target rather than referenced (§3), with no undo: the
+// default prim of `source`, a layer convert() read for Mode::Copy, is copied onto an Xform
+// `name` under `parent` with its children, and made a component. Paths inside the copy
+// follow it; its "./textures/<name>" asset paths name the files in `folder` as the edit
+// target's layer names them. The correction goes first, before the file's own ops. Returns
+// the new prim's path, or empty.
+PXR_NS::SdfPath authorCopy(const PXR_NS::UsdStageRefPtr& stage, const PXR_NS::SdfPath& parent,
+                           const PXR_NS::TfToken& name, const PXR_NS::SdfLayerHandle& source, const std::string& folder,
+                           const PXR_NS::GfMatrix4d& matrix);
 
 // The name of the correction op's suffix, and its full attribute name.
 inline constexpr const char* kCorrectionSuffix = "importCorrection";

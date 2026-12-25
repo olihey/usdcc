@@ -5,8 +5,11 @@ stage or between stages (and between usdcc windows), Duplicate, Make Local, Extr
 four ways of making a stage self-contained, one of which keeps variant sets switchable. They
 share a few building blocks (§3), so they're planned together.
 
-**Status:** planned 2026-11-30. Nothing is built. "Checked" below means read in this repository or
-in OpenUSD 26.08's headers; everything else is an assumption until it's tried.
+**Status:** planned 2026-11-30. Of the plan, only import's Copy into the stage is built,
+2026-12-25, on its own code ([MESH_IMPORT.md](MESH_IMPORT.md) §3.1), to move onto `copyPrims()`
+when that exists; §2 says what was built apart from the plan. "Checked" below means read in
+this repository or in OpenUSD 26.08's headers; everything else is an assumption until it's
+tried.
 
 ## 1. Decisions
 
@@ -111,7 +114,7 @@ or beside `mesh_import`'s), each tested on its own:
 | **Paste as Authored** | Edit > Paste Special | the snapshot's "as authored" form | §3.1 |
 | **Duplicate** | Outliner, Ctrl/Cmd+D | the prims → their parent, renamed | `copyPrims` from the edit target, or as composed when they're from elsewhere |
 | **Drag prims between Outliners** | Two stages' Outliners ([FILE_DROP.md](FILE_DROP.md) §9 #3) | as Paste | §3.1, §3.2 |
-| **Copy into stage** | File > Import's third mode ([MESH_IMPORT.md](MESH_IMPORT.md)) | a plugin's layer → the edit target; textures still written out, as only a `.usdz` holds images | §3.2, §3.3 |
+| **Copy into the stage** *(built)* | File > Import's third mode ([MESH_IMPORT.md](MESH_IMPORT.md) §3.1) | a plugin's layer → the edit target; textures still written out, as only a `.usdz` holds images | `mesh_import::authorCopy()` for now; §3.2, §3.3 |
 | **Make Local** | A reference's or payload's ⋮ menu, the Outliner (§5.1) | the arc's contents → the prim, the arc removed | §3.2, §6 for variants |
 | **Extract to File** | Outliner (§5.2) | prims → a new layer, referenced back | §3.1 in reverse |
 | **Flatten Layer Stack** | Layers panel | the root layer stack → one layer, arcs and variants kept | `UsdUtilsFlattenLayerStack` |
@@ -191,7 +194,7 @@ way to drop LODs or looks a delivery doesn't need.
 |---|---|---|
 | **1. The fix-ups** | §3.3: asset paths, internal paths, outside references, time offsets, in one module | Each on a small layer: a relative texture into another folder, a binding inside and outside the copy, an offset reference baked |
 | **2. Copy and paste** | §3.1 and §3.2; `primsAsUsda()`/`pasteUsda()` on top of them; Edit > Copy, Cut, Paste, Paste as Authored, the system clipboard; Duplicate | Within a stage, between stages, after the source closed, between two clipboards' worth of text; names; units; undo |
-| **3. Import's Copy into stage, drag between Outliners** | [MESH_IMPORT.md](MESH_IMPORT.md) and [FILE_DROP.md](FILE_DROP.md) calling §3.2 | An import with no `.usdc`; a drag from one Outliner to another |
+| **3. Import's Copy into stage, drag between Outliners** | [MESH_IMPORT.md](MESH_IMPORT.md) and [FILE_DROP.md](FILE_DROP.md) calling §3.2. The import's mode is built ahead of §3.2 ([MESH_IMPORT.md](MESH_IMPORT.md) §3.1) | An import with no `.usdc`; a drag from one Outliner to another |
 | **4. Flatten Layer Stack, Collect Files, USDZ** (the first two are built, §2; the `.usdz` is [STAGE_PACKAGE.md](STAGE_PACKAGE.md) phase 3) | The OpenUSD functions with §3.3, as commands | A stage with three sublayers into one; a folder that opens on another machine; a `.usdz` that opens in usdview |
 | **5. Make Local, Extract to File** | §5 | A reference made local keeps the prim's overrides; extracted prims come back at the same paths |
 | **6. Flatten Variant Set** | §6.4 | One set baked, the others still switch |
