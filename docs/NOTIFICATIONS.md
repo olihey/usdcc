@@ -15,7 +15,7 @@ be resolved".
 | **Title** | Bold, wraps if long |
 | **Body** | Any number of lines, word-wrapped. The text decides the toast's size: as wide as its longest line within 260–420 px (at 100% UI scale), as tall as the wrapped text. A body taller than 40% of the window scrolls |
 | **Duration** | Timed: a thin bar along the bottom counts down, and the toast fades out at the end. Hovering the toast pauses it. Sticky: it stays until its × is clicked |
-| **Actions** | Buttons that run something and dismiss the toast, such as **Show Log** on log toasts. C++ only for now |
+| **Actions** | Buttons that run something and dismiss the toast, such as **Show Log** on log toasts and **Open in Finder** (Explorer, File Manager) on a finished render's. C++ only for now |
 | **×N** | Shown when the same toast (kind, title, body) is shown again while it is up. It is counted and its time restarts, instead of being stacked twice |
 
 ## 2. Where they appear
@@ -64,6 +64,7 @@ toasts->post(request);  // from any thread
 | `title` | — |
 | `body` | — |
 | `durationMs` | `-1`: the kind's default from the settings. `ToastRequest::kSticky` (`0`) means until dismissed |
+| `folder` | — . Set, the toast gets **Open in Explorer** / **Open in Finder** / **Open in File Manager**, which opens that folder |
 
 **From any code, through the log** ([LOGGING.md](LOGGING.md) §3.6). This works in Qt-free
 libraries and on any thread:
@@ -141,7 +142,7 @@ The usdcc version is small (`toast.cpp`, `toast_manager.cpp`, `toast_log_sink.cp
 | Test | Covers |
 |---|---|
 | `log_toast_records` (usdcc_tests) | the record field, level bypass, collapsing, the macros |
-| `toast_*` (usdcc_ui_tests) | stacking in all four corners, sizes, timing and pausing, repeats, the queue, dismissing, following the window, toasts from a worker thread's log with Show Log |
+| `toast_*` (usdcc_ui_tests) | stacking in all four corners, sizes, timing and pausing, repeats, the queue, dismissing, following the window, toasts from a worker thread's log with Show Log, the button that opens a toast's folder |
 | `python_toasts` (usdcc_python_tests) | the Python module and the log flag |
 
 **Not yet:**

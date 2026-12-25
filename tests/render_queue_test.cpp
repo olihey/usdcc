@@ -9,6 +9,7 @@
 #include "peers_test_support.h"
 #include "queue_web.h"
 
+#include "usdcc/core/log.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/peers/room.h"
 #include "usdcc/ui/file_manager.h"
@@ -50,6 +51,7 @@
 
 #include <map>
 #include <memory>
+#include <mutex>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 using namespace usdcc::render;
@@ -60,6 +62,32 @@ using usdcc::peers::test::RawMember;
 using usdcc::peers::test::waitUntil;
 
 namespace {
+
+// The toasts the log asks for while it lives, with their messages.
+class Toasts {
+public:
+    Toasts() { usdcc::core::LogHub::instance().addSink(m_sink, false); }
+    ~Toasts() { usdcc::core::LogHub::instance().removeSink(m_sink.get()); }
+    // The first one with this title.
+    std::optional<usdcc::core::LogRecord> titled(const std::string& title) const {
+        const std::lock_guard lock(m_sink->mutex);
+        for (const usdcc::core::LogRecord& record : m_sink->records) {
+            if (record.toast->title == title) return record;
+        }
+        return std::nullopt;
+    }
+
+private:
+    struct Sink : usdcc::core::LogSink {
+        mutable std::mutex mutex;
+        std::vector<usdcc::core::LogRecord> records;
+        void onRecord(const usdcc::core::LogRecord& record) override {
+            const std::lock_guard lock(mutex);
+            if (record.toast) records.push_back(record);
+        }
+    };
+    std::shared_ptr<Sink> m_sink = std::make_shared<Sink>();
+};
 
 // R = x / width, G = y / height, B = the frame. Hangs for the tasks `hang` says.
 class QueueGradient : public FinalRenderer {
@@ -459,10 +487,41 @@ USDCC_TEST(render_queue_restart) {
           "its tiles let go");
 }
 
+// The artist's "Render done" says how long it took, and names the folder it can open: the
+// queue's, as this machine reaches the output root.
+USDCC_TEST(render_queue_done_toast) {
+    Registered registered;
+    if (!usdcc::usd::linearExrAvailable()) return;
+    Toasts toasts;
+    QTemporaryDir state, root;
+    usdcc::peers::Profile artistWho = profile(QStringLiteral("Anna"));
+    Queue queue;
+    queue.start(state.path(), root.path(), {artistWho.identity.fingerprint()});
+    if (!queue.room) return;
+    Node node(*queue.room, queue.who.identity.fingerprint());
+    std::unique_ptr<Room> artistRoom = join(*queue.room, artistWho);
+    QTemporaryDir artistFolder;
+    RenderQueueClient client(RenderQueueClient::Options{artistFolder.path()});
+    client.addRoom(artistRoom.get());
+    waitUntil([&] { return client.queues().size() == 1 && queue.scheduler->workers().size() == 1; }, 10000);
+    RenderJobPtr job = shotJob(QStringLiteral("<stage>"));
+    if (!job) return;
+    client.submit(job, {});
+    CHECK(waitUntil([&] { return toasts.titled("Render done on Farm queue").has_value(); }, 30000), "the artist hears it's done");
+    const auto done = toasts.titled("Render done on Farm queue");
+    if (!done) return;
+    const QString folder = root.filePath(QString::fromStdString(job->folderName));
+    CHECK(QFileInfo(QString::fromStdString(done->toast->folder)).canonicalFilePath() == QFileInfo(folder).canonicalFilePath(),
+          "with the job's folder under the root: '%s'", done->toast->folder.c_str());
+    CHECK(done->message.find("2 file(s) in ") != std::string::npos && done->message.find(" s, in ") != std::string::npos,
+          "and how long it took: %s", done->message.c_str());
+}
+
 // Phase 7: without an output root, the frames come back to the artist.
 USDCC_TEST(render_queue_fetch) {
     Registered registered;
     if (!usdcc::usd::linearExrAvailable()) return;
+    Toasts toasts;
     QTemporaryDir state, mine;
     usdcc::peers::Profile artistWho = profile(QStringLiteral("Anna"));
     Queue queue;
@@ -497,6 +556,11 @@ USDCC_TEST(render_queue_fetch) {
     CHECK(QFileInfo::exists(mine.filePath(QStringLiteral("queue_shot.0001.exr"))) &&
               QFileInfo::exists(mine.filePath(QStringLiteral("queue_shot.0002.exr"))),
           "where the artist wanted them");
+    const auto finished = toasts.titled("Render done on Farm queue");
+    CHECK(finished && finished->toast->folder.empty(), "the queue's own folder isn't offered");
+    const auto frames = toasts.titled("Frames from Farm queue");
+    CHECK(frames && QDir::cleanPath(QString::fromStdString(frames->toast->folder)) == QDir::cleanPath(mine.path()),
+          "the one they arrived in is: '%s'", frames ? frames->toast->folder.c_str() : "no toast");
     CHECK(waitUntil([&] { return !QDir(state.filePath(QStringLiteral("frames"))).exists() ||
                                  QDir(state.filePath(QStringLiteral("frames"))).entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty(); }),
           "and the queue let go of them");

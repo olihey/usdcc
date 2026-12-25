@@ -2,6 +2,7 @@
 // USDCC_LOG_* macros and FileLogSink — docs/LOGGING.md phase 1.
 #include "test_harness.h"
 
+#include "usdcc/core/duration_text.h"
 #include "usdcc/core/file_log_sink.h"
 #include "usdcc/core/log.h"
 
@@ -369,5 +370,28 @@ USDCC_TEST(log_toast_records) {
         CHECK(appSink->records[2].toast && appSink->records[2].toast->kind == usdcc::core::ToastKind::Success &&
                   appSink->records[2].toast->title == "Saved" && appSink->records[2].message == "saved scene.usda",
               "USDCC_LOG_TOAST_AS");
+    }
+}
+
+USDCC_TEST(duration_text) {
+    using usdcc::core::durationText;
+    const std::pair<double, const char*> cases[] = {
+        {-1.0, "0.0 s"},
+        {0.0, "0.0 s"},
+        {12.34, "12.3 s"},
+        {59.94, "59.9 s"},
+        {59.96, "1 m"},
+        {60.0, "1 m"},
+        {245.0, "4 m 5 s"},
+        {3599.4, "59 m 59 s"},
+        {3599.6, "1 h"},
+        {4320.0, "1 h 12 m"},
+        {7200.0, "2 h"},
+        {7199.0, "2 h"},
+        {93600.0, "26 h"},
+    };
+    for (const auto& [seconds, expected] : cases) {
+        const std::string text = durationText(seconds);
+        CHECK(text == expected, "%.2f s is '%s', not '%s'", seconds, expected, text.c_str());
     }
 }

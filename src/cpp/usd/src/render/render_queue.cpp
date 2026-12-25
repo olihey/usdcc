@@ -1,5 +1,6 @@
 #include "usdcc/usd/render/render_queue.h"
 
+#include "usdcc/core/duration_text.h"
 #include "usdcc/core/log.h"
 #include "usdcc/core/qt_text.h"
 #include "usdcc/peers/channel.h"
@@ -791,7 +792,7 @@ void RenderQueueServer::onJobEnded(const QString& id) {
     QJsonArray files;
     for (const std::string& file : job.files) files.append(qs(file));
     sendTo(e->submitter.fingerprint, QStringLiteral("ended"),
-           QJsonObject{{"id", id}, {"job", e->artistJob}, {"title", qs(job.title)}, {"queue", m_options.name}, {"status", jobStatusName(job.status)}, {"error", qs(job.error)}, {"files", files}, {"root", !m_options.outputRoot.isEmpty()}});
+           QJsonObject{{"id", id}, {"job", e->artistJob}, {"title", qs(job.title)}, {"queue", m_options.name}, {"status", jobStatusName(job.status)}, {"error", qs(job.error)}, {"files", files}, {"root", !m_options.outputRoot.isEmpty()}, {"seconds", (e->finishedMs - e->submittedMs) / 1000.0}});
     publish();
     deliverFrames(*e);
     Q_EMIT jobChanged(id);
@@ -1200,8 +1201,18 @@ void RenderQueueClient::onMessage(RoomLink& link, const Message& message) {
         if (status == u"done") {
             toast.kind = ToastKind::Success;
             toast.title = "Render done on " + s(queueName);
-            USDCC_LOG_TOAST_AS(LogLevel::Info, "usdcc.render", toast, "{}: {} file(s)", s(body["title"].toString()),
-                               body["files"].toArray().size());
+            const QJsonArray files = body["files"].toArray();
+            // The queue's folder, when this machine reaches it (a shared output root). Looked for
+            // only when the job was sent from here: any peer in the room can send this message.
+            if (body["root"].toBool() && !files.isEmpty() && sent(message.from, body["job"].toString(), body["id"].toString())) {
+                const QString folder = QFileInfo(files.first().toString()).path();
+                if (QDir::isAbsolutePath(folder) && QFileInfo(folder).isDir()) toast.folder = s(folder);
+            }
+            // An older queue doesn't say how long it took.
+            const std::string took =
+                body.contains("seconds") ? " in " + usdcc::core::durationText(body["seconds"].toDouble()) : std::string();
+            USDCC_LOG_TOAST_AS(LogLevel::Info, "usdcc.render", toast, "{}: {} file(s){}{}", s(body["title"].toString()),
+                               files.size(), took, toast.folder.empty() ? std::string() : ", in " + toast.folder);
         } else if (status == u"failed") {
             toast = ToastRequest::sticky();
             toast.kind = ToastKind::Error;
@@ -1245,8 +1256,19 @@ void RenderQueueClient::onFrames(RoomLink& link, const QString& queuePeer, const
     }
     QDir(from).removeRecursively();
     link.jobs->send(QStringLiteral("received"), QJsonObject{{"id", id}}, {}, queuePeer);
-    USDCC_LOG_INFO("usdcc.render", "{} frame file(s) from the queue in {}", files.size(), s(target));
-    if (SentJobInfo* info = sent(queuePeer, {}, id)) info->files = files;
+    SentJobInfo* info = sent(queuePeer, {}, id);
+    if (info) info->files = files;
+    if (files.isEmpty()) {
+        USDCC_LOG_INFO("usdcc.render", "No frame files from the queue in {}", s(target));
+    } else {
+        // The job's "done" came before its frames: this is when there's a folder to open.
+        usdcc::core::ToastRequest toast;
+        toast.kind = usdcc::core::ToastKind::Success;
+        toast.title = info ? "Frames from " + s(info->queueName) : std::string("Frames from the queue");
+        toast.folder = s(target);
+        USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Info, "usdcc.render", toast, "{}: {} file(s), in {}", s(info ? info->title : id),
+                           files.size(), toast.folder);
+    }
     Q_EMIT framesArrived(id, target, files);
 }
 

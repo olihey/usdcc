@@ -284,7 +284,9 @@ finished.
 - **Cancel, Retry, Remove** go to the queue as messages (`cancel`, `retry`, `remove`). An artist
   may do them to their own jobs; `--admin` fingerprints to anyone's.
 - **A notification** to the submitter when a job ends or fails (PEERS.md §10.2), so the artist
-  hears about it in whichever instance they have open.
+  hears about it in whichever instance they have open. A finished job's says how long it took
+  and opens its folder, when this machine reaches the output root. Without a root the frames
+  come after it: a second toast opens the folder once they're there.
 
 **Trust.**
 
