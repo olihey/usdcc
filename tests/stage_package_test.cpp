@@ -1,7 +1,8 @@
 // Packaging a stage (docs/STAGE_PACKAGE.md, phase 1): a shot using ../../assets in each
 // layout, a texture outside the package root, a UDIM set, a reference back to the root
 // layer, a name in another case than the disk's, unsaved edits, a missing file, a cancel,
-// and every package opened from inside itself (checkPackage()).
+// and every package opened from inside itself (checkPackage()). And phase 3's .usdz: the
+// same shot as one file, its root layer first, with a .tif flagged and a missing file known.
 #include "test_harness.h"
 
 #include "usdcc/usd/stage_package.h"
@@ -9,6 +10,7 @@
 #include <pxr/usd/ar/resolverContextBinder.h>
 #include <pxr/usd/sdf/assetPath.h>
 #include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/zipFile.h>
 #include <pxr/usd/usd/attribute.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/stage.h>
@@ -296,4 +298,97 @@ def Xform "World"
     const QString folder = dir.filePath("package");
     CHECK(usdcc::usd::writePackage(plan, folder).ok, "written");
     CHECK(QString::fromUtf8(read(folder + "/shot.usda")).contains("@./tex/wood.png@"), "and the path rewritten to match");
+}
+
+USDCC_TEST(stage_package_usdz) {
+    QTemporaryDir dir;
+    const QString project = dir.filePath("project");
+    const QString library = dir.filePath("library");
+    writeProject(project, library);
+    write(project + "/assets/chair/tex/bump.tif", "bump");
+    write(project + "/shots/sh010/extra.usda", QByteArray(R"(#usda 1.0
+def Xform "Extra" (
+    references = @./gone.usda@
+)
+{
+    asset bump = @../../assets/chair/tex/bump.tif@
+}
+)"));
+    const UsdStageRefPtr stage = UsdStage::Open((project + "/shots/sh010/shot.usda").toStdString(), UsdStage::LoadNone);
+    CHECK(stage, "the shot opens");
+    if (!stage) return;
+    // A sublayer added in memory: unsaved edits go into the .usdz as they do into a folder.
+    stage->GetRootLayer()->InsertSubLayerPath("./extra.usda");
+
+    PackageOptions options;
+    options.container = PackageOptions::Container::Usdz;
+    options.layout = PackageOptions::Layout::KeepProject;
+    options.packageRoot = project;
+    const PackagePlan plan = usdcc::usd::scanPackage(stage, options);
+    CHECK(plan.ok(), "scanned: %s", qPrintable(plan.error));
+    CHECK(plan.options.layout == PackageOptions::Layout::StageOnTop && plan.stage == "shot.usda",
+          "a .usdz has the stage on top, whatever layout is asked for: %s", qPrintable(plan.stage));
+    const PackageFile* bump = findDest(plan, "resources/assets/chair/tex/bump.tif");
+    const PackageFile* wood = findDest(plan, "resources/assets/chair/tex/wood.png");
+    CHECK(bump && bump->notForUsdz && wood && !wood->notForUsdz, "the .tif is flagged, the .png isn't");
+    CHECK(plan.warnings.join("; ").contains("tif"), "and a warning names its type: %s", qPrintable(plan.warnings.join("; ")));
+    CHECK(usdcc::usd::allowedInUsdz("a/b/sky.EXR") && !usdcc::usd::allowedInUsdz("package.json"), "the types by their endings");
+    CHECK(plan.missingDests() == QStringList{"resources/shots/sh010/gone.usda"}, "the missing file's place: %s",
+          qPrintable(plan.missingDests().join("; ")));
+
+    CHECK(!usdcc::usd::writePackage(plan, dir.filePath("out/sh010")).ok, "a name that doesn't end in .usdz is refused");
+    const QString usdz = dir.filePath("out/sh010.usdz");
+    int calls = 0;
+    const usdcc::usd::PackageResult stopped =
+        usdcc::usd::writePackage(plan, usdz, false, [&calls](qint64, qint64, const QString&) { return ++calls < 3; });
+    CHECK(stopped.cancelled && QDir(dir.filePath("out")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden).isEmpty(),
+          "a cancel leaves no .usdz and nothing temporary");
+
+    const usdcc::usd::PackageResult result = usdcc::usd::writePackage(plan, usdz);
+    CHECK(result.ok, "written: %s", qPrintable(result.error));
+    CHECK(result.files == plan.fileCount() && result.stage == result.folder && QFileInfo(result.stage).fileName() == "sh010.usdz",
+          "every file in it, and the .usdz is what opens: %d, %s", result.files, qPrintable(result.stage));
+    CHECK(QDir(dir.filePath("out")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden) == QStringList{"sh010.usdz"},
+          "nothing temporary left beside it");
+    CHECK(!usdcc::usd::writePackage(plan, usdz).ok, "an existing .usdz isn't overwritten unless asked");
+    CHECK(usdcc::usd::writePackage(plan, usdz, true).ok, "and is when asked");
+
+    // The archive as the format wants it: the root layer first, nothing compressed, every
+    // file's data at a multiple of 64 bytes, and no package.json.
+    const SdfZipFile zip = SdfZipFile::Open(usdz.toStdString());
+    CHECK(bool(zip), "it is a zip archive");
+    if (!zip) return;
+    CHECK(*zip.begin() == "shot.usda", "the root layer first: %s", (*zip.begin()).c_str());
+    bool stored = true;
+    bool json = false;
+    int entries = 0;
+    for (auto it = zip.begin(); it != zip.end(); ++it, ++entries) {
+        const SdfZipFile::FileInfo info = it.GetFileInfo();
+        if (info.compressionMethod != 0 || info.dataOffset % 64 != 0) stored = false;
+        if (*it == "package.json") json = true;
+    }
+    CHECK(stored && !json && entries == result.files, "stored, aligned, no package.json: %d entries", entries);
+
+    const QStringList unknown = usdcc::usd::checkPackage(usdz);
+    CHECK(unknown.size() == 1 && unknown.first().contains("gone.usda"), "without package.json the missing file is a problem: %s",
+          qPrintable(unknown.join("; ")));
+    const QStringList problems = usdcc::usd::checkPackage(usdz, plan.missingDests());
+    CHECK(problems.isEmpty(), "told of it, everything resolves inside the .usdz: %s", qPrintable(problems.join("; ")));
+
+    const UsdStageRefPtr packaged = UsdStage::Open(usdz.toStdString());
+    CHECK(packaged, "the .usdz opens");
+    if (!packaged) return;
+    const QString inside = QString::fromStdString(authored(packaged, "/World/Chair", "wood"));
+    CHECK(inside.endsWith("sh010.usdz[resources/assets/chair/tex/wood.png]"), "the chair's texture resolves inside it: %s",
+          qPrintable(inside));
+    const QString sky = QString::fromStdString(authored(packaged, "/World", "sky"));
+    CHECK(sky.contains("sh010.usdz[resources/_external/"), "so does the HDRI from outside the root: %s", qPrintable(sky));
+    CHECK(packaged->GetPrimAtPath(SdfPath("/Animated")) && packaged->GetPrimAtPath(SdfPath("/Extra")),
+          "the sublayers compose, the one added in memory too");
+
+    // A stage that is a .usdz itself has no USD layer to put first.
+    PackageOptions again;
+    again.container = PackageOptions::Container::Usdz;
+    CHECK(!usdcc::usd::scanPackage(packaged, again).ok(), "a .usdz isn't packaged into a .usdz");
+    CHECK(usdcc::usd::scanPackage(packaged).ok(), "but into a folder");
 }

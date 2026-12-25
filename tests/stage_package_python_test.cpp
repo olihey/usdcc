@@ -1,5 +1,6 @@
 // usdcc.usd.package_stage() (docs/STAGE_PACKAGE.md §6): a stage opened in the app, packaged
-// in both layouts, and a layout it doesn't know refused. Runs in usdcc_python_tests.
+// in both layouts and as a .usdz, and a layout or a container it doesn't know refused. Runs
+// in usdcc_python_tests.
 #include "python_test_app.h"
 #include "test_harness.h"
 
@@ -35,11 +36,18 @@ with open(os.path.join(project, "shots", "shot.usda"), "w") as f:
 t.stage = usdcc.usd.open_stage(os.path.join(project, "shots", "shot.usda"))
 t.top = usdcc.usd.package_stage(os.path.join(t.folder, "top"), t.stage)
 t.kept = usdcc.usd.package_stage(os.path.join(t.folder, "kept"), t.stage, layout="project", name_it_stage=True)
+t.usdz = usdcc.usd.package_stage(os.path.join(t.folder, "shot.usdz"), t.stage)
+t.asked = usdcc.usd.package_stage(os.path.join(t.folder, "asked.usdz"), t.stage, container="usdz", layout="project")
 try:
     usdcc.usd.package_stage(os.path.join(t.folder, "other"), t.stage, layout="flat")
     t.refused = False
 except ValueError:
     t.refused = True
+try:
+    usdcc.usd.package_stage(os.path.join(t.folder, "other.zip"), t.stage, container="zip")
+    t.zip_refused = False
+except ValueError:
+    t.zip_refused = True
 usdcc.usd.close_stage(t.stage)
 del t
 )"),
@@ -52,5 +60,13 @@ del t
           "the project's structure kept; stage.usd only names a stage on top: %s",
           evaluated("t.kept['stage']").c_str());
     CHECK(evaluated("t.refused") == "True", "a layout it doesn't know is a ValueError");
+    CHECK(evaluated("(t.usdz['files'], t.usdz['problems'], t.usdz['stage'] == t.usdz['folder'])") == "(2, [], True)",
+          "a destination ending in .usdz is one file that opens itself: %s", evaluated("t.usdz").c_str());
+    CHECK(evaluated("__import__('os').path.isfile(t.usdz['stage']) and __import__('pxr').Usd.Stage.Open(t.usdz['stage']) is not None") ==
+              "True",
+          "and it opens");
+    CHECK(evaluated("(t.asked['problems'], __import__('os').path.isfile(t.asked['folder']))") == "([], True)",
+          "asked for by name, with a layout that a .usdz doesn't have: %s", evaluated("t.asked").c_str());
+    CHECK(evaluated("t.zip_refused") == "True", "a container it doesn't know is a ValueError");
     python("import shutil, sys\nshutil.rmtree(sys.modules['stage_package_test'].folder, ignore_errors=True)");
 }

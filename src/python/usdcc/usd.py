@@ -206,11 +206,17 @@ def package_stage(
     stop_on_missing: bool = False,
     package_root: str | os.PathLike[str] | None = None,
     overwrite: bool = False,
+    container: str | None = None,
 ) -> dict[str, Any]:
     """Writes `stage` (default: the current stage) and every file it uses into the folder
     `destination`, on disk or on a server ("webdav://nas/deliveries/sh010"), like
     File > Package Stage... (docs/STAGE_PACKAGE.md). Unsaved edits are packaged as they
     are in memory.
+
+    `container` is "folder" or "usdz"; left out, a `destination` ending in ".usdz" is
+    written as one .usdz file and any other as a folder. A .usdz always has the stage
+    on top, holds 4 GB at most, and has no package.json; files of a type it isn't
+    meant to hold are written and named in "warnings".
 
     `layout` is "stage_on_top" (the root layer on top, everything else under
     resources/) or "project" (every file where it is below the package root).
@@ -221,8 +227,11 @@ def package_stage(
     is replaced only when `overwrite`.
 
     Returns {"folder", "stage", "files", "bytes", "missing", "warnings", "problems"},
-    where "problems" is what doesn't resolve when the package is opened from inside
-    itself (empty when all does); raises ValueError with the reason when it can't."""
+    where "folder" is the package (the .usdz, for one), "stage" what opens it, and
+    "problems" what doesn't resolve when the package is opened from inside itself
+    (empty when all does); raises ValueError with the reason when it can't."""
+    if container is None:
+        container = "usdz" if str(destination).lower().endswith(".usdz") else "folder"
     return _app().package_stage(
         stage_id(_resolve(stage)),
         str(destination),
@@ -232,6 +241,7 @@ def package_stage(
         stop_on_missing,
         str(package_root) if package_root is not None else "",
         overwrite,
+        container,
     )
 
 

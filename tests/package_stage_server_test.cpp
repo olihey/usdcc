@@ -1,7 +1,8 @@
 // Packaging with a server (docs/STAGE_PACKAGE.md §10): a stage on disk packaged to a folder
 // on a WebDAV server inside this program, package.json last; and a stage on the server
 // packaged to disk, its files under _external/webdav/. Both packages resolve inside
-// themselves. Runs in usdcc_ui_tests, with WebDAV in the build.
+// themselves. And a .usdz onto the server, which is one upload. Runs in usdcc_ui_tests,
+// with WebDAV in the build.
 #include "test_harness.h"
 
 #include "assets_test_server.h"
@@ -109,6 +110,22 @@ USDCC_TEST(package_stage_server) {
     const usdcc::usd::PackageResult again = usdcc::usd::writePackage(plan, url);
     CHECK(!again.ok, "a package there isn't replaced unless asked");
     CHECK(usdcc::usd::writePackage(plan, url, true).ok, "and is when asked");
+    CHECK(QDir(QDir::tempPath()).entryList({"usdcc-package-*"}, QDir::Dirs).isEmpty(), "no staging folder left behind");
+
+    // --- The same stage as a .usdz on the server: one file ---
+    usdcc::usd::PackageOptions asUsdz;
+    asUsdz.container = usdcc::usd::PackageOptions::Container::Usdz;
+    const usdcc::usd::PackagePlan usdzPlan = usdcc::usd::scanPackage(stage, asUsdz);
+    const QString usdzUrl = QStringLiteral("webdav://nas1/deliveries/sh010.usdz");
+    nas.puts.clear();
+    const usdcc::usd::PackageResult usdzUp = usdcc::usd::writePackage(usdzPlan, usdzUrl);
+    CHECK(usdzUp.ok && usdzUp.folder == usdzUrl && usdzUp.stage == usdzUrl, "the .usdz uploaded: %s", qPrintable(usdzUp.error));
+    CHECK(nas.puts.size() == 1 && QFileInfo(nas.path("deliveries/sh010.usdz")).isFile(), "as one file: %d upload(s)",
+          int(nas.puts.size()));
+    const QStringList usdzProblems = usdcc::usd::checkPackage(usdzUrl);
+    CHECK(usdzProblems.isEmpty(), "it resolves inside itself on the server: %s", qPrintable(usdzProblems.join("; ")));
+    CHECK(!usdcc::usd::writePackage(usdzPlan, usdzUrl).ok, "a .usdz there isn't replaced unless asked");
+    CHECK(usdcc::usd::writePackage(usdzPlan, usdzUrl, true).ok, "and is when asked");
     CHECK(QDir(QDir::tempPath()).entryList({"usdcc-package-*"}, QDir::Dirs).isEmpty(), "no staging folder left behind");
 
     // --- That package on the server, opened, and packaged to disk ---
