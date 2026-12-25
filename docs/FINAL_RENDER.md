@@ -304,11 +304,10 @@ is a view panel, opened from the Render or Stages menu.
   RenderSettings prim and **New**; the renderer. A renderer that can't render here shows why.
 - **Tabs:**
   - **Pass:** which objects it renders, only while a pass is shown (RENDER_PASSES.md §5.2).
-  - **Image:** the camera (or the active viewport's), the resolution with common sizes, and the
-    pixel aspect. The resolution and camera are written to the first product when it has its
-    own, else to the settings.
-  - **Output:** the frame range (the stage's, or its own) and step, the output pattern with an
-    example name, the format, the tiles, and the time limit.
+  - **Output:** the camera (or the active viewport's), the resolution with common sizes, and the
+    pixel aspect; then the frame range (the stage's, or its own) and step, the output pattern
+    with an example name, the format, the tiles, and the time limit. The resolution and camera
+    are written to the first product when it has its own, else to the settings.
   - **Display:** how Hydra draws (§2.4). Each option shows the active viewport's value until
     it's changed here, which keeps it in the prim; ↺ follows the viewport again, and **Follow
     Viewport for All** clears them all. It follows the active viewport as it changes. Purposes
