@@ -44,6 +44,7 @@ Step by step, in [guides](guides/README.md):
 | [ATTRIBUTE_EDITOR.md](ATTRIBUTE_EDITOR.md) | The Attribute Editor |
 | [APPLIED_SCHEMAS.md](APPLIED_SCHEMAS.md) | Applying and removing API schemas on a prim |
 | [RELATIONSHIPS.md](RELATIONSHIPS.md) | Relationship targets in the Attribute Editor |
+| [VALUE_CLIPBOARD.md](VALUE_CLIPBOARD.md) | Copy and paste of attribute values in every editor, converted when the types differ; animation, connections and relationship targets too |
 | [SCHEMAS.md](SCHEMAS.md) | The Schemas panel, the Schema Editor and Promote to Schema |
 | [PRIMVAR_VIEWER.md](PRIMVAR_VIEWER.md) | Primvars: values, overlays, Color By, the UV View, editing |
 | [PRIMVAR_VISUALIZERS.md](PRIMVAR_VISUALIZERS.md) | Primvars drawn as lines in the viewport, by prim type: normals and face normals |

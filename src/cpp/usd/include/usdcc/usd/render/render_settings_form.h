@@ -26,6 +26,7 @@
 class QCheckBox;
 class QFormLayout;
 class QLabel;
+class QMenu;
 class QVBoxLayout;
 
 namespace usdcc::render {
@@ -72,6 +73,11 @@ public:
     void refresh();
     // Whether the rows take edits (a Render Settings panel without a prim: no).
     void setRowsEnabled(bool enabled);
+
+    // Copy Value and Paste Value for `field` (docs/VALUE_CLIPBOARD.md §6): the menu of its
+    // label. A paste is converted to the field's type, within its range and choices, and goes
+    // through edited() as a value typed does.
+    void populateFieldMenu(QMenu* menu, const RenderSettingField& field);
 
 private:
     void clearRows();

@@ -6,6 +6,7 @@
 // calls in the UndoManager sessions they already open.
 
 #include "usdcc/core/signal.h"
+#include "usdcc/usd/value_convert.h"
 
 #include <pxr/base/vt/value.h>
 #include <pxr/usd/usd/attribute.h>
@@ -19,6 +20,8 @@
 #include <string>
 
 #include <functional>
+#include <optional>
+#include <utility>
 #include <vector>
 
 namespace usdcc::usd::anim {
@@ -154,6 +157,58 @@ bool setInnerLoop(const PXR_NS::UsdAttribute& attribute, double from, double to,
 // them in the Curve Editor writes, from the spline as it was when the drag began.
 PXR_NS::TsSpline movedKnots(const PXR_NS::TsSpline& spline, const std::vector<double>& times, double offset,
                             double delta);
+
+// --- One attribute's animation onto any other (docs/VALUE_CLIPBOARD.md §7.3) ---------------
+
+// All of an attribute's animation, in stage time: its time samples, or the spline that drives
+// it.
+struct CopiedAnimation {
+    PXR_NS::SdfValueTypeName type;
+    std::vector<std::pair<double, PXR_NS::VtValue>> samples;  // by time
+    PXR_NS::TsSpline spline;                                  // not empty: a curve, and no samples
+    double timeCodesPerSecond = 0.0;                          // of the stage it was copied in; 0 when not known
+
+    bool empty() const { return samples.empty() && spline.IsEmpty(); }
+    // The times of its keys, sorted: its samples', or its knots'.
+    std::vector<double> times() const;
+    // The value of its earliest key: what a conversion to another type is judged from.
+    PXR_NS::VtValue firstValue() const;
+};
+CopiedAnimation copyAnimation(const PXR_NS::UsdAttribute& attribute);
+
+// What a paste does to the animation that is there, and where the copied keys land.
+enum class PasteWay {
+    Replace,                  // it goes, in the edit target; the keys at the times they were copied at
+    ReplaceFromCurrentFrame,  // it goes; the earliest key at the current time, the others as far after it
+    Merge,                    // it stays, but for a key at a copied one's time
+    MergeFromCurrentFrame
+};
+
+struct PastedAnimation {
+    int keys = 0;
+    double first = 0.0;  // the times of the earliest and the latest of them
+    double last = 0.0;
+    bool curve = false;  // pasted as a spline's knots, tangents kept
+};
+
+// Pastes `copied` onto `attribute`, of any type its values convert to. Each key is converted
+// by conversions(); where that gives a choice, `choice` is the one taken, for every key.
+//
+// A curve stays a curve, its knots and tangents kept and the values cast, when it replaces the
+// animation of an attribute that can have one, or is merged into one that has one. Anywhere
+// else it is pasted as the samples bakeToSamples() would give. Merging sets each key as
+// setValue() does with auto-key on: a weaker layer's animation is copied in first.
+//
+// Nothing, with `why`, when a key doesn't convert or USD refuses one; what was written by
+// then stays, so callers run it in an undo step that takes it back. `currentTime` counts for
+// the two ways from the current frame.
+std::optional<PastedAnimation> pasteAnimation(const CopiedAnimation& copied, const PXR_NS::UsdAttribute& attribute, PasteWay way,
+                                              double currentTime, std::size_t choice = 0, const ValueLimits& limits = {},
+                                              std::string* why = nullptr);
+
+// Widens the stage's authored range to hold `first` to `last`, in the root layer: true if it
+// wrote. False for a stage without an authored range, whose range no layer holds.
+bool growTimeRange(const PXR_NS::UsdStagePtr& stage, double first, double last);
 
 // Auto-key (§8 question 5: app-wide, off at start, not kept).
 bool autoKey();

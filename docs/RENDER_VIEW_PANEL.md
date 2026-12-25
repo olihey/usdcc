@@ -240,7 +240,9 @@ renderer:
   enabled ↺, which goes back to the default. Reset All resets them all. It is the same form as
   the Render Settings panel's Renderer tab (`usdcc::render::RenderSettingsForm`), which shows a
   group as a collapsible section where this menu has a heading
-  ([RENDERER_HINTS.md](RENDERER_HINTS.md) §4).
+  ([RENDERER_HINTS.md](RENDERER_HINTS.md) §4). A row's label has a menu with Copy Value and
+  Paste Value, which converts what was copied to the field's type, within its range and
+  choices ([VALUE_CLIPBOARD.md](VALUE_CLIPBOARD.md) §6).
 - **Values.** Keyed by the field's `key` (`rendererKey`; the attribute when there is none). A
   value is the panel's own, else the field's default. A value is converted to the field's type,
   and one that doesn't fit is refused: a fraction for an int, a number out of range, a choice

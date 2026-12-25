@@ -91,6 +91,7 @@ add_executable(usdcc_tests
     stage_sync_test.cpp
     undo_manager_test.cpp
     usda_syntax_test.cpp
+    value_convert_test.cpp
     value_type_info_test.cpp
     variant_actions_test.cpp
     version_test.cpp
@@ -102,6 +103,7 @@ add_executable(usdcc_tests
     xform_stack_test.cpp
     xform_target_test.cpp
     anim_edit_test.cpp
+    anim_paste_test.cpp
 )
 target_link_libraries(usdcc_tests PRIVATE usdcc_tools usdcc_usd usdcc_usd_ui Qt6::Core)
 # The version check (docs/UPDATES.md §9), which is the app's.
@@ -181,6 +183,8 @@ add_executable(usdcc_ui_tests
     outliner_scroll_test.cpp
     prim_tree_dialog_test.cpp
     property_row_test.cpp
+    value_clipboard_test.cpp
+    value_paste_test.cpp
     property_sheet_refresh_test.cpp
     asset_path_test.cpp
     asset_picker_test.cpp

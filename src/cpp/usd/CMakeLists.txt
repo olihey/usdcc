@@ -106,6 +106,7 @@ add_library(usdcc_usd SHARED
     src/linear_exr.cpp
     include/usdcc/usd/usd_runtime_info.h
     src/usd_runtime_info.cpp
+    include/usdcc/usd/value_convert.h
     include/usdcc/usd/value_type_info.h
     include/usdcc/usd/xform_math.h
     include/usdcc/usd/xform_stack.h
@@ -134,6 +135,8 @@ add_library(usdcc_usd SHARED
     src/asset_sources.cpp
     src/stage_names.cpp
     src/tf_diagnostic_bridge.cpp
+    src/value_convert.cpp
+    src/value_type_dispatch.h
     src/value_type_info.cpp
     src/xform_math.cpp
     src/xform_stack.cpp
@@ -319,6 +322,8 @@ add_library(usdcc_usd_ui SHARED
     include/usdcc/usd/properties/relationship_targets_editor.h
     include/usdcc/usd/properties/schema_pills.h
     include/usdcc/usd/properties/transform_stack_editor.h
+    include/usdcc/usd/properties/value_clipboard.h
+    include/usdcc/usd/properties/value_menu.h
     include/usdcc/usd/close_stage_dialog.h
     include/usdcc/usd/save_stage_as.h
     include/usdcc/usd/create_menu.h
@@ -443,6 +448,8 @@ add_library(usdcc_usd_ui SHARED
     src/properties/relationship_targets_editor.cpp
     src/properties/schema_pills.cpp
     src/properties/transform_stack_editor.cpp
+    src/properties/value_clipboard.cpp
+    src/properties/value_menu.cpp
     src/close_stage_dialog.cpp
     src/save_stage_as.cpp
     src/create_menu.cpp

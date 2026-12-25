@@ -101,6 +101,9 @@ bool setArrayElement(PXR_NS::VtValue& array, std::size_t index, const PXR_NS::Vt
 bool insertArrayElement(PXR_NS::VtValue& array, std::size_t index, const PXR_NS::VtValue& element);
 bool removeArrayElement(PXR_NS::VtValue& array, std::size_t index);
 bool resizeArray(PXR_NS::VtValue& array, std::size_t size);
+// The elements of `array` at `indices`, in that order, as an array of its type. An index
+// outside the array is left out.
+PXR_NS::VtValue arrayElements(const PXR_NS::VtValue& array, const std::vector<std::size_t>& indices);
 // An empty array of `arrayType` (an SdfValueTypeName with IsArray()).
 PXR_NS::VtValue emptyArray(const PXR_NS::SdfValueTypeName& arrayType);
 

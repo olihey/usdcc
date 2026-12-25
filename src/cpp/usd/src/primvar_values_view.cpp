@@ -4,6 +4,7 @@
 #include "usdcc/ui/theme.h"
 #include "usdcc/usd/element_picking.h"
 #include "usdcc/usd/primvar_commands.h"
+#include "usdcc/usd/properties/value_clipboard.h"
 #include "usdcc/usd/value_type_info.h"
 
 #include <pxr/usd/usd/attribute.h>
@@ -61,6 +62,7 @@ QString format(const VtValue& value) { return qs(formatValue(value, 4, 16)); }
 bool read(const UsdPrim& prim, const std::string& name, UsdTimeCode time, PrimvarValuesModel::Column& column) {
     const UsdAttribute values = prim.GetAttribute(TfToken("primvars:" + name));
     if (!values || !values.Get(&column.values, time)) return false;
+    column.type = values.GetTypeName();
     if (column.indexed) prim.GetAttribute(TfToken("primvars:" + name + ":indices")).Get(&column.indices, time);
     return true;
 }
@@ -122,7 +124,9 @@ bool PrimvarValuesModel::setContext(const PrimvarViewContext& context, QString* 
         Column points;
         points.kind = Column::Kind::Points;
         points.name = tr("points");
-        if (UsdGeomPointBased(prim).GetPointsAttr().Get(&points.values, context.time)) m_columns.push_back(std::move(points));
+        const UsdAttribute attribute = UsdGeomPointBased(prim).GetPointsAttr();
+        points.type = attribute.GetTypeName();
+        if (attribute.Get(&points.values, context.time)) m_columns.push_back(std::move(points));
     }
     if (interpolation == UsdGeomTokens->faceVarying && prim.IsA<UsdGeomMesh>()) {
         const UsdGeomMesh mesh(prim);
@@ -314,6 +318,37 @@ QString PrimvarValuesModel::text(const QModelIndexList& indexes) const {
         lines << cells.join(QLatin1Char('\t'));
     }
     return lines.join(QLatin1Char('\n'));
+}
+
+std::pair<SdfValueTypeName, VtValue> PrimvarValuesModel::values(const QModelIndexList& indexes) const {
+    const auto holdsValues = [](const Column& column) {
+        return (column.kind == Column::Kind::Primvar || column.kind == Column::Kind::Points) && column.type;
+    };
+    int picked = -1;
+    for (const QModelIndex& index : indexes) {
+        if (holdsValues(m_columns[std::size_t(index.column())]) && (picked < 0 || index.column() < picked)) picked = index.column();
+    }
+    if (picked < 0) return {};
+    const Column& column = m_columns[std::size_t(picked)];
+    const bool primvar = column.kind == Column::Kind::Primvar;
+    if (primvar && (m_constant || !column.values.IsArrayValued())) return {column.type, column.values};
+    std::set<int> rows;
+    for (const QModelIndex& index : indexes) {
+        if (index.column() == picked) rows.insert(index.row());
+    }
+    // As cell() finds a row's elements: through its index, `elementSize` of them.
+    const std::size_t size = primvar ? std::size_t(column.elementSize) : 1;
+    std::vector<std::size_t> elements;
+    elements.reserve(rows.size() * size);
+    for (const int row : rows) {
+        std::size_t element = std::size_t(row);
+        if (primvar && column.indexed) {
+            if (element >= column.indices.size() || column.indices[element] < 0) continue;
+            element = std::size_t(column.indices[element]);
+        }
+        for (std::size_t i = 0; i < size; ++i) elements.push_back(element * size + i);
+    }
+    return {column.type, arrayElements(column.values, elements)};
 }
 
 // --- PrimvarValuesView ---------------------------------------------------------------
@@ -665,7 +700,19 @@ QString PrimvarValuesView::selectedText() const {
 
 void PrimvarValuesView::copy() const {
     const QString text = selectedText();
-    if (!text.isEmpty()) QApplication::clipboard()->setText(text);
+    if (text.isEmpty()) return;
+    QModelIndexList indexes = m_table->selectionModel()->selectedIndexes();
+    if (indexes.isEmpty() && m_table->currentIndex().isValid()) indexes << m_table->currentIndex();
+    const auto [type, values] = m_model->values(indexes);
+    if (!type || values.IsEmpty()) {
+        QApplication::clipboard()->setText(text);
+        return;
+    }
+    // The cells' text for a text editor, and the values for an attribute.
+    properties::CopiedProperty copied;
+    copied.type = type;
+    copied.value = values;
+    properties::copyProperty(copied, text);
 }
 
 }  // namespace usdcc::usd
