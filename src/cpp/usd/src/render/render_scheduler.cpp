@@ -1,5 +1,6 @@
 #include "usdcc/usd/render/render_scheduler.h"
 
+#include "usdcc/core/duration_text.h"
 #include "usdcc/core/log.h"
 #include "usdcc/usd/color_management.h"
 #include "usdcc/usd/linear_exr.h"
@@ -521,15 +522,16 @@ void RenderScheduler::endJob(const RenderJobPtr& job, RenderJob::Status status, 
         ToastRequest toast;
         toast.kind = ToastKind::Success;
         toast.title = "Render done";
-        USDCC_LOG_TOAST_AS(LogLevel::Info, "usdcc.render", toast, "{}: {} frame(s) in {:.1f} s, in {}", job->title,
-                           job->frames.size(), seconds, outputFolder(*job));
+        toast.folder = outputFolder(*job);
+        USDCC_LOG_TOAST_AS(LogLevel::Info, "usdcc.render", toast, "{}: {} frame(s) in {}, in {}", job->title,
+                           job->frames.size(), usdcc::core::durationText(seconds), toast.folder);
     } else if (status == RenderJob::Status::Failed) {
         ToastRequest toast = ToastRequest::sticky();
         toast.kind = ToastKind::Error;
         toast.title = "Render failed";
         USDCC_LOG_TOAST_AS(LogLevel::Error, "usdcc.render", toast, "{}: {}", job->title, error);
     } else {
-        USDCC_LOG_INFO("usdcc.render", "{} cancelled after {:.1f} s", job->title, seconds);
+        USDCC_LOG_INFO("usdcc.render", "{} cancelled after {}", job->title, usdcc::core::durationText(seconds));
     }
     Q_EMIT jobChanged(QString::fromStdString(job->id));
     Q_EMIT jobEnded(QString::fromStdString(job->id));

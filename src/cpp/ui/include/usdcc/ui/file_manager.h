@@ -20,4 +20,12 @@ USDCC_UI_API QString showInFileManagerText();
 // could be shown.
 USDCC_UI_API bool showInFileManager(const QString& path);
 
+// The text of a button or menu entry that calls openInFileManager(): "Open in Explorer",
+// "Open in Finder", "Open in File Manager".
+USDCC_UI_API QString openInFileManagerText();
+
+// Opens the file manager in `folder` itself, or in the nearest folder that's still there
+// when it's gone. False when nothing could be opened.
+USDCC_UI_API bool openInFileManager(const QString& folder);
+
 }  // namespace usdcc::ui

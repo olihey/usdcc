@@ -38,6 +38,17 @@ bool selectInExplorer(const QString& native) {
 
 bool openFolder(const QString& folder) { return QDesktopServices::openUrl(QUrl::fromLocalFile(folder)); }
 
+// The nearest folder above `info` that's there; empty when none is.
+QString nearestFolder(const QFileInfo& info) {
+    QString folder = info.absolutePath();
+    while (!QFileInfo(folder).isDir()) {
+        const QString up = QFileInfo(folder).absolutePath();
+        if (up == folder) return {};
+        folder = up;
+    }
+    return folder;
+}
+
 }  // namespace
 
 QString fileManagerName() {
@@ -65,13 +76,8 @@ bool showInFileManager(const QString& path) {
     QFileInfo info(QDir::cleanPath(QFileInfo(path).absoluteFilePath()));
     if (!info.exists()) {
         // Gone: the nearest folder that's left, opened.
-        QString folder = info.absolutePath();
-        while (!QFileInfo(folder).isDir()) {
-            const QString up = QFileInfo(folder).absolutePath();
-            if (up == folder) return false;
-            folder = up;
-        }
-        return openFolder(folder);
+        const QString folder = nearestFolder(info);
+        return !folder.isEmpty() && openFolder(folder);
     }
     const QString absolute = info.absoluteFilePath();
 #if defined(_WIN32)
@@ -80,6 +86,18 @@ bool showInFileManager(const QString& path) {
     if (QProcess::startDetached(QStringLiteral("open"), {QStringLiteral("-R"), absolute})) return true;
 #endif
     return openFolder(info.isRoot() ? absolute : info.absolutePath());
+}
+
+QString openInFileManagerText() { return QObject::tr("Open in %1").arg(fileManagerName()); }
+
+bool openInFileManager(const QString& folder) {
+    if (folder.isEmpty()) return false;
+    const QFileInfo info(QDir::cleanPath(QFileInfo(folder).absoluteFilePath()));
+    // Opening a macOS bundle would start it.
+    if (info.isBundle()) return showInFileManager(folder);
+    if (info.isDir()) return openFolder(info.absoluteFilePath());
+    const QString nearest = nearestFolder(info);
+    return !nearest.isEmpty() && openFolder(nearest);
 }
 
 }  // namespace usdcc::ui

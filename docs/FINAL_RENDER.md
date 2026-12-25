@@ -360,6 +360,8 @@ panel. It opens when a render is queued.
   transform, a PNG as it is), and **Share** (§5.5). With several files (products, PNG AOVs)
   the Open, Copy Path and Copy Image entries list each.
 - **Buttons:** Cancel, Retry, Remove, Clear Ended, and Open Folder.
+- **When a job is done** a toast says how many frames and how long it took ("1 h 12 m"), and its
+  **Open in Explorer** (Finder, File Manager) opens the job's folder.
 
 ### 5.5 Share
 
