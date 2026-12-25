@@ -942,8 +942,9 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
     // Files dragged in from the file manager (docs/FILE_DROP.md §3): a new prim under the
     // default prim, at the point under the cursor.
     HydraViewportWindow::DropHandler dropHandler;
-    dropHandler.takes = [](const QMimeData* data) { return !file_drop::droppedFiles(data).empty(); };
-    dropHandler.hint = [this](const QMimeData* data, const HydraViewportWindow::DropPlace& place, Qt::KeyboardModifiers modifiers) {
+    // Not named `data`: QWidget has a member of that name, which GCC's -Wshadow reports.
+    dropHandler.takes = [](const QMimeData* mime) { return !file_drop::droppedFiles(mime).empty(); };
+    dropHandler.hint = [this](const QMimeData* mime, const HydraViewportWindow::DropPlace& place, Qt::KeyboardModifiers modifiers) {
         HydraViewportWindow::DropHint hint;
         const StageRefPtr dropStage = currentStage();
         QString problem;
@@ -953,16 +954,16 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
             hint.refused = true;
             return hint;
         }
-        const file_drop::Plan plan = file_drop::plan(dropStage, file_drop::droppedFiles(data), target, modifiers);
+        const file_drop::Plan plan = file_drop::plan(dropStage, file_drop::droppedFiles(mime), target, modifiers);
         hint.note = plan.ok() ? plan.note : plan.refusal;
         hint.refused = !plan.ok();
         if (plan.ok()) hint.point = target.point;
         return hint;
     };
-    dropHandler.drop = [this](const QMimeData* data, const HydraViewportWindow::DropPlace& place, Qt::KeyboardModifiers modifiers) {
+    dropHandler.drop = [this](const QMimeData* mime, const HydraViewportWindow::DropPlace& place, Qt::KeyboardModifiers modifiers) {
         const StageRefPtr dropStage = currentStage();
         if (!dropStage || !m_undoManager) return;
-        const std::vector<std::string> files = file_drop::droppedFiles(data);
+        const std::vector<std::string> files = file_drop::droppedFiles(mime);
         const file_drop::Target target = file_drop::viewportTarget(dropStage, place.hit, place.ray, place.right);
         // Queued: out of the window's drop event, which the source's drag is waiting on.
         QMetaObject::invokeMethod(
