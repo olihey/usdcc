@@ -687,7 +687,12 @@ QFont font() {
 
 void apply(QApplication& app) {
     initThemeResources();
+#ifndef Q_OS_MACOS
+    // Not on macOS: there Qt hands the window icon to the Dock, which draws it as it is
+    // and so larger than the bundle's usdcc.icns, which macOS fits into its own icon
+    // shape. The Dock icon would grow as the app starts. No window shows one there.
     app.setWindowIcon(appIcon());
+#endif
     // Linux shells (Wayland always, some X11 ones) match a running window to
     // its launcher entry by this name — which is how they find usdcc.desktop's
     // Icon= and the installed hicolor icons. Harmless elsewhere.
