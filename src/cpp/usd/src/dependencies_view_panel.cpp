@@ -254,7 +254,7 @@ void DependenciesViewPanel::onActivated(QTreeWidgetItem* item) {
 void DependenciesViewPanel::showMenu(const QPoint& pos) {
     QTreeWidgetItem* item = m_tree->itemAt(pos);
     if (!item) return;
-    QMenu menu(this);
+    QMenu menu(window());
     if (item->parent() && !item->data(File, kPrimRole).toString().isEmpty()) {
         menu.addAction(tr("Select Prim"), this, [this, item]() { onActivated(item); });
         menu.addSeparator();

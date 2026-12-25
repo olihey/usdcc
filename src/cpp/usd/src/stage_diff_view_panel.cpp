@@ -899,7 +899,7 @@ void StageDiffViewPanel::showMenu(const QPoint& pos) {
         const PXR_NS::SdfPath path = m_model->path(row);
         if (!path.IsEmpty() && !path.IsAbsoluteRootPath()) paths.push_back(path);
     }
-    QMenu menu(this);
+    QMenu menu(window());
     QAction* copy = menu.addAction(tr("Copy"), this, [lines]() { QApplication::clipboard()->setText(lines.join(QLatin1Char('\n'))); });
     copy->setEnabled(!lines.isEmpty());
     menu.addAction(tr("Copy All Changes"), this, [this]() { QApplication::clipboard()->setText(reportText()); })

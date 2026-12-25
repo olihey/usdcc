@@ -356,7 +356,8 @@ void DockPanel::setTabWorkspaceMenu(TabWorkspaceMenu factory) { tabWorkspaceMenu
 bool DockPanel::eventFilter(QObject* watched, QEvent* event) {
     if (watched == tabWidget() && event->type() == QEvent::ContextMenu) {
         auto* menuEvent = static_cast<QContextMenuEvent*>(event);
-        QMenu* menu = tabWidget()->buildContextMenu(nullptr);
+        // Parented to the top-level window, as PanelMenuButton's: ADS's own would be the tab's.
+        QMenu* menu = tabWidget()->buildContextMenu(new QMenu(tabWidget()->window()));
         // ADS's Detach (and Pin) and Close in one group, without its divider;
         // then the workspaces.
         for (QAction* action : menu->actions()) {

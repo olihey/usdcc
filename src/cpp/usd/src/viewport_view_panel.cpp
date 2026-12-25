@@ -911,7 +911,7 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
     // A HUD label's menu, under it (docs/VIEWPORT_HUD.md §3).
     connect(m_viewport, &HydraViewportWindow::hudMenuRequested, this, [this](HudItem item, QPoint globalPos) {
         makeActive();
-        QMenu menu(this);
+        QMenu menu(window());
         populateHudMenu(&menu, item);
         if (!menu.isEmpty()) menu.exec(globalPos);
     });

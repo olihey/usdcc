@@ -297,7 +297,7 @@ void PropertyRow::updateBadge() {
 }
 
 void PropertyRow::contextMenuEvent(QContextMenuEvent* event) {
-    QMenu menu(this);
+    QMenu menu(window());
     populateMenu(&menu);
     menu.exec(event->globalPos());
 }

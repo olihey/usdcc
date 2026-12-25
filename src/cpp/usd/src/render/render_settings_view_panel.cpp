@@ -374,7 +374,7 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
         connect(del, &QAction::triggered, this, &RenderSettingsViewPanel::removeSelectedAovs);
         m_aovList->addAction(del);
         connect(m_aovList, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
-            QMenu menu(m_aovList);
+            QMenu menu(window());
             fillAovMenu(&menu, m_aovList->itemAt(pos));
             menu.exec(m_aovList->viewport()->mapToGlobal(pos));
         });

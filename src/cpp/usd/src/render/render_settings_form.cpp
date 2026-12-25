@@ -218,7 +218,7 @@ void RenderSettingsForm::setFields(std::vector<RenderSettingField> fields, const
         label->setToolTip(tip);
         label->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(label, &QLabel::customContextMenuRequested, this, [this, field, label](const QPoint& pos) {
-            QMenu menu(this);
+            QMenu menu(window());
             populateFieldMenu(&menu, field);
             menu.exec(label->mapToGlobal(pos));
         });

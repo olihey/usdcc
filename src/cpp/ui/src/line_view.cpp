@@ -549,7 +549,7 @@ void LineView::keyPressEvent(QKeyEvent* event) {
 }
 
 void LineView::contextMenuEvent(QContextMenuEvent* event) {
-    QMenu menu(this);
+    QMenu menu(window());
     Link link;
     if (linkAt(positionAt(viewport()->mapFromGlobal(event->globalPos())), &link)) {
         Q_EMIT linkMenuRequested(&menu, link);

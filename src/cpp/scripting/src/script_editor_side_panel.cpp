@@ -346,7 +346,7 @@ ScriptEditorSidePanel::ScriptEditorSidePanel(PythonRuntime& runtime, ScriptRunne
     connect(m_tabBar, &QTabBar::customContextMenuRequested, this, [this](const QPoint& pos) {
         const int index = m_tabBar->tabAt(pos);
         if (index < 0) return;
-        QMenu menu(this);
+        QMenu menu(window());
         populateTabMenu(&menu, index);
         menu.exec(m_tabBar->mapToGlobal(pos));
     });
@@ -1542,7 +1542,7 @@ ScriptEditorSidePanel::Project* ScriptEditorSidePanel::addProject(const QString&
     connect(plugin->bar, &QTabBar::customContextMenuRequested, this, [this, plugin](const QPoint& pos) {
         Script* file = scriptIn(plugin->bar, plugin->bar->tabAt(pos));
         if (!file) return;
-        QMenu menu(this);
+        QMenu menu(window());
         populateScriptMenu(&menu, file);
         menu.exec(plugin->bar->mapToGlobal(pos));
     });
@@ -1785,7 +1785,7 @@ void ScriptEditorSidePanel::showTreeMenu(Project* plugin, const QPoint& position
     const QString path = index.isValid() ? plugin->files->filePath(plugin->filter->mapToSource(index)) : plugin->folder;
     const QFileInfo info(path);
     const QString folder = info.isDir() ? path : info.absolutePath();
-    QMenu menu(this);
+    QMenu menu(window());
     if (!info.isDir()) menu.addAction(tr("Open"), this, [this, path]() { openInPlugin(path, false); });
     menu.addAction(tr("New File..."), this, [this, folder]() {
         const QString name = QInputDialog::getText(this, tr("New File"), tr("Name:")).trimmed();

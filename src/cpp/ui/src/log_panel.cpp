@@ -617,7 +617,7 @@ QTreeWidget* LogPanel::createCategoryTree(QWidget* parent, bool pinned) {
 
 void LogPanel::showContextMenu(const QPoint& position) {
     const QModelIndex index = m_view->indexAt(position);
-    QMenu menu(this);
+    QMenu menu(window());
     QAction* copy = menu.addAction(tr("Copy"), this, [this]() { copySelection(false); });
     copy->setShortcut(QKeySequence::Copy);
     menu.addAction(tr("Copy with Details"), this, [this]() { copySelection(true); });

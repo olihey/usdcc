@@ -1208,7 +1208,7 @@ void PeersSidePanel::roomMenu(const QPoint& position) {
     if (!item) {
         return;
     }
-    QMenu menu(this);
+    QMenu menu(window());
     if (item->data(0, FoundRole).isValid()) {
         const FoundRoom found = item->data(0, FoundRole).value<FoundRoom>();
         menu.addAction(tr("Join"), this, [this, found] { joinFound(found); });
@@ -1370,7 +1370,7 @@ void PeersSidePanel::personMenu(const QPoint& position) {
     if (!peer.isValid() || peer.id == m_room->me().id) {
         return;
     }
-    QMenu menu(this);
+    QMenu menu(window());
     QAction* message = menu.addAction(tr("Message %1").arg(peer.name), this, [this, peer] { openConversation(peer); });
     message->setEnabled(m_controller->canMessage(m_room, peer));
     if (!message->isEnabled()) {

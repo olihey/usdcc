@@ -255,7 +255,7 @@ PluginManagerSidePanel::PluginManagerSidePanel(PluginManager& plugins, QWidget* 
     connect(m_tree, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint& position) {
         const QTreeWidgetItem* item = m_tree->itemAt(position);
         if (!item) return;
-        QMenu menu(this);
+        QMenu menu(window());
         // A row under a plugin can be copied: a reason, a menu path.
         if (item->parent()) {
             const QString text = item->text(0);

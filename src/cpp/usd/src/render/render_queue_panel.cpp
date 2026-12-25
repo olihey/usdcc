@@ -379,7 +379,7 @@ RenderQueueSidePanel::RenderQueueSidePanel(RenderScheduler* scheduler, QWidget* 
         QTreeWidgetItem* item = m_tree->itemAt(position);
         if (!item) return;
         m_tree->setCurrentItem(item);
-        QMenu menu(this);
+        QMenu menu(window());
         fillMenu(&menu, item);
         if (!menu.isEmpty()) menu.exec(m_tree->viewport()->mapToGlobal(position));
     });

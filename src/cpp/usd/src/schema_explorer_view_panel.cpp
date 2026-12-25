@@ -1240,7 +1240,7 @@ UsdaPreviewDialog* SchemaExplorerViewPanel::showSource(const QString& name, bool
 void SchemaExplorerViewPanel::showMenu(const QPoint& pos) {
     QTreeWidgetItem* item = m_tree->itemAt(pos);
     if (!item) return;
-    QMenu menu(this);
+    QMenu menu(window());
     menu.setToolTipsVisible(true);
     auto addSelect = [this, &menu](const QString& name, std::size_t count) {
         QAction* select = menu.addAction(count ? tr("Select Prims Using It (%1)").arg(count) : tr("Select Prims Using It"),
