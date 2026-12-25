@@ -1,5 +1,6 @@
 #include "usdcc/usd/import_options_panel.h"
 
+#include "usdcc/core/log.h"
 #include "usdcc/core/qt_text.h"
 
 #include <pxr/usd/usd/stage.h>
@@ -20,6 +21,7 @@
 #include <QToolButton>
 
 #include <algorithm>
+#include <exception>
 #include <filesystem>
 
 namespace usdcc::usd::mesh_import {
@@ -235,8 +237,11 @@ bool ImportOptionsPanel::hasTextures(const std::string& file) const {
     bool has = false;
     try {
         has = hasTexturesToWrite(file);
+    } catch (const std::exception& error) {
+        // A file its plugin can't read: no textures to ask about, and the conversion says why.
+        USDCC_LOG_WARNING("usdcc.import", "Couldn't read {} to see whether it has textures: {}", file, error.what());
     } catch (...) {
-        // A file its plugin can't read: the conversion says so.
+        USDCC_LOG_WARNING("usdcc.import", "Couldn't read {} to see whether it has textures", file);
     }
     QGuiApplication::restoreOverrideCursor();
     m_hasTextures[file] = has;
