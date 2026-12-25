@@ -32,6 +32,7 @@
 #include <pxr/usdImaging/usdImagingGL/renderParams.h>
 
 #include "primvar_color_filter.h"
+#include "usdcc/usd/camera_framing.h"
 
 #include <memory>
 #include <optional>
@@ -85,6 +86,9 @@ public:
     virtual void setRenderBufferSize(const PXR_NS::GfVec2i& size) = 0;
     virtual void setRenderViewport(const PXR_NS::GfVec4d& viewport) = 0;
     virtual void setCameraState(const PXR_NS::GfMatrix4d& view, const PXR_NS::GfMatrix4d& projection) = 0;
+    // The lens of that camera, none for a pinhole: for renderers with depth of field (Storm
+    // has none). A pick goes through the pinhole.
+    virtual void setCameraLens(const std::optional<CameraLens>& lens) = 0;
     virtual void setLightingState(const PXR_NS::GlfSimpleLightVector& lights, const PXR_NS::GlfSimpleMaterial& material,
                                   const PXR_NS::GfVec4f& sceneAmbient) = 0;
 
@@ -129,6 +133,10 @@ public:
     // Color By (docs/PRIMVAR_VIEWER.md §5.2): the primvar shown as color, or none. A viewport
     // with one draws from a render index of its own (its filter is in the scene).
     virtual void setPrimvarColoring(std::shared_ptr<const PrimvarColorSceneIndex::State> state) = 0;
+
+    // The RenderPass prim the scene is drawn as (docs/RENDER_PASSES.md §6), or empty for the full
+    // scene. Viewports that show different passes don't share a render index.
+    virtual void setRenderPass(const PXR_NS::SdfPath& pass) = 0;
 
     // What's selected, and the color Hydra draws it in when params.highlight asks for it.
     virtual void setSelectionColor(const PXR_NS::GfVec4f& color) = 0;

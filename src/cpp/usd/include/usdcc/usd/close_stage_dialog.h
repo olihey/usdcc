@@ -19,15 +19,16 @@ class StageManager;
 
 // File > Close Stage: closes `stage`. If panels are still showing it, first
 // asks whether to close those panels or switch them all to another open stage
-// (or to none). Returns false if the user cancelled, true once the stage is
-// closed.
+// (or to none, or to following the current stage). Panels that follow the current
+// stage aren't asked about: they stay, and go on to the stage that's current next.
+// Returns false if the user cancelled, true once the stage is closed.
 // It asks about unsaved layers first (confirmUnsavedLayers()).
 bool closeStageInteractively(StageManager* stageManager, const StageRefPtr& stage, QWidget* dialogParent);
 
 // The same for several stages at once, File > Close Stage > Close All with
 // every open stage: one question about unsaved layers, then one about the
 // panels still showing any of them, whose switch list holds only the stages
-// staying open (just "No stage" when all close). False if the user cancelled.
+// staying open (none when all close). False if the user cancelled.
 bool closeStagesInteractively(StageManager* stageManager, const std::vector<StageRefPtr>& stages, QWidget* dialogParent);
 
 // Before `closing` stages close (docs/LAYER_EDITOR.md §5): if they use file
@@ -40,8 +41,9 @@ bool confirmUnsavedLayers(StageManager* stageManager, const std::vector<StageRef
                           const PXR_NS::UsdStageRefPtr& replacement = {});
 
 // The question closeStageInteractively() asks: "Close these panels" or
-// "Switch them to: [stage]". The switch list holds every open stage that
-// isn't closing, then "No stage", which leaves the panels empty.
+// "Switch them to: [stage]". The switch list holds Follow Current Stage, as the
+// panels' own Stage dropdowns do, every open stage that isn't closing, then
+// "No stage", which leaves the panels empty.
 class USDCC_USD_UI_API CloseStageDialog : public QDialog {
     Q_OBJECT
 
@@ -53,7 +55,9 @@ public:
                      QWidget* parent = nullptr);
 
     bool closePanels() const;
-    // The stage to switch the panels to; null for "No stage".
+    // Whether the panels are to follow the current stage from then on.
+    bool followCurrentStage() const;
+    // The stage to switch the panels to; null for "No stage" and Follow Current Stage.
     StageRefPtr replacement() const;
 
 private:

@@ -52,7 +52,7 @@ struct USDCC_RENDER_API RenderJob {
     };
 
     std::string id;
-    std::string title;         // "shot010 · Settings"
+    std::string title;         // "shot010 · Settings", and " · characters" for a pass
     std::string stageName;     // the root layer's name without its extension
     std::string settingsName;  // the RenderSettings prim's name, or "default"
     std::string rendererId;
@@ -71,6 +71,8 @@ struct USDCC_RENDER_API RenderJob {
     std::chrono::steady_clock::time_point submitted = std::chrono::steady_clock::now();
     std::optional<std::chrono::steady_clock::time_point> finished;
 
+    // The render pass's name, for <pass>; empty without one.
+    std::string passName() const { return spec.pass.IsEmpty() ? std::string() : spec.pass.GetName(); }
     int tilesPerFrame() const { return std::max(1, spec.options.tilesX * spec.options.tilesY); }
     int doneTasks() const;
     // The share of the tasks done, counting a running task's progress.
@@ -81,7 +83,10 @@ using RenderJobPtr = std::shared_ptr<RenderJob>;
 
 struct USDCC_RENDER_API JobRequest {
     PXR_NS::UsdStageRefPtr stage;
-    PXR_NS::SdfPath settings;  // empty: the stage's default RenderSettings, else defaults
+    // Empty: the pass's, else the stage's default RenderSettings, else defaults.
+    PXR_NS::SdfPath settings;
+    // The RenderPass prim to render (docs/RENDER_PASSES.md §4.1); empty: none, the full scene.
+    PXR_NS::SdfPath pass;
     // Which frames: the stage's current time, or the prim's frame range (the stage's when it
     // has none).
     enum class Frames {
@@ -89,7 +94,7 @@ struct USDCC_RENDER_API JobRequest {
         Range
     } frames = Frames::Current;
     double currentTime = 0.0;
-    // Another renderer than the prim's.
+    // Another renderer than the pass's or the prim's.
     std::string rendererOverride;
     // The camera when the prim names none: the active viewport's.
     std::optional<usdcc::usd::RenderCamera> viewportCamera;
@@ -100,7 +105,8 @@ struct USDCC_RENDER_API JobRequest {
     std::optional<PeerDispatch> dispatch;
 };
 
-// The job, or null with `error` saying why (no renderer, no camera, the renderer can't render here).
+// The job, or null with `error` saying why (no renderer, no camera, the renderer can't render
+// here, a pass that can't be rendered or that removes the camera from the scene).
 USDCC_RENDER_API RenderJobPtr makeRenderJob(const JobRequest& request, std::string* error);
 
 // The regions of a `tilesX` × `tilesY` grid over an image, each grown by `overlap` pixels on
@@ -111,6 +117,8 @@ USDCC_RENDER_API std::vector<PixelRect> tileRegions(int width, int height, int t
 // The file a frame of a product (and, for PNG, an AOV) goes to (docs/FINAL_RENDER.md §4.3).
 USDCC_RENDER_API std::string outputPath(const RenderJob& job, const ProductSpec& product, const std::string& aov,
                                         double frame);
+// What names a job's files when neither its settings nor its product does.
+USDCC_RENDER_API std::string defaultOutputPattern(const ResolvedSpec& spec);
 // What the frame part of a name is: 4 digits, or 4 digits and a fraction for a fractional frame.
 USDCC_RENDER_API std::string frameText(double frame);
 

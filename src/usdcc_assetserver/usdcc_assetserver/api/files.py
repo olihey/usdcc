@@ -183,8 +183,8 @@ async def tree_of_library(
     "/libraries/{library}/tree/{folder:path}",
     summary="What's in a folder, by name, in pages",
     description=(
-        "Folders whose name begins with a dot, as `.asset_info`, aren't listed. A file with labels on its "
-        "revisions has them as `labels`."
+        "Folders whose name begins with a dot, as `.asset_info`, aren't among a folder's entries. One is listed "
+        "when it's asked for by its own path. A file with labels on its revisions has them as `labels`."
     ),
     response_model_exclude_none=True,
     responses=_REFUSALS,

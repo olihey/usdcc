@@ -22,29 +22,80 @@ namespace usdcc::usd {
 
 // One setting of a render delegate.
 struct RendererSettingInfo {
-    PXR_NS::TfToken key;           // what the delegate takes it by: "ty:maxBounces"
+    PXR_NS::TfToken key;           // what the delegate takes it by: "ambientOcclusionSamples"
     std::string label;             // what it calls it: "Max Bounces"
-    core::SettingType type;        // Bool, Int, Float or String
+    core::SettingType type = core::SettingType::String;  // Bool, Int, Float, String or Choice
     PXR_NS::VtValue defaultValue;  // in the delegate's own type (int, float, TfToken, ...)
+    // From the delegate's hints (renderer_hints.h); a delegate without hints has none of it.
+    std::string group;  // "Light Paths:Max Bounces"; empty: no group
+    std::string help;
+    bool hasRange = false;
+    double minimum = 0.0;
+    double maximum = 0.0;
+    std::vector<std::string> choices;  // Choice: what it can be
+    // An option of the renderer that its delegate takes without listing it, from the schema
+    // the hints name: "ri:hider:minsamples". The delegate is handed one only once it isn't
+    // at its default, as it never asked for it, and a stage has it as the attribute of that
+    // name.
+    bool option = false;
+};
+
+// A group of a delegate's settings, as its hints name it.
+struct RendererSettingGroup {
+    std::string name;      // "Light Paths:Max Bounces": inside "Light Paths"
+    bool expanded = true;  // false: shown folded until the user opens it
 };
 
 // What the values a viewport hands its engine are: by setting key.
 using RendererSettingValues = std::map<PXR_NS::TfToken, PXR_NS::VtValue>;
 
-// The settings `pluginId` ("HdEmbreeRendererPlugin") lists, in its order. Read from a
-// delegate made for the purpose (no GPU or GL context needed) and kept for later calls,
-// and for later runs with setRendererSettingsFile().
+// The settings `pluginId` ("HdEmbreeRendererPlugin") lists, in its order, or with hints
+// (renderer_hints.h) group by group. Read from a delegate made for the purpose (no GPU or
+// GL context needed) and kept for later calls, and for later runs with
+// setRendererSettingsFile().
 // Leaves out the settings of another type than a bool, a number or a string, and those
 // the app sets itself (isAppOwnedRendererSetting()), and those usdcc has no use for
 // (isUnusedRendererSetting()). Empty for an unknown plugin or one
 // whose delegate can't be made.
 const std::vector<RendererSettingInfo>& rendererSettings(const PXR_NS::TfToken& pluginId);
+// The groups those settings are in, in the order they are shown, each after the group it
+// is inside. Empty for a delegate without hints.
+const std::vector<RendererSettingGroup>& rendererSettingGroups(const PXR_NS::TfToken& pluginId);
+// Whether `pluginId`'s hints put its settings in groups, whatever is shown: what the
+// switch below is for.
+bool hasRendererSettingGroups(const PXR_NS::TfToken& pluginId);
+// The default of `key` where it is an option of `pluginId` (RendererSettingInfo::option),
+// whatever the switch below says; nothing for another setting. A delegate has no default for
+// an option, so this is what it goes back to and what it isn't handed.
+std::optional<PXR_NS::VtValue> rendererOptionDefault(const PXR_NS::TfToken& pluginId, const PXR_NS::TfToken& key);
+
+// Settings > Renderers' "Group settings" (docs/RENDERER_HINTS.md §4): on, a delegate with
+// hints has its settings as the hints lay them out. Off, rendererSettings() gives every
+// delegate's as it lists them, without the hints' labels, help and ranges, with the options
+// of the hints' schema after them, and rendererSettingGroups() nothing. A change also puts
+// the settings already defined in Settings > Renderers under their headings of that layout,
+// in its order.
+inline constexpr const char* kRendererSettingsGroupedKey = "USD/groupRendererSettings";
+// Defines it in `settings`: at the top of the Renderers page when that is before the page's
+// other settings (defineUsdEnvironmentSettings()). rendererSettingsGrouped() does it too.
+void defineRendererSettingsGrouping(usdcc::core::Settings& settings);
+bool rendererSettingsGrouped();
+void setRendererSettingsGrouped(bool grouped);
+
+// Forgets the lists this process has read, so that the next call lays them out again:
+// after the hints changed. Ends the lists rendererSettings() returned, leaves the file of
+// setRendererSettingsFile() as it is, and puts the settings already defined in
+// Settings > Renderers under the headings the lists have then.
+void forgetRendererSettingLists();
 
 // The AOVs `pluginId` renders, from the same delegate: as UsdImagingGLEngine::GetRendererAovs()
 // lists them (color, then primId, depth, normal, Neye and primvars:st where the delegate has a
 // format for them). Storm: color, primId, depth, Neye. Empty for a delegate without render buffers.
 const std::vector<PXR_NS::TfToken>& rendererAovs(const PXR_NS::TfToken& pluginId);
-// The same list, asked of a delegate there is already.
+// Those and the ones only final renders are for, where it has them: cameraDepth, albedo and
+// the Cryptomatte layers.
+const std::vector<PXR_NS::TfToken>& rendererFinalAovs(const PXR_NS::TfToken& pluginId);
+// rendererAovs()' list, asked of a delegate there is already.
 std::vector<PXR_NS::TfToken> delegateAovs(const PXR_NS::HdRenderDelegate& delegate);
 
 // The file a delegate's settings and AOVs are kept in between runs (§7), so that listing
@@ -75,6 +126,9 @@ bool isUnusedRendererSetting(const PXR_NS::TfToken& pluginId, const PXR_NS::TfTo
 std::string rendererSettingKey(const PXR_NS::TfToken& pluginId, const PXR_NS::TfToken& key);
 // Whether `settingsKey` is one of those (Settings::changed's key).
 bool isRendererSettingKey(const std::string& settingsKey);
+// The heading a delegate's settings of `group` have in Settings > Renderers: "Cycles" for
+// no group, "Cycles / Light Paths / Max Bounces" for "Light Paths:Max Bounces".
+std::string rendererSettingsGroupTitle(const std::string& renderer, const std::string& group);
 
 // Settings > Renderers: a group per render delegate, a setting each of its settings,
 // defaulting to the delegate's own default. Defined when needed, not at start: listing a

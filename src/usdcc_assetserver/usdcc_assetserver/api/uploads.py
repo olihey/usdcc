@@ -18,7 +18,7 @@ from fastapi import APIRouter, Request, Response
 
 from .. import moves as jobs
 from ..index import Index
-from ..library import is_hidden
+from ..labels import INFO_FOLDER, is_own
 from ..removes import Remove
 from ..revisions import revisions_folder
 from ..store import ANY, MAX_UPLOAD_BYTES, NEW, URL_SECONDS, quoted
@@ -47,11 +47,15 @@ def _writable(path: str, what: str) -> str:
     path = clean(path, what)
     if not path:
         raise Refusal(400, "bad_path", f"A {what} has a path: the library's own folder isn't one to write")
-    if is_hidden(path):
+    if is_own(path):
         raise Refusal(
-            400, "bad_path", f"'{path}' is in a folder the server keeps for itself: its name begins with a dot"
+            400, "bad_path", f"'{path}' is the server's own: only it writes a file's revisions and the list of labels"
         )
     return path
+
+
+def _named_info(path: str) -> bool:
+    return path.rsplit("/", 1)[-1] == INFO_FOLDER
 
 
 def _file_above(index: Index, library: str, path: str) -> str:
@@ -83,7 +87,9 @@ def _base(file: models.UploadFile) -> str:
         "The store answers `200` with the new `ETag`; `412` when the file isn't at `base` any more, so someone "
         "saved in between; `400` when the bytes aren't the SHA-256 that was promised; `403` when a header was "
         "changed or left out, or the URL has run out. A file that has that content already is answered with "
-        "`exists` and no URL. There's nothing to call afterwards."
+        "`exists` and no URL. There's nothing to call afterwards. A folder's `.asset_info` is written as any "
+        "other folder, but for `.asset_info/revisions` and the library's `.asset_info/labels.json`, which are "
+        "the server's own: `bad_path`."
     ),
     response_model_exclude_none=True,
     responses=_REFUSALS,
@@ -111,6 +117,8 @@ async def uploads(request: Request, library: Writer, user: Caller, asked: models
                 "signs no upload in parts yet",
             )
         refuse_pinned(path)
+        if _named_info(path):
+            raise Refusal(400, "bad_path", f"'{path}' can't be a file: '{INFO_FOLDER}' is a folder's name")
         wanted.append((path, sha256, _base(file)))
     paths = {path for path, _, _ in wanted}
     if len(paths) != len(wanted):
@@ -196,7 +204,8 @@ def _refuse_busy(request: Request, library: str, paths: list[str]) -> None:
     description=(
         "Answered at once with `202` and an `id`, and `<library>/removes/<id>` says how far it is. A folder is every "
         "file in and below it. The store leaves a marker over each file, whose versions all stay, and the files' "
-        "revisions go on being read by their number and label. Nothing is removed when one of `paths` isn't there."
+        "revisions go on being read by their number and label: what the server keeps in a `.asset_info` stays, "
+        "also when that folder is removed. Nothing is removed when one of `paths` isn't there."
     ),
     status_code=202,
     responses=_OR_TAKEN,
@@ -210,8 +219,6 @@ async def remove_many(request: Request, library: Writer, user: Caller, asked: mo
     paths = list(dict.fromkeys(_writable(path, "file") for path in asked.paths))
     for path in paths:
         refuse_pinned(path)
-        if path.rsplit("/", 1)[-1].startswith(".") and await store.head(library, path) is None:
-            raise Refusal(400, "bad_path", "A folder whose name begins with a dot is the server's own")
     limit = asyncio.Semaphore(jobs.AT_ONCE)
 
     # By the store, not the index: what was written a moment ago can be removed too.
@@ -285,6 +292,9 @@ async def move(
         raise Refusal(400, "bad_request", "`from` and `to` are the same path")
     for path in (source, target):
         refuse_pinned(path)
+        # It has the revisions of the files beside it, which stay with them and are made by no move.
+        if _named_info(path):
+            raise Refusal(400, "bad_path", f"'{path}' isn't moved, and nothing is moved there: it goes with its folder")
     if target.startswith(source + "/") or source.startswith(target + "/"):
         raise Refusal(400, "bad_request", f"'{source}' and '{target}' are one inside the other")
     _refuse_busy(request, library, [source, target])
@@ -295,8 +305,6 @@ async def move(
         folder = bool((await store.list_keys(library, prefix=source + "/", limit=1)).objects)
         if not folder:
             raise Refusal(404, "not_found", f"The library '{library}' has no '{source}'")
-        if any(name.startswith(".") for name in (source.rsplit("/", 1)[-1], target.rsplit("/", 1)[-1])):
-            raise Refusal(400, "bad_path", "A folder whose name begins with a dot is the server's own")
     taken = await store.head(library, target) is not None
     taken = taken or bool((await store.list_keys(library, prefix=target + "/", limit=1)).objects)
     if taken:

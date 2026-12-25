@@ -386,6 +386,8 @@ Phase 1 needs nothing of the rest and no decision of §14.
 
 ## 16. Later
 
+- **Who may do what** in the render queue, the hub and the relay, from the asset server's users:
+  [DIRECTORY.md](DIRECTORY.md). A signed-in user is matched to one of them (its §7).
 - **Token exchange** (a token for one server's audience), where a login service gives tokens per
   service.
 - **A token for plugins,** `usdcc.assets.token("studio-a/sso")`, so a pipeline plugin calls the

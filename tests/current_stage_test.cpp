@@ -13,6 +13,7 @@
 #include "usdcc/ui/main_window.h"
 #include "usdcc/ui/scale_controller.h"
 #include "usdcc/ui/side_panel.h"
+#include "usdcc/ui/view_panel.h"
 #include "usdcc/ui/view_panel_registry.h"
 #include "usdcc/usd/current_stage_ui.h"
 #include "usdcc/usd/outliner_view_panel.h"
@@ -31,9 +32,11 @@
 #include <DockManager.h>
 #include <DockWidgetTab.h>
 
+#include <QAbstractItemView>
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
+#include <QComboBox>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -61,6 +64,31 @@ namespace {
 struct TestMode {
     TestMode() { QStandardPaths::setTestModeEnabled(true); }
     ~TestMode() { QStandardPaths::setTestModeEnabled(false); }
+};
+
+// A panel that builds its rows afresh for another stage, deleting the old ones at once.
+class RebuildingPanel : public usdcc::ui::ViewPanel {
+public:
+    RebuildingPanel(StageManager* stages, const StageRefPtr& stage, QWidget* parent)
+        : ViewPanel(stages, stage, QStringLiteral("Rebuilding"), parent) {
+        rebuild();
+        refreshStageCombo();
+    }
+    ViewPanel* duplicate(QWidget* parent) const override {
+        return new RebuildingPanel(stageManager(), currentStage(), parent);
+    }
+
+protected:
+    void populateOptionsMenu(QMenu* /*menu*/) override {}
+    void onStageChanged(const StageRefPtr& /*stage*/) override { rebuild(); }
+
+private:
+    void rebuild() {
+        qDeleteAll(m_rows);
+        m_rows.clear();
+        for (int i = 0; i < 100; ++i) m_rows.append(new QWidget(this));
+    }
+    QList<QWidget*> m_rows;
 };
 }  // namespace
 
@@ -111,6 +139,170 @@ USDCC_TEST(current_stage_follows_focus) {
     stages.setCurrentStage(two);
     stages.closeStage(two);
     CHECK(stages.currentStage() == three, "closed: the focused panel's stage takes over, not the first one");
+}
+
+USDCC_TEST(current_stage_stays_while_a_stage_dropdown_is_open) {
+    TestMode testMode;
+    QTemporaryDir settings;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       settings.filePath(QStringLiteral("ui.ini")));
+    StageManager stages;
+    auto undo = std::make_shared<UndoManager>();
+    const StageRefPtr one = stages.createStage();
+    const StageRefPtr two = stages.createStage();
+
+    MainWindow window;
+    ads::CDockManager* docks = window.dockManager();
+    auto* a = new OutlinerViewPanel(&stages, one, undo, QStringLiteral("A"), &window);
+    auto* b = new OutlinerViewPanel(&stages, two, undo, QStringLiteral("B"), &window);
+    docks->addDockWidget(ads::LeftDockWidgetArea, a);
+    docks->addDockWidget(ads::CenterDockWidgetArea, b);
+    window.resize(900, 500);
+    window.show();
+    QApplication::processEvents();
+    CurrentStageTracker tracker(docks, &stages);
+    docks->setDockWidgetFocused(a);
+    CHECK(stages.currentStage() == one && tracker.focusedPanel() == a, "setup: A, showing one, is focused");
+
+    QComboBox* combo = nullptr;
+    for (QComboBox* candidate : b->findChildren<QComboBox*>()) {
+        if (candidate->findData(static_cast<qlonglong>(two->cacheId())) >= 0) combo = candidate;
+    }
+    CHECK(combo != nullptr, "B's stage dropdown");
+    if (!combo) return;
+    const int indexOfTwo = combo->findData(static_cast<qlonglong>(two->cacheId()));
+    // Opens B's dropdown and picks `row` with the keyboard, as a click on it does.
+    const auto open = [&]() {
+        combo->showPopup();
+        QApplication::processEvents();
+    };
+    const auto pick = [&](int row) {
+        combo->view()->setCurrentIndex(combo->model()->index(row, 0));
+        QTest::keyClick(combo->view(), Qt::Key_Return);
+        QApplication::processEvents();
+    };
+
+    open();
+    CHECK(QApplication::focusWidget() == combo->view(), "setup: the open list has the focus");
+    CHECK(stages.currentStage() == one && tracker.focusedPanel() == a && docks->focusedDockWidget() == a,
+          "opening B's dropdown leaves A focused and its stage current");
+    pick(0);
+    CHECK(b->followsCurrentStage() && b->currentStage() == one,
+          "Follow Current Stage switches B to the stage that was current");
+    CHECK(stages.currentStage() == one && tracker.focusedPanel() == b && docks->focusedDockWidget() == b,
+          "and B, picked in, is the focused one");
+
+    docks->setDockWidgetFocused(a);
+    open();
+    pick(indexOfTwo);
+    CHECK(b->currentStage() == two && !b->followsCurrentStage() && stages.currentStage() == two &&
+              tracker.focusedPanel() == b,
+          "a stage picked in an unfocused panel's dropdown becomes current");
+
+    docks->setDockWidgetFocused(a);
+    CHECK(stages.currentStage() == one, "setup: A focused again");
+    open();
+    pick(indexOfTwo);
+    CHECK(stages.currentStage() == two && tracker.focusedPanel() == b, "so does the stage it already showed");
+
+    docks->setDockWidgetFocused(a);
+    open();
+    QTest::keyClick(combo->view(), Qt::Key_Escape);
+    QApplication::processEvents();
+    CHECK(stages.currentStage() == one && tracker.focusedPanel() == a, "closed without a pick: nothing changes");
+    docks->setDockWidgetFocused(b);
+    CHECK(stages.currentStage() == two && tracker.focusedPanel() == b, "and a click in B still focuses it");
+}
+
+// The panel worked in has made its own stage current, so following the current stage means
+// the one it took over from.
+USDCC_TEST(current_stage_follow_picked_in_the_focused_panel) {
+    TestMode testMode;
+    QTemporaryDir settings;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       settings.filePath(QStringLiteral("ui.ini")));
+    StageManager stages;
+    auto undo = std::make_shared<UndoManager>();
+    const StageRefPtr one = stages.createStage();
+    const StageRefPtr two = stages.createStage();
+    const StageRefPtr three = stages.createStage();
+
+    MainWindow window;
+    ads::CDockManager* docks = window.dockManager();
+    auto* a = new OutlinerViewPanel(&stages, one, undo, QStringLiteral("A"), &window);
+    auto* b = new OutlinerViewPanel(&stages, two, undo, QStringLiteral("B"), &window);
+    ads::CDockAreaWidget* area = docks->addDockWidget(ads::CenterDockWidgetArea, a);
+    docks->addDockWidgetTabToArea(b, area);
+    window.resize(900, 500);
+    window.show();
+    a->setAsCurrentTab();
+    QApplication::processEvents();
+    CurrentStageTracker tracker(docks, &stages);
+    docks->setDockWidgetFocused(a);
+    CHECK(stages.currentStage() == one && tracker.focusedPanel() == a, "setup: A, showing one, is focused");
+
+    QComboBox* combo = nullptr;
+    for (QComboBox* candidate : b->findChildren<QComboBox*>()) {
+        if (candidate->findData(static_cast<qlonglong>(two->cacheId())) >= 0) combo = candidate;
+    }
+    CHECK(combo != nullptr, "B's stage dropdown");
+    if (!combo) return;
+    const auto rowOf = [&](const StageRefPtr& stage) { return combo->findData(static_cast<qlonglong>(stage->cacheId())); };
+    const auto entryNames = [&](const StageRefPtr& stage) {
+        return combo->itemText(0) == QStringLiteral("Follow Current Stage (%1)").arg(combo->itemText(rowOf(stage)));
+    };
+    const auto pick = [&](int row) {
+        combo->showPopup();
+        QApplication::processEvents();
+        combo->view()->setCurrentIndex(combo->model()->index(row, 0));
+        QTest::keyClick(combo->view(), Qt::Key_Return);
+        QApplication::processEvents();
+    };
+
+    // B is behind A: its tab has to be clicked first.
+    QTest::mouseClick(b->tabWidget(), Qt::LeftButton);
+    QApplication::processEvents();
+    CHECK(tracker.focusedPanel() == b && stages.currentStage() == two, "B's tab clicked: its stage is current");
+    CHECK(b->displacedStage() == one && entryNames(one), "the entry names the stage B took over from: %s",
+          qPrintable(combo->itemText(0)));
+    pick(0);
+    CHECK(b->followsCurrentStage() && b->currentStage() == one && stages.currentStage() == one,
+          "Follow Current Stage goes back to it");
+    CHECK(!b->displacedStage() && entryNames(one), "and nothing is displaced: %s", qPrintable(combo->itemText(0)));
+
+    pick(rowOf(two));
+    pick(rowOf(three));
+    CHECK(stages.currentStage() == three && b->displacedStage() == one, "from stage to stage: still the first one");
+    pick(0);
+    CHECK(b->currentStage() == one && stages.currentStage() == one, "and back to it");
+
+    // Made current some other way, a stage was chosen: it's the one to follow.
+    pick(rowOf(two));
+    CHECK(b->displacedStage() == one, "setup: B took over from one");
+    stages.setCurrentStage(three);
+    CHECK(!b->displacedStage() && entryNames(three), "a script's choice counts: %s", qPrintable(combo->itemText(0)));
+    pick(0);
+    CHECK(b->currentStage() == three && stages.currentStage() == three, "and is followed");
+
+    pick(rowOf(two));
+    usdcc::usd::makeCurrentEverywhere(&stages, docks, one);
+    CHECK(!b->displacedStage() && b->currentStage() == one, "so does Make Current");
+
+    // The stage it took over from closed since.
+    pick(rowOf(two));
+    CHECK(b->displacedStage() == one, "setup: B took over from one again");
+    stages.closeStage(one);
+    CHECK(!b->displacedStage() && entryNames(two), "closed: B's own is all there is: %s", qPrintable(combo->itemText(0)));
+    pick(0);
+    CHECK(b->followsCurrentStage() && b->currentStage() == two && stages.currentStage() == two, "and it stays on it");
+
+    // Another panel focused: nothing is kept for later.
+    pick(rowOf(three));
+    CHECK(b->displacedStage() == two, "setup: B took over from two");
+    a->setStage(two);
+    a->setAsCurrentTab();
+    docks->setDockWidgetFocused(a);
+    CHECK(!b->displacedStage() && a->displacedStage() == three, "each focused panel its own");
 }
 
 USDCC_TEST(current_stage_undo_and_title) {
@@ -598,6 +790,29 @@ USDCC_TEST(save_stage_as_switches_to_the_file) {
     CHECK(usdcc::usd::saveStageAsAndSwitch(stages, saved, path.toStdString(), &error) == saved &&
               !saved->usdStage()->GetRootLayer()->IsDirty(),
           "its own file: saved in place");
+}
+
+// Panels that delete widgets of theirs as they switch: Save Stage As goes on to the next
+// panel without touching those. Reading a deleted widget crashes for certain only under a
+// checking allocator (Guard Malloc, AddressSanitizer).
+USDCC_TEST(save_stage_as_with_panels_that_delete_widgets) {
+    TestMode testMode;
+    QTemporaryDir settings;
+    usdcc::ui::UiScaleController scale(*static_cast<QApplication*>(QCoreApplication::instance()),
+                                       settings.filePath(QStringLiteral("ui.ini")));
+    QTemporaryDir dir;
+    StageManager stages;
+    const StageRefPtr stage = stages.createStage();
+    QWidget window;
+    QList<RebuildingPanel*> panels;
+    for (int i = 0; i < 4; ++i) panels.append(new RebuildingPanel(&stages, stage, &window));
+
+    QString error;
+    const StageRefPtr saved =
+        usdcc::usd::saveStageAsAndSwitch(stages, stage, dir.filePath(QStringLiteral("shot.usda")).toStdString(), &error);
+    CHECK(saved && saved != stage, "a new stage: %s", qPrintable(error));
+    CHECK(std::all_of(panels.begin(), panels.end(), [&](const auto* panel) { return panel->currentStage() == saved; }),
+          "every panel shows it");
 }
 
 USDCC_TEST(asset_environment_switches_by_reopening) {

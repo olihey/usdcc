@@ -1,9 +1,11 @@
 # PySide6 on Linux, and arm64 releases
 
 Plan, 2026-11-23. **Phase 1 is done** (olihey/usdcc#68): PySide6 for all four platforms.
-**Phases 2 and 3 are written**: `release.yml` builds both architectures on both systems, and
-waits for its first run (a dry run, §4). `build.yml` already builds and tests both arm64
-platforms ([CI.md](CI.md) §8), and the OpenUSD assets `linux-arm64` and `win-arm64` are
+**Phases 2 and 3 are built**: `release.yml` builds both architectures on both systems, and the
+releases have the arm64 archives, the Windows on Arm installer and the Linux arm64 AppImage
+since 26.12.1. What §3 and §4 are done with, an archive started and an installer updating itself
+on an Arm machine that isn't the runner, isn't recorded as tried. `build.yml` builds and tests
+both arm64 platforms ([CI.md](CI.md) §8), and the OpenUSD assets `linux-arm64` and `win-arm64` are
 published.
 
 ## 1. Decisions
@@ -137,6 +139,7 @@ who has the SDK.
 | Pack | Verdict | Platforms | Why |
 |---|---|---|---|
 | Adobe file formats (glTF, OBJ, PLY, STL, SPZ) | **Ships** | All four | Apache-2.0, under 3 MB, self-contained. arm64 built on the Arm runners since 2026-11-23 |
+| usdcc Render (`usdcc-render`) | **Optional** | All five | BSD-3-Clause. The first optional pack with arm64 builds: its CPU backend (Embree), with Open Image Denoise built from source ([USD_PLUGINS.md](USD_PLUGINS.md) §3). Its CPU tests and the pack check, denoiser included, pass on both Arm runners (2026-12-22) |
 | Embree render delegate | **Ships** | All four | In the OpenUSD asset. Apache-2.0. The one CPU path tracer that every package has today |
 | Cycles | **Should ship next, not ready** | x64 and macOS arm64; not Windows arm64 for now; not Linux arm64 | Apache-2.0. The pack builds for Windows x64, Linux x64 and macOS arm64 ([USD_PLUGINS.md](USD_PLUGINS.md) §7 phase 5). Windows arm64: Cycles' `half.h` doesn't compile with MSVC for ARM64 (Blender uses clang-cl there). Linux arm64: Blender has no prebuilt libraries for it |
 | MoonRay | **Later, Linux only** | Linux x64 | Apache-2.0, but no Windows build. Not proven against our OpenUSD, and its libraries' licences are unread. Upstream supports Linux x64 and macOS arm64, not Linux arm64 |

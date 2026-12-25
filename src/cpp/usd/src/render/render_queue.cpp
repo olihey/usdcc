@@ -1,5 +1,6 @@
 #include "usdcc/usd/render/render_queue.h"
 
+#include "usdcc/core/duration_text.h"
 #include "usdcc/core/log.h"
 #include "usdcc/core/qt_text.h"
 #include "usdcc/peers/channel.h"
@@ -150,14 +151,16 @@ QJsonObject specToJson(const ResolvedSpec& spec) {
     QJsonObject options{{"renderer", qs(o.renderer)}, {"frameStep", o.frameStep}, {"output", qs(o.output)}, {"format", qs(o.format)}, {"tiles", QJsonArray{o.tilesX, o.tilesY}}, {"timeLimit", o.timeLimit}, {"distribute", qs(o.distribute)}, {"delivery", qs(o.delivery)}};
     if (o.frameStart) options["frameStart"] = *o.frameStart;
     if (o.frameEnd) options["frameEnd"] = *o.frameEnd;
-    return QJsonObject{{"settings", qs(spec.settings.GetString())},
-                       {"camera", qs(spec.camera.GetString())},
-                       {"resolution", QJsonArray{spec.resolution[0], spec.resolution[1]}},
-                       {"pixelAspect", double(spec.pixelAspect)},
-                       {"products", products},
-                       {"purposes", purposes},
-                       {"display", displayToJson(spec.display)},
-                       {"options", options}};
+    QJsonObject json{{"settings", qs(spec.settings.GetString())},
+                     {"camera", qs(spec.camera.GetString())},
+                     {"resolution", QJsonArray{spec.resolution[0], spec.resolution[1]}},
+                     {"pixelAspect", double(spec.pixelAspect)},
+                     {"products", products},
+                     {"purposes", purposes},
+                     {"display", displayToJson(spec.display)},
+                     {"options", options}};
+    if (!spec.pass.IsEmpty()) json["pass"] = qs(spec.pass.GetString());
+    return json;
 }
 
 ResolvedSpec specFromJson(const QJsonObject& json) {
@@ -167,6 +170,7 @@ ResolvedSpec specFromJson(const QJsonObject& json) {
         return !text.empty() && SdfPath::IsValidPathString(text) ? SdfPath(text) : SdfPath();
     };
     spec.settings = path(json["settings"]);
+    spec.pass = path(json["pass"]);
     spec.camera = path(json["camera"]);
     const QJsonArray resolution = json["resolution"].toArray();
     spec.resolution = GfVec2i(std::max(1, resolution.at(0).toInt(1)), std::max(1, resolution.at(1).toInt(1)));
@@ -287,7 +291,7 @@ std::optional<std::string> queueOutputPattern(const RenderJob& job, const QStrin
         if (job.spec.products.size() == 1 && !job.spec.products.front().productName.empty()) {
             pattern = job.spec.products.front().productName;
         } else {
-            pattern = job.spec.products.size() > 1 ? "<stage>_<settings>_<product>" : "<stage>_<settings>";
+            pattern = defaultOutputPattern(job.spec);
         }
     }
     const QString text = QDir::fromNativeSeparators(qs(pattern));
@@ -459,7 +463,7 @@ void RenderQueueServer::addRoom(Room* room) {
         if (!l->room || l->room->state() != Room::State::Open) return;
         // Only the queue writes its jobs, where it hosts the room.
         if (l->room->isHost()) l->map->setNamedSenders({l->room->me().id});
-        l->state->set(QJsonObject{{"name", m_options.name}, {"root", !m_options.outputRoot.isEmpty()}, {"renders", m_options.distribute == "both"}});
+        l->state->set(QJsonObject{{"name", m_options.name}, {"root", !m_options.outputRoot.isEmpty()}, {"renders", m_options.distribute == "both"}, {"passes", true}});
         publish();
         deliverFrames();
     };
@@ -788,7 +792,7 @@ void RenderQueueServer::onJobEnded(const QString& id) {
     QJsonArray files;
     for (const std::string& file : job.files) files.append(qs(file));
     sendTo(e->submitter.fingerprint, QStringLiteral("ended"),
-           QJsonObject{{"id", id}, {"job", e->artistJob}, {"title", qs(job.title)}, {"queue", m_options.name}, {"status", jobStatusName(job.status)}, {"error", qs(job.error)}, {"files", files}, {"root", !m_options.outputRoot.isEmpty()}});
+           QJsonObject{{"id", id}, {"job", e->artistJob}, {"title", qs(job.title)}, {"queue", m_options.name}, {"status", jobStatusName(job.status)}, {"error", qs(job.error)}, {"files", files}, {"root", !m_options.outputRoot.isEmpty()}, {"seconds", (e->finishedMs - e->submittedMs) / 1000.0}});
     publish();
     deliverFrames(*e);
     Q_EMIT jobChanged(id);
@@ -1009,6 +1013,7 @@ std::vector<RenderQueueInfo> RenderQueueClient::queues() const {
             const QJsonObject said = it.value().toObject();
             info.name = said["name"].toString(peer.name);
             info.outputRoot = said["root"].toBool();
+            info.passes = said["passes"].toBool();
             if (const QJsonValue renders = said["renders"]; renders.isBool()) info.renders = renders.toBool();
             result.push_back(info);
         }
@@ -1068,6 +1073,9 @@ bool RenderQueueClient::submit(const RenderJobPtr& job, const QString& queueName
     RoomLink* l = queue ? link(queue->room) : nullptr;
     if (!queue || !l || !l->room) return fail(queueName.isEmpty() ? QStringLiteral("there's no render queue in your rooms")
                                                                   : QStringLiteral("the queue %1 isn't in your rooms").arg(queueName));
+    if (!job->spec.pass.IsEmpty() && !queue->passes) {
+        return fail(QStringLiteral("the queue %1 runs an older usdcc, which can't render a render pass").arg(queue->name));
+    }
     // The scene: the job's snapshot, packaged.
     const QString bundle = QDir(m_options.folder).filePath(QStringLiteral("bundles/") + qs(job->id) + QLatin1Char('-') + QUuid::createUuid().toString(QUuid::Id128).left(8));
     QString why;
@@ -1193,8 +1201,18 @@ void RenderQueueClient::onMessage(RoomLink& link, const Message& message) {
         if (status == u"done") {
             toast.kind = ToastKind::Success;
             toast.title = "Render done on " + s(queueName);
-            USDCC_LOG_TOAST_AS(LogLevel::Info, "usdcc.render", toast, "{}: {} file(s)", s(body["title"].toString()),
-                               body["files"].toArray().size());
+            const QJsonArray files = body["files"].toArray();
+            // The queue's folder, when this machine reaches it (a shared output root). Looked for
+            // only when the job was sent from here: any peer in the room can send this message.
+            if (body["root"].toBool() && !files.isEmpty() && sent(message.from, body["job"].toString(), body["id"].toString())) {
+                const QString folder = QFileInfo(files.first().toString()).path();
+                if (QDir::isAbsolutePath(folder) && QFileInfo(folder).isDir()) toast.folder = s(folder);
+            }
+            // An older queue doesn't say how long it took.
+            const std::string took =
+                body.contains("seconds") ? " in " + usdcc::core::durationText(body["seconds"].toDouble()) : std::string();
+            USDCC_LOG_TOAST_AS(LogLevel::Info, "usdcc.render", toast, "{}: {} file(s){}{}", s(body["title"].toString()),
+                               files.size(), took, toast.folder.empty() ? std::string() : ", in " + toast.folder);
         } else if (status == u"failed") {
             toast = ToastRequest::sticky();
             toast.kind = ToastKind::Error;
@@ -1238,8 +1256,19 @@ void RenderQueueClient::onFrames(RoomLink& link, const QString& queuePeer, const
     }
     QDir(from).removeRecursively();
     link.jobs->send(QStringLiteral("received"), QJsonObject{{"id", id}}, {}, queuePeer);
-    USDCC_LOG_INFO("usdcc.render", "{} frame file(s) from the queue in {}", files.size(), s(target));
-    if (SentJobInfo* info = sent(queuePeer, {}, id)) info->files = files;
+    SentJobInfo* info = sent(queuePeer, {}, id);
+    if (info) info->files = files;
+    if (files.isEmpty()) {
+        USDCC_LOG_INFO("usdcc.render", "No frame files from the queue in {}", s(target));
+    } else {
+        // The job's "done" came before its frames: this is when there's a folder to open.
+        usdcc::core::ToastRequest toast;
+        toast.kind = usdcc::core::ToastKind::Success;
+        toast.title = info ? "Frames from " + s(info->queueName) : std::string("Frames from the queue");
+        toast.folder = s(target);
+        USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Info, "usdcc.render", toast, "{}: {} file(s), in {}", s(info ? info->title : id),
+                           files.size(), toast.folder);
+    }
     Q_EMIT framesArrived(id, target, files);
 }
 

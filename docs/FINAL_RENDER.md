@@ -51,7 +51,7 @@ in the renderer's namespace:
 
 | Renderer | Namespace | Example |
 |---|---|---|
-| A Hydra delegate | Its plugin id without `Hd` and `RendererPlugin` | `embree:ty:maxBounces`, `storm:maxLights`, `arnold:AA_samples` |
+| A Hydra delegate | Its plugin id without `Hd` and `RendererPlugin` | `embree:convergedSamplesPerPixel`, `storm:maxLights`, `arnold:AA_samples` |
 | V-Ray | `vray` | `vray:noiseThreshold`, `vray:engine` |
 | RTX | `omni` | `omni:rtx:rendermode` (ovrtx's own), `omni:rtx:usdcc:samples` |
 
@@ -69,7 +69,7 @@ them. A field can name one as its `role` (C++ `RenderSettingField::role`, Python
 |---|---|---|---|
 | `samples` | samples (paths) per pixel at most | `usdcc:render:samples`, int | V-Ray panel's Max samples, RTX panel's Path Tracing samples; a Hydra delegate's `…convergedSamplesPerPixel` / `…samplesToConvergence` |
 | `noiseThreshold` | stop refining a pixel below this noise | `usdcc:render:noiseThreshold`, float | V-Ray's Noise threshold (panel and final); a Hydra delegate's `…convergedVariance` |
-| `maxBounces` | ray depth at most | `usdcc:render:maxBounces`, int | a Hydra delegate's `…maxBounces` (Embree's `ty:maxBounces`) |
+| `maxBounces` | ray depth at most | `usdcc:render:maxBounces`, int | a Hydra delegate's `…maxBounces` (Embree has none) |
 | `timeLimit` | seconds at most, 0: none | `usdcc:render:timeLimit`, double: the job's time limit (§2.3) | V-Ray panel's Max time, in minutes (`role_scale=60`) |
 
 - **A renderer's own attribute comes first.** Where the prim doesn't set it, the role's
@@ -127,7 +127,7 @@ UsdRender's default, `default` and `render`, whatever the viewport shows. The Re
 | View transform | `usdcc:render:display:colorView`, string | the view PNGs go through; EXRs stay linear |
 
 - **A frame nothing would light** (no camera light, no dome, and no scene lights shown or none in
-  the stage) gets Hydra's dome, as final renders always had.
+  the stage, or in the render pass, [RENDER_PASSES.md](RENDER_PASSES.md) §4.3) gets Hydra's dome, as final renders always had.
 - **The viewport's only things** (the HUD, grid, gizmos, selection, colliders, background, the
   resolution gate) aren't part of a frame.
 - **Without a viewport or Settings** (`usdcc_node`'s `render`, a job made in Python with
@@ -146,11 +146,11 @@ A renderer has:
 - its namespaces and `settingsSchema()`;
 - `aovNames()`: the AOVs it renders, by RenderVar source name, which the Render Settings panel
   offers (§5.1). Empty means it doesn't say, and any name may be asked for. By default it's
-  `color` alone for a renderer without the `aovs` capability. A Hydra delegate's are what
-  `UsdImagingGLEngine::GetRendererAovs()` would list, read from a delegate made for the purpose
-  with its settings (`rendererAovs()`, [renderer_settings.h](../src/cpp/usd/include/usdcc/usd/renderer_settings.h)):
-  `color`, then `primId`, `depth`, `normal`, `Neye` and `primvars:st` where the delegate has a
-  format for them. Storm has `color`, `primId`, `depth` and `Neye`, not `normal`;
+  `color` alone for a renderer without the `aovs` capability. A Hydra delegate's are read from a
+  delegate made for the purpose with its settings (`rendererFinalAovs()`,
+  [renderer_settings.h](../src/cpp/usd/include/usdcc/usd/renderer_settings.h)): `color`, then
+  `primId`, `depth`, `normal`, `Neye`, `primvars:st`, `cameraDepth`, `albedo` and the Cryptomatte
+  layers (§4.3) where the delegate has a format for them. Storm has `color`, `primId`, `depth` and `Neye`, not `normal`;
 - `start(task, callbacks)`, which reports progress, then images for each AOV the size of the
   task's region, or a failure.
 
@@ -173,8 +173,9 @@ A plugin adds one with `Host::addFinalRenderer()` and removes it when it's turne
   - the camera is the job's camera prim (`SetCameraPath`);
   - the render buffer is the whole image, and the framing's data window is the task's region,
     so a tile renders only its pixels;
-  - AOVs: `SetRendererAovs`, with color first; an AOV the delegate doesn't have is left out,
-    with a warning;
+  - AOVs: `SetRendererAovs` with all that were asked for, color first. The delegate is asked for
+    each by name, so light path expressions and any primvar work where it knows them. One it has
+    no format for is left out, with a warning;
   - color correction is off, so the images are linear;
   - the task's display (§2.4): draw mode (Storm), complexity, purposes, materials, scene lights,
     cull style (`CULL_STYLE_BACK_UNLESS_DOUBLE_SIDED` when it culls), and the camera light and
@@ -246,8 +247,9 @@ Plugins don't share code with each other, so what RTX and V-Ray both need is her
 
 `outputPath()` builds each file's name from a pattern:
 - **Where the pattern comes from:** `usdcc:render:output`, else the product's `productName`,
-  else `<stage>_<settings>` (`_<product>` added when there are several products).
-- **Tokens:** `<stage>` (the root layer's name), `<settings>`, `<product>`, `<aov>`,
+  else `<stage>_<settings>` (`_<pass>` added with a render pass, `_<product>` when there are
+  several products).
+- **Tokens:** `<stage>` (the root layer's name), `<settings>`, `<pass>` (empty without one), `<product>`, `<aov>`,
   `<renderer>`, `<job>` (the job's own folder name, below), and `<frame>`, `####`, `$F4` or `$F` for the frame. Frames have 4 digits; a
   fractional one is written `0012.500`.
 - **A range without a frame token** gets `.<frame>` before the extension.
@@ -259,9 +261,19 @@ Plugins don't share code with each other, so what RTX and V-Ray both need is her
   instead. An absolute pattern isn't changed. A render queue server puts it under its output
   root the same way; a folder name from a job that isn't one plain name is dropped.
   `FinalRender/jobFolders` off: everything straight in the output folder, as before.
-- **OpenEXR:** a file for each product, with every AOV as a layer. The first layer has the plain
-  R, G, B and A channels, and the others are `<aov>.R`, ... (`<aov>.Y` for one channel). Values
+- **RenderVars:** a var's `sourceType` gives its AOV's Hydra name: `lpe` is `lpe:<sourceName>`
+  and `primvar` is `primvars:<sourceName>`.
+- **OpenEXR:** a file for each product, with a part for each AOV, named after it. A product with
+  one AOV is an ordinary one-part file. The first part has the plain R, G, B and A channels, and
+  the others are `<aov>.R`, ... (`<aov>.Y` for one channel). A program that reads only a file's
+  first part sees the first AOV. Values
   are linear, with Rec.709/D65 chromaticities (`writeLinearExrLayers()`, [linear_exr.h](../src/cpp/usd/include/usdcc/usd/linear_exr.h)).
+- **Cryptomatte:** a RenderVar whose source is `cryptoObject`, `cryptoMaterial` or `cryptoAsset`
+  becomes three AOVs, `cryptoObject00` to `cryptoObject02`: six ids a pixel, with how much of it
+  each covers. They are in one part named after the layer, and their values are written as they
+  are, since an id is a float's bits. The names behind the ids, which a renderer gives in its
+  render stats (`aovMetadata`, as usdcc Render does), are in that part's header and the first
+  part's (`FloatImage::metadata`). Use them with OpenEXR: PNG's 8 bits lose the ids.
 - **PNG:** a file for each AOV. The first goes through the view transform
   ([COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md)); the others are saved as they are, with
   `_<aov>` added to their names.
@@ -288,27 +300,33 @@ Plugins don't share code with each other, so what RTX and V-Ray both need is her
 [render_settings_view_panel.h](../src/cpp/usd/include/usdcc/usd/render/render_settings_view_panel.h)
 is a view panel, opened from the Render or Stages menu.
 
-- **Toolbar:** the RenderSettings prim and **New**; below it, the renderer. A renderer that
-  can't render here shows why.
+- **At the top:** the render pass, None at first ([RENDER_PASSES.md](RENDER_PASSES.md) §5); the
+  RenderSettings prim and **New**; the renderer. A renderer that can't render here shows why.
 - **Tabs:**
-  - **Image:** the camera (or the active viewport's), the resolution with common sizes, and the
-    pixel aspect. The resolution and camera are written to the first product when it has its
-    own, else to the settings.
-  - **Output:** the frame range (the stage's, or its own) and step, the output pattern with an
-    example name, the format, the tiles, and the time limit.
+  - **Pass:** which objects it renders, only while a pass is shown (RENDER_PASSES.md §5.2).
+  - **Output:** the camera (or the active viewport's), the resolution with common sizes, and the
+    pixel aspect; then the frame range (the stage's, or its own) and step, the output pattern
+    with an example name, the format, the tiles, and the time limit. The resolution and camera
+    are written to the first product when it has its own, else to the settings.
   - **Display:** how Hydra draws (§2.4). Each option shows the active viewport's value until
     it's changed here, which keeps it in the prim; ↺ follows the viewport again, and **Follow
     Viewport for All** clears them all. It follows the active viewport as it changes. Purposes
     show the render purpose until set, and their ↺ goes back to it.
   - **Renderer:** the renderer's settings, made from its list. Authored values are bold, and ↺
-    clears one back to its default.
+    clears one back to its default. A renderer with hints ([RENDERER_HINTS.md](RENDERER_HINTS.md)),
+    as Cycles, has them in collapsible sections, one for each group, and **Show in groups**
+    above them, which gives the plain list back (Settings > Renderers > Group settings).
+    An option from a schema the hints name, as RenderMan's, is saved as the attribute of its
+    own name (`ri:hider:minsamples`), not in the renderer's namespace, and is the renderer's
+    own while it isn't authored (RENDERER_HINTS.md §7).
   - **AOVs:** the products' RenderVars. **Add** makes one under the first product from an AOV
     the renderer has (`aovNames()`, §3); for a renderer that doesn't say, it offers Hydra's
     common ones and takes any name. **Remove** (or Delete in the list) takes the selected ones
     away, as one undo step; it's off while none is selected. Right-click: **Add AOV** with the
     renderer's AOVs, and **Remove**; a right-click on an AOV that isn't selected selects it
-    alone. Selecting a row does nothing else. A RenderVar the renderer can't render is shown in the warning color, as its
-    renders leave it out. The AOVs are the final render's only: the viewport always shows color.
+    alone. Selecting a row does nothing else. A RenderVar the renderer can't render is shown in the
+    warning color, as its renders leave it out. Light path expressions and primvars are never
+    marked: no renderer lists those. The AOVs are the final render's only: the viewport always shows color.
 - **Edits:** each one is an undo step on the stage's edit target.
 - **Render** box, at the bottom: where jobs go, for every stage. It is app state
   (`RenderNetwork::dispatch()`, kept in usdcc.ini as `FinalRender/distribute`, `delivery` and
@@ -316,8 +334,9 @@ is a view panel, opened from the Render or Stages menu.
   - **Render on:** this instance, this instance and peers, or peers only.
   - **Scene:** how peers get it, packaged or shared (§7.3).
   - **Rooms:** the render queue rooms whose instances may take the job: all of them, or some.
-  - Who can take a share now, and the **Render Frame** and **Render Animation** buttons.
-- **Sessions** keep which prim the panel shows.
+  - Who can take a share now, and the **Render Frame** and **Render Animation** buttons, for the pass
+    shown; above them **Render All Passes**, when the stage has any.
+- **Sessions** keep which prim and which pass the panel shows.
 
 ### 5.2 Render Queue
 
@@ -345,6 +364,8 @@ panel. It opens when a render is queued.
   transform, a PNG as it is), and **Share** (§5.5). With several files (products, PNG AOVs)
   the Open, Copy Path and Copy Image entries list each.
 - **Buttons:** Cancel, Retry, Remove, Clear Ended, and Open Folder.
+- **When a job is done** a toast says how many frames and how long it took ("1 h 12 m"), and its
+  **Open in Explorer** (Finder, File Manager) opens the job's folder.
 
 ### 5.5 Share
 
@@ -362,6 +383,7 @@ path. Each receiver accepts or declines before anything is downloaded.
 |---|---|
 | Render Frame (F12) | The current stage's default settings, at the frame the timeline shows |
 | Render Animation (Ctrl+F12) | The same, for the frame range |
+| Render All Passes | The frame range of each of the stage's render passes, a job for each |
 | Render Settings | Opens a Render Settings panel for the current stage |
 | Render Queue | Shows the Render Queue |
 | Swarm | Shows the Swarm panel (§7.5) |
@@ -388,6 +410,8 @@ import usdcc.render as render
 render.renderers()                    # [Renderer('HdStormRendererPlugin', 'GL'), ...]
 job_id = render.render_frame()        # the current stage, the frame shown
 render.render_animation(stage, settings="/Render/Settings", renderer="HdEmbreeRendererPlugin")
+render.render_passes()                # [Sdf.Path('/Render/characters'), ...]
+render.render_frame(render_pass="/Render/characters")
 render.job(job_id).status             # "queued", "running", "done", "failed", "cancelled"
 render.cancel(job_id)
 ```
@@ -429,6 +453,7 @@ render.register_renderer(MyRenderer())        # unregister_renderer(id) in deact
   - `region` (x, y, width, height from the top left);
   - `camera`, `render_settings`, `aovs`, `time_limit`;
   - `settings` (the authored ones, by key);
+  - `render_pass`, the pass's path, empty without one;
   - `progress(fraction, state)`;
   - `active`, False once it has ended or been cancelled.
 - **Images:** a whole-frame image for a tile is cut to the tile.
@@ -458,7 +483,8 @@ broadcast rooms). An instance may be in several render queues at once.
 
 - **Advertising:** each instance says in each room what it can do and is doing, in the PeerState
   `org.usdcc.render/node`:
-  `{renderers: [{id, name, tiles}], node, busy, schemes, current?}`.
+  `{renderers: [{id, name, tiles}], node, busy, schemes, passes, current?}`.
+  - `passes`: it knows render passes. An older one doesn't say so, and would render the full scene.
   - `node`: whether it takes jobs in that room (its switch there).
   - `current`: `{title, scene, renderer, from, frame, fraction, startedMs, forPeer}`, the task it
     renders, a peer's (`forPeer`, `from` its name) or one of its own jobs; `busy` is whether it
@@ -470,7 +496,8 @@ broadcast rooms). An instance may be in several render queues at once.
 - **Which tasks a node gets:** `canRun()` gives it a job's tasks only when:
   - the job may use peers;
   - in one of the job's rooms (`JobOptions::rooms`; none named: all), the node takes jobs, has
-    the job's renderer and renders tiles, when the job has them; the tasks go through that room;
+    the job's renderer and renders tiles, when the job has them, and says `passes`, when the job
+    has a render pass; the tasks go through that room;
   - it hasn't declined the job.
 - **Peers only:** the queue gives this instance (`LocalWorker`) none of the job's tasks, so the
   user keeps working. Such a job waits while no node can take it.
@@ -484,7 +511,7 @@ transfers ([PEERS_PROTOCOL.md](PEERS_PROTOCOL.md) §9) on `org.usdcc.render/file
 |---|---|
 | `offer {job, renderer, title, scene, frames, shared?}`: before a job's first task | `accept {job, delivery, problems?}` or `decline {job, reason}` |
 | `bundle {job, hash}`, then the bundle's transfer (packaged) | `progress {job, index, fraction, state}`, at most 4 a second |
-| `task {job, index, frame, resolution, region, camera, settings, aovs, values, purposes, timeLimit, display}` | `result {job, index, hash}`, then the images' transfer |
+| `task {job, index, frame, resolution, region, camera, settings, aovs, values, purposes, timeLimit, display, pass?}` | `result {job, index, hash}`, then the images' transfer |
 | `cancel {job, index?}`, `end {job}` | `failed {job, index, error}` |
 
 - **Trust:** a node takes an offer without asking when it takes jobs in that room and the
@@ -494,7 +521,8 @@ transfers ([PEERS_PROTOCOL.md](PEERS_PROTOCOL.md) §9) on `org.usdcc.render/file
 - **Declining:** a declined task goes back to the queue without counting as a try
   (`TaskCallbacks::declined`). That node doesn't get the job again.
 - **What travels:** a task's settings travel typed (bool, int, float, string, token, color).
-  The images come back as one `.rawz` file per AOV: zlib of width, height and float RGBA.
+  The images come back as one `.rawz` file per AOV: zlib of width, height and float RGBA,
+  then the image's metadata as JSON when it has any.
 - **A node that leaves:** its running task goes back to the queue, for another worker. So do
   the tasks that went through a room it left, or that closed, even while it is still a worker
   through another room.
@@ -562,9 +590,11 @@ panel.
 - **Output on a shared path:** nodes always send the images back; they never write the outputs
   themselves.
 - **One node, one task:** a node renders one task at a time, whatever its cores or GPUs.
-- **A node without a window:** every node is a usdcc instance with its window open. A
-  program of its own for machines with no screen is planned in [RENDER_NODE.md](RENDER_NODE.md),
-  with a queue server that keeps jobs when their submitter closes and writes their frames.
+- **A node without a window:** every node was a usdcc instance with its window open. Built
+  since: `usdcc_node`, a program of its own for machines with no screen, with a queue server
+  that keeps jobs when their submitter closes and writes their frames
+  ([RENDER_NODE.md](RENDER_NODE.md)). The two points above still hold for the app's own queue
+  and for a node without that server.
 
 ## 8. Tests
 
@@ -576,9 +606,12 @@ panel.
 | `final_render_spec` | Defaults without a prim; New's prims and metadata; resolution from the settings and from the product; namespace filtering; usdcc's options; values converted to the renderer's types; setting and clearing a field |
 | `final_render_roles` | Roles (§2.2): the list; writing a role in its type and the field's units (minutes as the job's seconds); reading it back in another field's type; a renderer's own attribute first; `rendererValues()` falling back to roles; clearing |
 | `final_render_output_names` | Patterns, tokens, frame numbers, PNG AOV names, `productName` |
+| `final_render_exr_parts` | RenderVars' `sourceType` as Hydra's names; a Cryptomatte var as its ranks; a part per AOV, read back bit for bit |
 | `final_render_scheduler_tiles` | 3 frames × 6 tiles with a gradient renderer, stitched exactly; the snapshot isolated from later edits; the renderer's settings; the EXR files |
 | `final_render_scheduler_retry_and_fail` | Two failures, then success; failing after three tries; Retry; Cancel; Clear Ended |
 | `final_render_job_errors` | An unknown renderer; no camera; the viewport's camera added to the snapshot only; the viewport's display in every task, but the render purpose, not its purposes; the prim's display options and `includedPurposes` over it; a renderer without tiles |
+| `final_render_pass_job` | A job with a render pass: its settings, renderer, names and files; the errors; the snapshot and the exported file the same as without |
+| `final_render_pass_embree` | Embree leaves out what a pass removes, lit though it removes every light |
 | `final_render_embree` | Embree renders a frame (with a depth AOV) without a GPU, the right way up; the same frame in 2 × 2 tiles matches it |
 | `final_render_scene_export` | The stage's RenderSettings kept and named; its renderer settings; the product's size, camera and tile as `dataWindowNDC`; the frame as the time range; the renderer's touches; the snapshot left alone; settings, product and var made when there are none |
 | `final_render_scene_file_renderer` | A renderer that renders whole frames from the file, in 2 × 2 tiles: cut, stitched exactly, at the frame's time; the files removed with their tasks |
@@ -587,6 +620,8 @@ Also:
 - **`render_settings_panel`** (usdcc_ui_tests, [render_settings_panel_test.cpp](../tests/render_settings_panel_test.cpp)):
   New as one undo step; the width written; Embree's settings tab written and reset; undo;
   the Render Queue listing a job and its cancelling.
+- **`render_settings_panel_pass`** (usdcc_ui_tests): a characters-only pass made, listed, given its own
+  renderer and settings, shown in two viewports, and undone.
 - **`render_settings_panel_display`** (usdcc_ui_tests): the Display tab shows Settings >
   Viewport's values without a viewport, and the render purpose; a change is written to the
   prim, purposes as `includedPurposes`; ↺ and Follow Viewport for All clear them.
@@ -619,6 +654,7 @@ Also:
 | `render_network_bundle_and_shared` | A bundle with the scene and the texture it uses; a saved stage captured with its dependencies; a different file, a missing one and an unknown scheme found; an unsaved new stage refused; the stage opened from its paths; an unsaved layer travelling as text, and not overwritten where it's open |
 | `render_network_packaged` | The node becomes a worker; 2 frames × 4 tiles, peers only, all rendered by the node from the bundle with the prim's settings, stitched exactly; no question for a trusted peer |
 | `render_network_shared` | Shared: rendered with no bundle sent; with an unsaved edit, the fallback to packaged, the edit in the scene |
+| `render_network_passes` | A job with a render pass goes to a node that says `passes`, and never to one that leaves it out |
 | `render_network_trust_and_leaving` | An untrusted peer asks, and declined, the task waits without a try; asked and accepted, it renders; a peer that stops rendering for others leaves the queue and comes back; a node that leaves mid-task: the task goes back to the queue |
 
 Two machines haven't been tried: the tests' instances share one process, its layers and its

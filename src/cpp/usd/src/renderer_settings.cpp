@@ -4,6 +4,7 @@
 #include "usdcc/core/utf8_path.h"
 #include "usdcc/core/version.h"
 #include "usdcc/usd/exclusive_renderers.h"
+#include "usdcc/usd/renderer_hints.h"
 
 #include <pxr/base/js/json.h>
 #include <pxr/base/js/value.h>
@@ -51,7 +52,11 @@ std::optional<core::SettingType> settingType(const VtValue& value) {
 // What a delegate made for the purpose says about itself: its settings and its AOVs.
 struct DelegateInfo {
     std::vector<RendererSettingInfo> settings;
+    std::vector<RendererSettingGroup> groups;  // of a delegate with hints, once laid out
+    bool hinted = false;                       // laid out by hints: `listed` is what it was before
+    std::vector<RendererSettingInfo> listed;
     std::vector<TfToken> aovs;
+    std::vector<TfToken> finalAovs;  // those and more (rendererFinalAovs())
 };
 
 // Nothing for an unknown plugin, or one whose delegate can't be made.
@@ -67,6 +72,16 @@ std::optional<DelegateInfo> readDelegate(const TfToken& pluginId) {
     HdRenderDelegate* delegate = plugin->CreateRenderDelegate();
     if (!delegate) return std::nullopt;
     info.aovs = delegateAovs(*delegate);
+    info.finalAovs = info.aovs;
+    if (!info.aovs.empty()) {
+        // A Cryptomatte layer is asked for by its first rank (docs/FINAL_RENDER.md §4.3).
+        for (const auto& [name, probe] : {std::pair("cameraDepth", "cameraDepth"), std::pair("albedo", "albedo"),
+                                          std::pair("cryptoObject", "cryptoObject00"),
+                                          std::pair("cryptoMaterial", "cryptoMaterial00"),
+                                          std::pair("cryptoAsset", "cryptoAsset00")}) {
+            if (delegate->GetDefaultAovDescriptor(TfToken(probe)).format != HdFormatInvalid) info.finalAovs.emplace_back(name);
+        }
+    }
     for (const HdRenderSettingDescriptor& descriptor : delegate->GetRenderSettingDescriptors()) {
         if (isAppOwnedRendererSetting(descriptor.key) || isUnusedRendererSetting(pluginId, descriptor.key)) continue;
         const std::optional<core::SettingType> type = settingType(descriptor.defaultValue);
@@ -85,14 +100,40 @@ std::optional<DelegateInfo> readDelegate(const TfToken& pluginId) {
     return info;
 }
 
+// What rendererSettings() hands out: a delegate's list as its hints lay it out. What is
+// kept between runs is the list as the delegate gave it, so hints can change without it.
 std::map<TfToken, DelegateInfo>& delegateInfoCache() {
     static std::map<TfToken, DelegateInfo> cache;
     return cache;
 }
 
+DelegateInfo laidOut(const TfToken& pluginId, DelegateInfo info) {
+    if (const RendererHints* hints = rendererHints(pluginId)) {
+        info.hinted = true;
+        // The options of the hints' schema, for a delegate that listed something: one that
+        // couldn't be made has nothing to set them on. Not those it lists itself.
+        if (!info.settings.empty()) {
+            for (RendererSettingInfo& option : rendererSchemaOptions(*hints)) {
+                const bool listed = std::any_of(info.settings.begin(), info.settings.end(),
+                                                [&option](const RendererSettingInfo& setting) { return setting.key == option.key; });
+                if (!listed) info.settings.push_back(std::move(option));
+            }
+        }
+        // Without the hints: the same list, in no group.
+        info.listed = info.settings;
+        for (RendererSettingInfo& setting : info.listed) setting.group.clear();
+        info.settings = applyRendererHints(*hints, std::move(info.settings), &info.groups);
+    }
+    return info;
+}
+
+// Puts the settings defined in Settings > Renderers under the headings, and in the order,
+// that rendererSettings() has them in now.
+void regroupDefinedSettings();
+
 // --- What earlier runs read (docs/VIEWPORT_DISPLAY.md §7) ----------------------------
 
-constexpr int kStoreFormat = 1;
+constexpr int kStoreFormat = 2;
 
 // What a delegate listed, and what it was read under (stampOf()).
 struct StoredInfo {
@@ -229,10 +270,13 @@ std::optional<JsObject> toJson(const StoredInfo& stored) {
     }
     JsArray aovs;
     for (const TfToken& aov : stored.info.aovs) aovs.emplace_back(aov.GetString());
+    JsArray finalAovs;
+    for (const TfToken& aov : stored.info.finalAovs) finalAovs.emplace_back(aov.GetString());
     JsObject object;
     object["stamp"] = JsValue(stored.stamp);
     object["settings"] = JsValue(std::move(settings));
     object["aovs"] = JsValue(std::move(aovs));
+    object["finalAovs"] = JsValue(std::move(finalAovs));
     return object;
 }
 
@@ -251,7 +295,10 @@ std::optional<StoredInfo> fromJson(const JsValue& value) {
     }
     const JsValue* settings = member(object, "settings");
     const JsValue* aovs = member(object, "aovs");
-    if (!settings || !settings->IsArray() || !aovs || !aovs->IsArray()) return std::nullopt;
+    const JsValue* finalAovs = member(object, "finalAovs");
+    if (!settings || !settings->IsArray() || !aovs || !aovs->IsArray() || !finalAovs || !finalAovs->IsArray()) {
+        return std::nullopt;
+    }
     for (const JsValue& each : settings->GetJsArray()) {
         if (!each.IsObject()) return std::nullopt;
         const JsObject& setting = each.GetJsObject();
@@ -263,9 +310,11 @@ std::optional<StoredInfo> fromJson(const JsValue& value) {
         if (!type) return std::nullopt;
         stored.info.settings.push_back({TfToken(*key), *label, *type, *defaultValue});
     }
-    for (const JsValue& aov : aovs->GetJsArray()) {
-        if (!aov.IsString() || aov.GetString().empty()) return std::nullopt;
-        stored.info.aovs.emplace_back(aov.GetString());
+    for (const auto& [from, to] : {std::pair(aovs, &stored.info.aovs), std::pair(finalAovs, &stored.info.finalAovs)}) {
+        for (const JsValue& aov : from->GetJsArray()) {
+            if (!aov.IsString() || aov.GetString().empty()) return std::nullopt;
+            to->emplace_back(aov.GetString());
+        }
     }
     return stored;
 }
@@ -357,7 +406,7 @@ const DelegateInfo* knownInfo(const TfToken& pluginId) {
     if (!stored || stored->failed) return nullptr;
     USDCC_LOG_DEBUG("usdcc.viewport", "{} settings and {} AOVs of {} from {}", stored->info.settings.size(),
                     stored->info.aovs.size(), pluginId.GetString(), store().file);
-    return &cache.emplace(pluginId, stored->info).first->second;
+    return &cache.emplace(pluginId, laidOut(pluginId, stored->info)).first->second;
 }
 
 // The delegates whose settings are defined. Settings::instance() lasts as long as the
@@ -382,7 +431,7 @@ const DelegateInfo& delegateInfo(const TfToken& pluginId) {
     }
     std::optional<DelegateInfo> read = readDelegate(pluginId);
     keepInfo(pluginId, read ? &*read : nullptr);
-    return delegateInfoCache().emplace(pluginId, read ? std::move(*read) : DelegateInfo()).first->second;
+    return delegateInfoCache().emplace(pluginId, read ? laidOut(pluginId, std::move(*read)) : DelegateInfo()).first->second;
 }
 }  // namespace
 
@@ -411,14 +460,41 @@ bool isUnusedRendererSetting(const TfToken& pluginId, const TfToken& key) {
     return unused.count({pluginId.GetString(), key.GetString()}) > 0;
 }
 
-const std::vector<RendererSettingInfo>& rendererSettings(const TfToken& pluginId) { return delegateInfo(pluginId).settings; }
+const std::vector<RendererSettingInfo>& rendererSettings(const TfToken& pluginId) {
+    const DelegateInfo& info = delegateInfo(pluginId);
+    return info.hinted && !rendererSettingsGrouped() ? info.listed : info.settings;
+}
+
+const std::vector<RendererSettingGroup>& rendererSettingGroups(const TfToken& pluginId) {
+    static const std::vector<RendererSettingGroup> none;
+    return rendererSettingsGrouped() ? delegateInfo(pluginId).groups : none;
+}
+
+bool hasRendererSettingGroups(const TfToken& pluginId) { return !delegateInfo(pluginId).groups.empty(); }
+
+std::optional<VtValue> rendererOptionDefault(const TfToken& pluginId, const TfToken& key) {
+    // What is known without making a delegate: a delegate being handed its settings has
+    // been asked for them.
+    const DelegateInfo* known = knownInfo(pluginId);
+    if (!known) return std::nullopt;
+    for (const RendererSettingInfo& setting : known->settings) {
+        if (setting.option && setting.key == key) return setting.defaultValue;
+    }
+    return std::nullopt;
+}
+
+void forgetRendererSettingLists() {
+    delegateInfoCache().clear();
+    regroupDefinedSettings();
+}
 
 const std::vector<TfToken>& rendererAovs(const TfToken& pluginId) { return delegateInfo(pluginId).aovs; }
 
+const std::vector<TfToken>& rendererFinalAovs(const TfToken& pluginId) { return delegateInfo(pluginId).finalAovs; }
+
 std::vector<TfToken> delegateAovs(const HdRenderDelegate& delegate) {
-    // As UsdImagingGLEngine::GetRendererAovs() has them, which is what a final render keeps:
-    // color, and those of its candidates the delegate has a format for. Only a delegate with
-    // render buffers has any.
+    // As UsdImagingGLEngine::GetRendererAovs() has them: color, and those of its candidates the
+    // delegate has a format for. Only a delegate with render buffers has any.
     std::vector<TfToken> aovs;
     const TfTokenVector bprims = delegate.GetSupportedBprimTypes();
     if (std::find(bprims.begin(), bprims.end(), HdPrimTypeTokens->renderBuffer) == bprims.end()) return aovs;
@@ -436,6 +512,95 @@ std::string rendererSettingKey(const TfToken& pluginId, const TfToken& key) {
 
 bool isRendererSettingKey(const std::string& settingsKey) { return settingsKey.starts_with(kKeyPrefix); }
 
+std::string rendererSettingsGroupTitle(const std::string& renderer, const std::string& group) {
+    std::string title = renderer;
+    std::size_t from = 0;
+    while (!group.empty() && from <= group.size()) {
+        const std::size_t colon = std::min(group.find(':', from), group.size());
+        title += " / " + group.substr(from, colon - from);
+        from = colon + 1;
+    }
+    return title;
+}
+
+namespace {
+// What Settings > Renderers has for `setting` of the delegate called `renderer`; nothing
+// for a default it can't hold.
+std::optional<core::SettingDefinition> settingDefinition(const TfToken& pluginId, const std::string& renderer,
+                                                         const RendererSettingInfo& setting) {
+    const std::optional<core::SettingValue> defaultValue = toSettingValue(setting.defaultValue);
+    if (!defaultValue) return std::nullopt;
+    return core::SettingDefinition{
+        .key = rendererSettingKey(pluginId, setting.key),
+        .category = kCategory,
+        .group = rendererSettingsGroupTitle(renderer, setting.group),
+        .label = setting.label,
+        .description = (setting.help.empty() ? std::string() : setting.help + "\n") + "The " + renderer +
+                       " render delegate's \"" + setting.key.GetString() +
+                       "\". A viewport can override it (Renderer > Renderer Settings...).",
+        .type = setting.type,
+        .defaultValue = *defaultValue,
+        .minimum = setting.hasRange ? setting.minimum : 0.0,
+        .maximum = setting.hasRange ? setting.maximum : 0.0,
+        .choices = setting.choices,
+    };
+}
+
+void regroupDefinedSettings() {
+    core::Settings& registry = core::Settings::instance();
+    for (const TfToken& pluginId : definedRenderers()) {
+        HfPluginDesc plugin;
+        if (unreadable(pluginId) || !HdRendererPluginRegistry::GetInstance().GetPluginDesc(pluginId, &plugin)) continue;
+        std::vector<std::string> keys;
+        std::vector<core::SettingDefinition> changed;
+        for (const RendererSettingInfo& setting : rendererSettings(pluginId)) {
+            std::optional<core::SettingDefinition> wanted = settingDefinition(pluginId, plugin.displayName, setting);
+            if (!wanted) continue;
+            keys.push_back(wanted->key);
+            const core::SettingDefinition* defined = registry.definition(wanted->key);
+            if (!defined || defined->group != wanted->group || defined->label != wanted->label ||
+                defined->description != wanted->description) {
+                changed.push_back(std::move(*wanted));
+            }
+        }
+        // The order first, which says nothing: defining says that the page changed.
+        registry.reorder(keys);
+        for (core::SettingDefinition& definition : changed) registry.define(std::move(definition));
+    }
+}
+}  // namespace
+
+void defineRendererSettingsGrouping(core::Settings& settings) {
+    settings.define({
+        .key = kRendererSettingsGroupedKey,
+        .category = kCategory,
+        .label = "Group settings",
+        .description = "Shows a renderer's settings in groups where usdcc knows them, as the renderer's own "
+                       "interface has them (Cycles: Blender's Render properties). Off: every renderer's settings as "
+                       "it lists them. For this page, a viewport's Renderer Settings and the Render Settings panel's "
+                       "Renderer tab, which have the same switch.",
+        .type = core::SettingType::Bool,
+        .defaultValue = true,
+    });
+    if (&settings != &core::Settings::instance()) return;
+    static const core::Signal<const std::string&>::Connection connection = settings.changed.connect([](const std::string& key) {
+        if (key == kRendererSettingsGroupedKey) regroupDefinedSettings();
+    });
+}
+
+bool rendererSettingsGrouped() {
+    // Read where it is kept, not from a copy a listener keeps: whoever else listens for the
+    // change may be told before that listener, and asks here.
+    static const bool defined = (defineRendererSettingsGrouping(core::Settings::instance()), true);
+    (void)defined;
+    return core::Settings::instance().get<bool>(kRendererSettingsGroupedKey, true);
+}
+
+void setRendererSettingsGrouped(bool grouped) {
+    rendererSettingsGrouped();  // defined
+    core::Settings::instance().setValue(kRendererSettingsGroupedKey, grouped);
+}
+
 void defineRendererSettings(const TfToken& pluginId) {
     core::Settings& registry = core::Settings::instance();
     // Defined later, when they can be read.
@@ -443,18 +608,9 @@ void defineRendererSettings(const TfToken& pluginId) {
     HfPluginDesc plugin;
     if (!HdRendererPluginRegistry::GetInstance().GetPluginDesc(pluginId, &plugin)) return;
     for (const RendererSettingInfo& setting : rendererSettings(pluginId)) {
-        const std::optional<core::SettingValue> defaultValue = toSettingValue(setting.defaultValue);
-        if (!defaultValue) continue;
-        registry.define({
-            .key = rendererSettingKey(pluginId, setting.key),
-            .category = kCategory,
-            .group = plugin.displayName,
-            .label = setting.label,
-            .description = "The " + plugin.displayName + " render delegate's \"" + setting.key.GetString() +
-                           "\". A viewport can override it (Renderer > Renderer Settings...).",
-            .type = setting.type,
-            .defaultValue = *defaultValue,
-        });
+        if (std::optional<core::SettingDefinition> definition = settingDefinition(pluginId, plugin.displayName, setting)) {
+            registry.define(std::move(*definition));
+        }
     }
 }
 

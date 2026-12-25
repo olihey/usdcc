@@ -80,11 +80,14 @@ struct USDCC_RENDER_API RenderNode {
     usdcc::peers::Peer peer;
     bool node = false;  // takes jobs
     bool busy = false;
+    // Renders a job's RenderPass. An instance from before passes doesn't say so: it would
+    // render the full scene (docs/RENDER_PASSES.md §4.5).
+    bool passes = false;
     std::vector<Renderer> renderers;
     QStringList schemes;
     std::optional<Current> current;
 
-    bool canRender(const std::string& rendererId, bool tiles) const;
+    bool canRender(const std::string& rendererId, bool tiles, bool pass = false) const;
     static RenderNode fromJson(usdcc::peers::Room* room, const usdcc::peers::Peer& peer, const QJsonObject& json);
 };
 
@@ -136,10 +139,10 @@ public:
 
     // The other members that say what they can render, in every room.
     std::vector<RenderNode> nodes() const;
-    // Those that take jobs and have `rendererId` (and render tiles, if `tiles`), in `rooms`
-    // (keys; empty: every room).
+    // Those that take jobs and have `rendererId` (and render tiles, if `tiles`, and passes, if
+    // `pass`), in `rooms` (keys; empty: every room).
     std::vector<RenderNode> nodesFor(const std::string& rendererId, bool tiles,
-                                     const std::vector<std::string>& rooms = {}) const;
+                                     const std::vector<std::string>& rooms = {}, bool pass = false) const;
     // This instance as it shows in `room`.
     RenderNode self(usdcc::peers::Room* room) const;
 
@@ -234,7 +237,8 @@ private:
     usdcc::peers::Peer m_peer;
 };
 
-// A task as it travels, and back; images as they travel (qCompress of width, height and floats).
+// A task as it travels, and back; images as they travel (qCompress of width, height and
+// floats, then their metadata as JSON, if they have any).
 USDCC_RENDER_API QJsonObject taskToJson(const RenderTask& task);
 USDCC_RENDER_API RenderTask taskFromJson(const QJsonObject& json, const PXR_NS::UsdStageRefPtr& stage);
 USDCC_RENDER_API QByteArray packImage(const FloatImage& image);

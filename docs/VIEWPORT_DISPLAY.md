@@ -113,6 +113,8 @@ blank `UsdImagingGLRenderParams`, and Fit to View's bounds hard-coded default + 
 6. **Cull Backfaces.** `CULL_STYLE_BACK_UNLESS_DOUBLE_SIDED`. Finds flipped normals.
    **Color By** (added with [PRIMVAR_VIEWER.md](PRIMVAR_VIEWER.md) §17) colours the geometry by a primvar, with
    a legend in the HUD.
+   **Render Pass** (added with [RENDER_PASSES.md](RENDER_PASSES.md) §6) draws the stage as one of its
+   render passes, with the pass's name in the HUD.
    **Overlays** (added with [PRIMVAR_VIEWER.md](PRIMVAR_VIEWER.md) §16) switches each registered overlay,
    such as Primvar Elements, on or off for the viewport.
    **Show Colliders** (added with [PHYSICS.md](PHYSICS.md) phase 4) draws the stage's physics
@@ -236,8 +238,17 @@ Display options' model: app-wide defaults with a viewport's own overrides.
   delegate made for the purpose, as `renderDelegateShading()` does (no GPU or GL context), and keeps
   them. Bools, numbers and strings are shown (an unsigned as an Int, a token or asset path as a
   String); other types are left out, as is `domeLightCameraVisibility`, which Display's Dome Light
-  Textures sets. Here: Storm 7, Embree 20 (its path tracer's `ty:` settings), Gatling 15.
-- **Settings > Renderers:** a group per delegate, keyed `Renderers/<pluginId>/<key>`, defaulting to the
+  Textures sets. Here: Storm 7, Embree 6, Gatling 15.
+- **Groups** ([RENDERER_HINTS.md](RENDERER_HINTS.md)): a delegate gives a flat list. Where a plugin
+  carries a hints file for the renderer, as the Cycles pack does, the list comes group by group, with
+  a description and a range for a setting, and the three places below show the groups. Without one
+  they show the plain list, as they do for every renderer while **Group settings**, first on
+  Settings > Renderers, is off; the dialog and the Renderer tab have the same switch as
+  **Show in groups**. Hints can also name a schema with the renderer's options, as RenderMan's
+  do: those join the list, and the delegate is handed one only once it isn't at its default
+  (RENDERER_HINTS.md §7).
+- **Settings > Renderers:** a group per delegate, and with hints one for each of its groups
+  (`Cycles / Light Paths / Max Bounces`), keyed `Renderers/<pluginId>/<key>`, defaulting to the
   delegate's own default, so Reset gives its value back. Defined when needed, not at start: making a
   delegate to list them takes Gatling about 0.7 s (its MDL runtime), Storm and Embree about 10 ms.
   A viewport defines its renderer's as it starts using it (so the saved values apply), and all of them
@@ -264,9 +275,10 @@ Display options' model: app-wide defaults with a viewport's own overrides.
   of renderer), which starts from its defaults. A value it doesn't override follows its setting.
 - **Renderer > Renderer Settings...** (the options menu and the HUD's Renderer label): a row per setting
   of the current renderer, with a Reset button, enabled while it's overridden; rebuilt for another renderer.
+  With hints the rows are in collapsible sections, one for each group.
 - **Commands** (`GetRendererCommandDescriptors()`): listed under it in the Renderer menu, run with their
   arguments' defaults. Here only Gatling has one: Print Licenses.
-- **Sessions** keep the overrides as `"rendererSettings": {"HdEmbreeRendererPlugin": {"ty:maxBounces": 8}}`;
+- **Sessions** keep the overrides as `"rendererSettings": {"HdEmbreeRendererPlugin": {"ambientOcclusionSamples": 8}}`;
   a renderer this installation hasn't keeps its values for the next save. Duplicate copies them.
 - **Python** (`usdcc.app`, [SCRIPTING.md](SCRIPTING.md) §4.1): `viewports()` and `active_viewport()` give
   `Viewport` handles, by `ViewportViewPanel::id()`. A `Viewport` reads and switches its renderer and
@@ -284,9 +296,9 @@ Display options' model: app-wide defaults with a viewport's own overrides.
   import usdcc.app
   viewport = usdcc.app.active_viewport()
   viewport.set_renderer("HdEmbreeRendererPlugin")
-  viewport.set_renderer_setting("ty:maxBounces", 4)
-  viewport.renderer_settings()["ty:maxBounces"]            # 4
-  viewport.reset_renderer_setting("ty:maxBounces")         # back to Settings > Renderers' value
+  viewport.set_renderer_setting("ambientOcclusionSamples", 4)
+  viewport.renderer_settings()["ambientOcclusionSamples"]  # 4
+  viewport.reset_renderer_setting("ambientOcclusionSamples")  # back to Settings > Renderers' value
   ```
 - **Not done:** ranges and choices (delegates don't publish them), argument dialogs for commands,
   and `UsdRenderSettings` prims in viewports. Final renders read and write those
@@ -303,7 +315,7 @@ place of color. While it isn't color, the HUD has a label for it beside the shad
 opens the same menu.
 
 - **What's listed:** the AOVs the delegate has a format for among `color`, `primId`, `depth`,
-  `normal`, `Neye` and `primvars:st` (`delegateAovs()`), the list final renders use
+  `normal`, `Neye` and `primvars:st` (`delegateAovs()`). Final renders offer more
   ([FINAL_RENDER.md](FINAL_RENDER.md) §3). Storm has Color, Prim ID, Depth and Eye Normal. A
   renderer's own AOVs (light groups, cryptomattes) aren't listed.
 - **Per viewport:** a display option without a Settings default, as Shading is: an override

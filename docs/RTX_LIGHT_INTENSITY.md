@@ -6,8 +6,10 @@ measures the difference and adds an option that makes RTX Render show a stage at
 brightness, with a multiplier on top.
 
 Status: phase 1 (the camera) is built. Phase 2 (scaling lights) waits until phase 1's
-effect has been tried on real scenes. Measured on 2026-11-12 with OpenUSD 0.26.08
-(`usd_typhoon`), ovrtx 0.6.0 / ovstage 0.3.0 as pinned in
+effect has been tried on real scenes. Phase 3's override per panel is built another way: both
+settings are fields of the panel's Render Settings, kept per panel (#274). Phase 4 isn't built.
+Measured on 2026-11-12 with OpenUSD 0.26.08,
+ovrtx 0.6.0 / ovstage 0.3.0 as pinned in
 [deps/rtx-native.json](../deps/rtx-native.json), an RTX 4090.
 
 ## 1. What RTX does today
@@ -213,7 +215,7 @@ it is ovrtx 0.6.0's default camera, see §8 item 5.
 |---|---|---|---|
 | **1. Camera base** *(done)* | `LightMatch {bool on; double multiplier;}` passed to `makeSnapshot()` and kept on `Snapshot`. Unit exposure × multiplier on the private camera. The two settings, read by the panel, with a change calling `reload()` | `stage_bridge.h/.cpp`, `render_types.h`, `rtx_panel.cpp`, docs/SETTINGS.md §4, docs/RTX_RENDER.md | §7 unit tests. By eye: a Storm-lit sphere-light scene looks alike in both |
 | **2. Per-type rules** *(on hold until phase 1 is tried)* | `lightIntensityScale(UsdPrim)` (Qt-free, no SDK), applied to the flattened layer: default and time samples, prototypes too | new `light_match.h/.cpp` in `src/plugins/rtx_render_native`, `stage_bridge.cpp`, tests/CMakeLists.txt (add the source to `usdcc_python_tests`) | §7 unit tests. The 0.53° and 5° distant cases match |
-| **3. Per-panel override** | Options-menu entries, override struct, Duplicate | `rtx_panel.cpp`, docs/RTX_RENDER.md (controls table) | Panel test |
+| **3. Per-panel override** *(built another way: fields of the panel's Render Settings, #274)* | Options-menu entries, override struct, Duplicate | `rtx_panel.cpp`, docs/RTX_RENDER.md (controls table) | Panel test |
 | **4. GPU check** | Fixture with a distant, a normalized sphere and a sphere light. The probe adds an `HdrColor` var and checks the centre value against Storm's formula within 5% | `test_data/rtx_light_match.usda`, `tests/rtx_native_sdk_probe.cpp`, `src/plugins/rtx_render_native/CMakeLists.txt` (`rtx_gpu_light_match`, labels `rtx;gpu`) | `ctest -L gpu`, opt-in like the other `rtx_gpu_*` |
 
 Phases 1 and 2 are independent. Phase 3 needs 1. Phase 4 needs 1 and 2.

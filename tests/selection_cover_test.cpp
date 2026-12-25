@@ -13,6 +13,7 @@
 
 #include <pxr/base/gf/vec3f.h>
 #include <pxr/base/vt/types.h>
+#include <pxr/imaging/hd/primvarsSchema.h>
 #include <pxr/imaging/hd/sceneIndexObserver.h>
 #include <pxr/imaging/hd/sceneIndexPrimView.h>
 #include <pxr/imaging/hd/tokens.h>
@@ -20,12 +21,15 @@
 #include <pxr/imaging/hdx/selectionSceneIndexObserver.h>
 #include <pxr/usd/kind/registry.h>
 #include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/types.h>
 #include <pxr/usd/usd/modelAPI.h>
 #include <pxr/usd/usd/primRange.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/gprim.h>
 #include <pxr/usd/usdGeom/modelAPI.h>
+#include <pxr/usd/usdGeom/mesh.h>
 #include <pxr/usd/usdGeom/pointInstancer.h>
+#include <pxr/usd/usdGeom/primvarsAPI.h>
 #include <pxr/usd/usdGeom/subset.h>
 #include <pxr/usd/usdGeom/tokens.h>
 #include <pxr/usdImaging/usdImaging/sceneIndices.h>
@@ -50,7 +54,8 @@ namespace {
 // instances of it. /Prototypes/Outer holds two instances of Prop and a Cube of its own;
 // /World/Outers: three instances of Outer (instances in instances). /World/Other: two
 // Cubes, not instanced. /World/Scatter: a PointInstancer of /World/Scatter/Protos' Cube
-// and Sphere. /World/Shape: a Mesh with two GeomSubsets. /World/Card: a component drawn
+// and Sphere. /World/Shape: a Mesh with two face GeomSubsets, top (faces 0 and 1) and rest
+// (2, 3 and 1 again), and a point one, corners. /World/Card: a component drawn
 // as cards, holding a Cube.
 UsdStageRefPtr scene() {
     UsdStageRefPtr stage = UsdStage::CreateInMemory();
@@ -97,9 +102,14 @@ UsdStageRefPtr scene() {
     scatter.CreateProtoIndicesAttr(VtValue(VtIntArray{0, 1, 0}));
 
     define("/World/Shape", "Mesh");
-    for (const char* subset : {"/World/Shape/top", "/World/Shape/rest"}) {
-        UsdGeomSubset::Define(stage, SdfPath(subset)).CreateElementTypeAttr(VtValue(UsdGeomTokens->face));
-    }
+    const auto subset = [&](const char* path, const TfToken& type, const VtIntArray& indices) {
+        UsdGeomSubset made = UsdGeomSubset::Define(stage, SdfPath(path));
+        made.CreateElementTypeAttr(VtValue(type));
+        made.CreateIndicesAttr(VtValue(indices));
+    };
+    subset("/World/Shape/top", UsdGeomTokens->face, VtIntArray{0, 1});
+    subset("/World/Shape/rest", UsdGeomTokens->face, VtIntArray{2, 3, 1});
+    subset("/World/Shape/corners", UsdGeomTokens->point, VtIntArray{0});
 
     UsdPrim card = define("/World/Card", "Xform");
     UsdModelAPI(card).SetKind(KindTokens->component);
@@ -291,7 +301,9 @@ USDCC_TEST(selection_cover_highlights_the_same) {
                                   joined(cover) + ")";
         CHECK(!each.selection.empty() && cover.size() <= each.most, "%s: fewer paths", label.c_str());
         const Highlight selected = imaging.highlight(each.selection);
-        CHECK(!selected.empty(), "%s: Hydra highlights something", label.c_str());
+        // Subsets are highlighted through their faces (selection_subset_faces).
+        CHECK(!selected.empty() || !prim_selection::subsetFaces(stage, each.selection, UsdTimeCode::Default()).empty(),
+              "%s: Hydra highlights something", label.c_str());
         CHECK(imaging.highlight(cover) == selected, "%s: the same rprims and instances", label.c_str());
         CHECK(imaging.drawn(SelectionOverlay::renderRoots(stage, cover)) ==
                   imaging.drawn(SelectionOverlay::renderRoots(stage, each.selection)),
@@ -362,6 +374,41 @@ USDCC_TEST(selection_scene_filter_keeps_the_masks_geometry) {
     }
 }
 
+// The meshes it keeps are without what the mask doesn't read and Storm would upload for each:
+// their normals and what they have per face corner.
+USDCC_TEST(selection_scene_filter_leaves_out_primvars) {
+    const UsdStageRefPtr stage = UsdStage::CreateInMemory();
+    const UsdGeomMesh mesh = UsdGeomMesh::Define(stage, SdfPath("/Mesh"));
+    mesh.CreatePointsAttr(VtValue(VtVec3fArray{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}}));
+    mesh.CreateFaceVertexCountsAttr(VtValue(VtIntArray{3}));
+    mesh.CreateFaceVertexIndicesAttr(VtValue(VtIntArray{0, 1, 2}));
+    mesh.CreateNormalsAttr(VtValue(VtVec3fArray(3, GfVec3f(0, 0, 1))));
+    const UsdGeomPrimvarsAPI primvars(mesh);
+    const auto author = [&primvars](const char* name, const TfToken& interpolation, std::size_t count) {
+        primvars.CreatePrimvar(TfToken(name), SdfValueTypeNames->FloatArray, interpolation).Set(VtFloatArray(count, 0.5f));
+    };
+    author("corner", UsdGeomTokens->faceVarying, 3);
+    author("point", UsdGeomTokens->vertex, 3);
+    author("displayOpacity", UsdGeomTokens->faceVarying, 3);
+
+    const Imaging imaging(stage);
+    const HdSceneIndexBaseRefPtr input = imaging.indices.finalSceneIndex;
+    const SelectionSceneFilter::RefPtr filter = SelectionSceneFilter::New(input);
+    filter->setScope(SelectionOverlay::maskScope(stage, paths({"/Mesh"})));
+    const auto names = [](const HdSceneIndexBaseRefPtr& sceneIndex) {
+        const TfTokenVector list = HdPrimvarsSchema::GetFromParent(sceneIndex->GetPrim(SdfPath("/Mesh")).dataSource).GetPrimvarNames();
+        return std::set<TfToken>(list.begin(), list.end());
+    };
+    std::set<TfToken> expected = names(input);
+    CHECK(expected.erase(HdTokens->normals) == 1 && expected.erase(TfToken("corner")) == 1, "the stage's mesh has both");
+    CHECK(expected.count(HdTokens->points) && expected.count(TfToken("point")) && expected.count(HdTokens->displayOpacity),
+          "and the points, a primvar per point and an opacity per corner");
+    CHECK(names(filter) == expected, "the mask's: all but the normals and the primvar per corner");
+    const HdPrimvarsSchema kept = HdPrimvarsSchema::GetFromParent(filter->GetPrim(SdfPath("/Mesh")).dataSource);
+    CHECK(!kept.GetPrimvar(HdTokens->normals) && !kept.GetPrimvar(TfToken("corner")) && kept.GetPrimvar(HdTokens->points),
+          "asked for by name too");
+}
+
 // A selection change tells Hydra of the geometry that comes and goes, and of no other.
 USDCC_TEST(selection_scene_filter_tells_hydra_what_changed) {
     const UsdStageRefPtr stage = scene();
@@ -395,4 +442,23 @@ USDCC_TEST(selection_scene_filter_tells_hydra_what_changed) {
     select({});
     CHECK(added.come.empty() && added.gone == copies, "nothing selected: they go");
     filter->RemoveObserver(HdSceneIndexObserverPtr(&added));
+}
+
+// What a viewport highlights for selected GeomSubsets, which Hydra's selection scene index
+// doesn't mark: their faces, by mesh.
+USDCC_TEST(selection_subset_faces) {
+    const UsdStageRefPtr stage = scene();
+    const auto faces = [&stage](std::initializer_list<const char*> selection) {
+        return prim_selection::subsetFaces(stage, paths(selection), UsdTimeCode::Default());
+    };
+    using Faces = std::map<SdfPath, VtIntArray>;
+    CHECK(faces({"/World/Shape/top"}) == (Faces{{SdfPath("/World/Shape"), VtIntArray{0, 1}}}), "a subset's faces, on its mesh");
+    CHECK(faces({"/World/Shape/rest", "/World/Shape/top"}) == (Faces{{SdfPath("/World/Shape"), VtIntArray{0, 1, 2, 3}}}),
+          "two subsets' together, sorted, each face once");
+    CHECK(faces({"/World/Shape/corners"}).empty(), "not a subset of points");
+    CHECK(faces({"/World/Shape", "/World/Other/one", "/World/Nowhere"}).empty(), "nothing for what isn't a subset");
+    CHECK(SelectionOverlay::renderRoots(stage, paths({"/World/Shape/top"})) == paths({"/World/Shape"}),
+          "the outline's mask draws its mesh, with those faces selected");
+    CHECK(SelectionOverlay::renderRoots(stage, paths({"/World/Shape/corners"})) == paths({"/World/Shape/corners"}),
+          "not for a subset of points");
 }

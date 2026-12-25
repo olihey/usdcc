@@ -228,8 +228,8 @@ curl --oauth2-bearer "$TOKEN" -L -O https://assets.studio.local:8443/api/v1/libr
   `bad_path`, `bad_request`, and for writing `not_a_file`, `not_a_folder`, `too_large`, `exists`,
   `busy`, for revisions `no_revision`, `pinned`, `bad_label`, `empty`, `no_version`, and for
   labels `unknown_label`, `retired`, `bad_color`, `in_use`, `not_unique`, `changed` (`412`).
-- **Folders whose name begins with a dot,** as `.asset_info`, aren't listed. What's in them is
-  there for who asks by path.
+- **Folders whose name begins with a dot,** as `.asset_info`, aren't among their folder's
+  entries. One is listed when it's asked for by its own path, and what's in it is read by path.
 - **The SHA-256 is left out while it isn't known:** a file that reached the store without one,
   and that nobody has asked about with `HEAD` yet.
 
@@ -257,8 +257,13 @@ curl -T Crate.usd -H "<each of the headers answered>" "<the url answered>"
   already, unless `base` is `none`.
 - **One upload is up to 5 GiB,** which is what S3 takes in one. An upload in parts isn't signed
   yet: `too_large`.
-- **A folder whose name begins with a dot** is the server's own, as `.asset_info`: nothing is
-  written, removed or moved there by a client.
+- **A folder's `.asset_info` is a client's to write,** as any folder is: metadata, thumbnails,
+  converted files, each saved with its `base` like any file. Two things in it are the server's
+  own, and nothing is written, removed or moved there by a client (`bad_path`):
+  - `.asset_info/revisions` of any folder, and everything under it.
+  - `.asset_info/labels.json` of the library's own folder.
+- **A `.asset_info` goes with its folder only:** it isn't moved by itself, nothing is moved to
+  that name, and no file has it. Removed as a folder, it keeps what's the server's.
 - **A delete leaves a marker** over the file's versions, and answers its `version`. Removing
   that marker in the store, which any S3 tool can, brings the file back.
 - **A move is a copy and a delete in the store for every file.** No bytes pass through the

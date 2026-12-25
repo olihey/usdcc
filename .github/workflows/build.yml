@@ -1,6 +1,7 @@
 # Builds usdcc on Windows and Linux, x64 and arm64, and macOS on Apple Silicon, against the prebuilt OpenUSD that
 # deps-usd.yml publishes, and runs the tests (docs/CI.md §4): for a pull
-# request, whose merge it gates, and for each push to master. vcpkg's packages
+# request, whose merge it gates, and for each push to master. Not when only files
+# of docs/ change: nothing of the build or the tests reads them. vcpkg's packages
 # (Qt above all) are kept between runs in vcpkg's files binary cache, saved with
 # actions/cache, one per platform.
 name: Build
@@ -8,6 +9,9 @@ name: Build
 on:
   push:
     branches: [master]
+    paths-ignore: [docs/**]
+  # No paths-ignore here: a pull request whose workflow doesn't start never reports the
+  # required checks, and waits for them for ever. The changes job decides instead.
   pull_request:
   workflow_dispatch:
     inputs:
@@ -26,6 +30,94 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Whether a pull request changes only files of docs/. What it builds is its branch
+  # merged into master, a commit whose first parent is master: the files that differ
+  # between the two are what the pull request changes, as master is now. Without
+  # renames, so a file moved into docs/ counts where it came from too.
+  changes:
+    name: changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      docs_only: ${{ steps.files.outputs.docs_only }}
+    steps:
+      # The names come from the commits' trees: no file is needed but the few of a
+      # sparse checkout.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          sparse-checkout: .github
+      - name: List the changed files
+        id: files
+        run: |
+          files="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+          echo "$files"
+          if [ -n "$files" ] && ! grep -qv '^docs/' <<<"$files"; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Only files of docs/ changed: nothing is built."
+          else
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The checks of a pull request's lines that need no build: clang-format and the form of
+  # the comments. A job of their own, so their findings show within a minute, not after the
+  # linux job's build. Not a required check of master's protection until it is added there.
+  lint:
+    name: lint
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: clang-format
+        run: |
+          echo 'clang-format==22.1.8 --hash=sha256:b00cff6bfd1f1686f073a4fdf1cb937dbd58bf7510c659477805c03afdea0816' \
+            > "$RUNNER_TEMP/clang-format.txt"
+          python -m pip install -q --only-binary=:all: --require-hashes -r "$RUNNER_TEMP/clang-format.txt"
+          export CLANG_FORMAT="$(python -c "import sysconfig; print(sysconfig.get_path('scripts'))")/clang-format"
+          base='${{ github.event.pull_request.base.sha }}'
+          git fetch -q --no-tags --depth=1 origin "$base"
+          python tools/format.py --check --base "$base"
+
+      # The form of the comments on the lines the pull request changes (docs/COMMENTS.md §6):
+      # findings show beside their lines, and fail the job. Python only, nothing to install.
+      # Also after clang-format failed, so one run reports both.
+      - name: Comments
+        if: ${{ !cancelled() }}
+        run: |
+          base='${{ github.event.pull_request.base.sha }}'
+          git fetch -q --no-tags --depth=1 origin "$base"
+          python tools/comments.py --base "$base" --github
+
+  # The five required checks of a pull request that changes only docs/, passed without a
+  # build. The build's jobs can't report them by being skipped: a job skipped before its
+  # matrix is read has none of the matrix's names, so windows-arm64 and linux-arm64 would
+  # be waited for.
+  docs-only:
+    name: ${{ matrix.name }}
+    needs: changes
+    if: needs.changes.outputs.docs_only == 'true'
+    strategy:
+      matrix:
+        name: [windows, windows-arm64, linux, linux-arm64, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "Only files of docs/ changed, nothing to build."
+
   # All five checks are master's required checks: windows, windows-arm64, linux,
   # linux-arm64 and macos. A pull request is merged, by GitHub's auto-merge, once
   # all of them pass, and stays open when one fails (docs/RELEASE.md §8).
@@ -38,6 +130,10 @@ jobs:
   windows:
     # Visual Studio 2022, as for the OpenUSD asset (see deps-usd.yml).
     name: ${{ matrix.name }}
+    needs: changes
+    # Unless the pull request changes only docs/. Not skipped with the changes job, which
+    # a push doesn't run, nor when it failed: then the build runs as if it weren't there.
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -186,10 +282,11 @@ jobs:
 
       # A crash on a hosted runner can sit behind an error dialog nobody closes,
       # so every test executable gets a timeout. Verbose, so the log shows each
-      # test case and the check counts, not just three "Passed".
+      # test case and the check counts, not just three "Passed". As many tests at once as the
+      # runner has cores: the shards of usdcc_ui_tests run together (tests/CMakeLists.txt).
       - name: Test
         run: |
-          ctest --test-dir build -C RelWithDebInfo --verbose --timeout 900
+          ctest --test-dir build -C RelWithDebInfo --verbose --timeout 900 --parallel $env:NUMBER_OF_PROCESSORS
           if ($LASTEXITCODE) { throw 'tests failed' }
 
       # x64 only, as on Linux.
@@ -282,6 +379,10 @@ jobs:
   # tools/_common.py picks the vcpkg triplet and the OpenUSD asset by the machine.
   linux:
     name: ${{ matrix.name }}
+    needs: changes
+    # Unless the pull request changes only docs/. Not skipped with the changes job, which
+    # a push doesn't run, nor when it failed: then the build runs as if it weren't there.
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -307,10 +408,15 @@ jobs:
       - name: Fetch vcpkg's full history
         run: git -C external/vcpkg fetch --unshallow --no-tags origin
 
-      # Qt's sources and build in vcpkg's buildtrees need the room.
+      # Qt's sources and build in vcpkg's buildtrees need the room. The image's SDKs are
+      # removed only when less than 50 GB is free: removing them takes over 2 minutes on x64.
       - name: Free disk space
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          free=$(df --output=avail -BG / | tail -1 | tr -dc 0-9)
+          echo "${free} GB free"
+          if [ "$free" -lt 50 ]; then
+            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          fi
           df -h /
 
       # What vcpkg's Qt needs from the system (X11, xcb, GL, Wayland), Ninja,
@@ -391,26 +497,6 @@ jobs:
       # clang-format on the C++ files the pull request changes, all of them when it changes
       # .clang-format or .clang-format-ignore (#234): it fails the job if one isn't formatted.
       # clang-format 22.1.8, which .clang-format is pinned to, from PyPI's wheel at its SHA-256.
-      - name: clang-format
-        if: matrix.name == 'linux' && github.event_name == 'pull_request'
-        run: |
-          echo 'clang-format==22.1.8 --hash=sha256:b00cff6bfd1f1686f073a4fdf1cb937dbd58bf7510c659477805c03afdea0816' \
-            > "$RUNNER_TEMP/clang-format.txt"
-          python -m pip install -q --only-binary=:all: --require-hashes -r "$RUNNER_TEMP/clang-format.txt"
-          export CLANG_FORMAT="$(python -c "import sysconfig; print(sysconfig.get_path('scripts'))")/clang-format"
-          base='${{ github.event.pull_request.base.sha }}'
-          git fetch -q --no-tags --depth=1 origin "$base"
-          python tools/format.py --check --base "$base"
-
-      # The form of the comments on the lines the pull request changes (docs/COMMENTS.md §6):
-      # findings show beside their lines, and fail the job. Python only, nothing to install.
-      - name: Comments
-        if: matrix.name == 'linux' && github.event_name == 'pull_request'
-        run: |
-          base='${{ github.event.pull_request.base.sha }}'
-          git fetch -q --no-tags --depth=1 origin "$base"
-          python tools/comments.py --base "$base" --github
-
       # clang-tidy on the files the pull request changes, all of them when it changes a
       # .clang-tidy (docs/CLANG_TIDY.md). Findings show beside their lines in the pull
       # request, and fail the job. x64 only.
@@ -489,7 +575,7 @@ jobs:
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
           USDCC_SMOKE_RENDER: ${{ matrix.name == 'linux' && 'xcb' || '' }}
-        run: xvfb-run -a -s '-screen 0 1920x1080x24' ctest --test-dir build --verbose --timeout 900
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' ctest --test-dir build --verbose --timeout 900 --parallel "$(nproc)"
 
       # As release.yml's peers-wheel job, so a release isn't the first to find it broken:
       # the wheel of usdcc_peers, built and installed into a new environment.
@@ -566,7 +652,13 @@ jobs:
   # The same on macOS on Apple Silicon (docs/MACOS.md). The tests run on Qt's offscreen
   # platform where they have windows.
   macos:
-    runs-on: macos-15
+    needs: changes
+    # Unless the pull request changes only docs/. Not skipped with the changes job, which
+    # a push doesn't run, nor when it failed: then the build runs as if it weren't there.
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    # The repository variable MACOS_RUNNER, while it's set, is the label of the runner to use,
+    # such as a self-hosted Mac's. Never for a pull request from a fork (docs/CI.md §9).
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'macos-26' || vars.MACOS_RUNNER || 'macos-26' }}
     timeout-minutes: 300
     defaults:
       run:
@@ -650,7 +742,7 @@ jobs:
         run: python tools/build.py --usd-install "$USD_INSTALL" --without-rtx --warnings-as-errors
 
       - name: Test
-        run: ctest --test-dir build --verbose --timeout 900
+        run: ctest --test-dir build --verbose --timeout 900 --parallel "$(sysctl -n hw.ncpu)"
 
       # The logins' store, in a keychain made for it and nothing else (docs/ASSET_SOURCES.md §10.6).
       - name: Test the Keychain

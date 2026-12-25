@@ -835,12 +835,16 @@ In usdcc's build since 2026-12-03 (phase 1, step 1). The viewport could use it f
   `usdcc_patch_hvt_source()` in `cmake/hvt` has an HVT target compile one of its files from
   a copy in the build folder, with one piece of text replaced. A replacement that no longer
   finds its text exactly once stops the configure, so a newer HVT shows whether the fix is
-  in it. Two so far:
+  in it. Three so far:
   - `OutlineMaskTask` marks its output texture writable (§6 "Phase 3", "The outline a frame
     late on macOS"; upstream as
     [hydra-viewport-toolbox#251](https://github.com/Autodesk/hydra-viewport-toolbox/issues/251));
   - `RenderIndexProxy`'s destructor looks whether the delegate has a resource registry before
     it collects its garbage (§6 "A renderer without a resource registry"; not reported
+    upstream yet);
+  - `LightingPrimSIBackend` gives the camera light its shader network under the material
+    schema too, where a delegate fed by a scene index reads it, with the diffuse and specular
+    OpenUSD gives it: without it RenderMan's viewport has no camera light (#264; not reported
     upstream yet).
 - **Linked privately into `usdcc_usd_ui`**, where the viewport is: plugins built against
   the SDK see none of it.
@@ -1051,7 +1055,7 @@ Found and fixed on 2026-12-10, on Windows. In the 26.12.3 release.
 ### Phase 0 results (macOS)
 
 Run on 2026-12-03 on Apple silicon, macOS, OpenGL 4.1 Core through Qt, Storm on Metal,
-against our OpenUSD install (NVIDIA's fork at 26.08), with HVT at `87dde8a`. 30 checks, all
+against our OpenUSD install (26.08 then), with HVT at `87dde8a`. 30 checks, all
 pass; clean under Guard Malloc. How to build and run it is at the top of
 `tools/hvt_spike/CMakeLists.txt`.
 
@@ -1218,10 +1222,10 @@ And without a menu entry: several viewports of one stage sharing one population 
 
 ## 8. Risks and open questions
 
-1. **Does it build against our OpenUSD?** Ours is NVIDIA's fork at 26.08
-   (`deps/usd.json`). HVT pins stock 26.8. **macOS: yes**, with no errors and no compiler
-   warnings (§6 "Phase 0 results"). **Windows: yes**, the same. **Linux (WSL): yes**; one
-   warning from an OpenUSD header.
+1. **Does it build against our OpenUSD?** Ours is Pixar's 26.11.1 (`deps/usd.json`); it was
+   26.08 when these were checked. HVT pins stock 26.8. **macOS: yes**, with no errors and no
+   compiler warnings (§6 "Phase 0 results"), and again with 26.11 on 2026-12-18. **Windows:
+   yes**, the same. **Linux (WSL): yes**; one warning from an OpenUSD header.
 2. **Do an engine's textures work as a frame pass's inputs?** The binding takes a texture
    handle, a render buffer and a renderer name. Whether a handle alone is enough, and
    whether the engine's colour is before or after its colour correction, is to try.
@@ -1269,7 +1273,9 @@ And without a menu entry: several viewports of one stage sharing one population 
     cloned a second vcpkg, which we don't use. **Settled on 2026-12-03:** no recursion
     anywhere (§6 "How it is built"); none of our submodules needs its own. A clone made
     with `--recursive` by habit still works; it only fetches the unused vcpkg too.
-14. **Embree's background depth is 0** in the OpenUSD fork we pin: it ignores the depth
+14. **Embree's background depth is 0** in the OpenUSD fork we pinned then (NVIDIA's, at 26.08;
+    the pin is Pixar's 26.11.1 since #322, where this hasn't been looked at again): it
+    ignores the depth
     clear value, so the spike's two Embree checks fail on Windows and Linux (§6). Not HVT's,
     and not part of this work: today's viewport has the same bug (no grid with Embree), and
     it is tracked and fixed on its own in

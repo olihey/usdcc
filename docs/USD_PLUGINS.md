@@ -4,20 +4,25 @@ How usdcc's CI builds OpenUSD's third-party plugins (render delegates, file form
 way it already builds OpenUSD itself, and which of them a release ships. This is the
 "USD plugins" item of [CI.md](CI.md) §7.
 
-**Status:** phases 1 and 2 are on `master`, and CI has published the OpenUSD asset for
-Python 3.13 with the Adobe pack for Windows; its Linux pack, and usdcc's Linux build and
-deploy with it, are built and checked locally (phase 8). Phase 3, Gatling, is built and checked locally on Windows
-and Linux and renders in usdcc's viewport; CI builds it but doesn't publish it (§5).
-Phase 7, Arnold, renders in usdcc's viewport on Windows and macOS (arm64) when Settings >
-Renderers > Arnold names an Arnold folder. It is a `local` pack: `olihey/usdcc`'s CI never builds
-it, but a private repository's does, for Windows x64, macOS arm64 and Linux x64
-([ARNOLD_CI.md](ARNOLD_CI.md)). Since 2026-11-28 its pin says `"publish": true`: the plugins,
-without anything of the Arnold SDK, are a download in the app (§5, §10), on the maintainer's
-decision and before Autodesk has answered. No release has run with it yet.
+**Status (2026-12-25):** phases 1 and 2 are on `master`, and so are phase 4's OpenUSD flags
+(`deps/usd.json`) and phase 8's Linux packs. The Adobe pack is pinned for all five platforms.
+Cycles (phase 5), Arnold (phase 7), MoonRay (phases 9 and 10, on the CPU), PrismRT
+([PRISMRT.md](PRISMRT.md)), usdcc Render and RenderMan's plugins are optional packs, installed
+in the app and updated with it (§10). The releases attach them; 26.12.10 has Cycles, Arnold and
+PrismRT for Windows x64, Linux x64 and macOS arm64, MoonRay for Linux x64 and macOS arm64,
+usdcc Render for all five platforms and RenderMan's for macOS arm64.
+Phase 3, Gatling, is built and checked locally on Windows and Linux and renders in usdcc's
+viewport; CI builds it but doesn't publish it (§5).
+Arnold is a `local` pack: `olihey/usdcc`'s CI never builds it, but a private repository's does,
+for Windows x64, macOS arm64 and Linux x64 ([ARNOLD_CI.md](ARNOLD_CI.md)). Since 2026-11-28 its
+pin says `"publish": true`: the plugins, without anything of the Arnold SDK, are a download in
+the app (§5, §10), on the maintainer's decision and before Autodesk has answered.
 Phase 6, Aurora, was tried locally (2026-11-23): hdAurora **builds against our OpenUSD** with a
 small patch, no Autodesk fork needed, and registers in usdcc, but its renderer fails to start
-there; no pin yet (§7 phase 6). Optional packs are installed in the app, and updated with it
-(§10): built and checked on Windows with a test pack, not released. The rest is a plan.
+there; no pin yet (§7 phase 6).
+Not built: Cycles' GPU devices but for Metal (phase 5), MoonRay on a GPU (phase 11, and Metal on
+macOS), and publishing Gatling. §7 keeps what each phase said on the day it was written, so some
+of what it lists as left is done since.
 
 ## 1. Where we are
 
@@ -28,7 +33,7 @@ there; no pin yet (§7 phase 6). Optional packs are installed in the app, and up
   `C:\Users\olive\DEV\git\USD`, whose `tools/build.ps1` is a list of commented-out commands
   with machine paths. Its submodules are OpenUSD, Aurora, Cycles, Gatling, Adobe's
   USD-Fileformat-plugins and usdtweak.
-- **Only Gatling is built against the OpenUSD usdcc uses** (`build/usd_typhoon`, since
+- **Only Gatling is built against the OpenUSD usdcc uses** (26.08, since
   2026-11-11). The Cycles and Adobe builds there are configured against the older
   `build/usd`, and Aurora and Arnold aren't built.
 - So a CI build or a release has Storm and Embree only, and a local build has whatever
@@ -63,14 +68,16 @@ there; no pin yet (§7 phase 6). Optional packs are installed in the app, and up
 
 ## 3. The plugins
 
-| Pack | Source and licence | Needs | Against our OpenUSD (26.08, `typhoon/main`) |
+| Pack | Source and licence | Needs | Against our OpenUSD (26.08, before 26.11 from Pixar) |
 |---|---|---|---|
 | `adobe-fileformats` | `adobe/USD-Fileformat-plugins` 2026.07, Apache-2.0 | Fetches its own small dependencies (TinyGLTF, fmt, Happly, spz, ...). FBX needs Autodesk's FBX SDK, SBSAR needs Adobe's Substance SDK | **Proven:** builds unpatched against the published asset and passes the pack check, on Windows (§7 phase 1) and on Linux (phase 8), though its README only names USD 23.08–25.11 |
 | `gatling` | `pablode/gatling`, **GPL-3.0** | NVIDIA's MDL SDK binaries; many submodules. A Vulkan ray tracing GPU to run | **Proven:** commit `945f47d` with MDL SDK 2026.0.2 builds unpatched against the published asset and renders (§7 phase 3). 110 MB installed, 109 of them `libmdl_sdk.dll`; 58 MB zipped |
 | `cycles` | `blender/cycles`, Apache-2.0 | Blender's precompiled libraries (Git LFS, several GB; the pack takes six folders of them). `-DPXR_ROOT=<usd>`; USD 25.11 or newer. With an external USD it builds without OSL and NanoVDB | **Proven:** `deps/usd-plugins/cycles.json` (commit `3eb35f8`, `cycles-usdcc.patch`) builds on CI for Windows x64, Linux x64 and macOS arm64, CPU only, and each pack passes its check, rendering included; about 45 MB zipped. Renders in usdcc's viewport on Windows (§7.1). Not published yet (§5) |
+| `prismrt` | `joaovbs96/prism-rt` 1.0.1, Apache-2.0 | NVIDIA's MDL SDK, built from source without its GPU baker (clang 12.0.1, Boost's headers, 7-Zip on Windows); zstd; the Vulkan headers, DXC, Open Image Denoise built with ISPC against the asset's oneTBB under a name of its own, vk_oidn. MaterialX's MDL generator, which the asset has | **Proven, Windows x64, CPU and Vulkan:** `deps/usd-plugins/prismrt.json` with two patches builds on CI in an hour, most of it the MDL SDK, and passes the pack check, rendering included on the CPU; the Vulkan device and both denoisers are tried on one machine with a GPU ([PRISMRT.md](PRISMRT.md) §11). 222 MB installed, 143 MB zipped. Published since 2026-12-21 ([PRISMRT.md](PRISMRT.md) §10). **Linux x64 too**, with GCC 14, checked on the CPU on CI; no vk_oidn there ([PRISMRT.md](PRISMRT.md) §12). **macOS arm64 too**, with its Metal device instead of Vulkan, checked on the CPU on CI and tried on Metal on one Mac; DXC is built from source there ([PRISMRT.md](PRISMRT.md) §13, §14) |
 | `aurora` | `Autodesk/Aurora` v25.08-beta, Apache-2.0 | Its `installExternals.py` builds its own USD, an Autodesk fork (`autodesk-forks/USD`, tag `v25.08-Aurora-v25.08`); Slang, the DirectX shader compiler. A DXR GPU to run | **Builds** against our OpenUSD with `aurora-openusd-26.08.patch`, its externals script told not to build what OpenUSD has (`aurora-externals-from-usd.patch`). **Doesn't render yet:** creating the renderer fails in usdcc (§7 phase 6) |
 | `arnold` | `Autodesk/arnold-usd`, Apache-2.0 | The Arnold SDK, which is proprietary and behind an Autodesk Account login. Its docs name USD 20.08–25.11 and the dev branch | **Proven:** tag `Arnold-7.5.4.0` with the Arnold SDK 7.5.4.0 builds against our OpenUSD with one patch, in about a minute, and renders in usdcc's viewport (§7 phase 7). 13 files, 5.6 MB; the Arnold core (`ai.dll`, 174 MB) isn't in the pack. Since 2026-11-26 built with the 7.5.4.2 SDKs in `olihey/usdcc-arnold`'s private CI for Windows x64, macOS arm64 and Linux x64, each passing the pack check, which renders a frame with Arnold (`test_data/arnold/check.usda`, the same mean 0.495 on all three); the macOS and Linux packs render in usdcc ([ARNOLD_CI.md](ARNOLD_CI.md)) |
 | `moonray` | `OpenMoonRay/openmoonray` (DreamWorks' MoonRay, an ASWF project since May 2026), Apache-2.0 | Linux x64 and macOS on Apple silicon; **no Windows** ([MOONRAY.md](MOONRAY.md)). ISPC, OpenVDB, Lua, JsonCpp, log4cplus, libunwind, Open Image Denoise, and the libraries OpenUSD has too (Boost, TBB, Embree 4, OpenImageIO, OpenEXR, OpenColorIO, OpenSubdiv, MaterialX). OptiX 7.6 headers and CUDA only for its GPU mode | **Proven** on Ubuntu 24.04: `deps/usd-plugins/moonray.json` builds a pack against the published asset that passes its check, rendering included, and renders in usdcc's viewport ([MOONRAY.md](MOONRAY.md) §7.4); CI hasn't built it ([MOONRAY.md](MOONRAY.md) §7.1) |
+| `usdcc-render` | `olihey/usdcc-render` (usdcc Render, `hdUcr`), BSD-3-Clause | Open Image Denoise 2.5.1's release archives; on Windows on Arm and Linux arm64, which have none, its source, built with ISPC against the OpenUSD install's oneTBB (CPU device). On Windows and Linux x64 also CUDA 12.8.1's NVRTC, headers and import libraries (NVIDIA's redistributable archives) and the OptiX 9.1 headers (`NVIDIA/optix-dev`, fetched by commit in the hook), which build its OptiX kernels and don't ship. Metal on macOS, OptiX on Windows and Linux x64 (an NVIDIA RTX GPU, driver R590 or newer), the CPU (Embree) elsewhere. Windows on Arm gets the OptiX kernels of Windows x64, from the x64 NVRTC under emulation; nobody has run them there | **Proven:** macOS arm64 since 26.12; Windows x64 built locally (2026-12-21) at usdcc-render `1b09e6b` (26.12.3, the pin, is the first release with Windows support; it also loads NVRTC's builtins library where CUDA is not on PATH, as on a runner) with `tools/build_usd_plugin.py` against the published asset (Visual Studio 2022): 16 files, 76 MB unzipped, the pack check passed with the render, and `check.usda` also renders on OptiX through the pack. OIDN's CPU and CUDA devices in `plugin/usd/hdUcr/lib`; where the Cycles pack's OIDN (`bin/`) is loaded already, hdUcr uses that one. **Linux x64** built locally (2026-12-22, WSL2, GCC 13) at `c7c98e9` of olihey/usdcc-render#9: 18 files, 83 MB unzipped, the pack check passed with the denoised render, and `check.usda` also renders on OptiX through the pack on an RTX 4090. All five platforms built and checked by CI from the branch (2026-12-22, run 51029965818): on each the pack check rendered and denoised on the CPU, mean 0.120, red 3.54 times green. The packs for Windows on Arm (15 files, 47 MB zipped) and Linux arm64 (15 files, 43 MB) have only ever run there. |
 
 Notes:
 
@@ -137,6 +144,12 @@ Notes:
     Cycles' build, which writes Cycles' shader nodes as JSON, and `tools/cycles_shaders.py`
     turns that into the file ([CYCLES_NODES.md](CYCLES_NODES.md)). usdcc registers it when it
     finds hdCycles. An older pack without it renders as before, with no Cycles nodes.
+  - **Render settings in groups.** The pack carries `hdCycles/resources/rendererHints.json`,
+    which lays the delegate's settings out as Blender's Render properties are
+    ([RENDERER_HINTS.md](RENDERER_HINTS.md) §5). The pin's `renderer_hints` copies it from
+    `deps/usd-plugins/hints/`, and the hook prints what it and the pack's own Cycles don't
+    agree on; `tools/deploy.py` names it in the pack's manifest. An older pack without it lists the
+    settings as the delegate gives them.
 - **Aurora.** hdAurora's DirectX backend builds against a stock OpenUSD, not only
   Autodesk's fork, with a small patch (§7 phase 6, §8). Whether this pack exists now depends
   on whether its renderer starts in usdcc, which it doesn't yet.
@@ -157,7 +170,8 @@ Notes:
   - **Turning it on.** Settings > Renderers > Arnold > Arnold folder (`USD/arnoldFolder`),
     from the next start: an Arnold SDK or install, the folder with `bin/ai.dll`
     (`bin/libai.dylib` on macOS, `bin/libai.so` on Linux). Once
-    Arnold is on, its 54 render settings join it in that group.
+    Arnold is on, its render settings join it in that group, laid out by the hints the
+    pack carries ([RENDERER_HINTS.md](RENDERER_HINTS.md) §6).
     `usdcc::usd::enableArnold()` (`arnold_runtime.h`), from
     `applyUsdEnvironmentSettings()`, then:
     1. finds the pack in `plugin/arnold` next to the folder OpenUSD's libraries were
@@ -212,10 +226,18 @@ Notes:
     `dlopen` (or Arnold in its licensing) for an answer that may never be seen. Put the
     SDK elsewhere, as `~/deps/Arnold-7.5.4.2-darwin`. Arnold's sign-in licensing logs that
     it can't find Autodesk Identity Manager, and renders with the watermark.
-  - **The patch.** `arnold-usd-26.08.patch`: OpenUSD 26.08 (`HD_API_VERSION` 99) removed
+  - **The patches.** `arnold-usd-26.08.patch`: OpenUSD 26.08 (`HD_API_VERSION` 99) removed
     `HdRenderIndex::IsSceneIndexEmulationEnabled()`, which the render delegate calls in
     two places. With 26.08 the render index always takes scene indices, so the patch
-    answers `true` from that version on. The other three plugins build unpatched.
+    answers `true` from that version on. The other three plugins build without it.
+    `arnold-local-files.patch`: Arnold opens textures, volumes and IES profiles itself, by
+    path, not through `ArAsset`, so a path on a server (`usdcc://`, `https://`) gave "No such
+    file or directory" and the red of a missing texture. The plugins now open such an asset
+    through the resolver, which downloads it, and give Arnold the path of the file it is read
+    from: the copy in usdcc's cache ([REMOTE_ASSETS.md](REMOTE_ASSETS.md) §7). They know
+    nothing of usdcc, so any resolver whose asset is a file works. Arnold writes its `.tx`
+    beside the copy, where the cache counts and trims it. Not covered: a `<UDIM>` texture on a
+    server, and one inside a `.usdz`, whose paths go to Arnold as they are.
   - **Not right yet.** Known issues, each tracked on GitHub with the `known-issue` label
     ([RELEASE.md](RELEASE.md) §9):
     [#7](https://github.com/olihey/usdcc/issues/7) the stretched orthographic view,
@@ -303,6 +325,8 @@ Notes:
     (`-DMDL_ROOT={mdl-sdk}`).
   - `targets`, `install_components` and `install_prefix`: what to build, which install
     components to take, and where in the pack they go (`plugin/usd`).
+  - `renderer_hints`: the hints that lay hdGatling's settings out in groups
+    ([RENDERER_HINTS.md](RENDERER_HINTS.md) §10).
   - `licenses`: more licence files to ship, such as the downloaded SDK's.
   - `publish`: `false` keeps the pack off the release (§5). For a `local` pin it may be a
     list of platforms instead of `true`: the pack is published, and required by a release,
@@ -342,12 +366,26 @@ Notes:
     built from OpenUSD's source.
   - Its `render` needs a RenderMan licence: without one no delegate is made. On a machine
     without, `tools/ci/check_usd_plugin.py --no-render` leaves the renders out and says so.
+  - `renderer_hints`: the pack carries the hints for hdPrman's four delegates, which name
+    that schema, so RenderMan's options are shown beside the three settings the delegate
+    lists ([RENDERER_HINTS.md](RENDERER_HINTS.md) §7).
+- What PrismRT's adds (`deps/usd-plugins/prismrt.json`), both in `check`:
+  - `{usd}` in `environment`: the OpenUSD install the pack is copied into. PrismRT reads where
+    MaterialX's libraries are from a variable only.
+  - `min_green_over_red` in a `render` entry, beside `min_red_over_green`: PrismRT's picture
+    without its materials is magenta, which is as red as any red.
+  Its `renderer_hints` puts the hints for hdPrism into the pack, which lay its 82 settings
+  out in groups ([RENDERER_HINTS.md](RENDERER_HINTS.md) §8).
 - A pack names no folder of the machine it was built on. `check_usd_plugin.py` fails a text
   file that names a `--forbid` folder (the build's) or the folder of an SDK given with
   `--sdk`: RenderMan's `oslc` writes its own folder into each shader it compiles, which the
   pack's project takes out again at install, as it does the build's.
+- `renderer_hints`: `{file: folder}`, a file of `deps/usd-plugins/hints/` that lays out a
+  render delegate's settings in groups ([RENDERER_HINTS.md](RENDERER_HINTS.md) §3), copied
+  into that folder of the pack as `rendererHints.json`. The file is part of the pack's name,
+  as a patch is.
 - `hook`: a Python file next to the JSON whose `build(ctx)` replaces the configure, build
-  and install, for a build that isn't plain CMake (`cycles.py`, `moonray.py`; Aurora's
+  and install, for a build that isn't plain CMake (`cycles.py`, `moonray.py`, `prismrt.py`; Aurora's
   pin would need one, for its externals script).
 
 ### `tools/build_usd_plugin.py`
@@ -481,7 +519,7 @@ Three sets, decided by licence:
 | Set | Where it goes | Packs |
 |---|---|---|
 | `standard` | In the usdcc zip | `adobe-fileformats` (glTF, OBJ, PLY, STL, SPZ), `aurora` (no pin: its renderer doesn't start yet, §7 phase 6) |
-| `optional` | A download usdcc installs itself (§10), `usdcc-<version>-<platform>-pack-<name>` on the usdcc release | `moonray` (Linux x64, macOS), `cycles` (published since 2026-11-27; Windows x64, Linux x64, macOS), `gatling` (unpublished) |
+| `optional` | A download usdcc installs itself (§10), `usdcc-<version>-<platform>-pack-<name>` on the usdcc release | `moonray` (Linux x64, macOS), `usdcc-render` (macOS, Windows x64; Linux x64, Linux arm64 and Windows on Arm in the pin), `cycles` (published since 2026-11-27; Windows x64, Linux x64, macOS), `gatling` (unpublished), `prismrt` (published since 2026-12-21; Windows x64, Linux x64, macOS arm64) |
 
 How an optional pack ships: on every platform as a download usdcc installs itself (§10, on
 Windows the first being Cycles), and in no other way. Until 2026-11-28 a release had each a
@@ -495,7 +533,9 @@ couldn't update itself.
   says `"publish": true`.
 - `release.yml`'s Linux job fetches it too (`tools/fetch_usd.py --optional`, required as the
   standard ones are), and `tools/deploy.py --optional-packs DIR` deploys it with the rest,
-  checks it with them (every library loads from the deploy or the system), then moves its
+  checks it with them (every library loads from the deploy or the system, but for what a
+  graphics driver installs: `DRIVER_LIBRARIES` there names `libcuda.so.1`, which a runner
+  doesn't have and usdcc-render's denoiser links), then moves its
   files out to `DIR/<pack>/<deploy's name>/`, laid out as the deploy is. Its files under
   `plugin/` keep the RUNPATHs the pack's build gave them, which are relative to an OpenUSD
   install, laid out as the deploy is. The deploy's `licenses/SOURCES.txt` doesn't name it; the
@@ -720,7 +760,8 @@ couldn't update itself.
 2. **usdcc uses packs.** `build.yml`, `release.yml`, `deploy.py` by pack name, the smoke
    test, the file format test, `tools/fetch_usd.py`. Done when a `master` build opens a
    `.gltf` in its tests and a deploy has the plugins and their licences.
-   *Built, and checked locally on Windows; no workflow has run with it. `fetch_usd.py`
+   *Built, and checked locally on Windows; no workflow had run with it then, and every build
+   and release runs with it since. `fetch_usd.py`
    put the asset and the pack into a new folder from local zips, replaced an older build
    of the pack on a second run, and warned, or failed with `--require-packs`, for the
    pack that isn't published; the asset's download address was tried on its first bytes
@@ -741,7 +782,7 @@ couldn't update itself.
    locally. Done when the pack is published and a deploy with it unzipped over lists
    Gatling and renders in usdcc's viewport.
    *Built, and checked locally on Windows and Linux; not published, by decision (§5, §8
-   item 2), and no workflow has run with it.*
+   item 2), and no workflow had run with it then; CI builds it since.*
    - *Windows. Against the published OpenUSD asset for Python 3.13, downloaded with
      `tools/fetch_usd.py`, Gatling builds in 7 minutes: 76 files, 58 MB zipped. Its zip,
      unzipped over a second copy of the asset, passes the check: the plugin loads and
@@ -768,7 +809,8 @@ couldn't update itself.
      after this one too, and `build.yml` warns that it is missing until then.*
 4. **The OpenUSD flags** of §6, tried locally first, then one `deps-usd.yml` run. Done when
    the new asset and every pack are published and `build.yml` is green.
-   *Tried locally on Windows (2026-11-23); the pin has them, and no workflow has run.*
+   *Tried locally on Windows (2026-11-23); the pin has them, and no workflow had run then.
+   Since then the asset is published with them and the packs build against it.*
    - *The flags: `--onetbb`, `--openvdb`, `--alembic` and `--draco`. `tools/build_usd.py`
      built the pinned commit with them, with the pin's patches and no new one, into a
      folder of its own: oneTBB 2021.12 (`tbb12.dll`), OpenVDB 10.1, Alembic 1.8.5 (Ogawa
@@ -917,7 +959,7 @@ couldn't update itself.
    there since phase 3, with Gatling's pack.*
    - *Adobe's file formats (2026-11-20): the pin lists `linux-x64`. Built and checked
      locally, in WSL (Ubuntu 24.04, GCC 13, a Python 3.13 from uv) against the published
-     Linux asset; no workflow has run with it. The source needed no patch, and the build
+     Linux asset; no workflow had run with it then. The source needed no patch, and the build
      takes a minute and a half. Two things were wrong with the first pack, and the check
      found both: the plugins' RUNPATH didn't lead to `lib` (§4, the build script's Linux
      step now covers that), and they were built with the old `std::string` (§4, the pin's
@@ -948,7 +990,7 @@ couldn't update itself.
    - *One thing about that machine, not the pack: `usdcc_python_tests` needs the Python's
      `lib` folder on `LD_LIBRARY_PATH` when the Python is uv's, whose program doesn't link
      its own `libpython`. `actions/setup-python` sets that on a runner.*
-   - *Left: a workflow run of all of it, and Gatling's items from phase 3.*
+   - *Left: Gatling's items from phase 3. The workflow run of all of it has happened since.*
 9. **MoonRay on Linux, CPU only** (§3).
    1. A local build in WSL (Ubuntu 24.04, GCC 13) against the published Linux asset: first
       MoonRay's `building/` dependencies without USD and without what the asset has, then
@@ -961,12 +1003,14 @@ couldn't update itself.
       `release.yml`'s Linux job attaches it as a download of its own (`optional`, §5).
 
    Done when a Linux release has MoonRay and renders with it in the viewport.
-   *Steps 1 to 4 done ([MOONRAY.md](MOONRAY.md) §7); left: the first release with it.*
+   *Steps 1 to 4 done ([MOONRAY.md](MOONRAY.md) §7), and the Linux releases have it.*
 10. **MoonRay on macOS**, after usdcc itself builds and releases on macOS (CI.md §7): an
     OpenUSD asset for `macos-arm64`, a usdcc build and release job on a macOS runner,
     PySide6 for macOS, the app bundle, and signing and notarisation, which need an Apple
     Developer ID. Then the MoonRay pack is one more platform in its pin, and its Metal
     XPU mode needs no extra SDK.
+    *Done on the CPU, without a Developer ID: the pin lists `macos-arm64` and the macOS
+    releases have the pack. Its Metal mode is off (`MOONRAY_USE_METAL=NO`).*
 11. **MoonRay's GPU mode on Linux** (CUDA/OptiX), once its licences are read (§5), checked
     on the self-hosted RTX runner.
 
@@ -1011,14 +1055,14 @@ through hdCycles on macOS, [CYCLES_NODES.md](CYCLES_NODES.md) §8), volumes, Lin
 
 | # | Question | Assumption until decided |
 |---|---|---|
-| 1 | Do the plugins build against 26.08 from `typhoon/main` at all? Gatling and Adobe's are proven; arnold-usd names 25.11 as its newest | Try each locally before its phase; carry small fixes as patches in `deps/usd-plugins/` |
+| 1 | Do the plugins build against 26.08 at all? Gatling and Adobe's are proven; arnold-usd names 25.11 as its newest | Try each locally before its phase; carry small fixes as patches in `deps/usd-plugins/` |
 | 2 | May usdcc publish a GPL-3.0 Gatling pack as a separate download? | **Reviewed (2026-11-27, §5):** not for the standard release, which ships the RTX and V-Ray integrations and not the combination's source. Yes as part of the GPL-3.0 configuration (Blender's), whose tools and source lock now include it; that configuration's renewed review for the current OpenUSD pin is still to do |
 | 3 | May a `usdfbx` or hdArnold built against the vendor's SDK be published without the SDK? | `usdfbx`: no, `local` only; the FBX SDK's licence is still to read. For Arnold, read on 2026-11-26 ([ARNOLD_CI.md](ARNOLD_CI.md) §6): its EULA and Autodesk's Terms of Use don't forbid the plugins without the core, Gaffer publishes its own so, and only the Terms' §13(b) is worth Autodesk's written word. **Published 2026-11-28 without that word yet** (§5), the maintainer's decision; the question still goes to Autodesk |
 | 4 | Does hdAurora build against a stock OpenUSD? | **Yes** (2026-11-23), with a three-change patch (§7 phase 6). Whether it renders in usdcc is still open |
 | 5 | Switch OpenUSD to oneTBB? | **Yes** (2026-11-23): usdcc built against it and all its tests pass (§7 phase 4) |
 | 6 | Are the Releases page's `deps/...` entries getting too many (RELEASE.md §7 item 2)? | Packs add assets to existing releases, not new releases, so no |
 | 7 | Should usdcc set `USD_FILEFORMATS_WRITE_USDPREVIEWSURFACE=0`? It ends the warning at the first file read, but then an imported material is only an OpenPBR MaterialX network, which a delegate without MaterialX can't show | No: keep Adobe's default and the one warning in the log. A setting in Settings > USD when someone wants it |
-| 8 | Does HdMoonRay build against 26.08 from `typhoon/main`, with the asset's Boost, TBB, Embree and OpenImageIO? | MoonRay itself does, oneTBB, OpenVDB and Embree included ([MOONRAY.md](MOONRAY.md) §7.1); HdMoonRay too, with a patch (§7.2) |
+| 8 | Does HdMoonRay build against 26.08, with the asset's Boost, TBB, Embree and OpenImageIO? | MoonRay itself does, oneTBB, OpenVDB and Embree included ([MOONRAY.md](MOONRAY.md) §7.1); HdMoonRay too, with a patch (§7.2) |
 | 9 | Does HdMoonRay render in-process without Arras? | Yes by its source: `hd_moonray_debug` does, `hd_moonray` doesn't. Both render in usdcc's viewport; Arras is the safer one ([MOONRAY.md](MOONRAY.md) §7.2, §7.3) |
 | 10 | MoonRay on macOS before usdcc runs there? | No: phase 10 follows the macOS build, not the other way round |
 
@@ -1026,15 +1070,19 @@ through hdCycles on macOS, [CYCLES_NODES.md](CYCLES_NODES.md) §8), volumes, Lin
 
 - **Optional packs downloaded in the app:** built, §10. It began here as a decision of
   2026-11-26, with the trials that section now has.
+- **PrismRT** (`joaovbs96/prism-rt`, Apache-2.0), a path tracer with MaterialX materials: pinned
+  for Windows x64 and Linux x64 with its CPU and Vulkan devices and its denoisers, and for
+  macOS arm64 with its CPU and Metal devices, and published there. Its cache folder in usdcc
+  is still to come, [PRISMRT.md](PRISMRT.md) §6.
 - **More render delegates.** AMD's Radeon ProRender (`hdRpr`) and Intel's OSPRay
   (`hdOSPRay`, a CPU renderer, so testable on hosted runners) are open source. Whether
   either still follows current OpenUSD has to be checked first. MoonRay, which doesn't
-  build on Windows, is planned for Linux and macOS (§3, §7 phases 9–11). Karma, Redshift, Octane and V-Ray's delegate ship inside their own products,
+  build on Windows, is built for Linux and macOS, on the CPU (§3, §7 phases 9–11). Karma, Redshift, Octane and V-Ray's delegate ship inside their own products,
   built for those products' USD, and can't be loaded here.
 - **A canary run.** A weekly job that builds the packs against OpenUSD's newest release,
   without publishing, so a plugin that breaks on the next OpenUSD is known before the bump.
 - **A symbols asset** for OpenUSD and the packs (`relwithdebinfo`), CI.md §6 item 3.
-- **macOS**, with CI.md §7.
+- **macOS:** done since ([MACOS.md](MACOS.md)).
 
 ## 10. Optional packs in the app
 

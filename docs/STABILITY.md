@@ -76,7 +76,7 @@ ctest --test-dir out/sanitize --output-on-failure
 - One test is skipped in such a build, and says so: `python_standalone_module` loads
   usdcc's module into a plain python, which has no sanitizer runtime.
 - CI: the workflow `sanitize.yml`, on `ubuntu-24.04` x64 with GCC: for each push to
-  master, by hand, and for a pull request that changes the sanitizer setup. Not a
+  master that changes more than `docs/`, by hand, and for a pull request that changes the sanitizer setup. Not a
   required check until it has stayed green for a while. Its first run built and ran
   the tests, and stopped at the OpenImageIO report above and at the harness's own crash
   check, which UBSan reported before the harness could; both are dealt with. Its second
@@ -145,7 +145,9 @@ what it saw and quits, and wants an exit code of 0. About 30 seconds for nine st
   the app starts with no stage, and the call raises;
 - "On start: Last session" brings the stage back at the next start;
 - a Last session that is cut off, isn't JSON, names a stage that is gone, or has the wrong
-  kinds of value: the app still starts.
+  kinds of value: the app still starts;
+- `--help` and wrong arguments, without a script: the text is on stdout or stderr, with the
+  exit code 0 or 1.
 
 This is not `tools/ci/smoke_test.py`, as first planned: that one checks a deploy, and what
 it checks (nothing loaded from outside the deploy) has no meaning for a build folder.
@@ -198,16 +200,17 @@ not planned here.
   `ui/peers_controller.cpp`, `app_updates.cpp`, `mdns_discovery.cpp`.
 - The tests themselves:
   - one shared `waitFor` (21 private copies today, with timeouts from 2 to 60 s);
-  - no fixed `QTest::qWait` delays (16 files);
+  - no fixed `QTest::qWait` delays (16 files then, 23 on 2026-12-25);
   - tests that skip themselves say so in a summary;
   - a nightly `ctest --repeat until-fail:5` to find flaky ones.
 - Warnings: `-Wall -Wextra` and `/W4` on usdcc's targets, cleaned module by module,
   then as errors. The warning set is built and its findings fixed
-  ([BUILD_OPTIONS.md](BUILD_OPTIONS.md) §13); `-Wconversion` and errors in CI are next.
+  ([BUILD_OPTIONS.md](BUILD_OPTIONS.md) §13), and CI builds with warnings as errors;
+  `-Wconversion` is next.
 - clang-tidy, with only the bug checks the code has no findings of, each an error:
   `bugprone-use-after-move` and `bugprone-dangling-handle` first. The config,
-  `tools/tidy.py`, ten checks and a step in the linux job (not failing it yet) are
-  built ([CLANG_TIDY.md](CLANG_TIDY.md)).
+  `tools/tidy.py`, its checks and a step in the linux job, which a finding fails, are
+  built ([CLANG_TIDY.md](CLANG_TIDY.md) §4).
 
 ## 6. Phase 5: structure
 

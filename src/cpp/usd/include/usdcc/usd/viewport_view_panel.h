@@ -126,7 +126,7 @@ public:
 
     // Reset Camera: the default perspective view; an axis view stays that view, at the
     // origin. Detached from a stage camera, it looks through that camera again first
-    // (docs/VIEWPORT_CAMERA.md §2.1).
+    // (docs/VIEWPORT_CAMERA.md §2.1). Through a stage camera that's Locked, it does nothing.
     void resetCamera();
 
     // Looking through the stage's cameras (docs/VIEWPORT_CAMERA.md). `path`: one of the
@@ -144,8 +144,8 @@ public:
     // variant edit mode, under the variant's prim), one undo step, then looks through it.
     // Its path; empty when it couldn't, with a toast.
     PXR_NS::SdfPath newCameraFromView();
-    // Where a Look Through on `stage`'s camera goes: the active viewport when it shows the
-    // stage, else the oldest open one that does. Null for none.
+    // Where a Look Through on `stage`'s camera goes, or a render pass to show: the active viewport
+    // when it shows the stage, else the oldest open one that does. Null for none.
     static ViewportViewPanel* viewportFor(const StageRefPtr& stage);
 
     // Workspaces (docs/WORKSPACES.md §3.5): a workspace entry's camera, the view as a
@@ -197,8 +197,8 @@ public:
     // Empty when no viewport shows it. The Material Editor's preview follows it
     // (docs/MATERIAL_EDITOR.md §7.5).
     static PXR_NS::TfToken rendererFor(const StageRefPtr& stage);
-    // Fired when a viewport opens or closes, is clicked, or switches stage or renderer:
-    // when rendererFor() may say something else. Main thread only.
+    // Fired when a viewport opens or closes, is clicked, or switches stage, renderer or render
+    // pass: when rendererFor() or viewportFor() may say something else. Main thread only.
     static usdcc::core::Signal<>& viewportsChanged();
     // Fired with a viewport whose renderer settings changed: its renderer, the values that
     // renderer gets (an override, or a default it follows), or its overrides of any
@@ -210,6 +210,10 @@ public:
     // Viewport defaults, except for what it overrides; a value it doesn't override
     // follows its setting when that changes.
     ViewportDisplayOverrides displayOverrides() const { return m_displayOverrides; }
+    // The RenderPass prim shown (docs/RENDER_PASSES.md §6), or empty for the full scene. Kept in
+    // sessions and by Duplicate; the options menu's Render Pass sets it.
+    void setRenderPass(const PXR_NS::SdfPath& pass);
+    const PXR_NS::SdfPath& renderPass() const;
     // Color By (docs/PRIMVAR_VIEWER.md §17): what the geometry is colored by. Kept in sessions
     // and by Duplicate; the options menu's Color By sets it.
     void setPrimvarColoring(const PrimvarColoring& coloring);
@@ -358,6 +362,7 @@ private:
     // After edits: Color By's range and categories again (HydraViewportWindow::refreshPrimvarColoring()).
     QTimer* m_coloringTimer = nullptr;
     void populateColorByMenu(QMenu* menu);
+    void addRenderPassEntries(QMenu* menu);
     void populateVisualizeMenu(QMenu* menu);
 
     QTimer* m_countTimer = nullptr;

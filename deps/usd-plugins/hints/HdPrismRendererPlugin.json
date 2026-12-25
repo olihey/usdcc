@@ -1,0 +1,471 @@
+{
+  "renderer": "HdPrismRendererPlugin",
+  "source": "Written for usdcc from the labels hdPrism of PrismRT 1.0.1 (a108569) gives its settings (docs/RENDERER_HINTS.md section 8)",
+  "groups": [
+    {
+      "name": "Sampling",
+      "keys": [
+        "prism:sampling:*"
+      ]
+    },
+    {
+      "name": "Paths",
+      "keys": [
+        "prism:paths:*"
+      ]
+    },
+    {
+      "name": "Geometry",
+      "keys": [
+        "prism:geometry:*"
+      ]
+    },
+    {
+      "name": "Geometry:Subdivision",
+      "keys": [
+        "prism:geometry:subdivisionLevel",
+        "prism:geometry:subdivisionMaxFaces",
+        "prism:geometry:subdivisionBudgetFaces"
+      ]
+    },
+    {
+      "name": "Geometry:Displacement",
+      "keys": [
+        "prism:geometry:displacementLevel",
+        "prism:geometry:displacementMaxFaces"
+      ]
+    },
+    {
+      "name": "Geometry:Backdrop",
+      "keys": [
+        "prism:geometry:backdrop",
+        "prism:geometry:backdropShape",
+        "prism:geometry:backdropUpAxis",
+        "prism:geometry:backdropAzimuth"
+      ],
+      "expanded": false
+    },
+    {
+      "name": "Materials",
+      "keys": [
+        "prism:materials:*"
+      ]
+    },
+    {
+      "name": "Materials:GPU Textures",
+      "keys": [
+        "prism:materials:gpuTextureBudgetMiB",
+        "prism:materials:gpuTexturePrecision",
+        "prism:materials:gpuTextureFilter",
+        "prism:materials:textureStreaming",
+        "prism:materials:textureStreamingPrepass"
+      ],
+      "expanded": false
+    },
+    {
+      "name": "Denoise",
+      "keys": [
+        "prism:denoise:*"
+      ]
+    },
+    {
+      "name": "Color",
+      "keys": [
+        "prism:color:*",
+        "renderingColorSpace"
+      ]
+    },
+    {
+      "name": "Preview",
+      "keys": [
+        "prism:preview:*"
+      ]
+    },
+    {
+      "name": "Selection",
+      "keys": [
+        "prism:selection:*"
+      ]
+    },
+    {
+      "name": "Device",
+      "keys": [
+        "prism:device:*"
+      ]
+    },
+    {
+      "name": "Device:Caches",
+      "keys": [
+        "prism:device:cacheEnabled",
+        "prism:device:cacheBudgetGB",
+        "prism:device:shaderCacheBudgetGB",
+        "prism:device:sessionCacheGB",
+        "prism:device:cacheMaxAgeDays",
+        "prism:device:shaderCacheMaxAgeDays",
+        "prism:device:cacheRecentUseHours",
+        "prism:device:cacheMinFreeGB"
+      ],
+      "expanded": false
+    }
+  ],
+  "settings": {
+    "prism:sampling:samples": {
+      "label": "Samples",
+      "help": "Maximum with adaptive sampling."
+    },
+    "prism:sampling:seed": {
+      "label": "Seed"
+    },
+    "prism:sampling:indirectClamp": {
+      "label": "Indirect clamp",
+      "help": "0 off."
+    },
+    "prism:sampling:directClamp": {
+      "label": "Direct clamp",
+      "help": "0 off."
+    },
+    "prism:sampling:sampleClamp": {
+      "label": "Sample clamp",
+      "help": "0 off."
+    },
+    "prism:sampling:adaptiveThreshold": {
+      "label": "Adaptive sampling threshold",
+      "help": "0 off."
+    },
+    "prism:sampling:adaptiveMinSamples": {
+      "label": "Adaptive sampling minimum samples"
+    },
+    "prism:sampling:timeLimitSeconds": {
+      "label": "Time limit",
+      "help": "Seconds, 0 none."
+    },
+    "prism:sampling:pixelCenters": {
+      "label": "Camera rays through pixel centers"
+    },
+    "prism:sampling:sobolGroups": {
+      "label": "Sobol sample groups",
+      "help": "At least 4."
+    },
+    "prism:paths:maxDepth": {
+      "label": "Maximum depth"
+    },
+    "prism:paths:rouletteDepth": {
+      "label": "Roulette depth"
+    },
+    "prism:paths:neeMinProbability": {
+      "label": "Minimum NEE probability",
+      "help": "0 always samples."
+    },
+    "prism:paths:neeFromDepth": {
+      "label": "Probabilistic NEE from depth"
+    },
+    "prism:paths:lightSelection": {
+      "label": "Light selection",
+      "choices": [
+        "all",
+        "spatial",
+        "power"
+      ]
+    },
+    "prism:paths:environmentSampling": {
+      "label": "Environment sampling"
+    },
+    "prism:paths:mediumGuiding": {
+      "label": "Boundary probes in media"
+    },
+    "prism:paths:emissiveSphereNee": {
+      "label": "Emissive spheres as lights"
+    },
+    "prism:paths:separateDome": {
+      "label": "Dome sampled besides one other light"
+    },
+    "prism:paths:domeFolding": {
+      "label": "Dome samples folded above opaque surfaces"
+    },
+    "prism:paths:mnee": {
+      "label": "Manifold NEE through smooth glass",
+      "choices": [
+        "auto",
+        "on",
+        "off"
+      ]
+    },
+    "prism:paths:causticPass": {
+      "label": "Caustic pass: light tracing to the camera",
+      "choices": [
+        "auto",
+        "on",
+        "off"
+      ]
+    },
+    "prism:paths:rouletteMode": {
+      "label": "Russian roulette",
+      "choices": [
+        "clamped",
+        "unclamped"
+      ]
+    },
+    "prism:geometry:subdivisionLevel": {
+      "label": "Subdivision level"
+    },
+    "prism:geometry:subdivisionMaxFaces": {
+      "label": "Subdivision faces per mesh"
+    },
+    "prism:geometry:subdivisionBudgetFaces": {
+      "label": "Subdivision faces per scene"
+    },
+    "prism:geometry:displacementLevel": {
+      "label": "Displacement subdivision level"
+    },
+    "prism:geometry:displacementMaxFaces": {
+      "label": "Displacement faces per mesh"
+    },
+    "prism:geometry:sharedTangents": {
+      "label": "Share tangents between mesh corners",
+      "choices": [
+        "off",
+        "auto",
+        "on"
+      ]
+    },
+    "prism:geometry:bvhQuality": {
+      "label": "CPU BVH build quality",
+      "choices": [
+        "auto",
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "prism:geometry:honorDoubleSided": {
+      "label": "Honor doubleSided",
+      "help": "Cull back faces."
+    },
+    "prism:geometry:sphereBatching": {
+      "label": "Sphere batching",
+      "help": "Experimental."
+    },
+    "prism:geometry:hiddenGeometryBudgetMiB": {
+      "label": "Hidden geometry budget",
+      "help": "MiB, 0 unlimited."
+    },
+    "prism:geometry:motionBlur": {
+      "label": "Motion blur",
+      "help": "CPU, Vulkan and Metal."
+    },
+    "prism:geometry:backdrop": {
+      "label": "Studio backdrop",
+      "choices": [
+        "none",
+        "light",
+        "dark"
+      ]
+    },
+    "prism:geometry:backdropShape": {
+      "label": "Backdrop shape",
+      "choices": [
+        "cyclorama",
+        "wall"
+      ]
+    },
+    "prism:geometry:backdropUpAxis": {
+      "label": "Backdrop up axis",
+      "choices": [
+        "y",
+        "z"
+      ],
+      "help": "Hosts pass the stage's."
+    },
+    "prism:geometry:backdropAzimuth": {
+      "label": "Backdrop turn about the up axis, degrees"
+    },
+    "prism:materials:textureFiltering": {
+      "label": "Texture filtering"
+    },
+    "prism:materials:sssFallback": {
+      "label": "SSS renders as diffuse"
+    },
+    "prism:materials:materialxRepairs": {
+      "label": "MaterialX repairs",
+      "help": "Takes all, none, -name,+name."
+    },
+    "prism:materials:untaggedColors": {
+      "label": "Untagged colours",
+      "choices": [
+        "lin_rec709",
+        "working"
+      ]
+    },
+    "prism:materials:compileMode": {
+      "label": "Material compile mode",
+      "choices": [
+        "auto",
+        "class",
+        "shared"
+      ]
+    },
+    "prism:materials:refoldDelay": {
+      "label": "Quiet time before edited materials fold again",
+      "help": "Seconds, 0 never."
+    },
+    "prism:materials:gpuTextureBudgetMiB": {
+      "label": "GPU texture budget",
+      "help": "MiB, 0 automatic."
+    },
+    "prism:materials:gpuTexturePrecision": {
+      "label": "GPU texture precision",
+      "help": "8 or 16 bits."
+    },
+    "prism:materials:gpuTextureFilter": {
+      "label": "GPU texture filter",
+      "choices": [
+        "hardware",
+        "reference"
+      ]
+    },
+    "prism:materials:textureStreaming": {
+      "label": "GPU texture streaming"
+    },
+    "prism:materials:textureStreamingPrepass": {
+      "label": "Settle streamed textures before rendering"
+    },
+    "prism:materials:mediaUnits": {
+      "label": "Media units",
+      "choices": [
+        "scene",
+        "auto"
+      ]
+    },
+    "prism:materials:metersPerUnit": {
+      "label": "Metres per scene unit of auto media units",
+      "help": "0: the scene's."
+    },
+    "prism:materials:resourceRevision": {
+      "label": "Resource revision"
+    },
+    "prism:device:type": {
+      "label": "Device",
+      "choices": [
+        "auto",
+        "cpu",
+        "vulkan",
+        "metal"
+      ]
+    },
+    "prism:device:cacheEnabled": {
+      "label": "Use the persistent caches"
+    },
+    "prism:device:cacheBudgetGB": {
+      "label": "Scene cache budget",
+      "help": "GiB, 0 default."
+    },
+    "prism:device:shaderCacheBudgetGB": {
+      "label": "Shader cache budget",
+      "help": "GiB, 0 default."
+    },
+    "prism:device:sessionCacheGB": {
+      "label": "Cache writes per session",
+      "help": "GiB, 0 no cap."
+    },
+    "prism:device:cacheMaxAgeDays": {
+      "label": "Scene cache maximum age",
+      "help": "Days, 0 none, -1 default."
+    },
+    "prism:device:shaderCacheMaxAgeDays": {
+      "label": "Shader cache maximum age",
+      "help": "Days, 0 none, -1 default."
+    },
+    "prism:device:cacheRecentUseHours": {
+      "label": "Cache recent-use grace",
+      "help": "Hours, 0 none, -1 default."
+    },
+    "prism:device:cacheMinFreeGB": {
+      "label": "Free space the caches leave",
+      "help": "GiB, 0 default."
+    },
+    "prism:device:backgroundPreparation": {
+      "label": "Background preparation",
+      "choices": [
+        "off",
+        "publish",
+        "full"
+      ]
+    },
+    "prism:device:gpuPreparationPreview": {
+      "label": "CPU preview while the GPU prepares"
+    },
+    "prism:device:gpuPreparationPreviewMaxMiB": {
+      "label": "CPU preview scene limit",
+      "help": "MiB, 0 unlimited."
+    },
+    "prism:denoise:enabled": {
+      "label": "Denoise the displayed colour"
+    },
+    "prism:denoise:interval": {
+      "label": "Denoise every N passes"
+    },
+    "prism:denoise:quality": {
+      "label": "Denoise quality",
+      "choices": [
+        "fast",
+        "balanced",
+        "high"
+      ]
+    },
+    "prism:denoise:prefilter": {
+      "label": "Denoise the albedo and normal first"
+    },
+    "prism:preview:adaptive": {
+      "label": "Adaptive preview"
+    },
+    "prism:preview:targetMs": {
+      "label": "Preview target",
+      "help": "Milliseconds."
+    },
+    "prism:preview:maxDimension": {
+      "label": "Preview maximum dimension",
+      "help": "0 automatic."
+    },
+    "prism:preview:refinementDelayMs": {
+      "label": "Refinement delay",
+      "help": "Milliseconds."
+    },
+    "prism:selection:outline": {
+      "label": "Selection outline"
+    },
+    "prism:selection:outlineRadius": {
+      "label": "Selection outline radius"
+    },
+    "prism:selection:useHostSettings": {
+      "label": "Use host selection settings"
+    },
+    "prism:color:ocioConfig": {
+      "label": "OpenColorIO config",
+      "help": "Empty: $OCIO, else the studio config."
+    },
+    "prism:color:workingSpace": {
+      "label": "Working space",
+      "help": "Empty: renderingColorSpace, else lin_rec709."
+    },
+    "prism:color:display": {
+      "label": "Display",
+      "help": "Empty: the config's default; recorded only."
+    },
+    "prism:color:view": {
+      "label": "View",
+      "help": "Empty: Un-tone-mapped with the built-in config, else the display's default; recorded only."
+    },
+    "prism:color:outputSpace": {
+      "label": "AOV output space",
+      "help": "Empty or working: the working space."
+    },
+    "prism:color:exposure": {
+      "label": "Exposure",
+      "help": "Stops, on top of the camera's."
+    },
+    "renderingColorSpace": {
+      "label": "Rendering color space",
+      "help": "Below the settings prim's; empty: lin_rec709."
+    }
+  }
+}

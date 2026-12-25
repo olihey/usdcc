@@ -4,6 +4,8 @@ add_library(usdcc_usd SHARED
     src/orbit_camera.cpp
     include/usdcc/usd/camera_framing.h
     src/camera_framing.cpp
+    src/camera_lens_overlay.h
+    src/camera_lens_overlay.cpp
     include/usdcc/usd/stage_camera.h
     src/stage_camera.cpp
     include/usdcc/usd/viewport_grid.h
@@ -43,6 +45,8 @@ add_library(usdcc_usd SHARED
     src/mdl_catalog.cpp
     include/usdcc/usd/renderer_settings.h
     src/renderer_settings.cpp
+    include/usdcc/usd/renderer_hints.h
+    src/renderer_hints.cpp
     include/usdcc/usd/exclusive_renderers.h
     src/exclusive_renderers.cpp
     include/usdcc/usd/layered_layout.h
@@ -94,12 +98,15 @@ add_library(usdcc_usd SHARED
     src/arnold_runtime.cpp
     include/usdcc/usd/prman_runtime.h
     src/prman_runtime.cpp
+    include/usdcc/usd/prismrt_runtime.h
+    src/prismrt_runtime.cpp
     include/usdcc/usd/color_management.h
     src/color_management.cpp
     include/usdcc/usd/linear_exr.h
     src/linear_exr.cpp
     include/usdcc/usd/usd_runtime_info.h
     src/usd_runtime_info.cpp
+    include/usdcc/usd/value_convert.h
     include/usdcc/usd/value_type_info.h
     include/usdcc/usd/xform_math.h
     include/usdcc/usd/xform_stack.h
@@ -128,6 +135,8 @@ add_library(usdcc_usd SHARED
     src/asset_sources.cpp
     src/stage_names.cpp
     src/tf_diagnostic_bridge.cpp
+    src/value_convert.cpp
+    src/value_type_dispatch.h
     src/value_type_info.cpp
     src/xform_math.cpp
     src/xform_stack.cpp
@@ -159,8 +168,10 @@ else()
     message(STATUS "OpenColorIO for color management: none in the OpenUSD install; viewports show sRGB")
 endif()
 # OpenEXR, also from the OpenUSD install: Save Image's linear EXR (docs/COLOR_MANAGEMENT.md §6).
-find_library(USDCC_OPENEXR_LIBRARY NAMES OpenEXR-3_1 OpenEXR HINTS "${USD_INSTALL}/lib" "${pxr_DIR}/lib" NO_DEFAULT_PATH)
-find_library(USDCC_IEX_LIBRARY NAMES Iex-3_1 Iex HINTS "${USD_INSTALL}/lib" "${pxr_DIR}/lib" NO_DEFAULT_PATH)
+# Windows has only the versioned names; the asset has OpenEXR 3.3 and Imath 3.1.
+find_library(USDCC_OPENEXR_LIBRARY NAMES OpenEXR-3_3 OpenEXR-3_1 OpenEXR HINTS "${USD_INSTALL}/lib" "${pxr_DIR}/lib"
+             NO_DEFAULT_PATH)
+find_library(USDCC_IEX_LIBRARY NAMES Iex-3_3 Iex-3_1 Iex HINTS "${USD_INSTALL}/lib" "${pxr_DIR}/lib" NO_DEFAULT_PATH)
 find_library(USDCC_IMATH_LIBRARY NAMES Imath-3_1 Imath HINTS "${USD_INSTALL}/lib" "${pxr_DIR}/lib" NO_DEFAULT_PATH)
 find_path(USDCC_OPENEXR_INCLUDE_DIR OpenEXR/ImfOutputFile.h HINTS "${USD_INSTALL}/include" "${pxr_DIR}/include"
           NO_DEFAULT_PATH)
@@ -190,6 +201,8 @@ add_library(usdcc_render SHARED
     src/render/final_renderer.cpp
     include/usdcc/usd/render/render_spec.h
     src/render/render_spec.cpp
+    include/usdcc/usd/render/render_pass.h
+    src/render/render_pass.cpp
     include/usdcc/usd/render/render_job.h
     src/render/render_job.cpp
     include/usdcc/usd/render/hydra_final_renderer.h
@@ -311,6 +324,8 @@ add_library(usdcc_usd_ui SHARED
     include/usdcc/usd/properties/relationship_targets_editor.h
     include/usdcc/usd/properties/schema_pills.h
     include/usdcc/usd/properties/transform_stack_editor.h
+    include/usdcc/usd/properties/value_clipboard.h
+    include/usdcc/usd/properties/value_menu.h
     include/usdcc/usd/close_stage_dialog.h
     include/usdcc/usd/save_stage_as.h
     include/usdcc/usd/create_menu.h
@@ -437,6 +452,8 @@ add_library(usdcc_usd_ui SHARED
     src/properties/relationship_targets_editor.cpp
     src/properties/schema_pills.cpp
     src/properties/transform_stack_editor.cpp
+    src/properties/value_clipboard.cpp
+    src/properties/value_menu.cpp
     src/close_stage_dialog.cpp
     src/save_stage_as.cpp
     src/create_menu.cpp
@@ -476,6 +493,10 @@ add_library(usdcc_usd_ui SHARED
     src/share/live_layers.cpp
     include/usdcc/usd/share/stage_files.h
     src/share/stage_files.cpp
+    include/usdcc/usd/stage_package.h
+    src/stage_package.cpp
+    include/usdcc/usd/package_stage_dialog.h
+    src/package_stage_dialog.cpp
     include/usdcc/usd/share/shared_stages.h
     src/share/shared_stages.cpp
     include/usdcc/usd/share/shared_stages_section.h
@@ -488,6 +509,12 @@ add_library(usdcc_usd_ui SHARED
     src/render/render_menu.cpp
     include/usdcc/usd/render/render_settings_form.h
     src/render/render_settings_form.cpp
+    src/render/setting_sections.h
+    src/render/setting_sections.cpp
+    include/usdcc/usd/prim_path_list.h
+    src/prim_path_list.cpp
+    include/usdcc/usd/render/render_pass_tab.h
+    src/render/render_pass_tab.cpp
     include/usdcc/usd/render/render_settings_view_panel.h
     src/render/render_settings_view_panel.cpp
     include/usdcc/usd/render/render_queue_panel.h

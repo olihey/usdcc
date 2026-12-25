@@ -61,6 +61,7 @@
 #include <pxr/usd/usdGeom/camera.h>
 #include <pxr/usd/usdGeom/metrics.h>
 #include <pxr/usd/usdGeom/tokens.h>
+#include <pxr/usd/usdRender/pass.h>
 #include <pxr/usdImaging/usdImagingGL/renderParams.h>
 
 #include <QExposeEvent>
@@ -359,8 +360,9 @@ void HydraViewportWindow::setStage(const PXR_NS::UsdStageRefPtr& stage) {
     m_visualizers->setStage(stage);
     m_caches->watch(stage);  // what's cached from the stage is the other one's
     forgetStageOverlays();  // or they keep the last stage in memory, closed or not
-    // Its cameras were the other stage's.
+    // Its cameras and passes were the other stage's.
     forgetStageCamera();
+    m_renderPass = {};
     // Color By keeps its primvar, with the new stage's range and categories.
     if (m_colorBy->coloring.active()) {
         const PrimvarColoring& coloring = m_colorBy->coloring;
@@ -828,6 +830,7 @@ HudInput HydraViewportWindow::hudInput() const {
     input.renderer = rendererDisplayName(renderer);
     input.shading = shadingModeLabel(shownShading());
     if (const PXR_NS::TfToken aov = shownAov(); aov != PXR_NS::HdAovTokens->color) input.aov = aovLabel(aov.GetString());
+    if (const PXR_NS::SdfPath pass = shownRenderPass(); !pass.IsEmpty()) input.renderPass = QStringLiteral("Pass: %1").arg(QString::fromStdString(pass.GetName()));
     input.shadingAvailable = renderer.IsEmpty() || rendererDrawsShadingModes(renderer);
 
     input.showAxes = m_display.hudAxes;
@@ -859,6 +862,7 @@ HudInput HydraViewportWindow::hudInput() const {
     input.fps = m_shownFps;
     input.converging = m_converging;
     input.percentDone = m_percentDone;
+    input.progressText = m_progressText;
 
     if (m_display.hudToolReadout) {
         if (const usdcc::tools::Tool* tool = activeToolInstance()) input.toolReadout = QString::fromStdString(tool->readout());
@@ -974,6 +978,7 @@ void HydraViewportWindow::recordFrame(double milliseconds) {
 }
 
 void HydraViewportWindow::snapToAxis(HudItem item) {
+    if (refusedByLock()) return;
     // From where it looks now: a stage camera is left, keeping its target.
     detachFromStageCamera();
     if (item == HudItem::AxisCenter) {
@@ -1233,14 +1238,21 @@ PXR_NS::GfCamera HydraViewportWindow::orbitViewAsCamera(const PXR_NS::GfCamera& 
     return cameraSeeingView(like, view, gate().aspect());
 }
 
+bool HydraViewportWindow::isCameraLocked() const {
+    return isLookingThroughStageCamera() && m_display.cameraNavigation == "locked";
+}
+
+bool HydraViewportWindow::refusedByLock() {
+    if (!isCameraLocked()) return false;
+    Q_EMIT navigationRefused(tr("%1 is locked: the view stays").arg(QString::fromStdString(m_stageCamera.GetName())), true);
+    return true;
+}
+
 bool HydraViewportWindow::startNavigation() {
+    if (refusedByLock()) return false;
     if (!isLookingThroughStageCamera() || m_display.cameraNavigation == "detach") {
         detachFromStageCamera();
         return true;
-    }
-    if (m_display.cameraNavigation == "locked") {
-        Q_EMIT navigationRefused(tr("%1 is locked: the view stays").arg(QString::fromStdString(m_stageCamera.GetName())), true);
-        return false;
     }
     if (m_driving) return true;
     // Drive (docs/VIEWPORT_CAMERA.md §2.2): refused as Copy View to Camera is.
@@ -1333,6 +1345,7 @@ void HydraViewportWindow::setView(CameraView view, std::optional<bool> orthograp
 }
 
 void HydraViewportWindow::setOrthographic(bool orthographic) {
+    if (refusedByLock()) return;
     // Only the projection changes: the view keeps looking the way it did (setView() would
     // put a turned Persp view back on its default angles). From a stage camera, from where
     // it looks.
@@ -1891,6 +1904,19 @@ void HydraViewportWindow::setHiddenOverlays(std::set<std::string> ids) {
     scheduleFrame();
 }
 
+void HydraViewportWindow::setRenderPass(const PXR_NS::SdfPath& pass) {
+    if (pass == m_renderPass) return;
+    m_renderPass = pass;
+    refreshHud();
+    scheduleFrame();
+}
+
+PXR_NS::SdfPath HydraViewportWindow::shownRenderPass() const {
+    if (!m_stage || m_renderPass.IsEmpty()) return {};
+    const PXR_NS::UsdPrim prim = m_stage->GetPrimAtPath(m_renderPass);
+    return prim && prim.IsActive() && prim.IsA<PXR_NS::UsdRenderPass>() ? m_renderPass : PXR_NS::SdfPath();
+}
+
 // --- Color By (docs/PRIMVAR_VIEWER.md §17) ---------------------------------------------
 
 void HydraViewportWindow::setPrimvarColoring(const PrimvarColoring& coloring) {
@@ -2167,6 +2193,8 @@ void HydraViewportWindow::renderNow() {
     m_engine->setRenderBufferSize(PXR_NS::GfVec2i(hw, hh));
     m_engine->setRenderViewport(PXR_NS::GfVec4d(0, 0, hw, hh));
     m_engine->setCameraState(toolCtx.viewMatrix, toolCtx.projMatrix);
+    const std::optional<PXR_NS::GfCamera> stageCamera = stageCameraNow();
+    m_engine->setCameraLens(stageCamera ? stageCameraLens(*stageCamera) : std::nullopt);
 
     // The shading this renderer draws: Storm draws them all, any other Smooth Shaded only.
     const ShadingMode shading = shownShading();
@@ -2200,6 +2228,7 @@ void HydraViewportWindow::renderNow() {
     const PXR_NS::GfVec4f sceneAmbient = m_previewMode ? PXR_NS::GfVec4f(0.0f, 0.0f, 0.0f, 1.0f)
                                                        : PXR_NS::GfVec4f(0.15f, 0.15f, 0.15f, 1.0f);
     m_engine->setLightingState(lights, material, sceneAmbient);
+    m_engine->setRenderPass(shownRenderPass());
 
     PXR_NS::UsdImagingGLRenderParams params = renderParams(shading);
     params.frame = m_time;
@@ -2339,8 +2368,12 @@ void HydraViewportWindow::renderNow() {
     m_converging = m_stage && !m_engine->isConverged();
     if (m_stage) m_renderedTime = m_time;
     m_percentDone.reset();
+    m_progressText.clear();
     if (m_converging && m_display.hudPerformance) {
         const PXR_NS::VtDictionary stats = m_engine->renderStats();
+        // The renderer's own progress text ("95/256"), shown as it is.
+        if (const auto it = stats.find("progressText"); it != stats.end() && it->second.IsHolding<std::string>())
+            m_progressText = QString::fromStdString(it->second.UncheckedGet<std::string>());
         if (const auto it = stats.find("percentDone"); it != stats.end()) {
             const PXR_NS::VtValue& value = it->second;
             if (value.IsHolding<double>())
@@ -2698,6 +2731,7 @@ void HydraViewportWindow::zoomStepAt(double steps, const QPointF& position) {
 }
 
 void HydraViewportWindow::orbitBy(double dx, double dy) {
+    if (isCameraLocked()) return;
     detachFromStageCamera();
     if (!cameraViewTumbles(m_view, m_orthographic)) return;  // a Top view stays a Top view
     orbitStep(dx, dy, orbitIsUpsideDown(m_pitch));
@@ -2705,6 +2739,7 @@ void HydraViewportWindow::orbitBy(double dx, double dy) {
 }
 
 void HydraViewportWindow::panBy(double dx, double dy) {
+    if (isCameraLocked()) return;
     // What is in the middle of the view follows, as what is under the cursor does in a drag.
     const QPointF middle(width() / 2.0, height() / 2.0);
     const std::optional<double> drawn = m_orthographic ? std::nullopt : drawnDepthAt(middle);
@@ -2719,6 +2754,7 @@ void HydraViewportWindow::panBy(double dx, double dy) {
 }
 
 void HydraViewportWindow::zoomBy(double steps) {
+    if (isCameraLocked()) return;
     detachFromStageCamera();
     zoomStep(steps);
     cameraMoved();

@@ -52,6 +52,9 @@ and lives in its shared library, so the exe and the Python modules see one insta
 - `reset()` restores the default and removes the key from the file, so a later change of
   the default in code applies.
 - Defining a key again replaces its description and keeps its value.
+- `reorder(keys)` puts settings that are defined in another order among themselves, which is the
+  order the dialog shows them in: a renderer's, when Group settings changes
+  ([RENDERER_HINTS.md](RENDERER_HINTS.md) §4).
 - `defined(key)` fires for every definition, which is how the dialog picks up a plugin's
   settings while it is open.
 - **A studio config's values** ([STUDIO_CONFIG.md](STUDIO_CONFIG.md) §5) come in through
@@ -156,7 +159,7 @@ take them for a `bool`.
 | `Python/packageIndex` | String | none (PyPI) | `PluginManager` |
 | `Python/wheelsFolder` | Folder | none | `PluginManager` |
 | `Python/offline` | Bool | off | `PluginManager` |
-| `Import/mode` | Choice: Import (convert), Reference the file | Import (convert) | `mesh_import_actions.cpp`: what File > Import... does with a glTF, OBJ, PLY or STL file: write it as .usdc with its textures and reference that, or reference the file itself ([MESH_IMPORT.md](MESH_IMPORT.md) §3) |
+| `Import/mode` | Choice: Import (convert), Reference the file, Copy into the stage | Import (convert) | `mesh_import_actions.cpp`: what File > Import... does with a glTF, OBJ, PLY or STL file: write it as .usdc with its textures and reference that, reference the file itself, or build its meshes and materials in the layer being edited ([MESH_IMPORT.md](MESH_IMPORT.md) §3) |
 | `Import/folderName` | String | `imported` | `mesh_import_actions.cpp`: the folder a conversion goes into, beside the layer being edited, as `<folder>/<file's name>/` |
 | `Import/materials` | Choice: Both, Preview surface, MaterialX | Both | `mesh_import_actions.cpp`: which of the plugins' two material networks a conversion keeps ([MESH_IMPORT.md](MESH_IMPORT.md) §6) |
 | `Import/emission` | Choice: As the file shows it, Physical (1000 nits) | As the file shows it | `mesh_import_actions.cpp`: for glTF and OBJ, whether a conversion divides the reader's fixed 1000-nit `emission_luminance` back to 1, so Storm shows an emissive texture as the file does ([MESH_IMPORT.md](MESH_IMPORT.md) §6) |

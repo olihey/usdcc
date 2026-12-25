@@ -1,12 +1,18 @@
 #include "usdcc/usd/render/render_settings_view_panel.h"
+#include "usdcc/ui/app_settings.h"
+#include "usdcc/ui/panel_icon_button.h"
 #include "usdcc/ui/theme.h"
 
+#include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/render/render_job.h"
 #include "usdcc/usd/render/render_menu.h"
 #include "usdcc/usd/render/render_network.h"
+#include "usdcc/usd/render/render_pass.h"
+#include "usdcc/usd/render/render_pass_tab.h"
 #include "usdcc/usd/render/render_queue.h"
 #include "usdcc/usd/render/render_spec.h"
 #include "usdcc/usd/render_view_panel.h"
+#include "usdcc/usd/renderer_settings.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/color_management.h"
 #include "usdcc/usd/time_range.h"
@@ -17,8 +23,10 @@
 #include <pxr/base/gf/vec3f.h>
 #include <pxr/base/tf/stringUtils.h>
 #include <pxr/usd/sdf/types.h>
+#include <pxr/usd/usdRender/pass.h>
 #include <pxr/usd/usdRender/product.h>
 #include <pxr/usd/usdRender/settings.h>
+#include <pxr/usd/usdRender/tokens.h>
 #include <pxr/usd/usdRender/var.h>
 
 #include <QAction>
@@ -32,11 +40,13 @@
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
@@ -61,8 +71,8 @@ QString text(const std::string& s) { return QString::fromStdString(s); }
 
 // The USD type a new RenderVar of a Hydra AOV gets.
 TfToken aovDataType(const std::string& source) {
-    if (source == "color") return SdfValueTypeNames->Color4f.GetAsToken();
-    if (source == "depth" || source.rfind("lpe", 0) == 0) return SdfValueTypeNames->Float.GetAsToken();
+    if (source == "color" || !cryptomatteLayer(source).empty()) return SdfValueTypeNames->Color4f.GetAsToken();
+    if (source == "depth" || source == "cameraDepth") return SdfValueTypeNames->Float.GetAsToken();
     if (source == "normal" || source == "Neye") return SdfValueTypeNames->Normal3f.GetAsToken();
     if (source == "primId" || source == "instanceId" || source == "elementId") return SdfValueTypeNames->Int.GetAsToken();
     return SdfValueTypeNames->Color3f.GetAsToken();
@@ -87,16 +97,63 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
     toolbarBar->setAttribute(Qt::WA_StyledBackground);
     auto* toolbar = new QHBoxLayout(toolbarBar);
     addPanelControls(toolbar);
-    m_settingsCombo = new QComboBox(toolbarBar);
+    toolbar->addStretch(1);
+    layout->addWidget(toolbarBar);
+
+    auto* passRow = new QHBoxLayout();
+    passRow->setContentsMargins(6, 0, 6, 0);
+    m_passCombo = new QComboBox(content);
+    m_passCombo->setObjectName(QStringLiteral("renderPass"));
+    m_passCombo->setToolTip(tr(
+        "The render pass: which of the stage's objects are rendered, and with which settings. "
+        "None renders the full scene"));
+    m_passCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    passRow->addWidget(new QLabel(tr("Pass"), content));
+    passRow->addWidget(m_passCombo, 1);
+    const auto passButton = [&](const QString& glyph, const QString& name, const QString& tip) {
+        auto* button = new usdcc::ui::PanelIconButton(QString(), tip, content);
+        button->setText(glyph);
+        button->setObjectName(name);
+        passRow->addWidget(button);
+        return button;
+    };
+    m_passCreate = passButton(QStringLiteral("+"), QStringLiteral("renderPassCreate"), tr("Make a render pass under /Render"));
+    m_passDuplicate = passButton(QStringLiteral("⧉"), QStringLiteral("renderPassDuplicate"), tr("Duplicate this render pass"));
+    m_passDelete = passButton(QStringLiteral("−"), QStringLiteral("renderPassDelete"), tr("Delete this render pass"));
+    layout->addLayout(passRow);
+
+    m_passProblem = new QLabel(content);
+    m_passProblem->setObjectName(QStringLiteral("renderPassProblem"));
+    m_passProblem->setWordWrap(true);
+    m_passProblem->setContentsMargins(6, 0, 6, 0);
+    m_passProblem->hide();
+    layout->addWidget(m_passProblem);
+
+    auto* settingsRow = new QHBoxLayout();
+    settingsRow->setContentsMargins(6, 0, 6, 0);
+    settingsRow->addWidget(new QLabel(tr("Settings"), content));
+    m_settingsCombo = new QComboBox(content);
     m_settingsCombo->setObjectName(QStringLiteral("renderSettingsPrim"));
     m_settingsCombo->setToolTip(tr("The stage's RenderSettings prim these settings are in"));
     m_settingsCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-    toolbar->addWidget(m_settingsCombo, 1);
-    m_createButton = new QPushButton(tr("New"), toolbarBar);
+    settingsRow->addWidget(m_settingsCombo, 1);
+    m_createButton = new QPushButton(tr("New"), content);
     m_createButton->setObjectName(QStringLiteral("renderSettingsCreate"));
     m_createButton->setToolTip(tr("Make a RenderSettings prim, with a product and its color AOV, under /Render"));
-    toolbar->addWidget(m_createButton);
-    layout->addWidget(toolbarBar);
+    settingsRow->addWidget(m_createButton);
+    layout->addLayout(settingsRow);
+    m_sharedRow = new QWidget(content);
+    auto* sharedLayout = new QHBoxLayout(m_sharedRow);
+    sharedLayout->setContentsMargins(6, 0, 6, 0);
+    m_sharedLabel = new QLabel(m_sharedRow);
+    m_sharedLabel->setObjectName(QStringLiteral("renderPassShared"));
+    m_sharedLabel->setToolTip(tr("What the other tabs change, changes for all of them"));
+    sharedLayout->addWidget(m_sharedLabel, 1);
+    auto* copy = new QPushButton(tr("Make a Copy for This Pass"), m_sharedRow);
+    copy->setObjectName(QStringLiteral("renderPassCopySettings"));
+    sharedLayout->addWidget(copy);
+    m_sharedRow->hide();
+    layout->addWidget(m_sharedRow);
 
     auto* rendererRow = new QHBoxLayout();
     rendererRow->setContentsMargins(6, 0, 6, 0);
@@ -110,7 +167,9 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
     m_rendererProblem->setWordWrap(true);
     m_rendererProblem->setContentsMargins(6, 0, 6, 0);
     const auto recolor = [this]() {
-        m_rendererProblem->setStyleSheet(QStringLiteral("color: %1;").arg(usdcc::ui::theme::color(usdcc::ui::theme::Token::Warning).name()));
+        for (QLabel* label : {m_rendererProblem, m_passProblem}) {
+            label->setStyleSheet(QStringLiteral("color: %1;").arg(usdcc::ui::theme::color(usdcc::ui::theme::Token::Warning).name()));
+        }
     };
     recolor();
     usdcc::ui::theme::onChanged(m_rendererProblem, recolor);
@@ -127,9 +186,9 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
                                   empty);
     emptyLabel->setWordWrap(true);
     emptyLayout->addWidget(emptyLabel);
-    auto* emptyCreate = new QPushButton(tr("Create Render Settings"), empty);
-    emptyCreate->setObjectName(QStringLiteral("renderSettingsCreateEmpty"));
-    emptyLayout->addWidget(emptyCreate, 0, Qt::AlignLeft);
+    m_emptyCreate = new QPushButton(tr("Create Render Settings"), empty);
+    m_emptyCreate->setObjectName(QStringLiteral("renderSettingsCreateEmpty"));
+    emptyLayout->addWidget(m_emptyCreate, 0, Qt::AlignLeft);
     emptyLayout->addStretch(1);
     m_stack->addWidget(empty);
 
@@ -138,9 +197,17 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
     m_tabs->setObjectName(QStringLiteral("renderSettingsTabs"));
     m_stack->addWidget(m_tabs);
 
-    // Image.
+    m_passTab = new RenderPassTab(
+        stageManager, [this](const QString& description, const std::function<bool()>& change) { edit(description, change); }, m_tabs);
+    m_passTab->hide();
+
+    // Output: the image, then its frames and files. In a scroll area, as its rows are many for a
+    // short dock.
     {
-        auto* page = new QWidget(m_tabs);
+        auto* scroll = new QScrollArea(m_tabs);
+        scroll->setWidgetResizable(true);
+        auto* page = new QWidget(scroll);
+        page->setObjectName(QStringLiteral("renderSettingsOutputPage"));
         auto* form = new QFormLayout(page);
         m_cameraCombo = new QComboBox(page);
         m_cameraCombo->setObjectName(QStringLiteral("renderSettingsCamera"));
@@ -178,12 +245,6 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
         m_pixelAspect->setDecimals(3);
         m_pixelAspect->setSingleStep(0.1);
         form->addRow(tr("Pixel aspect"), m_pixelAspect);
-        m_tabs->addTab(page, tr("Image"));
-    }
-    // Output.
-    {
-        auto* page = new QWidget(m_tabs);
-        auto* form = new QFormLayout(page);
         m_stageRange = new QCheckBox(tr("The stage's"), page);
         m_stageRange->setObjectName(QStringLiteral("renderSettingsStageRange"));
         form->addRow(tr("Frame range"), m_stageRange);
@@ -209,7 +270,7 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
         m_output->setObjectName(QStringLiteral("renderSettingsOutput"));
         m_output->setPlaceholderText(tr("<stage>_<settings>.<frame>"));
         m_output->setToolTip(tr(
-            "The file each frame goes to. <stage>, <settings>, <product>, <aov>, <renderer> and "
+            "The file each frame goes to. <stage>, <settings>, <pass>, <product>, <aov>, <renderer> and "
             "<frame> (or ####) are filled in; a relative path is in Settings > Final Render's output "
             "folder. Empty: the product's productName, else <stage>_<settings>."));
         form->addRow(tr("Output"), m_output);
@@ -242,7 +303,8 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
         m_timeLimit->setSpecialValueText(tr("Until done"));
         m_timeLimit->setToolTip(tr("How long each frame or tile may refine"));
         form->addRow(tr("Time limit"), m_timeLimit);
-        m_tabs->addTab(page, tr("Output"));
+        scroll->setWidget(page);
+        m_tabs->addTab(scroll, tr("Output"));
     }
     buildDisplayTab();
     // Renderer.
@@ -276,6 +338,12 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
                 const UsdPrim prim = settingsPrim();
                 return setFieldValue(prim, field, VtValue()) && setRoleValue(prim, field, VtValue());
             });
+        });
+        m_rendererPage->setGroupedClicked([](bool grouped) { usdcc::usd::setRendererSettingsGrouped(grouped); });
+        // Whoever switches: this panel, another, a viewport's dialog or Settings > Renderers.
+        usdcc::ui::onSettingChanged(this, usdcc::usd::kRendererSettingsGroupedKey, [this]() {
+            buildRendererForm();
+            m_rendererPage->setRowsEnabled(settingsPrim().IsValid());
         });
         scroll->setWidget(m_rendererPage);
         m_tabs->addTab(scroll, tr("Renderer"));
@@ -313,7 +381,7 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
         connect(del, &QAction::triggered, this, &RenderSettingsViewPanel::removeSelectedAovs);
         m_aovList->addAction(del);
         connect(m_aovList, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
-            QMenu menu(m_aovList);
+            QMenu menu(window());
             fillAovMenu(&menu, m_aovList->itemAt(pos));
             menu.exec(m_aovList->viewport()->mapToGlobal(pos));
         });
@@ -360,6 +428,14 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
     dispatchGrid->addWidget(m_rooms, 2, 1);
     dispatchGrid->addWidget(m_nodes, 3, 0, 1, 2);
     dispatchGrid->setColumnStretch(1, 1);
+    // On a line of its own, there only when the stage has passes to render: beside the other two
+    // it would make the panel too wide for a narrow dock.
+    auto* passButtons = new QHBoxLayout();
+    passButtons->addStretch(1);
+    m_renderPasses = new QPushButton(tr("Render All Passes"), content);
+    m_renderPasses->setObjectName(QStringLiteral("renderSettingsRenderAllPasses"));
+    m_renderPasses->setToolTip(tr("Render the frame range of each of the stage's render passes, a job for each"));
+    passButtons->addWidget(m_renderPasses);
     auto* buttons = new QHBoxLayout();
     buttons->addStretch(1);
     auto* renderFrame = new QPushButton(tr("Render Frame"), content);
@@ -370,7 +446,8 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
     renderAnimation->setToolTip(tr("Render the frame range (Ctrl+F12)"));
     buttons->addWidget(renderFrame);
     buttons->addWidget(renderAnimation);
-    dispatchGrid->addLayout(buttons, 4, 0, 1, 2);
+    dispatchGrid->addLayout(passButtons, 4, 0, 1, 2);
+    dispatchGrid->addLayout(buttons, 5, 0, 1, 2);
     auto* dispatchRow = new QHBoxLayout();
     dispatchRow->setContentsMargins(6, 0, 6, 6);
     dispatchRow->addWidget(dispatch);
@@ -380,14 +457,41 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
     // --- Edits -----------------------------------------------------------------------
     connect(m_settingsCombo, &QComboBox::currentIndexChanged, this, [this](int) {
         if (m_refreshing) return;
-        setSettingsPath(SdfPath(m_settingsCombo->currentData().toString().toStdString()));
+        const std::string chosen = m_settingsCombo->currentData().toString().toStdString();
+        const SdfPath path = chosen.empty() ? SdfPath() : SdfPath(chosen);
+        if (!passPrim()) {
+            setSettingsPath(path);
+            return;
+        }
+        edit(tr("Set Pass Settings"), [this, path]() { return setPassSettings(passPrim(), path); });
+        m_formRenderer.clear();
+        refresh();
+    });
+    connect(m_passCombo, &QComboBox::currentIndexChanged, this, [this](int) {
+        if (m_refreshing) return;
+        const std::string path = m_passCombo->currentData().toString().toStdString();
+        setPassPath(path.empty() ? SdfPath() : SdfPath(path));
+    });
+    connect(m_passCreate, &QToolButton::clicked, this, [this]() {
+        bool ok = false;
+        const QString name = QInputDialog::getText(this, tr("New Render Pass"), tr("Name:"), QLineEdit::Normal, QStringLiteral("beauty"), &ok);
+        if (ok && !name.trimmed().isEmpty()) createPass(name.trimmed());
+    });
+    connect(m_passDuplicate, &QToolButton::clicked, this, [this]() { duplicatePass(); });
+    connect(m_passDelete, &QToolButton::clicked, this, [this]() { deletePass(); });
+    connect(copy, &QPushButton::clicked, this, [this]() { copySettingsForPass(); });
+    connect(m_renderPasses, &QPushButton::clicked, this, [this]() {
+        // What a box being typed in shows is what's rendered.
+        if (QWidget* focus = QApplication::focusWidget(); focus && isAncestorOf(focus)) focus->clearFocus();
+        submitAllPasses(currentStage(), true, this);
     });
     connect(m_createButton, &QPushButton::clicked, this, [this]() { createSettings(); });
-    connect(emptyCreate, &QPushButton::clicked, this, [this]() { createSettings(); });
+    connect(m_emptyCreate, &QPushButton::clicked, this, [this]() { createSettings(); });
     connect(m_rendererCombo, &QComboBox::currentIndexChanged, this, [this](int) {
         if (m_refreshing) return;
         const std::string id = m_rendererCombo->currentData().toString().toStdString();
         edit(tr("Set Renderer"), [this, id]() {
+            if (const UsdPrim pass = passPrim()) return setPassRenderer(pass, id);
             return setJobOption(settingsPrim(), jobattr::renderer, id.empty() ? VtValue() : VtValue(id));
         });
         refreshRendererForm();
@@ -740,6 +844,7 @@ void RenderSettingsViewPanel::watchActiveViewport() {
 usdcc::ui::ViewPanel* RenderSettingsViewPanel::duplicate(QWidget* parent) const {
     auto* copy = new RenderSettingsViewPanel(stageManager(), currentStage(), m_undo, windowTitle(), parent);
     copy->setSettingsPath(m_settingsPath);
+    copy->setPassPath(m_passPath);
     return copy;
 }
 
@@ -750,8 +855,66 @@ void RenderSettingsViewPanel::setSettingsPath(const SdfPath& path) {
     refresh();
 }
 
+void RenderSettingsViewPanel::setPassPath(const SdfPath& path) {
+    if (path == m_passPath) return;
+    m_passPath = path;
+    m_formRenderer.clear();
+    refresh();
+    if (passPrim()) m_tabs->setCurrentWidget(m_passTab);
+}
+
+UsdPrim RenderSettingsViewPanel::passPrim() const {
+    if (!currentStage() || m_passPath.IsEmpty()) return {};
+    const UsdPrim prim = currentStage()->usdStage()->GetPrimAtPath(m_passPath);
+    return prim && prim.IsActive() && prim.IsA<UsdRenderPass>() ? prim : UsdPrim();
+}
+
+void RenderSettingsViewPanel::createPass(const QString& name) {
+    if (!currentStage()) return;
+    // The settings it renders with: those shown, unless it would have them anyway.
+    const UsdStageRefPtr stage = currentStage()->usdStage();
+    const SdfPath settings = settingsPrim() && m_settingsPath != defaultRenderSettings(stage) ? m_settingsPath : SdfPath();
+    SdfPath made;
+    edit(tr("Create Render Pass"), [&]() {
+        made = createRenderPass(stage, name.toStdString(), settings);
+        return !made.IsEmpty();
+    });
+    if (!made.IsEmpty()) setPassPath(made);
+}
+
+void RenderSettingsViewPanel::duplicatePass() {
+    SdfPath made;
+    edit(tr("Duplicate Render Pass"), [&]() {
+        made = duplicateRenderPass(passPrim());
+        return !made.IsEmpty();
+    });
+    if (!made.IsEmpty()) setPassPath(made);
+}
+
+void RenderSettingsViewPanel::deletePass() {
+    if (!passPrim()) return;
+    if (!m_undo) return;
+    const QString problem = usdcc::usd::prim_actions::deletePrims(*m_undo, currentStage(), {m_passPath});
+    if (!problem.isEmpty()) {
+        QMessageBox::warning(this, tr("Delete Render Pass"), problem);
+        return;
+    }
+    setPassPath({});
+}
+
+void RenderSettingsViewPanel::copySettingsForPass() {
+    if (!passPrim() || !settingsPrim()) return;
+    edit(tr("Copy Settings for Pass"), [this]() {
+        const SdfPath made = duplicateRenderSettings(settingsPrim());
+        return !made.IsEmpty() && setPassSettings(passPrim(), made);
+    });
+    m_formRenderer.clear();
+    refresh();
+}
+
 QJsonObject RenderSettingsViewPanel::saveSessionState() const {
     QJsonObject state;
+    if (!m_passPath.IsEmpty()) state.insert(QStringLiteral("pass"), text(m_passPath.GetString()));
     if (!m_settingsPath.IsEmpty()) state.insert(QStringLiteral("settings"), text(m_settingsPath.GetString()));
     return state;
 }
@@ -759,17 +922,21 @@ QJsonObject RenderSettingsViewPanel::saveSessionState() const {
 void RenderSettingsViewPanel::restoreSessionState(const QJsonObject& state) {
     const std::string path = state.value(QStringLiteral("settings")).toString().toStdString();
     if (SdfPath::IsValidPathString(path)) setSettingsPath(SdfPath(path));
+    const std::string pass = state.value(QStringLiteral("pass")).toString().toStdString();
+    if (SdfPath::IsValidPathString(pass)) setPassPath(SdfPath(pass));
 }
 
 void RenderSettingsViewPanel::populateOptionsMenu(QMenu* menu) {
     menu->addAction(tr("Render Frame"), this, [this]() { render(false); });
     menu->addAction(tr("Render Animation"), this, [this]() { render(true); });
+    menu->addAction(tr("Render All Passes"), m_renderPasses, &QPushButton::click)->setEnabled(m_renderPasses->isEnabled());
     menu->addSeparator();
     menu->addAction(tr("Create Render Settings"), this, [this]() { createSettings(); })->setEnabled(currentStage() != nullptr);
 }
 
 void RenderSettingsViewPanel::onStageChanged(const usdcc::usd::StageRefPtr& stage) {
     m_settingsPath = stage ? defaultRenderSettings(stage->usdStage()) : SdfPath();
+    m_passPath = SdfPath();
     m_formRenderer.clear();
     connectStage();
     refresh();
@@ -778,7 +945,10 @@ void RenderSettingsViewPanel::onStageChanged(const usdcc::usd::StageRefPtr& stag
 void RenderSettingsViewPanel::connectStage() {
     m_stageConnection.disconnect();
     if (!currentStage()) return;
-    m_stageConnection = currentStage()->changed.connect([this](const usdcc::usd::StageChanges&) { scheduleRefresh(); });
+    m_stageConnection = currentStage()->changed.connect([this](const usdcc::usd::StageChanges& changes) {
+        m_passTab->stageChanged(changes);
+        scheduleRefresh();
+    });
 }
 
 UsdPrim RenderSettingsViewPanel::settingsPrim() const {
@@ -806,6 +976,7 @@ UsdPrim RenderSettingsViewPanel::imagePrim(const char* attribute) const {
 
 std::string RenderSettingsViewPanel::rendererId() const {
     if (!currentStage()) return {};
+    if (const std::string own = passRenderer(passPrim()); !own.empty()) return own;
     return resolvedRendererId(resolveRenderSpec(currentStage()->usdStage(), m_settingsPath, nullptr));
 }
 
@@ -826,7 +997,9 @@ void RenderSettingsViewPanel::createSettings() {
     SdfPath made;
     edit(tr("Create Render Settings"), [this, &made]() {
         made = createRenderSettings(currentStage()->usdStage());
-        return !made.IsEmpty();
+        // For the pass shown, unless it is the stage's default and so the pass's already.
+        const bool forPass = passPrim() && made != defaultRenderSettings(currentStage()->usdStage());
+        return !made.IsEmpty() && (!forPass || setPassSettings(passPrim(), made));
     });
     if (!made.IsEmpty()) setSettingsPath(made);
 }
@@ -834,24 +1007,89 @@ void RenderSettingsViewPanel::createSettings() {
 void RenderSettingsViewPanel::render(bool animation) {
     // Spin boxes being typed in: what they show is what's rendered.
     if (QWidget* focus = QApplication::focusWidget(); focus && isAncestorOf(focus)) focus->clearFocus();
-    submitRender(currentStage(), m_settingsPath, animation, this);
+    // A pass brings its own settings.
+    submitRender(currentStage(), m_passPath.IsEmpty() ? m_settingsPath : SdfPath(), animation, this, nullptr, {}, m_passPath);
 }
 
 void RenderSettingsViewPanel::refresh() {
     m_refreshing = true;
+    // A pass that went, by undo say: none. A pass's settings are what is shown with it.
+    if (currentStage() && !m_passPath.IsEmpty() && !passPrim()) {
+        m_passPath = SdfPath();
+        m_formRenderer.clear();
+    }
+    if (const UsdPrim pass = passPrim()) {
+        SdfPath settings = passSettings(pass);
+        if (settings.IsEmpty()) settings = defaultRenderSettings(currentStage()->usdStage());
+        if (settings != m_settingsPath) m_formRenderer.clear();
+        m_settingsPath = settings;
+    }
     // A prim that went: the stage's next one.
     if (currentStage() && !m_settingsPath.IsEmpty() && !settingsPrim()) {
         m_settingsPath = defaultRenderSettings(currentStage()->usdStage());
         m_formRenderer.clear();
     }
+    fillPassCombo();
+    refreshPassTab();
     fillSettingsCombo();
     fillRendererCombo();
-    m_stack->setCurrentIndex(settingsPrim() ? 1 : 0);
+    m_stack->setCurrentIndex(settingsPrim() || passPrim() ? 1 : 0);
     m_createButton->setEnabled(currentStage() != nullptr);
+    m_emptyCreate->setEnabled(currentStage() != nullptr);
     m_refreshing = false;
     refreshValues();
     refreshDisplay();
     refreshRendererForm();
+}
+
+void RenderSettingsViewPanel::fillPassCombo() {
+    m_passCombo->clear();
+    m_passCombo->addItem(tr("None"), QString());
+    const std::vector<SdfPath> passes = currentStage() ? renderPassPrims(currentStage()->usdStage()) : std::vector<SdfPath>();
+    for (const SdfPath& path : passes) {
+        m_passCombo->addItem(text(path.GetName()), text(path.GetString()));
+        m_passCombo->setItemData(m_passCombo->count() - 1, text(path.GetString()), Qt::ToolTipRole);
+    }
+    m_passCombo->setCurrentIndex(m_passPath.IsEmpty() ? 0 : std::max(0, m_passCombo->findData(text(m_passPath.GetString()))));
+    m_passCombo->setEnabled(currentStage() != nullptr);
+    m_passCreate->setEnabled(currentStage() != nullptr);
+    m_passDuplicate->setEnabled(passPrim().IsValid());
+    m_passDelete->setEnabled(passPrim().IsValid());
+    const bool renderable = currentStage() && !passesToRender(currentStage()->usdStage()).empty();
+    m_renderPasses->setEnabled(renderable);
+    m_renderPasses->setVisible(renderable);
+
+    std::string problem;
+    if (passPrim()) readRenderPass(currentStage()->usdStage(), m_passPath, &problem);
+    m_passProblem->setText(text(problem));
+    m_passProblem->setVisible(!problem.empty());
+
+    int users = 0;
+    if (passPrim() && settingsPrim()) {
+        const SdfPath fallback = defaultRenderSettings(currentStage()->usdStage());
+        // Those another program renders don't count.
+        for (const SdfPath& path : passesToRender(currentStage()->usdStage())) {
+            const SdfPath settings = passSettings(currentStage()->usdStage()->GetPrimAtPath(path));
+            if ((settings.IsEmpty() ? fallback : settings) == m_settingsPath) ++users;
+        }
+    }
+    m_sharedLabel->setText(tr("Used by %1 passes").arg(users));
+    m_sharedRow->setVisible(users > 1);
+}
+
+void RenderSettingsViewPanel::refreshPassTab() {
+    const int at = m_tabs->indexOf(m_passTab);
+    if (!passPrim()) {
+        if (at >= 0) m_tabs->removeTab(at);
+        m_passTab->hide();
+    } else {
+        if (at < 0) m_tabs->insertTab(0, m_passTab, tr("Pass"));
+        m_passTab->show(currentStage(), m_passPath, resolveRenderSpec(currentStage()->usdStage(), m_settingsPath, nullptr).camera);
+    }
+    // Without a RenderSettings prim there's nothing for the other tabs to edit.
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        m_tabs->setTabEnabled(i, m_tabs->widget(i) == m_passTab || settingsPrim().IsValid());
+    }
 }
 
 void RenderSettingsViewPanel::fillSettingsCombo() {
@@ -863,9 +1101,17 @@ void RenderSettingsViewPanel::fillSettingsCombo() {
     }
     m_settingsCombo->setEnabled(true);
     const std::vector<SdfPath> prims = renderSettingsPrims(currentStage()->usdStage());
-    if (prims.empty()) m_settingsCombo->addItem(tr("(none: defaults)"), QString());
+    const UsdPrim pass = passPrim();
+    if (pass) {
+        const SdfPath fallback = defaultRenderSettings(currentStage()->usdStage());
+        m_settingsCombo->addItem(fallback.IsEmpty() ? tr("Stage's default (none)") : tr("Stage's default (%1)").arg(text(fallback.GetString())),
+                                 QString());
+    } else if (prims.empty()) {
+        m_settingsCombo->addItem(tr("(none: defaults)"), QString());
+    }
     for (const SdfPath& path : prims) m_settingsCombo->addItem(text(path.GetString()), text(path.GetString()));
-    const int index = m_settingsCombo->findData(text(m_settingsPath.GetString()));
+    const SdfPath shown = pass ? passSettings(pass) : m_settingsPath;
+    const int index = shown.IsEmpty() ? 0 : m_settingsCombo->findData(text(shown.GetString()));
     m_settingsCombo->setCurrentIndex(std::max(0, index));
 }
 
@@ -882,7 +1128,13 @@ void RenderSettingsViewPanel::fillRendererCombo() {
         fallback = resolvedRendererId(unauthored);
     }
     const std::shared_ptr<FinalRenderer> fallbackRenderer = FinalRenderers::instance().find(fallback);
-    auto* defaultItem = new QStandardItem(tr("Default (%1)").arg(fallbackRenderer ? text(fallbackRenderer->name()) : tr("none")));
+    // With a pass: its own renderer, or the settings'.
+    const UsdPrim pass = passPrim();
+    const std::string chosen = pass ? passRenderer(pass) : spec.options.renderer;
+    const std::shared_ptr<FinalRenderer> settingsRenderer = FinalRenderers::instance().find(resolvedRendererId(spec));
+    auto* defaultItem = new QStandardItem(
+        pass ? tr("From render settings (%1)").arg(settingsRenderer ? text(settingsRenderer->name()) : tr("none"))
+             : tr("Default (%1)").arg(fallbackRenderer ? text(fallbackRenderer->name()) : tr("none")));
     defaultItem->setData(QString(), Qt::UserRole);
     model->appendRow(defaultItem);
     for (const auto& renderer : renderers) {
@@ -896,18 +1148,18 @@ void RenderSettingsViewPanel::fillRendererCombo() {
         model->appendRow(item);
     }
     // One the prim names that isn't here.
-    if (!spec.options.renderer.empty() && !FinalRenderers::instance().find(spec.options.renderer)) {
-        auto* item = new QStandardItem(tr("%1 (not here)").arg(text(spec.options.renderer)));
-        item->setData(text(spec.options.renderer), Qt::UserRole);
+    if (!chosen.empty() && !FinalRenderers::instance().find(chosen)) {
+        auto* item = new QStandardItem(tr("%1 (not here)").arg(text(chosen)));
+        item->setData(text(chosen), Qt::UserRole);
         model->appendRow(item);
     }
     m_rendererCombo->setModel(model);
-    const int index = m_rendererCombo->findData(text(spec.options.renderer), Qt::UserRole);
+    const int index = m_rendererCombo->findData(text(chosen), Qt::UserRole);
     m_rendererCombo->setCurrentIndex(std::max(0, index));
-    m_rendererCombo->setEnabled(settingsPrim().IsValid());
+    m_rendererCombo->setEnabled(settingsPrim().IsValid() || pass);
 
-    const std::shared_ptr<FinalRenderer> current = FinalRenderers::instance().find(resolvedRendererId(spec));
-    const std::string problem = current ? current->setupProblem() : std::string("No renderer here: ") + spec.options.renderer;
+    const std::shared_ptr<FinalRenderer> current = FinalRenderers::instance().find(rendererId());
+    const std::string problem = current ? current->setupProblem() : std::string("No renderer here: ") + rendererId();
     m_rendererProblem->setText(text(problem));
     m_rendererProblem->setVisible(!problem.empty() && currentStage());
 }
@@ -922,7 +1174,8 @@ void RenderSettingsViewPanel::refreshValues() {
     if (!currentStage()) return;
     m_refreshing = true;
     const std::shared_ptr<FinalRenderer> renderer = FinalRenderers::instance().find(rendererId());
-    const ResolvedSpec spec = resolveRenderSpec(currentStage()->usdStage(), m_settingsPath, renderer.get());
+    ResolvedSpec spec = resolveRenderSpec(currentStage()->usdStage(), m_settingsPath, renderer.get());
+    spec.pass = m_passPath;
 
     fillCameraCombo();
     const int camera = m_cameraCombo->findData(text(spec.camera.GetString()));
@@ -1001,7 +1254,7 @@ void RenderSettingsViewPanel::refreshNodes() {
     const std::shared_ptr<FinalRenderer> renderer = FinalRenderers::instance().find(rendererId());
     const bool tiles = m_tilesX->value() * m_tilesY->value() > 1;
     QStringList names;
-    for (const RenderNode& node : network->nodesFor(rendererId(), tiles, dispatch.rooms)) {
+    for (const RenderNode& node : network->nodesFor(rendererId(), tiles, dispatch.rooms, !m_passPath.IsEmpty())) {
         const QString name = node.peer.name + (node.busy ? tr(" (busy)") : QString());
         if (!names.contains(name)) names.append(name);  // in two of the rooms: once
     }
@@ -1252,7 +1505,12 @@ void RenderSettingsViewPanel::fillAovs() {
             item->setData(Qt::UserRole, text(v.GetString()));
             if (std::find(wasSelected.begin(), wasSelected.end(), v) != wasSelected.end()) item->setSelected(true);
             const std::string& renders = source.empty() ? v.GetName() : source;
-            if (!anyName && std::find(available.begin(), available.end(), renders) == available.end()) {
+            // Light path expressions and primvars have no list to be missing from.
+            TfToken sourceType;
+            if (var) var.GetSourceTypeAttr().Get(&sourceType);
+            const bool listed = sourceType != UsdRenderTokens->lpe && sourceType != UsdRenderTokens->primvar &&
+                                renders.rfind("lpe:", 0) != 0 && renders.rfind("primvars:", 0) != 0;
+            if (!anyName && listed && std::find(available.begin(), available.end(), renders) == available.end()) {
                 item->setText(tr("%1  — %2 can't render it").arg(item->text(), rendererName));
                 item->setToolTip(tr("%1 has no '%2' AOV: its renders leave it out. It renders %3.")
                                      .arg(rendererName, text(renders), offered.join(QStringLiteral(", "))));
@@ -1279,12 +1537,14 @@ void RenderSettingsViewPanel::buildRendererForm() {
     m_formRenderer = rendererId();
     m_fields.clear();
     const std::shared_ptr<FinalRenderer> renderer = FinalRenderers::instance().find(m_formRenderer);
+    m_rendererPage->setGroupSwitch(renderer && renderer->hasSettingGroups(), usdcc::usd::rendererSettingsGrouped());
     if (!renderer) {
         m_rendererPage->setMessage(tr("No renderer."));
         return;
     }
     QApplication::setOverrideCursor(Qt::WaitCursor);
     m_fields = renderer->settingsSchema();
+    m_rendererPage->setSections(text(m_formRenderer), renderer->foldedSettingGroups());
     QApplication::restoreOverrideCursor();
     m_rendererPage->setFields(m_fields, tr("%1 has no settings of its own.").arg(text(renderer->name())));
 }

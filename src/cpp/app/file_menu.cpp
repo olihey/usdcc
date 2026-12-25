@@ -1,4 +1,4 @@
-// File: open, preview, create, sessions, save, close, import, Send To and Exit.
+// File: open, preview, create, sessions, save, close, import, package, Send To and Exit.
 
 #include "app_context.h"
 #include "app_setup.h"
@@ -17,6 +17,7 @@
 #include "usdcc/usd/layer_actions.h"
 #include "usdcc/usd/mesh_import_actions.h"
 #include "usdcc/usd/open_stage_options_panel.h"
+#include "usdcc/usd/package_stage_dialog.h"
 #include "usdcc/usd/prim_context_menu.h"
 #include "usdcc/usd/prim_tree_dialog.h"
 #include "usdcc/usd/recent_files.h"
@@ -363,8 +364,8 @@ void buildFileMenu(AppContext& ctx) {
         closeStageMenu->menuAction()->setVisible(count > 1);
     });
     // With more than one stage, Close All under the stages, past a separator: one
-    // question about unsaved layers and one about the panels, whose only stage to
-    // switch them to is "No stage".
+    // question about unsaved layers and one about the panels, with no stage to switch
+    // them to.
     QObject::connect(closeStageMenu, &QMenu::aboutToShow, &window,
                      [&stageManager, &window, fillStageMenu, closeStageMenu, closeStage]() {
                          fillStageMenu(closeStageMenu, false, closeStage);
@@ -390,8 +391,23 @@ void buildFileMenu(AppContext& ctx) {
     QObject::connect(importAction, &QAction::triggered, &window, [&stageManager, undoManager, &window]() {
         usdcc::usd::mesh_import::importInteractively(stageManager, *undoManager, &window);
     });
-    QObject::connect(fileMenu, &QMenu::aboutToShow, &window,
-                     [&stageManager, importAction]() { importAction->setEnabled(stageManager.currentStage() != nullptr); });
+    // File > Package Stage... (docs/STAGE_PACKAGE.md): the current stage and every file it
+    // uses, into a folder or a .usdz that opens anywhere. Below Save Stage As, before Close
+    // Stage.
+    auto* packageAction = new QAction(QObject::tr("&Package Stage..."), fileMenu);
+    fileMenu->insertAction(closeStageAction, packageAction);
+    packageAction->setObjectName(QStringLiteral("filePackageStage"));
+    packageAction->setStatusTip(QObject::tr("Write the current stage and every file it uses into a folder or a .usdz"));
+    QObject::connect(packageAction, &QAction::triggered, &window, [&stageManager, stageOpener, &window]() {
+        const usdcc::usd::StageRefPtr stage = stageManager.currentStage();
+        if (!stage) return;
+        usdcc::usd::packageStageInteractively(
+            stage->usdStage(), [stageOpener](const QString& path) { stageOpener->open(path); }, &window);
+    });
+    QObject::connect(fileMenu, &QMenu::aboutToShow, &window, [&stageManager, importAction, packageAction]() {
+        importAction->setEnabled(stageManager.currentStage() != nullptr);
+        packageAction->setEnabled(stageManager.currentStage() != nullptr);
+    });
     // File > Exit, last: closing the window, which asks about unsaved layers.
     fileMenu->addSeparator();
     // Send to… (docs/PEERS.md §10.3), filled once the Peers controller is there.

@@ -139,10 +139,11 @@ updates and the viewports' settings stay in `main.cpp`: the node has none of the
 
 ```
 usdcc_node render shot.usda [--settings /Render/Settings] [--frames 1-24[x2]]
+                            [--pass /Render/characters | --all-passes]
                             [--renderer HdEmbreeRendererPlugin] [--camera /cams/main]
                             [--resolution 1920x1080] [--output "renders/<stage>.####.exr"]
                             [--format exr|png] [--tiles 2x2] [--time-limit 600]
-                            [--set embree:ty:maxBounces=8]... [--asset-env prod]
+                            [--set embree:convergedSamplesPerPixel=64]... [--asset-env prod]
 ```
 
 - **The stage opens from its file,** with its resolver context. No session layer, no unsaved
@@ -150,6 +151,9 @@ usdcc_node render shot.usda [--settings /Render/Settings] [--frames 1-24[x2]]
   `USDCC_ASSET_ENV`, else the configuration's ([REMOTE_ASSETS.md](REMOTE_ASSETS.md) §4).
 - **The settings** are the stage's RenderSettings prim, as in the app (FINAL_RENDER.md §2.1).
   Each argument overrides its attribute on the job's snapshot only, never in the file.
+- **A render pass** ([RENDER_PASSES.md](RENDER_PASSES.md)) is `--pass`, with its own settings unless
+  `--settings` names others. `--all-passes` renders each of the stage's, one after the other. A `--json`
+  line has the pass it is about as `pass`.
 - **No camera anywhere** is an error: there's no viewport to borrow one from.
 - **The job goes to a `RenderScheduler` with only the local worker.** The same tiles, retries,
   output names and files as the app.
@@ -175,7 +179,8 @@ usdcc_node serve --join "usdcc://join/...#k=...&s=..." [--join ...]
 
 - **Which rooms:**
   - `--join`: an invite link, joined at start and again after a lost connection. This is
-    PEERS.md §5.3's "rooms joined at start", which isn't built yet; the node needs it first.
+    PEERS.md §5.3's "rooms joined at start", which wasn't built when this was planned; it is
+    since (PEERS.md §14.5).
   - `--public`: every public room found on this machine and network (PEERS.md §14.3), joined as
     they appear. For a team that has one public room and no hub.
 - **Who it renders for:** only fingerprints in `--trust` or `--trust-file`. Others are declined
@@ -280,7 +285,9 @@ finished.
 - **Cancel, Retry, Remove** go to the queue as messages (`cancel`, `retry`, `remove`). An artist
   may do them to their own jobs; `--admin` fingerprints to anyone's.
 - **A notification** to the submitter when a job ends or fails (PEERS.md §10.2), so the artist
-  hears about it in whichever instance they have open.
+  hears about it in whichever instance they have open. A finished job's says how long it took
+  and opens its folder, when this machine reaches the output root. Without a root the frames
+  come after it: a second toast opens the folder once they're there.
 
 **Trust.**
 
@@ -558,7 +565,8 @@ Phase 2 is useful on its own: with it, any farm manager renders usdcc's stages. 
     the job. Tested in `render_queue_fetch` and `render_queue_submit`.
   - Fetched frames go to the user's Pictures folder even under `USDCC_TEST_PROFILE`.
   - `usdcc_node queue` has no `--name`: every queue is "Render queue", which is also what an
-    artist's Render on names it by. §4.4's synopsis shows a `--name`.
+    artist's Render on names it by. §4.4's synopsis shows a `--name`. Fixed since: `queue` reads
+    `--name`, and "Render queue" is only what it is called without one.
   - Every `usdcc_node` start logs an error from Mesh Tools ("the app has no main window here").
   - The queue's web page took 5 s to answer its first request from WSL.
   Still not tried: a second physical machine, the service (phase 5).

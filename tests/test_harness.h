@@ -3,8 +3,9 @@
 // A deliberately tiny test harness (no extra dependency): USDCC_TEST(name)
 // registers a test function, CHECK(cond, fmt, ...) records a pass or prints a
 // failure with a printf-style explanation, and runTests() (test_harness.cpp)
-// runs everything (or only the tests whose names contain argv[1]) and returns
-// non-zero on any failure, which is what CTest looks at. Each test executable
+// runs everything (or only the tests whose names contain the first argument, and with
+// --shard=I/N only every Nth of those) and returns non-zero on any failure, which is
+// what CTest looks at. Each test executable
 // has its own small main() that creates the Qt application object it needs —
 // test_main.cpp (usdcc_tests, no GUI) or ui_test_main.cpp (usdcc_ui_tests).
 //
@@ -29,8 +30,8 @@ std::vector<TestCase>& registry();
 int& failures();
 int& passes();
 
-// Runs the registered tests whose names contain argv[1] (all without it);
-// returns main()'s exit code.
+// Runs the registered tests whose names contain the first argument (all without it),
+// only every Nth of them with --shard=I/N; returns main()'s exit code.
 int runTests(int argc, char** argv);
 
 struct Registrar {

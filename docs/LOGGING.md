@@ -102,6 +102,11 @@ link it, so they share one hub. The rest of the C++ tree stays static. The alter
 the hub living only in the exe and everything else reaching it through a function pointer
 handed over at startup — works but makes every new module a special case; see §10 #2.
 
+The hub is never destroyed. `exit()` runs the static destructors while other threads go on:
+the stream capture's readers, when the command line's `--help` ends the process, or an
+update's download. What they post then still reaches the ring buffer and the sinks left. The
+file sink belongs to `main()`, which flushes it by destroying it, not to the hub's end.
+
 ### 2.3 Repeat collapsing
 
 A record identical to the **previous** one from the same source (same level, category,
@@ -292,8 +297,8 @@ layouts still find it.
   levels that cover what is unchecked, so a category first seen later under a hidden level is
   hidden too. The menu's Pin to Side keeps the filters in a column on the table's left, as a
   ViewPanel's options pin (`OptionsMenuView`: checkboxes under the headings, the tree showing
-  every row); the button, or the column's Unpin, puts them back, and pinning is remembered
-  across a restart. The column follows new sources, categories and counts at most twice a
+  every row). The button is hidden then: the column's Unpin puts them back, and pinning is
+  remembered across a restart. The column follows new sources, categories and counts at most twice a
   second. Next to it a search field (plain text, case and regex toggles) matching message,
   category and details. Filters are a
   `QSortFilterProxyModel`; settings persist with the panel.
@@ -498,7 +503,8 @@ error count. The viewport's GL errors (PLAN.md §6 item 12) did not appear in an
   posted when capture ends, 64 KB at most per record), from threads named "stdout capture" and
   "stderr capture". On shutdown a reader that hasn't seen end-of-file within a second has its
   read cancelled (`CancelSynchronousIo`; POSIX readers poll a stop flag). One capture at a
-  time; `USDCC_NO_STREAM_CAPTURE` turns it off.
+  time; `USDCC_NO_STREAM_CAPTURE` turns it off. For `--help` and wrong arguments, `main()`
+  ends the capture before Qt prints, so the text reaches the terminal.
 - **`writeToOriginalStderr()`**, used by `ConsoleLogSink` and the hub's sink-exception note.
 - **Debug > Emit Test Log Messages** also writes with `printf`, `fprintf(stderr)` and
   `std::cout`, and from a worker thread.

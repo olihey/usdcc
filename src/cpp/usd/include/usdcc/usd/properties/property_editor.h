@@ -90,6 +90,19 @@ public:
     virtual void setReadOnly(bool readOnly);
     bool isReadOnly() const { return m_readOnly; }
 
+    // Shows `value` and reports it as one edit, as if the user had typed it: what a paste
+    // does (docs/VALUE_CLIPBOARD.md §5). `description` names the undo step, with %1 for the
+    // attribute's name ("Paste %1"); without one it is an edit like any other. False, and
+    // nothing happens, when the editor is read-only or `value` is empty.
+    bool applyValue(const PXR_NS::VtValue& value, const QString& description = QString());
+    // During applyValue(): its description. Empty at any other time.
+    const QString& editDescription() const { return m_editDescription; }
+
+    // The hints the editor was made with: createPropertyEditor() keeps them here. What a
+    // conversion onto this editor's type has to respect is in them.
+    const EditorHints& hints() const { return m_hints; }
+    void setHints(EditorHints hints) { m_hints = std::move(hints); }
+
     // True for the read-only text shown for a type no editor handles yet.
     virtual bool isFallback() const { return false; }
 
@@ -114,6 +127,10 @@ protected:
 
     ValueTypeInfo m_info;
     bool m_readOnly = false;
+
+private:
+    EditorHints m_hints;
+    QString m_editDescription;
 };
 
 // How a file is written as an asset path in a layer in `layerDir`: "./tex.png" or

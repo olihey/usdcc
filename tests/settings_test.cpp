@@ -83,6 +83,30 @@ USDCC_TEST(settings_values) {
     CHECK(settings.get<std::string>("Nothing/here", "x") == "x", "get<T>() of an unknown key gives the fallback");
 }
 
+USDCC_TEST(settings_reorder) {
+    Settings settings;
+    for (const char* key : {"A/one", "B/x", "A/two", "A/three", "B/y"}) {
+        settings.define({.key = key, .category = "A", .type = SettingType::Int, .defaultValue = 1});
+    }
+    settings.setValue("A/three", 3);
+    const usdcc::core::SettingDefinition* three = settings.definition("A/three");
+    int signals = 0;
+    auto defined = settings.defined.connect([&signals](const std::string&) { ++signals; });
+    auto changed = settings.changed.connect([&signals](const std::string&) { ++signals; });
+    const auto order = [&settings]() {
+        std::string keys;
+        for (const usdcc::core::SettingDefinition* definition : settings.definitions()) keys += definition->key + " ";
+        return keys;
+    };
+    settings.reorder({"A/three", "A/none", "A/one", "A/three", "A/two"});
+    CHECK(order() == "A/three B/x A/one A/two B/y ", "the keys named are in that order, in the places they had: %s", order().c_str());
+    CHECK(settings.get<int>("A/three") == 3 && settings.definition("A/three") == three && signals == 0,
+          "with their values and definitions, and nothing is announced");
+    settings.reorder({});
+    settings.reorder({"B/y"});
+    CHECK(order() == "A/three B/x A/one A/two B/y ", "none and one change nothing: %s", order().c_str());
+}
+
 USDCC_TEST(settings_definitions) {
     Settings settings;
     CHECK(!settings.define({.key = "", .category = "A", .type = SettingType::Bool, .defaultValue = false}),

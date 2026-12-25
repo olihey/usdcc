@@ -22,10 +22,12 @@ add_executable(usdcc_tests
     create_stage_test.cpp
     damaged_files_test.cpp
     dependencies_test.cpp
+    stage_package_test.cpp
     asset_path_sites_test.cpp
     asset_path_actions_test.cpp
     dependency_files.h
     final_render_test.cpp
+    render_pass_test.cpp
     render_network_test.cpp
     node_test.cpp
     theme_css_test.cpp
@@ -70,6 +72,7 @@ add_executable(usdcc_tests
     curve_normals_example_test.cpp
     ../src/plugins/curve_normals_example/curve_normals.cpp
     property_categorizer_test.cpp
+    renderer_hints_test.cpp
     relationship_targets_test.cpp
     rotate_tool_test.cpp
     scene_bounds_test.cpp
@@ -89,6 +92,7 @@ add_executable(usdcc_tests
     stage_sync_test.cpp
     undo_manager_test.cpp
     usda_syntax_test.cpp
+    value_convert_test.cpp
     value_type_info_test.cpp
     variant_actions_test.cpp
     version_test.cpp
@@ -100,6 +104,7 @@ add_executable(usdcc_tests
     xform_stack_test.cpp
     xform_target_test.cpp
     anim_edit_test.cpp
+    anim_paste_test.cpp
 )
 target_link_libraries(usdcc_tests PRIVATE usdcc_tools usdcc_usd usdcc_usd_ui Qt6::Core)
 # The version check (docs/UPDATES.md §9), which is the app's.
@@ -180,6 +185,8 @@ add_executable(usdcc_ui_tests
     outliner_scroll_test.cpp
     prim_tree_dialog_test.cpp
     property_row_test.cpp
+    value_clipboard_test.cpp
+    value_paste_test.cpp
     property_sheet_refresh_test.cpp
     asset_path_test.cpp
     asset_picker_test.cpp
@@ -223,6 +230,7 @@ add_executable(usdcc_ui_tests
     panel_maximizer_test.cpp
     peers_panel_test.cpp
     shared_stages_test.cpp
+    package_stage_dialog_test.cpp
     render_queue_test.cpp
     workspace_test.cpp
 )
@@ -248,7 +256,8 @@ target_compile_definitions(usdcc_ui_tests PRIVATE USDCC_SOURCE_DIR="${CMAKE_SOUR
 # (asset_picker_save_test.cpp), and sharing a stage on one (shared_stages_server_test.cpp): the protocol plugin, registered at start, and the server's sockets.
 # Only with WebDAV in the build (docs/BUILD_OPTIONS.md).
 if(USDCC_BUILD_WEBDAV)
-    target_sources(usdcc_ui_tests PRIVATE asset_answers_test.cpp asset_picker_save_test.cpp shared_stages_server_test.cpp)
+    target_sources(usdcc_ui_tests PRIVATE asset_answers_test.cpp asset_picker_save_test.cpp shared_stages_server_test.cpp
+                                          package_stage_server_test.cpp)
     target_compile_definitions(usdcc_ui_tests PRIVATE USDCC_UI_TESTS_WEBDAV_PROTOCOL_DIR="${CMAKE_BINARY_DIR}/plugins/webdav/usd")
     add_dependencies(usdcc_ui_tests usdccWebDavProtocol)
 endif()
@@ -285,6 +294,7 @@ add_executable(usdcc_python_tests
     startup_scripts_test.cpp
     validation_python_test.cpp
     stage_diff_python_test.cpp
+    stage_package_python_test.cpp
     viewport_camera_test.cpp
     viewport_renderer_python_test.cpp
     mdl_python_test.cpp
@@ -400,11 +410,30 @@ foreach(_usdcc_test usdcc_tests usdcc_ui_tests usdcc_python_tests)
     usdcc_deploy_core_library(${_usdcc_test} usdcc_usd usdcc_tools usdcc_ui usdcc_peers usdcc_render usdcc_usd_ui)
     # OpenUSD's Python DLL rather than vcpkg's (see UsdccPython.cmake).
     usdcc_deploy_python(${_usdcc_test})
-    add_test(NAME ${_usdcc_test} COMMAND ${_usdcc_test})
+    if(NOT _usdcc_test STREQUAL "usdcc_ui_tests")
+        add_test(NAME ${_usdcc_test} COMMAND ${_usdcc_test})
+    endif()
+endforeach()
+
+# Logging while the process ends (log_exit_test.cpp): a program of its own, as it's the static
+# destructors after main() that it tests.
+add_executable(usdcc_log_exit_test log_exit_test.cpp)
+target_link_libraries(usdcc_log_exit_test PRIVATE usdcc_core)
+usdcc_deploy_core_library(usdcc_log_exit_test)
+add_test(NAME usdcc_log_exit_test COMMAND usdcc_log_exit_test)
+set_tests_properties(usdcc_log_exit_test PROPERTIES TIMEOUT 60)
+
+# usdcc_ui_tests, the longest of the tests, in shards that ctest -j runs at once: each takes every
+# Nth test (test_harness.cpp) and has a settings folder of its own (ui_test_main.cpp).
+set(USDCC_UI_TEST_SHARDS 4 CACHE STRING "how many ctest tests usdcc_ui_tests is split into")
+set(_usdcc_ui_test_shards "")
+foreach(_shard RANGE 1 ${USDCC_UI_TEST_SHARDS})
+    add_test(NAME usdcc_ui_tests_${_shard} COMMAND usdcc_ui_tests --shard=${_shard}/${USDCC_UI_TEST_SHARDS})
+    list(APPEND _usdcc_ui_test_shards usdcc_ui_tests_${_shard})
 endforeach()
 
 # No window ever appears; the widgets still lay out and paint.
-set_tests_properties(usdcc_ui_tests usdcc_python_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+set_tests_properties(${_usdcc_ui_test_shards} usdcc_python_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 if(WIN32)
     # USD's DLLs and plugins aren't next to the executables; Qt's are (vcpkg's
@@ -426,7 +455,7 @@ if(WIN32)
              "QT_PLUGIN_PATH=set:${_usdcc_vcpkg_dir}/Qt6/plugins")
     endif()
     set_tests_properties(usdcc_tests PROPERTIES ENVIRONMENT_MODIFICATION "${_usdcc_test_env}")
-    set_tests_properties(usdcc_ui_tests usdcc_python_tests PROPERTIES ENVIRONMENT_MODIFICATION "${_usdcc_ui_test_env}")
+    set_tests_properties(${_usdcc_ui_test_shards} usdcc_python_tests PROPERTIES ENVIRONMENT_MODIFICATION "${_usdcc_ui_test_env}")
     set_target_properties(
         usdcc_tests usdcc_ui_tests usdcc_python_tests
         PROPERTIES
@@ -441,7 +470,7 @@ else()
     if(NOT APPLE)
         list(APPEND _usdcc_test_env "LD_LIBRARY_PATH=path_list_prepend:${USD_INSTALL}/lib")
     endif()
-    set_tests_properties(usdcc_tests usdcc_ui_tests usdcc_python_tests
+    set_tests_properties(usdcc_tests ${_usdcc_ui_test_shards} usdcc_python_tests
                          PROPERTIES ENVIRONMENT_MODIFICATION "${_usdcc_test_env}")
 endif()
 
@@ -454,7 +483,7 @@ set_tests_properties(usdcc_schema_info PROPERTIES ENVIRONMENT_MODIFICATION
     "${_usdcc_schema_info_env};PXR_PLUGINPATH_NAME=path_list_append:${CMAKE_SOURCE_DIR}/test_data/schemas/usdccTestSchemas")
 # And the Schemas panel's Apply to Them, which needs a codeless API registered.
 add_test(NAME usdcc_ui_schema_adopt COMMAND usdcc_ui_tests schema_explorer_adopt)
-get_test_property(usdcc_ui_tests ENVIRONMENT_MODIFICATION _usdcc_ui_schema_env)
+get_test_property(usdcc_ui_tests_1 ENVIRONMENT_MODIFICATION _usdcc_ui_schema_env)
 set_tests_properties(usdcc_ui_schema_adopt PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" ENVIRONMENT_MODIFICATION
     "${_usdcc_ui_schema_env};PXR_PLUGINPATH_NAME=path_list_append:${CMAKE_SOURCE_DIR}/test_data/schemas/usdccTestSchemas")
 # And what the panel says of a schema its library no longer has, and Delete Library:
@@ -520,6 +549,8 @@ if(USDCC_PYTHON_EXECUTABLE)
     add_test(NAME usdcc_pack_tools COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/pack_tools_test.py")
     # Cycles' shader nodes as USD definitions (docs/CYCLES_NODES.md §3), as the cycles pack writes them.
     add_test(NAME usdcc_cycles_shaders COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/cycles_shaders_test.py")
+    # Cycles' render settings laid out as Blender's are (docs/RENDERER_HINTS.md §5), tools/cycles_renderer_hints.py.
+    add_test(NAME usdcc_cycles_renderer_hints COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/cycles_renderer_hints_test.py")
     # The check of the comments' form (docs/COMMENTS.md §6), tools/comments.py.
     add_test(NAME usdcc_comment_check COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/comment_check_test.py")
 endif()
@@ -528,6 +559,8 @@ endif()
 # check tools/deploy.py runs on each deploy.
 if(USDCC_PYTHON_EXECUTABLE)
     add_test(NAME usdcc_deploy_gpl_qt COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/deploy_gpl_qt_test.py")
+    # A Linux deploy's libraries come from itself or the system, but for a graphics driver's.
+    add_test(NAME usdcc_deploy_linux_libraries COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/deploy_linux_libraries_test.py")
 endif()
 
 # The app itself, started and told to quit (docs/STABILITY.md §4): what no test program
@@ -538,7 +571,7 @@ if(USDCC_PYTHON_EXECUTABLE AND TARGET usdcc_ui_python)
     add_test(NAME usdcc_app_smoke
         COMMAND "${USDCC_PYTHON_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/app_smoke_test.py"
                 --app "$<TARGET_FILE:usdcc>" --data "${CMAKE_SOURCE_DIR}/test_data")
-    get_test_property(usdcc_ui_tests ENVIRONMENT_MODIFICATION _usdcc_app_smoke_environment)
+    get_test_property(usdcc_ui_tests_1 ENVIRONMENT_MODIFICATION _usdcc_app_smoke_environment)
     set_tests_properties(usdcc_app_smoke PROPERTIES TIMEOUT 900)
     if(_usdcc_app_smoke_environment)
         set_tests_properties(usdcc_app_smoke PROPERTIES ENVIRONMENT_MODIFICATION "${_usdcc_app_smoke_environment}")
@@ -781,10 +814,25 @@ add_test(NAME usdcc_harness_crash_check
          COMMAND "${CMAKE_COMMAND}" "-DPROGRAM=$<TARGET_FILE:usdcc_harness_crash_check>"
                  -P "${CMAKE_CURRENT_SOURCE_DIR}/harness_crash_check.cmake")
 
-# The sanitizers' options, in every program here that uses the harness (a sanitizer build only).
+# The sanitizers' options, in every test program here (a sanitizer build only).
 foreach(_usdcc_test_program usdcc_tests usdcc_ui_tests usdcc_python_tests usdcc_assets_tests usdcc_peers_tests
-                            usdcc_harness_crash_check)
+                            usdcc_harness_crash_check usdcc_log_exit_test)
     if(TARGET ${_usdcc_test_program})
         usdcc_sanitizer_options(${_usdcc_test_program})
+    endif()
+endforeach()
+
+# What ctest -j runs at once. The shards of usdcc_ui_tests with anything. usdcc_tests and
+# usdcc_schema_info, the same program with the same settings folder, never together. The other
+# tests one at a time: some share fixed temporary files, and some run single tests of a program
+# that also runs whole.
+get_property(_usdcc_all_tests DIRECTORY PROPERTY TESTS)
+foreach(_usdcc_test ${_usdcc_all_tests})
+    if(_usdcc_test IN_LIST _usdcc_ui_test_shards)
+        continue()
+    elseif(_usdcc_test STREQUAL "usdcc_tests" OR _usdcc_test STREQUAL "usdcc_schema_info")
+        set_property(TEST ${_usdcc_test} APPEND PROPERTY RESOURCE_LOCK usdcc_tests_program)
+    else()
+        set_property(TEST ${_usdcc_test} APPEND PROPERTY RESOURCE_LOCK usdcc_one_at_a_time)
     endif()
 endforeach()

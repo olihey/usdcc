@@ -30,7 +30,7 @@ notes/
 }
 ```
 
-Everything but `id`, `name`, `version` and `api` is optional, so a schema-only plugin has no code at all ([SCHEMAS.md](SCHEMAS.md) plans an explorer and an editor for those). `usd_deferred` lists USD folders as `usd` does, but ones usdcc doesn't register at its start: something else does when it can, as the app does for the Arnold pack once Settings names an Arnold ([USD_PLUGINS.md](USD_PLUGINS.md) §3). The plugin is shown as a USD one either way, and the Plugins panel lists what was registered from such a folder by the scan, or the folder as not in use. `python.requires` are packages the app installs when asked, and `python.indexes` extra https package indexes they come from, shown before installing ([PYTHON_PACKAGES.md](PYTHON_PACKAGES.md) §4).
+Everything but `id`, `name`, `version` and `api` is optional, so a schema-only plugin has no code at all ([SCHEMAS.md](SCHEMAS.md) plans an explorer and an editor for those). `usd_deferred` lists USD folders as `usd` does, but ones usdcc doesn't register at its start: something else does when it can, as the app does for the Arnold pack once Settings names an Arnold ([USD_PLUGINS.md](USD_PLUGINS.md) §3). The plugin is shown as a USD one either way, and the Plugins panel lists what was registered from such a folder by the scan, or the folder as not in use. `renderer_hints` lists JSON files, relative to the plugin's folder, that lay out a render delegate's settings in groups ([RENDERER_HINTS.md](RENDERER_HINTS.md) §3). `python.requires` are packages the app installs when asked, and `python.indexes` extra https package indexes they come from, shown before installing ([PYTHON_PACKAGES.md](PYTHON_PACKAGES.md) §4).
 
 ```python
 # python/notes/__init__.py
@@ -88,6 +88,7 @@ A plugin in your own folder wins over a shipped one with the same id; the other 
 | Views of primvars | `usdcc.primvars.register_view(id, label, cls, applies=None)` with a `usdcc.ui.PrimvarView` subclass: a tab of the Primvars panel and a panel type of its own ([PRIMVAR_VIEWER.md](PRIMVAR_VIEWER.md) §15); [src/plugins/primvar_histogram_example](../src/plugins/primvar_histogram_example) is an example |
 | Primvars drawn in viewports | `usdcc.primvars.register_visualizer(id, label, build, prim_types=..., names=..., ...)`: lines in the viewports' Visualize menu, built on the main thread ([PRIMVAR_VISUALIZERS.md](PRIMVAR_VISUALIZERS.md) §9); [src/plugins/primvar_spikes_example](../src/plugins/primvar_spikes_example) is an example |
 | Schemas, render delegates | A folder named in the manifest's `"usd"`, or in `"usd_deferred"` when something else registers it |
+| A render delegate's settings in groups | A hints file named in the manifest's `"renderer_hints"` ([RENDERER_HINTS.md](RENDERER_HINTS.md)) |
 | Settings | `plugin.settings.value(key, default)`, `set_value(key, value)`, JSON values, one group per plugin in `usdcc.ini` |
 | Logging | `plugin.log`, a logger with the source `plugin:<id>` in the Log panel |
 
@@ -293,7 +294,8 @@ author, and no helper is planned.
 | **6. C++ plugins** | Loading, the `built_for` check, `usdcc::plugin::Host`, `usdcc_add_plugin()`, SDK in the deploy, example with a panel and tool, [PLUGIN_SDK.md](PLUGIN_SDK.md) | **Done** |
 
 **Later:** plugin-provided attribute editors (`createPropertyEditor()` needs a registry first), plugin icons for prim types, Reload, an Install button
-for Python modules (§3.10).
+for Python modules (§3.10). Reload ([PLUGIN_DEV.md](PLUGIN_DEV.md)) and the Plugins panel's Install Packages
+([PYTHON_PACKAGES.md](PYTHON_PACKAGES.md)) are built since; the other two aren't.
 
 ## 5. Tested, and not
 
@@ -315,7 +317,7 @@ C++ and Python examples. **This caught a real bug:** at first it failed to load,
 - **Render delegates and file formats from a plugin folder:** only a schema was tried (§3.1).
 - **Compiled packages bringing their own USD libraries or Qt,** which the block list only stops by name (§3.10).
 - **The Python tests in Debug: the hang seen here no longer reproduces.** When this was written, two of the 42 Python tests hung in Debug (`python_exit_criterion`, `python_app_api`):
-  a binding taking a list, such as `usdcc.usd.select()`, hung in pybind11 before reaching the binding's code. Retried on 2026-11-05 against the `usd_typhoon` OpenUSD build,
+  a binding taking a list, such as `usdcc.usd.select()`, hung in pybind11 before reaching the binding's code. Retried on 2026-11-05 against the OpenUSD 26.08 build,
   after the merge with the settings and toast work: all three suites pass in Debug (the Python one 45 tests), also with Debug tests loading Release-built `_ui.pyd`/`_usd.pyd`
   from the shared `build/python/usdcc`. That clone's OpenUSD wasn't available to compare, so the cause wasn't found. Two Debug build problems were fixed on the way: `/bigobj`
   for `value_type_info.cpp` (C1128 unoptimised), and TBB's debug mode against the release TBB (FindUSD.cmake). If it comes back, `tools/native_stacks.py <pid>` (dbghelp
@@ -324,7 +326,7 @@ C++ and Python examples. **This caught a real bug:** at first it failed to load,
 - **A real mouse drag with a C++ tool,** as for Python's above. The example's Drop Locator tool has been loaded and selected but never driven. The test plugin's tool, much like it, was driven through the `Tool` methods.
 - **A C++ plugin with Python or USD parts too.** The code activates the library, then the Python, but no test has both.
 - **`inline` state across DLLs:** a search of the headers found no function-local statics or mutable globals, but it was a text search.
-- **Linux and macOS:** only Windows has been run.
+- **Linux and macOS:** only Windows had been run then. CI's Linux and macOS jobs run the tests since; the checks "in the app" of this page were made on Windows.
 
 ## 6. Decisions
 

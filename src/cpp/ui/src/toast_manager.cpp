@@ -2,6 +2,7 @@
 
 #include "usdcc/core/settings.h"
 #include "usdcc/ui/app_settings.h"
+#include "usdcc/ui/file_manager.h"
 #include "usdcc/ui/scaled_metrics.h"
 
 #include <QEvent>
@@ -130,6 +131,10 @@ int ToastManager::show(const core::ToastRequest& request, const QList<ToastActio
                     request.durationMs < 0 ? defaultDurationMs(request.kind.value_or(ToastKind::Info))
                                            : request.durationMs,
                     actions};
+    if (!request.folder.empty()) {
+        const QString folder = QString::fromStdString(request.folder);
+        pending.actions.append({openInFileManagerText(), [folder]() { openInFileManager(folder); }});
+    }
     // The same toast again, while it is up (or waiting): counted, not stacked.
     for (ToastWidget* toast : visibleToasts()) {
         if (toast->kind() == pending.kind && toast->title() == pending.title && toast->body() == pending.body) {

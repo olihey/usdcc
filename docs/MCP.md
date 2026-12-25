@@ -52,10 +52,10 @@ httpx2, pyjwt, opentelemetry-api, jsonschema, sse-starlette, and pywin32 on Wind
 |---|---|
 | Everything a tool does | The embedded interpreter with `usdcc.usd`, `usdcc.app`, `usdcc.tools`, `usdcc.settings`, `usdcc.physics`, and `pxr` |
 | One undo step per call | `ScriptRunner`: a global edit around a run, "(failed)" when it raised |
-| A run's output | `RunCapture`, a log sink attached for the run (in `script_editor_side_panel.cpp`) |
+| A run's output | `RunCapture`, a log sink attached for the run (a header of its own, `run_capture.h`, since the VS Code link) |
 | The log | `LogHub::snapshot()`, 10 000 records with a sequence number each |
 | A picture without the screen | `captureWindowPreview()` and `HydraViewportWindow::grabFrame()` ([SESSIONS.md](SESSIONS.md) §6.2) |
-| HTTP | `Qt6Network.dll` is already built by vcpkg (a default feature of `qtbase`); nothing links it yet |
+| HTTP | `Qt6Network.dll` is already built by vcpkg (a default feature of `qtbase`). Peers links it since, and its `PageServer` (`src/cpp/peers/src/page_server.cpp`) is an HTTP server written by hand |
 | JSON | `QJsonDocument`, used in nine files |
 | A clean profile | `USDCC_TEST_PROFILE` moves settings, plugins and layouts |
 | Calls without dialogs | The bindings (`app_module.cpp`, `usd/python`) open no message box or file dialog; `load_session(discard_unsaved=False)` refuses instead of asking. A plugin's menu action still can |
@@ -67,14 +67,19 @@ httpx2, pyjwt, opentelemetry-api, jsonschema, sse-starlette, and pywin32 on Wind
    ([SCRIPTING.md](SCRIPTING.md) §3.3). Requests arrive on another thread and are queued.
 3. **`ScriptRunner` returning what happened:** the output, the traceback, the last expression's
    value and the undo steps, with the step's name given by the caller. `RunCapture` moves out of
-   the Script Editor to be shared.
+   the Script Editor to be shared. Partly there since the VS Code link
+   ([VSCODE.md](VSCODE.md)): `ScriptRunner::execute()` takes the step's name and returns a
+   `Result` with the error and the number of undo steps, and `RunCapture` is shared. The last
+   expression's value is still missing.
 4. **Python can't yet ask for** a picture, the log's records, the menu's actions, or whether a
    dialog is open. Four small bindings in `_usdcc_app`.
 5. **Stopping a script.** There is none ([SCRIPTING.md](SCRIPTING.md) §10), and an AI will write a
    loop that doesn't end. `PyErr_SetInterrupt()` can't be used: the runtime starts Python with
    `install_signal_handlers = 0`. `PyThreadState_SetAsyncExc()` on the main thread's state, from
    the server's thread, raises between two bytecodes; it can't break a long call into C++ (a stage
-   open). *Not tried yet.* It would give the Script Editor its Stop button too.
+   open). *Not tried yet.* It would give the Script Editor its Stop button too. Built since
+   another way, for the VS Code link: `PythonRuntime::stop()` asks through `Py_AddPendingCall`,
+   so a run stops between two bytecodes. The Script Editor has no Stop button yet.
 6. **Settings, a command-line switch and a status-bar mark** (§7).
 7. **A stdio bridge,** for clients that only start a local program (§6).
 

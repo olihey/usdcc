@@ -30,12 +30,14 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolButton>
+#include <QTreeWidget>
 
 #include <chrono>
 #include <filesystem>
@@ -44,6 +46,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <vector>
 
 using namespace usdcc::usd;
 namespace assets = usdcc::assets;
@@ -199,6 +202,9 @@ USDCC_TEST(asset_picker_save_on_a_server) {
     {
         AssetPickerDialog dialog(options);
         waitForListing(dialog);
+        auto* newFolder = dialog.findChild<QToolButton*>(QStringLiteral("assetNewFolder"));
+        CHECK(newFolder && newFolder->isEnabled() && dialog.acceptButton()->isEnabled(),
+              "New Folder and Save are on where a server takes files");
         CHECK(dialog.saveNote() == QStringLiteral("Saves to test"), "the note names the server a save goes to: %s",
               dialog.saveNote().toUtf8().constData());
         int asked = 0;
@@ -240,6 +246,41 @@ USDCC_TEST(asset_picker_save_on_a_server) {
         waitForListing(dialog);
         CHECK(dialog.saveNote().startsWith(QStringLiteral("Can't save here")),
               "where every server is read-only, the note says so: %s", dialog.saveNote().toUtf8().constData());
+        auto* newFolder = dialog.findChild<QToolButton*>(QStringLiteral("assetNewFolder"));
+        CHECK(newFolder && !newFolder->isEnabled() && newFolder->toolTip() == dialog.saveNote(),
+              "New Folder is greyed out, its tooltip saying why");
+        auto* note = dialog.findChild<QLabel*>(QStringLiteral("assetSaveNote"));
+        CHECK(note && note->property("severity").toString() == QStringLiteral("warning"), "the note is drawn as a warning");
+        dialog.fileNameEdit()->setText(QStringLiteral("other"));
+        CHECK(!dialog.acceptButton()->isEnabled() && dialog.acceptButton()->toolTip() == dialog.saveNote(),
+              "so is Save, with a name typed too");
+        QTemporaryDir disk;
+        dialog.navigate(disk.path());
+        waitForListing(dialog);
+        CHECK(newFolder && newFolder->isEnabled() && dialog.acceptButton()->isEnabled() &&
+                  note && note->property("severity").toString().isEmpty(),
+              "and both are back on in a folder on disk, without the warning");
+        dialog.navigate(QStringLiteral("webdav://studio/shots/"));
+        waitForListing(dialog);
+        dialog.fileNameEdit()->setText(disk.filePath(QStringLiteral("other.usda")));
+        CHECK(dialog.acceptButton()->isEnabled(), "a whole path typed there can be saved");
+        dialog.fileNameEdit()->clear();
+
+        // Enter in the path bar still goes there, with Save off.
+        dialog.show();
+        dialog.activateWindow();
+        dialog.pathEdit()->setFocus();
+        QCoreApplication::processEvents();
+        CHECK(dialog.pathEdit()->hasFocus() && !dialog.acceptButton()->isEnabled(), "in the path bar, with Save off");
+        dialog.pathEdit()->setText(QStringLiteral("webdav://studio/"));
+        QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+        QCoreApplication::sendEvent(dialog.pathEdit(), &enter);
+        waitForListing(dialog);
+        CHECK(dialog.location() == QStringLiteral("webdav://studio/"), "Enter goes to the folder typed: %s",
+              dialog.location().toUtf8().constData());
+        dialog.entriesView()->setFocus();
+        dialog.navigate(QStringLiteral("webdav://studio/shots/"));
+        waitForListing(dialog);
         dialog.fileNameEdit()->setText(QStringLiteral("other.usda"));
         dialog.accept();
         CHECK(dialog.QDialog::result() != QDialog::Accepted && dialog.statusLabel()->text().startsWith(QStringLiteral("Can't save here")),
@@ -364,4 +405,49 @@ USDCC_TEST(create_stage_as_file_in_the_asset_picker) {
     answerNextPicker([](AssetPickerDialog* dialog) { dialog->reject(); }, &shown);
     CHECK(!createStageAsFileInteractively(stages, nullptr) && shown && stages.stages().size() == 2, "Cancel creates nothing");
     for (const StageRefPtr& stage : std::vector<StageRefPtr>(stages.stages())) stages.closeStage(stage);
+}
+
+USDCC_TEST(save_stage_as_sees_a_server_added_since_the_stage_opened) {
+    ScopedScale scale;
+    if (!webdavAvailable()) {
+        CHECK(false, "the WebDAV protocol plugin isn't loaded");
+        return;
+    }
+    Servers servers;
+    StageManager stages;
+    const StageRefPtr stage = stages.createStage();
+    stage->usdStage()->DefinePrim(PXR_NS::SdfPath("/Made"));
+
+    // As Edit > Asset Servers saves one while the stage is open: a name by itself.
+    assets::Endpoint late = servers.config.endpoints["test"];
+    late.id = "late";
+    servers.config.endpoints["late"] = late;
+    assets::setDefaultConfig(servers.config);
+    const assets::Context* opened = stage->usdStage()->GetPathResolverContext().Get<assets::Context>();
+    CHECK(opened && !opened->stack("webdav", "late"), "the stage's own context keeps the servers it was opened with");
+
+    bool shown = false;
+    answerNextPicker(
+        [](AssetPickerDialog* dialog) {
+            dialog->navigate(QStringLiteral("webdav://"));
+            waitForListing(*dialog);
+            CHECK(!dialog->entriesView()->findItems(QStringLiteral("late"), Qt::MatchExactly).isEmpty(),
+                  "the server added since is among the servers");
+            dialog->navigate(QStringLiteral("webdav://late/shots/"));
+            waitForListing(*dialog);
+            CHECK(dialog->saveNote() == QStringLiteral("Saves to late"), "and can be saved to: %s",
+                  dialog->saveNote().toUtf8().constData());
+            dialog->fileNameEdit()->setText(QStringLiteral("late.usda"));
+            dialog->accept();
+            // Refused, it stays open: closed all the same, or nothing below is reached.
+            if (dialog->QDialog::result() != QDialog::Accepted) dialog->reject();
+        },
+        &shown);
+    const StageRefPtr saved = saveStageAsInteractively(stages, stage, nullptr);
+    CHECK(shown, "Save Stage As asks in the asset picker");
+    CHECK(readFile(servers.testFolder.root / "shots/late.usda").find("Made") != std::string::npos,
+          "the file is written through that server");
+    CHECK(saved && saved != stage && saved->usdStage()->GetRootLayer()->GetIdentifier() == "webdav://late/shots/late.usda",
+          "and the stage goes on in it");
+    for (const StageRefPtr& each : std::vector<StageRefPtr>(stages.stages())) stages.closeStage(each);
 }

@@ -540,7 +540,7 @@ void DopeSheetViewPanel::showMenu(const QPoint& position) {
         if (!isPicked(key->first, key->second)) pickKey(key->first, key->second, false);
     }
     const StageRefPtr stage = currentStage();
-    QMenu menu(this);
+    QMenu menu(window());
     QAction* copy = menu.addAction(tr("Copy Keys"), this, &DopeSheetViewPanel::copyPicked);
     copy->setShortcut(QKeySequence::Copy);
     copy->setEnabled(!m_picked.empty());

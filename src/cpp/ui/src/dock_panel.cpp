@@ -67,12 +67,8 @@ PanelMenuButton* DockPanel::optionsButton() {
         menu->addSeparator();
         populateOptionsMenu(menu);
     });
-    // Pinned, the button unpins. With an options panel, it opens that, not the menu.
+    // With an options panel, the button opens that, not the menu.
     m_optionsButton->setClickHandler([this]() {
-        if (m_pinned) {
-            setOptionsPinned(false);
-            return true;
-        }
         if (!hasOptionsPanel()) return false;
         showOptionsPopup();
         return true;
@@ -322,9 +318,8 @@ void DockPanel::setOptionsPinned(bool pinned) {
             m_menuView = nullptr;
         }
     }
-    m_optionsButton->setCheckable(true);
-    m_optionsButton->setChecked(pinned);
-    m_optionsButton->setToolTip(pinned ? tr("Unpin the options") : tr("Panel options"));
+    // The column has its own Unpin, and the toolbar beside it is short of room.
+    m_optionsButton->setVisible(!pinned);
     QSettings settings = appSettings();
     settings.setValue(QStringLiteral("ViewPanel/optionsPinned/") + objectName(), pinned);
 }
@@ -361,7 +356,8 @@ void DockPanel::setTabWorkspaceMenu(TabWorkspaceMenu factory) { tabWorkspaceMenu
 bool DockPanel::eventFilter(QObject* watched, QEvent* event) {
     if (watched == tabWidget() && event->type() == QEvent::ContextMenu) {
         auto* menuEvent = static_cast<QContextMenuEvent*>(event);
-        QMenu* menu = tabWidget()->buildContextMenu(nullptr);
+        // Parented to the top-level window, as PanelMenuButton's: ADS's own would be the tab's.
+        QMenu* menu = tabWidget()->buildContextMenu(new QMenu(tabWidget()->window()));
         // ADS's Detach (and Pin) and Close in one group, without its divider;
         // then the workspaces.
         for (QAction* action : menu->actions()) {

@@ -48,12 +48,12 @@ CI_PLATFORMS = {
     "win-arm64": ("windows", "arm64", "windows-11-arm"),
     "linux-x64": ("linux", "x64", "ubuntu-24.04"),
     "linux-arm64": ("linux", "arm64", "ubuntu-24.04-arm"),
-    "macos-arm64": ("macos", "arm64", "macos-15"),
+    "macos-arm64": ("macos", "arm64", "macos-26"),
 }
 SETS = ("standard", "optional", "local")
 _KEYS = {"repository", "commit", "version", "submodules", "patches", "downloads", "sdks", "cmake", "targets",
          "install_prefix", "install_components", "licenses", "platforms", "license", "set", "publish", "check",
-         "hook", "preloaded", "project"}
+         "hook", "preloaded", "project", "renderer_hints"}
 _REQUIRED = {"repository", "commit", "platforms", "license", "set"}
 
 
@@ -82,6 +82,9 @@ def load(pack):
         fail(f"{file}: missing {', '.join(missing)}")
     if "cmake" not in spec and "hook" not in spec:
         fail(f"{file}: needs \"cmake\", or a \"hook\" that builds it")
+    for name in spec.get("renderer_hints", {}):
+        if not (PINS / "hints" / name).is_file():
+            fail(f"{file}: \"renderer_hints\" names {name}, which isn't in {PINS / 'hints'}")
     if spec.get("project") and not (PINS / spec["project"] / "CMakeLists.txt").is_file():
         fail(f"{file}: \"project\" names {spec['project']}, which has no CMakeLists.txt in {PINS}")
     if spec["set"] not in SETS:
@@ -98,6 +101,8 @@ def describe(pack):
         patches.append(PINS / spec["hook"])
     if spec.get("project"):
         patches += sorted(file for file in (PINS / spec["project"]).rglob("*") if file.is_file())
+    # The renderer hints it carries: a change to them is a new pack.
+    patches += [PINS / "hints" / name for name in spec.get("renderer_hints", {})]
 
     hashed = f"usd={usd['base']}\n"
     for file in usd_asset.platform_patches(REPO / "deps"):

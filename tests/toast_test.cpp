@@ -9,6 +9,7 @@
 
 #include "usdcc/core/log.h"
 #include "usdcc/core/settings.h"
+#include "usdcc/ui/file_manager.h"
 #include "usdcc/ui/log_panel.h"
 #include "usdcc/ui/main_window.h"
 #include "usdcc/ui/scaled_metrics.h"
@@ -17,10 +18,15 @@
 #include "usdcc/ui/toast_manager.h"
 
 #include <QApplication>
+#include <QDesktopServices>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QEnterEvent>
+#include <QFileInfo>
 #include <QPushButton>
+#include <QTemporaryDir>
 #include <QToolButton>
+#include <QUrl>
 
 #include <functional>
 #include <string>
@@ -62,6 +68,17 @@ struct Window {
         waitFor([this]() { return window.isLayoutSettled(); }, 3000);
     }
     ToastManager& toasts() { return *window.toasts(); }
+};
+
+// Takes the folders the file manager would open, so that a test opens none.
+class OpenedFolders : public QObject {
+    Q_OBJECT
+public:
+    OpenedFolders() { QDesktopServices::setUrlHandler(QStringLiteral("file"), this, "open"); }
+    ~OpenedFolders() override { QDesktopServices::unsetUrlHandler(QStringLiteral("file")); }
+    QStringList folders;
+public Q_SLOTS:
+    void open(const QUrl& url) { folders.append(QDir::cleanPath(url.toLocalFile())); }
 };
 
 ToastRequest request(ToastKind kind, const std::string& title, const std::string& body = {}, int durationMs = 0) {
@@ -267,3 +284,37 @@ USDCC_TEST(toast_from_the_log) {
     record.toast.reset();
     CHECK(!usdcc::ui::ToastLogSink::requestFor(record), "no request for an unmarked record");
 }
+
+USDCC_TEST(toast_opens_its_folder) {
+    Window w;
+    ToastManager& toasts = w.toasts();
+    OpenedFolders opened;
+    QTemporaryDir dir;
+    const QString folder = QDir::cleanPath(QFileInfo(dir.path()).absoluteFilePath());
+
+    // As a render's end says it: through the log, which has no Qt.
+    ToastRequest done{.kind = ToastKind::Success, .title = "Render done"};
+    done.durationMs = ToastRequest::kSticky;
+    done.folder = folder.toStdString();
+    USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Info, "usdcc.test", done, "shot: 2 frame(s)");
+    CHECK(waitFor([&]() { return toasts.visibleToasts().size() == 1; }), "the toast shows");
+    if (toasts.visibleToasts().size() != 1) return;
+    const QList<QPushButton*> buttons =
+        toasts.visibleToasts().front()->findChildren<QPushButton*>(QStringLiteral("toastAction"));
+    CHECK(buttons.size() == 1 && buttons.front()->text() == usdcc::ui::openInFileManagerText(), "with one button, for the folder");
+    if (buttons.size() != 1) return;
+    buttons.front()->click();
+    CHECK(opened.folders == QStringList{folder}, "which opens the folder itself: %s", qPrintable(opened.folders.join(',')));
+    CHECK(waitFor([&]() { return toasts.visibleToasts().isEmpty(); }), "and dismisses the toast");
+
+    opened.folders.clear();
+    CHECK(usdcc::ui::openInFileManager(folder + QStringLiteral("/gone/deeper")) && opened.folders == QStringList{folder},
+          "a folder that's gone opens the nearest one left: %s", qPrintable(opened.folders.join(',')));
+    CHECK(!usdcc::ui::openInFileManager({}), "no folder, nothing to open");
+
+    const int plain = toasts.show(request(ToastKind::Success, "Saved"));
+    CHECK(toasts.toast(plain) && toasts.toast(plain)->findChildren<QPushButton*>(QStringLiteral("toastAction")).isEmpty(),
+          "no button without a folder");
+}
+
+#include "toast_test.moc"

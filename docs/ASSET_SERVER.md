@@ -83,7 +83,9 @@ All checked.
     ETag.
   - No notice of a change on a server: a change is seen at the next resolve or Reload.
   - No conditional fetch: the resolver passes no ETag
-    ([caching_resolver.cpp](../src/cpp/assets/src/caching_resolver.cpp)).
+    ([caching_resolver.cpp](../src/cpp/assets/src/caching_resolver.cpp)). The `usdcc://`
+    protocol's own fetch sends the one it has since it was built
+    ([ASSET_SERVER_IMPLEMENTATION.md](ASSET_SERVER_IMPLEMENTATION.md) §5.3).
   - No certificate authority of a studio's own: nothing in
     [http_client.cpp](../src/cpp/assets/src/http_client.cpp) sets one, so a self-signed server
     is unreachable.
@@ -252,8 +254,8 @@ with their fields.
 3. usdcc sends the bytes to the store with those headers. The store answers `200` with the new
    ETag and version; `412` when someone saved in between; `400` when the content isn't what was
    promised; `403` when a header was changed or the URL has run out.
-4. The store posts its event (§8.1). The server updates the index, makes the revision (§6) and
-   runs the rules (§8.4).
+4. The store posts its event (§8.1). The server updates the index and runs the rules (§8.4).
+   A save makes no revision: a publish does (§6).
 
 - **No call to finish an upload.** The store takes a whole file or none, and decides between two
   writers by itself (tried, sixteen at once). A reader never sees half a file.
@@ -270,9 +272,26 @@ with their fields.
   - The **SHA-256** is fixed at the upload and kept by the server. It's what says two files are
     the same, in a revision, in a job's name, and across stores.
   - A file that arrived around the API without one (§11) gets it from a job (§8.5).
-- **The server is the one writer of `assets.json`,** and writes it with `If-Match` itself, so two
-  people tagging at once don't lose each other's change
-  ([ASSET_BROWSER.md](ASSET_BROWSER.md) §8.3).
+- **`assets.json` is a file like any other, and the server isn't its only writer** (2026-12-18).
+  usdcc's Asset Browser needs no server of this kind
+  ([ASSET_BROWSER.md](ASSET_BROWSER.md) §3.1), so it writes `assets.json`, thumbnails and
+  converted files into `.asset_info` as files, on a disk and on any protocol alike. Here that's
+  `/uploads`, whose condition ("only if it's still the version I read") is what keeps two people
+  tagging at once from losing each other's change
+  ([ASSET_BROWSER.md](ASSET_BROWSER.md) §8.3). An S3 tool or a drive can write them too (§11).
+  The server hears of each as of any write (§8.1) and reads an `assets.json` into its index.
+- **`PATCH /meta` is the same change made by the server,** for a script or a page that would
+  rather send one tag than a file. It reads the file, applies the patch and writes with `If-Match`
+  itself, again when it's refused. To the browser it's an extra
+  ([ASSET_BROWSER.md](ASSET_BROWSER.md) §8.8), not the way.
+- **What the server keeps for itself in `.asset_info`** is its revisions and labels only:
+  `.asset_info/revisions/` and `.asset_info/labels.json` (§6). A client writes, removes and moves
+  nothing there.
+- **Built so** (2026-12-18; until then every folder whose name begins with a dot was the
+  server's). A `.asset_info` isn't moved by itself and nothing is moved to that name, so no move
+  makes a revision; removed as a folder, it keeps what's the server's.
+- **A `.asset_info` isn't among its folder's entries,** and it's listed when it's asked for by
+  its own path: a folder's thumbnails are known in one call.
 - **A move is a copy and a delete in the store,** file by file, started by the server: S3 has no
   rename. No bytes pass through the server. A folder of 100,000 files is 100,000 of each.
 
@@ -369,8 +388,9 @@ revision is a file's, not a folder's ([FILE_REVISIONS.md](FILE_REVISIONS.md), as
   usdcc forgets its answers for those paths and offers "A new revision of Crate. Reload?".
 - **A feed the server can't continue** (its log was lost, `n` is too old) says so, and usdcc asks
   about everything once.
-- **One request for an item:** the manifest says every file and hash, so usdcc knows what it
-  already has and fetches the rest together, before a stage needs them.
+- **One request for several files:** `POST /urls` signs each file it's given, pinned or not,
+  so usdcc can fetch what a stage needs together. A manifest is of one file since revisions
+  are per file ([FILE_REVISIONS.md](FILE_REVISIONS.md) §3), so there is no item to fetch whole.
 - **Offline:** a pinned revision whose answers and files are in the cache opens with no server.
 - **Client work this needs** (§10): answers can be forgotten from outside the resolver.
 
@@ -527,10 +547,14 @@ class Products:
   protocol plugin says how `@<n>` and `@<label>` sit in a path, and usdcc builds the revision
   button, column and menus from that; Approve, Move Label and Show History are its commands,
   calling the server through the protocol so the token stays in C++.
-- **The Asset Browser** ([ASSET_BROWSER.md](ASSET_BROWSER.md)): a server is a library. Manage
-  Libraries gets **Add Server**. Its tags are edited through `/meta` where the user may; search is
-  the server's; thumbnails come with the listing. An item's revisions and labels are in its strip,
-  and Add to Stage offers the newest or the revision shown.
+- **The Asset Browser** ([ASSET_BROWSER.md](ASSET_BROWSER.md)) asks nothing of this server that
+  it doesn't ask of a folder on a disk: a library is a folder at an address, here
+  `usdcc://show/Library`, listed, read and written through this protocol as through any other
+  (§5.2). What the server has beyond that, the browser uses where it's there
+  ([ASSET_BROWSER.md](ASSET_BROWSER.md) §8.8): its search in place of the browser's own index,
+  kind, tags and thumbnail in a listing, `/meta`, the feed, thumbnails a worker made (§8.5), and
+  an item's revisions and labels in its strip, where Add to Stage offers the newest or the
+  revision shown.
 
 ## 11. Without usdcc
 
@@ -541,8 +565,9 @@ class Products:
 | **The store's S3 side:** rclone (also as a mounted drive), Cyberduck, Mountain Duck, any S3 library | Pipeline machines; an artist who needs a drive | A login of the store's, made by the studio's administrator |
 | **The store's WebDAV side** (RustFS has one, checked online, not tried) | The OS's own drives | The same login. Limits below |
 
-- **A change made that way is still known:** the store posts it (§8.1), versions it and the
-  server makes its revision (§6). Tried with the SDK.
+- **A change made that way is still known:** the store posts it (§8.1) and versions it, and
+  the server's index follows. Tried with the SDK. It makes no revision until someone publishes
+  the file (§6).
 - **What that way doesn't have:**
   - It sees the bucket as it is: `.asset_info` is there, virtual assets and revision paths
     aren't. Old versions are reached by S3's own means.
@@ -571,6 +596,8 @@ class Products:
 - **A worker has a token of its own,** which may write generated files and `derived`, nothing
   else.
 - **Single sign-on** when [ACCOUNTS.md](ACCOUNTS.md) is built, not before.
+- **The same users for the render queue, the hub and the relay,** with peer keys tied to users:
+  planned in [DIRECTORY.md](DIRECTORY.md).
 - **What's logged:** who changed what is in every event (§8.2).
 
 ## 13. In a cloud

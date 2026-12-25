@@ -1,0 +1,21 @@
+{
+  "source": "hdGatling of Gatling 0.5.0 (945f47d), read from src/hdGatling/renderDelegate.cpp and tokens.h: not listed by a running delegate",
+  "keys": [
+    "spp",
+    "max-bounces",
+    "rr-bounce-offset",
+    "rr-inv-min-term-prob",
+    "max-sample-value",
+    "filter-importance-sampling",
+    "greyscale-channel-to-rgb",
+    "depth-of-field",
+    "light-intensity-multiplier",
+    "next-event-estimation",
+    "usd-preview-surface-presence-override",
+    "clipping-planes",
+    "medium-stack-size",
+    "max-volume-walk-length",
+    "jittered-sampling",
+    "stage-meters-per-unit"
+  ]
+}

@@ -7,8 +7,10 @@
 
 #include "usdcc/peers/room.h"
 #include "usdcc/usd/render/render_bundle.h"
+#include "usdcc/peers/state.h"
 #include "usdcc/usd/render/render_job.h"
 #include "usdcc/usd/render/render_network.h"
+#include "usdcc/usd/render/render_pass.h"
 #include "usdcc/usd/render/render_scheduler.h"
 #include "usdcc/usd/render/render_spec.h"
 
@@ -25,6 +27,8 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QTemporaryDir>
 
 #include <cmath>
@@ -71,6 +75,7 @@ public:
     std::unique_ptr<RenderTaskHandle> start(const RenderTask& task, TaskCallbacks callbacks) override {
         ++started;
         lastStage = task.stage;
+        lastPass = task.renderPass;
         if (task.settings.count(TfToken("gain"))) gain = VtValue::Cast<float>(task.settings.at(TfToken("gain"))).Get<float>();
         if (hang) return std::make_unique<Handle>();
         FloatImage image(task.region.width, task.region.height);
@@ -92,6 +97,7 @@ public:
     bool hang = false;
     float gain = 0.0f;
     UsdStageRefPtr lastStage;
+    SdfPath lastPass;
 };
 
 // One instance: its network, its queue, its folder.
@@ -229,6 +235,7 @@ USDCC_TEST(render_network_wire_formats) {
     task.pixelAspect = 1.5f;
     task.camera = SdfPath("/Cam");
     task.renderSettings = SdfPath("/Render/Settings");
+    task.renderPass = SdfPath("/Render/characters");
     task.region = {10, 20, 30, 40};
     task.aovs = {{"color", "color", TfToken("color4f")}, {"depth", "depth", TfToken("float")}};
     task.settings[TfToken("a")] = VtValue(true);
@@ -248,6 +255,8 @@ USDCC_TEST(render_network_wire_formats) {
               back.pixelAspect == 1.5f,
           "the frame and image");
     CHECK(back.camera == task.camera && back.renderSettings == task.renderSettings && back.region == task.region, "the camera, settings, region");
+    CHECK(back.renderPass == task.renderPass, "the pass");
+    CHECK(!taskToJson(RenderTask{}).contains("pass"), "which isn't mentioned without one");
     CHECK(back.aovs.size() == 2 && back.aovs[1].name == "depth" && back.aovs[1].dataType == TfToken("float"), "the AOVs");
     CHECK(back.settings == task.settings, "every setting, in its type");
     CHECK(back.includedPurposes == task.includedPurposes && back.timeLimit == 9, "purposes and time limit");
@@ -258,6 +267,10 @@ USDCC_TEST(render_network_wire_formats) {
     for (size_t i = 0; i < image.rgba.size(); ++i) image.rgba[i] = float(i) * 0.5f;
     const std::optional<FloatImage> unpacked = unpackImage(packImage(image));
     CHECK(unpacked && unpacked->width == 3 && unpacked->height == 2 && unpacked->rgba == image.rgba, "an image there and back");
+    CHECK(unpacked && unpacked->metadata.empty(), "without metadata, as it had none");
+    image.metadata = {{"cryptomatte/1a4aca8/manifest", "{\"/World/Bär\":\"0123abcd\"}"}};
+    const std::optional<FloatImage> described = unpackImage(packImage(image));
+    CHECK(described && described->rgba == image.rgba && described->metadata == image.metadata, "and with its metadata");
     CHECK(!unpackImage(QByteArray("rubbish")), "rubbish isn't an image");
 }
 
@@ -358,6 +371,52 @@ USDCC_TEST(render_network_packaged) {
     CHECK(frames.size() == 2 && gradientOk(frames[0], 32, 16, 1.0f) && gradientOk(frames[1], 32, 16, 2.0f),
           "the tiles came back and went where they belong");
     CHECK(farm.node.asked == 0, "a trusted peer's job starts without asking");
+}
+
+// A pass goes only to nodes that say they render passes (docs/RENDER_PASSES.md §4.5).
+USDCC_TEST(render_network_passes) {
+    Registered registered;
+    QTemporaryDir out;
+    UsdStageRefPtr stage = shotStage();
+    settingsFor(stage, out.path(), GfVec2i(1, 1));
+    JobRequest request;
+    request.stage = stage;
+    request.currentTime = 1;
+    request.dispatch = toPeers();
+    const RenderJobPtr plain = makeRenderJob(request, nullptr);
+    request.pass = createRenderPass(stage, "characters", SdfPath());
+    const RenderJobPtr job = makeRenderJob(request, nullptr);
+    CHECK(plain && job, "jobs");
+    if (!plain || !job) return;
+    {
+        // A node from before passes: all it says but that.
+        RoomPair farm(QStringLiteral("Old farm"), profile(QStringLiteral("Submitter")), profile(QStringLiteral("Old")));
+        if (!farm.member) return;
+        Instance submitter(false, false);
+        submitter.network->addRoom(farm.host.get());
+        usdcc::peers::PeerState* state = farm.member->peerState(QString::fromLatin1(kNodeState));
+        QJsonObject says{{"node", true}, {"busy", false}, {"schemes", QJsonArray{}}, {"renderers", QJsonArray{QJsonObject{{"id", "test.network"}, {"name", "Network Gradient"}, {"tiles", true}}}}};
+        state->set(says);
+        CHECK(waitFor([&] { return submitter.scheduler.workers().size() == 1; }), "an old node is a worker");
+        if (submitter.scheduler.workers().empty()) return;
+        const auto worker = submitter.scheduler.workers().front();
+        CHECK(worker->canRun(*plain) && !worker->canRun(*job), "for a job without a pass only");
+        submitter.scheduler.submit(job);
+        waitFor([] { return false; }, 500);
+        CHECK(job->tasks.front().status == JobTask::Status::Pending, "one with a pass waits");
+        submitter.scheduler.cancel(job->id);
+        says["passes"] = true;
+        state->set(says);
+        CHECK(waitFor([&] { return worker->canRun(*makeRenderJob(request, nullptr)); }), "until the node says it renders them");
+    }
+    TwoInstances farm;
+    if (!farm.member) return;
+    CHECK(waitFor([&] { return farm.submitter.scheduler.workers().size() == 1; }), "a node of today");
+    const RenderJobPtr again = makeRenderJob(request, nullptr);
+    farm.submitter.scheduler.submit(again);
+    CHECK(waitFor([&] { return ended(again); }, 30000) && again->status == RenderJob::Status::Done, "renders it: %s", again->error.c_str());
+    CHECK(registered.renderer->lastPass == request.pass && registered.renderer->lastStage->GetPrimAtPath(request.pass),
+          "with the pass, which is in the scene it was sent");
 }
 
 USDCC_TEST(render_network_shared) {

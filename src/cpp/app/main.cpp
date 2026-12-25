@@ -11,6 +11,7 @@
 
 #include <memory>
 #include <optional>
+#include <utility>
 
 #include "usdcc/core/console_log_sink.h"
 #include "usdcc/core/file_log_sink.h"
@@ -54,7 +55,7 @@ int main(int argc, char** argv) {
     // level streams themselves (TF_DEBUG, printf from libraries), OpenUSD's
     // diagnostics and Qt's messages (docs/LOGGING.md §6). All three outlive
     // everything below; the capture is restored last.
-    usdcc::core::NativeStreamCapture nativeStreams;
+    std::optional<usdcc::core::NativeStreamCapture> nativeStreams(std::in_place);
     usdcc::usd::TfDiagnosticBridge usdDiagnostics;
     usdcc::ui::QtMessageBridge qtMessages;
     // And an exception nobody caught names itself in the log before the process ends.
@@ -86,7 +87,12 @@ int main(int argc, char** argv) {
     // Integration tests need isolation before settings, plugins, Python and layouts load.
     const bool testProfile = usdcc::app::applyTestProfile(app, QStringLiteral("usdcc"));
 
-    const usdcc::app::CommandLine commandLine(app);
+    usdcc::app::CommandLine commandLine(app);
+    if (commandLine.endsWithMessage()) {
+        // The help and the errors are for the terminal, not the log.
+        nativeStreams.reset();
+        commandLine.showMessageAndExit(app);
+    }
 
     QString logFilePath;
     const auto fileLog = usdcc::app::openLogFile("usdcc.app", "usdcc", &logFilePath);

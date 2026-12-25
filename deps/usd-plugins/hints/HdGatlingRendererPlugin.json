@@ -1,0 +1,80 @@
+{
+  "renderer": "HdGatlingRendererPlugin",
+  "source": "Written by hand for usdcc, from the settings hdGatling of Gatling 0.5.0 (945f47d) declares in its source (docs/RENDERER_HINTS.md section 10)",
+  "groups": [
+    {
+      "name": "Sampling",
+      "keys": [
+        "spp",
+        "max-sample-value",
+        "next-event-estimation",
+        "filter-importance-sampling",
+        "jittered-sampling"
+      ]
+    },
+    {
+      "name": "Bounces",
+      "keys": [
+        "max-bounces",
+        "rr-*"
+      ]
+    },
+    {
+      "name": "Volumes",
+      "keys": [
+        "medium-stack-size",
+        "max-volume-walk-length"
+      ]
+    },
+    {
+      "name": "Camera",
+      "keys": [
+        "depth-of-field",
+        "clipping-planes"
+      ]
+    },
+    {
+      "name": "Scene",
+      "keys": [
+        "light-intensity-multiplier",
+        "stage-meters-per-unit"
+      ]
+    },
+    {
+      "name": "Materials",
+      "keys": [
+        "greyscale-channel-to-rgb",
+        "usd-preview-surface-presence-override"
+      ]
+    }
+  ],
+  "settings": {
+    "spp": {
+      "min": 1
+    },
+    "max-bounces": {
+      "min": 0
+    },
+    "rr-bounce-offset": {
+      "min": 0
+    },
+    "max-sample-value": {
+      "min": 0
+    },
+    "medium-stack-size": {
+      "min": 0
+    },
+    "max-volume-walk-length": {
+      "min": 0
+    },
+    "light-intensity-multiplier": {
+      "min": 0
+    },
+    "greyscale-channel-to-rgb": {
+      "help": "Houdini's Karma reads a greyscale texture channel another way than OpenUSD and MaterialXView do."
+    },
+    "usd-preview-surface-presence-override": {
+      "help": "For old assets authored without an opacity mode but meant to render as presence."
+    }
+  }
+}

@@ -38,6 +38,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMessageBox>
 #include <QLineEdit>
@@ -525,7 +526,6 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
         m_newFolder = new QToolButton(this);
         m_newFolder->setObjectName(QStringLiteral("assetNewFolder"));
         m_newFolder->setText(tr("New Folder..."));
-        m_newFolder->setToolTip(tr("A folder in the one shown. On a server it's made when a file is saved in it"));
         bar->addWidget(m_newFolder);
         connect(m_newFolder, &QToolButton::clicked, this, [this]() {
             bool ok = false;
@@ -613,6 +613,14 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
         connect(m_optionsSection, &usdcc::ui::CategorySection::collapsedChanged, this,
                 [this](bool collapsed) { setOptionsOpen(!collapsed); });
         connect(panel, &AssetPickerOptionsPanel::changed, this, &AssetPickerDialog::updateOptionsTitle);
+        // Why the panel doesn't take what's chosen, where it can't be missed: a box in the
+        // warning color, by the button it turns off.
+        m_optionsNote = new QLabel(this);
+        m_optionsNote->setObjectName(QStringLiteral("assetOptionsNote"));
+        m_optionsNote->setWordWrap(true);
+        m_optionsNote->setVisible(false);
+        layout->addWidget(m_optionsNote);
+        connect(panel, &AssetPickerOptionsPanel::changed, this, [this]() { updateOptionsNote(); });
     }
 
     auto* buttonsRow = new QHBoxLayout();
@@ -699,6 +707,7 @@ AssetPickerDialog::AssetPickerDialog(const AssetPickerOptions& options, QWidget*
     connect(m_entries, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
         if (item && item->data(0, kKindRole).toString() == kFile) m_fileName->setText(item->text(0));
     });
+    if (options.save) connect(m_fileName, &QLineEdit::textChanged, this, &AssetPickerDialog::updateSaveButton);
     if (m_revision) {
         connect(m_fileName, &QLineEdit::textChanged, this, &AssetPickerDialog::updateRevisionChoice);
         connect(m_entries, &QTreeWidget::itemSelectionChanged, this, &AssetPickerDialog::updateRevisionChoice);
@@ -801,16 +810,28 @@ QStringList AssetPickerDialog::chosenSoFar() const {
 }
 
 void AssetPickerDialog::updateOptionFiles() {
-    if (m_optionsSection && m_options.optionsPanel) m_options.optionsPanel->setFiles(chosenSoFar());
+    if (!m_optionsSection || !m_options.optionsPanel) return;
+    m_options.optionsPanel->setFiles(chosenSoFar());
+    updateOptionsNote();
+}
+
+void AssetPickerDialog::updateOptionsNote(const QString& refused) {
+    if (!m_optionsNote || !m_options.optionsPanel) return;
+    const QString blocker = m_options.optionsPanel->blocker();
+    const QString text = blocker.isEmpty() ? refused : blocker;
+    m_optionsNote->setText(text);
+    m_optionsNote->setVisible(!text.isEmpty());
+    m_accept->setEnabled(blocker.isEmpty());
+    m_accept->setToolTip(blocker);
 }
 
 bool AssetPickerDialog::optionsAllow(const QStringList& files) {
     if (!m_optionsSection || !m_options.optionsPanel) return true;
     m_options.optionsPanel->setFiles(files);
     const QString problem = m_options.optionsPanel->problem();
+    updateOptionsNote(problem);
     if (problem.isEmpty()) return true;
     // Shown where it can be put right, without that becoming the section's remembered state.
-    setStatus(problem);
     if (m_optionsSection->isCollapsed()) setOptionsOpen(true, false);
     return false;
 }
@@ -1566,12 +1587,14 @@ QString AssetPickerDialog::saveNote() const { return m_saveNote ? m_saveNote->te
 void AssetPickerDialog::updateSaveNote() {
     if (!m_options.save) return;
     QString note;
+    m_canSave = true;
     if (isRemote(m_location) && !m_location.endsWith(QStringLiteral("://"))) {
         const PXR_NS::ArResolverContextBinder binder(m_options.context);
         PXR_NS::ArResolver& resolver = PXR_NS::ArGetResolver();
         const PXR_NS::ArResolvedPath probe = resolver.ResolveForNewAsset(m_location.toStdString() + "untitled.usda");
         std::string whyNot;
         if (probe.empty() || !resolver.CanWriteAssetToPath(probe, &whyNot)) {
+            m_canSave = false;
             note = tr("Can't save here: %1")
                        .arg(whyNot.empty() ? tr("no server of this name takes files") : QString::fromStdString(whyNot));
         } else {
@@ -1581,6 +1604,35 @@ void AssetPickerDialog::updateSaveNote() {
     }
     m_saveNote->setText(note);
     m_saveNote->setVisible(!note.isEmpty());
+    // The stylesheet draws a warning as a box in the warning color.
+    m_saveNote->setProperty("severity", m_canSave ? QString() : QStringLiteral("warning"));
+    m_saveNote->style()->unpolish(m_saveNote);
+    m_saveNote->style()->polish(m_saveNote);
+    // A label takes its frame and padding from the stylesheet on this event only.
+    QEvent styleChange(QEvent::StyleChange);
+    QApplication::sendEvent(m_saveNote, &styleChange);
+    // A folder on a server is only made by a save in it, so there is none to make here.
+    m_newFolder->setEnabled(m_canSave);
+    m_newFolder->setToolTip(m_canSave ? tr("A folder in the one shown. On a server it's made when a file is saved in it") : note);
+    updateSaveButton();
+}
+
+void AssetPickerDialog::updateSaveButton() {
+    if (!m_options.save) return;
+    const QString typed = withoutFileScheme(m_fileName->text().trimmed());
+    const bool wholePath = typed.contains(QStringLiteral("://")) || QDir::isAbsolutePath(typed);
+    const bool enabled = m_canSave || wholePath;
+    m_accept->setEnabled(enabled);
+    m_accept->setToolTip(enabled ? QString() : saveNote());
+}
+
+void AssetPickerDialog::keyPressEvent(QKeyEvent* event) {
+    const bool enter = event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter;
+    if (enter && !m_accept->isEnabled() && (m_path->hasFocus() || m_entries->hasFocus())) {
+        accept();
+        return;
+    }
+    QDialog::keyPressEvent(event);
 }
 
 bool AssetPickerDialog::newFolder(const QString& name) {

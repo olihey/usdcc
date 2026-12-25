@@ -43,6 +43,7 @@ constexpr const char* kFolderNameKey = "Import/folderName";
 // The settings' choices, as the dialog shows them.
 constexpr const char* kModeConvert = "Import (convert)";
 constexpr const char* kModeReference = "Reference the file";
+constexpr const char* kModeCopy = "Copy into the stage";
 constexpr const char* kMaterialsBoth = "Both";
 constexpr const char* kMaterialsPreview = "Preview surface";
 constexpr const char* kMaterialsMaterialX = "MaterialX";
@@ -81,10 +82,12 @@ void defineImportSettings(core::Settings& settings) {
                      .description = "Import (convert) writes the file as .usdc beside the stage, with its textures as "
                                     "files, and references that: every reader can open it. Reference the file "
                                     "references the source itself, which needs its plugin wherever the stage is "
-                                    "opened. A USD file is always just referenced.",
+                                    "opened. Copy into the stage builds its meshes and materials in the layer "
+                                    "being edited, with no .usdc: only its textures are written as files. A USD "
+                                    "file is always just referenced.",
                      .type = SettingType::Choice,
                      .defaultValue = std::string(kModeConvert),
-                     .choices = {kModeConvert, kModeReference}});
+                     .choices = {kModeConvert, kModeReference, kModeCopy}});
     settings.define({.key = kFolderNameKey,
                      .category = kCategory,
                      .group = "Files",
@@ -134,7 +137,9 @@ void defineImportSettings(core::Settings& settings) {
 Options optionsFromSettings() {
     const core::Settings& settings = core::Settings::instance();
     Options options;
-    options.mode = settings.get<std::string>(kModeKey, kModeConvert) == kModeReference ? Mode::Reference : Mode::Convert;
+    const std::string mode = settings.get<std::string>(kModeKey, kModeConvert);
+    options.mode = mode == kModeReference ? Mode::Reference : mode == kModeCopy ? Mode::Copy
+                                                                                : Mode::Convert;
     const std::string materials = settings.get<std::string>(kMaterialsKey, kMaterialsBoth);
     options.materials = materials == kMaterialsPreview     ? Materials::PreviewSurface
                         : materials == kMaterialsMaterialX ? Materials::MaterialX
@@ -168,11 +173,29 @@ Imported place(UndoManager& undo, const StageRefPtr& stage, const std::string& s
 
     PXR_NS::TfToken upAxis;
     double metersPerUnit = 1.0;
+    // A Mode::Copy conversion: its layer is copied in, and there's no file to reference.
+    const PXR_NS::SdfLayerRefPtr copied = conversion ? conversion->layer : nullptr;
     if (conversion) {
         result.conversion = *conversion;
         upAxis = conversion->upAxis;
         metersPerUnit = conversion->metersPerUnit;
-        result.assetPath = assetPathFor(editLayer, conversion->layerPath);
+        if (copied) {
+            // What a reference would have done for it, and a copy doesn't.
+            if (copied->GetRootPrims().size() > 1) {
+                result.conversion.warnings.push_back(
+                    tr("Only %1 was copied: the file's other root prims weren't").arg(qs(copied->GetDefaultPrim().GetString())));
+            }
+            const double fileRate = copied->GetTimeCodesPerSecond();
+            const double stageRate = usdStage->GetTimeCodesPerSecond();
+            if (fileRate != stageRate && !copied->ListAllTimeSamples().empty()) {
+                result.conversion.warnings.push_back(
+                    tr("Its animation is at %1 time codes per second and the stage's at %2: it's copied frame for frame")
+                        .arg(fileRate)
+                        .arg(stageRate));
+            }
+        } else {
+            result.assetPath = assetPathFor(editLayer, conversion->layerPath);
+        }
     } else {
         // Referenced as it is: its units are what its plugin reads, which the stage reads too.
         const PXR_NS::SdfLayerRefPtr layer = PXR_NS::SdfLayer::FindOrOpen(source);
@@ -194,7 +217,8 @@ Imported place(UndoManager& undo, const StageRefPtr& stage, const std::string& s
     const PXR_NS::TfToken name = primName(usdStage, parent, source);
     PXR_NS::SdfPath made;
     if (!undo.apply(stage, tr("Import %1").arg(qs(name.GetString())), [&]() {
-            made = author(usdStage, parent, name, result.assetPath, options.payload, matrix);
+            made = copied ? authorCopy(usdStage, parent, name, copied, result.conversion.folder, matrix)
+                          : author(usdStage, parent, name, result.assetPath, options.payload, matrix);
             return !made.IsEmpty();
         })) {
         result.error = tr("Couldn't make %1 under %2").arg(qs(name.GetString()), qs(parent.GetString()));
@@ -231,9 +255,11 @@ Imported importAsset(UndoManager& undo, const StageRefPtr& stage, const std::str
 QString summary(const std::string& source, const Imported& imported) {
     QStringList parts;
     const size_t textures = imported.conversion.textures.size();
-    if (!imported.conversion.layerPath.empty()) {
+    const bool copied = bool(imported.conversion.layer);
+    if (copied) parts << tr("copied into the stage");
+    if (!imported.conversion.layerPath.empty() || (copied && textures > 0)) {
         parts << (textures == 1 ? tr("1 texture") : tr("%1 textures").arg(textures));
-    } else {
+    } else if (!copied) {
         parts << tr("referenced as it is");
     }
     if (!imported.correction.isEmpty()) parts << imported.correction;
@@ -284,10 +310,12 @@ bool stillOpen(const StageManager& stageManager, const StageRefPtr& stage) {
     return std::find(stages.begin(), stages.end(), stage) != stages.end();
 }
 
-// What each file is converted to, or null to reference it as it is.
+// What happens to each file.
 struct Planned {
     std::string source;
-    std::string folder;  // empty: referenced
+    bool converted = false;  // false: referenced as it is
+    std::string folder;      // where its files go; empty for a copy into a stage with no folder
+    std::string taken;       // what would be written over there: the folder, or a copy's textures/
 };
 
 }  // namespace
@@ -366,18 +394,24 @@ void importInteractively(StageManager& stageManager, UndoManager& undo, QWidget*
     bool existing = false;
     std::error_code error;
     for (const std::string& source : sources) {
-        Planned planned{source, {}};
-        if (options.mode == Mode::Convert && !isUsdFile(source)) {
-            planned.folder = sources.size() == 1
+        Planned planned{source, false, {}, {}};
+        if (options.mode != Mode::Reference && !isUsdFile(source)) {
+            planned.converted = true;
+            planned.folder = sources.size() == 1 || options.folder.empty()
                                  ? options.folder
                                  : (std::filesystem::path(options.folder) / folderNameFor(source)).generic_string();
-            existing |= std::filesystem::exists(planned.folder, error) && !std::filesystem::is_empty(planned.folder, error);
+            if (!planned.folder.empty()) {
+                planned.taken = options.mode == Mode::Copy
+                                    ? (std::filesystem::path(planned.folder) / "textures").generic_string()
+                                    : planned.folder;
+                existing |= std::filesystem::exists(planned.taken, error) && !std::filesystem::is_empty(planned.taken, error);
+            }
         }
         plan.push_back(planned);
     }
     if (existing) {
         QMessageBox ask(QMessageBox::Question, tr("Import"),
-                        sources.size() == 1 ? tr("%1 is there already.").arg(QDir::toNativeSeparators(qs(plan.front().folder)))
+                        sources.size() == 1 ? tr("%1 is there already.").arg(QDir::toNativeSeparators(qs(plan.front().taken)))
                                             : tr("Some of the folders are there already."),
                         QMessageBox::NoButton, parent);
         QPushButton* keep = ask.addButton(tr("Keep Both"), QMessageBox::AcceptRole);
@@ -411,11 +445,10 @@ void importInteractively(StageManager& stageManager, UndoManager& undo, QWidget*
         [plan, options]() {
             Conversions conversions;
             for (const Planned& planned : plan) {
-                conversions.push_back(planned.folder.empty()
-                                          ? nullptr
-                                          : std::make_shared<Conversion>(caught([&] {
-                                                return convert(planned.source, planned.folder, options);
-                                            })));
+                conversions.push_back(planned.converted ? std::make_shared<Conversion>(caught([&] {
+                    return convert(planned.source, planned.folder, options);
+                }))
+                                                        : nullptr);
             }
             return conversions;
         },

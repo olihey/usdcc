@@ -277,21 +277,24 @@ void ManageLabelsDialog::load() {
         });
 }
 
+void ManageLabelsDialog::fillRow(QTreeWidgetItem* row, const usdcc::assets::LabelKind& kind) const {
+    row->setText(0, QString::fromStdString(kind.name));
+    row->setIcon(0, labelIcon(kind.color));
+    row->setText(1, kind.retired ? tr("retired") : kind.unique ? tr("one revision")
+                                                               : tr("any revisions"));
+    row->setText(2, QString::fromStdString(kind.needs));
+    row->setText(3, QString::fromStdString(kind.description));
+    // Clear the foreground role when unretired so the default palette applies again.
+    const QVariant foreground = kind.retired ? QVariant(palette().color(QPalette::Disabled, QPalette::Text)) : QVariant();
+    for (int column = 0; column < 4; ++column) row->setData(column, Qt::ForegroundRole, foreground);
+}
+
 void ManageLabelsDialog::showKinds(int select) {
     {
         const QSignalBlocker blocker(m_list);
         m_list->clear();
         for (const usdcc::assets::LabelKind& kind : m_kinds) {
-            auto* row = new QTreeWidgetItem(m_list);
-            row->setText(0, QString::fromStdString(kind.name));
-            row->setIcon(0, labelIcon(kind.color));
-            row->setText(1, kind.retired ? tr("retired") : kind.unique ? tr("one revision")
-                                                                       : tr("any revisions"));
-            row->setText(2, QString::fromStdString(kind.needs));
-            row->setText(3, QString::fromStdString(kind.description));
-            if (kind.retired) {
-                for (int column = 0; column < 4; ++column) row->setForeground(column, palette().color(QPalette::Disabled, QPalette::Text));
-            }
+            fillRow(new QTreeWidgetItem(m_list), kind);
         }
         if (select >= 0 && select < m_list->topLevelItemCount()) m_list->setCurrentItem(m_list->topLevelItem(select));
     }
@@ -328,7 +331,8 @@ void ManageLabelsDialog::takeFields() {
     kind.needs = m_needs->currentData().toString().toStdString();
     kind.color = m_color->currentData().toString().toStdString();
     kind.retired = m_retired->isChecked();
-    showKinds(at);
+    // Update the row in place so typing in the description keeps the cursor and undo stack.
+    if (QTreeWidgetItem* row = m_list->currentItem()) fillRow(row, kind);
 }
 
 void ManageLabelsDialog::move(int delta) {

@@ -949,6 +949,17 @@ QLabel#propertyNote[severity="warning"] {
     color: @warning;
 }
 
+/* The asset picker's "Can't save here", and why its options don't take the files chosen. */
+QLabel#assetSaveNote[severity="warning"],
+QLabel#assetOptionsNote {
+    color: @warning;
+    background-color: rgba(@warning-rgb, 15%);
+    border: 1px solid rgba(@warning-rgb, 60%);
+    border-radius: 3px;
+    padding: 6px 8px;
+    font-weight: bold;
+}
+
 /* How the Primvars panel's last command went (docs/PRIMVAR_VIEWER.md §19). */
 QLabel#primvarsReport[severity="error"] {
     color: @error;
@@ -1135,7 +1146,8 @@ QFrame#schemaPill[state="unregistered"] QLabel {
     color: @warning;
 }
 
-/* A relationship target's path, in a pill: it selects the prim. */
+/* A relationship target's path, in a pill: it selects the prim. Or an applied schema's
+   name: it scrolls to its attributes. */
 QToolButton#pillLink {
     background: transparent;
     border: none;
@@ -1144,6 +1156,14 @@ QToolButton#pillLink {
 }
 
 QToolButton#pillLink:hover {
+    color: @accent-text;
+}
+
+QFrame#schemaPill[state="builtIn"] QToolButton#pillLink {
+    color: rgba(@ink-rgb, 50%);
+}
+
+QFrame#schemaPill[state="builtIn"] QToolButton#pillLink:hover {
     color: @accent-text;
 }
 

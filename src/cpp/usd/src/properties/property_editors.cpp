@@ -109,6 +109,15 @@ void PropertyEditor::emitSingleEdit(const VtValue& value) {
     Q_EMIT editFinished();
 }
 
+bool PropertyEditor::applyValue(const VtValue& value, const QString& description) {
+    if (m_readOnly || value.IsEmpty()) return false;
+    setValue(value);
+    m_editDescription = description;
+    emitSingleEdit(value);
+    m_editDescription.clear();
+    return true;
+}
+
 namespace {
 
 QHBoxLayout* rowLayout(QWidget* parent, int spacing = 4) {
@@ -969,6 +978,7 @@ PropertyEditor* createPropertyEditor(const SdfValueTypeName& typeName, const Edi
                 break;
         }
     }
+    editor->setHints(hints);
     editor->setValue(VtValue());
     return editor;
 }

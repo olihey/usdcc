@@ -22,7 +22,7 @@ class UndoManager;
 // Import... (§9). mesh_import.h does the converting.
 namespace mesh_import {
 
-// Settings > Import (§9): the default mode, materials, units fix and folder name.
+// Settings > Import (§9): the default mode, materials, emission, units fix and folder name.
 void defineImportSettings(core::Settings& settings = core::Settings::instance());
 // The options those settings give, the folder left empty (defaultFolder()).
 Options optionsFromSettings();
@@ -39,19 +39,21 @@ Target importTarget(const StageRefPtr& stage, const std::vector<PXR_NS::SdfPath>
 struct Imported {
     QString error;               // empty when it worked
     PXR_NS::SdfPath prim;        // the new prim
-    Conversion conversion;       // for Mode::Convert
-    std::string assetPath;       // as the reference names it
+    Conversion conversion;       // for Mode::Convert and Mode::Copy
+    std::string assetPath;       // as the reference names it; empty for Mode::Copy
     QString correction;          // "Y-up, 1 m → Z-up, 1 cm", empty when none was applied
     bool ok() const { return error.isEmpty(); }
 };
 
 // Converts `source` (Mode::Convert) and makes the prim under `parent`, as one undo step
-// named "Import <name>". A USD file is never converted: it gets a reference whatever
-// the mode. Undo takes the prim away, not the files the conversion wrote.
+// named "Import <name>". With Mode::Copy the prim holds the file's meshes and materials
+// themselves, in the edit target, and only the textures are files. A USD file is never
+// converted or copied: it gets a reference whatever the mode. Undo takes the prim away,
+// not the files the conversion wrote.
 Imported importAsset(UndoManager& undo, const StageRefPtr& stage, const std::string& source,
                      const PXR_NS::SdfPath& parent, const Options& options);
 // The second half of it, on the UI thread, after convert() has run elsewhere: `conversion`
-// is its result for Mode::Convert, null to reference `source` itself.
+// is its result for Mode::Convert or Mode::Copy, null to reference `source` itself.
 Imported place(UndoManager& undo, const StageRefPtr& stage, const std::string& source, const PXR_NS::SdfPath& parent,
                const Options& options, const Conversion* conversion);
 

@@ -127,13 +127,13 @@ over the usdcc folder by hand is gone since 2026-11-28 (§5 there). Each job run
 the arm64 files' names ([ARM64_RELEASES.md](ARM64_RELEASES.md)).
 
 The `linux` jobs also attach `usdcc-linux-<arch>.AppImage`, and they and the `macos` job the packages
-that installs update from ([UPDATES.md](UPDATES.md) §9). This hasn't run yet.
+that installs update from ([UPDATES.md](UPDATES.md) §9). The releases have them since 26.12.1.
 
 The `macos` job attaches `usdcc-<version>-macos-arm64.dmg`, with `usdcc.app` and a link to
 Applications, and the dSYMs of usdcc's own binaries. And
 `usdcc-<version>-macos-arm64-pack-<pack>.tar.xz` for each optional USD plugin pack, which usdcc
 installs itself ([USD_PLUGINS.md](USD_PLUGINS.md) §10); the second disk image, usdcc with the
-pack, is gone since 2026-11-28 (§5 there). It has not run yet (2026-11-23).
+pack, is gone since 2026-11-28 (§5 there). The releases have it since 26.12.1.
 `tools/deploy.py` makes the bundle and checks it, `tools/ci/split_dsym.py` takes the symbols
 out, and the smoke test runs a copy from the disk image.
 
@@ -153,14 +153,15 @@ beside it, then installs it into a new environment with its dependencies from Py
 from there and starts `usdcc-relay` and `usdcc-hub` for their help. The wheel's version is the
 release's as pip writes it (`26.12.1-beta.1` is `26.12.1b1`), so a prerelease's suffix has to
 be one pip reads (`-alpha.N`, `-beta.N`, `-rc.N`), or this job fails and the others go on.
-`build.yml`'s `linux` job runs the same script on every build. It hasn't run in a release yet
-(2026-12-01).
+`build.yml`'s `linux` job runs the same script on every build. The releases have the wheel
+since 26.12.1.
 
 The `assetserver-wheel` job attaches `usdcc_assetserver-<version>-py3-none-any.whl` the same
 way: the asset server ([ASSET_SERVER.md](ASSET_SERVER.md)), for the machine that serves a
 studio's libraries, on Python 3.13 or newer. The same script builds it, with
 `--package usdcc_assetserver`, and starts `usdcc-assetserver` for its help; the `Asset server`
-workflow runs it on every change of the package. It hasn't run in a release yet (2026-12-11).
+workflow runs it on every change of the package. The prereleases have the wheel since 26.12.4;
+no release that isn't a prerelease has been made with it yet.
 
 **An address without the version.** A wheel's name has to say its version, so
 `releases/latest/download/` can't name a wheel. Each of the two jobs therefore also attaches a
@@ -180,8 +181,8 @@ pip install -r https://github.com/olihey/usdcc/releases/latest/download/usdcc_as
   the release's tag, which fails the job when the wheel doesn't come.
 - **`tools/ci/peers_wheel.py`** writes the file beside the wheel (`--tag` for a tag that isn't
   the version), and its check installs the wheel through a file of the same form.
-- It hasn't run in a release yet (2026-12-13): the addresses answer 404 until a release that
-  isn't a prerelease has been made with it.
+- The prereleases have the files since 26.12.5. The addresses answer 404 until a release that
+  isn't a prerelease has been made with it: the latest one, 26.12.1, is older.
 
 **The app is signed ad hoc, not by a Developer ID**, so macOS refuses a downloaded one at
 first. Say so in the release's section of the changelog: open it once, then System Settings >
@@ -404,7 +405,8 @@ notes.
 3. `gh pr merge <number> --squash --auto`, right after creating it. Opening the pull
    request starts `build.yml` ([CI.md](CI.md) §4), and GitHub merges it when all five
    checks have passed, an hour or so later: one commit on `master` per pull request, with the
-   pull request's number in its subject. The repository deletes the branch once it's
+   pull request's number in its subject. A pull request that changes only `docs/` passes
+   them without a build, in a minute or so ([CI.md](CI.md) §4). The repository deletes the branch once it's
    merged.
 4. **When the Build fails, nothing happens:** the pull request stays open and `master` is
    as it was. A push to the branch that fixes it starts the Build again, and the merge

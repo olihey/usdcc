@@ -3,7 +3,7 @@
 // A stage's UsdRender prims, as final rendering reads and writes them (docs/FINAL_RENDER.md
 // §2). A RenderSettings prim holds:
 // - UsdRender's own attributes: camera, resolution, pixel aspect, products and their vars;
-// - each renderer's settings, namespaced ("arnold:AA_samples", "embree:samplesToConvergence");
+// - each renderer's settings, namespaced ("arnold:AA_samples", "embree:convergedSamplesPerPixel");
 // - usdcc's job options, under usdcc:render: (renderer, frames, output, tiles, ...).
 // What isn't authored comes from Settings > Final Render. Qt-free apart from that lookup.
 
@@ -124,6 +124,11 @@ USDCC_RENDER_API std::vector<PXR_NS::TfToken> displayPurposes(const RenderDispla
 USDCC_RENDER_API QJsonObject displayToJson(const RenderDisplay& display);
 USDCC_RENDER_API RenderDisplay displayFromJson(const QJsonObject& json);
 
+// The Cryptomatte layer an AOV is of ("cryptoObject" for "cryptoObject01", as usdcc Render
+// names them), or empty. A RenderVar of the layer's own name stands for its ranks:
+// three AOVs, "cryptoObject00" to "cryptoObject02".
+USDCC_RENDER_API std::string cryptomatteLayer(const std::string& aovName);
+
 struct USDCC_RENDER_API ProductSpec {
     PXR_NS::SdfPath path;  // empty for the default product of settings without one
     std::string name;      // the prim's name
@@ -134,6 +139,7 @@ struct USDCC_RENDER_API ProductSpec {
 // What a RenderSettings prim, or its absence, says to render.
 struct USDCC_RENDER_API ResolvedSpec {
     PXR_NS::SdfPath settings;  // empty: none, all defaults
+    PXR_NS::SdfPath pass;      // the RenderPass a job renders; empty: none (makeRenderJob() sets it)
     PXR_NS::SdfPath camera;    // empty: none authored (the job uses the viewport's)
     PXR_NS::GfVec2i resolution{1920, 1080};
     float pixelAspect = 1.0f;

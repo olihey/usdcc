@@ -127,8 +127,10 @@ void showStagesAsTheyOpen(AppContext& ctx) {
             const bool behind = opening && opening->makeCurrent == usd::StageOpener::Options::MakeCurrent::No;
             auto focus = [&](ui::ViewPanel* panel) {
                 if (behind) return;
-                if (panel) window.dockManager()->setDockWidgetFocused(panel);
+                // Current first: it's the open that makes it so, not the panel's focus
+                // (ViewPanel::displacedStage()).
                 stageManager.setCurrentStage(stage);
+                if (panel) window.dockManager()->setDockWidgetFocused(panel);
             };
             usd::ViewportViewPanel* empty = nullptr;
             for (ads::CDockWidget* dockWidget : window.dockManager()->dockWidgetsMap()) {

@@ -14,6 +14,7 @@
 #include "usdcc/usd/render/final_renderer.h"
 #include "usdcc/usd/render/hydra_final_renderer.h"
 #include "usdcc/usd/render/render_job.h"
+#include "usdcc/usd/render/render_pass.h"
 #include "usdcc/usd/render/render_network.h"
 #include "usdcc/usd/render/render_queue.h"
 #include "usdcc/usd/linear_exr.h"
@@ -30,6 +31,7 @@
 #include <pxr/usd/usdGeom/sphere.h>
 #include <pxr/usd/usdGeom/xformCommonAPI.h>
 #include <pxr/usd/usdLux/distantLight.h>
+#include <pxr/usd/usdRender/pass.h>
 #include <pxr/usd/usdRender/settings.h>
 
 #include <QCommandLineParser>
@@ -120,7 +122,7 @@ USDCC_TEST(node_render_arguments) {
 
     Parsed good({QStringLiteral("render"), QStringLiteral("shot.usda"), QStringLiteral("--frames"), QStringLiteral("1-3"),
                  QStringLiteral("--output"), QStringLiteral("out/<stage>.####.exr"), QStringLiteral("--tiles"),
-                 QStringLiteral("2x2"), QStringLiteral("--set"), QStringLiteral("embree:ty:maxBounces=8")});
+                 QStringLiteral("2x2"), QStringLiteral("--set"), QStringLiteral("embree:ambientOcclusionSamples=8")});
     RenderArguments arguments;
     // An absolute folder on every platform: C:/farm/job on Windows, /farm/job elsewhere.
     const QString farm = QDir::rootPath() + QStringLiteral("farm/job");
@@ -129,7 +131,7 @@ USDCC_TEST(node_render_arguments) {
     CHECK(arguments.output == (farm + QStringLiteral("/out/<stage>.####.exr")).toStdString(),
           "a relative output is under the working folder: %s",
           arguments.output.c_str());
-    CHECK(arguments.tiles == GfVec2i(2, 2) && arguments.set.size() == 1 && arguments.set.front().first == "embree:ty:maxBounces",
+    CHECK(arguments.tiles == GfVec2i(2, 2) && arguments.set.size() == 1 && arguments.set.front().first == "embree:ambientOcclusionSamples",
           "tiles and a setting");
     for (const QStringList& bad : {QStringList{QStringLiteral("--frames"), QStringLiteral("x")},
                                    QStringList{QStringLiteral("--resolution"), QStringLiteral("big")},
@@ -204,6 +206,37 @@ USDCC_TEST(node_render_overrides) {
     badCamera.renderer = "HdEmbreeRendererPlugin";
     badCamera.camera = "/World/Ball";
     CHECK(!prepareRenderRequest(shotStage(), badCamera, &error), "a camera that isn't one");
+}
+
+// --pass and --all-passes (docs/RENDER_PASSES.md §4.6).
+USDCC_TEST(node_render_passes) {
+    registerHydraFinalRenderers();
+    UsdStageRefPtr stage = shotStage();
+    RenderArguments arguments;
+    arguments.renderer = "HdEmbreeRendererPlugin";
+    arguments.allPasses = true;
+    std::string error;
+    CHECK(prepareRenderRequests(stage, arguments, &error).empty() && error.find("--all-passes") != std::string::npos,
+          "a stage without passes: %s", error.c_str());
+    const SdfPath settings = createRenderSettings(stage);
+    const SdfPath second = duplicateRenderSettings(stage->GetPrimAtPath(settings));
+    const SdfPath a = createRenderPass(stage, "a", second);
+    const SdfPath b = createRenderPass(stage, "b", SdfPath());
+    const SdfPath comp = createRenderPass(stage, "comp", SdfPath());
+    UsdRenderPass(stage->GetPrimAtPath(comp)).CreateFileNameAttr().Set(SdfAssetPath("comp.nk"));
+    const std::vector<JobRequest> all = prepareRenderRequests(stage, arguments, &error);
+    CHECK(all.size() == 2 && all[0].pass == a && all[0].settings == second && all[1].pass == b && all[1].settings == settings,
+          "each pass this stage renders, with its settings: %s", error.c_str());
+    arguments.allPasses = false;
+    CHECK(prepareRenderRequests(stage, arguments, &error).size() == 1 && prepareRenderRequests(stage, arguments, &error)[0].pass.IsEmpty(),
+          "none asked for, none rendered");
+    arguments.pass = b.GetString();
+    const std::vector<JobRequest> one = prepareRenderRequests(stage, arguments, &error);
+    CHECK(one.size() == 1 && one[0].pass == b, "--pass");
+    for (const std::string& wrong : {comp.GetString(), std::string("/World/Cam"), std::string("no path")}) {
+        arguments.pass = wrong;
+        CHECK(prepareRenderRequests(stage, arguments, &error).empty() && error.find(wrong) != std::string::npos, "refused: %s", error.c_str());
+    }
 }
 
 USDCC_TEST(node_trust_and_keys) {

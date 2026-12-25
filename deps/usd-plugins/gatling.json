@@ -20,6 +20,7 @@
   "targets": ["hdGatling"],
   "install_prefix": "plugin/usd",
   "install_components": ["hdGatling"],
+  "renderer_hints": {"HdGatlingRendererPlugin.json": "plugin/usd/hdGatling/resources"},
   "licenses": {
     "mdl-sdk": ["{mdl-sdk}/LICENSE.md", "{mdl-sdk}/LICENSE_THIRDPARTY.md"]
   },

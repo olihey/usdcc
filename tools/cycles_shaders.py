@@ -185,7 +185,7 @@ def context_of(node):
 
 def _shader(node, flags, skipped):
     name = node["name"]
-    metadata = {"role": group_of(name), "label": label_of(name), "context": context_of(node)}
+    metadata = {"role": group_of(name), "label": label_of(name), "usdccContext": context_of(node)}
     lines = [f'def Shader "{name}" (', "    sdrMetadata = {"]
     lines += [f"        string {key} = {_string(value)}" for key, value in sorted(metadata.items())]
     lines += ["    }", ")", "{",

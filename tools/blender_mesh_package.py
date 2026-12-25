@@ -388,7 +388,7 @@ def main():
                     first, rest = original.split(b"\n", 1)
                     data = (
                         first
-                        + b"\n# Modified for usdcc (2026-11-15): GLM integration; see usdcc/deps/patches/build_usd-glm.patch.\n"
+                        + b"\n# Modified for usdcc (2026-11-15); see usdcc/deps/usd.json and the patches it lists in usdcc/deps/patches.\n"
                         + rest
                     )
                     member = package.gettarinfo(

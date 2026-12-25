@@ -315,21 +315,33 @@ def active_viewport_camera() -> ViewportCamera | None:
 class RendererSetting:
     """One of a render delegate's own settings, as ``renderer_settings_info()`` lists them.
 
-    - ``key``: what the delegate takes it by ("ty:maxBounces")
-    - ``label``: what it calls it ("Max Bounces")
-    - ``type``: "bool", "int", "float" or "string"
+    - ``key``: what the delegate takes it by ("ambientOcclusionSamples")
+    - ``label``: what it calls it ("Ambient Occlusion Samples")
+    - ``type``: "bool", "int", "float", "string" or "choice"
     - ``default``: the delegate's own default
     - ``settings_key``: its app-wide default's key in ``usdcc.settings``
-      ("Renderers/HdEmbreeRendererPlugin/ty:maxBounces")
+      ("Renderers/HdEmbreeRendererPlugin/ambientOcclusionSamples")
+    - ``group``: the group it is shown in, from the renderer's hints ("Light Paths:Max
+      Bounces", a group inside another after a colon); "" for a renderer without hints,
+      and for all of them while Settings > Renderers > Group settings is off
+    - ``help``: what it does, from the hints; "" without, and while that setting is off
+    - ``choices``: what a "choice" can be; empty for another type
+    - ``option``: True for an option of the renderer that its delegate takes without
+      listing it, from the schema its hints name (RenderMan's "ri:hider:minsamples"). A
+      viewport hands the delegate one only once it isn't at its default
     """
 
-    __slots__ = ("key", "label", "type", "default", "settings_key")
+    __slots__ = ("key", "label", "type", "default", "settings_key", "group", "help", "choices", "option")
 
     key: str
     label: str
     type: str
     default: Any
     settings_key: str
+    group: str
+    help: str
+    choices: list[str]
+    option: bool
 
     def __repr__(self):
         return f"RendererSetting({self.key!r}, {self.type}, default={self.default!r})"
@@ -342,13 +354,15 @@ def renderers() -> dict[str, str]:
 
 def renderer_settings_info(renderer: str) -> list[RendererSetting]:
     """The settings of a renderer (an id from ``renderers()``), as ``RendererSetting``s in its
-    order. Their app-wide defaults are on Settings > Renderers; after this call
+    order, or group by group for a renderer with hints while Settings > Renderers > Group
+    settings is on. Their app-wide defaults are on Settings > Renderers; after this call
     ``usdcc.settings`` can read and change them by ``settings_key``. Raises ValueError for an
     unknown renderer."""
     result = []
-    for key, label, type, default, settings_key in _app().renderer_settings_info(renderer):
+    for key, label, type, default, settings_key, group, help, choices, option in _app().renderer_settings_info(renderer):
         setting = RendererSetting()
         setting.key, setting.label, setting.type, setting.default, setting.settings_key = key, label, type, default, settings_key
+        setting.group, setting.help, setting.choices, setting.option = group, help, list(choices), option
         result.append(setting)
     return result
 

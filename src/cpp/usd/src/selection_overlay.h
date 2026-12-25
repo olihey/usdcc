@@ -9,6 +9,7 @@
 #include "usdcc/usd/hydra_viewport_window.h"
 
 #include <pxr/base/gf/matrix4d.h>
+#include <pxr/base/vt/array.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/common.h>
 #include <pxr/usdImaging/usdImagingGL/renderParams.h>
@@ -17,6 +18,7 @@
 #include <QSize>
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -73,7 +75,7 @@ public:
     // selected paths, and, where the selection is, holds or sits inside a native instance,
     // the propagated copies of those instances' prototypes (their geometry lives there, not
     // under the instance). Of an instance in an instance, the outermost one's prototype: its
-    // copy holds the nested ones.
+    // copy holds the nested ones. For a GeomSubset of faces, its mesh, whose faces it selects.
     static SelectionSceneFilter::Scope maskScope(const PXR_NS::UsdStageRefPtr& stage,
                                                  const std::vector<PXR_NS::SdfPath>& selection);
     // The collection the overlay engine renders for `selection`: maskScope()'s roots, and
@@ -113,12 +115,13 @@ private:
     std::vector<PXR_NS::SdfPath> m_roots;
 
     void makeEngine();
-    std::unique_ptr<PXR_NS::UsdImagingGLEngine> m_engine;
+    std::unique_ptr<PXR_NS::UsdImagingGLEngine> m_engine;  // a MaskEngine
     // In m_engine's scene, given m_scope before each frame. Null if Hydra made the engine
     // without asking for one: the engine then holds the whole stage.
     SelectionSceneFilter::RefPtr m_filter;
     PXR_NS::UsdStageRefPtr m_stage;  // the one m_engine populated from
     std::vector<PXR_NS::SdfPath> m_selection;  // the cover m_engine has
+    std::map<PXR_NS::SdfPath, PXR_NS::VtIntArray> m_faces;  // the subsets' faces m_engine has
     int m_failures = 0;  // draws in a row in which Hydra threw
 
     // The mask: the overlay engine's color (selected white, the rest black) and depth.

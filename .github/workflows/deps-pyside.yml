@@ -324,7 +324,9 @@ jobs:
 
   # The same on macOS (docs/MACOS.md); the asset has no Qt either, as Linux's.
   macos:
-    runs-on: macos-15
+    # The repository variable MACOS_RUNNER, while it's set, is the label of the runner to use,
+    # as in build.yml (docs/CI.md §9). No pull request starts this workflow.
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
     timeout-minutes: 360
     defaults:
       run:

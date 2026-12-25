@@ -47,8 +47,8 @@ library: a stock OpenUSD has no codeless schema):
 What a schema can also say, all of it plain metadata in `schema.usda`:
 
 - **Built-in API schemas:** a type or an API that always comes with others (`RectLight` with `LightAPI`).
-- **Auto-apply:** an API that puts itself on every prim of some type. This build has one:
-  `TyphoonRenderSettingsAPI` on `RenderSettings`.
+- **Auto-apply:** an API that puts itself on every prim of some type. OpenUSD 26.11 itself
+  has none; §2's test library adds one.
 - **Can only apply to:** the types an API is allowed on.
 - **Versions:** `Capsule_1` beside `Capsule`, a family ([CREATE_MENU.md](CREATE_MENU.md) §1).
 - **Per property:** type, fallback, `allowedTokens`, documentation, display name and group, `uniform`.

@@ -26,6 +26,8 @@ on:
       - tools/ci/check_usd_plugin.py
       - test_data/moonray/**
       - test_data/cycles/**
+      - test_data/prismrt/**
+      - test_data/usdcc-render/**
       - .github/workflows/deps-usd-plugins.yml
   # A new OpenUSD asset gives every pack a new name: build them against it.
   workflow_run:
@@ -276,17 +278,17 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends cmake ninja-build nasm patchelf zip unzip             libgl-dev libegl-dev libglu1-mesa-dev libx11-dev libxt-dev libxrandr-dev libxcursor-dev libxinerama-dev libxi-dev zlib1g-dev
 
-      # MoonRay's build (docs/MOONRAY.md section 7.4) uses the system's libuuid and
-      # FreeType, and bison and flex for its expression parsers.
+      # MoonRay's build (docs/MOONRAY.md section 7.4) uses the system's libuuid, and bison and
+      # flex for its expression parsers. Not the system's FreeType: moonray.py builds one.
       - name: Install MoonRay's packages
         if: steps.published.outputs.found != 'true' && matrix.pack == 'moonray'
-        run: sudo apt-get install -y -q --no-install-recommends uuid-dev libfreetype-dev bison flex
+        run: sudo apt-get install -y -q --no-install-recommends uuid-dev bison flex
 
-      # Cycles is C++20, and OpenUSD's headers have a constructor GCC 13 refuses there
-      # (HdRetainedTypedSampledDataSource<bool>(...)); GCC 14 warns. deps/usd-plugins/cycles.py
-      # uses g++-14 when it's there.
-      - name: Install Cycles' compiler
-        if: steps.published.outputs.found != 'true' && matrix.pack == 'cycles'
+      # Cycles and PrismRT are C++20, and OpenUSD's headers have a constructor GCC 13 refuses
+      # there (HdRetainedTypedSampledDataSource<bool>(...)); GCC 14 warns. cycles.py and
+      # prismrt.py in deps/usd-plugins use g++-14 when it's there.
+      - name: Install the C++20 packs' compiler
+        if: steps.published.outputs.found != 'true' && (matrix.pack == 'cycles' || matrix.pack == 'prismrt')
         run: sudo apt-get install -y -q --no-install-recommends g++-14
 
       - name: Set up Python
@@ -349,7 +351,11 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.packs.outputs.macos) }}
     name: ${{ matrix.pack }} (${{ matrix.platform }})
-    runs-on: ${{ matrix.runner }}
+    # usdcc-render uses Metal 4 (Xcode 26 / macOS 26 SDK) while still targeting macOS 14.0
+    # with @available(macOS 26.0, *) guards, as the other packs do.
+    # The repository variable MACOS_RUNNER, while it's set, is the label of the runner to use,
+    # as in build.yml (docs/CI.md §9). No pull request starts this workflow.
+    runs-on: ${{ vars.MACOS_RUNNER || matrix.runner }}
     timeout-minutes: 360
     concurrency:
       group: deps-usd-plugins-${{ matrix.pack }}-${{ matrix.platform }}

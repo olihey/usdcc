@@ -727,7 +727,11 @@ bool flattenPrimvar(VtValue& values, const VtIntArray& indices, int elementSize)
     if (indices.empty() || !values.IsArrayValued()) return true;
     VtValue flat;
     std::string error;
-    if (!UsdGeomPrimvar::ComputeFlattened(&flat, values, indices, std::max(elementSize, 1), &error)) return false;
+    // Indices outside the values give true, with no value and an error.
+    if (!UsdGeomPrimvar::ComputeFlattened(&flat, values, indices, std::max(elementSize, 1), &error) || !error.empty() ||
+        flat.IsEmpty()) {
+        return false;
+    }
     values = std::move(flat);
     return true;
 }

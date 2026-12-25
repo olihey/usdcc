@@ -294,6 +294,20 @@ ResolvedSpec resolveRenderSpec(const UsdStagePtr& stage, const SdfPath& settings
             aov.name = var.renderVarPath.GetName();
             aov.sourceName = var.sourceName.empty() ? aov.name : var.sourceName;
             aov.dataType = var.dataType;
+            // Hydra's names for what UsdRender says with a type.
+            const auto prefixed = [&aov](const char* prefix) {
+                if (aov.sourceName.rfind(prefix, 0) != 0) aov.sourceName = prefix + aov.sourceName;
+            };
+            if (var.sourceType == UsdRenderTokens->lpe) prefixed("lpe:");
+            if (var.sourceType == UsdRenderTokens->primvar) prefixed("primvars:");
+            if (!aov.sourceName.empty() && cryptomatteLayer(aov.sourceName) == aov.sourceName) {
+                // Its ranks, under the names Cryptomatte's readers look for.
+                for (const char* rank : {"00", "01", "02"}) {
+                    const std::string name = aov.sourceName + rank;
+                    out.aovs.push_back({name, name, SdfValueTypeNames->Color4f.GetAsToken()});
+                }
+                continue;
+            }
             out.aovs.push_back(aov);
         }
         if (out.aovs.empty()) out.aovs.push_back(colorAov());
@@ -313,6 +327,16 @@ ResolvedSpec resolveRenderSpec(const UsdStagePtr& stage, const SdfPath& settings
     spec.resolution[0] = std::clamp(spec.resolution[0], 1, 16384);
     spec.resolution[1] = std::clamp(spec.resolution[1], 1, 16384);
     return spec;
+}
+
+std::string cryptomatteLayer(const std::string& aovName) {
+    for (const char* layer : {"cryptoObject", "cryptoMaterial", "cryptoAsset"}) {
+        const std::string name(layer);
+        if (aovName.rfind(name, 0) != 0) continue;
+        const std::string rank = aovName.substr(name.size());
+        if (rank.empty() || (rank.size() == 2 && rank[0] == '0' && rank[1] >= '0' && rank[1] <= '9')) return name;
+    }
+    return {};
 }
 
 std::string resolvedRendererId(const ResolvedSpec& spec) {

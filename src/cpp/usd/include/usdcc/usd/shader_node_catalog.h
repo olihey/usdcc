@@ -123,7 +123,7 @@ private:
 };
 
 // A node's context, "surface", "pattern" and so on, never Sdr's "usda" (§3.2). A node
-// defined in .usda may say it in its sdrMetadata, as Cycles' do.
+// defined in .usda may say it as "usdccContext" in its sdrMetadata, as Cycles' and MDL's do.
 std::string shaderContextOf(const PXR_NS::SdrShaderNode& node);
 
 // Whether it's an old version of a node that Sdr doesn't know to be one, such as

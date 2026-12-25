@@ -1,11 +1,12 @@
 #pragma once
 
 // The Render Settings view panel (docs/FINAL_RENDER.md §5.1): a stage's RenderSettings prim,
-// edited through a form, with undo. The Image and Output tabs are UsdRender's and usdcc's
-// own; the Renderer tab is built from the chosen renderer's settings, and AOVs lists the
-// first product's RenderVars. Display has how Hydra draws: the active viewport's, until the
-// prim sets one for itself (§2.4). At the bottom, where the job goes (this instance, peers, which
-// render queue rooms: app state, not the stage's) and the Render buttons.
+// edited through a form, with undo; and its RenderPass prims (docs/RENDER_PASSES.md §5), each
+// rendered with such settings, in a Pass tab of their own while one is shown. The Output tab is
+// UsdRender's and usdcc's own; the Renderer tab is built from the chosen renderer's settings, and
+// AOVs lists the first product's RenderVars. Display has how Hydra draws: the active
+// viewport's, until the prim sets one for itself (§2.4). At the bottom, where the job goes (this
+// instance, peers, which render queue rooms: app state, not the stage's) and the Render buttons.
 
 #include "usdcc/core/export.h"
 #include "usdcc/core/signal.h"
@@ -43,6 +44,8 @@ class UndoManager;
 
 namespace usdcc::render {
 
+class RenderPassTab;
+
 class USDCC_USD_UI_API RenderSettingsViewPanel : public usdcc::ui::ViewPanel {
     Q_OBJECT
 
@@ -57,6 +60,13 @@ public:
     // The RenderSettings prim shown, or empty for none.
     const PXR_NS::SdfPath& settingsPath() const { return m_settingsPath; }
     void setSettingsPath(const PXR_NS::SdfPath& path);
+    // The RenderPass prim shown, or empty for none: the full scene. With one, the settings shown
+    // are the ones it renders with, and picking others changes the pass.
+    const PXR_NS::SdfPath& passPath() const { return m_passPath; }
+    void setPassPath(const PXR_NS::SdfPath& path);
+    // Makes a pass named `name` that renders with the settings shown, and shows it.
+    void createPass(const QString& name);
+    RenderPassTab* passTab() const { return m_passTab; }
     // The renderer whose settings the Renderer tab shows.
     std::string rendererId() const;
 
@@ -75,6 +85,13 @@ private:
     void connectStage();
     void refresh();
     void refreshValues();
+    void fillPassCombo();
+    void refreshPassTab();
+    void duplicatePass();
+    void deletePass();
+    // The settings copied for the pass shown, which then renders with the copy.
+    void copySettingsForPass();
+    PXR_NS::UsdPrim passPrim() const;
     void fillSettingsCombo();
     void fillRendererCombo();
     void fillCameraCombo();
@@ -106,13 +123,24 @@ private:
 
     std::shared_ptr<usdcc::usd::UndoManager> m_undo;
     PXR_NS::SdfPath m_settingsPath;
+    PXR_NS::SdfPath m_passPath;
     bool m_refreshing = false;
     bool m_editing = false;
     std::string m_formRenderer;  // what the Renderer tab was built for
     std::vector<RenderSettingField> m_fields;
 
+    QComboBox* m_passCombo = nullptr;
+    QToolButton* m_passCreate = nullptr;
+    QToolButton* m_passDuplicate = nullptr;
+    QToolButton* m_passDelete = nullptr;
+    QLabel* m_passProblem = nullptr;     // why the pass can't be rendered
+    QWidget* m_sharedRow = nullptr;      // "Used by 2 passes", and the copy button
+    QLabel* m_sharedLabel = nullptr;
+    RenderPassTab* m_passTab = nullptr;  // among the tabs only while a pass is shown
+    QPushButton* m_renderPasses = nullptr;
     QComboBox* m_settingsCombo = nullptr;
     QPushButton* m_createButton = nullptr;
+    QPushButton* m_emptyCreate = nullptr;  // on the "no settings" page
     QComboBox* m_rendererCombo = nullptr;
     QLabel* m_rendererProblem = nullptr;
     QStackedWidget* m_stack = nullptr;  // the tabs, or the "no settings" page

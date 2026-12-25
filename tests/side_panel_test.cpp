@@ -14,17 +14,22 @@
 #include <DockAreaWidget.h>
 #include <DockManager.h>
 #include <DockWidget.h>
+#include <DockWidgetTab.h>
 #include <ResizeHandle.h>
 
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QElapsedTimer>
 #include <QLabel>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPointer>
+#include <QTableView>
 #include <QTextEdit>
+#include <QTimer>
 
 #include <cstdlib>
+#include <functional>
 
 using usdcc::ui::MainWindow;
 using usdcc::ui::SidePanel;
@@ -247,4 +252,47 @@ USDCC_TEST(side_panel_slid_out_resize_follows_the_mouse) {
     CHECK(bottom == QSize(0, 30), "a bottom panel dragged 30 up is 30 taller: %d x %d", bottom.width(), bottom.height());
     const QSize right = drag(panels.scripts, QPointF(-10, 0));
     CHECK(right == QSize(30, 0), "a right panel dragged 30 left is 30 wider: %d x %d", right.width(), right.height());
+}
+
+// A menu's parent is the top-level window, never a widget in the panel: in the app a slid-out
+// panel is a native child window, Qt would make that the menu's transient parent, and warn that
+// it "must be a top level window".
+USDCC_TEST(side_panel_slid_out_menus_belong_to_the_window) {
+    TestSettings settings;
+    MainWindow window;
+    Panels panels(window);
+    window.restoreLayout();
+    window.show();
+    settle(window);
+    usdcc::ui::LogPanel* log = window.logPanel();
+    log->reveal();
+    settle(window);
+    CHECK(log->isCollapsed() && log->view()->isVisible(), "the log is slid out");
+
+    // Only a platform whose slid-out panels are native windows can warn: not the offscreen one.
+    static QStringList warnings;
+    warnings.clear();
+    const QtMessageHandler before = qInstallMessageHandler([](QtMsgType, const QMessageLogContext&, const QString& text) {
+        if (text.contains(QLatin1String("top level window"))) warnings.append(text);
+    });
+    const auto menuParent = [](const std::function<void()>& open) {
+        QPointer<QWidget> parent;
+        QTimer::singleShot(100, qApp, [&parent] {
+            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            if (!menu) return;
+            parent = menu->parentWidget();
+            menu->close();
+        });
+        open();
+        return parent;
+    };
+    const QWidget* ofRow = menuParent([log] { Q_EMIT log->view()->customContextMenuRequested(QPoint(5, 5)); });
+    const QWidget* ofTab = menuParent([log] {
+        QContextMenuEvent event(QContextMenuEvent::Mouse, QPoint(5, 5), log->tabWidget()->mapToGlobal(QPoint(5, 5)));
+        QApplication::sendEvent(log->tabWidget(), &event);
+    });
+    qInstallMessageHandler(before);
+    CHECK(ofRow == &window, "the log's menu is the window's");
+    CHECK(ofTab == &window, "the tab's menu is the window's");
+    CHECK(warnings.isEmpty(), "Qt warned: %s", qPrintable(warnings.join(QLatin1Char('\n'))));
 }

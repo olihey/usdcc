@@ -14,6 +14,7 @@
 
 #include <DockManager.h>
 
+#include <QAbstractItemView>
 #include <QBoxLayout>
 #include <QComboBox>
 #include <QEvent>
@@ -21,9 +22,28 @@
 #include <QSignalBlocker>
 
 #include <algorithm>
+#include <functional>
 #include <utility>
 
 namespace usdcc::ui {
+
+namespace {
+// Calls `onFocusIn` when a widget it filters gets the keyboard focus. An object of its own:
+// a panel type's eventFilter() needn't know of it.
+class FocusInWatcher : public QObject {
+public:
+    FocusInWatcher(QObject* parent, std::function<void()> onFocusIn)
+        : QObject(parent), m_onFocusIn(std::move(onFocusIn)) {}
+
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (event->type() == QEvent::FocusIn) m_onFocusIn();
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    std::function<void()> m_onFocusIn;
+};
+}  // namespace
 
 ViewPanel::ViewPanel(usdcc::usd::StageManager* stageManager, usdcc::usd::StageRefPtr stage, const QString& title,
                      QWidget* parent)
@@ -36,6 +56,16 @@ ViewPanel::ViewPanel(usdcc::usd::StageManager* stageManager, usdcc::usd::StageRe
     // it its room; a long name is elided.
     m_stageCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     connect(m_stageCombo, qOverload<int>(&QComboBox::currentIndexChanged), this, &ViewPanel::onStageComboChanged);
+    // QComboBox::activated() comes after currentIndexChanged(), and for the same entry too.
+    connect(m_stageCombo, &QComboBox::activated, this, &ViewPanel::stagePicked);
+    // stageDropdownTakingFocus(): Qt sends FocusIn, then emits QApplication::focusChanged(),
+    // before it returns to the event loop.
+    auto* focusWatcher = new FocusInWatcher(this, [this]() {
+        m_stageDropdownTakingFocus = true;
+        QMetaObject::invokeMethod(this, [this]() { m_stageDropdownTakingFocus = false; }, Qt::QueuedConnection);
+    });
+    m_stageCombo->installEventFilter(focusWatcher);
+    m_stageCombo->view()->installEventFilter(focusWatcher);
 
     m_stageOpenedConnection = m_stageManager->stageOpened.connect([this](usdcc::usd::StageRefPtr opened) {
         refreshStageCombo();
@@ -71,6 +101,18 @@ void ViewPanel::setFollowsCurrentStage(bool follows) {
     if (follows) {
         if (usdcc::usd::StageRefPtr current = m_stageManager->currentStage()) setStage(std::move(current));
     }
+    syncStageCombo();
+}
+
+usdcc::usd::StageRefPtr ViewPanel::displacedStage() const {
+    usdcc::usd::StageRefPtr stage = m_displacedStage.lock();
+    const auto& open = m_stageManager->stages();
+    if (std::find(open.begin(), open.end(), stage) == open.end()) return nullptr;  // closed since
+    return stage;
+}
+
+void ViewPanel::setDisplacedStage(const usdcc::usd::StageRefPtr& stage) {
+    m_displacedStage = stage;
     syncStageCombo();
 }
 
@@ -137,8 +179,8 @@ void ViewPanel::refreshStageCombo() {
 void ViewPanel::syncStageCombo() {
     if (m_stageCombo->count() == 0) return;  // not filled yet (refreshStageCombo())
     const QSignalBlocker blocker(m_stageCombo);
-    // While following it says which stage that is now.
-    const usdcc::usd::StageRefPtr current = m_stageManager->currentStage();
+    const usdcc::usd::StageRefPtr displaced = m_followsCurrentStage ? nullptr : displacedStage();
+    const usdcc::usd::StageRefPtr current = displaced ? displaced : m_stageManager->currentStage();
     const int currentIndex = current ? m_stageCombo->findData(static_cast<qlonglong>(current->cacheId())) : -1;
     m_stageCombo->setItemText(kFollowIndex, currentIndex > kFollowIndex
                                                 ? tr("Follow Current Stage (%1)").arg(m_stageCombo->itemText(currentIndex))
@@ -154,7 +196,9 @@ void ViewPanel::onStageComboChanged(int index) {
         return;
     }
     if (index == kFollowIndex) {
+        const usdcc::usd::StageRefPtr displaced = displacedStage();
         setFollowsCurrentStage(true);
+        if (displaced) m_stageManager->setCurrentStage(displaced);
         return;
     }
     const auto cacheId = static_cast<long>(m_stageCombo->itemData(index).toLongLong());

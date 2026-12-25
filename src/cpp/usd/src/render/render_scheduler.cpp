@@ -1,5 +1,6 @@
 #include "usdcc/usd/render/render_scheduler.h"
 
+#include "usdcc/core/duration_text.h"
 #include "usdcc/core/log.h"
 #include "usdcc/usd/color_management.h"
 #include "usdcc/usd/linear_exr.h"
@@ -82,7 +83,12 @@ std::vector<std::string> writeFrameFiles(const RenderJob& job, int frameIndex, c
         for (const RenderAov& aov : product.aovs) {
             const auto image = aovs.find(aov.name);
             if (image == aovs.end() || image->second.width != width || image->second.height != height) continue;
-            layers.push_back({layers.empty() ? std::string() : aov.name, image->second.rgba.data(), scalarType(aov.dataType) ? 1 : 4});
+            // A Cryptomatte layer's ranks are in one part, under their own names even when first.
+            const std::string crypto = cryptomatteLayer(aov.sourceName);
+            const bool plain = layers.empty() && crypto.empty();
+            layers.push_back({plain ? std::string() : aov.name, image->second.rgba.data(),
+                              scalarType(aov.dataType) ? 1 : 4, crypto.empty() ? aov.name : crypto,
+                              image->second.metadata});
         }
         if (layers.empty()) continue;
         const std::string path = outputPath(job, product, std::string(), frame);
@@ -393,6 +399,7 @@ void RenderScheduler::addTaskImages(const RenderJobPtr& job, int taskIndex, std:
         }
         FloatImage& whole = frame.aovs[name];
         if (whole.width != width || whole.height != height) whole = FloatImage(width, height);
+        whole.metadata.merge(image.metadata);
         for (int y = 0; y < core.height; ++y) {
             const float* from = image.row(core.y - region.y + y) + static_cast<size_t>(core.x - region.x) * 4;
             float* to = whole.row(core.y + y) + static_cast<size_t>(core.x) * 4;
@@ -515,15 +522,16 @@ void RenderScheduler::endJob(const RenderJobPtr& job, RenderJob::Status status, 
         ToastRequest toast;
         toast.kind = ToastKind::Success;
         toast.title = "Render done";
-        USDCC_LOG_TOAST_AS(LogLevel::Info, "usdcc.render", toast, "{}: {} frame(s) in {:.1f} s, in {}", job->title,
-                           job->frames.size(), seconds, outputFolder(*job));
+        toast.folder = outputFolder(*job);
+        USDCC_LOG_TOAST_AS(LogLevel::Info, "usdcc.render", toast, "{}: {} frame(s) in {}, in {}", job->title,
+                           job->frames.size(), usdcc::core::durationText(seconds), toast.folder);
     } else if (status == RenderJob::Status::Failed) {
         ToastRequest toast = ToastRequest::sticky();
         toast.kind = ToastKind::Error;
         toast.title = "Render failed";
         USDCC_LOG_TOAST_AS(LogLevel::Error, "usdcc.render", toast, "{}: {}", job->title, error);
     } else {
-        USDCC_LOG_INFO("usdcc.render", "{} cancelled after {:.1f} s", job->title, seconds);
+        USDCC_LOG_INFO("usdcc.render", "{} cancelled after {}", job->title, usdcc::core::durationText(seconds));
     }
     Q_EMIT jobChanged(QString::fromStdString(job->id));
     Q_EMIT jobEnded(QString::fromStdString(job->id));

@@ -98,8 +98,10 @@ tried by the workflow's own run.
 
 `arnold.yml`, started by hand (`workflow_dispatch`) with two inputs: the `olihey/usdcc` ref
 (default `master`) and `replace` (build again over a pack already there). One job per platform,
-`windows-2022`, `macos-15` and `ubuntu-24.04`, as `deps-usd-plugins.yml`'s, whose steps it copies
-(on Ubuntu its packages too, `patchelf` among them for the `$ORIGIN` RUNPATHs):
+`windows-2022`, `macos-26` and `ubuntu-24.04`, as `deps-usd-plugins.yml`'s, whose steps it copies
+(on Ubuntu its packages too, `patchelf` among them for the `$ORIGIN` RUNPATHs). While that
+repository's variable `MACOS_RUNNER` is set, macOS uses the runner with that label
+([CI.md](CI.md) §9):
 
 1. **Check out** `olihey/usdcc` at the ref, into the workspace (public: no token).
 2. **Name the pack**: `python tools/ci/usd_plugin_asset.py arnold --github-output` gives `name`,
@@ -126,7 +128,9 @@ tried by the workflow's own run.
     least 0.05 (the pin's `check.render`). Results in §7, phase 2.
 11. **Keep it**: `gh release create <tag>` in the private repository if it isn't there, then
     `gh release upload <tag> <zip> --clobber`.
-12. **Clean up**: hosted runners are thrown away after the job, so nothing to delete.
+12. **Clean up**: the unpacked SDK is deleted, whatever became of the job, as a self-hosted
+    runner isn't thrown away after it. While the job runs, other jobs of the same user on that
+    machine could read it.
 
 `ARNOLD_LICENSE_ORDER=none` (set for the whole job): a runner has no licence to look for, so
 Arnold doesn't, and renders with its watermark.

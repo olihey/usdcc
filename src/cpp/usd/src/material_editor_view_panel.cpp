@@ -1307,7 +1307,7 @@ bool MaterialEditorViewPanel::handleViewportEvent(QEvent* event) {
         }
         case QEvent::ContextMenu: {
             const auto* context = static_cast<QContextMenuEvent*>(event);
-            QMenu menu(this);
+            QMenu menu(window());
             populateGraphMenu(&menu, m_view->mapToScene(context->pos()));
             if (!menu.isEmpty()) menu.exec(context->globalPos());
             return true;

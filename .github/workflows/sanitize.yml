@@ -3,13 +3,15 @@
 # reach fails here, where the Build workflow's tests only fail on a wrong value or a crash.
 #
 # Linux x64 with GCC only, as the linux job of build.yml, whose steps these are. For each
-# push to master, by hand, and for a pull request that changes the sanitizer setup itself.
+# push to master that changes more than docs/, by hand, and for a pull request that changes
+# the sanitizer setup itself.
 # Not one of master's required checks: it has to stay green for a while first.
 name: Sanitize
 
 on:
   push:
     branches: [master]
+    paths-ignore: [docs/**]
   pull_request:
     paths:
       - .github/workflows/sanitize.yml

@@ -7,6 +7,7 @@
 #include "usdcc/usd/render/final_renderer.h"
 #include "usdcc/usd/render/hydra_final_renderer.h"
 #include "usdcc/usd/render/render_job.h"
+#include "usdcc/usd/render/render_pass.h"
 #include "usdcc/usd/render/render_scheduler.h"
 #include "usdcc/usd/render/render_spec.h"
 #include "usdcc/usd/render/scene_file_renderer.h"
@@ -32,6 +33,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
 #include <tuple>
 #include <set>
 
@@ -349,6 +353,83 @@ USDCC_TEST(final_render_scheduler_tiles) {
     }
 }
 
+USDCC_TEST(final_render_exr_parts) {
+    if (!usdcc::usd::linearExrAvailable()) return;
+    UsdStageRefPtr stage = testStage();
+    const SdfPath path = createRenderSettings(stage);
+    const UsdPrim prim = stage->GetPrimAtPath(path);
+    SdfPathVector products;
+    UsdRenderSettings(prim).GetProductsRel().GetForwardedTargets(&products);
+    const UsdRenderProduct product(stage->GetPrimAtPath(products.front()));
+    const auto addVar = [&](const char* name, const char* source, const char* dataType, const TfToken& type) {
+        UsdRenderVar var = UsdRenderVar::Define(stage, products.front().AppendChild(TfToken(name)));
+        var.CreateSourceNameAttr().Set(std::string(source));
+        var.CreateDataTypeAttr().Set(TfToken(dataType));
+        if (!type.IsEmpty()) var.CreateSourceTypeAttr().Set(type);
+        product.GetOrderedVarsRel().AddTarget(var.GetPath());
+    };
+    addVar("direct", "C<RD>L", "color3f", UsdRenderTokens->lpe);
+    addVar("uv", "st", "color3f", UsdRenderTokens->primvar);
+    addVar("z", "depth", "float", TfToken());
+    addVar("objects", "cryptoObject", "color4f", TfToken());
+
+    const ResolvedSpec spec = resolveRenderSpec(stage, path, nullptr);
+    std::vector<std::string> names, sources;
+    for (const RenderAov& aov : spec.products.front().aovs) {
+        names.push_back(aov.name);
+        sources.push_back(aov.sourceName);
+    }
+    CHECK(names == std::vector<std::string>({"color", "direct", "uv", "z", "cryptoObject00", "cryptoObject01", "cryptoObject02"}),
+          "a Cryptomatte var stands for its ranks");
+    CHECK(sources.size() == 7 && sources[1] == "lpe:C<RD>L" && sources[2] == "primvars:st" && sources[3] == "depth",
+          "light path expressions and primvars under Hydra's names");
+    CHECK(cryptomatteLayer("cryptoMaterial01") == "cryptoMaterial" && cryptomatteLayer("cryptoMaterialX").empty() &&
+              cryptomatteLayer("color").empty(),
+          "what is a Cryptomatte AOV");
+
+    RenderJob job;
+    job.frames = {1};
+    job.spec = spec;
+    job.spec.resolution = GfVec2i(4, 3);
+    QTemporaryDir dir;
+    job.spec.options.output = (dir.path() + "/parts").toStdString();
+    std::map<std::string, FloatImage> images;
+    // An id whose float has bits no calculation may touch.
+    const uint32_t id = 0x50903e7a;
+    for (const RenderAov& aov : spec.products.front().aovs) {
+        FloatImage image(4, 3);
+        for (size_t i = 0; i < image.rgba.size(); ++i) image.rgba[i] = float(i) + float(images.size()) * 100.0f;
+        if (!cryptomatteLayer(aov.sourceName).empty()) {
+            std::memcpy(image.rgba.data(), &id, sizeof(id));
+            image.metadata["cryptomatte/1a4aca8/name"] = "cryptoObject";
+        }
+        images[aov.name] = std::move(image);
+    }
+    std::string error;
+    const std::vector<std::string> files = writeFrameFiles(job, 0, images, &error);
+    CHECK(files.size() == 1, "one file: %s", error.c_str());
+    if (files.empty()) return;
+    for (const auto& [name, image] : images) {
+        std::vector<float> rgba;
+        int width = 0, height = 0;
+        const bool read = usdcc::usd::readLinearExr(files.front(), rgba, width, height, &error, name == "color" ? "" : name);
+        CHECK(read && width == 4 && height == 3, "%s is read back: %s", name.c_str(), error.c_str());
+        if (!read) continue;
+        bool same = true;
+        for (size_t i = 0; i < rgba.size(); ++i) {
+            if (name == "z" && i % 4 != 0) continue;
+            uint32_t read32 = 0, written32 = 0;  // the bits: ids in floats may be NaNs
+            std::memcpy(&read32, &rgba[i], sizeof(read32));
+            std::memcpy(&written32, &image.rgba[i], sizeof(written32));
+            same = same && read32 == written32;
+        }
+        CHECK(same, "%s as it was, bit for bit", name.c_str());
+    }
+    std::vector<float> rgba;
+    int width = 0, height = 0;
+    CHECK(!usdcc::usd::readLinearExr(files.front(), rgba, width, height, &error, "nothing"), "a layer it hasn't isn't read");
+}
+
 USDCC_TEST(final_render_scheduler_retry_and_fail) {
     Registered registered;
     QTemporaryDir dir;
@@ -473,9 +554,12 @@ USDCC_TEST(final_render_embree) {
     CHECK(!rendersRegions(TfToken("HdMoonrayRendererPlugin")) && !rendersRegions(TfToken("HdMoonrayRendererDebugPlugin")),
           "MoonRay doesn't: it renders the whole view at a tile's size");
     const std::vector<RenderSettingField> schema = renderer->settingsSchema();
-    const auto bounces = std::find_if(schema.begin(), schema.end(), [](const RenderSettingField& f) { return f.rendererKey == TfToken("ty:maxBounces"); });
-    CHECK(bounces != schema.end() && bounces->attribute == "embree:ty:maxBounces", "Max Bounces as embree:ty:maxBounces");
-    CHECK(bounces != schema.end() && bounces->role == roles::maxBounces, "with the maxBounces role (FINAL_RENDER.md §2.2)");
+    const auto converged = std::find_if(schema.begin(), schema.end(), [](const RenderSettingField& f) {
+        return f.rendererKey == TfToken("convergedSamplesPerPixel");
+    });
+    CHECK(converged != schema.end() && converged->attribute == "embree:convergedSamplesPerPixel",
+          "Samples To Convergence as embree:convergedSamplesPerPixel");
+    CHECK(converged != schema.end() && converged->role == roles::samples, "with the samples role (FINAL_RENDER.md §2.2)");
     // The AOVs the panel offers: what the engine would keep, color first.
     const std::vector<std::string> aovs = renderer->aovNames();
     const auto has = [](const std::vector<std::string>& list, const char* name) {
@@ -496,10 +580,7 @@ USDCC_TEST(final_render_embree) {
     setJobOption(prim, jobattr::renderer, VtValue(std::string("HdEmbreeRendererPlugin")));
     setJobOption(prim, jobattr::output, VtValue((dir.path() + "/<stage>_<settings>").toStdString()));
     setJobOption(prim, jobattr::timeLimit, VtValue(30.0));
-    const auto samples = std::find_if(schema.begin(), schema.end(), [](const RenderSettingField& f) {
-        return f.rendererKey == TfToken("samplesToConvergence");
-    });
-    if (samples != schema.end()) setFieldValue(prim, *samples, VtValue(8));
+    if (converged != schema.end()) setFieldValue(prim, *converged, VtValue(8));
     // A depth AOV, first, so it's the one the queue previews: where the sphere is.
     SdfPathVector products;
     UsdRenderSettings(prim).GetProductsRel().GetForwardedTargets(&products);
@@ -766,4 +847,145 @@ USDCC_TEST(final_render_scene_file_renderer) {
                        [](const std::string& f) { return QFileInfo::exists(QString::fromStdString(f)); }),
           "the scene files go with their tasks");
     FinalRenderers::instance().remove("test.file");
+}
+
+// A job with a RenderPass (docs/RENDER_PASSES.md §4): whose settings and renderer it takes, its
+// names, what is refused, and that the scene it renders is the one a job without a pass has.
+USDCC_TEST(final_render_pass_job) {
+    Registered registered;
+    QTemporaryDir dir;
+    UsdStageRefPtr stage = testStage();
+    const SdfPath fallback = createRenderSettings(stage);
+    const SdfPath own = duplicateRenderSettings(stage->GetPrimAtPath(fallback));
+    UsdRenderSettings(stage->GetPrimAtPath(own)).GetResolutionAttr().Set(GfVec2i(40, 30));
+    for (const SdfPath& path : {fallback, own}) {
+        setJobOption(stage->GetPrimAtPath(path), jobattr::renderer, VtValue(std::string("test.gradient")));
+    }
+    const SdfPath passPath = createRenderPass(stage, "characters", own);
+    const UsdPrim pass = stage->GetPrimAtPath(passPath);
+    setPassPaths(pass, PassList::Removed, {SdfPath("/World/Ball")});
+
+    std::string error;
+    JobRequest request;
+    request.stage = stage;
+    request.currentTime = 1;
+    const RenderJobPtr plain = makeRenderJob(request, &error);
+    request.pass = passPath;
+    const RenderJobPtr job = makeRenderJob(request, &error);
+    CHECK(plain && job, "jobs with and without: %s", error.c_str());
+    if (!plain || !job) return;
+    CHECK(plain->spec.settings == fallback && plain->spec.pass.IsEmpty() && plain->tasks.front().task.renderPass.IsEmpty(), "none by default");
+    CHECK(plain->title == "shot · Settings" && plain->folderName.rfind("shot_Settings_2", 0) == 0, "whose names have no pass: %s",
+          plain->folderName.c_str());
+    CHECK(job->spec.settings == own && job->spec.resolution == GfVec2i(40, 30), "the pass's renderSource");
+    CHECK(job->tasks.front().task.renderPass == passPath, "in its tasks");
+    CHECK(job->title == "shot · Settings2 · characters" && job->folderName.rfind("shot_Settings2_characters_", 0) == 0, "and names: %s",
+          job->folderName.c_str());
+    std::string a;
+    std::string b;
+    plain->tasks.front().task.stage->GetRootLayer()->ExportToString(&a);
+    job->tasks.front().task.stage->GetRootLayer()->ExportToString(&b);
+    CHECK(a == b && !a.empty(), "the snapshot is the same with a pass as without");
+
+    // The caller's settings before the pass's; its renderer before the settings'.
+    request.settings = fallback;
+    CHECK(makeRenderJob(request, &error)->spec.settings == fallback, "the settings asked for win");
+    request.settings = SdfPath();
+    setPassRenderer(pass, "HdEmbreeRendererPlugin");
+    registerHydraFinalRenderers();
+    RenderJobPtr other = makeRenderJob(request, &error);
+    CHECK(other && other->rendererId == "HdEmbreeRendererPlugin", "the pass's renderer before the settings'");
+    request.rendererOverride = "test.gradient";
+    other = makeRenderJob(request, &error);
+    CHECK(other && other->rendererId == "test.gradient", "the one asked for before both");
+    request.rendererOverride.clear();
+    setPassRenderer(pass, "");
+
+    // Its files, apart from other passes' whatever the pattern.
+    const auto fileFor = [&](const std::string& output, bool folder) {
+        RenderJob copy = *job;
+        copy.spec.options.output = output;
+        copy.frames = {1, 2};
+        if (!folder) copy.folderName.clear();
+        return QString::fromStdString(outputPath(copy, copy.spec.products.front(), "", 2));
+    };
+    const std::string base = dir.path().toStdString();
+    CHECK(fileFor("", true).endsWith("/" + QString::fromStdString(job->folderName) + "/shot_Settings2_characters.0002.exr"), "by default: %s",
+          qPrintable(fileFor("", true)));
+    CHECK(fileFor(base + "/<pass>/x.####", true) == dir.path() + "/characters/x.0002.exr", "<pass> says where");
+    CHECK(fileFor(base + "/beauty.<frame>.exr", true) == dir.path() + "/beauty_characters.0002.exr", "absolute: before the frame");
+    CHECK(fileFor(base + "/beauty", true) == dir.path() + "/beauty_characters.0002.exr", "and where the frame is added");
+    CHECK(fileFor(base + "/$F4.exr", true) == dir.path() + "/characters.0002.exr", "and with nothing but the frame");
+    CHECK(fileFor("beauty", false).endsWith("/beauty_characters.0002.exr"), "relative without a job folder");
+    CHECK(QString::fromStdString(outputPath(*plain, plain->spec.products.front(), "", 1)).endsWith("/shot_Settings.exr"),
+          "without a pass, as before");
+
+    // Refused.
+    request.pass = SdfPath("/Render/none");
+    CHECK(!makeRenderJob(request, &error) && error.find("/Render/none") != std::string::npos, "no such pass: %s", error.c_str());
+    request.pass = passPath;
+    setPassPaths(pass, PassList::Removed, {SdfPath("/World")});
+    CHECK(!makeRenderJob(request, &error) && error.find("/World/Cam") != std::string::npos, "one that removes the camera: %s", error.c_str());
+}
+
+// Embree applies `prune` only (docs/RENDER_PASSES.md §3.2), which is enough to see that the
+// pass reaches a renderer.
+USDCC_TEST(final_render_pass_embree) {
+    registerHydraFinalRenderers();
+    UsdStageRefPtr stage = testStage();
+    UsdGeomSphere low = UsdGeomSphere::Define(stage, SdfPath("/World/Low"));
+    UsdGeomXformCommonAPI(low).SetTranslate(GfVec3d(0, -1.2, 0));
+    const UsdPrim settings = stage->GetPrimAtPath(createRenderSettings(stage));
+    UsdRenderSettings(settings).GetResolutionAttr().Set(GfVec2i(32, 24));
+    setJobOption(settings, jobattr::renderer, VtValue(std::string("HdEmbreeRendererPlugin")));
+    setJobOption(settings, jobattr::timeLimit, VtValue(20.0));
+    setFieldValue(settings, [] {
+        for (const RenderSettingField& f : FinalRenderers::instance().find("HdEmbreeRendererPlugin")->settingsSchema()) {
+            if (f.rendererKey == TfToken("convergedSamplesPerPixel")) return f;
+        }
+        return RenderSettingField{}; }(), VtValue(4));
+    const SdfPath pass = createRenderPass(stage, "upper", settings.GetPath());
+    setPassPaths(stage->GetPrimAtPath(pass), PassList::Removed, {SdfPath("/World/Low")});
+
+    // How many pixels the halves have something in, top first.
+    struct Halves {
+        int covered[2] = {0, 0};
+    };
+    const std::shared_ptr<FinalRenderer> embree = FinalRenderers::instance().find("HdEmbreeRendererPlugin");
+    const auto render = [&](const SdfPath& passPath) {
+        JobRequest request;
+        request.stage = stage;
+        request.currentTime = 1;
+        request.pass = passPath;
+        std::string error;
+        const RenderJobPtr job = makeRenderJob(request, &error);
+        CHECK(job != nullptr, "a job: %s", error.c_str());
+        Halves result;
+        if (!job) return result;
+        bool done = false;
+        TaskCallbacks callbacks;
+        callbacks.progress = [](double, const std::string&) {};
+        callbacks.failed = [&](const std::string& why) {
+            CHECK(false, "Embree failed: %s", why.c_str());
+            done = true;
+        };
+        callbacks.finished = [&](std::map<std::string, FloatImage> images) {
+            const FloatImage& image = images["color"];
+            for (int y = 0; y < image.height; ++y) {
+                for (int x = 0; x < image.width; ++x) {
+                    result.covered[y < image.height / 2 ? 0 : 1] += image.row(y)[x * 4 + 3] > 0.5f ? 1 : 0;
+                }
+            }
+            done = true;
+        };
+        const std::unique_ptr<RenderTaskHandle> handle = embree->start(job->tasks.front().task, std::move(callbacks));
+        CHECK(waitFor([&done] { return done; }, 60000), "Embree renders");
+        return result;
+    };
+    const Halves full = render(SdfPath());
+    const Halves upper = render(pass);
+    CHECK(full.covered[0] > 10 && full.covered[1] > 10, "two spheres without a pass: %d, %d", full.covered[0], full.covered[1]);
+    // Its edge pixels are sampled at random.
+    CHECK(std::abs(upper.covered[0] - full.covered[0]) <= 8 && upper.covered[1] == 0, "the pass has the upper one only: %d of %d, %d",
+          upper.covered[0], full.covered[0], upper.covered[1]);
 }

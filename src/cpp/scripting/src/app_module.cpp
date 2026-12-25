@@ -50,6 +50,7 @@
 #include "usdcc/usd/render/render_scheduler.h"
 #include "usdcc/usd/renderer_settings.h"
 #include "usdcc/usd/stage_manager.h"
+#include "usdcc/usd/stage_package.h"
 #include "usdcc/usd/undo_manager.h"
 #include "usdcc/usd/viewport_display.h"
 #include "usdcc/usd/viewport_view_panel.h"
@@ -438,7 +439,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
                 if (mode.empty()) {
                     options.mode = mi::suggestedMode(source, options.mode);
                 } else if (!mi::parseMode(mode, &options.mode)) {
-                    throw py::value_error("mode is 'convert' or 'reference', not '" + mode + "'");
+                    throw py::value_error("mode is 'convert', 'reference' or 'copy', not '" + mode + "'");
                 }
                 if (!materials.empty() && !mi::parseMaterials(materials, &options.materials)) {
                     throw py::value_error("materials is 'both', 'preview' or 'materialx', not '" + materials + "'");
@@ -489,6 +490,53 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             py::arg("materials") = std::string(), py::arg("emission") = std::string(), py::arg("fix_units") = true,
             py::arg("payload") = false,
             py::arg("folder") = std::string(), py::arg("existing") = std::string("keep_both"));
+
+    // usdcc.usd.package_stage() (docs/STAGE_PACKAGE.md §6): File > Package Stage... without
+    // the dialog.
+    m.def(
+        "package_stage",
+        [](long cacheId, const std::string& destination, const std::string& layout, bool nameItStage, bool hideOriginalPaths,
+           bool stopOnMissing, const std::string& packageRoot, bool overwrite, const std::string& container) {
+            usdcc::usd::PackageOptions options;
+            if (container == "usdz") {
+                options.container = usdcc::usd::PackageOptions::Container::Usdz;
+            } else if (container != "folder") {
+                throw py::value_error("container is 'folder' or 'usdz', not '" + container + "'");
+            }
+            if (layout == "project") {
+                options.layout = usdcc::usd::PackageOptions::Layout::KeepProject;
+            } else if (layout != "stage_on_top") {
+                throw py::value_error("layout is 'stage_on_top' or 'project', not '" + layout + "'");
+            }
+            options.nameItStage = nameItStage;
+            options.hideOriginalPaths = hideOriginalPaths;
+            options.stopOnMissing = stopOnMissing;
+            options.packageRoot = QString::fromStdString(packageRoot);
+            const usdcc::usd::PackagePlan plan = usdcc::usd::scanPackage(stageFor(cacheId)->usdStage(), options);
+            if (!plan.ok()) throw py::value_error(plan.error.toStdString());
+            const usdcc::usd::PackageResult result = usdcc::usd::writePackage(plan, QString::fromStdString(destination), overwrite);
+            if (!result.ok) throw py::value_error(result.error.toStdString());
+            py::dict info;
+            info["folder"] = result.folder.toStdString();
+            info["stage"] = result.stage.toStdString();
+            info["files"] = result.files;
+            info["bytes"] = result.bytes;
+            std::vector<std::string> missing;
+            for (const QString& path : plan.missing()) missing.push_back(path.toStdString());
+            info["missing"] = missing;
+            std::vector<std::string> warnings;
+            for (const QString& warning : result.warnings) warnings.push_back(warning.toStdString());
+            info["warnings"] = warnings;
+            std::vector<std::string> problems;
+            for (const QString& problem : usdcc::usd::checkPackage(result.folder, plan.missingDests())) {
+                problems.push_back(problem.toStdString());
+            }
+            info["problems"] = problems;
+            return info;
+        },
+        py::arg("cache_id"), py::arg("destination"), py::arg("layout") = std::string("stage_on_top"),
+        py::arg("name_it_stage") = false, py::arg("hide_original_paths") = false, py::arg("stop_on_missing") = false,
+        py::arg("package_root") = std::string(), py::arg("overwrite") = false, py::arg("container") = std::string("folder"));
 
     m.def("is_available", []() { return s_context != nullptr; });
     m.def("version", []() { return std::string(usdcc::core::version()); }, "usdcc's version (docs/RELEASE.md).");
@@ -1220,8 +1268,9 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             return viewport.hydraWindow()->currentRendererPlugin().GetString() == renderer;
         },
         py::arg("id"), py::arg("renderer"));
-    // A renderer's settings: (key, label, type name, default, Settings key) each. Defines
-    // their Settings > Renderers defaults, so usdcc.settings has them.
+    // A renderer's settings: (key, label, type name, default, Settings key, group, help,
+    // choices, whether it is an option of the hints' schema) each.
+    // Defines their Settings > Renderers defaults, so usdcc.settings has them.
     m.def(
         "renderer_settings_info",
         [](const std::string& renderer) {
@@ -1234,7 +1283,8 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
                 result.append(py::make_tuple(setting.key.GetString(), setting.label,
                                              std::string(usdcc::core::settingTypeName(setting.type)),
                                              defaultValue ? pythonValue(*defaultValue) : py::none(),
-                                             usdcc::usd::rendererSettingKey(pluginId, setting.key)));
+                                             usdcc::usd::rendererSettingKey(pluginId, setting.key), setting.group, setting.help,
+                                             setting.choices, setting.option));
             }
             return result;
         },
@@ -1250,18 +1300,20 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
     });
     m.def(
         "submit_render",
-        [](long cacheId, const std::string& settings, bool animation, const std::string& renderer) {
+        [](long cacheId, const std::string& settings, bool animation, const std::string& renderer, const std::string& pass) {
             if (!settings.empty() && !PXR_NS::SdfPath::IsValidPathString(settings)) {
                 throw py::value_error("not a prim path: " + settings);
             }
+            if (!pass.empty() && !PXR_NS::SdfPath::IsValidPathString(pass)) throw py::value_error("not a prim path: " + pass);
             std::string error;
             const usdcc::render::RenderJobPtr job =
                 usdcc::render::submitRender(stageFor(cacheId), settings.empty() ? PXR_NS::SdfPath() : PXR_NS::SdfPath(settings),
-                                            animation, nullptr, &error, renderer);
+                                            animation, nullptr, &error, renderer,
+                                            pass.empty() ? PXR_NS::SdfPath() : PXR_NS::SdfPath(pass));
             if (!job) throw std::runtime_error(error);
             return job->id;
         },
-        py::arg("stage"), py::arg("settings"), py::arg("animation"), py::arg("renderer"));
+        py::arg("stage"), py::arg("settings"), py::arg("animation"), py::arg("renderer"), py::arg("render_pass") = "");
     m.def("render_jobs", []() {
         py::list result;
         for (const usdcc::render::RenderJobPtr& job : usdcc::render::RenderScheduler::instance().jobs()) {

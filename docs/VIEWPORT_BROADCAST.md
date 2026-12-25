@@ -203,6 +203,8 @@ LAN links too (a script library instead of the browser's own, which `http://` pa
 ## 6. Navigating
 
 - **One navigator at a time.** Allowing a second watcher takes it from the first.
+- **A Locked stage camera stays** ([VIEWPORT_CAMERA.md](VIEWPORT_CAMERA.md) §2): the navigator's
+  moves do nothing while the viewport looks through one.
 - **The watcher sends moves, not mouse events:** `orbit dx dy`, `pan dx dy`, `zoom d`, `fit`,
   `view <name>`, as fractions of the picture's size. The host applies them to that viewport's
   camera and refuses them from anyone who isn't the navigator.
@@ -216,7 +218,8 @@ LAN links too (a script library instead of the browser's own, which `http://` pa
 
 ## 7. What it takes from Peers
 
-[PEERS.md](PEERS.md) isn't built yet either. This plan uses its ideas now and its code later:
+[PEERS.md](PEERS.md) wasn't built either when this was planned, so the plan used its ideas
+first and its code later. It is built since, and a broadcast is one of its rooms:
 
 | Peers | Here |
 |---|---|

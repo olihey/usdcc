@@ -1,0 +1,191 @@
+diff --git a/libs/common/parameters_utils.cpp b/libs/common/parameters_utils.cpp
+index 5fc23b7..87b2b40 100644
+--- a/libs/common/parameters_utils.cpp
++++ b/libs/common/parameters_utils.cpp
+@@ -21,6 +21,12 @@
+ #include <string>
+ #include <vector>
+ #include <numeric>
++#include <pxr/base/arch/defines.h>
++#include <pxr/base/arch/fileSystem.h>
++#include <pxr/usd/ar/asset.h>
++#include <pxr/usd/ar/packageUtils.h>
++#include <pxr/usd/ar/resolvedPath.h>
++#include <pxr/usd/ar/resolver.h>
+ #include <pxr/usd/usd/primCompositionQuery.h>
+ 
+ #include <pxr/usd/pcp/layerStack.h>
+@@ -32,6 +38,15 @@
+ #include "parameters_utils.h"
+ #include <common_utils.h>
+ #include "api_adapter.h"
++
++#if defined(ARCH_OS_WINDOWS)
++#include <io.h>
++#elif defined(ARCH_OS_DARWIN)
++#include <fcntl.h>
++#include <sys/param.h>
++#else
++#include <unistd.h>
++#endif
+ //-*************************************************************************
+ 
+ PXR_NAMESPACE_USING_DIRECTIVE
+@@ -855,11 +870,69 @@ AtArray *VtValueGetArray(const std::vector<VtValue>& values, uint8_t arnoldType,
+     return nullptr;
+ }
+ 
++namespace {
++
++// The path of an open file, or nothing when the system can't tell.
++std::string _PathOfFile(FILE* file)
++{
++#if defined(ARCH_OS_WINDOWS)
++    const HANDLE handle = reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(file)));
++    if (handle == INVALID_HANDLE_VALUE)
++        return {};
++    const DWORD size = GetFinalPathNameByHandleW(handle, nullptr, 0, FILE_NAME_NORMALIZED);
++    if (size == 0)
++        return {};
++    std::wstring wide(size, L'\0');
++    const DWORD length = GetFinalPathNameByHandleW(handle, &wide[0], size, FILE_NAME_NORMALIZED);
++    if (length == 0 || length >= size)
++        return {};
++    wide.resize(length);
++    // Arnold doesn't read the "\\?\" forms this answers with.
++    if (wide.compare(0, 8, L"\\\\?\\UNC\\") == 0)
++        wide = L"\\\\" + wide.substr(8);
++    else if (wide.compare(0, 4, L"\\\\?\\") == 0)
++        wide = wide.substr(4);
++    return ArchWindowsUtf16ToUtf8(wide);
++#elif defined(ARCH_OS_DARWIN)
++    char path[MAXPATHLEN] = {};
++    if (fcntl(fileno(file), F_GETPATH, path) == -1)
++        return {};
++    return path;
++#else
++    const std::string link = "/proc/self/fd/" + std::to_string(fileno(file));
++    std::vector<char> path(4096);
++    const ssize_t length = readlink(link.c_str(), path.data(), path.size());
++    if (length <= 0 || static_cast<size_t>(length) >= path.size())
++        return {};
++    return std::string(path.data(), static_cast<size_t>(length));
++#endif
++}
++
++} // namespace
++
++// Arnold opens files itself, by path, and not through ArAsset. A path a resolver for a URI
++// scheme gave is no file on disk, so Arnold gets the path of the file its asset is read from.
++// The path stays as it is where there is no such file: an asset in memory or in a package,
++// a <UDIM> pattern, or one that doesn't open.
++std::string LocalFilePath(const std::string& path)
++{
++    if (path.find("://") == std::string::npos || path.find('<') != std::string::npos || ArIsPackageRelativePath(path))
++        return path;
++    const std::shared_ptr<ArAsset> asset = ArGetResolver().OpenAsset(ArResolvedPath(path));
++    if (!asset)
++        return path;
++    const std::pair<FILE*, size_t> file = asset->GetFileUnsafe();
++    if (file.first == nullptr || file.second != 0)
++        return path;
++    const std::string local = _PathOfFile(file.first);
++    return local.empty() ? path : local;
++}
++
+ std::string VtValueResolvePath(const SdfAssetPath& assetPath) {
+     std::string path = assetPath.GetResolvedPath();
+     if (path.empty())
+         path = assetPath.GetAssetPath();
+-    return path;
++    return LocalFilePath(path);
+ }
+ 
+ template <typename T>
+diff --git a/libs/common/parameters_utils.h b/libs/common/parameters_utils.h
+index 3812d7d..8d80d0a 100644
+--- a/libs/common/parameters_utils.h
++++ b/libs/common/parameters_utils.h
+@@ -70,6 +70,8 @@ std::string VtValueGetString(const VtValue& value);
+ AtMatrix VtValueGetMatrix(const VtValue& value);
+ AtArray *VtValueGetArray(const std::vector<VtValue>& values, uint8_t arnoldType, ArnoldAPIAdapter &context);
+ 
++// The file on disk of an asset a resolver gives as a URI, for Arnold to open; else `path`.
++std::string LocalFilePath(const std::string& path);
+ std::string VtValueResolvePath(const SdfAssetPath& assetPath);
+ 
+ // Template function to cast different types of values, between Arnold and USD
+diff --git a/libs/render_delegate/light.cpp b/libs/render_delegate/light.cpp
+index 7b2fc49..77c71bd 100644
+--- a/libs/render_delegate/light.cpp
++++ b/libs/render_delegate/light.cpp
+@@ -43,6 +43,7 @@
+ 
+ #include <common_utils.h>
+ #include <constant_strings.h>
++#include <parameters_utils.h>
+ 
+ #include "node_graph.h"
+ #include "utils.h"
+@@ -831,10 +832,7 @@ void HdArnoldGenericLight::SetupTexture(const VtValue& value)
+     std::string path;
+     if (value.IsHolding<SdfAssetPath>()) {
+         const auto& assetPath = value.UncheckedGet<SdfAssetPath>();
+-        path = assetPath.GetResolvedPath();
+-        if (path.empty()) {
+-            path = assetPath.GetAssetPath();
+-        }
++        path = VtValueResolvePath(assetPath);
+     }
+ 
+     if (path.empty()) {
+diff --git a/libs/render_delegate/volume.cpp b/libs/render_delegate/volume.cpp
+index add9c1f..35931f6 100644
+--- a/libs/render_delegate/volume.cpp
++++ b/libs/render_delegate/volume.cpp
+@@ -42,6 +42,7 @@
+ #include <pxr/usd/usdVol/tokens.h>
+ 
+ #include <constant_strings.h>
++#include <parameters_utils.h>
+ #include "coord_sys.h"
+ #include "node_graph.h"
+ #include "openvdb_asset.h"
+@@ -366,10 +367,7 @@ void HdArnoldVolume::_CreateVolumes(const SdfPath& id, HdSceneDelegate* sceneDel
+         const auto vv = sceneDelegate->Get(field.fieldId, _tokens->filePath);
+         if (vv.IsHolding<SdfAssetPath>()) {
+             const auto& assetPath = vv.UncheckedGet<SdfAssetPath>();
+-            auto path = assetPath.GetResolvedPath();
+-            if (path.empty()) {
+-                path = assetPath.GetAssetPath();
+-            }
++            const std::string path = VtValueResolvePath(assetPath);
+             TfToken fieldName = field.fieldName;
+             const auto fieldNameValue = sceneDelegate->Get(field.fieldId, _tokens->fieldName);
+             if (fieldNameValue.IsHolding<TfToken>()) {
+diff --git a/plugins/node_registry/CMakeLists.txt b/plugins/node_registry/CMakeLists.txt
+index 425afef..ee1da5a 100644
+--- a/plugins/node_registry/CMakeLists.txt
++++ b/plugins/node_registry/CMakeLists.txt
+@@ -29,7 +29,7 @@ if (BUILD_NDR_PLUGIN)
+         if (BUILD_HEADERS_AS_SOURCES)
+             target_sources(nodeRegistryArnold PRIVATE ${HDR})
+         endif ()
+-        set(NODE_REGISTRY_LIBS arch;tf;gf;vt;sdr;sdf;usd)
++        set(NODE_REGISTRY_LIBS ar;arch;tf;gf;vt;sdr;sdf;usd)
+         if (${USD_VERSION} VERSION_LESS "0.25.05")
+             list(APPEND NODE_REGISTRY_LIBS ndr)
+         endif()
+diff --git a/plugins/render_delegate/CMakeLists.txt b/plugins/render_delegate/CMakeLists.txt
+index dccfe04..62372ff 100644
+--- a/plugins/render_delegate/CMakeLists.txt
++++ b/plugins/render_delegate/CMakeLists.txt
+@@ -2,7 +2,7 @@ set(SRC
+     renderer_plugin.cpp)
+ 
+ # Dependencies os this plugin
+-set(_usd_deps arch plug trace tf vt gf work sdf hf hd usdImaging usdLux pxOsd cameraUtil)
++set(_usd_deps ar arch plug trace tf vt gf work sdf hf hd usdImaging usdLux pxOsd cameraUtil)
+ # The accelerated viewport code path (SUPPORT_ACCELERATED_VIEWPORT) references garch's
+ # GLApi (glGetIntegerv, ...) and hgiGL, so those must be linked when hgiGL is available.
+ if (USD_HAS_HGI_GL)

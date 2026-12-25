@@ -21,6 +21,10 @@ Cycles checkout is at the pinned commit with patches/cycles-usdcc.patch applied.
    added to that build as src/usdcc_nodes and run; tools/cycles_shaders.py turns its JSON into
    cycles_shaders.usda, the Material Editor's Cycles nodes (docs/CYCLES_NODES.md). Only the
    .usda reaches the pack.
+   With it goes rendererHints.json, which lays out hdCycles' settings as Blender does
+   (deps/usd-plugins/hints/HdCyclesPlugin.json, written by tools/cycles_renderer_hints.py;
+   docs/RENDERER_HINTS.md section 5). The pin's "renderer_hints" puts it into the pack;
+   this build says which settings of this Cycles it doesn't name.
 4. Into the pack: plugin/usd/hdCycles.<dll|so|dylib> and its resources, and Open
    Image Denoise's base library, core and CPU device (bin/ on Windows,
    plugin/usd/hdCycles/lib elsewhere: an installed pack's lib is a link to usdcc's
@@ -252,6 +256,24 @@ def _node_definitions(source, build_dir, usd, libraries, work, resources, env):
         print("Cycles sockets left out: " + "; ".join(cycles_shaders.summary(report["skipped"])), flush=True)
 
 
+def _renderer_hints(source):
+    """Says what the hints that lay out hdCycles' settings (docs/RENDERER_HINTS.md section 5)
+    and this Cycles don't agree on. The pin's "renderer_hints" copies them into the pack."""
+    import cycles_renderer_hints
+    hints = json.loads(cycles_renderer_hints.HINTS.read_text(encoding="utf-8"))
+    try:
+        listed = cycles_renderer_hints.keys(cycles_renderer_hints.integrator_source(source))
+    except ValueError as error:
+        fail(str(error))
+    drift = cycles_renderer_hints.drift(hints, listed)
+    print(f"Renderer hints checked against {len(listed)} Cycles settings", flush=True)
+    if drift["ungrouped"]:
+        print("Cycles settings in no group (Other; run tools/cycles_renderer_hints.py, or add them to its BY_HAND): "
+              + ", ".join(drift["ungrouped"]), flush=True)
+    if drift["unused"]:
+        print("Renderer hints that name no Cycles setting: " + ", ".join(drift["unused"]), flush=True)
+
+
 def build(ctx):
     run, work, usd, source, prefix = ctx.run, ctx.work, ctx.usd, ctx.source, ctx.prefix
     libraries = _libraries(source, work)
@@ -331,6 +353,7 @@ def build(ctx):
     if MACOS:
         shutil.copytree(kernels, plugins / "hdCycles" / "resources" / "source")
     _node_definitions(source, build_dir, usd, libraries, work, plugins / "hdCycles" / "resources", env)
+    _renderer_hints(source)
 
     # Open Image Denoise: on Windows in bin/, beside the DLLs it's found with; elsewhere in
     # a folder of the delegate's, as MoonRay keeps its libraries under plugin/usd/moonray.

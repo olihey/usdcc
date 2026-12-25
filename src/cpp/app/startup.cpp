@@ -2,6 +2,7 @@
 
 #include "usdcc/assets/studio_config.h"
 #include "usdcc/core/file_log_sink.h"
+#include "usdcc/core/log.h"
 #include "usdcc/core/qt_text.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/core/utf8_path.h"
@@ -18,8 +19,10 @@
 #include "usdcc/usd/color_management.h"
 #include "usdcc/usd/render/hydra_final_renderer.h"
 #include "usdcc/usd/render/render_spec.h"
+#include "usdcc/usd/renderer_hints.h"
 #include "usdcc/usd/schema_libraries.h"
 #include "usdcc/usd/shader_node_catalog.h"
+#include "usdcc/usd/prismrt_runtime.h"
 #include "usdcc/usd/usd_environment.h"
 
 #include <QCoreApplication>
@@ -254,6 +257,19 @@ void configurePluginUsd(const usdcc::scripting::PluginManager& plugins) {
     const std::u8string user = usdcc::scripting::PluginManager::userFolder().u8string();
     usdcc::usd::SchemaLibraries::instance().configure(std::move(usdFolders), std::string(user.begin(), user.end()),
                                                       usdcc::scripting::kPluginApiVersion);
+    // How the plugins' render delegates lay out their settings (docs/RENDERER_HINTS.md §3),
+    // before anything lists a delegate's. A file outside its plugin's folder isn't read.
+    for (const usdcc::scripting::PluginInfo& plugin : plugins.plugins()) {
+        for (const std::string& hints : plugin.manifest.rendererHints) {
+            const std::filesystem::path relative = usdcc::core::utf8Path(hints).lexically_normal();
+            if (relative.empty() || relative.is_absolute() || *relative.begin() == "..") {
+                USDCC_LOG_WARNING("usdcc.plugins", "{}: its renderer hints \"{}\" aren't in its folder", plugin.manifest.id, hints);
+                continue;
+            }
+            const std::u8string file = (plugin.manifest.folder / relative).u8string();
+            usdcc::usd::addRendererHintsFile(std::string(file.begin(), file.end()));
+        }
+    }
     // Settings > Assets (docs/REMOTE_ASSETS.md §10): which servers a webdav:// path means,
     // before a stage can open one. After the scan, which registers the protocols.
     usdcc::usd::defineAssetSettings();
@@ -265,6 +281,9 @@ void configurePluginUsd(const usdcc::scripting::PluginManager& plugins) {
     // scan, which registers a downloaded pack's plugins.
     usdcc::usd::enableCycles();
     usdcc::usd::enableMoonray();
+    // PrismRT's variables (prismrt_runtime.h): one of them names a folder of the registered
+    // hdPrism plugin's.
+    usdcc::usd::applyPrismRtEnvironment();
 }
 
 void registerRenderers() {

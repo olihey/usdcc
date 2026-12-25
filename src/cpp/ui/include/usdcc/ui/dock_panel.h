@@ -75,8 +75,9 @@ public:
 
     // The options: the menu, or the panel's own options panel when it has one
     // (createOptionsPanel()). Unpinned, the options button opens them in a popup. Pinned, they
-    // stay in a column on the panel's left, a pinned menu as widgets (OptionsMenuView), and the
-    // button unpins them. Pinning is remembered for the panel across a restart.
+    // stay in a column on the panel's left, a pinned menu as widgets (OptionsMenuView): the
+    // button is hidden, and the column's Unpin puts them back. Pinning is remembered for the
+    // panel across a restart.
     bool hasOptionsPanel();
     bool isOptionsPinned() const { return m_pinned; }
     // An options panel's popup, while unpinned: null until first opened.

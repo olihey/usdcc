@@ -3,9 +3,11 @@
 #include <QCoreApplication>
 #include <QObject>
 
+#include <cstdlib>
+
 namespace usdcc::app {
 
-CommandLine::CommandLine(QCoreApplication& app)
+CommandLine::CommandLine(const QCoreApplication& app)
     : script(QStringLiteral("script"), QObject::tr("Run <file> once the window is up, after the startup scripts. Repeatable."),
              QObject::tr("file")),
       noStartupScripts(QStringLiteral("no-startup-scripts"), QObject::tr("Don't run the scripts in the startup folder.")),
@@ -52,7 +54,15 @@ CommandLine::CommandLine(QCoreApplication& app)
     parser.addOption(noEditorLink);
 #endif
     parser.addPositionalArgument(QStringLiteral("stage"), QObject::tr("A USD file to open."), QStringLiteral("[stage]"));
+    // "help-all" is the second option addHelpOption() adds.
+    m_endsWithMessage = !parser.parse(app.arguments()) || parser.isSet(QStringLiteral("help")) ||
+                        parser.isSet(QStringLiteral("help-all"));
+}
+
+void CommandLine::showMessageAndExit(const QCoreApplication& app) {
     parser.process(app);
+    // Not reached with endsWithMessage(): process() has exited.
+    std::exit(EXIT_FAILURE);
 }
 
 QStringList CommandLine::names(const QCommandLineOption& option) const {

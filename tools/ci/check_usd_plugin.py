@@ -25,8 +25,8 @@ this machine's environment, does what the pin's "check" asks:
   - "open": each file opens as a stage with that many prims of each type;
   - "render": each file renders with that delegate, through UsdImaging without a
     GPU, into a picture whose mean (0 to 1) is at least "min_mean", and whose red is
-    at least "min_red_over_green" times its green, if that's given. For a CPU
-    renderer, which a hosted runner can run. --no-render leaves these out, and says
+    at least "min_red_over_green" times its green, or its green "min_green_over_red"
+    times its red, if that's given. For a CPU renderer, which a hosted runner can run. --no-render leaves these out, and says
     so: for a renderer that needs a licence to render at all (RenderMan), where
     there is none.
 
@@ -36,8 +36,10 @@ PXR_PLUGINPATH_NAME, and a library it needs that isn't in the pack in
 "preload" (a list, or {platform: list}), which is loaded by its full path
 first, as usdcc does: "{arnold}" there is the folder given with --sdk
 arnold=<folder>. "environment" ({name: value}, or {platform: {name: value}})
-sets variables for the check, an SDK's folder allowed as in "preload"; a list
-of folders goes before what the variable has (PATH). RenderMan's plugins find
+sets variables for the check, an SDK's folder allowed as in "preload", and
+"{usd}" for the OpenUSD install the pack is copied into (PrismRT is told where
+MaterialX's libraries are); a list of folders goes before what the variable has
+(PATH). RenderMan's plugins find
 RenderMan by RMANTREE, and need its libprman: on Windows on PATH, elsewhere
 loaded first ("preload"), as its own loader plugin does before it loads hdPrman.
 
@@ -169,6 +171,12 @@ for entry in spec.get("render", []):
             green = sum(line[i] for line in rows for i in range(1, stride, channels)) if channels >= 3 else red
             ratio = red / max(green, 1)
             check(ratio >= entry["min_red_over_green"], f"{name} is as red as its material (red {ratio:.2f} times green)")
+        if "min_green_over_red" in entry:
+            # The same for a renderer whose fallback is magenta, which is as red as any red.
+            red = sum(line[i] for line in rows for i in range(0, stride, channels))
+            green = sum(line[i] for line in rows for i in range(1, stride, channels)) if channels >= 3 else red
+            ratio = green / max(red, 1)
+            check(ratio >= entry["min_green_over_red"], f"{name} is as green as its material (green {ratio:.2f} times red)")
     except Exception as error:
         check(False, f"{name} renders ({error})")
 sys.exit(1 if failed else 0)
@@ -338,12 +346,13 @@ def main(argv=None):
             fail(f"The {pack} pack's check needs the {spec['sdks'][name]['description']}: pass --sdk {name}=<its folder>")
     check["preload"] = [str(Path(library.format(**sdks))) for library in check.get("preload", [])]
     environment = clean_environment(usd)
+    places = {**sdks, "usd": usd.as_posix()}
     for name, value in variables.items():
         if isinstance(value, list):
-            folders = [str(Path(folder.format(**sdks))) for folder in value]
+            folders = [str(Path(folder.format(**places))) for folder in value]
             environment[name] = os.pathsep.join(folders + ([environment[name]] if environment.get(name) else []))
         else:
-            environment[name] = value.format(**sdks)
+            environment[name] = value.format(**places)
     if check.get("plugin_folders"):
         environment["PXR_PLUGINPATH_NAME"] = os.pathsep.join(str(usd / folder) for folder in check["plugin_folders"])
     with tempfile.TemporaryDirectory() as empty:

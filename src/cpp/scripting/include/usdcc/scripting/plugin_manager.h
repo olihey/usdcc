@@ -46,6 +46,9 @@ struct PluginManifest {
     // with USD when it can (the Arnold pack's plugin/arnold, once Settings names an Arnold:
     // docs/USD_PLUGINS.md §3). Named so that the plugin still counts as a USD one.
     std::vector<std::string> usdDeferredFolders;
+    // "renderer_hints": JSON files that lay out a render delegate's settings, relative to
+    // `folder` (docs/RENDERER_HINTS.md §3).
+    std::vector<std::string> rendererHints;
     std::vector<std::string> dependsOn;       // the ids in "requires"
     // The C++ part: bin/<platform>/<library> in `folder`, and what it was built for.
     std::string nativeLibrary;

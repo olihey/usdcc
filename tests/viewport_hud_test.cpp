@@ -233,6 +233,14 @@ USDCC_TEST(viewport_hud_layout) {
     CHECK(findText(layout, "Top") != nullptr, "the view an axis end gives, while hovered");
     input.hover = HudItem::None;
 
+    // A render pass, named after the others while one is shown (docs/RENDER_PASSES.md §6).
+    input.renderPass = QStringLiteral("Pass: characters");
+    layout = buildViewportHud(input, font);
+    const HudText* pass = findText(layout, "Pass: characters");
+    CHECK(pass && pass->item == HudItem::RenderPass && pass->rect.left() > findText(layout, "Smooth Shaded")->rect.right(),
+          "the pass's label, last in the row");
+    input.renderPass.clear();
+
     // Everything on, wide: the offscreen platform's font has no glyphs, only wide boxes.
     input.size = QSizeF(1600, 500);
     input.editTarget = QStringLiteral("anim.usda");
@@ -265,6 +273,13 @@ USDCC_TEST(viewport_hud_layout) {
     const HudText* perf = findText(layout, "16.2 ms");
     CHECK(perf && perf->text.contains("61 fps") && perf->rect.right() > 1580, "frame time and fps, bottom right");
     CHECK(findText(layout, "Converging 43%") != nullptr, "convergence");
+    {
+        HudInput withText = input;
+        withText.progressText = QStringLiteral("95/256");
+        const HudLayout textLayout = buildViewportHud(withText, font);
+        CHECK(findText(textLayout, "Converging 95/256") != nullptr && findText(textLayout, "Converging 43%") == nullptr,
+              "the renderer's progress text in place of the percentage");
+    }
     const HudText* paused = findText(layout, "Paused");
     CHECK(paused && paused->badge && std::abs(paused->rect.center().x() - 800) < 1, "Paused, centred, on a plate");
     const HudText* readout = findText(layout, "Move");

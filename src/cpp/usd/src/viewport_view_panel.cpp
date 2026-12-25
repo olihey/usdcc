@@ -6,6 +6,7 @@
 #include "usdcc/ui/panel_icon_button.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
+#include "usdcc/usd/render/render_pass.h"
 #include "usdcc/usd/playblast.h"
 #include "usdcc/core/settings.h"
 #include "usdcc/ui/app_settings.h"
@@ -19,6 +20,8 @@
 #include "usdcc/usd/prim_clipboard.h"
 #include "usdcc/usd/prim_context_menu.h"
 #include "usdcc/usd/renderer_settings.h"
+#include "render/setting_sections.h"
+#include "usdcc/ui/category_section.h"
 #include "usdcc/usd/scene_bounds.h"
 #include "usdcc/usd/stage_camera.h"
 #include "usdcc/usd/stage_manager.h"
@@ -37,6 +40,7 @@
 
 #include <QJsonArray>
 
+#include <map>
 #include <set>
 #include <QAction>
 #include <QActionGroup>
@@ -62,7 +66,10 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QPushButton>
+#include <QScreen>
 #include <QScrollArea>
+#include <QScrollBar>
+#include <QStyle>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTimer>
@@ -466,12 +473,19 @@ std::optional<PXR_NS::VtValue> rendererValueFromJson(const PXR_NS::TfToken& plug
 
 // The Renderer Settings dialog: the current renderer's settings, each with a Reset button,
 // enabled while this viewport overrides it, that drops the override. Edits apply at once.
-// Built again when the viewport switches renderer.
+// The settings of a renderer with hints are in a collapsible section per group
+// (docs/RENDERER_HINTS.md §4). Built again when the viewport switches renderer.
 QDialog* makeRendererSettingsDialog(ViewportViewPanel* panel) {
     auto* dialog = new QDialog(panel);
     dialog->setObjectName(QStringLiteral("viewportRendererSettingsDialog"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     auto* layout = new QVBoxLayout(dialog);
+    // For a renderer with hints: its groups, or the list as the delegate gives it.
+    auto* grouped = new QCheckBox(QObject::tr("Show in groups"), dialog);
+    grouped->setObjectName(QStringLiteral("rendererSettingsGrouped"));
+    grouped->setToolTip(QObject::tr("Off: the settings as the renderer lists them. The same switch as Settings > Renderers > Group settings."));
+    QObject::connect(grouped, &QCheckBox::clicked, dialog, [](bool on) { setRendererSettingsGrouped(on); });
+    layout->addWidget(grouped);
     auto* scroll = new QScrollArea(dialog);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
@@ -484,28 +498,84 @@ QDialog* makeRendererSettingsDialog(ViewportViewPanel* panel) {
     struct State {
         PXR_NS::TfToken pluginId;
         std::vector<std::function<void()>> updates;  // a row each: shows the value, and enables its Reset button
+        bool sized = false;                          // the dialog has had its first size
     };
     auto state = std::make_shared<State>();
-    auto build = [panel, dialog, scroll, state]() {
+    // Sizes the dialog for its rows: as wide as the widest, and as high as all of them up to
+    // three quarters of the screen. Not by the scroll area's size hint, which stops at 36 by
+    // 24 lines of text. Once it has a size, which may be the user's by then, other rows
+    // (another renderer's, the other layout's) only make it larger.
+    const auto fit = [dialog, layout, scroll, grouped, buttons, state]() {
+        const QSize rows = scroll->widget()->sizeHint();
+        const QMargins margins = layout->contentsMargins();
+        const int spacing = layout->spacing() >= 0 ? layout->spacing() : dialog->style()->pixelMetric(QStyle::PM_LayoutVerticalSpacing);
+        const int frame = 2 * scroll->frameWidth();
+        const int width = rows.width() + scroll->verticalScrollBar()->sizeHint().width() + frame + margins.left() + margins.right();
+        int height = rows.height() + frame + margins.top() + margins.bottom() + buttons->sizeHint().height() + spacing;
+        if (!grouped->isHidden()) height += grouped->sizeHint().height() + spacing;
+        const QScreen* screen = dialog->screen();
+        const QSize wanted(width, std::min(height, screen ? screen->availableGeometry().height() * 3 / 4 : 640));
+        dialog->resize(state->sized ? dialog->size().expandedTo(wanted) : wanted);
+        state->sized = true;
+    };
+    auto build = [panel, dialog, scroll, grouped, state, fit]() {
         HydraViewportWindow* viewport = panel->hydraWindow();
         const PXR_NS::TfToken pluginId = viewport->currentRendererPlugin();
         state->pluginId = pluginId;
         state->updates.clear();
+        grouped->setVisible(!pluginId.IsEmpty() && hasRendererSettingGroups(pluginId));
+        grouped->setChecked(rendererSettingsGrouped());
         const QString name = pluginId.IsEmpty() ? QString() : viewport->rendererDisplayName(pluginId);
         dialog->setWindowTitle(QObject::tr("Renderer Settings - %1 - %2")
                                    .arg(name.isEmpty() ? QString::fromStdString(pluginId.GetString()) : name, panel->windowTitle()));
-        auto* content = new QWidget;
-        auto* grid = new QGridLayout(content);
-        grid->setColumnStretch(1, 1);
+        auto* page = new QWidget;
+        auto* column = new QVBoxLayout(page);
+        column->setContentsMargins(0, 0, 0, 0);
+        column->setSpacing(0);
+        // The rows of no group, and what is said in place of rows.
+        auto* plain = new QWidget(page);
+        column->addWidget(plain);
+        // A grid and the row its next setting goes to.
+        struct Rows {
+            QGridLayout* grid;
+            int next = 0;
+        };
+        Rows plainRows{new QGridLayout(plain)};
+        plainRows.grid->setColumnStretch(1, 1);
         const std::vector<RendererSettingInfo> settings = pluginId.IsEmpty() ? std::vector<RendererSettingInfo>{}
                                                                              : rendererSettings(pluginId);
-        int row = 0;
         if (pluginId.IsEmpty()) {
-            grid->addWidget(new QLabel(QObject::tr("The viewport has no renderer until it has drawn."), content), row++, 0, 1, 3);
+            plainRows.grid->addWidget(new QLabel(QObject::tr("The viewport has no renderer until it has drawn."), plain),
+                                      plainRows.next++, 0, 1, 3);
         } else if (settings.empty()) {
-            grid->addWidget(new QLabel(QObject::tr("%1 has no settings of its own.").arg(name), content), row++, 0, 1, 3);
+            plainRows.grid->addWidget(new QLabel(QObject::tr("%1 has no settings of its own.").arg(name), plain), plainRows.next++, 0,
+                                      1, 3);
         }
+        usdcc::render::SettingSections sections(column, page, QString::fromStdString(pluginId.GetString()));
+        std::set<std::string> folded;
+        for (const RendererSettingGroup& group : pluginId.IsEmpty() ? std::vector<RendererSettingGroup>{}
+                                                                    : rendererSettingGroups(pluginId)) {
+            if (!group.expanded) folded.insert(group.name);
+        }
+        sections.setFoldedByDefault(std::move(folded));
+        std::map<std::string, Rows> groupRows;
+        std::vector<QLabel*> labels;
+        const auto rowsOf = [&](const std::string& group) -> Rows& {
+            if (group.empty()) return plainRows;
+            if (const auto found = groupRows.find(group); found != groupRows.end()) return found->second;
+            usdcc::ui::CategorySection* section = sections.section(group);
+            auto* holder = new QWidget(section);
+            auto* grid = new QGridLayout(holder);
+            grid->setContentsMargins(0, 0, 0, 0);
+            grid->setColumnStretch(1, 1);
+            section->addRow(holder);
+            return groupRows.emplace(group, Rows{grid}).first->second;
+        };
         for (const RendererSettingInfo& setting : settings) {
+            Rows& rows = rowsOf(setting.group);
+            QGridLayout* grid = rows.grid;
+            QWidget* content = grid->parentWidget();
+            int& row = rows.next;
             const PXR_NS::TfToken key = setting.key;
             const PXR_NS::VtValue like = setting.defaultValue;
             const auto set = [panel, pluginId, key, like](const usdcc::core::SettingValue& value) {
@@ -552,6 +622,20 @@ QDialog* makeRendererSettingsDialog(ViewportViewPanel* panel) {
                     editor = spin;
                     break;
                 }
+                case usdcc::core::SettingType::Choice: {
+                    auto* combo = new QComboBox(content);
+                    for (const std::string& choice : setting.choices) combo->addItem(QString::fromStdString(choice));
+                    QObject::connect(combo, &QComboBox::currentTextChanged, combo,
+                                     [set](const QString& text) { set(text.toStdString()); });
+                    show = [combo](const usdcc::core::SettingValue& v) {
+                        const QSignalBlocker block(combo);
+                        if (const std::string* text = std::get_if<std::string>(&v)) {
+                            combo->setCurrentIndex(combo->findText(QString::fromStdString(*text)));
+                        }
+                    };
+                    editor = combo;
+                    break;
+                }
                 default: {
                     auto* edit = new QLineEdit(content);
                     QObject::connect(edit, &QLineEdit::editingFinished, edit, [set, edit]() { set(edit->text().toStdString()); });
@@ -564,9 +648,10 @@ QDialog* makeRendererSettingsDialog(ViewportViewPanel* panel) {
                 }
             }
             editor->setObjectName(objectName);
-            editor->setToolTip(QString::fromStdString(key.GetString()));
+            editor->setToolTip(QString::fromStdString(setting.help.empty() ? key.GetString() : key.GetString() + "\n" + setting.help));
             if (setting.type != usdcc::core::SettingType::Bool) {
-                grid->addWidget(new QLabel(QString::fromStdString(setting.label), content), row, 0);
+                labels.push_back(new QLabel(QString::fromStdString(setting.label), content));
+                grid->addWidget(labels.back(), row, 0);
             }
             grid->addWidget(editor, row, setting.type == usdcc::core::SettingType::Bool ? 0 : 1, 1,
                             setting.type == usdcc::core::SettingType::Bool ? 2 : 1);
@@ -584,11 +669,21 @@ QDialog* makeRendererSettingsDialog(ViewportViewPanel* panel) {
                 reset->setEnabled(overrides != panel->rendererOverrides().end() && overrides->second.contains(key));
             });
         }
-        grid->setRowStretch(row, 1);
-        scroll->setWidget(content);  // deletes the last renderer's
+        // One width for every label, so that the editors of one section start where the next
+        // one's do.
+        int labelWidth = 0;
+        for (const QLabel* label : labels) labelWidth = std::max(labelWidth, label->sizeHint().width());
+        for (QLabel* label : labels) label->setMinimumWidth(labelWidth);
+        // Without a row of no group, its margins would be a gap above the first section.
+        plain->setVisible(plainRows.next > 0);
+        column->addStretch(1);
+        scroll->setWidget(page);  // deletes the last renderer's
         for (const auto& update : state->updates) update();
+        fit();
     };
     build();
+    // Whoever switches: this dialog, another viewport's, a Render Settings panel or Settings.
+    usdcc::ui::onSettingChanged(dialog, kRendererSettingsGroupedKey, build);
     QObject::connect(panel, &ViewportViewPanel::rendererSettingsChanged, dialog, [panel, state, build]() {
         if (panel->hydraWindow()->currentRendererPlugin() != state->pluginId) {
             build();
@@ -596,7 +691,6 @@ QDialog* makeRendererSettingsDialog(ViewportViewPanel* panel) {
         }
         for (const auto& update : state->updates) update();
     });
-    dialog->resize(dialog->sizeHint().width() + 80, std::min(dialog->sizeHint().height() + 40, 640));
     return dialog;
 }
 }  // namespace
@@ -916,7 +1010,7 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
     // A HUD label's menu, under it (docs/VIEWPORT_HUD.md §3).
     connect(m_viewport, &HydraViewportWindow::hudMenuRequested, this, [this](HudItem item, QPoint globalPos) {
         makeActive();
-        QMenu menu(this);
+        QMenu menu(window());
         populateHudMenu(&menu, item);
         if (!menu.isEmpty()) menu.exec(globalPos);
     });
@@ -1034,6 +1128,7 @@ void ViewportViewPanel::onStageChanged(const StageRefPtr& stage) {
 void ViewportViewPanel::resetCamera() {
     // Detached from a stage camera: back to it first (docs/VIEWPORT_CAMERA.md §2.1).
     if (backToCamera()) return;
+    if (m_viewport->refusedByLock()) return;
     const CameraView view = m_viewport->isLookingThroughStageCamera() ? CameraView::Persp : m_viewport->view();
     const bool orthographic = !m_viewport->isLookingThroughStageCamera() && m_viewport->isOrthographic();
     m_viewport->setCameraState({});
@@ -1449,6 +1544,7 @@ usdcc::ui::ViewPanel* ViewportViewPanel::duplicate(QWidget* parent) const {
     copy->setDisplayOverrides(m_displayOverrides);
     copy->setRendererOverrides(m_rendererOverrides);
     copy->m_viewport->setHiddenOverlays(m_viewport->hiddenOverlays());
+    copy->setRenderPass(renderPass());
     copy->setPrimvarColoring(primvarColoring());
     copy->setPrimvarVisualizations(primvarVisualizations());
 
@@ -1471,6 +1567,33 @@ usdcc::ui::ViewPanel* ViewportViewPanel::duplicate(QWidget* parent) const {
                 if (!stageCamera.IsEmpty()) copy->m_viewport->setStageCamera(stageCamera); }, Qt::SingleShotConnection);
 
     return copy;
+}
+
+void ViewportViewPanel::setRenderPass(const PXR_NS::SdfPath& pass) {
+    if (pass == renderPass()) return;
+    m_viewport->setRenderPass(pass);
+    notifyOptionsChanged();
+    viewportsChanged()();
+}
+
+const PXR_NS::SdfPath& ViewportViewPanel::renderPass() const { return m_viewport->renderPass(); }
+
+void ViewportViewPanel::addRenderPassEntries(QMenu* menu) {
+    const PXR_NS::SdfPath shown = m_viewport->shownRenderPass();
+    const std::vector<PXR_NS::SdfPath> passes =
+        currentStage() ? usdcc::render::renderPassPrims(currentStage()->usdStage()) : std::vector<PXR_NS::SdfPath>();
+    menu->setEnabled(!passes.empty());
+    auto* group = new QActionGroup(menu);
+    const auto add = [&](const QString& label, const PXR_NS::SdfPath& path) {
+        QAction* action = menu->addAction(label);
+        action->setObjectName(QStringLiteral("renderPass:") + QString::fromStdString(path.GetString()));
+        action->setCheckable(true);
+        action->setChecked(path == shown);
+        group->addAction(action);
+        connect(action, &QAction::triggered, this, [this, path]() { setRenderPass(path); });
+    };
+    add(tr("None"), PXR_NS::SdfPath());
+    for (const PXR_NS::SdfPath& path : passes) add(QString::fromStdString(path.GetName()).replace(QLatin1Char('&'), QStringLiteral("&&")), path);
 }
 
 void ViewportViewPanel::setPrimvarColoring(const PrimvarColoring& coloring) {
@@ -1821,7 +1944,7 @@ QJsonObject ViewportViewPanel::saveSessionState() const {
     const PXR_NS::TfToken renderer = m_viewport->currentRendererPlugin();
     if (!renderer.IsEmpty()) state.insert(QStringLiteral("renderer"), QString::fromStdString(renderer.GetString()));
     if (!m_displayOverrides.isEmpty()) state.insert(QStringLiteral("display"), m_displayOverrides.toJson());
-    // {"HdEmbreeRendererPlugin": {"ty:maxBounces": 8}}: only what's overridden.
+    // {"HdEmbreeRendererPlugin": {"ambientOcclusionSamples": 8}}: only what's overridden.
     QJsonObject renderers;
     for (const auto& [pluginId, values] : m_rendererOverrides) {
         QJsonObject settings;
@@ -1837,6 +1960,7 @@ QJsonObject ViewportViewPanel::saveSessionState() const {
     QJsonArray hidden;
     for (const std::string& id : m_viewport->hiddenOverlays()) hidden.append(QString::fromStdString(id));
     if (!hidden.isEmpty()) state.insert(QStringLiteral("hiddenOverlays"), hidden);
+    if (!renderPass().IsEmpty()) state.insert(QStringLiteral("renderPass"), QString::fromStdString(renderPass().GetString()));
     if (primvarColoring().active()) state.insert(QStringLiteral("colorBy"), primvarColoringToJson(primvarColoring()));
     if (primvarVisualizations().active() || primvarVisualizations().allPrims) {
         state.insert(QStringLiteral("visualize"), primvarVisualizationsToJson(primvarVisualizations()));
@@ -1870,6 +1994,8 @@ void ViewportViewPanel::restoreSessionState(const QJsonObject& state) {
     std::set<std::string> hiddenOverlays;
     for (const QJsonValue& id : state.value(QStringLiteral("hiddenOverlays")).toArray()) hiddenOverlays.insert(id.toString().toStdString());
     m_viewport->setHiddenOverlays(std::move(hiddenOverlays));
+    const std::string pass = state.value(QStringLiteral("renderPass")).toString().toStdString();
+    setRenderPass(PXR_NS::SdfPath::IsValidPathString(pass) ? PXR_NS::SdfPath(pass) : PXR_NS::SdfPath());
     setPrimvarColoring(primvarColoringFromJson(state.value(QStringLiteral("colorBy")).toObject()));
     setPrimvarVisualizations(primvarVisualizationsFromJson(state.value(QStringLiteral("visualize")).toObject()));
     HydraViewportWindow::CameraState camera = m_viewport->cameraState();
@@ -2159,6 +2285,9 @@ void ViewportViewPanel::populateHudMenu(QMenu* menu, HudItem item) {
         case HudItem::Aov:
             addAovEntries(menu);
             break;
+        case HudItem::RenderPass:
+            addRenderPassEntries(menu);
+            break;
         case HudItem::Shading: {
             addShadingEntries(menu);
             if (!HydraViewportWindow::rendererDrawsShadingModes(m_viewport->currentRendererPlugin())) {
@@ -2202,6 +2331,9 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
     QMenu* aovMenu = menu->addMenu(tr("AOV"));
     aovMenu->setObjectName(QStringLiteral("aovMenu"));
     addAovEntries(aovMenu);
+    QMenu* passMenu = menu->addMenu(tr("Render Pass"));
+    passMenu->setObjectName(QStringLiteral("renderPassMenu"));
+    addRenderPassEntries(passMenu);
     // What the HUD's camera label opens (docs/VIEWPORT_CAMERA.md §3).
     QMenu* cameraMenu = menu->addMenu(tr("Camera"));
     cameraMenu->setObjectName(QStringLiteral("cameraMenu"));

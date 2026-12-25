@@ -91,7 +91,7 @@ What each panel would store:
 
 | Panel | State |
 |---|---|
-| Viewport | Orbit camera (`HydraViewportWindow::cameraState()`), renderer, grid/background overrides (`"display"`, [VIEWPORT_GRID.md](VIEWPORT_GRID.md) §4) and renderer settings overrides (`"rendererSettings"`, per renderer, [VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §7). **Done.** With the stage camera it looks through (`"path"` in `"camera"`), its roll and field of view ([VIEWPORT_CAMERA.md](VIEWPORT_CAMERA.md) §3). |
+| Viewport | Orbit camera (`HydraViewportWindow::cameraState()`), renderer, grid/background overrides (`"display"`, [VIEWPORT_GRID.md](VIEWPORT_GRID.md) §4) and renderer settings overrides (`"rendererSettings"`, per renderer, [VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §7). **Done.** With the stage camera it looks through (`"path"` in `"camera"`), its roll and field of view ([VIEWPORT_CAMERA.md](VIEWPORT_CAMERA.md) §3), and the render pass it shows (`"renderPass"`, [RENDER_PASSES.md](RENDER_PASSES.md) §6). |
 | Outliner | Expanded paths, search text, type filter, scroll position. **Done.** Exactly the saved rows come back open: a stage with a single root prim shows it expanded by default, but one that was collapsed stays collapsed. |
 | USDA | What it shows (a layer, flattened, or a file) and the scroll position. **Done.** |
 | Python panels | Whatever `save_state()` returns (anything that converts to JSON); `restore_state(state)` gets it back. **Done.** |
@@ -488,7 +488,8 @@ Phases 0 and 1 are useful alone. 2 and 3 are independent of each other; 4 and 5 
   - `--open-session`, not `--session` (§4.5).
   - The preview is always drawn from the widgets and the viewports' frames (§6.2).
   - Locate asks about one missing file at a time (§5.1), not a list.
-  - The Layer Editor and Dependencies panels keep nothing yet (§2.4).
+  - The Dependencies panel keeps nothing yet (§2.4). The Layer Editor keeps its splitter and
+    whether its properties are folded, since then.
   - There's no File > Save Session item: the dialog saves, and "Last session" is saved on close.
   - Loading also says, before it replaces them, which untitled Script Editor tabs with text aren't in the
     session ("The Script Editor's Untitled 2 is replaced by the session's tabs").

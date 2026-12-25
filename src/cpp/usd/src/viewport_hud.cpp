@@ -239,7 +239,7 @@ HudLayout buildViewportHud(const HudInput& input, const QFont& font) {
         }
     }
 
-    // Top left: camera, renderer, shading, AOV, each opening its menu.
+    // Top left: camera, renderer, shading, AOV, render pass, each opening its menu.
     if (input.showCamera) {
         // The label's text, not its padding, lines up with the other corners'.
         double x = margin - padX;
@@ -250,7 +250,8 @@ HudLayout buildViewportHud(const HudInput& input, const QFont& font) {
         } labels[] = {{HudItem::Camera, input.camera, true},
                       {HudItem::Renderer, input.renderer, true},
                       {HudItem::Shading, input.shading, input.shadingAvailable},
-                      {HudItem::Aov, input.aov, true}};
+                      {HudItem::Aov, input.aov, true},
+                      {HudItem::RenderPass, input.renderPass, true}};
         for (const auto& label : labels) {
             if (label.text.isEmpty()) continue;
             const double room = topRightEdge - x - 2 * padX;
@@ -310,8 +311,9 @@ HudLayout buildViewportHud(const HudInput& input, const QFont& font) {
             rightLines << line;
         }
         if (input.converging) {
-            rightLines << (input.percentDone ? QStringLiteral("Converging %1%").arg(QString::number(*input.percentDone, 'f', 0))
-                                             : QStringLiteral("Converging…"));
+            rightLines << (!input.progressText.isEmpty() ? QStringLiteral("Converging %1").arg(input.progressText)
+                           : input.percentDone           ? QStringLiteral("Converging %1%").arg(QString::number(*input.percentDone, 'f', 0))
+                                                         : QStringLiteral("Converging…"));
         }
     }
     double rightWidth = 0;

@@ -13,7 +13,7 @@ that each viewport can override, like the grid and background
 ([VIEWPORT_GRID.md](VIEWPORT_GRID.md) §3, §4).
 
 §2 was researched in November 2026 against the OpenUSD 0.26.08 this app builds with
-(`USD_INSTALL`, `usd_typhoon`), using the Hydra 2.0 (scene index) engine path, which is the
+(`USD_INSTALL`), using the Hydra 2.0 (scene index) engine path, which is the
 default (`USDIMAGINGGL_ENGINE_ENABLE_SCENE_INDEX`).
 
 ## 1. The styles
@@ -68,6 +68,14 @@ default (`USDIMAGINGGL_ENGINE_ENABLE_SCENE_INDEX`).
 - **Native instances' geometry isn't under the instance.** In Hydra 2.0 their prototypes are
   propagated to `/UsdNiPropagatedPrototypes/...` (`UsdImagingTokens->niPropagatedPrototypesScope`)
   and drawn by an instancer there, so a collection rooted at the instance holds nothing.
+- **A GeomSubset is highlighted through its mesh's faces.** UsdImaging's selection scene index
+  marks only gprims (OpenUSD 26.11), so a selected subset marks nothing. A Hydra selection can
+  name faces (`HdSelection::AddElements()`), and `HdxSelectionTracker` draws one set with
+  `SetSelection()` together with the scene's. So the viewport's frame pass and the overlay's
+  engine are given the faces of the selected face subsets (`prim_selection::subsetFaces()`),
+  and the overlay's mask draws the subset's mesh, whose other faces stay black. Not for a
+  subset in a native instance: its mesh in Hydra is the prototype's, which every instance
+  shares.
 
 So both line styles need a pass of our own.
 
@@ -128,6 +136,11 @@ renderNow()
     that is the outermost one's prototype: Hydra puts the copies of the nested ones under
     it. So under `/UsdNiPropagatedPrototypes` the mask draws fewer prims than before the
     filter, which drew every prototype of the stage there.
+  - **What it leaves out of the meshes it keeps:** their normals and face-varying primvars
+    (but an opacity). The mask is flat and unlit, and Storm uploads both for every mesh, also
+    where it shares the points of equal ones. With all 9,729 meshes of a LEGO model selected
+    (206 million triangles, 258 distinct meshes, 2 to 6 sets of texture coordinates) they
+    were most of the 16 GB an outline took.
   - **A selection change** gives the filter its scope before `PrepareBatch()`. It tells
     Hydra of the geometry that comes and goes, and walks only the prims under the paths
     that changed, not the stage.

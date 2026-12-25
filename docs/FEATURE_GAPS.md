@@ -46,8 +46,9 @@ all.
 | UsdSkel | Read only for primvars | Skeleton overlay, joint selection, joint animation in the Curve Editor |
 | PointInstancer | Position crosses in the viewport overlay | Picking single instances, prototypes, `invisibleIds`, authoring |
 | Model draw modes (cards, bounds) | Only the viewport's own shading modes | Per-prim draw mode UI, and a population mask when opening a stage |
-| `UsdRenderPass`, `UsdGeomVisibilityAPI`, `UsdSemantics` | Nothing | Render passes, per-purpose visibility, labels |
-| USDZ packaging | Nothing | Export to `.usdz` |
+| `UsdGeomVisibilityAPI`, `UsdSemantics` | Nothing | Per-purpose visibility, labels |
+| `UsdRenderPass` | Made, edited, rendered and shown in the viewport ([RENDER_PASSES.md](RENDER_PASSES.md)) | `inputPasses` as an order for jobs; saying what a renderer doesn't support |
+| USDZ packaging | File > Package Stage... writes a `.usdz` ([STAGE_PACKAGE.md](STAGE_PACKAGE.md) §10) | The Apple (AR Quick Look) kind; saving a `.usdz` that was edited |
 | Hydra scene indices | Used internally | A scene index browser for debugging, like usdview's |
 
 Open question: which computations OpenExec exposes in 26.08 was not checked. A small first

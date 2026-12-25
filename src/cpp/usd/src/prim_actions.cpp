@@ -1230,6 +1230,63 @@ bool removeRelationshipTarget(UndoManager& undo, const StageRefPtr& stage, const
     });
 }
 
+bool setRelationshipTargets(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& path,
+                            const PXR_NS::TfToken& relationship, const PXR_NS::SdfPathVector& targets, bool add) {
+    const PXR_NS::UsdPrim prim = stage->usdStage()->GetPrimAtPath(path);
+    if (!isEditable(prim) || targets.empty()) return false;
+    PXR_NS::SdfPathVector current;
+    if (const PXR_NS::UsdRelationship existing = prim.GetRelationship(relationship)) existing.GetTargets(&current);
+    PXR_NS::SdfPathVector wanted = add ? current : PXR_NS::SdfPathVector();
+    for (const PXR_NS::SdfPath& target : targets) {
+        if (std::find(wanted.begin(), wanted.end(), target) == wanted.end()) wanted.push_back(target);
+    }
+    if (wanted == current) return false;
+    const QString name = qs(relationship.GetString());
+    return undo.apply(stage, (add ? tr("Add Targets to %1 on %2") : tr("Set Targets of %1 on %2")).arg(name, qs(path.GetName())), [&]() {
+        PXR_NS::UsdRelationship rel = prim.GetRelationship(relationship);
+        if (!rel) rel = prim.CreateRelationship(relationship, /*custom=*/false);
+        return rel && rel.SetTargets(wanted);
+    });
+}
+
+std::optional<anim::PastedAnimation> pasteAnimation(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& attribute,
+                                                    const anim::CopiedAnimation& copied, anim::PasteWay way, std::size_t choice,
+                                                    const ValueLimits& limits, QString* why) {
+    const auto refuse = [why](const QString& reason) {
+        if (why) *why = reason;
+        return std::optional<anim::PastedAnimation>();
+    };
+    const PXR_NS::UsdStageRefPtr usd = stage->usdStage();
+    const PXR_NS::UsdAttribute target = usd->GetAttributeAtPath(attribute);
+    if (!target) return refuse(tr("There is no such attribute"));
+    if (!isEditable(target.GetPrim())) return refuse(tr("This prim can't be edited"));
+    const bool replace = way == anim::PasteWay::Replace || way == anim::PasteWay::ReplaceFromCurrentFrame;
+    const QString description =
+        (replace ? tr("Replace Animation of %1") : tr("Merge Animation into %1")).arg(qs(target.GetName().GetString()));
+    std::optional<anim::PastedAnimation> pasted;
+    std::string reason;
+    // The keys go to the edit target, a wider range to the root layer: one step for both.
+    const bool done = undo.applyAcrossLayers(stage, {usd->GetEditTarget().GetLayer(), usd->GetRootLayer()}, description, [&]() {
+        pasted = anim::pasteAnimation(copied, target, way, stage->time(), choice, limits, &reason);
+        if (!pasted) return false;
+        anim::growTimeRange(usd, pasted->first, pasted->last);
+        return true;
+    });
+    if (!done || !pasted) return refuse(reason.empty() ? tr("USD refused it") : qs(reason));
+    // What no layer holds: the range the app plays, when it has one of its own.
+    if (stage->hasPlaybackRange() || !hasAuthoredTimeRange(usd)) {
+        const TimeRange range = stage->playbackRange();
+        const TimeRange wider = united(range, TimeRange{pasted->first, pasted->last});
+        if (!(wider == range)) stage->setPlaybackRange(wider);
+    }
+    const double here = usd->GetTimeCodesPerSecond();
+    if (copied.timeCodesPerSecond > 0.0 && copied.timeCodesPerSecond != here) {
+        USDCC_LOG_INFO("usdcc.anim", "{}: keys pasted at the time codes they were copied at, from a stage of {} time codes a second into one of {}",
+                       attribute.GetString(), copied.timeCodesPerSecond, here);
+    }
+    return pasted;
+}
+
 bool connectSource(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& receiver,
                    const PXR_NS::SdfPath& source) {
     const PXR_NS::UsdAttribute attribute = stage->usdStage()->GetAttributeAtPath(receiver);

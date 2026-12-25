@@ -3,8 +3,9 @@
 // The scene of the selection outline's engine (docs/VIEWPORT_SELECTION.md §3): a filtering scene
 // index that leaves a stage's geometry out, but for what the selection's mask draws. Storm syncs
 // every piece of geometry in its render index, and uploads it to the GPU, whatever a render is
-// limited to: without this the overlay engine holds a second copy of the whole stage. Private to
-// SelectionOverlay.
+// limited to: without this the overlay engine holds a second copy of the whole stage. The meshes
+// it keeps are without their normals and face-varying primvars, which the mask doesn't read.
+// Private to SelectionOverlay.
 
 #include <pxr/base/tf/token.h>
 #include <pxr/imaging/hd/filteringSceneIndex.h>

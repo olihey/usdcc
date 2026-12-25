@@ -41,6 +41,8 @@ Persp ▾   Storm ▾   Smooth Shaded ▾
   can't draw it, as the menu does.
 - **AOV**, only while it isn't color ([VIEWPORT_DISPLAY.md](VIEWPORT_DISPLAY.md) §8): clicking opens
   the AOV menu.
+- **Render pass**, only while one is shown ([RENDER_PASSES.md](RENDER_PASSES.md) §6): clicking opens
+  the Render Pass menu.
 
 These duplicate the options menu on purpose: the menu hides them, the HUD shows the state.
 
@@ -103,9 +105,11 @@ Converging 43%
 
 - **Frame time**: `QElapsedTimer` around the work in `renderNow()`. It only means something
   while the view is moving: shown while frames keep coming, faded out after a second idle.
-- **Convergence** for progressive renderers (Embree, path tracers): `IsConverged()`, and a
-  percentage where the delegate reports one (`GetRenderStats()`, `percentDone`, delegate
-  dependent).
+- **Convergence** for progressive renderers (Embree, path tracers): `IsConverged()`, and the
+  delegate's own progress text where it gives one (`GetRenderStats()`, `progressText`, a string
+  shown as it is: `Converging 95/256` for usdcc Render's samples), else a percentage where it
+  reports one (`percentDone`, delegate dependent). Final renders show the same text after
+  "Rendering".
 - **GPU memory** (`GetResourceAllocation()`): off by default, behind its own toggle.
 - **Time code / frame**: `Frame 24`, the stage's time ([ANIMATION.md](ANIMATION.md) §6.1), the
   bottom line of this corner. Shown with the HUD itself; no switch of its own.
@@ -134,6 +138,7 @@ Yes, but little, and only where the HUD shows state the user wants to change on 
 | Renderer label | Renderer menu | highlight |
 | Shading label | Shading menu | highlight |
 | AOV label | AOV menu | highlight |
+| Render pass label | Render Pass menu | highlight |
 | Axis triad | snap the view; centre resets | highlight, side name |
 | Edit target | opens the Layer Editor on that layer | highlight |
 | Everything else | nothing: clicks go through to tools and camera | — |

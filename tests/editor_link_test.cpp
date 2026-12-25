@@ -32,6 +32,7 @@
 #include <QMenuBar>
 #include <QUndoStack>
 
+#include <algorithm>
 #include <atomic>
 #include <filesystem>
 #include <fstream>
@@ -404,17 +405,25 @@ USDCC_TEST(editor_link_stop) {
     CHECK(caught.value("error").toObject().value("type") == QLatin1String("KeyboardInterrupt"), "nor is it swallowed: %s", qPrintable(shown(caught)));
 
     // Asked for as a run ends: many times, so that some come just before and some just after.
+    // The wait follows the end, longer after a stop in time and shorter after a late one: how
+    // soon the thread starts depends on how busy the machine is.
     int leaked = 0, stops = 0;
+    qint64 wait = 17;
     for (int i = 0; i < 120; ++i) {
+        std::atomic<bool> ended = false, early = false;
         std::thread stopper([&] {
             // Waits by spinning: sleeping is too coarse on Windows.
             QElapsedTimer timer;
             timer.start();
-            while (timer.nsecsElapsed() < (5 + i % 30) * 1000000LL) {}
-            app.python.stop();
+            while (timer.nsecsElapsed() < (wait + i % 3) * 1000000LL) {}
+            // Nothing to stop, and it hasn't ended: the run hasn't begun.
+            if (!app.python.stop()) early = !ended;
         });
-        if (!app.python.runString("import time\nend = time.perf_counter() + 0.02\nwhile time.perf_counter() < end: pass\n")) ++stops;
+        const bool inTime = !app.python.runString("import time\nend = time.perf_counter() + 0.02\nwhile time.perf_counter() < end: pass\n");
+        ended = true;
         stopper.join();
+        if (inTime) ++stops;
+        wait = std::max<qint64>(0, wait + (inTime || early ? 1 : -1));
         if (app.python.evaluate("sum(range(1000))").value_or("") != "499500") ++leaked;
     }
     CHECK(stops > 10 && stops < 110, "some in time, some late: %d", stops);

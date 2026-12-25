@@ -44,8 +44,12 @@ bool python(const std::string& code) {
     return pythonTestApp().python.runString(code, "<peers test>", usdcc::scripting::PythonRuntime::Namespace::Session);
 }
 
+// How long a wait for a message or a change gives it: ctest -j runs other test programs beside this
+// one, and on a CI runner with four cores a message can take several seconds then.
+constexpr int kPatience = 15000;
+
 // Waits, with the event loop running, until the Python expression is true.
-bool pythonUntil(const std::string& expression, int milliseconds = 5000) {
+bool pythonUntil(const std::string& expression, int milliseconds = kPatience) {
     return QTest::qWaitFor([&] { return python("assert " + expression + "\n"); }, milliseconds);
 }
 
@@ -79,12 +83,17 @@ USDCC_TEST(python_peers_rooms_from_a_script) {
     if (!annaRoom) return;
 
     Room* benRoom = ben->joinLinkOrAddress(annaRoom->link(), {}, nullptr);
-    CHECK(benRoom && QTest::qWaitFor([&] { return benRoom->state() == Room::State::Open; }, 5000), "Ben didn't join");
+    CHECK(benRoom && QTest::qWaitFor([&] { return benRoom->state() == Room::State::Open; }, kPatience), "Ben didn't join");
     if (!benRoom) return;
     CHECK(pythonUntil("came == ['Ben'] and [p.name for p in room.peers()] == ['Anna', 'Ben']"),
           "the script doesn't see Ben");
 
-    // Ben, in C++, to the script.
+    // Ben, in C++, to the script. Ben listens first: his own message comes back to him, and may
+    // do so while the checks below wait for the script.
+    QList<Message> benMessages;
+    QObject context;
+    QObject::connect(benRoom->channel("notes.ping"), &Channel::received, &context,
+                     [&](const Message& m) { benMessages.append(m); });
     benRoom->channel("notes.ping")->send("added", {{"text", "New note on /World/hero"}}, QByteArray("\x01\x02", 2));
     benRoom->state("notes.items")->set("/World/hero", QJsonObject{{"text", "too shiny"}});
     benRoom->peerState("notes.where")->set("/World/hero");
@@ -97,10 +106,6 @@ USDCC_TEST(python_peers_rooms_from_a_script) {
           "reading the maps from the script");
 
     // The script to Ben: a message, a map, a private message and a notification.
-    QList<Message> benMessages;
-    QObject context;
-    QObject::connect(benRoom->channel("notes.ping"), &Channel::received, &context,
-                     [&](const Message& m) { benMessages.append(m); });
     CHECK(python("chat.send('reply', {'n': 1})\n"
                  "room.state('notes.items').set('/World/lamp', [1, 'two', None])\n"
                  "room.state('notes.items').remove('/World/hero')\n"
@@ -108,7 +113,7 @@ USDCC_TEST(python_peers_rooms_from_a_script) {
                  "room.notify('Note added', 'On /World/lamp', kind='success', to='ben', id='notes/1',\n"
                  "            actions=[{'label': 'Select', 'select': ['/World/lamp']}])\n"),
           "the script couldn't send");
-    CHECK(QTest::qWaitFor([&] { return benMessages.size() >= 3; }, 5000), "Ben has %lld messages",
+    CHECK(QTest::qWaitFor([&] { return benMessages.size() >= 3; }, kPatience), "Ben has %lld messages",
           qlonglong(benMessages.size()));
     if (benMessages.size() >= 3) {
         // Ordered messages come back to their sender too: Ben's own "added" first.
@@ -150,7 +155,7 @@ USDCC_TEST(python_peers_rooms_from_a_script) {
                  files.filePath("notes.json").toStdString() + "', to='" +
                  benRoom->me().id.toStdString() + "') == 1\n"),
           "the script couldn't send a file");
-    CHECK(QTest::qWaitFor([&] { return benGot.size() == 1; }, 5000), "Ben didn't get the script's file");
+    CHECK(QTest::qWaitFor([&] { return benGot.size() == 1; }, kPatience), "Ben didn't get the script's file");
     if (!benGot.isEmpty()) {
         QFile in(QDir(benGot.first()).filePath("notes.json"));
         CHECK(in.open(QIODevice::ReadOnly) && in.readAll() == "{\"n\": 1}", "the file isn't what was sent");
@@ -230,7 +235,7 @@ USDCC_TEST(python_peers_host_through_a_named_relay) {
     CHECK(python("far = peers.host('Far', through_relay='studio b', on_network=False)\n"
                  "assert far.is_host and far.link == '', far.link\n"),
           "a script couldn't host through a relay by its name");
-    CHECK(QTest::qWaitFor([&] { return b.askedWith("token-b"); }, 5000) && a.asked.isEmpty(),
+    CHECK(QTest::qWaitFor([&] { return b.askedWith("token-b"); }, kPatience) && a.asked.isEmpty(),
           "the room didn't go to the relay named: \"%s\", \"%s\"", a.asked.constData(), b.asked.constData());
 
     CHECK(python("try:\n"
@@ -241,7 +246,7 @@ USDCC_TEST(python_peers_host_through_a_named_relay) {
           "a relay nobody has didn't raise");
 
     CHECK(python("near = peers.host('Near', through_relay=True, on_network=False)\n"), "through_relay=True");
-    CHECK(QTest::qWaitFor([&] { return a.askedWith("token-a"); }, 5000), "True isn't the first relay: \"%s\"",
+    CHECK(QTest::qWaitFor([&] { return a.askedWith("token-a"); }, kPatience), "True isn't the first relay: \"%s\"",
           a.asked.constData());
     CHECK(python("plain = peers.host('Here', on_network=False)\n"
                  "assert plain.link.startswith('usdcc://join/'), plain.link\n"

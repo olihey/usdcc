@@ -2,7 +2,7 @@
   "repository": "https://github.com/Autodesk/arnold-usd",
   "commit": "1f022c168ba742df01aad7de57d0c4f2125d080e",
   "version": "7.5.4.2",
-  "patches": ["patches/arnold-usd-26.08.patch"],
+  "patches": ["patches/arnold-usd-26.08.patch", "patches/arnold-local-files.patch"],
   "sdks": {
     "arnold": {
       "description": "Arnold SDK 7.5.4 for this platform, from Autodesk Account",
@@ -20,6 +20,7 @@
             "-DBUILD_TESTSUITE=OFF", "-DBUILD_DOCS=OFF", "-DPREFIX_PLUGINS=.",
             {"linux-x64": ["-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--no-as-needed", "-DCMAKE_MODULE_LINKER_FLAGS=-Wl,--no-as-needed"]}],
   "install_prefix": "plugin/arnold",
+  "renderer_hints": {"HdArnoldRendererPlugin.json": "plugin/arnold/hdArnold/resources"},
   "preloaded": {"linux-x64": ["libai.so"]},
   "platforms": ["win64", "macos-arm64", "linux-x64"],
   "license": "Apache-2.0",

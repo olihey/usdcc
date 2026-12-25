@@ -168,12 +168,15 @@ def import_asset(
 
     `parent` is where the new prim goes; by default the one selected prim, else the
     stage's default prim, else the root. `mode` is "convert" (write .usdc and its
-    textures beside the stage, and reference that) or "reference" (the file itself);
+    textures beside the stage, and reference that), "reference" (the file itself) or
+    "copy" (build its meshes and materials in the layer being edited, with no .usdc:
+    only its textures are written, and "asset_path" and "layer" come back empty);
     `materials` is "both", "preview" or "materialx"; `emission`, for glTF and OBJ, is
     "file" (Adobe's 1000 nits divided back to 1, as the file shows it) or "physical";
     all three default to Settings > Import. `folder` is where a conversion goes (default: imported/<name>/ beside the
     layer being edited); `existing` says what to do when it's there already:
-    "keep_both", "replace" or "fail". A USD file is always just referenced.
+    "keep_both", "replace" or "fail". A copy needs `folder` only for a file with
+    textures. A USD file is always just referenced.
 
     Returns {"prim", "asset_path", "layer", "textures", "correction", "emission_scaled",
     "warnings"};
@@ -193,6 +196,55 @@ def import_asset(
         payload,
         str(folder) if folder is not None else "",
         existing,
+    )
+
+
+def package_stage(
+    destination: str | os.PathLike[str],
+    stage: Usd.Stage | None = None,
+    *,
+    layout: str = "stage_on_top",
+    name_it_stage: bool = False,
+    hide_original_paths: bool = False,
+    stop_on_missing: bool = False,
+    package_root: str | os.PathLike[str] | None = None,
+    overwrite: bool = False,
+    container: str | None = None,
+) -> dict[str, Any]:
+    """Writes `stage` (default: the current stage) and every file it uses into the folder
+    `destination`, on disk or on a server ("webdav://nas/deliveries/sh010"), like
+    File > Package Stage... (docs/STAGE_PACKAGE.md). Unsaved edits are packaged as they
+    are in memory.
+
+    `container` is "folder" or "usdz"; left out, a `destination` ending in ".usdz" is
+    written as one .usdz file and any other as a folder. A .usdz always has the stage
+    on top, holds 4 GB at most, and has no package.json; files of a type it isn't
+    meant to hold are written and named in "warnings".
+
+    `layout` is "stage_on_top" (the root layer on top, everything else under
+    resources/) or "project" (every file where it is below the package root).
+    `name_it_stage` names the root layer stage.usd; `hide_original_paths` puts files
+    from outside the package root into _external/0/, _external/1/... instead of
+    folders named after where they were. A missing file is listed and skipped unless
+    `stop_on_missing`. `package_root` is a folder above the one found; `destination`
+    is replaced only when `overwrite`.
+
+    Returns {"folder", "stage", "files", "bytes", "missing", "warnings", "problems"},
+    where "folder" is the package (the .usdz, for one), "stage" what opens it, and
+    "problems" what doesn't resolve when the package is opened from inside itself
+    (empty when all does); raises ValueError with the reason when it can't."""
+    if container is None:
+        container = "usdz" if str(destination).lower().endswith(".usdz") else "folder"
+    return _app().package_stage(
+        stage_id(_resolve(stage)),
+        str(destination),
+        layout,
+        name_it_stage,
+        hide_original_paths,
+        stop_on_missing,
+        str(package_root) if package_root is not None else "",
+        overwrite,
+        container,
     )
 
 

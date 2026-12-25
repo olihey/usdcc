@@ -28,6 +28,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QMessageBox>
+#include <QPointer>
 #include <QPushButton>
 #include <QScopedValueRollback>
 #include <QShortcut>
@@ -84,7 +85,9 @@ StageRefPtr saveStageAsInteractively(StageManager& stageManager, const StageRefP
     options.start = real.empty()             ? QString()
                     : isLocalAssetPath(real) ? QFileInfo(QString::fromStdString(real)).absolutePath()
                                              : QString::fromStdString(displayAssetPath(real));
-    options.context = stage->usdStage()->GetPathResolverContext();
+    // The servers of today, not those the stage was opened with: what it's saved as opens as a
+    // stage of its own (saveStageAsAndSwitch()), which a server added since is there for.
+    options.context = reopenedResolverContext(stage->usdStage());
     if (!validation::confirmValidated(stage, validation::Gate::Save, parent)) return {};
     QString path = pickSaveAsset(parent, options);
     if (path.isEmpty()) return {};
@@ -130,7 +133,8 @@ StageRefPtr saveStageAsAndSwitch(StageManager& stageManager, const StageRefPtr& 
     QJsonObject state = session_stages::capture(stageManager, stage);
     state.remove(QStringLiteral("pendingAssetEnvironment"));
     const std::string pending = stage->pendingAssetEnvironment();
-    if (!layer_actions::saveStageAs(stage, path, error)) return {};
+    // Written through the servers the file then opens with, below.
+    if (!layer_actions::saveStageAs(stage, path, error, reopenedResolverContext(stage->usdStage(), path))) return {};
     if (ownFile) return stage;
 
     state.remove(QStringLiteral("inMemory"));
@@ -156,9 +160,14 @@ StageRefPtr replaceStage(StageManager& stageManager, const StageRefPtr& stage, c
     const StageRefPtr replacement = stageManager.adoptStage(usdStage);
     session_stages::apply(stageManager, replacement, state);
 
-    // Closed (hidden) panels too: they still hold the stage.
+    // Closed (hidden) panels too: they still hold the stage. Collected before any switches:
+    // a panel may delete widgets as it does, which allWidgets() would still list.
+    std::vector<QPointer<usdcc::ui::ViewPanel>> panels;
     for (QWidget* widget : QApplication::allWidgets()) {
         auto* panel = qobject_cast<usdcc::ui::ViewPanel*>(widget);
+        if (panel && panel->currentStage() == stage) panels.emplace_back(panel);
+    }
+    for (const QPointer<usdcc::ui::ViewPanel>& panel : panels) {
         if (!panel || panel->currentStage() != stage) continue;
         const QJsonObject panelState = panel->saveSessionState();
         panel->setStage(replacement);

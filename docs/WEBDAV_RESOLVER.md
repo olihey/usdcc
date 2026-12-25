@@ -129,8 +129,8 @@ with its status.
   and a server answering 503 not being skipped.
 - **By hand:** `usdcat` through two `rclone serve webdav` servers
   ([REMOTE_ASSETS.md](REMOTE_ASSETS.md) §13.3).
-- **Not done:** recorded replies from Apache `mod_dav`, nginx, Nextcloud and WsgiDAV; weak ETags;
-  Digest.
+- **Not done:** recorded replies from Apache `mod_dav`, nginx, Nextcloud and WsgiDAV; Digest.
+  Weak ETags came with phase 6, below.
 - **With phase 6** (built, `assets_webdav_writes` and `assets_webdav_put_compares_a_weak_etag_itself`):
   the test server takes `PUT` and `MKCOL` with `If-Match` and `If-None-Match`; a new file and its
   folders, saving into TEST a layer read from PROD, a 412 both ways, a weak ETag, a reply without
@@ -142,4 +142,4 @@ with its status.
 |---|---|---|
 | 1 | Which authentication do the servers need? | Basic and bearer tokens are built. Digest next. NTLM and Kerberos only if a server needs them (libcurl has them through SSPI and GSSAPI) |
 | 2 | Plain `http://` endpoints? | Allowed, with a warning in the Log when credentials are sent over one |
-| 3 | Which servers must it work with? | WsgiDAV in CI. Apache, nginx and Nextcloud by their recorded replies, and by hand before a release |
+| 3 | Which servers must it work with? | The test program's own server in CI (§6), not WsgiDAV as first planned. Apache, nginx and Nextcloud by their recorded replies, which aren't made yet, and by hand before a release |

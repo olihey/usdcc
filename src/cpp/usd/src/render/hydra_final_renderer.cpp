@@ -2,6 +2,8 @@
 
 #include "usdcc/core/log.h"
 #include "usdcc/usd/exclusive_renderers.h"
+#include "usdcc/usd/render/render_pass.h"
+#include "usdcc/usd/render/render_spec.h"
 #include "usdcc/usd/renderer_settings.h"
 
 #include <pxr/base/gf/half.h>
@@ -96,11 +98,14 @@ float complexityFor(const std::string& complexity) {
     return 1.0f;
 }
 
-bool stageHasLights(const UsdStageRefPtr& stage) {
-    for (const UsdPrim& prim : stage->Traverse()) {
-        if (prim.IsA<UsdLuxBoundableLightBase>() || prim.IsA<UsdLuxNonboundableLightBase>()) return true;
-    }
-    return false;
+// Whether a light of the stage is in the pass (the full scene for an empty one). Only light
+// prims: a mesh with a LightAPI lights nothing in some renderers.
+bool hasLights(const UsdStageRefPtr& stage, const SdfPath& pass) {
+    const std::vector<SdfPath> lights = passLights(stage, pass);
+    return std::any_of(lights.begin(), lights.end(), [&stage](const SdfPath& path) {
+        const UsdPrim prim = stage->GetPrimAtPath(path);
+        return prim.IsA<UsdLuxBoundableLightBase>() || prim.IsA<UsdLuxNonboundableLightBase>();
+    });
 }
 
 float componentAt(const unsigned char* data, HdFormat component, size_t index) {
@@ -113,6 +118,22 @@ float componentAt(const unsigned char* data, HdFormat component, size_t index) {
         case HdFormatUInt16: return static_cast<float>(reinterpret_cast<const uint16_t*>(data)[index]);
         default: return 0.0f;
     }
+}
+
+// Of a renderer's Cryptomatte attributes, "cryptomatte/<id>/name" and so on, those of `layer`.
+std::map<std::string, std::string> cryptomatteMetadata(const VtDictionary& all, const std::string& layer) {
+    std::map<std::string, std::string> result;
+    if (layer.empty()) return result;
+    const auto textOf = [](const VtValue& value) {
+        return value.IsHolding<std::string>() ? value.UncheckedGet<std::string>() : std::string();
+    };
+    for (const auto& [key, value] : all) {
+        const size_t slash = key.rfind('/');
+        if (slash == std::string::npos) continue;
+        const auto name = all.find(key.substr(0, slash) + "/name");
+        if (name != all.end() && textOf(name->second) == layer) result[key] = textOf(value);
+    }
+    return result;
 }
 
 // One task: an engine, a timer, and what it reports.
@@ -173,27 +194,27 @@ private:
         m_engine->SetEnablePresentation(false);
 
         // Settings > Renderers' values, then the RenderSettings prim's.
-        for (const auto& [key, value] : defaults) m_engine->SetRendererSetting(key, value);
+        // An option the delegate doesn't list is its own until it is changed.
+        for (const auto& [key, value] : defaults) {
+            const std::optional<VtValue> option = usdcc::usd::rendererOptionDefault(m_pluginId, key);
+            if (!option || *option != value) m_engine->SetRendererSetting(key, value);
+        }
         // The viewport's dome light map setting, under what the prim says.
         m_engine->SetRendererSetting(HdRenderSettingsTokens->domeLightCameraVisibility, VtValue(m_task.display.domeLightTextures));
         for (const auto& [key, value] : m_task.settings) m_engine->SetRendererSetting(key, value);
         if (!storm() && !m_task.renderSettings.IsEmpty()) {
             m_engine->SetActiveRenderSettingsPrimPath(m_task.renderSettings);
         }
+        // Storm too: its own scene indices apply the pass (docs/RENDER_PASSES.md §3.1).
+        if (!m_task.renderPass.IsEmpty()) m_engine->SetActiveRenderPassPrimPath(m_task.renderPass);
 
-        // The AOVs it has; one it hasn't is left out of the result.
-        const TfTokenVector supported = m_engine->GetRendererAovs();
+        // All of them: the engine asks the delegate for each, and makes no buffer for one it
+        // hasn't (checkAovs()). GetRendererAovs() knows only Hydra's usual names.
         TfTokenVector aovs;
         for (const RenderAov& aov : m_task.aovs) {
             const TfToken source(aov.sourceName);
-            if (std::find(supported.begin(), supported.end(), source) == supported.end()) {
-                USDCC_LOG_WARNING("usdcc.render", "{} has no AOV '{}': {} is left out", m_engine->GetRendererDisplayName(m_pluginId),
-                                  aov.sourceName, aov.name);
-                continue;
-            }
             if (std::find(aovs.begin(), aovs.end(), source) == aovs.end()) aovs.push_back(source);
         }
-        if (aovs.empty()) throw std::runtime_error("the renderer has none of the AOVs asked for");
         // Color first: what the engine treats as the main one.
         const auto color = std::find(aovs.begin(), aovs.end(), HdAovTokens->color);
         if (color != aovs.end()) std::rotate(aovs.begin(), color, color + 1);
@@ -208,7 +229,8 @@ private:
         m_engine->SetCameraPath(m_task.camera);
 
         // The viewport's lights: one at the camera, Hydra's dome. A frame nothing would light
-        // (no scene lights shown or none in the stage, and neither of those) gets the dome.
+        // (no scene lights shown or none in the stage or the pass, and neither of those) gets
+        // the dome.
         const RenderDisplay& display = m_task.display;
         GlfSimpleLightVector lights;
         if (display.cameraLight) {
@@ -218,7 +240,7 @@ private:
             light.SetPosition(GfVec4f(float(at[0]), float(at[1]), float(at[2]), 1.0f));
             lights.push_back(light);
         }
-        const bool unlit = !display.cameraLight && !display.domeLight && (!display.sceneLights || !stageHasLights(m_task.stage));
+        const bool unlit = !display.cameraLight && !display.domeLight && (!display.sceneLights || !hasLights(m_task.stage, m_task.renderPass));
         if (display.domeLight || unlit) {
             GlfSimpleLight dome;
             dome.SetIsDomeLight(true);
@@ -257,6 +279,20 @@ private:
         m_clock.start();
     }
 
+    // An AOV the renderer hasn't is left out of the result.
+    void checkAovs() {
+        bool any = false;
+        for (const RenderAov& aov : m_task.aovs) {
+            if (m_engine->GetAovRenderBuffer(TfToken(aov.sourceName))) {
+                any = true;
+                continue;
+            }
+            USDCC_LOG_WARNING("usdcc.render", "{} has no AOV '{}': {} is left out",
+                              UsdImagingGLEngine::GetRendererDisplayName(m_pluginId), aov.sourceName, aov.name);
+        }
+        if (!any) throw std::runtime_error("the renderer has none of the AOVs asked for");
+    }
+
     void step() {
         if (m_ended) return;
         try {
@@ -266,7 +302,7 @@ private:
             }
             if (!current()) throw std::runtime_error("lost the OpenGL context");
             m_engine->Render(m_task.stage->GetPseudoRoot(), m_params);
-            ++m_renders;
+            if (++m_renders == 1) checkAovs();
         } catch (const std::exception& error) {
             fail(std::string("Hydra failed: ") + error.what());
             return;
@@ -290,7 +326,12 @@ private:
                 if (asDouble.IsHolding<double>()) fraction = asDouble.UncheckedGet<double>() / 100.0;
             }
             if (fraction < 0 && m_task.timeLimit > 0) fraction = seconds / m_task.timeLimit;
-            m_callbacks.progress(fraction, "Rendering");
+            // The renderer's own progress text ("95/256") after the state, where it gives one.
+            std::string state = "Rendering";
+            const auto text = stats.find("progressText");
+            if (text != stats.end() && text->second.IsHolding<std::string>() && !text->second.UncheckedGet<std::string>().empty())
+                state += " " + text->second.UncheckedGet<std::string>();
+            m_callbacks.progress(fraction, state);
         }
         m_timer.start(storm() ? 0 : kPollMs);
     }
@@ -300,12 +341,19 @@ private:
         std::string error;
         try {
             current();
+            // "aovMetadata": what usdcc Render says belongs in a file's header with its AOVs.
+            const VtDictionary stats = m_engine->GetRenderStats();
+            const auto metadata = stats.find("aovMetadata");
             for (const RenderAov& aov : m_task.aovs) {
                 HdRenderBuffer* buffer = m_engine->GetAovRenderBuffer(TfToken(aov.sourceName));
                 if (!buffer) continue;
                 buffer->Resolve();
                 FloatImage image;
                 if (readRenderBuffer(*buffer, m_task.region, &image)) {
+                    if (metadata != stats.end() && metadata->second.IsHolding<VtDictionary>()) {
+                        image.metadata = cryptomatteMetadata(metadata->second.UncheckedGet<VtDictionary>(),
+                                                             cryptomatteLayer(aov.sourceName));
+                    }
                     images[aov.name] = std::move(image);
                 } else {
                     USDCC_LOG_WARNING("usdcc.render", "Couldn't read the AOV '{}' back (format {})", aov.sourceName,
@@ -385,14 +433,24 @@ std::vector<RenderSettingField> HydraFinalRenderer::settingsSchema() const {
     for (const usdcc::usd::RendererSettingInfo& info : usdcc::usd::rendererSettings(m_pluginId)) {
         RenderSettingField field;
         field.rendererKey = info.key;
-        field.attribute = settingAttribute(ns, info.key.GetString());
+        // An option is the attribute of its name, as the renderer's schema has it.
+        field.attribute = info.option ? info.key.GetString() : settingAttribute(ns, info.key.GetString());
         field.label = info.label;
+        field.group = info.group;
+        field.help = info.help;
+        field.hasRange = info.hasRange;
+        field.minimum = info.minimum;
+        field.maximum = info.maximum;
         const auto preset = defaults.find(info.key);
         field.defaultValue = preset != defaults.end() ? preset->second : info.defaultValue;
         switch (info.type) {
             case usdcc::core::SettingType::Bool: field.type = RenderSettingField::Type::Bool; break;
             case usdcc::core::SettingType::Int: field.type = RenderSettingField::Type::Int; break;
             case usdcc::core::SettingType::Float: field.type = RenderSettingField::Type::Float; break;
+            case usdcc::core::SettingType::Choice:
+                field.type = RenderSettingField::Type::Choice;
+                field.choices = info.choices;
+                break;
             default: field.type = RenderSettingField::Type::String; break;
         }
         field.role = hydraSettingRole(info.key.GetString(), field.type);
@@ -401,9 +459,19 @@ std::vector<RenderSettingField> HydraFinalRenderer::settingsSchema() const {
     return fields;
 }
 
+std::vector<std::string> HydraFinalRenderer::foldedSettingGroups() const {
+    std::vector<std::string> folded;
+    for (const usdcc::usd::RendererSettingGroup& group : usdcc::usd::rendererSettingGroups(m_pluginId)) {
+        if (!group.expanded) folded.push_back(group.name);
+    }
+    return folded;
+}
+
+bool HydraFinalRenderer::hasSettingGroups() const { return usdcc::usd::hasRendererSettingGroups(m_pluginId); }
+
 std::vector<std::string> HydraFinalRenderer::aovNames() const {
     std::vector<std::string> names;
-    for (const TfToken& aov : usdcc::usd::rendererAovs(m_pluginId)) names.push_back(aov.GetString());
+    for (const TfToken& aov : usdcc::usd::rendererFinalAovs(m_pluginId)) names.push_back(aov.GetString());
     return names;
 }
 

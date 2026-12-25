@@ -6,9 +6,14 @@ Material Editor. The pack framework is [USD_PLUGINS.md](USD_PLUGINS.md).
 **Status (2026-11-24):** phases 1 to 4 passed (§7.1 to §7.4): MoonRay and both of its render delegates,
 in-process and through a local Arras session, build against the published OpenUSD asset as a pack,
 `deps/usd-plugins/moonray.json`, which passes its check and renders in usdcc's viewport on Ubuntu 24.04 in WSL.
-Its licences are read (§3.1), and a Linux release attaches it as a download of its own (§7.5), once CI
-has published the pack. The pack builds on macOS (Apple silicon) too and renders there in usdcc (§7.6); CI
-hasn't built that one. Its nodes are in the Material Editor (§7.7), and final renders are checked (§7.8). **Linux x64 and macOS: no Windows, by decision.**
+Its licences are read (§3.1), and the Linux release attaches it as a download of its own (§7.5).
+The pack builds on macOS (Apple silicon) too and renders there in usdcc (§7.6). Its nodes are in
+the Material Editor (§7.7), and final renders are checked (§7.8). **Linux x64 and macOS: no
+Windows, by decision.**
+
+**Since then:** CI builds the pack for both platforms (`deps/usd-plugins/moonray.json`), and the
+releases attach both; 26.12.10 has it for Linux x64 and macOS arm64. On the CPU only: the GPU
+modes aren't built ([USD_PLUGINS.md](USD_PLUGINS.md) §7, phases 10 and 11).
 
 ## 1. Short answers
 
@@ -89,7 +94,7 @@ became the default renderer of a fresh profile.
 | Embree | 4.3.3: ray masks on, AVX-512 on, ISPC support off | 4.2.0 with ISPC support, ignore-invalid-rays, AVX-512 | **The asset's, no rebuild** (§7.1): it has the ISPC headers, and exports `rtcIntersect4/8/16`, all that MoonRay's own ISPC code calls |
 | OpenImageIO, OpenEXR, OpenColorIO | 2.5, 3.1, 2.2 | 2.4.8, 3.1.8, 2.2.1 | The asset's |
 | OpenSubdiv | 3.6.1 | 3.5.0 | The asset's |
-| Boost | 1.80, without program_options | program_options too | The asset's, and `libboost_program_options` 1.80 in the pack |
+| Boost | 1.80, only atomic, regex and iostreams | program_options, filesystem, system, thread, chrono, date_time too | The asset's, and those six libraries at 1.80 in the pack |
 | Lua, JsonCpp, log4cplus, Random123 | none | needed | Upstream's `building/` scripts, static where possible |
 | OpenVDB | 10.1 | 9.1 on Rocky 9 | The asset's, blosc included |
 | Open Image Denoise | none | 2.3.3 | Needed to build. Only `libdenoiser.so` and the `denoise` tool link it; the renderer didn't load it. Whether hdMoonray or Arras needs `libdenoiser` is phase 2 and 3 |
@@ -129,7 +134,7 @@ hook and a patch, below; the first pack published (from PR #85) predates that.
 | `openssl` | Apache-2.0 | OpenSSL 3, static, for libcurl |
 | `curl` | curl licence (MIT-style) | libcurl |
 | `oidn` | Apache-2.0, the same text as its weights' | Open Image Denoise, CPU only, and its weights |
-| `boost` | Boost Software License 1.0 | Boost.ProgramOptions |
+| `boost` | Boost Software License 1.0 | Boost.ProgramOptions, Filesystem, System, Thread, Chrono, DateTime |
 
 Fixed (the first pack published lacks these):
 
@@ -159,7 +164,9 @@ Settled:
   it, and nothing in a local session loads that. The hook ships only what the plugins, `execComp`,
   the shaders and the sessions' computations load, which also leaves out the library linked with CppUnit
   and Arras's test computations (8 of MoonRay's 72 libraries, and the 13 `Test*` shaders).
-- **From the system, not shipped:** libuuid, libatomic and the GCC runtime, zlib; libfreetype (§7.5).
+- **From the system, not shipped:** libuuid, libatomic and the GCC runtime, zlib. FreeType is built, static and
+  without PNG: the system's loads the system's libpng16.so.16, older than the OpenUSD asset's, and OpenImageIO
+  then misses `png_get_cICP`.
   libatomic isn't on every install.
 - **Apache-2.0 §4(b)**, changed files marked: the pack's `SOURCES.txt` names each patch and where it
   applies. Of the files the patches change only `MathUtil.h`
@@ -389,7 +396,7 @@ archives with their SHA-256. `"set": "optional"`, `"publish": false`, `linux-x64
 **Layout,** found by OpenUSD with nothing set:
 
 - `plugin/usd/moonray/`: `bin/execComp`, `lib/` (MoonRay, Arras, and JsonCpp, log4cplus, libcurl,
-  Open Image Denoise, Boost.ProgramOptions), `rdl2dso/` (the shaders, without their `.proxy` files), `sessions/`
+  Open Image Denoise, the six Boost libraries of §2), `rdl2dso/` (the shaders, without their `.proxy` files), `sessions/`
   and `plugin/` (the three plugin libraries).
 - `plugin/usd/hd_moonray`, `hd_moonray_debug` and `hdMoonrayAdapters`: a `resources/plugInfo.json` each.
   One file with all three registered only the first.
@@ -412,7 +419,7 @@ renders with each, through Arras in 1.1 s. No `execComp` was left.
 Arras client only (§2.1).
 
 **In CI:** the USD plugins workflow (`deps-usd-plugins.yml`) builds and checks the pack on `ubuntu-24.04`
-like the other packs, with `uuid-dev`, `libfreetype-dev`, `bison` and `flex` installed for it, and
+like the other packs, with `uuid-dev`, `bison` and `flex` installed for it, and
 publishes it beside the OpenUSD asset (`"publish": true`). A run started by hand can name one pack
 (`gh workflow run deps-usd-plugins.yml --ref <branch> -f pack=moonray`), to try it on a branch
 without building the others.
@@ -450,6 +457,9 @@ without building the others.
   Until then `release.yml`'s Linux job fails, as it does for a missing standard pack.
 - Boost's headers came from the Boost download's install, not the asset's (same version, 1.80).
 - Install notes for users beyond the release notes, and a way to get the pack from inside usdcc.
+
+Done since: the pack is published, the releases attach it, and usdcc installs it itself
+([USD_PLUGINS.md](USD_PLUGINS.md) §10).
 
 ### 7.6 macOS, Apple silicon (2026-11-24)
 
@@ -495,11 +505,12 @@ It was 371 MB here, and 160 MB without; the pack is 291 MB installed, 224 MB zip
 **The first start** of a newly installed MoonRay can take several seconds (5 to 17 s seen), while macOS
 checks its libraries, and blocks the UI. Later ones take 0.3 s.
 
-**Licences** beyond Linux's: FreeType's (FTL), and sse2neon's MIT notice, whose header is compiled in.
+**Licences** beyond Linux's (which has FreeType's FTL too): sse2neon's MIT notice, whose header is compiled in.
 
 **Not done:**
 
-- CI hasn't built it: Xcode 16 on `macos-15` is untried.
+- CI hasn't built it: Xcode 26 on `macos-26` is untried. Done since: CI builds the macOS pack,
+  and the releases attach it.
 - The published macOS OpenUSD asset links Homebrew libraries of the machine it was built on, so MoonRay doesn't load over
   it. Tested over a locally built OpenUSD instead. It needs the asset's fix (pull request 87).
 - The crash scenes of §7.3, light linking, VDB, and real scenes haven't been tried here. No Metal XPU mode.
@@ -568,6 +579,8 @@ No `execComp` was left after the app quit.
   - fixed: Decode Normals read `HDMOONRAY_DOUBLESIDED`; labels ("RDLA Output", "Double Sided",
     "Arras Log Level (1-5)", ...).
   All of it is in the hdMoonray patch, but the hidden ones (`isUnusedRendererSetting()`).
+  The pack carries hints that show them in groups, the sampling and execution modes as
+  lists to pick from ([RENDERER_HINTS.md](RENDERER_HINTS.md) §9).
 
 **Not tried:** the panels by hand, a real scene, denoising (Open Image Denoise is in the pack), macOS, and
 whether the in-process renderer takes the sample counts.

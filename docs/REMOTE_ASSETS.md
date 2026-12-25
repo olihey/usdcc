@@ -13,7 +13,11 @@ of it. The first two protocols are plain HTTP ([HTTP_RESOLVER.md](HTTP_RESOLVER.
 limit, `RefreshContext`, progress and cancel (§13.3), and usdcc itself (§13.4): stages open in an
 environment, the panels show servers' paths, sessions keep both, and the deploy ships it all.
 Phase 4 left out parts of the plan, each marked *not built* in §10. **Phase 5.1, the Asset Servers
-editor (§10.1), is built** (2026-11-22). "Checked" below means run in the spike or the tests,
+editor (§10.1), is built** (2026-11-22). So are phase 5, the asset picker
+([ASSET_PICKER.md](ASSET_PICKER.md), but for dragging, completion and Python), phase 6, writing
+(§13.6, for WebDAV and S3), and the S3 protocol ([S3_RESOLVER.md](S3_RESOLVER.md), not yet run
+against AWS itself). Not built: more backends through OpenDAL (§13.5) and lookups in Python
+([PYTHON_RESOLVER.md](PYTHON_RESOLVER.md)). "Checked" below means run in the spike or the tests,
 or looked at in this repository or the local OpenUSD build (26.08); everything else is still an
 assumption.
 
@@ -23,7 +27,7 @@ assumption.
   names, environments, credentials, the HTTP client and the resolver base class. A protocol adds a
   *transport*: four calls (§6). The S3 plugin ([S3_RESOLVER.md](S3_RESOLVER.md)) reuses all of it.
 - **One resolver per protocol, each with its own scheme.** `http://` and `https://` for plain HTTP,
-  `webdav://` for WebDAV, `s3://` for S3 ([S3_RESOLVER.md](S3_RESOLVER.md), planned). A neutral scheme (`asset://`) was
+  `webdav://` for WebDAV, `s3://` for S3 ([S3_RESOLVER.md](S3_RESOLVER.md)). A neutral scheme (`asset://`) was
   considered and rejected (§16).
 - **The name in the URL is logical.** `webdav://studio/chars/hero.usd`: `studio` is a name, never a
   hostname. A configuration maps it to real servers (§4). No hostnames or secrets are written into
@@ -524,6 +528,8 @@ Built in phase 4 (§13.4) but for what is marked *not built*.
   Hydra's own threads with no context bound: a quad textured from TEST in the test environment,
   from PROD in prod (§13.4). *Not checked:* the RTX and V-Ray plugins, and Alembic, which don't
   read through `ArAsset`. `usdcc::assets::localFile()` is there for them.
+  Arnold doesn't either: its pack is patched to open the cached copy
+  ([USD_PLUGINS.md](USD_PLUGINS.md) §3).
 - **Python** *(built 2026-11-25):* `usdcc.assets`, in the app and in a plain python.
   `context(environment)` is the context for `Usd.Stage.Open` (`ArWrapResolverContextForPython`),
   `environments()` and `default_environment()` name them, `list(path)` and `stat(path)` ask the
@@ -562,7 +568,7 @@ dialog builds its pages from typed values, and has no tables or buttons.
 **read-only** and **optional**, with the selected one's mirrors below it.
 
 - **Protocol** is a dropdown of the protocols `usdcc_assets` has a transport for: the named ones
-  (`webdav` today, `s3` later), not plain HTTP, which has no servers (§5.1).
+  (`webdav` and `s3`), not plain HTTP, which has no servers (§5.1).
 - **Test** asks the server for its root folder's listing, on a worker thread, through the same
   transport and credentials a stage would use, and says what came back: answered (with the time
   and how many entries), not allowed (naming the credential, with **Login...** beside it), missing,
@@ -608,7 +614,8 @@ configuration's, which tools outside usdcc read too.
 - **Applies at once,** as `RefreshContext` does: the configuration is read again and what servers
   answered is forgotten. **Open stages keep the servers they were opened with** (their context
   holds the stacks); the dialog says how many are open in an environment that changed, and
-  reopening them uses the new servers.
+  reopening them uses the new servers. Save Stage As goes by the new ones already, as the file it
+  writes opens as a stage of its own ([ASSET_PICKER.md](ASSET_PICKER.md) §9.1).
 - **No secrets** are ever in the file or the dialog's tables: a credential is an id, and its
   password lives in the system's store (§8).
 
@@ -812,8 +819,10 @@ cross-process download lock (phase 3), the OS credential store, and writing. `Pr
 **Known gaps:**
 
 - **Two threads asking about one folder at once both ask the server.** Answers are shared once
-  one arrives, but the requests aren't joined, as downloads are.
-- **Only run on Windows.** On Linux it builds (CI, GCC 13), but its tests haven't run there (§13.3).
+  one arrives, but the requests aren't joined, as downloads are. Fixed since (#202): a listing
+  is fetched once for all threads (`assets_threads_share_one_listing_of_a_folder`).
+- **Only run on Windows.** On Linux it builds (CI, GCC 13), but its tests haven't run there
+  (§13.3). Since then CI's Linux and macOS jobs run them.
 - **The app doesn't link it and the deploy doesn't carry it** until phase 4.
 
 ### 13.3 Phases 2 and 3 as built
@@ -856,16 +865,19 @@ with only a `usd/` folder.
 **Not checked, or not built:**
 
 - **`https://`.** Every test and both checks by hand used `http://` on this machine. The TLS path
-  (Schannel, certificates, a company CA) has never run.
+  (Schannel, certificates, a company CA) has never run. Since then `https://` ran on Windows
+  (2026-11-22, [HTTP_RESOLVER.md](HTTP_RESOLVER.md)); a company CA still hasn't.
 - **Other WebDAV servers:** Apache `mod_dav`, nginx, Nextcloud, WsgiDAV. Their replies differ in
   ways the parser is written for but hasn't met.
 - **Linux.** Phase 1 compiles and links there, in CI. Nothing of it has run: CI's Linux build
   stops at a link error in the physics tests (`typeinfo for JPH::GroupFilter`), which is not this
   work's and has failed every build since 2026-11-16. Phases 2 and 3, where the HTTP client uses
-  OpenSSL instead of Schannel, haven't been built there yet.
+  OpenSSL instead of Schannel, haven't been built there yet. Since then CI's Linux and macOS
+  jobs build all of it and run its tests.
 - **A folder too big to list** still gets listed: the fallback to `stat` per file (§7) is only
   taken for a protocol that can't list.
-- **Two threads asking about one folder at once** both ask the server, as in phase 1.
+- **Two threads asking about one folder at once** both ask the server, as in phase 1. Fixed
+  since (#202).
 - **`usd_built_for`** (§11): a protocol built for another OpenUSD is registered and then fails to
   load, with OpenUSD's message.
 - **Redirects on a WebDAV server** aren't followed, not even on the same host (§8).

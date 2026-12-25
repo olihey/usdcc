@@ -7,7 +7,7 @@ a newer release. Both are made with [Velopack](https://velopack.io) (MIT). The 7
 would rather unpack a folder. Part of M11 (packaging), after [RELEASE.md](RELEASE.md).
 
 **Status:** built, and tried locally from install to update (§6). The release workflow's
-part (§5) runs for the first time with the next release. §9 is macOS,
+part (§5) has run with every release since 26.12.1. §9 is macOS,
 Linux and the copies that can't update themselves.
 
 ## 1. Why
@@ -262,7 +262,8 @@ them are under MIT, Apache-2.0, BSD, ISC, Zlib, Unicode and MPL-2.0 licences (wh
 
 ## 9. macOS, Linux and copies that aren't installed
 
-**Status:** built; what was tried is at the end. Nothing has been released with it yet.
+**Status:** built; what was tried is at the end. The releases have the AppImages and the
+update packages for macOS and Linux since 26.12.1.
 
 | Package | Version check | Updates itself |
 |---|---|---|
@@ -361,6 +362,6 @@ So on Windows and macOS (`running_programs.h`):
   laid out by hand with `$APPIMAGE` set: the app finds itself, reads a feed of its channel and
   offers the update, and says "Updated to" after Velopack's restart. `AppRun` with and without
   `usdcc_node`, and by that name.
-- **Not tried:** anything on a Mac; `vpk pack` for macOS and Linux, and the release jobs; an
-  AppImage that replaces itself, with FUSE; the questions before Restart Now, and the launcher
-  with another usdcc running, in an install. A dry run of `release.yml` is next.
+- **Not tried by hand:** an update on a Mac; an AppImage that replaces itself, with FUSE; the
+  questions before Restart Now, and the launcher with another usdcc running, in an install.
+  `vpk pack` for macOS and Linux runs in the release jobs since 26.12.1.

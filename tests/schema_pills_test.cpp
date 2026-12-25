@@ -1,13 +1,16 @@
 // The Applied Schemas row (docs/APPLIED_SCHEMAS.md): a pill per schema with an ×
 // only where removing works, wrapping, removing with and without the cleanup
-// question and its undo, the + menu by category with greyed entries, and an
-// instance proxy read-only. Runs in usdcc_ui_tests (offscreen).
+// question and its undo, the + menu by category with greyed entries, a pill's name
+// scrolling to its schema's section, and an instance proxy read-only. Runs in
+// usdcc_ui_tests (offscreen).
 #include "test_harness.h"
 
+#include "usdcc/ui/category_section.h"
 #include "usdcc/ui/scale_controller.h"
 #include "usdcc/usd/attributes_view_panel.h"
 #include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/properties/schema_pills.h"
+#include "usdcc/usd/property_sheet.h"
 #include "usdcc/usd/stage_manager.h"
 #include "usdcc/usd/undo_manager.h"
 
@@ -24,6 +27,8 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -60,11 +65,24 @@ bool settleUntil(const std::function<bool()>& done) {
 QFrame* pillNamed(SchemaPillsEditor* pills, const QString& name) {
     for (QFrame* pill : pills->findChildren<QFrame*>(QStringLiteral("schemaPill"))) {
         if (auto* label = pill->findChild<QLabel*>(); label && label->text() == name) return pill;
+        if (auto* link = pill->findChild<QToolButton*>(QStringLiteral("pillLink")); link && link->text() == name) return pill;
     }
     return nullptr;
 }
 
-QToolButton* removeButton(QFrame* pill) { return pill ? pill->findChild<QToolButton*>() : nullptr; }
+QToolButton* removeButton(QFrame* pill) {
+    return pill ? pill->findChild<QToolButton*>(QStringLiteral("schemaPillRemove")) : nullptr;
+}
+
+// The pill's name, when it's a link to the schema's section.
+QToolButton* pillLink(QFrame* pill) { return pill ? pill->findChild<QToolButton*>(QStringLiteral("pillLink")) : nullptr; }
+
+usdcc::ui::CategorySection* sectionWithKey(QWidget* in, const QString& key) {
+    for (auto* section : in->findChildren<usdcc::ui::CategorySection*>()) {
+        if (section->key() == key) return section;
+    }
+    return nullptr;
+}
 
 // Clicks the button with this text on the message box that opens next.
 void answerNextQuestion(const QString& button, QString* text = nullptr) {
@@ -133,6 +151,49 @@ USDCC_TEST(schema_pills) {
     const int right = pills()->addButton()->mapTo(&panel, QPoint(pills()->addButton()->width(), 0)).x();
     for (QFrame* pill : pills()->findChildren<QFrame*>(QStringLiteral("schemaPill"))) {
         CHECK(pill->mapTo(&panel, QPoint(pill->width(), 0)).x() <= right, "pills stay left of the +");
+    }
+
+    // A name scrolls to the schema's section.
+    {
+        panel.resize(500, 300);
+        settle();
+        QScrollArea* scroll = panel.sheet()->scrollArea();
+        const auto topOf = [&](const QString& key) {
+            auto* section = sectionWithKey(scroll->widget(), key);
+            return section ? section->mapTo(scroll->viewport(), QPoint(0, 0)).y() : -1;
+        };
+        const QString mass = QStringLiteral("api:PhysicsMassAPI");
+        const QString body = QStringLiteral("api:PhysicsRigidBodyAPI");
+        CHECK(pillLink(pillNamed(pills(), "PhysicsRigidBodyAPI")) && topOf(body) > scroll->viewport()->height(),
+              "its section starts out of view: %d", topOf(body));
+        pillLink(pillNamed(pills(), "PhysicsRigidBodyAPI"))->click();
+        CHECK(settleUntil([&]() { return topOf(body) == 0; }), "clicked, it's at the top: %d", topOf(body));
+
+        // A collapsed section opens, and stays open when the rows are made again.
+        usdcc::ui::CategorySection* section = sectionWithKey(scroll->widget(), mass);
+        CHECK(section, "PhysicsMassAPI has a section");
+        if (section) {
+            section->setCollapsed(true);
+            Q_EMIT section->collapsedChanged(true);
+        }
+        settle();
+        pillLink(pillNamed(pills(), "PhysicsMassAPI"))->click();
+        settle();
+        CHECK(section && !section->isCollapsed(), "a collapsed one opens");
+        const int top = topOf(mass);
+        CHECK(top == 0 || (top > 0 && scroll->verticalScrollBar()->value() == scroll->verticalScrollBar()->maximum()),
+              "and is at the top, or as near as the end allows: %d", top);
+        panel.sheet()->rebuild();
+        settle();
+        section = sectionWithKey(scroll->widget(), mass);
+        CHECK(section && !section->isCollapsed(), "the section is remembered as open");
+
+        // LightAPI's properties are in the section of the MeshLightAPI that brings it.
+        CHECK(pillLink(pillNamed(pills(), "LightAPI")), "a built-in one is a link too");
+        CHECK(pillNamed(pills(), "NotARealAPI") && !pillLink(pillNamed(pills(), "NotARealAPI")),
+              "one with no section has a plain name");
+        panel.resize(500, 800);
+        settle();
     }
 
     // Wrapping, on the row alone (other rows hold the panel's own minimum width).

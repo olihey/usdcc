@@ -251,6 +251,7 @@ std::string parseManifest(const std::filesystem::path& file, PluginManifest& man
     manifest.pythonIndexes = stringList(python.value("indexes"));
     manifest.usdFolders = stringList(json.value("usd"));
     manifest.usdDeferredFolders = stringList(json.value("usd_deferred"));
+    manifest.rendererHints = stringList(json.value("renderer_hints"));
     manifest.dependsOn = stringList(json.value("requires"));
     const QJsonObject native = json.value("native").toObject();
     manifest.nativeLibrary = native.value("library").toString().toStdString();

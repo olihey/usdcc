@@ -77,6 +77,16 @@ USDCC_TEST(python_import_asset) {
                          "', '/World', stage, emission='physical')\n");
     CHECK(value("physical['emission_scaled']") == "0", "kept at 1000 when asked: %s", value("physical['emission_scaled']").c_str());
 
+    // Built in the stage, with no .usdc.
+    app.python.runString(open + "import builtins\nbuiltins.copied = usdcc.usd.import_asset(r'" + glb +
+                         "', '/World', stage, mode='copy', folder=r'" + (folder / "copied").generic_string() + "')\n");
+    CHECK(value("copied['layer']") == "" && value("copied['asset_path']") == "", "a copy has no file to reference");
+    CHECK(value("len(copied['textures'])") == "3" && fs::is_directory(folder / "copied/textures") &&
+              !fs::exists(folder / "copied/textured_cube.usdc"),
+          "only its textures are written: %s", value("len(copied['textures'])").c_str());
+    CHECK(stage->usdStage()->GetRootLayer()->GetPrimAtPath(PXR_NS::SdfPath(value("copied['prim']") + "/TestCube/CubeMesh")),
+          "and its mesh is in the stage's own layer: %s", value("copied['prim']").c_str());
+
     // What it refuses.
     CHECK(value("__import__('usdcc.usd').usd.import_asset(r'" + glb + "', mode='bake')") == "<raised>",
           "an unknown mode raises");

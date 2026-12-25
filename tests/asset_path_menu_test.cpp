@@ -968,8 +968,17 @@ USDCC_TEST(manage_labels_dialog) {
               dialog.statusLabel()->text() == QStringLiteral("The list has 'review' already."),
           "a name that can't be a label, and one the list has, aren't added: %s", qPrintable(dialog.statusLabel()->text()));
     CHECK(dialog.addLabel("client") && dialog.kinds().size() == 5 && list->currentItem()->text(0) == QStringLiteral("client"), "one added");
+    QTreeWidgetItem* clientRow = list->currentItem();
     dialog.descriptionEdit()->setText(QStringLiteral("Shown to the client"));
+    dialog.descriptionEdit()->setCursorPosition(5);
     Q_EMIT dialog.descriptionEdit()->textEdited(dialog.descriptionEdit()->text());
+    CHECK(list->currentItem() == clientRow && dialog.descriptionEdit()->cursorPosition() == 5 &&
+              clientRow->text(3) == QStringLiteral("Shown to the client"),
+          "editing the description updates the row in place without moving the cursor");
+    dialog.retiredBox()->setChecked(true);
+    CHECK(clientRow->data(0, Qt::ForegroundRole).isValid(), "retiring dims the row");
+    dialog.retiredBox()->setChecked(false);
+    CHECK(!clientRow->data(0, Qt::ForegroundRole).isValid(), "unretiring restores its normal text color");
     dialog.uniqueBox()->setChecked(true);
     dialog.colorBox()->setCurrentIndex(dialog.colorBox()->findData(QStringLiteral("blue")));
     dialog.needsBox()->setCurrentIndex(dialog.needsBox()->findData(QStringLiteral("admin")));

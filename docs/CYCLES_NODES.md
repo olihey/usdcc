@@ -9,7 +9,10 @@ so that a material built there renders with Cycles. This is the Cycles part of
 same day. Cycles' source was read at the pack's pin, `blender/cycles` `3eb35f8`
 (`src/hydra/material.cpp`, `src/hydra/node_util.cpp`, `src/graph/node_type.*`,
 `src/scene/shader_nodes.cpp`, `src/scene/shader_graph.cpp`), and usdcc's on master at `b41f4da`.
-"Checked" means read in one of those. Windows and Linux packs, and CI, haven't built it yet.
+"Checked" means read in one of those. Windows and Linux packs, and CI, hadn't built it then.
+Since then the pack's build writes the definitions on all three platforms, and its check renders
+`test_data/cycles/nodes.usda` on each (`deps/usd-plugins/cycles.json`). In the app it is still
+checked on macOS only.
 
 **Not in scope:** standalone Cycles and its XML scenes, OSL nodes (the pack is built without OSL),
 world and light shaders, and a ramp or curve widget.
@@ -23,7 +26,7 @@ world and light shaders, and a ramp or curve widget.
 | Identifier | `cycles:<node type>`, e.g. `cycles:principled_bsdf`. hdCycles takes `cycles:` and `cycles_` (checked) |
 | Material terminals | `outputs:cycles:surface`, `:displacement`, `:volume` (checked: hdCycles prefers the `cycles` network and falls back to the universal one) |
 | Property names | Inputs and plain outputs by the socket's `name`; closure outputs by its UI name (§2) |
-| Groups, labels, contexts | Written into the file by the generator: groups and labels from a table that follows Blender's Add menu, so the profile needs no group table; each node's context as `sdrMetadata`, which `shaderContextOf()` reads (§3.3) |
+| Groups, labels, contexts | Written into the file by the generator: groups and labels from a table that follows Blender's Add menu, so the profile needs no group table; each node's context as `sdrMetadata`'s `usdccContext`, which `shaderContextOf()` reads (§3.3) |
 | Cycles' implicit conversions | A profile flag lets the editor connect a float to a colour, as Cycles does (§4.3) |
 | Texture-mapping sockets (`tex_mapping.*`) | Left out: their names aren't USD names. Use a Mapping node (§3.2) |
 
@@ -142,11 +145,12 @@ the table holds only names, written for us.
 - **`role`:** Shader, Volume, Input, Texture, Color, Vector, Converter, Output, as Blender's menu
   has them (the displacement nodes are in Vector there). A node missing from the table goes to
   "Other", and the hook lists it, so a Cycles update shows what's new. At the pin, none is.
-- **`context`:** `surface` for a node with a closure output, `volume` for one of those in the
-  Volume group, `displacement` for `displacement` and `vector_displacement`, else `pattern`.
+- **`usdccContext`:** `surface` for a node with a closure output, `volume` for one of those in
+  the Volume group, `displacement` for `displacement` and `vector_displacement`, else `pattern`.
   The palette sorts by context first, as it does MaterialX's, and colours nodes by it. Sdr's
-  parser gives every `.usda` node the context `usda`, so it goes in `sdrMetadata`, which
-  `shaderContextOf()` now reads.
+  parser gives every `.usda` node the context `usda`, and from OpenUSD 26.11 writes it over a
+  `context` in `sdrMetadata` too, so it goes in `sdrMetadata` under a key of usdcc's own, which
+  `shaderContextOf()` reads.
 - **`label`:** Blender's name, where `shaderDisplayName()` wouldn't produce it: `mix_closure`
   is "Mix Shader", `add_closure` "Add Shader", `rgb_ramp` "Color Ramp", `hsv`
   "Hue/Saturation/Value", `rgb_to_bw` "RGB to BW", `color` "RGB", `uvmap` "UV Map".
@@ -254,7 +258,8 @@ release is made, so phase 4 left it alone.
 3. **Colour space** on `image_texture` is a free string. Should its options come from the
    OCIO config usdcc uses ([COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md))?
 4. **New Material:** `RendererProfile::defaultSurfaceNode` is stored, but nothing in usdcc's C++
-   reads it yet. Per-renderer "New Material" is still MATERIAL_EDITOR.md phase 6 for every
+   read it then. `defaultSurfaceIdentifier()` reads it since (`shader_node_catalog.cpp`).
+   Per-renderer "New Material" is still MATERIAL_EDITOR.md phase 6 for every
    renderer, so Cycles gets it when the others do.
 5. **Storm and Cycles in one material:** a material with only a `cycles` network is plain in
    Storm. Should the editor offer to add a UsdPreviewSurface fallback on the universal terminal?

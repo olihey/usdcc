@@ -158,6 +158,7 @@ public:
     QStringList files;
     QString summaryText;
     QString problemText;
+    QString blockerText;
     bool open = false;
 
     QString key() const override { return QStringLiteral("pickerTest"); }
@@ -165,6 +166,7 @@ public:
     void setFiles(const QStringList& chosen) override { files = chosen; }
     QString summary() const override { return summaryText; }
     QString problem() const override { return problemText; }
+    QString blocker() const override { return blockerText; }
     void say(const QString& text) {
         summaryText = text;
         Q_EMIT changed();
@@ -502,14 +504,26 @@ USDCC_TEST(asset_picker_options_section) {
         CHECK(dialog.height() == closed, "and shrinks back: %d, %d", closed, dialog.height());
         dialog.setOptionsOpen(true);
 
-        // The panel can refuse what's chosen: said in the status, and nothing is taken.
+        // The panel can refuse what's chosen: said in the warning above the buttons, and
+        // nothing is taken.
+        QLabel* note = dialog.optionsNoteLabel();
+        CHECK(note && note->isHidden() && dialog.acceptButton()->isEnabled(), "no warning while there's nothing to say");
         dialog.setOptionsOpen(false, false);
         panel.problemText = "nowhere to save it";
         dialog.fileNameEdit()->setText("a.usda");
         dialog.accept();
-        CHECK(dialog.chosenFile().isEmpty() && dialog.statusLabel()->text() == "nowhere to save it" && !section->isCollapsed(),
-              "refused, with why, the options opened: %s", qPrintable(dialog.statusLabel()->text()));
+        CHECK(dialog.chosenFile().isEmpty() && note->text() == "nowhere to save it" && !note->isHidden() && !section->isCollapsed(),
+              "refused, with why, the options opened: %s", qPrintable(note->text()));
+
+        // What it knows at once turns the button off, until an option puts it right.
+        panel.blockerText = "nowhere to save it";
+        panel.say("payloads off");
+        CHECK(!dialog.acceptButton()->isEnabled() && dialog.acceptButton()->toolTip() == "nowhere to save it" && !note->isHidden(),
+              "blocked: the button is off, and says why");
+        panel.blockerText.clear();
         panel.problemText.clear();
+        panel.say("payloads off");
+        CHECK(dialog.acceptButton()->isEnabled() && note->isHidden(), "and on again, the warning gone");
         dialog.accept();
         CHECK(dialog.chosenFile() == a && panel.files == QStringList({a}), "taken once it allows it, told the file: %s",
               qPrintable(panel.files.join(", ")));

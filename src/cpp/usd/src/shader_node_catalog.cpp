@@ -501,12 +501,15 @@ bool nativeTypesConnect(const std::string& receiver, const std::string& source) 
     return bare(receiver) == bare(source);
 }
 
-// Nodes defined in .usda, such as USD's preview ones, say "usda" for their context,
-// in their metadata too. Their outputs say what they are.
+// Nodes defined in .usda, such as USD's preview ones, say "usda" for their context, and
+// usdShade's parser writes that over a "context" in their sdrMetadata. So usdcc's own
+// definitions (MDL's, Cycles') say theirs as "usdccContext"; for the others, their outputs
+// say what they are.
 std::string shaderContextOf(const SdrShaderNode& node) {
     const std::string context = node.GetContext().GetString();
     if (context != "usda" && !context.empty()) return context;
-    if (std::string said = metadataValue(node, "context"); !said.empty()) return said;
+    if (std::string said = metadataValue(node, "usdccContext"); !said.empty()) return said;
+    if (std::string said = metadataValue(node, "context"); !said.empty() && said != "usda") return said;
     // In this order: UsdPreviewSurface has a displacement output too.
     const SdrTokenVec& outputs = node.GetShaderOutputNames();
     for (const char* kind : {"surface", "displacement", "volume"}) {

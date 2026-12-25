@@ -50,7 +50,7 @@ class Generate(unittest.TestCase):
         self.assertIn("uniform asset info:cycles:sourceAsset = @./cycles_shaders.usda@", block)
         self.assertIn('string label = "Principled BSDF"', block)
         self.assertIn('string role = "Shader"', block)
-        self.assertIn('string context = "surface"', block)
+        self.assertIn('string usdccContext = "surface"', block)
         self.assertIn("color3f inputs:base_color = (0.8, 0.8, 0.8)", block)
 
     def test_names(self):
@@ -96,9 +96,9 @@ class Generate(unittest.TestCase):
         self.assertNotIn("surface_mix_weight", self.text)
 
     def test_contexts(self):
-        self.assertIn('string context = "pattern"', shader_block(self.text, "noise_texture"))
-        self.assertIn('string context = "displacement"', shader_block(self.text, "displacement"))
-        self.assertIn('string context = "surface"', shader_block(self.text, "mix_closure"))
+        self.assertIn('string usdccContext = "pattern"', shader_block(self.text, "noise_texture"))
+        self.assertIn('string usdccContext = "displacement"', shader_block(self.text, "displacement"))
+        self.assertIn('string usdccContext = "surface"', shader_block(self.text, "mix_closure"))
 
     def test_labels(self):
         self.assertEqual(cycles_shaders.label_of("mix_closure"), "Mix Shader")

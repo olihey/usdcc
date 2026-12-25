@@ -185,10 +185,32 @@ void installCrashReport() {
 
 int runTests(int argc, char** argv) {
     installCrashReport();
-    const char* filter = argc > 1 ? argv[1] : nullptr;
+    const char* filter = nullptr;
+    // --shard=I/N runs every Nth of the tests the filter leaves, from the Ith, so that ctest -j
+    // runs the shards of one program at once (tests/CMakeLists.txt).
+    int shard = 0;
+    int shards = 1;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strncmp(argv[i], "--shard=", 8) == 0) {
+            if (std::sscanf(argv[i] + 8, "%d/%d", &shard, &shards) != 2 || shards < 1 || shard < 1 || shard > shards) {
+                std::printf("%s: wants --shard=I/N, with I from 1 to N\n", argv[i]);
+                return 2;
+            }
+            --shard;
+        } else if (!filter) {
+            filter = argv[i];
+        }
+    }
+    if (shards > 1) {
+        std::printf("Shard %d of %d\n", shard + 1, shards);
+    }
     int ran = 0;
+    int matched = 0;
     for (const auto& test : registry()) {
         if (filter && !std::strstr(test.name, filter)) {
+            continue;
+        }
+        if (matched++ % shards != shard) {
             continue;
         }
         const int failuresBefore = failures();

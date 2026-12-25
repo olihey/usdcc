@@ -30,6 +30,8 @@ struct ToastRequest {
     // Milliseconds; kDefaultDuration = the kind's default (a setting),
     // kSticky = until dismissed.
     int durationMs = -1;
+    // UTF-8. Set: the toast has a button that opens this folder in the file manager.
+    std::string folder;
 
     static constexpr int kDefaultDuration = -1;
     static constexpr int kSticky = 0;

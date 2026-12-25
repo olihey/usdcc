@@ -34,9 +34,10 @@ struct USDCC_RENDER_API RenderSettingField {
         Color
     };
 
-    // The attribute on the RenderSettings prim: "arnold:AA_samples", "embree:ty:maxBounces".
+    // The attribute on the RenderSettings prim: "arnold:AA_samples",
+    // "embree:convergedSamplesPerPixel".
     std::string attribute;
-    // What the renderer takes it as: a Hydra delegate's setting key ("samplesToConvergence").
+    // What the renderer takes it as: a Hydra delegate's setting key ("convergedSamplesPerPixel").
     PXR_NS::TfToken rendererKey;
     std::string label;
     std::string group;  // empty: the renderer's general group
@@ -93,6 +94,9 @@ struct USDCC_RENDER_API FloatImage {
     int width = 0;
     int height = 0;
     std::vector<float> rgba;
+    // What belongs in a file's header with it, strings by attribute name: the names behind a
+    // Cryptomatte layer's ids (docs/FINAL_RENDER.md §4.3).
+    std::map<std::string, std::string> metadata;
 
     FloatImage() = default;
     FloatImage(int w, int h) : width(w), height(h), rgba(static_cast<size_t>(w) * static_cast<size_t>(h) * 4, 0.0f) {}
@@ -104,7 +108,8 @@ struct USDCC_RENDER_API FloatImage {
 // One AOV a task renders: a RenderVar of the job's settings.
 struct USDCC_RENDER_API RenderAov {
     std::string name;          // the RenderVar prim's name: "color", "depth"
-    std::string sourceName;    // what the renderer produces: Hydra's AOV name ("color", "depth", "primvars:st")
+    // What the renderer produces: Hydra's AOV name ("color", "depth", "primvars:st", "lpe:CD.*L").
+    std::string sourceName;
     PXR_NS::TfToken dataType;  // a USD type name: color3f, float, ...
 };
 
@@ -143,7 +148,10 @@ struct USDCC_RENDER_API RenderTask {
     // of the job (render_job.h).
     PXR_NS::UsdStageRefPtr stage;
     PXR_NS::SdfPath renderSettings;  // in the snapshot; may be empty
-    PXR_NS::SdfPath camera;          // in the snapshot
+    // In the snapshot: the RenderPass prim rendered; empty for none. What it hides is the
+    // renderer's to leave out, as far as it supports passes (docs/RENDER_PASSES.md §4.4).
+    PXR_NS::SdfPath renderPass;
+    PXR_NS::SdfPath camera;  // in the snapshot
     PXR_NS::GfVec2i resolution{1920, 1080};
     float pixelAspect = 1.0f;
     std::vector<RenderAov> aovs;
@@ -199,6 +207,13 @@ public:
     virtual std::vector<std::string> namespaces() const = 0;
     // Its settings, for the Render Settings panel. May take a while the first time.
     virtual std::vector<RenderSettingField> settingsSchema() const = 0;
+    // The groups of those settings that the Render Settings panel shows folded until the
+    // user opens them, by RenderSettingField::group.
+    virtual std::vector<std::string> foldedSettingGroups() const { return {}; }
+    // Whether settingsSchema() gives its settings in groups or as a plain list by
+    // Settings > Renderers' "Group settings" (renderer_settings.h): the panel then has the
+    // switch for it.
+    virtual bool hasSettingGroups() const { return false; }
     // The AOVs it renders, by RenderVar sourceName ("color", "depth"), for the Render Settings
     // panel to offer; a RenderVar of another is left out of its renders. Empty: it doesn't say,
     // and any name may be asked for. By default "color" alone without capabilities().aovs, else
@@ -227,7 +242,7 @@ private:
 };
 
 // A setting's attribute on a RenderSettings prim: `key` as it is when it's in the namespace
-// already ("arnold:AA_samples"), else `ns:key` ("embree:ty:maxBounces").
+// already ("arnold:AA_samples"), else `ns:key` ("embree:convergedSamplesPerPixel").
 USDCC_RENDER_API std::string settingAttribute(const std::string& ns, const std::string& key);
 
 }  // namespace usdcc::render

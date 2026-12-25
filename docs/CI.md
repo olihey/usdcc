@@ -2,15 +2,16 @@
 
 usdcc's continuous integration on GitHub Actions. Part of M0 (docs/PLAN.md §6 item 2,
 §8). **Windows, Linux and macOS.** Each workflow has a `windows` job, a `linux` job
-(`ubuntu-24.04`, GCC 13): §8, and a `macos` job: §9. USD plugins (file formats, render delegates) and
-self-hosted runners come later (§7).
+(`ubuntu-24.04`, GCC 13): §8, and a `macos` job: §9. USD plugins (file formats, render delegates)
+came later ([USD_PLUGINS.md](USD_PLUGINS.md)), and a macOS job can run on a self-hosted Mac (§9).
 
 ## 1. Decisions
 
 - **GitHub-hosted runners.** `olihey/usdcc` is public, so hosted minutes are free and
   unlimited. A hosted runner starts clean every time, which is what M0's exit criterion
   ("a fresh clone builds") needs. Self-hosted runners on a public repo would run fork PRs'
-  code on our own machines, so they wait (§7).
+  code on our own machines, so they wait (§7), but for the `macos` jobs, which can be
+  sent to one (§9).
 - **Everything lives in this repo.** No OpenUSD fork: the OpenUSD pin, its patches and
   the build flags sit in `deps/`, next to the code that depends on them, so a USD bump
   and the usdcc fixes it needs land in one commit.
@@ -23,14 +24,14 @@ self-hosted runners come later (§7).
 
 ## 2. The OpenUSD build
 
-The same build as the local one (`C:\Users\olive\DEV\git\USD\build\usd_typhoon`), with
-one difference: `--no-usdview`.
+Pixar's OpenUSD release, built with `build_usd.py` as `tools/build_usd.py` builds it locally,
+with `--no-usdview`.
 
 | | |
 |---|---|
-| Source | `https://github.com/NVIDIA-Omniverse/OpenUSD`, commit `70c45e83b08a7b45588cd6cdbd2ae67f5147befb` (branch `typhoon/main`; reports itself as 26.08) |
-| Patches | `deps/patches/build_usd-glm.patch`: adds GLM to `build_usd.py`, which `--embree` needs. Taken from the local checkout's uncommitted change. `deps/patches/build_usd-boost-vs2026.patch`: Visual Studio 2026 gets Boost 1.91, the first whose bootstrap and `b2` know its toolset (`build_usd.py` asks for 1.90, which doesn't, and an `if` that should be an `elif` gave it 1.86 anyway; both still so on OpenUSD's `dev`), and no `--with-system` from Boost 1.89, which has no Boost.System library to build. `deps/patches/build_usd-embree-windows-arm64.patch`: Embree 4.5.0 on Windows ARM64, the first that builds there with MSVC (4.3.3 includes x86 intrinsics headers); elsewhere it stays 4.3.3. Both only matter on Windows ARM64 (see **arm64** below) |
-| Flags | `--no-examples --no-tutorials --no-usdview --materialx --openimageio --opencolorio --embree --build-variant=release --generator="Visual Studio 17 2022"` |
+| Source | `https://github.com/PixarAnimationStudios/OpenUSD`, tag `v26.11.1`, commit `96c1989167d2aaab5bd34627f32a321a6b79866b` (reports itself as 26.11) |
+| Patches | `deps/patches/build_usd-boost-vs2026.patch`: Visual Studio 2026 gets Boost 1.91, the first whose bootstrap and `b2` know its toolset (`build_usd.py` asks for 1.90, which doesn't, and an `if` that should be an `elif` gave it 1.86 anyway; both still so in 26.11). `deps/patches/build_usd-embree-windows-arm64.patch`: Embree 4.5.0 on Windows ARM64, the first that builds there with MSVC (4.3.3 includes x86 intrinsics headers); elsewhere it stays 4.3.3. Both only matter on Windows ARM64 (see **arm64** below). macOS has its own in `deps/patches/macos` ([MACOS.md](MACOS.md)) |
+| Flags | `--no-examples --no-tutorials --no-usdview --materialx --openimageio --opencolorio --embree --onetbb --openvdb --alembic --draco --build-variant=release --generator="Visual Studio 17 2022"` |
 | Python | 3.13.12 x64 from `actions/setup-python`. 3.13 is the VFX Reference Platform's Python for CY2026 and CY2027; it was 3.12.10 until 2026-11-17 (§2.1) |
 | Compiler | MSVC from Visual Studio 2022, like usdcc (`tools/build.py` uses the `Visual Studio 17 2022` generator), on the `windows-2022` runner image. Never `windows-latest`: `windows-2025` moved to Visual Studio 2026 in June 2026 |
 | Install path | `C:\deps\usd` on CI. The asset itself works from any folder |
@@ -135,12 +136,12 @@ One file pins the build:
 
 ```json
 {
-  "repository": "https://github.com/NVIDIA-Omniverse/OpenUSD",
-  "commit": "70c45e83b08a7b45588cd6cdbd2ae67f5147befb",
-  "patches": ["patches/build_usd-glm.patch", "patches/build_usd-boost-vs2026.patch",
-              "patches/build_usd-embree-windows-arm64.patch"],
+  "repository": "https://github.com/PixarAnimationStudios/OpenUSD",
+  "commit": "96c1989167d2aaab5bd34627f32a321a6b79866b",
+  "patches": ["patches/build_usd-boost-vs2026.patch", "patches/build_usd-embree-windows-arm64.patch"],
   "flags": ["--no-examples", "--no-tutorials", "--no-usdview", "--materialx",
-            "--openimageio", "--opencolorio", "--embree", "--build-variant=release",
+            "--openimageio", "--opencolorio", "--embree", "--onetbb", "--openvdb",
+            "--alembic", "--draco", "--build-variant=release",
             "--generator=Visual Studio 17 2022"],
   "python": "3.13.12",
   "platform": "win64"
@@ -182,7 +183,8 @@ the whole job 2 h 3 min, inside the 6-hour job limit. The runner started with 79
 
 ## 4. Workflow `build.yml`
 
-Runs on pull requests and on pushes to `master`. Its five checks, `windows`,
+Runs on pull requests and on pushes to `master`, except for a change of `docs/` alone
+(below). Its five checks, `windows`,
 `windows-arm64`, `linux`, `linux-arm64` and `macos`, are `master`'s required checks: a
 pull request is merged once all of them pass, and stays open when one fails
 ([RELEASE.md](RELEASE.md) §8). What a pull request builds is its branch merged
@@ -236,21 +238,55 @@ pull requests merged in the meantime together.
      out of the repository's 10 GB, and pull requests can restore `master`'s.
 6. Configure and build with `tools/build.py --usd-install C:\deps\usd`, in
    `RelWithDebInfo` like local builds.
-   For a pull request, the `linux` job (x64) then checks the C++ files it changes with
-   clang-format 22.1.8 (`tools/format.py --check`, every file when it changes
-   `.clang-format`): a file that isn't formatted fails the job. Then it runs clang-tidy on
-   them, with findings beside their lines; a finding doesn't fail the job yet
-   ([CLANG_TIDY.md](CLANG_TIDY.md) §4). Between the two, `tools/comments.py` checks the
-   form of the comments on the lines the pull request changes
-   ([COMMENTS.md](COMMENTS.md) §6): a finding shows beside its line and fails the job.
+   For a pull request, the `linux` job (x64) then runs clang-tidy on the C++ files it
+   changes, with findings beside their lines; a finding fails the job
+   ([CLANG_TIDY.md](CLANG_TIDY.md) §4).
 7. Run the tests: `ctest --verbose --timeout 900`, so the log shows every test case and
    the check counts, and a crash waiting behind an error dialog ends after 15 minutes.
+   With `--parallel` at the runner's core count. `usdcc_ui_tests`, the longest program, is
+   registered as four tests, `usdcc_ui_tests_1` to `_4`, each running every fourth of its
+   tests (`--shard=I/N`, `tests/test_harness.cpp`), so that they run at once. The other
+   tests take resource locks (end of `tests/CMakeLists.txt`): `usdcc_tests` and
+   `usdcc_schema_info` never together, the rest one at a time, beside the shards.
 8. Only on a push to `master`, on all four platforms: build again with every optional
    feature left out, and check it ([BUILD_OPTIONS.md](BUILD_OPTIONS.md) §8). Pull requests
    don't wait for it, so a failure shows on `master` after the merge.
 
+The checks that need no build are a job of their own, `lint`, run for each pull request
+beside the build, so they report in about a minute. It checks the C++ files the pull request
+changes with clang-format 22.1.8 (`tools/format.py --check`, every file when it changes
+`.clang-format`): a file that isn't formatted fails the job. Then `tools/comments.py`
+checks the form of the comments on the lines the pull request changes
+([COMMENTS.md](COMMENTS.md) §6), also when clang-format failed: a finding shows beside its
+line and fails the job. `lint` is not one of master's required checks yet: until it is
+added to the protection, a pull request it fails can still be merged.
+
 A new push to a pull request cancels its running build. On `master` the running build
 finishes, and the newest of the pushes made meanwhile is built next.
+
+**A change of `docs/` alone builds nothing.** Nothing of the build or the tests reads the
+pages, and `tools/comments.py` only reads their names, for the C++ lines a pull request
+changes.
+
+- A push to `master` doesn't start the workflow: `paths-ignore: [docs/**]`.
+- A pull request can't have that filter. A workflow that doesn't start reports none of the
+  required checks, and the pull request would wait for them for ever. So the workflow
+  starts, and its `changes` job lists the files that differ between the merge commit and
+  its first parent, `master`: `git diff --name-only --no-renames HEAD^1 HEAD`, on a sparse
+  checkout two commits deep. Without renames, so a file moved into `docs/` counts where it
+  came from too.
+- When every one of them is under `docs/`, the three build jobs are skipped and the
+  `docs-only` job passes in their place, once for each of the five names, on
+  `ubuntu-24.04` with nothing to do: the pull request is merged within a minute or so.
+  The stand-in is needed for the matrix jobs: one skipped before its matrix is read
+  reports a single check without the matrix's names, so `windows-arm64` and `linux-arm64`
+  would never come.
+- The build jobs run unless `changes` said `docs_only=true`: also when it failed, and for
+  a push or a run by hand, where it's skipped.
+
+Only `docs/` counts, not every Markdown file: `CHANGELOG.md` is what
+`tools/release_notes.py` reads, and the READMEs of `resources/` and the plugins sit among
+files that ship.
 
 ### 4.1 Workflow `deps-pyside.yml`
 
@@ -289,7 +325,8 @@ and check the picture it draws (§4.2 there).
 
 The linux job's steps on `ubuntu-24.04` x64, with `tools/build.py --sanitize` and the tests
 under AddressSanitizer and UndefinedBehaviorSanitizer ([STABILITY.md](STABILITY.md) §2.1).
-For each push to `master`, by hand, and for a pull request that changes the sanitizer setup
+For each push to `master` that changes more than `docs/`, by hand, and for a pull request
+that changes the sanitizer setup
 (the workflow, `UsdccSanitizers.cmake`, `tests/test_harness.cpp`). It reads the linux job's
 vcpkg cache and saves none. Not one of `master`'s required checks.
 
@@ -345,8 +382,8 @@ GPU tests are explicitly opt-in and are not counted as passing in hosted CI.
 
 | # | Question | Assumption until decided |
 |---|---|---|
-| 1 | Pin NVIDIA's `typhoon/main` or a Pixar release tag? `typhoon/main`'s latest commit is "add on-hold banner", which suggests that branch may be paused | Pin the commit the local build uses, so CI matches it; revisit when bumping USD |
-| 2 | PLAN §5 item 2 says OpenUSD 26.11 is in use, but the local build reports 26.08 | Treat 26.08 (the commit above) as the truth and correct PLAN §5 when the pin is settled |
+| 1 | **Decided 2026-12-18:** Pixar's release tags, not a fork. OpenUSD 26.11.1 (§2) | |
+| 2 | **Settled 2026-12-18:** PLAN §5 item 2 said 26.11 while the build was 26.08; the pin is 26.11 now | |
 | 3 | Is a symbols build of OpenUSD (§2, "Debug symbols") worth its own asset? | Not until someone needs to step into OpenUSD |
 
 ## 7. Later
@@ -354,7 +391,8 @@ GPU tests are explicitly opt-in and are not counted as passing in hosted CI.
 - **USD plugins.** A second layer on top of the OpenUSD asset (file format plugins,
   render delegates), built against it and unzipped over it, so `tools/deploy.py` picks
   them up from `plugin/usd`. Autodesk's FBX SDK can't be republished in a public release.
-  Planned in [USD_PLUGINS.md](USD_PLUGINS.md).
+  Planned in [USD_PLUGINS.md](USD_PLUGINS.md), and built since: the packs of
+  `deps/usd-plugins`.
 - **Deploy artifact.** Upload `tools/deploy.py`'s output once M11 lands. Releases are
   planned in [RELEASE.md](RELEASE.md): a GitHub release gets its Windows 7z from
   `release.yml`.
@@ -414,13 +452,14 @@ keep the names `linux` and `windows`. All four are among master's required check
   A missing pack or PySide6 is a warning, as on x64.
 
 The hosted runner has 4 cores: OpenUSD takes hours, Qt's first build in vcpkg one or two.
-Each job first deletes the image's unused SDKs for disk space.
+Each job first deletes the image's unused SDKs for disk space, when less than 50 GB is
+free: on x64 that takes over 2 minutes.
 
 ## 9. macOS
 
-The `macos` jobs mirror the `linux` ones on `macos-15` (Apple Silicon;
+The `macos` jobs mirror the `linux` ones on `macos-26` (Apple Silicon;
 [MACOS.md](MACOS.md) has how macOS was brought up).
-`release.yml`'s has only been run dry.
+`release.yml`'s attaches the disk image to the releases since 26.12.1.
 
 - **Python** is uv's, at the same path in every workflow: `actions/setup-python`'s is a
   framework build on macOS, which usdcc doesn't embed.
@@ -438,5 +477,16 @@ The `macos` jobs mirror the `linux` ones on `macos-15` (Apple Silicon;
   Adobe's file formats' pin only.
 - **`build.yml`**'s check is `macos`, one of master's required checks. It fails when
   there is no OpenUSD asset for macOS; a missing pack or PySide6 is a warning.
+  It runs on `macos-26` unless the repository variable `MACOS_RUNNER` is set: then on the
+  runner with that label, which can be a self-hosted Mac when GitHub's are short. A pull
+  request from a fork always gets `macos-26`. That keeps an ordinary one off our machine,
+  not a hostile one, which can change `runs-on` in its own copy of the workflow: the
+  repository must require approval for every external contributor's runs. Nothing falls back
+  to `macos-26` while the self-hosted Mac is off; deleting the variable does it for new runs.
+  The other workflows' `macos` jobs follow the same variable; no pull request starts them.
+  One runner takes one job at a time, so the packs, a release and a `macos` check wait for
+  each other. What they publish is built with that Mac's Xcode, and an OpenUSD built there
+  names that Mac's Python in its `pxrConfig.cmake`, which `FindUSD.cmake` replaces with the
+  building machine's ([MACOS.md](MACOS.md)).
 - **`release.yml`** makes a disk image of `usdcc.app` ([RELEASE.md](RELEASE.md) §4).
 - **vcpkg's host tools** are built static, for the triplet `arm64-osx`: [MACOS.md](MACOS.md) §2.

@@ -170,6 +170,11 @@ public:
     // category, or a default value that doesn't fit its type/range/choices.
     USDCC_CORE_API bool define(SettingDefinition definition);
 
+    // Puts the settings of `keys` in that order, in the places they have among the others,
+    // so that definitions() lists them so. A key that isn't defined is passed over, and no
+    // definition moves in memory.
+    USDCC_CORE_API void reorder(const std::vector<std::string>& keys);
+
     USDCC_CORE_API bool contains(std::string_view key) const;
     // Null for an unknown key. Valid until that key is defined again.
     USDCC_CORE_API const SettingDefinition* definition(std::string_view key) const;

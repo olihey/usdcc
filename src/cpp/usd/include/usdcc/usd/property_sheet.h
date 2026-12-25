@@ -190,6 +190,13 @@ private:
     // The key button and the menu's key entries of an attribute's row, each one undo step.
     void wireKeys(Row& row);
     void updateKeyState(Row& row);
+    // What a row's menu has for the clipboard besides its value (docs/VALUE_CLIPBOARD.md §7):
+    // an attribute's animation and connection, a relationship's targets. `pendingInput`: the
+    // path of an input that isn't authored yet, which a pasted connection creates.
+    void wireClipboard(Row& row, const PXR_NS::SdfPath& pendingInput = {});
+    void addAnimationEntries(QMenu* menu, const PXR_NS::SdfPath& attribute, properties::PropertyEditor* editor);
+    void addConnectionEntry(QMenu* menu, const PXR_NS::SdfPath& receiver, properties::PropertyEditor* editor);
+    void addTargetEntries(QMenu* menu, const PXR_NS::TfToken& relationship);
     void applyFilter();
     void buildPrimSection(const PXR_NS::UsdPrim& prim, QVBoxLayout* layout);
     // Shading mode's first line: the prim's name and what it is.
@@ -220,6 +227,11 @@ private:
     // schema asks for an instance name, then whether to add its attributes.
     void removeSchemaInteractively(const QString& schema);
     void applySchemaInteractively(const QString& schema, bool multipleApply);
+    // The section with an applied schema's properties (docs/APPLIED_SCHEMAS.md §3), its own
+    // or the one that has them instead; null if none are shown.
+    properties::CategorySection* sectionOfSchema(const std::string& schema) const;
+    // Opens `section` if it's collapsed, and scrolls it to the top.
+    void showSection(properties::CategorySection* section);
     // A relationship's row (docs/RELATIONSHIPS.md): its targets as pills that
     // select them, and a dialog of the stage's prims to add one.
     void buildRelationshipEditor(Row& row, const PXR_NS::TfToken& name, const QString& label);

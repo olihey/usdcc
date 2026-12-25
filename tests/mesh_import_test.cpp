@@ -1,8 +1,8 @@
 // Importing meshes from other formats (docs/MESH_IMPORT.md): the registry's file filters,
 // converting test_data/formats/textured_cube.glb and textured_triangle.obj with their
 // textures written out, the material options, what happens when the files are there
-// already, the units/axis correction, the prim an import makes, and that it is one undo
-// step. Runs in usdcc_tests.
+// already, the units/axis correction, the prim an import makes, that it is one undo
+// step, and a copy into the stage with no .usdc. Runs in usdcc_tests.
 // Without the glTF or OBJ plugin in this OpenUSD install, those parts are skipped with a
 // line saying so, as usd_file_formats_test.cpp does.
 #include "test_harness.h"
@@ -18,11 +18,13 @@
 #include <pxr/usd/sdf/assetPath.h>
 #include <pxr/usd/sdf/fileFormat.h>
 #include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/usd/editContext.h>
 #include <pxr/usd/usd/modelAPI.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/primRange.h>
 #include <pxr/usd/usd/references.h>
 #include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usd/variantSets.h>
 #include <pxr/usd/usdGeom/metrics.h>
 #include <pxr/usd/usdGeom/primvarsAPI.h>
 #include <pxr/usd/usdGeom/subset.h>
@@ -431,6 +433,141 @@ USDCC_TEST(mesh_import_is_one_undo_step) {
     CHECK(!refused.ok(), "not into an inactive prim");
 }
 
+// Mode::Copy (§3): the file's meshes and materials are in the stage's own layer, and only
+// its textures are files.
+USDCC_TEST(mesh_import_copies_into_the_stage) {
+    if (!hasPlugin("glb")) return;
+    QTemporaryDir temp;
+    const SdfLayerRefPtr root = SdfLayer::CreateNew(temp.filePath("shot.usda").toStdString());
+    const StageRefPtr stage = std::make_shared<Stage>(UsdStage::Open(root));
+    const UsdStageRefPtr& usd = stage->usdStage();
+    UsdGeomSetStageUpAxis(usd, UsdGeomTokens->z);
+    UsdGeomSetStageMetersPerUnit(usd, 0.01);
+    usd->DefinePrim(SdfPath("/World"), TfToken("Xform"));
+    UndoManager undo;
+    mesh_import::Options copy;
+    copy.mode = mesh_import::Mode::Copy;
+
+    const mesh_import::Imported imported = mesh_import::importAsset(undo, stage, formats("textured_cube.glb"), SdfPath("/World"), copy);
+    CHECK(imported.ok(), "%s", qPrintable(imported.error));
+    if (!imported.ok()) return;
+    CHECK(imported.prim == SdfPath("/World/textured_cube"), "%s", imported.prim.GetText());
+    CHECK(imported.assetPath.empty() && imported.conversion.layerPath.empty() && imported.conversion.layer,
+          "no file to reference: the layer is in memory");
+    const std::string folder = temp.filePath("imported/textured_cube").toStdString();
+    CHECK(imported.conversion.folder == folder && imported.conversion.textures.size() == 3, "its textures beside the stage: %s, %zu",
+          imported.conversion.folder.c_str(), imported.conversion.textures.size());
+    int entries = 0;
+    for ([[maybe_unused]] const auto& entry : fs::directory_iterator(folder)) ++entries;
+    CHECK(entries == 1 && fs::is_directory(folder + "/textures"), "textures/ and nothing else, so no .usdc: %d", entries);
+    entries = 0;
+    for ([[maybe_unused]] const auto& entry : fs::directory_iterator(temp.filePath("imported").toStdString())) ++entries;
+    CHECK(entries == 1, "and no temporary folder left: %d", entries);
+
+    // The prim is the stage's own: a component with no arc, the correction first, its mesh
+    // a spec of the root layer.
+    const UsdPrim prim = usd->GetPrimAtPath(imported.prim);
+    TfToken kind;
+    UsdModelAPI(prim).GetKind(&kind);
+    CHECK(prim.IsA<UsdGeomXformable>() && kind == KindTokens->component, "a component: %s", kind.GetText());
+    CHECK(!prim.HasAuthoredReferences() && !prim.HasAuthoredPayloads(), "with no reference");
+    bool resets = false;
+    const std::vector<UsdGeomXformOp> ops = UsdGeomXformable(prim).GetOrderedXformOps(&resets);
+    CHECK(!ops.empty() && ops.front().GetName() == TfToken(mesh_import::kCorrectionOp), "the correction first");
+    CHECK(imported.correction == QStringLiteral("Y-up, 1 m → Z-up, 1 cm"), "%s", qPrintable(imported.correction));
+    const SdfPath meshPath("/World/textured_cube/TestCube/CubeMesh");
+    CHECK(root->GetPrimAtPath(meshPath) && root->GetAttributeAtPath(meshPath.AppendProperty(UsdGeomTokens->points)),
+          "the mesh and its points are in the stage's layer");
+
+    // Its textures are named from the stage's layer, and are files.
+    int textures = 0;
+    for (const std::string& path : assetPaths(root)) {
+        CHECK(path.rfind("./imported/textured_cube/textures/", 0) == 0, "%s is relative to the stage", path.c_str());
+        ++textures;
+    }
+    CHECK(textures == 3, "three of them: %d", textures);
+    for (const UsdPrim& p : usd->Traverse()) {
+        for (const UsdAttribute& attribute : p.GetAttributes()) {
+            SdfAssetPath asset;
+            if (attribute.Get(&asset) && !asset.GetAssetPath().empty()) {
+                CHECK(fs::is_regular_file(asset.GetResolvedPath()), "%s resolves to a file", attribute.GetPath().GetText());
+            }
+        }
+    }
+    // Paths inside the copy follow it: the mesh is bound to the copy's material.
+    const UsdShadeMaterial bound = UsdShadeMaterialBindingAPI(usd->GetPrimAtPath(meshPath)).ComputeBoundMaterial();
+    CHECK(bound && bound.GetPath().HasPrefix(imported.prim), "bound to a material of the copy: %s",
+          bound ? bound.GetPath().GetText() : "none");
+    CHECK(bound && bound.ComputeSurfaceSource(), "whose network came along");
+    CHECK(mesh_import::summary(formats("textured_cube.glb"), imported).contains("copied into the stage, 3 textures"), "%s",
+          qPrintable(mesh_import::summary(formats("textured_cube.glb"), imported)));
+
+    // One undo step, which leaves the textures.
+    QUndoStack* stack = undo.stack(stage);
+    CHECK(stack->count() == 1 && stack->undoText() == "Import textured_cube", "one step: %s", qPrintable(stack->undoText()));
+    stack->undo();
+    CHECK(!usd->GetPrimAtPath(imported.prim) && !root->GetPrimAtPath(meshPath), "undone");
+    CHECK(fs::is_regular_file(imported.conversion.textures.front()), "the textures stay");
+    stack->redo();
+    CHECK(usd->GetPrimAtPath(meshPath), "and redone");
+
+    // Again: Keep Both gives the second its own textures; Replace writes over the first's
+    // and leaves what else is in the folder.
+    const mesh_import::Imported second = mesh_import::importAsset(undo, stage, formats("textured_cube.glb"), SdfPath("/World"), copy);
+    CHECK(second.ok() && second.prim == SdfPath("/World/textured_cube1") && second.conversion.folder == folder + "1",
+          "a second copy beside the first: %s, %s", second.prim.GetText(), second.conversion.folder.c_str());
+    std::FILE* other = std::fopen((folder + "/notes.txt").c_str(), "w");
+    if (other) std::fclose(other);
+    std::FILE* stray = std::fopen((folder + "/textures/old.png").c_str(), "w");
+    if (stray) std::fclose(stray);
+    copy.existing = mesh_import::Existing::Replace;
+    const mesh_import::Conversion replaced = mesh_import::convert(formats("textured_cube.glb"), folder, copy);
+    CHECK(replaced.ok() && replaced.folder == folder, "Replace: %s", qPrintable(replaced.error));
+    CHECK(!fs::exists(folder + "/textures/old.png") && fs::exists(folder + "/notes.txt"),
+          "only textures/ is replaced, not the folder");
+    copy.existing = mesh_import::Existing::Fail;
+    CHECK(!mesh_import::convert(formats("textured_cube.glb"), folder, copy).ok(), "Fail refuses");
+}
+
+// A stage never saved has no folder: a copy of a file without textures needs none, one with
+// textures does, and names them by absolute paths.
+USDCC_TEST(mesh_import_copies_into_an_unsaved_stage) {
+    if (!hasPlugin("glb") || !hasPlugin("ply")) return;
+    const StageRefPtr stage = std::make_shared<Stage>(UsdStage::CreateInMemory());
+    const UsdStageRefPtr& usd = stage->usdStage();
+    usd->DefinePrim(SdfPath("/World"), TfToken("Xform"));
+    UndoManager undo;
+    mesh_import::Options copy;
+    copy.mode = mesh_import::Mode::Copy;
+
+    const mesh_import::Imported triangle = mesh_import::importAsset(undo, stage, formats("triangle.ply"), SdfPath("/World"), copy);
+    CHECK(triangle.ok() && triangle.conversion.folder.empty() && triangle.conversion.textures.empty(),
+          "a PLY has no textures, so nothing is written: %s", qPrintable(triangle.error));
+    int meshes = 0;
+    for (const UsdPrim& p : UsdPrimRange(usd->GetPrimAtPath(triangle.prim))) meshes += p.GetTypeName() == "Mesh" ? 1 : 0;
+    CHECK(meshes == 1 && !usd->GetPrimAtPath(triangle.prim).HasAuthoredReferences(), "its mesh is in the stage: %d", meshes);
+    CHECK(mesh_import::summary(formats("triangle.ply"), triangle).contains("copied into the stage"), "%s",
+          qPrintable(mesh_import::summary(formats("triangle.ply"), triangle)));
+
+    // What the dialog asks before it closes, and the conversion finds out anyway.
+    CHECK(mesh_import::hasTexturesToWrite(formats("textured_cube.glb")) && !mesh_import::hasTexturesToWrite(formats("triangle.ply")) &&
+              !mesh_import::hasTexturesToWrite(formats("no_such_file.glb")) && !mesh_import::hasTexturesToWrite(formats("../cube_and_sphere.usda")),
+          "the cube has textures to write; the PLY, a missing file and a USD file don't");
+    const mesh_import::Imported refused = mesh_import::importAsset(undo, stage, formats("textured_cube.glb"), SdfPath("/World"), copy);
+    CHECK(!refused.ok() && refused.error.contains("folder"), "textures need a folder: %s", qPrintable(refused.error));
+    CHECK(!usd->GetPrimAtPath(SdfPath("/World/textured_cube")), "and nothing is made without one");
+
+    QTemporaryDir temp;
+    copy.folder = temp.filePath("cube").toStdString();
+    const mesh_import::Imported cube = mesh_import::importAsset(undo, stage, formats("textured_cube.glb"), SdfPath("/World"), copy);
+    CHECK(cube.ok() && cube.conversion.textures.size() == 3, "with one, it copies: %s", qPrintable(cube.error));
+    const std::set<std::string> paths = assetPaths(usd->GetRootLayer());
+    CHECK(paths.size() == 3, "three textures: %zu", paths.size());
+    for (const std::string& path : paths) {
+        CHECK(fs::path(path).is_absolute() && fs::is_regular_file(path), "%s is absolute, and a file", path.c_str());
+    }
+}
+
 USDCC_TEST(mesh_import_fbx) {
     // usdcc's own FBX file format with ufbx (docs/MESH_IMPORT.md §8.1), registered by test_main.
     if (!hasPlugin("fbx")) return;
@@ -479,6 +616,71 @@ USDCC_TEST(mesh_import_fbx) {
     CHECK(done.upAxis == UsdGeomTokens->y && done.metersPerUnit == 0.01, "Y-up, centimetres");
     CHECK(mesh_import::correctionText(done.upAxis, done.metersPerUnit, UsdGeomTokens->z, 0.01) == QStringLiteral("Y-up, 1 cm → Z-up, 1 cm"),
           "into a Z-up centimetre stage it only turns");
+}
+
+// A copy of the FBX, which needs no plugin pack: each subset is bound to a material of the
+// copy, and both textures are files beside the stage.
+USDCC_TEST(mesh_import_copies_an_fbx) {
+    if (!hasPlugin("fbx")) return;
+    QTemporaryDir temp;
+    const SdfLayerRefPtr root = SdfLayer::CreateNew(temp.filePath("shot.usda").toStdString());
+    const StageRefPtr stage = std::make_shared<Stage>(UsdStage::Open(root));
+    const UsdStageRefPtr& usd = stage->usdStage();
+    usd->DefinePrim(SdfPath("/World"), TfToken("Xform"));
+    UndoManager undo;
+    mesh_import::Options copy;
+    copy.mode = mesh_import::Mode::Copy;
+    const mesh_import::Imported imported = mesh_import::importAsset(undo, stage, formats("two_materials.fbx"), SdfPath("/World"), copy);
+    CHECK(imported.ok() && imported.prim == SdfPath("/World/two_materials"), "it copies: %s", qPrintable(imported.error));
+    if (!imported.ok()) return;
+    CHECK(mesh_import::hasTexturesToWrite(formats("two_materials.fbx")), "the FBX has textures to write");
+    CHECK(imported.conversion.textures.size() == 2 && !fs::exists(temp.filePath("imported/two_materials/two_materials.usdc").toStdString()),
+          "two textures and no .usdc: %zu", imported.conversion.textures.size());
+    const SdfPath meshPath("/World/two_materials/Cube/CubeMesh");
+    const UsdPrim mesh = usd->GetPrimAtPath(meshPath);
+    CHECK(mesh && root->GetPrimAtPath(meshPath) && !usd->GetPrimAtPath(imported.prim).HasAuthoredReferences(),
+          "the mesh is in the stage's layer");
+    if (!mesh) return;
+    int subsets = 0;
+    for (const UsdGeomSubset& subset : UsdGeomSubset::GetAllGeomSubsets(UsdGeomImageable(mesh))) {
+        const UsdShadeMaterial bound = UsdShadeMaterialBindingAPI(subset.GetPrim()).ComputeBoundMaterial();
+        CHECK(bound && bound.GetPath().HasPrefix(imported.prim) && bound.ComputeSurfaceSource(),
+              "%s is bound to a material of the copy: %s", subset.GetPath().GetText(), bound ? bound.GetPath().GetText() : "none");
+        ++subsets;
+    }
+    CHECK(subsets == 2, "a subset per material: %d", subsets);
+    const std::set<std::string> paths = assetPaths(root);
+    CHECK(paths.size() == 2, "two textures named: %zu", paths.size());
+    for (const std::string& path : paths) {
+        CHECK(path.rfind("./imported/two_materials/textures/", 0) == 0 && fs::is_regular_file(temp.filePath(QString::fromStdString(path)).toStdString()),
+              "%s is relative to the stage, and a file", path.c_str());
+    }
+    // The file's own transform is kept under the correction: the cube is 50 cm up.
+    const GfVec3d moved = UsdGeomXformable(mesh).ComputeLocalToWorldTransform(UsdTimeCode::Default()).ExtractTranslation();
+    CHECK(std::abs(moved[1] - 50) < 1e-6, "the node's move came along: %s", TfStringify(moved).c_str());
+    undo.stack(stage)->undo();
+    CHECK(!root->GetPrimAtPath(imported.prim), "one step, undone");
+
+    // Into a variant, as variant edit mode has the edit target: the copy is that variant's.
+    UsdVariantSet looks = usd->GetPrimAtPath(SdfPath("/World")).GetVariantSets().AddVariantSet("look");
+    looks.AddVariant("a");
+    looks.SetVariantSelection("a");
+    SdfPath inVariant;
+    {
+        const UsdEditContext context(usd, looks.GetVariantEditTarget());
+        inVariant = mesh_import::authorCopy(usd, SdfPath("/World"), TfToken("Prop"), imported.conversion.layer,
+                                            imported.conversion.folder, GfMatrix4d(1.0));
+    }
+    CHECK(inVariant == SdfPath("/World/Prop") && root->GetPrimAtPath(SdfPath("/World{look=a}Prop/Cube/CubeMesh")),
+          "the copy's specs are in the variant: %s", inVariant.GetText());
+    const UsdPrim variantMesh = usd->GetPrimAtPath(SdfPath("/World/Prop/Cube/CubeMesh"));
+    CHECK(variantMesh, "and it composes");
+    if (!variantMesh) return;
+    for (const UsdGeomSubset& subset : UsdGeomSubset::GetAllGeomSubsets(UsdGeomImageable(variantMesh))) {
+        const UsdShadeMaterial bound = UsdShadeMaterialBindingAPI(subset.GetPrim()).ComputeBoundMaterial();
+        CHECK(bound && bound.GetPath().HasPrefix(inVariant), "%s is bound inside it: %s", subset.GetPath().GetText(),
+              bound ? bound.GetPath().GetText() : "none");
+    }
 }
 
 USDCC_TEST(mesh_import_draco_and_alembic) {

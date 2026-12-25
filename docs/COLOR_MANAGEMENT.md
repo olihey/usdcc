@@ -6,7 +6,7 @@ setup behind all three: a config, a working color space, and a display and view 
 every image goes through on its way to the screen.
 
 Status: all five phases are built (2026-11-16).
-Checked on 2026-11-16 against OpenUSD 0.26.08 (`usd_typhoon`, built with `--opencolorio`),
+Checked on 2026-11-16 against OpenUSD 0.26.08 (built with `--opencolorio`),
 ovrtx 0.6.0 and the V-Ray App SDK 7. §1 describes usdcc before phase 1.
 
 ## 1. What happens today
@@ -250,6 +250,11 @@ Option A, as recommended: usdcc applies the transform, in the shared panel.
   clamped with a corner mark, and the tooltip says to type them in the fields. `QColorDialog`
   is 8-bit; an HDR picker (hue / saturation / value plus intensity) is later.
 - **Swatches follow the settings** as they change.
+- **A color copied in one color space and pasted in another**
+  ([VALUE_CLIPBOARD.md](VALUE_CLIPBOARD.md) §5.1): the row's menu offers it converted with
+  `GfColor` ("Converted to lin_rec709_scene") and its numbers as they are, each with a swatch
+  of the color it would give. One entry when the spaces are the same, or one of them is no
+  color's (`data`, `raw`, `identity`, `unknown`, an unknown name).
 - **UI colors aren't scene colors.** The viewport background, selection and grid colors,
   theme colors and the Settings dialog's color pickers stay plain sRGB, with no OCIO.
 

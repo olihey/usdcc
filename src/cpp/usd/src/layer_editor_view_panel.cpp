@@ -539,7 +539,7 @@ void LayerEditorViewPanel::setEditTarget(const std::string& identifier) {
 void LayerEditorViewPanel::showMenu(const QPoint& pos) {
     QTreeWidgetItem* item = m_tree->itemAt(pos);
     if (!item) return;
-    QMenu menu(this);
+    QMenu menu(window());
     populateLayerMenu(&menu, item->data(Name, kIdentifierRole).toString().toStdString());
     menu.exec(m_tree->viewport()->mapToGlobal(pos));
 }

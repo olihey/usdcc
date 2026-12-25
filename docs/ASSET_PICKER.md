@@ -144,7 +144,7 @@ was used last; favourites are what the user chose to keep, in the order they cho
 - **[\*]** in the path bar, for the folder shown. A square button.
 - **Add to Favourites...** in a folder's context menu in the list. A file's menu has no such entry.
 - **Dragging** a folder from the list, or a folder's path from outside the app, onto Favourites. A
-  file dropped there is refused.
+  file dropped there is refused. *Not built* (§9).
 
 Either asks for the new favourite's name, offering the folder's; a second one of the same name is
 offered its parent's too (`Hero (chars)`). An emptied name is the one offered; Cancel adds none. Adding a folder that is a favourite already selects the one there.
@@ -197,7 +197,7 @@ resolver for, and **file://** for the disk. The field beside it holds the rest.
 - **The scheme of what's shown follows navigation:** clicking a WebDAV root in Places or a
   favourite on a server sets the dropdown to `webdav://`, This PC sets it to `file://`.
 - **The rest of the path** is completed from the folder's listing, where there is one, as the
-  system dialog completes a local path.
+  system dialog completes a local path. *Not built* (§9).
 
 ```cpp
 // Empty when cancelled. An asset path as it should be written: relative to `anchor` when asked for.
@@ -230,8 +230,11 @@ options can follow the file while it is being chosen.
   the list shorter.
 - **Closed, the header says what is set:** "Options: payloads off", "Options: saved to
   imported/Helmet". The values themselves start from their defaults each time.
-- **A refusal** is said in the status line with the section opened, and nothing is taken: a
-  conversion with no folder to go to.
+- **A refusal** is said in a warning box above the buttons with the section opened, and nothing
+  is taken: a conversion with no folder to go to. What the panel knows without work
+  (`blocker()`) shows there as the files are chosen and turns the accept button off, its
+  tooltip saying why, until an option puts it right. What it has to find out (`problem()`,
+  as Import reading a file for its textures) is asked when the button is pressed.
 - **The picker is always shown** for these two, also with no server configured. The system dialog
   can't hold the options: Qt doesn't expose the native dialogs' own extension points.
 - **System dialog…** with the section open brings its file back into the picker, chosen, so the
@@ -286,6 +289,8 @@ files.
 
 ## 6. Python
 
+*Not built* (§9): none of these calls exists yet.
+
 `usdcc.usd.pick_asset(title, filters, stage=None, anchor_layer=None)` returns the asset path or
 `None`, and `usdcc.usd.register_asset_source(source)` takes an object with `id`, `label`, `roots()`
 and `list()` ([SCRIPTING.md](SCRIPTING.md)).
@@ -302,8 +307,8 @@ Favourites: `usdcc.usd.asset_favorites()` lists the user's as `(label, path)`, a
 - **The scheme dropdown:** file:// first, the fake protocol's scheme and the real ones as
   registered, browsable ones before the others; a pasted URI moving its scheme there, one with no
   resolver refused, `file:///C:/a.usd` taken as a path; navigating setting the scheme.
-- **Favourites** (`tests/asset_favorites_test.cpp`): adding from the path bar, a folder's context
-  menu and a drop; a file refused in each; a second of the same name labelled with its parent; adding
+- **Favourites** (`asset_picker_favourites` in `tests/asset_picker_test.cpp`): adding from the
+  path bar and a folder's context menu (a drop isn't built, §9); a file refused in each; a second of the same name labelled with its parent; adding
   one that's there already; renaming, reordering and removing, kept in usdcc.ini across a restart of
   the model; a server's favourite stored as its logical path even when added from a resolved one;
   one whose server name the environment lacks greyed with no request made; one on a dead server
@@ -391,11 +396,19 @@ Built 2026-11-22, with phase 6 of [REMOTE_ASSETS.md](REMOTE_ASSETS.md) (§13.6).
   Flatten to File. Create Stage looks in the default environment, the one the stage is then
   created in. Scripts, session export and render images keep the system dialog: they are files on
   disk.
+- **Which servers.** The stage's, as it was opened with them: a path picked for one of its layers
+  has to resolve in it. Save Stage As is the exception, as what it writes opens as a stage of its
+  own: it lists, and writes through, the servers the configuration has when it's asked
+  (`reopenedResolverContext()`), in the stage's environment. So a server added in Edit > Asset
+  Servers while the stage is open is there to save to.
 - **Where it goes.** In a server's folder a note under the list says **Saves to <server>**: the
   first server of the stack that isn't read-only. Where none can take it (every server read-only,
   offline, or a protocol that can't write) the note says **Can't save here** with the resolver's
-  reason, and Save refuses with the same words. Nothing is greyed out: the plan had only writable
-  locations shown, but a read-only folder is still where a user browses to a writable one.
+  reason, in a box in the warning color. **Save** and **New Folder...** are greyed out there, with
+  the reason as their tooltip. A whole path typed as the name, on disk or on another server, turns
+  Save on again: it is checked when it's saved, and refused with the same words. Enter still goes
+  to the folder in the path bar or chosen in the list. The folders themselves aren't: the plan had only writable locations
+  shown, but a read-only folder is still where a user browses to a writable one.
 - **Replacing.** On a server a file is asked about only when it is on the server the save goes
   to. One only PROD has, saved in the test environment, is a new file on TEST, so there is no
   question.
@@ -418,7 +431,8 @@ Built 2026-11-22, with phase 6 of [REMOTE_ASSETS.md](REMOTE_ASSETS.md) (§13.6).
   - on disk: the Save button, the suggested name, the default extension, the question before
     replacing, and New Folder;
   - on TEST over PROD: the note, no question for a file only PROD has, a question for one TEST
-    has, New Folder on a server, and a refusal where every server is read-only;
+    has, New Folder on a server, and a refusal, with Save and New Folder greyed out, where every
+    server is read-only;
   - `layer_actions::saveStageAs` writing to TEST with PROD untouched, a new file, a conflict named
     in the error, and a read-only stack refusing.
 - **Not checked:** the dialog clicked through by hand in the app.

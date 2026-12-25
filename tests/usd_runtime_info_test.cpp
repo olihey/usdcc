@@ -7,7 +7,9 @@
 #include "usdcc/core/settings.h"
 #include "usdcc/core/utf8_path.h"
 #include "usdcc/usd/arnold_runtime.h"
+#include "usdcc/usd/prismrt_runtime.h"
 #include "usdcc/usd/prman_runtime.h"
+#include "usdcc/usd/renderer_settings.h"
 #include "usdcc/usd/usd_environment.h"
 #include "usdcc/usd/usd_runtime_info.h"
 
@@ -144,8 +146,10 @@ USDCC_TEST(usd_environment_settings) {
     CHECK((pages == std::vector<std::string>{"Renderers", "USD"}), "on the USD page, and the Arnold folder on Renderers");
     CHECK(settings.definition(kUsdArnoldFolderKey) && settings.definition(kUsdArnoldFolderKey)->group == "Arnold",
           "in the Arnold group, where Arnold's own settings go");
+    // All but the switch for the renderers' settings in groups, which regroups them at once.
     for (const auto* definition : settings.definitions()) {
-        CHECK(definition->appliesAtNextStart, "%s applies at the next start", definition->key.c_str());
+        CHECK(definition->appliesAtNextStart == (definition->key != usdcc::usd::kRendererSettingsGroupedKey), "%s applies at the next start",
+              definition->key.c_str());
     }
 
     // The MaterialX one, put back afterwards: nothing else here reads it.
@@ -348,7 +352,7 @@ USDCC_TEST(prman_runtime) {
     CHECK(renderManVersionFromHeader("#if _PRMANAPI_VERSION_MAJOR_ >= 27\n#define _PRMANAPI_VERSION_MAJOR_ 29\n") == 29,
           "from its #define, not a use of it");
     CHECK(renderManVersionFromHeader("int x;\n") == 0, "none: 0");
-    CHECK(renderManVersionFromPack("OpenUSD 26.08 for RenderMan 28") == 28, "the pack's, from its version");
+    CHECK(renderManVersionFromPack("OpenUSD 26.11 for RenderMan 28") == 28, "the pack's, from its version");
     CHECK(renderManVersionFromPack("7.5.4.2") == 0, "none: 0");
 
     const std::string tree = PXR_NS::ArchGetEnv("RMANTREE");
@@ -372,7 +376,7 @@ USDCC_TEST(prman_runtime) {
     CHECK(!noVersion.enabled && !noVersion.noPlugins && noVersion.message.find("don't say which RenderMan") != std::string::npos,
           "a pack that doesn't say its RenderMan: %s", noVersion.message.c_str());
 
-    std::ofstream(fake / "usd" / "usd-plugins" / "prman.json") << R"({"pack": "prman", "version": "OpenUSD 26.08 for RenderMan 28"})";
+    std::ofstream(fake / "usd" / "usd-plugins" / "prman.json") << R"({"pack": "prman", "version": "OpenUSD 26.11 for RenderMan 28"})";
 #if defined(_WIN32)
     const char* const library = "lib/libprman.dll";
 #elif defined(__APPLE__)
@@ -407,5 +411,83 @@ USDCC_TEST(prman_runtime) {
     CHECK(settings.definition(kUsdRenderManFolderKey) && settings.definition(kUsdRenderManFolderKey)->group == "RenderMan" &&
               settings.definition(kUsdRenderManFolderKey)->category == "Renderers",
           "Settings > Renderers > RenderMan");
+    std::filesystem::remove_all(fake);
+}
+
+USDCC_TEST(prismrt_runtime) {
+    const std::filesystem::path fake = std::filesystem::temp_directory_path() / "usdcc_prismrt_runtime_test";
+    std::filesystem::remove_all(fake);
+    // MaterialX's libraries without the MDL modules, as an OpenUSD built without the MDL
+    // generator has them, and with them.
+    std::filesystem::create_directories(fake / "plain" / "stdlib");
+    std::ofstream(fake / "plain" / "stdlib" / "stdlib_defs.mtlx") << "<materialx/>";
+    std::filesystem::create_directories(fake / "with-mdl" / "stdlib");
+    std::filesystem::create_directories(fake / "with-mdl" / "mdl");
+    std::ofstream(fake / "with-mdl" / "stdlib" / "stdlib_defs.mtlx") << "<materialx/>";
+    const std::string missing = (fake / "missing").generic_string();
+    const std::string plain = (fake / "plain").generic_string();
+    const std::string withMdl = (fake / "with-mdl").generic_string();
+
+    CHECK(prismRtMaterialXLibraries({}).empty(), "no folder, none found");
+    CHECK(prismRtMaterialXLibraries({missing, plain}).empty(), "not a folder without the MDL modules");
+    CHECK(prismRtMaterialXLibraries({missing, plain, withMdl}) == withMdl, "the first folder PrismRT can use");
+
+    // The denoiser's networks: all four in the resources' vk_oidn folder, or nothing.
+    const std::filesystem::path resources = fake / "resources";
+    std::filesystem::create_directories(resources / "vk_oidn");
+    CHECK(prismRtDenoiserWeights("").empty(), "no plugin, no folder");
+    for (const char* model : {"rt_alb", "rt_alb_large", "rt_nrm"}) {
+        std::ofstream(resources / "vk_oidn" / (std::string(model) + ".vkoidnw")) << "weights";
+    }
+    CHECK(prismRtDenoiserWeights(resources.generic_string()).empty(), "not with a network missing");
+    std::ofstream(resources / "vk_oidn" / "rt_nrm_large.vkoidnw") << "weights";
+    CHECK(prismRtDenoiserWeights(resources.generic_string()) == (resources / "vk_oidn").generic_string(),
+          "the folder with all four: %s", prismRtDenoiserWeights(resources.generic_string()).c_str());
+
+    // The MDL SDK's library in the lib folder beside the resources, outside Windows.
+    CHECK(prismRtMdlLibrary("").empty(), "no plugin, no library");
+    CHECK(prismRtMdlLibrary(resources.generic_string()).empty(), "no library in the plugin's lib folder");
+    std::filesystem::create_directories(fake / "lib");
+#if defined(_WIN32)
+    std::ofstream(fake / "lib" / "libmdl_sdk.dll") << "library";
+    CHECK(prismRtMdlLibrary(resources.generic_string()).empty(), "none on Windows, where bin is on PATH");
+#else
+    const std::filesystem::path mdl = fake / "lib" / "libmdl_sdk.so";
+    std::ofstream(mdl) << "library";
+    CHECK(prismRtMdlLibrary(resources.generic_string()) == mdl.generic_string(), "the library beside the resources: %s",
+          prismRtMdlLibrary(resources.generic_string()).c_str());
+#endif
+
+    // DXC: in the bin folder beside the resources, or nothing.
+#if defined(_WIN32)
+    const char* program = "dxc.exe";
+#else
+    const char* program = "dxc";
+#endif
+    CHECK(prismRtDxc("").empty(), "no plugin, no DXC");
+    CHECK(prismRtDxc(resources.generic_string()).empty(), "no DXC beside the resources");
+    std::filesystem::create_directories(fake / "bin");
+    std::ofstream(fake / "bin" / program) << "dxc";
+    CHECK(prismRtDxc(resources.generic_string()) == (fake / "bin" / program).generic_string(), "the plugin's DXC: %s",
+          prismRtDxc(resources.generic_string()).c_str());
+
+    // The environment's own values win, whatever they are.
+    const std::string before = PXR_NS::ArchGetEnv(kPrismRtMaterialXVariable);
+    const std::string weightsBefore = PXR_NS::ArchGetEnv(kPrismRtWeightsVariable);
+    const std::string mdlBefore = PXR_NS::ArchGetEnv(kPrismRtMdlVariable);
+    const std::string dxcBefore = PXR_NS::ArchGetEnv(kPrismRtDxcVariable);
+    setUsdEnvironmentVariable(kPrismRtMaterialXVariable, plain, "test");
+    setUsdEnvironmentVariable(kPrismRtWeightsVariable, missing, "test");
+    setUsdEnvironmentVariable(kPrismRtMdlVariable, missing, "test");
+    setUsdEnvironmentVariable(kPrismRtDxcVariable, missing, "test");
+    const PrismRtEnvironment set = applyPrismRtEnvironment();
+    CHECK(set.materialX.empty() && set.weights.empty() && set.mdl.empty() && set.dxc.empty(), "nothing set over the environment's values");
+    CHECK(PXR_NS::ArchGetEnv(kPrismRtMaterialXVariable) == plain && PXR_NS::ArchGetEnv(kPrismRtWeightsVariable) == missing &&
+              PXR_NS::ArchGetEnv(kPrismRtMdlVariable) == missing && PXR_NS::ArchGetEnv(kPrismRtDxcVariable) == missing,
+          "which stay");
+    setUsdEnvironmentVariable(kPrismRtMaterialXVariable, before, "test");
+    setUsdEnvironmentVariable(kPrismRtWeightsVariable, weightsBefore, "test");
+    setUsdEnvironmentVariable(kPrismRtMdlVariable, mdlBefore, "test");
+    setUsdEnvironmentVariable(kPrismRtDxcVariable, dxcBefore, "test");
     std::filesystem::remove_all(fake);
 }

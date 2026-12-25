@@ -23,10 +23,22 @@
     "homepage": "https://renderman.pixar.com",
     "renderers": ["RenderMan RIS"]
   },
+  "prismrt": {
+    "title": "PrismRT",
+    "description": "A path tracer with MaterialX materials, on the CPU, on a GPU with Vulkan ray tracing or on Apple silicon with Metal, denoised, as a renderer for the viewport and for final renders.",
+    "homepage": "https://github.com/joaovbs96/prism-rt",
+    "renderers": ["PrismRT"]
+  },
   "gatling": {
     "title": "Gatling",
     "description": "A GPU path tracer with MDL materials. Needs a GPU with Vulkan ray tracing.",
     "homepage": "https://github.com/pablode/gatling",
     "renderers": ["Gatling"]
+  },
+  "usdcc-render": {
+    "title": "usdcc Render",
+    "description": "usdcc's own path tracer on Metal 4 (macOS 26+), OptiX (NVIDIA RTX GPUs) and CPU (Embree), with Open Image Denoise, for the viewport and final renders.",
+    "homepage": "https://github.com/olihey/usdcc-render",
+    "renderers": ["usdcc Render"]
   }
 }

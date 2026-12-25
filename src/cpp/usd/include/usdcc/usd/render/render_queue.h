@@ -195,6 +195,9 @@ struct USDCC_RENDER_API RenderQueueInfo {
     usdcc::peers::Peer peer;
     QString name;
     bool outputRoot = false;  // writes to a shared path; else the frames come back here
+    // Takes jobs with a RenderPass. One from before passes doesn't say so, and would render
+    // the full scene (docs/RENDER_PASSES.md §4.5).
+    bool passes = false;
     // Whether its own machine renders its jobs too, beside the nodes in its rooms. Nothing
     // from a queue that doesn't say.
     std::optional<bool> renders;
