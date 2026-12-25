@@ -273,11 +273,8 @@ QString summary(const std::string& source, const Imported& imported) {
 
 // --- File > Import... --------------------------------------------------------------------------
 
-namespace {
-
-// One notification for the whole import, and the new prims selected.
 void report(StageManager& stageManager, const StageRefPtr& stage, const std::vector<std::string>& sources,
-            const std::vector<Imported>& results) {
+            const std::vector<Imported>& results, const std::string& title) {
     std::vector<PXR_NS::SdfPath> made;
     QStringList lines;
     QStringList failures;
@@ -300,10 +297,12 @@ void report(StageManager& stageManager, const StageRefPtr& stage, const std::vec
                            (failures + lines).join(QLatin1Char('\n')).toStdString());
         return;
     }
-    core::ToastRequest done{.kind = warned ? core::ToastKind::Warning : core::ToastKind::Success, .title = "Imported"};
+    core::ToastRequest done{.kind = warned ? core::ToastKind::Warning : core::ToastKind::Success, .title = title};
     USDCC_LOG_TOAST_AS(warned ? core::LogLevel::Warning : core::LogLevel::Info, "usdcc.import", done, "{}",
                        lines.join(QLatin1Char('\n')).toStdString());
 }
+
+namespace {
 
 bool stillOpen(const StageManager& stageManager, const StageRefPtr& stage) {
     const std::vector<StageRefPtr>& stages = stageManager.stages();
@@ -427,46 +426,66 @@ void importInteractively(StageManager& stageManager, UndoManager& undo, QWidget*
             return;
     }
 
+    std::vector<ConvertJob> jobs;
+    for (const Planned& planned : plan) {
+        ConvertJob job;
+        job.source = planned.source;
+        job.converted = planned.converted;
+        job.folder = planned.folder;
+        job.options = options;
+        jobs.push_back(job);
+    }
+    const PXR_NS::SdfPath into = target.parent;
+    convertInBackground(jobs, parent,
+                        [&stageManager, &undo, stage, sources, into, options](const std::optional<Conversions>& conversions) {
+                            if (!conversions || !stillOpen(stageManager, stage)) {
+                                std::vector<Imported> failed(sources.size());
+                                for (Imported& each : failed) {
+                                    each.error = conversions ? tr("The stage was closed while it converted") : tr("The import failed (the log says why)");
+                                }
+                                report(stageManager, stage, sources, failed);
+                                return;
+                            }
+                            std::vector<const Conversion*> raw;
+                            for (const auto& conversion : *conversions) raw.push_back(conversion.get());
+                            report(stageManager, stage, sources, placeAll(undo, stage, sources, into, options, raw));
+                        });
+}
+
+Conversions convertAll(const std::vector<ConvertJob>& jobs) {
+    Conversions conversions;
+    for (const ConvertJob& job : jobs) {
+        conversions.push_back(job.converted ? std::make_shared<Conversion>(caught([&] {
+            return convert(job.source, job.folder, job.options);
+        }))
+                                            : nullptr);
+    }
+    return conversions;
+}
+
+bool convertInBackground(const std::vector<ConvertJob>& jobs, QWidget* parent,
+                         std::function<void(const std::optional<Conversions>&)> done) {
+    if (s_busy) return false;
     // Off the UI thread: reading a big file takes a while. The dialog shows only if it does.
     s_busy = true;
     auto* progress = new QProgressDialog(
-        sources.size() == 1 ? tr("Importing %1...").arg(qs(fileName(sources.front())))
-                            : tr("Importing %1 files...").arg(sources.size()),
+        jobs.size() == 1 ? tr("Importing %1...").arg(qs(fileName(jobs.front().source)))
+                         : tr("Importing %1 files...").arg(jobs.size()),
         QString(), 0, 0, parent);
     progress->setWindowTitle(tr("Import"));
     progress->setWindowModality(Qt::WindowModal);
     progress->setMinimumDuration(400);
     progress->setAttribute(Qt::WA_DeleteOnClose);
     QPointer<QProgressDialog> shown(progress);
-    const PXR_NS::SdfPath into = target.parent;
-    using Conversions = std::vector<std::shared_ptr<Conversion>>;
     core::runOnWorker(
         QCoreApplication::instance(), {.category = "usdcc.import", .what = "Importing", .ownThread = true},
-        [plan, options]() {
-            Conversions conversions;
-            for (const Planned& planned : plan) {
-                conversions.push_back(planned.converted ? std::make_shared<Conversion>(caught([&] {
-                    return convert(planned.source, planned.folder, options);
-                }))
-                                                        : nullptr);
-            }
-            return conversions;
-        },
-        [&stageManager, &undo, stage, sources, into, options, shown](const std::optional<Conversions>& conversions) {
+        [jobs]() { return convertAll(jobs); },
+        [shown, finished = std::move(done)](const std::optional<Conversions>& conversions) {
             s_busy = false;
             if (shown) shown->close();
-            if (!conversions || !stillOpen(stageManager, stage)) {
-                std::vector<Imported> failed(sources.size());
-                for (Imported& each : failed) {
-                    each.error = conversions ? tr("The stage was closed while it converted") : tr("The import failed (the log says why)");
-                }
-                report(stageManager, stage, sources, failed);
-                return;
-            }
-            std::vector<const Conversion*> raw;
-            for (const auto& conversion : *conversions) raw.push_back(conversion.get());
-            report(stageManager, stage, sources, placeAll(undo, stage, sources, into, options, raw));
+            finished(conversions);
         });
+    return true;
 }
 
 QString reimportTip(const Provenance& provenance) {

@@ -4,7 +4,7 @@ Bring a glTF, GLB, OBJ, PLY, STL, FBX or Alembic file into a stage, with its mat
 textures. OpenUSD file format plugins read them: Adobe's pack and OpenUSD's own, and usdcc's
 FBX plugin. This plan covers what an import makes, where it puts the files, and
 how it is asked for. Dropping a file from Finder or Explorer, for any file type including USD, is
-planned separately in [FILE_DROP.md](FILE_DROP.md), which calls the import described here.
+[FILE_DROP.md](FILE_DROP.md)'s, which calls the import described here.
 
 **Status:** phases 0–5 built, 2026-11-29 and -30 (§11): File > Import... converts or references
 one file or several, with their textures, the units/axis correction and Settings > Import;

@@ -4,6 +4,7 @@
 #include "usdcc/core/log.h"
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
+#include "usdcc/usd/file_drop.h"
 #include "usdcc/usd/outliner_item_delegate.h"
 #include "usdcc/usd/prim_tree_filter.h"
 #include "usdcc/usd/prim_actions.h"
@@ -24,6 +25,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
+#include <QDropEvent>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -31,6 +33,7 @@
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QMouseEvent>
 #include <QScrollBar>
 #include <QSet>
@@ -42,6 +45,7 @@
 #include <QWidget>
 
 #include <algorithm>
+#include <functional>
 #include <utility>
 
 namespace usdcc::usd {
@@ -93,10 +97,32 @@ public:
         if (start < 0 || rect.left() + width > viewport()->width()) bar->setValue(x + start);
     }
 
+    // Told the keys held with each drag event, for the model to give its drops.
+    void setDropModifiers(std::function<void(Qt::KeyboardModifiers)> set) { m_setDropModifiers = std::move(set); }
+
 protected:
     void updateGeometries() override {
         QTreeView::updateGeometries();  // rows shown, opened, closed, the view resized...
         scheduleFit();
+    }
+
+    // A drag of files is taken as a copy whatever its source offers (docs/FILE_DROP.md §6):
+    // Explorer offers a move with Shift held, and would delete the file it dragged. The
+    // view accepts the action proposed, so it's put right after each event.
+    void dragEnterEvent(QDragEnterEvent* event) override {
+        noteModifiers(event);
+        QTreeView::dragEnterEvent(event);
+        acceptAsCopy(event);
+    }
+    void dragMoveEvent(QDragMoveEvent* event) override {
+        noteModifiers(event);
+        QTreeView::dragMoveEvent(event);
+        acceptAsCopy(event);
+    }
+    void dropEvent(QDropEvent* event) override {
+        noteModifiers(event);
+        QTreeView::dropEvent(event);
+        acceptAsCopy(event);
     }
 
     void dataChanged(const QModelIndex& topLeft, const QModelIndex& bottomRight, const QList<int>& roles) override {
@@ -111,6 +137,18 @@ protected:
     }
 
 private:
+    void noteModifiers(const QDropEvent* event) {
+        if (m_setDropModifiers) m_setDropModifiers(event->modifiers());
+    }
+    static void acceptAsCopy(QDropEvent* event) {
+        if (!event->isAccepted() || !event->mimeData()->hasUrls()) return;
+        if (event->mimeData()->hasFormat(QString::fromLatin1(kPrimPathsMimeType))) return;  // its own rows
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+    }
+
+    std::function<void(Qt::KeyboardModifiers)> m_setDropModifiers;
+
     void scheduleFit() {
         if (m_fitPending) return;
         m_fitPending = true;
@@ -156,7 +194,9 @@ OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr sta
     m_model = new UsdPrimTreeModel(this);
     m_proxy = new PrimTreeFilterProxy(this);
     m_proxy->setPrimModel(m_model);
-    m_treeView = new OutlinerTree(container);
+    auto* tree = new OutlinerTree(container);
+    tree->setDropModifiers([this](Qt::KeyboardModifiers modifiers) { m_model->setDropModifiers(modifiers); });
+    m_treeView = tree;
     m_treeView->setModel(m_proxy);
     // Prim icons, and the active checkbox at the row's right edge.
     auto* delegate = new OutlinerItemDelegate(m_treeView);
@@ -180,11 +220,13 @@ OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr sta
     usdcc::ui::scaled::iconSize(m_treeView, 16, 16);
     m_treeView->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_treeView->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
-    // InternalMove: from this tree to itself. The drop only asks (dropRequested).
+    // DragDrop: its own rows, which move, and files from outside (docs/FILE_DROP.md §6).
+    // The drop only asks (dropRequested, and the model's foreign drop).
     m_treeView->setDragEnabled(true);
     m_treeView->setAcceptDrops(true);
     m_treeView->setDropIndicatorShown(true);
-    m_treeView->setDragDropMode(QAbstractItemView::InternalMove);
+    m_treeView->setDragDropMode(QAbstractItemView::DragDrop);
+    m_treeView->setDefaultDropAction(Qt::MoveAction);
     m_treeView->setAutoExpandDelay(600);
     m_treeView->viewport()->installEventFilter(this);
 
@@ -228,9 +270,32 @@ OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr sta
     connect(m_model, &UsdPrimTreeModel::renameRequested, this, [this](const PXR_NS::SdfPath& path, const std::string& name) {
         if (currentStage()) prim_actions::rename(*m_undoManager, currentStage(), path, name, this->stageManager()->stages());
     });
-    connect(m_model, &UsdPrimTreeModel::dropHint, this, [this](const QString& why) {
-        m_dropNote->setText(why);
-        m_dropNote->setVisible(!why.isEmpty());
+    connect(m_model, &UsdPrimTreeModel::dropHint, this, [this](const QString& note) {
+        m_dropNote->setText(note);
+        m_dropNote->setVisible(!note.isEmpty());
+    });
+    // Files from the file manager: a reference under the row, or at the position between
+    // two rows, and an import for another format (docs/FILE_DROP.md §2).
+    m_model->setForeignDrop({QStringLiteral("text/uri-list")}, [this](const UsdPrimTreeModel::ForeignDrop& drop, QString* note) {
+        const StageRefPtr current = currentStage();
+        const std::vector<std::string> files = file_drop::droppedFiles(drop.data);
+        if (!current || files.empty() || !m_undoManager) return false;
+        file_drop::Target target;
+        target.parent = drop.parent;
+        target.row = drop.row;
+        const file_drop::Plan plan = file_drop::plan(current, files, target, drop.modifiers);
+        *note = plan.ok() ? plan.note : plan.refusal;
+        if (!plan.ok() || !drop.perform) return plan.ok();
+        // Queued: it rebuilds the tree, from inside the view's drop.
+        const Qt::KeyboardModifiers modifiers = drop.modifiers;
+        QMetaObject::invokeMethod(
+            this,
+            [this, current, files, target, modifiers]() {
+                // this->: the constructor parameter `stageManager` shadows the accessor here.
+                file_drop::dropInteractively(*this->stageManager(), *m_undoManager, current, files, target, modifiers, this);
+            },
+            Qt::QueuedConnection);
+        return true;
     });
     connect(m_model, &UsdPrimTreeModel::dropRequested, this,
             [this](const std::vector<PXR_NS::SdfPath>& paths, const PXR_NS::SdfPath& newParent, int row) {

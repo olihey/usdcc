@@ -5,8 +5,10 @@ Layer Editor or the tab bar. What happens depends on where it lands, never on a 
 gets a reference. Any other format goes through the import in [MESH_IMPORT.md](MESH_IMPORT.md)
 first.
 
-**Status:** planned 2026-11-29. Nothing is built. "Checked" below means read in this repository;
-everything else is an assumption until it's tried.
+**Status:** planned 2026-11-29. Built: phase 1, USD files onto the Outliner and a viewport, and
+phase 2, other formats through the import (§8.1). The drop menu and the other targets
+(phases 3 and 4) aren't built. "Checked" below means read in this repository; everything else
+is an assumption until it's tried.
 
 ## 1. Decisions
 
@@ -94,8 +96,9 @@ The pick runs on drag-move at most every 50 ms, not on every event.
 *Checked:* the viewport is a `QWindow` inside `QWidget::createWindowContainer()`
 (`viewport_view_panel.cpp:787`), not a widget. A `QWindow` gets `QDragEnterEvent`,
 `QDragMoveEvent` and `QDropEvent` through `event()`, but it has no `setAcceptDrops()`. So
-`HydraViewportWindow::event()` handles them and passes them to the panel. *To check in phase 1*
-on all three systems that the native window gets drags at all, before anything is built on it.
+`HydraViewportWindow::event()` handles them and passes them to the panel. *Built so, and not
+yet seen with a real drag:* a test sends the window the events Qt would, which shows what it
+does with them and not that each system's drag reaches a native child window (§8.1).
 
 ## 4. Modifiers
 
@@ -191,6 +194,73 @@ step.
 | **2. Other formats** | Non-USD files through `importAsset()` ([MESH_IMPORT.md](MESH_IMPORT.md) phase 2), with the settings' defaults | A `.glb` dropped onto a row converts and references |
 | **3. The drop menu** | §5 with §5.1's checks | Each entry; the missing defaultPrim and the clashing type |
 | **4. The other targets** | The Attribute Editor's Composition section and asset fields, the Layer Editor, the tab bar | A sublayer at the indicator's position; an asset field set; a stage opened |
+
+### 8.1 What phases 1 and 2 have
+
+`usdcc/usd/file_drop.h` (in `usdcc_usd_ui`, tests in `tests/file_drop_test.cpp`) is the drop
+itself, apart from where it came in:
+
+```cpp
+Plan    plan(stage, files, target, modifiers);   // what it would do, or why not: for the hover
+Dropped drop(stageManager, undo, stage, files, target, modifiers);   // one undo step
+void    dropInteractively(...);                  // the same, converting off the UI thread
+```
+
+A `Target` is the parent, the row among its children, and for a viewport the point and the
+direction the next files step along.
+
+- **A USD file** is `mesh_import::place()`'s reference: an Xform named after the file, with
+  kind `component`, the path relative to the edit target's layer where it can be. Shift makes
+  the arc a payload.
+- **Another format** follows Settings > Import: converted beside the stage, copied into it, or
+  referenced live, and Alembic referenced whatever the setting, as File > Import does. In a
+  stage that isn't saved there's no folder to convert into, so the file is referenced live:
+  a drop asks nothing. The conversion runs off the UI thread, sharing File > Import's code
+  (`mesh_import::convertInBackground()`), so one runs at a time.
+- **What nothing reads** is refused: an image with a line saying it goes onto a texture's
+  field, anything else with "no plugin reads it". With readable files among them those go
+  in, and the notification lists the rest.
+- **The step** is "Reference chair", "Payload chair", "Import Helmet", or "Drop 3 Files", with
+  the row's position, the point and the new selection in it. The stage dropped on becomes
+  the current one (§9, question 1).
+- **The point** (§3.2) is `xformOp:translate` ahead of the prim's other ops, in its parent's
+  space. A file whose own prim has that op keeps it, and the drop's is
+  `xformOp:translate:drop`. Each further file is stepped along the view's right axis by the
+  world extent of the one before.
+
+**The Outliner** (`tests/outliner_drag_test.cpp`): the tree is `DragDrop`, and
+`UsdPrimTreeModel` takes "text/uri-list" beside its own rows through a hook the panel sets
+(`setForeignDrop()`), as the model doesn't know what a file means.
+
+- **Its own rows** are still only moved: the model's drag actions are the move alone.
+- **A drag of files** is answered as a copy after every drag event, whatever it offers.
+- **The drop note** says what a drop of files will do, not only why one is refused.
+- **The keys** are given to the model by the view's drag events (`setDropModifiers()`), not
+  read from the keyboard, so a test gives them.
+- **A drag of rows now says which stage it is of** ([CROSS_STAGE.md](CROSS_STAGE.md) §3):
+  `InternalMove` kept another stage's rows out, `DragDrop` doesn't. Rows of another stage
+  or another usdcc are refused, with a note to copy and paste, until that plan's phase 3
+  copies them.
+
+**The viewport** (`tests/viewport_file_drop_test.cpp`): `HydraViewportWindow` answers the drag
+events through a `DropHandler` its panel sets, and finds the place
+(`dropPlaceAt()`: the surface hit, the ray, the view's right axis) at most every 50 ms.
+
+- **The parent** is `file_drop::viewportParent()`: the default prim, else the root. A default
+  prim nothing can be made under (inactive, part of an instance) also gives the root.
+- **The note and the marker** are the HUD's (`HudInput::dropNote`, `dropMarker`): the note in
+  place of the rollover beside the cursor, shown with the HUD's text off too, and a ring
+  where the prim will land. A refusal is in another color.
+- **A viewport with no stage** refuses the drop until phase 4 opens the file there.
+
+Not built, or not as planned:
+
+- **`ToolContext::pickPoint`** (§3.2): the window has the hit point itself
+  (`pickSurface()`), and no tool needs it yet.
+- **Remote URLs** (§6): only local files are taken.
+- **A pick while dragging** hasn't run in a test: there's no Hydra offscreen, so every
+  tested drop lands on the ground plane.
+- **A real drag from the file manager** hasn't been tried on any of the three systems.
 
 ## 9. Open questions
 

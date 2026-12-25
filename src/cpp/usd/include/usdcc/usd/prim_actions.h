@@ -89,6 +89,12 @@ struct MoveOptions {
 QString movePrims(UndoManager& undo, const StageRefPtr& stage, const std::vector<PXR_NS::SdfPath>& paths,
                   const PXR_NS::SdfPath& newParent, const MoveOptions& options = {});
 
+// Inside an undo step: puts `names`, children of `parent` already, before `row` of its other
+// children, in the order given, by writing the whole child order in the edit target. For
+// prims a drop made (docs/FILE_DROP.md §2). A `row` of -1 leaves them where they are.
+bool orderChildren(const PXR_NS::UsdStageRefPtr& stage, const PXR_NS::SdfPath& parent,
+                   const std::vector<PXR_NS::TfToken>& names, int row);
+
 // Deleting prims (docs/PRIM_DELETE.md). What the edit target can do with each
 // prim, from its prim stack, changing nothing.
 struct DeletePlan {

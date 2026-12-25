@@ -35,6 +35,7 @@ constexpr double kPlatePadY = 4.0;
 const QColor kPlate(0, 0, 0, 140);
 const QColor kBadgePlate(0, 0, 0, 170);
 const QColor kPlateInk(232, 232, 232);
+const QColor kRefusedInk(255, 176, 128);  // a drop that can't happen
 const QColor kPlateDim(232, 232, 232, 140);
 const QColor kPlateWarning(255, 190, 70);
 // U+25BE, a small down-pointing triangle: the label opens a menu.
@@ -174,8 +175,22 @@ HudLayout buildViewportHud(const HudInput& input, const QFont& font) {
     layout.safeFrames = input.safeFrames;
     layout.aspectGuide = input.aspectGuide;
     if (input.centerCross) layout.centerCross = input.overlayArea.center();
-    if (!input.hudOn) return layout;
-    if (width < 40.0 * s || height < 40.0 * s) return layout;
+    // A drag's note and marker, whatever else shows: they say what a drop will do.
+    const auto addDrop = [&]() {
+        layout.dropMarker = input.dropMarker;
+        if (input.dropNote.isEmpty()) return;
+        const QFontMetricsF dropMetrics(font);
+        const QString shown = dropMetrics.elidedText(input.dropNote, Qt::ElideMiddle, std::max(0.0, width - 2 * margin - 2 * padX));
+        const QRectF rect(input.cursor + QPointF(cursorOffset, cursorOffset),
+                          QSizeF(std::ceil(dropMetrics.horizontalAdvance(shown)) + 2 * padX, std::ceil(dropMetrics.height()) + 2 * padY));
+        HudText badge{shown, keptInside(rect, input.size, margin), input.dropRefused ? kRefusedInk : kPlateInk};
+        badge.badge = true;
+        layout.texts.push_back(badge);
+    };
+    if (!input.hudOn || width < 40.0 * s || height < 40.0 * s) {
+        addDrop();
+        return layout;
+    }
 
     const QFontMetricsF metrics(font);
     const double lineHeight = std::ceil(metrics.height());
@@ -190,6 +205,7 @@ HudLayout buildViewportHud(const HudInput& input, const QFont& font) {
         const QString hint = elided(QStringLiteral("No stage. Open one from the File menu."), width - 2 * margin);
         const double w = textWidth(hint);
         layout.texts.push_back({hint, QRectF((width - w) / 2.0, (height - lineHeight) / 2.0, w, lineHeight), dim});
+        addDrop();
         return layout;
     }
 
@@ -384,12 +400,11 @@ HudLayout buildViewportHud(const HudInput& input, const QFont& font) {
         const double top = input.showCamera ? margin + lineHeight + 2 * padY + 6.0 * s : margin;
         addBadge(QStringLiteral("Paused"), QPointF(0, top), true);
     }
-    // Beside the cursor: what a drag is doing, or the prim under it.
-    if (!input.toolReadout.isEmpty()) {
-        addBadge(input.toolReadout, input.cursor + QPointF(cursorOffset, cursorOffset), false);
-    } else if (!input.rollover.isEmpty()) {
-        addBadge(input.rollover, input.cursor + QPointF(cursorOffset, cursorOffset), false);
-    }
+    // Beside the cursor: what a drop will do, what a drag is doing, or the prim under it.
+    const QString beside = !input.dropNote.isEmpty() ? QString() : !input.toolReadout.isEmpty() ? input.toolReadout
+                                                                                                : input.rollover;
+    if (!beside.isEmpty()) addBadge(beside, input.cursor + QPointF(cursorOffset, cursorOffset), false);
+    addDrop();
     return layout;
 }
 
@@ -456,6 +471,18 @@ void paintViewportHud(QPainter& painter, const HudLayout& layout, const QFont& f
             painter.drawLine(QPointF(c.x() - arm, c.y()), QPointF(c.x() + arm, c.y()));
             painter.drawLine(QPointF(c.x(), c.y() - arm), QPointF(c.x(), c.y() + arm));
         }
+    }
+    // Where a drag's drop lands: a ring with a dot, light on a dark edge.
+    if (layout.dropMarker) {
+        const QPointF c = *layout.dropMarker;
+        painter.setBrush(Qt::NoBrush);
+        for (const auto& [pen, width] : {std::pair{QColor(0, 0, 0, 140), 4.0 * s}, std::pair{QColor(255, 255, 255, 235), 1.5 * s}}) {
+            painter.setPen(QPen(pen, width));
+            painter.drawEllipse(c, 7.0 * s, 7.0 * s);
+        }
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(255, 255, 255, 235));
+        painter.drawEllipse(c, 2.0 * s, 2.0 * s);
     }
 
     // The corners' plates first, the text on them after.
