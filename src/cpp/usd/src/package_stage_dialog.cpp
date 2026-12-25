@@ -35,6 +35,7 @@ namespace {
 
 const QString kContainerKey = QStringLiteral("PackageStage/container");
 const QString kUsdzSuffix = QStringLiteral(".usdz");
+const QString kZipSuffix = QStringLiteral(".zip");
 const QString kLayoutKey = QStringLiteral("PackageStage/layout");
 const QString kNameItStageKey = QStringLiteral("PackageStage/nameItStage");
 const QString kHidePathsKey = QStringLiteral("PackageStage/hideOriginalPaths");
@@ -56,6 +57,7 @@ QString stateText(const PackageFile& file) {
     if (file.outside) states << QObject::tr("outside the package root");
     if (!file.renamed.isEmpty()) states << QObject::tr("renamed: %1").arg(file.renamed);
     if (file.notForUsdz) states << QObject::tr("not a type for a .usdz");
+    if (!file.foundIn.isEmpty()) states << QObject::tr("named by %1").arg(file.foundIn);
     if (file.kind == PackageFile::Kind::Layer) states << QObject::tr("layer");
     return states.isEmpty() ? QStringLiteral("\u2713") : states.join(QStringLiteral(", "));
 }
@@ -108,10 +110,23 @@ PackageStageDialog::PackageStageDialog(const PXR_NS::UsdStageRefPtr& stage, std:
     m_container->setObjectName(QStringLiteral("packageContainer"));
     m_container->addItem(tr("Folder"), int(PackageOptions::Container::Folder));
     m_container->addItem(tr("USDZ file"), int(PackageOptions::Container::Usdz));
+    m_container->addItem(tr("ZIP file"), int(PackageOptions::Container::Zip));
     m_container->setItemData(0, tr("A folder that opens as it is, with a package.json that lists its files"), Qt::ToolTipRole);
     m_container->setItemData(1, tr("One .usdz file, 4 GB at most, for USD layers, png, jpg, exr, avif and audio"), Qt::ToolTipRole);
-    m_container->setCurrentIndex(settings.value(kContainerKey, 0).toInt() == 1 ? 1 : 0);
+    m_container->setItemData(2, tr("The folder in one .zip file, for handing over: it is unpacked before it opens"), Qt::ToolTipRole);
+    m_container->setCurrentIndex(std::clamp(settings.value(kContainerKey, 0).toInt(), 0, 2));
     form->addRow(tr("Written as:"), m_container);
+
+    m_content = new QComboBox(this);
+    m_content->setObjectName(QStringLiteral("packageContent"));
+    m_content->addItem(tr("As authored"), int(PackageOptions::Content::AsAuthored));
+    m_content->addItem(tr("Flattened"), int(PackageOptions::Content::Flattened));
+    m_content->setItemData(0, tr("The layers as they are: every sublayer, reference, payload and variant kept, still editable"),
+                           Qt::ToolTipRole);
+    m_content->setItemData(1, tr("The stage as it is composed now, in one .usdc: smaller, the variants that aren't "
+                                 "chosen and the payloads that aren't loaded gone"),
+                           Qt::ToolTipRole);
+    form->addRow(tr("Content:"), m_content);
 
     m_layout = new QComboBox(this);
     m_layout->setObjectName(QStringLiteral("packageLayout"));
@@ -122,7 +137,7 @@ PackageStageDialog::PackageStageDialog(const PXR_NS::UsdStageRefPtr& stage, std:
                                 "their place in the project"),
                           Qt::ToolTipRole);
     m_folderLayout = settings.value(kLayoutKey, 0).toInt() == 1 ? 1 : 0;
-    m_layout->setCurrentIndex(isUsdz() ? 0 : m_folderLayout);
+    m_layout->setCurrentIndex(stageOnTopOnly() ? 0 : m_folderLayout);
     form->addRow(tr("Layout:"), m_layout);
     m_nameItStage = new QCheckBox(tr("Name it stage.usd"), this);
     m_nameItStage->setChecked(settings.value(kNameItStageKey, false).toBool());
@@ -211,7 +226,7 @@ PackageStageDialog::PackageStageDialog(const PXR_NS::UsdStageRefPtr& stage, std:
 
     const auto optionChanged = [this]() {
         QSettings changed = usdcc::ui::appSettings();
-        if (!isUsdz()) m_folderLayout = m_layout->currentIndex();
+        if (!stageOnTopOnly()) m_folderLayout = m_layout->currentIndex();
         changed.setValue(kLayoutKey, m_folderLayout);
         changed.setValue(kNameItStageKey, m_nameItStage->isChecked());
         changed.setValue(kHidePathsKey, m_hidePaths->isChecked());
@@ -222,6 +237,7 @@ PackageStageDialog::PackageStageDialog(const PXR_NS::UsdStageRefPtr& stage, std:
     connect(m_hidePaths, &QCheckBox::toggled, this, optionChanged);
     connect(m_stopOnMissing, &QCheckBox::toggled, this, &PackageStageDialog::scan);
     connect(m_container, &QComboBox::currentIndexChanged, this, &PackageStageDialog::containerChanged);
+    connect(m_content, &QComboBox::currentIndexChanged, this, &PackageStageDialog::containerChanged);
     scan();
 }
 
@@ -242,31 +258,47 @@ bool PackageStageDialog::isUsdz() const {
     return m_container->currentData().toInt() == int(PackageOptions::Container::Usdz);
 }
 
+bool PackageStageDialog::stageOnTopOnly() const {
+    return isUsdz() || m_content->currentData().toInt() == int(PackageOptions::Content::Flattened);
+}
+
+QString PackageStageDialog::archiveSuffix() const {
+    if (isUsdz()) return kUsdzSuffix;
+    return m_container->currentData().toInt() == int(PackageOptions::Container::Zip) ? kZipSuffix : QString();
+}
+
 QString PackageStageDialog::defaultDestination() const {
     if (m_plan.stage.isEmpty()) return {};
     // Beside the package root, which can't hold the package itself.
     const QString parent = m_plan.packageRoot.isEmpty() ? QDir::homePath() : QFileInfo(m_plan.packageRoot).path();
     const QString name = QFileInfo(QString::fromStdString(m_stage->GetRootLayer()->GetRealPath())).completeBaseName();
-    return QDir::toNativeSeparators(parent + QLatin1Char('/') + name + (isUsdz() ? kUsdzSuffix : QStringLiteral("_package")));
+    const QString suffix = archiveSuffix();
+    return QDir::toNativeSeparators(parent + QLatin1Char('/') + name + (suffix.isEmpty() ? QStringLiteral("_package") : suffix));
 }
 
 void PackageStageDialog::containerChanged() {
     QSettings changed = usdcc::ui::appSettings();
     changed.setValue(kContainerKey, m_container->currentIndex());
     {
-        // A .usdz shows the layout it has; a folder, the one chosen for folders.
+        // A .usdz and a flattened stage show the layout they have; any other, the one chosen.
         const QSignalBlocker blocker(m_layout);
-        m_layout->setCurrentIndex(isUsdz() ? 0 : m_folderLayout);
+        m_layout->setCurrentIndex(stageOnTopOnly() ? 0 : m_folderLayout);
     }
     // The destination follows: the default one, or the one typed with its ending changed.
     QString text = destination();
+    const QString suffix = archiveSuffix();
     if (!m_destinationEdited) {
         text = defaultDestination();
-    } else if (isUsdz() && !text.isEmpty() && !text.endsWith(kUsdzSuffix, Qt::CaseInsensitive)) {
+    } else if (!text.isEmpty() && !text.endsWith(suffix, Qt::CaseInsensitive)) {
         while (text.endsWith(QLatin1Char('/')) || text.endsWith(QLatin1Char('\\'))) text.chop(1);
-        text += kUsdzSuffix;
-    } else if (!isUsdz() && text.endsWith(kUsdzSuffix, Qt::CaseInsensitive)) {
-        text.chop(kUsdzSuffix.size());
+        for (const QString& other : {kUsdzSuffix, kZipSuffix}) {
+            if (text.endsWith(other, Qt::CaseInsensitive)) text.chop(other.size());
+        }
+        text += suffix;
+    } else if (suffix.isEmpty()) {
+        for (const QString& other : {kUsdzSuffix, kZipSuffix}) {
+            if (text.endsWith(other, Qt::CaseInsensitive)) text.chop(other.size());
+        }
     }
     m_destination->setText(text);
     scan();
@@ -275,6 +307,7 @@ void PackageStageDialog::containerChanged() {
 PackageOptions PackageStageDialog::options() const {
     PackageOptions options;
     options.container = PackageOptions::Container(m_container->currentData().toInt());
+    options.content = PackageOptions::Content(m_content->currentData().toInt());
     options.layout = PackageOptions::Layout(m_layout->currentData().toInt());
     options.nameItStage = options.layout == PackageOptions::Layout::StageOnTop && m_nameItStage->isChecked();
     options.hideOriginalPaths = m_hidePaths->isChecked();
@@ -359,15 +392,18 @@ void PackageStageDialog::updateButtons() {
     m_package->setVisible(!done);
     m_package->setEnabled(!m_scanning && !m_writing && m_plan.ok() && !destination().isEmpty());
     m_reveal->setVisible(done && !isServerPath(m_result.folder));
-    m_open->setVisible(done && m_openStage);
+    // A .zip opens once it is unpacked, which is for whoever gets it.
+    m_open->setVisible(done && m_openStage && !m_result.stage.endsWith(kZipSuffix, Qt::CaseInsensitive));
     m_buttons->button(QDialogButtonBox::Cancel)->setText(done ? tr("Close") : tr("Cancel"));
-    for (QWidget* option : {static_cast<QWidget*>(m_container), static_cast<QWidget*>(m_hidePaths),
+    for (QWidget* option : {static_cast<QWidget*>(m_container), static_cast<QWidget*>(m_content), static_cast<QWidget*>(m_hidePaths),
                             static_cast<QWidget*>(m_stopOnMissing), static_cast<QWidget*>(m_packageRoot),
                             static_cast<QWidget*>(m_destination)}) {
         option->setEnabled(!m_writing && !done);
     }
-    m_layout->setEnabled(!m_writing && !done && !isUsdz());
-    m_layout->setToolTip(isUsdz() ? tr("A .usdz always has the stage on top: it opens as one file, its root layer first") : QString());
+    m_layout->setEnabled(!m_writing && !done && !stageOnTopOnly());
+    m_layout->setToolTip(isUsdz()           ? tr("A .usdz always has the stage on top: it opens as one file, its root layer first")
+                         : stageOnTopOnly() ? tr("A flattened stage is one layer, on top of the files it uses")
+                                            : QString());
     m_nameItStage->setEnabled(!m_writing && !done && m_layout->currentIndex() == 0);
 }
 
@@ -380,15 +416,18 @@ void PackageStageDialog::browseDestination() {
         options.save = true;
         options.start = current;
         options.acceptLabel = tr("Choose");
-        if (isUsdz()) options.filters = {tr("USDZ Files (*.usdz)")};
+        const QString suffix = archiveSuffix();
+        const QString filter = isUsdz() ? tr("USDZ Files (*.usdz)") : tr("ZIP Files (*.zip)");
+        if (!suffix.isEmpty()) options.filters = {filter};
         const QString chosen = pickSaveAsset(this, options);
         if (chosen.isEmpty()) return;
-        setDestination(isUsdz() && !chosen.endsWith(kUsdzSuffix, Qt::CaseInsensitive) ? chosen + kUsdzSuffix : chosen);
+        setDestination(chosen.endsWith(suffix, Qt::CaseInsensitive) ? chosen : chosen + suffix);
         return;
     }
-    if (isUsdz()) {
-        const QString file = QFileDialog::getSaveFileName(this, tr("Where the Package Goes"), current, tr("USDZ Files (*.usdz)"));
-        if (!file.isEmpty()) setDestination(file.endsWith(kUsdzSuffix, Qt::CaseInsensitive) ? file : file + kUsdzSuffix);
+    if (const QString suffix = archiveSuffix(); !suffix.isEmpty()) {
+        const QString filter = isUsdz() ? tr("USDZ Files (*.usdz)") : tr("ZIP Files (*.zip)");
+        const QString file = QFileDialog::getSaveFileName(this, tr("Where the Package Goes"), current, filter);
+        if (!file.isEmpty()) setDestination(file.endsWith(suffix, Qt::CaseInsensitive) ? file : file + suffix);
         return;
     }
     const QString parent = QFileDialog::getExistingDirectory(this, tr("Where the Package Goes"), QFileInfo(current).path());

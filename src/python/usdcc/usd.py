@@ -210,16 +210,22 @@ def package_stage(
     package_root: str | os.PathLike[str] | None = None,
     overwrite: bool = False,
     container: str | None = None,
+    content: str = "as_authored",
 ) -> dict[str, Any]:
     """Writes `stage` (default: the current stage) and every file it uses into the folder
     `destination`, on disk or on a server ("webdav://nas/deliveries/sh010"), like
     File > Package Stage... (docs/STAGE_PACKAGE.md). Unsaved edits are packaged as they
     are in memory.
 
-    `container` is "folder" or "usdz"; left out, a `destination` ending in ".usdz" is
-    written as one .usdz file and any other as a folder. A .usdz always has the stage
-    on top, holds 4 GB at most, and has no package.json; files of a type it isn't
-    meant to hold are written and named in "warnings".
+    `container` is "folder", "zip" or "usdz"; left out, a `destination` ending in
+    ".usdz" is written as one .usdz file, one ending in ".zip" as one .zip file and any
+    other as a folder. A .usdz always has the stage on top, holds 4 GB at most, and has
+    no package.json; files of a type it isn't meant to hold are written and named in
+    "warnings". A .zip is the folder in one file, to be unpacked before it opens.
+
+    `content` is "as_authored" (the layers as they are) or "flattened": the stage as it
+    is composed now in one .usdc, on top of the files it uses, without the variants
+    that aren't chosen and the payloads that aren't loaded.
 
     `layout` is "stage_on_top" (the root layer on top, everything else under
     resources/) or "project" (every file where it is below the package root).
@@ -234,7 +240,8 @@ def package_stage(
     "problems" what doesn't resolve when the package is opened from inside itself
     (empty when all does); raises ValueError with the reason when it can't."""
     if container is None:
-        container = "usdz" if str(destination).lower().endswith(".usdz") else "folder"
+        name = str(destination).lower()
+        container = "usdz" if name.endswith(".usdz") else "zip" if name.endswith(".zip") else "folder"
     return _app().package_stage(
         stage_id(_resolve(stage)),
         str(destination),
@@ -245,6 +252,7 @@ def package_stage(
         str(package_root) if package_root is not None else "",
         overwrite,
         container,
+        content,
     )
 
 

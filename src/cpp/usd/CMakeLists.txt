@@ -500,6 +500,8 @@ add_library(usdcc_usd_ui SHARED
     src/share/stage_files.cpp
     include/usdcc/usd/stage_package.h
     src/stage_package.cpp
+    include/usdcc/usd/zip_archive.h
+    src/zip_archive.cpp
     include/usdcc/usd/package_stage_dialog.h
     src/package_stage_dialog.cpp
     include/usdcc/usd/share/shared_stages.h
@@ -533,6 +535,8 @@ usdcc_add_resources(usdcc_usd_ui_resources resources/prim_icons.qrc)
 target_link_libraries(usdcc_usd_ui PUBLIC usdcc_usd usdcc_render usdcc_ui usdcc_tools Qt6::Widgets Qt6::OpenGL PRIVATE Qt6::Svg usdcc_usd_ui_resources)
 # Only the Material Editor sees it, so plugins built against the SDK don't need it.
 target_link_libraries(usdcc_usd_ui PRIVATE QtNodes::QtNodes)
+# The .zip of a stage package (zip_archive.cpp).
+target_link_libraries(usdcc_usd_ui PRIVATE ZLIB::ZLIB)
 # Autodesk's Hydra Viewport Toolbox, static and private: the viewport's alone (docs/HYDRA_VIEWPORT_TOOLBOX.md).
 target_link_libraries(usdcc_usd_ui PRIVATE hvt)
 if(APPLE)

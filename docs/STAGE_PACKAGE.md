@@ -1,11 +1,11 @@
-# Packaging a Stage (plan)
+# Packaging a Stage
 
 **File > Package Stage…** writes a stage and every file it uses into a folder, a `.zip` or a
 `.usdz` that opens on another machine with nothing else. It is the *Collect Files / Package* row
 of [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) §4 (phase 4 there), planned here in detail.
 
-**Status:** planned 2026-12-04; phases 1 and 2 built 2026-12-18, the `.usdz` of phase 3 on
-2026-12-25 (§10). "Checked" means read in this repository or in OpenUSD's sources (26.08, and
+**Status:** planned 2026-12-04; phases 1 and 2 built 2026-12-18, the rest on 2026-12-25: all
+five phases (§10). "Checked" means read in this repository or in OpenUSD's sources (26.08, and
 26.11 for `.usdz`); everything else is an assumption until it's tried.
 
 ## 1. Decisions
@@ -176,8 +176,8 @@ MCP take the same options, for deliveries nobody watches.
   what the app shows.
 - **Files USD doesn't look into:** MaterialX includes and textures, MDL and OSL modules, OBJ
   `.mtl`, glTF `.bin`, an FBX's external textures, OCIO configs, paths in `string` attributes,
-  `####` or `$F` sequences. Copied, but what they use is missed: listed in the report for now,
-  scanned later (phase 5).
+  `####` or `$F` sequences. Copied, but what they use is missed. The scan looks into MaterialX
+  documents and `string` attributes itself (phase 5, §10); the others are still missed.
 - **`.usdz`** takes usd/usda/usdc, png, jpg, exr, avif and audio only; `.tx`, `.tif`, `.hdr`,
   `.ktx` and `.vdb` are flagged. It isn't compressed: as big as the folder. And it is 4 GB at
   most, one file in it too: OpenUSD writes Zip32 (§10).
@@ -193,9 +193,9 @@ MCP take the same options, for deliveries nobody watches.
 |---|---|---|
 | **1. Folder, as authored** | The packager (§1), both layouts (§4), `_external/`, file names (§5), `package.json` | A shot using `../../assets` in each layout; a texture on another drive; `Wood.png` for `wood.png`; `Tex.png` and `tex.png`; a reference back to the root layer; every package opened with no search paths |
 | **2. The dialog** | §6 | Options change the destinations; cancel leaves nothing |
-| **3. `.zip`, `.usdz`** | Zipping the folder; `.usdz` with `SdfZipFileWriter` (§10) | A `.usdz` that opens in usdview; a `.tif` flagged |
-| **4. Flattened** | `writeSceneBundle()` in the *Stage on top* layout | Same picture as the stage |
-| **5. Deeper discovery** | MaterialX documents, `string` attributes | A MaterialX texture packaged |
+| **3. `.zip`, `.usdz`** (built) | Zipping the folder; `.usdz` with `SdfZipFileWriter` (§10) | A `.usdz` that opens in usdview; a `.tif` flagged |
+| **4. Flattened** (built) | `UsdStage::Flatten()` in the *Stage on top* layout (§10) | Same picture as the stage |
+| **5. Deeper discovery** (built) | MaterialX documents, `string` attributes | A MaterialX texture packaged |
 
 ## 9. Open questions
 
@@ -247,8 +247,8 @@ Decided while building:
 
 ### The `.usdz` of phase 3
 
-*Written as:* **Folder** or **USDZ file**, in the dialog; `PackageOptions::Container` in
-`stage_package.h`. The `.zip` isn't built.
+*Written as:* **Folder**, **USDZ file** or **ZIP file**, in the dialog;
+`PackageOptions::Container` in `stage_package.h`.
 
 - **Our packager, not `UsdUtilsCreateNewUsdzPackage`:** that one places files as
   `UsdUtilsLocalizeAsset` does (§2), with no scan and no cancel. The scan, the destinations and
@@ -281,4 +281,84 @@ Decided while building:
   `package_stage_server_test.cpp`.
 - *Not checked:* UDIM textures drawn from inside a `.usdz`; a package near 4 GB; Windows.
 - *Left for later:* the Apple (AR Quick Look) kind of `.usdz`, which is one flattened `.usdc`
-  and comes with phase 4; saving a `.usdz` that was opened and edited (`#227`).
+  (phase 4, below, writes that) with textures of the types and sizes it takes, which nothing
+  checks; saving a `.usdz` that was opened and edited (`#227`).
+
+### The `.zip` of phase 3
+
+- **The folder in one file:** the same files at the same places, `package.json` among them, at
+  the top of the archive with no folder around them. The layout is a choice, as for a folder.
+- **Our own writer** (`usdcc/usd/zip_archive.h`, on zlib, which curl already brings):
+  `SdfZipFileWriter` stores without compressing and stops at 4 GB. Ours deflates, but for the
+  files that are compressed already (`.usdc`, `.usdz`, png, jpg, exr, avif, `.tx`, `.vdb`, audio
+  and video), which are stored, and writes Zip64 where a file, the archive or the number of
+  files is past what 32 and 16 bits hold.
+- **Written as a `.usdz` is:** layers and files from servers into a temporary sibling folder, a
+  file on disk into the archive from where it is, the archive under another name beside its
+  place and moved there when complete. A cancel leaves what was there.
+- **Checked by unpacking it** into a temporary folder (`unzip()`, which refuses an archive with
+  a name that leads out of the folder, and a file whose checksum is wrong). *Open Package* isn't
+  offered for a `.zip`: unpacking it is for whoever gets it.
+- **On a server** it is one upload, as a `.usdz`.
+- **`usdcc.usd.package_stage()`** writes a `.zip` when the destination ends in `.zip`, or with
+  `container="zip"`.
+- Tests: `stage_package_test.cpp` (`zip_archive_round_trip`: deflated and stored, an empty file,
+  a name beyond ASCII, read by `unzip` where there is one, a damaged file and a name leading
+  out refused; `stage_package_zip`), `package_stage_dialog_test.cpp`,
+  `stage_package_python_test.cpp` (read with python's `zipfile`).
+- *Checked once by hand, not by a test:* Zip64, with 70 000 files and with a 4.5 GB file
+  deflated and stored, unpacked again and read by `unzip -t`.
+- *Not checked:* a `.zip` on a server; Windows; the archive opened by Windows' Explorer or
+  macOS's Archive Utility.
+
+### Flattened (phase 4)
+
+*Content:* **As authored** or **Flattened**, in the dialog; `PackageOptions::Content`.
+
+- **`UsdStage::Flatten()`, not `writeSceneBundle()`:** the bundle places files as
+  `UsdUtilsLocalizeAsset` does (§2). The flattened layer takes the root layer's place in the
+  scan instead, so that the files it uses go where the *Stage on top* layout has them, with the
+  same names, `_external/`, `package.json` and check as any package.
+- **One `.usdc` on top,** named after the root layer (`sh010.usdc`), or `stage.usd` with *Name
+  it stage.usd*, binary all the same. The layout isn't a choice (§4.1).
+- **The stage as it shows:** the variants chosen, the session layer's opinions, the layers that
+  aren't muted. A payload that isn't loaded isn't in it, and the scan warns with how many.
+- **Any container:** a folder, a `.zip`, or a `.usdz`, whose first file it then is. That `.usdz`
+  isn't the Apple (AR Quick Look) kind for that alone: its textures aren't checked for it.
+- **`usdcc.usd.package_stage(..., content="flattened")`.**
+- Tests: `stage_package_test.cpp` (`stage_package_flattened`: one layer, no arcs left, what the
+  sublayer, the payload and the session layer bring, the textures resolving inside, `stage.usd`
+  binary in a `.usdz`, an unloaded payload warned about), the dialog's and python's tests.
+- *Not checked:* the picture in the viewport against the stage's (the test compares prims and
+  resolved paths); a stage with value clips; a big stage's time and memory, since the layer is
+  copied once more to rewrite its paths.
+
+### Deeper discovery (phase 5)
+
+Two kinds of file that no asset path names, found by the scan after OpenUSD's own walk. A file
+found this way says what names it (`PackageFile::foundIn`, the dialog's State column, and
+`foundIn` in `package.json`).
+
+- **MaterialX documents:** every `.mtlx` among the files, whether a layer references it or an
+  asset attribute names it, is read as XML for its `xi:include`s and for every value of
+  `type="filename"`, with the `fileprefix` of the elements around it in front and a `<UDIM>`
+  set as its tiles on disk. A path is taken from the document's folder. An included document is
+  read in turn. A texture that isn't there is listed as missing; an include that isn't there is
+  left out, since MaterialX finds its libraries by a search path.
+- **A document is copied as it is,** so its paths hold only where its files keep their places
+  beside it. For the others (a full path, a file outside the package root) the scan warns, per
+  document, with how many.
+- **`string` attributes:** in every layer OpenUSD can write, a `string` attribute whose default
+  value has the form of a path (one line, an extension, no character a file name can't have)
+  and names a file that is there, from the layer's folder or by its full path. Only the default
+  value, no time samples, no arrays, no `token`.
+- **A string is rewritten** like an asset path, relative to its layer in the package, where its
+  file's place changes. The scan warns that it does so, with how many: the program that reads
+  the string may take it from somewhere else than the layer's folder.
+- **In a flattened package** only a string's full path counts: the layer it came from is gone,
+  and with it the folder a relative one was taken from.
+- Tests: `stage_package_test.cpp` (`stage_package_looks_into_materialx_and_strings`).
+- *Not built:* the other files of §7 (MDL, OSL, `.mtl`, glTF `.bin`, FBX textures, OCIO,
+  `####` and `$F` sequences); MaterialX's search path; a UDIM set of a document on a server;
+  rewriting a document's paths.
+- *Not checked:* a MaterialX material rendered from a package.

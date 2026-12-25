@@ -44,10 +44,17 @@ try:
 except ValueError:
     t.refused = True
 try:
-    usdcc.usd.package_stage(os.path.join(t.folder, "other.zip"), t.stage, container="zip")
-    t.zip_refused = False
+    usdcc.usd.package_stage(os.path.join(t.folder, "other.tar"), t.stage, container="tar")
+    t.tar_refused = False
 except ValueError:
-    t.zip_refused = True
+    t.tar_refused = True
+t.zip = usdcc.usd.package_stage(os.path.join(t.folder, "shot.zip"), t.stage)
+t.flat = usdcc.usd.package_stage(os.path.join(t.folder, "flat"), t.stage, content="flattened")
+try:
+    usdcc.usd.package_stage(os.path.join(t.folder, "other"), t.stage, content="baked")
+    t.content_refused = False
+except ValueError:
+    t.content_refused = True
 usdcc.usd.close_stage(t.stage)
 del t
 )"),
@@ -67,6 +74,15 @@ del t
           "and it opens");
     CHECK(evaluated("(t.asked['problems'], __import__('os').path.isfile(t.asked['folder']))") == "([], True)",
           "asked for by name, with a layout that a .usdz doesn't have: %s", evaluated("t.asked").c_str());
-    CHECK(evaluated("t.zip_refused") == "True", "a container it doesn't know is a ValueError");
+    CHECK(evaluated("t.tar_refused") == "True", "a container it doesn't know is a ValueError");
+    CHECK(evaluated("(t.zip['files'], t.zip['problems'], __import__('zipfile').is_zipfile(t.zip['folder']))") == "(2, [], True)",
+          "a destination ending in .zip is one .zip file: %s", evaluated("t.zip").c_str());
+    CHECK(evaluated("sorted(__import__('zipfile').ZipFile(t.zip['folder']).namelist())") ==
+              "['package.json', 'resources/assets/box.usda', 'shot.usda']",
+          "which python reads, the folder's files in it: %s",
+          evaluated("sorted(__import__('zipfile').ZipFile(t.zip['folder']).namelist())").c_str());
+    CHECK(evaluated("(t.flat['files'], t.flat['problems'], __import__('os').path.basename(t.flat['stage']))") == "(1, [], 'shot.usdc')",
+          "flattened, the stage is one .usdc: %s", evaluated("t.flat").c_str());
+    CHECK(evaluated("t.content_refused") == "True", "a content it doesn't know is a ValueError");
     python("import shutil, sys\nshutil.rmtree(sys.modules['stage_package_test'].folder, ignore_errors=True)");
 }

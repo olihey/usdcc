@@ -61,6 +61,10 @@ private:
     void browsePackageRoot();
     void containerChanged();
     bool isUsdz() const;
+    // A .usdz, and a flattened stage: the layout isn't a choice (docs/STAGE_PACKAGE.md §4).
+    bool stageOnTopOnly() const;
+    // What the package's name ends in when it is one file; empty for a folder.
+    QString archiveSuffix() const;
     // Where the package goes when nothing was typed: beside the package root.
     QString defaultDestination() const;
 
@@ -82,6 +86,7 @@ private:
 
     QLineEdit* m_destination = nullptr;
     QComboBox* m_container = nullptr;
+    QComboBox* m_content = nullptr;
     QComboBox* m_layout = nullptr;
     int m_folderLayout = 0;  // the layout chosen for a folder, shown again when a .usdz isn't
     QCheckBox* m_nameItStage = nullptr;
