@@ -207,7 +207,7 @@ As built (`dependencies.h` in usdcc_usd, `DependenciesViewPanel` in usdcc_usd_ui
 
 A file brought in as a reference often turns out to be heavy, and one brought in as a payload
 sometimes needs to be loaded everywhere. Today that means removing the arc and adding the other
-kind by hand, retyping the file, prim and offset. Dropping a file ([FILE_DROP.md](../planned/FILE_DROP.md)
+kind by hand, retyping the file, prim and offset. Dropping a file ([FILE_DROP.md](FILE_DROP.md)
 §4) makes this common: a plain drop references, Shift payloads, and the user may change their
 mind later.
 

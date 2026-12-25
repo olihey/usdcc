@@ -9,6 +9,8 @@
 
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usd/stageCache.h>
+#include <pxr/usd/usdUtils/stageCache.h>
 
 #include <QClipboard>
 #include <QCoreApplication>
@@ -60,16 +62,11 @@ void select(StageManager* stageManager, const StageRefPtr& stage, const std::vec
 }
 
 Origin originOf(const StageRefPtr& stage, const prim_copy::Snapshot& snapshot) {
-    Origin from;
-    from.process = QCoreApplication::applicationPid();
-    from.stage = stage->cacheId();
-    const SdfLayerHandle root = stage->usdStage()->GetRootLayer();
-    from.rootLayer = root->GetIdentifier();
-    from.savedFile = !root->IsAnonymous();
-    from.paths = snapshot.sourcePaths;
-    from.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    return from;
+    return originFor(stage->usdStage(), snapshot.sourcePaths);
 }
+
+// Stage::cacheId() for a stage that may have no Stage: -1 when the cache doesn't hold it.
+long cacheIdOf(const UsdStageRefPtr& stage) { return UsdUtilsStageCache::Get().GetId(stage).ToLongInt(); }
 
 // Puts a snapshot on the clipboard, with where it is from.
 QString put(const prim_copy::Snapshot& snapshot, const Origin& from) {
@@ -99,6 +96,23 @@ QString& pastedCut() {
 }  // namespace
 
 bool Origin::fromThisProcess() const { return known() && process == QCoreApplication::applicationPid(); }
+
+bool Origin::isStage(const UsdStageRefPtr& usdStage) const {
+    // The root layer too: two stages the cache doesn't hold have the same number, -1.
+    return usdStage && fromThisProcess() && stage == cacheIdOf(usdStage) && rootLayer == usdStage->GetRootLayer()->GetIdentifier();
+}
+
+Origin originFor(const UsdStageRefPtr& stage, const std::vector<SdfPath>& paths) {
+    Origin from;
+    from.process = QCoreApplication::applicationPid();
+    from.stage = cacheIdOf(stage);
+    const SdfLayerHandle root = stage->GetRootLayer();
+    from.rootLayer = root->GetIdentifier();
+    from.savedFile = !root->IsAnonymous();
+    from.paths = paths;
+    from.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    return from;
+}
 
 QString Origin::stageName() const { return qs(SdfLayer::GetDisplayNameFromIdentifier(rootLayer)); }
 

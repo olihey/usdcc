@@ -59,7 +59,13 @@ struct Origin {
     USDCC_USD_UI_API bool fromThisProcess() const;
     // The source's name for a message: its root layer's, "set.usda".
     USDCC_USD_UI_API QString stageName() const;
+    // Whether they are from `stage`, as it is open in this usdcc.
+    USDCC_USD_UI_API bool isStage(const PXR_NS::UsdStageRefPtr& stage) const;
 };
+// Where prims of `stage` at `paths` are from, with an id of its own: for a copy of them, and
+// for a drag, which carries it beside the paths so that another stage's tree doesn't take
+// them for its own.
+USDCC_USD_UI_API Origin originFor(const PXR_NS::UsdStageRefPtr& stage, const std::vector<PXR_NS::SdfPath>& paths);
 // An origin as the bytes under kOriginMimeType, and back. Bytes that aren't one give an
 // origin that isn't known().
 USDCC_USD_UI_API QByteArray originData(const Origin& origin);

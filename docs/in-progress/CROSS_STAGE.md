@@ -6,7 +6,7 @@ onto a viewport or onto the Attribute Editor, and from scripts.
 
 This page plans what is particular to two stages. The copy itself and its fix-ups are
 [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) §3, and where a drop goes and what its modifiers mean
-follow [FILE_DROP.md](../planned/FILE_DROP.md) §2 to §5.
+follow [FILE_DROP.md](FILE_DROP.md) §2 to §5.
 
 **Status:** planned 2026-12-18 ([#314](https://github.com/olihey/usdcc/issues/314)). Built:
 phase 1, the copy with its fix-ups and Copy, Cut, Paste and Duplicate on it (§11.1), and
@@ -21,7 +21,7 @@ Taken 2026-12-18:
 - **A plain drag of prims from another stage copies them.** ⌥ / Alt opens the drop menu (§6.3)
   with everything else: reference, payload, add to the prim under the cursor, move. A copy always
   works, from an unsaved stage too, and never makes the target need the source's file unasked. A
-  plain *file* drop still adds a reference ([FILE_DROP.md](../planned/FILE_DROP.md) §1): a file can only be
+  plain *file* drop still adds a reference ([FILE_DROP.md](FILE_DROP.md) §1): a file can only be
   referenced or imported, a prim of an open stage can also be copied.
 - **A copy keeps the source's references,** payloads and variant sets, with the source's
   overrides on them (§4.1). It is flattened only when that is asked for: Copy Flattened in the
@@ -60,11 +60,15 @@ Following from the pages this builds on:
   ([CURRENT_STAGE.md](../done/CURRENT_STAGE.md)).
 - **A drag between two Outliners is refused.** The tree is `InternalMove`
   (`outliner_view_panel.cpp:186`), which takes drops only from itself, and
-  `UsdPrimTreeModel::canDropMimeData()` accepts only `Qt::MoveAction`.
+  `UsdPrimTreeModel::canDropMimeData()` accepts only `Qt::MoveAction`. Since
+  [FILE_DROP.md](FILE_DROP.md) phase 1 the tree is `DragDrop`, for files, and it is the model
+  that refuses rows of another stage, with a note to copy and paste.
 - **The drag doesn't say which stage it is from.** `UsdPrimTreeModel::mimeData()` writes prim
   paths, one a line, as `application/x-usdcc-prim-paths`. Taken by another stage's tree as it is,
-  it would move that stage's own prims of the same paths.
+  it would move that stage's own prims of the same paths. Since then it says: §3's fields are
+  written beside the paths (`prim_clipboard::originFor()`), which is what the model refuses by.
 - **The viewport takes no drags.** `HydraViewportWindow::event()` handles no drag or drop event.
+  Since [FILE_DROP.md](FILE_DROP.md) phase 1 it takes files, through a handler its panel sets.
 - **Prims as text.** `share::primsAsUsda()` and `share::pasteUsda()` (`share/prim_text.cpp`), for
   Send To > Selected Prims. The first flattens the whole stage and copies the prims out with
   `SdfCopySpec`; the second pastes at the same paths, the next free name on a clash. Neither
@@ -107,7 +111,7 @@ The drag's data gains its source, in a new format beside the paths:
 - **Another stage of this process:** the drop takes what it needs from the source stage itself.
 - **Another usdcc process:** refused, the drop note saying "Copy and paste to bring prims from
   another usdcc". Without the process id its paths would be taken for the target's own.
-- **The tree** moves to `DragDrop`, as [FILE_DROP.md](../planned/FILE_DROP.md) §6 needs too, and the model
+- **The tree** moves to `DragDrop`, as [FILE_DROP.md](FILE_DROP.md) §6 needs too, and the model
   accepts every action beside the move. What a drag from another stage does is decided by the
   keys held (§6.2), never by the action, and the drop is accepted as a copy.
 
@@ -187,7 +191,7 @@ asked for.
 
 ### 5.4 Where it's refused
 
-Beside [FILE_DROP.md](../planned/FILE_DROP.md) §7, in the drop note or the entry's tooltip:
+Beside [FILE_DROP.md](FILE_DROP.md) §7, in the drop note or the entry's tooltip:
 
 - **A cycle:** the target's edit target layer is among the layers the source uses
   (`UsdStage::GetUsedLayers()`), so the source already depends on the target.
@@ -218,7 +222,7 @@ does (§4.1). **Edit > Paste Special** adds:
 |---|---|---|
 | An Outliner row of another stage | A copy as a child of that prim | Add the arc to that prim |
 | Between two rows, or the empty space | A copy at that position, or at the root | none |
-| A viewport of another stage | A copy under the default prim, at the point under the cursor ([FILE_DROP.md](../planned/FILE_DROP.md) §3) | The prim under the cursor |
+| A viewport of another stage | A copy under the default prim, at the point under the cursor ([FILE_DROP.md](FILE_DROP.md) §3) | The prim under the cursor |
 | The Attribute Editor's Composition section | A reference on the prim being shown, to the dragged prim | none |
 | A relationship's row, a material binding | For a Material: §7.4 | none |
 | A stage's tab, or a viewport with no stage | Refused, with a note (later: §7.2's New Stage from Selection) | none |
@@ -232,7 +236,7 @@ What is held at the drop:
 | **⌥ / Alt** | The drop menu (§6.3), which also has the payload |
 
 - **The keys are read at the drop** (`QDropEvent::modifiers()`), and on each drag-move for the
-  note, as [FILE_DROP.md](../planned/FILE_DROP.md) §4 reads its own and as the reparent's Alt is read
+  note, as [FILE_DROP.md](FILE_DROP.md) §4 reads its own and as the reparent's Alt is read
   today. The same code on all three systems, with nothing to find out about how each reports a
   link drag: Wayland's drag protocol, for one, has copy, move and ask, and no link.
 - **The action the drop carries is ignored.** Every drag here starts in usdcc itself, as one
@@ -258,7 +262,7 @@ After a drop the target's stage is current, and the new prims are selected in it
 
 ### 6.3 The drop menu (⌥ / Alt)
 
-The same popup as a file's ([FILE_DROP.md](../planned/FILE_DROP.md) §5), with a prim's entries:
+The same popup as a file's ([FILE_DROP.md](FILE_DROP.md) §5), with a prim's entries:
 
 ```
 Drop "Chair" from set.usda on /World/Props
@@ -296,7 +300,7 @@ is told from ⌥ alone as in §6.2.
 
 - **Show Prims:** a row of the dialog, for a prim of a file that isn't open. Reference and
   payload only, as the dialog's stage is a look at a file.
-- **A row of the Dependencies panel:** as dropping that file ([FILE_DROP.md](../planned/FILE_DROP.md)).
+- **A row of the Dependencies panel:** as dropping that file ([FILE_DROP.md](FILE_DROP.md)).
 - **A layer of the Layer Editor,** onto another stage's Layer Editor: added as a sublayer at the
   drop indicator.
 - **A change in Stage Diff:** §7.5.
@@ -426,7 +430,7 @@ Phases 1 and 2 are [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md)'s own; they come f
 | **2. The clipboard between stages** | Copy and Paste across two stages; Cut as two steps with its notification | Paste after the source closed; Cut and Paste, then Undo in each stage |
 | **3. Dragging between Outliners** | §3's drag data, the tree in `DragDrop`, the plain copy and its drop note; §5.1's live check | A drag onto a row, between rows, the empty space; a drag inside one stage still moves; another stage's paths never move the target's own prims; data with another process id is refused |
 | **4. Reference, its keys and the menu** | §6.2's keys; §5 with its warning and refusals; §6.3 with its placements, and §8.1's op for a reference; Paste Special | A drop with Ctrl+Shift held references and a plain one copies, whatever action it carries; ⌥⌘ on macOS references and ⌥ alone opens the menu; a reference where it stood gets the placement op, and none when its parents don't move it; an anonymous source asks to save and goes on with the saved stage; one with unsaved changes offers only Save and Reference; a cycle is refused; a default prim gets no prim path; a relative asset path |
-| **5. The viewport and the Attribute Editor** | With [FILE_DROP.md](../planned/FILE_DROP.md) phase 1's drag events and pick point; the Composition section's drop | A drop at a hit and at a miss; an arc added to the shown prim |
+| **5. The viewport and the Attribute Editor** | With [FILE_DROP.md](FILE_DROP.md) phase 1's drag events and pick point; the Composition section's drop | A drop at a hit and at a miss; an arc added to the shown prim |
 | **6. Scripting** | §10, and MCP when it's there | The three calls between two stages and inside one, with each `place` |
 | **7. Extract, overrides, materials** | §7.2 to §7.4 | Extracted prims come back at the same paths; overrides land on the same asset and skip a missing path; a Material is bound and not copied twice |
 | **8. Stage Diff, Show Prims, layers** | §7.5 and §6.5 | Copy to B makes the row disappear on the next compare |

@@ -135,6 +135,11 @@ struct HudInput {
     QString toolReadout;  // bottom centre, during a gizmo drag
     QString rollover;     // the prim under the cursor, beside it
     QPointF cursor;
+    // While something is dragged over the viewport (docs/in-progress/FILE_DROP.md §3.3): what a
+    // drop will do, beside the cursor, and where it lands. Shown with the HUD's text off too.
+    QString dropNote;
+    bool dropRefused = false;
+    std::optional<QPointF> dropMarker;  // logical pixels
 
     HudItem hover = HudItem::None;
 
@@ -196,9 +201,11 @@ struct HudLayout {
     std::optional<QRectF> aspectGuide;
     std::optional<QPointF> centerCross;
     std::optional<HudLegendLayout> legend;
+    std::optional<QPointF> dropMarker;  // where a drag's drop lands (HudInput's)
 
     bool isEmpty() const {
-        return texts.empty() && axes.empty() && !gate && safeFrames.empty() && !aspectGuide && !centerCross && !legend;
+        return texts.empty() && axes.empty() && !gate && safeFrames.empty() && !aspectGuide && !centerCross && !legend &&
+               !dropMarker;
     }
     bool operator==(const HudLayout&) const = default;
 };

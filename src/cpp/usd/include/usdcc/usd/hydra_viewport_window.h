@@ -17,6 +17,7 @@
 #include <pxr/base/gf/camera.h>
 #include <pxr/base/gf/frustum.h>
 #include <pxr/base/gf/range3d.h>
+#include <pxr/base/gf/ray.h>
 #include <pxr/base/gf/vec3d.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/imaging/hd/command.h>
@@ -29,17 +30,22 @@
 #include <QPoint>
 #include <QPointer>
 #include <QImage>
+#include <QString>
 #include <QWindow>
 
 #include <cstdint>
 #include <deque>
 #include <exception>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <set>
 #include <string>
 #include <vector>
 
+class QDragMoveEvent;
+class QDropEvent;
+class QMimeData;
 class QOpenGLContext;
 class QTimer;
 class QOpenGLFramebufferObject;
@@ -478,6 +484,31 @@ public:
     // camera, it does nothing (refusedByLock()).
     void snapToAxis(HudItem item);
 
+    // A drag over the viewport (docs/in-progress/FILE_DROP.md §3). The window says where it is in
+    // the scene; what the dragged data means there is the handler's, which the panel sets.
+    struct DropPlace {
+        std::optional<PXR_NS::GfVec3d> hit;      // the surface under the cursor, in the world
+        PXR_NS::SdfPath prim;                    // whose surface
+        PXR_NS::GfRay ray;                       // through the cursor, for where there's none
+        PXR_NS::GfVec3d right{1.0, 0.0, 0.0};    // the view's right axis, in the world
+    };
+    struct DropHint {
+        QString note;                            // shown beside the cursor
+        std::optional<PXR_NS::GfVec3d> point;    // marked in the scene
+        bool refused = false;                    // the cursor says no, and a drop does nothing
+    };
+    struct DropHandler {
+        // Whether the drag carries anything it takes.
+        std::function<bool(const QMimeData* data)> takes;
+        // What a drop at `place` would do, with these keys held.
+        std::function<DropHint(const QMimeData* data, const DropPlace& place, Qt::KeyboardModifiers modifiers)> hint;
+        // Does it. The data is gone once this returns.
+        std::function<void(const QMimeData* data, const DropPlace& place, Qt::KeyboardModifiers modifiers)> drop;
+    };
+    void setDropHandler(DropHandler handler) { m_dropHandler = std::move(handler); }
+    // Where `position` (logical pixels) is in the scene: a pick, so not for every event.
+    DropPlace dropPlaceAt(const QPointF& position);
+
 Q_SIGNALS:
     // Drive (docs/done/VIEWPORT_CAMERA.md §2.2): a drag through a stage camera began; the orbit
     // camera moved, so the stage camera is to be set to it (orbitViewAsCamera()); the drag
@@ -678,6 +709,18 @@ private:
     usdcc::tools::ToolContext buildToolContext();
     PXR_NS::GfVec2d ndcFromPixel(const QPointF& pixelPos) const;
     PXR_NS::SdfPath pickPrim(const PXR_NS::GfVec2d& ndcPos);
+    // What Hydra draws under `ndcPos`, and where: geometry only, not a light's or a
+    // camera's lines.
+    struct SurfaceHit {
+        PXR_NS::SdfPath prim;
+        PXR_NS::GfVec3d point{0.0};
+    };
+    // `picked` is false when there was no pick to make, or Hydra failed in it.
+    std::optional<SurfaceHit> pickSurface(const PXR_NS::GfVec2d& ndcPos, bool* picked = nullptr);
+    // A drag from outside over the window, and its drop (setDropHandler()).
+    void dragMoved(QDragMoveEvent* event);
+    void dropped(QDropEvent* event);
+    void clearDrop();
     void applyToolResult(const usdcc::tools::ToolResult& result);
     void finishToolEdit();
     // Gives the engine the selection (its prim_selection::highlightCover()).
@@ -832,6 +875,13 @@ private:
     QPointF m_cursorPos;
     QString m_rollover;
     QTimer* m_rolloverTimer = nullptr;  // the cursor has rested
+    DropHandler m_dropHandler;
+    // While a drag is over the window: where it is, found at most every 50 ms, and what
+    // the HUD says of it.
+    std::optional<DropPlace> m_dropPlace;
+    QElapsedTimer m_dropPlaceAge;
+    DropHint m_dropHint;
+    bool m_dropShown = false;
     // The prim HVT's outline shows under the resting cursor (DisplayOptions::hoverHighlight),
     // what a click there would select; empty while the cursor moves on or is elsewhere.
     PXR_NS::SdfPath m_hoverPrim;
