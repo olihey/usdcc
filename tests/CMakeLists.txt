@@ -181,6 +181,7 @@ add_executable(usdcc_ui_tests
     prim_clipboard_test.cpp
     outliner_drag_test.cpp
     viewport_file_drop_test.cpp
+    arc_convert_test.cpp
     outliner_names_test.cpp
     outliner_single_root_test.cpp
     outliner_scale_test.cpp

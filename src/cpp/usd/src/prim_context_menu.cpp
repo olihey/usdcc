@@ -1,5 +1,6 @@
 #include "usdcc/usd/prim_context_menu.h"
 
+#include "usdcc/usd/arc_convert.h"
 #include "usdcc/usd/prim_clipboard.h"
 
 #include "usdcc/core/log.h"
@@ -276,7 +277,10 @@ void populatePrimMenu(QMenu* menu, const PrimMenuContext& context) {
     // The clicked prim's composition arcs, read-only: its own first, then the
     // ones from inside them, grouped by the file they come from.
     const std::vector<ArcInfo> arcs = compositionArcs(clicked);
-    if (!arcs.empty()) {
+    // The selection's references and payloads, which the submenu's last two entries convert.
+    const auto ofSelection = [stage, paths](ArcInfo::Type from) { return prim_actions::arcsOfKind(stage, paths, from); };
+    const bool convertible = !ofSelection(ArcInfo::Type::Reference).empty() || !ofSelection(ArcInfo::Type::Payload).empty();
+    if (!arcs.empty() || convertible) {
         if (setNames.empty()) menu->addSeparator();
         QMenu* composition = menu->addMenu(tr("Composition"));
         composition->setToolTipsVisible(true);
@@ -297,6 +301,11 @@ void populatePrimMenu(QMenu* menu, const PrimMenuContext& context) {
                 composition->addAction(tr("via %1:").arg(qs(via)))->setEnabled(false);
             }
             addEntry(arc);
+        }
+        // For every selected prim at once (docs/COMPOSITION_ARCS.md §9).
+        if (convertible) {
+            composition->addSeparator();
+            arc_convert::addBulkEntries(composition, menu, &undo, stage, ofSelection);
         }
     }
 

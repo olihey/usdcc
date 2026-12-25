@@ -1,11 +1,13 @@
 #pragma once
 
 #include "usdcc/usd/asset_path_actions.h"
+#include "usdcc/usd/composition_arcs.h"
 
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/common.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace usdcc::usd {
@@ -54,6 +56,12 @@ std::vector<Dependency> stageDependencies(const PXR_NS::UsdStageRefPtr& stage, b
 // "../x/a.usd"), told apart as stageDependencies() tells them. A row of asset attributes only
 // shows with "Show Asset Attributes", so a value is a site only when the row has Asset.
 AssetPathContext dependencyPathContext(const PXR_NS::UsdStageRefPtr& stage, const Dependency& file);
+
+// The references (or, for `type`, the payloads) of `file`'s prims that name it, each with its
+// prim, editable or not: what the row's Convert entries change
+// (docs/COMPOSITION_ARCS.md §9). Told apart as stageDependencies() tells files apart.
+std::vector<std::pair<PXR_NS::SdfPath, ArcInfo>> dependencyArcs(const PXR_NS::UsdStageRefPtr& stage, const Dependency& file,
+                                                                ArcInfo::Type type);
 
 // "Sublayer", "Reference, Payload", ...
 std::string dependencyKindNames(unsigned kinds);

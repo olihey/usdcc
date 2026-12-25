@@ -9,6 +9,7 @@
 #include "usdcc/assets/no_wait.h"
 #include "usdcc/usd/asset_answers.h"
 #include "usdcc/usd/add_shade_input_dialog.h"
+#include "usdcc/usd/arc_convert.h"
 #include "usdcc/usd/anim_edit.h"
 #include "usdcc/usd/composition_arcs.h"
 #include "usdcc/usd/applied_schemas.h"
@@ -1158,6 +1159,9 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
                         Qt::QueuedConnection);
                 });
             }
+            // Reference and payload each become the other (docs/COMPOSITION_ARCS.md §9): greyed
+            // out, with why, for an arc another layer writes.
+            arc_convert::addEntry(menu, this, m_undoManager.get(), m_stage, path, arc, this);
             if (!file) return;
             if (!arc.missing && !arc.resolving) {
                 const mesh_import::Provenance from = mesh_import::provenanceOf(arc.resolvedPath);

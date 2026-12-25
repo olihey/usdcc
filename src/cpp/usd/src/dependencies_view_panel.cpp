@@ -1,6 +1,7 @@
 #include "usdcc/usd/dependencies_view_panel.h"
 
 #include "usdcc/core/qt_text.h"
+#include "usdcc/usd/arc_convert.h"
 #include "usdcc/usd/mesh_import.h"
 #include "usdcc/usd/mesh_import_actions.h"
 #include "usdcc/ui/theme.h"
@@ -315,6 +316,16 @@ void DependenciesViewPanel::populateFileMenu(QMenu* menu, int index) {
             prim_actions::unload(*m_undoManager, stage, loaded);
         });
         unload->setEnabled(!loaded.empty());
+    }
+    // Every arc to the file made the other kind, as one undo step (docs/COMPOSITION_ARCS.md §9).
+    if (m_undoManager && (file.kinds & (Dependency::Reference | Dependency::Payload))) {
+        menu->addSeparator();
+        const Dependency row = file;
+        arc_convert::addBulkEntries(menu, this, m_undoManager.get(), stage, [stage, row](ArcInfo::Type from) {
+            std::vector<prim_actions::PrimArc> arcs;
+            for (auto& [prim, arc] : dependencyArcs(stage->usdStage(), row, from)) arcs.push_back({prim, std::move(arc)});
+            return arcs;
+        });
     }
 
     // The file's block and commands (docs/ASSET_PATH_ACTIONS.md §5.4): a rewrite changes every

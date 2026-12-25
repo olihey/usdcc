@@ -198,6 +198,24 @@ AssetPathContext dependencyPathContext(const PXR_NS::UsdStageRefPtr& stage, cons
     return context;
 }
 
+std::vector<std::pair<PXR_NS::SdfPath, ArcInfo>> dependencyArcs(const PXR_NS::UsdStageRefPtr& stage, const Dependency& file,
+                                                                ArcInfo::Type type) {
+    std::vector<std::pair<PXR_NS::SdfPath, ArcInfo>> arcs;
+    if (!stage || (type != ArcInfo::Type::Reference && type != ArcInfo::Type::Payload)) return arcs;
+    const usdcc::assets::NoWait noWait;
+    const PXR_NS::ArResolverContextBinder binder(stage->GetPathResolverContext());
+    const std::string key = fileKey(file.resolvedPath);
+    for (const PXR_NS::SdfPath& path : file.prims) {
+        for (ArcInfo& arc : compositionArcs(stage->GetPrimAtPath(path))) {
+            if (arc.type != type || arc.assetPath.empty()) continue;
+            // Where it points from the layer that writes it, as the row was keyed.
+            const PXR_NS::SdfLayerHandle layer = PXR_NS::SdfLayer::Find(arc.layerIdentifier);
+            if (fileKey(locate(layer, arc.assetPath).path) == key) arcs.emplace_back(path, std::move(arc));
+        }
+    }
+    return arcs;
+}
+
 std::string dependencyKindNames(unsigned kinds) {
     std::string names;
     for (const auto& [kind, name] : {std::pair{Dependency::Sublayer, "Sublayer"}, std::pair{Dependency::Reference, "Reference"},

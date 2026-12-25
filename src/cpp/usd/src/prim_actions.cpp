@@ -46,6 +46,7 @@
 #include <algorithm>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <unordered_map>
@@ -173,6 +174,108 @@ bool editArcEntry(const PXR_NS::UsdStageRefPtr& usdStage, const PXR_NS::SdfPath&
         }
         case ArcInfo::Type::Variant:
             return false;
+    }
+    return false;
+}
+
+// The parts of a list op, in the order findItem() looks through them.
+enum class ListPart {
+    Explicit,
+    Prepended,
+    Added,
+    Appended
+};
+
+template <typename Proxy>
+auto partOf(const Proxy& list, ListPart part) {
+    switch (part) {
+        case ListPart::Explicit: return list.GetExplicitItems();
+        case ListPart::Prepended: return list.GetPrependedItems();
+        case ListPart::Added: return list.GetAddedItems();
+        case ListPart::Appended: break;
+    }
+    return list.GetAppendedItems();
+}
+
+// As findItem(), saying also which part holds the entry and where in it.
+template <typename Proxy, typename Item, typename Matches>
+bool findItemAt(const Proxy& list, Matches matches, Item* found, ListPart* part, std::size_t* index) {
+    for (const ListPart each : {ListPart::Explicit, ListPart::Prepended, ListPart::Added, ListPart::Appended}) {
+        const auto items = partOf(list, each);
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            const Item item = items[i];
+            if (!matches(item)) continue;
+            *found = item;
+            *part = each;
+            *index = i;
+            return true;
+        }
+    }
+    return false;
+}
+
+// Puts `item` into `list` where the entry it replaces was in its own list: the same part,
+// the same index or the end. An explicit list takes it among its explicit items, and a list
+// with entries of its own isn't made explicit for it, which would drop them.
+template <typename Proxy, typename Item>
+void insertAt(Proxy list, ListPart part, std::size_t index, const Item& item) {
+    if (list.IsExplicit()) {
+        part = ListPart::Explicit;
+    } else if (part == ListPart::Explicit) {
+        if (list.HasKeys()) {
+            part = ListPart::Prepended;
+        } else {
+            list.ClearEditsAndMakeExplicit();
+        }
+    }
+    auto items = partOf(list, part);
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        if (Item(items[i]) == item) return;  // there already
+    }
+    items.Insert(static_cast<int>(std::min(index, items.size())), item);
+}
+
+// An explicit list that lost its last entry still says "none", which blocks a weaker
+// layer's entries as the entry did. With no weaker layer to block it would only leave
+// `references = None` in the file, so it goes. Kept for an edit target outside the stage's
+// own layers, where the layers it could block aren't these.
+template <typename Proxy>
+void dropEmptyBlock(const PXR_NS::UsdStageRefPtr& usdStage, const PXR_NS::SdfPrimSpecHandle& spec, Proxy list,
+                    const PXR_NS::TfToken& field) {
+    if (!list.IsExplicit() || list.GetExplicitItems().size() != 0) return;
+    if (!usdStage->HasLocalLayer(spec->GetLayer())) return;
+    for (const PXR_NS::SdfLayerHandle& layer : usdStage->GetLayerStack(/*includeSessionLayers=*/true)) {
+        if (layer != spec->GetLayer() && layer->HasField(spec->GetPath(), field)) return;
+    }
+    list.ClearEdits();
+}
+
+// Makes the reference `arc` describes a payload, or the payload a reference, in the edit
+// target's prim spec.
+bool convertArcEntry(const PXR_NS::UsdStageRefPtr& usdStage, const PXR_NS::SdfPath& path, const ArcInfo& arc) {
+    const PXR_NS::SdfPrimSpecHandle spec = usdStage->GetEditTarget().GetPrimSpecForScenePath(path);
+    if (!spec) return false;
+    ListPart part = ListPart::Prepended;
+    std::size_t index = 0;
+    if (arc.type == ArcInfo::Type::Reference) {
+        PXR_NS::SdfReferencesProxy from = spec->GetReferenceList();
+        PXR_NS::SdfReference item;
+        if (!findItemAt(from, [&](const PXR_NS::SdfReference& r) { return sameAsset(r, arc); }, &item, &part, &index)) return false;
+        insertAt(spec->GetPayloadList(), part, index,
+                 PXR_NS::SdfPayload(item.GetAssetPath(), item.GetPrimPath(), item.GetLayerOffset()));
+        from.RemoveItemEdits(item);
+        dropEmptyBlock(usdStage, spec, from, PXR_NS::SdfFieldKeys->References);
+        return true;
+    }
+    if (arc.type == ArcInfo::Type::Payload) {
+        PXR_NS::SdfPayloadsProxy from = spec->GetPayloadList();
+        PXR_NS::SdfPayload item;
+        if (!findItemAt(from, [&](const PXR_NS::SdfPayload& p) { return sameAsset(p, arc); }, &item, &part, &index)) return false;
+        insertAt(spec->GetReferenceList(), part, index,
+                 PXR_NS::SdfReference(item.GetAssetPath(), item.GetPrimPath(), item.GetLayerOffset()));
+        from.RemoveItemEdits(item);
+        dropEmptyBlock(usdStage, spec, from, PXR_NS::SdfFieldKeys->Payload);
+        return true;
     }
     return false;
 }
@@ -1379,6 +1482,128 @@ bool removeArc(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPat
     if (!isEditable(prim) || !arc.editable) return false;
     return undo.apply(stage, tr("Remove %1 from %2").arg(tr(arcTypeName(arc.type)), qs(path.GetName())),
                       [&]() { return editArcEntry(stage->usdStage(), path, arc, nullptr); });
+}
+
+QString whyNotConvertArc(const StageRefPtr& stage, const PXR_NS::SdfPath& path, const ArcInfo& arc) {
+    if (arc.type != ArcInfo::Type::Reference && arc.type != ArcInfo::Type::Payload) {
+        return tr("Only a reference or a payload can be converted");
+    }
+    if (arc.nested) return tr("It comes from inside another arc");
+    if (!arc.editable) return tr("It's written in another layer: %1").arg(qs(arc.layerName));
+    if (!stage || !isEditable(stage->usdStage()->GetPrimAtPath(path))) return tr("The prim can't be edited here");
+    return {};
+}
+
+std::vector<std::string> arcCustomDataKeys(const StageRefPtr& stage, const PXR_NS::SdfPath& path, const ArcInfo& arc) {
+    std::vector<std::string> keys;
+    if (!stage || arc.type != ArcInfo::Type::Reference) return keys;
+    const PXR_NS::SdfPrimSpecHandle spec = stage->usdStage()->GetEditTarget().GetPrimSpecForScenePath(path);
+    if (!spec) return keys;
+    PXR_NS::SdfReference item;
+    if (!findItem(spec->GetReferenceList(), [&](const PXR_NS::SdfReference& r) { return sameAsset(r, arc); }, &item)) return keys;
+    for (const auto& entry : item.GetCustomData()) keys.push_back(entry.first);
+    return keys;  // a VtDictionary is sorted by key
+}
+
+namespace {
+// Converts `arcs` as one undo step named `description`, and loads the payloads that makes.
+// The load is in the stage's rules and not in a layer, so the step sets the rules as they
+// were when undone, and as they became when redone.
+int convertEntries(UndoManager& undo, const StageRefPtr& stage, const std::vector<PrimArc>& arcs, const QString& description) {
+    const PXR_NS::UsdStageRefPtr usdStage = stage->usdStage();
+    struct Rules {
+        PXR_NS::UsdStageLoadRules before;
+        PXR_NS::UsdStageLoadRules after;
+        bool changed = false;
+    };
+    const auto rules = std::make_shared<Rules>();
+    rules->before = usdStage->GetLoadRules();
+    int converted = 0;
+    const bool ok = undo.applyAcrossLayers(
+        stage, {usdStage->GetEditTarget().GetLayer()}, description,
+        [&]() {
+            PXR_NS::UsdStageLoadRules loaded = rules->before;
+            for (const PrimArc& each : arcs) {
+                if (!convertArcEntry(usdStage, each.prim, each.arc)) continue;
+                ++converted;
+                if (each.arc.type == ArcInfo::Type::Reference && !loaded.IsLoaded(each.prim)) {
+                    loaded.LoadWithDescendants(each.prim);
+                    rules->changed = true;
+                }
+            }
+            if (rules->changed) {
+                loaded.Minimize();
+                usdStage->SetLoadRules(loaded);
+            }
+            rules->after = usdStage->GetLoadRules();
+            return converted > 0;
+        },
+        [usdStage, rules](bool undone) {
+            if (rules->changed) usdStage->SetLoadRules(undone ? rules->before : rules->after);
+        });
+    return ok ? converted : 0;
+}
+}  // namespace
+
+bool convertArc(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& path, const ArcInfo& arc) {
+    if (!whyNotConvertArc(stage, path, arc).isEmpty()) return false;
+    const bool toPayload = arc.type == ArcInfo::Type::Reference;
+    const QString description = (toPayload ? tr("Change Reference to Payload on %1") : tr("Change Payload to Reference on %1"))
+                                    .arg(qs(path.GetName()));
+    return convertEntries(undo, stage, {PrimArc{path, arc}}, description) == 1;
+}
+
+std::vector<PrimArc> arcsOfKind(const StageRefPtr& stage, const std::vector<PXR_NS::SdfPath>& paths, ArcInfo::Type from) {
+    std::vector<PrimArc> arcs;
+    if (!stage) return arcs;
+    for (const PXR_NS::SdfPath& path : paths) {
+        for (ArcInfo& arc : compositionArcs(stage->usdStage()->GetPrimAtPath(path))) {
+            if (arc.type == from) arcs.push_back({path, std::move(arc)});
+        }
+    }
+    return arcs;
+}
+
+ArcConversion convertArcs(UndoManager& undo, const StageRefPtr& stage, const std::vector<PrimArc>& arcs) {
+    ArcConversion result;
+    if (!stage || arcs.empty()) return result;
+    const ArcInfo::Type from = arcs.front().arc.type;
+    std::vector<PrimArc> convertible;
+    for (const PrimArc& each : arcs) {
+        if (each.arc.type != from) continue;
+        if (!whyNotConvertArc(stage, each.prim, each.arc).isEmpty()) {
+            ++result.otherLayers;
+        } else if (!arcCustomDataKeys(stage, each.prim, each.arc).empty()) {
+            ++result.customData;
+        } else {
+            convertible.push_back(each);
+        }
+    }
+    if (convertible.empty()) return result;
+    const QString description =
+        from == ArcInfo::Type::Reference ? tr("Convert References to Payloads") : tr("Convert Payloads to References");
+    result.converted = convertEntries(undo, stage, convertible, description);
+    if (result.converted > 0) {
+        std::set<PXR_NS::SdfPath> prims;
+        for (const PrimArc& each : convertible) prims.insert(each.prim);
+        result.prims = static_cast<int>(prims.size());
+    }
+    return result;
+}
+
+QString ArcConversion::summary(ArcInfo::Type from) const {
+    const bool references = from == ArcInfo::Type::Reference;
+    QStringList lines;
+    if (converted > 0) {
+        const QString what = references ? (converted == 1 ? tr("1 reference") : tr("%1 references").arg(converted))
+                                        : (converted == 1 ? tr("1 payload") : tr("%1 payloads").arg(converted));
+        lines << tr("Converted %1 on %2").arg(what, prims == 1 ? tr("1 prim") : tr("%1 prims").arg(prims));
+    } else {
+        lines << (references ? tr("No reference was converted") : tr("No payload was converted"));
+    }
+    if (customData > 0) lines << tr("%1 kept as a reference: a payload can't carry its custom data").arg(customData);
+    if (otherLayers > 0) lines << tr("%1 left alone: written in another layer, or inside another arc").arg(otherLayers);
+    return lines.join(QLatin1Char('\n'));
 }
 
 std::vector<std::pair<QString, QString>> info(const PXR_NS::UsdPrim& prim) {
