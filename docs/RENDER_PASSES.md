@@ -195,7 +195,7 @@ settings, and the render buttons are there. The code is in
  Settings  [ /Render/Settings                v ] [New]
            Used by 2 passes          [Make a Copy for This Pass]
  Renderer  [ From render settings (Arnold)   v ]
- | Pass | Image | Output | Renderer | AOVs | Display |
+ | Pass | Output | Display | Renderer | AOVs |
    Objects   ( Everything ) ( Everything Except ) (•Only These•)
      /World/Characters                          148 prims  x
      /World/Props/Sword                           6 prims  x

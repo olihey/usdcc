@@ -1,5 +1,5 @@
 // The Render Settings panel (docs/FINAL_RENDER.md §5.1): New makes the prims as one undo step,
-// the Image tab writes the resolution, the Renderer tab is made from the renderer's settings
+// the Output tab writes the resolution, the Renderer tab is made from the renderer's settings
 // and writes and clears them, and the Render Queue lists a job. Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
 #include "test_settings.h"
@@ -78,13 +78,17 @@ USDCC_TEST(render_settings_panel) {
     auto* create = panel->findChild<QPushButton*>(QStringLiteral("renderSettingsCreateEmpty"));
     CHECK(create != nullptr, "a Create button");
     if (!create) return;
+    panel->setStage(nullptr);
+    CHECK(!create->isEnabled(), "off without a stage");
+    panel->setStage(stage);
+    CHECK(create->isEnabled(), "and on with one");
     create->click();
     CHECK(panel->settingsPath() == SdfPath("/Render/Settings"), "New made /Render/Settings: %s", panel->settingsPath().GetText());
     CHECK(pages->currentIndex() == 1, "and the tabs show");
     QUndoStack* history = undo->stack(stage);
     CHECK(history && history->count() == 1 && history->undoText() == QStringLiteral("Create Render Settings"), "one undo step");
 
-    // Image: the resolution.
+    // Output: the resolution.
     QApplication::processEvents();
     auto* width = panel->findChild<QSpinBox*>(QStringLiteral("renderSettingsWidth"));
     CHECK(width && width->value() == 1920, "the default width shows: %d", width ? width->value() : -1);
@@ -97,6 +101,13 @@ USDCC_TEST(render_settings_panel) {
     CHECK(resolution == GfVec2i(640, 1080), "the width written to the prim: %d × %d", resolution[0], resolution[1]);
     auto* camera = panel->findChild<QComboBox*>(QStringLiteral("renderSettingsCamera"));
     CHECK(camera && camera->currentData().toString() == QStringLiteral("/Cam"), "New aimed it at the stage's camera");
+    // One tab has the image and the output.
+    auto* tabs = panel->findChild<QTabWidget*>(QStringLiteral("renderSettingsTabs"));
+    auto* format = panel->findChild<QComboBox*>(QStringLiteral("renderSettingsFormat"));
+    auto* outputPage = panel->findChild<QWidget*>(QStringLiteral("renderSettingsOutputPage"));
+    CHECK(tabs && tabs->tabText(0) == QStringLiteral("Output") && tabs->tabText(1) == QStringLiteral("Display"), "Output, then Display");
+    CHECK(outputPage && width && format && outputPage->isAncestorOf(width) && outputPage->isAncestorOf(format),
+          "the resolution and the format in the Output tab");
 
     // Renderer: Embree's settings, written and cleared.
     auto* renderer = panel->findChild<QComboBox*>(QStringLiteral("renderSettingsRenderer"));

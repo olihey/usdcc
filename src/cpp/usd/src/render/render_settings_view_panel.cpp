@@ -186,9 +186,9 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
                                   empty);
     emptyLabel->setWordWrap(true);
     emptyLayout->addWidget(emptyLabel);
-    auto* emptyCreate = new QPushButton(tr("Create Render Settings"), empty);
-    emptyCreate->setObjectName(QStringLiteral("renderSettingsCreateEmpty"));
-    emptyLayout->addWidget(emptyCreate, 0, Qt::AlignLeft);
+    m_emptyCreate = new QPushButton(tr("Create Render Settings"), empty);
+    m_emptyCreate->setObjectName(QStringLiteral("renderSettingsCreateEmpty"));
+    emptyLayout->addWidget(m_emptyCreate, 0, Qt::AlignLeft);
     emptyLayout->addStretch(1);
     m_stack->addWidget(empty);
 
@@ -201,9 +201,13 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
         stageManager, [this](const QString& description, const std::function<bool()>& change) { edit(description, change); }, m_tabs);
     m_passTab->hide();
 
-    // Image.
+    // Output: the image, then its frames and files. In a scroll area, as its rows are many for a
+    // short dock.
     {
-        auto* page = new QWidget(m_tabs);
+        auto* scroll = new QScrollArea(m_tabs);
+        scroll->setWidgetResizable(true);
+        auto* page = new QWidget(scroll);
+        page->setObjectName(QStringLiteral("renderSettingsOutputPage"));
         auto* form = new QFormLayout(page);
         m_cameraCombo = new QComboBox(page);
         m_cameraCombo->setObjectName(QStringLiteral("renderSettingsCamera"));
@@ -241,12 +245,6 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
         m_pixelAspect->setDecimals(3);
         m_pixelAspect->setSingleStep(0.1);
         form->addRow(tr("Pixel aspect"), m_pixelAspect);
-        m_tabs->addTab(page, tr("Image"));
-    }
-    // Output.
-    {
-        auto* page = new QWidget(m_tabs);
-        auto* form = new QFormLayout(page);
         m_stageRange = new QCheckBox(tr("The stage's"), page);
         m_stageRange->setObjectName(QStringLiteral("renderSettingsStageRange"));
         form->addRow(tr("Frame range"), m_stageRange);
@@ -305,7 +303,8 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
         m_timeLimit->setSpecialValueText(tr("Until done"));
         m_timeLimit->setToolTip(tr("How long each frame or tile may refine"));
         form->addRow(tr("Time limit"), m_timeLimit);
-        m_tabs->addTab(page, tr("Output"));
+        scroll->setWidget(page);
+        m_tabs->addTab(scroll, tr("Output"));
     }
     buildDisplayTab();
     // Renderer.
@@ -487,7 +486,7 @@ RenderSettingsViewPanel::RenderSettingsViewPanel(usdcc::usd::StageManager* stage
         submitAllPasses(currentStage(), true, this);
     });
     connect(m_createButton, &QPushButton::clicked, this, [this]() { createSettings(); });
-    connect(emptyCreate, &QPushButton::clicked, this, [this]() { createSettings(); });
+    connect(m_emptyCreate, &QPushButton::clicked, this, [this]() { createSettings(); });
     connect(m_rendererCombo, &QComboBox::currentIndexChanged, this, [this](int) {
         if (m_refreshing) return;
         const std::string id = m_rendererCombo->currentData().toString().toStdString();
@@ -1036,6 +1035,7 @@ void RenderSettingsViewPanel::refresh() {
     fillRendererCombo();
     m_stack->setCurrentIndex(settingsPrim() || passPrim() ? 1 : 0);
     m_createButton->setEnabled(currentStage() != nullptr);
+    m_emptyCreate->setEnabled(currentStage() != nullptr);
     m_refreshing = false;
     refreshValues();
     refreshDisplay();
