@@ -74,7 +74,7 @@ A `RenderCamera` is the camera at the image's aspect ratio:
 Which camera it is:
 - **The viewport's:** its vertical field of view (45°) is kept, so a wider image shows more
   at the sides.
-- **A camera prim's:** `UsdGeom.Camera.GetCamera()` at the default time. Its horizontal
+- **A camera prim's:** `UsdGeom.Camera.GetCamera()` at the panel's time (§8). Its horizontal
   field of view is kept, as its aperture frames it. An orthographic one's `ortho_width` is
   its horizontal aperture in scene units.
 - **No viewport on the stage:** the last camera sent. Before any, 10 units back from the
@@ -220,8 +220,9 @@ A C++ plugin can subclass `RenderViewPanel` directly:
 
 ## 8. Limits
 
-- **Time:** cameras and edits are at the default time, not the timeline's, until the renderers
-  draw the time it shows ([ANIMATION.md](ANIMATION.md) phase 5).
+- **Time:** no longer a limit. Cameras and edits were at the default time until
+  [ANIMATION.md](ANIMATION.md) phase 5; since then they are at the stage's time
+  (`renderTime()`), which the panel hands its renderer (§6.6 there).
 - **One image:** the panel shows one RGBA image. AOVs, tiles in progress, and HDR or
   exposure controls are the renderer's for now.
 - **Hiding the tab** stops rendering but keeps the renderer's process. Only deleting the panel

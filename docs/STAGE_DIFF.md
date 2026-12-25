@@ -5,8 +5,12 @@ variant selections, composition. It's shown in a **Stage Diff** view panel insid
 printed by **`usdcc_node diff`** for scripts and CI.
 
 **Status:** planned 2026-12-11 ([#275](https://github.com/olihey/usdcc/issues/275)). Phases 1 to 5
-written on `issue-275-stage-diff` (§12 to §14); MCP waits for the MCP server. "Checked" means read in this repository or in OpenUSD's
-sources at the pinned commit (`deps/usd.json`); everything else is an assumption until it's tried.
+are built (§12 to §14) and on `master` since 2026-12-12
+([#281](https://github.com/olihey/usdcc/pull/281)), but for the MCP tool: the server isn't built
+([MCP.md](MCP.md)). §12 to §14 were written the day before, so what they say wasn't compiled or
+run is from then; CI builds it and runs its tests. "Checked" means read in this repository or in
+OpenUSD's sources at the pinned commit (`deps/usd.json`); everything else is an assumption until
+it's tried.
 
 ## 1. Decisions
 

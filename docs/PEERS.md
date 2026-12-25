@@ -518,7 +518,7 @@ def add_note(room, plugin, prim_path, text):
 *As built* (2026-11-26): [src/python/usdcc/peers.py](../src/python/usdcc/peers.py) over
 `_usdcc_app`'s `peers_*` and `room_*` functions (`src/cpp/scripting/src/peers_module.cpp`), on the
 app's `PeersController` (`usdcc::scripting::setPeersController()`, which `app/peers_setup.cpp` calls). All of
-the table but transfers (`send_file`, `on_file`), which come with phase 5's rest. Also
+the table but transfers (`send_file`, `on_file`), which came with phase 5's rest (§14.7). Also
 `room.channel(…).send_private()`, `on_refused()`, `room.on("peer_joined" | "peer_left" |
 "closed")`, `room.find(name)`, and `host(…, through_relay=, on_network=)`: `through_relay` is
 `True` for the first relay of Settings > Peers > Relays or a relay's name, and `relays()` lists
@@ -648,7 +648,8 @@ the list is turned down whole, and logged. A room this instance hosts lets every
 them, as it lets them chat; the hub lets only itself and the services it names. Settings > Peers
 > Show notifications as toasts, and Do Not Disturb, turn the toasts off; the lines stay. The
 same id replaces the toast that is up by closing it and showing the new one. Sending from
-usdcc's own Python waits for `usdcc.peers`; from another program it is `usdcc_peers` (§9).
+usdcc's own Python is `room.notify()` of `usdcc.peers` (§8.2); from another program it is
+`usdcc_peers` (§9).
 
 ### 10.3 Sending things
 
@@ -958,8 +959,9 @@ path as a link, and a late joiner gets the chat so far.
   that ends or refuses.
 - **The status bar** says the rooms and how many are in them, and opens the panel.
 - **Settings > Peers** (§11): name, color, looking on the network, port, asking before a join by
-  link, chat toasts. Muted rooms and people and the trusted keys are kept in `usdcc.ini`. Not yet:
-  rooms joined at start (phase 3), relay URLs (phase 4), the inbox's limit (phase 5).
+  link, chat toasts. Muted rooms and people and the trusted keys are kept in `usdcc.ini`. Not yet
+  then, and there since: rooms joined at start (§14.5), relays (§14.6), the inbox's limit
+  (§14.7).
 - **Deploy:** also `libsodium.dll` beside `usdcc.exe`, and Qt's TLS plugin `tls/qschannelbackend.dll`
   (Windows' own TLS: without a TLS plugin Qt Network warns "No functional TLS backend was found",
   and `wss://` to a relay can't work), which `tools/deploy.py` checks for.

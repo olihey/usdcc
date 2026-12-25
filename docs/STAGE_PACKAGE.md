@@ -203,7 +203,7 @@ MCP take the same options, for deliveries nobody watches.
 
 ## 10. What is built
 
-Phases 1 and 2, with `#228`:
+Phases 1 and 2, for #228 (merged as #336):
 
 - **`usdcc/usd/stage_package.h`**: `scanPackage()` (writes nothing), `writePackage()` (into a
   temporary sibling, renamed when done) and `checkPackage()` (the package opened with an empty

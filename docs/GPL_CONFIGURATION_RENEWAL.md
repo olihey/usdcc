@@ -15,7 +15,8 @@ Not legal advice: licence readings here are ours, from the texts.
 
 1. **Qt HTTP Server in the standard release.** This affects more than this review; see §3.
    It doesn't block the GPL configuration, but it should be decided before either
-   configuration is released again.
+   configuration is released again. *Decided and done (#125): option (a) of §3, with the
+   gate in `tools/deploy.py`.*
 2. **Python on Linux.** The configuration shipped Ubuntu 24.04's Python 3.12, with Ubuntu's
    exact source packages as its source. The pin is now 3.13.12, which Ubuntu 24.04 doesn't
    package. Options:
@@ -82,7 +83,9 @@ lists every standard dependency as permissive or LGPL, which is no longer true.
 - Also add a gate to `tools/deploy.py` or the release check that fails on any GPL-only Qt
   module (HttpServer, Charts, DataVisualization and others) in the standard configuration.
 
-This is its own task, separate from this renewal.
+This is its own task, separate from this renewal. Done since: the guests' page is served
+without Qt HTTP Server (#125), and `tools/deploy.py` fails a standard deploy that has one of
+`GPL_ONLY_QT_MODULES`. Releases from 26.11.1 to 26.11.11 had the library.
 
 ## 4. The work, step by step
 
