@@ -47,7 +47,9 @@ namespace {
 void settle() {
     QElapsedTimer timer;
     timer.start();
-    while (timer.elapsed() < 60) QApplication::processEvents();
+    // A few passes however long one takes: a dialog runs inside a pass, which can outlast
+    // the 60 ms, and the rows it changes are rebuilt in the next one.
+    for (int passes = 0; passes < 3 || timer.elapsed() < 60; ++passes) QApplication::processEvents();
 }
 
 // Runs `answer` on the connection dialog that opens next.
