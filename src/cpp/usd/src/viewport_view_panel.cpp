@@ -12,6 +12,7 @@
 #include "usdcc/ui/app_settings.h"
 #include "usdcc/usd/color_management.h"
 #include "usdcc/usd/hydra_viewport_window.h"
+#include "usdcc/usd/file_drop.h"
 #include "usdcc/usd/camera_framing.h"
 #include "usdcc/usd/camera_gizmos.h"
 #include "usdcc/usd/layer_stack.h"
@@ -54,6 +55,7 @@
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QSettings>
 #include <QDoubleSpinBox>
 #include <QElapsedTimer>
@@ -937,6 +939,45 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
         makeActive();
         if (dockManager()) dockManager()->setDockWidgetFocused(this);
     });
+    // Files dragged in from the file manager (docs/in-progress/FILE_DROP.md §3): a new prim under
+    // the default prim, at the point under the cursor.
+    HydraViewportWindow::DropHandler dropHandler;
+    // Not named `data`: QWidget has a member of that name, which GCC's -Wshadow reports.
+    dropHandler.takes = [](const QMimeData* mime) { return !file_drop::droppedFiles(mime).empty(); };
+    dropHandler.hint = [this](const QMimeData* mime, const HydraViewportWindow::DropPlace& place, Qt::KeyboardModifiers modifiers) {
+        HydraViewportWindow::DropHint hint;
+        const StageRefPtr dropStage = currentStage();
+        QString problem;
+        const file_drop::Target target = file_drop::viewportTarget(dropStage, place.hit, place.ray, place.right, &problem);
+        if (!problem.isEmpty()) {
+            hint.note = problem;
+            hint.refused = true;
+            return hint;
+        }
+        const file_drop::Plan plan = file_drop::plan(dropStage, file_drop::droppedFiles(mime), target, modifiers);
+        hint.note = plan.ok() ? plan.note : plan.refusal;
+        hint.refused = !plan.ok();
+        if (plan.ok()) hint.point = target.point;
+        return hint;
+    };
+    dropHandler.drop = [this](const QMimeData* mime, const HydraViewportWindow::DropPlace& place, Qt::KeyboardModifiers modifiers) {
+        const StageRefPtr dropStage = currentStage();
+        if (!dropStage || !m_undoManager) return;
+        const std::vector<std::string> files = file_drop::droppedFiles(mime);
+        const file_drop::Target target = file_drop::viewportTarget(dropStage, place.hit, place.ray, place.right);
+        // Queued: out of the window's drop event, which the source's drag is waiting on.
+        QMetaObject::invokeMethod(
+            this,
+            [this, dropStage, files, target, modifiers]() {
+                // The panel dropped on is the one worked in now, as after a click in it.
+                makeActive();
+                if (dockManager()) dockManager()->setDockWidgetFocused(this);
+                // this->: the constructor parameter `stageManager` shadows the accessor here.
+                file_drop::dropInteractively(*this->stageManager(), *m_undoManager, dropStage, files, target, modifiers, this);
+            },
+            Qt::QueuedConnection);
+    };
+    m_viewport->setDropHandler(std::move(dropHandler));
     // Delete, on the stage's selection, as in the Outliner (docs/done/PRIM_DELETE.md).
     connect(m_viewport, &HydraViewportWindow::deleteRequested, this, [this]() {
         const StageRefPtr currentStageNow = currentStage();
