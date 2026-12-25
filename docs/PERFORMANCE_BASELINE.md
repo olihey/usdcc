@@ -36,6 +36,10 @@ all, and one is far worse than §4 says:
 §5 ranks what to fix, with the file and line each profile points at. Each has an issue:
 #210 to #214 in the order above, and #215 for the smaller ones.
 
+All five are fixed since (#218, #219, #222); §5 says under each what the fix measured. Open
+are #215's smaller ones and #221, a selection of many instances that aren't all of their
+siblings. The numbers above and in §4 are the run before the fixes: it hasn't been repeated.
+
 ## 2. Machine, build and method
 
 | | |
@@ -214,6 +218,11 @@ the call. Profile: 98% of the delete is in usdcc's own code at `undo_manager.cpp
   sets in `childListInverse` and its lambda. Expected: from O(k·n²) to O(n), from minutes
   to milliseconds.
 
+- **Since #210's fix (#219):** a run of sets of one child list is one inverse, worked out
+  with hash sets. Its test deletes every other one of 10,000 siblings, undoes and redoes
+  it: 0.3 s, 0.03 s and 0.04 s where the old recorder took 36 s, 138 s and 135 s. The
+  table in §4 is still the run before it.
+
 ### 2. Outliner: one removal per parent through `QSortFilterProxyModel`: §4 #1, a part #184 left (#211)
 
 `delete` and `redo` on `deep_100k`: 85 s and 54 s, after a call that returns in 0.4 s.
@@ -235,6 +244,10 @@ create_mapping_recursive` 19%, `rowsAboutToBeRemoved` 14%, `source_to_proxy` 13%
   `layoutAboutToBeChanged`/`layoutChanged`, or reset with the view state saved, instead
   of per-parent removals. Or let the proxy pass through unchanged while no filter is
   set, so it keeps no mapping of its own.
+
+- **Since #211's fix (#218):** past 16 row signals, the rest of a resync goes inside one
+  layout change. `deep_100k`, offscreen, median of 3: delete 79 s → 1.6 s, redo 46 s →
+  1.1 s.
 
 ### 3. The selection outline with instances, and its first build: §4 #3 (#212)
 
@@ -303,6 +316,10 @@ On screen, `OutlinerViewPanel::expandAncestors` (`outliner_view_panel.cpp:633`, 
 - **Fix:** past a threshold, one `dataChanged` over each changed parent's full child
   range, or one for the whole column. Skip `expandAncestors` for very large selections,
   or expand with a single `expandRecursively` on the common ancestors.
+
+- **Since #214's fix (#218):** a selection change is one `dataChanged` per parent over its
+  changed rows, and the Outliner opens a selection's ancestors with one layout. Clearing a
+  100k selection on `deep_100k`, offscreen: 351 → 104 ms.
 
 ### Smaller, already known, measured here (#215)
 

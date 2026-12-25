@@ -83,7 +83,9 @@ All checked.
     ETag.
   - No notice of a change on a server: a change is seen at the next resolve or Reload.
   - No conditional fetch: the resolver passes no ETag
-    ([caching_resolver.cpp](../src/cpp/assets/src/caching_resolver.cpp)).
+    ([caching_resolver.cpp](../src/cpp/assets/src/caching_resolver.cpp)). The `usdcc://`
+    protocol's own fetch sends the one it has since it was built
+    ([ASSET_SERVER_IMPLEMENTATION.md](ASSET_SERVER_IMPLEMENTATION.md) §5.3).
   - No certificate authority of a studio's own: nothing in
     [http_client.cpp](../src/cpp/assets/src/http_client.cpp) sets one, so a self-signed server
     is unreachable.
@@ -252,8 +254,8 @@ with their fields.
 3. usdcc sends the bytes to the store with those headers. The store answers `200` with the new
    ETag and version; `412` when someone saved in between; `400` when the content isn't what was
    promised; `403` when a header was changed or the URL has run out.
-4. The store posts its event (§8.1). The server updates the index, makes the revision (§6) and
-   runs the rules (§8.4).
+4. The store posts its event (§8.1). The server updates the index and runs the rules (§8.4).
+   A save makes no revision: a publish does (§6).
 
 - **No call to finish an upload.** The store takes a whole file or none, and decides between two
   writers by itself (tried, sixteen at once). A reader never sees half a file.
@@ -386,8 +388,9 @@ revision is a file's, not a folder's ([FILE_REVISIONS.md](FILE_REVISIONS.md), as
   usdcc forgets its answers for those paths and offers "A new revision of Crate. Reload?".
 - **A feed the server can't continue** (its log was lost, `n` is too old) says so, and usdcc asks
   about everything once.
-- **One request for an item:** the manifest says every file and hash, so usdcc knows what it
-  already has and fetches the rest together, before a stage needs them.
+- **One request for several files:** `POST /urls` signs each file it's given, pinned or not,
+  so usdcc can fetch what a stage needs together. A manifest is of one file since revisions
+  are per file ([FILE_REVISIONS.md](FILE_REVISIONS.md) §3), so there is no item to fetch whole.
 - **Offline:** a pinned revision whose answers and files are in the cache opens with no server.
 - **Client work this needs** (§10): answers can be forgotten from outside the resolver.
 
@@ -562,8 +565,9 @@ class Products:
 | **The store's S3 side:** rclone (also as a mounted drive), Cyberduck, Mountain Duck, any S3 library | Pipeline machines; an artist who needs a drive | A login of the store's, made by the studio's administrator |
 | **The store's WebDAV side** (RustFS has one, checked online, not tried) | The OS's own drives | The same login. Limits below |
 
-- **A change made that way is still known:** the store posts it (§8.1), versions it and the
-  server makes its revision (§6). Tried with the SDK.
+- **A change made that way is still known:** the store posts it (§8.1) and versions it, and
+  the server's index follows. Tried with the SDK. It makes no revision until someone publishes
+  the file (§6).
 - **What that way doesn't have:**
   - It sees the bucket as it is: `.asset_info` is there, virtual assets and revision paths
     aren't. Old versions are reached by S3's own means.

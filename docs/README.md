@@ -27,6 +27,8 @@ Step by step, in [guides](guides/README.md):
 | [USDA_VIEW.md](USDA_VIEW.md) | A layer or the flattened stage as USDA text, to read and to edit |
 | [SHOW_PRIMS.md](SHOW_PRIMS.md) | A look into a file's prims without opening it as a stage |
 | [VALIDATION.md](VALIDATION.md) | Checking a stage with OpenUSD's validators and rules written in Python |
+| [STAGE_DIFF.md](STAGE_DIFF.md) | What differs between two stages or two layers: the Stage Diff panel, `usdcc_node diff` and Python |
+| [STAGE_PACKAGE.md](STAGE_PACKAGE.md) | File > Package Stage: a stage and all its files in one folder; a zip, a usdz and a flattened package are planned |
 
 ### Prims and attributes
 
@@ -79,6 +81,7 @@ Step by step, in [guides](guides/README.md):
 | Page | What it covers |
 |---|---|
 | [FINAL_RENDER.md](FINAL_RENDER.md) | Rendering frames to files with any renderer |
+| [RENDER_PASSES.md](RENDER_PASSES.md) | Render passes: choosing which objects each render has, in the Render Settings panel, final renders and the viewport |
 | [RENDER_NODE.md](RENDER_NODE.md) | `usdcc_node`: rendering and validating without a window, and its queue |
 | [RENDER_VIEW_PANEL.md](RENDER_VIEW_PANEL.md) | The panel a renderer that isn't a Hydra delegate draws into |
 | [USD_PLUGINS.md](USD_PLUGINS.md) | Renderer and file format packs: Arnold, Cycles, MoonRay, Gatling, Adobe's file formats |
@@ -104,7 +107,12 @@ Step by step, in [guides](guides/README.md):
 | [HTTP_RESOLVER.md](HTTP_RESOLVER.md) | `http://` and `https://` asset paths |
 | [WEBDAV_RESOLVER.md](WEBDAV_RESOLVER.md) | `webdav://` asset paths, reading and writing |
 | [S3_RESOLVER.md](S3_RESOLVER.md) | `s3://` asset paths |
-| [ASSET_SERVER.md](ASSET_SERVER.md) | The asset server, and `usdcc://` asset paths into its libraries (§15.1). Setting one up: [guides/ASSET_SERVER.md](guides/ASSET_SERVER.md) |
+| [ASSET_SERVER.md](ASSET_SERVER.md) | The asset server, and `usdcc://` asset paths into its libraries (§15.1). Metadata, events, tasks and virtual assets are planned (§15). Setting one up: [guides/ASSET_SERVER.md](guides/ASSET_SERVER.md) |
+| [ASSET_SERVER_IMPLEMENTATION.md](ASSET_SERVER_IMPLEMENTATION.md) | How that server is built, pull request by pull request, and what's built so far |
+| [ASSET_SERVER_WEB.md](ASSET_SERVER_WEB.md) | The web page the asset server serves: libraries, labels, uploads, and managing users and libraries |
+| [FILE_REVISIONS.md](FILE_REVISIONS.md) | Revisions per file on the asset server, pinned as `test.usda@3` |
+| [REVISION_LABELS.md](REVISION_LABELS.md) | A list of labels per library on the asset server, unique and shared ones, and labels in the Open dialog with a filter |
+| [ASSET_PATH_ACTIONS.md](ASSET_PATH_ACTIONS.md) | A resolver's own actions on asset paths, in every menu of a path: picking a revision, labels, its other commands |
 | [ASSET_PICKER.md](ASSET_PICKER.md) | The dialog that browses local files and servers |
 | [ASSET_SOURCES.md](ASSET_SOURCES.md) | Several asset configurations at once, one per studio |
 
@@ -184,15 +192,7 @@ next to Houdini, Maya and Blender, in the order to add it.
 | Page | What it plans |
 |---|---|
 | [ASSET_BROWSER.md](ASSET_BROWSER.md) | A panel of models, materials, textures and HDRIs, with thumbnails and libraries |
-| [ASSET_SERVER.md](ASSET_SERVER.md) | A small server for those libraries |
-| [ASSET_SERVER_IMPLEMENTATION.md](ASSET_SERVER_IMPLEMENTATION.md) | How that server is built, pull request by pull request, and what's built so far |
-| [ASSET_SERVER_WEB.md](ASSET_SERVER_WEB.md) | A web page the asset server serves: libraries, labels, uploads, and managing users and libraries |
-| [ASSET_PATH_ACTIONS.md](ASSET_PATH_ACTIONS.md) | A resolver's own actions on asset paths: picking a revision, approving one, its other commands (phases 1 and 2 are built: commands in every menu of a path, and calling the server) |
-| [FILE_REVISIONS.md](FILE_REVISIONS.md) | Revisions per file on the asset server, `test.usda@3` instead of a pinned folder (planned, not built) |
-| [REVISION_LABELS.md](REVISION_LABELS.md) | A list of labels per library on the asset server, unique and shared ones, and labels in the Open dialog with a filter (built) |
 | [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) | Copy and paste of prims, Duplicate, Make Local, flattening |
-| [RENDER_PASSES.md](RENDER_PASSES.md) | Render passes: choosing which objects each render has, in the Render Settings panel, final renders and the viewport |
-| [STAGE_PACKAGE.md](STAGE_PACKAGE.md) | File > Package Stage: a stage and all its files in one folder, zip or usdz |
 | [FILE_DROP.md](FILE_DROP.md) | Dropping files onto the viewport, the Outliner and other panels |
 | [BLENDER_IMPORT.md](BLENDER_IMPORT.md) | Importing `.blend` files |
 | [PYTHON_RESOLVER.md](PYTHON_RESOLVER.md) | Answering asset paths from a studio's own system, in Python |
