@@ -19,7 +19,7 @@ what still points at a prim once it's gone.
 - **`deletePrimsAsking()`** (prim_context_menu.h) is what the key and the menu call. It asks only when some prim can't simply be
   removed (§4), then drops the deleted prims from the selection.
 - **One undo step,** named for what it did: "Delete Chair", "Deactivate Chair", "Delete 3 Prims". It records every layer it changes
-  (`UndoManager::applyAcrossLayers()`), as Move does.
+  (`UndoManager::applyAcrossLayers()`), as Move does. A caller can name the step itself: Edit > Cut does ("Cut Chair").
 
 ## 2. Each prim falls into one case
 

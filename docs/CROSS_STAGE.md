@@ -9,9 +9,10 @@ This page plans what is particular to two stages. The copy itself and its fix-up
 follow [FILE_DROP.md](FILE_DROP.md) §2 to §5.
 
 **Status:** planned 2026-12-18 ([#314](https://github.com/olihey/usdcc/issues/314)). Built:
-phase 1, the copy with its fix-ups and Copy, Cut, Paste and Duplicate on it (§11.1), which
-already work between two stages. Nothing else is built. "Checked" below means read in this
-repository; everything else is an assumption until it's tried.
+phase 1, the copy with its fix-ups and Copy, Cut, Paste and Duplicate on it (§11.1), and
+phase 2, the clipboard between two stages with a Cut pasted elsewhere told as a move (§11.2).
+Nothing else is built. "Checked" below means read in this repository; everything else is an
+assumption until it's tried.
 
 ## 1. Decisions
 
@@ -29,7 +30,8 @@ Taken 2026-12-18:
   are the keys of the system's own link drag, but usdcc reads the keys itself, on every system,
   and ignores the action the drop carries. Shift alone stays the payload of a file drop.
 - **Cut in one stage and Paste in another is allowed,** as two undo steps, one on each stage's
-  stack. The notification says so ("Moved Chair to shot_020.usda. Undo in each stage.").
+  stack. The notification says so: "Moved Chair to shot_020.usda", with "Undo in each stage:
+  the paste here, the cut in set.usda." under it.
 - **A reference to a source that isn't saved shows a warning to save it first** (§5.2). It is the
   one dialog a drop can raise, and only when the reference can't be made as asked. The same for
   a source with unsaved changes: the reference isn't made until they're saved.
@@ -487,8 +489,8 @@ Outliner's empty space.
 - **Paste** goes under the one selected prim, else under the default prim, else to the root,
   where the prim stood (§8.1). It leaves the selection alone: a second paste lands beside the
   first, and the Outliner shows what came.
-- **Cut** is a copy and then a delete as the Delete key does it, with its question: the undo
-  step is the delete's.
+- **Cut** is a copy and then a delete as the Delete key does it, with its question, as one
+  undo step named for the cut (§11.2).
 - **Duplicate** (Ctrl+D) puts each prim beside itself, whatever their parents, as one step, and
   selects the copies. It doesn't use the clipboard.
 - **The keys** are the Outliner tree's and the viewport's, as Delete's are, not the window's:
@@ -502,6 +504,34 @@ Left from [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) phase 2:
   puts a prim back under the same parent path on another machine, which may run an older usdcc;
   moving them onto the snapshot changes both.
 - **Paste Flattened** comes with Paste Special in phase 4.
+
+### 11.2 What phase 2 has
+
+Copy and Paste between two stages came with phase 1's commands. Phase 2 adds what makes a Cut
+pasted elsewhere a move, and what the clipboard says of its source:
+
+- **The origin.** Beside the snapshot the clipboard holds §3's fields, as JSON under
+  `application/x-usdcc-prim-origin` (`prim_clipboard::Origin`, read with `origin()`): the
+  process id, the source stage's `cacheId()`, its root layer's identifier and whether that is a
+  file, the paths of the top-most prims, whether they were cut, and an id that tells one copy
+  from the next. Plain USDA text has none. Phase 3's drag carries the same fields, and phase
+  4's Paste as Reference reads them.
+- **Cut is one step, "Cut Chair"** or "Cut 3 Prims", on the source's stack.
+  `prim_actions::deletePrims()` takes the step's text for that. The clipboard says the prims
+  were cut only once they're gone: a cut whose delete is cancelled or refused leaves them as
+  copied.
+- **The first paste of cut prims into another stage is the move.** It is still a "Paste Chair"
+  step there, and a toast says "Moved Chair to shot_020.usda", with "Undo in each stage: the
+  paste here, the cut in set.usda." A second paste of the same clipboard is a copy and says
+  nothing. So is a paste back into the stage they were cut from, whose own stack has both
+  steps.
+- **Another usdcc** pasting cut prims is told the same: the stage's number means a stage only
+  in the usdcc that wrote it, so the process id is compared first. It also decides whether an
+  unsaved source's name can mean the stage pasted into, which phase 1 took from who owns the
+  clipboard.
+
+Not built: a cut pasted into another stage isn't undone as one. That is §1's decision, and
+§9's reason: the two stages have a stack each.
 
 ## 12. Open questions
 

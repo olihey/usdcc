@@ -942,7 +942,8 @@ bool deleteInEditTarget(const PXR_NS::UsdStageRefPtr& usdStage, const PXR_NS::Sd
     return !left || !left.IsActive();
 }
 
-QString deletePrims(UndoManager& undo, const StageRefPtr& stage, const std::vector<PXR_NS::SdfPath>& paths, DeleteMode mode) {
+QString deletePrims(UndoManager& undo, const StageRefPtr& stage, const std::vector<PXR_NS::SdfPath>& paths, DeleteMode mode,
+                    const QString& description) {
     const PXR_NS::UsdStageRefPtr& usdStage = stage->usdStage();
     const DeletePlan plan = planDelete(usdStage, paths);
     std::vector<PXR_NS::SdfPath> removeHere, removeEverywhere, deactivate, all;
@@ -977,7 +978,7 @@ QString deletePrims(UndoManager& undo, const StageRefPtr& stage, const std::vect
     const QString verb = removed.empty() ? tr("Deactivate") : tr("Delete");
 
     QString why;
-    const bool done = undo.applyAcrossLayers(stage, layers, describe(verb, all), [&]() {
+    const bool done = undo.applyAcrossLayers(stage, layers, description.isEmpty() ? describe(verb, all) : description, [&]() {
         {
             // One recomposition and one notice for them all, not one per prim. The prims
             // are top-most, none under another, so each is still there to edit.

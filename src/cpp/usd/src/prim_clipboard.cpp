@@ -14,9 +14,13 @@
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QAction>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QKeyEvent>
 #include <QMenu>
 #include <QMimeData>
+#include <QUuid>
 
 #include <algorithm>
 
@@ -55,27 +59,114 @@ void select(StageManager* stageManager, const StageRefPtr& stage, const std::vec
     if (stageManager && !paths.empty()) stageManager->setSelectedPaths(stage, paths);
 }
 
-}  // namespace
+Origin originOf(const StageRefPtr& stage, const prim_copy::Snapshot& snapshot) {
+    Origin from;
+    from.process = QCoreApplication::applicationPid();
+    from.stage = stage->cacheId();
+    const SdfLayerHandle root = stage->usdStage()->GetRootLayer();
+    from.rootLayer = root->GetIdentifier();
+    from.savedFile = !root->IsAnonymous();
+    from.paths = snapshot.sourcePaths;
+    from.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    return from;
+}
 
-QString copy(const StageRefPtr& stage, const std::vector<SdfPath>& paths) {
-    if (!stage) return tr("There's no stage to copy from");
-    const prim_copy::Snapshot snapshot = prim_copy::copySnapshot(stage, paths);
-    if (!snapshot.ok()) return snapshot.error;
+// Puts a snapshot on the clipboard, with where it is from.
+QString put(const prim_copy::Snapshot& snapshot, const Origin& from) {
     QClipboard* clipboard = QGuiApplication::clipboard();
     if (!clipboard) return tr("There's no clipboard");
     const QByteArray text = QByteArray::fromStdString(prim_copy::snapshotText(snapshot));
     auto* data = new QMimeData;
     data->setData(QString::fromLatin1(kMimeType), text);
+    data->setData(QString::fromLatin1(kOriginMimeType), originData(from));
     data->setText(QString::fromUtf8(text));
     clipboard->setMimeData(data);
     return {};
 }
 
+// "Chair", or "3 prims".
+QString named(const std::vector<SdfPath>& paths) {
+    return paths.size() == 1 ? qs(paths.front().GetName()) : tr("%1 prims").arg(paths.size());
+}
+
+// The id of the cut whose paste was already taken for the move it is. A second paste of the
+// same clipboard adds a copy.
+QString& pastedCut() {
+    static QString id;
+    return id;
+}
+
+}  // namespace
+
+bool Origin::fromThisProcess() const { return known() && process == QCoreApplication::applicationPid(); }
+
+QString Origin::stageName() const { return qs(SdfLayer::GetDisplayNameFromIdentifier(rootLayer)); }
+
+QByteArray originData(const Origin& origin) {
+    QJsonArray paths;
+    for (const SdfPath& path : origin.paths) paths.append(qs(path.GetString()));
+    const QJsonObject fields{
+        // As text: a process id can be more than a JSON number holds exactly.
+        {QStringLiteral("process"), QString::number(origin.process)},
+        {QStringLiteral("stage"), QString::number(origin.stage)},
+        {QStringLiteral("rootLayer"), qs(origin.rootLayer)},
+        {QStringLiteral("savedFile"), origin.savedFile},
+        {QStringLiteral("paths"), paths},
+        {QStringLiteral("cut"), origin.cut},
+        {QStringLiteral("id"), origin.id},
+    };
+    return QJsonDocument(fields).toJson(QJsonDocument::Compact);
+}
+
+Origin originFromData(const QByteArray& data) {
+    Origin origin;
+    const QJsonObject fields = QJsonDocument::fromJson(data).object();
+    bool processOk = false;
+    bool stageOk = false;
+    const qint64 process = fields.value(QStringLiteral("process")).toString().toLongLong(&processOk);
+    const long stage = static_cast<long>(fields.value(QStringLiteral("stage")).toString().toLongLong(&stageOk));
+    if (!processOk || !stageOk || process == 0) return origin;
+    origin.process = process;
+    origin.stage = stage;
+    origin.rootLayer = fields.value(QStringLiteral("rootLayer")).toString().toStdString();
+    origin.savedFile = fields.value(QStringLiteral("savedFile")).toBool();
+    for (const QJsonValue& value : fields.value(QStringLiteral("paths")).toArray()) {
+        const std::string path = value.toString().toStdString();
+        if (SdfPath::IsValidPathString(path)) origin.paths.emplace_back(path);
+    }
+    origin.cut = fields.value(QStringLiteral("cut")).toBool();
+    origin.id = fields.value(QStringLiteral("id")).toString();
+    return origin;
+}
+
+Origin origin() {
+    const QClipboard* clipboard = QGuiApplication::clipboard();
+    const QMimeData* data = clipboard ? clipboard->mimeData() : nullptr;
+    // Only beside a snapshot: alone it says nothing of what plain text on the clipboard is.
+    if (!data || !data->hasFormat(QString::fromLatin1(kMimeType)) || !data->hasFormat(QString::fromLatin1(kOriginMimeType))) return {};
+    return originFromData(data->data(QString::fromLatin1(kOriginMimeType)));
+}
+
+QString copy(const StageRefPtr& stage, const std::vector<SdfPath>& paths) {
+    if (!stage) return tr("There's no stage to copy from");
+    const prim_copy::Snapshot snapshot = prim_copy::copySnapshot(stage, paths);
+    if (!snapshot.ok()) return snapshot.error;
+    return put(snapshot, originOf(stage, snapshot));
+}
+
 QString cut(UndoManager& undo, StageManager* stageManager, const StageRefPtr& stage, const std::vector<SdfPath>& paths,
             QWidget* dialogParent) {
-    if (const QString why = copy(stage, paths); !why.isEmpty()) return why;
-    deletePrimsAsking(undo, stageManager, stage, paths, dialogParent);
-    return {};
+    if (!stage) return tr("There's no stage to cut from");
+    const prim_copy::Snapshot snapshot = prim_copy::copySnapshot(stage, paths);
+    if (!snapshot.ok()) return snapshot.error;
+    Origin from = originOf(stage, snapshot);
+    if (const QString why = put(snapshot, from); !why.isEmpty()) return why;
+    const QString description = snapshot.sourcePaths.size() == 1 ? tr("Cut %1").arg(qs(snapshot.sourcePaths.front().GetName()))
+                                                                 : tr("Cut %1 Prims").arg(snapshot.sourcePaths.size());
+    if (!deletePrimsAsking(undo, stageManager, stage, paths, dialogParent, description)) return {};
+    // Cut only now that they're gone: a paste elsewhere is then a move.
+    from.cut = true;
+    return put(snapshot, from);
 }
 
 bool canPaste() { return !clipboardText().isEmpty(); }
@@ -89,24 +180,37 @@ prim_actions::CreateTarget pasteTarget(const StageRefPtr& stage, const std::vect
     return prim_actions::createTarget(stage, selection.size() == 1 ? selection : std::vector<SdfPath>());
 }
 
-prim_copy::Copied paste(UndoManager& undo, const StageRefPtr& stage, const std::vector<SdfPath>& selection,
-                        const prim_copy::Options& options) {
-    prim_copy::Copied refused;
+Pasted paste(UndoManager& undo, const StageRefPtr& stage, const std::vector<SdfPath>& selection, const prim_copy::Options& options) {
+    Pasted refused;
     const QString text = clipboardText();
     if (text.isEmpty()) {
         refused.error = tr("The clipboard holds no prims");
         return refused;
     }
     prim_copy::Snapshot snapshot = prim_copy::snapshotFromText(text.toStdString());
-    // An unsaved stage's name means that stage only in the program it was copied in.
+    // An unsaved stage's name means that stage only in the usdcc it was copied in.
+    const Origin from = origin();
     const QClipboard* clipboard = QGuiApplication::clipboard();
-    if (clipboard && !clipboard->ownsClipboard() && SdfLayer::IsAnonymousLayerIdentifier(snapshot.source)) snapshot.source.clear();
+    const bool copiedHere = from.known() ? from.fromThisProcess() : clipboard && clipboard->ownsClipboard();
+    if (!copiedHere && SdfLayer::IsAnonymousLayerIdentifier(snapshot.source)) snapshot.source.clear();
     const prim_actions::CreateTarget target = pasteTarget(stage, selection);
     if (!target.problem.isEmpty()) {
         refused.error = target.problem;
         return refused;
     }
-    return prim_copy::copyPrims(undo, stage, snapshot, target.parent, options);
+    Pasted pasted;
+    static_cast<prim_copy::Copied&>(pasted) = prim_copy::copyPrims(undo, stage, snapshot, target.parent, options);
+    if (pasted.ok() && from.cut && from.id != pastedCut()) {
+        pastedCut() = from.id;
+        // Back into the stage they were cut from, they moved inside it: its own stack has both
+        // steps.
+        const bool sameStage = from.fromThisProcess() && from.stage == stage->cacheId();
+        if (!sameStage) {
+            pasted.moved = tr("Moved %1 to %2").arg(named(from.paths), qs(stage->usdStage()->GetRootLayer()->GetDisplayName()));
+            pasted.movedFrom = from.stageName();
+        }
+    }
+    return pasted;
 }
 
 prim_copy::Copied duplicate(UndoManager& undo, StageManager* stageManager, const StageRefPtr& stage, const std::vector<SdfPath>& paths) {
@@ -195,10 +299,17 @@ bool run(Command command, UndoManager& undo, StageManager* stageManager, const S
             title = "Can't cut";
             why = selected.empty() ? tr("No prim is selected") : cut(undo, stageManager, stage, selected, dialogParent);
             break;
-        case Command::Paste:
+        case Command::Paste: {
             title = "Can't paste";
-            why = paste(undo, stage, selected).error;
+            const Pasted pasted = paste(undo, stage, selected);
+            why = pasted.error;
+            if (!pasted.moved.isEmpty()) {
+                const usdcc::core::ToastRequest moved{.kind = usdcc::core::ToastKind::Info, .title = pasted.moved.toStdString()};
+                USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Info, "usdcc.stage", moved, "{}",
+                                   tr("Undo in each stage: the paste here, the cut in %1.").arg(pasted.movedFrom).toStdString());
+            }
             break;
+        }
         case Command::Duplicate:
             title = "Can't duplicate";
             why = duplicate(undo, stageManager, stage, selected).error;

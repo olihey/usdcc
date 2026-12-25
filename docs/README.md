@@ -28,7 +28,7 @@ Step by step, in [guides](guides/README.md):
 | [SHOW_PRIMS.md](SHOW_PRIMS.md) | A look into a file's prims without opening it as a stage |
 | [VALIDATION.md](VALIDATION.md) | Checking a stage with OpenUSD's validators and rules written in Python |
 | [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) | Copy, Cut, Paste and Duplicate of prims; Make Local, Extract to File and flattening are planned |
-| [CROSS_STAGE.md](CROSS_STAGE.md) | Prims between two open stages: the clipboard works; dragging, referencing and moving are planned |
+| [CROSS_STAGE.md](CROSS_STAGE.md) | Prims between two open stages: the clipboard works, and a Cut pasted elsewhere is a move; dragging and referencing are planned |
 | [STAGE_DIFF.md](STAGE_DIFF.md) | What differs between two stages or two layers: the Stage Diff panel, `usdcc_node diff` and Python |
 | [STAGE_PACKAGE.md](STAGE_PACKAGE.md) | File > Package Stage: a stage and all its files in one folder; a zip, a usdz and a flattened package are planned |
 

@@ -442,7 +442,7 @@ QString deleteQuestion(const prim_actions::DeletePlan& plan, const std::string& 
 }
 
 bool deletePrimsAsking(UndoManager& undo, StageManager* stageManager, const StageRefPtr& stage,
-                       const std::vector<PXR_NS::SdfPath>& paths, QWidget* dialogParent) {
+                       const std::vector<PXR_NS::SdfPath>& paths, QWidget* dialogParent, const QString& description) {
     if (!stage || paths.empty()) return false;
     const prim_actions::DeletePlan plan = prim_actions::planDelete(stage->usdStage(), paths);
     prim_actions::DeleteMode mode = prim_actions::DeleteMode::Deactivate;
@@ -481,7 +481,7 @@ bool deletePrimsAsking(UndoManager& undo, StageManager* stageManager, const Stag
         }
     }
     const UndoManager::SelectionScope selection(undo, stage);  // undo brings the selection back with the prims
-    const QString why = prim_actions::deletePrims(undo, stage, paths, mode);
+    const QString why = prim_actions::deletePrims(undo, stage, paths, mode, description);
     if (!why.isEmpty()) USDCC_LOG_WARNING("usdcc.stage", "{}", why.toStdString());
     if (stageManager) {
         std::vector<PXR_NS::SdfPath> selected = stageManager->selectedPaths(stage);
