@@ -13,6 +13,7 @@
 #include "usdcc/usd/anim_edit.h"
 #include "usdcc/usd/composition_arcs.h"
 #include "usdcc/usd/file_drop.h"
+#include "usdcc/usd/prim_drop.h"
 #include "usdcc/usd/applied_schemas.h"
 #include "usdcc/usd/apply_schema_ui.h"
 #include "usdcc/usd/mesh_import.h"
@@ -1124,6 +1125,31 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
             Qt::QueuedConnection);
     };
     file_drop::acceptFiles(section, std::move(arcDrop));
+    // A prim of another stage dropped on it is a reference to that prim, on the prim shown
+    // (docs/CROSS_STAGE.md §6.2). This stage's own rows aren't taken.
+    file_drop::MimeDrop primDrop;
+    const auto primsOf = [this](const QMimeData* mime) {
+        prim_drop::Source source = prim_drop::sourceOf(mime, m_stageManager);
+        if (!m_stage || !source.usd || source.usd == m_stage->usdStage()) source.paths.clear();
+        return source;
+    };
+    primDrop.takes = [primsOf](const QMimeData* mime) { return !primsOf(mime).paths.empty(); };
+    primDrop.whyNot = [this, path, primsOf](const QMimeData* mime, Qt::KeyboardModifiers) {
+        return prim_drop::plan(primsOf(mime), m_stage, {}, prim_drop::Kind::ReferenceOnto, prim_copy::Place::World, path).refusal;
+    };
+    primDrop.dropped = [this, path, primsOf](const QMimeData* mime, Qt::KeyboardModifiers) {
+        const prim_drop::Source source = primsOf(mime);
+        // Queued: adding rebuilds this panel, the section dropped on included.
+        QMetaObject::invokeMethod(
+            this,
+            [this, path, source]() {
+                if (!m_stage || !m_undoManager || !m_stageManager) return;
+                prim_drop::dropInteractively(*m_stageManager, *m_undoManager, source, m_stage, {}, prim_drop::Kind::ReferenceOnto,
+                                             prim_copy::Place::World, path, this);
+            },
+            Qt::QueuedConnection);
+    };
+    file_drop::acceptDrops(section, std::move(primDrop));
 
     if (editablePrim) {
         QToolButton* add = properties::iconButton(QStringLiteral(":/usdcc/theme/plus.png"), tr("Add a composition arc"));

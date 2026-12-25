@@ -13,6 +13,7 @@
 #include "usdcc/usd/current_stage_ui.h"
 #include "usdcc/usd/physics_menu.h"
 #include "usdcc/usd/prim_clipboard.h"
+#include "usdcc/usd/prim_drop.h"
 #include "usdcc/usd/render/render_menu.h"
 #include "usdcc/usd/selection_menu.h"
 #include "usdcc/usd/stages_menu.h"
@@ -71,6 +72,9 @@ void buildMenus(AppContext& ctx) {
     usdcc::usd::prim_clipboard::addMenuEntries(
         editMenu, undoManager.get(), &stageManager, [&stageManager]() { return stageManager.currentStage(); }, &window,
         usdcc::usd::prim_clipboard::Where::MenuBar);
+    // Paste Special: flattened, as a reference, as a payload (docs/CROSS_STAGE.md §6.1).
+    usdcc::usd::prim_drop::addPasteSpecialMenu(
+        editMenu, undoManager.get(), &stageManager, [&stageManager]() { return stageManager.currentStage(); }, &window);
     editMenu->addSeparator();
     // Edit > Selection: None, All, Invert, By Type, By Schema, By Name (docs/SELECTION_MENU.md).
     editMenu->addMenu(new usdcc::usd::SelectionMenu(&stageManager, &window));

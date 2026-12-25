@@ -5,6 +5,7 @@
 #include "usdcc/ui/scaled_metrics.h"
 #include "usdcc/ui/settings.h"
 #include "usdcc/usd/file_drop.h"
+#include "usdcc/usd/prim_drop.h"
 #include "usdcc/usd/outliner_item_delegate.h"
 #include "usdcc/usd/prim_tree_filter.h"
 #include "usdcc/usd/prim_actions.h"
@@ -279,11 +280,31 @@ OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr sta
     // two rows, and an import for another format (docs/FILE_DROP.md §2).
     m_model->setForeignDrop({QStringLiteral("text/uri-list")}, [this](const UsdPrimTreeModel::ForeignDrop& drop, QString* note) {
         const StageRefPtr current = currentStage();
-        const std::vector<std::string> files = file_drop::droppedFiles(drop.data);
-        if (!current || files.empty() || !m_undoManager) return false;
+        if (!current || !m_undoManager) return false;
         file_drop::Target target;
         target.parent = drop.parent;
         target.row = drop.row;
+        // Rows of another stage's Outliner (docs/CROSS_STAGE.md §6.2): a copy, a reference
+        // with Ctrl+Shift, the menu with Alt.
+        // this->: the constructor parameter `stageManager` shadows the accessor here.
+        if (const prim_drop::Source source = prim_drop::sourceOf(drop.data, this->stageManager()); !source.paths.empty()) {
+            const PXR_NS::SdfPath dropOnto = drop.row < 0 && !drop.parent.IsAbsoluteRootPath() ? drop.parent : PXR_NS::SdfPath();
+            const prim_drop::Plan primPlan = prim_drop::planFor(source, current, target, drop.modifiers, dropOnto);
+            *note = primPlan.ok() ? primPlan.note : primPlan.refusal;
+            if (!primPlan.ok() || !drop.perform) return primPlan.ok();
+            const Qt::KeyboardModifiers held = drop.modifiers;
+            // Queued: it rebuilds the tree, from inside the view's drop.
+            QMetaObject::invokeMethod(
+                this,
+                [this, source, current, target, held, dropOnto]() {
+                    prim_drop::dropWithKeys(*this->stageManager(), *m_undoManager, source, current, target, held, dropOnto, QCursor::pos(),
+                                            this);
+                },
+                Qt::QueuedConnection);
+            return true;
+        }
+        const std::vector<std::string> files = file_drop::droppedFiles(drop.data);
+        if (files.empty()) return false;
         const file_drop::Plan plan = file_drop::plan(current, files, target, drop.modifiers);
         *note = plan.ok() ? plan.note : plan.refusal;
         if (!plan.ok() || !drop.perform) return plan.ok();

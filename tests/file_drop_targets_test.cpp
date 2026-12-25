@@ -224,7 +224,7 @@ USDCC_TEST(layer_editor_takes_dropped_files) {
     const SdfLayerHandle root = stage->usdStage()->GetRootLayer();
     auto sublayers = [&root]() {
         std::string text;
-        for (const std::string& path : root->GetSubLayerPaths()) text += (text.empty() ? "" : " ") + path.substr(2, 1);
+        for (const std::string path : root->GetSubLayerPaths()) text += (text.empty() ? "" : " ") + path.substr(2, 1);
         return text;
     };
     QUndoStack* stack = undo->stack(stage);

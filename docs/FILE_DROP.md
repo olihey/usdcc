@@ -238,9 +238,9 @@ direction the next files step along.
 - **The keys** are given to the model by the view's drag events (`setDropModifiers()`), not
   read from the keyboard, so a test gives them.
 - **A drag of rows now says which stage it is of** ([CROSS_STAGE.md](CROSS_STAGE.md) §3):
-  `InternalMove` kept another stage's rows out, `DragDrop` doesn't. Rows of another stage
-  or another usdcc are refused, with a note to copy and paste, until that plan's phase 3
-  copies them.
+  `InternalMove` kept another stage's rows out, `DragDrop` doesn't. Rows of another usdcc
+  are refused, with a note to copy and paste. Rows of another stage are copied or
+  referenced, through the same hook as files (§11.3 there).
 
 **The viewport** (`tests/viewport_file_drop_test.cpp`): `HydraViewportWindow` answers the drag
 events through a `DropHandler` its panel sets, and finds the place

@@ -627,9 +627,14 @@ bool UsdPrimTreeModel::canDropMimeData(const QMimeData* data, Qt::DropAction act
         const prim_clipboard::Origin from =
             prim_clipboard::originFromData(data->data(QString::fromLatin1(prim_clipboard::kOriginMimeType)));
         if (!from.isStage(m_stage)) {
-            Q_EMIT dropHint(from.known() && !from.fromThisProcess() ? tr("Copy and paste to bring prims from another usdcc")
-                                                                    : tr("Copy and paste to bring prims from another stage"));
-            return false;
+            // Another stage's rows are never moved here. What they do is the panel's to
+            // say (docs/CROSS_STAGE.md §6.2), whatever action the drag carries.
+            QString note = from.known() && !from.fromThisProcess() ? tr("Copy and paste to bring prims from another usdcc")
+                                                                   : tr("Copy and paste to bring prims from another stage");
+            const bool can = from.known() && from.fromThisProcess() && m_foreignDrop &&
+                             m_foreignDrop({data, parentPath, row, m_dropModifiers, false}, &note);
+            Q_EMIT dropHint(note);
+            return can;
         }
         if (action != Qt::MoveAction) return false;
         const QString why = prim_actions::whyNotDrop(m_stage, draggedPrimPaths(data), parentPath);
@@ -646,7 +651,10 @@ bool UsdPrimTreeModel::canDropMimeData(const QMimeData* data, Qt::DropAction act
 bool UsdPrimTreeModel::dropMimeData(const QMimeData* data, Qt::DropAction action, int row, int column, const QModelIndex& parent) {
     if (!canDropMimeData(data, action, row, column, parent)) return false;
     const PXR_NS::SdfPath parentPath = parent.isValid() ? pathForIndex(parent) : PXR_NS::SdfPath::AbsoluteRootPath();
-    if (data->hasFormat(QString::fromLatin1(kPrimPathsMimeType))) {
+    const bool ownRows =
+        data->hasFormat(QString::fromLatin1(kPrimPathsMimeType)) &&
+        prim_clipboard::originFromData(data->data(QString::fromLatin1(prim_clipboard::kOriginMimeType))).isStage(m_stage);
+    if (ownRows) {
         Q_EMIT dropRequested(draggedPrimPaths(data), parentPath, row);
         return true;
     }

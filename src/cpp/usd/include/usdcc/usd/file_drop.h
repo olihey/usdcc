@@ -189,6 +189,11 @@ USDCC_USD_UI_API void showMenu(StageManager& stageManager, UndoManager& undo, co
                                const std::vector<std::string>& files, const Target& target, const PXR_NS::SdfPath& onto,
                                const QPoint& globalPos, QWidget* parent);
 
+// Puts the prim's origin on `world`, with a translate op ahead of the ops it has: the
+// import's correction, and whatever a referenced file's own prim brings. Inside an undo
+// step. False when the prim has no transform.
+USDCC_USD_UI_API bool moveTo(const PXR_NS::UsdPrim& prim, const PXR_NS::GfVec3d& world, const PXR_NS::UsdTimeCode& time);
+
 // Dropped files opened as stages, as File > Open Stage does (§2): what a viewport with no
 // stage and the main window do with them. Why none of `files` can be opened, empty when one
 // can; what the drop will do, for a note; and the opening itself, which returns how many
@@ -206,6 +211,16 @@ struct WidgetDrop {
     std::function<void(const std::vector<std::string>& files, Qt::KeyboardModifiers modifiers)> dropped;
 };
 USDCC_USD_UI_API void acceptFiles(QWidget* widget, WidgetDrop handler);
+
+// The same for any drag `takes` says yes to, as prims of another stage
+// (docs/CROSS_STAGE.md §6.2): answered as a copy where the drag offers one, else as what
+// it proposes. The handlers read what they need of the data at once: it's gone afterwards.
+struct MimeDrop {
+    std::function<bool(const QMimeData* mime)> takes;
+    std::function<QString(const QMimeData* mime, Qt::KeyboardModifiers modifiers)> whyNot;
+    std::function<void(const QMimeData* mime, Qt::KeyboardModifiers modifiers)> dropped;
+};
+USDCC_USD_UI_API void acceptDrops(QWidget* widget, MimeDrop handler);
 
 }  // namespace file_drop
 }  // namespace usdcc::usd

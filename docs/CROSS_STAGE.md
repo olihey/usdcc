@@ -9,10 +9,12 @@ This page plans what is particular to two stages. The copy itself and its fix-up
 follow [FILE_DROP.md](FILE_DROP.md) §2 to §5.
 
 **Status:** planned 2026-12-18 ([#314](https://github.com/olihey/usdcc/issues/314)). Built:
-phase 1, the copy with its fix-ups and Copy, Cut, Paste and Duplicate on it (§11.1), and
-phase 2, the clipboard between two stages with a Cut pasted elsewhere told as a move (§11.2).
-Nothing else is built. "Checked" below means read in this repository; everything else is an
-assumption until it's tried.
+phase 1, the copy with its fix-ups and Copy, Cut, Paste and Duplicate on it (§11.1),
+phase 2, the clipboard between two stages with a Cut pasted elsewhere told as a move (§11.2),
+and phases 3 to 5, dragging prims into another stage's Outliner, viewport and Attribute
+Editor, with the reference, the drop menu and Paste Special (§11.3). Scripting and the
+workflows of §7 (phases 6 to 8) aren't built. §11.1 to §11.3 say what the code does where
+it differs from the plan above them.
 
 ## 1. Decisions
 
@@ -428,9 +430,9 @@ Phases 1 and 2 are [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md)'s own; they come f
 |---|---|---|
 | **1. The copy and its fix-ups** | [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) phases 1 and 2, with §8's session layer, frame rate and the three placements of §8.1 | A hidden-in-session prim arrives visible; a 24 fps animation in a 30 fps stage; a prop under a moved parent lands where it stood, with its own transform, and at the origin; a referenced prop copied is the same reference with its overrides, and its geometry only with `flatten` |
 | **2. The clipboard between stages** | Copy and Paste across two stages; Cut as two steps with its notification | Paste after the source closed; Cut and Paste, then Undo in each stage |
-| **3. Dragging between Outliners** | §3's drag data, the tree in `DragDrop`, the plain copy and its drop note; §5.1's live check | A drag onto a row, between rows, the empty space; a drag inside one stage still moves; another stage's paths never move the target's own prims; data with another process id is refused |
-| **4. Reference, its keys and the menu** | §6.2's keys; §5 with its warning and refusals; §6.3 with its placements, and §8.1's op for a reference; Paste Special | A drop with Ctrl+Shift held references and a plain one copies, whatever action it carries; ⌥⌘ on macOS references and ⌥ alone opens the menu; a reference where it stood gets the placement op, and none when its parents don't move it; an anonymous source asks to save and goes on with the saved stage; one with unsaved changes offers only Save and Reference; a cycle is refused; a default prim gets no prim path; a relative asset path |
-| **5. The viewport and the Attribute Editor** | With [FILE_DROP.md](FILE_DROP.md) phase 1's drag events and pick point; the Composition section's drop | A drop at a hit and at a miss; an arc added to the shown prim |
+| **3. Dragging between Outliners** (built, §11.3) | §3's drag data, the tree in `DragDrop`, the plain copy and its drop note; §5.1's live check | A drag onto a row, between rows, the empty space; a drag inside one stage still moves; another stage's paths never move the target's own prims; data with another process id is refused |
+| **4. Reference, its keys and the menu** (built, §11.3) | §6.2's keys; §5 with its warning and refusals; §6.3 with its placements, and §8.1's op for a reference; Paste Special | A drop with Ctrl+Shift held references and a plain one copies, whatever action it carries; ⌥⌘ on macOS references and ⌥ alone opens the menu; a reference where it stood gets the placement op, and none when its parents don't move it; an anonymous source asks to save and goes on with the saved stage; one with unsaved changes offers only Save and Reference; a cycle is refused; a default prim gets no prim path; a relative asset path |
+| **5. The viewport and the Attribute Editor** (built, §11.3) | With [FILE_DROP.md](FILE_DROP.md) phase 1's drag events and pick point; the Composition section's drop | A drop at a hit and at a miss; an arc added to the shown prim |
 | **6. Scripting** | §10, and MCP when it's there | The three calls between two stages and inside one, with each `place` |
 | **7. Extract, overrides, materials** | §7.2 to §7.4 | Extracted prims come back at the same paths; overrides land on the same asset and skip a missing path; a Material is bound and not copied twice |
 | **8. Stage Diff, Show Prims, layers** | §7.5 and §6.5 | Copy to B makes the row disappear on the next compare |
@@ -536,6 +538,118 @@ pasted elsewhere a move, and what the clipboard says of its source:
 
 Not built: a cut pasted into another stage isn't undone as one. That is §1's decision, and
 §9's reason: the two stages have a stack each.
+
+### 11.3 What phases 3 to 5 have
+
+`usdcc/usd/prim_drop.h` (in `usdcc_usd_ui`, tests in `tests/prim_drop_test.cpp`) is the drop
+of prims, apart from where it came in, as `file_drop.h` is a file's:
+
+```cpp
+Source  sourceOf(mime, stageManager);              // the prims a drag or the clipboard names
+Keys    keysFor(modifiers);                        // Copy, Reference or Menu (§6.2)
+Plan    plan(source, stage, target, kind, place, onto);   // what it would do, or why not
+Dropped drop(stageManager, undo, source, stage, target, kind, place, onto);   // one undo step
+void    dropInteractively(...);                    // with §5.2's question
+```
+
+A `Kind` is one of §4's: Copy, CopyFlattened, Reference, Payload, ReferenceOnto,
+PayloadOnto, Move. The target is `file_drop::Target`: the parent, the row among its
+children, and for a viewport the point.
+
+**The drag** (§3). The origin came with [FILE_DROP.md](FILE_DROP.md) phase 1, and
+`UsdPrimTreeModel` now hands rows of another stage of this usdcc to the hook its panel sets
+(`setForeignDrop()`), which files go through too. Rows of another usdcc, and rows that say
+nothing of their stage, are refused with the note to copy and paste. This stage's own rows
+still move, and no drag of another stage ever reaches `dropRequested`.
+
+- **The drag still offers only the move.** Offering a copy beside it changes which action
+  Qt proposes for a drag inside one stage with Alt held, which is the reparent that keeps
+  the local transform. So a drop on another stage is answered with the move it carries,
+  the keys decide what it does (§6.2), and the cursor shows no copy badge. The source's
+  tree removes nothing after such a drag: its model has no `removeRows()`.
+- **The drop note** says what a plain drop, a Ctrl+Shift drop and an Alt drop will do. It
+  doesn't count the materials that come along: that needs the snapshot, which is taken at
+  the drop.
+
+**The copy.** A snapshot of the source as authored, copied by `copyPrims()` inside the
+drop's own step, "Copy Chair from set.usda", with the row's position and the new selection
+in it. At a point (a viewport) the placement is the origin's, and each prim is then moved
+by a translate op ahead of its own, so several keep their places from the first.
+
+**The reference** (§5). A prim with no type and the arc, the asset path from
+`mesh_import::assetPathFor()`, the prim path left out for the file's default prim. The
+step is "Reference Chair from set.usda".
+
+- **Live** (§5.1, checked): both stages hold the source's layer, and an edit in the source
+  stage shows in the target before either is saved.
+- **The placement** (§8.1) is one matrix op ahead of the file's own,
+  `xformOp:transform:placement`: the source parent's transform to the world, the units and
+  up axis, and the inverse of the new parent's. Nothing is written when that is the
+  identity, and the prim then authors no op order. At the origin the op takes the first
+  prim's translation away, and at a point it moves there. A prim with no transform of its
+  own gets a note in place of the op, and an animated prim or parent is placed for the
+  frame shown, with a note.
+- **Unsaved** (§5.2): `Plan::save` says what the source needs, and `drop()` refuses until
+  it's done. `dropInteractively()` asks, with **Save As...** or **Save and Reference**
+  beside Cancel, and goes on with the stage that Save As put in the first one's place
+  (`saveSource()`). "Unsaved changes" means any file layer of the source's own layer stack,
+  not only the ones the prim uses.
+- **Refused** (§5.4): the target's edit target layer among the layers the source uses; a
+  file the target's own resolver context doesn't find; the same stage.
+- **A prim that is itself a reference** (§5.3) adds its sentence to the drop note and to
+  the menu's tooltips.
+
+**The move** is the copy and then `deletePrims()` on the source with the step "Cut Chair".
+When the delete is refused the copy stays, with a note.
+
+**The menu** (§6.3; `choices()`, `showMenu()`) has the entries of the plan, the "to Props"
+pair only for a drop on a prim, and the three placements where there's no point. Choosing a
+placement leaves the menu open. They aren't disabled for the "to Props" entries: they just
+don't apply to them.
+
+**Paste Special** (§6.1) is in the Edit menu: Paste Flattened, Paste as Reference, Paste as
+Payload and Place. What Place has checked is how the next entry pastes, and it is the
+setting's again afterwards.
+
+- **A source open in this usdcc** is pasted as a drop is, with the placement and §5.2's
+  question. Paste Flattened takes a new snapshot from the source, so it shows the source as
+  it is now, not as it was when copied.
+- **Copied in another usdcc, or from a stage since closed:** Paste as Reference still works
+  for a saved file, from the clipboard's origin. The prims keep their own transforms, as
+  there's no stage to read their parents from, and unsaved changes of the source can't be
+  seen. Paste Flattened is refused.
+- **Cut prims** can't be pasted specially: their stage no longer has them.
+
+**Where a drag lands** (phase 5):
+
+| Onto | Does |
+|---|---|
+| A row, between rows, the empty space of another stage's Outliner | `prim_drop::dropWithKeys()` |
+| A viewport of another stage | The same, under the default prim at the point under the cursor; Alt's menu names the prim under the cursor |
+| The Composition section of the Attribute Editor | A reference on the prim shown, whatever keys are held |
+
+A viewport and the Composition section don't take rows of their own stage. Both use
+`file_drop::acceptDrops()` or the viewport's `DropHandler`, which answer with a copy where
+the drag offers one and else with what it proposes.
+
+Not built, or not as planned:
+
+- **§6.4's internal reference** (Ctrl+Shift inside one stage). A drag inside one stage only
+  moves.
+- **Paste Overrides** is §7.3, phase 7.
+- **A relationship's row and a material binding** as targets (§6.2) are §7.4, phase 7.
+- **A big copy off the UI thread** (§9): the snapshot and the copy run on the UI thread.
+- **`timeCodesPerSecond`** isn't looked at for a reference: USD scales it.
+
+Not checked:
+
+- **A real drag between two Outliners** hasn't been tried on any system: the tests call the
+  model and send the events. That the source tree leaves its rows alone after a drop
+  elsewhere is read from Qt's code, not seen.
+- **A pick while dragging** over a viewport: there's no Hydra offscreen, so the tested drop
+  lands on the ground plane and names no prim under the cursor.
+- **Save As from the question** runs the file dialog, which no test opens. `saveSource()`
+  with a file name is tested.
 
 ## 12. Open questions
 
