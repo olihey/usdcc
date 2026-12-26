@@ -80,6 +80,7 @@
 #include <QWidget>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -897,7 +898,10 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
     // What isn't overridden follows Settings > Viewport as it changes.
     usdcc::ui::onSettingsChanged(this, [this](const std::string& key) {
         if (isViewportDisplayKey(key)) applyDisplay();
-        if (isRendererSettingKey(key)) applyRendererSettings();
+        if (isRendererSettingKey(key)) {
+            applyRendererSettings();
+            m_viewport->layerSettingsChanged();
+        }
         if (isColorManagementKey(key)) notifyOptionsChanged();  // View Transform's Default (...)
     });
     // Nothing draws over a native window, so a border is a margin of this frame,
@@ -926,6 +930,7 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
     // The options list the renderers, and tick the one in use, which a script can switch.
     connect(m_viewport, &HydraViewportWindow::rendererPluginsChanged, this, &ViewportViewPanel::notifyOptionsChanged);
     connect(m_viewport, &HydraViewportWindow::rendererChanged, this, &ViewportViewPanel::notifyOptionsChanged);
+    connect(m_viewport, &HydraViewportWindow::layersChanged, this, &ViewportViewPanel::notifyOptionsChanged);
     // What a Material Editor's preview follows (rendererFor()).
     connect(m_viewport, &HydraViewportWindow::rendererPluginsChanged, this, []() { viewportsChanged()(); });
     connect(m_viewport, &HydraViewportWindow::rendererChanged, this, []() { viewportsChanged()(); });
@@ -1585,6 +1590,7 @@ usdcc::ui::ViewPanel* ViewportViewPanel::duplicate(QWidget* parent) const {
     auto* copy = new ViewportViewPanel(stageManager(), currentStage(), m_toolSet, m_undoManager, windowTitle(), parent);
     copy->setDisplayOverrides(m_displayOverrides);
     copy->setRendererOverrides(m_rendererOverrides);
+    copy->m_viewport->setLayers(m_viewport->layers());
     copy->m_viewport->setHiddenOverlays(m_viewport->hiddenOverlays());
     copy->setRenderPass(renderPass());
     copy->setPrimvarColoring(primvarColoring());
@@ -1960,6 +1966,42 @@ static PrimvarVisualizations primvarVisualizationsFromJson(const QJsonObject& js
     return visualizations;
 }
 
+// [{"id": "1", "renderer": "HdStormRendererPlugin", "shading": "hiddenLine", "opacity": 0.5}],
+// the first at the bottom; "enabled" only when it's off, the rest only when it isn't the
+// default.
+static QJsonArray viewportLayersToJson(const std::vector<ViewportLayer>& layers) {
+    QJsonArray array;
+    for (const ViewportLayer& layer : layers) {
+        QJsonObject json;
+        json.insert(QStringLiteral("id"), QString::fromStdString(layer.id));
+        json.insert(QStringLiteral("renderer"), QString::fromStdString(layer.renderer.GetString()));
+        if (!layer.enabled) json.insert(QStringLiteral("enabled"), false);
+        if (layer.shading != ShadingMode::SmoothShaded) {
+            json.insert(QStringLiteral("shading"), QString::fromLatin1(shadingModeName(layer.shading)));
+        }
+        if (layer.opacity != 1.0) json.insert(QStringLiteral("opacity"), layer.opacity);
+        array.append(json);
+    }
+    return array;
+}
+
+// One without a renderer, or with another's id, is left out.
+static std::vector<ViewportLayer> viewportLayersFromJson(const QJsonArray& array) {
+    std::vector<ViewportLayer> layers;
+    for (const QJsonValue& value : array) {
+        const QJsonObject json = value.toObject();
+        ViewportLayer layer;
+        layer.id = json.value(QStringLiteral("id")).toString().toStdString();
+        layer.renderer = PXR_NS::TfToken(json.value(QStringLiteral("renderer")).toString().toStdString());
+        layer.enabled = json.value(QStringLiteral("enabled")).toBool(true);
+        layer.shading = shadingModeFromName(json.value(QStringLiteral("shading")).toString()).value_or(ShadingMode::SmoothShaded);
+        layer.opacity = std::clamp(json.value(QStringLiteral("opacity")).toDouble(1.0), 0.0, 1.0);
+        const bool taken = std::any_of(layers.begin(), layers.end(), [&](const ViewportLayer& other) { return other.id == layer.id; });
+        if (!layer.id.empty() && !layer.renderer.IsEmpty() && !taken) layers.push_back(std::move(layer));
+    }
+    return layers;
+}
+
 QJsonObject ViewportViewPanel::saveSessionState() const {
     const HydraViewportWindow::CameraState camera = m_viewport->cameraState();
     QJsonObject orbit;
@@ -1986,6 +2028,7 @@ QJsonObject ViewportViewPanel::saveSessionState() const {
     state.insert(QStringLiteral("camera"), orbit);
     const PXR_NS::TfToken renderer = m_viewport->currentRendererPlugin();
     if (!renderer.IsEmpty()) state.insert(QStringLiteral("renderer"), QString::fromStdString(renderer.GetString()));
+    if (!m_viewport->layers().empty()) state.insert(QStringLiteral("layers"), viewportLayersToJson(m_viewport->layers()));
     if (!m_displayOverrides.isEmpty()) state.insert(QStringLiteral("display"), m_displayOverrides.toJson());
     // {"HdEmbreeRendererPlugin": {"ambientOcclusionSamples": 8}}: only what's overridden.
     QJsonObject renderers;
@@ -2034,6 +2077,7 @@ void ViewportViewPanel::restoreSessionState(const QJsonObject& state) {
         }
     }
     setRendererOverrides(renderers);
+    m_viewport->setLayers(viewportLayersFromJson(state.value(QStringLiteral("layers")).toArray()));
     std::set<std::string> hiddenOverlays;
     for (const QJsonValue& id : state.value(QStringLiteral("hiddenOverlays")).toArray()) hiddenOverlays.insert(id.toString().toStdString());
     m_viewport->setHiddenOverlays(std::move(hiddenOverlays));
@@ -2160,6 +2204,12 @@ void ViewportViewPanel::addRendererEntries(QMenu* menu) {
         group->addAction(action);
         connect(action, &QAction::triggered, this, [this, pluginId]() { m_viewport->setRendererPlugin(pluginId); });
     }
+
+    // The renderers drawn over it.
+    menu->addSeparator();
+    QMenu* layers = menu->addMenu(tr("Layers"));
+    layers->setObjectName(QStringLiteral("viewportLayersMenu"));
+    addLayerEntries(layers);
     if (plugins.empty()) return;
 
     // The current renderer's own settings, and its commands.
@@ -2176,6 +2226,94 @@ void ViewportViewPanel::addRendererEntries(QMenu* menu) {
         action->setObjectName(QStringLiteral("rendererCommand_%1").arg(QString::fromStdString(command.commandName.GetString())));
         const PXR_NS::TfToken name = command.commandName;
         connect(action, &QAction::triggered, this, [this, name]() { m_viewport->runRendererCommand(name); });
+    }
+}
+
+void ViewportViewPanel::editLayer(const std::string& id, const std::function<void(ViewportLayer&)>& change) {
+    std::vector<ViewportLayer> layers = m_viewport->layers();
+    const auto found = std::find_if(layers.begin(), layers.end(), [&](const ViewportLayer& layer) { return layer.id == id; });
+    if (found == layers.end()) return;
+    change(*found);
+    m_viewport->setLayers(layers);
+}
+
+void ViewportViewPanel::addLayer(const PXR_NS::TfToken& renderer) {
+    std::vector<ViewportLayer> layers = m_viewport->layers();
+    ViewportLayer layer;
+    int number = 1;
+    const auto taken = [&]() {
+        return std::any_of(layers.begin(), layers.end(), [&](const ViewportLayer& other) { return other.id == std::to_string(number); });
+    };
+    while (taken()) ++number;
+    layer.id = std::to_string(number);
+    layer.renderer = renderer;
+    // Storm's surfaces would hide what is under them, which its edges don't.
+    if (HydraViewportWindow::rendererDrawsShadingModes(renderer)) layer.shading = ShadingMode::HiddenLine;
+    layers.push_back(std::move(layer));
+    m_viewport->setLayers(layers);
+}
+
+void ViewportViewPanel::addLayerEntries(QMenu* menu) {
+    const auto rendererName = [this](const PXR_NS::TfToken& renderer) {
+        QString name = m_viewport->rendererDisplayName(renderer);  // empty for one that isn't installed
+        if (name.isEmpty()) name = QString::fromStdString(renderer.GetString());
+        return name.replace(QLatin1Char('&'), QStringLiteral("&&"));
+    };
+    // Top to bottom, as they lie over each other.
+    const std::vector<ViewportLayer>& layers = m_viewport->layers();
+    for (auto layer = layers.rbegin(); layer != layers.rend(); ++layer) {
+        const std::string id = layer->id;
+        const bool drawsShading = HydraViewportWindow::rendererDrawsShadingModes(layer->renderer);
+        QString title = rendererName(layer->renderer);
+        if (drawsShading) title += QStringLiteral(" - ") + tr(qPrintable(shadingModeLabel(layer->shading)));
+        if (!layer->enabled) title += tr(" (off)");
+        QMenu* entry = menu->addMenu(title);
+        entry->setObjectName(QStringLiteral("viewportLayer_%1").arg(QString::fromStdString(id)));
+        QAction* show = entry->addAction(tr("Show"));
+        show->setObjectName(QStringLiteral("layerShow"));
+        show->setCheckable(true);
+        show->setChecked(layer->enabled);
+        connect(show, &QAction::triggered, this,
+                [this, id](bool on) { editLayer(id, [on](ViewportLayer& l) { l.enabled = on; }); });
+        if (drawsShading) {
+            QMenu* shadingMenu = entry->addMenu(tr("Shading"));
+            auto* shadings = new QActionGroup(shadingMenu);
+            for (ShadingMode shading : kShadingModes) {
+                QAction* action = shadingMenu->addAction(tr(qPrintable(shadingModeLabel(shading))));
+                action->setObjectName(QStringLiteral("layerShading_%1").arg(QLatin1String(shadingModeName(shading))));
+                action->setCheckable(true);
+                action->setChecked(shading == layer->shading);
+                shadings->addAction(action);
+                connect(action, &QAction::triggered, this,
+                        [this, id, shading]() { editLayer(id, [shading](ViewportLayer& l) { l.shading = shading; }); });
+            }
+        }
+        QMenu* opacityMenu = entry->addMenu(tr("Opacity"));
+        auto* opacities = new QActionGroup(opacityMenu);
+        for (const int percent : {100, 75, 50, 25}) {
+            QAction* action = opacityMenu->addAction(tr("%1 %").arg(percent));
+            action->setObjectName(QStringLiteral("layerOpacity_%1").arg(percent));
+            action->setCheckable(true);
+            action->setChecked(std::lround(layer->opacity * 100.0) == percent);
+            opacities->addAction(action);
+            connect(action, &QAction::triggered, this,
+                    [this, id, percent]() { editLayer(id, [percent](ViewportLayer& l) { l.opacity = percent / 100.0; }); });
+        }
+        entry->addSeparator();
+        QAction* remove = entry->addAction(tr("Remove"), this, [this, id]() {
+            std::vector<ViewportLayer> kept = m_viewport->layers();
+            std::erase_if(kept, [&](const ViewportLayer& l) { return l.id == id; });
+            m_viewport->setLayers(kept);
+        });
+        remove->setObjectName(QStringLiteral("layerRemove"));
+    }
+    if (!layers.empty()) menu->addSeparator();
+    QMenu* add = menu->addMenu(tr("Add Layer"));
+    add->setObjectName(QStringLiteral("addLayerMenu"));
+    for (const PXR_NS::TfToken& renderer : m_viewport->rendererPlugins()) {
+        QAction* action = add->addAction(rendererName(renderer));
+        action->setObjectName(QStringLiteral("addLayer_%1").arg(QString::fromStdString(renderer.GetString())));
+        connect(action, &QAction::triggered, this, [this, renderer]() { addLayer(renderer); });
     }
 }
 

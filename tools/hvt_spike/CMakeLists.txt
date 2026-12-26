@@ -20,7 +20,7 @@
 #
 # HVT comes in through cmake/hvt, as in the app.
 #
-# Layers (docs/planned/VIEWPORT_LAYERS.md §9.1), one renderer at a time:
+# Layers (docs/in-progress/VIEWPORT_LAYERS.md §9.1), one renderer at a time:
 #
 #   hvt_spike <output dir> layers 1 HdCyclesPlugin
 #

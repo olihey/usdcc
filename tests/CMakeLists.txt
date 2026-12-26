@@ -228,6 +228,7 @@ add_executable(usdcc_ui_tests
     renderer_settings_test.cpp
     exclusive_renderers_test.cpp
     viewport_hud_test.cpp
+    viewport_layers_test.cpp
     viewport_frames_test.cpp
     viewport_delete_test.cpp
     panel_maximizer_test.cpp

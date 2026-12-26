@@ -82,6 +82,7 @@ Step by step, in [guides](guides/README.md):
 | [VIEWPORT_HUD.md](done/VIEWPORT_HUD.md) | The text and controls in the viewport's corners |
 | [COLOR_MANAGEMENT.md](done/COLOR_MANAGEMENT.md) | OpenColorIO in the viewport, the render views and the color pickers |
 | [HYDRA_VIEWPORT_TOOLBOX.md](in-progress/HYDRA_VIEWPORT_TOOLBOX.md) | Moving the viewport onto Autodesk's Hydra Viewport Toolbox |
+| [VIEWPORT_LAYERS.md](in-progress/VIEWPORT_LAYERS.md) | Several render delegates in one viewport, drawn over each other |
 
 ### Animation and physics
 
@@ -236,6 +237,7 @@ What isn't built yet of the pages in [in-progress](in-progress):
 | [USDA_VIEW.md](in-progress/USDA_VIEW.md) | Checks while typing (§11.6, phase 4) |
 | [USD_PLUGINS.md](in-progress/USD_PLUGINS.md) | Publishing Gatling, Aurora, and MoonRay on a GPU (phases 3, 6 and 11) |
 | [VALIDATION.md](in-progress/VALIDATION.md) | The MCP tool, which waits for [MCP.md](planned/MCP.md) |
+| [VIEWPORT_LAYERS.md](in-progress/VIEWPORT_LAYERS.md) | A pass per layer, Depth Tested, reordering, picking, the HUD and Python (phase 2); drawing only what changed (phase 3) |
 
 ## Planned
 
@@ -251,6 +253,5 @@ next to Houdini, Maya and Blender, in the order to add it.
 | [DIRECTORY.md](planned/DIRECTORY.md) | The asset server's users as the studio's list of who may submit to a queue, join a hub room or use the relay |
 | [MCP.md](planned/MCP.md) | An MCP server, so an AI client can see and drive the app |
 | [STAGE_WEB_VIEWER.md](planned/STAGE_WEB_VIEWER.md) | A web link that shows a stage in 3D |
-| [VIEWPORT_LAYERS.md](planned/VIEWPORT_LAYERS.md) | Several render delegates in one viewport, drawn over each other |
 | [REMOTE_SUPPORT.md](planned/REMOTE_SUPPORT.md) | Letting a colleague see and work in your usdcc |
 | [PLUGIN_REGISTRY.md](planned/PLUGIN_REGISTRY.md) | Installing plugins from a registry; parked |

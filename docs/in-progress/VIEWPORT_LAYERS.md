@@ -1,16 +1,16 @@
-# Viewport Layers (plan)
+# Viewport Layers
 
 Two or more Hydra render delegates in one viewport, drawn over each other: Storm's wireframe over
 Cycles, say, or a delegate of a studio's own that draws lines, annotations or simulation data over
-whatever renderer the artist works with. Today a viewport has one renderer. This plan keeps it as the
-**base** and adds a list of **layers** on top, each with a delegate, settings and a way to blend of its
-own.
+whatever renderer the artist works with. The viewport's own renderer is the **base**, and this plan adds
+a list of **layers** on top, each with a delegate, settings and a way to blend of its own.
 
-**Status:** planned 2026-12-26. Nothing is built. Phase 0's spike ran the same day on macOS with seven
-renderers (§9.1): the approach works, and it settled what a layer does with a dome light (§4). Windows and
-Linux are still to run. "Checked" means read in this repository, in HVT's
-source or in OpenUSD's (26.11) that day; "spike" means `tools/hvt_spike` ran it
-([HYDRA_VIEWPORT_TOOLBOX.md](../in-progress/HYDRA_VIEWPORT_TOOLBOX.md) §6). Everything else is an assumption
+**Status:** phase 1 is built (§9): layers are added, shown and removed in the Renderer menu, drawn over
+the viewport's renderer with an opacity, and kept by sessions. It ran on macOS only (§9.3). Windows and
+Linux are still to run, with the shared arena of §10 item 1. A pass per layer, Depth Tested, reordering,
+picking through layers, the HUD and Python are phase 2. "Checked" means read in this repository, in HVT's
+source or in OpenUSD's (26.11) on 2026-12-26; "spike" means `tools/hvt_spike` ran it
+([HYDRA_VIEWPORT_TOOLBOX.md](HYDRA_VIEWPORT_TOOLBOX.md) §6). Everything else is an assumption
 until it has been tried.
 
 ## 1. Decisions
@@ -24,7 +24,7 @@ until it has been tried.
   special to the code.
 - **A layer's scene is the same stage.** What is in it is chosen with a RenderPass prim (§4).
 - **Nothing is made up for a renderer.** One that fills its background covers what is under it. This is
-  [RENDER_PASSES.md](../in-progress/RENDER_PASSES.md) §2's rule.
+  [RENDER_PASSES.md](RENDER_PASSES.md) §2's rule.
 - **Viewports only.** Final renders have one renderer, as now (§8).
 
 ## 2. What there is
@@ -89,6 +89,9 @@ renderNow()
 
 ## 4. What a layer is
 
+Phase 1 has `id`, `enabled`, `renderer`, `shading` and `opacity` (`hydra_viewport_window.h`). The rest is
+phase 2's: until then a layer draws the viewport's render pass, with Settings > Renderers' values.
+
 ```cpp
 struct ViewportLayer {
     std::string id;                  // stable, for sessions and Python
@@ -112,7 +115,7 @@ lights and materials). Different geometry in two layers would look like a bug.
 **Which prims it draws** is a RenderPass prim. `SceneOptions` already has one per scene, and OpenUSD applies
 its `prune` for every Hydra renderer, so "only the characters, in this renderer" needs no filter of
 ours. The base has the viewport's pass as now. What a renderer doesn't support of a pass is as in
-[RENDER_PASSES.md](../in-progress/RENDER_PASSES.md) §3.2.
+[RENDER_PASSES.md](RENDER_PASSES.md) §3.2.
 
 **A layer never shows its dome light behind the scene** (decided by phase 0, §9.1). The dome still lights the
 layer's objects; its map would cover the base. It is the setting the viewport's Show Dome Light Textures
@@ -136,6 +139,9 @@ keeps the viewport's choice.
 **Not for layers:** Color By, ambient occlusion, FXAA, the AOV picker and HVT's outline stay the base's.
 
 ## 5. What changes in the viewport
+
+Built, except for the HUD's progress and what the list below the table says. Layers are not drawn over an
+AOV other than color, which shows the base's data.
 
 | Now | With layers |
 |---|---|
@@ -162,11 +168,13 @@ keeps the viewport's choice.
 
 ## 6. Using it
 
-- **Renderer menu > Layers:** the layers top to bottom, each with a check mark, then **Add Layer** with the
-  renderers, and **Edit Layers...**. Edit Layers is a small dialog: the list, which can be reordered, and the
+- **Renderer menu > Layers** (built): the layers top to bottom, each a submenu with **Show**, **Shading**
+  (Storm only), **Opacity** (100, 75, 50 or 25 %) and **Remove**, then **Add Layer** with the renderers. A
+  Storm layer starts in Hidden Line, as its surfaces would cover the base; another one in Smooth Shaded.
+- **Edit Layers...** (phase 2) is a small dialog: the list, which can be reordered, and the
   picked layer's name, renderer, blend, opacity, shading mode, pass, and Renderer Settings.
 - **The HUD** names the layers that are on beside the renderer, so a strange picture isn't a mystery.
-- **Sessions and Duplicate** keep them, as `"layers"` in the viewport's state. A session with a renderer
+- **Sessions and Duplicate** (built) keep them, as `"layers"` in the viewport's state. A session with a renderer
   that isn't installed keeps the layer, switched off.
 - **Python,** on `usdcc.app.Viewport`: `layers()`, `add_layer(renderer, name="", blend="over")` and
   `remove_layer(id)`; a layer's properties and settings read and written as the viewport's are.
@@ -210,7 +218,7 @@ keeps the viewport's choice.
 | Phase | What | Done when |
 |---|---|---|
 | **0. Spike** | **Run on macOS (2026-12-26, §9.1).** In `tools/hvt_spike`, section `layers`: a second engine that isn't Storm on top, each of the packs in turn. A framebuffer each, and the blend pass | Known for each renderer: is its background transparent, is its depth right. The picture under a transparent layer is unchanged, byte for byte. Two engines in one GL context survive switches, resizes and being freed in any order, on all three platforms |
-| **1. One layer** | `ViewportLayers` with Over, opacity and the state of §5's table; the menu's Add Layer and check marks; sessions | Storm's Hidden Line over Cycles, and Embree over Storm, stay right through a camera move, an edit, a resize, a stage change, a pause and a renderer switch, also on Windows and Linux with a shared arena. How long `render()` blocks and how playback runs are measured in the app and written here. A viewport without layers is byte-identical to before (`tools/hvt_frames`) |
+| **1. One layer** | **Built, run on macOS (2026-12-26, §9.3).** `ViewportLayers` with Over, opacity and the state of §5's table; the menu's Add Layer and check marks; sessions | Storm's Hidden Line over Cycles, and Embree over Storm, stay right through a camera move, an edit, a resize, a stage change, a pause and a renderer switch, also on Windows and Linux with a shared arena. How long `render()` blocks and how playback runs are measured in the app and written here. A viewport without layers is byte-identical to before (`tools/hvt_frames`) |
 | **2. Several, and editing them** | The Edit Layers dialog, order, Depth Tested, a pass per layer, picking through layers, the HUD, Python | Three layers with a pass each; a prim only a layer shows can be picked; the Python tests pass |
 | **3. Only what changed** | Pictures kept between frames, sharing an index on Storm, a render scale per layer | A converged Storm layer isn't drawn while the base refines. The frame times with and without layers are written here |
 
@@ -287,23 +295,53 @@ cover the base in a stage with a dome light (§4).
   `camera` from the setting.
 - **Done when** both are "Transparent" in the last column of §9.1's first table.
 
+### 9.3 Phase 1's results
+
+Run on 2026-12-26 on macOS (Apple M5 Pro, OpenUSD 26.11, the packs of 26.12.10) in the app, with
+`tests/viewport_layers_check.py`: a small scene with a distant and a dome light.
+
+**The pictures** of Storm's Hidden Line over Cycles, and of Embree over Storm, are right after a camera
+move, an edit, a resize, the window hidden and shown, the stage closed and another opened, 50 % opacity,
+and the base's renderer switched and back. Storm's lines lie on the edges Cycles draws.
+
+**A viewport without layers** draws as before: 52 pictures of Storm (`tools/hvt_frames`, its shading modes,
+display options, selection, outline) are the same byte for byte in a build without layers. Embree can't be
+compared like that, as two of its pictures from one build differ too.
+
+**What a layer costs,** in a viewport of about 1800x1400 pixels:
+
+| Base | Layer | Camera, without | Camera, with | Playback, without | Playback, with |
+|---|---|---|---|---|---|
+| Cycles | Storm, Hidden Line | 7.6 ms (24.2) | 13.9 ms (16.5) | 23.8 | 23.8 |
+| Storm | Embree | 4.9 ms (7.9) | 11.6 ms (14.7) | 23.8 | 23.9 |
+| Storm | usdcc Render | 4.9 ms (9.9) | 15.9 ms (19.2) | 23.8 | 23.7 |
+| Storm | Storm, Hidden Line | 4.9 ms (7.1) | 10.0 ms (12.9) | 23.8 | 23.8 |
+
+The camera's column is the longest the main thread was held at each of 60 steps: the median, and the worst.
+Playback's is the timeline's time changes per second on a stage of 24.
+
+**Not run:**
+- Windows and Linux: Metal has no arena, so the shared one hasn't been tried.
+- A large stage. The scene has four objects, so the second scene's memory and sync time (§7) don't show.
+- The pause of a viewport (`setPaused()`), which only the Material Editor's preview has, and that has no
+  layers. A hidden window halts the renderers the same way, and was run.
+
 ## 10. Risks and open questions
 
-The questions were answered on 2026-12-26, after phase 0. What is left is to be measured or tried.
+The questions were answered on 2026-12-26, after phase 0. What is left is to be tried.
 
 **Decided:**
 
 1. **The arena is shared if possible.** An arena holds HgiGL's framebuffer objects for one GL context, and a
    layer draws in the viewport's context with the viewport's Hgi. So the base and its layers take one
-   `GlArena`, held by all of them and freed with the last (`HvtHydra` makes its own today). If that turns
-   out not to work, each layer gets one of its own, current while it draws. To be tried in phase 1 on Windows
+   `GlArena`, held by all of them and freed with the last (`contextArena()` in `viewport_hydra.cpp`). If that
+   turns out not to work, each layer gets one of its own, current while it draws. Still to be tried on Windows
    and Linux; Metal has none.
 2. **A layer hides its dome light** (§4). Cycles and Arnold need a patch for that. Not now: §9.2.
-3. **How long `render()` blocks** isn't acted on yet. usdcc Render held the main thread for about 35 ms a
-   frame, and up to 77 ms, at 512×512 (§9.1), but several renderers ran at once in a spike. It stays
-   as it is, and is measured in the app once phase 1 works there.
-4. **Edits sync once per engine,** on the main thread. Accepted. Whether playback is still smooth with two is
-   measured with item 3.
+3. **How long `render()` blocks** isn't acted on. In the app a layer adds 5 to 11 ms a frame on a small scene
+   (§9.3). The 35 ms usdcc Render took in the spike (§9.1) weren't seen there.
+4. **Edits sync once per engine,** on the main thread. Accepted. Playback of a small scene stays at its
+   24 frames per second with a layer (§9.3). A large one hasn't been tried.
 5. **Lines slide over the picture** while a path tracer catches up with the camera and a Storm layer is
    already there. Accepted: the fast one isn't held back.
 6. **The base is always at the bottom.** Swapping it with a layer means switching the renderer.
