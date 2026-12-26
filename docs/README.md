@@ -48,7 +48,7 @@ Step by step, in [guides](guides/README.md):
 | [COPY_AND_FLATTEN.md](in-progress/COPY_AND_FLATTEN.md) | Copy, Cut, Paste and Duplicate of prims; Make Local, Flatten Variant Set and File > Export Flattened, which keeps variant sets switchable; Extract to File is planned |
 | [CROSS_STAGE.md](in-progress/CROSS_STAGE.md) | Prims between two open stages: the clipboard, with a Cut pasted elsewhere a move; dragging into another Outliner, viewport or the Attribute Editor as a copy, a reference or a move; Paste Special. Scripting and the workflows are planned |
 | [STAGE_DIFF.md](in-progress/STAGE_DIFF.md) | What differs between two stages or two layers: the Stage Diff panel, `usdcc_node diff` and Python |
-| [STAGE_PACKAGE.md](done/STAGE_PACKAGE.md) | File > Package Stage: a stage and all its files in one folder, `.zip` or `.usdz`, as authored or flattened |
+| [STAGE_PACKAGE.md](in-progress/STAGE_PACKAGE.md) | File > Package Stage: a stage and all its files in one folder, `.zip` or `.usdz`, as authored or flattened |
 
 ### Prims and attributes
 
@@ -230,6 +230,7 @@ What isn't built yet of the pages in [in-progress](in-progress):
 | [RTX_LIGHT_INTENSITY.md](in-progress/RTX_LIGHT_INTENSITY.md) | Scaling lights by type (phase 2) and the GPU check (phase 4) |
 | [STABILITY.md](in-progress/STABILITY.md) | Crash reports from the field, coverage, structure (phases 2, 4 and 5) |
 | [STAGE_DIFF.md](in-progress/STAGE_DIFF.md) | The MCP tool, which waits for [MCP.md](planned/MCP.md) |
+| [STAGE_PACKAGE.md](in-progress/STAGE_PACKAGE.md) | The MCP tool, which waits for [MCP.md](planned/MCP.md) |
 | [USDA_VIEW.md](in-progress/USDA_VIEW.md) | Checks while typing (§11.6, phase 4) |
 | [USD_PLUGINS.md](in-progress/USD_PLUGINS.md) | Publishing Gatling, Aurora, and MoonRay on a GPU (phases 3, 6 and 11) |
 | [VALIDATION.md](in-progress/VALIDATION.md) | The MCP tool, which waits for [MCP.md](planned/MCP.md) |

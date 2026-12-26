@@ -1,7 +1,7 @@
 #pragma once
 
-// File > Package Stage... (docs/done/STAGE_PACKAGE.md): a stage and every file it uses, written
-// into a folder, a .zip or a .usdz, on disk or on a server, that opens on another machine
+// File > Package Stage... (docs/in-progress/STAGE_PACKAGE.md): a stage and every file it uses,
+// written into a folder, a .zip or a .usdz, on disk or on a server, that opens on another machine
 // with nothing else.
 //
 // - scanPackage() finds the files and where each goes, and writes nothing (§6.1).
@@ -157,7 +157,7 @@ USDCC_USD_UI_API QStringList checkPackage(const QString& package, const QStringL
 // audio, as OpenUSD's own check of a package has it.
 USDCC_USD_UI_API bool allowedInUsdz(const QString& name);
 
-// A file name that is safe on every target (docs/done/STAGE_PACKAGE.md §5): NFC, no
+// A file name that is safe on every target (docs/in-progress/STAGE_PACKAGE.md §5): NFC, no
 // character or name that Windows refuses, no trailing dot or space. `<UDIM>` is kept.
 USDCC_USD_UI_API QString safePackageName(const QString& name);
 

@@ -403,7 +403,7 @@ void buildFileMenu(AppContext& ctx) {
     QObject::connect(importAction, &QAction::triggered, &window, [&stageManager, undoManager, &window]() {
         usdcc::usd::mesh_import::importInteractively(stageManager, *undoManager, &window);
     });
-    // File > Package Stage... (docs/done/STAGE_PACKAGE.md): the current stage and every file
+    // File > Package Stage... (docs/in-progress/STAGE_PACKAGE.md): the current stage and every file
     // it uses, into a folder or a .usdz that opens anywhere. Below Save Stage As, before Close
     // Stage.
     auto* packageAction = new QAction(QObject::tr("&Package Stage..."), fileMenu);

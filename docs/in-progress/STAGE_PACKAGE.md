@@ -2,10 +2,11 @@
 
 **File > Package Stage…** writes a stage and every file it uses into a folder, a `.zip` or a
 `.usdz` that opens on another machine with nothing else. It is the *Collect Files / Package* row
-of [COPY_AND_FLATTEN.md](../in-progress/COPY_AND_FLATTEN.md) §4 (phase 4 there), planned here in detail.
+of [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) §4 (phase 4 there), planned here in detail.
 
 **Status:** planned 2026-12-04; phases 1 and 2 built 2026-12-18, the rest on 2026-12-25: all
-five phases (§10). "Checked" means read in this repository or in OpenUSD's sources (26.08, and
+five phases (§10), but for the MCP tool: the server isn't built
+([MCP.md](../planned/MCP.md)). "Checked" means read in this repository or in OpenUSD's sources (26.08, and
 26.11 for `.usdz`); everything else is an assumption until it's tried.
 
 ## 1. Decisions
@@ -170,7 +171,7 @@ MCP take the same options, for deliveries nobody watches.
 - **Unloaded payloads and muted layers** are included: dependencies are found in the layers, not
   in what's composed.
 - **Search paths and asset environments** (`webdav://server1` per environment,
-  [ASSET_SOURCES.md](../in-progress/ASSET_SOURCES.md)) are resolved under the stage's resolver context and
+  [ASSET_SOURCES.md](ASSET_SOURCES.md)) are resolved under the stage's resolver context and
   written relative.
 - **Variable expressions** are evaluated with the layers' variables only, which may differ from
   what the app shows.

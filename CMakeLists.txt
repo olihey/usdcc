@@ -137,7 +137,7 @@ find_package(Jolt CONFIG REQUIRED)
 # HTTP and XML for remote assets (docs/in-progress/REMOTE_ASSETS.md §12). Mapped to Release
 # below too: pugixml passes std::string across its DLL's boundary.
 find_package(CURL REQUIRED)
-# zlib, which curl brings: the .zip of a stage package (docs/done/STAGE_PACKAGE.md §3).
+# zlib, which curl brings: the .zip of a stage package (docs/in-progress/STAGE_PACKAGE.md §3).
 find_package(ZLIB REQUIRED)
 find_package(pugixml CONFIG REQUIRED)
 # Peers' keys and encryption (docs/done/PEERS.md §6).

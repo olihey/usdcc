@@ -1,7 +1,7 @@
 #pragma once
 
-// A .zip written and unpacked (docs/done/STAGE_PACKAGE.md §3): what a package is handed over in.
-// Deflated, but for the files that are compressed already, and Zip64 where a file or the
+// A .zip written and unpacked (docs/in-progress/STAGE_PACKAGE.md §3): what a package is handed over
+// in. Deflated, but for the files that are compressed already, and Zip64 where a file or the
 // archive is past 4 GB, which OpenUSD's own zip writer (the one a .usdz is made with) can't do.
 
 #include "usdcc/core/export.h"
