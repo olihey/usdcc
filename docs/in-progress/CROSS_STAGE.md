@@ -419,7 +419,7 @@ move_prims(paths, source=None, target=None, parent=None, place=None) -> list[Sdf
 
 `source` and `target` default to the current stage, so the same calls duplicate and make internal
 references inside one stage. `reference_prim()` raises for a source that was never saved or
-has unsaved changes: a script gets no dialog, and saves first. [MCP.md](../planned/MCP.md) offers the same
+has unsaved changes: a script gets no dialog, and saves first. [MCP.md](MCP.md) offers the same
 three.
 
 ## 11. Phases

@@ -170,6 +170,7 @@ Step by step, in [guides](guides/README.md):
 | [SCRIPTING.md](done/SCRIPTING.md) | The Script Editor, the `usdcc` Python package, startup scripts |
 | [EDITORS.md](EDITORS.md) | Writing, running and debugging scripts from VS Code: the guide |
 | [VSCODE.md](done/VSCODE.md) | How the VS Code link works |
+| [MCP.md](in-progress/MCP.md) | An MCP server in the app, so an AI client such as Claude Code can see the open stages and the viewport |
 | [PLUGINS.md](done/PLUGINS.md) | Writing a plugin |
 | [PLUGIN_DEV.md](done/PLUGIN_DEV.md) | Developing a Python plugin inside the app |
 | [PLUGIN_SDK.md](PLUGIN_SDK.md) | Writing a C++ plugin |
@@ -222,18 +223,19 @@ What isn't built yet of the pages in [in-progress](in-progress):
 | [COPY_AND_FLATTEN.md](in-progress/COPY_AND_FLATTEN.md) | Extract to File (phase 5), and what §9.4 lists |
 | [CROSS_STAGE.md](in-progress/CROSS_STAGE.md) | Scripting, and the workflows of §7 (phases 6 to 8) |
 | [HYDRA_VIEWPORT_TOOLBOX.md](in-progress/HYDRA_VIEWPORT_TOOLBOX.md) | HVT's outline in place of usdcc's own: it is behind a setting until it matches (phase 3) |
-| [MESH_IMPORT.md](in-progress/MESH_IMPORT.md) | The MCP tool, which waits for [MCP.md](planned/MCP.md) |
+| [MCP.md](in-progress/MCP.md) | Everything that edits: `run_python`, undo, Full access (phase 2); the menu (phase 3); Claude Desktop (phase 4) |
+| [MESH_IMPORT.md](in-progress/MESH_IMPORT.md) | The MCP tool: [MCP.md](in-progress/MCP.md)'s server is there, and tools that do more than read are its phase 2 |
 | [PRISMRT.md](in-progress/PRISMRT.md) | PrismRT's cache folder in usdcc (phase 4) |
 | [REMOTE_ASSETS.md](in-progress/REMOTE_ASSETS.md) | The parts of phase 4 marked *not built* in §10 |
 | [RENDER_NODE.md](in-progress/RENDER_NODE.md) | Running as a service (phase 5) |
 | [RENDER_PASSES.md](in-progress/RENDER_PASSES.md) | A look at each renderer pack (step 6) |
 | [RTX_LIGHT_INTENSITY.md](in-progress/RTX_LIGHT_INTENSITY.md) | Scaling lights by type (phase 2) and the GPU check (phase 4) |
 | [STABILITY.md](in-progress/STABILITY.md) | Crash reports from the field, coverage, structure (phases 2, 4 and 5) |
-| [STAGE_DIFF.md](in-progress/STAGE_DIFF.md) | The MCP tool, which waits for [MCP.md](planned/MCP.md) |
-| [STAGE_PACKAGE.md](in-progress/STAGE_PACKAGE.md) | The MCP tool, which waits for [MCP.md](planned/MCP.md) |
+| [STAGE_DIFF.md](in-progress/STAGE_DIFF.md) | The MCP tool: [MCP.md](in-progress/MCP.md)'s server is there, so it can be added |
+| [STAGE_PACKAGE.md](in-progress/STAGE_PACKAGE.md) | The MCP tool: [MCP.md](in-progress/MCP.md)'s server is there, and tools that do more than read are its phase 2 |
 | [USDA_VIEW.md](in-progress/USDA_VIEW.md) | Checks while typing (§11.6, phase 4) |
 | [USD_PLUGINS.md](in-progress/USD_PLUGINS.md) | Publishing Gatling, Aurora, and MoonRay on a GPU (phases 3, 6 and 11) |
-| [VALIDATION.md](in-progress/VALIDATION.md) | The MCP tool, which waits for [MCP.md](planned/MCP.md) |
+| [VALIDATION.md](in-progress/VALIDATION.md) | The MCP tool: [MCP.md](in-progress/MCP.md)'s server is there, so it can be added |
 
 ## Planned
 
@@ -247,7 +249,6 @@ next to Houdini, Maya and Blender, in the order to add it.
 | [PYTHON_RESOLVER.md](planned/PYTHON_RESOLVER.md) | Answering asset paths from a studio's own system, in Python |
 | [ACCOUNTS.md](planned/ACCOUNTS.md) | One sign-in per studio for its servers |
 | [DIRECTORY.md](planned/DIRECTORY.md) | The asset server's users as the studio's list of who may submit to a queue, join a hub room or use the relay |
-| [MCP.md](planned/MCP.md) | An MCP server, so an AI client can see and drive the app |
 | [STAGE_WEB_VIEWER.md](planned/STAGE_WEB_VIEWER.md) | A web link that shows a stage in 3D |
 | [REMOTE_SUPPORT.md](planned/REMOTE_SUPPORT.md) | Letting a colleague see and work in your usdcc |
 | [PLUGIN_REGISTRY.md](planned/PLUGIN_REGISTRY.md) | Installing plugins from a registry; parked |

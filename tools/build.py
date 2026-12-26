@@ -42,7 +42,7 @@ VCPKG_DIR = REPO / "external/vcpkg"
 # declares them with usdcc_feature() (docs/in-progress/BUILD_OPTIONS.md). RTX Render, off by
 # default, has --with-rtx and --without-rtx.
 OPTIONAL_FEATURES = ["VIEWPORT_BROADCAST", "UV_VIEW", "HTTP", "WEBDAV", "S3", "ASSETSERVER", "FBX", "PHYSICS_JOLT", "VRAY_RENDER",
-                     "BLENDER_MESH_TOOLS", "UPDATES", "PACKS", "EDITOR_LINK"]
+                     "BLENDER_MESH_TOOLS", "UPDATES", "PACKS", "EDITOR_LINK", "MCP"]
 
 
 def parser(description=None):

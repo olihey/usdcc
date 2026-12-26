@@ -5,8 +5,8 @@
 of [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) §4 (phase 4 there), planned here in detail.
 
 **Status:** planned 2026-12-04; phases 1 and 2 built 2026-12-18, the rest on 2026-12-25: all
-five phases (§10), but for the MCP tool: the server isn't built
-([MCP.md](../planned/MCP.md)). "Checked" means read in this repository or in OpenUSD's sources (26.08, and
+five phases (§10), but for the MCP tool: the server only reads so far
+([MCP.md](MCP.md)), and this writes files. "Checked" means read in this repository or in OpenUSD's sources (26.08, and
 26.11 for `.usdz`); everything else is an assumption until it's tried.
 
 ## 1. Decisions

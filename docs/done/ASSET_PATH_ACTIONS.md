@@ -637,7 +637,7 @@ usdcc.assets.call("lib://show/Props/Crate/Crate.usd@12", "put_label", {"label": 
 - **`call` resolves the path to its endpoint** as `stat` does, with the stage's environment or
   the one given.
 - **The same operations are there for scripts,** in the app and in a plain Python, and for an
-  MCP tool later ([MCP.md](../planned/MCP.md)).
+  MCP tool later ([MCP.md](../in-progress/MCP.md)).
 - **It waits with the GIL released,** as the rest of `usdcc.assets` does. A command that calls it
   runs on a worker (§7).
 

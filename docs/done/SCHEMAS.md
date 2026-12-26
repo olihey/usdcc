@@ -189,7 +189,7 @@ metadata, `generatedSchema.usda`, and the full docs from `schema.usda`, read wit
 copy once per change of the file.
 
 **Python:** `usdcc.usd.schemas()` and `usdcc.usd.schema(name)`, returning the same data as
-dictionaries (`documentation` USD's brief, `full_documentation` the `schema.usda` doc), so the MCP server ([MCP.md](../planned/MCP.md)) can answer "what does this schema define".
+dictionaries (`documentation` USD's brief, `full_documentation` the `schema.usda` doc), so the MCP server ([MCP.md](../in-progress/MCP.md)) can answer "what does this schema define".
 
 ## 5. The Schema Editor
 

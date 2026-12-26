@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QObject>
 
+#include <algorithm>
 #include <cstdlib>
 
 namespace usdcc::app {
@@ -37,6 +38,12 @@ CommandLine::CommandLine(const QCoreApplication& app)
       ,
       noEditorLink(QStringLiteral("no-editor-link"), QObject::tr("Don't let editors connect this time (docs/done/VSCODE.md)."))
 #endif
+#if USDCC_FEATURE_MCP
+      ,
+      mcp(QStringLiteral("mcp"),
+          QObject::tr("Let AI clients on this machine connect this time, to read (docs/in-progress/MCP.md). --mcp alone is --mcp=read."),
+          QObject::tr("access"))
+#endif
 {
     parser.setApplicationDescription(QObject::tr("usdcc, a USD editor"));
     parser.addHelpOption();
@@ -54,14 +61,23 @@ CommandLine::CommandLine(const QCoreApplication& app)
 #if USDCC_FEATURE_EDITOR_LINK
     parser.addOption(noEditorLink);
 #endif
+#if USDCC_FEATURE_MCP
+    parser.addOption(mcp);
+#endif
     parser.addPositionalArgument(QStringLiteral("stage"), QObject::tr("A USD file to open."), QStringLiteral("[stage]"));
+    m_arguments = app.arguments();
+#if USDCC_FEATURE_MCP
+    // An option takes a value or none, and this one may go without: the parser would take the
+    // stage after it for the value.
+    std::replace(m_arguments.begin(), m_arguments.end(), QStringLiteral("--mcp"), QStringLiteral("--mcp=read"));
+#endif
     // "help-all" is the second option addHelpOption() adds.
-    m_endsWithMessage = !parser.parse(app.arguments()) || parser.isSet(QStringLiteral("help")) ||
+    m_endsWithMessage = !parser.parse(m_arguments) || parser.isSet(QStringLiteral("help")) ||
                         parser.isSet(QStringLiteral("help-all"));
 }
 
-void CommandLine::showMessageAndExit(const QCoreApplication& app) {
-    parser.process(app);
+void CommandLine::showMessageAndExit() {
+    parser.process(m_arguments);
     // Not reached with endsWithMessage(): process() has exited.
     std::exit(EXIT_FAILURE);
 }
@@ -80,6 +96,9 @@ QStringList CommandLine::restartArguments() const {
     if (isSet(noStartupScripts)) arguments << QStringLiteral("--no-startup-scripts");
 #if USDCC_FEATURE_EDITOR_LINK
     if (isSet(noEditorLink)) arguments << QStringLiteral("--no-editor-link");
+#endif
+#if USDCC_FEATURE_MCP
+    if (isSet(mcp)) arguments << QStringLiteral("--mcp=%1").arg(value(mcp));
 #endif
     return arguments;
 }

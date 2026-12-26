@@ -485,6 +485,11 @@ def undo_text(stage: Usd.Stage | None = None) -> str:
     return undo_manager().undo_text(stage_id(_resolve(stage)))
 
 
+def redo_text(stage: Usd.Stage | None = None) -> str:
+    """What Redo would bring back on `stage` ('' if nothing)."""
+    return undo_manager().redo_text(stage_id(_resolve(stage)))
+
+
 def diff_stages(
     a: Usd.Stage,
     b: Usd.Stage,
