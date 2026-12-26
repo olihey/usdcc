@@ -1,5 +1,5 @@
 // The Outliner's names, colored and weighted as in usdview
-// (docs/OUTLINER_NAMES.md): instances, composition arcs, instance proxies,
+// (docs/done/OUTLINER_NAMES.md): instances, composition arcs, instance proxies,
 // specifiers and inactive prims, the tooltips, an instance's proxies loaded
 // on demand and read-only, and a colored name keeping its color on a
 // selected row. Runs in usdcc_ui_tests (Qt's offscreen platform).

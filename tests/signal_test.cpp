@@ -1,5 +1,5 @@
 // usdcc::core::Signal: connecting, disconnecting, and what a callback may do to the signal
-// while it fires (docs/STABILITY.md §2.2).
+// while it fires (docs/in-progress/STABILITY.md §2.2).
 #include "test_harness.h"
 
 #include "usdcc/core/signal.h"

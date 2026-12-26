@@ -1,8 +1,8 @@
 #pragma once
 
-// What is different between two stages (docs/STAGE_DIFF.md). Qt-free: the Stage Diff panel and
-// `usdcc_node diff` show the same list of changes, and the text and JSON lines here are what
-// both write.
+// What is different between two stages (docs/in-progress/STAGE_DIFF.md). Qt-free: the Stage Diff
+// panel and `usdcc_node diff` show the same list of changes, and the text and JSON lines here are
+// what both write.
 
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/path.h>
@@ -81,7 +81,7 @@ struct Options {
     bool instances = false;
     // Stop after this many changes; 0 for no limit.
     size_t maxChanges = 0;
-    // Compare the root layers' specs, not the composed stages (docs/STAGE_DIFF.md §7).
+    // Compare the root layers' specs, not the composed stages (docs/in-progress/STAGE_DIFF.md §7).
     bool layers = false;
 };
 
@@ -175,7 +175,7 @@ private:
 // A value as USDA writes it: strings and tokens quoted, asset paths in @, arrays in [].
 std::string usdaText(const PXR_NS::VtValue& value);
 
-// Text output (docs/STAGE_DIFF.md §5.1): one line per change, without a newline.
+// Text output (docs/in-progress/STAGE_DIFF.md §5.1): one line per change, without a newline.
 std::string textLine(const Change& change);
 // Its parts: what changed ("time samples", "variant look"; empty for a value, an added or
 // removed prim or property), and how ("1 -> 2", "3 of 40 elements, ...", "Xform, and 2 prims

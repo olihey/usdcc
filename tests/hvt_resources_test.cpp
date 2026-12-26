@@ -1,5 +1,5 @@
 // Autodesk's Hydra Viewport Toolbox is in the build, and its run-time files are found
-// (docs/HYDRA_VIEWPORT_TOOLBOX.md §6 "How it is built").
+// (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6 "How it is built").
 #include "test_harness.h"
 
 #include "usdcc/usd/hvt_resources.h"

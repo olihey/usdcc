@@ -1,4 +1,4 @@
-// Keyframing (docs/ANIMATION.md phase 2): anim_edit's rule for where an edit goes (§4.5),
+// Keyframing (docs/done/ANIMATION.md phase 2): anim_edit's rule for where an edit goes (§4.5),
 // localizing a weaker layer's animation, a sublayer's offset, removing keys and animation,
 // splines, a gizmo drag on an animated prim as one undo step, and reparenting.
 #include "test_harness.h"
@@ -189,7 +189,7 @@ USDCC_TEST(anim_edit_gizmo_drag) {
           "undo takes the key back: %zu", translate.GetAttr().GetNumTimeSamples());
 }
 
-// --- Key editing (docs/ANIMATION.md phase 3) -----------------------------------------------
+// --- Key editing (docs/done/ANIMATION.md phase 3) ------------------------------------------
 
 namespace {
 // size keyed 1 at 0, 2 at 10 and 3 at 20.
@@ -304,7 +304,7 @@ USDCC_TEST(anim_edit_move_keys_undo) {
     CHECK(anim::keyTimes({size}) == std::vector<double>({0.0, 10.0, 20.0}) && isClose(at(size, 10.0), 2.0), "undone");
 }
 
-// --- Curves (docs/ANIMATION.md phase 4) ----------------------------------------------------
+// --- Curves (docs/done/ANIMATION.md phase 4) -----------------------------------------------
 
 // Convert to Curve goes through every sample; Bake to Samples comes back to the same values.
 USDCC_TEST(anim_edit_convert_and_bake) {

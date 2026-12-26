@@ -74,7 +74,7 @@ struct Host {
     usdcc::tools::ToolSet* toolSet = nullptr;
     usdcc::ui::MainWindow* mainWindow = nullptr;
     usdcc::ui::ViewPanelRegistry* viewPanels = nullptr;
-    // Rooms with other instances and web pages (docs/PEERS.md): host or join through it,
+    // Rooms with other instances and web pages (docs/done/PEERS.md): host or join through it,
     // and a hosted room shows in the Peers panel with its people and chat.
     usdcc::ui::PeersController* peers = nullptr;
 
@@ -150,7 +150,7 @@ struct Host {
         noted("Viewport menu action", label.toStdString());
     }
 
-    // A physics solver (docs/PHYSICS.md §5.2). The first one added is the one simulations
+    // A physics solver (docs/done/PHYSICS.md §5.2). The first one added is the one simulations
     // use. Remove it in usdcc_plugin_deactivate().
     void addPhysicsBackend(std::shared_ptr<usdcc::usd::physics::PhysicsBackend> backend) {
         if (!backend) throw std::invalid_argument("no physics backend");
@@ -159,7 +159,7 @@ struct Host {
         noted("Physics backend", added);
     }
 
-    // A final-frame renderer (docs/FINAL_RENDER.md §3): Render Settings offers it, and the
+    // A final-frame renderer (docs/done/FINAL_RENDER.md §3): Render Settings offers it, and the
     // render queue renders with it. One with the id of another replaces it. Remove it in
     // usdcc_plugin_deactivate() with usdcc::render::FinalRenderers::instance().remove(id).
     void addFinalRenderer(std::shared_ptr<usdcc::render::FinalRenderer> renderer) {
@@ -169,9 +169,9 @@ struct Host {
         noted("Final renderer", added);
     }
 
-    // A view of primvars (docs/PRIMVAR_VIEWER.md §9.2): a tab of the Primvars panel, and a panel
-    // type of its own, "primvarView.<id>". One with the id of another replaces it. Remove it in
-    // usdcc_plugin_deactivate() with usdcc::usd::PrimvarViews::instance().remove(id).
+    // A view of primvars (docs/done/PRIMVAR_VIEWER.md §9.2): a tab of the Primvars panel, and a
+    // panel type of its own, "primvarView.<id>". One with the id of another replaces it. Remove it
+    // in usdcc_plugin_deactivate() with usdcc::usd::PrimvarViews::instance().remove(id).
     void addPrimvarView(usdcc::usd::PrimvarViewType type) {
         if (type.id.isEmpty() || !type.create) throw std::invalid_argument("a primvar view has an id and makes its widget");
         const std::string added = type.label.toStdString();
@@ -179,7 +179,7 @@ struct Host {
         noted("Primvar view", added);
     }
 
-    // An entry in the Primvars panel's menus (docs/PRIMVAR_VIEWER.md §19): a row's, where the
+    // An entry in the Primvars panel's menus (docs/done/PRIMVAR_VIEWER.md §19): a row's, where the
     // context has its primvar, and the panel's own options menu, where it has none. "Group/Action"
     // makes a submenu. `run` is one undo step; it can edit with usdcc/usd/primvar_edit.h. Remove it
     // in usdcc_plugin_deactivate() with usdcc::usd::PrimvarCommands::instance().remove(<plugin id>.<label>).
@@ -213,9 +213,9 @@ struct Host {
         noted("Primvar menu action", label.toStdString());
     }
 
-    // A command in the menus of asset paths (docs/ASSET_PATH_ACTIONS.md §5): the asset field's,
-    // the Layer Editor's, Dependencies', the composition arcs' and the Open dialog's, for the
-    // paths of its `schemes` ("" for local files; none: every path). Its id is made
+    // A command in the menus of asset paths (docs/done/ASSET_PATH_ACTIONS.md §5): the asset
+    // field's, the Layer Editor's, Dependencies', the composition arcs' and the Open dialog's, for
+    // the paths of its `schemes` ("" for local files; none: every path). Its id is made
     // "<plugin id>.<its id>", or "<plugin id>.<label>" without one. `run` gets the path's
     // context; a change through its replacePath() or rewrite() is one undo step, and an
     // exception is shown to the user. Remove it in usdcc_plugin_deactivate() with
@@ -229,9 +229,9 @@ struct Host {
         noted("Asset path action", label);
     }
 
-    // A way of showing a primvar's values as colors in Color By (docs/PRIMVAR_VIEWER.md §17): its
-    // `colors` is called on Hydra's threads while it syncs, so it must only read. One with the id
-    // of another replaces it. Remove it in usdcc_plugin_deactivate() with
+    // A way of showing a primvar's values as colors in Color By (docs/done/PRIMVAR_VIEWER.md §17):
+    // its `colors` is called on Hydra's threads while it syncs, so it must only read. One with the
+    // id of another replaces it. Remove it in usdcc_plugin_deactivate() with
     // usdcc::usd::PrimvarColorizers::instance().remove(id).
     void addPrimvarColorizer(usdcc::usd::PrimvarColorizer colorizer) {
         if (colorizer.id.empty() || !colorizer.colors) throw std::invalid_argument("a colorizer has an id and makes colours");
@@ -241,7 +241,7 @@ struct Host {
     }
 
     // Lines and triangles every viewport draws over its render, on unless a viewport's
-    // Overlays menu turns it off (docs/PRIMVAR_VIEWER.md §9.2 point 7). `build` runs for each
+    // Overlays menu turns it off (docs/done/PRIMVAR_VIEWER.md §9.2 point 7). `build` runs for each
     // frame. One with the id of another replaces it. Remove it in usdcc_plugin_deactivate() with
     // usdcc::usd::ViewportOverlays::instance().remove(id).
     void addViewportOverlay(usdcc::usd::ViewportOverlay overlay) {
@@ -252,8 +252,8 @@ struct Host {
     }
 
     // A way viewports draw a primvar or schema attribute of some prim types, in their Visualize
-    // menu (docs/PRIMVAR_VISUALIZERS.md §3): curves' normals as lines. `build` runs on a worker.
-    // One with the id of another replaces it. Remove it in usdcc_plugin_deactivate() with
+    // menu (docs/done/PRIMVAR_VISUALIZERS.md §3): curves' normals as lines. `build` runs on a
+    // worker. One with the id of another replaces it. Remove it in usdcc_plugin_deactivate() with
     // usdcc::usd::PrimvarVisualizers::instance().remove(id).
     void addPrimvarVisualizer(usdcc::usd::PrimvarVisualizer visualizer) {
         if (visualizer.id.empty() || !visualizer.build) throw std::invalid_argument("a primvar visualizer has an id and builds its lines");

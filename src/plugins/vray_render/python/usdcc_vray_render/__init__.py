@@ -1,5 +1,5 @@
 """V-Ray Render: a view panel that renders its stage with V-Ray, progressively, following
-the viewport camera and edits (docs/VRAY_RENDER.md), V-Ray's shader nodes for the
+the viewport camera and edits (docs/done/VRAY_RENDER.md), V-Ray's shader nodes for the
 Material Editor (section 8), and V-Ray for final renders (section 10).
 
 V-Ray runs in a helper process through the V-Ray App SDK, which has to be installed

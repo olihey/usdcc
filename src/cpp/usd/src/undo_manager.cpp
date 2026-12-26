@@ -39,7 +39,7 @@ struct InverseEdit {
     PXR_NS::SdfPath path;
     PXR_NS::TfToken field;
     // Set only for one time sample, so a run of sets of that sample (a drag keying at one
-    // frame) is coalesced too (docs/ANIMATION.md phase 2).
+    // frame) is coalesced too (docs/done/ANIMATION.md phase 2).
     std::optional<double> sampleTime;
 };
 using InverseEdits = std::vector<InverseEdit>;
@@ -94,7 +94,7 @@ public:
         m_openLists.clear();
     }
 
-    // docs/SHARED_STAGE.md §4: every change, as an op, before it is made.
+    // docs/done/SHARED_STAGE.md §4: every change, as an op, before it is made.
     void setObserver(std::function<void(const share::LayerOp&)> observer) { m_observer = std::move(observer); }
     // Runs `change` with nothing recorded for undo and nothing observed: a peer's
     // edit, which is nobody's here.

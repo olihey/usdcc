@@ -1,6 +1,6 @@
 #pragma once
 
-// Finding a file in a stack (docs/REMOTE_ASSETS.md §5, §7). Resolve asks for folder
+// Finding a file in a stack (docs/in-progress/REMOTE_ASSETS.md §5, §7). Resolve asks for folder
 // listings, not single files: one listing answers for every sibling. What servers
 // answered is remembered, in a cache scope for as long as it lasts and otherwise for a
 // few seconds.
@@ -144,7 +144,7 @@ Found findUri(const std::string& uri, const Context& context);
 Result<bool> locateUri(const std::string& uri, const Context& context, Stack* stack, std::string* path);
 
 // A page of a folder, and where the next starts: what the asset picker browses with, so a
-// folder of thousands shows its first entries at once (docs/S3_RESOLVER.md §5).
+// folder of thousands shows its first entries at once (docs/done/S3_RESOLVER.md §5).
 struct ListedPage {
     std::vector<ListedEntry> entries;
     std::string next;  // `from` for the next page; empty when that was all

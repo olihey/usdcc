@@ -48,7 +48,7 @@ public:
 
     bool busy() const { return m_busy; }
 
-    // The Options of File > Open Stage... (docs/WORKSPACES.md §8).
+    // The Options of File > Open Stage... (docs/done/WORKSPACES.md §8).
     struct Options {
         // Off: opened with UsdStage::LoadNone, its payloads unloaded.
         bool loadPayloads = true;
@@ -63,7 +63,8 @@ public:
         MakeCurrent makeCurrent = MakeCurrent::Default;
         // A workspace to switch to once it's open; empty to keep the layout.
         QString workspace;
-        // The asset environment it opens in (docs/REMOTE_ASSETS.md §4); empty for the default.
+        // The asset environment it opens in (docs/in-progress/REMOTE_ASSETS.md §4); empty for the
+        // default.
         std::string assetEnvironment;
     };
 

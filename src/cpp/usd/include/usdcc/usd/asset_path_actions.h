@@ -1,6 +1,6 @@
 #pragma once
 
-// Commands on an asset path (docs/ASSET_PATH_ACTIONS.md §5): what a resolver's plugin adds to
+// Commands on an asset path (docs/done/ASSET_PATH_ACTIONS.md §5): what a resolver's plugin adds to
 // the menus of the places usdcc shows a path, such as "Approve This Revision". A registry of
 // commands, the context one runs with, and the contexts of those places. No Qt: the menus are
 // asset_path_menu.h's, and Python can use the same commands in a plain interpreter.
@@ -26,7 +26,7 @@ namespace usdcc::usd {
 
 // Thrown by AssetPathContext::can() while the server hasn't said yet. A command's `applies` or
 // `disabled` that asks is shown greyed, "Asking the server…", and the open menu updates when the
-// answer comes (docs/ASSET_PATH_ACTIONS.md §6.2).
+// answer comes (docs/done/ASSET_PATH_ACTIONS.md §6.2).
 struct AskingServer : std::runtime_error {
     AskingServer() : std::runtime_error("Asking the server…") {}
 };
@@ -106,8 +106,8 @@ struct AssetPathContext {
     // by that name. Throws as revisions() does.
     std::optional<usdcc::assets::Revision> revision() const;
     // The labels its server has for revisions, in the order they're shown
-    // (docs/REVISION_LABELS.md §4.2). Never waits: throws AskingServer while they're asked, and
-    // std::runtime_error when the server couldn't say, or its protocol has no list.
+    // (docs/done/REVISION_LABELS.md §4.2). Never waits: throws AskingServer while they're asked,
+    // and std::runtime_error when the server couldn't say, or its protocol has no list.
     std::vector<usdcc::assets::LabelKind> labelKinds() const;
     // What tells its server from another, for a command on several paths at once: the same for
     // two paths of one library. Empty for a local file.

@@ -1,7 +1,7 @@
 #pragma once
 
-// Files dragged from the file manager onto a stage (docs/FILE_DROP.md): a USD file gets a
-// reference, any other format an import reads goes through mesh_import first. Where it
+// Files dragged from the file manager onto a stage (docs/in-progress/FILE_DROP.md): a USD file gets
+// a reference, any other format an import reads goes through mesh_import first. Where it
 // lands decides what it means, so there is no dialog: the Outliner and the viewport say
 // where, this says what, and does it as one undo step.
 

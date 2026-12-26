@@ -1,4 +1,4 @@
-"""V-Ray for final renders (docs/VRAY_RENDER.md section 10, docs/FINAL_RENDER.md section 3.2): a
+"""V-Ray for final renders (docs/done/VRAY_RENDER.md section 10, docs/done/FINAL_RENDER.md section 3.2): a
 usdcc.render.FinalRenderer that renders each task's scene file in the V-Ray helper, in
 production mode.
 

@@ -7,7 +7,7 @@
 
 namespace usdcc::usd {
 
-// Settings > Materials > MDL (docs/MATERIAL_EDITOR.md §3.5): the folders MDL modules are
+// Settings > Materials > MDL (docs/done/MATERIAL_EDITOR.md §3.5): the folders MDL modules are
 // found in, beside MDL_USER_PATH and MDL_SYSTEM_PATH.
 inline constexpr const char* kMdlSearchPathsKey = "Materials/mdlSearchPaths";
 
@@ -23,7 +23,7 @@ USDCC_USD_UI_API void defineMdlSettings();
 USDCC_USD_UI_API std::vector<std::string> mdlSearchFolders();
 
 // Folders a plugin knows modules are in, under `source`, searched after the others: the RTX
-// plugin's runtime's own MDL library (docs/MATERIAL_EDITOR.md §3.5, milestone B). Replaces
+// plugin's runtime's own MDL library (docs/done/MATERIAL_EDITOR.md §3.5, milestone B). Replaces
 // what `source` added before; empty takes them away. Those that aren't folders are left out.
 // Used at once if defineMdlSettings() ran, else when it does. Main thread.
 USDCC_USD_UI_API void addMdlSearchFolders(const std::string& source, const std::vector<std::string>& folders);

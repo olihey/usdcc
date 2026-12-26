@@ -98,7 +98,7 @@ USDCC_TEST(property_row_edit_button_is_rightmost) {
     CHECK(edit->width() == edit->height(), "and is square: %dx%d", edit->width(), edit->height());
 }
 
-// The tool target's mark and a key's are different glyphs (docs/ANIMATION.md phase 2): ◎ in
+// The tool target's mark and a key's are different glyphs (docs/done/ANIMATION.md phase 2): ◎ in
 // the label for the op the transform tools act on, ◆ on the key button for a key here.
 USDCC_TEST(property_row_target_mark_is_not_a_key) {
     QTemporaryDir settings;

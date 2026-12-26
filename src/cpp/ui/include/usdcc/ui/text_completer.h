@@ -28,7 +28,7 @@ struct Completions {
     QList<Completion> items;
 };
 
-// A completion popup for a code editor (docs/USDA_VIEW.md §11.4), kept generic: what to
+// A completion popup for a code editor (docs/in-progress/USDA_VIEW.md §11.4), kept generic: what to
 // offer comes from a provider. It opens as you type when the provider offers something
 // unasked (`explicitly` false: the provider decides, after two characters or a trigger
 // character), and on Ctrl+Space. It filters by what's typed since `start`, prefix matches

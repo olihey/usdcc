@@ -56,7 +56,8 @@ WorkspaceController::WorkspaceController(const workspace::ApplyContext& context,
     QSettings settings = appSettings();
     m_chosen = settings.contains(QLatin1String(kCurrentKey));
     m_currentId = settings.value(QLatin1String(kCurrentKey), QLatin1String(kDefaultId)).toString();
-    // A seat that hasn't chosen one starts in the studio's (docs/STUDIO_CONFIG.md §7), if it's there.
+    // A seat that hasn't chosen one starts in the studio's (docs/done/STUDIO_CONFIG.md §7), if it's
+    // there.
     if (!m_chosen) {
         const QString studioDefault = QString::fromStdString(assets::studio().defaultWorkspace.id);
         if (!studioDefault.isEmpty() && m_library->find(studioDefault)) m_currentId = studioDefault;

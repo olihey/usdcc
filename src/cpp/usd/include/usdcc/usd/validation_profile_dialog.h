@@ -18,8 +18,8 @@ class QTreeWidgetItem;
 
 namespace usdcc::usd {
 
-// Edits a validation profile (docs/VALIDATION.md §6): its rules by group, on or off, with their
-// severity and parameters, and its checks, made by filling in a form. Nothing is written
+// Edits a validation profile (docs/in-progress/VALIDATION.md §6): its rules by group, on or off,
+// with their severity and parameters, and its checks, made by filling in a form. Nothing is written
 // before Save, which stays off while a check's settings won't do. A read-only profile shows,
 // and can only be saved as another.
 class USDCC_USD_UI_API ValidationProfileDialog : public QDialog {

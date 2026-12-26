@@ -1,4 +1,4 @@
-# build/stubs: types of pxr, PySide6 and _usdcc_app for editors (docs/VSCODE.md §4), made by
+# build/stubs: types of pxr, PySide6 and _usdcc_app for editors (docs/done/VSCODE.md §4), made by
 # tools/build_stubs.py with OpenUSD's Python as usdcc is built. pxr's start from types-usd
 # (https://github.com/LumaPictures/cg-stubs), pinned: downloaded once at configure time from
 # PyPI, checked against its SHA-256, and unpacked into build/types-usd. Without it (offline, or
@@ -6,6 +6,8 @@
 #
 # Sets:
 #   USDCC_STUBS_DIR   build/stubs, or empty without Python
+
+include(UsdccDownload)
 
 option(USDCC_BUNDLE_TYPES_USD "Download the pinned types-usd, for completion in editors" ON)
 
@@ -18,19 +20,13 @@ set(USDCC_STUBS_DIR "")
 
 if(USDCC_PYTHON_FOUND)
     if(USDCC_BUNDLE_TYPES_USD AND NOT EXISTS "${_usdcc_types_usd_dir}/types_usd-${USDCC_TYPES_USD_VERSION}.dist-info")
-        message(STATUS "Downloading types-usd ${USDCC_TYPES_USD_VERSION}")
         file(REMOVE_RECURSE "${_usdcc_types_usd_dir}")
         set(_usdcc_types_usd_archive "${CMAKE_BINARY_DIR}/types-usd-${USDCC_TYPES_USD_VERSION}.zip")
-        file(DOWNLOAD "${_usdcc_types_usd_url}" "${_usdcc_types_usd_archive}"
-             EXPECTED_HASH SHA256=${_usdcc_types_usd_sha256}
-             STATUS _usdcc_types_usd_status TLS_VERIFY ON)
-        list(GET _usdcc_types_usd_status 0 _usdcc_types_usd_code)
-        if(_usdcc_types_usd_code EQUAL 0)
+        usdcc_download(_usdcc_types_usd_downloaded NAME "types-usd ${USDCC_TYPES_USD_VERSION}"
+            URL "${_usdcc_types_usd_url}" FILE "${_usdcc_types_usd_archive}" SHA256 ${_usdcc_types_usd_sha256}
+            WITHOUT "in editors, pxr will be completed without types.")
+        if(_usdcc_types_usd_downloaded)
             file(ARCHIVE_EXTRACT INPUT "${_usdcc_types_usd_archive}" DESTINATION "${_usdcc_types_usd_dir}")
-        else()
-            list(GET _usdcc_types_usd_status 1 _usdcc_types_usd_error)
-            message(WARNING "Couldn't download types-usd ${USDCC_TYPES_USD_VERSION} (${_usdcc_types_usd_error}); "
-                            "in editors, pxr will be completed without types.")
         endif()
         file(REMOVE "${_usdcc_types_usd_archive}")
     endif()

@@ -1,4 +1,4 @@
-// Dropping files onto a stage (docs/FILE_DROP.md): what a drop would do and why not, a
+// Dropping files onto a stage (docs/in-progress/FILE_DROP.md): what a drop would do and why not, a
 // reference under a row, between rows and at the root, Shift for a payload, the viewport's
 // parent and point on a hit, on a miss and at the horizon, several files stepping aside,
 // another format converted first, and that it is one undo step. Runs in usdcc_tests: the

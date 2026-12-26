@@ -3,7 +3,7 @@
 A section starts at its `## <version>` heading (`## 26.12.1 - 2026-12-03`) and
 ends before the next one. The heading itself is left out: the release's page has
 the version as its title. The tag may have a leading v, as release.yml allows.
-Links to files in the repository (docs/PEERS.md) become links to them at the tag.
+Links to files in the repository (docs/done/PEERS.md) become links to them at the tag.
 Wrapped lines are joined: GitHub shows a line break in a release's notes as one,
 which it doesn't in a file.
 Exits with 1, and says so, when the changelog has no section for the version, so

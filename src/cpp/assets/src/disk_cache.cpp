@@ -230,7 +230,7 @@ void DiskCache::setSharedRoot(const fs::path& root) {
 namespace {
 
 // `path` without a pin after its name, for a scheme with revisions: a copy of test.usda@3
-// keeps the extension .usda, for whatever opens the local file (docs/FILE_REVISIONS.md §4.2).
+// keeps the extension .usda, for whatever opens the local file (docs/done/FILE_REVISIONS.md §4.2).
 std::string unpinned(const Endpoint& endpoint, const std::string& path) {
     const std::shared_ptr<Versioning> versioning = versioningFor(endpoint.scheme);
     return versioning ? versioning->parse(path).base : path;

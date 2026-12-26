@@ -4,7 +4,7 @@
 // - Qt's test mode moves the app config folder, so the usdcc.ini that
 //   appSettings() (window layout, panel state) opens is a throwaway one;
 // - the preferences registry (usdcc::core::Settings::instance(),
-//   docs/SETTINGS.md) stores in memory only, starting from the defaults.
+//   docs/done/SETTINGS.md) stores in memory only, starting from the defaults.
 // Both are cleared again at the end.
 
 #include "usdcc/core/settings.h"

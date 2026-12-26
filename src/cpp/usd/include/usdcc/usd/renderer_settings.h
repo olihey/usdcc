@@ -1,6 +1,6 @@
 #pragma once
 
-// A Hydra render delegate's own settings (docs/VIEWPORT_DISPLAY.md §7): what it lists
+// A Hydra render delegate's own settings (docs/done/VIEWPORT_DISPLAY.md §7): what it lists
 // (HdRenderDelegate::GetRenderSettingDescriptors()), their app-wide defaults in
 // Settings > Renderers, and the values a viewport hands its engine.
 
@@ -69,7 +69,7 @@ bool hasRendererSettingGroups(const PXR_NS::TfToken& pluginId);
 // an option, so this is what it goes back to and what it isn't handed.
 std::optional<PXR_NS::VtValue> rendererOptionDefault(const PXR_NS::TfToken& pluginId, const PXR_NS::TfToken& key);
 
-// Settings > Renderers' "Group settings" (docs/RENDERER_HINTS.md §4): on, a delegate with
+// Settings > Renderers' "Group settings" (docs/done/RENDERER_HINTS.md §4): on, a delegate with
 // hints has its settings as the hints lay them out. Off, rendererSettings() gives every
 // delegate's as it lists them, without the hints' labels, help and ranges, with the options
 // of the hints' schema after them, and rendererSettingGroups() nothing. A change also puts
@@ -119,7 +119,7 @@ void noteRendererRuntime(const std::string& line);
 bool isAppOwnedRendererSetting(const PXR_NS::TfToken& key);
 
 // A delegate's settings for what a usdcc install doesn't have: MoonRay's remote Arras hosts
-// (docs/MOONRAY.md §7.8). Left at the delegate's default.
+// (docs/done/MOONRAY.md §7.8). Left at the delegate's default.
 bool isUnusedRendererSetting(const PXR_NS::TfToken& pluginId, const PXR_NS::TfToken& key);
 
 // The Settings key of a delegate's setting: "Renderers/<pluginId>/<key>".

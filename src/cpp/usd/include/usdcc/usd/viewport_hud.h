@@ -1,6 +1,6 @@
 #pragma once
 
-// The viewport's heads-up display (docs/VIEWPORT_HUD.md): what it shows where, worked out
+// The viewport's heads-up display (docs/done/VIEWPORT_HUD.md): what it shows where, worked out
 // from plain inputs (buildViewportHud()), painted with a QPainter (paintViewportHud()),
 // and which of its items is under a point (hudItemAt()). No GL: HydraViewportWindow
 // paints the layout into an image and draws that over the frame.
@@ -62,8 +62,8 @@ QString formatHudFrame(double time);
 QString formatMetersPerUnit(double metersPerUnit);
 
 // Everything the HUD shows; the window fills it in for each frame.
-// What Color By shows (docs/PRIMVAR_VIEWER.md §17): a ramp with its ends, the colors of values,
-// or what the colors mean.
+// What Color By shows (docs/done/PRIMVAR_VIEWER.md §17): a ramp with its ends, the colors of
+// values, or what the colors mean.
 struct HudLegend {
     QString title;  // "Color by dirt"
     bool ramp = false;
@@ -111,7 +111,7 @@ struct HudInput {
     std::size_t selectedPrims = 0;
     QString selectionType;  // the type of the one selected prim; empty with more
 
-    // Under everything else (docs/VIEWPORT_CAMERA.md §4, §6): the resolution gate, the
+    // Under everything else (docs/done/VIEWPORT_CAMERA.md §4, §6): the resolution gate, the
     // scene outside it darkened, and safe frames over it. Drawn whether or not the HUD's
     // text is (`hudOn`).
     bool hudOn = true;
@@ -135,8 +135,8 @@ struct HudInput {
     QString toolReadout;  // bottom centre, during a gizmo drag
     QString rollover;     // the prim under the cursor, beside it
     QPointF cursor;
-    // While something is dragged over the viewport (docs/FILE_DROP.md §3.3): what a drop
-    // will do, beside the cursor, and where it lands. Shown with the HUD's text off too.
+    // While something is dragged over the viewport (docs/in-progress/FILE_DROP.md §3.3): what a
+    // drop will do, beside the cursor, and where it lands. Shown with the HUD's text off too.
     QString dropNote;
     bool dropRefused = false;
     std::optional<QPointF> dropMarker;  // logical pixels

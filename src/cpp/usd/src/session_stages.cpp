@@ -52,7 +52,7 @@ using usdcc::core::qs;
 
 // A layer by what finds it again: its file, or the path that names it. Not a server's resolved
 // path, which holds a stack id only this process and this environment know
-// (docs/REMOTE_ASSETS.md §5).
+// (docs/in-progress/REMOTE_ASSETS.md §5).
 QString layerName(const PXR_NS::SdfLayerHandle& layer) {
     const std::string real = layer->GetRealPath();
     return qs(real.empty() || !isLocalAssetPath(real) ? layer->GetIdentifier() : real);
@@ -98,7 +98,7 @@ QJsonObject capture(const StageManager& stageManager, const StageRefPtr& stage) 
         state.insert(QStringLiteral("variantEdit"), edit);
     }
 
-    // The timeline (docs/ANIMATION.md §4.1): where it stood, and the range it played
+    // The timeline (docs/done/ANIMATION.md §4.1): where it stood, and the range it played
     // when that isn't the stage's own.
     state.insert(QStringLiteral("time"), stage->time());
     if (stage->hasPlaybackRange()) {
@@ -106,7 +106,7 @@ QJsonObject capture(const StageManager& stageManager, const StageRefPtr& stage) 
         state.insert(QStringLiteral("playbackRange"), QJsonArray{range.start, range.end});
     }
 
-    // The simulation cache is never saved (docs/PHYSICS.md §5.5): an anonymous layer can't
+    // The simulation cache is never saved (docs/done/PHYSICS.md §5.5): an anonymous layer can't
     // be found again, so neither its mute nor its place among the sublayers is kept.
     QJsonArray muted;
     for (const std::string& identifier : usdStage->GetMutedLayers()) {

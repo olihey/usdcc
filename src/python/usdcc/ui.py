@@ -1,11 +1,11 @@
-"""usdcc.ui: base classes for UI made in Python (docs/SCRIPTING.md section 8).
+"""usdcc.ui: base classes for UI made in Python (docs/done/SCRIPTING.md section 8).
 
 ``SidePanel`` is the base class for side panels; dock one with
 ``usdcc.app.add_side_panel()``. ``ViewPanel`` is the base class for view
 panels, the tabs in the centre that show one stage each; register one with
 ``usdcc.app.register_view_panel()``. ``RenderViewPanel`` is the base class for a
 view panel that renders its stage with a renderer of a plugin's own
-(docs/RENDER_VIEW_PANEL.md); it is registered the same way. Needs PySide6 built
+(docs/done/RENDER_VIEW_PANEL.md); it is registered the same way. Needs PySide6 built
 for usdcc (tools/build_pyside.py); without it, importing this raises ImportError.
 """
 
@@ -112,7 +112,7 @@ class ViewPanel:
 
     def busy(self, text: str, cancellable: bool = False) -> Busy:
         """The panel is busy while the returned context manager is open
-        (docs/PANEL_BUSY.md §6): it dims, and a card shows ``text``, a progress bar
+        (docs/done/PANEL_BUSY.md §6): it dims, and a card shows ``text``, a progress bar
         and, with ``cancellable``, Cancel::
 
             with self.busy("Baking lights", cancellable=True) as busy:
@@ -128,7 +128,7 @@ class ViewPanel:
         return _busy(self.widget, text, cancellable)
 
     def save_state(self) -> Any:
-        """What a session keeps of this panel (docs/SESSIONS.md §2.4): anything that
+        """What a session keeps of this panel (docs/done/SESSIONS.md §2.4): anything that
         converts to JSON, such as a dict. None keeps nothing."""
         return None
 
@@ -238,7 +238,7 @@ class RenderCamera:
 
 class RenderViewPanel:
     """Base class for a view panel that renders its stage with a renderer of a
-    plugin's own, such as V-Ray in a helper process (docs/RENDER_VIEW_PANEL.md).
+    plugin's own, such as V-Ray in a helper process (docs/done/RENDER_VIEW_PANEL.md).
 
     The app makes the panel: the toolbar (Render, Refresh, Camera, Resolution,
     Update on Edits, Save Image, Settings), the image, the status line, and
@@ -256,7 +256,7 @@ class RenderViewPanel:
       another was picked; at most every 30 ms.
     - ``size_changed(width, height)``: the image's size in pixels; a
       ``camera_changed()`` follows, for the new aspect ratio.
-    - ``time_changed(time)``: the stage's time changed (docs/ANIMATION.md phase 5),
+    - ``time_changed(time)``: the stage's time changed (docs/done/ANIMATION.md phase 5),
       coalesced while it plays. ``time()`` is the time to render. Here: a camera prim
       is sent again where it is then, and with Update on Edits on and anything
       animated, ``reload()``. A renderer that can move in time in place overrides it.
@@ -270,7 +270,7 @@ class RenderViewPanel:
     - ``settings_schema()``: the renderer's settings, a list of ``usdcc.render.setting()``
       dicts as a final renderer's ``settings_schema()`` has them. The panel shows them in its
       options menu's Render Settings, keeps the values set there (sessions, Duplicate) and
-      hands them on with ``settings_changed()`` (docs/RENDER_VIEW_PANEL.md section 9). Asked
+      hands them on with ``settings_changed()`` (docs/done/RENDER_VIEW_PANEL.md section 9). Asked
       when the panel is made and when Settings change, so a default may come from Settings.
     - ``settings_changed(values, changed)``: every setting's value by key, and the keys that
       changed. Calls ``reload()`` here; a renderer that can take a value as it renders does
@@ -348,7 +348,7 @@ class RenderViewPanel:
         _notify_options_changed(self._widget)
 
     def save_state(self) -> Any:
-        """What a session keeps of this panel (docs/SESSIONS.md §2.4): anything that
+        """What a session keeps of this panel (docs/done/SESSIONS.md §2.4): anything that
         converts to JSON, such as a dict. None keeps nothing."""
         return None
 
@@ -369,7 +369,7 @@ class RenderViewPanel:
 
     def show_linear_image(self, image: _QtGui.QImage) -> None:
         """Shows a float QImage (Format_RGBA32FPx4 or RGBA16FPx4) of linear values in
-        the working space (docs/COLOR_MANAGEMENT.md §6): the panel shows it through
+        the working space (docs/done/COLOR_MANAGEMENT.md §6): the panel shows it through
         the view transform, Settings' or the panel's own (View Transform in its
         options), and again when either changes. Copied."""
         if not isinstance(image, _QtGui.QImage):
@@ -538,7 +538,7 @@ def _view_panel_restore_state(panel, text):
 
 
 class PrimvarView:
-    """Base class for views of primvars made in Python (docs/PRIMVAR_VIEWER.md section 9.2).
+    """Base class for views of primvars made in Python (docs/done/PRIMVAR_VIEWER.md section 9.2).
 
     Subclass it and register the class with ``usdcc.primvars.register_view()``. The view is
     then a tab of the Primvars panel, under its list, and a panel type of its own. Each place
@@ -651,7 +651,7 @@ def _render_stage_edited(panel, resynced, changed):
 def set_prim_icon(type_name: str, path: str | os.PathLike[str]) -> None:
     """Gives prims of `type_name` (a schema's name, "MyStudioLight") the icon in the
     file at `path`, in the Outliner, the Attributes panel and wherever prims show
-    their icons (docs/PRIM_ICONS.md phase 2). An SVG is drawn as the built-in icons
+    their icons (docs/done/PRIM_ICONS.md phase 2). An SVG is drawn as the built-in icons
     are: ``currentColor`` in the theme's grey, white on a selected row, faded for an
     inactive prim, badged for references, payloads and instances. Other images are
     drawn as they are. Types derived from `type_name` without an icon of their own

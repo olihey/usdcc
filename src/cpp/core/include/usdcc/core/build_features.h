@@ -8,9 +8,9 @@
 
 namespace usdcc::core {
 
-// A feature a build may leave out (docs/BUILD_OPTIONS.md), as this build was configured:
-// USDCC_BUILD_<name> on or off. A feature that's off isn't compiled, isn't deployed, and
-// its plugin ids are refused from any folder (PluginManager), so a copy from another
+// A feature a build may leave out (docs/in-progress/BUILD_OPTIONS.md), as this build was
+// configured: USDCC_BUILD_<name> on or off. A feature that's off isn't compiled, isn't deployed,
+// and its plugin ids are refused from any folder (PluginManager), so a copy from another
 // build doesn't bring it back.
 struct BuildFeature {
     std::string name;   // "VIEWPORT_BROADCAST"

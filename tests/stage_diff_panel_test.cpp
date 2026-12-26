@@ -1,5 +1,5 @@
-// The Stage Diff panel (docs/STAGE_DIFF.md §6): comparing with an open stage and with a file,
-// the tree and its filter, a row's details, selecting prims from rows, going stale after an
+// The Stage Diff panel (docs/in-progress/STAGE_DIFF.md §6): comparing with an open stage and with a
+// file, the tree and its filter, a row's details, selecting prims from rows, going stale after an
 // edit, only part of the stage, and B closing. Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
 

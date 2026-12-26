@@ -3,7 +3,7 @@
 A C++ plugin that adds one primvar visualizer: **Curve Normals as Lines**, which draws the
 normals of `BasisCurves` prims in the viewport. The app's own visualizers only draw normals on
 meshes, so this one fills a real gap, and it is small enough to read in one sitting.
-[docs/PRIMVAR_VISUALIZERS.md](../../../docs/PRIMVAR_VISUALIZERS.md) explains visualizers in
+[docs/done/PRIMVAR_VISUALIZERS.md](../../../docs/done/PRIMVAR_VISUALIZERS.md) explains visualizers in
 general, and [docs/PLUGIN_SDK.md](../../../docs/PLUGIN_SDK.md) explains C++ plugins.
 
 ## Trying it
@@ -18,8 +18,8 @@ built-in visualizers.
 
 | File | What it does |
 |---|---|
-| `curve_normals.h`, `curve_normals.cpp` | The visualizer: what it matches, and `buildCurveNormals()`, which makes its lines |
-| `plugin.cpp` | The plugin's entry points: register the visualizer when the plugin loads, remove it at quit |
+| `src/curve_normals.h`, `src/curve_normals.cpp` | The visualizer: what it matches, and `buildCurveNormals()`, which makes its lines |
+| `src/plugin.cpp` | The plugin's entry points: register the visualizer when the plugin loads, remove it at quit |
 | `CMakeLists.txt` | `usdcc_add_plugin()`, inside the app's build or against a deployed app's SDK |
 
 The visualizer is kept out of `plugin.cpp` so that the tests can build it without loading a

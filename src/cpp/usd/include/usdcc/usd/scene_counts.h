@@ -1,6 +1,6 @@
 #pragma once
 
-// What the viewport HUD counts (docs/VIEWPORT_HUD.md §2.3): the prims, meshes, faces and
+// What the viewport HUD counts (docs/done/VIEWPORT_HUD.md §2.3): the prims, meshes, faces and
 // points of the stage, or of the selection, as the viewport draws them. Qt-free.
 
 #include <pxr/base/tf/token.h>

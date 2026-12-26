@@ -96,7 +96,7 @@ ArnoldStatus enableArnold(const std::string& arnoldFolder, const std::string& us
         status.message = "Settings > Renderers names an Arnold folder, but this usdcc has no Arnold plugins (no " +
                          utf8(plugins / "plugInfo.json") +
                          "). Install the Arnold pack in View > Side Panels > Plugins > Packs, or build them with "
-                         "tools/build_usd_plugin.py arnold (docs/USD_PLUGINS.md)";
+                         "tools/build_usd_plugin.py arnold (docs/in-progress/USD_PLUGINS.md)";
         return status;
     }
     status.pluginFolder = utf8(plugins);
@@ -179,7 +179,7 @@ ArnoldStatus enableArnold(const std::string& arnoldFolder, const std::string& us
         status.arnoldVersion.clear();
         return status;
     }
-    // How the Material Editor's palette lists its shaders (docs/MATERIAL_EDITOR.md §3.3).
+    // How the Material Editor's palette lists its shaders (docs/done/MATERIAL_EDITOR.md §3.3).
     ShaderNodeCatalog::instance().setProfile(arnoldRendererProfile());
     status.enabled = true;
     status.message = "Arnold " + status.arnoldVersion + " from " + utf8(core) + ", with " +

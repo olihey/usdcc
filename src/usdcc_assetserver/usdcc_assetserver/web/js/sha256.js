@@ -1,5 +1,5 @@
 // SHA-256, piece by piece (FIPS 180-4). The browser's own takes a file whole, in memory, and isn't
-// there at all for a page on a plain http:// address (docs/ASSET_SERVER_WEB.md §5.2).
+// there at all for a page on a plain http:// address (docs/done/ASSET_SERVER_WEB.md §5.2).
 
 // The first 32 bits of the fractional parts of the roots of the first 64 primes.
 const K = new Uint32Array(64);

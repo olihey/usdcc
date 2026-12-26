@@ -419,7 +419,7 @@ std::string defaultSurfaceIdentifier(const RendererProfile& profile) {
     }
     if (profile.shadingSystem != "mdl") return std::string();
     // MDL's default names a module, ::OmniPBR's OmniPBR, which needn't be on this machine
-    // (docs/MATERIAL_EDITOR.md §6, question 7).
+    // (docs/done/MATERIAL_EDITOR.md §6, question 7).
     if (!profile.defaultSurfaceNode.empty()) {
         const std::string identifier = MdlCatalog::instance().identifierOf("::" + profile.defaultSurfaceNode, profile.defaultSurfaceNode);
         if (!identifier.empty()) return identifier;
@@ -469,7 +469,7 @@ bool enableCycles() {
 }
 
 namespace {
-// What Cycles converts between (docs/CYCLES_NODES.md §4.3).
+// What Cycles converts between (docs/done/CYCLES_NODES.md §4.3).
 bool convertibleType(const SdfValueTypeName& type) {
     if (!type || type.IsArray()) return false;
     const TfType value = type.GetType();

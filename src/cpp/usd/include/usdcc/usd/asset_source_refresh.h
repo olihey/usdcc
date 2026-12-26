@@ -1,6 +1,6 @@
 #pragma once
 
-// Refreshing the configurations that come from a URL (docs/ASSET_SOURCES.md §7).
+// Refreshing the configurations that come from a URL (docs/in-progress/ASSET_SOURCES.md §7).
 
 #include "usdcc/core/export.h"
 

@@ -1,4 +1,4 @@
-"""Load on a hub (docs/PEERS.md §15): many Python members, and how long a message to
+"""Load on a hub (docs/done/PEERS.md §15): many Python members, and how long a message to
 everyone takes to reach them all.
 
     build/peers-venv/bin/python tools/peers_load.py --members 2000 --workers 8

@@ -1,6 +1,6 @@
 #pragma once
 
-// The viewport's collider overlay (docs/PHYSICS.md §5.1): the stage's colliders as the
+// The viewport's collider overlay (docs/done/PHYSICS.md §5.1): the stage's colliders as the
 // simulation sees them (a convex hull where a mesh is simulated as one, a box for a
 // bounding cube) and its joints' frames, as world-space lines the viewport draws over the
 // render, the way it draws a gizmo. Dynamic bodies green, kinematic blue, static orange.

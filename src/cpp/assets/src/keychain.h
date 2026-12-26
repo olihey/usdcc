@@ -1,6 +1,6 @@
 #pragma once
 
-// macOS's Keychain as the credential store (docs/ASSET_SOURCES.md §10.6). macOS only.
+// macOS's Keychain as the credential store (docs/in-progress/ASSET_SOURCES.md §10.6). macOS only.
 
 #include "usdcc/assets/credentials.h"
 

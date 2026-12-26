@@ -50,7 +50,7 @@ Names inside a comment:
 | A parameter, a value, a bit of code | in backticks | `` `specPath` ``, `` `over` `` |
 | A string as the code has it | in double quotes | `"points"`, `"face corners"` |
 | Something in the app | as the app spells it | File > Send To, Edit > Selection > By Name... |
-| A page of the docs | with its folder and section | `docs/PEERS.md §5.3` |
+| A page of the docs | with its folder and section | `docs/done/PEERS.md §5.3` |
 | An issue | by number | `#234` |
 
 Once a file has named a page, a bare `§5.4` further down means the same page.
@@ -69,7 +69,7 @@ Checked (§6). The name in the first column is the rule's, as the check prints i
 | `trailing` | A comment after code is a short phrase: no full stop, and usually no capital. A sentence goes on its own line above. |
 | `dash` | No em dash. A colon, a comma, brackets or two sentences. |
 | `encoding` | No mis-encoded text (`Â§` for `§`): the file went through the wrong encoding once. |
-| `doc-ref` | A page of `docs/` is named with its folder: `docs/PEERS.md`, not `PEERS.md`. |
+| `doc-ref` | A page of `docs/` is named with the folder it is in: `docs/done/PEERS.md`, not `PEERS.md` or `docs/PEERS.md`. |
 | `banner` | A section banner is `// --- Title ---`, the closing dashes as long as you like. No other rules or boxes. |
 | `width` | A comment on its own line wraps at 100 columns. |
 | `spelling` | British spelling with -ize (grey, centre, behaviour, cancelled; normalize, initialize), and `color`, as USD spells it. |
@@ -92,7 +92,7 @@ wrapped by hand, as prose.
 ```cpp
 // --- File > Send To -----------------------------------------------------------------
 
-// Elements of one prim that a primvar is over (docs/PRIMVAR_VIEWER.md §9.2): some of its
+// Elements of one prim that a primvar is over (docs/done/PRIMVAR_VIEWER.md §9.2): some of its
 // points, faces, face corners, curves or instances, by index.
 struct PrimvarElements {
     PXR_NS::SdfPath prim;

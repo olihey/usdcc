@@ -1,4 +1,4 @@
-// The viewport's lights (docs/VIEWPORT_LIGHTS.md): what each UsdLux light is described as
+// The viewport's lights (docs/done/VIEWPORT_LIGHTS.md): what each UsdLux light is described as
 // from its attributes, the lines built for it (a shape of its own size, or a symbol of one
 // size on the screen), a click on those lines, the box Fit to View frames, and the cache
 // that follows the stage. Runs in usdcc_tests.

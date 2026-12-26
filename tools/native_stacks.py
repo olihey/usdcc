@@ -6,7 +6,7 @@ For a hung usdcc or test program when no debugger is installed: suspends each
 thread in turn, walks its stack with dbghelp's StackWalk64 and names the frames
 from the PDBs (found through the paths the binaries record, or the folders
 given). Uses the Windows SDK's dbghelp.dll ("Debugging Tools" not needed, the
-DLL comes with the SDK). Windows x64 only. See docs/PLUGINS.md section 5.
+DLL comes with the SDK). Windows x64 only. See docs/done/PLUGINS.md section 5.
 """
 
 import ctypes

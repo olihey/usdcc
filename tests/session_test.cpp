@@ -1,4 +1,4 @@
-// Sessions (docs/SESSIONS.md): saving the app and loading it back. Stages with their
+// Sessions (docs/done/SESSIONS.md): saving the app and loading it back. Stages with their
 // selection, edit target, muted layers, unloaded payloads and session layer; the view
 // panels, their place and what they show; the Script Editor's tabs; plugins that
 // differ; files that moved; unsaved edits; and the Python API.
@@ -7,7 +7,7 @@
 #include "trash_temp_dir.h"
 #include "test_settings.h"
 
-#include "peers_send.h"
+#include "usdcc/app/peers_send.h"
 #include "usdcc/core/qt_text.h"
 #include "usdcc/peers/peers.h"
 #include "usdcc/peers/room.h"
@@ -618,7 +618,7 @@ USDCC_TEST(session_load_in_background) {
     CHECK(!app.window->isVisible(), "then the window closed");
 }
 
-// Send to… > This Session (docs/PEERS.md §10.3, phase 5's "a session sent from one instance
+// Send to… > This Session (docs/done/PEERS.md §10.3, phase 5's "a session sent from one instance
 // loads on the other"): Anna's File > Send To sends the app as it is; Ben accepts it, and it is
 // imported and loaded. One app plays both: what crosses is the session, through a room.
 USDCC_TEST(session_sent_to_a_peer) {

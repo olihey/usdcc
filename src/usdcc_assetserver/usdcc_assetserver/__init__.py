@@ -1,4 +1,4 @@
-"""The asset server of usdcc (docs/ASSET_SERVER.md): libraries of assets in an S3 store, read
+"""The asset server of usdcc (docs/in-progress/ASSET_SERVER.md): libraries of assets in an S3 store, read
 and written through URLs this server signs.
 
 Nothing here imports from the rest of the repository.

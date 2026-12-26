@@ -1,4 +1,4 @@
-"""Tries a freshly generated schema plugin in a process of its own (docs/SCHEMAS.md §5.3).
+"""Tries a freshly generated schema plugin in a process of its own (docs/done/SCHEMAS.md §5.3).
 
     python -m usdcc._schema_check <usd folder>
 

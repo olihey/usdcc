@@ -1,4 +1,4 @@
-"""What only a real store can show (docs/ASSET_SERVER.md §2.2). Skipped without one (real_store.py)."""
+"""What only a real store can show (docs/in-progress/ASSET_SERVER.md §2.2). Skipped without one (real_store.py)."""
 
 from __future__ import annotations
 

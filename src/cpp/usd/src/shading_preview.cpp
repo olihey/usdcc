@@ -878,7 +878,7 @@ bool ShadingPreviewStage::setPreviewedOutput(const SdfPath& output, std::string*
             source = unlit.CreateOutput(TfToken("out"), SdfValueTypeNames->Token);
         }
     } else if (system == "cycles") {
-        // Cycles' own nodes (docs/CYCLES_NODES.md §4.4): a closure straight to the terminal;
+        // Cycles' own nodes (docs/done/CYCLES_NODES.md §4.4): a closure straight to the terminal;
         // anything else as the color of an emission, which Cycles converts a float or a
         // vector to by itself.
         terminalContext = TfToken("cycles");

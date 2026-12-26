@@ -6,7 +6,7 @@
 
 namespace usdcc::usd {
 
-// What the Create menu offers, and how it's grouped (docs/CREATE_MENU.md §4). USD knows
+// What the Create menu offers, and how it's grouped (docs/done/CREATE_MENU.md §4). USD knows
 // which prim types exist but not how to present them, so that's ours: a runtime
 // registry, from C++ and from Python (usdcc.usd), that the app fills with the same
 // calls a plugin uses.

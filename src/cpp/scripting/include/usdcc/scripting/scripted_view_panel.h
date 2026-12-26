@@ -10,7 +10,7 @@ struct PythonObject;
 
 // A ViewPanel whose content and behaviour come from a Python class, a
 // subclass of usdcc.ui.ViewPanel registered with
-// usdcc.app.register_view_panel() (docs/SCRIPTING.md §8). The panel itself is
+// usdcc.app.register_view_panel() (docs/done/SCRIPTING.md §8). The panel itself is
 // C++, like every other view panel: it has the options button and the Stage
 // dropdown, docks and floats like the others, and is listed in the Stages
 // menu through the ViewPanelRegistry. Each panel creates one instance of the
@@ -41,7 +41,7 @@ public:
     void rebuild(std::shared_ptr<PythonObject> pythonClass);
 
     ViewPanel* duplicate(QWidget* parent = nullptr) const override;
-    // The Python panel's save_state() and restore_state() (docs/SESSIONS.md §2.4).
+    // The Python panel's save_state() and restore_state() (docs/done/SESSIONS.md §2.4).
     QJsonObject saveSessionState() const override;
     void restoreSessionState(const QJsonObject& state) override;
     // Public (protected in ViewPanel) so it can be checked without opening

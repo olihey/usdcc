@@ -1,7 +1,7 @@
 #pragma once
 
-// PrismRT in usdcc (docs/PRISMRT.md §4.1). The pack (deps/usd-plugins/prismrt.json) has the
-// render delegate, the MDL SDK, DXC and the denoisers, and compiles its materials from the
+// PrismRT in usdcc (docs/in-progress/PRISMRT.md §4.1). The pack (deps/usd-plugins/prismrt.json) has
+// the render delegate, the MDL SDK, DXC and the denoisers, and compiles its materials from the
 // MaterialX libraries OpenUSD has. Four things PrismRT reads from variables:
 //
 // - PRISM_MATERIALX_LIBRARY_PATH, where MaterialX's libraries are: without it every picture

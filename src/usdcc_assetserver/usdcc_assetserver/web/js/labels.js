@@ -1,5 +1,5 @@
 // The Label menu of a revision, or of several files' newest ones, with the app's words
-// (docs/REVISION_LABELS.md §4.2); and Publish.
+// (docs/done/REVISION_LABELS.md §4.2); and Publish.
 
 import * as api from "./api.js";
 import { count, el, nameOf } from "./dom.js";

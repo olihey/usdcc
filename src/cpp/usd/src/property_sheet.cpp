@@ -118,7 +118,7 @@ using properties::PropertyRow;
 namespace {
 
 // The context of an asset path the sheet shows, for its field's ⋮ menu
-// (docs/ASSET_PATH_ACTIONS.md §5.4): made when the menu opens, from what's written then, with
+// (docs/done/ASSET_PATH_ACTIONS.md §5.4): made when the menu opens, from what's written then, with
 // the stage's environment, and its rewrites one undo step on the sheet's stage. Nothing once
 // the stage has closed.
 std::function<AssetPathContext()> pathContextMaker(const StageRefPtr& stage, const std::shared_ptr<UndoManager>& undo,
@@ -595,7 +595,7 @@ void PropertySheet::rebuild() {
             section->addHeaderWidget(show);
         }
         if (interfaceInputs && category.key == "inputs") addInputButton(section, prim);
-        // Properties no schema defines: they can become one (docs/SCHEMAS.md §6).
+        // Properties no schema defines: they can become one (docs/done/SCHEMAS.md §6).
         if (category.key == "custom" || TfStringStartsWith(category.key, "ns:")) {
             QStringList names;
             for (const UsdProperty& property : category.properties) names << qs(property.GetName().GetString());
@@ -1139,7 +1139,7 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
     };
     // One button at the row's right edge, its menu the arc's actions: Remove (an arc authored
     // here) and Re-import (a file File > Import converted), then the file's block and commands
-    // (docs/ASSET_PATH_ACTIONS.md §5.4). Made each time it opens: a plugin may have added one.
+    // (docs/done/ASSET_PATH_ACTIONS.md §5.4). Made each time it opens: a plugin may have added one.
     auto actionsButton = [this, path](const ArcInfo& arc, PropertyRow* row, bool removable) {
         const bool file = !arc.assetPath.empty() &&
                           (arc.type == ArcInfo::Type::Reference || arc.type == ArcInfo::Type::Payload);
@@ -1415,12 +1415,12 @@ void PropertySheet::addArcInteractively(int typeValue) {
         // Relative to the layer being edited, when it's a file, as an asset
         // field makes it.
         const SdfLayerHandle layer = m_stage->usdStage()->GetEditTarget().GetLayer();
-        // The asset picker (docs/ASSET_PICKER.md): a file on disk or on a server, written
-        // relative to the layer when asked (absolute in a .usdz, where a relative path is
+        // The asset picker (docs/in-progress/ASSET_PICKER.md): a file on disk or on a server,
+        // written relative to the layer when asked (absolute in a .usdz, where a relative path is
         // anchored inside it).
         AssetPickerOptions options;
         options.title = tr("Add %1").arg(typeName);
-        // A .glb or .obj too, referenced through its plugin (docs/MESH_IMPORT.md §3).
+        // A .glb or .obj too, referenced through its plugin (docs/in-progress/MESH_IMPORT.md §3).
         options.filters = mesh_import::fileFilters();
         const std::string identifier = layer && !layer->IsAnonymous() ? layer->GetIdentifier() : std::string();
         options.start = isLocalAssetPath(identifier) ? properties::layerFileFolder(layer)
@@ -1657,7 +1657,7 @@ void PropertySheet::updateRowState(Row& row) {
         const bool editable = prim_actions::isEditable(attr.GetPrim());
         row.row->setUnauthored(!authored);
         row.row->setResettable(authored && editable);
-        // Time samples or a spline: an edit sets a key (docs/ANIMATION.md §4.5).
+        // Time samples or a spline: an edit sets a key (docs/done/ANIMATION.md §4.5).
         row.row->setAnimated(anim::isAnimated(attr));
         row.timeVarying = attr.ValueMightBeTimeVarying();
         updateKeyState(row);
@@ -1936,7 +1936,7 @@ void PropertySheet::wireKeys(Row& row) {
             [act]() { act(tr("Remove Animation"), &anim::removeAnimation); });
 }
 
-// --- The clipboard (docs/VALUE_CLIPBOARD.md §7) ------------------------------------------------
+// --- The clipboard (docs/done/VALUE_CLIPBOARD.md §7) -------------------------------------------
 
 namespace {
 

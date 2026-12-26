@@ -1,4 +1,4 @@
-// usdcc.primvars (docs/PRIMVAR_VIEWER.md §9.2): the model from Python, values, and relations.
+// usdcc.primvars (docs/done/PRIMVAR_VIEWER.md §9.2): the model from Python, values, and relations.
 #include "python_test_app.h"
 #include "test_harness.h"
 
@@ -176,7 +176,7 @@ finally:
           "element_selection() and set_element_selection()");
 }
 
-// Editing (docs/PRIMVAR_VIEWER.md §19): each call on a stage outside the app, refusals raised,
+// Editing (docs/done/PRIMVAR_VIEWER.md §19): each call on a stage outside the app, refusals raised,
 // then one inside it, where each call is an undo step, and a menu action of the Primvars panel.
 USDCC_TEST(python_primvars_editing) {
     CHECK(python(R"(

@@ -1,5 +1,5 @@
 """tools/cycles_shaders.py: Cycles' shader node types, as usdcc_cycles_nodes writes them,
-into USD shader definitions (docs/CYCLES_NODES.md section 3). Standard library only, as
+into USD shader definitions (docs/done/CYCLES_NODES.md section 3). Standard library only, as
 the tool is: what Sdr makes of the file is tested in C++ (shader_node_catalog_test.cpp)."""
 
 import copy

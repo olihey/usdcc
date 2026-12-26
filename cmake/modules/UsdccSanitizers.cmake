@@ -1,4 +1,4 @@
-# Sanitizers for usdcc's own code (docs/STABILITY.md §2.1).
+# Sanitizers for usdcc's own code (docs/in-progress/STABILITY.md §2.1).
 #
 #   -DUSDCC_SANITIZE=address;undefined      (tools/build.py --sanitize)
 #
@@ -12,7 +12,7 @@
 # A sanitizer build is for running the tests, not for shipping: about twice as slow, and
 # the binaries need the compiler's runtime library. Give it a build folder of its own.
 set(USDCC_SANITIZE "" CACHE STRING
-    "Sanitizers to build usdcc with: empty for none, or a list such as address;undefined (docs/STABILITY.md)")
+    "Sanitizers to build usdcc with: empty for none, or a list such as address;undefined (docs/in-progress/STABILITY.md)")
 
 if(USDCC_SANITIZE)
     if(MSVC)
@@ -45,14 +45,14 @@ if(USDCC_SANITIZE)
     endif()
     add_compile_options(${_usdcc_sanitize_compile})
     add_link_options(${_usdcc_sanitize_link})
-    # For code that has to know (src/cpp/app/sanitizer_options.cpp sets the sanitizers' options).
+    # For code that has to know (src/cpp/app/src/sanitizer_options.cpp sets the sanitizers' options).
     add_compile_definitions(USDCC_SANITIZE=1)
     message(STATUS "usdcc: building with sanitizers: ${_usdcc_sanitize_list}")
 endif()
 
-# The sanitizers' options (src/cpp/app/sanitizer_options.cpp), built into a program the tests
+# The sanitizers' options (src/cpp/app/src/sanitizer_options.cpp), built into a program the tests
 # run: every test program, usdcc and usdcc_node. Nothing in a build without sanitizers.
-set(_usdcc_sanitizer_options_source "${CMAKE_CURRENT_LIST_DIR}/../../src/cpp/app/sanitizer_options.cpp")
+set(_usdcc_sanitizer_options_source "${CMAKE_CURRENT_LIST_DIR}/../../src/cpp/app/src/sanitizer_options.cpp")
 function(usdcc_sanitizer_options target)
     if(USDCC_SANITIZE)
         target_sources(${target} PRIVATE "${_usdcc_sanitizer_options_source}")

@@ -4,7 +4,7 @@ UsdccPlugin
 
 usdcc_add_plugin() builds a C++ plugin (docs/PLUGIN_SDK.md): a module library
 in a plugin folder, with a manifest saying what it was built for, which the app
-compares before loading it (docs/PLUGINS.md section 3.2).
+compares before loading it (docs/done/PLUGINS.md section 3.2).
 
   usdcc_add_plugin(my_target
       ID com.example.notes
@@ -24,7 +24,7 @@ find_package(UsdccPlugin) outside it.
 
 #[[
 usdcc_add_asset_protocol() builds a protocol of remote assets
-(docs/REMOTE_ASSETS.md section 11): a usdcc plugin with only a usd/ part, holding
+(docs/in-progress/REMOTE_ASSETS.md section 11): a usdcc plugin with only a usd/ part, holding
 an OpenUSD resolver library built on usdcc_assets and its plugInfo.json.
 
   usdcc_add_asset_protocol(my_target
@@ -108,9 +108,9 @@ function(usdcc_add_asset_protocol target)
     endif()
 endfunction()
 
-# A usdcc plugin with only a usd/ part holding an OpenUSD file format (docs/MESH_IMPORT.md
-# §8.1): FORMAT_TYPE is the SdfFileFormat subclass, read-only, for EXTENSIONS. With
-# PACKAGE_RESOLVER, an ArPackageResolver of that name for the same extensions, so a
+# A usdcc plugin with only a usd/ part holding an OpenUSD file format
+# (docs/in-progress/MESH_IMPORT.md §8.1): FORMAT_TYPE is the SdfFileFormat subclass, read-only, for
+# EXTENSIONS. With PACKAGE_RESOLVER, an ArPackageResolver of that name for the same extensions, so a
 # file's embedded images can be named as <file>[<image>].
 #
 #   usdcc_add_file_format(usdccFbx ID org.usdcc.fbx NAME "FBX" VERSION 1.0.0

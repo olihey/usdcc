@@ -1,6 +1,6 @@
 #pragma once
 
-// The configuration (docs/REMOTE_ASSETS.md §4): endpoints, and for each environment
+// The configuration (docs/in-progress/REMOTE_ASSETS.md §4): endpoints, and for each environment
 // the stack of endpoints behind each name.
 //
 //     {
@@ -26,19 +26,19 @@
 
 namespace usdcc::assets {
 
-// A host of the plain HTTP protocol (docs/HTTP_RESOLVER.md §4).
+// A host of the plain HTTP protocol (docs/done/HTTP_RESOLVER.md §4).
 struct HttpHost {
     std::string credential;  // a credential id; empty for anonymous
     bool insecure = false;   // its credential may be sent over plain http://
 };
 
-// Another configuration this one uses (docs/ASSET_SOURCES.md §3): read-only, everything it
-// defines named with its alias in front ("studio-a/prod").
+// Another configuration this one uses (docs/in-progress/ASSET_SOURCES.md §3): read-only, everything
+// it defines named with its alias in front ("studio-a/prod").
 struct SourceEntry {
     std::string alias;  // a name (isValidName())
     std::string path;   // its file; relative to the file that lists it
-    std::string url;    // or where it's served, https:// (docs/ASSET_SOURCES.md §7)
-    // A studio config's (docs/STUDIO_CONFIG.md §7): not in the personal file, so not removed
+    std::string url;    // or where it's served, https:// (docs/in-progress/ASSET_SOURCES.md §7)
+    // A studio config's (docs/done/STUDIO_CONFIG.md §7): not in the personal file, so not removed
     // or saved there.
     bool studio = false;
     // Whether what a URL serves is kept in a file. A studio config's that doesn't say
@@ -54,9 +54,9 @@ struct Config {
     std::vector<SourceEntry> sources;
     // The alias a source suggests for itself ("name").
     std::string name;
-    // A mixed environment's (docs/ASSET_SOURCES.md §4): the environments of sources whose names it
-    // has too. An environment with these, or with another source's servers in a stack, is written
-    // under "mixed", where an older usdcc doesn't look.
+    // A mixed environment's (docs/in-progress/ASSET_SOURCES.md §4): the environments of sources
+    // whose names it has too. An environment with these, or with another source's servers in a
+    // stack, is written under "mixed", where an older usdcc doesn't look.
     std::map<std::string, std::vector<std::string>> extends;
     // Of a merged configuration (mergeSources()): each source's default environment, qualified.
     std::vector<std::string> sourceDefaults;
@@ -67,7 +67,7 @@ struct Config {
     std::map<std::string, HttpHost> httpHosts;
     std::vector<std::string> httpAllow;
     // "s3": { "allow": ["studio-*"] }: the buckets a stage may name by themselves
-    // (docs/S3_RESOLVER.md §3.2), with the patterns hosts have.
+    // (docs/done/S3_RESOLVER.md §3.2), with the patterns hosts have.
     std::vector<std::string> s3Allow;
     // Resolve and open from the disk cache only (§7).
     bool offline = false;
@@ -84,7 +84,7 @@ struct Config {
     static Result<Config> parse(const std::string& json);
     static Result<Config> load(const std::filesystem::path& file);
 
-    // As the file has it (docs/REMOTE_ASSETS.md §10.1): indented JSON, keys in a fixed
+    // As the file has it (docs/in-progress/REMOTE_ASSETS.md §10.1): indented JSON, keys in a fixed
     // (sorted) order, and every key of `source` this version doesn't know kept as it was,
     // so a newer usdcc's settings survive an older one's save.
     std::string toJson() const;

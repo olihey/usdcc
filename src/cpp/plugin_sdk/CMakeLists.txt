@@ -1,5 +1,5 @@
 # What a C++ plugin builds against (docs/PLUGIN_SDK.md): the header, and through it
-# the app's libraries, which are DLLs so that a plugin shares them (docs/PLUGINS.md §3.2).
+# the app's libraries, which are DLLs so that a plugin shares them (docs/done/PLUGINS.md §3.2).
 add_library(usdcc_plugin_sdk INTERFACE)
 add_library(usdcc::plugin_sdk ALIAS usdcc_plugin_sdk)
 target_include_directories(usdcc_plugin_sdk INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")

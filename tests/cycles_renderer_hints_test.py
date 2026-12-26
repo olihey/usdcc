@@ -1,5 +1,5 @@
 """tools/cycles_renderer_hints.py: Cycles' render settings laid out as Blender's Render
-properties are (docs/RENDERER_HINTS.md section 5), from cut-down copies of the four
+properties are (docs/done/RENDERER_HINTS.md section 5), from cut-down copies of the four
 files of Blender's source it reads. Standard library only, as the tool is: what usdcc
 makes of the file it writes is tested in C++ (renderer_hints_test.cpp)."""
 

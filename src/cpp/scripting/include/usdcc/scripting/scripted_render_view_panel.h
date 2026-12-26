@@ -10,7 +10,7 @@ struct PythonObject;
 
 // A RenderViewPanel whose renderer is a Python class, a subclass of
 // usdcc.ui.RenderViewPanel registered with usdcc.app.register_view_panel()
-// (docs/RENDER_VIEW_PANEL.md). The panel (toolbar, image, following the camera
+// (docs/done/RENDER_VIEW_PANEL.md). The panel (toolbar, image, following the camera
 // and edits) is C++; each panel creates one instance of the class and calls its
 // hooks: setup_problem(), create_toolbar(layout), start(), stop(), reload(),
 // camera_changed(camera), size_changed(width, height), time_changed(time),
@@ -36,7 +36,7 @@ public:
     void rebuild(std::shared_ptr<PythonObject> pythonClass);
 
     ViewPanel* duplicate(QWidget* parent = nullptr) const override;
-    // The Python panel's save_state() and restore_state() (docs/SESSIONS.md §2.4).
+    // The Python panel's save_state() and restore_state() (docs/done/SESSIONS.md §2.4).
     QJsonObject saveSessionState() const override;
     void restoreSessionState(const QJsonObject& state) override;
     // Public (protected in ViewPanel) so it can be checked without opening it.
@@ -56,7 +56,8 @@ protected:
     void sizeChanged(const QSize& size) override;
     void timeChanged(double time) override;
     void stageEdited(const usdcc::usd::StageChanges& changes) override;
-    // The Python class's settings_schema() and settings_changed() (docs/RENDER_VIEW_PANEL.md §9).
+    // The Python class's settings_schema() and settings_changed()
+    // (docs/done/RENDER_VIEW_PANEL.md §9).
     std::vector<usdcc::render::RenderSettingField> settingsSchema() override;
     void settingsChanged(const SettingValues& values, const std::vector<PXR_NS::TfToken>& changed) override;
     void closing() override;

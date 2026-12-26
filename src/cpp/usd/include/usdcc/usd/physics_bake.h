@@ -1,6 +1,6 @@
 #pragma once
 
-// Keeping a simulation (docs/PHYSICS.md §4.5): the cache's poses become plain time samples
+// Keeping a simulation (docs/done/PHYSICS.md §4.5): the cache's poses become plain time samples
 // on transform ops in the stage's edit target, which every reader understands.
 //
 // Each baked body gets `[xformOp:translate:sim, xformOp:orient:sim, xformOp:scale:sim]`

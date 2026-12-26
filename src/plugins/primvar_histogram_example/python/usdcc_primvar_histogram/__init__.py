@@ -1,4 +1,4 @@
-"""An example plugin (docs/PRIMVAR_VIEWER.md section 9): a view of the Primvars panel, in Python.
+"""An example plugin (docs/done/PRIMVAR_VIEWER.md section 9): a view of the Primvars panel, in Python.
 
 It draws a histogram of the primvar in focus: of its numbers, or of one component of a vector
 (x, y, z, w) or of its length. The view is a tab under the Primvars panel's list where the

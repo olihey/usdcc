@@ -1,6 +1,6 @@
 // TfDiagnosticBridge and QtMessageBridge: OpenUSD's and Qt's messages arrive
 // in the usdcc log with the right level, source, category and call site —
-// docs/LOGGING.md phase 2.
+// docs/done/LOGGING.md phase 2.
 #include "test_harness.h"
 
 #include "usdcc/core/log.h"

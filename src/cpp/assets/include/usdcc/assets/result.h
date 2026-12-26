@@ -1,6 +1,6 @@
 #pragma once
 
-// What a call to a server came to (docs/REMOTE_ASSETS.md §6). Missing and
+// What a call to a server came to (docs/in-progress/REMOTE_ASSETS.md §6). Missing and
 // Unreachable are kept apart everywhere: a missing file moves on to the next
 // endpoint of a stack, an unreachable server doesn't (§5).
 

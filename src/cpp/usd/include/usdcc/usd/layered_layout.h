@@ -7,7 +7,7 @@ namespace usdcc::usd {
 
 // A layered ("Sugiyama") layout for graphs drawn left to right, whose lines run from ports on
 // a node's right side to ports on another's left, as the Material Editor draws them
-// (docs/MATERIAL_EDITOR.md §4). Qt- and USD-free. In steps:
+// (docs/done/MATERIAL_EDITOR.md §4). Qt- and USD-free. In steps:
 //
 // 1. Loops, which UsdShade lets be authored, are broken by turning a few lines round.
 // 2. Columns, by network simplex (Gansner et al., "A Technique for Drawing Directed Graphs",

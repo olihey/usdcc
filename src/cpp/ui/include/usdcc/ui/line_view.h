@@ -16,7 +16,7 @@
 
 namespace usdcc::ui {
 
-// A read-only text view for very big text (docs/USDA_VIEW.md §5, §9.2): the
+// A read-only text view for very big text (docs/in-progress/USDA_VIEW.md §5, §9.2): the
 // text stays one UTF-8 buffer with an index of where each line starts, and
 // only the lines on screen are decoded, colored (by setLineFormatter()) and
 // laid out, each its own QTextLayout, cached while it's near the screen. So
@@ -43,7 +43,7 @@ public:
     // Colors line `line` (its text decoded): format ranges in UTF-16 columns.
     using LineFormatter = std::function<QList<QTextLayout::FormatRange>(int line, const QString& text)>;
 
-    // A link in the text (docs/USDA_VIEW.md §6): where it is, its text and
+    // A link in the text (docs/in-progress/USDA_VIEW.md §6): where it is, its text and
     // its kind (the owner's: e.g. an asset path or a prim path).
     struct Link {
         int line = 0;

@@ -340,7 +340,8 @@ PluginManagerSidePanel::PluginManagerSidePanel(PluginManager& plugins, QWidget* 
     buttons->addWidget(folders);
     layout->addLayout(buttons);
 
-    // The packs usdcc can download (docs/USD_PLUGINS.md §10). Hidden until setPackCatalog().
+    // The packs usdcc can download (docs/in-progress/USD_PLUGINS.md §10). Hidden until
+    // setPackCatalog().
     m_packSection = new QWidget(content);
     auto* packLayout = new QVBoxLayout(m_packSection);
     usdcc::ui::scaled::margins(packLayout, 0, 6, 0, 0);

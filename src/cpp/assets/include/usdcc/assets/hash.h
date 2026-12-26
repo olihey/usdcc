@@ -1,7 +1,7 @@
 #pragma once
 
 // SHA-256 (FIPS 180-4), for the protocols: an asset server is told a file's hash before
-// the file is sent, and its store takes only content that has it (docs/ASSET_SERVER.md
+// the file is sent, and its store takes only content that has it (docs/in-progress/ASSET_SERVER.md
 // §5.2). One of our own, as this library has neither Qt nor a crypto library to ask.
 
 #include "usdcc/assets/result.h"

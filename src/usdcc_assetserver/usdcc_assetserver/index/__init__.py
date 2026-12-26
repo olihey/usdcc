@@ -1,7 +1,7 @@
 """The index: what's in the libraries, kept beside the store so a folder is one question.
 
 Everything in it is derived from the store, by the store's events and by a scan
-(docs/ASSET_SERVER.md §8.1). Deleted, it's built again equal. This is the interface;
+(docs/in-progress/ASSET_SERVER.md §8.1). Deleted, it's built again equal. This is the interface;
 sqlite.py is the one index there is.
 
 Its calls block, on a disk: the server makes them on a thread.

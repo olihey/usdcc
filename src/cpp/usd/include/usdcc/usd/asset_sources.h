@@ -1,6 +1,6 @@
 #pragma once
 
-// What the asset picker browses (docs/ASSET_PICKER.md §2). OpenUSD's ArResolver can't
+// What the asset picker browses (docs/in-progress/ASSET_PICKER.md §2). OpenUSD's ArResolver can't
 // list a folder for any scheme, so browsing is an interface of its own: a source lists
 // the folders of the schemes it serves. usdcc registers one for its own protocols that
 // can list (webdav://, webdavs://); a plugin can add one for its own resolver. Qt-free.
@@ -34,7 +34,7 @@ struct AssetListEntry {
     double modified = 0;  // seconds since the epoch; 0 when not known
     std::string origin;   // the server it came from ("test"); empty when there is only one
     // The labels on a file's revisions, each with the id of the revision a path pinned to it
-    // reads (docs/REVISION_LABELS.md §4.3). Empty where files have none.
+    // reads (docs/done/REVISION_LABELS.md §4.3). Empty where files have none.
     std::vector<std::pair<std::string, std::string>> labels;
 };
 

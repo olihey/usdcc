@@ -1,4 +1,4 @@
-// MDL in the Material Editor (docs/MATERIAL_EDITOR.md §3.5): our parser of .mdl
+// MDL in the Material Editor (docs/done/MATERIAL_EDITOR.md §3.5): our parser of .mdl
 // signatures, and MdlCatalog, which gives Sdr what it reads, against the small
 // modules in test_data/mdl written for these tests.
 #include "test_harness.h"

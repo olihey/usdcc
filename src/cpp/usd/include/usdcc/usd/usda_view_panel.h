@@ -20,7 +20,7 @@ namespace usdcc::usd {
 class StageManager;
 class UndoManager;
 
-// A dock panel around a UsdaView (docs/USDA_VIEW.md), showing an app stage: a
+// A dock panel around a UsdaView (docs/in-progress/USDA_VIEW.md), showing an app stage: a
 // prim path selects that prim, Ctrl+click on an asset path opens a new USDA
 // panel, and Follow Selection (options menu, saved) scrolls to the selected
 // prim's def. Everything else is the view's.
@@ -39,18 +39,19 @@ public:
                            const QString& title = QStringLiteral("USDA"), QWidget* parent = nullptr);
 
     ViewPanel* duplicate(QWidget* parent = nullptr) const override;
-    // What it shows (which layer, flattened or a file) and where it's scrolled (docs/SESSIONS.md §2.4).
+    // What it shows (which layer, flattened or a file) and where it's scrolled
+    // (docs/done/SESSIONS.md §2.4).
     QJsonObject saveSessionState() const override;
     void restoreSessionState(const QJsonObject& state) override;
     // Edits not applied or saved: asks Save (or Apply) / Discard / Cancel first. Closing the
-    // panel's tab asks too (docs/USDA_VIEW.md §11.2).
+    // panel's tab asks too (docs/in-progress/USDA_VIEW.md §11.2).
     bool canClose() override;
 
     // How Open in New Panel makes the panel (main.cpp sets it: the panel
     // registry, docked next to this one). Without one, links open here.
     static void setNewPanelHandler(std::function<UsdaViewPanel*(const StageRefPtr& stage)> handler);
-    // Editing (docs/USDA_VIEW.md phase 3): an Apply is one step on the stage's undo stack.
-    // Without one, it edits the layer directly.
+    // Editing (docs/in-progress/USDA_VIEW.md phase 3): an Apply is one step on the stage's undo
+    // stack. Without one, it edits the layer directly.
     void setUndoManager(std::shared_ptr<UndoManager> undoManager) { m_undoManager = std::move(undoManager); }
 
     UsdaView* view() const { return m_view; }

@@ -1,6 +1,6 @@
 #pragma once
 
-// Every Hydra render delegate as a final renderer (docs/FINAL_RENDER.md §3.1). Each task gets
+// Every Hydra render delegate as a final renderer (docs/done/FINAL_RENDER.md §3.1). Each task gets
 // a UsdImagingGLEngine of its own on the UI thread, driven by a timer until the delegate says
 // it has converged (or the task's time limit), and its AOVs are read back as floats. Storm
 // renders into an offscreen OpenGL context; every other delegate without the GPU
@@ -29,7 +29,8 @@ public:
     std::string name() const override { return m_name; }
     // Storm's, when stormProblem() says one (usdcc_node's OpenGL check); none for the others.
     std::string setupProblem() const override;
-    // Tiles, but not with MoonRay: it renders the whole view at a tile's size (docs/MOONRAY.md §7.8).
+    // Tiles, but not with MoonRay: it renders the whole view at a tile's size
+    // (docs/done/MOONRAY.md §7.8).
     Capabilities capabilities() const override { return {rendersRegions(m_pluginId), true}; }
     std::vector<std::string> namespaces() const override;
     // The delegate's settings (renderer_settings.h), defaulting to Settings > Renderers' values.
@@ -57,8 +58,8 @@ USDCC_RENDER_API std::string hydraNamespace(const PXR_NS::TfToken& pluginId);
 // Call once the USD plugins are set up (Arnold's included).
 USDCC_RENDER_API void registerHydraFinalRenderers();
 
-// The OpenGL context Storm's final renders get (docs/RENDER_NODE.md §5): an offscreen one in
-// the default QSurfaceFormat, as HydraFinalRenderer makes it.
+// The OpenGL context Storm's final renders get (docs/in-progress/RENDER_NODE.md §5): an offscreen
+// one in the default QSurfaceFormat, as HydraFinalRenderer makes it.
 struct USDCC_RENDER_API OpenGlInfo {
     bool context = false;  // one could be made and made current
     int major = 0;

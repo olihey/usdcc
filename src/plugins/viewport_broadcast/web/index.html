@@ -6,9 +6,9 @@
 <title>usdcc broadcast</title>
 <link rel="stylesheet" href="usdcc.css">
 <style>
-  /* The page a viewport broadcast serves (docs/VIEWPORT_BROADCAST.md §2.2). It speaks
+  /* The page a viewport broadcast serves (docs/done/VIEWPORT_BROADCAST.md §2.2). It speaks
      the guests' side of docs/PEERS_PROTOCOL.md. What others send is shown as text only.
-     Its colors and type are usdcc.css's, the app's theme (docs/RENDER_NODE.md §4.5). */
+     Its colors and type are usdcc.css's, the app's theme (docs/in-progress/RENDER_NODE.md §4.5). */
   body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; font-size: 13px; }
   header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 6px 16px;
            background: var(--surface-bar); border-bottom: 1px solid var(--line); }
@@ -57,7 +57,7 @@ const NAV = "org.usdcc.viewport-broadcast/nav";
 const VIDEO = "org.usdcc.viewport-broadcast/video";
 const params = new URLSearchParams(location.hash.slice(1));
 const secret = params.get("s") || "";
-// The host's fingerprint, in a link through a relay (docs/PEERS.md §6.1): the page checks
+// The host's fingerprint, in a link through a relay (docs/done/PEERS.md §6.1): the page checks
 // that it reached that host, and everything is encrypted, so the relay sees sizes only.
 const hostFingerprint = (params.get("k") || "").toLowerCase();
 let name = (params.get("n") || "").trim();
@@ -75,7 +75,7 @@ const canvas = $("view"), context = canvas.getContext("2d");
 const people = new Map();
 let me = "";
 let ended = false;
-// Navigating (docs/VIEWPORT_BROADCAST.md §6): "idle", "asked" or "navigating".
+// Navigating (docs/done/VIEWPORT_BROADCAST.md §6): "idle", "asked" or "navigating".
 let navState = "idle";
 let drawing = Promise.resolve();
 
@@ -287,7 +287,7 @@ function send(header) {
   else socket.send(JSON.stringify(header));
 }
 
-// H.264 (docs/VIEWPORT_BROADCAST.md §11.9), where the host offers it and this browser's
+// H.264 (docs/done/VIEWPORT_BROADCAST.md §11.9), where the host offers it and this browser's
 // WebCodecs can decode it (https:// pages and localhost only). Each key frame says its
 // codec and size, and the decoder is made again when they change; a frame that doesn't
 // decode asks the host for a key frame, and one this browser can't decode at all goes back

@@ -1,6 +1,6 @@
 #pragma once
 
-// What a protocol implements (docs/REMOTE_ASSETS.md §6): four calls, from which
+// What a protocol implements (docs/in-progress/REMOTE_ASSETS.md §6): four calls, from which
 // CachingResolver makes a whole ArResolver. Only stat() and fetch() are required.
 // Every call may come from any thread.
 
@@ -31,7 +31,7 @@ struct Endpoint {
     bool readOnly = false;
     bool optional = false;             // a stack carries on when this one is unreachable
     // The configuration's other keys, as text, for the protocol: S3's "region" and
-    // "bucketInHost" (docs/S3_RESOLVER.md §6). Not part of the cache id.
+    // "bucketInHost" (docs/done/S3_RESOLVER.md §6). Not part of the cache id.
     std::map<std::string, std::string> options;
 
     // Names its folder in the disk cache. From the scheme, URL and credential id,
@@ -46,7 +46,7 @@ struct Entry {
     double modified = 0;  // seconds since the epoch; 0 when the server doesn't say
     std::string etag;     // or the nearest thing the server has; may be empty
     // The labels on a file's revisions, each with the id of the revision a path pinned to it
-    // reads (docs/REVISION_LABELS.md §4.1), by name: whoever shows them orders them as the
+    // reads (docs/done/REVISION_LABELS.md §4.1), by name: whoever shows them orders them as the
     // server's list does. Empty for a protocol without labels, and for a file with none.
     std::vector<std::pair<std::string, std::string>> labels;
 
@@ -81,7 +81,7 @@ struct EntryPage {
 };
 
 // One option of a protocol's servers, as the Asset Servers editor shows it
-// (docs/ASSET_PATH_ACTIONS.md §8): a field under the URL for the key in Endpoint::options.
+// (docs/done/ASSET_PATH_ACTIONS.md §8): a field under the URL for the key in Endpoint::options.
 // A key with no field is kept as it is, in the editor's list of other options.
 struct OptionField {
     enum class Type {
@@ -118,7 +118,7 @@ public:
     virtual Result<std::vector<Entry>> list(const Endpoint& endpoint, const std::string& folder, Cancel& cancel);
     // One page of them, for browsing, from where `from` says (empty: the start): a folder too
     // big to list at once shows its first page while the rest waits. Unless overridden, the
-    // whole of list() as one page. S3's are pages of ListObjectsV2 (docs/S3_RESOLVER.md §5).
+    // whole of list() as one page. S3's are pages of ListObjectsV2 (docs/done/S3_RESOLVER.md §5).
     virtual Result<EntryPage> listPage(const Endpoint& endpoint, const std::string& folder, const std::string& from,
                                        Cancel& cancel);
     // A page as listPage()'s, of the files with the label `label` on a revision; the folders
@@ -143,10 +143,11 @@ public:
     // Whether put() writes: an endpoint of a protocol that can't is read-only, whatever it says.
     virtual bool canPut() const { return false; }
 
-    // A named operation of the server's own, JSON in and out (docs/ASSET_PATH_ACTIONS.md §6.1):
-    // "put_label" on "/Props/Crate/Crate.usd" with {"label": "approved", "revision": 12}. With
-    // the endpoint's login, which stays here: a script gets the answer, never the token. "Not
-    // supported" for an operation the protocol doesn't have, and unless overridden.
+    // A named operation of the server's own, JSON in and out
+    // (docs/done/ASSET_PATH_ACTIONS.md §6.1): "put_label" on "/Props/Crate/Crate.usd" with
+    // {"label": "approved", "revision": 12}. With the endpoint's login, which stays here: a script
+    // gets the answer, never the token. "Not supported" for an operation the protocol doesn't have,
+    // and unless overridden.
     virtual Result<std::string> call(const Endpoint& endpoint, const std::string& path, const std::string& operation,
                                      const std::string& json, Cancel& cancel);
     // The operations call() has, for a script to ask; none unless overridden.
@@ -177,7 +178,7 @@ std::shared_ptr<Transport> transportFor(const std::string& scheme);
 std::vector<std::string> transportSchemes();
 
 // For a protocol that takes a server's address in place of a name
-// (webdav://192.168.1.5:5000/a.usd, docs/WEBDAV_RESOLVER.md §2.1): the single
+// (webdav://192.168.1.5:5000/a.usd, docs/done/WEBDAV_RESOLVER.md §2.1): the single
 // endpoint an address means, the path on it, and the URI normalized. False when
 // `uri` isn't an address of this protocol. Registered with the transport.
 using AddressParser =

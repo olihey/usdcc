@@ -1,7 +1,7 @@
-// Relationships in the Attribute Editor (docs/RELATIONSHIPS.md): targets as pills
+// Relationships in the Attribute Editor (docs/done/RELATIONSHIPS.md): targets as pills
 // that select them and an × that removes them, the target dialog with its filter
 // and greyed rows, adding MaterialBindingAPI with its material, and copying and pasting
-// targets (docs/VALUE_CLIPBOARD.md §7.2). Runs in usdcc_ui_tests (offscreen).
+// targets (docs/done/VALUE_CLIPBOARD.md §7.2). Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
 
 #include "usdcc/ui/scale_controller.h"
@@ -390,7 +390,7 @@ USDCC_TEST(relationship_unset_binding_row) {
     QStandardPaths::setTestModeEnabled(false);
 }
 
-// Copy Targets and Paste Targets in a relationship row's menu (docs/VALUE_CLIPBOARD.md §7.2).
+// Copy Targets and Paste Targets in a relationship row's menu (docs/done/VALUE_CLIPBOARD.md §7.2).
 USDCC_TEST(relationship_copy_and_paste_targets) {
     using usdcc::usd::properties::CopiedProperty;
     using usdcc::usd::properties::copiedProperty;

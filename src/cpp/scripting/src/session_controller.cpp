@@ -82,7 +82,7 @@ void SessionController::defineSettings() {
                                               .group = "Sessions",
                                               .label = "On start",
                                               .description = "What the app opens with: nothing, or the session it had "
-                                                             "when it was last closed (docs/SESSIONS.md).",
+                                                             "when it was last closed (docs/done/SESSIONS.md).",
                                               .type = usdcc::core::SettingType::Choice,
                                               .defaultValue = std::string(kOnStartEmpty),
                                               .choices = {kOnStartEmpty, kOnStartLast}});
@@ -193,7 +193,7 @@ QJsonObject SessionController::capture(const QString& name, const QImage& previe
             const auto shown = std::find(order.begin(), order.end(), panel->currentStage());
             entry.insert(QStringLiteral("stage"), shown == order.end() ? -1 : int(shown - order.begin()));
             entry.insert(QStringLiteral("optionsPinned"), panel->isOptionsPinned());
-            // Following the current stage (docs/WORKSPACES.md §3.5.4).
+            // Following the current stage (docs/done/WORKSPACES.md §3.5.4).
             if (panel->followsCurrentStage()) entry.insert(QStringLiteral("follows"), true);
             const QJsonObject state = panel->saveSessionState();
             if (!state.isEmpty()) entry.insert(QStringLiteral("state"), state);

@@ -1,13 +1,13 @@
-// The render queue server (docs/RENDER_NODE.md §4.4, §4.5) in one process: a queue hosting a
-// render queue room, a render node and artists in it, with a test renderer. Submitting and
-// refusing, the frames under the output root, a restart that keeps what was done, frames
+// The render queue server (docs/in-progress/RENDER_NODE.md §4.4, §4.5) in one process: a queue
+// hosting a render queue room, a render node and artists in it, with a test renderer. Submitting
+// and refusing, the frames under the output root, a restart that keeps what was done, frames
 // fetched by the artist, the jobs in the Render Queue panel with who may cancel them, the
 // queue's row in the Swarm panel, the queue's web page and its token, and the wire formats.
 #include "test_harness.h"
 #include "test_settings.h"
 
 #include "peers_test_support.h"
-#include "queue_web.h"
+#include "usdcc/node/queue_web.h"
 
 #include "usdcc/core/log.h"
 #include "usdcc/core/settings.h"
@@ -378,7 +378,8 @@ USDCC_TEST(render_queue_submit) {
     if (!job) return;
     QString error;
     {
-        // A queue from before passes doesn't say it takes them (docs/RENDER_PASSES.md §4.5).
+        // A queue from before passes doesn't say it takes them
+        // (docs/in-progress/RENDER_PASSES.md §4.5).
         CHECK(artist->client->queues().front().passes, "this one takes render passes");
         usdcc::peers::PeerState* said = queue.room->peerState(QString::fromLatin1(kQueueState));
         const QJsonObject today = said->value(queue.room->me().id).toObject();
@@ -754,7 +755,7 @@ USDCC_TEST(render_queue_web_page) {
           "tokens");
 }
 
-// The panel's frames (docs/FINAL_RENDER.md §5.2): a job renders into a folder of its own;
+// The panel's frames (docs/done/FINAL_RENDER.md §5.2): a job renders into a folder of its own;
 // a double-clicked frame is read from its file into the preview, and stays there; jobs and
 // frames have their menus.
 USDCC_TEST(render_queue_panel_frames) {
@@ -865,7 +866,7 @@ USDCC_TEST(render_queue_panel_frames) {
     CHECK(viewerCommand(QStringLiteral("  "), "a/b.exr", "a/b.exr").isEmpty(), "none set: nothing");
 }
 
-// The preview's AOVs (docs/FINAL_RENDER.md §5.2): a job with color and depth lists both; depth
+// The preview's AOVs (docs/done/FINAL_RENDER.md §5.2): a job with color and depth lists both; depth
 // is read from its EXR layer and shown as data; the choice stays for a frame picked by hand.
 USDCC_TEST(render_queue_panel_aovs) {
     // Where each AOV is: a PNG of its own, or a layer of the product's EXR.

@@ -12,7 +12,7 @@ class QToolButton;
 
 namespace usdcc::usd::properties {
 
-// A relationship's row in the Attribute Editor (docs/RELATIONSHIPS.md): a pill for
+// A relationship's row in the Attribute Editor (docs/done/RELATIONSHIPS.md): a pill for
 // each target showing its path, which selects it, with an × to remove it, wrapping
 // to more lines. One with a problem (it doesn't exist, or its rule objects) is
 // amber, with the reason as its tooltip. The row's last control adds a target.

@@ -1,8 +1,8 @@
 #pragma once
 
 // A mouse button with the modifier keys held: what a MouseBinding setting stores
-// (docs/SETTINGS.md §2), and what a navigation scheme binds orbit, pan and zoom to
-// (docs/NAVIGATION.md §3). Qt-free; usdcc/ui/navigation.h matches it to Qt's events.
+// (docs/done/SETTINGS.md §2), and what a navigation scheme binds orbit, pan and zoom to
+// (docs/done/NAVIGATION.md §3). Qt-free; usdcc/ui/navigation.h matches it to Qt's events.
 
 #include "usdcc/core/export.h"
 

@@ -1,4 +1,4 @@
-"""Starts and talks to the V-Ray helper process (helper/vray_helper.py, docs/VRAY_RENDER.md
+"""Starts and talks to the V-Ray helper process (helper/vray_helper.py, docs/done/VRAY_RENDER.md
 section 4).
 
 The helper runs in usdcc's python.exe, with an environment built from scratch:

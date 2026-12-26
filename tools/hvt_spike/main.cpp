@@ -1,5 +1,5 @@
-// Phase 0 of docs/HYDRA_VIEWPORT_TOOLBOX.md (issue #187), aimed at route B: HVT driving the
-// viewport in place of UsdImagingGLEngine. Each check prints PASS or FAIL; images go to the
+// Phase 0 of docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md (issue #187), aimed at route B: HVT driving
+// the viewport in place of UsdImagingGLEngine. Each check prints PASS or FAIL; images go to the
 // output directory given as the first argument (default: the current one).
 //
 // 1. Storm through an HVT frame pass, presented into a Qt OpenGL framebuffer object made as

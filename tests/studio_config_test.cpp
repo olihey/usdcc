@@ -1,4 +1,4 @@
-// Studio configs (docs/STUDIO_CONFIG.md): reading one, finding several and the order they
+// Studio configs (docs/done/STUDIO_CONFIG.md): reading one, finding several and the order they
 // apply in, what they come to together, their environment variables, one fetched from a
 // URL with and without a kept copy, and their asset servers as sources. Runs in
 // usdcc_assets_tests; the URLs are a server inside the test program.

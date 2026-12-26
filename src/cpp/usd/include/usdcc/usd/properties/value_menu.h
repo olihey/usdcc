@@ -1,6 +1,6 @@
 #pragma once
 
-// Copy Value and Paste Value in a menu (docs/VALUE_CLIPBOARD.md §5): what a PropertyRow's
+// Copy Value and Paste Value in a menu (docs/done/VALUE_CLIPBOARD.md §5): what a PropertyRow's
 // menu and a bare editor's, such as the Add Input dialog's default, both have. And what a
 // paste offers, without a widget, for the other editors and for tests.
 
@@ -57,7 +57,7 @@ USDCC_USD_UI_API PasteOffer pasteOffer(const CopiedProperty& copy, const PXR_NS:
 USDCC_USD_UI_API QString pasteChoiceText(const PasteChoice& choice);
 
 // What a swatch shows for a color of `type` in `colorSpace`, as the row's own swatch does
-// (docs/COLOR_MANAGEMENT.md §7): an array's first color. Nothing for what isn't a color.
+// (docs/done/COLOR_MANAGEMENT.md §7): an array's first color. Nothing for what isn't a color.
 struct Swatch {
     QColor color;
     bool outOfRange = false;  // brighter than a swatch can show

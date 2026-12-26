@@ -122,7 +122,7 @@ QString unitsText(double metersPerUnit) {
 }
 
 // The Mute column's speaker, as big as the Outliner's eye (the prim icons'
-// size, docs/PRIM_ICONS.md §4) where the tree's other icons are smaller.
+// size, docs/done/PRIM_ICONS.md §4) where the tree's other icons are smaller.
 class MuteColumnDelegate : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
@@ -462,7 +462,8 @@ void LayerEditorViewPanel::addItems(const LayerEntry& entry, QTreeWidgetItem* pa
     if (!entry.origin.empty()) tip << tr("From the server '%1'").arg(qs(entry.origin));
     if (!entry.authoredPath.empty()) {
         tip << tr("As authored: %1").arg(qs(entry.authoredPath));
-        // Which revision, for a server's layer that has them (docs/ASSET_PATH_ACTIONS.md §4.2).
+        // Which revision, for a server's layer that has them
+        // (docs/done/ASSET_PATH_ACTIONS.md §4.2).
         AssetPathContext pinned = pickedPathContext(entry.authoredPath);
         pinned.resolvedPath = entry.identifier;
         pinned.origin = entry.origin;
@@ -610,7 +611,7 @@ void LayerEditorViewPanel::populateLayerMenu(QMenu* menu, const std::string& ide
     const QString id = qs(entry->identifier);
     menu->addAction(tr("Copy Identifier"), this, [id]() { QApplication::clipboard()->setText(id); });
 
-    // The path's block and commands (docs/ASSET_PATH_ACTIONS.md §5.4), as written in its
+    // The path's block and commands (docs/done/ASSET_PATH_ACTIONS.md §5.4), as written in its
     // parent's sublayer list; the root and session layers are written nowhere. An in-memory
     // layer gets the block too, by its identifier: Show USDA and Show Prims find it.
     if (!currentStage()) return;
@@ -663,7 +664,7 @@ std::string LayerEditorViewPanel::addLayer(AddKind kind, const std::string& pare
         const QString dir = entry ? QFileInfo(realPath(*entry)).absolutePath() : QString();
         const QString filter = tr("USD Layers (*.usda *.usd *.usdc);;All Files (*)");
         if (kind == AddKind::NewFile) {
-            // On disk or on a server (docs/ASSET_PICKER.md §5), in the parent's folder.
+            // On disk or on a server (docs/in-progress/ASSET_PICKER.md §5), in the parent's folder.
             AssetPickerOptions options;
             options.title = tr("New Layer File");
             options.filters = {tr("USD Layers (*.usda *.usd *.usdc)")};
@@ -672,8 +673,8 @@ std::string LayerEditorViewPanel::addLayer(AddKind kind, const std::string& pare
             options.context = currentStage()->usdStage()->GetPathResolverContext();
             path = pickSaveAsset(this, options);
         } else {
-            // The asset picker (docs/ASSET_PICKER.md): a layer on disk or on a server, in the
-            // parent's folder, where a relative path is shortest.
+            // The asset picker (docs/in-progress/ASSET_PICKER.md): a layer on disk or on a server,
+            // in the parent's folder, where a relative path is shortest.
             AssetPickerOptions options;
             options.title = tr("Add Existing Layer");
             options.filters = {tr("USD Layers (*.usda *.usd *.usdc)")};

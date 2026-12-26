@@ -1,7 +1,7 @@
 #pragma once
 
-// Resolving without waiting for a server (docs/REMOTE_ASSETS.md §10): for a UI thread, which
-// shows what is known and the rest when it comes. Below Ar, so that it covers what resolves
+// Resolving without waiting for a server (docs/in-progress/REMOTE_ASSETS.md §10): for a UI thread,
+// which shows what is known and the rest when it comes. Below Ar, so that it covers what resolves
 // on its own: SdfLayer::Find(), and reading an attribute of asset type.
 
 #include "usdcc/assets/lookup.h"
@@ -44,7 +44,8 @@ void rememberAnswer(const Stack& stack, const std::string& path, const Found& fo
 Found answerWithoutWaiting(const Stack& stack, const std::string& path);
 
 // What was answered for `path` taken as old: the next NoWait search still shows it, and asks
-// again, telling the listener if the answer changed (a label moved, docs/ASSET_PATH_ACTIONS.md §7).
+// again, telling the listener if the answer changed (a label moved,
+// docs/done/ASSET_PATH_ACTIONS.md §7).
 void staleAnswer(const Stack& stack, const std::string& path);
 // Tells the listener now, as if an answer had come: after something it shows was forgotten.
 void tellAnswerListener();

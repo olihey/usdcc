@@ -1,5 +1,5 @@
 /*
- * The asset server's page (docs/ASSET_SERVER_WEB.md §4), on top of usdcc.css: what the other web
+ * The asset server's page (docs/done/ASSET_SERVER_WEB.md §4), on top of usdcc.css: what the other web
  * pages of usdcc don't have. Its colors are usdcc.css's tokens, and the labels' five, which are
  * labelColor()'s in manage_labels_dialog.cpp: tests/theme_css_test.cpp keeps them equal.
  */

@@ -78,7 +78,7 @@ bool isSelf(const TfToken& api, const TfToken& self) {
     return UsdSchemaRegistry::GetTypeNameAndInstance(api).first == self;
 }
 
-// Who declares each of `definition`'s properties (docs/ATTRIBUTE_EDITOR.md §5,
+// Who declares each of `definition`'s properties (docs/done/ATTRIBUTE_EDITOR.md §5,
 // rules 3 and 4): a built-in API first, multiple-apply instances before the
 // rest as they're the most specific; then the most basic typed schema.
 std::map<TfToken, std::string> declaringSchemas(const TfToken& self, SchemaInfo::Kind kind,
@@ -133,7 +133,7 @@ std::string textOf(const VtValue& value) {
     return {};
 }
 
-// The schema.usda files' documentation (docs/SCHEMAS.md §4): usdGenSchema keeps
+// The schema.usda files' documentation (docs/done/SCHEMAS.md §4): usdGenSchema keeps
 // only each doc's first sentence in generatedSchema.usda, as userDocBrief.
 // Each file is read once and again only when it changes: a private copy, never
 // a layer a stage or the Schema Editor has open. One of these looks at each

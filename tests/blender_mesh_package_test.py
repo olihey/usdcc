@@ -309,7 +309,7 @@ class PackageTests(unittest.TestCase):
 
 
 class GatlingPackTests(unittest.TestCase):
-    """The Gatling pack in the GPL-3.0 configuration (docs/USD_PLUGINS.md section 5)."""
+    """The Gatling pack in the GPL-3.0 configuration (docs/in-progress/USD_PLUGINS.md section 5)."""
 
     ASSET = "usdplugin-gatling-945f47d69-546ef27c-win64-py313"
 

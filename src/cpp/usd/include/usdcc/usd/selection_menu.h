@@ -8,7 +8,7 @@ namespace usdcc::usd {
 
 class StageManager;
 
-// Edit > Selection (docs/SELECTION_MENU.md): selects prims of the current stage. None,
+// Edit > Selection (docs/done/SELECTION_MENU.md): selects prims of the current stage. None,
 // All, Invert; By Type, every prim type grouped as the Create menu groups them; By Schema,
 // every applied API schema grouped by where it comes from; By Name..., a dialog. Each
 // entry of By Type and By Schema shows how many prims have it, and is greyed with none.

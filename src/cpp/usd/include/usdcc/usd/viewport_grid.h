@@ -6,7 +6,7 @@
 
 namespace usdcc::usd {
 
-// The viewport's ground grid (docs/VIEWPORT_GRID.md), as lines: Qt- and GL-free, for tests.
+// The viewport's ground grid (docs/done/VIEWPORT_GRID.md), as lines: Qt- and GL-free, for tests.
 //
 // The grid is a square `size` wide, centred on the origin, on the ground plane — XZ for a
 // Y-up stage, XY for a Z-up one — with a line every `step`. Every tenth line is a major

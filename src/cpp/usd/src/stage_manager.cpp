@@ -28,7 +28,7 @@ PXR_NS::UsdStageRefPtr StageManager::loadUsdStage(const std::string& identifier,
         PXR_NS::TfErrorMark mark;
         // With the context, not after: Open(identifier) resolves the root layer before
         // any context is bound, so a root on a server would always come from the default
-        // environment (docs/REMOTE_ASSETS.md §10).
+        // environment (docs/in-progress/REMOTE_ASSETS.md §10).
         stage = PXR_NS::UsdStage::Open(identifier, stageResolverContext(identifier, assetEnvironment), load);
         for (auto it = mark.GetBegin(); it != PXR_NS::TfDiagnosticMgr::GetInstance().GetErrorEnd(); ++it) {
             if (firstError.empty()) firstError = it->GetCommentary();

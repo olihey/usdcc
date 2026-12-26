@@ -19,7 +19,7 @@
 
 namespace usdcc::usd {
 
-// What the Material Editor draws, read from the stage (docs/MATERIAL_EDITOR.md §4). Qt-free:
+// What the Material Editor draws, read from the stage (docs/done/MATERIAL_EDITOR.md §4). Qt-free:
 // UsdShadeGraphModel hands this to QtNodes.
 
 // What color a port is.
@@ -43,7 +43,7 @@ struct ShadeGraphPort {
     ShadePortType type = ShadePortType::Other;
     std::string page;
     // The shading system's own type where its definition says, as MDL's do ("mdlType"):
-    // several MDL structs are all token in USD (docs/MATERIAL_EDITOR.md §3.5).
+    // several MDL structs are all token in USD (docs/done/MATERIAL_EDITOR.md §3.5).
     std::string nativeType;
     bool authored = false;
     bool connected = false;
@@ -136,8 +136,8 @@ ShadeGraph readShadeGraph(const PXR_NS::UsdPrim& level, const ShadePageStates& p
 // A definition's inputs that have no attribute yet and can be offered, for the Attribute Editor.
 std::vector<ShadeGraphPort> unauthoredInputs(const PXR_NS::UsdPrim& shader);
 
-// One of a Shader's inputs as a parameter editor lists it (docs/MATERIAL_EDITOR.md §7.1): from its
-// definition, authored or not, then what's authored that the definition doesn't know.
+// One of a Shader's inputs as a parameter editor lists it (docs/done/MATERIAL_EDITOR.md §7.1): from
+// its definition, authored or not, then what's authored that the definition doesn't know.
 struct ShaderInputInfo {
     PXR_NS::TfToken attribute;  // inputs:x, which needn't exist yet
     std::string label;          // the definition's, or the name made readable
@@ -161,7 +161,7 @@ std::vector<ShaderInputInfo> shaderInputs(const PXR_NS::UsdPrim& shader);
 // A definition's default for an input, as text. Empty if it has none.
 std::string defaultValueText(const PXR_NS::UsdPrim& shader, const PXR_NS::TfToken& attribute);
 
-// What Find looks at in a node (docs/MATERIAL_EDITOR.md §4.1). Any is all of them.
+// What Find looks at in a node (docs/done/MATERIAL_EDITOR.md §4.1). Any is all of them.
 enum class ShadeFindField {
     Any,
     Name,

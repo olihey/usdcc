@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Installs a release's optional packs the way a user's usdcc does, and checks that they
-load (docs/USD_PLUGINS.md section 10).
+load (docs/in-progress/USD_PLUGINS.md section 10).
 
   python tools/ci/check_pack_install.py --deploy <deploy> --packs <folder> [--platform-plugins <folder>]
 

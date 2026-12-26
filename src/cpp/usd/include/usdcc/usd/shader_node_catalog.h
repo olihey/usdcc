@@ -46,7 +46,7 @@ struct RendererProfile {
     // Whether the renderer converts between value types where a connection needs it, as
     // Cycles does (a float into a color): the editor then connects bool, int, float,
     // float2 and the three-float types to each other between this system's nodes
-    // (shaderTypesConnect(), docs/CYCLES_NODES.md §4.3).
+    // (shaderTypesConnect(), docs/done/CYCLES_NODES.md §4.3).
     bool convertsTypes = false;
     // Other shading systems listed as this one's, under its name: RenderMan's OSL
     // patterns beside its RmanCpp bxdfs. profile() finds it by these too. A node of one
@@ -76,7 +76,7 @@ struct RenderDelegateShading {
 };
 
 // Which shader nodes exist, from SdrRegistry, grouped for a palette
-// (docs/MATERIAL_EDITOR.md §3). Qt-free. Reads the registry each time, so that
+// (docs/done/MATERIAL_EDITOR.md §3). Qt-free. Reads the registry each time, so that
 // definitions registered later are seen.
 class ShaderNodeCatalog {
 public:
@@ -104,7 +104,7 @@ public:
 
     // The one way to ask what defines a shader prim: by its info:id, or by its
     // source asset or code. An MDL shader's comes from MdlCatalog, which parses its
-    // module the first time (docs/MATERIAL_EDITOR.md §3.5). Null if nothing does.
+    // module the first time (docs/done/MATERIAL_EDITOR.md §3.5). Null if nothing does.
     static PXR_NS::SdrShaderNodeConstPtr definitionOf(const PXR_NS::UsdShadeShader& shader);
 
     // What shows the catalog, such as a palette, hears through these that it
@@ -150,7 +150,7 @@ RendererProfile arnoldRendererProfile();
 // their rfm_classification, the bxdfs by their names (docs/RENDERMAN.md).
 RendererProfile renderManRendererProfile();
 
-// MoonRay's, which enableMoonray() adds where its nodes are (docs/MOONRAY.md §5). Its classes
+// MoonRay's, which enableMoonray() adds where its nodes are (docs/done/MOONRAY.md §5). Its classes
 // have no group, so the profile says.
 RendererProfile moonrayRendererProfile();
 
@@ -159,14 +159,14 @@ bool enableMoonray();
 
 // Gives Sdr the shader nodes of a definitions file written as usdShaders' shaderDefs.usda
 // is, one Shader prim each, whose info:id has a "<system>:" prefix, as V-Ray's and
-// Cycles' generated ones (docs/MATERIAL_EDITOR.md §3.4): the prim name is the
+// Cycles' generated ones (docs/done/MATERIAL_EDITOR.md §3.4): the prim name is the
 // subIdentifier, the file the URI. Parses them all, dropping the warning each would give
 // the first time (USD's parser first tries the identifier as a prim name). Returns how
 // many it added: none if the file can't be read, or they were there already. Doesn't
 // notify the catalog.
 int registerShaderDefinitions(const std::string& file, const std::string& shadingSystem);
 
-// Cycles' profile (docs/CYCLES_NODES.md §4.2): its nodes group by the role the
+// Cycles' profile (docs/done/CYCLES_NODES.md §4.2): its nodes group by the role the
 // generator wrote, and it converts between value types.
 RendererProfile cyclesRendererProfile();
 
@@ -192,7 +192,7 @@ std::string nativeTypeOf(const PXR_NS::SdrShaderProperty& property);
 // Whether two ports of those native types connect: yes when either isn't known, else when
 // they name the same type, however qualified ("base::texture_return" is
 // "::base::texture_return"). MDL's structs are all token in USD, so USD's types can't tell
-// them apart (docs/MATERIAL_EDITOR.md §3.5).
+// them apart (docs/done/MATERIAL_EDITOR.md §3.5).
 bool nativeTypesConnect(const std::string& receiver, const std::string& source);
 
 // Asks a render delegate plugin ("HdStormRendererPlugin"). Empty if it can't be

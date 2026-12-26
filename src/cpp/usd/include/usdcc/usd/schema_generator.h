@@ -28,7 +28,7 @@ struct SchemaGenerateResult {
     std::vector<std::string> tried;   // the schemas the trial made a prim of, or applied
 };
 
-// Generates the codeless library `library` in `usdFolder` (docs/SCHEMAS.md
+// Generates the codeless library `library` in `usdFolder` (docs/done/SCHEMAS.md
 // §5.3): reads usd/<library>/schema.usda and checks it; runs usdGenSchema in a
 // process of its own, into a temporary folder, with `baseLibraries` (the usd
 // folders of the libraries it builds on) on PXR_PLUGINPATH_NAME; fills in

@@ -392,7 +392,7 @@ AssetPathContext layerPathContext(const PXR_NS::UsdStageRefPtr& stage, const std
     AssetPathContext context;
     context.place = AssetPathContext::Place::Layer;
     context.stage = stage;
-    // An identifier is logical, also for a server's layer (docs/REMOTE_ASSETS.md §3).
+    // An identifier is logical, also for a server's layer (docs/in-progress/REMOTE_ASSETS.md §3).
     context.resolvedPath = identifier;
     context.assetPath = authoredPath.empty() ? identifier : authoredPath;
     if (!parent.empty() && !authoredPath.empty()) {

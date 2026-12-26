@@ -66,7 +66,7 @@ constexpr auto kDisabledKey = "Plugins/disabled";
 constexpr auto kCrashedKey = "Plugins/crashed";
 constexpr const char* kLeftOutReason = "Left out of this build.";
 
-// A plugin of a feature this build was configured without (docs/BUILD_OPTIONS.md).
+// A plugin of a feature this build was configured without (docs/in-progress/BUILD_OPTIONS.md).
 bool leftOutOfBuild(const std::string& id) {
     const usdcc::core::BuildFeature* feature = usdcc::core::featureOfPlugin(id);
     return feature && !feature->included;
@@ -392,7 +392,8 @@ std::vector<std::filesystem::path> PluginManager::addedFolders() {
 
 namespace {
 // The folders always looked in, as the setting lists them: the studio configs' (looked in
-// before the user's, docs/STUDIO_CONFIG.md §7), the user's, and after the added ones the shipped.
+// before the user's, docs/done/STUDIO_CONFIG.md §7), the user's, and after the added ones the
+// shipped.
 std::vector<usdcc::core::SettingDefinition::FixedFolder> pluginFixedFolders() {
     std::vector<usdcc::core::SettingDefinition::FixedFolder> folders;
     for (const usdcc::assets::StudioFolder& folder : usdcc::assets::studio().pluginFolders) {
@@ -424,7 +425,7 @@ PluginManager::Options PluginManager::defaultOptions(const std::vector<std::file
     options.enabled = enabled;
     options.folders = extraFolders;
     for (const auto& folder : environmentFolders("USDCC_PLUGIN_PATH")) options.folders.push_back(folder);
-    // The studio configs' (docs/STUDIO_CONFIG.md §7), and the plugins they require.
+    // The studio configs' (docs/done/STUDIO_CONFIG.md §7), and the plugins they require.
     for (const usdcc::assets::StudioFolder& folder : usdcc::assets::studio().pluginFolders) options.folders.push_back(folder.folder);
     for (const usdcc::assets::StudioPlugin& plugin : usdcc::assets::studio().requiredPlugins) {
         options.required[plugin.id] = plugin.config;
@@ -572,8 +573,8 @@ void PluginManager::readManifests() {
                 m_unusable.insert(plugin.manifest.id);
                 USDCC_LOG_WARNING("usdcc.plugins", "{} ({}): {}", plugin.manifest.name, toUtf8(folder), problem);
             }
-            // A feature this build left out (docs/BUILD_OPTIONS.md §3): refused from any
-            // folder, before any of its code or USD files are taken in, so a copy from
+            // A feature this build left out (docs/in-progress/BUILD_OPTIONS.md §3): refused from
+            // any folder, before any of its code or USD files are taken in, so a copy from
             // another build doesn't bring it back.
             if (problem.empty() && leftOutOfBuild(plugin.manifest.id)) {
                 plugin.state = PluginState::Refused;
@@ -729,8 +730,9 @@ void PluginManager::describeDeferredUsdFolders() {
     // Without one, USD isn't asked: it reads every plugInfo.json it knows of for this.
     if (std::none_of(m_plugins.begin(), m_plugins.end(), waits)) return;
 
-    // Whatever registers these folders (the app for the Arnold pack, docs/USD_PLUGINS.md §3)
-    // has done so by now or won't: USD plugins have to be there before the first stage.
+    // Whatever registers these folders (the app for the Arnold pack,
+    // docs/in-progress/USD_PLUGINS.md §3) has done so by now or won't: USD plugins have to be there
+    // before the first stage.
     struct Registered {
         PXR_NS::PlugPluginPtr plug;
         std::string library;
@@ -1263,7 +1265,7 @@ std::vector<std::string> PluginManager::requiredProblems() const {
 }
 
 void PluginManager::setEnabled(const std::string& id, bool enabled) {
-    // What a studio config requires stays on (docs/STUDIO_CONFIG.md §7).
+    // What a studio config requires stays on (docs/done/STUDIO_CONFIG.md §7).
     if (!enabled && m_options.required.count(id)) return;
     const QString qid = QString::fromStdString(id);
     QStringList disabled = settingList(kDisabledKey);

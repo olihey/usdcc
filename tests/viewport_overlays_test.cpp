@@ -1,5 +1,5 @@
-// Viewport overlays (docs/PRIMVAR_VIEWER.md §9.2 point 7): the registry, and the built-in one of
-// the primvar elements picked, for each kind of element; and the elements on the stage. Runs in
+// Viewport overlays (docs/done/PRIMVAR_VIEWER.md §9.2 point 7): the registry, and the built-in one
+// of the primvar elements picked, for each kind of element; and the elements on the stage. Runs in
 // usdcc_tests.
 #include "test_harness.h"
 

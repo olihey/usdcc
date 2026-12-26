@@ -1,4 +1,4 @@
-// Viewport broadcast (docs/VIEWPORT_BROADCAST.md §10): the broadcast's room on 127.0.0.1
+// Viewport broadcast (docs/done/VIEWPORT_BROADCAST.md §10): the broadcast's room on 127.0.0.1
 // with a fake picture, a raw WebSocket as the watcher's page, and the viewport menu entry
 // a plugin adds. Runs in usdcc_ui_tests.
 #include "test_harness.h"
@@ -414,7 +414,7 @@ USDCC_TEST(viewport_close_guards) {
     CHECK(viewport.canClose() && !asked, "a removed guard is still asked");
 }
 
-// Phase 2 (docs/VIEWPORT_BROADCAST.md §2.1): the Broadcast panel lists the watchers, has the
+// Phase 2 (docs/done/VIEWPORT_BROADCAST.md §2.1): the Broadcast panel lists the watchers, has the
 // broadcast's chat both ways, removes a watcher, and says when the broadcast ended.
 USDCC_TEST(broadcast_panel_watchers_and_chat) {
     TestSettings settings;
@@ -509,7 +509,7 @@ const Message* lastOf(const RawMember& member, const QString& channel, const QSt
 
 }  // namespace
 
-// Phase 3 (docs/VIEWPORT_BROADCAST.md §6): a watcher asks, the host allows or denies, only the
+// Phase 3 (docs/done/VIEWPORT_BROADCAST.md §6): a watcher asks, the host allows or denies, only the
 // navigator's moves reach the picture, the host's own hand wins, and Take back ends it.
 USDCC_TEST(broadcast_navigating) {
     QTemporaryDir page;
@@ -603,7 +603,7 @@ USDCC_TEST(broadcast_navigating) {
     CHECK(waitUntil([&] { return broadcast->watchers().size() == 1; }), "a page that sends something else stays");
 }
 
-// Phase 4a (docs/VIEWPORT_BROADCAST.md §5): with a public address (the user's own tunnel), the
+// Phase 4a (docs/done/VIEWPORT_BROADCAST.md §5): with a public address (the user's own tunnel), the
 // link is the tunnel's, with the secret, and the tunnel's pages may connect; others may not.
 USDCC_TEST(broadcast_public_address) {
     QTemporaryDir page;
@@ -647,7 +647,7 @@ USDCC_TEST(broadcast_public_address) {
     }
 }
 
-// Phase 4b (docs/VIEWPORT_BROADCAST.md §11.8): through the relay, the link is the relay's page
+// Phase 4b (docs/done/VIEWPORT_BROADCAST.md §11.8): through the relay, the link is the relay's page
 // once the relay has the room, with the host's fingerprint for the page to check; the page
 // goes to the relay; and nobody watches on this machine's own port in plain.
 USDCC_TEST(broadcast_through_relay) {
@@ -709,8 +709,8 @@ USDCC_TEST(broadcast_through_relay) {
           "a plain page joined a relayed broadcast");
 }
 
-// Phase 5 (docs/VIEWPORT_BROADCAST.md §8): a source that can't be navigated (a Render View) gets
-// no nav channel, so the page offers nothing; and the panel starts a broadcast of any source.
+// Phase 5 (docs/done/VIEWPORT_BROADCAST.md §8): a source that can't be navigated (a Render View)
+// gets no nav channel, so the page offers nothing; and the panel starts a broadcast of any source.
 USDCC_TEST(broadcast_sources) {
     Fixture fixture;  // FakeSource: can't be navigated
     if (!fixture.broadcast) return;
@@ -747,8 +747,8 @@ USDCC_TEST(broadcast_sources) {
     CHECK(!sources->isEnabled() && !start->isEnabled(), "a source can be chosen while live");
 }
 
-// H.264 (docs/VIEWPORT_BROADCAST.md §11.9): the system's encoder gives Annex B, a key frame first
-// with its parameter sets and the codec string the page configures its decoder with, then
+// H.264 (docs/done/VIEWPORT_BROADCAST.md §11.9): the system's encoder gives Annex B, a key frame
+// first with its parameter sets and the codec string the page configures its decoder with, then
 // differences; a key frame when asked, and when the size changes.
 USDCC_TEST(broadcast_video_encoder) {
     using usdcc::broadcast::VideoEncoder;
@@ -813,7 +813,7 @@ QList<Message> videoFrames(const RawMember& watcher) {
 
 }  // namespace
 
-// H.264 (docs/VIEWPORT_BROADCAST.md §11.9): a page that asks gets a key frame first and then
+// H.264 (docs/done/VIEWPORT_BROADCAST.md §11.9): a page that asks gets a key frame first and then
 // differences, and no more JPEG; another page stays on JPEG; asking for a key frame gets
 // one; stop goes back to JPEG.
 USDCC_TEST(broadcast_video) {
