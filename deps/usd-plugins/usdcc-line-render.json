@@ -1,0 +1,23 @@
+{
+  "repository": "https://github.com/olihey/usdcc-line-render",
+  "commit": "46e7a57cbf7983024142ebe2887f4329444a27f7",
+  "version": "0.1.0 (46e7a57)",
+  "cmake": ["-DULR_PXR_ROOT={usd}", "-DBUILD_TESTING=OFF"],
+  "platforms": ["macos-arm64", "win64", "win-arm64", "linux-x64", "linux-arm64"],
+  "license": "BSD-3-Clause",
+  "set": "optional",
+  "publish": true,
+  "check": {
+    "plugins": ["hdUlr"],
+    "renderers": ["HdUlrRendererPlugin"],
+    "libraries": [],
+    "render": [
+      {
+        "file": "test_data/usdcc-line-render/check.usda",
+        "renderer": "HdUlrRendererPlugin",
+        "min_alpha": 0.01,
+        "max_alpha": 0.2
+      }
+    ]
+  }
+}

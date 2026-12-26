@@ -6,8 +6,8 @@ printed by **`usdcc_node diff`** for scripts and CI.
 
 **Status:** planned 2026-12-11 ([#275](https://github.com/olihey/usdcc/issues/275)). Phases 1 to 5
 are built (§12 to §14) and on `master` since 2026-12-12
-([#281](https://github.com/olihey/usdcc/pull/281)), but for the MCP tool: the server isn't built
-([MCP.md](../planned/MCP.md)). §12 to §14 were written the day before, so what they say wasn't compiled or
+([#281](https://github.com/olihey/usdcc/pull/281)), but for the MCP tool, which can be added now that the
+server is there ([MCP.md](MCP.md)). §12 to §14 were written the day before, so what they say wasn't compiled or
 run is from then; CI builds it and runs its tests. "Checked" means read in this repository or in
 OpenUSD's sources at the pinned commit (`deps/usd.json`); everything else is an assumption until
 it's tried.
@@ -406,5 +406,5 @@ are not compiled: there was no OpenUSD with Python to build against.
   root=None)`, any two `Usd.Stage`s. The native `stage_diff` (in `bind_usd.cpp`) runs with the
   GIL released and returns the JSON lines; the wrapper parses them and drops `event`. The
   summary isn't returned: count the dicts' `change`. Test: `tests/stage_diff_python_test.cpp`.
-- **MCP:** no tool yet, as there is no MCP server (docs/planned/MCP.md is a plan). Its `run_python` tool
+- **MCP:** no tool yet. The server only reads so far (docs/in-progress/MCP.md §12). Its `run_python` tool
   will reach `diff_stages`; a dedicated tool is only worth it if that proves awkward.

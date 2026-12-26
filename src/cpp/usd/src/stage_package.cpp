@@ -2,6 +2,7 @@
 
 #include "usdcc/core/qt_text.h"
 #include "usdcc/usd/asset_servers.h"
+#include "usdcc/usd/zip_archive.h"
 
 #include <pxr/usd/ar/asset.h>
 #include <pxr/usd/ar/defaultResolverContext.h>
@@ -11,10 +12,12 @@
 #include <pxr/usd/ar/writableAsset.h>
 #include <pxr/base/tf/errorMark.h>
 #include <pxr/usd/sdf/assetPath.h>
+#include <pxr/usd/sdf/attributeSpec.h>
 #include <pxr/usd/sdf/fileFormat.h>
 #include <pxr/usd/sdf/layerUtils.h>
 #include <pxr/usd/sdf/usdFileFormat.h>
 #include <pxr/usd/sdf/zipFile.h>
+#include <pxr/usd/usd/primRange.h>
 #include <pxr/usd/usdUtils/dependencies.h>
 
 #include <QDateTime>
@@ -27,14 +30,18 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
+#include <QMap>
 #include <QRandomGenerator>
 #include <QSaveFile>
 #include <QSet>
 #include <QTemporaryDir>
+#include <QXmlStreamReader>
 
 #include <algorithm>
 #include <cstdint>
 #include <limits>
+#include <memory>
+#include <utility>
 
 #if defined(__APPLE__)
 #include <fcntl.h>
@@ -60,7 +67,12 @@ const QString kUdim = QStringLiteral("<UDIM>");
 // What OpenUSD's zip writer takes: the size of one file, and of the whole archive (Zip32).
 constexpr qint64 kUsdzLimit = std::numeric_limits<std::uint32_t>::max();
 
+// What the key of a flattened stage's root ends in: the root layer's own, which is no file
+// of the package, with this behind it.
+const QString kFlattenedMark = QStringLiteral("#flattened");
+
 bool isUsdzName(const QString& path) { return path.endsWith(QLatin1String(".usdz"), Qt::CaseInsensitive); }
+bool isZipName(const QString& path) { return path.endsWith(QLatin1String(".zip"), Qt::CaseInsensitive); }
 
 bool isRemote(const std::string& path) {
     const size_t colon = path.find("://");
@@ -211,6 +223,7 @@ struct Found {
     bool caseFixed = false;  // a layer names it in another case than the disk's
     qint64 size = -1;
     SdfLayerRefPtr layer;
+    QString foundIn;  // PackageFile::foundIn
 };
 
 // What a layer's anchored asset path points at: a file by its key, inside a package or not.
@@ -225,14 +238,17 @@ struct Collector {
     // An anchored UDIM or clip template: the key of its folder and its file name.
     std::map<std::string, std::pair<QString, QString>> templates;
     QStringList warnings;
+    // What names the files recorded from here on, when it is no asset path (§7).
+    QString via;
 
-    // Records the file at `anchored`, which a layer names. A server's file that doesn't
-    // resolve is left as the layer names it.
-    void record(const std::string& anchored) {
+    // Records the file at `anchored`, which a layer names, and returns its key. A server's
+    // file that doesn't resolve is left as the layer names it, and has no key.
+    QString record(const std::string& anchored) {
         std::string file;
         SdfLayer::FileFormatArguments args;
         SdfLayer::SplitIdentifier(anchored, &file, &args);
-        if (file.empty() || targets.count(file)) return;
+        if (file.empty()) return {};
+        if (const auto known = targets.find(file); known != targets.end()) return known->second.key;
         Target target;
         std::string outer = file;
         if (ArIsPackageRelativePath(file)) {
@@ -241,8 +257,9 @@ struct Collector {
             target.inner = QLatin1Char('[') + qs(split.second) + QLatin1Char(']');
         }
         const ArResolvedPath resolved = ArGetResolver().Resolve(outer);
-        if (resolved.empty() && isRemote(outer)) return;
+        if (resolved.empty() && isRemote(outer)) return {};
         Found f;
+        f.foundIn = via;
         f.remote = isRemote(resolved.empty() ? outer : resolved.GetPathString());
         if (resolved.empty()) {
             f.kind = PackageFile::Kind::Missing;
@@ -264,6 +281,7 @@ struct Collector {
         } else if (f.caseFixed) {
             it->caseFixed = true;
         }
+        return f.key;
     }
 
     // For UsdUtilsComputeAllDependencies: records every path a layer names, as it is
@@ -301,6 +319,115 @@ struct Collector {
         return isRemote(path) ? qs(displayAssetPath(path)) : onDiskPath(qs(path));
     }
 };
+
+// Whether `text`, a string attribute's value, has the form of a path to a file: one line,
+// an extension, none of the characters a file's name can't have.
+bool pathLike(const std::string& text) {
+    if (text.empty() || text.size() > 1024) return false;
+    if (text.find_first_of("\n\r\t<>|\"*?") != std::string::npos) return false;
+    const size_t slash = text.find_last_of("/\\");
+    const size_t dot = text.rfind('.');
+    if (dot == std::string::npos || dot == 0 || dot + 1 >= text.size()) return false;
+    return slash == std::string::npos || dot > slash + 1;
+}
+
+// The string attributes of `layer` whose value is the path of a file that is there, each
+// file recorded (§7). A relative one is taken from the layer's folder, as an asset path is;
+// a layer in memory, as a flattened stage, has none, and only its full paths count.
+std::vector<SdfPath> lookIntoStrings(Collector* collector, const SdfLayerRefPtr& layer) {
+    std::vector<SdfPath> paths;
+    const bool anonymous = layer->IsAnonymous();
+    const bool onServer = isRemote(layer->GetIdentifier());
+    layer->Traverse(SdfPath::AbsoluteRootPath(), [&](const SdfPath& path) {
+        if (!path.IsPropertyPath()) return;
+        const SdfAttributeSpecHandle attribute = layer->GetAttributeAtPath(path);
+        if (!attribute || attribute->GetTypeName() != SdfValueTypeNames->String) return;
+        const VtValue value = attribute->GetDefaultValue();
+        if (!value.IsHolding<std::string>()) return;
+        const std::string& text = value.UncheckedGet<std::string>();
+        if (!pathLike(text)) return;
+        const bool full = isRemote(text) || isAbsolute(text);
+        if (anonymous && !full) return;
+        // Asking a server about every string with a dot in it would take long.
+        if (onServer && !full && text.find('/') == std::string::npos) return;
+        const std::string anchored = full ? text : SdfComputeAssetPathRelativeToLayer(layer, text);
+        if (!isRemote(anchored) && !isAbsolute(anchored)) return;
+        const std::string resolved = ArGetResolver().Resolve(anchored).GetPathString();
+        if (resolved.empty() || (!isRemote(resolved) && !QFileInfo(qs(resolved)).isFile())) return;
+        if (!collector->record(anchored).isEmpty()) paths.push_back(path);
+    });
+    return paths;
+}
+
+// A path that a MaterialX document names: the document's key, the path as it is written
+// there (its fileprefix in front), and the key of the file it leads to.
+struct MtlxUse {
+    QString document;
+    QString authored;
+    QString file;
+};
+
+// Reads the MaterialX document `document` for the files it names (§7): the documents it
+// includes, and every value of type filename, with the fileprefix of the elements around
+// it in front. A relative path is taken from the document's folder. An include that isn't
+// there is left out: MaterialX finds its libraries by a search path. The keys of the
+// included documents are returned, to be read in turn.
+QStringList lookIntoMtlx(Collector* collector, const Found& document, QList<MtlxUse>* uses) {
+    QStringList included;
+    const std::shared_ptr<ArAsset> asset = ArGetResolver().OpenAsset(ArResolvedPath(document.resolved));
+    const std::shared_ptr<const char> buffer = asset ? asset->GetBuffer() : nullptr;
+    if (!buffer) return included;
+    const QString folder = parentOf(document.key);
+    const auto record = [&](const QString& authored, const std::string& anchored, bool include) {
+        if (include && ArGetResolver().Resolve(anchored).empty()) return;
+        const QString key = collector->record(anchored);
+        if (key.isEmpty()) return;
+        *uses << MtlxUse{document.key, authored, key};
+        if (include && key.endsWith(QLatin1String(".mtlx"), Qt::CaseInsensitive)) included << key;
+    };
+    QXmlStreamReader xml(QByteArray::fromRawData(buffer.get(), qsizetype(asset->GetSize())));
+    // An include is found by its name alone, whether its prefix is declared or not.
+    xml.setNamespaceProcessing(false);
+    QStringList prefixes;
+    while (!xml.atEnd()) {
+        const QXmlStreamReader::TokenType token = xml.readNext();
+        if (token == QXmlStreamReader::EndElement) {
+            if (!prefixes.isEmpty()) prefixes.removeLast();
+            continue;
+        }
+        if (token != QXmlStreamReader::StartElement) continue;
+        const QXmlStreamAttributes attributes = xml.attributes();
+        QString prefix = prefixes.isEmpty() ? QString() : prefixes.last();
+        if (attributes.hasAttribute(QLatin1String("fileprefix"))) prefix = attributes.value(QLatin1String("fileprefix")).toString();
+        prefixes << prefix;
+        const bool include = xml.qualifiedName() == QLatin1String("xi:include");
+        QString authored;
+        if (include) {
+            authored = attributes.value(QLatin1String("href")).toString();
+        } else if (attributes.value(QLatin1String("type")) == QLatin1String("filename")) {
+            const QString value = attributes.value(QLatin1String("value")).toString();
+            if (!value.isEmpty()) authored = prefix + value;
+        }
+        authored.replace(QLatin1Char('\\'), QLatin1Char('/'));
+        if (authored.isEmpty()) continue;
+        const bool full = isRemote(authored.toStdString()) || isAbsolute(authored.toStdString());
+        const QString anchored =
+            full ? authored : (document.remote ? folder + QLatin1Char('/') + authored : QDir::cleanPath(folder + QLatin1Char('/') + authored));
+        if (!anchored.contains(kUdim)) {
+            record(authored, anchored.toStdString(), include);
+            continue;
+        }
+        // A UDIM set: the tiles that are there, which only a folder on disk can list.
+        if (isRemote(anchored.toStdString())) continue;
+        const QFileInfo pattern(anchored);
+        const QString tiles = QString(pattern.fileName()).replace(kUdim, QStringLiteral("[0-9][0-9][0-9][0-9]"));
+        const qsizetype at = pattern.fileName().indexOf(kUdim);
+        for (const QString& tile : QDir(pattern.path()).entryList({tiles}, QDir::Files, QDir::Name)) {
+            record(QString(authored).replace(kUdim, tile.mid(at, 4)), (pattern.path() + QLatin1Char('/') + tile).toStdString(), false);
+        }
+    }
+    return included;
+}
 
 // Copies the file at `resolved` (a path on disk, or a server's resolved path) to
 // `target`. The bytes copied, or -1.
@@ -401,7 +528,9 @@ PackagePlan scanPackage(const UsdStageRefPtr& stage, const PackageOptions& asked
     plan.options = asked;
     // A .usdz opens as one file, its root layer first: the stage is on top (§4.3).
     const bool usdz = asked.container == PackageOptions::Container::Usdz;
-    if (usdz) plan.options.layout = PackageOptions::Layout::StageOnTop;
+    // A flattened stage too: one layer, and what it uses below it (§4.1).
+    const bool flattened = asked.content == PackageOptions::Content::Flattened;
+    if (usdz || flattened) plan.options.layout = PackageOptions::Layout::StageOnTop;
     const PackageOptions& options = plan.options;
     if (!stage) {
         plan.error = QObject::tr("There is no stage");
@@ -420,13 +549,44 @@ PackagePlan scanPackage(const UsdStageRefPtr& stage, const PackageOptions& asked
     std::vector<std::string> assets;
     std::vector<std::string> unresolved;
     QString rootKey;
+    // What the deeper look finds (§7): per layer's key its string attributes that are paths,
+    // and the paths of the MaterialX documents.
+    std::map<QString, std::vector<SdfPath>> pathStrings;
+    QList<MtlxUse> mtlxUses;
     {
         ArResolverContextBinder binder(plan.context);
-        collector.record(root->GetIdentifier());
+        SdfLayerRefPtr walked(root);
+        if (flattened) {
+            // The stage as it is composed, its asset paths made full ones. It is no file: its
+            // key is the root layer's with a mark, which names and places it.
+            const SdfLayerRefPtr flat = stage->Flatten(/*addSourceFileComment=*/false);
+            if (!flat) {
+                plan.error = QObject::tr("The stage couldn't be flattened");
+                return plan;
+            }
+            Found f;
+            f.kind = PackageFile::Kind::Layer;
+            f.key = collector.keyOfLayer(SdfLayerRefPtr(root)) + kFlattenedMark;
+            f.remote = isRemote(f.key.toStdString());
+            f.layer = flat;
+            rootKey = f.key;
+            collector.found.insert(f.key, f);
+            walked = flat;
+            int unloaded = 0;
+            for (const UsdPrim& prim : stage->TraverseAll()) {
+                if (prim.HasAuthoredPayloads() && !prim.IsLoaded()) ++unloaded;
+            }
+            if (unloaded) {
+                collector.warnings << QObject::tr("%n prim(s) with a payload aren't loaded: what they bring isn't in a flattened package",
+                                                  nullptr, unloaded);
+            }
+        } else {
+            collector.record(root->GetIdentifier());
+            rootKey = collector.keyOfLayer(SdfLayerRefPtr(root));
+        }
         UsdUtilsComputeAllDependencies(
-            SdfAssetPath(root->GetIdentifier()), &layers, &assets, &unresolved,
+            SdfAssetPath(walked->GetIdentifier()), &layers, &assets, &unresolved,
             [&collector](const SdfLayerHandle& layer, const UsdUtilsDependencyInfo& info) { return collector.look(layer, info); });
-        rootKey = collector.keyOfLayer(SdfLayerRefPtr(root));
         for (const SdfLayerRefPtr& layer : layers) {
             if (!layer || layer->IsAnonymous()) continue;
             const QString key = collector.keyOfLayer(layer);
@@ -448,10 +608,38 @@ PackagePlan scanPackage(const UsdStageRefPtr& stage, const PackageOptions& asked
             const QString key = isRemote(outer) ? qs(displayAssetPath(outer)) : onDiskPath(qs(outer));
             if (!collector.found.contains(key)) collector.record(outer);
         }
-    }
-    // The root layer itself is a layer even when nothing opened it as one (a .usdz root).
-    if (auto it = collector.found.find(rootKey); it != collector.found.end() && it->kind == PackageFile::Kind::Layer) {
-        it->layer = SdfLayerRefPtr(root);
+        // The root layer itself is a layer even when nothing opened it as one (a .usdz root).
+        if (auto it = collector.found.find(rootKey); !flattened && it != collector.found.end() && it->kind == PackageFile::Kind::Layer) {
+            it->layer = SdfLayerRefPtr(root);
+        }
+
+        // --- What OpenUSD doesn't look into (§7) ---
+        // The layers first, as they are now: what is recorded here adds to them.
+        QList<std::pair<QString, SdfLayerRefPtr>> written;
+        for (const Found& f : std::as_const(collector.found)) {
+            if (f.kind == PackageFile::Kind::Layer && f.layer && f.layer->GetFileFormat()->SupportsWriting()) written << std::pair(f.key, f.layer);
+        }
+        collector.via = QObject::tr("a string attribute");
+        for (const auto& [key, layer] : std::as_const(written)) {
+            std::vector<SdfPath> paths = lookIntoStrings(&collector, layer);
+            if (!paths.empty()) pathStrings[key] = std::move(paths);
+        }
+        QStringList documents;
+        for (const Found& f : std::as_const(collector.found)) {
+            if (f.key.endsWith(QLatin1String(".mtlx"), Qt::CaseInsensitive)) documents << f.key;
+        }
+        documents.sort();
+        QSet<QString> read;
+        while (!documents.isEmpty()) {
+            const QString key = documents.takeFirst();
+            if (read.contains(key)) continue;
+            read.insert(key);
+            const Found document = collector.found.value(key);
+            if (document.resolved.empty()) continue;
+            collector.via = nameOf(key);
+            documents << lookIntoMtlx(&collector, document, &mtlxUses);
+        }
+        collector.via.clear();
     }
     plan.warnings = collector.warnings;
     const bool rootLocal = !isRemote(rootKey.toStdString());
@@ -460,7 +648,8 @@ PackagePlan scanPackage(const UsdStageRefPtr& stage, const PackageOptions& asked
     QStringList localFiles;
     QStringList localLayers;
     for (const Found& f : std::as_const(collector.found)) {
-        if (f.remote || f.kind == PackageFile::Kind::Missing) continue;
+        // A flattened stage is in memory: no file whose folder the package keeps.
+        if (f.remote || f.kind == PackageFile::Kind::Missing || (flattened && f.key == rootKey)) continue;
         localFiles << f.key;
         if (f.kind == PackageFile::Kind::Layer) localLayers << f.key;
     }
@@ -552,9 +741,15 @@ PackagePlan scanPackage(const UsdStageRefPtr& stage, const PackageOptions& asked
         file.size = f.size;
         file.remote = f.remote;
         file.isRoot = key == rootKey;
-        file.source = f.remote || f.kind == PackageFile::Kind::Missing ? f.key : QDir::toNativeSeparators(f.key);
+        file.foundIn = f.foundIn;
+        // A flattened stage is shown as made from its root layer.
+        const QString shown = flattened && file.isRoot ? key.chopped(kFlattenedMark.size()) : f.key;
+        file.source = f.remote || f.kind == PackageFile::Kind::Missing ? shown : QDir::toNativeSeparators(shown);
         QString dest;
-        if (file.isRoot && onTop) {
+        if (file.isRoot && flattened) {
+            dest = options.nameItStage ? QStringLiteral("stage.usd")
+                                       : safePackageName(QFileInfo(nameOf(shown)).completeBaseName() + QStringLiteral(".usdc"));
+        } else if (file.isRoot && onTop) {
             const QString suffix = QFileInfo(nameOf(key)).suffix().toLower();
             dest = options.nameItStage ? (suffix == QLatin1String("usdz") ? QStringLiteral("stage.usdz") : QStringLiteral("stage.usd"))
                                        : safePackageName(nameOf(key));
@@ -579,6 +774,36 @@ PackagePlan scanPackage(const UsdStageRefPtr& stage, const PackageOptions& asked
         bool outside = false;
         const QString folder = placeOf(place.first, isRemote(place.first.toStdString()), &outside);
         plan.destOfAnchored[anchored] = folder + QLatin1Char('/') + safePackageName(place.second);
+    }
+
+    // --- What the deeper look found (§7) ---
+    int strings = 0;
+    for (auto& [key, paths] : pathStrings) {
+        strings += int(paths.size());
+        plan.pathStrings[destOfKey.value(key)] = std::move(paths);
+    }
+    if (strings) {
+        plan.warnings << QObject::tr(
+            "%n string attribute(s) hold the path of a file, which is packaged: each is written "
+            "relative to its layer, which the program that reads it may not expect",
+            nullptr, strings);
+    }
+    // A MaterialX document is copied as it is: a file that isn't where the document looks
+    // for it, in the package, is one it no longer finds.
+    QMap<QString, int> lost;
+    for (const MtlxUse& use : std::as_const(mtlxUses)) {
+        const QString document = destOfKey.value(use.document);
+        const QString file = destOfKey.value(use.file);
+        if (document.isEmpty() || file.isEmpty()) continue;
+        const bool full = isRemote(use.authored.toStdString()) || isAbsolute(use.authored.toStdString());
+        const QString folder = parentOf(document);
+        const QString looked = QDir::cleanPath(folder.isEmpty() ? use.authored : folder + QLatin1Char('/') + use.authored);
+        if (full || looked != file) ++lost[document];
+    }
+    for (auto it = lost.constBegin(); it != lost.constEnd(); ++it) {
+        plan.warnings << QObject::tr("%1 is copied as it is, and %n path(s) in it don't lead to their files in the package", nullptr,
+                                     it.value())
+                             .arg(it.key());
     }
 
     if (usdz) {
@@ -631,29 +856,38 @@ bool writeLayer(const PackagePlan& plan, const PackageFile& file, const QString&
     bool changed = false;
     SdfLayerRefPtr copy = SdfLayer::CreateAnonymous("package.usda");
     copy->TransferContent(layer);
-    UsdUtilsModifyAssetPaths(
-        copy,
-        [&](const std::string& path) -> std::string {
-            if (path.empty()) return path;
-            const std::string anchored = SdfComputeAssetPathRelativeToLayer(layer, path);
-            std::string inner;
-            SdfLayer::FileFormatArguments args;
-            SdfLayer::SplitIdentifier(anchored, &inner, &args);
-            const auto it = plan.destOfAnchored.find(inner);
-            if (it == plan.destOfAnchored.end()) return path;
-            const QString dest = it->second;
-            if (!isRemote(path) && !isAbsolute(path)) {
-                const QString authored = qs(SdfLayer::SplitIdentifier(path).first);
-                const QString inPackage = QDir::cleanPath(folder.isEmpty() ? authored : folder + QLatin1Char('/') + authored);
-                if (inPackage == dest) return path;
-            }
-            changed = true;
-            const qsizetype bracket = dest.indexOf(QLatin1Char('['));
-            const QString relative = bracket < 0 ? relativePath(folder, dest)
-                                                 : relativePath(folder, dest.left(bracket)) + dest.mid(bracket);
-            return args.empty() ? relative.toStdString() : SdfLayer::CreateIdentifier(relative.toStdString(), args);
-        },
-        /*keepEmptyPathsInArrays=*/true);
+    // A path of the layer as it is written in the package: to its file's place there.
+    const auto inPackage = [&](const std::string& path) -> std::string {
+        if (path.empty()) return path;
+        const std::string anchored = SdfComputeAssetPathRelativeToLayer(layer, path);
+        std::string inner;
+        SdfLayer::FileFormatArguments args;
+        SdfLayer::SplitIdentifier(anchored, &inner, &args);
+        const auto it = plan.destOfAnchored.find(inner);
+        if (it == plan.destOfAnchored.end()) return path;
+        const QString dest = it->second;
+        if (!isRemote(path) && !isAbsolute(path)) {
+            const QString authored = qs(SdfLayer::SplitIdentifier(path).first);
+            const QString placed = QDir::cleanPath(folder.isEmpty() ? authored : folder + QLatin1Char('/') + authored);
+            if (placed == dest) return path;
+        }
+        changed = true;
+        const qsizetype bracket = dest.indexOf(QLatin1Char('['));
+        const QString relative = bracket < 0 ? relativePath(folder, dest)
+                                             : relativePath(folder, dest.left(bracket)) + dest.mid(bracket);
+        return args.empty() ? relative.toStdString() : SdfLayer::CreateIdentifier(relative.toStdString(), args);
+    };
+    UsdUtilsModifyAssetPaths(copy, inPackage, /*keepEmptyPathsInArrays=*/true);
+    // The string attributes that the scan took for paths (§7), which OpenUSD leaves alone.
+    if (const auto strings = plan.pathStrings.find(file.dest); strings != plan.pathStrings.end()) {
+        for (const SdfPath& path : strings->second) {
+            const SdfAttributeSpecHandle attribute = copy->GetAttributeAtPath(path);
+            const VtValue value = attribute ? attribute->GetDefaultValue() : VtValue();
+            if (!value.IsHolding<std::string>()) continue;
+            const std::string written = inPackage(value.UncheckedGet<std::string>());
+            if (written != value.UncheckedGet<std::string>()) attribute->SetDefaultValue(VtValue(written));
+        }
+    }
     if (!changed && !layer->IsDirty() && resolvedIt != plan.resolved.end()) {
         return copyFile(resolvedIt->second, file.remote, target) >= 0;
     }
@@ -669,7 +903,12 @@ bool writeLayer(const PackagePlan& plan, const PackageFile& file, const QString&
     SdfLayer::FileFormatArguments args;
     if (QFileInfo(target).suffix().toLower() == QLatin1String("usd")) {
         const TfToken underlying = SdfUsdFileFormat::GetUnderlyingFormatForLayer(*layer);
-        if (underlying == TfToken("usda") || underlying == TfToken("usdc")) args["format"] = underlying.GetString();
+        if (file.isRoot && plan.options.content == PackageOptions::Content::Flattened) {
+            // A flattened stage is binary whatever its name (§3).
+            args["format"] = "usdc";
+        } else if (underlying == TfToken("usda") || underlying == TfToken("usdc")) {
+            args["format"] = underlying.GetString();
+        }
     }
     return copy->Export(QDir::toNativeSeparators(target).toStdString(), std::string(), args);
 }
@@ -687,6 +926,7 @@ QJsonObject packageJson(const PackagePlan& plan, const QStringList& warnings) {
             continue;
         }
         entry.insert(QStringLiteral("kind"), kindName(file.kind));
+        if (!file.foundIn.isEmpty()) entry.insert(QStringLiteral("foundIn"), file.foundIn);
         if (file.size >= 0) entry.insert(QStringLiteral("size"), double(file.size));
         if (!file.renamed.isEmpty()) entry.insert(QStringLiteral("renamed"), file.renamed);
         files.append(entry);
@@ -701,6 +941,8 @@ QJsonObject packageJson(const PackagePlan& plan, const QStringList& warnings) {
         {QStringLiteral("stage"), plan.stage},
         {QStringLiteral("layout"), plan.options.layout == PackageOptions::Layout::StageOnTop ? QStringLiteral("stage_on_top")
                                                                                              : QStringLiteral("project")},
+        {QStringLiteral("content"), plan.options.content == PackageOptions::Content::Flattened ? QStringLiteral("flattened")
+                                                                                               : QStringLiteral("as_authored")},
         {QStringLiteral("created"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)},
         {QStringLiteral("files"), files},
     };
@@ -797,11 +1039,70 @@ QString saidSince(TfErrorMark& mark, const QString& fallback) {
     return errors.isEmpty() ? fallback : errors.join(QStringLiteral("; "));
 }
 
-// writePackage() into a .usdz on disk. The layers and the files from servers are written
-// into a temporary sibling folder first; a file on disk goes into the archive from where
-// it is. OpenUSD's writer makes the archive beside `destination` and puts it there when it
-// is saved, so a cancel or a failure leaves what was there.
-PackageResult writeToUsdz(const PackagePlan& plan, const QString& destination, bool overwrite, const PackageProgress& progress) {
+// What an archive is written through: OpenUSD's writer for a .usdz, ours for a .zip.
+struct ArchiveSink {
+    virtual ~ArchiveSink() = default;
+    ArchiveSink() = default;
+    ArchiveSink(const ArchiveSink&) = delete;
+    ArchiveSink& operator=(const ArchiveSink&) = delete;
+    // Why it can't be written at all; empty: it can.
+    virtual QString whyNot() = 0;
+    // The file on disk at `source` as `dest` in the archive. Empty, or why not.
+    virtual QString add(const QString& source, const QString& dest) = 0;
+    // Puts the archive in its place. Empty, or why not.
+    virtual QString save() = 0;
+};
+
+// OpenUSD's writer makes the archive beside its place and puts it there when it is saved,
+// so a cancel or a failure leaves what was there.
+struct UsdzSink final : ArchiveSink {
+    TfErrorMark mark;
+    SdfZipFileWriter writer;
+
+    explicit UsdzSink(const QString& archive) : writer(SdfZipFileWriter::CreateNew(QDir::toNativeSeparators(archive).toStdString())) {}
+    // A writer that is let go saves what it has: one that didn't get every file is discarded.
+    ~UsdzSink() override {
+        if (writer) writer.Discard();
+    }
+    QString whyNot() override { return writer ? QString() : saidSince(mark, QObject::tr("it can't be made there")); }
+    QString add(const QString& source, const QString& dest) override {
+        mark.SetMark();
+        if (!writer.AddFile(QDir::toNativeSeparators(source).toStdString(), dest.toStdString()).empty()) return {};
+        return saidSince(mark, QObject::tr("%1 can't be read").arg(QDir::toNativeSeparators(source)));
+    }
+    QString save() override {
+        mark.SetMark();
+        if (!writer.Save()) return saidSince(mark, QObject::tr("saving it failed"));
+        mark.Clear();
+        return {};
+    }
+};
+
+// Ours writes into a file beside the archive's place, which takes that place when saved.
+struct ZipSink final : ArchiveSink {
+    QString archive;
+    QString partial;
+    ZipArchiveWriter writer;
+
+    ZipSink(const QString& place, const QString& beside) : archive(place), partial(beside), writer(beside) {}
+    ~ZipSink() override { QFile::remove(partial); }
+    QString whyNot() override { return writer.isOpen() ? QString() : QObject::tr("it can't be made there"); }
+    QString add(const QString& source, const QString& dest) override {
+        QString why;
+        return writer.add(source, dest, &why) ? QString() : why;
+    }
+    QString save() override {
+        QString why;
+        if (!writer.finish(&why)) return why;
+        if (QFileInfo::exists(archive) && !QFile::remove(archive)) return QObject::tr("what is there can't be replaced");
+        return QFile::rename(partial, archive) ? QString() : QObject::tr("it couldn't be moved into place");
+    }
+};
+
+// writePackage() into a .usdz or a .zip on disk. The layers and the files from servers are
+// written into a temporary sibling folder first; a file on disk goes into the archive from
+// where it is. A cancel or a failure leaves what was there.
+PackageResult writeToArchive(const PackagePlan& plan, const QString& destination, bool overwrite, const PackageProgress& progress) {
     PackageResult result;
     result.warnings = plan.warnings;
     const auto fail = [&result](const QString& why) {
@@ -810,9 +1111,11 @@ PackageResult writeToUsdz(const PackagePlan& plan, const QString& destination, b
     };
     if (!plan.ok()) return fail(plan.error);
     if (plan.stage.isEmpty()) return fail(QObject::tr("The package has no stage"));
+    const bool zip = plan.options.container == PackageOptions::Container::Zip;
+    const QString kind = zip ? QStringLiteral(".zip") : QStringLiteral(".usdz");
     const QString archive = QDir::cleanPath(QFileInfo(destination).absoluteFilePath());
     const QString shown = QDir::toNativeSeparators(archive);
-    if (!isUsdzName(archive)) return fail(QObject::tr("%1 doesn't end in .usdz").arg(shown));
+    if (zip ? !isZipName(archive) : !isUsdzName(archive)) return fail(QObject::tr("%1 doesn't end in %2").arg(shown, kind));
     if (QFileInfo(archive).isDir()) return fail(QObject::tr("%1 is a folder").arg(shown));
     const bool existed = QFileInfo::exists(archive);
     if (existed) {
@@ -827,26 +1130,23 @@ PackageResult writeToUsdz(const PackagePlan& plan, const QString& destination, b
     }
     const QDir parent = QFileInfo(archive).dir();
     if (!QDir().mkpath(parent.path())) return fail(QObject::tr("Couldn't make %1").arg(QDir::toNativeSeparators(parent.path())));
-    const QString temporary =
-        QStringLiteral("%1.partial-%2").arg(archive).arg(QRandomGenerator::global()->generate(), 8, 16, QLatin1Char('0'));
+    const QString random = QStringLiteral("%1").arg(QRandomGenerator::global()->generate(), 8, 16, QLatin1Char('0'));
+    const QString temporary = QStringLiteral("%1.partial-%2").arg(archive, random);
     if (!QDir().mkdir(temporary)) return fail(QObject::tr("Couldn't make %1").arg(QDir::toNativeSeparators(temporary)));
     struct Cleanup {
         QString path;
         ~Cleanup() { QDir(path).removeRecursively(); }
     } cleanup{temporary};
 
-    TfErrorMark mark;
-    SdfZipFileWriter writer = SdfZipFileWriter::CreateNew(shown.toStdString());
-    if (!writer) return fail(QObject::tr("Couldn't write %1: %2").arg(shown, saidSince(mark, QObject::tr("it can't be made there"))));
-    // A writer that is let go saves what it has: one that didn't get every file is discarded.
-    struct Discard {
-        SdfZipFileWriter& writer;
-        ~Discard() {
-            if (writer) writer.Discard();
-        }
-    } discard{writer};
+    std::unique_ptr<ArchiveSink> sink;
+    if (zip) {
+        sink = std::make_unique<ZipSink>(archive, QStringLiteral("%1.writing-%2").arg(archive, random));
+    } else {
+        sink = std::make_unique<UsdzSink>(archive);
+    }
+    if (const QString why = sink->whyNot(); !why.isEmpty()) return fail(QObject::tr("Couldn't write %1: %2").arg(shown, why));
 
-    // The root layer first, which is what makes it the stage of the .usdz.
+    // The root layer first, which is what makes it the stage of a .usdz.
     QList<const PackageFile*> files;
     for (const PackageFile& file : plan.files) {
         if (file.kind == PackageFile::Kind::Missing) continue;
@@ -875,21 +1175,26 @@ PackageResult writeToUsdz(const PackagePlan& plan, const QString& destination, b
         } else if (resolved != plan.resolved.end()) {
             source = qs(resolved->second);
         }
-        mark.SetMark();
-        if (source.isEmpty() || writer.AddFile(QDir::toNativeSeparators(source).toStdString(), file->dest.toStdString()).empty()) {
-            return fail(QObject::tr("Couldn't add %1 to the .usdz: %2")
-                            .arg(file->dest, saidSince(mark, QObject::tr("%1 can't be read").arg(file->source))));
-        }
+        const QString why = source.isEmpty() ? QObject::tr("%1 can't be read").arg(file->source) : sink->add(source, file->dest);
+        if (!why.isEmpty()) return fail(QObject::tr("Couldn't add %1 to the %2: %3").arg(file->dest, kind, why));
         ++result.files;
         result.bytes += QFileInfo(source).size();
     }
-    mark.SetMark();
-    if (!writer.Save()) {
-        // OpenUSD closes the file it was writing where it stopped: that is no package.
-        if (!existed) QFile::remove(archive);
-        return fail(QObject::tr("Couldn't write %1: %2").arg(shown, saidSince(mark, QObject::tr("saving it failed"))));
+    if (zip) {
+        // A .zip is the folder in one file: its package.json too, which a .usdz may not hold.
+        const QString json = temporary + QLatin1Char('/') + kPackageJson;
+        QSaveFile file(json);
+        const bool written = file.open(QIODevice::WriteOnly) &&
+                             file.write(QJsonDocument(packageJson(plan, result.warnings)).toJson(QJsonDocument::Indented)) >= 0 &&
+                             file.commit();
+        const QString why = written ? sink->add(json, kPackageJson) : file.errorString();
+        if (!why.isEmpty()) return fail(QObject::tr("Couldn't add %1 to the %2: %3").arg(kPackageJson, kind, why));
     }
-    mark.Clear();
+    if (const QString why = sink->save(); !why.isEmpty()) {
+        // OpenUSD closes the file it was writing where it stopped: that is no package.
+        if (!zip && !existed) QFile::remove(archive);
+        return fail(QObject::tr("Couldn't write %1: %2").arg(shown, why));
+    }
     if (progress) progress(total, total, QString());
     result.ok = true;
     result.folder = archive;
@@ -943,19 +1248,21 @@ bool upload(const QString& file, const std::string& url, QString* error) {
 
 // writePackage() to a server: written on disk first, then uploaded. A folder goes file by
 // file, package.json last, so that a package without it is known to be incomplete; a .usdz
-// is one file.
+// or a .zip is one file.
 PackageResult writeToServer(const PackagePlan& plan, const QString& destination, bool overwrite, const PackageProgress& progress) {
     QString url = destination.trimmed();
     while (url.endsWith(QLatin1Char('/'))) url.chop(1);
-    const bool usdz = plan.options.container == PackageOptions::Container::Usdz;
+    const bool zip = plan.options.container == PackageOptions::Container::Zip;
+    // One file, where a folder is many.
+    const bool usdz = zip || plan.options.container == PackageOptions::Container::Usdz;
     const auto at = [&url](const QString& rel) { return (url + QLatin1Char('/') + rel).toStdString(); };
-    // What says that a package is there: its package.json, or the .usdz itself.
+    // What says that a package is there: its package.json, or the archive itself.
     const std::string marker = usdz ? url.toStdString() : at(kPackageJson);
     const ArResolverContext context = stageResolverContext(marker);
     PackageResult result;
     result.warnings = plan.warnings;
-    if (usdz && !isUsdzName(url)) {
-        result.error = QObject::tr("%1 doesn't end in .usdz").arg(url);
+    if (usdz && (zip ? !isZipName(url) : !isUsdzName(url))) {
+        result.error = QObject::tr("%1 doesn't end in %2").arg(url, zip ? QStringLiteral(".zip") : QStringLiteral(".usdz"));
         return result;
     }
     {
@@ -975,7 +1282,8 @@ PackageResult writeToServer(const PackagePlan& plan, const QString& destination,
     const PackageProgress firstHalf = [&progress, bytes](qint64 done, qint64, const QString& dest) {
         return !progress || progress(done, 2 * bytes, dest);
     };
-    const PackageResult local = usdz ? writeToUsdz(plan, staging.filePath(QStringLiteral("package.usdz")), false, firstHalf)
+    const QString archiveName = zip ? QStringLiteral("package.zip") : QStringLiteral("package.usdz");
+    const PackageResult local = usdz ? writeToArchive(plan, staging.filePath(archiveName), false, firstHalf)
                                      : writeToFolder(plan, staging.filePath(QStringLiteral("package")), false, firstHalf);
     if (!local.ok) return local;
     result = local;
@@ -1032,7 +1340,7 @@ PackageResult writeToServer(const PackagePlan& plan, const QString& destination,
 
 PackageResult writePackage(const PackagePlan& plan, const QString& destination, bool overwrite, const PackageProgress& progress) {
     if (isRemote(destination.trimmed().toStdString())) return writeToServer(plan, destination, overwrite, progress);
-    if (plan.options.container == PackageOptions::Container::Usdz) return writeToUsdz(plan, destination, overwrite, progress);
+    if (plan.options.container != PackageOptions::Container::Folder) return writeToArchive(plan, destination, overwrite, progress);
     return writeToFolder(plan, destination, overwrite, progress);
 }
 
@@ -1041,6 +1349,25 @@ QStringList checkPackage(const QString& package, const QStringList& knownMissing
     QString base = package.trimmed();
     while (remote && base.endsWith(QLatin1Char('/'))) base.chop(1);
     if (!remote) base = onDiskPath(QDir::cleanPath(QFileInfo(package).absoluteFilePath()));
+    if (isZipName(base) && (remote || !QFileInfo(base).isDir())) {
+        // A .zip opens once it is unpacked: what is checked is the folder it holds.
+        QTemporaryDir unpacked(QDir::tempPath() + QStringLiteral("/usdcc-package-XXXXXX"));
+        if (!unpacked.isValid()) return {QObject::tr("Couldn't make a folder to unpack %1 into").arg(QDir::toNativeSeparators(package))};
+        QString archive = base;
+        if (remote) {
+            const ArResolverContext server = stageResolverContext(base.toStdString());
+            const ArResolverContextBinder bound(server);
+            const ArResolvedPath resolved = ArGetResolver().Resolve(base.toStdString());
+            archive = unpacked.filePath(QStringLiteral("package.zip"));
+            if (resolved.empty() || copyFile(resolved.GetPathString(), true, archive) < 0) return {QObject::tr("%1 isn't there").arg(package)};
+        } else if (!QFileInfo::exists(archive)) {
+            return {QObject::tr("%1 isn't there").arg(QDir::toNativeSeparators(package))};
+        }
+        QString why;
+        const QString folder = unpacked.filePath(QStringLiteral("package"));
+        if (!unzip(archive, folder, &why)) return {why};
+        return checkPackage(folder, knownMissing);
+    }
     const bool usdz = isUsdzName(base) && (remote || !QFileInfo(base).isDir());
     const QString jsonPath = base + QLatin1Char('/') + kPackageJson;
     // On disk: no search paths and none of usdcc's environments, only what is in the

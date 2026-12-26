@@ -23,7 +23,9 @@
 #include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QElapsedTimer>
+#include <QAction>
 #include <QLabel>
+#include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QMouseEvent>
@@ -51,7 +53,9 @@ namespace {
 void settle() {
     QElapsedTimer timer;
     timer.start();
-    while (timer.elapsed() < 60) QApplication::processEvents();
+    // Some rounds however slow they are: a refresh queues its next step, and on a busy machine one
+    // round alone can take the 60 ms.
+    for (int round = 0; round < 10 || timer.elapsed() < 60; ++round) QApplication::processEvents();
 }
 
 struct Scene {
@@ -349,8 +353,75 @@ USDCC_TEST(outliner_shift_ctrl_click_expands_subtree) {
     CHECK(tree->isExpanded(view("/A")) && !tree->isExpanded(view("/A/Kid")), "a plain click opens one level, as before");
 }
 
-// Files from the file manager (docs/in-progress/FILE_DROP.md §2, §6): the tree takes them beside
-// its own rows, as a copy whatever the drag offers, and says what the drop will do.
+// With Alt held the drop opens the menu (docs/done/FILE_DROP.md §5), and the entry chosen does
+// what the plain drop wouldn't: an arc on the row itself.
+USDCC_TEST(outliner_alt_drop_opens_the_menu) {
+    Scene s;
+    for (const char* path : {"/A", "/B"}) s.define(path);
+    QTemporaryDir files;
+    const QString chair = files.filePath(QStringLiteral("chair.usda"));
+    {
+        std::ofstream out(chair.toStdString());
+        out << "#usda 1.0\n(\n    defaultPrim = \"Chair\"\n)\n\ndef Xform \"Chair\"\n{\n    def Cube \"Seat\"\n    {\n    }\n}\n";
+    }
+    OutlinerViewPanel panel(&s.manager, s.stage, s.undo, QStringLiteral("Outliner"));
+    panel.resize(400, 400);
+    panel.show();
+    settle();
+    auto* tree = panel.findChild<QTreeView*>();
+    auto* proxy = static_cast<QSortFilterProxyModel*>(tree->model());
+    auto* model = static_cast<UsdPrimTreeModel*>(proxy->sourceModel());
+    QLabel* note = nullptr;
+    for (auto* label : panel.findChildren<QLabel*>(QStringLiteral("propertyNote"))) note = label;
+    if (!note) return;
+
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(chair)});
+    const QPoint onA = tree->visualRect(proxy->mapFromSource(model->fetchPath(SdfPath("/A")))).center();
+    const Qt::DropActions offered = Qt::CopyAction | Qt::MoveAction;
+    QDragEnterEvent enter(onA, offered, &mime, Qt::LeftButton, Qt::AltModifier);
+    QApplication::sendEvent(tree->viewport(), &enter);
+    QDragMoveEvent over(onA, offered, &mime, Qt::LeftButton, Qt::AltModifier);
+    QApplication::sendEvent(tree->viewport(), &over);
+    CHECK(over.isAccepted() && note->text() == QStringLiteral("Choose what to do with \"chair.usda\" → /A"), "the note says a menu comes: %s",
+          qPrintable(note->text()));
+    QDropEvent dropEvent(onA, offered, &mime, Qt::LeftButton, Qt::AltModifier);
+    QApplication::sendEvent(tree->viewport(), &dropEvent);
+    settle();
+    CHECK(!s.has("/A/chair"), "nothing is done yet");
+    QMenu* menu = nullptr;
+    for (QMenu* candidate : panel.findChildren<QMenu*>()) {
+        if (candidate->isVisible()) menu = candidate;
+    }
+    CHECK(menu, "the drop menu is open");
+    if (!menu) return;
+    QStringList texts;
+    QAction* plain = nullptr;
+    QAction* reference = nullptr;
+    for (QAction* action : menu->actions()) {
+        if (action->isSeparator()) continue;
+        texts << action->text();
+        if (action->font().bold()) plain = action;
+        if (action->text() == QStringLiteral("Add reference to A")) reference = action;
+    }
+    CHECK(texts == QStringList({QStringLiteral("Drop \"chair.usda\" on /A"), QStringLiteral("Reference as child"), QStringLiteral("Payload as child"),
+                                QStringLiteral("Add reference to A"), QStringLiteral("Add payload to A"), QStringLiteral("Add as sublayer"),
+                                QStringLiteral("Open as stage")}),
+          "%s", qPrintable(texts.join(QStringLiteral(" | "))));
+    CHECK(!menu->actions().front()->isEnabled(), "the first line is a title");
+    CHECK(plain && plain->text() == QStringLiteral("Reference as child"), "the plain drop is in bold");
+    CHECK(reference, "an arc on the row itself is offered");
+    if (!reference) return;
+    reference->trigger();
+    menu->close();
+    settle();
+    CHECK(s.usd()->GetPrimAtPath(SdfPath("/A")).HasAuthoredReferences() && s.has("/A/Seat") && !s.has("/A/chair"),
+          "the file is referenced on the row, with no new prim");
+    CHECK(s.undo->stack(s.stage)->undoText() == QStringLiteral("Add Reference to A"), "%s", qPrintable(s.undo->stack(s.stage)->undoText()));
+}
+
+// Files from the file manager (docs/done/FILE_DROP.md §2, §6): the tree takes them beside its
+// own rows, as a copy whatever the drag offers, and says what the drop will do.
 USDCC_TEST(outliner_takes_dropped_files) {
     Scene s;
     for (const char* path : {"/A", "/A/Kid", "/B", "/Off"}) s.define(path);
@@ -473,7 +544,8 @@ USDCC_TEST(outliner_drag_is_of_its_own_stage) {
     CHECK(origin.paths == std::vector<SdfPath>{SdfPath("/A/Kid")}, "and its prims");
     CHECK(model.canDropMimeData(own.get(), Qt::MoveAction, -1, 0, b) && hint.isEmpty(), "its own rows can be dropped");
 
-    // The same paths from the other stage's tree: refused, and nothing asked for.
+    // The same paths from the other stage's tree. A model with no panel to say what they
+    // do refuses them, and they are never taken for a move.
     std::unique_ptr<QMimeData> foreign(other.mimeData({other.fetchPath(SdfPath("/A/Kid"))}));
     CHECK(!model.canDropMimeData(foreign.get(), Qt::MoveAction, -1, 0, b), "another stage's rows aren't taken for its own");
     CHECK(hint == QStringLiteral("Copy and paste to bring prims from another stage"), "%s", qPrintable(hint));

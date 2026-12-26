@@ -4,14 +4,14 @@ Bring a glTF, GLB, OBJ, PLY, STL, FBX or Alembic file into a stage, with its mat
 textures. OpenUSD file format plugins read them: Adobe's pack and OpenUSD's own, and usdcc's
 FBX plugin. This plan covers what an import makes, where it puts the files, and
 how it is asked for. Dropping a file from Finder or Explorer, for any file type including USD, is
-[FILE_DROP.md](FILE_DROP.md)'s, which calls the import described here.
+[FILE_DROP.md](../done/FILE_DROP.md)'s, which calls the import described here.
 
 **Status:** phases 0–5 built, 2026-11-29 and -30 (§11): File > Import... converts or references
 one file or several, with their textures, the units/axis correction and Settings > Import;
 `usdcc.usd.import_asset()` does the same from Python; re-import; Draco-compressed glTF and
 Alembic; FBX through usdcc's own plugin with ufbx. Phase 6, 2026-12-25: Copy into the stage,
-which builds the file's prims in the stage itself (§3.1). Not built: the MCP tool (there's no MCP server
-yet). "Checked" below means read in this repository or a dependency's source, "measured" means
+which builds the file's prims in the stage itself (§3.1). Not built: the MCP tool (the MCP server
+only reads so far). "Checked" below means read in this repository or a dependency's source, "measured" means
 tried on macOS arm64 with OpenUSD 26.08 and Adobe's 2026.07 pack.
 
 ## 1. Decisions
@@ -51,7 +51,7 @@ tried on macOS arm64 with OpenUSD 26.08 and Adobe's 2026.07 pack.
 - **Textures in a `.glb`.** `usdGltf` registers a package resolver for `.gltf` and `.glb`, so a
   texture inside the file has an asset path into the package.
 - **Arcs.** `prim_actions::addArc()` adds a reference or payload as one undo step
-  ([COMPOSITION_ARCS.md](COMPOSITION_ARCS.md) §4), and `createPrim()` makes the prim that holds
+  ([COMPOSITION_ARCS.md](../done/COMPOSITION_ARCS.md) §4), and `createPrim()` makes the prim that holds
   it ([CREATE_MENU.md](../done/CREATE_MENU.md) §3).
 - **The gaps, before phase 1:** every file dialog hard-coded `*.usd *.usda *.usdc *.usdz`, and
   nothing converted, wrote textures out, or adjusted units.
@@ -85,7 +85,7 @@ tried on macOS arm64 with OpenUSD 26.08 and Adobe's 2026.07 pack.
 
 Import is the default because a stage that references a `.glb` breaks wherever the pack isn't
 installed, and that's most places outside usdcc. The mode is a setting (§9), and the import
-dialog and the drop menu ([FILE_DROP.md](FILE_DROP.md)) can choose the other one each time.
+dialog and the drop menu ([FILE_DROP.md](../done/FILE_DROP.md)) can choose the other one each time.
 
 A USD file is never converted. Importing a `.usd` just adds a reference to it, so every mode
 does the same thing.
@@ -179,7 +179,7 @@ digit: `2 chairs` is `_2_chairs`) and unique among its siblings (`Helmet`, `Helm
   - **File > Import…:** under the selected prim, or at the stage's default prim when nothing or
     several prims are selected. The picker's title names the parent, as the Create menu
     does ([CREATE_MENU.md](../done/CREATE_MENU.md) §3).
-  - **A drop:** where [FILE_DROP.md](FILE_DROP.md) §3 says.
+  - **A drop:** where [FILE_DROP.md](../done/FILE_DROP.md) §3 says.
 
 **Units and axis.** OpenUSD doesn't convert either across a reference. So when the converted
 layer's `upAxis` or `metersPerUnit` differs from the stage's, the import puts the correction on
@@ -258,7 +258,7 @@ The converted layer records where it came from (§4 step 5): `mesh_import::prove
 `sourceState()` compares the source's size and modification time (Unchanged, Changed, Missing).
 
 - **Re-import** is in a reference's or payload's ⋮ menu in the Attribute Editor's Composition
-  section and in the Dependencies panel's menu ([COMPOSITION_ARCS.md](COMPOSITION_ARCS.md) §4,
+  section and in the Dependencies panel's menu ([COMPOSITION_ARCS.md](../done/COMPOSITION_ARCS.md) §4,
   §7), for a file that is a conversion. `mesh_import::reimport()` converts the source again with
   the materials and emission it was converted with, over the same folder (Replace), off the UI
   thread; then the layer is reloaded (`reloadConverted()`) and a notification says what came in.
@@ -371,7 +371,7 @@ for every platform, as the pin changed.
   and the others still go in.
 - **Settings > Import:** `Import/mode` (any of the three), `Import/folderName`,
   `Import/materials`, `Import/emission` and `Import/fixUnits` ([SETTINGS.md](../done/SETTINGS.md) §4). A studio config can set and lock each one.
-- **Drops** use the settings' defaults without a dialog ([FILE_DROP.md](FILE_DROP.md)).
+- **Drops** use the settings' defaults without a dialog ([FILE_DROP.md](../done/FILE_DROP.md)).
 - **File > Open Stage** lists the formats too. It opens a `.glb` as a stage through the plugin,
   read-only in effect: saving would need writing glTF, which is the export's job, not this one's.
 - **The Composition section's +** (Add Reference, Add Payload) lists the formats too, and adds
@@ -397,7 +397,7 @@ empty, and it needs `folder` only when the stage isn't saved and the file has te
 step, the same code path as the dialog (`UndoManager.import_asset` in the app module). Without
 `parent` it goes where File > Import... would; the options left out come from Settings > Import.
 It converts on the calling thread. An Alembic file is referenced unless `mode` says otherwise.
-*Not built:* the MCP tool `import_asset`, which waits for the MCP server ([MCP.md](../planned/MCP.md) §5.4);
+*Not built:* the MCP tool `import_asset`, which waits for phase 2 of the MCP server ([MCP.md](MCP.md) §8), as it edits;
 it will call this.
 
 ## 11. Phases
@@ -424,7 +424,7 @@ the MCP tool (§10).
 ## 12. Open questions
 
 1. **Payload or reference for the converted file?** Recommended: **reference**, and Shift on a
-   drop for a payload ([FILE_DROP.md](FILE_DROP.md) §4). A setting could make large files
+   drop for a payload ([FILE_DROP.md](../done/FILE_DROP.md) §4). A setting could make large files
    (above N MB) payloads by default. Decide after phase 2, with real files.
 2. **Instancing the same file twice?** Two imports of one `.glb` could share one converted file
    and be marked `instanceable`. Recommended: **share the file** (Keep Both makes a second copy

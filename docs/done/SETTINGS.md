@@ -159,6 +159,7 @@ take them for a `bool`.
 | `Python/packageIndex` | String | none (PyPI) | `PluginManager` |
 | `Python/wheelsFolder` | Folder | none | `PluginManager` |
 | `Python/offline` | Bool | off | `PluginManager` |
+| `Mcp/enabled`, `Mcp/port` | Bool, Int 1024–65535 | off, 47811 | `mcp_service.cpp`: AI clients on this machine can look at usdcc, and where ([MCP.md](../in-progress/MCP.md) §7) |
 | `Import/mode` | Choice: Import (convert), Reference the file, Copy into the stage | Import (convert) | `mesh_import_actions.cpp`: what File > Import... does with a glTF, OBJ, PLY or STL file: write it as .usdc with its textures and reference that, reference the file itself, or build its meshes and materials in the layer being edited ([MESH_IMPORT.md](../in-progress/MESH_IMPORT.md) §3) |
 | `Import/folderName` | String | `imported` | `mesh_import_actions.cpp`: the folder a conversion goes into, beside the layer being edited, as `<folder>/<file's name>/` |
 | `Import/materials` | Choice: Both, Preview surface, MaterialX | Both | `mesh_import_actions.cpp`: which of the plugins' two material networks a conversion keeps ([MESH_IMPORT.md](../in-progress/MESH_IMPORT.md) §6) |
@@ -212,7 +213,7 @@ at a time.
   |---|---|
   | General | Appearance, Files, Shortcuts, Navigation, Notifications, Updates |
   | Viewport & Rendering | Viewport, Materials, Color Management, Renderers, Final Render, RTX, Physics |
-  | Pipeline | Tools, Validation, Assets, USD, Python, Plugins |
+  | Pipeline | Tools, Validation, Assets, USD, Python, Plugins, AI |
   | Collaboration | Peers |
   | Other | any other category (a plugin's), alphabetically |
 

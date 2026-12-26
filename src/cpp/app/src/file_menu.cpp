@@ -14,6 +14,8 @@
 #include "usdcc/usd/asset_settings.h"
 #include "usdcc/usd/close_stage_dialog.h"
 #include "usdcc/usd/current_stage_ui.h"
+#include "usdcc/usd/file_drop.h"
+#include "usdcc/usd/flatten_actions.h"
 #include "usdcc/usd/layer_actions.h"
 #include "usdcc/usd/mesh_import_actions.h"
 #include "usdcc/usd/open_stage_options_panel.h"
@@ -257,6 +259,14 @@ void buildFileMenu(AppContext& ctx) {
         }
         stageOpener->open(path);
     });
+    // A file dropped on the window where no panel takes it is opened as a stage, as
+    // File > Open Stage does (docs/done/FILE_DROP.md §2).
+    usdcc::usd::file_drop::WidgetDrop openDrop;
+    openDrop.whyNot = [](const std::vector<std::string>& files, Qt::KeyboardModifiers) {
+        return usdcc::usd::file_drop::whyNotOpen(files);
+    };
+    openDrop.dropped = [](const std::vector<std::string>& files, Qt::KeyboardModifiers) { usdcc::usd::file_drop::openFiles(files); };
+    usdcc::usd::file_drop::acceptFiles(&window, std::move(openDrop));
 
     // File > Save Stage and Save Stage As..., above Close Stage. With one stage open each is
     // a plain action for it; with more, a submenu of the open stages, as Close Stage's, since
@@ -406,9 +416,19 @@ void buildFileMenu(AppContext& ctx) {
         usdcc::usd::packageStageInteractively(
             stage->usdStage(), [stageOpener](const QString& path) { stageOpener->open(path); }, &window);
     });
-    QObject::connect(fileMenu, &QMenu::aboutToShow, &window, [&stageManager, importAction, packageAction]() {
+    // File > Export Flattened... (docs/in-progress/COPY_AND_FLATTEN.md §6): the current stage as
+    // one layer that needs no other, its variant sets still switchable. Below Package Stage.
+    auto* flattenedAction = new QAction(QObject::tr("Export &Flattened..."), fileMenu);
+    fileMenu->insertAction(closeStageAction, flattenedAction);
+    flattenedAction->setObjectName(QStringLiteral("fileExportFlattened"));
+    flattenedAction->setStatusTip(QObject::tr("Write the current stage into one layer that needs no other file"));
+    QObject::connect(flattenedAction, &QAction::triggered, &window, [&stageManager, &window]() {
+        usdcc::usd::flatten_actions::exportFlattenedInteractively(stageManager.currentStage(), &window);
+    });
+    QObject::connect(fileMenu, &QMenu::aboutToShow, &window, [&stageManager, importAction, packageAction, flattenedAction]() {
         importAction->setEnabled(stageManager.currentStage() != nullptr);
         packageAction->setEnabled(stageManager.currentStage() != nullptr);
+        flattenedAction->setEnabled(stageManager.currentStage() != nullptr);
     });
     // File > Exit, last: closing the window, which asks about unsaved layers.
     fileMenu->addSeparator();

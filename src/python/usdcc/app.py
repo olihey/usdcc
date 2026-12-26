@@ -609,6 +609,11 @@ class Viewport:
         written. A progressive renderer may not be done: see ``is_converged()``."""
         return _app().viewport_grab(self._id, str(path))
 
+    def picture(self, max_side: int = 0) -> bytes | None:
+        """What ``grab()`` writes, as the bytes of a PNG, scaled down to ``max_side`` pixels on
+        its longer side (0: as it is). None before it has drawn."""
+        return _app().viewport_picture(self._id, int(max_side))
+
     def is_converged(self) -> bool:
         """Whether it has drawn, and its renderer had nothing more to add to the last
         frame: Storm at once, a path tracer when it's done."""
@@ -739,6 +744,35 @@ def active_viewport() -> Viewport | None:
     open), as a ``Viewport``; None with no viewport open."""
     id = _app().active_viewport()
     return None if id is None else Viewport(id)
+
+
+def window_picture(max_side: int = 0) -> bytes | None:
+    """The main window with its viewports, as the bytes of a PNG, scaled down to ``max_side``
+    pixels on its longer side (0: as it is). It draws itself: other windows may be in front."""
+    return _app().window_picture(int(max_side))
+
+
+def panels() -> list[tuple[str, str, bool]]:
+    """Every open panel as (object name, title, whether it is on screen): one that is a tab
+    behind another isn't."""
+    return _app().panels()
+
+
+def panel_picture(name: str, max_side: int = 0) -> bytes | None:
+    """One panel, by its object name or title, as ``window_picture()`` gives the window. None
+    for one that isn't on screen; ValueError when no panel has that name."""
+    return _app().panel_picture(name, int(max_side))
+
+
+def menu_actions() -> list[dict[str, Any]]:
+    """The main menu's entries, as dicts: "path" ("File/Save"), "enabled", "checked" (None for
+    one that can't be) and "shortcut". A menu filled only when it opens has what it had last."""
+    return _app().menu_actions()
+
+
+def open_dialog() -> str | None:
+    """The title of the dialog that is waiting for the user, or None when there is none."""
+    return _app().open_dialog()
 
 
 class Connection:
