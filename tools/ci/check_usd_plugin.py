@@ -26,7 +26,9 @@ this machine's environment, does what the pin's "check" asks:
   - "render": each file renders with that delegate, through UsdImaging without a
     GPU, into a picture whose mean (0 to 1) is at least "min_mean", and whose red is
     at least "min_red_over_green" times its green, or its green "min_green_over_red"
-    times its red, if that's given. For a CPU renderer, which a hosted runner can run. --no-render leaves these out, and says
+    times its red, if that's given. "min_alpha" and "max_alpha" are for the mean of its
+    alpha: a renderer that draws only black lines has a mean of 0 however many there are.
+    For a CPU renderer, which a hosted runner can run. --no-render leaves these out, and says
     so: for a renderer that needs a licence to render at all (RenderMan), where
     there is none.
 
@@ -165,6 +167,11 @@ for entry in spec.get("render", []):
         total = sum(line[i] for line in rows for i in range(stride) if i % channels < colour_channels)
         mean = total / (width * height * colour_channels * 255.0)
         check(mean >= entry.get("min_mean", 0.0), f"{name} renders ({width}x{height}, mean {mean:.3f}, {seconds:.1f} s)")
+        if "min_alpha" in entry or "max_alpha" in entry:
+            # A picture without an alpha is opaque.
+            opaque = sum(sum(line[channels - 1::channels]) for line in rows) / (width * height * 255.0) if channels in (2, 4) else 1.0
+            check(entry.get("min_alpha", 0.0) <= opaque <= entry.get("max_alpha", 1.0),
+                  f"{name} covers as much of the picture as it should (mean alpha {opaque:.3f})")
         if "min_red_over_green" in entry:
             # A colour a renderer's fallback material wouldn't have: its own network was read.
             red = sum(line[i] for line in rows for i in range(0, stride, channels))
