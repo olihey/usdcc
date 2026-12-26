@@ -432,6 +432,7 @@ add_library(usdcc_usd_ui SHARED
     src/mesh_import.cpp
     src/mesh_import_actions.cpp
     src/file_drop.cpp
+    src/prim_drop.cpp
     src/arc_convert.cpp
     src/import_options_panel.cpp
     src/prim_context_menu.cpp

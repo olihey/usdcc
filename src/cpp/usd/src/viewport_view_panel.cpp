@@ -13,6 +13,7 @@
 #include "usdcc/usd/color_management.h"
 #include "usdcc/usd/hydra_viewport_window.h"
 #include "usdcc/usd/file_drop.h"
+#include "usdcc/usd/prim_drop.h"
 #include "usdcc/usd/camera_framing.h"
 #include "usdcc/usd/camera_gizmos.h"
 #include "usdcc/usd/layer_stack.h"
@@ -944,10 +945,33 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
     // the default prim, at the point under the cursor.
     HydraViewportWindow::DropHandler dropHandler;
     // Not named `data`: QWidget has a member of that name, which GCC's -Wshadow reports.
-    dropHandler.takes = [](const QMimeData* mime) { return !file_drop::droppedFiles(mime).empty(); };
-    dropHandler.hint = [this](const QMimeData* mime, const HydraViewportWindow::DropPlace& place, Qt::KeyboardModifiers modifiers) {
+    // And prims dragged out of another stage's Outliner (docs/in-progress/CROSS_STAGE.md §6.2).
+    // This stage's own rows aren't taken: there's nothing a viewport does with them. this->: the
+    // constructor parameter `stageManager` shadows the accessor here.
+    const auto primsOf = [this](const QMimeData* mime) {
+        prim_drop::Source source = prim_drop::sourceOf(mime, this->stageManager());
+        const StageRefPtr shown = currentStage();
+        if (!shown || !source.usd || source.usd == shown->usdStage()) source.paths.clear();
+        return source;
+    };
+    dropHandler.takes = [primsOf](const QMimeData* mime) {
+        return !file_drop::droppedFiles(mime).empty() || !primsOf(mime).paths.empty();
+    };
+    dropHandler.hint = [this, primsOf](const QMimeData* mime, const HydraViewportWindow::DropPlace& place,
+                                       Qt::KeyboardModifiers modifiers) {
         HydraViewportWindow::DropHint hint;
         const StageRefPtr dropStage = currentStage();
+        if (const prim_drop::Source source = primsOf(mime); !source.paths.empty()) {
+            QString problem;
+            const file_drop::Target target = file_drop::viewportTarget(dropStage, place.hit, place.ray, place.right, &problem);
+            const prim_drop::Plan plan =
+                problem.isEmpty() ? prim_drop::planFor(source, dropStage, target, modifiers, place.prim) : prim_drop::Plan();
+            hint.refused = !problem.isEmpty() || !plan.ok();
+            hint.note = !problem.isEmpty() ? problem : plan.ok() ? plan.note
+                                                                 : plan.refusal;
+            if (!hint.refused) hint.point = target.point;
+            return hint;
+        }
         const std::vector<std::string> files = file_drop::droppedFiles(mime);
         if (!dropStage) {
             // A viewport with no stage opens the file, as File > Open Stage does (§2).
@@ -969,8 +993,25 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
         if (plan.ok()) hint.point = target.point;
         return hint;
     };
-    dropHandler.drop = [this](const QMimeData* mime, const HydraViewportWindow::DropPlace& place, Qt::KeyboardModifiers modifiers) {
+    dropHandler.drop = [this, primsOf](const QMimeData* mime, const HydraViewportWindow::DropPlace& place,
+                                       Qt::KeyboardModifiers modifiers) {
         const StageRefPtr dropStage = currentStage();
+        if (const prim_drop::Source source = primsOf(mime); !source.paths.empty()) {
+            if (!m_undoManager) return;
+            const file_drop::Target target = file_drop::viewportTarget(dropStage, place.hit, place.ray, place.right);
+            const PXR_NS::SdfPath under = place.prim;
+            // Queued: out of the window's drop event, which the source's drag is waiting on.
+            QMetaObject::invokeMethod(
+                this,
+                [this, source, dropStage, target, modifiers, under]() {
+                    makeActive();
+                    if (dockManager()) dockManager()->setDockWidgetFocused(this);
+                    prim_drop::dropWithKeys(*this->stageManager(), *m_undoManager, source, dropStage, target, modifiers, under,
+                                            QCursor::pos(), this);
+                },
+                Qt::QueuedConnection);
+            return;
+        }
         const std::vector<std::string> files = file_drop::droppedFiles(mime);
         if (!dropStage) {
             // Queued: out of the window's drop event, which the source's drag is waiting on.

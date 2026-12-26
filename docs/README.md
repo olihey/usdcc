@@ -46,7 +46,7 @@ Step by step, in [guides](guides/README.md):
 | [SHOW_PRIMS.md](done/SHOW_PRIMS.md) | A look into a file's prims without opening it as a stage |
 | [VALIDATION.md](in-progress/VALIDATION.md) | Checking a stage with OpenUSD's validators and rules written in Python |
 | [COPY_AND_FLATTEN.md](in-progress/COPY_AND_FLATTEN.md) | Copy, Cut, Paste and Duplicate of prims; Make Local, Extract to File and flattening are planned |
-| [CROSS_STAGE.md](in-progress/CROSS_STAGE.md) | Prims between two open stages: the clipboard works, and a Cut pasted elsewhere is a move; dragging and referencing are planned |
+| [CROSS_STAGE.md](in-progress/CROSS_STAGE.md) | Prims between two open stages: the clipboard, with a Cut pasted elsewhere a move; dragging into another Outliner, viewport or the Attribute Editor as a copy, a reference or a move; Paste Special. Scripting and the workflows are planned |
 | [STAGE_DIFF.md](in-progress/STAGE_DIFF.md) | What differs between two stages or two layers: the Stage Diff panel, `usdcc_node diff` and Python |
 | [STAGE_PACKAGE.md](in-progress/STAGE_PACKAGE.md) | File > Package Stage: a stage and all its files in one folder or a usdz; a zip and a flattened package are planned |
 
@@ -220,7 +220,7 @@ What isn't built yet of the pages in [in-progress](in-progress):
 | [ASSET_SOURCES.md](in-progress/ASSET_SOURCES.md) | Signing in (phase 6), planned in [ACCOUNTS.md](planned/ACCOUNTS.md) |
 | [BUILD_OPTIONS.md](in-progress/BUILD_OPTIONS.md) | Leaving Peers out of a build (phase 4) |
 | [COPY_AND_FLATTEN.md](in-progress/COPY_AND_FLATTEN.md) | Make Local, Extract to File, flattening variant sets (phases 5 to 7) |
-| [CROSS_STAGE.md](in-progress/CROSS_STAGE.md) | Dragging between Outliners, referencing, and what follows (phases 3 to 8) |
+| [CROSS_STAGE.md](in-progress/CROSS_STAGE.md) | Scripting, and the workflows of §7 (phases 6 to 8) |
 | [HYDRA_VIEWPORT_TOOLBOX.md](in-progress/HYDRA_VIEWPORT_TOOLBOX.md) | HVT's outline in place of usdcc's own: it is behind a setting until it matches (phase 3) |
 | [MESH_IMPORT.md](in-progress/MESH_IMPORT.md) | The MCP tool, which waits for [MCP.md](planned/MCP.md) |
 | [PRISMRT.md](in-progress/PRISMRT.md) | PrismRT's cache folder in usdcc (phase 4) |

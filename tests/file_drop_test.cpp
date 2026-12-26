@@ -431,7 +431,7 @@ std::string referencesOf(const UsdStageRefPtr& stage, const char* prim) {
     std::string text;
     const SdfPrimSpecHandle spec = stage->GetEditTarget().GetPrimSpecForScenePath(SdfPath(prim));
     if (!spec) return text;
-    for (const SdfReference& reference : spec->GetReferenceList().GetPrependedItems()) {
+    for (const SdfReference reference : spec->GetReferenceList().GetPrependedItems()) {
         text += (text.empty() ? "" : " ") + reference.GetAssetPath() + (reference.GetPrimPath().IsEmpty() ? "" : "<" + reference.GetPrimPath().GetString() + ">");
     }
     return text;

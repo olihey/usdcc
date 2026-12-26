@@ -1721,9 +1721,14 @@ void HydraViewportWindow::dragMoved(QDragMoveEvent* event) {
     if (m_dropHint.refused) {
         event->ignore();
     } else {
-        // A copy, whatever the source offers: a move would delete the dragged file (§6).
-        event->setDropAction(Qt::CopyAction);
-        event->accept();
+        // A copy, whatever else the source offers: a move would delete the dragged file
+        // (§6). Rows of an Outliner offer only the move, and are taken as that.
+        if (event->possibleActions().testFlag(Qt::CopyAction)) {
+            event->setDropAction(Qt::CopyAction);
+            event->accept();
+        } else {
+            event->acceptProposedAction();
+        }
     }
     // A full frame: the pick drew with the frame's framebuffer bound.
     scheduleFrame();
@@ -1739,8 +1744,12 @@ void HydraViewportWindow::dropped(QDropEvent* event) {
     if (m_dropHandler.hint(event->mimeData(), place, event->modifiers()).refused) {
         event->ignore();
     } else {
-        event->setDropAction(Qt::CopyAction);
-        event->accept();
+        if (event->possibleActions().testFlag(Qt::CopyAction)) {
+            event->setDropAction(Qt::CopyAction);
+            event->accept();
+        } else {
+            event->acceptProposedAction();
+        }
         m_dropHandler.drop(event->mimeData(), place, event->modifiers());
     }
     clearDrop();

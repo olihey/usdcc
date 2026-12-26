@@ -418,8 +418,8 @@ USDCC_TEST(outliner_alt_drop_opens_the_menu) {
     CHECK(s.undo->stack(s.stage)->undoText() == QStringLiteral("Add Reference to A"), "%s", qPrintable(s.undo->stack(s.stage)->undoText()));
 }
 
-// Files from the file manager (docs/done/FILE_DROP.md §2, §6): the tree takes them beside
-// its own rows, as a copy whatever the drag offers, and says what the drop will do.
+// Files from the file manager (docs/done/FILE_DROP.md §2, §6): the tree takes them beside its
+// own rows, as a copy whatever the drag offers, and says what the drop will do.
 USDCC_TEST(outliner_takes_dropped_files) {
     Scene s;
     for (const char* path : {"/A", "/A/Kid", "/B", "/Off"}) s.define(path);
@@ -542,7 +542,8 @@ USDCC_TEST(outliner_drag_is_of_its_own_stage) {
     CHECK(origin.paths == std::vector<SdfPath>{SdfPath("/A/Kid")}, "and its prims");
     CHECK(model.canDropMimeData(own.get(), Qt::MoveAction, -1, 0, b) && hint.isEmpty(), "its own rows can be dropped");
 
-    // The same paths from the other stage's tree: refused, and nothing asked for.
+    // The same paths from the other stage's tree. A model with no panel to say what they
+    // do refuses them, and they are never taken for a move.
     std::unique_ptr<QMimeData> foreign(other.mimeData({other.fetchPath(SdfPath("/A/Kid"))}));
     CHECK(!model.canDropMimeData(foreign.get(), Qt::MoveAction, -1, 0, b), "another stage's rows aren't taken for its own");
     CHECK(hint == QStringLiteral("Copy and paste to bring prims from another stage"), "%s", qPrintable(hint));

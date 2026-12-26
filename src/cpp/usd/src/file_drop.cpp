@@ -78,25 +78,6 @@ QString verb(File::Kind kind, bool payload) {
     return {};
 }
 
-// Puts the prim's origin on `world`, with a translate op ahead of the ops it has: the
-// import's correction, and whatever a referenced file's own prim brings.
-bool moveTo(const PXR_NS::UsdPrim& prim, const PXR_NS::GfVec3d& world, const PXR_NS::UsdTimeCode& time) {
-    PXR_NS::UsdGeomXformable xformable(prim);
-    if (!xformable) return false;
-    const PXR_NS::GfVec3d local = xformable.ComputeParentToWorldTransform(time).GetInverse().Transform(world);
-    bool resets = false;
-    std::vector<PXR_NS::UsdGeomXformOp> ops = xformable.GetOrderedXformOps(&resets);
-    // xformOp:translate when the file's prim hasn't one of its own, as the Move tool edits it.
-    const bool taken = std::any_of(ops.begin(), ops.end(), [](const PXR_NS::UsdGeomXformOp& op) {
-        return op.GetOpName() == PXR_NS::TfToken("xformOp:translate");
-    });
-    const PXR_NS::UsdGeomXformOp op =
-        xformable.AddTranslateOp(PXR_NS::UsdGeomXformOp::PrecisionDouble, taken ? PXR_NS::TfToken("drop") : PXR_NS::TfToken());
-    if (!op || !op.Set(local)) return false;
-    ops.insert(ops.begin(), op);
-    return xformable.SetXformOpOrder(ops, resets);
-}
-
 // How far `prim` reaches along `direction`, in the world.
 double extentAlong(const PXR_NS::UsdPrim& prim, const PXR_NS::GfVec3d& direction, const PXR_NS::UsdTimeCode& time) {
     PXR_NS::UsdGeomBBoxCache cache(time, {PXR_NS::UsdGeomTokens->default_, PXR_NS::UsdGeomTokens->render, PXR_NS::UsdGeomTokens->proxy},
@@ -199,6 +180,23 @@ std::string reportTitle(const Plan& plan) {
 }
 
 }  // namespace
+
+bool moveTo(const PXR_NS::UsdPrim& prim, const PXR_NS::GfVec3d& world, const PXR_NS::UsdTimeCode& time) {
+    PXR_NS::UsdGeomXformable xformable(prim);
+    if (!xformable) return false;
+    const PXR_NS::GfVec3d local = xformable.ComputeParentToWorldTransform(time).GetInverse().Transform(world);
+    bool resets = false;
+    std::vector<PXR_NS::UsdGeomXformOp> ops = xformable.GetOrderedXformOps(&resets);
+    // xformOp:translate when the file's prim hasn't one of its own, as the Move tool edits it.
+    const bool taken = std::any_of(ops.begin(), ops.end(), [](const PXR_NS::UsdGeomXformOp& op) {
+        return op.GetOpName() == PXR_NS::TfToken("xformOp:translate");
+    });
+    const PXR_NS::UsdGeomXformOp op =
+        xformable.AddTranslateOp(PXR_NS::UsdGeomXformOp::PrecisionDouble, taken ? PXR_NS::TfToken("drop") : PXR_NS::TfToken());
+    if (!op || !op.Set(local)) return false;
+    ops.insert(ops.begin(), op);
+    return xformable.SetXformOpOrder(ops, resets);
+}
 
 std::vector<std::string> droppedFiles(const QMimeData* data) {
     std::vector<std::string> files;
@@ -706,10 +704,10 @@ void showMenu(StageManager& stageManager, UndoManager& undo, const StageRefPtr& 
 }
 
 namespace {
-// What acceptFiles() installs.
+// What acceptDrops() installs.
 class WidgetDropFilter : public QObject {
 public:
-    WidgetDropFilter(QWidget* widget, WidgetDrop handler) : QObject(widget), m_handler(std::move(handler)) {
+    WidgetDropFilter(QWidget* widget, MimeDrop handler) : QObject(widget), m_handler(std::move(handler)) {
         widget->setAcceptDrops(true);
         widget->installEventFilter(this);
     }
@@ -720,16 +718,16 @@ protected:
             case QEvent::DragEnter:
             case QEvent::DragMove: {
                 auto* drag = static_cast<QDragMoveEvent*>(event);
-                const std::vector<std::string> files = droppedFiles(drag->mimeData());
-                if (files.empty()) return false;
-                const QString why = m_handler.whyNot ? m_handler.whyNot(files, drag->modifiers()) : QString();
+                if (!m_handler.takes || !m_handler.takes(drag->mimeData())) return false;
+                const QString why = m_handler.whyNot ? m_handler.whyNot(drag->mimeData(), drag->modifiers()) : QString();
                 // Accepted either way, so a refusal here isn't offered to the widget's
-                // parent, which means something else by a file: refused by its action.
-                drag->setDropAction(why.isEmpty() ? Qt::CopyAction : Qt::IgnoreAction);
-                drag->accept();
+                // parent, which means something else by the drag: refused by its action.
                 if (why.isEmpty()) {
+                    take(drag);
                     QToolTip::hideText();
                 } else {
+                    drag->setDropAction(Qt::IgnoreAction);
+                    drag->accept();
                     QToolTip::showText(QCursor::pos(), why, qobject_cast<QWidget*>(watched));
                 }
                 return true;
@@ -739,17 +737,15 @@ protected:
                 return false;
             case QEvent::Drop: {
                 auto* drop = static_cast<QDropEvent*>(event);
-                const std::vector<std::string> files = droppedFiles(drop->mimeData());
-                if (files.empty()) return false;
+                if (!m_handler.takes || !m_handler.takes(drop->mimeData())) return false;
                 QToolTip::hideText();
-                if (m_handler.whyNot && !m_handler.whyNot(files, drop->modifiers()).isEmpty()) {
+                if (m_handler.whyNot && !m_handler.whyNot(drop->mimeData(), drop->modifiers()).isEmpty()) {
                     drop->setDropAction(Qt::IgnoreAction);
                     drop->accept();
                     return true;
                 }
-                drop->setDropAction(Qt::CopyAction);
-                drop->accept();
-                if (m_handler.dropped) m_handler.dropped(files, drop->modifiers());
+                take(drop);
+                if (m_handler.dropped) m_handler.dropped(drop->mimeData(), drop->modifiers());
                 return true;
             }
             default:
@@ -758,12 +754,39 @@ protected:
     }
 
 private:
-    WidgetDrop m_handler;
+    // As a copy, whatever else the drag offers: a move would delete a dragged file. A drag
+    // that offers no copy (rows of an Outliner) is taken as what it proposes.
+    static void take(QDropEvent* event) {
+        if (event->possibleActions().testFlag(Qt::CopyAction)) {
+            event->setDropAction(Qt::CopyAction);
+            event->accept();
+        } else {
+            event->acceptProposedAction();
+        }
+    }
+
+    MimeDrop m_handler;
 };
 }  // namespace
 
-void acceptFiles(QWidget* widget, WidgetDrop handler) {
+void acceptDrops(QWidget* widget, MimeDrop handler) {
     if (widget) new WidgetDropFilter(widget, std::move(handler));
+}
+
+void acceptFiles(QWidget* widget, WidgetDrop handler) {
+    MimeDrop drop;
+    drop.takes = [](const QMimeData* mime) { return !droppedFiles(mime).empty(); };
+    if (handler.whyNot) {
+        drop.whyNot = [whyNot = handler.whyNot](const QMimeData* mime, Qt::KeyboardModifiers modifiers) {
+            return whyNot(droppedFiles(mime), modifiers);
+        };
+    }
+    if (handler.dropped) {
+        drop.dropped = [dropped = handler.dropped](const QMimeData* mime, Qt::KeyboardModifiers modifiers) {
+            dropped(droppedFiles(mime), modifiers);
+        };
+    }
+    acceptDrops(widget, std::move(drop));
 }
 
 }  // namespace usdcc::usd::file_drop
