@@ -1,4 +1,4 @@
-// A reference made a payload and back (docs/COMPOSITION_ARCS.md §9): prim_actions'
+// A reference made a payload and back (docs/done/COMPOSITION_ARCS.md §9): prim_actions'
 // convertArc() keeps the entry's part of the list op, its index and its fields, loads the
 // payload it makes and is one undo step; convertArcs() does many and counts what it left
 // alone; and the three menus offer it: an arc's in the Attribute Editor, the Outliner's

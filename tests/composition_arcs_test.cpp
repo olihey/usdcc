@@ -1,4 +1,4 @@
-// compositionArcs() (docs/in-progress/COMPOSITION_ARCS.md §2): each kind of arc with its
+// compositionArcs() (docs/done/COMPOSITION_ARCS.md §2): each kind of arc with its
 // asset, resolved path, target prim, layer and list position; a nested
 // reference (inside a referenced file); a missing file; an unloaded payload,
 // which the prim index leaves out; an internal reference; variant sets.

@@ -13,7 +13,7 @@
 namespace usdcc::usd {
 
 // One external file a stage uses, with everything that uses it
-// (docs/in-progress/COMPOSITION_ARCS.md §7).
+// (docs/done/COMPOSITION_ARCS.md §7).
 struct Dependency {
     enum Kind : unsigned {
         Sublayer = 1,
@@ -59,7 +59,7 @@ AssetPathContext dependencyPathContext(const PXR_NS::UsdStageRefPtr& stage, cons
 
 // The references (or, for `type`, the payloads) of `file`'s prims that name it, each with its
 // prim, editable or not: what the row's Convert entries change
-// (docs/COMPOSITION_ARCS.md §9). Told apart as stageDependencies() tells files apart.
+// (docs/done/COMPOSITION_ARCS.md §9). Told apart as stageDependencies() tells files apart.
 std::vector<std::pair<PXR_NS::SdfPath, ArcInfo>> dependencyArcs(const PXR_NS::UsdStageRefPtr& stage, const Dependency& file,
                                                                 ArcInfo::Type type);
 

@@ -1159,8 +1159,8 @@ void PropertySheet::buildCompositionSection(const UsdPrim& prim, QVBoxLayout* la
                         Qt::QueuedConnection);
                 });
             }
-            // Reference and payload each become the other (docs/COMPOSITION_ARCS.md §9): greyed
-            // out, with why, for an arc another layer writes.
+            // Reference and payload each become the other (docs/done/COMPOSITION_ARCS.md §9):
+            // greyed out, with why, for an arc another layer writes.
             arc_convert::addEntry(menu, this, m_undoManager.get(), m_stage, path, arc, this);
             if (!file) return;
             if (!arc.missing && !arc.resolving) {

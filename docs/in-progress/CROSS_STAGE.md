@@ -313,7 +313,7 @@ is told from ⌥ alone as in §6.2.
    menu's Reference, each at the point under the cursor.
 2. **Kitbashing:** pieces of an old shot copied out, needing nothing of it afterwards.
 3. **Shot to shot:** a light rig or a camera copied across, or moved with Cut and Paste.
-4. **Editing in context:** Open as Stage on a reference ([COMPOSITION_ARCS.md](COMPOSITION_ARCS.md)
+4. **Editing in context:** Open as Stage on a reference ([COMPOSITION_ARCS.md](../done/COMPOSITION_ARCS.md)
    §3) opens the asset beside the shot, and its edits show in the shot (§5.1).
 
 ### 7.2 Extract to Stage

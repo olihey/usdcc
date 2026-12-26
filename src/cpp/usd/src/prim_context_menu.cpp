@@ -302,7 +302,7 @@ void populatePrimMenu(QMenu* menu, const PrimMenuContext& context) {
             }
             addEntry(arc);
         }
-        // For every selected prim at once (docs/COMPOSITION_ARCS.md §9).
+        // For every selected prim at once (docs/done/COMPOSITION_ARCS.md §9).
         if (convertible) {
             composition->addSeparator();
             arc_convert::addBulkEntries(composition, menu, &undo, stage, ofSelection);

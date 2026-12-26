@@ -42,7 +42,7 @@ is an assumption until it's tried.
 The rows that make a new prim follow the Outliner's drag-to-move rules
 ([OUTLINER_REPARENT.md](../done/OUTLINER_REPARENT.md) §1): onto a row, between rows, onto the empty space.
 Composition (adding to an existing prim) has its own target in the Attribute Editor, where the
-prim's arcs are already listed ([COMPOSITION_ARCS.md](COMPOSITION_ARCS.md) §4). From the Outliner
+prim's arcs are already listed ([COMPOSITION_ARCS.md](../done/COMPOSITION_ARCS.md) §4). From the Outliner
 it's the ⌥ menu's "Add reference to <prim>".
 
 Files that aren't stages or meshes have their own meaning:
@@ -117,7 +117,7 @@ does with them and not that each system's drag reaches a native child window (§
     meanings during a drag. Shift is free in Finder.
   - In Explorer, Shift asks for a move, which is why the drop is always accepted as a copy (§6).
 - **Converting a file** to a payload, or back, after the drop: the Composition section's ⋮ menu
-  ([COMPOSITION_ARCS.md](COMPOSITION_ARCS.md) §9).
+  ([COMPOSITION_ARCS.md](../done/COMPOSITION_ARCS.md) §9).
 - **A non-USD file** follows the import's default mode (convert or live,
   [MESH_IMPORT.md](MESH_IMPORT.md) §3). Shift makes its arc a payload either way.
 

@@ -317,7 +317,8 @@ void DependenciesViewPanel::populateFileMenu(QMenu* menu, int index) {
         });
         unload->setEnabled(!loaded.empty());
     }
-    // Every arc to the file made the other kind, as one undo step (docs/COMPOSITION_ARCS.md §9).
+    // Every arc to the file made the other kind, as one undo step
+    // (docs/done/COMPOSITION_ARCS.md §9).
     if (m_undoManager && (file.kinds & (Dependency::Reference | Dependency::Payload))) {
         menu->addSeparator();
         const Dependency row = file;

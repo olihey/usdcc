@@ -124,7 +124,7 @@ Later changes to the section:
   filter, Use Prim and Cancel.
 - A reference or payload to a file File > Import converted has **Re-import** in its ⋮ menu, and
   so has the Dependencies panel's menu, which also says **source changed** in its State column
-  ([MESH_IMPORT.md](MESH_IMPORT.md) §7).
+  ([MESH_IMPORT.md](../in-progress/MESH_IMPORT.md) §7).
 - Changing the file sets the prim back to the new file's default prim, as a prim in the old file
   means nothing in the new one, in the same undo step. Clearing the file keeps the prim: with no file
   the arc refers to this stage, and needs one.
@@ -207,7 +207,7 @@ As built (`dependencies.h` in usdcc_usd, `DependenciesViewPanel` in usdcc_usd_ui
 
 A file brought in as a reference often turns out to be heavy, and one brought in as a payload
 sometimes needs to be loaded everywhere. Today that means removing the arc and adding the other
-kind by hand, retyping the file, prim and offset. Dropping a file ([FILE_DROP.md](FILE_DROP.md)
+kind by hand, retyping the file, prim and offset. Dropping a file ([FILE_DROP.md](../in-progress/FILE_DROP.md)
 §4) makes this common: a plain drop references, Shift payloads, and the user may change their
 mind later.
 

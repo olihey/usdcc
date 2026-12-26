@@ -222,7 +222,7 @@ bool connectSource(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::Sd
                    const PXR_NS::SdfPath& source);
 bool disconnectSource(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& receiver);
 
-// Composition arcs (docs/in-progress/COMPOSITION_ARCS.md §4), in the stage's edit target.
+// Composition arcs (docs/done/COMPOSITION_ARCS.md §4), in the stage's edit target.
 // Add puts a reference or payload (`assetPath`, `target` empty = the default
 // prim; an empty `assetPath` with a `target` is an internal one), an inherit
 // or a specialize (`target`) at the front of the prepend list, as USD does.
@@ -236,7 +236,7 @@ bool changeArc(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPat
                const ArcInfo& changed);
 bool removeArc(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& path, const ArcInfo& arc);
 
-// A reference made a payload, or a payload a reference (docs/COMPOSITION_ARCS.md §9): the
+// A reference made a payload, or a payload a reference (docs/done/COMPOSITION_ARCS.md §9): the
 // entry leaves its list op and the other kind enters its own in the same part (prepended,
 // appended, explicit) at the same index, with the file, the prim and the layer offset. An
 // explicit list left empty is cleared, unless a weaker layer has entries it blocks. A new

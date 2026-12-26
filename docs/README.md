@@ -40,7 +40,7 @@ Step by step, in [guides](guides/README.md):
 |---|---|
 | [CURRENT_STAGE.md](done/CURRENT_STAGE.md) | Several stages open at once, and which one a command acts on |
 | [LAYER_EDITOR.md](done/LAYER_EDITOR.md) | The layer stack: add, reorder, mute, save, and pick the edit target |
-| [COMPOSITION_ARCS.md](in-progress/COMPOSITION_ARCS.md) | References, payloads, inherits and specializes on a prim, and the assets a stage uses |
+| [COMPOSITION_ARCS.md](done/COMPOSITION_ARCS.md) | References, payloads, inherits and specializes on a prim, and the assets a stage uses |
 | [VARIANT_EDITOR.md](done/VARIANT_EDITOR.md) | Variant sets and variants, and editing into a variant |
 | [USDA_VIEW.md](in-progress/USDA_VIEW.md) | A layer or the flattened stage as USDA text, to read and to edit |
 | [SHOW_PRIMS.md](done/SHOW_PRIMS.md) | A look into a file's prims without opening it as a stage |
@@ -219,7 +219,6 @@ What isn't built yet of the pages in [in-progress](in-progress):
 | [ASSET_SERVER_IMPLEMENTATION.md](in-progress/ASSET_SERVER_IMPLEMENTATION.md) | The same, as pull requests |
 | [ASSET_SOURCES.md](in-progress/ASSET_SOURCES.md) | Signing in (phase 6), planned in [ACCOUNTS.md](planned/ACCOUNTS.md) |
 | [BUILD_OPTIONS.md](in-progress/BUILD_OPTIONS.md) | Leaving Peers out of a build (phase 4) |
-| [COMPOSITION_ARCS.md](in-progress/COMPOSITION_ARCS.md) | Switching an arc between reference and payload (phase 4) |
 | [COPY_AND_FLATTEN.md](in-progress/COPY_AND_FLATTEN.md) | Make Local, Extract to File, flattening variant sets (phases 5 to 7) |
 | [CROSS_STAGE.md](in-progress/CROSS_STAGE.md) | Dragging between Outliners, referencing, and what follows (phases 3 to 8) |
 | [FILE_DROP.md](in-progress/FILE_DROP.md) | The drop menu, and drops on the other panels (phases 3 and 4) |

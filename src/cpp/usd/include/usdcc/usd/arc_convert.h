@@ -1,7 +1,7 @@
 #pragma once
 
 // The menu entries that make a reference a payload and a payload a reference
-// (docs/COMPOSITION_ARCS.md §9), for one arc and for many. prim_actions does the edit;
+// (docs/done/COMPOSITION_ARCS.md §9), for one arc and for many. prim_actions does the edit;
 // this asks before a reference loses its custom data, and says what a conversion of many
 // did.
 
