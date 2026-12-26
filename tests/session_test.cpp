@@ -7,7 +7,7 @@
 #include "trash_temp_dir.h"
 #include "test_settings.h"
 
-#include "peers_send.h"
+#include "usdcc/app/peers_send.h"
 #include "usdcc/core/qt_text.h"
 #include "usdcc/peers/peers.h"
 #include "usdcc/peers/room.h"

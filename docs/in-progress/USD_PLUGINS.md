@@ -1217,7 +1217,7 @@ How they are made:
 
 ### 10.4 In the app
 
-`AppPacks` ([app_packs.h](../../src/cpp/app/app_packs.h)), the feature `USDCC_BUILD_PACKS`
+`AppPacks` ([app_packs.h](../../src/cpp/app/include/usdcc/app/app_packs.h)), the feature `USDCC_BUILD_PACKS`
 ([BUILD_OPTIONS.md](BUILD_OPTIONS.md)). Off, usdcc downloads nothing and has no Packs section;
 a pack that is in the store all the same is still loaded.
 

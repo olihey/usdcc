@@ -7,7 +7,7 @@
 #include "test_settings.h"
 
 #include "peers_test_support.h"
-#include "queue_web.h"
+#include "usdcc/node/queue_web.h"
 
 #include "usdcc/core/log.h"
 #include "usdcc/core/settings.h"

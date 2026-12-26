@@ -1,9 +1,9 @@
 // The version check of a copy that can't update itself
-// (src/cpp/app/release_check.h, docs/done/UPDATES.md §9). Runs in usdcc_tests.
+// (src/cpp/app/include/usdcc/app/release_check.h, docs/done/UPDATES.md §9). Runs in usdcc_tests.
 #include "test_harness.h"
 
-#include "release_check.h"
-#include "running_programs.h"
+#include "usdcc/app/release_check.h"
+#include "usdcc/app/running_programs.h"
 
 #include "usdcc/core/qt_text.h"
 #include <QDir>

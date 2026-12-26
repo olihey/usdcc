@@ -1,11 +1,11 @@
-// The optional packs in the app (src/cpp/app/app_packs.h,
+// The optional packs in the app (src/cpp/app/include/usdcc/app/app_packs.h,
 // docs/in-progress/USD_PLUGINS.md §10): what View > Side Panels > Plugins > Packs lists and does,
 // what a new version of usdcc means for the chosen packs, and the unattended install. Against a
 // folder of indexes and archives the tests make (USDCC_PACKS_URL), so no network and no release.
 #include "python_test_app.h"
 #include "test_harness.h"
 
-#include "app_packs.h"
+#include "usdcc/app/app_packs.h"
 
 #include "usdcc/scripting/pack_store.h"
 #include "usdcc/core/qt_text.h"

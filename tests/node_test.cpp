@@ -5,9 +5,9 @@
 // it's killed.
 #include "test_harness.h"
 
-#include "node.h"
-#include "render_options.h"
-#include "serve_support.h"
+#include "usdcc/node/node.h"
+#include "usdcc/node/render_options.h"
+#include "usdcc/node/serve_support.h"
 
 #include "usdcc/peers/identity.h"
 #include "usdcc/peers/room.h"

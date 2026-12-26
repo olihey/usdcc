@@ -265,3 +265,8 @@ test_data/                   small stages the tests and examples open
 tests/
 tools/                       build, run, deploy, CI and release scripts
 ```
+
+Each folder of `src/cpp` has its sources in `src/` and, when other folders or the tests include
+any of its headers, those in `include/usdcc/<folder>/`, included as `"usdcc/<folder>/name.h"`. A
+header private to the folder can stay in `src/`, beside its sources. What isn't C++ has a folder of
+its own beside them: `resources/`, `web/`, `python/`.

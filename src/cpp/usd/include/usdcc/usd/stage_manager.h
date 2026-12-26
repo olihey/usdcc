@@ -20,7 +20,7 @@ namespace usdcc::usd {
 // to know which stage is currently selected.
 //
 // Deliberately Qt-free: this is core, non-UI stage-management logic, usable
-// without a GUI (its own Python bindings in src/cpp/usd/python/bindings.cpp
+// without a GUI (its own Python bindings in src/cpp/usd/python/src/bindings.cpp
 // don't need a display, for instance) — see docs/PLAN.md's "Qt only in UI
 // classes" rule. The Qt-facing ViewPanels that use it (ViewportViewPanel,
 // OutlinerViewPanel, AttributesViewPanel) connect to its
@@ -91,7 +91,7 @@ public:
     // type_caster for UsdStageRefPtr was tried instead in M2, and pxr's
     // argument matching for unrelated types failed afterwards (docs/PLAN.md
     // open question 11), so there is none. Python stages that aren't open
-    // here are unwrapped explicitly instead (src/cpp/usd/python/bind_usd.h).
+    // here are unwrapped explicitly instead (src/cpp/usd/python/include/usdcc/usd/python/bind_usd.h).
     std::vector<long> stageCacheIds() const;
 
     // Reverse lookup for the above: given a cache Id (e.g. one a Python

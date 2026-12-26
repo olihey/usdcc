@@ -1193,7 +1193,7 @@ Built 2026-11-26.
   an item announced, from whoever announced it, at most its size, once the user said yes. A kind
   nobody here registered is turned down. To everyone: each member gets their own item and
   transfer. What is sent waits in `<user data>/peers/outbox/`, emptied after a day.
-- **The kinds** (`src/cpp/app/peers_send.cpp`, the library `usdcc_send_to`): §10.3's six, the
+- **The kinds** (`src/cpp/app/src/peers_send.cpp`, the library `usdcc_send_to`): §10.3's six, the
   stage two ways. Prims cross as USDA (`share::primsAsUsda()`, `pasteUsda()`).
 - **Python:** `room.send_file(channel, path, to=None)` (a file, or a folder and all in it) and
   `room.on_file(channel, callback, accept=None)`, on a plugin's own channel, up to Receive up to.

@@ -68,7 +68,7 @@ checked against its SHA-256, into `build/velopack`. Without them (offline, or
 
 ## 4. In the app
 
-`usdcc::app::AppUpdates` (`src/cpp/app/app_updates.*`). The app links Velopack's DLL
+`usdcc::app::AppUpdates` (`src/cpp/app/src/app_updates.*`). The app links Velopack's DLL
 (`velopack_libc.dll`, beside `usdcc.exe`), which keeps its own C runtime to
 itself; the app is on the runtime DLL, as all of usdcc is.
 

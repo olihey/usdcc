@@ -3,7 +3,7 @@
 // each test lays its packs out by hand.
 #include "test_harness.h"
 
-#include "startup.h"
+#include "usdcc/app/startup.h"
 
 #include "usdcc/core/log.h"
 #include "usdcc/core/settings.h"
@@ -401,7 +401,7 @@ USDCC_TEST(pack_turned_off_is_known_before_the_scan) {
 }
 
 // The Arnold pack keeps its USD plugins in plugin/arnold, which the scan doesn't register: the
-// start does (pluginOptions(), src/cpp/app/startup.h), where Settings > Renderers
+// start does (pluginOptions(), src/cpp/app/include/usdcc/app/startup.h), where Settings > Renderers
 // names an Arnold folder, and only while the pack's row in View > Side Panels > Plugins is ticked.
 // With a pack of no libraries and an Arnold folder with no Arnold in it: a pack that is tried shows
 // as the warning that the folder has no Arnold core.

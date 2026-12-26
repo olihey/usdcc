@@ -1,11 +1,11 @@
-// Installing an optional pack (src/cpp/app/pack_installer.h,
+// Installing an optional pack (src/cpp/app/include/usdcc/app/pack_installer.h,
 // docs/in-progress/USD_PLUGINS.md §10): from archives the tests make in a folder, read as file:
 // URLs, so no network. The embedded Python makes the archives, and usdcc's own interpreter unpacks
 // them, as in the app.
 #include "python_test_app.h"
 #include "test_harness.h"
 
-#include "pack_installer.h"
+#include "usdcc/app/pack_installer.h"
 
 #include "usdcc/scripting/pack_store.h"
 #include "usdcc/core/qt_text.h"

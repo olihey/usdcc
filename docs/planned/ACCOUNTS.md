@@ -48,8 +48,8 @@ login services (OIDC, Keycloak, Entra, AWS's and MinIO's STS) is from their spec
   ([studio_config.cpp](../../src/cpp/assets/src/studio_config.cpp); STUDIO_CONFIG.md §11). An asset
   servers file from a URL has one, `<alias>/@source`.
 - **Plugin packs** are downloaded by the app through Qt (`QNetworkAccessManager` with the system's
-  proxy, [app_packs.cpp](../../src/cpp/app/app_packs.cpp),
-  [pack_installer.cpp](../../src/cpp/app/pack_installer.cpp)), from GitHub or `USDCC_PACKS_URL`, with
+  proxy, [app_packs.cpp](../../src/cpp/app/src/app_packs.cpp),
+  [pack_installer.cpp](../../src/cpp/app/src/pack_installer.cpp)), from GitHub or `USDCC_PACKS_URL`, with
   no login. Saved logins never reach those requests.
 - **A web host gets its credential id** from `"http": { "hosts": … }` in an asset servers file
   ([config.cpp](../../src/cpp/assets/src/config.cpp)).

@@ -151,7 +151,7 @@ public:
     // off in View > Side Panels > Plugins, or after it crashed a start, the last one included,
     // whose marker scan() has yet to read. For what a start decides about a plugin before
     // there is a manager: the Arnold pack's USD plugins, which scan() doesn't register
-    // (pluginOptions() in src/cpp/app/startup.cpp). False where the manifest names no id.
+    // (pluginOptions() in src/cpp/app/src/startup.cpp). False where the manifest names no id.
     static bool turnedOff(const Options& options, const std::filesystem::path& folder);
 
     explicit PluginManager(Options options);

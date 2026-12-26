@@ -1,8 +1,8 @@
-// A release's index of optional packs (src/cpp/app/pack_index.h,
+// A release's index of optional packs (src/cpp/app/include/usdcc/app/pack_index.h,
 // docs/in-progress/USD_PLUGINS.md §10): names, URLs and what is read from it. Runs in usdcc_tests.
 #include "test_harness.h"
 
-#include "pack_index.h"
+#include "usdcc/app/pack_index.h"
 
 #include <QDir>
 #include <QTemporaryDir>
