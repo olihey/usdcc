@@ -44,6 +44,9 @@
 #include <pxr/imaging/hdsi/primTypeAndPathPruningSceneIndex.h>
 #include <pxr/imaging/hdsi/sceneGlobalsSceneIndex.h>
 #include <pxr/imaging/hdsi/sceneMaterialPruningSceneIndex.h>
+#include <pxr/imaging/hdSt/resourceRegistry.h>
+#include <pxr/imaging/hdSt/subtextureIdentifier.h>
+#include <pxr/imaging/hdSt/textureIdentifier.h>
 #include <pxr/imaging/hdx/colorCorrectionTask.h>
 #include <pxr/imaging/hdx/pickTask.h>
 #include <pxr/imaging/hdx/task.h>
@@ -188,6 +191,21 @@ std::shared_ptr<GlArena> contextArena(PXR_NS::Hgi* hgi) {
     return arena;
 }
 
+// Frees what Storm no longer uses. Everything of Storm's that draws through one Hgi (viewports,
+// their layers) has one registry, so it outlives a viewport or a layer that goes, and nothing
+// collects what that one had: the scene's buffers wait for the next edit that asks for it, the
+// render targets for ever. Those are textures without a handle, and Storm looks for unused
+// textures only after a handle went, so one is made and dropped here.
+void collectStormGarbage(const PXR_NS::HdResourceRegistrySharedPtr& resources) {
+    const auto registry = std::dynamic_pointer_cast<PXR_NS::HdStResourceRegistry>(resources);
+    if (!registry) return;
+    const PXR_NS::HdStTextureIdentifier nothing(PXR_NS::TfToken("usdcc:nothing"),
+                                                std::make_unique<PXR_NS::HdStDynamicUvSubtextureIdentifier>());
+    registry->AllocateTextureHandle(nothing, PXR_NS::HdStTextureType::Uv, PXR_NS::HdSamplerParameters(), 0,
+                                    PXR_NS::HdStShaderCodePtr());
+    registry->GarbageCollect();
+}
+
 // What a stage's scene is made with besides the stage, and may differ from viewport to viewport:
 // the engine's display style (complexity, culling), scene materials and lights, the render pass,
 // Color By, and the delegate's settings the viewport set (its renderer setting overrides, and the
@@ -276,7 +294,9 @@ public:
 
     ~SharedScene() {
         releaseScene();
+        const PXR_NS::HdResourceRegistrySharedPtr resources = delegate() ? delegate()->GetResourceRegistry() : nullptr;
         m_renderIndex.reset();  // before the Hgi it draws with
+        collectStormGarbage(resources);
     }
     SharedScene(const SharedScene&) = delete;
     SharedScene& operator=(const SharedScene&) = delete;
@@ -698,6 +718,7 @@ private:
         if (m_framePass) {
             const GlArena::Use arena(m_arena.get());
             m_framePass.reset();
+            if (delegate()) collectStormGarbage(delegate()->GetResourceRegistry());
         }
         m_aoTask = PXR_NS::SdfPath();
         m_fxaaTask = PXR_NS::SdfPath();

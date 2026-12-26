@@ -13,14 +13,20 @@ the layer changed. The app quits at the end, which is the exit check.
 
 With VL_TIMES=1 it measures instead: how long the main thread is busy per step of a camera move,
 and how playback runs, with and without the layer. Run that with nothing else on the machine.
+VL_STAGE=<file> does it on that stage (tools/perf/make_stages.py makes large ones), and measures
+as well how long the layer's start and edits hold the main thread, and the memory it takes.
+VL_SHADING=<id> gives a Storm layer another shading than Hidden Line, VL_CYCLES=<n> hides and shows
+the layer that often at the end, to see whether its memory comes back.
 
-The window must be visible: macOS stops drawing one that is covered. VL_WAIT is how many seconds
+The window must be visible: macOS stops drawing one that is covered, and VL_TIMES gives up then. VL_WAIT is how many seconds
 a picture may take to converge (default 6); it's taken as it is then.
 """
 
+import ctypes
 import json
 import os
 import statistics
+import sys
 import time
 import traceback
 
@@ -35,6 +41,78 @@ log = {"base": BASE, "layer": LAYER, "steps": []}
 def save():
     with open(os.path.join(OUT, "result.json"), "w") as file:
         json.dump(log, file, indent=1)
+
+
+STAGE = os.environ.get("VL_STAGE")
+SHADING = os.environ.get("VL_SHADING")
+
+
+class Memory:
+    """This process's footprint on macOS, with what it has on the GPU: rusage_info_v4 of <sys/resource.h>."""
+
+    def __init__(self):
+        self.libc = ctypes.CDLL(None) if sys.platform == "darwin" else None
+
+    def _field(self, index):
+        info = (ctypes.c_uint64 * 64)()
+        if self.libc.proc_pid_rusage(os.getpid(), 4, ctypes.byref(info)):
+            return None
+        return round(info[2 + index] / 1e9, 2)  # after the 16 bytes of ri_uuid
+
+    # In GB: now, and the most since start().
+    def read(self):
+        return {"now_gb": self._field(7), "peak_gb": self._field(33)} if self.libc else None
+
+    def start(self):
+        if self.libc:
+            self.libc.proc_reset_footprint_interval(os.getpid())
+
+
+# VL_STAGE with a camera that sees all of it, and lights.
+def with_camera(path):
+    from pxr import Usd, UsdGeom
+
+    stage = Usd.Stage.Open(path)
+    cache = UsdGeom.BBoxCache(stage.GetStartTimeCode(), [UsdGeom.Tokens.default_])
+    box = cache.ComputeWorldBound(stage.GetPseudoRoot()).ComputeAlignedRange()
+    centre, reach = box.GetMidpoint(), max(box.GetSize())
+    up = "Z" if UsdGeom.GetStageUpAxis(stage) == UsdGeom.Tokens.z else "Y"
+    turn, away = ((65, 0, 0), (0, -0.9, 0.42)) if up == "Z" else ((-25, 0, 0), (0, 0.42, 0.9))
+    where = [round(c + 1.7 * reach * a, 4) for c, a in zip(centre, away)]
+    return f"""#usda 1.0
+(
+    defaultPrim = "World"
+    subLayers = [@{path}@]
+    upAxis = "{up}"
+    startTimeCode = {stage.GetStartTimeCode():g}
+    endTimeCode = {stage.GetEndTimeCode():g}
+    timeCodesPerSecond = {stage.GetTimeCodesPerSecond():g}
+)
+
+def DistantLight "Sun"
+{{
+    float inputs:intensity = 2
+    float3 xformOp:rotateXYZ = ({turn[0] - 25}, 30, 0)
+    uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+}}
+
+def DomeLight "Sky"
+{{
+    float inputs:intensity = 0.4
+}}
+
+over "World"
+{{
+    def Camera "Camera"
+    {{
+        float focalLength = 30
+        float2 clippingRange = ({reach / 1000:g}, {reach * 10:g})
+        double3 xformOp:translate = {tuple(where)}
+        float3 xformOp:rotateXYZ = {turn}
+        uniform token[] xformOpOrder = ["!resetXformStack!", "xformOp:translate", "xformOp:rotateXYZ"]
+    }}
+}}
+"""
 
 
 SCENE = """#usda 1.0
@@ -106,8 +184,8 @@ def Xform "World"
 try:
     import usdcc.app
     import usdcc.usd
-    from PySide6.QtCore import QCoreApplication, QEventLoop, QTimer
-    from PySide6.QtGui import QAction, QImage
+    from PySide6.QtCore import QCoreApplication, QEventLoop, Qt, QTimer
+    from PySide6.QtGui import QAction, QGuiApplication, QImage
     from PySide6.QtWidgets import QApplication
     from pxr import Gf, UsdGeom
 
@@ -115,7 +193,7 @@ try:
     scene = os.path.join(OUT, "scene.usda")
     other = os.path.join(OUT, "other.usda")
     with open(scene, "w") as file:
-        file.write(SCENE)
+        file.write(with_camera(STAGE) if STAGE else SCENE)
     with open(other, "w") as file:
         file.write(SCENE.replace("double radius = 1\n", "double radius = 0.4\n"))
 
@@ -204,6 +282,36 @@ try:
             times.append(longest * 1000.0)
         return {"median_ms": round(statistics.median(times), 1), "max_ms": round(max(times), 1)}
 
+    # Runs `change`, and what comes of it: the longest the main thread was held at once, and how
+    # long in all, in seconds.
+    def held(change, wait):
+        ticks = []
+        timer = QTimer()
+        timer.setTimerType(Qt.PreciseTimer)
+        timer.timeout.connect(lambda: ticks.append(time.perf_counter()))
+        timer.start(1)
+        ticks.append(time.perf_counter())
+        change()
+        pump(1)
+        settled = settle(viewport, wait)
+        timer.stop()
+        gaps = [b - a for a, b in zip(ticks, ticks[1:])]
+        return {"longest_s": round(max(gaps), 3), "in_all_s": round(sum(gap for gap in gaps if gap > 0.02), 3),
+                "settled_s": round(settled + 1, 1)}
+
+    # An edit of one prim, and one that moves everything there is.
+    def edits(stage):
+        one = next(p for p in stage.Traverse() if p.IsInstance() or p.IsA(UsdGeom.Gprim))
+        result = {"one_prim": str(one.GetPath())}
+        for name, prim in (("move_one", one), ("move_all", stage.GetPrimAtPath("/World"))):
+            xform = UsdGeom.Xformable(prim)
+            op = next((o for o in xform.GetOrderedXformOps() if o.GetOpName() == "xformOp:translate"), None) or xform.AddTranslateOp()
+            start = op.Get() or Gf.Vec3d(0)
+            op.Set(start)
+            pump(1)
+            result[name] = busy(lambda i: op.Set(start + Gf.Vec3d(0, 0.01 * (i + 1), 0)), 30 if name == "move_one" else 8)
+        return result
+
     def playback(stage):
         frames, connection = [], usdcc.app.connect("time_changed", lambda *_: frames.append(time.perf_counter()))
         usdcc.app.play()
@@ -235,14 +343,48 @@ try:
 
     camera = UsdGeom.Xformable(stage.GetPrimAtPath("/World/Camera")).GetOrderedXformOps()[0]
     if os.environ.get("VL_TIMES"):
-        move = lambda i: camera.Set(Gf.Vec3d(0.02 * (i + 1), 4, 11))
-        log["move_without"] = busy(move, 60)
-        log["playback_without"] = playback(stage)
-        log["converge_without"] = settle(viewport, 60)
-        choose(f"addLayer_{LAYER}")
-        log["converge_with"] = settle(viewport, 60)
-        log["move_with"] = busy(move, 60)
-        log["playback_with"] = playback(stage)
+        # Covered, a viewport draws nothing, and what was measured is worth nothing.
+        def watch():
+            windows = [w for w in QGuiApplication.allWindows() if w.metaObject().className().endswith("HydraViewportWindow")]
+            if any(w.isExposed() for w in windows):
+                return
+            log["error"] = f"the viewport was covered ({len(windows)} viewport windows)"
+            save()
+            os._exit(1)
+
+        watcher = QTimer()
+        watcher.timeout.connect(watch)
+        watcher.start(100)
+        memory = Memory()
+        at = camera.Get()
+        side = 0.02 if not STAGE else 0.0005 * UsdGeom.Camera(camera.GetAttr().GetPrim()).GetClippingRangeAttr().Get()[1]
+
+        def measure(name):
+            log["converge_" + name] = settle(viewport, 60 if not STAGE else WAIT)
+            log["memory_" + name] = memory.read()
+            log["move_" + name] = busy(lambda i: camera.Set(at + Gf.Vec3d(side * (i + 1), 0, 0)), 60)
+            if STAGE:
+                log["edits_" + name] = edits(stage)
+            if stage.GetEndTimeCode() > stage.GetStartTimeCode():
+                log["playback_" + name] = playback(stage)
+            camera.Set(at)
+            settle(viewport)
+            viewport.grab(os.path.join(OUT, name + ".png"))
+            save()
+
+        measure("without")
+        memory.start()
+        log["layer_added"] = held(lambda: choose(f"addLayer_{LAYER}"), WAIT)
+        if SHADING:
+            choose("viewportLayer_1", f"layerShading_{SHADING}")
+        measure("with")
+        # A hidden layer's renderer is freed: what stays, and whether it grows.
+        for _ in range(int(os.environ.get("VL_CYCLES", "1"))):
+            choose("viewportLayer_1", "layerShow")
+            settle(viewport)
+            log.setdefault("memory_hidden", []).append(memory.read())
+            log.setdefault("layer_shown_again", []).append(held(lambda: choose("viewportLayer_1", "layerShow"), WAIT))
+            log.setdefault("memory_shown_again", []).append(memory.read())
         log["done"] = True
         save()
         os._exit(0)

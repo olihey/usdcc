@@ -322,9 +322,58 @@ Playback's is the timeline's time changes per second on a stage of 24.
 
 **Not run:**
 - Windows and Linux: Metal has no arena, so the shared one hasn't been tried.
-- A large stage. The scene has four objects, so the second scene's memory and sync time (§7) don't show.
 - The pause of a viewport (`setPaused()`), which only the Material Editor's preview has, and that has no
   layers. A hidden window halts the renderers the same way, and was run.
+
+### 9.4 Large stages
+
+Run on 2026-12-26 on the same machine, with `VL_TIMES=1 VL_STAGE=<file>` of the same script and the stages of
+`tools/perf/make_stages.py`: 81,920 meshes of a few points (`deep_100k`), four meshes with 9 million points
+(`heavy_mesh`), 10,000 instances of ten meshes and 500,000 points instanced (`instancing`), and 250 animated
+cubes (`anim_1000`). Each is without the layer → with it. The times are how long the main thread is held.
+
+| Stage | Base + layer | Layer's first picture | Memory, GB | Camera, ms | One prim moved, ms | Everything moved, ms |
+|---|---|---|---|---|---|---|
+| 81,920 meshes | Storm + Storm, smooth | 2.8 s | 2.1 → 3.0 | 11 → 14 | 11 → 13 | 229 → 539 |
+| | Storm + Storm, Hidden Line | 3.1 s | 2.1 → 3.2 | 10 → 82 | 11 → 79 | 211 → 634 |
+| | Storm + Embree | 2.4 s | 2.1 → 4.0 | 11 → 23 | 11 → 48 | 246 → 495 |
+| | Storm + usdcc Render | 7.1 s | 2.0 → 15.8 | 10 → 27 | 10 → 69 | 158 → 471 |
+| | Cycles + Storm, Hidden Line | 9.2 s | 3.0 → 3.9 | 15 → 93 | 175 → 162 | 1,055 → 1,470 |
+| 9 million points | Storm + Storm, smooth | 0.2 s | 1.9 → 3.4 | 10 → 17 | 11 → 17 | 9 → 17 |
+| | Storm + Storm, Hidden Line | 0.2 s | 1.9 → 2.4 | 10 → 123 | 10 → 105 | 10 → 110 |
+| | Storm + Embree | 0.4 s | 1.9 → 4.6 | 11 → 13 | 11 → 13 | 10 → 13 |
+| | Storm + usdcc Render | 0.6 s | 1.9 → 14.5 | 10 → 20 | 10 → 20 | 9 → 20 |
+| | Cycles + Storm, Hidden Line | 0.5 s | 3.5 → 5.5 | 9 → 117 | 9 → 116 | 9 → 106 |
+| Instances | Storm + Storm, smooth | 0.6 s | 1.5 → 2.6 | 39 → 73 | 49 → 86 | 72 → 132 |
+| | Storm + Storm, Hidden Line | 0.5 s | 1.5 → 2.4 | 34 → 213 | 48 → 235 | 73 → 266 |
+| | Storm + Embree | 0.5 s | 1.5 → 3.1 | 38 → 42 | 51 → 330 | 70 → 396 |
+| | Storm + usdcc Render | 0.5 s | 1.5 → 12.7 | 36 → 41 | 46 → 102 | 66 → 195 |
+| | Cycles + Storm, Hidden Line | 0.9 s | 2.6 → 3.4 | 40 → 225 | 745 → 1,671 | 848 → 2,329 |
+
+**How far to trust it.** CI builds ran on the machine all the time, on up to 12 of its 18 cores. The times are the
+lower of two runs' medians. The memory agreed between the runs, but for usdcc Render on the instances (7.8 and
+12.7 GB). The times that need the CPU, above all with Cycles, are too high rather than too low, and single frames
+of many seconds were seen with Cycles, which a quiet machine may not have. A run in which the viewport was covered
+was thrown away.
+
+**What it says:**
+
+- **A smooth layer costs the camera little** and an edit of everything about twice, as each engine syncs it (§7).
+- **Hidden Line is what is slow, not the layer.** With 9 million points the main thread waits for the GPU to draw
+  the lines. The viewport's own Hidden Line, without a layer, takes as long: 79, 115 and 195 ms a camera step on
+  the three stages.
+- **The first picture** holds the main thread for as long as the renderer takes to sync the stage: 2 to 9 s with
+  80,000 meshes, under 1 s where the points are in few meshes.
+- **Storm over Storm takes 0.4 to 1.5 GB more.** Both draw with one Hgi, so they share Storm's registry, and with
+  it some of the buffers. usdcc Render takes 9 GB on any stage, as the viewport's own renderer too.
+- **Playback** of the 250 animated cubes stays at 24 frames per second with a Storm or a usdcc Render layer over
+  Storm. It fell to 18 to 20 with Embree over Storm, and to 6 to 10 with Storm over Cycles, smooth or Hidden Line.
+  To be run again on a quiet machine before anything is done about it.
+
+**A leak, found by it and fixed.** Each time a Storm layer over a Storm viewport was hidden, about 150 MB stayed:
+its render targets. Storm frees unused textures only after a texture handle went, which render targets don't have,
+and the registry they are in stays as long as the viewport draws with Storm. `collectStormGarbage()` in
+`viewport_hydra.cpp` makes it look. After it the memory stays the same over six cycles.
 
 ## 10. Risks and open questions
 
@@ -339,9 +388,10 @@ The questions were answered on 2026-12-26, after phase 0. What is left is to be 
    and Linux; Metal has none.
 2. **A layer hides its dome light** (§4). Cycles and Arnold need a patch for that. Not now: §9.2.
 3. **How long `render()` blocks** isn't acted on. In the app a layer adds 5 to 11 ms a frame on a small scene
-   (§9.3). The 35 ms usdcc Render took in the spike (§9.1) weren't seen there.
+   (§9.3). The 35 ms usdcc Render took in the spike (§9.1) weren't seen there. On a large stage a smooth layer
+   adds 3 to 34 ms, Hidden Line 70 to 190 ms, as the viewport's own Hidden Line does (§9.4).
 4. **Edits sync once per engine,** on the main thread. Accepted. Playback of a small scene stays at its
-   24 frames per second with a layer (§9.3). A large one hasn't been tried.
+   24 frames per second with a layer (§9.3). With 250 animated objects it falls over Cycles, and with Embree (§9.4).
 5. **Lines slide over the picture** while a path tracer catches up with the camera and a Storm layer is
    already there. Accepted: the fast one isn't held back.
 6. **The base is always at the bottom.** Swapping it with a layer means switching the renderer.
@@ -352,5 +402,12 @@ The questions were answered on 2026-12-26, after phase 0. What is left is to be 
 8. **Where layers are kept.** In the viewport's state, as the renderer is. A studio might want them in the
    stage or as a preset. Not before someone asks.
 
-**Elsewhere:** usdcc Render writes the dome light's color with alpha 0. A layer hides it, so it doesn't matter
-here. [olihey/usdcc-render#18](https://github.com/olihey/usdcc-render/issues/18).
+**Elsewhere:**
+
+- usdcc Render writes the dome light's color with alpha 0. A layer hides it, so it doesn't matter here.
+  [olihey/usdcc-render#18](https://github.com/olihey/usdcc-render/issues/18).
+- **Storm (OpenUSD 26.11) keeps the render targets of a renderer that goes** while another Storm renderer draws
+  with the same Hgi. They share a registry that holds every texture, and it looks for unused ones only after a
+  texture handle went; render targets have none. usdcc works around it (§9.4). Read in Storm's source and measured
+  in usdcc, not reproduced without it. Left at that for now (2026-12-26): not reported to OpenUSD, and not looked
+  up whether it is known there.
