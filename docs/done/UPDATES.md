@@ -66,7 +66,7 @@ the place of the app's `usdcc.pdb` in the symbols.
 checked against its SHA-256, into `build/velopack`. Without them (offline, or
 `-DUSDCC_VELOPACK=OFF`) there is no launcher and the app can't update itself (§4). On CI a
 download that keeps failing stops the configure instead, so no release goes out without
-updates ([CI.md](CI.md) §4).
+updates ([CI.md](../CI.md) §4).
 
 ## 4. In the app
 
