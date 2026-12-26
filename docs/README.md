@@ -251,5 +251,6 @@ next to Houdini, Maya and Blender, in the order to add it.
 | [DIRECTORY.md](planned/DIRECTORY.md) | The asset server's users as the studio's list of who may submit to a queue, join a hub room or use the relay |
 | [MCP.md](planned/MCP.md) | An MCP server, so an AI client can see and drive the app |
 | [STAGE_WEB_VIEWER.md](planned/STAGE_WEB_VIEWER.md) | A web link that shows a stage in 3D |
+| [VIEWPORT_LAYERS.md](planned/VIEWPORT_LAYERS.md) | Several render delegates in one viewport, drawn over each other |
 | [REMOTE_SUPPORT.md](planned/REMOTE_SUPPORT.md) | Letting a colleague see and work in your usdcc |
 | [PLUGIN_REGISTRY.md](planned/PLUGIN_REGISTRY.md) | Installing plugins from a registry; parked |
