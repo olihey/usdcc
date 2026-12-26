@@ -491,7 +491,7 @@ PYBIND11_EMBEDDED_MODULE(_usdcc_app, m) {
             py::arg("payload") = false,
             py::arg("folder") = std::string(), py::arg("existing") = std::string("keep_both"));
 
-    // usdcc.usd.package_stage() (docs/done/STAGE_PACKAGE.md §6): File > Package Stage...
+    // usdcc.usd.package_stage() (docs/in-progress/STAGE_PACKAGE.md §6): File > Package Stage...
     // without the dialog.
     m.def(
         "package_stage",

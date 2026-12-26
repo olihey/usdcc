@@ -214,7 +214,7 @@ def package_stage(
 ) -> dict[str, Any]:
     """Writes `stage` (default: the current stage) and every file it uses into the folder
     `destination`, on disk or on a server ("webdav://nas/deliveries/sh010"), like
-    File > Package Stage... (docs/done/STAGE_PACKAGE.md). Unsaved edits are packaged as they
+    File > Package Stage... (docs/in-progress/STAGE_PACKAGE.md). Unsaved edits are packaged as they
     are in memory.
 
     `container` is "folder", "zip" or "usdz"; left out, a `destination` ending in
