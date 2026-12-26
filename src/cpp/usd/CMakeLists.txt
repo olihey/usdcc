@@ -502,6 +502,10 @@ add_library(usdcc_usd_ui SHARED
     src/stage_package.cpp
     include/usdcc/usd/zip_archive.h
     src/zip_archive.cpp
+    include/usdcc/usd/variant_flatten.h
+    src/variant_flatten.cpp
+    include/usdcc/usd/flatten_actions.h
+    src/flatten_actions.cpp
     include/usdcc/usd/package_stage_dialog.h
     src/package_stage_dialog.cpp
     include/usdcc/usd/share/shared_stages.h

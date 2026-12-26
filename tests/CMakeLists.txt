@@ -63,6 +63,7 @@ add_executable(usdcc_tests
     batch_edits_test.cpp
     prim_text_test.cpp
     prim_copy_test.cpp
+    variant_flatten_test.cpp
     primvar_colors_test.cpp
     primvar_edit_test.cpp
     element_picking_test.cpp
@@ -184,6 +185,7 @@ add_executable(usdcc_ui_tests
     file_drop_targets_test.cpp
     prim_drop_test.cpp
     arc_convert_test.cpp
+    flatten_actions_test.cpp
     outliner_names_test.cpp
     outliner_single_root_test.cpp
     outliner_scale_test.cpp

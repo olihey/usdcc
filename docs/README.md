@@ -27,7 +27,7 @@ Step by step, in [guides](guides/README.md):
 | [USDA_VIEW.md](USDA_VIEW.md) | A layer or the flattened stage as USDA text, to read and to edit |
 | [SHOW_PRIMS.md](SHOW_PRIMS.md) | A look into a file's prims without opening it as a stage |
 | [VALIDATION.md](VALIDATION.md) | Checking a stage with OpenUSD's validators and rules written in Python |
-| [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) | Copy, Cut, Paste and Duplicate of prims; Make Local, Extract to File and flattening are planned |
+| [COPY_AND_FLATTEN.md](COPY_AND_FLATTEN.md) | Copy, Cut, Paste and Duplicate of prims; Make Local, Flatten Variant Set and File > Export Flattened, which keeps variant sets switchable; Extract to File is planned |
 | [CROSS_STAGE.md](CROSS_STAGE.md) | Prims between two open stages: the clipboard, with a Cut pasted elsewhere a move; dragging into another Outliner, viewport or the Attribute Editor as a copy, a reference or a move; Paste Special. Scripting and the workflows are planned |
 | [STAGE_DIFF.md](STAGE_DIFF.md) | What differs between two stages or two layers: the Stage Diff panel, `usdcc_node diff` and Python |
 | [STAGE_PACKAGE.md](STAGE_PACKAGE.md) | File > Package Stage: a stage and all its files in one folder, `.zip` or `.usdz`, as authored or flattened |

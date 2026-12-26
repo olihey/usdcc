@@ -10,8 +10,11 @@ share a few building blocks (§3), so they're planned together.
 (`usdcc/usd/prim_clipboard.h`). [CROSS_STAGE.md](CROSS_STAGE.md) §11.1 says what they do and
 where they differ from this page. Import's Copy into the stage is built too, 2026-12-25, on
 its own code ([MESH_IMPORT.md](MESH_IMPORT.md) §3.1), still to move onto `copyPrims()`; §2
-says what was built apart from the plan. "Checked" below means read in this repository or in
-OpenUSD 26.08's headers; everything else is an assumption until it's tried.
+says what was built apart from the plan. Make Local (§5.1), Flatten Variant Set (§6.4) and
+flattening that keeps variants (§6, as File > Export Flattened...) are built, 2026-12-25, in
+`usdcc/usd/flatten_actions.h` on `usdcc/usd/variant_flatten.h`: §9 says what they do and where
+they differ from this page. Extract to File (§5.2) is not built. "Checked" below means read in
+this repository or in OpenUSD 26.08's headers; everything else is an assumption until it's tried.
 
 ## 1. Decisions
 
@@ -50,8 +53,8 @@ OpenUSD 26.08's headers; everything else is an assumption until it's tried.
 - **OpenUSD 26.08** has `UsdUtilsFlattenLayerStack()` (with a callback for asset paths,
   `UsdUtilsFlattenLayerStackResolveAssetPath`), `UsdUtilsLocalizeAsset()`,
   `UsdUtilsComputeAllDependencies()` and `UsdUtilsCreateNewUsdzPackage()`.
-- **Not there:** Make Local and Extract to File. Duplicate, Copy, Cut and Paste are built
-  (the status above).
+- **Not there:** Extract to File. Duplicate, Copy, Cut, Paste and Make Local are built (the
+  status above).
 - **Built since, apart from this plan:** the Layers panel's Flatten Sublayers and Flatten to
   File..., on `UsdUtilsFlattenLayerStack`, and File > Package Stage..., which collects a stage's
   files into a folder ([STAGE_PACKAGE.md](STAGE_PACKAGE.md) §10).
@@ -119,11 +122,11 @@ or beside `mesh_import`'s), each tested on its own:
 | **Duplicate** | Outliner, Ctrl/Cmd+D | the prims → their parent, renamed | `copyPrims` from the edit target, or as composed when they're from elsewhere |
 | **Drag prims between Outliners** | Two stages' Outliners ([CROSS_STAGE.md](CROSS_STAGE.md) §6.2) | as Paste | §3.1, §3.2 |
 | **Copy into the stage** *(built)* | File > Import's third mode ([MESH_IMPORT.md](MESH_IMPORT.md) §3.1) | a plugin's layer → the edit target; textures still written out, as only a `.usdz` holds images | `mesh_import::authorCopy()` for now; §3.2, §3.3 |
-| **Make Local** | A reference's or payload's ⋮ menu, the Outliner (§5.1) | the arc's contents → the prim, the arc removed | §3.2, §6 for variants |
+| **Make Local** *(built, §9.1)* | A reference's or payload's ⋮ menu in the Attribute Editor, and its entry in the Outliner's Composition submenu (§5.1) | the arc's contents → a class prim of the layer, the arc pointed at it | §6's engine |
 | **Extract to File** | Outliner (§5.2) | prims → a new layer, referenced back | §3.1 in reverse |
 | **Flatten Layer Stack** | Layers panel | the root layer stack → one layer, arcs and variants kept | `UsdUtilsFlattenLayerStack` |
-| **Flatten Variant Set** | Variant editor, prim menu | one set baked at its selection, the others kept | §6, one set |
-| **Flatten Keeping Variants** | File > Export As (§6) | the stage → one self-contained layer, variant sets switchable | §6 |
+| **Flatten Variant Set** *(built, §9.2)* | The prim menu's Variants submenu, under each set | one set baked at its selection, the others kept | §6, one set |
+| **Flatten Keeping Variants** *(built, §9.3)* | File > Export Flattened... (§6) | the stage → one self-contained layer, variant sets switchable | §6 |
 | **Collect Files / Package** | File > Package Stage... ([STAGE_PACKAGE.md](STAGE_PACKAGE.md)) | the stage and every file it uses → a folder, a `.zip` or a `.usdz` | `UsdUtilsComputeAllDependencies`, `UsdUtilsModifyAssetPaths`, `writeSceneBundle()`, `UsdUtilsCreateNewUsdzPackage` |
 
 ## 5. Make Local and Extract to File
@@ -200,9 +203,9 @@ way to drop LODs or looks a delivery doesn't need.
 | **2. Copy and paste** | §3.1 and §3.2; `primsAsUsda()`/`pasteUsda()` on top of them; Edit > Copy, Cut, Paste, Paste as Authored, the system clipboard; Duplicate | Within a stage, between stages, after the source closed, between two clipboards' worth of text; names; units; undo |
 | **3. Import's Copy into stage, drag between Outliners** | [MESH_IMPORT.md](MESH_IMPORT.md) and [FILE_DROP.md](FILE_DROP.md) calling §3.2. The import's mode is built ahead of §3.2 ([MESH_IMPORT.md](MESH_IMPORT.md) §3.1) | An import with no `.usdc`; a drag from one Outliner to another |
 | **4. Flatten Layer Stack, Collect Files, USDZ** (built: §2, and [STAGE_PACKAGE.md](STAGE_PACKAGE.md) for the `.usdz`) | The OpenUSD functions with §3.3, as commands | A stage with three sublayers into one; a folder that opens on another machine; a `.usdz` that opens in usdview |
-| **5. Make Local, Extract to File** | §5 | A reference made local keeps the prim's overrides; extracted prims come back at the same paths |
-| **6. Flatten Variant Set** | §6.4 | One set baked, the others still switch |
-| **7. Flatten Keeping Variants** | §6.1–6.3 | Every variant of a prop with two sets and a nested one shows the same as before flattening; a variant overriding a referenced value still wins |
+| **5. Make Local, Extract to File** (Make Local built, §9.1; Extract to File not) | §5 | A reference made local keeps the prim's overrides; extracted prims come back at the same paths |
+| **6. Flatten Variant Set** (built, §9.2) | §6.4 | One set baked, the others still switch |
+| **7. Flatten Keeping Variants** (built, §9.3) | §6.1–6.3 | Every variant of a prop with two sets and a nested one shows the same as before flattening; a variant overriding a referenced value still wins |
 
 ## 8. Open questions
 
@@ -213,6 +216,100 @@ way to drop LODs or looks a delivery doesn't need.
    **as authored** within one stage (where the arcs still resolve). *Decided 2026-12-18: as
    authored everywhere,* flattened only when asked for ([CROSS_STAGE.md](CROSS_STAGE.md) §4.1).
 3. **Where `/__Flattened` lives** (§6.2): a hidden root scope, or under each prim? Recommended: one
-   root scope, as prototypes are kept.
+   root scope, as prototypes are kept. *Built so:* one root `class`, which Make Local writes
+   into (§9.1). The export needs none (§9.3).
 4. **Peers:** Send To > Selected Prims and a shared stage's paste ([SHARED_STAGE.md](SHARED_STAGE.md))
    move to the snapshot format. Recommended: **yes**, in phase 2, with the old text still read.
+
+## 9. What is built of §5 and §6
+
+`usdcc/usd/variant_flatten.h` is the engine: a stage, or one prim of it, as one layer whose
+variant sets still switch. `usdcc/usd/flatten_actions.h` holds the three commands on it. Tests:
+`tests/variant_flatten_test.cpp` and `tests/flatten_actions_test.cpp`.
+
+### 9.1 Make Local
+
+**Make Local...** is in a reference's or payload's ⋮ menu in the Attribute Editor and in the
+arc's entry of the Outliner's Composition submenu, for an arc to a file that the edit target
+writes on the prim itself. Greyed out, with why, for any other.
+
+- The arc is composed alone, with the variants the prim and the prims below it select, and
+  flattened. The result is written as a `class` prim under the root class `/__Flattened` of the
+  edit target's layer, named after the prim's path (`/__Flattened/World_Chair`), and the arc is
+  pointed at it **in its place in the list**: an internal reference, or an internal payload.
+  Whatever was stronger or weaker than the file still is, the prim's own overrides included,
+  and a payload still loads and unloads.
+- The arc keeps its layer offset and custom data. The file's time is scaled to the edit target
+  layer's frame rate, and its asset paths are written for that layer's folder.
+- **When the file brings variant sets,** a question asks whether to keep them switchable or to
+  bake what is selected. A second box says how many prims and how much text is written and into
+  which layer; above 20 MB (`flatten/largeMegabytes` in the settings file) into a `.usda` it
+  suggests a `.usdc` edit target.
+- One undo step, "Make Reference Local on Chair".
+- **Differs from §5.1:** the content is not merged into the prim's own spec. That would make it
+  stronger than the prim's other arcs and than weaker layers, which the internal arc avoids.
+
+### 9.2 Flatten Variant Set
+
+**Flatten Variant Set** is under each set in the prim menu's Variants submenu. It needs the set
+to be written in the edit target's layer and nowhere else: a set a file brings, or one another
+layer adds to, is greyed out with why (make the file local first).
+
+- What the selected variant says goes into the prim's spec, **only where it is what the stage
+  shows.** A value that something stronger than the variant sets (a weaker layer's own opinion,
+  an inherited class) is not written, and neither is one the prim's spec already has. So the
+  stage shows the same after it. §6.4's "at variant strength" can't be had as such: a baked
+  opinion is the layer's own, stronger than a variant's.
+- A set nested in the variant becomes a set of the prim. The set, its other variants, its name
+  in `variantSets` and its selection in this layer go.
+- A child the variant held keeps its place among the prim's children.
+- One undo step, "Flatten Variant Set lod on Chair".
+
+### 9.3 Export Flattened
+
+**File > Export Flattened...** writes the current stage as it shows (session layer, load rules
+and muted layers included) into one `.usdc`, `.usda` or `.usd` that names no other layer. With
+variant sets in the stage it asks first whether to keep them switchable.
+
+**How the variants are kept differs from §6.1 and §6.2.** Each prim with variant sets is composed
+on a stage of its own once per variant, and what comes out is compared:
+
+- What every variant has, with the same value, is written into the prim.
+- What a variant has of its own, or says differently, is written into that variant.
+- So a property is never in the prim and in a variant at once, and nothing has to be put at the
+  right strength: there are no `/__Flattened` prims and no internal references in the file.
+  A variant that changes a value a reference sets still wins, and so does the prim's own
+  override over a variant, because each is simply what that composition showed.
+- An attribute's default and its time samples count as one value.
+- A prim with several sets is composed once per **combination**, and the inner sets are written
+  inside the outer set's variants where they differ. That is exact for every combination and
+  costs their product: 3 LODs × 4 looks are 12 compositions, not 7. Past 4096 compositions the
+  sets still to come are baked at their selection, and the notification says how many.
+- The order of a prim's children is written (`reorder nameChildren`) where a variant holds one.
+
+It runs on the UI thread, a composition at a time, with a progress dialog that can cancel. The
+notification afterwards says how many sets still switch and how big the file is.
+
+### 9.4 Not built
+
+- **Extract to File** (§5.2).
+- **Flatten Variant Set in the Variant editor:** it is in the prim menu only.
+- **Off the UI thread** (§6.3): the layers a stage reads can be reloaded or edited under a
+  worker, so it stays on the UI thread and handles events between compositions.
+- **The size before it writes** (§6.3): Make Local says it; the export says the file's size
+  once it is written.
+- **A set with nothing selected** shows, with nothing selected, only what its variants agree on:
+  a value one of them changes has no place that is weaker than a variant and inside the prim.
+  The notification counts such sets.
+- **Instances:** one below a prim with variant sets becomes a plain prim, as its prototype
+  would be composed once per variant. A set inside an instance elsewhere is baked.
+- **Value clips** are baked and relocates applied, as §6.3 says.
+- A Python function for any of the three.
+
+### 9.5 Not checked
+
+- A large production asset: how long the compositions take, and how big the file gets.
+- Export Flattened to a server, and on a stage with unloaded payloads (they are left out, as
+  the stage has them).
+- The three dialogs on screen: the tests answer them offscreen.
+- Windows and Linux, until the pull request builds.

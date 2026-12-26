@@ -235,6 +235,12 @@ bool addArc(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& 
 bool changeArc(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& path, const ArcInfo& arc,
                const ArcInfo& changed);
 bool removeArc(UndoManager& undo, const StageRefPtr& stage, const PXR_NS::SdfPath& path, const ArcInfo& arc);
+// Points the reference or payload `arc` describes at `target`, a prim of the edit target's
+// layer, in its place in the list op: an internal one, with the offset and custom data it
+// had. No undo step of its own: for an edit that is one already (Make Local,
+// docs/COPY_AND_FLATTEN.md §5.1).
+bool pointArcInside(const PXR_NS::UsdStageRefPtr& usdStage, const PXR_NS::SdfPath& path, const ArcInfo& arc,
+                    const PXR_NS::SdfPath& target);
 
 // A reference made a payload, or a payload a reference (docs/COMPOSITION_ARCS.md §9): the
 // entry leaves its list op and the other kind enters its own in the same part (prepended,
