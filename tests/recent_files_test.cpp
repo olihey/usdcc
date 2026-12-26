@@ -1,4 +1,4 @@
-// File > Open Recent (docs/SETTINGS.md): the list, its setting, what gets added and
+// File > Open Recent (docs/done/SETTINGS.md): the list, its setting, what gets added and
 // the menu. Runs in usdcc_ui_tests (Qt's offscreen platform).
 #include "test_harness.h"
 #include "test_settings.h"
@@ -91,7 +91,8 @@ USDCC_TEST(recent_files_setting_and_list) {
     clearRecentFiles();
     CHECK(recentFiles().isEmpty(), "clearing");
 
-    // A stage on a server (docs/REMOTE_ASSETS.md §10): not a file, so not made absolute.
+    // A stage on a server (docs/in-progress/REMOTE_ASSETS.md §10): not a file, so not made
+    // absolute.
     const QString url = QStringLiteral("webdav://192.168.178.53:5000/single/girl/scene.usdc");
     addRecentFile(url);
     CHECK(recentFiles().size() == 1 && recentFiles().first() == url, "a server's path is kept as written: %s",

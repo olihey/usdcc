@@ -1,4 +1,4 @@
-"""usdcc.validation: rules of your own for the Validation panel (docs/VALIDATION.md section 5).
+"""usdcc.validation: rules of your own for the Validation panel (docs/in-progress/VALIDATION.md section 5).
 
     import usdcc.validation as v
 

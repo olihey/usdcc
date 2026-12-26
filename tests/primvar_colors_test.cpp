@@ -1,4 +1,4 @@
-// Color By (docs/PRIMVAR_VIEWER.md §17): the colorizers, the stage's range and categories, and
+// Color By (docs/done/PRIMVAR_VIEWER.md §17): the colorizers, the stage's range and categories, and
 // the scene index filter that hands the colors to Hydra. Runs in usdcc_tests.
 #include "test_harness.h"
 

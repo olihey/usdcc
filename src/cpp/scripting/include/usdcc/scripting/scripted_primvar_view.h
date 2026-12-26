@@ -8,7 +8,7 @@ namespace usdcc::scripting {
 
 struct PythonObject;
 
-// A primvar view (docs/PRIMVAR_VIEWER.md §9.2) whose content comes from a Python class, a
+// A primvar view (docs/done/PRIMVAR_VIEWER.md §9.2) whose content comes from a Python class, a
 // usdcc.ui.PrimvarView registered with usdcc.primvars.register_view(). Each view makes one
 // instance of the class: its create_widget() is shown, its context_changed() gets each new
 // context as a usdcc.primvars.ViewContext, and save_state()/restore_state() go with sessions.

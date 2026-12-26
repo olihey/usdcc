@@ -1,6 +1,6 @@
 #pragma once
 
-// Where an asset path is written, and rewriting it there (docs/ASSET_PATH_ACTIONS.md §5.6):
+// Where an asset path is written, and rewriting it there (docs/done/ASSET_PATH_ACTIONS.md §5.6):
 // what a command's replace_path() does, such as pinning a path to a revision. A path is
 // changed in the spec that has it, in whichever of the stage's own layers that is, keeping
 // everything else about the entry: its place in its list, its prim path, its offset. No Qt;

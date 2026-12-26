@@ -1,4 +1,4 @@
-// The Schema Editor and Promote to Schema (docs/SCHEMAS.md §5, §6), driven
+// The Schema Editor and Promote to Schema (docs/done/SCHEMAS.md §5, §6), driven
 // through their widgets with the app's own Python: a library made with New
 // Schema Library, a prim type and an API added in the form, the checks, a
 // Generate off the UI thread, the library's states, Restart and Edit as Text
@@ -246,7 +246,8 @@ USDCC_TEST(schema_editor) {
     CHECK(!editor->isModified() && readText(file.fileName().toStdString()).find("StudioTestThingAPI") != std::string::npos,
           "Save writes schema.usda");
 
-    // Edit as Text (docs/USDA_VIEW.md §11.3): a USDA panel editing schema.usda at the class.
+    // Edit as Text (docs/in-progress/USDA_VIEW.md §11.3): a USDA panel editing schema.usda at the
+    // class.
     QAction* editAsText = nullptr;
     for (QAction* action : editor->findChildren<QAction*>()) {
         if (action->text() == "Edit as Text") editAsText = action;

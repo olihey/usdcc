@@ -108,7 +108,7 @@ void bindRenderViewPanelHandle(py::module_& m) {
             const QSize size = self.get().renderSize();
             return py::make_tuple(size.width(), size.height()); })
         .def("content_address", [](const RenderViewPanelHandle& self) { return reinterpret_cast<std::uintptr_t>(self.get().contentWidget()); })
-        // The renderer's settings (docs/RENDER_VIEW_PANEL.md §9).
+        // The renderer's settings (docs/done/RENDER_VIEW_PANEL.md §9).
         .def("settings", [](const RenderViewPanelHandle& self) {
             py::dict values;
             for (const auto& [key, value] : self.get().settingValues()) values[py::str(key.GetString())] = pythonSettingValue(value);

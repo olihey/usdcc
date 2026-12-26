@@ -1,6 +1,6 @@
 # Autodesk's Hydra Viewport Toolbox (HVT), from the external/hydra-viewport-toolbox submodule
-# (docs/HYDRA_VIEWPORT_TOOLBOX.md §6 "How it is built"): the `hvt` target, a static library that
-# usdcc_usd_ui links privately.
+# (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6 "How it is built"): the `hvt` target, a static
+# library that usdcc_usd_ui links privately.
 #
 # In a directory of its own because HVT's CMakeLists.txt is written to be the top-level
 # project. Whatever it finds undefined it defines as a cache variable, and a cache variable

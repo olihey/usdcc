@@ -1,4 +1,4 @@
-// The timeline (docs/ANIMATION.md phase 1): the ruler and the range slider, the transport
+// The timeline (docs/done/ANIMATION.md phase 1): the ruler and the range slider, the transport
 // on the current stage, the bar under the dock area, and what follows the stage's time:
 // the viewport, its HUD, the Attribute Editor and a session. Runs in usdcc_ui_tests (Qt's
 // offscreen platform); the viewport is never shown, so nothing here needs GL.
@@ -562,7 +562,7 @@ USDCC_TEST(attributes_show_the_value_at_the_stage_time) {
     CHECK(size != nullptr, "the size row has a number field");
     if (!size) return;
     CHECK(isNear(size->value(), 1.0), "at the stage's time, its first sample (%g)", size->value());
-    CHECK(!size->isReadOnly(), "animated, and editable: an edit sets a key (docs/ANIMATION.md §4.5)");
+    CHECK(!size->isReadOnly(), "animated, and editable: an edit sets a key (docs/done/ANIMATION.md §4.5)");
 
     stage->setTime(5.0);
     QTest::qWait(150);
@@ -690,7 +690,7 @@ USDCC_TEST(timeline_loops_in_a_shortened_range) {
     playback.setMode(PlaybackMode::EveryFrame);
 }
 
-// Keys (docs/ANIMATION.md phase 2): the selection's keys on the ruler, next and previous key,
+// Keys (docs/done/ANIMATION.md phase 2): the selection's keys on the ruler, next and previous key,
 // Set Key on the selection's transform, auto-key, and a row's key button and menu.
 USDCC_TEST(timeline_keys) {
     TestSettings settings;

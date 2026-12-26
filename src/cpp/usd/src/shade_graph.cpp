@@ -211,7 +211,7 @@ Draft readShader(const UsdPrim& prim) {
     } else {
         TfToken id;
         shader.GetShaderId(&id);
-        // An MDL shader names a module instead (docs/MATERIAL_EDITOR.md §3.5).
+        // An MDL shader names a module instead (docs/done/MATERIAL_EDITOR.md §3.5).
         const std::string mdl = id.IsEmpty() ? MdlCatalog::instance().whyNoDefinition(shader) : std::string();
         node.subtitle = !id.IsEmpty() ? id.GetString() : !mdl.empty() ? std::string("MDL")
                                                                       : std::string("No definition");
@@ -712,7 +712,8 @@ std::vector<ShaderInputInfo> shaderInputs(const UsdPrim& prim) {
                     if (!option.IsEmpty()) info.options.push_back(option);
                 }
             } else if (!info.type.IsArray() && scalar == SdfValueTypeNames->Int) {
-                // Named numbers, "name:value", as an MDL enum's (docs/MATERIAL_EDITOR.md §3.5).
+                // Named numbers, "name:value", as an MDL enum's
+                // (docs/done/MATERIAL_EDITOR.md §3.5).
                 for (const auto& [option, value] : property->GetOptions()) {
                     try {
                         std::size_t used = 0;

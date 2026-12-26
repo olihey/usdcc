@@ -1,6 +1,6 @@
 #pragma once
 
-// Drawing a primvar in the viewport as lines (docs/PRIMVAR_VISUALIZERS.md): what of a prim can
+// Drawing a primvar in the viewport as lines (docs/done/PRIMVAR_VISUALIZERS.md): what of a prim can
 // be drawn, the visualizers that draw it, matched on the prim's type, the data's name, role and
 // interpolation, and what they make of it. Qt-free: the viewport reads a prim's data on the
 // main thread (readVisualizerInput()) and builds its lines on a worker.
@@ -159,8 +159,8 @@ struct PrimvarVisualizer {
     PXR_NS::GfVec4f color{1.0f, 1.0f, 1.0f, 1.0f};
 };
 
-// The visualizers: the built-in ones (docs/PRIMVAR_VISUALIZERS.md §4) and plugins'. Changed on the
-// main thread only, between frames.
+// The visualizers: the built-in ones (docs/done/PRIMVAR_VISUALIZERS.md §4) and plugins'. Changed on
+// the main thread only, between frames.
 class PrimvarVisualizers {
 public:
     static PrimvarVisualizers& instance();

@@ -1,6 +1,6 @@
 """Checks a build made with `tools/build.py --without all --without-rtx`: that it has no
 optional feature (build/features.json), and that its usdcc_node starts and lists each as
-left out (docs/BUILD_OPTIONS.md). Nothing is deployed, so USD's libraries come from its install.
+left out (docs/in-progress/BUILD_OPTIONS.md). Nothing is deployed, so USD's libraries come from its install.
 
     python tools/ci/check_features_left_out.py --usd-install C:\\deps\\usd
 """

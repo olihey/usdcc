@@ -1,4 +1,4 @@
-// The V-Ray Render plugin (src/plugins/vray_render, docs/VRAY_RENDER.md) with its
+// The V-Ray Render plugin (src/plugins/vray_render, docs/done/VRAY_RENDER.md) with its
 // helper's fake renderer: the panel starts the helper, sends it the stage, the
 // camera and the size, shows what comes back, follows the viewport and edits, and
 // ends the helper when it closes. Needs no V-Ray. Needs PySide6, like the other
@@ -237,8 +237,8 @@ builtins.vray_exported = (exported.GetMetadata("renderSettingsPrimPath"),
     CHECK(evaluated("(lambda s: bool(s.GetPrimAtPath('/Added')))(vray_Usd.Stage.Open(vray_test.files._files[-1]))") == "True",
           "with the edit");
 
-    // Render Settings (docs/VRAY_RENDER.md §5.1): the panel's settings, in the options menu, sent
-    // to the helper as they change, with no new export.
+    // Render Settings (docs/done/VRAY_RENDER.md §5.1): the panel's settings, in the options menu,
+    // sent to the helper as they change, with no new export.
     CHECK(run(R"(
 import builtins
 builtins.vray_commands = []
@@ -342,7 +342,7 @@ builtins.vray_broken = broken
     forgetExampleModules();
 }
 
-// V-Ray for final renders (final.py, docs/VRAY_RENDER.md section 10), with the helper's fake
+// V-Ray for final renders (final.py, docs/done/VRAY_RENDER.md section 10), with the helper's fake
 // renderer: the plugin adds the renderer and takes it away, a job in two tiles renders through
 // one helper, the setting reaches it, and the tiles go where they belong.
 USDCC_TEST(vray_final_render) {

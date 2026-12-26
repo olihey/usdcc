@@ -13,7 +13,7 @@ namespace usdcc::usd {
 
 // Editing operations on a prim's transform-op stack (xformOpOrder and the
 // xformOp:* attributes), as used by the attribute editor's Transform section —
-// docs/ATTRIBUTE_EDITOR.md §6. Qt-free and undo-agnostic: callers wrap each
+// docs/done/ATTRIBUTE_EDITOR.md §6. Qt-free and undo-agnostic: callers wrap each
 // call in an UndoManager edit. Every mutating call returns false (changing
 // nothing) when the request doesn't apply, e.g. an index out of range.
 //

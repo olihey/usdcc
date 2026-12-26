@@ -57,7 +57,7 @@ bool saveStageInteractively(const StageRefPtr& stage, QWidget* parent) {
                            "{} has no unsaved changes.", name);
         return true;
     }
-    // Validation/beforeSave (docs/VALIDATION.md §3.3).
+    // Validation/beforeSave (docs/in-progress/VALIDATION.md §3.3).
     if (!validation::confirmValidated(stage, validation::Gate::Save, parent)) return false;
     QString error;
     if (!layer_actions::saveAll(stage, &error)) {
@@ -76,7 +76,8 @@ bool saveStageInteractively(const StageRefPtr& stage, QWidget* parent) {
 
 StageRefPtr saveStageAsInteractively(StageManager& stageManager, const StageRefPtr& stage, QWidget* parent) {
     if (!stage) return {};
-    // On disk or on a server (docs/ASSET_PICKER.md §5): where the stage is, to start with.
+    // On disk or on a server (docs/in-progress/ASSET_PICKER.md §5): where the stage is, to start
+    // with.
     const PXR_NS::SdfLayerHandle root = stage->usdStage()->GetRootLayer();
     const std::string real = root->GetRealPath();
     AssetPickerOptions options;

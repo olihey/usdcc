@@ -642,7 +642,7 @@ CopiedKeys& keyClipboard() {
     return clipboard;
 }
 
-// --- One attribute's animation onto any other (docs/VALUE_CLIPBOARD.md §7.3) -------------------
+// --- One attribute's animation onto any other (docs/done/VALUE_CLIPBOARD.md §7.3) --------------
 
 namespace {
 

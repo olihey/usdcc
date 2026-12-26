@@ -29,7 +29,7 @@ class StageManager;
 class UndoManager;
 class UsdaPreviewDialog;
 
-// The Schemas panel (docs/SCHEMAS.md §4): every schema USD has registered, by
+// The Schemas panel (docs/done/SCHEMAS.md §4): every schema USD has registered, by
 // plugin, typed schemas nested by inheritance and API schemas after them; for
 // the chosen one its kind, plugin, inheritance, built-in and auto-applied APIs,
 // documentation and properties, each with the schema that declares it. Names
@@ -45,7 +45,7 @@ class UsdaPreviewDialog;
 //
 // Schema Libraries lists the codeless libraries usdcc can edit, each with its
 // state (SchemaLibraries); Edit opens the Schema Editor in place of the
-// details (docs/SCHEMAS.md §5), New Schema Library makes one and Delete
+// details (docs/done/SCHEMAS.md §5), New Schema Library makes one and Delete
 // Library removes one.
 //
 // USD can't unload a schema, so one removed from its library, or whose library
@@ -98,12 +98,12 @@ public:
     bool applyToSelection(const QString& schema);
 
     // The stage's prims that author one of API schema `schema`'s properties
-    // without having it applied (a schema made from them, docs/SCHEMAS.md §6).
+    // without having it applied (a schema made from them, docs/done/SCHEMAS.md §6).
     std::vector<PXR_NS::SdfPath> primsWithAttributesOf(const QString& schema) const;
     // Applies it to all of those, one undo step. Whether anything was applied.
     bool applyToPrimsWithItsAttributes(const QString& schema);
 
-    // The Schema Editor (docs/SCHEMAS.md §5).
+    // The Schema Editor (docs/done/SCHEMAS.md §5).
     SchemaLibraryEditor* editor() const { return m_editor; }
     bool isEditing() const;
     // Opens library `library` in the editor, at `schema` if given; false if it

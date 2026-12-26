@@ -1,6 +1,6 @@
 #pragma once
 
-// Studio configs (docs/STUDIO_CONFIG.md): JSON files a studio hosts, read when usdcc starts,
+// Studio configs (docs/done/STUDIO_CONFIG.md): JSON files a studio hosts, read when usdcc starts,
 // that lock settings, give defaults, and add folders of plugins, startup scripts, workspaces,
 // validation rules and themes, required plugins, asset servers and environment variables.
 // Several apply at once, in order from general to specific:
@@ -165,7 +165,7 @@ struct StudioInfo {
     const std::string& shownName() const { return label.empty() ? name : label; }
 };
 
-// What the configs come to together (docs/STUDIO_CONFIG.md §4):
+// What the configs come to together (docs/done/STUDIO_CONFIG.md §4):
 //   - a locked setting is the first config's that locks it;
 //   - a default is the last config's, and a lock beats a default;
 //   - lists are joined in order, without duplicates;

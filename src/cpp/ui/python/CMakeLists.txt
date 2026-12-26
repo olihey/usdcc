@@ -1,5 +1,5 @@
 # usdcc.ui Python bindings (Shiboken6) — milestone M1, used by M7's
-# Python-made side panels (docs/SCRIPTING.md §8).
+# Python-made side panels (docs/done/SCRIPTING.md §8).
 #
 # PySide6/Shiboken6's own Qt binaries are a *different compiled build* of Qt
 # than vcpkg's (different vendor, different build flags) even at the same

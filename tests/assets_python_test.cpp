@@ -1,6 +1,6 @@
-// usdcc.assets (docs/REMOTE_ASSETS.md §10): the resolver context for Usd.Stage.Open(), and
-// listing and looking up, over a transport in memory for fake://. And commands on asset paths
-// (docs/ASSET_PATH_ACTIONS.md §5): added, shown by scheme, run, and rewriting a path where
+// usdcc.assets (docs/in-progress/REMOTE_ASSETS.md §10): the resolver context for Usd.Stage.Open(),
+// and listing and looking up, over a transport in memory for fake://. And commands on asset paths
+// (docs/done/ASSET_PATH_ACTIONS.md §5): added, shown by scheme, run, and rewriting a path where
 // it's written.
 #include "python_test_app.h"
 #include "test_harness.h"
@@ -61,7 +61,8 @@ public:
         if (entry.ok()) std::ofstream(into, std::ios::binary) << files[endpoint.id][path];
         return entry;
     }
-    // A server's own operations (docs/ASSET_PATH_ACTIONS.md §6): "echo" answers with what it got.
+    // A server's own operations (docs/done/ASSET_PATH_ACTIONS.md §6): "echo" answers with what it
+    // got.
     Result<std::string> call(const Endpoint& endpoint, const std::string& path, const std::string& operation,
                              const std::string& json, Cancel& cancel) override {
         if (endpoint.id == "down") return Result<std::string>::failure(Status::Unreachable, "no answer");
@@ -128,7 +129,7 @@ assert a.environments() == ["down", "locked", "prod", "slow", "test"], a.environ
 assert a.default_environment() == "prod"
 prod, test = a.context(), a.context("test")
 assert prod.environment == "prod", prod.environment
-# The name the environment gives, and each server by its id (docs/REMOTE_ASSETS.md §4.1).
+# The name the environment gives, and each server by its id (docs/in-progress/REMOTE_ASSETS.md §4.1).
 assert test.names("fake") == ["down", "locked", "prod", "slow", "studio", "test"], test.names("fake")
 assert prod == a.context("prod") and prod != test and hash(prod) == hash(a.context("prod"))
 assert "test" in repr(test), repr(test)
@@ -218,7 +219,7 @@ assert len(during) >= 3, (len(during), end - start)
 }
 
 // A server's own operations, what the user may do, forgetting, and in_background
-// (docs/ASSET_PATH_ACTIONS.md §6, §7): from Python, with the login left in C++.
+// (docs/done/ASSET_PATH_ACTIONS.md §6, §7): from Python, with the login left in C++.
 USDCC_TEST(python_assets_server_calls) {
     Servers servers;
     CHECK(python(R"PY(
@@ -282,7 +283,7 @@ assert a.remove_path_action("test.label")
           "the Python checks pass");
 }
 
-// A resolver's revisions from Python (docs/ASSET_PATH_ACTIONS.md §4): its versioning's three
+// A resolver's revisions from Python (docs/done/ASSET_PATH_ACTIONS.md §4): its versioning's three
 // calls, the list asked of the server the path is on, a failure an error.
 USDCC_TEST(python_assets_revisions) {
     Servers servers;
@@ -325,7 +326,7 @@ try:
     assert versions.asked[-1][0] == "/shot.usda" and versions.asked[-1][1], versions.asked
     assert a.labels("fake://studio/shot.usda", environment="test") is None, "a versioning without a list of labels"
 
-    # The labels its server has (docs/REVISION_LABELS.md section 4.4).
+    # The labels its server has (docs/done/REVISION_LABELS.md section 4.4).
     class Listed(Versions):
         def labels(self, server):
             self.asked.append(("labels", server))
@@ -485,8 +486,8 @@ assert not [action for action in a.path_actions() if action.id.startswith("test.
           "add_path_action(), what a menu shows, running one, rewriting the path");
 }
 
-// docs/ASSET_PATH_ACTIONS.md §5.5: commands on the servers, for the status bar's environment menu
-// and the Asset Servers editor's row menu.
+// docs/done/ASSET_PATH_ACTIONS.md §5.5: commands on the servers, for the status bar's environment
+// menu and the Asset Servers editor's row menu.
 USDCC_TEST(python_assets_server_actions) {
     Servers servers;
     CHECK(python(R"PY(

@@ -36,7 +36,7 @@ public:
     QRect checkRect(const QStyleOptionViewItem& option, const QModelIndex& index) const;
 
     // Dots by a row's name, in the colors of the peers who have its prim selected on
-    // a shared stage (docs/SHARED_STAGE.md §8). Unset: none.
+    // a shared stage (docs/done/SHARED_STAGE.md §8). Unset: none.
     void setPeerMarks(std::function<std::vector<QColor>(const QModelIndex&)> marks) { m_peerMarks = std::move(marks); }
 
 protected:

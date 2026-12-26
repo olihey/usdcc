@@ -164,7 +164,7 @@ QString errorsSince(TfErrorMark& mark, const QString& fallback) {
 }
 
 // `file` written to `url` on its server, through the bound context: to the first server of
-// its stack that isn't read-only (docs/REMOTE_ASSETS.md §6).
+// its stack that isn't read-only (docs/in-progress/REMOTE_ASSETS.md §6).
 bool writeToServer(const QString& file, const std::string& url, QString* error) {
     TfErrorMark mark;
     ArResolver& resolver = ArGetResolver();
@@ -214,7 +214,7 @@ bool usesOtherFiles(const QString& file) {
 }
 
 // The host's asset environment, when it's known here; empty (the default) otherwise
-// (docs/ASSET_SOURCES.md §8).
+// (docs/in-progress/ASSET_SOURCES.md §8).
 std::string environmentFor(const SharedStageInfo& info) {
     const std::string environment = info.assetEnvironment.toStdString();
     return hasAssetEnvironment(environment) ? environment : std::string();

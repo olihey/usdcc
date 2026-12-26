@@ -1,4 +1,4 @@
-// The other places a file can be dropped (docs/FILE_DROP.md §2): a widget made to take
+// The other places a file can be dropped (docs/done/FILE_DROP.md §2): a widget made to take
 // files, the Attribute Editor's Composition section and its file fields, the Layer
 // Editor's tree, and a viewport with no stage. Runs in usdcc_ui_tests (Qt's offscreen
 // platform), with the events a drag sends and no drag of the system's.

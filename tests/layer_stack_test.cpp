@@ -1,4 +1,4 @@
-// layerTree() and the stage's edit target (docs/LAYER_EDITOR.md §2, §3): the
+// layerTree() and the stage's edit target (docs/done/LAYER_EDITOR.md §2, §3): the
 // session and root layers with nested sublayers strongest first, in-memory,
 // dirty, missing and muted ones; setting the edit target to a layer of the
 // stack (and not to one outside it or muted), with its notice.

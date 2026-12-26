@@ -1,4 +1,4 @@
-// A plugin's tab in the Script Editor (docs/PLUGIN_DEV.md): the tree, its own tabs,
+// A plugin's tab in the Script Editor (docs/done/PLUGIN_DEV.md): the tree, its own tabs,
 // Reload saving first, the session, and files changing on disk.
 #include "python_test_app.h"
 #include "test_harness.h"

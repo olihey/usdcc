@@ -1,10 +1,10 @@
 #pragma once
 
-// The Render Queue side panel (docs/FINAL_RENDER.md §5.2): the scheduler's jobs and their
+// The Render Queue side panel (docs/done/FINAL_RENDER.md §5.2): the scheduler's jobs and their
 // tasks, with who renders each and how far it is, and below them a frame through the view
 // transform: the newest one as it's written, or the one double-clicked, read from its file.
 // Below the scheduler's jobs, each render queue server's jobs under its name
-// (docs/RENDER_NODE.md §4.4), whose Cancel, Retry and Remove go to the queue. Jobs and
+// (docs/in-progress/RENDER_NODE.md §4.4), whose Cancel, Retry and Remove go to the queue. Jobs and
 // frames have a context menu: their folder and files, a viewer, and Share to a chat room.
 
 #include "usdcc/core/export.h"
@@ -50,7 +50,7 @@ struct USDCC_USD_UI_API LoadedFrame {
     QString error;
 };
 // Reads `path`, scaled to fit `maxSide` (0: as it is): an EXR's `layer` when given (an AOV but
-// a product's first, docs/FINAL_RENDER.md §4.3), else its plain channels. Safe on any thread.
+// a product's first, docs/done/FINAL_RENDER.md §4.3), else its plain channels. Safe on any thread.
 USDCC_USD_UI_API LoadedFrame loadFrameFile(const QString& path, int maxSide, const QString& layer = QString());
 // `frame` as it looks: through the view transform when it's linear, 8 bits a channel.
 USDCC_USD_UI_API QImage displayImage(const LoadedFrame& frame);

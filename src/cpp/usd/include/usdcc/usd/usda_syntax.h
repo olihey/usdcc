@@ -10,7 +10,7 @@
 
 namespace usdcc::usd::usda {
 
-// USDA syntax for the USDA view's highlighter (docs/USDA_VIEW.md §3).
+// USDA syntax for the USDA view's highlighter (docs/in-progress/USDA_VIEW.md §3).
 enum class Token {
     Keyword,
     Type,
@@ -46,7 +46,7 @@ std::vector<Span> tokenize(QStringView line, State* state);
 // i of the text.
 std::vector<std::uint8_t> lineStates(std::string_view text);
 
-// Where each prim is defined in a USDA text (docs/USDA_VIEW.md §6): its path
+// Where each prim is defined in a USDA text (docs/in-progress/USDA_VIEW.md §6): its path
 // ("/World/Chair") to the line of its def, over or class, 0-based. Prims in
 // a variant ("/World{look=red}Chair") are listed by their path without the
 // variant selection, the first one written winning. One pass, following

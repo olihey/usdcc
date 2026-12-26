@@ -1,5 +1,5 @@
-"""V-Ray's shader nodes for the Material Editor (docs/MATERIAL_EDITOR.md section 3.4,
-docs/VRAY_RENDER.md section 8).
+"""V-Ray's shader nodes for the Material Editor (docs/done/MATERIAL_EDITOR.md section 3.4,
+docs/done/VRAY_RENDER.md section 8).
 
 V-Ray's USD bundle registers no shader definitions, so the editor would know no V-Ray
 node. This makes them: V-Ray's plugininfo.exe describes every plugin as JSON, without

@@ -1,4 +1,4 @@
-// The Script Editor panel (docs/SCRIPTING.md phase 3): PythonHighlighter,
+// The Script Editor panel (docs/done/SCRIPTING.md phase 3): PythonHighlighter,
 // CodeEditor's indentation and comments, and ScriptEditorSidePanel's runs,
 // output, kept variables, files and persistence. Runs offscreen in
 // usdcc_python_tests.

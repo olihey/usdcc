@@ -1,4 +1,4 @@
-"""An example plugin (docs/ASSET_PATH_ACTIONS.md section 5): commands on asset paths, in Python.
+"""An example plugin (docs/done/ASSET_PATH_ACTIONS.md section 5): commands on asset paths, in Python.
 
 For a studio's own share, where a file's versions sit side by side, numbered in their names:
 ``chair_v003.usda``, ``chair_v004.usda``. No server and no resolver of its own. Every menu of an
@@ -20,7 +20,7 @@ What it shows how to do:
   the refused sites);
 - do several files in one go with ``run_many``.
 
-A menu mustn't wait (docs/ASSET_PATH_ACTIONS.md section 7): ``disabled`` lists the file's
+A menu mustn't wait (docs/done/ASSET_PATH_ACTIONS.md section 7): ``disabled`` lists the file's
 folder, which is quick on a local disk. On a slow share, do that in ``run`` instead.
 """
 

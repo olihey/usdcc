@@ -1,4 +1,4 @@
-"""The logins over the API (docs/ASSET_SERVER_WEB.md §5.4): what `usdcc-assetserver users` does, and
+"""The logins over the API (docs/done/ASSET_SERVER_WEB.md §5.4): what `usdcc-assetserver users` does, and
 rights changed without a new token, and one token taken back. All of it for who runs the server.
 """
 

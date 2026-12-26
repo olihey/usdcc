@@ -1,8 +1,8 @@
 #pragma once
 
-// A final render job (docs/FINAL_RENDER.md §4): a snapshot of the stage, what its RenderSettings
-// prim resolved to, the frames, and the tasks, a frame or a tile of one each. Made on the UI
-// thread when the job is submitted; later edits to the stage don't reach it.
+// A final render job (docs/done/FINAL_RENDER.md §4): a snapshot of the stage, what its
+// RenderSettings prim resolved to, the frames, and the tasks, a frame or a tile of one each. Made
+// on the UI thread when the job is submitted; later edits to the stage don't reach it.
 
 #include "usdcc/core/export.h"
 #include "usdcc/usd/render/final_renderer.h"
@@ -57,7 +57,7 @@ struct USDCC_RENDER_API RenderJob {
     std::string settingsName;  // the RenderSettings prim's name, or "default"
     std::string rendererId;
     std::string rendererName;
-    // The job's own folder (docs/FINAL_RENDER.md §4.3): a relative output pattern goes in it,
+    // The job's own folder (docs/done/FINAL_RENDER.md §4.3): a relative output pattern goes in it,
     // under the output folder, and <job> names it. Empty: no folder of its own.
     std::string folderName;
     ResolvedSpec spec;
@@ -85,7 +85,8 @@ struct USDCC_RENDER_API JobRequest {
     PXR_NS::UsdStageRefPtr stage;
     // Empty: the pass's, else the stage's default RenderSettings, else defaults.
     PXR_NS::SdfPath settings;
-    // The RenderPass prim to render (docs/RENDER_PASSES.md §4.1); empty: none, the full scene.
+    // The RenderPass prim to render (docs/in-progress/RENDER_PASSES.md §4.1); empty: none, the full
+    // scene.
     PXR_NS::SdfPath pass;
     // Which frames: the stage's current time, or the prim's frame range (the stage's when it
     // has none).
@@ -114,7 +115,7 @@ USDCC_RENDER_API RenderJobPtr makeRenderJob(const JobRequest& request, std::stri
 USDCC_RENDER_API std::vector<PixelRect> tileRegions(int width, int height, int tilesX, int tilesY, int overlap,
                                                     std::vector<PixelRect>* cores);
 
-// The file a frame of a product (and, for PNG, an AOV) goes to (docs/FINAL_RENDER.md §4.3).
+// The file a frame of a product (and, for PNG, an AOV) goes to (docs/done/FINAL_RENDER.md §4.3).
 USDCC_RENDER_API std::string outputPath(const RenderJob& job, const ProductSpec& product, const std::string& aov,
                                         double frame);
 // What names a job's files when neither its settings nor its product does.

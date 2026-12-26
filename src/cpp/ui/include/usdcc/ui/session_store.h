@@ -13,7 +13,7 @@
 
 namespace usdcc::ui {
 
-// A session's file (docs/SESSIONS.md §3): one JSON object, everything inside it.
+// A session's file (docs/done/SESSIONS.md §3): one JSON object, everything inside it.
 namespace session {
 inline constexpr const char* kFormat = "usdcc-session";
 // Raised when a change would make an older app misread a newer file.
@@ -55,7 +55,7 @@ struct SessionInfo {
     QString problem;      // session::problem(), for one that can't load
 };
 
-// The sessions folder (docs/SESSIONS.md §3.1): one <name>.json per session.
+// The sessions folder (docs/done/SESSIONS.md §3.1): one <name>.json per session.
 class USDCC_UI_API SessionStore {
 public:
     // `folder` empty: <AppLocalData>/sessions.

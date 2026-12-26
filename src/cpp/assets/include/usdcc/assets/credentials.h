@@ -1,6 +1,6 @@
 #pragma once
 
-// Credentials (docs/REMOTE_ASSETS.md §8). The configuration names a credential id;
+// Credentials (docs/in-progress/REMOTE_ASSETS.md §8). The configuration names a credential id;
 // a provider turns it into a secret when a transport needs one. Secrets are never
 // logged, and never part of a context.
 
@@ -80,7 +80,7 @@ std::optional<Credential> credentialFromVariables(const std::string& id);
 // Prefixes (credentialVariablePrefix()) two configured ids share: neither reads them.
 void setAmbiguousCredentialVariables(std::set<std::string> prefixes);
 
-// aws and aws:<profile>: from AWS's own files (docs/S3_RESOLVER.md §4.2), never saved here.
+// aws and aws:<profile>: from AWS's own files (docs/done/S3_RESOLVER.md §4.2), never saved here.
 bool isAwsCredential(const std::string& id);
 
 // The credential id of a server named by its address, when the configuration names none

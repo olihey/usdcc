@@ -1,5 +1,5 @@
 """Labels: the list a library has, unique and shared ones on a file's revisions, and the labels
-in a folder's listing (docs/REVISION_LABELS.md §3)."""
+in a folder's listing (docs/done/REVISION_LABELS.md §3)."""
 
 from __future__ import annotations
 

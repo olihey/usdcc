@@ -1,4 +1,4 @@
-# The asset server of docs/ASSET_SERVER.md, in a container.
+# The asset server of docs/in-progress/ASSET_SERVER.md, in a container.
 #
 #   docker build -t usdcc-assetserver src/usdcc_assetserver
 #   docker run --rm -e USDCC_ASSETSERVER_STORE_ACCESS_KEY -e USDCC_ASSETSERVER_STORE_SECRET_KEY usdcc-assetserver \

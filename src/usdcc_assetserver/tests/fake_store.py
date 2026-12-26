@@ -1,4 +1,4 @@
-"""An S3 store in memory, for the tests that have no store (docs/ASSET_SERVER_IMPLEMENTATION.md §5.1).
+"""An S3 store in memory, for the tests that have no store (docs/in-progress/ASSET_SERVER_IMPLEMENTATION.md §5.1).
 
 It answers HTTP requests as a store does, behind httpx's own transport for tests, so the
 server's real Store is what talks to it: signatures are checked, conditions and hashes obeyed,
@@ -39,7 +39,7 @@ class Version:
 
     @property
     def etag(self) -> str:
-        # Not for security: an S3 ETag of one upload is the content's MD5 (docs/ASSET_SERVER.md §2.2).
+        # Not for security: an S3 ETag of one upload is the content's MD5 (docs/in-progress/ASSET_SERVER.md §2.2).
         return '"' + hashlib.md5(self.data, usedforsecurity=False).hexdigest() + '"'
 
 

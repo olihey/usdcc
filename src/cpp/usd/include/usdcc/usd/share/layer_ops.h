@@ -1,6 +1,6 @@
 #pragma once
 
-// A layer's changes as ops, and a batch of them as bytes (docs/SHARED_STAGE.md §4).
+// A layer's changes as ops, and a batch of them as bytes (docs/done/SHARED_STAGE.md §4).
 //
 // An op is one call a layer makes to its state delegate (SdfLayerStateDelegateBase):
 // a field set, a spec created, a child pushed, ... Replaying a layer's ops, in order,

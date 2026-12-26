@@ -16,9 +16,9 @@ import comments
 EM_DASH = "\u2014"
 
 
-def rules(source, doc_names=frozenset()):
+def rules(source, doc_paths=None):
     """The rules `source` breaks, in the order of its lines."""
-    return [finding.rule for finding in comments.check(source, doc_names)]
+    return [finding.rule for finding in comments.check(source, doc_paths)]
 
 
 class FindingComments(unittest.TestCase):
@@ -104,14 +104,19 @@ class Rules(unittest.TestCase):
         self.assertEqual(rules("// Frames 1-2, and -1 for none.\n"), [])
 
     def test_encoding(self):
-        self.assertEqual(rules("// docs/USDA_VIEW.md \u00c2\u00a75: timed.\n"), ["encoding"])
+        self.assertEqual(rules("// docs/in-progress/USDA_VIEW.md \u00c2\u00a75: timed.\n"), ["encoding"])
         self.assertEqual(rules("// 2 \u00c3\u2014 2 tiles.\n"), ["encoding"])
-        self.assertEqual(rules("// docs/USDA_VIEW.md §5: 2 × 2 tiles.\n"), [])
+        self.assertEqual(rules("// docs/in-progress/USDA_VIEW.md §5: 2 × 2 tiles.\n"), [])
 
     def test_doc_ref(self):
-        pages = frozenset({"PEERS.md"})
+        pages = {"PEERS.md": "docs/done/PEERS.md", "ASSET_SERVER.md": "docs/in-progress/ASSET_SERVER.md"}
         self.assertEqual(rules("// A room (PEERS.md §5.3).\n", pages), ["doc-ref"])
-        self.assertEqual(rules("// A room (docs/PEERS.md §5.3), then §6.\n", pages), [])
+        self.assertEqual(rules("// A room (docs/done/PEERS.md §5.3), then §6.\n", pages), [])
+        # The page has moved to another folder.
+        self.assertEqual(rules("// A room (docs/PEERS.md §5.3).\n", pages), ["doc-ref"])
+        self.assertEqual(rules("// A room (docs/planned/PEERS.md §5.3).\n", pages), ["doc-ref"])
+        # A guide with the name of a page.
+        self.assertEqual(rules("// As docs/guides/ASSET_SERVER.md says.\n", pages), [])
         self.assertEqual(rules("// As CHANGELOG.md says.\n", pages), [])
 
     def test_banner(self):

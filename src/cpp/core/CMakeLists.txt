@@ -1,7 +1,7 @@
 # usdcc.core — cross-cutting types shared by the rest of the C++ tree.
 #
 # SHARED, unlike every other usdcc library: it holds process-wide state (the
-# LogHub, docs/LOGGING.md §2.2) that the exe, the Python extension modules and
+# LogHub, docs/done/LOGGING.md §2.2) that the exe, the Python extension modules and
 # later C++ plugins must all see as one instance. A static copy linked into
 # each of those DLLs would give each its own hub.
 add_library(usdcc_core SHARED
@@ -37,7 +37,7 @@ add_library(usdcc_core SHARED
 usdcc_add_version_source(usdcc_core)
 target_include_directories(usdcc_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_compile_definitions(usdcc_core PRIVATE USDCC_CORE_BUILD)
-# The features this build has (docs/BUILD_OPTIONS.md): buildFeatures() from the source
+# The features this build has (docs/in-progress/BUILD_OPTIONS.md): buildFeatures() from the source
 # usdcc_write_features() generated, and USDCC_FEATURE_<NAME>=0/1 for code that links this.
 target_sources(usdcc_core PRIVATE "${CMAKE_BINARY_DIR}/generated/build_features.cpp")
 target_compile_definitions(usdcc_core PUBLIC ${USDCC_FEATURE_DEFINITIONS})
@@ -54,7 +54,7 @@ function(usdcc_deploy_core_library target)
         # relink what uses it, which would leave a stale copy beside it.
         set(_commands COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${target}>")
         set(_libraries usdcc_core ${ARGN})
-        # usdcc_usd loads usdcc_assets (docs/REMOTE_ASSETS.md), and it libcurl and zlib.
+        # usdcc_usd loads usdcc_assets (docs/in-progress/REMOTE_ASSETS.md), and it libcurl and zlib.
         # vcpkg's own copy step only follows the program's direct dependencies. pugixml
         # is the WebDAV protocol's: OpenUSD loads a plugin's library with plain
         # LoadLibraryW, which doesn't look beside it, so what it needs goes here too.
@@ -96,7 +96,7 @@ function(usdcc_add_resources target)
 endfunction()
 
 # A usdcc library that plugins and the Python modules link: a DLL with its
-# functions exported (docs/PLUGINS.md §3.2). Data has to be marked (core/export.h).
+# functions exported (docs/done/PLUGINS.md §3.2). Data has to be marked (core/export.h).
 function(usdcc_export_library target)
     set_target_properties(${target} PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
     if(MSVC)

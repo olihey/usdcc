@@ -8,8 +8,8 @@
 
 namespace usdcc::scripting {
 
-// A pack as View > Side Panels > Plugins > Packs lists it (docs/USD_PLUGINS.md §10): one the release
-// of this usdcc offers, or one that is installed.
+// A pack as View > Side Panels > Plugins > Packs lists it (docs/in-progress/USD_PLUGINS.md §10):
+// one the release of this usdcc offers, or one that is installed.
 struct PackListing {
     enum class State {
         NotInstalled,    // offered, not here

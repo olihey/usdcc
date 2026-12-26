@@ -138,7 +138,7 @@ USDCC_TEST(rtx_native_runtime_identity) {
 }
 
 // The runtime's own MDL library, which the Material Editor searches too
-// (docs/MATERIAL_EDITOR.md §3.5, milestone B): only the folders that are there.
+// (docs/done/MATERIAL_EDITOR.md §3.5, milestone B): only the folders that are there.
 USDCC_TEST(rtx_native_runtime_mdl_folders) {
     QTemporaryDir dir;
     CHECK(usdcc::rtx::runtimeMdlFolders({dir.path(), QString()}).isEmpty(), "none in a package without them");
@@ -286,7 +286,7 @@ USDCC_TEST(rtx_native_panel_controller_without_sdk) {
 }
 
 namespace {
-// A frame that can be read back (docs/VIEWPORT_BROADCAST.md §11.10): a plain color, counted.
+// A frame that can be read back (docs/done/VIEWPORT_BROADCAST.md §11.10): a plain color, counted.
 struct ReadFrame : Frame {
     ReadFrame(QColor value, std::shared_ptr<std::atomic<int>> counter, bool failing = false)
         : color(value), reads(std::move(counter)), fails(failing) {}

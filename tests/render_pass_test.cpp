@@ -1,5 +1,6 @@
-// Render passes (docs/RENDER_PASSES.md): a RenderPass prim read and checked, the Pass tab's lists
-// written and read back, which lights a pass has, and copies of passes and render settings.
+// Render passes (docs/in-progress/RENDER_PASSES.md): a RenderPass prim read and checked, the Pass
+// tab's lists written and read back, which lights a pass has, and copies of passes and render
+// settings.
 #include "test_harness.h"
 
 #include "usdcc/usd/render/render_pass.h"
@@ -93,7 +94,7 @@ USDCC_TEST(render_pass_read) {
     CHECK(!readRenderPass(stage, first, &error) && error.find("comp.nk") != std::string::npos, "another program's: %s", error.c_str());
 }
 
-// Each row of docs/RENDER_PASSES.md §5.2, written and read back.
+// Each row of docs/in-progress/RENDER_PASSES.md §5.2, written and read back.
 USDCC_TEST(render_pass_lists) {
     UsdStageRefPtr stage = sceneStage();
     const UsdPrim pass = stage->GetPrimAtPath(createRenderPass(stage, "beauty", SdfPath()));

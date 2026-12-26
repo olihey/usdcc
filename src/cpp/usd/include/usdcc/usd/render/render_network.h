@@ -1,6 +1,6 @@
 #pragma once
 
-// Distributed final renders (docs/FINAL_RENDER.md §7): usdcc instances in the same
+// Distributed final renders (docs/done/FINAL_RENDER.md §7): usdcc instances in the same
 // render_queue rooms (peers::RoomType::RenderQueue) render each other's tasks.
 //
 // - Every instance says in each room what it can render and what it is rendering: the
@@ -81,7 +81,7 @@ struct USDCC_RENDER_API RenderNode {
     bool node = false;  // takes jobs
     bool busy = false;
     // Renders a job's RenderPass. An instance from before passes doesn't say so: it would
-    // render the full scene (docs/RENDER_PASSES.md §4.5).
+    // render the full scene (docs/in-progress/RENDER_PASSES.md §4.5).
     bool passes = false;
     std::vector<Renderer> renderers;
     QStringList schemes;

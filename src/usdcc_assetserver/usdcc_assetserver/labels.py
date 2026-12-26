@@ -1,5 +1,5 @@
 """Labels: the names a library has for revisions, and the labels on a file's revisions
-(docs/REVISION_LABELS.md §3).
+(docs/done/REVISION_LABELS.md §3).
 
 A library has a list of the labels it knows, in the store with everything else of it:
 
@@ -90,7 +90,7 @@ def is_own(path: str) -> bool:
     """A path the server keeps for itself: the library's list of labels, and the revisions of files.
 
     The folder of the revisions is one, and so is everything under it. Nothing else in a
-    `.asset_info` is: docs/ASSET_SERVER.md §5.2.
+    `.asset_info` is: docs/in-progress/ASSET_SERVER.md §5.2.
     """
     return path == LIST_KEY or f"/{REVISIONS_FOLDER}/" in f"/{path}/"
 

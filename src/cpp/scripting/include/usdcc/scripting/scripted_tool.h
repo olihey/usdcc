@@ -10,7 +10,7 @@ namespace usdcc::scripting {
 struct PythonObject;
 
 // A viewport tool made in Python: a usdcc.tools.Tool subclass registered with
-// usdcc.tools.register_tool() (docs/PLUGINS.md §3.8). Forwards to the Python
+// usdcc.tools.register_tool() (docs/done/PLUGINS.md §3.8). Forwards to the Python
 // instance through bridge functions in src/python/usdcc/tools.py, which turn
 // plain numbers and strings into Gf and Sdf values; Pixar's and pybind11's
 // bindings can't share those types directly.

@@ -1,6 +1,6 @@
 #pragma once
 
-// Arnold in usdcc (docs/USD_PLUGINS.md §3): off unless Settings > Renderers >
+// Arnold in usdcc (docs/in-progress/USD_PLUGINS.md §3): off unless Settings > Renderers >
 // Arnold names an Arnold folder. The Arnold pack is in plugin/arnold, beside OpenUSD's
 // plugin/usd but not on its plugin path, as its shader registry plugin starts
 // the Arnold core when OpenUSD's shader registry is first used. A pack usdcc

@@ -39,7 +39,7 @@ from _common import (  # noqa: E402
 BUILD_DIR = REPO / "build"
 VCPKG_DIR = REPO / "external/vcpkg"
 # The features on by default that --without can leave out, as the top-level CMakeLists.txt
-# declares them with usdcc_feature() (docs/BUILD_OPTIONS.md). RTX Render, off by
+# declares them with usdcc_feature() (docs/in-progress/BUILD_OPTIONS.md). RTX Render, off by
 # default, has --with-rtx and --without-rtx.
 OPTIONAL_FEATURES = ["VIEWPORT_BROADCAST", "UV_VIEW", "HTTP", "WEBDAV", "S3", "ASSETSERVER", "FBX", "PHYSICS_JOLT", "VRAY_RENDER",
                      "BLENDER_MESH_TOOLS", "UPDATES", "PACKS", "EDITOR_LINK"]
@@ -70,17 +70,17 @@ def parser(description=None):
     result.add_argument("--without", action="append", default=[], metavar="FEATURE",
                         help="leave a feature out of the build, repeatable: "
                              + ", ".join(name.lower() for name in OPTIONAL_FEATURES) + ", or all"
-                             + " (docs/BUILD_OPTIONS.md). The next build without it has the feature again")
+                             + " (docs/in-progress/BUILD_OPTIONS.md). The next build without it has the feature again")
     result.add_argument("--without-tests", action="store_true",
                         help="skip the usdcc_tests executable and CTest registration; the next build "
                              "without this option builds them again")
     result.add_argument("--sanitize", nargs="?", const="address,undefined", default="", metavar="LIST",
                         help="build with sanitizers, for running the tests: address,undefined unless a list "
-                             "is given (docs/STABILITY.md). GCC or Clang only. The next build without this "
+                             "is given (docs/in-progress/STABILITY.md). GCC or Clang only. The next build without this "
                              "option is a normal one again; both rebuild everything")
     result.add_argument("--warnings-as-errors", action="store_true",
                         help="a compiler warning in usdcc's own code fails the build, as in CI "
-                             "(docs/BUILD_OPTIONS.md §13). The next build without this option is "
+                             "(docs/in-progress/BUILD_OPTIONS.md §13). The next build without this option is "
                              "without it again")
     result.add_argument("--clean", action="store_true", help="remove the build directory before configuring")
     result.add_argument("--run", action="store_true", help="launch usdcc after a successful build")
@@ -186,7 +186,7 @@ def main(argv=None, description=None):
     bootstrap = VCPKG_DIR / VCPKG_BOOTSTRAP
     if not bootstrap.is_file():
         # Not --recursive: none of ours needs its own submodules, and the Hydra Viewport
-        # Toolbox's is a second vcpkg we don't use (docs/HYDRA_VIEWPORT_TOOLBOX.md).
+        # Toolbox's is a second vcpkg we don't use (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md).
         print("vcpkg submodule not initialized, running git submodule update --init...")
         run(["git", "-C", REPO, "submodule", "update", "--init"])
     if not (VCPKG_DIR / VCPKG_EXE).is_file():
@@ -217,7 +217,7 @@ def main(argv=None, description=None):
             # The one the build folder already has, so a second run doesn't clash.
             generator = cache_value(BUILD_DIR, "CMAKE_GENERATOR") or ("Ninja" if shutil.which("ninja") else None)
 
-    # Features to leave out (docs/BUILD_OPTIONS.md): USDCC_BUILD_<NAME>=OFF each. Every
+    # Features to leave out (docs/in-progress/BUILD_OPTIONS.md): USDCC_BUILD_<NAME>=OFF each. Every
     # run says so for each feature named or not, so a build without --without has them again.
     without = {name.upper().replace("-", "_") for name in args.without}
     if "ALL" in without:

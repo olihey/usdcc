@@ -293,7 +293,7 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
     QObject::connect(resetLeadColor, &QToolButton::clicked, dialog,
                      [edit]() { edit([](ViewportDisplayOverrides& o) { o.leadColor.reset(); }); });
 
-    // How Hydra draws the stage (docs/VIEWPORT_DISPLAY.md): a row each, below the selection's.
+    // How Hydra draws the stage (docs/done/VIEWPORT_DISPLAY.md): a row each, below the selection's.
     // Each keeps itself up to date as refresh() does for the rows above.
     auto updates = std::make_shared<std::vector<std::function<void()>>>();
     int row = 8;
@@ -324,8 +324,8 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
     addChoice(QObject::tr("Complexity"), "displayComplexity", "resetComplexity", kComplexities, &complexityLabel,
               &HydraViewportWindow::DisplayOptions::complexity, &ViewportDisplayOverrides::complexity, true);
 
-    // The OCIO view (docs/COLOR_MANAGEMENT.md §3.3): the display's views, the one shown selected.
-    // The list follows Settings > Color Management, whose display has its own views.
+    // The OCIO view (docs/done/COLOR_MANAGEMENT.md §3.3): the display's views, the one shown
+    // selected. The list follows Settings > Color Management, whose display has its own views.
     {
         auto* views = new QComboBox(dialog);
         views->setObjectName(QStringLiteral("displayColorView"));
@@ -419,7 +419,7 @@ QDialog* makeDisplayDialog(ViewportViewPanel* panel) {
               &Options::lightGizmos, &Overrides::lightGizmos, true);
     addChoice(QObject::tr("Camera gizmos"), "displayCameraGizmos", "resetCameraGizmos", kGizmoDisplays, &gizmoDisplayLabel,
               &Options::cameraGizmos, &Overrides::cameraGizmos, true);
-    // The HUD (docs/VIEWPORT_HUD.md).
+    // The HUD (docs/done/VIEWPORT_HUD.md).
     addSwitch(QObject::tr("Show HUD"), "displayHud", "resetHud", &Options::hud, &Overrides::hud, true);
     addSwitch(QObject::tr("HUD: camera and renderer"), "displayHudCamera", "resetHudCamera", &Options::hudCamera,
               &Overrides::hudCamera, true);
@@ -477,7 +477,7 @@ std::optional<PXR_NS::VtValue> rendererValueFromJson(const PXR_NS::TfToken& plug
 // The Renderer Settings dialog: the current renderer's settings, each with a Reset button,
 // enabled while this viewport overrides it, that drops the override. Edits apply at once.
 // The settings of a renderer with hints are in a collapsible section per group
-// (docs/RENDERER_HINTS.md §4). Built again when the viewport switches renderer.
+// (docs/done/RENDERER_HINTS.md §4). Built again when the viewport switches renderer.
 QDialog* makeRendererSettingsDialog(ViewportViewPanel* panel) {
     auto* dialog = new QDialog(panel);
     dialog->setObjectName(QStringLiteral("viewportRendererSettingsDialog"));
@@ -940,8 +940,8 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
         makeActive();
         if (dockManager()) dockManager()->setDockWidgetFocused(this);
     });
-    // Files dragged in from the file manager (docs/FILE_DROP.md §3): a new prim under the
-    // default prim, at the point under the cursor.
+    // Files dragged in from the file manager (docs/done/FILE_DROP.md §3): a new prim under
+    // the default prim, at the point under the cursor.
     HydraViewportWindow::DropHandler dropHandler;
     // Not named `data`: QWidget has a member of that name, which GCC's -Wshadow reports.
     dropHandler.takes = [](const QMimeData* mime) { return !file_drop::droppedFiles(mime).empty(); };
@@ -989,7 +989,7 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
                 if (dockManager()) dockManager()->setDockWidgetFocused(this);
                 // this->: the constructor parameter `stageManager` shadows the accessor here.
                 if (modifiers.testFlag(Qt::AltModifier)) {
-                    // The drop menu (docs/FILE_DROP.md §5), where the files were let go.
+                    // The drop menu (docs/done/FILE_DROP.md §5), where the files were let go.
                     file_drop::showMenu(*this->stageManager(), *m_undoManager, dropStage, files, target, onto, QCursor::pos(), this);
                     return;
                 }
@@ -998,7 +998,7 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
             Qt::QueuedConnection);
     };
     m_viewport->setDropHandler(std::move(dropHandler));
-    // Delete, on the stage's selection, as in the Outliner (docs/PRIM_DELETE.md).
+    // Delete, on the stage's selection, as in the Outliner (docs/done/PRIM_DELETE.md).
     connect(m_viewport, &HydraViewportWindow::deleteRequested, this, [this]() {
         const StageRefPtr currentStageNow = currentStage();
         if (!m_undoManager || !currentStageNow) return;
@@ -1017,11 +1017,11 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
         runPendingFit();  // a resize: it may have a size now
     });
     connect(m_viewport, &HydraViewportWindow::firstFrameRendered, this, [this]() { runPendingFit(); });
-    // Looking through another camera (docs/VIEWPORT_CAMERA.md): the active camera changed.
+    // Looking through another camera (docs/done/VIEWPORT_CAMERA.md): the active camera changed.
     connect(m_viewport, &HydraViewportWindow::stageCameraChanged, this, [this]() {
         if (activeViewport() == this) activeViewportChanged()();
     });
-    // Drive (docs/VIEWPORT_CAMERA.md §2.2): each drag one undo step at the edit target; the
+    // Drive (docs/done/VIEWPORT_CAMERA.md §2.2): each drag one undo step at the edit target; the
     // camera set to the orbit camera as it moves; a stronger layer that hides it ends it.
     connect(m_viewport, &HydraViewportWindow::driveStarted, this, [this]() {
         const StageRefPtr currentStageNow = currentStage();
@@ -1068,7 +1068,7 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
                            "{} is no longer a camera of the stage: the viewport goes on from there with Persp.",
                            path.GetString());
     });
-    // A HUD label's menu, under it (docs/VIEWPORT_HUD.md §3).
+    // A HUD label's menu, under it (docs/done/VIEWPORT_HUD.md §3).
     connect(m_viewport, &HydraViewportWindow::hudMenuRequested, this, [this](HudItem item, QPoint globalPos) {
         makeActive();
         QMenu menu(window());
@@ -1116,10 +1116,10 @@ ViewportViewPanel::ViewportViewPanel(StageManager* stageManager, StageRefPtr sta
 
 void ViewportViewPanel::onStageChanged(const StageRefPtr& stage) {
     m_viewport->setStage(stage ? stage->usdStage() : PXR_NS::UsdStageRefPtr());
-    // The stage's time, which every panel on it shares (docs/ANIMATION.md §4.1).
+    // The stage's time, which every panel on it shares (docs/done/ANIMATION.md §4.1).
     m_viewport->setTime(stage ? stage->timeCode() : PXR_NS::UsdTimeCode::Default());
     m_timeConnection = {};
-    // Overlays get the stage's own state: the primvar elements (docs/PRIMVAR_VIEWER.md §9.2).
+    // Overlays get the stage's own state: the primvar elements (docs/done/PRIMVAR_VIEWER.md §9.2).
     m_viewport->setOverlayStage(stage);
     m_elementsConnection = stage ? stage->primvarElementsChanged.connect([this]() { m_viewport->scheduleFrame(); })
                                  : usdcc::core::Signal<>::Connection();
@@ -1187,7 +1187,7 @@ void ViewportViewPanel::onStageChanged(const StageRefPtr& stage) {
 }
 
 void ViewportViewPanel::resetCamera() {
-    // Detached from a stage camera: back to it first (docs/VIEWPORT_CAMERA.md §2.1).
+    // Detached from a stage camera: back to it first (docs/done/VIEWPORT_CAMERA.md §2.1).
     if (backToCamera()) return;
     if (m_viewport->refusedByLock()) return;
     const CameraView view = m_viewport->isLookingThroughStageCamera() ? CameraView::Persp : m_viewport->view();
@@ -1216,7 +1216,8 @@ bool ViewportViewPanel::backToCamera() {
 }
 
 PXR_NS::GfCamera ViewportViewPanel::viewAsCamera(const PXR_NS::GfCamera& like) const {
-    // What the orbit camera sees in the gate (docs/VIEWPORT_CAMERA.md §4), not the overscan around it.
+    // What the orbit camera sees in the gate (docs/done/VIEWPORT_CAMERA.md §4), not the overscan
+    // around it.
     return m_viewport->orbitViewAsCamera(like);
 }
 
@@ -1258,7 +1259,7 @@ PXR_NS::SdfPath ViewportViewPanel::newCameraFromView() {
         const usdcc::core::ToastRequest toast{.kind = usdcc::core::ToastKind::Warning, .title = "Can't make a camera"};
         USDCC_LOG_TOAST_AS(usdcc::core::LogLevel::Warning, "usdcc.viewport", toast, "{}", why);
     };
-    // Where Create puts a prim with nothing selected (docs/CREATE_MENU.md §3).
+    // Where Create puts a prim with nothing selected (docs/done/CREATE_MENU.md §3).
     const prim_actions::CreateTarget target = prim_actions::createTarget(stage, {});
     if (!target.problem.isEmpty()) {
         refuse(target.problem.toStdString());
@@ -1986,13 +1987,14 @@ QJsonObject ViewportViewPanel::saveSessionState() const {
     orbit.insert(QStringLiteral("distance"), camera.distance);
     orbit.insert(QStringLiteral("yaw"), camera.yaw);
     orbit.insert(QStringLiteral("pitch"), camera.pitch);
-    // Its view and projection (docs/WORKSPACES.md §3.5), when they aren't the defaults.
+    // Its view and projection (docs/done/WORKSPACES.md §3.5), when they aren't the defaults.
     if (camera.view != CameraView::Persp) orbit.insert(QStringLiteral("view"), QString::fromLatin1(cameraViewName(camera.view)));
     if (camera.orthographic) {
         orbit.insert(QStringLiteral("orthographic"), true);
         orbit.insert(QStringLiteral("size"), camera.orthoSize);
     }
-    // What a stage camera left it with, and the camera it looks through (docs/VIEWPORT_CAMERA.md §3).
+    // What a stage camera left it with, and the camera it looks through
+    // (docs/done/VIEWPORT_CAMERA.md §3).
     if (camera.roll != 0.0) orbit.insert(QStringLiteral("roll"), camera.roll);
     if (m_viewport->fieldOfView() != HydraViewportWindow::verticalFieldOfView()) {
         orbit.insert(QStringLiteral("fov"), m_viewport->fieldOfView());
@@ -2245,8 +2247,8 @@ void ViewportViewPanel::addShadingEntries(QMenu* menu) {
 
 void ViewportViewPanel::addCameraEntries(QMenu* menu) {
     const bool through = m_viewport->isLookingThroughStageCamera();
-    // The orbit camera's views (docs/WORKSPACES.md §3.5.2), then the stage's cameras
-    // (docs/VIEWPORT_CAMERA.md §3): one of them is checked.
+    // The orbit camera's views (docs/done/WORKSPACES.md §3.5.2), then the stage's cameras
+    // (docs/done/VIEWPORT_CAMERA.md §3): one of them is checked.
     auto* views = new QActionGroup(menu);
     for (CameraView view : kCameraViews) {
         QAction* action = menu->addAction(tr(cameraViewLabel(view)));
@@ -2395,7 +2397,7 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
     QMenu* passMenu = menu->addMenu(tr("Render Pass"));
     passMenu->setObjectName(QStringLiteral("renderPassMenu"));
     addRenderPassEntries(passMenu);
-    // What the HUD's camera label opens (docs/VIEWPORT_CAMERA.md §3).
+    // What the HUD's camera label opens (docs/done/VIEWPORT_CAMERA.md §3).
     QMenu* cameraMenu = menu->addMenu(tr("Camera"));
     cameraMenu->setObjectName(QStringLiteral("cameraMenu"));
     addCameraEntries(cameraMenu);
@@ -2412,7 +2414,7 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
         setDisplayOverrides(overrides);
     };
 
-    // The resolution gate and safe frames (docs/VIEWPORT_CAMERA.md §4, §6).
+    // The resolution gate and safe frames (docs/done/VIEWPORT_CAMERA.md §4, §6).
     QMenu* resolutionMenu = menu->addMenu(tr("Resolution"));
     resolutionMenu->setObjectName(QStringLiteral("resolutionMenu"));
     auto* resolutions = new QActionGroup(resolutionMenu);
@@ -2533,7 +2535,7 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
                 [edit, complexity]() { edit([complexity](ViewportDisplayOverrides& o) { o.complexity = complexity; }); });
     }
 
-    // The OCIO view the stage is shown with (docs/COLOR_MANAGEMENT.md §3.3): Settings' own,
+    // The OCIO view the stage is shown with (docs/done/COLOR_MANAGEMENT.md §3.3): Settings' own,
     // or one of the display's views. Without a config, Hydra's sRGB encode or Raw.
     QMenu* viewMenu = menu->addMenu(tr("View Transform"));
     viewMenu->setObjectName(QStringLiteral("colorViewMenu"));
@@ -2606,7 +2608,8 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
         }
         return submenu;
     };
-    // Not a light of the frame: the stage's lights drawn as wireframes (docs/VIEWPORT_LIGHTS.md).
+    // Not a light of the frame: the stage's lights drawn as wireframes
+    // (docs/done/VIEWPORT_LIGHTS.md).
     lights->addSeparator();
     addGizmoMenu(lights, tr("Light Gizmos"), QStringLiteral("lightGizmos"), &Options::lightGizmos, &Overrides::lightGizmos);
     addSwitch(menu, tr("Scene Materials"), "sceneMaterialsAction", &Options::sceneMaterials, &Overrides::sceneMaterials);
@@ -2616,12 +2619,14 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
     ambientOcclusion->setToolTip(tr("In the shaded modes"));
     addSwitch(menu, tr("Anti-aliasing (FXAA)"), "fxaaAction", &Options::fxaa, &Overrides::fxaa);
     addSwitch(menu, tr("Show Colliders"), "showCollidersAction", &Options::showColliders, &Overrides::showColliders);
-    // The stage's cameras drawn as wireframes (docs/VIEWPORT_CAMERA.md §11), as Lights > Light Gizmos is.
+    // The stage's cameras drawn as wireframes (docs/done/VIEWPORT_CAMERA.md §11), as Lights > Light
+    // Gizmos is.
     addGizmoMenu(menu, tr("Camera Gizmos"), QStringLiteral("cameraGizmos"), &Options::cameraGizmos, &Overrides::cameraGizmos);
     // What's drawn over the render (viewport_overlays.h): each on unless switched off here.
-    // Color By (docs/PRIMVAR_VIEWER.md §17): the geometry colored by a primvar.
+    // Color By (docs/done/PRIMVAR_VIEWER.md §17): the geometry colored by a primvar.
     populateColorByMenu(menu->addMenu(tr("Color By")));
-    // Primvar visualizations (docs/PRIMVAR_VISUALIZERS.md): what the selection's prim types draw.
+    // Primvar visualizations (docs/done/PRIMVAR_VISUALIZERS.md): what the selection's prim types
+    // draw.
     populateVisualizeMenu(menu->addMenu(tr("Visualize")));
     QMenu* overlays = menu->addMenu(tr("Overlays"));
     overlays->setObjectName(QStringLiteral("overlaysMenu"));
@@ -2669,7 +2674,7 @@ void ViewportViewPanel::populateOptionsMenu(QMenu* menu) {
             setDisplayOverrides(overrides);
         });
     }
-    // The heads-up display and its parts (docs/VIEWPORT_HUD.md §5).
+    // The heads-up display and its parts (docs/done/VIEWPORT_HUD.md §5).
     QMenu* hud = menu->addMenu(tr("HUD"));
     hud->setObjectName(QStringLiteral("hudMenu"));
     addSwitch(hud, tr("Show HUD"), "hudAction", &Options::hud, &Overrides::hud);

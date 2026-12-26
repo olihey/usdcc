@@ -1,4 +1,4 @@
-// Creating prims (docs/CREATE_MENU.md): unique names, where they can't go, undo, no type,
+// Creating prims (docs/done/CREATE_MENU.md): unique names, where they can't go, undo, no type,
 // variant edit mode, and the catalog of what can be made. Runs in usdcc_tests.
 #include "test_harness.h"
 

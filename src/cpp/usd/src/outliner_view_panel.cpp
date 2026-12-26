@@ -107,8 +107,8 @@ protected:
         scheduleFit();
     }
 
-    // A drag of files is taken as a copy whatever its source offers (docs/FILE_DROP.md §6):
-    // Explorer offers a move with Shift held, and would delete the file it dragged. The
+    // A drag of files is taken as a copy whatever its source offers (docs/done/FILE_DROP.md
+    // §6): Explorer offers a move with Shift held, and would delete the file it dragged. The
     // view accepts the action proposed, so it's put right after each event.
     void dragEnterEvent(QDragEnterEvent* event) override {
         noteModifiers(event);
@@ -205,7 +205,7 @@ OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr sta
     // Every row is one line with a 16 px icon (the delegate doesn't size rows), so the
     // view needn't ask each of 100k+ rows for its height.
     m_treeView->setUniformRowHeights(true);
-    // Who else has a prim selected, on a shared stage (docs/SHARED_STAGE.md §8).
+    // Who else has a prim selected, on a shared stage (docs/done/SHARED_STAGE.md §8).
     delegate->setPeerMarks([this](const QModelIndex& index) {
         const StageRefPtr& current = currentStage();
         if (!current) return std::vector<QColor>();
@@ -221,8 +221,8 @@ OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr sta
     usdcc::ui::scaled::iconSize(m_treeView, 16, 16);
     m_treeView->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_treeView->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
-    // DragDrop: its own rows, which move, and files from outside (docs/FILE_DROP.md §6).
-    // The drop only asks (dropRequested, and the model's foreign drop).
+    // DragDrop: its own rows, which move, and files from outside (docs/done/FILE_DROP.md
+    // §6). The drop only asks (dropRequested, and the model's foreign drop).
     m_treeView->setDragEnabled(true);
     m_treeView->setAcceptDrops(true);
     m_treeView->setDropIndicatorShown(true);
@@ -276,7 +276,7 @@ OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr sta
         m_dropNote->setVisible(!note.isEmpty());
     });
     // Files from the file manager: a reference under the row, or at the position between
-    // two rows, and an import for another format (docs/FILE_DROP.md §2).
+    // two rows, and an import for another format (docs/done/FILE_DROP.md §2).
     m_model->setForeignDrop({QStringLiteral("text/uri-list")}, [this](const UsdPrimTreeModel::ForeignDrop& drop, QString* note) {
         const StageRefPtr current = currentStage();
         const std::vector<std::string> files = file_drop::droppedFiles(drop.data);
@@ -296,7 +296,7 @@ OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr sta
             [this, current, files, target, modifiers, onto]() {
                 // this->: the constructor parameter `stageManager` shadows the accessor here.
                 if (modifiers.testFlag(Qt::AltModifier)) {
-                    // The drop menu (docs/FILE_DROP.md §5), where the files were let go.
+                    // The drop menu (docs/done/FILE_DROP.md §5), where the files were let go.
                     file_drop::showMenu(*this->stageManager(), *m_undoManager, current, files, target, onto, QCursor::pos(), this);
                     return;
                 }
@@ -314,11 +314,12 @@ OutlinerViewPanel::OutlinerViewPanel(StageManager* stageManager, StageRefPtr sta
             });
     m_treeView->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_treeView, &QTreeView::customContextMenuRequested, this, &OutlinerViewPanel::showPrimMenu);
-    // Delete, on the selection (docs/PRIM_DELETE.md). Not while renaming: the editor has the focus then.
+    // Delete, on the selection (docs/done/PRIM_DELETE.md). Not while renaming: the editor has the
+    // focus then.
     auto* deleteShortcut = new QShortcut(QKeySequence::Delete, m_treeView, nullptr, nullptr, Qt::WidgetShortcut);
     connect(deleteShortcut, &QShortcut::activated, this, &OutlinerViewPanel::deleteSelected);
-    // Cut, Copy, Paste and Duplicate, on the selection (docs/COPY_AND_FLATTEN.md §4): the
-    // tree's keys, as Delete is.
+    // Cut, Copy, Paste and Duplicate, on the selection (docs/in-progress/COPY_AND_FLATTEN.md §4):
+    // the tree's keys, as Delete is.
     for (const prim_clipboard::Command command : {prim_clipboard::Command::Cut, prim_clipboard::Command::Copy,
                                                   prim_clipboard::Command::Paste, prim_clipboard::Command::Duplicate}) {
         auto* key = new QShortcut(prim_clipboard::shortcut(command), m_treeView, nullptr, nullptr, Qt::WidgetShortcut);

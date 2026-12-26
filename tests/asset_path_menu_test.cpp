@@ -1,4 +1,4 @@
-// Commands on an asset path in a menu (docs/ASSET_PATH_ACTIONS.md §5.4): added after the
+// Commands on an asset path in a menu (docs/done/ASSET_PATH_ACTIONS.md §5.4): added after the
 // menu's own entries, in submenus, greyed with a reason; a command that rewrites the path is one
 // undo step on the layer the path is written in, a weaker sublayer here; one that fails leaves
 // the menu working. And the asset field's ⋮ menu: its own entries, then the path's commands;
@@ -235,8 +235,8 @@ USDCC_TEST(asset_path_menu_several) {
           "one path: its own commands");
 }
 
-// A command that asks the server what the user may do (docs/ASSET_PATH_ACTIONS.md §6.2): greyed
-// "Asking the server…" until it says, then the open menu brought up to date.
+// A command that asks the server what the user may do (docs/done/ASSET_PATH_ACTIONS.md §6.2):
+// greyed "Asking the server…" until it says, then the open menu brought up to date.
 USDCC_TEST(asset_path_menu_updates_when_the_server_says) {
     Fixture f;
     AssetPathActions& actions = AssetPathActions::instance();
@@ -310,8 +310,8 @@ bool waitFor(Done done) {
 
 }  // namespace
 
-// Revisions (docs/ASSET_PATH_ACTIONS.md §4.2): the Revision submenu, Pin to This Revision and Use
-// Newest; a slow server leaves the menu usable, and each rewrite is one undo step.
+// Revisions (docs/done/ASSET_PATH_ACTIONS.md §4.2): the Revision submenu, Pin to This Revision and
+// Use Newest; a slow server leaves the menu usable, and each rewrite is one undo step.
 USDCC_TEST(asset_path_menu_revisions) {
     Fixture f;
     CHECK(f.stage, "the stage opened");
@@ -464,8 +464,8 @@ QWidget* topLevel(const char* name) {
 
 }  // namespace
 
-// The server's revision commands (docs/ASSET_PATH_ACTIONS.md §5.5), for a protocol that has the
-// asset server's operations: Publish…, Approve This Revision, Move Label…, Show History… and
+// The server's revision commands (docs/done/ASSET_PATH_ACTIONS.md §5.5), for a protocol that has
+// the asset server's operations: Publish…, Approve This Revision, Move Label…, Show History… and
 // Copy Link to This Revision.
 USDCC_TEST(asset_path_menu_server_revisions) {
     Fixture f;
@@ -567,8 +567,8 @@ USDCC_TEST(asset_path_menu_server_revisions) {
 
 namespace {
 
-// A ver:// server with a list of labels (docs/REVISION_LABELS.md §3): what it's asked to put on
-// a revision and take off is what its revisions then have.
+// A ver:// server with a list of labels (docs/done/REVISION_LABELS.md §3): what it's asked to put
+// on a revision and take off is what its revisions then have.
 struct LabelState {
     std::mutex mutex;
     std::map<std::string, std::vector<usdcc::assets::Revision>> files;  // by path: newest first
@@ -759,8 +759,8 @@ QString pickLabel(QAction* entry, bool yes) {
 
 }  // namespace
 
-// Label ▸ (docs/REVISION_LABELS.md §4.2): the server's list, checked where the revision has the
-// label, a question that says what paths pinned to it read afterwards, and the call.
+// Label ▸ (docs/done/REVISION_LABELS.md §4.2): the server's list, checked where the revision has
+// the label, a question that says what paths pinned to it read afterwards, and the call.
 USDCC_TEST(asset_path_menu_labels) {
     Fixture f;
     CHECK(f.stage, "the stage opened");
@@ -916,7 +916,7 @@ USDCC_TEST(asset_path_menu_labels) {
           "taken off several");
 }
 
-// Manage Labels... (docs/REVISION_LABELS.md §4.5): a server command for a server that keeps a
+// Manage Labels... (docs/done/REVISION_LABELS.md §4.5): a server command for a server that keeps a
 // list of labels, and its dialog: the list read, changed by an admin, and written.
 USDCC_TEST(manage_labels_dialog) {
     Fixture f;
@@ -1130,7 +1130,7 @@ USDCC_TEST(asset_path_menu_asset_field) {
           qPrintable(texts(menu).join(", ")));
 }
 
-// The asset field's revision button (docs/ASSET_PATH_ACTIONS.md §4.2): its pin, a menu of the
+// The asset field's revision button (docs/done/ASSET_PATH_ACTIONS.md §4.2): its pin, a menu of the
 // others whose pick is the field's edit, and none for a path without revisions; and the summary
 // the field's second line, the Dependencies column and the Layer Editor's tooltip show.
 USDCC_TEST(asset_path_menu_asset_field_revision) {
@@ -1226,7 +1226,7 @@ USDCC_TEST(asset_path_menu_layer_editor) {
     CHECK(root->GetSubLayerPaths()[0] == "./weak.usda", "undone");
 }
 
-// docs/ASSET_PATH_ACTIONS.md §5.5: the protocols' commands on servers, in the status bar's
+// docs/done/ASSET_PATH_ACTIONS.md §5.5: the protocols' commands on servers, in the status bar's
 // environment menu and the Asset Servers editor's row menu.
 USDCC_TEST(asset_path_menu_server_actions) {
     usdcc::assets::Config config;

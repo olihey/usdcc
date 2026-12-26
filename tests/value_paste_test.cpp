@@ -1,4 +1,4 @@
-// Copy and paste in the editors (docs/VALUE_CLIPBOARD.md §5 to §7): Copy Value and Paste Value
+// Copy and paste in the editors (docs/done/VALUE_CLIPBOARD.md §5 to §7): Copy Value and Paste Value
 // in an Attribute Editor row's menu, with one undo step, a conversion named or picked from the
 // submenu, colors of two color spaces, a key on an animated attribute and a shader input
 // created by its first paste; Paste Connection; Copy Animation and Paste Animation; and the

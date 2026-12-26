@@ -1,4 +1,4 @@
-// Phase 0 of docs/PHYSICS.md: a spike, not the design. Jolt is driven straight from
+// Phase 0 of docs/done/PHYSICS.md: a spike, not the design. Jolt is driven straight from
 // OpenUSD's UsdPhysics parser, to see a cube come to rest on a plane and to check what
 // §7 of the plan only believed. The tests that measure print what they found; their
 // CHECKs are the plan's assumptions, so a failure here is a finding, not a flake.

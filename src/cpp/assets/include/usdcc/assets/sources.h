@@ -1,7 +1,7 @@
 #pragma once
 
-// Several configurations at once (docs/ASSET_SOURCES.md §3-§5): the personal file, and the
-// sources it lists, read-only. What a source defines is named with its alias in front:
+// Several configurations at once (docs/in-progress/ASSET_SOURCES.md §3-§5): the personal file, and
+// the sources it lists, read-only. What a source defines is named with its alias in front:
 // its servers ("studio-a/nas"), environments ("studio-a/prod") and credential ids
 // ("studio-a/dav"), so no source can name another's. Mixed environments of the personal
 // file take names from sources' environments.
@@ -41,8 +41,8 @@ std::string qualifiedId(const std::string& alias, const std::string& id);
 std::string qualifiedCredential(const std::string& alias, const std::string& id);
 // The alias of a qualified id; empty for a personal one.
 std::string aliasOf(const std::string& id);
-// The name the server `id` has by itself in `environment` (docs/REMOTE_ASSETS.md §4.1): its
-// id as its own configuration has it, when a path can spell that (isValidName()). Empty for
+// The name the server `id` has by itself in `environment` (docs/in-progress/REMOTE_ASSETS.md §4.1):
+// its id as its own configuration has it, when a path can spell that (isValidName()). Empty for
 // a server of another configuration than the environment's: a source's environment has its
 // own servers, and none of yours. No environment (an empty one) is yours.
 std::string ownName(const std::string& id, const std::string& environment);
@@ -85,9 +85,9 @@ Config mergeSources(const Config& personal, const std::vector<LoadedSource>& sou
 // The environments of `config` that have `scheme`://`name`, each source's default first.
 std::vector<std::string> environmentsWithName(const Config& config, const std::string& scheme, const std::string& name);
 
-// What to offer for a stage whose environment lacks `scheme`://`name` (docs/ASSET_SOURCES.md §4):
-// of each source, its default when that has the name, else each of its environments that has;
-// and the personal ones that have it.
+// What to offer for a stage whose environment lacks `scheme`://`name`
+// (docs/in-progress/ASSET_SOURCES.md §4): of each source, its default when that has the name, else
+// each of its environments that has; and the personal ones that have it.
 std::vector<std::string> offeredEnvironments(const Config& config, const std::string& scheme, const std::string& name);
 
 // An alias for a source of that file: the one it suggests, else made from its file name.

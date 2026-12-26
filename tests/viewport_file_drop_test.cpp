@@ -1,5 +1,5 @@
-// Files dropped onto a viewport (docs/FILE_DROP.md §3): the native window answers the drag
-// events itself, as a copy, says beside the cursor what the drop will do, and the drop
+// Files dropped onto a viewport (docs/done/FILE_DROP.md §3): the native window answers the
+// drag events itself, as a copy, says beside the cursor what the drop will do, and the drop
 // makes a prim under the default prim at the point under the cursor. Runs in
 // usdcc_ui_tests (offscreen), where there's no Hydra to pick with: every drop here misses
 // the scene and lands on the ground. That the system's drag reaches the window at all
@@ -168,7 +168,9 @@ USDCC_TEST(viewport_takes_dropped_files) {
 USDCC_TEST(viewport_hud_drop_note) {
     const QFont font = QApplication::font();
     HudInput input;
-    input.size = QSizeF(800, 600);
+    // Wide enough for the note beside the cursor in any font: one that doesn't fit there
+    // is moved back inside.
+    input.size = QSizeF(4000, 3000);
     input.hasStage = true;
     input.cursor = QPointF(300, 200);
     input.rollover = QStringLiteral("/World/Box · Mesh");
@@ -178,7 +180,8 @@ USDCC_TEST(viewport_hud_drop_note) {
     HudLayout layout = buildViewportHud(input, font);
     const HudText* note = badgeWith(layout, QStringLiteral("chair.usd"));
     CHECK(note != nullptr, "the note is a badge");
-    CHECK(note && note->rect.left() > input.cursor.x() && note->rect.top() > input.cursor.y(), "beside the cursor");
+    CHECK(note && note->rect.left() > input.cursor.x() && note->rect.top() > input.cursor.y(), "beside the cursor: %g, %g, %g wide",
+          note ? note->rect.left() : 0.0, note ? note->rect.top() : 0.0, note ? note->rect.width() : 0.0);
     CHECK(!badgeWith(layout, QStringLiteral("/World/Box")), "in place of the rollover");
     CHECK(layout.dropMarker && *layout.dropMarker == QPointF(310, 240) && !layout.isEmpty(), "with the marker");
 

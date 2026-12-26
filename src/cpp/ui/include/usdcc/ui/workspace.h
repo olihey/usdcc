@@ -14,7 +14,7 @@
 
 namespace usdcc::ui::workspace {
 
-// A workspace file (docs/WORKSPACES.md §3): a named arrangement of view panels,
+// A workspace file (docs/done/WORKSPACES.md §3): a named arrangement of view panels,
 // read from JSON. Qt-only and knows nothing of the dock manager, so it can be
 // tested on its own; WorkspaceApplier puts one on screen.
 

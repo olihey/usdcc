@@ -1,4 +1,4 @@
-"""usdcc.render: final-frame renders (docs/FINAL_RENDER.md).
+"""usdcc.render: final-frame renders (docs/done/FINAL_RENDER.md).
 
     import usdcc.render as render
     job = render.render_frame()                         # the current stage, the frame shown
@@ -13,7 +13,7 @@ stage's renderSettingsPrimPath metadata, else the first, else Settings > Final R
 defaults), and is queued: the calls return at once, and the Render Queue shows it.
 
 A plugin adds a renderer of its own by subclassing ``FinalRenderer`` and calling
-``register_renderer()`` (docs/FINAL_RENDER.md section 6.1):
+``register_renderer()`` (docs/done/FINAL_RENDER.md section 6.1):
 
     class MyRenderer(render.FinalRenderer):
         id = "com.example.my-renderer"
@@ -176,10 +176,10 @@ def cancel(id: str) -> None:
     _app().cancel_render(id)
 
 
-# --- Renderers from Python (docs/FINAL_RENDER.md section 6.1).
+# --- Renderers from Python (docs/done/FINAL_RENDER.md section 6.1).
 
 
-# Settings that mean the same to every renderer that has them (docs/FINAL_RENDER.md section 2.2), for
+# Settings that mean the same to every renderer that has them (docs/done/FINAL_RENDER.md section 2.2), for
 # setting(role=...): samples per pixel at most, the noise to stop refining at, ray depth at most,
 # and seconds at most. Each is kept on the RenderSettings prim as usdcc:render:<role>.
 ROLES = ("samples", "noiseThreshold", "maxBounces", "timeLimit")

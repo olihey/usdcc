@@ -16,7 +16,7 @@ class QToolButton;
 
 namespace usdcc::usd {
 
-// Edit Layer Properties (docs/LAYER_EDITOR.md §6), from the pencil on the
+// Edit Layer Properties (docs/done/LAYER_EDITOR.md §6), from the pencil on the
 // Layer Editor's Layer Properties header: every property of a layer that can
 // be changed, filled from `current`. An empty field is unset: USD's fallback,
 // shown as its placeholder. Time Offset and Time Scale are there for a

@@ -1,5 +1,5 @@
 # Checks phase 2's effect frames of one frame_check.py run against the frames without them
-# (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 2). Usage: python effects_check.py <dir>
+# (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 2). Usage: python effects_check.py <dir>
 # Needs Pillow and NumPy. Exit 0 if every check passes, 1 if one fails, 2 if the run has no
 # effect frames (a build before phase 2).
 import json

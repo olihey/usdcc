@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Makes a tiny optional pack, with its archive and index, to try installing packs in
-usdcc without a release (docs/USD_PLUGINS.md section 10).
+usdcc without a release (docs/in-progress/USD_PLUGINS.md section 10).
 
   python tools/make_test_pack.py <folder> --version 26.12.1 [--version 26.12.2 ...] [--name hello]
                                  [--change 26.12.2] [--platform linux-x64]

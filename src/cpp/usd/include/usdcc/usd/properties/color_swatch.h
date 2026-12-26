@@ -13,7 +13,7 @@ namespace usdcc::usd::properties {
 //
 // Works in the color picking space's 0-1 values: the numeric editor converts the
 // attribute's linear values to it and back (ColorManagement::toPicker(),
-// docs/COLOR_MANAGEMENT.md §7).
+// docs/done/COLOR_MANAGEMENT.md §7).
 class USDCC_USD_UI_API ColorSwatch : public QWidget {
     Q_OBJECT
 

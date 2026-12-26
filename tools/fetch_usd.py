@@ -2,7 +2,7 @@
 
 What CI builds usdcc against, into a folder of yours: the OpenUSD asset that
 deps/usd.json describes (docs/CI.md section 2) and, unzipped over it, the
-"standard" packs of deps/usd-plugins (docs/USD_PLUGINS.md), which are the ones a
+"standard" packs of deps/usd-plugins (docs/in-progress/USD_PLUGINS.md), which are the ones a
 usdcc release ships. Then pass the folder to tools/build.py with --usd-install.
 A new machine needs no OpenUSD build this way.
 
@@ -21,7 +21,7 @@ over it, which release.yml ships as downloads of their own, and those of the loc
 set whose pin says "publish": true (Arnold) or lists this platform there (RenderMan,
 macOS arm64): built where their SDK is, not by
 deps-usd-plugins.yml, and attached to the same release from there
-(docs/ARNOLD_CI.md). --zips names a folder to look for the zips in before
+(docs/in-progress/ARNOLD_CI.md). --zips names a folder to look for the zips in before
 downloading, such as one a local tools/build_usd_plugin.py build was zipped into.
 
 They are release assets of a public repository, so this needs no login.
@@ -186,9 +186,9 @@ def fetch_packs(folder, repository, zips, work, required, optional=False):
         if not zip_file:
             missing.append(pack)
             if asset["set"] == "local":
-                # Built where its SDK is, and attached from there (docs/ARNOLD_CI.md).
+                # Built where its SDK is, and attached from there (docs/in-progress/ARNOLD_CI.md).
                 message = (f"No {asset['zip']} in release {asset['tag']} of {repository}. Its SDK isn't here to build "
-                           f"it with: run the pack's own workflow for the current pin (docs/ARNOLD_CI.md), which "
+                           f"it with: run the pack's own workflow for the current pin (docs/in-progress/ARNOLD_CI.md), which "
                            "attaches it.")
             else:
                 message = (f"No {asset['zip']} in release {asset['tag']} of {repository}. Run the USD plugins workflow "

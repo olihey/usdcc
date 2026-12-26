@@ -1,4 +1,4 @@
-"""Writing to a library: uploads, a delete, a move (docs/ASSET_SERVER.md §5.2).
+"""Writing to a library: uploads, a delete, a move (docs/in-progress/ASSET_SERVER.md §5.2).
 
 An upload's bytes never pass through here. The server answers a URL of the store's, signed for
 one key, one content, one condition and one user, and the client sends the file to the store

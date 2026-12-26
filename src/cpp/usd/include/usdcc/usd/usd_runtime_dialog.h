@@ -12,7 +12,7 @@ class QTreeWidget;
 
 namespace usdcc::usd {
 
-// Help > USD Runtime (docs/USD_RUNTIME.md §2): the OpenUSD the app runs with,
+// Help > USD Runtime (docs/done/USD_RUNTIME.md §2): the OpenUSD the app runs with,
 // in tabs: Overview, Plugins, File Formats, Render Delegates, Environment and
 // Debug Flags, whose checkboxes turn TF_DEBUG flags on and off at once. Copy
 // puts all of it but the flags on the clipboard as text, for a bug report.

@@ -1,6 +1,6 @@
 #pragma once
 
-// A physics solver behind an interface (docs/PHYSICS.md §4.1, §5.2): the app parses the
+// A physics solver behind an interface (docs/done/PHYSICS.md §4.1, §5.2): the app parses the
 // stage (physics_desc.h), hands a backend plain descriptions, steps it and reads poses
 // back. No backend touches a UsdStage, and no solver's types reach usdcc's headers. Jolt
 // is one, in the bundled physics_jolt plugin, which registers it through

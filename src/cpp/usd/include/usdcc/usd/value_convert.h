@@ -1,6 +1,6 @@
 #pragma once
 
-// A value of one USD value type as a value of another (docs/VALUE_CLIPBOARD.md §3), and
+// A value of one USD value type as a value of another (docs/done/VALUE_CLIPBOARD.md §3), and
 // values as text and back. Without Qt, so that tests and Python can use it: what pasting a
 // copied value onto an attribute of another type offers.
 
@@ -30,7 +30,7 @@ struct ValueLimits {
     std::vector<int> intOptions;                 // an int is one of these
     // A number, and each component of a vector, is clamped to it.
     std::optional<std::pair<double, double>> hardRange;
-    // Colors (docs/VALUE_CLIPBOARD.md §5.1): the OpenUSD color space the value is in, and the
+    // Colors (docs/done/VALUE_CLIPBOARD.md §5.1): the OpenUSD color space the value is in, and the
     // one the attribute it is converted for is in; empty for the working space. When a color
     // goes from one to another, conversions() gives it both ways: converted, labelled
     // "Converted to lin_rec709_scene", and its numbers as they are, labelled

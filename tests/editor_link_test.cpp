@@ -1,4 +1,4 @@
-// The link editors run scripts through (docs/VSCODE.md §3), over a real pipe. The client
+// The link editors run scripts through (docs/done/VSCODE.md §3), over a real pipe. The client
 // is on a thread of its own, as an editor is a process of its own, while the main thread
 // turns the event loop the runs are queued to.
 #include "python_test_app.h"

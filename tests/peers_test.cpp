@@ -1,4 +1,4 @@
-// usdcc_peers (docs/PEERS.md, phase 1a): rooms and channels over 127.0.0.1, with a
+// usdcc_peers (docs/done/PEERS.md, phase 1a): rooms and channels over 127.0.0.1, with a
 // host and its members in one process. A member that has to fall behind lives on a
 // thread of its own, whose event loop the test blocks: its socket then stops reading,
 // the operating system's buffers fill, and the host's queue for it grows. Guests that
@@ -249,7 +249,7 @@ USDCC_TEST(peers_slow_member_is_dropped) {
         inOrder = inOrder && aInbox.messages[i].body.value("n").toInt() == i;
     }
     CHECK(inOrder, "A's messages came out of order");
-    // A dropped member rejoins, and gets the room's state afresh (docs/PEERS.md §7.4).
+    // A dropped member rejoins, and gets the room's state afresh (docs/done/PEERS.md §7.4).
     b.unblock();
     CHECK(waitUntil([&] { return b.resumed; }, 10000), "B didn't rejoin after being dropped: %s", qPrintable(b.closedReason));
     CHECK(!b.resumedCaughtUp, "B was caught up, but it had been dropped");

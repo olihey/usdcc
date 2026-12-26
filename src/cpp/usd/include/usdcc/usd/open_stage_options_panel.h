@@ -16,10 +16,10 @@ class WorkspaceLibrary;
 
 namespace usdcc::usd {
 
-// File > Open Stage's options (docs/WORKSPACES.md §8.2), in the asset picker's Options
-// section (docs/ASSET_PICKER.md §3.3): Make current (on), In every panel (off), a workspace
-// to switch to ("Use existing", the default, keeps the layout), Load payloads (on) and the
-// asset environment. Left as they are, the stage opens as Open Stage always did. The
+// File > Open Stage's options (docs/done/WORKSPACES.md §8.2), in the asset picker's Options
+// section (docs/in-progress/ASSET_PICKER.md §3.3): Make current (on), In every panel (off), a
+// workspace to switch to ("Use existing", the default, keeps the layout), Load payloads (on) and
+// the asset environment. Left as they are, the stage opens as Open Stage always did. The
 // defaults are the same each time.
 class USDCC_USD_UI_API OpenStageOptionsPanel : public AssetPickerOptionsPanel {
     Q_OBJECT
@@ -40,7 +40,7 @@ public:
     QCheckBox* everyPanelBox() const { return m_everyPanel; }
     QComboBox* workspaceBox() const { return m_workspace; }
     QCheckBox* loadPayloadsBox() const { return m_loadPayloads; }
-    // The asset environment (docs/REMOTE_ASSETS.md §4): only there when the asset
+    // The asset environment (docs/in-progress/REMOTE_ASSETS.md §4): only there when the asset
     // configuration has more than one. Null otherwise.
     QComboBox* assetEnvironmentBox() const { return m_assetEnvironment; }
 

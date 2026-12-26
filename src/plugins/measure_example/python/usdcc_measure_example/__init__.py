@@ -1,4 +1,4 @@
-"""An example plugin (docs/PLUGINS.md): each thing a Python plugin can add.
+"""An example plugin (docs/done/PLUGINS.md): each thing a Python plugin can add.
 
 Run the app with this plugin's parent folder to try it:
 

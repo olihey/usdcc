@@ -1,6 +1,7 @@
-// Editing a primvar as one thing (docs/PRIMVAR_VIEWER.md §7 level 1, §19): each command on a stage
-// whose primvars come from a weaker sublayer, written to the root layer; refusals for a stronger
-// layer, time samples, instance proxies, a locked layer and broken results. Runs in usdcc_tests.
+// Editing a primvar as one thing (docs/done/PRIMVAR_VIEWER.md §7 level 1, §19): each command on a
+// stage whose primvars come from a weaker sublayer, written to the root layer; refusals for a
+// stronger layer, time samples, instance proxies, a locked layer and broken results. Runs in
+// usdcc_tests.
 #include "test_harness.h"
 
 #include "usdcc/usd/primvar_edit.h"

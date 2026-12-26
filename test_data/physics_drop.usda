@@ -1,6 +1,6 @@
 #usda 1.0
 (
-    doc = """Rigid bodies falling onto a ground plane (docs/PHYSICS.md). Turn on Simulate in
+    doc = """Rigid bodies falling onto a ground plane (docs/done/PHYSICS.md). Turn on Simulate in
     the timeline and play: a box, a sphere and a convex-hull mesh drop, bounce and settle;
     the tilted ramp is a static collider."""
     defaultPrim = "World"

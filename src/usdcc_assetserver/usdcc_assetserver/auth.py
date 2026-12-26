@@ -1,5 +1,5 @@
 """Logins: a file of users, their tokens, and what each may do in each library
-(docs/ASSET_SERVER.md §12).
+(docs/in-progress/ASSET_SERVER.md §12).
 
     users.json, in the server's --state:
     {"format": "usdcc-assetserver-users", "version": 1,

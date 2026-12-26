@@ -1,6 +1,6 @@
 #pragma once
 
-// Final-frame renderers (docs/FINAL_RENDER.md §3): what renders a job's frames and tiles to
+// Final-frame renderers (docs/done/FINAL_RENDER.md §3): what renders a job's frames and tiles to
 // images. Every Hydra render delegate is one (HydraFinalRenderer); a plugin adds its own
 // with Host::addFinalRenderer(). The scheduler (render_scheduler.h) hands each a task at a
 // time and gets float images back.
@@ -23,7 +23,7 @@
 namespace usdcc::render {
 
 // A renderer's setting, as the Render Settings panel shows it and the stage's RenderSettings
-// prim stores it (docs/FINAL_RENDER.md §2.2).
+// prim stores it (docs/done/FINAL_RENDER.md §2.2).
 struct USDCC_RENDER_API RenderSettingField {
     enum class Type {
         Bool,
@@ -49,8 +49,8 @@ struct USDCC_RENDER_API RenderSettingField {
     double minimum = 0.0;
     double maximum = 0.0;
     std::vector<std::string> choices;  // Choice only
-    // What other renderers have too (docs/FINAL_RENDER.md §2.2): one of roles::all(), or empty.
-    // A field with a role falls back to the role's attribute (roles::attribute()) on the
+    // What other renderers have too (docs/done/FINAL_RENDER.md §2.2): one of roles::all(), or
+    // empty. A field with a role falls back to the role's attribute (roles::attribute()) on the
     // RenderSettings prim when its own isn't authored, and Save to Stage writes both.
     std::string role;
     // How many of the role's units one of the field's is: 60 for a time in minutes, as a role
@@ -58,8 +58,8 @@ struct USDCC_RENDER_API RenderSettingField {
     double roleScale = 1.0;
 };
 
-// Settings that mean the same to every renderer that has them (docs/FINAL_RENDER.md §2.2), each
-// kept on the RenderSettings prim as usdcc:render:<role> beside the renderers' own attributes.
+// Settings that mean the same to every renderer that has them (docs/done/FINAL_RENDER.md §2.2),
+// each kept on the RenderSettings prim as usdcc:render:<role> beside the renderers' own attributes.
 namespace roles {
 inline constexpr const char* samples = "samples";                // samples (paths) per pixel at most; int
 inline constexpr const char* noiseThreshold = "noiseThreshold";  // stop refining below this noise; float
@@ -95,7 +95,7 @@ struct USDCC_RENDER_API FloatImage {
     int height = 0;
     std::vector<float> rgba;
     // What belongs in a file's header with it, strings by attribute name: the names behind a
-    // Cryptomatte layer's ids (docs/FINAL_RENDER.md §4.3).
+    // Cryptomatte layer's ids (docs/done/FINAL_RENDER.md §4.3).
     std::map<std::string, std::string> metadata;
 
     FloatImage() = default;
@@ -113,7 +113,7 @@ struct USDCC_RENDER_API RenderAov {
     PXR_NS::TfToken dataType;  // a USD type name: color3f, float, ...
 };
 
-// How Hydra draws a job's frames (docs/FINAL_RENDER.md §2.4): the viewport display options a
+// How Hydra draws a job's frames (docs/done/FINAL_RENDER.md §2.4): the viewport display options a
 // final frame has, by the names the viewport's sessions use (viewport_display.h). The defaults
 // are a final render's own, for a job no viewport sent: no camera light, culling nothing.
 struct USDCC_RENDER_API RenderDisplay {
@@ -149,7 +149,8 @@ struct USDCC_RENDER_API RenderTask {
     PXR_NS::UsdStageRefPtr stage;
     PXR_NS::SdfPath renderSettings;  // in the snapshot; may be empty
     // In the snapshot: the RenderPass prim rendered; empty for none. What it hides is the
-    // renderer's to leave out, as far as it supports passes (docs/RENDER_PASSES.md §4.4).
+    // renderer's to leave out, as far as it supports passes
+    // (docs/in-progress/RENDER_PASSES.md §4.4).
     PXR_NS::SdfPath renderPass;
     PXR_NS::SdfPath camera;  // in the snapshot
     PXR_NS::GfVec2i resolution{1920, 1080};

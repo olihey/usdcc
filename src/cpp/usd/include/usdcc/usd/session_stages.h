@@ -16,7 +16,7 @@ namespace usdcc::usd {
 
 class StageManager;
 
-// A stage as a session keeps it (docs/SESSIONS.md §2.1): its file, the selection,
+// A stage as a session keeps it (docs/done/SESSIONS.md §2.1): its file, the selection,
 // the edit target and variant edit, muted layers, which payloads are loaded, and the
 // session layer's text. Never its unsaved edits.
 namespace session_stages {

@@ -1,6 +1,6 @@
-// The Asset Servers editor (docs/REMOTE_ASSETS.md §10.1): the dialog over a configuration
-// file in a temporary folder, with a transport registered here for its Test button. The
-// editing rules themselves are tested in usdcc_assets_tests (assets_test.cpp), and Test
+// The Asset Servers editor (docs/in-progress/REMOTE_ASSETS.md §10.1): the dialog over a
+// configuration file in a temporary folder, with a transport registered here for its Test button.
+// The editing rules themselves are tested in usdcc_assets_tests (assets_test.cpp), and Test
 // against a real WebDAV server in assets_net_test.cpp. Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"
 #include "assets_memory_store.h"
@@ -91,7 +91,7 @@ public:
         return assets::Result<assets::EntryPage>::success(page);
     }
     bool canList() const override { return true; }
-    // One field of each type (docs/ASSET_PATH_ACTIONS.md §8).
+    // One field of each type (docs/done/ASSET_PATH_ACTIONS.md §8).
     std::vector<assets::OptionField> optionFields() const override {
         using Type = assets::OptionField::Type;
         return {{"site", "Site", Type::Text, "the URL's host", "Which site", {}},
@@ -224,7 +224,8 @@ USDCC_TEST(asset_servers_editor_edits_and_saves) {
     dialog.selectServer(QStringLiteral("bucket"));
     CHECK(!hint->isVisibleTo(&dialog), "and a protocol with nothing to say about its URL says nothing");
 
-    // A row's menu: Test, then its protocol's server commands (docs/ASSET_PATH_ACTIONS.md §5.5).
+    // A row's menu: Test, then its protocol's server commands
+    // (docs/done/ASSET_PATH_ACTIONS.md §5.5).
     std::string ranOn;
     ServerAction webPage;
     webPage.id = "test.row";
@@ -296,8 +297,8 @@ USDCC_TEST(asset_servers_editor_edits_and_saves) {
     assets::useDefaultConfigFile();
 }
 
-// A small setup (docs/REMOTE_ASSETS.md §4.1): servers and no environment. The Servers tab says
-// what a path names, and a saved server is at once one the picker lists.
+// A small setup (docs/in-progress/REMOTE_ASSETS.md §4.1): servers and no environment. The Servers
+// tab says what a path names, and a saved server is at once one the picker lists.
 USDCC_TEST(asset_servers_editor_servers_need_no_environment) {
     ScopedMemoryStore store;
     assets::registerTransport("edittest", std::make_shared<EditTestTransport>());
@@ -729,7 +730,7 @@ USDCC_TEST(asset_folders_remember_their_environment) {
     usdcc::usd::rememberFolderEnvironment("C:/proj/shots", "test");
     CHECK(usdcc::usd::rememberedEnvironment("C:/proj/shots/x.usda") == "test", "a folder's own wins");
     {
-        // Open Stage's options (docs/ASSET_PICKER.md §3.3) follow the file chosen.
+        // Open Stage's options (docs/in-progress/ASSET_PICKER.md §3.3) follow the file chosen.
         OpenStageOptionsPanel options(nullptr);
         CHECK(options.assetEnvironmentBox() != nullptr, "the environments to pick from");
         if (options.assetEnvironmentBox()) {

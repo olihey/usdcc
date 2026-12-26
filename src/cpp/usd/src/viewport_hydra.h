@@ -1,6 +1,6 @@
 #pragma once
 
-// What a viewport asks of Hydra (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, route B): the calls
+// What a viewport asks of Hydra (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6, route B): the calls
 // HydraViewportWindow made on UsdImagingGLEngine, now answered by Autodesk's Hydra Viewport
 // Toolbox (HVT), a frame pass over a render index of our own. An interface, so the window's
 // header and everything that includes it stay free of HVT, which usdcc_usd_ui links
@@ -71,7 +71,7 @@ public:
     virtual bool isConverged() const = 0;
 
     // Storm renders to the framebuffer unless asked for the color AOV, which Hydra's color
-    // correction needs (docs/COLOR_MANAGEMENT.md §4). Asked again after a renderer switch.
+    // correction needs (docs/done/COLOR_MANAGEMENT.md §4). Asked again after a renderer switch.
     virtual void requestColorAov() = 0;
     // The color AOV's format, HdFormatInvalid until there is one.
     virtual PXR_NS::HdFormat colorBufferFormat() const = 0;
@@ -92,7 +92,7 @@ public:
     virtual void setLightingState(const PXR_NS::GlfSimpleLightVector& lights, const PXR_NS::GlfSimpleMaterial& material,
                                   const PXR_NS::GfVec4f& sceneAmbient) = 0;
 
-    // Effects on the next frames (docs/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 2): ambient
+    // Effects on the next frames (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md §6, phase 2): ambient
     // occlusion, before the view transform, and FXAA, after it. Both off at first.
     struct Effects {
         bool ambientOcclusion = false;
@@ -130,12 +130,12 @@ public:
     // depth, over what it holds). May throw, as Hydra may.
     virtual void render(const PXR_NS::UsdPrim& root, const PXR_NS::UsdImagingGLRenderParams& params) = 0;
 
-    // Color By (docs/PRIMVAR_VIEWER.md §5.2): the primvar shown as color, or none. A viewport
+    // Color By (docs/done/PRIMVAR_VIEWER.md §5.2): the primvar shown as color, or none. A viewport
     // with one draws from a render index of its own (its filter is in the scene).
     virtual void setPrimvarColoring(std::shared_ptr<const PrimvarColorSceneIndex::State> state) = 0;
 
-    // The RenderPass prim the scene is drawn as (docs/RENDER_PASSES.md §6), or empty for the full
-    // scene. Viewports that show different passes don't share a render index.
+    // The RenderPass prim the scene is drawn as (docs/in-progress/RENDER_PASSES.md §6), or empty
+    // for the full scene. Viewports that show different passes don't share a render index.
     virtual void setRenderPass(const PXR_NS::SdfPath& pass) = 0;
 
     // What's selected, and the color Hydra draws it in when params.highlight asks for it.

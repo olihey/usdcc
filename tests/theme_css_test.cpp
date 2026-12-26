@@ -1,6 +1,7 @@
-// usdcc.css (the web pages' theme, docs/RENDER_NODE.md §4.5) has the tokens listed at the top
-// of app.qss (the app's), in usdcc Dark: the same surfaces, hairlines, text, radii and type. The
-// asset server's page has a copy of it, and the labels' colors (docs/ASSET_SERVER_WEB.md §4).
+// usdcc.css (the web pages' theme, docs/in-progress/RENDER_NODE.md §4.5) has the tokens listed at
+// the top of app.qss (the app's), in usdcc Dark: the same surfaces, hairlines, text, radii and
+// type. The asset server's page has a copy of it, and the labels' colors
+// (docs/done/ASSET_SERVER_WEB.md §4).
 #include "test_harness.h"
 
 #include <QFile>

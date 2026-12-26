@@ -244,7 +244,7 @@ def _cog(cx, cy, teeth=8, outer=6.6, inner=4.9, half_top=7.0, half_root=15.0):
     return points + [points[0]]
 
 
-# Render view panels' toolbar (docs/RENDER_VIEW_PANEL.md): Stop beside Render's play
+# Render view panels' toolbar (docs/done/RENDER_VIEW_PANEL.md): Stop beside Render's play
 # triangle, and Settings as a cog.
 ICONS["stop"] = (1.3, LIGHT, [[(4, 4), (12, 4), (12, 12), (4, 12), (4, 4)]])
 ICONS["cog"] = (1.2, LIGHT, [_cog(8, 8), _arc(8, 8, 2.1, 0, 360)])
@@ -252,7 +252,7 @@ ICONS["cog"] = (1.2, LIGHT, [_cog(8, 8), _arc(8, 8, 2.1, 0, 360)])
 # drawn as outlines like play and stop.
 ICONS["pause"] = (1.3, LIGHT, [[(4, 3), (6.5, 3), (6.5, 13), (4, 13), (4, 3)], [(9.5, 3), (12, 3), (12, 13), (9.5, 13), (9.5, 3)]])
 
-# The timeline's transport (docs/ANIMATION.md §4.3), outlines like play and stop: to the
+# The timeline's transport (docs/done/ANIMATION.md §4.3), outlines like play and stop: to the
 # first and last frame (a triangle against a bar), a frame back and on (a bar behind a
 # triangle), and Loop (two arrows going round).
 ICONS["skip-start"] = (1.3, LIGHT, [[(4, 3.5), (4, 12.5)], [(12.5, 3.5), (6.5, 8), (12.5, 12.5), (12.5, 3.5)]])
@@ -270,7 +270,7 @@ ICONS["loop"] = (
     ],
 )
 
-# The timeline's Simulate toggle (docs/PHYSICS.md §5.4): a ball dropping onto the ground.
+# The timeline's Simulate toggle (docs/done/PHYSICS.md §5.4): a ball dropping onto the ground.
 ICONS["simulate"] = (
     1.3,
     LIGHT,
@@ -292,7 +292,7 @@ def _key(cx, cy, half):
     return [[(cx, cy - h), (cx + h, cy), (cx, cy + h), (cx - h, cy), (cx, cy - h)] for h in sizes] + [[(cx, cy), (cx, cy)]]
 
 
-# The timeline's keys (docs/ANIMATION.md phase 2): to the selection's previous and next
+# The timeline's keys (docs/done/ANIMATION.md phase 2): to the selection's previous and next
 # key (a key with a chevron pointing away from it), and Auto-key (a key in a record ring).
 ICONS["key-previous"] = (1.3, LIGHT, [[(4.4, 5.2), (1.8, 8), (4.4, 10.8)]] + _key(10.3, 8, 3.4))
 ICONS["key-next"] = (1.3, LIGHT, [[(11.6, 5.2), (14.2, 8), (11.6, 10.8)]] + _key(5.7, 8, 3.4))
@@ -369,7 +369,7 @@ def write_png(path, size, raw):
     path.write_bytes(png)
 
 
-# The asset server's page (docs/ASSET_SERVER_WEB.md §4) has some of them as SVG, in its own
+# The asset server's page (docs/done/ASSET_SERVER_WEB.md §4) has some of them as SVG, in its own
 # package. It colors them itself, so they're drawn in one color.
 WEB_DIR = OUT_DIR.parents[3] / "usdcc_assetserver" / "usdcc_assetserver" / "web" / "icons"
 WEB_ICONS = ("check", "chevron-down", "close", "download", "folder", "link", "more", "plus", "trash")

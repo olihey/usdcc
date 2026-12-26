@@ -1,7 +1,7 @@
 #pragma once
 
-// File > Package Stage... (docs/STAGE_PACKAGE.md §6): the scan, shown before anything is
-// written; the options, each of which scans again; then the writing, with progress and
+// File > Package Stage... (docs/in-progress/STAGE_PACKAGE.md §6): the scan, shown before anything
+// is written; the options, each of which scans again; then the writing, with progress and
 // Cancel; and at the end what was written, with Reveal and Open Package. The package is a
 // folder or a .usdz, which has the stage on top whatever the layout chosen for folders.
 //

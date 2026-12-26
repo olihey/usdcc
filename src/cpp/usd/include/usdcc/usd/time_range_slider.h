@@ -8,7 +8,7 @@
 
 namespace usdcc::usd {
 
-// The timeline's range slider (docs/ANIMATION.md §5.5): a bar for the playback range
+// The timeline's range slider (docs/done/ANIMATION.md §5.5): a bar for the playback range
 // inside a track for everything it may cover. Dragging an end of the bar moves that end;
 // dragging its middle moves both. Whole frames, at least one frame long. Knows no stage.
 class USDCC_USD_UI_API TimeRangeSlider : public QWidget {

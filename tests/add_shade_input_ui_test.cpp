@@ -1,4 +1,4 @@
-// Adding an input to a Material, NodeGraph or Shader (docs/MATERIAL_EDITOR.md §4): the + on
+// Adding an input to a Material, NodeGraph or Shader (docs/done/MATERIAL_EDITOR.md §4): the + on
 // the Attribute Editor's Inputs header and the dialog behind it, which the Material Editor's
 // "Add Input..." opens too. Runs in usdcc_ui_tests (offscreen).
 #include "test_harness.h"

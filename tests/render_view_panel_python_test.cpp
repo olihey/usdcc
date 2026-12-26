@@ -1,4 +1,4 @@
-// A render view panel made in Python (docs/RENDER_VIEW_PANEL.md): a
+// A render view panel made in Python (docs/done/RENDER_VIEW_PANEL.md): a
 // usdcc.ui.RenderViewPanel subclass registered with register_view_panel() opens as
 // a ScriptedRenderViewPanel, gets its hooks called, shows the images it hands back,
 // and is closed once. Needs PySide6; without it this file isn't built.
@@ -186,11 +186,11 @@ builtins.render_status = panel.widget.findChild(QtWidgets.QLabel, "renderStatus"
     CHECK(evaluated("render_button.isChecked()") == "False", "stops rendering");
     CHECK(evaluated("render_panel.calls[-1][0]") == "edited", "without calling stop()");
 
-    // Settings (docs/RENDER_VIEW_PANEL.md §9): none here.
+    // Settings (docs/done/RENDER_VIEW_PANEL.md §9): none here.
     CHECK(evaluated("render_panel.settings()") == "{}", "a renderer without settings has none");
     CHECK(!run("render_panel.set_setting('probe:samples', 4)"), "and set_setting() raises");
 
-    // Its plugin reloads (docs/PLUGIN_DEV.md): the open panel gets an instance of the
+    // Its plugin reloads (docs/done/PLUGIN_DEV.md): the open panel gets an instance of the
     // new class, and the old one is closed and let go.
     CHECK(run(R"(
 import builtins, usdcc.app
