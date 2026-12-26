@@ -158,7 +158,7 @@ bool runPython(const std::string& code) { return pythonTestApp().python.runStrin
 
 USDCC_TEST(mcp_opens_in_both_forms) {
     const Bench bench;
-    Reply discover, initialize, older, ping, initialized, listed, legacyListed, legacyCall;
+    Reply discover, initialize, older, ping, initialized, namedMethod, listed, legacyListed, legacyCall;
     talk([&] {
         discover = Modern("server/discover").post(bench.port);
         const Headers plain = {{"Content-Type", "application/json"}};
@@ -169,6 +169,9 @@ USDCC_TEST(mcp_opens_in_both_forms) {
         initialize = send(bench.port, "POST", open("2025-06-18"), plain);
         older = send(bench.port, "POST", open("2024-11-05"), plain);
         initialized = send(bench.port, "POST", R"({"jsonrpc":"2.0","method":"notifications/initialized"})", legacy);
+        Headers named = legacy;
+        named.emplace_back("Mcp-Method", "notifications/initialized");
+        namedMethod = send(bench.port, "POST", R"({"jsonrpc":"2.0","method":"notifications/initialized"})", named);
         ping = send(bench.port, "POST", R"({"jsonrpc":"2.0","id":2,"method":"ping"})", legacy);
         listed = Modern("tools/list").post(bench.port);
         legacyListed = send(bench.port, "POST", R"({"jsonrpc":"2.0","id":3,"method":"tools/list"})", legacy);
@@ -186,6 +189,7 @@ USDCC_TEST(mcp_opens_in_both_forms) {
           "initialize, in the version asked for and without a session: %s", initialize.body.constData());
     CHECK(older.result().value("protocolVersion") == "2025-11-25", "a version it doesn't have gets its newest of that form");
     CHECK(initialized.status == 202 && initialized.body.isEmpty(), "a notification is accepted, without a body: %d", initialized.status);
+    CHECK(namedMethod.status == 202, "the version header says which form it is, whatever other headers there are: %d %s", namedMethod.status, namedMethod.body.constData());
     CHECK(ping.status == 200 && ping.json().value("result").isObject(), "ping");
     CHECK(namesIn(listed) == QStringList({"get_app_state", "list_prims", "get_prim", "get_layers", "get_log", "screenshot", "python_api"}),
           "the phase 1 tools: %s", qPrintable(namesIn(listed).join(' ')));
@@ -202,7 +206,7 @@ USDCC_TEST(mcp_opens_in_both_forms) {
 
 USDCC_TEST(mcp_refuses_what_the_protocol_refuses) {
     const Bench bench;
-    Reply wrongVersionHeader, noVersionHeader, wrongMethod, wrongName, noName, encodedName, unsupported, noMeta, unknownMethod, unknownTool, broken, batch, get, elsewhere,
+    Reply wrongVersionHeader, noVersionHeader, wrongMethod, wrongName, noName, encodedName, unsupported, noMeta, unknownMethod, modernInitialize, unknownTool, broken, batch, get, elsewhere,
         plainText, listArguments, tooLong;
     talk([&] {
         const auto with = [&](Modern request, const QByteArray& name, const QByteArray& value) {
@@ -229,6 +233,7 @@ USDCC_TEST(mcp_refuses_what_the_protocol_refuses) {
         bare.message["params"] = QJsonObject{};
         noMeta = bare.post(bench.port);
         unknownMethod = Modern("resources/list").post(bench.port);
+        modernInitialize = Modern("initialize").post(bench.port);
         unknownTool = callTool(bench.port, "run_python", {{"code", "1"}});
         const Headers json = {{"Content-Type", "application/json"}};
         broken = send(bench.port, "POST", "{not json", json);
@@ -248,6 +253,7 @@ USDCC_TEST(mcp_refuses_what_the_protocol_refuses) {
           "a version from later says which there are: %s", unsupported.body.constData());
     CHECK(noMeta.status == 400 && noMeta.errorCode() == -32602, "no _meta: %d %s", noMeta.status, noMeta.body.constData());
     CHECK(unknownMethod.status == 404 && unknownMethod.errorCode() == -32601, "an unknown method: %d", unknownMethod.status);
+    CHECK(modernInitialize.status == 404 && modernInitialize.errorCode() == -32601, "initialize, which 2026-07-28 doesn't have: %d", modernInitialize.status);
     CHECK(unknownTool.errorCode() == -32602, "a tool there isn't: %s", unknownTool.body.constData());
     CHECK(broken.status == 400 && broken.errorCode() == -32700, "not JSON: %d", broken.status);
     CHECK(batch.status == 400 && batch.errorCode() == -32600, "a batch: %d", batch.status);

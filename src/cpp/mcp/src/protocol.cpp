@@ -155,10 +155,11 @@ Answer answer(const HttpRequest& request, const QJsonArray& tools) {
     const QJsonObject meta = params.value("_meta").toObject();
     const QString headerVersion = QString::fromUtf8(request.value("mcp-protocol-version"));
 
-    // `initialize` opens the older form. After it, a request is of that form when nothing in
-    // it says otherwise.
-    const bool legacy = method == QLatin1String("initialize") ||
-                        (!meta.contains(kVersionKey) && !request.has("mcp-method") && (headerVersion.isEmpty() || legacyVersions().contains(headerVersion)));
+    // A version in `_meta` is of the 2026-07-28 form, which has no `initialize`. Without one,
+    // `initialize` opens the older form, and a header that names an older version is of it too,
+    // whatever other headers there are.
+    const bool legacy = !meta.contains(kVersionKey) && (method == QLatin1String("initialize") || legacyVersions().contains(headerVersion) ||
+                                                        (headerVersion.isEmpty() && !request.has("mcp-method")));
     if (!legacy) {
         if (std::optional<HttpReply> problem = modernProblem(request, id, method, params)) return with(*std::move(problem));
     }

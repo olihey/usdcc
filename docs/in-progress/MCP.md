@@ -270,13 +270,13 @@ change notices; structured edit tools.
 |---|---|---|
 | 1 | The server in C++, or the Python SDK in the interpreter? | C++ (§5.1). The stateless revision made it small, and the SDK's packages would sit in the plugins' environment. *Built so* |
 | 2 | Qt's `QHttpServer` (the vcpkg port `qthttpserver`, a new module to build), or HTTP by hand on `QTcpServer`? | By hand: Qt HttpServer is GPL-3.0 only, which the BSD-3-Clause release can't ship ([RELEASE.md](../RELEASE.md) §6). *Built so* |
-| 3 | Serve the older `initialize` opening too? | Yes, without sessions: 2025-11-25 and 2025-06-18. Claude Code no longer needs it; Cursor and others weren't checked. Drop it once nobody does. *The recommendation, not confirmed by the user* |
+| 3 | Serve the older `initialize` opening too? | Yes, without sessions: 2025-11-25 and 2025-06-18. Claude Code no longer needs it; Cursor and others weren't checked. Drop it once nobody does. *Confirmed 2026-12-26* |
 | 4 | A token on loopback, or none for ease? | **None for now** (*decided 2026-12-26*), maybe later (§7) |
-| 5 | The access level when first turned on | Read only, the only one in phase 1. *The recommendation, not confirmed by the user* |
+| 5 | The access level when first turned on | Read only, the only one in phase 1. *Confirmed 2026-12-26* |
 | 6 | `run_python`'s variables | Open, for phase 2. Recommended: fresh for each call; `keep_variables` uses a namespace of the server's own, not the Script Editor's |
 | 7 | Structured edit tools (`set_attribute`, …)? | Open, for phase 2. Recommended: not at first (§5.4) |
 | 8 | Built in, or a plugin? | Built in. The queue, the access level and the status bar belong to the app, and a plugin shouldn't be able to open this door. A studio can leave it out of its build (`USDCC_BUILD_MCP`) |
-| 9 | The default port | 47811, a setting. macOS's `/etc/services` has nobody there, and Viewport Broadcast has 47810. It is inside Linux's range for outgoing connections, so it can be taken there by chance; then the next one is used. *The recommendation, not confirmed by the user* |
+| 9 | The default port | 47811, a setting. macOS's `/etc/services` has nobody there, and Viewport Broadcast has 47810. It is inside Linux's range for outgoing connections, so it can be taken there by chance; then the next one is used. *Confirmed 2026-12-26* |
 
 ## 12. Phase 1 as built
 
@@ -321,13 +321,41 @@ Then **Copy Client Setup**, and the line it copies in a terminal, once.
 - **A second usdcc** gets port 47812, and each answers for its own stages.
 - **`--mcp=full`** is refused in the log, and the app quits cleanly while the server runs.
 
+**The official conformance suite** (`@modelcontextprotocol/conformance` 0.2.0, 2026-12-26, the same
+machine) found two mistakes, both in telling the two forms apart, and both corrected:
+
+- A 2025-11-25 request that also had an `Mcp-Method` header was refused with 400. The version header
+  decides.
+- `initialize` with the `_meta` of 2026-07-28 got the older opening. That revision has no such method,
+  so it is a 404.
+
+The suite is made for a server that has everything: it calls tools by fixed names (`test_simple_text`)
+and has no way to say what a server doesn't offer, so it can't pass as a whole here. It was run on
+usdcc as it is, and again with three of its tools (text, image, error) added by a script:
+
+| Scenarios | 2026-07-28 | 2025-11-25 | 2025-06-18 |
+|---|---|---|---|
+| Passed, with the three tools | 9 | 7 | 6 |
+| No failure, but only warnings or nothing to check | 4 | 3 | 1 |
+| Failed: something usdcc doesn't offer | 37 | 23 | 20 |
+
+- **Passed:** `tools/list`, calls that return text, a picture and an error, the header checks (14 of
+  14), `Host` and `Origin`, `initialize` and `ping`. `server-stateless` passes 21 of its 25 checks; the
+  other four need tools that ask the client something or send it log messages. `caching` passes for
+  `tools/list`, the only one of its lists there is.
+- **Failed, every one for a feature that isn't there:** resources, prompts, completion, log messages to
+  the client, progress, sampling, elicitation and other questions to the client, the tasks extension,
+  sound and embedded resources in a result, parameters sent as headers, and a tool with a JSON Schema
+  written by hand (`usdcc.mcp` makes it from the signature).
+- **One pass says little:** `input-required-result-validate-input` counts any error as the right
+  answer, and here it is "Unknown tool".
+
 **Not checked:**
 
 - **A locked screen.** A viewport whose window isn't exposed doesn't draw: its picture is its last
   frame, and `finished` in `screenshot`'s answer says whether the renderer was done. In a picture of
   the window such a viewport is left black (`captureWindowPreview()`).
-- **The official conformance suite and the MCP Inspector:** both need Node.js, which that machine
-  doesn't have.
+- **The MCP Inspector.**
 - **Windows and Linux,** and any client but Claude Code.
 - **A build with `USDCC_BUILD_MCP=OFF`** was only compiled, the app's own sources, not linked or
   started. CI builds one after a merge.
