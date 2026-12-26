@@ -40,15 +40,15 @@ Step by step, in [guides](guides/README.md):
 |---|---|
 | [CURRENT_STAGE.md](done/CURRENT_STAGE.md) | Several stages open at once, and which one a command acts on |
 | [LAYER_EDITOR.md](done/LAYER_EDITOR.md) | The layer stack: add, reorder, mute, save, and pick the edit target |
-| [COMPOSITION_ARCS.md](in-progress/COMPOSITION_ARCS.md) | References, payloads, inherits and specializes on a prim, and the assets a stage uses |
+| [COMPOSITION_ARCS.md](done/COMPOSITION_ARCS.md) | References, payloads, inherits and specializes on a prim, and the assets a stage uses |
 | [VARIANT_EDITOR.md](done/VARIANT_EDITOR.md) | Variant sets and variants, and editing into a variant |
 | [USDA_VIEW.md](in-progress/USDA_VIEW.md) | A layer or the flattened stage as USDA text, to read and to edit |
 | [SHOW_PRIMS.md](done/SHOW_PRIMS.md) | A look into a file's prims without opening it as a stage |
 | [VALIDATION.md](in-progress/VALIDATION.md) | Checking a stage with OpenUSD's validators and rules written in Python |
-| [COPY_AND_FLATTEN.md](in-progress/COPY_AND_FLATTEN.md) | Copy, Cut, Paste and Duplicate of prims; Make Local, Extract to File and flattening are planned |
-| [CROSS_STAGE.md](in-progress/CROSS_STAGE.md) | Prims between two open stages: the clipboard works, and a Cut pasted elsewhere is a move; dragging and referencing are planned |
+| [COPY_AND_FLATTEN.md](in-progress/COPY_AND_FLATTEN.md) | Copy, Cut, Paste and Duplicate of prims; Make Local, Flatten Variant Set and File > Export Flattened, which keeps variant sets switchable; Extract to File is planned |
+| [CROSS_STAGE.md](in-progress/CROSS_STAGE.md) | Prims between two open stages: the clipboard, with a Cut pasted elsewhere a move; dragging into another Outliner, viewport or the Attribute Editor as a copy, a reference or a move; Paste Special. Scripting and the workflows are planned |
 | [STAGE_DIFF.md](in-progress/STAGE_DIFF.md) | What differs between two stages or two layers: the Stage Diff panel, `usdcc_node diff` and Python |
-| [STAGE_PACKAGE.md](in-progress/STAGE_PACKAGE.md) | File > Package Stage: a stage and all its files in one folder or a usdz; a zip and a flattened package are planned |
+| [STAGE_PACKAGE.md](in-progress/STAGE_PACKAGE.md) | File > Package Stage: a stage and all its files in one folder, `.zip` or `.usdz`, as authored or flattened |
 
 ### Prims and attributes
 
@@ -120,7 +120,7 @@ Step by step, in [guides](guides/README.md):
 | Page | What it covers |
 |---|---|
 | [MESH_IMPORT.md](in-progress/MESH_IMPORT.md) | File > Import for glTF, OBJ, PLY, STL, FBX and Alembic |
-| [FILE_DROP.md](in-progress/FILE_DROP.md) | Dropping files onto a viewport or the Outliner: a reference, or an import; the drop menu and the other panels are planned |
+| [FILE_DROP.md](done/FILE_DROP.md) | Dropping files onto a viewport, the Outliner, the Attribute Editor or the Layer Editor: a reference, an import, an arc, a path, a sublayer; the ⌥ drop menu |
 | [BLENDER_MESH_TOOLS.md](done/BLENDER_MESH_TOOLS.md) | The Mesh menu, in builds from source |
 
 ### Assets on servers
@@ -171,6 +171,7 @@ Step by step, in [guides](guides/README.md):
 | [SCRIPTING.md](done/SCRIPTING.md) | The Script Editor, the `usdcc` Python package, startup scripts |
 | [EDITORS.md](EDITORS.md) | Writing, running and debugging scripts from VS Code: the guide |
 | [VSCODE.md](done/VSCODE.md) | How the VS Code link works |
+| [MCP.md](in-progress/MCP.md) | An MCP server in the app, so an AI client such as Claude Code can see the open stages and the viewport |
 | [PLUGINS.md](done/PLUGINS.md) | Writing a plugin |
 | [PLUGIN_DEV.md](done/PLUGIN_DEV.md) | Developing a Python plugin inside the app |
 | [PLUGIN_SDK.md](PLUGIN_SDK.md) | Writing a C++ plugin |
@@ -220,23 +221,22 @@ What isn't built yet of the pages in [in-progress](in-progress):
 | [ASSET_SERVER_IMPLEMENTATION.md](in-progress/ASSET_SERVER_IMPLEMENTATION.md) | The same, as pull requests |
 | [ASSET_SOURCES.md](in-progress/ASSET_SOURCES.md) | Signing in (phase 6), planned in [ACCOUNTS.md](planned/ACCOUNTS.md) |
 | [BUILD_OPTIONS.md](in-progress/BUILD_OPTIONS.md) | Leaving Peers out of a build (phase 4) |
-| [COMPOSITION_ARCS.md](in-progress/COMPOSITION_ARCS.md) | Switching an arc between reference and payload (phase 4) |
-| [COPY_AND_FLATTEN.md](in-progress/COPY_AND_FLATTEN.md) | Make Local, Extract to File, flattening variant sets (phases 5 to 7) |
-| [CROSS_STAGE.md](in-progress/CROSS_STAGE.md) | Dragging between Outliners, referencing, and what follows (phases 3 to 8) |
-| [FILE_DROP.md](in-progress/FILE_DROP.md) | The drop menu, and drops on the other panels (phases 3 and 4) |
+| [COPY_AND_FLATTEN.md](in-progress/COPY_AND_FLATTEN.md) | Extract to File (phase 5), and what §9.4 lists |
+| [CROSS_STAGE.md](in-progress/CROSS_STAGE.md) | Scripting, and the workflows of §7 (phases 6 to 8) |
 | [HYDRA_VIEWPORT_TOOLBOX.md](in-progress/HYDRA_VIEWPORT_TOOLBOX.md) | HVT's outline in place of usdcc's own: it is behind a setting until it matches (phase 3) |
-| [MESH_IMPORT.md](in-progress/MESH_IMPORT.md) | The MCP tool, which waits for [MCP.md](planned/MCP.md) |
+| [MCP.md](in-progress/MCP.md) | Everything that edits: `run_python`, undo, Full access (phase 2); the menu (phase 3); Claude Desktop (phase 4) |
+| [MESH_IMPORT.md](in-progress/MESH_IMPORT.md) | The MCP tool: [MCP.md](in-progress/MCP.md)'s server is there, and tools that do more than read are its phase 2 |
 | [PRISMRT.md](in-progress/PRISMRT.md) | PrismRT's cache folder in usdcc (phase 4) |
 | [REMOTE_ASSETS.md](in-progress/REMOTE_ASSETS.md) | The parts of phase 4 marked *not built* in §10 |
 | [RENDER_NODE.md](in-progress/RENDER_NODE.md) | Running as a service (phase 5) |
 | [RENDER_PASSES.md](in-progress/RENDER_PASSES.md) | A look at each renderer pack (step 6) |
 | [RTX_LIGHT_INTENSITY.md](in-progress/RTX_LIGHT_INTENSITY.md) | Scaling lights by type (phase 2) and the GPU check (phase 4) |
 | [STABILITY.md](in-progress/STABILITY.md) | Crash reports from the field, coverage, structure (phases 2, 4 and 5) |
-| [STAGE_DIFF.md](in-progress/STAGE_DIFF.md) | The MCP tool, which waits for [MCP.md](planned/MCP.md) |
-| [STAGE_PACKAGE.md](in-progress/STAGE_PACKAGE.md) | `.zip` (phase 3), a flattened package, deeper discovery of files (phases 4 and 5) |
+| [STAGE_DIFF.md](in-progress/STAGE_DIFF.md) | The MCP tool: [MCP.md](in-progress/MCP.md)'s server is there, so it can be added |
+| [STAGE_PACKAGE.md](in-progress/STAGE_PACKAGE.md) | The MCP tool: [MCP.md](in-progress/MCP.md)'s server is there, and tools that do more than read are its phase 2 |
 | [USDA_VIEW.md](in-progress/USDA_VIEW.md) | Checks while typing (§11.6, phase 4) |
 | [USD_PLUGINS.md](in-progress/USD_PLUGINS.md) | Publishing Gatling, Aurora, and MoonRay on a GPU (phases 3, 6 and 11) |
-| [VALIDATION.md](in-progress/VALIDATION.md) | The MCP tool, which waits for [MCP.md](planned/MCP.md) |
+| [VALIDATION.md](in-progress/VALIDATION.md) | The MCP tool: [MCP.md](in-progress/MCP.md)'s server is there, so it can be added |
 | [VIEWPORT_LAYERS.md](in-progress/VIEWPORT_LAYERS.md) | A pass per layer, Depth Tested, reordering, picking, the HUD and Python (phase 2); drawing only what changed (phase 3) |
 
 ## Planned
@@ -251,7 +251,7 @@ next to Houdini, Maya and Blender, in the order to add it.
 | [PYTHON_RESOLVER.md](planned/PYTHON_RESOLVER.md) | Answering asset paths from a studio's own system, in Python |
 | [ACCOUNTS.md](planned/ACCOUNTS.md) | One sign-in per studio for its servers |
 | [DIRECTORY.md](planned/DIRECTORY.md) | The asset server's users as the studio's list of who may submit to a queue, join a hub room or use the relay |
-| [MCP.md](planned/MCP.md) | An MCP server, so an AI client can see and drive the app |
 | [STAGE_WEB_VIEWER.md](planned/STAGE_WEB_VIEWER.md) | A web link that shows a stage in 3D |
+| [VIEWPORT_PRESETS.md](planned/VIEWPORT_PRESETS.md) | Named setups for a viewport: yours, usdcc's and the studio's; waits for viewport layers |
 | [REMOTE_SUPPORT.md](planned/REMOTE_SUPPORT.md) | Letting a colleague see and work in your usdcc |
 | [PLUGIN_REGISTRY.md](planned/PLUGIN_REGISTRY.md) | Installing plugins from a registry; parked |

@@ -77,8 +77,8 @@ void setUpStatusBar(AppContext& ctx);
 // On screen, and what waits for that (setup_window.cpp).
 void showWindow(AppContext& ctx);
 
-// Validation rules, the editor link, and the startup scripts once the layout has settled
-// (scripts_setup.cpp).
+// Validation rules, the editor link, the MCP server, and the startup scripts once the layout
+// has settled (scripts_setup.cpp).
 void prepareScripts(AppContext& ctx);
 
 // After the event loop: what has to happen before the objects go, and a restart

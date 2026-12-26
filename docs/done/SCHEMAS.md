@@ -189,7 +189,7 @@ metadata, `generatedSchema.usda`, and the full docs from `schema.usda`, read wit
 copy once per change of the file.
 
 **Python:** `usdcc.usd.schemas()` and `usdcc.usd.schema(name)`, returning the same data as
-dictionaries (`documentation` USD's brief, `full_documentation` the `schema.usda` doc), so the MCP server ([MCP.md](../planned/MCP.md)) can answer "what does this schema define".
+dictionaries (`documentation` USD's brief, `full_documentation` the `schema.usda` doc), so the MCP server ([MCP.md](../in-progress/MCP.md)) can answer "what does this schema define".
 
 ## 5. The Schema Editor
 
@@ -356,7 +356,7 @@ From a prim: **Make Schema from Attributes...** in the Attribute Editor's Custom
   schema in everything but the registry. *Checked:* the prim gets the attributes, their fallbacks,
   allowed tokens and display groups, with no plugin, and it travels with the file. It needs
   authoring help of its own (make a class from a prim, inherit it), and belongs with
-  [COMPOSITION_ARCS.md](../in-progress/COMPOSITION_ARCS.md).
+  [COMPOSITION_ARCS.md](COMPOSITION_ARCS.md).
 - **C++ schemas: scaffold only.** `usdInitSchema` and `usdGenSchema` write a library's sources and
   its CMake file. usdcc could run them from a codeless library ("Export as C++ Project"). Building
   it is the user's, with the plugin SDK ([PLUGIN_SDK.md](../PLUGIN_SDK.md)).

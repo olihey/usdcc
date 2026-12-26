@@ -2,7 +2,7 @@
 
 // usdcc's command line (docs/done/SCRIPTING.md §6, docs/done/PLUGINS.md §2):
 //   usdcc [--script file.py]... [--no-startup-scripts] [--no-plugins] [--open-session name]
-//         [--plugin-path folder]... [stage]
+//         [--plugin-path folder]... [--mcp[=read]] [stage]
 
 #include <QCommandLineOption>
 #include <QCommandLineParser>
@@ -25,7 +25,7 @@ public:
     // Prints the help on stdout and exits with 0, or what is wrong on stderr and exits with 1.
     // On Windows, without a console or a redirected stream, Qt shows a message box instead.
     // Only for endsWithMessage(), and once nothing captures the two streams.
-    [[noreturn]] void showMessageAndExit(const QCoreApplication& app);
+    [[noreturn]] void showMessageAndExit();
 
     QCommandLineParser parser;
     const QCommandLineOption script;
@@ -42,6 +42,9 @@ public:
 #if USDCC_FEATURE_EDITOR_LINK
     const QCommandLineOption noEditorLink;
 #endif
+#if USDCC_FEATURE_MCP
+    const QCommandLineOption mcp;
+#endif
 
     bool isSet(const QCommandLineOption& option) const { return parser.isSet(option); }
     QString value(const QCommandLineOption& option) const { return parser.value(option); }
@@ -51,10 +54,17 @@ public:
     // --install-packs and --remove-packs: the names, the commas between them split.
     QStringList names(const QCommandLineOption& option) const;
 
+#if USDCC_FEATURE_MCP
+    // --mcp's value, "read" for --mcp alone; null without it (docs/in-progress/MCP.md §7).
+    QString mcpAccess() const { return isSet(mcp) ? value(mcp) : QString(); }
+#endif
+
     // What the app was started with that still applies when it starts again (a restart).
     QStringList restartArguments() const;
 
 private:
+    // The app's, as `parser` can read them.
+    QStringList m_arguments;
     bool m_endsWithMessage = false;
 };
 

@@ -91,7 +91,7 @@ int main(int argc, char** argv) {
     if (commandLine.endsWithMessage()) {
         // The help and the errors are for the terminal, not the log.
         nativeStreams.reset();
-        commandLine.showMessageAndExit(app);
+        commandLine.showMessageAndExit();
     }
 
     QString logFilePath;

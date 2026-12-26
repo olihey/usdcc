@@ -77,7 +77,7 @@ const std::vector<Heading>& headings() {
           QStringLiteral("Renderers"), QStringLiteral("Final Render"), QStringLiteral("RTX"), QStringLiteral("Physics")}},
         {QT_TRANSLATE_NOOP("SettingsDialog", "Pipeline"),
          {QStringLiteral("Tools"), QStringLiteral("Validation"), QStringLiteral("Assets"), QStringLiteral("USD"),
-          QStringLiteral("Python"), QStringLiteral("Plugins")}},
+          QStringLiteral("Python"), QStringLiteral("Plugins"), QStringLiteral("AI")}},
         {QT_TRANSLATE_NOOP("SettingsDialog", "Collaboration"), {QStringLiteral("Peers")}},
     };
     return list;

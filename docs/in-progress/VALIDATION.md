@@ -4,7 +4,7 @@ Check a stage against OpenUSD's validators and the user's own rules, see what's 
 fix what can be fixed. Rules can be written in Python without restarting the app.
 
 **Status:** planned 2026-11-23. All five phases built the same day (§13 to §17), but for the MCP
-tool: the server isn't built ([MCP.md](../planned/MCP.md)). "Checked" means run against this
+tool, which can be added now that the server is there ([MCP.md](MCP.md)). "Checked" means run against this
 OpenUSD build (26.08) in a plain Python, unless it says in the app; §11 lists the checks. Everything else is an assumption until
 it's tried.
 
@@ -237,7 +237,7 @@ Both kinds then run the same way:
 - **Python:** `usdcc.validation.run(stage=None, prims=None, profile=None)` returns findings;
   `usdcc.validation.rules()`, `.profiles()`.
 - **MCP:** `validate_stage`, with severity, rule, and paging, so an agent can check its own work
-  ([MCP.md](../planned/MCP.md)).
+  ([MCP.md](MCP.md)).
 - **Command line:** `usdcc_node validate <file> --validation-profile <name or path> [--rules <folder>]
   [--json] [--fail-on error|warning|info|never] [--asset-env <name>]`. It starts without a window and has the plugins and Python already
   ([RENDER_NODE.md](RENDER_NODE.md)). Exit codes: 0 clean, 1 findings, 2 couldn't run.
@@ -419,8 +419,8 @@ findings took 0.14 s and its undo 0.01 s, the file as it was.
   `--validation-profile`, General by default. Rules come from `--rules`, the node's own folder, the
   settings and `USDCC_VALIDATION_PATH`. A rules file that can't be loaded is exit 2: a rule that isn't
   there isn't checked. It needs no OpenGL.
-- **The MCP tool isn't there,** as the server isn't. `usdcc.validation.run()` is what it would call, and
-  its `run_python` would reach it meanwhile.
+- **The MCP tool isn't there.** `usdcc.validation.run()` is what it would call. The server only has
+  reading tools so far ([MCP.md](MCP.md) §12), and this one would be another.
 
 **Not tried:** Linux; a render behind the question, from the menu in the app; a production stage.
 

@@ -299,6 +299,7 @@ add_library(usdcc_usd_ui SHARED
     include/usdcc/usd/mesh_import.h
     include/usdcc/usd/mesh_import_actions.h
     include/usdcc/usd/file_drop.h
+    include/usdcc/usd/arc_convert.h
     include/usdcc/usd/import_options_panel.h
     include/usdcc/usd/prim_context_menu.h
     include/usdcc/usd/prim_icons.h
@@ -433,6 +434,8 @@ add_library(usdcc_usd_ui SHARED
     src/mesh_import.cpp
     src/mesh_import_actions.cpp
     src/file_drop.cpp
+    src/prim_drop.cpp
+    src/arc_convert.cpp
     src/import_options_panel.cpp
     src/prim_context_menu.cpp
     src/prim_icons.cpp
@@ -500,6 +503,12 @@ add_library(usdcc_usd_ui SHARED
     src/share/stage_files.cpp
     include/usdcc/usd/stage_package.h
     src/stage_package.cpp
+    include/usdcc/usd/zip_archive.h
+    src/zip_archive.cpp
+    include/usdcc/usd/variant_flatten.h
+    src/variant_flatten.cpp
+    include/usdcc/usd/flatten_actions.h
+    src/flatten_actions.cpp
     include/usdcc/usd/package_stage_dialog.h
     src/package_stage_dialog.cpp
     include/usdcc/usd/share/shared_stages.h
@@ -533,6 +542,8 @@ usdcc_add_resources(usdcc_usd_ui_resources resources/prim_icons.qrc)
 target_link_libraries(usdcc_usd_ui PUBLIC usdcc_usd usdcc_render usdcc_ui usdcc_tools Qt6::Widgets Qt6::OpenGL PRIVATE Qt6::Svg usdcc_usd_ui_resources)
 # Only the Material Editor sees it, so plugins built against the SDK don't need it.
 target_link_libraries(usdcc_usd_ui PRIVATE QtNodes::QtNodes)
+# The .zip of a stage package (zip_archive.cpp).
+target_link_libraries(usdcc_usd_ui PRIVATE ZLIB::ZLIB)
 # Autodesk's Hydra Viewport Toolbox, static and private: the viewport's alone (docs/in-progress/HYDRA_VIEWPORT_TOOLBOX.md).
 target_link_libraries(usdcc_usd_ui PRIVATE hvt)
 if(APPLE)

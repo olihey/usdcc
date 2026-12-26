@@ -1,5 +1,6 @@
 #include "usdcc/usd/prim_context_menu.h"
 
+#include "usdcc/usd/arc_convert.h"
 #include "usdcc/usd/prim_clipboard.h"
 
 #include "usdcc/core/log.h"
@@ -8,6 +9,7 @@
 #include "usdcc/usd/asset_servers.h"
 #include "usdcc/usd/composition_arcs.h"
 #include "usdcc/usd/create_menu.h"
+#include "usdcc/usd/flatten_actions.h"
 #include "usdcc/usd/prim_actions.h"
 #include "usdcc/usd/prim_tree_dialog.h"
 #include "usdcc/usd/stage_manager.h"
@@ -121,6 +123,12 @@ void populateArcMenu(QMenu* menu, const ArcInfo& arc, const PrimMenuContext& con
         AssetPathContext pathContext = arcPathContext(context.stage->usdStage(), arc);
         pathContext.environment = stageAssetEnvironment(context.stage->usdStage());
         if (context.undo) bindAssetPathUndo(pathContext, *context.undo, context.stage);
+        // Make Local (docs/in-progress/COPY_AND_FLATTEN.md §5.1) asks in a dialog once the menu has
+        // closed, so it belongs to what outlives the menu.
+        QObject* owner = context.dialogParent ? static_cast<QObject*>(context.dialogParent) : menu;
+        if (flatten_actions::addMakeLocalEntry(menu, owner, context.undo, context.stage, prim, arc, context.dialogParent)) {
+            menu->addSeparator();
+        }
         addAssetPathActions(menu, pathContext, context.dialogParent);
     } else if (arc.type != ArcInfo::Type::Variant) {
         // An internal reference names no file: its prim, as an inherit's.
@@ -270,13 +278,18 @@ void populatePrimMenu(QMenu* menu, const PrimMenuContext& context) {
                 showVariantEditor(stageManager, stage, &undo, path, setName, parent);
             });
             readOnlyIf(edit, !prim_actions::isEditable(clicked));
+            // The set baked at its selection (docs/in-progress/COPY_AND_FLATTEN.md §6.4).
+            flatten_actions::addFlattenVariantSetEntry(set, menu, &undo, stage, path, setName);
         }
     }
 
     // The clicked prim's composition arcs, read-only: its own first, then the
     // ones from inside them, grouped by the file they come from.
     const std::vector<ArcInfo> arcs = compositionArcs(clicked);
-    if (!arcs.empty()) {
+    // The selection's references and payloads, which the submenu's last two entries convert.
+    const auto ofSelection = [stage, paths](ArcInfo::Type from) { return prim_actions::arcsOfKind(stage, paths, from); };
+    const bool convertible = !ofSelection(ArcInfo::Type::Reference).empty() || !ofSelection(ArcInfo::Type::Payload).empty();
+    if (!arcs.empty() || convertible) {
         if (setNames.empty()) menu->addSeparator();
         QMenu* composition = menu->addMenu(tr("Composition"));
         composition->setToolTipsVisible(true);
@@ -297,6 +310,11 @@ void populatePrimMenu(QMenu* menu, const PrimMenuContext& context) {
                 composition->addAction(tr("via %1:").arg(qs(via)))->setEnabled(false);
             }
             addEntry(arc);
+        }
+        // For every selected prim at once (docs/done/COMPOSITION_ARCS.md §9).
+        if (convertible) {
+            composition->addSeparator();
+            arc_convert::addBulkEntries(composition, menu, &undo, stage, ofSelection);
         }
     }
 

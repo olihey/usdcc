@@ -137,6 +137,8 @@ find_package(Jolt CONFIG REQUIRED)
 # HTTP and XML for remote assets (docs/in-progress/REMOTE_ASSETS.md §12). Mapped to Release
 # below too: pugixml passes std::string across its DLL's boundary.
 find_package(CURL REQUIRED)
+# zlib, which curl brings: the .zip of a stage package (docs/in-progress/STAGE_PACKAGE.md §3).
+find_package(ZLIB REQUIRED)
 find_package(pugixml CONFIG REQUIRED)
 # Peers' keys and encryption (docs/done/PEERS.md §6).
 find_package(unofficial-sodium CONFIG REQUIRED)
@@ -353,6 +355,9 @@ usdcc_feature(PACKS LABEL "Packs" DEFAULT ON
 # In the app too: off, usdcc makes no pipe, and has no Settings > Python > Editors.
 usdcc_feature(EDITOR_LINK LABEL "Editor link" DEFAULT ON
     DOC "Editors, such as VS Code, running scripts in usdcc through a local pipe (docs/done/VSCODE.md)")
+# In the app too: off, usdcc listens for no AI client, and has no Settings > AI and no --mcp.
+usdcc_feature(MCP LABEL "MCP server" DEFAULT ON
+    DOC "AI clients, such as Claude Code, looking at usdcc over HTTP on this machine (docs/in-progress/MCP.md)")
 usdcc_feature(RTX_RENDER LABEL "RTX Render" DEFAULT OFF
     DOC "The native RTX Render view, Windows with NVIDIA's SDKs (docs/done/RTX_RENDER.md)"
     PLUGINS org.usdcc.rtx-render FOLDERS rtx_render)
@@ -379,6 +384,10 @@ add_subdirectory(src/cpp/usd)
 add_subdirectory(src/cpp/ui)
 add_subdirectory(src/cpp/plugin_sdk)
 add_subdirectory(src/cpp/scripting)
+# The MCP server for AI clients (docs/in-progress/MCP.md).
+if(USDCC_BUILD_MCP)
+    add_subdirectory(src/cpp/mcp)
+endif()
 add_subdirectory(src/cpp/app)
 # usdcc_node.exe beside usdcc.exe: renders with nobody at the machine
 # (docs/in-progress/RENDER_NODE.md).

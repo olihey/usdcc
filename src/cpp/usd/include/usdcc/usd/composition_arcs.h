@@ -9,7 +9,7 @@
 
 namespace usdcc::usd {
 
-// One composition arc of a prim, as authored (docs/in-progress/COMPOSITION_ARCS.md §2).
+// One composition arc of a prim, as authored (docs/done/COMPOSITION_ARCS.md §2).
 struct ArcInfo {
     enum class Type {
         Reference,

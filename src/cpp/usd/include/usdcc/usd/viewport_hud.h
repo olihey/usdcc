@@ -135,7 +135,7 @@ struct HudInput {
     QString toolReadout;  // bottom centre, during a gizmo drag
     QString rollover;     // the prim under the cursor, beside it
     QPointF cursor;
-    // While something is dragged over the viewport (docs/in-progress/FILE_DROP.md §3.3): what a
+    // While something is dragged over the viewport (docs/done/FILE_DROP.md §3.3): what a
     // drop will do, beside the cursor, and where it lands. Shown with the HUD's text off too.
     QString dropNote;
     bool dropRefused = false;

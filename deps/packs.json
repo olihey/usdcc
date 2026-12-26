@@ -40,5 +40,11 @@
     "description": "usdcc's own path tracer on Metal 4 (macOS 26+), OptiX (NVIDIA RTX GPUs) and CPU (Embree), with Open Image Denoise, for the viewport and final renders.",
     "homepage": "https://github.com/olihey/usdcc-render",
     "renderers": ["usdcc Render"]
+  },
+  "usdcc-line-render": {
+    "title": "usdcc Line",
+    "description": "Draws the lines of a scene and nothing else, hidden ones left out, as in a technical drawing: borders, creases and contours, black on a transparent background. On the CPU. An early version.",
+    "homepage": "https://github.com/olihey/usdcc-line-render",
+    "renderers": ["usdcc Line"]
   }
 }

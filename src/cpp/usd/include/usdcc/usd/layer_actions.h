@@ -50,12 +50,13 @@ bool canAddTo(const LayerEntry& entry);
 //   - addInMemoryLayer(): a new anonymous layer, "Untitled n".
 //   - addNewLayerFile(): a new, empty layer file at `path`, written now.
 //   - addExistingLayer(): the layer file at `path`, opened if it isn't yet.
-//     Not one already in the stage's layer stack.
+//     Not one already in the stage's layer stack. `index` is its place among
+//     the parent's sublayers, 0 the strongest, past the end the weakest.
 std::string addInMemoryLayer(UndoManager& undo, const StageRefPtr& stage, const std::string& parent, QString* error);
 std::string addNewLayerFile(UndoManager& undo, const StageRefPtr& stage, const std::string& parent,
                             const std::string& path, QString* error);
 std::string addExistingLayer(UndoManager& undo, const StageRefPtr& stage, const std::string& parent,
-                             const std::string& path, QString* error);
+                             const std::string& path, QString* error, int index = 0);
 
 // A sublayer can be removed and moved; the root and session layers can't.
 bool canRemove(const LayerEntry& entry);
